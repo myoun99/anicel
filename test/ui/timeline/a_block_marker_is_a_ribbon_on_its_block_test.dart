@@ -17,24 +17,29 @@ import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
     show timelineBlockPaperShape;
 import 'package:anicel/src/ui/timeline/timeline_block_markers.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_exposure_state.dart';
+import 'package:anicel/src/ui/timeline/timeline_exposure_comma_drag_policy.dart'
+    show TimelineCommaDragCallbacks;
 import 'package:anicel/src/ui/timeline/timeline_frame_cells_row.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_geometry.dart';
+import 'package:anicel/src/ui/timeline/timeline_frame_range_gesture.dart'
+    show TimelineRangeGestureCallbacks;
 import 'package:anicel/src/ui/timeline/timeline_frame_span_layout.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart'
     show timelineRowWritingAcross;
-import 'package:anicel/src/ui/timeline/timeline_row_run_labels_painter.dart'
-    show TimelineRowRunLabelsPainter;
 
 import '../../helpers/raster_parity.dart';
 import 'timeline_frame_geometry_probe.dart';
 
-/// 🗣️I-186 (유저 2026-12-01): 「블록에 마크를 달 수 있도록」, and its Q1
-/// (2026-12-04): the ruler marker's ribbon, 「이름보단 아래있어서 이름
-/// 보이게하면서 모양은 B? 블록 실루엣 안나가고 딱맞는」.
+/// 🗣️I-186 (유저 2026-12-01): 「블록에 마크를 달 수 있도록」, its Q1
+/// (2026-12-04): the ruler marker's ribbon, 「이름 보이게 … 블록 실루엣
+/// 안나가고 딱맞는」, and the build (2026-12-06): 「프레임 마커처럼 블록 위에
+/// 붙어서 마커가 달려있어야함」 · 「이거 조작불가능한데」.
 ///
-/// A block marker is the ruler marker's ribbon over its cell, under the
-/// words, and what cuts it is its block's paper (F-270) — pinned by the
-/// shapes its painter lays and by the pixels they leave.
+/// A block marker is the ruler marker's ribbon hung from the top of its
+/// cell, over the words, and what cuts it is its block's paper (F-270) —
+/// pinned by the shapes its painter lays and by the pixels they leave; and
+/// a press on it is its own on a row as the app mounts it, its range layer
+/// and its grips over the cells.
 void main() {
   const cell = 8.0;
   const row = 28.0;
@@ -63,11 +68,12 @@ void main() {
     wordExtent: 12,
   );
 
-  test('it stands under a word centred in the band it writes in', () {
-    expect(across, (from: 19.5, to: 27.0), reason: 'paper 27, word 12');
+  test('it hangs from the top of the band it writes in, down to a word '
+      'centred in it', () {
+    expect(across, (from: 0.0, to: 7.5), reason: 'paper 27, word 12');
     expect(
       timelineBlockMarkerAcross((from: 0, to: 20), wordExtent: 12),
-      (from: 16.0, to: 20.0),
+      (from: 0.0, to: 4.0),
     );
   });
 
@@ -123,7 +129,7 @@ void main() {
 
       final head = _laidUnder(tester, 'timeline-block-marker-A-2');
       final last = _laidUnder(tester, 'timeline-block-marker-A-5');
-      // Laid in its band under the word, from its cell.
+      // Laid in its band over the word, from its cell.
       expect(head.clips, [
         paper.shift(offsetAlong(axis, along: 0, across: -across.from)),
       ]);
@@ -162,18 +168,19 @@ void main() {
       }
 
       // The head's cell is 16..24 along; the block's corner circle stands 4
-      // in from its start and from the paper's far edge (27).
-      expect(alphaAt(20, 21.5), greaterThan(0), reason: '⛔전제: painted');
-      expect(alphaAt(44, 21.5), greaterThan(0), reason: '⛔전제: the last');
+      // in from its start and from the paper's near edge (0); the ribbon
+      // hangs 1..7.5 across, its notch cut up to 5.25 at its middle.
+      expect(alphaAt(20, 3), greaterThan(0), reason: '⛔전제: painted');
+      expect(alphaAt(44, 3), greaterThan(0), reason: '⛔전제: the last');
       expect(
-        alphaAt(16.6, 26.9),
+        alphaAt(16.6, 1.2),
         0,
-        reason: 'past the block\'s corner, inside the ribbon\'s tail',
+        reason: 'past the block\'s corner, inside the ribbon\'s head',
       );
-      expect(alphaAt(47.4, 26.9), 0, reason: 'the last cell\'s corner');
-      expect(alphaAt(20, 26.8), 0, reason: 'the notch');
+      expect(alphaAt(47.4, 1.2), 0, reason: 'the last cell\'s corner');
+      expect(alphaAt(20, 7), 0, reason: 'the notch');
       expect(alphaAt(20, 15), 0, reason: 'where the word is written');
-      expect(alphaAt(28, 21.5), 0, reason: 'a cell with no marker');
+      expect(alphaAt(28, 3), 0, reason: 'a cell with no marker');
     });
   }
 
@@ -200,9 +207,30 @@ void main() {
                   onEnd: () => heard.add('end'),
                   onCancel: () => heard.add('cancel'),
                 ),
+                // As the app mounts it: the range layer and the grips over
+                // the cells.
                 child: TimelineFrameCellsRow(
                   layer: layer,
                   drawnFrameCount: 12,
+                  rangeGesture: TimelineRangeGestureCallbacks(
+                    isInSelection: (_, _) => false,
+                    onSelectUpdate: (_, anchor, head, _, {required from}) =>
+                        heard.add('sweep $anchor $head'),
+                    onTapClear: (_) {},
+                    onMoveBegin: (_, _) => false,
+                    onMoveUpdate: (_, _) {},
+                    onMoveEnd: () {},
+                    onMoveCancel: () {},
+                  ),
+                  commaDrag: TimelineCommaDragCallbacks(
+                    onBegin: (_, start, edge) {
+                      heard.add('grip $start');
+                      return false;
+                    },
+                    onUpdate: (_) {},
+                    onEnd: () {},
+                    onCancel: () {},
+                  ),
                   geometry: testFrameGeometry(
                     frameCellExtent: 48,
                     frameEndIndexExclusive: 12,
@@ -272,67 +300,56 @@ void main() {
       );
     });
 
-    testWidgets('🚨a marker lies over its cells and under the lengths the '
-        'strip prints over them — on a block\'s last cell it hides no koma', (
-      tester,
-    ) async {
-      await mount(tester, marked());
-
-      final strip = find.ancestor(
-        of: find.byKey(const ValueKey<String>('timeline-block-marker-A-5')),
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is CustomPaint &&
-              widget.foregroundPainter is TimelineRowRunLabelsPainter,
-        ),
-      );
-      expect(strip, findsOneWidget);
-      expect(
-        tester.widget<CustomPaint>(strip).painter,
-        isNotNull,
-        reason: 'its cells, under it',
-      );
-    });
-
     // Cells of 48 on a row of 52: paper 51, the word's 12 centred — the
-    // ribbon's band is 31.5..51 across. The head's cell is 96..144 along.
+    // ribbon hangs 0..19.5 across. The head's cell is 96..144 along.
     testWidgets('🗣️Q3: a drag on a marker moves it by whole frames, through '
-        'the verbs its panel hands down', (tester) async {
+        'the verbs its panel hands down — past the range layer over the '
+        'cells', (tester) async {
       await mount(tester, marked());
 
-      await tester.dragFrom(at(tester, 120, 42), const Offset(96, 0));
+      await tester.dragFrom(at(tester, 120, 10), const Offset(96, 0));
       await tester.pumpAndSettle();
 
       expect(heard.first, 'begin A 2');
       expect(heard, contains('update 2'));
       expect(heard.last, 'end');
+      expect(
+        heard.where((said) => said.startsWith('sweep')),
+        isEmpty,
+        reason: 'the marker\'s pan, not the range\'s',
+      );
     });
 
     testWidgets('a tap on a marker is the marker\'s, a double tap opens the '
-        'cell, and a drag above it is no marker\'s', (tester) async {
+        'cell, and a press under it is the cell\'s', (tester) async {
       await mount(tester, marked());
 
-      await tester.tapAt(at(tester, 120, 12));
+      await tester.tapAt(at(tester, 120, 40));
       await tester.pump(const Duration(milliseconds: 500));
       expect(heard, ['select 2']);
 
       heard.clear();
-      await tester.tapAt(at(tester, 120, 42));
+      await tester.tapAt(at(tester, 120, 10));
       await tester.pump(const Duration(milliseconds: 500));
       expect(heard, isEmpty);
 
       heard.clear();
-      await tester.tapAt(at(tester, 120, 42));
+      await tester.tapAt(at(tester, 120, 10));
       await tester.pump(const Duration(milliseconds: 50));
-      await tester.tapAt(at(tester, 120, 42));
+      await tester.tapAt(at(tester, 120, 10));
       await tester.pump(const Duration(milliseconds: 500));
       expect(heard, contains('open A 2'));
       expect(heard.where((said) => said.startsWith('begin')), isEmpty);
 
       heard.clear();
-      await tester.dragFrom(at(tester, 120, 12), const Offset(96, 0));
+      await tester.dragFrom(at(tester, 120, 40), const Offset(96, 0));
       await tester.pumpAndSettle();
       expect(heard.where((said) => said.startsWith('begin')), isEmpty);
+      expect(
+        heard.where((said) => said.startsWith('sweep')),
+        isNotEmpty,
+        reason: 'under the marker the pan is the range\'s, as on any cell',
+      );
     });
   });
 }

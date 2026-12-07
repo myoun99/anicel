@@ -143,7 +143,7 @@ List<int> timelineRowCellEdges(Layer layer) {
 /// its words and its marks: its paper, or the band above the strip where
 /// its blocks show their pictures ([panelStripBandOf]), on the device grid
 /// of [devicePixelRatio]. The cells' words ([TimelineRowCellsPainter
-/// .writingAcross]) and the markers under them
+/// .writingAcross]) and the markers hung over them
 /// ([timelineBlockMarkerAcross]) read this one band.
 ({double from, double to}) timelineRowWritingAcross(
   double crossAxisExtent, {
@@ -1983,11 +1983,6 @@ Widget timelineRowCellsPaintArea({
   CustomPainter? Function(BuildContext context, Layer shown)?
   foregroundPainterFor,
 
-  /// What lies on the strip's blocks, for the layer the row shows: over its
-  /// cells and under what [foregroundPainterFor] draws, and inside the
-  /// strip's presses — a tap on it is the cell's, a double tap opens the
-  /// cell, a hold its menu (the block markers, I-186).
-  Widget Function(BuildContext context, Layer shown)? onBlocksFor,
 
   /// The sounds the strip draws on its paper, for the layer the row shows
   /// ([TimelineRowCellsPainter.sounds]).
@@ -2146,7 +2141,6 @@ Widget timelineRowCellsPaintArea({
               crossAxisExtent: crossAxisExtent,
               axis: axis,
               foregroundPainterFor: foregroundPainterFor,
-              onBlocksFor: onBlocksFor,
               soundsFor: soundsFor,
               paperGripsFor: paperGripsFor,
               exposureStateForLayer: exposureStateForLayer,
@@ -2178,7 +2172,6 @@ class _RowCellsPicture extends StatelessWidget {
     required this.crossAxisExtent,
     required this.axis,
     required this.foregroundPainterFor,
-    required this.onBlocksFor,
     required this.soundsFor,
     required this.paperGripsFor,
     required this.exposureStateForLayer,
@@ -2199,7 +2192,6 @@ class _RowCellsPicture extends StatelessWidget {
   final Axis axis;
   final CustomPainter? Function(BuildContext context, Layer shown)?
   foregroundPainterFor;
-  final Widget Function(BuildContext context, Layer shown)? onBlocksFor;
   final TimelineRowSounds? Function(BuildContext context, Layer shown)?
   soundsFor;
   final TimelineRowPaperGrips? Function(BuildContext context)? paperGripsFor;
@@ -2278,12 +2270,6 @@ class _RowCellsPicture extends StatelessWidget {
           // absorbs a pointer, which is what the IgnorePointer around it
           // used to guarantee.
           foregroundPainter: foregroundPainterFor?.call(context, layer),
-          // Between the two: what lies on the blocks hides no length the
-          // block prints (I-186 — a marker on a block's last cell sat over
-          // its koma on the main PC, 12-05).
-          child: onBlocksFor == null
-              ? null
-              : SizedBox.expand(child: onBlocksFor!(context, layer)),
         ),
       ),
     );

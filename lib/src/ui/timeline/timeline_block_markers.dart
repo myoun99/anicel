@@ -14,18 +14,20 @@ import 'timeline_cut_end_handle.dart' show WholeFramesGrip;
 import 'timeline_frame_geometry.dart';
 import 'timeline_frame_span_layout.dart';
 
-/// Where a block MARKER stands across its row (I-186): in the part of the
-/// row's [writing] band past a word of [wordExtent] centred in it — under
-/// the block's name, its cel number and its dot, which stay to be read.
+/// Where a block MARKER stands across its row (I-186): hung from the top of
+/// the row's [writing] band down to a word of [wordExtent] centred in it —
+/// over the block's name, its cel number and its dot, which stay to be
+/// read.
 ///
-/// 🗣️I-186-Q1 (유저 2026-12-04, C with a note): 「그 리본의 홈을 더 올려서
-/// B처럼 할수있나? 즉 이름보단 아래있어서 이름 보이게하면서 모양은 B? 블록
-/// 실루엣 안나가고 딱맞는 그런거 알아서」 — the ruler marker's ribbon (B),
-/// under the name rather than over it, inside the block's silhouette.
+/// 🗣️I-186 (유저 2026-12-06, on the build): 「디자인 이게아님. 프레임 마커처럼
+/// 블록 위에 붙어서 마커가 달려있어야함」 — the ruler marker hangs from the
+/// top of its strip, so this one hangs from the top of its block (B of the
+/// Q1 mock-up), and the name stays clear under it as Q1 asked (「이름
+/// 보이게」). ↩️It stood under the name, at the block's foot (Q1's C raised).
 ({double from, double to}) timelineBlockMarkerAcross(
   ({double from, double to}) writing, {
   required double wordExtent,
-}) => (from: (writing.from + writing.to + wordExtent) / 2, to: writing.to);
+}) => (from: writing.from, to: (writing.from + writing.to - wordExtent) / 2);
 
 /// The markers [layer]'s blocks hold on the frames [geometry] lays now
 /// (I-186): one ribbon over each one's cell, the ruler marker's own
@@ -34,15 +36,20 @@ import 'timeline_frame_span_layout.dart';
 ///
 /// A hover on one shows its words, and it is dragged by the whole-frames
 /// grip as a ruler's marker is (I-186-Q3), through the verbs its panel
-/// hands down ([BlockMarkerDragScope]). Laid inside its row's presses
-/// (`timelineRowCellsPaintArea`), a double tap on it opens its cell and a
-/// hold its menu.
+/// hands down ([BlockMarkerDragScope]); a double tap on it opens its cell
+/// ([onOpen]), as a ruler marker's opens its ruler cell (I-169-Q1).
+///
+/// 🚨LAID OVER THE ROW'S RANGE LAYER, as the edge grips are: a row's pan
+/// is its range sweep's (`TimelineFrameRangeGestureLayer`), which stands
+/// over the cells, so a marker laid among them was never pressed — 유저
+/// 2026-12-06 on the build: 「이거 조작불가능한데」.
 List<Widget> timelineRowBlockMarkers({
   required Layer layer,
   required TimelineFrameGeometryHandle geometry,
   required double crossAxisExtent,
   required ({double from, double to}) across,
   required Axis axis,
+  ValueChanged<int>? onOpen,
   String keyPrefix = 'timeline',
 }) => [
   for (final MapEntry(key: start, value: block) in layer.timeline.entries)
@@ -61,6 +68,7 @@ List<Widget> timelineRowBlockMarkers({
               child: _BlockMarkerRibbon(
                 marker: marker,
                 layerId: layer.id,
+                onOpen: onOpen,
                 painter: BlockMarkerRibbonPainter(
                   geometry: geometry,
                   frame: start + offset,
@@ -110,11 +118,13 @@ class _BlockMarkerRibbon extends StatelessWidget {
   const _BlockMarkerRibbon({
     required this.marker,
     required this.layerId,
+    required this.onOpen,
     required this.painter,
   });
 
   final BlockMarker marker;
   final LayerId layerId;
+  final ValueChanged<int>? onOpen;
   final BlockMarkerRibbonPainter painter;
 
   @override
@@ -127,7 +137,7 @@ class _BlockMarkerRibbon extends StatelessWidget {
         // 🚨A PRESS ON A MARKER IS THE MARKER'S — the ruler marker's law
         // (I-169): the strong claim, so a tap on the band picks no cell;
         // the double click stays the cell's, as the ruler's does.
-        final ribbon = WholeFramesGrip(
+        final grip = WholeFramesGrip(
           axis: axis,
           // The cell the span laid, at this zoom.
           cellExtent: extentAlong(axis, constraints.biggest),
@@ -138,6 +148,13 @@ class _BlockMarkerRibbon extends StatelessWidget {
           onCancel: () => verbs()?.onCancel(),
           child: CustomPaint(painter: painter),
         );
+        final open = onOpen;
+        final ribbon = open == null
+            ? grip
+            : GestureDetector(
+                onDoubleTap: () => open(painter.frame),
+                child: grip,
+              );
         return Padding(
           padding: axis == Axis.horizontal
               ? EdgeInsets.only(
@@ -148,8 +165,8 @@ class _BlockMarkerRibbon extends StatelessWidget {
                   left: across.from,
                   right: painter.crossAxisExtent - across.to,
                 ),
-          // 🚨The hover alone summons the words: a hold on a marker is its
-          // cell's menu (I-188), which a tooltip's own press would take.
+          // 🚨The hover alone summons the words: a press on a marker is
+          // its grip's (above), which a tooltip's own press would take.
           child: marker.text.isEmpty
               ? ribbon
               : AppTooltip(

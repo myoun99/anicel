@@ -341,6 +341,9 @@ class TimelineFrameCellsRow extends StatelessWidget {
         // are already dark — the gray wash is print-sheet-only.
         if (_mountsOverlays) _shownSpans(_spanOverlays),
         ?_rangeGestureLayer(),
+        // Over the range layer, as the edge grips are, so a press on a
+        // marker reaches it; under the chrome, whose grips keep the edges.
+        if (layer.kind.hasBlocks) _shownSpans(_blockMarkers),
         ?_editChromeLayer(grips),
         // Grips ride ABOVE the chrome so the edges keep comma-drag priority.
         if (_mountsSpanGrips) _shownSpans(_spanGrips),
@@ -652,16 +655,13 @@ class TimelineFrameCellsRow extends StatelessWidget {
     );
   }
 
-  /// The markers the blocks of [shown] hold (I-186) — on every row with
-  /// blocks (I-186-Q2: 「블록이 있는 모든 행」), under the words its cells
-  /// write ([timelineBlockMarkerAcross]).
-  Widget _blockMarkers(BuildContext context, Layer shown) {
-    return TimelineFrameSpanLayout(
-      geometry: geometry,
-      crossAxisExtent: crossAxisExtent,
-      axis: axis,
-      children: timelineRowBlockMarkers(
-        layer: shown,
+  /// The markers the blocks of what the row shows hold (I-186) — on every
+  /// row with blocks (I-186-Q2: 「블록이 있는 모든 행」), hung over the words
+  /// its cells write ([timelineBlockMarkerAcross]); a double tap on one
+  /// opens its cell as a double tap on the cell does.
+  List<Widget> _blockMarkers(BuildContext context, _Shows shows) =>
+      timelineRowBlockMarkers(
+        layer: shows.shown,
         geometry: geometry,
         crossAxisExtent: crossAxisExtent,
         across: timelineBlockMarkerAcross(
@@ -675,9 +675,20 @@ class TimelineFrameCellsRow extends StatelessWidget {
           ),
         ),
         axis: axis,
+        onOpen: _opensCells ? (frame) => _openCell(context, frame) : null,
         keyPrefix: keyPrefix,
-      ),
-    );
+      );
+
+  bool get _opensCells =>
+      onActivateCell != null && layerKindOpensCellEditorOnDoubleTap(layer.kind);
+
+  /// The double tap's activation of the cells' paint area, on [frame]: the
+  /// frame moves first and then the row (T10), and the cell opens.
+  void _openCell(BuildContext context, int frame) {
+    final layerId = layerIdNow(context, layer.id);
+    onSelectFrame(frame);
+    onSelectLayer(layerId);
+    onActivateCell?.call(layerId, frame);
   }
 
   /// The CAMERA row's union key markers (B4): THE shared lane key marker
@@ -760,7 +771,6 @@ class TimelineFrameCellsRow extends StatelessWidget {
     stepsUntilShown: stepsUntilShown,
     substrateGeneration: substrateGeneration,
     foregroundPainterFor: layer.kind.hasBlocks ? _runLabelsPainter : null,
-    onBlocksFor: layer.kind.hasBlocks ? _blockMarkers : null,
     soundsFor: layerKindUsesSeSheetCells(layer.kind) && audioPeaksFor != null
         ? _soundsOf
         : null,
@@ -783,9 +793,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
     onSelectFrame: onSelectFrame,
     onSettledPress: onSettledPress,
     onShiftPress: rangeGesture?.shiftFrom == null ? null : standDownForTheRange,
-    onActivateCell: layerKindOpensCellEditorOnDoubleTap(layer.kind)
-        ? onActivateCell
-        : null,
+    onActivateCell: _opensCells ? onActivateCell : null,
   );
 
   /// The sounds an SE row draws on its paper, for the layer it shows: those
