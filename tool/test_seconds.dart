@@ -247,6 +247,19 @@ Report readReport(String text) {
         test
           ..end = time
           ..red = event['result'] != 'success';
+      // 🚨AN ERROR IS A RED, WHENEVER IT COMES (card
+      // affected-tests-retries-only-one-of-two-load-reds, 보드/인프라
+      // 2026-12-08). A test can fail after it has completed — package:test's
+      // 「This test failed after it had already completed」 — and the report
+      // then says `testDone` with `success` first and the `error` after it.
+      // flutter lists the file under 「Failing tests:」 and exits 1; read by
+      // the result alone the file was green, so a batch whose one other red
+      // was flaky was forgiven and the file never run again (the Surface,
+      // 12-05: two reds in flutter's list, 「1 red file(s)」 run again,
+      // PASSED). 🧪A timer that throws 50 ms after its test passed wrote
+      // exactly that order (main PC, 12-08).
+      case 'error':
+        byId[event['testID']]?.red = true;
       case 'done':
         report.ended = true;
     }
