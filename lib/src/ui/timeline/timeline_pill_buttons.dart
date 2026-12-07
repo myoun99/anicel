@@ -391,15 +391,18 @@ class TimelinePillButtons {
   /// and 「마커버튼오른쪽에 펼치는 버튼 있어서 마커의 색 바꿀수있게하도록.
   /// 기본값은 룰러랑 동일하게 노랑」 — the caret the ＋ wears beside it
   /// (`StrapIconButton`, 유저 확정 08-14), listing the ruler markers' six.
+  ///
+  /// 🗣️I-186 (유저 2026-12-06, on the build): 「블록 마커 아이콘, 색을 골라진
+  /// 색으로 바꿀수있나? 외곽라인없이 바탕색만 존재하는 실제 마커 아이콘처럼」 —
+  /// the filled bookmark, in the colour the caret picked.
   PillButton markerButton() {
-    // The ruler marker window's glyph (`RulerMarkerDialog`): one family.
     final picked = AppFrameCountSettings.settings.value.blockMarkerColor;
     return PillButton(
       PanelFlyoutItem(
         keyValue: 'block-marker-button',
         label: editorActionLabel(EditorActionIds.frameBlockMarker),
         shortcuts: const [EditorActionIds.frameBlockMarker],
-        icon: Icons.bookmark_outline,
+        icon: Icons.bookmark,
         enabled: panel.canToggleMarker,
         onSelected: panel.toggleMarker,
         submenuBuilder: () => [
@@ -417,6 +420,7 @@ class TimelinePillButtons {
             ),
         ],
       ),
+      ink: rulerMarkerRibbon(picked),
     );
   }
 

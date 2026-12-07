@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../models/app_input_settings.dart' show AppInput, AppInputSettings;
+import '../../models/app_frame_count_settings.dart';
+import '../../models/app_input_settings.dart' show AppInput;
 import '../cut_command_group.dart';
 import '../editor_session_manager.dart';
 import '../playback/playback_stillness.dart';
@@ -677,14 +678,19 @@ class TimelineActionToolbar extends StatelessWidget {
         // captures on. ⛔What must never go in is another repaint BOUNDARY; a
         // `ValueListenableBuilder` is not one. ↩️It wrapped the toggle
         // alone; the group's buttons are one list now (I-188), so a settings
-        // move builds the group's six again — a settings move, not a tick.
-        builder: (context) => ValueListenableBuilder<AppInputSettings>(
-          valueListenable: AppInput.settings,
-          builder: (context, _, _) => Row(
+        // move builds the group's seven again — a settings move, not a tick.
+        // The marker's glyph wears the colour its caret picked (I-186), so
+        // the frame count settings that keep it are heard the same way.
+        builder: (context) => ListenableBuilder(
+          listenable: Listenable.merge([
+            AppInput.settings,
+            AppFrameCountSettings.settings,
+          ]),
+          builder: (context, _) => Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // ＋ · × · 프레임 자동 생성 · ○ · ● · ● n코마마다 — their
-              // decisions at their rows
+              // ＋ · × · 프레임 자동 생성 · ○ · ● · ● n코마마다 · 블록 마커 —
+              // their decisions at their rows
               // ([TimelinePillButtons.frameMakeButtons]).
               for (final button in _buttons.frameMakeButtons(context))
                 // The marker's caret (I-186) is the ＋'s strap.

@@ -416,6 +416,7 @@ class StrapIconButton extends StatefulWidget {
     this.menuKey,
     this.entriesBuilder,
     this.accent = false,
+    this.ink,
     this.shortcuts = const [],
   }) : assert(
          (menuKey == null) == (entriesBuilder == null),
@@ -438,6 +439,11 @@ class StrapIconButton extends StatefulWidget {
   /// band.
   final bool accent;
 
+  /// The glyph's own colour, where the caller has one — the caller's
+  /// answer, as a toggle's ON is the icon button's, which borrows neither
+  /// glyph law's colour. Disabled, it greys as its peers do.
+  final Color? ink;
+
   @override
   State<StrapIconButton> createState() => _StrapIconButtonState();
 }
@@ -458,7 +464,9 @@ class _StrapIconButtonState extends State<StrapIconButton> {
       onPressed: widget.onPressed,
       icon: Icon(
         widget.icon,
-        color: widget.accent ? AppColors.addGlyph(enabled: enabled) : null,
+        color: widget.accent
+            ? AppColors.addGlyph(enabled: enabled)
+            : (enabled ? widget.ink : null),
       ),
     );
     if (!_hasBand) {
