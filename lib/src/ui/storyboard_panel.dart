@@ -2569,11 +2569,17 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
           return TimelineGridBodyRow(
             barWidth: StoryboardPanel._scrollbarLaneWidth,
             railWindowExtent: frame.railWindowExtent,
+            // 🗣️F-659 (유저 2026-12-06): 「fx펼쳐서 변형같은거 펼치면 콘티패널
+            // 세로스크롤바 고장남」 — the bar is told the rows, as the
+            // timeline's is: it looks at the scroll again when what it is
+            // told changes, and rows grown under a still scroll change
+            // nothing else it hears. ↩️It was told the view's height twice,
+            // and stood a full lane that scrolled nothing.
             bar: TimelineVerticalScrollbarRail(
               key: const ValueKey<String>('storyboard-vertical-scrollbar'),
               controller: _verticalController,
               viewportHeight: middleViewportHeight,
-              contentHeight: middleViewportHeight,
+              contentHeight: _railRows.windowTable.edges.total,
             ),
             body: ScrollConfiguration(
               // The pinned rail IS this area's scrollbar — the desktop
