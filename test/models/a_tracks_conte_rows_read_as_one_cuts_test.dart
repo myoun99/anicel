@@ -249,4 +249,32 @@ void main() {
     );
     expect(_lines([a, named]).rowAt(1), isNull);
   });
+
+  test('🚨F-650-Q1: a block of the cut a run joins that stands across where '
+      'the run lands is cut there, and its tail goes on with the room', () {
+    final a = _cut('a', 10, conte: {0: 4, 4: 6}, over: {0: 4, 4: 6});
+    final b = _cut('b', 10, conte: {0: 5, 5: 5}, over: {0: 7, 7: 3});
+    final laid = _lines([a, b]).carried(
+      {
+        1: [
+          (from: const CutId('a'), own: 0, to: const CutId('b'), ownThere: 5),
+        ],
+      },
+      room: (cutId: const CutId('b'), at: 5, length: 4),
+    );
+
+    expect(laid, isNotNull, reason: '⛔not refused for landing on the block');
+    final over = laid!.rows
+        .firstWhere((row) => row.after.id == const LayerId('b-over'))
+        .after;
+    expect(
+      {
+        for (final MapEntry(:key, :value) in over.timeline.entries)
+          key: '${value.frameId?.spelling}/${value.length}',
+      },
+      {0: 'b-over-0/5', 5: 'a-over-0/4', 9: 'b-over-0/2', 11: 'b-over-7/3'},
+      reason: 'its head stays over the panel it stood on; the carried block '
+          'lands where the room opens',
+    );
+  });
 }

@@ -203,6 +203,58 @@ void main() {
     }
   });
 
+  test('🚨a band over the conte and the row riding it, an edge dragged on — '
+      'the cut takes the furthest end the two rows reach, whichever is '
+      'gripped and whichever has more blocks', () {
+    const three = {0: 4, 4: 4, 8: 4};
+    const two = {0: 6, 6: 6};
+    for (final (conte, onConte) in const [(two, three), (three, two)]) {
+      for (final gripped in const ['conte', 'on-conte']) {
+        final session = sessionOf([
+          cutOf('a', 12, [
+            row('conte', LayerKind.storyboard, conte),
+            rider('on-conte', LayerKind.storyboard, 'conte', onConte),
+          ]),
+        ]);
+        standOn(session, gripped, 0);
+        session.frameRangeSelection.value = TimelineFrameRangeSelection(
+          layerId: LayerId(gripped),
+          startIndex: 0,
+          endIndexExclusive: 12,
+          layerIds: const [LayerId('on-conte'), LayerId('conte')],
+        );
+        expect(
+          session.edgeDrag.beginExposureEdgeDrag(
+            layerId: LayerId(gripped),
+            blockStartIndex: 0,
+            edge: TimelineBlockEdge.end,
+          ),
+          isTrue,
+          reason: 'fixture: the edge drags',
+        );
+        session.edgeDrag.updateExposureEdgeDrag(1);
+        session.edgeDrag.endExposureEdgeDrag();
+
+        final why = 'the conte ${conte.length} blocks, gripped on $gripped';
+        expect(
+          lengthOf(session),
+          15,
+          reason: '$why: three blocks grown a frame each end at 15, two at 14',
+        );
+        expect(
+          blocksOf(session, conte.length == 3 ? 'conte' : 'on-conte'),
+          ['0+5', '5+5', '10+5'],
+          reason: why,
+        );
+        expect(
+          blocksOf(session, conte.length == 3 ? 'on-conte' : 'conte'),
+          ['0+7', '7+8'],
+          reason: '$why: the shorter row holds to the cut',
+        );
+      }
+    }
+  });
+
   test('🚨the conte\'s last comma stops at the last division of a row riding '
       'it — a frame left to its last block, as to the conte\'s own panel', () {
     final session = oneCut();
