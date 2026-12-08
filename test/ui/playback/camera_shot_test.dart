@@ -224,6 +224,27 @@ void main() {
     expect(at(20, 15), picture, reason: 'the frame\'s middle, on the canvas');
   });
 
+  // F-652-Q1: the frame stands still on the panel while the camera moves,
+  // as the panel's view lands — and the canvas cuts the shot where its
+  // picture goes, landed as the picture is, or the picture slides under
+  // its own edge (`a_camera_shot_lands_where_the_camera_puts_it_test`).
+  test('the camera\'s frame lands as the panel does, the canvas it cuts as '
+      'the shot\'s picture', () {
+    for (final landing in PictureLanding.values) {
+      final outlines = shotOutlines(CanvasViewport(), (
+        pose: shot.pose,
+        frameSize: shot.frameSize,
+        frameView: shot.frameView,
+        landing: landing,
+      ), canvasSize);
+      expect(
+        [for (final outline in outlines) outline.landing],
+        [PictureLanding.fitted, landing],
+        reason: 'the frame, then the canvas — a shot landed ${landing.name}',
+      );
+    }
+  });
+
   testWidgets('through no camera it paints nothing and cuts nothing — the '
       'canvas as it stands', (tester) async {
     final handed = await pumpShot(

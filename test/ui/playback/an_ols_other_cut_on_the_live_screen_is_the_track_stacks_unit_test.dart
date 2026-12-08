@@ -148,6 +148,7 @@ void main() {
     double zoom = 1,
     bool square = false,
     CanvasViewport? seenThrough,
+    PictureLanding landing = PictureLanding.fitted,
   }) => CanvasTrackStackView(
     globalFrame: const AlwaysStoppedAnimation<int?>(3),
     positionsOf: (_) => positions,
@@ -155,7 +156,7 @@ void main() {
     pictures: pictures,
     cameraFrameSize: frameSize,
     cameraViewEnabled: throughTheCamera,
-    cameraLanding: PictureLanding.fitted,
+    cameraLanding: landing,
     // Turned, so the camera's frame and the canvas cut it on edges that
     // are no pixel's — unless [square].
     cameraPoseOf: (_, _) => CameraPose(
@@ -198,6 +199,65 @@ void main() {
     fail('LIVENESS: the screen never stood still');
   }
 
+
+  /// What a cut shows as a guest of a screen, against what it shows as the
+  /// screen's own, seen as the case says.
+  Future<void> asItsOwn(
+    WidgetTester tester, {
+    required bool throughTheCamera,
+    required bool pasteboardNone,
+    required bool paperNone,
+    required bool veils,
+    required bool wide,
+    required bool offGrid,
+    required bool square,
+    PictureLanding landing = PictureLanding.fitted,
+  }) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final background = paperNone
+        ? const ProjectBackground.color(0xFFFFFFFF, none: true)
+        : ProjectBackground.defaultBackground;
+    final reach = wide ? PasteboardReach.quarter : PasteboardReach.whole;
+    // ⚠️So far in that the pasteboard's corners are off the screen
+    // (above): its edges are cut part-way, its corners not seen.
+    final seenThrough = offGrid
+        ? CanvasViewport(zoom: 3.9, panX: 40.4, panY: 30.3)
+        : view;
+    final pictures = stageAlone(background, reach: reach);
+    await itsToolsOpen(tester, pictures.pictures.store);
+    final theCut = theOther(
+      veils: veils ? const [(color: 0xFFE02060, opacity: 0.5)] : const [],
+    );
+    Widget stackOf(List<TrackStackContribution> positions) => onTheScreen(
+      theStack(
+        pictures,
+        positions,
+        throughTheCamera: throughTheCamera,
+        pasteboardArgb: 0xFF123456,
+        pasteboardNone: pasteboardNone,
+        background: background,
+        reach: reach,
+        zoom: wide ? 0.5 : 1,
+        square: square,
+        seenThrough: seenThrough,
+        landing: landing,
+      ),
+    );
+
+    await tester.pumpWidget(stackOf([theCut]));
+    final itsOwn = await settled(tester);
+    await tester.pumpWidget(stackOf([nothing, theCut]));
+    final aGuest = await settled(tester);
+
+    final (:most, :count) = _apart(aGuest.rgba, itsOwn.rgba);
+    expect(
+      (most: most <= 2, count: count),
+      (most: true, count: 0),
+      reason: 'a guest as the screen\'s own: the most a channel differs '
+          '($most) and the pixels past two levels',
+    );
+  }
 
   for (final (
         name,
@@ -246,51 +306,37 @@ void main() {
       ]) {
     testWidgets('🚨a cut laid as a guest of a screen shows what it shows as '
         'the screen\'s own: $name', (tester) async {
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final background = paperNone
-          ? const ProjectBackground.color(0xFFFFFFFF, none: true)
-          : ProjectBackground.defaultBackground;
-      final reach = wide ? PasteboardReach.quarter : PasteboardReach.whole;
-      // ⚠️So far in that the pasteboard's corners are off the screen
-      // (above): its edges are cut part-way, its corners not seen.
-      final seenThrough = offGrid
-          ? CanvasViewport(zoom: 3.9, panX: 40.4, panY: 30.3)
-          : view;
-      final pictures = stageAlone(background, reach: reach);
-      await itsToolsOpen(tester, pictures.pictures.store);
-      final theCut = theOther(
-        veils: veils ? const [(color: 0xFFE02060, opacity: 0.5)] : const [],
-      );
-      Widget stackOf(List<TrackStackContribution> positions) => onTheScreen(
-        theStack(
-          pictures,
-          positions,
-          throughTheCamera: throughTheCamera,
-          pasteboardArgb: 0xFF123456,
-          pasteboardNone: pasteboardNone,
-          background: background,
-          reach: reach,
-          zoom: wide ? 0.5 : 1,
-          square: square,
-          seenThrough: seenThrough,
-        ),
-      );
-
-      await tester.pumpWidget(stackOf([theCut]));
-      final itsOwn = await settled(tester);
-      await tester.pumpWidget(stackOf([nothing, theCut]));
-      final aGuest = await settled(tester);
-
-      final (:most, :count) = _apart(aGuest.rgba, itsOwn.rgba);
-      expect(
-        (most: most <= 2, count: count),
-        (most: true, count: 0),
-        reason: 'a guest as the screen\'s own: the most a channel differs '
-            '($most) and the pixels past two levels',
+      await asItsOwn(
+        tester,
+        throughTheCamera: throughTheCamera,
+        pasteboardNone: pasteboardNone,
+        paperNone: paperNone,
+        veils: veils,
+        wide: wide,
+        offGrid: offGrid,
+        square: square,
       );
     });
   }
+
+  // F-652-Q1: a shot whose look is smooth lands a part of a pixel off the
+  // grid — a guest's picture as the screen's own, or the cut an O.L
+  // leaves alone slides that part of a pixel as it takes the seat.
+  testWidgets('🚨a cut laid as a guest of a screen shows what it shows as '
+      'the screen\'s own: through a camera whose look is smooth, off the '
+      'grid', (tester) async {
+    await asItsOwn(
+      tester,
+      throughTheCamera: true,
+      pasteboardNone: false,
+      paperNone: false,
+      veils: false,
+      wide: false,
+      offGrid: true,
+      square: true,
+      landing: PictureLanding.smooth,
+    );
+  });
 
   testWidgets('🚨a picture cut anew, and nothing else changed, shows its new '
       'cut', (tester) async {

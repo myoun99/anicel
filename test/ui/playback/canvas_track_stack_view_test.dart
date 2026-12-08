@@ -691,6 +691,33 @@ void main() {
       );
     });
 
+    // F-652-Q1: through the camera each cut's picture lands as its shot
+    // does (`Camera.shotLanding`) — the cut laid as a guest of the screen
+    // as the screen's own —, and seen through none as the canvas does.
+    testWidgets('each cut\'s picture lands as the camera\'s shot does, and '
+        'fitted seen through no camera', (tester) async {
+      final frame = ValueNotifier<int?>(3);
+      for (final throughIt in [true, false]) {
+        await pumpView(
+          tester,
+          frame: frame,
+          layout: buildStoryboardTimelineLayout(olProject()),
+          spansOf: spans,
+          cameraViewEnabled: throughIt,
+        );
+        final landing = throughIt
+            ? PictureLanding.smooth
+            : PictureLanding.fitted;
+        expect(
+          [for (final unit in unitsOf(tester)) unit.picture.landing],
+          [landing, landing],
+          reason: throughIt
+              ? 'through the camera, its look smooth'
+              : 'through no camera',
+        );
+      }
+    });
+
     /// A stack holds its last whole frame until the next one is: a cut's
     /// stack that went to the other cut would show the other's picture
     /// until its own is made.

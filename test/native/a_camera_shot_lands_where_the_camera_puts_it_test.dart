@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' show Rect;
 
 import 'package:flutter_test/flutter_test.dart';
 
@@ -129,6 +130,56 @@ void main() {
         reason: 'three quarters on at ×$zoom',
       );
     }
+  });
+
+  /// The paper alone — one colour at every pixel the camera shows — laid
+  /// within the canvas's [cut], the picture and the cut each landed as
+  /// [landing] says, with the canvas [panX] logical pixels on: where the
+  /// picture moving changes no pixel, the cut moving is all that does.
+  int cutShown(PictureLanding landing, {double panX = 0}) {
+    final viewport = CanvasViewport(panX: -16 + panX, panY: -8);
+    return engine.shownStack(
+      stackedFrameOf(
+        const [],
+        page: (
+          canvasSize: canvas,
+          pasteboardReach: PasteboardReach.whole,
+          paintPaper: true,
+          paperBackground: const ProjectBackground.color(0xFF30A060),
+        ),
+        surfaceOf: (_) => null,
+      ),
+      size: (128, 64),
+      parts: (screen) => [
+        StackedGroup(
+          [StackedScreen(screen, viewport: viewport, landing: landing)],
+          within: [
+            StackedOutline(
+              stackCornersOf(const Rect.fromLTWH(40, 20, 50, 30)),
+              viewport: viewport,
+              landing: landing,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  // A shot is cut where the camera cuts the canvas (`shotOutlines`), and
+  // the cut lands as the shot's picture does: a picture moved a part of a
+  // pixel inside a cut that stood would slide under its own edge.
+  test('🚨smooth: what cuts a shot moves with it a quarter of a pixel — '
+      'fitted, it stands till half a pixel, as the picture does', () {
+    final rest = cutShown(PictureLanding.smooth);
+    final quarter = cutShown(PictureLanding.smooth, panX: 0.25);
+    final whole = cutShown(PictureLanding.smooth, panX: 1);
+    expect(quarter, isNot(rest), reason: 'the cut stood still');
+    expect(quarter, isNot(whole), reason: 'the cut hopped a pixel');
+    expect(
+      cutShown(PictureLanding.fitted, panX: 0.25),
+      cutShown(PictureLanding.fitted),
+      reason: 'fitted, a quarter on',
+    );
   });
 
   // What the smooth look costs a camera standing on the grid at 100%:

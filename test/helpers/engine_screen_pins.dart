@@ -54,6 +54,25 @@ final class EngineScreenPins {
     required (int, int) size,
     CanvasViewport? viewport,
     PictureLanding landing = PictureLanding.fitted,
+  }) => shownStack(
+    frame,
+    size: size,
+    parts: (screen) => [
+      StackedScreen(
+        screen,
+        viewport: viewport ?? CanvasViewport(),
+        landing: landing,
+      ),
+    ],
+  );
+
+  /// What a screen of [composite]'s shows of [frame] laid in the stack
+  /// [parts] lays it in, [size] texels, one a device pixel: its
+  /// fingerprint. The screen and its target are freed at the test's end.
+  int shownStack(
+    StackedFrame frame, {
+    required (int, int) size,
+    required List<ScreenStackPart> Function(EngineStackScreen screen) parts,
   }) {
     _watch.step('composing a frame on a screen');
     final screen = EngineStackScreen(composite, letters);
@@ -63,12 +82,11 @@ final class EngineScreenPins {
     final target = shownSurfaceOf(columns, rows);
     addTearDown(target.free);
     _watch.step('showing the screen');
-    screen.show(
+    EngineStackScreen.showStack(
+      parts(screen),
       target,
       size,
-      viewport: viewport ?? CanvasViewport(),
       devicePixelRatio: 1,
-      landing: landing,
     );
     _watch.step('taking what it shows');
     final shown = target.fingerprint();
