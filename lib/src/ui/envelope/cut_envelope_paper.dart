@@ -1,13 +1,13 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
-import '../../models/canvas_viewport.dart';
 import '../../models/cut_id.dart';
 import '../../models/envelope/cut_envelope_layout.dart';
 import '../../models/envelope/cut_envelope_source.dart';
 import '../../services/cache_invalidation_executor.dart';
 import '../brush/brush_tool_state.dart';
 import '../brush/sheet_canvas_panel.dart' show SheetStrokeHold;
+import '../canvas/picture_up_view.dart' show PaperViews;
 import '../editor_session_manager.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../sheet/paper_writes.dart';
@@ -38,7 +38,7 @@ class CutEnvelopePaper extends StatelessWidget {
     required this.layout,
     required this.source,
     required this.owner,
-    required this.viewport,
+    required this.views,
     required this.strokeHold,
     required this.cacheInvalidationSink,
     this.inkController,
@@ -59,8 +59,10 @@ class CutEnvelopePaper extends StatelessWidget {
   /// with no cut — a bare form, which takes no ink.
   final CutId? owner;
 
-  /// The view as the sheet's units read it ([SheetCanvasPanel.content]).
-  final CanvasViewport viewport;
+  /// The views as the sheet's units read them ([SheetCanvasPanel.content]):
+  /// the pen goes by the one as it is, and what is drawn on the paper by the
+  /// one its ink stands at.
+  final PaperViews views;
 
   /// The sheet's live-stroke hold ([SheetCanvasPanel.strokeHold]).
   final SheetStrokeHold strokeHold;
@@ -95,7 +97,7 @@ class CutEnvelopePaper extends StatelessWidget {
           final mounted = inking
               ? mountedEnvelopeInkWindows(
                   windows,
-                  viewport,
+                  views.live,
                   constraints.biggest,
                 )
               : const <SheetInkWindow>[];
@@ -107,7 +109,7 @@ class CutEnvelopePaper extends StatelessWidget {
             layout: layout,
             source: source,
             face: appFaceOf(DefaultTextStyle.of(context).style),
-            viewport: viewport,
+            viewport: views.shown,
             effectiveRatio: EffectiveDevicePixelRatio.of(context),
             layers: stratum.layers,
             imageFor: imageFor,
@@ -139,7 +141,7 @@ class CutEnvelopePaper extends StatelessWidget {
                     key: const ValueKey<String>('cut-envelope-ink-screens'),
                     windows: windows,
                     keyPrefix: 'envelope',
-                    viewport: viewport,
+                    views: views,
                     surfaceOf: (window) => inkController.shownSurfaceFor(
                       null,
                       window.key,
@@ -162,7 +164,7 @@ class CutEnvelopePaper extends StatelessWidget {
                     key: const ValueKey<String>('cut-envelope-edit-layer'),
                     layout: layout,
                     source: source,
-                    viewport: viewport,
+                    viewport: views.shown,
                     commitOf: (value) => _commitOf(value, owner),
                   ),
                 ),
@@ -179,7 +181,7 @@ class CutEnvelopePaper extends StatelessWidget {
                     windows: mounted,
                     brushToolState: inkTool,
                     historyManager: session.historyManager,
-                    viewport: viewport,
+                    viewport: views.live,
                     strokeActive: strokeHold,
                     strokes: strokes,
                     cacheInvalidationSink: cacheInvalidationSink,
@@ -195,7 +197,7 @@ class CutEnvelopePaper extends StatelessWidget {
                     session: session,
                     ink: inkController,
                     windows: () => windows,
-                    viewport: viewport,
+                    viewport: views.live,
                     cacheInvalidationSink: cacheInvalidationSink,
                   ),
                 ),

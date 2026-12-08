@@ -1746,7 +1746,7 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
                               ground: document != null
                                   ? ViewportPageGround.paper
                                   : ViewportPageGround.none,
-                              viewport: snapped,
+                              viewport: views.shown,
                               effectiveRatio: ratio,
                             ),
                             child: const SizedBox.expand(),
@@ -1760,7 +1760,7 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
                             key: ValueKey<String>(_key('ink')),
                             windows: inkWindows,
                             keyPrefix: widget.viewerId,
-                            viewport: snapped,
+                            views: views,
                             surfaceOf: (window) => ink.shownSurfaceFor(
                               window.plane! as CanvasSize,
                               window.key,
@@ -1777,7 +1777,7 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
                             windows: inkWindows,
                             brushToolState: inkTool,
                             historyManager: widget.session.historyManager,
-                            viewport: snapped,
+                            viewport: views.live,
                             strokeActive: _strokeHold,
                             strokes: _inkStrokes,
                             cacheInvalidationSink: _cacheInvalidationSink,

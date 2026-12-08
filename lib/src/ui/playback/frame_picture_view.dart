@@ -124,6 +124,7 @@ class FramePictureView extends StatefulWidget {
     this.cutAtCanvas,
     this.planesUnder,
     this.carriesTheOverlays = false,
+    this.placedOnPanel,
   });
 
   final StackRun run;
@@ -263,7 +264,18 @@ class FramePictureView extends StatefulWidget {
   /// the track stack's cuts: one clock is one picture's, and whether
   /// pictures on textures of their own are put up together is asked
   /// (a-pan-moves-the-overlays-before-the-canvas, 11-16 (ㄱ)).
+  /// A picture laid on a panel's paper ([placedOnPanel]) carries the
+  /// paper's clock through the paper's view, whatever camera it is seen
+  /// through, with every other picture laid there: they go up together
+  /// (관제 11-16 (ㄱ) 「덮는 어니언 = 묶는다」, F-673).
   final bool carriesTheOverlays;
+
+  /// Where the view of a panel's paper — [panelsView] — lays this view's
+  /// box: its corner on the panel (a conte's picture drawing live, F-673).
+  /// Its frame up stands where it was drawn there through a zoom, as a
+  /// sheet's ink window's does (`LiveCelScreen`). Null where the box is
+  /// the panel's own.
+  final Offset? placedOnPanel;
 
   @override
   State<FramePictureView> createState() => _FramePictureViewState();
@@ -1563,7 +1575,7 @@ class _FramePictureViewState extends State<FramePictureView>
     leftUp: widget.picture.paintPaper
         ? PictureUpViewScope.picturesLeftUpOf(context)
         : null,
-    placedOnPanel: null,
+    placedOnPanel: widget.placedOnPanel,
   );
 }
 

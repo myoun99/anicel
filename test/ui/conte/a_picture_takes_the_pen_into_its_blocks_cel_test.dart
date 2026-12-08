@@ -47,10 +47,13 @@ import 'package:anicel/src/services/fx_plugins/installed_fx_plugins.dart';
 import 'package:anicel/src/services/history_manager.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
+import 'package:anicel/src/ui/canvas/outline_clipper.dart';
+import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart'
     show CanvasActiveLayerRow, CanvasStackRow, waitsForItsPlugins;
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/canvas/viewport_canvas_transform.dart';
+import 'package:anicel/src/ui/conte/conte_book_page.dart';
 import 'package:anicel/src/ui/conte/conte_ink.dart';
 import 'package:anicel/src/ui/conte/conte_page_painter.dart';
 import 'package:anicel/src/ui/conte/conte_picture_ink.dart';
@@ -688,6 +691,48 @@ void main() {
       isFalse,
       reason: 'drawn on the picture only: the cell\'s ink got nothing',
     );
+  });
+
+  // 🗣️F-673 (유저 2026-12-09): 「…콘티용지패널 … 그린 잉크가 패널 줌
+  // 조작할때마다 위치가 크게 흔들림」 — a picture drawn live on the paper
+  // stands where it was drawn there through a zoom, as its windows do.
+  testWidgets("🚨the live picture is laid on the conte's paper and carries "
+      "its clock, and its shot stands where the paper's pictures stand", (
+    tester,
+  ) async {
+    final session = EditorSessionManager(initialProject: project());
+    addTearDown(session.dispose);
+    await itsToolsOpen(tester, session.renderCaches.framePictureStore);
+    await pumpTheTab(tester, session);
+    final live = find.byKey(
+      const ValueKey<String>('conte-picture-live-picture-39-0'),
+    );
+    final page = find.ancestor(of: live, matching: find.byType(ConteBookPage));
+    final paper = PictureUpViewScope.paperOf(tester.element(live))!;
+    final shown = tester.widget<FramePictureView>(live);
+
+    expect(shown.panelsView, paper.view);
+    expect(shown.carriesTheOverlays, isTrue);
+    expect(
+      shown.placedOnPanel,
+      offsetMoreOrLessEquals(tester.getTopLeft(live) - tester.getTopLeft(page)),
+    );
+
+    List<Offset> shot() => (tester
+            .widget<ClipPath>(
+              find.ancestor(of: live, matching: find.byType(ClipPath)).first,
+            )
+            .clipper! as OutlineClipper)
+        .corners;
+    final asItIs = shot();
+    paper.clock
+      ..carriedBy(_APictureLeftBehind())
+      ..moved();
+    await tester.pump();
+
+    expect(shot(), [
+      for (final corner in asItIs) corner + const Offset(30, 20),
+    ], reason: "cut where the paper's pictures stand");
   });
 
   // ↩️It told the pen's overlay the keys, while a plugin at the head of a
@@ -1848,4 +1893,12 @@ class _Screen {
     }
     return count;
   }
+}
+
+/// A picture up on the paper that stands 30 px right and 20 px down of
+/// the view as it is — a frame drawn for a view the paper has left.
+final class _APictureLeftBehind implements StandingPicture {
+  @override
+  CanvasViewport standingFor(CanvasViewport now) =>
+      now.translated(dx: 30, dy: 20);
 }

@@ -191,12 +191,12 @@ class _CutEnvelopeTabHostState extends State<CutEnvelopeTabHost> {
       drawingOn: inking,
       brushToolState: brushToolState,
       strokeHold: _strokeHold,
-      content: (context, viewport) => CutEnvelopePaper(
+      content: (context, views) => CutEnvelopePaper(
         session: session,
         layout: layout,
         source: source,
         owner: owner,
-        viewport: viewport,
+        views: views,
         strokeHold: _strokeHold,
         cacheInvalidationSink: _cacheInvalidationSink,
         inkController: inkController,

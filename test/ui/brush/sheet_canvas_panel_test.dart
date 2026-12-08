@@ -33,8 +33,8 @@ void main() {
             viewport: raw,
             // This pin is about the SNAP, and it mounts no ink.
             drawingOn: false,
-            content: (context, viewport) {
-              received = viewport;
+            content: (context, views) {
+              received = views.live;
               ratio = EffectiveDevicePixelRatio.of(context);
               return const SizedBox.expand();
             },
@@ -99,8 +99,8 @@ void main() {
                   ? null
                   : CanvasBook(pages: pages, reading: reading),
               drawingOn: false,
-              content: (context, viewport) {
-                received = viewport;
+              content: (context, views) {
+                received = views.live;
                 return const SizedBox.expand();
               },
             ),

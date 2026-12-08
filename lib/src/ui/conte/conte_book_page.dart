@@ -6,13 +6,13 @@ import 'package:flutter/material.dart';
 
 import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
-import '../../models/canvas_viewport.dart';
 import '../../models/conte/conte_page_marks.dart'
     show conteActionWordsDrop, conteCellTextSize, conteInkArgb;
 import '../../models/conte/conte_sheet_layout.dart';
 import '../../models/conte/conte_sheet_source.dart';
 import '../../models/conte/conte_words.dart';
 import '../../models/cut_id.dart';
+import '../canvas/picture_up_view.dart' show PaperViews;
 import '../editor_session_manager.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../input/control_press_claim.dart';
@@ -37,7 +37,7 @@ import 'conte_picture_live.dart';
 import 'conte_words_in.dart';
 
 /// One page of the conte's book on the panel — every layer in the page's
-/// own space under [viewport], the panel's view moved to where the page
+/// own space under [views], the panel's views moved to where the page
 /// lies in the stack (F-201): its printed strata, its cells' presses, its
 /// ACTION editing and the pictures drawing live.
 ///
@@ -49,7 +49,7 @@ class ConteBookPage extends StatelessWidget {
     super.key,
     required this.page,
     required this.source,
-    required this.viewport,
+    required this.views,
     required this.session,
     required this.pictureFor,
     required this.onSelectCell,
@@ -69,8 +69,10 @@ class ConteBookPage extends StatelessWidget {
   final ContePageLayout page;
   final ConteSheetSource source;
 
-  /// The panel's view, moved to where this page lies.
-  final CanvasViewport viewport;
+  /// The panel's views, moved to where this page lies: the pictures that
+  /// draw live go by the one as it is, and what the page prints and takes
+  /// presses on by the one those pictures stand at ([PaperViews]).
+  final PaperViews views;
   final EditorSessionManager session;
 
   /// A cell's picture at the size its window shows it.
@@ -146,7 +148,7 @@ class ConteBookPage extends StatelessWidget {
         Positioned.fill(
           child: SheetTextEditLayer(
             targets: _actionTargets(),
-            viewport: viewport,
+            viewport: views.shown,
             fieldKey: 'conte-action-field',
             barrierKey: 'conte-action-edit-barrier',
           ),
@@ -167,7 +169,7 @@ class ConteBookPage extends StatelessWidget {
     return SheetInkScreens(
       windows: inkWindows,
       keyPrefix: 'conte',
-      viewport: viewport,
+      views: views,
       surfaceOf: (window) =>
           ink.shownSurfaceFor(null, window.key, drawing: drawing),
       strokes: strokes,
@@ -193,7 +195,7 @@ class ConteBookPage extends StatelessWidget {
         )
         .canvasState
         .currentSurface,
-    viewport: viewport,
+    views: views,
     effectiveRatio: EffectiveDevicePixelRatio.of(context),
     paper: ui.Size(page.metrics.pageWidth, page.metrics.pageHeight),
   );
@@ -294,12 +296,12 @@ class ConteBookPage extends StatelessWidget {
     );
   }
 
-  /// [documentRect] where [viewport] puts it on screen.
+  /// [documentRect] where the page stands on screen ([views]).
   Rect _onScreen(Rect documentRect) {
-    final topLeft = viewport.canvasToViewport(
+    final topLeft = views.shown.canvasToViewport(
       CanvasPoint(x: documentRect.left, y: documentRect.top),
     );
-    final bottomRight = viewport.canvasToViewport(
+    final bottomRight = views.shown.canvasToViewport(
       CanvasPoint(x: documentRect.right, y: documentRect.bottom),
     );
     return Rect.fromPoints(
@@ -323,7 +325,7 @@ class ConteBookPage extends StatelessWidget {
       // is paper, and paper shows no focus.
       pictureFor: pictureFor,
       imageFor: imageFor,
-      viewport: viewport,
+      viewport: views.shown,
       effectiveRatio: EffectiveDevicePixelRatio.of(context),
       layers: stratum.layers,
       picturesOverInk: picturesOverInk,

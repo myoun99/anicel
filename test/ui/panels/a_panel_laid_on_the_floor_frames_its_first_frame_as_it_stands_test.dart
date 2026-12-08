@@ -59,19 +59,19 @@ void main() {
       for (final paper in tester.widgetList<TimesheetPaper>(
         find.byType(TimesheetPaper),
       ))
-        paper.viewport,
+        paper.views.shown,
     ],
     'conte': (tester) => [
       for (final page in tester.widgetList<ConteBookPage>(
         find.byType(ConteBookPage),
       ))
-        page.viewport,
+        page.views.shown,
     ],
     'envelope': (tester) => [
       for (final paper in tester.widgetList<CutEnvelopePaper>(
         find.byType(CutEnvelopePaper),
       ))
-        paper.viewport,
+        paper.views.shown,
     ],
   };
 

@@ -5,7 +5,7 @@ import '../../models/app_input_settings.dart' show CanvasTouchDragAction;
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../services/cache_invalidation_executor.dart';
-import '../canvas/picture_up_view.dart' show PaperWithItsPictures;
+import '../canvas/picture_up_view.dart' show PaperViews, PaperWithItsPictures;
 import '../canvas/viewport_canvas_transform.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../sheet/sheet_shape_targets.dart';
@@ -192,8 +192,9 @@ class SheetCanvasPanel extends StatefulWidget {
   brushSwitch;
 
   /// The sheet's strata, laid over the SNAPPED viewport — the view as the
-  /// sheet's units read it.
-  final Widget Function(BuildContext context, CanvasViewport viewport) content;
+  /// sheet's units read it: as it is, and as the pictures laid on the paper
+  /// stand at it, which what is drawn on the paper takes ([PaperViews]).
+  final Widget Function(BuildContext context, PaperViews views) content;
 
   @override
   State<SheetCanvasPanel> createState() => _SheetCanvasPanelState();
@@ -353,7 +354,7 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
             sheetUnitsView(paperView, scale),
             EffectiveDevicePixelRatio.of(context),
           ),
-          builder: (context, views) => widget.content(context, views.live),
+          builder: widget.content,
         ),
       ),
     );

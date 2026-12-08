@@ -31,6 +31,7 @@ import '../canvas/active_stroke_overlay.dart';
 import '../canvas/bitmap_surface_painter.dart';
 import '../canvas/canvas_touch_contacts.dart' show CanvasTouchContacts;
 import '../canvas/interactive_brush_edit_canvas_view.dart';
+import '../canvas/picture_up_view.dart' show PaperViews;
 import '../canvas/stroke_in_flight.dart';
 import '../canvas/view_hand.dart';
 import '../effective_device_pixel_ratio.dart';
@@ -661,7 +662,7 @@ class SheetInkScreens extends StatefulWidget {
     super.key,
     required this.windows,
     required this.keyPrefix,
-    required this.viewport,
+    required this.views,
     required this.surfaceOf,
     required this.strokes,
     required this.inkChanges,
@@ -677,8 +678,10 @@ class SheetInkScreens extends StatefulWidget {
   /// Widget-key prefix — `timesheet`, `conte`, `envelope`.
   final String keyPrefix;
 
-  /// The panel's viewport — the same transform the sheet painter takes.
-  final CanvasViewport viewport;
+  /// The paper's views ([PaperWithItsPictures]): each window's screen is
+  /// laid and drawn through the view as it is, and cut where the screens
+  /// stand — the view the sheet painter takes.
+  final PaperViews views;
 
   /// The surface [window] shows — the cel the brush draws on while it is
   /// on — or null where it has no ink to show.
@@ -721,18 +724,23 @@ class _SheetInkScreensState extends State<SheetInkScreens> {
   );
 
   /// The screens of the windows over a panel of [panel] — only those near
-  /// enough to it to be seen ([LiveCelScreen.meets]).
+  /// enough to it to be seen ([LiveCelScreen.meets]): each laid where the
+  /// view as it is puts it, and cut, its photos with it, where the paper's
+  /// pictures stand ([PaperViews]).
   Widget _screens(BuildContext context, Size panel) {
     final ratio = EffectiveDevicePixelRatio.of(context);
-    final shown = sheetInkWindowsShown(
+    final (:live, :shown) = widget.views;
+    List<SheetInkShown> through(CanvasViewport view) => sheetInkWindowsShown(
       widget.windows,
       widget.above,
-      SheetDeviceGrid.through(widget.viewport, ratio),
-      widget.viewport,
+      SheetDeviceGrid.through(view, ratio),
+      view,
     );
+    final laid = through(live);
+    final standing = shown == live ? laid : through(shown);
     final showing = <String>{};
     final screens = [
-      for (final (:window, :shows, :yieldsTo) in shown)
+      for (final (index, (:window, :shows, yieldsTo: _)) in laid.indexed)
         if (window is SheetInkWindow &&
             LiveCelScreen.meets(shows, panel, ratio))
           if (widget.surfaceOf(window) case final surface?)
@@ -741,31 +749,14 @@ class _SheetInkScreensState extends State<SheetInkScreens> {
                 '${widget.keyPrefix}-ink-shown-${window.id}',
               ),
               child: _InkWindowFrame(
-                shows: shows,
+                shows: standing[index].shows,
                 owns: _ownsNoPress,
-                yieldsTo: yieldsTo,
-                // Its photos under its ink (I-97), on a boundary of their
-                // own: a stroke repaints its ink and not them.
+                yieldsTo: standing[index].yieldsTo,
+                // Its photos under its ink (I-97).
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    RepaintBoundary(
-                      child: _laidAs(
-                        window,
-                        widget.viewport,
-                        _WindowPhotos(
-                          window: window,
-                          viewport: widget.viewport,
-                          photosOf: () =>
-                              (widget.surfaceOf(window) ?? surface).photos,
-                          files: (
-                            hold: widget.photoHold,
-                            imageFor: widget.imageFor,
-                            imageRepaint: widget.imageRepaint,
-                          ),
-                        ),
-                      ),
-                    ),
+                    _photosOf(window, surface, shown),
                     _inkOf(
                       window,
                       surface,
@@ -780,6 +771,30 @@ class _SheetInkScreensState extends State<SheetInkScreens> {
     _painters.removeWhere((id, _) => !showing.contains(id));
     return IgnorePointer(child: Stack(children: screens));
   }
+
+  /// [window]'s photos as they stand on [surface] — or on the surface it
+  /// has now — through [shown], the view the paper's pictures stand at, on
+  /// a boundary of their own: a stroke repaints its ink and not them.
+  Widget _photosOf(
+    SheetInkWindow window,
+    BitmapSurface surface,
+    CanvasViewport shown,
+  ) => RepaintBoundary(
+    child: _laidAs(
+      window,
+      shown,
+      _WindowPhotos(
+        window: window,
+        viewport: shown,
+        photosOf: () => (widget.surfaceOf(window) ?? surface).photos,
+        files: (
+          hold: widget.photoHold,
+          imageFor: widget.imageFor,
+          imageRepaint: widget.imageRepaint,
+        ),
+      ),
+    ),
+  );
 
   static bool _ownsNoPress(Offset position) => false;
 
@@ -816,7 +831,7 @@ class _SheetInkScreensState extends State<SheetInkScreens> {
         cel: window.key,
         painter: painter,
         viewport: window
-            .inkViewport(widget.viewport)
+            .inkViewport(widget.views.live)
             .translated(dx: -shows.left, dy: -shows.top),
         placement: window.celLaidBy,
         panel: (-shows.topLeft) & panel,

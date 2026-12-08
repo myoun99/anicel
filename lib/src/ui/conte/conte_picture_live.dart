@@ -11,6 +11,7 @@ import '../canvas/bitmap_surface_painter.dart';
 import '../canvas/canvas_zoom_scale.dart';
 import '../playback/frame_picture_view.dart';
 import '../canvas/outline_clipper.dart';
+import '../canvas/picture_up_view.dart' show PaperViews, PictureUpViewScope;
 import '../editor_session_manager.dart';
 import '../export/export_frame_renderer.dart' show exportFrameGround;
 import '../frame_shots.dart' show panelViewOnRaster;
@@ -36,7 +37,7 @@ class ContePictureLive extends StatelessWidget {
     required this.pictures,
     required this.session,
     required this.surfaceOf,
-    required this.viewport,
+    required this.views,
     required this.effectiveRatio,
     required this.paper,
   });
@@ -48,8 +49,10 @@ class ContePictureLive extends StatelessWidget {
   /// row is the surface the pen is drawing on.
   final BitmapSurface Function(ContePicture picture) surfaceOf;
 
-  /// The page's own transform — paper to screen.
-  final CanvasViewport viewport;
+  /// The page's own transforms — paper to screen: a picture is drawn for
+  /// the view as it is ([PaperViews.live]); its shot and the camera's work
+  /// over it stand where its picture up stands ([PaperViews.shown], F-673).
+  final PaperViews views;
   final double effectiveRatio;
 
   /// The page's size in paper units.
@@ -66,7 +69,7 @@ class ContePictureLive extends StatelessWidget {
         child: Stack(
           children: [
             for (final picture in pictures)
-              Positioned.fill(child: _live(picture)),
+              Positioned.fill(child: _live(context, picture)),
           ],
         ),
       ),
@@ -82,10 +85,10 @@ class ContePictureLive extends StatelessWidget {
   /// ↩️It drew the canvas's pixels straight onto the screen: magnified past
   /// the camera it showed more than the film has, and sharper than the
   /// print beside it (10-02: 「끄면 부드럽고 켜면 선명」).
-  Widget _live(ContePicture picture) {
+  Widget _live(BuildContext context, ContePicture picture) {
     final raster = pictureRasterOf(
       SheetDeviceGrid.through(
-        viewport,
+        views.live,
         effectiveRatio,
       ).printedPicture(picture.mark),
       effectiveRatio,
@@ -95,7 +98,7 @@ class ContePictureLive extends StatelessWidget {
       raster.width / effectiveRatio,
       raster.height / effectiveRatio,
     );
-    final laid = pictureLaid(picture.mark, viewport);
+    final laid = pictureLaid(picture.mark, views.live);
     return ClipPath(
       clipper: _shotOf(picture),
       child: Stack(
@@ -119,7 +122,7 @@ class ContePictureLive extends StatelessWidget {
                 laid,
                 effectiveRatio,
               ),
-              child: _composite(picture, raster),
+              child: _composite(context, picture, raster, laid.topLeft),
             ),
           ),
           Positioned.fill(child: _cameraWorkOf(picture)),
@@ -157,7 +160,7 @@ class ContePictureLive extends StatelessWidget {
   Widget _cameraWorkOf(ContePicture picture) => CustomPaint(
     painter: _CameraWork(
       marks: picture.cameraWork,
-      viewport: viewport,
+      viewport: views.shown,
       effectiveRatio: effectiveRatio,
       paper: paper,
     ),
@@ -166,7 +169,13 @@ class ContePictureLive extends StatelessWidget {
   /// What [picture]'s [raster] holds: the frame's ground, and its canvas
   /// composited where its print lays it ([_onTheRaster]) — the canvas into
   /// the raster —, landed as the print lands, cut to the canvas's outline.
-  Widget _composite(ContePicture picture, CanvasSize raster) {
+  Widget _composite(
+    BuildContext context,
+    ContePicture picture,
+    CanvasSize raster,
+    Offset laidAt,
+  ) {
+    final paper = PictureUpViewScope.paperOf(context);
     final window = picture.window;
     final view = _printView(picture);
     final drawn = session.editingCanvas.stackAt(
@@ -211,6 +220,12 @@ class ContePictureLive extends StatelessWidget {
       // shows — and the layers cut at the canvas, as the print's are.
       ground: exportFrameGround,
       cutAtCanvas: picture.cut.canvasSize,
+      // On the conte's paper, laid where its view puts it: its frame up
+      // stands where it was drawn there through a zoom, with the page and
+      // the ink drawn with it (F-673, [PaperWithItsPictures]).
+      panelsView: paper?.view,
+      carriesTheOverlays: paper != null,
+      placedOnPanel: paper == null ? null : laidAt,
     );
   }
 
@@ -219,7 +234,7 @@ class ContePictureLive extends StatelessWidget {
   /// the one call the paper's ink around it stops at too (F-216).
   OutlineClipper _shotOf(ContePicture picture) {
     final shot = SheetDeviceGrid.through(
-      viewport,
+      views.shown,
       effectiveRatio,
     ).livePicture(picture.mark);
     return OutlineClipper([

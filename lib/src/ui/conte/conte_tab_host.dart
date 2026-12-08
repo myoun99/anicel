@@ -32,6 +32,7 @@ import '../brush/brush_edit_cache_invalidation_sink.dart';
 import '../brush/brush_tool_state.dart';
 import '../brush/canvas_book.dart';
 import '../canvas/active_stroke_overlay.dart';
+import '../canvas/picture_up_view.dart' show PaperViews;
 import '../canvas/viewport_canvas_transform.dart' show canvasRectShown;
 import '../layout/device_grid.dart';
 import '../editor_session_manager.dart';
@@ -621,9 +622,8 @@ class _ConteTabHostState extends State<ConteTabHost> {
       drawingOn: _drawing && pages.isNotEmpty,
       brushToolState: widget.brushToolState,
       strokeHold: _strokeHold,
-      content: (context, viewport) => LayoutBuilder(
-        builder: (context, box) =>
-            _book(context, viewport, box.biggest),
+      content: (context, views) => LayoutBuilder(
+        builder: (context, box) => _book(context, views, box.biggest),
       ),
     );
   }
@@ -636,14 +636,15 @@ class _ConteTabHostState extends State<ConteTabHost> {
   /// The pages the view shows, each drawn through the view moved to where
   /// it lies in the stack — and ONE ink layer over them all, its windows in
   /// the stack's own space, so the pen is heard on every page on screen.
-  Widget _book(BuildContext context, CanvasViewport viewport, Size box) {
+  Widget _book(BuildContext context, PaperViews views, Size box) {
     final (source, pages) = _resolveSheet();
-    final shown = _pagesShown(
+    final placed = _pagesShown(
       pages,
-      viewport,
+      views,
       box,
       EffectiveDevicePixelRatio.of(context),
     );
+    final shown = [for (final (:page, standsAt: _) in placed) page];
     final ink = _inkMount(shown);
     final awaited = _awaitingPrints ? widget.thumbnails : null;
     final pictures = ink != null
@@ -651,6 +652,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
         : awaited != null
         ? _picturesOf(shown, _session.repository.requireProject())
         : null;
+    final live = views.live;
     return Stack(
       children: [
         for (var index = 0; index < shown.length; index += 1)
@@ -661,10 +663,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
               ),
               page: shown[index].page,
               source: source,
-              viewport: viewport.translated(
-                dx: viewport.zoom * shown[index].at.dx,
-                dy: viewport.zoom * shown[index].at.dy,
-              ),
+              views: _pageViews(views, placed[index]),
               session: _session,
               pictureFor: _pictureFor,
               onSelectCell: _selectCell,
@@ -688,29 +687,56 @@ class _ConteTabHostState extends State<ConteTabHost> {
               ),
             ),
           ),
-        if (ink != null) _inkLayer(ink, viewport, pictures!),
+        if (ink != null) _inkLayer(ink, live, pictures!),
         if (widget.inkController case final controller?
             when shown.isNotEmpty)
-          _photoDrop(controller, shown, viewport),
+          _photoDrop(controller, shown, live),
         if (awaited != null) _waitFor(awaited),
       ],
     );
   }
 
-  /// The pages of [pages] a panel of [box] meets through [viewport], each
-  /// with its corner on the device's pixels at [ratio].
-  List<ConteShownPage> _pagesShown(
+  /// The [views] moved to where a page [placed] lies in the stack: through
+  /// the view as it is at its corner there, through the view the paper's
+  /// pictures stand at at the corner it has through that one.
+  static PaperViews _pageViews(
+    PaperViews views,
+    ({ConteShownPage page, Offset standsAt}) placed,
+  ) {
+    final (:live, :shown) = views;
+    final (page: (page: _, :at), :standsAt) = placed;
+    return (
+      live: live.translated(dx: live.zoom * at.dx, dy: live.zoom * at.dy),
+      shown: shown.translated(
+        dx: shown.zoom * standsAt.dx,
+        dy: shown.zoom * standsAt.dy,
+      ),
+    );
+  }
+
+  /// The pages of [pages] a panel of [box] meets through either of [views]
+  /// — the paper's pictures standing at one, the view as it is the other
+  /// ([PaperViews]): a page a zoom in pushes off is drawn till they stand
+  /// at it — each with its corner on the device's pixels at [ratio] through
+  /// the view as it is, and where it [standsAt] through theirs.
+  List<({ConteShownPage page, Offset standsAt})> _pagesShown(
     List<ContePageLayout> pages,
-    CanvasViewport viewport,
+    PaperViews views,
     Size box,
     double ratio,
   ) {
     final stack = _stackOf(pages);
+    final meeting = {
+      for (final view in [views.live, views.shown])
+        ...stack.pagesMeeting(canvasRectShown(view, box)),
+    }.toList()..sort();
+    Offset cornerOf(int index, CanvasViewport view) =>
+        _onDevicePixels(stack.pageRect(index).topLeft, view, ratio);
     return [
-      for (final index in stack.pagesMeeting(canvasRectShown(viewport, box)))
+      for (final index in meeting)
         (
-          page: pages[index],
-          at: _onDevicePixels(stack.pageRect(index).topLeft, viewport, ratio),
+          page: (page: pages[index], at: cornerOf(index, views.live)),
+          standsAt: cornerOf(index, views.shown),
         ),
     ];
   }
