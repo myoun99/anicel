@@ -18,6 +18,8 @@ import 'package:anicel/src/ui/open_projects.dart';
 import 'package:anicel/src/ui/session/effects_and_fx.dart' show TrackChain;
 import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 import 'package:anicel/src/ui/text/app_strings.dart';
+import '../../helpers/a_file_a_newer_anicel_saved.dart';
+import '../../helpers/cel_text_fixture.dart';
 import '../../helpers/fx_plugin_file.dart';
 import '../../helpers/os_file_drop.dart';
 import '../../helpers/project_scratch_folder.dart';
@@ -165,6 +167,29 @@ void main() {
     expect(
       AppStrings.of(AppLanguage.en).fxPluginsNotOnDevice(['Glow', 'Haze']),
       'Plugins not on this device: Glow, Haze',
+    );
+  });
+
+  testWidgets('a project a newer Anicel saved opens in a tab of its own, '
+      'told so after it opens (files-open-across-versions-from-the-public-'
+      'release)', (tester) async {
+    final path = '${spelled(folder.path)}/Later.anicel';
+    writeNewerAnicelFile(path, cel: celTextTestKey);
+    final projects = await pumpApp(tester);
+    final notice = find.byKey(
+      const ValueKey<String>('opened-newer-format-notice'),
+    );
+
+    await drop(tester, [path]);
+    await until(tester, () => notice.evaluate().isNotEmpty);
+
+    expect(projects.sessions.length, 2, reason: 'it opened, beside the first');
+    expect(
+      find.descendant(
+        of: notice,
+        matching: find.text(AppText.strings.openedNewerFormat),
+      ),
+      findsOneWidget,
     );
   });
 

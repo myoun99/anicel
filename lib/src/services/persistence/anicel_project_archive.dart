@@ -694,9 +694,29 @@ const int anicelFormatVersion = 41;
 /// longer read (v41 above).
 const int anicelOldestReadFormatVersion = 41;
 
-/// A project document the format numbers refuse — saved by a NEWER Anicel,
-/// or in a format older than [anicelOldestReadFormatVersion] — with the
-/// format it says it is in ([saved]; 0 when it says none).
+/// The oldest format whose reader reads the bones of a file this build
+/// writes — what an older Anicel weighs before it opens one
+/// ([decodeAnicelProjectDocument]). Written beside the format, as
+/// `readableFrom`.
+///
+/// 🗣️유저 2026-12-09 (card files-open-across-versions-from-the-public-
+/// release, ↩️관제's 01:45 correction): 「더 새 파일 만나면 안열리는거,
+/// 클튜나 포토샵같은거도 그렇게하나? 그건 아닐거같은데. 열리지않나.」 — an
+/// older Anicel opens a newer file too: what it knows as it is, what it
+/// does not passed over, said so, and with no place to save back to, so the
+/// file is never written over by a build that could not read all of it.
+/// It refuses one only where it cannot read the bones.
+///
+/// ⛔So a format that adds what an older reader passes over — a field, an
+/// entry of a name it does not list — leaves this where it is; one that an
+/// older reader would MISREAD — a field read another way, a cel encoded
+/// another way — raises it to the new format.
+const int anicelReadableFromFormatVersion = 41;
+
+/// A project document the format numbers refuse — saved by a NEWER Anicel
+/// whose bones this one cannot read, or in a format older than
+/// [anicelOldestReadFormatVersion] — with the format it says it is in
+/// ([saved]; 0 when it says none).
 ///
 /// Still a [FormatException], its English for the logs and for whatever
 /// catches one. ↩️It WAS only that, and the person read it as it was:
@@ -1559,6 +1579,7 @@ final class AnicelProjectPieces {
     final project = _shell.toJson();
     final envelope = <String, Object?>{
       'formatVersion': anicelFormatVersion,
+      'readableFrom': anicelReadableFromFormatVersion,
       'project': project,
       if (mediaRelativePaths.isNotEmpty) 'mediaPaths': mediaRelativePaths,
       if (mediaEntries.isNotEmpty) 'mediaEntries': mediaEntries,
@@ -1743,6 +1764,7 @@ class AnicelProjectDocument {
     required this.mediaEntryNames,
     required this.session,
     required this.carriesNamedAnew,
+    required this.savedByANewerAnicel,
   });
 
   final Project project;
@@ -1760,6 +1782,12 @@ class AnicelProjectDocument {
   /// ([projectWithEveryCarryNamed]): the file holds what [project] no
   /// longer says, and its next save is what carries those bytes.
   final bool carriesNamedAnew;
+
+  /// Whether a NEWER Anicel wrote the file — one whose bones this build
+  /// reads ([anicelReadableFromFormatVersion]), and some of whose words it
+  /// may have passed over. Such a file is opened with no place to save back
+  /// to, so what this build could not read is never written over.
+  final bool savedByANewerAnicel;
 }
 
 /// The project a `.anicel`'s `project.json` bytes hold, with its format
@@ -1768,8 +1796,11 @@ class AnicelProjectDocument {
 /// ⛔BOTH READERS COME THROUGH HERE. The streaming open and the
 /// whole-archive parse each decoded, version-checked and rebuilt the
 /// project on their own; a reader that lost the check would open a file
-/// saved by a NEWER Anicel and silently drop everything it did not
-/// understand — which is a project the user then saves back, shortened.
+/// saved by a NEWER Anicel as if it had read all of it — and the project
+/// the user then saved back would be shortened by everything it passed
+/// over. A newer file is read here and SAID to be one
+/// ([AnicelProjectDocument.savedByANewerAnicel]), or refused where even its
+/// bones are past this build ([anicelReadableFromFormatVersion]).
 ///
 /// The other side is checked here as well: nothing reads the shapes of a
 /// file older than [anicelOldestReadFormatVersion], so it is refused by
@@ -1781,9 +1812,28 @@ class AnicelProjectDocument {
 AnicelProjectDocument decodeAnicelProjectDocument(List<int> projectBytes) {
   final decoded = jsonDecode(utf8.decode(projectBytes)) as Map<String, dynamic>;
   final saved = decoded['formatVersion'] as int? ?? 0;
-  if (saved > anicelFormatVersion || saved < anicelOldestReadFormatVersion) {
+  final readableFrom = decoded['readableFrom'] as int? ?? saved;
+  if (saved < anicelOldestReadFormatVersion ||
+      readableFrom > anicelFormatVersion) {
     throw AnicelFormatRefused(saved);
   }
+  if (saved <= anicelFormatVersion) {
+    return _documentOf(decoded, savedByANewerAnicel: false);
+  }
+  // A file that SAYS its bones are readable and is not — a newer writer
+  // that left `readableFrom` where it should have raised it — is refused
+  // as one past this build, not left to fail in words naming nothing.
+  try {
+    return _documentOf(decoded, savedByANewerAnicel: true);
+  } on Object {
+    throw AnicelFormatRefused(saved);
+  }
+}
+
+AnicelProjectDocument _documentOf(
+  Map<String, dynamic> decoded, {
+  required bool savedByANewerAnicel,
+}) {
   final written = Project.fromJson(decoded['project'] as Map<String, dynamic>);
   final project = projectWithEveryCarryNamed(written);
   return AnicelProjectDocument(
@@ -1796,6 +1846,7 @@ AnicelProjectDocument decodeAnicelProjectDocument(List<int> projectBytes) {
       resume: anicelObjectMapField(decoded['resume']),
     ),
     carriesNamedAnew: !identical(project, written),
+    savedByANewerAnicel: savedByANewerAnicel,
   );
 }
 

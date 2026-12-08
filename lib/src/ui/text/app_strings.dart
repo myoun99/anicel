@@ -588,6 +588,11 @@ enum AppStrings {
       _s('openOlderFormatTemplate')
           .replaceAll('{saved}', '$saved')
           .replaceAll('{oldest}', '$oldest');
+
+  /// A project a newer Anicel saved, opened with what this one knows — and
+  /// with no place to save back to (card
+  /// files-open-across-versions-from-the-public-release).
+  String get openedNewerFormat => _s('openedNewerFormat');
   String get closeProjectBody => _s('closeProjectBody');
   String get closeProjectVanishedBody => _s('closeProjectVanishedBody');
   String get commonSaveAs => _s('commonSaveAs');
@@ -2742,6 +2747,10 @@ enum AppStrings {
     'openOlderFormatTemplate':
         'This project is in format {saved}, older than this Anicel '
         'reads ({oldest}).',
+    'openedNewerFormat':
+        'This project was saved by a newer Anicel. What this version does '
+        'not know may not be shown. To keep the file as it is, Save asks '
+        'for a new place — what is not shown here is not saved there.',
     'closeProjectBody': 'Your changes are not saved. Close anyway?',
     'closeProjectVanishedBody':
         "This project's file is gone. Closing now takes the drawings that "
@@ -4342,6 +4351,8 @@ enum AppStrings {
     'openNewerFormat': '新しいバージョンの Anicel で保存されたプロジェクトのため開けません。',
     'openOlderFormatTemplate':
         '形式 {saved} のプロジェクトのため開けません（この Anicel が開けるのは形式 {oldest} からです）。',
+    'openedNewerFormat':
+        '新しいバージョンの Anicel で保存されたプロジェクトです。このバージョンが知らない部分は表示されないことがあります。元のファイルを守るため、保存先は新しく選びます（表示されない部分はそこに保存されません）。',
     'closeProjectBody': '変更は保存されていません。閉じますか？',
     'closeProjectVanishedBody':
         'このプロジェクトのファイルがなくなっています。このまま閉じると、その中にしか'
@@ -6358,6 +6369,8 @@ enum AppStrings {
     'openNewerFormat': '더 새 버전의 Anicel 로 저장된 프로젝트라서 열 수 없습니다.',
     'openOlderFormatTemplate':
         '형식 {saved}의 프로젝트라서 열 수 없습니다(이 Anicel 은 형식 {oldest}부터 엽니다).',
+    'openedNewerFormat':
+        '더 새 버전의 Anicel 로 저장된 프로젝트입니다. 이 버전이 모르는 부분은 보이지 않을 수 있습니다. 원래 파일을 지키려고 저장할 곳을 새로 묻습니다(보이지 않는 부분은 거기 저장되지 않습니다).',
     'closeProjectBody': '변경 사항이 저장되지 않았습니다. 그래도 닫을까요?',
     'closeProjectVanishedBody':
         '이 프로젝트의 파일이 사라졌습니다. 지금 닫으면 그 안에만 있던 그림도 함께 '
@@ -8399,6 +8412,8 @@ enum AppStrings {
         'Ce projet a été enregistré par une version plus récente d’Anicel et ne peut pas être ouvert.',
     'openOlderFormatTemplate':
         'Ce projet est au format {saved} et ne peut pas être ouvert (cet Anicel ouvre à partir du format {oldest}).',
+    'openedNewerFormat':
+        'Ce projet a été enregistré par une version plus récente d’Anicel. Ce que cette version ne connaît pas peut ne pas s’afficher. Pour préserver le fichier, Enregistrer demande un nouvel emplacement — ce qui n’est pas affiché ici n’y sera pas enregistré.',
     'closeProjectBody':
         'Vos modifications ne sont pas enregistrées. Fermer quand même ?',
     'closeProjectVanishedBody':
@@ -10583,6 +10598,8 @@ enum AppStrings {
     'openNewerFormat': '此项目由更新版本的 Anicel 保存，无法打开。',
     'openOlderFormatTemplate':
         '此项目为格式 {saved}，无法打开（此 Anicel 从格式 {oldest} 起才能打开）。',
+    'openedNewerFormat':
+        '此项目由更新版本的 Anicel 保存。此版本不认识的部分可能不会显示。为保护原文件，保存时会询问新的位置（此处未显示的部分不会保存到那里）。',
     'closeProjectBody': '你的更改尚未保存。仍要关闭吗？',
     'closeProjectVanishedBody':
         '此项目的文件已不在。现在关闭会一并失去只存在于该文件中的画稿。'

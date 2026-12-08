@@ -50,12 +50,18 @@ class AnicelOpenResult {
     this.session = AnicelOpenedSessionFields.none,
     this.mediaMoved = const {},
     this.carriesNamedAnew = false,
+    this.savedByANewerAnicel = false,
   });
 
   /// Whether the open gave a carry a name of its own
   /// ([AnicelProjectDocument.carriesNamedAnew]) — the session opens unsaved,
   /// so its next save carries those bytes (F-550-Q2).
   final bool carriesNamedAnew;
+
+  /// Whether a newer Anicel wrote the file
+  /// ([AnicelProjectDocument.savedByANewerAnicel]) — the session opens it
+  /// with no place to save back to, so the file is not written over.
+  final bool savedByANewerAnicel;
 
   /// The files the open found where the project's folder took them — old
   /// path to new — which [project]'s references already follow. What the
@@ -2205,6 +2211,7 @@ class AnicelFileService {
       mediaEntryNames: mediaEntryNames,
       mediaMoved: remap,
       carriesNamedAnew: document.carriesNamedAnew,
+      savedByANewerAnicel: document.savedByANewerAnicel,
       // Through the SAME remap the references just went through, and
       // narrowed to what the pool still holds. A fingerprint filed under a
       // path the project no longer uses describes nothing, and the one

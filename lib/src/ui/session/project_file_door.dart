@@ -1203,7 +1203,11 @@ class ProjectFileDoor {
       // carry a name of its own, whose bytes the next save takes (F-550-Q2).
       unsaved: read.bindTo != null || healed || result.carriesNamedAnew,
     );
-    if (placeless) {
+    // 🗣️유저 2026-12-09 (files-open-across-versions-from-the-public-release):
+    // a newer Anicel's file opens — as a CSP file with data an older one
+    // cannot use opens read-only — with no place to save back to: Save asks
+    // where, so what this build passed over is never written over.
+    if (placeless || result.savedByANewerAnicel) {
       _file.holdNoPlace();
     }
     warmAudioConforms();
@@ -1365,6 +1369,10 @@ class ProjectFileRead {
   /// The file's project, with every reference a bookmark followed
   /// elsewhere moved with it — what the session is born with.
   final Project project;
+
+  /// Whether a newer Anicel wrote the file — said to the person once it is
+  /// open; [ProjectFileDoor.settle] gives it no place to save back to.
+  bool get savedByANewerAnicel => _result.savedByANewerAnicel;
 
   final AnicelOpenResult _result;
   final ResolvedGrants _grants;

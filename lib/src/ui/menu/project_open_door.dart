@@ -144,6 +144,14 @@ final _conversions = <String, _Conversion>{
   ),
 };
 
+/// A project file read into the session born for it: whether it was read
+/// out of a staged copy, and whether a newer Anicel wrote it.
+typedef _ProjectRead = ({
+  EditorSessionManager session,
+  bool staged,
+  bool newer,
+});
+
 /// THE OPEN DOOR — the one way a picked project file becomes a tab, with
 /// every guard on the way. Every entrance comes through it: the Project
 /// menu's Open, a Recent row, and a project file dropped on the window
@@ -222,21 +230,18 @@ final class ProjectOpenDoor {
   /// [path] read behind the wait window and adopted in a tab of its own —
   /// or null, with the tabs as they were, where the read failed (said) or
   /// was cancelled.
-  Future<({EditorSessionManager session, bool staged})?> _readInATab(
+  Future<_ProjectRead?> _readInATab(
     BuildContext context,
     String path, {
     bool placeless = false,
   }) async {
-    final ({({EditorSessionManager session, bool staged}) value})? opened;
+    final ({_ProjectRead value})? opened;
     try {
-      opened =
-          await _openBehindWindow<
-            ({EditorSessionManager session, bool staged})
-          >(
-            context,
-            (wait, report) =>
-                _readProject(path, wait, report, placeless: placeless),
-          );
+      opened = await _openBehindWindow<_ProjectRead>(
+        context,
+        (wait, report) =>
+            _readProject(path, wait, report, placeless: placeless),
+      );
     } on Object catch (error) {
       // The archive's own complaint — a file that would not parse.
       if (context.mounted) {
@@ -253,6 +258,16 @@ final class ProjectOpenDoor {
       return null;
     }
     projects.adopt(session);
+    if (opened.value.newer) {
+      // Said once it stands in its tab: what this build passed over is not
+      // shown, and Save asks where (ProjectFileDoor.settle).
+      await showAppNotice(
+        context,
+        windowKey: const ValueKey<String>('opened-newer-format-notice'),
+        title: AppText.strings.commonNotice,
+        message: AppText.strings.openedNewerFormat,
+      );
+    }
     return opened.value;
   }
 
@@ -264,7 +279,7 @@ final class ProjectOpenDoor {
   /// placeholder a plain read refuses, and the archive reader needs random
   /// access — so an unreadable pick opens from a staged local copy, and the
   /// session is bound back to the real file so saves land there.
-  Future<({EditorSessionManager session, bool staged})> _readProject(
+  Future<_ProjectRead> _readProject(
     String path,
     CloudWait wait,
     void Function(double) report, {
@@ -298,7 +313,11 @@ final class ProjectOpenDoor {
       projects.discard(session);
       rethrow;
     }
-    return (session: session, staged: source.staged);
+    return (
+      session: session,
+      staged: source.staged,
+      newer: read.savedByANewerAnicel,
+    );
   }
 
   /// The four things that follow a SUCCESSFUL open: Recents, the word
