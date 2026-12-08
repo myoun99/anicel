@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 
-import '../helpers/temp_dir.dart';
+import '../helpers/project_scratch_folder.dart' show deleteAfterSessionEnds;
 import 'guide_workflow_steps.dart';
 
 void main() {
@@ -42,7 +42,7 @@ void main() {
 
   setUp(() {
     guide = Directory.systemTemp.createTempSync('anicel-guide-steps');
-    addTearDown(() => deleteTempQuietly(guide));
+    deleteAfterSessionEnds(guide);
     Directory('${guide.path}/ko').createSync();
     for (final linked in [
       'animation-layers',
