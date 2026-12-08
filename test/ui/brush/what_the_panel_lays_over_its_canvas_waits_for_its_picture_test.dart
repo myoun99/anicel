@@ -466,4 +466,25 @@ void main() {
       }
     });
   });
+
+  // 🗣️F-673 (유저 2026-12-09): on a panel's paper every window carries the
+  // clock, and they go up together ([PaperWithItsPictures]).
+  testWidgets('🚨a clock several pictures carry stands where one of them '
+      'stands — one that shows no frame yet, a window just come on the '
+      'paper, stands at the view as it is', (tester) async {
+    final clock = PictureUpView();
+    addTearDown(clock.dispose);
+    final standing = _APicture()..at = drawnFor;
+    final come = _APicture();
+
+    clock
+      ..carriedBy(standing)
+      ..carriedBy(come);
+
+    expect(clock.standing(zoomed), drawnFor);
+    expect(come.asked, zoomed, reason: '⛔premise: asked first, the last come');
+
+    clock.letGoOf(standing);
+    expect(clock.standing(zoomed), zoomed, reason: 'it alone carries it now');
+  });
 }
