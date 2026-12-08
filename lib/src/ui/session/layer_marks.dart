@@ -261,12 +261,15 @@ class LayerMarks {
   ///
   /// 🗣️I-186-Q2 (유저 2026-12-04): 「블록이 있는 모든 행(SE · 연출 · 트랜지션
   /// 포함)」 — the rows [LayerKind.hasBlocks] names, the question F-228 asked
-  /// for the length (「블록이면 전부」), not the mark's rows. A SYNCED attach
-  /// row's markers are its base's (`attachedLayerTimeline`). The transition
+  /// for the length (「블록이면 전부」), not the mark's rows. The transition
   /// row's blocks are its stored spans, not exposures: no cell of its
   /// timeline holds one ([TimelineController.canHoldMarkerAt]).
-  static bool _takesMarkers(Layer layer) =>
-      layer.kind.hasBlocks && !isSyncedAttachedLayer(layer);
+  ///
+  /// 🗣️I-186-Q4 (유저 2026-12-08): 「베이스의 블록에, 싱크행마다 따로」 — a
+  /// SYNCED attach row takes its own, held on its base's blocks
+  /// (`TimelineExposure.mirrorMarkers`). ↩️Its markers were its base's,
+  /// and it took none.
+  static bool _takesMarkers(Layer layer) => layer.kind.hasBlocks;
 
   /// The band's cells that can hold a marker, per row — empty when no band
   /// is up ([_markableFramesForSelection]'s rung, for the markers).

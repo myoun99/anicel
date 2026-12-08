@@ -364,13 +364,14 @@ TimelineExposure remapTimelineExposure({
       'Missing mapped FrameId for timeline exposure ${exposure.frameId}.',
     );
   }
-  return exposure.copyWith(
-    frameId: _requireMapped(
+  return exposure.withFramesRenamed(
+    _requireMapped(
       frameIdMap,
       sourceFrameId,
       argument: 'frameIdMap',
       what: 'FrameId for timeline exposure',
     ),
+    frameIdMap,
   );
 }
 

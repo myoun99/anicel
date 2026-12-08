@@ -166,8 +166,11 @@ SplayTreeMap<int, TimelineExposure> attachedDisplayTimeline({
       // 계약: 「What stands down is TIMING」). 점은 블록이 자기 안을 어떻게
       // 나누는지에 대한 **표시**이고, 미러 행은 그 블록을 그대로 보여 준다.
       breakdownMarks: entry.value.breakdownMarks,
-      // I-186: the block's markers are a showing of the block too.
-      markers: entry.value.markers,
+      // 🗣️I-186-Q4 (유저 2026-12-08): 「베이스의 블록에, 싱크행마다 따로」 —
+      // the row's OWN markers of this block, held on the base's block by
+      // the cel the row shows here. ↩️It showed the base's markers, as a
+      // showing of the block like the dots.
+      markers: entry.value.mirrorMarkers[linked] ?? const {},
       // F-134: a block's run edge marks mirror with it, so a bake
       // ([detachedLayer]) keeps the tail the row was showing.
       startEdge: entry.value.startEdge,
@@ -175,6 +178,34 @@ SplayTreeMap<int, TimelineExposure> attachedDisplayTimeline({
     );
   }
   return timeline;
+}
+
+/// [base] holding the markers [shown] — a SYNCED attach row as it shows
+/// [base]'s blocks ([attachedDisplayTimeline]), its markers edited — puts on
+/// each of them ([TimelineExposure.mirrorMarkers], I-186-Q4): what a
+/// marker verb on that row writes, the inverse of the showing.
+///
+/// Its markers ALONE: the dots and the drawings it shows are its base's
+/// (F-48), and no press of theirs reaches a synced row
+/// (`LayerMarks._takesMarks`).
+Layer baseWithMirrorMarkersOf(Layer base, Layer shown) {
+  var changed = false;
+  final timeline = SplayTreeMap<int, TimelineExposure>.from(base.timeline);
+  for (final MapEntry(key: start, value: block) in shown.timeline.entries) {
+    final under = timeline[start];
+    final cel = block.frameId;
+    if (under == null || cel == null || block.ghost) {
+      continue;
+    }
+    final next = under.copyWith(
+      mirrorMarkers: {...under.mirrorMarkers, cel: block.markers},
+    );
+    if (next != under) {
+      timeline[start] = next;
+      changed = true;
+    }
+  }
+  return changed ? base.copyWith(timeline: timeline) : base;
 }
 
 /// [layer] as a cut SHOWS it: a SYNCED attach row as its mirror of the base

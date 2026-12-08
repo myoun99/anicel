@@ -3,7 +3,12 @@ import 'dart:math' as math;
 
 import '../core/mapped_or_same.dart';
 import '../core/sparse_map.dart';
-import '../models/attached_layer_resolve.dart' show isSyncedAttachedLayer;
+import '../models/attached_layer_resolve.dart'
+    show
+        attachedBaseOf,
+        attachedRowAsShown,
+        baseWithMirrorMarkersOf,
+        isSyncedAttachedLayer;
 import '../models/audio_clip.dart';
 import '../models/block_marker.dart';
 import '../models/block_run_lead_edge.dart';
@@ -258,9 +263,9 @@ class TimelineController {
     required InbetweenMark? mark,
   }) => _marks.setMarksForFrames(framesByLayer, mark: mark);
   bool canHoldMarkerAt({required Layer layer, required int frameIndex}) =>
-      _marks.canHoldMarkerAt(layer: layer, frameIndex: frameIndex);
+      _marks.canHoldMarkerAt(layer: _marks.shown(layer), frameIndex: frameIndex);
   BlockMarker? markerAt({required Layer layer, required int frameIndex}) =>
-      _marks.markerAt(layer: layer, frameIndex: frameIndex);
+      _marks.markerAt(layer: _marks.shown(layer), frameIndex: frameIndex);
   void toggleMarkerForLayer({
     required LayerId layerId,
     required RulerMarkerColor color,

@@ -1122,6 +1122,7 @@ class _RawTimelineItem {
     this.endEdge = TimelineRunEdgeMark.none,
     this.breakdownMarks = const {},
     this.markers = const {},
+    this.mirrorMarkers = const {},
     this.memo,
     this.instruction,
   });
@@ -1136,6 +1137,9 @@ class _RawTimelineItem {
 
   /// The block's markers (I-186) — carried here for [memo]'s reason.
   final Map<int, BlockMarker> markers;
+
+  /// The synced rows' markers on the block (I-186-Q4), for the same reason.
+  final Map<FrameId, Map<int, BlockMarker>> mirrorMarkers;
 
   /// The block's memo. [TimelineExposure.toJson] writes it, so a decoder
   /// that skipped the key silently threw away every memo the user typed
@@ -1193,6 +1197,7 @@ SplayTreeMap<int, _RawTimelineItem> _rawTimelineItems(Object? json) {
       endEdge: TimelineRunEdgeMark.fromJsonOrNone(exposureJson['endEdge']),
       breakdownMarks: TimelineExposure.breakdownMarksFromJson(exposureJson),
       markers: TimelineExposure.markersFromJson(exposureJson),
+      mirrorMarkers: TimelineExposure.mirrorMarkersFromJson(exposureJson),
       memo: exposureJson['memo'] == null
           ? null
           : ExposureMemo.fromJson(
@@ -1263,6 +1268,9 @@ TimelineExposure _exposureFromRawItem(
   // the dots).
   if (item.markers.isNotEmpty && authored) {
     exposure = exposure.copyWith(markers: item.markers);
+  }
+  if (item.mirrorMarkers.isNotEmpty && authored) {
+    exposure = exposure.copyWith(mirrorMarkers: item.mirrorMarkers);
   }
   // Nor an instruction, for the same reason.
   if (item.instruction != null && authored) {

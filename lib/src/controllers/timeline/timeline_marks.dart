@@ -133,7 +133,7 @@ class _TimelineMarks {
   }) {
     final byLayer = <LayerId, List<int>>{};
     for (final layerId in layerIds) {
-      final layer = _controller._requireLayer(layerId);
+      final layer = _rowOf(layerId);
       final offset = _axisOffset(layerId);
       final frames = <int>[
         for (var index = startIndex; index < endIndexExclusive; index += 1)
@@ -163,7 +163,7 @@ class _TimelineMarks {
     bool Function(Layer layer, int frameIndex) holds,
   ) {
     for (final entry in framesByLayer.entries) {
-      final layer = _controller._requireLayer(entry.key);
+      final layer = _rowOf(entry.key);
       final offset = _axisOffset(entry.key);
       for (final frameIndex in entry.value) {
         if (!holds(layer, frameIndex + offset)) {
@@ -206,7 +206,7 @@ class _TimelineMarks {
     required TimelineExposure? Function(TimelineExposure entry, int offset)
     edit,
     Frame Function(Frame frame)? headDrawing,
-  }) => _controller._editLayersAsOneStep(
+  }) => _editRowsAsOneStep(
     framesByLayer,
     edit: (before, frames) => _framesEditedLayer(
       before,
@@ -221,6 +221,60 @@ class _TimelineMarks {
   /// cut start, 0 for a cut's own rows ([TimelineController._editFrameIndexFor]).
   int _axisOffset(LayerId layerId) =>
       _controller._frameOffsetForLayer?.call(layerId) ?? 0;
+
+  /// [layerId]'s row as its marks are read: a SYNCED attach row as it
+  /// shows its base's blocks, its own markers on them ([shown]).
+  Layer _rowOf(LayerId layerId) => shown(_controller._requireLayer(layerId));
+
+  /// [layer] as its marks are read — a SYNCED attach row as it shows its
+  /// base's blocks ([attachedRowAsShown]: its own timeline is empty), and
+  /// on them the markers it put there (I-186-Q4) — every other row as it
+  /// is.
+  Layer shown(Layer layer) => switch (_controller._findCutOrNull()) {
+    final cut? => attachedRowAsShown(layer, cut.layers),
+    null => layer,
+  };
+
+  /// [edit] of each row of [byLayer], read as [_rowOf] reads it — null
+  /// where it changes nothing — as ONE undo step. A SYNCED row's edit is
+  /// written where its markers live, on its base's blocks
+  /// ([baseWithMirrorMarkersOf]); a base edited with rows of its own in
+  /// one press is one write, whichever came first. THE write of the dots
+  /// and of the markers.
+  void _editRowsAsOneStep<V>(
+    Map<LayerId, V> byLayer, {
+    required Layer? Function(Layer before, V value) edit,
+    required String description,
+  }) {
+    final written = <LayerId, ({Layer before, Layer after})>{};
+    for (final MapEntry(key: layerId, value: value) in byLayer.entries) {
+      final row = _rowOf(layerId);
+      final base = switch (_controller._findCutOrNull()) {
+        final cut? when isSyncedAttachedLayer(row) => attachedBaseOf(
+          row,
+          cut.layers,
+        ),
+        _ => null,
+      };
+      final at = base?.id ?? layerId;
+      final held = written[at];
+      final after = base == null
+          ? edit(held?.after ?? row, value)
+          : switch (edit(row, value)) {
+              final edited? => baseWithMirrorMarkersOf(
+                held?.after ?? base,
+                edited,
+              ),
+              null => null,
+            };
+      if (after != null) {
+        written[at] = (before: held?.before ?? base ?? row, after: after);
+      }
+    }
+    _controller.commitLayerTimelineDrags([
+      ...written.values,
+    ], description: description);
+  }
 
   static Layer? _framesEditedLayer(
     Layer before,
@@ -296,7 +350,7 @@ class _TimelineMarks {
     required LayerId layerId,
     required RulerMarkerColor color,
   }) {
-    final layer = _controller._requireLayer(layerId);
+    final layer = _rowOf(layerId);
     final frameIndex = _controller._editFrameIndexFor(layerId);
     if (!canHoldMarkerAt(layer: layer, frameIndex: frameIndex)) {
       return;
@@ -310,7 +364,7 @@ class _TimelineMarks {
   /// The marker on [layerId]'s cell at [frameIndex] — counted on the row's
   /// own axis (a track SE row's is the track's) — or null.
   BlockMarker? markerOnRowAt(LayerId layerId, int frameIndex) =>
-      markerAt(layer: _controller._requireLayer(layerId), frameIndex: frameIndex);
+      markerAt(layer: _rowOf(layerId), frameIndex: frameIndex);
 
   /// [marker] in place of the one on [layerId]'s cell at [frameIndex] (its
   /// own axis, as [markerOnRowAt]'s) — a block window's write of a marker's
@@ -319,7 +373,7 @@ class _TimelineMarks {
     LayerId layerId,
     int frameIndex, {
     required BlockMarker marker,
-  }) => _controller._editLayersAsOneStep(
+  }) => _editRowsAsOneStep(
     {layerId: frameIndex},
     edit: (before, frame) => _framesEditedLayer(
       before,
@@ -348,7 +402,7 @@ class _TimelineMarks {
   }) {
     final offset = _axisOffset(layerId);
     return _withMarkerMoved(
-      _controller._requireLayer(layerId),
+      _rowOf(layerId),
       from + offset,
       to + offset,
     );
@@ -358,7 +412,7 @@ class _TimelineMarks {
   /// where it answers null or the row as it is.
   void moveMarker(LayerId layerId, {required int from, required int to}) {
     final offset = _axisOffset(layerId);
-    _controller._editLayersAsOneStep(
+    _editRowsAsOneStep(
       {layerId: from + offset},
       edit: (before, at) {
         final after = _withMarkerMoved(before, at, to + offset);

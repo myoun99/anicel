@@ -29,6 +29,7 @@ class TimelineExposure {
     this.ghostOf,
     this.breakdownMarks = const {},
     this.markers = const {},
+    this.mirrorMarkers = const {},
     this.memo,
     this.instruction,
     this.startEdge = TimelineRunEdgeMark.none,
@@ -74,6 +75,24 @@ class TimelineExposure {
   /// [atLengthKeepingCellsToItsEnd]. Ghost entries never hold one — a note,
   /// like [memo], with nothing there to author against.
   final Map<int, BlockMarker> markers;
+
+  /// The MARKERS each SYNCED attach row puts on this block (I-186): by the
+  /// cel that row shows here — its link of this block's drawing
+  /// (`Layer.baseFrameLinks`) — each that row's [markers] of the block,
+  /// held as they are and moved by the same shift.
+  ///
+  /// 🗣️I-186-Q4 (유저 2026-12-08): 「베이스의 블록에, 싱크행마다 따로」 — as
+  /// an ordinary row's, block by block (the two A's of A-B-A each their
+  /// own), riding the base block's moves and stretches. So they live on the
+  /// base's block, as [markers] do, and a synced row reads its own out
+  /// (`attachedDisplayTimeline`). ↩️A synced row showed its base's
+  /// [markers] and took none of its own.
+  ///
+  /// ⚠️By the CEL, not the row: a copy that takes a synced row with its
+  /// base maps both sides of the link by cel, so the key goes with the copy
+  /// ([withFramesRenamed]); a base copied without its rows has no cel the
+  /// key maps to, and keeps none. Ghost entries never hold one.
+  final Map<FrameId, Map<int, BlockMarker>> mirrorMarkers;
 
   /// The first cell a dot may stand on: offset 0 is the drawing itself.
   static const _firstDotCell = 1;
@@ -154,6 +173,33 @@ class TimelineExposure {
     });
   }
 
+  /// [mirrors] on a block [length] long: each row's markers kept as
+  /// [markers] are ([_normalizedCells]), and a row left with none gone.
+  static Map<FrameId, Map<int, BlockMarker>> _normalizedMirrors(
+    Map<FrameId, Map<int, BlockMarker>> mirrors,
+    int length,
+  ) => mirrors.isEmpty
+      ? const {}
+      : frozenMapOrSame(mirrors, {
+          for (final MapEntry(key: cel, value: markers) in mirrors.entries)
+            if (_normalizedCells(markers, length, firstCell: _firstMarkerCell)
+                case final kept when kept.isNotEmpty)
+              cel: kept,
+        });
+
+  /// Whether [a] and [b] hold the same rows' markers, each as the other.
+  static bool _sameMirrors(
+    Map<FrameId, Map<int, BlockMarker>> a,
+    Map<FrameId, Map<int, BlockMarker>> b,
+  ) =>
+      a.length == b.length &&
+      a.entries.every(
+        (row) => switch (b[row.key]) {
+          final other? => mapEquals(row.value, other),
+          null => false,
+        },
+      );
+
   /// The key a file writes [mark]'s dots under, as a list of offsets.
   ///
   /// ↩️`breakdown` held the one mark there was before I-130, the filled ●
@@ -193,6 +239,18 @@ class TimelineExposure {
       ),
   };
 
+  /// The synced rows' markers an entry's [json] writes, by the cel each
+  /// row shows ([mirrorMarkers]) — the ONE reader of them, as
+  /// [markersFromJson] is of the block's own.
+  static Map<FrameId, Map<int, BlockMarker>> mirrorMarkersFromJson(
+    Map<String, dynamic> json,
+  ) => {
+    for (final mirror in json['mirrorMarkers'] as List<dynamic>? ?? const [])
+      FrameId.fromJson(
+        (mirror as Map<String, dynamic>)['cel'] as Map<String, dynamic>,
+      ): markersFromJson(mirror),
+  };
+
   bool get isDrawing => type == TimelineExposureType.drawing;
 
   TimelineExposure copyWith({
@@ -200,6 +258,7 @@ class TimelineExposure {
     int? length,
     Map<int, InbetweenMark>? breakdownMarks,
     Map<int, BlockMarker>? markers,
+    Map<FrameId, Map<int, BlockMarker>>? mirrorMarkers,
     ExposureMemo? Function()? memo,
     ExposureInstruction? Function()? instruction,
     TimelineRunEdgeMark? startEdge,
@@ -221,6 +280,10 @@ class TimelineExposure {
         markers ?? this.markers,
         nextLength,
         firstCell: _firstMarkerCell,
+      ),
+      mirrorMarkers: _normalizedMirrors(
+        mirrorMarkers ?? this.mirrorMarkers,
+        nextLength,
       ),
       memo: memo == null ? this.memo : memo(),
       instruction: instruction == null ? this.instruction : instruction(),
@@ -248,6 +311,28 @@ class TimelineExposure {
       this.length! - length,
       firstCell: _firstMarkerCell,
     ),
+    mirrorMarkers: {
+      for (final MapEntry(key: cel, value: markers) in mirrorMarkers.entries)
+        cel: _cellsPastCut(
+          markers,
+          this.length! - length,
+          firstCell: _firstMarkerCell,
+        ),
+    },
+  );
+
+  /// This block on [frameId], its [mirrorMarkers] each under the cel
+  /// [renamed] names its row's — and one it names none for gone: the copy
+  /// took no row that shows it.
+  TimelineExposure withFramesRenamed(
+    FrameId frameId,
+    Map<FrameId, FrameId> renamed,
+  ) => copyWith(
+    frameId: frameId,
+    mirrorMarkers: {
+      for (final MapEntry(key: cel, value: markers) in mirrorMarkers.entries)
+        ?renamed[cel]: markers,
+    },
   );
 
   /// This entry with [mark] on [side].
@@ -270,6 +355,18 @@ class TimelineExposure {
       'markers': [
         for (final MapEntry(key: offset, value: marker) in markers.entries)
           {'at': offset, ...marker.toJson()},
+      ],
+    if (mirrorMarkers.isNotEmpty)
+      'mirrorMarkers': [
+        for (final MapEntry(key: cel, value: markers) in mirrorMarkers.entries)
+          {
+            'cel': cel.toJson(),
+            'markers': [
+              for (final MapEntry(key: offset, value: marker)
+                  in markers.entries)
+                {'at': offset, ...marker.toJson()},
+            ],
+          },
       ],
     if (memo != null && !memo!.isEmpty) 'memo': memo!.toJson(),
     if (instruction != null) 'instruction': instruction!.toJson(),
@@ -301,6 +398,7 @@ class TimelineExposure {
         length,
         firstCell: _firstMarkerCell,
       ),
+      mirrorMarkers: _normalizedMirrors(mirrorMarkersFromJson(json), length),
       memo: json['memo'] == null
           ? null
           : ExposureMemo.fromJson(json['memo'] as Map<String, dynamic>),
@@ -327,7 +425,8 @@ class TimelineExposure {
           other.startEdge == startEdge &&
           other.endEdge == endEdge &&
           mapEquals(other.breakdownMarks, breakdownMarks) &&
-          mapEquals(other.markers, markers);
+          mapEquals(other.markers, markers) &&
+          _sameMirrors(other.mirrorMarkers, mirrorMarkers);
 
   @override
   int get hashCode => Object.hash(
@@ -343,6 +442,16 @@ class TimelineExposure {
       for (final MapEntry(:key, :value) in markers.entries)
         Object.hash(key, value),
     ]),
+    Object.hashAllUnordered([
+      for (final MapEntry(key: cel, value: markers) in mirrorMarkers.entries)
+        Object.hash(
+          cel,
+          Object.hashAllUnordered([
+            for (final MapEntry(:key, :value) in markers.entries)
+              Object.hash(key, value),
+          ]),
+        ),
+    ]),
     memo,
     instruction,
     startEdge,
@@ -355,6 +464,7 @@ class TimelineExposure {
       '${ghostOf == null ? '' : ', $ghostOf'}'
       '${breakdownMarks.isEmpty ? '' : ', breakdown: $breakdownMarks'}'
       '${markers.isEmpty ? '' : ', markers: $markers'}'
+      '${mirrorMarkers.isEmpty ? '' : ', mirrors: $mirrorMarkers'}'
       '${memo == null ? '' : ', memo: $memo'}'
       '${instruction == null ? '' : ', instruction: $instruction'}'
       '${startEdge.isNone ? '' : ', start: $startEdge'}'
