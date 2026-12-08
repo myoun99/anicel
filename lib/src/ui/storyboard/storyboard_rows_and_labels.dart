@@ -1144,7 +1144,6 @@ class _StoryboardRowsAndLabels {
       trackId: track.id,
       layer: _state.widget.transitionRowShown?.call(track, layer) ?? layer,
       height: height,
-      timelineScale: scale,
       frameGeometry: _state._windowedFrameGeometry,
       windowIsStill: true,
       windowBucket: _state._horizontalWindowBucket,

@@ -193,7 +193,6 @@ class _StoryboardFolded {
         layer:
             widget.transitionRowShown?.call(track, transition) ?? transition,
         height: height,
-        timelineScale: _state._scale,
         frameGeometry: geometry,
         windowBucket: _still,
         showSeconds: widget.showSeconds,

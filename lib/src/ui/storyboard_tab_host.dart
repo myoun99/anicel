@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../core/identity_memo.dart';
@@ -70,6 +71,7 @@ class StoryboardTabHost extends StatefulWidget {
     required this.session,
     this.onPlaceMediaAsset,
     required this.pixelsPerFrame,
+    this.pixelsPerFrameListenable,
     required this.onPixelsPerFrameChanged,
     this.onZoomFit,
     required this.rulerView,
@@ -130,6 +132,13 @@ class StoryboardTabHost extends StatefulWidget {
 
   final EditorSessionManager session;
   final double pixelsPerFrame;
+
+  /// Zoom scoping (UI-R6 #4, [TimelineTabHost.pixelsPerFrameListenable]'s
+  /// law): where it is handed, a zoom step builds the bar's readout and the
+  /// panel again and not this host — [pixelsPerFrame] stands for hosts
+  /// without it. 🗣️F-658 (유저 2026-12-08): 「콘티패널 줌 조작할때 …
+  /// 느리고」 — the workspace built the whole tab at every step.
+  final ValueListenable<double>? pixelsPerFrameListenable;
   final ValueChanged<double> onPixelsPerFrameChanged;
 
   /// The zoom fit (I-111) — the workspace's, which keeps the zoom.
@@ -656,27 +665,42 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
         ],
       ),
       // The facts typed at the call, as the timeline panel's are.
-      cluster: keptWhileSame<Type, TimelineViewClusterFacts>(
-        _kept,
-        TimelineViewCluster,
-        (
-          projectFrameRate: _session.projectSettings.projectFrameRate,
-          pixelsPerFrame: widget.pixelsPerFrame,
-          onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
-          onZoomFit: widget.onZoomFit,
-          cutName: _session.cutUnderPlayhead.cutName,
-          trailing: null,
-        ),
-        () => TimelineViewCluster(
-          projectFrameRate: _session.projectSettings.projectFrameRate,
-          pixelsPerFrame: widget.pixelsPerFrame,
-          onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
-          onZoomFit: widget.onZoomFit,
-          cutName: _session.cutUnderPlayhead.cutName,
+      cluster: ListenableBuilder(
+        listenable: _zoomSteps,
+        builder: (context, _) => keptWhileSame<Type, TimelineViewClusterFacts>(
+          _kept,
+          TimelineViewCluster,
+          (
+            projectFrameRate: _session.projectSettings.projectFrameRate,
+            pixelsPerFrame: _pixelsPerFrame,
+            onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
+            onZoomFit: widget.onZoomFit,
+            cutName: _session.cutUnderPlayhead.cutName,
+            trailing: null,
+          ),
+          () => TimelineViewCluster(
+            projectFrameRate: _session.projectSettings.projectFrameRate,
+            pixelsPerFrame: _pixelsPerFrame,
+            onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
+            onZoomFit: widget.onZoomFit,
+            cutName: _session.cutUnderPlayhead.cutName,
+          ),
         ),
       ),
     );
   }
+
+  /// The zoom as it stands — [StoryboardTabHost.pixelsPerFrameListenable]'s
+  /// where one is handed, else [StoryboardTabHost.pixelsPerFrame].
+  double get _pixelsPerFrame =>
+      widget.pixelsPerFrameListenable?.value ?? widget.pixelsPerFrame;
+
+  /// What a zoom step builds again: the two places that read
+  /// [_pixelsPerFrame] — the bar's readout and the panel — and not this
+  /// host (UI-R6 #4, the timeline host's zoom scoping). Nothing where no
+  /// listenable is handed.
+  Listenable get _zoomSteps =>
+      Listenable.merge([?widget.pixelsPerFrameListenable]);
 
   /// What the panel's rail lays its rows from, as the session holds them
   /// through [rail] — what the panel is handed, and what its folded row
@@ -756,7 +780,10 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
               // rebuild is the notify-free channel (R12-B: ticks never
               // notify the session), same as the timeline host's merge.
               child: ListenableBuilder(
-                listenable: _session.voiceRecording.voiceRecordPreviewLane,
+                listenable: Listenable.merge([
+                  _session.voiceRecording.voiceRecordPreviewLane,
+                  _zoomSteps,
+                ]),
                 builder: (context, _) {
                   final rail = _railInputs(widget.rail);
                   return StoryboardPanel(
@@ -859,7 +886,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     labelDoubleClick: _renameOnLabelDoubleClick,
                     onSelectTrack: (trackId) =>
                         _session.standOnRow(TrackRowAddress(trackId)),
-                    pixelsPerFrame: widget.pixelsPerFrame,
+                    pixelsPerFrame: _pixelsPerFrame,
                     onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
                     trackLaneHeight: rail.trackLaneHeight,
                     onResizeTrackLanes: widget.onResizeTrackLanes,

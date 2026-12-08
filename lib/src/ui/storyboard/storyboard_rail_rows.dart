@@ -3501,7 +3501,6 @@ class _StoryboardRailRows {
               cutMove: _state.widget.cutMove,
               cutSelect: _state.widget.cutSelect,
               thumbnails: _state.widget.thumbnails,
-              timelineScale: scale,
               frameGeometry: _state._windowedFrameGeometry,
               windowIsStill: true,
               hoveredCutId: _state._hoveredCutId,

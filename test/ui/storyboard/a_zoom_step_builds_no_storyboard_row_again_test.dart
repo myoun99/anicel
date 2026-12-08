@@ -8,29 +8,147 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/layer_section_defaults.dart'
+    show transitionLayerIdForTrack;
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/session/tab_rail_wiring.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
+import 'package:anicel/src/ui/storyboard_tab_host.dart';
+import 'package:anicel/src/ui/timeline/timeline_action_toolbar.dart'
+    show TimelineActionToolbar;
+import 'package:anicel/src/ui/timeline/timeline_view_cluster.dart'
+    show TimelineViewCluster;
 import 'package:anicel/src/ui/timeline/frame_ruler_view.dart';
 import 'package:anicel/src/ui/timeline/timeline_double_tap.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
+import 'package:anicel/src/ui/timeline/timeline_se_row_visual.dart'
+    show SePaperSpan;
 
 import '../../helpers/conte_track_fixture.dart';
 import '../storyboard_conte_row_probe.dart' show conteRowRect;
 
-/// 🚨A ZOOM STEP BUILDS NO CONTE ROW AGAIN — the timeline row's law (R28
-/// #4, `zoom_does_not_rebuild_rows_test.dart`): the zoom reaches the row
-/// through its live frame geometry, as a repaint and a relayout.
+/// 🚨A ZOOM STEP BUILDS NO STORYBOARD ROW AGAIN — the timeline row's law
+/// (R28 #4, `zoom_does_not_rebuild_rows_test.dart`): the zoom reaches the
+/// row through its live frame geometry, as a repaint and a relayout.
 ///
 /// 🗣️F-658 (유저 2026-12-08): 「콘티패널 줌 조작할때 낮은줌에서 특히
 /// 느리고」 — 🔬Surface Pro 11, the user's OP, the conte view with four big
 /// rows (검증 12-08): a zoom step was one UI turn of 55–60 ms at the 95th,
-/// and the conte row keyed its memo on the zoom, so every step built every
-/// conte row again — its cells, its labels, its pictures' painter.
+/// and the conte, transition and cut rows keyed their memos on the zoom, so
+/// every step built every one of them again.
+///
+/// ⚠️The S and camera rows build their pieces for the window of frames the
+/// view reaches, and a zoom moves those frames — they are built again for
+/// the window they reach, as a scroll across a bucket builds them.
 void main() {
+  testWidgets('a zoom step through the listenable reaches the panel and the '
+      'bar\'s readout, and builds the tab\'s bar again nowhere (UI-R6 #4, '
+      'the timeline tab\'s zoom scoping)', (tester) async {
+    final session = EditorSessionManager(initialProject: conteTrackProject());
+    addTearDown(session.dispose);
+    final zoom = ValueNotifier<double>(12);
+    addTearDown(zoom.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StoryboardTabHost(
+            session: session,
+            rail: TabRailWiring.of(session),
+            pixelsPerFrame: zoom.value,
+            pixelsPerFrameListenable: zoom,
+            onPixelsPerFrameChanged: (value) => zoom.value = value,
+            rulerView: FrameRulerView.frames,
+            onRulerViewChanged: (_) {},
+            thumbnails: null,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    double panelZoom() =>
+        tester.widget<StoryboardPanel>(find.byType(StoryboardPanel))
+            .pixelsPerFrame;
+    double readout() =>
+        tester.widget<TimelineViewCluster>(find.byType(TimelineViewCluster))
+            .pixelsPerFrame;
+    expect(panelZoom(), 12, reason: '⛔전제');
+    final toolbarBefore = tester.widget(find.byType(TimelineActionToolbar));
+
+    zoom.value = 7;
+    await tester.pump();
+
+    expect(panelZoom(), 7, reason: 'the panel follows the zoom listenable');
+    expect(readout(), 7, reason: 'and so does the bar\'s readout');
+    expect(
+      tester.widget(find.byType(TimelineActionToolbar)),
+      same(toolbarBefore),
+      reason: 'a zoom step builds the host and its bar again nowhere',
+    );
+  });
+
+  testWidgets('a zoom step hands the transition and cut rows back as they '
+      'were, their spans laid at the new zoom', (tester) async {
+    final zoom = ValueNotifier<double>(12);
+    addTearDown(zoom.dispose);
+    final project = conteTrackProject();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ValueListenableBuilder<double>(
+            valueListenable: zoom,
+            builder: (_, pixelsPerFrame, _) => StoryboardPanel(
+              project: project,
+              activeCutId: const CutId('cut-1'),
+              rulerView: FrameRulerView.frames,
+              pixelsPerFrame: pixelsPerFrame,
+            ),
+          ),
+        ),
+      ),
+    );
+    final fade = find.byKey(
+      ValueKey<String>(
+        'storyboard-transition-paper-'
+        '${transitionLayerIdForTrack(conteTrackId)}-6',
+      ),
+    );
+    final cuts = find.byKey(
+      ValueKey<String>('storyboard-cut-blocks-${conteTrackId.value}'),
+    );
+    final fadeBefore = tester.widget(fade);
+    final cutsBefore = tester.widget(cuts);
+    expect(
+      tester.getSize(fade).width,
+      3 * 12,
+      reason: '⛔전제: the fade [6, 9) at the zoom it opened at',
+    );
+
+    zoom.value = 7;
+    await tester.pump();
+
+    expect(tester.widget(fade), same(fadeBefore), reason: 'transition row');
+    expect(tester.widget(cuts), same(cutsBefore), reason: 'cut row');
+    expect(
+      tester.getSize(fade).width,
+      3 * 7,
+      reason: 'not vacuous: the fade is laid at the new zoom',
+    );
+    expect(
+      tester
+          .widget<SePaperSpan>(
+            find.descendant(of: fade, matching: find.byType(SePaperSpan)),
+          )
+          .frameCellExtent,
+      7,
+      reason: 'and its paper ruled at it — its frame lines and its corners',
+    );
+  });
+
   testWidgets('a zoom step hands the conte row back as it was, its cells '
       'drawn at the new zoom', (tester) async {
     final zoom = ValueNotifier<double>(12);

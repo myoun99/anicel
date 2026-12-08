@@ -1110,7 +1110,11 @@ class _WorkspaceTabs {
             // now ([StoryboardThumbnails]).
             listenable: Listenable.merge([
               _state.widget.session,
-              _state._storyboardPixelsPerFrame,
+              // Zoom (_storyboardPixelsPerFrame) is NOT merged here — the
+              // timeline tab's UI-R6 #4: the host scopes it to the panel and
+              // the bar's readout, so a zoom step skips this whole tab
+              // rebuild. ↩️It sat in this merge till F-658 (유저 2026-12-08:
+              // 「콘티패널 줌 조작할때 … 느리고」).
               // The rail's view is no session notify: a section toggle
               // (F-199), a fold (I-73), a twirl — the camera row's lanes, a
               // conte row's and their groups (I-73 ④ⓔ), an S row's, a V
@@ -1144,6 +1148,7 @@ class _WorkspaceTabs {
               onRevealOnionSkinPanel: () =>
                   _state._revealPanel(EditorWorkspace.onionSkinTabId),
               pixelsPerFrame: _state._storyboardPixelsPerFrame.value,
+              pixelsPerFrameListenable: _state._storyboardPixelsPerFrame,
               onPixelsPerFrameChanged: _state._setStoryboardZoom,
               onZoomFit: _state._fitStoryboardZoom,
               rulerView: _state._rulerView.value,

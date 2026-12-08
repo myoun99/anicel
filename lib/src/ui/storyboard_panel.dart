@@ -3930,6 +3930,29 @@ int? _storyboardRowFrameAt(TimelineFrameGeometryHandle geometry, double x) {
   return frames.frameCellExtent <= 0 ? null : frames.cellAt(x);
 }
 
+/// A sound's or a transition's paper ([SePaperSpan]) at the zoom [geometry]
+/// stands at now: the span alone built again at a zoom step, the row it
+/// lies on kept (R28 #4's law, F-658).
+///
+/// ↩️Its cells' extent was handed in at the row's build, which made a zoom
+/// step build the row again. ⛔Not read off the span's box, as a lane key
+/// reads its cell's (D39): a box's ends are whole pixels where its cells
+/// are not (F-220), and the frame lines ruled by its quotient drifted off
+/// the sheet's.
+Widget _storyboardPaperSpan(
+  TimelineFrameGeometryHandle geometry, {
+  required int startFrame,
+  required Color paper,
+}) => ValueListenableBuilder<TimelineFrameGeometry>(
+  valueListenable: geometry,
+  builder: (context, frames, _) => SePaperSpan(
+    axis: Axis.horizontal,
+    frameCellExtent: frames.frameCellExtent,
+    startFrame: startFrame,
+    paper: paper,
+  ),
+);
+
 /// A storyboard row's press layer: a tap seeks the pressed frame through
 /// [onRowFramePress], a double-tap hands the frame to [onEdit].
 ///
@@ -4203,7 +4226,6 @@ class _StoryboardTransitionRow extends KeptPiece
     required this.trackId,
     required this.layer,
     required this.height,
-    required this.timelineScale,
     required this.frameGeometry,
     required this.windowBucket,
     required this.showSeconds,
@@ -4232,7 +4254,6 @@ class _StoryboardTransitionRow extends KeptPiece
   /// Its label's height ([_StoryboardRowHeights.transition]) — one row.
   @override
   final double height;
-  final TimelineScale timelineScale;
 
   /// The panel's live axis and window, which the spans' lengths are printed
   /// on ([_StoryboardRowRunLabels]).
@@ -4278,8 +4299,6 @@ class _StoryboardTransitionRow extends KeptPiece
     trackId,
     ByIdentity(layer),
     height,
-    timelineScale.pixelsPerFrame,
-    timelineScale.minBlockWidth,
     ByIdentity(frameGeometry),
     ByIdentity(windowBucket),
     showSeconds,
@@ -4317,9 +4336,8 @@ class _StoryboardTransitionRow extends KeptPiece
               key: ValueKey<String>(
                 'storyboard-transition-paper-${layer.id}-${entry.key}',
               ),
-              child: SePaperSpan(
-                axis: Axis.horizontal,
-                frameCellExtent: timelineScale.pixelsPerFrame,
+              child: _storyboardPaperSpan(
+                frameGeometry,
                 startFrame: entry.key,
                 // ⑲: the block is its layer's colour label — in its look
                 // (I-129).
@@ -5097,9 +5115,8 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
         key: ValueKey<String>(
           'storyboard-se-paper-${layer.id}-${block.startIndex}',
         ),
-        child: SePaperSpan(
-          axis: Axis.horizontal,
-          frameCellExtent: timelineScale.pixelsPerFrame,
+        child: _storyboardPaperSpan(
+          frameGeometry,
           startFrame: block.startIndex,
           paper: timelineRowLookOf(context, layer, unreadable: silent).paper!,
         ),
@@ -5487,7 +5504,6 @@ class _StoryboardTrackRow extends KeptPiece {
     required this.cutMove,
     required this.cutSelect,
     required this.thumbnails,
-    required this.timelineScale,
     required this.frameGeometry,
     required this.hoveredCutId,
     this.standingCutId,
@@ -5543,7 +5559,6 @@ class _StoryboardTrackRow extends KeptPiece {
   final StoryboardCutMoveCallbacks? cutMove;
   final StoryboardCutSelectCallbacks? cutSelect;
   final StoryboardThumbnails? thumbnails;
-  final TimelineScale timelineScale;
 
   /// The panel's live frame-axis geometry — what the SHARED range gesture
   /// reads to turn a pointer position into a track-global frame.
@@ -5798,8 +5813,6 @@ class _StoryboardTrackRow extends KeptPiece {
     trackId,
     ByList(layoutEntries),
     laneHeight,
-    timelineScale.pixelsPerFrame,
-    timelineScale.minBlockWidth,
     ByIdentity(frameGeometry),
     ByIdentity(hoveredCutId),
     ByIdentity(standingCutId),
@@ -5836,7 +5849,7 @@ class _StoryboardTrackRow extends KeptPiece {
       entries: layoutEntries,
       geometry: frameGeometry,
       crossAxisExtent: laneHeight,
-      minBlockWidth: timelineScale.minBlockWidth,
+      minBlockWidth: StoryboardPanel._minBlockWidth,
       selectedRange: cutSelect?.selectedRange,
       rowAddress: TrackRowAddress(trackId),
       hoveredCutId: hoveredCutId,
@@ -5979,7 +5992,7 @@ class _StoryboardTrackRow extends KeptPiece {
     TimelineDoubleTapCells cellAt(int? frame) => (
       frameAt: (_) => frame,
       axis: Axis.horizontal,
-      cellExtent: () => timelineScale.pixelsPerFrame,
+      cellExtent: () => frameGeometry.value.frameCellExtent,
     );
     // Aimed FIRST, the way the gate aims a cell narrower than a pixel
     // ([timelineDoubleTapAim]): the frame is read off the aimed spot, so a
