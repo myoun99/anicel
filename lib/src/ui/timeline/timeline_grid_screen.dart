@@ -2336,7 +2336,8 @@ class _RenderGridScreenSlot extends RenderProxyBox
 
   /// The row under the slot painted by [paint], laying its tiles here, and
   /// what it draws itself of them on [drawingItself] where it is painted
-  /// into a scene. What it laid before is let go.
+  /// into a scene. What it laid before is let go, and what it asked of the
+  /// engine is handed over as it is done ([AppGpuGridBatch.handOver]).
   void _paintRow(void Function() paint, {_DrawnItselfLayer? drawingItself}) {
     _letGo();
     _drawingItself = drawingItself;
@@ -2361,6 +2362,7 @@ class _RenderGridScreenSlot extends RenderProxyBox
     } finally {
       _painting = outer;
     }
+    AppGpuGridBatch.handOver();
     if (screen?._aheadUp.remove(this) case final ahead? when _lays) {
       _hideWhatTheFrameAheadHeldBeside(ahead.parts, screen!);
     }

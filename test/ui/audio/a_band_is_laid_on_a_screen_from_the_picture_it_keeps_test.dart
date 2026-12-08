@@ -150,8 +150,10 @@ void main() {
     final batch = appGpuGridKernels.kept.batch;
     final refused = batch.picture(1, 1)!;
     addTearDown(refused.free);
-    final first = slot.paintThrough(() => paint(band, drawn())).single;
+    // Put before the band paints: a row hands the batch over as it has
+    // painted (`AppGpuGridBatch.handOver`), the band's bake with this.
     batch.draw(refused, Int32List.fromList([99]));
+    final first = slot.paintThrough(() => paint(band, drawn())).single;
 
     expect(await first.picture.picture.drawn, isFalse, reason: '⛔premise');
     await expectLater(appGpuEngine.done(), throwsA(isA<GpuRefused>()));

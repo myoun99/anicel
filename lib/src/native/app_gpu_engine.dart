@@ -608,6 +608,31 @@ abstract final class AppGpuGridBatch {
   /// tiles, a sound's wave band.
   static Listenable get picturesLost => _lost;
   static final _lost = Telling();
+
+  /// What it holds, handed to the engine now ([GpuGridBatch.flush]) — none
+  /// where it is not compiled: nothing was asked of it.
+  ///
+  /// 🗣️F-658-Q3 (유저 2026-12-08, 「칸마다 진짜 그림을 빠르게 — 구조로」):
+  /// ASKED AS EACH GRID ROW HAS PAINTED (timeline_grid_screen.dart,
+  /// `_RenderGridScreenSlot._paintRow`), so what the row asked is baked
+  /// while the frame goes on painting and building its scene. ↩️Till then
+  /// the batch went over with the lay — a picture its batch holds unmade
+  /// flushes it there (`GpuGridPicture._picture`), as the scene is built
+  /// (`_RenderGridScreen._composited`) — and a zoom step's bake and its lay
+  /// ran one after the other within the lay's bound
+  /// (`_RenderGridScreen.upWithin`): past it in about half the steps, where
+  /// the rows drew what it lacked themselves on the CPU, 26–30 ms more of
+  /// that frame's build, the GPU's done heard after it. 🔬Surface Pro 11,
+  /// the user's OP, the conte panel zoomed 40 steps, the same build either
+  /// way (12-09): a step's first lay up in its frame 14 → 38 of 38, a notch
+  /// to its true picture 51.7 → 24.2 ms at the median (62.1 → 30.2 at the
+  /// 90th), the last row's tiles handed over 5.0 ms before the lay. ⚠️Its
+  /// cost is the engine's thread's: a flush there took some 0.55 ms
+  /// whatever it held — measured with the engine timing each submit on the
+  /// GPU, part of which may be the timing's own (브러시/렌더링, 12-09
+  /// 02:06) —, and a step's six rows that baked made six: its flushes'
+  /// bodies 0.7 → 3.5 ms a step, off the thread frames are built on.
+  static void handOver() => appGpuGridKernels.compiled?.batch.flush();
 }
 
 /// What lands a stamp on [appGpuEngine]. Warmed for the first fill or paste.
