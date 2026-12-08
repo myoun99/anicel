@@ -12,6 +12,7 @@ import 'debug/input_inspector.dart';
 import 'debug/measurement_mode.dart';
 import 'debug/pointer_clock.dart';
 import 'input/ignored_fingers.dart';
+import 'input/merged_notches.dart';
 import 'input/pen_echoes.dart';
 import 'look_only_frames.dart';
 import 'lost_screen_frames.dart';
@@ -172,11 +173,13 @@ mixin UiScaleViewConfiguration on RendererBinding {
   ].where(_letIn);
 
   /// The events [datum] makes, each paired with the points the OS saw of
-  /// its message (H56, [PenPath]) — every datum, ahead of every gate.
+  /// its message (H56, [PenPath]) — every datum, ahead of every gate — and
+  /// a wheel message Windows made of several notches one event a notch
+  /// ([MergedNotches]).
   Iterable<PointerEvent> _madeOf(ui.PointerData datum) {
-    final events = PointerEventConverter.expand([
-      datum,
-    ], _effectiveRatioOfView).toList();
+    final events = PointerEventConverter.expand([datum], _effectiveRatioOfView)
+        .expand((event) => MergedNotches.apart(event, datum))
+        .toList();
     final ratio = _effectiveRatioOfView(datum.viewId);
     if (ratio != null) {
       for (final event in events) {
