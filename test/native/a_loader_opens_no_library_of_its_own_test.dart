@@ -53,17 +53,17 @@ void main() {
       final offenders = <String>[];
       for (final file in loaders) {
         final name = file.uri.pathSegments.last;
-        // windows_screen_reader.dart opens user32, which every Windows has —
-        // no candidate list to copy, no version to gate (I-57-Q3) —
+        // windows_user32.dart opens user32, which every Windows has — no
+        // candidate list to copy, no version to gate (I-57-Q3) — for the
+        // screen reader's flag, the held keys (I-61), a key's repeat pace and
+        // the wheel's lines a notch;
         // device_battery.dart kernel32, for the same reason (I-103-Q1),
-        // windows_key_state.dart user32 again, for the held keys (I-61), and
         // device_description.dart the OS's own (advapi32, libc, the process
         // for sysctl), for what the feedback forms are told (I-139), and
-        // os_key_repeat.dart user32 and GNOME's gio, for the pace a key held
-        // repeats at (a-held-flip-key-steps-once-on-the-ipad-Q1).
-        if (name == 'windows_screen_reader.dart' ||
+        // os_key_repeat.dart GNOME's gio, for the pace a key held repeats at
+        // (a-held-flip-key-steps-once-on-the-ipad-Q1).
+        if (name == 'windows_user32.dart' ||
             name == 'device_battery.dart' ||
-            name == 'windows_key_state.dart' ||
             name == 'device_description.dart' ||
             name == 'os_key_repeat.dart') {
           continue;
