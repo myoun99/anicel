@@ -1324,6 +1324,11 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     _shape = widget.selectionCommands?.liveShape;
     _bindCommands();
     widget.selectionCommands?.addListener(_adoptChannelRegion);
+    // 🗣️F-671 (유저 2026-12-09, through 관제): 「선택 → 다른 브러시 → 선택
+    // 도구로 돌아오면 개미행렬이 멈춘다」 — the region came back with the
+    // layer and the ants stood still: nothing started them until the next
+    // write reached [_syncAnts].
+    _marchTheAnts();
   }
 
   /// The channel is the region's OWNER (R28-S), so a write that did not
@@ -2664,16 +2669,22 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   TransformValues? _transformValuesNow() => _transform?.values;
 
   void _syncAnts() {
+    _marchTheAnts();
+    _publishTransformValues();
+    // Every mutation path funnels through here — the settings panel's
+    // numeric fields track the session via this (deferred) ping.
+    widget.selectionCommands?.notifySessionChanged();
+  }
+
+  /// Whether the ants march — while there is a selection or a marquee is
+  /// being dragged out — said once, for a write and for mounting alike.
+  void _marchTheAnts() {
     final animate = _hasSelection || _drag is MarqueeDrag;
     if (animate && !_ants.isAnimating) {
       unawaited(_ants.repeat());
     } else if (!animate && _ants.isAnimating) {
       _ants.stop();
     }
-    _publishTransformValues();
-    // Every mutation path funnels through here — the settings panel's
-    // numeric fields track the session via this (deferred) ping.
-    widget.selectionCommands?.notifySessionChanged();
   }
 
   /// 🗣️유저 2026-09-18 (F-164): 「변형중에 툴도구의 X,Y값같은거 **실시간으로

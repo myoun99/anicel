@@ -595,6 +595,48 @@ void main() {
     return (left: left, right: right, width: right - left);
   }
 
+  /// 🗣️F-671 (유저 2026-12-09, through 관제): 「선택 → 다른 브러시 → 선택
+  /// 도구로 돌아오면 개미행렬이 멈춘다」 — 「성능 때문이 아니면 조건 없이
+  /// 움직이게」. A painting tool unmounts the layer and the region outlives
+  /// it (R28-S), so coming back MOUNTS a layer holding a selection.
+  ///
+  /// Read off the ants as mounted: how often their painter is told to
+  /// repaint over a few frames — the march, and nothing else ticks it.
+  testWidgets('F-671 the ants march again when the selection tool comes '
+      'back from a painting tool', (tester) async {
+    Future<int> antsStepsOver(WidgetTester tester) async {
+      final ants = antsOnScreen(tester)!;
+      var steps = 0;
+      void step() => steps += 1;
+      ants.addListener(step);
+      for (var frame = 0; frame < 3; frame += 1) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      ants.removeListener(step);
+      return steps;
+    }
+
+    final env = await pumpSelectionPanel(tester);
+    await dragOnLayer(tester, const Offset(20, 20), const Offset(120, 120));
+    expect(
+      await antsStepsOver(tester),
+      greaterThan(0),
+      reason: '⛔premise: a fresh marquee marches',
+    );
+
+    await env.setTool(CanvasTool.brush);
+    expect(antsOnScreen(tester), isNull, reason: '⛔premise: no layer here');
+
+    await env.setTool(CanvasTool.select);
+    expect(antsOnScreen(tester), isNotNull, reason: 'the region came back');
+    expect(
+      await antsStepsOver(tester),
+      greaterThan(0),
+      reason: 'the ants march as soon as the layer is back, not at the '
+          'next write',
+    );
+  });
+
   testWidgets('㉝ 삭제 pulls the move box in with it — the chrome frames '
       'what is selected NOW, not what was selected first', (tester) async {
     final env = await pumpSelectionPanel(tester);
