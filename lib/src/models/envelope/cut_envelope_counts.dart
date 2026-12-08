@@ -4,28 +4,50 @@ import '../layer_process.dart';
 
 /// One 担当 row of a cut envelope: a cel's name and how many drawings each
 /// stage holds of it.
+///
+/// 🗣️F-674 (유저 2026-12-09): 「동화란이나 트레스/페인트란, 액션란에 셀
+/// 생기면 거기도 숫자 0으로 채워지는데 안채워지도록. 해당 공정의 셀이
+/// 존재해야만 채워지도록」 — a stage the cel has no row in is NULL, and
+/// prints nothing; a row it has with no drawings yet is 0. ↩️Both were 0.
 class CutEnvelopeCelCount {
   const CutEnvelopeCelCount({
     required this.name,
-    required this.genga,
-    required this.douga,
-    required this.shiage,
+    this.genga,
+    this.douga,
+    this.shiage,
   });
 
-  /// The cel's letter — the LAYER's name (A, B, ABH…), which is exactly
-  /// what the envelope's left column prints.
+  /// The cel's letter — the LAYER's name (A, B, ABH…).
   final String name;
 
   /// 原画: the drawings of the cel's ACTION-block rows. Repeat ghosts
   /// re-expose drawings that exist, so they are not counted.
-  final int genga;
+  final int? genga;
 
   /// 動画: the drawings of the cel's 動画-labelled rows.
-  final int douga;
+  final int? douga;
 
   /// 仕上げ: the drawings of the cel's 仕上げ-labelled rows — トレス・
   /// ペイント on the paper form.
-  final int shiage;
+  final int? shiage;
+
+  /// What the envelope's left column prints for the row: the name of the
+  /// ACTION block's row, none where that block has no row of the name.
+  ///
+  /// 🗣️F-674: 「같은이름(액션란 왼쪽의 레이어 이름에 맞춰서 같은이름의
+  /// 열에 숫자 배치)끼리 묶고, 안되면 해당 칸 내에서 (레이어이름) 장수
+  /// 이런식으로 표시. (A) 5 이런식」 — so a stage's count stands in the row
+  /// its 原画 names, or carries the name itself ([countText]).
+  String? get nameInColumn => genga == null ? null : name;
+
+  /// What a stage's box prints of [count], one of this row's — nothing
+  /// for a stage with no row, and the name beside the count where the left
+  /// column does not print it ([nameInColumn]): 「(A) 5」.
+  String? countText(int? count) => switch (count) {
+    null => null,
+    final drawings when nameInColumn == null => '($name) $drawings',
+    final drawings => '$drawings',
+  };
 
   /// Equal rows print the same (`CutEnvelopeSource`'s `==`).
   @override
@@ -68,9 +90,9 @@ List<CutEnvelopeCelCount> cutEnvelopeCelCounts(Cut cut) {
     for (final MapEntry(key: name, value: stages) in byName.entries)
       CutEnvelopeCelCount(
         name: name,
-        genga: stages[LayerProcess.key] ?? 0,
-        douga: stages[LayerProcess.inbetween] ?? 0,
-        shiage: stages[LayerProcess.finish] ?? 0,
+        genga: stages[LayerProcess.key],
+        douga: stages[LayerProcess.inbetween],
+        shiage: stages[LayerProcess.finish],
       ),
   ];
 }
@@ -83,23 +105,26 @@ int _drawingsOf(Layer layer) => layer.kind.holdsSingleCel
     ? (rowHoldsABlock(layer) ? 1 : 0)
     : layer.frames.length;
 
-/// The envelope's 計 row: every cel's drawings added up.
+/// The envelope's 計 row: every cel's drawings added up, stage by stage —
+/// none for a stage no cel has a row in (F-674).
 CutEnvelopeCelCount cutEnvelopeCelTotal(
   List<CutEnvelopeCelCount> rows, {
   String name = '計',
 }) {
-  var genga = 0;
-  var douga = 0;
-  var shiage = 0;
-  for (final row in rows) {
-    genga += row.genga;
-    douga += row.douga;
-    shiage += row.shiage;
+  int? sum(int? Function(CutEnvelopeCelCount row) stage) {
+    int? total;
+    for (final row in rows) {
+      if (stage(row) case final drawings?) {
+        total = (total ?? 0) + drawings;
+      }
+    }
+    return total;
   }
+
   return CutEnvelopeCelCount(
     name: name,
-    genga: genga,
-    douga: douga,
-    shiage: shiage,
+    genga: sum((row) => row.genga),
+    douga: sum((row) => row.douga),
+    shiage: sum((row) => row.shiage),
   );
 }
