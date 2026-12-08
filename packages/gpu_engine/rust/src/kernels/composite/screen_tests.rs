@@ -681,21 +681,23 @@ fn the_screen_shows_its_canvas_as_the_composite_shown_through_the_camera() {
     }
 }
 
-/// `screen` shown through `camera` over a solid of `ground` across `rect`
-/// of a surface holding nothing before — a show of those two steps —, the
-/// surface read back.
+/// `screen` shown through `camera` over `ground` across `rect` — a
+/// quadrilateral of that colour, whole texels — of a surface holding
+/// nothing before, the surface read back.
 fn shown_over(screen: &Screen, camera: Camera, ground: u32, rect: [u32; 4]) -> Vec<u8> {
     let Rig { engine, composite } = rig();
     let texture = surface(SCREEN, wgpu::TextureFormat::Rgba8Unorm);
+    let [left, top, right, bottom] = rect.map(|edge| edge as i32 * 256);
+    let outline = Outline::new([[left, top], [right, top], [right, bottom], [left, bottom]]).expect("convex");
     let steps = [
-        ShowStep::Solid { colour: ground, rect: rect.map(|edge| edge as i32) },
+        ShowStep::Quad { paint: Paint::Colour(ground), outline },
         ShowStep::Screen { screen: 0, camera, opacity: WHOLE },
     ];
     show_screens(&[screen], &steps, engine, composite, &texture, rect, composite.widest()).expect("show");
     engine.read_texture(&texture).expect("read the surface back")
 }
 
-// A screen shown over a solid holds its canvas laid over that colour as
+// A screen shown over a colour holds its canvas laid over that colour as
 // one picture — the engine's one law for a row laid over another: at its
 // own pixels (the camera at 100%, Nearest) it is what a canvas with that
 // colour for its paper under the same rows shows, texel for texel, an
@@ -1744,6 +1746,7 @@ fn screens_of_two_pools_are_not_shown_as_one_and_a_show_of_none_lays_its_steps()
     let steps = [ShowStep::Screen { screen: 0, camera: panned((0.0, 0.0)), opacity: WHOLE }];
     assert!(show_screens(&[&ours, &theirs], &steps, engine, composite, &texture, whole, budget).is_none());
     assert_eq!(crate::last_error(), "pictures kept in two pools are laid as one");
-    let solid = ShowStep::Solid { colour: HALF_SEEN, rect: BOX };
-    assert!(stacked(&[], &[solid]) == shown_plan(&[Step::Solid { colour: HALF_SEEN, rect: BOX }]));
+    let outline = box_outline(BOX_SIDES, 0, true);
+    let quad = ShowStep::Quad { paint: Paint::Colour(HALF_SEEN), outline };
+    assert!(stacked(&[], &[quad]) == shown_plan(&[Step::Quad { paint: Paint::Colour(HALF_SEEN), outline }]));
 }

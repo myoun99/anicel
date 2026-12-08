@@ -66,8 +66,6 @@ pub(crate) enum ShowStep {
     /// Closes the buffer on top onto the one under it, in normal at
     /// `opacity` — a cut's picture at its strength in an O.L.
     Close { opacity: u32 },
-    /// [`Step::Solid`]: a colour over the texels `rect`.
-    Solid { colour: u32, rect: [i32; 4] },
     /// [`Step::Quad`]: a colour or a checker over an outline.
     Quad { paint: Paint, outline: Outline },
     /// [`Step::Within`]: the buffer on top cut to an outline.
@@ -92,7 +90,7 @@ impl ShowStep {
             }
             ShowStep::Open => Step::Open,
             ShowStep::Close { opacity } => Step::Close { opacity, mode: NORMAL, matrix: None, chain: None },
-            ShowStep::Solid { colour, rect } => Step::Solid { colour, rect },
+
             ShowStep::Quad { paint, outline } => Step::Quad { paint, outline },
             ShowStep::Within { outline } => Step::Within { outline },
         })

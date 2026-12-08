@@ -4238,8 +4238,6 @@ class GpuScreen implements _OfAnEngine {
         ],
         GpuShowOpen() => const [1],
         GpuShowClose(:final opacity) => [2, opacity],
-        GpuShowSolid(:final colour, rect: (final l, final t, final r, final b)) =>
-          [3, colour, l, t, r, b],
         GpuShowQuad(:final corners, :final light, cell: null) => [
           4,
           light,
@@ -4433,21 +4431,13 @@ final class GpuShowClose extends GpuShowStep {
   final int opacity;
 }
 
-/// Lays [colour] — straight, `A<<24 | B<<16 | G<<8 | R`, its alpha its
-/// strength — over the texels [rect], [left, top, right, bottom), in
-/// normal: [GpuPlan.solid]'s row.
-final class GpuShowSolid extends GpuShowStep {
-  const GpuShowSolid(this.colour, this.rect);
-
-  final int colour;
-  final (int, int, int, int) rect;
-}
 
 /// Lays a colour, or a checker of two, over the quadrilateral [corners] in
 /// normal, at the coverage its edges leave each texel — whole inside and
 /// none past an upright box of whole texels, a solid's bytes there.
 final class GpuShowQuad extends GpuShowStep {
-  /// [colour], straight as [GpuShowSolid]'s.
+  /// [colour] — straight, `A<<24 | B<<16 | G<<8 | R`, its alpha its
+  /// strength.
   const GpuShowQuad.colour(this.corners, int colour)
     : light = colour,
       dark = colour,

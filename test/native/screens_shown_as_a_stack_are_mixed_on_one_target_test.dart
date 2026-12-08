@@ -89,8 +89,7 @@ void main() {
     expect(texel(mixed, 50, 40), [255, 0, 0, 255], reason: 'past the box');
   });
 
-  test('a checker, a quadrilateral of a colour and a solid lay what they '
-      'say', () async {
+  test('a checker and a quadrilateral of a colour lay what they say', () async {
     const box = ((0.0, 0.0), (32.0, 0.0), (32.0, 16.0), (0.0, 16.0));
     final laid = await drawn(
       (target) => GpuScreen.showStack(appGpuComposite, target, [
@@ -105,7 +104,6 @@ void main() {
           ((0.0, 32.0), (16.0, 32.0), (16.0, 48.0), (0.0, 48.0)),
           blue,
         ),
-        const GpuShowSolid(red, (48, 0, 64, 8)),
       ], rect: whole),
     );
 
@@ -113,7 +111,6 @@ void main() {
     expect(texel(laid, 11, 3), [0xCC, 0xCC, 0xCC, 255], reason: 'a dark one');
     expect(texel(laid, 11, 11), [255, 255, 255, 255], reason: 'light again');
     expect(texel(laid, 8, 40), [0, 0, 255, 255], reason: 'the colour');
-    expect(texel(laid, 56, 4), [255, 0, 0, 255], reason: 'the solid');
     expect(texel(laid, 40, 40), [0, 0, 0, 0], reason: 'nothing elsewhere');
   });
 

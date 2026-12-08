@@ -702,17 +702,20 @@ fn a_screen_composed_and_shown_call_by_call_is_the_screen_in_rust() {
         screens.push(got);
     }
     assert!(screens[0] != screens[1], "the plan composed again shows a canvas of its own");
-    // Over a ground, call by call as in Rust.
+    // Over a ground — a quadrilateral of a colour over the rect —, call by
+    // call as in Rust.
     let ground = 0xff40_80c0;
-    let [left, top, right, bottom] = rect;
+    let [left, top, right, bottom] = rect.map(|edge| edge as i32 * 256);
+    let box_corners = [[left, top], [right, top], [right, bottom], [left, bottom]];
+    let mut under = vec![4, ground];
+    under.extend(box_corners.iter().flatten().map(|&q| q as u32));
     // SAFETY: as above.
-    unsafe {
-        shown_alone(screen, composite, engine, &camera, &[3, ground, left, top, right, bottom], &shown, rect);
-    }
+    unsafe { shown_alone(screen, composite, engine, &camera, &under, &shown, rect) };
     done_here(engine).expect("shown over a ground");
     let want = surface(size, wgpu::TextureFormat::Rgba8Unorm);
+    let outline = Outline::new(box_corners).expect("convex");
     let steps = [
-        ShowStep::Solid { colour: ground, rect: rect.map(|edge| edge as i32) },
+        ShowStep::Quad { paint: Paint::Colour(ground), outline },
         ShowStep::Screen { screen: 0, camera: in_rust_camera, opacity: WHOLE },
     ];
     show_screens(&[&in_rust], &steps, engine, composite, &want, rect, composite.widest()).expect("show");
