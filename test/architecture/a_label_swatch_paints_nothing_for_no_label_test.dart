@@ -1,6 +1,6 @@
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/dart_sources.dart';
 
 /// 🗣️F-665 (유저 2026-12-07): 「색라벨 라벨없음은 그냥 빈공간으로(바탕색으로
 /// 칠한다기보다 버튼은 있지만 그림 없게 투명하게? …)」 — a colour label's
@@ -29,11 +29,8 @@ void main() {
   test('a label\'s colour is read as its swatch or as a block\'s paper — '
       'every reader of the paper is named', () {
     final readers = <String>{
-      for (final file in Directory('lib').listSync(recursive: true))
-        if (file is File &&
-            file.path.endsWith('.dart') &&
-            _readsThePaper(file.readAsStringSync()))
-          file.path.replaceAll(r'\', '/'),
+      for (final file in dartFilesUnder('lib'))
+        if (_readsThePaper(file.readAsStringSync())) libPath(file),
     };
     expect(readers, _readersOfThePaper.keys.toSet());
   });
