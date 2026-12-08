@@ -471,9 +471,18 @@ void main() {
       'Next Frame',
     );
     await tester.pumpAndSettle();
-    // Record N as the new Next Frame key.
+    // Record N in the place of the Next Frame key — its pill pressed
+    // (I-204: the ⌨ beside it records one key MORE).
     await tester.tap(
-      find.byKey(const ValueKey<String>('shortcut-record-frame-next')),
+      find
+          .byWidgetPredicate(
+            (widget) => switch (widget.key) {
+              ValueKey<String>(:final value) =>
+                value.startsWith('shortcut-key-frame-next-'),
+              _ => false,
+            },
+          )
+          .first,
     );
     await tester.pumpAndSettle();
     expect(

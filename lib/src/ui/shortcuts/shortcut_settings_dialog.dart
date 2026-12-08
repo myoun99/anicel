@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../widgets/app_icon_button.dart';
+import '../widgets/app_tooltip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -96,10 +97,11 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
     _recordFocus.requestFocus();
   }
 
-  /// Whether [actionId]'s row is recording its next key.
-  bool _recordsFor(String actionId) => switch (_recording) {
-    _ForAction(actionId: final recording) => recording == actionId,
-    _ => false,
+  /// What [actionId]'s row is recording, or null where it records nothing.
+  _ForAction? _recordsFor(String actionId) => switch (_recording) {
+    final _ForAction recording when recording.actionId == actionId =>
+      recording,
+    _ => null,
   };
 
   /// Takes every key off [actionId] — its own default too, which then
@@ -111,7 +113,7 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
   /// list, written to the file and read back); nothing in the window
   /// recorded it — a key could only be replaced by another.
   void _unassign(String actionId) {
-    if (_recordsFor(actionId)) {
+    if (_recordsFor(actionId) != null) {
       setState(() => _recording = null);
     }
     widget.bindings.setActivators(actionId, const []);
@@ -170,12 +172,14 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
   /// [pressed] is the key [recording] waited for.
   void _take(_Recording recording, SingleActivator pressed) {
     switch (recording) {
-      case _ForAction(:final actionId):
-        widget.bindings.setActivators(actionId, [
+      case _ForAction(:final actionId, :final replacing):
+        widget.bindings.recordKey(
+          actionId,
           // An arrow for a move on the sheet is kept as the timeline reads
           // it (F-241), so it turns again on the other sheet.
           widget.bindings.keptActivatorFor(actionId, pressed),
-        ]);
+          replacing: replacing,
+        );
         setState(() => _recording = null);
       case _ForSearch():
         setState(() {
@@ -414,6 +418,9 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
                   ? null
                   : () => _toggleBundle(bundle),
               onRecord: () => _startRecording(_ForAction(definition.id)),
+              onRecordOver: (key) => _startRecording(
+                _ForAction(definition.id, replacing: key),
+              ),
               onUnassign: () => _unassign(definition.id),
             ),
           );
@@ -957,6 +964,30 @@ Widget _keyChip(ThemeData theme, String label, {bool red = false}) => Chip(
   backgroundColor: red ? theme.colorScheme.errorContainer : null,
 );
 
+/// A row's key as the window shows it ([_keyChip]), pressed to record
+/// another in its place (🗣️I-204: 「기존 단축키 변경은 해당 키 알약 눌러서
+/// 바꿀수있게」).
+Widget _keyPill(
+  ThemeData theme, {
+  required String keyValue,
+  required String label,
+  required bool red,
+  required VoidCallback onPressed,
+}) => AppTooltip(
+  message: AppText.strings.shortcutRecordOver,
+  child: ControlPressClaim(
+    onPressed: onPressed,
+    child: ActionChip(
+      key: ValueKey<String>(keyValue),
+      label: Text(label, style: theme.textTheme.labelSmall),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      backgroundColor: red ? theme.colorScheme.errorContainer : null,
+      onPressed: silentPress(onPressed),
+    ),
+  ),
+);
+
 /// The ⌨ that starts a recording: a row's new key, or the key the list is
 /// searched by (I-168: 「키보드 단축키 지정하는거 재사용해서」).
 Widget _recordButton({
@@ -975,11 +1006,13 @@ sealed class _Recording {
   const _Recording();
 }
 
-/// [actionId]'s new key.
+/// [actionId]'s new key — one more ([replacing] null, the row's ⌨) or one
+/// in [replacing]'s place (its pill pressed, I-204).
 final class _ForAction extends _Recording {
-  const _ForAction(this.actionId);
+  const _ForAction(this.actionId, {this.replacing});
 
   final String actionId;
+  final SingleActivator? replacing;
 }
 
 /// The key the list is searched by (I-168).
@@ -1089,6 +1122,7 @@ class _ActionRow extends StatelessWidget {
     required this.recording,
     required this.depth,
     required this.onRecord,
+    required this.onRecordOver,
     required this.onUnassign,
     this.bundle,
     this.bundleOpen = false,
@@ -1104,12 +1138,15 @@ class _ActionRow extends StatelessWidget {
   /// on what it folds.
   final bool red;
 
-  /// Whether this row is recording its next key.
-  final bool recording;
+  /// What this row is recording, or null.
+  final _ForAction? recording;
 
   /// How many steps its shelf stands in ([ShortcutShelf.path]).
   final int depth;
   final VoidCallback onRecord;
+
+  /// Records a key in the place of one of the row's — its pill pressed.
+  final ValueChanged<SingleActivator> onRecordOver;
   final VoidCallback onUnassign;
 
   /// The brush bundle it stands in, or null; a group's title folds it.
@@ -1130,21 +1167,29 @@ class _ActionRow extends StatelessWidget {
 
     // The keys recorded on the row and its touch gesture — what stands
     // between its name and its buttons.
+    // 🗣️I-204: a pill pressed records the key in its place, and the ⌨ one
+    // more after them — the hint stands where the key will.
+    final replacing = recording?.replacing;
     final keys = <Widget>[
-      if (recording)
-        _recordingHint(theme, 'shortcut-recording-hint')
-      else
-        for (final activator in activators)
+      for (final activator in activators)
+        if (replacing != null && activatorsEqual(activator, replacing))
+          _recordingHint(theme, 'shortcut-recording-hint')
+        else
           Padding(
             padding: const EdgeInsets.only(right: 4),
-            child: _keyChip(
+            child: _keyPill(
               theme,
-              singleActivatorLabel(
+              keyValue: 'shortcut-key-${definition.id}-'
+                  '${singleActivatorLabel(activator)}',
+              label: singleActivatorLabel(
                 bindings.shownActivatorFor(definition.id, activator),
               ),
               red: conflicted,
+              onPressed: () => onRecordOver(activator),
             ),
           ),
+      if (recording != null && replacing == null)
+        _recordingHint(theme, 'shortcut-recording-hint'),
       // The TOUCH binding (R11-⑨): one multi-finger gesture per
       // action, picked from the fixed vocabulary — same custom feel
       // as the key bindings, same conflict highlighting.

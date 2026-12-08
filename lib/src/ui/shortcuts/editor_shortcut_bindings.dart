@@ -473,6 +473,37 @@ class EditorShortcutBindings extends ChangeNotifier {
     ).any((activator) => activatorKey(activator) == at);
   }
 
+  /// [key] recorded on [actionId]: in [replacing]'s place where that names
+  /// one of its keys, after its keys where it is null — and each key held
+  /// once ([activatorKey]), so a key it already holds adds nothing.
+  ///
+  /// 🗣️I-204 (유저 2026-12-09): 「단축키 설정 두개이상 가능하게. 기존
+  /// 단축키 버튼은 새롭게 추가하는거고, 기존 단축키 변경은 해당 키 알약
+  /// 눌러서 바꿀수있게」. ↩️A recorded key replaced every key the action
+  /// held.
+  void recordKey(
+    String actionId,
+    SingleActivator key, {
+    SingleActivator? replacing,
+  }) {
+    if (replacing == null && holds(actionId, key)) {
+      return;
+    }
+    final at = activatorKey(key);
+    final out = replacing == null ? null : activatorKey(replacing);
+    final keys = [
+      for (final held in activatorsFor(actionId))
+        if (activatorKey(held) == out)
+          key
+        else if (activatorKey(held) != at)
+          held,
+    ];
+    setActivators(actionId, [
+      ...keys,
+      if (!keys.any((held) => activatorKey(held) == at)) key,
+    ]);
+  }
+
   /// [key] on [actionId] alone: taken off every other action that holds it,
   /// and put on [actionId] where it was not. Persists and notifies once.
   ///

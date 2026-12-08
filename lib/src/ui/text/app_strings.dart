@@ -1544,6 +1544,7 @@ enum AppStrings {
   String get shortcutResetToDefault => _s('shortcutResetToDefault');
   String get shortcutUnassign => _s('shortcutUnassign');
   String get shortcutRecordNew => _s('shortcutRecordNew');
+  String get shortcutRecordOver => _s('shortcutRecordOver');
   String get shortcutTouch => _s('shortcutTouch');
   String get shortcutSearch => _s('shortcutSearch');
   String get shortcutSearchByKey => _s('shortcutSearchByKey');
@@ -3321,6 +3322,7 @@ enum AppStrings {
     'shortcutResetToDefault': 'Reset to default',
     'shortcutUnassign': 'Remove shortcut',
     'shortcutRecordNew': 'Record new shortcut',
+    'shortcutRecordOver': 'Change this shortcut',
     'shortcutTouch': 'Touch shortcut',
     'shortcutSearch': 'Search actions',
     'shortcutSearchByKey': 'Search shortcuts',
@@ -5140,6 +5142,7 @@ enum AppStrings {
     'shortcutResetToDefault': '既定に戻す',
     'shortcutUnassign': 'ショートカットを解除',
     'shortcutRecordNew': '新しいショートカットを記録',
+    'shortcutRecordOver': 'このショートカットを変更',
     'shortcutTouch': 'タッチショートカット',
     'shortcutSearch': 'アクションを検索',
     'shortcutSearchByKey': 'ショートカットを検索',
@@ -7170,6 +7173,7 @@ enum AppStrings {
     'shortcutResetToDefault': '기본값으로',
     'shortcutUnassign': '단축키 해제',
     'shortcutRecordNew': '새 단축키 기록',
+    'shortcutRecordOver': '이 단축키 바꾸기',
     'shortcutTouch': '터치 단축키',
     'shortcutSearch': '동작 검색',
     'shortcutSearchByKey': '단축키 검색',
@@ -9260,6 +9264,7 @@ enum AppStrings {
     'shortcutResetToDefault': 'Rétablir le défaut',
     'shortcutUnassign': 'Retirer le raccourci',
     'shortcutRecordNew': 'Enregistrer un nouveau raccourci',
+    'shortcutRecordOver': 'Modifier ce raccourci',
     'shortcutTouch': 'Raccourci tactile',
     'shortcutSearch': 'Rechercher une action',
     'shortcutSearchByKey': 'Rechercher un raccourci',
@@ -11336,6 +11341,7 @@ enum AppStrings {
     'shortcutResetToDefault': '恢复默认',
     'shortcutUnassign': '移除快捷键',
     'shortcutRecordNew': '录制新快捷键',
+    'shortcutRecordOver': '更改此快捷键',
     'shortcutTouch': '触摸快捷方式',
     'shortcutSearch': '搜索动作',
     'shortcutSearchByKey': '搜索快捷键',
