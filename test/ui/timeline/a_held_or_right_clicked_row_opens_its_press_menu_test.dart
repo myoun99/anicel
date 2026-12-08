@@ -408,17 +408,28 @@ void main() {
     );
     expect(marker.enabled, isTrue, reason: '⛔premise: a written cell');
 
+    Color? glyph() => tester
+        .widget<Icon>(
+          find.descendant(
+            of: _menuRow('block-marker-button'),
+            matching: find.byIcon(Icons.bookmark),
+          ),
+        )
+        .color;
+    expect(glyph(), rulerMarkerRibbon(picked));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    // Dark, it greys as its peers do — the pill button's law.
+    await _rightClick(tester, timelineCellCenter(tester, row, 6));
     expect(
-      tester
-          .widget<Icon>(
-            find.descendant(
-              of: _menuRow('block-marker-button'),
-              matching: find.byIcon(Icons.bookmark),
-            ),
-          )
-          .color,
-      rulerMarkerRibbon(picked),
+      _menuRows(tester)
+          .singleWhere((item) => item.keyValue == 'block-marker-button')
+          .enabled,
+      isFalse,
+      reason: '⛔premise: an empty cell',
     );
+    expect(glyph(), isNot(rulerMarkerRibbon(picked)));
   });
 
   /// A row whose cel at 0 holds a drawing, under the editing stack the
