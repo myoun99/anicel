@@ -1,6 +1,8 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/frame.dart';
@@ -12,16 +14,23 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_repeat.dart' show rederiveRunBehaviors;
 import 'package:anicel/src/ui/layout/device_grid.dart';
 import 'package:anicel/src/ui/panel_picture_paint.dart'
-    show panelPartingWidth, panelStripBandOf;
+    show panelBandHeight, panelPartingWidth, panelStripBandOf;
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 import 'package:anicel/src/ui/timeline/axis_turn.dart'
     show partAcross, partAlong, sizeAlong;
+import 'package:anicel/src/ui/timeline/block_hover_region.dart';
 import 'package:anicel/src/ui/timeline/row_picture.dart';
 import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
     show timelineRowPaperExtent;
+import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
+    show storyboardCutBlockBackgroundColor;
 import 'package:anicel/src/ui/timeline/timeline_frame_cells_row.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_block_pictures.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
+import 'package:anicel/src/ui/timeline/timeline_exposure_comma_drag_policy.dart'
+    show TimelineCommaDragCallbacks;
+import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart'
+    show TimelineRowEditChromeLayer, TimelineRowGripTarget;
 
 import '../../helpers/exposure_of.dart';
 import '../../helpers/run_edge_fixtures.dart' show holdMark;
@@ -41,7 +50,15 @@ import 'timeline_frame_geometry_probe.dart';
 void main() {
   const cell = 24.0;
   const row = 84.0;
-  const plate = Color(0xFF102030);
+  // The cut block's plate, by its one colour law (F-667).
+  const scheme = ColorScheme.dark();
+  final plate = storyboardCutBlockBackgroundColor(scheme, hovered: false);
+  final hoveredPlate = storyboardCutBlockBackgroundColor(
+    scheme,
+    hovered: true,
+  );
+  final noHover = ValueNotifier<int?>(null);
+  tearDownAll(noHover.dispose);
   const red = Color(0xFFFF0000);
 
   /// f1 over [0, 3), f2 over [3, 5), a gap over [5, 8), f3 over [8, 12).
@@ -114,6 +131,7 @@ void main() {
       Layer? of,
       double devicePixelRatio = 1,
       Axis axis = Axis.horizontal,
+      ValueListenable<int?>? hovered,
     }) async {
       await tester.pumpWidget(
         Center(
@@ -131,7 +149,8 @@ void main() {
                   crossAxisExtent: row,
                   axis: axis,
                   pictures: pictures,
-                  plate: plate,
+                  colorScheme: scheme,
+                  hovered: hovered ?? noHover,
                   devicePixelRatio: devicePixelRatio,
                 ),
               ),
@@ -213,7 +232,8 @@ void main() {
           noticesFor: (_) => const _Silent(),
           cursor: const _Silent(),
         ),
-        plate: plate,
+        colorScheme: scheme,
+        hovered: noHover,
         devicePixelRatio: 1,
         windowBucket: window,
       );
@@ -270,7 +290,8 @@ void main() {
             crossAxisExtent: row,
             axis: axis,
             pictures: quiet,
-            plate: plate,
+            colorScheme: scheme,
+            hovered: noHover,
             devicePixelRatio: 1,
           );
       expect(
@@ -380,6 +401,48 @@ void main() {
         isNot(anyOf(plate, red, AppColors.washUp)),
         reason: '「회색? … 안생기도록」 — the checker as before it was '
             'drawn, not the wash (F-639)',
+      );
+    });
+
+    testWidgets('🚨the block the pointer is over wears a hovered cut '
+        'block\'s plate, and every other block the resting one (F-667)', (
+      tester,
+    ) async {
+      final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
+      addTearDown(f1.dispose);
+      final hovered = ValueNotifier<int?>(null);
+      addTearDown(hovered.dispose);
+      // Down a column, where the plate shows past a 16:9 picture — as
+      // the device pixel holds it.
+      Future<int> underF1() async => (await pixel(
+        tester,
+        await shot(tester),
+        stripTop + 1,
+        3 * cell - 4,
+      )).toARGB32();
+      await painted(
+        tester,
+        cels(f1).pictures,
+        axis: Axis.vertical,
+        hovered: hovered,
+      );
+      expect(await underF1(), plate.toARGB32());
+
+      hovered.value = 0;
+      await tester.pump();
+      expect(
+        hoveredPlate.toARGB32(),
+        isNot(plate.toARGB32()),
+        reason: 'premise: two plates',
+      );
+      expect(await underF1(), hoveredPlate.toARGB32());
+
+      hovered.value = 8;
+      await tester.pump();
+      expect(
+        await underF1(),
+        plate.toARGB32(),
+        reason: 'another block is hovered',
       );
     });
 
@@ -599,6 +662,7 @@ void main() {
       required RowPictures? pictures,
       required ValueChanged<int> onSelectFrame,
       Axis axis = Axis.horizontal,
+      TimelineCommaDragCallbacks? commaDrag,
     }) => MaterialApp(
       home: Scaffold(
         body: Align(
@@ -618,6 +682,7 @@ void main() {
               onSelectLayer: (_) {},
               onSelectFrame: onSelectFrame,
               pictures: pictures,
+              commaDrag: commaDrag,
             ),
           ),
         ),
@@ -672,6 +737,100 @@ void main() {
       expect(painter.axis, Axis.vertical);
       expect(painter.pictures, pictures);
       expect(cells(tester).blockPictures, isTrue);
+    });
+
+    testWidgets('🚨the pointer over a block hovers its plate, the cut '
+        'block\'s way — and a row handed no pictures follows nothing '
+        '(F-667)', (tester) async {
+      final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
+      addTearDown(f1.dispose);
+      await tester.pumpWidget(
+        host(pictures: cels(f1).pictures, onSelectFrame: (_) {}),
+      );
+      final hovered =
+          (tester.widget<CustomPaint>(blockPictures()).painter!
+                  as TimelineRowBlockPicturesPainter)
+              .hovered;
+      final rowRect = tester.getRect(find.byType(TimelineFrameCellsRow));
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: rowRect.bottomRight + const Offset(9, 9));
+      await mouse.moveTo(rowRect.topLeft + const Offset(cell * 9.5, row / 2));
+      await tester.pump();
+      expect(hovered.value, 8, reason: 'f3\'s block, from frame 8');
+      await mouse.moveTo(rowRect.topLeft + const Offset(cell * 4.5, 4));
+      await tester.pump();
+      expect(hovered.value, 3, reason: 'over its band too, as a cut\'s');
+      await mouse.moveTo(rowRect.topLeft + const Offset(cell * 6.5, row / 2));
+      await tester.pump();
+      expect(hovered.value, isNull, reason: 'a gap is no block');
+      await mouse.moveTo(rowRect.topLeft + const Offset(cell * 1.5, row / 2));
+      await tester.pump();
+      expect(hovered.value, 0);
+      await mouse.moveTo(rowRect.bottomRight + const Offset(9, 9));
+      await tester.pump();
+      expect(hovered.value, isNull, reason: 'gone off the row');
+
+      await tester.pumpWidget(host(pictures: null, onSelectFrame: (_) {}));
+      final region = tester.widget<BlockHoverRegion<int>>(
+        find.byType(BlockHoverRegion<int>),
+      );
+      expect(region.blockAt, isNull);
+    });
+
+    testWidgets('🚨its edges keep to its bands, as a cut block\'s do — a '
+        'row with no pictures takes half its paper (F-667, I-52)', (
+      tester,
+    ) async {
+      final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
+      addTearDown(f1.dispose);
+      final drags = TimelineCommaDragCallbacks(
+        onBegin: (_, _, _) => true,
+        onUpdate: (_) {},
+        onEnd: () {},
+        onCancel: () {},
+      );
+      List<Rect> grips() {
+        final chrome = tester.widget<TimelineRowEditChromeLayer>(
+          find.byType(TimelineRowEditChromeLayer),
+        );
+        return [
+          for (final target in chrome.resolver
+              .modelOf(
+                testFrameGeometry(
+                  frameCellExtent: cell,
+                  frameEndIndexExclusive: 16,
+                ).value,
+                drawn: (startIndex: 0, endIndexExclusive: 16),
+              )
+              .targets)
+            if (target is TimelineRowGripTarget) target.rect,
+        ];
+      }
+
+      final paper = timelineRowPaperExtent(row);
+      await tester.pumpWidget(
+        host(
+          pictures: cels(f1).pictures,
+          onSelectFrame: (_) {},
+          commaDrag: drags,
+        ),
+      );
+      final inBands = grips();
+      expect(inBands, isNotEmpty, reason: 'premise: the blocks have edges');
+      for (final grip in inBands) {
+        expect(grip.height, panelBandHeight);
+        expect(
+          grip.top == 0 || grip.bottom == paper,
+          isTrue,
+          reason: 'one band whole, never the strip: $grip',
+        );
+      }
+
+      await tester.pumpWidget(
+        host(pictures: null, onSelectFrame: (_) {}, commaDrag: drags),
+      );
+      expect(grips().first.height, greaterThan(panelBandHeight));
     });
 
     testWidgets('🚨a press on a block\'s picture is a press on its cell — '

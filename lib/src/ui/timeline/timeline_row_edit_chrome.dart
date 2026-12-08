@@ -647,35 +647,46 @@ class TimelineRowPaperGrips {
       Object.hash(state, gripGround, timelineBlockRowFacts(gripRow));
 }
 
-/// Holds a row's [TimelineRowGripState] for as long as the row stands: its
-/// chrome tells it ([TimelineRowEditChromeLayer.paperGrips]) and the
-/// painter of its paper draws by it ([TimelineRowPaperGrips.state]) — two
-/// pieces of one row's stack, neither the other's.
-class TimelineRowGripStateHolder extends StatefulWidget {
-  const TimelineRowGripStateHolder({super.key, required this.builder});
+/// Holds what the pointer does to a row for as long as the row stands —
+/// each told by one piece of the row's stack and read by another, neither
+/// the other's:
+///
+///  * its grips' [TimelineRowGripState]: its chrome tells it
+///    ([TimelineRowEditChromeLayer.paperGrips]) and the painter of its paper
+///    draws by it ([TimelineRowPaperGrips.state]);
+///  * the block it hovers, by its start (`BlockHoverRegion`): told over the
+///    row, read by its block pictures' plates (F-667).
+class TimelineRowPointerStateHolder extends StatefulWidget {
+  const TimelineRowPointerStateHolder({super.key, required this.builder});
 
-  final Widget Function(ValueNotifier<TimelineRowGripState> state) builder;
+  final Widget Function(
+    ValueNotifier<TimelineRowGripState> grips,
+    ValueNotifier<int?> hoveredBlock,
+  )
+  builder;
 
   @override
-  State<TimelineRowGripStateHolder> createState() =>
-      _TimelineRowGripStateHolderState();
+  State<TimelineRowPointerStateHolder> createState() =>
+      _TimelineRowPointerStateHolderState();
 }
 
-class _TimelineRowGripStateHolderState
-    extends State<TimelineRowGripStateHolder> {
-  final _state = ValueNotifier<TimelineRowGripState>((
+class _TimelineRowPointerStateHolderState
+    extends State<TimelineRowPointerStateHolder> {
+  final _grips = ValueNotifier<TimelineRowGripState>((
     hovered: null,
     dragging: null,
   ));
+  final _hoveredBlock = ValueNotifier<int?>(null);
 
   @override
   void dispose() {
-    _state.dispose();
+    _grips.dispose();
+    _hoveredBlock.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(_state);
+  Widget build(BuildContext context) => widget.builder(_grips, _hoveredBlock);
 }
 
 /// Draws a dense row's whole edit chrome in one pass.

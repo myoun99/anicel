@@ -2,8 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
     show Listenable, ValueListenable, listEquals;
-import 'package:flutter/gestures.dart'
-    show PointerHoverEvent, kPrimaryButton;
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/material.dart';
 
 import '../models/attached_layer_resolve.dart'
@@ -218,6 +217,7 @@ import 'timeline/timeline_double_tap.dart'
         timelineCellDoubleTapRecord,
         timelineDoubleTapAim;
 import 'timeline/lane_row_slice.dart';
+import 'timeline/block_hover_region.dart';
 import 'timeline/block_move_end_lines.dart';
 import 'timeline/timeline_drag_preview.dart';
 import 'timeline/timeline_cell_style.dart'
@@ -235,8 +235,8 @@ import 'timeline/timeline_row_edit_chrome.dart'
         TimelineRowEditChromeLayer,
         TimelineRowGripCallbacks,
         TimelineRowGripState,
-        TimelineRowGripStateHolder,
         TimelineRowPaperGrips,
+        TimelineRowPointerStateHolder,
         timelineLayerGripBlocks;
 import 'timeline/timeline_frame_geometry.dart'
     show
@@ -285,7 +285,7 @@ import 'timeline/timeline_edge_auto_pan.dart';
 import 'timeline/timeline_frame_scrub.dart'
     show TimelineFrameScrub, TimelineFrameScrubArea;
 import 'timeline/timeline_row_run_labels_painter.dart'
-    show TimelineRowRunLabelsPainter;
+    show TimelineRowRunLabelsPainter, timelineRowBlocks;
 import 'timeline/timeline_row_cells_painter.dart' show TimelineRowCellsPainter;
 import 'timeline/timeline_row_block_pictures.dart'
     show TimelineRowBlockPicturesPainter;
@@ -5801,9 +5801,9 @@ class _StoryboardTrackRow extends KeptPiece {
 
   int _frameAtX(double x) => _storyboardRowFrameAt(frameGeometry, x) ?? 0;
 
-  void _handleHover(PointerHoverEvent event) {
-    hoveredCutId.value = _cutAtFrame(_frameAtX(event.localPosition.dx))?.cutId;
-  }
+  /// The cut whose block the pointer is over ([BlockHoverRegion]).
+  CutId? _cutHoveredAt(Offset local) =>
+      _cutAtFrame(_frameAtX(local.dx))?.cutId;
 
   /// What the row shows — its cuts by how they lie
   /// ([StoryboardTimelineLayoutEntry.==]), the cut you stand on by the one
@@ -5903,9 +5903,9 @@ class _StoryboardTrackRow extends KeptPiece {
             // track one InkWell apiece.
             Positioned.fill(
               key: ValueKey<String>('storyboard-cut-press-${trackId.value}'),
-              child: MouseRegion(
-                onHover: _handleHover,
-                onExit: (_) => hoveredCutId.value = null,
+              child: BlockHoverRegion<CutId>(
+                hovered: hoveredCutId,
+                blockAt: _cutHoveredAt,
                 // I-188: a cut block held or right-clicked opens the cut's
                 // press menu ([_openCutMenu]).
                 child: PressMenuRegion(
@@ -6055,10 +6055,10 @@ class _StoryboardTrackRow extends KeptPiece {
   ) {
     final ink = Theme.of(context).colorScheme.primary;
     return Positioned.fill(
-      child: MouseRegion(
+      child: BlockHoverRegion<CutId>(
+        hovered: hoveredCutId,
+        blockAt: _cutHoveredAt,
         hitTestBehavior: HitTestBehavior.deferToChild,
-        onHover: _handleHover,
-        onExit: (_) => hoveredCutId.value = null,
         // Built again whenever the paint is, from what the paint read.
         child: ListenableBuilder(
           listenable: painter,
