@@ -263,7 +263,9 @@ void main() {
           'never squeezes it under',
     );
 
-    session.selectFrameIndex(0);
+    // A row is born with its first cel (F-211): the paper past it is empty.
+    final firstCel = session.activeLayer!.timeline[0]!;
+    session.selectFrameIndex(firstCel.length!);
     await tester.pumpAndSettle();
 
     await tester.tap(key('stopwatch-run-button'));
@@ -302,9 +304,9 @@ void main() {
     );
     expect(lit('stopwatch-apply-button'), isTrue);
 
-    // Back on the timeline, the block made under the playhead takes them.
+    // Back on the timeline, the first cel under the playhead takes them.
     session.standing.claimTimelineRow();
-    session.createDrawingAtCurrentFrame();
+    session.selectFrameIndex(0);
     await tester.pumpAndSettle();
     expect(commaLit(), isTrue);
     expect(lit('stopwatch-apply-button'), isTrue);
