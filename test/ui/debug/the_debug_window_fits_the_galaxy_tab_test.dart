@@ -13,6 +13,7 @@ import 'package:anicel/src/ui/debug/engine_behind.dart';
 import 'package:anicel/src/ui/debug/engine_stages.dart';
 import 'package:anicel/src/ui/debug/frame_stats.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
+import 'package:anicel/src/ui/debug/pointer_clock.dart';
 
 import '../../helpers/app_faces.dart';
 import '../../helpers/text_finders.dart';
@@ -142,6 +143,9 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
         rasterFinishWallTime: now + 234567 + at,
       ),
   ]);
+  for (var at = 0; at < ScreenTexture.longestKept; at += 1) {
+    PointerClock.cameIn(Timeline.now - 234567 - at);
+  }
   String submit(int at, String ended) =>
       'submit #${1000 + at} at ${123456789 + at} '
       'packages/gpu_engine/rust/src/kernels/composite/a_place_$at.rs:'
@@ -212,8 +216,18 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
   await tester.pump();
   expect(_window, findsOneWidget);
   const premise = '⛔premise: a row of the longest holds all it shows';
-  final [builds, rasters, screens, itsSubmits, itsFinish, behindMost, madeAt] =
-      longestLines();
+  final [
+    waits,
+    builds,
+    rasters,
+    screens,
+    itsSubmits,
+    itsFinish,
+    behindMost,
+    madeAt,
+  ] = longestLines();
+  expect('@'.allMatches(waits), hasLength(longestShown), reason: premise);
+  expect(waits, contains(' 23'), reason: premise);
   expect('@'.allMatches(builds), hasLength(longestShown), reason: premise);
   expect(builds, contains(' 235@'), reason: premise);
   expect('@'.allMatches(rasters), hasLength(longestShown), reason: premise);

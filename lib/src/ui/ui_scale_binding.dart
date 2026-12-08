@@ -190,6 +190,11 @@ mixin UiScaleViewConfiguration on RendererBinding {
   }
 
   void _handleScaledPointerDataPacket(ui.PointerDataPacket packet) {
+    // 🔬What it waited to be dealt with, told whatever the window says
+    // ([PointerClock.longestWaits]).
+    if (packet.data.firstOrNull case final first?) {
+      PointerClock.cameIn(first.timeStamp.inMicroseconds);
+    }
     // 🔬Timed while the frame statistics are up, and not otherwise
     // ([PointerClock]).
     final dealtWith = MeasurementMode.debugWindow.value

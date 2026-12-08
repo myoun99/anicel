@@ -12,6 +12,7 @@ import 'package:anicel/src/ui/debug/debug_window.dart';
 import 'package:anicel/src/ui/debug/engine_behind.dart';
 import 'package:anicel/src/ui/debug/frame_stats.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
+import 'package:anicel/src/ui/debug/pointer_clock.dart';
 
 import '../../helpers/app_faces.dart';
 
@@ -81,7 +82,8 @@ void main() {
   setUp(forgotten);
   tearDown(forgotten);
 
-  test('its seven lines are there with nothing told, each saying so', () {
+  test('its eight lines are there with nothing told, each saying so', () {
+    expect(rowOf(' long   input  '), '—');
     expect(rowOf(' long   build  '), '—');
     expect(rowOf(' long   raster '), '—');
     expect(rowOf(' long   screen '), '—');
@@ -116,6 +118,38 @@ void main() {
       rowOf(' long   raster '),
       matches('^221@$clock  43@$clock  5@$clock\$'),
     );
+  });
+
+  test('🚨the longest a pointer waited to be dealt with are kept with the '
+      'window shut, each with when it was stamped', () {
+    expect(
+      MeasurementMode.debugWindow.value,
+      isFalse,
+      reason: '⛔premise: the window is shut',
+    );
+    final onTheWall = DateTime.now().microsecondsSinceEpoch;
+
+    PointerClock.cameIn(Timeline.now - 4000);
+    PointerClock.cameIn(Timeline.now - 183000);
+    PointerClock.cameIn(Timeline.now - 36000);
+
+    final longest = PointerClock.longestWaits.all;
+    expect(longest, hasLength(3));
+    expect(longest.first.micros, inInclusiveRange(183000, 283000));
+    expect(longest.first.what.atMicros, closeTo(onTheWall - 183000, 100000));
+    expect(
+      rowOf(' long   input  '),
+      matches('^18\\d@$clock  3\\d@$clock  \\d@$clock\$'),
+    );
+  });
+
+  test("a stamp on another clock than the frames' tells nothing — one at "
+      "nothing, as a test's, and one ahead of now", () {
+    PointerClock.cameIn(0);
+    PointerClock.cameIn(Timeline.now + 5000000);
+
+    expect(PointerClock.longestWaits.all, isEmpty);
+    expect(rowOf(' long   input  '), '—');
   });
 
   test("🚨Flutter's longest builds are kept with the window shut, each with "
@@ -357,7 +391,9 @@ void main() {
         timing(rasterStart: Timeline.now, rasterMicros: 1000),
       ]);
       FrameStats.publish();
+      PointerClock.cameIn(Timeline.now - 7000);
       const premise = '⛔premise: each was told';
+      expect(PointerClock.longestWaits.all, isNotEmpty, reason: premise);
       expect(FrameStats.longestBuilds.all, isNotEmpty, reason: premise);
       expect(FrameStats.longestRasters.all, isNotEmpty, reason: premise);
       expect(ScreenTexture.longestUps.all, isNotEmpty, reason: premise);
@@ -372,6 +408,7 @@ void main() {
       MeasurementMode.debugWindow.value = false;
       FrameStats.reset();
 
+      expect(PointerClock.longestWaits.all, isNotEmpty);
       expect(FrameStats.longestBuilds.all, isNotEmpty);
       expect(FrameStats.longestRasters.all, isNotEmpty);
       expect(ScreenTexture.longestUps.all, isNotEmpty);
@@ -392,6 +429,7 @@ void main() {
         of: lines,
         matching: find.textContaining(words),
       );
+      expect(said(RegExp(' long   input  7@$clock')), findsOneWidget);
       expect(said(RegExp(' long   build  2@$clock')), findsOneWidget);
       expect(said(RegExp(' long   raster 9@$clock')), findsOneWidget);
       expect(said(RegExp(' long   screen 8@$clock')), findsOneWidget);
@@ -405,10 +443,12 @@ void main() {
       );
       await tester.pump();
 
+      expect(PointerClock.longestWaits.all, isEmpty);
       expect(FrameStats.longestBuilds.all, isEmpty);
       expect(FrameStats.longestRasters.all, isEmpty);
       expect(ScreenTexture.longestUps.all, isEmpty);
       expect(FrameStats.behindMost.all, isEmpty);
+      expect(said(' long   input  —'), findsOneWidget);
       expect(said(' long   build  —'), findsOneWidget);
       expect(said(' long   raster —'), findsOneWidget);
       expect(said(' long   screen —'), findsOneWidget);

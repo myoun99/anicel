@@ -1,4 +1,8 @@
+import 'dart:developer' show Timeline;
+
+import '../../core/the_longest.dart';
 import '../../core/the_newest_kept.dart';
+import '../../native/screen_texture.dart' show ScreenTexture;
 
 /// 🔬What the pointer packets the platform hands over cost the thread that
 /// builds the app's frames: how many came, how many points they held, and
@@ -40,6 +44,45 @@ abstract final class PointerClock {
     _pointsCounted += points;
     _microsCounted += micros;
     keepTheNewest(_packetMicros, micros, packetsKept);
+  }
+
+  /// 🔬The packets that waited the longest since the longest were last
+  /// forgotten (`FrameStats.forgetTheLongest`), the longest first: how long
+  /// each stood between the platform stamping its first point and this
+  /// thread beginning to deal with it, and when it was stamped, in
+  /// microseconds since 1970. Kept of every packet, the debug window shown
+  /// or not, as the longest frames are. A wait is this thread held by
+  /// whatever ran ahead of the packet — an event before it, a frame, what
+  /// ran once a frame was done (its post-frame callbacks), a collection —
+  /// and no frame's build or raster says that.
+  ///
+  /// 🔬브러시/렌더링 2026-12-08 (card F-656, 유저 「언두하고 다음 스트로크가
+  /// 멈칫」): a Surface run on a copy of the user's file read a key's frame
+  /// at 10–13 ms of build, which holds no stroke back — what runs between
+  /// frames was the one place nothing read.
+  static final TheLongest<({int atMicros})> longestWaits = TheLongest(
+    ScreenTexture.longestKept,
+  );
+
+  /// The longest wait [cameIn] believes: past it, a stamp is on another
+  /// clock than the frames'.
+  static const int believableWaitMicros = 60 * Duration.microsecondsPerSecond;
+
+  /// A packet whose first point the platform stamped at [stampMicros] is
+  /// being dealt with now. The engine stamps a pointer on the clock it
+  /// stamps its frames on, which [Timeline.now] reads (the resampling of
+  /// `GestureBinding` reads the two against each other). A stamp on any
+  /// other clock — a test's, which starts at nothing — reads as before it
+  /// or past [believableWaitMicros], and tells nothing.
+  static void cameIn(int stampMicros) {
+    final waited = Timeline.now - stampMicros;
+    if (waited < 0 || waited > believableWaitMicros) {
+      return;
+    }
+    longestWaits.tell(
+      waited,
+      () => (atMicros: DateTime.now().microsecondsSinceEpoch - waited),
+    );
   }
 
   /// No packet timed yet: what was timed while the statistics were last up

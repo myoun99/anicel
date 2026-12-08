@@ -10,6 +10,7 @@ import 'package:gpu_engine/gpu_engine.dart'
 import '../../core/caught_errors.dart';
 import '../../core/press_aftermath.dart';
 import '../../core/stroke_by_the_span.dart';
+import '../../core/the_longest.dart';
 import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../../native/engine_tile_ledger.dart';
 import '../../native/out_of_flutters_hands.dart' show surfacesGoing;
@@ -31,6 +32,7 @@ import 'frame_stats.dart';
 import 'frame_stats_readout.dart';
 import 'input_inspector.dart';
 import 'measurement_mode.dart';
+import 'pointer_clock.dart';
 import 'repaint_cause.dart';
 import 'screen_asked.dart';
 import 'screen_check.dart';
@@ -601,10 +603,12 @@ const int placesShown = 2;
 const int placeShown = 24;
 
 /// The lines of the longest frames since the window's reset
-/// ([FrameStats.forgetTheLongest]) — seven, each there whatever was told,
+/// ([FrameStats.forgetTheLongest]) — eight, each there whatever was told,
 /// `—` where nothing was:
-/// - Flutter's longest builds, milliseconds each and when it began —
-///   what its frames held the UI's thread ([FrameStats.longestBuilds]);
+/// - the pointer's longest waits to be dealt with, milliseconds each and
+///   when it was stamped ([PointerClock.longestWaits]);
+/// - Flutter's longest builds, as much, and when each began — what its
+///   frames held the UI's thread ([FrameStats.longestBuilds]);
 /// - Flutter's longest rasters, as much;
 /// - the screens' longest finishes, as much;
 /// - of the longest of those, the submits its engine had heard finished,
@@ -620,29 +624,19 @@ const int placeShown = 24;
 /// from one the GPU was at the engine's work through — a raster as long
 /// with no screen's frame as long beside it is Flutter's own.
 List<String> longestLines() {
-  String each(Iterable<({int micros, int atMicros})> longest) =>
-      longest.isEmpty
+  String each<T>(TheLongest<T> longest, int Function(T one) at) =>
+      longest.all.isEmpty
       ? '—'
-      : longest
+      : longest.all
             .take(longestShown)
-            .map((one) => '${_ms(one.micros)}@${_clock(one.atMicros)}')
+            .map((one) => '${_ms(one.micros)}@${_clock(at(one.what))}')
             .join('  ');
   final ups = ScreenTexture.longestUps.all;
-  final builds = [
-    for (final one in FrameStats.longestBuilds.all)
-      (micros: one.micros, atMicros: one.what.atMicros),
-  ];
-  final rasters = [
-    for (final one in FrameStats.longestRasters.all)
-      (micros: one.micros, atMicros: one.what.atMicros),
-  ];
-  final screens = [
-    for (final one in ups) (micros: one.micros, atMicros: one.what.atMicros),
-  ];
   return [
-    ' long   build  ${each(builds)}',
-    ' long   raster ${each(rasters)}',
-    ' long   screen ${each(screens)}',
+    ' long   input  ${each(PointerClock.longestWaits, (one) => one.atMicros)}',
+    ' long   build  ${each(FrameStats.longestBuilds, (one) => one.atMicros)}',
+    ' long   raster ${each(FrameStats.longestRasters, (one) => one.atMicros)}',
+    ' long   screen ${each(ScreenTexture.longestUps, (one) => one.atMicros)}',
     '        ${longestOutIn(ups.firstOrNull?.what.submits ?? '')}',
     '        ${longestFinishIn(ups.firstOrNull?.what)}',
     ..._behindMostTold(),

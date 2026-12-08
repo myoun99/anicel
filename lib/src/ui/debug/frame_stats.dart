@@ -779,12 +779,14 @@ abstract final class FrameStats {
   static int _onTheWallClock(int stamp) =>
       DateTime.now().microsecondsSinceEpoch - (Timeline.now - stamp);
 
-  /// The longest forgotten — Flutter's frames ([longestBuilds],
+  /// The longest forgotten — the pointer's waits
+  /// ([PointerClock.longestWaits]), Flutter's frames ([longestBuilds],
   /// [longestRasters]), the screens' ([ScreenTexture.longestUps]) and the
   /// most the engine was behind ([behindMost]): the debug window's reset,
   /// and no other — ⚠️not [reset], which the window shut calls too, and
   /// they are read with the window opened after what they are of.
   static void forgetTheLongest() {
+    PointerClock.longestWaits.forget();
     longestBuilds.forget();
     longestRasters.forget();
     ScreenTexture.longestUps.forget();
