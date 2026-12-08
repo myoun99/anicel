@@ -411,11 +411,14 @@ List<DebugPart> finishPartsOf(FrameStatsSnapshot stats) {
   }
   final named =
       finish.queued + finish.polled + finish.heard + finish.together;
+  final parts = finishPartsNamed(
+    queued: finish.queued,
+    polled: finish.polled,
+    heard: finish.heard,
+    together: finish.together,
+  );
   return [
-    (name: 'engine queue', value: finish.queued),
-    (name: 'GPU', value: finish.polled),
-    (name: 'heard', value: finish.heard),
-    (name: 'together', value: finish.together),
+    for (final (name, value) in parts) (name: name, value: value),
     (name: 'rest', value: math.max(0, finish.whole - named)),
   ];
 }
@@ -661,9 +664,15 @@ String longestFinishIn(ScreenLong? longest) {
   }
   final parts = switch (longest.up.went) {
     null => 'finish —',
-    final went =>
-      'queue ${_ms(went.queued)}  gpu ${_ms(went.polled)}  '
-          'heard ${_ms(went.heard)}  together ${_ms(went.together)}',
+    final went => [
+      for (final (name, micros) in finishPartsNamed(
+        queued: went.queued,
+        polled: went.polled,
+        heard: went.heard,
+        together: went.together,
+      ))
+        '$name ${_ms(micros)}',
+    ].join('  '),
   };
   return '$parts  unfinished ${unfinishedIn(longest.submits)}';
 }

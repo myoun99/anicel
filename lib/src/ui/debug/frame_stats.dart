@@ -22,6 +22,23 @@ import 'screen_asked.dart';
 import 'stroke_steps.dart';
 import 'warm_steps.dart';
 
+/// A screen's finish's parts (`ScreenFinish`) in the order the debug
+/// window says them, each by the one name it gives that part — on the
+/// FINISH bar, the `went` row and the longest frame's row alike: its
+/// queue on the engine's thread, the GPU, hearing so, and the canvas's
+/// other pictures.
+List<(String, T)> finishPartsNamed<T>({
+  required T queued,
+  required T polled,
+  required T heard,
+  required T together,
+}) => [
+  ('queue', queued),
+  ('gpu', polled),
+  ('heard', heard),
+  ('together', together),
+];
+
 /// What a screen's finish went to (`ScreenFinish`), each part's p50 and
 /// p95 in milliseconds.
 typedef FinishWentMillis = ({

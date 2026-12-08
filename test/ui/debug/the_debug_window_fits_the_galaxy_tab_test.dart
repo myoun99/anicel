@@ -150,9 +150,22 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
       'submit #${1000 + at} at ${123456789 + at} '
       'packages/gpu_engine/rust/src/kernels/composite/a_place_$at.rs:'
       '${1000 + at} dispatches=123 groups=123 $ended';
+  // Each finish told part by part, the parts adding up to it as a
+  // finish's do, two of them as wide as three figures — the FINISH bar's
+  // and the `went` row's at their widest.
   for (var at = 0; at < ScreenTexture.longestKept; at += 1) {
     ScreenTexture.debugWentUp(
-      (draw: 12345, finish: 234567 + at, show: 3456, went: null),
+      (
+        draw: 12345,
+        finish: 234567 + at,
+        show: 3456,
+        went: (
+          queued: 123456 + at,
+          polled: 100000,
+          heard: 10000,
+          together: 1111,
+        ),
+      ),
       submits: [
         for (var one = 0; one < 8; one += 1)
           submit(one, 'heard=+${234567 + one} done'),
@@ -161,10 +174,7 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
   }
   // The longest of them with its finish told part by part, each part as
   // wide as the finish, and as many submits not finished as the engine is
-  // behind at the most below — told to the longest alone: the newest
-  // frames' parts are the FINISH bar's and the `went` row's
-  // (⏳card the-finish-bar-is-cut-on-the-galaxy-tab-once-its-parts-are-
-  // told).
+  // behind at the most below.
   const longest = 234567 + ScreenTexture.longestKept;
   ScreenTexture.longestUps.tell(
     longest,
@@ -215,6 +225,16 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
   FrameStats.publish();
   await tester.pump();
   expect(_window, findsOneWidget);
+  expect(
+    find.textContaining(RegExp(r'^FINISH  234\.\d ms = queue 123\.\d ')),
+    findsOneWidget,
+    reason: '⛔premise: the FINISH bar says the finish part by part',
+  );
+  expect(
+    find.textContaining(RegExp(r'went  queue 123\.\d/123\.\d ')),
+    findsOneWidget,
+    reason: '⛔premise: the went row says the finish part by part',
+  );
   const premise = '⛔premise: a row of the longest holds all it shows';
   final [
     waits,
