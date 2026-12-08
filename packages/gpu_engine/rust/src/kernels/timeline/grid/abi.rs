@@ -544,12 +544,17 @@ pub unsafe extern "C" fn gpu_engine_grid_lay_new(engine: *const Engine) -> *mut 
 /// there.
 ///
 /// # Safety
-/// `lay` and `engine` are live, and no other thread holds the pass.
+/// `lay` and `engine` are live. The pass is taken in hand in the engine
+/// thread's turn — behind every lay handed over before it, unwaited
+/// ([`gpu_engine_grid_lay`]), whose body holds it there.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_grid_lay_ready(lay: *mut GridLay, engine: *const Engine, bgra: bool) {
     // SAFETY: see the function's contract.
-    let (lay, engine) = unsafe { (&mut *lay, &*engine) };
+    let engine = unsafe { &*engine };
     engine.on_thread(|| {
+        // SAFETY: live (the function's contract), and in this turn no body
+        // holds it.
+        let lay = unsafe { &mut *lay };
         lay.ready(engine, surface_format(bgra));
     })
 }

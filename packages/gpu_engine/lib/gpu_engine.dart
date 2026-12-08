@@ -6612,8 +6612,8 @@ class GpuGridBatch {
   /// it made, drew or laid a sound over is lost ([GpuGridPicture.isLost]),
   /// its atlas is started over ([_startTheAtlasOver]) and [_lost] is told:
   /// what holds them draws them again. Throws, nothing handed over, for
-  /// streams that end before they begin; it holds nothing after, and the
-  /// words it is asked for next are put again.
+  /// streams that end before they begin — its pictures lost all the same,
+  /// as where it drew nothing — and it holds nothing after.
   ///
   /// 🚨TOLD BY A WORD OF ITS OWN (card a-grid-screen-present-blocks-the-ui-
   /// thread, 2026-12-08 — the law `Pool::lands_unwaited` keeps): a done is
@@ -6747,11 +6747,12 @@ class GpuGridBatch {
       );
       _done(handed > 0);
     } on Object {
+      // Nothing handed over, or not all of it: drawn as a flush that drew
+      // nothing is — one road with the one told so (브러시/렌더링 20:4x ⓐ).
       if (!told.isCompleted) {
+        _drewNothing(itsPictures);
         told.complete(false);
       }
-      // Its letters may not be on the atlas: every word is put again.
-      _startTheAtlasOver();
       rethrow;
     }
   }
@@ -6777,13 +6778,17 @@ class GpuGridBatch {
       });
 
   /// A flush of [pictures] drew nothing: they are lost, and every word is
-  /// put again — and whoever holds them is told ([_lost]).
+  /// put again — and whoever holds them is told ([_lost]), after the turn
+  /// it is learnt in: a flush that throws does so where it was asked, a
+  /// screen's paint among them, and what holds them paints again.
   void _drewNothing(List<GpuGridPicture> pictures) {
     for (final picture in pictures) {
       picture._isLost = true;
     }
     _startTheAtlasOver();
-    _lost?.call();
+    if (_lost case final lost?) {
+      scheduleMicrotask(lost);
+    }
   }
 
   /// The bytes it keeps between its flushes — its letters' atlas, its
@@ -6828,12 +6833,14 @@ class GpuGridPicture implements _OfAnEngine {
   /// not ([_Held]).
   _Held<rust.GridPicture> _given = _Held(nullptr, 'a grid picture');
 
-  /// Whether the flush that made, drew or laid a sound over it drew
-  /// nothing ([GpuGridBatch.flush]): what it holds is no picture of what it
-  /// was asked, and what holds it draws it again — told so by its batch's
-  /// `lost`. ⛔Never kept as drawn: a picture baked wrong and kept, where
-  /// nothing tells it, is what the engine's unwaited bodies are not to
-  /// leave (브러시/렌더링 2026-12-08 19:02 ⓒ).
+  /// Whether a flush that made, drew or laid a sound over it drew nothing
+  /// ([GpuGridBatch.flush]): what it holds is no picture of what it was
+  /// asked, and what holds it draws it again — told so by its batch's
+  /// `lost`. Once lost, lost: a later flush that drew it well does not take
+  /// it back — it is drawn anew all the same, the side that draws more.
+  /// ⛔Never kept as drawn: a picture baked wrong and kept, where nothing
+  /// tells it, is what the engine's unwaited bodies are not to leave
+  /// (브러시/렌더링 2026-12-08 19:02 ⓒ).
   bool get isLost => _isLost;
   var _isLost = false;
 
