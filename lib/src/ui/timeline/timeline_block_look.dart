@@ -174,17 +174,38 @@ TimelineBlockFace timelineFrameBlockFace(
   TimelineBlockRow row,
   int frameIndex, {
   required Color paper,
-}) {
+}) => timelineCelBlockFace(
+  row,
+  timelineCelHoldsAt(row, frameIndex),
+  paper: paper,
+);
+
+/// What the cel the block shows holds: whether its picture could not be
+/// read, and whether it is drawn — what it holds, or that fault.
+typedef TimelineCelHolds = ({bool unreadable, bool drawn});
+
+/// What the cel of [row]'s block over [frameIndex] holds, as [row]'s
+/// content tells it — every block drawn where it tells nothing.
+TimelineCelHolds timelineCelHoldsAt(TimelineBlockRow row, int frameIndex) {
   final content = row.content;
   final unreadable = content?.cannotRead(row.layer, frameIndex) ?? false;
-  final drawn =
-      unreadable || (content?.hasContent(row.layer, frameIndex) ?? true);
   return (
-    state: timelineBlockStateOf(shown: row.shown, drawn: drawn),
-    paper: _paperOf(paper, unreadable: unreadable),
-    ground: row.ground,
+    unreadable: unreadable,
+    drawn: unreadable || (content?.hasContent(row.layer, frameIndex) ?? true),
   );
 }
+
+/// [timelineFrameBlockFace] of a block whose cel [holds] what it holds —
+/// for a reader that keeps what it read ([timelineCelHoldsAt]).
+TimelineBlockFace timelineCelBlockFace(
+  TimelineBlockRow row,
+  TimelineCelHolds holds, {
+  required Color paper,
+}) => (
+  state: timelineBlockStateOf(shown: row.shown, drawn: holds.drawn),
+  paper: _paperOf(paper, unreadable: holds.unreadable),
+  ground: row.ground,
+);
 
 /// The look of [row]'s FRAME block over [frameIndex], made of [paper] with
 /// words in [ink] ([timelineFrameBlockFace]).

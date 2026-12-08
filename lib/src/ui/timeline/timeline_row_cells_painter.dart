@@ -449,23 +449,13 @@ class TimelineRowCellsPainter extends CustomPainter
   /// in — so a row could DRAW a block it would not outline the day the two
   /// drifted ([[no-copy-to-share]]). The outline went with F-212.
   ///
-  /// Read once a pass ([readInOnePass]): a cell's model asks its own state
-  /// and both its neighbours', the models beside it ask them again, and a
-  /// word's room walks them once more.
-  TimelineCellExposureState _stateAt(int frameIndex) {
-    final pass = _passStates;
-    final read = pass?[frameIndex];
-    if (read != null) {
-      return read;
-    }
-    final state = bandExposureState(
-      layer,
-      frameIndex,
-      ownCels: exposureStateForLayer,
-    );
-    pass?[frameIndex] = state;
-    return state;
-  }
+  /// Read once ([_states]): a cell's model asks its own state and both its
+  /// neighbours', the models beside it ask them again, and a word's room
+  /// walks them once more.
+  TimelineCellExposureState _stateAt(int frameIndex) => _states.at(
+    frameIndex,
+    (frame) => bandExposureState(layer, frame, ownCels: exposureStateForLayer),
+  );
 
   /// The cell's rect in the ROW's local coordinates — the probe geometry
   /// tests and the row's hit-testing share (single source of truth).
@@ -528,36 +518,62 @@ class TimelineRowCellsPainter extends CustomPainter
       ? TimelineCellExposureState.uncovered
       : _stateAt(frameIndex);
 
-  /// Resolved models for the cells of the CURRENT paint pass; null outside
-  /// one. Every cell is asked for twice per pass — once by the substrate
-  /// (through [resolvedCellStyleFor]) and once by the ink — and each
-  /// resolution is five exposure lookups plus a name lookup. The pass is the
-  /// exact lifetime this may live for: the layer and the cel revision cannot
-  /// move inside one paint, and holding it longer would serve stale cells.
-  Map<int, TimelineRowCellModel>? _passModels;
-
-  /// The exposure states of the CURRENT pass's cells ([_stateAt]) — the same
-  /// lifetime as [_passModels], for the same reason.
-  Map<int, TimelineCellExposureState>? _passStates;
-
-  /// Runs [reads] as ONE pass: however often they ask for a cell, it is
-  /// resolved once. A paint is one; so is what a tile bakes of a span.
+  /// Each cell's resolved model. A cell is asked for more than once — by
+  /// the substrate (through [resolvedCellStyleFor]), by the ink, by a word's
+  /// room — and each resolution is five exposure lookups plus a name lookup.
   ///
-  /// ⛔Never across an `await`: the resolvers answer from the live session,
-  /// which may move between two turns of the event loop.
-  @override
-  T readInOnePass<T>(T Function() reads) {
-    if (_passModels != null) {
-      return reads();
+  /// Kept for this painter's life, as [_cellEdges] is: every answer in it is
+  /// read off what the painter was built with — its layer, its resolvers,
+  /// its mark — never off the geometry or the cels' pixels, and a row whose
+  /// facts move is built a new painter ([timelineCellsRowFacts]); the tiles
+  /// it bakes are kept by that same identity ([TimelineTileRasterSource]).
+  ///
+  /// 🗣️F-658-Q3 (유저 2026-12-08 「칸마다 진짜 그림을 빠르게 — 구조로」):
+  /// ↩️it lived one paint pass (07-25: 「holding it longer would serve stale
+  /// cells」 — the cels' pixels, which a model never reads). A zoom step
+  /// repaints a kept painter (R28 #4), so every step read every cell of
+  /// every row again for the tiles it bakes at the new size — 🔬this
+  /// Surface, the user's OP, the conte view with four big rows (12-09):
+  /// 1.5 ms of the main isolate's 29 a step, on answers no zoom moves.
+  final _CellsRead<TimelineRowCellModel> _models = _CellsRead();
+
+  /// The exposure states [_stateAt] read — kept as [_models] are, for the
+  /// same reason.
+  final _CellsRead<TimelineCellExposureState> _states = _CellsRead();
+
+  /// What the cel of the block over each cell holds ([_holdsAt]) — kept
+  /// while the cels' revision stands, which moves whenever an answer can
+  /// have ([TimelineCelContentSource.revision]).
+  final _CellsRead<TimelineCelHolds> _holds = _CellsRead();
+
+  /// The [celContentRevision] [_holds] were read at.
+  int? _holdsReadAt;
+
+  /// [_holds] at [frameIndex], read at the revision standing now — what
+  /// was read at another is let go of first. 🔬2.7% of the same step
+  /// (above): the conte's block-look reads, every cel looked up in its cut.
+  TimelineCelHolds _holdsAt(int frameIndex) {
+    final now = celContentRevision;
+    if (_holdsReadAt != now) {
+      _holds.clear();
+      _holdsReadAt = now;
     }
-    _passModels = {};
-    _passStates = {};
-    try {
-      return reads();
-    } finally {
-      _passModels = null;
-      _passStates = null;
-    }
+    return _holds.at(
+      frameIndex,
+      (frame) => timelineCelHoldsAt(_blockRow, frame),
+    );
+  }
+
+  /// What this row tells of its blocks' look ([timelineFrameBlockFace]).
+  TimelineBlockRow get _blockRow =>
+      (layer: layer, shown: shown, content: celContent, ground: paperGround);
+
+  /// Lets go of the cells read farther from [window] than its own width
+  /// ([_CellsRead.keepNear]).
+  void _keepNear(({int startIndex, int endIndexExclusive}) window) {
+    _models.keepNear(window);
+    _states.keepNear(window);
+    _holds.keepNear(window);
   }
 
   /// [timelineRowCellEdges] of this painter's layer — found once: a layer
@@ -594,13 +610,8 @@ class TimelineRowCellsPainter extends CustomPainter
   /// The resolved per-cell model — THE probe surface for tests (glyphs,
   /// dim/ghost flags, exposure states live here, not in widget trees).
   @override
-  TimelineRowCellModel cellModelAt(int frameIndex) {
-    final pass = _passModels;
-    if (pass == null) {
-      return _resolveCellModelAt(frameIndex);
-    }
-    return pass[frameIndex] ??= _resolveCellModelAt(frameIndex);
-  }
+  TimelineRowCellModel cellModelAt(int frameIndex) =>
+      _models.at(frameIndex, _resolveCellModelAt);
 
   TimelineRowCellModel _resolveCellModelAt(int frameIndex) {
     final exposureState = _stateAt(frameIndex);
@@ -728,15 +739,14 @@ class TimelineRowCellsPainter extends CustomPainter
 
   /// The look of the block over [frameIndex], made of [paper] with words in
   /// [ink] — as its row ([shown]) and its cel ([celContent]) show it, onto
-  /// [paperGround] ([timelineFrameBlockLook]).
+  /// [paperGround] ([timelineFrameBlockLook]), what its cel holds read once
+  /// ([_holdsAt]).
   TimelineBlockLook blockLookAt(
     int frameIndex, {
     required Color paper,
     Color? ink,
-  }) => timelineFrameBlockLook(
-    (layer: layer, shown: shown, content: celContent, ground: paperGround),
-    frameIndex,
-    paper: paper,
+  }) => timelineBlockLookOn(
+    timelineCelBlockFace(_blockRow, _holdsAt(frameIndex), paper: paper),
     ink: ink ?? timelineInBlockInk(),
   );
 
@@ -759,12 +769,7 @@ class TimelineRowCellsPainter extends CustomPainter
   /// classic pass paints and the tile emitter bakes (the probe-the-painter
   /// rule): the paper, one piece per run, and the frame lines across it.
   @override
-  TimelineRowSubstrate substrateIn(int from, int to) =>
-      // One resolution per cell for the whole answer — every cell is asked
-      // for its style, its segment and its line.
-      readInOnePass(() => _substrateIn(from, to));
-
-  TimelineRowSubstrate _substrateIn(int from, int to) {
+  TimelineRowSubstrate substrateIn(int from, int to) {
     final paper = <({Rect rect, Color color, BorderRadius? radius})>[];
     final rings = <TimelineRowRing>[];
     var runStart = from;
@@ -904,13 +909,11 @@ class TimelineRowCellsPainter extends CustomPainter
   }
 
   @override
-  void paintWords(Canvas canvas, Size size) =>
-      readInOnePass(() => _paint(canvas, size));
-
-  void _paint(Canvas canvas, Size size) {
+  void paintWords(Canvas canvas, Size size) {
     // Self-windowing (UI-R15): only the cells under the live viewport
     // record — a scroll is a repaint of this thin pass, never a rebuild.
     final window = visibleFrameWindow();
+    _keepNear(window);
     final store = tileStore;
     // Where the row's grid has no screen open to lay on, its store is not
     // asked: a tile is nowhere to be shown.
@@ -1066,7 +1069,7 @@ class TimelineRowCellsPainter extends CustomPainter
     List<(int, int)> notUp,
   ) => BakedWords.instance.paintAs(
     this,
-    () => readInOnePass(() {
+    () {
       for (final span in notUp) {
         _paintSubstrate(canvas, window, span);
       }
@@ -1085,7 +1088,7 @@ class TimelineRowCellsPainter extends CustomPainter
         }
         (from, to) = (start, end);
       }
-    }),
+    },
   );
 
   /// [tile] laid over the cells of the frames it holds from [from] to [to]
@@ -2333,4 +2336,31 @@ class _RowCellsPicture extends StatelessWidget {
       ),
     );
   }
+}
+
+/// What a row painter has read of its cells, by frame — each read once, and
+/// let go of once the frames the row shows have moved farther from it than
+/// their own width ([keepNear]).
+///
+/// ⚠️The reach is what bounds it: kept for the painter's life alone, it
+/// would grow to every frame a long look around a cut scrolled past — rows
+/// times frames of answers no window shows, on a tablet as on this PC.
+final class _CellsRead<T> {
+  final Map<int, T> _read = {};
+
+  /// The answer at [frame]: the one read before, or [read]'s now.
+  T at(int frame, T Function(int frame) read) => _read[frame] ??= read(frame);
+
+  /// Lets go of every frame farther from [window] than its width — a
+  /// window that comes back reads them again, once.
+  void keepNear(({int startIndex, int endIndexExclusive}) window) {
+    final reach = window.endIndexExclusive - window.startIndex;
+    _read.removeWhere(
+      (frame, _) =>
+          frame < window.startIndex - reach ||
+          frame >= window.endIndexExclusive + reach,
+    );
+  }
+
+  void clear() => _read.clear();
 }

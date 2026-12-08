@@ -1441,11 +1441,7 @@ class TimelineGridTileStore {
     // and nothing can bump the revision inside one block. This value is
     // what the pixels actually describe; the drain stamps it verbatim.
     final sampledCelContentRevision = painter.celContentRevision;
-    // ONE pass over the span's cells for the paper and the ink both — every
-    // cell the two ask for is resolved once, as in a paint.
-    final (:substrate, :ink) = painter.readInOnePass(
-      () => (substrate: read.substrate, ink: read.ink),
-    );
+    final (substrate, ink) = (read.substrate, read.ink);
     timelineGridEmitSubstrate(
       writer,
       substrate,
@@ -1553,18 +1549,15 @@ class TimelineGridTileStore {
   /// it holds is asked against ([_TileEntry.showsNow]).
   _TileInk _inkOf(_TileRequest request) {
     debugInksWritten += 1;
-    final painter = request.painter;
-    return painter.readInOnePass(() {
-      final writer = TimelineGridTileOpWriter();
-      final glyphs = _emitForeground(
-        writer,
-        painter: painter,
-        spanStartIndex: request.spanStartIndex,
-        spanEndIndexExclusive: request.spanEndIndexExclusive,
-        devicePixelRatio: request.devicePixelRatio,
-      );
-      return (ops: writer.build(), glyphs: glyphs);
-    });
+    final writer = TimelineGridTileOpWriter();
+    final glyphs = _emitForeground(
+      writer,
+      painter: request.painter,
+      spanStartIndex: request.spanStartIndex,
+      spanEndIndexExclusive: request.spanEndIndexExclusive,
+      devicePixelRatio: request.devicePixelRatio,
+    );
+    return (ops: writer.build(), glyphs: glyphs);
   }
 
   /// How many times a span's ink was written ([_inkOf]) — once an ask, a
@@ -1607,9 +1600,11 @@ class TimelineGridTileStore {
   /// [_setWords] to set through the A8 atlas: geometry and ink probed from
   /// the painter (the substrate's fidelity rule).
   ///
-  /// ⛔SYNCHRONOUS, so it can run inside the painter's one pass
-  /// ([TimelineTileRasterSource.readInOnePass]) — every answer it reads is
-  /// the session's, and a word's first bake after it awaits.
+  /// ⛔SYNCHRONOUS: a tile is stamped with the cels' revision sampled
+  /// before its reads ([_emit]), and every answer it reads is the
+  /// session's — a word's first bake awaits after it. ↩️It ran inside the
+  /// painter's one pass, which went when a painter came to keep its cells
+  /// (F-658-Q3).
   List<_TileGlyph> _emitForeground(
     TimelineGridTileOpWriter writer, {
     required TimelineTileRasterSource painter,
