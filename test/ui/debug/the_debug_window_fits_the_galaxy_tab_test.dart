@@ -134,9 +134,9 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
   FrameStats.debugRecord([
     for (var at = 0; at < ScreenTexture.longestKept; at += 1)
       FrameTiming(
-        vsyncStart: now - 3000,
-        buildStart: now - 2500,
-        buildFinish: now - 500,
+        vsyncStart: now - 300000,
+        buildStart: now - 299000,
+        buildFinish: now - 299000 + 234567 + at,
         rasterStart: now,
         rasterFinish: now + 234567 + at,
         rasterFinishWallTime: now + 234567 + at,
@@ -212,8 +212,10 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
   await tester.pump();
   expect(_window, findsOneWidget);
   const premise = '⛔premise: a row of the longest holds all it shows';
-  final [rasters, screens, itsSubmits, itsFinish, behindMost, madeAt] =
+  final [builds, rasters, screens, itsSubmits, itsFinish, behindMost, madeAt] =
       longestLines();
+  expect('@'.allMatches(builds), hasLength(longestShown), reason: premise);
+  expect(builds, contains(' 235@'), reason: premise);
   expect('@'.allMatches(rasters), hasLength(longestShown), reason: premise);
   expect('@'.allMatches(screens), hasLength(longestShown), reason: premise);
   expect(' +'.allMatches(itsSubmits), hasLength(placesShown), reason: premise);

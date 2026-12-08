@@ -81,7 +81,8 @@ void main() {
   setUp(forgotten);
   tearDown(forgotten);
 
-  test('its six lines are there with nothing told, each saying so', () {
+  test('its seven lines are there with nothing told, each saying so', () {
+    expect(rowOf(' long   build  '), '—');
     expect(rowOf(' long   raster '), '—');
     expect(rowOf(' long   screen '), '—');
     expect(rowUnder(' long   screen '), '—');
@@ -114,6 +115,39 @@ void main() {
     expect(
       rowOf(' long   raster '),
       matches('^221@$clock  43@$clock  5@$clock\$'),
+    );
+  });
+
+  test("🚨Flutter's longest builds are kept with the window shut, each with "
+      'when it began — what its frames held the UI thread', () {
+    expect(
+      MeasurementMode.debugWindow.value,
+      isFalse,
+      reason: '⛔premise: the window is shut',
+    );
+    final began = Timeline.now - 2000000;
+    final onTheWall = DateTime.now().microsecondsSinceEpoch - 2000000;
+    FrameTiming built(int buildStart, int buildMicros) => FrameTiming(
+      vsyncStart: buildStart - 500,
+      buildStart: buildStart,
+      buildFinish: buildStart + buildMicros,
+      rasterStart: buildStart + buildMicros + 100,
+      rasterFinish: buildStart + buildMicros + 1100,
+      rasterFinishWallTime: buildStart + buildMicros + 1100,
+    );
+
+    FrameStats.debugRecord([
+      built(began - 300000, 4000),
+      built(began, 118600),
+      built(began + 400000, 36000),
+    ]);
+
+    final longest = FrameStats.longestBuilds.all;
+    expect(longest.map((one) => one.micros), [118600, 36000, 4000]);
+    expect(longest.first.what.atMicros, closeTo(onTheWall, 500000));
+    expect(
+      rowOf(' long   build  '),
+      matches('^119@$clock  36@$clock  4@$clock\$'),
     );
   });
 
@@ -324,6 +358,7 @@ void main() {
       ]);
       FrameStats.publish();
       const premise = '⛔premise: each was told';
+      expect(FrameStats.longestBuilds.all, isNotEmpty, reason: premise);
       expect(FrameStats.longestRasters.all, isNotEmpty, reason: premise);
       expect(ScreenTexture.longestUps.all, isNotEmpty, reason: premise);
       expect(FrameStats.behindMost.all, isNotEmpty, reason: premise);
@@ -337,6 +372,7 @@ void main() {
       MeasurementMode.debugWindow.value = false;
       FrameStats.reset();
 
+      expect(FrameStats.longestBuilds.all, isNotEmpty);
       expect(FrameStats.longestRasters.all, isNotEmpty);
       expect(ScreenTexture.longestUps.all, isNotEmpty);
       expect(FrameStats.behindMost.all, isNotEmpty);
@@ -356,6 +392,7 @@ void main() {
         of: lines,
         matching: find.textContaining(words),
       );
+      expect(said(RegExp(' long   build  2@$clock')), findsOneWidget);
       expect(said(RegExp(' long   raster 9@$clock')), findsOneWidget);
       expect(said(RegExp(' long   screen 8@$clock')), findsOneWidget);
       expect(said(RegExp(' behind most 2@$clock')), findsOneWidget);
@@ -368,9 +405,11 @@ void main() {
       );
       await tester.pump();
 
+      expect(FrameStats.longestBuilds.all, isEmpty);
       expect(FrameStats.longestRasters.all, isEmpty);
       expect(ScreenTexture.longestUps.all, isEmpty);
       expect(FrameStats.behindMost.all, isEmpty);
+      expect(said(' long   build  —'), findsOneWidget);
       expect(said(' long   raster —'), findsOneWidget);
       expect(said(' long   screen —'), findsOneWidget);
       expect(said(' behind most —'), findsOneWidget);

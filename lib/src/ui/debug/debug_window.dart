@@ -601,9 +601,11 @@ const int placesShown = 2;
 const int placeShown = 24;
 
 /// The lines of the longest frames since the window's reset
-/// ([FrameStats.forgetTheLongest]) — six, each there whatever was told,
+/// ([FrameStats.forgetTheLongest]) — seven, each there whatever was told,
 /// `—` where nothing was:
-/// - Flutter's longest rasters, milliseconds each and when it began;
+/// - Flutter's longest builds, milliseconds each and when it began —
+///   what its frames held the UI's thread ([FrameStats.longestBuilds]);
+/// - Flutter's longest rasters, as much;
 /// - the screens' longest finishes, as much;
 /// - of the longest of those, the submits its engine had heard finished,
 ///   the longest out first, each its place and milliseconds out;
@@ -626,6 +628,10 @@ List<String> longestLines() {
             .map((one) => '${_ms(one.micros)}@${_clock(one.atMicros)}')
             .join('  ');
   final ups = ScreenTexture.longestUps.all;
+  final builds = [
+    for (final one in FrameStats.longestBuilds.all)
+      (micros: one.micros, atMicros: one.what.atMicros),
+  ];
   final rasters = [
     for (final one in FrameStats.longestRasters.all)
       (micros: one.micros, atMicros: one.what.atMicros),
@@ -634,6 +640,7 @@ List<String> longestLines() {
     for (final one in ups) (micros: one.micros, atMicros: one.what.atMicros),
   ];
   return [
+    ' long   build  ${each(builds)}',
     ' long   raster ${each(rasters)}',
     ' long   screen ${each(screens)}',
     '        ${longestOutIn(ups.firstOrNull?.what.submits ?? '')}',

@@ -727,12 +727,39 @@ abstract final class FrameStats {
   static final TheLongest<({int atMicros, int buildMicros})> longestRasters =
       TheLongest(ScreenTexture.longestKept);
 
+  /// 🔬The frames whose build took the longest since the longest were last
+  /// forgotten ([forgetTheLongest]), the longest first — each with when its
+  /// build began, in microseconds since 1970. Kept of every frame, the
+  /// debug window shown or not, as [longestRasters] are. A frame's build is
+  /// the part of it the UI's thread does — its animations, build, layout,
+  /// paint and the scene handed on (`FrameTiming.buildDuration`); what runs
+  /// once the scene has gone (post-frame callbacks) and an event dealt with
+  /// between frames are in no frame's build.
+  ///
+  /// 🔬브러시/렌더링 2026-12-08 (card F-656, 유저 「언두하고 다음 스트로크가
+  /// 멈칫」): a step through the test VM put an undo's work on the UI's
+  /// thread at 40–130 ms and a tool change's at 40–330 (debug JIT), and a
+  /// Surface run on a copy of the user's file read nothing of it — this
+  /// window said rasters and screens, and the UI's thread held up is
+  /// neither.
+  static final TheLongest<({int atMicros})> longestBuilds = TheLongest(
+    ScreenTexture.longestKept,
+  );
+
   static void _tellTheLongest(List<FrameTiming> timings) {
     for (final timing in timings) {
       StrokeByTheSpan.didAt(
         StrokeDid.rasters,
         _onTheWallClock(
           timing.timestampInMicroseconds(FramePhase.rasterFinish),
+        ),
+      );
+      longestBuilds.tell(
+        timing.buildDuration.inMicroseconds,
+        () => (
+          atMicros: _onTheWallClock(
+            timing.timestampInMicroseconds(FramePhase.buildStart),
+          ),
         ),
       );
       longestRasters.tell(
@@ -752,12 +779,13 @@ abstract final class FrameStats {
   static int _onTheWallClock(int stamp) =>
       DateTime.now().microsecondsSinceEpoch - (Timeline.now - stamp);
 
-  /// The longest forgotten — Flutter's frames ([longestRasters]), the
-  /// screens' ([ScreenTexture.longestUps]) and the most the engine was
-  /// behind ([behindMost]): the debug window's reset, and no other —
-  /// ⚠️not [reset], which the window shut calls too, and they are read
-  /// with the window opened after what they are of.
+  /// The longest forgotten — Flutter's frames ([longestBuilds],
+  /// [longestRasters]), the screens' ([ScreenTexture.longestUps]) and the
+  /// most the engine was behind ([behindMost]): the debug window's reset,
+  /// and no other — ⚠️not [reset], which the window shut calls too, and
+  /// they are read with the window opened after what they are of.
   static void forgetTheLongest() {
+    longestBuilds.forget();
     longestRasters.forget();
     ScreenTexture.longestUps.forget();
     behindMost.forget();
