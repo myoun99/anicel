@@ -200,7 +200,7 @@ Layer _layer({
 }
 
 Frame _frame({required String id}) {
-  return Frame(id: FrameId(id), duration: 1, strokes: const []);
+  return Frame(id: FrameId(id), duration: 1);
 }
 
 void _expectActiveCutExists(_Fixture fixture) {

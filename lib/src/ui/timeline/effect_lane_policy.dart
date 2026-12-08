@@ -351,7 +351,7 @@ PropertyLaneRow _rowLane(
 /// is not among them: deleted, or named in another cut, it reads as none,
 /// as a dangling attach does (`attachedBaseOf`).
 Layer? effectLaneRowNamed(LayerId? row, List<Layer> rows) =>
-    row == null ? null : rows.where((layer) => layer.id == row).firstOrNull;
+    row == null ? null : rows.byId(row);
 
 /// What a row parameter's lane writes for [row]: its id's value, or the
 /// empty text for none — read back by [effectLaneRowOf].

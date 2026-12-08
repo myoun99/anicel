@@ -13,11 +13,13 @@ import '../models/attached_layer_resolve.dart'
         attachRowWearsBaseComposite,
         isSyncedAttachedLayer;
 import '../models/attached_placement.dart' show AttachedPlacement;
+import '../models/block_move_ends.dart';
 import '../models/canvas_size.dart';
 import '../models/conte_group.dart';
 import '../models/cut.dart';
 import '../models/fx_basis.dart';
 import '../models/cut_id.dart';
+import '../models/cut_position.dart';
 import '../models/frame_id.dart';
 import '../models/fx_plugin_description.dart';
 import '../models/layer.dart';
@@ -177,6 +179,7 @@ import 'timeline/timeline_current_row.dart';
 import 'timeline/timeline_ruler_cursor_overlay.dart';
 import 'input/arena_tap_hold.dart';
 import 'input/control_press_claim.dart' show PressFire, PressFireScope;
+import 'input/held_press.dart';
 import 'input/hit_gate.dart';
 import 'input/panel_pan.dart';
 import 'input/shift_press.dart' show aPressHoldsShift, standDownForTheRange;
@@ -192,6 +195,8 @@ import 'timeline/transform_lane_policy.dart'
 import '../models/app_input_settings.dart' show AppInput;
 import 'widgets/icon_button_box.dart' show AppIconButtonBox;
 import 'widgets/instant_tap_region.dart' show InstantTapRegion;
+import 'widgets/press_menu_region.dart';
+import 'timeline/press_menu_scope.dart';
 import 'widgets/rail_glyph_button.dart';
 import 'widgets/row_plate.dart';
 import 'timeline/timeline_beat_lines.dart'
@@ -213,6 +218,7 @@ import 'timeline/timeline_double_tap.dart'
         timelineCellDoubleTapRecord,
         timelineDoubleTapAim;
 import 'timeline/lane_row_slice.dart';
+import 'timeline/block_move_end_lines.dart';
 import 'timeline/timeline_drag_preview.dart';
 import 'timeline/timeline_cell_style.dart'
     show
@@ -248,7 +254,7 @@ import 'timeline/timeline_frame_range_gesture.dart'
 import '../models/storyboard_coverage.dart'
     show storyboardCoverageCells, storyboardDivisionKeys;
 import '../models/timeline_frame_range.dart'
-    show TimelineFrameRangeSelection, TimelineLaneSelection;
+    show TimelineFrameRangeSelection, TimelineLaneSelection, standingUnitOnRow;
 import '../models/timeline_row_address.dart'
     show LaneRowAddress, LayerRowAddress, TimelineRowAddress, TrackRowAddress;
 import '../models/track_frame_range.dart';
@@ -261,8 +267,9 @@ import 'timeline/timeline_frame_span_layout.dart'
         TimelineFrameSpanPlacement;
 import 'timeline/timeline_exposure_comma_drag_policy.dart'
     show TimelineCommaDragCallbacks;
+import 'timeline/timeline_cut_end_boundary_line.dart';
 import 'timeline/timeline_frame_coordinate_policy.dart'
-    show timelineFrameEdge;
+    show timelineFrameEdge, timelineFrameEdgeOnTheGrid;
 import 'timeline/timeline_frame_range_policy.dart'
     show TimelineFrameRange, endlessViewportFillFrames;
 import '../models/layer_kind.dart';
@@ -280,13 +287,15 @@ import 'timeline/timeline_frame_scrub.dart'
 import 'timeline/timeline_row_run_labels_painter.dart'
     show TimelineRowRunLabelsPainter;
 import 'timeline/timeline_row_cells_painter.dart' show TimelineRowCellsPainter;
+import 'timeline/timeline_row_block_pictures.dart'
+    show TimelineRowBlockPicturesPainter;
 import 'timeline/timeline_grid_screen.dart';
 import 'timeline/timeline_grid_tile_store.dart' show TimelineGridTileStore;
 import 'timeline/timeline_tile_raster_source.dart'
     show filmSubstrateGeneration;
 import 'effective_device_pixel_ratio.dart' show EffectiveDevicePixelRatio;
 import 'timeline/timeline_cell_exposure_state.dart'
-    show timelineOwnCelNameAt, timelineOwnCelsStateAt;
+    show timelineOwnCelAt, timelineOwnCelsStateAt;
 import 'timeline/timeline_frame_window.dart'
     show timelineFrameWindowReachFor, visibleFrameWindowFor;
 import 'timeline/memo_token.dart'
@@ -319,11 +328,11 @@ import 'timeline/timeline_se_row_visual.dart'
         timelineRowAudioOverlays,
         timelineRowSeLabelOverlays;
 import 'timeline/timeline_zoom_anchor_policy.dart';
+import 'layout/device_grid.dart';
 import 'layout/device_grid_scroll_controller.dart';
 import 'text/app_strings.dart' show AppText;
 import 'listenable_rebind.dart';
 import 'session/rail_legends.dart';
-import 'session/row_spans.dart' show trackRowMaterialBlocks;
 import 'sliced_value_listenable_builder.dart'
     show SlicedListenable, SlicedListenableBuilder;
 
@@ -714,7 +723,7 @@ typedef StoryboardMediaDropAccepts =
 typedef ConteCelContent = ({
   bool Function(Cut cut, LayerId row, FrameId cel) holdsAPicture,
   bool Function(Cut cut, LayerId row, FrameId cel) cannotBeRead,
-  ValueListenable<int> revision,
+  CelContentRevision revision,
 });
 
 /// What the rail lays its rows from ([_StoryboardRailRows]) — which rows it
@@ -790,6 +799,7 @@ class StoryboardPanel extends StatefulWidget {
     this.onSeekGlobalFrame,
     this.onScrubGlobalFrame,
     this.onScrubEnd,
+    this.onScrubPress,
     this.readyRunsIn,
     this.thumbnails,
     this.audioPeaksFor,
@@ -1331,6 +1341,9 @@ class StoryboardPanel extends StatefulWidget {
   /// Null falls back to [onSeekGlobalFrame] per move.
   final ValueChanged<int>? onScrubGlobalFrame;
   final VoidCallback? onScrubEnd;
+
+  /// The press that starts a ruler scrub (`FrameScrubSinks.pressed`).
+  final VoidCallback? onScrubPress;
 
   /// Cached-range resolver in track-global frames for the ruler's green
   /// strip (same look as the timeline header's).
@@ -1893,6 +1906,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
       selected: widget.onSeekGlobalFrame,
       scrubbed: widget.onScrubGlobalFrame,
       ended: widget.onScrubEnd,
+      pressed: widget.onScrubPress,
     ),
     frameCellExtent: () => _scale.pixelsPerFrame,
     renderedFrameCount: () => _renderedFrames,
@@ -2192,14 +2206,13 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   /// layers plus its track's SE rows (the same set the timeline legend
   /// sweeps through the session).
   List<Layer> _legendLayers() {
-    for (final track in widget.project.tracks) {
-      for (final cut in track.cuts) {
-        if (cut.id == widget.activeCutId) {
-          return [...cut.layers, ...track.seLayers];
-        }
-      }
-    }
-    return const [];
+    final cutId = widget.activeCutId;
+    final position = cutId == null
+        ? null
+        : cutPositionOnCurrentTimeline(widget.project, cutId);
+    return position == null
+        ? const []
+        : [...position.cut.layers, ...position.track.seLayers];
   }
 
   /// [header], its menus handed to whoever presses its rows by key (I-40):
@@ -2296,8 +2309,10 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     _stripViewportWidth = constraints.hasBoundedWidth
         ? (constraints.maxWidth -
                   StoryboardPanel._scrollbarLaneWidth -
-                  _railRows._railExtent.windowExtent(
-                    _naturalRailWidth,
+                  layerRailWindowOnTheGrid(
+                    context,
+                    _railRows._railExtent,
+                    naturalExtent: _naturalRailWidth,
                     availableExtent: _availableRailWidth,
                   ) -
                   LayerRailSplitter.thickness)
@@ -2428,8 +2443,10 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     // bar and the strips in the middle; the two horizontal bars pinned
     // on the bottom.
     final availableRailWidth = _availableRailWidth;
-    final railWindowExtent = _railRows._railExtent.windowExtent(
-      _naturalRailWidth,
+    final railWindowExtent = layerRailWindowOnTheGrid(
+      context,
+      _railRows._railExtent,
+      naturalExtent: _naturalRailWidth,
       availableExtent: availableRailWidth,
     );
     final frame = _StoryboardBodyFrame(
@@ -2842,15 +2859,19 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
             playbackFrameCount: frame.totalFrames,
             movieEndUnder: _movieEndUnder,
           );
-          return Positioned(
+          // The timelines' end line, drawn by their one drawing: on the
+          // device column the last cut's block ends on
+          // ([timelineFrameEdgeOnTheGrid]), or it ate into the block's end
+          // parting (cut-blocks-need-a-line-between-them, 12-03 —
+          // BFAC86 at 1.25 and 1.75). ↩️A copy of that drawing of its own.
+          return timelineCutEndBoundaryLine(
             key: const ValueKey<String>('storyboard-cut-end-line'),
-            left: frame.scale.leftForFrame(live),
-            top: 0,
-            bottom: 0,
-            width: 2,
-            child: IgnorePointer(
-              child: ColoredBox(color: AppColors.danger),
+            left: timelineFrameEdgeOnTheGrid(
+              frame.scale.leftForFrame(live),
+              frame.scale.pixelsPerFrame,
+              DeviceGrid.of(context),
             ),
+            axis: Axis.horizontal,
           );
         },
       ),
@@ -3239,6 +3260,7 @@ class _StoryboardLabelShell extends StatelessWidget {
     this.rowKey,
     required this.onTap,
     this.onSettledPress,
+    this.pressMenuRow,
     required this.height,
     required this.active,
     this.chromeless = false,
@@ -3249,6 +3271,11 @@ class _StoryboardLabelShell extends StatelessWidget {
   final Key selectKey;
   final Key? rowKey;
   final VoidCallback? onTap;
+
+  /// The row a press menu on this label takes (🗣️I-188 —
+  /// [PressMenuScope]), after the label's own pick ([onTap]). Null opens
+  /// none.
+  final TimelineRowAddress? pressMenuRow;
 
   /// Its press turned out to be a tap ([StoryboardPanel.onSettledPress]).
   final VoidCallback? onSettledPress;
@@ -3289,8 +3316,31 @@ class _StoryboardLabelShell extends StatelessWidget {
       width: StoryboardPanel.railWidthIn(context),
       height: height,
       child: TickLayer(
-        child: PressFireScope(fireOn: PressFire.down, child: strip),
+        child: PressFireScope(
+          fireOn: PressFire.down,
+          child: _withPressMenu(strip),
+        ),
       ),
+    );
+  }
+
+  /// [strip], right-clicked or held, opening [pressMenuRow]'s press menu
+  /// after the label's own pick — the rail row's door (I-188).
+  Widget _withPressMenu(Widget strip) {
+    final row = pressMenuRow;
+    if (row == null) {
+      return strip;
+    }
+    return PressMenuRegion(
+      onMenu: (menuContext, held) =>
+          PressMenuScope.maybeOf(menuContext)?.row(
+            menuContext,
+            held,
+            row,
+            pick: () => onTap?.call(),
+          ) ??
+          false,
+      child: strip,
     );
   }
 
@@ -3466,6 +3516,8 @@ class _StoryboardHeadlessLabel extends KeptPiece {
       chromeless: chromeless,
       onTap: onSelect == null ? null : () => onSelect(rowId),
       onSettledPress: onSettledPress,
+      // The row the host stands on for this label ([onSelectLayer]).
+      pressMenuRow: LayerRowAddress(rowId),
       height: height,
       active: active,
       semanticsLabel: active
@@ -3540,24 +3592,19 @@ class _StoryboardRailHead extends KeptPiece {
     required this.metrics,
     required this.active,
     required this.fxState,
+    required this.verbs,
     this.chromeless = false,
     this.depth = 0,
     this.hasLanes = false,
     this.lanesExpanded = false,
     this.onToggleLanes,
-    this.onSelectLayer,
-    this.onSettledPress,
-    this.labelDoubleClick,
-    this.onToggleLayerVisibility,
     this.onLayerOpacityChanged,
-    this.onLayerMarkSelected,
     this.kindMenu,
     this.onToggleLayerTimesheet,
     this.onToggleLayerOnionSkin,
     this.onionSkinEnabled = false,
     this.onToggleLayerMute,
     this.onLayerTotalVolumeChangeEnd,
-    this.onLayerBlendModeSelected,
     this.onLayerOpacityChangeEnd,
     this.onToggleLayerFx,
     this.opacityDragPreview,
@@ -3570,8 +3617,6 @@ class _StoryboardRailHead extends KeptPiece {
     this.headsGraph = false,
     this.graphOpen = false,
     this.big = false,
-    this.onToggleBigRow,
-    this.pictures,
   });
 
   /// The row the head stands for — a conte row's seat
@@ -3599,23 +3644,11 @@ class _StoryboardRailHead extends KeptPiece {
   /// The twirl, turned through the row it names at the press
   /// ([_StoryboardRowsAndLabels._twirlTurning]).
   final ValueChanged<LayerId>? onToggleLanes;
-  final ValueChanged<LayerId>? onSelectLayer;
 
-  /// Its press turned out to be a tap ([StoryboardPanel.onSettledPress]).
-  final VoidCallback? onSettledPress;
-
-  /// Its double click (I-48's rename), pressed on the ROW [rowId] — what
-  /// the selection holds and the press stands on — not the layer it wears,
-  /// which is one cut's: the rename finds the name there
-  /// (`LayerVerbs.renameableOf`), wherever the head stands (F-322:
-  /// 「더블클릭으로 레이어 이름바꾸는거 … 통일」). ↩️It pressed the head's
-  /// layer, and a head standing in a cut other than the active one renamed
-  /// nothing.
-  final TimelineLabelDoubleClick? labelDoubleClick;
-  final ValueChanged<LayerId>? onToggleLayerVisibility;
+  /// The verbs every head carries, whatever its kind ([_RailHeadVerbs]).
+  final _RailHeadVerbs verbs;
   final void Function(LayerId layerId, double opacity)? onLayerOpacityChanged;
   final void Function(LayerId layerId, double opacity)? onLayerOpacityChangeEnd;
-  final void Function(LayerId layerId, LayerMarkEdit edit)? onLayerMarkSelected;
   final LayerKindMenu? kindMenu;
 
   /// The sheet toggle, where the row is handed one
@@ -3638,8 +3671,6 @@ class _StoryboardRailHead extends KeptPiece {
   final ValueChanged<LayerId>? onToggleLayerMute;
   final void Function(LayerId layerId, double share)?
   onLayerTotalVolumeChangeEnd;
-  final void Function(LayerId layerId, LayerBlendMode mode)?
-  onLayerBlendModeSelected;
   final ValueChanged<LayerId>? onToggleLayerFx;
   final ValueListenable<({Set<LayerId> layerIds, double opacity})?>?
   opacityDragPreview;
@@ -3658,15 +3689,8 @@ class _StoryboardRailHead extends KeptPiece {
   final bool headsGraph;
   final bool graphOpen;
 
-  /// Whether the row stands BIG, and its big-row button's verb — the
-  /// timeline row's own (I-187-Q6: 「단다 — 같은 버튼 · 같은 코드」), pressed
-  /// on the ROW [rowId] as every verb here is.
+  /// Whether the row stands BIG ([_RailHeadVerbs.onToggleBigRow]).
   final bool big;
-  final ValueChanged<LayerId>? onToggleBigRow;
-
-  /// The pictures a big head shows — a verb as its others are, never a
-  /// fact it is kept by.
-  final RowPictures? pictures;
 
   /// What the head shows: its layer's FACE — never which layer, which a
   /// crossing changes — and what the session answers for the row. The eye
@@ -3683,20 +3707,15 @@ class _StoryboardRailHead extends KeptPiece {
     hasLanes,
     lanesExpanded,
     onToggleLanes != null,
-    onSelectLayer != null,
-    onSettledPress != null,
-    labelDoubleClick != null,
-    onToggleLayerVisibility != null,
+    verbs.wired,
     onLayerOpacityChanged != null,
     onLayerOpacityChangeEnd != null,
-    onLayerMarkSelected != null,
     kindMenu != null,
     onToggleLayerTimesheet != null,
     onToggleLayerOnionSkin != null,
     onionSkinEnabled,
     onToggleLayerMute != null,
     onLayerTotalVolumeChangeEnd != null,
-    onLayerBlendModeSelected != null,
     onToggleLayerFx != null,
     ByIdentity(opacityDragPreview),
     onOpenCameraPath != null,
@@ -3708,14 +3727,12 @@ class _StoryboardRailHead extends KeptPiece {
     headsGraph,
     graphOpen,
     big,
-    onToggleBigRow != null,
-    pictures != null,
   );
 
   @override
   Widget buildKept(BuildContext context) {
-    final doubleClick = labelDoubleClick;
-    final toggleBig = onToggleBigRow;
+    final doubleClick = verbs.labelDoubleClick;
+    final toggleBig = verbs.onToggleBigRow;
     final endOpacity = onLayerOpacityChangeEnd;
     final toggleFx = onToggleLayerFx;
     final toggleGroupFold = onToggleGroupFold;
@@ -3732,10 +3749,14 @@ class _StoryboardRailHead extends KeptPiece {
       lanesExpanded: lanesExpanded,
       onToggleLanes: onToggleLanes,
       metrics: metrics,
-      onSelectLayer: (_) => onSelectLayer?.call(rowId),
-      onSettledPress: onSettledPress,
+      onSelectLayer: (_) => verbs.onSelectLayer?.call(rowId),
+      onSettledPress: verbs.onSettledPress,
+      // I-188: the row a press menu takes is the one the host stands on for
+      // this rail ([onSelectLayer]).
+      pressMenuRow: (_) => LayerRowAddress(rowId),
       labelDoubleClick: doubleClick == null ? null : (_) => doubleClick(rowId),
-      onToggleLayerVisibility: (_) => onToggleLayerVisibility?.call(rowId),
+      onToggleLayerVisibility: (_) =>
+          verbs.onToggleLayerVisibility?.call(rowId),
       onLayerOpacityChanged: (_, opacity) =>
           onLayerOpacityChanged?.call(rowId, opacity),
       onLayerOpacityChangeEnd: endOpacity == null
@@ -3743,7 +3764,7 @@ class _StoryboardRailHead extends KeptPiece {
           : (_, opacity) => endOpacity(rowId, opacity),
       opacityDragPreview: opacityDragPreview,
       onLayerMarkSelected: (_, edit) =>
-          onLayerMarkSelected?.call(rowId, edit),
+          verbs.onLayerMarkSelected?.call(rowId, edit),
       kindMenu: switch (kindMenu) {
         final menu? => (
           takes: (_, kind) => menu.takes(rowId, kind),
@@ -3768,7 +3789,7 @@ class _StoryboardRailHead extends KeptPiece {
       // when the host wired a pick, so a host without one got rows without
       // the column under a legend that kept it — and no speaker.
       onLayerBlendModeSelected: (_, mode) =>
-          onLayerBlendModeSelected?.call(rowId, mode),
+          verbs.onLayerBlendModeSelected?.call(rowId, mode),
       fxState: fxState,
       onToggleLayerFx: toggleFx == null ? null : (_) => toggleFx(rowId),
       onOpenCameraPath: onOpenCameraPath,
@@ -3783,9 +3804,79 @@ class _StoryboardRailHead extends KeptPiece {
       graphOpen: graphOpen,
       big: big,
       onToggleBigRow: toggleBig == null ? null : (_) => toggleBig(rowId),
-      pictures: pictures,
+      pictures: verbs.pictures,
     );
   }
+}
+
+/// The verbs EVERY head on this rail carries, whatever row it stands for —
+/// the host's, handed to each head as one ([_StoryboardRowsAndLabels.
+/// _headVerbs]) and each pressed on the head's ROW
+/// ([_StoryboardRailHead.rowId]). What one kind carries and another does
+/// not — a camera's path, an S row's speaker, a conte row's fold, the
+/// opacity a transition row has none of — stays on the head, said where
+/// that kind's head is built.
+///
+/// ↩️The four heads (the transition row's, the camera row's, a conte
+/// row's, an S row's) each wired these from the host by hand (card
+/// near-miss-copies-in-the-timeline-and-conte, 2026-12-04).
+final class _RailHeadVerbs {
+  const _RailHeadVerbs({
+    this.onSelectLayer,
+    this.onSettledPress,
+    this.labelDoubleClick,
+    this.onToggleLayerVisibility,
+    this.onLayerMarkSelected,
+    this.onLayerBlendModeSelected,
+    this.onToggleBigRow,
+    this.pictures,
+  });
+
+  final ValueChanged<LayerId>? onSelectLayer;
+
+  /// Its press turned out to be a tap ([StoryboardPanel.onSettledPress]).
+  final VoidCallback? onSettledPress;
+
+  /// Its double click (I-48's rename), pressed on the ROW — what the
+  /// selection holds and the press stands on — not the layer it wears,
+  /// which is one cut's: the rename finds the name there
+  /// (`LayerVerbs.renameableOf`), wherever the head stands (F-322:
+  /// 「더블클릭으로 레이어 이름바꾸는거 … 통일」). ↩️It pressed the head's
+  /// layer, and a head standing in a cut other than the active one renamed
+  /// nothing.
+  final TimelineLabelDoubleClick? labelDoubleClick;
+  final ValueChanged<LayerId>? onToggleLayerVisibility;
+  final void Function(LayerId layerId, LayerMarkEdit edit)? onLayerMarkSelected;
+  final void Function(LayerId layerId, LayerBlendMode mode)?
+  onLayerBlendModeSelected;
+
+  /// Its big-row button's verb — the timeline row's own (I-187-Q6: 「단다 —
+  /// 같은 버튼 · 같은 코드」), pressed on the ROW as every verb here is.
+  final ValueChanged<LayerId>? onToggleBigRow;
+
+  /// The pictures a big head shows — a verb as its others are, never a
+  /// fact it is kept by.
+  final RowPictures? pictures;
+
+  /// Which of them the host wired — what a head is kept by
+  /// ([_StoryboardRailHead.facts]), never which closure.
+  ///
+  /// ⚠️MUTANT SURVIVES (2026-12-04, as it did on the head before the verbs
+  /// were one): leaving one out — the big-row button's — leaves every
+  /// suite green: no host wires a verb after its first build, or unwires
+  /// one. Kept: a head kept past a verb wired or gone presses what it no
+  /// longer has, or shows no button for what it has (F-244 — a kept row
+  /// sees every fact it shows).
+  Object get wired => (
+    onSelectLayer != null,
+    onSettledPress != null,
+    labelDoubleClick != null,
+    onToggleLayerVisibility != null,
+    onLayerMarkSelected != null,
+    onLayerBlendModeSelected != null,
+    onToggleBigRow != null,
+    pictures != null,
+  );
 }
 
 /// Whether the live [selection] covers [row] at [frame] — the storyboard's
@@ -3846,6 +3937,11 @@ int? _storyboardRowFrameAt(TimelineFrameGeometryHandle geometry, double x) {
 /// press instead of [onRowFramePress] on a row whose press reads more than
 /// its frame: the camera row's two lines over an O.L say which cut by the
 /// line the pointer is on.
+///
+/// [onStand] is the stand alone, on a row whose tap does more past it: the
+/// conte row's `+` makes a conte on the tap, and a press menu's pick stands
+/// there and makes nothing (D30: the create runs under the press's own
+/// button gate — a right-click is never one).
 Positioned _storyboardRowPressLayer({
   required Key key,
   required TimelineRowAddress row,
@@ -3854,6 +3950,7 @@ Positioned _storyboardRowPressLayer({
   required StoryboardRowFramePress? onRowFramePress,
   required void Function(int frame)? onEdit,
   void Function(Offset local, int frame)? onPressAt,
+  StoryboardRowFramePress? onStand,
   void Function(Offset local)? onShiftTap,
 }) {
   final cells = (
@@ -3861,34 +3958,53 @@ Positioned _storyboardRowPressLayer({
     axis: Axis.horizontal,
     cellExtent: () => cellExtent,
   );
+  void pick(Offset localPosition, int frame) {
+    if (onPressAt != null) {
+      onPressAt(localPosition, frame);
+      return;
+    }
+    onRowFramePress?.call(row, frame);
+  }
+
   return Positioned.fill(
     key: key,
-    child: InstantTapRegion(
-      behavior: HitTestBehavior.translucent,
-      pressSeeksFor: AppInput.timelineCellPressSeeks,
-      onPressDown: timelineCellDoubleTapRecord(row: row, cells: cells),
-      onShiftTap: onShiftTap,
-      onTap: (localPosition) {
-        final frame = frameAt(localPosition);
-        if (frame == null) {
-          return;
-        }
-        if (onPressAt != null) {
-          onPressAt(localPosition, frame);
-          return;
-        }
-        onRowFramePress?.call(row, frame);
+    // I-188: held or right-clicked, the frame's press menu — after the
+    // tap's own pick, so it stands where a tap would.
+    child: PressMenuRegion(
+      onMenu: (menuContext, held) {
+        final frame = frameAt(held.at);
+        return frame != null &&
+            (PressMenuScope.maybeOf(menuContext)?.frame(
+                  menuContext,
+                  held,
+                  pick: () => onStand == null
+                      ? pick(held.at, frame)
+                      : onStand(row, frame),
+                ) ??
+                false);
       },
-      child: GestureDetector(
+      child: InstantTapRegion(
         behavior: HitTestBehavior.translucent,
-        onDoubleTapDown: onEdit == null
-            ? null
-            : timelineCellDoubleTapActivation(
-                row: row,
-                cells: cells,
-                onActivate: onEdit,
-              ),
-        child: const SizedBox.expand(),
+        pressSeeksFor: AppInput.timelineCellPressSeeks,
+        onPressDown: timelineCellDoubleTapRecord(row: row, cells: cells),
+        onShiftTap: onShiftTap,
+        onTap: (localPosition) {
+          final frame = frameAt(localPosition);
+          if (frame != null) {
+            pick(localPosition, frame);
+          }
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onDoubleTapDown: onEdit == null
+              ? null
+              : timelineCellDoubleTapActivation(
+                  row: row,
+                  cells: cells,
+                  onActivate: onEdit,
+                ),
+          child: const SizedBox.expand(),
+        ),
       ),
     ),
   );
@@ -5184,6 +5300,8 @@ class StoryboardTrackLabelRow extends KeptPiece {
       rowKey: ValueKey<String>('storyboard-track-label-row-${trackId.value}'),
       onTap: onSelectTrack,
       onSettledPress: onSettledPress,
+      // I-188: the V row's head is the track's row.
+      pressMenuRow: TrackRowAddress(trackId),
       height: laneHeight,
       active: active,
       chromeless: chromeless,
@@ -5438,10 +5556,10 @@ class _StoryboardTrackRow extends KeptPiece {
   final ProjectFrameRate projectFrameRate;
 
   /// The cut covering track-global [frame], or null in a gap / past the
-  /// end ([_cutEntryAt]). The row's blocks are the snap material, so a press
+  /// end ([entryLaying]). The row's blocks are the snap material, so a press
   /// that lands between cuts addresses no cut at all.
   StoryboardTimelineLayoutEntry? _cutAtFrame(int frame) =>
-      _cutEntryAt(layoutEntries, frame);
+      entryLaying(layoutEntries, frame);
 
   /// THE ROW'S EDGES — each cut's two ends, in its plate's corners.
   ///
@@ -5623,11 +5741,30 @@ class _StoryboardTrackRow extends KeptPiece {
     return _isSelectedAt(_frameAtX(event.localPosition.dx));
   }
 
-  void _handlePressDown(PointerDownEvent event) {
-    onRowFramePress?.call(
-      TrackRowAddress(trackId),
-      _frameAtX(event.localPosition.dx),
-    );
+  void _handlePressDown(PointerDownEvent event) =>
+      _standOn(_frameAtX(event.localPosition.dx));
+
+  void _standOn(int frame) =>
+      onRowFramePress?.call(TrackRowAddress(trackId), frame);
+
+  /// The cut's press menu, for a press on a block — none in a gap, where no
+  /// cut is. Its pick is the down's own: it stands on the cut pressed, and
+  /// inside the live selection it stays ([_pressDownGated]'s move rung).
+  bool _openCutMenu(BuildContext context, HeldPress held) {
+    final frame = _frameAtX(held.at.dx);
+    if (_cutAtFrame(frame) == null) {
+      return false;
+    }
+    return PressMenuScope.maybeOf(context)?.cut(
+          context,
+          held,
+          pick: () {
+            if (!_isSelectedAt(frame)) {
+              _standOn(frame);
+            }
+          },
+        ) ??
+        false;
   }
 
   int _frameAtX(double x) => _storyboardRowFrameAt(frameGeometry, x) ?? 0;
@@ -5739,27 +5876,34 @@ class _StoryboardTrackRow extends KeptPiece {
               child: MouseRegion(
                 onHover: _handleHover,
                 onExit: (_) => hoveredCutId.value = null,
-                child: Listener(
-                  behavior: HitTestBehavior.translucent,
-                  onPointerDown: _onCutPressDown,
-                  // …and its ACTIVATION half, on the same gate, INSIDE the
-                  // press: a pointer down reaches the deepest handler
-                  // first, so the first press is read here before the
-                  // second one's record above replaces it — the order the
-                  // cells' two halves keep.
-                  child: GestureDetector(
+                // I-188: a cut block held or right-clicked opens the cut's
+                // press menu ([_openCutMenu]).
+                child: PressMenuRegion(
+                  onMenu: _openCutMenu,
+                  child: Listener(
                     behavior: HitTestBehavior.translucent,
-                    onDoubleTapDown: (details) {
-                      final cell = _doubleClickCellAt(details.localPosition);
-                      if (cell != null) {
-                        timelineCellDoubleTapActivation(
-                          row: cell.row,
-                          cells: cell.cells,
-                          onActivate: (_) => cell.open(),
-                        )(details);
-                      }
-                    },
-                    onDoubleTap: () {},
+                    onPointerDown: _onCutPressDown,
+                    // …and its ACTIVATION half, on the same gate, INSIDE
+                    // the press: a pointer down reaches the deepest handler
+                    // first, so the first press is read here before the
+                    // second one's record above replaces it — the order
+                    // the cells' two halves keep.
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onDoubleTapDown: (details) {
+                        final cell = _doubleClickCellAt(
+                          details.localPosition,
+                        );
+                        if (cell != null) {
+                          timelineCellDoubleTapActivation(
+                            row: cell.row,
+                            cells: cell.cells,
+                            onActivate: (_) => cell.open(),
+                          )(details);
+                        }
+                      },
+                      onDoubleTap: () {},
+                    ),
                   ),
                 ),
               ),
@@ -5913,24 +6057,6 @@ class _StoryboardTrackRow extends KeptPiece {
   }
 }
 
-/// The cut of [entries] — a track's, in order — covering track-global
-/// [frame], or null in a gap / past the end: the same answer
-/// [TrackFrameAxis.cutBlockAt] gives the shared snap rule. The V row's cuts
-/// and the conte row's panels are both found by it.
-StoryboardTimelineLayoutEntry? _cutEntryAt(
-  List<StoryboardTimelineLayoutEntry> entries,
-  int frame,
-) {
-  for (final entry in entries) {
-    if (frame < entry.startFrame) {
-      return null;
-    }
-    if (frame < entry.endFrame) {
-      return entry;
-    }
-  }
-  return null;
-}
 
 // _StoryboardFrameLinesPainter is GONE (D8/D38 2026-08-18): it was a
 // drifted copy of TimelineBeatLinesPainter — pre-beatLine-split second

@@ -59,6 +59,12 @@ pub fn pipelines_found(_device: &wgpu::Device) -> Option<u64> {
     None
 }
 
+/// A buffer of `desc` by wgpu's own allocator, already apart: Metal makes
+/// each buffer of its own (wgpu-hal metal/device.rs, `newBufferWithLength`).
+pub fn buffer_apart(device: &wgpu::Device, desc: &wgpu::BufferDescriptor) -> Option<wgpu::Buffer> {
+    super::buffer_by_wgpu(device, desc)
+}
+
 const BYTES_PER_TEXEL: usize = 4;
 
 /// The CVPixelBuffer Flutter is handed, over the IOSurface the texture

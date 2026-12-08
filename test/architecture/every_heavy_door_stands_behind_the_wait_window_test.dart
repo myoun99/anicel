@@ -58,7 +58,7 @@ void main() {
         'void Function() _behindTheWaitWindow(', named: true),
     ('lib/src/ui/timeline/toolbar_panel_context.dart',
         'void pasteLinkedFrame()', named: false),
-    ('lib/src/ui/timeline/timeline_bar_menus.dart',
+    ('lib/src/ui/timeline/colour_edit_rows.dart',
         'void _behindTheWaitWindow(', named: true),
   ]) {
     test('$head — ${path.split('/').last} — behind the window', () {
@@ -101,7 +101,7 @@ void main() {
 
   test('every row of the colour edit list runs through the window — the '
       'overwrite verbs\' and the pixel board\'s', () {
-    final source = read('lib/src/ui/timeline/timeline_bar_menus.dart');
+    final source = read('lib/src/ui/timeline/colour_edit_rows.dart');
     expect(
       RegExp(r'onSelected: \(\) => _behindTheWaitWindow\(').allMatches(source),
       hasLength(2),

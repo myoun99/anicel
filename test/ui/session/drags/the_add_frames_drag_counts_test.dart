@@ -18,7 +18,7 @@ import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart';
 /// and the commit agree about which drawing is which.
 void main() {
   Frame frame(String id) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const [], name: id);
+      Frame(id: FrameId(id), duration: 1, name: id);
 
   Layer row({int blocks = 2}) => Layer(
     id: const LayerId('l'),

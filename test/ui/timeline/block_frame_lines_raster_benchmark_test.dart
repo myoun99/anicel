@@ -57,7 +57,7 @@ void main() {
     for (var i = 0; at < frames; i += 1) {
       final length = lengths[i % lengths.length];
       final id = FrameId('c$i');
-      cels.add(Frame(id: id, duration: 1, strokes: const []));
+      cels.add(Frame(id: id, duration: 1));
       timeline[at] = TimelineExposure.drawing(id, length: length);
       at += length;
     }

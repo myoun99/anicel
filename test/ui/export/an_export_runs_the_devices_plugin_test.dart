@@ -97,7 +97,7 @@ void main() {
                     id: cel,
                     name: 'cel',
                     frames: [
-                      Frame(id: drawing, duration: frames, strokes: []),
+                      Frame(id: drawing, duration: frames),
                     ],
                     timeline: {
                       0: TimelineExposure.drawing(drawing, length: frames),

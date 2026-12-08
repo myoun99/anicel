@@ -156,7 +156,6 @@ ImageLayerImportPlan planStillImageLayer({
       Frame(
         id: frameId,
         duration: clampedDuration,
-        strokes: const [],
         filePicture: reference == null ? null : picture,
       ),
     ],
@@ -325,7 +324,6 @@ SequenceLayerImportPlan planSequenceLayer({
       Frame(
         id: frameId,
         duration: 1,
-        strokes: const [],
         name: frameNames?[i],
         filePicture: reference == null ? null : firstPicture + sourceIndex,
       ),
@@ -403,7 +401,7 @@ Layer planMovieReferenceLayer({
   return Layer(
     id: layerId,
     name: displayName,
-    frames: [Frame(id: frameId, duration: 1, strokes: const [])],
+    frames: [Frame(id: frameId, duration: 1)],
     timeline: SplayTreeMap<int, TimelineExposure>()
       ..[0] = TimelineExposure.drawing(frameId, length: length),
     mediaReference: reference,

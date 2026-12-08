@@ -19,13 +19,19 @@ void main() {
     test('🚨two ids of different types never match, however equal their '
         'strings — a LayerId is not a FrameId that happens to read the '
         'same', () {
-      expect(const FrameId('a') == const LayerId('a'), isFalse);
+      const Object drawing = FrameId('a');
+      const Object row = LayerId('a');
+      expect(drawing == row, isFalse);
+      expect(row == drawing, isFalse);
       expect(const FrameId('a'), const FrameId('a'));
       expect(const FrameId('a'), isNot(const FrameId('b')));
     });
 
-    test('it is a StringId, and prints as its bare value', () {
-      expect(const FrameId('a'), isA<StringId>());
+    test('a row id is a StringId; a drawing id is its bare spelling at run '
+        'time — nothing around it (↩️a StringId till 12-03) — and both print '
+        'as their value', () {
+      expect(const LayerId('l1'), isA<StringId>());
+      expect(const FrameId('a') as Object, isA<String>());
       expect(const FrameId('a').toString(), 'a');
       expect('${const LayerId('l1')}', 'l1');
     });

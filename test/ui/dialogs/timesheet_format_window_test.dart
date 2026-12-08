@@ -9,7 +9,7 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 import 'package:anicel/src/ui/widgets/pill_strip.dart';
 
-import '../../helpers/app_icon_button_probe.dart';
+import '../../helpers/the_sheet_paper_list.dart';
 import '../../helpers/ime_draft.dart';
 
 const _bar = ValueKey<String>('timesheet-format-stretch-line-action');
@@ -77,16 +77,7 @@ Future<void> _press(WidgetTester tester, ValueKey<String> key) async {
 Pill _pill(WidgetTester tester, ValueKey<String> key) =>
     tester.widget<Pill>(find.byKey(key));
 
-/// What the pill under [key] says when the pointer rests on it — null
-/// where it says nothing.
-String? _tooltip(WidgetTester tester, ValueKey<String> key) => switch (find
-    .ancestor(of: find.byKey(key), matching: find.anyTooltip)
-    .evaluate()
-    .toList()) {
-  [] => null,
-  [final tip] => tooltipOf(tip.widget),
-  _ => fail('more than one tooltip round $key'),
-};
+
 
 ValueKey<String> _box(TimesheetHeaderField field) =>
     ValueKey<String>('timesheet-format-visible-${field.name}');
@@ -379,10 +370,59 @@ void main() {
   });
 
   group('the paper', () {
-    ValueKey<String> paper(TimesheetSheetKind kind) =>
-        ValueKey<String>('timesheet-format-paper-${kind.jsonValue}');
     const three = TimesheetSheetKind.threeSeconds;
     const six = TimesheetSheetKind.sixSeconds;
+
+    // 🗣️F-647 ② (유저 2026-12-04): 「시트 길이랑 뷰어용지랑 다른항목인데,
+    // 애초에 서식을 고른다는거에서 같은 항목이니 … 리스트팝오버로 뜨도록.
+    // 우리앱은 Anicel 3초 Anicel 6초 이런식?」.
+    testWidgets('🎯the papers are one list — ours by the app\'s name, then '
+        'the XDTS Viewer\'s — and its button names the one the sheet prints '
+        'on', (tester) async {
+      await _openWindow(
+        tester,
+        TimesheetInfo.empty,
+        (_) {},
+        sheet: (
+          kind: six,
+          celColumns: 3,
+          fps: 24,
+          words: 'c1',
+          fixedText: null,
+        ),
+      );
+      for (final kind in TimesheetSheetKind.values) {
+        expect(
+          find.byKey(
+            ValueKey<String>('timesheet-format-paper-${kind.jsonValue}'),
+          ),
+          findsNothing,
+          reason: 'no pill of its own: $kind is a row of the list',
+        );
+      }
+      expect(
+        [
+          for (final row in flyoutRowsOf(
+            sheetPaperList(tester).entriesBuilder(),
+          ))
+            row.label,
+        ],
+        // 🗣️F-647-Q1: each beside its paper and dpi — the viewer's on its
+        // own format, ours on the timesheet's A3.
+        [
+          'Anicel 3 sec (A3 150dpi)',
+          'Anicel 6 sec (A3 150dpi)',
+          'A3 6 sec (A3 150dpi)',
+          'B4 3 sec (B4 150dpi)',
+          'B4 6 sec (B4 150dpi)',
+          'Ponoc 6 sec (B4 150dpi)',
+        ],
+      );
+      expect(sheetPaperList(tester).label, 'Anicel 6 sec (A3 150dpi)');
+
+      await pickSheetPaper(tester, three);
+      expect(sheetPaperList(tester).label, 'Anicel 3 sec (A3 150dpi)');
+    });
 
     testWidgets('both offered while the 6-second strip holds the cut\'s cel '
         'columns; the one picked goes out with the save', (tester) async {
@@ -400,19 +440,19 @@ void main() {
         ),
         onFormat: (saved) => format = saved,
       );
-      expect(_pill(tester, paper(six)).selected, isTrue);
-      expect(_pill(tester, paper(three)).selected, isFalse);
+      expect(sheetPaperRow(tester, six).selected, isTrue);
+      expect(sheetPaperRow(tester, three).selected, isFalse);
 
-      await _press(tester, paper(three));
-      expect(_pill(tester, paper(three)).selected, isTrue);
-      expect(_pill(tester, paper(six)).selected, isFalse);
+      await pickSheetPaper(tester, three);
+      expect(sheetPaperRow(tester, three).selected, isTrue);
+      expect(sheetPaperRow(tester, six).selected, isFalse);
       await _press(tester, _save);
       expect(format!.kind, three);
     });
 
     testWidgets('a cut whose cel columns outgrow the 6-second strip prints on '
-        'the 3-second sheet — 6초 keeps its place, takes no tap and says '
-        'why (I-162-Q3)', (tester) async {
+        'the 3-second sheet — 6초 keeps its row, off, and says why '
+        '(I-162-Q3)', (tester) async {
       TimesheetFormat? format;
       await _openWindow(
         tester,
@@ -427,17 +467,17 @@ void main() {
         ),
         onFormat: (saved) => format = saved,
       );
-      expect(_pill(tester, paper(three)).selected, isTrue);
-      expect(_pill(tester, paper(six)).selected, isFalse);
-      expect(_pill(tester, paper(six)).onTap, isNull);
-      expect(_pill(tester, paper(three)).onTap, isNotNull);
+      expect(sheetPaperRow(tester, three).selected, isTrue);
+      expect(sheetPaperRow(tester, six).selected, isFalse);
+      expect(sheetPaperRow(tester, six).enabled, isFalse);
+      expect(sheetPaperRow(tester, three).enabled, isTrue);
       expect(
-        _tooltip(tester, paper(six)),
+        sheetPaperRow(tester, six).warning,
         'A 6 sec block holds 8 columns — this cut has 9',
       );
       for (final kind in TimesheetSheetKind.values) {
         if (kind != six) {
-          expect(_tooltip(tester, paper(kind)), isNull, reason: '$kind');
+          expect(sheetPaperRow(tester, kind).warning, isNull, reason: '$kind');
         }
       }
 
@@ -449,8 +489,8 @@ void main() {
       );
     });
 
-    testWidgets('in the gap there is no cut to set: both keep their place '
-        'and take no tap', (tester) async {
+    testWidgets('in the gap there is no cut to set: the list keeps its place '
+        'and does not open', (tester) async {
       TimesheetFormat? format;
       await _openWindow(
         tester,
@@ -458,10 +498,9 @@ void main() {
         (_) {},
         onFormat: (saved) => format = saved,
       );
+      expect(sheetPaperList(tester).enabled, isFalse);
       for (final kind in TimesheetSheetKind.values) {
-        expect(find.byKey(paper(kind)), findsOneWidget);
-        expect(_pill(tester, paper(kind)).onTap, isNull);
-        expect(_tooltip(tester, paper(kind)), isNull, reason: '$kind');
+        expect(sheetPaperRow(tester, kind).warning, isNull, reason: '$kind');
       }
 
       await _press(tester, _save);
@@ -476,9 +515,9 @@ void main() {
       TimesheetSheetKind.xdtsPonocSixSeconds,
     ];
 
-    testWidgets('the XDTS Viewer\'s sheets stand in a strip of their own, '
-        'however many cel columns the cut carries — one lit with ours, and '
-        'the one picked goes out with the save', (tester) async {
+    testWidgets('the XDTS Viewer\'s sheets stand in the same list, however '
+        'many cel columns the cut carries — one marked with ours, and the '
+        'one picked goes out with the save', (tester) async {
       TimesheetFormat? format;
       await _openWindow(
         tester,
@@ -494,16 +533,16 @@ void main() {
         onFormat: (saved) => format = saved,
       );
       for (final kind in xdts) {
-        expect(_pill(tester, paper(kind)).onTap, isNotNull, reason: '$kind');
-        expect(_pill(tester, paper(kind)).selected, isFalse, reason: '$kind');
-        expect(_tooltip(tester, paper(kind)), isNull, reason: '$kind');
+        expect(sheetPaperRow(tester, kind).enabled, isTrue, reason: '$kind');
+        expect(sheetPaperRow(tester, kind).selected, isFalse, reason: '$kind');
+        expect(sheetPaperRow(tester, kind).warning, isNull, reason: '$kind');
       }
-      expect(_pill(tester, paper(three)).selected, isTrue);
+      expect(sheetPaperRow(tester, three).selected, isTrue);
 
-      await _press(tester, paper(TimesheetSheetKind.xdtsB4SixSeconds));
+      await pickSheetPaper(tester, TimesheetSheetKind.xdtsB4SixSeconds);
       for (final kind in TimesheetSheetKind.values) {
         expect(
-          _pill(tester, paper(kind)).selected,
+          sheetPaperRow(tester, kind).selected,
           kind == TimesheetSheetKind.xdtsB4SixSeconds,
           reason: '$kind',
         );
@@ -513,8 +552,8 @@ void main() {
     });
 
     testWidgets('off the viewer\'s 24 a second the XDTS sheets keep their '
-        'place, take no tap and say why, and a cut that chose one prints on '
-        'the 6-second sheet (I-162-Q3)', (tester) async {
+        'rows, off, and say why, and a cut that chose one prints on the '
+        '6-second sheet (I-162-Q3)', (tester) async {
       TimesheetFormat? format;
       await _openWindow(
         tester,
@@ -530,18 +569,17 @@ void main() {
         onFormat: (saved) => format = saved,
       );
       for (final kind in xdts) {
-        expect(find.byKey(paper(kind)), findsOneWidget);
-        expect(_pill(tester, paper(kind)).onTap, isNull, reason: '$kind');
-        expect(_pill(tester, paper(kind)).selected, isFalse, reason: '$kind');
+        expect(sheetPaperRow(tester, kind).enabled, isFalse, reason: '$kind');
+        expect(sheetPaperRow(tester, kind).selected, isFalse, reason: '$kind');
         expect(
-          _tooltip(tester, paper(kind)),
+          sheetPaperRow(tester, kind).warning,
           'The XDTS Viewer counts 24 frames a second — 24 fps projects only',
           reason: '$kind',
         );
       }
-      expect(_pill(tester, paper(six)).selected, isTrue);
-      expect(_tooltip(tester, paper(six)), isNull);
-      expect(_tooltip(tester, paper(three)), isNull);
+      expect(sheetPaperRow(tester, six).selected, isTrue);
+      expect(sheetPaperRow(tester, six).warning, isNull);
+      expect(sheetPaperRow(tester, three).warning, isNull);
 
       await _press(tester, _save);
       expect(

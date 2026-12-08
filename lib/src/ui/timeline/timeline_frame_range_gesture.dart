@@ -7,6 +7,8 @@ import '../input/eager_pan_gesture_recognizer.dart';
 import '../input/shift_press.dart' show aPressHoldsShift;
 import '../debug/input_inspector.dart' show InputInspector;
 import '../widgets/instant_tap_region.dart' show InstantTapRegion;
+import '../widgets/press_menu_region.dart';
+import 'press_menu_scope.dart';
 import '../widgets/named.dart';
 
 import '../../models/key_range_shift.dart' show FrameStretch;
@@ -373,9 +375,6 @@ class TimelineFrameRangeGestureLayer extends StatefulWidget {
 class _TimelineFrameRangeGestureLayerState
     extends State<TimelineFrameRangeGestureLayer>
     with _RangeDragFirstStep {
-  _RangeDragMode _mode = _RangeDragMode.none;
-  int _anchorIndex = 0;
-
   /// Whether this press already dropped the range on its DOWN (R5 #12), so
   /// the release below does not say the same thing a second time.
   bool _clearedOnDown = false;
@@ -389,11 +388,6 @@ class _TimelineFrameRangeGestureLayerState
   /// address, whatever the row stands for by then — the grip is handed back
   /// where it was taken.
   late TimelineRowAddress _dragRow = widget.row;
-
-  /// The row a SELECT's span runs from: the one it was pressed on, or a
-  /// Shift press's — the row the surface stands on
-  /// ([TimelineRangeGestureCallbacks.shiftFrom]).
-  late TimelineRowAddress _selectFrom = widget.row;
 
   @override
   int _frameAt(Offset localPosition) => widget.geometry.value.cellAt(
@@ -446,10 +440,7 @@ class _TimelineFrameRangeGestureLayerState
       widget.callbacks.onGripTaken?.call(row);
       return;
     }
-    _mode = _RangeDragMode.select;
-    _anchorIndex = frame;
-    _selectFrom = row;
-    _beginSelectSteps(localPosition);
+    _beginSelect(frame, row, localPosition);
     // A SELECT holds its row too: the cross-axis auto-pan can slide the
     // window past the anchor, and an unpinned anchor's recognizer would
     // dispose and freeze the drag mid-sweep. Its band waits for its first
@@ -462,21 +453,18 @@ class _TimelineFrameRangeGestureLayerState
   bool _takesShift(PointerDeviceKind kind) =>
       widget.callbacks.shiftFrom != null && aPressHoldsShift(kind);
 
-  /// A Shift press's SELECT (🗣️I-182), held into a drag: from where the
-  /// surface stands to the cell under [localPosition] on [row], shown at
-  /// once and swept on from there. Its press already made the selection, so
-  /// it is no tap ([_dragStepped]). With nowhere stood, nobody's.
+  /// A Shift press's SELECT held into a drag ([_beginShiftSelectSteps]),
+  /// to the cell under [localPosition] on [row]: shown at once and swept on
+  /// from there.
   void _beginShiftSelect(TimelineRowAddress row, Offset localPosition) {
-    _dragStepped = true;
-    final from = widget.callbacks.shiftFrom!();
+    final from = _beginShiftSelectSteps(
+      widget.callbacks.shiftFrom!,
+      localPosition,
+    );
     if (from == null) {
       return;
     }
     _dragRow = row;
-    _mode = _RangeDragMode.select;
-    _anchorIndex = from.frame;
-    _selectFrom = from.row;
-    _beginSelectSteps(localPosition);
     widget.callbacks.onGripTaken?.call(row);
     _shiftSelect(row, from, localPosition);
   }
@@ -503,103 +491,42 @@ class _TimelineFrameRangeGestureLayerState
     from: from.row,
   );
 
-  /// The pointer's cross-axis offset from THIS row's top (Excel cross-row
-  /// select): it may run past the row's own bounds during the pan, which
-  /// is the whole point — a negative value is above this row.
-  ///
-  /// Raw pixels, not a row count: dividing by this row's height would
-  /// assume every other row matches it (R9 #25).
-  double _crossOffsetAt(Offset localPosition) {
-    return partAcross(widget.axis, localPosition);
-  }
-
-  void _updateDrag(DragUpdateDetails details) {
-    if (_mode == _RangeDragMode.none) {
-      return;
-    }
-    // D42: reaching a viewport edge auto-pans on BOTH axes — the row
-    // drag's own convention (per pointer move, no timer), landed on the
-    // one row-level gesture all four surfaces share. What was scrolled
-    // joins the travel below, or the drag freezes the moment the view
-    // starts moving under the pointer.
-    _scrolledMain += edgeAutoPanApply(
-      context: context,
-      globalPosition: details.globalPosition,
-      axis: widget.axis,
-    );
-    final appliedCross = edgeAutoPanApply(
-      context: context,
-      globalPosition: details.globalPosition,
-      axis: flipAxis(widget.axis),
-    );
-    _scrolledCross += appliedCross;
-    switch (_mode) {
-      case _RangeDragMode.none:
-        return;
-      case _RangeDragMode.select:
-        final local =
-            details.localPosition +
-            offsetAlong(
-              widget.axis,
-              along: _scrolledMain,
-              across: _scrolledCross,
-            );
-        final head = _frameAt(local);
-        final cross = _crossOffsetAt(local);
-        if (!_selectHeadStepped(
-          _anchorIndex,
-          head,
-          cross,
-          details.localPosition,
-        )) {
-          return;
-        }
-        widget.callbacks.onSelectUpdate(
-          _dragRow,
-          _anchorIndex,
-          head,
-          cross,
-          from: _selectFrom,
-        );
-      case _RangeDragMode.move:
-        _moveStep(
-          details,
-          acrossRows: true,
-          onStep: widget.callbacks.onMoveUpdate,
-        );
-    }
-  }
+  void _updateDrag(DragUpdateDetails details) => _stepTheDrag(
+    context,
+    details,
+    select: (head, cross) => widget.callbacks.onSelectUpdate(
+      _dragRow,
+      _anchorIndex,
+      head,
+      cross,
+      from: _selectFrom,
+    ),
+    move: () => _moveStep(
+      details,
+      acrossRows: true,
+      onStep: widget.callbacks.onMoveUpdate,
+    ),
+  );
 
   void _endDrag() => _finishDrag(widget.callbacks.onMoveEnd);
 
-  /// ⛔END AND CANCEL DIFFER BY ONE CALLBACK. Both clear the mode first —
-  /// the rebuild below must not see a mode the drag has left — and both
-  /// hand the grip back.
-  void _finishDrag(VoidCallback onMoveFinished) {
-    final mode = _mode;
-    _mode = _RangeDragMode.none;
-    _dragStepped = false;
-    reportRangeDragFinished(
-      dragging: mode != _RangeDragMode.none,
-      moving: mode == _RangeDragMode.move,
-      onMoveFinished: () {
-        setState(() {});
-        onMoveFinished();
-      },
-      releaseGrip: () => widget.callbacks.onGripReleased?.call(_dragRow),
-    );
-  }
+  /// The rebuild the move's end asks for comes before its word to the
+  /// session.
+  void _finishDrag(VoidCallback onMoveFinished) => _finishTheDrag(
+    onMoveFinished: () {
+      setState(() {});
+      onMoveFinished();
+    },
+    releaseGrip: () => widget.callbacks.onGripReleased?.call(_dragRow),
+  );
 
   void _cancelDrag() => _finishDrag(widget.callbacks.onMoveCancel);
 
   @override
   void dispose() {
-    // Retired by the shared law — see [retireRangeDragOnUnmount].
     final callbacks = widget.callbacks;
     final row = _dragRow;
-    retireRangeDragOnUnmount(
-      dragging: _mode != _RangeDragMode.none,
-      moving: _mode == _RangeDragMode.move,
+    _retireTheDrag(
       onMoveEnd: callbacks.onMoveEnd,
       releaseGrip: () => callbacks.onGripReleased?.call(row),
     );
@@ -984,9 +911,6 @@ class TimelineLaneRangeGestureLayer extends StatefulWidget {
 class _TimelineLaneRangeGestureLayerState
     extends State<TimelineLaneRangeGestureLayer>
     with _RangeDragFirstStep {
-  _RangeDragMode _mode = _RangeDragMode.none;
-  int _anchorIndex = 0;
-
   /// The BAND whose move the drag in flight is ([_startDrag]) — null while
   /// it is this lane selection's own, or no move.
   TimelineRangeGestureCallbacks? _bandMoving;
@@ -1013,10 +937,6 @@ class _TimelineLaneRangeGestureLayerState
   /// vocabulary.
   TimelineRowAddress get _rowAddress =>
       LaneRowAddress(widget.layer.id, widget.laneId);
-
-  /// The row a SELECT's span runs from: this lane, or a Shift press's — the
-  /// row the surface stands on ([TimelineLaneRangeCallbacks.shiftFrom]).
-  late TimelineRowAddress _selectFrom = _rowAddress;
 
   @override
   bool _pressedInSelection(int frame) =>
@@ -1078,10 +998,7 @@ class _TimelineLaneRangeGestureLayerState
       widget.callbacks.onGripTaken?.call(_rowAddress);
       return;
     }
-    _mode = _RangeDragMode.select;
-    _anchorIndex = frame;
-    _selectFrom = _rowAddress;
-    _beginSelectSteps(localPosition);
+    _beginSelect(frame, _rowAddress, localPosition);
     widget.callbacks.onGripTaken?.call(_rowAddress);
   }
 
@@ -1090,20 +1007,17 @@ class _TimelineLaneRangeGestureLayerState
   bool _takesShift(PointerDeviceKind kind) =>
       widget.callbacks.shiftFrom != null && aPressHoldsShift(kind);
 
-  /// A Shift press's SELECT held into a drag, as the cells layer begins
-  /// one: from where the surface stands to the cell under [localPosition],
-  /// shown at once and swept on from there — no tap, and nobody's with
-  /// nowhere stood. It never moves, inside the band or the lane selection.
+  /// A Shift press's SELECT held into a drag ([_beginShiftSelectSteps]),
+  /// to the cell under [localPosition]: shown at once and swept on from
+  /// there. It never moves, inside the band or the lane selection.
   void _beginShiftSelect(Offset localPosition) {
-    _dragStepped = true;
-    final from = widget.callbacks.shiftFrom!();
+    final from = _beginShiftSelectSteps(
+      widget.callbacks.shiftFrom!,
+      localPosition,
+    );
     if (from == null) {
       return;
     }
-    _mode = _RangeDragMode.select;
-    _anchorIndex = from.frame;
-    _selectFrom = from.row;
-    _beginSelectSteps(localPosition);
     widget.callbacks.onGripTaken?.call(_rowAddress);
     _shiftSelect(from, localPosition);
   }
@@ -1127,85 +1041,35 @@ class _TimelineLaneRangeGestureLayerState
         from: from.row,
       );
 
-  /// The pointer's cross-axis offset from THIS lane row's top (R26 #3
-  /// cross-row select): raw pixels, not a row count — dividing by this
-  /// row's height would assume every other row matches it (R9 #25, and
-  /// the storyboard rail is exactly where that fails).
-  double _crossOffsetAt(Offset localPosition) {
-    return partAcross(widget.axis, localPosition);
-  }
-
-  void _updateDrag(DragUpdateDetails details) {
-    if (_mode == _RangeDragMode.none) {
-      return;
-    }
-    // D42: the same edge auto-pan fold as the cells layer — the lane
-    // family closes the matrix.
-    _scrolledMain += edgeAutoPanApply(
-      context: context,
-      globalPosition: details.globalPosition,
-      axis: widget.axis,
-    );
-    _scrolledCross += edgeAutoPanApply(
-      context: context,
-      globalPosition: details.globalPosition,
-      axis: flipAxis(widget.axis),
-    );
-    switch (_mode) {
-      case _RangeDragMode.none:
-        return;
-      case _RangeDragMode.select:
-        final local =
-            details.localPosition +
-            offsetAlong(
-              widget.axis,
-              along: _scrolledMain,
-              across: _scrolledCross,
-            );
-        final head = _frameAt(local);
-        final cross = _crossOffsetAt(local);
-        if (!_selectHeadStepped(
-          _anchorIndex,
-          head,
-          cross,
-          details.localPosition,
-        )) {
-          return;
-        }
-        widget.callbacks.onSelectUpdate(
-          widget.layer.id,
-          widget.laneId,
-          _anchorIndex,
-          head,
-          cross,
-          from: _selectFrom,
-        );
-      case _RangeDragMode.move:
-        final band = _bandMoving;
-        _moveStep(
-          details,
-          acrossRows: band != null,
-          onStep: (frames, rows) => band == null
-              ? widget.callbacks.onMoveUpdate(frames)
-              : band.onMoveUpdate(frames, rows),
-        );
-    }
-  }
+  void _updateDrag(DragUpdateDetails details) => _stepTheDrag(
+    context,
+    details,
+    select: (head, cross) => widget.callbacks.onSelectUpdate(
+      widget.layer.id,
+      widget.laneId,
+      _anchorIndex,
+      head,
+      cross,
+      from: _selectFrom,
+    ),
+    move: () {
+      final band = _bandMoving;
+      _moveStep(
+        details,
+        acrossRows: band != null,
+        onStep: (frames, rows) => band == null
+            ? widget.callbacks.onMoveUpdate(frames)
+            : band.onMoveUpdate(frames, rows),
+      );
+    },
+  );
 
   void _endDrag() =>
       _finishDrag(_bandMoving?.onMoveEnd ?? widget.callbacks.onMoveEnd);
 
-  /// ⛔END AND CANCEL DIFFER BY ONE CALLBACK. Both clear the mode first —
-  /// a listener that rebuilds must not see a mode the drag has left — and
-  /// both hand the grip back.
   void _finishDrag(VoidCallback onMoveFinished) {
-    final mode = _mode;
-    _mode = _RangeDragMode.none;
     _bandMoving = null;
-    _dragStepped = false;
-    reportRangeDragFinished(
-      dragging: mode != _RangeDragMode.none,
-      moving: mode == _RangeDragMode.move,
+    _finishTheDrag(
       onMoveFinished: onMoveFinished,
       releaseGrip: () => widget.callbacks.onGripReleased?.call(_rowAddress),
     );
@@ -1216,12 +1080,9 @@ class _TimelineLaneRangeGestureLayerState
 
   @override
   void dispose() {
-    // Retired by the shared law — see [retireRangeDragOnUnmount].
     final callbacks = widget.callbacks;
     final row = _rowAddress;
-    retireRangeDragOnUnmount(
-      dragging: _mode != _RangeDragMode.none,
-      moving: _mode == _RangeDragMode.move,
+    _retireTheDrag(
       onMoveEnd: _bandMoving?.onMoveEnd ?? callbacks.onMoveEnd,
       releaseGrip: () => callbacks.onGripReleased?.call(row),
     );
@@ -1246,76 +1107,91 @@ class _TimelineLaneRangeGestureLayerState
       // still the session's one question (`standOnRow`'s T10 guard), so a
       // press inside the lane selection stands without wiping the move it
       // is starting.
-      child: InstantTapRegion(
-        behavior: HitTestBehavior.translucent,
-        pressSeeksFor: AppInput.timelineCellPressSeeks,
-        // The frame block's activation law, RECORD half: which cell of THIS
-        // lane the press hit — the recogniser reports only the second tap.
-        onPressDown: timelineCellDoubleTapRecord(
-          row: _rowAddress,
-          cells: _cells,
-        ),
-        onTap: (localPosition) => widget.callbacks.onTapAt(
-          widget.layer.id,
-          widget.laneId,
-          _frameAt(localPosition),
-        ),
-        // 🗣️I-182: a SHIFT press selects from where the surface stands, in
-        // place of the pick, and its release clears nothing.
-        onShiftTap: widget.callbacks.shiftFrom == null ? null : _shiftPress,
-        // H18's clear (below) rides the cells' own release rule now —
-        // [InstantTapRegion.onSettledTap], exactly as
-        // `timelineRowCellsPaintArea` mounts it — so the double tap can sit
-        // where the tap-up did.
-        //
-        // 🗣️유저 2026-08-12: 「선택된 내 물건 클릭해도 사라지도록」 — and a
-        // band that holds this lane is clicked by a click on it: its clear
-        // goes with the lane selection's, as the cells' tap clears it.
-        // ↩️The lane cleared its own selection alone, so a click inside a
-        // band over a row and its lanes left the band standing (🧪10-25).
-        onSettledTap: (_) {
-          widget.callbacks.band?.onTapClear(_rowAddress);
-          widget.callbacks.onTapClear();
-        },
-        // 🚨H18 (유저 2026-08-22): 「**fx헤더,멤버행의 선택범위 규칙이 다름.**
-        // 일반 프레임셀은 클릭한다고 선택범위 작동 안하는데 fx헤더,멤버행은
-        // 클릭한다고 선택범위 작동하는거같음. **또 몇번째인지 모를정도의 통일
-        // 안한흔적**」
-        //
-        // ⛔THE CELLS FAMILY HAD THIS RULE AND THIS ONE DID NOT. Both layers
-        // published the ANCHOR span the moment the eager pan started, and
-        // the cells layer cleared it on the RELEASE when the press turned
-        // out to be a tap (`TimelineFrameRangeCallbacks.onTapClear`, T10:
-        // 「클릭하고 떼면 뭐든 비우게」). The lane band never got that half,
-        // so every click left a one-cell band behind: the same gesture, two
-        // grammars, decided by whether you happened to press an fx row.
-        // (F-316: neither shows a band before its first step now —
-        // [_selectHeadStepped].)
-        //
-        // A real drag never settles into a tap, so select drags are
-        // untouched; a press INSIDE the selection is the MOVE's (see
-        // `_startDrag`), and its tap clears here exactly as the cells' does.
-        child: GestureDetector(
+      // I-188: held or right-clicked, the frame's press menu — after the
+      // tap's own pick, so it stands where a tap would.
+      child: PressMenuRegion(
+        onMenu: (menuContext, held) =>
+            PressMenuScope.maybeOf(menuContext)?.frame(
+              menuContext,
+              held,
+              pick: () => widget.callbacks.onTapAt(
+                widget.layer.id,
+                widget.laneId,
+                _frameAt(held.at),
+              ),
+            ) ??
+            false,
+        child: InstantTapRegion(
           behavior: HitTestBehavior.translucent,
-          // …and its ACTIVATION half, on the same gate.
-          onDoubleTapDown: activate == null
-              ? null
-              : timelineCellDoubleTapActivation(
-                  row: _rowAddress,
-                  cells: _cells,
-                  onActivate: (frame) =>
-                      activate(widget.layer.id, widget.laneId, frame),
-                ),
-          onDoubleTap: activate == null ? null : () {},
-          child: TimelineEditPan(
-            debugOwner: this,
-            firstStepAt: _firstStepAt,
-            draggedAStep: () => _dragStepped,
-            onStart: (details) =>
-                _startDrag(details.localPosition, kind: details.kind),
-            onUpdate: _updateDrag,
-            onEnd: _endDrag,
-            onCancel: _cancelDrag,
+          pressSeeksFor: AppInput.timelineCellPressSeeks,
+          // The frame block's activation law, RECORD half: which cell of THIS
+          // lane the press hit — the recogniser reports only the second tap.
+          onPressDown: timelineCellDoubleTapRecord(
+            row: _rowAddress,
+            cells: _cells,
+          ),
+          onTap: (localPosition) => widget.callbacks.onTapAt(
+            widget.layer.id,
+            widget.laneId,
+            _frameAt(localPosition),
+          ),
+          // 🗣️I-182: a SHIFT press selects from where the surface stands, in
+          // place of the pick, and its release clears nothing.
+          onShiftTap: widget.callbacks.shiftFrom == null ? null : _shiftPress,
+          // H18's clear (below) rides the cells' own release rule now —
+          // [InstantTapRegion.onSettledTap], exactly as
+          // `timelineRowCellsPaintArea` mounts it — so the double tap can sit
+          // where the tap-up did.
+          //
+          // 🗣️유저 2026-08-12: 「선택된 내 물건 클릭해도 사라지도록」 — and a
+          // band that holds this lane is clicked by a click on it: its clear
+          // goes with the lane selection's, as the cells' tap clears it.
+          // ↩️The lane cleared its own selection alone, so a click inside a
+          // band over a row and its lanes left the band standing (🧪10-25).
+          onSettledTap: (_) {
+            widget.callbacks.band?.onTapClear(_rowAddress);
+            widget.callbacks.onTapClear();
+          },
+          // 🚨H18 (유저 2026-08-22): 「**fx헤더,멤버행의 선택범위 규칙이 다름.**
+          // 일반 프레임셀은 클릭한다고 선택범위 작동 안하는데 fx헤더,멤버행은
+          // 클릭한다고 선택범위 작동하는거같음. **또 몇번째인지 모를정도의 통일
+          // 안한흔적**」
+          //
+          // ⛔THE CELLS FAMILY HAD THIS RULE AND THIS ONE DID NOT. Both layers
+          // published the ANCHOR span the moment the eager pan started, and
+          // the cells layer cleared it on the RELEASE when the press turned
+          // out to be a tap (`TimelineFrameRangeCallbacks.onTapClear`, T10:
+          // 「클릭하고 떼면 뭐든 비우게」). The lane band never got that half,
+          // so every click left a one-cell band behind: the same gesture, two
+          // grammars, decided by whether you happened to press an fx row.
+          // (F-316: neither shows a band before its first step now —
+          // [_selectHeadStepped].)
+          //
+          // A real drag never settles into a tap, so select drags are
+          // untouched; a press INSIDE the selection is the MOVE's (see
+          // `_startDrag`), and its tap clears here exactly as the cells' does.
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            // …and its ACTIVATION half, on the same gate.
+            onDoubleTapDown: activate == null
+                ? null
+                : timelineCellDoubleTapActivation(
+                    row: _rowAddress,
+                    cells: _cells,
+                    onActivate: (frame) =>
+                        activate(widget.layer.id, widget.laneId, frame),
+                  ),
+            onDoubleTap: activate == null ? null : () {},
+            child: TimelineEditPan(
+              debugOwner: this,
+              firstStepAt: _firstStepAt,
+              draggedAStep: () => _dragStepped,
+              onStart: (details) =>
+                  _startDrag(details.localPosition, kind: details.kind),
+              onUpdate: _updateDrag,
+              onEnd: _endDrag,
+              onCancel: _cancelDrag,
+            ),
           ),
         ),
       ),
@@ -1327,6 +1203,14 @@ class _TimelineLaneRangeGestureLayerState
 /// question both range layers ask, answered once (F-238). Each layer says
 /// where a press lands and how big its cells are; this says when the drag
 /// has begun.
+///
+/// And the drag's steps after it, its end and its retiring — the same
+/// algorithm both layers spelled out once each (card
+/// near-miss-copies-in-the-timeline-and-conte, 2026-12-04: `_updateDrag`
+/// 81%, `_beginShiftSelect` 91%, `_finishDrag` 78%, `dispose` 92% alike).
+/// What a layer keeps is whom it tells: a cells row speaks in row
+/// addresses, a lane row in its layer and lane, and a lane's band moves as
+/// a band of its own.
 mixin _RangeDragFirstStep {
   Axis get _dragAxis;
 
@@ -1353,6 +1237,133 @@ mixin _RangeDragFirstStep {
   int _frameAt(Offset localPosition);
 
   bool _pressedInSelection(int frame);
+
+  /// What the drag in flight is: a SELECT, a MOVE, or none between drags.
+  _RangeDragMode _mode = _RangeDragMode.none;
+
+  /// The frame a SELECT's span runs from.
+  int _anchorIndex = 0;
+
+  /// The row a SELECT's span runs from: the one it was pressed on, or a
+  /// Shift press's — the row the surface stands on
+  /// ([TimelineRangeGestureCallbacks.shiftFrom]).
+  late TimelineRowAddress _selectFrom;
+
+  /// The pointer's cross-axis offset from THIS row's top (Excel cross-row
+  /// select): it may run past the row's own bounds during the pan, which
+  /// is the whole point — a negative value is above this row.
+  ///
+  /// Raw pixels, not a row count: dividing by this row's height would
+  /// assume every other row matches it (R9 #25, and the storyboard rail is
+  /// exactly where that fails).
+  double _crossOffsetAt(Offset localPosition) =>
+      partAcross(_dragAxis, localPosition);
+
+  /// A SELECT pressed at [pressedAt], its span running from [frame] on
+  /// [row]. Its band waits for its first step ([_selectHeadStepped]).
+  void _beginSelect(int frame, TimelineRowAddress row, Offset pressedAt) {
+    _mode = _RangeDragMode.select;
+    _anchorIndex = frame;
+    _selectFrom = row;
+    _beginSelectSteps(pressedAt);
+  }
+
+  /// A Shift press's SELECT (🗣️I-182), held into a drag: from where the
+  /// surface stands ([shiftFrom]) — answered, or null with nowhere stood,
+  /// nobody's. Its press already made the selection, so it is no tap
+  /// ([_dragStepped]).
+  RangeShiftFrom? _beginShiftSelectSteps(
+    RangeShiftFrom? Function() shiftFrom,
+    Offset pressedAt,
+  ) {
+    _dragStepped = true;
+    final from = shiftFrom();
+    if (from != null) {
+      _beginSelect(from.frame, from.row, pressedAt);
+    }
+    return from;
+  }
+
+  /// A step of the drag in flight, [details] its pointer's. D42: reaching a
+  /// viewport edge auto-pans on BOTH axes — the row drag's own convention
+  /// (per pointer move, no timer) — and what was scrolled joins the travel,
+  /// or the drag freezes the moment the view starts moving under the
+  /// pointer. Then a SELECT's head, handed to [select] from its first step
+  /// on ([_selectHeadStepped]), or a MOVE's step, [move]'s.
+  void _stepTheDrag(
+    BuildContext context,
+    DragUpdateDetails details, {
+    required void Function(int head, double cross) select,
+    required VoidCallback move,
+  }) {
+    if (_mode == _RangeDragMode.none) {
+      return;
+    }
+    _scrolledMain += edgeAutoPanApply(
+      context: context,
+      update: details,
+      axis: _dragAxis,
+    );
+    _scrolledCross += edgeAutoPanApply(
+      context: context,
+      update: details,
+      axis: flipAxis(_dragAxis),
+    );
+    switch (_mode) {
+      case _RangeDragMode.none:
+        return;
+      case _RangeDragMode.select:
+        final local =
+            details.localPosition +
+            offsetAlong(
+              _dragAxis,
+              along: _scrolledMain,
+              across: _scrolledCross,
+            );
+        final head = _frameAt(local);
+        final cross = _crossOffsetAt(local);
+        if (_selectHeadStepped(
+          _anchorIndex,
+          head,
+          cross,
+          details.localPosition,
+        )) {
+          select(head, cross);
+        }
+      case _RangeDragMode.move:
+        move();
+    }
+  }
+
+  /// ⛔END AND CANCEL DIFFER BY ONE CALLBACK, [onMoveFinished]. Both leave
+  /// the mode first — a listener that rebuilds must not see a mode the drag
+  /// has left — and both hand the grip back ([releaseGrip]).
+  void _finishTheDrag({
+    required VoidCallback onMoveFinished,
+    required VoidCallback releaseGrip,
+  }) {
+    final mode = _mode;
+    _mode = _RangeDragMode.none;
+    _dragStepped = false;
+    reportRangeDragFinished(
+      dragging: mode != _RangeDragMode.none,
+      moving: mode == _RangeDragMode.move,
+      onMoveFinished: onMoveFinished,
+      releaseGrip: releaseGrip,
+    );
+  }
+
+  /// The layer unmounting mid-drag: the drag retired by the shared law
+  /// ([retireRangeDragOnUnmount]).
+  void _retireTheDrag({
+    required VoidCallback onMoveEnd,
+    required VoidCallback releaseGrip,
+  }) => retireRangeDragOnUnmount(
+    dragging: _mode != _RangeDragMode.none,
+    moving: _mode == _RangeDragMode.move,
+    onMoveEnd: onMoveEnd,
+    releaseGrip: releaseGrip,
+  );
 
   /// Whether the drag this layer is carrying has CHANGED anything: moved
   /// what it carries off its seat, or taken its head off the cell it was

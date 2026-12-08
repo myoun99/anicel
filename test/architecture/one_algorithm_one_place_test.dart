@@ -991,7 +991,7 @@ void main() {
   test(
     'clone candidates across bodies do not grow past the round\'s count',
     () {
-      final hits = cloneCandidates(cloneBodies('lib'), minTokens: 40);
+      final hits = cloneCandidates(_bodies, minTokens: 40);
       expect(
         hits.length,
         lessThanOrEqualTo(ceiling),
@@ -1006,6 +1006,256 @@ void main() {
         reason:
             'the ceiling is slack — lower it to ${hits.length} so the '
             'ratchet keeps its bite',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+
+  _nearMissCopiesHoldTheirCeiling();
+}
+
+/// Every body under `lib/` (`lib/dev/` excluded), parsed once for both
+/// ceilings: a top-level final is read the first time a test asks for it,
+/// and the parse is the longer half of either scan (15 s on the main PC).
+final _bodies = cloneBodies('lib');
+
+/// 🚨NEAR-MISS COPIES (Type-3) — the third layer of card
+/// copies-caught-the-professional-way (유저 12-04: 「따로구현이 몇번째인지
+/// 모르겠는데 사본래칫 작동하고있는거맞나」 → 「사본같은건 프로들방식대로
+/// 잡고」).
+///
+/// The ceiling above sees a copy only while one stretch of 40 tokens stays
+/// unbroken in both bodies. A body pasted and then changed every few lines
+/// — a name, a guard, a step added — leaves no such stretch and was never
+/// counted. This counts pairs of bodies, each 40+ tokens and carrying an
+/// algorithm, whose longest common subsequence of tokens is at least 70% of
+/// the longer one: NiCad's measure, on the run scan's bodies
+/// ([nearCloneCandidates]; its defaults are this reading, so
+/// `dart tool/refactor/near_clones.dart` with no flags prints the list this
+/// counts). Same discipline as above: a CANDIDATE, judged by reading; the
+/// count may not rise; a session that raises it names the pair here with
+/// what the reading found, and one that lowers it follows it down.
+/// ⛔No slack below the ceiling: with slack, a copy merged elsewhere would
+/// let a new paste in unseen.
+///
+/// 🔬The reading was chosen by measurement (2026-12-04, over `6f3f55be5`):
+///
+///     names folded, as the run scan reads      2654 at 70%   579 at 80%
+///     names kept                                474 at 70%   185 at 80%
+///     names kept, bodies carrying an algorithm  242 at 70%    80 at 80%
+///     (the last: 754 at 60%, 425 at 65%, 137 at 75%, 23 at 90%)
+///
+/// Folded names make every loop of one shape alike — no one can read a
+/// ledger of 2654. A pasted body keeps most of its names, and two bodies of
+/// one shape do not; a body with no control flow and fewer than three
+/// operators (a widget's argument list, a field reset list) is a shape, as
+/// the run scan already rules ([_carriesAnAlgorithm]).
+///
+/// 🔬Recall, on the tree of 12-01 (`cf836d1b2^`, 251 pairs): the two copy
+/// families merged since were both on the list —
+///   - the cut found by walking the current timeline's tracks by hand
+///     (`LayerController._findCutOrNull`, `TimelineController.
+///     _findCutOrNull`, `EditorSessionManager.activeCutOrNull`, the
+///     storyboard legend's `_legendLayers`: 82%, 78%, 74%, 71%), merged on
+///     12-03 by `62b799804`;
+///   - the frame grid stack's wash, norishiro line and end line, each
+///     riding a trim for itself (89%, 79%, 79%), merged on 12-03 by
+///     `6b331c631` — the run ceiling saw them only when the device grid
+///     made two of them a run (80 → 81).
+/// At 80% one pair of each family is listed; at 70% every member is.
+/// ⚠️Out of reach: copies that share a fact rather than a text. The pairs
+/// that opened the card are 25–26% alike; the first two layers count those
+/// (`a_session_state_is_read_through_its_owner_test`,
+/// `a_law_material_is_used_where_the_law_is_test`).
+///
+/// 🔬Precision, every tenth pair of the 242 from the tenth (17 read):
+///   - 7 one algorithm spelled twice — which clipboard a board takes,
+///     spelled in each verb (`cutRun`, `copyFrame`); a grip's drag summed,
+///     turned to frames and told on change (`_BlockEdgeGripState.
+///     _updateDrag`, `_TimelineRowEditChromeLayerState._updateGripDrag`);
+///     a seat's label row and its lanes, conte and SE (`_conteRowsFor`,
+///     `_seRowsFor`); a layer found by id by hand
+///     (`isSyncedAttachedLayerId`, `PixelVerbs._standingLayer`); the
+///     tracks walked to find where a layer lives (`Standing._homeOf`,
+///     `TrackSeDisplay.trackSeAnywhere`); the first free numbered name
+///     (`freeCustomId`, `nextFolderName`); a slider row spelled beside the
+///     table that builds the others (`_LetterRows._bar`,
+///     `_BoxRows._linePitch`);
+///   - 4 borderline — the law shared and the glue around it twice
+///     (`containRect`'s guard and size, a preview's and a commit's guard,
+///     a decoder's percent read with its own bounds, a rect turned into a
+///     record);
+///   - 6 a scaffold only (a typed buffer mapped, two searches, argument
+///     checks, a fold over entries).
+/// About the same in the 80%+ band (3 / 2 / 2 of 7) as below it
+/// (4 / 2 / 4 of 10): the threshold buys recall, so it sits at 70%.
+///
+/// 242 → 241 (2026-12-04, at this ceiling's own landing). 🔬
+/// `near_clones.dart` on the lane over master (`dfcc831ff`): one gone,
+/// none added —
+///
+///       lib/src/ui/timeline/timeline_frame_scrub.dart
+///         TimelineFrameScrub.dragTo
+///         TimelineFrameScrub.steppedBetween
+///
+/// not merged: `7625b73ad` (the edge pan goes only for an update whose
+/// hand moved) handed `dragTo` the drag's update instead of its position,
+/// and the body came to 39 tokens, under the 40 a body is measured from
+/// (71% alike still). A body that shrinks under the floor leaves the count
+/// as one that is shared does.
+///
+/// 241 → 237 (2026-12-04, near-miss-copies-in-the-timeline-and-conte ①).
+/// 🔬`near_clones.dart --top 1000` on the lane over master (`77304894d`):
+/// four gone, none added —
+///
+///       TrackFrameAxis.cutBlockAt          storyboard_panel _cutEntryAt
+///       TrackFrameAxis.ownerOf             TrackFrameAxis.cutBlockAt
+///       TrackFrameAxis.ownerOf             storyboard_panel _cutEntryAt
+///       resolvePlaybackPosition            resolveTrackStackPositions
+///
+/// merged: 「which cut is on this frame」 is one walk now
+/// (`entryLaying`, `StoryboardTimelineLayoutEntry.lays`) — the snap's cut
+/// blocks, the storyboard's V and conte rows, playback's position and its
+/// two seeks each walked the entries for it. `ownerOf` stays its own: a
+/// gap frame is the cut before's runway there, not nobody's.
+///
+/// 237 → 236 (same day, the same card's ③): one gone, none added —
+///
+///       Standing._homeOf                   TrackSeDisplay.trackSeAnywhere
+///
+/// `_homeOf` asks the project's one find of where a layer lives
+/// (`cutIdOfLayer`, `cutPositionOf`) instead of walking the tracks for it;
+/// `trackSeAnywhere` finds a track's own row, another question.
+///
+/// 236 → 231 (same day, the same card's twins). 🔬`near_clones.dart
+/// --top 1000` on the lane over master (`880c9c149`, again over
+/// `5befbcd48`): five gone, none added —
+///
+///       _TimelineFrameRangeGestureLayerState  _TimelineLaneRangeGesture-
+///         ._updateDrag · ._finishDrag · .dispose  LayerState, the same three
+///       _LayerTimelineGridState               _XSheetTimelineGridState
+///         .didUpdateWidget                      .didUpdateWidget
+///       _LayerTimelineGridState               _XSheetGridReveal
+///         ._handlePlaybackPage                  .handlePlaybackPage
+///
+/// merged: a range drag's step, its end and its retirement are the shared
+/// first step's (`_RangeDragFirstStep`) for the cell band and the lane
+/// band alike; and a grid's scroll to its cursor — a selection brought
+/// back, a playing playhead's page — is one `TimelineGridReveal` for the
+/// timeline and the x-sheet, asked of each one's own axes.
+///
+/// 231 → 229 (same day, the same card's ④). 🔬`near_clones.dart --top
+/// 1000` on the lane over master (`880c9c149`, again over `700d22751`):
+/// two gone, none added —
+///
+///       _StoryboardRailRows._conteRowsFor  _StoryboardRailRows._seRowsFor
+///       _StoryboardRailRows._followingCamera
+///                                          _StoryboardRailRows._onTheReaches
+///
+/// merged: a rail row's unit — its label, its lanes' labels under it while
+/// twirled open — is laid by one `_labelUnit` for the camera, a conte seat
+/// and an S slot; and a part of the rail that rebuilds with its piece of
+/// the drag in flight asks one `_asTheDragShows`.
+///
+/// 229 → 228 (same day, the same card's ④, the heads). 🔬`near_clones.dart
+/// --top 1000` on the lane over master (`880c9c149`, again over
+/// `b5f939ca7`): one gone, none added —
+///
+///       _StoryboardRowsAndLabels._cameraLabelOf
+///                                          _StoryboardRowsAndLabels._conteHead
+///
+/// merged: the eight verbs every rail head carries are handed as one
+/// (`_RailHeadVerbs`) to the transition row's, the camera row's, a conte
+/// row's and an S row's heads. `cameraLabelRow` and `transitionLabelRow`
+/// stay listed: both already ask the one `_keptSelectOnly`, and what is
+/// left alike is the call to it.
+///
+/// 228 → 208 (same day, card near-miss-copies-with-no-single-owner). 🔬
+/// `near_clones.dart --top 1000` on the lane over master (`880c9c149`, again
+/// over `201116d5b`): twenty gone, none added — lists and a map compared by
+/// a hand-written walk (`_same`, `_sameIds`, `_sameBlocks`, `_sameTimeline`
+/// onto `listsMatch` · `listEquals` · `mapEquals`: ten pairs, with the byte
+/// checks and the run pass they had looked like), a layer and a folder
+/// found by id by hand (`attachedBaseOf`, `folderById`,
+/// `PixelVerbs._standingLayer`, `isSyncedAttachedLayerId`, `ridesTheConte`,
+/// `cutGlobalStartFrameIn` onto `LayerStackQueries.byId` ·
+/// `Layer.frameById`: eight), the first free numbered name
+/// (`freeCustomId`, `nextFolderName` onto `firstUnusedName`), and the
+/// transports under a run (the export preview's and the media viewer's
+/// `_player` onto `MediaRun.transportBar`). The five pairs read as one
+/// algorithm with no third carry a ⛔SECOND comment where they stand.
+///
+/// 208 → 209 (same day, I-190-Q8 「타일마다 전부 따로」). 🔬`near_clones.dart
+/// --top 1000` on the lane over master (`500425a44`): one added, none
+/// gone —
+///
+///       ExportCelNaming.withPrefix  PerTile.withTile (72%)
+///
+/// read: one law — a map writes down only what differs from its default,
+/// so the default has one spelling — with the default the kind's own in
+/// the one and one value for every tile in the other. Two, so not merged
+/// (3의 규칙, CLAUDE.md 절대명령 1): each carries a ⛔SECOND comment where
+/// it stands, and a third writer of such a map merges the three.
+///
+/// 209 → 211 (2026-12-05, I-185 — a drawing's head mark, 「그림마다」).
+/// 🔬`near_clones.dart --top 400` on the lane over master (`2fa1ef895`):
+/// two added, none gone —
+///
+///       _withNoMarks  _spansOnTheirBlocks (85%)
+///       HeadRingOps.headRing  InbetweenMarkOps.inbetweenMark (73%)
+///
+/// read: the first is one walk — a field put down off a row's blocks and
+/// its drawings, the row itself where none held one — now that a row with
+/// no marks puts down its drawings' head marks too; the second writes a
+/// mark's box into the device pixels with mark 1 the grid's stadium ring,
+/// and the two part at mark 2 and at how round a stadium may go. Two each,
+/// so not merged (3의 규칙): each carries a ⛔SECOND comment where it
+/// stands.
+///
+/// 211 → 213 (2026-12-05, I-186 the block markers). 🔬`near_clones.dart
+/// --top 1000` on the lane over master (`7a0265e40`), the lane rebased on
+/// it: one gone, three added —
+///
+///       ExportCelNaming.withPrefix  PerTile.withTile                gone
+///       _TimelineMarks.toggleMarkForLayer
+///                                   _TimelineMarks.toggleMarkerForLayer
+///       FrameVerbs.canCreateDrawingAtCurrentFrame
+///                                   LayerMarks.markerCellAtCurrentFrame
+///       FrameVerbs.canRenameFrameAtCurrentFrame
+///                                   LayerMarks.markerCellAtCurrentFrame
+///
+/// merged: the third and fourth writers of a sparse map came — a block's
+/// dots and its markers — so the four are one `sparseMapWith`. read: the
+/// last two share the session's idiom — the active row, refused where it
+/// takes no such thing, then asked at the playhead — and not an algorithm:
+/// the two gates ask the controller whether a cel can be made or renamed
+/// there, the marker's place answers where the row's own cell is. The
+/// two toggles are one press — the edit frame gated, what it holds read,
+/// the band's write over the one cell (the mark's since I-185, the
+/// marker's with it): two, so not merged (3의 규칙) — each carries a
+/// ⛔SECOND comment where it stands.
+void _nearMissCopiesHoldTheirCeiling() {
+  const ceiling = 213;
+
+  test(
+    'near-miss copies across bodies do not grow past their count',
+    () {
+      final hits = nearCloneCandidates(_bodies);
+      expect(
+        hits.length,
+        lessThanOrEqualTo(ceiling),
+        reason:
+            'a body was pasted and changed instead of shared — name the pair '
+            'near_clones.dart lists over master here, with what the reading '
+            'found; the most alike now:\n'
+            '${hits.take(12).map((h) => h.describe()).join('\n')}',
+      );
+      expect(
+        hits.length,
+        ceiling,
+        reason:
+            'near-miss copies went — lower the ceiling to ${hits.length} so '
+            'the ratchet keeps its bite',
       );
     },
     timeout: const Timeout(Duration(minutes: 5)),

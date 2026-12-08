@@ -174,7 +174,7 @@ void main() {
     manager.selectRow(LayerRowAddress(transition));
     await tester.pumpAndSettle();
     expect(
-      tester.widget<TimelineShiftButtons>(pair).panel?.shiftCurrentRow,
+      tester.widget<TimelineShiftButtons>(pair).panel.shiftCurrentRow,
       LayerRowAddress(transition),
     );
   });

@@ -50,7 +50,7 @@ void main() {
           kind: LayerKind.storyboard,
           frames: [
             for (var i = 0; i < panels.length; i += 1)
-              Frame(id: FrameId('$id-$i'), duration: 1, strokes: const []),
+              Frame(id: FrameId('$id-$i'), duration: 1),
           ],
           timeline: {
             for (var i = 0, start = 0; i < panels.length; start += panels[i], i += 1)

@@ -2,11 +2,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../../models/cut_id.dart';
+import '../../models/held_blocks.dart' show FrameSpan;
 import '../../models/project.dart';
 import '../../models/project_frame_rate.dart';
 import '../../models/track_id.dart';
 import '../../services/playback/behind_its_clock.dart';
 import '../../services/playback/playback_frame_mapping.dart';
+import '../../services/playback/playback_lap.dart';
 import '../../services/playback/playback_scope.dart';
 import '../../services/playback/playhead_way.dart';
 import '../../models/storyboard_timeline_layout.dart';
@@ -34,6 +36,16 @@ class ClockReading {
   final int globalFrame;
   final bool ended;
 }
+
+/// A run: the cuts it shows, the stretch of its track it plays
+/// ([PlaybackWindow]) and the frames of it its clock goes round
+/// ([PlaybackLap]) — one record, so a run never has the one without the
+/// others.
+typedef _Run = ({
+  List<StoryboardTimelineLayoutEntry> playlist,
+  PlaybackWindow window,
+  PlaybackLap lap,
+});
 
 /// Real-time canvas playback state machine.
 ///
@@ -224,11 +236,8 @@ class CanvasPlaybackController extends ChangeNotifier
   /// true through it; what stands is the clock, and with it the sound.
   bool get isWaiting => _waitingFor != null;
 
-  /// The run, while one plays: the cuts it shows, and the stretch of its
-  /// track it plays ([PlaybackWindow]) — one field, so a run never has the
-  /// one without the other.
-  ({List<StoryboardTimelineLayoutEntry> playlist, PlaybackWindow window})?
-  _run;
+  /// The run, while one plays ([_Run]).
+  _Run? _run;
   PlaybackScope _scope = PlaybackScope.activeCut;
   PlaybackLoopMode _loopMode = PlaybackLoopMode.loop;
   int _baseGlobalFrame = 0;
@@ -295,6 +304,9 @@ class CanvasPlaybackController extends ChangeNotifier
   /// The stretch of its track the run plays; null while nothing plays.
   PlaybackWindow? get window => _run?.window;
 
+  /// The frames of [window] the run's clock goes round, as [window] is.
+  PlaybackLap? get lap => _run?.lap;
+
   PlaybackPosition? get position {
     final run = _run;
     if (run == null) {
@@ -335,19 +347,24 @@ class CanvasPlaybackController extends ChangeNotifier
     _vsync = null;
   }
 
-  void play({required PlaybackScope scope, int? startGlobalFrame}) {
-    final run = _runOf(scope);
-    if (run == null || run.window.frames == 0) {
+  /// Plays [scope] from [startGlobalFrame] — or round the frames of its
+  /// track [selected] alone, from the first ([PlaybackLap.over]).
+  void play({
+    required PlaybackScope scope,
+    int? startGlobalFrame,
+    FrameSpan? selected,
+  }) {
+    final found = _runOf(scope);
+    if (found == null || found.window.frames == 0) {
       return;
     }
+    final onlyThese = PlaybackLap.over(found.window, selected);
+    final lap = onlyThese ?? PlaybackLap.whole(found.window.frames);
     _scope = scope;
-    _run = run;
+    _run = (playlist: found.playlist, window: found.window, lap: lap);
     _droppedFrames = 0;
-    _currentGlobalFrame = (startGlobalFrame ?? 0).clamp(
-      0,
-      run.window.frames - 1,
-    );
-    onPlaylistWarmRequested?.call(run.playlist, scope, _currentGlobalFrame);
+    _currentGlobalFrame = onlyThese?.start ?? lap.clamp(startGlobalFrame ?? 0);
+    onPlaylistWarmRequested?.call(found.playlist, scope, _currentGlobalFrame);
     onStartsAt?.call(_currentGlobalFrame);
 
     _standHere();
@@ -403,14 +420,12 @@ class CanvasPlaybackController extends ChangeNotifier
     if (run == null || current == null) {
       return;
     }
-    for (final entry in run.playlist) {
-      if (current.globalFrameIndex >= entry.startFrame &&
-          current.globalFrameIndex < entry.endFrame) {
-        final clamped = localFrameIndex.clamp(0, entry.duration - 1);
-        seekToGlobalFrame(entry.startFrame + clamped);
-        return;
-      }
+    final entry = entryLaying(run.playlist, current.globalFrameIndex);
+    if (entry == null) {
+      return;
     }
+    final clamped = localFrameIndex.clamp(0, entry.duration - 1);
+    seekToGlobalFrame(entry.startFrame + clamped);
   }
 
   /// Jumps playback to a playlist-global frame (storyboard ruler seeks can
@@ -420,7 +435,7 @@ class CanvasPlaybackController extends ChangeNotifier
     if (run == null) {
       return;
     }
-    _currentGlobalFrame = globalFrameIndex.clamp(0, run.window.frames - 1);
+    _currentGlobalFrame = run.lap.clamp(globalFrameIndex);
     _droppedFrames = 0;
     if (isPlaying) {
       _standHere();
@@ -504,7 +519,7 @@ class CanvasPlaybackController extends ChangeNotifier
     if (run == null) {
       return;
     }
-    final total = run.window.frames;
+    final lap = run.lap;
     // 🚨ONE LAW FOR BOTH CLOCKS: each is read on EVERY vsync, so its frame
     // changes on the first vsync it is due on, and what it says is followed
     // the one way. (What looking that often costs the screen is not paid:
@@ -522,19 +537,15 @@ class CanvasPlaybackController extends ChangeNotifier
     // ([isWaiting]).
     final says =
         resolveAudioClock?.call(frameTime: frameShownAt()) ??
-        _wallClock(elapsed, total);
+        _wallClock(elapsed, lap);
     final shown = _currentGlobalFrame;
     final everyPicture = _behind.look();
     if (says.ended && _loopMode == PlaybackLoopMode.once) {
-      _endAt(total, everyPicture: everyPicture);
+      _endAt(lap, everyPicture: everyPicture);
     } else {
       // A reading past either end is the end it is past; a step back is the
       // lap wrapping, and [_goTo] goes round the end to it.
-      _goTo(
-        says.globalFrame.clamp(0, total - 1),
-        total,
-        everyPicture: everyPicture,
-      );
+      _goTo(lap.clamp(says.globalFrame), lap, everyPicture: everyPicture);
     }
     if (_currentGlobalFrame != shown) {
       lookChangedWhatItShows();
@@ -543,18 +554,21 @@ class CanvasPlaybackController extends ChangeNotifier
 
   /// What the wall clock says [elapsed] after the run's ticker started on
   /// [_baseGlobalFrame]: the frames that time holds, folded into the run.
-  ClockReading _wallClock(Duration elapsed, int total) {
+  ClockReading _wallClock(Duration elapsed, PlaybackLap lap) {
     final frame =
         _baseGlobalFrame + elapsedToGlobalFrame(elapsed, resolveFrameRate());
-    return ClockReading(globalFrame: frame % total, ended: frame >= total);
+    return ClockReading(
+      globalFrame: lap.fold(frame),
+      ended: frame >= lap.endExclusive,
+    );
   }
 
-  /// A run that plays once has run out: it stops on its last frame — once
-  /// that frame has been shown. (A run that shows every picture and was
+  /// A run that plays once has run out: it stops on its lap's last frame —
+  /// once that frame has been shown. (A run that shows every picture and was
   /// behind its clock has frames still to show, and goes on to them.)
-  void _endAt(int total, {required bool everyPicture}) {
-    _goTo(total - 1, total, everyPicture: everyPicture);
-    if (!isWaiting && _currentGlobalFrame == total - 1) {
+  void _endAt(PlaybackLap lap, {required bool everyPicture}) {
+    _goTo(lap.last, lap, everyPicture: everyPicture);
+    if (!isWaiting && _currentGlobalFrame == lap.last) {
       stop();
     }
   }
@@ -563,11 +577,11 @@ class CanvasPlaybackController extends ChangeNotifier
   /// has no picture yet, and then it stands before THAT frame ([waitsOn],
   /// [playheadWay]) — or it shows [everyPicture] and goes on one frame
   /// ([showsEveryPicture], [_behind]).
-  void _goTo(int frame, int total, {required bool everyPicture}) {
+  void _goTo(int frame, PlaybackLap lap, {required bool everyPicture}) {
     final (:stands, :passed, :waitsFor) = playheadWay(
       from: _currentGlobalFrame,
       to: frame,
-      total: total,
+      lap: lap,
       waitsOn: (next) => waitsOn?.call(next, placed: false) ?? false,
       everyPicture: everyPicture,
     );

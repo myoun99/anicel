@@ -11,7 +11,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::mouse_kept::{Kept, Told, history_for, keeping_after};
 use crate::points::Lost;
-use crate::points_win::Move;
+use crate::points_win::{Move, hand_on};
 
 /// The mouse's `n`-th move along a row, a millisecond after the one before.
 fn moved(n: i32) -> Move {
@@ -139,6 +139,39 @@ fn a_ui_that_stood_for_200_moves_hands_all_200_each_at_its_own_time() {
     assert_eq!(history, moves(1, 200));
     assert!(times.windows(2).all(|two| two[0] < two[1]), "each later than the one before: {times:?}");
     assert_eq!((times[0], times[199]), (1_000, 200_000));
+}
+
+// 🐞검증/서피스 12-03 (card every-path-takes-every-point-the-os-saw): the
+// message tells its move at 3 a millisecond the history does not keep it
+// at; what was kept up to its place is its, and the next message takes
+// none of it again.
+#[test]
+fn a_message_told_at_another_millisecond_takes_through_the_move_kept_at_its_place() {
+    let mut kept = Kept::from(moved(0), 0);
+    kept.hear(&history_at(5), 6, 50);
+    let taken = |taken: Option<Vec<(Move, i64)>>| {
+        taken.map(|moves| moves.into_iter().map(|(at, _)| at).collect::<Vec<_>>())
+    };
+    assert_eq!(taken(kept.take_through((3, 0, 900))), Some(vec![moved(3), moved(2), moved(1)]));
+    assert_eq!(kept_moves(&kept), moves(4, 5), "the next messages'");
+    assert_eq!(taken(kept.take_through((5, 1, 900))), Some(vec![moved(5), moved(4)]), "a pixel off");
+}
+
+#[test]
+fn a_message_told_late_and_the_next_hand_on_every_move_kept_once() {
+    let mut kept = Kept::from(moved(0), 0);
+    kept.hear(&history_at(5), 6, 50);
+    let mut written = Some(moved(0));
+    let mut drawn = Vec::new();
+    for own in [(3, 0, 900), moved(5)] {
+        let Told::Kept(taken) = history_for(own, Some(&mut kept), |_| (Vec::new(), -1)) else {
+            panic!("{own:?} took nothing kept");
+        };
+        let history: Vec<Move> = taken.into_iter().map(|(at, _)| at).collect();
+        let (_, moves) = hand_on(own, &history, None, &mut written);
+        drawn.extend(moves.into_iter().rev());
+    }
+    assert_eq!(drawn, moves(1, 5));
 }
 
 #[test]

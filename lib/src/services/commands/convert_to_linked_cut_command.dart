@@ -280,9 +280,7 @@ class ConvertToLinkedCutCommand implements Command {
         before.canonicalCelKey(_celKey(targetSide, target.id, frameId)),
         before.canonicalCelKey(_celKey(originSide, origin.id, frameId)),
       ));
-      joiningFrames.add(
-        target.frames.firstWhere((frame) => frame.id == frameId),
-      );
+      joiningFrames.add(target.frameById(frameId)!);
     }
     return [...origin.frames, ...joiningFrames];
   }
@@ -477,9 +475,7 @@ class ConvertToLinkedCutCommand implements Command {
   /// top-down. Each then lands at its group's outer end ([_landingIndex]),
   /// and the group keeps the order it stood in.
   List<LayerId> _ridersAfterTheRest(List<Layer> layers, List<LayerId> onlyIds) {
-    final rows = [
-      for (final id in onlyIds) layers.firstWhere((layer) => layer.id == id),
-    ];
+    final rows = [for (final id in onlyIds) layers.byId(id)!];
     bool ridesBelow(Layer row) =>
         isAttachedLayer(row) &&
         row.attachedPlacement == AttachedPlacement.below;
@@ -526,7 +522,7 @@ class ConvertToLinkedCutCommand implements Command {
       layerId: baseId,
       targetCutId: into.cutId,
     );
-    final seat = into.layers.where((layer) => layer.id == seatId).firstOrNull;
+    final seat = seatId == null ? null : into.layers.byId(seatId);
     return seat == null
         ? copy
         : copy.copyWith(attachedToLayerId: seat.id, folderId: seat.folderId);

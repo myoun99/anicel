@@ -166,7 +166,7 @@ class _DockEdgeSplitterState extends State<DockEdgeSplitter> {
     // scroll, so for them this is nothing.
     edgeAutoPanApply(
       context: context,
-      globalPosition: details.globalPosition,
+      update: details,
       axis: _dragAxis,
       follow: widget.onDragDelta,
     );

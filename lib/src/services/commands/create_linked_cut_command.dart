@@ -211,7 +211,7 @@ class CreateLinkedCutCommand implements Command {
           continue;
         }
         final copyId = _requireCopyId(row.id);
-        final bank = linkedLayers.firstWhere((copy) => copy.id == copyId).frames;
+        final bank = linkedLayers.byId(copyId)!.frames;
         final members =
             registry.groupOf(cutId: newCutId, layerId: copyId)?.members ??
             const <LayerLinkMember>[];

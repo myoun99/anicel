@@ -109,6 +109,28 @@ void main() {
       expect(again, isNot(same(shells.made.single)), reason: 'let go');
     });
 
+    // Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
+    // (관제 2026-12-03, B): a cel no look comes back to is never asked for.
+    test('🚨a shell goes as the engine tells of a slot of it let go — not '
+        'where it is asked for next', () async {
+      await lookedAndLetGo('a');
+      expect(store.shells, hasLength(1), reason: '⛔premise: a shell kept');
+      shells.whole = false;
+
+      shells.losts.single();
+
+      expect(store.shells, isEmpty);
+    });
+
+    test('a shell the engine holds whole as a loss is told — one kept '
+        'since — stays', () async {
+      await lookedAndLetGo('a');
+
+      shells.losts.single();
+
+      expect(store.shells, [same(shells.made.single)]);
+    });
+
     test('🚨a shell whose slots the engine let go reads the cel\'s kept '
         'bytes again — the pixels the look read, and nothing kept hot',
         () async {
@@ -304,6 +326,11 @@ final class _Shells implements CelShells {
 
   /// What each shell made reads where the engine let a slot of it go.
   final readsAgain = <BitmapSurface Function()>[];
+
+  /// What each shell made tells as the engine first lets go of a slot
+  /// of it.
+  final losts = <void Function()>[];
+
   bool whole = true;
 
   /// What was laid on the engine: a rest's doing, of a hot cel — a look
@@ -321,9 +348,11 @@ final class _Shells implements CelShells {
   BitmapSurface? shellOf(
     BitmapSurface surface, {
     required BitmapSurface Function() readAgain,
+    required void Function() lost,
   }) {
     handed.add(surface);
     readsAgain.add(readAgain);
+    losts.add(lost);
     final shell = BitmapSurface(
       canvasSize: surface.canvasSize,
       tileSize: surface.tileSize,
@@ -335,4 +364,20 @@ final class _Shells implements CelShells {
 
   @override
   bool isWhole(BitmapSurface shell) => whole;
+
+  @override
+  void standsOn(Object looks, Iterable<BitmapTile> Function() tiles) {}
+
+  // A look's thaw is adopted whole, as where there is no engine: these
+  // look at what is kept of one let go.
+  @override
+  Map<int, BitmapTile> shellsOfLaid(
+    LaidBlocks laid, {
+    required Object cel,
+    required BitmapSurface Function() readAgain,
+    required void Function() lost,
+  }) => const {};
+
+  @override
+  bool storesLaidOf(int tileSize) => false;
 }

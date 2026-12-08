@@ -134,6 +134,11 @@ class _AngleDialState extends State<AngleDial> {
 }
 
 /// The dial's ring and its needle.
+///
+/// ⛔SECOND (card near-miss-copies-with-no-single-owner, 2026-12-04): the
+/// tip direction button's glyph (tip_direction_popup.dart) draws this ring
+/// and needle again, its needle standing at 45°. The third dial drawn is
+/// the one that makes them one painter.
 class _DialPainter extends CustomPainter with RepaintOnProps {
   const _DialPainter({required this.degrees, required this.ink});
 

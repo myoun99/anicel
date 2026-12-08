@@ -94,14 +94,10 @@ class _TimelineBlankSpans {
       }
       if (blockEnd > endExclusive) {
         final tailStart = endExclusive;
-        nextTimeline[tailStart] = entry.copyWith(
-          length: blockEnd - tailStart,
-          // Offset 0 IS the drawing, so a dot that lands there is dropped:
-          // the tail's first cell is now the block start.
-          breakdownMarks: TimelineExposure.marksPastCut(
-            entry.breakdownMarks,
-            tailStart - blockStart,
-          ),
+        // Every dot and marker stays on its cell — the tail is the block
+        // with its head cut off.
+        nextTimeline[tailStart] = entry.atLengthKeepingCellsToItsEnd(
+          blockEnd - tailStart,
         );
       }
     }

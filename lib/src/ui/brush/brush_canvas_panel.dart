@@ -57,9 +57,11 @@ import '../../services/stamp_carry.dart';
 import '../../models/canvas_point.dart';
 import '../../models/canvas_shape_kind.dart';
 import '../../models/shape_tool_options.dart';
+import '../../models/line_arrowheads.dart';
 import '../../services/canvas_flood_fill.dart'
-    show FillRange, FillRangeAt, FloodFillOptions, regionFillPieces;
+    show FillRange, FillRangeAt, regionFillPieces;
 import '../../services/plain_line_region.dart';
+import '../../services/arrow_line_path.dart';
 import '../../services/mark_under_a_pixel.dart';
 import '../../models/canvas_size.dart';
 import '../../models/pasteboard_bounds.dart';
@@ -103,7 +105,8 @@ import '../../services/last_stroke_slot.dart';
 import '../../services/cut_piece_stamp.dart';
 import 'cut_into_the_hand.dart';
 import 'cut_piece_preview.dart';
-import '../../models/project.dart' show defaultProjectBackdropArgb;
+import '../../models/project.dart'
+    show defaultProjectBackdropArgb, defaultProjectPasteboardArgb;
 import '../../models/project_background.dart';
 import '../canvas/stage_planes_painter.dart';
 import '../effective_device_pixel_ratio.dart';
@@ -113,7 +116,7 @@ import '../theme/app_theme.dart';
 import '../../models/app_workspace_colors.dart';
 import '../widgets/color_swatch_button.dart';
 import '../../services/brush_poised_tip.dart';
-import 'brush_cursor_geometry.dart' show brushCursorShape;
+import 'brush_cursor_geometry.dart' show BrushCursorShape, brushCursorShape;
 import 'brush_cursor_painter.dart' show brushCursorLook, crosshairCursorLook;
 import 'drawing_cursor.dart';
 import 'eyedropper_swatch_painter.dart' show eyedropperSwatchLook;
@@ -121,7 +124,12 @@ import 'tool_cursor_look.dart';
 import 'tool_cursor_sprite.dart';
 import '../canvas/interactive_brush_edit_canvas_view.dart';
 import '../canvas/selection_drag.dart'
-    show DrawnShapePath, MarqueeDrag, drawnCopiesOf, guideCarriesOf;
+    show
+        DrawnShapePath,
+        MarqueeDrag,
+        ShapeDrawnAs,
+        drawnCopiesOf,
+        guideCarriesOf;
 import '../../services/layer_pose_paint.dart';
 import '../../services/layer_pose_matrix.dart' show placedRectBounds;
 import 'brush_canvas_defaults.dart';
@@ -162,6 +170,7 @@ import '../shortcuts/editor_shortcut_scope.dart';
 import '../text/app_strings.dart';
 import '../text/text_measure.dart';
 import '../listenable_rebind.dart';
+import '../told_outside_the_build.dart';
 import '../input/hit_gate.dart';
 import '../input/value_control_pointers.dart';
 import '../canvas/canvas_viewport_offset.dart';
@@ -375,7 +384,8 @@ class BrushCanvasPanel extends StatefulWidget {
     this.shapeFillDabsFor,
     this.shapeFillRangeFor,
     this.runsAskedAhead,
-    this.selectionMaskOptions,
+    this.onSelectionMaskOptionsChanged,
+    this.selectionPillRows,
     this.transformOptions,
     this.selectionCommands,
     this.textCommands,
@@ -1020,10 +1030,16 @@ class BrushCanvasPanel extends StatefulWidget {
   /// does [fillRangeAt].
   final Future<void> Function(CanvasSelectionRegion region)? runsAskedAhead;
 
-  /// R26 (C2): the Select tool's lift-time mask knobs — read at lift, and
-  /// turned by the pill under a finished selection (I-165). Null/absent
-  /// keeps the classic byte-preserving hard mask.
-  final ValueNotifier<SelectionMaskOptions>? selectionMaskOptions;
+  /// Where the pill under a finished selection turns the select tile's
+  /// mask knobs (I-165) — the knobs themselves are [brushToolState]'s,
+  /// each select tile its own (I-190-Q8), read at lift. Null: that button
+  /// is refused.
+  final ValueChanged<SelectionMaskOptions>? onSelectionMaskOptionsChanged;
+
+  /// The rows the pill under a finished selection lays out right of its own
+  /// four ([CanvasSelectionLayer.pillRows]) — the 색 편집 list's on the
+  /// main canvas (I-191). Null: the pill wears its four alone.
+  final SelectionPillRows? selectionPillRows;
 
   /// The transform tool's settings — mode, scale anchor, resampler, mesh
   /// grid — turned by the box's pill too (I-165). Null keeps the defaults,
@@ -1223,6 +1239,14 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// ([PictureUpView.standing]).
   CanvasViewport get _viewShown =>
       _pictureUp.standing(_viewportState._viewport);
+
+  /// What [_viewShown] moves by: the picture standing at another view, and
+  /// the view itself ([_CanvasPanelViewport.moved]).
+  late final Listenable _viewShownMoves = Listenable.merge([
+    _pictureUp,
+    _viewportState.moved,
+  ]);
+
 
   // The book (F-201): the page its reader is on, kept true to the view.
   late final _CanvasPanelBook _bookState = _CanvasPanelBook(this);
@@ -1566,7 +1590,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   }
 
   /// Whether the tool or its shape moved since the last build — and if so,
-  /// cancels the polygon being traced, and lets go of an outline held for
+  /// cancels the open trace (the polygon being traced, the shape waiting
+  /// for its angle — I-190-Q5), and lets go of an outline held for
   /// its gradient (I-160) by the same law.
   ///
   /// 유저 확정: an open polygon trace survives a frame change and a CUT
@@ -1582,7 +1607,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       return false;
     }
     _builtFor = structure;
-    widget.selectionCommands?.abandonPolygon();
+    widget.selectionCommands?.abandonTrace();
     _rangeHold.now?.letGo();
     return true;
   }
@@ -1596,7 +1621,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     // The softness is read where it is used, so nothing rebuilds this panel
     // when it moves — the one thing the ghost is made of that it has to
     // hear for itself ([_askTheGhostAgain]).
-    widget.selectionMaskOptions?.addListener(_askTheGhostAgain);
+    _hearTheMask();
     CanvasViewHold.held.addListener(_onViewHoldChanged);
     _line.bind();
     _viewportState._listenedViewport = _viewportState.viewportNotifier
@@ -1739,10 +1764,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   }
 
   /// The ants this panel paints march while any are on screen — the idle
-  /// selection's, or the line from the last stroke's (I-119), which rides
-  /// the same phase.
+  /// selection's, or the line from another start's (I-119 · F-641), which
+  /// rides the same phase.
   void _runPanelAnts() {
-    final show = _paintedIdleRegion != null || _line.trails.value.isNotEmpty;
+    final show = _paintedIdleRegion != null || _line.drawsALine;
     if (show && !_idleAnts.isAnimating) {
       unawaited(_idleAnts.repeat());
     } else if (!show && _idleAnts.isAnimating) {
@@ -1812,6 +1837,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     }
     _line.unbind();
     _pictureUp.dispose();
+    _viewportState.dispose();
     _idleAnts.dispose();
     _antsTold.dispose();
     _selectionFloat.dispose();
@@ -2062,11 +2088,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       widget.selectionCommands,
       _selectionSeat.handleSelectionChannelChanged,
     );
-    rebindListener(
-      oldWidget.selectionMaskOptions,
-      widget.selectionMaskOptions,
-      _askTheGhostAgain,
-    );
+    if (!identical(oldWidget.brushToolState, widget.brushToolState)) {
+      _mask?.dispose();
+      _hearTheMask();
+    }
     _text.bind();
     // A host can hand over another brush to hear (the viewer's cut tool per
     // shape); the build this update leads to is the rebuild.
@@ -2165,7 +2190,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         // something and walked away.
         child: RepaintBoundary(
           child: ListenableBuilder(
-          listenable: _pictureUp,
+          listenable: _viewShownMoves,
           builder: (context, _) => CustomPaint(
             painter:
                 SelectionAntsPainter(
@@ -2216,7 +2241,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         child: _asideForTheContent(ListenableBuilder(
         listenable: Listenable.merge([
           widget.transformCelsUnderfootChanges,
-          _pictureUp,
+          _viewShownMoves,
         ]),
         builder: (context, _) => ValueListenableBuilder<TransformToolOptions>(
         valueListenable:
@@ -2275,8 +2300,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
                   _showTracedShape,
               // Asked as the shape is drawn: this panel does not rebuild for
               // the switch (H117).
-              shapeKeepsRatio: () => _brush.shapeOptions.ratioLock,
-              shapeSnapAngle: () => _brush.shapeOptions.snapAngle,
+              shapeOptions: () => _brush.shapeOptions,
+              polygonCorners: () => _brush.polygonCorners,
               // 🚨WHOEVER HEARS THE PRESS ASKS FOR THE CEL, AND ONLY ONE
               // DOES (I-10) — the text layer's door too. Content that is not
               // one cel answers with the cel under the press (F-420).
@@ -2356,8 +2381,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
                     final owner =>
                       (options) => owner.value = options,
                   },
-              maskOptions:
-                  widget.selectionMaskOptions,
+              maskOptions: _mask,
+              onMaskOptionsChanged: widget.onSelectionMaskOptionsChanged,
+              combineMode: () => _brush.selectionCombineMode,
+              pillRows: widget.selectionPillRows,
               antsTold: _antsTold,
             ),
         ),
@@ -2427,6 +2454,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       shapeShow: _shapeShow,
       // I-160: and the shape fill has it hold what its outline closed.
       gradientRangeHold: _rangeHold,
+      // F-641: a held range's gradient is dragged along the shape tool's
+      // line from the press — this panel's line from another start.
+      gradientLine: _line,
       onActiveStrokeChanged: (stroke) {
         if (_stroke != stroke) {
           if (_stroke == StrokeInFlight.none) {
@@ -3064,10 +3094,26 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     };
   }
 
+  /// The select tile's mask knobs as [BrushCanvasPanel.brushToolState]
+  /// holds them (I-190-Q8) — what the ghost hears for itself
+  /// ([_askTheGhostAgain]) and the pill under a finished selection shows.
+  SliceOfValueListenable<BrushToolState, SelectionMaskOptions>? _mask;
+
+  void _hearTheMask() {
+    _mask = switch (widget.brushToolState) {
+      final tools? => SliceOfValueListenable(
+        tools,
+        (BrushToolState state) => state.selectionMaskOptions,
+      )..addListener(_askTheGhostAgain),
+      null => null,
+    };
+  }
+
   /// What the stamp's ghost listens to, let go: the aim and the softness
   /// it is cut at ([_showStampGhost], [_askTheGhostAgain]).
   void _stopAskingTheGhost() {
-    widget.selectionMaskOptions?.removeListener(_askTheGhostAgain);
+    _mask?.dispose();
+    _mask = null;
     _stampPreview.removeListener(_showStampGhost);
   }
 
@@ -3111,29 +3157,40 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   ///   fill lands by ([ShapeShow.land]). Where two copies overlap the area
   ///   is covered once (유저 답 I-69-Q6: 「따른다 — 도형 채우기도 같이
   ///   맞춘다」).
-  void _drawTracedShape(List<DrawnShapePath> copies) =>
-      _landTraced(copies, asStroke: _brush.shapeDrawsWithTheBrush);
+  ///
+  /// A line carries the heads its tile is set to (I-190-Q7), drawn on each
+  /// copy as part of its path ([arrowLinePath]).
+  void _drawTracedShape(List<DrawnShapePath> copies) => _landTraced(
+    copies,
+    asStroke: _brush.shapeDrawsWithTheBrush,
+    heads: _brush.shapeOptions.arrowheads,
+  );
 
   /// The shape a shape-tool drag has traced SO FAR — [copies], as
   /// [_drawTracedShape] takes them — shown under its outline as it will
   /// land, or taken back when there is none (유저 답 I-69-Q4ⓒ: 「윤곽선은 손을
   /// 따라오고, 실제 결과는 따라 그린다」).
-  void _showTracedShape(List<DrawnShapePath>? copies) =>
-      _showTraced(copies, asStroke: _brush.shapeDrawsWithTheBrush);
+  void _showTracedShape(List<DrawnShapePath>? copies) => _showTraced(
+    copies,
+    asStroke: _brush.shapeDrawsWithTheBrush,
+    heads: _brush.shapeOptions.arrowheads,
+  );
 
   /// Lands [copies] — a traced path and every copy the guide made of it,
   /// the original first — as ONE STROKE of the tool in hand where
   /// [asStroke], and as ONE AREA where not ([_drawTracedShape]). The shape
   /// tool's line and the line from the last stroke (I-119) both land here:
   /// 「도형도구의 직선이랑 최대한 동일하게 로직 재사용. 법 통일」. A stroke is
-  /// laid at [pressure] the whole way ([ShapeShow.landStroke]).
+  /// laid at [pressure] the whole way ([ShapeShow.landStroke]), and an open
+  /// path with [heads] on it ([_withHeads]).
   void _landTraced(
     List<DrawnShapePath> copies, {
     required bool asStroke,
     double pressure = 1,
+    LineArrowheads heads = LineArrowheads.none,
   }) {
     final show = _contentShape?.show ?? _shapeShow.now;
-    final onTheRow = _onTheRow(copies);
+    final onTheRow = _withHeads(_onTheRow(copies), heads);
     _contentShape = null;
     if (show == null) {
       return;
@@ -3155,6 +3212,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     List<DrawnShapePath>? copies, {
     required bool asStroke,
     double pressure = 1,
+    LineArrowheads heads = LineArrowheads.none,
   }) {
     final show = _contentShape?.show ?? _shapeShow.now;
     if (copies == null) {
@@ -3164,7 +3222,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     if (show == null) {
       return;
     }
-    final onTheRow = copies == null ? null : _onTheRow(copies);
+    final onTheRow = copies == null
+        ? null
+        : _withHeads(_onTheRow(copies), heads);
     if (onTheRow == null) {
       show.drop();
       return;
@@ -3175,6 +3235,22 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     }
     show.show(_tracedArea(onTheRow));
   }
+
+  /// [onTheRow] with [heads] drawn on every open path, in the row's own
+  /// artwork as the line's width is ([arrowLinePath]) — the line's two
+  /// ends. An outline that closes has no end to carry one.
+  static List<DrawnShapePath>? _withHeads(
+    List<DrawnShapePath>? onTheRow,
+    LineArrowheads heads,
+  ) => onTheRow == null
+      ? null
+      : [
+          for (final path in onTheRow)
+            if (path.closed)
+              path
+            else
+              (points: arrowLinePath(path.points, heads), closed: false),
+        ];
 
   /// The STROKE the shape tool lays for [onTheRow] where it draws with the
   /// brush: along the original alone — the stroke makes the guide's copies
@@ -3236,7 +3312,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
               region: region,
               color: color,
               opacity: opacity,
-              options: FloodFillOptions(expandPx: 0, antiAlias: antiAlias),
+              antiAlias: antiAlias,
             ),
       blend: blend,
       selection: _selectionSeat.clipNow,
@@ -3542,8 +3618,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         placementOf:
             widget.cellPlacementOf ?? (_) => widget.interactiveContentPose,
         selection: widget.selectionCommands?.region,
-        options:
-            widget.selectionMaskOptions?.value ?? SelectionMaskOptions.none,
+        options: _brush.selectionMaskOptions,
       );
 
   /// 확정's normal-state half: the last drawing action, laid down again at

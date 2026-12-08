@@ -16,7 +16,7 @@ void main() {
     id: LayerId(id),
     name: id,
     kind: LayerKind.se,
-    frames: [Frame(id: FrameId(cel), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId(cel), duration: 1)],
     timeline: {0: TimelineExposure.drawing(FrameId(cel), length: 1)},
     audioClips: [AudioClip(filePath: file, frameId: FrameId(cel))],
   );

@@ -1358,7 +1358,56 @@ void main() {
   /// of which the track's band hands one per cut it reaches. 🔬
   /// `clean_code_diff` against master (`a3489792e`), the lane rebased on
   /// it, names that one gone and nothing added.
-  const wideSignatures = 474;
+  ///
+  /// ⚠️474 → 476 on 2026-12-04, two named (card the-shared-context-menu-
+  /// spreads-to-more-panels — the press menu of I-188 on the brush and the
+  /// media panels). `flyoutRowButton` (five) is the ONE way a menu row
+  /// stands as a button — the selection pill's, a media line's in-use mark
+  /// and the brush header's ＋ each drew it by hand — and its parameters
+  /// are the row and how the bar shows it: the key, the size, the ＋'s
+  /// accent and who hears its window close. `BrushPresetPanelState._row`
+  /// (seven) is the one row both press menus of the brush panel — a cell's
+  /// and a group tab's — are spelled through, its parameters a
+  /// `PanelFlyoutItem`'s own fields. ⛔Neither folded into a record of its
+  /// own: the row `_row` makes IS that record, and a second beside it
+  /// would spell its fields twice; and `flyoutRowButton`'s four are each
+  /// given by one or two of its three callers, so a record of them would
+  /// be built at every call for the one field it says. 🔬`clean_code_diff`
+  /// against master (`effe43ffb`) names those two added and nothing gone.
+  ///
+  /// 475 → 476 under the ceiling on 2026-12-04, one named (card near-miss-
+  /// copies-with-no-single-owner ⑦). `MediaRun.transportBar` (six) is the
+  /// ONE wiring of a transport under a run — the import window's preview,
+  /// the media viewer and the export preview each handed a `TransportBar`
+  /// the run's answers by hand — and its parameters are what the three
+  /// surfaces differ by: the rate, the ruler, the keys, whether it is on,
+  /// the loudness it keeps and the IN/OUT row. ⛔Not folded into a record:
+  /// each surface gives a different three or four of them, so a record
+  /// would be built at every call for the fields it says. 🔬
+  /// `clean_code_diff` against master (`201116d5b`), the lane rebased on
+  /// it, names that one added and nothing gone.
+  ///
+  /// ⚠️476 → 477 on 2026-12-05, one named (I-185 — 유저: 「이름이 길어지면
+  /// 동그라미도 맞춰서 길어져서 제대로 감싸도록」, on every surface).
+  /// `CollapsedStripPainter._label` (four → five) is told the head ring its
+  /// word wears, because a folded strip's word and its ring are laid as one
+  /// word. ⛔Not folded into the word's colour or its place: the `x` of an
+  /// empty stretch is told its ink and never a ring, a head its ring and
+  /// never an ink. The sheet's word painter and the flip's ring went back
+  /// under by taking the style and laying the ring as `headRingLaid` does.
+  /// 🔬`clean_code_diff` against master (`2fa1ef895`) names that one added
+  /// and nothing gone.
+  ///
+  /// 477 → 478 on 2026-12-05, one named (I-186, the block markers).
+  /// `timelineRowBlockMarkers` (six) lays a row's markers as the row's other
+  /// sparse overlays lay theirs (`timelineRowInstructionEdgeGrips`, already
+  /// listed): the row shown, its geometry, its extent across, the band the
+  /// ribbons stand in, the axis and the key prefix of the panel it is in.
+  /// It took the window's two ends as well until they were read off the
+  /// geometry they were taken from. 🔬The scan over the lane and over master
+  /// (`31eae9bc3`), the lane rebased on it, names that one added and nothing
+  /// gone.
+  const wideSignatures = 478;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -2384,7 +2433,47 @@ void main() {
   /// it, names these two and no other class. ⛔Not split to fit: the press
   /// stands beside the presses it is one of, and the panel's hooks are its
   /// one list.
-  const longClasses = 95;
+  ///
+  /// ⚠️95 → 96 on 2026-12-03, ONE name: `TimelineBarMenus` crossed
+  /// (600 → 612) when the 색 편집 byte bars came to type their number on a
+  /// double click and stand as short as they read (F-643, 유저 2026-12-03:
+  /// 「색삭제 남기기 2치화 이런것도 더블클릭시 넘버패드 공용창뜨게. 그러면
+  /// 막대 좀 더 작아도 되니 더 작게」): `_byteKnob` measures its bar in the
+  /// menu's context (`FieldSlider.narrowestIn`), so it takes that context at
+  /// its three rows, and says why in a decision note. 🔬`clean_code_diff`
+  /// against the lane's base (`7b2eab888`) names this one and no other
+  /// class. ⛔Not split to fit: the knob stands beside the rows it is one
+  /// of.
+  ///
+  /// ↩️96 → 95 on 2026-12-03: the 색 편집 list's rows left
+  /// `TimelineBarMenus` for a class of their own (`ColourEditRows`), which
+  /// the canvas's selection pill asks too (I-191) — the knob still beside
+  /// the rows it is one of, and the menu class back under the line.
+  ///
+  /// ⚠️95 → 96 on 2026-12-04, ONE name: `ScreenTexture` crossed
+  /// (591 → 632) when a lay the GPU finishes within a bound came to be up
+  /// in the frame that laid it (card a-block-edge-hover-jumps-its-pictures-
+  /// near-the-cursor-Q3 — 유저 2026-12-04: 「(가) 상한까지만 기다린다」): the
+  /// screen waits within the bound it is handed (`doneWithin`, beside
+  /// `done` in each of its makers) and puts that frame up in its paint, and
+  /// the road of a frame put up once done became a step of its own
+  /// (`_putUpOnceDone`), which took `present` back under sixty.
+  /// 🔬`clean_code_diff` against master (`2343d1300`) names this one and no
+  /// other class. ⛔Not split to fit: the wait in the paint is the other
+  /// road of the one put-up, read beside it.
+  ///
+  /// ⚠️96 → 97 on 2026-12-05, ONE name: `_PanelBuild` crossed (591 → 629)
+  /// when a write of the view stopped building the whole canvas panel again
+  /// (card a-view-change-rebuilds-the-whole-canvas-panel, reopened by 관제
+  /// 12-05 — the 11-20 landing that did it the first time went back): each
+  /// leaf drawn through the view — the content, the underlay, the gesture
+  /// layer — is laid in a builder that hears it, and the room's changing
+  /// builds the panel as it did, with the Surface's numbers why in a
+  /// decision note. 🔬`clean_code_diff` against master (`e8f936a61`) names
+  /// this one and no other class. ⛔Not split to fit: a leaf hears the view
+  /// where it is laid, and a seam cut for the count would put the hearing
+  /// apart from the leaf.
+  const longClasses = 97;
 
   late CleanCodeScan scan;
   setUpAll(() {

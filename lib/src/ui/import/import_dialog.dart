@@ -40,6 +40,7 @@ import '../../services/persistence/file_type_groups.dart'
 import '../../services/persistence/folder_grant.dart'
     show FolderGrant, FolderPicker, GrantKind, MaterializeCancelled;
 import '../../services/persistence/provider_documents.dart';
+import '../../services/persistence/session_scratch.dart';
 import '../../services/persistence/settings_file.dart';
 import '../dialogs/app_progress_dialog.dart';
 import '../dialogs/cloud_wait.dart';
@@ -61,6 +62,8 @@ import '../text/byte_size_label.dart';
 import '../text/pixel_size_label.dart';
 import '../widgets/app_window.dart';
 import '../widgets/dock_edge_splitter.dart';
+import '../widgets/panel_flyout.dart' show showPanelFlyout;
+import '../menu/open_from_rows.dart';
 import '../text/model_vocabulary.dart';
 
 part 'import_settings_rows.dart';
@@ -112,6 +115,8 @@ class ImportDialog extends StatefulWidget {
     this.projects,
     this.inbox,
     this.openFiles,
+    this.openPhotos,
+    this.openCamera,
     this.openFolder,
   });
 
@@ -125,7 +130,13 @@ class ImportDialog extends StatefulWidget {
   /// 「파일 추가」 and 「폴더 추가」, which bring what they pick through the
   /// one door into [inbox]. Null where there is no entrance to call: the
   /// buttons stand, shut.
+  ///
+  /// 「파일 추가」 opens the entrance's list over it — files, [openPhotos],
+  /// [openCamera] — as 「파일 열기 ▸」 does (I-189-Q1: the menu's list, by
+  /// the same code).
   final VoidCallback? openFiles;
+  final VoidCallback? openPhotos;
+  final VoidCallback? openCamera;
   final VoidCallback? openFolder;
 
   /// Test seam: how a listed file's facts are read ([readMediaFacts]) — for
@@ -491,9 +502,12 @@ class _ImportDialogState extends State<ImportDialog> {
   /// 표시도안되고. 제대로 효율좋게 하자」).
   double? _tableWidth;
 
-  /// The copies this window read documents through — files the picker
+  /// The copies in this run's room this window reads ([SessionScratch.
+  /// isOpenedCopy]) — the ones it read documents through, files the picker
   /// handed over with no filesystem path (PICK-7, Drive on Android), each
-  /// brought into this run's room under the document's own name.
+  /// brought in under the document's own name; and the photos a phone's
+  /// photo library or camera handed over (I-189), moved in as such copies
+  /// before the door ([PhotoPicker]).
   ///
   /// 🗣️유저 2026-09-27: 「안한것 다 해줘. 임포트 드라이브로 할때라던가」.
   /// Such a file is CARRIED — its copy goes with the run, so there is
@@ -503,8 +517,9 @@ class _ImportDialogState extends State<ImportDialog> {
   /// 08-27 refused (「사본 남으면 진짜 용서안할게」).
   final Set<String> _intakeCopies = {};
 
-  /// Whether [path] will still be where it is when the project opens next.
-  bool _lasting(String path) => !_intakeCopies.contains(path);
+  /// Whether [path] will still be where it is when the project opens next:
+  /// no copy in this run's room will.
+  bool _lasting(String path) => !SessionScratch.isOpenedCopy(path);
 
   ImportFileSettings _settingsFor(String path) {
     final kind = mediaAssetKindForPath(path);
@@ -724,18 +739,17 @@ class _ImportDialogState extends State<ImportDialog> {
 
   /// The name of the folder [path] is the person's picture in — what its
   /// label and its run are named by where its name says nothing — or null
-  /// for a provider's document, read through a working copy in a folder of
-  /// the app's own ([ProviderDocuments.documentBehind]) whose name is the
-  /// moment the copy was made.
+  /// for a copy in this run's room ([SessionScratch.isOpenedCopy]) — a
+  /// provider's document read through a working copy, a photo a phone
+  /// handed over — whose folder is the app's own, named by the moment the
+  /// copy was made.
   ///
   /// 🗣️H113 (유저 2026-11-30): 「번호만 있으면 … 숫자가 연결되있으면
   /// 연결되도록」 — `0001` · `0002` picked from Drive on Android ran as one
   /// layer named `1764432000000001`; a run with no folder is named by the
   /// picture picked ([pictureRunOf]).
   static String? _personsFolderOf(String path) =>
-      ProviderDocuments.documentBehind(path) == null
-      ? mediaParentFolderName(path)
-      : null;
+      SessionScratch.isOpenedCopy(path) ? null : mediaParentFolderName(path);
 
   /// The pictures [path] can run with, each at its path by its name: the
   /// files of its folder, and the files handed in with it whose name its
@@ -1081,6 +1095,9 @@ class _ImportDialogState extends State<ImportDialog> {
       for (final grant in picked)
         if (grant.kind != GrantKind.folder) ?grant.path,
     ];
+    // A photo the door handed in is a copy in this run's room already
+    // (I-189): this window lets go of it, as of a document's copy.
+    _intakeCopies.addAll(grantedPaths.where(SessionScratch.isOpenedCopy));
     _pickedGrants.addAll([
       for (final grant in picked)
         if (grant.path != null) grant,
@@ -2493,18 +2510,37 @@ class _ImportDialogState extends State<ImportDialog> {
   /// window's 「큐에 추가」 (F-289): the source line beside a folder's
   /// landing had no room for two more, while a folder landed as a cut. A
   /// pool row's window has its source decided — none.
+  ///
+  /// 「파일 추가」 opens the open entrance's list over it — files, the photo
+  /// library, the camera ([openFromRows], I-189-Q1) — and the list says
+  /// itself which of them the device has.
   List<AppWindowAction> get _adds => [
-    if (!widget.placeOnly)
-      for (final (key, label, open) in [
-        ('import-add-files', AppText.strings.imAddFiles, widget.openFiles),
-        ('import-add-folder', AppText.strings.imAddFolder, widget.openFolder),
-      ])
-        AppWindowAction(
-          label: label,
-          actionKey: ValueKey<String>(key),
-          emphasis: AppWindowActionEmphasis.quiet,
-          onPressed: _busy ? null : open,
-        ),
+    if (!widget.placeOnly) ...[
+      AppWindowAction(
+        label: AppText.strings.imAddFiles,
+        actionKey: const ValueKey<String>('import-add-files'),
+        emphasis: AppWindowActionEmphasis.quiet,
+        onPressed: null,
+        onPressedAt: _busy || widget.openFiles == null
+            ? null
+            : (button) => unawaited(
+                showPanelFlyout(
+                  button,
+                  entries: openFromRows(
+                    files: widget.openFiles,
+                    photos: widget.openPhotos,
+                    camera: widget.openCamera,
+                  ),
+                ),
+              ),
+      ),
+      AppWindowAction(
+        label: AppText.strings.imAddFolder,
+        actionKey: const ValueKey<String>('import-add-folder'),
+        emphasis: AppWindowActionEmphasis.quiet,
+        onPressed: _busy ? null : widget.openFolder,
+      ),
+    ],
   ];
 
   Widget _window(BuildContext context, Size room) {

@@ -231,7 +231,7 @@ class ExportCelSheet extends ExportListSheet {
   bool get guidesLaid => look.guidesLaid;
 
   @override
-  String get idValue => frame.id.value;
+  String get idValue => frame.id.spelling;
 
   /// What the hand did to a drawing is kept with the cut that lists it.
   @override
@@ -570,7 +570,7 @@ _CelBundle? _bundleIn(_CutRun from, _CelBundle bundle, Cut sibling) {
     targetCutId: sibling.id,
   );
   final axisId = there(bundle.axis.id);
-  final axis = sibling.layers.firstWhereOrNull((layer) => layer.id == axisId);
+  final axis = axisId == null ? null : sibling.layers.byId(axisId);
   if (axis == null) {
     return null;
   }

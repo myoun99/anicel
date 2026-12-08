@@ -18,6 +18,10 @@ final class ShellsWithNoBytes implements CelShells {
   int readsOfASlot = 0;
   int readsOfTheKept = 0;
 
+  /// What each shell asked for tells as the engine first lets go of a
+  /// slot of it ([CelShells.shellOf]'s `lost`).
+  final losts = <void Function()>[];
+
   int get reads => readsOfASlot + readsOfTheKept;
 
   /// What was laid on the engine, each with the cel it was laid as.
@@ -46,7 +50,9 @@ final class ShellsWithNoBytes implements CelShells {
   BitmapSurface? shellOf(
     BitmapSurface surface, {
     required BitmapSurface Function() readAgain,
+    required void Function() lost,
   }) {
+    losts.add(lost);
     if (!holds && !_taken.contains(surface)) {
       return null;
     }
@@ -88,6 +94,69 @@ final class ShellsWithNoBytes implements CelShells {
   @override
   bool isWhole(BitmapSurface shell) =>
       whole || shell.tiles.values.every((tile) => !tile.isOnEngine);
+
+  /// What each looks said it stands on ([CelShells.standsOn]), in order.
+  final stands = <({Object looks, Iterable<BitmapTile> Function() tiles})>[];
+
+  @override
+  void standsOn(Object looks, Iterable<BitmapTile> Function() tiles) =>
+      stands.add((looks: looks, tiles: tiles));
+
+  /// How many blocks each look's thaw had stored as a shell's tiles
+  /// ([CelShells.shellsOfLaid]).
+  final storedLaid = <int>[];
+
+  /// Whether a look's thaw is stored as a shell's tiles
+  /// ([CelShells.shellsOfLaid]) — not unless a test says so: one adopted
+  /// is a look's where the engine has no room, the shell made at its let
+  /// go ([shellOf]) the one that test looks at.
+  bool storesLaid = false;
+
+  /// How many times a look's thaw was handed over to be stored
+  /// ([CelShells.shellsOfLaid]).
+  int laidHandedOver = 0;
+
+  /// As the ledger says it (`EngineTileLedger.storesLaidOf`): of any size
+  /// a test has the engine store, and room made or not.
+  @override
+  bool storesLaidOf(int tileSize) => storesLaid;
+
+  // As the ledger says it (`EngineTileLedger.shellsOfLaid`): each tile's
+  // bytes are copied to the engine and told to its `copied` once the copy
+  // has read them — here, at once —, and none is stored where the engine
+  // has no room.
+  @override
+  Map<int, BitmapTile> shellsOfLaid(
+    LaidBlocks laid, {
+    required Object cel,
+    required BitmapSurface Function() readAgain,
+    required void Function() lost,
+  }) {
+    laidHandedOver += 1;
+    losts.add(lost);
+    if (!storesLaid || !takes) {
+      return const {};
+    }
+    final (:tileSize, tiles: blocks, copied: _) = laid;
+    final bytes = BitmapTile.bytesFor(tileSize);
+    final stored = {
+      for (final (:at, :address, :hasInk) in blocks)
+        address: BitmapTile.onEngine(
+          size: tileSize,
+          on: _Held(
+            this,
+            Uint8List.fromList(
+              Pointer<Uint8>.fromAddress(address).asTypedList(bytes),
+            ),
+            () => readAgain().tiles[at]!,
+          ),
+          hasInk: hasInk,
+        ),
+    };
+    laid.copied([...stored.keys]);
+    storedLaid.add(stored.length);
+    return stored;
+  }
 }
 
 /// What reads a tile of [ShellsWithNoBytes]'s shells. A tile made a shell

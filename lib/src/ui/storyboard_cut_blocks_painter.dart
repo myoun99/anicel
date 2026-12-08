@@ -19,7 +19,7 @@ import 'theme/app_theme.dart';
 import 'timeline/layer_label_controls.dart' show layerMarkColor;
 import 'timeline/timeline_cell_style.dart';
 import 'timeline/timeline_frame_coordinate_policy.dart'
-    show timelineFrameAt, timelineFrameEdge;
+    show timelineFrameAt, timelineFrameEdge, timelineFrameEdgeOnTheGrid;
 import 'timeline/timeline_frame_geometry.dart';
 import 'timeline/timeline_frame_range_policy.dart'
     show timelineRunLengthLabel;
@@ -27,6 +27,7 @@ import 'text/laid_out_glyph.dart';
 import 'timeline/timeline_glyph_cache.dart';
 import 'timeline/timeline_row_edit_chrome.dart'
     show TimelineChromeGround, TimelineChromeGrounds;
+import 'layout/device_grid.dart';
 import 'panel_picture_paint.dart';
 import 'repaint_props.dart';
 import 'text/word_bake.dart' show RepaintOnWordBakes;
@@ -76,6 +77,7 @@ Color storyboardCarriedWritingGround(StoryboardCutBlockVisual block) =>
 class StoryboardCutBlockVisual {
   const StoryboardCutBlockVisual({
     required this.cutId,
+    required this.startFrame,
     required this.rect,
     required this.isRangeSelected,
     required this.isHovered,
@@ -94,6 +96,10 @@ class StoryboardCutBlockVisual {
        _bottomBand = bottomBand;
 
   final CutId cutId;
+
+  /// The track frame the cut begins on — what its panels' frames are
+  /// counted from ([cells]).
+  final int startFrame;
 
   /// The block's box in ROW-local coordinates.
   final Rect rect;
@@ -397,8 +403,18 @@ class StoryboardCutBlocksPainter extends CustomPainter
   /// block that many cells too far right.
   ///
   /// It is the geometry's own [TimelineFrameGeometry.edgeAt] — the frame
-  /// axis' one law (F-220) — rather than a copy of it.
-  double _left(int frame) => geometry.value.edgeAt(frame);
+  /// axis' one law (F-220) — rather than a copy of it, painted on the
+  /// device grid as every block's edge is ([timelineFrameEdgeOnTheGrid]):
+  /// two cuts that touch meet on one device column, where the row's ground
+  /// showed between their partings (cut-blocks-need-a-line-between-them —
+  /// measured 7C7B7A at 1.5).
+  double _left(int frame) => timelineFrameEdgeOnTheGrid(
+    geometry.value.edgeAt(frame),
+    _cellExtent,
+    _grid,
+  );
+
+  DeviceGrid get _grid => DeviceGrid(devicePixelRatio);
 
   /// A cut's block width: its frames, and at least [minBlockWidth] so a
   /// short cut can be seen — but never past where the next cut starts.
@@ -448,20 +464,16 @@ class StoryboardCutBlocksPainter extends CustomPainter
       geometry.value.rowDrawnFrames(windowBucket);
 
   /// A block's three bands, top to bottom: the cut's, the strip, the cut's
-  /// ([panelStripBandOf]).
+  /// ([panelStripBandOf]) — each band from the block's edge to the strip's,
+  /// so the three meet on the device rows the strip's edges stand on.
   ({Rect top, Rect strip, Rect bottom}) _bandsOf(Rect rect) {
-    final band = panelStripBandOf(rect.height);
-    Rect row(double top) =>
-        Rect.fromLTWH(rect.left, top, rect.width, panelBandHeight);
+    final band = panelStripBandOf(rect.height, grid: _grid);
+    final stripTop = rect.top + band.top;
+    final stripBottom = stripTop + band.height;
     return (
-      top: row(rect.top),
-      strip: Rect.fromLTWH(
-        rect.left,
-        rect.top + band.top,
-        rect.width,
-        band.height,
-      ),
-      bottom: row(rect.bottom - panelBandHeight),
+      top: Rect.fromLTRB(rect.left, rect.top, rect.right, stripTop),
+      strip: Rect.fromLTRB(rect.left, stripTop, rect.right, stripBottom),
+      bottom: Rect.fromLTRB(rect.left, stripBottom, rect.right, rect.bottom),
     );
   }
 
@@ -522,6 +534,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
     final cells = storyboardCellsByCut[entry.cutId] ?? const [];
     return StoryboardCutBlockVisual(
       cutId: entry.cutId,
+      startFrame: entry.startFrame,
       rect: rect,
       topBand: bands.top,
       strip: bands.strip,
@@ -819,17 +832,25 @@ class StoryboardCutBlocksPainter extends CustomPainter
       return;
     }
     final band = Paint()..color = _bandGround(block);
-    void part(double left) => canvas.drawRect(
-      Rect.fromLTRB(left, inner.top, left + panelPartingWidth, inner.bottom),
-      band,
+    // Each from the numbers the slots beside it are read from
+    // ([panelSlotIn]), so the two meet on one device column.
+    Rect before(({double from, double to}) span) => panelPartingBefore(
+      inner,
+      span,
+      axis: Axis.horizontal,
+      grid: _grid,
     );
-    part(inner.left);
-    for (final (index: _, :slot) in _panelSlotsOf(block)) {
-      if (slot.left - panelPartingWidth > inner.left) {
-        part(slot.left - panelPartingWidth);
+    canvas.drawRect(before((from: inner.left, to: inner.right)), band);
+    for (final (index: _, :span, slot: _) in _panelSlotsOf(block)) {
+      final parting = before(span);
+      if (parting.left > inner.left) {
+        canvas.drawRect(parting, band);
       }
     }
-    part(inner.right - panelPartingWidth);
+    canvas.drawRect(
+      panelPartingAtEnd(inner, axis: Axis.horizontal, grid: _grid),
+      band,
+    );
   }
 
   /// The two bands' fills, in the cut's label. A range selection tints both
@@ -901,14 +922,13 @@ class StoryboardCutBlocksPainter extends CustomPainter
     if (_cellExtent <= 0) {
       return (from: rect.left, to: rect.right);
     }
-    // The cut's first frame: a block starts on its cut's first boundary.
-    final g = geometry.value;
-    final start = timelineFrameAt(
-      rect.left -
-          g.leadingFrameSpacerWidth +
-          timelineFrameEdge(g.frameStartIndex, _cellExtent),
-      _cellExtent,
-    );
+    // ↩️The cut's first frame was read back off the block's left edge
+    // (「a block starts on its cut's first boundary」) — and the edge is
+    // painted on the device grid, so where that rounded it down, 37 to 36.8
+    // at 1.25, it read frame 36 and every panel stood a frame early: the
+    // plate showed between the last one and the end parting (101010,
+    // cut-blocks-need-a-line-between-them, 12-03).
+    final start = block.startFrame;
     return (
       from: math.max(rect.left, _left(start + cell.startIndex)),
       to: math.min(rect.right, _left(start + cell.endIndexExclusive)),
@@ -978,30 +998,31 @@ class StoryboardCutBlocksPainter extends CustomPainter
     if (!showThumbnails || block.thumbnails.length != block.cells.length) {
       return;
     }
-    for (final (:index, :slot) in _panelSlotsOf(block)) {
+    for (final (:index, span: _, :slot) in _panelSlotsOf(block)) {
       yield (slot: slot, image: block.thumbnails[index]);
     }
   }
 
   /// Each panel's slice of the strip, row-local, by its index in
-  /// [StoryboardCutBlockVisual.cells]: its frames' stretch in the strip
-  /// ([panelSlotIn]) — where its picture is drawn, and where the partings
-  /// stand ([_paintPartings]).
-  Iterable<({int index, Rect slot})> _panelSlotsOf(
-    StoryboardCutBlockVisual block,
-  ) sync* {
+  /// [StoryboardCutBlockVisual.cells]: its frames' stretch ([_panelSpan])
+  /// and what of the strip that leaves it ([panelSlotIn]) — where its
+  /// picture is drawn, and where the partings stand ([_paintPartings]).
+  Iterable<({int index, ({double from, double to}) span, Rect slot})>
+  _panelSlotsOf(StoryboardCutBlockVisual block) sync* {
     final inner = block.strip;
     if (!_stripShowsPictures(inner)) {
       return;
     }
     for (var index = 0; index < block.cells.length; index += 1) {
+      final span = _panelSpan(block, block.cells[index]);
       final slot = panelSlotIn(
         inner,
-        _panelSpan(block, block.cells[index]),
+        span,
         axis: Axis.horizontal,
+        grid: _grid,
       );
       if (slot.width > 0) {
-        yield (index: index, slot: slot);
+        yield (index: index, span: span, slot: slot);
       }
     }
   }

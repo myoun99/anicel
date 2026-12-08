@@ -27,6 +27,13 @@ enum CanvasShapeKind {
   /// the box between them.
   ellipse,
 
+  /// 「정다각형」 — drag two opposite corners; the outline is the polygon
+  /// of equal sides whose corners stand on the ellipse inscribed in the box
+  /// between them, the first straight up — as many corners as its tile is
+  /// set to (🗣️I-190-Q3, 유저 2026-12-04: 「정다각형 타일 + 꼭짓점 수(3
+  /// 이상)」). Named apart from [polygon], the one tapped out point by point.
+  regularPolygon,
+
   /// Freehand — the outline follows the pointer and closes on release.
   lasso,
 
@@ -52,7 +59,38 @@ enum CanvasShapeKind {
 bool canvasShapeEncloses(CanvasShapeKind kind) => switch (kind) {
   CanvasShapeKind.rect ||
   CanvasShapeKind.ellipse ||
+  CanvasShapeKind.regularPolygon ||
   CanvasShapeKind.lasso ||
   CanvasShapeKind.polygon => true,
   CanvasShapeKind.line => false,
 };
+
+/// Whether [kind] is dragged out as a box — the press one corner, the hand
+/// the opposite one — and so has a centre to be drawn from
+/// (`ShapeToolOptions.fromCenter`, I-190-Q2 「사각형 · 타원을 중심에서부터」).
+///
+/// Exhaustive on purpose, as [canvasShapeEncloses] is.
+bool canvasShapeSpansABox(CanvasShapeKind kind) => switch (kind) {
+  CanvasShapeKind.rect ||
+  CanvasShapeKind.ellipse ||
+  CanvasShapeKind.regularPolygon => true,
+  CanvasShapeKind.lasso ||
+  CanvasShapeKind.polygon ||
+  CanvasShapeKind.line => false,
+};
+
+/// How many corners a regular polygon takes
+/// ([CanvasShapeKind.regularPolygon]) — its tile's own.
+abstract final class RegularPolygonCorners {
+  /// Before anyone has set its tile's.
+  static const int fresh = 5;
+
+  /// 🗣️I-190-Q3 (유저 2026-12-04): 「꼭짓점 수(3 이상)」.
+  static const int fewest = 3;
+
+  /// The most, past which it reads as the ellipse it stands in.
+  static const int most = 100;
+
+  /// [value] held between [fewest] and [most].
+  static int held(int value) => value.clamp(fewest, most);
+}

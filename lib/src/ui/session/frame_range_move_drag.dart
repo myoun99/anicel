@@ -80,9 +80,10 @@ class FrameRangeMoveDragVerbs {
 
   /// The three the BEGIN asks and a flying drag never does — whether the
   /// row stands down, whether its blocks are borrowed, which rows of the
-  /// span can be retimed at all. They stay here for the same reason the
-  /// lane move's subject resolver did: they are this class's map of the
-  /// project, not a gesture's.
+  /// span can be retimed at all — and the band the END stands on the
+  /// blocks it moved ([RangeSelections.standOnTheBlocksItHolds]). They stay
+  /// here for the same reason the lane move's subject resolver did: they
+  /// are this class's map of the project, not a gesture's.
   final RowSpans _rowSpans;
   final FoldersAndAttachments _folders;
   final RangeSelections _rangeSelections;
@@ -206,6 +207,8 @@ class FrameRangeMoveDragVerbs {
         );
       }
     });
+    // After the step, where the write has laid the blocks it moved.
+    _rangeSelections.standOnTheBlocksItHolds();
     if (joins.isNotEmpty) {
       _changes.notifyChanged();
     }

@@ -19,13 +19,19 @@ void main() {
     selectShape: CanvasShapeKind.lasso,
     cutShape: CanvasShapeKind.rect,
     fillShape: CanvasShapeKind.ellipse,
-    fillBlendMode: BrushBlendMode.multiply,
+    fillBlendModeByTile: {
+      (tool: CanvasTool.fillShape, shape: CanvasShapeKind.ellipse):
+          BrushBlendMode.multiply,
+    },
     cutStampBlendMode: BrushBlendMode.color,
-    fillOpacity: 0.5,
+    fillOpacityByTile: {(tool: CanvasTool.fill, shape: null): 0.5},
     cutStampOpacity: 1.0,
     cutStampSpacing: 0.5,
-    cutDeletesSource: true,
-    cutSource: CanvasReadSource.display,
+    cutDeletesSourceByTile: {(tool: CanvasTool.cutWhole, shape: null): true},
+    cutSourceByTile: {
+      (tool: CanvasTool.cut, shape: CanvasShapeKind.lasso):
+          CanvasReadSource.display,
+    },
   );
 
   test('a choice round-trips through its JSON, part by part', () {
@@ -39,13 +45,23 @@ void main() {
     expect(back.selectShape, CanvasShapeKind.lasso);
     expect(back.cutShape, CanvasShapeKind.rect);
     expect(back.fillShape, CanvasShapeKind.ellipse);
-    expect(back.fillBlendMode, BrushBlendMode.multiply);
+    expect(back.fillBlendModeByTile, {
+      (tool: CanvasTool.fillShape, shape: CanvasShapeKind.ellipse):
+          BrushBlendMode.multiply,
+    });
     expect(back.cutStampBlendMode, BrushBlendMode.color);
-    expect(back.fillOpacity, 0.5);
+    expect(back.fillOpacityByTile, {
+      (tool: CanvasTool.fill, shape: null): 0.5,
+    });
     expect(back.cutStampOpacity, 1.0);
     expect(back.cutStampSpacing, 0.5, reason: "the stamp's spacing");
-    expect(back.cutDeletesSource, isTrue, reason: 'I-90 「원본 삭제」');
-    expect(back.cutSource, CanvasReadSource.display, reason: 'I-163 대상');
+    expect(back.cutDeletesSourceByTile, {
+      (tool: CanvasTool.cutWhole, shape: null): true,
+    }, reason: 'I-90 「원본 삭제」');
+    expect(back.cutSourceByTile, {
+      (tool: CanvasTool.cut, shape: CanvasShapeKind.lasso):
+          CanvasReadSource.display,
+    }, reason: 'I-163 대상');
   });
 
   test('nothing chosen writes nothing', () {
@@ -59,12 +75,12 @@ void main() {
       'railTiles': {'fill': 'bucket', 'cut': 'cutStamp'},
       'selectShape': 'star',
       'cutShape': 'rect',
-      'fillBlendMode': 'glow',
-      'fillOpacity': 1.5,
+      'fillBlendModeByTile': {'fill': 'glow', 'fillShape/line': 'multiply'},
+      'fillOpacityByTile': {'fill': 1.5, 'fillShape/lasso': 0.25},
       'cutStampOpacity': 0.25,
       'cutStampSpacing': 40,
-      'cutDeletesSource': 'yes',
-      'cutSource': 'screen',
+      'cutDeletesSourceByTile': {'cutWhole': 'yes', 'cut/rect': true},
+      'cutSourceByTile': {'cut/rect': 'screen', 'cut/line': 'display'},
     });
     expect(back.tool, isNull, reason: 'a tool this build does not have');
     expect(
@@ -79,11 +95,23 @@ void main() {
     );
     expect(back.selectShape, isNull);
     expect(back.cutShape, CanvasShapeKind.rect);
-    expect(back.fillBlendMode, isNull);
-    expect(back.fillOpacity, isNull, reason: 'past 1 is not an opacity');
+    expect(
+      back.fillBlendModeByTile,
+      isEmpty,
+      reason: 'a blend this build does not have, and a tile the fill has not',
+    );
+    expect(back.fillOpacityByTile, {
+      (tool: CanvasTool.fillShape, shape: CanvasShapeKind.lasso): 0.25,
+    }, reason: 'past 1 is not an opacity');
     expect(back.cutStampOpacity, 0.25);
     expect(back.cutStampSpacing, isNull, reason: 'past 400% is not one');
-    expect(back.cutDeletesSource, isNull, reason: 'a word is not a switch');
-    expect(back.cutSource, isNull, reason: 'a 대상 this build does not have');
+    expect(back.cutDeletesSourceByTile, {
+      (tool: CanvasTool.cut, shape: CanvasShapeKind.rect): true,
+    }, reason: 'a word is not a switch');
+    expect(
+      back.cutSourceByTile,
+      isEmpty,
+      reason: 'a 대상 this build does not have, and a tile the cut has not',
+    );
   });
 }

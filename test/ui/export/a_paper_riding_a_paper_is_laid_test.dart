@@ -46,7 +46,7 @@ void main() {
   );
 
   Frame frame(String id) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const [], name: '1');
+      Frame(id: FrameId(id), duration: 1, name: '1');
 
   EditorSessionManager session() => inkEveryCel(
     EditorSessionManager(

@@ -18,10 +18,11 @@
 // pixels and runs start. The count entry puts each tile's pixels taking
 // part and runs; the apply entry, given where every tile's start among all
 // of them (cel_pixel/mod.rs adds them up between the two), puts the tile's
-// new pixels and its runs.
+// new pixels and its runs; the ink entry, after it, the box the tile's new
+// pixels' ink fills.
 //
-// Needs effects/key.wgsl, shared/premultiply.wgsl and walk.wgsl (with what
-// it needs) before it; defines key.wgsl's `key_word`.
+// Needs effects/key.wgsl, shared/premultiply.wgsl, walk.wgsl (with what it
+// needs) and shared/ink_box.wgsl before it; defines key.wgsl's `key_word`.
 
 struct CelPass {
   // In `given`, after this pass's tiles, WALK_TILE_WORDS each: the
@@ -55,6 +56,10 @@ struct CelPass {
   threshold: u32,
   // 1: going forward, the runs are put.
   puts_runs: u32,
+  // 1: an undo by the recipe's runs — at `incoming_at`, how many reach
+  // into the pass's pixels, then each one's end (the global walk index past
+  // its last pixel) and value, byte i in bits 8i.
+  by_runs: u32,
   // 0, every pixel covered whole; or 1 under the mask: its box's pixels
   // across, the rows of it the pass is given, and a row's words.
   masked: u32,
@@ -70,7 +75,7 @@ const CEL_NONE: u32 = 0xffffffffu;
 // The walked tiles' new pixels, tile after tile in walk order.
 @group(0) @binding(2) var<storage, read_write> tiles_out: array<u32>;
 // The count entry's two counts a walked tile; the apply entry's runs — a
-// value and the rank in its tile of its first pixel.
+// value and the rank in its tile of its first pixel; the ink entry's boxes.
 @group(0) @binding(3) var<storage, read_write> put: array<u32>;
 
 fn key_word(at: u32) -> u32 {
@@ -138,15 +143,40 @@ fn cel_blend(older: u32, incoming: u32, coverage: u32) -> u32 {
   return div255_round(incoming * coverage + older * (255u - coverage));
 }
 
+// The end of the pass's run `run` of the recipe's, by runs.
+fn cel_run_end(run: u32) -> u32 {
+  return given[pass_.incoming_at + 1u + run * 2u];
+}
+
+// The first of the pass's runs of the recipe's that `index`, a global walk
+// index, is before the end of. ⚠️No pin tells it from 0: a row walking
+// from the pass's first run lands the same — searched, a row walks no run
+// that ends before it (mutant 브러시/렌더링 12-04).
+fn cel_run_of(index: u32) -> u32 {
+  var low = 0u;
+  var high = given[pass_.incoming_at];
+  while (low < high) {
+    let middle = (low + high) / 2u;
+    if (cel_run_end(middle) <= index) {
+      low = middle + 1u;
+    } else {
+      high = middle;
+    }
+  }
+  return low;
+}
+
 // `texel`, taking part under `coverage`, as the pass leaves it — `index`
-// its global walk index.
-fn cel_written(texel: u32, coverage: u32, index: u32) -> u32 {
+// its global walk index, `run` the value of the recipe's run it is in, by
+// runs.
+fn cel_written(texel: u32, coverage: u32, index: u32, run: u32) -> u32 {
   var out = texel;
   for (var i = 0u; i < pass_.bytes; i++) {
     let shift = cel_shift(i);
     let older = (texel >> shift) & 0xffu;
     let nth = (index - pass_.touched_first) * pass_.step + i;
-    let source = cel_incoming(select(i, nth, pass_.is_undo != 0u));
+    let laid = cel_incoming(select(i, nth, pass_.is_undo != 0u));
+    let source = select(laid, (run >> (8u * i)) & 0xffu, pass_.by_runs != 0u);
     // No byte is under a cut of 0 — C's `threshold > 0 &&` before the same
     // test says nothing more.
     let wanted = select(source, 0u, older < pass_.threshold);
@@ -223,6 +253,14 @@ fn cel_apply(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_
   var rank = row_rank[y];
   var run = (given[pass_.starts_at + local * 2u + 1u] + row_run[y]) * 2u - pass_.runs_base;
   var last = row_before[y];
+  // The row's pixels walk the recipe's runs forward from the one its first
+  // is in, by runs: none is read a pixel.
+  var recipe_run = 0u;
+  var recipe_runs = 0u;
+  if (pass_.by_runs != 0u) {
+    recipe_run = cel_run_of(start + rank);
+    recipe_runs = given[pass_.incoming_at];
+  }
   for (var x = 0u; x < TILE_SIDE; x++) {
     let texel = walk_texel(tile, x, y);
     let coverage = cel_coverage(tile, x, y);
@@ -230,18 +268,45 @@ fn cel_apply(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_
       tiles_out[row + x] = texel;
       continue;
     }
+    var value_of_run = 0u;
+    if (pass_.by_runs != 0u) {
+      while (recipe_run + 1u < recipe_runs && cel_run_end(recipe_run) <= start + rank) {
+        recipe_run += 1u;
+      }
+      value_of_run = given[pass_.incoming_at + 2u + recipe_run * 2u];
+    }
     let value = cel_value(texel);
-    // An undo binds four words where the runs go, which nothing reads: past
-    // them a write is the device's to drop (DX12) or clamp (Metal) onto
-    // them, so no test tells this guard from its absence — it keeps the
-    // writes off.
+    // An undo binds the boxes where the runs go (the ink entry's, four words
+    // a walked tile): a run written there would lie over a box a pass before
+    // this one folded, so this guard keeps the writes off.
     if (value != last && pass_.puts_runs != 0u) {
       put[run] = value;
       put[run + 1u] = rank;
       run += 2u;
     }
     last = value;
-    tiles_out[row + x] = cel_written(texel, coverage, start + rank);
+    tiles_out[row + x] = cel_written(texel, coverage, start + rank, value_of_run);
     rank += 1u;
+  }
+}
+
+// The box each of the pass's new tiles' ink fills, as the apply entry left
+// the tile — four words a walked tile, by its walk index, in `put`.
+@compute @workgroup_size(128, 1, 1)
+fn cel_ink(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) lane: u32) {
+  let tile = group.x;
+  ink_box_start(lane);
+  var found = ink_none();
+  // Neighbouring lanes read neighbouring words, as the ink scan's do.
+  for (var i = lane; i < TILE_TEXELS; i += 128u) {
+    found = ink_box_take(found, i, tiles_out[tile * TILE_TEXELS + i]);
+  }
+  let box = ink_box_folded(found);
+  if (lane == 0u) {
+    let at = (pass_.first + tile) * 4u;
+    put[at] = box.x;
+    put[at + 1u] = box.y;
+    put[at + 2u] = box.z;
+    put[at + 3u] = box.w;
   }
 }

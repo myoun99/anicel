@@ -66,7 +66,7 @@ void main() {
                     id: layerId,
                     name: 'A',
                     frames: [
-                      Frame(id: frameId, duration: 1, strokes: const []),
+                      Frame(id: frameId, duration: 1),
                     ],
                     timeline: {
                       0: const TimelineExposure.drawing(frameId, length: 24),
@@ -220,7 +220,7 @@ void main() {
       await readTheCel(s);
       final stack = s.layerStack;
       final carried = s.layerById(rowB)!.copyWith(
-        frames: [Frame(id: frameId, duration: 1, strokes: const [])],
+        frames: [Frame(id: frameId, duration: 1)],
         timeline: {0: const TimelineExposure.drawing(frameId, length: 24)},
       );
       expect(

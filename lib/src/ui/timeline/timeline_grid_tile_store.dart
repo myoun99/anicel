@@ -7,6 +7,7 @@ import 'package:gpu_engine/gpu_engine.dart';
 
 import '../../core/keyed_notices.dart';
 import '../../core/once_a_microtask.dart';
+import '../../core/press_aftermath.dart';
 import '../../models/frame.dart' show InbetweenMark;
 import '../../models/layer.dart';
 import '../../models/layer_cells_agreement.dart';
@@ -15,12 +16,15 @@ import '../../models/rgba_image_bytes.dart';
 import '../../native/app_gpu_engine.dart';
 import '../../native/engine_faces.dart';
 import '../../native/engine_wave_peaks.dart';
+import '../layout/device_grid.dart';
 import '../text/word_bake.dart';
 import '../text/word_condensation.dart';
 import '../quiet_turns.dart';
 import 'axis_turn.dart' show endAlong, offsetAlong, sizeAlong, startAlong;
+import 'head_ring.dart' show HeadRingOps;
 import 'inbetween_mark_painter.dart' show InbetweenMarkOps;
 import 'timeline_frame_window.dart';
+import 'timeline_grid_shapes.dart' show timelineTileBoxOnTheGrid;
 import '../text/laid_out_glyph.dart';
 import 'timeline_grid_tile_ops.dart';
 import 'timeline_grid_tile_picture.dart';
@@ -480,22 +484,33 @@ class TimelineGridTileStore {
     // cut" — the alias that turned a mid-drain grey from a flicker into
     // a resident.
     if (stale != null) {
+      PressAftermath.heard(PressHeard.stale);
       return stale.picture;
     }
     return switch (standIn) {
       [final only]
           when only.spanStartIndex == spanStartIndex &&
               only.entry.spanEndIndexExclusive == spanEndIndexExclusive =>
-        only.entry.picture,
+        _shownStandingIn(only.entry.picture),
       _ => null,
     };
+  }
+
+  /// [picture], another span's, shown standing in for the one asked —
+  /// heard after a press ([PressAftermath]).
+  static TimelineGridTilePicture _shownStandingIn(
+    TimelineGridTilePicture picture,
+  ) {
+    PressAftermath.heard(PressHeard.standIn);
+    return picture;
   }
 
   /// The tiles [painter]'s row keeps over its span's frames, edge to edge,
   /// which stand in for the span, scaled, while it is rastered
   /// ([_standInFor]) — each with the frames it holds — or null where they
   /// leave a frame of it bare. Asks for nothing: what [tileFor] answered
-  /// null for, the paint lays from these.
+  /// null for, the paint lays from these — heard after a press
+  /// ([PressAftermath]).
   List<TileStandIn>? standInFor({
     required TimelineTileRasterSource painter,
     required int spanStartIndex,
@@ -511,16 +526,18 @@ class TimelineGridTileStore {
         devicePixelRatio: devicePixelRatio,
       ),
     );
-    return parts == null
-        ? null
-        : [
-            for (final kept in parts)
-              (
-                picture: kept.entry.picture,
-                spanStartIndex: kept.spanStartIndex,
-                spanEndIndexExclusive: kept.entry.spanEndIndexExclusive,
-              ),
-          ];
+    if (parts == null) {
+      return null;
+    }
+    PressAftermath.heard(PressHeard.standIn);
+    return [
+      for (final kept in parts)
+        (
+          picture: kept.entry.picture,
+          spanStartIndex: kept.spanStartIndex,
+          spanEndIndexExclusive: kept.entry.spanEndIndexExclusive,
+        ),
+    ];
   }
 
   /// The tile [painter]'s row keeps for the span from [spanStartIndex] to
@@ -884,7 +901,7 @@ class TimelineGridTileStore {
       crossAxisExtent: painter.crossAxisExtent,
       colorScheme: painter.colorScheme,
       exposureStateForLayer: painter.exposureStateForLayer,
-      frameNameForLayer: painter.frameNameForLayer,
+      celForLayer: painter.celForLayer,
       celHasContentForLayer: painter.celHasContentForLayer,
       // ⛔The revision the RASTER sampled, never a live read. `_raster`
       // suspends between its content reads and this landing (the glyph A8
@@ -1612,6 +1629,19 @@ class TimelineGridTileStore {
       // gaps first ([TimelineTileRasterSource.cellWordSetFor]).
       final style = painter.glyphStyleFor(model);
       final layout = painter.cellWordSetFor(frameIndex, model.glyph, style);
+      // Its head ring, where the classic pass draws it (I-185).
+      final (ring, box) = (model.ring, layout.ring);
+      if (ring != null && box != null) {
+        writer.headRing(
+          ring,
+          box,
+          color: ink,
+          pixels: (
+            origin: timelineSpanOrigin(painter, spanStartIndex),
+            devicePixelRatio: dpr,
+          ),
+        );
+      }
       final bake = (
         dpr: dpr,
         fit: layout.fit,
@@ -1837,7 +1867,7 @@ class _TileEntry {
     required this.crossAxisExtent,
     required this.colorScheme,
     required this.exposureStateForLayer,
-    required this.frameNameForLayer,
+    required this.celForLayer,
     required this.celHasContentForLayer,
     required this.celContentRevision,
     required this.substrate,
@@ -1876,7 +1906,7 @@ class _TileEntry {
   final double crossAxisExtent;
   final Object colorScheme;
   final Object exposureStateForLayer;
-  final Object? frameNameForLayer;
+  final Object? celForLayer;
   final Object? celHasContentForLayer;
 
   /// The RESOLVER above answers per cell, so its identity says nothing
@@ -2064,7 +2094,7 @@ class _TileEntry {
         // appearing. `==` asks the question we actually mean — is this the
         // same function? — without weakening the contract.
         exposureStateForLayer == painter.exposureStateForLayer &&
-        frameNameForLayer == painter.frameNameForLayer &&
+        celForLayer == painter.celForLayer &&
         celHasContentForLayer == painter.celHasContentForLayer &&
         baseTextStyle == painter.baseTextStyle &&
         paperGround == painter.paperGround &&
@@ -2154,13 +2184,19 @@ void timelineGridEmitSubstrate(
   required double devicePixelRatio,
 }) {
   final toLocal = -timelineSpanOrigin(painter, spanStartIndex);
+  final grid = DeviceGrid(devicePixelRatio);
   // 🚨D43-2 재개 (유저 2026-08-22: 「아직도 레이어행에만 그리드 없거든?」)
   // taught this: the emitter is a SECOND reader of the painter's contract,
   // and the painter's own tests stay green when it drops an answer. So it
   // decides nothing — every box, corner and colour below is asked of the
   // painter.
   for (final piece in substrate.paper) {
-    final local = piece.rect.shift(toLocal);
+    final local = timelineTileBoxOnTheGrid(
+      piece.rect.shift(toLocal),
+      grid,
+      axis: painter.axis,
+      cellExtent: painter.frameCellExtent,
+    );
     final corner = _cornerOf(piece.radius);
     // ⚡One field op a piece: the engine's pass asks every op at every
     // pixel of the tile, so a piece split into more ops costs more.
@@ -2195,6 +2231,7 @@ void timelineGridEmitSubstrate(
     _emitRing(writer, ring.rect.shift(toLocal), ring, devicePixelRatio);
   }
 }
+
 
 /// [ring] as tile ops, laid over [local] — its rect, tile-local.
 void _emitRing(

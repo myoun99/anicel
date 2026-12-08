@@ -18,6 +18,7 @@ import '../canvas/fx_plugin_stages.dart';
 import '../debug/picture_writes.dart';
 import '../../services/playback/let_go_wanted_latest.dart';
 import '../canvas/canvas_layer_stack_view.dart';
+import 'stacked_frame_picture.dart' show FramePictureKey;
 
 /// 🚨★★★A FRAME'S ONE PICTURE, ON THE ENGINE (one-picture-per-frame; D7-2-Q3
 /// =a, 유저 2026-10-24 — 「쓸데없는 소재를 만들고 싶지 않은 것 … 극한으로
@@ -282,7 +283,7 @@ class EngineFramePictureStore<K extends Object> {
   final Telling _laidOrLetGo = Telling();
   late final _laidOrLetGoTold = OnceAMicrotask(_laidOrLetGo.tell);
 
-  final Map<K, _Entry> _entries = {};
+  final _Held<K> _entries = _Held<K>();
   final PinCounts<K> _pins = PinCounts<K>();
   final List<_Lay<K>> _lays = [];
   int _clock = 0;
@@ -293,8 +294,9 @@ class EngineFramePictureStore<K extends Object> {
   /// screen drew last.
   bool holds(K key) => _entries.containsKey(key);
 
-  /// [holds] for every key [test] passes: whether any is there.
-  bool holdsWhere(bool Function(K key) test) => _entries.keys.any(test);
+  /// Whether a picture held stands on [frame] for a screen
+  /// ([FramePictureKey.standingOn]) — none where the keys are not frames'.
+  bool holdsOneStandingOn(K frame) => _entries.standsOn(frame);
 
   /// The bytes [key]'s picture keeps, or null where there is none — what a
   /// warmer's walk weighs the window by; no use of the picture either.
@@ -377,7 +379,7 @@ class EngineFramePictureStore<K extends Object> {
       return null;
     }
     final picture = EngineFramePicture._(screen);
-    _entries[key] = _Entry(picture)..lastUsed = ++_clock;
+    _entries.hold(key, _Entry(picture)..lastUsed = ++_clock);
     _laidOrLetGoTold.ask();
     return picture;
   }
@@ -546,28 +548,28 @@ class EngineFramePictureStore<K extends Object> {
   /// [entry] answers to [to] and not [from] from here on; the picture [to]
   /// answered with before is let go — nothing could ask for it again.
   void _moved(_Entry entry, {required K from, required K to}) {
-    _entries.remove(from);
+    _entries.drop(from);
     _answers(to, entry);
   }
 
   void _answers(K key, _Entry entry) {
-    final there = _entries[key];
-    _entries[key] = entry;
+    final there = _entries.hold(key, entry);
     there?.picture._letGo();
   }
 
-  /// The bytes the pictures keep on the GPU: the tiles they made
-  /// ([madeBytes]), and the tiles they hold that none of them weighs
-  /// ([EnginePictures.unownedPictureBytes]) — what the playback's line
-  /// keeps within, and has room past.
-  ///
+  /// The bytes the pictures keep on the GPU — the tiles they made
+  /// ([madeBytes]) and those none weighs ([unownedBytes]): what the
+  /// playback's line keeps within, and has room past.
+  int get estimatedBytes => madeBytes + unownedBytes;
+
   /// 🗣️유저 2026-11-18 (F-610-Q2 「같은 타일은 한 벌만」): pictures made of
   /// the same hold one tile, weighed by the picture that made it. That one
-  /// let go while others hold the tile, no picture weighs it; counted here,
-  /// the line still sees every byte its pictures keep. ⚠️The engine's count
-  /// is every store's — another document's orphans too —, so the line may
-  /// let go sooner than it must, never hold past itself.
-  int get estimatedBytes => madeBytes + EnginePictures.unownedPictureBytes;
+  /// let go while others hold the tile, no picture weighs it: the engine
+  /// counts it ([EnginePictures.unownedPictureBytes]), and the line sees
+  /// every byte its pictures keep. ⚠️The count is every store's — another
+  /// document's orphans too —, so the line may let go sooner than it must,
+  /// never hold past itself.
+  int get unownedBytes => EnginePictures.unownedPictureBytes;
 
   /// The bytes of the tiles the pictures made — each picture's own
   /// ([EngineFramePicture.bytes]), a tile many of them hold counted once.
@@ -606,7 +608,7 @@ class EngineFramePictureStore<K extends Object> {
 
   /// Lets go of [key]'s picture.
   void letGo(K key) {
-    final gone = _entries.remove(key);
+    final gone = _entries.drop(key);
     if (gone != null) {
       gone.picture._letGo();
       _laidOrLetGoTold.ask();
@@ -774,7 +776,7 @@ class EngineFramePictureStore<K extends Object> {
       if (lay.done.isCompleted) {
         picture._letGo();
       } else {
-        _entries[lay.key] = _Entry(picture)..lastUsed = ++_clock;
+        _entries.hold(lay.key, _Entry(picture)..lastUsed = ++_clock);
         _laidOrLetGoTold.ask();
         lay.done.complete(picture);
       }
@@ -809,6 +811,73 @@ final class _Entry {
 
   final EngineFramePicture picture;
   int lastUsed = 0;
+}
+
+/// A store's pictures by key, read as a map is and written through [hold],
+/// [drop] and [clear] alone: those count, as they go, the frames a picture
+/// held stands on for a screen ([FramePictureKey.standingOn]) — what
+/// [standsOn] answers by.
+///
+/// 🔬↩️That was a walk over every picture held, for every frame a playback
+/// walk weighs that is not held — the frames still to come past the
+/// window. The Surface Pro 11, the 1500-cut test file's conte played, the
+/// walk at rest (2026-12-04): 17% of the UI isolate's samples, a pass over
+/// some 6,000 pictures for each of thousands of frames (card
+/// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
+final class _Held<K extends Object> {
+  final Map<K, _Entry> _entries = {};
+  final Map<K, int> _standing = {};
+
+  _Entry? operator [](K key) => _entries[key];
+  bool containsKey(K key) => _entries.containsKey(key);
+  bool get isNotEmpty => _entries.isNotEmpty;
+  Iterable<K> get keys => _entries.keys;
+  Iterable<_Entry> get values => _entries.values;
+  Iterable<MapEntry<K, _Entry>> get entries => _entries.entries;
+
+  /// Whether a picture held stands on [frame] for a screen.
+  bool standsOn(K frame) => _standing.containsKey(frame);
+
+  /// [key]'s picture is [entry] from here on; answers the entry it had.
+  _Entry? hold(K key, _Entry entry) {
+    final there = _entries[key];
+    _entries[key] = entry;
+    if (there == null) {
+      _count(key, 1);
+    }
+    return there;
+  }
+
+  /// [key] holds no picture from here on; answers the entry it had.
+  _Entry? drop(K key) {
+    final gone = _entries.remove(key);
+    if (gone != null) {
+      _count(key, -1);
+    }
+    return gone;
+  }
+
+  void clear() {
+    _entries.clear();
+    _standing.clear();
+  }
+
+  void _count(K key, int by) {
+    final frame = switch (key) {
+      final FramePictureKey standing when standing.standingFor != null =>
+        standing.ofTheFrame as K,
+      _ => null,
+    };
+    if (frame == null) {
+      return;
+    }
+    final now = (_standing[frame] ?? 0) + by;
+    if (now == 0) {
+      _standing.remove(frame);
+    } else {
+      _standing[frame] = now;
+    }
+  }
 }
 
 /// What a lay comes to, in no one's zone as the turns are: askers of the

@@ -84,8 +84,9 @@ void main() {
           name,
           kind: LayerKind.instruction,
           unnamedMark: defaultUnnamedDrawingMark,
+          headMark: null,
         ),
-        (word: '', mark: null),
+        (word: '', mark: null, ring: null),
       );
       session.selectFrameIndex(2);
       session.clipboard.copyFrameAtCurrentFrame();

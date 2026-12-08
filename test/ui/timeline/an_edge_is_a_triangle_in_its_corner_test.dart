@@ -229,19 +229,27 @@ void main() {
                   edge: edge,
                   paperCorner: corner,
                   color: const Color(0xff112233),
+                  cellExtent: cell,
                 ),
                 axis: axis,
                 pixels: (origin: origin, devicePixelRatio: ratio),
               ),
             );
             final why = 'cell $cell, $axis, ${edge.name}, ${ratio}x';
+            // Along the frames its edges stand on the device pixels, as its
+            // paper's do (F-604); across them, as they were laid.
+            final along = axis == Axis.horizontal;
+            double device(double edge, {required bool onTheGrid}) =>
+                onTheGrid ? (edge * ratio).roundToDouble() : edge * ratio;
+            final left = device(3, onTheGrid: along);
+            final top = device(2, onTheGrid: !along);
             expect(
               words.sublist(1, 5),
               [
-                timelineGridQ8(3 * ratio),
-                timelineGridQ8(2 * ratio),
-                timelineGridQ8(box.width * ratio),
-                timelineGridQ8(box.height * ratio),
+                timelineGridQ8(left),
+                timelineGridQ8(top),
+                timelineGridQ8(device(3 + box.width, onTheGrid: along) - left),
+                timelineGridQ8(device(2 + box.height, onTheGrid: !along) - top),
               ],
               reason: '$why: the box, from the origin, in device pixels',
             );
@@ -271,6 +279,7 @@ void main() {
       edge: TimelineBlockEdge.end,
       paperCorner: 6.0,
       color: color,
+      cellExtent: 24.0,
     );
     // The device pixels of the canvas the grip is drawn on, from its origin.
     Future<Uint8List> painted(Offset? origin) async {
@@ -317,10 +326,11 @@ void main() {
     expect(own, drawn(const Offset(10, 4)));
     expect(own.any((byte) => byte != 0), isTrue);
     // Told its paper's pixels — a tile's, from a span's start a fifth of a
-    // logical pixel along — it is written from them.
+    // logical pixel along — it is written from them: its edge 15.15 device
+    // pixels along them, on the one its paper's stands on there.
     final written = listenToGridShapes().streams;
     await painted(const Offset(0.2, 0));
-    expect(written.single.ops[1], timelineGridQ8((box.left - 0.2) * ratio));
+    expect(written.single.ops[1], timelineGridQ8(15));
     expect(written.single.ops[2], timelineGridQ8(box.top * ratio));
   });
 
@@ -376,6 +386,7 @@ void main() {
           edge: TimelineBlockEdge.end,
           paperCorner: 6.0,
           color: color,
+          cellExtent: 24,
         ),
         axis: Axis.horizontal,
         pixels: timelineGridPixelsFrom(box, ratio),
@@ -416,6 +427,7 @@ void main() {
       ],
       gripIdScope: 'probe',
       geometry: frames(cell),
+      drawn: frames(cell).rowDrawnFrames(null),
       // As the cells row hands its chrome: the paper (I-44).
       crossAxisExtent: paper,
       axis: Axis.horizontal,
@@ -616,6 +628,77 @@ void main() {
     }
   });
 
+  // 🗣️F-604: a grip is its paper's corner, inked, by one coordinate and one
+  // rounding. Where a block's edge falls between two device pixels, the
+  // painters that draw a grip themselves stand it where its paper's edge
+  // stands — on the nearest one — not half of one off it, inking two
+  // columns (cut-blocks-need-a-line-between-them ②, 검증/서피스 12-03).
+  test('the chrome and the widget grip stand a grip\'s ends along the frames '
+      'on whole device pixels where its block\'s edge falls between two', () {
+    const ratio = 1.5;
+    // The grip's ends in device pixels from the pixels it was written in.
+    (double, double) ends(Int32List grip) =>
+        (grip[1] / 256, (grip[1] + grip[3]) / 256);
+
+    // An end grip of a block ending at frame 9 of 17.2: on logical pixel
+    // 155 (timelineFrameEdge), 232.5 device pixels, its box from 220.5 —
+    // counted from device pixel 220.
+    final geometry = ValueNotifier(frames(17.2));
+    addTearDown(geometry.dispose);
+    final chrome = listenToGridShapes().streams;
+    TimelineRowEditChromePainter(
+      resolver: TimelineRowChromeResolver(
+        gripBlocks: const [
+          (
+            ordinal: 0,
+            startIndex: start,
+            endIndexExclusive: start + 6,
+            startGrip: false,
+            endGrip: true,
+          ),
+        ],
+        gripIdScope: 'probe',
+        layer: null,
+        baseLayer: null,
+        crossAxisExtent: paper,
+        axis: Axis.horizontal,
+        includeRunEdges: false,
+      ),
+      geometry: geometry,
+      colorScheme: const ColorScheme.dark(),
+      face: const TextStyle(),
+      hoveredId: null,
+      operatingId: null,
+      draggingGripId: null,
+      devicePixelRatio: ratio,
+    ).paint(_canvas(), const Size(1000, cross));
+    expect(
+      ends(chrome.single.ops),
+      (1.0, 13.0),
+      reason: 'the chrome\'s grip from 221 to 233, the device pixel its '
+          'paper\'s edge stands on',
+    );
+
+    // A one-frame block of 5.3, from logical pixel 16 to 21: its grip the
+    // block's whole length, 7.5 device pixels from the widget's own origin.
+    final widget = listenToGridShapes().streams;
+    BlockEdgeGripPainter(
+      edge: TimelineBlockEdge.end,
+      axis: Axis.horizontal,
+      ink: BlockEdgeGripInk.rest,
+      devicePixelRatio: ratio,
+      geometry: ValueNotifier(frames(5.3)),
+    ).paint(
+      _canvas(),
+      gripBox(TimelineBlockEdge.end, length: 1, cell: 5.3).size,
+    );
+    expect(
+      ends(widget.single.ops),
+      (0.0, 8.0),
+      reason: 'the widget grip\'s far end on the device pixel nearest it',
+    );
+  });
+
   test('the dense rows hand every triangle its own block\'s corner AT THIS '
       'ZOOM — the box no longer says what the cell is', () {
     for (final cell in cells) {
@@ -631,6 +714,7 @@ void main() {
         ],
         gripIdScope: 'probe',
         geometry: frames(cell),
+        drawn: frames(cell).rowDrawnFrames(null),
         crossAxisExtent: paper,
         axis: Axis.horizontal,
         includeRunEdges: false,

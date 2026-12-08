@@ -386,7 +386,6 @@ Cut _sourceCut() {
   final frame = Frame(
     id: const FrameId('frame-source'),
     duration: 3,
-    strokes: const [],
     name: 'A',
   );
   final layer = Layer(

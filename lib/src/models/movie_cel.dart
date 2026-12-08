@@ -15,24 +15,15 @@ import 'timeline_coverage.dart';
 /// which frame a position shows depends on the file's own rate, and only the
 /// decoder knows that exactly (`MovieClock`) — the hydrator reads it there,
 /// and positions that show one movie frame share one decoded picture.
-const String _movieCelMark = '@m';
-
-/// The movie cel [elapsed] project frames into the movie [held] holds.
+///
+/// ↩️It was the held cel's id with `@m<elapsed>` after it, cut back apart
+/// by [movieCelOf]; it is a record of the two now ([FrameId.movieCel] —
+/// 유저 2026-12-03, card a-drawing-is-three-objects-on-the-dart-heap -Q2).
 FrameId movieCelFrameId(FrameId held, int elapsed) =>
-    FrameId('${held.value}$_movieCelMark$elapsed');
+    FrameId.movieCel(held: held, elapsed: elapsed);
 
 /// [id]'s held cel and position when it names a movie cel; null otherwise.
-({FrameId held, int elapsed})? movieCelOf(FrameId id) {
-  final at = id.value.lastIndexOf(_movieCelMark);
-  if (at <= 0) {
-    return null;
-  }
-  final elapsed = int.tryParse(id.value.substring(at + _movieCelMark.length));
-  if (elapsed == null || elapsed < 0) {
-    return null;
-  }
-  return (held: FrameId(id.value.substring(0, at)), elapsed: elapsed);
-}
+({FrameId held, int elapsed})? movieCelOf(FrameId id) => id.movieCel;
 
 /// Whether [layer] is a MOVIE kept as a reference: its one cel has no pixels
 /// of its own, and every position of it is a movie cel.

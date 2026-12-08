@@ -63,6 +63,7 @@ class FirstRunSettingsWindow extends StatelessWidget {
           ColorModeRow(session: session),
           AccentSettingsRow(session: session),
           DrawingCursorRow(session: session),
+          CursorHandRow(session: session),
           const SizedBox(height: 12),
           // 🗣️유저 (I-144-Q3): 「나중에 바꿀수있다고 알림」 — the one line
           // this window says, asked for by name.

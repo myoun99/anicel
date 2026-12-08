@@ -1153,29 +1153,24 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
   /// ([MediaRun.frameCount]): a movie's own frames, and a sound's length in
   /// the project's frames — the frames the import window counts the same
   /// sound in.
-  CanvasTransportBand _player(BuildContext context) {
-    final rate = widget.session.projectSettings.projectFrameRate;
-    final frameCount = _run.frameCount(rate);
-    return CanvasTransportBand(
-      height: TransportBar.heightIn(context, range: false),
-      child: TransportBar(
-        keyPrefix: _key('transport'),
-        frameCount: frameCount,
-        framesPerSecond: _run.countingBase(rate),
-        rulerView: widget.session.panelViews.rulerView,
-        currentFrame: _run.frameAt(rate).clamp(0, frameCount - 1),
-        playing: _run.playing,
-        onSeek: (frame) => _run.seekToFrame(frame, rate),
-        onStep: (by) => _run.stepBy(by, rate),
-        onPlayPause: _run.toggle,
-        sound: _run.soundCell(onChanged: _setLoudness),
-      ),
-    );
-  }
+  CanvasTransportBand _player(BuildContext context) => CanvasTransportBand(
+    height: TransportBar.heightIn(context, range: false),
+    child: _run.transportBar(
+      rate: widget.session.projectSettings.projectFrameRate,
+      rulerView: widget.session.panelViews.rulerView,
+      keyPrefix: _key('transport'),
+      onLoudness: _setLoudness,
+    ),
+  );
 
   /// The face of a sound on the stage ([SoundFace]) — counting what the
   /// transport under it counts ([_player]), its lower row at the zoom the
   /// pill shows.
+  ///
+  /// ⛔SECOND (card near-miss-copies-with-no-single-owner, 2026-12-04): the
+  /// import window's preview hands a [SoundFace] the run's answers the same
+  /// way — the third face is the one that makes a face's wiring the run's,
+  /// as [MediaRun.transportBar] is the transports'.
   Widget _soundFace(
     BuildContext context,
     CanvasViewport viewport,

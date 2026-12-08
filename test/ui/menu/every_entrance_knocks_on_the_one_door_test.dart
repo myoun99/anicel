@@ -1,15 +1,20 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/models/media_viewer_bookmark.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
+import 'package:anicel/src/services/persistence/photo_picker.dart';
+import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
 import '../../helpers/temp_dir.dart';
@@ -94,6 +99,15 @@ void main() {
     for (final grant in window(tester).picked) grant.path,
   ];
 
+  /// The import window, opened on [png] through 「파일 열기 ▸」's files.
+  Future<void> openOn(WidgetTester tester, String png) async {
+    await pumpApp(tester);
+    pickerAnswers([granted(png)]);
+    await tapKey(tester, 'top-strip-project-button');
+    await tapKey(tester, 'menu-file-open-from');
+    await tapToTheWindow(tester, 'menu-file-open');
+  }
+
   testWidgets('「파일 열기」 hands the pick to the door — a picture comes in '
       'through a window that places', (tester) async {
     final png = await picture(tester, 'A1.png');
@@ -101,6 +115,7 @@ void main() {
     pickerAnswers([granted(png)]);
 
     await tapKey(tester, 'top-strip-project-button');
+    await tapKey(tester, 'menu-file-open-from');
     await tapToTheWindow(tester, 'menu-file-open');
 
     expect(handed(tester), [png]);
@@ -211,13 +226,6 @@ void main() {
   // 추가임포트못해. 그러니 동일한 코드로 부르도록. 파일 폴더 둘다두는게
   // 좋을듯」.
   group('the window\'s 「파일 추가」 · 「폴더 추가」 (H81)', () {
-    Future<void> openOn(WidgetTester tester, String png) async {
-      await pumpApp(tester);
-      pickerAnswers([granted(png)]);
-      await tapKey(tester, 'top-strip-project-button');
-      await tapToTheWindow(tester, 'menu-file-open');
-    }
-
     testWidgets('🚨both stand from the window\'s first frame', (tester) async {
       await openOn(tester, await picture(tester, 'A1.png'));
 
@@ -237,6 +245,7 @@ void main() {
       pickerAnswers([granted(b1)]);
 
       await tapKey(tester, 'import-add-files');
+      await tapKey(tester, 'menu-file-open');
       await settleLoadedPages(tester);
 
       expect(find.byType(ImportDialog), findsOneWidget);
@@ -261,6 +270,7 @@ void main() {
       pickerAnswers([granted(a2)]);
 
       await tapKey(tester, 'import-add-files');
+      await tapKey(tester, 'menu-file-open');
       await settleLoadedPages(tester);
 
       expect(
@@ -278,6 +288,7 @@ void main() {
       expect(find.byType(ImportDialog), findsNothing, reason: '⛔premise');
 
       await tapKey(tester, 'top-strip-project-button');
+      await tapKey(tester, 'menu-file-open-from');
       await tapToTheWindow(tester, 'menu-file-open');
 
       expect(tester.takeException(), isNull);
@@ -304,6 +315,165 @@ void main() {
           reason: '$name is listed in the one window',
         );
       }
+    });
+  });
+
+  // 🗣️I-189-Q1 (유저 2026-12-04): 「「파일 열기 ▸」 둘째 단」 — files, the
+  // photo library and the camera; the window's 「파일 추가」 opens the same
+  // three. -Q2 「흐리게(누를 수 없음)」 and -Q4 「지금은 흐리게 — 모바일
+  // 먼저」: on a desktop the photo library and the camera are dim.
+  group('「파일 열기 ▸」 and 「파일 추가」 — files, photos, camera (I-189)', () {
+    const rows = [
+      'menu-file-open',
+      'menu-file-open-photos',
+      'menu-file-open-camera',
+    ];
+    final asked = <PhotoSource>[];
+
+    setUp(asked.clear);
+
+    /// The photo windows answer [photos], as the plugin would.
+    void photosAnswer(List<String> photos) {
+      PhotoPicker.debugWindow = (source) async {
+        asked.add(source);
+        return photos;
+      };
+      PhotoPicker.debugLost = () async => const [];
+    }
+
+    /// A photo the plugin left in its cache as [name].
+    Future<String> cached(WidgetTester tester, String name) async {
+      final cache = Directory('${folder.path}/cache')
+        ..createSync(recursive: true);
+      return spelled((await tester.runAsync(() => writeSolidPng(cache, name)))!);
+    }
+
+    /// Taps each dim row of the list standing open; none may ask a window.
+    Future<void> tapTheDimRows(WidgetTester tester) async {
+      for (final key in rows.skip(1)) {
+        await tester.tap(find.byKey(ValueKey<String>(key)));
+        await tester.pumpAndSettle();
+      }
+      expect(asked, isEmpty, reason: 'a dim row asks no window');
+    }
+
+    testWidgets('🚨the menu\'s second level is the three — the photo library '
+        'and the camera dim on a desktop', (tester) async {
+      photosAnswer(const []);
+      await pumpApp(tester);
+      await tapKey(tester, 'top-strip-project-button');
+      await tapKey(tester, 'menu-file-open-from');
+
+      for (final key in rows) {
+        expect(find.byKey(ValueKey<String>(key)), findsOneWidget, reason: key);
+      }
+      await tapTheDimRows(tester);
+    });
+
+    testWidgets('🚨「파일 추가」 opens the same three over the window, dim the '
+        'same', (tester) async {
+      photosAnswer(const []);
+      await openOn(tester, await picture(tester, 'A1.png'));
+
+      await tapKey(tester, 'import-add-files');
+
+      for (final key in rows) {
+        expect(find.byKey(ValueKey<String>(key)), findsOneWidget, reason: key);
+      }
+      await tapTheDimRows(tester);
+    });
+
+    testWidgets('on a tablet the photo library\'s photos come into the window '
+        'as opened copies, let go when it closes', (tester) async {
+      final photo = await cached(tester, 'IMG_0001.png');
+      photosAnswer([photo]);
+      FolderPicker.debugOperatingSystem = 'android';
+      await pumpApp(tester);
+
+      await tapKey(tester, 'top-strip-project-button');
+      await tapKey(tester, 'menu-file-open-from');
+      await tapToTheWindow(tester, 'menu-file-open-photos');
+
+      expect(asked, [PhotoSource.library]);
+      final copy = handed(tester).single!;
+      expect(SessionScratch.isOpenedCopy(copy), isTrue);
+      expect(spelled(copy).split('/').last, 'IMG_0001.png');
+      expect(
+        find.byKey(const ValueKey<String>('import-row-IMG_0001.png')),
+        findsOneWidget,
+      );
+
+      await tapKey(tester, 'import-cancel-button');
+      expect(File(copy).existsSync(), isFalse, reason: 'let go with it');
+    });
+
+    testWidgets('on a tablet the camera\'s photo, from 「파일 추가」, joins the '
+        'window that stands', (tester) async {
+      await openOn(tester, await picture(tester, 'A1.png'));
+      photosAnswer([await cached(tester, 'IMG_0002.png')]);
+      FolderPicker.debugOperatingSystem = 'android';
+
+      await tapKey(tester, 'import-add-files');
+      await tapKey(tester, 'menu-file-open-camera');
+      await settleLoadedPages(tester);
+
+      expect(asked, [PhotoSource.camera]);
+      expect(find.byType(ImportDialog), findsOneWidget);
+      for (final name in ['A1.png', 'IMG_0002.png']) {
+        expect(
+          find.byKey(ValueKey<String>('import-row-$name')),
+          findsOneWidget,
+          reason: '$name is listed in the one window',
+        );
+      }
+    });
+
+    testWidgets('on a tablet, the photos Android handed back of a window it '
+        'closed the app behind come into the window at the start', (
+      tester,
+    ) async {
+      final lost = await cached(tester, 'IMG_0003.png');
+      photosAnswer(const []);
+      // Android answers when it answers — after the app is up here, so the
+      // window's spinner is not what the app's first settle waits on.
+      final android = Completer<List<String>>();
+      PhotoPicker.debugLost = () => android.future;
+      FolderPicker.debugOperatingSystem = 'android';
+
+      await pumpApp(tester);
+      expect(find.byType(ImportDialog), findsNothing);
+      android.complete([lost]);
+      final opened = await settleAsync(
+        tester,
+        () => find.byType(ImportDialog).evaluate().isNotEmpty,
+      );
+      expect(opened, isTrue, reason: 'the import window opened');
+      await settleLoadedPages(tester);
+
+      final copy = handed(tester).single!;
+      expect(SessionScratch.isOpenedCopy(copy), isTrue);
+      expect(spelled(copy).split('/').last, 'IMG_0003.png');
+      expect(asked, isEmpty, reason: 'no window was opened for them');
+    });
+
+    testWidgets('a camera the device keeps from the app says so, and no '
+        'window opens', (tester) async {
+      PhotoPicker.debugWindow = (source) async {
+        asked.add(source);
+        throw PlatformException(code: 'camera_access_denied');
+      };
+      PhotoPicker.debugLost = () async => const [];
+      FolderPicker.debugOperatingSystem = 'ios';
+      await pumpApp(tester);
+
+      await tapKey(tester, 'top-strip-project-button');
+      await tapKey(tester, 'menu-file-open-from');
+      await tapKey(tester, 'menu-file-open-camera');
+
+      expect(asked, [PhotoSource.camera]);
+      expect(find.text(AppText.strings.photoCameraOff), findsOneWidget);
+      await tapKey(tester, 'app-notice-close');
+      expect(find.byType(ImportDialog), findsNothing);
     });
   });
 }

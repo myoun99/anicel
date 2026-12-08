@@ -151,7 +151,6 @@ void main() {
                           id: celB,
                           name: 'B',
                           duration: 1,
-                          strokes: const [],
                         ),
                       ],
                       timeline: const {

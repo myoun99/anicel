@@ -23,7 +23,7 @@ void main() {
     name: id,
     kind: LayerKind.animation,
     folderId: const LayerId('f'),
-    frames: [Frame(id: FrameId('$id-f0'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('$id-f0'), duration: 1)],
     timeline: {0: TimelineExposure.drawing(FrameId('$id-f0'), length: 4)},
   );
 

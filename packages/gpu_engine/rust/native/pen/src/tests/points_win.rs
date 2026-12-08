@@ -2,7 +2,7 @@
 //! on answers worked out here (I-110 · F-600).
 
 use crate::points::Lost;
-use crate::points_win::{Move, handed_on, history_near, mouse_lost, moves_since, told_alike};
+use crate::points_win::{Move, hand_on, handed_on, history_near, mouse_lost, moves_since, told_alike};
 
 /// The message's own move: the newest of every history here.
 const OWN: Move = (50, 0, 105);
@@ -140,5 +140,57 @@ fn a_history_is_asked_at_its_own_point_first_then_a_pixel_round() {
 fn a_history_found_nowhere_round_its_point_is_refused() {
     let mut asks = 0;
     assert_eq!(history_near((50, 0, 105), |_| { asks += 1; -1 }), -1);
-    assert_eq!(asks, 9, "its point and the eight a pixel round it");
+    assert_eq!(asks, 18, "its point and the eight a pixel round it, at its millisecond and at none");
+}
+
+// 🐞검증/서피스 12-03: a move told at another millisecond than the history
+// keeps it is found where the cursor was, at no millisecond — the newest
+// move kept there.
+#[test]
+fn a_history_refused_at_its_millisecond_is_asked_at_none_at_the_same_places() {
+    let mut asked = Vec::new();
+    let found = history_near((50, 0, 105), |place| {
+        asked.push(place);
+        if place == (50, 0, 0) { 9 } else { -1 }
+    });
+    assert_eq!(found, 9);
+    assert!(asked[..9].iter().all(|&(_, _, time)| time == 105), "its millisecond first: {asked:?}");
+    assert_eq!(asked.len(), 10, "then its own point at none");
+}
+
+/// What a row of messages hands on, oldest first, each `(own, history,
+/// found)` written past the one before it ([`hand_on`]) from `written`.
+fn drawn(messages: &[(Move, Vec<Move>, i32)], mut written: Option<Move>) -> Vec<Move> {
+    let mut drawn = Vec::new();
+    for (own, history, found) in messages {
+        let (_, moves) = hand_on(*own, history, Some(*found), &mut written);
+        drawn.extend(moves.into_iter().rev());
+    }
+    drawn
+}
+
+/// The moves along a row from `from` to `to`, the newest first, each a
+/// millisecond after the one before, at 100 + where it is.
+fn along(to: i32, from: i32) -> Vec<Move> {
+    (from..=to).rev().map(|x| (x, 0, 100 + x as u32)).collect()
+}
+
+// 🐞검증/서피스 12-03 (card every-path-takes-every-point-the-os-saw): the
+// message tells its move at 30 at millisecond 100, the history keeps it at
+// 130; found where the cursor was, the next message goes on from the
+// history's own move, and draws none of it again.
+#[test]
+fn a_message_told_at_another_millisecond_and_the_next_draw_no_move_twice() {
+    let late = (30, 0, 100);
+    let messages = [(late, along(30, 21), 10), (along(50, 50)[0], along(50, 21), 30)];
+    assert_eq!(drawn(&messages, Some((20, 0, 120))), along(50, 21).into_iter().rev().collect::<Vec<_>>());
+}
+
+#[test]
+fn the_move_written_is_the_newest_handed_on() {
+    let mut written = Some((20, 0, 120));
+    let (_, moves) = hand_on((30, 0, 100), &along(30, 21), Some(10), &mut written);
+    assert_eq!((moves.len(), written), (10, Some((30, 0, 130))));
+    let (_, moves) = hand_on((30, 0, 100), &[], Some(-1), &mut written);
+    assert_eq!((moves, written), (vec![(30, 0, 100)], Some((30, 0, 100))), "its own, where none was read");
 }

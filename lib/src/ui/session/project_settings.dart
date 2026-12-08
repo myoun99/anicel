@@ -101,35 +101,28 @@ class ProjectSettings {
     if (shown.paper != held.paper) {
       setProjectBackground(shown.paper);
     }
+    // Each plane written whole — its colour and whether it is there — the
+    // three by one shape (the-pasteboard-and-backdrop-drop-the-colour-
+    // picked-before-none).
     if (shown.backdrop != held.backdrop) {
-      shown.backdrop.none
-          ? setProjectBackdropNone()
-          : setProjectBackdrop(shown.backdrop.argb);
+      setProjectBackdrop(shown.backdrop);
     }
     if (shown.pasteboard != held.pasteboard) {
-      shown.pasteboard.none
-          ? setPasteboardNone()
-          : setPasteboardColor(shown.pasteboard.argb);
+      setPasteboard(shown.pasteboard);
     }
     _dragPreview.value = null;
   }
 
   /// One undo step; no-op when unchanged. Writes the PROJECT's pasteboard
-  /// (R3b promotion) — and remembers the choice as the app-level default
-  /// for the NEXT project, which is all that remains of the old app-state
-  /// pasteboard.
-  void setPasteboardColor(int argb) {
-    _project.cutCommandCoordinator.setProjectPasteboard(argb);
+  /// (R3b promotion) — and remembers a colour picked as the app-level
+  /// default for the NEXT project, which is all that remains of the old
+  /// app-state pasteboard. The absence stays this project's (F-114).
+  void setPasteboard(StagePlaneSetting pasteboard) {
+    _project.cutCommandCoordinator.setProjectPasteboard(pasteboard);
     _changes.notifyChanged();
-    _appSettings.rememberPasteboardDefault(argb);
-  }
-
-  /// One undo step; no-op when already none (F-114): the pasteboard is not
-  /// there. The app remembers a COLOUR for the next project
-  /// ([setPasteboardColor]); the absence stays this project's.
-  void setPasteboardNone() {
-    _project.cutCommandCoordinator.setProjectPasteboardNone();
-    _changes.notifyChanged();
+    if (!pasteboard.none) {
+      _appSettings.rememberPasteboardDefault(pasteboard.argb);
+    }
   }
 
   /// One undo step; no-op when unchanged (I-109): the pasteboard's size,
@@ -162,15 +155,10 @@ class ProjectSettings {
   /// One undo step; no-op when unchanged. The BACKDROP (R3b): the stage's
   /// floor — what a translucent picture reveals (never a fade's screen,
   /// F-192) and what an opaque export bakes where nothing covers. Its alpha
-  /// is real since F-114, like the other planes'.
-  void setProjectBackdrop(int argb) {
-    _project.cutCommandCoordinator.setProjectBackdrop(argb);
-    _changes.notifyChanged();
-  }
-
-  /// One undo step; no-op when already none (F-114).
-  void setProjectBackdropNone() {
-    _project.cutCommandCoordinator.setProjectBackdropNone();
+  /// is real since F-114, like the other planes'; and it may be left out,
+  /// its colour kept.
+  void setProjectBackdrop(StagePlaneSetting backdrop) {
+    _project.cutCommandCoordinator.setProjectBackdrop(backdrop);
     _changes.notifyChanged();
   }
 

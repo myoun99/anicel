@@ -33,7 +33,7 @@ Layer _conte(String cut, Map<int, int> panels) => Layer(
   kind: LayerKind.storyboard,
   frames: [
     for (final start in panels.keys)
-      Frame(id: FrameId('$cut-$start'), duration: 1, strokes: const []),
+      Frame(id: FrameId('$cut-$start'), duration: 1),
   ],
   timeline: {
     for (final MapEntry(key: start, value: length) in panels.entries)

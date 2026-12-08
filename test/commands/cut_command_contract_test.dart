@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/services/editing/editing_session_state.dart';
-import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -10,9 +9,6 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
-import 'package:anicel/src/models/stroke.dart';
-import 'package:anicel/src/models/stroke_id.dart';
-import 'package:anicel/src/models/stroke_point.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -426,28 +422,7 @@ void main() {
         expect(duplicate.canvasSize, source.canvasSize);
         expect(duplicateLineLayer.isVisible, source.layers[0].isVisible);
         expect(duplicateLineLayer.opacity, source.layers[0].opacity);
-        expect(duplicateLineLayer.frames[0].strokes.single, _sourceStroke());
-        expect(
-          identical(
-            duplicateLineLayer.frames[0].strokes.single,
-            source.layers[0].frames[0].strokes.single,
-          ),
-          isFalse,
-        );
-        expect(
-          identical(
-            duplicateLineLayer.frames[0].strokes.single.brushSettings,
-            source.layers[0].frames[0].strokes.single.brushSettings,
-          ),
-          isFalse,
-        );
-        expect(
-          identical(
-            duplicateLineLayer.frames[0].strokes.single.points.single,
-            source.layers[0].frames[0].strokes.single.points.single,
-          ),
-          isFalse,
-        );
+        expect(duplicateLineLayer.frames[0].filePicture, 2);
         expect(editingSession.activeCutId, duplicate.id);
         _expectActiveCutExists(repository, editingSession);
       });
@@ -484,9 +459,7 @@ void main() {
           repository.replaceLayer(
             layer: duplicateLineLayer.copyWith(
               frames: [
-                duplicateLineLayer.frames[0].copyWith(
-                  strokes: [_editedStroke()],
-                ),
+                duplicateLineLayer.frames[0].copyWith(filePicture: 7),
                 duplicateLineLayer.frames[1],
               ],
             ),
@@ -494,7 +467,7 @@ void main() {
 
           var cuts = _allCuts(repository);
           expect(cuts[0], sourceCut);
-          expect(cuts[1].layers[0].frames[0].strokes.single, _editedStroke());
+          expect(cuts[1].layers[0].frames[0].filePicture, 7);
 
           final sourceLineLayer = cuts[0].layers[0];
           repository.replaceLayer(
@@ -522,7 +495,7 @@ void main() {
           expect(cuts[1].layers[0].frames[0].duration, 3);
           expect(cuts[1].layers[0].frames[0].name, 'Line A');
           expect(cuts[1].layers[0].timeline.keys, [0, 5]);
-          expect(cuts[1].layers[0].frames[0].strokes.single, _editedStroke());
+          expect(cuts[1].layers[0].frames[0].filePicture, 7);
         },
       );
     });
@@ -602,19 +575,17 @@ Cut _authoredSourceCut() {
   final lineFrameA = Frame(
     id: const FrameId('frame-line-a'),
     duration: 3,
-    strokes: [_sourceStroke()],
     name: 'Line A',
+    filePicture: 2,
   );
   final lineFrameB = Frame(
     id: const FrameId('frame-line-b'),
     duration: 6,
-    strokes: const [],
     name: 'Line B',
   );
   final paintFrameA = Frame(
     id: const FrameId('frame-paint-a'),
     duration: 4,
-    strokes: const [],
     name: 'Paint A',
   );
 
@@ -642,22 +613,6 @@ Cut _authoredSourceCut() {
     ],
     duration: 18,
     canvasSize: const CanvasSize(width: 1920, height: 1080),
-  );
-}
-
-Stroke _sourceStroke() {
-  return Stroke(
-    id: const StrokeId('stroke-line-a'),
-    points: [const StrokePoint(x: 1, y: 2)],
-    brushSettings: BrushSettings(color: 0xFF112233, size: 7, opacity: 0.6),
-  );
-}
-
-Stroke _editedStroke() {
-  return Stroke(
-    id: const StrokeId('stroke-edited'),
-    points: [const StrokePoint(x: 10, y: 20)],
-    brushSettings: BrushSettings(color: 0xFF445566, size: 3, opacity: 0.8),
   );
 }
 

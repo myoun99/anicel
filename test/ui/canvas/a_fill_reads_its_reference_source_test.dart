@@ -66,7 +66,7 @@ void main() {
     id: id,
     name: id.value,
     frames: [
-      Frame(id: frame, name: frame.value, duration: 1, strokes: const []),
+      Frame(id: frame, name: frame.spelling, duration: 1),
     ],
     timeline: {0: TimelineExposure.drawing(frame, length: 1)},
   );

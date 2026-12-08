@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/timeline/frame_ruler_view.dart';
+import 'package:anicel/src/ui/timeline/timeline_cel_content_source.dart'
+    show RowNamingRevision;
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
 
 import '../../helpers/conte_track_fixture.dart';
@@ -23,7 +25,7 @@ void main() {
     final rulerView = ValueNotifier(FrameRulerView.frames);
     addTearDown(rulerView.dispose);
     // F-357: with the unworked-block tint on, as the storyboard tab gives it.
-    final revision = ValueNotifier<int>(0);
+    final revision = RowNamingRevision();
     addTearDown(revision.dispose);
     final ConteCelContent content = (
       holdsAPicture: (cut, row, cel) => false,

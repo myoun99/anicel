@@ -86,12 +86,13 @@ const _callsTheDevices = <String, (int, String)>{
   'lib/src/models/camera_work_marks.dart': (5, _notYetAlike),
   'lib/src/models/cut_content_translation.dart': (1, _notYetAlike),
   'lib/src/models/drawing_guide.dart': (3, _notYetAlike),
+  'lib/src/services/bezier_laying.dart': (2, _notYetAlike),
   'lib/src/services/brush_dab_dirty_region.dart': (2, _notYetAlike),
   'lib/src/services/brush_dab_share.dart': (1, _notYetAlike),
   'lib/src/services/brush_stroke_dynamics.dart': (5, _notYetAlike),
   'lib/src/services/brush_tip_mask_defaults.dart': (14, _notYetAlike),
   'lib/src/services/brush_tip_stamp_cache.dart': (2, _notYetAlike),
-  'lib/src/services/canvas_selection_shape.dart': (3, _notYetAlike),
+  'lib/src/services/canvas_selection_shape.dart': (4, _notYetAlike),
   'lib/src/services/cel_text_frame.dart': (1, _notYetAlike),
   'lib/src/services/directional_blur_passes.dart': (
     8,
@@ -110,7 +111,6 @@ const _callsTheDevices = <String, (int, String)>{
   'lib/src/services/round_tip_profile.dart': (1, _notYetAlike),
   'lib/src/services/shape_ratio_lock.dart': (1, _aHand),
   'lib/src/services/stroke_corners.dart': (1, _notYetAlike),
-  'lib/src/services/stroke_post_correction.dart': (2, _notYetAlike),
   'lib/src/services/stroke_stabilizer.dart': (4, _notYetAlike),
   'lib/src/services/transform_box_law.dart': (1, _aHand),
   'lib/src/services/viewport_transform_matrix.dart': (

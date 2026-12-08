@@ -69,7 +69,6 @@ void main() {
                       Frame(
                         id: const FrameId('verdict-f1'),
                         duration: 1,
-                        strokes: const [],
                       ),
                     ],
                     timeline: {
@@ -401,7 +400,6 @@ void main() {
                   Frame(
                     id: const FrameId('verdict-f1'),
                     duration: 1,
-                    strokes: const [],
                   ),
                 ],
                 timeline: {

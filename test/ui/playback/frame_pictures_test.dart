@@ -18,6 +18,7 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
+import 'package:anicel/src/services/playback/playback_lap.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/playback/engine_frame_picture_store.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
@@ -209,6 +210,45 @@ void main() {
     });
   });
 
+  testWidgets('🚨a picture on screen now is laid before the ones made ahead, '
+      'as the frame a screen stands on is — a big row\'s '
+      '(a-row-picture-waits-for-the-bake-after-pen-up)', (tester) async {
+    await tester.runAsync(() async {
+      final images = LayerFrameImageCache(frameStore: storeOf(['a', 'b']));
+      addTearDown(images.dispose);
+      final pictures = picturesOf(images, both: true);
+      final laid = <String>[];
+      final ahead = [
+        for (final (name, picture) in [
+          ('a', at(0)),
+          ('b', at(2)),
+          ('a bare', at(0, paintPaper: false)),
+          ('b bare', at(2, paintPaper: false)),
+        ])
+          pictures
+              .make(picture, shouldAbort: () => false)
+              .then((_) => laid.add(name)),
+      ];
+
+      final shown = await pictures.pictureOf(
+        pictures.stackOf(at(3)),
+        at(3),
+        shouldAbort: () => false,
+        shownNow: true,
+      );
+      laid.add('shown');
+      shown?.release();
+      await Future.wait(ahead);
+
+      expect(shown, isNotNull, reason: 'LIVENESS: made');
+      expect(
+        laid.indexOf('shown'),
+        lessThan(laid.indexOf('b bare')),
+        reason: 'asked last, laid before the last made ahead: $laid',
+      );
+    });
+  });
+
   testWidgets('🚨a panel\'s picture is held for it: let go of by the store '
       'on its way to the show, it stays until the panel releases it (the '
       'store\'s 「HELD BY WHOEVER SHOWS IT」)', (tester) async {
@@ -258,6 +298,65 @@ void main() {
         isNull,
       );
       expect(pictures.store.holds(key), isFalse);
+    });
+  });
+
+  testWidgets('a frame is there by a canvas\'s own picture only while one is '
+      'held — let go of, given back under the frame\'s key, or gone with '
+      'every picture (F-473)', (tester) async {
+    await tester.runAsync(() async {
+      final images = LayerFrameImageCache(frameStore: storeOf(['a', 'b']));
+      addTearDown(images.dispose);
+      final pictures = picturesOf(images);
+      final nodes = pictures.stackOf(at(0));
+      await pictures.readIn(at(0));
+      final key = pictures.keyOf(at(0));
+      final lent = key.standingOn(Object());
+      Future<void> lend() async => expect(
+        await pictures.store.lay(lent, pictures.drawingNow(nodes, at(0)).frame),
+        isNotNull,
+        reason: 'LIVENESS: lent to the canvas',
+      );
+
+      await lend();
+      expect(pictures.has(at(0)), isTrue, reason: '⛔premise: lent');
+      pictures.store.letGo(lent);
+      expect(pictures.has(at(0)), isFalse, reason: 'let go of');
+      pictures.store.letGo(lent);
+      expect(pictures.has(at(0)), isFalse, reason: 'let go of again');
+
+      final another = key.standingOn(Object());
+      await lend();
+      expect(
+        await pictures.store.lay(
+          another,
+          pictures.drawingNow(nodes, at(0)).frame,
+        ),
+        isNotNull,
+        reason: 'LIVENESS: lent to another canvas',
+      );
+      pictures.store.move(from: another, to: lent);
+      pictures.store.letGo(lent);
+      expect(
+        pictures.has(at(0)),
+        isFalse,
+        reason: "one canvas's handed onto the other's, then let go",
+      );
+
+      await lend();
+      pictures.store.move(from: lent, to: key);
+      expect(pictures.store.holds(key), isTrue, reason: '⛔premise: given back');
+      expect(
+        pictures.store.holdsOneStandingOn(key),
+        isFalse,
+        reason: "the frame's own picture stands for no canvas",
+      );
+      pictures.store.letGo(key);
+      expect(pictures.has(at(0)), isFalse, reason: 'given back, then let go');
+
+      await lend();
+      pictures.store.letGoWithItsTools();
+      expect(pictures.has(at(0)), isFalse, reason: 'gone with every picture');
     });
   });
 
@@ -720,7 +819,7 @@ void main() {
     final pictures = picturesOf(images);
     var playhead = 2;
     final demand = PlayingDemand(
-      totalFrames: 4,
+      lap: const PlaybackLap.whole(4),
       loops: () => true,
       playhead: () => playhead,
       picturesOf: (frame) => [at(frame)],
@@ -757,7 +856,7 @@ void main() {
     final pictures = picturesOf(images);
     var walked = 0;
     final demand = PlayingDemand(
-      totalFrames: 4,
+      lap: const PlaybackLap.whole(4),
       loops: () => true,
       playhead: () => 2,
       picturesOf: (frame) {
@@ -778,6 +877,206 @@ void main() {
     expect(wanted(pictures.keyOf(at(2))), 0);
     expect(wanted(pictures.keyOf(at(0))), isNull, reason: 'past the room');
     expect(walked, 3, reason: 'the step that did not fit is the last asked');
+  });
+
+  test('a picture a step shows twice — two tracks on one frame — takes the '
+      'room once', () {
+    final images = LayerFrameImageCache(frameStore: storeOf(['a', 'b']));
+    addTearDown(images.dispose);
+    final pictures = picturesOf(images);
+    final demand = PlayingDemand(
+      lap: const PlaybackLap.whole(4),
+      loops: () => true,
+      playhead: () => 2,
+      picturesOf: (frame) => [at(frame), at(frame)],
+      playlistFrameOf: (cutId, frame) => frame,
+    );
+    const weighs = 1 << 40;
+    final wanted = pictures.wantedAt(
+      demand,
+      room: weighs + weighs ~/ 2,
+      toComeWeighs: weighs,
+    );
+
+    expect(wanted(pictures.keyOf(at(2))), 0);
+  });
+
+  // 🔬Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
+  // (2026-12-04): the window and the room the walk makes for its picture
+  // were two walks of each picture made, each reading every step anew.
+  group('the walks of one stretch read each frame once', () {
+    ({FramePictures pictures, PlayingDemand demand, List<int> asked}) aRun({
+      int playhead = 0,
+    }) {
+      final images = LayerFrameImageCache(frameStore: storeOf(['a', 'b']));
+      addTearDown(images.dispose);
+      final asked = <int>[];
+      return (
+        pictures: picturesOf(images),
+        demand: PlayingDemand(
+          lap: const PlaybackLap.whole(4),
+          loops: () => true,
+          playhead: () => playhead,
+          picturesOf: (frame) {
+            asked.add(frame);
+            return [at(frame)];
+          },
+          playlistFrameOf: (cutId, frame) => frame,
+        ),
+        asked: asked,
+      );
+    }
+
+    /// The window and the room's order, as the walk asks them of each
+    /// picture it makes: what is held and to come, then what is to come.
+    void bothWalks(FramePictures pictures, FrameDemand demand) {
+      pictures.windowOf(demand, room: 1 << 40, toComeWeighs: 1);
+      pictures.wantedAt(demand, room: 1 << 40, toComeWeighs: 1)(
+        pictures.keyOf(at(0)),
+      );
+    }
+
+    test('two walks inside one ask the demand for each step once', () {
+      final (:pictures, :demand, :asked) = aRun();
+      pictures.walkingOnce(() => bothWalks(pictures, demand));
+      expect(asked, [0, 1, 2, 3]);
+    });
+
+    test('CONTROL: apart, each walk asks for every step', () {
+      final (:pictures, :demand, :asked) = aRun();
+      bothWalks(pictures, demand);
+      expect(asked, [0, 1, 2, 3, 0, 1, 2, 3]);
+    });
+
+    test('a walk after the stretch reads the steps anew', () {
+      final (:pictures, :demand, :asked) = aRun();
+      pictures.walkingOnce(() => bothWalks(pictures, demand));
+      asked.clear();
+      pictures.wantedAt(demand, room: 1 << 40, toComeWeighs: 1)(
+        pictures.keyOf(at(0)),
+      );
+      expect(asked, [0, 1, 2, 3]);
+    });
+
+    test('the window says nothing of a picture past it, though the walk '
+        'after it read on', () {
+      final (:pictures, :demand, asked: _) = aRun();
+      const weighs = 1 << 40;
+      final window = pictures.walkingOnce(() {
+        final window = pictures.windowOf(
+          demand,
+          room: weighs + weighs ~/ 2,
+          toComeWeighs: weighs,
+        );
+        pictures.wantedAt(demand, room: 1 << 50, toComeWeighs: 0)(
+          pictures.keyOf(at(0)),
+        );
+        return window;
+      });
+      expect(window!.last, 1, reason: '⛔premise: a fits, b does not');
+      expect(window.wantedAt(pictures.keyOf(at(0))), 0);
+      expect(
+        window.wantedAt(pictures.keyOf(at(2))),
+        isNull,
+        reason: 'past the window',
+      );
+    });
+
+    test('another demand inside it is read as its own', () {
+      final (:pictures, :demand, asked: _) = aRun();
+      final other = aRun(playhead: 2).demand;
+      final (b, a) = pictures.walkingOnce(() {
+        pictures.windowOf(demand, room: 1 << 40, toComeWeighs: 1);
+        final wanted = pictures.wantedAt(
+          other,
+          room: 1 << 40,
+          toComeWeighs: 1,
+        );
+        return (wanted(pictures.keyOf(at(2))), wanted(pictures.keyOf(at(0))));
+      });
+      expect(b, 0, reason: 'under its own playhead');
+      expect(a, 2);
+    });
+  });
+
+  // 🔬Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
+  // (2026-12-03, Surface, the 1500-cut test file): each panel's shot walked
+  // the window whole to let its picture go — 44 shots in 10 s of the conte
+  // playback, ~9,000 steps each, for pictures the next few steps want.
+  group('🚨a picture asked of alone is wanted where the budget\'s order '
+      'wants it, the walk ending at the step that shows it', () {
+    // b at every step but one; a at step 300 alone.
+    ({FramePictures pictures, FrameDemand demand, List<int> walked}) film() {
+      final images = LayerFrameImageCache(frameStore: storeOf(['a', 'b']));
+      addTearDown(images.dispose);
+      final walked = [0];
+      return (
+        pictures: picturesOf(images),
+        demand: PlayingDemand(
+          lap: const PlaybackLap.whole(400),
+          loops: () => true,
+          playhead: () => 0,
+          picturesOf: (frame) {
+            walked[0] += 1;
+            return [at(frame == 300 ? 0 : 2)];
+          },
+          playlistFrameOf: (cutId, frame) => frame,
+        ),
+        walked: walked,
+      );
+    }
+
+    test('a room that holds every step', () {
+      final (:pictures, :demand, :walked) = film();
+      final a = pictures.keyOf(at(0));
+      final b = pictures.keyOf(at(2));
+      final bare = pictures.keyOf(at(0, paintPaper: false));
+      bool wanted(FramePictureKey key) => pictures.wantedWithin(
+        key,
+        demand,
+        room: 1 << 40,
+        toCome: (bytes: 0, from: 0),
+      );
+
+      walked[0] = 0;
+      expect(wanted(b), isTrue);
+      expect(walked.single, 1, reason: 'the first step shows it');
+
+      walked[0] = 0;
+      expect(wanted(a), isTrue);
+      expect(walked.single, 301, reason: 'step 300 shows it');
+
+      walked[0] = 0;
+      expect(wanted(bare), isFalse, reason: 'no step shows a without paper');
+      expect(walked.single, 400, reason: 'every step, to say none does');
+
+      final order = pictures.wantedAt(demand, room: 1 << 40, toComeWeighs: 0);
+      for (final key in [a, b, bare]) {
+        expect(wanted(key), order(key) != null, reason: '⛔CONTROL: $key');
+      }
+    });
+
+    test('a room that holds the steps before a', () {
+      final (:pictures, :demand, walked: _) = film();
+      const weighs = 1 << 40;
+      final a = pictures.keyOf(at(0));
+      final b = pictures.keyOf(at(2));
+      bool wanted(FramePictureKey key) => pictures.wantedWithin(
+        key,
+        demand,
+        room: weighs + weighs ~/ 2,
+        toCome: (bytes: weighs, from: 0),
+      );
+
+      expect(wanted(b), isTrue);
+      expect(wanted(a), isFalse, reason: 'past the room');
+      final order = pictures.wantedAt(
+        demand,
+        room: weighs + weighs ~/ 2,
+        toComeWeighs: weighs,
+      );
+      expect(order(a), isNull, reason: '⛔CONTROL: the budget\'s order');
+    });
   });
 
   group('🚨a frame takes its turn in the quiet between a run\'s held frames '

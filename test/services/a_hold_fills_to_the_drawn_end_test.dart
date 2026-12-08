@@ -40,7 +40,7 @@ void main() {
     id: LayerId(id),
     name: id,
     kind: kind,
-    frames: [Frame(id: FrameId('$id-cel'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('$id-cel'), duration: 1)],
     timeline: {
       0: TimelineExposure.drawing(
         FrameId('$id-cel'),
@@ -165,8 +165,8 @@ void main() {
       name: 'conte',
       kind: LayerKind.storyboard,
       frames: [
-        Frame(id: const FrameId('p1'), duration: 1, strokes: const []),
-        Frame(id: const FrameId('p2'), duration: 1, strokes: const []),
+        Frame(id: const FrameId('p1'), duration: 1),
+        Frame(id: const FrameId('p2'), duration: 1),
       ],
       timeline: {
         0: const TimelineExposure.drawing(FrameId('p1'), length: 10),

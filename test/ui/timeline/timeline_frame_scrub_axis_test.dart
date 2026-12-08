@@ -41,6 +41,12 @@ void main() {
   Offset alongPoint(WidgetTester tester, GlobalKey key, Axis axis) =>
       tester.getTopLeft(find.byKey(key));
 
+  /// A drag's update of a hand that came to [at] by a step along [axis].
+  DragUpdateDetails stepTo(Offset at, Axis axis) => DragUpdateDetails(
+    globalPosition: at,
+    delta: offsetAlong(axis, along: 1, across: 0),
+  );
+
   group('the two axes answer alike', () {
     late Map<Axis, GlobalKey> keys;
     late Map<Axis, ScrollController> controllers;
@@ -82,8 +88,12 @@ void main() {
             axis: axis,
             viewportKey: keys[axis]!,
             controller: controllers[axis]!,
-            sinks: () =>
-                (selected: picked[axis]!.add, scrubbed: null, ended: null),
+            sinks: () => (
+              selected: picked[axis]!.add,
+              scrubbed: null,
+              ended: null,
+              pressed: null,
+            ),
             frameCellExtent: () => cellExtent,
             renderedFrameCount: () => 1000,
             scrolledFrameOffset: () => 0,
@@ -137,7 +147,10 @@ void main() {
       for (final axis in Axis.values) {
         final origin = alongPoint(tester, keys[axis]!, axis);
         scrubs[axis]!.dragTo(
-          origin + offsetAlong(axis, along: stripExtent - 2, across: 8),
+          stepTo(
+            origin + offsetAlong(axis, along: stripExtent - 2, across: 8),
+            axis,
+          ),
         );
       }
       expect(controllers[Axis.horizontal]!.offset, greaterThan(0));
@@ -159,10 +172,10 @@ void main() {
             origin + offsetAlong(axis, along: along, across: 8);
         scrubs[axis]!
           ..pressAt(at(100))
-          ..dragTo(at(104))
-          ..dragTo(at(130))
+          ..dragTo(stepTo(at(104), axis))
+          ..dragTo(stepTo(at(130), axis))
           ..resetTracking()
-          ..dragTo(at(130));
+          ..dragTo(stepTo(at(130), axis));
       }
 
       for (final axis in Axis.values) {

@@ -72,7 +72,7 @@ void main() {
         id: const LayerId('layer'),
         name: 'A',
         frames: [
-          Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('f1'), duration: 1),
         ],
       ),
     ],

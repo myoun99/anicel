@@ -47,7 +47,6 @@ void main() {
   final drawing = Frame(
     id: const FrameId('f1'),
     duration: 1,
-    strokes: const [],
   );
 
   /// A perspective guide of one point at (500, 50), off its eye level,

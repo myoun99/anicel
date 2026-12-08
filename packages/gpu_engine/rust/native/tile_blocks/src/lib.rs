@@ -3,7 +3,8 @@
 //!
 //! A tile's pixels live in native memory (`BitmapTile`), one block a tile:
 //! asked of the allocator, and given back to it as its tile lets go. A
-//! freed block waits NOWHERE.
+//! freed block is never handed to another ask: it waits only for the
+//! freeing thread ([`free_given_back`]).
 //!
 //! 🗣️유저 2026-11-21 05:02 (card cel-originals-are-held-twice-in-ram-and-
 //! on-the-gpu, Q7 「none 풀을 아예 안 둔다」, 관제 채팅): 「타일풀은 아예
@@ -30,9 +31,29 @@
 //! scratch buffers as finished tiles (R19-Z), so a full-canvas 8K fill
 //! paid ~1024 fresh mallocs. That commit went with the brush (C ABI 80).
 //!
-//! `qa_tile_free` is also the Dart `NativeFinalizer`'s callback, which runs
-//! on the collector's threads: the allocator is asked from any thread, and
-//! the books are behind one lock.
+//! 🚨THE COLLECTOR'S THREAD FREES NOTHING (card keep-every-save-light-and-
+//! every-file-small, 저장 2026-12-05). `qa_tile_free` is the Dart
+//! `NativeFinalizer`'s callback, and Dart runs a finalizer inside the
+//! collection that found its tile gone: with the isolate stopped. It only
+//! hands the block to the freeing thread, which gives it back to the
+//! allocator — every block another hand frees goes the same road.
+//! 🔬Surface Pro 11 (8 processors), the app's blocks given back on one
+//! thread, a page of each written: 2,000 in the order laid 11 ms · shuffled
+//! 21 ms; 5,000 32 · 71 ms; 20,000 152 ms · 1,290 ms — 5.7 to 64.5 µs a
+//! block, the allocator's own work. And a big TVPaint project parked
+//! behind (あるふぁYOU c28, 393 cels, `flutter test`, two lanes): 6 old-
+//! generation collections in 22 s, each 64.7–120.1 ms on the UI isolate,
+//! of which the phases the VM records came to 12–15 ms; the UI isolate's
+//! samples stood in the heap's free (`NtFreeVirtualMemory` ·
+//! `RtlSizeHeap`), and its longest stops were 225–389 ms. Handed off, the
+//! same park (one run before, two after): its collections 70.5–115.7 ms,
+//! 461 ms in all → 12.2–32.0 ms, 81 · 95 ms; the longest stop 256 → 108 ·
+//! 208 ms, and in that 208 ms no collection ran nor anything the VM
+//! records on the UI isolate (⚠️not found what).
+//! ↩️Till then the collector's thread gave each block back itself.
+//!
+//! The allocator is asked from any thread, and the books are behind one
+//! lock.
 
 // The checkout this crate is built from, different in each: a build that
 // another checkout left in the shared target folder is built again here,
@@ -42,7 +63,8 @@ const _CHECKOUT: Option<&str> = option_env!("QA_CHECKOUT");
 use std::alloc::{Layout, alloc, dealloc};
 use std::ffi::c_void;
 use std::ptr::null_mut;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
+use std::thread;
 
 #[cfg(test)]
 mod tests;
@@ -97,6 +119,72 @@ fn read_of(size: i64, read: impl Fn(&Book) -> i64) -> i64 {
     books().iter().find(|book| book.size == size).map_or(0, read)
 }
 
+/// The heads of the blocks freed and not yet given back to the allocator,
+/// as addresses — the freeing thread's to give back ([`free_given_back`]).
+static GIVEN_BACK: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+
+/// Wakes the freeing thread at each block handed to it — a word to no one
+/// while it is giving back a turn's. ↩️Woken only as [`GIVEN_BACK`] stopped
+/// being empty, no test could tell a wake missed: the tests free beside
+/// each other, and another's block woke it.
+static GIVEN: Condvar = Condvar::new();
+
+/// Whether the freeing thread runs: started by the first block laid, so
+/// that the collector's thread never starts it. Where it could not be
+/// started, each hand that frees a block gives it back itself.
+static FREER: OnceLock<bool> = OnceLock::new();
+
+/// The blocks freed, locked. A push or a swap cannot unwind, so a poisoned
+/// lock holds them as whole as any.
+fn given_back() -> MutexGuard<'static, Vec<usize>> {
+    GIVEN_BACK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn start_the_freer() -> bool {
+    thread::Builder::new()
+        .name("tile blocks: give back".into())
+        .spawn(free_given_back)
+        .is_ok()
+}
+
+/// THE FREEING THREAD: gives back to the allocator, in turns, every block
+/// freed since its last turn — by address, so that blocks next to each
+/// other are given back one after the other. 🔬Surface Pro 11, 20,000
+/// blocks of a tile's size, a page of each written, given back in a
+/// shuffled order 713 · 891 ms, sorted by address first 142 · 258 ms (a
+/// collection frees its tiles in no order of theirs).
+fn free_given_back() {
+    let mut taken = Vec::new();
+    loop {
+        {
+            let mut given = given_back();
+            while given.is_empty() {
+                given = GIVEN.wait(given).unwrap_or_else(|poisoned| poisoned.into_inner());
+            }
+            // Its room goes back to the hands that free, for the next turn.
+            std::mem::swap(&mut *given, &mut taken);
+        }
+        taken.sort_unstable();
+        for head in taken.drain(..) {
+            // SAFETY: a head `qa_tile_free` was handed, which nothing holds.
+            unsafe { give_back(head as *mut Head) };
+        }
+    }
+}
+
+/// Gives the block behind `head` back to the allocator.
+///
+/// # Safety
+/// `head` stands before what [`qa_tile_alloc`] answered, and nothing holds
+/// that.
+unsafe fn give_back(head: *mut Head) {
+    // SAFETY: written when the block was made (the caller's promise).
+    let size = unsafe { (*head).size };
+    let layout = layout_of(size).expect("the layout it was made at");
+    // SAFETY: made at this layout, and nobody's.
+    unsafe { dealloc(head.cast(), layout) };
+}
+
 /// A block of `size` bytes behind its head, as the allocator is asked for
 /// it — None for a size no block has.
 fn layout_of(size: i64) -> Option<Layout> {
@@ -115,6 +203,7 @@ pub extern "C" fn qa_tile_alloc(size: i64) -> *mut c_void {
     let Some(layout) = layout_of(size) else {
         return null_mut();
     };
+    FREER.get_or_init(start_the_freer);
     // SAFETY: the layout holds a head at the least, so it is not
     // zero-sized.
     let head = unsafe { alloc(layout) }.cast::<Head>();
@@ -133,9 +222,10 @@ pub extern "C" fn qa_tile_alloc(size: i64) -> *mut c_void {
     unsafe { head.add(1).cast() }
 }
 
-/// Gives `pixels` back to the allocator. The signature is Dart's
-/// `NativeFinalizerFunction`: a tile's finalizer calls this, on the
-/// collector's thread.
+/// Lets `pixels` go: no longer held by the books, and handed to the
+/// freeing thread to give back to the allocator. The signature is Dart's
+/// `NativeFinalizerFunction`: a tile's finalizer calls this, inside a
+/// collection.
 ///
 /// # Safety
 /// `pixels` is null, or what [`qa_tile_alloc`] answered and nothing holds.
@@ -151,9 +241,13 @@ pub unsafe extern "C" fn qa_tile_free(pixels: *mut c_void) {
         (head, (*head).size)
     };
     book_of(&mut books(), size).held -= 1;
-    let layout = layout_of(size).expect("the layout it was made at");
-    // SAFETY: made at this layout, and the caller's no longer.
-    unsafe { dealloc(head.cast(), layout) };
+    if FREER.get() == Some(&true) {
+        given_back().push(head as usize);
+        GIVEN.notify_one();
+        return;
+    }
+    // SAFETY: the caller's no longer.
+    unsafe { give_back(head) };
 }
 
 /// How many blocks of exactly `size` bytes this process ever laid.

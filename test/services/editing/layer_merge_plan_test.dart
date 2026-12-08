@@ -39,6 +39,10 @@ import '../../helpers/run_edge_fixtures.dart';
 /// the topmost cel shown there (Q10 · Q11), the folder becoming the row
 /// when it alone is taken (Q5), hidden rows baked shown (Q7).
 void main() {
+  /// The mirror the synced attach row `r` shows of its base's cel [base].
+  FrameId mirrorOfR(String base) =>
+      attachedMirrorCelId(const LayerId('r'), FrameId(base));
+
   /// A row named [id] standing [blocks] — `start: cel name` — each cel held
   /// to the next block's start, the last one [lastLength] long.
   Layer row(
@@ -67,7 +71,6 @@ void main() {
             id: FrameId('$id-$name'),
             duration: 1,
             name: name,
-            strokes: const [],
           ),
       ],
       timeline: {
@@ -176,7 +179,6 @@ void main() {
           id: FrameId('$id-${cel.name}'),
           duration: 1,
           name: 'R${cel.name}',
-          strokes: const [],
         ),
     ],
     baseFrameLinks: {
@@ -474,14 +476,14 @@ void main() {
       expect(
         [for (final cel in rider.frames) (cel.id.value, cel.name)],
         [
-          ('attach-mirror-r-m0', 'R1'),
-          ('attach-mirror-r-m1', 'R1-2'),
-          ('attach-mirror-r-m2', 'R2'),
+          (mirrorOfR('m0').value, 'R1'),
+          (mirrorOfR('m1').value, 'R1-2'),
+          (mirrorOfR('m2').value, 'R2'),
         ],
       );
       expect(rider.baseFrameLinks, {
         for (final cel in plan.result.frames)
-          cel.id: FrameId('attach-mirror-r-${cel.id.value}'),
+          cel.id: attachedMirrorCelId(const LayerId('r'), cel.id),
       });
       expect([for (final row in plan.layers) row.id.value], ['a', 'r']);
       final drawn = [
@@ -890,7 +892,6 @@ void main() {
               id: FrameId('$id-P2'),
               duration: 1,
               name: 'P2',
-              strokes: const [],
             ),
           ],
         );
@@ -1552,7 +1553,7 @@ void main() {
       final s = conte.copyWith(
         frames: [
           ...conte.frames,
-          Frame(id: const FrameId('s-2'), duration: 1, name: '2', strokes: []),
+          Frame(id: const FrameId('s-2'), duration: 1, name: '2'),
         ],
       );
 
@@ -1564,7 +1565,7 @@ void main() {
           kind: LayerKind.image,
           frames: [
             ...on.frames,
-            Frame(id: FrameId('$id-2'), duration: 1, name: 'R2', strokes: []),
+            Frame(id: FrameId('$id-2'), duration: 1, name: 'R2'),
           ],
           baseFrameLinks: {
             ...on.baseFrameLinks,
@@ -1670,7 +1671,7 @@ void main() {
         return on.copyWith(
           frames: [
             ...on.frames,
-            Frame(id: FrameId('$id-3'), duration: 1, name: 'R3', strokes: []),
+            Frame(id: FrameId('$id-3'), duration: 1, name: 'R3'),
           ],
         );
       }
@@ -1957,7 +1958,7 @@ void main() {
 
     /// The cels [picture] is laid of, bottom → top.
     List<String> laidOf(BlockMergePicture picture) => [
-      for (final cel in picture.cels) cel.value,
+      for (final cel in picture.cels) cel.spelling,
     ];
 
     /// [id]'s blocks `start: (length, cel name)`, each [marks] as given.
@@ -2134,16 +2135,16 @@ void main() {
       final rider = rowOf(plan.layers, 'r');
       expect(rider.baseFrameLinks, {
         const FrameId('a-3'): const FrameId('r-3'),
-        const FrameId('m0'): const FrameId('attach-mirror-r-m0'),
+        const FrameId('m0'): mirrorOfR('m0'),
       });
       expect([for (final cel in rider.frames) (cel.id.value, cel.name)], [
         ('r-3', 'R3'),
-        ('attach-mirror-r-m0', 'R1'),
+        (mirrorOfR('m0').value, 'R1'),
       ]);
       final drawn = plan.pictures.last;
       expect((drawn.rowId, drawn.frameId), (
         rider.id,
-        const FrameId('attach-mirror-r-m0'),
+        mirrorOfR('m0'),
       ));
       expect(laidOf(drawn), ['r-2', 'r-1']);
     });
@@ -2174,7 +2175,7 @@ void main() {
         'r-1',
         'r-2',
         'r-3',
-        'attach-mirror-r-m0',
+        mirrorOfR('m0').value,
       ]);
     });
 
@@ -2202,7 +2203,7 @@ void main() {
           for (final cel in rowOf(plan.layers, 'r').frames)
             (cel.id.value, cel.name),
         ],
-        [('r-1', 'R1'), ('r-3', 'R3'), ('attach-mirror-r-m0', 'R1-2')],
+        [('r-1', 'R1'), ('r-3', 'R3'), (mirrorOfR('m0').value, 'R1-2')],
       );
     });
 

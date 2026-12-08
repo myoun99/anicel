@@ -28,7 +28,7 @@ void main() {
     kind: kind,
     frames: [
       for (final cel in cels.toSet())
-        Frame(id: FrameId(cel), duration: 1, strokes: const []),
+        Frame(id: FrameId(cel), duration: 1),
     ],
     timeline: {
       for (final (at, cel) in cels.indexed)

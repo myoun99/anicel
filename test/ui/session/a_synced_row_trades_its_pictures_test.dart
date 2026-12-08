@@ -3,19 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/attached_placement.dart';
-import 'package:anicel/src/models/brush_frame_key.dart';
-import 'package:anicel/src/models/brush_history_policy.dart';
-import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
-import 'package:anicel/src/models/tile_coord.dart';
-import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
-import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart';
 import 'package:anicel/src/ui/widgets/cursor_notice.dart';
 
-import '../../helpers/a_cel_of_one_tile.dart';
+import '../../helpers/a_session_of_painted_rows.dart'
+    show paint, redOf, redOfCel, standUpTheCanvasOn;
 
 /// 🗣️F-330 (유저 2026-10-10): 「같은 위치에 대한 행이동은 타임라인을 바꾸는게
 /// 아니고 서로의 그림을 바꾸는거라 가능해도될듯. 물론 … 이름이 사라진다던가
@@ -45,16 +40,13 @@ void main() {
       s.folders.addAttachedLayer(AttachedPlacement.above);
       mirrorIds.add(s.activeLayer!.id);
     }
-    final cut = s.requireActiveCut;
-    s.pixelEditing.coordinator = BrushFrameEditingCoordinator(
-      initialFrameKey: s.brushFrameKeyForCut(
-        cut,
+    standUpTheCanvasOn(
+      s,
+      s.brushFrameKeyForCut(
+        s.requireActiveCut,
         base,
         s.layerById(base)!.frames.first.id,
       ),
-      frameStore: s.renderCaches.brushFrameStore,
-      sessionStore: BrushFrameEditSessionStore(canvasSize: cut.canvasSize),
-      historyPolicy: const BrushHistoryPolicy(),
     );
     var red = 10;
     for (final row in [base, ...mirrorIds]) {
@@ -267,26 +259,9 @@ void main() {
   });
 }
 
-/// Paints [red] over the first tile of [row]'s cel [cel].
-void paint(EditorSessionManager s, LayerId row, FrameId cel, int red) {
-  final cut = s.requireActiveCut;
-  s.pixelEditing.coordinator!.restoreSurfaceSnapshot(
-    s.brushFrameKeyForCut(cut, row, cel),
-    aCelFilled(cut.canvasSize, [red, 0, 0, 255]),
-  );
-}
-
 /// The red of each cel of [rows], row by row in cel order — 0 for an
 /// empty cel.
 List<int> reds(EditorSessionManager s, List<LayerId> rows) => [
   for (final row in rows)
-    for (final frame in s.layerById(row)!.frames)
-      redOf(s, s.brushFrameKeyForCut(s.requireActiveCut, row, frame.id)),
+    for (final frame in s.layerById(row)!.frames) redOfCel(s, row, frame.id),
 ];
-
-int redOf(EditorSessionManager s, BrushFrameKey key) {
-  final tile = s.pixelEditing.coordinator!
-      .currentSurfaceOf(key)
-      .tileAt(TileCoord(x: 0, y: 0));
-  return tile == null ? 0 : tile.readPixels((_, view) => view[0]);
-}

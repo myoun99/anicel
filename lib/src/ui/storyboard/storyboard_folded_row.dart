@@ -44,20 +44,22 @@ class _StoryboardFolded {
     for (var index = 0; index < tracks.length; index += 1) {
       for (final slot in rows._trackGroupRowGeometry(tracks[index])) {
         if (_standingAddressOf(slot) == standing) {
-          return _rowOf(project, index, slot, standing);
+          return _rowOf(rows, index, slot, standing);
         }
       }
     }
     return null;
   }
 
-  /// [slot] of [project]'s [trackIndex]th track, stood on as [standing].
+  /// [slot] of the [trackIndex]th track [rows] lay, stood on as
+  /// [standing].
   StoryboardFoldedRow? _rowOf(
-    Project project,
+    _StoryboardRailRows rows,
     int trackIndex,
     _StoryboardRailSlot slot,
     TimelineRowAddress standing,
   ) {
+    final project = rows._in.project;
     final track = project.tracks[trackIndex];
     if (slot.row is TrackRowAddress) {
       return null;
@@ -77,7 +79,7 @@ class _StoryboardFolded {
       for (final entry in buildStoryboardTimelineLayout(project))
         if (entry.trackId == track.id) entry,
     ];
-    final strip = _stripOf(project, trackIndex, slot, entries);
+    final strip = _stripOf(rows, trackIndex, slot, entries);
     return (
       height: slot.height,
       snapshot: snapshot,
@@ -89,15 +91,16 @@ class _StoryboardFolded {
 
   /// [slot]'s label and strip — the rail's own widgets for its kind.
   _FoldedStrip _stripOf(
-    Project project,
+    _StoryboardRailRows rows,
     int trackIndex,
     _StoryboardRailSlot slot,
     List<StoryboardTimelineLayoutEntry> entries,
   ) {
+    final project = rows._in.project;
     final track = project.tracks[trackIndex];
     if (slot.standRow case final stood?) {
       return switch (trackConteRowOf(stood.layerId)) {
-        final conte? => _conte(track, conte.seat, entries, slot.height),
+        final conte? => _conte(rows, track, conte.seat, entries),
         null => _camera(project, track, entries, slot.height),
       };
     }
@@ -107,18 +110,21 @@ class _StoryboardFolded {
     return _transition(track, slot.height);
   }
 
+  /// The conte row at [seat] as [rows] lay it: its height and whether it
+  /// shows its blocks' pictures, the one answer of its slot's
+  /// ([_StoryboardRailRows._conteExtent] · `_contePictures`).
   _FoldedStrip _conte(
+    _StoryboardRailRows rows,
     Track track,
     int seat,
     List<StoryboardTimelineLayoutEntry> entries,
-    double height,
   ) => (
     rail: () => _state._rows._conteLabel(track, seat, chromeless: true),
     frames: (context, geometry) => _StoryboardConteRow(
       trackId: track.id,
       seat: seat,
       layoutEntries: entries,
-      height: height,
+      height: rows._conteExtent(track, seat),
       timelineScale: _state._scale,
       frameGeometry: geometry,
       windowBucket: _still,
@@ -126,6 +132,7 @@ class _StoryboardFolded {
       projectFrameRate: _state.widget.projectFrameRate,
       conteCelContent: _state.widget.conteCelContent,
       stepsUntilShown: _state.widget.stepsUntilShown,
+      pictures: rows._contePictures(track, seat),
     ),
   );
 

@@ -16,6 +16,7 @@ import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
 import '../../helpers/a_word_that_waits.dart';
 import 'tile_store_idle.dart';
 import 'timeline_frame_geometry_probe.dart';
+import '../../helpers/cel_of.dart' show celNamed;
 
 /// The timeline tile store is one per process. A test's drain can stop on a
 /// real await (a word's first bake reads its raster back) that its fake
@@ -56,7 +57,6 @@ void main() {
             Frame(
               id: const FrameId('cel'),
               duration: 1,
-              strokes: const [],
               name: word,
             ),
           ],
@@ -76,7 +76,8 @@ void main() {
               ? TimelineCellExposureState.drawingStart
               : TimelineCellExposureState.held;
         },
-        frameNameForLayer: (_, frameIndex) => frameIndex % 4 == 0 ? word : null,
+        celForLayer: (_, frameIndex) =>
+            celNamed(frameIndex % 4 == 0 ? word : null),
         colorScheme: const ColorScheme.dark(),
         baseTextStyle: const TextStyle(fontSize: 11),
         tileStore: TimelineGridTileStore.instance,

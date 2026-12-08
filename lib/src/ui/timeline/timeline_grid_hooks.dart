@@ -84,7 +84,7 @@ class TimelineGridHooks {
     required this.playbackFrameCount,
     this.noriShiro,
     required this.exposureStateForLayer,
-    this.frameNameForLayer,
+    this.celForLayer,
     this.celContent,
     required this.onSelectLayer,
     this.labelDoubleClick,
@@ -92,6 +92,7 @@ class TimelineGridHooks {
     this.onSettledPress,
     this.onScrubFrame,
     this.onScrubEnd,
+    this.onScrubPress,
     this.onActivateCell,
     this.instructionDefById,
     this.instructionCrossingTooltip,
@@ -252,7 +253,7 @@ class TimelineGridHooks {
   final TimelineCellExposureState Function(Layer layer, int frameIndex)
   exposureStateForLayer;
 
-  final String? Function(Layer layer, int frameIndex)? frameNameForLayer;
+  final CelForLayer? celForLayer;
 
   /// R26 #44: the unworked-block tint's fact AND its event (null = no
   /// tint). The event replaced a per-layer "empty cels" token that joined
@@ -281,9 +282,16 @@ class TimelineGridHooks {
 
   final VoidCallback? onScrubEnd;
 
+  /// The press that starts a ruler scrub (`FrameScrubSinks.pressed`).
+  final VoidCallback? onScrubPress;
+
   /// Where a scrub of this grid's frames goes (`TimelineFrameScrub`).
-  FrameScrubSinks get scrubSinks =>
-      (selected: onSelectFrame, scrubbed: onScrubFrame, ended: onScrubEnd);
+  FrameScrubSinks get scrubSinks => (
+    selected: onSelectFrame,
+    scrubbed: onScrubFrame,
+    ended: onScrubEnd,
+    pressed: onScrubPress,
+  );
 
   /// Double-tap cell editor hook (SE label dialog; see
   /// [layerKindOpensCellEditorOnDoubleTap]).

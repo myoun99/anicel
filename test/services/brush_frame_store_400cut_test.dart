@@ -106,8 +106,8 @@ void main() {
       // every cel is FILE-BACKED (the .anicel is the disk tier) and the RAM
       // blobs are gone.
       final path = '${directory.path}/tv400.anicel';
-      final project = showingCuts(createDefaultProject(), [
-        for (var i = 0; i < cels; i += 4) CutId('cut-${i ~/ 4}'),
+      final project = showingCels(createDefaultProject(), [
+        for (var i = 0; i < cels; i += 1) key(i),
       ]);
       final saveWatch = Stopwatch()..start();
       await const AnicelFileService().save(

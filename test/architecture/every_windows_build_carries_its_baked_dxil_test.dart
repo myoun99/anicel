@@ -1,0 +1,48 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+/// 🗣️유저 2026-12-03 (the-wait-window-stands-seven-seconds-on-the-surface-Q3,
+/// 「윈도 빌드에 DXIL 을 구워 넣는다」): every Windows build carries what DXC
+/// makes of all the app compiles ahead, for every shader model a device may
+/// compile for, and a launch reads it beside the engine.
+///
+/// ⚠️A SOURCE PIN, of three files in three languages that say one thing:
+/// the release script bakes, the bake lays its DXIL in a folder, and the
+/// engine reads the folder of that name. No test builds a release; what
+/// the engine does with the folder is the engine's tests'
+/// (rust/src/platform/windows.rs).
+void main() {
+  final release = File('tool/release_build.sh').readAsStringSync();
+  final bake = File('tool/bake_dxil.sh').readAsStringSync();
+  final baker = File('tool/bake_dxil_test.dart').readAsStringSync();
+  final engine = File(
+    'packages/gpu_engine/rust/src/platform/windows.rs',
+  ).readAsStringSync();
+
+  test('a Windows release is baked for as it is built', () {
+    final windows = RegExp(
+      r'if \[ "\$platform" = windows \]; then\s+bash tool/bake_dxil\.sh',
+    );
+    expect(release, matches(windows));
+  });
+
+  test('the bake compiles the app\'s own list, for the model it is told', () {
+    expect(baker, contains('await compileAppKernelsAhead();'));
+    expect(baker, contains('GpuEngine.compileShadersAs(model);'));
+    expect(bake, contains('flutter test tool/bake_dxil_test.dart'));
+  });
+
+  test('for every model from 6.0 to 6.8', () {
+    final models = RegExp(r"^models='([^']*)'\r?$", multiLine: true)
+        .firstMatch(bake)
+        ?.group(1)
+        ?.split(' ');
+    expect(models, ['60', '61', '62', '63', '64', '65', '66', '67', '68']);
+  });
+
+  test('laid in the folder the engine reads beside itself', () {
+    expect(bake, contains(r'"$release/dxil/"'));
+    expect(engine, contains('named_beside_engine("dxil")'));
+  });
+}

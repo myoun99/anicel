@@ -118,14 +118,8 @@ class TrackSeDisplay {
   }
 
   /// The GLOBAL track layer for [layerId] (never a display clone).
-  Layer? trackSeGlobalLayerById(LayerId layerId) {
-    for (final layer in _selection.activeTrack.seLayers) {
-      if (layer.id == layerId) {
-        return layer;
-      }
-    }
-    return null;
-  }
+  Layer? trackSeGlobalLayerById(LayerId layerId) =>
+      _selection.activeTrack.seLayers.byId(layerId);
 
   /// Maps a DISPLAY block start to the layer's COMMIT form key: identity
   /// for cut layers; the global-axis start for track-SE rows.

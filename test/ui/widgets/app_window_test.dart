@@ -5,6 +5,7 @@
 // the app is it. These pins drive the chrome itself, not a dialog built
 // on it.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
@@ -157,6 +158,22 @@ void main() {
       expect((share.width, share.height), (1018.0, 600.0));
     });
 
+    test('a part of each side, for a window sized against the share — and '
+        'the least still wins over it (F-644)', () {
+      const screen = BoxConstraints(maxWidth: 1920, maxHeight: 1200);
+      const sides = (width: 1 / 2, height: 2 / 3);
+      final whole = AppWindow.screenShare(screen);
+      final part = AppWindow.screenShare(screen, sides: sides);
+      expect(part.width, closeTo(whole.width / 2, 0.01));
+      expect(part.height, closeTo(whole.height * 2 / 3, 0.01));
+      final floored = AppWindow.screenShare(
+        screen,
+        least: const Size(1018, 600),
+        sides: sides,
+      );
+      expect((floored.width, floored.height), (1018.0, part.height));
+    });
+
     test('never more than the room the dialog leaves, least or not', () {
       final share = AppWindow.screenShare(
         const BoxConstraints(maxWidth: 1000, maxHeight: 640),
@@ -220,5 +237,89 @@ void main() {
           .onPressed,
       isNull,
     );
+  });
+
+  // 🗣️F-638 (유저 2026-12-03): 「편집버튼 편집창, 바로 포커스가 적용에
+  // 가있어서 엔터로 바로 적용가능하게 … 다른 모든 창 이걸 기본으로. 그때 말한
+  // 닫기창만 예외인건 그대로.」 — every window, by the shell's default; the
+  // confirm windows' own cases (the 닫기 창, a red answer) are
+  // a_message_window_keeps_the_keyboard_on_its_buttons_test's.
+  group('a window opens with the keyboard on its yes', () {
+    Future<List<String>> pumpWindow(
+      WidgetTester tester, {
+      Widget body = const Text('the body'),
+      bool opensOnItsYes = true,
+      bool spread = false,
+    }) async {
+      final events = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AppWindow(
+              title: 'Window under test',
+              opensOnItsYes: opensOnItsYes,
+              leadingActions: [
+                if (spread)
+                  AppWindowAction(
+                    label: 'Reset',
+                    onPressed: () => events.add('reset'),
+                  ),
+              ],
+              actions: [
+                AppWindowAction(
+                  label: 'Cancel',
+                  onPressed: () => events.add('cancel'),
+                ),
+                AppWindowAction(
+                  label: 'Apply',
+                  emphasis: AppWindowActionEmphasis.primary,
+                  onPressed: () => events.add('apply'),
+                ),
+              ],
+              body: body,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      return events;
+    }
+
+    for (final spread in [false, true]) {
+      testWidgets('Enter applies, no Tab first'
+          '${spread ? ' — a spread footer too' : ''}', (tester) async {
+        final events = await pumpWindow(tester, spread: spread);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(events, ['apply']);
+      });
+    }
+
+    testWidgets('a field the body focuses keeps the keyboard', (tester) async {
+      final events = await pumpWindow(
+        tester,
+        body: const TextField(
+          key: ValueKey<String>('the-field'),
+          autofocus: true,
+        ),
+      );
+      expect(
+        tester.binding.focusManager.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<TextField>()
+            ?.key,
+        const ValueKey<String>('the-field'),
+        reason: 'the field, not Apply',
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(events, isEmpty, reason: 'its Enter is the field\'s');
+    });
+
+    testWidgets('one that must be a press opens on nothing', (tester) async {
+      final events = await pumpWindow(tester, opensOnItsYes: false);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(events, isEmpty);
+    });
   });
 }

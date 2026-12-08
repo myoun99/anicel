@@ -52,7 +52,6 @@ void main() {
                   Frame(
                     id: const FrameId('edge-f1'),
                     duration: 1,
-                    strokes: const [],
                   ),
                 ],
                 timeline: const {

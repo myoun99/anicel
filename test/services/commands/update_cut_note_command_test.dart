@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/services/editing/editing_session_state.dart';
-import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -11,9 +10,6 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
-import 'package:anicel/src/models/stroke.dart';
-import 'package:anicel/src/models/stroke_id.dart';
-import 'package:anicel/src/models/stroke_point.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/commands/update_cut_note_command.dart';
@@ -53,10 +49,6 @@ void main() {
       expect(updatedCut.canvasSize, targetCut.canvasSize);
       expect(updatedCut.layers, targetCut.layers);
       expect(updatedCut.layers.single.frames, targetCut.layers.single.frames);
-      expect(
-        updatedCut.layers.single.frames.single.strokes,
-        targetCut.layers.single.frames.single.strokes,
-      );
       expect(requireCut(repository.requireProject(), otherCut.id), otherCut);
       expect(editingSession.activeCutId, otherCut.id);
     });
@@ -210,13 +202,6 @@ Cut _cut({
           Frame(
             id: FrameId('frame-$id'),
             duration: 3,
-            strokes: [
-              Stroke(
-                id: StrokeId('stroke-$id'),
-                points: const [StrokePoint(x: 1, y: 2)],
-                brushSettings: BrushSettings(size: 6),
-              ),
-            ],
           ),
         ],
       ),

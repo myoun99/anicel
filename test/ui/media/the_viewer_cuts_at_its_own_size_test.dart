@@ -402,6 +402,11 @@ void main() {
         pageSizes: const [pageSize, pageSize],
         cancelsWhenDisposed: true,
       );
+      // ⚠️Held from the open: a viewer that stands reads the next page
+      // ahead (viewer-first-play-stalls-Q1).
+      if (opened.isEmpty) {
+        fresh.holdRender(1);
+      }
       opened.add(fresh);
       return fresh;
     };
@@ -411,7 +416,7 @@ void main() {
       open: carriedPath,
       view: pannable,
     );
-    final was = opened.single..holdRender(1);
+    final was = opened.single;
     slot.position.value = 1;
     await tester.pump();
     expect(was.renderRequests.last.$1, 1, reason: 'page 2 is being drawn');
@@ -435,13 +440,17 @@ void main() {
   });
 
   /// A carried PDF of [pages] pages in the project file, shown — and every
-  /// document the viewer opens on it, in order. [reopen], when given, holds
-  /// back every open after the first until it completes.
+  /// document the viewer opens on it, in order, a render it is disposed
+  /// under failing as pdfrx's does. [reopen], when given, holds back every
+  /// open after the first until it completes; the renders of [held] wait
+  /// on the first for [FakePdfDocument.releaseRender] — ⚠️held from the
+  /// open, as a viewer that stands reads ahead (viewer-first-play-stalls-Q1).
   Future<({EditorSessionManager session, List<FakePdfDocument> opened})>
   shownFromTheFile(
     WidgetTester tester, {
     Completer<void>? reopen,
     int pages = 1,
+    Set<int> held = const {},
   }) async {
     final directory = Directory.systemTemp.createTempSync('anicel-lets-go');
     deleteAfterSessionEnds(directory);
@@ -459,7 +468,11 @@ void main() {
       }
       final fresh = FakePdfDocument(
         pageSizes: List<ui.Size>.filled(pages, pageSize),
+        cancelsWhenDisposed: true,
       );
+      if (opened.isEmpty) {
+        held.forEach(fresh.holdRender);
+      }
       opened.add(fresh);
       return fresh;
     };
@@ -503,6 +516,7 @@ void main() {
       tester,
       reopen: reopen,
       pages: 2,
+      held: {1},
     );
     final was = opened.single;
 
@@ -510,6 +524,8 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(was.disposed, isTrue, reason: 'the premise: let go of');
+    // Cancelled under the dispose, as pdfrx's is.
+    was.releaseRender(1);
     final askedBefore = was.renderRequests.length;
     slot.position.value = 1;
     await tester.pump();
@@ -569,15 +585,17 @@ void main() {
 
   testWidgets('the cached pages make room for the read — and the one on '
       'screen stays', (tester) async {
-    document = FakePdfDocument(
-      pageSizes: const [pageSize, pageSize, pageSize],
-    );
     // What ONE cached page costs in this harness, measured rather than
-    // worked out: the tier follows the effective ratio.
+    // worked out: the tier follows the effective ratio. ⚠️Of a document of
+    // one page: a viewer that stands reads the next page ahead
+    // (viewer-first-play-stalls-Q1), and would cache two.
     await pumpViewer(tester, view: pannable);
     final page = session.renderCaches.viewerRasterBytes;
     expect(page, greaterThan(0), reason: 'fixture: a page is cached');
     await tester.pumpWidget(const SizedBox());
+    document = FakePdfDocument(
+      pageSizes: const [pageSize, pageSize, pageSize],
+    );
     // A budget that holds two cached pages, and the read beside ONE page
     // but not beside two: a page must go for the cut to happen at all.
     const read = 1200 * 900 * 4;
@@ -599,15 +617,22 @@ void main() {
       reason: 'fixture: two pages are cached',
     );
 
+    // ⚠️Weighed while the read is out: once it lands, the room is the
+    // read-ahead's again, and a viewer that stands reads ahead
+    // (viewer-first-play-stalls-Q1).
+    document.holdRegionReads();
     await cutDrag(tester);
 
-    expect(held.isNotEmpty, isTrue, reason: 'room was made, so the cut went');
     expect(document.regionReads.single.$1, 0, reason: 'the page on screen');
     expect(
       session.renderCaches.viewerRasterBytes,
-      page,
-      reason: 'the page on screen is all that is left',
+      page + read,
+      reason: 'the page on screen is all that is left beside the read',
     );
+    document.releaseRegionReads();
+    await tester.pump();
+    await tester.pump();
+    expect(held.isNotEmpty, isTrue, reason: 'room was made, so the cut went');
   });
 
   testWidgets('the read is billed to the viewer while it is out — the page '

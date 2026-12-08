@@ -599,9 +599,31 @@ void main() {
           },
         );
 
-    /// What [screen] shows through [camera] on a target drawn whole — one
+    /// The bytes of [target], [columns] texels across, within [held] —
+    /// [left, top, right, bottom) — row after row.
+    List<int> within(
+      GpuSurface target,
+      int columns,
+      (int, int, int, int) held,
+    ) {
+      final (left, top, right, bottom) = held;
+      final pixels = target.read();
+      return [
+        for (var row = top; row < bottom; row++)
+          ...pixels.sublist(
+            (row * columns + left) * 4,
+            (row * columns + right) * 4,
+          ),
+      ];
+    }
+
+    /// [read] of a target [screen] drew whole through [camera] — one
     /// nothing was drawn on.
-    int whole(EngineStackScreen screen, Camera camera) {
+    T drawnWhole<T>(
+      EngineStackScreen screen,
+      Camera camera,
+      T Function(GpuSurface target) read,
+    ) {
       final (width, height) = camera.size;
       final target = shownSurfaceOf(width, height);
       try {
@@ -611,11 +633,28 @@ void main() {
           viewport: camera.viewport,
           devicePixelRatio: camera.devicePixelRatio,
         );
-        return target.fingerprint();
+        return read(target);
       } finally {
         target.free();
       }
     }
+
+    /// What [screen] shows through [camera] on a target drawn whole
+    /// ([drawnWhole]).
+    int whole(EngineStackScreen screen, Camera camera) =>
+        drawnWhole(screen, camera, (target) => target.fingerprint());
+
+    /// What [screen] shows through [camera] within [held] of a target drawn
+    /// whole ([drawnWhole]), row after row ([within]).
+    List<int> wholeWithin(
+      EngineStackScreen screen,
+      Camera camera,
+      (int, int, int, int) held,
+    ) => drawnWhole(
+      screen,
+      camera,
+      (target) => within(target, camera.size.$1, held),
+    );
 
     /// Shows [screen] through [camera] on [target], [last] the target the
     /// frame before was drawn on, if any: what it asked of the engine —
@@ -1072,15 +1111,20 @@ void main() {
 
     // 🚨THROUGH ANOTHER CAMERA, WHAT THE VIEW HOLDS ALONE
     // ([EngineStackScreen.show]'s `holding`): its box and the margin a pan
-    // spares — the rest by the show after, through this camera or its own
-    // panned, as what the target does not hold. The frame then is the one
-    // drawn whole, byte for byte, and what the target holds is told
+    // spares — the rest by the first show through this camera panned, as
+    // what the target does not hold; through it as it stands, what was
+    // made again within what is held alone (below). The frame then is the
+    // one drawn whole, byte for byte, and what the target holds is told
     // ([EngineStackScreen.heldIn]) for a pan the frame drawn last serves
     // (`_RenderFrameScreen`). 🔬A zoom's frame drew all of the Galaxy Tab's
     // 3584 × 2560 texels for a view of 2960 × 1848 with its margin, 6.77M
     // of 9.17M (card the-galaxy-tab-canvas-went-slow-on-build-1095).
+    // ↩️The rest by the show after, panned or not (53e9c2cd3, 11-24): a
+    // stroke's first step after a fit drew it, 3.1M texels of the Galaxy
+    // Tab's (card the-start-of-every-stroke-stalls-on-the-galaxy-tab).
     test('through another camera it draws what the view holds alone — the '
-        'rest by the show after, as what the target does not hold', () async {
+        'rest by the first show panned, as what the target does not '
+        'hold', () async {
       final (columns, rows) = roomy;
       const holding = (40, 20, 260, 120);
       const heldTexels = 220 * 100;
@@ -1112,69 +1156,75 @@ void main() {
         return ScreenAsked.last;
       }
 
-      for (final (name, (dx, dy)) in const [
-        ('shown again', (0, 0)),
-        ('panned by whole texels', (7, -3)),
-      ]) {
-        final screen = EngineStackScreen(engine.composite, engine.letters);
-        final target = shownSurfaceOf(columns, rows);
-        try {
-          await screen.compose(frameOf(celOf(const [5, 7, 9])));
-          expect(EngineStackScreen.heldIn(target.kept), isNull, reason: name);
-          for (final camera in [through(1, (30, 12)), through(0.5, (30, 12))]) {
-            final asked = heldOn(target, screen, camera, holding);
-            expect(
-              (asked?.columns, asked?.rows, asked?.texels, asked?.moved),
-              (220, 100, heldTexels, null),
-              reason: '$name, ${camera.name}: what the view holds alone',
-            );
-            expect(
-              EngineStackScreen.heldIn(target.kept),
-              holding,
-              reason: '$name, ${camera.name}',
-            );
-          }
-
-          final after = through(0.5, (30 + dx, 12 + dy));
-          final asked = heldOn(target, screen, after, holding);
-          expect(
-            (asked?.texels, asked?.moved),
-            (columns * rows - heldTexels, dx == 0 && dy == 0 ? null : (dx, dy)),
-            reason: '$name: the rest alone',
-          );
-          expect(
-            EngineStackScreen.heldIn(target.kept),
-            (0, 0, columns, rows),
-            reason: '$name: all of it held',
-          );
-          expect(
-            target.fingerprint(),
-            whole(screen, after),
-            reason: '$name: the frame drawn whole',
-          );
-          expect(
-            heldOn(target, screen, after, holding),
-            isNull,
-            reason: '$name: nothing more to draw',
-          );
-        } finally {
-          target.free();
-          screen.free();
-        }
-      }
-
-      // What reaches past the target: what lies within it.
       final screen = EngineStackScreen(engine.composite, engine.letters);
       addTearDown(screen.free);
       final target = shownSurfaceOf(columns, rows);
       addTearDown(target.free);
       await screen.compose(frameOf(celOf(const [5, 7, 9])));
+      expect(EngineStackScreen.heldIn(target.kept), isNull);
+      for (final camera in [through(1, (30, 12)), through(0.5, (30, 12))]) {
+        final asked = heldOn(target, screen, camera, holding);
+        expect(
+          (asked?.columns, asked?.rows, asked?.texels, asked?.moved),
+          (220, 100, heldTexels, null),
+          reason: '${camera.name}: what the view holds alone',
+        );
+        expect(
+          EngineStackScreen.heldIn(target.kept),
+          holding,
+          reason: camera.name,
+        );
+      }
+
+      final standing = through(0.5, (30, 12));
       expect(
-        heldOn(target, screen, through(1, (30, 12)), (-30, 20, 260, 400))
+        heldOn(target, screen, standing, holding),
+        isNull,
+        reason: 'as it stands, nothing made again: nothing drawn',
+      );
+      expect(
+        EngineStackScreen.heldIn(target.kept),
+        holding,
+        reason: 'as it stands: the rest waits for a pan',
+      );
+      expect(
+        within(target, columns, holding),
+        wholeWithin(screen, standing, holding),
+        reason: 'what it holds, the frame drawn whole',
+      );
+
+      final after = through(0.5, (37, 9));
+      final asked = heldOn(target, screen, after, holding);
+      expect(
+        (asked?.texels, asked?.moved),
+        (columns * rows - heldTexels, (7, -3)),
+        reason: 'panned by whole texels: the rest alone',
+      );
+      expect(
+        EngineStackScreen.heldIn(target.kept),
+        (0, 0, columns, rows),
+        reason: 'all of it held',
+      );
+      expect(
+        target.fingerprint(),
+        whole(screen, after),
+        reason: 'the frame drawn whole',
+      );
+      expect(
+        heldOn(target, screen, after, holding),
+        isNull,
+        reason: 'nothing more to draw',
+      );
+
+      // What reaches past the target: what lies within it.
+      final past = shownSurfaceOf(columns, rows);
+      addTearDown(past.free);
+      expect(
+        heldOn(past, screen, through(1, (30, 12)), (-30, 20, 260, 400))
             ?.texels,
         260 * 120,
       );
-      expect(EngineStackScreen.heldIn(target.kept), (0, 20, 260, rows));
+      expect(EngineStackScreen.heldIn(past.kept), (0, 20, 260, rows));
     });
 
     // What no whole texels move onto is drawn whole: a pan by a part of a
@@ -1544,13 +1594,18 @@ void main() {
 
     // 🚨THE CASE THE LAW IS FOR: a camera changed — its frame drawn over
     // what the view holds alone ([EngineStackScreen.show]'s `holding`) —
-    // and come to rest; the frame after, a stroke's first, is drawn on a
-    // target that holds a frame through a camera gone. It takes what the
-    // frame before's holds and draws the rest of the target, as that one
-    // drawn on again would.
+    // and come to rest; the frames after, a stroke's, are drawn on targets
+    // that hold frames through a camera gone. Each takes what the frame
+    // before's holds and draws what was made again there alone, as that
+    // one drawn on again would: the rest waits for a pan.
+    // 🗣️유저 2026-12-04 (card the-start-of-every-stroke-stalls-on-the-
+    // galaxy-tab): 「갤탭 1106 아직도 스트로크 첫부분 멈칫해서 느린거」.
+    // ↩️The first drew the rest of the target besides (53e9c2cd3, 11-24):
+    // 3.1M texels of the Galaxy Tab's, 36–76 ms of its GPU, on the first
+    // step of every first stroke after a fit (build 1106).
     test('after a frame through another camera, the next target takes what '
-        'the view held of it and draws the rest alone — never what the '
-        'view holds again', () async {
+        'the view held of it and draws what was made again there alone — '
+        'never the rest, never what the view holds again', () async {
       final (columns, rows) = roomy;
       // Most of the target, as a view with its margin is of its texture.
       const holding = (10, 6, 290, 134);
@@ -1594,38 +1649,30 @@ void main() {
       // At rest, then a stroke: its first two frames, on the two targets
       // that hold frames through cameras gone.
       final rest = through(0.5);
-      await screen.compose(
-        frameOf(celOf(const [5, 3, 9])),
-        changed: inTheFirst,
-      );
-      final one = heldOn(first, rest, third);
-      expect(one?.moved, (0, 0), reason: 'taken from the frame before');
-      expect(
-        one?.texels,
-        lessThan(heldTexels ~/ 2),
-        reason: 'the rest of the target and the tile made again, at a half '
-            '— not what the view holds',
-      );
-      expect(
-        one?.texels,
-        greaterThan(columns * rows - heldTexels),
-        reason: '⛔premise: and the tile made again',
-      );
-      expect(first.fingerprint(), whole(screen, rest));
-      expect(EngineStackScreen.heldIn(first.kept), (0, 0, columns, rows));
-
-      await screen.compose(
-        frameOf(celOf(const [5, 3, 1])),
-        changed: inTheSecond,
-      );
-      final two = heldOn(second, rest, first);
-      expect(two?.moved, (0, 0), reason: 'taken from the frame before');
-      expect(
-        two?.texels,
-        lessThan(heldTexels ~/ 4),
-        reason: 'the tile made again alone: the frame before held all',
-      );
-      expect(second.fingerprint(), whole(screen, rest));
+      for (final (name, target, last, cel, changed) in [
+        ('the first', first, third, const [5, 3, 9], inTheFirst),
+        ('the second', second, first, const [5, 3, 1], inTheSecond),
+      ]) {
+        await screen.compose(frameOf(celOf(cel)), changed: changed);
+        final asked = heldOn(target, rest, last);
+        expect(asked?.moved, (0, 0), reason: '$name: taken from the one before');
+        expect(
+          asked?.texels,
+          lessThan(heldTexels ~/ 4),
+          reason: '$name: the tile made again alone — not the rest, not '
+              'what the view holds',
+        );
+        expect(
+          EngineStackScreen.heldIn(target.kept),
+          holding,
+          reason: '$name: the rest not held',
+        );
+        expect(
+          within(target, columns, holding),
+          wholeWithin(screen, rest, holding),
+          reason: '$name: what it holds, the frame drawn whole',
+        );
+      }
 
       // The third holds its own through this camera: nothing is taken.
       await screen.compose(
@@ -1634,7 +1681,10 @@ void main() {
       );
       final three = heldOn(third, rest, second);
       expect(three?.moved, isNull, reason: 'its own, where it lies');
-      expect(third.fingerprint(), whole(screen, rest));
+      expect(
+        within(third, columns, holding),
+        wholeWithin(screen, rest, holding),
+      );
     });
 
     // What the frame before's target serves no frame with, nothing is

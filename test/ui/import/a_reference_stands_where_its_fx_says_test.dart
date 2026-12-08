@@ -1472,7 +1472,6 @@ void main() {
       Frame another(String id, String name) => Frame(
         id: FrameId(id),
         duration: 1,
-        strokes: const [],
         name: name,
         filePicture: first.filePicture,
       );

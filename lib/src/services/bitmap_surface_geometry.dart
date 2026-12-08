@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:gpu_engine/gpu_engine.dart' show gpuTileSide;
+
 import '../core/floor_math.dart';
 import '../core/zero_bytes.dart';
 import '../models/bitmap_surface.dart';
@@ -79,6 +81,14 @@ void rememberInkOf(Iterable<BitmapSurface> surfaces) {
   // ⛔Not a plain set: a tile is equal to any tile of its pixels, read.
   final unknown = Set<BitmapTile>.identity();
   for (final surface in surfaces) {
+    // ⛔Not a picture on another grid: the engine stores tiles of its own
+    // alone (`EngineTileLedger._refuseOtherGrids`), and such a tile finds
+    // its ink in its own bytes ([BitmapTile.hasInk]) — the pass over it
+    // runs in Dart for the same reason (`cel_pixel_overwrite.dart`
+    // `_onTheEngine`).
+    if (surface.tileSize != gpuTileSide) {
+      continue;
+    }
     for (final tile in surface.tiles.values) {
       if (!tile.inkBoundsKnown) {
         unknown.add(tile);

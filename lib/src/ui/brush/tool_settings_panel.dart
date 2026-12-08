@@ -8,6 +8,8 @@ import '../../models/app_language.dart';
 import '../../models/brush_tip_entry.dart';
 import '../../models/canvas_point.dart';
 import '../../models/canvas_shape_kind.dart';
+import '../../models/corner_roundness.dart';
+import '../../models/line_arrowheads.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/drawing_guide.dart';
 import '../../models/shape_tool_options.dart';
@@ -61,10 +63,6 @@ class ToolSettingsPanel extends StatelessWidget {
     super.key,
     required this.state,
     required this.onChanged,
-    required this.fillOptions,
-    required this.onFillOptionsChanged,
-    this.selectionMaskOptions = SelectionMaskOptions.none,
-    this.onSelectionMaskOptionsChanged,
     this.transformOptions = TransformToolOptions.defaults,
     this.onTransformOptionsChanged,
     this.selectionCommands,
@@ -134,13 +132,6 @@ class ToolSettingsPanel extends StatelessWidget {
 
   final BrushToolState state;
   final ValueChanged<BrushToolState> onChanged;
-  final FloodFillOptions fillOptions;
-  final ValueChanged<FloodFillOptions> onFillOptionsChanged;
-
-  /// R26 (C2): the Select tool's lift-time mask knobs (grow/shrink,
-  /// inward feather, edge AA).
-  final SelectionMaskOptions selectionMaskOptions;
-  final ValueChanged<SelectionMaskOptions>? onSelectionMaskOptionsChanged;
 
   /// The transform tool's knobs: mode, scale anchor, AA, mesh grid. A null
   /// handler shows them disabled — the convention the eyedropper's source
@@ -311,6 +302,10 @@ class ToolSettingsPanel extends StatelessWidget {
     );
   }
 
+  /// The fill tile in hand holding [options] (I-190-Q8: each tile its own).
+  void _onFillOptions(FloodFillOptions options) =>
+      onChanged(state.copyWith(fillOptions: options));
+
   /// The section of the tool in hand.
   Widget _settingsOfTheTool() => switch (state.tool) {
     CanvasTool.brush || CanvasTool.eraser => BrushSettingsPanel(
@@ -324,21 +319,21 @@ class ToolSettingsPanel extends StatelessWidget {
       onResetBrush: onResetBrush,
     ),
     CanvasTool.fill => _FillSettings(
-      options: fillOptions,
-      onChanged: onFillOptionsChanged,
-      readLayerNames: _namesReadBy(fillOptions.source),
+      options: state.fillOptions,
+      onChanged: _onFillOptions,
+      readLayerNames: _namesReadBy(state.fillOptions.source),
     ),
     // 유저 확정 ⑥: a panel PER TILE, showing what actually applies.
     // The bucket's knobs above are about reading the picture — where
     // the flood may go — and a drawn outline never asks that question,
     // so tolerance, gap close and pasteboard-fill are simply not here.
-    // Only the edge is shared, because only the edge is shared. ↩️And the
+    // Only the edge applies, so only the edge is here. ↩️And the
     // gradient now (I-160 「올가미같은것도 올가미로 범위고르고 그 다음
-    // 드래그」): an outline is a range as a flood is.
+    // 드래그」): an outline is a range as a flood is. Each tile shows its
+    // own values (I-190-Q8 — ↩️the bucket's, shared).
     CanvasTool.fillShape => _ShapeFillSettings(
-      options: fillOptions,
-      onChanged: onFillOptionsChanged,
-      shapeKind: state.activeShapeKind,
+      state: state,
+      onChanged: onChanged,
       traces: canvasTraces,
     ),
     // I-69: what the shape tool lays and what lays its line. A line of
@@ -358,8 +353,6 @@ class ToolSettingsPanel extends StatelessWidget {
     CanvasTool.select => _SelectionSettings(
       state: state,
       onChanged: onChanged,
-      maskOptions: selectionMaskOptions,
-      onMaskOptionsChanged: onSelectionMaskOptionsChanged,
       selectionCommands: selectionCommands,
       traces: canvasTraces,
       pasteboard: pasteboard,
@@ -422,16 +415,19 @@ class ToolSettingsPanel extends StatelessWidget {
 /// in a range a gradient is laid across ([_gradientKnobs]).
 class _ShapeFillSettings extends StatelessWidget {
   const _ShapeFillSettings({
-    required this.options,
+    required this.state,
     required this.onChanged,
-    required this.shapeKind,
     required this.traces,
   });
 
-  final FloodFillOptions options;
-  final ValueChanged<FloodFillOptions> onChanged;
-  final CanvasShapeKind? shapeKind;
+  final BrushToolState state;
+  final ValueChanged<BrushToolState> onChanged;
   final CanvasTraces? traces;
+
+  FloodFillOptions get _options => state.fillOptions;
+
+  void _set(FloodFillOptions options) =>
+      onChanged(state.copyWith(fillOptions: options));
 
   /// See [ToolSettingsPanel.minPanelWidthIn].
   static double minWidthIn(BuildContext context) => ToolSettingColumns.panelFor(
@@ -448,11 +444,14 @@ class _ShapeFillSettings extends StatelessWidget {
         SettingsSwitchRow(
           tileKey: const ValueKey<String>('fill-shape-anti-alias-switch'),
           label: AppText.strings.brAntiAlias,
-          value: options.antiAlias,
-          onChanged: (value) => onChanged(options.copyWith(antiAlias: value)),
+          value: _options.antiAlias,
+          onChanged: (value) => _set(_options.copyWith(antiAlias: value)),
         ),
-        ..._gradientKnobs(options, onChanged),
-        ToolSettingActions(lines: _closePolygonLine(shapeKind, traces)),
+        ..._gradientKnobs(_options, _set),
+        ..._polygonCornersRow(state, onChanged),
+        ToolSettingActions(
+          lines: _closePolygonLine(state.activeShapeKind, traces),
+        ),
       ],
     );
   }
@@ -498,6 +497,8 @@ class _ShapeToolSettings extends StatelessWidget {
         ToolSettingChoiceRow.widthIn(context, _partAnswers(strings)),
         ToolSettingChoiceRow.widthIn(context, _typeAnswers(strings)),
         ToolSettingChoiceRow.widthIn(context, _cornersAnswers(strings)),
+        ToolSettingChoiceRow.widthIn(context, _roundnessByAnswers(strings)),
+        ToolSettingChoiceRow.widthIn(context, _arrowEndsAnswers(strings)),
       ],
     );
   }
@@ -531,12 +532,160 @@ class _ShapeToolSettings extends StatelessWidget {
           onChanged: (value) => _set(_options.copyWith(ratioLock: value)),
         ),
         if (_onTheLineTile && _options.ratioLock) _snapAngleRow(strings),
+        // 🗣️I-190-Q7: 「직선에 화살촉(시작 · 끝 · 양쪽)」 — on the line tile,
+        // and its size once a head is chosen (F-478-Q1: a row only where it
+        // has something to say).
+        if (_onTheLineTile) _arrowEndsRow(strings),
+        if (_onTheLineTile && _heads.ends != ArrowEnds.none)
+          _arrowSizeRow(strings),
+        // 🗣️I-190-Q2: 「설정 스위치 + Alt(누르는 동안 반대로)」 — on a
+        // tile dragged out as a box, the one kind with a centre to start
+        // from (F-478-Q1: a row only where it has something to say).
+        if (canvasShapeSpansABox(state.drawShape)) ...[
+          SettingsSwitchRow(
+            tileKey: const ValueKey<String>('shape-tool-from-center-switch'),
+            label: strings.shapeToolFromCenter,
+            value: _options.fromCenter,
+            onChanged: (value) => _set(_options.copyWith(fromCenter: value)),
+          ),
+          // 🗣️I-190-Q5: 「뗀 뒤 회전 한 번(클립 스튜디오식) — 스위치로 켬」
+          // — on the same tiles: a box has a middle to turn about, and a
+          // line already stands at the angle the hand drew it.
+          SettingsSwitchRow(
+            tileKey: const ValueKey<String>('shape-tool-turns-after-switch'),
+            label: strings.shapeToolTurnsAfter,
+            value: _options.turnsAfter,
+            onChanged: (value) => _set(_options.copyWith(turnsAfter: value)),
+          ),
+        ],
+        ..._polygonCornersRow(state, onChanged),
+        // 🗣️I-190-Q1: 「클립 스튜디오처럼 — 지정 방식(비율 | 길이) + 값」 — on
+        // a tile with corners to round: the rectangle's, and the regular
+        // polygon's by the same law (I-190-Q3 「모서리 둥글기(Q1)가 사각형과
+        // 같은 법으로 붙습니다」).
+        if (_roundsCorners) ...[
+          _roundnessByRow(strings),
+          _roundnessRow(strings),
+        ],
       ],
     );
   }
 
   /// Whether the tile chosen is the line.
   bool get _onTheLineTile => state.drawShape == CanvasShapeKind.line;
+
+  /// Whether the tile chosen draws corners to round.
+  bool get _roundsCorners => switch (state.drawShape) {
+    CanvasShapeKind.rect || CanvasShapeKind.regularPolygon => true,
+    CanvasShapeKind.ellipse ||
+    CanvasShapeKind.lasso ||
+    CanvasShapeKind.polygon ||
+    CanvasShapeKind.line => false,
+  };
+
+  CornerRoundness get _roundness => _options.roundness;
+
+  void _setRoundness(CornerRoundness roundness) =>
+      _set(_options.copyWith(roundness: roundness));
+
+  /// 「지정 방식」: the corners' radius told as a per cent
+  /// ([CornerRoundnessBy.ratio]), or in pixels — each way keeping its own
+  /// value.
+  Widget _roundnessByRow(AppStrings strings) =>
+      ToolSettingChoiceRow<CornerRoundnessBy>(
+        tool: 'shape-tool',
+        name: 'roundness-by',
+        label: strings.shapeToolRoundnessBy,
+        current: _roundness.by,
+        answers: _roundnessByAnswers(strings),
+        onPick: (by) => () => _setRoundness(_roundness.copyWith(by: by)),
+      );
+
+  static List<({CornerRoundnessBy value, String key, String label})>
+  _roundnessByAnswers(AppStrings strings) => [
+    (
+      value: CornerRoundnessBy.ratio,
+      key: 'ratio',
+      label: strings.shapeToolRoundnessRatio,
+    ),
+    (
+      value: CornerRoundnessBy.length,
+      key: 'length',
+      label: strings.shapeToolRoundnessLength,
+    ),
+  ];
+
+  /// 「둥글기」: the value [_roundnessByRow] tells, slid or typed in whole
+  /// units of its way — 0 is corners that are corners.
+  Widget _roundnessRow(AppStrings strings) {
+    final byRatio = _roundness.by == CornerRoundnessBy.ratio;
+    final most = byRatio
+        ? CornerRoundness.mostRatio
+        : CornerRoundness.mostLength;
+    return ToolSettingRow.bar(
+      label: strings.shapeToolRoundness,
+      bar: FieldSlider.cell(
+        key: const ValueKey<String>('shape-tool-roundness'),
+        label: strings.shapeToolRoundness,
+        value: _roundness.value,
+        min: 0,
+        max: most,
+        divisions: most.round(),
+        unit: byRatio ? '%' : ' px',
+        onChanged: (value) => _setRoundness(_roundness.withValue(value)),
+      ),
+    );
+  }
+
+  LineArrowheads get _heads => _options.arrowheads;
+
+  void _setHeads(LineArrowheads heads) =>
+      _set(_options.copyWith(arrowheads: heads));
+
+  /// 「화살촉」: which of the line's ends carry a head.
+  Widget _arrowEndsRow(AppStrings strings) => ToolSettingChoiceRow<ArrowEnds>(
+    tool: 'shape-tool',
+    name: 'arrowheads',
+    label: strings.shapeToolArrowheads,
+    current: _heads.ends,
+    answers: _arrowEndsAnswers(strings),
+    onPick: (ends) => () => _setHeads(_heads.copyWith(ends: ends)),
+  );
+
+  static List<({ArrowEnds value, String key, String label})>
+  _arrowEndsAnswers(AppStrings strings) => [
+    (
+      value: ArrowEnds.none,
+      key: 'none',
+      label: strings.shapeToolArrowheadsNone,
+    ),
+    (
+      value: ArrowEnds.start,
+      key: 'start',
+      label: strings.shapeToolArrowheadsStart,
+    ),
+    (value: ArrowEnds.end, key: 'end', label: strings.shapeToolArrowheadsEnd),
+    (
+      value: ArrowEnds.both,
+      key: 'both',
+      label: strings.shapeToolArrowheadsBoth,
+    ),
+  ];
+
+  /// 「촉 크기」: how long a head is, slid or typed in whole canvas pixels.
+  Widget _arrowSizeRow(AppStrings strings) => ToolSettingRow.bar(
+    label: strings.shapeToolArrowheadSize,
+    bar: FieldSlider.cell(
+      key: const ValueKey<String>('shape-tool-arrowhead-size'),
+      label: strings.shapeToolArrowheadSize,
+      value: _heads.size,
+      min: LineArrowheads.leastSize,
+      max: LineArrowheads.mostSize,
+      divisions: (LineArrowheads.mostSize - LineArrowheads.leastSize).round(),
+      unit: ' px',
+      onChanged: (value) => _setHeads(_heads.copyWith(size: value)),
+    ),
+  );
 
   /// The angle the line's snap steps by, slid or typed in whole degrees —
   /// standing under the switch while it is on, on the line tile alone.
@@ -605,11 +754,12 @@ class _ShapeToolSettings extends StatelessWidget {
     ),
   ];
 
-  /// 「모서리」: the plain line's alone.
+  /// 「선 이음」: the plain line's alone. ↩️「모서리」 till I-190-Q1 — the
+  /// rectangle's corners round by [_roundnessRow].
   Widget _cornersRow(AppStrings strings) => ToolSettingChoiceRow<ShapeCorners>(
     tool: 'shape-tool',
     name: 'corners',
-    label: strings.shapeToolCorners,
+    label: strings.shapeToolLineJoin,
     current: _options.corners,
     answers: _cornersAnswers(strings),
     onPick: (corners) => () => _set(_options.copyWith(corners: corners)),
@@ -696,6 +846,7 @@ class _CutGrabSettings extends StatelessWidget {
           onChanged: (value) =>
               onChanged(state.copyWith(cutDeletesSource: value)),
         ),
+        ..._polygonCornersRow(state, onChanged),
         ToolSettingActions(
           lines: whole
               ? [
@@ -724,6 +875,32 @@ class _CutGrabSettings extends StatelessWidget {
         : section;
   }
 }
+
+/// 「꼭짓점 수」, on the regular polygon tile of whichever verb is in hand —
+/// slid or typed in whole corners, each tile its own
+/// ([BrushToolState.polygonCorners]). 🗣️I-190-Q3 (유저 2026-12-04):
+/// 「정다각형 타일 + 꼭짓점 수(3 이상)」, 「선택 · 자르기 · 채우기 타일 줄에도
+/// 같은 한 줄로 나타납니다」 — one row for every verb, standing only where
+/// the tile leaves it something to say (F-478-Q1).
+List<Widget> _polygonCornersRow(
+  BrushToolState state,
+  ValueChanged<BrushToolState> onChanged,
+) => [
+  if (state.activeShapeKind == CanvasShapeKind.regularPolygon)
+    ToolSettingRow.bar(
+      label: AppText.strings.toolShapePolygonCorners,
+      bar: FieldSlider.cell(
+        key: const ValueKey<String>('polygon-corners'),
+        label: AppText.strings.toolShapePolygonCorners,
+        value: state.polygonCorners.toDouble(),
+        min: RegularPolygonCorners.fewest.toDouble(),
+        max: RegularPolygonCorners.most.toDouble(),
+        divisions: RegularPolygonCorners.most - RegularPolygonCorners.fewest,
+        onChanged: (value) =>
+            onChanged(state.copyWith(polygonCorners: value.round())),
+      ),
+    ),
+];
 
 /// The line of [ToolSettingActions] the polygon's confirm stands on — none
 /// while another shape is in hand ([_ClosePolygonButton]).
@@ -982,8 +1159,6 @@ class _SelectionSettings extends StatelessWidget {
   const _SelectionSettings({
     required this.state,
     required this.onChanged,
-    required this.maskOptions,
-    required this.onMaskOptionsChanged,
     required this.selectionCommands,
     required this.traces,
     required this.pasteboard,
@@ -992,8 +1167,6 @@ class _SelectionSettings extends StatelessWidget {
 
   final BrushToolState state;
   final ValueChanged<BrushToolState> onChanged;
-  final SelectionMaskOptions maskOptions;
-  final ValueChanged<SelectionMaskOptions>? onMaskOptionsChanged;
   final CanvasSelectionCommands? selectionCommands;
   final CanvasTraces? traces;
   final PasteboardWall? pasteboard;
@@ -1007,7 +1180,9 @@ class _SelectionSettings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final onMask = onMaskOptionsChanged;
+    final maskOptions = state.selectionMaskOptions;
+    void onMask(SelectionMaskOptions options) =>
+        onChanged(state.copyWith(selectionMaskOptions: options));
     final commands = selectionCommands;
     final wall = pasteboard;
     VoidCallback? invert(InvertReach reach) =>
@@ -1023,58 +1198,56 @@ class _SelectionSettings extends StatelessWidget {
       children: [
         // R26 #16: 갱신 / 추가 / 삭제 / 선택중 — how the next drag folds
         // into the region already selected. Default 추가 (유저 원문).
-        if (commands != null)
-          ListenableBuilder(
-            listenable: commands,
-            builder: (context, _) => _SelectionModeRow(
-              mode: commands.combineMode,
-              language: language,
-              onChanged: (mode) => commands.combineMode = mode,
-            ),
-          ),
-        if (onMask != null) ...[
-          ToolSettingRow.bar(
+        // Each select tile its own (I-190-Q8) — ↩️the selection's commands
+        // held one for every outline.
+        _SelectionModeRow(
+          mode: state.selectionCombineMode,
+          language: language,
+          onChanged: (mode) =>
+              onChanged(state.copyWith(selectionCombineMode: mode)),
+        ),
+        ToolSettingRow.bar(
+          label: AppText.strings.brGrowShrink,
+          bar: FieldSlider.cell(
+            key: const ValueKey<String>('selection-grow-slider'),
+            min: -20,
+            max: 20,
+            divisions: 40,
+            value: maskOptions.growPx.toDouble().clamp(-20, 20),
             label: AppText.strings.brGrowShrink,
-            bar: FieldSlider.cell(
-              key: const ValueKey<String>('selection-grow-slider'),
-              min: -20,
-              max: 20,
-              divisions: 40,
-              value: maskOptions.growPx.toDouble().clamp(-20, 20),
-              label: AppText.strings.brGrowShrink,
-              unit: ' px',
-              valueTextBuilder: (grow, derived) => grow == 0
-                  ? 'off'
-                  : '${grow > 0 ? '+' : ''}$derived',
-              onChanged: (value) =>
-                  onMask(maskOptions.copyWith(growPx: value.round())),
-            ),
-          ),
-          ToolSettingRow.bar(
-            label: AppText.strings.brFeather,
-            bar: FieldSlider.cell(
-              key: const ValueKey<String>('selection-feather-slider'),
-              min: 0,
-              max: 50,
-              divisions: 50,
-              value: maskOptions.featherPx.clamp(0, 50),
-              label: AppText.strings.brFeather,
-              unit: ' px',
-              valueTextBuilder: (feather, derived) =>
-                  feather <= 0 ? 'off' : derived,
-              onChanged: (value) => onMask(
-                maskOptions.copyWith(featherPx: value.roundToDouble()),
-              ),
-            ),
-          ),
-          SettingsSwitchRow(
-            tileKey: const ValueKey<String>('selection-anti-alias-switch'),
-            label: AppText.strings.brAntiAlias,
-            value: maskOptions.antiAlias,
+            unit: ' px',
+            valueTextBuilder: (grow, derived) => grow == 0
+                ? 'off'
+                : '${grow > 0 ? '+' : ''}$derived',
             onChanged: (value) =>
-                onMask(maskOptions.copyWith(antiAlias: value)),
+                onMask(maskOptions.copyWith(growPx: value.round())),
           ),
-        ],
+        ),
+        ToolSettingRow.bar(
+          label: AppText.strings.brFeather,
+          bar: FieldSlider.cell(
+            key: const ValueKey<String>('selection-feather-slider'),
+            min: 0,
+            max: 50,
+            divisions: 50,
+            value: maskOptions.featherPx.clamp(0, 50),
+            label: AppText.strings.brFeather,
+            unit: ' px',
+            valueTextBuilder: (feather, derived) =>
+                feather <= 0 ? 'off' : derived,
+            onChanged: (value) => onMask(
+              maskOptions.copyWith(featherPx: value.roundToDouble()),
+            ),
+          ),
+        ),
+        SettingsSwitchRow(
+          tileKey: const ValueKey<String>('selection-anti-alias-switch'),
+          label: AppText.strings.brAntiAlias,
+          value: maskOptions.antiAlias,
+          onChanged: (value) =>
+              onMask(maskOptions.copyWith(antiAlias: value)),
+        ),
+        ..._polygonCornersRow(state, onChanged),
         ToolSettingActions(
           lines: [
             ..._closePolygonLine(state.activeShapeKind, traces),
@@ -2133,7 +2306,8 @@ class _FillSettings extends StatelessWidget {
 }
 
 /// The fill's GRADIENT knobs (I-160) — the bucket's and the shape fill's,
-/// one setting for both (`FloodFillOptions.gradient`): 「올가미같은것도
+/// the same knobs over each tile's own setting (`FloodFillOptions.gradient`,
+/// I-190-Q8 — ↩️one setting for both): 「올가미같은것도
 /// 올가미로 범위고르고 그 다음 드래그」 — a drawn outline is a range as a
 /// flood is, and the drag that lays its gradient is the bucket's.
 ///

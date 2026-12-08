@@ -161,7 +161,7 @@ void main() {
       );
       s.repository.replaceLayer(
         layer: row.copyWith(
-          frames: [Frame(id: cel, duration: 1, strokes: const [])],
+          frames: [Frame(id: cel, duration: 1)],
           timeline: const {0: TimelineExposure.drawing(cel, length: 1)},
           transformTrack: keyed(pose),
         ),

@@ -93,8 +93,8 @@ void main() {
           id: const LayerId('a'),
           name: 'A',
           frames: [
-            Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
-            Frame(id: const FrameId('f2'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('f1'), duration: 1),
+            Frame(id: const FrameId('f2'), duration: 1),
           ],
         ),
       ],
@@ -117,7 +117,7 @@ void main() {
         originalSize: () => const ui.Size(1920, 1080),
         render: (_, _, _, _) => solidImage(2, 2, Colors.black),
         renderCel: (_, cel, _, _) {
-          drawn.add(cel.frameId.value);
+          drawn.add(cel.frameId.spelling);
           return solidImage(2, 2, Colors.black);
         },
         invalidationHub: hub,
@@ -192,7 +192,7 @@ void main() {
       kind: LayerKind.animation,
       frames: [
         for (final frame in {...blocks.values})
-          Frame(id: FrameId(frame), duration: 1, strokes: const []),
+          Frame(id: FrameId(frame), duration: 1),
       ],
       timeline: {
         for (final MapEntry(key: at, value: frame) in blocks.entries)
@@ -277,7 +277,7 @@ void main() {
         originalSize: () => const ui.Size(1920, 1080),
         render: (_, _, _, _) => solidImage(2, 2, Colors.black),
         renderCel: (_, cel, frameIndex, _) {
-          drawn.add((cel.frameId.value, frameIndex));
+          drawn.add((cel.frameId.spelling, frameIndex));
           return solidImage(2, 2, Colors.black);
         },
         invalidationHub: s.renderCaches.cacheInvalidationHub,
@@ -587,8 +587,8 @@ void main() {
     }
 
     testWidgets('🚨its cut\'s canvas held to the left: the cel over the '
-        'checker; an empty one the checker alone; one still to come the '
-        'panels\' wash; nothing past the canvas', (tester) async {
+        'checker; an empty one the checker alone, and one still to come '
+        'too; nothing past the canvas', (tester) async {
       const red = Color(0xFFFF0000);
       final cel = (await tester.runAsync(() => solidImage(16, 9, red)))!;
       addTearDown(cel.dispose);
@@ -626,7 +626,12 @@ void main() {
         image: null,
         drawn: true,
       ));
-      expect(await pixel(tester, waiting, 4, 24), AppColors.washUp);
+      expect(
+        await pixel(tester, waiting, 4, 24),
+        cell,
+        reason: '「회색? … 안생기도록」 — the canvas as before it was drawn, '
+            'not the wash (F-639)',
+      );
     });
 
     testWidgets('a notice of its row paints it again, with what the pictures '

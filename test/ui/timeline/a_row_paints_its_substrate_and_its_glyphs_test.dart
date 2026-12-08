@@ -33,6 +33,7 @@ import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
 import '../../helpers/a_word_that_waits.dart';
 import '../../helpers/tiles_laid.dart';
 import 'timeline_frame_geometry_probe.dart';
+import '../../helpers/cel_of.dart' show celNamed;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -57,7 +58,7 @@ void main() {
   final layer = Layer(
     id: const LayerId('layer-a'),
     name: 'A',
-    frames: [Frame(id: const FrameId('f1'), duration: 1, strokes: const [])],
+    frames: [Frame(id: const FrameId('f1'), duration: 1)],
     timeline: {0: const TimelineExposure.drawing(FrameId('f1'), length: 3)},
   );
 
@@ -79,7 +80,7 @@ void main() {
         // read — once a process — a word of theirs is baked in the ask.
         // ↩️'A1' waited only where this file was the first to ask (red in
         // a bundle behind a file that read the faces, 11-20).
-        frameNameForLayer: (_, frameIndex) => frameIndex == 0 ? word : null,
+        celForLayer: (_, frameIndex) => celNamed(frameIndex == 0 ? word : null),
         colorScheme: const ColorScheme.dark(),
         baseTextStyle: const TextStyle(fontSize: 11),
         tileStore: store,

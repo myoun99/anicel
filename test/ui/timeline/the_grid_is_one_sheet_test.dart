@@ -292,7 +292,7 @@ void main() {
     final layer = Layer(
       id: const LayerId('draw'),
       name: 'A',
-      frames: [Frame(id: const FrameId('f1'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('f1'), duration: 1)],
       timeline: {
         10: const TimelineExposure.drawing(FrameId('f1'), length: 4),
       },
@@ -460,7 +460,7 @@ void main() {
           id: const LayerId('image'),
           name: 'I',
           frames: [
-            Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('f1'), duration: 1),
           ],
           timeline: {
             0: const TimelineExposure.drawing(FrameId('f1'), length: 4),

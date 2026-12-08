@@ -32,7 +32,7 @@ void main() {
     repository!.replaceLayer(
       layer: s1.copyWith(
         frames: [
-          Frame(id: const FrameId('se-cel'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('se-cel'), duration: 1),
         ],
         timeline: const {
           1: TimelineExposure.drawing(FrameId('se-cel'), length: 3),

@@ -83,7 +83,6 @@ Project _project() {
                 id: const FrameId('f-one'),
                 duration: 3,
                 name: 'One!',
-                strokes: const [],
               ),
             ],
             timeline: const {

@@ -32,25 +32,21 @@ BrushFrameKey envelopeInkBoxKey(CutId cutId, String boxId) {
     trackId: envelopeInkTrackId,
     cutId: cutId,
     layerId: envelopeInkLayerId,
-    frameId: FrameId('${_boxFramePrefix(cutId)}$boxId'),
+    // ↩️`envelope-<cut>-<box>`, cut back apart by [envelopeInkKeyOfCut];
+    // the box alone now — the cut is the key's own (유저 2026-12-03, card
+    // a-drawing-is-three-objects-on-the-dart-heap -Q2).
+    frameId: FrameId.envelopeBox(boxId),
   );
 }
-
-/// A box's frame id is this plus the box — minted by [envelopeInkBoxKey]
-/// and read back by [envelopeInkKeyOfCut], one spelling.
-String _boxFramePrefix(CutId cutId) => 'envelope-${cutId.value}-';
 
 /// The ink [key] is — the same box — on the envelope of the cut [cutId]
 /// instead (a duplicated cut's copy, cut-duplicate-sheet-ink); null for a
 /// key of no envelope.
-BrushFrameKey? envelopeInkKeyOfCut(BrushFrameKey key, CutId cutId) {
-  final prefix = _boxFramePrefix(key.cutId);
-  final frame = key.frameId.value;
-  if (!isEnvelopeInkKey(key) || !frame.startsWith(prefix)) {
-    return null;
-  }
-  return envelopeInkBoxKey(cutId, frame.substring(prefix.length));
-}
+BrushFrameKey? envelopeInkKeyOfCut(BrushFrameKey key, CutId cutId) =>
+    switch (key.frameId.envelopeBox) {
+      final box? when isEnvelopeInkKey(key) => envelopeInkBoxKey(cutId, box),
+      _ => null,
+    };
 
 /// Whether [key] belongs to the envelope ink namespace at all.
 bool isEnvelopeInkKey(BrushFrameKey key) =>

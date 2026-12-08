@@ -301,6 +301,14 @@ void main() {
     );
   });
 
+  test('a mask weighs its alpha and the engine\'s words of it: five bytes '
+      'a texel (F-627)', () {
+    final cache = BrushTipStampCache(byteBudget: 1 << 30);
+    final mask = cache.resolveDab(square(20)).tipMask!;
+
+    expect(cache.residentBytes, mask.size * mask.size * 5);
+  });
+
   test('a resolve is a use: a mask asked for again outlives one asked for '
       'once since', () {
     final cache = BrushTipStampCache(byteBudget: 1 << 30);

@@ -576,7 +576,11 @@ MemoryCensus collectMemoryCensus(Iterable<EditorSessionManager> sessions) {
 /// frames' cels while a cut's pictures fill, none once the walk rests. Not
 /// counted, the drawings row fell as those cels stopped standing hot and the
 /// process held this much more than every row said. The same tiles, the
-/// same rule: one a store holds hot is that store's.
+/// same rule: one a store holds hot is that store's. ↩️Since 2026-12-03
+/// (D′, card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-
+/// file) a look's thaw stored on the engine is its shell, the blocks given
+/// back: the tile pool weighs it, and its tiles hold no byte here. What
+/// this counts of a look is what the engine had no room for.
 int _heldBesideTheStoresBytes(Iterable<EditorSessionManager> sessions) {
   final hot = Set<Object>.identity();
   for (final session in sessions) {

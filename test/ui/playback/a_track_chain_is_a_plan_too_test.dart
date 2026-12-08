@@ -90,7 +90,6 @@ void main() {
     final drawing = Frame(
       id: const FrameId('f1'),
       duration: 1,
-      strokes: const [],
     );
     final session = EditorSessionManager(
       initialProject: Project(

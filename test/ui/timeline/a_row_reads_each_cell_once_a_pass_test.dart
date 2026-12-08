@@ -21,6 +21,7 @@ import '../../helpers/a_word_that_waits.dart';
 import '../../helpers/exposure_of.dart';
 import 'tile_store_idle.dart';
 import 'timeline_frame_geometry_probe.dart';
+import '../../helpers/cel_of.dart' show celNamed;
 
 /// I-22 ③: A ROW READS EACH CELL ONCE A PASS.
 ///
@@ -50,7 +51,7 @@ void main() {
     return Layer(
       id: const LayerId('row'),
       name: 'row',
-      frames: [Frame(id: const FrameId('f'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('f'), duration: 1)],
       timeline: timeline,
     );
   }
@@ -79,7 +80,7 @@ void main() {
         },
         // A word in every covered cell that starts one, wider than the
         // cell at a narrow zoom — so it grows into its block.
-        frameNameForLayer: (layer, frame) => word,
+        celForLayer: (layer, frame) => celNamed(word),
         colorScheme: const ColorScheme.dark(),
         baseTextStyle: const TextStyle(fontSize: 11),
         tileStore: tileStore,

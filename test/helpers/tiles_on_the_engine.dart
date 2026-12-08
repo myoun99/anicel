@@ -67,7 +67,7 @@ List<BitmapTile> landedOn(
     ],
     by: tilesOf(value, telling: telling),
     ofTheHand: ofTheHand,
-    compared: true,
+    tellsInk: true,
     again: again,
   ))
     landed.tile!,

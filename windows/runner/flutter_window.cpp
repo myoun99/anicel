@@ -3,8 +3,10 @@
 #include <commctrl.h>
 #include <flutter/standard_method_codec.h>
 #include <imm.h>
+#include <share.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <optional>
 #include <string>
 #include <variant>
@@ -262,6 +264,167 @@ constexpr UINT_PTR kEngineAnswerTimer = 0x154;
 // that leaves a key behind, not the only one the record can be handed.
 constexpr UINT_PTR kLetGoWithWindows = 0x411;
 
+// 🗣️a-touch-held-after-a-travel-opens-the-press-menu-seconds-later-Q1 (유저
+// 2026-12-04 「이 앱 창에서 끈다」) — WINDOWS' PRESS AND HOLD IS OFF IN THIS
+// WINDOW.
+//
+// With "press and hold for right-click" on, Windows cancels a touch held
+// still 1-2.6 s and puts in a mouse press where the finger stands (검증/서피스
+// 12-04, the input inspector: pointer 58, btn=1); the app took that press for
+// a fresh one held still and opened the press menu 0.5 s later — after a
+// travel the menu's law had already let go of. Nothing the app is handed
+// tells that press from a real mouse's, so the window says it wants no
+// press and hold: the tablet pen service reads this property off the window
+// a touch or a pen lands on (the view), and asks the view by
+// WM_TABLET_QUERYSYSTEMGESTURESTATUS too. Windows' setting itself stays as
+// the user set it, for every other window.
+//
+// ↩️The cancel and the press seen then were not press and hold's: the trace
+// below found the moves IsAMoveNoMouseMade names (검증/서피스 12-04 22:1x).
+// The property stays as the user answered, for press and hold's own right
+// click.
+constexpr wchar_t kTabletPenServiceProperty[] =
+    L"MicrosoftTabletPenServiceProperty";
+// TABLET_DISABLE_PRESSANDHOLD and WM_TABLET_QUERYSYSTEMGESTURESTATUS
+// (tpcshrd.h: WM_TABLET_FIRST + 12).
+constexpr DWORD kTabletDisablePressAndHold = 0x00000001;
+constexpr UINT kTabletQuerySystemGestureStatus = 0x02C0 + 12;
+
+// 🔬A MOVE THAT SAYS A BUTTON NO MOUSE PRESSED IS WINDOWS' OWN, AND GOES NO
+// FURTHER.
+//
+// A finger (or a pen) pressing the view comes to it as a mouse press too,
+// marked as one Windows made from a pointer (GetMessageExtraInfo, the
+// signature below). While it is held, a window appearing on the desktop —
+// another process starting — makes Windows send the view WM_MOUSEMOVE with
+// that press's button down and NO mark (extra 0): the button state it holds
+// from the finger, under the cursor's place. The engine takes an unmarked
+// move for the mouse's, and a mouse moving with its button down for a mouse
+// pressing: the touch was cancelled and a mouse press held where the finger
+// stood, and the press menu opened 0.5 s later (검증/서피스 12-04 22:1x,
+// ANICEL_INPUT_TRACE, a synthetic finger held after a travel: a process
+// started at +0.81 s and +0.95 s, three such moves at +1.08 s and +1.13 s,
+// the tab picked at +1.13 s, the menu at +1.64 s, two runs of two; held with
+// nothing started, no such move and no menu, two of two). No mouse pressed
+// that button — a real one's press comes unmarked first and ends this — so
+// its moves are not handed on.
+//
+// The mark: MI_WP_SIGNATURE in the top 24 bits (0x80 more for a touch).
+constexpr DWORD kMadeFromAPointerMask = 0xFFFFFF00;
+constexpr DWORD kMadeFromAPointer = 0xFF515700;
+constexpr WPARAM kMouseButtonsDown = MK_LBUTTON | MK_RBUTTON | MK_MBUTTON;
+
+// Whether the mouse message being handled is one Windows made from a pen or
+// a touch.
+bool MadeFromAPointer() {
+  return (static_cast<DWORD>(::GetMessageExtraInfo()) &
+          kMadeFromAPointerMask) == kMadeFromAPointer;
+}
+
+bool IsMouseButtonDown(UINT message) {
+  return message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN ||
+         message == WM_MBUTTONDOWN;
+}
+
+bool IsMouseButtonUp(UINT message) {
+  return message == WM_LBUTTONUP || message == WM_RBUTTONUP ||
+         message == WM_MBUTTONUP;
+}
+
+// Whether |message| is such a move, while |pointer_press_held| — the last
+// mouse press the view was handed was made from a pen or a touch, and no
+// button has come up since.
+bool IsAMoveNoMouseMade(UINT message, WPARAM wparam,
+                        bool pointer_press_held) {
+  return message == WM_MOUSEMOVE && pointer_press_held &&
+         (wparam & kMouseButtonsDown) != 0 && !MadeFromAPointer();
+}
+
+// 🔬WHERE A HELD TOUCH'S MOUSE PRESS COMES FROM — written while
+// ANICEL_INPUT_TRACE names a file, and nothing otherwise.
+//
+// The property above stood on the window and the view, and a synthetic
+// finger held after a travel still came in cancelled and pressed again as
+// a mouse (검증/서피스 12-04 17:3x, GetProp = 1). The next answer is chosen
+// from what Windows hands the view, not from a guess: one line a message —
+// where it came to, its moment, the message, its wparam and lparam, the
+// extra info Windows tags a mouse message made from a pen or a touch with
+// (0xFF5157xx, 0x80 for a touch), and a pointer message's pointer type.
+// ⛔Gone once the card has its answer: a trace no one reads is a door left
+// open. It answered (22:1x, IsAMoveNoMouseMade); it stays for the Surface to
+// show the held touch with the same lines once the moves go no further.
+// Opened shared, so the file reads while the app still runs: _wfopen_s held
+// it from every reader till the app closed (main PC 12-04 18:4x).
+FILE* InputTrace() {
+  static FILE* const trace = []() -> FILE* {
+    wchar_t path[MAX_PATH];
+    const DWORD length =
+        ::GetEnvironmentVariableW(L"ANICEL_INPUT_TRACE", path, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) {
+      return nullptr;
+    }
+    return _wfsopen(path, L"a", _SH_DENYNO);
+  }();
+  return trace;
+}
+
+bool IsTracedInput(UINT message) {
+  switch (message) {
+    case WM_POINTERUPDATE:
+    case WM_POINTERDOWN:
+    case WM_POINTERUP:
+    case WM_POINTERENTER:
+    case WM_POINTERLEAVE:
+    case WM_POINTERCAPTURECHANGED:
+    case WM_TOUCH:
+    case WM_GESTURE:
+    case WM_GESTURENOTIFY:
+    case WM_MOUSEMOVE:
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONUP:
+    case WM_RBUTTONDOWN:
+    case WM_RBUTTONUP:
+    case WM_CONTEXTMENU:
+    case WM_CANCELMODE:
+    case WM_CAPTURECHANGED:
+    case kTabletQuerySystemGestureStatus:
+      return true;
+    default:
+      return false;
+  }
+}
+
+void TraceInput(const char* where, UINT message, WPARAM wparam,
+                LPARAM lparam) {
+  FILE* const trace = InputTrace();
+  if (trace == nullptr || !IsTracedInput(message)) {
+    return;
+  }
+  POINTER_INPUT_TYPE type = 0;
+  if (message >= WM_POINTERUPDATE && message <= WM_POINTERLEAVE) {
+    ::GetPointerType(GET_POINTERID_WPARAM(wparam), &type);
+  }
+  fprintf(trace,
+          "%s t=%ld msg=0x%04X w=0x%llX l=0x%llX extra=0x%llX type=%lu\n",
+          where, ::GetMessageTime(), message,
+          static_cast<unsigned long long>(wparam),
+          static_cast<unsigned long long>(lparam),
+          static_cast<unsigned long long>(::GetMessageExtraInfo()),
+          static_cast<unsigned long>(type));
+  fflush(trace);
+}
+
+// Puts the property on |window|, or takes it off.
+void SayNoPressAndHold(HWND window, bool on) {
+  if (on) {
+    ::SetPropW(window, kTabletPenServiceProperty,
+               reinterpret_cast<HANDLE>(
+                   static_cast<DWORD_PTR>(kTabletDisablePressAndHold)));
+  } else {
+    ::RemovePropW(window, kTabletPenServiceProperty);
+  }
+}
+
 // The bits of a key message's LPARAM that name its physical key: the scan
 // code (16-23) and the extended bit (24).
 constexpr LPARAM kKeyShape = 0x01FF0000;
@@ -399,6 +562,8 @@ bool FlutterWindow::OnCreate() {
   launch_splash_.SayRunnerStage(1);
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  SayNoPressAndHold(GetHandle(), true);
+  SayNoPressAndHold(flutter_controller_->view()->GetNativeWindow(), true);
   ListenForTheIme(flutter_controller_->view()->GetNativeWindow());
   ListenForFullScreen();
   ListenForPlace();
@@ -437,6 +602,7 @@ void FlutterWindow::OnDestroy() {
   // A window going away takes no more files.
   if (GetHandle()) {
     ::RemovePropW(GetHandle(), kRunningWindowProp);
+    SayNoPressAndHold(GetHandle(), false);
   }
   // The watch posts to this window, which is going.
   screen_watch_ = nullptr;
@@ -458,6 +624,7 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  TraceInput("top", message, wparam, lparam);
   // ⚠️BEFORE the engine sees it. Where the engine WOULD ask (a process with
   // one parentless window), passing the close on as well would ask twice.
   // Until the first frame nothing in Dart can answer, so the close goes
@@ -575,11 +742,20 @@ LRESULT CALLBACK FlutterWindow::LetGoWithWindows(HWND view, UINT message,
                                                  WPARAM wparam, LPARAM lparam,
                                                  UINT_PTR id,
                                                  DWORD_PTR window) {
+  TraceInput("view", message, wparam, lparam);
+  FlutterWindow* const self = reinterpret_cast<FlutterWindow*>(window);
   if (message == WM_NCDESTROY) {
+    SayNoPressAndHold(view, false);
     ::RemoveWindowSubclass(view, LetGoWithWindows, id);
+  } else if (message == kTabletQuerySystemGestureStatus) {
+    return kTabletDisablePressAndHold;
+  } else if (IsMouseButtonDown(message) || IsMouseButtonUp(message)) {
+    self->pointer_press_held_ =
+        IsMouseButtonDown(message) && MadeFromAPointer();
+  } else if (IsAMoveNoMouseMade(message, wparam, self->pointer_press_held_)) {
+    return 0;
   } else if (IsKeyMessage(message)) {
-    std::vector<HeldModifier>& held =
-        reinterpret_cast<FlutterWindow*>(window)->held_modifiers_;
+    std::vector<HeldModifier>& held = self->held_modifiers_;
     const LPARAM shape = lparam & kKeyShape;
     const auto is_this_key = [wparam, shape](const HeldModifier& modifier) {
       return modifier.key == wparam && modifier.shape == shape;

@@ -9,6 +9,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/press_aftermath.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_picture.dart';
 import 'package:anicel/src/models/frame.dart';
@@ -24,7 +25,7 @@ import 'package:anicel/src/ui/timeline/timeline_tile_raster_source.dart';
 
 import '../../helpers/a_word_that_waits.dart';
 import '../../helpers/exposure_of.dart';
-import '../../helpers/frame_name_of.dart';
+import '../../helpers/cel_of.dart';
 import '../../helpers/poll_until.dart';
 import '../../helpers/tiles_drawn_off_the_paint.dart';
 import '../../helpers/tiles_laid.dart';
@@ -67,7 +68,7 @@ void main() {
     id: LayerId(id),
     name: id,
     frames: [
-      Frame(id: FrameId('$id-f'), duration: 1, strokes: const [], name: name),
+      Frame(id: FrameId('$id-f'), duration: 1, name: name),
     ],
     timeline: {
       for (var start = 0; start < frames; start += 4)
@@ -87,7 +88,7 @@ void main() {
     ),
     crossAxisExtent: crossAxisExtent,
     exposureStateForLayer: exposureOf,
-    frameNameForLayer: frameNameOf,
+    celForLayer: celOf,
     colorScheme: const ColorScheme.dark(),
     baseTextStyle: const TextStyle(fontSize: 11),
     tileStore: store,
@@ -272,10 +273,21 @@ void main() {
     final wordsBefore = store.debugWordsBakedOnTheEngine;
 
     final renamed = painterFor(rowLayer('r', name: waits('Q7')));
+    PressAftermath.debugMicros = () => 0;
+    PressAftermath.pressed();
+    addTearDown(() {
+      PressAftermath.debugMicros = null;
+      PressAftermath.forget();
+    });
     expect(
       ask(renamed),
       same(before),
       reason: 'its bake reads the word back, which an ask cannot wait for',
+    );
+    expect(
+      PressAftermath.lines()[1],
+      startsWith(' +0 stale  '),
+      reason: 'H121: a tile of the look before is heard after a press',
     );
     expect(store.debugBusy, isTrue, reason: 'the word and its tile go up');
     await tileStoreIdle(store);
@@ -448,7 +460,7 @@ final class _CountingSubstrates extends TimelineRowCellsPainter {
     required super.geometry,
     required super.crossAxisExtent,
     required super.exposureStateForLayer,
-    required super.frameNameForLayer,
+    required super.celForLayer,
     required super.colorScheme,
     required super.baseTextStyle,
     required super.tileStore,

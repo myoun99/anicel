@@ -20,7 +20,10 @@ import 'package:anicel/src/ui/timeline/timeline_cel_content_source.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_exposure_state.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
     show timelineDrawingHeldColor;
+import 'package:anicel/src/ui/timeline/timeline_grid_shapes.dart'
+    show timelineTileBoxOnTheGrid;
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_ops.dart';
+import 'package:anicel/src/ui/layout/device_grid.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
 import 'package:anicel/src/ui/timeline/timeline_playhead.dart'
     show timelinePlayheadWashColor;
@@ -59,8 +62,8 @@ void main() {
     id: const LayerId('draw'),
     name: 'A',
     frames: [
-      Frame(id: const FrameId('a'), duration: 1, strokes: const []),
-      Frame(id: const FrameId('b'), duration: 1, strokes: const []),
+      Frame(id: const FrameId('a'), duration: 1),
+      Frame(id: const FrameId('b'), duration: 1),
     ],
     timeline: {
       2: const TimelineExposure.drawing(FrameId('a'), length: 12),
@@ -289,11 +292,18 @@ void main() {
               }
             }
           }
+          // On the tile's device pixels, as the emitter lays it.
+          final local = timelineTileBoxOnTheGrid(
+            piece.rect.shift(Offset(-origin, 0)),
+            const DeviceGrid(dpr),
+            axis: painter.axis,
+            cellExtent: painter.frameCellExtent,
+          );
           field.rrectFill(
-            (piece.rect.left - origin) * dpr,
-            piece.rect.top * dpr,
-            piece.rect.width * dpr,
-            piece.rect.height * dpr,
+            local.left * dpr,
+            local.top * dpr,
+            local.width * dpr,
+            local.height * dpr,
             value * dpr,
             mask,
             timelineGridPackRgba(piece.color),

@@ -104,7 +104,6 @@ class InstanceEditPreview extends StatefulWidget {
           Frame(
             id: frameId,
             duration: length,
-            strokes: const [],
             name: _dialogue,
             seName: _seName.isEmpty ? null : _seName,
             seTypes: SeLineTypes(own: _delivery),

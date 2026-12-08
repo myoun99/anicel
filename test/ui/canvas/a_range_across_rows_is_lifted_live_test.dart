@@ -88,7 +88,7 @@ void main() {
       id: id,
       frames: [
         for (var i = 0; i < 2; i += 1)
-          Frame(id: FrameId('${id.value}-$i'), duration: 1, strokes: const []),
+          Frame(id: FrameId('${id.value}-$i'), duration: 1),
       ],
       timeline: {
         for (var i = 0; i < 2; i += 1)
@@ -661,13 +661,17 @@ void main() {
 
     testWidgets('a mask set since the cels were cut cuts them again at the '
         'press', (tester) async {
-      await pump(tester);
+      final session = await pump(tester);
       final commands = await restTheBox(tester);
       tester
           .widget<BrushCanvasPanel>(find.byType(BrushCanvasPanel).first)
-          .selectionMaskOptions!
-          .value = const SelectionMaskOptions(
-        growPx: 2,
+          .onSelectionMaskOptionsChanged!(
+            const SelectionMaskOptions(growPx: 2),
+          );
+      expect(
+        session.pixelVerbs.pixelVerbCanvas!().mask,
+        const SelectionMaskOptions(growPx: 2),
+        reason: 'the pixel verbs read the knobs the lift reads',
       );
       await tester.pump();
 
@@ -1043,7 +1047,11 @@ void main() {
       watchTheBar(tester, onShare: (_) => running.add(playback.isActive));
       final window = await windowBehind(
         tester,
-        () async => playOrStop(playback, scope: PlaybackScope.activeCut),
+        () async => playOrStop(
+          playback,
+          scope: PlaybackScope.activeCut,
+          selected: null,
+        ),
       );
       expect(window?.title, editorActionLabel(EditorActionIds.confirm));
       expect(running, isNotEmpty);

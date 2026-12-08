@@ -141,10 +141,29 @@ void main() {
       find.byKey(const ValueKey<String>('floating-bottom-collapse')),
     );
     await tester.pumpAndSettle();
+    final folded = picturesIn(CollapsedRowOverlay);
+    expect(folded, findsOneWidget, reason: 'the row the fold leaves');
+    // 🗣️a-big-rows-frame-blocks-lose-their-pictures-when-the-timeline-is-
+    // folded (유저 2026-12-04): 「레이어 썸네일보이게 펼치고 타임라인 접어서
+    // 보면 레이어쪽은 썸네일 보이는데 프레임쪽이 안보여」 — its frame blocks
+    // show theirs too, by the same wiring.
+    final foldedBlocks = find.descendant(
+      of: find.byType(CollapsedRowOverlay),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint &&
+            widget.painter is TimelineRowBlockPicturesPainter,
+      ),
+    );
+    expect(foldedBlocks, findsOneWidget, reason: 'the folded row\'s blocks');
+    final foldedPainter =
+        tester.widget<CustomPaint>(foldedBlocks).painter!
+            as TimelineRowBlockPicturesPainter;
+    expect(foldedPainter.layer.id, layer);
     expect(
-      picturesIn(CollapsedRowOverlay),
-      findsOneWidget,
-      reason: 'the row the fold leaves',
+      foldedPainter.pictures,
+      tester.widget<RowPicture>(folded).pictures,
+      reason: 'one wiring',
     );
     await untilThePanelPicturesLand(tester, thumbnails);
   });

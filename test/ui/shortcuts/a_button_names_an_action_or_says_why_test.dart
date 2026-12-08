@@ -14,7 +14,7 @@ import '../../helpers/menu_rows_without_an_action.dart';
 ///   · ↩️OWED — a command of the scope chosen above that was not an action
 ///     YET. The rounds of I-40 emptied it on 2026-10-11, the tool settings'
 ///     buttons last and the sheets' pills declined (I-40-Q7): a new button
-///     arrives as an action, or here as one of the five below.
+///     arrives as an action, or here as one of the six below.
 ///   · ON A ROW — it acts on its own row or item (a layer's eye, a lane's
 ///     reset, a project tab's ✕): 「레이어 행의 눈 · 잠금 … 에는 키를 줄 수
 ///     없다」 was the cost 유저 took with the answer.
@@ -25,6 +25,9 @@ import '../../helpers/menu_rows_without_an_action.dart';
 ///   · IN A WINDOW — 「창 안의 버튼」, the answer's third exclusion.
 ///   · DECLINED — asked, and 유저 answered that it takes no key; the line
 ///     names the question.
+///   · NOT A BUTTON — a call the scan reads that has nothing of its own to
+///     press: a pill with no name cell, whose buttons are built, and read,
+///     where their rows are (I-188, `TimelinePillButtons`).
 ///
 /// ⚠️What is scanned: the app's ONE button (`AppIconButton`), the view
 /// pill's spelling of it (`_barIconButton`), the buttons that wrap it and
@@ -38,8 +41,10 @@ import '../../helpers/menu_rows_without_an_action.dart';
 /// flyout button a door, the layer row's toggles a row's — whose every use
 /// would stand here with the same reason. Nor `RailGlyphButton.face`: the
 /// face an `AppIconButton` wears around a plain `Icon` IS that button, and
-/// is scanned where the button is called.
-enum Why { aRow, aSetting, aSecondLevel, inAWindow, declined }
+/// is scanned where the button is called. Nor a menu row drawn as a button
+/// (`flyoutRowButton`): it names what its row names, and the row is the
+/// menu rows' ledger's.
+enum Why { aRow, aSetting, aSecondLevel, inAWindow, declined, notAButton }
 
 const ledger = <String, Why>{
   // ── ON A ROW ────────────────────────────────────────────────────────
@@ -52,8 +57,6 @@ const ledger = <String, Why>{
   // A palette's lock (I-131, 10-28): it locks the palette whose name row it
   // stands on.
   "color/color_palettes.dart | 'palette-\${palette.id}-lock'": Why.aRow,
-  "media/media_pool_panel.dart | 'media-asset-in-use-\${asset.path}'":
-      Why.aRow,
   "menu/editor_top_strip.dart | 'project-tab-close-\$index'": Why.aRow,
   // A cut's link and sync buttons (I-150): its cut's, as the layer's
   // badges are its row's.
@@ -150,6 +153,17 @@ const ledger = <String, Why>{
   'menu/editor_top_strip.dart | keyValue': Why.aSecondLevel,
   "timeline/timeline_action_toolbar.dart | 'timeline-effects-button'":
       Why.aSecondLevel,
+  // The layer and frame pills, read alone since their buttons are the rows
+  // a press menu lists too (I-188 — `TimelinePillButtons`, each an action,
+  // read there): what stays in the pill's call is its name cell, the door
+  // to its noun's menu — as the cut pill's below.
+  "timeline/timeline_action_toolbar.dart | 'timeline-layer-menu-button'":
+      Why.aSecondLevel,
+  "timeline/timeline_action_toolbar.dart | 'timeline-frame-menu-button'":
+      Why.aSecondLevel,
+  // The shared pill (I-188): no name cell — its buttons are rows, as the
+  // two above.
+  'timeline/timeline_action_toolbar.dart | keyless button 1': Why.notAButton,
   // A palette's ⋯ (I-131): it opens that palette's menu.
   "color/color_palettes.dart | 'palette-\${palette.id}-more'":
       Why.aSecondLevel,
@@ -169,8 +183,9 @@ const ledger = <String, Why>{
   "brush/brush_tip_picker.dart | 'brush-tip-picker-add'": Why.inAWindow,
   "brush/brush_tip_picker.dart | 'brush-tip-rename'": Why.inAWindow,
   // A palette colour's delete, in that colour's double-click window
-  // (I-131, 10-28).
+  // (I-131, 10-28), and the rename beside its name there (F-640).
   "color/color_palettes.dart | 'palette-place-delete'": Why.inAWindow,
+  "color/color_palettes.dart | 'palette-place-rename'": Why.inAWindow,
   // The debug window's head (one-debug-window-shows-everything, 11-24).
   "debug/debug_window.dart | 'debug-window-pause'": Why.inAWindow,
   "debug/debug_window.dart | 'debug-window-reset'": Why.inAWindow,
@@ -251,7 +266,6 @@ const ledger = <String, Why>{
   // (I-148's reset beside the wrench was the library's too).
   "brush/brush_preset_panel.dart | 'brush-preset-import-button'":
       Why.declined,
-  "brush/brush_preset_panel.dart | 'brush-preset-save-button'": Why.declined,
   "brush/brush_settings_panel.dart | 'brush-reset-button'": Why.declined,
   "color/color_palettes.dart | 'palette-new'": Why.declined,
   "conte/conte_tab_host.dart | 'conte-format-button'": Why.declined,

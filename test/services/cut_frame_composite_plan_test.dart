@@ -40,7 +40,7 @@ void main() {
   }
 
   Frame frame(String id) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const []);
+      Frame(id: FrameId(id), duration: 1);
 
   Cut cut(List<Layer> layers) => Cut(
     id: const CutId('cut'),
@@ -52,7 +52,7 @@ void main() {
 
   // Resolver keyed by frame id suffix number as marker.
   BitmapSurface? resolver(Layer layer, Frame frame) {
-    final marker = int.tryParse(frame.id.value.split('-').last);
+    final marker = int.tryParse(frame.id.spelling.split('-').last);
     return marker == null ? null : surfaceWithMarker(marker);
   }
 
@@ -65,7 +65,7 @@ void main() {
   }) => resolveCutFrameCompositeEntries(cut: cut, frameIndex: frameIndex);
 
   int markerOf(CutFrameCompositeEntry entry) =>
-      int.parse(entry.frame.id.value.split('-').last);
+      int.parse(entry.frame.id.spelling.split('-').last);
 
   group('folder composite', () {
     Layer memberLayer({String folder = 'f'}) => Layer(

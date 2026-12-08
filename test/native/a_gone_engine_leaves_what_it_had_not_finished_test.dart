@@ -46,6 +46,10 @@ void main() {
             .toList()
       : const [];
 
+  /// The losses written under [title], each by the line it opens with.
+  List<String> writtenAs(String title) =>
+      written().where((line) => line.endsWith(title)).toList();
+
   /// What is written under the loss whose opening line ends in [title].
   List<String> writtenUnder(String title) {
     final lines = log.readAsLinesSync();
@@ -116,10 +120,12 @@ void main() {
     addTearDown(() => engine.debugLose(forMemory: true));
     expect(appGpuEngineIsGone, isFalse, reason: '⛔premise: it stands');
 
+    const title = 'the GPU did not finish what the engine sent it';
     // What a body handed over unwaited says: no word of why.
     hear(GpuRefused('a landing was not finished'));
     await pumpEventQueue();
-    expect(written(), isEmpty, reason: 'no wait was late');
+    expect(writtenAs(title), isEmpty, reason: 'no wait was late');
+    final before = written().length;
 
     final late = refusedBy(engine.debugWaitPastItsLimit);
     expect(
@@ -128,12 +134,15 @@ void main() {
       reason: '⛔premise: as the engine ends such a wait',
     );
     expect(appGpuEngineIsGone, isFalse, reason: '⛔premise: late, not gone');
-    expect(written(), isEmpty, reason: 'at a refusal heard, not before');
+    expect(
+      written(),
+      hasLength(before),
+      reason: 'at a refusal heard, not before',
+    );
 
     hear(GpuRefused('a landing was not finished'));
     await pumpEventQueue();
-    const title = 'the GPU did not finish what the engine sent it';
-    expect(written().single, endsWith(title));
+    expect(writtenAs(title), hasLength(1));
     expect(
       writtenUnder(title),
       containsAllInOrder([
@@ -145,7 +154,7 @@ void main() {
     hear(late);
     hear(GpuReadFailed('a read'));
     await pumpEventQueue();
-    expect(written(), hasLength(1), reason: 'once a run');
+    expect(writtenAs(title), hasLength(1), reason: 'once a run');
   });
 
   // 관제 2026-11-26 (every-freed-handle-is-refused-by-name): where no
@@ -156,17 +165,21 @@ void main() {
     EngineRefusals.install();
     expect(appGpuEngineIsGone, isFalse, reason: '⛔premise: it stands');
 
+    const title = 'the app asked of what it had freed';
     hear(GpuRefused('a landing was not finished'));
     await pumpEventQueue();
-    expect(written(), isEmpty, reason: 'no handle was asked after its free');
+    expect(
+      writtenAs(title),
+      isEmpty,
+      reason: 'no handle was asked after its free',
+    );
 
     final fold = GpuFold(appGpuEngine)..free();
     final freed = refusedBy(fold.free);
     expect(freed.ofAFreedHandle, isTrue, reason: '⛔premise: the words');
     hear(freed);
     await pumpEventQueue();
-    const title = 'the app asked of what it had freed';
-    expect(written().single, endsWith(title));
+    expect(writtenAs(title), hasLength(1));
     expect(
       writtenUnder(title),
       containsAllInOrder([
@@ -178,7 +191,45 @@ void main() {
     final plan = GpuPlan(appGpuEngine)..free();
     hear(refusedBy(plan.free));
     await pumpEventQueue();
-    expect(written(), hasLength(1), reason: 'once a run');
+    expect(writtenAs(title), hasLength(1), reason: 'once a run');
+  });
+
+  // 캔버스 베이스 2026-12-08 (F-658, board a-lost-gpu-device-keeps-the-
+  // unsaved-tiles): the user saw the refusal's window, and the main PC held
+  // no block of it.
+  test('a refusal told, its device standing, leaves what it was and what '
+      'the engine had sent the GPU — once a cause, as its window is told',
+      () async {
+    EngineRefusals.install();
+    var tellings = 0;
+    void count() => tellings += 1;
+    EngineRefusals.told.addListener(count);
+    addTearDown(() => EngineRefusals.told.removeListener(count));
+    expect(appGpuEngineIsGone, isFalse, reason: '⛔premise: it stands');
+    const title = 'the GPU refused a job, its device standing';
+
+    hear(GpuRefused('no room'));
+    await pumpEventQueue();
+    expect(tellings, 1, reason: '⛔premise: its window is told');
+    expect(written().single, endsWith(title));
+    expect(
+      writtenUnder(title),
+      containsAllInOrder([
+        'GpuRefused: no room',
+        'engine gone=false went=${GpuDeviceWent.unsaid.name}',
+      ]),
+    );
+
+    hear(GpuRefused('no room, a stroke on'));
+    await pumpEventQueue();
+    expect(tellings, 1, reason: '⛔premise: its cause is told');
+    expect(written(), hasLength(1), reason: 'its cause is written');
+
+    hear(GpuReadFailed('a read'));
+    await pumpEventQueue();
+    expect(tellings, 2, reason: '⛔premise: another cause');
+    expect(writtenAs(title), hasLength(2));
+    expect(log.readAsLinesSync(), contains('GpuReadFailed: a read'));
   });
 
   test('a device gone that the app stays on — within a minute of the last '

@@ -18,6 +18,7 @@
 //
 // Crops come from the widgets they show (keys, the window's footer), not
 // from coordinates, so a moved panel still lands in its picture.
+import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
 import 'dart:math' as math;
@@ -259,6 +260,13 @@ Future<void> pumpApp(
   addTearDown(
     () => AppInput.settings.value = AppInputSettings.testCorpusBaseline,
   );
+  // A zoom's stop comes as the app's does, on the pumped clock: the one the
+  // test config hands every test never comes, and a scene whose spread dock
+  // zoomed a panel to fit waited on its stretched tiles for good (board
+  // the-tile-store-stays-busy-with-the-dock-spread-in-conte-view, 12-03).
+  final stops = TimelineGridTileStore.instance.debugZoomTimer;
+  TimelineGridTileStore.instance.debugZoomTimer = Timer.new;
+  addTearDown(() => TimelineGridTileStore.instance.debugZoomTimer = stops);
   scratch = Directory.systemTemp.createTempSync('anicel_guide_');
   deleteAfterSessionEnds(scratch);
   await tester.pumpWidget(
@@ -513,7 +521,7 @@ Words wordsFor(AppLanguage language) => switch (language) {
 const shadowLayer = LayerId('c1-shadow');
 
 Frame cel(String id, {String? name}) =>
-    Frame(id: FrameId(id), duration: 1, strokes: const [], name: name);
+    Frame(id: FrameId(id), duration: 1, name: name);
 
 Project sampleProject(AppLanguage language) {
   final base = createDefaultProject();
@@ -617,7 +625,6 @@ Project sampleProject(AppLanguage language) {
       Frame(
         id: const FrameId('d1'),
         duration: 1,
-        strokes: const [],
         name: words.line,
         seName: words.speaker,
       ),

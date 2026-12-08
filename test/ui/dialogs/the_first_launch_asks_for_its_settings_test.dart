@@ -87,6 +87,7 @@ void main() {
       'settings-ui-scale',
       'settings-color-mode',
       'settings-drawing-cursor',
+      'settings-cursor-hand',
     ]) {
       expect(
         find.descendant(of: _window, matching: find.byKey(ValueKey(row))),

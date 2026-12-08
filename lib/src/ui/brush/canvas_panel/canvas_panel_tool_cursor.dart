@@ -122,13 +122,17 @@ class _CanvasPanelToolCursor {
   /// departing device releases its own hold only — whenever a tool cursor
   /// was up. The census says it alone now.
   Widget region(Widget deck) =>
-      SlicedValueListenableBuilder<AppInputSettings, DrawingCursor>(
+      SlicedValueListenableBuilder<
+        AppInputSettings,
+        (DrawingCursor, CursorHand)
+      >(
         valueListenable: AppInput.settings,
-        slice: (settings) => settings.drawingCursor,
+        slice: (settings) => (settings.drawingCursor, settings.cursorHand),
         builder: (context, settings) => MouseRegion(
           key: const ValueKey<String>('canvas-tool-cursor-region'),
           cursor: _systemCursor(
             settings.drawingCursor,
+            hand: settings.cursorHand,
             devicePixelRatio: View.of(context).devicePixelRatio,
           ),
           opaque: false,
@@ -137,9 +141,10 @@ class _CanvasPanelToolCursor {
         ),
       );
 
-  /// The system cursor over the canvas for the tool in hand.
+  /// The system cursor over the canvas for the tool in [hand].
   MouseCursor _systemCursor(
     DrawingCursor drawing, {
+    required CursorHand hand,
     required double devicePixelRatio,
   }) {
     // R26 #22 · #23: the eyedropper and the fill wear their OWN icons, not
@@ -148,18 +153,22 @@ class _CanvasPanelToolCursor {
     // none (유저, F-130: 「앱 커서만 최대한 가볍게」).
     if (eyedropperCursorActive) {
       return lookSystemCursor(
-        eyedropperCursorLook(),
+        eyedropperCursorLook().heldBy(hand),
         devicePixelRatio: devicePixelRatio,
       );
     }
     if (fillCursorActive) {
       return lookSystemCursor(
-        fillCursorLook(),
+        fillCursorLook().heldBy(hand),
         devicePixelRatio: devicePixelRatio,
       );
     }
     if (brushCursorActive) {
-      return drawingSystemCursor(drawing, devicePixelRatio: devicePixelRatio);
+      return drawingSystemCursor(
+        drawing,
+        devicePixelRatio: devicePixelRatio,
+        hand: hand,
+      );
     }
     return MouseCursor.defer;
   }
@@ -274,15 +283,13 @@ class _CanvasPanelToolCursor {
   // 지우개나 다른툴누르면 커서가 사라짐」 — stays fixed, by construction
   // rather than by a build-time copy.
 
-  /// The brush cursor's look for [tip] and the viewport as it is now: the
-  /// outline of the tip, in a box that certainly holds it.
-  ToolCursorLook _brushLook(PoisedTip tip) => brushCursorLook(
-    brushCursorShape(
-      viewport: _state._viewportState._viewport,
-      size: tip.size,
-      roundness: tip.roundness,
-      angleDegrees: tip.angleDegrees,
-    ),
+  /// The brush cursor's outline for [tip] and the viewport as it is now —
+  /// null where it is too small to read.
+  BrushCursorShape? _brushShape(PoisedTip tip) => brushCursorShape(
+    viewport: _state._viewportState._viewport,
+    size: tip.size,
+    roundness: tip.roundness,
+    angleDegrees: tip.angleDegrees,
   );
 
   /// The composite colour under a panel-local point, for the eyedropper's
@@ -340,11 +347,20 @@ class _CanvasPanelToolCursor {
         // The hover SWATCH: its pixels change with the colour under the
         // pointer, so its picture is re-recorded per move — a disc — and
         // it samples in its own paint, once per frame.
+        // …and the colour under a resting aim changes as the view moves.
         tick(
-          ToolCursorSprite(
-            key: const ValueKey<String>('eyedropper-hover-swatch'),
-            position: aim,
-            look: eyedropperSwatchLook(position: aim, sample: _sampleAt),
+          _inTheHand(
+            (hand) => ListenableBuilder(
+              listenable: _state._viewportState.moved,
+              builder: (context, _) => ToolCursorSprite(
+                key: const ValueKey<String>('eyedropper-hover-swatch'),
+                position: aim,
+                look: eyedropperSwatchLook(
+                  position: aim,
+                  sample: _sampleAt,
+                ).heldBy(hand),
+              ),
+            ),
           ),
         ),
         // R26 #22: the eyedropper ICON as the cursor. Its tip is the hot
@@ -353,10 +369,12 @@ class _CanvasPanelToolCursor {
         // (F-441); the swatch is the app's for every pointer — it is the
         // colour under the aim.
         tick(
-          ToolCursorSprite(
-            key: const ValueKey<String>('eyedropper-cursor-icon'),
-            position: _eyedropperAim,
-            look: eyedropperCursorLook(),
+          _inTheHand(
+            (hand) => ToolCursorSprite(
+              key: const ValueKey<String>('eyedropper-cursor-icon'),
+              position: _eyedropperAim,
+              look: eyedropperCursorLook().heldBy(hand),
+            ),
           ),
         ),
       ],
@@ -364,10 +382,12 @@ class _CanvasPanelToolCursor {
       // pointer the system does not show it (F-441).
       if (fillCursorActive)
         tick(
-          ToolCursorSprite(
-            key: const ValueKey<String>('fill-cursor-icon'),
-            position: _fillAim,
-            look: fillCursorLook(),
+          _inTheHand(
+            (hand) => ToolCursorSprite(
+              key: const ValueKey<String>('fill-cursor-icon'),
+              position: _fillAim,
+              look: fillCursorLook().heldBy(hand),
+            ),
           ),
         ),
       // The stamp wears the PIECE, for the same reason the brush wears its
@@ -399,10 +419,14 @@ class _CanvasPanelToolCursor {
             }
             // The ghost wears the stamp's opacity and blend, so it hears the
             // brush as well as the aim — the panel no longer rebuilds for
-            // either (H40 ②).
-            final brush = _state.widget.brushToolState;
+            // either (H40 ②) — and stands where the aim is on the canvas,
+            // so it hears the view.
             return ListenableBuilder(
-              listenable: brush == null ? aim : Listenable.merge([aim, brush]),
+              listenable: Listenable.merge([
+                aim,
+                _state.widget.brushToolState,
+                _state._viewportState.moved,
+              ]),
               builder: (context, _) {
                 final position = aim.value;
                 return CutStampPreviewPublisher(
@@ -424,15 +448,18 @@ class _CanvasPanelToolCursor {
   }
 
   Widget _drawingCursor(ValueListenable<Offset?> aim) =>
-      SlicedValueListenableBuilder<AppInputSettings, DrawingCursor>(
+      SlicedValueListenableBuilder<
+        AppInputSettings,
+        (DrawingCursor, CursorHand)
+      >(
         valueListenable: AppInput.settings,
-        slice: (settings) => settings.drawingCursor,
+        slice: (settings) => (settings.drawingCursor, settings.cursorHand),
         builder: (context, settings) => switch (settings.drawingCursor) {
           DrawingCursor.brush => _brushCursor(aim),
           DrawingCursor.pen => ToolCursorSprite(
             key: const ValueKey<String>('pen-cursor-overlay'),
             position: _penAim,
-            look: penCursorLook(),
+            look: penCursorLook().heldBy(settings.cursorHand),
           ),
           DrawingCursor.crosshair => ToolCursorSprite(
             key: const ValueKey<String>('crosshair-cursor-overlay'),
@@ -443,22 +470,35 @@ class _CanvasPanelToolCursor {
         },
       );
 
+  /// [sprite] of a tool in the hand it is held in (I-192,
+  /// [ToolCursorLook.heldBy]) — made again as that hand changes.
+  Widget _inTheHand(Widget Function(CursorHand hand) sprite) =>
+      SlicedValueListenableBuilder<AppInputSettings, CursorHand>(
+        valueListenable: AppInput.settings,
+        slice: (settings) => settings.cursorHand,
+        builder: (context, settings) => sprite(settings.cursorHand),
+      );
+
   /// The brush cursor. The tip's footprint — size, roundness, angle, as the
-  /// pen at the aim is held ([poisedTip], F-176-Q7) — is the one part of
-  /// the brush it SHOWS, so it hears the brush and the pen's pose for
-  /// itself and rebuilds only when the tip they make changes: the panel
-  /// around it no longer rebuilds for the brush (H40 ②, see
-  /// [BrushCanvasPanel.brushToolState]).
+  /// pen at the aim is held ([poisedTip], F-176-Q7) — through the view's
+  /// zoom, turn and flips is the one thing it SHOWS, so it hears the brush,
+  /// the pen's pose and the view for itself and rebuilds only when the
+  /// outline they make changes: the panel around it no longer rebuilds for
+  /// the brush (H40 ②, see [BrushCanvasPanel.brushToolState]), nor for the
+  /// view — and a pan moves no outline.
   Widget _brushCursor(ValueListenable<Offset?> aim) {
-    final brush = _state.widget.brushToolState;
     final pose = _state._penPose;
-    return SlicedListenableBuilder<PoisedTip>(
-      listenable: brush == null ? pose : Listenable.merge([brush, pose]),
-      slice: () => poisedTip(_state._brush.shape, pose.value),
-      builder: (context, tip) => ToolCursorSprite(
+    return SlicedListenableBuilder<BrushCursorShape?>(
+      listenable: Listenable.merge([
+        _state.widget.brushToolState,
+        pose,
+        _state._viewportState.moved,
+      ]),
+      slice: () => _brushShape(poisedTip(_state._brush.shape, pose.value)),
+      builder: (context, shape) => ToolCursorSprite(
         key: const ValueKey<String>('brush-cursor-overlay'),
         position: aim,
-        look: _brushLook(tip),
+        look: brushCursorLook(shape),
       ),
     );
   }

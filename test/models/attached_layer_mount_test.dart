@@ -30,7 +30,7 @@ Layer _row(
     kind: kind,
     frames: [
       for (final cel in celIds)
-        Frame(id: FrameId(cel), duration: 1, strokes: const []),
+        Frame(id: FrameId(cel), duration: 1),
     ],
     timeline: {
       for (final block in blocks)
@@ -51,7 +51,7 @@ Layer _row(
 List<(int, int, String)> _blocks(Layer layer) => [
   for (final entry in layer.timeline.entries)
     if (!entry.value.ghost)
-      (entry.key, entry.value.length!, entry.value.frameId!.value),
+      (entry.key, entry.value.length!, entry.value.frameId!.spelling),
 ];
 
 void main() {

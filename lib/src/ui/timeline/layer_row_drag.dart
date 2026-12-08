@@ -994,9 +994,9 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
   /// The apply tail is the shared [edgeAutoPanApply] (D42) — the rows
   /// stack ACROSS the timeline's axis, so the scrollable this drag pans is
   /// the perpendicular one.
-  double _autoPanEdge(Offset globalPosition) => edgeAutoPanApply(
+  double _autoPanEdge(DragUpdateDetails details) => edgeAutoPanApply(
     context: context,
-    globalPosition: globalPosition,
+    update: details,
     axis: flipAxis(widget.axis),
   );
 
@@ -1010,7 +1010,7 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
     _chips?.moveTo(details.globalPosition);
     final delta = details.delta;
     _travelled += partAcross(widget.axis, delta);
-    _travelled += _autoPanEdge(details.globalPosition);
+    _travelled += _autoPanEdge(details);
     if (widget.rowExtent <= 0) {
       return;
     }

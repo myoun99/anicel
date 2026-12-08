@@ -106,6 +106,9 @@ class _BottomBarBuild {
           tooltip: AppText.strings.viewCanvasColor,
           color: _bar.paperColor,
           onChanged: onPaper,
+          // 🗣️I-193: each window's 「초기화」 goes back to its plane's default
+          // as the model states it — read there, never stated again here.
+          defaultColor: ProjectBackground.defaultPaperArgb,
           // F-114: each of the three planes can be absent, and its alpha is
           // real.
           none: _bar.paperNone,
@@ -121,6 +124,7 @@ class _BottomBarBuild {
           tooltip: AppText.strings.viewPasteboardColor,
           color: _bar.pasteboardColor,
           onChanged: onPasteboard,
+          defaultColor: defaultProjectPasteboardArgb,
           none: _bar.pasteboardNone,
           onNone: _bar.onPasteboardNone,
           onSettled: _bar.onStagePlanesSettled,
@@ -145,6 +149,7 @@ class _BottomBarBuild {
           // stopped forcing the alpha in step (b); this door forced it back.
           // Like the two planes beside it: absent, and a real alpha.
           onChanged: onBackdrop,
+          defaultColor: defaultProjectBackdropArgb,
           none: _bar.backdropNone,
           onNone: _bar.onBackdropNone,
           onSettled: _bar.onStagePlanesSettled,

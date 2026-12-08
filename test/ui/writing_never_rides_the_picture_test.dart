@@ -42,6 +42,7 @@ void main() {
     bool isRangeSelected = false,
   }) => StoryboardCutBlockVisual(
     cutId: const CutId('cut-x'),
+    startFrame: 0,
     rect: const Rect.fromLTWH(0, 0, 120, 96),
     isRangeSelected: isRangeSelected,
     isHovered: false,

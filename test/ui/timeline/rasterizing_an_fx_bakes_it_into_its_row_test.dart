@@ -151,7 +151,7 @@ void main() {
     transformTrack: transformTrack,
     audioClips: audioClips,
     frames: [
-      Frame(id: const FrameId('a-1'), duration: 3, name: '1', strokes: []),
+      Frame(id: const FrameId('a-1'), duration: 3, name: '1'),
     ],
     timeline:
         timeline ??
@@ -167,7 +167,7 @@ void main() {
     attachedPlacement: AttachedPlacement.above,
     attachedMode: free ? AttachedMode.free : AttachedMode.synced,
     frames: [
-      Frame(id: const FrameId('r-1'), duration: 3, name: '1', strokes: []),
+      Frame(id: const FrameId('r-1'), duration: 3, name: '1'),
     ],
     baseFrameLinks: free
         ? const {}
@@ -639,7 +639,7 @@ void main() {
         id: const LayerId('b'),
         name: 'B',
         frames: [
-          Frame(id: const FrameId('b-1'), duration: 3, name: '1', strokes: []),
+          Frame(id: const FrameId('b-1'), duration: 3, name: '1'),
         ],
         timeline: {
           0: const TimelineExposure.drawing(FrameId('b-1'), length: 3),
@@ -776,7 +776,6 @@ void main() {
         id: const FrameId('a-9'),
         duration: 1,
         name: '9',
-        strokes: [],
       );
       final s = plain([
         rowA().copyWith(frames: [...rowA().frames, idle]),
@@ -801,7 +800,7 @@ void main() {
       Layer still(String id) => Layer(
         id: LayerId(id),
         name: id.toUpperCase(),
-        frames: [Frame(id: FrameId('$id-1'), duration: 3, strokes: [])],
+        frames: [Frame(id: FrameId('$id-1'), duration: 3)],
         timeline: {0: TimelineExposure.drawing(FrameId('$id-1'), length: 3)},
       );
       ({List<(LayerId, bool)> rows, List<LayerEffect> worn}) drawnFrom(
@@ -1060,7 +1059,6 @@ void main() {
               id: const FrameId('r-2'),
               duration: 1,
               name: '2',
-              strokes: [],
             ),
           ],
           timeline: {
@@ -1179,7 +1177,7 @@ void main() {
     test('a synced rider keeps the links of its row\'s cels the row does not '
         'show — to the first picture of a cel that was baked', () {
       Frame idle(String id) =>
-          Frame(id: FrameId(id), duration: 1, name: '9', strokes: []);
+          Frame(id: FrameId(id), duration: 1, name: '9');
       final s = sessionOf([
         rowA().copyWith(
           frames: [...rowA().frames, idle('a-8'), idle('a-9')],
@@ -1943,13 +1941,11 @@ void main() {
                 id: const FrameId('a-1'),
                 duration: 2,
                 name: '1',
-                strokes: const [],
               ),
               Frame(
                 id: const FrameId('a-2'),
                 duration: 1,
                 name: '2',
-                strokes: const [],
               ),
             ],
           ),
@@ -2188,9 +2184,8 @@ void main() {
                   id: const FrameId('a-1'),
                   duration: 3,
                   name: '1',
-                  strokes: const [],
                 ),
-                Frame(id: second, duration: 1, name: '2', strokes: const []),
+                Frame(id: second, duration: 1, name: '2'),
               ],
             ),
             riderOf('a').copyWith(
@@ -2199,13 +2194,11 @@ void main() {
                   id: const FrameId('r-1'),
                   duration: 3,
                   name: '1',
-                  strokes: const [],
                 ),
                 Frame(
                   id: const FrameId('r-2'),
                   duration: 1,
                   name: '2',
-                  strokes: const [],
                 ),
               ],
               baseFrameLinks: {
@@ -2320,13 +2313,11 @@ void main() {
                   id: const FrameId('r-1'),
                   duration: 3,
                   name: '1',
-                  strokes: const [],
                 ),
                 Frame(
                   id: const FrameId('r-2'),
                   duration: 1,
                   name: '2',
-                  strokes: const [],
                 ),
               ],
             ),
@@ -2575,7 +2566,7 @@ void main() {
       FrameId cel(String row, int n) => FrameId('$row-$n');
       List<Frame> cels(String row) => [
         for (final n in [1, 2])
-          Frame(id: cel(row, n), duration: 1, name: '$n', strokes: const []),
+          Frame(id: cel(row, n), duration: 1, name: '$n'),
       ];
       Map<int, TimelineExposure> panels(String row) => {
         0: TimelineExposure.drawing(

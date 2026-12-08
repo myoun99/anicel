@@ -557,7 +557,7 @@ LayerDropPlan? _joinRidersGroup(
   final rider = stack[riderIndex];
   final baseId = rider.attachedToLayerId;
   final baseIndex = stack.indexWhere((layer) => layer.id == baseId);
-  final moving = stack.firstWhere((layer) => layer.id == movingId);
+  final moving = stack.byId(movingId)!;
   final rides =
       moving.attachedToLayerId ?? attachOrganizerBaseOf(moving, stack);
   // A dangling link names no group to join.
@@ -697,7 +697,7 @@ class _Lift {
     final carried = stack.sublist(run.start, run.endExclusive);
     return _Lift(
       stack: stack,
-      moving: stack.firstWhere((layer) => layer.id == movingId),
+      moving: stack.byId(movingId)!,
       carried: carried,
       carriedIds: {for (final layer in carried) layer.id},
       rest: [
@@ -997,7 +997,7 @@ List<Layer> _ridersOf(_Lift lift) =>
 /// itself. No chaining: a row that carries attaches of its own is a base,
 /// and a base inside another group would make the relation chain.
 List<_Mount>? _mountsOn(_Lift lift, _Target target) {
-  final base = lift.stack.firstWhere((layer) => layer.id == target.baseId);
+  final base = lift.stack.byId(target.baseId)!;
   final riders = _ridersOf(lift);
   final carriesAttaches = lift.stack.any(
     (other) => lift.carriedIds.contains(other.attachedToLayerId),

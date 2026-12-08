@@ -156,9 +156,10 @@ void main() {
       'whether one was rewritten in place', () async {
     const service = AnicelFileService();
     final path = '${directory.path}/saved.anicel';
-    final project = showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(
-      id: const ProjectId('p'),
-    );
+    final project = showingCels(createDefaultProject(), [
+      celKey('f1'),
+      celKey('f2'),
+    ]).copyWith(id: const ProjectId('p'));
     final store = BrushFrameStore()
       ..storeBakedSurface(celKey('f1'), surface(3))
       ..storeBakedSurface(celKey('f2'), surface(5));

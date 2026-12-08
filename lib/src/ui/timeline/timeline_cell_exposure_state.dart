@@ -1,4 +1,4 @@
-import '../../models/frame.dart' show InbetweenMark;
+import '../../models/frame.dart' show Frame, InbetweenMark;
 import '../../models/layer.dart';
 import '../../models/timeline_coverage.dart'
     show breakdownMarkAt, coveringDrawingBlockAt;
@@ -84,10 +84,18 @@ TimelineCellExposureState timelineOwnCelsStateAt(Layer layer, int frameIndex) {
   };
 }
 
-/// The name of the cel [layer]'s own block shows at [frameIndex] — the
-/// block covering it — or null where none covers it or the cel is unnamed.
-/// [timelineOwnCelsStateAt]'s twin, for the same rows.
-String? timelineOwnCelNameAt(Layer layer, int frameIndex) {
+/// The cel a cell of a row prints at a frame — the drawing whose name it
+/// writes and whose head mark it rings — or null where it prints none.
+///
+/// ↩️It answered the cel's NAME alone; a head mark is the drawing's
+/// (I-185-Q1), so the row asks one question for both, and a synced attach
+/// mirror rings its base's drawing as it names it (`FrameVerbs.celForLayer`).
+typedef CelForLayer = Frame? Function(Layer layer, int frameIndex);
+
+/// The cel [layer]'s own block shows at [frameIndex] — the block covering
+/// it — or null where none covers it. [timelineOwnCelsStateAt]'s twin, for
+/// the same rows.
+Frame? timelineOwnCelAt(Layer layer, int frameIndex) {
   final cel = coveringDrawingBlockAt(layer.timeline, frameIndex)?.frameId;
-  return cel == null ? null : layer.frameById(cel)?.name;
+  return cel == null ? null : layer.frameById(cel);
 }

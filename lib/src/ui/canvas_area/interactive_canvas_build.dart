@@ -332,6 +332,7 @@ class _InteractiveCanvasBuild {
         null => null,
       },
     );
+    final colourEdit = ColourEditRows(session);
     final host = MainCanvasBrushHost(
       rowAcceptsStrokes: _EditorCanvasAreaState._standingRowTakesStrokes(
         session,
@@ -583,12 +584,21 @@ class _InteractiveCanvasBuild {
       // P6 fill: the flood's range, laid as stamp pieces at the lift
       // (I-160); the panel commits them through the stroke funnel onto
       // the active layer's frame.
-      selectionMaskOptions: _state.widget.selectionMaskOptions,
+      onSelectionMaskOptionsChanged: _state.widget.onSelectionMaskOptionsChanged,
+      // I-191: the pill under a finished selection wears the 색 편집 list's
+      // rows as buttons — the menu's own rows, on the session whose verbs
+      // already work on the canvas selection.
+      selectionPillRows: (
+        rows: colourEdit.rows,
+        closed: colourEdit.closed,
+        news: colourEdit.news,
+        gates: colourEdit.gates,
+      ),
       transformOptions: _state.widget.transformOptions,
       fillRangeAt: (point, symmetry) => fillRangeOn(
         session,
         point,
-        options: _state.widget.fillOptions?.value ?? const FloodFillOptions(),
+        options: _state.widget.brushToolState.value.fillOptions,
         // The seed arrives through the draw-through wrap, in the posed
         // layer's artwork — the picture is read in the same space (I-36).
         space: _interactivePose,
@@ -607,11 +617,11 @@ class _InteractiveCanvasBuild {
         ),
       ),
       fillsContinuously: () =>
-          _state.widget.fillOptions?.value.continuous ?? false,
+          _state.widget.brushToolState.value.fillOptions.continuous,
       fillGradient: switch (_state.widget.colorBackground) {
         final sub? => () => (
           options:
-              (_state.widget.fillOptions?.value ?? const FloodFillOptions())
+              _state.widget.brushToolState.value.fillOptions
                   .gradient,
           sub: sub.value,
         ),
@@ -625,13 +635,17 @@ class _InteractiveCanvasBuild {
         region: area,
         color: color,
         opacity: _state.widget.brushToolState.value.activeOpacity,
-        options: _state.widget.fillOptions?.value ?? const FloodFillOptions(),
+        antiAlias:
+            _state.widget.brushToolState.value.fillOptions
+                .antiAlias,
       ),
       // …and the range those pieces cover, held for its gradient (I-160).
       shapeFillRangeFor: (area) => regionFillRange(
         region: area,
         opacity: _state.widget.brushToolState.value.activeOpacity,
-        options: _state.widget.fillOptions?.value ?? const FloodFillOptions(),
+        antiAlias:
+            _state.widget.brushToolState.value.fillOptions
+                .antiAlias,
       ),
       // Layers below/above the active one composite around the
       // interactive view from the layer image cache — this is what makes
@@ -793,7 +807,7 @@ class _InteractiveCanvasBuild {
         activeSurfacePainter,
         floats,
         frame,
-        throughThePanelsView: shot == null,
+        panelsView: shot == null ? null : viewport,
       ),
     );
   });
@@ -836,7 +850,7 @@ class _InteractiveCanvasBuild {
     BitmapSurfacePainter? activeSurfacePainter,
     CanvasFloats floats,
     _HostFrame frame, {
-    required bool throughThePanelsView,
+    required CanvasViewport? panelsView,
   }) {
     final session = frame.session;
     final cut = session.activeCutOrNull;
@@ -890,6 +904,7 @@ class _InteractiveCanvasBuild {
       picture: frameShown,
       nodes: nodes,
       viewport: viewport,
+      panelsView: panelsView,
       // Standing, the canvas draws the row a pen is on live — TS1: the
       // selection's float in that row's slot, so the rows above it occlude
       // the live preview the way they occlude the landed pixels, and a
@@ -910,7 +925,7 @@ class _InteractiveCanvasBuild {
       // The cel you were drawing is a ghost in this picture on the frame you
       // step to, where the ghosts lie in place.
       drawnLive: drawnLive,
-      carriesTheOverlays: throughThePanelsView,
+      carriesTheOverlays: panelsView == null,
     );
     final over = shown.over;
     return DeviceGridProbe(

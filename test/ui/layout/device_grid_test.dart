@@ -203,6 +203,37 @@ void main() {
     });
   });
 
+  group('nearest — where a painted edge goes', () {
+    test('the device line NEAREST, either way: half a device pixel at the '
+        'most, where position floors a whole one', () {
+      const grid = DeviceGrid(1.25);
+      // 462 is 577.5 device pixels: it goes up, where position goes down.
+      expect(grid.nearest(462) * 1.25, closeTo(578, 1e-9));
+      expect(grid.position(462) * 1.25, closeTo(577, 1e-9));
+      // 461.9 is 577.375: it goes down.
+      expect(grid.nearest(461.9) * 1.25, closeTo(577, 1e-9));
+      for (final ratio in <double>[1.125, 1.25, 1.35, 1.5, 1.75, 2.625]) {
+        final grid = DeviceGrid(ratio);
+        for (var i = 0; i < 200; i++) {
+          final logical = i * 1.7;
+          final on = grid.nearest(logical);
+          expect(grid.isOnGrid(on), isTrue);
+          expect(
+            ((on - logical) * ratio).abs(),
+            lessThanOrEqualTo(0.5 + 1e-9),
+            reason: 'ratio $ratio moved $logical more than half a pixel',
+          );
+        }
+      }
+    });
+
+    test('passes values through unchanged when the ratio is unusable', () {
+      for (final ratio in <double>[0, -1, double.nan, double.infinity]) {
+        expect(DeviceGrid(ratio).nearest(37.3), 37.3);
+      }
+    });
+  });
+
   group('the slack is relative, and both fixed alternatives were measured '
       'to fail', () {
     // Ratios that a real ladder × monitor matrix produces. These are

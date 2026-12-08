@@ -291,7 +291,7 @@ class LayerSwitchVerbs {
   /// ↩️It was the fill's reference flag (R20-C2), which the display
   /// composite never read.
   void toggleLayerClip(LayerId layerId) {
-    final layer = _project.layers.firstWhere((layer) => layer.id == layerId);
+    final layer = _project.layers.byId(layerId)!;
     _project.cutCommandCoordinator.setLayerClip(
       cutId: _project.requireActiveCut.id,
       layerId: layerId,
@@ -450,7 +450,7 @@ class LayerSwitchVerbs {
       standing: _project.activeCutId,
     );
     final cut = cutId == null ? null : _project.cutById(cutId);
-    final layer = cut?.layers.where((row) => row.id == layerId).firstOrNull;
+    final layer = cut?.layers.byId(layerId);
     return layer == null ? null : (layer: layer, cut: cut!);
   }
 }

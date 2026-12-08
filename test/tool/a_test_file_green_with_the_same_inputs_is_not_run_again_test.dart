@@ -66,6 +66,34 @@ void main() {
       ]);
     });
 
+    test('🚨a test that failed after it completed is red — its testDone said '
+        'success, and the error came after it', () {
+      final report = [
+        ...suite(0, r'test\a_test.dart'),
+        ...suite(1, r'test\b_test.dart'),
+        start(1, 0, 10),
+        done(1, 20),
+        start(2, 1, 20),
+        event({
+          'type': 'error',
+          'testID': 1,
+          'error': 'This test failed after it had already completed.',
+          'stackTrace': '',
+          'isFailure': false,
+          'time': 25,
+        }),
+        done(2, 30),
+        ended,
+      ].join('\n');
+      expect(suiteRuns(report, root: root), [
+        (path: 'test/a_test.dart', ms: 10, green: false),
+        (path: 'test/b_test.dart', ms: 10, green: true),
+      ]);
+      expect(redTests(report, root: root), [
+        (path: 'test/a_test.dart', name: 't1'),
+      ]);
+    });
+
     test('⛔a run that never reached its end says nothing green — its time '
         'still counts', () {
       final report = [

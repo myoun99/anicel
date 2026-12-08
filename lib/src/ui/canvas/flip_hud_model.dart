@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../models/frame.dart' show InbetweenMark;
 import '../../models/key_mark.dart' show KeyMark;
 import '../../models/layer_kind.dart';
 
@@ -23,6 +24,7 @@ class FlipHudRun {
     required this.startIndex,
     required this.length,
     this.label = '',
+    this.headMark,
     this.keyMark,
   }) : assert(length >= 1, 'A run covers at least one frame.');
 
@@ -31,6 +33,10 @@ class FlipHudRun {
 
   /// The cel name printed in the block. Empty wears the in-between mark.
   final String label;
+
+  /// The head mark of the drawing the block shows (I-185) — the ring
+  /// around [label], or the mark an unnamed one wears in its place.
+  final InbetweenMark? headMark;
 
   /// A property key rather than a picture: the mark its lane draws it with
   /// (I-89 ②), instead of a paper body. Null on a picture's run.

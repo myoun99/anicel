@@ -77,13 +77,11 @@ void main() {
                 name: line,
                 seName: 'X',
                 seTypes: seTypes,
-                strokes: const [],
               ),
               Frame(
                 id: const FrameId('f-after'),
                 duration: 2,
                 name: 'Yo',
-                strokes: const [],
               ),
             ],
             timeline: {

@@ -130,7 +130,7 @@ void main() {
         id: const LayerId('row'),
         name: 'row',
         frames: [
-          Frame(id: const FrameId('cel'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('cel'), duration: 1),
         ],
         timeline: const {
           0: TimelineExposure.drawing(FrameId('cel'), length: 3),
@@ -302,7 +302,7 @@ void main() {
       // The file folded the head: every conte of the track.
       foldedAttaches: {if (ridesOn == null) AttachedPlacement.below},
       frames: [
-        Frame(id: FrameId('$id-cel'), duration: 1, strokes: const []),
+        Frame(id: FrameId('$id-cel'), duration: 1),
       ],
       timeline: {
         0: TimelineExposure.drawing(FrameId('$id-cel'), length: 12),

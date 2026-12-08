@@ -162,8 +162,8 @@ void main() {
       name: 'S1',
       kind: LayerKind.se,
       frames: [
-        Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
-        Frame(id: const FrameId('f2'), duration: 1, strokes: const []),
+        Frame(id: const FrameId('f1'), duration: 1),
+        Frame(id: const FrameId('f2'), duration: 1),
       ],
       timeline: const {
         0: TimelineExposure.drawing(FrameId('f1'), length: 4),

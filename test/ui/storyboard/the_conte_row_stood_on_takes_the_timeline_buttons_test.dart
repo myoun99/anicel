@@ -47,7 +47,7 @@ void main() {
     kind: LayerKind.storyboard,
     frames: [
       for (final cel in {for (final panel in panels.values) panel.$1})
-        Frame(id: FrameId('$cel-$cut'), duration: 1, strokes: const []),
+        Frame(id: FrameId('$cel-$cut'), duration: 1),
     ],
     timeline: {
       for (final MapEntry(:key, :value) in panels.entries)
@@ -69,8 +69,8 @@ void main() {
         id: LayerId('cel-$id'),
         name: 'A',
         frames: [
-          Frame(id: FrameId('c1-$id'), duration: 1, strokes: const []),
-          Frame(id: FrameId('c2-$id'), duration: 1, strokes: const []),
+          Frame(id: FrameId('c1-$id'), duration: 1),
+          Frame(id: FrameId('c2-$id'), duration: 1),
         ],
         timeline: {
           0: TimelineExposure.drawing(FrameId('c1-$id'), length: 12),
@@ -137,7 +137,7 @@ void main() {
   /// The row's blocks as `key: (cel, length)`.
   Map<int, (String, int)> blocksOf(EditorSessionManager session) => {
     for (final MapEntry(:key, :value) in conteOf(session).timeline.entries)
-      if (!value.ghost) key: (value.frameId!.value, value.length!),
+      if (!value.ghost) key: (value.frameId!.spelling, value.length!),
   };
 
   /// What a panel's buttons answer — every one the conte row borrows.

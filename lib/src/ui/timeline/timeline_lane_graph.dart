@@ -834,7 +834,7 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
     }
     edgeAutoPanApply(
       context: context,
-      globalPosition: details.globalPosition,
+      update: details,
       axis: widget.frameAxis.axis,
     );
     setState(() => box.now = details.localPosition);
@@ -1051,7 +1051,7 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
     }
     edgeAutoPanApply(
       context: context,
-      globalPosition: details.globalPosition,
+      update: details,
       axis: widget.frameAxis.axis,
     );
     final carry = inHand.carry!;
@@ -1091,7 +1091,7 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
     final frames = widget.frameAxis.geometry.value;
     edgeAutoPanApply(
       context: context,
-      globalPosition: details.globalPosition,
+      update: details,
       axis: axis,
     );
     final moved = details.localPosition - inHand.press;

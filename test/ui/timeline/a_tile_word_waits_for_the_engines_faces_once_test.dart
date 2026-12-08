@@ -18,7 +18,7 @@ import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
 
 import '../../helpers/exposure_of.dart';
-import '../../helpers/frame_name_of.dart';
+import '../../helpers/cel_of.dart';
 import '../../helpers/tiles_drawn_off_the_paint.dart';
 import 'tile_store_idle.dart';
 import 'timeline_frame_geometry_probe.dart';
@@ -52,7 +52,6 @@ void main() {
             Frame(
               id: FrameId('$id-f'),
               duration: 1,
-              strokes: const [],
               name: name,
             ),
           ],
@@ -64,7 +63,7 @@ void main() {
         ),
         crossAxisExtent: 28,
         exposureStateForLayer: exposureOf,
-        frameNameForLayer: frameNameOf,
+        celForLayer: celOf,
         colorScheme: const ColorScheme.dark(),
         baseTextStyle: const TextStyle(fontSize: 11),
         tileStore: store,

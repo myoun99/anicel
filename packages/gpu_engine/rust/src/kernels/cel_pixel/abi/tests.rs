@@ -168,6 +168,8 @@ fn recolour(value: &[u8; 3]) -> VerbSpec {
         step: 0,
         undo: 0,
         count: 0,
+        lengths: std::ptr::null(),
+        runs: 0,
     }
 }
 

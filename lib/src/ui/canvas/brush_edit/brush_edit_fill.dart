@@ -1,5 +1,12 @@
 part of '../interactive_brush_edit_canvas_view.dart';
 
+/// A range held for its gradient (I-160), and the drag laying it once a
+/// press is down: where it went down, and where the gradient runs to.
+typedef _HeldForGradient = ({
+  FillRange range,
+  ({CanvasPoint from, CanvasPoint to})? drag,
+});
+
 /// The press that holds the fill: its pointer, where it came down — what
 /// its mark's checker is pushed from (F-568) — and where it is now, the
 /// range it covers where the press is now (I-160): null while the seed
@@ -120,8 +127,8 @@ class _BrushEditFill implements GradientRangeHold {
   /// resting in one region floods it once (TVPaint's 「이동할때마다 그게
   /// 바뀌고」). A continuous fill's range takes in the flood of every point
   /// of the way beside what it holds ([FillRange.joining]) instead. A press
-  /// dragging a held range's gradient takes the gradient's end where it is
-  /// now.
+  /// dragging a held range's gradient takes the gradient's end where the
+  /// line from its start to the press runs to ([GradientLine.endOf]).
   ///
   /// 🗣️F-612 (유저 2026-11-18): 「연속으로 채울대상 고를때 렉걸리면 …
   /// 중간을 건너뛰어버리는 문제 … 일반 스트로크의 점이 ui 렉 상관없이 점
@@ -147,7 +154,16 @@ class _BrushEditFill implements GradientRangeHold {
     final gradient = _state._heldForGradient;
     final drag = gradient?.drag;
     if (gradient != null && drag != null) {
-      _drag(gradient.range, from: drag.from, to: at);
+      // Runs where the shape tool's line from its start runs (F-641:
+      // 「도형도구의 직선그리기같은것처럼. 사실상 같은규칙」).
+      final to =
+          _state.widget.gradientLine?.endOf(
+            drag.from,
+            at,
+            pointer: held.pointer,
+          ) ??
+          at;
+      _drag(gradient.range, from: drag.from, to: to);
       return;
     }
     final fillRangeAt = _state.widget.fillRangeAt;

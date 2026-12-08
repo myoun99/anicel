@@ -32,7 +32,7 @@ void main() {
   const targetSibling = CutId('target-sibling');
 
   Frame frame(String id, String name) =>
-      Frame(id: FrameId(id), name: name, duration: 1, strokes: const []);
+      Frame(id: FrameId(id), name: name, duration: 1);
 
   /// An 'A' row drawing [frames], each exposed in turn from frame 0.
   Layer rowA(String id, List<Frame> frames) => Layer(

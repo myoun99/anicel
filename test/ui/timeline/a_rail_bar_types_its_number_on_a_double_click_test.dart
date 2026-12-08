@@ -118,8 +118,12 @@ void main() {
     expect(seen.total.last, closeTo(1.5, 1e-9));
   });
 
-  // 「레이어의 불투명도랑 총볼륨막대만」: no other bar of the program says so.
-  test('the two rail bars are the only bars that type on a double click', () {
+  // 「레이어의 불투명도랑 총볼륨막대만」: no other bar of the program says so —
+  // but the 색 편집 list's byte bars, since 🗣️F-643 (유저 2026-12-03:
+  // 「색삭제 남기기 2치화 이런것도 더블클릭시 넘버패드 공용창뜨게」), one
+  // knob builder for the three.
+  test('the two rail bars and the 색 편집 byte bars are the only bars that '
+      'type on a double click', () {
     final saying = <String>[];
     for (final file in dartFilesUnder('lib')) {
       final source = file.readAsStringSync();
@@ -128,6 +132,10 @@ void main() {
         saying.add(file.uri.pathSegments.last);
       }
     }
-    expect(saying, ['layer_opacity_field.dart', 'layer_opacity_field.dart']);
+    expect(saying..sort(), [
+      'colour_edit_rows.dart',
+      'layer_opacity_field.dart',
+      'layer_opacity_field.dart',
+    ]);
   });
 }

@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
-import 'package:anicel/src/services/canvas_flood_fill.dart';
 import 'package:anicel/src/services/canvas_selection.dart';
+import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/tool_settings_panel.dart';
 
 import '../helpers/boolean_dot_probe.dart';
 
 /// R26 (C2): the Select tool's mask knobs — sliders/switch render and
-/// plumb SelectionMaskOptions changes back out.
+/// plumb SelectionMaskOptions changes back out, on the tool state.
 void main() {
   testWidgets('select tool settings expose grow/feather/AA and plumb '
       'changes', (tester) async {
@@ -20,12 +20,9 @@ void main() {
           body: ToolSettingsPanel(
             state: BrushToolState.defaults.copyWith(
               tool: CanvasTool.select,
+              selectionMaskOptions: const SelectionMaskOptions(growPx: 3),
             ),
-            onChanged: (_) {},
-            fillOptions: const FloodFillOptions(),
-            onFillOptionsChanged: (_) {},
-            selectionMaskOptions: const SelectionMaskOptions(growPx: 3),
-            onSelectionMaskOptionsChanged: changes.add,
+            onChanged: (state) => changes.add(state.selectionMaskOptions),
           ),
         ),
       ),
@@ -50,26 +47,37 @@ void main() {
     expect(changes.single.growPx, 3, reason: 'other knobs carry over');
   });
 
-  testWidgets('without a mask-options listener the knobs stay hidden '
-      '(hosts that predate R26)', (tester) async {
+  testWidgets('the fold mode the row picks is written on the tool state, '
+      'for the select tile in hand', (tester) async {
+    final changes = <BrushToolState>[];
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: ToolSettingsPanel(
-            state: BrushToolState.defaults.withShapeKind(
-              CanvasShapeKind.lasso,
-              forTool: CanvasTool.select,
-            ),
-            onChanged: (_) {},
-            fillOptions: const FloodFillOptions(),
-            onFillOptionsChanged: (_) {},
+            state: BrushToolState.defaults
+                .copyWith(tool: CanvasTool.select)
+                .withShapeKind(
+                  CanvasShapeKind.lasso,
+                  forTool: CanvasTool.select,
+                ),
+            onChanged: changes.add,
           ),
         ),
       ),
     );
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('selection-mode-subtract')),
+    );
+    await tester.pump();
+    expect(changes, hasLength(1));
+    expect(changes.single.selectionCombineMode, SelectionCombineMode.subtract);
     expect(
-      find.byKey(const ValueKey<String>('selection-grow-slider')),
-      findsNothing,
+      changes.single
+          .withShapeKind(CanvasShapeKind.rect, forTool: CanvasTool.select)
+          .selectionCombineMode,
+      SelectionCombineMode.defaultMode,
+      reason: 'the rectangle selection keeps its own',
     );
   });
 }

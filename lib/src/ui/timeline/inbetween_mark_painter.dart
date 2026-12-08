@@ -59,6 +59,9 @@ RRect inbetweenMarkShape(InbetweenMarkPlace place) => RRect.fromRectAndRadius(
 
 /// The in-between mark's ops ([InbetweenMarkOps.inbetweenMark]).
 extension InbetweenMarkOps on TimelineGridTileOpWriter {
+  /// ⛔SECOND: `HeadRingOps.headRing` (`head_ring.dart`, I-185) writes a
+  /// head's ring the same way — see there. Two, so not merged.
+  ///
   /// [mark] in [place] as the grid's ops, in [color], written in the device
   /// [pixels] — the mark a tile bakes, and the one a row draws where its tile
   /// is not up ([paintTimelineGridShapes]), from the same span's start: the

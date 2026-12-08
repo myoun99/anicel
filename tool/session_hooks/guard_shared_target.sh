@@ -10,8 +10,9 @@
 # walking past it.
 #
 # WHAT IS REFUSED: `cargo` where a command starts — after `;` `&&` `||`
-# `|`, a newline or a bracket, past any `NAME=value` words in front of it —
-# running a subcommand that builds (build · check · test · run · bench ·
+# `|`, a newline or a bracket, past the words in front of it that only run
+# what follows (`NAME=value` · timeout · env · nice · time · command · exec
+# — hook_reads.sh, `command_starts`) — running a subcommand that builds (build · check · test · run · bench ·
 # clippy · doc · rustc · rustdoc · fix, and their one-letter forms), in a
 # call that names the shared folder: the trunk's
 # `packages/gpu_engine/rust/target`, or the trunk's crate folders, whose

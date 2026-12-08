@@ -5,9 +5,11 @@ import 'dart:typed_data';
 
 import 'package:collection/collection.dart' show ListExtensions;
 import 'package:ffi/ffi.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show Listenable, visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart';
 
+import '../core/stroke_by_the_span.dart';
+import '../core/telling.dart';
 import '../core/zero_bytes.dart';
 import '../models/bitmap_surface.dart';
 import '../models/bitmap_tile.dart';
@@ -298,12 +300,49 @@ final GpuEngine _engine;
   /// they keep within it.
   int? get byteBudget => _byteBudget;
   set byteBudget(int? bytes) {
+    final past = bytesPastTheBudget;
     _byteBudget = bytes;
     pool.makeNoPagePast(bytes ?? _unbounded);
     _giveBackPast(bytes ?? _unbounded);
+    _tellIfThePastMovedFrom(past);
   }
 
   int? _byteBudget;
+
+  /// The bytes of the pages past [byteBudget] — what the tiles a call
+  /// holds and the ones a canvas stands on took past the tile pictures'
+  /// line ([_shortAsRoomIsMade]), and a fold's page ([foldABatch]); none
+  /// where there is no line, nor once the pool is freed ([free]).
+  int get bytesPastTheBudget => switch (_byteBudget) {
+    final budget? when !_freed => math.max(0, pool.bytes - budget),
+    _ => 0,
+  };
+
+  /// [bytesPastTheBudget] of the app's ledger — none where nothing opened
+  /// it: what the playback lines lend the tiles past their line, the
+  /// pictures they make ahead giving way to it.
+  ///
+  /// 🗣️conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file-Q1
+  /// (유저 2026-12-03): 「붙잡되, 예산을 넘는 몫은 재생 그림 줄에서
+  /// 빌린다」 — the cels of the frames being made ahead are held on the GPU
+  /// whatever the line, and what they take past it comes off the playback
+  /// pictures' line, so the two keep within the allowance together.
+  /// ↩️Till then no line counted it: 🔬the Surface, the 1500-cut copy at a
+  /// line of 128 MB, two pages (+256 MB) past it as a conte played.
+  static int get appBytesPastTheBudget => opened?.bytesPastTheBudget ?? 0;
+
+  /// Ticks where a ledger's [bytesPastTheBudget] moved — a page made past
+  /// its line, pages given back, the line moved —: a playback line that
+  /// lends them keeps to what is left, and one resting for room looks
+  /// again.
+  static Listenable get pastTheBudgetMoved => _pastTheBudgetMoved;
+  static final _pastTheBudgetMoved = Telling();
+
+  void _tellIfThePastMovedFrom(int past) {
+    if (bytesPastTheBudget != past) {
+      _pastTheBudgetMoved.tell();
+    }
+  }
 
   /// Test seam: keeps the pool to [bytes] in place of the budget the OS
   /// gives — a device at its line, which no test fills a device to reach;
@@ -313,7 +352,11 @@ final GpuEngine _engine;
 
   /// The OS says memory is tight, or a closed project was collected: every
   /// page nobody holds goes back — what only makes the next store cheaper.
-  void respondToMemoryPressure() => _giveBackPast(0);
+  void respondToMemoryPressure() {
+    final past = bytesPastTheBudget;
+    _giveBackPast(0);
+    _tellIfThePastMovedFrom(past);
+  }
 
   void _giveBackPast(int bytes) {
     _letGoWhere((key, _) => key == null);
@@ -432,11 +475,12 @@ final GpuEngine _engine;
   BitmapSurface? shellOf(
     BitmapSurface surface, {
     required BitmapSurface Function() readAgain,
+    required void Function() lost,
   }) {
     if (surface.tileSize != gpuTileSide) {
       return null;
     }
-    final kept = _KeptCel(readAgain);
+    final kept = _KeptCel(readAgain, lost);
     var shelled = 0;
     var already = 0;
     final tiles = <TileCoord, BitmapTile>{};
@@ -445,11 +489,15 @@ final GpuEngine _engine;
       if (slot == null || !identical(tile.pixelsKey, tile)) {
         tiles[at] = tile;
       } else if (tile.isOnlyOnEngine) {
-        slot.keepsNothing();
+        slot
+          ..keepsNothing()
+          ..shell = kept;
         tile.keepsItsPixelsBesides(_ShellPixels(this, kept, at));
         tiles[at] = tile;
         shelled += 1;
       } else if (tile.isOnEngine) {
+        // A shell's tile already: the slot is this shell's to tell of now.
+        slot.shell = kept;
         tiles[at] = tile;
         already += 1;
       } else {
@@ -470,6 +518,12 @@ final GpuEngine _engine;
   bool isWhole(BitmapSurface shell) => shell.tiles.values.every(
     (tile) => !tile.isOnEngine || _slotNow(tile) != null,
   );
+
+  /// [looks] stands on what [tiles] answers where this ledger asks what is
+  /// stood on as it makes room ([stoodOn]); nowhere where it asks nothing.
+  @override
+  void standsOn(Object looks, Iterable<BitmapTile> Function() tiles) =>
+      _stoodOn?.standsOn(looks, tiles);
 
   /// 🚨A KEPT CEL'S TILES ARE STORED HERE AT A REST, NOT ONLY WHERE A
   /// SCREEN LAID THEM ([CelShells.lay]): each tile of [surface] with
@@ -515,8 +569,120 @@ final GpuEngine _engine;
     }
   }
 
+  /// 🚨A LOOK'S THAW IS STORED HERE AS ITS SHELL, ITS BYTES HANDED BACK
+  /// ([CelShells.shellsOfLaid]): the bytes of each tile stored as a shell's
+  /// are told to [laid]'s `copied` once the engine's copy has read them
+  /// ([GpuPool.store]'s `read`) — no tile ever held them, so nothing reads
+  /// them after — and its slot is [lost]'s to tell of, as a shell's is
+  /// ([shellOf]). Room is made as a screen's store makes it
+  /// ([_allPlaced]), the store's own slots held while it is ([held]);
+  /// bytes left out where the device refuses room are answered with none,
+  /// the asker's to adopt.
+  ///
+  /// 🗣️관제 (2026-12-03, card
+  /// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file,
+  /// D′). ↩️Till then a look's thaw adopted every block as its tile's
+  /// (`laidCelSurface`), freed as the collector found the tile. 🔬The
+  /// Surface, a copy of the 1,500-cut file, its conte played: it thaws
+  /// cels it has not looked at every frame — 1,095 in 13 s, some 8.7 ms
+  /// each on a worker (h46) —; their blocks' weight was 345 to 469 MB/s
+  /// of what the collector promoted (h44), and the process stood at 2.7
+  /// GB after ten seconds, 6.3 with that weight told nowhere (h34) — the
+  /// blocks of tiles let go waiting for the collector.
+  @override
+  Map<int, BitmapTile> shellsOfLaid(
+    LaidBlocks laid, {
+    required Object cel,
+    required BitmapSurface Function() readAgain,
+    required void Function() lost,
+  }) {
+    final (:tileSize, tiles: blocks, :copied) = laid;
+    if (!storesLaidOf(tileSize) || blocks.isEmpty) {
+      return const {};
+    }
+    final kept = _KeptCel(readAgain, lost);
+    final shells = {
+      for (final (:at, :address, :hasInk) in blocks)
+        address: BitmapTile.onEngine(
+          size: gpuTileSide,
+          on: _ShellPixels(this, kept, at),
+          hasInk: hasInk,
+        ),
+    };
+    // Its own slots held while room is made for the rest: a store would
+    // make room of the tiles it has just stored.
+    return held((hold) {
+      hold._keys.addAll(shells.values.map((shell) => shell.pixelsKey));
+      return _storedLaid(
+        _cels.putIfAbsent(cel, pool.cel),
+        shells,
+        kept,
+        copied,
+      );
+    });
+  }
+
+  /// A tile of the engine's own size ([gpuTileSide]) — the one size a slot
+  /// holds.
+  @override
+  bool storesLaidOf(int tileSize) => tileSize == gpuTileSide;
+
+  /// [shells] — a look's shell's tiles, each by the address of the bytes
+  /// a worker laid ([shellsOfLaid]) — stored from those bytes on pages of
+  /// [cel]'s, as room is made ([_allPlaced]), each slot [kept]'s to tell
+  /// of: those stored, whatever becomes of their slots, as each address
+  /// told to [copied] once the store's copy has read it is one of them and
+  /// no other — none answered as the asker's to adopt is one told.
+  Map<int, BitmapTile> _storedLaid(
+    int cel,
+    Map<int, BitmapTile> shells,
+    _KeptCel kept,
+    void Function(List<int> addresses) copied,
+  ) {
+    final waiting = shells.entries.toList();
+    final stored = <int, BitmapTile>{};
+    int put(int from) {
+      final going = waiting.sublist(from);
+      // Told before the store answers where it stored none: none is
+      // told of then.
+      var took = 0;
+      final given = _putFrom(
+        cel,
+        [for (final MapEntry(value: shell) in going) shell],
+        [
+          for (final MapEntry(key: address) in going)
+            (holds: null, bytes: Pointer<Uint8>.fromAddress(address)),
+        ],
+        read: () => copied([
+          for (final MapEntry(key: address) in going.take(took)) address,
+        ]),
+      );
+      took = given.length;
+      for (final (at, slot) in given.indexed) {
+        slot.shell = kept;
+        stored[going[at].key] = going[at].value;
+      }
+      return took;
+    }
+
+    try {
+      _allPlaced(
+        waiting.length,
+        put(0),
+        put,
+        (took) =>
+            'the device stores $took of the ${waiting.length} tiles a look '
+            'laid',
+      );
+    } on TileRoomRefused {
+      // Those left out are adopted, as a look's thaw always was.
+    }
+    return stored;
+  }
+
   /// A shell's tile of [tile]'s pixels, read through [pixels], given
-  /// [slot] — [tile]'s till now, which has none from here on.
+  /// [slot] — [tile]'s till now, which has none from here on: moved, not
+  /// let go ([_letGo]), so its shell is told nothing.
   BitmapTile _shellOf(BitmapTile tile, _Slot slot, _ShellPixels pixels) {
     final shell = BitmapTile.onEngine(
       size: tile.size,
@@ -529,7 +695,7 @@ final GpuEngine _engine;
     slot.out = true;
     slot.place.slot = null;
     _slotCount -= 1;
-    _give(shell, slot.at);
+    _give(shell, slot.at).shell = pixels._cel;
     _countedOut();
     return shell;
   }
@@ -752,10 +918,16 @@ final GpuEngine _engine;
 
   /// What [by] makes of the tiles [asks] — `GpuStroke.land`,
   /// `GpuStampLanding.land` —, each result a tile of its own, on the pages
-  /// of what lands ([landedCel]); [compared], [by]'s, says it told each
-  /// result the box its ink fills ([GpuLanded]). A full pool has room made as [_store]'s is
-  /// ([_shortAsRoomIsMade]): what is on the way to the screen has no
-  /// fallback.
+  /// of what lands ([landedCel]); [tellsInk], [by]'s, says it told each
+  /// result the box its ink fills ([GpuLanded]) — a landing that compares,
+  /// and a cel pass, which compares nothing. A full pool has room made as
+  /// [_store]'s is ([_shortAsRoomIsMade]): what is on the way to the screen
+  /// has no fallback.
+  ///
+  /// ↩️It was `compared` till 2026-12-04, when a landing that compares was
+  /// the one that told: a cel pass came to tell its own (`Passed::land`,
+  /// rust/src/kernels/cel_pixel/mod.rs), and said `compared` it would have
+  /// claimed a test it never ran.
   ///
   /// [again] makes the same landing on another engine, where the caller
   /// can say how ([LandsAgain]): what each tile landed reads as should this
@@ -795,7 +967,7 @@ final GpuEngine _engine;
     List<TileAsk> asks, {
     required LandedBy by,
     required bool ofTheHand,
-    bool compared = false,
+    bool tellsInk = false,
     LandsAgain? again,
   }) => held((hold) {
     debugLandingsWaited += 1;
@@ -821,7 +993,7 @@ final GpuEngine _engine;
     } else {
       _foldBeforeLong();
     }
-    return _adoptedOf(asks, landed, compared: compared, again: again);
+    return _adoptedOf(asks, landed, tellsInk: tellsInk, again: again);
   });
 
   /// How many landings were waited for ([land]) — what a hand's preview
@@ -843,20 +1015,21 @@ final GpuEngine _engine;
 
   /// What [landed] made of [asks], in their order: a tile of its own
   /// where one landed ([_adopted]) — the box its ink fills known where the
-  /// landing [compared], as it was told it —, which keeps the tile it
+  /// landing [tellsInk], as it was told it —, which keeps the tile it
   /// landed on and, where [again] says how, the way its landing is made
   /// again.
   ///
   /// 🗣️유저 2026-11-24 (card the-ui-isolate-still-waits-for-the-gpu-in-
   /// places-Q1 「A 를 커널 안에서 — 비교 커널이 상자도 같이 쓴다」): what [toldOf]
   /// is told a stroke's tiles, every landing that compares is told — a
-  /// blur's, a fill's, a stamp's, a plug-in's —, so the move tool's box
-  /// asks no scan of a tile they landed. ↩️Till then such a tile knew it
-  /// held ink, and not where.
+  /// blur's, a fill's, a stamp's, a plug-in's —, and a cel pass its own
+  /// (2026-12-04), so the move tool's box and a cel's tint ask no scan of
+  /// a tile they landed. ↩️Till then such a tile knew it held ink, and not
+  /// where.
   List<LandedTile> _adoptedOf(
     List<TileAsk> asks,
     List<GpuLanded> landed, {
-    required bool compared,
+    required bool tellsInk,
     LandsAgain? again,
   }) {
     final adopted = <LandedTile>[];
@@ -873,7 +1046,7 @@ final GpuEngine _engine;
       final one = tile == null
           ? null
           : _adopted(tile, under: ask.under, made: made);
-      if (compared) {
+      if (tellsInk) {
         one?.rememberInkBounds(_boundsOf(box));
       }
       adopted.add((change: change, tile: one));
@@ -941,7 +1114,7 @@ final GpuEngine _engine;
             tile: change == GpuChange.inked ? places[next++] : null,
             box: finished.inks[at],
           ),
-      ], compared: true, again: again);
+      ], tellsInk: true, again: again);
     } finally {
       finished.free();
     }
@@ -1142,7 +1315,10 @@ final GpuEngine _engine;
 
   /// Lets [slot] go, once — its tile's finalizer and a walk that found the
   /// tile collected first both come to it —, and its tile's place empty:
-  /// the tile has no slot till it is stored again.
+  /// the tile has no slot till it is stored again. A shell whose tile held
+  /// it is told so ([CelShells.shellOf]'s `lost`) — the one door every
+  /// slot leaves by: a full pool's walk, a tile collected, a [retire], the
+  /// engine let go ([letGoOnceThrough]).
   void _letGo(_Slot slot) {
     if (slot.out) {
       return;
@@ -1153,6 +1329,10 @@ final GpuEngine _engine;
     pool.release(slot.at);
     _slotCount -= 1;
     _freeOnceThrough();
+    // Out, it waits in [_stored] till a sweep: it holds no keeper so long.
+    final shell = slot.shell;
+    slot.shell = null;
+    shell?.lose();
   }
 
   /// Whether [free] has let the pool go.
@@ -1645,6 +1825,7 @@ final GpuEngine _engine;
   /// own cost at every store; a page's worth at the least, 35 times a
   /// pass, 1.2 ms a time (6.6 once) and 18 to 29 ms a pass.
   int _shortAsRoomIsMade(int short, int Function() placeRest) {
+    final past = bytesPastTheBudget;
     final stoodOn = _stoodOn?.keysNow() ?? const <Object>{};
     bool mayGo(Object? key) => _noHoldHas(key) && !stoodOn.contains(key);
     _letGoWhere((key, _) => mayGo(key), most: math.max(short, _roomBatch));
@@ -1669,6 +1850,7 @@ final GpuEngine _engine;
       return short;
     } finally {
       pool.makeNoPagePast(_byteBudget ?? _unbounded);
+      _tellIfThePastMovedFrom(past);
     }
   }
 
@@ -1811,6 +1993,7 @@ final GpuEngine _engine;
       }
       blocks.free(block);
     }
+    StrokeByTheSpan.did(StrokeDid.copied);
     return asked.length == copyBatch;
   }
 
@@ -1936,7 +2119,13 @@ final GpuEngine _engine;
     if (kernels == null || _engine.isGone) {
       return false;
     }
-    return await pool.fold(kernels, foldBatch) > 0;
+    final past = bytesPastTheBudget;
+    final folded = await pool.fold(kernels, foldBatch);
+    _tellIfThePastMovedFrom(past);
+    if (folded > 0) {
+      StrokeByTheSpan.did(StrokeDid.folded);
+    }
+    return folded > 0;
   }
 
   /// The tiles a batch of the folds at rest takes ([foldABatch]): what
@@ -2040,22 +2229,34 @@ final GpuEngine _engine;
 
   /// Stores [tiles] in one store and gives each landed its slot; how many
   /// landed, the first of them.
-  int _put(int cel, List<BitmapTile> tiles) {
-    final slots = pool.store(
-      cel,
-      [for (final tile in tiles) _storedFrom(tile)],
-      _bytesOf,
-    );
-    for (var at = 0; at < slots.length; at++) {
-      _give(tiles[at], slots[at]);
-    }
+  int _put(int cel, List<BitmapTile> tiles) => _putFrom(cel, tiles, [
+    for (final tile in tiles)
+      if (_storedFrom(tile) case final from)
+        (holds: from, bytes: _bytesOf(from)),
+  ]).length;
+
+  /// [_put], each of [tiles] stored from the bytes at the same place of
+  /// [from] — a tile's own ([_storedFrom]), or a block a worker laid
+  /// ([shellsOfLaid]) —, held with what holds them till the store's copy
+  /// has read them; [read] as [GpuPool.store] tells it. The slots given,
+  /// in order.
+  List<_Slot> _putFrom(
+    int cel,
+    List<BitmapTile> tiles,
+    List<_BytesHeld> from, {
+    void Function()? read,
+  }) {
+    final slots = pool.store(cel, from, (each) => each.bytes, read: read);
+    final given = [
+      for (var at = 0; at < slots.length; at++) _give(tiles[at], slots[at]),
+    ];
     // ⛔Not where none landed: a rest that stores what it can
     // ([lay]) would, on a full pool, ask for the rest after it for
     // as long as the pool stayed full.
     if (slots.isNotEmpty) {
       _foldBeforeLong();
     }
-    return slots.length;
+    return given;
   }
 
   /// Lets go the slots whose copy the engine's thread did not write
@@ -2264,6 +2465,11 @@ final class _Slot {
   /// Its ledger's, where its tile's [_Keeps] are, held by the tile.
   final Expando<_Keeps> _keeps;
 
+  /// The shell its tile is a tile of, told as it is let go
+  /// ([EngineTileLedger._letGo]) — the last to take the tile
+  /// ([EngineTileLedger.shellOf]); none for a tile of no shell.
+  _KeptCel? shell;
+
   /// Its tile, where the engine holds the only copy of that tile's pixels
   /// ([BitmapTile.isOnlyOnEngine]) — null for a tile collected or one whose
   /// pixels are here, and for a colour's block, whose tiles' pixels are
@@ -2365,11 +2571,25 @@ void _layBytesOf(BitmapTile? tile, Uint8List bytes) {
 
 /// A shell's cel as its kept bytes hold it, read again where the engine
 /// let a slot of it go: once for every tile a turn reads so, then let go.
+/// And who keeps the shell, told once as the first of its slots goes
+/// ([lose]).
 final class _KeptCel {
-  _KeptCel(this._readAgain);
+  _KeptCel(this._readAgain, this._lost);
 
   final BitmapSurface Function() _readAgain;
+  final void Function() _lost;
+  bool _told = false;
   BitmapSurface? _read;
+
+  /// A slot a tile of the shell held was let go: its keeper is told, the
+  /// first time ([CelShells.shellOf]'s `lost`).
+  void lose() {
+    if (_told) {
+      return;
+    }
+    _told = true;
+    _lost();
+  }
 
   BitmapSurface read() {
     final read = _read;
@@ -2380,6 +2600,13 @@ final class _KeptCel {
     return _read = _readAgain();
   }
 }
+
+/// Bytes a store copies ([EngineTileLedger._putFrom]) and what holds them
+/// where [bytes] says till its copy has read them: a tile, whose pointer
+/// outlives the read it comes from (BitmapTile.readPixels) — or none, for
+/// bytes a worker laid, handed back to the asker once read
+/// ([EngineTileLedger.shellsOfLaid]).
+typedef _BytesHeld = ({Object? holds, Pointer<Uint8> bytes});
 
 /// What a call of [EngineTileLedger.held] is handed: the slots asked for
 /// through it stay till that call returns.

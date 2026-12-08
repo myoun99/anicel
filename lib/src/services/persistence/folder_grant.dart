@@ -45,11 +45,13 @@ enum FolderPickStatus {
   ///
   /// This is the case the save stack cannot serve: incremental saves rewrite
   /// a ZIP's central directory in place, which does not survive a
-  /// `content://` URI. The user gets the sync-app guidance rather than a
-  /// project that silently fails to save.
+  /// `content://` URI. The user is told the location has no path rather
+  /// than handed a project that silently fails to save.
   ///
-  /// ⚠️Since PICK-7 this is a FOLDER's answer: a file with no path comes
-  /// back as a [providerDocument].
+  /// ⚠️Since PICK-7 a file with no path comes back as a [providerDocument],
+  /// and a folder with none too since Android's folder window gave Google
+  /// Drive (handing-many-outputs-to-a-drive-folder-is-refused-on-android):
+  /// what is left is a provider that answers neither.
   noFilesystemPath,
 
   /// PICK-7: a FILE with no filesystem path behind it — a Drive or Dropbox
@@ -57,7 +59,16 @@ enum FolderPickStatus {
   /// URI ([FolderGrant.document]). A project opens one through a working
   /// copy ([ProviderDocuments]); a caller that needs a real file says what
   /// [noFilesystemPath] says.
+  ///
+  /// A FOLDER with none ([GrantKind.folder]) is the document at the top of
+  /// its tree: documents are made in it and its files read through it
+  /// ([ProviderDocuments.pourIntoFolder], [ProviderDocuments.filesIn]).
   providerDocument,
+
+  /// The place was picked and would not take the bytes poured into it — a
+  /// save window's document the provider refused to write. Distinct from
+  /// [unavailable]: the window opened, and what it gave refused.
+  refused,
 
   /// The platform channel is missing or threw. Distinct from [cancelled] so
   /// a broken build says so instead of looking like a user who changed their
@@ -124,6 +135,13 @@ class FolderGrant {
       document = null,
       kind = GrantKind.folder;
 
+  const FolderGrant.refused()
+    : status = FolderPickStatus.refused,
+      path = null,
+      bookmark = null,
+      document = null,
+      kind = GrantKind.file;
+
   const FolderGrant.granted({
     required String this.path,
     this.bookmark,
@@ -131,11 +149,12 @@ class FolderGrant {
   }) : status = FolderPickStatus.granted,
        document = null;
 
-  const FolderGrant.providerDocument(ProviderDocument this.document)
-    : status = FolderPickStatus.providerDocument,
-      path = null,
-      bookmark = null,
-      kind = GrantKind.file;
+  const FolderGrant.providerDocument(
+    ProviderDocument this.document, {
+    this.kind = GrantKind.file,
+  }) : status = FolderPickStatus.providerDocument,
+       path = null,
+       bookmark = null;
 
   final FolderPickStatus status;
 
@@ -402,12 +421,15 @@ abstract final class FolderPicker {
   static Future<FolderGrant> Function(String bookmark, GrantKind kind)?
   debugBookmarkResolver;
 
-  static String get _operatingSystem =>
+  /// The OS these rules — and the photo library's (`PhotoPicker`) — are
+  /// read from: the machine's, unless a test names one
+  /// ([debugOperatingSystem]).
+  static String get operatingSystem =>
       debugOperatingSystem ?? Platform.operatingSystem;
 
   /// Whether this platform hands out a folder grant that must be held, as
   /// opposed to a path that simply works.
-  static bool get grantsAreScoped => scopedForPlatform(_operatingSystem);
+  static bool get grantsAreScoped => scopedForPlatform(operatingSystem);
 
   // `referencesExpire` / `referencesExpireForPlatform` are GONE, and the
   // reason is worth keeping.
@@ -461,7 +483,7 @@ abstract final class FolderPicker {
   /// retry against for a full minute, for a method that will never
   /// exist. The coordinator is Apple's, and only Apple's.
   static bool get hasFileCoordinator =>
-      coordinatorForPlatform(_operatingSystem);
+      coordinatorForPlatform(operatingSystem);
 
   @visibleForTesting
   static bool coordinatorForPlatform(String operatingSystem) =>
@@ -477,7 +499,7 @@ abstract final class FolderPicker {
   /// And from [hasFileCoordinator], which names the same two platforms for
   /// a reason of its own. ↩️It was read off the answer's bookmark, which an
   /// Apple answer can lack (its bookmark failed, or a placed output's).
-  static bool get picksAreSandboxed => sandboxedForPlatform(_operatingSystem);
+  static bool get picksAreSandboxed => sandboxedForPlatform(operatingSystem);
 
   @visibleForTesting
   static bool sandboxedForPlatform(String operatingSystem) =>
@@ -536,7 +558,7 @@ abstract final class FolderPicker {
   /// [aSaveWindowAnswersAPathOn] on the machine the app runs on — what
   /// [pickSaveDestination] checks before it opens one.
   static bool get aSaveWindowAnswersAPath =>
-      aSaveWindowAnswersAPathOn(_operatingSystem);
+      aSaveWindowAnswersAPathOn(operatingSystem);
 
   /// Asks the user for a folder.
   ///
@@ -753,7 +775,7 @@ abstract final class FolderPicker {
     }
     if (!aSaveWindowAnswersAPath) {
       throw StateError(
-        '$_operatingSystem has no save window that answers with a path; a '
+        '$operatingSystem has no save window that answers with a path; a '
         'file is made first and placed there (exportFile).',
       );
     }
@@ -1604,6 +1626,8 @@ abstract final class FolderPicker {
         return const [FolderGrant.cancelled()];
       case 'noFilesystemPath':
         return const [FolderGrant.noFilesystemPath()];
+      case 'refused':
+        return const [FolderGrant.refused()];
       default:
         return const [FolderGrant.unavailable()];
     }
@@ -1630,19 +1654,10 @@ abstract final class FolderPicker {
         kind: kind,
       );
     }
-    final uri = item['uri'];
-    if (uri is! String || uri.isEmpty) {
-      return null;
-    }
-    final name = item['name'];
-    final size = item['size'];
-    return FolderGrant.providerDocument(
-      ProviderDocument(
-        uri: uri,
-        name: name is String && name.isNotEmpty ? name : fileNameOfPath(uri),
-        length: size is int ? size : null,
-      ),
-    );
+    final document = ProviderDocument.ofItem(item);
+    return document == null
+        ? null
+        : FolderGrant.providerDocument(document, kind: kind);
   }
 
   static String _normalize(String path) => path.replaceAll('\\', '/');

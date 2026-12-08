@@ -44,8 +44,9 @@ int deviceScaledUndoByteBudget({required int? physicalMemoryBytes}) =>
 /// execute here from the canvas WITHOUT a session notify, so nothing else
 /// would ever tell them a stroke landed.
 class HistoryManager extends ChangeNotifier {
-  HistoryManager({this.maxEntries = defaultMaxEntries})
-    : assert(maxEntries > 0);
+  HistoryManager({int maxEntries = defaultMaxEntries})
+    : assert(maxEntries > 0),
+      _maxEntries = maxEntries;
 
   /// Undo-depth cap. The stack previously grew for the whole session —
   /// brush strokes land here at drawing speed, so long sessions pinned
@@ -53,6 +54,9 @@ class HistoryManager extends ChangeNotifier {
   /// progressive brush lag). Deep enough that nobody undoes past it in
   /// practice; the brush coordinator's own bitmap history is far shorter
   /// anyway.
+  ///
+  /// ↩️The cap every history had, till a person could set it — this is
+  /// now its default ([maxEntries]).
   static const int defaultMaxEntries = 200;
 
   /// Byte cap for the surface snapshots the stack's [RetainedBytesCommand]
@@ -92,7 +96,22 @@ class HistoryManager extends ChangeNotifier {
   /// hold less when the OS says to, on every device.
   static const int retainedByteBudgetUnderPressure = 64 * 1024 * 1024;
 
-  final int maxEntries;
+  /// How many steps the undo stack holds — the oldest fall off past it.
+  ///
+  /// 🗣️undo-history-limit-is-settable-Q1 (유저 2026-12-04, through 관제:
+  /// 「1번으로하자」 — 「횟수 칸 하나」): the memory tab sets it. Lowered,
+  /// the steps past it fall off at once, by the code a push past it falls
+  /// off by ([_dropPastTheCap]) — not a second way out of the stack.
+  int get maxEntries => _maxEntries;
+  int _maxEntries;
+  set maxEntries(int value) {
+    assert(value > 0);
+    _maxEntries = value;
+    if (_dropPastTheCap()) {
+      _revision += 1;
+      notifyListeners();
+    }
+  }
 
   /// The cap in force. Lowered by [respondToMemoryPressure], never raised —
   /// and the lowers-only guard is now [MemoryPressureBudget]'s, the same
@@ -280,17 +299,23 @@ class HistoryManager extends ChangeNotifier {
     _tidyOnceTold(command);
     gestures._pushed += 1;
     gestures._pushedAt[command] = gestures._pushed;
-    if (_undoStack.length > maxEntries) {
-      // The oldest commands fall off the deep end, PS-style — and take
-      // whatever they parked with them.
-      final fallen = _undoStack.length - maxEntries;
-      dropPayloadsOf(_undoStack.getRange(0, fallen));
-      _undoStack.removeRange(0, fallen);
-    }
+    _dropPastTheCap();
     _anEdit();
     _trimRetainedBytes();
     _revision += 1;
     notifyListeners();
+  }
+
+  /// The oldest steps past [maxEntries] off the deep end, PS-style — and
+  /// whatever they parked with them. Whether any fell.
+  bool _dropPastTheCap() {
+    final fallen = _undoStack.length - _maxEntries;
+    if (fallen <= 0) {
+      return false;
+    }
+    dropPayloadsOf(_undoStack.getRange(0, fallen));
+    _undoStack.removeRange(0, fallen);
+    return true;
   }
 
   /// Has [step] take the told picture in its after's place

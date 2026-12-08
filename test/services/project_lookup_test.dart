@@ -150,6 +150,48 @@ void main() {
       );
     });
 
+    test('brushFrameKeyIn keys a cel once a project — each ask after is '
+        'answered the one key — and a project made anew keys it anew, on '
+        'the track that holds its cut there', () {
+      final a = _cut('a');
+      final project = Project(
+        id: const ProjectId('p'),
+        name: 'p',
+        createdAt: DateTime.utc(2026, 12, 3),
+        tracks: [
+          Track(id: const TrackId('t1'), name: 't1', cuts: [a]),
+          Track(id: const TrackId('t2'), name: 't2', cuts: const []),
+        ],
+      );
+      const row = LayerId('row');
+      const frame = FrameId('f1');
+      final key = brushFrameKeyIn(project, a, row, frame);
+
+      expect(key.trackId, const TrackId('t1'));
+      expect(
+        identical(brushFrameKeyIn(project, a, row, frame), key),
+        isTrue,
+        reason: 'one key a cel, not one an ask',
+      );
+      expect(
+        identical(brushFrameKeyIn(project, a, row, const FrameId('f2')), key),
+        isFalse,
+        reason: 'another cel is keyed by a key of its own',
+      );
+
+      final moved = project.withTracksOfEveryTimeline(
+        (tracks) => [
+          tracks[0].copyWith(cuts: const []),
+          tracks[1].copyWith(cuts: [a]),
+        ],
+      );
+      expect(
+        brushFrameKeyIn(moved, a, row, frame).trackId,
+        const TrackId('t2'),
+        reason: 'a project made anew keys its cels as it stands',
+      );
+    });
+
     test('requireLayer is cut-scoped: found, wrong cut, missing layer', () {
       final project = _project(
         cuts: [
@@ -291,7 +333,7 @@ void main() {
         id: const LayerId('row'),
         name: 'row',
         kind: LayerKind.animation,
-        frames: [Frame(id: cel, duration: 1, strokes: const [])],
+        frames: [Frame(id: cel, duration: 1)],
         timeline: const {
           0: TimelineExposure.drawing(cel, length: 1),
           1: TimelineExposure.drawing(

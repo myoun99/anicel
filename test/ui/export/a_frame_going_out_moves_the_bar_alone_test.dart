@@ -104,7 +104,6 @@ void main() {
                     Frame(
                       id: const FrameId('f1'),
                       duration: 1,
-                      strokes: const [],
                     ),
                   ],
                 ),

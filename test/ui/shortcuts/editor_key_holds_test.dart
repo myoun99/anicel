@@ -289,9 +289,11 @@ void main() {
     }
   });
 
-  testWidgets('the two tools whose own drag reads Alt keep it — the '
+  testWidgets('the three tools whose own drag reads Alt keep it — the '
       'selection subtracts with it, the transform scales about the far '
-      'corner (F-299-Q1)', (tester) async {
+      'corner (F-299-Q1), the shape tool draws from the centre (I-190-Q2)', (
+    tester,
+  ) async {
     await pumpRoad(tester);
     for (final own in _whereAltIsTheToolsOwn) {
       tool.value = tool.value.copyWith(tool: own);
@@ -757,7 +759,7 @@ void main() {
   });
 }
 
-/// Every tool but the two below — spelled out, so that a tool added later
+/// Every tool but the three below — spelled out, so that a tool added later
 /// is in neither list until someone has said which it belongs in.
 const _whereAltIsTheEyedropper = [
   CanvasTool.brush,
@@ -770,12 +772,16 @@ const _whereAltIsTheEyedropper = [
   CanvasTool.cutStamp,
   CanvasTool.cutWhole,
   CanvasTool.text,
-  CanvasTool.shape,
 ];
 
 /// The tools whose own drag reads Alt: the selection (subtract; with Shift,
-/// intersect) and the transform (scale about the far corner).
-const _whereAltIsTheToolsOwn = [CanvasTool.select, CanvasTool.move];
+/// intersect), the transform (scale about the far corner) and the shape tool
+/// (a box drawn from its centre, I-190-Q2).
+const _whereAltIsTheToolsOwn = [
+  CanvasTool.select,
+  CanvasTool.move,
+  CanvasTool.shape,
+];
 
 /// What the canvas panel does on the way out: a mid-stroke teardown lets
 /// go of the stroke.

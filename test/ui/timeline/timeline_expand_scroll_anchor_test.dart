@@ -30,7 +30,7 @@ void main() {
     return Layer(
       id: LayerId(id),
       name: id,
-      frames: [Frame(id: FrameId('$id-cel'), duration: 1, strokes: const [])],
+      frames: [Frame(id: FrameId('$id-cel'), duration: 1)],
       timeline: const {},
       attachedToLayerId: attachedTo,
     );

@@ -1,141 +1,24 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
-import '../../models/app_frame_count_settings.dart';
-import '../../models/app_frame_grid_settings.dart';
 import '../../models/app_input_settings.dart' show AppInput, AppInputSettings;
-import '../../models/frame.dart' show InbetweenMark;
 import '../cut_command_group.dart';
 import '../editor_session_manager.dart';
 import '../playback/playback_stillness.dart';
 import '../sliced_value_listenable_builder.dart';
-import '../session/storyboard_cursor.dart' show CommaTargetKind;
 import '../widgets/app_icon_button.dart';
+import 'colour_edit_rows.dart';
 import 'comma_button.dart';
-import 'inbetween_mark_icon.dart';
 import 'timeline_shift_buttons.dart';
 import '../widgets/command_pill.dart';
 import '../widgets/kept_tail_row.dart' show FoldFloor;
 import '../widgets/panel_flyout.dart';
-import 'instance_editor_commands.dart' show autoNameWithWindow;
-import 'merge_layer_rows.dart';
 import 'timeline_section_policy.dart';
+import 'pill_button.dart';
 import 'timeline_bar_menus.dart';
+import 'timeline_pill_buttons.dart';
 import 'toolbar_panel_context.dart';
 import '../theme/app_theme.dart';
-import '../shortcuts/editor_action_registry.dart';
-import '../shortcuts/editor_shortcut_scope.dart';
 import '../text/app_strings.dart';
-import 'frame_count_window.dart';
-
-/// The N-comma input (UI-R17 #7): asks for an exposure count and applies
-/// it to the selection (or the current block). Shared by the toolbar's N
-/// button and the digit-5 shortcut.
-///
-/// B8: the count lands where the 1–4 presses land — on [panel], the panel
-/// the button was pressed in. ↩️The digit shortcut passed none and kept the
-/// session's cut-local verb; a key presses the button of the panel being
-/// worked in now (유저 2026-09-24), so every caller names its panel and the
-/// third dispatch that stood here is gone (F-283).
-Future<void> showTimelineCommaCountDialog(
-  BuildContext context,
-  EditorSessionManager session, {
-  required ToolbarPanelContext panel,
-}) async {
-  final target = panel.commaTarget;
-  if (target == null) {
-    return;
-  }
-  // 🗣️I-24-open-entry (유저 2026-10-01): 「노출 길이 설정 (프레임), 노출
-  // 길이 설정 (컷) 이렇게 하자 … 길이 설정도 기존 길이 띄워둔다」 — what the
-  // press will re-time, read off the ladder the press itself takes.
-  final shown = session.storyboardCursor.commaTargetShown(target);
-  final strings = AppText.strings;
-  final comma = await askFrameCount(
-    context,
-    session,
-    keyPrefix: 'set-comma-n',
-    title: strings.windowTitleOn(
-      strings.setLengthAction,
-      _commaTargetNoun(shown.kinds),
-    ),
-    titleIcon: Icons.timelapse_outlined,
-    initialCount: shown.length,
-  );
-  if (comma != null && comma >= 1) {
-    panel.setComma(comma);
-  }
-}
-
-/// 🗣️I-58 (유저 2026-10-01): 「버튼누르면 창 열려서 숫자만 입력가능한창.
-/// 3적고 확인누르면 현재 블록에서 헤더부터 시작해서 3코마마다 점 찍음」 — the
-/// mark every n koma, pressed on [panel] as the N commas are. With no band
-/// it counts from the playhead's cell, and it toggles as the mark's button
-/// does (F-402 — `LayerMarks.markEvery`).
-///
-/// The window picks the mark — ○ or ● — opening on the one picked last:
-/// 🗣️I-130-Q2 (유저 2026-10-25 「창에서 마크를 고른다」 — 간격 숫자 옆에
-/// ○ / ● 고르기(지난번 고른 것 기억). 자동 추가 버튼은 하나 그대로). Before
-/// any pick, on the mark an unnamed drawing wears (F-489-Q1 「둘 다
-/// 따라간다」). And on the count applied last, 3 before any
-/// (`AppFrameCountSettings.lastEveryCount`, F-518).
-Future<void> showMarkEveryDialog(
-  BuildContext context,
-  EditorSessionManager session, {
-  required ToolbarPanelContext panel,
-}) async {
-  final strings = AppText.strings;
-  var mark =
-      AppFrameCountSettings.settings.value.lastEveryMark ??
-      AppFrameGridSettings.settings.value.unnamedMark;
-  final every = await askFrameCount(
-    context,
-    session,
-    keyPrefix: 'mark-every',
-    // The marks go down frame blocks alone ([LayerMarks.markEvery]).
-    title: strings.windowTitleOn(
-      editorActionLabel(EditorActionIds.frameMarkEvery),
-      strings.tlFrame,
-    ),
-    titleIcon: _markEveryIcon,
-    // The interval is the one number the title does not say.
-    field: strings.markEveryField,
-    initialCount: AppFrameCountSettings.settings.value.lastEveryCount,
-    mark: (
-      picked: mark,
-      onPicked: (picked) {
-        mark = picked;
-        session.appSettings.setFrameCountSettings(
-          AppFrameCountSettings.settings.value.copyWith(lastEveryMark: picked),
-        );
-      },
-    ),
-  );
-  if (every != null && every >= 1) {
-    session.appSettings.setFrameCountSettings(
-      AppFrameCountSettings.settings.value.copyWith(lastEveryCount: every),
-    );
-    panel.markEvery(every, mark);
-  }
-}
-
-const _markEveryIcon = Icons.linear_scale;
-
-/// What a comma window names in its title's brackets: the kinds it
-/// re-times, together where it re-times several.
-String _commaTargetNoun(List<CommaTargetKind> kinds) {
-  final strings = AppText.strings;
-  return [
-    for (final kind in kinds)
-      switch (kind) {
-        CommaTargetKind.cut => strings.tlCut,
-        CommaTargetKind.frame => strings.tlFrame,
-        CommaTargetKind.se => strings.tlKindSe,
-        CommaTargetKind.transition => strings.tlKindTransition,
-      },
-  ].join(' · ');
-}
 
 /// The command bar above the timeline grid (CSP-style, R-toolbar round):
 /// only the high-frequency commands stay as direct icons — everything else
@@ -269,7 +152,6 @@ class TimelineActionToolbar extends StatelessWidget {
     this.onDeleteRowSelection,
     required this.onDeleteLayer,
     this.onEditInstance,
-    required this.onCreateInstance,
     this.hiddenSections = const {},
     this.onToggleSection,
   });
@@ -311,10 +193,6 @@ class TimelineActionToolbar extends StatelessWidget {
   // carries that answer with every other panel-scoped gate — one interface
   // instead of a hook per question.
 
-  /// Kind-dispatched creation: new frame / camera key / SE entry /
-  /// instruction event.
-  final VoidCallback onCreateInstance;
-
   // ⛔`currentRow` is GONE (a-gate-rebuilds-the-whole-toolbar, 2026-10-24).
   // It said which rail is asking, for the ONE case the shift pair needs it:
   // nothing selected, so the shove aims at the row this rail stands on. The
@@ -344,6 +222,11 @@ class TimelineActionToolbar extends StatelessWidget {
   /// ones a key presses a row of ([TimelineBarMenus]).
   TimelineBarMenus get _menus =>
       TimelineBarMenus(session: session, panel: panelContext);
+
+  /// The buttons on these pills, as the rows a press menu lists too
+  /// ([TimelinePillButtons]).
+  TimelinePillButtons get _buttons =>
+      TimelinePillButtons(session: session, panel: panelContext);
 
   /// What every group on this bar hears ([toolbarGateNews]).
   Listenable get _news => toolbarGateNews(session);
@@ -427,6 +310,32 @@ class TimelineActionToolbar extends StatelessWidget {
     );
   }
 
+  /// [button] as this bar draws it — the row a press menu lists (🗣️I-188):
+  /// its glyph, or its word ([PillButton.face]); a toggle's ON state in
+  /// colour alone ([PanelFlyoutItem.checked] — the standing rule for
+  /// selection, and never `accent:`, which is the ＋'s).
+  Widget _pillButton(PillButton button) {
+    final row = button.row;
+    if (button.face case final face?) {
+      return _commaButton(
+        key: ValueKey<String>(row.keyValue),
+        label: face,
+        tooltip: (text: row.label, action: row.shortcuts.single),
+        onPressed: button.press,
+      );
+    }
+    return _iconButton(
+      key: ValueKey<String>(row.keyValue),
+      tooltip: row.label,
+      shortcuts: row.shortcuts,
+      icon: row.icon!,
+      accent: button.accent,
+      danger: row.danger,
+      color: (row.checked ?? false) ? AppColors.accent : null,
+      onPressed: button.press,
+    );
+  }
+
   // ⛔`_groupDivider` is gone. A group is a PILL now and its border says
   // where it ends — a rule drawn between two bordered things says nothing
   // the borders had not already said.
@@ -459,22 +368,9 @@ class TimelineActionToolbar extends StatelessWidget {
       ),
       children: [
         const PillDivider(),
-        StrapIconButton(
-          buttonKey: 'timeline-toolbar-add-layer-button',
+        // The ＋ and its band, as the row a press menu lists too (I-188).
+        _buttons.addLayerButton().strap(
           menuKey: 'timeline-toolbar-add-layer-menu',
-          icon: Icons.add,
-          accent: true,
-          // 🗣️I-63 ③: this button IS the Add Layer action's entrance, so it
-          // wears that action's name and shows its key (I-19).
-          tooltip: editorActionLabel(EditorActionIds.layerAdd),
-          shortcuts: const [EditorActionIds.layerAdd],
-          // ⑥: ONE kind, always — 유저 「선택된 레이어 기준이아니라 애니메이션
-          // 레이어 생성」. Placement is unchanged (above the selected row, and
-          // the top of the action section when that is not a legal home).
-          // B8: WHICH one kind is the panel's word — the timeline's context
-          // says animation, the storyboard's says the S row it can grow.
-          onPressed: panelContext.addLayer,
-          entriesBuilder: _menus.addLayer,
         ),
         // ⛔THE LAYER RENAME IS GONE FROM HERE TOO — T25 (유저 2026-08-14:
         // 「레이어 이름변경 버튼 필요없어지니 삭제」).
@@ -631,50 +527,13 @@ class TimelineActionToolbar extends StatelessWidget {
             // selections (T10). ⚠️The 취소 button, if it is built, goes beside
             // THAT one; the note about holding its neighbour slot moved with
             // the button it was about.
-            // 🚨T25 — Edit Instance, on the SHARED pill because its subject is
-            // 「지금 무엇이 선택됐나」 and that is what this pill is for.
-            //
-            // ⚠️It keeps the key it had on the frame pill. The button moved; it
-            // did not become a different button, and every test that reached it
-            // still does.
-            // 🗣️F-261: an action now, so it wears that action's name and its
-            // key — I-19's five beside it did the same.
-            _iconButton(
-              key: const ValueKey<String>('shared-edit-button'),
-              tooltip: editorActionLabel(EditorActionIds.editInstance),
-              shortcuts: const [EditorActionIds.editInstance],
-              icon: Icons.edit_outlined,
-              // B8: ONE source — the panel. The timeline's context answers with
-              // the session's subject (the same answer [editSelectionInstance]
-              // dispatches on, so lit and does-something cannot come apart);
-              // the storyboard's answers with its standing row's block, from
-              // the SAME resolver its host dispatches on.
-              onPressed: onEditInstance != null && panelContext.canEditInstance
-                  ? onEditInstance
-                  : null,
-            ),
-            // 🗣️I-18 — 자동 이름 지정, beside Edit (유저: 「타임라인 공용 알약에
-            // 새 버튼 신설. 내용은 블록 이름 자동편집으로 … 버튼은 자동 이름
-            // 지정」). It asks what is selected, the pill's one ladder, and
-            // numbers what the panel names from the number its window asks for.
-            // A context of its own: the window opens from where it was pressed.
-            Builder(
-              builder: (context) => _iconButton(
-                key: const ValueKey<String>('shared-auto-name-button'),
-                tooltip: editorActionLabel(EditorActionIds.editAutoName),
-                shortcuts: const [EditorActionIds.editAutoName],
-                icon: Icons.format_list_numbered,
-                onPressed: panelContext.canAutoName
-                    ? () => unawaited(
-                        autoNameWithWindow(
-                          context,
-                          session,
-                          panel: panelContext,
-                        ),
-                      )
-                    : null,
-              ),
-            ),
+            // Edit, then 자동 이름 지정 — their decisions at their rows
+            // ([TimelinePillButtons.sharedEditButtons]).
+            for (final button in _buttons.sharedEditButtons(
+              context,
+              onEditInstance: onEditInstance,
+            ))
+              _pillButton(button),
           ],
         ),
       ),
@@ -704,106 +563,13 @@ class TimelineActionToolbar extends StatelessWidget {
         builder: (context) => Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // 🚨T3 신설 — 잘라내기, 「복사 버튼 왼쪽」 (유저 2026-08-13).
-            //
-            // Copy keeps the original and stores the clip; this one stores the
-            // clip and takes the original out, and the tail closes over the
-            // hole. It is the LIFT half of the one splice — the same half a
-            // paste-over-a-selection does before it puts the clip down — so it
-            // needed no placement rules of its own.
-            // 🗣️I-19: each of these six IS one action's entrance, so it wears
-            // that action's registry name and names the action for its key.
-            _iconButton(
-              key: const ValueKey<String>('shared-cut-button'),
-              tooltip: editorActionLabel(EditorActionIds.editCut),
-              shortcuts: const [EditorActionIds.editCut],
-              icon: Icons.content_cut,
-              onPressed: panelContext.cutPress,
-            ),
-            // I-77: with rows selected the copy takes the ROWS, and the two
-            // pastes put down whichever the hand holds. The panel answers which
-            // ([ToolbarPanelContext]); nothing here knows the difference.
-            _iconButton(
-              key: const ValueKey<String>('shared-copy-button'),
-              tooltip: editorActionLabel(EditorActionIds.editCopy),
-              shortcuts: const [EditorActionIds.editCopy],
-              icon: Icons.content_copy,
-              onPressed: panelContext.copyPress,
-            ),
-            // ㉕ 확정 #8: the paste that makes a REAL frame, not a link. Two
-            // buttons rather than one with a modifier, because which one you
-            // meant is not a detail — a linked paste that was meant to be
-            // independent is only discovered later, by drawing on it and
-            // watching another cel change.
-            _iconButton(
-              key: const ValueKey<String>('shared-paste-independent-button'),
-              tooltip: editorActionLabel(EditorActionIds.editPasteIndependent),
-              shortcuts: const [EditorActionIds.editPasteIndependent],
-              icon: Icons.content_paste,
-              onPressed: panelContext.pasteIndependentPress,
-            ),
-            _iconButton(
-              key: const ValueKey<String>('shared-paste-linked-button'),
-              tooltip: editorActionLabel(EditorActionIds.editPasteLinked),
-              shortcuts: const [EditorActionIds.editPasteLinked],
-              icon: Icons.link,
-              onPressed: panelContext.pasteLinkedPress,
-            ),
-            // 🚨I-45 — 링크 독립, beside the paste that makes a link (유저
-            // 2026-09-20: 「링크 독립버튼. 위치는 타임라인의 공용 알약부분? 프레임
-            // 독립시키거나 레이어나 컷이나」). It asks what is selected, the pill's
-            // one ladder: rows → their links, the frame axis → its shared
-            // pictures, and on the storyboard the cuts.
-            _iconButton(
-              key: const ValueKey<String>('shared-unlink-button'),
-              tooltip: editorActionLabel(EditorActionIds.editUnlink),
-              shortcuts: const [EditorActionIds.editUnlink],
-              icon: Icons.link_off,
-              onPressed: panelContext.unlinkPress,
-            ),
-            // 🗣️F-455 (유저 2026-10-23): 「공용알약에 복제 버튼 만들고 레이어랑
-            // 컷버튼의 레이어복제/컷복제 삭제」 — the layer pill's and the cut
-            // pill's duplicates, one button. The panel answers which noun
-            // ([ToolbarPanelContext.canDuplicate]): the rows on the timeline,
-            // the cut on the storyboard.
-            _iconButton(
-              key: const ValueKey<String>('shared-duplicate-button'),
-              tooltip: editorActionLabel(EditorActionIds.editDuplicate),
-              shortcuts: const [EditorActionIds.editDuplicate],
-              icon: Icons.control_point_duplicate,
-              onPressed: panelContext.duplicatePress,
-            ),
-            // 🗣️I-78 (유저 2026-10-06): 「병합버튼. 우선 레이어 다중선택하고
-            // 병합하는걸 원하는데, 프레임도 사용가능할거같으니 공용알약에 두는걸
-            // 생각중」 — beside 복제, the other verb that makes a row of rows. A
-            // context of its own: the press opens its windows from here.
-            Builder(
-              builder: (context) => _iconButton(
-                key: const ValueKey<String>('shared-merge-button'),
-                tooltip: editorActionLabel(EditorActionIds.editMerge),
-                shortcuts: const [EditorActionIds.editMerge],
-                icon: Icons.merge,
-                onPressed: panelContext.canMerge
-                    ? () => unawaited(
-                        mergeSelectionSubject(
-                          context,
-                          session,
-                          panelContext.mergeSubject,
-                        ),
-                      )
-                    : null,
-              ),
-            ),
-            _iconButton(
-              key: const ValueKey<String>('shared-delete-button'),
-              tooltip: editorActionLabel(EditorActionIds.editDelete),
-              shortcuts: const [EditorActionIds.editDelete],
-              icon: Icons.delete_outline,
-              danger: true,
-              onPressed: panelContext.deletePress(
-                onDeleteRowSelection: onDeleteRowSelection,
-              ),
-            ),
+            // Cut to delete — their decisions at their rows
+            // ([TimelinePillButtons.sharedClipButtons]).
+            for (final button in _buttons.sharedClipButtons(
+              context,
+              onDeleteRowSelection: onDeleteRowSelection,
+            ))
+              _pillButton(button),
           ],
         ),
       ),
@@ -838,20 +604,24 @@ class TimelineActionToolbar extends StatelessWidget {
           AppText.settings.value.programLanguage,
           session.pixelVerbs.canOpenColourEdit,
         ),
-        builder: (context) => _iconButton(
-          key: const ValueKey<String>('shared-colour-edit-button'),
-          tooltip: AppText.strings.tlSharedColourEdit,
-          icon: Icons.palette_outlined,
-          onPressed: session.pixelVerbs.canOpenColourEdit
-              ? () => showPanelFlyout(
-                  context,
-                  entries: _menus.colourEdit(context),
-                  // 🗣️I-164: 「그 색 편집 앵커창 나가면 사라짐. 즉
-                  // 체크해제됨」 — a row chosen ends it where it lands.
-                  onDismissed: () => session.pixelVerbPreview.verb = null,
-                )
-              : null,
-        ),
+        // The head as the row a press menu lists
+        // ([TimelinePillButtons.colourEditButton]); a press opens its rows
+        // under it, with the list's heading.
+        builder: (context) {
+          final row = _buttons.colourEditButton(context).row;
+          return _iconButton(
+            key: ValueKey<String>(row.keyValue),
+            tooltip: row.label,
+            icon: row.icon!,
+            onPressed: row.enabled
+                ? () => showPanelFlyout(
+                    context,
+                    entries: _menus.colourEdit(context),
+                    onDismissed: ColourEditRows(session).closed,
+                  )
+                : null,
+          );
+        },
       ),
     ],
   );
@@ -894,117 +664,36 @@ class TimelineActionToolbar extends StatelessWidget {
           panelContext.canBlankExposure,
           panelContext.canToggleMark,
           panelContext.canMarkEvery,
+          panelContext.canToggleMarker,
           session.languageSettings.value,
         ),
-        builder: (context) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // ⛔NO band on this `＋`: it makes ONE thing, in the place you
-            // are standing. A band means there is something to choose, so
-            // its absence here is the signal rather than an omission.
-            //
-            // 🗣️I-58 (유저 2026-10-18): 「컷 추가버튼은 새 컷이고 레이어는
-            // 레이어 추가고 프레임은 추가임 … 통일」 — the ＋ × ● wear their
-            // actions' names, as the cut's and the layer's ＋ do (I-40).
-            // ↩️Each had a string of its own.
-            _iconButton(
-              key: const ValueKey<String>('new-frame-button'),
-              tooltip: editorActionLabel(EditorActionIds.frameNewDrawing),
-              // The film verbs ship unbound; naming the action is what shows
-              // a key the day one is recorded for it.
-              shortcuts: const [EditorActionIds.frameNewDrawing],
-              icon: Icons.add,
-              accent: true,
-              onPressed: _canCreateInstance ? onCreateInstance : null,
-            ),
-            _iconButton(
-              key: const ValueKey<String>('blank-exposure-button'),
-              tooltip: editorActionLabel(EditorActionIds.frameBlankExposure),
-              shortcuts: const [EditorActionIds.frameBlankExposure],
-              icon: Icons.close,
-              onPressed: panelContext.canBlankExposure
-                  ? panelContext.blankExposure
-                  : null,
-            ),
-            // 🚨F-61 (유저): 「프레임 자동생성 버튼 툴 설정에 있는데, **왜
-            // 이딴식으로 결정한거지? 내가 분명 타임라인 헤더쪽에
-            // 두라하지않았나?** 프레임 알약 안, **중간나누기 버튼 오른쪽**에
-            // 두도록. 기존 잔재는 삭제」.
-            //
-            // ↩️A session read 「중간나누기 버튼」 as the × above (中割なし)
-            // and stood this to its right. The user names the × 「비우기」
-            // and the ● 「중간나누기 마크」 (I-58, 10-18), and keeps this
-            // where it stands — I-58-Q1: 「토글은 지금 자리, 새 버튼만 ●
-            // 오른쪽」.
-            //
-            // ⚠️A SETTING among commands, and that is the point: it is the
-            // standing answer to 「what does a press on an empty cell do」,
-            // so it belongs beside the verbs that make and unmake a block
-            // rather than beside brush size.
-            //
-            // ★It listens for ITSELF. This group is memoized on
-            // [_StaticCommandGroup.gates] and baked into a
-            // [CommandGroupZone]; the toolbar does not rebuild when
-            // `AppInput.settings` moves, so a plain read here would show
-            // yesterday's state for ever. A listener inside the bake is
-            // safe — a rebuild ends in `markNeedsPaint`, which is exactly
-            // what the raster captures on. ⛔What must never go in is
-            // another repaint BOUNDARY; a `ValueListenableBuilder` is not
-            // one.
-            ValueListenableBuilder<AppInputSettings>(
-              valueListenable: AppInput.settings,
-              builder: (context, input, _) => _iconButton(
-                key: const ValueKey<String>('auto-frame-toggle-button'),
-                // 🗣️I-40: an action now, so it wears that action's name and
-                // shows its key — as the buttons either side of it do.
-                tooltip: editorActionLabel(EditorActionIds.frameAutoCreate),
-                shortcuts: const [EditorActionIds.frameAutoCreate],
-                icon: Icons.auto_awesome,
-                // ⛔NOT `accent:` — that flag is [AppColors.addGlyph] and
-                // 유저 확정 reserved it for the ＋ glyph 「＋가 있는 모든
-                // 곳에」. This is an ON state, which the app already says in
-                // colour alone (`project_settings_menu`: current ? accent :
-                // text) — and colour alone is the standing rule for
-                // selection.
-                color: input.autoCreateFrameOnDraw ? AppColors.accent : null,
-                // F-191: through the setting's own door, which writes it
-                // down. ↩️It set the live notifier alone, so the toggle came
-                // back off (or on) with every restart.
-                // The press is [toggleAutoCreateFrameOnDraw] — its key's too.
-                onPressed: () => toggleAutoCreateFrameOnDraw(session),
-              ),
-            ),
-            // 🗣️I-130 (유저 2026-10-25): 「기존 중간나누기 버튼 왼쪽에
-            // 중간나누기 마크1 버튼 신설」 — ○ mark 1, then ● mark 2.
-            for (final (mark, key) in const [
-              (InbetweenMark.one, 'toggle-mark-one-button'),
-              (InbetweenMark.two, 'toggle-mark-button'),
-            ])
-              _iconButton(
-                key: ValueKey<String>(key),
-                tooltip: editorActionLabel(markToggleActionOf(mark)),
-                shortcuts: [markToggleActionOf(mark)],
-                icon: inbetweenMarkIcon(mark),
-                onPressed: panelContext.canToggleMark
-                    ? () => panelContext.toggleMark(mark)
-                    : null,
-              ),
-            // 🗣️I-58-Q1 (유저 2026-10-18): 「토글은 지금 자리, 새 버튼만 ●
-            // 오른쪽」.
-            _iconButton(
-              key: const ValueKey<String>('mark-every-button'),
-              tooltip: editorActionLabel(EditorActionIds.frameMarkEvery),
-              shortcuts: const [EditorActionIds.frameMarkEvery],
-              icon: _markEveryIcon,
-              onPressed: panelContext.canMarkEvery
-                  ? () => showMarkEveryDialog(
-                      context,
-                      session,
-                      panel: panelContext,
-                    )
-                  : null,
-            ),
-          ],
+        // ★The group HEARS THE SETTINGS, for 프레임 자동 생성's state —
+        // [PanelFlyoutItem.checked], which no gate here carries. This group
+        // is memoized on [_StaticCommandGroup.gates] and baked into a
+        // [CommandGroupZone]; the toolbar does not rebuild when
+        // `AppInput.settings` moves, so a plain read here would show
+        // yesterday's state for ever. A listener inside the bake is safe — a
+        // rebuild ends in `markNeedsPaint`, which is exactly what the raster
+        // captures on. ⛔What must never go in is another repaint BOUNDARY; a
+        // `ValueListenableBuilder` is not one. ↩️It wrapped the toggle
+        // alone; the group's buttons are one list now (I-188), so a settings
+        // move builds the group's six again — a settings move, not a tick.
+        builder: (context) => ValueListenableBuilder<AppInputSettings>(
+          valueListenable: AppInput.settings,
+          builder: (context, _, _) => Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // ＋ · × · 프레임 자동 생성 · ○ · ● · ● n코마마다 — their
+              // decisions at their rows
+              // ([TimelinePillButtons.frameMakeButtons]).
+              for (final button in _buttons.frameMakeButtons(context))
+                // The marker's caret (I-186) is the ＋'s strap.
+                if (button.row.submenuBuilder == null)
+                  _pillButton(button)
+                else
+                  button.strap(menuKey: '${button.row.keyValue}-menu'),
+            ],
+          ),
         ),
       ),
       // ① 유저 확정: 「프레임 알약 밖으로 … Edit Instance」.
@@ -1072,47 +761,10 @@ class TimelineActionToolbar extends StatelessWidget {
         builder: (context) => Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // B8: the press lands on THE PANEL's block — the timeline's
-            // selection-or-current, or the storyboard's block under the
-            // cursor (컷블록 위 4 = 컷길이 4), one rule per panel for every
-            // block kind.
-            for (var comma = 1; comma <= 4; comma += 1)
-              _commaButton(
-                key: ValueKey<String>('set-comma-$comma-button'),
-                label: '$comma',
-                tooltip: (
-                  text: AppText.strings.tlSetCommaTemplate.replaceAll(
-                    '{n}',
-                    '$comma',
-                  ),
-                  action: const [
-                    EditorActionIds.timelineComma1,
-                    EditorActionIds.timelineComma2,
-                    EditorActionIds.timelineComma3,
-                    EditorActionIds.timelineComma4,
-                  ][comma - 1],
-                ),
-                onPressed: panelContext.canSetComma
-                    ? () => panelContext.setComma(comma)
-                    : null,
-              ),
-            Builder(
-              builder: (context) => _commaButton(
-                key: const ValueKey<String>('set-comma-n-button'),
-                label: 'N',
-                tooltip: (
-                  text: AppText.strings.tlSetCommasN,
-                  action: EditorActionIds.timelineCommaN,
-                ),
-                onPressed: panelContext.canSetComma
-                    ? () => showTimelineCommaCountDialog(
-                        context,
-                        session,
-                        panel: panelContext,
-                      )
-                    : null,
-              ),
-            ),
+            // 1 · 2 · 3 · 4 · N — their decisions at their rows
+            // ([TimelinePillButtons.commaButtons]).
+            for (final button in _buttons.commaButtons(context))
+              _pillButton(button),
           ],
         ),
       ),

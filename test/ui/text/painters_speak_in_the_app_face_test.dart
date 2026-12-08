@@ -300,7 +300,6 @@ Project _project() => Project(
                 Frame(
                   id: const FrameId('face-drawing'),
                   duration: 1,
-                  strokes: const [],
                 ),
               ],
               timeline: {

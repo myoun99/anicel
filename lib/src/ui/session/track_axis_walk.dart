@@ -148,7 +148,7 @@ class TrackAxisWalk {
           )
         : track.transitionLayer.id == layerId
         ? track.transitionLayer
-        : track.seLayers.where((row) => row.id == layerId).firstOrNull;
+        : track.seLayers.byId(layerId);
     if (layer == null) {
       return;
     }

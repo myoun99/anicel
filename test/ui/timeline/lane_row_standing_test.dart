@@ -381,6 +381,49 @@ void main() {
       );
     });
 
+    testWidgets('a fold onto a row the band covers keeps the band: it lives '
+        'on the rows it covers (F-263) — the rule a seat\'s stand keeps '
+        '(card a-stand-outside-the-conte-band-keeps-it-Q1)', (tester) async {
+      await _pump(tester);
+      await _openLanes(tester);
+      final session = _sessionOf(tester);
+      session.selectLayer(_drawLayerId);
+      session.frameRangeSelection.value = const TimelineFrameRangeSelection(
+        layerId: _drawLayerId,
+        startIndex: 1,
+        endIndexExclusive: 4,
+        rows: [
+          LaneRowAddress(_drawLayerId, 'transform-group'),
+          LaneRowAddress(_drawLayerId, 'position'),
+        ],
+      );
+      await tester.pumpAndSettle();
+      // Stood on from inside the band — a press on the lane's name lets a
+      // cell band go whatever it covers (R5 #12).
+      session.standOnRow(
+        const LaneRowAddress(_drawLayerId, 'position'),
+        frameIndex: 2,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        session.frameRangeSelection.value,
+        isNotNull,
+        reason: '⛔premise: a stand inside the band keeps it',
+      );
+
+      await tester.tap(
+        find.named('timeline-lane-group-toggle-$_drawId-transform-group'),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        session.currentRow,
+        const LaneRowAddress(_drawLayerId, 'transform-group'),
+        reason: '⛔premise: the group swallowed the row stood on',
+      );
+      expect(session.frameRangeSelection.value, isNotNull);
+    });
+
     testWidgets('R5 #11: folding a group you are NOT inside leaves the '
         'standing row alone', (tester) async {
       await _pump(tester);

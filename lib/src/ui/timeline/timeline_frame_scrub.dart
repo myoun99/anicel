@@ -9,7 +9,7 @@ import '../canvas/canvas_press.dart' show canvasPressButtons, canvasPressPans;
 import '../input/eager_pan_gesture_recognizer.dart';
 import '../input/recognizer_box.dart';
 import '../input/value_control_pointers.dart' show valueControlOwnsPointer;
-import 'axis_turn.dart' show extentAlong, partAlong;
+import 'axis_turn.dart' show partAlong;
 import 'timeline_edge_auto_pan.dart';
 import 'timeline_frame_coordinate_policy.dart';
 
@@ -18,10 +18,16 @@ import 'timeline_frame_coordinate_policy.dart';
 /// pointer lets go; where a host has no [scrubbed], each move's to
 /// [selected]. A grid hands its hooks' (`TimelineGridHooks.scrubSinks`), in
 /// its cut's frames; the conte's ruler its panel's, in the track's.
+///
+/// [pressed] hears the press that starts a scrub, before its frame: every
+/// host hands it the selections' one door (유저 2026-12-01, card
+/// scrub-lets-the-frame-selection-go: 「tvp에서 확인하니 스크럽하면 풀리는
+/// 동작인데, 우리도 그렇게 통일」 — at the press, playing or not).
 typedef FrameScrubSinks = ({
   ValueChanged<int>? selected,
   ValueChanged<int>? scrubbed,
   VoidCallback? ended,
+  VoidCallback? pressed,
 });
 
 /// Whether a press on a ruler strip is the strip's to scrub by — ONE answer
@@ -136,6 +142,14 @@ class TimelineFrameScrub {
 
   void resetTracking() => _scrubbedFrame.reset();
 
+  /// The press that starts a scrub: the host hears it ([FrameScrubSinks]
+  /// `pressed`), and the frame under it is stood on ([pressAt]).
+  void pressDown(Offset globalPosition) {
+    resetTracking();
+    sinks().pressed?.call();
+    pressAt(globalPosition);
+  }
+
   /// A PRESS on the strip: the frame under the pointer, and nothing else.
   ///
   /// 🚨LANDING NEAR AN END OF THE STRIP IS NOT A PUSH TOWARD IT. R10 R6
@@ -158,14 +172,14 @@ class TimelineFrameScrub {
 
   /// A DRAG across the strip: the frame under the pointer, and the edge pan
   /// that reaches for the frames past the viewport.
-  void dragTo(Offset globalPosition) {
+  void dragTo(DragUpdateDetails update) {
     final viewport = _viewport();
     if (viewport == null) {
       return;
     }
     hold();
-    _autoPanEdge(viewport, _alongLocal(viewport, globalPosition));
-    _selectFrameAt(viewport, globalPosition);
+    _autoPanEdge(viewport, update);
+    _selectFrameAt(viewport, update.globalPosition);
   }
 
   /// Whether a drag pressed at [down] and now at [now] (global positions)
@@ -205,14 +219,11 @@ class TimelineFrameScrub {
   /// materializes the frames the overshot view needs, while the scrollbar
   /// and scroll physics stay clamped at the built cells. With the endless
   /// growth feeding cells ahead, the strip drag alone reaches ANY frame.
-  void _autoPanEdge(RenderBox viewport, double alongLocal) {
+  void _autoPanEdge(RenderBox viewport, DragUpdateDetails update) {
     if (!viewport.hasSize) {
       return;
     }
-    edgeAutoPanOvershoot(
-      controller,
-      edgeAutoPanDelta(alongLocal, extentAlong(axis, viewport.size)),
-    );
+    edgeAutoPanOvershoot(controller, edgeAutoPanReach(update, viewport, axis));
   }
 }
 
@@ -263,15 +274,14 @@ class TimelineFrameScrubArea extends StatelessWidget {
       );
     },
     onStart: (details) => scrub.pressAt(details.globalPosition),
-    onUpdate: (details) => scrub.dragTo(details.globalPosition),
+    onUpdate: scrub.dragTo,
     child: Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (event) {
         if (!rulerPressScrubs(event)) {
           return;
         }
-        scrub.resetTracking();
-        scrub.pressAt(event.position);
+        scrub.pressDown(event.position);
       },
       onPointerUp: (_) => scrub.endScrub(),
       onPointerCancel: (_) => scrub.endScrub(),

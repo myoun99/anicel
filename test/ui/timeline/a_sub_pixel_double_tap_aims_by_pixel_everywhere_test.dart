@@ -233,7 +233,6 @@ void main() {
                             id: const FrameId('bang'),
                             duration: 400,
                             name: 'Bang',
-                            strokes: const [],
                           ),
                         ],
                         timeline: {
@@ -316,7 +315,6 @@ void main() {
                               Frame(
                                 id: const FrameId('panel'),
                                 duration: 1,
-                                strokes: const [],
                               ),
                             ],
                             timeline: {

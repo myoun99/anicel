@@ -29,7 +29,7 @@ Layer _seRow({
 }
 
 Frame _frame(String id) =>
-    Frame(id: FrameId(id), duration: 1, strokes: const []);
+    Frame(id: FrameId(id), duration: 1);
 
 SeTakePlacement _plan(
   Layer layer, {
@@ -266,7 +266,7 @@ void main() {
       kind: LayerKind.se,
       frames: [
         for (final exposure in timeline.values)
-          Frame(id: exposure.frameId!, duration: 1, strokes: const []),
+          Frame(id: exposure.frameId!, duration: 1),
       ],
       timeline: timeline,
     );

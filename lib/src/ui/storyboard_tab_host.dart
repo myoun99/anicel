@@ -26,6 +26,8 @@ import 'timeline/rail_column_swipe.dart' show RailSweepHistory;
 import 'timeline/timeline_action_toolbar.dart';
 import 'timeline/frame_panel_transport.dart' show FramePanelTransport;
 import 'timeline/toolbar_panel_context.dart';
+import 'timeline/press_menu.dart' show PanelPressMenus;
+import 'timeline/press_menu_scope.dart';
 import 'timeline/timeline_grid_metrics.dart'
     show timelineLayerRowGrowthIn;
 import 'brush/transform_tool_options.dart';
@@ -569,6 +571,19 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
   void _editInstanceHere() =>
       unawaited(editOnPanel(context, _session, panel: _toolbarPanel));
 
+  /// F: the shared delete's ROW rung, confirmation included.
+  void _deleteRowSelection() =>
+      unawaited(deleteRowSelectionWithDialog(context, _session));
+
+  /// 🗣️I-188: the menus this panel's rows open when held or right-clicked —
+  /// this panel's pills, through the same two doors its bar is handed.
+  PressMenus get _pressMenus => PanelPressMenus(
+    session: _session,
+    panel: _toolbarPanel,
+    onEditInstance: _editInstanceHere,
+    onDeleteRowSelection: _deleteRowSelection,
+  );
+
   /// ONE command-bar row — the timeline's own widget now, not a parallel
   /// copy of it: the transport and the cut group left, the view cluster
   /// right (F-491).
@@ -627,14 +642,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
               onAddLayer: _session.layerStack.addLayer,
               onDeleteLayer: () =>
                   unawaited(deleteActiveLayerWithDialog(context, _session)),
-              // F: the shared delete's ROW rung, confirmation included.
-              onDeleteRowSelection: () =>
-                  unawaited(deleteRowSelectionWithDialog(context, _session)),
-              // ⑬: the same dispatch Edit Instance takes. Standing on the
-              // transition row, `＋` makes a span — that row's only creation
-              // verb, and the one the rail's own `＋` carried before #926
-              // retired it.
-              onCreateInstance: _toolbarPanel.createInstance,
+              onDeleteRowSelection: _deleteRowSelection,
               // This panel reads left-to-right like the horizontal timeline,
               // so its dialogs' miniatures do too.
               onEditInstance: _editInstanceHere,
@@ -695,7 +703,8 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
   Widget build(BuildContext context) => RailSweepHistory(
     history: _session.historyManager.gestures,
     changed: _session.notifyChanged,
-    child: _panel(context),
+    // The rows' press menus (I-188) over all this panel builds.
+    child: PressMenuScope(menus: _pressMenus, child: _panel(context)),
   );
 
   Widget _panel(BuildContext context) {
@@ -1012,6 +1021,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     onScrubGlobalFrame: (frame) =>
                         scrubStoryboardGlobalFrame(_session, frame),
                     onScrubEnd: () => commitStoryboardScrub(_session),
+                    onScrubPress: _session.clearTimelineSelections,
                     readyRunsIn: _readyRuns.of(
                       _session.repository.requireProject(),
                       _session.selectedTrackId,

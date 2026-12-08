@@ -107,31 +107,58 @@ Future<void> confirmThenCommit(
   commit: (accepted) => accepted ? commit() : null,
 );
 
-/// The two ways out of a window that EDITS something — the window half of
-/// [askThenCommit]: cancel pops nothing, which commits nothing, and save
-/// runs [onSave], the window's own submit, which pops the edit.
+/// The keys a [submitActions] footer's two buttons wear. Each window names
+/// its own: the windows' tests find them by those names, and the names
+/// differ by window (`-apply`, `-confirm`, `-ok`, `-save`, a prompt's
+/// caller's), so the footer takes them as they are rather than making them.
+typedef SubmitKeys = ({Key? cancel, Key? submit});
+
+/// The two ways out of a window that HANDS BACK what was entered — the
+/// window half of [askThenCommit]: cancel pops nothing, which commits
+/// nothing, and the submit, named [label] and in the accent, runs
+/// [onSubmit], the window's own pop of its value. While [onSubmit] is null
+/// there is nothing to hand back, and the submit stands off.
 ///
-/// ⛔ONE footer for every edit window, as `confirmActions` is for every
-/// yes/no. Five windows typed the pair out — the same two words, the bare
-/// pop, the accent on save — with their keys made from one name:
-/// `<prefix>-cancel-button` and `<prefix>-save-button`.
+/// ⛔ONE footer for every window that hands a value back, as
+/// `confirmActions` is for every yes/no. Eight windows typed the pair out
+/// — the cancel's bare pop, the accent on the one named verb, off while
+/// nothing was entered (card window-footers-that-pop-a-value, 2026-12-04:
+/// the camera and canvas sizes, the linked-cut conversion, the start
+/// number, the prompt, the frame count, the block edit, and the save
+/// windows' own [saveActions]). A window with more than one way to answer
+/// (the movie rate, the exit's save-as) is not this footer.
+List<AppWindowAction> submitActions(
+  BuildContext context, {
+  required String label,
+  required VoidCallback? onSubmit,
+  SubmitKeys keys = (cancel: null, submit: null),
+}) => [
+  AppWindowAction(
+    label: AppText.strings.commonCancel,
+    actionKey: keys.cancel,
+    onPressed: () => Navigator.of(context).pop(),
+  ),
+  AppWindowAction(
+    label: label,
+    actionKey: keys.submit,
+    emphasis: AppWindowActionEmphasis.primary,
+    onPressed: onSubmit,
+  ),
+];
+
+/// [submitActions] for a window that EDITS something: its submit is Save,
+/// and its keys are made from one name — `<prefix>-cancel-button` and
+/// `<prefix>-save-button`. Five windows typed that pair out.
 List<AppWindowAction> saveActions(
   BuildContext context, {
   required String prefix,
   required VoidCallback onSave,
-}) {
-  final strings = AppText.strings;
-  return [
-    AppWindowAction(
-      label: strings.commonCancel,
-      actionKey: ValueKey<String>('$prefix-cancel-button'),
-      onPressed: () => Navigator.of(context).pop(),
-    ),
-    AppWindowAction(
-      label: strings.commonSave,
-      actionKey: ValueKey<String>('$prefix-save-button'),
-      emphasis: AppWindowActionEmphasis.primary,
-      onPressed: onSave,
-    ),
-  ];
-}
+}) => submitActions(
+  context,
+  label: AppText.strings.commonSave,
+  onSubmit: onSave,
+  keys: (
+    cancel: ValueKey<String>('$prefix-cancel-button'),
+    submit: ValueKey<String>('$prefix-save-button'),
+  ),
+);

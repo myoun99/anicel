@@ -91,7 +91,7 @@ Layer _row(String id, Map<int, int> blocks, {String? inside}) => Layer(
   folderId: inside == null ? null : LayerId(inside),
   frames: [
     for (final start in blocks.keys)
-      Frame(id: FrameId('$id$start'), duration: 1, strokes: const []),
+      Frame(id: FrameId('$id$start'), duration: 1),
   ],
   timeline: {
     for (final MapEntry(key: start, value: length) in blocks.entries)
@@ -198,7 +198,11 @@ Map<int, int> _ghosts(Layer layer, TimelineRunEdgeMode mode) => {
 /// Puts a picture in the cel [frame] of [layer].
 void _draw(EditorSessionManager s, String layer, String frame) {
   s.renderCaches.brushFrameStore.storeBakedSurface(
-    s.brushFrameKeyForCut(s.requireActiveCut, LayerId(layer), FrameId(frame)),
+    s.brushFrameKeyForCut(
+      s.requireActiveCut,
+      LayerId(layer),
+      FrameId.read(frame),
+    ),
     BitmapSurface(
       canvasSize: _canvas,
       tileSize: 4,
@@ -290,7 +294,7 @@ void main() {
         id: LayerId(id),
         name: id,
         kind: LayerKind.animation,
-        frames: [Frame(id: FrameId(id), duration: 1, strokes: const [])],
+        frames: [Frame(id: FrameId(id), duration: 1)],
         timeline: timeline,
       );
       final members = [
@@ -818,6 +822,43 @@ void main() {
       expect(_blocks(_layer(s, 'b')), {3: 4});
     });
 
+    test('a band the move left over the folder and a row outside grows, at '
+        'a shove, over the folder\'s block its rows came to hold — F-264 '
+        '「블록이 범위안에 들어오면 선택범위가 커져야」', () {
+      final s = _session(_stack(over: const {1: 2}));
+      s.updateFrameRangeSelectionDrag(
+        layerId: const LayerId('over'),
+        anchorIndex: 1,
+        headIndex: 1,
+        headLayerId: _folder,
+      );
+      s.rangeMove.beginFrameRangeMoveDrag(const LayerId('over'));
+      s.rangeMove.updateFrameRangeMoveDrag(frameDelta: 2);
+      s.rangeMove.endFrameRangeMoveDrag();
+      expect(
+        _blocks(_band(s)),
+        {2: 8},
+        reason: '⛔전제: a\'s block at 8 touches b\'s, moved to 4..8',
+      );
+      final stood = s.frameRangeSelection.value!;
+      expect(
+        (stood.startIndex, stood.endIndexExclusive),
+        (2, 8),
+        reason: '⛔전제: the move\'s band stands on its rows\' own blocks',
+      );
+
+      s.blockShift.pushFrames(1);
+
+      expect(_blocks(_layer(s, 'over')), {4: 2}, reason: '⛔전제: shoved');
+      final grown = s.frameRangeSelection.value!;
+      expect(
+        (grown.startIndex, grown.endIndexExclusive),
+        (2, 10),
+        reason: 'the folder\'s block 2..10 is what its rows hold, and the '
+            'band cut it at 8 — a shove\'s growth reads a folder so',
+      );
+    });
+
     test('a folded folder moves what it holds all the same, and a folder '
         'inside one moves only its own', () {
       final s = _session([
@@ -1101,7 +1142,7 @@ void main() {
           () {
         final (s, mirror) = mirrored();
         final cel = _layer(s, mirror.value).timeline[0]!.frameId!;
-        _draw(s, mirror.value, cel.value);
+        _draw(s, mirror.value, cel.spelling);
 
         s.rangeMove.updateFrameRangeMoveDrag(frameDelta: 6);
 
@@ -1367,7 +1408,7 @@ void main() {
       folderId: _folder,
       frames: [
         for (final id in ['a0', 'a1', 'a2'])
-          Frame(id: FrameId(id), duration: 1, strokes: const []),
+          Frame(id: FrameId(id), duration: 1),
       ],
       timeline: {
         0: const TimelineExposure.drawing(FrameId('a0'), length: 4),
@@ -1497,7 +1538,7 @@ void main() {
         name: 'c',
         kind: LayerKind.animation,
         folderId: inside == null ? null : LayerId(inside),
-        frames: [Frame(id: FrameId(cel), duration: 1, strokes: const [])],
+        frames: [Frame(id: FrameId(cel), duration: 1)],
         timeline: {span: TimelineExposure.drawing(FrameId(cel), length: 8)},
       );
       final s = session(beside: [c()]);

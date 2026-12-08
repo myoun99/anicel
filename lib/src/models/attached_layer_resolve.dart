@@ -24,7 +24,7 @@ export 'layer_folder.dart'
     show attachFolderLevelsAbove, attachGroupBaseOf, attachOrganizerBaseOf;
 import 'layer_id.dart';
 import 'layer_kind.dart' show LayerKind;
-import 'layer_section_defaults.dart' show firstUnusedName;
+import '../core/first_unused.dart' show firstUnusedName;
 import 'layer_stack_order.dart';
 import 'project.dart' show Project, cutsOfEveryTimelineById;
 import 'timeline_coverage.dart';
@@ -64,15 +64,7 @@ bool canCarryAttachedLayers(Layer layer) =>
 /// such rows).
 Layer? attachedBaseOf(Layer attached, List<Layer> layers) {
   final baseId = attached.attachedToLayerId;
-  if (baseId == null) {
-    return null;
-  }
-  for (final layer in layers) {
-    if (layer.id == baseId) {
-      return layer;
-    }
-  }
-  return null;
+  return baseId == null ? null : layers.byId(baseId);
 }
 
 /// The attach layers riding [baseId], in [layers] list order (the list
@@ -174,6 +166,8 @@ SplayTreeMap<int, TimelineExposure> attachedDisplayTimeline({
       // 계약: 「What stands down is TIMING」). 점은 블록이 자기 안을 어떻게
       // 나누는지에 대한 **표시**이고, 미러 행은 그 블록을 그대로 보여 준다.
       breakdownMarks: entry.value.breakdownMarks,
+      // I-186: the block's markers are a showing of the block too.
+      markers: entry.value.markers,
       // F-134: a block's run edge marks mirror with it, so a bake
       // ([detachedLayer]) keeps the tail the row was showing.
       startEdge: entry.value.startEdge,
@@ -263,7 +257,7 @@ final SignedMemo<Layer, Layer> _displayClones = SignedMemo(
 /// — so two cuts that come to mirror one base cel in the same write name
 /// the same cel.
 FrameId attachedMirrorCelId(LayerId mintedUnder, FrameId baseFrameId) =>
-    FrameId('attach-mirror-${mintedUnder.value}-${baseFrameId.value}');
+    FrameId.mirror(under: mintedUnder, base: baseFrameId);
 
 /// What a synced attach row's LINK GROUP says about its mirror cels: the
 /// row new ones are minted under, and the group's other rows, whose links
@@ -347,7 +341,7 @@ Layer _reconciledMirrorRow(
       // Link present — re-materialize the cel if its object went missing.
       if (!ownFrameIds.contains(linked)) {
         (addedFrames ??= []).add(
-          Frame(id: linked, duration: 1, strokes: const []),
+          Frame(id: linked, duration: 1),
         );
         ownFrameIds.add(linked);
       }
@@ -363,7 +357,7 @@ Layer _reconciledMirrorRow(
         attachedMirrorCelId(group?.mintedUnder ?? layer.id, baseFrameId);
     if (ownFrameIds.add(celId)) {
       (addedFrames ??= []).add(
-        shared ?? Frame(id: celId, duration: 1, strokes: const []),
+        shared ?? Frame(id: celId, duration: 1),
       );
     }
     (addedLinks ??= {})[baseFrameId] = celId;
@@ -388,7 +382,7 @@ Frame? _mirrorCelOfGroup(AttachedMirrorGroup? group, FrameId baseFrameId) {
     final linked = other.baseFrameLinks[baseFrameId];
     if (linked != null) {
       return other.frameById(linked) ??
-          Frame(id: linked, duration: 1, strokes: const []);
+          Frame(id: linked, duration: 1);
     }
   }
   return null;

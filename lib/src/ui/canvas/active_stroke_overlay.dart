@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 
 import '../../core/rgba_premultiply.dart';
+import '../../core/stroke_by_the_span.dart';
 import '../../core/sync_image_upload.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/bitmap_tile.dart';
@@ -346,8 +347,8 @@ class ActiveStrokeOverlayModel extends ChangeNotifier {
         );
 
   /// [updateRegion]'s pictures for [coords], made OFF SCREEN and kept for
-  /// [showStaged] — a dragged shape's stroke is pictured a few tiles a frame
-  /// and comes up whole (I-69-Q4ⓒ). Answers false, staging nothing, where
+  /// [showStaged] — a dragged shape's stroke is pictured once its dabs are
+  /// all blended, and comes up whole (I-69-Q4ⓒ). Answers false, staging nothing, where
   /// the overlay has no [preBlendBase]: there the pictures are made as they
   /// are shown, and nothing can be made ahead.
   bool stageRegion({
@@ -358,21 +359,37 @@ class ActiveStrokeOverlayModel extends ChangeNotifier {
     if (preBlended == null) {
       return false;
     }
+    debugStagings += 1;
     _eachPreBlended(preBlended, coords, _stagePreBlended);
     return true;
   }
+
+  /// Test seam: how many times [stageRegion] has staged — a dragged
+  /// shape's stroke pictures its tiles together, in one (F-642).
+  @visibleForTesting
+  int debugStagings = 0;
 
   /// Everything [stageRegion] made — the stroke of [strokeDabs] — in place
   /// of everything this overlay showed, in ONE notification, so the old
   /// stroke and the new never share a frame.
   void showStaged(List<BrushDab> strokeDabs) {
+    final showed = _shown.isNotEmpty;
     _clearTiles();
     _shown.addAll(_staged);
     _staged.clear();
     dabs
       ..clear()
       ..addAll(strokeDabs);
+    _countedIfEmptied(showed);
     notifyListeners();
+  }
+
+  /// The overlay emptied, where it [showed] tiles, is counted by the span
+  /// ([StrokeDid.cleared]).
+  void _countedIfEmptied(bool showed) {
+    if (showed && _shown.isEmpty) {
+      StrokeByTheSpan.emptied();
+    }
   }
 
   /// Drops what [stageRegion] made and [showStaged] has not shown: a stroke
@@ -667,11 +684,13 @@ class ActiveStrokeOverlayModel extends ChangeNotifier {
   /// Clears the overlay and retires its tile pictures; the single
   /// notification makes the handoff to the committed tiles atomic.
   void reset() {
+    final showed = _shown.isNotEmpty;
     _clearTiles();
     dropStaged();
     preBlendBase = null;
     dabs.clear();
     _fillRange = null;
+    _countedIfEmptied(showed);
     notifyListeners();
   }
 

@@ -302,6 +302,11 @@ final class ConformScratch {
         file.setPositionSync(position);
         return file.readIntoSync(buffer, 0, size);
       },
+      // A sample is guessed from its channel's own last three, wherever a
+      // block begins; and its samples begin at 64 ([ConformHeader.length]),
+      // so a stereo block's pairs are (L, R) — what the engine's `pcm16`
+      // takes them for.
+      framing: MediaFraming(pcm16Channels: header.channels),
     ).path;
     // ⛔The OTHER spelling goes. A rebuild that flips framedness — a build
     // without an engine, or audio that stopped shrinking — would otherwise

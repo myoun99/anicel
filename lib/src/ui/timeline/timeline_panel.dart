@@ -81,7 +81,7 @@ class TimelinePanel extends StatefulWidget {
     required this.playbackFrameCount,
     this.noriShiro,
     required this.exposureStateForLayer,
-    this.frameNameForLayer,
+    this.celForLayer,
     this.celContent,
     required this.onSelectLayer,
     this.labelDoubleClick,
@@ -89,6 +89,7 @@ class TimelinePanel extends StatefulWidget {
     this.onSettledPress,
     this.onScrubFrame,
     this.onScrubEnd,
+    this.onScrubPress,
     this.onActivateCell,
     this.instructionDefById,
     this.instructionCrossingTooltip,
@@ -258,7 +259,7 @@ class TimelinePanel extends StatefulWidget {
   final TimelineNoriShiro Function()? noriShiro;
   final TimelineCellExposureState Function(Layer layer, int frameIndex)
   exposureStateForLayer;
-  final String? Function(Layer layer, int frameIndex)? frameNameForLayer;
+  final CelForLayer? celForLayer;
 
   /// R26 #44: the unworked-block tint's fact source + its row-memo token
   /// (see [TimelineFrameRowsScrollBody]); null = no tint.
@@ -282,6 +283,9 @@ class TimelinePanel extends StatefulWidget {
   /// move (immediate-commit behavior).
   final ValueChanged<int>? onScrubFrame;
   final VoidCallback? onScrubEnd;
+
+  /// The press that starts a ruler scrub (`FrameScrubSinks.pressed`).
+  final VoidCallback? onScrubPress;
 
   /// Double-tap cell editor hook (SE label dialog), shared by both
   /// orientations.
@@ -764,7 +768,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
       playbackFrameCount: widget.playbackFrameCount,
       noriShiro: widget.noriShiro,
       exposureStateForLayer: widget.exposureStateForLayer,
-      frameNameForLayer: widget.frameNameForLayer,
+      celForLayer: widget.celForLayer,
       celContent: widget.celContent,
       onSelectLayer: widget.onSelectLayer,
       labelDoubleClick: widget.labelDoubleClick,
@@ -772,6 +776,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
       onSettledPress: widget.onSettledPress,
       onScrubFrame: widget.onScrubFrame,
       onScrubEnd: widget.onScrubEnd,
+      onScrubPress: widget.onScrubPress,
       onActivateCell: widget.onActivateCell,
       instructionDefById: widget.instructionDefById,
       instructionCrossingTooltip: widget.instructionCrossingTooltip,

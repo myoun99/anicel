@@ -33,7 +33,7 @@ Layer _conte(String cut, int panels) => Layer(
   kind: LayerKind.storyboard,
   frames: [
     for (var index = 0; index < panels; index += 1)
-      Frame(id: FrameId('$cut-$index'), duration: 1, strokes: const []),
+      Frame(id: FrameId('$cut-$index'), duration: 1),
   ],
   timeline: {
     for (var index = 0; index < panels; index += 1)
@@ -75,7 +75,7 @@ Cut _cut(EditorSessionManager session, String id) => session.repository
 List<(int, String)> _panels(EditorSessionManager session, String cut) => [
   for (final entry
       in _cut(session, cut).layers.single.timeline.entries)
-    if (!entry.value.ghost) (entry.key, entry.value.frameId!.value),
+    if (!entry.value.ghost) (entry.key, entry.value.frameId!.spelling),
 ];
 
 void main() {

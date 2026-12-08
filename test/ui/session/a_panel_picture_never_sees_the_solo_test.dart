@@ -224,6 +224,82 @@ void main() {
     expect(handed, hasLength(2), reason: 'leaving the solo draws none');
   });
 
+  // 🗣️a-solo-redraws-the-conte-panel-pictures-Q3 (유저 2026-12-05: 「이번주에
+  // 고치자」): soloing the conte row drew every cut's block again, in the
+  // row's solo.
+  test('🚨every cut\'s picture, not the cut stood in alone: soloing its '
+      'conte row or a row of its own changes what no cut\'s picture is made '
+      'of', () async {
+    Layer row(String id, LayerKind kind) => Layer(
+      id: LayerId(id),
+      name: id,
+      kind: kind,
+      frames: [Frame(id: FrameId('$id-0'), duration: 1)],
+      timeline: {0: TimelineExposure.drawing(FrameId('$id-0'), length: 1)},
+    );
+    Cut cut(String id) => Cut(
+      id: CutId(id),
+      name: id,
+      duration: 1,
+      canvasSize: const CanvasSize(width: 640, height: 360),
+      layers: [
+        row('sb-$id', LayerKind.storyboard),
+        row('a-$id', LayerKind.animation),
+        row('b-$id', LayerKind.animation),
+      ],
+    );
+    final s = EditorSessionManager(
+      initialProject: Project(
+        id: const ProjectId('solo-cuts'),
+        name: 'Solo',
+        createdAt: DateTime.utc(2026, 12, 5),
+        tracks: [
+          Track(
+            id: const TrackId('track'),
+            name: 'Video',
+            cuts: [cut('c1'), cut('c2'), cut('c3')],
+          ),
+        ],
+      ),
+    );
+    addTearDown(s.dispose);
+    final store = StoryboardCutThumbnailStore(
+      originalSize: () => const ui.Size(1920, 1080),
+      render: (_, _, _, _) => tinyImage(),
+      asPictured: soloOf(s).cutAsWithoutSolo,
+      invalidationHub: s.renderCaches.cacheInvalidationHub,
+    );
+    addTearDown(store.dispose);
+    Map<CutId, Object> made() => {
+      for (final cut in s.repository.requireProject().tracks.single.cuts)
+        cut.id: store.thumbnails.madeOf(cut),
+    };
+    List<Map<LayerId, bool>> fileEyes(Project project) => [
+      for (final cut in project.tracks.single.cuts) eyesOf(cut),
+    ];
+    s.selectCut(const CutId('c1'));
+    final before = made();
+    final eyesBefore = fileEyes(s.repository.requireProject());
+    for (final soloed in const [LayerId('sb-c1'), LayerId('a-c1')]) {
+      s.selectLayer(soloed);
+      soloOf(s).toggleLayerVisibilitySolo();
+      expect(
+        eyesOf(s.requireActiveCut).containsValue(false),
+        isTrue,
+        reason: '⛔premise: the solo hid a row',
+      );
+      expect(made(), before, reason: '${soloed.value} soloed');
+      expect(
+        fileEyes(soloOf(s).projectAsSaved),
+        eyesBefore,
+        reason: '${soloed.value} soloed: the file has every cut\'s eyes from '
+            'before it (Q2)',
+      );
+      soloOf(s).toggleLayerVisibilitySolo();
+      expect(made(), before, reason: '${soloed.value} left');
+    }
+  });
+
   test('the conte sheet prints no solo: engaged or left, it prints the '
       'same — an eye set by hand it prints', () {
     final s = session();
@@ -247,7 +323,7 @@ void main() {
       name: id.value,
       kind: kind,
       frames: [
-        Frame(id: FrameId('${id.value}-0'), duration: 1, strokes: const []),
+        Frame(id: FrameId('${id.value}-0'), duration: 1),
       ],
       timeline: {
         0: TimelineExposure.drawing(FrameId('${id.value}-0'), length: 1),

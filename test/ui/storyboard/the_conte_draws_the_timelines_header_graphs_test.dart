@@ -101,7 +101,7 @@ void main() {
     name: id.value,
     kind: LayerKind.se,
     frames: [
-      Frame(id: FrameId('${id.value}-f'), duration: 8, strokes: const []),
+      Frame(id: FrameId('${id.value}-f'), duration: 8),
     ],
     timeline: {
       0: TimelineExposure.drawing(FrameId('${id.value}-f'), length: 8),

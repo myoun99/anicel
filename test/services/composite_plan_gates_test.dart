@@ -27,7 +27,7 @@ Layer _drawn(String id, {bool isVisible = true, TransformTrack? track}) =>
       id: LayerId(id),
       name: id,
       isVisible: isVisible,
-      frames: [Frame(id: FrameId('$id-f'), duration: 1, strokes: const [])],
+      frames: [Frame(id: FrameId('$id-f'), duration: 1)],
       timeline: {0: TimelineExposure.drawing(FrameId('$id-f'), length: 1)},
       transformTrack: track,
     );

@@ -60,7 +60,7 @@ void main() {
   const layerId = LayerId('layer');
 
   Frame frame(String id) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const []);
+      Frame(id: FrameId(id), duration: 1);
 
   BitmapSurface ink(int seed) {
     final pixels = Uint8List(tileSide * tileSide * 4);
@@ -107,7 +107,7 @@ void main() {
     for (final cut in session.repository.requireProject().tracks.single.cuts) {
       for (final layer in cut.layers) {
         for (final drawing in layer.frames) {
-          keys[drawing.id.value] = session.brushFrameKeyForCut(
+          keys[drawing.id.spelling] = session.brushFrameKeyForCut(
             cut,
             layer.id,
             drawing.id,
@@ -870,7 +870,6 @@ void main() {
         Frame(
           id: const FrameId('line'),
           duration: 3,
-          strokes: const [],
           name: 'the line',
           seName: 'who',
         ),

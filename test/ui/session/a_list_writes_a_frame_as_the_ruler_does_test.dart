@@ -29,7 +29,7 @@ Cut _cut(String id) => Cut(
     Layer(
       id: LayerId('$id-a'),
       name: 'A',
-      frames: [Frame(id: FrameId('$id-a1'), duration: 1, strokes: const [])],
+      frames: [Frame(id: FrameId('$id-a1'), duration: 1)],
     ),
   ],
 );
@@ -52,7 +52,7 @@ Project _project() => Project(
           name: 'S1',
           kind: LayerKind.se,
           frames: [
-            Frame(id: const FrameId('hit'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('hit'), duration: 1),
           ],
           timeline: {
             14: const TimelineExposure.drawing(FrameId('hit'), length: 2),

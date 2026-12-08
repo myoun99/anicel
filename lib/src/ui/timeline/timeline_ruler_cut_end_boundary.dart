@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../models/cut_id.dart';
+import '../layout/device_grid.dart';
 import '../repaint_props.dart';
 import '../theme/app_theme.dart';
 import 'axis_turn.dart';
@@ -88,15 +89,18 @@ class RulerEndLine extends StatelessWidget {
   final Axis axis;
 
   @override
-  Widget build(BuildContext context) => underTheEndsDrag(
-    dragPreview: dragPreview,
-    cutId: cutId,
-    movieEndUnder: movieEndUnder,
-    builder: _standingUnder,
-  );
+  Widget build(BuildContext context) {
+    final grid = DeviceGrid.of(context);
+    return underTheEndsDrag(
+      dragPreview: dragPreview,
+      cutId: cutId,
+      movieEndUnder: movieEndUnder,
+      builder: (preview) => _standingUnder(preview, grid),
+    );
+  }
 
-  /// The line, its flag and its grip as [preview] leaves them.
-  Widget _standingUnder(TimelineDragPreview? preview) {
+  /// The line, its flag and its grip as [preview] leaves them, on [grid].
+  Widget _standingUnder(TimelineDragPreview? preview, DeviceGrid grid) {
     final at = timelineCutEndBoundaryX(
       playbackFrameCount: timelineCutEndPreviewFrameCount(
         preview: preview,
@@ -105,6 +109,7 @@ class RulerEndLine extends StatelessWidget {
         playbackFrameCount: playbackFrameCount,
       ),
       metrics: metrics,
+      grid: grid,
     );
     final flag = CustomPaint(
       key: const ValueKey<String>('ruler-end-flag'),

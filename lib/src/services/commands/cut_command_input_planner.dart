@@ -1,7 +1,8 @@
+import '../../core/first_unused.dart';
 import '../../models/attached_layer_resolve.dart';
 import '../../models/conte_group.dart';
 import '../../models/conte/conte_ink_keys.dart'
-    show conteHandwritingOfACopy, conteInkRowLayerId;
+    show conteHandwritingOfACopy;
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer_folder.dart';
@@ -20,7 +21,7 @@ import '../clipboard/layer_copy_payload.dart';
 import '../editing/cut_duplicate_helpers.dart'
     show TimelineCopyIds, remapTimelineExposure;
 import '../editing/run_id_mint.dart'
-    show mintCutId, mintFrameId, mintTimelineId, mintTrackId;
+    show mintConteInkId, mintCutId, mintFrameId, mintTimelineId, mintTrackId;
 import '../project_lookup.dart' show projectLayerIdValues, requireCut;
 import '../project_repository.dart';
 import 'add_layer_command.dart';
@@ -198,7 +199,7 @@ PasteLayerCommandInputPlan planPasteLayerCommandInput({
         remapTimelineExposure(exposure: exposure, frameIdMap: frameIdMap),
       ),
     ),
-    () => mintFrameId(conteInkRowLayerId).value,
+    mintConteInkId,
   );
   final layer = Layer(
     id: newLayerId,
@@ -555,7 +556,7 @@ LinkDuplicateUse _linkDuplicateShare(
   Cut cut,
   LayerId sourceLayerId,
 ) {
-  final source = cut.layers.firstWhere((layer) => layer.id == sourceLayerId);
+  final source = cut.layers.byId(sourceLayerId)!;
   final minted = _mintLinkIds(
     ids,
     attachedGroupSlice(attachBaseIdOf(source), cut.layers),
@@ -781,12 +782,9 @@ AddLayerCommand plannedAddLayerCommand({
 
 /// "Folder N" with the first free N among [cut]'s folder rows.
 String nextFolderName(Cut cut) {
-  final used = {for (final folder in cut.layers.folderLayers) folder.name};
-  var number = 1;
-  while (used.contains('Folder $number')) {
-    number += 1;
-  }
-  return 'Folder $number';
+  return firstUnusedName({
+    for (final folder in cut.layers.folderLayers) folder.name,
+  }, (index) => 'Folder $index');
 }
 
 /// THE IDS [prefix] HAS TAKEN, and the first `prefix-N` free among them —
@@ -805,9 +803,10 @@ class _FreeIds {
   int _from = 1;
 
   String next() {
-    while (taken.contains('$prefix-$_from')) {
-      _from += 1;
-    }
+    _from = firstUnusedIndex(
+      (index) => taken.contains('$prefix-$index'),
+      firstIndex: _from,
+    );
     final id = '$prefix-$_from';
     taken.add(id);
     return id;

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show mapEquals;
 
 import 'export_cel_kind.dart';
+import '../core/sparse_map.dart';
 
 /// How cel files are named and foldered (CSP-style cel export options).
 ///
@@ -51,13 +52,14 @@ class ExportCelNaming {
   String prefixOf(ExportCelKind kind) => prefixes[kind] ?? kind.defaultPrefix;
 
   /// This naming with [kind]'s files starting with [prefix] — kept only
-  /// where it is not the kind's own default, so 「default」 has one spelling.
+  /// where it is not the kind's own default, so 「default」 has one spelling
+  /// ([sparseMapWith]).
   ExportCelNaming withPrefix(ExportCelKind kind, String prefix) => copyWith(
-    prefixes: {
-      for (final entry in prefixes.entries)
-        if (entry.key != kind) entry.key: entry.value,
-      if (prefix != kind.defaultPrefix) kind: prefix,
-    },
+    prefixes: sparseMapWith(
+      prefixes,
+      kind,
+      prefix == kind.defaultPrefix ? null : prefix,
+    ),
   );
 
   final bool includeProjectName;

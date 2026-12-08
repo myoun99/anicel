@@ -66,7 +66,7 @@ Layer _storyboardLayer(String cutId, Map<int, int> divisions) => Layer(
   kind: LayerKind.storyboard,
   frames: [
     for (final start in divisions.keys)
-      Frame(id: FrameId('$cutId-$start'), duration: 1, strokes: const []),
+      Frame(id: FrameId('$cutId-$start'), duration: 1),
   ],
   timeline: {
     for (final entry in divisions.entries)

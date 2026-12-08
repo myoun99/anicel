@@ -25,8 +25,8 @@ void main() {
       name: 'S',
       kind: LayerKind.se,
       frames: [
-        Frame(id: first, duration: 12, strokes: const []),
-        Frame(id: second, duration: 12, strokes: const []),
+        Frame(id: first, duration: 12),
+        Frame(id: second, duration: 12),
       ],
       timeline: {
         0: const TimelineExposure.drawing(first, length: 12),

@@ -77,7 +77,7 @@ void main() {
     id: LayerId(id),
     name: id.toUpperCase(),
     frames: <Frame>[
-      Frame(id: FrameId('$id-f1'), duration: 1, strokes: const []),
+      Frame(id: FrameId('$id-f1'), duration: 1),
     ],
     timeline: <int, TimelineExposure>{
       for (var frame = 0; frame < 240; frame += 6)
@@ -97,7 +97,7 @@ void main() {
           id: LayerId(id),
           name: id.toUpperCase(),
           frames: <Frame>[
-            Frame(id: FrameId('$id-f1'), duration: 1, strokes: const []),
+            Frame(id: FrameId('$id-f1'), duration: 1),
           ],
           timeline: <int, TimelineExposure>{
             0: TimelineExposure.drawing(
@@ -122,7 +122,6 @@ void main() {
         // Nine frames a glyph: the 25 glyphs reach every half of the 240
         // rows (F-496 ③).
         seSpacing: const SeDialogueSpacing(komaPerGlyph: 9),
-        strokes: const [],
       ),
     ],
     timeline: <int, TimelineExposure>{

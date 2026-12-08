@@ -60,7 +60,7 @@ void main() {
     final layer = s.layers.firstWhere((layer) => layer.id == row);
     return [
       for (var index = 0; index < count; index += 1)
-        s.frameVerbs.frameNameForLayer(layer, index),
+        s.frameVerbs.celForLayer(layer, index)?.name,
     ];
   }
 

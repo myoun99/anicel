@@ -2,6 +2,7 @@ import 'dart:async' show unawaited;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../core/argb_channels.dart';
@@ -113,6 +114,12 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   /// Edge length of a sparse stroke tile in canvas pixels when the caller
   /// states none — the committed surface's own default.
   static const int defaultTileSize = defaultCelTileSize;
+
+  /// Test seam: how many piles have gone to the engine ([_pileOnEngine]) —
+  /// what a frame of a stroke costs there is one, however many dabs it
+  /// made (F-642).
+  @visibleForTesting
+  static int debugPiles = 0;
 
   /// Edge length of a sparse stroke tile in canvas pixels.
   ///
@@ -456,7 +463,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
       by: _blurBase == null
           ? _landsLaid(stroke, mode, compared: compared)
           : _landsBlurred(stroke, compared: compared),
-      compared: compared,
+      tellsInk: compared,
       again: again,
     );
   }
@@ -546,7 +553,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
 
   /// The tile of [mask] as the engine reads a bitmap: once per mask.
   static GpuDabTexture _textureOf(BrushTipMask mask) =>
-      _textures[mask] ??= GpuDabTexture(mask.alphaNormalized, mask.size);
+      _textures[mask] ??= GpuDabTexture(mask.alphaOnUnit(), mask.size);
   static final Expando<GpuDabTexture> _textures = Expando('dab textures');
 
   /// [plan] as the engine piles it — laying the colour of [mixStep] where
@@ -601,6 +608,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     if (_engineDabs.isEmpty && _engineRubs.isEmpty && _mixSteps.isEmpty) {
       return;
     }
+    debugPiles += 1;
     final first = _engineDabsOf;
     final mask = first?.textureMask;
     final paper = mask == null ? null : _textureOf(mask);

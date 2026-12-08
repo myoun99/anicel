@@ -65,7 +65,6 @@ void main() {
                       Frame(
                         id: const FrameId('cel'),
                         duration: 4,
-                        strokes: const [],
                       ),
                     ],
                     // A block over frames 10..13 and nothing anywhere else,

@@ -18,9 +18,11 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/disabled_ink.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/overflow_scrollers.dart';
+import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart'
-    show RenderRailPlateFace;
+    show RailPlateButton, RenderRailPlateFace;
 
+import '../../helpers/palette_places.dart';
 import '../../helpers/text_finders.dart';
 
 const int _red = 0xFFE53935;
@@ -34,12 +36,12 @@ ColorPaletteState _two() => ColorPaletteState(
     NamedPalette(
       id: 'p1',
       name: 'Skin',
-      slots: NamedPalette.placed(const [_red, _blue, null, _red]),
+      slots: NamedPalette.placed(placesOf(const [_red, _blue, null, _red])),
     ),
     NamedPalette(
       id: 'p2',
       name: 'Sky',
-      slots: NamedPalette.placed(const [_blue]),
+      slots: NamedPalette.placed(placesOf(const [_blue])),
     ),
   ],
   defaultId: 'p1',
@@ -51,12 +53,14 @@ ColorPaletteState _holding(Map<int, int> colors) => ColorPaletteState(
     NamedPalette(
       id: 'p1',
       name: 'Skin',
-      slots: [for (var i = 0; i < NamedPalette.slotCount; i += 1) colors[i]],
+      slots: placesOf([
+        for (var i = 0; i < NamedPalette.slotCount; i += 1) colors[i],
+      ]),
     ),
     NamedPalette(
       id: 'p2',
       name: 'Sky',
-      slots: NamedPalette.placed(const [_blue]),
+      slots: NamedPalette.placed(placesOf(const [_blue])),
     ),
   ],
   defaultId: 'p1',
@@ -70,8 +74,11 @@ class _Desk {
   int color;
   final List<int> picks = [];
 
-  List<int?> slotsOf(String id) =>
-      palettes.palettes.firstWhere((palette) => palette.id == id).slots;
+  List<int?> slotsOf(String id) => [
+    for (final place
+        in palettes.palettes.firstWhere((palette) => palette.id == id).slots)
+      place?.color,
+  ];
 }
 
 /// The panel in a group of [size], on its floor as the dock hosts it
@@ -579,6 +586,96 @@ void main() {
       await _press(tester, _key('palette-place-delete'));
       expect(_key('palette-place-delete'), findsNothing, reason: 'it closed');
       expect(desk.slotsOf('p1').take(4), [null, _blue, null, _red]);
+    });
+
+    group('F-640 — a colour of a palette has a name', () {
+      // 유저 2026-12-03: 「팔레트에 등록한 색, 이름 지정할수있게. 색에 호버하면
+      // 이름있으면 이름 툴팁으로 띄움. 더블클릭으로 색 편집 컬러휠 열면
+      // 왼쪽위에 이름이랑 편집버튼. 이름은 없는상태 가능. 이름 사라지면
+      // 편집창에선 이름 이라는 텍스트가 비활성화색으로 … 불투명도랑
+      // 있음버튼 이 창에선 쓸모없으니 그냥 안보이게」.
+      Text nameIn(WidgetTester tester) =>
+          tester.widget<Text>(_key('palette-place-name'));
+
+      Future<void> rename(WidgetTester tester, String name) async {
+        await _press(tester, _key('palette-place-rename'));
+        await tester.enterText(_key('palette-place-rename-text-field'), name);
+        await _press(tester, _key('palette-place-rename-ok-button'));
+      }
+
+      PaletteColor? placeOf(_Desk desk, int index) => desk.palettes.palettes
+          .firstWhere((palette) => palette.id == 'p1')
+          .slots[index];
+
+      testWidgets('its window has the name and its rename at the top left — '
+          '「이름」 in the disabled ink while it has none — and none of the '
+          'controls a place has no use for', (tester) async {
+        await _open(tester);
+        await _doubleClick(tester, _place('p1', 0));
+
+        expect(nameIn(tester).data, AppText.strings.commonNameField);
+        expect(
+          nameIn(tester).style?.color,
+          dimmedIfDisabled(AppColors.text, enabled: false),
+        );
+        final wheel = tester.getRect(_key('color-picker-wheel'));
+        final name = tester.getRect(_key('palette-place-name'));
+        final edit = tester.getRect(_key('palette-place-rename'));
+        expect(name.left, moreOrLessEquals(wheel.left, epsilon: 1));
+        expect(name.bottom, lessThanOrEqualTo(wheel.top));
+        expect(edit.left, greaterThanOrEqualTo(name.right));
+        expect(edit.bottom, lessThanOrEqualTo(wheel.top));
+        for (final unused in [
+          'color-picker-opacity',
+          'color-picker-none',
+          'color-picker-use-current',
+        ]) {
+          expect(_key(unused), findsNothing, reason: unused);
+        }
+      });
+
+      testWidgets('the rename names that place, and the window shows it; a '
+          'drag of the wheel after keeps the name; a blank name takes it '
+          'off', (tester) async {
+        final desk = await _open(tester);
+        await _doubleClick(tester, _place('p1', 0));
+
+        await rename(tester, 'cheek');
+        expect(placeOf(desk, 0), const PaletteColor(_red, name: 'cheek'));
+        expect(nameIn(tester).data, 'cheek');
+        expect(nameIn(tester).style?.color, AppColors.text);
+
+        tester
+            .widget<ColorWheel>(find.byType(ColorWheel))
+            .onChanged(HSVColor.fromColor(const Color(_green)));
+        await tester.pump();
+        expect(placeOf(desk, 0), const PaletteColor(_green, name: 'cheek'));
+
+        await rename(tester, '');
+        expect(placeOf(desk, 0), const PaletteColor(_green));
+        expect(nameIn(tester).data, AppText.strings.commonNameField);
+      });
+
+      testWidgets('a named place shows its name on a hover; an unnamed one '
+          'shows nothing', (tester) async {
+        await _open(
+          tester,
+          palettes: _two().withPlace(
+            'p1',
+            0,
+            const PaletteColor(_red, name: 'cheek'),
+          ),
+        );
+        String tooltipOf(int index) => tester
+            .widget<RailPlateButton>(find.descendant(
+              of: _place('p1', index),
+              matching: find.byType(RailPlateButton),
+            ))
+            .tooltip;
+
+        expect(tooltipOf(0), 'cheek');
+        expect(tooltipOf(1), isEmpty);
+      });
     });
 
     testWidgets("the default palette says so by its name's colour alone", (

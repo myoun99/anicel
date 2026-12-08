@@ -55,7 +55,7 @@ void main() {
                 id: layerId,
                 name: 'Verb Layer',
                 frames: [
-                  Frame(id: frameId, name: 'A', duration: 1, strokes: const []),
+                  Frame(id: frameId, name: 'A', duration: 1),
                 ],
                 timeline: {
                   0: const TimelineExposure.drawing(frameId, length: 1),

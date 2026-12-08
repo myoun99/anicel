@@ -53,7 +53,7 @@ void main() {
   tearDown(() => AppExport.settings.value = AppExportSettings());
 
   Frame frame(String id, String name) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const [], name: name);
+      Frame(id: FrameId(id), duration: 1, name: name);
 
   /// One row of a 겸용 pair: the bank is the link group's, and each cut
   /// shows ONE of its two cels — [shownByC1] on C1, the other on C2.

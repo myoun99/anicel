@@ -26,7 +26,7 @@ import '../../helpers/sheet_image_runs.dart';
 
 void main() {
   Frame frame(String id) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const []);
+      Frame(id: FrameId(id), duration: 1);
 
   (TimesheetDocument, TimesheetDocumentLayout) sheet({int duration = 300}) {
     final cut = Cut(

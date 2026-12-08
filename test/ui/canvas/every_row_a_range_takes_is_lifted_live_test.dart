@@ -77,7 +77,7 @@ void main() {
         attachedMode: mode,
         frames: [
           for (var at = 0; at < 2; at += 1)
-            Frame(id: cel(id, at), duration: 1, strokes: const []),
+            Frame(id: cel(id, at), duration: 1),
         ],
         timeline: mirrors
             ? const {}
@@ -201,7 +201,7 @@ void main() {
       .liftedRows;
 
   Set<String> liftedCels(WidgetTester tester) => {
-    for (final key in lifted(tester).keys) key.frameId.value,
+    for (final key in lifted(tester).keys) key.frameId.spelling,
   };
 
   /// Where [row]'s lifted float is drawn from, on the canvas.

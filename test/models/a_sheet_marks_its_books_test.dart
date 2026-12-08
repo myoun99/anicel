@@ -53,7 +53,6 @@ Layer picture(
       Frame(
         id: FrameId('picture-$_pictures-f'),
         duration: 1,
-        strokes: const [],
         name: frame,
       ),
     ],
@@ -152,7 +151,6 @@ void main() {
           Frame(
             id: FrameId('$name-$i'),
             duration: 1,
-            strokes: const [],
             name: '$i',
           ),
       ],
@@ -186,7 +184,7 @@ void main() {
     // image row is born with a picture of its own, and every member's bank
     // holds all of them.
     Frame cel(String id, String name) =>
-        Frame(id: FrameId(id), duration: 1, strokes: const [], name: name);
+        Frame(id: FrameId(id), duration: 1, name: name);
     final books = SheetSources.of(
       cut: cutOf([
         cels('A'),

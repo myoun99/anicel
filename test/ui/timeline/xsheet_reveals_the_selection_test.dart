@@ -108,7 +108,6 @@ Widget _sheet({
                   Frame(
                     id: FrameId('frame-$i'),
                     duration: 1,
-                    strokes: const [],
                   ),
                 ],
               ),

@@ -36,14 +36,12 @@ void main() {
           Frame(
             id: FrameId('cut-$name-one'),
             duration: 1,
-            strokes: const [],
             name: '1',
           ),
           if (second)
             Frame(
               id: FrameId('cut-$name-two'),
               duration: 1,
-              strokes: const [],
               name: '2',
             ),
         ],

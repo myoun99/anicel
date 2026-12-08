@@ -74,8 +74,8 @@ void main() {
             name: String.fromCharCode(65 + index),
             kind: LayerKind.animation,
             frames: [
-              Frame(id: FrameId('$index-1'), duration: 1, strokes: const []),
-              Frame(id: FrameId('$index-2'), duration: 1, strokes: const []),
+              Frame(id: FrameId('$index-1'), duration: 1),
+              Frame(id: FrameId('$index-2'), duration: 1),
             ],
             timeline: index == 0
                 ? const {
@@ -91,7 +91,7 @@ void main() {
             kind: LayerKind.animation,
             mark: const LayerMark(process: LayerProcess.inbetween),
             frames: [
-              Frame(id: FrameId('ib$index'), duration: 1, strokes: const []),
+              Frame(id: FrameId('ib$index'), duration: 1),
             ],
             timeline: {
               0: TimelineExposure.drawing(FrameId('ib$index'), length: 6),
@@ -999,7 +999,6 @@ void main() {
                     id: FrameId(name),
                     name: name,
                     duration: 1,
-                    strokes: const [],
                   ),
               ],
               timeline: timeline,

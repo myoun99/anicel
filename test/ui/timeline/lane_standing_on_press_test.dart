@@ -651,7 +651,6 @@ void main() {
                   Frame(
                     id: const FrameId('stand-sound'),
                     duration: 4,
-                    strokes: const [],
                   ),
                 ],
                 timeline: {

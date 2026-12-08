@@ -38,7 +38,7 @@ const _conte = LayerId('conte-1');
 const _cell = 30.0;
 
 Frame _panel(String id) =>
-    Frame(id: FrameId(id), duration: 6, name: id, strokes: const []);
+    Frame(id: FrameId(id), duration: 6, name: id);
 
 Cut _cut(String id, LayerId conte) => Cut(
   id: CutId(id),
@@ -66,7 +66,7 @@ Layer _sound(LayerId id, int at) {
     id: id,
     name: id.value,
     kind: LayerKind.se,
-    frames: [Frame(id: sound, duration: 2, name: 'One', strokes: const [])],
+    frames: [Frame(id: sound, duration: 2, name: 'One')],
     timeline: {at: TimelineExposure.drawing(sound, length: 2)},
   );
 }

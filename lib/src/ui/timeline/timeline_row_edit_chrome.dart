@@ -289,12 +289,24 @@ List<TimelineChromeGripBlock> timelineLayerGripBlocks(
 /// rows then re-laid-out rows x (blocks + runs) of those boxes — measured
 /// as the dominant half of a 736ms zoom step at 24 layers. One model, one
 /// painter and one row-level gesture layer replace them.
+///
+/// 🚨OF THE FRAMES [drawn] ALONE — the window the row draws
+/// ([TimelineFrameGeometry.rowDrawnFrames]), or a tile's span — as the
+/// row's paint already was (I-22 ③). ↩️It resolved every block of the axis
+/// and the paint kept those its window reached: the storyboard's rows span
+/// the whole film, and each window crossing of a playback made every grip
+/// of it again — 🔬31,500 grips over three rows a crossing on a 1,500-cut
+/// file, about 2 MB/s of objects that outlived the young collections and
+/// were old garbage, the GC's work for the whole heap (card
+/// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file, h36,
+/// Surface, 12-03).
 TimelineRowEditChromeModel timelineRowEditChromeModel({
   required List<TimelineChromeGripBlock> gripBlocks,
   required String gripIdScope,
   Layer? layer,
   Layer? baseLayer,
   required TimelineFrameGeometry geometry,
+  required ({int startIndex, int endIndexExclusive}) drawn,
   required double crossAxisExtent,
   required Axis axis,
   required bool includeRunEdges,
@@ -314,11 +326,17 @@ TimelineRowEditChromeModel timelineRowEditChromeModel({
 
   for (final block in gripBlocks) {
     if (!frameRangesOverlap(
-      block.startIndex,
-      block.endIndexExclusive,
-      frameStartIndex,
-      frameEndIndexExclusive,
-    )) {
+          block.startIndex,
+          block.endIndexExclusive,
+          frameStartIndex,
+          frameEndIndexExclusive,
+        ) ||
+        !frameRangesOverlap(
+          block.startIndex,
+          block.endIndexExclusive,
+          drawn.startIndex,
+          drawn.endIndexExclusive,
+        )) {
       continue;
     }
     for (final edge in TimelineBlockEdge.values) {
@@ -367,6 +385,7 @@ TimelineRowEditChromeModel timelineRowEditChromeModel({
       baseLayer: baseLayer,
       frameStartIndex: frameStartIndex,
       frameEndIndexExclusive: frameEndIndexExclusive,
+      drawn: drawn,
       leadingFrameSpacerWidth: geometry.leadingFrameSpacerWidth,
       frameCellExtent: frameCellExtent,
     );
@@ -413,7 +432,7 @@ TimelineRowEditChromeModel timelineRowEditChromeModel({
 }
 
 /// Holds a row's chrome inputs and hands out the model for whatever geometry
-/// is live, remembering the last one.
+/// is live and the frames it draws, remembering the last one.
 ///
 /// The split matters (R28 #4 tier 3 measurement): resolving the model walks
 /// the layer's blocks and glued runs, which is the expensive part and does
@@ -459,6 +478,7 @@ class TimelineRowChromeResolver {
   final double? gripBand;
 
   TimelineFrameGeometry? _lastGeometry;
+  ({int startIndex, int endIndexExclusive})? _lastDrawn;
   TimelineRowEditChromeModel? _lastModel;
 
   /// Whether [other] would resolve the same models — what the painter of
@@ -481,26 +501,45 @@ class TimelineRowChromeResolver {
       other.includeRunEdges == includeRunEdges &&
       other.gripBand == gripBand;
 
-  TimelineRowEditChromeModel resolve(TimelineFrameGeometry geometry) {
+  /// The model of the frames the row draws off [windowBucket] under
+  /// [geometry] ([TimelineFrameGeometry.rowDrawnFrames]) — kept, and handed
+  /// again while both stand: what the row's chrome paints, hit-tests and
+  /// tells a screen reader.
+  TimelineRowEditChromeModel resolve(
+    TimelineFrameGeometry geometry, {
+    required ValueListenable<int>? windowBucket,
+  }) {
+    final drawn = geometry.rowDrawnFrames(windowBucket);
     final cached = _lastModel;
-    if (cached != null && _lastGeometry == geometry) {
+    if (cached != null && _lastGeometry == geometry && _lastDrawn == drawn) {
       return cached;
     }
-    final model = timelineRowEditChromeModel(
-      gripBlocks: gripBlocks,
-      gripIdScope: gripIdScope,
-      layer: layer,
-      baseLayer: baseLayer,
-      geometry: geometry,
-      crossAxisExtent: crossAxisExtent,
-      axis: axis,
-      includeRunEdges: includeRunEdges,
-      gripBand: gripBand,
-    );
+    final model = modelOf(geometry, drawn: drawn);
     _lastGeometry = geometry;
+    _lastDrawn = drawn;
     _lastModel = model;
     return model;
   }
+
+  /// The model of [drawn]'s frames under [geometry], not kept — a tile's
+  /// span, asked as the tile is laid ahead of its window or checked
+  /// ([TimelineRowPaperGrips.gripsIn]): kept, each span asked would put
+  /// the window's model out.
+  TimelineRowEditChromeModel modelOf(
+    TimelineFrameGeometry geometry, {
+    required ({int startIndex, int endIndexExclusive}) drawn,
+  }) => timelineRowEditChromeModel(
+    gripBlocks: gripBlocks,
+    gripIdScope: gripIdScope,
+    layer: layer,
+    baseLayer: baseLayer,
+    geometry: geometry,
+    drawn: drawn,
+    crossAxisExtent: crossAxisExtent,
+    axis: axis,
+    includeRunEdges: includeRunEdges,
+    gripBand: gripBand,
+  );
 }
 
 /// Which of a row's grips the pointer rests on, and which it presses or
@@ -554,27 +593,29 @@ class TimelineRowPaperGrips {
   /// As [TimelineRowEditChromeLayer.gripRow].
   final TimelineBlockRow? gripRow;
 
-  /// The grips on [frames] whose boxes reach [along] on [axis], each in the
-  /// ink [state] gives it now.
+  /// The grips of [span]'s blocks on [frames] whose boxes reach [along] on
+  /// [axis], each in the ink [state] gives it now.
   List<TimelineRowGrip> gripsIn(
     TimelineFrameGeometry frames, {
     required Axis axis,
+    required ({int startIndex, int endIndexExclusive}) span,
     required ({double from, double to}) along,
   }) {
     final now = state.value;
     return [
-      for (final target in resolver.resolve(frames).targets)
+      for (final target in resolver.modelOf(frames, drawn: span).targets)
         if (target is TimelineRowGripTarget &&
             endAlong(axis, target.rect) > along.from &&
             startAlong(axis, target.rect) < along.to)
-          _gripOf(target, now),
+          _gripOf(target, now, cellExtent: frames.frameCellExtent),
     ];
   }
 
   TimelineRowGrip _gripOf(
     TimelineRowGripTarget target,
-    TimelineRowGripState now,
-  ) {
+    TimelineRowGripState now, {
+    required double cellExtent,
+  }) {
     final (:ink, :on) = timelineRowGripLook(
       target,
       state: now,
@@ -586,6 +627,7 @@ class TimelineRowPaperGrips {
       edge: target.edge,
       paperCorner: target.paperCorner,
       color: timelineBlockGripColor(ink, on),
+      cellExtent: cellExtent,
     );
   }
 
@@ -690,7 +732,8 @@ class TimelineRowEditChromePainter extends CustomPainter with RepaintOnProps {
   /// widened view repaints the chrome ([TimelineFrameGeometry.viewExtentPx]).
   double get viewportMainExtent => geometry.value.viewExtentPx;
 
-  TimelineRowEditChromeModel get model => resolver.resolve(geometry.value);
+  TimelineRowEditChromeModel get model =>
+      resolver.resolve(geometry.value, windowBucket: windowBucket);
   double get frameCellExtent => geometry.value.frameCellExtent;
 
   final ColorScheme colorScheme;
@@ -729,7 +772,8 @@ class TimelineRowEditChromePainter extends CustomPainter with RepaintOnProps {
   /// ([TimelineRowEditChromeLayer.paperGrips]) — this one then draws none.
   final bool gripsOnPaper;
 
-  /// Every target this row would draw, in hit order — THE probe surface,
+  /// Every target of the frames this row draws ([windowBucket]), in hit
+  /// order — THE probe surface,
   /// the successor of `find.byKey` on the widgets these replaced.
   List<TimelineRowChromeTarget> get targets => model.targets;
 
@@ -860,6 +904,7 @@ class TimelineRowEditChromePainter extends CustomPainter with RepaintOnProps {
         edge: target.edge,
         paperCorner: target.paperCorner,
         color: timelineBlockGripColor(ink, on),
+        cellExtent: frameCellExtent,
       ),
       axis: resolver.axis,
       pixels: pixels,
@@ -916,7 +961,7 @@ class TimelineRowEditChromePainter extends CustomPainter with RepaintOnProps {
         // The glyphs these replaced were `Text` widgets, each carrying its own
         // semantics node; dropping them would take the row away from screen
         // readers (tier 1's lesson, applied before it can bite).
-        for (final target in resolver.resolve(geometry.value).targets)
+        for (final target in model.targets)
           if (target is TimelineRowRunAddTarget)
             CustomPainterSemantics(
               rect: target.rect,
@@ -1118,9 +1163,9 @@ class _TimelineRowEditChromeLayerState
   /// moving over stationary content, so a travel that ignores it freezes the
   /// moment the view begins to scroll. That is the helper's own warning, and
   /// it is why this returns a number instead of just doing the scroll.
-  double _autoPanEdge(Offset globalPosition) => edgeAutoPanApply(
+  double _autoPanEdge(DragUpdateDetails details) => edgeAutoPanApply(
     context: context,
-    globalPosition: globalPosition,
+    update: details,
     axis: widget.axis,
   );
 
@@ -1139,7 +1184,7 @@ class _TimelineRowEditChromeLayerState
     _gripDrag.onStart = (_) => _startGripDrag();
     _gripDrag.onUpdate = (details) => _updateGripDrag(
       partAlong(widget.axis, details.delta) +
-          _autoPanEdge(details.globalPosition),
+          _autoPanEdge(details),
     );
     _gripDrag.onEnd = (_) => _endGripDrag();
     _gripDrag.onCancel = _cancelGripDrag;
@@ -1157,7 +1202,7 @@ class _TimelineRowEditChromeLayerState
     };
     _addPan.onStart = (_) => _startAdd();
     _addPan.onUpdate = (details) {
-      final panned = _autoPanEdge(details.globalPosition);
+      final panned = _autoPanEdge(details);
       _updateAdd(
         details.delta + offsetAlong(widget.axis, along: panned, across: 0),
       );
@@ -1223,6 +1268,8 @@ class _TimelineRowEditChromeLayerState
     });
   }
 
+  /// ⚖️Tallied as the lone grip's is (`_BlockEdgeGripState._updateDrag`,
+  /// which says why it stays two).
   void _updateGripDrag(double delta) {
     if (!_gripDragging) {
       return;
@@ -1434,7 +1481,9 @@ class _TimelineRowEditChromeLayerState
   /// captured: this layer does not rebuild on a zoom step, so a snapshot
   /// taken at build time would hit-test yesterday's rects.
   List<TimelineRowChromeTarget> get _targets =>
-      widget.resolver.resolve(widget.geometry.value).targets;
+      widget.resolver
+          .resolve(widget.geometry.value, windowBucket: widget.windowBucket)
+          .targets;
 
   TimelineRowChromeTarget? _targetAt(Offset position) {
     for (final target in _targets) {

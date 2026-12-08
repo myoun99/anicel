@@ -88,7 +88,6 @@ void main() {
   Frame frame(String id) => Frame(
     id: FrameId(id),
     duration: 1,
-    strokes: const [],
     name: id.replaceAll(RegExp('[^0-9]'), ''),
   );
 
@@ -1213,7 +1212,6 @@ void main() {
           Frame(
             id: const FrameId('line'),
             duration: 2,
-            strokes: const [],
             name: 'こんにちは',
             seName: 'ミカ',
           ),

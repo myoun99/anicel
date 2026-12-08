@@ -29,7 +29,7 @@ use super::source_scan::{Verb, hands_out_bytes, verbs};
 /// The verbs handed the engine that stay on their caller's thread, each
 /// with why: none takes the device in hand, and none hands the engine's
 /// thread anything it waits for.
-const ON_THEIR_CALLERS: [(&str, &str); 22] = [
+const ON_THEIR_CALLERS: [(&str, &str); 23] = [
     ("gpu_engine_adapter_name", "the adapter's own word of itself: no device is asked"),
     (
         "gpu_engine_video_memory",
@@ -53,6 +53,12 @@ const ON_THEIR_CALLERS: [(&str, &str); 22] = [
         "gpu_engine_done_then",
         "hands its wait to the engine's thread and returns: waiting for that thread here, its \
          caller would stay for what it asked not to stay for",
+    ),
+    (
+        "gpu_engine_done_within",
+        "hands its wait to the engine's thread as `gpu_engine_done_then` does, and stays for \
+         its answer no longer than its bound — outside the driver, whose poll is that thread's \
+         (H121-Q3, 유저 2026-12-04: 「(가) 상한까지만 기다린다」)",
     ),
     ("gpu_engine_done_failure", "takes the engine's own word of a wait (`Ended`)"),
     (
@@ -125,7 +131,7 @@ const ON_THEIR_CALLERS: [(&str, &str); 22] = [
 /// hand on the device — each named, under why: its body was read for it
 /// (2026-11-14), and a verb that comes after is read for it before it is
 /// written here.
-const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 15] = [
+const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 17] = [
     (
         "throws the composite's own switch (`Composite::window`), an atomic of its own: the \
          screen throws it on the UI's thread at each show, where a frame is built",
@@ -172,6 +178,15 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 15] = [
     (
         "the name of the folder compiled shaders are kept in, for the engines opened after",
         &["gpu_engine_keep_shaders_in"],
+    ),
+    (
+        "lets a test's stand of the engine's thread go by a word down the stand's own channel \
+         (`Stand`): the stand stands on that thread, and is let go of from the test's",
+        &["gpu_engine_stand_let"],
+    ),
+    (
+        "the shader model the engines opened after compile for",
+        &["gpu_engine_compile_shaders_as"],
     ),
     (
         "a count the crate keeps of the bytes of its things",

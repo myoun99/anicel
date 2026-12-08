@@ -35,7 +35,6 @@ import 'layer_placement_entrance.dart';
 import 'layer_row_drag.dart';
 import 'layer_controls_row_facts.dart';
 import 'timeline_cells_row_facts.dart';
-import '../listenable_rebind.dart';
 import 'timeline_edge_auto_pan.dart';
 import 'timeline_frame_range_gesture.dart';
 import 'timeline_ruler_cursor_overlay.dart';
@@ -72,6 +71,7 @@ import '../layout/device_grid_scroll_controller.dart';
 import 'frame_ruler_view.dart';
 import 'timeline_grid_hooks.dart';
 import 'timeline_grid_legend_rail.dart';
+import 'timeline_grid_reveal.dart';
 import 'timeline_swipe_columns.dart';
 import '../repaint_props.dart';
 import '../text/word_bake.dart' show RepaintOnWordBakes;
@@ -79,7 +79,6 @@ import '../text/word_bake.dart' show RepaintOnWordBakes;
 part 'xsheet_grid/xsheet_grid_frame_scroll.dart';
 part 'xsheet_grid/xsheet_grid_headers.dart';
 part 'xsheet_grid/xsheet_grid_columns.dart';
-part 'xsheet_grid/xsheet_grid_reveal.dart';
 
 /// The vertical X-sheet: the SAME grid logic as the horizontal
 /// [LayerTimelineGrid], transposed.
@@ -244,7 +243,7 @@ class XSheetTimelineGrid extends StatefulWidget {
 }
 
 class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
-    implements TimelineLegendHost {
+    implements TimelineLegendHost, TimelineRevealHost {
   /// The integer rate the grid COUNTS with — the ruler's second marks
   /// and row labels are frame arithmetic, never real time (see
   /// [ProjectFrameRate.countingBase]).
@@ -412,31 +411,28 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
       isMounted: () => mounted,
     );
     _frameWindowBucket.addListener(_frameScroll.handleFrameWindowBucket);
-    widget.hooks.revealSelectionTick?.addListener(_reveal.handleRevealSelection);
-    widget.hooks.frameCursor.addListener(_reveal.handlePlaybackPage);
+    _reveal.follow(null, widget.hooks);
   }
 
-  // ── revealing a selection: its own object ───────────────────────────
-  //
-  // A collaborator (timeline/xsheet_grid/xsheet_grid_reveal.dart, a part of this
-  // library). The State keeps the entry points its build tree calls.
-  late final _XSheetGridReveal _reveal = _XSheetGridReveal(this);
+  /// Scrolling to the cursor, by the hand both grids share.
+  late final TimelineGridReveal _reveal = TimelineGridReveal(this);
+
+  @override
+  TimelineGridMetrics get metrics => _metrics;
+
+  @override
+  ScrollController get frameScroll => _frameScrollController;
+
+  @override
+  ScrollController get rowScroll => _layerScrollController;
+
+  @override
+  TimelineRowEdges get rowEdges => _dragEdges;
 
   @override
   void didUpdateWidget(covariant XSheetTimelineGrid oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.hooks.revealSelectionTick !=
-        widget.hooks.revealSelectionTick) {
-      oldWidget.hooks.revealSelectionTick?.removeListener(
-        _reveal.handleRevealSelection,
-      );
-      widget.hooks.revealSelectionTick?.addListener(_reveal.handleRevealSelection);
-    }
-    rebindListener(
-      oldWidget.hooks.frameCursor,
-      widget.hooks.frameCursor,
-      _reveal.handlePlaybackPage,
-    );
+    _reveal.follow(oldWidget.hooks, widget.hooks);
     // 🗣️H78: another cut's axes are another place, as on the rail.
     _frameAxis.standOn(widget.frameAxisOffset ?? _ownedFrameAxisOffset);
     _keptColumns.standOn(widget.layerAxisOffset);
@@ -460,8 +456,7 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
 
   @override
   void dispose() {
-    widget.hooks.revealSelectionTick?.removeListener(_reveal.handleRevealSelection);
-    widget.hooks.frameCursor.removeListener(_reveal.handlePlaybackPage);
+    _reveal.follow(widget.hooks, null);
     _frameAxis.dispose();
     _frameScrollController
       ..removeListener(_frameAxis.handleScroll)
@@ -1017,8 +1012,10 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
               railAxis: Axis.vertical,
               scrollbarLaneExtent: layerAxisScrollbarExtent,
             );
-            final headerBlockHeight = _railExtent.windowExtent(
-              naturalHeaderBlockExtent,
+            final headerBlockHeight = layerRailWindowOnTheGrid(
+              context,
+              _railExtent,
+              naturalExtent: naturalHeaderBlockExtent,
               availableExtent: availableHeaderExtent,
             );
             // The grip's own slot gives ground last: in a panel so short

@@ -91,7 +91,8 @@ class FlutterWindow : public Win32Window {
 
   // The view's key messages on their way to the engine: a modifier Windows
   // has let go of is let go of in the engine too (F-411). The constants by
-  // kLetGoWithWindows say why.
+  // kLetGoWithWindows say why. And its mouse moves: one with a button down
+  // that no mouse pressed goes no further (IsAMoveNoMouseMade).
   static LRESULT CALLBACK LetGoWithWindows(HWND view, UINT message,
                                            WPARAM wparam, LPARAM lparam,
                                            UINT_PTR id, DWORD_PTR window);
@@ -104,6 +105,11 @@ class FlutterWindow : public Win32Window {
     LPARAM shape;
   };
   std::vector<HeldModifier> held_modifiers_;
+
+  // Whether the last mouse press handed to the view was one Windows made
+  // from a pen or a touch, and no button has come up since — what tells a
+  // move with a button down no mouse pressed (IsAMoveNoMouseMade).
+  bool pointer_press_held_ = false;
 
   // The project to run.
   flutter::DartProject project_;

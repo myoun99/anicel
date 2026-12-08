@@ -146,6 +146,29 @@ class DeviceGrid {
     return (device - slack).ceilToDouble() / ratio;
   }
 
+  /// 🚨THE ONE ROUNDING A PAINTED EDGE GOES THROUGH: the on-grid logical
+  /// position NEAREST [logical], where a fill, a rule or a picture drawn
+  /// in a box whose top-left is on the grid puts its edge. Two shapes that
+  /// meet at an edge then meet on one device column. Each drawn
+  /// anti-aliased over a fraction of a pixel, they cover it in part each,
+  /// and what lies under them shows through between them — a seam neither
+  /// drew (cut-blocks-need-a-line-between-them, 검증/서피스 2026-12-02:
+  /// 「줌아웃한 꼴에서 맞닿은 두 컷의 틈 사이 가운데에 물리 1px 회색 이음」;
+  /// measured at 1.25 and 1.5, none at 1 and 2).
+  ///
+  /// NEAREST, not [position]'s floor: an edge is drawn, not stacked into a
+  /// run that must not overflow its parent, so it moves the least it can.
+  /// The sheet's every fill, rule and picture edge went through this
+  /// rounding first (유저 2026-09-25: 「절대 어긋나지않도록」), a glyph's
+  /// origin and the conte page's place too, each typed out where it was
+  /// used.
+  double nearest(double logical) {
+    if (!isActive || !logical.isFinite) {
+      return logical;
+    }
+    return (logical * ratio).roundToDouble() / ratio;
+  }
+
   /// A cumulative run of adjacent extents along one axis, anchored at
   /// [from] — a distance from this box's own top-left, which the invariant
   /// says is already on the grid.

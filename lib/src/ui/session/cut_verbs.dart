@@ -9,6 +9,7 @@ import '../../models/cut.dart';
 import '../../models/drawing_guide.dart';
 import '../../models/cut_id.dart';
 import '../../models/cut_metadata.dart';
+import '../../models/layer.dart' show LayerStackQueries;
 import '../../models/layer_id.dart';
 import '../../models/layer_mark.dart';
 import '../../models/layer_process.dart';
@@ -638,7 +639,7 @@ class CutVerbs {
       return null;
     }
     String layerName(Cut cut, LayerId layerId) =>
-        cut.layers.firstWhere((layer) => layer.id == layerId).name;
+        cut.layers.byId(layerId)!.name;
     return ConvertToLinkedCutPreviewData(
       targetCutName: targetCut.name,
       linkingLayerNames: [

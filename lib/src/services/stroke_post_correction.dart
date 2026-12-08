@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../core/neighbour_pairs.dart';
 import '../models/canvas_point.dart';
+import 'bezier_laying.dart';
 import 'input/pen_readings.dart';
 import 'stroke_corners.dart';
 
@@ -56,9 +57,6 @@ List<PenPoint> postCorrected(
         (position: position, readings: _readingsAt(drawn, along, at)),
   ];
 }
-
-/// The longest step a piece of the curve is laid in.
-const double _stepSpan = 2;
 
 /// How far along [line] each of its points stands.
 List<double> _distancesAlong(List<PenPoint> line) {
@@ -142,10 +140,21 @@ List<_Piece> _quadraticChain(List<CanvasPoint> points, List<double> places) {
   ];
 }
 
-/// A Catmull–Rom spline through the standing [points], its ends mirrored so
-/// the first and last pieces leave and arrive along the line — each piece
-/// as the cubic Bézier it is, its controls a sixth of its neighbours' span
-/// past its ends.
+/// A centripetal Catmull–Rom spline through the standing [points], its ends
+/// mirrored so the first and last pieces leave and arrive along the line —
+/// each piece as the cubic Bézier it is ([_control]).
+///
+/// 🚨CENTRIPETAL, NOT UNIFORM (every-path-takes-every-point-the-os-saw,
+/// 검증/서피스 2026-12-03 11:0x): the wobble's pass keeps points as far
+/// apart as the line's bends are — two close together where the steadied
+/// line cut a corner, their neighbours a run away — and a uniform spline
+/// turned each end of the short piece between them by its neighbours' long
+/// span: the piece swung out past the corner and back. 🔬The new project's
+/// own pen (手ブレ補正 54 · 描いた後に補正 42) left a knob outside each
+/// upward corner of a drawn zigzag on the Surface; a 20 px flat between two
+/// 140 px runs went 3.9 px out past it and back along x, where this goes
+/// 0.8 px out and on. ↩️It was uniform (F-418, 2026-10-20, the session's pick:
+/// its controls a sixth of the neighbours' span past each end).
 List<_Piece> _spline(List<CanvasPoint> points, List<double> places) {
   final last = points.length - 1;
   CanvasPoint pointAt(int i) => i < 0
@@ -153,18 +162,13 @@ List<_Piece> _spline(List<CanvasPoint> points, List<double> places) {
       : i > last
       ? _mirrored(points[last], points[last - 1])
       : points[i];
-  CanvasPoint past(CanvasPoint end, CanvasPoint from, CanvasPoint to) =>
-      CanvasPoint(
-        x: end.x + (to.x - from.x) / 6,
-        y: end.y + (to.y - from.y) / 6,
-      );
   return [
     for (var i = 0; i < last; i += 1)
       (
         controls: [
           points[i],
-          past(points[i], pointAt(i - 1), points[i + 1]),
-          past(points[i + 1], pointAt(i + 2), points[i]),
+          _control(pointAt(i - 1), points[i], points[i + 1]),
+          _control(pointAt(i + 2), points[i + 1], points[i]),
           points[i + 1],
         ],
         fromAt: places[i],
@@ -173,47 +177,41 @@ List<_Piece> _spline(List<CanvasPoint> points, List<double> places) {
   ];
 }
 
+/// The control past [end] toward [next] of a centripetal Catmull–Rom piece,
+/// [before] the point on [end]'s other side — each span weighed by its
+/// square root (Yuksel, Schaefer & Keyser 2011, the cubic Bézier of a
+/// Catmull–Rom piece of α ½). On [end] where either span is none.
+CanvasPoint _control(CanvasPoint before, CanvasPoint end, CanvasPoint next) {
+  final behind = before.distanceTo(end);
+  final ahead = end.distanceTo(next);
+  if (behind == 0 || ahead == 0) {
+    return end;
+  }
+  final (b, a) = (math.sqrt(behind), math.sqrt(ahead));
+  final atEnd = 2 * behind + 3 * b * a + ahead;
+  final over = 3 * b * (b + a);
+  return CanvasPoint(
+    x: (behind * next.x - ahead * before.x + atEnd * end.x) / over,
+    y: (behind * next.y - ahead * before.y + atEnd * end.y) / over,
+  );
+}
+
 CanvasPoint _mirrored(CanvasPoint end, CanvasPoint next) =>
     CanvasPoint(x: 2 * end.x - next.x, y: 2 * end.y - next.y);
 
-/// [piece] laid in equal steps of its parameter, each no longer than
-/// [_stepSpan]: a Bézier moves no faster than its degree times its longest
-/// leg, so that many steps of that speed are short enough.
-///
-/// ⛔Not counted from the chord between its ends: a curve that bulges past
-/// its chord was laid in steps longer than that.
+/// [piece] laid as a stroke lays a curve ([laidBezier]), each point with
+/// where along the drawn line it stands — its readings are read there.
 List<_CurvePoint> _laid(_Piece piece) {
   final (:controls, :fromAt, :toAt) = piece;
-  var longestLeg = 0.0;
-  for (final (from, to) in neighbourPairs(controls)) {
-    longestLeg = math.max(longestLeg, from.distanceTo(to));
-  }
-  final fastest = (controls.length - 1) * longestLeg;
-  final steps = (fastest / _stepSpan).ceil().clamp(1, 1 << 16);
+  final points = laidBezier(controls);
+  final steps = points.length;
   return [
     for (var step = 1; step <= steps; step += 1)
       (
-        position: _bezierAt(controls, step / steps),
+        position: points[step - 1],
         at: fromAt + (toAt - fromAt) * step / steps,
       ),
   ];
-}
-
-/// The Bézier on [controls] at [t], in its Bernstein form — which lands on
-/// the last control exactly at 1, as the line's own end is.
-CanvasPoint _bezierAt(List<CanvasPoint> controls, double t) {
-  final degree = controls.length - 1;
-  var x = 0.0;
-  var y = 0.0;
-  var ways = 1;
-  for (var k = 0; k <= degree; k += 1) {
-    final weight =
-        (ways * math.pow(1 - t, degree - k) * math.pow(t, k)).toDouble();
-    x += weight * controls[k].x;
-    y += weight * controls[k].y;
-    ways = ways * (degree - k) ~/ (k + 1);
-  }
-  return CanvasPoint(x: x, y: y);
 }
 
 /// What the pen read [at] that far along [line].

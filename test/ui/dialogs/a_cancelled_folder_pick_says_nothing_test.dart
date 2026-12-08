@@ -23,7 +23,7 @@ void main() {
       home: Scaffold(
         body: Builder(
           builder: (context) => TextButton(
-            onPressed: () => pickFolderForUser(context),
+            onPressed: () => pickFolderGrantForUser(context),
             child: const Text('go'),
           ),
         ),

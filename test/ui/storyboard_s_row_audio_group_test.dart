@@ -67,7 +67,6 @@ Project _project() => Project(
             Frame(
               id: const FrameId('agate-cel-sound'),
               duration: 4,
-              strokes: const [],
             ),
           ],
           timeline: {

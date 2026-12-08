@@ -6,10 +6,10 @@ import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
-import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timesheet_ink_keys.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,14 +36,14 @@ void main() {
     final directory = await Directory.systemTemp.createTemp('qa-open-ids');
     deleteAfterSessionEnds(directory);
     final path = '${directory.path}/ids.anicel';
-    final project = showingCuts(_withADrawing(createDefaultProject()), [
-      celTextTestKey.cutId,
+    final project = showingCels(_withADrawing(createDefaultProject()), [
+      celTextTestKey,
     ]);
     final track = project.tracks.first;
     final cut = track.cuts.first;
     final row = cut.layers.firstWhere((layer) => layer.frames.isNotEmpty);
     // The row's own cel; a sheet's ink in the same cut, its row and frame
-    // the sheet's to name; and a cel of no document.
+    // the sheet's to name; and a cel of another project and track.
     final own = BrushFrameKey(
       projectId: project.id,
       trackId: track.id,
@@ -51,13 +51,7 @@ void main() {
       layerId: row.id,
       frameId: row.frames.first.id,
     );
-    final sheet = BrushFrameKey(
-      projectId: project.id,
-      trackId: track.id,
-      cutId: cut.id,
-      layerId: const LayerId('a-sheet'),
-      frameId: const FrameId('its-page'),
-    );
+    final sheet = timesheetInkPageKey(cut.id, 0);
     final store = BrushFrameStore();
     for (final key in [own, sheet, celTextTestKey]) {
       store.storeBakedSurface(
@@ -102,7 +96,7 @@ void main() {
     expect(
       opened.cels.keys,
       contains(celTextTestKey),
-      reason: 'a cel of no document is as it was read',
+      reason: 'a cel of another project and track is as it was read',
     );
 
     final refs = opened.cels.values.toList();
@@ -135,7 +129,7 @@ Project _withADrawing(Project base) {
                 if (layer.id == row.id)
                   layer.copyWith(
                     frames: [
-                      Frame(id: drawing, duration: 1, strokes: const []),
+                      Frame(id: drawing, duration: 1),
                     ],
                     timeline: {
                       0: const TimelineExposure.drawing(drawing, length: 1),

@@ -38,21 +38,52 @@ BEGIN { RS = "^$" }
 
 # command_starts: a command's text on stdin → one line for each place a
 # command starts in it — after `;` `&&` `||` `|`, a newline, a bracket or a
-# backtick — past any `NAME=value` words in front of it and the words that
-# run what follows (exec · command · time · env · nice), its blanks in
-# front dropped. A guard reads each line's first word as the program.
+# backtick — past the words in front of it that only run what follows: any
+# `NAME=value`, and exec · command · time · env · nice · timeout with their
+# options (and the value an option takes) and timeout's duration, in any
+# order and number; its blanks in front dropped. A guard reads each line's
+# first word as the program.
+# 🆕TIMEOUT, AND A WRAPPER'S OPTIONS (관제 2026-12-04 07:00, card
+# dart-run-guard-misses-a-wrapper-word): `timeout 600 dart run
+# tool/refactor/clones.dart` ran past guard_dart_run.sh — `timeout` was not
+# among the words, `nice -n 19` left `-n` as the program, and a
+# `NAME=value` after `env` was not skipped.
+# ⚠️`env -S` is not taken to carry a value: its string is the command, and
+# read as words its first word is still the program.
 command_starts() {
   awk '
-BEGIN { RS = "^$" }
+BEGIN {
+  RS = "^$"
+  takes["nice"] = " -n "
+  takes["timeout"] = " -s -k "
+  takes["env"] = " -u -C "
+  takes["time"] = " -f -o "
+  takes["exec"] = " -a "
+}
+# [s] without its first word and the blanks after it.
+function drop(s) { sub(/^[^ \t]+[ \t]*/, "", s); return s }
 {
   n = split($0, segments, /[;&|\n(){}`]/)
   for (i = 1; i <= n; i++) {
     s = segments[i]
     sub(/^[ \t]+/, "", s)
-    while (s ~ /^[A-Za-z_][A-Za-z0-9_]*=/) {
-      if (!sub(/^[A-Za-z_][A-Za-z0-9_]*=("[^"]*"|'"'"'[^'"'"']*'"'"'|[^ \t]*)[ \t]+/, "", s)) break
+    for (;;) {
+      if (s ~ /^[A-Za-z_][A-Za-z0-9_]*=/) {
+        if (!sub(/^[A-Za-z_][A-Za-z0-9_]*=("[^"]*"|'"'"'[^'"'"']*'"'"'|[^ \t]*)[ \t]+/, "", s)) break
+        continue
+      }
+      if (s !~ /^(exec|command|time|env|nice|timeout)[ \t]/) break
+      wrapper = s
+      sub(/[ \t].*$/, "", wrapper)
+      s = drop(s)
+      while (s ~ /^-/) {
+        option = s
+        sub(/[ \t].*$/, "", option)
+        s = drop(s)
+        if (index(takes[wrapper], " " option " ")) s = drop(s)
+      }
+      if (wrapper == "timeout" && s ~ /^[0-9.]+[smhd]?[ \t]/) s = drop(s)
     }
-    while (s ~ /^(exec|command|time|env|nice)[ \t]/) sub(/^[a-z]+[ \t]+/, "", s)
     if (s != "") print s
   }
 }'

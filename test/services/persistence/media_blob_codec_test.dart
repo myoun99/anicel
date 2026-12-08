@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/foreign_wav.dart';
 import '../../helpers/framed_media_fixture.dart';
 import 'package:anicel/src/native/qa_cel_compressor.dart';
 import 'package:anicel/src/services/media/media_byte_source.dart';
@@ -73,12 +74,14 @@ void main() {
     /// [source] through the writer that ships, and read back through the
     /// reader that ships — the engine's, which is the only one there is.
     ({bool framed, Uint8List entry, Uint8List back}) roundTrip(
-      Uint8List source,
-    ) {
+      Uint8List source, {
+      int pcm16Channels = 0,
+    }) {
       final written = writeMediaBlob(
         basePath: '${directory.path.replaceAll(r'\', '/')}/entry',
         length: source.length,
         readInto: mediaBytesReader(source),
+        framing: MediaFraming(pcm16Channels: pcm16Channels),
       );
       return (
         framed: written.framed,
@@ -115,6 +118,125 @@ void main() {
         reason: 'and the whole entry, index included, is smaller',
       );
       expect(back, source);
+    });
+
+    /// [frames] frames of stereo 16-bit PCM, a slow wave each side with a
+    /// little noise on it — as a sound's samples run.
+    Uint8List stereoWave(int frames) {
+      final random = Random(5);
+      final samples = Int16List(2 * frames);
+      for (var i = 0; i < frames; i += 1) {
+        samples[2 * i] =
+            (sin(i / 37) * 9000 + random.nextInt(41) - 20).round();
+        samples[2 * i + 1] =
+            (sin(i / 37 + 0.3) * 8000 + random.nextInt(41) - 20).round();
+      }
+      return Uint8List.sublistView(samples);
+    }
+
+    /// The filter byte beside each block in [entry]'s index.
+    List<int> filtersOf(Uint8List entry) {
+      final view = ByteData.sublistView(entry);
+      return [
+        for (var i = 0; i < view.getUint32(12, Endian.little); i += 1)
+          view.getUint32(MediaBlobHeader.prefixLength + 4 * i, Endian.little) >>
+              24,
+      ];
+    }
+
+    test('🎯16-bit PCM told as such is predicted before zstd, block by '
+        'block — its index names the filter, it is far smaller, and it '
+        'reads back as it went in (keep-every-save-light, 2026-12-03)', () {
+      final pcm = stereoWave(mediaBlockBytes ~/ 2 + 3001);
+      final plain = roundTrip(pcm);
+      final predicted = roundTrip(pcm, pcm16Channels: 2);
+
+      expect(predicted.back, pcm);
+      expect(QaCelCompressor.pcm16FilterOf(2), isNot(0));
+      expect(
+        filtersOf(predicted.entry),
+        [for (var i = 0; i < 3; i += 1) QaCelCompressor.pcm16FilterOf(2)],
+      );
+      expect(filtersOf(plain.entry), [0, 0, 0]);
+      expect(
+        predicted.entry.length,
+        lessThan(plain.entry.length * 0.85),
+        reason: 'plain ${plain.entry.length} bytes',
+      );
+    });
+
+    test('a channel count the index cannot name is pressed as it is', () {
+      final pcm = stereoWave(4000);
+      expect(QaCelCompressor.pcm16FilterOf(16), 0);
+
+      final told = roundTrip(pcm, pcm16Channels: 16);
+
+      expect(filtersOf(told.entry), everyElement(0));
+      expect(told.back, pcm);
+    });
+
+    /// [pcm] — stereo — as another program's WAV, a chunk of [listBytes]
+    /// bytes of its own before the samples: 28 starts them at 80, on a
+    /// frame.
+    Uint8List wavOf(Uint8List pcm, {int listBytes = 28}) => foreignWav([
+      ('LIST', List<int>.filled(listBytes, 1)),
+      ('fmt ', fmtChunk(channels: 2)),
+      ('data', pcm),
+    ]);
+
+    test('🎯a WAV of 16-bit PCM is pressed as its samples, read off its own '
+        'header — nothing told (keep-every-save-light, 2026-12-03)', () {
+      final wav = wavOf(stereoWave(mediaBlockBytes ~/ 2 + 3001));
+      final unsaid = Uint8List.fromList(wav)
+        ..setRange(0, 4, 'RIFX'.codeUnits);
+
+      final read = roundTrip(wav);
+      final plain = roundTrip(unsaid);
+
+      expect((read.framed, plain.framed), (true, true), reason: 'fixture');
+      expect(read.back, wav);
+      expect(
+        filtersOf(read.entry),
+        [for (var i = 0; i < 3; i += 1) QaCelCompressor.pcm16FilterOf(2)],
+      );
+      expect(filtersOf(plain.entry), [0, 0, 0]);
+      expect(
+        read.entry.length,
+        lessThan(plain.entry.length * 0.85),
+        reason: 'plain ${plain.entry.length} bytes',
+      );
+    });
+
+    test('a WAV whose samples begin off a frame is pressed as it is', () {
+      final wav = wavOf(stereoWave(4000), listBytes: 26);
+
+      final told = roundTrip(wav);
+
+      expect(told.framed, isTrue, reason: 'fixture');
+      expect(filtersOf(told.entry), everyElement(0));
+      expect(told.back, wav);
+    });
+
+    test('a block that presses to more than its index word can hold is not '
+        'framed — the file is stored as it is', () {
+      // A block of noise past the bound, and zeros behind it that win the
+      // allowance back: framing would pay, but the first length would run
+      // into the filter's byte.
+      const blockBytes = MediaBlobHeader.blockLengthBound + 4096;
+      final random = Random(13);
+      final source = Uint8List(blockBytes + 3 * 1024 * 1024);
+      for (var i = 0; i < blockBytes; i += 1) {
+        source[i] = random.nextInt(256);
+      }
+      final written = writeMediaBlob(
+        basePath: '${directory.path.replaceAll(r'\', '/')}/entry',
+        length: source.length,
+        readInto: mediaBytesReader(source),
+        framing: const MediaFraming(blockBytes: blockBytes),
+      );
+
+      expect(written.framed, isFalse);
+      expect(mediaAppFileSource(written.path).readSync(), source);
     });
 
     test('a file longer than one block gets one index entry per block', () {
@@ -230,7 +352,7 @@ void main() {
         final written = writeMediaBlob(
           basePath: '${directory.path.replaceAll(r'\', '/')}/entry',
           length: noise.length,
-          blockBytes: block,
+          framing: const MediaFraming(blockBytes: block),
           readInto: (buffer, position, size) {
             biggest = size > biggest ? size : biggest;
             return read(buffer, position, size);

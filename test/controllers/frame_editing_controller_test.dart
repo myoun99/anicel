@@ -269,8 +269,8 @@ Layer _editingLayer({int? markIndex}) {
     id: const LayerId('layer'),
     name: 'Layer',
     frames: [
-      Frame(id: const FrameId('a'), duration: 3, strokes: const []),
-      Frame(id: const FrameId('b'), duration: 4, strokes: const []),
+      Frame(id: const FrameId('a'), duration: 3),
+      Frame(id: const FrameId('b'), duration: 4),
     ],
     timeline: timeline,
   );

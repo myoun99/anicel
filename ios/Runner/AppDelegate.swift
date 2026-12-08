@@ -937,6 +937,21 @@ class AnicelViewController: FlutterViewController {
     return true
   }
 
+  /// The bottom edge's swipe asks twice before it leaves the app: the first
+  /// wakes the home indicator and reaches the app, the second goes home —
+  /// as games do (🗣️유저 2026-12-03, board
+  /// a-swipe-from-the-bottom-edge-asks-twice-before-leaving: 「폰 아래쪽 위로
+  /// 스와이프했을때 앱 나가진다 … 게임들은 그거 어느정도 대응해서」 — Q1 「iOS
+  /// 와 안드로이드 둘 다」). Android already does, by the immersive sticky
+  /// mode `main()` sets; Flutter's view controller ties only the indicator's
+  /// hiding to that mode and leaves this answer to UIKit's default, none.
+  ///
+  /// UNVERIFIED-ON-DEVICE like the rest of this file: the next TestFlight
+  /// build is where a swipe up from the bottom is seen to stop once.
+  override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge {
+    return .bottom
+  }
+
   /// The Dart-side immersive mode is the primary switch for the status
   /// bar; saying it here too keeps the two from arguing across rotations
   /// and app switches.

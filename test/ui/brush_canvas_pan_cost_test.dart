@@ -42,15 +42,16 @@ void main() {
 
   /// The panel, with both observation seams open:
   ///
-  ///  * `panelBuilds` counts the panel's own `build` runs — the underlay
-  ///    builder is a callback invoked from it, so its call count IS the
-  ///    rebuild count;
+  ///  * `underlayBuilds` counts the underlay's builds — at each build of
+  ///    the panel, and at each move of the view, which it is drawn through
+  ///    (a-view-change-rebuilds-the-whole-canvas-panel: a pan builds no
+  ///    panel);
   ///  * `painters` records the `activeSurfacePainter` handed down on each of
   ///    those builds, which is what the frame's picture view compares BY
   ///    IDENTITY (`FramePictureView._sameLive`).
   Future<void> pumpPanel(
     WidgetTester tester, {
-    required List<int> panelBuilds,
+    required List<int> underlayBuilds,
     required List<BitmapSurfacePainter?> painters,
     required ActiveStrokeOverlayModel overlay,
     int paper = ProjectBackground.defaultPaperArgb,
@@ -80,7 +81,7 @@ void main() {
             // round.) The panel owning its own viewport is what a pan looks
             // like between the host's rebuilds.
             viewportUnderlayBuilder: (context, viewport, activeSurfacePainter, _) {
-              panelBuilds[0] += 1;
+              underlayBuilds[0] += 1;
               painters.add(activeSurfacePainter);
               return const SizedBox.expand();
             },
@@ -134,11 +135,11 @@ void main() {
     final overlay = ActiveStrokeOverlayModel();
     addTearDown(overlay.dispose);
     theTreeGoesFirst(tester);
-    final panelBuilds = <int>[0];
+    final underlayBuilds = <int>[0];
     final painters = <BitmapSurfacePainter?>[];
     await pumpPanel(
       tester,
-      panelBuilds: panelBuilds,
+      underlayBuilds: underlayBuilds,
       painters: painters,
       overlay: overlay,
     );
@@ -147,7 +148,7 @@ void main() {
     expect(before, isNotNull, reason: 'the pill has a body to keep');
 
     final gesture = await startPan(tester);
-    final buildsAtStart = panelBuilds[0];
+    final buildsAtStart = underlayBuilds[0];
     for (var i = 1; i <= 8; i += 1) {
       await gesture.moveBy(const Offset(6, 4));
       await tester.pump();
@@ -156,7 +157,7 @@ void main() {
     // LIVENESS — a pan that never reached the panel would pass everything
     // below without proving anything.
     expect(
-      panelBuilds[0],
+      underlayBuilds[0],
       greaterThan(buildsAtStart),
       reason: 'the pan must actually have moved the viewport',
     );
@@ -193,11 +194,11 @@ void main() {
     final overlay = ActiveStrokeOverlayModel();
     addTearDown(overlay.dispose);
     theTreeGoesFirst(tester);
-    final panelBuilds = <int>[0];
+    final underlayBuilds = <int>[0];
     final painters = <BitmapSurfacePainter?>[];
     await pumpPanel(
       tester,
-      panelBuilds: panelBuilds,
+      underlayBuilds: underlayBuilds,
       painters: painters,
       overlay: overlay,
     );
@@ -226,7 +227,7 @@ void main() {
     // (the paper colour, F-114's lesson) builds it again.
     await pumpPanel(
       tester,
-      panelBuilds: panelBuilds,
+      underlayBuilds: underlayBuilds,
       painters: painters,
       overlay: overlay,
       paper: 0xFF102030,
@@ -245,7 +246,7 @@ void main() {
     final overlay = ActiveStrokeOverlayModel();
     addTearDown(overlay.dispose);
     theTreeGoesFirst(tester);
-    final panelBuilds = <int>[0];
+    final underlayBuilds = <int>[0];
     final painters = <BitmapSurfacePainter?>[];
     final first = ValueNotifier<CanvasViewport?>(null);
     final second = ValueNotifier<CanvasViewport?>(null);
@@ -256,7 +257,7 @@ void main() {
       int paper = ProjectBackground.defaultPaperArgb,
     }) => pumpPanel(
       tester,
-      panelBuilds: panelBuilds,
+      underlayBuilds: underlayBuilds,
       painters: painters,
       overlay: overlay,
       paper: paper,
@@ -289,8 +290,8 @@ void main() {
     expect(readout(), said);
   });
 
-  testWidgets('a panel rebuild hands the layer stack the SAME surface '
-      'painter', (tester) async {
+  testWidgets('a build of the underlay hands the layer stack the SAME '
+      'surface painter', (tester) async {
     // 🐛`_activeSurfacePainterFor` minted a fresh `BitmapSurfacePainter` on
     // every call, and the layer stack compared that field with
     // `!identical(...)`. So the comparison could never answer false: ANY
@@ -306,11 +307,11 @@ void main() {
     final overlay = ActiveStrokeOverlayModel();
     addTearDown(overlay.dispose);
     theTreeGoesFirst(tester);
-    final panelBuilds = <int>[0];
+    final underlayBuilds = <int>[0];
     final painters = <BitmapSurfacePainter?>[];
     await pumpPanel(
       tester,
-      panelBuilds: panelBuilds,
+      underlayBuilds: underlayBuilds,
       painters: painters,
       overlay: overlay,
     );
@@ -330,9 +331,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      panelBuilds[0],
+      underlayBuilds[0],
       greaterThan(1),
-      reason: 'the panel must have rebuilt for this to mean anything',
+      reason: 'the underlay must have been built again for this to mean '
+          'anything',
     );
     final distinct = <BitmapSurfacePainter>{};
     for (final painter in painters) {

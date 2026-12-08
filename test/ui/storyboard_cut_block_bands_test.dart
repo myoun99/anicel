@@ -23,6 +23,7 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_frame_range.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/ui/layout/device_grid.dart';
 import 'package:anicel/src/ui/panel_picture_paint.dart'
     show panelBandHeight, panelPartingWidth, panelStripBandOf;
 import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
@@ -107,7 +108,6 @@ Layer _dividedStoryboardLayer(
       Frame(
         id: FrameId('$cutId-$name'),
         duration: 1,
-        strokes: const [],
         name: named ? name : null,
       ),
   ],
@@ -801,11 +801,10 @@ void main() {
           Frame(
             id: const FrameId('cut-1-a'),
             duration: 1,
-            strokes: const [],
             name: 'LO',
           ),
-          Frame(id: const FrameId('cut-1-b'), duration: 1, strokes: const []),
-          Frame(id: const FrameId('cut-1-c'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('cut-1-b'), duration: 1),
+          Frame(id: const FrameId('cut-1-c'), duration: 1),
         ],
         timeline: {
           0: const TimelineExposure.drawing(FrameId('cut-1-a'), length: 4),
@@ -837,8 +836,8 @@ void main() {
         name: 'SB',
         kind: LayerKind.storyboard,
         frames: [
-          Frame(id: const FrameId('cut-1-a'), duration: 1, strokes: const []),
-          Frame(id: const FrameId('cut-1-b'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('cut-1-a'), duration: 1),
+          Frame(id: const FrameId('cut-1-b'), duration: 1),
         ],
         timeline: {
           // Panels are the cut's coverage projection — the last one runs to
@@ -1078,7 +1077,7 @@ void main() {
     ]) {
       await pumpAt(laneHeight);
       expect(asked, {
-        panelStripBandOf(laneHeight).height * 2,
+        panelStripBandOf(laneHeight, grid: const DeviceGrid(2)).height * 2,
       }, reason: 'a $laneHeight row, at twice the density');
     }
 

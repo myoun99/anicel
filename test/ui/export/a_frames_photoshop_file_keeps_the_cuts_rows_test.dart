@@ -96,7 +96,7 @@ void main() {
   }) => Layer(
     id: LayerId(id),
     name: id.toUpperCase(),
-    frames: [Frame(id: FrameId('$id-1'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('$id-1'), duration: 1)],
     timeline: {0: TimelineExposure.drawing(FrameId('$id-1'), length: 1)},
     folderId: folder == null ? null : LayerId(folder),
     opacity: opacity,

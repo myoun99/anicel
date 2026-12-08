@@ -645,7 +645,7 @@ class PropertyLaneEditCallbacks {
 /// nothing reads its side.
 Layer folderBandOf(Layer folder, Iterable<Layer> members) {
   final runs = folderAggregateRuns(members);
-  FrameId celAt(int start) => FrameId('band:${folder.id.value}:$start');
+  FrameId celAt(int start) => FrameId.band(folder: folder.id, start: start);
   final band = folder.copyWith(
     timeline: {
       for (final run in runs)

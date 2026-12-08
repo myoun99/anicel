@@ -16,6 +16,7 @@ import 'package:anicel/src/ui/brush/canvas_traces.dart';
 import 'package:anicel/src/ui/brush/cel_text_commands.dart';
 import 'package:anicel/src/ui/brush/confirm_verb.dart';
 import 'package:anicel/src/ui/brush/transform_tool_options.dart';
+import 'package:anicel/src/ui/canvas/selection_drag.dart' show TurningShape;
 import 'package:anicel/src/ui/session/canvas_adjust.dart';
 
 import '../../helpers/cel_text_hand.dart';
@@ -47,13 +48,29 @@ void main() {
   );
   final owner = Object();
 
+  /// A shape let go and waiting for its angle (I-190-Q5).
+  TurningShape aShapeLetGo() => TurningShape(
+    (
+      points: [
+        CanvasPoint(x: 0, y: 0),
+        CanvasPoint(x: 10, y: 0),
+        CanvasPoint(x: 10, y: 10),
+      ],
+      closed: true,
+    ),
+    hand: CanvasPoint(x: 10, y: 10),
+    carries: const [],
+  );
+
   var applied = 0;
+  var turnedLaid = 0;
   var reinputs = 0;
   var canApply = false;
   var sessionOpen = false;
 
   setUp(() {
     applied = 0;
+    turnedLaid = 0;
     landed = 0;
     reinputs = 0;
     canApply = false;
@@ -61,11 +78,12 @@ void main() {
     adjust.end();
     tool.value = BrushToolState.defaults.copyWith(tool: CanvasTool.brush);
     selection
-      ..abandonPolygon()
+      ..abandonTrace()
       ..bind(
         owner,
         hasSelection: () => false,
         deselect: () {},
+        drawTurned: (_) => turnedLaid += 1,
         closePolygon: () {
           selection.abandonPolygon();
           return true;
@@ -138,6 +156,35 @@ void main() {
     expect(selection.hasOpenPolygon, isFalse, reason: '닫혔다');
     expect(reinputs, 0, reason: '⛔재입력이 끼어들지 않는다');
     expect(applied, 0);
+  });
+
+  // 🗣️I-190-Q5: a shape let go and waiting for its angle is an open trace
+  // too, and what the user is looking at.
+  test('a shape waiting for its angle is laid first — and nothing else '
+      'happens', () {
+    selection.holdTurningShape(aShapeLetGo());
+    expect(verb.canConfirm, isTrue);
+    verb.confirm();
+    expect(turnedLaid, 1, reason: '놓였다');
+    expect(selection.turningShape, isNull);
+    expect(reinputs, 0, reason: '⛔재입력이 끼어들지 않는다');
+    expect(applied, 0);
+  });
+
+  test('a shape let go to wait for its angle is heard by the doors that '
+      'show 확정', () async {
+    // A channel tells on a microtask: what setUp had on its way is told
+    // before anything is listened for.
+    await Future<void>.delayed(Duration.zero);
+    var told = false;
+    void tell() => told = true;
+    verb.changes.addListener(tell);
+    addTearDown(() => verb.changes.removeListener(tell));
+
+    selection.holdTurningShape(aShapeLetGo());
+    await Future<void>.delayed(Duration.zero);
+
+    expect(told, isTrue);
   });
 
   test("a viewer's trace is heard by the doors that show 확정 (F-380)", () async {

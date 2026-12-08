@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart' show BuildContext, Listenable;
 
+import '../../models/app_frame_count_settings.dart';
 import '../../models/attached_mode.dart';
 import '../../models/attached_placement.dart';
 import '../../models/cut_id.dart';
@@ -13,6 +14,7 @@ import '../../models/timeline_coverage.dart' show coveringDrawingBlockAt;
 import '../../models/timeline_row_address.dart';
 import '../../models/track_projection_row.dart' show trackIdOfProjectionRow;
 import '../../models/track_id.dart';
+import '../../models/working_panel.dart';
 import '../../services/command.dart' show WorkAhead;
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';
@@ -114,6 +116,12 @@ abstract class ToolbarPanelContext {
   /// selection's blocks, else the block under this panel's cursor.
   bool get canMarkEvery;
   void markEvery(int every, InbetweenMark mark);
+
+  /// The marker button's press (I-186) — a marker in the colour its caret
+  /// picked ([AppFrameCountSettings.blockMarkerColor]) on the selection's
+  /// cells, else on the cell under this panel's cursor.
+  bool get canToggleMarker;
+  void toggleMarker();
 
   /// The 1/2/3/4/N comma press: the selection's blocks, else THE BLOCK
   /// UNDER THIS PANEL'S CURSOR — on the storyboard that is the standing
@@ -472,6 +480,12 @@ mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
   /// 상태)에서 복사 가능」. A text held by its box is the THING IN HAND, and
   /// is taken ahead of every rung of the ladder — Delete's order (R9-rest:
   /// 「the thing in hand first」), which the pill's copy and its key share.
+  ///
+  /// ⚖️Each verb switches over this ONE answer — a table per verb, not the
+  /// decision again (near-miss-copies-in-the-timeline-and-conte ⑥: `cutRun`
+  /// and `copyFrame` read 93% alike, 2026-12-04). The switches are
+  /// exhaustive, so a board added here is asked of every verb by the
+  /// compiler.
   _Board? get _boardTaken {
     if (session.textClipboard.canCopy) {
       return _Board.text;
@@ -878,6 +892,14 @@ class TimelineToolbarPanelContext
       session.layerMarks.markEvery(every, mark);
 
   @override
+  bool get canToggleMarker => session.layerMarks.canToggleMarkerAtCurrentFrame;
+
+  @override
+  void toggleMarker() => session.layerMarks.toggleMarkerAtCurrentFrame(
+    AppFrameCountSettings.settings.value.blockMarkerColor,
+  );
+
+  @override
   CommaTarget? get commaTarget =>
       session.storyboardCursor.timelineCommaTarget();
 
@@ -1054,7 +1076,7 @@ class StoryboardToolbarPanelContext
 
   @override
   bool get standsOnACut =>
-      !_bandClaimsThePress &&
+      !_selectionTakesThePressFromTheCursor &&
       session.storyboardCursor.storyboardCursorBlockOrNull()
           is StoryboardCursorCutBlock;
 
@@ -1259,6 +1281,12 @@ class StoryboardToolbarPanelContext
       _timelinesCells?.markEvery(every, mark);
 
   @override
+  bool get canToggleMarker => _timelinesCells?.canToggleMarker ?? false;
+
+  @override
+  void toggleMarker() => _timelinesCells?.toggleMarker();
+
+  @override
   CommaTarget? get commaTarget =>
       session.storyboardCursor.storyboardCommaTarget();
 
@@ -1451,7 +1479,7 @@ class StoryboardToolbarPanelContext
   /// band the four answered false outright.
   @override
   ClipboardPlace? get clipboardPlace => _timelinesCells != null
-      ? session.clipboard.timelinePlace
+      ? session.clipboard.timelinePlaceIn(WorkingPanel.storyboard)
       : session.clipboard.storyboardPlace;
 
   /// Delete's ladder, said of this panel: the cut selection (the session's
@@ -1500,7 +1528,7 @@ class StoryboardToolbarPanelContext
     // may delete — the same guard the strip's comma verb already states.
     // Without it a band the collector refuses fell through to the cursor
     // rung, where a TRACK-ROW cursor means "delete the cut".
-    if (_bandClaimsThePress) {
+    if (_selectionTakesThePressFromTheCursor) {
       return _noDelete;
     }
     // 🗣️H75 (유저 2026-11-27): 「그림교체라던가 잘라내기나 … 싱크나 프리나
@@ -1524,14 +1552,21 @@ class StoryboardToolbarPanelContext
         : _noDelete;
   }
 
-  /// A cell band, or one of this rail's own — or a LANE range.
+  /// Whether a selection takes the press from this rail's cursor (a cut's
+  /// delete, a cut stood on): a cell band, or one of this rail's own — or a
+  /// LANE range.
   ///
   /// ↩️F-87: the lane range was not among them. A range over an S row's lane
   /// stands the rail on that ROW, so with no key under it the press fell to
   /// the cursor and deleted the row's sound — the lane's layer answering for
   /// the lane, the bug the timeline's ladder closed on 09-16
   /// ([CellVerbs.canDeleteCellAtCurrentFrame]).
-  bool get _bandClaimsThePress =>
+  ///
+  /// ⛔Not [LaneVerbs.cellBandTakesThePressFromLanes], which asks whether a
+  /// band takes the press from the LANE verbs — a lane range is theirs.
+  /// The two answered to one name till 2026-12-04
+  /// (copies-caught-the-professional-way ①).
+  bool get _selectionTakesThePressFromTheCursor =>
       session.cells.cellSelectionClaimsSubject ||
       session.trackFrameRangeSelection.value != null ||
       session.laneRangeSelection.value != null;
@@ -1629,7 +1664,7 @@ class StoryboardToolbarPanelContext
     if (cellBand != null) {
       return cellBand.autoNameTargets;
     }
-    if (_bandClaimsThePress) {
+    if (_selectionTakesThePressFromTheCursor) {
       return null;
     }
     return switch (session.storyboardStandingRow) {

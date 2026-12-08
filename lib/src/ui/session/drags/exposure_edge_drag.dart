@@ -245,12 +245,12 @@ List<CutSyncCapture> cutSyncsOf(ProjectAccess project, Iterable<Layer> rows) {
 CutResize? cutsResizedFor({
   required ProjectAccess project,
   required List<CutSyncCapture> syncs,
-  required Iterable<Layer> afters,
+  required List<Layer> afters,
 }) {
   final durations = <CutId, int>{};
   final gaps = <CutId, int>{};
   for (final sync in syncs) {
-    final after = afters.where((row) => row.id == sync.layerId).firstOrNull;
+    final after = afters.byId(sync.layerId);
     final resize = after == null
         ? null
         : cutSyncResizeFor(project: project, sync: sync, afterRow: after);
@@ -984,9 +984,14 @@ bool commitKeepingTheCutOnItsRow({
 ///
 /// 🗣️F-352 (유저 2026-10-12): 「복붙할때 필요한 공간에 맞춰서 엔드라인
 /// 늘리는것도 같이하도록. 같이한다기보다 근본/구조적으로 그렇게 되도록」 —
-/// every splice the session makes commits by this: a paste, a cut, a
-/// duplicate, an unlink. ↩️They wrote the rows alone, and a conte block
-/// pasted from another cut stood past the end line, outside its cut.
+/// every splice the session makes that puts something in commits by this:
+/// a paste, a duplicate, an unlink. ↩️They wrote the rows alone, and a
+/// conte block pasted from another cut stood past the end line, outside
+/// its cut.
+///
+/// ⛔NOT the cut (H75 ❌, 검증 2026-12-04): its lift puts nothing back, and
+/// the hole it leaves is written as a delete's is (`FrameClipboard.cutAt`)
+/// — by this, the conte's first or last block cut drew the cut in.
 bool commitSpliceKeepingTheCutOnItsRow({
   required ProjectAccess project,
   required TimelineController controller,

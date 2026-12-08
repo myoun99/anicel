@@ -39,7 +39,7 @@ Layer _seLayer() => Layer(
   id: const LayerId('wave-se'),
   name: 'S1',
   kind: LayerKind.se,
-  frames: [Frame(id: const FrameId('wave-f'), duration: 12, strokes: const [])],
+  frames: [Frame(id: const FrameId('wave-f'), duration: 12)],
   timeline: {0: const TimelineExposure.drawing(FrameId('wave-f'), length: 12)},
   audioClips: [
     AudioClip(filePath: 'voice.wav', frameId: const FrameId('wave-f')),

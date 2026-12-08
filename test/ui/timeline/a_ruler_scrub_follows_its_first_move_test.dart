@@ -185,7 +185,9 @@ void main() {
       });
 
       testWidgets('🚨stylus: the edge pulls the frames on, the first moves '
-          'scrubbing on the way there', (tester) async {
+          'scrubbing on the way there — held still there, they hold', (
+        tester,
+      ) async {
         final session = await strip.pump(tester);
         final first = strip.cell(tester, 0);
         final pressed = strip.cell(tester, 2);
@@ -213,6 +215,19 @@ void main() {
           await gesture.moveBy(along(strip.axis, 2));
           await tester.pump(const Duration(milliseconds: 16));
         }
+        // 🗣️H104 ❌ (검증/서피스 2026-12-04): held still there, the frames
+        // flowed on till it let go — moves that go nowhere come on to a
+        // still hand.
+        final reached = startAlong(strip.axis, strip.cell(tester, 0));
+        for (var still = 0; still < 3; still += 1) {
+          await gesture.moveBy(Offset.zero);
+          await tester.pump(const Duration(milliseconds: 200));
+        }
+        expect(
+          startAlong(strip.axis, strip.cell(tester, 0)),
+          reached,
+          reason: 'a hand held still holds the frames still',
+        );
         await gesture.up();
         await tester.pumpAndSettle();
 

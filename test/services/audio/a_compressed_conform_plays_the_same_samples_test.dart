@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/framed_media_fixture.dart';
+import 'package:anicel/src/native/qa_cel_compressor.dart';
 import 'package:anicel/src/native/qa_media_span.dart';
 import 'package:anicel/src/services/audio/conform_pcm_codec.dart';
 import 'package:anicel/src/services/audio/conform_pcm_stream.dart';
@@ -59,61 +60,75 @@ void main() {
   /// framed reader has to cross correctly.
   int samplesPerBlock(int blockBytes) => blockBytes ~/ 4;
 
-  test('🚨a framed conform returns the SAME samples as the plain one', () {
-    final perBlock = samplesPerBlock(mediaBlockBytes);
-    // Two blocks and a bit, so there is a real boundary to cross.
-    final wav = rampWav(perBlock * 2 + 5000);
-    final framedBytes = framedEntryBytes(wav);
-    expect(
-      framedBytes,
-      isNotNull,
-      reason: 'fixture: a conform is PCM, which compresses',
-    );
-
-    final plainPath = '${directory.path}/take.1234abcd.wav';
-    final framedPath = '$plainPath$mediaFramedEntrySuffix';
-    File(plainPath).writeAsBytesSync(wav);
-    File(framedPath).writeAsBytesSync(framedBytes!);
-
-    final plain = ConformPcmStreamReader.open(plainPath)!;
-    final framed = ConformPcmStreamReader.open(framedPath)!;
-
-    expect(framed.channels, plain.channels);
-    expect(framed.sampleRate, plain.sampleRate);
-    expect(
-      framed.length,
-      plain.length,
-      reason: 'the header is read through the frames, not around them',
-    );
-
-    for (final at in <int>[
-      0,
-      1234,
-      perBlock - 100, // ends exactly on the boundary
-      perBlock - 50, // straddles it
-      perBlock, // starts on it
-      perBlock * 2 - 1, // straddles the second one
-      plain.length - 700, // the tail
-    ]) {
-      final want = plain.readWindow(at, 900);
-      final got = framed.readWindow(at, 900);
-      expect(got.startSample, want.startSample, reason: 'window start at $at');
+  // A conform is kept predicted (`conform_making`'s keep); one kept before
+  // that reads as it always did.
+  for (final pcm16Channels in [0, 2]) {
+    test('🚨a framed conform returns the SAME samples as the plain one — '
+        'pcm16 channels $pcm16Channels', () {
+      final perBlock = samplesPerBlock(mediaBlockBytes);
+      // Two blocks and a bit, so there is a real boundary to cross.
+      final wav = rampWav(perBlock * 2 + 5000);
+      final framedBytes = framedEntryBytes(wav, pcm16Channels: pcm16Channels);
       expect(
-        got.samples.length,
-        want.samples.length,
-        reason: 'window length at $at',
+        framedBytes,
+        isNotNull,
+        reason: 'fixture: a conform is PCM, which compresses',
       );
-      for (var index = 0; index < want.samples.length; index += 1) {
-        // ⛔Exact, not closeTo. Both sides read the same int16 and apply
-        // the same scale; anything but equality means one of them moved.
+      expect(
+        ByteData.sublistView(framedBytes!).getUint32(
+              MediaBlobHeader.prefixLength,
+              Endian.little,
+            ) >>
+            24,
+        QaCelCompressor.pcm16FilterOf(pcm16Channels),
+        reason: 'fixture: the first block is pressed the way it is named',
+      );
+
+      final plainPath = '${directory.path}/take.1234abcd.wav';
+      final framedPath = '$plainPath$mediaFramedEntrySuffix';
+      File(plainPath).writeAsBytesSync(wav);
+      File(framedPath).writeAsBytesSync(framedBytes);
+
+      final plain = ConformPcmStreamReader.open(plainPath)!;
+      final framed = ConformPcmStreamReader.open(framedPath)!;
+
+      expect(framed.channels, plain.channels);
+      expect(framed.sampleRate, plain.sampleRate);
+      expect(
+        framed.length,
+        plain.length,
+        reason: 'the header is read through the frames, not around them',
+      );
+
+      for (final at in <int>[
+        0,
+        1234,
+        perBlock - 100, // ends exactly on the boundary
+        perBlock - 50, // straddles it
+        perBlock, // starts on it
+        perBlock * 2 - 1, // straddles the second one
+        plain.length - 700, // the tail
+      ]) {
+        final want = plain.readWindow(at, 900);
+        final got = framed.readWindow(at, 900);
+        expect(got.startSample, want.startSample, reason: 'window start at $at');
         expect(
-          got.samples[index],
-          want.samples[index],
-          reason: 'sample $index of the window at $at diverged',
+          got.samples.length,
+          want.samples.length,
+          reason: 'window length at $at',
         );
+        for (var index = 0; index < want.samples.length; index += 1) {
+          // ⛔Exact, not closeTo. Both sides read the same int16 and apply
+          // the same scale; anything but equality means one of them moved.
+          expect(
+            got.samples[index],
+            want.samples[index],
+            reason: 'sample $index of the window at $at diverged',
+          );
+        }
       }
-    }
-  });
+    });
+  }
 
   test('a window still reads only the blocks it lands in', () {
     final perBlock = samplesPerBlock(mediaBlockBytes);

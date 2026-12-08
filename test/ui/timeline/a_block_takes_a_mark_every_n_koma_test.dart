@@ -59,7 +59,7 @@ void main() {
   const idD = LayerId('every-d');
 
   Frame cel(String id, int duration) =>
-      Frame(id: FrameId(id), duration: duration, strokes: const []);
+      Frame(id: FrameId(id), duration: duration);
 
   /// A: ONE block ten frames long — the user's `1---------`. B: a block of
   /// four, a block of six that holds, and the hold's ghost to the cut's

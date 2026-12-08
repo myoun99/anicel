@@ -60,7 +60,7 @@ void main() {
   const size = CanvasSize(width: 8, height: 8);
 
   Frame frame(String id, String name) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const [], name: name);
+      Frame(id: FrameId(id), duration: 1, name: name);
 
   /// [aShown] false: A hidden on the canvas.
   Cut cut(String id, String name, {bool aShown = true}) => Cut(

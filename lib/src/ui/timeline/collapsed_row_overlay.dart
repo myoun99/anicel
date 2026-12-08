@@ -9,6 +9,7 @@ import '../canvas/flip_hud_model.dart';
 import '../text/word_condensation.dart';
 import '../theme/app_theme.dart';
 import '../theme/text_on_ground.dart' show textOnColor;
+import 'head_ring.dart' show headRingLaid, paintHeadRing;
 import 'inbetween_mark_painter.dart';
 import 'layer_label_controls.dart' show layerKindIcon;
 import 'layer_rail_window.dart' show LayerRailExtent, LayerRailWindow;
@@ -848,6 +849,7 @@ class _CollapsedStripPainter extends CustomPainter
         run.label,
         kind: row.kind,
         unnamedMark: unnamedMark,
+        headMark: run.headMark,
       );
       final mark = head.mark;
       // The block's first cell as the law laid it (F-220).
@@ -855,7 +857,7 @@ class _CollapsedStripPainter extends CustomPainter
       if (mark != null) {
         _headMark(canvas, place, mark);
       } else if (head.word.isNotEmpty) {
-        _label(canvas, place, head.word);
+        _label(canvas, place, head.word, ring: head.ring);
       }
     }
 
@@ -901,6 +903,7 @@ class _CollapsedStripPainter extends CustomPainter
     _StripWordPlace place,
     String text, {
     Color? color,
+    InbetweenMark? ring,
   }) {
     final room = place.room;
     // Its letter gaps give way first, then it narrows (F-234-Q1).
@@ -919,15 +922,23 @@ class _CollapsedStripPainter extends CustomPainter
       ),
       room.width,
     );
-    final layout = timelineBlockWordLayout(set.glyph.size, (
+    final slot = (
       axis: Axis.horizontal,
       room: room,
       cellStart: room.left,
       cellExtent: math.min(place.firstCell, room.width),
       growth: TimelineBlockWordGrowth.towardBlockEnd,
-      acrossAlignment: 0,
-    ));
-    paintFittedText(canvas, set.glyph, layout.origin, layout.fit);
+      acrossAlignment: 0.0,
+    );
+    if (ring == null) {
+      final layout = timelineBlockWordLayout(set.glyph.size, slot);
+      paintFittedText(canvas, set.glyph, layout.origin, layout.fit);
+      return;
+    }
+    // In its drawing's head ring (I-185), the two laid as one word.
+    final laid = headRingLaid(ring, set.glyph.size, slot);
+    paintHeadRing(canvas, ring, laid.box, color ?? _headInk);
+    paintFittedText(canvas, set.glyph, laid.word, laid.fit);
   }
 
   /// The [mark] a block with no cel number wears where [_label] would lay

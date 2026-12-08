@@ -108,7 +108,6 @@ void main() {
                       Frame(
                         id: FrameId('r$r-$i'),
                         duration: 1,
-                        strokes: const [],
                         name: '${i + 1}',
                       ),
                   ],

@@ -58,7 +58,7 @@ Layer _row(LayerId id, {required int cels}) => Layer(
   name: id.value,
   frames: [
     for (var cel = 0; cel < cels; cel++)
-      Frame(id: FrameId('${id.value}-$cel'), duration: 1, strokes: const []),
+      Frame(id: FrameId('${id.value}-$cel'), duration: 1),
   ],
   timeline: {
     for (var cel = 0; cel < cels; cel++)

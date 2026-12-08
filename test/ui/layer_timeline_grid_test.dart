@@ -51,6 +51,7 @@ import 'package:anicel/src/ui/theme/app_scroll_behavior.dart';
 
 import '../helpers/named_finders.dart';
 import '../helpers/dots_at.dart';
+import '../helpers/cel_of.dart' show celNamed;
 
 /// Classic 48×52 geometry for this file's pixel oracles (the slim 24×28
 /// default is pinned in timeline_grid_metrics_test) — and the rail they
@@ -1662,7 +1663,8 @@ void main() {
           exposureStateForLayer: (_, frameIndex) => frameIndex == 45
               ? TimelineCellExposureState.drawingStart
               : TimelineCellExposureState.uncovered,
-          frameNameForLayer: (_, frameIndex) => frameIndex == 45 ? 'A45' : null,
+          celForLayer: (_, frameIndex) =>
+              celNamed(frameIndex == 45 ? 'A45' : null),
         ),
       );
 
@@ -1683,7 +1685,8 @@ void main() {
           exposureStateForLayer: (_, frameIndex) => frameIndex == 45
               ? TimelineCellExposureState.drawingStart
               : TimelineCellExposureState.uncovered,
-          frameNameForLayer: (_, frameIndex) => frameIndex == 45 ? 'A45' : null,
+          celForLayer: (_, frameIndex) =>
+              celNamed(frameIndex == 45 ? 'A45' : null),
         ),
       );
 
@@ -1700,7 +1703,8 @@ void main() {
           exposureStateForLayer: (_, frameIndex) => frameIndex == 45
               ? TimelineCellExposureState.drawingStart
               : TimelineCellExposureState.uncovered,
-          frameNameForLayer: (_, frameIndex) => frameIndex == 45 ? 'A45' : null,
+          celForLayer: (_, frameIndex) =>
+              celNamed(frameIndex == 45 ? 'A45' : null),
         ),
       );
       const cellKey = ValueKey<String>('timeline-cell-layer-1-45');
@@ -2219,10 +2223,11 @@ void main() {
       _grid(
         layers: _layersWith(layer2: {2: _block('layer-2', 1)}),
         exposureStateForLayer: exposureOf,
-        frameNameForLayer: (layer, frameIndex) =>
-            layer.id == const LayerId('layer-2') && frameIndex == 2
-            ? 'A1'
-            : null,
+        celForLayer: (layer, frameIndex) => celNamed(
+          layer.id == const LayerId('layer-2') && frameIndex == 2
+              ? 'A1'
+              : null,
+        ),
       ),
     );
 
@@ -2236,10 +2241,11 @@ void main() {
           },
         ),
         exposureStateForLayer: exposureOf,
-        frameNameForLayer: (layer, frameIndex) =>
-            layer.id == const LayerId('layer-2') && frameIndex == 2
-            ? 'A1'
-            : null,
+        celForLayer: (layer, frameIndex) => celNamed(
+          layer.id == const LayerId('layer-2') && frameIndex == 2
+              ? 'A1'
+              : null,
+        ),
       ),
     );
 
@@ -2295,10 +2301,11 @@ void main() {
             layer.id == const LayerId('layer-1') && frameIndex == 0
             ? TimelineCellExposureState.drawingStart
             : TimelineCellExposureState.uncovered,
-        frameNameForLayer: (layer, frameIndex) =>
-            layer.id == const LayerId('layer-1') && frameIndex == 0
-            ? 'A1'
-            : null,
+        celForLayer: (layer, frameIndex) => celNamed(
+          layer.id == const LayerId('layer-1') && frameIndex == 0
+              ? 'A1'
+              : null,
+        ),
       ),
     );
     expect(timelineCellModel(tester, 'layer-1', 0).glyph, 'A1');
@@ -2309,10 +2316,11 @@ void main() {
             layer.id == const LayerId('layer-1') && frameIndex == 0
             ? TimelineCellExposureState.markTwoHeld
             : TimelineCellExposureState.uncovered,
-        frameNameForLayer: (layer, frameIndex) =>
-            layer.id == const LayerId('layer-1') && frameIndex == 0
-            ? 'A1'
-            : null,
+        celForLayer: (layer, frameIndex) => celNamed(
+          layer.id == const LayerId('layer-1') && frameIndex == 0
+              ? 'A1'
+              : null,
+        ),
       ),
     );
     expect(timelineCellModel(tester, 'layer-1', 0).mark, InbetweenMark.two);
@@ -2611,7 +2619,7 @@ Widget _grid({
   ValueChanged<int>? onSelectFrame,
   ValueChanged<LayerId>? onToggleLayerVisibility,
   void Function(LayerId layerId, double opacity)? onLayerOpacityChanged,
-  String? Function(Layer layer, int frameIndex)? frameNameForLayer,
+  CelForLayer? celForLayer,
   TimelineRowDragHooks? rowDragHooks,
   void Function(List<TimelineDisplayRow> rows, int rowDelta)?
   onRowSelectionSpan,
@@ -2639,7 +2647,7 @@ Widget _grid({
             exposureStateForLayer:
                 exposureStateForLayer ??
                 (_, _) => TimelineCellExposureState.uncovered,
-            frameNameForLayer: frameNameForLayer,
+            celForLayer: celForLayer,
             onSelectLayer: onSelectLayer ?? (_) {},
             onSelectFrame: onSelectFrame ?? (_) {},
             onToggleLayerVisibility: onToggleLayerVisibility ?? (_) {},
@@ -2701,7 +2709,7 @@ Layer _layer({
     kind: kind,
     opacity: opacity,
     frames: [
-      Frame(id: FrameId('frame-$layerNumber'), duration: 1, strokes: const []),
+      Frame(id: FrameId('frame-$layerNumber'), duration: 1),
     ],
   );
 }

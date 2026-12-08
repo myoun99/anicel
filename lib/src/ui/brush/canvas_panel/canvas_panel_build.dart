@@ -48,11 +48,11 @@ class _PanelBuild {
     );
   }
 
-  // One VIEWPORT layout's state: assigned on every layout of the viewport
-  // (the LayoutBuilder may lay out more than once per build) and read by the
-  // gesture layer built in the same call — so `late`, not `late final`. The
-  // nullable ones are copied into locals where a null check must promote.
-  late Size _viewportSize;
+  // The deck's state: assigned whenever the deck is built ([_deckIn]) — at
+  // every layout of the viewport, which may lay out more than once per build
+  // — and read by the gesture layer built in the same call: so `late`, not
+  // `late final`. The nullable ones are copied into locals where a null
+  // check must promote.
   late Widget _canvasView;
   late Widget Function(BuildContext context, CanvasViewport viewport)?
   _overlayBuilder;
@@ -63,17 +63,34 @@ class _PanelBuild {
   late bool _selectionLayerActive;
   late CanvasSelectionRegion? _idleSelection;
 
-  /// The viewport for the room the shell gives it: the canvas view, the
-  /// gesture layer that owns every pointer on it, and the ants of an idle
-  /// selection while a painting tool is armed.
+  /// The viewport for the room the shell gives it: the room remembered
+  /// ([_CanvasPanelViewport.rememberEditorViewportSize] — the panel built
+  /// again after the frame it changed in), and the deck ([_deckIn]), built
+  /// again at every layout.
+  ///
+  /// ⚖️a-view-change-rebuilds-the-whole-canvas-panel (관제 12-05, the
+  /// card's law for reopening it: the rail's height measured on the Surface
+  /// before it lands): ONE deck per build — the room told in the layout to
+  /// what is drawn through the view, the bars after the frame — read heavier
+  /// there while a docked panel's height was dragged, RASTER p95 5.0 → 9.0
+  /// ms at the median of six pairs in turns (12-05 07:15; 11-20 the same
+  /// way), and this road 10.8 → 5.0 the hour after (07:57). That p95 falls
+  /// in two bands, ~4.5 and ~9–14 ms, whose shares move with the hour for
+  /// one build, so neither may be the code's; nothing a test VM or the main
+  /// PC sees tells them apart, and the Surface builds the panel in 1–3 ms
+  /// either way. So the room keeps the road measured harmless: only a write
+  /// of the view builds no panel ([_CanvasPanelViewport.moved]).
   Widget _viewport(BuildContext context, BoxConstraints viewportConstraints) {
-    _viewportSize = Size(
-      viewportConstraints.maxWidth,
-      viewportConstraints.maxHeight,
+    _state._viewportState.rememberEditorViewportSize(
+      Size(viewportConstraints.maxWidth, viewportConstraints.maxHeight),
     );
-    _state._viewportState.rememberEditorViewportSize(_viewportSize);
+    return _deckIn(context);
+  }
 
-    _canvasView = _state._buildViewportContent(context);
+  /// The canvas view, the gesture layer that owns every pointer on it, and
+  /// the ants of an idle selection while a painting tool is armed.
+  Widget _deckIn(BuildContext context) {
+    _canvasView = _throughTheView(_state._buildViewportContent);
     _overlayBuilder = _state.widget.viewportOverlayBuilder;
     _controlsBuilder = _state.widget.viewportControlsBuilder;
     _underlayBuilder = _state.widget.viewportUnderlayBuilder;
@@ -149,6 +166,15 @@ class _PanelBuild {
       ),
     ),
   );
+
+
+  /// What [build] gives for the view as it is, built again as it moves
+  /// ([_CanvasPanelViewport.moved]).
+  Widget _throughTheView(Widget Function(BuildContext context) build) =>
+      ListenableBuilder(
+        listenable: _state._viewportState.moved,
+        builder: (context, _) => build(context),
+      );
 
   /// What sits on the artwork — [_toolDeck], behind the view hold's gate
   /// (I-15 · I-88): while the 「이동」 or the
@@ -336,22 +362,24 @@ class _PanelBuild {
       children: [
         if (underlayBuilder != null)
           Positioned.fill(
-            child: underlayBuilder(
-              context,
-              _state._viewportState._viewport,
-              // ★ONE PLACE DECIDES WHETHER THERE IS A PAINTER, and
-              // it is the builder. This call site used to ask the VERB
-              // coordinator first — a second copy of the same decision,
-              // with the ROW question mixed in — so standing on a
-              // property lane never even asked, and the live row sat in
-              // the composite tree with nobody to paint it. 🗣️유저
-              // 2026-09-12: 「레이어에 서있을땐 그림 제대로 보이는데
-              // 트랜스폼에 서면 그림이 사라져」. The builder answers null
-              // by itself when there is nothing to paint.
-              _state._activeSurfacePainter(),
-              (
-                liveRow: _state._selectionFloat,
-                liftedRows: _state._rowsHeldBeside(),
+            child: _throughTheView(
+              (context) => underlayBuilder(
+                context,
+                _state._viewportState._viewport,
+                // ★ONE PLACE DECIDES WHETHER THERE IS A PAINTER, and
+                // it is the builder. This call site used to ask the VERB
+                // coordinator first — a second copy of the same decision,
+                // with the ROW question mixed in — so standing on a
+                // property lane never even asked, and the live row sat in
+                // the composite tree with nobody to paint it. 🗣️유저
+                // 2026-09-12: 「레이어에 서있을땐 그림 제대로 보이는데
+                // 트랜스폼에 서면 그림이 사라져」. The builder answers null
+                // by itself when there is nothing to paint.
+                _state._activeSurfacePainter(),
+                (
+                  liveRow: _state._selectionFloat,
+                  liftedRows: _state._rowsHeldBeside(),
+                ),
               ),
             ),
           ),
@@ -383,11 +411,12 @@ class _PanelBuild {
         // nothing is selected: the ants up are told the selection is gone
         // as they are told it came ([AntsOnceTold]).
         if (!_selectionLayerActive) _state._idleSelectionAnts(idleSelection),
-        // I-119: the line from the last stroke's ants. Always in the deck —
+        // The line from another start's ants — the last stroke's (I-119), a
+        // gradient's press (F-641). Always in the deck —
         // they draw nothing while there is no line — and keyed, so the
         // tool layers above coming and going never make them anew.
         Positioned.fill(
-          key: const ValueKey<String>('line-from-the-last-stroke-ants'),
+          key: const ValueKey<String>('line-from-another-start-ants'),
           child: _state._line.ants(),
         ),
       ],
@@ -400,39 +429,17 @@ class _PanelBuild {
   Widget _onThePicture(
     Widget Function(BuildContext context, CanvasViewport viewport) build,
   ) => ListenableBuilder(
-    listenable: _state._pictureUp,
+    listenable: _state._viewShownMoves,
     builder: (context, _) => build(context, _state._viewShown),
   );
 
   Widget _gestureLayer(BuildContext context) {
     final hud = _state.widget.flipHud;
-    final layer = CanvasViewportGestureLayer(
-      viewport: _state._viewportState._viewport,
-      onViewportChanged: _state._viewportState.setViewport,
-      hold: _state._viewportState._held,
-      rotationEnabled: _state.widget.allowViewRotation,
-      // I-88: the 「회전」 key turns about the middle the turn buttons use.
-      turnAnchor: () => _state._viewportState._viewportCenterAnchor,
-      oneFingerAction: _state.widget.oneFingerAction,
-      primaryPressPans: !_state.widget.runsTheSelectedTool,
-      flipHud: hud,
-      // PEN-7b: the control-mode touch slots — flip
-      // dispatches shell actions, brush size drives the
-      // tool state (both threaded from the workspace).
-      onInvokeAction: _state.widget.onInvokeAction,
-      onBrushSizeDragStart: _state.widget.onBrushSizeDragStart,
-      onBrushSizeDragUpdate: _state.widget.onBrushSizeDragUpdate,
-      onBrushSizeDragEnd: _state.widget.onBrushSizeDragEnd,
-      // Asked when an event arrives: a content stroke (a sheet or conte
-      // window's) used to rebuild this layer and the artwork under it
-      // through a listenable builder, and a canvas stroke the whole panel,
-      // for a value nothing here draws.
-      strokeActive: () =>
-          _state._strokeActive ||
-          _state._selectionDragActive ||
-          _state._textDragActive ||
-          (_contentStrokeActive?.value ?? false),
-      touchLocked: () => _state._modifierTouchDragActive,
+    final layer = ListenableBuilder(
+      // The view the layer works through moves under it; what it holds does
+      // not build for that ([_CanvasPanelViewport.moved]).
+      listenable: _state._viewportState.moved,
+      builder: (context, deck) => _gesturesOver(deck!),
       // Nothing drawn in the viewport (canvas, playback
       // frames, camera overlay) may paint outside the panel.
       child: ClipRect(
@@ -561,7 +568,7 @@ class _PanelBuild {
                 // it would be (F-114). ↩️An alpha-preview toggle
                 // swapped both for it, and went (F-146).
                 child: ListenableBuilder(
-                  listenable: _state._pictureUp,
+                  listenable: _state._viewShownMoves,
                   builder: (context, deck) => _StagePlanes(
                     backdropArgb: _state._stageBackdropArgb,
                     pasteboardArgb: _state._stagePasteboardArgb,
@@ -596,6 +603,41 @@ class _PanelBuild {
         layer,
         FlipHudOverlay(controller: hud),
       ],
+    );
+  }
+
+  /// The layer that owns pan and zoom, over [deck], working through the
+  /// view as it is.
+  Widget _gesturesOver(Widget deck) {
+    final hud = _state.widget.flipHud;
+    return CanvasViewportGestureLayer(
+      viewport: _state._viewportState._viewport,
+      onViewportChanged: _state._viewportState.setViewport,
+      hold: _state._viewportState._held,
+      rotationEnabled: _state.widget.allowViewRotation,
+      // I-88: the 「회전」 key turns about the middle the turn buttons use.
+      turnAnchor: () => _state._viewportState._viewportCenterAnchor,
+      oneFingerAction: _state.widget.oneFingerAction,
+      primaryPressPans: !_state.widget.runsTheSelectedTool,
+      flipHud: hud,
+      // PEN-7b: the control-mode touch slots — flip
+      // dispatches shell actions, brush size drives the
+      // tool state (both threaded from the workspace).
+      onInvokeAction: _state.widget.onInvokeAction,
+      onBrushSizeDragStart: _state.widget.onBrushSizeDragStart,
+      onBrushSizeDragUpdate: _state.widget.onBrushSizeDragUpdate,
+      onBrushSizeDragEnd: _state.widget.onBrushSizeDragEnd,
+      // Asked when an event arrives: a content stroke (a sheet or conte
+      // window's) used to rebuild this layer and the artwork under it
+      // through a listenable builder, and a canvas stroke the whole panel,
+      // for a value nothing here draws.
+      strokeActive: () =>
+          _state._strokeActive ||
+          _state._selectionDragActive ||
+          _state._textDragActive ||
+          (_contentStrokeActive?.value ?? false),
+      touchLocked: () => _state._modifierTouchDragActive,
+      child: deck,
     );
   }
 }

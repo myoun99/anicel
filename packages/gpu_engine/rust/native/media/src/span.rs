@@ -27,9 +27,18 @@
 //!   u32  blockBytes   uncompressed bytes per block
 //!   u64  totalLength  uncompressed length of the whole medium
 //!   u32  blockCount
-//!   u32  ×blockCount  compressed length of each block, in order
+//!   u32  ×blockCount  each block, in order: its compressed length in the
+//!                     low 24 bits, its filter in the high 8
 //!   then each block, a zstd frame
 //! ```
+//!
+//! A block's filter is 0 for a block as it is, else what
+//! `compress::pcm16` predicted it by — undone here once the block is
+//! decoded. 🗣️keep-every-save-light-and-every-file-small (2026-12-03,
+//! 「저장크기가 우선」): a conform's blocks a third smaller. ⛔The high
+//! byte was free, not taken: no block a writer of this format wrote came
+//! near 16 MiB compressed (its blocks are 512 KiB, 4 MiB before), so every
+//! entry written before reads as filter 0.
 //!
 //! all little-endian. ⚠️The reader's authority is the HEADER's block size,
 //! never a constant: entries written when the writer used 4MB still live in
@@ -91,8 +100,12 @@ struct Framed {
     block_bytes: i64,
     /// Where each block starts in the stored bytes, and where the last ends.
     starts: Vec<i64>,
+    /// Each block's filter (0: as it is).
+    filters: Vec<u8>,
     stored_block: Vec<u8>,
     block: Vec<u8>,
+    /// What undoing a filter works through — sized once, as [block] is.
+    scratch: Vec<u8>,
     block_index: Option<i64>,
     block_size: i64,
 }
@@ -197,10 +210,13 @@ impl Span {
             return None;
         }
         let mut starts = Vec::with_capacity(block_count as usize + 1);
+        let mut filters = Vec::with_capacity(block_count as usize);
         let mut at = header_length;
         let mut largest = 0;
         for block in 0..block_count as usize {
-            let length = i64::from(u32_at(&lengths, 4 * block));
+            let word = u32_at(&lengths, 4 * block);
+            let length = i64::from(word & 0x00FF_FFFF);
+            filters.push((word >> 24) as u8);
             starts.push(at);
             at += length;
             // A block that runs past the span is a torn entry, and reading
@@ -214,7 +230,10 @@ impl Span {
         self.size = total as i64;
         let (stored_block, block) =
             if block_count > 0 { (vec![0; largest as usize], vec![0; block_bytes as usize]) } else { (vec![], vec![]) };
-        Some(Framed { block_bytes, starts, stored_block, block, block_index: None, block_size: 0 })
+        // A scratch only for an entry that has a filter to undo — a movie
+        // read a window at a time pays nothing for this.
+        let scratch = if filters.iter().any(|&filter| filter != 0) { vec![0; block_bytes as usize] } else { vec![] };
+        Some(Framed { block_bytes, starts, filters, stored_block, block, scratch, block_index: None, block_size: 0 })
     }
 
     /// How many bytes the MEDIUM has — for a framed span, the decoded
@@ -249,6 +268,12 @@ impl Span {
         // ⛔A block that decodes to any other length is a broken file, not
         // a short one: the window it serves would be the wrong bytes.
         if compress::decompress(&mut framed.block, &framed.stored_block[..stored]) != Some(expected as usize) {
+            return false;
+        }
+        let filter = framed.filters[index as usize];
+        if filter != 0
+            && !compress::pcm16::restore(&mut framed.block[..expected as usize], &mut framed.scratch, filter)
+        {
             return false;
         }
         self.blocks_decoded += 1;

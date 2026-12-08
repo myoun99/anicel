@@ -65,6 +65,7 @@ final class HeardOnTheDevice {
   void arm({
     required int deviceRate,
     required int carriesFor,
+    int lapFrom = 0,
     int lapSamples = 0,
   }) {
     _deviceRate = deviceRate;
@@ -72,6 +73,7 @@ final class HeardOnTheDevice {
     _line.arm(
       deviceRate: deviceRate,
       carriesFor: carriesFor,
+      lapFrom: lapFrom,
       lapSamples: lapSamples,
     );
   }

@@ -1,11 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../models/block_move_ends.dart';
+import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/range_snap.dart' show StandingUnit;
 import '../../models/timeline_frame_range.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/track_frame_range.dart' show frameRangesOverlap;
+import 'block_move_end_lines.dart';
 import 'lane_graph_seats.dart' show laneBandStandsOn;
 import 'property_lane_model.dart';
 import 'timeline_cell_style.dart';
@@ -175,6 +178,7 @@ class TimelineCursorLayer extends StatelessWidget {
       if (standing != null) ?_standingWash(standing, frame, window),
       ?_playhead(frame, cursorVisible: cursorVisible),
       ?_selectedBand(window),
+      ..._blockMoveEnds(),
       if (standing != null && cursorVisible) _standingCell(standing, frame),
     ];
     return Stack(clipBehavior: Clip.none, children: children);
@@ -259,6 +263,43 @@ class TimelineCursorLayer extends StatelessWidget {
   }
 
   // ── the layers ────────────────────────────────────────────────────────
+
+  /// The lines a block move draws while it is carried (card a-block-drag-
+  /// draws-its-two-ends-down-the-frame-area): its two ends down the whole
+  /// frame area, and where a block meets its row's neighbour
+  /// ([blockMoveEnds]) — read off the rows as they stand and as the drag
+  /// lands them, inside the band that follows the landing. A lane's row is
+  /// its layer's again, and carries no blocks of its own.
+  List<Widget> _blockMoveEnds() {
+    final range = frameRangeSelection?.value;
+    final preview = dragPreview?.value;
+    if (range == null || preview == null) {
+      return const [];
+    }
+    List<BlockOnRow> blocksOf(TimelineDisplayRow row, Layer layer) =>
+        row.isLane ? const [] : blocksOnRow(layer);
+    final ends = blockMoveEnds(
+      before: [for (final row in rows) blocksOf(row, row.layer)],
+      landed: {
+        for (final (index, row) in rows.indexed)
+          if (range.coversRow(row.address))
+            index: blocksOf(
+              row,
+              timelineRowPreviewLayer(preview, row.layer) ?? row.layer,
+            ),
+      },
+      band: (start: range.startIndex, endExclusive: range.endIndexExclusive),
+    );
+    if (ends == null) {
+      return const [];
+    }
+    return blockMoveEndLines(ends, (
+      axis: axis,
+      alongOf: _frameX,
+      across: (start: 0, extent: crossAxisExtent),
+      acrossRow: (row) => _acrossOf(row, row),
+    ));
+  }
 
   /// Mounted only while the cursor is inside the built window (the widget's
   /// own out-of-range shrink is not enough — tests and semantics treat

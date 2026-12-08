@@ -48,7 +48,7 @@ void main() {
     );
   }
 
-  Frame frame(String id) => Frame(id: FrameId(id), duration: 1, strokes: []);
+  Frame frame(String id) => Frame(id: FrameId(id), duration: 1);
 
   test('a track\'s SE rows come back from its JSON — their blocks, cels '
       'and sounds with them', () {

@@ -38,7 +38,7 @@ void main() {
 
   test('a box keeping its ratio IS the square: its outline and its path', () {
     final drag = pressedAt100(CanvasShapeKind.rect)
-      ..update(p(200, 150), keepsRatio: true);
+      ..update(p(200, 150), drawnAs: const ShapeDrawnAs(keepsRatio: true));
 
     expect(placesOf(drag.shape()!.points), square);
     expect(placesOf(drag.path()!.points), square);
@@ -48,7 +48,7 @@ void main() {
   test('a line keeping its ratio is drawn — and SHOWN while it is dragged — '
       'along its way', () {
     final drag = pressedAt100(CanvasShapeKind.line)
-      ..update(p(220, 130), keepsRatio: true);
+      ..update(p(220, 130), drawnAs: const ShapeDrawnAs(keepsRatio: true));
 
     expect(placesOf(drag.path()!.points), [(100.0, 100.0), (220.0, 100.0)]);
     expect(
@@ -61,11 +61,11 @@ void main() {
   test('it is asked at every move: the ratio comes and goes under the '
       'hand', () {
     final drag = pressedAt100(CanvasShapeKind.rect)
-      ..update(p(200, 150), keepsRatio: true)
+      ..update(p(200, 150), drawnAs: const ShapeDrawnAs(keepsRatio: true))
       ..update(p(200, 150));
     expect(placesOf(drag.shape()!.points), asDragged);
 
-    drag.update(p(200, 150), keepsRatio: true);
+    drag.update(p(200, 150), drawnAs: const ShapeDrawnAs(keepsRatio: true));
     expect(placesOf(drag.shape()!.points), square);
   });
 
@@ -77,8 +77,8 @@ void main() {
 
   test('the lasso is the hand\'s own path, kept or not', () {
     final drag = pressedAt100(CanvasShapeKind.lasso)
-      ..update(p(130, 100), keepsRatio: true)
-      ..update(p(130, 140), keepsRatio: true);
+      ..update(p(130, 100), drawnAs: const ShapeDrawnAs(keepsRatio: true))
+      ..update(p(130, 140), drawnAs: const ShapeDrawnAs(keepsRatio: true));
 
     expect(placesOf(drag.openTrail), [
       (100.0, 100.0),

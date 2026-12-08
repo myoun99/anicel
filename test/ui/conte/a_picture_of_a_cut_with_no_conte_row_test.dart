@@ -75,7 +75,7 @@ void main() {
                 name: 'SB',
                 kind: LayerKind.storyboard,
                 frames: [
-                  Frame(id: const FrameId('sb-38-0'), duration: 1, strokes: const []),
+                  Frame(id: const FrameId('sb-38-0'), duration: 1),
                 ],
                 timeline: const {
                   0: TimelineExposure.drawing(FrameId('sb-38-0'), length: 10),
@@ -94,7 +94,7 @@ void main() {
                 id: const LayerId('anim-39'),
                 name: 'A',
                 frames: [
-                  Frame(id: const FrameId('anim-39-0'), duration: 1, strokes: const []),
+                  Frame(id: const FrameId('anim-39-0'), duration: 1),
                 ],
                 timeline: const {
                   0: TimelineExposure.drawing(FrameId('anim-39-0'), length: 10),

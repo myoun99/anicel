@@ -27,7 +27,7 @@ import '../canvas/canvas_layer_stack_view.dart';
 /// the cut it stacks (`brushFrameKeyForCut`), and two cuts may hold cels of
 /// one id — a duplicated cut — each at its own revision.
 final class FramePictureKey {
-  const FramePictureKey._({
+  FramePictureKey._({
     required this.cutId,
     required this.page,
     required this.signature,
@@ -67,14 +67,28 @@ final class FramePictureKey {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is FramePictureKey &&
+          // Hashed once (below): two different pictures part here.
+          other.hashCode == hashCode &&
           other.cutId == cutId &&
           other.page == page &&
           other.signature == signature &&
           identical(other.standingFor, standingFor);
 
+  /// Hashed once: a key never changes, and a walk looks each step's up in
+  /// its window, the store and the frames it has walked.
+  ///
+  /// 🔬Hashed at every asking, the key's hash — its page's record, its
+  /// cut's id — was 12% of the UI isolate's samples while the conte played
+  /// the Surface's 1500-cut test file, the budget's two walks asking it
+  /// some 6,000 steps a lay (2026-12-04, card conte-view-playback-costs-
+  /// three-times-the-cpu-on-a-1500-cut-file).
   @override
-  int get hashCode =>
-      Object.hash(cutId, page, signature, identityHashCode(standingFor));
+  late final int hashCode = Object.hash(
+    cutId,
+    page,
+    signature,
+    identityHashCode(standingFor),
+  );
 
   @override
   String toString() =>

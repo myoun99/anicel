@@ -139,7 +139,7 @@ void main() {
       }
     });
 
-    testWidgets('the shape tool lists the three shapes it draws and picks one '
+    testWidgets('the shape tool lists the four shapes it draws and picks one '
         'on tap', (tester) async {
       final pressed = <ToolPress>[];
       await tester.pumpWidget(
@@ -153,8 +153,8 @@ void main() {
       );
       expect(
         tester.widgetList<ListTile>(find.byType(ListTile)),
-        hasLength(3),
-        reason: 'a rectangle, an ellipse and a line',
+        hasLength(4),
+        reason: 'a rectangle, an ellipse, a regular polygon and a line',
       );
       await tester.tap(
         find.byKey(const ValueKey<String>('sub-tool-shape-line')),
@@ -278,8 +278,6 @@ void main() {
               tool: CanvasTool.fillShape,
             ),
             onChanged: (_) {},
-            fillOptions: const FloodFillOptions(),
-            onFillOptionsChanged: (_) {},
           ),
         ),
       );
@@ -322,15 +320,25 @@ void main() {
       );
     });
 
-    test('both fill tiles share one blend', () {
-      // 유저 확정: 채우기 툴 하나로 공유 — the bucket and the shapes are one
-      // tool wearing two ways of choosing an area.
+    test('each fill tile keeps its own blend', () {
+      // 🗣️I-190-Q8 (유저 2026-12-04): 「타일(서브도구)마다 전부 따로」.
+      // ↩️유저 확정 08-13 「채우기 툴 하나로 공유」 — the bucket and the
+      // shapes were one tool wearing two ways of choosing an area.
       final state = BrushToolState.defaults
           .copyWith(tool: CanvasTool.fillShape)
           .withActiveBlendMode(BrushBlendMode.behind);
+      expect(state.activeBlendMode, BrushBlendMode.behind);
       expect(
         state.copyWith(tool: CanvasTool.fill).activeBlendMode,
-        BrushBlendMode.behind,
+        BrushBlendMode.color,
+        reason: 'the bucket, fresh',
+      );
+      expect(
+        state
+            .withShapeKind(CanvasShapeKind.lasso, forTool: CanvasTool.fillShape)
+            .activeBlendMode,
+        BrushBlendMode.color,
+        reason: 'the lasso fill, fresh',
       );
     });
 
@@ -482,7 +490,7 @@ void main() {
       }
     });
 
-    test('TP1: opacity is remembered per tool, and the fills share one', () {
+    test('TP1: opacity is remembered per tool — and per fill tile', () {
       // 유저: "필 툴도 불투명도 설정하면 그거대로 채워지게. 그렇다고 거기서
       // 브러시툴로 바꾼다고해서 필 툴의 불투명도 남는다거나."
       final state = BrushToolState.defaults
@@ -506,8 +514,8 @@ void main() {
       );
       expect(
         state.copyWith(tool: CanvasTool.fillShape).activeOpacity,
-        0.8,
-        reason: 'both fill tiles are one tool — same law as their blend',
+        1.0,
+        reason: 'the shape fill keeps its own (I-190-Q8 — ↩️one for both)',
       );
       expect(
         state.opacity,
@@ -588,8 +596,6 @@ void main() {
           ToolSettingsPanel(
             state: BrushToolState.defaults.withShapeKind(shape, forTool: tool),
             onChanged: (_) {},
-            fillOptions: const FloodFillOptions(),
-            onFillOptionsChanged: (_) {},
             selectionCommands: channel,
             canvasTraces: CanvasTraces([channel]),
           ),
@@ -714,8 +720,6 @@ void main() {
           ToolSettingsPanel(
             state: BrushToolState.defaults.copyWith(tool: CanvasTool.select),
             onChanged: (_) {},
-            fillOptions: const FloodFillOptions(),
-            onFillOptionsChanged: (_) {},
             selectionCommands: commands,
             pasteboard: canvasSize?.pasteboardAt(PasteboardReach.whole),
           ),
@@ -928,8 +932,6 @@ void main() {
               key: ValueKey<String>('settings-$tool'),
               state: BrushToolState.defaults.copyWith(tool: tool),
               onChanged: (_) {},
-              fillOptions: const FloodFillOptions(),
-              onFillOptionsChanged: (_) {},
             ),
           ),
         );
@@ -943,9 +945,7 @@ void main() {
         app(
           ToolSettingsPanel(
             state: BrushToolState.defaults.copyWith(tool: CanvasTool.fill),
-            onChanged: (_) {},
-            fillOptions: const FloodFillOptions(),
-            onFillOptionsChanged: changes.add,
+            onChanged: (state) => changes.add(state.fillOptions),
           ),
         ),
       );
@@ -984,10 +984,9 @@ void main() {
               ToolSettingsPanel(
                 state: BrushToolState.defaults.copyWith(
                   tool: CanvasTool.fill,
+                  fillOptions: FloodFillOptions(gradient: gradient),
                 ),
-                onChanged: (_) {},
-                fillOptions: FloodFillOptions(gradient: gradient),
-                onFillOptionsChanged: changes.add,
+                onChanged: (state) => changes.add(state.fillOptions),
               ),
             ),
           );
@@ -1027,8 +1026,8 @@ void main() {
       expect(changes.last.tolerance, 32, reason: 'other knobs untouched');
     });
 
-    testWidgets('I-160: the shape fill has the same gradient — one setting '
-        'for both tiles (「올가미같은것도 올가미로 범위고르고 그 다음 드래그」)', (
+    testWidgets('I-160: the shape fill has the same gradient knobs, on its own '
+        'tile\'s setting (「올가미같은것도 올가미로 범위고르고 그 다음 드래그」)', (
       tester,
     ) async {
       final changes = <FloodFillOptions>[];
@@ -1038,10 +1037,9 @@ void main() {
           ToolSettingsPanel(
             state: BrushToolState.defaults.copyWith(
               tool: CanvasTool.fillShape,
+              fillOptions: const FloodFillOptions(gradient: on),
             ),
-            onChanged: (_) {},
-            fillOptions: const FloodFillOptions(gradient: on),
-            onFillOptionsChanged: changes.add,
+            onChanged: (state) => changes.add(state.fillOptions),
           ),
         ),
       );
@@ -1072,8 +1070,6 @@ void main() {
           ToolSettingsPanel(
             state: BrushToolState.defaults,
             onChanged: (_) {},
-            fillOptions: const FloodFillOptions(),
-            onFillOptionsChanged: (_) {},
           ),
         ),
       );

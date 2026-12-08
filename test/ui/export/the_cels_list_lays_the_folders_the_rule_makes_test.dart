@@ -50,7 +50,7 @@ void main() {
     id: LayerId(id),
     name: id.toUpperCase(),
     frames: [
-      Frame(id: FrameId('$id-f1'), duration: 1, strokes: const [], name: '1'),
+      Frame(id: FrameId('$id-f1'), duration: 1, name: '1'),
     ],
     mark: const LayerMark(process: LayerProcess.key),
     isVisible: true,

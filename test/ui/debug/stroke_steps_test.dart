@@ -173,6 +173,7 @@ void main() {
         armed: 900,
         dab: 400,
         held: 1600,
+        built: null,
         up: null,
         behind: 3,
         did: null,
@@ -188,6 +189,7 @@ void main() {
         armed: 900,
         dab: 400,
         held: 1600,
+        built: 5000,
         up: 5000,
         behind: 3,
         did: (wrote: (inPlace: 1, copied: 0, whole: 1), asked: anAsk(64)),
@@ -247,6 +249,12 @@ void main() {
       drawn.complete();
       await tester.idle();
       expect(StrokeSteps.firstStep?.up, 9000);
+      expect(
+        StrokeSteps.firstStep?.built,
+        500,
+        reason: 'its frame was built as it was painted — the pictures it '
+            'asked for drawn after',
+      );
       expect(StrokeSteps.firstUpMicros, [9000]);
     });
 
@@ -268,6 +276,7 @@ void main() {
         armed: 200,
         dab: 200,
         held: 0,
+        built: 2000,
         up: 2000,
         behind: null,
         did: (wrote: (inPlace: 0, copied: 0, whole: 0), asked: null),
@@ -315,13 +324,20 @@ void main() {
     now = 1000;
     StrokeSteps.landed(together: null);
     behind = 0;
-    expect(StrokeSteps.landing, (commit: 500, up: null, behind: 4, did: null));
+    expect(StrokeSteps.landing, (
+      commit: 500,
+      built: null,
+      up: null,
+      behind: 4,
+      did: null,
+    ));
     PictureWrites.wrote(PictureWrite.inPlace);
     ScreenAsked.shown(anAsk(32));
     now = 7000;
     await aFrame(tester);
     expect(StrokeSteps.landing, (
       commit: 500,
+      built: 6500,
       up: 6500,
       behind: 4,
       did: (wrote: (inPlace: 1, copied: 0, whole: 0), asked: anAsk(32)),

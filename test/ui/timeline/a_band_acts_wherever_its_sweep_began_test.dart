@@ -59,7 +59,6 @@ Layer _row(LayerId id, {required int at, required String name}) => Layer(
       id: FrameId('${id.value}-cel'),
       duration: 3,
       name: name,
-      strokes: const [],
     ),
   ],
   timeline: {

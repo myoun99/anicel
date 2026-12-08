@@ -62,10 +62,15 @@ void main() {
     session.dispose();
   });
 
+  /// Opens a document of [pages], the renders of [held] waiting for
+  /// [FakePdfDocument.releaseRender] from the first — ⚠️held before it
+  /// opens: a run that stands reads ahead (viewer-first-play-stalls-Q1), and
+  /// a page held after the open has landed already.
   Future<FakePdfDocument> open(
     WidgetTester tester, {
     required int pages,
     double? framesPerSecond,
+    Set<int> held = const {},
   }) async {
     opens += 1;
     await tester.pumpWidget(const SizedBox.shrink());
@@ -77,6 +82,7 @@ void main() {
       pageSizes: List<ui.Size>.filled(pages, const ui.Size(595, 842)),
       framesPerSecond: framesPerSecond,
     );
+    held.forEach(fake.holdRender);
     PdfRenderService.debugOpenerOverride = (_) async => fake;
     await tester.pumpWidget(
       MaterialApp(
@@ -129,11 +135,15 @@ void main() {
     // A document that shows ONE page at a time — a movie's frame. A book's
     // pages each draw at their own place (F-201), so no page there can
     // stand in for another.
-    final fake = await open(tester, pages: 3, framesPerSecond: 24);
+    final fake = await open(
+      tester,
+      pages: 3,
+      framesPerSecond: 24,
+      held: {1},
+    );
     final first = drawnImage(tester);
     expect(first, isNotNull, reason: 'fixture: page 0 landed');
 
-    fake.holdRender(1);
     await tester.tap(
       find.byKey(const ValueKey<String>('media-viewer-transport-step-forward')),
     );
@@ -159,11 +169,13 @@ void main() {
     // 24fps so a tick is 41ms — short enough that the pumps below cross
     // several of them, which is the point: the playhead must STILL be where
     // it was.
-    final fake = await open(tester, pages: 12, framesPerSecond: 24);
     // Everything past the first page is held, so the buffer cannot fill.
-    for (var page = 1; page < 12; page += 1) {
-      fake.holdRender(page);
-    }
+    final fake = await open(
+      tester,
+      pages: 12,
+      framesPerSecond: 24,
+      held: {for (var page = 1; page < 12; page += 1) page},
+    );
     await tester.tap(
       find.byKey(const ValueKey<String>('media-viewer-transport-play')),
     );
@@ -216,11 +228,13 @@ void main() {
 
     /// A run of twelve pages parked on the first, the rest not drawn.
     Future<FakePdfDocument> parked(WidgetTester tester) async {
-      final fake = await open(tester, pages: 12, framesPerSecond: 24);
+      final fake = await open(
+        tester,
+        pages: 12,
+        framesPerSecond: 24,
+        held: {for (var page = 1; page < 12; page += 1) page},
+      );
       expect(loading, findsNothing, reason: '⛔premise: page 0 landed');
-      for (var page = 1; page < 12; page += 1) {
-        fake.holdRender(page);
-      }
       await tester.tap(play);
       await tester.pump();
       for (var frame = 0; frame < 3; frame += 1) {
@@ -253,10 +267,12 @@ void main() {
 
   testWidgets('🚨ONE frame landing does not unpark it — it waits for the '
       'cushion', (tester) async {
-    final fake = await open(tester, pages: 12, framesPerSecond: 24);
-    for (var page = 1; page < 12; page += 1) {
-      fake.holdRender(page);
-    }
+    final fake = await open(
+      tester,
+      pages: 12,
+      framesPerSecond: 24,
+      held: {for (var page = 1; page < 12; page += 1) page},
+    );
     await tester.tap(
       find.byKey(const ValueKey<String>('media-viewer-transport-play')),
     );

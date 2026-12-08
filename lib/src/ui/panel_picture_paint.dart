@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 
 import '../core/contain_rect.dart';
+import 'layout/device_grid.dart';
 import 'theme/app_theme.dart' show AppColors;
 import 'timeline/axis_turn.dart'
     show endAcross, endAlong, rectAlong, startAcross, startAlong;
@@ -15,10 +16,25 @@ const double panelBandHeight = 13;
 
 /// The STRIP's slot across a block this [extent] across, block-local — what
 /// its two bands leave, where the pictures are drawn ([panelBandHeight]).
-({double top, double height}) panelStripBandOf(double extent) => (
-  top: panelBandHeight,
-  height: math.max(0.0, extent - panelBandHeight * 2),
-);
+/// Both blocks stand where their painter begins across, and that is on the
+/// grid: a cut block's row and a big row's paper alike.
+///
+/// 🚨Its two edges on [grid] ([DeviceGrid.nearest]), as a block's edges
+/// along its frames are ([panelSlotIn]). 🗣️F-639 ④ (유저 2026-12-03):
+/// 「썸네일이 블록의 위아래 띠보다 미묘하게 삐져나오는데 딱딱 안삐져나오게
+/// 근본/구조적으로 해결. 딱딱맞도록」 — a band 13px thick ends a quarter, a
+/// half or three quarters into a device pixel at 1.25, 1.5 and 1.75, and the
+/// picture drawn after it leaned that pixel its way: one device row of
+/// picture in each band (measured 12-03). So a band is as thick as the
+/// grid makes 13px, give or take a part of one device pixel.
+({double top, double height}) panelStripBandOf(
+  double extent, {
+  required DeviceGrid grid,
+}) {
+  final top = grid.nearest(panelBandHeight);
+  final bottom = grid.nearest(extent - panelBandHeight);
+  return (top: top, height: math.max(0.0, bottom - top));
+}
 
 /// How far a strip's matter — its plate and its pictures — stands in from
 /// each end of its block and from the start of each of its panels, the
@@ -48,16 +64,80 @@ const double panelPartingWidth = 1;
 /// block; the one panel of a frame block, which is the whole block (I-187),
 /// down an X-sheet's column as across a row (I-187-Q14). No room left is
 /// no extent.
+///
+/// 🚨Its two edges on [grid] ([DeviceGrid.nearest]), each read from the
+/// one number the parting beside it is read from ([panelPartingBefore],
+/// [panelPartingAtEnd]): a parting and the picture beside it, like two
+/// blocks that touch, meet on one device column, or the plate under them
+/// shows between them (cut-blocks-need-a-line-between-them, 12-03).
+/// ↩️The parting before a panel was the slot's start less a parting,
+/// rounded again, and the slot before it ended on its own frames' end:
+/// two roundings of one place, a device pixel apart at 1.5 — 101010
+/// between a picture and the next parting.
 Rect panelSlotIn(
   Rect strip,
   ({double from, double to}) span, {
   required Axis axis,
+  required DeviceGrid grid,
+}) => _stretchOf(
+  strip,
+  axis,
+  from: grid.nearest(_panelStartIn(strip, span, axis) + panelPartingWidth),
+  to: grid.nearest(math.min(span.to, _matterEndIn(strip, axis))),
+);
+
+/// The parting before the panel [span] lays in [strip] ([panelSlotIn]):
+/// from where the panel begins, where the slot before it ends, to where
+/// its own slot begins.
+Rect panelPartingBefore(
+  Rect strip,
+  ({double from, double to}) span, {
+  required Axis axis,
+  required DeviceGrid grid,
+}) {
+  final start = _panelStartIn(strip, span, axis);
+  return _stretchOf(
+    strip,
+    axis,
+    from: grid.nearest(start),
+    to: grid.nearest(start + panelPartingWidth),
+  );
+}
+
+/// The parting at [strip]'s far end: from where the last slot ends at the
+/// latest ([panelSlotIn]) to the strip's end.
+Rect panelPartingAtEnd(
+  Rect strip, {
+  required Axis axis,
+  required DeviceGrid grid,
+}) => _stretchOf(
+  strip,
+  axis,
+  from: grid.nearest(_matterEndIn(strip, axis)),
+  to: grid.nearest(endAlong(axis, strip)),
+);
+
+/// Where the panel [span] begins in [strip], along [axis].
+double _panelStartIn(
+  Rect strip,
+  ({double from, double to}) span,
+  Axis axis,
+) => math.max(span.from, startAlong(axis, strip));
+
+/// Where [strip]'s matter ends at the latest, along [axis]: a parting
+/// short of its end.
+double _matterEndIn(Rect strip, Axis axis) =>
+    endAlong(axis, strip) - panelPartingWidth;
+
+/// [strip]'s stretch [from] → [to] along [axis], all the way across it.
+Rect _stretchOf(
+  Rect strip,
+  Axis axis, {
+  required double from,
+  required double to,
 }) => rectAlong(
   axis,
-  along: (
-    from: math.max(span.from, startAlong(axis, strip)) + panelPartingWidth,
-    to: math.min(span.to, endAlong(axis, strip) - panelPartingWidth),
-  ),
+  along: (from: from, to: to),
   across: (from: startAcross(axis, strip), to: endAcross(axis, strip)),
 );
 
@@ -78,7 +158,8 @@ Rect panelPictureIn(Rect slot, ui.Image image) => containRect(
 /// A picture the panels' store holds, in its [slot] ([panelPictureIn]) —
 /// or, while it is still to come ([image] null), the wash the slot waits
 /// on: a conte panel's (`StoryboardCutBlocksPainter`) and a big row's cel
-/// (`RowPicture`, I-187), by this one draw.
+/// (`RowPicture`, I-187), by this one draw — a big row hands no picture
+/// still to come (`paintRowPicture`, F-639).
 ///
 /// A thumbnail owns its quality on its own paint
 /// (`layer_image_draw_contract_test`): smoothed, as a picture shown smaller

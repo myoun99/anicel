@@ -212,7 +212,7 @@ MediaSyncPlace _soundPlaceOf(
   String file,
   MediaSyncPreset placed,
 ) {
-  final frame = row.frames.firstWhere((frame) => frame.id == use.frameId);
+  final frame = row.frameById(use.frameId)!;
   return MediaSyncPlace(
     use: use,
     placed: placed,

@@ -13,6 +13,9 @@ final class Texture extends Opaque {}
 
 final class Pool extends Opaque {}
 
+/// A test's stand of the engine's thread (`gpu_engine_stand_hold`).
+final class Stand extends Opaque {}
+
 final class Planned extends Opaque {}
 
 final class MaskPlane extends Opaque {}
@@ -110,6 +113,9 @@ final class VerbSpec extends Struct {
   external int undo;
   @Uint64()
   external int count;
+  external Pointer<Uint32> lengths;
+  @Size()
+  external int runs;
 }
 
 /// `DabSpec` (rust/src/kernels/dab/abi.rs), field by field.
@@ -199,6 +205,9 @@ final class PluginMade extends Opaque {}
   symbol: 'gpu_engine_keep_shaders_in',
 )
 external void keepShadersIn(Pointer<Uint8> folder, int length);
+
+@Native<Void Function(Uint32)>(symbol: 'gpu_engine_compile_shaders_as')
+external void compileShadersAs(int model);
 
 @Native<Pointer<Engine> Function(Uint64)>(symbol: 'gpu_engine_open')
 external Pointer<Engine> engineOpen(int luid);
@@ -344,6 +353,11 @@ external bool doneWaited(
   Pointer<Uint64> into,
 );
 
+@Native<Bool Function(Pointer<Engine>, Uint64)>(
+  symbol: 'gpu_engine_done_within',
+)
+external bool doneWithin(Pointer<Engine> engine, int micros);
+
 @Native<Size Function(Pointer<Engine>, Uint64, Pointer<Uint8>, Size)>(
   symbol: 'gpu_engine_done_failure',
 )
@@ -360,10 +374,13 @@ external void engineLose(Pointer<Engine> engine, bool forMemory);
 @Native<Bool Function(Pointer<Engine>)>(symbol: 'gpu_engine_wait_late')
 external bool engineWaitLate(Pointer<Engine> engine);
 
-@Native<Void Function(Pointer<Engine>, Uint32)>(
-  symbol: 'gpu_engine_stand_still',
+@Native<Pointer<Stand> Function(Pointer<Engine>)>(
+  symbol: 'gpu_engine_stand_hold',
 )
-external void engineStandStill(Pointer<Engine> engine, int millis);
+external Pointer<Stand> engineStandHold(Pointer<Engine> engine);
+
+@Native<Bool Function(Pointer<Stand>)>(symbol: 'gpu_engine_stand_let')
+external bool engineStandLet(Pointer<Stand> stand);
 
 /// What Flutter tells of a texture's paints — submitted (0) or read (1)
 /// through a count —, by Anicel's Flutter, patch 0007

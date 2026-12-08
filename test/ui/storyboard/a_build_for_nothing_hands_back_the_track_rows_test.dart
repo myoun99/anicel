@@ -82,7 +82,6 @@ void main() {
         id: const FrameId('se-f'),
         duration: 12,
         name: dialogue,
-        strokes: const [],
       ),
     ],
     timeline: {0: const TimelineExposure.drawing(FrameId('se-f'), length: 12)},
@@ -96,7 +95,7 @@ void main() {
     id: LayerId('$cutId-sb'),
     name: 'SB',
     kind: LayerKind.storyboard,
-    frames: [Frame(id: FrameId('$cutId-a'), duration: 12, strokes: const [])],
+    frames: [Frame(id: FrameId('$cutId-a'), duration: 12)],
     timeline: {0: TimelineExposure.drawing(FrameId('$cutId-a'), length: 12)},
   );
 

@@ -6,8 +6,11 @@
 // (2026-09-03) worked the list from the top; the architecture ratchet
 // keeps the count from growing back. A run with no control flow and no
 // operators in it (an argument list, a field list) is a shape, not a law,
-// and is not counted — see [_carriesAnAlgorithm].
+// and is not counted — see [_carriesAnAlgorithm]. Near-miss copies, a body
+// pasted and then changed, are measured on the same bodies by
+// [nearCloneCandidates].
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:analyzer/dart/analysis/features.dart';
 import 'package:analyzer/dart/analysis/utilities.dart';
@@ -20,9 +23,14 @@ import 'app_sources.dart';
 
 /// One normalised token and where it sits in its file.
 class CloneToken {
-  CloneToken(this.norm, this.offset);
+  CloneToken(this.norm, this.offset, this.named);
   final String norm;
   final int offset;
+
+  /// The token with its NAME kept — an identifier as written, a literal
+  /// still folded — for the near-miss measure, where a body pasted and
+  /// tweaked keeps most of its names and two bodies of one shape do not.
+  final String named;
 }
 
 /// One function body: its owner (`Class.method` or a top-level name) and
@@ -83,7 +91,13 @@ class _Bodies extends RecursiveAstVisitor<void> {
     for (final t in allTokens) {
       if (t.offset < body.offset) continue;
       if (t.offset >= body.end) break;
-      toks.add(CloneToken(_norm(t), t.offset));
+      toks.add(
+        CloneToken(
+          _norm(t),
+          t.offset,
+          t.type == TokenType.IDENTIFIER ? t.lexeme : _norm(t),
+        ),
+      );
     }
     if (toks.length >= 8) {
       out.add(
@@ -253,4 +267,162 @@ bool _carriesAnAlgorithm(List<CloneToken> tokens, int start, int length) {
     }
   }
   return false;
+}
+
+/// Two bodies whose normalised token streams agree in [similarity] of the
+/// longer one — a near-miss copy (Type-3): the same algorithm with lines
+/// added, dropped or changed, which no shared run of [cloneCandidates]
+/// need be long enough to show.
+class NearClone {
+  NearClone(this.a, this.b, this.similarity);
+  final CloneBody a;
+  final CloneBody b;
+  final double similarity;
+
+  String describe() {
+    String where(CloneBody body) =>
+        '${body.file}:${body.lineAt(0)}-${body.lineAt(body.tokens.length - 1)}'
+        '  ${body.owner} '
+        '(${body.tokens.length} tokens)';
+    return '${(similarity * 100).round()}%\n    ${where(a)}\n    ${where(b)}';
+  }
+}
+
+/// The near-miss copies among [bodies] at least [minTokens] long: pairs
+/// whose longest common subsequence of tokens is at least [threshold] of
+/// the longer body (NiCad's measure, on this scan's tokens), most alike
+/// first. With [named] a token keeps its name ([CloneToken.named]); with
+/// [algorithmOnly] a body that carries no algorithm ([_carriesAnAlgorithm]
+/// over the whole of it) is not compared. The defaults are the reading
+/// `one_algorithm_one_place_test` holds its near-miss ceiling at — the
+/// tool and the gate one instrument.
+///
+/// Every pair cannot be compared — tens of thousands of bodies — so a pair
+/// is compared only when the bodies share a run of [shingle] tokens that
+/// no more than [commonRun] bodies carry (a run every body has, like
+/// `I . I ( I ) ;`, says nothing), and when the shorter is at least
+/// [threshold] of the longer, which the measure needs anyway.
+List<NearClone> nearCloneCandidates(
+  List<CloneBody> bodies, {
+  int minTokens = 40,
+  double threshold = 0.7,
+  int shingle = 6,
+  int commonRun = 40,
+  bool named = true,
+  bool algorithmOnly = true,
+}) {
+  final kept = [
+    for (final body in bodies)
+      if (body.tokens.length >= minTokens &&
+          (!algorithmOnly ||
+              _carriesAnAlgorithm(body.tokens, 0, body.tokens.length)))
+        body,
+  ];
+  final read = _TokenIds(named);
+  final streams = [for (final body in kept) read(body)];
+  final carriers = <int, List<int>>{};
+  for (var b = 0; b < kept.length; b++) {
+    for (final run in _runs(streams[b], shingle)) {
+      (carriers[run] ??= []).add(b);
+    }
+  }
+  final compared = <int>{};
+  final hits = <NearClone>[];
+  for (final bodiesWithRun in carriers.values) {
+    if (bodiesWithRun.length < 2 || bodiesWithRun.length > commonRun) {
+      continue;
+    }
+    for (var x = 0; x < bodiesWithRun.length; x++) {
+      for (var y = x + 1; y < bodiesWithRun.length; y++) {
+        final i = bodiesWithRun[x];
+        final j = bodiesWithRun[y];
+        if (!compared.add(i * kept.length + j)) continue;
+        final shorter = math.min(streams[i].length, streams[j].length);
+        final longer = math.max(streams[i].length, streams[j].length);
+        if (shorter < threshold * longer) continue;
+        final similarity =
+            _commonSubsequence(streams[i], streams[j]) / longer;
+        if (similarity >= threshold) {
+          hits.add(NearClone(kept[i], kept[j], similarity));
+        }
+      }
+    }
+  }
+  hits.sort((p, q) => q.similarity.compareTo(p.similarity));
+  return hits;
+}
+
+/// How alike the bodies owned by [ownerA] and [ownerB] are (the owner as
+/// [CloneBody.owner] names it, `Class.method` or a top-level name), as
+/// [nearCloneCandidates] measures, with their sizes — or what is missing.
+String nearCloneSimilarity(
+  List<CloneBody> bodies,
+  String ownerA,
+  String ownerB, {
+  bool named = true,
+}) {
+  CloneBody? find(String owner) {
+    for (final body in bodies) {
+      if (body.owner == owner) return body;
+    }
+    return null;
+  }
+
+  final a = find(ownerA);
+  final b = find(ownerB);
+  if (a == null || b == null) {
+    return 'not found: ${[if (a == null) ownerA, if (b == null) ownerB]}';
+  }
+  final read = _TokenIds(named);
+  final longer = math.max(a.tokens.length, b.tokens.length);
+  final similarity = _commonSubsequence(read(a), read(b)) / longer;
+  return '${(similarity * 100).round()}% '
+      '(${a.tokens.length} and ${b.tokens.length} tokens)';
+}
+
+/// A body's tokens as numbers, one number per distinct reading — the
+/// normalised token, or with [named] the token with its name kept.
+class _TokenIds {
+  _TokenIds(this.named);
+  final bool named;
+  final _ids = <String, int>{};
+
+  List<int> call(CloneBody body) => [
+    for (final token in body.tokens)
+      _ids.putIfAbsent(named ? token.named : token.norm, () => _ids.length),
+  ];
+}
+
+/// The distinct runs of [length] tokens in [stream], each as a 64-bit
+/// hash (`Object.hashAll` keeps 29 bits, and a run that collides with a
+/// common one would be dropped with it). A collision otherwise only puts
+/// a pair up for the exact measure.
+Set<int> _runs(List<int> stream, int length) {
+  final runs = <int>{};
+  for (var i = 0; i + length <= stream.length; i++) {
+    var hash = 0;
+    for (var k = i; k < i + length; k++) {
+      hash = hash * 1000003 + stream[k];
+    }
+    runs.add(hash);
+  }
+  return runs;
+}
+
+/// The length of the longest common subsequence of [a] and [b].
+int _commonSubsequence(List<int> a, List<int> b) {
+  var previous = List<int>.filled(b.length + 1, 0);
+  var current = List<int>.filled(b.length + 1, 0);
+  for (var i = 1; i <= a.length; i++) {
+    final token = a[i - 1];
+    for (var j = 1; j <= b.length; j++) {
+      current[j] = token == b[j - 1]
+          ? previous[j - 1] + 1
+          : math.max(previous[j], current[j - 1]);
+    }
+    final swap = previous;
+    previous = current;
+    current = swap;
+  }
+  return previous[b.length];
 }

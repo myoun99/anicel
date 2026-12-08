@@ -12,6 +12,7 @@ import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_exposure_state.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_marker.dart';
+import '../../helpers/cel_of.dart' show celNamed;
 
 /// 🚨★★★R27 — A DIRECTION ROW'S BLOCK IS ITS SPAN.
 ///
@@ -285,7 +286,7 @@ void main() {
             exposureState: TimelineCellExposureState.drawingStart,
             emptyRunStart: false,
             unnamedMark: defaultUnnamedDrawingMark,
-            frameName: name,
+            cel: celNamed(name),
           ),
           timelineCellWritesNothing,
           reason: 'name $name',
@@ -392,7 +393,7 @@ void main() {
       };
       expect(cels, hasLength(2), reason: 'a drawing each');
       for (final cel in cels) {
-        expect(opened.frameById(cel)?.strokes, isEmpty, reason: 'blank');
+        expect(opened.frameById(cel), isNotNull, reason: 'its own drawing');
       }
     });
   });

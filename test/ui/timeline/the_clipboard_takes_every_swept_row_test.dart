@@ -33,7 +33,7 @@ void main() {
     id: id,
     name: id.value,
     kind: LayerKind.animation,
-    frames: [Frame(id: FrameId(cel), duration: 3, strokes: const [])],
+    frames: [Frame(id: FrameId(cel), duration: 3)],
     timeline: {0: TimelineExposure.drawing(FrameId(cel), length: 3)},
   );
 

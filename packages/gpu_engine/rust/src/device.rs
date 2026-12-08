@@ -4,7 +4,7 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe, Location};
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
@@ -578,6 +578,17 @@ pub(crate) struct Queue {
     /// done asked in turn behind it waits for ([`Engine::done_then`]);
     /// none before the first.
     last: Arc<Mutex<Option<wgpu::SubmissionIndex>>>,
+    /// What the bodies handed over unwaited encoded and none has submitted
+    /// yet ([`Encoding`]) — submitted ahead of whatever is asked of the GPU
+    /// next ([`Queue::flush_open`]).
+    open: Arc<Mutex<Option<Open>>>,
+}
+
+/// An encoder the bodies handed over unwaited encode on one after another
+/// ([`Encoding`]), as made at the line whose body opened it.
+struct Open {
+    encoder: wgpu::CommandEncoder,
+    by: &'static Location<'static>,
 }
 
 impl Queue {
@@ -615,13 +626,19 @@ impl Queue {
         };
         #[cfg(test)]
         let thread = self.thread.number;
-        let last = self.last.clone();
+        let (last, open) = (self.last.clone(), self.open.clone());
         let _ = self.thread.run(move || {
             // The tests' shared device waits here while a test's own is up
             // (`testing::a_device_of_its_own`) — on the engine's thread,
             // where no caller waits for it with that turn in hand.
             #[cfg(test)]
             let _turn = crate::testing::submitting(thread);
+            // What the bodies before it in turn left encoded goes first,
+            // in the same submit ([`Encoding`]).
+            let buffers = match open.lock().unwrap_or_else(PoisonError::into_inner).take() {
+                Some(Open { encoder, .. }) => std::iter::once(encoder.finish()).chain(buffers).collect(),
+                None => buffers,
+            };
             let (buffers, stamps) = match &clocked {
                 Some((clock, _, device)) => clock.around(device, buffers),
                 None => (buffers, None),
@@ -641,9 +658,42 @@ impl Queue {
         self.last.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
+    /// Submits what the bodies handed over unwaited left encoded
+    /// ([`Encoding`]), if anything: what is asked of the GPU after this —
+    /// a write of the queue's, a map, a wait — comes after it.
+    /// ⛔Taken in turn on the engine's thread, never on its caller's: the
+    /// bodies there go on meanwhile, and one that left its parts open after
+    /// this was asked would have them submitted ahead of these.
+    pub(crate) fn flush_open(&self) {
+        if !self.thread.is_here() {
+            let queue = self.clone();
+            let _ = self.thread.run(move || queue.flush_open());
+            return;
+        }
+        let open = self.open.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some(Open { encoder, by }) = open {
+            self.submit_by(by, [encoder.finish()]);
+        }
+    }
+
+    /// ⚠️A write of the queue's runs at the head of the next submit, ahead
+    /// of all it holds: what the bodies before it left encoded goes first
+    /// ([`Self::flush_open`]) — and no body holds an encoder of theirs as
+    /// it writes ([`SHARED_HELD`]), which would take its parts past it.
     pub(crate) fn write_buffer(&self, buffer: &wgpu::Buffer, offset: wgpu::BufferAddress, data: &[u8]) {
         entered();
+        self.ahead_of_the_open();
         self.queue.write_buffer(buffer, offset, data);
+    }
+
+    /// What a write of the queue's asks first ([`Self::write_buffer`]).
+    fn ahead_of_the_open(&self) {
+        debug_assert_eq!(
+            SHARED_HELD.with(Cell::get),
+            0,
+            "a write of the queue's while a body holds the bodies' encoder: it would run ahead of what they encoded",
+        );
+        self.flush_open();
     }
 
     pub(crate) fn write_texture(
@@ -654,6 +704,7 @@ impl Queue {
         size: wgpu::Extent3d,
     ) {
         entered();
+        self.ahead_of_the_open();
         self.queue.write_texture(texture, data, layout, size);
     }
 
@@ -686,10 +737,41 @@ impl Queue {
 /// ahead of what was encoded before it. And it is a body's: one that
 /// outlived the body would hold the spares it let go of
 /// (`composite/spares.rs`) for a body after it to take and write first.
+///
+/// 🚨…AND THE BODIES HANDED OVER UNWAITED SHARE ONE (card push-every-hot-
+/// path-to-the-gpus-limit, 2026-12-03): a stroke's step hands four such
+/// bodies over — its pile, its landing, the screen's compose and its show
+/// — and 🔬their finishes and submits were some 45% of what the four took
+/// of the engine's thread (S5_BA cut 352, 메인 PC 테스트 VM, the GPU's clock
+/// off: a submit 0.28 ms, a finish 0.16). Such a body never stands aside
+/// for a compile ([`EngineThread::stands_aside`]), so they run one after
+/// another on one thread in the order they were handed, and each encodes
+/// on what the one before left open ([`Queue::open`]) — submitted once no
+/// such body is handed behind it ([`Engine::posted`]), or ahead of
+/// whatever asks the GPU some other way first ([`Queue::flush_open`]: a
+/// submit takes it at its head, a write, a map and a wait submit it
+/// before). The order the GPU sees is the order they were handed, as it
+/// was. The spares are no less safe for it: a body after takes one let go
+/// and writes it on the same encoder, after the parts that read it —
+/// ⛔except by a write of the queue's, which runs at a submit's head: no
+/// body writes so while it holds the shared encoder ([`SHARED_HELD`]).
+/// Not while the engine is timed: its submits are stamped each by where
+/// it was made ([`Took`]), and what it times would not be what runs
+/// untimed. 🔬Shared, a step took 0.35 ms less of the thread, 3.68 →
+/// 3.33 ms (the same scene, strokes 2 and 3 of three, two runs each way
+/// of one build sharing under the clock by a switch — 12-03): less than
+/// the 0.9 the per-call figures promised, as the pile still submits at
+/// its own write of the queue's and a submit's cost grows with what it
+/// carries — what goes is its fixed part.
 pub(crate) struct Encoding<'a> {
     engine: &'a Engine,
     by: &'static Location<'static>,
     encoder: Option<wgpu::CommandEncoder>,
+    /// Whether it encodes on the bodies' shared encoder ([`Queue::open`]).
+    shared: bool,
+    /// Whether the encoder it holds came holding what bodies before it
+    /// encoded.
+    joined: bool,
 }
 
 impl<'a> Encoding<'a> {
@@ -703,23 +785,43 @@ impl<'a> Encoding<'a> {
     /// body to the engine's thread, past which `#[track_caller]` carries
     /// no caller (`Composite::walk`).
     pub(crate) fn by(engine: &'a Engine, by: &'static Location<'static>) -> Self {
-        Self { engine, by, encoder: None }
+        let shared = POSTED.get() && !engine.thread.took.timed();
+        Self { engine, by, encoder: None, shared, joined: false }
     }
 
     /// The encoder the next part encodes on.
     pub(crate) fn encoder(&mut self) -> &mut wgpu::CommandEncoder {
-        let engine = self.engine;
+        let (engine, shared, joined) = (self.engine, self.shared, &mut self.joined);
         self.encoder.get_or_insert_with(|| {
             HOLDING.with(|holding| holding.set(holding.get() + 1));
+            if shared {
+                SHARED_HELD.with(|held| held.set(held.get() + 1));
+                if let Some(open) = engine.queue.open.lock().unwrap_or_else(PoisonError::into_inner).take() {
+                    *joined = true;
+                    return open.encoder;
+                }
+            }
             engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default())
         })
     }
 
     /// Submits what is encoded so far, if anything: what is asked of the
-    /// GPU after this runs after it.
+    /// GPU after this runs after it — on the bodies' shared encoder, left
+    /// to the next of them, or to what asks the GPU first
+    /// ([`Queue::flush_open`]).
     pub(crate) fn submit(&mut self) {
-        if let Some(encoder) = self.let_go() {
-            self.engine.queue.submit_by(self.by, [encoder.finish()]);
+        let Some(encoder) = self.let_go() else {
+            return;
+        };
+        let mut open = self.engine.queue.open.lock().unwrap_or_else(PoisonError::into_inner);
+        match (self.shared, open.is_none()) {
+            (true, true) => *open = Some(Open { encoder, by: self.by }),
+            // Left by another as this one held its own — no body does:
+            // what it left goes ahead of this one, in one submit.
+            (true, false) | (false, _) => {
+                drop(open);
+                self.engine.queue.submit_by(self.by, [encoder.finish()]);
+            }
         }
     }
 
@@ -727,6 +829,9 @@ impl<'a> Encoding<'a> {
     fn let_go(&mut self) -> Option<wgpu::CommandEncoder> {
         let encoder = self.encoder.take()?;
         HOLDING.with(|holding| holding.set(holding.get() - 1));
+        if self.shared {
+            SHARED_HELD.with(|held| held.set(held.get() - 1));
+        }
         Some(encoder)
     }
 }
@@ -735,9 +840,22 @@ impl Drop for Encoding<'_> {
     fn drop(&mut self) {
         // A panic's unwinding submits nothing more: what was encoded is
         // let go of, as a part that panicked before submitting was.
-        match std::thread::panicking() {
-            true => drop(self.let_go()),
-            false => self.submit(),
+        // ⏳(브러시/렌더링 2026-12-03) …but what the bodies before it
+        // encoded on the shared encoder it came holding is theirs, each
+        // through: left open for the next submit, this body's parts with
+        // it — a pass is ended as it is dropped — and nothing entered in
+        // the driver while unwinding.
+        match (std::thread::panicking(), self.joined) {
+            (true, false) => drop(self.let_go()),
+            (true, true) => {
+                if let Some(encoder) = self.let_go() {
+                    let mut open = self.engine.queue.open.lock().unwrap_or_else(PoisonError::into_inner);
+                    if open.is_none() {
+                        *open = Some(Open { encoder, by: self.by });
+                    }
+                }
+            }
+            (false, _) => self.submit(),
         }
     }
 }
@@ -746,6 +864,10 @@ thread_local! {
     /// The encodings on this thread holding parts not yet submitted
     /// ([`Encoding`]): a submit made past one would run ahead of them.
     static HOLDING: Cell<u32> = const { Cell::new(0) };
+    /// The encodings on this thread holding the bodies' shared encoder
+    /// ([`Encoding`]): a write of the queue's made now would run ahead of
+    /// what the bodies before encoded on it ([`Queue::write_buffer`]).
+    static SHARED_HELD: Cell<u32> = const { Cell::new(0) };
 }
 
 /// That no encoding on this thread holds parts a submit made now would run
@@ -917,6 +1039,7 @@ impl Engine {
                         submits: Arc::default(),
                         device: device.clone(),
                         last: Arc::default(),
+                        open: Arc::default(),
                     },
                     thread,
                     polls,
@@ -1114,7 +1237,14 @@ impl Engine {
     pub(crate) fn posted(&self, body: impl FnOnce() -> Option<()> + Send + 'static) {
         let (caller, refused) = (std::thread::current().id(), self.posted_refused.clone());
         let counted = POSTED_HERE.with(Arc::clone);
+        let (queue, behind, handed) = (self.queue.clone(), self.thread.bodies_behind.clone(), !self.thread.is_here());
+        if handed {
+            behind.fetch_add(1, Ordering::AcqRel);
+        }
         self.thread.posts(move || {
+            if handed {
+                behind.fetch_sub(1, Ordering::AcqRel);
+            }
             let (waited, built) = (WAITED_HERE.get(), built_here());
             let worked = catch_unwind(AssertUnwindSafe(body));
             counted.add(WAITED_HERE.get() - waited, built_here() - built);
@@ -1125,6 +1255,12 @@ impl Engine {
                     refused.note(caller, "it panicked".to_owned());
                     resume_unwind(panic);
                 }
+            }
+            // No such body handed behind it, and none holding an encoder
+            // here — a body this one is a part of: what they left encoded
+            // goes now ([`Encoding`]).
+            if behind.load(Ordering::Acquire) == 0 && HOLDING.with(Cell::get) == 0 {
+                queue.flush_open();
             }
         });
     }
@@ -1407,6 +1543,7 @@ impl Engine {
     /// Maps `buffer` — one the CPU maps — for reading, once the GPU is done
     /// with all that was submitted.
     pub(crate) fn map(&self, buffer: &wgpu::Buffer) -> Option<()> {
+        self.queue.flush_open();
         let mapping = asked_to_map(buffer);
         self.wait()?;
         answered(&mapping)
@@ -1420,6 +1557,7 @@ impl Engine {
         buffer: wgpu::Buffer,
         then: impl FnOnce(Result<wgpu::Buffer, String>) + Send + 'static,
     ) {
+        self.queue.flush_open();
         let mapping = asked_to_map(&buffer);
         let mapped = move |done: Result<(), String>| {
             then(done.and_then(|()| {
@@ -1507,7 +1645,9 @@ impl Engine {
             Some(why) => told.tell(Err(format!("a body handed over unwaited failed: {why}"))),
             None => {
                 let _ = polled.set((asked.elapsed(), Instant::now()));
-                // What was submitted by now, in turn — and nothing after.
+                // What was submitted by now, in turn — and nothing after:
+                // what the bodies before it left encoded among it.
+                queue.flush_open();
                 let till = queue.submitted_last();
                 told.once_polled(&tells, Poll::asked_till(&polls, &device, till), limit);
             }
@@ -2297,6 +2437,10 @@ pub(crate) struct EngineThread {
     /// steps too ([`Self::steps`]): a body here waits on the GPU through
     /// the thread for polls, on a compile through the compiling threads.
     beside: Vec<Arc<(Mutex<Turns>, Condvar)>>,
+    /// The bodies handed here unwaited and not yet begun ([`Engine::posted`]):
+    /// where none is, the one ending submits what they left encoded
+    /// ([`Queue::flush_open`]).
+    bodies_behind: Arc<AtomicUsize>,
 }
 
 /// The turns at an [`EngineThread`]'s jobs — as many as the threads it was
@@ -2464,10 +2608,12 @@ impl Turns {
 /// thread in a submit 9–21 s; a crate run whole that a heavy machine made
 /// twice as long, 652 red of 1,303 behind the 30 s limit, and the same
 /// alone 0 (브러시/렌더링's landing gate). ⛔Not in the app: it opens one
-/// device (`openAppGpuEngine`) and no such turn.
+/// device (`openAppGpuEngine`) and no such turn. And a test of a body
+/// begun holds its own engine's so till its body says it began
+/// (`testing::holding_its_bodies`).
 #[cfg(test)]
 fn held_for_a_test(by: u64) -> bool {
-    crate::testing::held_for_its_own_device(by)
+    crate::testing::held_for_its_own_device(by) || crate::testing::holds_its_bodies(by)
 }
 #[cfg(not(test))]
 fn held_for_a_test(_by: u64) -> bool {
@@ -2508,6 +2654,7 @@ impl EngineThread {
             took: Arc::default(),
             refusals: Refusals::default(),
             beside: Vec::new(),
+            bodies_behind: Arc::default(),
         };
         for _ in 0..count {
             if let Err(error) = started.works(Turn::Held) {
@@ -3259,8 +3406,8 @@ pub struct BlocksReport {
 /// 1.2 GB past what the app's census counted of its own (GL mtrack
 /// 1208–1490 MB against 277–413 MB, 2026-12-01 03:3x): this names the
 /// engine's share of that, which nothing said.
-/// ⚠️Not all the engine holds: a pool's page on Windows is committed apart
-/// from the allocator (kernels/pool `committed_buffer`).
+/// ⚠️Not all the engine holds: a pool's page is made apart from the
+/// allocator wherever it is one of wgpu's blocks (`platform::buffer_apart`).
 ///
 /// # Safety
 /// `engine` is live and `report` is writable.
@@ -3268,6 +3415,11 @@ pub struct BlocksReport {
 pub unsafe extern "C" fn gpu_engine_blocks(engine: *const Engine, report: *mut BlocksReport) {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
+    // What the ask before read, taken BEFORE this ask's read is handed on:
+    // read after, it raced the engine's thread, which — idle — had it
+    // done first, and a first ask said the blocks (12-03, the debug
+    // window's pin red then green in one run).
+    let said = *engine.blocks.said();
     let (kept, its) = (engine.blocks.clone(), Sent(engine.clone()));
     engine.posted(move || {
         let engine = its.taken();
@@ -3281,7 +3433,6 @@ pub unsafe extern "C" fn gpu_engine_blocks(engine: *const Engine, report: *mut B
         }
         Some(())
     });
-    let said = *engine.blocks.said();
     // SAFETY: see the function's contract.
     unsafe { report.write(said) };
 }
@@ -3476,6 +3627,32 @@ pub unsafe extern "C" fn gpu_engine_done_waited(engine: *const Engine, wait: u64
     true
 }
 
+/// Whether the GPU finished, within `micros` microseconds, all that was
+/// submitted before this ask, as [`Engine::done_then`] tells it — the caller
+/// waiting that long and no longer, outside the driver: a thread of the
+/// engine's polls ([`Engine::done_waited`]). Past it, false; the wait goes
+/// on for no one. Counted as a wait of this thread's
+/// ([`gpu_engine_waits_here`]).
+///
+/// 🗣️a-block-edge-hover-jumps-its-pictures-near-the-cursor-Q3 (유저
+/// 2026-12-04, 「(가) 상한까지만 기다린다」): the timeline grid's screen
+/// waits for its frame this long in the frame that asked for it, and puts
+/// it up there where the GPU finished.
+///
+/// # Safety
+/// `engine` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_done_within(engine: *const Engine, micros: u64) -> bool {
+    // SAFETY: see the function's contract.
+    let engine = unsafe { &*engine };
+    WAITED_HERE.with(|waited| waited.set(waited.get() + 1));
+    let (tell, told) = mpsc::sync_channel(1);
+    engine.done_waited(WAIT_LIMIT, move |done| {
+        let _ = tell.send(done.is_ok());
+    });
+    told.recv_timeout(Duration::from_micros(micros)).unwrap_or(false)
+}
+
 /// What `engine`'s compiler made since it opened ([`Compiles`]) into
 /// `into` — six words: pipelines made, the microseconds they took in all,
 /// the longest of them, compiles under way now, composite passes run on the
@@ -3576,21 +3753,65 @@ pub unsafe extern "C" fn gpu_engine_wait_late(engine: *const Engine) -> bool {
     engine.on_thread(|| engine.refusals.past(Duration::ZERO).is_some())
 }
 
-/// Test seam: `engine`'s thread stands still for `millis` ms in its turn,
-/// its caller waiting for none of it ([`Engine::posted`]) — what a test
-/// does meanwhile meets a body handed over behind it before it has run
-/// (`gpu_engine_pool_store`'s tiles, held till their copy reads them).
+/// What [`gpu_engine_stand_hold`] hands back: the word its stand waits for.
+pub struct Stand(mpsc::Sender<()>);
+
+impl Stand {
+    /// A stand, and the body that stands it — no longer than `limit` —
+    /// for an engine's thread to be handed ([`Engine::posted`]).
+    fn within(limit: Duration) -> (Self, impl FnOnce() -> Option<()> + Send + 'static) {
+        let (word, waits) = mpsc::channel::<()>();
+        let stands = move || {
+            let _ = waits.recv_timeout(limit);
+            Some(())
+        };
+        (Self(word), stands)
+    }
+}
+
+/// How long a stand nobody lets go stands ([`gpu_engine_stand_hold`]):
+/// far past what an ask that waits for no turn takes on a full machine,
+/// and inside a test's own timeout — so a test whose ask did wait for the
+/// thread fails by its stand's word instead of hanging.
+const STAND_LIMIT: Duration = Duration::from_secs(10);
+
+/// Test seam: `engine`'s thread stands still in its turn till the
+/// [`Stand`] handed back is let go ([`gpu_engine_stand_let`]) — or for
+/// [`STAND_LIMIT`] —, its caller waiting for none of it
+/// ([`Engine::posted`]): what a test does meanwhile meets a body handed
+/// over behind it before it has run (`gpu_engine_pool_store`'s tiles,
+/// held till their copy reads them).
+///
+/// ↩️It stood still for so many ms till 2026-12-04, and a test judged by
+/// the wall's clock what it met meanwhile: on a machine five lands filled
+/// at once, a test held up past them met the body already run (card
+/// two-engine-timing-tests-fail-when-the-machine-is-busy — told_tests'
+/// 「not told while the thread stands」 told, 12-04 12:14). Held by the
+/// test's word, what it asks meets the body unrun however late it asks.
 ///
 /// # Safety
 /// `engine` is live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_stand_still(engine: *const Engine, millis: u32) {
+pub unsafe extern "C" fn gpu_engine_stand_hold(engine: *const Engine) -> *mut Stand {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
-    engine.posted(move || {
-        std::thread::sleep(Duration::from_millis(u64::from(millis)));
-        Some(())
-    });
+    let (stand, stands) = Stand::within(STAND_LIMIT);
+    engine.posted(stands);
+    hands_bytes(stand)
+}
+
+/// Lets `stand` go, and answers whether it still stood: false once it
+/// stood its limit out, or was never stood — what its test asked meanwhile
+/// waited for the thread. A stand let go before its turn came stands for
+/// nothing.
+///
+/// # Safety
+/// `stand` came from [`gpu_engine_stand_hold`], and is let go of once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_stand_let(stand: *mut Stand) -> bool {
+    // SAFETY: see the function's contract.
+    let stand = unsafe { taken_bytes(stand) };
+    stand.0.send(()).is_ok()
 }
 
 /// Test seam: `engine` keeps none of its kernels ([`Kernels`]), as a launch
@@ -3706,6 +3927,122 @@ mod tests {
             holding.submit();
             engine.queue.submit([]);
         }
+    }
+
+    // The bodies handed over unwaited one after another encode on one
+    // encoder and go in one submit ([`Encoding`]) — and a write of the
+    // queue's in one of them goes after what those before it left
+    // encoded, as it did when each submitted its own.
+    #[test]
+    fn bodies_handed_over_unwaited_share_one_submit_and_a_write_in_one_goes_after_what_was_left() {
+        use super::{Encoding, Sent};
+        // A device of its own: no other test submits between its counts.
+        let turn = a_device_of_its_own();
+        let engine = &turn.engine();
+        let made = |label| {
+            engine.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size: 8,
+                usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        };
+        let (source, first, second, third) = (made("source"), made("first"), made("second"), made("third"));
+        engine.queue.write_buffer(&source, 0, &[1, 2, 3, 4, 5, 6, 7, 8]);
+        done_here(engine).expect("the GPU done");
+        let submitted = || engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
+        // Behind a body that holds the thread till all are handed over:
+        // each is handed with the next behind it, as a step's are.
+        let held = |engine: &Engine| {
+            let (go, wait) = std::sync::mpsc::channel::<()>();
+            engine.posted(move || wait.recv().ok());
+            go
+        };
+        let copy = |engine: &Engine, from: &wgpu::Buffer, to: &wgpu::Buffer| {
+            let (its, from, to) = (Sent(engine.clone()), from.clone(), to.clone());
+            engine.posted(move || {
+                let engine = its.taken();
+                Encoding::new(&engine).encoder().copy_buffer_to_buffer(&from, 0, &to, 0, 8);
+                Some(())
+            });
+        };
+        let before = submitted();
+        let go = held(engine);
+        copy(engine, &source, &first);
+        copy(engine, &first, &second);
+        copy(engine, &second, &third);
+        go.send(()).expect("the hold waits");
+        // Submitted by the last of them, with nobody asking: a step's show
+        // waits on no ask after it.
+        let asked_by = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while submitted() == before && std::time::Instant::now() < asked_by {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_ne!(submitted(), before, "what the last body left went with nobody asking");
+        done_here(engine).expect("the GPU done");
+        assert_eq!(submitted() - before, 1, "three bodies, one submit");
+        assert_eq!(engine.read_buffer(&third).expect("a read"), [1, 2, 3, 4, 5, 6, 7, 8], "each read the one before");
+
+        // A body that writes what the body before it copies from.
+        let go = held(engine);
+        copy(engine, &source, &first);
+        let (its, source_now, into) = (Sent(engine.clone()), source.clone(), second.clone());
+        engine.posted(move || {
+            let engine = its.taken();
+            engine.queue.write_buffer(&source_now, 0, &[9; 8]);
+            Encoding::new(&engine).encoder().copy_buffer_to_buffer(&source_now, 0, &into, 0, 8);
+            Some(())
+        });
+        go.send(()).expect("the hold waits");
+        assert_eq!(engine.read_buffer(&first).expect("a read"), [1, 2, 3, 4, 5, 6, 7, 8], "copied before the write");
+        assert_eq!(engine.read_buffer(&second).expect("a read"), [9; 8], "copied after it");
+    }
+
+    // What the bodies left on their encoder goes ahead of every other ask
+    // of the GPU ([`Encoding`]): a submit, a write of the queue's, a map and
+    // a wait for the GPU, each asked with something left, find it done
+    // before what they asked for.
+    #[test]
+    fn every_other_ask_of_the_gpu_goes_after_what_the_bodies_left() {
+        use super::{Location, Open, PoisonError};
+        let turn = a_device_of_its_own();
+        let engine = &turn.engine();
+        let made = |label, usage| {
+            engine.device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: 8, usage, mapped_at_creation: false })
+        };
+        let copies = wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST;
+        let source = made("source", copies);
+        engine.queue.write_buffer(&source, 0, &[1, 2, 3, 4, 5, 6, 7, 8]);
+        done_here(engine).expect("the GPU done");
+        let left = |into: &wgpu::Buffer| {
+            let mut encoder = engine.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            encoder.copy_buffer_to_buffer(&source, 0, into, 0, 8);
+            let open = Some(Open { encoder, by: Location::caller() });
+            *engine.queue.open.lock().unwrap_or_else(PoisonError::into_inner) = open;
+        };
+
+        let first = made("first", copies);
+        left(&first);
+        assert_eq!(engine.read_buffer(&first).expect("a read"), [1, 2, 3, 4, 5, 6, 7, 8], "a submit after it");
+
+        let second = made("second", copies);
+        left(&second);
+        engine.queue.write_buffer(&source, 0, &[9; 8]);
+        done_here(engine).expect("the GPU done");
+        assert_eq!(engine.read_buffer(&second).expect("a read"), [1, 2, 3, 4, 5, 6, 7, 8], "a write after it");
+
+        let mapped = made("mapped", wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
+        left(&mapped);
+        engine.map(&mapped).expect("mapped");
+        let read = mapped.get_mapped_range(..).expect("its bytes").to_vec();
+        mapped.unmap();
+        assert_eq!(read, [9; 8], "a map after it");
+
+        let submitted = || engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
+        let (third, before) = (made("third", copies), submitted());
+        left(&third);
+        done_here(engine).expect("the GPU done");
+        assert_eq!(submitted() - before, 1, "a wait for the GPU submits it");
     }
 
     #[test]
@@ -3899,7 +4236,7 @@ mod tests {
     // card the-galaxy-tab-canvas-went-slow-on-build-1095: 「FINISH 넷으로」).
     #[test]
     fn how_a_wait_went_is_kept_for_its_caller_to_take_once() {
-        use super::{gpu_engine_done_then, gpu_engine_done_waited, gpu_engine_stand_still};
+        use super::{gpu_engine_done_then, gpu_engine_done_waited, gpu_engine_stand_hold, gpu_engine_stand_let};
         use std::sync::{Mutex, PoisonError};
         use std::time::{Duration, Instant};
         static TOLD: Mutex<Vec<(u64, bool)>> = Mutex::new(Vec::new());
@@ -3912,11 +4249,14 @@ mod tests {
         let (stood, in_the_driver) = (Duration::from_millis(300), Duration::from_millis(600));
         let buffer = engine.readback(4);
         // SAFETY: `engine` is live.
-        unsafe { gpu_engine_stand_still(engine, stood.as_millis() as u32) };
+        let stand = unsafe { gpu_engine_stand_hold(engine) };
         buffer.map_async(wgpu::MapMode::Read, .., move |_| std::thread::sleep(in_the_driver));
         let wait = 0x5eed_0001;
         // SAFETY: `engine` is live; `then` any thread may call.
         unsafe { gpu_engine_done_then(engine, then, wait) };
+        std::thread::sleep(stood);
+        // SAFETY: `stand` is let go of once.
+        assert!(unsafe { gpu_engine_stand_let(stand) }, "⛔premise: the wait stood behind the stand");
         let deadline = Instant::now() + IN_TIME;
         while told(wait).is_none() {
             assert!(Instant::now() < deadline, "the wait was never told");
@@ -3931,6 +4271,33 @@ mod tests {
         assert!(polled >= in_the_driver - Duration::from_millis(50), "its poll stood in the driver: {polled:?}");
         // SAFETY: as above.
         assert!(!unsafe { gpu_engine_done_waited(engine, wait, into.as_mut_ptr()) }, "taken, kept no more");
+    }
+
+    // 🚨A wait within a bound (H121-Q3, 유저 2026-12-04): its caller stays
+    // that long and no longer — false past it, behind a body that stands in
+    // turn longer, and true once the GPU is through, well inside it.
+    #[test]
+    fn a_wait_within_a_bound_stays_that_long_and_no_longer() {
+        use super::{gpu_engine_done_within, gpu_engine_stand_hold, gpu_engine_stand_let};
+        use std::time::{Duration, Instant};
+        let turn = a_device_of_its_own();
+        let engine = &turn.engine();
+        let bound = Duration::from_millis(40);
+        // SAFETY: `engine` is live.
+        let stand = unsafe { gpu_engine_stand_hold(engine) };
+        let asked = Instant::now();
+        // SAFETY: as above.
+        let finished = unsafe { gpu_engine_done_within(engine, bound.as_micros() as u64) };
+        let stayed = asked.elapsed();
+        assert!(!finished, "the body before it stood longer than the bound");
+        assert!(stayed >= bound, "it stayed the bound out: {stayed:?}");
+        // SAFETY: `stand` is let go of once.
+        assert!(unsafe { gpu_engine_stand_let(stand) }, "and no longer: it came back while the body stood");
+        let deadline = Instant::now() + IN_TIME;
+        // SAFETY: as above.
+        while !unsafe { gpu_engine_done_within(engine, bound.as_micros() as u64) } {
+            assert!(Instant::now() < deadline, "the GPU was never through");
+        }
     }
 
     // 🚨A wait no caller stays for is told at its limit that the GPU did
@@ -4144,20 +4511,20 @@ mod tests {
     fn a_body_not_begun_within_the_limit_is_taken_back_and_the_engine_is_gone() {
         use std::sync::Arc;
         use std::sync::atomic::{AtomicBool, Ordering};
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
         let turn = a_device_of_its_own();
         let engine = turn.engine();
         // SAFETY: the engine is live.
-        unsafe { super::gpu_engine_stand_still(&engine, 1_500) };
+        let stand = unsafe { super::gpu_engine_stand_hold(&engine) };
         let (ran, runs) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
-        let started = Instant::now();
 
         let answered = engine.thread.run_lent_within(Duration::from_millis(200), || {
             runs.store(true, Ordering::SeqCst);
             7i32
         });
 
-        assert!(started.elapsed() < Duration::from_millis(1_000), "waited {:?}", started.elapsed());
+        // SAFETY: `stand` is let go of once.
+        assert!(unsafe { super::gpu_engine_stand_let(stand) }, "it waited for the thread");
         assert_eq!(answered, -1, "the verb's failure");
         assert!(last_error().starts_with("the graphics device is gone: it took no step within"), "{}", last_error());
         assert!(engine.gone(), "taken for gone");
@@ -4168,9 +4535,6 @@ mod tests {
         assert!(!runs.load(Ordering::SeqCst), "the body taken back ran");
     }
 
-    // 🚨A body begun is waited for however long it takes, past the limit:
-    // what it borrows is its caller's. ⏳Q2's second step leaves such a body
-    // behind on its thread, once it owns what it is handed.
     // 🚨A body behind bodies that run and end is waited for, however long
     // they take in all: a thread at work is not one lost. ↩️Counted from
     // its hand-over (2026-11-25, never landed), it was taken back here, and
@@ -4227,16 +4591,63 @@ mod tests {
         assert!(engine.thread.steps() > polled, "a pages job");
     }
 
+    // 🚨A stand says whether it still stood when it was let go: a wait for
+    // the thread asked meanwhile finds it run out — what every test of a
+    // body that waits for no turn reads by (`gpu_engine_stand_hold`).
     #[test]
-    fn a_body_begun_is_waited_for_past_the_limit() {
+    fn a_stand_let_go_says_whether_it_still_stood() {
+        use super::{Stand, gpu_engine_stand_let, hands_bytes};
         use std::time::Duration;
         let turn = a_device_of_its_own();
         let engine = turn.engine();
-        let answered = engine.thread.run_lent_within(Duration::from_millis(100), || {
-            std::thread::sleep(Duration::from_millis(400));
+        let (stood, stands) = Stand::within(Duration::from_secs(10));
+        engine.posted(stands);
+        // SAFETY: handed out here, and let go of once.
+        assert!(unsafe { gpu_engine_stand_let(hands_bytes(stood)) }, "let go while it stood");
+        let (ran_out, stands) = Stand::within(Duration::from_millis(100));
+        engine.posted(stands);
+        // A wait for the thread: behind the stand till it ran out.
+        engine.on_thread(|| ());
+        // SAFETY: as above.
+        assert!(!unsafe { gpu_engine_stand_let(hands_bytes(ran_out)) }, "it ran out under a wait for the thread");
+    }
+
+    // 🚨A body begun is waited for however long it takes, past the limit:
+    // what it borrows is its caller's. ⏳Q2's second step leaves such a body
+    // behind on its thread, once it owns what it is handed.
+    #[test]
+    fn a_body_begun_is_waited_for_past_the_limit() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+        let turn = a_device_of_its_own();
+        let engine = turn.engine();
+        let limit = Duration::from_millis(100);
+        // Held till the body says it began — it is the begun one's wait
+        // that is asked here — and let go before it goes on. The thread
+        // stands past the limit first, taking no step: unheld, the body
+        // would be taken back before it began.
+        let held = crate::testing::holding_its_bodies(engine.thread.number);
+        let (stand, stands) = super::Stand::within(Duration::from_secs(10));
+        engine.posted(stands);
+        let ((began, begun), (let_go, lets_go)) = (mpsc::channel::<()>(), mpsc::channel::<()>());
+        let letting = std::thread::spawn(move || {
+            std::thread::sleep(limit * 3);
+            let _ = stand.0.send(());
+            let _ = begun.recv();
+            drop(held);
+            let _ = let_go.send(());
+        });
+        let answered = engine.thread.run_lent_within(limit, || {
+            let _ = began.send(());
+            let _ = lets_go.recv();
+            // Past the limit, no step taken and nothing held.
+            std::thread::sleep(limit * 4);
             7i32
         });
+        // Before the join: a body taken back is forgotten, its word to the
+        // helper with it, and the helper would wait for it for good.
         assert_eq!(answered, 7);
+        letting.join().unwrap();
         assert!(!engine.gone());
     }
 
@@ -4840,8 +5251,13 @@ mod tests {
             engine.device().create_buffer(&wgpu::BufferDescriptor { label: None, size, usage, mapped_at_creation: false })
         };
         let (from, onto) = (buffer(wgpu::BufferUsages::COPY_SRC), buffer(wgpu::BufferUsages::COPY_DST));
+        // ⚖️64 laps — 8 GiB copied — where 8 were: the GPU has to be still at
+        // it when the poll's thread gets to run, and in a whole debug run of
+        // the crate a busy machine kept that thread off longer than 8 laps
+        // took (lane page-apart-vulkan's land gate, 2026-12-03 20:00 —
+        // refused here; the test alone passed six of six).
         let mut copies = encoder(engine);
-        for _ in 0..8 {
+        for _ in 0..64 {
             copies.copy_buffer_to_buffer(&from, 0, &onto, 0, size);
         }
         engine.queue.submit([copies.finish()]);

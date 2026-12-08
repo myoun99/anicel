@@ -336,7 +336,7 @@ class _Walk {
             shapeFillDabsFor: (area, color) => buildRegionFillDabs(
               region: area,
               color: color,
-              options: const FloodFillOptions(expandPx: 0, antiAlias: false),
+              antiAlias: false,
             ),
             transformOptions: transformOptions,
             activeStrokeOverlayModel: overlay,

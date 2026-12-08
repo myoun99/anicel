@@ -33,6 +33,7 @@ import '../brush/brush_tool_state.dart';
 import '../brush/canvas_book.dart';
 import '../canvas/active_stroke_overlay.dart';
 import '../canvas/viewport_canvas_transform.dart' show canvasRectShown;
+import '../layout/device_grid.dart';
 import '../editor_session_manager.dart';
 import '../storyboard_cut_thumbnail_store.dart' show StoryboardThumbnails;
 import '../storyboard_layer_policy.dart' show storyboardLayerForCut;
@@ -910,11 +911,8 @@ Project _withCutAtTheEnd(Project project, TrackId trackId, Cut cut) =>
 /// layer places its windows by this same offset — so the printed page
 /// and the pen's windows over it land on the same pixels.
 Offset _onDevicePixels(Offset at, CanvasViewport viewport, double ratio) {
-  final perUnit = viewport.zoom * ratio;
-  return Offset(
-    (at.dx * perUnit).roundToDouble() / perUnit,
-    (at.dy * perUnit).roundToDouble() / perUnit,
-  );
+  final perUnit = DeviceGrid(viewport.zoom * ratio);
+  return Offset(perUnit.nearest(at.dx), perUnit.nearest(at.dy));
 }
 
 /// Says when [prints] owes no picture any more: the store is asked once the

@@ -1945,14 +1945,13 @@ List<CompositeNode<CutFrameCompositeRow>> _rowNodes(
   rowOf: row.withPaint,
   text: celNumberText(
     rowName: layer.name,
-    drawingName: switch (row) {
-      CutFrameCompositeEntry(:final frame) => frame.name,
+    drawing: switch (row) {
+      CutFrameCompositeEntry(:final frame) => frame,
       // Drawn on where nothing is exposed yet: the drawing the pen
       // makes, which is born unnamed.
       CutFrameCompositeLiveRow() => null,
       // The drawing it ghosts, as the screen names it at its frame.
-      CutFrameCompositeGhost(:final frameId) =>
-        layer.frameById(frameId)?.name,
+      CutFrameCompositeGhost(:final frameId) => layer.frameById(frameId),
     },
     kind: layer.kind,
   ),

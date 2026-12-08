@@ -313,7 +313,7 @@ class LaneVerbs {
     // 🗣️one-band-no-lane-tail-Q2 (유저 2026-10-27): 「칸 편집」 — so Edit and
     // the double tap open the cell's editor under such a band, and the key
     // window opens where lanes alone are selected ([_selectedLaneSpan]).
-    if (bandClaimsThePress) {
+    if (cellBandTakesThePressFromLanes) {
       return null;
     }
     return switch (_currentRow()) {
@@ -353,7 +353,15 @@ class LaneVerbs {
   /// 든다」). ↩️Only the cut's band claimed it: on the conte a lane stood on
   /// under the track's band still answered, and a copy there took one key
   /// at the playhead.
-  bool get bandClaimsThePress =>
+  ///
+  /// ⛔Not the conte panel's question of whether a selection takes the
+  /// press from its rail's CURSOR
+  /// (`StoryboardToolbarPanelContext._selectionTakesThePressFromTheCursor`),
+  /// which counts a lane range among them: here a lane span is the LANES'
+  /// answer, not the cells'. The two answered to one name until the copy
+  /// census asked whether they were one (copies-caught-the-professional-way
+  /// ①, 2026-12-04) — they are two questions.
+  bool get cellBandTakesThePressFromLanes =>
       _selectedLaneSpan == null &&
       (_selection.frameRangeSelection.value != null ||
           _selection.trackFrameRangeSelection.value != null);

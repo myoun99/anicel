@@ -10,6 +10,7 @@ import '../../core/on_a_worker.dart';
 import '../../core/path_names.dart' show folderOfPath, pathInFolder;
 import '../../core/progress_share.dart';
 import '../../core/read_each_once.dart';
+import '../../core/run_count.dart' show countedPast, countedSoFar;
 import '../../core/screens_turn.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
@@ -80,17 +81,29 @@ class AnicelOpenResult {
   final Map<String, String> mediaEntryNames;
 }
 
+/// The park of a cel the save took hot, for the save to write
+/// ([BrushFrameStore.parkedForSave]) — or null, and the save presses it.
+typedef _ParkOf = Future<AnicelCelFileRef?> Function(BrushFrameKey key);
+
 /// One dirty cel's save payload, resolved on the UI isolate to a
 /// sendable form (hot surfaces are native-backed and cannot cross).
 class _CelWork {
+  /// A cel in RAM, [hot] pressed.
   const _CelWork({
     required this.key,
     required this.name,
-    this.hot,
-    this.refPath,
-    this.refOffset = 0,
-    this.refLength = 0,
-  });
+    required TransferableTypedData this.hot,
+  }) : refPath = null,
+       refOffset = 0,
+       refLength = 0;
+
+  /// The cel's bytes read where [ref] lies — a park in the run's room, a
+  /// stretch of a saved file.
+  _CelWork.reading(this.key, this.name, AnicelCelFileRef ref)
+    : hot = null,
+      refPath = ref.filePath,
+      refOffset = ref.dataOffset,
+      refLength = ref.length;
 
   final BrushFrameKey key;
   final String name;
@@ -830,6 +843,34 @@ class AnicelFileService {
       for (var index = 0; index < stores.length; index += 1)
         stores[index].holdParksForSave(snapshots[index].cold.values),
     ];
+    var parksLetGo = false;
+
+    /// A cel this save took hot, and the parking behind presses too, is
+    /// pressed once: the save writes its park
+    /// ([BrushFrameStore.parkedForSave]).
+    Future<AnicelCelFileRef?> parkOf(BrushFrameKey key) async {
+      for (var index = 0; index < stores.length; index += 1) {
+        if (!snapshots[index].hot.containsKey(key)) {
+          continue;
+        }
+        final parked = await stores[index].parkedForSave(
+          key,
+          dirtyTicksAtSnapshot: snapshots[index].dirtyTicks,
+        );
+        if (parked == null) {
+          return null;
+        }
+        // One a save that threw had stopped waiting for.
+        if (parksLetGo) {
+          parked.letGo();
+          return null;
+        }
+        letGoOfParks.add(parked.letGo);
+        return parked.ref;
+      }
+      return null;
+    }
+
     try {
       // ⛔The project itself never crosses to a writer's isolate — its
       // pieces do, each cut as its JSON, made here first where it was not
@@ -867,6 +908,7 @@ class AnicelFileService {
           onStretch: onStretch,
           heldEntries: heldEntries,
           onMoveRefs: moveRefs,
+          parkOf: parkOf,
         );
         if (appended != null) {
           onWrote?.call(appended.wrote);
@@ -891,10 +933,12 @@ class AnicelFileService {
         onStretch: onStretch,
         onFullWriteLeftAt: onFullWriteLeftAt,
         beforeReplacing: beforeReplacing,
+        parkOf: parkOf,
       );
       adoptEach(adopted, left: notHere);
       return settle(lost(adopted, left: notHere));
     } finally {
+      parksLetGo = true;
       for (final letGo in letGoOfParks) {
         letGo();
       }
@@ -970,13 +1014,14 @@ class AnicelFileService {
       Map<BrushFrameKey, AnicelCelFileRef> fileRefs,
     })
     baked,
+    _ParkOf? parkOf,
   ) async {
     final keys = [...dirty];
     final works = <_CelWork>[];
     final removedNames = <String>[];
     final resolved = await _celWorksTwoUnderWay(
       keys,
-      (key) => _workForDirtyKey(key, baked),
+      (key) => _workForDirtyKey(key, baked, parkOf),
     );
     for (final (index, key) in keys.indexed) {
       final work = resolved[index];
@@ -1056,10 +1101,14 @@ class AnicelFileService {
       Map<BrushFrameKey, AnicelCelFileRef> fileRefs,
     })
     baked,
+    _ParkOf? parkOf,
   ) async {
     final name = anicelCelEntryName(key);
     final surface = baked.hot[key];
     if (surface != null) {
+      if (await parkOf?.call(key) case final parked?) {
+        return _CelWork.reading(key, name, parked);
+      }
       return _CelWork(
         key: key,
         name: name,
@@ -1076,25 +1125,13 @@ class AnicelFileService {
       // are files in the run's 이사대기 room now, and the isolate streams
       // them exactly the way it already streams a cel out of the saved
       // archive: same path/offset/length, different file.
-      return _CelWork(
-        key: key,
-        name: name,
-        refPath: cold.filePath,
-        refOffset: cold.dataOffset,
-        refLength: cold.length,
-      );
+      return _CelWork.reading(key, name, cold);
     }
     final ref = baked.fileRefs[key];
     if (ref != null) {
       // Dirty yet file-backed = a rekeyed cel: pixels unchanged, label
       // stale — the isolate re-splices the header.
-      return _CelWork(
-        key: key,
-        name: name,
-        refPath: ref.filePath,
-        refOffset: ref.dataOffset,
-        refLength: ref.length,
-      );
+      return _CelWork.reading(key, name, ref);
     }
     return null;
   }
@@ -1290,8 +1327,11 @@ class AnicelFileService {
     /// Moves the session's refs off bytes the push-down is about to write
     /// over — see `save`'s `moveRefs`.
     required void Function(Map<int, AnicelRelocation> moved) onMoveRefs,
+
+    /// The park of a cel taken hot — see `save`'s.
+    _ParkOf? parkOf,
   }) async {
-    final (:works, :removedNames) = await _dirtyCelWork(dirty, baked);
+    final (:works, :removedNames) = await _dirtyCelWork(dirty, baked, parkOf);
     final rewritten = {for (final work in works) work.name};
     // 🚨Refs a DIRTY cel still holds into this file — a rekeyed cel keeps
     // pointing at the bytes of its old name (`rekeyFrames`), and this save
@@ -1681,6 +1721,9 @@ class AnicelFileService {
     void Function(SaveStretch stretch)? onStretch,
     void Function(String tempPath)? onFullWriteLeftAt,
     Future<void> Function()? beforeReplacing,
+
+    /// The park of a cel taken hot — see `save`'s.
+    _ParkOf? parkOf,
   }) async {
     final allKeys = <BrushFrameKey>{
       ...baked.hot.keys,
@@ -1704,15 +1747,9 @@ class AnicelFileService {
           !(baked.hot.containsKey(key) && fileMissing(ref.filePath))) {
         // Clean + file-backed: the cheapest source is the file itself
         // (no re-encode; the isolate streams the exact bytes through).
-        return _CelWork(
-          key: key,
-          name: anicelCelEntryName(key),
-          refPath: ref.filePath,
-          refOffset: ref.dataOffset,
-          refLength: ref.length,
-        );
+        return _CelWork.reading(key, anicelCelEntryName(key), ref);
       }
-      return (await _workForDirtyKey(key, baked))!;
+      return (await _workForDirtyKey(key, baked, parkOf))!;
     });
 
     final temp = File('$filePath.tmp-${DateTime.now().microsecondsSinceEpoch}');
@@ -2061,7 +2098,9 @@ class AnicelFileService {
     // Everything off the UI isolate; only the project + small refs come
     // back. No pixel bytes load here — each cel is a ~200-byte header
     // read for its key + geometry.
-    final (:document, :cels) = await onAWorkerReporting(onRead, (report) {
+    final (:document, :cels, :counted) = await onAWorkerReporting(onRead, (
+      report,
+    ) {
       // A save that died partway opens as the last one that finished (plus,
       // if it died committing, what it had fully written). The file stays
       // torn on disk until the next save — which the service forces down
@@ -2125,11 +2164,16 @@ class AnicelFileService {
           done += _headReadOf(entry);
           report(doneShare(done, budget));
         }
-        return (document: document, cels: cels);
+        // The highest drawing number the read met ([countedSoFar]) — the
+        // worker's count is its own, and the run's has to pass it.
+        return (document: document, cels: cels, counted: countedSoFar());
       } finally {
         raf.closeSync();
       }
     });
+    // 🚨Before anything can mint for the project: a drawing made from here
+    // on wears a number past every one the file holds (`FrameId.minted`).
+    countedPast(counted);
 
     final mediaEntryNames = document.mediaEntryNames;
 

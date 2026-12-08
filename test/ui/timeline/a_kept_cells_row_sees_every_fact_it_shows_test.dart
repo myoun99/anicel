@@ -7,6 +7,7 @@ import 'package:anicel/src/models/audio_clip.dart';
 import 'package:anicel/src/models/camera_instruction.dart'
     show CameraInstructionDef;
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame.dart' show Frame;
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
@@ -28,6 +29,7 @@ import 'package:anicel/src/ui/timeline/timeline_frame_geometry.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_range_gesture.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_hooks.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart';
+import '../../helpers/cel_of.dart' show celNamed;
 
 /// 🚨F-244: A KEPT CELLS ROW SEES EVERY FACT IT SHOWS.
 ///
@@ -85,7 +87,7 @@ void main() {
       TimelineCellExposureState.uncovered;
   TimelineCellExposureState covered(Layer layer, int frame) =>
       TimelineCellExposureState.drawingStart;
-  String? named(Layer layer, int frame) => '$frame';
+  Frame? named(Layer layer, int frame) => celNamed('$frame');
   AudioPeaks? landedA(String path) => peaksA;
   AudioPeaks? landedB(String path) => peaksB;
   SoundCannotPlay? plays(String path) => null;
@@ -119,7 +121,7 @@ void main() {
     ProjectFrameRate projectFrameRate = ProjectFrameRate.fps24,
     String substrateGeneration = 'world-0',
     TimelineCellExposureState Function(Layer, int)? exposure,
-    String? Function(Layer, int)? frameNames,
+    CelForLayer? frameNames,
     TimelineCommaDragCallbacks? comma,
     TimelineRangeGestureCallbacks? range,
     void Function(LayerId, int)? onActivateCell,
@@ -143,7 +145,7 @@ void main() {
         playbackFrameCount: playbackFrameCount,
         noriShiro: noriShiro,
         exposureStateForLayer: exposure ?? uncovered,
-        frameNameForLayer: frameNames,
+        celForLayer: frameNames,
         onSelectLayer: onSelectLayer ?? (_) {},
         onSelectFrame: (_) {},
         onToggleLayerVisibility: (_) {},
@@ -241,7 +243,7 @@ void main() {
       told(projectFrameRate: const ProjectFrameRate.integer(30)),
     ),
     'exposureStateForLayer': (told(), told(exposure: covered)),
-    'frameNameForLayer': (told(), told(frameNames: named)),
+    'celForLayer': (told(), told(frameNames: named)),
     'hasCommaDrag': (told(), told(comma: commaDrag)),
     'hasRangeGesture': (told(), told(range: rangeGesture)),
     'hasActivateCell': (told(), told(onActivateCell: activate)),

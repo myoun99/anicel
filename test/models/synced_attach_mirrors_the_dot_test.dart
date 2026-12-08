@@ -26,7 +26,7 @@ void main() {
   Layer base({List<int> dots = const []}) => Layer(
     id: baseId,
     name: 'B',
-    frames: [Frame(id: baseCel, duration: 4, strokes: const [])],
+    frames: [Frame(id: baseCel, duration: 4)],
     timeline: {
       0: TimelineExposure.drawing(
         baseCel,
@@ -39,7 +39,7 @@ void main() {
   Layer attach() => Layer(
     id: attachId,
     name: 'B+1',
-    frames: [Frame(id: attachCel, duration: 4, strokes: const [])],
+    frames: [Frame(id: attachCel, duration: 4)],
     timeline: const {},
     attachedToLayerId: baseId,
     baseFrameLinks: {baseCel: attachCel},

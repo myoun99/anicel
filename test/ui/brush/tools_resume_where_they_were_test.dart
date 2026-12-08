@@ -66,7 +66,9 @@ void main() {
       reason: 'the fill group was left on the shape fill',
     );
     expect(choice.fillShape, CanvasShapeKind.ellipse);
-    expect(choice.cutDeletesSource, isTrue, reason: 'I-90 「원본 삭제」');
+    expect(choice.cutDeletesSourceByTile, {
+      (tool: CanvasTool.cut, shape: CanvasShapeKind.rect): true,
+    }, reason: 'I-90 「원본 삭제」, on the cut tile left on');
   });
 
   test('🚨a choice resumed into fresh tools lands every part', () {
@@ -82,8 +84,12 @@ void main() {
         },
         railTiles: {CanvasTool.fill: CanvasTool.fillShape},
         fillShape: CanvasShapeKind.ellipse,
-        fillOpacity: 0.5,
-        cutDeletesSource: true,
+        fillOpacityByTile: {
+          (tool: CanvasTool.fillShape, shape: CanvasShapeKind.ellipse): 0.5,
+        },
+        cutDeletesSourceByTile: {
+          (tool: CanvasTool.cut, shape: CanvasShapeKind.rect): true,
+        },
       ),
       brushFor: brushFor,
     );
@@ -93,7 +99,11 @@ void main() {
     expect(tools.value.size, 60);
     expect(tools.railEntry(CanvasTool.fill), CanvasTool.fillShape);
     expect(tools.value.fillShape, CanvasShapeKind.ellipse);
-    expect(tools.value.fillOpacity, 0.5);
+    expect(
+      tools.value.copyWith(tool: CanvasTool.fillShape).fillOpacity,
+      0.5,
+      reason: 'the ellipse fill\'s own',
+    );
     expect(tools.value.cutDeletesSource, isTrue);
 
     // The brush was banked holding its own brush, not the eraser's.

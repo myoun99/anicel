@@ -83,7 +83,7 @@ void main() {
   Layer row(String id, {List<LayerEffect> effects = const []}) => Layer(
     id: LayerId(id),
     name: id,
-    frames: [Frame(id: FrameId('$id-f'), duration: 1, strokes: [])],
+    frames: [Frame(id: FrameId('$id-f'), duration: 1)],
     timeline: {0: TimelineExposure.drawing(FrameId('$id-f'), length: 1)},
     effects: effects,
   );

@@ -16,6 +16,8 @@ import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/storyboard/storyboard_rows_channel.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
+import 'package:anicel/src/ui/timeline/timeline_cel_content_source.dart'
+    show RowNamingRevision;
 import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
     show timelineUnreadableCelPaperColor;
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
@@ -51,7 +53,7 @@ void main() {
                   name: 'Conte',
                   kind: LayerKind.storyboard,
                   frames: [
-                    Frame(id: const FrameId('q1'), duration: 1, strokes: []),
+                    Frame(id: const FrameId('q1'), duration: 1),
                   ],
                   timeline: {
                     0: const TimelineExposure.drawing(
@@ -75,7 +77,7 @@ void main() {
     final drawn = <(CutId, LayerId, FrameId)>{p2, q1};
     final unreadable = <(CutId, LayerId, FrameId)>{};
     final asked = <(CutId, LayerId, FrameId)>[];
-    final revision = ValueNotifier<int>(0);
+    final revision = RowNamingRevision();
     addTearDown(revision.dispose);
     final ConteCelContent content = (
       holdsAPicture: (Cut cut, LayerId row, FrameId cel) {
@@ -157,7 +159,7 @@ void main() {
 
       final before = painter.celContentRevision;
       drawn.add(p1);
-      revision.value += 1;
+      revision.bump();
       expect(painter.celContentRevision, isNot(before));
       expect(has(1), isTrue);
       expect(paper(1), paper(5));
@@ -168,13 +170,13 @@ void main() {
           painter.celCannotBeReadForLayer!(painter.layer, frame);
       expect(red(16), isFalse);
       unreadable.add(q1);
-      revision.value += 1;
+      revision.bump();
       expect(red(16), isTrue, reason: 'q1 cannot be read');
       expect(paper(16), timelineUnreadableCelPaperColor);
       expect(red(5), isFalse, reason: 'p2 can');
       expect(red(13), isFalse, reason: 'a gap has no block to redden');
       unreadable.remove(q1);
-      revision.value += 1;
+      revision.bump();
       expect(paper(16), isNot(timelineUnreadableCelPaperColor));
     }
   });

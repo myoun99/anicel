@@ -56,10 +56,12 @@ void main() {
     );
   }
 
+  /// Sets the selection's softness where the tool settings set it.
+  late void Function(SelectionMaskOptions options) soften;
+
   Future<BrushFrameEditingCoordinator> pumpPanel(
     WidgetTester tester,
     CanvasTool tool, {
-    required ValueNotifier<SelectionMaskOptions> softness,
     CanvasSelectionRegion? selection,
     BrushToolState Function(BrushToolState)? brush,
   }) async {
@@ -73,6 +75,10 @@ void main() {
       fillShape: CanvasShapeKind.rect,
       fillOpacity: 1,
     );
+    final tools = ValueNotifier(brush?.call(state) ?? state);
+    addTearDown(tools.dispose);
+    soften = (options) =>
+        tools.value = tools.value.copyWith(selectionMaskOptions: options);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -81,10 +87,9 @@ void main() {
             canvasSize: canvasSize,
             availableFrameKeys: frameKeys,
             cacheInvalidationSink: BrushEditCacheInvalidationSink(),
-            brushToolState: ValueNotifier(brush?.call(state) ?? state),
+            brushToolState: tools,
             selectionCommands: CanvasSelectionCommands()
               ..setRegion(selection ?? selected),
-            selectionMaskOptions: softness,
             // What [wholeCanvasDab] covers, as the bucket floods it.
             fillRangeAt: (_, _) async => FillRange.over(
               FloodFillRegion(
@@ -99,7 +104,7 @@ void main() {
               region: area,
               color: color,
               opacity: 1,
-              options: const FloodFillOptions(expandPx: 0, antiAlias: false),
+              antiAlias: false,
             ),
             viewport: seedFromRender(tester, CanvasViewport()),
           ),
@@ -158,13 +163,11 @@ void main() {
   const feather = SelectionMaskOptions(featherPx: 8);
 
   testWidgets('a brush stroke over the edge lands the ramp', (tester) async {
-    final softness = ValueNotifier(SelectionMaskOptions.none);
     final coordinator = await pumpPanel(
       tester,
       CanvasTool.brush,
-      softness: softness,
     );
-    softness.value = feather;
+    soften(feather);
     await drag(
       tester,
       find.byKey(viewKey),
@@ -188,15 +191,13 @@ void main() {
   testWidgets('the eraser leaves the ramp where it took the picture', (
     tester,
   ) async {
-    final softness = ValueNotifier(SelectionMaskOptions.none);
     final coordinator = await pumpPanel(
       tester,
       CanvasTool.eraser,
-      softness: softness,
     );
     coordinator.commitSourceStroke(sourceDabs: [wholeCanvasDab(0xFF000000)]);
     await tester.pump();
-    softness.value = feather;
+    soften(feather);
     await drag(
       tester,
       find.byKey(viewKey),
@@ -213,13 +214,11 @@ void main() {
   });
 
   testWidgets('a fill lands the selection\'s own edge', (tester) async {
-    final softness = ValueNotifier(SelectionMaskOptions.none);
     final coordinator = await pumpPanel(
       tester,
       CanvasTool.fill,
-      softness: softness,
     );
-    softness.value = feather;
+    soften(feather);
     final origin = tester.getTopLeft(find.byKey(viewKey));
     await tester.tapAt(
       origin + const Offset(100, 60),
@@ -231,13 +230,11 @@ void main() {
   });
 
   testWidgets('a shape lands the selection\'s own edge', (tester) async {
-    final softness = ValueNotifier(SelectionMaskOptions.none);
     final coordinator = await pumpPanel(
       tester,
       CanvasTool.fillShape,
-      softness: softness,
     );
-    softness.value = feather;
+    soften(feather);
     await drag(
       tester,
       find.byKey(layerKey),
@@ -250,11 +247,9 @@ void main() {
   testWidgets('the shape tool\'s area lands the selection\'s own edge', (
     tester,
   ) async {
-    final softness = ValueNotifier(SelectionMaskOptions.none);
     final coordinator = await pumpPanel(
       tester,
       CanvasTool.shape,
-      softness: softness,
       brush: (state) => state.copyWith(
         drawShape: CanvasShapeKind.rect,
         shapeOptions: const ShapeToolOptions(
@@ -264,7 +259,7 @@ void main() {
         ),
       ),
     );
-    softness.value = feather;
+    soften(feather);
     await drag(
       tester,
       find.byKey(layerKey),
@@ -277,11 +272,9 @@ void main() {
   testWidgets('with no softness asked for, the outline is the edge', (
     tester,
   ) async {
-    final softness = ValueNotifier(SelectionMaskOptions.none);
     final coordinator = await pumpPanel(
       tester,
       CanvasTool.fillShape,
-      softness: softness,
     );
     await drag(
       tester,

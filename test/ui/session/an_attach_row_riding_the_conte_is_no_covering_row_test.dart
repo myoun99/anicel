@@ -39,8 +39,8 @@ void main() {
     attachedPlacement: AttachedPlacement.above,
     attachedMode: AttachedMode.free,
     frames: [
-      Frame(id: FrameId('$id-1'), duration: 4, strokes: const []),
-      Frame(id: FrameId('$id-2'), duration: 4, strokes: const []),
+      Frame(id: FrameId('$id-1'), duration: 4),
+      Frame(id: FrameId('$id-2'), duration: 4),
     ],
     timeline: {
       0: TimelineExposure.drawing(FrameId('$id-1'), length: 4),
@@ -52,7 +52,7 @@ void main() {
     id: LayerId(id),
     name: id,
     kind: kind,
-    frames: [Frame(id: FrameId('$id-1'), duration: 12, strokes: const [])],
+    frames: [Frame(id: FrameId('$id-1'), duration: 12)],
     timeline: {0: TimelineExposure.drawing(FrameId('$id-1'), length: 12)},
   );
 

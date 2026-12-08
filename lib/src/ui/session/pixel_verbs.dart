@@ -37,11 +37,13 @@ import '../../services/cut_piece_stamp.dart' show buildCutPasteDab;
 import '../../services/layer_pose_matrix.dart' show LayerPlacement;
 import '../../services/media/viewer_document.dart' show cropStraightRgba;
 import '../../services/piece_landing.dart';
+import '../../services/project_lookup.dart' show cutWritingRow;
 import '../../services/selection_placement.dart' show stampInArtwork;
 import '../brush/cut_into_the_hand.dart';
 import 'active_cut_controllers.dart';
 import 'pixel_board.dart';
 import 'pixel_editing.dart';
+import 'range_selections.dart' show BandRow;
 import 'render_caches.dart';
 import 'session_roles.dart';
 import 'visibility_solo.dart';
@@ -110,6 +112,7 @@ class PixelVerbs {
     required PixelBoard pixelBoard,
     required VisibilitySolo solo,
     required ValueListenable<bool> brushInputActive,
+    required List<BandRow> Function() bandRows,
     required bool Function(CutId cut, LayerId row, FrameId cel)
     liveStrokeDraws,
   }) : _project = project,
@@ -120,11 +123,16 @@ class PixelVerbs {
        _pixelBoard = pixelBoard,
        _solo = solo,
        _brushInputActive = brushInputActive,
+       _bandRows = bandRows,
        _liveStrokeDraws = liveStrokeDraws;
 
   /// Whether a stroke is live — the list's rows wait for it to land
   /// ([canRunPixelVerb]).
   final ValueListenable<bool> _brushInputActive;
+
+  /// The live cell band's rows ([RangeSelections.cellBandRows]) — what a
+  /// band names for the ladder ([_cellsTheLadderNames]).
+  final List<BandRow> Function() _bandRows;
 
   /// Whether a live stroke draws a cel — which its block counts as drawn
   /// from pen-down, and so does the list's head ([canOpenColourEdit]).
@@ -163,7 +171,7 @@ class PixelVerbs {
     if (!_cellsTheLadderNames().any(drawn)) {
       return PixelVerbSubject.nothing;
     }
-    return _selection.frameRangeSelection.value == null
+    return _bandRows().isEmpty
         ? PixelVerbSubject.standing
         : PixelVerbSubject.range;
   }
@@ -282,32 +290,69 @@ class PixelVerbs {
   ///
   /// [intoFolders] lets a folder row name the cels of the drawing rows
   /// inside it — the transform's ladder ([transformCellKeys]).
+  ///
+  /// 🗣️conte-band-pixel-verbs-and-attach-snap (유저 2026-12-04: 「콘티패널
+  /// 콘티레이어, 여러행+블록 선택하고 변형도구로 일괄변형 안되는거같은데 …
+  /// 픽셀지우기같은게 첫프레임만 작동함」): a band names the cels of the live
+  /// CELL band's rows ([_bandRows]) — the cut's band, or the track's over a
+  /// conte row, in each cut it reaches. ↩️The cut's band alone was read,
+  /// and the conte panel's band is the track's (I-73-cross-cut-sweep): over
+  /// it a verb found no band and took the cel stood on.
   List<BrushFrameKey> _cellsTheLadderNames({bool intoFolders = false}) {
-    final cut = _project.activeCutOrNull;
-    if (cut == null) {
+    final standing = _project.activeCutOrNull;
+    if (standing == null) {
       return const [];
     }
-    final seen = _asAnEditSees(cut);
-    final range = _selection.frameRangeSelection.value;
-    if (range == null) {
-      final standing = _standingLayer();
-      return standing == null
+    final band = _bandRows();
+    if (band.isEmpty) {
+      final row = _standingLayer();
+      return row == null
           ? const []
-          : _rowCels(seen, standing, null, intoFolders: intoFolders);
+          : _rowCels(
+              _asAnEditSees(standing),
+              row,
+              null,
+              intoFolders: intoFolders,
+            );
     }
-    final byId = {for (final layer in _project.layers) layer.id: layer};
-    final rows = range.layerIds.isEmpty ? [range.layerId] : range.layerIds;
+    final seen = <CutId, Cut>{};
     return [
-      for (final layerId in rows)
-        if (byId[layerId] case final layer?)
-          ..._rowCelsAcross(
-            seen,
-            _rowsReached(seen, layer, intoFolders: intoFolders),
-            range.startIndex,
-            range.endIndexExclusive,
+      for (final row in band)
+        if (_cutWriting(row.layer.id, standing) case final cut?)
+          ..._bandRowCels(
+            seen[cut.id] ??= _asAnEditSees(cut),
+            row,
+            intoFolders: intoFolders,
           ),
     ];
   }
+
+  /// The cut [row] is written in ([cutWritingRow]) — [standing], the one
+  /// stood in, asked first: it holds every row of a cut's band, and only a
+  /// conte band's other cuts need the walk of every cut.
+  Cut? _cutWriting(LayerId row, Cut standing) {
+    if (standing.layers.byId(row) != null) {
+      return standing;
+    }
+    final id = cutWritingRow(
+      _project.repository.requireProject(),
+      row,
+      standing: standing.id,
+    );
+    return id == null ? null : _project.cutById(id);
+  }
+
+  /// The cels [row] of a band holds in [cut], as an edit sees it.
+  List<BrushFrameKey> _bandRowCels(
+    Cut cut,
+    BandRow row, {
+    required bool intoFolders,
+  }) => _rowCelsAcross(
+    cut,
+    _rowsReached(cut, row.layer, intoFolders: intoFolders),
+    row.start,
+    row.endExclusive,
+  );
 
   /// The cels of the rows [reached] at every frame from [start] to [end],
   /// frame by frame — [_rowCels] with the rows asked ONCE, not once a
@@ -334,15 +379,7 @@ class PixelVerbs {
   /// one answer — a stored verb row naming a different layer is stale.
   Layer? _standingLayer() {
     final activeId = _selection.activeLayerId;
-    if (activeId == null) {
-      return null;
-    }
-    for (final layer in _project.layers) {
-      if (layer.id == activeId) {
-        return layer;
-      }
-    }
-    return null;
+    return activeId == null ? null : _project.layers.byId(activeId);
   }
 
   /// The cel you are standing on: the ACTIVE layer's, at the playhead.

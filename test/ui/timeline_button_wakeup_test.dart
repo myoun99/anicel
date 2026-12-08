@@ -6,6 +6,7 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/timeline_shift_buttons.dart';
+import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import '../helpers/app_icon_button_probe.dart';
 import '../helpers/home_page_probes.dart';
 
@@ -59,7 +60,14 @@ void main() {
     session.createDrawingAtCurrentFrame();
 
     await tester.pumpWidget(
-      MaterialApp(home: Scaffold(body: TimelineShiftButtons(session: session))),
+      MaterialApp(
+        home: Scaffold(
+          body: TimelineShiftButtons(
+            session: session,
+            panel: TimelineToolbarPanelContext(session),
+          ),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 

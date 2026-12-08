@@ -9,6 +9,8 @@ import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/services/persistence/app_export_settings.dart';
 import 'package:anicel/src/services/persistence/file_type_groups.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
+import 'package:anicel/src/services/persistence/provider_documents.dart'
+    show ProviderDocument;
 import 'package:anicel/src/ui/dialogs/folder_pick_flow.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/text/model_vocabulary.dart';
@@ -55,6 +57,7 @@ void main() {
     String os, {
     String? lone,
     bool backedOut = false,
+    FolderGrant folderAnswer = const FolderGrant.granted(path: 'D:/picked'),
   }) async {
     debugOperatingSystemOverride = os;
     final opened = <String>[];
@@ -65,7 +68,7 @@ void main() {
       windows: (
         folder: (at) async {
           opened.add('folder, at $at');
-          return backedOut ? null : 'D:/picked';
+          return backedOut ? null : folderAnswer;
         },
         file: (name, at) async {
           opened.add('file $name, at $at');
@@ -115,6 +118,29 @@ void main() {
       final several = await ask(tester, 'android');
       expect(several.opened, ['folder, at D:/last']);
       expect(several.said, isA<ExportIntoFolder>());
+    });
+
+    testWidgets('🎯a folder with no path — a Google Drive folder, which '
+        'Android\'s folder window lists — is a hand-over INTO it: no run '
+        'writes there, and no window asks again '
+        '(handing-many-outputs-to-a-drive-folder-is-refused-on-android, '
+        '유저 2026-12-04: 「지금은 가능한걸 불가능하다고 '
+        '닫아버리고있는거같아서」)', (tester) async {
+      const drive = ProviderDocument(
+        uri: 'content://drive/tree/Out',
+        name: 'Out',
+      );
+      final several = await ask(
+        tester,
+        'android',
+        folderAnswer: const FolderGrant.providerDocument(
+          drive,
+          kind: GrantKind.folder,
+        ),
+      );
+      expect(several.opened, ['folder, at D:/last']);
+      expect(several.said, const ExportHandOver(into: drive));
+      expect(several.said, isNot(const ExportHandOver()));
     });
 
     testWidgets('backing out of either window answers nothing', (tester) async {

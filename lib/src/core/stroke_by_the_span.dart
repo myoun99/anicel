@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import 'call_chain.dart';
 import 'zero_bytes.dart';
 
 /// What is counted of the app through a stroke ([StrokeByTheSpan]), a row
@@ -35,7 +36,19 @@ enum StrokeDid {
   frames('frames'),
 
   /// A raster of Flutter's finished.
-  rasters('raster');
+  rasters('raster'),
+
+  /// A batch of what the engine alone held was copied here
+  /// (`EngineTileLedger.copyHereABatch` — what a rest of the hand asks).
+  copied('copied'),
+
+  /// A batch of tiles was folded (`EngineTileLedger.foldABatch` — what a
+  /// rest of the hand asks).
+  folded('folded'),
+
+  /// The stroke's overlay came to show none of the tiles it showed
+  /// (`ActiveStrokeOverlayModel.showStaged` · `reset`).
+  cleared('cleared');
 
   const StrokeDid(this.row);
 
@@ -47,7 +60,8 @@ enum StrokeDid {
 /// its press, [spans] spans of [spanMicros] each, and in each how many pen
 /// samples it took, how many times dabs were queued, steps laid and held,
 /// screens' frames asked for, turned back, begun and put up, frames of the
-/// app's built and rasters of Flutter's finished ([StrokeDid]).
+/// app's built and rasters of Flutter's finished, batches copied here and
+/// folded at rest, and the overlay emptied ([StrokeDid]).
 ///
 /// 🚨COUNTED ALWAYS — the debug window up or not; the window only writes
 /// it down, opened after the fact.
@@ -72,9 +86,15 @@ abstract final class StrokeByTheSpan {
   /// How long a span is: three frames of 60 Hz.
   static const int spanMicros = 50000;
 
-  /// How many spans are counted from a press: 1.2 s — a short stroke and
-  /// what stands after its lift.
-  static const int spans = 24;
+  /// How many spans are counted from a press: 2.4 s — a short stroke and
+  /// what stands after its lift, and a shape held still past its drag.
+  /// 🔬F-642 (검증/서피스 2026-12-04 04:2x, a Surface Pro 11, a profile
+  /// build of effe43ffb): a rectangle dragged 0.45 s and held went from
+  /// the screen at its press +1.26–1.33 s, six of six — past the last of
+  /// 24 spans, so nothing counted said what came then; with the rows of
+  /// what comes at rest ([StrokeDid.copied] · [StrokeDid.folded]) and of
+  /// the overlay emptied ([StrokeDid.cleared]). ↩️24 (1.2 s) till then.
+  static const int spans = 48;
 
   /// The wall's clock, in microseconds: the one a raster's finish is told
   /// by after the fact (`FramePhase.rasterFinishWallTime`).
@@ -119,6 +139,47 @@ abstract final class StrokeByTheSpan {
   static void did(StrokeDid what, [int times = 1]) =>
       didAt(what, _micros(), times);
 
+  /// The stroke's overlay came to show none of the tiles it showed
+  /// ([StrokeDid.cleared]) — the first time since the press kept with who
+  /// emptied it, the calls it came down nearest first, in rows no wider
+  /// than a row of the counts ([lines]).
+  /// 🔬F-642 (검증/서피스 2026-12-04 09:3x, a Surface Pro 11, a profile
+  /// build of 9ba0eac82): a rectangle dragged 0.45 s and held went from the
+  /// screen as the overlay emptied at its press +1150–1200 ms, six of six,
+  /// a rest's copies here just before it — and in a widget test held as
+  /// long, nothing emptied it till it landed.
+  static void emptied() {
+    did(StrokeDid.cleared);
+    final at = _pressedAt;
+    if (at != null && _emptiedRows == null) {
+      _emptiedRows = callChainRows(
+        '$_emptiedHead+${(_micros() - at) ~/ 1000} ms  ',
+        callChainOf(StackTrace.current).skip(2),
+        width: rowWidth,
+        rows: _emptiedRowCount,
+      );
+    }
+  }
+
+  /// What the first row of [emptied] starts with ([lines]) — each after it
+  /// begins as a chain's does ([callChainRows]).
+  static const String _emptiedHead = ' emptied by ';
+
+  /// How many rows [emptied] is written in ([lines]).
+  /// 🔬F-642 (검증/서피스 2026-12-04 14:2x, a Surface Pro 11, a profile
+  /// build of 880c9c149): one row said 「reset < resetOverlay」 six of six
+  /// — the call that asked for it was named past what the row held, and
+  /// eleven calls ask it. ↩️One till then.
+  static const int _emptiedRowCount = 2;
+
+  /// How wide a row is written ([lines]) — the debug window's column holds
+  /// it whole on the Galaxy Tab (`the_debug_window_fits_the_galaxy_tab_
+  /// test.dart`), and the rows of [emptied] keep within it.
+  static const int rowWidth = 1 + 7 + spans;
+
+  /// The rows of [emptied], once the overlay emptied since the press.
+  static List<String>? _emptiedRows;
+
   /// [what] happened at [micros] of the wall's clock, [times] over:
   /// counted in the span it fell in — nothing of what came before the
   /// press, past the last span, or with no stroke pressed yet.
@@ -146,6 +207,8 @@ abstract final class StrokeByTheSpan {
         'lift ${_liftedAfter == null ? '—' : '${_liftedAfter! ~/ 1000} ms'}',
     for (final what in StrokeDid.values)
       ' ${what.row.padRight(7)}${_row(what).map(_mark).join()}',
+    for (var row = 0; row < _emptiedRowCount; row += 1)
+      _emptiedRows?.elementAtOrNull(row) ?? (row == 0 ? '$_emptiedHead—' : ''),
   ];
 
   static String _mark(int count) => switch (count) {
@@ -158,6 +221,7 @@ abstract final class StrokeByTheSpan {
   static void forget() {
     _pressedAt = null;
     _liftedAfter = null;
+    _emptiedRows = null;
     zeroBytes(_counted.buffer.asUint8List());
   }
 }

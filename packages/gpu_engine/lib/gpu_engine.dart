@@ -163,10 +163,67 @@ String _copiedOut(
 /// (POSIX), which ffi's allocator throws on.
 int _held(int count) => count == 0 ? 1 : count;
 
-/// [bytes] as bytes of [arena]'s, for a call that reads them there.
+/// [bytes] as bytes of [arena]'s, for a call that reads them there —
+/// written whole, so never zeroed first ([_readWhole] has why).
 Pointer<Uint8> _bytes(Arena arena, List<int> bytes) =>
-    arena<Uint8>(_held(bytes.length))
+    arena.using(malloc<Uint8>(_held(bytes.length)), malloc.free)
       ..asTypedList(bytes.length).setAll(0, bytes);
+
+/// The [count] bytes [read] has the engine write whole — or null where it
+/// answers false, the engine having written none it stands by — kept where
+/// the list keeps them, freed with it: NO STAGE ZEROED FIRST, NO COPY
+/// AFTER.
+///
+/// 🔬2026-11-17, main PC, the float landing test's file — a test's screen
+/// is read as each frame of it is laid — 28 s of its 487 zeroing a 63 MB
+/// stage and 25 s copying it out (board ci-heaviest-files-draw-on-the-cpu):
+/// ffi's `calloc` zeroes on Windows a byte at a time, in Dart
+/// (`CallocAllocator._fillMemory`). 🔬Card whole-canvas-pixel-verbs-are-
+/// slow-on-a-5000-canvas, 2026-12-04, the desktop's VM: a 5000² 픽셀 위
+/// 붙여넣기 spent a fifth of its step zeroing the 100 MB its board was
+/// handed up through ([_bytes]), and its 픽셀 복사 read the board back the
+/// same way ([_stampPixels]). ↩️Till that day the surface's read alone
+/// skipped the stage.
+///
+/// 🚨THE LIST IS THIS ISOLATE'S — IT MUST NOT LEAVE BY `Isolate.exit`: a
+/// native finalizer runs as the isolate that attached it ends, so a list
+/// a worker read this way and handed back as it ended is freed under the
+/// isolate it was handed to. What any isolate reads ([_readOntoTheHeap])
+/// is the Dart heap's. 🔬Card a-fresh-launch-crashed-right-after-its-
+/// shaders-were-saved, 2026-12-04: a tip's coverage carried on a worker
+/// ([GpuStampCarrier]) was scanned for ink on the UI isolate after the
+/// worker had freed it — an access violation, the app gone (Surface,
+/// 880c9c149 profile; a probe of `asTypedList(finalizer:)` across
+/// `Isolate.run` reproduced it on the main PC).
+Uint8List? _readWhole(int count, bool Function(Pointer<Uint8> into) read) {
+  final bytes = malloc<Uint8>(_held(count));
+  if (!read(bytes)) {
+    malloc.free(bytes);
+    return null;
+  }
+  return bytes.asTypedList(count, finalizer: malloc.nativeFree);
+}
+
+/// The [count] bytes [read] has the engine write whole — or null where it
+/// answers false — on the Dart heap, so the isolate that read them may
+/// hand them to another as it ends ([_readWhole] has why): read where no
+/// list keeps them, never zeroed first, copied out once.
+Uint8List? _readOntoTheHeap(
+  int count,
+  bool Function(Pointer<Uint8> into) read,
+) {
+  final bytes = malloc<Uint8>(_held(count));
+  try {
+    return read(bytes) ? Uint8List.fromList(bytes.asTypedList(count)) : null;
+  } finally {
+    malloc.free(bytes);
+  }
+}
+
+/// How a read keeps what the engine wrote: [_readWhole] for this isolate,
+/// [_readOntoTheHeap] for any.
+typedef _Kept =
+    Uint8List? Function(int count, bool Function(Pointer<Uint8> into) read);
 
 /// What a C entry answered — an index, a count —, or its last error thrown
 /// where it answered -1.
@@ -239,6 +296,18 @@ abstract interface class _OfAnEngine {
 }
 
 /// One wgpu device on the adapter Flutter draws with.
+/// A stand of the engine's thread a test holds ([GpuEngine.debugStandHold]).
+final class GpuStand {
+  GpuStand._(this._stand);
+
+  final Pointer<rust.Stand> _stand;
+
+  /// Lets the stand go, once, and answers whether it still stood: false
+  /// once it stood its limit out — what the test asked meanwhile waited
+  /// for the engine's thread.
+  bool letGo() => rust.engineStandLet(_stand);
+}
+
 class GpuEngine {
   GpuEngine._(Pointer<rust.Engine> engine, this.adapterLuid)
     : _given = _Held(engine, 'an engine', freedSays: ': $_aGoneDevice');
@@ -303,6 +372,13 @@ class GpuEngine {
     final bytes = utf8.encode(folder);
     rust.keepShadersIn(_bytes(arena, bytes), bytes.length);
   });
+
+  /// Has each engine opened from now on compile its shaders for the shader
+  /// model [model] names — 60 for 6.0 to 69 for 6.9 —, where its device
+  /// goes as high; null, its device's own (rust/src/platform/mod.rs,
+  /// `gpu_engine_compile_shaders_as`). D3D12's alone. ⛔The bake's alone
+  /// (tool/release_build.sh): the app compiles for its device's model.
+  static void compileShadersAs(int? model) => rust.compileShadersAs(model ?? 0);
 
   /// 🚨Asked only through [_Held.ofIt], as a pool and a screen are: what
   /// still holds this engine once it is closed — a picture made on it, a
@@ -651,11 +727,13 @@ class GpuEngine {
   void debugLose({bool forMemory = false}) =>
       rust.engineLose(_engine, forMemory);
 
-  /// Test seam: the engine's thread stands still for [time] in its turn,
-  /// this isolate waiting for none of it — what a test does meanwhile
-  /// meets what is handed over behind it before it has run.
-  void debugStandStill(Duration time) =>
-      rust.engineStandStill(_engine, time.inMilliseconds);
+  /// Test seam: the engine's thread stands still in its turn till the
+  /// stand handed back is let go ([GpuStand.letGo]), this isolate waiting
+  /// for none of it — what a test does meanwhile meets what is handed over
+  /// behind it before it has run, however late it asks. ↩️It stood for so
+  /// long till 2026-12-04, and a test judged by the wall's clock what it
+  /// met (`gpu_engine_stand_hold` has why).
+  GpuStand debugStandHold() => GpuStand._(rust.engineStandHold(_engine));
 
   /// Ends once the GPU has finished all that was submitted on this engine
   /// before it, in turn — nothing submitted after it, whoever by
@@ -687,6 +765,18 @@ class GpuEngine {
     );
     return ended.future;
   }
+
+  /// Whether the GPU finished, within [bound], all that was submitted on
+  /// this engine before it, in turn — as [done] would end — this isolate
+  /// waiting that long and no longer, outside the driver
+  /// (rust/src/device.rs, `gpu_engine_done_within`): false past it, and
+  /// on an engine closed. Counted as a wait here ([debugWaitsHere]).
+  ///
+  /// 🗣️a-block-edge-hover-jumps-its-pictures-near-the-cursor-Q3 (유저
+  /// 2026-12-04, 「(가) 상한까지만 기다린다」): what the timeline grid's screen
+  /// puts its frame up by, in the frame that asked for it.
+  bool doneWithin(Duration bound) =>
+      !_closed && rust.doneWithin(_engine, bound.inMicroseconds);
 
   /// How the wait [wait] went where it finished — taken
   /// (rust/src/device.rs, `gpu_engine_done_waited`).
@@ -985,19 +1075,15 @@ class GpuSurface implements _OfAnEngine {
   /// texture, premultiplied, RGBA whichever way it is laid, row after row
   /// with nothing between.
   ///
-  /// The engine writes them where the list keeps them, freed with it: no
-  /// stage zeroed first, no copy after. 🔬2026-11-17, main PC, the float
-  /// landing test's file — a test's screen is read as each frame of it is
-  /// laid — 28 s of its 487 zeroing a 63 MB stage and 25 s copying it out
-  /// (board ci-heaviest-files-draw-on-the-cpu).
+  /// The engine writes them where the list keeps them ([_readWhole]).
   Uint8List read() {
     final count = width * height * 4;
-    final bytes = malloc<Uint8>(_held(count));
-    if (!rust.surfaceRead(_engine._engine, _surface, bytes, count)) {
-      malloc.free(bytes);
-      throw GpuReadFailed(_lastError());
-    }
-    final pixels = bytes.asTypedList(count, finalizer: malloc.nativeFree);
+    final pixels =
+        _readWhole(
+          count,
+          (bytes) => rust.surfaceRead(_engine._engine, _surface, bytes, count),
+        ) ??
+        (throw GpuReadFailed(_lastError()));
     if (bgra) {
       for (var at = 0; at < count; at += 4) {
         final blue = pixels[at];
@@ -1226,11 +1312,18 @@ class GpuPool implements _OfAnEngine {
   /// `gpu_engine_pool_store`, has why): so [tiles], what keeps their bytes
   /// where [bytesOf] says, are held here till that copy has read them, and
   /// the places of a copy that failed are handed to [onUnwritten].
+  ///
+  /// [read] is told once that copy has read them, written or not — at once
+  /// where none was stored: the bytes are the caller's again, to free by
+  /// hand (a look's thaw stored as its shell, `EngineTileLedger
+  /// .shellsOfLaid`). Those of the tiles past the ones stored were never
+  /// the copy's.
   List<GpuTile> store<T extends Object>(
     int cel,
     List<T> tiles,
-    Pointer<Uint8> Function(T tile) bytesOf,
-  ) {
+    Pointer<Uint8> Function(T tile) bytesOf, {
+    void Function()? read,
+  }) {
     return using((arena) {
       final count = tiles.length;
       final at = arena<Pointer<Uint8>>(_held(count));
@@ -1244,7 +1337,7 @@ class GpuPool implements _OfAnEngine {
       // hands its block to the next tile made (BitmapTile.readPixels).
       // ⛔No assert: it goes from a release build, and so would the hold.
       final stored = _stores.handing(
-        (pool: this, held: tiles),
+        (pool: this, held: tiles, read: read),
         (number) => rust.poolStore(
           _pool,
           _engine._engine,
@@ -1257,6 +1350,10 @@ class GpuPool implements _OfAnEngine {
           number,
         ),
       );
+      // None handed over is told of by nothing ([_Told.handing]).
+      if (stored <= 0) {
+        read?.call();
+      }
       return [
         for (var tile = 0; tile < stored; tile++)
           (page: pages[tile], slot: slots[tile]),
@@ -1270,12 +1367,13 @@ class GpuPool implements _OfAnEngine {
 
   /// What the stores on their way hold ([store]) till their copy has read
   /// them, and how the engine's thread tells this isolate one has: by its
-  /// number, and whether it wrote them.
-  static final _stores = _Told<({GpuPool pool, List<Object> held})>((
-    _,
-    stored,
-    written,
-  ) {
+  /// number, and whether it wrote them — and whoever waits to have the
+  /// bytes back is told so.
+  static final _stores =
+      _Told<
+        ({GpuPool pool, List<Object> held, void Function()? read})
+      >((_, stored, written) {
+    stored.read?.call();
     final pool = stored.pool;
     if (written || pool._isFreed) {
       return;
@@ -1657,7 +1755,8 @@ typedef GpuTileAsk = ({int column, int row, GpuTile? under});
 /// What a landing made of a tile asked: what it is, where it landed, and
 /// the box its ink fills — as a landing that compares is told them
 /// (rust/src/kernels/dab/landing.rs, `Landed`). One that does not compare
-/// is told neither: each tile [GpuChange.inked], and no box.
+/// is told neither: each tile [GpuChange.inked], and no box — but for a
+/// cel pass's ([GpuCelPassed.land]), which is told each tile's box.
 typedef GpuLanded = ({GpuChange change, GpuTile? tile, GpuInkBox? box});
 
 /// [asks] as a landing's call takes them, and what it wrote read back.
@@ -2442,23 +2541,22 @@ final class GpuStampPicture implements Finalizable, _OfAnEngine {
   /// Its pixels, row after row, once the GPU has made them: what is asked
   /// of a picture whose bytes nothing here ever held
   /// ([GpuStampLanding.carried]'s). Waits for the GPU.
-  Uint8List pixels() => _stampPixels(_engine._engine, _picture, _count);
+  Uint8List pixels() =>
+      _stampPixels(_engine._engine, _picture, _count, _readWhole);
 
   int get _count => width * height * 4;
 }
 
-/// The [bytes] of [picture] on [engine], once the GPU has made them.
+/// The [bytes] of [picture] on [engine], once the GPU has made them, kept
+/// as [kept] keeps them.
 Uint8List _stampPixels(
   Pointer<rust.Engine> engine,
   Pointer<rust.StampPicture> picture,
   int bytes,
-) => using((arena) {
-  final into = arena<Uint8>(_held(bytes));
-  if (!rust.stampPictureRead(engine, picture, into)) {
-    throw GpuReadFailed(_lastError());
-  }
-  return Uint8List.fromList(into.asTypedList(bytes));
-});
+  _Kept kept,
+) =>
+    kept(bytes, (into) => rust.stampPictureRead(engine, picture, into)) ??
+    (throw GpuReadFailed(_lastError()));
 
 /// A [GpuStampLanding] as any isolate asks it: plain numbers, its engine's
 /// address and its kernels', so a picture's whole carriage crosses to a
@@ -2480,7 +2578,9 @@ final class GpuStampCarrier {
 
   /// [rgba] — [width] × [height], straight — carried as
   /// [GpuStampLanding.carried] carries a picture of it over a whole output
-  /// [columns] × [rows], read. ⚠️Waits for the engine and the GPU.
+  /// [columns] × [rows], read onto the heap — the worker that reads them
+  /// hands them back as it ends ([_readWhole] has why). ⚠️Waits for the
+  /// engine and the GPU.
   Uint8List carriedPixels(
     Uint8List rgba,
     int width,
@@ -2523,7 +2623,12 @@ final class GpuStampCarrier {
         throw GpuRefused(_lastError());
       }
       try {
-        return _stampPixels(engine, carried, columns * rows * 4);
+        return _stampPixels(
+          engine,
+          carried,
+          columns * rows * 4,
+          _readOntoTheHeap,
+        );
       } finally {
         rust.stampPictureFree(carried);
       }
@@ -3541,23 +3646,23 @@ final class GpuChainReader {
   /// plan ran through this read, a chain the tiles asked for do not meet
   /// being no chain run, or it keeps no such row. ⚠️Waits for the GPU — a
   /// test's read, and a test's stand-in plug-in's: the app's run reads the
-  /// tiles where they lie ([GpuPlugin.rendered]).
+  /// tiles where they lie ([GpuPlugin.rendered]). Onto the heap, as any
+  /// isolate reads ([_readWhole] has why).
   Uint8List? pixels((int, int, int, int) picture, {int? row}) =>
       using((arena) {
         final (left, top, right, bottom) = picture;
-        final edges = arena<Int32>(4);
-        edges.asTypedList(4).setAll(0, [left, top, right, bottom]);
         final count = (right - left) * (bottom - top) * 4;
-        final bytes = arena<Uint8>(_held(count));
-        final read = rust.chainReadPixels(
-          Pointer.fromAddress(_engine),
-          Pointer.fromAddress(_read),
-          edges,
-          row ?? -1,
-          bytes,
+        return _readOntoTheHeap(
           count,
+          (bytes) => rust.chainReadPixels(
+            Pointer.fromAddress(_engine),
+            Pointer.fromAddress(_read),
+            _rect(arena, picture),
+            row ?? -1,
+            bytes,
+            count,
+          ),
         );
-        return read ? Uint8List.fromList(bytes.asTypedList(count)) : null;
       });
 }
 
@@ -3684,14 +3789,13 @@ class GpuMask implements _OfAnEngine, Finalizable {
 
   /// Its bytes, a byte a pixel row after row over its box, once the GPU is
   /// done with what put them. Waits for the GPU.
-  Uint8List read() => using((arena) {
-    final bytes = arena<Uint8>(_held(_length));
-    // ⚠️No test reaches the throw: a read fails only where the device does.
-    if (!rust.maskRead(_engine._engine, _mask, bytes, _length)) {
-      throw GpuRefused(_lastError());
-    }
-    return Uint8List.fromList(bytes.asTypedList(_length));
-  });
+  // ⚠️No test reaches the throw: a read fails only where the device does.
+  Uint8List read() =>
+      _readWhole(
+        _length,
+        (bytes) => rust.maskRead(_engine._engine, _mask, bytes, _length),
+      ) ??
+      (throw GpuRefused(_lastError()));
 
   /// Frees the mask now; a plan that names it keeps its own hold. Its
   /// finalizer goes with the let-go: a second free is refused before it
@@ -4207,7 +4311,8 @@ class GpuComposited implements _OfAnEngine {
 
   /// Its pixels once the GPU is done — straight RGBA8, tile after tile in
   /// the order asked, each [gpuTileSide] rows of [gpuTileSide].
-  Uint8List read() => _compositedPixels(_engine._engine, _composited, tiles);
+  Uint8List read() =>
+      _compositedPixels(_engine._engine, _composited, tiles, _readWhole);
 
   /// This run as any isolate reads it — till it is freed.
   GpuCompositedReader get reader => GpuCompositedReader._(
@@ -4230,29 +4335,33 @@ final class GpuCompositedReader {
   final int _composited;
   final int _tiles;
 
-  /// [GpuComposited.read], asked here. ⚠️Waits for the GPU.
+  /// [GpuComposited.read], asked here — onto the heap, so the isolate that
+  /// reads it may hand it on as it ends ([_readWhole] has why). ⚠️Waits for
+  /// the GPU.
   Uint8List read() => _compositedPixels(
     Pointer.fromAddress(_engine),
     Pointer.fromAddress(_composited),
     _tiles,
+    _readOntoTheHeap,
   );
 }
 
 /// The pixels [composited] put over its [tiles] on [engine], once the GPU
-/// has made them.
+/// has made them, kept as [kept] keeps them.
 Uint8List _compositedPixels(
   Pointer<rust.Engine> engine,
   Pointer<rust.Composited> composited,
   int tiles,
-) => using((arena) {
+  _Kept kept,
+) {
   final count = rust.compositedBytes(tiles);
-  final bytes = arena<Uint8>(_held(count));
   // ⚠️No test reaches the throw: a read fails only where the device does.
-  if (!rust.compositedRead(engine, composited, bytes, count)) {
-    throw GpuRefused(_lastError());
-  }
-  return Uint8List.fromList(bytes.asTypedList(count));
-});
+  return kept(
+        count,
+        (bytes) => rust.compositedRead(engine, composited, bytes, count),
+      ) ??
+      (throw GpuRefused(_lastError()));
+}
 
 /// The export's conversions of a frame as the screen shows it, on the GPU
 /// before its readback (gpu-export-path ①), each pass compiled where it
@@ -4936,6 +5045,17 @@ final class GpuCelRecipe extends GpuCelIncoming {
   final int count;
 }
 
+/// An undo by its recipe's runs, one after another in walk order: the r-th
+/// run's channel bytes at r × the channel's bytes of [values], and how many
+/// pixels it covers, [lengths]\[r] (rust/src/kernels/cel_pixel,
+/// `Incoming::Runs` — why they are not laid out).
+final class GpuCelRuns extends GpuCelIncoming {
+  const GpuCelRuns(this.values, this.lengths);
+
+  final Uint8List values;
+  final Uint32List lengths;
+}
+
 /// The kernels over a cel's pixels (rust/src/kernels/cel_pixel): the
 /// colour verbs' pass and a selection's lift.
 final class GpuCelPixels {
@@ -5096,6 +5216,7 @@ final class GpuCelPixels {
     final bytes = switch (incoming) {
       GpuCelValue(:final bytes) => bytes,
       GpuCelRecipe(:final bytes) => bytes,
+      GpuCelRuns(:final values) => values,
     };
     final held = _bytes(arena, bytes);
     final spec = arena<rust.VerbSpec>();
@@ -5110,17 +5231,30 @@ final class GpuCelPixels {
       ..green = table(selector?.green)
       ..blue = table(selector?.blue)
       ..incoming = held
-      ..length = bytes.length;
-    if (incoming case GpuCelRecipe(:final step, :final count)) {
-      spec.ref
-        ..undo = 1
-        ..step = step
-        ..count = count;
-    } else {
-      spec.ref
-        ..undo = 0
-        ..step = 0
-        ..count = 0;
+      ..length = bytes.length
+      ..lengths = nullptr
+      ..runs = 0;
+    switch (incoming) {
+      case GpuCelValue():
+        spec.ref
+          ..undo = 0
+          ..step = 0
+          ..count = 0;
+      case GpuCelRecipe(:final step, :final count):
+        spec.ref
+          ..undo = 1
+          ..step = step
+          ..count = count;
+      case GpuCelRuns(:final lengths):
+        spec.ref
+          ..undo = 1
+          ..step = 0
+          ..count = 0
+          ..lengths = (arena.using(
+            malloc<Uint32>(_held(lengths.length)),
+            malloc.free,
+          )..asTypedList(lengths.length).setAll(0, lengths))
+          ..runs = lengths.length;
     }
     return spec;
   }
@@ -5277,8 +5411,8 @@ final class GpuCelPassed {
   });
 
   /// Puts as many of the walked tiles from [first] on as [asks] names, each
-  /// a pixel of took part in, in a fresh slot of [cel]; as many of them,
-  /// the first, as [pool] has room for.
+  /// a pixel of took part in, in a fresh slot of [cel], each told the box
+  /// its ink fills; as many of them, the first, as [pool] has room for.
   List<GpuLanded> land(
     GpuPool pool,
     int cel,
@@ -6614,15 +6748,16 @@ class GpuGridPicture implements _OfAnEngine {
   }
 
   /// Its pixels once the GPU is done — straight RGBA8, row by row.
-  Uint8List read() => using((arena) {
+  Uint8List read() {
     final count = width * height * 4;
-    final bytes = arena<Uint8>(_held(count));
     // ⚠️No test reaches the throw: a read fails only where the device does.
-    if (!rust.gridPictureRead(_engine._engine, _picture, bytes, count)) {
-      throw GpuRefused(_lastError());
-    }
-    return Uint8List.fromList(bytes.asTypedList(count));
-  });
+    return _readWhole(
+          count,
+          (bytes) =>
+              rust.gridPictureRead(_engine._engine, _picture, bytes, count),
+        ) ??
+        (throw GpuRefused(_lastError()));
+  }
 
   void free() {
     final made = _given.letGo();

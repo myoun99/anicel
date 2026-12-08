@@ -1,7 +1,8 @@
-import 'dart:ui' show Offset;
+import 'dart:ui' show Offset, Rect;
 
 import '../../models/canvas_point.dart';
 import '../../models/canvas_shape_kind.dart';
+import '../../models/corner_roundness.dart';
 import '../../models/drawing_guide.dart';
 import '../../models/shape_tool_options.dart' show ShapeToolOptions;
 import '../../services/canvas_selection.dart';
@@ -45,6 +46,33 @@ sealed class SelectionDrag {
 /// and whether the stroke comes back to the first of them.
 typedef DrawnShapePath = ({List<CanvasPoint> points, bool closed});
 
+/// How the shape tool draws what is dragged at a move ([MarqueeDrag.update])
+/// — its switches, turned over by what is held, asked at every move for
+/// they come and go under the hand (H117): [keepsRatio] ends it where its
+/// ratio is kept ([ratioKeptEnd]), a line's angle in steps of [lineStep];
+/// [fromCenter] draws a box about the press (I-190-Q2); [roundness] rounds
+/// a rectangle's corners and a regular polygon's (I-190-Q1 · Q3), whose
+/// [corners] are its tile's — every verb's, where the rest are the shape
+/// tool's alone (I-190-Q3 「선택 · 자르기 · 채우기 타일 줄에도」).
+class ShapeDrawnAs {
+  const ShapeDrawnAs({
+    this.keepsRatio = false,
+    this.lineStep = ShapeToolOptions.defaultSnapAngle,
+    this.fromCenter = false,
+    this.roundness = CornerRoundness.sharp,
+    this.corners = RegularPolygonCorners.fresh,
+  });
+
+  /// As dragged: from the press to the hand.
+  static const ShapeDrawnAs dragged = ShapeDrawnAs();
+
+  final bool keepsRatio;
+  final int lineStep;
+  final bool fromCenter;
+  final CornerRoundness roundness;
+  final int corners;
+}
+
 /// The carries [guides]' symmetry makes its copies by, in order — the first
 /// the identity; none without a symmetry.
 List<GuideTransform> guideCarriesOf(CutGuides? guides) {
@@ -82,6 +110,102 @@ List<DrawnShapePath>? drawnCopiesOf(
         for (final points in guideCopiesOf(path.points, carries))
           (points: points, closed: path.closed),
       ];
+
+/// A shape let go and not yet laid — 「확정 후 각도 조정」 (🗣️I-190-Q5, 유저
+/// 2026-12-04: 「뗀 뒤 회전 한 번(클립 스튜디오식) — 스위치로 켬」): [drawn],
+/// turned about the middle of its box by as much as the hand has gone
+/// round that middle since it let go, and laid by the next press at the
+/// angle it then stands at.
+///
+/// An OPEN TRACE, as a polygon being tapped out is: its outline stands
+/// between gestures, so it lives on the selection channel
+/// (`CanvasSelectionCommands.turningShape`) and 확정, Escape and undo end
+/// it there.
+///
+/// The turn is told by the two ways from the middle — where the hand let
+/// go and where it is — their dot and cross: no angle is worked out, so
+/// nothing here asks the device's maths.
+final class TurningShape {
+  /// [drawn] as it was let go with the hand at [hand], [carries] the
+  /// copies the guide made of it then.
+  TurningShape(this.drawn, {required CanvasPoint hand, required this.carries})
+    : middle = _middleOf(drawn.points),
+      _letGo = hand,
+      turn = (cos: 1, sin: 0);
+
+  TurningShape._turned(
+    this.drawn,
+    this.carries,
+    this.middle,
+    this._letGo,
+    this.turn,
+  );
+
+  /// The shape as the drag drew it.
+  final DrawnShapePath drawn;
+
+  /// The copies the guide made of the shape when it was let go.
+  final List<GuideTransform> carries;
+
+  /// The middle of [drawn]'s box — what it turns about.
+  final CanvasPoint middle;
+
+  /// Where the hand let go.
+  final CanvasPoint _letGo;
+
+  /// How far it is turned: the cosine and sine of the angle.
+  final ({double cos, double sin}) turn;
+
+  /// This shape turned by as much as the hand at [hand] has gone round
+  /// [middle] since it let go — as it stands where [hand] is on [middle].
+  TurningShape turnedTo(CanvasPoint hand) {
+    // The middle has no way to the hand on it, nor to where it let go.
+    if (middle == _letGo || middle == hand) {
+      return this;
+    }
+    final from = middle.wayTo(_letGo);
+    final to = middle.wayTo(hand);
+    return TurningShape._turned(drawn, carries, middle, _letGo, (
+      cos: from.x * to.x + from.y * to.y,
+      sin: from.x * to.y - from.y * to.x,
+    ));
+  }
+
+  /// [drawn], turned.
+  DrawnShapePath path() => (
+    points: [
+      for (final point in drawn.points)
+        CanvasPoint(
+          x:
+              middle.x +
+              (point.x - middle.x) * turn.cos -
+              (point.y - middle.y) * turn.sin,
+          y:
+              middle.y +
+              (point.x - middle.x) * turn.sin +
+              (point.y - middle.y) * turn.cos,
+        ),
+    ],
+    closed: drawn.closed,
+  );
+
+  /// [path] and every copy [carries] make of it, the original first.
+  List<DrawnShapePath> copies() => drawnCopiesOf(path(), carries)!;
+
+  static CanvasPoint _middleOf(List<CanvasPoint> points) {
+    var left = points.first.x;
+    var right = left;
+    var top = points.first.y;
+    var bottom = top;
+    for (final point in points) {
+      left = point.x < left ? point.x : left;
+      right = point.x > right ? point.x : right;
+      top = point.y < top ? point.y : top;
+      bottom = point.y > bottom ? point.y : bottom;
+    }
+    return CanvasPoint(x: (left + right) / 2, y: (top + bottom) / 2);
+  }
+}
 
 /// The marquee/lasso drag: the tools that TRACE a new outline.
 ///
@@ -138,6 +262,7 @@ final class MarqueeDrag extends SelectionDrag {
     required bool shiftIsTheFolds,
     required this.byTouch,
   }) : _current = start,
+       _corner = start,
        _traced = [if (lock != null) start],
        _lock = lock,
        _shiftIsTheFolds = shiftIsTheFolds;
@@ -188,6 +313,14 @@ final class MarqueeDrag extends SelectionDrag {
 
   CanvasPoint _current;
 
+  /// The box's other corner: where the drag went down, or — drawn from the
+  /// centre — the hand's mirror through it ([update]).
+  CanvasPoint _corner;
+
+  /// How the shape is drawn as of the last move ([update]) — what its
+  /// outline is read by ([shape]).
+  ShapeDrawnAs _drawnAs = ShapeDrawnAs.dragged;
+
   /// The path traced so far, grown in place. ⛔Never handed out: the ants
   /// tell a trail that grew by its identity ([openTrail]).
   ///
@@ -217,31 +350,40 @@ final class MarqueeDrag extends SelectionDrag {
   static bool tracesPointerPath(CanvasShapeKind kind) => switch (kind) {
     CanvasShapeKind.rect => false,
     CanvasShapeKind.ellipse => false,
+    CanvasShapeKind.regularPolygon => false,
     CanvasShapeKind.lasso => true,
     CanvasShapeKind.polygon => false,
     CanvasShapeKind.line => false,
   };
 
-  /// The hand has moved to [at]. With [keepsRatio] the shape ends where
-  /// its ratio is kept instead ([ratioKeptEnd]), a line's angle in steps
-  /// of [lineStep] — asked at every move, so it can come and go under the
-  /// hand; a shape that is the hand's own path has none to keep, and goes
-  /// where its lock takes it, [shift] being whether Shift is held now
+  /// The hand has moved to [at], the shape drawn as [drawnAs] says: where
+  /// it keeps its ratio, it ends where the ratio is kept instead
+  /// ([ratioKeptEnd]); from its centre, a box is drawn about where the drag
+  /// went down, the hand at one corner and its mirror at the other
+  /// (`ShapeToolOptions.fromCenter`, I-190-Q2) — a kept ratio kept about it
+  /// too. A shape that is the hand's own path has neither, and goes where
+  /// its lock takes it, [shift] being whether Shift is held now
   /// ([StrokeLock.follow]).
   void update(
     CanvasPoint at, {
-    bool keepsRatio = false,
-    int lineStep = ShapeToolOptions.defaultSnapAngle,
+    ShapeDrawnAs drawnAs = ShapeDrawnAs.dragged,
     bool shift = false,
   }) {
-    _current = keepsRatio
+    _drawnAs = drawnAs;
+    _current = drawnAs.keepsRatio
         ? ratioKeptEnd(
             from: start,
             to: at,
             shape: shapeKind,
-            lineStep: lineStep,
+            lineStep: drawnAs.lineStep,
           )
         : at;
+    _corner = drawnAs.fromCenter && canvasShapeSpansABox(shapeKind)
+        ? CanvasPoint(
+            x: 2 * start.x - _current.x,
+            y: 2 * start.y - _current.y,
+          )
+        : start;
     final lock = _lock;
     if (lock != null) {
       if (!shift) {
@@ -266,7 +408,8 @@ final class MarqueeDrag extends SelectionDrag {
   /// Whether the two corners are too close to have meant a shape — a
   /// click, or a drag that never left it.
   bool get _degenerate =>
-      (_current.x - start.x).abs() < 2 && (_current.y - start.y).abs() < 2;
+      (_current.x - _corner.x).abs() < 2 &&
+      (_current.y - _corner.y).abs() < 2;
 
   /// What a verb that DRAWS this shape strokes: the outline, closed — or
   /// the line's two ends. Null while there is nothing to draw.
@@ -306,26 +449,46 @@ final class MarqueeDrag extends SelectionDrag {
         return null;
       case CanvasShapeKind.rect:
       case CanvasShapeKind.ellipse:
+      case CanvasShapeKind.regularPolygon:
         // A click (or a drag too small to have meant one) is degenerate for
-        // both box shapes — an ellipse in a 1px box is not a thinner
+        // every box shape — an ellipse in a 1px box is not a thinner
         // ellipse, it is nothing.
         if (_degenerate) {
           return null;
         }
-        return shapeKind == CanvasShapeKind.ellipse
-            ? CanvasSelectionShape.ellipse(
-                left: start.x,
-                top: start.y,
-                right: _current.x,
-                bottom: _current.y,
-              )
-            : CanvasSelectionShape.rect(
-                left: start.x,
-                top: start.y,
-                right: _current.x,
-                bottom: _current.y,
-              );
+        return _inTheBox();
     }
+  }
+
+  /// The box shape drawn between the two corners: the box itself, the
+  /// ellipse inscribed in it, or the regular polygon of
+  /// [ShapeDrawnAs.corners] inscribed in that ellipse — the box and the
+  /// polygon rounded as the shape is drawn ([ShapeDrawnAs.roundness]).
+  CanvasSelectionShape _inTheBox() {
+    final box = Rect.fromPoints(
+      Offset(_corner.x, _corner.y),
+      Offset(_current.x, _current.y),
+    );
+    return switch (shapeKind) {
+      CanvasShapeKind.rect => CanvasSelectionShape.roundedRect(
+        box,
+        roundness: _drawnAs.roundness,
+      ),
+      CanvasShapeKind.ellipse => CanvasSelectionShape.ellipse(
+        left: _corner.x,
+        top: _corner.y,
+        right: _current.x,
+        bottom: _current.y,
+      ),
+      CanvasShapeKind.regularPolygon => CanvasSelectionShape.regularPolygon(
+        box,
+        corners: _drawnAs.corners,
+        roundness: _drawnAs.roundness,
+      ),
+      CanvasShapeKind.lasso ||
+      CanvasShapeKind.polygon ||
+      CanvasShapeKind.line => throw StateError('$shapeKind spans no box'),
+    };
   }
 }
 

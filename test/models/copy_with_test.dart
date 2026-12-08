@@ -9,9 +9,6 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
-import 'package:anicel/src/models/stroke.dart';
-import 'package:anicel/src/models/stroke_id.dart';
-import 'package:anicel/src/models/stroke_point.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
@@ -21,7 +18,6 @@ void main() {
   test('copyWith changes only specified value object fields', () {
     const size = CanvasSize(width: 100, height: 200);
     final brush = BrushSettings(size: 4);
-    const point = StrokePoint(x: 1, y: 2);
 
     expect(
       size.copyWith(width: 300),
@@ -31,7 +27,6 @@ void main() {
       brush.copyWith(opacity: 0.25),
       BrushSettings(size: 4, opacity: 0.25),
     );
-    expect(point.copyWith(y: 3), const StrokePoint(x: 1, y: 3));
   });
 
   test('layer timeline defaults empty, copyWith replaces the timeline, and '
@@ -80,16 +75,7 @@ void main() {
   test(
     'copyWith preserves nested lists unless replaced and leaves original unchanged',
     () {
-      final stroke = Stroke(
-        id: const StrokeId('stroke-1'),
-        points: const [StrokePoint(x: 1, y: 2)],
-        brushSettings: BrushSettings(),
-      );
-      final frame = Frame(
-        id: const FrameId('frame-1'),
-        duration: 1,
-        strokes: [stroke],
-      );
+      final frame = Frame(id: const FrameId('frame-1'), duration: 1);
       final layer = Layer(
         id: const LayerId('layer-1'),
         name: 'Line',
@@ -118,9 +104,6 @@ void main() {
       final extendedCut = cut.copyWith(duration: 48);
       final hiddenLayer = layer.copyWith(isVisible: false);
       final longerFrame = frame.copyWith(duration: 2);
-      final recoloredStroke = stroke.copyWith(
-        brushSettings: BrushSettings(color: 0xFFFFFFFF),
-      );
 
       expect(renamedProject.name, 'Renamed');
       expect(renamedProject.tracks, project.tracks);
@@ -129,10 +112,8 @@ void main() {
       expect(cut.duration, 24);
       expect(hiddenLayer.frames, layer.frames);
       expect(layer.isVisible, isTrue);
-      expect(longerFrame.strokes, frame.strokes);
+      expect(longerFrame.id, frame.id);
       expect(frame.duration, 1);
-      expect(recoloredStroke.points, stroke.points);
-      expect(stroke.brushSettings, BrushSettings());
     },
   );
 }
@@ -142,7 +123,6 @@ void frameNameCopyWithTests() {
     final frame = Frame(
       id: const FrameId('named-frame'),
       duration: 1,
-      strokes: const [],
     );
 
     final namedFrame = frame.copyWith(name: 'A1');
@@ -157,7 +137,6 @@ void frameNameCopyWithTests() {
     final unnamedFrame = Frame(
       id: const FrameId('frame'),
       duration: 1,
-      strokes: const [],
     );
     final namedFrame = unnamedFrame.copyWith(name: 'A1');
 
@@ -169,7 +148,6 @@ void frameNameCopyWithTests() {
     final frame = Frame(
       id: const FrameId('se-frame'),
       duration: 1,
-      strokes: const [],
       name: '그건 아니라고 생각해',
     );
 
@@ -187,7 +165,6 @@ void frameNameCopyWithTests() {
     final bare = Frame(
       id: const FrameId('frame'),
       duration: 1,
-      strokes: const [],
     );
     final named = bare.copyWith(seName: '앨리스');
 

@@ -46,13 +46,11 @@ Project _project() => Project(
                 Frame(
                   id: const FrameId('a'),
                   duration: 1,
-                  strokes: const [],
                   name: 'A',
                 ),
                 Frame(
                   id: const FrameId('b'),
                   duration: 1,
-                  strokes: const [],
                   name: 'B',
                 ),
               ],

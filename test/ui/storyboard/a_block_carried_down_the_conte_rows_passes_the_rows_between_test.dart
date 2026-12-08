@@ -44,7 +44,7 @@ Layer _row(
   attachedMode: AttachedMode.free,
   frames: [
     for (final start in blocks.keys)
-      Frame(id: FrameId('$id-$start'), duration: 1, strokes: const []),
+      Frame(id: FrameId('$id-$start'), duration: 1),
   ],
   timeline: {
     for (final entry in blocks.entries)

@@ -67,7 +67,7 @@ void main() {
       folderId: folderId,
       transformTrack: positions([2, 8]),
       frames: [
-        Frame(id: FrameId('$cut-panel'), duration: 12, strokes: const []),
+        Frame(id: FrameId('$cut-panel'), duration: 12),
       ],
       timeline: {
         0: TimelineExposure.drawing(FrameId('$cut-panel'), length: 12),

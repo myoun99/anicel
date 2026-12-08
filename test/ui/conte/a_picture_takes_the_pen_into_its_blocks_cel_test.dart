@@ -104,7 +104,7 @@ void main() {
         id: layerId,
         name: 'SB',
         kind: LayerKind.storyboard,
-        frames: [Frame(id: frameId, duration: 1, strokes: const [])],
+        frames: [Frame(id: frameId, duration: 1)],
         timeline: const {
           0: TimelineExposure.drawing(frameId, length: 10),
         },
@@ -1456,7 +1456,12 @@ void main() {
           final d = (on.rgba[i] - off.rgba[i]).abs();
           most = d > most ? d : most;
         }
-        expect(most, lessThanOrEqualTo(1), reason: 'the page, off → on');
+        // ⚠️Two levels on the runner's page, a tie its two roads round
+        // apart (above): 🔬F-631-Q1 (12-03) laid the moving camera's sweep
+        // 0.2 px left (141.4 → 141.2) and one pixel of the ~530 already a
+        // level apart came out two — the same ties, 536 before and 532
+        // after. ↩️One level, while no case landed on such a tie.
+        expect(most, lessThanOrEqualTo(2), reason: 'the page, off → on');
       });
     }
 

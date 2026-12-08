@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/layer.dart';
 import '../../models/timeline_coverage.dart';
+import '../layout/device_grid.dart';
 import 'axis_turn.dart';
 import 'timeline_beat_lines.dart' show timelineRowPaperExtent;
 import 'timeline_block_look.dart';
@@ -176,6 +177,9 @@ double blockEdgeGripCornerRadius(
 /// Stated along the frame axis and across it, so the X-sheet reads it turned
 /// on its side like every other mark ([blockEdgeGripRightAngle]).
 ///
+/// Its box stands on the device pixels as its paper's does, edge for edge
+/// along its frames ([timelineTileBoxOnTheGrid]).
+///
 /// ↩️`blockEdgeGripPath` drew it too, a Dart path with a conic for its round
 /// end, for the chrome, the widget grips and a row's untiled stretch: a
 /// second rounding of the corner the op rounds (card a-fast-vertical-
@@ -186,12 +190,12 @@ void writeBlockEdgeGrip(
   required Axis axis,
   required TimelineGridPixels pixels,
 }) {
-  final (:box, :edge, :paperCorner, :color) = grip;
-  final (:origin, devicePixelRatio: dpr) = pixels;
+  final (:box, :edge, :paperCorner, :color, cellExtent: _) = grip;
+  final dpr = pixels.devicePixelRatio;
   final angle = blockEdgeGripRightAngle(box, edge: edge, axis: axis);
   final right = angle.dx == box.right;
   final bottom = angle.dy == box.bottom;
-  final local = box.shift(-origin);
+  final local = _gripBoxIn(pixels, grip, axis: axis);
   writer.grip(
     Rect.fromLTRB(
       local.left * dpr,
@@ -205,6 +209,19 @@ void writeBlockEdgeGrip(
     rgba: timelineGridPackRgba(color),
   );
 }
+
+/// The [grip]'s box as its op stands on it ([writeBlockEdgeGrip]): from the
+/// [pixels]' origin, its edges along its frames on those device pixels.
+Rect _gripBoxIn(
+  TimelineGridPixels pixels,
+  TimelineRowGrip grip, {
+  required Axis axis,
+}) => timelineTileBoxOnTheGrid(
+  grip.box.shift(-pixels.origin),
+  DeviceGrid(pixels.devicePixelRatio),
+  axis: axis,
+  cellExtent: grip.cellExtent,
+);
 
 /// Quiet at rest, full on hover, accent while dragging — state carried by
 /// ink ALONE (R28 #3). 유저 답 2026-09-23 kept exactly this ladder for the
@@ -286,6 +303,13 @@ Color timelineBlockGripColor(BlockEdgeGripInk ink, TimelineBlockFace on) {
 /// text's outline off and the bar kept its — the last white silhouette on
 /// the blocks, which the user called out on device. The ground law is the
 /// visibility answer now, for the grip exactly as for the writing.
+///
+/// It is drawn over every pixel its op reaches: those whose centre is within
+/// half of one of its box (rust/src/kernels/timeline/grid/cpu.rs
+/// `Grip::coverage`). ↩️Over the pixels its box reaches alone, a grip whose
+/// far end fell on a pixel's edge lost what its hypotenuse's ramp leaves on
+/// the pixel past it, which its tile holds (measured 12-03 at 0.9: 99 drawn,
+/// 92 in the tile).
 void paintBlockEdgeGrip(
   Canvas canvas,
   TimelineRowGrip grip, {
@@ -293,7 +317,9 @@ void paintBlockEdgeGrip(
   required TimelineGridPixels pixels,
 }) => paintTimelineGridShapes(
   canvas,
-  box: grip.box,
+  box: _gripBoxIn(pixels, grip, axis: axis)
+      .shift(pixels.origin)
+      .inflate(0.5 / pixels.devicePixelRatio),
   pixels: pixels,
   write: (writer) =>
       writeBlockEdgeGrip(writer, grip, axis: axis, pixels: pixels),
@@ -358,6 +384,7 @@ class BlockEdgeGripPainter extends CustomPainter with RepaintOnProps {
   @override
   void paint(Canvas canvas, Size size) {
     final box = Offset.zero & size;
+    final cellExtent = geometry.value.frameCellExtent;
     paintBlockEdgeGrip(
       canvas,
       (
@@ -366,9 +393,10 @@ class BlockEdgeGripPainter extends CustomPainter with RepaintOnProps {
         paperCorner: blockEdgeGripCornerRadius(
           box,
           axis: axis,
-          frameCellExtent: geometry.value.frameCellExtent,
+          frameCellExtent: cellExtent,
         ),
         color: timelineBlockGripColor(ink, on),
+        cellExtent: cellExtent,
       ),
       axis: axis,
       pixels: timelineGridPixelsFrom(box, devicePixelRatio),
@@ -556,6 +584,10 @@ class _BlockEdgeGripState extends State<BlockEdgeGrip> {
     });
   }
 
+  /// ⚖️The chrome layer's grip tallies a drag the same way, word for word
+  /// (`_TimelineRowEditChromeLayerState._updateGripDrag` —
+  /// near-miss-copies-in-the-timeline-and-conte ⑤, 2026-12-04): two mounts
+  /// of one grip. 3의 규칙: a third mount takes them into one tally.
   void _updateDrag(double delta) {
     if (!_dragging) {
       return;

@@ -86,7 +86,7 @@ void main() {
   /// 「파일 열기」's pick (F-282), and the project the door opens from it.
   Future<ProjectPick?> openedProject(WidgetTester tester) async {
     final picked = await runFlow(tester, pickFilesToOpen);
-    final projects = sortOpened(picked ?? const []).projects;
+    final projects = (await sortOpened(picked ?? const [])).projects;
     return projects.isEmpty ? null : projects.single;
   }
 
@@ -200,7 +200,7 @@ void main() {
       ]);
 
       final picked = await runFlow(tester, pickFilesToOpen);
-      final sorted = sortOpened(picked!);
+      final sorted = await sortOpened(picked!);
 
       expect(lastAllowMultiple, isTrue);
       expect(sorted.projects.single.folderBookmark, 'BOOK==');

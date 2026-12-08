@@ -2037,16 +2037,22 @@ fn nobody_s(page: &Option<Page>) -> bool {
 /// buffer past 2 GiB (wgpu-hal-30.0.1/src/dx12/adapter.rs:916), too few
 /// bytes for a driver to refuse.
 ///
-/// ⚖️APART FROM wgpu's ALLOCATOR, ON WINDOWS ALONE
-/// ([`platform::committed_buffer`] has the Surface's numbers): wgpu makes a
-/// buffer within the one lock of its allocator, held as long as a new
-/// block of the device's memory takes, and a page made on the pages'
-/// thread so held each body of the engine's thread that made a buffer
-/// meanwhile. ⏳Whether the Vulkan and Metal backends' allocators hold
-/// their bodies so is not measured: Android's — the old devices', the
-/// weakest — is to be (관제 2026-11-16 08:28, card
-/// a-picture-lay-holds-the-raster-thread), and its pages made apart too
-/// where they do.
+/// ⚖️APART FROM wgpu's ALLOCATOR, WHEREVER IT IS ONE OF BLOCKS — D3D12's
+/// and Vulkan's ([`platform::buffer_apart`] has the numbers); Metal makes
+/// each buffer of its own (wgpu-hal metal/device.rs,
+/// `newBufferWithLength`). For two reasons, each measured on one device:
+/// ①the Surface's — wgpu makes a buffer within the one lock of its
+/// allocator, held as long as a new block of the device's memory takes,
+/// and a page made on the pages' thread so held each body of the engine's
+/// thread that made a buffer meanwhile; ②a Galaxy Tab's (F-627) — a page
+/// in one of the allocator's blocks holds the block whole till nothing
+/// else lies in it, and the pages left standing as a heavy tab closed held
+/// 768 MiB of them.
+/// ↩️Till 2026-12-03 on Windows alone: whether Vulkan's allocator held the
+/// bodies so was to be measured on Android — the old devices', the
+/// weakest — and its pages made apart too where it did (관제 2026-11-16
+/// 08:28, card a-picture-lay-holds-the-raster-thread). F-627's blocks made
+/// them apart first; the lock stays unmeasured there.
 fn made(engine: &Engine, label: &str, size: u64) -> Option<wgpu::Buffer> {
     let desc = wgpu::BufferDescriptor {
         label: Some(label),
@@ -2057,22 +2063,7 @@ fn made(engine: &Engine, label: &str, size: u64) -> Option<wgpu::Buffer> {
         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
         mapped_at_creation: false,
     };
-    #[cfg(windows)]
-    return platform::committed_buffer(engine.device(), &desc);
-    #[cfg(not(windows))]
-    return made_by_wgpu(engine, &desc);
-}
-
-/// [`made`] by wgpu's own allocator: none where the device refuses it for
-/// want of memory.
-#[cfg(not(windows))]
-fn made_by_wgpu(engine: &Engine, desc: &wgpu::BufferDescriptor) -> Option<wgpu::Buffer> {
-    let made = engine.device().push_error_scope(wgpu::ErrorFilter::OutOfMemory);
-    let buffer = engine.device().create_buffer(desc);
-    match pollster::block_on(made.pop()) {
-        Some(_) => None,
-        None => Some(buffer),
-    }
+    platform::buffer_apart(engine.device(), &desc)
 }
 
 /// A pool that makes no page past `most_bytes` (1a ③ — its store gives

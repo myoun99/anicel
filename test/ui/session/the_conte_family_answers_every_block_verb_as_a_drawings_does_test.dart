@@ -338,6 +338,32 @@ void main() {
           pill(s).cutRun();
           return 'cut $cut';
         },
+        // 🗣️H75 ❌ (검증 2026-12-04): the conte's FIRST and LAST blocks cut
+        // drew its cut in, 24 → 12 — the first pulling the second panel's
+        // picture twelve frames ahead of every other row — where the same
+        // blocks deleted hand their frames to a neighbour. A cut is a
+        // delete that keeps what it took, at the row's head and tail as in
+        // its middle.
+        for (final (name, frame) in [('first', 0), ('last', 8)]) ...{
+          'cut standing on its $name block': (s, it, _, _) {
+            standOn(s, it, frame);
+            final cut = pill(s).canCutRun;
+            pill(s).cutRun();
+            return 'cut $cut';
+          },
+          'delete standing on its $name block': (s, it, _, _) {
+            standOn(s, it, frame);
+            final press = pill(s).deletePress();
+            press?.call();
+            return 'delete ${press != null}';
+          },
+        },
+        'its last block selected and cut': (s, it, _, _) {
+          select(s, it, 8, s.requireActiveCut.duration - 1);
+          final cut = pill(s).canCutRun;
+          pill(s).cutRun();
+          return 'cut $cut';
+        },
         'the plain row\'s picture pasted standing on its second block': (
           s,
           it,

@@ -55,7 +55,6 @@ void main() {
                         Frame(
                           id: FrameId(id),
                           duration: length,
-                          strokes: const [],
                         ),
                     ],
                     timeline: const {
@@ -81,7 +80,7 @@ void main() {
 
   ({String? frame, int? length}) at(EditorSessionManager session, int index) {
     final entry = timelineOf(session)[index];
-    return (frame: entry?.frameId?.value, length: entry?.length);
+    return (frame: entry?.frameId?.spelling, length: entry?.length);
   }
 
   test('a comma copied STANDING takes the rest of the block it lands inside '

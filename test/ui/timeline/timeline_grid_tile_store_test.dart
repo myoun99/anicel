@@ -19,6 +19,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/press_aftermath.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -40,6 +41,7 @@ import '../../helpers/grid_tile_drawn.dart';
 import '../../helpers/poll_until.dart';
 import 'tile_store_idle.dart';
 import 'timeline_frame_geometry_probe.dart';
+import '../../helpers/cel_of.dart' show celNamed;
 
 /// UI-R18 O7 T2: the substrate tile store — engine-gated stand-down,
 /// probe-driven op emission, tile landing + look-identity invalidation.
@@ -59,7 +61,7 @@ void main() {
   Layer blockLayer() => Layer(
     id: const LayerId('layer-a'),
     name: 'A',
-    frames: [Frame(id: const FrameId('f1'), duration: 1, strokes: const [])],
+    frames: [Frame(id: const FrameId('f1'), duration: 1)],
     timeline: {0: const TimelineExposure.drawing(FrameId('f1'), length: 2)},
   );
 
@@ -202,7 +204,7 @@ void main() {
     final layer = Layer(
       id: const LayerId('layer-long'),
       name: 'L',
-      frames: [Frame(id: const FrameId('f1'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('f1'), duration: 1)],
       timeline: {0: const TimelineExposure.drawing(FrameId('f1'), length: 12)},
     );
     for (final axis in Axis.values) {
@@ -335,7 +337,7 @@ void main() {
     final layer = Layer(
       id: const LayerId('layer-a'),
       name: 'A',
-      frames: [Frame(id: const FrameId('f1'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('f1'), duration: 1)],
       timeline: {0: const TimelineExposure.drawing(FrameId('f1'), length: 40)},
     );
     TimelineGridTilePicture? tileAt(double dpr) => store.tileFor(
@@ -349,7 +351,7 @@ void main() {
         exposureStateForLayer: stateFor,
         colorScheme: const ColorScheme.dark(),
         baseTextStyle: const TextStyle(fontSize: 11),
-        frameNameForLayer: (_, frame) => frame == 0 ? 'W' * 80 : null,
+        celForLayer: (_, frame) => celNamed(frame == 0 ? 'W' * 80 : null),
         tileStore: store,
       ),
       spanStartIndex: 0,
@@ -439,7 +441,7 @@ void main() {
         id: const LayerId('layer-a'),
         name: 'A',
         frames: [
-          Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('f1'), duration: 1),
         ],
         timeline: {
           0: const TimelineExposure.drawing(FrameId('f1'), length: 3),
@@ -481,6 +483,12 @@ void main() {
       tileStore: store,
     );
 
+    PressAftermath.debugMicros = () => 0;
+    PressAftermath.pressed();
+    addTearDown(() {
+      PressAftermath.debugMicros = null;
+      PressAftermath.forget();
+    });
     expect(
       store.tileFor(
         painter: zoomedTo(12),
@@ -490,6 +498,11 @@ void main() {
       ),
       isNotNull,
       reason: 'a 2× zoom step keeps showing the stale tile, scaled',
+    );
+    expect(
+      PressAftermath.lines()[1],
+      startsWith(' +0 stand-in  '),
+      reason: 'H121: a tile standing in is heard after a press',
     );
 
     // Bounded, though: an extreme jump would show mush, so nothing stands
@@ -768,7 +781,7 @@ void main() {
           id: const LayerId('layer-b'),
           name: 'B',
           frames: [
-            Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('f1'), duration: 1),
           ],
           timeline: {
             0: const TimelineExposure.drawing(FrameId('f1'), length: 2),

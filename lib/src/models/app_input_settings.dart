@@ -56,6 +56,7 @@ class AppInputSettings {
     this.toolSizes = defaultToolSizes,
     // 🗣️I-54 (유저 2026-10-16): 「기본값은 십자가로 하잿나」.
     this.drawingCursor = DrawingCursor.crosshair,
+    this.cursorHand = CursorHand.right,
     this.touchIgnored = false,
   });
 
@@ -333,6 +334,10 @@ class AppInputSettings {
   /// The cursor the drawing tools wear on the canvas.
   final DrawingCursor drawingCursor;
 
+  /// The hand the tools are held in — their glyphs and the cursors drawn of
+  /// them mirrored for the left.
+  final CursorHand cursorHand;
+
   /// Every finger on the glass is nobody's — not a stroke, not a pan, not
   /// a press on a button.
   ///
@@ -365,6 +370,7 @@ class AppInputSettings {
     Object? zoomCeiling = _unset,
     List<double>? toolSizes,
     DrawingCursor? drawingCursor,
+    CursorHand? cursorHand,
     bool? touchIgnored,
   }) => AppInputSettings(
     tabletService: tabletService ?? this.tabletService,
@@ -393,6 +399,7 @@ class AppInputSettings {
         : (zoomCeiling as num?)?.toDouble(),
     toolSizes: toolSizes ?? this.toolSizes,
     drawingCursor: drawingCursor ?? this.drawingCursor,
+    cursorHand: cursorHand ?? this.cursorHand,
     touchIgnored: touchIgnored ?? this.touchIgnored,
   );
 
@@ -416,6 +423,7 @@ class AppInputSettings {
     'zoomCeiling': zoomCeiling,
     'toolSizes': toolSizes,
     'drawingCursor': drawingCursor.name,
+    'cursorHand': cursorHand.name,
     'touchIgnored': touchIgnored,
   };
 
@@ -516,6 +524,8 @@ class AppInputSettings {
     drawingCursor:
         DrawingCursor.values.asNameMap()[json['drawingCursor']] ??
         DrawingCursor.crosshair,
+    cursorHand:
+        CursorHand.values.asNameMap()[json['cursorHand']] ?? CursorHand.right,
     touchIgnored: json['touchIgnored'] as bool? ?? false,
   );
 
@@ -541,6 +551,7 @@ class AppInputSettings {
       other.zoomCeiling == zoomCeiling &&
       listEquals(other.toolSizes, toolSizes) &&
       other.drawingCursor == drawingCursor &&
+      other.cursorHand == cursorHand &&
       other.touchIgnored == touchIgnored;
 
   @override
@@ -564,6 +575,7 @@ class AppInputSettings {
     zoomCeiling,
     Object.hashAll(toolSizes),
     drawingCursor,
+    cursorHand,
     touchIgnored,
   ]);
 }
@@ -595,6 +607,24 @@ enum DrawingCursor {
   /// draws none. 🗣️H80 (유저 2026-11-24): 「커서 설정 없음도 가능하게」 —
   /// after the three, in the row the three are in.
   none,
+}
+
+/// The hand the drawing tools are held in (I-192).
+///
+/// 🗣️유저 2026-12-03 (I-192): 「커서설정쪽에 왼손잡이용 커서 방향 반전
+/// 넣고싶음. 적용하면 브러시도구같은게 지금 왼쪽방향인데 좌우반전되서
+/// 오른쪽방향됨. 실제 보이는 커서도 물론 반전. 이는 알아서 통일.」 — ONE value:
+/// every glyph of a tool held in the hand and every cursor drawn of one read
+/// it (`heldIn`), none flips on its own.
+enum CursorHand {
+  /// As the icons are drawn: the tool's point to the lower left.
+  right,
+
+  /// Mirrored: the point to the lower right.
+  left;
+
+  /// Whether a tool held in this hand is drawn mirrored.
+  bool get mirrors => this == left;
 }
 
 /// What a STANDARD secondary input does on the CANVAS (PEN-7a) — the

@@ -39,22 +39,43 @@ const _CHECKOUT: Option<&str> = option_env!("QA_CHECKOUT");
 /// has no other way to make a fixture, so this one only has to agree with
 /// the layout `media::span` reads.
 pub fn framed(medium: &[u8], block_bytes: usize) -> Vec<u8> {
-    let blocks: Vec<Vec<u8>> = medium
+    framed_with(medium, block_bytes, |block| (block.to_vec(), 0))
+}
+
+/// [`framed`] of 16-bit PCM of `channels` channels, each block predicted
+/// before it is compressed and its filter in the index beside its length
+/// (`compress::pcm16`) — a conform as the app frames one.
+pub fn framed_pcm16(medium: &[u8], block_bytes: usize, channels: usize) -> Vec<u8> {
+    let filter = compress::pcm16::filter_id(channels).expect("a channel count the index can name");
+    framed_with(medium, block_bytes, |block| {
+        let mut predicted = block.to_vec();
+        compress::pcm16::predict(&mut predicted, channels);
+        (predicted, filter)
+    })
+}
+
+/// The layout, each block laid by `lay` — its bytes before zstd, and the
+/// filter the index names it by.
+fn framed_with(medium: &[u8], block_bytes: usize, lay: impl Fn(&[u8]) -> (Vec<u8>, u8)) -> Vec<u8> {
+    let blocks: Vec<(Vec<u8>, u8)> = medium
         .chunks(block_bytes)
         .map(|block| {
-            let mut frame = vec![0u8; compress::qa_zstd_compress_bound(block.len() as i64) as usize];
-            let wrote = compress::compress(&mut frame, block).expect("a block compresses");
+            let (laid, filter) = lay(block);
+            let mut frame = vec![0u8; compress::qa_zstd_compress_bound(laid.len() as i64) as usize];
+            let wrote = compress::compress(&mut frame, &laid).expect("a block compresses");
             frame.truncate(wrote);
-            frame
+            (frame, filter)
         })
         .collect();
     let mut blob = (block_bytes as u32).to_le_bytes().to_vec();
     blob.extend_from_slice(&(medium.len() as u64).to_le_bytes());
     blob.extend_from_slice(&(blocks.len() as u32).to_le_bytes());
-    for block in &blocks {
-        blob.extend_from_slice(&(block.len() as u32).to_le_bytes());
+    for (frame, filter) in &blocks {
+        blob.extend_from_slice(&(frame.len() as u32 | u32::from(*filter) << 24).to_le_bytes());
     }
-    blob.extend(blocks.concat());
+    for (frame, _) in &blocks {
+        blob.extend_from_slice(frame);
+    }
     blob
 }
 

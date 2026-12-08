@@ -92,7 +92,7 @@ void main() {
                     id: rowId,
                     name: 'A',
                     frames: [
-                      Frame(id: drawingId, duration: 4, strokes: const []),
+                      Frame(id: drawingId, duration: 4),
                     ],
                     timeline: const {
                       0: TimelineExposure.drawing(drawingId, length: 4),

@@ -54,7 +54,7 @@ Project conteTrackProject() {
                 kind: LayerKind.storyboard,
                 frames: [
                   for (final id in ['p1', 'p2', 'p3'])
-                    Frame(id: FrameId(id), duration: 1, strokes: const []),
+                    Frame(id: FrameId(id), duration: 1),
                 ],
                 timeline: {
                   0: const TimelineExposure.drawing(FrameId('p1'), length: 4),
@@ -80,7 +80,7 @@ Project conteTrackProject() {
             kind: LayerKind.se,
             frames: [
               for (final id in ['s1', 's2'])
-                Frame(id: FrameId(id), duration: 1, strokes: const []),
+                Frame(id: FrameId(id), duration: 1),
             ],
             timeline: {
               2: const TimelineExposure.drawing(FrameId('s1'), length: 3),

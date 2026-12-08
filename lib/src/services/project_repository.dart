@@ -40,7 +40,6 @@ import '../models/reordered_by_ids.dart';
 import '../models/project_background.dart';
 import '../models/project_font_file.dart';
 import '../models/project_frame_rate.dart';
-import '../models/stroke.dart';
 import '../models/transform_track.dart';
 import '../models/layer_link_standing.dart' show projectWithItsLinksStanding;
 import '../models/track_conte_laying.dart'
@@ -1176,13 +1175,5 @@ class ProjectRepository {
         },
       );
     });
-  }
-
-  void addStroke({required FrameId frameId, required Stroke stroke}) {
-    _mutate(
-      _frame,
-      frameId,
-      (frame) => frame.copyWith(strokes: [...frame.strokes, stroke]),
-    );
   }
 }

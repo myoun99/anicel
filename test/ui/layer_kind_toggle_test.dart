@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -12,9 +11,6 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
-import 'package:anicel/src/models/stroke.dart';
-import 'package:anicel/src/models/stroke_id.dart';
-import 'package:anicel/src/models/stroke_point.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -146,20 +142,6 @@ Project _projectWithLayer({
                     id: _frameId,
                     duration: 2,
                     name: 'A1',
-                    strokes: [
-                      Stroke(
-                        id: const StrokeId('stroke-1'),
-                        points: const [
-                          StrokePoint(x: 1, y: 2),
-                          StrokePoint(x: 3, y: 4),
-                        ],
-                        brushSettings: BrushSettings(
-                          color: 0xFF112233,
-                          size: 7,
-                          opacity: 0.75,
-                        ),
-                      ),
-                    ],
                   ),
                 ],
                 timeline: {0: const TimelineExposure.drawing(_frameId, length: 1)},
@@ -220,7 +202,7 @@ void main() {
   // (same command, same canvas-retarget path); the model undo/redo itself is
   // covered by UpdateLayerKindCommand's 'undo restores previous kind' test.
 
-  // Data preservation across the kind change (metadata, strokes, frames,
+  // Data preservation across the kind change (metadata, frames,
   // timeline, visibility, opacity, cut metadata) is pinned more thoroughly at
   // the service level by UpdateLayerKindCommand's 'preserves data' test.
 

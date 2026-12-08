@@ -3,6 +3,7 @@ import '../models/attached_layer_resolve.dart';
 import '../models/attached_placement.dart';
 import '../models/cut.dart';
 import '../models/cut_id.dart';
+import '../models/cut_position.dart';
 import '../models/frame.dart';
 import '../models/frame_id.dart';
 import '../models/fx_basis.dart';
@@ -152,7 +153,7 @@ class LayerController {
       return null;
     }
 
-    return layers.firstWhere((layer) => layer.id == id);
+    return layers.byId(id)!;
   }
 
   bool get hasActiveLayer => activeLayer != null;
@@ -532,18 +533,12 @@ class LayerController {
       );
 
   Cut? _findCutOrNull() {
-    if (_cutId == null) {
+    final cutId = _cutId;
+    if (cutId == null) {
       return null;
     }
-    final project = _repository.requireProject();
-    for (final track in project.tracks) {
-      for (final cut in track.cuts) {
-        if (cut.id == _cutId) {
-          return cut;
-        }
-      }
-    }
-    return null;
+    return cutPositionOnCurrentTimeline(_repository.requireProject(), cutId)
+        ?.cut;
   }
 
   bool _hasLayer(LayerId layerId) {

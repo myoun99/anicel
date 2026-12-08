@@ -10,7 +10,8 @@ import 'package:anicel/src/ui/timeline/timeline_grid_tile_ops.dart';
 /// pixels of the canvas it was drawn on, its colour, its corner's radius
 /// (none for a box), the op's mask — the corners a rounded box rounds,
 /// the one a grip's right angle stands in, the sides a ring leaves open —
-/// and a ring's line width (null for any other op).
+/// and a ring's line width, a rounded ring's or a head's triangle's (null
+/// for any other op).
 typedef DrawnGridShape = ({
   int op,
   Rect rect,
@@ -49,6 +50,9 @@ final class GridShapesDrawn {
   /// The rings ([TimelineGridTileOp.rrectRing]), an in-between mark aside.
   List<DrawnGridShape> get rings => _of(TimelineGridTileOp.rrectRing);
 
+  /// A head's triangles ([TimelineGridTileOp.triangleRing], I-185).
+  List<DrawnGridShape> get triangles => _of(TimelineGridTileOp.triangleRing);
+
   /// The in-between marks: a box filled or ringed as round as it is narrow
   /// (`InbetweenMarkOps.inbetweenMark`), to a q8 step — a letter of its block (F-297),
   /// set aside where a spy holds a row's boxes to its substrate, as the
@@ -79,6 +83,12 @@ GridShapesDrawn listenToGridShapes() {
   addTearDown(() => debugGridShapesWritten = null);
   return GridShapesDrawn._(streams);
 }
+
+/// The shapes of an op stream [ops] written in [pixels] — a tile's own
+/// (`TimelineGridTileStore.debugForegroundOps`), read as a drawn stream's
+/// are.
+List<DrawnGridShape> gridShapesIn(Int32List ops, TimelineGridPixels pixels) =>
+    [..._shapesOf(ops, pixels)];
 
 Iterable<DrawnGridShape> _shapesOf(
   Int32List ops,
@@ -159,6 +169,7 @@ Iterable<DrawnGridShape> _shapesOf(
         ops[at + 7],
         ops[at + 8],
       ),
+      TimelineGridTileOp.triangleRing => (7, q8Box(at), 0.0, 0, ops[at + 6]),
       _ => throw StateError('op $op at word $at is no grid op'),
     };
     yield (
@@ -172,7 +183,11 @@ Iterable<DrawnGridShape> _shapesOf(
       ),
       radius: radius,
       mask: mask,
-      line: op == TimelineGridTileOp.rrectRing ? q8(ops[at + 7]) / dpr : null,
+      line: switch (op) {
+        TimelineGridTileOp.rrectRing => q8(ops[at + 7]) / dpr,
+        TimelineGridTileOp.triangleRing => q8(ops[at + 5]) / dpr,
+        _ => null,
+      },
     );
     at += words;
   }

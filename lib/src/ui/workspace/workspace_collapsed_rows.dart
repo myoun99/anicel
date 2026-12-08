@@ -494,7 +494,11 @@ class _WorkspaceCollapsedRows {
       return null;
     }
     final displayRow = lane == null
-        ? TimelineDisplayRow.layer(layer, layerIndex: 0)
+        ? TimelineDisplayRow.layer(
+            layer,
+            layerIndex: 0,
+            big: _foldedTimelineRowIsBig(),
+          )
         : TimelineDisplayRow.lane(layer, lane, layerIndex: 0);
     return (context, geometry) => Stack(
       fit: StackFit.expand,
@@ -537,8 +541,11 @@ class _WorkspaceCollapsedRows {
             cutId: session.activeCutId,
             geometry: geometry,
             crossAxisExtent: collapsedRowHeight(),
+            // A big row's blocks show their cels, as the open grid's and
+            // the rail beside them do — the one rule.
+            pictures: timelineBlockPicturesOf(displayRow, _state._rowPictures),
             exposureStateForLayer: session.exposureStateForLayer,
-            frameNameForLayer: session.frameVerbs.frameNameForLayer,
+            celForLayer: session.frameVerbs.celForLayer,
             celContent: _collapsedCelContent,
             projectFrameRate: session.projectSettings.projectFrameRate,
             // The CAMERA row's union summary (B4) — the same shared

@@ -913,7 +913,6 @@ _Bank _bankOf(
         id: idOf(use, spans),
         duration: spans.first.length,
         name: first ? cel.name : tailedName(held, cel.name),
-        strokes: const [],
       );
       bank.add(made);
       if (first) {

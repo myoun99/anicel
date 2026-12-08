@@ -70,6 +70,45 @@ String projectDisplayName(String path) {
       : file;
 }
 
+/// v41 (2026-12-03, card a-drawing-is-three-objects-on-the-dart-heap — 유저
+/// -Q2: 「가족을 값 레코드로」): a drawing named after something else is a
+/// record of what it is named after, not a string joining it — a mirror,
+/// a span's cel, a box and a page of ink (`FrameId.mirror` …) — and written
+/// as its spelling: `\u0001`, the family's letter, and each field after
+/// `\u001f` (`FrameId.spelling`), in the document and in a cel's entry and
+/// head alike. A v40 build reads one as a name no row derives, so its rows
+/// would make their mirrors anew and lose their ink; the bump refuses the
+/// file up front instead ([decodeAnicelProjectDocument]).
+///
+/// ⛔The older spellings are not read (the save law), and the floor rose
+/// with them ([anicelOldestReadFormatVersion]): read as names, a row's
+/// mirrors and a sheet's ink would be drawings nothing asks for, and the
+/// next save would make that the truth. One that has to open is carried
+/// over by hand — every drawing id spelled the older way, in the document
+/// (a frame's and a link's `"value"`, an SE take's `"frame"`) and in each
+/// cel's entry name and head, respelled:
+/// `attach-mirror-<row>-<base>` → `\u0001m\u001f<row>\u001f<base>` (the
+/// base respelled the same way first — a mirror of a mirror nests) ·
+/// `<row>-span-<start>` → `\u0001s\u001f<row>\u001f<start>\u001f1`, and
+/// `<row>-span-<start>-<n>` with `<n>` last · `envelope-<cut>-<box>` →
+/// `\u0001e\u001f<box>` · `sheet-page-<cut>-p<page>` →
+/// `\u0001p\u001f<page>` — and the file's `formatVersion` says 41. A movie
+/// cel and a folder band were never written.
+///
+/// v40 (2026-12-03, card a-drawing-is-three-objects-on-the-dart-heap — 유저
+/// -Q1: 「B+C 한 라운드 — 정수 id + Frame 다이어트」): a drawing the app
+/// makes is named by a NUMBER of the run's count (`FrameId.minted`), and
+/// written so — `{"value": 7}` where a drawing's id is, and `\u0001`
+/// before the number where ids are joined into one name (a cel's entry and
+/// its head — `FrameId.spelling`). A v39 build casts the id to a string and
+/// fails the open on it, naming nothing a person could act on; the bump
+/// refuses the file up front instead ([decodeAnicelProjectDocument]).
+///
+/// ⚠️No older shape went for it, and it did not move the floor
+/// ([anicelOldestReadFormatVersion]): a spelled id is still one this
+/// version writes — a mirror's, a span's, a page of ink's — so a v39 file
+/// is a document whose drawings are all spelled, and opens as it is.
+///
 /// v39 (2026-11-30, H103 — 유저: 「미술 색라벨 부활」): a colour label has
 /// 美術 again — `LayerProcess.art`, written `"process": "art"`, and a 用紙
 /// label may be the paper of it (`"paperOf": "art"`). A v38 build knows no
@@ -612,7 +651,7 @@ String projectDisplayName(String path) {
 /// is DELETED (R20-E3) and the v2 raw-cel reader retired with the format
 /// bump: no production file of either version exists (user-confirmed);
 /// legacy entries are simply ignored.
-const int anicelFormatVersion = 39;
+const int anicelFormatVersion = 41;
 
 /// The oldest format this build reads. A file below it is turned away at
 /// the door, by its number ([decodeAnicelProjectDocument]).
@@ -643,7 +682,9 @@ const int anicelFormatVersion = 39;
 /// are no longer read (v33 above).
 /// 35: a label of 美術 is no longer read (v35 above).
 /// 38: a base's one fold is no longer read (v38 above).
-const int anicelOldestReadFormatVersion = 38;
+/// 41: a drawing id that joins what it is named after into a string is no
+/// longer read (v41 above).
+const int anicelOldestReadFormatVersion = 41;
 
 /// A project document the format numbers refuse — saved by a NEWER Anicel,
 /// or in a format older than [anicelOldestReadFormatVersion] — with the
@@ -908,7 +949,9 @@ List<String> anicelMediaEntryNames(MediaCarry carry) => [
 /// different prefix, so one asset's audio and its conform sit side by side.
 /// 유저 2026-08-30 chose to carry these (`conform-in-project` =
 /// always): opening the project on another machine plays immediately
-/// instead of decoding every sound first.
+/// instead of decoding every sound first. ↩️All but a sound that is its own
+/// conform — a 16-bit WAV at the project's rate (유저 2026-12-03,
+/// keep-every-save-light-and-every-file-small-Q4; `conformIsItsSound`).
 ///
 /// 🚨★★★**THE SETTINGS ARE IN THE NAME, AND THAT IS WHAT MAKES THE SWEEP
 /// SAFE.** A conform's contents depend on the project's sample rate and
@@ -974,20 +1017,112 @@ List<String> anicelConformEntryNames(
 /// alone, so an incremental append of the same cel SHADOWS its previous
 /// entry by name. Base64url over the NUL-joined key parts — reversible,
 /// collision-free, and filename-safe regardless of what the ids contain.
+///
+/// 🔬Spelled in one pass — the parts' UTF-8 laid into one buffer with a NUL
+/// between, read out in base64url straight into the name's characters, no
+/// padding: the very characters `base64Url.encode` of the joined UTF-8
+/// gives with its `=` taken off. 189,682 names — the 1500-cut file's clean
+/// cels, which every save lists ([cleanRefsLeftInPlace]) — took 270 ms
+/// through a joined string, its UTF-8, a padded spelling and a replace;
+/// 115 ms so (flutter test, 저장 2026-12-03).
 String anicelCelEntryName(BrushFrameKey key) {
-  final joined = [
-    key.projectId.value,
+  var length = _laidAsUtf8(key.projectId.value, 0);
+  for (final id in [
     key.trackId.value,
     key.cutId.value,
     key.layerId.value,
-    key.frameId.value,
-  ].join('\u0000');
-  final encoded = base64Url.encode(utf8.encode(joined)).replaceAll('=', '');
-  return '$_celEntryFolder$encoded$_celEntryEnding';
+    key.frameId.spelling,
+  ]) {
+    length = _laidAsUtf8(id, _laidAsUtf8('\u0000', length));
+  }
+  return _celEntryNameSpelling(length);
 }
 
 const _celEntryFolder = 'cels/';
 const _celEntryEnding = '.celz';
+
+/// The base64url letter of each six bits — `base64Url`'s own, read off it:
+/// the 48 bytes whose sixes count 0 to 63, spelled. The names have always
+/// been its spelling, so the letters come from it rather than a second copy
+/// of its alphabet.
+final Uint8List _base64UrlLetter = Uint8List.fromList(
+  base64Url.encode([
+    for (var six = 0; six < 64; six += 4) ...[
+      six << 2 | (six + 1) >> 4,
+      ((six + 1) & 15) << 4 | (six + 2) >> 2,
+      ((six + 2) & 3) << 6 | (six + 3),
+    ],
+  ]).codeUnits,
+);
+
+/// Each base64url letter's six bits, by its character; -1 for any other
+/// character below 128.
+final Int8List _sixBitsOfLetter = () {
+  final bits = Int8List(128)..fillRange(0, 128, -1);
+  for (var i = 0; i < _base64UrlLetter.length; i += 1) {
+    bits[_base64UrlLetter[i]] = i;
+  }
+  return bits;
+}();
+
+/// The bytes a cel's name spells ([anicelCelEntryName],
+/// [anicelCelKeyOfEntryName]) and the name's characters — kept from one
+/// name to the next, grown when a longer key asks.
+Uint8List _celNameBytes = Uint8List(256);
+Uint8List _celNameCharacters = Uint8List(512);
+
+/// [id]'s UTF-8 laid into [_celNameBytes] from [at]: where it ends.
+int _laidAsUtf8(String id, int at) {
+  final room = at + id.length * 3;
+  if (room > _celNameBytes.length) {
+    _celNameBytes = Uint8List(room * 2)..setRange(0, at, _celNameBytes);
+  }
+  for (var i = 0; i < id.length; i += 1) {
+    final unit = id.codeUnitAt(i);
+    if (unit >= 0x80) {
+      final encoded = utf8.encode(id);
+      _celNameBytes.setRange(at, at + encoded.length, encoded);
+      return at + encoded.length;
+    }
+    _celNameBytes[at + i] = unit;
+  }
+  return at + id.length;
+}
+
+/// The cel entry name of the first [length] of [_celNameBytes].
+String _celEntryNameSpelling(int length) {
+  final room =
+      _celEntryFolder.length + (length * 4 + 2) ~/ 3 + _celEntryEnding.length;
+  if (room > _celNameCharacters.length) {
+    _celNameCharacters = Uint8List(room * 2);
+  }
+  final out = _celNameCharacters;
+  final bytes = _celNameBytes;
+  out.setRange(0, _celEntryFolder.length, _celEntryFolder.codeUnits);
+  var at = _celEntryFolder.length;
+  var i = 0;
+  for (; i + 3 <= length; i += 3) {
+    final word = bytes[i] << 16 | bytes[i + 1] << 8 | bytes[i + 2];
+    out[at] = _base64UrlLetter[word >> 18];
+    out[at + 1] = _base64UrlLetter[word >> 12 & 63];
+    out[at + 2] = _base64UrlLetter[word >> 6 & 63];
+    out[at + 3] = _base64UrlLetter[word & 63];
+    at += 4;
+  }
+  final left = length - i;
+  if (left > 0) {
+    final word = bytes[i] << 16 | (left == 2 ? bytes[i + 1] << 8 : 0);
+    out[at] = _base64UrlLetter[word >> 18];
+    out[at + 1] = _base64UrlLetter[word >> 12 & 63];
+    at += 2;
+    if (left == 2) {
+      out[at] = _base64UrlLetter[word >> 6 & 63];
+      at += 1;
+    }
+  }
+  out.setRange(at, at + _celEntryEnding.length, _celEntryEnding.codeUnits);
+  return String.fromCharCodes(out, 0, at + _celEntryEnding.length);
+}
 
 /// Whether [name] names a cel's entry ([anicelCelEntryName]).
 bool isAnicelCelEntryName(String name) => name.endsWith(_celEntryEnding);
@@ -996,24 +1131,85 @@ bool isAnicelCelEntryName(String name) => name.endsWith(_celEntryEnding);
 /// open takes a cel's key from when its directory record tells the rest:
 /// a record tells it only of a cel named by its own head's key
 /// ([anicelEntrySummaryOf]).
+///
+/// 🔬Read in one pass, as it is spelled ([anicelCelEntryName]): an open
+/// reads every cel's name — 189,682 at 1500 cuts, 280 ms through a padded
+/// string, its bytes, their UTF-8 and a split, and the key made of them;
+/// 190 ms so (flutter test, 저장 2026-12-03).
 BrushFrameKey anicelCelKeyOfEntryName(String name) {
-  final ids = utf8
-      .decode(
-        base64Url.decode(
-          base64Url.normalize(
-            name.substring(
-              _celEntryFolder.length,
-              name.length - _celEntryEnding.length,
-            ),
-          ),
-        ),
-      )
-      .split('\u0000');
+  final ids = _idsBetweenNuls(_celEntryNameBytes(name));
   if (ids.length != 5) {
     throw FormatException('Not a cel entry name: $name');
   }
   final next = ids.iterator;
   return anicelCelKeyOf(() => (next..moveNext()).current);
+}
+
+/// The bytes [name]'s base64url spells, laid into [_celNameBytes]: how
+/// many. Throws a [FormatException] where it spells none.
+int _celEntryNameBytes(String name) {
+  const start = _celEntryFolder.length;
+  final end = name.length - _celEntryEnding.length;
+  if (end < start || (end - start) % 4 == 1) {
+    throw FormatException('Not a cel entry name: $name');
+  }
+  final room = (end - start) * 3 ~/ 4;
+  if (room > _celNameBytes.length) {
+    _celNameBytes = Uint8List(room * 2);
+  }
+  int bits(int at, int shift) {
+    final unit = name.codeUnitAt(at);
+    final six = unit < 128 ? _sixBitsOfLetter[unit] : -1;
+    if (six < 0) {
+      throw FormatException('Not a cel entry name: $name');
+    }
+    return six << shift;
+  }
+
+  final bytes = _celNameBytes;
+  var length = 0;
+  var at = start;
+  for (; at + 4 <= end; at += 4) {
+    final word =
+        bits(at, 18) | bits(at + 1, 12) | bits(at + 2, 6) | bits(at + 3, 0);
+    bytes[length++] = word >> 16;
+    bytes[length++] = word >> 8 & 255;
+    bytes[length++] = word & 255;
+  }
+  final left = end - at;
+  if (left > 0) {
+    final word =
+        bits(at, 18) | bits(at + 1, 12) | (left == 3 ? bits(at + 2, 6) : 0);
+    bytes[length++] = word >> 16;
+    if (left == 3) {
+      bytes[length++] = word >> 8 & 255;
+    }
+  }
+  return length;
+}
+
+/// The first [length] of [_celNameBytes] as UTF-8, split at each NUL — no
+/// NUL is ever inside a character's UTF-8, so splitting the bytes is
+/// splitting the text.
+List<String> _idsBetweenNuls(int length) {
+  final bytes = _celNameBytes;
+  final ids = <String>[];
+  var from = 0;
+  var ascii = true;
+  for (var at = 0; at <= length; at += 1) {
+    if (at == length || bytes[at] == 0) {
+      ids.add(
+        ascii
+            ? String.fromCharCodes(bytes, from, at)
+            : utf8.decode(Uint8List.sublistView(bytes, from, at)),
+      );
+      from = at + 1;
+      ascii = true;
+    } else if (bytes[at] >= 0x80) {
+      ascii = false;
+    }
+  }
+  return ids;
 }
 
 /// What the directory record of the entry [name] tells of its [bytes]

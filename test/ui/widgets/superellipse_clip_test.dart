@@ -89,6 +89,117 @@ void main() {
     });
   }
 
+  // dart:ui's RSuperellipse.contains says "out" for every point of this
+  // box under the bottom dock's shape (two 14px corners on top) — an
+  // iPhone's dock at 70% (12-03), where the timeline then took no pointer.
+  testWidgets('a box the engine misjudges is still hittable in its middle', (
+    tester,
+  ) async {
+    const dock = Size(533.33333333333337, 616.95238095238074);
+    final shape = AppShapes.containerRadius(
+      const BorderRadius.vertical(
+        top: Radius.circular(AppShapes.floatingPanelRadius),
+      ),
+    );
+    expect(
+      shape.borderRadius
+          .resolve(TextDirection.ltr)
+          .toRSuperellipse(Offset.zero & dock)
+          .contains(const Offset(317, 77.5)),
+      isFalse,
+      reason: 'the premise: the engine misjudges this box',
+    );
+    tester.view
+      ..physicalSize = const Size(800, 700)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Offset? landed;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox.fromSize(
+            size: dock,
+            child: SuperellipseClip(
+              shape: shape,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (details) => landed = details.localPosition,
+                child: const ColoredBox(color: Color(0xFF224466)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<Offset?> tap(Offset at) async {
+      landed = null;
+      await tester.tapAt(at);
+      await tester.pump();
+      return landed;
+    }
+
+    // Where the timeline's eyes stood, its middle, and a square corner.
+    for (final at in const [
+      Offset(317, 77.5),
+      Offset(266, 308),
+      Offset(5, 612),
+    ]) {
+      expect(await tap(at), at, reason: 'a tap at $at lands');
+    }
+    expect(
+      await tap(const Offset(1, 1)),
+      isNull,
+      reason: 'its cut corner still takes none',
+    );
+  });
+
+  // 서피스 캔버스 베이스 (12-04): 「the box, away from the corners」 took a
+  // pen on a grip's edge — a corner's run reaches further than a guess.
+  testWidgets('where the engine judges a box, its answer stands — even on '
+      'an edge ten from a 4.5 corner', (tester) async {
+    const grip = Size(16, 80);
+    final shape = AppShapes.container(4.5);
+    final engine = shape.borderRadius
+        .resolve(TextDirection.ltr)
+        .toRSuperellipse(Offset.zero & grip);
+    expect(
+      engine.contains(const Offset(0, 70)),
+      isFalse,
+      reason: 'the premise: the engine says out there',
+    );
+    expect(
+      engine.contains(grip.center(Offset.zero)),
+      isTrue,
+      reason: 'and it judges this box',
+    );
+    Offset? landed;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox.fromSize(
+            size: grip,
+            child: SuperellipseClip(
+              shape: shape,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (details) => landed = details.localPosition,
+                child: const ColoredBox(color: Color(0xFF224466)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tapAt(const Offset(0, 70));
+    await tester.pump();
+    expect(landed, isNull, reason: 'out where the engine says out');
+    await tester.tapAt(const Offset(8, 40));
+    await tester.pump();
+    expect(landed, const Offset(8, 40), reason: 'its middle still takes it');
+  });
+
   testWidgets('a SuperellipseHit clips nothing — what it holds paints as it '
       'lies', (tester) async {
     await tester.pumpWidget(

@@ -1,6 +1,11 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
 
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderMetaData;
+
+import '../input/held_press.dart';
+import '../input/hit_path.dart';
 import '../shortcuts/editor_shortcut_bindings.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../text/vertical_writing_text.dart';
@@ -226,6 +231,7 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
     required this.label,
     this.icon,
     this.iconFlipY = false,
+    this.glyph,
     this.swatch,
     this.checked,
     this.selected = false,
@@ -234,18 +240,24 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
     this.enabled = true,
     this.onSelected,
     this.submenuBuilder,
+    this.onSubmenuDismissed,
     this.shortcuts = const [],
     this.actions = const [],
     this.warning,
     this.knob,
     this.readout,
   }) : assert(
-         icon == null || swatch == null,
+         (icon == null && glyph == null) || swatch == null,
          'a row has ONE leading mark: a glyph or a colour, not both',
-       );
+       ),
+       assert(icon == null || glyph == null, 'a row has ONE glyph');
 
   /// The value this row's command runs with, turned at the row's end
-  /// ([PanelFlyoutKnob]). Top-level rows only: a submenu draws none.
+  /// ([PanelFlyoutKnob]) — on every level ([_rowFace]): a knob runs nothing,
+  /// so it needs no route of its own to close, as [actions] do.
+  ///
+  /// ↩️Top-level rows only until 🗣️I-188-Q5 (유저 2026-12-03: 「셋 다
+  /// 넣는다」) put the colour edit list one level down.
   final PanelFlyoutKnob? knob;
 
   /// The value the row's command opens on, READ at the row's end — read
@@ -289,6 +301,11 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
   /// be a second vocabulary for a distinction the rail makes by flipping.
   final bool iconFlipY;
 
+  /// A glyph the icon font does not draw as it stands — the fill's bucket
+  /// pouring left (F-645, `FillGlyphIcon`) — inked as [icon] is: the row's
+  /// [IconTheme] carries [_inkFor]'s ink and the glyph's size.
+  final Widget? glyph;
+
   /// A filled circle in the leading slot, in ITS OWN colour — for rows whose
   /// subject IS a colour (the layer mark picker).
   ///
@@ -309,6 +326,15 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
   /// ⚠️A row that has one takes no tap of its own: choosing happens in the
   /// child. Built lazily, like the top-level list.
   final List<PanelFlyoutEntry> Function()? submenuBuilder;
+
+  /// Told when the level [submenuBuilder] opened closes with nothing chosen
+  /// in it — the pointer gone to another row, or the list closed — as
+  /// [showPanelFlyout] tells its `onDismissed` of the list.
+  ///
+  /// 🗣️I-164 (유저 2026-11-05): 「그 색 편집 앵커창 나가면 사라짐. 즉
+  /// 체크해제됨」 — the colour edit list's preview ends with the list's
+  /// window, and since I-188-Q5 (「셋 다 넣는다」) that window can be a level.
+  final VoidCallback? onSubmenuDismissed;
 
   /// A toggle's state, as the app's one boolean ([BooleanDot]) whether it
   /// is on or off; null means the item is not a toggle.
@@ -474,6 +500,50 @@ void pressFlyoutRow(Iterable<PanelFlyoutItem> rows, String actionId) {
   }
 }
 
+/// [row] as a BUTTON — one press, one gate, one name, one glyph and one key
+/// for the button and the row a menu lists, as a timeline pill's button and
+/// its press menu row are (`PillButton`, 🗣️I-188). A row that draws its own
+/// glyph wears it, an icon otherwise; [keyValue] is the button's where it is
+/// not the row's.
+///
+/// A row that runs as it is pressed runs so, and a row with a knob opens a
+/// window of that one row — its name runs it, its bar at its end — whose
+/// going unchosen is [onWindowClosed]'s (🗣️I-191, 유저 2026-12-03: 「버튼
+/// 쭉 나열하되, 추가 조작이 필요한항목만 눌러서 추가 팝오버 띄우도록」).
+///
+/// [accent] colours the glyph as an add (「＋가 있는 모든 곳, 공통적으로」);
+/// the row a menu lists never wears it — there a leading glyph is one of the
+/// menu's peers (`add_glyph_accent_test`).
+Widget flyoutRowButton(
+  PanelFlyoutItem row, {
+  String? keyValue,
+  AppIconButtonSize size = AppIconButtonSize.bar,
+  bool accent = false,
+  VoidCallback? onWindowClosed,
+}) => Builder(
+  builder: (button) => AppIconButton(
+    keyValue: keyValue ?? row.keyValue,
+    shortcuts: row.shortcuts,
+    tooltip: row.label,
+    size: size,
+    icon:
+        row.glyph ??
+        Icon(
+          row.icon,
+          color: accent ? AppColors.addGlyph(enabled: row.enabled) : null,
+        ),
+    onPressed: switch ((row.enabled, row.knob)) {
+      (false, _) => null,
+      (true, null) => row.onSelected,
+      (true, _) => () => showPanelFlyout(
+        button,
+        entries: [row],
+        onDismissed: onWindowClosed,
+      ),
+    },
+  ),
+);
+
 /// Shows the shared flyout anchored under [anchorContext]'s widget and runs
 /// the picked item's [PanelFlyoutItem.onSelected] after the menu closes.
 ///
@@ -483,9 +553,10 @@ void pressFlyoutRow(Iterable<PanelFlyoutItem> rows, String actionId) {
 /// one shared popup shell instead of growing a surface-local copy.
 ///
 /// When the space below the anchor can't fit the list, the flyout opens
-/// UPWARD instead (its bottom hugging the anchor's top) — the item order
-/// never changes (UI-R6 #1); Material's default merely clamped the menu,
-/// which read as the list growing bottom-up.
+/// UPWARD instead (its bottom hugging the anchor's top) — a button's list
+/// keeps its order (UI-R6 #1, 유저 2026-07-16: 순서 바뀌면 헷갈림);
+/// Material's default merely clamped the menu, which read as the list
+/// growing bottom-up. A press menu turns over instead ([showPressMenu]).
 Future<void> showPanelFlyout(
   BuildContext anchorContext, {
   required List<PanelFlyoutEntry> entries,
@@ -494,11 +565,76 @@ Future<void> showPanelFlyout(
   // command.
   VoidCallback? onDismissed,
 }) async {
+  final chose = await _showFlyout(
+    anchorContext,
+    entries: entries,
+    anchorRect: anchorRect,
+  );
+  if (chose == false) {
+    onDismissed?.call();
+  }
+}
+
+/// THE PRESS MENU (🗣️I-188): the shared flyout opened at the hand — where
+/// the press [held] came down, in [context]'s box — rather than under a
+/// button.
+///
+/// 🗣️I-188-Q6 (유저 2026-12-03, 「뒤집는걸로 하자」): opened UPWARD it turns
+/// over — its groups and the rows in each, the whole list — so its first
+/// rows, the shared pill's, stand by the hand whichever way it opens. Its
+/// order was by how near the hand a row should be (Q2: 「공용알약쪽을
+/// 위로」, the buttons used most), and kept as drawn an upward list put
+/// them furthest; turned over, the DISTANCE from the hand stays the same.
+/// The keys walk the rows as they stand. ⛔Not a button's list: it opens
+/// under its button, and keeps its order (UI-R6 #1).
+///
+/// 🗣️I-188 ② (유저 2026-12-03): 「꾹누른채로 띄우면 호버할때 버튼들
+/// 호버되고, 떼면 뗀 자리가 버튼이면 바로 버튼발동」 — the press goes on
+/// ([HeldPress]): moved, it lights the row under it as a hover does;
+/// let go on a row, it is a click there — the click's own code, the row's
+/// press and its gate; let go anywhere else, the list stays up, and is
+/// answered as any list is. ⛔No distance and no time decide it: only where
+/// the hand comes up. So no row is under the hand as it opens — the list
+/// stands beside the press ([_besideTheHand]), never over it.
+///
+/// 🗣️I-188 (유저 2026-12-03, Q7 「모든 우클릭 메뉴에 같은 규칙으로」):
+/// [onClosed] runs when the list is done — a row chosen or none, the row's
+/// work over (its window too, when it opens one). What it lets go is the
+/// opener's to say; this list only says when.
+Future<void> showPressMenu(
+  BuildContext context, {
+  required List<PanelFlyoutEntry> entries,
+  required HeldPress held,
+  VoidCallback? onClosed,
+}) async {
+  // Where the list is opened from — what is done once nothing stands over
+  // it again.
+  final openedOn = onClosed == null ? null : ModalRoute.of(context);
+  final chose = await _showFlyout(
+    context,
+    entries: entries,
+    anchorRect: held.at & Size.zero,
+    hand: held,
+  );
+  if (chose != null && onClosed != null) {
+    _onceNothingStandsOver(openedOn, onClosed);
+  }
+}
+
+/// The shared flyout at [anchorRect] in [anchorContext]'s box, followed by
+/// [hand] where a press opened it — answering, once its row's press has
+/// run, whether a row was chosen: null where the list did not open.
+Future<bool?> _showFlyout(
+  BuildContext anchorContext, {
+  required List<PanelFlyoutEntry> entries,
+  Rect? anchorRect,
+  HeldPress? hand,
+}) async {
   // A list with nothing in it does not open. A caller's list is built when
   // its button is pressed, and can be empty on the day the thing it lists
   // is — Material's menu asserts on one.
   if (entries.isEmpty) {
-    return;
+    return null;
   }
   final button = anchorContext.findRenderObject()! as RenderBox;
   // 🚨A flyout is a ROUTE, so its rows are not under the editor's
@@ -535,9 +671,15 @@ Future<void> showPanelFlyout(
           button.localToGlobal(anchor.bottomRight, ancestor: overlay),
         );
   final position = RelativeRect.fromRect(
-    menuAnchorRect,
+    hand == null ? menuAnchorRect : _besideTheHand(menuAnchorRect, overlay),
     Offset.zero & overlay.size,
   );
+  final shown = hand != null && openUpward
+      ? entries.reversed.toList()
+      : entries;
+  // The row the held press is over, lit as a hover lights it, and the one a
+  // mouse hovers — a row both are over is lit once, by the hover.
+  final pointing = _Pointing();
 
   // 🚨★★★THE SUBMENU IS AN OVERLAY THE HOVER MOVES, NOT A STACK OF ROUTES.
   //
@@ -568,6 +710,24 @@ Future<void> showPanelFlyout(
     unawaited(Navigator.of(anchorContext).maybePop());
   }
 
+  // A level gone with nothing chosen in it tells its row
+  // ([PanelFlyoutItem.onSubmenuDismissed]) — by its row, so the same row
+  // pointed at again is the level still up.
+  var shownLevels = const <_OpenSubmenu>[];
+  void tellTheLevelsGone() {
+    final owners = {for (final level in open.value) level.owner};
+    if (pickedInSubmenu == null) {
+      for (final level in shownLevels) {
+        if (!owners.contains(level.owner)) {
+          level.onDismissed?.call();
+        }
+      }
+    }
+    shownLevels = open.value;
+  }
+
+  open.addListener(tellTheLevelsGone);
+
   final submenuEntry = OverlayEntry(
     builder: (context) => ValueListenableBuilder<List<_OpenSubmenu>>(
       valueListenable: open,
@@ -580,6 +740,7 @@ Future<void> showPanelFlyout(
                     request: levels[index],
                     depth: index + 1,
                     open: open,
+                    pointing: pointing,
                     bindings: bindings,
                     onPicked: (item) {
                       pickedInSubmenu = item;
@@ -602,7 +763,7 @@ Future<void> showPanelFlyout(
     popUpAnimationStyle: instantMenuAnimation,
     constraints: _MenuWidth.rows,
     items: [
-      for (final entry in entries)
+      for (final entry in shown)
         switch (entry) {
           PanelFlyoutHeader(:final label, :final action) =>
             PopupMenuItem<PanelFlyoutItem>(
@@ -702,6 +863,7 @@ Future<void> showPanelFlyout(
                           key: ValueKey<String>(row.keyValue),
                           entry: row,
                           open: open,
+                          pointing: pointing,
                           depth: 0,
                           child: flyoutRowSurface(
                             _itemBody(
@@ -761,20 +923,11 @@ Future<void> showPanelFlyout(
             child: _HoverReporter(
               entry: entry,
               open: open,
+              pointing: pointing,
               depth: 0,
               child: _warnedBelow(
                 entry,
-                flyoutRowSurface(
-                  _knobbed(
-                    entry,
-                    _itemBody(
-                      entry,
-                      bindings: bindings,
-                      hasSubmenu: entry.submenuBuilder != null,
-                      onAction: pressAction,
-                    ),
-                  ),
-                ),
+                _rowFace(entry, bindings: bindings, onAction: pressAction),
               ),
             ),
           ),
@@ -792,25 +945,132 @@ Future<void> showPanelFlyout(
       overlayState.insert(submenuEntry);
     }
   });
+  if (hand != null) {
+    hand.follow(
+      onMove: (event) => pointing.pointAt(_rowUnder(event)),
+      onLift: (lift) {
+        pointing.pointAt(null);
+        final row = lift == null ? null : _rowUnder(lift);
+        if (lift != null && row != null) {
+          // After the lift is done with: the click is a press of its own.
+          scheduleMicrotask(() => _clickAt(lift, hand.down));
+        }
+      },
+    );
+  }
   final selected = await menuFuture;
   closed = true;
+  hand?.letGo();
+  // The levels go with the list.
+  open.value = const [];
   if (submenuEntry.mounted) {
     submenuEntry.remove();
   }
   open.dispose();
+  pointing.dispose();
   final action = pressedAction;
-  if (action != null) {
-    action.onPressed();
-    return;
-  }
   // The child's pick wins: it is the more specific answer, and reaching it
   // popped the parent route with no value of its own.
   final picked = pickedInSubmenu ?? selected;
-  if (picked == null) {
-    onDismissed?.call();
+  if (action != null) {
+    action.onPressed();
+  } else {
+    picked?.onSelected?.call();
+  }
+  return action != null || picked != null;
+}
+
+/// [anchor] — the press, a rect no wider than a point — moved a hair off the
+/// hand, on the side the list grows to: a list stands on the side of its
+/// anchor away from the window's nearer edge (Material's own rule), so the
+/// hand is beside it, never over a row, however tall it stands.
+Rect _besideTheHand(Rect anchor, RenderBox overlay) {
+  final growsLeft = anchor.left > overlay.size.width - anchor.right;
+  return anchor.translate(growsLeft ? -_offTheHand : _offTheHand, 0);
+}
+
+/// How far a press menu stands off the hand.
+const double _offTheHand = 2;
+
+/// [then], once nothing a chosen row opened stands over [route], the place
+/// the list was opened from — at once where it opened nothing. A row's work
+/// can go on in a window of its own (a delete that asks first, ● every n's
+/// count), and that work reads what the list was opened on when it is
+/// answered.
+void _onceNothingStandsOver(ModalRoute<Object?>? route, VoidCallback then) {
+  if (route == null || !route.isActive || route.isCurrent) {
+    then();
     return;
   }
-  picked.onSelected?.call();
+  WidgetsBinding.instance.addPostFrameCallback(
+    (_) => _onceNothingStandsOver(route, then),
+  );
+}
+
+/// The row a press at [event] is over, at any level of the list — none
+/// where it is over no row.
+_PointedRow? _rowUnder(PointerEvent event) {
+  for (final target in hitPathInView(event.position, event.viewId)) {
+    if (target is RenderMetaData && target.metaData is _PointedRow) {
+      return target.metaData as _PointedRow;
+    }
+  }
+  return null;
+}
+
+/// A click at [lift] by the hand of [down]: the row there answers it as it
+/// answers any click — its own press, its own gate.
+void _clickAt(PointerEvent lift, PointerDownEvent down) {
+  final binding = GestureBinding.instance;
+  binding.handlePointerEvent(
+    PointerDownEvent(
+      pointer: down.pointer,
+      kind: down.kind,
+      device: down.device,
+      position: lift.position,
+      buttons: kPrimaryButton,
+      viewId: lift.viewId,
+    ),
+  );
+  binding.handlePointerEvent(
+    PointerUpEvent(
+      pointer: down.pointer,
+      kind: down.kind,
+      device: down.device,
+      position: lift.position,
+      viewId: lift.viewId,
+    ),
+  );
+}
+
+/// The row a held press is over and the one a mouse hovers, for the list
+/// they are over ([showPressMenu]).
+class _Pointing {
+  /// The key of the row the held press is over.
+  final held = ValueNotifier<String?>(null);
+
+  /// The key of the row a mouse hovers.
+  final hovered = ValueNotifier<String?>(null);
+
+  void pointAt(_PointedRow? row) {
+    held.value = row?.key;
+    row?.point();
+  }
+
+  void dispose() {
+    held.dispose();
+    hovered.dispose();
+  }
+}
+
+/// A row as a held press finds it under the hand ([_rowUnder]).
+class _PointedRow {
+  const _PointedRow({required this.key, required this.point});
+
+  final String key;
+
+  /// What pointing at it does — the hover's own report.
+  final VoidCallback point;
 }
 
 /// 🚨★★★ONE ROW'S METRICS, AND BOTH LEVELS READ THEM.
@@ -931,6 +1191,28 @@ Widget _knobbed(PanelFlyoutItem entry, Widget row) {
   );
 }
 
+/// A command row's face — its body and its knob ([_knobbed]) on the row's
+/// surface — as EVERY level draws it: the top list and each level beside it.
+///
+/// 🗣️I-188-Q5 (유저 2026-12-03): 「셋 다 넣는다」 — the press menu's 색 편집 ▸
+/// opens the colour edit list one level down. ↩️A level down drew the body
+/// alone, and the list's bars and preview rings were not on it.
+Widget _rowFace(
+  PanelFlyoutItem entry, {
+  required EditorShortcutBindings? bindings,
+  ValueChanged<PanelFlyoutRowAction>? onAction,
+}) => flyoutRowSurface(
+  _knobbed(
+    entry,
+    _itemBody(
+      entry,
+      bindings: bindings,
+      hasSubmenu: entry.submenuBuilder != null,
+      onAction: onAction,
+    ),
+  ),
+);
+
 const EdgeInsets flyoutRowPadding = EdgeInsets.symmetric(horizontal: 16);
 
 /// A row laid out so its ink and its hit area are the WHOLE row.
@@ -945,6 +1227,7 @@ class _OpenSubmenu {
     required this.owner,
     required this.anchor,
     required this.entries,
+    required this.onDismissed,
   });
 
   /// WHICH row opened it. The parent stays lit while its child is up (유저
@@ -959,6 +1242,9 @@ class _OpenSubmenu {
   final Rect anchor;
 
   final List<PanelFlyoutEntry> entries;
+
+  /// Its row's [PanelFlyoutItem.onSubmenuDismissed].
+  final VoidCallback? onDismissed;
 }
 
 /// 🚨★★★EVERY ROW REPORTS THE POINTER, INCLUDING THE PLAIN ONES.
@@ -975,12 +1261,18 @@ class _HoverReporter extends StatelessWidget {
     super.key,
     required this.entry,
     required this.open,
+    required this.pointing,
     required this.depth,
     required this.child,
   });
 
   final PanelFlyoutItem entry;
   final ValueNotifier<List<_OpenSubmenu>> open;
+
+  /// What the list's held press and its hover are over ([showPressMenu]):
+  /// a held press over this row points at it as a hover does — the same
+  /// report, and the same light.
+  final _Pointing pointing;
 
   /// How deep the row's OWN list is: 0 for the top list, 1 for the first
   /// child, and so on. Pointing at it keeps the [depth] levels above it.
@@ -1037,6 +1329,7 @@ class _HoverReporter extends StatelessWidget {
         owner: entry.keyValue,
         anchor: Rect.fromLTRB(left, rowTop.dy, right, rowBottom.dy),
         entries: builder(),
+        onDismissed: entry.onSubmenuDismissed,
       ),
     ];
   }
@@ -1047,12 +1340,46 @@ class _HoverReporter extends StatelessWidget {
 
 
   @override
-  Widget build(BuildContext context) {
-    // A plain row is left alone: Material's own InkWell already lights it,
-    // and this only has to report the pointer.
-    if (entry.submenuBuilder == null) {
-      return MouseRegion(onEnter: (_) => _report(context), child: child);
-    }
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) {
+      pointing.hovered.value = entry.keyValue;
+      _report(context);
+    },
+    onExit: (_) {
+      if (pointing.hovered.value == entry.keyValue) {
+        pointing.hovered.value = null;
+      }
+    },
+    child: MetaData(
+      metaData: _PointedRow(
+        key: entry.keyValue,
+        point: () => _report(context),
+      ),
+      child: entry.submenuBuilder == null
+          ? _litWhileHeldOver(child)
+          : _opening(context),
+    ),
+  );
+
+  /// A plain row: Material's own InkWell lights it under a hover, and a held
+  /// press with no hover — a finger's — lights it the same.
+  Widget _litWhileHeldOver(Widget row) => ListenableBuilder(
+    listenable: Listenable.merge([pointing.held, pointing.hovered]),
+    builder: (context, row) => ColoredBox(
+      color:
+          entry.enabled &&
+              pointing.held.value == entry.keyValue &&
+              pointing.hovered.value != entry.keyValue
+          ? Theme.of(context).hoverColor
+          : const Color(0x00000000),
+      child: row,
+    ),
+    child: row,
+  );
+
+  /// A row that opens a level of its own — lit while that level is up,
+  /// however it came to be pointed at.
+  Widget _opening(BuildContext context) {
     // 🚨★★★THE SAME LIT ROW THE OTHERS GET. 유저 2026-08-28: 「콘티나 미술
     // 이런 겹이 있는곳에 호버해도 **동일하게 바탕 흰색으로 하는거** 있잖아.
     // **통일**해서 적용하고」.
@@ -1067,11 +1394,12 @@ class _HoverReporter extends StatelessWidget {
     //
     // ⚠️[child] is already the WHOLE row ([flyoutRowSurface]) — the ink and
     // the hit area are the row, not the text inside it.
-    return MouseRegion(
-      onEnter: (_) => _report(context),
-      // A finger has no hover, so a tap does the same thing. ⛔Not a second
-      // behaviour — the same call, reached the only way a finger can.
-      child: ControlPressClaim(onPressed: () => _report(context), child: InkWell(
+    //
+    // A finger has no hover, so a tap does the same thing. ⛔Not a second
+    // behaviour — the same call, reached the only way a finger can.
+    return ControlPressClaim(
+      onPressed: () => _report(context),
+      child: InkWell(
         mouseCursor: AppCursors.press,
         onTap: silentPress(() => _report(context)),
         // 🚨And it STAYS lit while its child is up. Hover cannot say this:
@@ -1093,7 +1421,7 @@ class _HoverReporter extends StatelessWidget {
           ),
           child: child,
         ),
-      )),
+      ),
     );
   }
 }
@@ -1104,6 +1432,7 @@ class _SubmenuLayer extends StatelessWidget {
     required this.request,
     required this.depth,
     required this.open,
+    required this.pointing,
     required this.bindings,
     required this.onPicked,
   });
@@ -1112,6 +1441,9 @@ class _SubmenuLayer extends StatelessWidget {
 
   /// Which open level this is: 1 beside the top list, 2 beside that, …
   final int depth;
+
+  /// What the list's held press and its hover are over.
+  final _Pointing pointing;
 
   /// Every open level — this one's rows write theirs into it.
   final ValueNotifier<List<_OpenSubmenu>> open;
@@ -1225,17 +1557,12 @@ class _SubmenuLayer extends StatelessWidget {
                   final PanelFlyoutItem item => _HoverReporter(
                     entry: item,
                     open: open,
+                    pointing: pointing,
                     depth: depth,
                     child: item.submenuBuilder != null
                         ? KeyedSubtree(
                             key: ValueKey<String>(item.keyValue),
-                            child: flyoutRowSurface(
-                              _itemBody(
-                                item,
-                                bindings: bindings,
-                                hasSubmenu: true,
-                              ),
-                            ),
+                            child: _rowFace(item, bindings: bindings),
                           )
                         : ControlPressClaim(
                             onPressed: item.enabled
@@ -1251,9 +1578,7 @@ class _SubmenuLayer extends StatelessWidget {
                               // parent list draws — a submenu that laid
                               // itself out would drift from the list it
                               // belongs to.
-                              child: flyoutRowSurface(
-                                _itemBody(item, bindings: bindings),
-                              ),
+                              child: _rowFace(item, bindings: bindings),
                             ),
                           ),
                   ),
@@ -1440,6 +1765,12 @@ List<Widget> _leadingMark(PanelFlyoutItem entry) => [
       width: 14,
       height: 14,
       decoration: BoxDecoration(shape: BoxShape.circle, color: swatch),
+    ),
+    const SizedBox(width: 8),
+  ] else if (entry.glyph case final glyph?) ...[
+    IconTheme.merge(
+      data: IconThemeData(size: 16, color: _inkFor(entry)),
+      child: glyph,
     ),
     const SizedBox(width: 8),
   ] else if (entry.icon != null) ...[

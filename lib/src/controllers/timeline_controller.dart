@@ -1,18 +1,24 @@
 import 'dart:collection';
 import 'dart:math' as math;
 
+import '../core/mapped_or_same.dart';
+import '../core/sparse_map.dart';
+import '../models/attached_layer_resolve.dart' show isSyncedAttachedLayer;
 import '../models/audio_clip.dart';
+import '../models/block_marker.dart';
 import '../models/block_run_lead_edge.dart';
 import '../models/block_run_move.dart';
 import '../models/cel_bank_lanes.dart';
 import '../models/cut.dart';
 import '../models/cut_id.dart';
+import '../models/cut_position.dart';
 import '../models/frame.dart';
 import '../models/frame_id.dart';
 import '../models/layer.dart';
 import '../models/layer_id.dart';
 import '../models/media_reference.dart';
 import '../models/movie_cel.dart';
+import '../models/ruler_marker.dart' show RulerMarkerColor;
 import '../models/se_line_type.dart';
 import '../models/timeline_coverage.dart';
 import '../services/editing/cut_deletion_helpers.dart' show CutsLeaving;
@@ -102,6 +108,10 @@ class TimelineController {
   final List<Layer> Function()? _trackSeLayers;
 
   int _currentFrameIndex = 0;
+
+  /// The frame an edit of [layerId] lands on: the playhead, on the row's
+  /// own axis ([_frameOffsetForLayer]).
+  int editFrameIndexFor(LayerId layerId) => _editFrameIndexFor(layerId);
 
   int _editFrameIndexFor(LayerId layerId) =>
       _currentFrameIndex + (_frameOffsetForLayer?.call(layerId) ?? 0);
@@ -247,6 +257,45 @@ class TimelineController {
     Map<LayerId, List<int>> framesByLayer, {
     required InbetweenMark? mark,
   }) => _marks.setMarksForFrames(framesByLayer, mark: mark);
+  bool canHoldMarkerAt({required Layer layer, required int frameIndex}) =>
+      _marks.canHoldMarkerAt(layer: layer, frameIndex: frameIndex);
+  BlockMarker? markerAt({required Layer layer, required int frameIndex}) =>
+      _marks.markerAt(layer: layer, frameIndex: frameIndex);
+  void toggleMarkerForLayer({
+    required LayerId layerId,
+    required RulerMarkerColor color,
+  }) => _marks.toggleMarkerForLayer(layerId: layerId, color: color);
+  BlockMarker? markerOnRowAt(LayerId layerId, int frameIndex) =>
+      _marks.markerOnRowAt(layerId, frameIndex);
+  void replaceMarkerOnRowAt(
+    LayerId layerId,
+    int frameIndex, {
+    required BlockMarker marker,
+  }) => _marks.replaceMarkerOnRowAt(layerId, frameIndex, marker: marker);
+  Layer? layerWithMarkerMoved(
+    LayerId layerId, {
+    required int from,
+    required int to,
+  }) => _marks.layerWithMarkerMoved(layerId, from: from, to: to);
+  void moveMarker(LayerId layerId, {required int from, required int to}) =>
+      _marks.moveMarker(layerId, from: from, to: to);
+  Map<LayerId, List<int>> markerFramesInBand({
+    required Iterable<LayerId> layerIds,
+    required int startIndex,
+    required int endIndexExclusive,
+  }) => _marks.markerFramesInBand(
+    layerIds: layerIds,
+    startIndex: startIndex,
+    endIndexExclusive: endIndexExclusive,
+  );
+  bool bandFramesAllHoldMarker(
+    Map<LayerId, List<int>> framesByLayer,
+    RulerMarkerColor color,
+  ) => _marks.bandFramesAllHoldMarker(framesByLayer, color);
+  void setMarkersForFrames(
+    Map<LayerId, List<int>> framesByLayer, {
+    required RulerMarkerColor? color,
+  }) => _marks.setMarkersForFrames(framesByLayer, color: color);
 
   int? exposureStartIndexForLayer({
     required Layer layer,
@@ -707,8 +756,10 @@ class TimelineController {
   /// and its edit frame (the playhead shifted for a track-owned row), then
   /// the block covering that frame has its HEAD entry replaced by
   /// [edit] (the entry, and the frame's offset inside the block) — one
-  /// undo step. The X (cut exposure) and the mark toggle are this with
-  /// their own gate and entry edit.
+  /// undo step. The X (cut exposure) is this with its own gate and entry
+  /// edit. ↩️The mark toggle was too, until a head's mark (I-185) made it
+  /// an edit of the drawing as well: it is the band's law over one cell
+  /// now (`_TimelineMarks.toggleMarkForLayer`).
   void _editCoveringBlockAtEditFrame(
     LayerId layerId, {
     required bool Function(Layer layer, int frameIndex) canEdit,
@@ -737,10 +788,8 @@ class TimelineController {
 
   Layer _requireLayer(LayerId layerId) {
     final cut = _findCutOrNull();
-    for (final layer in cut?.layers ?? const <Layer>[]) {
-      if (layer.id == layerId) {
-        return layer;
-      }
+    if (cut?.layers.byId(layerId) case final layer?) {
+      return layer;
     }
 
     // 🚨A TRACK-OWNED ROW IS NOT A CUT'S TENANT (유저 H11, 2026-08-22).
@@ -757,10 +806,8 @@ class TimelineController {
     // on the TRACK, so the gap has no bearing on finding it: the shift it
     // asks for is `activeCutMediaStartFrame`, which is 0 with no cut,
     // which is exactly the identity a global row wants.
-    for (final layer in _trackSeLayers?.call() ?? const <Layer>[]) {
-      if (layer.id == layerId) {
-        return layer;
-      }
+    if (_trackSeLayers?.call().byId(layerId) case final layer?) {
+      return layer;
     }
 
     // A row of ANOTHER cut is found where it is, as the write finds it
@@ -808,19 +855,11 @@ class TimelineController {
 
   Cut? _findCutOrNull() {
     final project = _repository.currentProject;
-    if (project == null || _cutId == null) {
+    final cutId = _cutId;
+    if (project == null || cutId == null) {
       return null;
     }
-
-    for (final track in project.tracks) {
-      for (final cut in track.cuts) {
-        if (cut.id == _cutId) {
-          return cut;
-        }
-      }
-    }
-
-    return null;
+    return cutPositionOnCurrentTimeline(project, cutId)?.cut;
   }
 
   Frame? _frameOrNull({required Layer layer, required FrameId frameId}) {

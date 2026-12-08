@@ -9,8 +9,9 @@ import '../editor_session_manager.dart';
 import '../text/app_strings.dart';
 import '../text/text_measure.dart';
 import '../theme/app_theme.dart';
-import '../widgets/field_slider.dart';
 import '../widgets/app_icon_button.dart';
+import '../widgets/drag_value_label.dart';
+import '../widgets/field_slider.dart';
 import '../session/cache_budgets.dart';
 import '../../services/persistence/app_memory_settings.dart';
 
@@ -114,12 +115,24 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
       ? '—'
       : '${(bytes / (1024 * 1024)).toStringAsFixed(1)}MB';
 
+  /// 🗣️memory-tab-moves-undo-and-playback-cache-to-a-top-row-Q2 (유저
+  /// 2026-12-05, A): 「RAM도 정확한 이름으로」 — the four rows whose names said
+  /// other than what they count were renamed to it: 「그림 원본」 (the drawn
+  /// pixels and their records, beside 「그림 캐시」), 「참조 동영상 프레임」
+  /// (its decoded pictures, not the file), 「그 밖(엔진·Dart·글꼴)」 (the
+  /// rest of the process, the project's Dart memory with it) and its VRAM
+  /// twin 「그 밖(엔진·드라이버)」, and the group 「앱 허용치 안」 beside
+  /// 「앱 허용치 밖」. ↩️「그림」 · 「참조 동영상」 · 「엔진·폰트·프레임워크」 ·
+  /// 「엔진·드라이버·프레임워크」 · 「앱 허용치가 천장을 거는 것」.
   String _labelFor(String id) {
     final strings = AppText.strings;
     return switch (id) {
       'drawings' => strings.memoryItemDrawings,
       'sheetInk' => strings.memoryItemSheetInk,
       'undo' => strings.memoryItemUndo,
+      // 🗣️memory-tab-moves-undo-and-playback-cache-to-a-top-row-Q1 (유저
+      // 2026-12-05, B 「그림 캐시」): 「아래줄만 그림캐시로」 — the top row's
+      // seconds stay 「재생 캐시」. ↩️「프레임 이미지」.
       'framePictures' => strings.memoryItemFramePictures,
       'brushTips' => strings.memoryItemBrushTips,
       'panelRasters' => strings.memoryItemPanelRasters,
@@ -204,8 +217,9 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
               scaleBytes: device ?? automatic * 2,
               totalBytes: footprint,
               trackedBytes: tracked,
+              // The allowance alone: the undo steps beside it stand.
               onChosen: (bytes) => widget.session.setMemorySettings(
-                AppMemorySettings(allowanceBytes: bytes),
+                AppMemory.settings.value.copyWith(allowanceBytes: bytes),
               ),
             ),
             // ⛔The button is always there and goes inert at the automatic
@@ -218,7 +232,7 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
               icon: const Icon(Icons.settings_backup_restore),
               onPressed: chosen != null
                   ? () => widget.session.setMemorySettings(
-                      const AppMemorySettings(),
+                      AppMemory.settings.value.copyWith(allowanceBytes: null),
                     )
                   : null,
               resets: true,
@@ -305,9 +319,79 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
         }
         return SingleChildScrollView(
           key: const ValueKey<String>('memory-settings-section'),
-          child: body,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [_settingsRow(memory), body],
+          ),
         );
       },
+    );
+  }
+
+  /// What this machine sets on the tab, on one row above the columns: how
+  /// many steps the undo history keeps ([AppMemorySettings.undoSteps]) and
+  /// how many seconds on from the playhead playback's pictures are made
+  /// ([AppMemorySettings.aheadSeconds]) — each a number dragged, or typed
+  /// on its pencil and held to its range.
+  ///
+  /// 🗣️memory-tab-moves-undo-and-playback-cache-to-a-top-row (유저
+  /// 2026-12-05): 「실행취소랑 재생캐시랑 이 메모리쪽 상단에 새롭게 줄
+  /// 만들어서 거기다 두도록. 아래쪽 메모리항목은 그냥 메모리 얼마나 쓰는지
+  /// 보는곳임」 · 「위쪽줄에다가 재생캐시 10초 이런식이 확실하지않을까」 ·
+  /// 「둘다 드래그가능한 숫자ui에, +랑 - 말고 연필버튼만 딱 두도록. 물론
+  /// 연필로 수정할땐 최소/최대치 클램핑」. ↩️Each stood beside its holding's
+  /// row as a bar with its ± (undo-history-limit-is-settable-Q1 · conte-view-
+  /// playback-costs-three-times-the-cpu-on-a-1500-cut-file Q5, 12-04), and
+  /// the bar squeezed the 프레임 이미지 label to a letter a line.
+  ///
+  /// The seconds are named 재생 캐시: they set how far ahead the pictures a
+  /// run shows are made, never further (the 1500-cut file's Q4: 「언제나
+  /// N초 앞까지만」).
+  Widget _settingsRow(AppMemorySettings memory) {
+    final strings = AppText.strings;
+    void land(AppMemorySettings next) => widget.session.setMemorySettings(next);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: _MemorySetting(
+              keyValue: 'memory-undo-steps',
+              label: strings.memoryItemUndo,
+              value: memory.undoSteps,
+              fewest: AppMemorySettings.fewestUndoSteps,
+              most: AppMemorySettings.mostUndoSteps,
+              readout: (steps) =>
+                  strings.memoryUndoStepsTemplate.replaceAll('{n}', '$steps'),
+              unitsPerPixel: 1,
+              // ⛔On release, as the allowance lands: a lower count lets the
+              // oldest steps go for good, so a drag down and back up would
+              // have lost the ones it passed.
+              onLanded: (steps) =>
+                  land(AppMemory.settings.value.copyWith(undoSteps: steps)),
+            ),
+          ),
+          const SizedBox(width: _columnGap * 2 + 1),
+          Expanded(
+            child: _MemorySetting(
+              keyValue: 'memory-playback-cache',
+              label: strings.memoryPlaybackCache,
+              value: memory.aheadSeconds,
+              fewest: AppMemorySettings.fewestAheadSeconds,
+              most: AppMemorySettings.mostAheadSeconds,
+              readout: (seconds) => strings.memoryPlaybackCacheTemplate
+                  .replaceAll('{n}', '$seconds'),
+              unitsPerPixel: 1 / 4,
+              // On release too: every landing applies every budget again.
+              onLanded: (seconds) => land(
+                AppMemory.settings.value.copyWith(aheadSeconds: seconds),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -392,6 +476,7 @@ class _MemoryColumn {
 
   final int? availableBytes;
   final List<_Holding> holdings;
+
   final String Function(int?) format;
 
   /// The column's rows, top to bottom, the holdings last — each keyed
@@ -960,6 +1045,94 @@ class _ItemRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// One number this machine sets on the tab's top row: its name, and the
+/// number with its unit ([readout]) — dragged ([DragValueLabel]), or typed
+/// on its pencil, and held to [fewest]..[most] either way. A drag shows
+/// where it has reached and lands once, on release ([onLanded]).
+class _MemorySetting extends StatefulWidget {
+  const _MemorySetting({
+    required this.keyValue,
+    required this.label,
+    required this.value,
+    required this.fewest,
+    required this.most,
+    required this.readout,
+    required this.unitsPerPixel,
+    required this.onLanded,
+  });
+
+  final String keyValue;
+  final String label;
+  final int value;
+  final int fewest;
+  final int most;
+  final String Function(int value) readout;
+  final double unitsPerPixel;
+  final ValueChanged<int> onLanded;
+
+  @override
+  State<_MemorySetting> createState() => _MemorySettingState();
+}
+
+class _MemorySettingState extends State<_MemorySetting> {
+  /// Where a drag has taken the number and not yet landed it — null between
+  /// drags.
+  int? _dragged;
+
+  int _held(num value) => value.round().clamp(widget.fewest, widget.most);
+
+  void _land() {
+    final dragged = _dragged;
+    if (dragged == null) {
+      return;
+    }
+    setState(() => _dragged = null);
+    widget.onLanded(dragged);
+  }
+
+  void _typed(String text) {
+    final typed = int.tryParse(text.trim());
+    setState(() => _dragged = null);
+    if (typed != null) {
+      widget.onLanded(_held(typed));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+      color: AppColors.text,
+    );
+    // As wide as the widest number it says, so a drag moves no pencil.
+    final width = TextMeasure(
+      context,
+      DefaultTextStyle.of(context).style.merge(style),
+    ).widest([widget.readout(widget.fewest), widget.readout(widget.most)]);
+    return Row(
+      children: [
+        Expanded(child: Text(widget.label, style: style)),
+        DragValueLabel(
+          keyValue: widget.keyValue,
+          text: widget.readout(_dragged ?? widget.value),
+          textStyle: style,
+          textAlign: TextAlign.right,
+          width: width.ceilToDouble(),
+          unitsPerPixel: widget.unitsPerPixel,
+          digitsOnly: true,
+          signed: false,
+          onDragDelta: (units) => setState(
+            () => _dragged = _held((_dragged ?? widget.value) + units),
+          ),
+          onOperationEnd: _land,
+          onEditSubmit: _typed,
+        ),
+      ],
     );
   }
 }

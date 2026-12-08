@@ -160,6 +160,7 @@ void main() {
       required bool allowMultiple,
     }) async => [FolderGrant.providerDocument(document)];
     await tapKey(tester, 'top-strip-project-button');
+    await tapKey(tester, 'menu-file-open-from');
     await tester.tap(find.byKey(const ValueKey<String>('menu-file-open')));
     await until(tester, done);
   }

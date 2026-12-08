@@ -25,7 +25,7 @@ void main() {
       Layer(
         id: id,
         name: 'row',
-        frames: [Frame(id: const FrameId('a'), duration: 1, strokes: const [])],
+        frames: [Frame(id: const FrameId('a'), duration: 1)],
         timeline: {
           3: const TimelineExposure.drawing(FrameId('a'), length: 3),
         },
@@ -78,7 +78,7 @@ void main() {
     final other = Layer(
       id: const LayerId('other'),
       name: 'other',
-      frames: [Frame(id: const FrameId('b'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('b'), duration: 1)],
       timeline: {
         6: const TimelineExposure.drawing(FrameId('b'), length: 2),
       },

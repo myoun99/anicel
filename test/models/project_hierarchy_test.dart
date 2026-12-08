@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -9,26 +8,14 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
-import 'package:anicel/src/models/stroke.dart';
-import 'package:anicel/src/models/stroke_id.dart';
-import 'package:anicel/src/models/stroke_point.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 
 void main() {
   test(
-    'creates the full Project -> Track -> Cut -> Layer -> Frame -> Stroke hierarchy',
+    'creates the full Project -> Track -> Cut -> Layer -> Frame hierarchy',
     () {
-      final stroke = Stroke(
-        id: const StrokeId('stroke-1'),
-        points: const [StrokePoint(x: 1, y: 2), StrokePoint(x: 3, y: 4)],
-        brushSettings: BrushSettings(size: 8),
-      );
-      final frame = Frame(
-        id: const FrameId('frame-1'),
-        duration: 1,
-        strokes: [stroke],
-      );
+      final frame = Frame(id: const FrameId('frame-1'), duration: 1);
       final layer = Layer(
         id: const LayerId('layer-1'),
         name: 'Line',
@@ -60,42 +47,22 @@ void main() {
         project.tracks.single.cuts.single.layers.single.frames.single,
         frame,
       );
-      expect(
-        project
-            .tracks
-            .single
-            .cuts
-            .single
-            .layers
-            .single
-            .frames
-            .single
-            .strokes
-            .single,
-        stroke,
-      );
     },
   );
 
   test('defensively copies child lists as unmodifiable lists', () {
-    final strokes = <Stroke>[
-      Stroke(
-        id: const StrokeId('stroke-1'),
-        points: const [StrokePoint(x: 1, y: 2)],
-        brushSettings: BrushSettings(),
-      ),
-    ];
-    final frame = Frame(
-      id: const FrameId('frame-1'),
-      duration: 1,
-      strokes: strokes,
+    final frames = <Frame>[Frame(id: const FrameId('frame-1'), duration: 1)];
+    final layer = Layer(
+      id: const LayerId('layer-1'),
+      name: 'Line',
+      frames: frames,
     );
 
-    strokes.clear();
+    frames.clear();
 
-    expect(frame.strokes, hasLength(1));
+    expect(layer.frames, hasLength(1));
     expect(
-      () => frame.strokes.add(frame.strokes.first),
+      () => layer.frames.add(layer.frames.first),
       throwsUnsupportedError,
     );
   });

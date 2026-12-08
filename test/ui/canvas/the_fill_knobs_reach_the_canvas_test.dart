@@ -25,6 +25,7 @@ import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/services/fill_gradient.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
+import 'package:anicel/src/ui/brush/tool_settings_panel.dart';
 import 'package:anicel/src/ui/brush/tool_settings_section.dart';
 import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
@@ -32,6 +33,7 @@ import 'package:anicel/src/ui/home_page.dart';
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/boolean_dot_probe.dart';
+import '../../helpers/fill_pieces.dart';
 import '../../helpers/panel_finders.dart';
 import '../../helpers/poll_until.dart';
 import '../../helpers/rail_group_button.dart';
@@ -68,7 +70,6 @@ void main() {
                     id: const FrameId('cf-cel'),
                     name: 'cf-cel',
                     duration: 1,
-                    strokes: const [],
                   ),
                 ],
                 timeline: {
@@ -195,8 +196,11 @@ void main() {
     // It reads the frame's picture on the engine.
     opensTheEnginesScreens();
 
-    testWidgets('is laid at the fill\'s own opacity, and floods from every '
-        'copy a symmetry makes of the press', (tester) async {
+    /// The app with a closed loop drawn right of the canvas's middle: the
+    /// workspace, and a point the loop walls in.
+    Future<(EditorWorkspace, CanvasPoint)> drawALoop(
+      WidgetTester tester,
+    ) async {
       tester.view.physicalSize = const Size(1600, 1000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -254,7 +258,57 @@ void main() {
       }
       expect(right, greaterThan(left), reason: '⛔CONTROL: the loop is drawn');
       final inside = CanvasPoint(x: (left + right) / 2, y: (top + bottom) / 2);
+      return (workspace, inside);
+    }
 
+    /// What every drawing canvas floods from [at], told through the
+    /// engine's port on the real clock.
+    Future<List<FillRange>> floodedFrom(
+      WidgetTester tester,
+      CanvasPoint at, [
+      SymmetryShape? symmetry,
+    ]) async => [
+      for (final fillRangeAt in asked<FillRangeAt?>(
+        tester,
+        (view) => view.fillRangeAt,
+      ).nonNulls)
+        (await tester.runAsync<FillRange?>(
+          () => patiently(fillRangeAt(at, symmetry)),
+        ))!,
+    ];
+
+    // I-190-Q8: the bucket's options are its own tile's, on the tool state
+    // — what a press floods by is what that tile holds.
+    testWidgets('is flooded by the bucket\'s options: its expand grows the '
+        'range into the line that walls it', (tester) async {
+      final (workspace, inside) = await drawALoop(tester);
+      final brush = workspace.brushTool!;
+
+      /// How far right of [inside] the range runs, its expand [expandPx].
+      Future<double> reach(int expandPx) async {
+        brush.value = brush.value.copyWith(
+          tool: CanvasTool.fill,
+          fillOptions: brush.value.fillOptions.copyWith(expandPx: expandPx),
+        );
+        await tester.pumpAndSettle();
+        final ranges = await floodedFrom(tester, inside);
+        expect(ranges, isNotEmpty, reason: '⛔CONTROL');
+        final range = ranges.first;
+        var x = inside.x;
+        while (x < inside.x + 400 &&
+            range.covers(CanvasPoint(x: x + 1, y: inside.y))) {
+          x += 1;
+        }
+        return x;
+      }
+
+      final flat = await reach(0);
+      expect(await reach(4), greaterThan(flat));
+    });
+
+    testWidgets('is laid at the fill\'s own opacity, and floods from every '
+        'copy a symmetry makes of the press', (tester) async {
+      final (workspace, inside) = await drawALoop(tester);
       final brush = workspace.brushTool!;
       brush.value = brush.value.copyWith(
         tool: CanvasTool.fill,
@@ -276,26 +330,20 @@ void main() {
         ),
         lineSymmetry: false,
       );
-      final fills = asked<FillRangeAt?>(
-        tester,
-        (view) => view.fillRangeAt,
-      ).nonNulls.toList();
-      expect(fills, isNotEmpty, reason: '⛔CONTROL');
-      for (final fillRangeAt in fills) {
-        // Each flood is told through the engine's port, on the real clock.
-        final alone = (await tester.runAsync(
-          () => patiently(fillRangeAt(press, null)),
-        ))!;
+      final alone = await floodedFrom(tester, press);
+      expect(alone, isNotEmpty, reason: '⛔CONTROL');
+      for (final range in alone) {
         expect(
-          alone.covers(inside),
+          range.covers(inside),
           isFalse,
           reason: '⛔premise: the loop walls its inside off',
         );
-        expect(alone.dabsIn(0xFF3366CC).first.opacity, 0.5);
-        final turned = await tester.runAsync(
-          () => patiently(fillRangeAt(press, halfTurn)),
-        );
-        expect(turned!.covers(inside), isTrue);
+        expect(range.dabsIn(0xFF3366CC).first.opacity, 0.5);
+      }
+      final turned = await floodedFrom(tester, press, halfTurn);
+      expect(turned, hasLength(alone.length));
+      for (final range in turned) {
+        expect(range.covers(inside), isTrue);
       }
     });
   });
@@ -319,5 +367,76 @@ void main() {
       expect(range?.covers(CanvasPoint(x: 20, y: 15)), isTrue);
       expect(range?.covers(CanvasPoint(x: 40, y: 15)), isFalse);
     }
+  });
+
+  // I-190-Q6 (유저 2026-12-04: 「도구가 다르니까 다르게 두는게 보통」): the
+  // bucket's expand grew every outline the shape fill filled, a value its
+  // own panel never showed. What reaches it is the edge, and only it.
+  testWidgets('the shape fill takes the fill\'s edge, and none of the '
+      'bucket\'s expand', (tester) async {
+    await pumpFill(tester);
+    final outline = CanvasSelectionRegion.shape(
+      CanvasSelectionShape.rect(left: 10, top: 10, right: 30, bottom: 20),
+    );
+    // What a column of the outline's row holds in the shape fill's pieces
+    // and in its range, on every canvas it lays on — the bucket's expand at
+    // 3 and the edge as [antiAlias] says.
+    Future<List<({int laid, bool covered})>> columnWith(
+      double x, {
+      required bool antiAlias,
+    }) async {
+      final panel = tester.widget<ToolSettingsPanel>(
+        find.byType(ToolSettingsPanel),
+      );
+      panel.onChanged(
+        panel.state.copyWith(
+          fillOptions: panel.state.fillOptions.copyWith(
+            expandPx: 3,
+            antiAlias: antiAlias,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return [
+        for (final canvas in tester.widgetList<BrushCanvasPanel>(
+          find.byType(BrushCanvasPanel),
+        ))
+          if (canvas.shapeFillDabsFor case final pieces?)
+            (
+              laid: piecesAlphaAt(
+                pieces(outline, 0xFF000000),
+                x.floor(),
+                15,
+              ),
+              covered:
+                  canvas.shapeFillRangeFor
+                      ?.call(outline)
+                      ?.covers(CanvasPoint(x: x, y: 15)) ??
+                  false,
+            ),
+      ];
+    }
+
+    final inside = await columnWith(10.5, antiAlias: false);
+    expect(inside, isNotEmpty, reason: '⛔CONTROL');
+    expect(inside, everyElement((laid: 255, covered: true)));
+    expect(
+      await columnWith(9.5, antiAlias: false),
+      everyElement((laid: 0, covered: false)),
+      reason: 'the column beside the outline: no expand, no edge',
+    );
+    for (final beside in await columnWith(9.5, antiAlias: true)) {
+      expect(
+        beside.laid,
+        inExclusiveRange(0, 255),
+        reason: 'the edge spreads its ramp one pixel past the outline',
+      );
+      expect(beside.covered, isTrue);
+    }
+    expect(
+      await columnWith(8.5, antiAlias: true),
+      everyElement((laid: 0, covered: false)),
+      reason: 'one pixel, and the expand none',
+    );
   });
 }

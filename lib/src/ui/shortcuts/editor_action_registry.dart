@@ -785,6 +785,7 @@ abstract final class EditorActionIds {
   static const frameToggleMarkOne = 'frame-toggle-mark-one';
   static const frameToggleMarkTwo = 'frame-toggle-mark';
   static const frameMarkEvery = 'frame-mark-every';
+  static const frameBlockMarker = 'frame-block-marker';
   static const timelinePushBlocks = 'timeline-push-blocks';
   static const timelinePullBlocks = 'timeline-pull-blocks';
 
@@ -857,6 +858,10 @@ abstract final class EditorActionIds {
   static const fileNew = 'file-new';
   static const fileOpen = 'file-open';
   static const fileOpenFolder = 'file-open-folder';
+
+  /// 「파일 열기 ▸」's photo library and camera (I-189-Q1).
+  static const fileOpenPhotos = 'file-open-photos';
+  static const fileOpenCamera = 'file-open-camera';
   static const fileBackUpFailedCopy = 'file-back-up-failed-copy';
   static const fileExport = 'file-export';
   static const workSettings = 'work-settings';
@@ -1358,6 +1363,20 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   const EditorActionDefinition(
     id: EditorActionIds.fileOpen,
     label: 'Open File',
+    shelf: ShortcutShelf.file,
+    defaultActivators: [],
+    menuRow: true,
+  ),
+  const EditorActionDefinition(
+    id: EditorActionIds.fileOpenPhotos,
+    label: 'Open from Photo Library',
+    shelf: ShortcutShelf.file,
+    defaultActivators: [],
+    menuRow: true,
+  ),
+  const EditorActionDefinition(
+    id: EditorActionIds.fileOpenCamera,
+    label: 'Open from Camera',
     shelf: ShortcutShelf.file,
     defaultActivators: [],
     menuRow: true,
@@ -1899,6 +1918,15 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   const EditorActionDefinition(
     id: EditorActionIds.frameMarkEvery,
     label: 'Auto-add In-between Marks',
+    shelf: ShortcutShelf.framePill,
+    defaultActivators: [],
+  ),
+  // 🗣️I-186 (유저 2026-12-01): 「중간나누기 자동지정버튼 오른쪽에 마크버튼」 —
+  // a marker on the selection's cells, else the cursor's. No key was said
+  // for it.
+  const EditorActionDefinition(
+    id: EditorActionIds.frameBlockMarker,
+    label: 'Block Marker',
     shelf: ShortcutShelf.framePill,
     defaultActivators: [],
   ),

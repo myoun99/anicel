@@ -1,9 +1,45 @@
 import 'dart:async';
+import 'dart:ffi';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../../core/on_a_worker.dart';
+import '../../native/tile_blocks.dart';
 import 'same_file.dart';
+
+/// A stretch of a file read into a block of the process's one allocator
+/// ([TileBlocks]) at [address] — the asker's to give back ([giveBack]) once
+/// whoever reads it is done, and what crosses to another worker is the
+/// address alone, as a laid tile's does (`LaidBlock`).
+///
+/// 🚨★★★NOT ONE BYTE OF IT IS THE COLLECTOR'S. 🔬Card
+/// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file, h53
+/// (Surface Pro 11, profile, the 1500-cut copy, 2026-12-03): a conte played
+/// 12 s read 1,874 · 2,038 cels, 892 · 971 MB, through `readSync` — a list
+/// the VM is told the size of and frees only when it collects it — and the
+/// old generation was collected ~4.5 times a second, each time marking a
+/// live heap of ~228 MB to free ~2 MB of it. The worker that thawed them
+/// was handed them as a `TransferableTypedData` (one copy) and materialised
+/// it (a second list told to the collector): two lists a cel only the
+/// collector could free. ⛔Not a list sent to a worker either: a list
+/// crosses as a copy, and the collector frees that one too.
+final class ReadBlock {
+  const ReadBlock(this.address, this.length);
+
+  final int address;
+  final int length;
+
+  /// Its bytes, on whichever isolate asks — until it is given back, and
+  /// nothing of them after: a view kept past [giveBack] reads memory that
+  /// is gone.
+  Uint8List get bytes =>
+      Pointer<Uint8>.fromAddress(address).asTypedList(length);
+
+  /// Gives its block back to the allocator — once, by whoever asked for the
+  /// read, after every reader of it is done.
+  void giveBack() => TileBlocks.free(Pointer.fromAddress(address));
+}
 
 /// Stretches of files read on workers — off the thread that asks — each
 /// through a handle of the worker's own, opened for that read and closed
@@ -32,7 +68,7 @@ import 'same_file.dart';
 /// write lays the file out anew. Every move re-issues the ref
 /// (`AnicelCelFileRef.movedTo`), so the asker keeps what it read only
 /// while it still keeps that very ref
-/// (`BrushFrameStore._keptBlobOffThisThread`). ⛔Not a wait in the save:
+/// (`BrushFrameStore._withKeptRead`). ⛔Not a wait in the save:
 /// the ref's identity already says it, for every mover there is.
 abstract final class WorkerFileReads {
   /// The reads in flight, by the file each reads.
@@ -45,9 +81,10 @@ abstract final class WorkerFileReads {
   static int get inFlight => _inFlight.length;
 
   /// [length] bytes of [path] from [offset], read on a worker
-  /// ([onAWorker]) — or what the read threw: no file there, no leave to
-  /// open it.
-  static Future<Uint8List> read(String path, int offset, int length) async {
+  /// ([onAWorker]) into a block the caller gives back ([ReadBlock]) — or
+  /// what the read threw: no file there, no leave to open it. Fewer where
+  /// the file ends first.
+  static Future<ReadBlock> read(String path, int offset, int length) async {
     // Asked again after each wait: another replace may have begun.
     var replaced = _replacingOf(path);
     while (replaced != null) {
@@ -106,18 +143,34 @@ abstract final class WorkerFileReads {
   /// The read that crosses to the worker — made here, of these three
   /// alone: a closure made in [read] would carry what [read] holds
   /// (`onAWorker`'s own note on what a closure carries).
-  static Uint8List Function() _reading(String path, int offset, int length) =>
+  static ReadBlock Function() _reading(String path, int offset, int length) =>
       () => _readHere(path, offset, length);
 
   /// [length] bytes of [path] from [offset], through a handle opened here
-  /// and closed here.
-  static Uint8List _readHere(String path, int offset, int length) {
-    final file = File(path).openSync();
+  /// and closed here, into a block laid here — given back here where the
+  /// read throws, and the asker's once it is answered.
+  static ReadBlock _readHere(String path, int offset, int length) {
+    final block = TileBlocks.alloc(math.max(length, 1));
     try {
-      file.setPositionSync(offset);
-      return file.readSync(length);
-    } finally {
-      file.closeSync();
+      final file = File(path).openSync();
+      try {
+        file.setPositionSync(offset);
+        final into = block.asTypedList(length);
+        var read = 0;
+        while (read < length) {
+          final more = file.readIntoSync(into, read);
+          if (more == 0) {
+            break;
+          }
+          read += more;
+        }
+        return ReadBlock(block.address, read);
+      } finally {
+        file.closeSync();
+      }
+    } on Object {
+      TileBlocks.free(block);
+      rethrow;
     }
   }
 }

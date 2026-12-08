@@ -11,7 +11,7 @@
 # the foreground, for as long as it runs. The PreToolUse guard
 # (tool/session_hooks/guard_app_launch.sh) refuses starting the exe any
 # other way.
-# launch | act <steps...> | shot <file> [x0 y0 x1 y1] | close | kill
+# launch [client-width client-height] | act <steps...> | shot <file> [x0 y0 x1 y1] | close | kill
 # Steps (slash-separated): click:X/Y rclick:X/Y dbl:X/Y drag:X1/Y1/X2/Y2 move:X/Y
 #   key:VK/VK.. (modifiers first: 16 shift 17 ctrl 18 alt) type:text wait:ms wheel:X/Y/delta
 param([string]$Cmd, [Parameter(ValueFromRemainingArguments=$true)][string[]]$Args2)
@@ -94,6 +94,19 @@ switch ($Cmd) {
     Start-Sleep -Seconds 4
     # HWND_BOTTOM (1), SWP_NOACTIVATE
     [W]::SetWindowPos($h, [IntPtr]1, 0, 0, 1600, 1000, 0x10) | Out-Null
+    # 🗣️drawing-on-a-conte-layer-is-much-slower-in-the-conte-panel-than-in-
+    # the-timeline-Q3 (유저 2026-12-04 19:14 「launch 가 크기를 받게 고친다」):
+    # a measurement on the person's window size — the conte panel slowed on
+    # a dock as wide as their 2560×1369 window, and a 1600×1000 one did not
+    # show it. Given, the CLIENT is sized to it — what the app's view
+    # reports — by the same call, still at the bottom and never activated.
+    if ($Args2.Count -ge 2) {
+      $want = @([int]$Args2[0], [int]$Args2[1])
+      $cr = New-Object W+RECT; [W]::GetClientRect($h, [ref]$cr) | Out-Null
+      $wide = 1600 + $want[0] - ($cr.R - $cr.L)
+      $high = 1000 + $want[1] - ($cr.B - $cr.T)
+      [W]::SetWindowPos($h, [IntPtr]1, 0, 0, $wide, $high, 0x10) | Out-Null
+    }
     Start-Sleep -Seconds 1
     $after = [W]::GetForegroundWindow()
     $alive = [bool](Get-Process -Id $appPid -ErrorAction SilentlyContinue)

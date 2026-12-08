@@ -20,6 +20,7 @@ import 'shortcuts/editor_shortcut_scope.dart';
 import 'text/app_strings.dart';
 import 'timeline/layer_name_commands.dart' show renameActiveCutWithDialog;
 import 'timeline/frame_count_window.dart' show askFrameCount;
+import 'timeline/pill_button.dart';
 import 'timeline/timeline_frame_range_policy.dart' show timelineDurationLabel;
 import 'widgets/command_pill.dart';
 import 'widgets/panel_flyout.dart';
@@ -390,6 +391,38 @@ Future<void> _askEndLine(
   session.edgeDrag.endCutEdgeDrag();
 }
 
+/// The cut pill's `＋`, as the row it is (🗣️I-188 — [PillButton]): the
+/// pill draws it, and a cut's press menu lists it.
+///
+/// #18 — the button reads the SAME sentence the verb runs on
+/// ([CutPlacement.cutCreationPlan], the T25 law). The bare tear-off before
+/// this could never go null, so the button lit in exactly the states where
+/// pressing it did something other than it promised — a gap press appended
+/// at the track's end, and the frame buttons lit for that far-away cut.
+/// (The ＋-accent source contract reads a ±320-char window around the glyph
+/// constant — prose between it and its `accent:` pushes the answer out of
+/// the window, and the constant's literal name inside a comment is a match
+/// of its own. So the prose stands here, above the row.)
+PillButton newCutButton(BuildContext context, EditorSessionManager session) {
+  final press = newCutPress(context, session);
+  return PillButton(
+    PanelFlyoutItem(
+      keyValue: 'new-cut-button',
+      // 🗣️I-40: this button IS the New cut action's entrance, so it wears
+      // that action's name and shows its key (I-19). No band ([newCutPress]
+      // has why). `add` and not `add_photo_alternate`: which noun it adds
+      // is what the pill around it says, and 「＋가 있는 모든 곳」 wears the
+      // same glyph (유저 확정).
+      label: editorActionLabel(EditorActionIds.cutNew),
+      shortcuts: const [EditorActionIds.cutNew],
+      icon: Icons.add,
+      enabled: press != null,
+      onSelected: press,
+    ),
+    accent: true,
+  );
+}
+
 class _CutCommandGroupState extends State<CutCommandGroup> {
   EditorSessionManager get session => widget.session;
 
@@ -416,31 +449,8 @@ class _CutCommandGroupState extends State<CutCommandGroup> {
   /// The pill's verbs after the name.
   List<Widget> _verbs() => [
     const PillDivider(),
-    // #18 — the button reads the SAME sentence the verb runs on
-    // ([CutPlacement.cutCreationPlan], the T25 law). The bare
-    // tear-off before this could never go null, so the button lit in
-    // exactly the states where pressing it did something other than
-    // it promised — a gap press appended at the track's end, and the
-    // frame buttons lit for that far-away cut. (Comment sits ABOVE
-    // the button, and names the add glyph only in prose: the ＋-accent
-    // source contract reads a ±320-char window around the glyph
-    // constant — prose between it and its `accent:` pushes the answer
-    // out of the window, and the constant's literal name inside a
-    // comment is a match of its own.)
-    StrapIconButton(
-      buttonKey: 'new-cut-button',
-      // `add` and not `add_photo_alternate`: which noun it adds is what
-      // the pill around it already says, and 「＋가 있는 모든 곳」 wears
-      // the same glyph (유저 확정).
-      icon: Icons.add,
-      accent: true,
-      // 🗣️I-40: this button IS the New cut action's entrance, so it
-      // wears that action's name and shows its key (I-19). No band
-      // ([newCutPress] has why).
-      tooltip: editorActionLabel(EditorActionIds.cutNew),
-      shortcuts: const [EditorActionIds.cutNew],
-      onPressed: newCutPress(context, session),
-    ),
+    // The ＋, as the row a press menu lists too (I-188).
+    newCutButton(context, session).strap(),
     // ⛔THE CUT DELETE IS GONE (T24, 유저 2026-08-13: 「컷알약 삭제버튼
     // 일단 삭제. 공통버튼에 존재하니까」). ⑰'s one delete has it.
     //

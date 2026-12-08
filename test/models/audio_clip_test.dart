@@ -63,7 +63,7 @@ void main() {
     name: 'S1',
     kind: LayerKind.se,
     frames: [
-      Frame(id: const FrameId('se-frame'), duration: 1, strokes: const []),
+      Frame(id: const FrameId('se-frame'), duration: 1),
     ],
     timeline: const {
       4: TimelineExposure.drawing(FrameId('se-frame'), length: 6),

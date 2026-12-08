@@ -322,9 +322,10 @@ class _WorkspaceTabs {
     cameraViewEnabled: _state.widget.session.cameraViewMode.enabled,
     cameraDimOpacity: _state.widget.session.cameraViewMode.dim,
     expandedLaneLayerIds: _state.widget.session.railView.expandedLaneLayerIds,
-    fillOptions: _state._views._fillOptions,
     colorBackground: _state.widget.colorBackground,
-    selectionMaskOptions: _state._views._selectionMaskOptions,
+    // The pill's 안티앨리어스 (I-165) writes the select tile's own (I-190-Q8).
+    onSelectionMaskOptionsChanged: (options) => _state._brushTool.value =
+        _state._brushTool.value.copyWith(selectionMaskOptions: options),
     transformOptions: _state._transformOptions,
     eyedropperSource: _state._views._eyedropperSource,
     flipHud: _state.widget.flipHud,
@@ -638,28 +639,19 @@ class _WorkspaceTabs {
           // scroll position, CSP-style.
           builder: (context) => ValueListenableBuilder<BrushToolState>(
             valueListenable: _state._brushTool,
-            builder: (context, toolState, _) => ValueListenableBuilder<FloodFillOptions>(
-              valueListenable: _state._views._fillOptions,
-              builder: (context, fillOptions, _) =>
-                  KeyedKeepAliveStack<
-                    CanvasTool,
-                    (BrushToolState, FloodFillOptions)
-                  >(
+            builder: (context, toolState, _) =>
+                  KeyedKeepAliveStack<CanvasTool, BrushToolState>(
                     keys: CanvasTool.values,
                     activeKey: toolState.tool,
-                    stateOf: () => (toolState, fillOptions),
+                    stateOf: () => toolState,
                     // The inner listenables SUBSCRIBE for themselves,
                     // which is why they need not appear in the
-                    // keep-alive tuple above: that tuple decides when
+                    // keep-alive state above: that state decides when
                     // the kept-alive subtree is thrown away, not when
                     // it rebuilds.
                     builder: (context) => ValueListenableBuilder<TransformToolOptions>(
                       valueListenable: _state._transformOptions,
                       builder: (context, transformOptions, _) =>
-                          ValueListenableBuilder<SelectionMaskOptions>(
-                            valueListenable:
-                                _state._views._selectionMaskOptions,
-                            builder: (context, maskOptions, _) =>
                                 ValueListenableBuilder<CanvasReadSource>(
                                   valueListenable:
                                       _state._views._eyedropperSource,
@@ -673,7 +665,7 @@ class _WorkspaceTabs {
                                         // the selection is UI state, so
                                         // both have to reach this panel:
                                         // neither is in the keep-alive
-                                        // tuple above, which decides when
+                                        // state above, which decides when
                                         // the subtree is discarded rather
                                         // than when it rebuilds.
                                         listenable: Listenable.merge([
@@ -683,7 +675,7 @@ class _WorkspaceTabs {
                                               .languageSettings,
                                         ]),
                                         slice: () => _toolSettingsCut(
-                                          fillOptions.source,
+                                          toolState.fillOptions.source,
                                           eyedropperSource,
                                         ),
                                         builder: (context, cut) => ToolSettingsPanel(
@@ -726,10 +718,6 @@ class _WorkspaceTabs {
                                                   ),
                                             );
                                           },
-                                          fillOptions: fillOptions,
-                                          onFillOptionsChanged: (options) =>
-                                              _state._views._fillOptions.value =
-                                                  options,
                                           eyedropperSource: eyedropperSource,
                                           onEyedropperSourceChanged: (source) =>
                                               _state
@@ -749,14 +737,6 @@ class _WorkspaceTabs {
                                                     .session
                                                     .activeLayerId,
                                               ),
-                                          selectionMaskOptions: maskOptions,
-                                          onSelectionMaskOptionsChanged:
-                                              (options) =>
-                                                  _state
-                                                          ._views
-                                                          ._selectionMaskOptions
-                                                          .value =
-                                                      options,
                                           transformOptions: transformOptions,
                                           onTransformOptionsChanged:
                                               (options) =>
@@ -800,10 +780,8 @@ class _WorkspaceTabs {
                                         ),
                                       ),
                                 ),
-                          ),
                     ),
                   ),
-            ),
           ),
         );
       // R9 #14: there is no Color TAB. The wheel and the palette are the
@@ -993,6 +971,8 @@ class _WorkspaceTabs {
           // existing flow (and test helper) keeps working.
           buttonKey: const ValueKey<String>('timeline-mode-timeline-button'),
           minContentHeight: _state._minContentHeightFor(tabId),
+          // F-440: what moves it up and down is the thick bar.
+          floorVerticalLane: timelineVerticalScrollbarWidth,
           locked: locked,
           // F-452: its bars are thick — the splitter may lie over them.
           sparesSplitters: false,
@@ -1108,6 +1088,8 @@ class _WorkspaceTabs {
           icon: Icons.movie_outlined,
           buttonKey: const ValueKey<String>('timeline-mode-storyboard-button'),
           minContentHeight: _state._minContentHeightFor(tabId),
+          // F-440: as the timeline's.
+          floorVerticalLane: timelineVerticalScrollbarWidth,
           locked: locked,
           // F-452: as the timeline's.
           sparesSplitters: false,

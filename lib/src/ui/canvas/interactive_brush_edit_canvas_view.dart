@@ -19,6 +19,7 @@ import '../../services/input/pen_pose.dart';
 import '../../services/input/pen_readings.dart';
 import '../../services/input/pen_sidecars.dart';
 import '../debug/input_inspector.dart';
+import '../debug/pen_into_the_line.dart';
 import '../debug/stroke_steps.dart';
 import '../brush/brush_tool_state.dart' show CanvasTool;
 import '../../models/app_input_settings.dart';
@@ -49,6 +50,8 @@ import '../../services/selection_clip.dart';
 import '../../models/drawing_guide.dart';
 import '../../services/guide_geometry.dart';
 import '../../services/guide_stroke_input.dart';
+import '../../services/bezier_laying.dart';
+import '../../services/stroke_opening_arc.dart';
 import '../../services/stroke_post_correction.dart';
 import '../../services/stroke_stabilizer.dart';
 import 'active_stroke_overlay.dart';
@@ -152,6 +155,25 @@ abstract interface class GradientRangeHold {
   void letGo();
 }
 
+/// The line a gradient is dragged along — THE SHAPE TOOL'S LINE FROM
+/// ANOTHER START, the press that drags it (F-641): its end kept to eight
+/// ways as that line's is, and its ants drawn by the same painter. Both of
+/// its ends are on the row this view draws.
+///
+/// 🗣️F-641 (유저 2026-12-03): 「긋는중의 선? 시작점부터 이어지는 선도
+/// 라이브로 보여지게. 이는 개미행렬로? 도형도구의 직선그리기같은것처럼. 사실상
+/// 같은규칙」.
+abstract interface class GradientLine {
+  /// Where a gradient dragged from [from] with the hand at [hand] runs to:
+  /// the shape tool's line between them, Shift (or a finger beside
+  /// [pointer], the press that drags it) keeping it to eight ways.
+  CanvasPoint endOf(CanvasPoint from, CanvasPoint hand, {required int pointer});
+
+  /// Shows [drag]'s line, from where it went down to where it runs to — or
+  /// takes the one shown back, null.
+  void show(({CanvasPoint from, CanvasPoint to})? drag);
+}
+
 /// This view's hand for a shape being dragged (I-69-Q4ⓒ) —
 /// [_BrushEditShapeShow] handed out, published as [StrokeLander] is.
 ///
@@ -220,6 +242,7 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
     this.strokeLander,
     this.shapeShow,
     this.gradientRangeHold,
+    this.gradientLine,
     this.onTemporaryToolHold,
     this.onTemporaryToolRelease,
     this.toolHolds,
@@ -397,6 +420,10 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
   /// Where this view holds up its [GradientRangeHold] while it is mounted
   /// — held up the way [strokeLander] is.
   final ViewHand<GradientRangeHold>? gradientRangeHold;
+
+  /// The line a held range's gradient is dragged along ([GradientLine]);
+  /// null = a gradient dragged to the hand as it is, no line shown.
+  final GradientLine? gradientLine;
 
   /// PEN-7a mapped-hold session: the pen's tail, or a button mapped to the
   /// eraser, switched the tool temporarily — the shell mirrors it on the
@@ -636,9 +663,30 @@ class _InteractiveBrushEditCanvasViewState
   bool _overlayFlushScheduled = false;
 
   /// The canvas's pictures, going up together: what a stroke's step waits
-  /// for while one is being drawn ([_BrushEditOverlay.stepPendingOverlayDabs])
-  /// — none where this view stands under no canvas's.
+  /// for while one is being drawn ([_heldForTheFramesDrawn]) — none where
+  /// this view stands under no canvas's.
   PicturesUpTogether? _picturesUp;
+
+  /// Whether a frame of the canvas's pictures is being drawn — and, where
+  /// one is, [again] asked once every such frame is up. ONE STEP A FRAME
+  /// SHOWN for whatever puts a step of the live drawing on the engine: a
+  /// hand stroke's ([_BrushEditOverlay.stepPendingOverlayDabs], where the
+  /// law and its measure are) and a dragged shape's ([_BrushEditShapeShow])
+  /// alike.
+  bool _heldForTheFramesDrawn(void Function() again) {
+    final drawn = _picturesUp?.beingDrawn;
+    if (drawn == null) {
+      return false;
+    }
+    unawaited(
+      drawn.then((_) {
+        if (mounted) {
+          again();
+        }
+      }),
+    );
+    return true;
+  }
 
   /// The keepers this view holds its hands up to — taken as it comes up,
   /// so it puts its own hands down there as it goes.
@@ -1026,9 +1074,18 @@ class _InteractiveBrushEditCanvasViewState
 
   /// A range picked with the gradient on (I-160), held for the press that
   /// lays its gradient — and that press's drag, from where it landed to
-  /// where it is, once it is down.
-  ({FillRange range, ({CanvasPoint from, CanvasPoint to})? drag})?
-  _heldForGradient;
+  /// where it runs to, once it is down.
+  ///
+  /// 🚨The drag's line is shown from HERE ([GradientLine.show]), as the
+  /// drag is set: every way a drag ends — the lift, a press given up, the
+  /// fill let go — sets it, so none leaves its line up (F-641).
+  _HeldForGradient? get _heldForGradient => _held;
+  set _heldForGradient(_HeldForGradient? held) {
+    _held = held;
+    widget.gradientLine?.show(held?.drag);
+  }
+
+  _HeldForGradient? _held;
 
   // ── the fill: its own object, in its own file ───────────────────────
   //

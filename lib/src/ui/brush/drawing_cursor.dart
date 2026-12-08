@@ -19,14 +19,16 @@ import 'tool_cursor_look.dart';
 /// everywhere: it is the brush's own shape, and no system cursor has one.
 ///
 /// [devicePixelRatio] is the screen's own: a system cursor is a picture in
-/// the screen's pixels.
+/// the screen's pixels. The pen is held in [hand] (I-192,
+/// [ToolCursorLook.heldBy]).
 MouseCursor drawingSystemCursor(
   DrawingCursor cursor, {
   required double devicePixelRatio,
+  required CursorHand hand,
 }) => switch (cursor) {
   DrawingCursor.brush => SystemMouseCursors.none,
   DrawingCursor.pen => lookSystemCursor(
-    penCursorLook(),
+    penCursorLook().heldBy(hand),
     devicePixelRatio: devicePixelRatio,
   ),
   DrawingCursor.crosshair =>
@@ -40,10 +42,15 @@ MouseCursor drawingSystemCursor(
 /// so the two can never both show — and never for [DrawingCursor.none],
 /// the one choice where both are missing on purpose (H80, 유저 2026-11-24
 /// 「커서 설정 없음도 가능하게」), on every platform and for every pointer.
+/// Whether the system is asked for none hangs on no hand: either asks.
 bool appDrawsDrawingCursor(DrawingCursor cursor, PointerDeviceKind kind) =>
     cursor != DrawingCursor.none &&
     (!systemShowsCursorFor(kind) ||
-        drawingSystemCursor(cursor, devicePixelRatio: 1) ==
+        drawingSystemCursor(
+              cursor,
+              devicePixelRatio: 1,
+              hand: CursorHand.right,
+            ) ==
             SystemMouseCursors.none);
 
 /// A cursor of one size as the system's — the pen (I-54), the fill's bucket

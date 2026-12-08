@@ -25,6 +25,32 @@ List<PenPoint> _corner({int down = 60}) => [
   for (var y = 5; y <= down; y += 5) _at(60, y.toDouble()),
 ];
 
+/// Up to (140, -31), along to (160, -31) and down to (300, 0) — a point
+/// every two pixels or so, each corner one: the two kept close together
+/// past a corner the steadied line cut, their neighbours far off.
+List<PenPoint> _knee() {
+  final corners = [
+    CanvasPoint(x: 0, y: 0),
+    CanvasPoint(x: 140, y: -31),
+    CanvasPoint(x: 160, y: -31),
+    CanvasPoint(x: 300, y: 0),
+  ];
+  return [
+    _at(0, 0),
+    for (var c = 1; c < corners.length; c += 1)
+      for (
+        var step = 1, steps = (corners[c - 1].distanceTo(corners[c]) / 2)
+            .ceil();
+        step <= steps;
+        step += 1
+      )
+        (
+          position: CanvasPoint.lerp(corners[c - 1], corners[c], step / steps),
+          readings: _at(0, 0).readings,
+        ),
+  ];
+}
+
 void main() {
   for (final bezier in [false, true]) {
     group(bezier ? 'on a quadratic chain' : 'on a spline', () {
@@ -89,6 +115,29 @@ void main() {
       });
     });
   }
+
+  // 🗣️검증/서피스 12-03 11:0x (every-path-takes-every-point-the-os-saw):
+  // the new project's own pen (手ブレ補正 54 · 描いた後に補正 42) left a
+  // small knob outside each upward corner of a drawn zigzag, where the
+  // steadied line had cut it: the wobble's pass kept two points close
+  // together there, their neighbours a corner's run away, and the spline's
+  // short piece between them took its turn from those long runs.
+  test('a spline keeps to the line between kept points close together — no '
+      'knob past a corner, and never back along the way', () {
+    final line = postCorrected(_knee(), within: 0.5, bezier: false);
+    final top = line
+        .where((p) => p.position.x >= 140 && p.position.x <= 160)
+        .map((p) => -31 - p.position.y)
+        .reduce((a, b) => a > b ? a : b);
+    expect(top, lessThan(1), reason: 'out past the flat it was drawn along');
+    for (var i = 1; i < line.length; i += 1) {
+      expect(
+        line[i].position.x,
+        greaterThanOrEqualTo(line[i - 1].position.x - 1e-9),
+        reason: 'drawn left to right, laid left to right',
+      );
+    }
+  });
 
   test('a spline goes through the corner, a quadratic chain cuts inside '
       'it', () {

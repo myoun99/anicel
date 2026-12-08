@@ -24,7 +24,7 @@ void main() {
     final row = Layer(
       id: const LayerId('a-row'),
       name: 'A',
-      frames: [Frame(id: drawing, duration: 1, strokes: const [])],
+      frames: [Frame(id: drawing, duration: 1)],
       timeline: {0: const TimelineExposure.drawing(drawing, length: 1)},
       attachedToLayerId: const LayerId('its-base'),
       baseFrameLinks: {const FrameId('the-base-drawing'): drawing},
@@ -67,17 +67,27 @@ void main() {
     for (final file in dartFilesUnder('lib/src/models')) {
       // The code alone: a comment's example is not a reader.
       final source = codeOnly(file.readAsStringSync());
+      // A drawing's id is an extension type (12-03): a number, or a
+      // spelling its reader holds once — `FrameId.read`, which the type
+      // spells out beside it.
       final ids = RegExp(
-        r'final class (\w+) extends StringId',
+        r'final class (\w+) extends StringId'
+        r'|extension type const (\w+)\._\(Object value\)',
       ).allMatches(source);
       for (final id in ids) {
-        final name = id.group(1)!;
+        final name = id.group(1) ?? id.group(2)!;
         seen.add(name);
         final reader = RegExp(
           'factory $name\\.fromJson\\(Map<String, dynamic> json\\) =>\\s*'
           '([^;]*);',
         ).firstMatch(source);
-        if (reader != null && !reader.group(1)!.startsWith('theOne(')) {
+        final once = RegExp('^theOne\\(|^$name\\.read\\(');
+        final spelledOnce = 'final String spelling => $name(theOne(spelling))';
+        final readsOnce =
+            !source.contains('factory $name.read(') ||
+            source.contains(spelledOnce);
+        if (reader != null &&
+            !(once.hasMatch(reader.group(1)!) && readsOnce)) {
           apart.add(name);
         }
       }

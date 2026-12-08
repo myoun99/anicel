@@ -37,7 +37,7 @@ void main() {
         id: LayerId('$id-layer'),
         name: 'A',
         frames: [
-          Frame(id: FrameId('$id-frame'), duration: 1, strokes: const []),
+          Frame(id: FrameId('$id-frame'), duration: 1),
         ],
         timeline: {
           0: TimelineExposure.drawing(FrameId('$id-frame'), length: 2),
@@ -109,7 +109,7 @@ void main() {
       'touched, and one undo removes everything the verb made', () {
     final seeded = createTrackSeLayer(trackId: trackId, slot: 1).copyWith(
       frames: [
-        Frame(id: const FrameId('kept'), duration: 1, strokes: const []),
+        Frame(id: const FrameId('kept'), duration: 1),
       ],
       timeline: {
         11: const TimelineExposure.drawing(FrameId('kept'), length: 2),

@@ -74,9 +74,7 @@ use self::unsupported as native;
 #[cfg(windows)]
 use self::windows as native;
 
-pub(crate) use native::{adapter_luid, asking_the_driver_of, device_went_by, video_memory};
-#[cfg(windows)]
-pub(crate) use native::committed_buffer;
+pub(crate) use native::{adapter_luid, asking_the_driver_of, buffer_apart, device_went_by, video_memory};
 
 use std::ffi::c_void;
 use std::path::PathBuf;
@@ -85,6 +83,19 @@ use std::sync::{Mutex, PoisonError};
 use crate::device::{Engine, Sent, WAIT_LIMIT, answered_within, let_go};
 use crate::fail;
 
+/// A buffer of `desc` made by wgpu's own allocator, or none where the
+/// device refuses it for want of memory: [`buffer_apart`] where wgpu's own
+/// is already apart.
+#[cfg(not(any(windows, target_os = "android", target_os = "linux")))]
+fn buffer_by_wgpu(device: &wgpu::Device, desc: &wgpu::BufferDescriptor) -> Option<wgpu::Buffer> {
+    let made = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+    let buffer = device.create_buffer(desc);
+    match pollster::block_on(made.pop()) {
+        Some(_) => None,
+        None => Some(buffer),
+    }
+}
+
 /// The instance the engine's adapters come from.
 pub(crate) fn instance() -> wgpu::Instance {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
@@ -92,8 +103,59 @@ pub(crate) fn instance() -> wgpu::Instance {
     #[cfg(windows)]
     {
         desc.backend_options.dx12.shader_compiler = windows::shader_compiler();
+        if let Some(model) = dxc_model(*SHADERS_COMPILED_AS.lock().unwrap_or_else(PoisonError::into_inner)) {
+            // SAFETY: a model the pinned DXC compiles for (rust/build.rs —
+            // v1.9, 6.0 to 6.9), and none of the engine's kernels asks for a
+            // feature of one (`gpu_engine_compile_shaders_as`).
+            desc.backend_options.dx12.force_shader_model =
+                unsafe { wgpu::ForceShaderModelToken::with_shader_model(model) };
+        }
     }
     wgpu::Instance::new(desc)
+}
+
+/// The shader model each engine opened from now on compiles its shaders
+/// for ([`gpu_engine_compile_shaders_as`]) — none, the device's own.
+static SHADERS_COMPILED_AS: Mutex<Option<u32>> = Mutex::new(None);
+
+/// DXC's shader model `said` names — `60` for 6.0 to `69` for 6.9 —, none
+/// where it names none.
+#[cfg(windows)]
+fn dxc_model(said: Option<u32>) -> Option<wgpu::DxcShaderModel> {
+    use wgpu::DxcShaderModel as Model;
+    Some(match said? {
+        60 => Model::V6_0,
+        61 => Model::V6_1,
+        62 => Model::V6_2,
+        63 => Model::V6_3,
+        64 => Model::V6_4,
+        65 => Model::V6_5,
+        66 => Model::V6_6,
+        67 => Model::V6_7,
+        68 => Model::V6_8,
+        69 => Model::V6_9,
+        _ => return None,
+    })
+}
+
+/// Has each engine opened from now on compile its shaders for the shader
+/// model `model` names — `60` for 6.0 to `69` for 6.9 —, where its device
+/// goes as high: a device that goes less compiles for its own, as does
+/// every engine where `model` names none (0). D3D12's alone: elsewhere the
+/// driver compiles what the engine hands it, and this changes nothing.
+///
+/// ⛔THE BAKE'S ALONE (tool/release_build.sh): it compiles all the app
+/// asks ahead for each model a device may ask for its own, so that a
+/// launch finds what its device compiles in the folder baked beside the
+/// engine (`windows::baked_beside_engine`). 🗣️유저 2026-12-03
+/// (the-wait-window-stands-seven-seconds-on-the-surface-Q3, 「윈도 빌드에
+/// DXIL 을 구워 넣는다」). The app's own engines compile for their device's
+/// model, as they always did: a lower one ran the composite 9–14% slower
+/// (`windows::baked_beside_engine` has the measure).
+#[unsafe(no_mangle)]
+pub extern "C" fn gpu_engine_compile_shaders_as(model: u32) {
+    *SHADERS_COMPILED_AS.lock().unwrap_or_else(PoisonError::into_inner) =
+        (model != 0).then_some(model);
 }
 
 /// The adapters the engine may open on, through the platform's backend —

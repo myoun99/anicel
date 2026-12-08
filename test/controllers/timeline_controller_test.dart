@@ -280,7 +280,7 @@ void main() {
           0: const TimelineExposure.drawing(FrameId('a'), length: 2),
           4: const TimelineExposure.drawing(FrameId('a'), length: 1),
         },
-        frames: [Frame(id: const FrameId('a'), duration: 1, strokes: const [])],
+        frames: [Frame(id: const FrameId('a'), duration: 1)],
       );
       fixture.controller.selectFrameIndex(0);
 
@@ -463,8 +463,8 @@ void main() {
 
     // I-18: a batch of names — 자동 이름 지정's one edit.
     List<Frame> named(String a, String b) => [
-      Frame(id: const FrameId('a'), duration: 1, strokes: const [], name: a),
-      Frame(id: const FrameId('b'), duration: 1, strokes: const [], name: b),
+      Frame(id: const FrameId('a'), duration: 1, name: a),
+      Frame(id: const FrameId('b'), duration: 1, name: b),
     ];
 
     test('a name held INSIDE the batch is no conflict — 3 4 numbered from '
@@ -548,8 +548,8 @@ class _Fixture {
       frames:
           frames ??
           [
-            Frame(id: const FrameId('a'), duration: 1, strokes: const []),
-            Frame(id: const FrameId('b'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('a'), duration: 1),
+            Frame(id: const FrameId('b'), duration: 1),
           ],
       timeline:
           timeline ??

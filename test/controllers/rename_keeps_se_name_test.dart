@@ -52,7 +52,6 @@ Project _project() => Project(
                 Frame(
                   id: _frameId,
                   duration: 1,
-                  strokes: const [],
                   name: 'A',
                   seName: 'boom',
                   seTypes: SeLineTypes(own: SeLineType.off),

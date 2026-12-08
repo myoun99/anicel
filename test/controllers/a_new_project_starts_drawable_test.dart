@@ -36,7 +36,6 @@ void main() {
       expect(rowA.name, 'A');
       expect(rowA.frames, hasLength(1));
       final cel = rowA.frames.single;
-      expect(cel.strokes, isEmpty);
       expect(cel.name, isNull, reason: 'an unnamed drawing, as ＋ makes one');
       expect(rowA.timeline.keys, [0], reason: 'the first frame');
       expect(rowA.timeline[0]!.frameId, cel.id);
@@ -166,7 +165,6 @@ void main() {
         (added.frames.single.name, added.frames.single.duration),
         (projects.frames.single.name, projects.frames.single.duration),
       );
-      expect(added.frames.single.strokes, isEmpty);
       expect(
         [
           for (final entry in added.timeline.entries)
@@ -210,7 +208,6 @@ void main() {
       );
       expect(added.kind, LayerKind.animation, reason: '⛔전제');
       final cel = added.frames.single;
-      expect(cel.strokes, isEmpty);
       expect(cel.name, isNull, reason: 'an unnamed drawing, as ＋ makes one');
       expect(
         [

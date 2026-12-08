@@ -12,7 +12,6 @@ void main() {
       Frame(
         id: const FrameId('se-1'),
         duration: 12,
-        strokes: const [],
         name: 'やめて',
         seName: 'A子',
         seSpacing: spacing,

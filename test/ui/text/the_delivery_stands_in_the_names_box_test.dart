@@ -48,7 +48,6 @@ void main() {
         Frame(
           id: frameId,
           duration: 12,
-          strokes: const [],
           name: 'おはよう',
           seName: seName,
           seTypes: SeLineTypes(own: type),

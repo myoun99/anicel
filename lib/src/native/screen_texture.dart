@@ -15,6 +15,7 @@ import 'package:gpu_engine/gpu_engine.dart';
 import '../core/laid_whole.dart';
 import '../core/stroke_by_the_span.dart';
 import '../core/the_longest.dart';
+import '../core/the_newest_kept.dart';
 import 'out_of_flutters_hands.dart';
 import 'screen_turns.dart';
 
@@ -58,6 +59,35 @@ typedef ScreenLong = ({ScreenUp up, int atMicros, String submits});
 /// 철저하게 검사해서 디버그화면 만들면되지」.
 typedef ScreenFinish = ({int queued, int polled, int heard, int together});
 
+/// 🔬HOW MANY FRAMES OF THE APP'S LATE A SCREEN'S FRAME IS LAID, after the
+/// one that asked for it ([ScreenTexture.present]) — the newest of every
+/// screen's: 0 where the frame that asked for it showed it, 1 where the
+/// next one did; none for one drawn ahead, asked for by no frame. The
+/// frame statistics read it (`FrameStats`, Settings ▸ Debug).
+///
+/// 🔬A frame asked for in a paint goes up once the GPU has finished it,
+/// and that is heard only once the frame that asked has been built: a step
+/// of a stroke laid in a frame is shown by the frame after (브러시/렌더링
+/// 12-03, card push-every-hot-path-to-the-gpus-limit 07:3x). This says how
+/// many on the device, not by the code.
+abstract final class ScreenFramesLate {
+  /// The newest of them, oldest first — [ScreenTexture.upsKept] at the
+  /// most.
+  static List<int> get newest => List.unmodifiable(_newest);
+  static final List<int> _newest = [];
+
+  /// A frame asked for in the app's frame [begunIn] is up: laid by that
+  /// frame where it went up [inItsPaint], by the frame being made where one
+  /// is ([_AlternatedTextures._framing]), else by the next.
+  static void _up(int begunIn, {required bool inItsPaint}) {
+    final begun = _AlternatedTextures._framesBegun;
+    final layingIn = inItsPaint || _AlternatedTextures._framing
+        ? begun
+        : begun + 1;
+    keepTheNewest(_newest, layingIn - begunIn, ScreenTexture.upsKept);
+  }
+}
+
 /// What the canvas view shows the engine's screen on: a texture of the
 /// view's size in device pixels, and the way a frame drawn on it reaches
 /// Flutter (screen-on-the-engine c6) — three surfaces, each a texture of
@@ -81,9 +111,11 @@ sealed class ScreenTexture with _DrawsAhead {
     this.height, {
     required int surfaces,
     required Future<GpuWaited?> Function()? done,
+    bool Function(Duration bound)? doneWithin,
     GpuEngine? engine,
   }) : _bytes = width * height * 4 * surfaces,
        _done = done,
+       _doneWithin = doneWithin,
        _engine = engine {
     _liveBytes += _bytes;
     _opened += 1;
@@ -116,10 +148,7 @@ sealed class ScreenTexture with _DrawsAhead {
   static const int _comingsKept = 64;
 
   static void _came(List<int> at) {
-    at.add(DateTime.now().microsecondsSinceEpoch);
-    if (at.length > _comingsKept) {
-      at.removeAt(0);
-    }
+    keepTheNewest(at, DateTime.now().microsecondsSinceEpoch, _comingsKept);
   }
 
   /// How many screens have been opened and freed in all since the app
@@ -235,10 +264,7 @@ sealed class ScreenTexture with _DrawsAhead {
   static void _wentUp(ScreenUp up, String Function() submits) {
     StrokeByTheSpan.did(StrokeDid.up);
     _upsCounted += 1;
-    _upMicros.add(up);
-    if (_upMicros.length > upsKept) {
-      _upMicros.removeAt(0);
-    }
+    keepTheNewest(_upMicros, up, upsKept);
     longestUps.tell(
       up.finish,
       () => (
@@ -292,6 +318,7 @@ sealed class ScreenTexture with _DrawsAhead {
   @visibleForTesting
   static void debugForgetUps() {
     _upMicros.clear();
+    ScreenFramesLate._newest.clear();
     longestUps.forget();
     _upsCounted = 0;
     _upsBehindCounted = 0;
@@ -370,6 +397,7 @@ sealed class ScreenTexture with _DrawsAhead {
     int id,
     int? nextId,
     Future<GpuWaited?> Function()? done,
+    bool Function(Duration bound)? doneWithin,
     GpuEngine? engine,
   }) =
       _SurfaceTexture;
@@ -383,6 +411,7 @@ sealed class ScreenTexture with _DrawsAhead {
   factory ScreenTexture.debugInTurn(
     Map<int, GpuSurface> surfaces, {
     Future<GpuWaited?> Function()? done,
+    bool Function(Duration bound)? doneWithin,
     GpuEngine? engine,
   }) =
       _SurfaceTexture.inTurn;
@@ -419,6 +448,12 @@ sealed class ScreenTexture with _DrawsAhead {
   /// wait went ([GpuWaited]): null where a frame is shown as soon as it is
   /// drawn ([debugOnSurface]).
   final Future<GpuWaited?> Function()? _done;
+
+  /// Whether the GPU finished, within a bound, all that a frame submitted —
+  /// this isolate waiting that long and no longer ([GpuEngine.doneWithin]):
+  /// what puts a frame up in the paint that asked for it ([present]'s
+  /// `upWithin`). Null where none can be waited for so.
+  final bool Function(Duration bound)? _doneWithin;
 
   /// How the done of the frame begun last went, and when — since its draw
   /// began — this isolate heard it ([ScreenFinish]). Frames are drawn one
@@ -459,6 +494,10 @@ sealed class ScreenTexture with _DrawsAhead {
   final Stopwatch _sinceItsDraw = Stopwatch();
   int _itsDrawMicros = 0;
 
+  /// The frame of the app's the frame begun last was begun in
+  /// ([ScreenFramesLate]).
+  int _itsFrameBegun = 0;
+
   /// The target the frame begun last was drawn on: the one a frame the
   /// GPU did not finish leaves holding nothing known ([GpuSurface.kept]).
   /// Frames are drawn one at a time ([_frames]), so it is that frame's
@@ -494,11 +533,25 @@ sealed class ScreenTexture with _DrawsAhead {
   /// When the frame finished goes up, [upTogether] says, told the GPU's
   /// done — as soon as it is, where none is named: what puts up the
   /// pictures of one canvas together (`PicturesUpTogether`).
+  ///
+  /// 🗣️a-block-edge-hover-jumps-its-pictures-near-the-cursor-Q3 (유저
+  /// 2026-12-04, 「(가) 상한까지만 기다린다」): WHERE [upWithin] IS NAMED, A
+  /// FRAME THE GPU FINISHES WITHIN IT IS UP IN THE PAINT THAT ASKED FOR IT —
+  /// this isolate waiting that long and no longer ([GpuEngine.doneWithin]),
+  /// and [putUp] told nothing: who asked shows it now. One the GPU has not
+  /// finished by then goes up once it has, as every frame does. The grid's
+  /// screen names it (`_RenderGridScreen._layAt`); the canvas keeps the law
+  /// above.
   void present(
     void Function(GpuSurface next) draw, {
     Object? drawnFor,
     Future<void> Function(Future<void> done)? upTogether,
+    Duration? upWithin,
   }) {
+    assert(
+      upWithin == null || upTogether == null,
+      'a frame up in its paint is up alone',
+    );
     StrokeByTheSpan.did(StrokeDid.asked);
     if (_frames.laying == null && !_surfaceTaken()) {
       // None Flutter is done reading: it is drawn where it is asked for
@@ -521,9 +574,24 @@ sealed class ScreenTexture with _DrawsAhead {
     final done = _done;
     if (done == null) {
       // Up in the paint that drew it, which shows it: nobody to tell.
-      _putUp();
+      _putUp(inItsPaint: true);
       return;
     }
+    if (upWithin != null && (_doneWithin?.call(upWithin) ?? false)) {
+      _itsDone = (waited: null, heard: _sinceItsDraw.elapsedMicroseconds);
+      _putUp(inItsPaint: true);
+      return;
+    }
+    _putUpOnceDone(done, upTogether);
+  }
+
+  /// Puts the frame begun last up once the GPU has finished it — told by
+  /// [done], up with the pictures [upTogether] holds where it is named —
+  /// and tells [putUp]: [present]'s road for a frame not up in its paint.
+  void _putUpOnceDone(
+    Future<GpuWaited?> Function() done,
+    Future<void> Function(Future<void> done)? upTogether,
+  ) {
     final finished = done().then((waited) {
       _itsDone = (waited: waited, heard: _sinceItsDraw.elapsedMicroseconds);
     });
@@ -533,7 +601,7 @@ sealed class ScreenTexture with _DrawsAhead {
           if (_freed) {
             return;
           }
-          _putUp();
+          _putUp(inItsPaint: false);
           final behind = _frames.behind;
           if (behind) {
             _upsBehindCounted += 1;
@@ -574,15 +642,17 @@ sealed class ScreenTexture with _DrawsAhead {
       next.settle();
     });
     _itsDrawMicros = _sinceItsDraw.elapsedMicroseconds;
+    _itsFrameBegun = _AlternatedTextures._framesBegun;
     return (asked: asked, drawnFor: drawnFor);
   }
 
-  void _putUp() {
+  void _putUp({required bool inItsPaint}) {
     // Never let go of unseen: each frame is asked for by a number of its
     // own, so what is up is never of the one asked for last.
     if (_frames.laid() == null) {
       return;
     }
+    ScreenFramesLate._up(_itsFrameBegun, inItsPaint: inItsPaint);
     final heard = _sinceItsDraw.elapsedMicroseconds;
     _show();
     _showsAFrame = true;
@@ -833,6 +903,7 @@ final class _AlternatedTextures extends ScreenTexture {
         height,
         surfaces: _surfaces.length,
         done: engine.done,
+        doneWithin: engine.doneWithin,
         engine: engine,
       ) {
     // The first texture is the one the widget names till a frame is up: in
@@ -924,6 +995,15 @@ final class _AlternatedTextures extends ScreenTexture {
   /// (`scheduleWarmUpFrame`) begins with no animator's: none comes after a
   /// screen has opened but a hot reload's, in a debug build.
   static int _framesBegun = 0;
+
+  /// Whether a frame of the app's is being made: from its begin
+  /// ([_framesBegun]) till its post-frame callbacks, its paint done — a
+  /// frame put up meanwhile is laid by its paint, one put up between
+  /// frames by the next ([ScreenFramesLate]).
+  static bool _framing = false;
+
+  static void _framed(Duration _) => _framing = false;
+
   static int? _tick;
   static final Stopwatch _clock = Stopwatch()..start();
 
@@ -943,6 +1023,8 @@ final class _AlternatedTextures extends ScreenTexture {
   static void _ticked(Duration _) {
     _tick = null;
     _framesBegun += 1;
+    _framing = true;
+    SchedulerBinding.instance.addPostFrameCallback(_framed);
     for (final screen in [..._waiting]) {
       if (screen._turns.wouldTake(_framesBegun)) {
         _waiting.remove(screen);
@@ -978,6 +1060,7 @@ final class _SurfaceTexture extends ScreenTexture {
     int id = 0,
     int? nextId,
     super.done,
+    super.doneWithin,
     super.engine,
   }) : _surfaces = [surface],
        _shownBy = [nextId ?? id],
@@ -987,6 +1070,7 @@ final class _SurfaceTexture extends ScreenTexture {
   _SurfaceTexture.inTurn(
     Map<int, GpuSurface> surfaces, {
     super.done,
+    super.doneWithin,
     super.engine,
   }) : _surfaces = [...surfaces.values],
        _shownBy = [...surfaces.keys],

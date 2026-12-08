@@ -43,7 +43,7 @@ void main() {
   Layer blockLayer(String id, {int length = 4, int start = 0}) => Layer(
     id: LayerId(id),
     name: id,
-    frames: [Frame(id: FrameId('$id-f1'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('$id-f1'), duration: 1)],
     timeline: {
       start: TimelineExposure.drawing(FrameId('$id-f1'), length: length),
     },
@@ -249,10 +249,14 @@ metrics: metrics,
       reason: '$axis: the selection head must ride the auto-pan, not freeze',
     );
 
-    // The no-timer convention: holding perfectly still scrolls nothing.
+    // The no-timer convention: holding perfectly still scrolls nothing —
+    // 🗣️H104 ❌ (검증/서피스 2026-12-04) though moves that go nowhere come
+    // on to a still hand: the view flowed on under one till it let go.
     final held = frameOffset();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(milliseconds: 300));
+    for (var still = 0; still < 3; still += 1) {
+      await gesture.moveBy(Offset.zero);
+      await tester.pump(const Duration(milliseconds: 200));
+    }
     expect(frameOffset(), held, reason: '$axis: holding still holds');
 
     await gesture.up();

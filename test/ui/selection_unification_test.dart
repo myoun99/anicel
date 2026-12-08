@@ -57,6 +57,7 @@ void main() {
       BrushFrameEditingCoordinator coordinator,
       HistoryManager history,
       CanvasSelectionCommands commands,
+      ValueNotifier<BrushToolState> brush,
       Future<void> Function(CanvasTool tool) setTool,
     })
   >
@@ -77,7 +78,15 @@ void main() {
     final history = HistoryManager();
     final commands = CanvasSelectionCommands();
 
+    BrushToolState holding(BrushToolState state, CanvasTool tool) =>
+        shape == null
+            ? state.copyWith(tool: tool)
+            : state.copyWith(tool: tool).withShapeKind(shape, forTool: tool);
+    final brush = ValueNotifier(holding(BrushToolState.defaults, tool));
+    addTearDown(brush.dispose);
+
     Future<void> pumpWith(CanvasTool tool) async {
+      brush.value = holding(brush.value, tool);
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -86,13 +95,7 @@ void main() {
               availableFrameKeys: frameKeys,
               cacheInvalidationSink: BrushEditCacheInvalidationSink(),
               historyManager: history,
-              brushToolState: ValueNotifier(
-                shape == null
-                    ? BrushToolState.defaults.copyWith(tool: tool)
-                    : BrushToolState.defaults
-                          .copyWith(tool: tool)
-                          .withShapeKind(shape, forTool: tool),
-              ),
+              brushToolState: brush,
               selectionCommands: commands,
               guides: guides,
               interactiveContentPose: placementOfSample(
@@ -116,6 +119,7 @@ void main() {
       coordinator: coordinator,
       history: history,
       commands: commands,
+      brush: brush,
       setTool: pumpWith,
     );
   }
@@ -281,7 +285,7 @@ void main() {
     final layer = find.byKey(layerKey);
 
     // Default 추가: two disjoint drags select BOTH lobes.
-    expect(env.commands.combineMode, SelectionCombineMode.add);
+    expect(env.brush.value.selectionCombineMode, SelectionCombineMode.add);
     await dragOnLayer(
       tester,
       layer,
@@ -300,7 +304,9 @@ void main() {
     expect(region.containsPoint(CanvasPoint(x: 60, y: 25)), isFalse);
 
     // 삭제: a drag over the first lobe cuts it back out.
-    env.commands.combineMode = SelectionCombineMode.subtract;
+    env.brush.value = env.brush.value.copyWith(
+      selectionCombineMode: SelectionCombineMode.subtract,
+    );
     await tester.pump();
     await dragOnLayer(tester, layer, const Offset(5, 5), const Offset(45, 45));
     region = env.commands.region!;
@@ -308,7 +314,9 @@ void main() {
     expect(region.containsPoint(CanvasPoint(x: 95, y: 25)), isTrue);
 
     // 갱신: the next drag is the whole selection again.
-    env.commands.combineMode = SelectionCombineMode.replace;
+    env.brush.value = env.brush.value.copyWith(
+      selectionCombineMode: SelectionCombineMode.replace,
+    );
     await tester.pump();
     await dragOnLayer(
       tester,
@@ -327,7 +335,9 @@ void main() {
   ) async {
     final env = await pumpPanel(tester);
     final layer = find.byKey(layerKey);
-    env.commands.combineMode = SelectionCombineMode.replace;
+    env.brush.value = env.brush.value.copyWith(
+      selectionCombineMode: SelectionCombineMode.replace,
+    );
     await tester.pump();
 
     await dragOnLayer(
@@ -358,7 +368,7 @@ void main() {
     expect(region.containsPoint(CanvasPoint(x: 25, y: 25)), isFalse);
     expect(region.containsPoint(CanvasPoint(x: 95, y: 25)), isTrue);
     expect(
-      env.commands.combineMode,
+      env.brush.value.selectionCombineMode,
       SelectionCombineMode.replace,
       reason: 'the chord overrides the drag, never the setting',
     );
@@ -372,7 +382,9 @@ void main() {
         'add, and one let go during it still does', (tester) async {
       final env = await pumpPanel(tester);
       final layer = find.byKey(layerKey);
-      env.commands.combineMode = SelectionCombineMode.replace;
+      env.brush.value = env.brush.value.copyWith(
+        selectionCombineMode: SelectionCombineMode.replace,
+      );
       await tester.pump();
       await dragOnLayer(
         tester,
@@ -438,7 +450,9 @@ void main() {
     testWidgets('a polygon\'s at its first vertex', (tester) async {
       final env = await pumpPanel(tester, shape: CanvasShapeKind.polygon);
       final layer = find.byKey(layerKey);
-      env.commands.combineMode = SelectionCombineMode.replace;
+      env.brush.value = env.brush.value.copyWith(
+        selectionCombineMode: SelectionCombineMode.replace,
+      );
       await tester.pump();
 
       Future<void> tapOut(
@@ -520,7 +534,9 @@ void main() {
   testWidgets('🗣️I-110-Q1: a Shift held from before a select lasso\'s press '
       'is the fold\'s — it adds, and locks nothing', (tester) async {
     final env = await pumpPanel(tester, shape: CanvasShapeKind.lasso);
-    env.commands.combineMode = SelectionCombineMode.replace;
+    env.brush.value = env.brush.value.copyWith(
+      selectionCombineMode: SelectionCombineMode.replace,
+    );
     await tester.pump();
     final origin = tester.getTopLeft(find.byKey(layerKey));
     Future<void> lasso(List<Offset> points) async {

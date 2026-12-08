@@ -1,5 +1,6 @@
 import 'dart:collection';
 
+import '../core/collection_equality.dart' show mapEquals;
 import 'attached_layer_resolve.dart' show isSyncedAttachedLayer;
 import 'audio_clip.dart';
 import 'block_row_swap.dart' show blocksLandedOn;
@@ -369,7 +370,7 @@ class ConteTrackLines {
       if (laid == null) {
         return null;
       }
-      final relaid = !_sameTimeline(ghostFreeTimeline(row), timeline);
+      final relaid = !mapEquals(ghostFreeTimeline(row), timeline);
       if (relaid && isSyncedAttachedLayer(row)) {
         return null;
       }
@@ -428,18 +429,3 @@ typedef _Landing = ({
 
 FrameId? _cel(TimelineExposure exposure) =>
     exposure.isDrawing && !exposure.ghost ? exposure.frameId : null;
-
-bool _sameTimeline(
-  Map<int, TimelineExposure> a,
-  Map<int, TimelineExposure> b,
-) {
-  if (a.length != b.length) {
-    return false;
-  }
-  for (final MapEntry(:key, :value) in a.entries) {
-    if (b[key] != value) {
-      return false;
-    }
-  }
-  return true;
-}

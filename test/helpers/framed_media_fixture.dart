@@ -20,6 +20,7 @@ import 'temp_dir.dart';
 Uint8List? framedEntryBytes(
   Uint8List source, {
   int blockBytes = mediaBlockBytes,
+  int pcm16Channels = 0,
 }) {
   final directory = Directory.systemTemp.createTempSync('anicel-framed-');
   try {
@@ -27,7 +28,10 @@ Uint8List? framedEntryBytes(
       basePath: '${directory.path.replaceAll(r'\', '/')}/entry',
       length: source.length,
       readInto: mediaBytesReader(source),
-      blockBytes: blockBytes,
+      framing: MediaFraming(
+        blockBytes: blockBytes,
+        pcm16Channels: pcm16Channels,
+      ),
     );
     return written.framed ? File(written.path).readAsBytesSync() : null;
   } finally {

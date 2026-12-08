@@ -35,7 +35,7 @@ void main() {
     final layer = Layer(
       id: const LayerId('l'),
       name: 'A',
-      frames: [Frame(id: const FrameId('a'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('a'), duration: 1)],
       timeline: {0: const TimelineExposure.drawing(FrameId('a'), length: 2)},
     );
     final cut = Cut(
@@ -68,8 +68,8 @@ void main() {
       id: const LayerId('l'),
       name: 'A',
       frames: [
-        Frame(id: const FrameId('a'), duration: 1, strokes: const []),
-        Frame(id: const FrameId('b'), duration: 1, strokes: const []),
+        Frame(id: const FrameId('a'), duration: 1),
+        Frame(id: const FrameId('b'), duration: 1),
       ],
       timeline: {
         0: const TimelineExposure.drawing(FrameId('a'), length: 1),

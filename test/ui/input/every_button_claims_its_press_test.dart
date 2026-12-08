@@ -81,6 +81,11 @@ void main() {
     // reads the claim. Wrapping it would make the value decline its own
     // drag, which is the shape of H19: one flag answering two questions.
     '-lane-value-': 'its drag is its own verb (a scrub)',
+    // ⛔NEVER MOUNTED: a button made only to be asked the style Material
+    // gives it, where a floor measures one — the media pool's floor holds
+    // its loss banner's relink button whole (the-i97-workspace-test-leaves-
+    // engine-screens-unfreed). No press can land on what is never built.
+    '.defaultStyleOf(': 'never mounted — asked for its default style alone',
     // ↩️The storyboard rail's row bodies stood here — the S, transition and
     // V rows' — until their tap became a raw pointer region over an arena
     // hold, which this scan reads no more than it reads the timeline

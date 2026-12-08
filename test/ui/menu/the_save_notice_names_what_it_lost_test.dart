@@ -38,7 +38,6 @@ void main() {
         Frame(
           id: const FrameId('lost'),
           duration: 1,
-          strokes: const [],
           name: '7',
         ),
       ],

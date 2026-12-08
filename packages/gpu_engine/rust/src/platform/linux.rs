@@ -35,7 +35,8 @@ use wgpu::hal::api::Vulkan;
 /// Flutter on Linux draws with GL; the engine reaches it through Vulkan.
 pub const BACKENDS: wgpu::Backends = wgpu::Backends::VULKAN;
 
-pub use super::vulkan::{keep_shaders, pipelines_found};
+pub use super::vulkan::{buffer_apart, keep_shaders, pipelines_found};
+use super::vulkan::memory_type;
 
 /// DRM_FORMAT_ABGR8888 (drm_fourcc.h): R, G, B, A in memory.
 const ABGR8888: u32 = u32::from_le_bytes(*b"AB24");
@@ -103,27 +104,6 @@ fn exportable(instance: &ash::Instance, physical: vk::PhysicalDevice) -> Result<
     Ok(())
 }
 
-fn memory_type(
-    instance: &ash::Instance,
-    physical: vk::PhysicalDevice,
-    allowed: u32,
-) -> Result<u32, String> {
-    // SAFETY: only reads the device's memory types.
-    let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
-    let types = &memory.memory_types[..memory.memory_type_count as usize];
-    let allowed = |index: usize| allowed & (1 << index) != 0;
-    let local = |index: usize| {
-        types[index]
-            .property_flags
-            .contains(vk::MemoryPropertyFlags::DEVICE_LOCAL)
-    };
-    (0..types.len())
-        .find(|&index| allowed(index) && local(index))
-        .or_else(|| (0..types.len()).find(|&index| allowed(index)))
-        .map(|index| index as u32)
-        .ok_or_else(|| "no memory type takes the image".into())
-}
-
 /// The image, its dedicated exportable memory, and the dma-buf it is.
 fn exported_image(
     instance: &ash::Instance,
@@ -163,7 +143,10 @@ fn exported_image(
         let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(image);
         let allocation = vk::MemoryAllocateInfo::default()
             .allocation_size(requirements.size)
-            .memory_type_index(memory_type(instance, physical, requirements.memory_type_bits)?)
+            .memory_type_index(
+                memory_type(instance, physical, requirements.memory_type_bits)
+                    .ok_or("no memory type takes the image")?,
+            )
             .push_next(&mut export)
             .push_next(&mut dedicated);
         // SAFETY: the allocation is dedicated to the live image.

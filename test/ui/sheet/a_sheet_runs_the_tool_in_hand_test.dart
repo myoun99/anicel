@@ -164,7 +164,7 @@ void main() {
     id: LayerId('sb-$id'),
     name: 'SB',
     kind: LayerKind.storyboard,
-    frames: [Frame(id: FrameId('sb-$id-f'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('sb-$id-f'), duration: 1)],
     timeline: {0: TimelineExposure.drawing(FrameId('sb-$id-f'), length: 6)},
     transformTrack: pose == null ? null : TransformTrack(keyframes: {0: pose}),
   );
@@ -463,7 +463,7 @@ void main() {
         id: LayerId('anim-$id'),
         name: 'A',
         frames: [
-          Frame(id: FrameId('anim-$id-f'), duration: 1, strokes: const []),
+          Frame(id: FrameId('anim-$id-f'), duration: 1),
         ],
         timeline: {
           0: TimelineExposure.drawing(FrameId('anim-$id-f'), length: 6),

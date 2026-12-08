@@ -118,8 +118,11 @@ class TransportBar extends StatelessWidget {
     required this.onPlayPause,
     this.range,
     this.sound,
-    this.keyPrefix = 'transport',
+    this.keyPrefix = defaultKeyPrefix,
   });
+
+  /// The keys' prefix a bar wears where its surface names none.
+  static const String defaultKeyPrefix = 'transport';
 
   /// How many frames the source has. One means a still: the bar is its
   /// height, empty.

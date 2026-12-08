@@ -16,6 +16,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/press_aftermath.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -32,6 +33,7 @@ import 'package:anicel/src/ui/timeline/timeline_tile_raster_source.dart'
 import '../../helpers/a_word_that_waits.dart';
 import '../../helpers/poll_until.dart';
 import 'timeline_frame_geometry_probe.dart';
+import '../../helpers/cel_of.dart' show celNamed;
 
 /// 🚨#29 프레임 블록 회색 깜빡임 — THE SUBSTRATE GENERATION.
 ///
@@ -75,7 +77,7 @@ void main() {
   Layer blockLayer({String id = 'layer-a'}) => Layer(
     id: LayerId(id),
     name: 'A',
-    frames: [Frame(id: const FrameId('f1'), duration: 1, strokes: const [])],
+    frames: [Frame(id: const FrameId('f1'), duration: 1)],
     timeline: {0: const TimelineExposure.drawing(FrameId('f1'), length: 2)},
   );
 
@@ -94,7 +96,7 @@ void main() {
       ),
       crossAxisExtent: 28,
       exposureStateForLayer: stateFor,
-      frameNameForLayer: celName == null ? null : (_, _) => celName,
+      celForLayer: celName == null ? null : (_, _) => celNamed(celName),
       colorScheme: const ColorScheme.dark(),
       baseTextStyle: const TextStyle(fontSize: 11),
       tileStore: store,
@@ -351,11 +353,23 @@ void main() {
       // The drain is one serial walk: idle after a landing, it has done
       // with both requests.
       await pollUntil(() => landings > 0 && !store.debugBusy);
+      PressAftermath.debugMicros = () => 0;
+      PressAftermath.pressed();
+      addTearDown(() {
+        PressAftermath.debugMicros = null;
+        PressAftermath.forget();
+      });
       expect(
         keptOf(store, film),
         isNotNull,
         reason: '↩️the one live world was the timeline\'s, and the conte '
             'row\'s request died as a dead generation\'s',
+      );
+      expect(
+        PressAftermath.lines()[1],
+        startsWith(' +0 stand-in  '),
+        reason: 'H121: the tiles a paint lays standing in are heard after a '
+            'press',
       );
       expect(keptOf(store, timelineRow), isNotNull);
     });

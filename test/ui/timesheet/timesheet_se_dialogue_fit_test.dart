@@ -28,7 +28,7 @@ void main() {
   Layer animationLayer() => Layer(
     id: const LayerId('a'),
     name: 'A',
-    frames: [Frame(id: const FrameId('a-f1'), duration: 1, strokes: const [])],
+    frames: [Frame(id: const FrameId('a-f1'), duration: 1)],
     timeline: const {0: TimelineExposure.drawing(FrameId('a-f1'), length: 2)},
   );
 
@@ -42,7 +42,6 @@ void main() {
       Frame(
         id: const FrameId('s-f1'),
         duration: 1,
-        strokes: const [],
         name: 'あいうえお',
       ),
     ],

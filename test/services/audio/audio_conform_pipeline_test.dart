@@ -13,8 +13,9 @@ import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart'
     show anicelCrc32;
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/services/persistence/app_save_settings.dart';
+import 'package:anicel/src/native/qa_cel_compressor.dart';
 import 'package:anicel/src/services/persistence/media_blob_codec.dart'
-    show mediaFramedOrPlainPaths;
+    show MediaBlobHeader, mediaFramedEntrySuffix, mediaFramedOrPlainPaths;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import '../../helpers/audio_resampler_reference.dart';
 import '../../helpers/conform_file_path.dart';
@@ -310,6 +311,30 @@ void main() {
       expect(log, isEmpty, reason: 'no filter should run at equal rates');
       expect(File(conformFilePathOrNull(result.conformBytes)!).existsSync(), isTrue);
       expect(result.peaks!.peaks, isNotEmpty);
+    });
+
+    test('🎯a conform is kept predicted for its own channels — every block '
+        'its index names says so (keep-every-save-light, 2026-12-03)', () {
+      final result = pipelineFor().ensureConform(
+        sourcePath: writeSource('stereo.wav', channels: 2),
+        conformPath: '${temp.path}/Conformed/stereo.wav.wav',
+      );
+
+      final kept = conformFilePathOrNull(result.conformBytes)!;
+      expect(kept, endsWith(mediaFramedEntrySuffix));
+      final index = ByteData.sublistView(File(kept).readAsBytesSync());
+      expect(
+        [
+          for (var i = 0; i < index.getUint32(12, Endian.little); i += 1)
+            index.getUint32(
+                  MediaBlobHeader.prefixLength + 4 * i,
+                  Endian.little,
+                ) >>
+                24,
+        ],
+        allOf(isNotEmpty, everyElement(QaCelCompressor.pcm16FilterOf(2))),
+      );
+      expect(QaCelCompressor.pcm16FilterOf(2), isNot(0));
     });
 
     test('an unwritable cache costs a re-decode, never the sound', () {
@@ -665,40 +690,48 @@ void main() {
         reason: '44.1k PCM on a 48k schedule would shift every clip',
       );
       expect(rebuilt.sampleRate, 48000);
-      expect(decodeConform(File(conform).readAsBytesSync()).sampleRate, 48000);
+      // Read from its source, under whichever name it was kept — framed
+      // where its blocks shrank (conformFilePathOrNull says why).
+      expect(decodeConform(rebuilt.conformBytes!.readSync()).sampleRate, 48000);
     });
 
     test('a conform an older decode made is made again — the same file '
         'decodes to other samples now', () {
       final source = writeSource('olddecode.wav', rate: 44100);
       final conform = '${temp.path}/Conformed/olddecode.wav.wav';
-      expect(
-        pipelineFor()
-            .ensureConform(sourcePath: source, conformPath: conform)
-            .outcome,
-        ConformOutcome.built,
+      var kept = pipelineFor().ensureConform(
+        sourcePath: source,
+        conformPath: conform,
       );
+      expect(kept.outcome, ConformOutcome.built);
 
       // The same conform, as an older decode wrote it: one from before the
       // recipe was recorded (an m4a's then still held its encoder's 1,024
-      // frames), and one by the recipe before this.
+      // frames), and one by the recipe before this — put back under its
+      // plain name, its framed one gone, which a read would ask first
+      // ([mediaFramedOrPlainPaths]).
       for (final older in [0, conformDecodeRecipe - 1]) {
-        final bytes = File(conform).readAsBytesSync();
+        final bytes = kept.conformBytes!.readSync();
         ByteData.sublistView(bytes).setUint32(56, older, Endian.little);
+        for (final name in mediaFramedOrPlainPaths(conform)) {
+          if (File(name).existsSync()) {
+            File(name).deleteSync();
+          }
+        }
         File(conform).writeAsBytesSync(bytes);
 
-        final again = pipelineFor().ensureConform(
+        kept = pipelineFor().ensureConform(
           sourcePath: source,
           conformPath: conform,
         );
         expect(
-          again.outcome,
+          kept.outcome,
           ConformOutcome.built,
           reason: 'recipe $older: what it holds is not what opening the file '
               'plays today',
         );
         expect(
-          decodeConform(File(conform).readAsBytesSync()).decodeRecipe,
+          decodeConform(kept.conformBytes!.readSync()).decodeRecipe,
           conformDecodeRecipe,
         );
       }

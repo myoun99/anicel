@@ -52,14 +52,23 @@ void main() {
           .withMask(BrushMaskSlot.dual, splatterBrushTipMask)
           .withMask(BrushMaskSlot.texture, spongeBrushTipMask);
 
-  BrushToolState stateFor(CanvasTool tool) => switch (tool) {
-    CanvasTool.brush || CanvasTool.eraser => everyBrushRow.copyWith(tool: tool),
-    // The plain line: its corners stand under its type.
-    CanvasTool.shape => BrushToolState.defaults.copyWith(
-      tool: tool,
-      shapeOptions: const ShapeToolOptions(type: ShapeLineType.plain),
-    ),
-    _ => BrushToolState.defaults.copyWith(tool: tool),
+  /// Every state a tool's settings stand differently in. The shape tool's
+  /// rows hang on its tile (F-478-Q1) — the line's heads (I-190-Q7) under
+  /// the line, the corners' roundness (I-190-Q1) under the rectangle — so
+  /// it stands on each of its tiles, the plain line's corners under its
+  /// type on every one.
+  List<BrushToolState> statesFor(CanvasTool tool) => switch (tool) {
+    CanvasTool.brush ||
+    CanvasTool.eraser => [everyBrushRow.copyWith(tool: tool)],
+    CanvasTool.shape => [
+      for (final shape in canvasToolShapes(tool))
+        BrushToolState.defaults.copyWith(
+          tool: tool,
+          drawShape: shape,
+          shapeOptions: const ShapeToolOptions(type: ShapeLineType.plain),
+        ),
+    ],
+    _ => [BrushToolState.defaults.copyWith(tool: tool)],
   };
 
   /// What a tool's settings show differently by what they are set to —
@@ -86,7 +95,7 @@ void main() {
 
   Future<void> pumpAt(
     WidgetTester tester,
-    CanvasTool tool,
+    BrushToolState state,
     double width, {
     required bool columns,
   }) async {
@@ -102,13 +111,13 @@ void main() {
               width: width,
               height: 4000,
               child: ToolSettingsPanel(
-                state: stateFor(tool),
-                onChanged: (_) {},
                 // The gradient on: its two choices stand under it.
-                fillOptions: const FloodFillOptions(
-                  gradient: FillGradientOptions(enabled: true),
+                state: state.copyWith(
+                  fillOptions: const FloodFillOptions(
+                    gradient: FillGradientOptions(enabled: true),
+                  ),
                 ),
-                onFillOptionsChanged: (_) {},
+                onChanged: (_) {},
                 textOptions: text,
                 guides: guides,
                 selectedGuideId: vanishing,
@@ -138,7 +147,7 @@ void main() {
     );
   }
 
-  /// Whether [tool]'s answers read at [width] in every face.
+  /// Whether [tool]'s answers read at [width] in every state and face.
   Future<({bool reads, int answers})> standingAt(
     WidgetTester tester,
     CanvasTool tool,
@@ -146,11 +155,13 @@ void main() {
   ) async {
     var reads = true;
     var answers = 0;
-    for (final columns in facesOf(tool)) {
-      await pumpAt(tester, tool, width, columns: columns);
-      final face = answersIn(tester);
-      reads = reads && face.reads;
-      answers += face.answers;
+    for (final state in statesFor(tool)) {
+      for (final columns in facesOf(tool)) {
+        await pumpAt(tester, state, width, columns: columns);
+        final face = answersIn(tester);
+        reads = reads && face.reads;
+        answers += face.answers;
+      }
     }
     return (reads: reads, answers: answers);
   }

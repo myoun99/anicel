@@ -57,7 +57,6 @@ void main() {
                     Frame(
                       id: FrameId('cut-$name-cel'),
                       duration: 1,
-                      strokes: const [],
                       name: '1',
                     ),
                   ],
@@ -86,7 +85,6 @@ void main() {
                         Frame(
                           id: FrameId('cut-$name-$row-0'),
                           duration: 1,
-                          strokes: const [],
                         ),
                       ],
                       timeline: {

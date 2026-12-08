@@ -79,7 +79,6 @@ void main() {
                             id: cel,
                             name: 'c',
                             duration: 1,
-                            strokes: const [],
                           ),
                         ],
                   timeline: blank

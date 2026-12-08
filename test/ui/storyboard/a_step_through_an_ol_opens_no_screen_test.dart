@@ -44,7 +44,7 @@ void main() {
       Layer(
         id: LayerId('cel-$id'),
         name: 'A',
-        frames: [Frame(id: FrameId('f-$id'), duration: 1, strokes: const [])],
+        frames: [Frame(id: FrameId('f-$id'), duration: 1)],
         timeline: {0: TimelineExposure.drawing(FrameId('f-$id'), length: 24)},
       ),
       Layer(
@@ -53,7 +53,7 @@ void main() {
         kind: LayerKind.storyboard,
         frames: [
           for (final panel in ['p1', 'p2'])
-            Frame(id: FrameId('$panel-$id'), duration: 1, strokes: const []),
+            Frame(id: FrameId('$panel-$id'), duration: 1),
         ],
         timeline: {
           0: TimelineExposure.drawing(FrameId('p1-$id'), length: 12),

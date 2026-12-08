@@ -1,7 +1,6 @@
 import 'dart:isolate';
 
 import 'package:anicel/src/models/bitmap_surface.dart';
-import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cel_text.dart';
@@ -20,9 +19,6 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/project_timeline.dart';
 import 'package:anicel/src/models/se_line_type.dart';
-import 'package:anicel/src/models/stroke.dart';
-import 'package:anicel/src/models/stroke_id.dart';
-import 'package:anicel/src/models/stroke_point.dart';
 import 'package:anicel/src/models/text_cel_style.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_id.dart';
@@ -43,13 +39,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// BUILD a collection from the one they are given, which keep it only by
 /// asking whether what they built is what they were given.
 void main() {
-  Stroke stroke() => Stroke(
-    id: const StrokeId('stroke'),
-    points: const [StrokePoint(x: 1, y: 2), StrokePoint(x: 3, y: 4)],
-    brushSettings: BrushSettings(),
-  );
-  Frame frame() =>
-      Frame(id: const FrameId('frame'), duration: 1, strokes: [stroke()]);
+  Frame frame() => Frame(id: const FrameId('frame'), duration: 1);
   LayerEffect effect() =>
       LayerEffect(id: const EffectId('blur'), kind: EffectKind.blur);
   Layer layer(String id) => Layer(
@@ -190,8 +180,6 @@ void main() {
       final theTrack = project.timelines.first.tracks.first;
       final theCut = theTrack.cuts.first;
       final theLayer = theCut.layers.first;
-      final theFrame = theLayer.frames.first;
-      final theStroke = theFrame.strokes.first;
       final theEffect = theTrack.effects.first;
       final content = made.text.content;
       final shape = made.guides.guides.first.shape as PerspectiveShape;
@@ -241,16 +229,6 @@ void main() {
           'Layer.baseFrameLinks',
           theLayer.baseFrameLinks,
           layer1.baseFrameLinks,
-        ),
-        (
-          'Frame.strokes',
-          theFrame.strokes,
-          theFrame.copyWith(duration: 2).strokes,
-        ),
-        (
-          'Stroke.points',
-          theStroke.points,
-          theStroke.copyWith(id: const StrokeId('again')).points,
         ),
         (
           'LayerEffect.parameters',
@@ -328,8 +306,7 @@ void main() {
     });
   });
 
-  test('a cut, a layer, a frame and a stroke hand back what they did not '
-      'change', () {
+  test('a cut and a layer hand back what they did not change', () {
     final cut0 = cut('cut');
     expect(cut0.copyWith(name: 'again').layers, same(cut0.layers));
 
@@ -340,15 +317,6 @@ void main() {
     expect(layer1.effects, same(layer0.effects));
     expect(layer1.expandedLaneGroups, same(layer0.expandedLaneGroups));
     expect(layer1.baseFrameLinks, same(layer0.baseFrameLinks));
-
-    final frame0 = frame();
-    expect(frame0.copyWith(duration: 2).strokes, same(frame0.strokes));
-
-    final stroke0 = stroke();
-    expect(
-      stroke0.copyWith(id: const StrokeId('again')).points,
-      same(stroke0.points),
-    );
   });
 
   test('a project and its timeline hand back what they did not change', () {

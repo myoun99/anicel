@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../layout/device_grid.dart';
 import '../widgets/live_sheet.dart';
 import 'frame_ruler_view.dart';
 import 'layer_rail_window.dart'
@@ -63,7 +64,7 @@ class TimelineGridHeaderRow extends StatelessWidget {
         const SizedBox(width: LayerRailSplitter.thickness),
         TimelineRulerViewCorner(
           key: cornerKey,
-          width: barWidth,
+          width: timelineGridBarColumnIn(context, barWidth),
           height: height,
           rulerView: rulerView,
           onChanged: onRulerViewChanged,
@@ -102,7 +103,7 @@ class TimelineGridBodyRow extends StatelessWidget {
         left: railWindowExtent + LayerRailSplitter.thickness,
         top: 0,
         bottom: 0,
-        width: barWidth,
+        width: timelineGridBarColumnIn(context, barWidth),
         child: bar,
       ),
     ],
@@ -118,8 +119,27 @@ class TimelineGridRailGap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      SizedBox(width: LayerRailSplitter.thickness + barWidth);
+      SizedBox(width: timelineGridRailGapIn(context, barWidth));
 }
+
+/// How wide the gap between a rail's window and the frames is laid in
+/// [context] — the splitter's column and the layer-axis bar's, [barWidth]
+/// wide — on the device grid: the window's edge is on it
+/// ([layerRailWindowOnTheGrid]), so the frames begin on it too, in all
+/// three rows (R11, [DeviceGrid.position] from an anchor on the grid).
+///
+/// 🚨Off it — 21 at 1.25 is 26.25 — the conte panel's cut blocks, put on
+/// the grid in their own box, met a quarter of a device pixel off it, and
+/// the row's ground showed between two touching cuts
+/// (cut-blocks-need-a-line-between-them, measured 12-03).
+double timelineGridRailGapIn(BuildContext context, double barWidth) =>
+    DeviceGrid.of(context).position(LayerRailSplitter.thickness + barWidth);
+
+/// The layer-axis bar's column in [context] — what the gap
+/// ([timelineGridRailGapIn]) leaves after the splitter's: the corner over
+/// it, the bar in it and the room under it are one width.
+double timelineGridBarColumnIn(BuildContext context, double barWidth) =>
+    timelineGridRailGapIn(context, barWidth) - LayerRailSplitter.thickness;
 
 /// The frame's bottom row: the rail's own bar, the splitter's column, the
 /// room under the layer-axis bar, and the frame-axis bar.
@@ -150,7 +170,7 @@ class TimelineGridBottomRow extends StatelessWidget {
       ),
       SizedBox(
         key: ValueKey<String>('$keyPrefix-vertical-scrollbar-bottom-spacer'),
-        width: barWidth,
+        width: timelineGridBarColumnIn(context, barWidth),
         height: height,
       ),
       Expanded(child: frameBar),

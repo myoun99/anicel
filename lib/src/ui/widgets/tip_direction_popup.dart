@@ -53,6 +53,10 @@ class TipDirectionButton extends StatelessWidget {
 
 /// A dial with its needle while something turns the tip; the off mark
 /// while nothing does.
+///
+/// ⛔SECOND (card near-miss-copies-with-no-single-owner, 2026-12-04): the
+/// angle dial's own painter (angle_dial.dart) draws the same ring and
+/// needle — the third dial drawn is the one that makes them one painter.
 class _DialPainter extends CustomPainter with RepaintOnProps {
   const _DialPainter({required this.on, required this.color});
 

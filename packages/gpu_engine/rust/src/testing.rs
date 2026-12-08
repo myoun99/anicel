@@ -149,6 +149,38 @@ pub(crate) fn held_for_its_own_device(by: u64) -> bool {
             || WAITED_SUBMITS.load(Ordering::Acquire) > 0)
 }
 
+/// The engine whose bodies a test holds, by the number its submits go by
+/// — none at 0 ([`holding_its_bodies`]).
+static BODIES_HELD: AtomicU64 = AtomicU64::new(0);
+
+/// A test's hold on the bodies lent to the engine whose submits go by
+/// `by`: while it stands, no wait takes one back, begun or not
+/// (`EngineThread::run_lent_within`). For a test of what a wait does with
+/// a body begun — let go once the body says it began. ↩️Without it a busy
+/// machine's late turn took the body back before it began, and the test
+/// read the take-back's failure (card
+/// two-engine-timing-tests-fail-when-the-machine-is-busy, 12-04 12:14:
+/// device.rs left -1 · right 7, five lands at once).
+pub(crate) struct BodiesHeld(());
+
+impl Drop for BodiesHeld {
+    fn drop(&mut self) {
+        BODIES_HELD.store(0, Ordering::Release);
+    }
+}
+
+/// [`BodiesHeld`] for the engine whose submits go by `by`.
+pub(crate) fn holding_its_bodies(by: u64) -> BodiesHeld {
+    BODIES_HELD.store(by, Ordering::Release);
+    BodiesHeld(())
+}
+
+/// Whether a test holds the bodies of the engine whose submits go by `by`
+/// ([`holding_its_bodies`]).
+pub(crate) fn holds_its_bodies(by: u64) -> bool {
+    by != 0 && BODIES_HELD.load(Ordering::Acquire) == by
+}
+
 /// [`first_engine`]'s submits that found a test's own device up and waited
 /// for it ([`submitting`]), till each is through: what the test held of
 /// the shared engine's thread outlasts its turn by the submit it held.

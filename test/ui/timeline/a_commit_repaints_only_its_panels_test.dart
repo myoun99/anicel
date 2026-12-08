@@ -66,7 +66,6 @@ void main() {
                       Frame(
                         id: FrameId('$row-$i'),
                         duration: 1,
-                        strokes: const [],
                         name: '${i + 1}',
                       ),
                   ],

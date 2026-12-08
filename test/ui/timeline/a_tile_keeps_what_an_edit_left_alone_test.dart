@@ -27,7 +27,7 @@ import 'package:anicel/src/ui/timeline/timeline_cell_exposure_state.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
 
-import '../../helpers/frame_name_of.dart';
+import '../../helpers/cel_of.dart';
 import 'tile_store_idle.dart';
 import 'timeline_frame_geometry_probe.dart';
 
@@ -61,7 +61,6 @@ void main() {
       Frame(
         id: FrameId('c$i'),
         duration: 1,
-        strokes: const [],
         name: names[i],
       ),
   ];
@@ -145,7 +144,7 @@ void main() {
         name: 'M',
         frames: [
           for (final cel in const ['m0', 'm1'])
-            Frame(id: FrameId(cel), duration: 1, strokes: const []),
+            Frame(id: FrameId(cel), duration: 1),
         ],
         attachedToLayerId: base.id,
         attachedMode: AttachedMode.synced,
@@ -307,7 +306,7 @@ void main() {
               ),
               crossAxisExtent: 28,
               exposureStateForLayer: stateFor,
-              frameNameForLayer: frameNameOf,
+              celForLayer: celOf,
               celContent: celContent,
               colorScheme: const ColorScheme.dark(),
               baseTextStyle: const TextStyle(fontSize: 11),
@@ -393,7 +392,7 @@ void main() {
       ),
       crossAxisExtent: 28,
       exposureStateForLayer: stateFor,
-      frameNameForLayer: frameNameOf,
+      celForLayer: celOf,
       colorScheme: const ColorScheme.dark(),
       baseTextStyle: const TextStyle(fontSize: 11),
       tileStore: store,

@@ -9,9 +9,10 @@ import 'paint_tool_state_notifier.dart';
 
 /// What a person's tools were holding when the project was saved (F-123):
 /// the tool in hand, the brush each paint tool held, the tile each rail
-/// group was left on, the outline each tracing verb drags, the fill's and
-/// the stamp's blend and opacity, the stamp's spacing, whether a cut takes
-/// what it cuts and what it reads.
+/// group was left on, the outline each tracing verb drags, the blend and
+/// the settings each shape-tool tile kept, the blend and the opacity each
+/// fill tile kept, the stamp's blend, opacity and spacing, whether each cut
+/// tile takes what it cuts and what it reads.
 ///
 /// 유저 2026-09-13: 「저장시 마지막으로 고른 툴 상태(무슨 브러시인지, 무슨
 /// 지우개인지, 채우기툴에서 뭐 골라져있는지 등) … 존재안하는게 있으면 해당
@@ -35,15 +36,16 @@ class ToolChoice {
     this.cutShape,
     this.fillShape,
     this.drawShape,
-    this.fillBlendMode,
+    this.fillBlendModeByTile = const {},
     this.cutStampBlendMode,
-    this.shapeBlendMode,
-    this.shapeOptions,
-    this.fillOpacity,
+    this.shapeBlendModeByTile = const {},
+    this.shapeOptionsByTile = const {},
+    this.fillOpacityByTile = const {},
     this.cutStampOpacity,
     this.cutStampSpacing,
-    this.cutDeletesSource,
-    this.cutSource,
+    this.cutDeletesSourceByTile = const {},
+    this.cutSourceByTile = const {},
+    this.polygonCornersByTile = const {},
   });
 
   final CanvasTool? tool;
@@ -58,15 +60,29 @@ class ToolChoice {
   final CanvasShapeKind? cutShape;
   final CanvasShapeKind? fillShape;
   final CanvasShapeKind? drawShape;
-  final BrushBlendMode? fillBlendMode;
+
+  /// The fill's blend and opacity, by the fill tile that kept them
+  /// (I-190-Q8).
+  final Map<ToolTile, BrushBlendMode> fillBlendModeByTile;
   final BrushBlendMode? cutStampBlendMode;
-  final BrushBlendMode? shapeBlendMode;
-  final ShapeToolOptions? shapeOptions;
-  final double? fillOpacity;
+
+  /// The shape tool's blend and settings, by the tile that kept them
+  /// (I-190-Q8) — only the tiles holding other than a fresh tile's.
+  final Map<ToolTile, BrushBlendMode> shapeBlendModeByTile;
+  final Map<ToolTile, ShapeToolOptions> shapeOptionsByTile;
+
+  final Map<ToolTile, double> fillOpacityByTile;
   final double? cutStampOpacity;
   final double? cutStampSpacing;
-  final bool? cutDeletesSource;
-  final CanvasReadSource? cutSource;
+
+  /// Whether a cut takes what it cuts, and what it reads, by the cut tile
+  /// that kept them (I-190-Q8).
+  final Map<ToolTile, bool> cutDeletesSourceByTile;
+  final Map<ToolTile, CanvasReadSource> cutSourceByTile;
+
+  /// How many corners the regular polygon has, by the tile of whichever
+  /// verb kept it (I-190-Q3).
+  final Map<ToolTile, int> polygonCornersByTile;
 
   Map<String, Object?> toJson() => {
     if (tool != null) 'tool': tool!.name,
@@ -84,16 +100,39 @@ class ToolChoice {
     if (cutShape != null) 'cutShape': cutShape!.name,
     if (fillShape != null) 'fillShape': fillShape!.name,
     if (drawShape != null) 'drawShape': drawShape!.name,
-    if (fillBlendMode != null) 'fillBlendMode': fillBlendMode!.name,
+    if (fillBlendModeByTile.isNotEmpty)
+      'fillBlendModeByTile': _byTileJson(
+        fillBlendModeByTile,
+        (mode) => mode.name,
+      ),
     if (cutStampBlendMode != null)
       'cutStampBlendMode': cutStampBlendMode!.name,
-    if (shapeBlendMode != null) 'shapeBlendMode': shapeBlendMode!.name,
-    if (shapeOptions != null) 'shapeOptions': shapeOptions!.toJson(),
-    if (fillOpacity != null) 'fillOpacity': fillOpacity,
+    if (shapeBlendModeByTile.isNotEmpty)
+      'shapeBlendModeByTile': _byTileJson(
+        shapeBlendModeByTile,
+        (mode) => mode.name,
+      ),
+    if (shapeOptionsByTile.isNotEmpty)
+      'shapeOptionsByTile': _byTileJson(
+        shapeOptionsByTile,
+        (options) => options.toJson(),
+      ),
+    if (fillOpacityByTile.isNotEmpty)
+      'fillOpacityByTile': _byTileJson(fillOpacityByTile, (opacity) => opacity),
     if (cutStampOpacity != null) 'cutStampOpacity': cutStampOpacity,
     if (cutStampSpacing != null) 'cutStampSpacing': cutStampSpacing,
-    if (cutDeletesSource != null) 'cutDeletesSource': cutDeletesSource,
-    if (cutSource != null) 'cutSource': cutSource!.name,
+    if (cutDeletesSourceByTile.isNotEmpty)
+      'cutDeletesSourceByTile': _byTileJson(
+        cutDeletesSourceByTile,
+        (deletes) => deletes,
+      ),
+    if (cutSourceByTile.isNotEmpty)
+      'cutSourceByTile': _byTileJson(cutSourceByTile, (source) => source.name),
+    if (polygonCornersByTile.isNotEmpty)
+      'polygonCornersByTile': _byTileJson(
+        polygonCornersByTile,
+        (corners) => corners,
+      ),
   };
 
   /// The choice [json] holds; any part it does not hold readably is absent.
@@ -113,20 +152,51 @@ class ToolChoice {
     cutShape: _shapeNamed(json['cutShape'], of: CanvasTool.cut),
     fillShape: _shapeNamed(json['fillShape'], of: CanvasTool.fillShape),
     drawShape: _shapeNamed(json['drawShape'], of: CanvasTool.shape),
-    fillBlendMode: BrushBlendMode.named(_string(json['fillBlendMode'])),
+    fillBlendModeByTile: _byTile(
+      json['fillBlendModeByTile'],
+      _fillTiles,
+      (mode) => BrushBlendMode.named(_string(mode)),
+    ),
     cutStampBlendMode: BrushBlendMode.named(
       _string(json['cutStampBlendMode']),
     ),
-    shapeBlendMode: BrushBlendMode.named(_string(json['shapeBlendMode'])),
-    shapeOptions: ShapeToolOptions.fromJson(json['shapeOptions']),
-    fillOpacity: _opacity(json['fillOpacity']),
+    shapeBlendModeByTile: _byTile(
+      json['shapeBlendModeByTile'],
+      _tilesOf(CanvasTool.shape),
+      (mode) => BrushBlendMode.named(_string(mode)),
+    ),
+    shapeOptionsByTile: _byTile(
+      json['shapeOptionsByTile'],
+      _tilesOf(CanvasTool.shape),
+      ShapeToolOptions.fromJson,
+    ),
+    fillOpacityByTile: _byTile(
+      json['fillOpacityByTile'],
+      _fillTiles,
+      _opacity,
+    ),
     cutStampOpacity: _opacity(json['cutStampOpacity']),
     cutStampSpacing: _spacing(json['cutStampSpacing']),
-    cutDeletesSource: switch (json['cutDeletesSource']) {
-      final bool deletes => deletes,
-      _ => null,
-    },
-    cutSource: CanvasReadSource.values.asNameMap()[_string(json['cutSource'])],
+    cutDeletesSourceByTile: _byTile(
+      json['cutDeletesSourceByTile'],
+      _cutTiles,
+      (deletes) => deletes is bool ? deletes : null,
+    ),
+    cutSourceByTile: _byTile(
+      json['cutSourceByTile'],
+      _cutTiles,
+      (source) => CanvasReadSource.values.asNameMap()[_string(source)],
+    ),
+    polygonCornersByTile: _byTile(
+      json['polygonCornersByTile'],
+      _regularPolygonTiles,
+      (corners) =>
+          corners is int &&
+              corners >= RegularPolygonCorners.fewest &&
+              corners <= RegularPolygonCorners.most
+          ? corners
+          : null,
+    ),
   );
 }
 
@@ -159,6 +229,63 @@ double? _spacing(Object? json) =>
 Iterable<MapEntry<Object?, Object?>> _entries(Object? json) =>
     json is Map ? json.entries : const [];
 
+/// [tool]'s tiles on the rail — one for each shape it speaks, or the tool
+/// alone when it speaks none.
+List<ToolTile> _tilesOf(CanvasTool tool) => switch (canvasToolShapes(tool)) {
+  [] => [(tool: tool, shape: null)],
+  final shapes => [for (final shape in shapes) (tool: tool, shape: shape)],
+};
+
+/// The cut's tiles that keep its settings: one for each outline it cuts by,
+/// and 전체 잘라내기.
+final _cutTiles = [
+  ..._tilesOf(CanvasTool.cut),
+  ..._tilesOf(CanvasTool.cutWhole),
+];
+
+/// The fill's tiles that keep its settings: the bucket, and the shape fill
+/// by each outline it drags.
+final _fillTiles = [
+  ..._tilesOf(CanvasTool.fill),
+  ..._tilesOf(CanvasTool.fillShape),
+];
+
+/// The tiles that keep a regular polygon's corners: the regular polygon of
+/// every verb that drags one.
+final _regularPolygonTiles = [
+  for (final tool in CanvasTool.values)
+    for (final tile in _tilesOf(tool))
+      if (tile.shape == CanvasShapeKind.regularPolygon) tile,
+];
+
+/// The name [tile] is written under: its tool, then the shape it drags
+/// after a slash where it drags one.
+String _tileName(ToolTile tile) => switch (tile.shape) {
+  final shape? => '${tile.tool.name}/${shape.name}',
+  null => tile.tool.name,
+};
+
+Map<String, Object?> _byTileJson<T>(
+  Map<ToolTile, T> byTile,
+  Object? Function(T value) write,
+) => {
+  for (final entry in byTile.entries) _tileName(entry.key): write(entry.value),
+};
+
+/// What [json] kept for each of [tiles] — a tile name this build does not
+/// know, or a value it cannot [read], reads as absent like any other part.
+Map<ToolTile, T> _byTile<T extends Object>(
+  Object? json,
+  List<ToolTile> tiles,
+  T? Function(Object? json) read,
+) {
+  final named = {for (final tile in tiles) _tileName(tile): tile};
+  return {
+    for (final entry in _entries(json))
+      ?named[entry.key]: ?read(entry.value),
+  };
+}
+
 /// What [tools] is holding now, as a project carries it (F-123).
 ///
 /// The tile of a rail group is written only where it is not the group's own
@@ -185,15 +312,16 @@ ToolChoice toolChoiceOf(PaintToolStateNotifier tools) {
     cutShape: live.cutShape,
     fillShape: live.fillShape,
     drawShape: live.drawShape,
-    fillBlendMode: live.fillBlendMode,
+    fillBlendModeByTile: live.fillBlendModeByTile.kept,
     cutStampBlendMode: live.cutStampBlendMode,
-    shapeBlendMode: live.shapeBlendMode,
-    shapeOptions: live.shapeOptions,
-    fillOpacity: live.fillOpacity,
+    shapeBlendModeByTile: live.shapeBlendModeByTile.kept,
+    shapeOptionsByTile: live.shapeOptionsByTile.kept,
+    fillOpacityByTile: live.fillOpacityByTile.kept,
     cutStampOpacity: live.cutStampOpacity,
     cutStampSpacing: live.cutStampSpacing,
-    cutDeletesSource: live.cutDeletesSource,
-    cutSource: live.cutSource,
+    cutDeletesSourceByTile: live.cutDeletesSourceByTile.kept,
+    cutSourceByTile: live.cutSourceByTile.kept,
+    polygonCornersByTile: live.polygonCornersByTile.kept,
   );
 }
 
@@ -219,20 +347,34 @@ void resumeToolChoice(
   )
   brushFor,
 }) {
-  tools.value = tools.value.copyWith(
+  final held = tools.value;
+  tools.value = held.copyWith(
     selectShape: choice.selectShape,
     cutShape: choice.cutShape,
     fillShape: choice.fillShape,
     drawShape: choice.drawShape,
-    fillBlendMode: choice.fillBlendMode,
+    fillBlendModeByTile: held.fillBlendModeByTile.keeping(
+      choice.fillBlendModeByTile,
+    ),
     cutStampBlendMode: choice.cutStampBlendMode,
-    shapeBlendMode: choice.shapeBlendMode,
-    shapeOptions: choice.shapeOptions,
-    fillOpacity: choice.fillOpacity,
+    shapeBlendModeByTile: held.shapeBlendModeByTile.keeping(
+      choice.shapeBlendModeByTile,
+    ),
+    shapeOptionsByTile: held.shapeOptionsByTile.keeping(
+      choice.shapeOptionsByTile,
+    ),
+    fillOpacityByTile: held.fillOpacityByTile.keeping(
+      choice.fillOpacityByTile,
+    ),
     cutStampOpacity: choice.cutStampOpacity,
     cutStampSpacing: choice.cutStampSpacing,
-    cutDeletesSource: choice.cutDeletesSource,
-    cutSource: choice.cutSource,
+    cutDeletesSourceByTile: held.cutDeletesSourceByTile.keeping(
+      choice.cutDeletesSourceByTile,
+    ),
+    cutSourceByTile: held.cutSourceByTile.keeping(choice.cutSourceByTile),
+    polygonCornersByTile: held.polygonCornersByTile.keeping(
+      choice.polygonCornersByTile,
+    ),
   );
   for (final tile in choice.railTiles.values) {
     tools.value = tools.value.copyWith(tool: tile);

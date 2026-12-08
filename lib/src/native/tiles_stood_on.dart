@@ -26,6 +26,12 @@ import '../models/bitmap_tile.dart';
 /// that is read when it is asked: nothing is kept of a frame as it is
 /// shown, played through or stepped past.
 ///
+/// And what a render's looks hold (`CelLooks`, through
+/// `CelShells.standsOn`): a kept cel a look thaws is a shell where the
+/// engine stored it, read again whole where a slot of it went (관제
+/// 2026-12-03, card
+/// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file, D′).
+///
 /// Held by the canvas alone: one that is gone stands on nothing.
 final class TilesStoodOn {
   TilesStoodOn();
@@ -50,14 +56,22 @@ final class TilesStoodOn {
     _standing.add(WeakReference(canvas));
   }
 
-  /// [canvas] stands on no tile any more.
-  void standDown(Object canvas) =>
-      _standing.removeWhere((each) => identical(each.target, canvas));
+  /// [canvas] stands on no tile any more — nor does any that is gone: a
+  /// render's looks stand as they are made (`CelLooks`), a picture made
+  /// at a time among them, and go without a word.
+  void standDown(Object canvas) => _standing.removeWhere((each) {
+    final standing = each.target;
+    return standing == null || identical(standing, canvas);
+  });
 
   /// Whether [canvas] is asked what it stands on.
   @visibleForTesting
   bool debugStands(Object canvas) =>
       _standing.any((each) => identical(each.target, canvas));
+
+  /// How many canvases are on the list, gone or not.
+  @visibleForTesting
+  int get debugListed => _standing.length;
 
   /// The key of every tile stood on now ([BitmapTile.pixelsKey]) — by
   /// identity, as `==` reads every pixel.

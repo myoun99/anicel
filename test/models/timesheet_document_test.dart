@@ -215,9 +215,8 @@ void main() {
           id: const FrameId('f1'),
           duration: 1,
           name: '1',
-          strokes: const [],
         ),
-        Frame(id: const FrameId('f2'), duration: 1, strokes: const []),
+        Frame(id: const FrameId('f2'), duration: 1),
       ];
       final timeline = {
         0: const TimelineExposure.drawing(FrameId('f1'), length: 3),
@@ -335,7 +334,6 @@ void main() {
                     id: const FrameId('book-f'),
                     duration: 1,
                     name: '2',
-                    strokes: const [],
                   ),
                 ],
               ),
@@ -365,7 +363,7 @@ void main() {
       // ↩️D24 · F-578: an image row was never a column, whatever it wore.
       const art = LayerMark(process: LayerProcess.art);
       Frame cel(String id) =>
-          Frame(id: FrameId(id), duration: 1, name: id, strokes: const []);
+          Frame(id: FrameId(id), duration: 1, name: id);
       final document = _document(
         _cut(
           layers: [
@@ -512,9 +510,8 @@ void main() {
                   id: const FrameId('f1'),
                   duration: 1,
                   name: 'A1',
-                  strokes: const [],
                 ),
-                Frame(id: const FrameId('f2'), duration: 1, strokes: const []),
+                Frame(id: const FrameId('f2'), duration: 1),
                 // A blank name is no name — the same Frame.celNumber the cel
                 // export files by decides it (유저 2026-09-09: 「이름 없으면
                 // 중간나누기 마크」).
@@ -522,7 +519,6 @@ void main() {
                   id: const FrameId('f3'),
                   duration: 1,
                   name: '  ',
-                  strokes: const [],
                 ),
               ],
               timeline: {
@@ -579,7 +575,7 @@ void main() {
             _layer(
               'A',
               frames: [
-                Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+                Frame(id: const FrameId('f1'), duration: 1),
               ],
               timeline: {
                 0: const TimelineExposure.drawing(
@@ -621,7 +617,7 @@ void main() {
             _layer(
               'A',
               frames: [
-                Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+                Frame(id: const FrameId('f1'), duration: 1),
               ],
               timeline: {
                 0: const TimelineExposure.drawing(
@@ -643,6 +639,59 @@ void main() {
       expect(cells[2].spanOffset, 2);
     });
 
+    // 🗣️I-185 (유저 2026-12-01 「우리 앱 타임시트에서도 물론 동그라미나
+    // 삼각형 쳐서 보여줌」, Q1 「그림마다」): the ring is the drawing's,
+    // worn on every block of it; an unnamed drawing's mark stays its dot.
+    test('🗣️I-185: a named drawing\'s head mark rings its number on every '
+        'block of it; an unnamed one wears it as its dot', () {
+      final document = _document(
+        _cut(
+          layers: [
+            _layer(
+              'A',
+              frames: [
+                Frame(
+                  id: const FrameId('key'),
+                  duration: 1,
+                  name: 'A1',
+                  headMark: InbetweenMark.two,
+                ),
+                Frame(id: const FrameId('plain'), duration: 1, name: 'A2'),
+                Frame(
+                  id: const FrameId('tick'),
+                  duration: 1,
+                  headMark: InbetweenMark.one,
+                ),
+              ],
+              timeline: {
+                0: const TimelineExposure.drawing(FrameId('key'), length: 2),
+                2: const TimelineExposure.drawing(FrameId('plain'), length: 2),
+                4: const TimelineExposure.drawing(FrameId('tick'), length: 2),
+                6: const TimelineExposure.drawing(FrameId('key'), length: 2),
+              },
+            ),
+          ],
+          duration: 8,
+        ),
+      );
+
+      final cells = _firstActionColumn(document).cells;
+      expect(
+        [for (final at in [0, 2, 4, 6]) (cells[at].label, cells[at].ring)],
+        [
+          ('A1', InbetweenMark.two),
+          ('A2', null),
+          ('', null),
+          ('A1', InbetweenMark.two),
+        ],
+      );
+      expect(
+        cells[4].mark,
+        InbetweenMark.one,
+        reason: 'an unnamed head wears the hand\'s mark as its dot',
+      );
+    });
+
     test('SE columns carry the name/dialogue label and never mark X runs', () {
       final document = _document(
         _cut(
@@ -655,7 +704,6 @@ void main() {
                   id: const FrameId('se-f1'),
                   duration: 3,
                   name: '안녕하세요',
-                  strokes: const [],
                 ),
               ],
               timeline: {
@@ -890,7 +938,6 @@ void main() {
                   id: const FrameId('f1'),
                   duration: 5,
                   name: 'せりふ',
-                  strokes: const [],
                 ),
               ],
               timeline: {
@@ -929,12 +976,12 @@ void main() {
         ),
       );
 
-      expect(document.stretchLineFrom(TimesheetColumnKind.action), 2);
-      expect(document.stretchLineFrom(TimesheetColumnKind.cel), 5);
-      expect(document.stretchLineFrom(TimesheetColumnKind.se), isNull);
-      expect(document.stretchLineFrom(TimesheetColumnKind.camera), isNull);
+      expect(document.stretchLineOver(TimesheetColumnKind.action), 2);
+      expect(document.stretchLineOver(TimesheetColumnKind.cel), 5);
+      expect(document.stretchLineOver(TimesheetColumnKind.se), isNull);
+      expect(document.stretchLineOver(TimesheetColumnKind.camera), isNull);
       expect(
-        _document(_cut(layers: [_layer('A')])).stretchLineFrom(
+        _document(_cut(layers: [_layer('A')])).stretchLineOver(
           TimesheetColumnKind.cel,
         ),
         TimesheetInfo.defaultCellExposureBarThreshold,
@@ -1023,9 +1070,9 @@ void main() {
       name: 'S1',
       kind: LayerKind.se,
       frames: [
-        Frame(id: const FrameId('sp'), duration: 8, strokes: const []),
-        Frame(id: const FrameId('cr'), duration: 12, strokes: const []),
-        Frame(id: const FrameId('nx'), duration: 4, strokes: const []),
+        Frame(id: const FrameId('sp'), duration: 8),
+        Frame(id: const FrameId('cr'), duration: 12),
+        Frame(id: const FrameId('nx'), duration: 4),
       ],
       timeline: {
         20: const TimelineExposure.drawing(FrameId('sp'), length: 8),
@@ -1133,7 +1180,7 @@ void main() {
           name: 'S1',
           kind: LayerKind.se,
           frames: [
-            Frame(id: const FrameId('s'), duration: length, strokes: const []),
+            Frame(id: const FrameId('s'), duration: length),
           ],
           timeline: {
             start: TimelineExposure.drawing(
@@ -1168,7 +1215,7 @@ void main() {
         kind: LayerKind.se,
         frames: [
           for (final id in ['head', 'tail', 'past'])
-            Frame(id: FrameId(id), duration: 2, strokes: const []),
+            Frame(id: FrameId(id), duration: 2),
         ],
         timeline: const {
           40: TimelineExposure.drawing(FrameId('head'), length: 2),

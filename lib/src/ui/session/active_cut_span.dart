@@ -102,12 +102,7 @@ class ActiveCutSpan {
   /// (stepping-into-another-cut-stalls-the-ui-a-third-of-a-second-Q1).
   Layer? rowACutSwitchLandsOn(Cut cut, LayerId? seat) {
     final rows = _rowsOf(cut);
-    for (final row in rows) {
-      if (row.id == seat) {
-        return row;
-      }
-    }
-    return rows.firstOrNull;
+    return (seat == null ? null : rows.byId(seat)) ?? rows.firstOrNull;
   }
 
   List<Layer> _rowsOf(Cut cut) => LayerController.rowsTheTimelineShows(

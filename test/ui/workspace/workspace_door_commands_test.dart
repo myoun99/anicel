@@ -12,6 +12,8 @@ void main() {
     door.bind(
       owner,
       openFiles: () {},
+      openPhotos: () {},
+      openCamera: () {},
       openFolder: () {},
       openHanded: (grants) => handed.add([for (final g in grants) g.path]),
     );

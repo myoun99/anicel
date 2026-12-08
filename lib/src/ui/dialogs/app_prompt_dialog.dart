@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../text/app_strings.dart';
 import '../widgets/app_window.dart';
+import 'dialog_verb.dart' show submitActions;
 import '../widgets/selected_text_controller.dart';
 import '../text/typed_text.dart';
 
@@ -217,19 +217,12 @@ class _AppPromptDialogState extends State<AppPromptDialog> {
           ],
         ],
       ),
-      actions: [
-        AppWindowAction(
-          label: AppText.strings.commonCancel,
-          actionKey: widget.cancelKey,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        AppWindowAction(
-          label: widget.confirmLabel,
-          actionKey: widget.confirmKey,
-          emphasis: AppWindowActionEmphasis.primary,
-          onPressed: widget.extraHolds ? _submit : null,
-        ),
-      ],
+      actions: submitActions(
+        context,
+        label: widget.confirmLabel,
+        keys: (cancel: widget.cancelKey, submit: widget.confirmKey),
+        onSubmit: widget.extraHolds ? _submit : null,
+      ),
     );
   }
 }

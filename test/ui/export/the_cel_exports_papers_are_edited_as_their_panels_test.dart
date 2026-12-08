@@ -74,7 +74,7 @@ void main() {
   const cutId = CutId('cut');
 
   Frame frame(String id, String name) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const [], name: name);
+      Frame(id: FrameId(id), duration: 1, name: name);
 
   /// One cut, 301: a KEY row A with two cels.
   EditorSessionManager film() => inkEveryCel(EditorSessionManager(

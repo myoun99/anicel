@@ -79,7 +79,7 @@ void main() {
         name: 'A',
         isVisible: layerVisible,
         frames: [
-          Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('f1'), duration: 1),
         ],
       ),
     ],
@@ -911,7 +911,7 @@ void main() {
           id: LayerId('$id-layer'),
           name: 'A',
           frames: [
-            Frame(id: FrameId('$id-f1'), duration: 1, strokes: const []),
+            Frame(id: FrameId('$id-f1'), duration: 1),
           ],
         ),
       ],

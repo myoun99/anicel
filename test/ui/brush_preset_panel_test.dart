@@ -618,14 +618,21 @@ void main() {
       ),
       findsNWidgets(2),
     );
-    expect(
-      find.descendant(
-        of: find.byType(BrushPresetPanel),
-        matching: find.byType(AppControllerScrollbar),
+    Finder barsOn(Axis axis) => find.descendant(
+      of: find.byType(BrushPresetPanel),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is AppControllerScrollbar && widget.axis == axis,
       ),
+    );
+    expect(
+      barsOn(Axis.vertical),
       findsNWidgets(2),
       reason: 'one brush fits, and the lanes are there anyway',
     );
+    // And the library's floor's lane along the bottom (the-brush-preset-
+    // row-runs-over-on-a-portrait-phone-Q1 「최소 크기가 있는 방향에만
+    // 레인」): there while the panel is wide enough, as these are.
+    expect(barsOn(Axis.horizontal), findsOneWidget);
   });
 
   testWidgets('the rail lists groups in order with the root tab last', (

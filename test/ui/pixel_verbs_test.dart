@@ -64,7 +64,6 @@ void main() {
                 Frame(
                   id: FrameId('${layer.id.value}-cel-$i'),
                   duration: 1,
-                  strokes: const [],
                 ),
             ],
             timeline: {
@@ -539,7 +538,7 @@ void main() {
     }
 
     List<String> cels(List<BrushFrameKey>? keys) => [
-      for (final key in keys ?? const <BrushFrameKey>[]) key.frameId.value,
+      for (final key in keys ?? const <BrushFrameKey>[]) key.frameId.spelling,
     ];
 
     /// What a transform lifts where you stand, by cel — none of them live:
@@ -700,7 +699,7 @@ void main() {
     /// What a transform lifts where you stand, by cel, and which is live.
     List<(String, bool)>? lifted(EditorSessionManager session) =>
         pixelVerbsOf(session).transformCelsUnderfoot()
-            ?.map((cel) => (cel.key.frameId.value, cel.live))
+            ?.map((cel) => (cel.key.frameId.spelling, cel.live))
             .toList();
 
     testWidgets('across both rows: your cel live, and the other row\'s cel '
@@ -744,7 +743,7 @@ void main() {
     /// The cels a transform's confirm lands on, by name.
     List<String> landsOn(EditorSessionManager session) => [
       for (final key in pixelVerbsOf(session).transformCellKeys())
-        key.frameId.value,
+        key.frameId.spelling,
     ];
 
     // 🚨F-399 (유저 2026-10-18): 「활성레이어 솔로 상태라도 여러 행의 블록
@@ -931,7 +930,7 @@ Layer _twinOf(Layer row, String id) => row.copyWith(
   id: LayerId(id),
   frames: [
     for (var i = 0; i < 3; i++)
-      Frame(id: FrameId('$id-cel-$i'), duration: 1, strokes: const []),
+      Frame(id: FrameId('$id-cel-$i'), duration: 1),
   ],
   timeline: {
     for (var i = 0; i < 3; i++)

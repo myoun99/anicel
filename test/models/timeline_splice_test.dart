@@ -400,7 +400,7 @@ Map<int, TimelineExposure> _row(String cells) {
 String _render(Map<int, TimelineExposure> timeline, int cells) {
   final out = List<String>.filled(cells, '.');
   for (final entry in timeline.entries) {
-    final symbol = entry.value.frameId?.value ?? '?';
+    final symbol = entry.value.frameId?.spelling ?? '?';
     for (var at = entry.key; at < entry.key + (entry.value.length ?? 1); at += 1) {
       if (at >= 0 && at < cells) {
         out[at] = symbol;

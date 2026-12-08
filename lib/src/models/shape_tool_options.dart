@@ -1,3 +1,6 @@
+import 'corner_roundness.dart';
+import 'line_arrowheads.dart';
+
 /// What of the shape the shape tool lays (유저 답 I-69-Q7 메모, 2026-10-08:
 /// 「새 도형도구에서도 선/채움을 고르는 줄을 넣음」).
 enum ShapePart {
@@ -26,7 +29,10 @@ enum ShapeLineType {
 }
 
 /// How a plain line turns a corner and ends (유저 답 I-69-Q8: 「둘 다 (설정에
-/// 「모서리: 각지게 | 둥글게」)」).
+/// 「모서리: 각지게 | 둥글게」)」). ↩️Its row is named 「선 이음」 since I-190-Q1
+/// (유저 2026-12-04, in the answer chosen: 「기존 「모서리」 행은 「선 이음」
+/// 같은 이름으로 바꿔 둘을 가릅니다」), apart from the rectangle's corners,
+/// which round by [CornerRoundness].
 enum ShapeCorners {
   /// A square's corners are corners, and a line's ends are cut square.
   sharp,
@@ -35,8 +41,8 @@ enum ShapeCorners {
   round,
 }
 
-/// The shape tool's own settings — one value, so the tool state carries one
-/// field for them.
+/// The shape tool's own settings — one value, so the tool state keeps one
+/// for each of the tool's tiles (🗣️I-190-Q8 「타일마다 전부 따로」).
 ///
 /// ⛔Not the composite mode: that is the tool state's, beside the fill's and
 /// the stamp's (「블렌드모드 선택은 툴에 산다」), and whatever the tool lays
@@ -50,7 +56,11 @@ class ShapeToolOptions {
     this.antiAlias = true,
     this.corners = ShapeCorners.sharp,
     this.ratioLock = false,
+    this.fromCenter = false,
+    this.turnsAfter = false,
     this.snapAngle = defaultSnapAngle,
+    this.roundness = CornerRoundness.sharp,
+    this.arrowheads = LineArrowheads.none,
   });
 
   /// The tool's own line width before anyone has set one, in canvas pixels.
@@ -89,12 +99,37 @@ class ShapeToolOptions {
   /// is).
   final bool ratioLock;
 
+  /// 「중심에서」: a rectangle or an ellipse is drawn about where the drag
+  /// went down, the hand at one corner and its mirror at the other
+  /// (`MarqueeDrag.update`). 🗣️I-190-Q2 (유저 2026-12-04): 「설정 스위치 +
+  /// Alt(누르는 동안 반대로)」 — the ratio lock's law and its code: Alt held
+  /// turns this the other way round for as long as it is, so on the shape
+  /// tool Alt is no longer the eyedropper (the answer's own cost).
+  final bool fromCenter;
+
+  /// 「확정 후 각도 조정」: a shape dragged out as a box is not laid when the
+  /// hand lets go. It turns about its middle as the hand goes round it, and
+  /// the next press lays it at the angle it stands at (`TurningShape`).
+  /// 🗣️I-190-Q5 (유저 2026-12-04): 「뗀 뒤 회전 한 번(클립 스튜디오식) —
+  /// 스위치로 켬」.
+  final bool turnsAfter;
+
   /// The step a kept line's angle takes, in whole degrees from the level:
   /// it ends on the nearest multiple of it (`ratioKeptEnd`). 🗣️H118 (유저
   /// 2026-11-30): 「스냅 체크하면 각도 등장해서 각도 따로 설정할수있게」 —
   /// Q1 「숫자 칸: 1°~90°」 · Q2 「직선 도형만」: the shape tool's line, and
   /// no other Shift's.
   final int snapAngle;
+
+  /// How round a rectangle draws its corners (I-190-Q1) — read on the
+  /// rectangle tile alone, by its outline (`MarqueeDrag.shape`), so the
+  /// line of either type and the fill all follow it.
+  final CornerRoundness roundness;
+
+  /// 「화살촉」: the heads the line is drawn with, and how long they are
+  /// (🗣️I-190-Q7 「직선에 화살촉(시작 · 끝 · 양쪽)」) — the line's, whichever
+  /// type lays it; an outline that closes has no end to carry one.
+  final LineArrowheads arrowheads;
 
   /// Whether what the tool lays is drawn with the brush in hand: a line, of
   /// the brush type. Everything else is the tool's own.
@@ -109,7 +144,11 @@ class ShapeToolOptions {
     bool? antiAlias,
     ShapeCorners? corners,
     bool? ratioLock,
+    bool? fromCenter,
+    bool? turnsAfter,
     int? snapAngle,
+    CornerRoundness? roundness,
+    LineArrowheads? arrowheads,
   }) => ShapeToolOptions(
     part: part ?? this.part,
     type: type ?? this.type,
@@ -118,7 +157,11 @@ class ShapeToolOptions {
     antiAlias: antiAlias ?? this.antiAlias,
     corners: corners ?? this.corners,
     ratioLock: ratioLock ?? this.ratioLock,
+    fromCenter: fromCenter ?? this.fromCenter,
+    turnsAfter: turnsAfter ?? this.turnsAfter,
     snapAngle: snapAngle ?? this.snapAngle,
+    roundness: roundness ?? this.roundness,
+    arrowheads: arrowheads ?? this.arrowheads,
   );
 
   Map<String, Object?> toJson() => {
@@ -129,7 +172,11 @@ class ShapeToolOptions {
     'antiAlias': antiAlias,
     'corners': corners.name,
     'ratioLock': ratioLock,
+    'fromCenter': fromCenter,
+    'turnsAfter': turnsAfter,
     'snapAngle': snapAngle,
+    'roundness': roundness.toJson(),
+    'arrowheads': arrowheads.toJson(),
   };
 
   /// The options [json] holds, or null when it holds none. 🚨Every part
@@ -145,6 +192,8 @@ class ShapeToolOptions {
     final opacity = json['opacity'];
     final antiAlias = json['antiAlias'];
     final ratioLock = json['ratioLock'];
+    final fromCenter = json['fromCenter'];
+    final turnsAfter = json['turnsAfter'];
     final snapAngle = json['snapAngle'];
     return ShapeToolOptions(
       part: ShapePart.values.asNameMap()[json['part']] ?? fresh.part,
@@ -159,12 +208,16 @@ class ShapeToolOptions {
       corners:
           ShapeCorners.values.asNameMap()[json['corners']] ?? fresh.corners,
       ratioLock: ratioLock is bool ? ratioLock : fresh.ratioLock,
+      fromCenter: fromCenter is bool ? fromCenter : fresh.fromCenter,
+      turnsAfter: turnsAfter is bool ? turnsAfter : fresh.turnsAfter,
       snapAngle:
           snapAngle is int &&
               snapAngle >= fewestSnapDegrees &&
               snapAngle <= mostSnapDegrees
           ? snapAngle
           : fresh.snapAngle,
+      roundness: CornerRoundness.fromJson(json['roundness']),
+      arrowheads: LineArrowheads.fromJson(json['arrowheads']),
     );
   }
 
@@ -179,7 +232,11 @@ class ShapeToolOptions {
           other.antiAlias == antiAlias &&
           other.corners == corners &&
           other.ratioLock == ratioLock &&
-          other.snapAngle == snapAngle;
+          other.fromCenter == fromCenter &&
+          other.turnsAfter == turnsAfter &&
+          other.snapAngle == snapAngle &&
+          other.roundness == roundness &&
+          other.arrowheads == arrowheads;
 
   @override
   int get hashCode => Object.hash(
@@ -190,6 +247,10 @@ class ShapeToolOptions {
     antiAlias,
     corners,
     ratioLock,
+    fromCenter,
+    turnsAfter,
     snapAngle,
+    roundness,
+    arrowheads,
   );
 }

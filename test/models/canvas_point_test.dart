@@ -62,6 +62,13 @@ void main() {
       expect(a.distanceTo(a), 0);
     });
 
+    test('wayTo is the way to the other point, one long', () {
+      final a = CanvasPoint(x: 1, y: 2);
+      final b = CanvasPoint(x: 4, y: 6);
+      expect(a.wayTo(b), (x: 0.6, y: 0.8));
+      expect(b.wayTo(a), (x: -0.6, y: -0.8));
+    });
+
     test('distanceToSegment measures to the segment, its ends included — '
         'not to the line through it', () {
       final a = CanvasPoint(x: 0, y: 0);

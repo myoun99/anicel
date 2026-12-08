@@ -80,9 +80,14 @@ runs:
     #   hook finds its library among the folder's copies, which it matches
     #   by what the files read — no cargo at all;
     # - other engine files restore the newest folder of the same lock and
-    #   toolchain, so the crates.io crates (wgpu's among them) are built
-    #   already. A fresh checkout's files are newer than any build, so cargo
-    #   builds the engine's own crates again either way.
+    #   toolchain, so the crates.io crates are built already, and
+    #   tool/engine_target_times.sh (the step below) gives every engine file
+    #   that reads as the folder's build read it that build's time: cargo
+    #   builds again only the crates whose files changed. ↩️Till 2026-12-05
+    #   this said 「a fresh checkout's files are newer than any build, so
+    #   cargo builds the engine's own crates again either way」 — and the
+    #   vendored wgpu-hal took wgpu-core and wgpu with it, 43-71 s of every
+    #   shard (the script's head says how it was measured).
     #
     # One writer, master's (ci.yml's engine-target job): a pull request's
     # cache is that request's alone. Linux only for now — its shards are the
@@ -102,3 +107,6 @@ runs:
         key: engine-target-${{ runner.os }}-${{ hashFiles('packages/gpu_engine/rust/Cargo.lock', 'packages/gpu_engine/rust/rust-toolchain.toml') }}-${{ hashFiles('packages/gpu_engine/hook/**', 'packages/gpu_engine/rust/**', '!packages/gpu_engine/rust/target*/**') }}
         restore-keys: |
           engine-target-${{ runner.os }}-${{ hashFiles('packages/gpu_engine/rust/Cargo.lock', 'packages/gpu_engine/rust/rust-toolchain.toml') }}-
+    - if: inputs.target != ''
+      shell: bash
+      run: bash tool/engine_target_times.sh

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/first_unused.dart';
 import '../../services/input/modifier_keys.dart';
 import '../../services/shortcuts/program_keymap.dart';
 import '../debug/key_trace.dart';
@@ -557,13 +558,11 @@ class EditorShortcutBindings extends ChangeNotifier {
   }
 
   /// An id none of the user's presets has.
-  String _unusedId() {
-    var number = _userPresets.length + 1;
-    while (_userPresets.any((preset) => preset.id == 'user-$number')) {
-      number += 1;
-    }
-    return 'user-$number';
-  }
+  String _unusedId() => firstUnusedName(
+    {for (final preset in _userPresets) preset.id},
+    (index) => 'user-$index',
+    firstIndex: _userPresets.length + 1,
+  );
 
   /// Takes [preset] off the list, and what was recorded under it with it.
   /// ⚠️MY READING — not said: one deleted while it is in use leaves the

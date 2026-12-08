@@ -648,16 +648,10 @@ class _StoryboardRowsAndLabels {
         fxState: LayerFxState.on,
         metrics: _headMetrics(_state._rowHeights.transition),
         big: _state._railRows._standsBig(layer),
-        onToggleBigRow: widget.onToggleBigRow,
-        pictures: widget.rowPictures,
-        onSelectLayer: widget.onSelectLayer,
-        onSettledPress: widget.onSettledPress,
-        labelDoubleClick: widget.labelDoubleClick,
-        onToggleLayerVisibility: widget.onToggleLayerVisibility,
-        onLayerMarkSelected: widget.onLayerMarkSelected,
+        // The rail's blend column among them, its slot kept empty by the
+        // kind.
+        verbs: _headVerbs,
         onToggleLayerTimesheet: _sheetToggleOf(layer.id),
-        // The rail's blend column, its slot kept empty by the kind.
-        onLayerBlendModeSelected: widget.onLayerBlendModeSelected,
       ),
       // The track's own layer, in no folder: the stack it stands in is
       // its own.
@@ -905,20 +899,13 @@ class _StoryboardRowsAndLabels {
         ),
         metrics: _headMetrics(_state._rowHeights.camera),
         big: _state._railRows._standsBig(head.layer),
-        onToggleBigRow: widget.onToggleBigRow,
-        pictures: widget.rowPictures,
-        onSelectLayer: widget.onSelectLayer,
-        onSettledPress: widget.onSettledPress,
-        labelDoubleClick: widget.labelDoubleClick,
-        onToggleLayerVisibility: widget.onToggleLayerVisibility,
+        // This rail has the blend column, as the conte heads say: a camera
+        // keeps its slot empty, so the columns stand over the rows' own.
+        verbs: _headVerbs,
         onLayerOpacityChanged: widget.onLayerOpacityChanged,
         onLayerOpacityChangeEnd: widget.onLayerOpacityChangeEnd,
         opacityDragPreview: widget.opacityDragPreview,
-        onLayerMarkSelected: widget.onLayerMarkSelected,
         onToggleLayerTimesheet: _sheetToggleOf(rowId),
-        // This rail has the blend column, as the conte heads say: a camera
-        // keeps its slot empty, so the columns stand over the rows' own.
-        onLayerBlendModeSelected: widget.onLayerBlendModeSelected,
         fxState: widget.layerFxStateOf?.call(head.layer.id) ?? LayerFxState.on,
         onToggleLayerFx: widget.onToggleLayerFx,
         onOpenCameraPath: widget.onOpenCameraPath,
@@ -980,6 +967,21 @@ class _StoryboardRowsAndLabels {
     onSelectLayer: _state.widget.onSelectLayer,
     onSettledPress: _state.widget.onSettledPress,
   );
+
+  /// The verbs every head carries, the host's ([_RailHeadVerbs]).
+  _RailHeadVerbs get _headVerbs {
+    final widget = _state.widget;
+    return _RailHeadVerbs(
+      onSelectLayer: widget.onSelectLayer,
+      onSettledPress: widget.onSettledPress,
+      labelDoubleClick: widget.labelDoubleClick,
+      onToggleLayerVisibility: widget.onToggleLayerVisibility,
+      onLayerMarkSelected: widget.onLayerMarkSelected,
+      onLayerBlendModeSelected: widget.onLayerBlendModeSelected,
+      onToggleBigRow: widget.onToggleBigRow,
+      pictures: widget.rowPictures,
+    );
+  }
 
   /// Whether the host wired the verbs a head that is the timeline's own row
   /// cannot stand without — its eye, its opacity, its label and its blend,
@@ -1090,16 +1092,10 @@ class _StoryboardRowsAndLabels {
       ),
       metrics: _headMetrics(_state._rowHeights.conte),
       big: _state._railRows._standsBig(head.row),
-      onToggleBigRow: widget.onToggleBigRow,
-      pictures: widget.rowPictures,
-      onSelectLayer: widget.onSelectLayer,
-      onSettledPress: widget.onSettledPress,
-      labelDoubleClick: widget.labelDoubleClick,
-      onToggleLayerVisibility: widget.onToggleLayerVisibility,
+      verbs: _headVerbs,
       onLayerOpacityChanged: widget.onLayerOpacityChanged,
       onLayerOpacityChangeEnd: widget.onLayerOpacityChangeEnd,
       opacityDragPreview: widget.opacityDragPreview,
-      onLayerMarkSelected: widget.onLayerMarkSelected,
       kindMenu: widget.layerKindMenu,
       onToggleLayerTimesheet: _sheetToggleOf(rowId),
       onToggleLayerOnionSkin: widget.onToggleLayerOnionSkin,
@@ -1107,7 +1103,6 @@ class _StoryboardRowsAndLabels {
           widget.layerOnionSkinEnabledOf?.call(head.row.id) ?? false,
       fxState: widget.layerFxStateOf?.call(head.row.id) ?? LayerFxState.on,
       onToggleLayerFx: widget.onToggleLayerFx,
-      onLayerBlendModeSelected: widget.onLayerBlendModeSelected,
       // An attach row says which side of its base it rides, and wears the
       // base's composite — the timeline row's own two answers, asked of
       // the stack the head stands in.
@@ -1247,29 +1242,22 @@ class _StoryboardRowsAndLabels {
         fxState: widget.layerFxStateOf?.call(layer.id) ?? LayerFxState.on,
         metrics: _headMetrics(_state._rowHeights.se),
         big: _state._railRows._standsBig(layer),
-        onToggleBigRow: widget.onToggleBigRow,
-        pictures: widget.rowPictures,
+        // This rail has the blend column: an S row keeps its slot empty, so
+        // its columns stand over every other row's — the sweep's bands
+        // included ([StoryboardPanel.optionalRailColumns]).
+        verbs: _headVerbs,
         // The twirl is the SE row's own (F-360), the timeline's — pressed
         // with the row the label stands for at the press ([BerthRow]).
         hasLanes: _state._railRows._seLanes(track, slot).isNotEmpty,
         lanesExpanded: _state._railRows._seLanesOpen(track, slot),
         onToggleLanes: widget.onToggleLayerLanes,
-        onSelectLayer: widget.onSelectLayer,
-        onSettledPress: widget.onSettledPress,
-        labelDoubleClick: widget.labelDoubleClick,
-        onToggleLayerVisibility: widget.onToggleLayerVisibility,
         onLayerOpacityChanged: widget.onLayerOpacityChanged,
         onLayerOpacityChangeEnd: widget.onLayerOpacityChangeEnd,
         opacityDragPreview: widget.opacityDragPreview,
-        onLayerMarkSelected: widget.onLayerMarkSelected,
         onToggleLayerTimesheet: _sheetToggleOf(layer.id),
         onToggleLayerMute: widget.onToggleLayerMute,
         onLayerTotalVolumeChangeEnd: widget.onLayerTotalVolumeChangeEnd,
         onToggleLayerFx: widget.onToggleLayerFx,
-        // This rail has the blend column: an S row keeps its slot empty, so
-        // its columns stand over every other row's — the sweep's bands
-        // included ([StoryboardPanel.optionalRailColumns]).
-        onLayerBlendModeSelected: widget.onLayerBlendModeSelected,
       ),
       // The track's own row, in no folder: its eye is its own.
       wears: (layer: layer, stack: track.seLayers),

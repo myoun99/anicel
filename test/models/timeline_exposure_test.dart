@@ -136,17 +136,17 @@ void main() {
         breakdownMarks: marks,
       );
 
-      expect(block.atLengthKeepingDotsToItsEnd(4), block);
-      expect(block.atLengthKeepingDotsToItsEnd(6).length, 6);
-      expect(block.atLengthKeepingDotsToItsEnd(6).breakdownMarks, {
+      expect(block.atLengthKeepingCellsToItsEnd(4), block);
+      expect(block.atLengthKeepingCellsToItsEnd(6).length, 6);
+      expect(block.atLengthKeepingCellsToItsEnd(6).breakdownMarks, {
         3: InbetweenMark.one,
         5: InbetweenMark.two,
       });
-      expect(block.atLengthKeepingDotsToItsEnd(3).breakdownMarks, {
+      expect(block.atLengthKeepingCellsToItsEnd(3).breakdownMarks, {
         2: InbetweenMark.two,
       });
       expect(
-        block.atLengthKeepingDotsToItsEnd(1).breakdownMarks,
+        block.atLengthKeepingCellsToItsEnd(1).breakdownMarks,
         isEmpty,
         reason: 'a dot at the head is no dot: offset 0 is the drawing',
       );

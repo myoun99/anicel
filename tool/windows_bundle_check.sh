@@ -21,6 +21,9 @@
 #
 # Usage:
 #   bash tool/windows_bundle_check.sh [path-to-Release-folder]
+#   WINDOWS_BUNDLE_ENGINE=<engine dll> bash tool/windows_bundle_check.sh …
+#     — the engine the bundle was built WITH, when that is not the SDK's
+#       release engine as it stands now (the release round's, below).
 #
 # Exit code: 0 the bundle is consistent · 1 it is not · 2 could not tell.
 
@@ -40,7 +43,15 @@ case "$BUNDLE" in
   */arm64/*) ARCH=arm64 ;;
   *) ARCH=x64 ;;
 esac
-ENGINE="$FLUTTER_ROOT/bin/cache/artifacts/engine/windows-$ARCH-release/flutter_windows.dll"
+# 🗣️유저 12-02 (builds-go-out-from-a-head-every-platform-has-checked-Q6
+# 「순정으로 굽는다」): the release round lends the SDK the stock engine for
+# its build and puts the patched one (p9, kept for the Studio builds) back
+# the moment the build ends — so by the time this runs, the SDK's engine is
+# not the one in the bundle. Round 1106 stood on that (12-03 08:21): a
+# bundle byte for byte the stock DLL, refused against p9. The round names
+# the engine it lent; with none named, the SDK's release engine is the one a
+# plain `flutter build` used.
+ENGINE="${WINDOWS_BUNDLE_ENGINE:-$FLUTTER_ROOT/bin/cache/artifacts/engine/windows-$ARCH-release/flutter_windows.dll}"
 
 fail=0
 say_fail() {
@@ -55,7 +66,7 @@ SHIPPED="$BUNDLE/flutter_windows.dll"
 if [ ! -f "$SHIPPED" ]; then
   say_fail "no flutter_windows.dll in the bundle"
 elif [ ! -f "$ENGINE" ]; then
-  echo "could not tell: the SDK has no release engine to compare against"
+  echo "could not tell: no release engine to compare against"
   echo "  looked for: $ENGINE"
   exit 2
 else
@@ -64,7 +75,7 @@ else
   if [ "$shipped_size" != "$engine_size" ]; then
     say_fail "the bundled engine is not the release engine"
     echo "    bundle: $shipped_size bytes"
-    echo "    SDK   : $engine_size bytes  ($ENGINE)"
+    echo "    engine: $engine_size bytes  ($ENGINE)"
     echo "  ⇒ rm '$SHIPPED' && flutter build windows --release"
     echo "    (a build in the same tree does not overwrite it)"
   fi

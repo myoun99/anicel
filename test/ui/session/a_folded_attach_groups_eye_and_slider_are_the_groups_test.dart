@@ -39,7 +39,7 @@ Layer _drawing(
 }) => Layer(
   id: id,
   name: id.value,
-  frames: [Frame(id: FrameId('${id.value}-cel'), duration: 1, strokes: const [])],
+  frames: [Frame(id: FrameId('${id.value}-cel'), duration: 1)],
   timeline: const {},
   attachedToLayerId: attachedTo,
   attachedPlacement: placement,

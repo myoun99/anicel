@@ -14,7 +14,7 @@ void main() {
       TimelineDrawingBlock(startIndex: start, entry: cel(id, length));
   Map<int, String> shown(Map<int, TimelineExposure> row) => {
     for (final MapEntry(:key, :value) in row.entries)
-      key: value.frameId!.value,
+      key: value.frameId!.spelling,
   };
 
   group('a row taking blocks back (timelineTakingBack)', () {

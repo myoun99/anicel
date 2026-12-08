@@ -138,6 +138,7 @@ const GLYPH: i32 = 4;
 const RRECT_FILL: i32 = 5;
 const RRECT_RING: i32 = 6;
 const GRIP: i32 = 7;
+const TRIANGLE_RING: i32 = 8;
 
 /// A colour, opaque about a third of the time and else translucent.
 fn colour(draws: &mut Draws) -> i32 {
@@ -191,7 +192,7 @@ fn op(draws: &mut Draws, kind: i32, (w, h): (i32, i32)) -> Vec<i32> {
             draws.within(0, 16),
             colour(draws),
         ],
-        _ => vec![
+        GRIP => vec![
             GRIP,
             q(draws, -6, w),
             q(draws, -6, h),
@@ -200,6 +201,15 @@ fn op(draws: &mut Draws, kind: i32, (w, h): (i32, i32)) -> Vec<i32> {
             q(draws, 0, 10),
             q(draws, 0, 3),
             [1, 2, 4, 8][(draws.next() % 4) as usize],
+            colour(draws),
+        ],
+        _ => vec![
+            TRIANGLE_RING,
+            q(draws, -6, w),
+            q(draws, -6, h),
+            q(draws, 0, w + 6),
+            q(draws, 0, h + 6),
+            q(draws, 0, 5),
             colour(draws),
         ],
     }
@@ -234,7 +244,7 @@ fn the_cpu_draws_every_tile_the_pass_draws_alike() {
         let background = if tile % 4 == 0 { 0 } else { colour(&mut draws) as u32 };
         let ops: Vec<i32> = (0..draws.within(1, 13))
             .flat_map(|_| {
-                let kind = draws.within(FILL_RECT, GRIP + 1);
+                let kind = draws.within(FILL_RECT, TRIANGLE_RING + 1);
                 op(&mut draws, kind, (w, h))
             })
             .collect();

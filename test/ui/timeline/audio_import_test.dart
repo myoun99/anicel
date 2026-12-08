@@ -172,12 +172,10 @@ void main() {
                       Frame(
                         id: const FrameId('se-f1'),
                         duration: 1,
-                        strokes: const [],
                       ),
                       Frame(
                         id: const FrameId('se-f2'),
                         duration: 1,
-                        strokes: const [],
                       ),
                     ],
                     timeline: {
@@ -294,7 +292,6 @@ void main() {
                       Frame(
                         id: const FrameId('drop-f1'),
                         duration: 1,
-                        strokes: const [],
                       ),
                     ],
                     timeline: {
@@ -418,7 +415,6 @@ void main() {
                   Frame(
                     id: const FrameId('cell-f1'),
                     duration: 1,
-                    strokes: const [],
                   ),
                 ],
                 timeline: {
@@ -536,7 +532,6 @@ void main() {
                       Frame(
                         id: const FrameId('prune-f1'),
                         duration: 1,
-                        strokes: const [],
                       ),
                     ],
                     timeline: {

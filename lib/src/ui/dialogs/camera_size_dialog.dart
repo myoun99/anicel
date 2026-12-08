@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/canvas_size.dart';
 import '../text/app_strings.dart';
 import '../widgets/app_window.dart';
+import 'dialog_verb.dart' show submitActions;
 import 'size_fields_row.dart';
 import 'canvas_size_dialog.dart' show CanvasSizeDialog;
 
@@ -112,21 +113,17 @@ class _CameraSizeDialogState extends State<_CameraSizeDialog> {
           ),
         ],
       ),
-      actions: [
-        AppWindowAction(
-          label: strings.commonCancel,
-          actionKey: const ValueKey<String>('camera-size-cancel-button'),
-          onPressed: () => Navigator.of(context).pop(),
+      actions: submitActions(
+        context,
+        label: strings.commonApply,
+        keys: (
+          cancel: const ValueKey<String>('camera-size-cancel-button'),
+          submit: const ValueKey<String>('camera-size-apply-button'),
         ),
-        AppWindowAction(
-          label: strings.commonApply,
-          actionKey: const ValueKey<String>('camera-size-apply-button'),
-          emphasis: AppWindowActionEmphasis.primary,
-          onPressed: enteredSize == null
-              ? null
-              : () => Navigator.of(context).pop(enteredSize),
-        ),
-      ],
+        onSubmit: enteredSize == null
+            ? null
+            : () => Navigator.of(context).pop(enteredSize),
+      ),
     );
   }
 }

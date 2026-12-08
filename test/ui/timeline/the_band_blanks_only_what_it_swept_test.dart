@@ -36,7 +36,7 @@ void main() {
     name: id.value,
     kind: LayerKind.animation,
     frames: [
-      Frame(id: FrameId('${id.value}-cel'), duration: 6, strokes: const []),
+      Frame(id: FrameId('${id.value}-cel'), duration: 6),
     ],
     timeline: {
       0: TimelineExposure.drawing(FrameId('${id.value}-cel'), length: 6),

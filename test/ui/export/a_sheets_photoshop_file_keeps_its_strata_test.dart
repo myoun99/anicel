@@ -323,7 +323,6 @@ void main() {
                       Frame(
                         id: const FrameId('a1'),
                         duration: 1,
-                        strokes: const [],
                         name: '1',
                       ),
                     ],
@@ -479,7 +478,6 @@ void main() {
                         Frame(
                           id: const FrameId('39-0'),
                           duration: 1,
-                          strokes: const [],
                         ),
                       ],
                       timeline: const {

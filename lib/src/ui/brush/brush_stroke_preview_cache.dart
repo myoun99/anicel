@@ -407,8 +407,9 @@ void _rasterWorkerMain(SendPort handshake) {
   //
   // 📏8 MB is the working set with room to spare, not a guess: a preview dab
   // is at most `height * 0.62` across (42 px at a DPR-2 row) and a mask costs
-  // `size² * 9` bytes, so the whole taper of ONE preset — a quarter-pixel
-  // ladder from nothing up to 42 px — is about 1 MB. A group is six or seven
+  // `size² * 5` bytes, so the whole taper of ONE preset — a quarter-pixel
+  // ladder from nothing up to 42 px — is about half a megabyte (↩️about 1 MB
+  // at nine bytes a texel, till F-627 on 2026-12-03). A group is six or seven
   // presets. The masks are re-derivable in microseconds; what the cache
   // buys is reuse WITHIN a bake, and that fits.
   BrushTipStampCache.instance.byteBudget = 8 * 1024 * 1024;

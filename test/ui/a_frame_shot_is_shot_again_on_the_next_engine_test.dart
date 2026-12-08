@@ -91,7 +91,7 @@ void main() {
                   name: 'A',
                   kind: LayerKind.animation,
                   frames: [
-                    Frame(id: frameId, duration: 1, strokes: const []),
+                    Frame(id: frameId, duration: 1),
                   ],
                   timeline: {
                     0: const TimelineExposure.drawing(frameId, length: 1),
@@ -373,6 +373,7 @@ class _HandedAs extends FramePictures {
     required bool Function() shouldAbort,
     FramePage? page,
     CelLooks? looks,
+    bool shownNow = false,
   }) async {
     final handed = await _real.pictureOf(
       nodes,
@@ -380,6 +381,7 @@ class _HandedAs extends FramePictures {
       shouldAbort: shouldAbort,
       page: page,
       looks: looks,
+      shownNow: shownNow,
     );
     expect(handed, isNotNull, reason: '⛔premise: a picture to hand over');
     _asHanded();

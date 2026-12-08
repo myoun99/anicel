@@ -38,7 +38,7 @@ void main() {
   );
 
   Frame cel(String id) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const []);
+      Frame(id: FrameId(id), duration: 1);
 
   /// A 4-frame block, then a 4-frame block that HOLDS to the end.
   final heldRow = Layer(

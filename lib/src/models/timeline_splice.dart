@@ -96,13 +96,13 @@ class TimelineClipRow {
 /// same cel; a block that already starts there, an empty cell, and an index
 /// outside every block are all already boundaries and pass through.
 ///
-/// ⚠️The MEMO and the breakdown dots stay with the HEAD. Both are
-/// block-owned, and a split is one block becoming two — there is no rule
-/// saying which half inherits an authored note, so this follows the
-/// existing paste-split precedent rather than inventing one. The dots
-/// divide themselves correctly on their own: they are offsets from the
-/// block start, and `copyWith(length:)` drops the ones the shortened head
-/// no longer contains.
+/// ⚠️The MEMO stays with the HEAD. It is block-owned, and a split is one
+/// block becoming two — there is no rule saying which half inherits an
+/// authored note, so this follows the existing paste-split precedent rather
+/// than inventing one. The dots and markers stay on their cells: the head
+/// keeps the ones before [index] (`copyWith(length:)` drops the rest), the
+/// back half the ones from it on
+/// ([TimelineExposure.atLengthKeepingCellsToItsEnd]).
 SplayTreeMap<int, TimelineExposure> splitTimelineAt(
   Map<int, TimelineExposure> timeline,
   int index,
@@ -119,13 +119,12 @@ SplayTreeMap<int, TimelineExposure> splitTimelineAt(
   }
   final endExclusive = covering.key + (entry.length ?? 1);
   next[covering.key] = entry.copyWith(length: index - covering.key);
+  final rest = entry.atLengthKeepingCellsToItsEnd(endExclusive - index);
   next[index] = TimelineExposure.drawing(
     frameId,
-    length: endExclusive - index,
-    breakdownMarks: TimelineExposure.marksPastCut(
-      entry.breakdownMarks,
-      index - covering.key,
-    ),
+    length: rest.length!,
+    breakdownMarks: rest.breakdownMarks,
+    markers: rest.markers,
   );
   return next;
 }
@@ -136,9 +135,9 @@ SplayTreeMap<int, TimelineExposure> splitTimelineAt(
 /// drawing taking over the rest of the hold), and an untimed paste landing
 /// there makes the same one (F-236).
 ///
-/// The dots past [index] stay with the frames they time; the head keeps
-/// the memo ([splitTimelineAt]). [index] must be strictly inside a block
-/// ([restOfBlockAt] is positive).
+/// The dots and markers past [index] stay with the frames they time; the
+/// head keeps the memo ([splitTimelineAt]). [index] must be strictly inside
+/// a block ([restOfBlockAt] is positive).
 SplayTreeMap<int, TimelineExposure> blockRestTakenBy(
   Map<int, TimelineExposure> timeline,
   int index,
@@ -150,6 +149,7 @@ SplayTreeMap<int, TimelineExposure> blockRestTakenBy(
   next[index] = exposure.copyWith(
     length: rest.length,
     breakdownMarks: rest.breakdownMarks,
+    markers: rest.markers,
   );
   return next;
 }

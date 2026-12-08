@@ -18,7 +18,9 @@ import '../../models/app_input_settings.dart' show AppInput;
 import '../audio/engine_wave_views.dart';
 import '../audio/waveform_painter.dart';
 import '../text/word_condensation.dart';
+import '../layout/device_grid.dart';
 import '../widgets/instant_tap_region.dart';
+import '../widgets/press_menu_region.dart';
 import '../widgets/named.dart';
 import '../panel_picture_paint.dart' show panelStripBandOf;
 import 'axis_turn.dart'
@@ -38,10 +40,13 @@ import 'berth_row.dart';
 import 'rail_eyes.dart';
 import 'layer_label_controls.dart' show layerMarkColor;
 import 'property_lane_model.dart' show timelineBlockEdgesOf;
+import 'press_menu_scope.dart';
 import 'timeline_double_tap.dart';
 import 'timeline_cel_content_source.dart';
 import 'timeline_cell_exposure_state.dart';
 import 'timeline_cell_marker.dart';
+import 'head_ring.dart'
+    show HeadRingOps, headRingBoxSize, headRingLaid, headRingWordRoom;
 import 'inbetween_mark_painter.dart';
 import 'timeline_instruction_row_visual.dart' show bandExposureState;
 import 'timeline_block_look.dart';
@@ -134,6 +139,26 @@ List<int> timelineRowCellEdges(Layer layer) {
   }.toList()..sort();
 }
 
+/// Where a row [crossAxisExtent] across writes on its blocks, across it —
+/// its words and its marks: its paper, or the band above the strip where
+/// its blocks show their pictures ([panelStripBandOf]), on the device grid
+/// of [devicePixelRatio]. The cells' words ([TimelineRowCellsPainter
+/// .writingAcross]) and the markers under them
+/// ([timelineBlockMarkerAcross]) read this one band.
+({double from, double to}) timelineRowWritingAcross(
+  double crossAxisExtent, {
+  required bool blockPictures,
+  required double devicePixelRatio,
+}) {
+  final paper = timelineRowPaperExtent(crossAxisExtent);
+  return (
+    from: 0,
+    to: blockPictures
+        ? panelStripBandOf(paper, grid: DeviceGrid(devicePixelRatio)).top
+        : paper,
+  );
+}
+
 class TimelineRowCellsPainter extends CustomPainter
     with RepaintOnProps, RepaintOnWordBakes
     implements TimelineTileRasterSource {
@@ -142,7 +167,7 @@ class TimelineRowCellsPainter extends CustomPainter
     required this.geometry,
     required this.crossAxisExtent,
     required this.exposureStateForLayer,
-    this.frameNameForLayer,
+    this.celForLayer,
     required this.colorScheme,
     required this.baseTextStyle,
     this.axis = Axis.horizontal,
@@ -267,7 +292,7 @@ class TimelineRowCellsPainter extends CustomPainter
   final TimelineCellExposureState Function(Layer layer, int frameIndex)
   exposureStateForLayer;
   @override
-  final String? Function(Layer layer, int frameIndex)? frameNameForLayer;
+  final CelForLayer? celForLayer;
 
   @override
   final ColorScheme colorScheme;
@@ -387,6 +412,7 @@ class TimelineRowCellsPainter extends CustomPainter
     return grips.gripsIn(
       geometry.value,
       axis: axis,
+      span: (startIndex: from, endIndexExclusive: to),
       along: (
         from: startAlong(axis, cellRectFor(from)),
         to: startAlong(axis, cellRectFor(to)),
@@ -585,7 +611,7 @@ class TimelineRowCellsPainter extends CustomPainter
         stateAt: _stateAt,
       ),
     );
-    final frameName = frameNameForLayer?.call(layer, frameIndex);
+    final cel = celForLayer?.call(layer, frameIndex);
     // A hold ghost writes in no cell: its line is the whole ghost's
     // ([holdLinesIn]). The glyph is what says «a hold» to whoever reads the
     // model ([_isHold]).
@@ -593,16 +619,17 @@ class TimelineRowCellsPainter extends CustomPainter
         runEdgeGhostAt(layer, frameIndex)?.mode == TimelineRunEdgeMode.hold;
     final TimelineCellWriting writing;
     if (holdGhost) {
-      writing = (word: _holdGlyph, mark: null);
+      writing = (word: _holdGlyph, mark: null, ring: null);
     } else if (ghost) {
       // Ghosts are TEXT-ONLY (UI-R10 #11): a repeat ghost prints just the
       // cel names, exactly like before — the SHEET alone carries the
       // repeat-word convention (UI-R14 #3 rolled the timeline back).
       writing = switch (exposureState) {
         TimelineCellExposureState.drawingStart => drawingHeadOf(
-          frameName,
+          cel?.name,
           kind: layer.kind,
           unnamedMark: unnamedMark,
+          headMark: cel?.headMark,
         ),
         _ when exposureState.isMark => timelineDotWriting(exposureState),
         _ => timelineCellWritesNothing,
@@ -613,7 +640,7 @@ class TimelineRowCellsPainter extends CustomPainter
         exposureState: exposureState,
         emptyRunStart: emptyRunStart,
         unnamedMark: unnamedMark,
-        frameName: frameName,
+        cel: cel,
       );
     }
     return TimelineRowCellModel(
@@ -631,10 +658,11 @@ class TimelineRowCellsPainter extends CustomPainter
       dimmed: ghost,
       glyph: writing.word,
       mark: writing.mark,
+      ring: writing.ring,
       semanticsLabel: timelineCellSemanticsLabel(
         layerKind: layer.kind,
         exposureState: exposureState,
-        frameName: frameName,
+        frameName: cel?.name,
       ),
     );
   }
@@ -1252,10 +1280,7 @@ class TimelineRowCellsPainter extends CustomPainter
     ) {
       final first = math.max(from, start);
       final past = math.min(to, start + span);
-      final pixels = (
-        origin: timelineSpanOrigin(this, start),
-        devicePixelRatio: devicePixelRatio,
-      );
+      final pixels = _spanPixels(start);
       canvas.save();
       _cutToFrames(canvas, first, past);
       for (final grip in gripsIn(first, past)) {
@@ -1484,10 +1509,7 @@ class TimelineRowCellsPainter extends CustomPainter
         ),
         across: (from: 0, to: crossAxisExtent),
       ),
-      pixels: (
-        origin: timelineSpanOrigin(this, spanStart),
-        devicePixelRatio: devicePixelRatio,
-      ),
+      pixels: _spanPixels(spanStart),
       write: (writer) => timelineGridEmitSubstrate(
         writer,
         substrateIn(from, to),
@@ -1565,22 +1587,41 @@ class TimelineRowCellsPainter extends CustomPainter
   /// 「이름은 블록안에서만」). The room is the one its NATURAL length asks
   /// for — the block's rest, where tightening happens at all. PUBLIC: the
   /// tile emitter bakes its word exactly here, this tight.
+  ///
+  /// A word in its head ring (I-185) is laid with it as ONE word: the ring's
+  /// box takes the room ([headRingLaid]), its letter gaps giving way to what
+  /// the ring leaves the word ([headRingWordRoom]).
   @override
-  ({double tightening, Offset origin, WordFit fit}) cellWordSetFor(
+  ({double tightening, Offset origin, WordFit fit, Rect? ring}) cellWordSetFor(
     int frameIndex,
     String text,
     TextStyle style,
   ) {
-    final slot = _wordSlotFor(
-      frameIndex,
-      _glyphPainter(text, style).size,
+    final word = _glyphPainter(text, style).size;
+    final ring = cellModelAt(frameIndex).ring;
+    if (ring == null) {
+      final slot = _wordSlotFor(frameIndex, word);
+      final set = timelineWordSetOnto(text, style, slot.room.width);
+      final layout = timelineBlockWordLayout(set.glyph.size, slot);
+      return (
+        tightening: set.tightening,
+        origin: layout.origin,
+        fit: layout.fit,
+        ring: null,
+      );
+    }
+    final slot = _wordSlotFor(frameIndex, headRingBoxSize(ring, word));
+    final set = timelineWordSetOnto(
+      text,
+      style,
+      headRingWordRoom(ring, slot.room.width, word.height),
     );
-    final set = timelineWordSetOnto(text, style, slot.room.width);
-    final layout = timelineBlockWordLayout(set.glyph.size, slot);
+    final laid = headRingLaid(ring, set.glyph.size, slot);
     return (
       tightening: set.tightening,
-      origin: layout.origin,
-      fit: layout.fit,
+      origin: laid.word,
+      fit: laid.fit,
+      ring: laid.box,
     );
   }
 
@@ -1606,13 +1647,11 @@ class TimelineRowCellsPainter extends CustomPainter
   /// Where the row writes, across it — its words and its marks: its paper,
   /// or the band above the strip where its blocks show their pictures
   /// ([blockPictures], [panelStripBandOf]). PUBLIC: the probe surface.
-  ({double from, double to}) get writingAcross {
-    final paper = timelineRowPaperExtent(crossAxisExtent);
-    return (
-      from: 0,
-      to: blockPictures ? panelStripBandOf(paper).top : paper,
-    );
-  }
+  ({double from, double to}) get writingAcross => timelineRowWritingAcross(
+    crossAxisExtent,
+    blockPictures: blockPictures,
+    devicePixelRatio: devicePixelRatio,
+  );
 
   /// Where the in-between mark of the cell at [frameIndex] stands, row-local,
   /// and the box it fills: centred on the cell, across where the row writes
@@ -1714,7 +1753,12 @@ class TimelineRowCellsPainter extends CustomPainter
     }
     final model = cellModelAt(cell);
     final word = _glyphPainter(model.glyph, glyphStyleFor(model)).size;
-    final roomEnd = _wordRoomEnd(cell, extentAlong(axis, word));
+    // A word in its head ring reaches as far as its ring (I-185).
+    final box = switch (model.ring) {
+      final ring? => headRingBoxSize(ring, word),
+      null => word,
+    };
+    final roomEnd = _wordRoomEnd(cell, extentAlong(axis, box));
     return roomEnd >= startAlong(axis, cellRectFor(frameIndex)) ? cell : null;
   }
 
@@ -1737,12 +1781,7 @@ class TimelineRowCellsPainter extends CustomPainter
       // The mark its tile bakes, from its span's start
       // ([InbetweenMarkOps.inbetweenMark]).
       final place = inbetweenMarkLayoutFor(frameIndex);
-      final span = timelineFrameWindowSpanFor(frameCellExtent);
-      final spanStart = math.max(0, frameIndex) ~/ span * span;
-      final pixels = (
-        origin: timelineSpanOrigin(this, spanStart),
-        devicePixelRatio: devicePixelRatio,
-      );
+      final pixels = _spanPixelsAt(frameIndex);
       paintTimelineGridShapes(
         canvas,
         box: inbetweenMarkShape(place).outerRect,
@@ -1769,16 +1808,43 @@ class TimelineRowCellsPainter extends CustomPainter
     final style = glyphStyleFor(model);
     final layout = cellWordSetFor(frameIndex, model.glyph, style);
     final raw = layout.origin;
-    final dpr = devicePixelRatio <= 0 ? 1.0 : devicePixelRatio;
+    final grid = DeviceGrid(devicePixelRatio <= 0 ? 1.0 : devicePixelRatio);
     paintFittedText(
       canvas,
       _glyphPainter(model.glyph, style, tightening: layout.tightening),
-      Offset(
-        (raw.dx * dpr).roundToDouble() / dpr,
-        (raw.dy * dpr).roundToDouble() / dpr,
-      ),
+      Offset(grid.nearest(raw.dx), grid.nearest(raw.dy)),
       layout.fit,
     );
+    final (ring, box) = (model.ring, layout.ring);
+    if (ring != null && box != null) {
+      // The ring its tile bakes, from its span's start
+      // ([HeadRingOps.headRing]).
+      final pixels = _spanPixelsAt(frameIndex);
+      paintTimelineGridShapes(
+        canvas,
+        box: box,
+        pixels: pixels,
+        write: (writer) => writer.headRing(
+          ring,
+          box,
+          color: foregroundInkFor(model),
+          pixels: pixels,
+        ),
+      );
+    }
+  }
+
+  /// The pixels the tile of the span from [spanStart] is written in — what
+  /// the classic pass draws a shape in, to lay the bytes that tile bakes.
+  TimelineGridPixels _spanPixels(int spanStart) => (
+    origin: timelineSpanOrigin(this, spanStart),
+    devicePixelRatio: devicePixelRatio,
+  );
+
+  /// [_spanPixels] of the span [frameIndex] stands in.
+  TimelineGridPixels _spanPixelsAt(int frameIndex) {
+    final span = timelineFrameWindowSpanFor(frameCellExtent);
+    return _spanPixels(math.max(0, frameIndex) ~/ span * span);
   }
 
   /// One hold's [line], as the classic pass draws it: a PAINTED stroke along
@@ -1833,7 +1899,7 @@ class TimelineRowCellsPainter extends CustomPainter
     ByIdentity(windowBucket),
     colorScheme,
     exposureStateForLayer,
-    frameNameForLayer,
+    celForLayer,
     celHasContentForLayer,
     celCannotBeReadForLayer,
     celContentRevision,
@@ -1882,7 +1948,7 @@ class TimelineRowCellsPainter extends CustomPainter
     final label = timelineCellSemanticsLabel(
       layerKind: layer.kind,
       exposureState: state,
-      frameName: frameNameForLayer?.call(layer, frameIndex),
+      frameName: celForLayer?.call(layer, frameIndex)?.name,
     );
     return label == null
         ? null
@@ -1917,6 +1983,12 @@ Widget timelineRowCellsPaintArea({
   CustomPainter? Function(BuildContext context, Layer shown)?
   foregroundPainterFor,
 
+  /// What lies on the strip's blocks, for the layer the row shows: over its
+  /// cells and under what [foregroundPainterFor] draws, and inside the
+  /// strip's presses — a tap on it is the cell's, a double tap opens the
+  /// cell, a hold its menu (the block markers, I-186).
+  Widget Function(BuildContext context, Layer shown)? onBlocksFor,
+
   /// The sounds the strip draws on its paper, for the layer the row shows
   /// ([TimelineRowCellsPainter.sounds]).
   TimelineRowSounds? Function(BuildContext context, Layer shown)? soundsFor,
@@ -1926,7 +1998,7 @@ Widget timelineRowCellsPaintArea({
   TimelineRowPaperGrips? Function(BuildContext context)? paperGripsFor,
   required TimelineCellExposureState Function(Layer layer, int frameIndex)
   exposureStateForLayer,
-  String? Function(Layer layer, int frameIndex)? frameNameForLayer,
+  CelForLayer? celForLayer,
   TimelineCelContentSource? celContent,
   required ValueChanged<LayerId> onSelectLayer,
   required ValueChanged<int> onSelectFrame,
@@ -1995,82 +2067,98 @@ Widget timelineRowCellsPaintArea({
   // the policy device-independent: EVERY device picks on the release, and a
   // press that travelled is a drag that picks nothing
   // ([AppInput.timelineCellPressSeeks] carries the why).
-  return InstantTapRegion(
-    pressSeeksFor: AppInput.timelineCellPressSeeks,
-    // R26 #37: remember WHICH cell this press hit, whatever the device —
-    // the double-tap recognizer only reports the second tap's position.
-    onPressDown: (localPosition) => timelineCellDoubleTapRecord(
-      row: LayerRowAddress(pressedLayer()),
-      cells: cells,
-    )(localPosition),
-    onTap: (localPosition) {
-      final frameIndex = frameAt(localPosition);
-      if (!inWindow(frameIndex)) {
-        return;
-      }
-      // T10: the PICK. Whether it also clears is not decided here — the
-      // session's `standOnRow` holds the selection when the press landed
-      // inside it, because that press is most likely the start of a move.
-      // ⛔The old UI-R10 #12 guard that used to stand at this call site is
-      // not coming back: the question belongs where the selection lives, or
-      // the next surface to grow a press forgets to ask it.
-      select(frameIndex);
+  //
+  // 🗣️I-188: right-clicked or held, a cell opens the frame's press menu
+  // after the very pick a tap there makes ([select]).
+  return PressMenuRegion(
+    onMenu: (menuContext, held) {
+      final frameIndex = frameAt(held.at);
+      return inWindow(frameIndex) &&
+          (PressMenuScope.maybeOf(menuContext)?.frame(
+                menuContext,
+                held,
+                pick: () => select(frameIndex),
+              ) ??
+              false);
     },
-    // And when the press turned out to be a tap, the selection goes —
-    // 유저: 「클릭하고 떼면 뭐든 비우게」.
-    onSettledTap: onSettledPress == null ? null : (_) => onSettledPress(),
-    onShiftTap: onShiftPress,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {},
-      // R26 #37: two taps on DIFFERENT cells of the same block are two
-      // seeks, not a rename — the recognizer's 100px slop made them one
-      // double tap. The gate ride is the SHARED builder now, so the
-      // storyboard's strips and this row cannot answer differently again.
-      onDoubleTapDown: onActivateCell == null
-          ? null
-          : (details) => timelineCellDoubleTapActivation(
-              row: LayerRowAddress(pressedLayer()),
-              cells: cells,
-              onActivate: (frameIndex) {
-                select(frameIndex);
-                onActivateCell(pressedLayer(), frameIndex);
-              },
-            )(details),
-      onDoubleTap: onActivateCell == null ? null : () {},
-      child: RepaintBoundary(
-        // The main-axis size arrives from the row's frame-axis box, which
-        // wraps this WHOLE row now (the zoom round) rather than just the
-        // cells — so the grips, the range gesture layer and this strip all
-        // sit in the one constant-size window and a zoom step re-lays-out
-        // none of them.
-        //
-        // ⛔NO GROUND HERE (I-44). The row's underlay used to live here —
-        // the surface base and the active-row wash as two `ColoredBox`es
-        // (UI-R21 #2), and a chromeless row had to be taught to drop both
-        // (⑨ 「블록 뒤에 전체적으로 해당영역에 깔린 바탕색은 없애라니까?」).
-        // They were opaque, so they buried the grid under the row and every
-        // row then owed the grid a redraw (D43-2). The grid sheet paints the
-        // rows' grounds now, under all of them, and the row is its paper.
-        child: SizedBox.expand(
-          child: _RowCellsPicture(
-            keyPrefix: keyPrefix,
-            builtFor: layer,
-            geometry: geometry,
-            crossAxisExtent: crossAxisExtent,
-            axis: axis,
-            foregroundPainterFor: foregroundPainterFor,
-            soundsFor: soundsFor,
-            paperGripsFor: paperGripsFor,
-            exposureStateForLayer: exposureStateForLayer,
-            frameNameForLayer: frameNameForLayer,
-            celContent: celContent,
-            windowBucket: windowBucket,
-            nextPage: nextPage,
-            stepsUntilShown: stepsUntilShown,
-            coverageIdentity: coverageIdentity,
-            substrateGeneration: substrateGeneration,
-            blockPictures: blockPictures,
+    child: InstantTapRegion(
+      pressSeeksFor: AppInput.timelineCellPressSeeks,
+      // R26 #37: remember WHICH cell this press hit, whatever the device —
+      // the double-tap recognizer only reports the second tap's position.
+      onPressDown: (localPosition) => timelineCellDoubleTapRecord(
+        row: LayerRowAddress(pressedLayer()),
+        cells: cells,
+      )(localPosition),
+      onTap: (localPosition) {
+        final frameIndex = frameAt(localPosition);
+        if (!inWindow(frameIndex)) {
+          return;
+        }
+        // T10: the PICK. Whether it also clears is not decided here — the
+        // session's `standOnRow` holds the selection when the press landed
+        // inside it, because that press is most likely the start of a move.
+        // ⛔The old UI-R10 #12 guard that used to stand at this call site is
+        // not coming back: the question belongs where the selection lives, or
+        // the next surface to grow a press forgets to ask it.
+        select(frameIndex);
+      },
+      // And when the press turned out to be a tap, the selection goes —
+      // 유저: 「클릭하고 떼면 뭐든 비우게」.
+      onSettledTap: onSettledPress == null ? null : (_) => onSettledPress(),
+      onShiftTap: onShiftPress,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {},
+        // R26 #37: two taps on DIFFERENT cells of the same block are two
+        // seeks, not a rename — the recognizer's 100px slop made them one
+        // double tap. The gate ride is the SHARED builder now, so the
+        // storyboard's strips and this row cannot answer differently again.
+        onDoubleTapDown: onActivateCell == null
+            ? null
+            : (details) => timelineCellDoubleTapActivation(
+                row: LayerRowAddress(pressedLayer()),
+                cells: cells,
+                onActivate: (frameIndex) {
+                  select(frameIndex);
+                  onActivateCell(pressedLayer(), frameIndex);
+                },
+              )(details),
+        onDoubleTap: onActivateCell == null ? null : () {},
+        child: RepaintBoundary(
+          // The main-axis size arrives from the row's frame-axis box, which
+          // wraps this WHOLE row now (the zoom round) rather than just the
+          // cells — so the grips, the range gesture layer and this strip all
+          // sit in the one constant-size window and a zoom step re-lays-out
+          // none of them.
+          //
+          // ⛔NO GROUND HERE (I-44). The row's underlay used to live here —
+          // the surface base and the active-row wash as two `ColoredBox`es
+          // (UI-R21 #2), and a chromeless row had to be taught to drop both
+          // (⑨ 「블록 뒤에 전체적으로 해당영역에 깔린 바탕색은 없애라니까?」).
+          // They were opaque, so they buried the grid under the row and every
+          // row then owed the grid a redraw (D43-2). The grid sheet paints the
+          // rows' grounds now, under all of them, and the row is its paper.
+          child: SizedBox.expand(
+            child: _RowCellsPicture(
+              keyPrefix: keyPrefix,
+              builtFor: layer,
+              geometry: geometry,
+              crossAxisExtent: crossAxisExtent,
+              axis: axis,
+              foregroundPainterFor: foregroundPainterFor,
+              onBlocksFor: onBlocksFor,
+              soundsFor: soundsFor,
+              paperGripsFor: paperGripsFor,
+              exposureStateForLayer: exposureStateForLayer,
+              celForLayer: celForLayer,
+              celContent: celContent,
+              windowBucket: windowBucket,
+              nextPage: nextPage,
+              stepsUntilShown: stepsUntilShown,
+              coverageIdentity: coverageIdentity,
+              substrateGeneration: substrateGeneration,
+              blockPictures: blockPictures,
+            ),
           ),
         ),
       ),
@@ -2090,10 +2178,11 @@ class _RowCellsPicture extends StatelessWidget {
     required this.crossAxisExtent,
     required this.axis,
     required this.foregroundPainterFor,
+    required this.onBlocksFor,
     required this.soundsFor,
     required this.paperGripsFor,
     required this.exposureStateForLayer,
-    required this.frameNameForLayer,
+    required this.celForLayer,
     required this.celContent,
     required this.windowBucket,
     required this.nextPage,
@@ -2110,12 +2199,13 @@ class _RowCellsPicture extends StatelessWidget {
   final Axis axis;
   final CustomPainter? Function(BuildContext context, Layer shown)?
   foregroundPainterFor;
+  final Widget Function(BuildContext context, Layer shown)? onBlocksFor;
   final TimelineRowSounds? Function(BuildContext context, Layer shown)?
   soundsFor;
   final TimelineRowPaperGrips? Function(BuildContext context)? paperGripsFor;
   final TimelineCellExposureState Function(Layer layer, int frameIndex)
   exposureStateForLayer;
-  final String? Function(Layer layer, int frameIndex)? frameNameForLayer;
+  final CelForLayer? celForLayer;
   final TimelineCelContentSource? celContent;
   final ValueListenable<int>? windowBucket;
   final TimelineNextPage? Function()? nextPage;
@@ -2135,7 +2225,7 @@ class _RowCellsPicture extends StatelessWidget {
       geometry: geometry,
       crossAxisExtent: crossAxisExtent,
       exposureStateForLayer: exposureStateForLayer,
-      frameNameForLayer: frameNameForLayer,
+      celForLayer: celForLayer,
       celContent: celContent,
       coverageIdentity: world == null
           ? coverageIdentity
@@ -2188,6 +2278,12 @@ class _RowCellsPicture extends StatelessWidget {
           // absorbs a pointer, which is what the IgnorePointer around it
           // used to guarantee.
           foregroundPainter: foregroundPainterFor?.call(context, layer),
+          // Between the two: what lies on the blocks hides no length the
+          // block prints (I-186 — a marker on a block's last cell sat over
+          // its koma on the main PC, 12-05).
+          child: onBlocksFor == null
+              ? null
+              : SizedBox.expand(child: onBlocksFor!(context, layer)),
         ),
       ),
     );

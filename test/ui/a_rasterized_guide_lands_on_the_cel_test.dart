@@ -168,9 +168,8 @@ void main() {
                         frames: [
                           Frame(
                             id: cel,
-                            name: cel.value,
+                            name: cel.spelling,
                             duration: 1,
-                            strokes: const [],
                           ),
                         ],
                         timeline: {

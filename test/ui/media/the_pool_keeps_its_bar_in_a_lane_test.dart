@@ -8,6 +8,7 @@ import 'package:anicel/src/ui/media/media_pool_view.dart';
 import 'package:anicel/src/ui/theme/app_scroll_behavior.dart';
 import 'package:anicel/src/ui/widgets/app_scrollbar.dart';
 import 'package:anicel/src/ui/widgets/content_scrollbar.dart';
+import 'package:anicel/src/ui/widgets/overflow_scrollers.dart';
 
 /// 🗣️H62 (유저 2026-11-18): 「지금 미디어풀 스크롤바같은게 안뜨는데 버근가?
 /// 계속 떠있도록. 스크롤바가 필요한 상황인데도 안뜨고있음」 — the pool's
@@ -64,6 +65,41 @@ void main() {
       matching: find.byType(AppControllerScrollbar),
     ),
   );
+
+  /// The pool's own lane down its right edge — its body's floor's, of the
+  /// height the panel keeps (the-brush-preset-row-runs-over-on-a-portrait-
+  /// phone-Q1 「최소 크기가 있는 방향에만 레인」): the list's lane stands
+  /// beside it, the two the answer's cost said.
+  Rect poolLaneOf(WidgetTester tester) {
+    final listsBar = find
+        .descendant(
+          of: find.byType(ContentScrollbar),
+          matching: find.byType(AppControllerScrollbar),
+        )
+        .evaluate()
+        .toSet();
+    final own = find
+        .descendant(
+          of: find.byType(OverflowScrollers),
+          matching: find.byType(AppControllerScrollbar),
+        )
+        .evaluate()
+        .where(
+          (bar) =>
+              !listsBar.contains(bar) &&
+              (bar.widget as AppControllerScrollbar).axis == Axis.vertical,
+        )
+        .single;
+    final lane = tester.getRect(
+      find.byElementPredicate((element) => identical(element, own)),
+    );
+    expect(
+      lane.right,
+      tester.getRect(find.byType(MediaPoolPanel)).right,
+      reason: 'the pool\'s own lane at the panel\'s edge',
+    );
+    return lane;
+  }
 
   ScrollPosition acrossOf(WidgetTester tester) => tester
       .state<ScrollableState>(
@@ -139,7 +175,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     final lane = laneOf(tester);
-    expect(lane.right, 190);
+    expect(lane.right, poolLaneOf(tester).left);
     expect(lane.width, AppScrollbarLane.thin);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
@@ -175,8 +211,8 @@ void main() {
   // 190 and widened to 260, the names, the lines and the lane stood where
   // the old end had put them.
   testWidgets('🚨widened while scrolled to its end, the list stands where '
-      'its position came back to — the lane at the panel\'s edge, the last '
-      'column ending at it', (tester) async {
+      'its position came back to — the lane beside the pool\'s own, the '
+      'last column ending at it', (tester) async {
     await pump(tester, view: const MediaPoolView(), width: 190);
     double nameLeft() => tester.getRect(find.text('foot.wav')).left;
     final unscrolledName = nameLeft();
@@ -193,7 +229,7 @@ void main() {
       reason: 'the premise: the position came back to a nearer end',
     );
     final lane = laneOf(tester);
-    expect(lane.right, moreOrLessEquals(260));
+    expect(lane.right, moreOrLessEquals(poolLaneOf(tester).left));
     expect(headColumnsOf(tester).right, moreOrLessEquals(lane.left));
     expect(
       nameLeft(),

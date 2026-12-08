@@ -88,6 +88,17 @@ void main() {
   /// engine's picture of a stamp carried through a placement, which lands
   /// without its bytes ever coming to the CPU. What only counts or names it
   /// must not be what reads them.
+  /// 🔬Card whole-canvas-pixel-verbs-are-slow-on-a-5000-canvas (2026-12-04):
+  /// a 5000² copy copied the 100 MB it had just read back, and held both.
+  test('a stamp keeps the very bytes it is handed — no second copy of '
+      'the picture', () {
+    final bytes = Uint8List(3 * 2 * 4)..[0] = 9;
+
+    final image = BrushStampImage(id: 'kept', width: 3, height: 2, rgba: bytes);
+
+    expect(identical(image.rgba, bytes), isTrue);
+  });
+
   group('BrushStampImage.read', () {
     ({BrushStampImage stamp, int Function() reads}) held({
       int width = 3,

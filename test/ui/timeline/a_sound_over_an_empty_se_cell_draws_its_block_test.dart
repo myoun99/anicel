@@ -60,7 +60,6 @@ void main() {
                   Frame(
                     id: const FrameId('se-f1'),
                     duration: 1,
-                    strokes: const [],
                   ),
                 ],
                 timeline: {

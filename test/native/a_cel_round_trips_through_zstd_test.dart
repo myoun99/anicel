@@ -1,8 +1,10 @@
 @TestOn('vm')
 library;
 
+import 'dart:ffi';
 import 'dart:typed_data';
 
+import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/native/qa_cel_compressor.dart';
 
@@ -23,13 +25,26 @@ void main() {
     return bytes;
   }
 
+  /// What [frame] holds, copied out of the block taken and that given back.
+  Uint8List? back(Uint8List frame) {
+    final taken = QaCelCompressor.takeFrame(frame);
+    if (taken == null) {
+      return null;
+    }
+    try {
+      return Uint8List.fromList(taken.block.asTypedList(taken.length));
+    } finally {
+      malloc.free(taken.block);
+    }
+  }
+
   test('compress then decompress is the identity', () {
     for (final seed in [1, 37, 91]) {
       final bytes = patterned(64 * 64 * 4, seed);
       final frame = QaCelCompressor.compress(bytes);
       expect(frame, isNotNull, reason: '$_compressor wrote no frame');
       expect(frame!.length, lessThan(bytes.length));
-      expect(QaCelCompressor.readFrame(frame, Uint8List.fromList), bytes);
+      expect(back(frame), bytes);
     }
   });
 
@@ -39,19 +54,14 @@ void main() {
     final bytes = patterned(4097, 5);
     bytes[4096] = 0xAB;
     final frame = QaCelCompressor.compress(bytes)!;
-    final back = QaCelCompressor.readFrame(frame, Uint8List.fromList)!;
-    expect(back.length, 4097);
-    expect(back[4096], 0xAB);
+    final taken = back(frame)!;
+    expect(taken.length, 4097);
+    expect(taken[4096], 0xAB);
   });
 
   test('a frame that is not zstd decompresses to null, not to bytes', () {
     for (final notZstd in [patterned(64, 3), Uint8List(0)]) {
-      var read = false;
-      expect(
-        QaCelCompressor.readFrame(notZstd, (_) => read = true),
-        isNull,
-      );
-      expect(read, isFalse, reason: 'no bytes to hand a reader');
+      expect(QaCelCompressor.takeFrame(notZstd), isNull);
     }
     expect(QaCelCompressor.compress(Uint8List(0)), isNull);
   });

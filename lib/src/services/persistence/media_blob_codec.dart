@@ -105,6 +105,7 @@ import 'dart:math' show Random;
 import 'dart:typed_data';
 
 import '../../native/qa_cel_compressor.dart';
+import '../audio/wav16_header.dart';
 
 /// Uncompressed bytes per block, for entries written from now on.
 ///
@@ -183,8 +184,19 @@ const double mediaCompressionWorthIt = 0.95;
 /// u32  blockBytes   uncompressed bytes per block
 /// u64  totalLength  uncompressed length of the whole file
 /// u32  blockCount
-/// u32  ×blockCount  compressed length of each block, in order
+/// u32  ×blockCount  each block, in order: its compressed length in the
+///                   low 24 bits, its filter in the high 8
 /// ```
+///
+/// A block's filter is 0 for a block as it is, else what the engine
+/// predicted it by before zstd (`compress::pcm16` — [blockFilter]).
+/// 🗣️keep-every-save-light-and-every-file-small (유저 2026-12-03, Q2:
+/// 「저장속도보단 저장크기가 우선이야」): 🔬a real project's conform took
+/// 27.3 MiB of its 30.4 MiB of PCM as zstd took it; predicted, its blocks
+/// are a third smaller (the engine's `pcm16` has the table). ⛔The high
+/// byte was free, not taken: no block came near 16 MiB compressed (512 KiB
+/// blocks, 4 MiB before), so every entry written before reads as filter 0
+/// — the user's carried media among them, which cannot be rebuilt.
 ///
 /// 🚨[blockCount] sits at a FIXED offset so a reader can learn the header's
 /// own length from a [prefixLength] prefix and then read exactly the rest.
@@ -205,16 +217,28 @@ class MediaBlobHeader {
     required this.blockBytes,
     required this.totalLength,
     required this.blockLengths,
+    this.blockFilter = 0,
   });
 
   /// Bytes to read before [headerLengthOf] can say how long the header is.
   static const int prefixLength = 16;
 
+  /// One past the longest a block's compressed length can be — the bits
+  /// above it are its filter's.
+  static const int blockLengthBound = 1 << 24;
+
   final int blockBytes;
   final int totalLength;
 
-  /// Compressed length of each block, in order.
+  /// Compressed length of each block, in order — each under
+  /// [blockLengthBound].
   final List<int> blockLengths;
+
+  /// What every block was predicted by before zstd, as the engine names it
+  /// (`QaCelCompressor.pcm16FilterOf`), or 0 for blocks as they are. One
+  /// for the whole entry: the index names it beside each block, which the
+  /// reader asks block by block.
+  final int blockFilter;
 
   int get blockCount => blockLengths.length;
 
@@ -229,10 +253,36 @@ class MediaBlobHeader {
     view.setUint64(4, totalLength, Endian.little);
     view.setUint32(12, blockCount, Endian.little);
     for (var i = 0; i < blockCount; i += 1) {
-      view.setUint32(prefixLength + 4 * i, blockLengths[i], Endian.little);
+      assert(blockLengths[i] < blockLengthBound, 'a block past the bound');
+      view.setUint32(
+        prefixLength + 4 * i,
+        blockLengths[i] | blockFilter << 24,
+        Endian.little,
+      );
     }
     return bytes;
   }
+}
+
+/// How [writeMediaBlob] cuts a file into blocks and presses each.
+class MediaFraming {
+  const MediaFraming({
+    this.blockBytes = mediaBlockBytes,
+    this.pcm16Channels = 0,
+  });
+
+  /// Uncompressed bytes a block ([MediaBlobHeader.blockBytes]).
+  final int blockBytes;
+
+  /// The file is 16-bit PCM of this many channels, as its caller knows — a
+  /// conform — whose blocks the engine predicts before zstd
+  /// ([MediaBlobHeader.blockFilter]). 0 where the caller does not say: the
+  /// writer then reads a WAV's own header in the first block
+  /// (`wav16SamplesIn`) and presses its samples the same way — the user's
+  /// dialogue and guide tracks are the longest PCM a project carries.
+  /// ↩️Until then (keep-every-save-light, 2026-12-03) the user's media were
+  /// never told it, for not knowing where a WAV's samples begin.
+  final int pcm16Channels;
 }
 
 /// Writes the entry for [length] bytes at [basePath] — framed when framing
@@ -280,11 +330,13 @@ class MediaBlobHeader {
 /// archive writer already streams through — so a caller holding an open
 /// handle passes it straight in rather than reopening once a block.
 /// ⚠️Each read goes from the file's first byte on ([mediaBlobReadsAtMost]).
+///
+/// [framing] is how the blocks are cut and pressed ([MediaFraming]).
 ({String path, bool framed}) writeMediaBlob({
   required String basePath,
   required int length,
   required int Function(Uint8List buffer, int position, int size) readInto,
-  int blockBytes = mediaBlockBytes,
+  MediaFraming framing = const MediaFraming(),
 }) {
   // ⛔Written to a neighbour and renamed, and here that is not only about
   // torn files: framedness is not known until the last block, so the bytes
@@ -294,11 +346,11 @@ class MediaBlobHeader {
   final out = part.openSync(mode: FileMode.write);
   bool framed;
   try {
-    framed = _writeFramedBlocks(out, length, readInto, blockBytes);
+    framed = _writeFramedBlocks(out, length, readInto, framing);
     if (!framed) {
       out.setPositionSync(0);
       out.truncateSync(0);
-      _writeVerbatim(out, length, readInto, blockBytes);
+      _writeVerbatim(out, length, readInto, framing.blockBytes);
     }
   } finally {
     out.closeSync();
@@ -388,11 +440,12 @@ bool _writeFramedBlocks(
   RandomAccessFile out,
   int length,
   int Function(Uint8List, int, int) readInto,
-  int blockBytes,
+  MediaFraming framing,
 ) {
   if (length <= 0) {
     return false;
   }
+  final MediaFraming(:blockBytes, :pcm16Channels) = framing;
   final blockCount = (length + blockBytes - 1) ~/ blockBytes;
   final headerLength = MediaBlobHeader.prefixLength + 4 * blockCount;
   // 🚨The INDEX is spent before a byte is compressed, so it comes out of
@@ -405,16 +458,19 @@ bool _writeFramedBlocks(
   out.setPositionSync(headerLength);
   final buffer = Uint8List(blockBytes);
   final blockLengths = <int>[];
+  _Press? press;
   var at = 0;
   while (at < length) {
     final want = length - at < blockBytes ? length - at : blockBytes;
     if (_fill(buffer, at, want, readInto) != want) {
       return false; // The source ran short — verbatim says what is there.
     }
-    final block = QaCelCompressor.compress(
-      Uint8List.sublistView(buffer, 0, want),
+    final view = Uint8List.sublistView(buffer, 0, want);
+    press ??= _Press(
+      pcm16Channels > 0 ? pcm16Channels : _wavPcm16Channels(view),
     );
-    if (block == null) {
+    final block = press.of(view);
+    if (block == null || block.length >= MediaBlobHeader.blockLengthBound) {
       return false;
     }
     allowance -= block.length;
@@ -431,9 +487,36 @@ bool _writeFramedBlocks(
       blockBytes: blockBytes,
       totalLength: length,
       blockLengths: blockLengths,
+      blockFilter: press?.filter ?? 0,
     ).toBytes(),
   );
   return true;
+}
+
+/// How every block of one entry is pressed: as it is, or as 16-bit PCM of
+/// [channels] channels, which its index names by [filter].
+class _Press {
+  _Press(this.channels)
+    : filter = channels > 0 ? QaCelCompressor.pcm16FilterOf(channels) : 0;
+
+  final int channels;
+  final int filter;
+
+  Uint8List? of(Uint8List block) => filter == 0
+      ? QaCelCompressor.compress(block)
+      : QaCelCompressor.compressPcm16(block, channels);
+}
+
+/// The channels of the 16-bit PCM a WAV's first block says it holds, or 0.
+///
+/// ⚠️0 too where its samples begin off a frame: the engine counts channels
+/// from each block's first byte, and would guess each sample from another
+/// channel's — no sample lost, no byte saved.
+int _wavPcm16Channels(Uint8List head) {
+  final wav = wav16SamplesIn(head);
+  return wav == null || wav.samplesAt % (2 * wav.channels) != 0
+      ? 0
+      : wav.channels;
 }
 
 /// The verbatim road, in the same block-sized bites. What this writes IS

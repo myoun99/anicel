@@ -20,6 +20,9 @@ import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timeline_repeat.dart'
+    show rederiveRunBehaviors;
+import 'package:anicel/src/models/timeline_run_behavior.dart';
 
 /// What stands on a sheet's cell from [frame] on: a cel number, the
 /// in-between mark (`''` — the ● the action column writes where an
@@ -68,6 +71,29 @@ CutSheet readCutSheet(File file) {
     cells: tracksOf(_cellField),
   );
 }
+
+/// [sheet]'s CELL block as the cel rows are laid by it: a cel whose ACTION
+/// track writes numbers alone — no in-between mark, no primed number —
+/// leaves the inbetweener nothing to number, and its CELL column writes
+/// what its ACTION column does. 🗣️유저 2026-12-03 (cut 56 — its TDTS
+/// numbers the CELL A 1 to 6): 「A셀 시트에 중간나누기 없이 번호로만
+/// 되있으면 셀란도 똑같은게 기본이야. 중간나누기마크에 번호를 넣는게
+/// 동화인거니까. 그래서 셀란도 1 2 3 1 2 3 이렇게 되도록」. A primed number
+/// is another drawing, which the CELL column numbers on: 「원화에서는 1'나
+/// 1a같은걸 허용해서 그렇게 두지만, 동화에서는 번호만 허용이라 그걸 번호로
+/// 바꾸거든. 그래서 1 1' 1 는 1 2 1 이 되는게 맞아」 (cut 30).
+///
+/// Only the laying reads it: which row is the cel's and which its key's is
+/// told by the CELL block the file was made by ([agreement]).
+Map<String, List<SheetEntry>> cellsAsWritten(CutSheet sheet) => {
+  ...sheet.cells,
+  for (final MapEntry(key: cel, value: track) in sheet.action.entries)
+    if (sheet.cells.containsKey(cel) && _numbersOnly(track)) cel: track,
+};
+
+bool _numbersOnly(List<SheetEntry> track) => track.every(
+  (entry) => entry.cel == null || int.tryParse(entry.cel!) != null,
+);
 
 /// A TDTS cell as a [SheetEntry]; null for a line that continues the one
 /// above (`SYMBOL_HYPHEN`).
@@ -153,6 +179,52 @@ Layer layBy(
     held = entry.frame;
   }
   return layer.copyWith(timeline: laid);
+}
+
+/// How many of [track]'s first entries the rest repeats — each cycle the
+/// same cels for as long — at least twice; null where it does not, or
+/// where an empty cell breaks it.
+int? cycleOf(List<SheetEntry> track) {
+  if (track.any((entry) => entry.cel == null)) return null;
+  for (var count = 1; count * 2 <= track.length; count++) {
+    final period = track[count].frame - track.first.frame;
+    var repeats = true;
+    for (var i = count; i < track.length && repeats; i++) {
+      repeats =
+          track[i].cel == track[i - count].cel &&
+          track[i].frame - track[i - count].frame == period;
+    }
+    if (repeats) return count;
+  }
+  return null;
+}
+
+/// [laid] — a row laid by [track] ([layBy]) — as one cycle of it, its last
+/// block repeating the run to [duration]: the app's own repeat, as a
+/// person keys a cycle. 🗣️유저 2026-12-03 (cut 56's A, 1 2 3 again and
+/// again): 「1 2 3 리피트인데 우리식대로해. 블록. 1 2 3 두고 3을 리피트로하면
+/// 똑같은 결과니까」. [laid] where [track] repeats nothing.
+Layer repeating(Layer laid, List<SheetEntry> track, int duration) {
+  final count = cycleOf(track);
+  if (count == null) return laid;
+  final last = track[count - 1].frame;
+  return rederiveRunBehaviors(
+    laid.copyWith(
+      timeline: {
+        for (final MapEntry(key: start, value: block)
+            in laid.timeline.entries)
+          if (start <= last)
+            start: start == last
+                ? block.copyWith(
+                    endEdge: const TimelineRunEdgeMark(
+                      mode: TimelineRunEdgeMode.repeat,
+                    ),
+                  )
+                : block,
+      },
+    ),
+    drawnFrameCount: duration,
+  );
 }
 
 /// Where [layer]'s numbers first stand — what the cel's other rows are

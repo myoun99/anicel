@@ -52,7 +52,6 @@ void main() {
         Frame(
           id: FrameId('$id-$i'),
           duration: 1,
-          strokes: const [],
           // 🚨THE FRAMES HOLD NOTHING TO LAY, AN S ROW'S BLOCKS NO WRITING:
           // the run plays in the test's own time. A frame with something on
           // it is laid by the engine in time of its own, which a test's

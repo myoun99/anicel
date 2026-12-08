@@ -59,7 +59,7 @@ Layer _conte(String cut, Map<int, int> panels) => Layer(
   kind: LayerKind.storyboard,
   frames: [
     for (final start in panels.keys)
-      Frame(id: FrameId('$cut-$start'), duration: 1, strokes: const []),
+      Frame(id: FrameId('$cut-$start'), duration: 1),
   ],
   timeline: {
     for (final entry in panels.entries)
@@ -83,7 +83,7 @@ Layer _rider(
   attachedMode: mode,
   frames: [
     for (final start in blocks.keys)
-      Frame(id: FrameId('$cut-over-$start'), duration: 1, strokes: const []),
+      Frame(id: FrameId('$cut-over-$start'), duration: 1),
   ],
   timeline: {
     for (final entry in blocks.entries)

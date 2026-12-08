@@ -57,6 +57,10 @@ void main() {
   BitmapSurface neverReadAgain() =>
       fail('a shell whose slots stand reads nothing again');
 
+  /// A shell's keeper that minds no loss ([EngineTileLedger.shellOf]'s
+  /// `lost`).
+  void unheard() {}
+
   /// Fills the page [ledger] stores on and stores one tile more: the two
   /// slots stored longest ago go — of a ledger of one page that lets go
   /// two at a time (`byteBudget: 0, roomBatch: 2`) and has stored two.
@@ -78,6 +82,7 @@ void main() {
     final shell = ledger.shellOf(
       aCelOf({left: tile}),
       readAgain: neverReadAgain,
+      lost: unheard,
     )!;
     final kept = shell.tiles[left]!;
 
@@ -110,6 +115,7 @@ void main() {
     final shell = ledger.shellOf(
       aCelOf({left: tile}),
       readAgain: neverReadAgain,
+      lost: unheard,
     )!;
 
     expect(shell.tiles[left]!.pixels, tile.pixels);
@@ -129,6 +135,7 @@ void main() {
       ledger.shellOf(
         aCelOf({left: colour, right: unasked}),
         readAgain: neverReadAgain,
+        lost: unheard,
       ),
       isNull,
     );
@@ -138,6 +145,7 @@ void main() {
     final shell = ledger.shellOf(
       aCelOf({left: colour, right: asked}),
       readAgain: neverReadAgain,
+      lost: unheard,
     )!;
     expect(shell.tiles[left], same(colour));
     expect(shell.tiles[right], isNot(same(asked)));
@@ -149,6 +157,7 @@ void main() {
         ledger.shellOf(
           aCelOf({left: unasked, right: another}),
           readAgain: neverReadAgain,
+          lost: unheard,
         )!,
       ),
       isTrue,
@@ -163,10 +172,11 @@ void main() {
     final shell = ledger.shellOf(
       aCelOf({left: tile}),
       readAgain: neverReadAgain,
+      lost: unheard,
     )!;
 
     expect(
-      ledger.shellOf(shell, readAgain: neverReadAgain),
+      ledger.shellOf(shell, readAgain: neverReadAgain, lost: unheard),
       same(shell),
     );
   });
@@ -191,6 +201,7 @@ void main() {
         readsAgain += 1;
         return cel;
       },
+      lost: unheard,
     )!;
     // The rest of its page, so the next cel finds the pool full.
     final slots = ledger.pool.bytes ~/ gpuTileBytes;
@@ -224,6 +235,7 @@ void main() {
     final shell = ledger.shellOf(
       aCelOf({left: first, right: second}),
       readAgain: () => aCelOf({right: second}),
+      lost: unheard,
     )!;
     theTwoOldestSlotsGo(ledger);
     expect(ledger.slotOf(shell.tiles[left]!), isNull, reason: '⛔premise');
@@ -298,6 +310,7 @@ void main() {
     final shell = kept.shellOf(
       aCelOf({left: tile}),
       readAgain: neverReadAgain,
+      lost: unheard,
     )!;
 
     expect(EngineTileLedger(appGpuEngine).isWhole(shell), isFalse);
@@ -322,7 +335,11 @@ void main() {
     ledger.held((hold) => hold.slotsOf(a, [tile]));
     await appGpuEngine.done();
     final kept = ledger
-        .shellOf(aCelOf({left: tile}), readAgain: neverReadAgain)!
+        .shellOf(
+          aCelOf({left: tile}),
+          readAgain: neverReadAgain,
+          lost: unheard,
+        )!
         .tiles[left]!;
     final came = BitmapTile.timesBytesCameHere;
     final reads = ledger.debugTileReads;
@@ -344,7 +361,11 @@ void main() {
     final under = aTileMarked(1);
     ledger.held((hold) => hold.slotsOf(a, [under]));
     final kept = ledger
-        .shellOf(aCelOf({left: under}), readAgain: neverReadAgain)!
+        .shellOf(
+          aCelOf({left: under}),
+          readAgain: neverReadAgain,
+          lost: unheard,
+        )!
         .tiles[left]!;
     final alone = ledger.debugOnEngine(aTileMarked(2));
     final here = aTileMarked(3);
@@ -378,7 +399,9 @@ void main() {
     final second = aTileMarked(2);
     ledger.held((hold) => hold.slotsOf(a, [first, second]));
     final cel = aCelOf({left: first, right: second});
-    final kept = ledger.shellOf(cel, readAgain: () => cel)!.tiles[left]!;
+    final kept = ledger
+        .shellOf(cel, readAgain: () => cel, lost: unheard)!
+        .tiles[left]!;
     theTwoOldestSlotsGo(ledger);
     expect(ledger.slotOf(kept), isNull, reason: '⛔premise');
     final asked = <int>[];
@@ -416,6 +439,7 @@ void main() {
       cel,
       readAgain: () =>
           keepsItsBytes ? cel : fail('its slot stands: nothing read again'),
+      lost: unheard,
     )!;
     theTwoOldestSlotsGo(ledger);
     final kept = shell.tiles[left]!;
@@ -423,7 +447,7 @@ void main() {
     await appGpuEngine.done();
     final came = BitmapTile.timesBytesCameHere;
 
-    appGpuEngine.debugStandStill(const Duration(milliseconds: 300));
+    final stand = appGpuEngine.debugStandHold();
     ledger.held((hold) => hold.slotsOf(a, [kept]));
     // Blocks handed back go to the next tiles made.
     final churned = [
@@ -440,6 +464,7 @@ void main() {
     expect(kept.hasItsBytesHere, isFalse);
     expect(kept.ownBytes, 0);
     expect(BitmapTile.timesBytesCameHere, came, reason: 'no weight moved');
+    expect(stand.letGo(), isTrue, reason: '⛔premise: its copy stood behind');
     await appGpuEngine.done();
     keepsItsBytes = false;
     expect(kept.pixels, first.pixels, reason: 'its slot holds its bytes');
@@ -461,6 +486,7 @@ void main() {
     final shell = ledger.shellOf(
       aCelOf({left: first, right: second}),
       readAgain: neverReadAgain,
+      lost: unheard,
     )!;
     final kept = shell.tiles[left]!;
     final slot = ledger.slotOf(kept);
@@ -495,7 +521,11 @@ void main() {
 
       expect(ledger.slotCount, count + 2);
       await appGpuEngine.done();
-      final shell = ledger.shellOf(cel, readAgain: neverReadAgain)!;
+      final shell = ledger.shellOf(
+        cel,
+        readAgain: neverReadAgain,
+        lost: unheard,
+      )!;
       expect(shell.keptTileBytes, 0);
       expect(ledger.isWhole(shell), isTrue);
       expect(shell.tiles[left]!.pixels, first.pixels);
@@ -533,6 +563,7 @@ void main() {
       final shell = ledger.shellOf(
         aCelOf({left: first, right: second}),
         readAgain: neverReadAgain,
+        lost: unheard,
       )!;
       theTwoOldestSlotsGo(ledger);
       expect(ledger.isWhole(shell), isFalse, reason: '⛔premise');
@@ -615,6 +646,7 @@ void main() {
       final shell = ledger.shellOf(
         aCelOf({left: alone}),
         readAgain: neverReadAgain,
+        lost: unheard,
       )!;
 
       expect(shell.tiles[left], same(alone));
@@ -653,6 +685,7 @@ void main() {
           readsAgain += 1;
           return cel;
         },
+        lost: unheard,
       )!;
 
       theTwoOldestSlotsGo(ledger);
@@ -664,12 +697,39 @@ void main() {
       expect(readsAgain, 1);
     });
 
+    // Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
+    // (관제 2026-12-03, B).
+    test('🚨and whoever keeps its shell is told so, as of any shell', () {
+      final ledger = EngineTileLedger(
+        appGpuEngine,
+        byteBudget: 0,
+        roomBatch: 2,
+      );
+      final [first] = landedOn(ledger, [null], 1);
+      final [second] = landedOn(ledger, [null], 2);
+      var told = 0;
+      ledger.shellOf(
+        aCelOf({left: first, right: second}),
+        readAgain: neverReadAgain,
+        lost: () => told += 1,
+      );
+      expect(told, 0, reason: '⛔premise: made a shell in place');
+
+      theTwoOldestSlotsGo(ledger);
+
+      expect(told, 1);
+    });
+
     test('🚨a rest copies it here no more — what its cel keeps holds its '
         'bytes', () async {
       final ledger = EngineTileLedger(appGpuEngine);
       final shelled = ledger.debugOnEngine(aTileMarked(1));
       final notShelled = ledger.debugOnEngine(aTileMarked(2));
-      ledger.shellOf(aCelOf({left: shelled}), readAgain: neverReadAgain);
+      ledger.shellOf(
+        aCelOf({left: shelled}),
+        readAgain: neverReadAgain,
+        lost: unheard,
+      );
 
       while (await ledger.copyHereABatch()) {}
 
@@ -739,6 +799,64 @@ void main() {
       expect(ledger.slotOf(tile), isNull, reason: '⛔premise: its slot went');
 
       expect(tile.pixels, everyElement(5));
+    });
+  });
+
+  // Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
+  // (관제 2026-12-03, B): a shell kept for the next look goes as the engine
+  // first lets go of a slot of it, not where it is asked for next.
+  group('🚨whoever keeps a shell is told as the engine lets go of its '
+      'slots —', () {
+    test('once, as the first goes — and not as its slots move to it', () {
+      final ledger = EngineTileLedger(
+        appGpuEngine,
+        byteBudget: 0,
+        roomBatch: 2,
+      );
+      final first = aTileOfItsOwn();
+      final second = aTileOfItsOwn();
+      ledger.held((hold) => hold.slotsOf(a, [first, second]));
+      var told = 0;
+      final shell = ledger.shellOf(
+        aCelOf({left: first, right: second}),
+        readAgain: neverReadAgain,
+        lost: () => told += 1,
+      )!;
+      expect(told, 0, reason: 'moved to it: no slot let go');
+
+      theTwoOldestSlotsGo(ledger);
+
+      expect(ledger.isWhole(shell), isFalse, reason: '⛔premise');
+      expect(told, 1);
+    });
+
+    test('of a shell made a shell again, the keeper that made it so — the '
+        'one before is told nothing', () {
+      final ledger = EngineTileLedger(
+        appGpuEngine,
+        byteBudget: 0,
+        roomBatch: 2,
+      );
+      final first = aTileOfItsOwn();
+      final second = aTileOfItsOwn();
+      ledger.held((hold) => hold.slotsOf(a, [first, second]));
+      var before = 0;
+      var now = 0;
+      final shell = ledger.shellOf(
+        aCelOf({left: first, right: second}),
+        readAgain: neverReadAgain,
+        lost: () => before += 1,
+      )!;
+      expect(
+        ledger.shellOf(shell, readAgain: neverReadAgain, lost: () => now += 1),
+        same(shell),
+        reason: '⛔premise: a shell already',
+      );
+
+      theTwoOldestSlotsGo(ledger);
+
+      expect(now, 1);
+      expect(before, 0);
     });
   });
 }

@@ -3,6 +3,7 @@ import '../models/brush_frame_key.dart';
 import '../models/canvas_size.dart';
 import '../models/cel_bank_lanes.dart';
 import '../models/cut.dart';
+import '../models/cut_position.dart';
 import '../models/track_id.dart';
 import '../models/cut_id.dart';
 import '../models/frame_id.dart';
@@ -18,63 +19,11 @@ import '../models/track_row_twirls.dart';
 /// hierarchy, shared by the edit commands and coordinator that previously each
 /// carried a private copy of the same track/cut walk.
 
-/// Where a cut lives: the track holding it and its INDEX in that track.
-///
-/// Everything else a caller asks about a cut's place is a projection of
-/// those two — the track id, the cut itself, how many cuts the track has.
-/// Reorder needs the index, delete needs the index and the neighbour,
-/// every other caller needs the track or the cut, and they are all one
-/// find.
-class CutPosition {
-  const CutPosition({required this.track, required this.cutIndex});
-
-  final Track track;
-  final int cutIndex;
-
-  TrackId get trackId => track.id;
-  Cut get cut => track.cuts[cutIndex];
-  CutId get cutId => cut.id;
-  int get cutCount => track.cuts.length;
-}
-
-/// Where the cut with [cutId] lives, or null when no track holds it.
-///
-/// THE ONE WALK. The cut, its track and its index are three projections of
-/// the same find, not three finds: a caller that needs several takes them
-/// from one answer.
-///
-/// 🔬Walked once a project, and read off what it found from then on
-/// ([_cutPositions]): a project is never changed, only made anew — its
-/// timelines, their tracks and their cuts are frozen lists — so what one
-/// walk found of it stays true for as long as it lives. ↩️Each ask walked
-/// every cut: a run of the storyboard over the Surface's 1500-cut test file
-/// asked it per row of every picture it weighed, and 10 s of play took
-/// 231 s, the UI thread on it all the while (card conte-view-playback-costs-
-/// three-times-the-cpu-on-a-1500-cut-file, 2026-12-03).
-CutPosition? cutPositionOf(Project project, CutId cutId) =>
-    (_cutPositions[project] ??= _cutPositionsIn(project))[cutId];
-
-/// [cutPositionOf]'s walk of each project instance, held weakly — it goes
-/// when the project does.
-final Expando<Map<CutId, CutPosition>> _cutPositions = Expando(
-  'cut positions',
-);
-
-/// Every cut of [project] where the walk meets it first: the first
-/// timeline's track, the first index — a cut id the project holds twice is
-/// found where it was found before.
-Map<CutId, CutPosition> _cutPositionsIn(Project project) {
-  final positions = <CutId, CutPosition>{};
-  for (final track in project.tracksOfEveryTimeline) {
-    for (var cutIndex = 0; cutIndex < track.cuts.length; cutIndex += 1) {
-      positions.putIfAbsent(
-        track.cuts[cutIndex].id,
-        () => CutPosition(track: track, cutIndex: cutIndex),
-      );
-    }
-  }
-  return positions;
-}
+/// ⚠️[cutPositionOf] moved among the models (`cut_position.dart`) so that
+/// the のりしろ a cut owes could find its cut by the one walk too — a model
+/// cannot import this file. Re-exported here because this is where the
+/// lookups are looked up.
+export '../models/cut_position.dart' show CutPosition, cutPositionOf;
 
 /// The key the brush stores keep [cut]'s cel [frameId] on row [layerId]
 /// under, in [project]: on the track holding the cut — the first track for
@@ -82,12 +31,21 @@ Map<CutId, CutPosition> _cutPositionsIn(Project project) {
 ///
 /// A project as it WILL stand keys a cut not made yet where it will be
 /// made: the conte's next cut is drawn into before it exists (H44).
+///
+/// ONE KEY A CEL, for as long as the project lives ([_celKeys]): a project
+/// is never changed, only made anew, so what it keys a cel by stays true
+/// for as long as it does — the law [cutPositionOf] keeps its walk by.
+/// 🔬A key was made at every ask, and every frame a run signs asks one of
+/// each cel it stacks: over ten seconds of conte play on the Surface's
+/// 1500-cut test file 278,427 keys — 13.4 of the 61.9 MB the UI isolate's
+/// live heap grew by, held by the readings kept of 13,396 frames (12-03,
+/// card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
 BrushFrameKey brushFrameKeyIn(
   Project project,
   Cut cut,
   LayerId layerId,
   FrameId frameId,
-) => BrushFrameKey(
+) => (_celKeys[project] ??= {})[(cut.id, layerId, frameId)] ??= BrushFrameKey(
   projectId: project.id,
   trackId:
       cutPositionOf(project, cut.id)?.trackId ??
@@ -96,6 +54,11 @@ BrushFrameKey brushFrameKeyIn(
   layerId: layerId,
   frameId: frameId,
 );
+
+/// [brushFrameKeyIn]'s keys of each project instance, held weakly — they
+/// go when the project does.
+final Expando<Map<(CutId, LayerId, FrameId), BrushFrameKey>> _celKeys =
+    Expando('cel keys');
 
 /// [cutPositionOf], throwing a [StateError] when no cut matches.
 CutPosition requireCutPosition(Project project, CutId cutId) =>
@@ -114,11 +77,8 @@ Layer requireLayer(
   required CutId cutId,
   required LayerId layerId,
 }) {
-  final cut = requireCut(project, cutId);
-  for (final layer in cut.layers) {
-    if (layer.id == layerId) {
-      return layer;
-    }
+  if (requireCut(project, cutId).layers.byId(layerId) case final layer?) {
+    return layer;
   }
 
   throw StateError('Layer not found in cut $cutId: $layerId');

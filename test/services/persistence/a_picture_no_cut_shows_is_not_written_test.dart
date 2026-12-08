@@ -5,6 +5,8 @@ import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/services/brush_frame_store.dart' show CelRead;
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart'
     show parseAnicelZipLayoutFile;
@@ -281,5 +283,97 @@ void main() {
     expect(store.filesReadFrom, {path});
     s.undo();
     expect(pictureOf(s, copy), picture);
+  });
+
+  /// 🗣️-Q3 (유저 2026-12-03, 「행 · 그림도 같은 법으로」 — 「지우고
+  /// 저장한건 사라져야 정상임. 살릴 이유가없음」): a picture its row lets go
+  /// of, and a deleted row's, as a deleted cut's.
+  group('a row', () {
+    /// The row of [cel]'s cut that [cel] names — null where it is gone.
+    Layer? rowOf(EditorSessionManager s, BrushFrameKey cel) =>
+        cutNamed(s, cel.cutId).layers.byId(cel.layerId);
+
+    /// [s]'s one drawing, its row the active one.
+    BrushFrameKey theDrawing(EditorSessionManager s) {
+      final cel = celOf(s, cutsOf(s).single);
+      s.selectLayer(cel.layerId);
+      return cel;
+    }
+
+    /// [cel] gone at the open after [s]'s next save, and out of the file at
+    /// that open's first save.
+    Future<void> expectGoneAtTheNextOpen(
+      EditorSessionManager s,
+      BrushFrameKey cel,
+    ) async {
+      await save(s);
+      final reopened = await openedSession(path);
+      sessions.add(reopened);
+      expect(
+        reopened.renderCaches.brushFrameStore.fileCelKeys,
+        isNot(contains(cel)),
+        reason: 'the open lets go of what no row lists',
+      );
+      await save(reopened);
+      expect(celsInTheFile(), isNot(contains(anicelCelEntryName(cel))));
+    }
+
+    test('🎯a picture its row let go of — its last block deleted — stays in '
+        'the file through the session\'s saves, an undo after them shows '
+        'it, and it goes at the next open', () async {
+      final s = await aSavedDrawing();
+      final cel = theDrawing(s);
+      final picture = pictureOf(s, cel);
+      s.cells.deleteCellAtCurrentFrame();
+      expect(
+        [for (final Frame(:id) in rowOf(s, cel)!.frames) id],
+        isNot(contains(cel.frameId)),
+        reason: '⛔premise: the row lists it no more (F-136)',
+      );
+
+      await save(s);
+
+      expect(celsInTheFile(), contains(anicelCelEntryName(cel)));
+      s.undo();
+      expect(pictureOf(s, cel), picture);
+      s.redo();
+      await expectGoneAtTheNextOpen(s, cel);
+    });
+
+    test('🎯a picture drawn and let go of before a save is not written',
+        () async {
+      final s = EditorSessionManager(initialProject: createDefaultProject());
+      sessions.add(s);
+      drawOnCurrentFrame(s);
+      final cel = theDrawing(s);
+      s.cells.deleteCellAtCurrentFrame();
+      expect(
+        [for (final Frame(:id) in rowOf(s, cel)!.frames) id],
+        isNot(contains(cel.frameId)),
+        reason: '⛔premise: the row lists it no more (F-136)',
+      );
+
+      await save(s);
+
+      expect(celsInTheFile(), isNot(contains(anicelCelEntryName(cel))));
+    });
+
+    test('a deleted row\'s picture stays in the file through the session\'s '
+        'saves — an undo after them shows it — and goes at the next open',
+        () async {
+      final s = await aSavedDrawing();
+      final cel = theDrawing(s);
+      final picture = pictureOf(s, cel);
+      s.layerVerbs.deleteActiveLayer();
+      expect(rowOf(s, cel), isNull, reason: '⛔premise: deleted');
+
+      await save(s);
+
+      expect(celsInTheFile(), contains(anicelCelEntryName(cel)));
+      s.undo();
+      expect(pictureOf(s, cel), picture);
+      s.redo();
+      await expectGoneAtTheNextOpen(s, cel);
+    });
   });
 }

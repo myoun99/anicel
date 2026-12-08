@@ -109,7 +109,6 @@ void main() {
                       Frame(
                         id: const FrameId('cel-0'),
                         duration: 1,
-                        strokes: const [],
                       ),
                     ],
                     timeline: {

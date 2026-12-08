@@ -61,7 +61,6 @@ void main() {
   Frame frame(String id, {String? name, bool unnamed = false}) => Frame(
     id: FrameId(id),
     duration: 1,
-    strokes: const [],
     name: unnamed ? null : (name ?? id.replaceAll(RegExp('[^0-9]'), '')),
   );
 
@@ -1749,7 +1748,7 @@ void main() {
         ]),
         activeCutId: const CutId('cut'),
         drawn: (cut, row, cel) {
-          asked.add((cut.id.value, row.value, cel.value));
+          asked.add((cut.id.value, row.value, cel.spelling));
           return cel != const FrameId('f2');
         },
         spec: celsAlone,

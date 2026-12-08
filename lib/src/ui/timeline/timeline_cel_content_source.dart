@@ -58,10 +58,25 @@ class TimelineCelContentSource {
 /// frame.
 abstract interface class CelContentRevision implements ValueListenable<int> {
   /// A revision whose every move can have changed every row's answers —
-  /// for a source whose one row shows cels of many rows (the conte row lays
-  /// the whole film's cuts on one), and for a test that has no rows to name.
+  /// for a test that has no rows to name.
   factory CelContentRevision.everyRow(ValueListenable<int> revision) =
       _EveryRow;
+
+  /// [revision] for a source whose one row shows cels of many [rows] — the
+  /// conte row lays the whole film's cuts on one, each cut's row at its
+  /// seat: what fires for its row is what fires for any of [rows].
+  /// 🗣️유저 2026-12-04 (card drawing-on-a-conte-layer-is-much-slower-in-
+  /// the-conte-panel-than-in-the-timeline): 「콘티패널에서 콘티레이어에서
+  /// 그릴땐 많이느리거든? … 로컬인 타임라인패널 들어가서 그리면 많이
+  /// 빨라져」. ↩️Every move of [revision] repainted every conte row: the
+  /// first stroke on an empty cel, which names that cel's row alone,
+  /// repainted all 8 of the conte panel's row slots against the
+  /// timeline's 2 of 13 (🔬the AMMI OP on this PC, 12-04 — some 20 ms of
+  /// the stroke's first frame, their words laid anew).
+  factory CelContentRevision.acrossRows(
+    CelContentRevision revision,
+    List<LayerId> rows,
+  ) = _AcrossRows;
 
   /// What fires when [row]'s answers can have changed: every move that
   /// names it, and every move that names no rows.
@@ -117,4 +132,30 @@ class _EveryRow implements CelContentRevision {
 
   @override
   Listenable forRow(LayerId row) => _revision;
+}
+
+class _AcrossRows implements CelContentRevision {
+  _AcrossRows(this._revision, this._rows);
+
+  final CelContentRevision _revision;
+  final List<LayerId> _rows;
+
+  @override
+  int get value => _revision.value;
+
+  @override
+  void addListener(VoidCallback listener) => _revision.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) =>
+      _revision.removeListener(listener);
+
+  /// One for the row, whichever asks: a painter knows what it repaints off
+  /// by identity.
+  late final Listenable _ofTheRows = Listenable.merge([
+    for (final row in _rows) _revision.forRow(row),
+  ]);
+
+  @override
+  Listenable forRow(LayerId row) => _ofTheRows;
 }

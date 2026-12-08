@@ -28,6 +28,7 @@ import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
+import 'package:anicel/src/services/playback/playback_lap.dart';
 import 'package:anicel/src/services/cut_frame_composite_plan.dart'
     show resolveExposedFrameAt;
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart'
@@ -72,7 +73,7 @@ void main() {
         id: const LayerId('layer'),
         name: 'A',
         frames: [
-          Frame(id: const FrameId('frame-a'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('frame-a'), duration: 1),
         ],
         timeline: {
           0: const TimelineExposure.drawing(FrameId('frame-a'), length: 1),
@@ -207,8 +208,8 @@ void main() {
         id: const LayerId('layer'),
         name: 'A',
         frames: [
-          Frame(id: const FrameId('frame-a'), duration: 1, strokes: const []),
-          Frame(id: const FrameId('frame-r'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('frame-a'), duration: 1),
+          Frame(id: const FrameId('frame-r'), duration: 1),
         ],
         timeline: {
           0: const TimelineExposure.drawing(FrameId('frame-a'), length: 1),
@@ -584,6 +585,42 @@ void main() {
     });
   });
 
+  testWidgets('untilHandUp is the hand alone: open with no hold, shut while '
+      'one is, open as it lifts — no quiet window after it '
+      '(a-row-picture-waits-for-the-bake-after-pen-up)', (tester) async {
+    await tester.runAsync(() async {
+      final f = fixture();
+      final scheduler = PlaybackPrerenderScheduler(
+        pictures: f.pictures,
+        resolveCut: (_) => cut(),
+        idleDelay: const Duration(hours: 1),
+      );
+      var up = 0;
+
+      scheduler.notifyEditActivity();
+      await scheduler.untilHandUp().then((_) => up += 1);
+      expect(up, 1, reason: 'no hold: at once, the quiet window not over');
+
+      scheduler.beginInputHold();
+      unawaited(scheduler.untilHandUp().then((_) => up += 1));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(up, 1, reason: 'a hold open');
+
+      scheduler.endInputHold();
+      expect(await pollUntil(() => up == 2), isTrue, reason: 'it lifted');
+
+      scheduler.beginInputHold();
+      unawaited(scheduler.untilHandUp().then((_) => up += 1));
+      scheduler.dispose();
+      expect(
+        await pollUntil(() => up == 3),
+        isTrue,
+        reason: 'the scheduler gone: no asker waits on a hold nobody lifts',
+      );
+      f.layerImages.dispose();
+    });
+  });
+
   testWidgets('an invalidated frame re-warms with fresh content', (
     tester,
   ) async {
@@ -651,8 +688,8 @@ void main() {
           id: const LayerId('layer-b'),
           name: 'B',
           frames: [
-            Frame(id: const FrameId('frame-b'), duration: 1, strokes: const []),
-            Frame(id: const FrameId('frame-b3'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('frame-b'), duration: 1),
+            Frame(id: const FrameId('frame-b3'), duration: 1),
           ],
           timeline: {
             0: const TimelineExposure.drawing(FrameId('frame-b'), length: 1),
@@ -792,7 +829,7 @@ void main() {
           name: 'A',
           frames: [
             for (var index = 0; index < 4; index += 1)
-              Frame(id: FrameId('f$index'), duration: 1, strokes: const []),
+              Frame(id: FrameId('f$index'), duration: 1),
           ],
           timeline: {
             for (var index = 0; index < 4; index += 1)
@@ -806,7 +843,7 @@ void main() {
     setUp(() => playhead = 0);
 
     PlayingDemand run({int Function(Duration)? lead}) => PlayingDemand(
-      totalFrames: 4,
+      lap: const PlaybackLap.whole(4),
       loops: () => true,
       playhead: () => playhead,
       picturesOf: (frame) => [(
@@ -990,7 +1027,7 @@ void main() {
               name: 'A',
               frames: [
                 for (var index = 0; index < 6; index += 1)
-                  Frame(id: FrameId('f$index'), duration: 1, strokes: const []),
+                  Frame(id: FrameId('f$index'), duration: 1),
               ],
               timeline: {
                 for (var index = 0; index < 6; index += 1)
@@ -1026,7 +1063,7 @@ void main() {
             pollUntil(() => asked.containsAll(frames));
         Future<void> letThrough(FrameId frame) async {
           final before = gpu.rastered;
-          gpu.letThrough(int.parse(frame.value.substring(1)));
+          gpu.letThrough(int.parse(frame.spelling.substring(1)));
           await pollUntil(() => gpu.rastered > before);
         }
 
@@ -1039,7 +1076,7 @@ void main() {
         );
         scheduler.follow(
           PlayingDemand(
-            totalFrames: 6,
+            lap: const PlaybackLap.whole(6),
             loops: () => true,
             playhead: () => 0,
             picturesOf: (frame) => [(
@@ -1133,6 +1170,111 @@ void main() {
 
         expect(made, [2, 3, 0, 1]);
         expect(landings, 4, reason: 'a landing is told once a picture');
+        scheduler.dispose();
+        f.layerImages.dispose();
+      });
+    });
+
+    // 🗣️conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
+    // Q4 (유저 2026-12-04): 「언제나 N초 앞까지만」.
+    testWidgets('🚨it makes no further than its steps ahead of the playhead, '
+        'whatever the room — and on as the playhead goes', (tester) async {
+      await tester.runAsync(() async {
+        final f = inked();
+        final made = <int>[];
+        final scheduler = PlaybackPrerenderScheduler(
+          pictures: f.pictures,
+          resolveCut: (_) => four(),
+          idleDelay: Duration.zero,
+          stepsAhead: () => 2,
+          beforeCompose: (_, frameIndex) async => made.add(frameIndex),
+        );
+
+        scheduler.follow(run());
+        expect(
+          scheduler.progress.value,
+          const PrerenderProgress(cached: 0, total: 2),
+          reason: 'the bar it fills is the steps it makes',
+        );
+        await patiently(scheduler.idle);
+        expect(made, [0, 1], reason: 'two steps on from the playhead');
+
+        playhead = 1;
+        scheduler.wake();
+        await patiently(scheduler.idle);
+        expect(made, [0, 1, 2]);
+        scheduler.dispose();
+        f.layerImages.dispose();
+      });
+    });
+
+    testWidgets('what it made stays where the room holds it: a run held '
+        'whole goes round on it, and makes nothing again', (tester) async {
+      await tester.runAsync(() async {
+        final f = inked();
+        final made = <int>[];
+        final scheduler = PlaybackPrerenderScheduler(
+          pictures: f.pictures,
+          resolveCut: (_) => four(),
+          idleDelay: Duration.zero,
+          stepsAhead: () => 2,
+          beforeCompose: (_, frameIndex) async => made.add(frameIndex),
+        );
+
+        scheduler.follow(run());
+        for (final at in [1, 2, 3, 0, 1]) {
+          await patiently(scheduler.idle);
+          playhead = at;
+          scheduler.wake();
+        }
+        await patiently(scheduler.idle);
+
+        expect(made, [0, 1, 2, 3], reason: 'each picture once, round a lap');
+        expect(there(f.pictures), [true, true, true, true]);
+        scheduler.dispose();
+        f.layerImages.dispose();
+      });
+    });
+
+    testWidgets('the step it starts on is made however few steps it may '
+        'make — a run waits for that one', (tester) async {
+      await tester.runAsync(() async {
+        final f = inked();
+        final made = <int>[];
+        final scheduler = PlaybackPrerenderScheduler(
+          pictures: f.pictures,
+          resolveCut: (_) => four(),
+          idleDelay: Duration.zero,
+          stepsAhead: () => 1,
+          beforeCompose: (_, frameIndex) async => made.add(frameIndex),
+        );
+
+        scheduler.follow(run(lead: (_) => 2));
+        await patiently(scheduler.idle);
+
+        expect(made, [2], reason: 'started two steps on, past its one');
+        scheduler.dispose();
+        f.layerImages.dispose();
+      });
+    });
+
+    testWidgets('its steps ahead count from the playhead, not from where the '
+        'walk starts', (tester) async {
+      await tester.runAsync(() async {
+        final f = inked();
+        final made = <int>[];
+        final scheduler = PlaybackPrerenderScheduler(
+          pictures: f.pictures,
+          resolveCut: (_) => four(),
+          idleDelay: Duration.zero,
+          stepsAhead: () => 3,
+          beforeCompose: (_, frameIndex) async => made.add(frameIndex),
+        );
+
+        scheduler.follow(run(lead: (_) => 1));
+        await patiently(scheduler.idle);
+
+        expect(made, [1, 2], reason: 'three steps on from frame 0');
         scheduler.dispose();
         f.layerImages.dispose();
       });
@@ -1235,7 +1377,7 @@ void main() {
 
         scheduler.follow(
           PlayingDemand(
-            totalFrames: 1,
+            lap: const PlaybackLap.whole(1),
             loops: () => true,
             playhead: () => 0,
             picturesOf: (frame) => [(
@@ -1278,7 +1420,7 @@ void main() {
           );
           scheduler.follow(
             PlayingDemand(
-              totalFrames: 1,
+              lap: const PlaybackLap.whole(1),
               loops: () => true,
               playhead: () => 0,
               picturesOf: (frame) => [(
@@ -1553,7 +1695,7 @@ void main() {
         );
         scheduler.follow(
           PlayingDemand(
-            totalFrames: 40,
+            lap: const PlaybackLap.whole(40),
             loops: () => true,
             playhead: () => playhead,
             picturesOf: (frame) {

@@ -199,6 +199,32 @@ void main() {
       );
     });
 
+    // 관제 2026-12-03 (a-land-gate-runs-on-after-its-first-red): a land's
+    // debug went red at 20:00 and it ran release and the Android check on
+    // to 20:12, three lands waiting for its turn.
+    test('🚨a land that holds the turn stops at its first red crate, and '
+        'names what it left unasked — `crate`, holding none, runs on', () {
+      final crate = codeOf('cmd_crate');
+      const stops = r'if [ -n "$red" ] && [ -n "$HELD_TURN" ]; then';
+      final loop = at(crate, r'for profile in $todo; do');
+      expect(crate[loop + 1].trim(), stops, reason: 'before a profile runs');
+      expect(crate[loop + 2].trim(), r'unasked="$unasked $profile"');
+      expect(crate[loop + 3].trim(), 'continue');
+      final android = crate.lastIndexWhere(
+        (line) => line.contains('crate_compiles_for'),
+      );
+      expect(crate[android - 3].trim(), stops, reason: 'nor the Android check');
+      expect(
+        crate[android - 2].trim(),
+        r'unasked="$unasked aarch64-linux-android(compile)"',
+      );
+      expect(crate[android - 1].trim(), 'else');
+      final refusal = crate.indexWhere(
+        (line) => line.contains('tests are red in'),
+      );
+      expect(crate[refusal], contains(r'${unasked:+'), reason: 'named');
+    });
+
     // 🗣️공통 · 보드/인프라 2026-11-24 (the-linux-platform-tests-do-not-
     // compile): fe9f8155b broke tests behind cfg(target_os) that only that
     // target's cargo compiles, and no gate asked any but Windows. Run by

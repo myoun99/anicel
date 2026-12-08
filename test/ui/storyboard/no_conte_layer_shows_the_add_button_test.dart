@@ -32,7 +32,7 @@ Layer _conte(String cut) => Layer(
   id: LayerId('$cut-conte'),
   name: 'Conte',
   kind: LayerKind.storyboard,
-  frames: [Frame(id: FrameId('$cut-panel'), duration: 1, strokes: const [])],
+  frames: [Frame(id: FrameId('$cut-panel'), duration: 1)],
   timeline: {0: TimelineExposure.drawing(FrameId('$cut-panel'), length: 10)},
 );
 
@@ -43,7 +43,7 @@ Layer _rider(String cut) => Layer(
   attachedToLayerId: LayerId('$cut-conte'),
   attachedPlacement: AttachedPlacement.above,
   attachedMode: AttachedMode.free,
-  frames: [Frame(id: FrameId('$cut-ride'), duration: 1, strokes: const [])],
+  frames: [Frame(id: FrameId('$cut-ride'), duration: 1)],
   timeline: {0: TimelineExposure.drawing(FrameId('$cut-ride'), length: 10)},
 );
 

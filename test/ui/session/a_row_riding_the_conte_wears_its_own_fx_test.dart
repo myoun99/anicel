@@ -72,7 +72,7 @@ void main() {
   ) => (
     frames: [
       for (final at in [0, 1])
-        Frame(id: FrameId('$row-$at'), duration: 1, strokes: const []),
+        Frame(id: FrameId('$row-$at'), duration: 1),
     ],
     timeline: {
       for (final at in [0, 1])
@@ -85,7 +85,7 @@ void main() {
     name: 'Conte',
     kind: LayerKind.storyboard,
     frames: [
-      Frame(id: const FrameId('panel'), duration: 12, strokes: const []),
+      Frame(id: const FrameId('panel'), duration: 12),
     ],
     timeline: {
       0: const TimelineExposure.drawing(FrameId('panel'), length: 12),

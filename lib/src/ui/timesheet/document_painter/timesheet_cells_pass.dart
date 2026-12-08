@@ -385,7 +385,7 @@ class _TimesheetCellsPass {
           cellTop: cellTop,
           cellBottom: cellBottom,
           seColumn: seColumn,
-          stretchFrom: _painter.document.stretchLineFrom(spec.kind),
+          stretchOver: _painter.document.stretchLineOver(spec.kind),
           lead: leadOf(frame),
         );
         _paintCellOfKind(
@@ -435,13 +435,40 @@ class _TimesheetCellsPass {
     }
   }
 
-  /// What a drawing's head row writes: its cel number, or — with none —
-  /// its mark, the dot a block's in-between rows wear (one mark, 유저
-  /// 2026-09-24: 「타임시트패널에서 동그라미는 작은걸로 통일」).
+  /// What a drawing's head row writes: its cel number — in its drawing's
+  /// head ring, where it wears one (I-185: 「우리 앱 타임시트에서도 물론
+  /// 동그라미나 삼각형 쳐서 보여줌」) — or, with none, its mark, the dot a
+  /// block's in-between rows wear (one mark, 유저 2026-09-24: 「타임시트패널에서
+  /// 동그라미는 작은걸로 통일」).
   void _paintHead(Canvas canvas, _CellSlot slot) {
     final mark = slot.cell.mark;
     if (mark != null) {
       _paintMark(canvas, slot.cellCenter, mark);
+      return;
+    }
+    final (label, ring) = (slot.cell.label ?? '', slot.cell.ring);
+    if (ring != null && label.isNotEmpty) {
+      // The ring and its number narrowed into the row together, as one word.
+      final word = _painter._wordPainter(
+        label,
+        timelineWordInkCentred(
+          TimesheetDocumentPainter.wordsStyle(_painter.face, fontSize: 10),
+        ),
+      );
+      final laid = headRingCentredIn(
+        ring,
+        word.size,
+        Rect.fromLTRB(
+          slot.columnLeft + 1,
+          slot.cellTop,
+          slot.columnLeft + slot.columnWidth - 1,
+          slot.cellBottom,
+        ),
+      );
+      paintHeadRing(canvas, ring, laid.box, TimesheetDocumentPainter._ink);
+      // Paper's setter, as every word of the sheet is set
+      // ([TimesheetDocumentPainter.wordsStyle]): a bake is the screen's.
+      paintScaledText(canvas, word, laid.word, laid.fit);
       return;
     }
     _painter._text(
@@ -742,7 +769,7 @@ class _CellSlot {
     required this.cellTop,
     required this.cellBottom,
     required this.seColumn,
-    required this.stretchFrom,
+    required this.stretchOver,
     required this.lead,
   });
 
@@ -769,16 +796,23 @@ class _CellSlot {
     );
   }
 
-  /// Where a run in this column starts its stretch line, or null for none
-  /// ([TimesheetDocument.stretchLineFrom]).
-  final int? stretchFrom;
+  /// The run length past which a run in this column draws its stretch
+  /// line, or null for none ([TimesheetDocument.stretchLineOver]).
+  final int? stretchOver;
 
   /// The block's stretch line down this cell's run — a held drawing's, or
-  /// the empty run past an × — from the (N+1)th comma of a run of N+
-  /// (industry N=3), each block by its own N ([stretchFrom]).
+  /// the empty run past an × — when the run is longer than N, from the
+  /// cell after its head, each block by its own N ([stretchOver]).
+  ///
+  /// 🗣️F-647 ① (유저 2026-12-04): 「3으로 설정시 지금 3코마째부터 선
+  /// 그리는데, 그게아니라 이 프레임의 코마가 3코마를 넘어가는 프레임이라면
+  /// 바로 다음칸부터 선을 긋는다는거임. 액션란/셀란 동일」. ↩️It started at
+  /// the (N+1)th comma of the same runs.
   void paintStretchLine(Canvas canvas) {
-    final threshold = stretchFrom;
-    if (threshold != null && (cell.spanOffset ?? 0) >= threshold) {
+    final threshold = stretchOver;
+    if (threshold != null &&
+        (cell.spanLength ?? 1) > threshold &&
+        (cell.spanOffset ?? 0) >= 1) {
       canvas.drawLine(
         Offset(centerX, cellTop),
         Offset(centerX, cellBottom),

@@ -99,7 +99,7 @@ void main() {
   );
 
   Project carrying(List<ProjectFontFile> fonts) =>
-      showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(fonts: fonts);
+      showingCels(createDefaultProject(), [key('f1')]).copyWith(fonts: fonts);
 
   /// What a save is handed on a device that HOLDS the fonts: each as a
   /// file to stream in.
@@ -895,7 +895,7 @@ void main() {
       if (!whole) {
         // A file to append onto, without the font in it.
         await s.service.save(
-          project: showingCuts(createDefaultProject(), const [CutId('c')]),
+          project: showingCels(createDefaultProject(), [key('f1')]),
           brushFrameStore: s.store,
           filePath: s.path,
         );

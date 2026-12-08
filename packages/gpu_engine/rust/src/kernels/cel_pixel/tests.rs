@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+use super::ink::InkBox;
 use super::{CelPixels, Channel, Incoming, Passed, Selector, Verb};
 use crate::device::Engine;
 use crate::kernels::composite::tests::{Pool, mix};
@@ -433,6 +434,37 @@ fn an_undo_puts_the_recipe_back_in_walk_order() {
     assert_tile(&back, 1, (128, 0), &scene, &[]);
 }
 
+/// A recolour over two tiles undone by its recipe's runs as the app keeps
+/// them, joined across the tiles — the first tile's last pixel and the
+/// second's first one run: every pixel is back as it was.
+#[test]
+fn an_undo_by_runs_puts_them_back_across_tiles() {
+    let scene = [
+        ((0, 0), rgba(10, 20, 30, 200)),
+        ((1, 0), rgba(10, 20, 30, 255)),
+        ((2, 0), rgba(11, 21, 31, 255)),
+        ((128, 0), rgba(11, 21, 31, 100)),
+        ((129, 0), rgba(12, 22, 32, 100)),
+    ];
+    let named: HashMap<(i32, i32), u32> = scene.iter().copied().collect();
+    let two = cel((0, 0), (2, 1), move |x, y| named.get(&(x, y)).copied().unwrap_or(0), |_, _| {
+        Some(0)
+    });
+    let (passed, out) = run(&two, &recolour(&[1, 2, 3]), None).expect("forward");
+    let undo = Verb {
+        incoming: Incoming::Runs {
+            values: &[10, 20, 30, 11, 21, 31, 12, 22, 32],
+            lengths: &[2, 2, 1],
+        },
+        ..recolour(&[])
+    };
+    let (undone, back) = run(&after(&passed, &out), &undo, None).expect("undo");
+    assert_eq!(undone.touched, [3, 2]);
+    assert!(undone.runs.is_empty());
+    assert_tile(&back, 0, (0, 0), &scene, &[]);
+    assert_tile(&back, 1, (128, 0), &scene, &[]);
+}
+
 /// A uniform recipe — one value stepped 0 — puts that value back on every
 /// pixel it walks.
 #[test]
@@ -452,7 +484,7 @@ fn a_uniform_recipe_is_one_value_for_every_pixel() {
 }
 
 /// An undo whose walk goes past its recipe is refused, as the app refuses
-/// it; one that ends on it is not.
+/// it; one that ends on it is not — laid out, or by runs.
 #[test]
 fn an_undo_past_its_recipe_is_refused() {
     let scene = [((0, 0), INK | 255 << 24), ((1, 0), INK | 255 << 24), ((2, 0), INK | 255 << 24)];
@@ -466,6 +498,12 @@ fn an_undo_past_its_recipe_is_refused() {
     };
     assert!(run(&one(&scene), &undo(2), None).is_none());
     assert!(run(&one(&scene), &undo(3), None).is_some());
+    let by_runs = |lengths| Verb {
+        incoming: Incoming::Runs { values: &[10, 20, 30, 40, 50, 60], lengths },
+        ..recolour(&[])
+    };
+    assert!(run(&one(&scene), &by_runs(&[1, 1]), None).is_none());
+    assert!(run(&one(&scene), &by_runs(&[1, 2]), None).is_some());
 }
 
 // ---- Under a selection ----
@@ -596,9 +634,11 @@ fn a_cel_cut_into_passes_puts_what_one_pass_puts() {
     }
 }
 
-/// 2치화 over the hashed cel undone by its runs laid flat, cut into passes
-/// by its pages and its tiles: each pass reads its own pixels' part of the
-/// recipe, and every pixel is back as the cel held it.
+/// 2치화 over the hashed cel undone by its runs laid flat, and by its runs
+/// as the app joins them across tiles, cut into passes by its pages and its
+/// tiles: each pass reads its own pixels' part of the recipe — a run that
+/// reaches across passes read in each —, and every pixel is back as the cel
+/// held it.
 #[test]
 fn an_undo_cut_into_passes_reads_each_pass_its_part_of_the_recipe() {
     let cut = Verb {
@@ -614,7 +654,7 @@ fn an_undo_cut_into_passes_reads_each_pass_its_part_of_the_recipe() {
         .flat_map(|&(value, length)| std::iter::repeat_n(value as u8, length as usize))
         .collect();
     let count = recipe.len() as u64;
-    let undo = Verb {
+    let laid = Verb {
         incoming: Incoming::Recipe {
             bytes: &recipe,
             step: 1,
@@ -622,9 +662,23 @@ fn an_undo_cut_into_passes_reads_each_pass_its_part_of_the_recipe() {
         },
         ..clear()
     };
+    let (mut values, mut lengths) = (Vec::<u8>::new(), Vec::<u32>::new());
+    for &(value, length) in passed.runs.iter().flatten() {
+        match (values.last(), lengths.last_mut()) {
+            (Some(&last), Some(joined)) if last == value as u8 => *joined += length,
+            _ => {
+                values.push(value as u8);
+                lengths.push(length);
+            }
+        }
+    }
+    let by_runs = Verb {
+        incoming: Incoming::Runs { values: &values, lengths: &lengths },
+        ..clear()
+    };
     let cut_cel = after(&passed, &out);
-    for cut_by in CUTS {
-        let (undone, back) = run(&cut_cel, &undo, Some(cut_by)).expect("undo");
+    for (cut_by, undo) in CUTS.into_iter().flat_map(|cut_by| [(cut_by, &laid), (cut_by, &by_runs)]) {
+        let (undone, back) = run(&cut_cel, undo, Some(cut_by)).expect("undo");
         assert_eq!(undone.tiles, passed.tiles, "{cut_by:?}");
         for (walked, &(column, row)) in undone.tiles.iter().enumerate() {
             for y in 0..SIDE {
@@ -635,6 +689,68 @@ fn an_undo_cut_into_passes_reads_each_pass_its_part_of_the_recipe() {
                 }
             }
         }
+    }
+}
+
+/// 픽셀 비우기 over three tiles inked whole on three pages, undone by its
+/// one run — 255 for every pixel of the walk —, cut into passes by its
+/// pages and its tiles: each pass reads the run that began before it, and
+/// every pixel is back.
+#[test]
+fn a_run_that_reaches_across_passes_is_read_in_each() {
+    let ink = INK | 255 << 24;
+    let three = cel((0, 0), (3, 1), |_, _| ink, |column, _| Some(column as u16));
+    let (passed, out) = run(&three, &clear(), Some((1, 6))).expect("forward");
+    assert_eq!(passed.touched, [TEXELS as u32; 3]);
+    let lengths = [3 * TEXELS as u32];
+    let undo = Verb {
+        incoming: Incoming::Runs { values: &[255], lengths: &lengths },
+        ..clear()
+    };
+    let cleared = after(&passed, &out);
+    for cut_by in CUTS {
+        let (undone, back) = run(&cleared, &undo, Some(cut_by)).expect("undo");
+        assert_eq!(undone.touched, passed.touched, "{cut_by:?}");
+        assert!(back.iter().all(|&put| put == ink), "{cut_by:?}");
+    }
+}
+
+/// 🗣️유저 2026-11-24 (card the-ui-isolate-still-waits-for-the-gpu-in-places-
+/// Q1 「A 를 커널 안에서 — 비교 커널이 상자도 같이 쓴다」): each walked tile is
+/// told the box its new pixels' ink fills, none where they hold none — a
+/// colour under an alpha of 0 is none —: a recolour keeps each one's, a
+/// clear leaves none and its undo puts them back, in one pass and cut into
+/// passes alike, each tile's at its place in the walk.
+#[test]
+fn each_walked_tile_is_told_the_box_its_new_pixels_ink_fills() {
+    let scene = [
+        ((3, 5), rgba(10, 20, 30, 200)),
+        ((70, 100), rgba(10, 20, 30, 255)),
+        ((130, 2), rgba(11, 21, 31, 100)),
+        ((300, 127), rgba(12, 22, 32, 0)),
+    ];
+    let named: HashMap<(i32, i32), u32> = scene.iter().copied().collect();
+    let three = cel((0, 0), (3, 1), move |x, y| named.get(&(x, y)).copied().unwrap_or(0), |column, _| {
+        Some(column as u16)
+    });
+    let inked = [
+        Some(InkBox { left: 3, top: 5, right: 71, bottom: 101 }),
+        Some(InkBox { left: 2, top: 2, right: 3, bottom: 3 }),
+        None,
+    ];
+    for cut_by in [None].into_iter().chain(CUTS.map(Some)) {
+        let (recoloured, _) = run(&three, &recolour(&[1, 2, 3]), cut_by).expect("recolour");
+        assert_eq!(recoloured.inks, inked, "{cut_by:?}: a recolour keeps them");
+        let (cleared, out) = run(&three, &clear(), cut_by).expect("clear");
+        assert_eq!(cleared.inks, [None; 3], "{cut_by:?}: a clear leaves none");
+        let (values, lengths): (Vec<u8>, Vec<u32>) =
+            cleared.runs.iter().flatten().map(|&(value, length)| (value as u8, length)).unzip();
+        let undo = Verb {
+            incoming: Incoming::Runs { values: &values, lengths: &lengths },
+            ..clear()
+        };
+        let (undone, _) = run(&after(&cleared, &out), &undo, cut_by).expect("undo");
+        assert_eq!(undone.inks, inked, "{cut_by:?}: its undo puts them back");
     }
 }
 

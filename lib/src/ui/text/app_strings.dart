@@ -460,6 +460,7 @@ enum AppStrings {
   String get rulerMarkerColorSky => _s('rulerMarkerColorSky');
   String get rulerMarkerColorViolet => _s('rulerMarkerColorViolet');
   String get rulerMarkerColorWhite => _s('rulerMarkerColorWhite');
+  String get blockMarkerLabel => _s('blockMarkerLabel');
   String get seInstanceNewTitle => _s('seInstanceNewTitle');
   String get seInstanceEditTitle => _s('seInstanceEditTitle');
   String get seNameLabel => _s('seNameLabel');
@@ -674,7 +675,7 @@ enum AppStrings {
   String get fileOpenTitle => _s('fileOpenTitle');
   String get fileStorageOffNotice => _s('fileStorageOffNotice');
   String get fileOpenSettings => _s('fileOpenSettings');
-  String get fileCloudNoticeOpen => _s('fileCloudNoticeOpen');
+  String get folderNoPathMessage => _s('folderNoPathMessage');
   String get replaceFileTitle => _s('replaceFileTitle');
 
   /// '{name}' is the colliding file name.
@@ -685,9 +686,15 @@ enum AppStrings {
   String get folderNoPathTitle => _s('folderNoPathTitle');
   String get folderStorageOffTitle => _s('folderStorageOffTitle');
   String get folderPickUnavailable => _s('folderPickUnavailable');
+  String get placeRefused => _s('placeRefused');
   String get recentProjectsTitle => _s('recentProjectsTitle');
   String get recentReconnect => _s('recentReconnect');
   String get sortAscending => _s('sortAscending');
+
+  // --- The photo windows (I-189) ---
+  String get photoCameraOff => _s('photoCameraOff');
+  String get photoNoCamera => _s('photoNoCamera');
+  String get photoWindowUnavailable => _s('photoWindowUnavailable');
 
   // --- Canvas size ---
   String get canvasSizeTitle => _s('canvasSizeTitle');
@@ -775,6 +782,10 @@ enum AppStrings {
   String get memoryItemDrawings => _s('memoryItemDrawings');
   String get memoryItemSheetInk => _s('memoryItemSheetInk');
   String get memoryItemUndo => _s('memoryItemUndo');
+  String get memoryUndoStepsTemplate => _s('memoryUndoStepsTemplate');
+  String get memoryPlaybackCache => _s('memoryPlaybackCache');
+  String get memoryPlaybackCacheTemplate =>
+      _s('memoryPlaybackCacheTemplate');
   String get memoryItemFramePictures => _s('memoryItemFramePictures');
   String get memoryItemBrushTips => _s('memoryItemBrushTips');
   String get memoryItemPanelRasters => _s('memoryItemPanelRasters');
@@ -874,6 +885,9 @@ enum AppStrings {
   String get drawingCursorBrush => _s('drawingCursorBrush');
   String get drawingCursorPen => _s('drawingCursorPen');
   String get drawingCursorCrosshair => _s('drawingCursorCrosshair');
+  String get cursorHandLabel => _s('cursorHandLabel');
+  String get cursorHandRight => _s('cursorHandRight');
+  String get cursorHandLeft => _s('cursorHandLeft');
 
   // --- Accent colours ---
   String get accent1Help => _s('accent1Help');
@@ -906,15 +920,14 @@ enum AppStrings {
   String get sheetStretchLineHelp => _s('sheetStretchLineHelp');
   String get sheetStretchLineOn => _s('sheetStretchLineOn');
   String get sheetStretchLineOff => _s('sheetStretchLineOff');
-  String get sheetLength => _s('sheetLength');
+  String get sheetPaper => _s('sheetPaper');
   String get sheetThreeSeconds => _s('sheetThreeSeconds');
   String get sheetSixSeconds => _s('sheetSixSeconds');
 
-  String get sheetXdtsPapers => _s('sheetXdtsPapers');
-
-  /// What the paper a timesheet prints on is called — the XDTS Viewer's
-  /// sheets as the export names them ([xdtsViewerSheetName]), under their
-  /// own field ([sheetXdtsPapers]).
+  /// What the paper a timesheet prints on is called — ours by the app's
+  /// name (🗣️F-647 ②: 「우리앱은 Anicel 3초 Anicel 6초 이런식?」), the XDTS
+  /// Viewer's sheets as the export names them ([xdtsViewerSheetName]), in
+  /// one list ([sheetPaper]).
   String sheetKindName(TimesheetSheetKind kind) => switch (kind) {
     TimesheetSheetKind.threeSeconds => sheetThreeSeconds,
     TimesheetSheetKind.sixSeconds => sheetSixSeconds,
@@ -2070,6 +2083,7 @@ enum AppStrings {
   String get brushSettingsTitle => _s('brushSettingsTitle');
   String get toolShapeRect => _s('toolShapeRect');
   String get toolShapeEllipse => _s('toolShapeEllipse');
+  String get toolShapeRegularPolygon => _s('toolShapeRegularPolygon');
   String get toolShapeLasso => _s('toolShapeLasso');
   String get toolShapePolygon => _s('toolShapePolygon');
   String get toolShapeLine => _s('toolShapeLine');
@@ -2082,12 +2096,25 @@ enum AppStrings {
   String get shapeToolFill => _s('shapeToolFill');
   String get shapeToolType => _s('shapeToolType');
   String get shapeToolTypePlain => _s('shapeToolTypePlain');
-  String get shapeToolCorners => _s('shapeToolCorners');
+  String get shapeToolLineJoin => _s('shapeToolLineJoin');
   String get shapeToolCornersSharp => _s('shapeToolCornersSharp');
   String get shapeToolCornersRound => _s('shapeToolCornersRound');
   String get shapeToolRatioLock => _s('shapeToolRatioLock');
+  String get shapeToolFromCenter => _s('shapeToolFromCenter');
+  String get shapeToolTurnsAfter => _s('shapeToolTurnsAfter');
   String get shapeToolAngleSnap => _s('shapeToolAngleSnap');
   String get shapeToolSnapAngle => _s('shapeToolSnapAngle');
+  String get shapeToolRoundness => _s('shapeToolRoundness');
+  String get shapeToolRoundnessBy => _s('shapeToolRoundnessBy');
+  String get shapeToolRoundnessRatio => _s('shapeToolRoundnessRatio');
+  String get shapeToolRoundnessLength => _s('shapeToolRoundnessLength');
+  String get shapeToolArrowheads => _s('shapeToolArrowheads');
+  String get shapeToolArrowheadsNone => _s('shapeToolArrowheadsNone');
+  String get shapeToolArrowheadsStart => _s('shapeToolArrowheadsStart');
+  String get shapeToolArrowheadsEnd => _s('shapeToolArrowheadsEnd');
+  String get shapeToolArrowheadsBoth => _s('shapeToolArrowheadsBoth');
+  String get shapeToolArrowheadSize => _s('shapeToolArrowheadSize');
+  String get toolShapePolygonCorners => _s('toolShapePolygonCorners');
   /// A built-in brush's or group's name, by its `builtin-*` id — written ONCE,
   /// when the library makes the built-ins. 유저 2026-09-15
   /// (brush-preset-names-language-Q1): 「만들 때 그 언어로 적는다」. From then
@@ -2606,6 +2633,7 @@ enum AppStrings {
     'rulerMarkerColorSky': 'Sky',
     'rulerMarkerColorViolet': 'Violet',
     'rulerMarkerColorWhite': 'White',
+    'blockMarkerLabel': 'Marker',
     'seInstanceNewTitle': 'New SE',
     'seInstanceEditTitle': 'Edit SE',
     'seNameLabel': 'Name (speaker — blank hides the box)',
@@ -2734,16 +2762,19 @@ enum AppStrings {
         'Storage access is off — projects outside the app folder need the '
         'All-Files permission.',
     'fileOpenSettings': 'Open settings',
-    'fileCloudNoticeOpen':
-        'Cloud services (Google Drive, Dropbox …): use a sync app (Autosync, '
-        'FolderSync …) and open its mirror folder here — direct cloud '
-        'documents are not supported.',
+    'folderNoPathMessage':
+        'A cloud document has no file path on this device, so it cannot be '
+        'relinked.',
     'replaceFileTitle': 'Replace file?',
     'replaceFileMessageTemplate': '{name} already exists here.',
     'commonReplace': 'Replace',
-    'folderNoPathTitle': 'This location has no folder path',
+    'folderNoPathTitle': 'This location has no file path',
     'folderStorageOffTitle': 'Storage access is off',
     'folderPickUnavailable': 'The folder picker could not be opened.',
+    'placeRefused': 'That location did not accept the file.',
+    'photoCameraOff': 'The camera is turned off for this app.',
+    'photoNoCamera': 'This device has no camera.',
+    'photoWindowUnavailable': 'The photo window could not be opened.',
     'recentProjectsTitle': 'Recent projects',
     'recentReconnect': 'Reconnect',
     'sortAscending': 'Ascending',
@@ -2825,7 +2856,7 @@ enum AppStrings {
     'memoryProcessTotal': 'This app, in RAM',
     'memoryGpuTotal': 'This app, in VRAM',
     'memoryTracked': 'Accounted for',
-    'memoryUntracked': 'Engine, fonts and framework',
+    'memoryUntracked': 'Other (engine, Dart, fonts)',
     'memoryAvailable': 'Still available',
     'memoryPinned': 'shown on screen',
     'memoryDeviceTotal': 'Device memory',
@@ -2836,12 +2867,15 @@ enum AppStrings {
     'memoryRamSharedWithGpu': 'Shared with the GPU',
     'memoryDeviceVram': 'Device VRAM',
     'memoryBudget': 'OS budget',
-    'memoryVramUntracked': 'Engine, driver and framework',
-    'memoryUnderAllowance': 'Under the app allowance',
-    'memoryItemDrawings': 'Drawings',
+    'memoryVramUntracked': 'Other (engine, driver)',
+    'memoryUnderAllowance': 'Inside the app allowance',
+    'memoryItemDrawings': 'Original drawings',
     'memoryItemSheetInk': 'Sheet handwriting',
     'memoryItemUndo': 'Undo history',
-    'memoryItemFramePictures': 'Frame pictures',
+    'memoryUndoStepsTemplate': '{n} steps',
+    'memoryPlaybackCache': 'Playback cache',
+    'memoryPlaybackCacheTemplate': '{n} s',
+    'memoryItemFramePictures': 'Picture cache',
     'memoryItemBrushTips': 'Brush tips',
     'memoryItemPanelRasters': 'Panel rasters',
     'memoryItemViewerPages': 'Viewer pages',
@@ -2851,7 +2885,7 @@ enum AppStrings {
     'memoryItemTextImages': 'Text images',
     'memoryItemStrokePreviews': 'Stroke previews',
     'memoryItemTimelineTiles': 'Timeline tile images',
-    'memoryItemMoviePictures': 'Reference movies',
+    'memoryItemMoviePictures': 'Reference movie frames',
     'memoryItemTileImages': 'Canvas tile images',
     'memoryItemEngineScratch': 'Drawing engine scratch',
     'memoryItemGpuInSystem': 'GPU memory in RAM',
@@ -2970,6 +3004,9 @@ enum AppStrings {
     'drawingCursorBrush': 'Brush',
     'drawingCursorPen': 'Pen',
     'drawingCursorCrosshair': 'Crosshair',
+    'cursorHandLabel': 'Cursor hand',
+    'cursorHandRight': 'Right-handed',
+    'cursorHandLeft': 'Left-handed',
     'accent1Help': 'Selection, playhead, active toggles.',
     'sheetFormatTitle': 'Sheet format',
     'sheetFieldTitle': 'Title',
@@ -2989,17 +3026,17 @@ enum AppStrings {
     'sheetStretchLineCell': 'Stretch line · CELL',
     'sheetBookNamesShortened': 'Book names · repeats left out',
     'sheetStretchLineHelp':
-        'Draw the line from the (N+1)th comma of N+ holds and × runs',
+        'Draw the line from the next comma down holds and × runs longer '
+        'than N',
     'sheetStretchLineOn': 'On',
     'sheetStretchLineOff': 'Off',
-    'sheetLength': 'Sheet length',
-    'sheetXdtsPapers': 'XDTS Viewer sheet',
+    'sheetPaper': 'Sheet paper',
     'xdtsViewerRateRefused':
         'The XDTS Viewer counts 24 frames a second — 24 fps projects only',
     'sheetSixSecondsFull': 'A 6 sec block holds {most} columns — this cut '
         'has {n}',
-    'sheetThreeSeconds': '3 sec',
-    'sheetSixSeconds': '6 sec',
+    'sheetThreeSeconds': 'Anicel 3 sec',
+    'sheetSixSeconds': 'Anicel 6 sec',
     'sheetBrushAllow': 'Allow Brush',
     'conteCoverPage': 'Cover',
     'conteBlankPage': 'Blank page',
@@ -3590,6 +3627,7 @@ enum AppStrings {
     'brushSettingsTitle': 'Brush Settings',
     'toolShapeRect': 'Rectangle',
     'toolShapeEllipse': 'Ellipse',
+    'toolShapeRegularPolygon': 'Regular polygon',
     'toolShapeLasso': 'Lasso',
     'toolShapePolygon': 'Polygon',
     'toolShapeLine': 'Line',
@@ -3602,12 +3640,25 @@ enum AppStrings {
     'shapeToolFill': 'Fill',
     'shapeToolType': 'Type',
     'shapeToolTypePlain': 'Plain',
-    'shapeToolCorners': 'Corners',
+    'shapeToolLineJoin': 'Line join',
     'shapeToolCornersSharp': 'Sharp',
     'shapeToolCornersRound': 'Round',
     'shapeToolRatioLock': 'Lock ratio',
+    'shapeToolFromCenter': 'From center',
+    'shapeToolTurnsAfter': 'Adjust angle after',
     'shapeToolAngleSnap': 'Angle snap',
     'shapeToolSnapAngle': 'Angle',
+    'shapeToolRoundness': 'Roundness',
+    'shapeToolRoundnessBy': 'Specify by',
+    'shapeToolRoundnessRatio': 'Ratio',
+    'shapeToolRoundnessLength': 'Length',
+    'shapeToolArrowheads': 'Arrowheads',
+    'shapeToolArrowheadsNone': 'None',
+    'shapeToolArrowheadsStart': 'Start',
+    'shapeToolArrowheadsEnd': 'End',
+    'shapeToolArrowheadsBoth': 'Both',
+    'shapeToolArrowheadSize': 'Head size',
+    'toolShapePolygonCorners': 'Corners',
     'brBrushesTitle': 'Brushes',
     'brGroupNameField': 'Group name',
     'commonCreate': 'Create',
@@ -4167,6 +4218,7 @@ enum AppStrings {
     'rulerMarkerColorSky': '水色',
     'rulerMarkerColorViolet': '紫',
     'rulerMarkerColorWhite': '白',
+    'blockMarkerLabel': 'マーカー',
     'seInstanceNewTitle': 'SEの新規作成',
     'seInstanceEditTitle': 'SEの編集',
     'seNameLabel': '名前（話者 — 空欄でボックス非表示）',
@@ -4298,11 +4350,16 @@ enum AppStrings {
     'menuPause': '一時停止',
     'shortcutAction.file-open': 'ファイルを開く',
     'shortcutAction.file-open-folder': 'フォルダを開く',
+    'shortcutAction.file-open-photos': 'フォトライブラリから開く',
+    'shortcutAction.file-open-camera': 'カメラで撮って開く',
     'shortcutAction.file-export': '書き出し',
     'shortcutAction.edit-keyboard-shortcuts': 'キーボードショートカット',
     'shortcutAction.edit-preferences': '環境設定',
     'shortcutAction.work-settings': '作品設定',
     'menuAction.file-save-as': 'プロジェクト(.anicel)',
+    'menuAction.file-open': 'ファイル',
+    'menuAction.file-open-photos': 'フォトライブラリ',
+    'menuAction.file-open-camera': 'カメラ',
     'menuAction.project-settings': 'プロジェクト設定',
     'shortcutAction.cut-create-linked': '兼用カットを作成',
     'shortcutAction.cut-convert-linked': '兼用カットに変換',
@@ -4324,16 +4381,19 @@ enum AppStrings {
         'ストレージへのアクセスがオフです — アプリフォルダの外にある'
         'プロジェクトには「すべてのファイル」の権限が必要です。',
     'fileOpenSettings': '設定を開く',
-    'fileCloudNoticeOpen':
-        'クラウドサービス（Google ドライブ、Dropbox など）：同期アプリ'
-        '（Autosync、FolderSync など）を使い、そのミラーフォルダをここで'
-        '開いてください — クラウド上のドキュメントを直接扱うことはできません。',
+    'folderNoPathMessage':
+        'クラウド上のドキュメントにはこの端末のファイルパスがないため、'
+        '再リンクできません。',
     'replaceFileTitle': 'ファイルを置き換えますか？',
     'replaceFileMessageTemplate': '{name} はここに既にあります。',
     'commonReplace': '置き換え',
-    'folderNoPathTitle': 'この場所にはフォルダーパスがありません',
+    'folderNoPathTitle': 'この場所にはファイルパスがありません',
     'folderStorageOffTitle': 'ストレージへのアクセスがオフです',
     'folderPickUnavailable': 'フォルダー選択を開けませんでした。',
+    'placeRefused': 'その場所がファイルを受け付けませんでした。',
+    'photoCameraOff': 'このアプリではカメラがオフになっています。',
+    'photoNoCamera': 'このデバイスにはカメラがありません。',
+    'photoWindowUnavailable': '写真の画面を開けませんでした。',
     'recentProjectsTitle': '最近使ったプロジェクト',
     'recentReconnect': '再接続',
     'sortAscending': '昇順',
@@ -4413,7 +4473,7 @@ enum AppStrings {
     'memoryProcessTotal': 'このアプリのRAM使用量',
     'memoryGpuTotal': 'このアプリのVRAM使用量',
     'memoryTracked': '内訳がわかる分',
-    'memoryUntracked': 'エンジン・フォント・フレームワーク',
+    'memoryUntracked': 'その他(エンジン・Dart・フォント)',
     'memoryAvailable': 'まだ使える分',
     'memoryPinned': '画面に表示中の絵',
     'memoryDeviceTotal': 'デバイスのメモリ',
@@ -4424,12 +4484,15 @@ enum AppStrings {
     'memoryRamSharedWithGpu': 'GPUと共用',
     'memoryDeviceVram': 'デバイスのVRAM',
     'memoryBudget': 'OSの予算',
-    'memoryVramUntracked': 'エンジン・ドライバ・フレームワーク',
-    'memoryUnderAllowance': 'アプリの割り当てが上限を掛けるもの',
-    'memoryItemDrawings': '作画',
+    'memoryVramUntracked': 'その他(エンジン・ドライバ)',
+    'memoryUnderAllowance': 'アプリの割り当ての内',
+    'memoryItemDrawings': '作画の原本',
     'memoryItemSheetInk': '用紙の手書き',
     'memoryItemUndo': '取り消し履歴',
-    'memoryItemFramePictures': 'フレーム画像',
+    'memoryUndoStepsTemplate': '{n}回',
+    'memoryPlaybackCache': '再生キャッシュ',
+    'memoryPlaybackCacheTemplate': '{n}秒',
+    'memoryItemFramePictures': '描画キャッシュ',
     'memoryItemBrushTips': 'ブラシ先端',
     'memoryItemPanelRasters': 'パネルのラスター',
     'memoryItemViewerPages': 'ビューアのページ',
@@ -4439,7 +4502,7 @@ enum AppStrings {
     'memoryItemTextImages': '文字の画像',
     'memoryItemStrokePreviews': 'ストロークのプレビュー',
     'memoryItemTimelineTiles': 'タイムラインのタイル画像',
-    'memoryItemMoviePictures': '参照動画',
+    'memoryItemMoviePictures': '参照動画のフレーム',
     'memoryItemTileImages': 'キャンバスのタイル画像',
     'memoryItemEngineScratch': '描画エンジンの作業バッファ',
     'memoryItemGpuInSystem': 'RAM上のGPUメモリ',
@@ -4518,6 +4581,9 @@ enum AppStrings {
     'drawingCursorBrush': 'ブラシ',
     'drawingCursorPen': 'ペン',
     'drawingCursorCrosshair': '十字',
+    'cursorHandLabel': 'カーソルの向き',
+    'cursorHandRight': '右利き',
+    'cursorHandLeft': '左利き',
     'accent1Help': '選択・再生ヘッド・オンの状態に使われます。',
     'sheetFormatTitle': 'シート書式',
     'sheetFieldTitle': 'タイトル',
@@ -4536,15 +4602,14 @@ enum AppStrings {
     'sheetStretchLineAction': '引き伸ばし線・ACTION',
     'sheetStretchLineCell': '引き伸ばし線・CELL',
     'sheetBookNamesShortened': 'BOOK名の繰り返し省略',
-    'sheetStretchLineHelp': 'N コマ以上の止め・× で (N+1) コマ目から線を引く',
+    'sheetStretchLineHelp': 'N コマを超える止め・× で次のコマから線を引く',
     'sheetStretchLineOn': 'あり',
     'sheetStretchLineOff': 'なし',
-    'sheetLength': 'シートの長さ',
-    'sheetXdtsPapers': 'XDTS Viewer 用紙',
+    'sheetPaper': 'シート用紙',
     'xdtsViewerRateRefused': 'XDTS Viewer は1秒を24コマで数えます — 24fps のプロジェクトのみ',
     'sheetSixSecondsFull': '6秒シートは1ブロック{most}列まで — このカットは{n}列',
-    'sheetThreeSeconds': '3秒',
-    'sheetSixSeconds': '6秒',
+    'sheetThreeSeconds': 'Anicel 3秒',
+    'sheetSixSeconds': 'Anicel 6秒',
     'sheetBrushAllow': 'ブラシを許可',
     'conteCoverPage': '表紙',
     'conteBlankPage': '白紙',
@@ -4621,7 +4686,7 @@ enum AppStrings {
     'shortcutShelf.layerPill': 'レイヤーのピル',
     'shortcutShelf.framePill': 'フレームのピル',
     'shortcutShelf.fxPill': 'FXのピル',
-    'shortcutShelf.sharedPill': '共用のピル',
+    'shortcutShelf.sharedPill': '共用のボタン',
     'shortcutShelf.colourEdit': '色編集',
     'shortcutShelf.layerHeader': 'レイヤーヘッダー',
     'shortcutShelf.timelineBar': 'タイムラインのバー',
@@ -4700,6 +4765,7 @@ enum AppStrings {
     'shortcutAction.frame-toggle-mark-one': '中割りマーク1',
     'shortcutAction.frame-toggle-mark': '中割りマーク2',
     'shortcutAction.frame-mark-every': '中割りマークを自動追加',
+    'shortcutAction.frame-block-marker': 'ブロックマーカー',
     'shortcutAction.timeline-push-blocks': '押し出し（コマを開ける）',
     'shortcutAction.timeline-pull-blocks': '詰め（コマを詰める）',
     'shortcutAction.timeline-zoom-in': 'タイムラインを拡大',
@@ -5435,6 +5501,7 @@ enum AppStrings {
     'brushSettingsTitle': 'ブラシ設定',
     'toolShapeRect': '矩形',
     'toolShapeEllipse': '楕円',
+    'toolShapeRegularPolygon': '正多角形',
     'toolShapeLasso': '投げ縄',
     'toolShapePolygon': '多角形',
     'toolShapeLine': '直線',
@@ -5447,12 +5514,25 @@ enum AppStrings {
     'shapeToolFill': '塗り',
     'shapeToolType': '種類',
     'shapeToolTypePlain': '通常',
-    'shapeToolCorners': '角',
+    'shapeToolLineJoin': '線のつなぎ',
     'shapeToolCornersSharp': 'シャープ',
     'shapeToolCornersRound': '丸',
     'shapeToolRatioLock': '比率を固定',
+    'shapeToolFromCenter': '中心から',
+    'shapeToolTurnsAfter': '確定後に角度調整',
     'shapeToolAngleSnap': '角度スナップ',
     'shapeToolSnapAngle': '角度',
+    'shapeToolRoundness': '角の丸み',
+    'shapeToolRoundnessBy': '指定方法',
+    'shapeToolRoundnessRatio': '比率',
+    'shapeToolRoundnessLength': '長さ',
+    'shapeToolArrowheads': '矢印',
+    'shapeToolArrowheadsNone': 'なし',
+    'shapeToolArrowheadsStart': '始点',
+    'shapeToolArrowheadsEnd': '終点',
+    'shapeToolArrowheadsBoth': '両方',
+    'shapeToolArrowheadSize': '矢印のサイズ',
+    'toolShapePolygonCorners': '角の数',
     'brBrushesTitle': 'ブラシ',
     'brGroupNameField': 'グループ名',
     'commonCreate': '作成',
@@ -6145,6 +6225,7 @@ enum AppStrings {
     'rulerMarkerColorSky': '하늘',
     'rulerMarkerColorViolet': '보라',
     'rulerMarkerColorWhite': '흰색',
+    'blockMarkerLabel': '마커',
     'seInstanceNewTitle': '새 SE',
     'seInstanceEditTitle': 'SE 편집',
     'seNameLabel': '이름 (화자 — 비우면 박스 숨김)',
@@ -6276,11 +6357,16 @@ enum AppStrings {
     'menuPause': '일시정지',
     'shortcutAction.file-open': '파일 열기',
     'shortcutAction.file-open-folder': '폴더 열기',
+    'shortcutAction.file-open-photos': '사진 보관함에서 열기',
+    'shortcutAction.file-open-camera': '카메라로 찍어 열기',
     'shortcutAction.file-export': '내보내기',
     'shortcutAction.edit-keyboard-shortcuts': '키보드 단축키',
     'shortcutAction.edit-preferences': '환경설정',
     'shortcutAction.work-settings': '작품 설정',
     'menuAction.file-save-as': '프로젝트(.anicel)',
+    'menuAction.file-open': '파일',
+    'menuAction.file-open-photos': '사진 보관함',
+    'menuAction.file-open-camera': '카메라',
     'menuAction.project-settings': '프로젝트 설정',
     'shortcutAction.cut-create-linked': '겸용컷 만들기',
     'shortcutAction.cut-convert-linked': '겸용컷으로 변환',
@@ -6302,16 +6388,17 @@ enum AppStrings {
         '저장소 접근이 꺼져 있습니다 — 앱 폴더 바깥의 프로젝트에는 '
         '모든 파일 권한이 필요합니다.',
     'fileOpenSettings': '설정 열기',
-    'fileCloudNoticeOpen':
-        '클라우드 서비스(Google 드라이브, Dropbox 등): 동기화 앱'
-        '(Autosync, FolderSync 등)을 쓰고 그 미러 폴더를 여기서 여세요 — '
-        '클라우드 문서를 직접 다루는 건 지원하지 않습니다.',
+    'folderNoPathMessage': '클라우드 문서에는 이 기기의 파일 경로가 없어 다시 연결할 수 없습니다.',
     'replaceFileTitle': '파일을 바꿀까요?',
     'replaceFileMessageTemplate': '{name}이(가) 여기 이미 있습니다.',
     'commonReplace': '바꾸기',
-    'folderNoPathTitle': '이 위치에는 폴더 경로가 없습니다',
+    'folderNoPathTitle': '이 위치에는 파일 경로가 없습니다',
     'folderStorageOffTitle': '저장소 접근이 꺼져 있습니다',
     'folderPickUnavailable': '폴더 선택 창을 열지 못했습니다.',
+    'placeRefused': '그 위치가 파일을 받지 않았습니다.',
+    'photoCameraOff': '이 앱에서 카메라가 꺼져 있습니다.',
+    'photoNoCamera': '이 기기에는 카메라가 없습니다.',
+    'photoWindowUnavailable': '사진 창을 열지 못했습니다.',
     'recentProjectsTitle': '최근 프로젝트',
     'recentReconnect': '다시 연결',
     'sortAscending': '오름차순',
@@ -6389,7 +6476,7 @@ enum AppStrings {
     'memoryProcessTotal': '이 앱이 쓰는 RAM',
     'memoryGpuTotal': '이 앱이 쓰는 VRAM',
     'memoryTracked': '내역을 아는 만큼',
-    'memoryUntracked': '엔진·폰트·프레임워크',
+    'memoryUntracked': '그 밖(엔진·Dart·글꼴)',
     'memoryAvailable': '아직 쓸 수 있는 양',
     'memoryPinned': '화면에 띄운 그림',
     'memoryDeviceTotal': '기기 메모리',
@@ -6400,12 +6487,15 @@ enum AppStrings {
     'memoryRamSharedWithGpu': 'GPU와 같이 씀',
     'memoryDeviceVram': '기기 VRAM',
     'memoryBudget': 'OS 예산',
-    'memoryVramUntracked': '엔진·드라이버·프레임워크',
-    'memoryUnderAllowance': '앱 허용치가 천장을 거는 것',
-    'memoryItemDrawings': '그림',
+    'memoryVramUntracked': '그 밖(엔진·드라이버)',
+    'memoryUnderAllowance': '앱 허용치 안',
+    'memoryItemDrawings': '그림 원본',
     'memoryItemSheetInk': '용지 손글씨',
     'memoryItemUndo': '실행취소 기록',
-    'memoryItemFramePictures': '프레임 이미지',
+    'memoryUndoStepsTemplate': '{n}단계',
+    'memoryPlaybackCache': '재생 캐시',
+    'memoryPlaybackCacheTemplate': '{n}초',
+    'memoryItemFramePictures': '그림 캐시',
     'memoryItemBrushTips': '브러시 팁',
     'memoryItemPanelRasters': '패널 래스터',
     'memoryItemViewerPages': '뷰어 페이지',
@@ -6415,7 +6505,7 @@ enum AppStrings {
     'memoryItemTextImages': '글자 이미지',
     'memoryItemStrokePreviews': '스트로크 미리보기',
     'memoryItemTimelineTiles': '타임라인 타일 이미지',
-    'memoryItemMoviePictures': '참조 동영상',
+    'memoryItemMoviePictures': '참조 동영상 프레임',
     'memoryItemTileImages': '캔버스 타일 이미지',
     'memoryItemEngineScratch': '그리기 엔진 작업 버퍼',
     'memoryItemGpuInSystem': 'RAM에 있는 GPU 메모리',
@@ -6505,6 +6595,9 @@ enum AppStrings {
     'drawingCursorBrush': '브러시',
     'drawingCursorPen': '펜',
     'drawingCursorCrosshair': '십자',
+    'cursorHandLabel': '커서 방향',
+    'cursorHandRight': '오른손잡이',
+    'cursorHandLeft': '왼손잡이',
     'accent1Help': '선택·플레이헤드·켜진 토글에 쓰입니다.',
     'sheetFormatTitle': '타임시트 서식',
     'sheetFieldTitle': '제목',
@@ -6523,15 +6616,14 @@ enum AppStrings {
     'sheetStretchLineAction': '늘림 선 · 액션란',
     'sheetStretchLineCell': '늘림 선 · 셀란',
     'sheetBookNamesShortened': '북 이름 반복 생략',
-    'sheetStretchLineHelp': 'N코마 이상 止め · ×에서 (N+1)번째 코마부터 선을 긋기',
+    'sheetStretchLineHelp': 'N코마를 넘는 止め · ×에서 바로 다음 칸부터 선을 긋기',
     'sheetStretchLineOn': '있음',
     'sheetStretchLineOff': '없음',
-    'sheetLength': '시트 길이',
-    'sheetXdtsPapers': 'XDTS 뷰어 용지',
+    'sheetPaper': '시트 용지',
     'xdtsViewerRateRefused': 'XDTS 뷰어는 1초를 24코마로 셉니다 — 24fps 프로젝트에서만',
     'sheetSixSecondsFull': '6초 시트는 한 블록에 {most}열까지 — 이 컷은 {n}열',
-    'sheetThreeSeconds': '3초',
-    'sheetSixSeconds': '6초',
+    'sheetThreeSeconds': 'Anicel 3초',
+    'sheetSixSeconds': 'Anicel 6초',
     'sheetBrushAllow': '브러시 허용',
     'conteCoverPage': '표지',
     'conteBlankPage': '빈 용지',
@@ -6608,7 +6700,7 @@ enum AppStrings {
     'shortcutShelf.layerPill': '레이어 알약',
     'shortcutShelf.framePill': '프레임 알약',
     'shortcutShelf.fxPill': 'FX 알약',
-    'shortcutShelf.sharedPill': '공용 알약',
+    'shortcutShelf.sharedPill': '공용 버튼',
     'shortcutShelf.colourEdit': '색 편집',
     'shortcutShelf.layerHeader': '레이어 머리',
     'shortcutShelf.timelineBar': '타임라인 막대',
@@ -6687,6 +6779,7 @@ enum AppStrings {
     'shortcutAction.frame-toggle-mark-one': '중간나누기 마크1',
     'shortcutAction.frame-toggle-mark': '중간나누기 마크2',
     'shortcutAction.frame-mark-every': '중간나누기 마크 자동 추가',
+    'shortcutAction.frame-block-marker': '블록 마커',
     'shortcutAction.timeline-push-blocks': '밀기(칸 열기)',
     'shortcutAction.timeline-pull-blocks': '당기기(칸 닫기)',
     'shortcutAction.timeline-zoom-in': '타임라인 확대',
@@ -7416,6 +7509,7 @@ enum AppStrings {
     'brushSettingsTitle': '브러시 설정',
     'toolShapeRect': '사각형',
     'toolShapeEllipse': '타원',
+    'toolShapeRegularPolygon': '정다각형',
     'toolShapeLasso': '올가미',
     'toolShapePolygon': '다각형',
     'toolShapeLine': '직선',
@@ -7428,12 +7522,25 @@ enum AppStrings {
     'shapeToolFill': '채움',
     'shapeToolType': '타입',
     'shapeToolTypePlain': '일반',
-    'shapeToolCorners': '모서리',
+    'shapeToolLineJoin': '선 이음',
     'shapeToolCornersSharp': '각지게',
     'shapeToolCornersRound': '둥글게',
     'shapeToolRatioLock': '비율 고정',
+    'shapeToolFromCenter': '중심에서',
+    'shapeToolTurnsAfter': '확정 후 각도 조정',
     'shapeToolAngleSnap': '각도 스냅',
     'shapeToolSnapAngle': '각도',
+    'shapeToolRoundness': '둥글기',
+    'shapeToolRoundnessBy': '지정 방식',
+    'shapeToolRoundnessRatio': '비율',
+    'shapeToolRoundnessLength': '길이',
+    'shapeToolArrowheads': '화살촉',
+    'shapeToolArrowheadsNone': '없음',
+    'shapeToolArrowheadsStart': '시작',
+    'shapeToolArrowheadsEnd': '끝',
+    'shapeToolArrowheadsBoth': '양쪽',
+    'shapeToolArrowheadSize': '촉 크기',
+    'toolShapePolygonCorners': '꼭짓점 수',
     'brBrushesTitle': '브러시',
     'brGroupNameField': '그룹 이름',
     'commonCreate': '만들기',
@@ -8143,6 +8250,7 @@ enum AppStrings {
     'rulerMarkerColorSky': 'Ciel',
     'rulerMarkerColorViolet': 'Violet',
     'rulerMarkerColorWhite': 'Blanc',
+    'blockMarkerLabel': 'Marqueur',
     'seInstanceNewTitle': 'Nouveau SE',
     'seInstanceEditTitle': 'Modifier le SE',
     'seNameLabel': 'Nom (locuteur — vide masque le cadre)',
@@ -8280,11 +8388,16 @@ enum AppStrings {
     'menuPause': 'Pause',
     'shortcutAction.file-open': 'Ouvrir un fichier',
     'shortcutAction.file-open-folder': 'Ouvrir un dossier',
+    'shortcutAction.file-open-photos': 'Ouvrir depuis la photothèque',
+    'shortcutAction.file-open-camera': "Ouvrir depuis l'appareil photo",
     'shortcutAction.file-export': 'Exporter',
     'shortcutAction.edit-keyboard-shortcuts': 'Raccourcis clavier',
     'shortcutAction.edit-preferences': 'Préférences',
     'shortcutAction.work-settings': 'Réglages de l’œuvre',
     'menuAction.file-save-as': 'Projet (.anicel)',
+    'menuAction.file-open': 'Fichiers',
+    'menuAction.file-open-photos': 'Photothèque',
+    'menuAction.file-open-camera': 'Appareil photo',
     'menuAction.project-settings': 'Réglages du projet',
     'shortcutAction.cut-create-linked': 'Créer un plan lié',
     'shortcutAction.cut-convert-linked': 'Convertir en plan lié',
@@ -8308,16 +8421,19 @@ enum AppStrings {
         "L'accès au stockage est désactivé — les projets hors du dossier de "
         "l'application exigent l'autorisation Tous les fichiers.",
     'fileOpenSettings': 'Ouvrir les réglages',
-    'fileCloudNoticeOpen':
-        'Services cloud (Google Drive, Dropbox …) : utilisez une app de '
-        'synchronisation (Autosync, FolderSync …) et ouvrez son dossier '
-        'miroir ici — les documents cloud directs ne sont pas pris en charge.',
+    'folderNoPathMessage':
+        "Un document cloud n'a pas de chemin de fichier sur cet appareil : "
+        'il ne peut pas être relié.',
     'replaceFileTitle': 'Remplacer le fichier ?',
     'replaceFileMessageTemplate': '{name} existe déjà ici.',
     'commonReplace': 'Remplacer',
-    'folderNoPathTitle': "Cet emplacement n'a pas de chemin de dossier",
+    'folderNoPathTitle': "Cet emplacement n'a pas de chemin de fichier",
     'folderStorageOffTitle': "L'accès au stockage est désactivé",
     'folderPickUnavailable': "Impossible d'ouvrir le sélecteur de dossier.",
+    'placeRefused': "Cet emplacement n'a pas accepté le fichier.",
+    'photoCameraOff': "L'appareil photo est désactivé pour cette app.",
+    'photoNoCamera': "Cet appareil n'a pas d'appareil photo.",
+    'photoWindowUnavailable': "Impossible d'ouvrir la fenêtre des photos.",
     'recentProjectsTitle': 'Projets récents',
     'recentReconnect': 'Reconnecter',
     'sortAscending': 'Croissant',
@@ -8399,7 +8515,7 @@ enum AppStrings {
     'memoryProcessTotal': 'Cette application, en RAM',
     'memoryGpuTotal': 'Cette application, en VRAM',
     'memoryTracked': 'Détail connu',
-    'memoryUntracked': 'Moteur, polices et framework',
+    'memoryUntracked': 'Autre (moteur, Dart, polices)',
     'memoryAvailable': 'Encore disponible',
     'memoryPinned': "affiché à l'écran",
     'memoryDeviceTotal': "Mémoire de l'appareil",
@@ -8410,12 +8526,15 @@ enum AppStrings {
     'memoryRamSharedWithGpu': 'Partagée avec le GPU',
     'memoryDeviceVram': "VRAM de l'appareil",
     'memoryBudget': "Budget de l'OS",
-    'memoryVramUntracked': 'Moteur, pilote et framework',
-    'memoryUnderAllowance': "Plafonné par l'allocation de l'app",
-    'memoryItemDrawings': 'Dessins',
+    'memoryVramUntracked': 'Autre (moteur, pilote)',
+    'memoryUnderAllowance': "Dans l'allocation de l'app",
+    'memoryItemDrawings': 'Dessins originaux',
     'memoryItemSheetInk': 'Écriture sur feuille',
     'memoryItemUndo': "Historique d'annulation",
-    'memoryItemFramePictures': 'Images composées',
+    'memoryUndoStepsTemplate': '{n} étapes',
+    'memoryPlaybackCache': 'Cache de lecture',
+    'memoryPlaybackCacheTemplate': '{n} s',
+    'memoryItemFramePictures': 'Cache de rendu',
     'memoryItemBrushTips': 'Pointes de pinceau',
     'memoryItemPanelRasters': 'Rasters de panneau',
     'memoryItemViewerPages': 'Pages de la visionneuse',
@@ -8425,7 +8544,7 @@ enum AppStrings {
     'memoryItemTextImages': 'Images de texte',
     'memoryItemStrokePreviews': 'Aperçus du tracé',
     'memoryItemTimelineTiles': 'Images des tuiles de la timeline',
-    'memoryItemMoviePictures': 'Vidéos de référence',
+    'memoryItemMoviePictures': 'Images des vidéos de référence',
     'memoryItemTileImages': 'Images des tuiles du canevas',
     'memoryItemEngineScratch': 'Tampons de travail du moteur de dessin',
     'memoryItemGpuInSystem': 'Mémoire GPU en RAM',
@@ -8553,18 +8672,18 @@ enum AppStrings {
     'sheetStretchLineCell': "Trait d'extension · CELL",
     'sheetBookNamesShortened': 'Noms de BOOK · sans répétition',
     'sheetStretchLineHelp':
-        'Tracer le trait à partir du (N+1)e comma des maintiens et des × de N+',
+        'Tracer le trait dès le comma suivant dans les maintiens et les × '
+        'de plus de N',
     'sheetStretchLineOn': 'Oui',
     'sheetStretchLineOff': 'Non',
-    'sheetLength': 'Longueur de feuille',
-    'sheetXdtsPapers': 'Feuille XDTS Viewer',
+    'sheetPaper': 'Papier de feuille',
     'xdtsViewerRateRefused':
         'Le XDTS Viewer compte 24 images par seconde — projets à 24 i/s '
         'seulement',
     'sheetSixSecondsFull': 'Un bloc de 6 s tient {most} colonnes — ce plan '
         'en a {n}',
-    'sheetThreeSeconds': '3 s',
-    'sheetSixSeconds': '6 s',
+    'sheetThreeSeconds': 'Anicel 3 s',
+    'sheetSixSeconds': 'Anicel 6 s',
     'sheetBrushAllow': 'Autoriser le pinceau',
     'conteCoverPage': 'Couverture',
     'conteBlankPage': 'Page blanche',
@@ -8644,7 +8763,7 @@ enum AppStrings {
     'shortcutShelf.layerPill': 'Pilule Calque',
     'shortcutShelf.framePill': 'Pilule Image',
     'shortcutShelf.fxPill': 'Pilule FX',
-    'shortcutShelf.sharedPill': 'Pilule commune',
+    'shortcutShelf.sharedPill': 'Boutons communs',
     'shortcutShelf.colourEdit': 'Édition couleur',
     'shortcutShelf.layerHeader': 'En-tête des calques',
     'shortcutShelf.timelineBar': 'Barre de la timeline',
@@ -8727,6 +8846,7 @@ enum AppStrings {
     'shortcutAction.frame-toggle-mark-one': "Repère d'intervalle 1",
     'shortcutAction.frame-toggle-mark': "Repère d'intervalle 2",
     'shortcutAction.frame-mark-every': "Ajout auto de repères d'intervalle",
+    'shortcutAction.frame-block-marker': 'Marqueur de bloc',
     'shortcutAction.timeline-push-blocks': 'Pousser (ouvrir des images)',
     'shortcutAction.timeline-pull-blocks': 'Tirer (fermer des images)',
     'shortcutAction.timeline-zoom-in': 'Zoom avant de la timeline',
@@ -9556,6 +9676,7 @@ enum AppStrings {
     'brushSettingsTitle': 'Réglages du pinceau',
     'toolShapeRect': 'Rectangle',
     'toolShapeEllipse': 'Ellipse',
+    'toolShapeRegularPolygon': 'Polygone régulier',
     'toolShapeLasso': 'Lasso',
     'toolShapePolygon': 'Polygone',
     'toolShapeLine': 'Ligne',
@@ -9568,12 +9689,25 @@ enum AppStrings {
     'shapeToolFill': 'Remplissage',
     'shapeToolType': 'Type',
     'shapeToolTypePlain': 'Simple',
-    'shapeToolCorners': 'Coins',
+    'shapeToolLineJoin': 'Jonction',
     'shapeToolCornersSharp': 'Vifs',
     'shapeToolCornersRound': 'Arrondis',
     'shapeToolRatioLock': 'Verrouiller les proportions',
+    'shapeToolFromCenter': 'Depuis le centre',
+    'shapeToolTurnsAfter': "Ajuster l'angle après",
     'shapeToolAngleSnap': 'Cran d’angle',
     'shapeToolSnapAngle': 'Angle',
+    'shapeToolRoundness': 'Arrondi',
+    'shapeToolRoundnessBy': 'Spécifier par',
+    'shapeToolRoundnessRatio': 'Ratio',
+    'shapeToolRoundnessLength': 'Longueur',
+    'shapeToolArrowheads': 'Pointes de flèche',
+    'shapeToolArrowheadsNone': 'Aucune',
+    'shapeToolArrowheadsStart': 'Début',
+    'shapeToolArrowheadsEnd': 'Fin',
+    'shapeToolArrowheadsBoth': 'Les deux',
+    'shapeToolArrowheadSize': 'Taille de la pointe',
+    'toolShapePolygonCorners': 'Sommets',
     'brBrushesTitle': 'Pinceaux',
     'brGroupNameField': 'Nom du groupe',
     'commonCreate': 'Créer',
@@ -10090,6 +10224,9 @@ enum AppStrings {
     'drawingCursorBrush': 'Pinceau',
     'drawingCursorPen': 'Stylo',
     'drawingCursorCrosshair': 'Réticule',
+    'cursorHandLabel': 'Sens du curseur',
+    'cursorHandRight': 'Droitier',
+    'cursorHandLeft': 'Gaucher',
     'mediaRelinkScanning': 'Lecture du dossier…',
     'openProgressRunning': 'Ouverture…',
     'openWaitingCloudTemplate': 'Téléchargement depuis le cloud · {sec} s',
@@ -10298,6 +10435,7 @@ enum AppStrings {
     'rulerMarkerColorSky': '天蓝',
     'rulerMarkerColorViolet': '紫',
     'rulerMarkerColorWhite': '白',
+    'blockMarkerLabel': '标记',
     'seInstanceNewTitle': '新建 SE',
     'seInstanceEditTitle': '编辑 SE',
     'seNameLabel': '名称（说话者 — 留空则隐藏名条）',
@@ -10422,11 +10560,16 @@ enum AppStrings {
     'menuPause': '暂停',
     'shortcutAction.file-open': '打开文件',
     'shortcutAction.file-open-folder': '打开文件夹',
+    'shortcutAction.file-open-photos': '从照片图库打开',
+    'shortcutAction.file-open-camera': '用相机拍摄并打开',
     'shortcutAction.file-export': '导出',
     'shortcutAction.edit-keyboard-shortcuts': '键盘快捷键',
     'shortcutAction.edit-preferences': '偏好设置',
     'shortcutAction.work-settings': '作品设置',
     'menuAction.file-save-as': '项目(.anicel)',
+    'menuAction.file-open': '文件',
+    'menuAction.file-open-photos': '照片图库',
+    'menuAction.file-open-camera': '相机',
     'menuAction.project-settings': '项目设置',
     'shortcutAction.cut-create-linked': '创建链接镜头',
     'shortcutAction.cut-convert-linked': '转换为链接镜头',
@@ -10446,16 +10589,17 @@ enum AppStrings {
     'fileOpenTitle': '打开项目',
     'fileStorageOffNotice': '存储访问已关闭 — 应用文件夹之外的项目需要"所有文件"权限。',
     'fileOpenSettings': '打开设置',
-    'fileCloudNoticeOpen':
-        '云服务（Google 云端硬盘、Dropbox 等）：请使用同步应用'
-        '（Autosync、FolderSync 等），并在此打开它的镜像文件夹 — '
-        '不支持直接打开云端文档。',
+    'folderNoPathMessage': '云端文档在此设备上没有文件路径，无法重新链接。',
     'replaceFileTitle': '替换文件？',
     'replaceFileMessageTemplate': '{name} 已存在于此处。',
     'commonReplace': '替换',
-    'folderNoPathTitle': '此位置没有文件夹路径',
+    'folderNoPathTitle': '此位置没有文件路径',
     'folderStorageOffTitle': '存储访问已关闭',
     'folderPickUnavailable': '无法打开文件夹选择器。',
+    'placeRefused': '该位置未接受此文件。',
+    'photoCameraOff': '此应用的相机已关闭。',
+    'photoNoCamera': '此设备没有相机。',
+    'photoWindowUnavailable': '无法打开照片窗口。',
     'recentProjectsTitle': '最近的项目',
     'recentReconnect': '重新连接',
     'sortAscending': '升序',
@@ -10520,7 +10664,7 @@ enum AppStrings {
     'memoryProcessTotal': '本应用占用的内存',
     'memoryGpuTotal': '本应用占用的显存',
     'memoryTracked': '已知明细',
-    'memoryUntracked': '引擎、字体与框架',
+    'memoryUntracked': '其他(引擎、Dart、字体)',
     'memoryAvailable': '尚可使用',
     'memoryPinned': '屏幕上显示的画面',
     'memoryDeviceTotal': '设备内存',
@@ -10531,12 +10675,15 @@ enum AppStrings {
     'memoryRamSharedWithGpu': '与 GPU 共用',
     'memoryDeviceVram': '设备显存',
     'memoryBudget': '系统预算',
-    'memoryVramUntracked': '引擎、驱动与框架',
-    'memoryUnderAllowance': '受应用配额限制',
-    'memoryItemDrawings': '画稿',
+    'memoryVramUntracked': '其他(引擎、驱动)',
+    'memoryUnderAllowance': '应用配额之内',
+    'memoryItemDrawings': '画稿原件',
     'memoryItemSheetInk': '纸面手写',
     'memoryItemUndo': '撤销记录',
-    'memoryItemFramePictures': '帧图像',
+    'memoryUndoStepsTemplate': '{n}步',
+    'memoryPlaybackCache': '播放缓存',
+    'memoryPlaybackCacheTemplate': '{n}秒',
+    'memoryItemFramePictures': '画面缓存',
     'memoryItemBrushTips': '笔尖',
     'memoryItemPanelRasters': '面板栅格',
     'memoryItemViewerPages': '查看器页面',
@@ -10546,7 +10693,7 @@ enum AppStrings {
     'memoryItemTextImages': '文字图像',
     'memoryItemStrokePreviews': '笔画预览',
     'memoryItemTimelineTiles': '时间轴图块图像',
-    'memoryItemMoviePictures': '引用视频',
+    'memoryItemMoviePictures': '引用视频帧',
     'memoryItemTileImages': '画布图块图像',
     'memoryItemEngineScratch': '绘图引擎工作缓冲区',
     'memoryItemGpuInSystem': '位于内存的显存',
@@ -10616,15 +10763,14 @@ enum AppStrings {
     'sheetStretchLineAction': '延长线 · ACTION',
     'sheetStretchLineCell': '延长线 · CELL',
     'sheetBookNamesShortened': 'BOOK名重复省略',
-    'sheetStretchLineHelp': '在 N 格以上的保持或 × 中，从第 (N+1) 格开始画线',
+    'sheetStretchLineHelp': '在超过 N 格的保持或 × 中，从下一格开始画线',
     'sheetStretchLineOn': '有',
     'sheetStretchLineOff': '无',
-    'sheetLength': '摄影表长度',
-    'sheetXdtsPapers': 'XDTS Viewer 用纸',
+    'sheetPaper': '摄影表用纸',
     'xdtsViewerRateRefused': 'XDTS Viewer 按每秒24格计数 — 仅限24fps项目',
     'sheetSixSecondsFull': '6秒表每栏最多{most}列 — 本镜头有{n}列',
-    'sheetThreeSeconds': '3秒',
-    'sheetSixSeconds': '6秒',
+    'sheetThreeSeconds': 'Anicel 3秒',
+    'sheetSixSeconds': 'Anicel 6秒',
     'sheetBrushAllow': '允许画笔',
     'conteCoverPage': '封面',
     'conteBlankPage': '空白页',
@@ -10699,7 +10845,7 @@ enum AppStrings {
     'shortcutShelf.layerPill': '图层胶囊',
     'shortcutShelf.framePill': '帧胶囊',
     'shortcutShelf.fxPill': 'FX胶囊',
-    'shortcutShelf.sharedPill': '共用胶囊',
+    'shortcutShelf.sharedPill': '共用按钮',
     'shortcutShelf.colourEdit': '颜色编辑',
     'shortcutShelf.layerHeader': '图层表头',
     'shortcutShelf.timelineBar': '时间轴栏',
@@ -10778,6 +10924,7 @@ enum AppStrings {
     'shortcutAction.frame-toggle-mark-one': '中间画标记1',
     'shortcutAction.frame-toggle-mark': '中间画标记2',
     'shortcutAction.frame-mark-every': '自动添加中间画标记',
+    'shortcutAction.frame-block-marker': '块标记',
     'shortcutAction.timeline-push-blocks': '推出（空出帧）',
     'shortcutAction.timeline-pull-blocks': '拉回（收拢帧）',
     'shortcutAction.timeline-zoom-in': '放大时间轴',
@@ -11484,6 +11631,7 @@ enum AppStrings {
     'brushSettingsTitle': '画笔设置',
     'toolShapeRect': '矩形',
     'toolShapeEllipse': '椭圆',
+    'toolShapeRegularPolygon': '正多边形',
     'toolShapeLasso': '套索',
     'toolShapePolygon': '多边形',
     'toolShapeLine': '直线',
@@ -11496,12 +11644,25 @@ enum AppStrings {
     'shapeToolFill': '填充',
     'shapeToolType': '类型',
     'shapeToolTypePlain': '普通',
-    'shapeToolCorners': '边角',
+    'shapeToolLineJoin': '线条连接',
     'shapeToolCornersSharp': '尖角',
     'shapeToolCornersRound': '圆角',
     'shapeToolRatioLock': '锁定比例',
+    'shapeToolFromCenter': '从中心',
+    'shapeToolTurnsAfter': '确定后调整角度',
     'shapeToolAngleSnap': '角度吸附',
     'shapeToolSnapAngle': '角度',
+    'shapeToolRoundness': '圆角程度',
+    'shapeToolRoundnessBy': '指定方式',
+    'shapeToolRoundnessRatio': '比例',
+    'shapeToolRoundnessLength': '长度',
+    'shapeToolArrowheads': '箭头',
+    'shapeToolArrowheadsNone': '无',
+    'shapeToolArrowheadsStart': '起点',
+    'shapeToolArrowheadsEnd': '终点',
+    'shapeToolArrowheadsBoth': '两端',
+    'shapeToolArrowheadSize': '箭头大小',
+    'toolShapePolygonCorners': '顶点数',
     'brBrushesTitle': '画笔',
     'brGroupNameField': '组名称',
     'commonCreate': '创建',
@@ -11975,6 +12136,9 @@ enum AppStrings {
     'drawingCursorBrush': '画笔',
     'drawingCursorPen': '钢笔',
     'drawingCursorCrosshair': '十字',
+    'cursorHandLabel': '光标方向',
+    'cursorHandRight': '右手',
+    'cursorHandLeft': '左手',
     'mediaRelinkScanning': '正在读取该文件夹…',
     'openProgressRunning': '正在打开…',
     'openWaitingCloudTemplate': '正在从云端下载 · {sec} 秒',

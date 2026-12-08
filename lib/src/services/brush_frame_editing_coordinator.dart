@@ -315,28 +315,32 @@ class BrushFrameEditingCoordinator {
     return result.sessionState.canvasState.currentSurface;
   }
 
-  /// [deriveSurfaceWith] of one stamp — [stamp], a lift's erase — with no
-  /// wait for the GPU ([materializeStampOnceTold]): the hole a box at rest
-  /// derives ahead of the press, of [key]'s cel as it stands now. [unput]
-  /// is called where the tiles of the surface answered were not put
-  /// after all: the surface is forgotten there.
+  /// [deriveSurfaceWith] of a run of [stamps] in the colour blend — a lift's
+  /// erase, a confirm's landing — with no wait for the GPU
+  /// ([materializeStampsOnceTold]): the hole a box at rest derives ahead of
+  /// the press, the landing a confirm works out ahead of its step, of
+  /// [key]'s cel as it stands now, under [selection] where there is one.
+  /// [unput] is called where the tiles of the surface answered were not
+  /// put after all: the surface is forgotten there.
   ///
   /// ⚠️It does not go through the commit's own function, and its bytes are
-  /// still what the confirm lands — [deriveSurfaceWith]'s condition. A
-  /// single stamp in the colour blend at full strength reaches the
-  /// commit's materialize as it came
+  /// still what the confirm lands — [deriveSurfaceWith]'s condition. A run
+  /// of stamps in the colour blend at full strength reaches the commit's
+  /// materialize as it came
   /// (`brushCommitResultForBrushDabSequenceOnBitmapSurface`), and
-  /// [materializeStampOnceTold] is that materialize by the engine's other
+  /// [materializeStampsOnceTold] is that materialize by the engine's other
   /// door, held to it tile for tile
   /// (a_stamp_laid_once_told_is_the_stamp_laid_waited_test.dart).
   Future<BitmapSurface?> deriveSurfaceOnceTold(
-    BrushDab stamp, {
+    List<BrushDab> stamps, {
     BrushFrameKey? key,
+    SelectionClip? selection,
     required void Function() unput,
   }) async {
-    final made = await materializeStampOnceTold(
+    final made = await materializeStampsOnceTold(
       surface: currentSurfaceOf(key ?? _activeFrameKey),
-      dab: stamp,
+      dabs: stamps,
+      selection: selection,
       unput: unput,
     );
     return made.hasChanges ? made.surface : null;

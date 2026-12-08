@@ -34,7 +34,7 @@ void main() {
     kind: LayerKind.image,
     frames:
         frames ??
-        [Frame(id: const FrameId('bg-cel'), duration: 1, strokes: const [])],
+        [Frame(id: const FrameId('bg-cel'), duration: 1)],
     timeline: timeline ?? const {},
   );
 
@@ -128,7 +128,7 @@ void main() {
         id: const LayerId('a'),
         name: 'A',
         frames: [
-          Frame(id: const FrameId('a1'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('a1'), duration: 1),
         ],
         timeline: const {
           3: TimelineExposure.drawing(FrameId('a1'), length: 2),

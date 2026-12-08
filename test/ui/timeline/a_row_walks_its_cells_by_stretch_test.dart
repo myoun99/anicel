@@ -43,7 +43,7 @@ void main() {
   const cell = 24.0;
 
   Frame cel(String id, [String? name]) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const [], name: name);
+      Frame(id: FrameId(id), duration: 1, name: name);
 
   TimelineExposure block(
     String id,
@@ -213,13 +213,13 @@ void main() {
         ),
         crossAxisExtent: 28,
         exposureStateForLayer: session.exposureStateForLayer,
-        frameNameForLayer: session.frameVerbs.frameNameForLayer,
+        celForLayer: session.frameVerbs.celForLayer,
         celContent: TimelineCelContentSource(
           hasContent: (layer, frameIndex) =>
               exposedFrameIdAt(
                 layer.timeline,
                 frameIndex,
-              )?.value.endsWith('+') ??
+              )?.spelling.endsWith('+') ??
               false,
           cannotRead: (_, _) => false,
           revision: CelContentRevision.everyRow(worked),
@@ -290,7 +290,7 @@ void main() {
         asked += 1;
         return session.exposureStateForLayer(layer, frameIndex);
       },
-      frameNameForLayer: session.frameVerbs.frameNameForLayer,
+      celForLayer: session.frameVerbs.celForLayer,
       colorScheme: const ColorScheme.dark(),
       baseTextStyle: const TextStyle(fontSize: 11),
     );

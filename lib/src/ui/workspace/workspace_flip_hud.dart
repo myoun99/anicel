@@ -35,9 +35,10 @@ class _WorkspaceFlipHud {
   /// DISPLAYING, in its order, filtered and folded exactly as they are on
   /// screen.
   ///
-  /// Same inputs as [_state._stepDisplayedLayer] on purpose — the window and
-  /// the walk must not be able to disagree about which rows exist. The HUD
-  /// reads this AFTER a step has landed; it never predicts one.
+  /// The walk's own list ([_EditorWorkspaceState._timelineRowsOnScreen]) on
+  /// purpose — the window and the walk must not be able to disagree about
+  /// which rows exist. The HUD reads this AFTER a step has landed; it never
+  /// predicts one.
   FlipHudSnapshot flipHudSnapshot(FlipHudAxis axis) {
     final session = _state.widget.session;
     if (session.workingPanel == WorkingPanel.storyboard) {
@@ -57,21 +58,7 @@ class _WorkspaceFlipHud {
       // where you are.
       return _flipHudTrackSnapshot(session);
     }
-    final rows = buildTimelineDisplayRows(
-      layers: horizontalLayerDisplayOrder(session.layers),
-      expandedLayerIds: session.railView.expandedLaneLayerIds.value,
-      lanesForLayer: (layer) => timelineLanesForLayer(
-        layer: layer,
-        session: session,
-        expandedGroupKeys: session.railView.expandedLaneGroupKeys.value,
-      ),
-      hiddenSections: session.railView.hiddenSections.value,
-      rowFilter: session.railView.rowFilter.value,
-      attachFoldedRowIds: session.railView.attachFoldedRowIds.value,
-      activeLayerId: session.activeLayerId,
-      fxEnabledOf: session.effectsAndFx.isLayerFxEnabled,
-      stack: session.layers,
-    );
+    final rows = _state._timelineRowsOnScreen();
     if (rows.isEmpty) {
       return FlipHudSnapshot.empty;
     }
@@ -125,7 +112,7 @@ class _WorkspaceFlipHud {
     return flipHudLayerRow(
       row.layer,
       withRuns: withRuns,
-      celNameAt: session.frameVerbs.frameNameForLayer,
+      celAt: session.frameVerbs.celForLayer,
       // The lookup the storyboard's transition row draws its terms with.
       spanDefById: session.camera.cameraInstructionSet.defById,
       unionKeys: [

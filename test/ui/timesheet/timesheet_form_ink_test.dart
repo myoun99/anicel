@@ -40,7 +40,7 @@ TimesheetDocument _document({String name = 'A'}) => TimesheetDocument.fromCut(
         id: const LayerId('a'),
         name: name,
         frames: [
-          Frame(id: const FrameId('a-f1'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('a-f1'), duration: 1),
         ],
         timeline: {
           0: const TimelineExposure.drawing(FrameId('a-f1'), length: 2),

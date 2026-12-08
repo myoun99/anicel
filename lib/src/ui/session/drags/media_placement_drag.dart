@@ -253,7 +253,6 @@ class MediaPlacementDrag {
                 Frame(
                   id: const FrameId('placement-preview-0'),
                   duration: cut,
-                  strokes: const [],
                 ),
               ],
               timeline: SplayTreeMap<int, TimelineExposure>.of({
@@ -322,7 +321,6 @@ class MediaPlacementDrag {
         Frame(
           id: FrameId('placement-preview-$i'),
           duration: 1,
-          strokes: const [],
         ),
     ],
     timeline: SplayTreeMap<int, TimelineExposure>.of({

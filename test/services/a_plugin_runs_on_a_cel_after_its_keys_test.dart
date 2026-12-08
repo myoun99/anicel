@@ -183,7 +183,7 @@ void main() {
       kind: kind,
       frames: [
         for (final at in [0, 2])
-          Frame(id: FrameId('$id$at'), duration: 2, strokes: const []),
+          Frame(id: FrameId('$id$at'), duration: 2),
       ],
       timeline: {
         for (final at in [0, 2])

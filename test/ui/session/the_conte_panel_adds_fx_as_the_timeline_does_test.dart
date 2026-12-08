@@ -55,7 +55,7 @@ void main() {
     attachedPlacement: AttachedPlacement.above,
     attachedMode: AttachedMode.free,
     effects: effects,
-    frames: [Frame(id: FrameId('$id-0'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('$id-0'), duration: 1)],
     timeline: {0: TimelineExposure.drawing(FrameId('$id-0'), length: 12)},
   );
 

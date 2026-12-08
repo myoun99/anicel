@@ -165,12 +165,14 @@ void main() {
       );
     }
 
-    testWidgets('takes the import window\'s share of the screen', (
-      tester,
-    ) async {
+    // 🗣️F-644 (유저 2026-12-03): 「이 창만 좀 더 작게. 가로는 지금의 절반이
+    // 되고, 세로는 지금의 2/3가 되도록」. ↩️The import window's share whole
+    // (1306.4 × 816.5 here) until then.
+    testWidgets('takes half the import window\'s width and two thirds of its '
+        'height', (tester) async {
       final size = await windowOn(tester, const Size(1600, 1000));
-      expect(size.width, closeTo(1306.4, 0.1));
-      expect(size.height, closeTo(816.5, 0.1));
+      expect(size.width, closeTo(1306.4 / 2, 0.1));
+      expect(size.height, closeTo(816.5 * 2 / 3, 0.1));
     });
 
     testWidgets('never smaller than the 520 it stood at', (tester) async {

@@ -303,7 +303,7 @@ void main() {
       id: LayerId(id),
       name: 'S1',
       kind: LayerKind.se,
-      frames: [Frame(id: FrameId('$id-frame'), duration: 1, strokes: const [])],
+      frames: [Frame(id: FrameId('$id-frame'), duration: 1)],
       timeline: {
         start: TimelineExposure.drawing(FrameId('$id-frame'), length: length),
       },

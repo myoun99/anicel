@@ -30,6 +30,12 @@ import 'row_transform_box.dart';
 ///
 /// Its ✓ lands the size through [onLand] — the one landing Enter and the
 /// rail's ↵ reach through 확정 too (`landCanvasAdjust`).
+///
+/// ⛔SECOND (card near-miss-copies-with-no-single-owner, 2026-12-04):
+/// `CanvasAdjustLayer` builds the same layer — a box pressed on its handles
+/// alone over the draft, and under it the pill with the size, one picker
+/// and the verbs — over its own draft. The third adjust drawn on the canvas
+/// is the one that makes them one layer.
 class CameraAdjustLayer extends StatelessWidget {
   const CameraAdjustLayer({
     super.key,

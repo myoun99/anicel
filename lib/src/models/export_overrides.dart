@@ -264,18 +264,18 @@ class ExportCelsCutDelta {
 
   static Map<String, dynamic> _refJson(ExportCelRef ref) => {
     'row': ref.row.value,
-    'cel': ref.cel.value,
+    'cel': ref.cel.jsonValue,
   };
 
   static ExportCelRef _refFromJson(Map<String, dynamic> json) => (
     row: theOne(LayerId(json['row'] as String)),
-    cel: theOne(FrameId(json['cel'] as String)),
+    cel: FrameId.read(json['cel']),
   );
 
   /// One spelling whatever order the hand worked in, so a saved file does
   /// not change when nothing did.
   static String _order(ExportCelRef ref) =>
-      '${ref.row.value}\u0000${ref.cel.value}';
+      '${ref.row.value}\u0000${ref.cel.spelling}';
 
   /// [refs] as a file says them, in [_order].
   static List<Map<String, dynamic>> _refsJson(Set<ExportCelRef> refs) => [

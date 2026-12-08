@@ -16,9 +16,13 @@ import '../../models/brush_tip_order.dart';
 import '../../models/brush_texture_mode.dart';
 import '../../models/brush_tip_rotation_mode.dart';
 import '../../models/canvas_shape_kind.dart';
+import '../../models/per_tile.dart';
 import '../../models/shape_tool_options.dart';
 import '../../models/brush_edit_canvas_input_settings.dart';
+import '../../services/canvas_flood_fill.dart' show FloodFillOptions;
 import '../../services/canvas_read_source.dart';
+import '../../services/canvas_selection.dart' show SelectionMaskOptions;
+import '../../services/canvas_selection_region.dart' show SelectionCombineMode;
 
 /// The strip's standing hand settings — the group whose members a tool
 /// either honours or has no use for (TP2). See [BrushToolState.supports].
@@ -175,7 +179,10 @@ bool canvasToolPaints(CanvasTool tool) =>
 /// Whether Alt, held, is [tool]'s OWN modifier: the selection's outline
 /// subtracts with it (Shift+Alt intersects — R26 #16), and the transform's
 /// box scales about the far corner with it (유저 2026-09-22 「수정자로서
-/// 클튜방식의 현재꼭짓점만 늘리는 로직 두도록」).
+/// 클튜방식의 현재꼭짓점만 늘리는 로직 두도록」), and the shape tool draws
+/// from the centre with it (🗣️I-190-Q2, 유저 2026-12-04: 「설정 스위치 +
+/// Alt(누르는 동안 반대로)」 — the answer's own cost: 「도형 도구 위에서는
+/// Alt 가 스포이트가 아니게 됩니다」).
 ///
 /// Under every other tool Alt held is the eyedropper (I-15).
 ///
@@ -191,7 +198,9 @@ bool canvasToolPaints(CanvasTool tool) =>
 /// board (F-299-Q1); this is its recommended answer, in force until another
 /// is given.
 bool canvasToolReadsAlt(CanvasTool tool) =>
-    tool == CanvasTool.select || canvasToolTransforms(tool);
+    tool == CanvasTool.select ||
+    tool == CanvasTool.shape ||
+    canvasToolTransforms(tool);
 
 /// Whether [tool] puts marks on the CEL — the strokes and the fill.
 ///
@@ -290,7 +299,7 @@ CanvasTool canvasToolRailGroup(CanvasTool tool) => switch (tool) {
 /// speak every shape that has an inside ([canvasShapeEncloses]) — a shape
 /// added there still reaches all three from its one entry. The shape tool
 /// draws the three the card names (🗣️I-69, 유저 2026-10-04: 「사각형,원형,
-/// 직선」).
+/// 직선」) and the regular polygon (🗣️I-190-Q3 「정다각형 타일」) beside them.
 ///
 /// 🚨A SWITCH over every value, like [canvasToolRailGroup]: a tool added
 /// tomorrow says which shapes it speaks, or that it speaks none.
@@ -302,6 +311,7 @@ List<CanvasShapeKind> canvasToolShapes(CanvasTool tool) => switch (tool) {
   CanvasTool.shape => const [
     CanvasShapeKind.rect,
     CanvasShapeKind.ellipse,
+    CanvasShapeKind.regularPolygon,
     CanvasShapeKind.line,
   ],
   CanvasTool.brush ||
@@ -314,6 +324,11 @@ List<CanvasShapeKind> canvasToolShapes(CanvasTool tool) => switch (tool) {
   CanvasTool.cutWhole ||
   CanvasTool.text => const [],
 };
+
+/// One TILE of the tool rail: a tool, and the shape it drags where it drags
+/// one ([canvasToolShapes]) — what a tool's settings belong to
+/// ([PerTile], 🗣️I-190-Q8 「타일(서브도구)마다 전부 따로」).
+typedef ToolTile = ({CanvasTool tool, CanvasShapeKind? shape});
 
 /// Editor-session state for the active brush tool options.
 ///
@@ -468,15 +483,19 @@ class BrushToolState {
     this.cutShape = CanvasShapeKind.rect,
     this.fillShape = CanvasShapeKind.rect,
     this.drawShape = CanvasShapeKind.rect,
-    this.fillBlendMode = BrushBlendMode.color,
+    this.fillBlendModeByTile = _freshFillBlends,
     this.cutStampBlendMode = BrushBlendMode.color,
-    this.shapeBlendMode = BrushBlendMode.color,
-    this.shapeOptions = const ShapeToolOptions(),
-    this.fillOpacity = 1.0,
+    this.shapeBlendModeByTile = _freshShapeBlends,
+    this.shapeOptionsByTile = _freshShapeOptions,
+    this.fillOpacityByTile = _freshFillOpacities,
+    this.fillOptionsByTile = _freshFillOptions,
     this.cutStampOpacity = 1.0,
     this.cutStampSpacing = 1.0,
-    this.cutDeletesSource = false,
-    this.cutSource = CanvasReadSource.layer,
+    this.cutDeletesSourceByTile = _freshCutDeletes,
+    this.cutSourceByTile = _freshCutSources,
+    this.selectionCombineModeByTile = _freshCombineModes,
+    this.selectionMaskOptionsByTile = _freshMaskOptions,
+    this.polygonCornersByTile = _freshPolygonCorners,
     this.presetId,
     this.shown = BrushSettingsRow.shownByDefault,
   });
@@ -515,13 +534,31 @@ class BrushToolState {
       cutShape: cutShape,
       fillShape: fillShape,
       drawShape: drawShape,
-      fillBlendMode: fillBlendMode,
+      fillBlendModeByTile: _freshFillBlends.withTile(
+        fillToolTile(tool, fillShape),
+        fillBlendMode,
+      ),
       cutStampBlendMode: cutStampBlendMode,
-      shapeBlendMode: shapeBlendMode,
-      shapeOptions: shapeOptions,
-      fillOpacity: clampOpacity(fillOpacity),
-      cutDeletesSource: cutDeletesSource,
-      cutSource: cutSource,
+      shapeBlendModeByTile: _freshShapeBlends.withTile(
+        shapeToolTile(drawShape),
+        shapeBlendMode,
+      ),
+      shapeOptionsByTile: _freshShapeOptions.withTile(
+        shapeToolTile(drawShape),
+        shapeOptions,
+      ),
+      fillOpacityByTile: _freshFillOpacities.withTile(
+        fillToolTile(tool, fillShape),
+        clampOpacity(fillOpacity),
+      ),
+      cutDeletesSourceByTile: _freshCutDeletes.withTile(
+        cutToolTile(tool, cutShape),
+        cutDeletesSource,
+      ),
+      cutSourceByTile: _freshCutSources.withTile(
+        cutToolTile(tool, cutShape),
+        cutSource,
+      ),
       cutStampOpacity: clampOpacity(cutStampOpacity),
       cutStampSpacing: clampSpacing(cutStampSpacing),
       shown: shown,
@@ -893,20 +930,59 @@ class BrushToolState {
   /// `tool: select` — no last-variant bookkeeping beside it.
   final CanvasShapeKind selectShape;
 
+  /// How the SELECTION's next drag folds into what is already selected —
+  /// 갱신 / 추가 / 삭제 / 선택중 (R26 #16, default 추가 — 유저 원문) — each
+  /// select tile its own ([selectTile]). ↩️It lived on the selection's
+  /// commands, one for every outline.
+  SelectionCombineMode get selectionCombineMode =>
+      selectionCombineModeByTile.of(selectTile);
+  final PerTile<ToolTile, SelectionCombineMode> selectionCombineModeByTile;
+
+  /// The SELECTION's lift-time mask knobs — grow/shrink, inward feather,
+  /// edge AA (R26) — each select tile its own ([selectTile]). ↩️They lived
+  /// beside the tool state, one set for every outline.
+  ///
+  /// ⚠️Every tool that works INSIDE the selection — the brush, the fill,
+  /// the box, a range's confirm — reads these too: the softness of the
+  /// select tile last chosen ([selectShape]). 캔버스 베이스's judgment
+  /// (I-190-Q8, 2026-12-04), told to the user through 관제 — 관제 경유 유저
+  /// 확인 전. Should they answer otherwise, this getter is the one place
+  /// that changes.
+  SelectionMaskOptions get selectionMaskOptions =>
+      selectionMaskOptionsByTile.of(selectTile);
+  final PerTile<ToolTile, SelectionMaskOptions> selectionMaskOptionsByTile;
+
+  /// The select tile whose settings are read and written: the selection by
+  /// the outline it drags. 🗣️I-190-Q8 (유저 2026-12-04): 「타일(서브도구)마다
+  /// 전부 따로 — 클립 스튜디오식」 — the rectangle selection and the lasso
+  /// selection keep their own.
+  ToolTile get selectTile => selectToolTile(selectShape);
+
+  /// The select tile of [selectShape].
+  static ToolTile selectToolTile(CanvasShapeKind selectShape) =>
+      (tool: CanvasTool.select, shape: selectShape);
+
+  static const _freshCombineModes = PerTile<ToolTile, SelectionCombineMode>(
+    SelectionCombineMode.defaultMode,
+  );
+  static const _freshMaskOptions = PerTile<ToolTile, SelectionMaskOptions>(
+    SelectionMaskOptions.none,
+  );
+
   /// The outline CUT drags out. See [selectShape].
   final CanvasShapeKind cutShape;
 
-  /// Whether a CUT takes what it cuts off the cel — 「원본 삭제」, the cut
-  /// tool's setting for every outline it cuts by and for 전체 잘라내기. Off,
-  /// a cut copies, as it always has.
+  /// Whether a CUT takes what it cuts off the cel — 「원본 삭제」, each cut
+  /// tile's own ([cutTile]). Off, a cut copies, as it always has.
   ///
   /// 🗣️I-90 (유저 2026-10-10): 「올가미잘라내기등 잘라내는 서브도구의
   /// 도구설정으로서 원본 삭제 불리언버튼 추가. 잘라내기시 해당 그림
   /// 없애는것」.
-  final bool cutDeletesSource;
+  bool get cutDeletesSource => cutDeletesSourceByTile.of(cutTile);
+  final PerTile<ToolTile, bool> cutDeletesSourceByTile;
 
-  /// What a CUT reads — the cut tool's 대상, for every outline it cuts by
-  /// and for 전체 잘라내기: the layer you stand on, or what is shown.
+  /// What a CUT reads — its 대상, each cut tile's own ([cutTile]): the
+  /// layer you stand on, or what is shown.
   ///
   /// 🗣️I-163 (유저 2026-11-05): 「잘라내기 서브도구들에 대상 고를수있도록
   /// 버튼배치. 대상 표시/레이어」 · Q1 「다른 이름으로 저장 한 장으로 통일」.
@@ -914,7 +990,25 @@ class BrushToolState {
   /// [CanvasReadSource.layer] is what a cut always read (유저 확정 「트랜스폼이나
   /// 이런 거 반영 안 한 진짜 순수 픽셀」), so a tool state that names none
   /// keeps it.
-  final CanvasReadSource cutSource;
+  CanvasReadSource get cutSource => cutSourceByTile.of(cutTile);
+  final PerTile<ToolTile, CanvasReadSource> cutSourceByTile;
+
+  /// The cut tile whose settings are read and written: 전체 잘라내기 when it
+  /// is in hand, else the cut by the outline it drags. 🗣️I-190-Q8 (유저
+  /// 2026-12-04): 「타일(서브도구)마다 전부 따로」. ↩️One set for every outline
+  /// and for 전체 잘라내기 (I-90 · I-163 asked it of 「잘라내기 서브도구들」).
+  ToolTile get cutTile => cutToolTile(tool, cutShape);
+
+  /// The cut tile [tool] stands on with [cutShape] remembered.
+  static ToolTile cutToolTile(CanvasTool tool, CanvasShapeKind cutShape) =>
+      tool == CanvasTool.cutWhole
+      ? (tool: CanvasTool.cutWhole, shape: null)
+      : (tool: CanvasTool.cut, shape: cutShape);
+
+  static const _freshCutDeletes = PerTile<ToolTile, bool>(false);
+  static const _freshCutSources = PerTile<ToolTile, CanvasReadSource>(
+    CanvasReadSource.layer,
+  );
 
   /// The outline SHAPE FILL drags out. See [selectShape].
   final CanvasShapeKind fillShape;
@@ -968,8 +1062,39 @@ class BrushToolState {
   /// another tool arriving unannounced, which is the leak the cut tool had
   /// to block on opacity. Two fields make it structural instead of
   /// remembered. The brush's own blend lives in [shape] for the same
-  /// reason its size does; the fill has no preset to keep one in.
-  final BrushBlendMode fillBlendMode;
+  /// reason its size does; the fill has no preset to keep one in. Each fill
+  /// tile its own ([fillTile]).
+  BrushBlendMode get fillBlendMode => fillBlendModeByTile.of(fillTile);
+  final PerTile<ToolTile, BrushBlendMode> fillBlendModeByTile;
+
+  /// The FILL's own settings — how far a flood reaches, what it reads, its
+  /// edge, its gradient ([FloodFillOptions]) — each fill tile its own
+  /// ([fillTile]). ↩️They lived beside the tool state, one set for the
+  /// bucket and the shape fill alike, until each tile kept its own.
+  FloodFillOptions get fillOptions => fillOptionsByTile.of(fillTile);
+  final PerTile<ToolTile, FloodFillOptions> fillOptionsByTile;
+
+  /// The fill tile whose settings are read and written: the shape fill by
+  /// the outline it drags when it is in hand, else the bucket. 🗣️I-190-Q8
+  /// (유저 2026-12-04): 「타일(서브도구)마다 전부 따로 — 클립 스튜디오식」.
+  /// ↩️The bucket and the shape fill were one tool wearing two ways of
+  /// choosing an area, one set for both (유저 08-13 「채우기 툴 하나로
+  /// 공유」).
+  ToolTile get fillTile => fillToolTile(tool, fillShape);
+
+  /// The fill tile [tool] stands on with [fillShape] remembered.
+  static ToolTile fillToolTile(CanvasTool tool, CanvasShapeKind fillShape) =>
+      tool == CanvasTool.fillShape
+      ? (tool: CanvasTool.fillShape, shape: fillShape)
+      : (tool: CanvasTool.fill, shape: null);
+
+  static const _freshFillBlends = PerTile<ToolTile, BrushBlendMode>(
+    BrushBlendMode.color,
+  );
+  static const _freshFillOpacities = PerTile<ToolTile, double>(1.0);
+  static const _freshFillOptions = PerTile<ToolTile, FloodFillOptions>(
+    FloodFillOptions(),
+  );
 
   /// The STAMP's composite mode (TS8), its own field for the same reason
   /// the fill got one: 유저 확정 — 값은 툴별 칸. Painting shadows on
@@ -981,14 +1106,94 @@ class BrushToolState {
   /// 합성모드가 독립적으로 존재 … 브러시 값 따르기 마련(사이즈나 불투명도나
   /// 전부다)이지만 블렌드모드만 독립시킬까 생각중. 일반/브러시 모드 둘 다
   /// 하나의 독립된 블렌드모드」. The same law the fill and the stamp stand
-  /// under ([fillBlendMode]).
-  final BrushBlendMode shapeBlendMode;
+  /// under ([fillBlendMode]) — each of its tiles its own ([shapeTile]).
+  BrushBlendMode get shapeBlendMode => shapeBlendModeByTile.of(shapeTile);
+  final PerTile<ToolTile, BrushBlendMode> shapeBlendModeByTile;
 
   /// The SHAPE tool's own settings — what it lays, what lays its line, and
   /// the values it draws by where it does not draw with the brush
-  /// ([ShapeToolOptions]). One value, so the tool keeps one field for all
-  /// of them.
-  final ShapeToolOptions shapeOptions;
+  /// ([ShapeToolOptions]) — each of its tiles its own ([shapeTile]).
+  ShapeToolOptions get shapeOptions => shapeOptionsByTile.of(shapeTile);
+  final PerTile<ToolTile, ShapeToolOptions> shapeOptionsByTile;
+
+  /// The shape tool's tile whose settings are read and written: the shape
+  /// it draws. 🗣️I-190-Q8 (유저 2026-12-04): 「타일(서브도구)마다 전부
+  /// 따로 — 클립 스튜디오식」 — the rectangle, the ellipse and the line
+  /// each keep their own. ↩️One set for all three.
+  ToolTile get shapeTile => shapeToolTile(drawShape);
+
+  /// The shape tool's tile of [drawShape].
+  static ToolTile shapeToolTile(CanvasShapeKind drawShape) =>
+      (tool: CanvasTool.shape, shape: drawShape);
+
+  static const _freshShapeBlends = PerTile<ToolTile, BrushBlendMode>(
+    BrushBlendMode.color,
+  );
+  static const _freshShapeOptions = PerTile<ToolTile, ShapeToolOptions>(
+    ShapeToolOptions(),
+  );
+
+  /// How many corners the regular polygon of the tool in hand has — its
+  /// tile's own ([dragTile]). 🗣️I-190-Q3 (유저 2026-12-04): 「정다각형 타일
+  /// + 꼭짓점 수(3 이상)」, the tile under select, cut and fill as under the
+  /// shape tool — and Q8 「타일마다 전부 따로」: each verb's tile keeps its
+  /// own. A tool that drags no outline reads a fresh tile's.
+  int get polygonCorners => switch (dragTile) {
+    final tile? => polygonCornersByTile.of(tile),
+    null => RegularPolygonCorners.fresh,
+  };
+  final PerTile<ToolTile, int> polygonCornersByTile;
+
+  /// The tile the tool in hand drags its outline by — null for a tool that
+  /// drags none.
+  ToolTile? get dragTile => dragToolTile(tool, (
+    select: selectShape,
+    cut: cutShape,
+    fill: fillShape,
+    draw: drawShape,
+  ));
+
+  /// The tile [tool] drags its outline by, [shapes] being the outline each
+  /// verb remembers — null for a tool that drags none.
+  ///
+  /// 🚨A SWITCH over every value, like [canvasToolShapes]: a tool added
+  /// tomorrow says whether it drags an outline.
+  static ToolTile? dragToolTile(
+    CanvasTool tool,
+    ({
+      CanvasShapeKind select,
+      CanvasShapeKind cut,
+      CanvasShapeKind fill,
+      CanvasShapeKind draw,
+    })
+    shapes,
+  ) => switch (tool) {
+    CanvasTool.select => selectToolTile(shapes.select),
+    CanvasTool.cut => cutToolTile(tool, shapes.cut),
+    CanvasTool.fillShape => fillToolTile(tool, shapes.fill),
+    CanvasTool.shape => shapeToolTile(shapes.draw),
+    CanvasTool.brush ||
+    CanvasTool.eraser ||
+    CanvasTool.eyedropper ||
+    CanvasTool.fill ||
+    CanvasTool.move ||
+    CanvasTool.guide ||
+    CanvasTool.cutStamp ||
+    CanvasTool.cutWhole ||
+    CanvasTool.text => null,
+  };
+
+  static const _freshPolygonCorners = PerTile<ToolTile, int>(
+    RegularPolygonCorners.fresh,
+  );
+
+  /// [tiles] with [tile] holding [value] — as they are when it is null, the
+  /// value [copyWith] was not given.
+  static PerTile<ToolTile, T> _onTile<T extends Object>(
+    PerTile<ToolTile, T> tiles,
+    ToolTile tile,
+    T? value,
+  ) => value == null ? tiles : tiles.withTile(tile, value);
 
   /// What the shape tool lays NOW. 🚨A line has no inside: under the line
   /// tile it is the line, whatever the setting says — and the setting
@@ -1022,10 +1227,12 @@ class BrushToolState {
   /// so ("브러시마다 고르면 다르지 않나"). With a field of its own the leak
   /// cannot happen, so the stamp can have the setting it was denied.
   ///
-  /// ⚠️Both fill tiles share ONE value — 유저 확정, the same law the fill's
-  /// blend follows: the bucket and the shape fill are one tool wearing two
-  /// ways of choosing an area.
-  final double fillOpacity;
+  /// ↩️Both fill tiles shared ONE value (유저 확정 「채우기 툴 하나로 공유」,
+  /// the same law the fill's blend followed: the bucket and the shape fill
+  /// were one tool wearing two ways of choosing an area) until 🗣️I-190-Q8
+  /// 「타일(서브도구)마다 전부 따로」 — each fill tile its own ([fillTile]).
+  double get fillOpacity => fillOpacityByTile.of(fillTile);
+  final PerTile<ToolTile, double> fillOpacityByTile;
   final double cutStampOpacity;
 
   /// How far apart a stamp's drag lays its stamps: a share of the piece's
@@ -1084,8 +1291,9 @@ class BrushToolState {
   /// wins over what the shape says (R26 #9).
   BrushBlendMode get activeBlendMode => switch (tool) {
     CanvasTool.eraser => BrushBlendMode.erase,
-    // Both fill tiles share one blend: they are one tool wearing two ways
-    // of choosing an area (유저 확정: 채우기 툴 하나로 공유).
+    // ↩️Both fill tiles shared one blend: they were one tool wearing two
+    // ways of choosing an area (유저 확정: 채우기 툴 하나로 공유) — I-190-Q8
+    // gives each tile its own, and [fillBlendMode] answers the tile in hand.
     CanvasTool.fill || CanvasTool.fillShape => fillBlendMode,
     CanvasTool.cutStamp => cutStampBlendMode,
     CanvasTool.shape => shapeBlendMode,
@@ -1339,9 +1547,23 @@ class BrushToolState {
     BrushBlendMode? cutStampBlendMode,
     BrushBlendMode? shapeBlendMode,
     ShapeToolOptions? shapeOptions,
+    PerTile<ToolTile, BrushBlendMode>? shapeBlendModeByTile,
+    PerTile<ToolTile, ShapeToolOptions>? shapeOptionsByTile,
     double? fillOpacity,
     bool? cutDeletesSource,
     CanvasReadSource? cutSource,
+    PerTile<ToolTile, bool>? cutDeletesSourceByTile,
+    PerTile<ToolTile, CanvasReadSource>? cutSourceByTile,
+    FloodFillOptions? fillOptions,
+    PerTile<ToolTile, BrushBlendMode>? fillBlendModeByTile,
+    PerTile<ToolTile, double>? fillOpacityByTile,
+    PerTile<ToolTile, FloodFillOptions>? fillOptionsByTile,
+    SelectionCombineMode? selectionCombineMode,
+    SelectionMaskOptions? selectionMaskOptions,
+    PerTile<ToolTile, SelectionCombineMode>? selectionCombineModeByTile,
+    PerTile<ToolTile, SelectionMaskOptions>? selectionMaskOptionsByTile,
+    int? polygonCorners,
+    PerTile<ToolTile, int>? polygonCornersByTile,
     double? cutStampOpacity,
     double? cutStampSpacing,
     Set<BrushSettingsRow>? shown,
@@ -1418,13 +1640,67 @@ class BrushToolState {
       cutShape: cutShape ?? this.cutShape,
       fillShape: fillShape ?? this.fillShape,
       drawShape: drawShape ?? this.drawShape,
-      fillBlendMode: fillBlendMode ?? this.fillBlendMode,
+      fillBlendModeByTile: _onTile(
+        fillBlendModeByTile ?? this.fillBlendModeByTile,
+        fillToolTile(tool ?? this.tool, fillShape ?? this.fillShape),
+        fillBlendMode,
+      ),
       cutStampBlendMode: cutStampBlendMode ?? this.cutStampBlendMode,
-      shapeBlendMode: shapeBlendMode ?? this.shapeBlendMode,
-      shapeOptions: shapeOptions ?? this.shapeOptions,
-      fillOpacity: clampOpacity(fillOpacity ?? this.fillOpacity),
-      cutDeletesSource: cutDeletesSource ?? this.cutDeletesSource,
-      cutSource: cutSource ?? this.cutSource,
+      shapeBlendModeByTile: _onTile(
+        shapeBlendModeByTile ?? this.shapeBlendModeByTile,
+        shapeToolTile(drawShape ?? this.drawShape),
+        shapeBlendMode,
+      ),
+      shapeOptionsByTile: _onTile(
+        shapeOptionsByTile ?? this.shapeOptionsByTile,
+        shapeToolTile(drawShape ?? this.drawShape),
+        shapeOptions,
+      ),
+      fillOpacityByTile: _onTile(
+        fillOpacityByTile ?? this.fillOpacityByTile,
+        fillToolTile(tool ?? this.tool, fillShape ?? this.fillShape),
+        fillOpacity == null ? null : clampOpacity(fillOpacity),
+      ),
+      fillOptionsByTile: _onTile(
+        fillOptionsByTile ?? this.fillOptionsByTile,
+        fillToolTile(tool ?? this.tool, fillShape ?? this.fillShape),
+        fillOptions,
+      ),
+      cutDeletesSourceByTile: _onTile(
+        cutDeletesSourceByTile ?? this.cutDeletesSourceByTile,
+        cutToolTile(tool ?? this.tool, cutShape ?? this.cutShape),
+        cutDeletesSource,
+      ),
+      cutSourceByTile: _onTile(
+        cutSourceByTile ?? this.cutSourceByTile,
+        cutToolTile(tool ?? this.tool, cutShape ?? this.cutShape),
+        cutSource,
+      ),
+      selectionCombineModeByTile: _onTile(
+        selectionCombineModeByTile ?? this.selectionCombineModeByTile,
+        selectToolTile(selectShape ?? this.selectShape),
+        selectionCombineMode,
+      ),
+      selectionMaskOptionsByTile: _onTile(
+        selectionMaskOptionsByTile ?? this.selectionMaskOptionsByTile,
+        selectToolTile(selectShape ?? this.selectShape),
+        selectionMaskOptions,
+      ),
+      polygonCornersByTile: switch (dragToolTile(tool ?? this.tool, (
+        select: selectShape ?? this.selectShape,
+        cut: cutShape ?? this.cutShape,
+        fill: fillShape ?? this.fillShape,
+        draw: drawShape ?? this.drawShape,
+      ))) {
+        final tile? => _onTile(
+          polygonCornersByTile ?? this.polygonCornersByTile,
+          tile,
+          polygonCorners == null
+              ? null
+              : RegularPolygonCorners.held(polygonCorners),
+        ),
+        null => polygonCornersByTile ?? this.polygonCornersByTile,
+      },
       cutStampOpacity: clampOpacity(cutStampOpacity ?? this.cutStampOpacity),
       cutStampSpacing: clampSpacing(cutStampSpacing ?? this.cutStampSpacing),
       presetId: presetId,
@@ -1480,13 +1756,17 @@ class BrushToolState {
     cutShape: cutShape,
     fillShape: fillShape,
     drawShape: drawShape,
-    fillBlendMode: fillBlendMode,
+    fillBlendModeByTile: fillBlendModeByTile,
     cutStampBlendMode: cutStampBlendMode,
-    shapeBlendMode: shapeBlendMode,
-    shapeOptions: shapeOptions,
-    fillOpacity: fillOpacity,
-    cutDeletesSource: cutDeletesSource,
-    cutSource: cutSource,
+    shapeBlendModeByTile: shapeBlendModeByTile,
+    shapeOptionsByTile: shapeOptionsByTile,
+    fillOpacityByTile: fillOpacityByTile,
+    fillOptionsByTile: fillOptionsByTile,
+    cutDeletesSourceByTile: cutDeletesSourceByTile,
+    cutSourceByTile: cutSourceByTile,
+    selectionCombineModeByTile: selectionCombineModeByTile,
+    selectionMaskOptionsByTile: selectionMaskOptionsByTile,
+    polygonCornersByTile: polygonCornersByTile,
     cutStampOpacity: cutStampOpacity,
     cutStampSpacing: cutStampSpacing,
     presetId: presetId,
@@ -1621,15 +1901,19 @@ class BrushToolState {
           // so listeners could skip rebuilding on a blend change. It now
           // rides in `shape` (compared above), which is why every non-shape
           // field below still has to be listed by hand.
-          other.fillBlendMode == fillBlendMode &&
+          other.fillBlendModeByTile == fillBlendModeByTile &&
           other.cutStampBlendMode == cutStampBlendMode &&
-          other.shapeBlendMode == shapeBlendMode &&
-          other.shapeOptions == shapeOptions &&
-          other.fillOpacity == fillOpacity &&
+          other.shapeBlendModeByTile == shapeBlendModeByTile &&
+          other.shapeOptionsByTile == shapeOptionsByTile &&
+          other.fillOpacityByTile == fillOpacityByTile &&
+          other.fillOptionsByTile == fillOptionsByTile &&
           other.cutStampOpacity == cutStampOpacity &&
           other.cutStampSpacing == cutStampSpacing &&
-          other.cutDeletesSource == cutDeletesSource &&
-          other.cutSource == cutSource &&
+          other.cutDeletesSourceByTile == cutDeletesSourceByTile &&
+          other.cutSourceByTile == cutSourceByTile &&
+          other.selectionCombineModeByTile == selectionCombineModeByTile &&
+          other.selectionMaskOptionsByTile == selectionMaskOptionsByTile &&
+          other.polygonCornersByTile == polygonCornersByTile &&
           // H25-again: which brush a state holds is part of the state — two
           // states wearing one shape under two names are not the same state.
           other.presetId == presetId &&
@@ -1644,13 +1928,17 @@ class BrushToolState {
     cutShape,
     fillShape,
     drawShape,
-    fillBlendMode,
+    fillBlendModeByTile,
     cutStampBlendMode,
-    shapeBlendMode,
-    shapeOptions,
-    fillOpacity,
-    cutDeletesSource,
-    cutSource,
+    shapeBlendModeByTile,
+    shapeOptionsByTile,
+    fillOpacityByTile,
+    fillOptionsByTile,
+    cutDeletesSourceByTile,
+    cutSourceByTile,
+    selectionCombineModeByTile,
+    // Object.hash takes twenty: the tiles' last two as one.
+    Object.hash(selectionMaskOptionsByTile, polygonCornersByTile),
     cutStampOpacity,
     cutStampSpacing,
     presetId,

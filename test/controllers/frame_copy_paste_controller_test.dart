@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/timeline_controller.dart';
 import 'package:anicel/src/models/audio_clip.dart';
-import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -12,9 +11,6 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
-import 'package:anicel/src/models/stroke.dart';
-import 'package:anicel/src/models/stroke_id.dart';
-import 'package:anicel/src/models/stroke_point.dart';
 import 'package:anicel/src/models/timeline_coverage.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_exposure_type.dart';
@@ -234,7 +230,7 @@ void main() {
       );
     });
 
-    test('paste linked frame does not create a new Frame or clone strokes', () {
+    test('paste linked frame does not create a new Frame', () {
       final fixture = _fixture(_layer());
       final beforeFrames = fixture.layer.frames;
       fixture.controller.selectFrameIndex(3);
@@ -246,7 +242,7 @@ void main() {
       final layer = _latestLayer(fixture.repository);
 
       expect(layer.frames, beforeFrames);
-      expect(_frame(layer, const FrameId('a')).strokes, _sampleStrokes);
+      expect(_frame(layer, const FrameId('a')).filePicture, _sampleContent);
     });
 
     test('linked uses hold independent lengths and edge shifts touch the '
@@ -273,7 +269,7 @@ void main() {
 
       final layer = _latestLayer(fixture.repository);
       expect(layer.timeline.keys, orderedEquals([0, 8]));
-      expect(_frame(layer, const FrameId('a')).strokes, _sampleStrokes);
+      expect(_frame(layer, const FrameId('a')).filePicture, _sampleContent);
       expect(
         fixture.controller.linkedUseCountForLayerFrame(
           layer: layer,
@@ -412,14 +408,12 @@ void main() {
       final copy = layer.frames.firstWhere(
         (frame) => frame.id == const FrameId('a-copy'),
       );
-      expect(copy.strokes, hasLength(source.strokes.length));
-      for (var index = 0; index < source.strokes.length; index += 1) {
-        expect(
-          identical(copy.strokes[index], source.strokes[index]),
-          isFalse,
-          reason: 'a shared stroke object is a link wearing a copy\'s name',
-        );
-      }
+      expect(copy.filePicture, source.filePicture);
+      expect(
+        identical(copy, source),
+        isFalse,
+        reason: 'a shared frame object is a link wearing a copy\'s name',
+      );
     });
 
     test('the copy comes out UNNAMED — a name is the identity that would '
@@ -429,10 +423,10 @@ void main() {
           Frame(
             id: const FrameId('a'),
             duration: 1,
-            strokes: _sampleStrokes,
+            filePicture: _sampleContent,
             name: 'A1',
           ),
-          Frame(id: const FrameId('b'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('b'), duration: 1),
         ],
       );
       final fixture = _fixture(named);
@@ -517,13 +511,7 @@ void main() {
 }
 
 const _cutId = CutId('cut');
-final _sampleStrokes = [
-  Stroke(
-    id: const StrokeId('stroke-a'),
-    points: const [StrokePoint(x: 1, y: 2), StrokePoint(x: 3, y: 4)],
-    brushSettings: BrushSettings(size: 8),
-  ),
-];
+const _sampleContent = 2;
 
 /// Default: a[0,3) .. X[3,5) .. b[5,9) .. a[9,12).
 Layer _layer({Map<int, TimelineExposure>? timeline, List<Frame>? frames}) {
@@ -533,8 +521,12 @@ Layer _layer({Map<int, TimelineExposure>? timeline, List<Frame>? frames}) {
     frames:
         frames ??
         [
-          Frame(id: const FrameId('a'), duration: 3, strokes: _sampleStrokes),
-          Frame(id: const FrameId('b'), duration: 4, strokes: const []),
+          Frame(
+            id: const FrameId('a'),
+            duration: 3,
+            filePicture: _sampleContent,
+          ),
+          Frame(id: const FrameId('b'), duration: 4),
         ],
     timeline:
         timeline ??

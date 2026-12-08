@@ -99,7 +99,7 @@ void main() {
     final layer = s.requireActiveCut.layers.firstWhere(
       (layer) => layer.id == drawnKey.layerId,
     );
-    final frame = Frame(id: drawnKey.frameId, duration: 1, strokes: const []);
+    final frame = Frame(id: drawnKey.frameId, duration: 1);
 
     final surface = s.renderCaches.brushSurfaceForLayerFrame(layer, frame);
 
@@ -147,7 +147,7 @@ void main() {
       final layer = cut.layers.firstWhere(
         (layer) => layer.id == drawnKey.layerId,
       );
-      final frame = Frame(id: drawnKey.frameId, duration: 1, strokes: const []);
+      final frame = Frame(id: drawnKey.frameId, duration: 1);
 
       final image = await ExportFrameRenderer(session: s).renderCelGroup(
         ExportCelGroupTask(

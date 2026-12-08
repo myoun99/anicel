@@ -117,6 +117,25 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// A tap on [target] once its scroll has rolled it into view — and laid
+  /// it where it rolled to, so the tap is aimed at where it stands.
+  ///
+  /// ↩️Seven of these taps were written out, and six aimed at where the
+  /// target stood before the roll — the reset button's alone let it settle
+  /// first: a group tab half past the rail's end was tapped there, and once
+  /// the library kept a lane along its bottom (536c9ab85) the tap went to
+  /// the lane's bar.
+  Future<void> tapRolledTo(WidgetTester tester, Finder target) async {
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+  }
+
+  /// The rail's tab for group [id] — `root` for the brushes in none.
+  Finder groupTab(String id) =>
+      find.byKey(ValueKey<String>('brush-preset-tab-$id'));
+
   final sizeBar = find.byKey(const ValueKey<String>('top-strip-size-bar'));
 
   double size(WidgetTester tester) => tester.widget<FieldSlider>(sizeBar).value;
@@ -183,10 +202,8 @@ void main() {
     ];
   }
 
-  Future<void> pickInView(WidgetTester tester, BrushPresetId id) async {
-    await tester.ensureVisible(tileOf(id));
-    await pick(tester, id);
-  }
+  Future<void> pickInView(WidgetTester tester, BrushPresetId id) =>
+      tapRolledTo(tester, tileOf(id));
 
   /// Opens the first tab holding at least [count] brushes, picks its first
   /// and returns the tab. ⚠️These cases are about the library, not about
@@ -205,12 +222,7 @@ void main() {
       if (ids.length < count) {
         continue;
       }
-      final tabKey = find.byKey(
-        ValueKey<String>('brush-preset-tab-${group.id.value}'),
-      );
-      await tester.ensureVisible(tabKey);
-      await tester.tap(tabKey);
-      await tester.pumpAndSettle();
+      await tapRolledTo(tester, groupTab(group.id.value));
       await pickInView(tester, ids.first);
       return tabOf(tester, ids.first);
     }
@@ -303,12 +315,7 @@ void main() {
     final group = shown.presets
         .firstWhere((preset) => preset.id == member)
         .groupShownAmong(shown.groups);
-    final tab = find.byKey(
-      ValueKey<String>('brush-preset-tab-${group?.value ?? 'root'}'),
-    );
-    await tester.ensureVisible(tab);
-    await tester.tap(tab);
-    await tester.pumpAndSettle();
+    await tapRolledTo(tester, groupTab(group?.value ?? 'root'));
   }
 
   // 🗣️F-250 (유저 2026-10-01): 「브러시 그룹을 바꿀때(선택하던 뭐던), 해당
@@ -509,12 +516,7 @@ void main() {
     expect(panel(tester).selectedPresetId, opening);
     expect(tileOf(opening), findsOneWidget, reason: 'the hand\'s tab shown');
 
-    final tab = find.byKey(
-      ValueKey<String>('brush-preset-tab-${nothing.group.value}'),
-    );
-    await tester.ensureVisible(tab);
-    await tester.tap(tab);
-    await tester.pumpAndSettle();
+    await tapRolledTo(tester, groupTab(nothing.group.value));
     expect(onScreen(tester), isEmpty, reason: '⛔premise: looked into');
 
     await deleteGroup(tester, nothing.group);
@@ -694,14 +696,8 @@ void main() {
   // takes: the tool state's copyWith laid the LEFT brush's texture over the
   // brush picked, and H25 filed it as the hand's. These read the texture.
   group('🚨the texture a brush wears is its own', () {
-    Future<void> openWatercolours(WidgetTester tester) async {
-      final tab = find.byKey(
-        const ValueKey<String>('brush-preset-tab-builtin-watercolor-group'),
-      );
-      await tester.ensureVisible(tab);
-      await tester.tap(tab);
-      await tester.pumpAndSettle();
-    }
+    Future<void> openWatercolours(WidgetTester tester) =>
+        tapRolledTo(tester, groupTab('builtin-watercolor-group'));
 
     BrushToolState held(WidgetTester tester) => tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
@@ -874,12 +870,8 @@ void main() {
     VoidCallback? held(WidgetTester tester) =>
         tester.widget<AppIconButtonFace>(resetButton).onPressed;
 
-    Future<void> press(WidgetTester tester) async {
-      await tester.ensureVisible(resetButton);
-      await tester.pumpAndSettle();
-      await tester.tap(resetButton);
-      await tester.pumpAndSettle();
-    }
+    Future<void> press(WidgetTester tester) =>
+        tapRolledTo(tester, resetButton);
 
     // 🗣️F-580 (유저 2026-11-10): 「브러시 가져오기 버튼등이 있는 브러시
     // 라이브러리, 단축키로 있을 필요없어보이니 해당 항목 깔끔하게 삭제」 — the
@@ -1143,14 +1135,8 @@ void main() {
       return made.id;
     }
 
-    Future<void> tapTab(WidgetTester tester, BrushGroupId group) async {
-      final tab = find.byKey(
-        ValueKey<String>('brush-preset-tab-${group.value}'),
-      );
-      await tester.ensureVisible(tab);
-      await tester.tap(tab);
-      await tester.pumpAndSettle();
-    }
+    Future<void> tapTab(WidgetTester tester, BrushGroupId group) =>
+        tapRolledTo(tester, groupTab(group.value));
 
     testWidgets('the library\'s groups and brushes are rows of the shortcut '
         'list once it has landed, in the library\'s order', (tester) async {

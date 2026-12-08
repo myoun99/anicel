@@ -62,7 +62,7 @@ void main() {
   Layer heldRow() => Layer(
     id: layerId,
     name: 'A',
-    frames: [Frame(id: celId, duration: 1, strokes: const [])],
+    frames: [Frame(id: celId, duration: 1)],
     timeline: {
       0: const TimelineExposure.drawing(celId, length: 1, endEdge: holdMark),
     },
@@ -105,7 +105,7 @@ void main() {
       Layer(
         id: layerId,
         name: 'A',
-        frames: [Frame(id: celId, duration: 1, strokes: const [])],
+        frames: [Frame(id: celId, duration: 1)],
         timeline: {
           0: const TimelineExposure.drawing(celId, length: 1),
           4: const TimelineExposure.drawing(celId, length: 1),

@@ -98,7 +98,6 @@ void main() {
                   Frame(
                     id: const FrameId('se-frame'),
                     duration: 1,
-                    strokes: const [],
                   ),
                 ],
                 audioClips: [

@@ -10,6 +10,7 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_repeat.dart' show rederiveRunBehaviors;
+import 'package:anicel/src/ui/layout/device_grid.dart';
 import 'package:anicel/src/ui/panel_picture_paint.dart'
     show panelPartingWidth, panelStripBandOf;
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
@@ -50,7 +51,7 @@ void main() {
     kind: LayerKind.animation,
     frames: [
       for (final id in ['f1', 'f2', 'f3'])
-        Frame(id: FrameId(id), duration: 1, strokes: const []),
+        Frame(id: FrameId(id), duration: 1),
     ],
     timeline: const {
       0: TimelineExposure.drawing(FrameId('f1'), length: 3),
@@ -159,8 +160,10 @@ void main() {
       );
     }
 
+    // On the grid of 1 — at 2, where one test paints, it is the same.
     final strip = panelStripBandOf(
       timelineRowPaperExtent(row),
+      grid: const DeviceGrid(1),
     );
     final stripTop = strip.top;
     final stripBottom = strip.top + strip.height;
@@ -182,7 +185,7 @@ void main() {
         id: const LayerId('long'),
         name: 'long',
         kind: LayerKind.animation,
-        frames: [Frame(id: const FrameId('f'), duration: 1, strokes: const [])],
+        frames: [Frame(id: const FrameId('f'), duration: 1)],
         timeline: {
           for (var block = 0; block < 300; block += 1)
             block * 4: const TimelineExposure.drawing(FrameId('f'), length: 4),
@@ -297,7 +300,7 @@ void main() {
           name: 'B',
           kind: LayerKind.animation,
           frames: [
-            Frame(id: const FrameId('g'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('g'), duration: 1),
           ],
           timeline: const {
             5: TimelineExposure.drawing(FrameId('g'), length: 2),
@@ -315,15 +318,16 @@ void main() {
       addTearDown(f1.dispose);
       final image = await painted(tester, cels(f1).pictures);
       const left = panelPartingWidth;
-      // f1's slot is 70 wide: its 16:9 canvas fills it across, and the
-      // plate shows under it.
+      // f1's slot is 70 wide: its 16:9 canvas stands as tall as the strip
+      // and runs past the slot's end, which crops it (F-639).
       expect(await pixel(tester, image, left + 1, stripTop + 1), red);
       expect(await pixel(tester, image, 3 * cell - 2, stripTop + 1), red);
       expect(
         await pixel(tester, image, left + 1, stripBottom - 2),
-        plate,
-        reason: 'the plate, under the picture held to the top',
+        red,
+        reason: '「세로길이 유지한채로 가로만 잘리도록」 — not made smaller',
       );
+      expect(await pixel(tester, image, 3 * cell - 2, stripBottom - 2), red);
       expect(
         await pixel(tester, image, 0, stripTop + 1),
         nothing,
@@ -352,7 +356,7 @@ void main() {
     });
 
     testWidgets('a cel with no pixels shows its canvas\'s checker on the '
-        'plate; one still to come, the wash a panel waits on', (
+        'plate; one still to come, the checker too', (
       tester,
     ) async {
       final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
@@ -361,14 +365,21 @@ void main() {
       final empty = await pixel(tester, image, 3 * cell + 3, stripTop + 1);
       expect(empty.a, 1.0, reason: 'the checker is opaque');
       expect(empty, isNot(anyOf(plate, red)));
+      final low = await pixel(tester, image, 3 * cell + 3, stripBottom - 2);
+      expect(low.a, 1.0);
       expect(
-        await pixel(tester, image, 3 * cell + 3, stripBottom - 2),
-        plate,
-        reason: 'its canvas is 46 × 26 of the 57 tall strip',
+        low,
+        isNot(anyOf(plate, red)),
+        reason: 'its canvas as tall as the strip, cropped at the block\'s '
+            'end — not 46 × 26 of it (F-639)',
       );
+      final waiting = await pixel(tester, image, 8 * cell + 3, stripTop + 1);
+      expect(waiting.a, 1.0);
       expect(
-        await pixel(tester, image, 8 * cell + 3, stripTop + 1),
-        AppColors.washUp,
+        waiting,
+        isNot(anyOf(plate, red, AppColors.washUp)),
+        reason: '「회색? … 안생기도록」 — the checker as before it was '
+            'drawn, not the wash (F-639)',
       );
     });
 
@@ -414,12 +425,82 @@ void main() {
         reason: 'the band after it',
       );
     });
+
+    testWidgets('down an x-sheet column, a block too short for its cel '
+        'keeps the column\'s width and crops its length (F-639, turned)', (
+      tester,
+    ) async {
+      final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
+      addTearDown(f1.dispose);
+      final image = await painted(
+        tester,
+        cels(f1).pictures,
+        of: Layer(
+          id: const LayerId('one'),
+          name: 'one',
+          kind: LayerKind.animation,
+          frames: [
+            Frame(id: const FrameId('f1'), duration: 1),
+          ],
+          timeline: const {
+            0: TimelineExposure.drawing(FrameId('f1'), length: 1),
+          },
+        ),
+        axis: Axis.vertical,
+      );
+      const top = panelPartingWidth;
+      // The slot is 22 long; the 16:9 canvas as wide as the strip runs 32.
+      expect(await pixel(tester, image, stripTop + 1, top + 1), red);
+      expect(await pixel(tester, image, stripBottom - 2, top + 1), red);
+      expect(
+        await pixel(tester, image, stripBottom - 2, cell - 1),
+        nothing,
+        reason: 'cropped at the block\'s end',
+      );
+    });
+
+    testWidgets('down an x-sheet column, a standing canvas too keeps the '
+        'column\'s width and crops its length', (tester) async {
+      final tall = (await tester.runAsync(() => solidImage(9, 16, red)))!;
+      addTearDown(tall.dispose);
+      final image = await painted(
+        tester,
+        (
+          standsAt: (_) => 0,
+          at: (_, _, {required shownHeight}) =>
+              (canvas: const ui.Size(9, 16), image: tall, drawn: true),
+          noticesFor: (_) => const _Silent(),
+          cursor: const _Silent(),
+        ),
+        of: Layer(
+          id: const LayerId('two'),
+          name: 'two',
+          kind: LayerKind.animation,
+          frames: [
+            Frame(id: const FrameId('f1'), duration: 1),
+          ],
+          timeline: const {
+            0: TimelineExposure.drawing(FrameId('f1'), length: 2),
+          },
+        ),
+        axis: Axis.vertical,
+      );
+      const top = panelPartingWidth;
+      // The slot is 46 long; the 9:16 canvas as wide as the strip runs 101.
+      expect(await pixel(tester, image, stripBottom - 2, top + 1), red);
+      expect(await pixel(tester, image, stripBottom - 2, 2 * cell - 2), red);
+      expect(
+        await pixel(tester, image, stripBottom - 2, 2 * cell - 1),
+        nothing,
+        reason: 'cropped at the block\'s end',
+      );
+    });
   });
 
   group('where a big row writes (I-187-Q13 M1)', () {
     const style = TextStyle(fontSize: 11);
     final paper = timelineRowPaperExtent(row);
-    final band = panelStripBandOf(paper).top;
+    final band = panelStripBandOf(paper, grid: const DeviceGrid(1)).top;
 
     TimelineRowCellsPainter cellsOf(
       Layer of, {
@@ -462,6 +543,29 @@ void main() {
       });
     }
 
+    // F-639 ④ (12-03): the band ends on the device row its pictures begin on
+    // ([panelStripBandOf] on the grid), and the words end there with it.
+    for (final ratio in [1.25, 1.5, 1.75]) {
+      test('at $ratio it writes down to the device row its pictures begin '
+          'on', () {
+        final to = TimelineRowCellsPainter(
+          layer: layer,
+          geometry: testFrameGeometry(
+            frameCellExtent: cell,
+            frameEndIndexExclusive: 16,
+          ),
+          crossAxisExtent: row,
+          exposureStateForLayer: exposureOf,
+          colorScheme: const ColorScheme.dark(),
+          baseTextStyle: style,
+          blockPictures: true,
+          devicePixelRatio: ratio,
+        ).writingAcross.to;
+        expect(to * ratio, closeTo((to * ratio).roundToDouble(), 1e-9));
+        expect(to, panelStripBandOf(paper, grid: DeviceGrid(ratio)).top);
+      });
+    }
+
     test('🚨and draws no hold line there (「유지선 없음」)', () {
       final held = rederiveRunBehaviors(
         Layer(
@@ -469,7 +573,7 @@ void main() {
           name: 'H',
           kind: LayerKind.animation,
           frames: [
-            Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('f1'), duration: 1),
           ],
           timeline: const {
             2: TimelineExposure.drawing(

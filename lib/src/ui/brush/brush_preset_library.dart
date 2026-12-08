@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/first_unused.dart';
 import '../../core/item_beside.dart';
 import '../../core/mapped_or_same.dart';
 import '../../models/brush_group.dart';
@@ -537,14 +538,12 @@ class BrushPresetLibrary extends ChangeNotifier {
   }
 
   String _nextPresetName() {
-    final names = {for (final preset in _presets) preset.name};
     final template = AppText.strings.brNewPresetName;
-    String nameFor(int index) => template.replaceAll('{n}', '$index');
-    var index = _presets.length + 1;
-    while (names.contains(nameFor(index))) {
-      index += 1;
-    }
-    return nameFor(index);
+    return firstUnusedName(
+      {for (final preset in _presets) preset.name},
+      (index) => template.replaceAll('{n}', '$index'),
+      firstIndex: _presets.length + 1,
+    );
   }
 
   /// Writes the library as it stands, without waiting on the disk.

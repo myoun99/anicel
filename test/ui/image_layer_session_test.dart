@@ -521,8 +521,23 @@ void main() {
           'ladder — it was on this list only because it had no rung',
     );
 
+    // 🗣️I-185 — **THE MARK LEFT THIS LIST TOO.** A head takes a mark now
+    // (its drawing's, 「그림마다」), so the band's head on row B is a cell
+    // the mark acts on: it serves the band, and acts THERE — never on the
+    // cell under the playhead on row A, nor on row A's head.
+    Layer row(LayerId id) => s.layers.firstWhere((layer) => layer.id == id);
+    final rowABlock = row(rowA).timeline[0];
+    expect(s.layerMarks.canToggleMarkAtCurrentFrame, isTrue);
+    s.layerMarks.toggleMarkAtCurrentFrame(InbetweenMark.two);
+    expect(
+      s.frameVerbs.celForLayer(row(rowB), 0)?.headMark,
+      InbetweenMark.two,
+      reason: 'the swept head',
+    );
+    expect(row(rowA).timeline[0], rowABlock, reason: 'no dot on row A');
+    expect(s.frameVerbs.celForLayer(row(rowA), 0)?.headMark, isNull);
+
     for (final (name, gate) in [
-      ('mark', s.layerMarks.canToggleMarkAtCurrentFrame),
       ('잘라내기', s.clipboard.canCutRunAtCurrentFrame),
       ('rename', s.cellInstances.canEditCellInstanceAtCurrentFrame),
       ('독립 붙여넣기', s.canPasteIndependentFrameAtCurrentFrame),
@@ -542,7 +557,6 @@ void main() {
     }
 
     s.exposureVerbs.blankExposureAtCurrentFrame();
-    s.layerMarks.toggleMarkAtCurrentFrame(InbetweenMark.two);
     s.clipboard.cutRunAtCurrentFrame();
     s.pasteIndependentFrameAtCurrentFrame();
     s.pasteLinkedFrameAtCurrentFrame();
@@ -666,7 +680,7 @@ void main() {
       id: originImage.id,
       name: 'A',
       frames: [
-        Frame(id: originImage.frames.single.id, duration: 1, strokes: const []),
+        Frame(id: originImage.frames.single.id, duration: 1),
       ],
       timeline: const {},
     );
@@ -674,7 +688,7 @@ void main() {
       id: targetImage.id,
       name: 'A',
       frames: [
-        Frame(id: targetImage.frames.single.id, duration: 1, strokes: const []),
+        Frame(id: targetImage.frames.single.id, duration: 1),
       ],
       timeline: const {},
     );

@@ -176,6 +176,11 @@ fn take_turn(path: &Path) -> std::io::Result<Held> {
 #[derive(Default)]
 pub(crate) struct CompileCache {
     folder: RwLock<Option<PathBuf>>,
+    /// The folder of what was made before the app was installed — baked
+    /// with it, read and never written ([`Self::read_baked_from`]).
+    baked: RwLock<Option<PathBuf>>,
+    /// How many compiles of each [`Made`] the baked folder has answered.
+    found_baked: [AtomicU64; 2],
     /// How many compiles of each [`Made`] the folder has answered
     /// ([`Self::used`]).
     found: [AtomicU64; 2],
@@ -201,14 +206,41 @@ impl CompileCache {
         *self.folder.write() = folder;
     }
 
+    /// Reads what was made before the app was installed in `folder` from
+    /// now on — where the folder of [`Self::keep_in`] has it not —, the
+    /// same file law as that folder's: ⛔used only where all that was asked
+    /// is the same. Nothing is written there, and nothing let go.
+    ///
+    /// 🗣️유저 2026-12-03 (the-wait-window-stands-seven-seconds-on-the-surface-Q3,
+    /// 「윈도 빌드에 DXIL 을 구워 넣는다」): a first launch compiled all the app
+    /// asks ahead behind its wait window — 🔬11.29 s on the Surface Pro 11
+    /// with the folder empty, 0.58 s with only DXIL in it (검증/서피스 12-03).
+    #[cfg_attr(not(dx12), allow(dead_code))]
+    pub(crate) fn read_baked_from(&self, folder: Option<PathBuf>) {
+        *self.baked.write() = folder;
+    }
+
     /// Whether a folder is named: what is made is kept, and looked for.
     #[cfg(vulkan)]
     pub(crate) fn keeps(&self) -> bool {
         self.folder.read().is_some()
     }
 
-    /// What was made of `asked` before, if it is in the folder whole.
+    /// What was made of `asked` before, if it is whole in the folder — or
+    /// in the baked folder ([`Self::read_baked_from`]).
     fn read(&self, made: Made, asked: &[u8]) -> Option<Vec<u8>> {
+        self.read_kept(made, asked).or_else(|| self.read_baked(made, asked))
+    }
+
+    fn read_baked(&self, made: Made, asked: &[u8]) -> Option<Vec<u8>> {
+        let path = self.baked.read().as_ref()?.join(name(made, asked));
+        let file = fs::read(path).ok()?;
+        let baked = kept(&file, asked)?.to_vec();
+        self.found_baked[made as usize].fetch_add(1, Ordering::Relaxed);
+        Some(baked)
+    }
+
+    fn read_kept(&self, made: Made, asked: &[u8]) -> Option<Vec<u8>> {
         let path = self.path(made, asked)?;
         let file = fs::read(&path).ok()?;
         let kept = kept(&file, asked)?;
@@ -251,12 +283,12 @@ impl CompileCache {
     /// asked for. Under load the two steps stand apart: the pin of a kernel
     /// waited for found it compiled twice, in two lanes' gates that day.
     pub(crate) fn turn(&self, made: Made, asked: &[u8]) -> Turn {
-        let Some(turn) = self.path(made, asked).map(|path| path.with_extension("turn")) else {
-            return Turn::Compile(None);
-        };
         if let Some(kept) = self.read(made, asked) {
             return Turn::Kept(kept);
         }
+        let Some(turn) = self.path(made, asked).map(|path| path.with_extension("turn")) else {
+            return Turn::Compile(None);
+        };
         let started = Instant::now();
         let mut said = false;
         let held = loop {
@@ -325,14 +357,20 @@ impl CompileCache {
 
     fn path(&self, made: Made, asked: &[u8]) -> Option<PathBuf> {
         let folder = self.folder.read();
-        let name = alloc::format!("{:016x}.{}", fnv1a(asked), made.extension());
-        folder.as_ref().map(|folder| folder.join(name))
+        folder.as_ref().map(|folder| folder.join(name(made, asked)))
     }
 
     /// How many compiles of `made` the folder has answered since the device
     /// opened.
     pub(crate) fn found(&self, made: Made) -> u64 {
         self.found[made as usize].load(Ordering::Relaxed)
+    }
+
+    /// How many compiles of `made` the baked folder has answered since the
+    /// device opened ([`Self::read_baked_from`]).
+    #[cfg_attr(not(dx12), allow(dead_code))]
+    pub(crate) fn found_baked(&self, made: Made) -> u64 {
+        self.found_baked[made as usize].load(Ordering::Relaxed)
     }
 
     /// How many looks of a compile of `made` have found another's turn
@@ -359,6 +397,12 @@ impl CompileCache {
     pub(crate) fn said(&self, made: Made) -> u64 {
         self.said[made as usize].load(Ordering::Relaxed)
     }
+}
+
+/// The name of the file of what was made of `asked`: the same in the
+/// folder kept and the folder baked.
+fn name(made: Made, asked: &[u8]) -> alloc::string::String {
+    alloc::format!("{:016x}.{}", fnv1a(asked), made.extension())
 }
 
 fn head(asked: &[u8], made: &[u8]) -> [u8; HEAD] {

@@ -4,6 +4,22 @@ part of '../storyboard_panel.dart';
 /// lane carrier — and whether this build reads it open.
 typedef _Twirl = ({LayerId id, bool open});
 
+/// What a selection covers of a track's group: the rows it [covers], and
+/// its [frames] on the track's axis.
+typedef _RailBand = ({
+  bool Function(_StoryboardRailSlot slot) covers,
+  ({int start, int endExclusive}) frames,
+});
+
+/// A track's group as of a moment: the [project] then, the [preview] it
+/// was read through (null for the project as it stands), and the track's
+/// cuts laid in it ([entries]).
+typedef _RailAsOf = ({
+  Project project,
+  TimelineDragPreview? preview,
+  List<StoryboardTimelineLayoutEntry> entries,
+});
+
 /// A row of the rail as a pointer counts it
 /// ([_StoryboardRailRows._pointerTable]): the address it is stood on by,
 /// the address of the row the timeline's rail holds for it
@@ -488,6 +504,13 @@ class _StoryboardRailRows {
   double _conteExtent(Track track, int seat) =>
       _extentOf(_state._rowHeights.conte, _conteWears(track, seat));
 
+  /// The pictures a conte row's blocks show while it stands big, as the
+  /// timeline's big rows' ([TimelineGridHooks.rowPictures]) — none at its
+  /// own height. ⛔The one question [_conteExtent] asks, so a row draws its
+  /// pictures exactly while it stands tall enough to hold them.
+  RowPictures? _contePictures(Track track, int seat) =>
+      _standsBig(_conteWears(track, seat)) ? _state.widget.rowPictures : null;
+
   /// [_inHand] while it is the stood cut's own row; null otherwise.
   ({Cut cut, Layer layer})? _stoodInHand(
     Track track,
@@ -889,38 +912,48 @@ class _StoryboardRailRows {
     ];
   }
 
-  /// The CAM section's rail rows for [track]: the camera row with its lanes
-  /// while it is twirled open (I-73 ④ⓔ), then the transition row.
+  /// A rail row's unit: its [label], with its lanes' labels under it while
+  /// it is twirled open (I-73 ④ⓔ) — the camera row's, a conte seat's and
+  /// an S slot's alike.
+  static _RowUnit _labelUnit(
+    Widget Function() label, {
+    required bool Function() open,
+    required List<Widget> Function() lanes,
+  }) => () => [label(), if (open()) ...lanes()];
+
+  /// The CAM section's rail rows for [track]: the camera row with its lanes,
+  /// then the transition row.
   List<_RowUnit> _camRowsFor(Track track) => [
     if (_showsCameraRow(track))
-      () => [
-        _state._rows.cameraLabelRow(track),
-        if (_cameraLanesOpen(track)) ..._cameraLaneLabels(track),
-      ],
+      _labelUnit(
+        () => _state._rows.cameraLabelRow(track),
+        open: () => _cameraLanesOpen(track),
+        lanes: () => _cameraLaneLabels(track),
+      ),
     if (_showsTransitionRow(track))
       () => [_state._rows.transitionLabelRow(track)],
   ];
 
   /// The conte section's rail rows for [track], top seat first
-  /// ([_shownConteSeats]): each row with its lanes while it is twirled open
-  /// (I-73 ④ⓔ).
+  /// ([_shownConteSeats]), each with its lanes.
   List<_RowUnit> _conteRowsFor(Track track) => [
     for (final seat in _shownConteSeats(track))
-      () => [
-        _state._rows.conteLabelRow(track, seat),
-        if (_conteLanesOpen(track, seat)) ..._conteLaneLabels(track, seat),
-      ],
+      _labelUnit(
+        () => _state._rows.conteLabelRow(track, seat),
+        open: () => _conteLanesOpen(track, seat),
+        lanes: () => _conteLaneLabels(track, seat),
+      ),
   ];
 
   /// The SE section's rail rows for [track], top slot first: each slot
-  /// the rail shows ([_shownSeSlots]), with its lane labels while the row
-  /// is expanded.
+  /// the rail shows ([_shownSeSlots]), with its lanes.
   List<_RowUnit> _seRowsFor(Track track) => [
     for (final slot in _shownSeSlots(track))
-      () => [
-        _state._rows.seLabelRow(track, slot),
-        if (_seLanesOpen(track, slot)) ..._seLaneLabels(track, slot),
-      ],
+      _labelUnit(
+        () => _state._rows.seLabelRow(track, slot),
+        open: () => _seLanesOpen(track, slot),
+        lanes: () => _seLaneLabels(track, slot),
+      ),
   ];
 
   /// One S row's lane labels on the shared substrate, row for row with
@@ -1252,23 +1285,38 @@ class _StoryboardRailRows {
     }
   }
 
-  /// [build] with [cut]'s camera track as the drag channel shows it — a key
-  /// range slid along it, a value scrubbed in it — rebuilt whenever that
-  /// moves: the camera lanes' labels read the track through here, as the
-  /// strips read it off the cut the channel lays out.
+  /// [build] with what [slice] reads of the drag in flight — the piece of
+  /// it this part of the rail shows, as committed while none is — rebuilt
+  /// whenever that piece moves, and only then: a step of a drag rebuilds
+  /// the parts it moves.
+  ///
+  /// The one way a part of the rail follows a drag. ↩️The camera lanes'
+  /// labels, a track's strip and the camera row's reaches each spelled it
+  /// out (card near-miss-copies-in-the-timeline-and-conte ④, 2026-12-04).
+  Widget _asTheDragShows<T>(
+    T Function(TimelineDragPreview? preview) slice,
+    Widget Function(T shown) build,
+  ) {
+    final dragPreview = _state.widget.dragPreview ?? _noDragPreview;
+    return SlicedListenableBuilder<T>(
+      listenable: dragPreview,
+      slice: () => slice(dragPreview.value),
+      builder: (context, shown) => build(shown),
+    );
+  }
+
+  /// [build] with [cut]'s camera track as the drag in flight shows it — a
+  /// key range slid along it, a value scrubbed in it: the camera lanes'
+  /// labels read the track through here, as the strips read it off the cut
+  /// the drag lays out.
   Widget _followingCamera(
     Cut cut,
     Widget Function(TransformTrack cameraTrack) build,
-  ) {
-    final dragPreview = _state.widget.dragPreview ?? _noDragPreview;
-    return SlicedListenableBuilder<TransformTrack>(
-      listenable: dragPreview,
-      slice: () =>
-          timelineDragPreviewCameraTrackFor(dragPreview.value, cut.id) ??
-          cut.camera.track,
-      builder: (context, cameraTrack) => build(cameraTrack),
-    );
-  }
+  ) => _asTheDragShows(
+    (preview) =>
+        timelineDragPreviewCameraTrackFor(preview, cut.id) ?? cut.camera.track,
+    build,
+  );
 
   /// A V row's label [row] with the V rows' splitter along its bottom edge
   /// ([StoryboardPanel.onResizeTrackLanes]) — the row's own edge, lit when
@@ -1520,6 +1568,13 @@ class _StoryboardRailRows {
               child: _projectionLaneBand(track, scale, entries),
             ),
           ),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: TickLayer(
+                child: _blockMoveEnds(track, index, entries, scale),
+              ),
+            ),
+          ),
           // 🚨On its OWN layer (I-22 ③): the standing cell follows the
           // playhead, and the strips around it are one RepaintBoundary
           // precisely so a playhead move re-rasterizes none of them
@@ -1558,16 +1613,14 @@ class _StoryboardRailRows {
     TimelineScale scale,
     List<List<Widget>> trackGlobalRows,
   ) {
-    final dragPreview = _state.widget.dragPreview ?? _noDragPreview;
     final window = _state._rowsWindow;
     return Positioned.fill(
       child: TickLayer(
         // A preview step is a pass of its own: the window keeps nothing
         // a drag moved across it.
-        child: SlicedListenableBuilder<_TrackStrip>(
-          listenable: dragPreview,
-          slice: () => _previewedStripFor(index, dragPreview.value, entries),
-          builder: (context, strip) => window.laidColumn(
+        child: _asTheDragShows(
+          (preview) => _previewedStripFor(index, preview, entries),
+          (strip) => window.laidColumn(
             window.stripKeepOf(index),
             (rowsOf) => _stripRowsForTrack(
               track,
@@ -1912,35 +1965,55 @@ class _StoryboardRailRows {
       _selectionBand<TrackFrameRangeSelection>(
         track,
         scale,
-        _state.widget.cutSelect?.selectedRange ??
-            _state.widget.seSelect?.selectedRange,
-        (selection) {
-          if (selection.trackId != track.id) {
-            return null;
-          }
-          final spanned = selection.spanRows.toSet();
-          return (
-            // C②: an escalated lane drag's span carries LANE rows too — the
-            // band covers them exactly as the timeline's covers the lanes it
-            // swept.
-            covers: (slot) {
-              final address = slot.row ?? slot.laneRow;
-              return address != null && spanned.contains(address);
-            },
-            span: (
-              left: scale.leftForFrame(selection.startFrame),
-              width: scale.spanWidth(
-                selection.startFrame,
-                selection.startFrame + selection.lengthFrames,
-              ),
-            ),
+        _trackSelection,
+        (selection) => switch (_trackBandOf(track, selection)) {
+          null => null,
+          final band => (
+            covers: band.covers,
+            span: _bandSpan(scale, band.frames),
             label: (
               key: 'storyboard-frame-range-selection',
               label: AppText.strings.tlSelectedFrameRange,
             ),
-          );
+          ),
         },
       );
+
+  /// The track-axis selection a sweep over the V and S rows makes.
+  ValueListenable<TrackFrameRangeSelection?>? get _trackSelection =>
+      _state.widget.cutSelect?.selectedRange ??
+      _state.widget.seSelect?.selectedRange;
+
+  /// What a track-axis [selection] covers of [track]'s group, in the
+  /// track's frames — null when it is another track's.
+  _RailBand? _trackBandOf(Track track, TrackFrameRangeSelection selection) {
+    if (selection.trackId != track.id) {
+      return null;
+    }
+    final spanned = selection.spanRows.toSet();
+    return (
+      // C②: an escalated lane drag's span carries LANE rows too — the
+      // band covers them exactly as the timeline's covers the lanes it
+      // swept.
+      covers: (slot) {
+        final address = slot.row ?? slot.laneRow;
+        return address != null && spanned.contains(address);
+      },
+      frames: (
+        start: selection.startFrame,
+        endExclusive: selection.startFrame + selection.lengthFrames,
+      ),
+    );
+  }
+
+  /// A band's [frames] laid along the rail.
+  static ({double left, double width}) _bandSpan(
+    TimelineScale scale,
+    ({int start, int endExclusive}) frames,
+  ) => (
+    left: scale.leftForFrame(frames.start),
+    width: scale.spanWidth(frames.start, frames.endExclusive),
+  );
 
   /// The panels' band: the selection a sweep over the conte rows makes —
   /// the cut's own, on its conte group — as ONE band over the rows of that
@@ -1967,38 +2040,159 @@ class _StoryboardRailRows {
     track,
     scale,
     _state.widget.stripSelect?.selection,
-    (selection) {
-      final entry = entries
-          .where((entry) => conteSeatOf(entry.cut, selection.layerId) != null)
-          .firstOrNull;
-      final span = entry == null
-          ? null
-          : conteRowSpanOnTrack(
-              entry,
-              selection.startIndex,
-              selection.endIndexExclusive,
-            );
-      if (entry == null || span == null) {
-        return null;
-      }
-      return (
-        covers: (slot) {
-          final seat = conteRowSeatOf(slot.standRow);
-          final row = seat == null ? null : conteRowAtSeat(entry.cut, seat);
-          return row != null &&
-              selection.coversRow(LayerRowAddress(row.id));
-        },
-        span: (
-          left: scale.leftForFrame(span.start),
-          width: scale.spanWidth(span.start, span.endExclusive),
-        ),
+    (selection) => switch (_conteBandOf(entries, selection)) {
+      null => null,
+      final band => (
+        covers: band.covers,
+        span: _bandSpan(scale, band.frames),
         label: (
           key: 'storyboard-strip-range-selection',
           label: AppText.strings.tlSelectedPanelRange,
         ),
-      );
+      ),
     },
   );
+
+  /// What a sweep over the conte rows ([selection], one cut's own) covers
+  /// of the group whose cuts are [entries], in the track's frames — held
+  /// inside that cut; null when none of [entries] holds it.
+  static _RailBand? _conteBandOf(
+    List<StoryboardTimelineLayoutEntry> entries,
+    TimelineFrameRangeSelection selection,
+  ) {
+    final entry = entries
+        .where((entry) => conteSeatOf(entry.cut, selection.layerId) != null)
+        .firstOrNull;
+    final span = entry == null
+        ? null
+        : conteRowSpanOnTrack(
+            entry,
+            selection.startIndex,
+            selection.endIndexExclusive,
+          );
+    if (entry == null || span == null) {
+      return null;
+    }
+    return (
+      covers: (slot) {
+        final seat = conteRowSeatOf(slot.standRow);
+        final row = seat == null ? null : conteRowAtSeat(entry.cut, seat);
+        return row != null && selection.coversRow(LayerRowAddress(row.id));
+      },
+      frames: span,
+    );
+  }
+
+  /// The lines a block move draws over [track]'s group while it is carried
+  /// (card a-block-drag-draws-its-two-ends-down-the-frame-area) — the
+  /// timeline's own law and lines ([blockMoveEnds], [blockMoveEndLines]) on
+  /// the track's axis: the band the move lands on is the one this rail
+  /// draws ([_conteBandOf], [_trackBandOf]), and the rows are read off the
+  /// project as it stands and as the drag leaves it ([_blocksOn]).
+  ///
+  /// 🗣️유저 2026-12-01: 「지금은 특히 콘티패널에서 줌당기면 맞닿았는지 1코마
+  /// 떨어져있는지 분간이안가서」.
+  Widget _blockMoveEnds(
+    Track track,
+    int index,
+    List<StoryboardTimelineLayoutEntry> entries,
+    TimelineScale scale,
+  ) {
+    final preview = _state.widget.dragPreview;
+    if (preview == null) {
+      return const SizedBox.shrink();
+    }
+    final conte = _state.widget.stripSelect?.selection;
+    final ranged = _trackSelection;
+    return ListenableBuilder(
+      listenable: Listenable.merge([preview, ?conte, ?ranged]),
+      builder: (context, _) {
+        final shown = preview.value;
+        final band = switch ((conte?.value, ranged?.value)) {
+          (final sweep?, _) => _conteBandOf(entries, sweep),
+          (_, final span?) => _trackBandOf(track, span),
+          _ => null,
+        };
+        if (shown == null || band == null) {
+          return const SizedBox.shrink();
+        }
+        final landed = projectWithTimelineDragPreview(_in.project, shown);
+        final slots = _trackGroupRowGeometry(track);
+        final now = (project: _in.project, preview: null, entries: entries);
+        final then = (
+          project: landed,
+          preview: shown,
+          entries: [
+            for (final entry in buildStoryboardTimelineLayout(landed))
+              if (entry.trackIndex == index) entry,
+          ],
+        );
+        final ends = blockMoveEnds(
+          before: [for (final slot in slots) _blocksOn(slot, track, now)],
+          landed: {
+            for (final (at, slot) in slots.indexed)
+              if (band.covers(slot)) at: _blocksOn(slot, track, then),
+          },
+          band: band.frames,
+        );
+        if (ends == null) {
+          return const SizedBox.shrink();
+        }
+        final tops = [0.0];
+        for (final slot in slots) {
+          tops.add(tops.last + slot.height);
+        }
+        return Stack(
+          clipBehavior: Clip.none,
+          children: blockMoveEndLines(ends, (
+            axis: Axis.horizontal,
+            alongOf: scale.leftForFrame,
+            across: (start: 0, extent: tops.last),
+            acrossRow: (row) => (start: tops[row], extent: slots[row].height),
+          )),
+        );
+      },
+    );
+  }
+
+  /// [slot]'s blocks on [track]'s axis [asOf] a moment — a conte seat's
+  /// cut by cut, held inside each cut ([conteRowSpanOnTrack]); an S row's
+  /// and the transition row's as the track holds them, through the drag
+  /// [asOf] reads; none on any other row.
+  static List<BlockOnRow> _blocksOn(
+    _StoryboardRailSlot slot,
+    Track track,
+    _RailAsOf asOf,
+  ) {
+    if (conteRowSeatOf(slot.standRow) case final seat?) {
+      return [
+        for (final entry in asOf.entries)
+          if (conteRowAtSeat(entry.cut, seat) case final layer?)
+            for (final block in blocksOnRow(layer))
+              if (conteRowSpanOnTrack(entry, block.start, block.endExclusive)
+                  case final span?)
+                (
+                  start: span.start,
+                  endExclusive: span.endExclusive,
+                  entry: block.entry,
+                ),
+      ];
+    }
+    final Layer? layer;
+    if (slot.seSlot case final seSlot?) {
+      layer = _trackSeAt(track, seSlot);
+    } else if (slot.row == LayerRowAddress(track.transitionLayer.id)) {
+      layer = track.transitionLayer;
+    } else {
+      layer = null;
+    }
+    if (layer == null) {
+      return const [];
+    }
+    return blocksOnRow(
+      timelineDragPreviewGlobalLayerFor(asOf.preview, layer.id) ?? layer,
+    );
+  }
 
   /// The track [trackId] names, as the panel holds it now — what a kept
   /// row's verb asks for at the press (I-57, 10-14): a TRACK closed over
@@ -3404,20 +3598,12 @@ class _StoryboardRailRows {
     Track track,
     _TrackStrip strip,
     Widget Function(List<CameraRowReach> reaches) build,
-  ) {
-    final dragPreview = _state.widget.dragPreview ?? _noDragPreview;
-    return SlicedListenableBuilder<Layer>(
-      listenable: dragPreview,
-      slice: () =>
-          timelineDragPreviewGlobalLayerFor(
-            dragPreview.value,
-            track.transitionLayer.id,
-          ) ??
-          strip.transitionRow,
-      builder: (context, transitionRow) =>
-          build(_reachesOn(strip.entries, transitionRow)),
-    );
-  }
+  ) => _asTheDragShows(
+    (preview) =>
+        timelineDragPreviewGlobalLayerFor(preview, track.transitionLayer.id) ??
+        strip.transitionRow,
+    (transitionRow) => build(_reachesOn(strip.entries, transitionRow)),
+  );
 
   /// [track]'s camera row as its lanes are drawn from (I-73 ④ⓔ): each cut's
   /// camera, and the camera's lanes ([cameraPropertyLanes]) — valued on the
@@ -3518,6 +3704,7 @@ class _StoryboardRailRows {
             onEditConteBlock: _state.widget.onEditConteBlock,
             conteCelContent: _state.widget.conteCelContent,
             stepsUntilShown: _state.widget.stepsUntilShown,
+            pictures: _contePictures(track, seat),
           ),
         ),
         if (_conteLanesOpen(track, seat))

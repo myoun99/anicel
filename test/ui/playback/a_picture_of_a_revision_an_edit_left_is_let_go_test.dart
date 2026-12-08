@@ -48,7 +48,7 @@ void main() {
         id: const LayerId('a'),
         name: 'A',
         frames: [
-          Frame(id: const FrameId('a'), duration: 2, strokes: const []),
+          Frame(id: const FrameId('a'), duration: 2),
         ],
         timeline: {0: const TimelineExposure.drawing(FrameId('a'), length: 2)},
       ),
@@ -56,8 +56,8 @@ void main() {
         id: const LayerId('b'),
         name: 'B',
         frames: [
-          Frame(id: const FrameId('b0'), duration: 1, strokes: const []),
-          Frame(id: const FrameId('b1'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('b0'), duration: 1),
+          Frame(id: const FrameId('b1'), duration: 1),
         ],
         timeline: {
           0: const TimelineExposure.drawing(FrameId('b0'), length: 1),

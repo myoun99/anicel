@@ -27,7 +27,7 @@ void main() {
   Layer animationLayer(String id, {int length = 2}) => Layer(
     id: LayerId(id),
     name: id.toUpperCase(),
-    frames: [Frame(id: FrameId('$id-f1'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('$id-f1'), duration: 1)],
     timeline: {0: TimelineExposure.drawing(FrameId('$id-f1'), length: length)},
   );
 
@@ -101,7 +101,7 @@ void main() {
       name: 'S1',
       kind: LayerKind.se,
       frames: [
-        Frame(id: const FrameId('s-f1'), duration: 1, strokes: const []),
+        Frame(id: const FrameId('s-f1'), duration: 1),
       ],
       timeline: {
         0: TimelineExposure.drawing(const FrameId('s-f1'), length: length),
@@ -218,7 +218,6 @@ void main() {
             id: const FrameId('fr-f1'),
             duration: 1,
             name: '7',
-            strokes: const [],
           ),
         ],
         timeline: {
@@ -260,7 +259,6 @@ void main() {
             id: const FrameId('b-f1'),
             duration: 1,
             name: '5',
-            strokes: const [],
           ),
         ],
         timeline: {
@@ -324,14 +322,15 @@ void main() {
       expect(cells[row].kind, TimesheetCellKind.empty, reason: '$row');
     }
 
-    // Two blocks: the rear hold stays silent (no 止め).
+    // Two blocks: no 止め — the last cel held to the end (🗣️F-647 ③;
+    // ↩️its rows stood blank, the stretch line stopping at the cel).
     final multi = rederiveRunBehaviors(
       Layer(
         id: const LayerId('m'),
         name: 'M',
         frames: [
-          Frame(id: const FrameId('m-1'), duration: 1, strokes: const []),
-          Frame(id: const FrameId('m-2'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('m-1'), duration: 1),
+          Frame(id: const FrameId('m-2'), duration: 1),
         ],
         timeline: {
           0: const TimelineExposure.drawing(FrameId('m-1'), length: 1),
@@ -345,6 +344,9 @@ void main() {
       drawnFrameCount: 8,
     );
     final multiCells = documentFor([multi]).columns[0].cells;
-    expect(multiCells[2].kind, TimesheetCellKind.empty);
+    expect(multiCells[1].kind, TimesheetCellKind.drawing);
+    for (var row = 2; row < 8; row += 1) {
+      expect(multiCells[row].kind, TimesheetCellKind.held, reason: '$row');
+    }
   });
 }

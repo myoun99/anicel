@@ -9,7 +9,7 @@ import 'package:anicel/src/models/timeline_repeat.dart';
 import '../helpers/run_edge_fixtures.dart';
 
 Frame _frame(String id) =>
-    Frame(id: FrameId(id), duration: 1, strokes: const []);
+    Frame(id: FrameId(id), duration: 1);
 
 Layer _layer({
   required Map<int, TimelineExposure> timeline,

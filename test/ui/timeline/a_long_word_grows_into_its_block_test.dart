@@ -37,6 +37,7 @@ import 'package:anicel/src/ui/timeline/timeline_row_run_labels_painter.dart';
 import '../../helpers/a_word_that_waits.dart';
 import '../../helpers/poll_until.dart';
 import 'timeline_frame_geometry_probe.dart';
+import '../../helpers/cel_of.dart' show celNamed;
 
 /// 🗣️F-96 (유저 2026-09-12): 「프레임 블록의 텍스트, 프레임 이름은 해당 칸에
 /// 존재하는데 왼쪽정렬? 그니까 텍스트 길어지면 해당 칸에서 좌우로 늘어나는데,
@@ -71,7 +72,7 @@ void main() {
   Layer blockFrom(int start) => Layer(
     id: const LayerId('layer-a'),
     name: 'A',
-    frames: [Frame(id: const FrameId('f1'), duration: 1, strokes: const [])],
+    frames: [Frame(id: const FrameId('f1'), duration: 1)],
     timeline: {
       start: const TimelineExposure.drawing(FrameId('f1'), length: 4),
     },
@@ -97,8 +98,8 @@ void main() {
     ),
     crossAxisExtent: crossExtent,
     exposureStateForLayer: stateFor,
-    frameNameForLayer: (_, frameIndex) =>
-        frameIndex == start ? name : null,
+    celForLayer: (_, frameIndex) =>
+        celNamed(frameIndex == start ? name : null),
     colorScheme: const ColorScheme.dark(),
     baseTextStyle: style,
     tileStore: store,
@@ -269,7 +270,7 @@ void main() {
     final short = Layer(
       id: const LayerId('layer-short'),
       name: 'S',
-      frames: [Frame(id: const FrameId('s1'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('s1'), duration: 1)],
       timeline: {0: const TimelineExposure.drawing(FrameId('s1'), length: 2)},
     );
     final painter = TimelineRowCellsPainter(
@@ -280,7 +281,7 @@ void main() {
       ),
       crossAxisExtent: crossExtent,
       exposureStateForLayer: stateFor,
-      frameNameForLayer: (_, frameIndex) => frameIndex == 0 ? gapped : null,
+      celForLayer: (_, frameIndex) => celNamed(frameIndex == 0 ? gapped : null),
       colorScheme: const ColorScheme.dark(),
       baseTextStyle: road.style,
       tileStore: store,

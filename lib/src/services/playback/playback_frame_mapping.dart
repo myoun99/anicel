@@ -42,17 +42,14 @@ PlaybackPosition? resolvePlaybackPosition({
   required List<StoryboardTimelineLayoutEntry> playlist,
   required int globalFrameIndex,
 }) {
-  for (final entry in playlist) {
-    if (globalFrameIndex >= entry.startFrame &&
-        globalFrameIndex < entry.endFrame) {
-      return PlaybackPosition(
-        cut: entry.cut,
-        localFrameIndex: globalFrameIndex - entry.startFrame,
-        globalFrameIndex: globalFrameIndex,
-      );
-    }
-  }
-  return null;
+  final entry = entryLaying(playlist, globalFrameIndex);
+  return entry == null
+      ? null
+      : PlaybackPosition(
+          cut: entry.cut,
+          localFrameIndex: globalFrameIndex - entry.startFrame,
+          globalFrameIndex: globalFrameIndex,
+        );
 }
 
 /// The stretch of ONE track's axis a playback run plays: its frame 0 shows
@@ -125,13 +122,58 @@ class TransitionContribution {
 /// than which cut owns the frame (the conte range). The two differ only
 /// where a transition reaches across a boundary — exactly where a second
 /// picture is supposed to exist.
+///
+/// [playlist] is ONE track's cuts in sequence order, as the layout lays
+/// them ([buildStoryboardTimelineLayout]).
 List<TransitionContribution> resolveTransitionContributions({
   required List<StoryboardTimelineLayoutEntry> playlist,
   required List<TransitionSpan> spans,
   required int globalFrameIndex,
+}) => _contributionsIn(
+  playlist,
+  run: (from: 0, to: playlist.length),
+  spans: spans,
+  globalFrameIndex: globalFrameIndex,
+);
+
+/// [resolveTransitionContributions] over the [run] `[from, to)` of
+/// [entries] — one track's cuts, in sequence order.
+///
+/// 🚨ONLY THE CUTS THAT CAN REACH THE FRAME ARE ASKED (2026-12-03, the
+/// conte playback of a 1500-cut file: every step the budget walked asked
+/// all 1500 cuts for their のりしろ — 3.9 s of the UI isolate's sample).
+/// A cut's のりしろ on either side is SHORTER than the span asking it
+/// ([cutTransitionHandles]: the span crosses that boundary, so what it
+/// reaches past it is less than its length), so a cut whose block stands
+/// the track's longest span or further from the frame has no material
+/// there. A track's starts and ends only grow, so the cuts that can are
+/// one run of it: found by halving, and walked until a start is out of
+/// reach.
+List<TransitionContribution> _contributionsIn(
+  List<StoryboardTimelineLayoutEntry> entries, {
+  required ({int from, int to}) run,
+  required List<TransitionSpan> spans,
+  required int globalFrameIndex,
 }) {
+  final (:from, :to) = run;
+  var reach = 0;
+  for (final span in spans) {
+    if (span.length > reach) {
+      reach = span.length;
+    }
+  }
+  final first = _firstWhere(
+    entries,
+    from,
+    to,
+    (entry) => entry.endFrame + reach > globalFrameIndex,
+  );
   final contributions = <TransitionContribution>[];
-  for (final entry in playlist) {
+  for (var i = first; i < to; i += 1) {
+    final entry = entries[i];
+    if (entry.startFrame - reach > globalFrameIndex) {
+      break;
+    }
     final handles = cutTransitionHandles(
       cutStart: entry.startFrame,
       cutEnd: entry.endFrame,
@@ -165,6 +207,27 @@ List<TransitionContribution> resolveTransitionContributions({
     );
   }
   return contributions;
+}
+
+/// The first index of `[from, to)` where [reached] holds — [to] when none
+/// does — for a [reached] that, once it holds along the run, holds on.
+int _firstWhere(
+  List<StoryboardTimelineLayoutEntry> entries,
+  int from,
+  int to,
+  bool Function(StoryboardTimelineLayoutEntry entry) reached,
+) {
+  var low = from;
+  var high = to;
+  while (low < high) {
+    final middle = low + ((high - low) >> 1);
+    if (reached(entries[middle])) {
+      high = middle;
+    } else {
+      low = middle + 1;
+    }
+  }
+  return low;
 }
 
 /// One entry of the stack a compositor paints: a cut's picture, its unit
@@ -292,25 +355,36 @@ List<double> trackGroupSourceOverWeights(
 /// with both cuts, outgoing first); across tracks it keeps project track
 /// order, exactly as [resolveTrackStackPositions] did. With no transition
 /// anywhere the two agree contribution for contribution.
+///
+/// [layout] is laid track by track in project track order, each track's
+/// cuts in sequence order ([buildStoryboardTimelineLayout]), so a track is
+/// one run of it — found by halving. ↩️It was sorted into tracks afresh on
+/// every ask: a map and a list per track over the whole layout, about
+/// 1.5 s of the 1500-cut conte playback's sample (2026-12-03).
 List<TrackStackContribution> resolveTrackStackContributions({
   required List<StoryboardTimelineLayoutEntry> layout,
   required List<TransitionSpan> Function(TrackId trackId) spansOf,
   required int globalFrameIndex,
 }) {
-  final byTrack = <int, List<StoryboardTimelineLayoutEntry>>{};
-  for (final entry in layout) {
-    (byTrack[entry.trackIndex] ??= []).add(entry);
-  }
-  final trackIndexes = byTrack.keys.toList()..sort();
   final stack = <TrackStackContribution>[];
   var bottomTrackIndex = -1;
-  for (final trackIndex in trackIndexes) {
-    final entries = byTrack[trackIndex]!;
-    final contributions = resolveTransitionContributions(
-      playlist: entries,
-      spans: spansOf(entries.first.trackId),
+  var from = 0;
+  while (from < layout.length) {
+    final track = layout[from];
+    final trackIndex = track.trackIndex;
+    final to = _firstWhere(
+      layout,
+      from,
+      layout.length,
+      (entry) => entry.trackIndex > trackIndex,
+    );
+    final contributions = _contributionsIn(
+      layout,
+      run: (from: from, to: to),
+      spans: spansOf(track.trackId),
       globalFrameIndex: globalFrameIndex,
     );
+    from = to;
     if (contributions.isEmpty) {
       continue;
     }
@@ -353,8 +427,7 @@ List<PlaybackPosition> resolveTrackStackPositions({
 }) {
   return [
     for (final entry in layout)
-      if (globalFrameIndex >= entry.startFrame &&
-          globalFrameIndex < entry.endFrame)
+      if (entry.lays(globalFrameIndex))
         PlaybackPosition(
           cut: entry.cut,
           localFrameIndex: globalFrameIndex - entry.startFrame,

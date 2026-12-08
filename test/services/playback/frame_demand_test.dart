@@ -4,6 +4,7 @@ import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/onion_skin_settings.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
+import 'package:anicel/src/services/playback/playback_lap.dart';
 
 /// THE ORDER FRAMES ARE WANTED IN — the one order the warmer makes pictures
 /// by and the budget lets go by (유저 2026-10-08, the playback rework).
@@ -227,7 +228,7 @@ void main() {
 
     /// A run of five frames showing cut `a`, frame for frame.
     PlayingDemand playing({int Function(Duration)? lead}) => PlayingDemand(
-      totalFrames: 5,
+      lap: const PlaybackLap.whole(5),
       loops: () => loops,
       playhead: () => playhead,
       picturesOf: (frame) => [(
@@ -259,6 +260,31 @@ void main() {
         isNull,
         reason: 'a frame behind the playhead is not shown again',
       );
+    });
+
+    test('🎯a run round the frames selected wants those alone — round to '
+        'their first, never past them (playback-plays-the-selected-range)',
+        () {
+      playhead = 3;
+      PlayingDemand selected() => PlayingDemand(
+        lap: const PlaybackLap(start: 2, endExclusive: 5),
+        loops: () => loops,
+        playhead: () => playhead,
+        picturesOf: (frame) => [(
+          cut: cutOf(a),
+          frameIndex: frame,
+          paintPaper: true,
+          ghosts: FrameGhosts.none,
+        )],
+        playlistFrameOf: (cutId, frameIndex) => cutId == a ? frameIndex : null,
+      );
+      expect(wanted(selected()), ['a:3', 'a:4', 'a:2']);
+      expect(selected().stepOf(a, 2), 2, reason: 'the frame behind is last');
+      expect(selected().stepOf(a, 0), isNull, reason: 'before the lap');
+      expect(selected().stepOf(a, 5), isNull, reason: 'past the lap');
+
+      loops = false;
+      expect(wanted(selected()), ['a:3', 'a:4'], reason: 'to its end');
     });
 
     test('stepOf counts on from the playhead as it stands NOW', () {

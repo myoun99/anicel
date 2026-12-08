@@ -43,7 +43,7 @@ Layer _layer(String id, {bool block = false, TransformTrack? transform}) =>
       id: LayerId(id),
       name: id,
       frames: [
-        if (block) Frame(id: FrameId('$id-0'), duration: 1, strokes: const []),
+        if (block) Frame(id: FrameId('$id-0'), duration: 1),
       ],
       timeline: {
         if (block) 0: TimelineExposure.drawing(FrameId('$id-0'), length: 4),

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/services/playback/playback_lap.dart';
 import 'package:anicel/src/services/playback/playhead_way.dart';
 
 /// [playheadWay]: where a run's playhead goes when its clock says a frame —
@@ -19,7 +20,7 @@ void main() {
     final way = playheadWay(
       from: from,
       to: to,
-      total: total,
+      lap: PlaybackLap.whole(total),
       waitsOn: (frame) {
         asked.add(frame);
         return missing.contains(frame);
@@ -53,6 +54,28 @@ void main() {
       'the first', () {
     final (:way, asked: _) = walk(from: 8, to: 1, missing: {0});
     expect(way, (stands: 9, passed: 0, waitsFor: 0));
+  });
+
+  test('🎯round the end of a lap that starts past the top: on to its first '
+      'frame, not the run\'s (playback-plays-the-selected-range)', () {
+    const lap = PlaybackLap(start: 3, endExclusive: 8);
+    final asked = <int>[];
+    final way = playheadWay(
+      from: 6,
+      to: 4,
+      lap: lap,
+      waitsOn: (frame) {
+        asked.add(frame);
+        return false;
+      },
+    );
+    expect(way, (stands: 4, passed: 2, waitsFor: null));
+    expect(asked, [7, 3, 4]);
+    expect(
+      playheadWay(from: 7, to: 3, lap: lap, waitsOn: (frame) => frame == 3),
+      (stands: 7, passed: 0, waitsFor: 3),
+      reason: 'it waits on the lap\'s last for its first',
+    );
   });
 
   test('a clock that says where the run stands moves it nowhere, and asks '

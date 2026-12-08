@@ -800,4 +800,14 @@ class SelectionMaskOptions {
   /// Extra bounding-box padding the post-passes may write into.
   int get bboxPad =>
       (growPx > 0 ? growPx : 0) + featherPx.ceil() + (antiAlias ? 1 : 0);
+
+  @override
+  bool operator ==(Object other) =>
+      other is SelectionMaskOptions &&
+      other.growPx == growPx &&
+      other.featherPx == featherPx &&
+      other.antiAlias == antiAlias;
+
+  @override
+  int get hashCode => Object.hash(growPx, featherPx, antiAlias);
 }

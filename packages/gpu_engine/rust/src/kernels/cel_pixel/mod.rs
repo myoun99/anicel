@@ -49,9 +49,10 @@ use crate::kernels::effects::{KEY_WGSL, KeyRun};
 use crate::kernels::mask::{BYTE_WGSL, Mask};
 use crate::kernels::pool::{Cel, Pool};
 use crate::kernels::shared::{
-    Encoded, Given, Own, PREMULTIPLY_WGSL, Pages, Run, TILE_WGSL, cut_by, encode_on, encoded,
-    fits, le_words, page_table, pipeline, plane, range, runs, tiles_a_pass,
+    Encoded, Given, INK_BOX_WGSL, Own, PREMULTIPLY_WGSL, Pages, Run, TILE_WGSL, cut_by, encode_on,
+    encoded, fits, le_words, page_table, pipeline, plane, range, runs, tiles_a_pass, whole,
 };
+use ink::InkBox;
 use crate::kernels::write::Change;
 
 /// The storage buffers a pass binds besides its pages: what it is given,
@@ -93,6 +94,31 @@ pub(crate) enum Incoming<'a> {
     /// i-th pixel's channel bytes at `i · step` — and how many pixels it
     /// holds.
     Recipe { bytes: &'a [u8], step: u32, count: u64 },
+    /// An undo by the recipe's runs as the app keeps them
+    /// (`RunLengthCelPixelRestore`): the r-th run's channel bytes at
+    /// `r · bytes` of `values`, and the pixels of the walk's it covers,
+    /// `lengths[r]`, one run after another in walk order.
+    ///
+    /// 🔬WHY NOT LAID OUT (card whole-canvas-pixel-verbs-are-slow-on-a-5000-
+    /// canvas, 브러시/렌더링 2026-12-04 13:32, the main PC, 5000² under three
+    /// 2000 px strokes, 2005 tiles, 픽셀 비우기 undone): laid out, the
+    /// recipe was 33 MB the app spelled out of its runs and copied to the
+    /// engine, which made words of it, copied them into what a pass is
+    /// given and that into the GPU's buffer — 46 ms of the pass's 131 on
+    /// the engine's thread alone, and the GPU read a word a pixel. Its runs
+    /// are a run's value and end a pass, and a row walks them forward.
+    Runs { values: &'a [u8], lengths: &'a [u32] },
+}
+
+impl Incoming<'_> {
+    /// How many pixels an undo's recipe holds — none going forward.
+    fn holds(&self) -> Option<u64> {
+        match self {
+            Self::Value(_) => None,
+            Self::Recipe { count, .. } => Some(*count),
+            Self::Runs { lengths, .. } => Some(lengths.iter().map(|&length| u64::from(length)).sum()),
+        }
+    }
 }
 
 /// One verb.
@@ -121,7 +147,7 @@ impl Verb<'_> {
                 fail(format!("a value of {} bytes for a channel of {bytes}", value.len()))
             }
             // The app's assert: `overwriteCelPixels`'s.
-            Incoming::Recipe { .. } if self.threshold != 0 => {
+            Incoming::Recipe { .. } | Incoming::Runs { .. } if self.threshold != 0 => {
                 fail("an undo assigns its recipe — a cut has nothing to say to it")
             }
             Incoming::Recipe { bytes: stream, step, count }
@@ -129,21 +155,34 @@ impl Verb<'_> {
             {
                 fail(format!("a recipe of {count} pixels reaches past its {} bytes", stream.len()))
             }
+            Incoming::Runs { values, lengths } if values.len() as u64 != lengths.len() as u64 * wanted => {
+                fail(format!("{} bytes for {} runs of a channel of {bytes}", values.len(), lengths.len()))
+            }
             _ => Some(()),
         }
     }
 
     fn is_undo(&self) -> bool {
-        matches!(self.incoming, Incoming::Recipe { .. })
+        self.incoming.holds().is_some()
+    }
+
+    fn by_runs(&self) -> bool {
+        matches!(self.incoming, Incoming::Runs { .. })
     }
 
     /// A pass's incoming bytes, four a word, low first, and the walk index
     /// of the pixel its first is for: the value, or the recipe's entries of
     /// the pixels `touched` of the walk's — none before they are counted.
+    /// By runs, how many of them reach into `touched`, then each one's
+    /// end — the walk index past its last pixel — and value (byte i in
+    /// bits 8i).
     fn incoming(&self, touched: Option<Range<u32>>) -> (u32, Vec<u32>) {
         let (first, bytes) = match (&self.incoming, touched) {
             (Incoming::Value(value), _) => (0, *value),
-            (Incoming::Recipe { .. }, None) => (0, &[][..]),
+            (Incoming::Recipe { .. } | Incoming::Runs { .. }, None) => (0, &[][..]),
+            (Incoming::Runs { values, lengths }, Some(touched)) => {
+                return (touched.start, runs_within(values, lengths, self.channel.bytes, touched));
+            }
             (Incoming::Recipe { bytes, step, .. }, Some(touched)) => {
                 let step = *step as usize;
                 let from = touched.start as usize * step;
@@ -161,11 +200,11 @@ impl Verb<'_> {
         (first, words)
     }
 
-    /// cel_pixel.wgsl's `CelPass` from `bytes` to `puts_runs`.
-    fn words(&self) -> [u32; 10] {
+    /// cel_pixel.wgsl's `CelPass` from `bytes` to `by_runs`.
+    fn words(&self) -> [u32; 11] {
         let Channel { bytes, base, stride, takes_empty } = self.channel;
         let step = match self.incoming {
-            Incoming::Value(_) => 0,
+            Incoming::Value(_) | Incoming::Runs { .. } => 0,
             Incoming::Recipe { step, .. } => step,
         };
         [
@@ -181,32 +220,75 @@ impl Verb<'_> {
             // The app builds a recipe going forward only (`_RestoreBuilder`
             // stands where a value is given), so only then are runs put.
             u32::from(!self.is_undo()),
+            u32::from(self.by_runs()),
         ]
     }
+}
+
+/// [`Incoming::Runs`]' part a pass reads, the pixels `touched` of the
+/// walk's ([`Verb::incoming`]): how many runs reach into them, then each
+/// one's end and value, a channel of `bytes`.
+fn runs_within(values: &[u8], lengths: &[u32], bytes: u32, touched: Range<u32>) -> Vec<u32> {
+    let mut words = vec![0];
+    let mut end = 0u64;
+    for (run, &length) in lengths.iter().enumerate() {
+        let start = end;
+        end += u64::from(length);
+        if start >= u64::from(touched.end) {
+            break;
+        }
+        if end <= u64::from(touched.start) {
+            continue;
+        }
+        let at = run * bytes as usize;
+        let value = values[at..at + bytes as usize]
+            .iter()
+            .rev()
+            .fold(0, |word, &byte| word << 8 | u32::from(byte));
+        // Past the pass's pixels it says nothing more to it — and so is a
+        // word. ⚠️No pin tells it from the end unclamped: no test lays a
+        // recipe past four billion pixels (mutant 브러시/렌더링 12-04).
+        words.extend([end.min(u64::from(touched.end)) as u32, value]);
+    }
+    words[0] = (words.len() as u32 - 1) / 2;
+    words
 }
 
 /// What a pass left: the walked tiles — the cel's (column, row), in walk
 /// order —, their new pixels, straight RGBA8 tile after tile in that order
 /// (the executor's output's form, so one write path takes both), each one's
 /// pixels that took part and — going forward — what those held, as runs of
-/// a value (the channel's byte i in bits 8i) and a length.
+/// a value (the channel's byte i in bits 8i) and a length; and the box each
+/// one's new pixels' ink fills (the `cel_ink` entry's), none where they
+/// hold none.
 pub(crate) struct Passed {
     pub(crate) tiles: Vec<(i32, i32)>,
     pub(crate) out: wgpu::Buffer,
     pub(crate) touched: Vec<u32>,
     pub(crate) runs: Vec<Vec<(u32, u32)>>,
+    pub(crate) inks: Vec<Option<InkBox>>,
 }
 
 impl Passed {
     /// Puts the walked tiles of the range `walked`, each a pixel of took
     /// part in, in a fresh slot of `cel` — as many of them, the first, as
-    /// the pool has room for — and the rest `Change::Same`, their cel's as
-    /// they stand.
+    /// the pool has room for —, each with the box its ink fills, and the
+    /// rest `Change::Same`, their cel's as they stand.
     ///
     /// ⛔NOT COMPARED, as a finished stroke's landing is ([`put`]): a tile a
     /// pass left no alpha on is `Change::Cleared` there and takes no slot,
     /// and the colour under its alpha of 0 is what the undo's selector
     /// reads (the app's `CelPixelChannel.alpha`).
+    ///
+    /// 🗣️유저 2026-11-24 (card the-ui-isolate-still-waits-for-the-gpu-in-
+    /// places-Q1 「A 를 커널 안에서 — 비교 커널이 상자도 같이 쓴다」): the box
+    /// comes with the pass as a compared landing's comes with its test, so
+    /// the app scans none of the tiles it lands. ↩️Till 2026-12-04 each
+    /// landed with none, and the app scanned them in a submit and a wait of
+    /// their own (`rememberInkOf`): 🔬픽셀 비우기 undone over a 5000² cel
+    /// under three 2000 px strokes, 2005 tiles — the scan asked 42 ms of
+    /// the step's 237, 18 of them the GPU's (card whole-canvas-pixel-verbs-
+    /// are-slow-on-a-5000-canvas, the main PC's app, 브러시/렌더링 13:3x).
     ///
     /// [`put`]: crate::kernels::dab::landing::put
     pub(crate) fn land(
@@ -221,8 +303,9 @@ impl Passed {
                 self.tiles.len()
             ));
         }
-        let changes = walked.map(|tile| {
-            (tile, if self.touched[tile] > 0 { Change::Inked } else { Change::Same })
+        let changes = walked.map(|tile| match self.touched[tile] {
+            0 => (tile, Change::Same, None),
+            _ => (tile, Change::Inked, self.inks[tile]),
         });
         placed(engine, at, &self.out, changes)
     }
@@ -242,6 +325,7 @@ struct Walked {
 pub(crate) struct CelPixels {
     count: wgpu::ComputePipeline,
     apply: wgpu::ComputePipeline,
+    ink: wgpu::ComputePipeline,
     pages: Pages,
 }
 
@@ -251,10 +335,12 @@ impl CelPixels {
         let pages = Pages::new(engine, own, OWN_BUFFERS + 1)?;
         let read = pages.stored();
         let verbs = include_str!("cel_pixel.wgsl");
-        let sources = [KEY_WGSL, TILE_WGSL, PREMULTIPLY_WGSL, &read, BYTE_WGSL, WALK_WGSL, verbs];
+        let sources =
+            [KEY_WGSL, TILE_WGSL, PREMULTIPLY_WGSL, &read, BYTE_WGSL, WALK_WGSL, INK_BOX_WGSL, verbs];
         Some(Self {
             count: pipeline(engine, &sources, "cel_count"),
             apply: pipeline(engine, &sources, "cel_apply"),
+            ink: pipeline(engine, &sources, "cel_ink"),
             pages,
         })
     }
@@ -262,7 +348,7 @@ impl CelPixels {
     /// Runs `verb` over `cel`, its tiles on the pool's `pool` pages, under
     /// `mask` or over every pixel; waits for the GPU twice — for the counts
     /// that place each tile's pixels and runs among the walk's, and for the
-    /// runs.
+    /// runs and the boxes of the ink.
     pub(crate) fn run(
         &self,
         engine: &Engine,
@@ -276,8 +362,9 @@ impl CelPixels {
     }
 
     /// `run`, its passes binding `per_pass` pages and taking `most` tiles at
-    /// most — a smaller device's passes, which the tests take. Its three
-    /// steps, the counts and the runs read back between them, waited for.
+    /// most — a smaller device's passes, which the tests take. Its steps,
+    /// the counts read back between them and what the second put after it,
+    /// waited for.
     fn run_by(
         &self,
         engine: &Engine,
@@ -292,16 +379,9 @@ impl CelPixels {
             Counting::Asked(counted) => counted,
         };
         let counts = engine.read_buffer(&counted.counts)?;
-        match self.applied(engine, pool, mask, verb, counted, &counts)? {
-            Applying::Undone(passed) => {
-                engine.wait()?;
-                Some(passed)
-            }
-            Applying::Asked(applied) => {
-                let put = engine.read_buffer(&applied.put)?;
-                Some(applied.passed(&put))
-            }
-        }
+        let applied = self.applied(engine, pool, mask, verb, counted, &counts)?;
+        let put = engine.read_buffer(&applied.put)?;
+        Some(applied.passed(&put))
     }
 
     /// The pass's first step: the tiles walked, and how many of each one's
@@ -324,7 +404,8 @@ impl CelPixels {
         made(engine, out_bytes)?;
         let out = plane(engine, "cel pixels out", out_bytes);
         if walk.is_empty() {
-            return Some(Counting::Done(Passed { tiles, out, touched: Vec::new(), runs: Vec::new() }));
+            let passed = Passed { tiles, out, touched: Vec::new(), runs: Vec::new(), inks: Vec::new() };
+            return Some(Counting::Done(passed));
         }
         // Under a mask a pass reaches no more tile rows than it takes tiles,
         // as it is given the mask's rows they lie on. No test lays a band
@@ -353,8 +434,8 @@ impl CelPixels {
     }
 
     /// The pass's second step, `counts` read back from [`Self::counted`]'s:
-    /// the verb applied, its runs put — or, for an undo, which puts none,
-    /// what the pass left once the GPU is done.
+    /// the verb applied, its runs put — none by an undo — and after them the
+    /// box each new tile's ink fills, in the same submit.
     fn applied(
         &self,
         engine: &Engine,
@@ -363,13 +444,13 @@ impl CelPixels {
         verb: &Verb,
         Counted { tiles, out, walk, cut, counts: _ }: Counted,
         counts: &[u8],
-    ) -> Option<Applying> {
+    ) -> Option<Applied> {
         let (touched, runs): (Vec<u32>, Vec<u32>) = le_words(counts)
             .chunks_exact(2)
             .map(|two| (two[0], two[1]))
             .unzip();
         let total = touched.iter().map(|&each| u64::from(each)).sum::<u64>();
-        if let Incoming::Recipe { count, .. } = verb.incoming
+        if let Some(count) = verb.incoming.holds()
             && total > count
         {
             // `overwriteCelPixels`' refusal, before a pixel is written.
@@ -383,8 +464,13 @@ impl CelPixels {
         let starts = starts(&touched, &runs);
         let all_runs = u64::from(starts[walk.len()].1);
         // A pass's runs are bound from an offset a binding may start at, and
-        // one with none still binds a word: the room past the last run.
-        let put_bytes = if verb.is_undo() { 16 } else { all_runs * 8 + alignment(engine) };
+        // one with none still binds a word: the room past the last run. The
+        // boxes are bound from such an offset past it — four words a tile.
+        let boxes_at = match verb.is_undo() {
+            true => 0,
+            false => (all_runs * 8 + alignment(engine)).next_multiple_of(alignment(engine)),
+        };
+        let put_bytes = boxes_at + walk.len() as u64 * 16;
         made(engine, put_bytes)?;
         let put = plane(engine, "cel pixel runs", put_bytes);
         let mut encoder = engine
@@ -394,31 +480,49 @@ impl CelPixels {
         let applied: Vec<Encoded> = cut
             .iter()
             .zip(&given)
-            .map(|(pass, given)| {
+            .flat_map(|(pass, given)| {
                 let (run, _) = pass;
-                let out = range(&out, run.start as u64 * TILE_BYTES..run.end as u64 * TILE_BYTES);
-                let put = match verb.is_undo() {
+                let out = || range(&out, run.start as u64 * TILE_BYTES..run.end as u64 * TILE_BYTES);
+                let runs = match verb.is_undo() {
                     true => put.as_entire_binding(),
                     false => range(&put, bound_runs(engine, &starts, run)),
                 };
-                encoded(&self.pages, &self.apply, pool, pass, given, [Some(out), Some(put)])
+                [
+                    encoded(&self.pages, &self.apply, pool, pass, given, [Some(out()), Some(runs)]),
+                    self.inked(pass, given, out(), range(&put, boxes_at..put_bytes)),
+                ]
             })
             .collect();
         encode_on(engine, &mut encoder, &applied);
         engine.queue.submit([encoder.finish()]);
-        if verb.is_undo() {
-            return Some(Applying::Undone(Passed { tiles, out, touched, runs: Vec::new() }));
-        }
-        Some(Applying::Asked(Applied { tiles, out, touched, runs, starts, put }))
+        let runs = (!verb.is_undo()).then_some((runs, starts));
+        Some(Applied { tiles, out, touched, runs, boxes_at, put })
+    }
+
+    /// The `cel_ink` entry over `pass`: the box each of its new tiles' ink
+    /// fills, as the apply entry left them in `out`, put in `boxes` — four
+    /// words a walked tile, by its walk index.
+    fn inked<'a>(
+        &'a self,
+        (run, _): &Run,
+        given: &'a Given,
+        out: wgpu::BindingResource<'a>,
+        boxes: wgpu::BindingResource<'a>,
+    ) -> Encoded<'a> {
+        let mut bound = whole(&[(0, &given.uniform)]);
+        bound.push(wgpu::BindGroupEntry { binding: 2, resource: out });
+        bound.push(wgpu::BindGroupEntry { binding: 3, resource: boxes });
+        Encoded { pipeline: &self.ink, bound, groups: (run.len() as u32, 1, 1) }
     }
 }
 
 /// [`CelPixels::run`] with no wait for the GPU here, nor on the engine's
 /// thread, where it runs: `then` told — from a thread of the engine's —
 /// what the pass left once the GPU has said, or nothing where it failed.
-/// The counts and the runs are each read back ([`Engine::read_back`]), the next
-/// step taken on the engine's thread once they are; an undo's pass is told
-/// once the GPU is done with it ([`Engine::done_then`]).
+/// The counts, and then the runs and the boxes, are each read back
+/// ([`Engine::read_back`]), the next step taken on the engine's thread once
+/// they are: an undo's pass, which puts no runs, is told with its boxes once
+/// the GPU is done with it — a device that refuses its work, told with it.
 ///
 /// # Safety
 /// What `held` holds is alive, and in no other thread's hands, till `then`
@@ -448,22 +552,13 @@ pub(crate) unsafe fn run_then<H: Held>(
         };
         // SAFETY: see the function's contract.
         let (pass, mask, verb) = unsafe { held.held() };
-        match pass.applied(engine, &pool, mask.as_ref(), &verb, counted, &counts) {
-            None => then(None),
-            Some(Applying::Undone(passed)) => {
-                // Told once the GPU is done, as the waited pass returns once
-                // it has waited: a device that refuses the undo's work is told
-                // with it. ⚠️No test tells it from one told at once (mutant
-                // R3, 11-25): what reads its new pixels is queued behind it.
-                engine.done_then(move |done| then(done.map_or_else(fail, |()| Some(passed))));
-            }
-            Some(Applying::Asked(applied)) => {
-                let put = applied.put.clone();
-                engine.read_back(&put, move |_, put| {
-                    then(put.map(|put| applied.passed(&put)));
-                });
-            }
-        }
+        let Some(applied) = pass.applied(engine, &pool, mask.as_ref(), &verb, counted, &counts) else {
+            return then(None);
+        };
+        let put = applied.put.clone();
+        engine.read_back(&put, move |_, put| {
+            then(put.map(|put| applied.passed(&put)));
+        });
     });
 }
 
@@ -495,38 +590,40 @@ struct Counted {
     counts: wgpu::Buffer,
 }
 
-/// [`CelPixels::applied`]'s answer: its runs asked for, or — an undo's,
-/// which puts none — what the pass left.
-enum Applying {
-    Undone(Passed),
-    Asked(Applied),
-}
-
-/// A pass whose runs are on their way back ([`CelPixels::applied`]).
+/// A pass whose runs and boxes are on their way back
+/// ([`CelPixels::applied`]): each walked tile's runs counted and where they
+/// start — none by an undo, which puts none —, and where the boxes start
+/// in what it put.
 struct Applied {
     tiles: Vec<(i32, i32)>,
     out: wgpu::Buffer,
     touched: Vec<u32>,
-    runs: Vec<u32>,
-    starts: Vec<(u32, u32)>,
+    runs: Option<(Vec<u32>, Vec<(u32, u32)>)>,
+    boxes_at: u64,
     put: wgpu::Buffer,
 }
 
 impl Applied {
     /// What the pass left, `put` read back from [`Self::put`].
     fn passed(self, put: &[u8]) -> Passed {
-        let runs = lengths(&le_words(put), &self.touched, &self.runs, &self.starts);
-        Passed { tiles: self.tiles, out: self.out, touched: self.touched, runs }
+        let words = le_words(put);
+        let runs = self.runs.map_or_else(Vec::new, |(runs, starts)| {
+            lengths(&words, &self.touched, &runs, &starts)
+        });
+        let inks = words[self.boxes_at as usize / 4..].chunks_exact(4).map(InkBox::of).collect();
+        Passed { tiles: self.tiles, out: self.out, touched: self.touched, runs, inks }
     }
 }
 
 /// The most walked tiles a pass takes on this device: as many as a dispatch
 /// reaches and as a binding holds at a tile's worst — its new pixels, its
 /// runs (a pixel's value and rank each), and in what it is given its entry,
-/// its start, its recipe (a pixel's step each) and its rows of the mask.
+/// its start, its recipe (a pixel's step each, or by runs a run a pixel at
+/// most, its end and value) and its rows of the mask.
 fn most(engine: &Engine, mask: Option<&Mask>, verb: &Verb) -> Option<usize> {
     let step = match verb.incoming {
         Incoming::Recipe { step, .. } => u64::from(step),
+        Incoming::Runs { .. } => 8,
         Incoming::Value(_) => 0,
     };
     let band = mask.map_or(0, Mask::per_tile);

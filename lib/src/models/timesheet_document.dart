@@ -204,6 +204,7 @@ class TimesheetCell {
     this.kind, {
     this.label,
     this.mark,
+    this.ring,
     this.spanLength,
     this.spanOffset,
     this.markType,
@@ -223,6 +224,7 @@ class TimesheetCell {
     kind,
     label: label,
     mark: mark,
+    ring: ring,
     spanLength: spanLength,
     spanOffset: spanOffset,
     markType: markType,
@@ -246,6 +248,11 @@ class TimesheetCell {
   /// dot, and a drawing's head when it has no cel number ([drawingHeadOf]) —
   /// one mark, drawn one way (유저 2026-09-24).
   final InbetweenMark? mark;
+
+  /// The ring a drawing's head draws round its [label] — the mark a hand
+  /// gave the drawing (I-185, [drawingHeadOf]): mark 1 a circle, mark 2 a
+  /// triangle — or null where none did.
+  final InbetweenMark? ring;
 
   /// Rows the span covers. Drawing spans set it on the start cell only
   /// (vertical text fitting); instruction spans set it on EVERY covered
@@ -300,6 +307,7 @@ class TimesheetCell {
       other.kind == kind &&
       other.label == label &&
       other.mark == mark &&
+      other.ring == ring &&
       other.spanLength == spanLength &&
       other.spanOffset == spanOffset &&
       other.markType == markType &&
@@ -315,6 +323,7 @@ class TimesheetCell {
     kind,
     label,
     mark,
+    ring,
     spanLength,
     spanOffset,
     markType,
@@ -758,16 +767,16 @@ class TimesheetDocument {
       : const [];
 
   /// The ACTION and CELL blocks' stretch lines, mirrored from
-  /// [TimesheetInfo] (null = off, N = from the (N+1)th comma of a run of
-  /// N+) — each block its own ([stretchLineFrom]).
+  /// [TimesheetInfo] (null = off, N = down a run longer than N, from the
+  /// cell after its head) — each block its own ([stretchLineOver]).
   final int? exposureBarThreshold;
   final int? cellExposureBarThreshold;
 
-  /// Where a run in a column of [kind] starts its stretch line — the
-  /// (N+1)th comma for N — or null for none: the ACTION block's and the
+  /// The run length past which a run in a column of [kind] draws its
+  /// stretch line (F-647 ①), or null for none: the ACTION block's and the
   /// CELL block's each their own (유저 2026-10-21, F-430: 「액션란이랑 셀란
   /// 늘림선 따로따로」), and no other column draws one.
-  int? stretchLineFrom(TimesheetColumnKind kind) => switch (kind) {
+  int? stretchLineOver(TimesheetColumnKind kind) => switch (kind) {
     TimesheetColumnKind.action => exposureBarThreshold,
     TimesheetColumnKind.cel => cellExposureBarThreshold,
     TimesheetColumnKind.se || TimesheetColumnKind.camera => null,
@@ -1044,6 +1053,7 @@ class _LayerCellsPass {
              frame.name,
              kind: layer.kind,
              unnamedMark: unnamedMark,
+             headMark: frame.headMark,
            ),
        },
        seEntriesByFrameId = <FrameId, SeEntryFields>{
@@ -1088,11 +1098,13 @@ class _LayerCellsPass {
     required int spanLength,
     SeEntryFields? se,
   }) {
-    final head = headsByFrameId[frameId] ?? (word: '?', mark: null);
+    final head =
+        headsByFrameId[frameId] ?? (word: '?', mark: null, ring: null);
     return TimesheetCell(
       kind,
       label: head.word,
       mark: head.mark,
+      ring: head.ring,
       spanLength: spanLength,
       seName: se?.seName,
       seType: se?.seTypes.inCut(seWritingOf),
@@ -1204,10 +1216,14 @@ class _LayerCellsPass {
           chainEndExclusive: chainEndExclusive,
           rowsEnd: rowsEnd,
         );
-      } else if (dataSheet) {
-        _stretchOwnerOverEndHold(start, rowsEnd: rowsEnd);
-      } else if (singleCelDisplay) {
+      } else if (singleCelDisplay && !dataSheet) {
         _writeHoldWord(rowsEnd: rowsEnd);
+      } else {
+        // 🗣️F-647 ③ (유저 2026-12-04): the NOTATION sheet held a layer's
+        // last cel of many on blank paper — no stretch line past it — where
+        // the DATA sheet held it. A hold is the same cel exposed longer on
+        // either sheet; 止め notates the one cel held from row 1 alone.
+        _stretchOwnerOverEndHold(start, rowsEnd: rowsEnd);
       }
     } else if (owner?.side == TimelineRunEdgeSide.start) {
       _writeFrontRepeatFrames(index, last);
@@ -1254,7 +1270,8 @@ class _LayerCellsPass {
     }
   }
 
-  /// END hold, DATA sheet (R26 #26): no second cel — the owning run
+  /// END hold (R26 #26 — on the NOTATION sheet too since F-647 ③, but for
+  /// the one cel 止め notates): no second cel — the owning run
   /// simply runs longer. Find the drawing cell that owns these rows (a
   /// front-hold merge may have relocated it) and stretch its span across
   /// the held rows.
@@ -1374,8 +1391,8 @@ class _LayerCellsPass {
     covered[start] = true;
     for (var row = start + 1; row < endExclusive; row += 1) {
       // Held rows know their place in the span so the painter can gate
-      // the ACTION hold bar per the exposure-bar setting (drawn from the
-      // (N+1)th comma of N+ holds only).
+      // the hold bar per the exposure-bar setting (drawn down runs longer
+      // than N only, from the row after the head).
       cells[row] = _coveredRow(
         mark: exposure.breakdownMarks[row - start],
         spanLength: spanLength,
@@ -1387,23 +1404,33 @@ class _LayerCellsPass {
 
   /// X only at the first uncovered row of each run, only inside the
   /// playback range — and the run's rest counted from it
-  /// ([TimesheetCellKind.emptyRunSpan]).
+  /// ([TimesheetCellKind.emptyRunSpan]), each row knowing how long the run
+  /// is: a stretch line runs down a run longer than its N (F-647 ①).
   void markEmptyRuns(int playbackFrameCount) {
-    int? runStart;
-    for (var row = 0; row < playbackFrameCount && row < rowCount; row += 1) {
-      if (covered[row]) {
-        runStart = null;
+    final end = playbackFrameCount < rowCount ? playbackFrameCount : rowCount;
+    var runStart = 0;
+    while (runStart < end) {
+      if (covered[runStart]) {
+        runStart += 1;
         continue;
       }
-      if (runStart == null) {
-        cells[row] = const TimesheetCell(TimesheetCellKind.emptyRunStart);
-        runStart = row;
-        continue;
+      var runEnd = runStart + 1;
+      while (runEnd < end && !covered[runEnd]) {
+        runEnd += 1;
       }
-      cells[row] = TimesheetCell(
-        TimesheetCellKind.emptyRunSpan,
-        spanOffset: row - runStart,
+      final length = runEnd - runStart;
+      cells[runStart] = TimesheetCell(
+        TimesheetCellKind.emptyRunStart,
+        spanLength: length,
       );
+      for (var row = runStart + 1; row < runEnd; row += 1) {
+        cells[row] = TimesheetCell(
+          TimesheetCellKind.emptyRunSpan,
+          spanLength: length,
+          spanOffset: row - runStart,
+        );
+      }
+      runStart = runEnd;
     }
   }
 }

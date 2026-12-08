@@ -9,7 +9,7 @@
 
 use std::ffi::CString;
 
-use oracle::{TempFile, framed};
+use oracle::{TempFile, framed, framed_pcm16};
 
 use super::Span;
 
@@ -183,6 +183,65 @@ fn a_framed_span_reads_as_the_c_reads_it() {
         }
     }
     costs.pinned("media/span-framed");
+}
+
+/// `frames` frames of `channels`-channel 16-bit PCM, little-endian, each
+/// channel a slow wave of its own — a conform's samples.
+fn pcm(frames: usize, channels: usize) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(2 * frames * channels);
+    for frame in 0..frames {
+        for channel in 0..channels {
+            let sample = ((frame as f64 / (30.0 + 9.0 * channel as f64)).sin() * 9000.0) as i16;
+            bytes.extend_from_slice(&sample.to_le_bytes());
+        }
+    }
+    bytes
+}
+
+// A conform's framed blocks, each predicted before zstd
+// (`compress::pcm16`, keep-every-save-light-and-every-file-small
+// 2026-12-03): every window reads the PCM as it went in — across a
+// boundary, in the short tail, an odd byte at the very end.
+#[test]
+fn a_framed_span_of_predicted_pcm_reads_the_pcm_it_was() {
+    let mut costs = Costs::default();
+    for (block, frames, channels) in [(4096usize, 5000usize, 2usize), (1000, 777, 1), (65536, 40_000, 2)] {
+        let mut medium = pcm(frames, channels);
+        medium.push(0x5A);
+        let blob = framed_pcm16(&medium, block, channels);
+        assert_ne!(super::u32_at(&blob, 16) >> 24, 0, "LIVENESS — the index names a filter");
+        let (archive, offset) = archive(&blob);
+        let path = file(&format!("pcm-{block}-{channels}"), &archive);
+        let path = path.path().to_str().expect("UTF-8");
+        let what = format!("pcm in blocks of {block}, {channels} channels");
+        let mut span = opened(&mut costs, path, offset, blob.len() as i64, true).expect("opens");
+        for (position, want) in windows(medium.len() as i64, block as i64) {
+            assert!(window(&mut costs, &mut span, &medium, position, want, &what) >= 0, "{what}: {position} +{want}");
+        }
+        drop(span);
+        std::fs::remove_file(path).expect("cleanup");
+    }
+}
+
+// A block whose filter this build does not know is a block that does not
+// decode: refused at its windows, the blocks around it still read.
+#[test]
+fn a_block_of_a_filter_this_build_does_not_know_is_refused() {
+    let block = 4096;
+    let medium = pcm(3000, 2);
+    let blob = framed_pcm16(&medium, block, 2);
+    let second = super::u32_at(&blob, 20);
+    let unknown = with_u32(&blob, 20, second & 0x00FF_FFFF | 0x21 << 24);
+    let (archive, offset) = archive(&unknown);
+    let path = file("pcm-unknown-filter", &archive);
+    let path = path.path().to_str().expect("UTF-8");
+    let mut costs = Costs::default();
+    let mut span = opened(&mut costs, path, offset, unknown.len() as i64, true).expect("opens");
+    assert!(window(&mut costs, &mut span, &medium, 0, 100, "the first block") >= 0);
+    assert_eq!(window(&mut costs, &mut span, &medium, block as i64 + 10, 100, "the second block"), -1);
+    assert!(window(&mut costs, &mut span, &medium, 2 * block as i64 + 10, 100, "the third block") >= 0);
+    drop(span);
+    std::fs::remove_file(path).expect("cleanup");
 }
 
 /// `blob` with `u32` `value` written at `at`.

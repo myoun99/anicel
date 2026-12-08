@@ -288,6 +288,34 @@ void main() {
       );
     });
 
+    // Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
+    // (2026-12-03): the storyboard's header finds the cut stood in by the
+    // project's one walk (`cutPositionOnCurrentTimeline`) — its rows are the
+    // header's colour solos.
+    testWidgets('on the storyboard the header\'s colour solos are the labels '
+        'the cut stood in wears', (tester) async {
+      await pumpApp(tester);
+      final session = sessionOf(tester);
+      const layout = LayerMark(process: LayerProcess.layout);
+      final row = session.activeCutOrNull!.layers.firstWhere(
+        (layer) => layer.kind != LayerKind.camera,
+      );
+      session.layerMarks.setLayerMark(row.id, layout);
+      await tester.pumpAndSettle();
+
+      await workIn(tester, WorkingPanel.storyboard);
+
+      expect(
+        [
+          for (final legendRow in session.railLegends.rowsOf(
+            WorkingPanel.storyboard,
+          ))
+            legendRow.keyValue,
+        ],
+        contains('legend-filter-mark-${layout.keySlug}'),
+      );
+    });
+
     // 🗣️F-408 ② (유저 2026-10-19): 「다른 레전드 행도 점검하면서 법 통일」.
     // ↩️Stood up as the x-sheet the corner opened no menu, so a key had no
     // row to press there.

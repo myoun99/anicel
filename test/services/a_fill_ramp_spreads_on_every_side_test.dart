@@ -17,9 +17,6 @@ import '../helpers/fill_pieces.dart';
 /// the engine kernel's: `the_fill_s_ramp_spreads_a_pixel_past_its_outline`,
 /// `kernels/flood/tests.rs`.)
 void main() {
-  // The ramp alone: no expand, so the box was the coverage itself.
-  const ramp = FloodFillOptions(expandPx: 0, antiAlias: true);
-
   test('🚨an area\'s ramp spreads past it on every side — the shape tool\'s '
       'plain line reads the same at its top and its bottom, at its left and '
       'its right', () {
@@ -29,7 +26,7 @@ void main() {
         CanvasSelectionShape.rect(left: 10, top: 10, right: 30, bottom: 14),
       ),
       color: 0xFF000000,
-      options: ramp,
+      antiAlias: true,
     );
     final down = [for (var y = 8; y <= 15; y += 1) piecesAlphaAt(pieces, 20, y)];
     final across = [
@@ -48,13 +45,9 @@ void main() {
     expect([across.first, across.last], [0, 0], reason: 'one pixel, no more');
   });
 
-  test('what a finish reaches: the expand, and with the anti-alias one pixel '
-      'more', () {
-    expect(fillFinishReach(const FloodFillOptions(expandPx: 0)), 1);
-    expect(
-      fillFinishReach(const FloodFillOptions(expandPx: 3, antiAlias: false)),
-      3,
-    );
-    expect(fillFinishReach(const FloodFillOptions(expandPx: 3)), 4);
+  test('what a finish reaches: with the anti-alias one pixel, without it '
+      'none — an area is never grown', () {
+    expect(fillFinishReach(antiAlias: true), 1);
+    expect(fillFinishReach(antiAlias: false), 0);
   });
 }

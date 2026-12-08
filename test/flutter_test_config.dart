@@ -28,6 +28,7 @@ import 'package:anicel/src/services/persistence/scratch_file.dart';
 import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/services/persistence/app_documents.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
+import 'package:anicel/src/services/persistence/photo_picker.dart';
 import 'package:anicel/src/services/persistence/provider_documents.dart';
 import 'package:anicel/src/ui/dialogs/folder_pick_flow.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
@@ -389,6 +390,9 @@ void startATestFile() {
   // working copy left registered would make another suite's file hand
   // itself back to a document that was never there.
   ProviderDocuments.debugReset();
+  // I-189: the photo windows' seams, like the pickers' above.
+  PhotoPicker.debugWindow = null;
+  PhotoPicker.debugLost = null;
   // Back to the PRODUCTION default, not to false — a reset that quietly
   // put every test on the other shape would hide the one that ships.
   anicelAlwaysZip64 = true;

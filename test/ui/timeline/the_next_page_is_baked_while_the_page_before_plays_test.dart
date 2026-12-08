@@ -24,7 +24,7 @@ import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
 
 import '../../helpers/a_word_that_waits.dart';
 import '../../helpers/exposure_of.dart';
-import '../../helpers/frame_name_of.dart';
+import '../../helpers/cel_of.dart';
 import '../../helpers/poll_until.dart';
 import '../../helpers/tiles_drawn_off_the_paint.dart';
 import '../../helpers/tiles_laid.dart';
@@ -73,7 +73,6 @@ void main() {
           Frame(
             id: FrameId('$id-f$start'),
             duration: 1,
-            strokes: const [],
             name: '$word-$start',
           ),
       ],
@@ -119,7 +118,7 @@ void main() {
     ),
     crossAxisExtent: 28,
     exposureStateForLayer: exposureOf,
-    frameNameForLayer: frameNameOf,
+    celForLayer: celOf,
     colorScheme: const ColorScheme.dark(),
     baseTextStyle: const TextStyle(fontSize: 11),
     tileStore: store,
@@ -251,7 +250,7 @@ void main() {
       ),
       crossAxisExtent: 28,
       exposureStateForLayer: exposureOf,
-      frameNameForLayer: frameNameOf,
+      celForLayer: celOf,
       colorScheme: const ColorScheme.dark(),
       baseTextStyle: const TextStyle(fontSize: 11),
       tileStore: store,

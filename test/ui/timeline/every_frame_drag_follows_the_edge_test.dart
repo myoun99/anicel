@@ -52,9 +52,7 @@ void main() {
     // The grip drag adds it to the scalar travel; the [+] adds it to the
     // offset. Two call sites, because they are two drags.
     expect(
-      RegExp(r'_autoPanEdge\(details\.globalPosition\)')
-          .allMatches(text)
-          .length,
+      RegExp(r'_autoPanEdge\(details\)').allMatches(text).length,
       2,
       reason: 'the comma grip and the run [+] each pull the pointer, so each '
           'has to fold the scroll back into its own accumulated travel — a '

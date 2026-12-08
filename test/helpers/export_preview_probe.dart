@@ -11,6 +11,7 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/transport_bar.dart';
 
 import 'number_pad_keyboard.dart';
+import 'settle_async.dart';
 
 /// The export window's preview, read as it is DRAWN — the picture that is
 /// up, the name on its plate, the transport under it.
@@ -28,6 +29,23 @@ extension ExportPreviewProbe on WidgetTester {
   Future<void> settleExportPreview() async {
     await runAsync(exportPreview.debugSettle);
     await pump();
+  }
+
+  /// Lends both clocks until no render the preview asked for is out
+  /// ([ExportPreviewPanelState.debugAsking]).
+  ///
+  /// 🚨A TEST THAT OPENS THE PREVIEW WAITS FOR IT BEFORE IT ENDS, as one
+  /// that opens the panels does (until_the_panel_pictures_land.dart): a run
+  /// that stands reads ahead (🗣️유저 2026-12-03, viewer-first-play-stalls-
+  /// Q1), and a page it asked for under the faked clock is laid by the real
+  /// engine — a test that ends first never hears the answer, and the screen
+  /// it was laid on stays unfreed (관제 14:5x, master red on the tab test).
+  Future<void> untilTheExportPreviewLands() async {
+    expect(
+      await settleAsync(this, () => !exportPreview.debugAsking),
+      isTrue,
+      reason: 'every picture the preview asked for landed',
+    );
   }
 
   /// The picture that is up, or null while none is.

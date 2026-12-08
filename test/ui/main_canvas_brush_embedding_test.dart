@@ -608,7 +608,6 @@ Project _projectWithActiveFrame() {
                     id: const FrameId('editor-frame-1'),
                     name: 'Source Frame',
                     duration: 1,
-                    strokes: const [],
                   ),
                 ],
                 timeline: {

@@ -9,13 +9,16 @@ import '../../services/audio/audio_peaks_extractor.dart';
 import '../../services/media/viewer_document.dart';
 import '../../services/playback/behind_its_clock.dart';
 import '../../services/playback/frame_demand.dart';
+import '../../services/playback/playback_lap.dart';
 import '../../services/playback/playback_wait.dart';
 import '../../services/playback/playhead_way.dart';
 import '../playback/audio_windowed_upload.dart' show OutputComing;
 import '../playback/looking_ticker.dart';
 import '../playback/moves_wait_for_their_pictures.dart';
 import '../present_pacing.dart';
-import '../widgets/transport_bar.dart' show TransportSound;
+import '../timeline/frame_ruler_view.dart';
+import '../widgets/transport_bar.dart'
+    show TransportBar, TransportRange, TransportSound;
 import 'audio_viewer_document.dart';
 import 'page_rasters.dart';
 import 'picture_run_document.dart';
@@ -256,7 +259,12 @@ class MediaRun {
     }
     final at = _page.clamp(0, _pageCount - 1);
     return playing
-        ? playingStepOf(page, playhead: at, total: _pageCount, loops: false)
+        ? playingStepOf(
+            page,
+            playhead: at,
+            lap: PlaybackLap.whole(_pageCount),
+            loops: false,
+          )
         : standingStepOf(page, center: at, count: _pageCount);
   }
 
@@ -291,7 +299,8 @@ class MediaRun {
   /// and the bar sits there inert.
   ///
   /// 🚨ONE COUNT for every surface that puts a transport under a run — the
-  /// import window's preview and the media viewer (F-289). ↩️It was the
+  /// import window's preview, the media viewer (F-289) and the export
+  /// preview ([transportBar]). ↩️It was the
   /// import preview's own, and the viewer's transport would have been the
   /// second place a sound is counted in frames.
   int frameCount(ProjectFrameRate rate) =>
@@ -389,6 +398,44 @@ class MediaRun {
         ViewerLoudness(level: loudness.level, muted: !loudness.muted),
         settled: true,
       ),
+    );
+  }
+
+  /// THE TRANSPORT UNDER THIS RUN: counting what the run counts
+  /// ([frameCount] · [countingBase] · [frameAt]), moving it as the run
+  /// moves ([seekToFrame] · [stepBy] · [toggle]) — off where the surface is
+  /// not [enabled] — and its sound cell ([soundCell]) where the surface
+  /// keeps a loudness ([onLoudness]).
+  ///
+  /// A still or a PDF has nothing that advances by itself and no sound: the
+  /// play button stays where it is, and says so by being off ([canPlay]).
+  ///
+  /// ⛔ONE WIRING (card near-miss-copies-with-no-single-owner, 2026-12-04).
+  /// The import window's preview, the media viewer and the export preview
+  /// each handed a [TransportBar] the run's answers by hand, and the
+  /// export preview's counted the pages itself — [frameCount]'s ONE COUNT
+  /// written out again on the third surface it stands under.
+  TransportBar transportBar({
+    required ProjectFrameRate rate,
+    required ValueListenable<FrameRulerView> rulerView,
+    String keyPrefix = TransportBar.defaultKeyPrefix,
+    bool enabled = true,
+    ValueChanged<ViewerLoudness>? onLoudness,
+    TransportRange? range,
+  }) {
+    final frames = frameCount(rate);
+    return TransportBar(
+      keyPrefix: keyPrefix,
+      frameCount: frames,
+      framesPerSecond: countingBase(rate),
+      rulerView: rulerView,
+      currentFrame: frameAt(rate).clamp(0, frames - 1),
+      playing: playing,
+      onSeek: enabled ? (frame) => seekToFrame(frame, rate) : null,
+      onStep: enabled ? (by) => stepBy(by, rate) : null,
+      onPlayPause: enabled && canPlay ? toggle : null,
+      sound: onLoudness == null ? null : soundCell(onChanged: onLoudness),
+      range: range,
     );
   }
 
@@ -715,7 +762,7 @@ class MediaRun {
     final (:stands, passed: _, :waitsFor) = playheadWay(
       from: _page,
       to: to,
-      total: _pageCount,
+      lap: PlaybackLap.whole(_pageCount),
       waitsOn: (page) => _wait.holds(page, placed: false),
       everyPicture: everyPicture,
     );
@@ -876,6 +923,20 @@ final class _ReadAhead {
   /// leaves no room beside the one on screen, and a run that asked for
   /// nothing ahead would stand for good. ↩️Such a run turned onto pages that
   /// had not landed — the blank frames the wait exists to refuse.
+  ///
+  /// 🚨…AND IT WALKS WHILE THE RUN STANDS, as the canvas bakes ahead before
+  /// a run plays. 🗣️유저 2026-12-03 (viewer-first-play-stalls-Q1): 「서 있을
+  /// 때도 미리 읽는다(캔버스와 같게)」. 🔬The Surface (검증/서피스 12-03
+  /// 07:5x · 08:4x): a first press after a movie was opened stood 2.53 to
+  /// 2.56 s in four runs of ten — frame 1 not there in its 42 ms, the run
+  /// parked, and a parked run goes on once the cushion is read
+  /// ([MediaRun.fillBuffer]); 0.10 s where frame 1 came in time. ↩️It
+  /// walked only behind a run that played, and the cushion was read after
+  /// the press. ⛔Within the room alone while it stands: no clock waits on
+  /// the page ahead then, and asked whatever the room it would let go of
+  /// the pages beside the one on screen — as the canvas's walk rests where
+  /// no more fits, and makes regardless only what a run that plays waits
+  /// for.
   void walk({
     required ViewerDocument? document,
     required int page,
@@ -883,7 +944,7 @@ final class _ReadAhead {
   }) {
     restingAt = null;
     final scale = _rasters.scale;
-    if (document == null || scale == null || !playing || _rasters.rendering) {
+    if (document == null || scale == null || _rasters.rendering) {
       return;
     }
     final window = math.max(
@@ -898,7 +959,8 @@ final class _ReadAhead {
       if (_rasters.readyAt(ahead, scale)) {
         continue;
       }
-      if (step > 1 && !_rasters.makeRoomFor(ahead, scale, step: step)) {
+      final waitedOn = step == 1 && playing;
+      if (!waitedOn && !_rasters.makeRoomFor(ahead, scale, step: step)) {
         break;
       }
       _rasters.ensureRendered(ahead, scale);

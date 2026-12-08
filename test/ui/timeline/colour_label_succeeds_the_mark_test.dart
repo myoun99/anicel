@@ -578,7 +578,7 @@ Widget markPanelForPixelTest({
         process: LayerProcess.layout,
         revise: LayerRevise.animationDirector,
       ),
-      frames: [Frame(id: const FrameId('af'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('af'), duration: 1)],
       timeline: const {},
     ),
   ];

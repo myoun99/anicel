@@ -71,7 +71,7 @@ void main() {
       name: id.toUpperCase(),
       frames: [
         for (final cel in names)
-          Frame(id: FrameId(cel), duration: 1, strokes: const []),
+          Frame(id: FrameId(cel), duration: 1),
       ],
       timeline: names.length == 1
           ? {0: TimelineExposure.drawing(FrameId(names.single), length: 3)}
@@ -142,10 +142,15 @@ void main() {
     );
     addTearDown(session.dispose);
     final cut = session.requireActiveCut;
-    void ink(Layer row, String cel, CanvasPoint at, double size, int color) =>
-        inkCelIn(
+    void ink(
+      Layer row,
+      FrameId cel,
+      CanvasPoint at,
+      double size,
+      int color,
+    ) => inkCelIn(
           session.renderCaches.brushFrameStore,
-          session.brushFrameKeyForCut(cut, row.id, FrameId(cel)),
+          session.brushFrameKeyForCut(cut, row.id, cel),
           canvasSize: canvasSize,
           at: at,
           size: size,
@@ -159,13 +164,14 @@ void main() {
         continue;
       }
       if (row.id == pen) {
-        ink(row, 'pen-0', ghostAt ?? before, ghostSize, 0xFF000000);
-        ink(row, 'pen-1', current, 9, 0xFF000000);
-        ink(row, 'pen-2', after, 9, 0xFF000000);
+        const black = 0xFF000000;
+        ink(row, const FrameId('pen-0'), ghostAt ?? before, ghostSize, black);
+        ink(row, const FrameId('pen-1'), current, 9, black);
+        ink(row, const FrameId('pen-2'), after, 9, black);
         continue;
       }
       final color = colors[shade++ % colors.length];
-      final cel = row.frames.single.id.value;
+      final cel = row.frames.single.id;
       ink(row, cel, before, 7, color);
       ink(row, cel, CanvasPoint(x: 32, y: 40), 13, color);
     }

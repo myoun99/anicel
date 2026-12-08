@@ -42,9 +42,10 @@ sealed class TimelineDragPreview {
   const TimelineDragPreview();
 }
 
-/// An exposure/instruction edge drag in flight: [previewLayer] is the
-/// drag-start snapshot with the cumulative delta applied (idempotent — the
-/// session recomputes it per step).
+/// An exposure/instruction edge drag in flight — or a block marker's
+/// (I-186-Q3), which moves nothing but the row's markers: [previewLayer] is
+/// the drag-start snapshot with the cumulative delta applied (idempotent —
+/// the session recomputes it per step).
 class ExposureEdgeDragPreview extends TimelineDragPreview {
   const ExposureEdgeDragPreview({
     required this.previewLayer,

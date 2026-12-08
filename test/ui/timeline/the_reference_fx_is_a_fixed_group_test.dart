@@ -235,8 +235,8 @@ void main() {
     id: const LayerId('gif'),
     name: 'gif',
     frames: [
-      Frame(id: const FrameId('g1'), duration: 1, strokes: const []),
-      Frame(id: const FrameId('g2'), duration: 1, strokes: const []),
+      Frame(id: const FrameId('g1'), duration: 1),
+      Frame(id: const FrameId('g2'), duration: 1),
     ],
     timeline: const {
       0: TimelineExposure.drawing(FrameId('g1'), length: 1),

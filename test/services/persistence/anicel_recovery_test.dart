@@ -83,7 +83,7 @@ void main() {
     store.storeBakedSurface(key('f1'), inked(3));
     store.storeBakedSurface(key('f2'), inked(5));
     final path = '${directory.path}/$name';
-    final project = showingCuts(createDefaultProject(), const [CutId('c')]);
+    final project = showingCels(createDefaultProject(), [key('f1'), key('f2')]);
     await service.save(
       project: project,
       brushFrameStore: store,
@@ -254,7 +254,7 @@ void main() {
     // The next save must fall down the FULL path and heal the tail.
     reopened.storeBakedSurface(key('f1'), inked(11));
     await service.save(
-      project: showingCuts(createDefaultProject(), const [CutId('c')]),
+      project: showingCels(createDefaultProject(), [key('f1'), key('f2')]),
       brushFrameStore: reopened,
       filePath: path,
     );

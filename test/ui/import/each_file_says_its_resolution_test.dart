@@ -160,7 +160,7 @@ void main() {
     // What the one door hands the window of the folder.
     final handed = [
       for (final grant in intoTheImportWindow(
-        sortOpened([handedPath(folder.path)]),
+        await sortOpened([handedPath(folder.path)]),
       ))
         if (grant.kind == GrantKind.file) grant.path!,
     ];

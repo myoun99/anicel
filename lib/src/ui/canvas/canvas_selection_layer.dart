@@ -3,11 +3,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart'
-    show SchedulerBinding, SchedulerPhase;
 
 import '../../core/identity_memo.dart';
 import '../../core/point_bounds.dart';
+import '../../core/stroke_by_the_span.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/bitmap_tile.dart' show BitmapTile;
 import '../../models/brush_dab.dart';
@@ -49,6 +48,7 @@ import '../timeline/memo_token.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/flip_glyph.dart';
 import '../widgets/handle_mark.dart';
+import '../widgets/panel_flyout.dart';
 import 'box_chrome.dart' show SelectionTransformChrome;
 import 'box_on_screen.dart';
 import 'box_press.dart' show boxHandleAt;
@@ -63,6 +63,8 @@ import 'transform_box.dart';
 import 'selection_float_overlay.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../input/value_control_pointers.dart';
+import '../told_outside_the_build.dart';
+import '../sliced_value_listenable_builder.dart';
 import 'canvas_press.dart';
 import 'canvas_target_pill.dart';
 import 'canvas_viewport_offset.dart';
@@ -153,13 +155,25 @@ BitmapSurface _floatGround(PasteboardWall pasteboard) => BitmapSurface(
 @visibleForTesting
 int debugFloatSurfacesMade = 0;
 
-/// The 「비율 고정」 switch of a host that has none
-/// ([CanvasSelectionLayer.shapeKeepsRatio]): off.
-bool _keepsNoRatio() => false;
+/// The shape tool's settings of a host that has none
+/// ([CanvasSelectionLayer.shapeOptions]): as nobody has set them — no kept
+/// ratio, from a corner, the eight ways, sharp corners.
+ShapeToolOptions _noShapeOptions() => const ShapeToolOptions();
 
-/// The step a kept line takes for a host that sets none
-/// ([CanvasSelectionLayer.shapeSnapAngle]): the eight ways.
-int _snapsTheEightWays() => ShapeToolOptions.defaultSnapAngle;
+/// [CanvasSelectionLayer.polygonCorners] as nobody has set it.
+int _freshPolygonCorners() => RegularPolygonCorners.fresh;
+
+/// A menu's rows that the pill under a finished selection lays out as
+/// buttons of its own ([CanvasSelectionLayer.pillRows]): [rows] as the menu
+/// builds them, [closed] told when a row's own window goes with nothing
+/// chosen, and [news] with [gates] what the buttons are built again for —
+/// the gates' answer, asked when the news arrives.
+typedef SelectionPillRows = ({
+  List<PanelFlyoutEntry> Function(BuildContext context) rows,
+  VoidCallback closed,
+  Listenable news,
+  Object Function() gates,
+});
 
 /// The P9 selection interaction layer, mounted over the canvas while a
 /// selection tool is active (Photoshop/CSP language):
@@ -190,8 +204,8 @@ class CanvasSelectionLayer extends StatefulWidget {
     this.onFillOutline,
     this.onDrawShape,
     this.onDrawShapeDragged,
-    this.shapeKeepsRatio = _keepsNoRatio,
-    this.shapeSnapAngle = _snapsTheEightWays,
+    this.shapeOptions = _noShapeOptions,
+    this.polygonCorners = _freshPolygonCorners,
     this.onPressNeedsCel,
     this.guides,
     this.shiftLine,
@@ -208,6 +222,9 @@ class CanvasSelectionLayer extends StatefulWidget {
     this.transformOptions = TransformToolOptions.defaults,
     this.onTransformOptionsChanged,
     this.maskOptions,
+    this.onMaskOptionsChanged,
+    this.combineMode,
+    this.pillRows,
     this.oneFingerAction,
     required this.antsTold,
   });
@@ -237,10 +254,23 @@ class CanvasSelectionLayer extends StatefulWidget {
   /// refused.
   final ValueChanged<TransformToolOptions>? onTransformOptionsChanged;
 
-  /// The Select tool's mask knobs (R26 #16), whose 안티앨리어스 the pill under
-  /// a finished selection turns — the settings' switch's own value (I-165).
-  /// Null: that button is refused.
-  final ValueNotifier<SelectionMaskOptions>? maskOptions;
+  /// The Select tool's mask knobs (R26 #16) — the select tile's own
+  /// (I-190-Q8) — whose 안티앨리어스 the pill under a finished selection
+  /// shows and turns through [onMaskOptionsChanged] (I-165). Null: that
+  /// button is refused.
+  final ValueListenable<SelectionMaskOptions>? maskOptions;
+
+  /// Where the pill's 안티앨리어스 writes [maskOptions]. Null: refused.
+  final ValueChanged<SelectionMaskOptions>? onMaskOptionsChanged;
+
+  /// How the next drag folds into what is selected (R26 #16) — the select
+  /// tile's own (I-190-Q8), asked at the fold. Null: 추가, the default.
+  final SelectionCombineMode Function()? combineMode;
+
+  /// The rows the pill under a finished selection lays out right of its
+  /// own four — the 색 편집 list's, where the host has one (I-191). Null:
+  /// the pill wears its four alone.
+  final SelectionPillRows? pillRows;
 
   ResampleMode get _resampleMode => transformOptions.resampleMode;
 
@@ -327,12 +357,15 @@ class CanvasSelectionLayer extends StatefulWidget {
   /// (유저 답 I-69-Q4ⓒ: 「윤곽선은 손을 따라오고, 실제 결과는 따라 그린다」).
   final ValueChanged<List<DrawnShapePath>?>? onDrawShapeDragged;
 
-  /// The shape tool's 「비율 고정」 switch (유저 답 I-69-Q5, 2026-10-08:
-  /// 「설정 스위치 + Shift」): a shape being DRAWN is a square, a circle, a
-  /// line on one of the eight 45° ways. The modifier — Shift, or a finger
-  /// laid on the glass — turns it the other way round for as long as it is
-  /// held. Read by no other verb: a selection's Shift held at the press is
-  /// its combine mode, and a lasso's pressed during the drag its 45° lock.
+  /// The shape tool's settings that say how a shape being DRAWN goes
+  /// ([_shapeDrawnAsNow]): its 「비율 고정」 (유저 답 I-69-Q5, 2026-10-08:
+  /// 「설정 스위치 + Shift」 — a square, a circle, a line on one of the eight
+  /// 45° ways, the modifier — Shift, or a finger laid on the glass — turning
+  /// it the other way round while held; read by no other verb: a
+  /// selection's Shift held at the press is its combine mode, and a lasso's
+  /// pressed during the drag its 45° lock), the step a kept line takes
+  /// (H118), 「중심에서」 (I-190-Q2, Alt held turning it over) and the
+  /// rectangle's corners (I-190-Q1).
   ///
   /// 🚨ASKED AS THE SHAPE IS DRAWN, NOT HANDED AS IT STOOD (H117, 유저
   /// 2026-11-30 on a Galaxy Tab: 「각도스냅 체크해도 스냅안되고 다시
@@ -340,12 +373,18 @@ class CanvasSelectionLayer extends StatefulWidget {
   /// build, and the canvas panel rebuilds for its tool and shape alone
   /// (H40 ②, `BrushCanvasPanel.structureOf`): the first shape after the
   /// switch moved was drawn by the switch as it had stood.
-  final bool Function() shapeKeepsRatio;
+  ///
+  /// ↩️One question for them all: it was one question a switch (the ratio
+  /// lock, the line's step, from the centre), and the corners would have
+  /// been the fourth of one form (I-190-Q1).
+  final ShapeToolOptions Function() shapeOptions;
 
-  /// The step a line kept by [shapeKeepsRatio] takes, in degrees from the
-  /// level (`ShapeToolOptions.snapAngle`, H118) — asked as the shape is
-  /// drawn, for [shapeKeepsRatio]'s reason.
-  final int Function() shapeSnapAngle;
+  /// How many corners a regular polygon dragged now has — the tile of the
+  /// verb in hand's ([_shapeDrawnAsNow]), whichever verb: select, cut and
+  /// fill drag it as the shape tool does (🗣️I-190-Q3 「선택 · 자르기 ·
+  /// 채우기 타일 줄에도 같은 한 줄로」). Asked as the shape is drawn, for
+  /// [shapeOptions]' reason.
+  final int Function() polygonCorners;
 
   /// Asks the host for a cel to draw on, for a press of the SHAPE tool on a
   /// frame that has none: true when one was made, false when none could be
@@ -448,11 +487,17 @@ class CanvasSelectionLayer extends StatefulWidget {
   final Iterable<Object> Function()? confirmLandsOn;
 
   /// 🗣️F-615: the work a confirm of the session [liftToken] has ahead of
-  /// it, given what the open box does to the canvas ([StampCarry]) — asked
-  /// beside [confirmLandsOn] as 확정 is pressed, and worked behind the same
-  /// wait window before the confirm lands. Null for a host with nothing to
-  /// work out ahead.
-  final WorkAhead? Function(int liftToken, StampCarry? carry)? confirmAhead;
+  /// it, given what the open box does to the canvas ([StampCarry]) and the
+  /// stamps its floats land as with the box folded in — the ones
+  /// [onLiftConfirmed] is handed — asked beside [confirmLandsOn] as 확정 is
+  /// pressed, and worked behind the same wait window before the confirm
+  /// lands. Null for a host with nothing to work out ahead.
+  final WorkAhead? Function(
+    int liftToken,
+    StampCarry? carry,
+    List<BrushDab> stampDabs,
+  )?
+  confirmAhead;
 
   @override
   State<CanvasSelectionLayer> createState() => _CanvasSelectionLayerState();
@@ -927,13 +972,11 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   }
 
   void _tellHost(VoidCallback say) {
-    if (_disposing ||
-        SchedulerBinding.instance.schedulerPhase ==
-            SchedulerPhase.persistentCallbacks) {
+    if (_disposing) {
       WidgetsBinding.instance.addPostFrameCallback((_) => say());
       return;
     }
-    say();
+    tellOutsideTheBuild(say);
   }
 
   /// This state is going away. ⚠️It is not 「is the session ending」 — it is
@@ -1199,15 +1242,33 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       !byTouch ||
       travel >= InteractiveBrushEditCanvasView.kTouchStrokeCommitSlop;
 
-  /// Whether the shape being drawn keeps its ratio NOW: the tool's switch,
-  /// turned the other way round while the modifier is held — Shift, or the
-  /// finger ([_aModifierFinger]).
+  /// How the shape being drawn goes NOW ([ShapeDrawnAs]) — the shape tool's
+  /// alone; every other verb's drag is as dragged, but for the corners of
+  /// its regular polygon, which are every verb's ([polygonCorners]). Its
+  /// ratio is kept by the
+  /// tool's switch turned the other way round while the modifier is held —
+  /// Shift, or the finger ([_aModifierFinger]). It is drawn from the centre
+  /// by the switch turned the other way round while Alt is held (🗣️I-190-Q2:
+  /// 「설정 스위치 + Alt(누르는 동안 반대로)」 — the ratio lock's law); Alt by
+  /// the key alone: a finger beside the drag is the ratio lock's modifier
+  /// ([_shiftHeld]), and the switch is the tablet's way in.
   ///
   /// ⚠️Read at every move, like [_scaleModifierHeld] and for its reason:
   /// held before the press and pressed during the drag are one question.
-  bool get _shapeKeepsRatioNow =>
-      widget.tool == CanvasSelectionTool.drawShape &&
-      widget.shapeKeepsRatio() != _shiftHeld;
+  ShapeDrawnAs get _shapeDrawnAsNow {
+    final corners = widget.polygonCorners();
+    if (widget.tool != CanvasSelectionTool.drawShape) {
+      return ShapeDrawnAs(corners: corners);
+    }
+    final options = widget.shapeOptions();
+    return ShapeDrawnAs(
+      keepsRatio: options.ratioLock != _shiftHeld,
+      lineStep: options.snapAngle,
+      fromCenter: options.fromCenter != ModifierKeys.isAltPressed,
+      roundness: options.roundness,
+      corners: corners,
+    );
+  }
 
   /// Whether the drag's Shift is held now — the key, or the finger the drag
   /// reads as one ([_dragTakesAModifierTouch]).
@@ -1249,6 +1310,11 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// — the channel stays its only owner.
   int _polygonTracePoints = 0;
 
+  /// The channel's shape waiting for its angle (I-190-Q5), mirrored so a
+  /// turn, a landing or a drop made from the app repaints this layer — the
+  /// channel stays its only owner.
+  TurningShape? _turningSeen;
+
   @override
   void initState() {
     super.initState();
@@ -1274,6 +1340,11 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     final tracePoints = widget.selectionCommands?.polygonPoints.length ?? 0;
     if (tracePoints != _polygonTracePoints) {
       setState(() => _polygonTracePoints = tracePoints);
+      _syncAnts();
+    }
+    final turning = widget.selectionCommands?.turningShape;
+    if (!identical(turning, _turningSeen)) {
+      setState(() => _turningSeen = turning);
       _syncAnts();
     }
     final channelShape = widget.selectionCommands?.liveShape;
@@ -1464,6 +1535,8 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       hasSelection: () => _hasSelection,
       deselect: _deselect,
       closePolygon: _closeOpenPolygon,
+      drawTurned: (copies) => widget.onDrawShape?.call(copies),
+      dropTurned: _takeBackTheTurnedShape,
       transformActive: () => _transform != null,
       beginTransform: _beginTransform,
       cancelTransform: _cancelTransform,
@@ -1635,6 +1708,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
             final session? => widget.confirmAhead?.call(
               session.token,
               floatWarp.carry,
+              _landingStamps(session),
             ),
             null => null,
           },
@@ -2384,15 +2458,8 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     if (box == null || session == null) {
       return false;
     }
-    // A float's `preview.warped()` returns the buffer its PREVIEW is
-    // already showing when nothing has changed since, so the landing is the
-    // same bytes the screen held rather than a second computation that
-    // ought to match. Null is a box that changes no pixel; the stamp itself
-    // is a quad too degenerate to warp through.
     final floats = session.floats;
-    final warped = [
-      for (final float in floats) float.preview.warped() ?? float.stamp,
-    ];
+    final warped = _landingStamps(session);
     var changes = false;
     for (var i = 0; i < floats.length; i += 1) {
       changes = changes || !identical(warped[i], floats[i].stamp);
@@ -2413,6 +2480,21 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     }
     return true;
   }
+
+  /// What each float of [session] lands as with the open box folded in:
+  /// what [_foldOpenBox] folds, and what a confirm works out ahead of its
+  /// step ([CanvasSelectionLayer.confirmAhead]) — the one answer, so the
+  /// step lands what was worked out.
+  ///
+  /// A float's `preview.warped()` returns the buffer its PREVIEW is
+  /// already showing when nothing has changed since — and the one it last
+  /// made for a landing — so the landing is the same bytes the screen held
+  /// rather than a second computation that ought to match. Null is a box
+  /// that changes no pixel; the stamp itself is a quad too degenerate to
+  /// warp through.
+  List<BrushDab> _landingStamps(_MoveSession session) => [
+    for (final float in session.floats) float.preview.warped() ?? float.stamp,
+  ];
 
   /// Where [region] stands once the open box has had its way with it: where
   /// its pixels go, by the same carry ([StampCarry.regionThrough]).
@@ -2959,6 +3041,9 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     if (!canvasPressIsTheTools(event, tailsToolInHand: (_) => false)) {
       return;
     }
+    if (_laysTheTurningShape(event)) {
+      return;
+    }
     final canvasPoint = _toCanvas(event.localPosition);
     final pressed = _pressOnImplicitBox(event);
     if (pressed == null) {
@@ -3004,6 +3089,15 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       if (widget.tool == CanvasSelectionTool.drawShape &&
           !(widget.onPressNeedsCel?.call(canvasPoint) ?? true)) {
         return;
+      }
+      // 🔬A shape dragged is counted by the span from its press, as a hand's
+      // stroke is (`StrokeSteps.pressed`): F-642 (검증/서피스 2026-12-04,
+      // a Surface Pro 11) saw the shape held still go from the screen
+      // 21–145 ms after it came up, the debug window open — the overlay
+      // never let go of it (a widget test held it 300 frames) — and the
+      // spans say whether a screen's frame went up as it went.
+      if (widget.tool == CanvasSelectionTool.drawShape) {
+        StrokeByTheSpan.pressed();
       }
       _noSessionUnderANewOutline();
       final folds = _toolFolds;
@@ -3350,8 +3444,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         ..screenTravel += point.delta.distance
         ..update(
           _toCanvas(point.localPosition),
-          keepsRatio: _shapeKeepsRatioNow,
-          lineStep: widget.shapeSnapAngle(),
+          drawnAs: _shapeDrawnAsNow,
           shift: _shiftHeld,
         );
 
@@ -3589,7 +3682,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         // — a stroke's lift reads them the same (`BrushEditPress`).
         final lift = PenPath.eventsOf(event);
         lift.take(lift.length - 1).forEach(_marqueeStep(drag));
-        _finishMarquee(drag);
+        _finishMarquee(drag, liftedAt: _toCanvas(event.localPosition));
       case MoveDrag():
       case TransformDrag():
         // The session stays open across drags; Enter/Escape close it.
@@ -3763,7 +3856,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// a stroke's is. ↩️It was read at the RELEASE, for changing one's mind
   /// mid-drag, until the lasso's Shift came to lock the trace. (Alt's held
   /// eyedropper stands down for the tools whose drag reads Alt —
-  /// `canvasToolReadsAlt`, this one and the transform.)
+  /// `canvasToolReadsAlt`, this one, the transform and the shape tool.)
   SelectionCombineMode _foldModeNow() {
     final shift = ModifierKeys.isShiftPressed;
     final alt = ModifierKeys.isAltPressed;
@@ -3781,15 +3874,24 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
 
   /// The tool setting's mode, which no chord has overridden.
   SelectionCombineMode get _toolsFoldMode =>
-      widget.selectionCommands?.combineMode ??
-      SelectionCombineMode.defaultMode;
+      widget.combineMode?.call() ?? SelectionCombineMode.defaultMode;
 
-  void _finishMarquee(MarqueeDrag drag) {
+  void _finishMarquee(MarqueeDrag drag, {required CanvasPoint liftedAt}) {
     drag.lift();
     if (widget.tool == CanvasSelectionTool.drawShape) {
+      StrokeByTheSpan.lifted();
       // The one verb that takes the PATH: a line has no outline to commit,
       // and what the drag traced is drawn rather than folded into anything.
-      final copies = drawnCopiesOf(drag.path(), _guideCarries);
+      final path = drag.path();
+      final commands = widget.selectionCommands;
+      if (path != null && commands != null && _turnsAfter(drag)) {
+        // 🗣️I-190-Q5: it waits for its angle, shown as the drag left it.
+        commands.holdTurningShape(
+          TurningShape(path, hand: liftedAt, carries: _guideCarries),
+        );
+        return;
+      }
+      final copies = drawnCopiesOf(path, _guideCarries);
       if (copies != null) {
         widget.onDrawShape?.call(copies);
       } else {
@@ -3802,6 +3904,58 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       before: drag.before,
       combine: drag.combine,
     );
+  }
+
+  /// Whether [drag]'s shape waits for its angle once let go: 「확정 후 각도
+  /// 조정」 on (I-190-Q5), and a shape dragged out as a box — a line has an
+  /// angle already, and the hand's own paths are drawn where they went.
+  bool _turnsAfter(MarqueeDrag drag) =>
+      canvasShapeSpansABox(drag.shapeKind) && widget.shapeOptions().turnsAfter;
+
+  /// The shape waiting for its angle turns to stand where the hand at
+  /// [local] is on its middle — its outline here, its picture in the host
+  /// ([CanvasSelectionLayer.onDrawShapeDragged]).
+  void _turnTheShape(Offset local) {
+    final commands = _whereAShapeWaits;
+    if (commands == null) {
+      return;
+    }
+    commands.turnTheShapeTo(_toCanvas(local));
+    widget.onDrawShapeDragged?.call(commands.turningShape!.copies());
+  }
+
+  /// A press while a shape waits for its angle lays it, turned to where
+  /// the press is — and is spent on that (「다음 누름에 확정」).
+  bool _laysTheTurningShape(PointerDownEvent press) {
+    final commands = _whereAShapeWaits;
+    if (commands == null) {
+      return false;
+    }
+    commands
+      ..turnTheShapeTo(_toCanvas(press.localPosition))
+      ..landTurningShape();
+    return true;
+  }
+
+  /// The selection's commands, where a shape this tool drew waits for its
+  /// angle (I-190-Q5) — null in another tool, or with none waiting.
+  CanvasSelectionCommands? get _whereAShapeWaits {
+    final commands = widget.selectionCommands;
+    return widget.tool == CanvasSelectionTool.drawShape &&
+            commands?.turningShape != null
+        ? commands
+        : null;
+  }
+
+  /// The host takes back the picture of a shape that waited and was let go
+  /// of ([CanvasSelectionCommands.dropTurningShape]). After the frame, as
+  /// [_takeBackTheDraggedShape]: a drop can come inside a build.
+  void _takeBackTheTurnedShape() {
+    final dragged = widget.onDrawShapeDragged;
+    if (dragged == null) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => dragged(null));
   }
 
   /// A shape drag still running ends without a shape — its tool switched
@@ -3881,6 +4035,20 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     }
   }
 
+  /// The outlines on screen not yet landed: the drag's, with every copy the
+  /// guide makes of it — or the shape waiting for its angle (I-190-Q5),
+  /// with the copies it was let go with.
+  List<CanvasSelectionShape> _outlinesBeingDrawn() {
+    final drag = _marqueeDrag;
+    final turning = widget.selectionCommands?.turningShape;
+    if (drag != null || turning == null) {
+      return _symmetryCopies(drag?.shape());
+    }
+    return [
+      for (final copy in turning.copies()) CanvasSelectionShape(copy.points),
+    ];
+  }
+
   /// Every copy a symmetry guide makes of a drawn outline, the original
   /// first — the SAME list the brush replicates a stroke over, from the
   /// same [symmetryTransforms]. Empty for a degenerate drag, which is what
@@ -3949,6 +4117,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   bool get _tapsVertices => switch (widget.shapeKind) {
     CanvasShapeKind.rect => false,
     CanvasShapeKind.ellipse => false,
+    CanvasShapeKind.regularPolygon => false,
     CanvasShapeKind.lasso => false,
     CanvasShapeKind.polygon => true,
     CanvasShapeKind.line => false,
@@ -4112,7 +4281,10 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       },
       // TS6: hover feeds the rubber band. It is the ONLY thing hover does
       // here, and it writes a notifier rather than state — see [_cursor].
-      onPointerHover: (event) => _cursor.value = event.localPosition,
+      onPointerHover: (event) {
+        _cursor.value = event.localPosition;
+        _turnTheShape(event.localPosition);
+      },
       onPointerMove: _whileMounted((event) {
         _cursor.value = event.localPosition;
         _handlePointerMove(event);
@@ -4202,7 +4374,8 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// 선택 해제 and its key ([CanvasSelectionCommands.deselect]), the Select
   /// tool's settings' two walls (I-108) and their keys
   /// ([CanvasSelectionCommands.invertSelection]), and the settings'
-  /// 안티앨리어스 switch ([CanvasSelectionLayer.maskOptions]).
+  /// 안티앨리어스 switch ([CanvasSelectionLayer.maskOptions]). Right of them,
+  /// the rows the host hands in ([_pillRowButtons]).
   Widget _selectionPill(CanvasSelectionRegion displayShape) {
     final commands = widget.selectionCommands;
     VoidCallback? invert(InvertReach reach) => commands == null
@@ -4245,12 +4418,45 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
             builder: (context, options, _) => _antiAliasButton(
               'selection-pill-anti-alias',
               on: options.antiAlias,
-              onChanged: (on) => mask.value = options.copyWith(antiAlias: on),
+              onChanged: switch (widget.onMaskOptionsChanged) {
+                final turn? => (on) => turn(options.copyWith(antiAlias: on)),
+                null => null,
+              },
             ),
           ),
+        if (widget.pillRows case final rows?) _pillRowButtons(rows),
       ],
     );
   }
+
+  /// [rows]' items as the pill's buttons ([flyoutRowButton]): a row that runs
+  /// as it is pressed runs so, and a row with a knob opens a window of that
+  /// one row — its bar and preview at its end — whose going unchosen is
+  /// [SelectionPillRows.closed]'s.
+  ///
+  /// 🗣️I-191 (유저 2026-12-03, through 관제): 「색 편집항목은 색편집버튼을
+  /// 누른거마냥 팝오버를 뜨게하는게아니고, 버튼 쭉 나열하되, 추가 조작이
+  /// 필요한항목만 눌러서 추가 팝오버 띄우도록」 — ⛔no button that opens the
+  /// whole list. The rows and what they run are the menu's own; the canvas
+  /// selection is already what their verbs work on, so nothing here aims
+  /// them.
+  Widget _pillRowButtons(SelectionPillRows rows) =>
+      SlicedListenableBuilder<Object>(
+        listenable: rows.news,
+        slice: rows.gates,
+        builder: (context, _) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // The colour convert wears its row's barred bucket (F-645).
+            for (final row in rows.rows(context).whereType<PanelFlyoutItem>())
+              flyoutRowButton(
+                row,
+                keyValue: 'selection-pill-${row.keyValue}',
+                onWindowClosed: rows.closed,
+              ),
+          ],
+        ),
+      );
 
   /// 안티앨리어스 as a pill's button, lit while [on] — the one both pills
   /// wear, each turning its own tool's switch (I-165: 「안티앨리어스
@@ -4499,7 +4705,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
             // What the release will land: each copy cut at the wall by the
             // same door [_commitDrawnOutline] takes (I-23).
             marqueeShapes: [
-              for (final copy in _symmetryCopies(_marqueeDrag?.shape()))
+              for (final copy in _outlinesBeingDrawn())
                 ?copy.clippedTo(widget.pasteboard.rect),
             ],
             // A trail still being drawn — the lasso's, the line's two

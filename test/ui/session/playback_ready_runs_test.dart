@@ -49,7 +49,6 @@ void main() {
                     Frame(
                       id: const FrameId('frame-a'),
                       duration: 1,
-                      strokes: const [],
                     ),
                   ],
                   timeline: {
@@ -89,7 +88,7 @@ void main() {
                     id: LayerId(row),
                     name: row,
                     frames: [
-                      Frame(id: FrameId(row), duration: 1, strokes: const []),
+                      Frame(id: FrameId(row), duration: 1),
                     ],
                     timeline: {
                       0: TimelineExposure.drawing(FrameId(row), length: 24),

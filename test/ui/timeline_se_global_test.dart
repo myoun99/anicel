@@ -44,7 +44,7 @@ Cut _cut(String id, int duration) => Cut(
 );
 
 Frame _frame(String id, String name, int length) =>
-    Frame(id: FrameId(id), duration: length, name: name, strokes: const []);
+    Frame(id: FrameId(id), duration: length, name: name);
 
 /// cut-1 [0,8), cut-2 [8,14). SE: one inside cut 1, one crossing the
 /// boundary, one inside cut 2 (global 10 — BEYOND cut-1's end).

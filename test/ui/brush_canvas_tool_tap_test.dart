@@ -38,6 +38,7 @@ import 'package:anicel/src/services/cel_text_laying.dart'
 import '../helpers/a_canvas_standing_on_a_frame.dart';
 import '../helpers/a_fill_on_the_engine.dart';
 import '../helpers/brush_canvas_fixture.dart';
+import '../helpers/deck_line_ants.dart';
 import '../helpers/cel_text_fixture.dart' show textOf;
 import 'brush_canvas_test_helpers.dart';
 import '../helpers/settle_async.dart';
@@ -320,11 +321,11 @@ void main() {
             shapeFillDabsFor: (area, color) => buildRegionFillDabs(
               region: area,
               color: color,
-              options: const FloodFillOptions(expandPx: 0, antiAlias: false),
+              antiAlias: false,
             ),
             shapeFillRangeFor: (area) => regionFillRange(
               region: area,
-              options: const FloodFillOptions(expandPx: 0, antiAlias: false),
+              antiAlias: false,
             ),
           ),
         ),
@@ -551,6 +552,106 @@ void main() {
         expect(floods, hasLength(2), reason: 'a press picks anew');
         await pen.up();
         await tester.pumpAndSettle();
+      });
+
+      /// 🗣️F-641 (유저 2026-12-03): 「긋는중의 선? 시작점부터 이어지는 선도
+      /// 라이브로 보여지게. 이는 개미행렬로? 도형도구의 직선그리기같은것처럼.
+      /// 사실상 같은규칙」 — the drag is the shape tool's line from the press,
+      /// drawn on the deck where the line from the last stroke is (I-119).
+      group('🚨F-641 the drag shows the shape tool\'s line from its press', () {
+        /// Where [dragAcross] puts its press down, on the canvas.
+        CanvasPoint startOf(({CanvasPoint at, Offset origin}) picked) =>
+            CanvasPoint(
+              x: picked.at.x.floor() - 8 + 0.5,
+              y: picked.at.y.floor() + 0.5,
+            );
+
+        testWidgets('dragged, the line runs from the press to the hand, in '
+            'the ants the shape tool\'s line is drawn with — and goes at '
+            'the lift', (tester) async {
+          final (coordinator: _, overlay: _, :floods) = await pumpHeld(
+            tester,
+            gradient: gradient,
+          );
+          final picked = await pick(tester, floods);
+          expect(deckLineAnts(tester), isEmpty, reason: 'premise: held only');
+
+          final pen = await dragAcross(tester, picked);
+          final start = startOf(picked);
+          expect(deckLineAnts(tester), [
+            [start, CanvasPoint(x: start.x + 15, y: start.y)],
+          ]);
+          await pen.up();
+          await tester.pumpAndSettle();
+          expect(deckLineAnts(tester), isEmpty);
+        });
+
+        testWidgets('a drag given up takes its line back', (tester) async {
+          final (coordinator: _, overlay: _, :floods) = await pumpHeld(
+            tester,
+            gradient: gradient,
+          );
+          final picked = await pick(tester, floods);
+          final pen = await dragAcross(tester, picked);
+          expect(deckLineAnts(tester), hasLength(1), reason: 'premise');
+
+          await pen.cancel();
+          await tester.pumpAndSettle();
+          expect(deckLineAnts(tester), isEmpty);
+        });
+
+        testWidgets('🚨its cel gone from under the drag, the line goes with '
+            'it — told once the build that let it go is done', (
+          tester,
+        ) async {
+          final (:coordinator, overlay: _, :floods) = await pumpHeld(
+            tester,
+            gradient: gradient,
+          );
+          final picked = await pick(tester, floods);
+          final pen = await dragAcross(tester, picked);
+          expect(deckLineAnts(tester), hasLength(1), reason: 'premise');
+
+          coordinator.selectFrame(BrushCanvasFixture.createFrameKeys()[1]);
+          tester.element(find.byType(BrushCanvasPanel)).markNeedsBuild();
+          await tester.pumpAndSettle();
+          expect(deckLineAnts(tester), isEmpty);
+          await pen.up();
+          await tester.pumpAndSettle();
+        });
+
+        testWidgets('with Shift the gradient keeps to eight ways, as the '
+            'shape tool\'s line does: the line and the gradient laid', (
+          tester,
+        ) async {
+          final (:coordinator, overlay: _, :floods) = await pumpHeld(
+            tester,
+            gradient: gradient,
+          );
+          final picked = await pick(tester, floods);
+          final start = startOf(picked);
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+          final pen = await tester.startGesture(
+            picked.origin + Offset(start.x, start.y),
+            kind: PointerDeviceKind.stylus,
+          );
+          await tester.pump();
+          // A pixel down over fourteen across: level, kept to its way.
+          await pen.moveBy(const Offset(14, 1));
+          await tester.pump();
+          expect(deckLineAnts(tester), [
+            [start, CanvasPoint(x: start.x + 14, y: start.y)],
+          ]);
+          await pen.up();
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+          await tester.pumpAndSettle();
+
+          // Level: every row of a column is the same step of it.
+          final x = start.x.floor() + 7;
+          final y = start.y.floor();
+          expect(inkAt(coordinator, x, y), isNonZero, reason: 'premise');
+          expect(inkAt(coordinator, x, y + 5), inkAt(coordinator, x, y));
+        });
       });
 
       testWidgets('the gradient is cut by the selection, as the fill is', (

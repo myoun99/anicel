@@ -71,7 +71,6 @@ void main() {
       Frame(
         id: const FrameId('f'),
         duration: 1,
-        strokes: const [],
         name: frameName,
       ),
     ],
@@ -323,7 +322,7 @@ void main() {
     expect(
       celNumberText(
         rowName: 'A',
-        drawingName: null,
+        drawing: null,
         kind: LayerKind.animation,
       ),
       'A${celNumberOrMark(null, kind: LayerKind.animation)}',

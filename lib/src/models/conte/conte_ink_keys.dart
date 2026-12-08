@@ -39,7 +39,7 @@ BrushFrameKey conteInkRowKey(CutId cutId, String inkId) {
 /// The block [key] is the handwriting of — the `ExposureMemo.inkId`
 /// [conteInkRowKey] was given — or null for any other key.
 String? conteInkRowIdOf(BrushFrameKey key) =>
-    isConteInkRowKey(key) ? key.frameId.value : null;
+    isConteInkRowKey(key) ? key.frameId.spelling : null;
 
 /// Every block [project] has written on, by the cut its handwriting is
 /// kept under and its handwriting id — what a loaded row entry must still

@@ -22,7 +22,8 @@ class PrerenderProgress {
   /// The frames on from where the walk starts whose pictures are there.
   final int cached;
 
-  /// The frames the walk expects to get there: every one wanted, or — when
+  /// The frames the walk expects to get there: every one wanted as far as
+  /// its steps ahead ([PlaybackPrerenderScheduler.stepsAhead]), or — when
   /// the allowance holds fewer — as many as fit. It is [cached] once the
   /// walk has nothing left to make.
   final int total;
@@ -95,9 +96,25 @@ class PlaybackPrerenderScheduler {
     this.idleDelay = const Duration(milliseconds: 400),
     this.yieldsToTheEventLoop = true,
     this.onionPlacement = _onTop,
+    this.stepsAhead = _asFarAsTheRoomHolds,
   });
 
   static OnionSkinPlacement _onTop() => OnionSkinPlacement.onTop;
+
+  static int? _asFarAsTheRoomHolds() => null;
+
+  /// How many steps on from the playhead the walk makes pictures — never
+  /// further, whatever the room — or null, as far as the room holds. Asked
+  /// as each walk starts over, as the playhead moves it on.
+  ///
+  /// 🗣️ONLY N SECONDS AHEAD, ALWAYS (card conte-view-playback-costs-three-
+  /// times-the-cpu-on-a-1500-cut-file, Q4 = 「언제나 N초 앞까지만」, 유저
+  /// 2026-12-04): what lies further is not MADE — and what is held there is
+  /// let go by the room's one law, as it falls past the window
+  /// ([PictureRoom.letGoPastTheWindow]), so a run the room holds whole goes
+  /// round on what it holds. Every mode reads it ([PlaybackMode]): rendering
+  /// first fills these steps before it goes.
+  final int? Function() stepsAhead;
 
   /// Where the ghosts of a canvas standing on the frames warmed lie
   /// ([StandingDemand.placement]) — asked as each demand is made.
@@ -229,7 +246,10 @@ class PlaybackPrerenderScheduler {
     final generation = ++_generation;
     _demand = demand;
     _startOver = false;
-    _progress.value = PrerenderProgress(cached: 0, total: demand.length);
+    _progress.value = PrerenderProgress(
+      cached: 0,
+      total: _walkedOf(demand.length),
+    );
     _busy ??= Completer<void>();
     _flushPendingWaits();
     wake();
@@ -316,6 +336,16 @@ class PlaybackPrerenderScheduler {
   /// p50 7.5 → 187–204 ms from the second stroke, its GPU memory swinging
   /// a gigabyte; the main PC dropped a stroke's frames 1,006 → 92.
   Future<void> untilQuiet() => _untilQuiet(() => _disposed);
+
+  /// Completes once no hold is open — at once where none is — or the
+  /// scheduler goes: the hand off the glass, not the quiet after it
+  /// ([untilQuiet]). What a picture that is no warming stands behind: a big
+  /// row's (`PanelPictures.cel`), made as the pen lifts.
+  Future<void> untilHandUp() async {
+    while (!_disposed && _inputHolds > 0) {
+      await _untilHoldsClose();
+    }
+  }
 
   /// Outstanding gate/yield waits, cancellable as a group: [cancel],
   /// [follow] and [dispose] flush them so a parked walk resumes at once,
@@ -414,6 +444,17 @@ class PlaybackPrerenderScheduler {
   /// of them.
   static const int _walkBurst = 32;
 
+  /// How many steps of a demand [length] long the walk makes from [lead]
+  /// on: as far as the run wants and no further than [stepsAhead] from the
+  /// playhead — but the step the walk starts on, whatever: a run that waits
+  /// for its picture waits for that one.
+  int _walkedOf(int length, {int lead = 0}) {
+    final reach = stepsAhead();
+    return reach == null
+        ? length
+        : math.min(length, math.max(1, reach - lead));
+  }
+
   Future<void> _run(int generation, FrameDemand demand) async {
     // How many frames, on from where the walk starts, are there.
     var reached = 0;
@@ -440,8 +481,9 @@ class PlaybackPrerenderScheduler {
       // wait — as far ahead of it as a picture takes to make.
       final ahead = demand.leadFor(_composeTime);
       final lead = math.min(ahead ?? 0, length - 1);
+      final walked = _walkedOf(length, lead: lead);
       List<DemandedPicture>? at(int index) =>
-          index < length ? demand.picturesAt((lead + index) % length) : null;
+          index < walked ? demand.picturesAt((lead + index) % length) : null;
       final pass = (at: at, stepAt: (int index) => (lead + index) % length);
 
       final moved = demand.advanced();
@@ -502,7 +544,7 @@ class PlaybackPrerenderScheduler {
       if (asked != null) {
         _progress.value = PrerenderProgress(
           cached: reached,
-          total: _expected(length, reached: reached, walkedBytes: walkedBytes),
+          total: _expected(walked, reached: reached, walkedBytes: walkedBytes),
         );
         askedAhead.askPast(pass, from: reached + 1, waitingFor: waitingFor);
         await asked;
@@ -543,9 +585,10 @@ class PlaybackPrerenderScheduler {
       // under the Galaxy Tab's 2040 MB: at most 32 of its 83 held, the
       // lap before's among them, while the playhead went as fast as the
       // walk made pictures).
-      room?.letGoPastTheWindow(bytes: pictureBytes, step: step, from: lead);
-      final madeRoom =
-          room?.makeRoomFor(bytes: pictureBytes, step: step) ?? true;
+      final madeRoom = pictures.walkingOnce(() {
+        room?.letGoPastTheWindow(bytes: pictureBytes, step: step, from: lead);
+        return room?.makeRoomFor(bytes: pictureBytes, step: step) ?? true;
+      });
       // 🚨WHAT A RUN WAITS FOR IS MADE WHATEVER THE ROOM: an allowance with
       // no room for it — every picture held is on a screen — would stand
       // that run for good. Where the clock waits, the run stands BEFORE a
@@ -571,7 +614,7 @@ class PlaybackPrerenderScheduler {
       }
       _progress.value = PrerenderProgress(
         cached: reached,
-        total: _expected(length, reached: reached, walkedBytes: walkedBytes),
+        total: _expected(walked, reached: reached, walkedBytes: walkedBytes),
       );
       final making = pictures.partsToMake(missing);
       final landing = _compose(generation, demand, missing);

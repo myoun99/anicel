@@ -231,6 +231,26 @@ void main() {
         expect(store.hotBakedSurfaceOrNull(key('f')), isNull);
       });
 
+      // Card
+      // conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
+      // (관제 2026-12-03, B): the shell a rest made tells its keeper too.
+      test('🚨cooled whole, its shell is the looks\' — and goes as the '
+          'engine tells of a slot of it let go', () async {
+        used('f');
+        store.letGoOfBytesTheEngineHolds();
+        final shell = store.hotBakedSurfaceOrNull(key('f'));
+        store.storeBakedSurface(key('h'), ink(9));
+        store.hotCelByteBudget = 0;
+        store.coolToBudget();
+        await store.drainCooling();
+        expect(store.shells, [same(shell)], reason: '⛔premise: cooled');
+        engine.whole = false;
+
+        engine.losts.single();
+
+        expect(store.shells, isEmpty);
+      });
+
       test('🚨a cel the engine held no tile of is laid there at the rest, '
           'and is its shell', () {
         final thawed = used('f');

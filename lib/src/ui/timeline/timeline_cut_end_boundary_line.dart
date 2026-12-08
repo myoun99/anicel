@@ -18,6 +18,7 @@ import '../theme/app_theme.dart';
 /// dock region kept a part of its image the size of the rows for a line
 /// two pixels wide (`StillRaster`).
 Widget timelineCutEndBoundaryLine({
+  Key? key,
   required double left,
   required Axis axis,
   Color? color,
@@ -30,7 +31,21 @@ Widget timelineCutEndBoundaryLine({
     ),
   );
   if (axis == Axis.vertical) {
-    return Positioned(top: left, left: 0, right: 0, height: 2, child: line);
+    return Positioned(
+      key: key,
+      top: left,
+      left: 0,
+      right: 0,
+      height: 2,
+      child: line,
+    );
   }
-  return Positioned(left: left, top: 0, bottom: 0, width: 2, child: line);
+  return Positioned(
+    key: key,
+    left: left,
+    top: 0,
+    bottom: 0,
+    width: 2,
+    child: line,
+  );
 }

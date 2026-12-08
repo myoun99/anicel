@@ -21,7 +21,6 @@ void main() {
       Frame(
         id: const FrameId('cel'),
         duration: 1,
-        strokes: const [],
         filePicture: shows == null ? null : 0,
       ),
     ],
@@ -88,7 +87,6 @@ void main() {
           Frame(
             id: FrameId('c$index'),
             duration: 1,
-            strokes: const [],
             filePicture: picture,
           ),
       ],

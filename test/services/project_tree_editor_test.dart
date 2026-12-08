@@ -157,7 +157,6 @@ void main() {
                   Frame(
                     id: const FrameId('b-frame'),
                     duration: 1,
-                    strokes: const [],
                   ),
                 ],
               ),
@@ -381,7 +380,7 @@ void main() {
   test('updateFrameAnywhere edits the one frame and refuses an unknown id', () {
     // The default project's layer starts without cels: give it one.
     final layer = project.tracks.first.cuts.first.layers.first;
-    final frame = Frame(id: const FrameId('f'), duration: 1, strokes: const []);
+    final frame = Frame(id: const FrameId('f'), duration: 1);
     project = updateLayerAnywhere(
       project,
       layer.id,
@@ -405,7 +404,7 @@ void main() {
   test('updateFrameAnywhere reaches the transition row, as the layer write '
       'does', () {
     final row = project.tracks.first.transitionLayer;
-    final frame = Frame(id: const FrameId('t'), duration: 1, strokes: const []);
+    final frame = Frame(id: const FrameId('t'), duration: 1);
     project = updateLayerAnywhere(
       project,
       row.id,

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show immutable, visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart' show GpuPlaceTook, GpuPlaceWhose;
 
+import '../../core/the_newest_kept.dart';
 import '../../native/screen_texture.dart';
 import 'measurement_mode.dart';
 import 'screen_asked.dart';
@@ -162,10 +163,11 @@ abstract final class EngineStages {
         );
       }
     }
-    _frames.add((up: up, asked: ScreenAsked.last, took: took));
-    if (_frames.length > framesKept) {
-      _frames.removeAt(0);
-    }
+    keepTheNewest(
+      _frames,
+      (up: up, asked: ScreenAsked.last, took: took),
+      framesKept,
+    );
   }
 
   /// No frame kept — the debug window's reset, and test hygiene.

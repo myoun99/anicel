@@ -67,9 +67,10 @@ void main() {
   Future<
     ({
       CanvasSelectionCommands commands,
-      ValueNotifier<SelectionMaskOptions> mask,
+      ValueNotifier<BrushToolState> brush,
       ValueNotifier<TransformToolOptions> transform,
       Future<void> Function(CanvasTool tool) setTool,
+      Future<void> Function(ValueNotifier<BrushToolState> next) handOver,
     })
   >
   pumpPanel(WidgetTester tester, {CanvasTool tool = CanvasTool.select}) async {
@@ -83,12 +84,12 @@ void main() {
     final history = HistoryManager();
     final sink = BrushEditCacheInvalidationSink();
     final commands = CanvasSelectionCommands();
-    final mask = ValueNotifier(SelectionMaskOptions.none);
     final transform = ValueNotifier(TransformToolOptions.defaults);
-    final brush = ValueNotifier(BrushToolState.defaults.copyWith(tool: tool));
-    addTearDown(mask.dispose);
+    final first = ValueNotifier(BrushToolState.defaults.copyWith(tool: tool));
+    // The tool state the host hands the panel now ([handOver]).
+    var brush = first;
     addTearDown(transform.dispose);
-    addTearDown(brush.dispose);
+    addTearDown(first.dispose);
     final viewport = seedFromRender(tester, CanvasViewport());
     Future<void> pumpWith(CanvasTool tool) async {
       brush.value = brush.value.copyWith(tool: tool);
@@ -105,7 +106,8 @@ void main() {
                 brushToolState: brush,
                 selectionCommands: commands,
                 viewport: viewport,
-                selectionMaskOptions: mask,
+                onSelectionMaskOptionsChanged: (options) => brush.value =
+                    brush.value.copyWith(selectionMaskOptions: options),
                 transformOptions: transform,
               ),
             ),
@@ -118,9 +120,13 @@ void main() {
     await pumpWith(tool);
     return (
       commands: commands,
-      mask: mask,
+      brush: first,
       transform: transform,
       setTool: pumpWith,
+      handOver: (ValueNotifier<BrushToolState> next) {
+        brush = next;
+        return pumpWith(next.value.tool);
+      },
     );
   }
 
@@ -297,12 +303,36 @@ void main() {
     expect(lit(tester, selectionAntiAlias), isFalse);
 
     await press(tester, selectionAntiAlias);
-    expect(env.mask.value.antiAlias, isTrue);
+    expect(env.brush.value.selectionMaskOptions.antiAlias, isTrue);
     expect(lit(tester, selectionAntiAlias), isTrue);
 
-    env.mask.value = env.mask.value.copyWith(antiAlias: false);
+    env.brush.value = env.brush.value.copyWith(
+      selectionMaskOptions: env.brush.value.selectionMaskOptions.copyWith(
+        antiAlias: false,
+      ),
+    );
     await tester.pump();
     expect(lit(tester, selectionAntiAlias), isFalse, reason: 'the switch');
+  });
+
+  testWidgets('a host that hands over another tool state is heard instead — '
+      'the pill lights by the one it holds now', (tester) async {
+    final env = await pumpPanel(tester);
+    final handed = ValueNotifier(
+      env.brush.value.copyWith(
+        selectionMaskOptions: const SelectionMaskOptions(antiAlias: true),
+      ),
+    );
+    addTearDown(handed.dispose);
+    await env.handOver(handed);
+    await select(tester, env.commands);
+    expect(lit(tester, selectionAntiAlias), isTrue);
+
+    handed.value = handed.value.copyWith(
+      selectionMaskOptions: SelectionMaskOptions.none,
+    );
+    await tester.pump();
+    expect(lit(tester, selectionAntiAlias), isFalse, reason: 'as it moves');
   });
 
   testWidgets('the box\'s pill wears 안티앨리어스 · 좌우 · 상하 반전 before 확정 · '

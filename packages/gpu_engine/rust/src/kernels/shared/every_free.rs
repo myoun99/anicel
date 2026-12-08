@@ -267,7 +267,7 @@ fn frees() -> [(&'static str, fn(&'static str)); 41] {
         }),
         ("gpu_engine_cel_passed_free", |name| {
             let Composited { out, .. } = composited();
-            let passed = Passed { tiles: vec![], out, touched: vec![], runs: vec![] };
+            let passed = Passed { tiles: vec![], out, touched: vec![], runs: vec![], inks: vec![] };
             gives_back(name, first_engine().hands(passed), gpu_engine_cel_passed_free)
         }),
         ("gpu_engine_ink_free", |name| {

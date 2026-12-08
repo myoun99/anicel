@@ -94,23 +94,53 @@ LayerRowAddress? projectionRowUnder(TimelineRowAddress? row) => switch (row) {
 /// at all — its buttons pressed the one row, and Delete took the block
 /// under the playhead instead of the rows (the conte panel's audit,
 /// 2026-10-10).
+///
+/// 🔬Walked once a list of cuts and a row, and read off what it found from
+/// then on ([_holdersOn]): a track's cuts are a frozen list, made anew at
+/// every write, so what one walk of it found stays true for as long as it
+/// lives — whichever cut is stood in. ↩️Each ask walked every cut, and the
+/// conte rail asks it of each row it lays, many times a build — rebuilt at
+/// every cut a run crosses: over the Surface's 1500-cut test file it was
+/// 616 of the UI thread's 12,308 sampled ms through 10 s of the conte
+/// playback (2026-12-03, card conte-view-playback-costs-three-times-the-
+/// cpu-on-a-1500-cut-file).
 ({Cut cut, Layer row})? projectionRowInHandOn(
-  Iterable<Cut> cuts,
+  List<Cut> cuts,
   TimelineRowAddress row, {
   required CutId? standingIn,
 }) {
+  final holders = (_holdersOn[cuts] ??= {})[row] ??= _holdersIn(cuts, row);
+  return holders.byId[standingIn] ?? holders.head;
+}
+
+/// The cuts of a list that hold a projection row: the first of them
+/// ([head]), and the first under each id ([byId]).
+typedef _RowHolders = ({
+  ({Cut cut, Layer row})? head,
+  Map<CutId, ({Cut cut, Layer row})> byId,
+});
+
+/// [projectionRowInHandOn]'s walk of each list of cuts, by row — held
+/// weakly: it goes when the list does.
+final Expando<Map<TimelineRowAddress, _RowHolders>> _holdersOn = Expando(
+  'projection row holders',
+);
+
+/// Every cut of [cuts] that holds [row], walked in order: the first is the
+/// head, and a cut id held twice is the first cut of it that holds the row.
+_RowHolders _holdersIn(List<Cut> cuts, TimelineRowAddress row) {
   ({Cut cut, Layer row})? head;
+  final byId = <CutId, ({Cut cut, Layer row})>{};
   for (final cut in cuts) {
     final shown = projectedRowOf(cut, row);
     if (shown == null) {
       continue;
     }
-    if (cut.id == standingIn) {
-      return (cut: cut, row: shown);
-    }
-    head ??= (cut: cut, row: shown);
+    final held = (cut: cut, row: shown);
+    head ??= held;
+    byId.putIfAbsent(cut.id, () => held);
   }
-  return head;
+  return (head: head, byId: byId);
 }
 
 /// The row of [band]'s track the panels draw [cut]'s row [row] on

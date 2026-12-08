@@ -17,7 +17,7 @@ import 'package:anicel/src/services/commands/convert_to_linked_cut_plan.dart';
 
 void main() {
   Frame frame(String id, {String? name}) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const [], name: name);
+      Frame(id: FrameId(id), duration: 1, name: name);
 
   Layer layer(String id, String name, List<Frame> frames) =>
       Layer(id: LayerId(id), name: name, frames: frames, timeline: const {});

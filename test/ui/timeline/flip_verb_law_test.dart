@@ -23,6 +23,9 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 ///
 /// F-13 (같은 날): 「선택범위로 선택하고 취소되는 행동 늘리고싶음 … 플립하면
 /// 선택범위 취소되도록. 다만 룰러 스크럽시 취소안되는건 그대로 남김」.
+/// ↩️The ruler's half is reversed (유저 2026-12-01, card
+/// scrub-lets-the-frame-selection-go): a step and the ruler's press let it
+/// go as the flip does.
 void main() {
   const trackId = TrackId('flip-track');
   const layerId = LayerId('flip-layer');
@@ -51,7 +54,7 @@ void main() {
                 id: layerId,
                 name: 'A',
                 frames: [
-                  Frame(id: const FrameId('cel'), duration: 1, strokes: const []),
+                  Frame(id: const FrameId('cel'), duration: 1),
                 ],
                 timeline: const {
                   0: TimelineExposure.drawing(FrameId('cel'), length: 12),
@@ -100,7 +103,7 @@ void main() {
     });
   });
 
-  group('F-13: the flip clears the selection, the scrub does not', () {
+  group('F-13: the flip clears the selection, a plain seek does not', () {
     test('a flip drops the frame range', () {
       final session = sessionFor(createDefaultProject());
       final layer = session.layers.first;
@@ -121,7 +124,29 @@ void main() {
       expect(session.frameRangeSelection.value, isNull);
     });
 
-    test('a plain seek — the ruler scrub path — keeps it', () {
+    test('a one-frame step drops it, as the flip does', () {
+      final session = sessionFor(createDefaultProject());
+      final layer = session.layers.first;
+      session.selectLayer(layer.id);
+      session.updateFrameRangeSelectionDrag(
+        layerId: layer.id,
+        anchorIndex: 0,
+        headIndex: 2,
+      );
+      expect(session.frameRangeSelection.value, isNotNull, reason: 'premise');
+
+      session.frameVerbs.selectNextFrame();
+
+      expect(
+        session.frameRangeSelection.value,
+        isNull,
+        reason: '유저 12-01: 「플립이동이 풀리는데 한프레임 걷기가 안풀리는건 '
+            '일단 버그확정이고 통일, 풀리도록」',
+      );
+    });
+
+    test('a plain seek keeps it — playback and a scrub\'s landing go '
+        'through it; each gesture clears at its own entrance', () {
       final session = sessionFor(createDefaultProject());
       final layer = session.layers.first;
       session.selectLayer(layer.id);
@@ -136,8 +161,8 @@ void main() {
       expect(
         session.frameRangeSelection.value,
         isNotNull,
-        reason: '「룰러쪽 조작은 지금처럼 그대로 취소안되도록」 — the clear '
-            'belongs to the FLIP verb, not to seeking',
+        reason: 'the clear belongs to the verbs — the flip, the step, the '
+            'ruler\'s press — not to seeking',
       );
     });
   });

@@ -759,7 +759,6 @@ Project _project({required TimesheetSheetKind sheet}) => Project(
                   Frame(
                     id: FrameId('39-$start'),
                     duration: 1,
-                    strokes: const [],
                   ),
               ],
               timeline: {
@@ -779,7 +778,7 @@ Project _project({required TimesheetSheetKind sheet}) => Project(
               id: _art,
               name: 'A',
               kind: LayerKind.animation,
-              frames: [Frame(id: _artFrame, duration: 1, strokes: const [])],
+              frames: [Frame(id: _artFrame, duration: 1)],
               timeline: const {
                 0: TimelineExposure.drawing(_artFrame, length: 10),
               },

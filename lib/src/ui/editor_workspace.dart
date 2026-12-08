@@ -32,8 +32,6 @@ import '../services/brush_preset_file_service.dart';
 import '../services/brush_tip_library_service.dart';
 import '../services/font_library_service.dart';
 import '../services/canvas_read_source.dart';
-import '../services/canvas_flood_fill.dart' show FloodFillOptions;
-import '../services/canvas_selection.dart' show SelectionMaskOptions;
 import '../models/app_input_settings.dart' show AppInput, AppInputSettings;
 import '../models/app_language.dart' show AppLanguage;
 import '../models/brush_tip_entry.dart';
@@ -177,7 +175,8 @@ import 'timeline/timeline_grid_metrics.dart'
     show
         TimelineGridMetrics,
         timelineLayerControlsWidthFor,
-        timelineLayerRowHeightIn;
+        timelineLayerRowHeightIn,
+        timelineVerticalScrollbarWidth;
 import 'timeline/timeline_cel_content_source.dart'
     show TimelineCelContentSource;
 import 'timeline/timeline_frame_cells_row.dart' show TimelineFrameCellsRow;
@@ -203,6 +202,7 @@ import 'timeline/property_lane_model.dart'
         TimelineDisplayRow,
         buildTimelineDisplayRows,
         indexOfDisplayRow;
+import 'timeline/timeline_cells_row_facts.dart' show timelineBlockPicturesOf;
 import 'timeline/timeline_lane_provider.dart';
 import 'timeline/timeline_layer_nav.dart';
 import '../models/onion_skin_settings.dart';
@@ -218,6 +218,8 @@ import 'timeline/timeline_zoom_limits.dart' show TimelineZoomLimits;
 import 'workspace/workspace_bar_commands.dart';
 import 'workspace/workspace_door_commands.dart';
 import '../services/persistence/folder_grant.dart' show FolderGrant, handedPath;
+import '../services/persistence/photo_picker.dart';
+import '../services/persistence/session_scratch.dart' show SessionScratch;
 import '../services/persistence/settings_file.dart' show SettingsFile;
 import '../services/persistence/app_export_settings.dart'
     show AppExport, AppExportSettings;
@@ -1421,6 +1423,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     widget.doorCommands?.bind(
       this,
       openFiles: () => unawaited(_pickAndOpen()),
+      openPhotos: () => unawaited(_takePhotosIn(PhotoSource.library)),
+      openCamera: () => unawaited(_takePhotosIn(PhotoSource.camera)),
       openFolder: () => unawaited(_pickFolderAndOpen()),
       openHanded: (handed) => unawaited(_door.open(context, handed)),
       paperEditing: () {
@@ -1481,7 +1485,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     session.pixelVerbs.pixelVerbCanvas = () => (
       region: widget.canvasSelectionCommands?.region,
       argb: _brushTool.value.color,
-      mask: _views._selectionMaskOptions.value,
+      mask: _brushTool.value.selectionMaskOptions,
     );
     // I-28: where 전체 잘라내기 puts what it cuts — this window's cut tool.
     session.pixelVerbs.cutToolHand = _cutPieceSlot.hold;
@@ -1490,6 +1494,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     session.pixelVerbs.shownPicture = () =>
         shownFramePicture(session, guideInk: guideColorOf(context));
     session.textClipboard.canvasText = _canvasTextHand;
+    // The rows a paste with no band spreads down, as this window's panels
+    // draw them.
+    session.clipboard.rowsDrawnIn = _rowsDrawnIn;
     // F-123: what the tools were holding rides with the project — read at
     // each save, put back on open once the library can name the brushes.
     // ⚠️Left on when the project goes behind: the clock saves a tab that is
@@ -1614,46 +1621,65 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// screen when a render lands — a render in flight across a tab switch
   /// finishes for the project that asked (I-7).
   ///
-  /// 🚨A PICTURE IS MADE WHILE THE HAND RESTS, as warming is (R13-3,
-  /// [PlaybackPrerenderScheduler.untilQuiet]): once the pen is up and the
-  /// edits are quiet, so a stroke started while it renders has the GPU to
-  /// itself. A stroke changes its cut's picture, so every stroke asked for
-  /// one at once — every row of the cut composed at canvas resolution,
-  /// through the strokes after it (F-533).
-  StoryboardCutThumbnailStore _panelPicturesOf(EditorSessionManager session) =>
-      StoryboardCutThumbnailStore(
-        render: (cut, frameIndex, width, region) =>
-            PanelPictures(
-              session: session,
-              giveWay: session.playbackRig.prerenderScheduler.untilQuiet,
-            ).render(
-              cut,
-              frameIndex.clamp(0, math.max(0, cut.duration - 1)).toInt(),
-              width: width,
-              region: region,
-            ),
-        originalSize: () {
-          final camera = session.camera.cameraFrameSize;
-          return ui.Size(camera.width.toDouble(), camera.height.toDouble());
-        },
-        // A big row's cel (I-187), made while the hand rests as a panel's
-        // picture is.
-        renderCel: (cut, cel, frameIndex, width) => PanelPictures(
-          session: session,
-          giveWay: session.playbackRig.prerenderScheduler.untilQuiet,
-        ).cel(cut, cel, frameIndex, width: width),
-        // Each row's eye from before the solo (a-solo-redraws-the-conte-
-        // panel-pictures-Q1).
-        asPictured: session.visibilitySolo.cutAsWithoutSolo,
-        // The paper a frame's page is laid with (`PlaybackRig`), as the
-        // canvas shows it (I-187-Q12).
-        paper: () => session.projectSettings.shownPlanes.paper,
-        invalidationHub: session.renderCaches.cacheInvalidationHub,
-        // The census cannot reach a widget State; the session can be
-        // reached.
-        onHeldBytesChanged: (bytes) =>
-            session.renderCaches.storyboardThumbnailBytes = bytes,
-      );
+  /// 🚨A PICTURE ON SCREEN IS MADE AS THE HAND LIFTS — a panel's and a big
+  /// row's cel's alike, one [PanelPictures] behind the one gate
+  /// ([PlaybackPrerenderScheduler.untilHandUp]), asked at every step of its
+  /// making ([PanelPictures.giveWay]) — so a stroke begun has the GPU and
+  /// the screen to itself, and what the stroke changed shows as it lands.
+  /// 🗣️유저 2026-12-04 「굽는거 관계없이 펜업하면 바로 보이게」 · 「같은
+  /// 근본적인 해결으로」 (a-row-picture-waits-for-the-bake-after-pen-up),
+  /// for the cel first — ↩️it waited for the hand's quiet as a panel's
+  /// picture did, the gate the warmer stands behind.
+  ///
+  /// ↩️A panel waited for the hand's quiet, as warming does (R13-3,
+  /// [PlaybackPrerenderScheduler.untilQuiet]), when a stroke's picture
+  /// composed every row of its cut at canvas resolution (F-533) — cut from
+  /// the frame's one picture since (F-533-Q8). 🔬2026-12-04, main PC, the
+  /// person's 2560×1369 window, the conte at 9% (card drawing-on-a-conte-
+  /// layer-is-much-slower-in-the-conte-panel-than-in-the-timeline): the
+  /// quiet ended ~1.2 s after the pen came up — when a person's next stroke
+  /// begins — and the stroke's cut's three pictures were made and landed in
+  /// that stroke's first frames, its Cut row drawn again live and taken
+  /// again in them: the conte panel's strokes began at twice the timeline
+  /// panel's raster. Strokes 3 s apart: the two panels alike.
+  ///
+  /// ⚠️MUTANT SURVIVES, wrong axis (2026-12-04): `untilQuiet` here leaves
+  /// every suite green — under a test the quiet is zero (`PlaybackRig`), as
+  /// the rig's own choice of it is. The two gates are told apart by the
+  /// scheduler's test, and the wait on a device by `RowPictureSteps`
+  /// (F-639).
+  StoryboardCutThumbnailStore _panelPicturesOf(EditorSessionManager session) {
+    final pictures = PanelPictures(
+      session: session,
+      giveWay: session.playbackRig.prerenderScheduler.untilHandUp,
+    );
+    return StoryboardCutThumbnailStore(
+      render: (cut, frameIndex, width, region) => pictures.render(
+        cut,
+        frameIndex.clamp(0, math.max(0, cut.duration - 1)).toInt(),
+        width: width,
+        region: region,
+      ),
+      originalSize: () {
+        final camera = session.camera.cameraFrameSize;
+        return ui.Size(camera.width.toDouble(), camera.height.toDouble());
+      },
+      // A big row's cel (I-187).
+      renderCel: (cut, cel, frameIndex, width) =>
+          pictures.cel(cut, cel, frameIndex, width: width),
+      // Each row's eye from before the solo (a-solo-redraws-the-conte-
+      // panel-pictures-Q1).
+      asPictured: session.visibilitySolo.cutAsWithoutSolo,
+      // The paper a frame's page is laid with (`PlaybackRig`), as the
+      // canvas shows it (I-187-Q12).
+      paper: () => session.projectSettings.shownPlanes.paper,
+      invalidationHub: session.renderCaches.cacheInvalidationHub,
+      // The census cannot reach a widget State; the session can be
+      // reached.
+      onHeldBytesChanged: (bytes) =>
+          session.renderCaches.storyboardThumbnailBytes = bytes,
+    );
+  }
 
   /// Takes off what [_bindSession] hung on [session] — see there.
   void _unbindSession(EditorSessionManager session) {
@@ -1664,6 +1690,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     session.pixelVerbs.cutToolHand = null;
     session.pixelVerbs.shownPicture = null;
     session.textClipboard.canvasText = null;
+    session.clipboard.rowsDrawnIn = null;
     session.memoryPressureTicks.removeListener(
       _storyboardThumbnails.respondToMemoryPressure,
     );
@@ -1700,11 +1727,47 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// walk and the flip window while it is the panel being worked in.
   final StoryboardRowsChannel _storyboardRows = StoryboardRowsChannel();
 
+  /// The rows the timeline draws, top to bottom — every row it leaves on
+  /// screen, its lanes included (R10 #19: property rows are stops) — from
+  /// the inputs the grid draws them by.
+  ///
+  /// ★ONE LIST, THREE READERS: the ↑/↓ walk ([_stepDisplayedLayer]), the
+  /// flip window ([_WorkspaceFlipHud.flipHudSnapshot]) and a paste with no
+  /// band, which spreads down them ([_rowsDrawnIn]). ↩️The walk and the
+  /// window each spelled those inputs out — a facet joining the display
+  /// policy had two places to be added, or the keys and the screen
+  /// disagreed.
+  List<TimelineDisplayRow> _timelineRowsOnScreen() {
+    final session = widget.session;
+    return buildTimelineDisplayRows(
+      layers: horizontalLayerDisplayOrder(session.layers),
+      expandedLayerIds: session.railView.expandedLaneLayerIds.value,
+      lanesForLayer: (layer) => timelineLanesForLayer(
+        layer: layer,
+        session: session,
+        expandedGroupKeys: session.railView.expandedLaneGroupKeys.value,
+      ),
+      hiddenSections: session.railView.hiddenSections.value,
+      rowFilter: session.railView.rowFilter.value,
+      attachFoldedRowIds: session.railView.attachFoldedRowIds.value,
+      activeLayerId: session.activeLayerId,
+      fxEnabledOf: session.effectsAndFx.isLayerFxEnabled,
+      stack: session.layers,
+    );
+  }
+
+  /// The rows [panel] draws, top to bottom — the lists its ↑/↓ walk steps
+  /// along — for the frame board ([FrameClipboard.rowsDrawnIn]).
+  List<TimelineRowAddress> _rowsDrawnIn(WorkingPanel panel) =>
+      switch (panel) {
+        WorkingPanel.storyboard => _storyboardRows.rows,
+        WorkingPanel.timeline => [
+          for (final row in _timelineRowsOnScreen()) row.address,
+        ],
+      };
+
   /// ↑/↓ layer nav (UI-R20 #14): steps through the rows the panel being
-  /// worked in DISPLAYS. The inputs must mirror what this state hands the
-  /// timeline tab (row filter, hidden sections, fx resolver) — a facet
-  /// joining the display policy joins here too, or the keys and the screen
-  /// disagree.
+  /// worked in DISPLAYS — on the timeline, [_timelineRowsOnScreen].
   ///
   /// 🗣️유저 2026-09-24: 「v행에 서있다가 위 키 누르면 S1행으로 이동 … 위아래
   /// 이동이 타임라인 내부로 샌다거나 그런거 싹 다 해결」. ↩️The walk was the
@@ -1734,22 +1797,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       return;
     }
     final target = adjacentDisplayedRow(
-      layers: session.layers,
+      rows: _timelineRowsOnScreen(),
       activeLayerId: session.activeLayerId,
       currentRow: session.currentRow,
       direction: direction,
-      hiddenSections: session.railView.hiddenSections.value,
-      rowFilter: session.railView.rowFilter.value,
-      attachFoldedRowIds: session.railView.attachFoldedRowIds.value,
-      // R10 #19: property rows are stops now, so the walk needs the same
-      // lane list the grids draw.
-      expandedLayerIds: session.railView.expandedLaneLayerIds.value,
-      lanesForLayer: (layer) => timelineLanesForLayer(
-        layer: layer,
-        session: session,
-        expandedGroupKeys: session.railView.expandedLaneGroupKeys.value,
-      ),
-      fxEnabledOf: session.effectsAndFx.isLayerFxEnabled,
     );
     if (target == null || target is TrackRowAddress) {
       return;
@@ -2557,6 +2608,36 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     await _door.open(context, picked, toPool: toPool);
   }
 
+  /// 「파일 열기 ▸ 사진 보관함 · 카메라」 (I-189): what the device's window
+  /// for [source] handed over, through the one door as any file — or the
+  /// cause alone where it handed none (유저 2026-12-04, the message law
+  /// on the drive-folder card: 「그냥 원인만 심플하게」).
+  Future<void> _takePhotosIn(PhotoSource source) async {
+    final pick = await PhotoPicker.pick(source);
+    if (!mounted) {
+      for (final photo in pick.photos) {
+        SessionScratch.letOpenedCopyGo(photo.path!);
+      }
+      return;
+    }
+    if (pick.refused case final refused?) {
+      final strings = AppText.strings;
+      await showAppNotice(
+        context,
+        title: strings.commonNotice,
+        message: switch (refused) {
+          PhotoRefusal.cameraOff => strings.photoCameraOff,
+          PhotoRefusal.noCamera => strings.photoNoCamera,
+          PhotoRefusal.unavailable => strings.photoWindowUnavailable,
+        },
+      );
+      return;
+    }
+    if (pick.photos.isNotEmpty) {
+      await _door.open(context, pick.photos);
+    }
+  }
+
   /// The top strip's 「폴더 열기」: a folder, through the one door as the
   /// files directly inside it, picked together (H93).
   Future<void> _pickFolderAndOpen() async {
@@ -2564,8 +2645,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // returns a SAF tree URI on Android — and the window the folder goes to
     // lists it with `Directory(folder).listSync()`, which answers nothing
     // for a URI. A wrong answer that looks like a right one. (The import
-    // window's own 「컷 폴더…」 picked it so until F-282.)
-    final grant = await pickFolderGrantForUser(context);
+    // window's own 「컷 폴더…」 picked it so until F-282.) A folder with no
+    // path — Drive's — comes as its document, and the door opens its files
+    // through it.
+    final grant = await pickFolderGrantForUser(
+      context,
+      acceptsDocuments: true,
+    );
     if (grant == null || !mounted) {
       return;
     }
@@ -2635,6 +2721,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       session: widget.session,
       inbox: _importWindowInbox,
       openFiles: () => unawaited(_pickAndOpen()),
+      openPhotos: () => unawaited(_takePhotosIn(PhotoSource.library)),
+      openCamera: () => unawaited(_takePhotosIn(PhotoSource.camera)),
       openFolder: () => unawaited(_pickFolderAndOpen()),
       initialPaths: initialPaths,
       picked: picked,
@@ -3557,7 +3645,7 @@ class _RailGroupButton extends StatelessWidget {
         ? RailButton(
             keyValue: 'rail-group-$railId',
             tooltip: tooltip,
-            icon: tabs.isEmpty ? Icons.add : tabs.first.icon,
+            icon: Icon(tabs.isEmpty ? Icons.add : tabs.first.icon),
             selected: open,
             onPressed: onPressed,
             band: band,

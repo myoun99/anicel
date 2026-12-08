@@ -162,7 +162,7 @@ PsdExpandPlan planPsdExpansion({
             name: source.name,
             kind: LayerKind.image,
             frames: [
-              Frame(id: frameId, duration: held, strokes: const []),
+              Frame(id: frameId, duration: held),
             ],
             timeline: SplayTreeMap<int, TimelineExposure>.from({
               0: TimelineExposure.drawing(frameId, length: held),

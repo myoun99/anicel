@@ -23,7 +23,7 @@ const FrameId theCel = FrameId('cel');
 Layer drawingRow(String id) => Layer(
   id: LayerId(id),
   name: id,
-  frames: [Frame(id: theCel, duration: 1, strokes: const [])],
+  frames: [Frame(id: theCel, duration: 1)],
   timeline: {0: const TimelineExposure.drawing(theCel, length: 1)},
 );
 

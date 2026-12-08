@@ -3,11 +3,13 @@ import 'dart:math' as math;
 
 import '../core/collection_equality.dart';
 import '../core/copy_with_sentinel.dart';
+import '../core/first_unused.dart';
 import '../core/frozen_collections.dart';
 import '../core/read_each_once.dart';
 import 'attached_mode.dart';
 import 'attached_placement.dart';
 import 'audio_clip.dart';
+import 'block_marker.dart';
 import 'camera_instruction.dart';
 import 'conte_key.dart';
 import 'exposure_instruction.dart';
@@ -1067,7 +1069,7 @@ _spansLaidAsBlocks(
     final next = nextDrawingBlockAfter(laid, start)?.startIndex;
     final cel = _spanCelId(id, start, taken);
     taken.add(cel);
-    cels.add(Frame(id: cel, duration: 1, strokes: const []));
+    cels.add(Frame(id: cel, duration: 1));
     laid[start] = TimelineExposure.drawing(
       cel,
       length: next == null ? span.length : math.min(span.length, next - start),
@@ -1081,12 +1083,9 @@ _spansLaidAsBlocks(
 /// row and its start, so the same input lays down the same row every time,
 /// and stepped past any id the row already uses.
 FrameId _spanCelId(LayerId layer, int start, Set<FrameId> taken) {
-  final base = '${layer.value}-span-$start';
-  var id = FrameId(base);
-  for (var n = 2; taken.contains(id); n += 1) {
-    id = FrameId('$base-$n');
-  }
-  return id;
+  FrameId stepped(int step) =>
+      FrameId.span(row: layer, start: start, step: step);
+  return stepped(firstUnusedIndex((step) => taken.contains(stepped(step))));
 }
 
 /// The spans a direction row's blocks carry — see [Layer.instructions]. Every
@@ -1124,6 +1123,7 @@ class _RawTimelineItem {
     this.startEdge = TimelineRunEdgeMark.none,
     this.endEdge = TimelineRunEdgeMark.none,
     this.breakdownMarks = const {},
+    this.markers = const {},
     this.memo,
     this.instruction,
   });
@@ -1135,6 +1135,9 @@ class _RawTimelineItem {
   final TimelineRunEdgeMark startEdge;
   final TimelineRunEdgeMark endEdge;
   final Map<int, InbetweenMark> breakdownMarks;
+
+  /// The block's markers (I-186) — carried here for [memo]'s reason.
+  final Map<int, BlockMarker> markers;
 
   /// The block's memo. [TimelineExposure.toJson] writes it, so a decoder
   /// that skipped the key silently threw away every memo the user typed
@@ -1191,6 +1194,7 @@ SplayTreeMap<int, _RawTimelineItem> _rawTimelineItems(Object? json) {
       startEdge: TimelineRunEdgeMark.fromJsonOrNone(exposureJson['startEdge']),
       endEdge: TimelineRunEdgeMark.fromJsonOrNone(exposureJson['endEdge']),
       breakdownMarks: TimelineExposure.breakdownMarksFromJson(exposureJson),
+      markers: TimelineExposure.markersFromJson(exposureJson),
       memo: exposureJson['memo'] == null
           ? null
           : ExposureMemo.fromJson(
@@ -1256,6 +1260,11 @@ TimelineExposure _exposureFromRawItem(
   // the next write anyway.
   if (item.memo != null && authored) {
     exposure = exposure.copyWith(memo: () => item.memo);
+  }
+  // Nor markers, for the same reason (copyWith normalizes them as it does
+  // the dots).
+  if (item.markers.isNotEmpty && authored) {
+    exposure = exposure.copyWith(markers: item.markers);
   }
   // Nor an instruction, for the same reason.
   if (item.instruction != null && authored) {

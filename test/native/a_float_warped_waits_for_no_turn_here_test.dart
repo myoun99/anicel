@@ -91,14 +91,13 @@ void main() {
     );
     expect(bentPixels.any((byte) => byte != 0), isTrue);
     await appGpuEngine.done();
-    appGpuEngine.debugStandStill(const Duration(seconds: 2));
-    final asked = Stopwatch()..start();
+    final stand = appGpuEngine.debugStandHold();
 
     final (turnedStanding, bentStanding) = (turn(), bend());
 
     expect(
-      asked.elapsed,
-      lessThan(const Duration(seconds: 1)),
+      stand.letGo(),
+      isTrue,
       reason: 'a turn of the engine\'s thread waited for',
     );
     // Read behind the stand and the warps' bodies: what they laid.

@@ -281,6 +281,15 @@ class BrushLiftMoveHistoryCommand
   /// landing, puts back a picture it holds. Nor has a landing already
   /// worked out — one already shown ([shownOver]): worked out again over
   /// the picture that shows it, the trail would land twice.
+  ///
+  /// 🚨THE DERIVE IS TOLD, NOT WAITED FOR, where the landing is a run of
+  /// stamps in the colour blend — every move's, and a paste's 위
+  /// ([BrushFrameEditingCoordinator.deriveSurfaceOnceTold], card
+  /// the-ui-isolate-still-waits-for-the-gpu-in-places W1②, as the colour
+  /// verbs' is W3): a cel's turn stood for the GPU. One its tiles were not
+  /// put for after all is worked again in the step. ⚠️A paste's 아래 lays
+  /// its run piled ([BrushBlendMode.blendsTheWholeStroke]), and brush dabs
+  /// land as one stroke, which no told door lays: those are derived waited.
   @override
   WorkAhead? workAhead({required bool undo}) {
     if (_landed || _ahead != null) {
@@ -292,12 +301,33 @@ class BrushLiftMoveHistoryCommand
         canvasSize: coordinator.sessionStore.canvasSize,
       );
       final from = coordinator.currentSurfaceOf(frameKey);
-      final made = _derive();
-      // The landing asks whether the cel still shows anything, and a tile
-      // the engine made reads itself back to answer: asked here, the answer
-      // is the tile's own from now on (`CelPixelOverwriteCommand`'s reason).
-      made?.showsSomething;
-      _ahead = (from: from, made: made);
+      BitmapSurface? made;
+      var unput = false;
+      if (blendMode == BrushBlendMode.color &&
+          _landingDabs!.every((dab) => dab.stamp != null)) {
+        made = await coordinator.deriveSurfaceOnceTold(
+          _landingDabs!,
+          key: frameKey,
+          selection: landingSelection,
+          unput: () {
+            unput = true;
+            if (made != null && identical(_ahead?.made, made)) {
+              _ahead = null;
+            }
+          },
+        );
+        derivesHere += 1;
+      } else {
+        made = _derive();
+      }
+      if (!unput) {
+        // The landing asks whether the cel still shows anything, and a tile
+        // the engine made reads itself back to answer: asked here, the
+        // answer is the tile's own from now on (`CelPixelOverwriteCommand`'s
+        // reason).
+        made?.showsSomething;
+        _ahead = (from: from, made: made);
+      }
       report(1);
       await theScreensTurn();
     };

@@ -57,6 +57,7 @@ import '../../helpers/grid_tile_drawn.dart';
 import '../../helpers/run_edge_fixtures.dart';
 import 'timeline_frame_geometry_probe.dart';
 import '../../helpers/dots_at.dart';
+import '../../helpers/cel_of.dart' show celNamed;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -68,8 +69,8 @@ void main() {
   // An UNNAMED block over 0-3 with a dot at 2, then a named one over 4-7 —
   // on the layer, which is where a row reads where its cells change (I-22).
   final cels = [
-    Frame(id: const FrameId('unnamed'), duration: 1, strokes: const []),
-    Frame(id: const FrameId('named'), duration: 1, strokes: const []),
+    Frame(id: const FrameId('unnamed'), duration: 1),
+    Frame(id: const FrameId('named'), duration: 1),
   ];
   const blocks = {
     0: TimelineExposure.drawing(
@@ -99,7 +100,7 @@ void main() {
 
   /// The named block's name — one function for every row [rowPainter]
   /// makes, so two of them differ only where a test says.
-  String? namedAtFour(Layer _, int frame) => frame == 4 ? 'A1' : null;
+  Frame? namedAtFour(Layer _, int frame) => celNamed(frame == 4 ? 'A1' : null);
 
   TimelineRowCellsPainter rowPainter(
     Axis axis, {
@@ -116,7 +117,7 @@ void main() {
         ),
         crossAxisExtent: crossExtent,
         exposureStateForLayer: stateFor,
-        frameNameForLayer: namedAtFour,
+        celForLayer: namedAtFour,
         colorScheme: const ColorScheme.dark(),
         baseTextStyle: const TextStyle(fontSize: font),
         axis: axis,
@@ -180,7 +181,7 @@ void main() {
         id: const LayerId('ghosts'),
         name: 'G',
         frames: [
-          Frame(id: const FrameId('g1'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('g1'), duration: 1),
         ],
         timeline: const {
           0: TimelineExposure.drawing(
@@ -769,7 +770,7 @@ void main() {
             id: const LayerId('a'),
             name: 'A',
             frames: [
-              Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+              Frame(id: const FrameId('f1'), duration: 1),
             ],
             timeline: {
               0: TimelineExposure.drawing(

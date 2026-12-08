@@ -69,7 +69,6 @@ Layer _layer(LayerId id, {bool keyed = false, bool exposed = true}) => Layer(
       id: FrameId('${id.value}-f'),
       duration: 3,
       name: id.value,
-      strokes: const [],
     ),
   ],
   timeline: exposed

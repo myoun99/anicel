@@ -83,7 +83,7 @@ Project _project() => Project(
               id: _movieRow,
               name: 'take',
               frames: [
-                Frame(id: const FrameId('mv'), duration: 1, strokes: const []),
+                Frame(id: const FrameId('mv'), duration: 1),
               ],
               timeline: {
                 0: const TimelineExposure.drawing(FrameId('mv'), length: 10),
@@ -96,7 +96,7 @@ Project _project() => Project(
               name: 'cloud',
               kind: LayerKind.image,
               frames: [
-                Frame(id: const FrameId('pc'), duration: 1, strokes: const []),
+                Frame(id: const FrameId('pc'), duration: 1),
               ],
               timeline: {
                 0: const TimelineExposure.drawing(FrameId('pc'), length: 24),
@@ -116,7 +116,6 @@ Project _project() => Project(
               Frame(
                 id: const FrameId('snd'),
                 duration: 1,
-                strokes: const [],
                 seName: 'SE',
                 name: 'take',
               ),

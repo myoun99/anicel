@@ -360,9 +360,12 @@ void main() {
     // screen's finish says apart from the driver's poll (`ScreenFinish`).
     test("with how its wait went: the turn it stood behind on the engine's "
         'thread', () async {
-      engine.debugStandStill(const Duration(milliseconds: 300));
+      final stand = engine.debugStandHold();
+      final waiting = engine.done();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(stand.letGo(), isTrue, reason: '⛔premise: it stood till let go');
 
-      final waited = await engine.done();
+      final waited = await waiting;
 
       expect(waited, isNotNull, reason: 'the engine keeps word of its wait');
       expect(waited!.queuedMicros, greaterThanOrEqualTo(250000));
@@ -655,13 +658,15 @@ void main() {
       final seenThrough = await standOver(tester, float, cel: reaching);
       // A frame a zoom, each through a camera of its own: one on each of
       // the three.
+      var view = (columns: 0, rows: 0);
       for (final zoom in [1.25, 1.5, 2.0]) {
         ScreenAsked.debugForget();
         await seenThrough(CanvasViewport(zoom: zoom));
         final whole = ScreenAsked.last;
+        view = (columns: whole?.columns ?? 0, rows: whole?.rows ?? 0);
         expect(
           (whole?.moved, whole?.texels),
-          (null, whole == null ? 0 : whole.columns * whole.rows),
+          (null, view.columns * view.rows),
           reason: '⛔premise: the frame of the zoom to $zoom draws all the '
               'view holds',
         );
@@ -694,6 +699,12 @@ void main() {
         final asked = ScreenAsked.last;
         expect(asked, isNotNull, reason: 'a frame, the float at $at');
         moved.add(asked!.moved);
+        expect(
+          asked.columns <= view.columns && asked.rows <= view.rows,
+          isTrue,
+          reason: 'the step at $at drew past what the view holds — the '
+              'rest the zooms left',
+        );
       }
 
       expect(
@@ -828,6 +839,128 @@ void main() {
       await seenThrough(CanvasViewport(zoom: 0.5, panX: 30, panY: 6));
       expect(gates, hasLength(1), reason: 'the frame drawn last serves it');
       expect(laid.last, home.shift(const Offset(20, 0)));
+    });
+
+    // 🗣️유저 2026-12-04 (card the-start-of-every-stroke-stalls-on-the-
+    // galaxy-tab): 「갤탭 1106 아직도 스트로크 첫부분 멈칫해서 느린거
+    // 아직도해결안됫는데」. 🔬Build 1106 (검증/메인PC, 12-03): the first step
+    // of the first stroke after the app opened drew 3.1M texels every
+    // time, 36–76 ms of the Galaxy Tab's GPU — the rest a fit's frame left.
+    testWidgets('🚨the steps after a frame through another camera draw what '
+        'they changed alone — the rest waits for a pan, whose first step '
+        'draws it', (tester) async {
+      final float = SelectionFloatOverlay(null);
+      addTearDown(float.dispose);
+      addTearDown(ScreenAsked.debugForget);
+      // Ink a tile past the page's far corner, as above: the float carried
+      // within the world the frame holds makes none of it again.
+      final past = solid(blue);
+      final seenThrough = await standOver(
+        tester,
+        float,
+        cel: past.copyWith(
+          tiles: {
+            ...past.tiles,
+            TileCoord(x: 1, y: 1): past.tiles[TileCoord(x: 0, y: 0)]!,
+          },
+        ),
+      );
+      ScreenAsked.debugForget();
+      await seenThrough(CanvasViewport(zoom: 0.5));
+      await tester.pump();
+      final view = ScreenAsked.last!;
+      expect(
+        view.texels,
+        view.columns * view.rows,
+        reason: '⛔premise: the zoom\'s frame drew what the view holds',
+      );
+
+      // A hand at work: one float carried, each step written into the
+      // picture where it moved.
+      final carried = painterOf(solid(red));
+      for (final at in [0.0, 1.0, 2.0]) {
+        ScreenAsked.debugForget();
+        float.value = SelectionFloatPaint(
+          surface: carried,
+          surfaceOffset: CanvasPoint(x: at, y: at),
+        );
+        await tester.pump();
+        final step = ScreenAsked.last;
+        expect(step, isNotNull, reason: '⛔premise: a frame, the float at $at');
+        expect(
+          step!.columns <= view.columns && step.rows <= view.rows,
+          isTrue,
+          reason: 'the step at $at drew the rest the zoom\'s frame left',
+        );
+        expect(
+          step.texels,
+          lessThan(view.texels),
+          reason: '⛔premise: the step at $at changed less than the view',
+        );
+      }
+
+      ScreenAsked.debugForget();
+      await seenThrough(CanvasViewport(zoom: 0.5, panX: 10, panY: 6));
+      await tester.pump();
+      await tester.pump();
+      final pan = ScreenAsked.last;
+      expect(pan, isNotNull, reason: 'the pan\'s first step drew none');
+      expect(
+        pan!.columns * pan.rows,
+        greaterThan(view.columns * view.rows),
+        reason: 'and drew no rest',
+      );
+    });
+
+    // And what changed past the box and its margin waits for that pan with
+    // the rest: a step there draws nothing — no rect, an empty one least.
+    testWidgets('a step that changed nothing the box holds draws nothing',
+        (tester) async {
+      final float = SelectionFloatOverlay(null);
+      addTearDown(float.dispose);
+      addTearDown(ScreenAsked.debugForget);
+      final past = solid(blue);
+      // A box small within its texture: the rest a zoom's frame leaves
+      // reaches past its margin.
+      final seenThrough = await standOver(
+        tester,
+        float,
+        size: const Size(16, 16),
+        cel: past.copyWith(
+          tiles: {
+            ...past.tiles,
+            TileCoord(x: 1, y: 1): past.tiles[TileCoord(x: 0, y: 0)]!,
+          },
+        ),
+      );
+      await seenThrough(CanvasViewport(zoom: 0.5));
+      await tester.pump();
+
+      final carried = painterOf(solid(red));
+      Future<ScreenAsk?> carriedTo(double x, double y) async {
+        float.value = null;
+        await tester.pump();
+        ScreenAsked.debugForget();
+        float.value = SelectionFloatPaint(
+          surface: carried,
+          surfaceOffset: CanvasPoint(x: x, y: y),
+        );
+        await tester.pump();
+        return ScreenAsked.last;
+      }
+
+      for (final (x, y) in [(500.0, 0.0), (0.0, 500.0)]) {
+        expect(
+          await carriedTo(x, y),
+          isNull,
+          reason: 'the step at ($x, $y) drew what the box holds none of',
+        );
+      }
+      expect(
+        await carriedTo(0, 0),
+        isNotNull,
+        reason: '⛔premise: a step that changed what the box holds draws',
+      );
     });
 
     testWidgets('a view turned draws every step of a pan: it pans by parts '

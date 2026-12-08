@@ -67,14 +67,9 @@ void main() {
     mark: mark,
     frames: [
       for (final id in {
-        for (final entry in timeline.values) entry.frameId!.value,
+        for (final entry in timeline.values) entry.frameId!,
       })
-        Frame(
-          id: FrameId(id),
-          duration: 1,
-          strokes: const [],
-          name: names[id],
-        ),
+        Frame(id: id, duration: 1, name: names[id.spelling]),
     ],
     timeline: timeline,
   );
@@ -103,7 +98,7 @@ void main() {
 
   Map<int, (String, int)> blocksOf(Layer row) => {
     for (final entry in row.timeline.entries)
-      entry.key: (entry.value.frameId!.value, entry.value.length!),
+      entry.key: (entry.value.frameId!.spelling, entry.value.length!),
   };
 
   group('the row as it is drawn', () {
@@ -222,7 +217,7 @@ void main() {
             attachedPlacement: AttachedPlacement.above,
             attachedMode: AttachedMode.free,
             frames: [
-              Frame(id: const FrameId('o1'), duration: 1, strokes: const []),
+              Frame(id: const FrameId('o1'), duration: 1),
             ],
             timeline: {0: block('o1', length)},
           ),
@@ -499,10 +494,9 @@ void main() {
         Frame(
           id: const FrameId('named'),
           duration: 1,
-          strokes: const [],
           name: 'LO',
         ),
-        Frame(id: const FrameId('bare'), duration: 1, strokes: const []),
+        Frame(id: const FrameId('bare'), duration: 1),
       ],
       timeline: {
         2: block('named', 4, dots: const [2]),
@@ -533,11 +527,19 @@ void main() {
     });
 
     test('the name of the cel the block covering a cell shows', () {
-      expect(timelineOwnCelNameAt(row, 2), 'LO');
-      expect(timelineOwnCelNameAt(row, 5), 'LO', reason: 'held: the same cel');
-      expect(timelineOwnCelNameAt(row, 6), isNull, reason: 'nothing covers it');
-      expect(timelineOwnCelNameAt(row, 8), isNull, reason: 'an unnamed cel');
-      expect(timelineOwnCelNameAt(row, -1), isNull);
+      expect(timelineOwnCelAt(row, 2)?.name, 'LO');
+      expect(
+        timelineOwnCelAt(row, 5)?.name,
+        'LO',
+        reason: 'held: the same cel',
+      );
+      expect(
+        timelineOwnCelAt(row, 6)?.name,
+        isNull,
+        reason: 'nothing covers it',
+      );
+      expect(timelineOwnCelAt(row, 8)?.name, isNull, reason: 'an unnamed cel');
+      expect(timelineOwnCelAt(row, -1)?.name, isNull);
     });
   });
 

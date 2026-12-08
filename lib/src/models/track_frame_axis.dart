@@ -81,20 +81,16 @@ class TrackFrameAxis {
   /// to the PRECEDING cut (its runway), which is right for addressing a
   /// playhead and wrong for snapping: a selection may span a gap, it just
   /// must not grow for one.
-  RangeBlock? cutBlockAt(int globalFrame) {
-    for (final entry in entries) {
-      if (globalFrame < entry.startFrame) {
-        return null;
-      }
-      if (globalFrame < entry.endFrame) {
-        return RangeBlock(
-          startIndex: entry.startFrame,
-          endIndexExclusive: entry.endFrame,
-        );
-      }
-    }
-    return null;
-  }
+  RangeBlock? cutBlockAt(int globalFrame) => switch (entryLaying(
+    entries,
+    globalFrame,
+  )) {
+    final entry? => RangeBlock(
+      startIndex: entry.startFrame,
+      endIndexExclusive: entry.endFrame,
+    ),
+    null => null,
+  };
 
   /// A raw dragged span snapped to whole CUTS — the storyboard's range
   /// selection, run through the SAME rule the timeline's cell selection
@@ -134,13 +130,26 @@ class TrackFrameAxis {
     return owner == null || globalFrame >= owner.endFrame;
   }
 
-  StoryboardTimelineLayoutEntry? entryFor(CutId cutId) {
+  /// [cutId]'s entry — the first, for an id [entries] holds twice — or null.
+  ///
+  /// 🔬Read off one walk of [entries], made the first time it is asked: an
+  /// axis is never changed, only made anew with the layout it narrows
+  /// (`ProjectSettings`). ↩️Each ask walked every entry: the conte
+  /// playback's SE name tags asked it per frame, three times, of the whole
+  /// layout — 1,195 of the UI isolate's 20,070 sampled ms over the Surface's
+  /// 1500-cut test file (2026-12-03, card conte-view-playback-costs-three-
+  /// times-the-cpu-on-a-1500-cut-file).
+  StoryboardTimelineLayoutEntry? entryFor(CutId cutId) =>
+      (_entriesByCut ??= _firstEntryOfEachCut())[cutId];
+
+  Map<CutId, StoryboardTimelineLayoutEntry>? _entriesByCut;
+
+  Map<CutId, StoryboardTimelineLayoutEntry> _firstEntryOfEachCut() {
+    final byCut = <CutId, StoryboardTimelineLayoutEntry>{};
     for (final entry in entries) {
-      if (entry.cutId == cutId) {
-        return entry;
-      }
+      byCut.putIfAbsent(entry.cutId, () => entry);
     }
-    return null;
+    return byCut;
   }
 
   /// The global frame of ([cutId], [localFrame]) — the track frame the

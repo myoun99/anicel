@@ -35,7 +35,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::points::{Lost, book};
-use crate::points_win::{Move, mouse_history, mouse_lost, newer_than, now_micros, told_alike};
+use crate::points_win::{Move, around, made_at, mouse_history, mouse_lost, newer_than, now_micros, told_alike};
 use crate::receiver::{self, Work};
 
 /// How often the history is read while a button is down: well inside the
@@ -108,10 +108,26 @@ impl Kept {
 
     /// The moves a message at `own` hands on — the newest first, `own` the
     /// first of them, each with when it was heard — taken out of what was
-    /// kept, where `own` was kept; the moves after it wait for the messages
-    /// that are theirs.
+    /// kept, where `own` was kept: told alike ([`told_alike`]), or, where
+    /// none is, the newest kept at its place at another millisecond — its
+    /// own place first, then each a pixel round it, as the OS's history is
+    /// asked (points_win.rs `history_near`). The moves after it wait for
+    /// the messages that are theirs.
+    ///
+    /// 🚨AT ITS PLACE WHERE ITS MILLISECOND IS NOT KEPT (🐞검증/서피스
+    /// 2026-12-03, points_win.rs `hand_on`): a message that told its move at
+    /// another millisecond than the history keeps it took nothing kept — it
+    /// read the OS's at its millisecond and handed on its own move alone —,
+    /// and the moves kept up to its own went with the next message's: after
+    /// it, the stroke gone back over them. ↩️Its millisecond alone was
+    /// asked.
     pub(crate) fn take_through(&mut self, own: Move) -> Option<Vec<(Move, i64)>> {
-        let at = self.moves.iter().position(|&(kept, _)| told_alike(kept, own))?;
+        let (x, y, _) = own;
+        let at = self.moves.iter().position(|&(kept, _)| told_alike(kept, own)).or_else(|| {
+            around((x, y, 0)).find_map(|(near_x, near_y, _)| {
+                self.moves.iter().rposition(|&((kept_x, kept_y, _), _)| (kept_x, kept_y) == (near_x, near_y))
+            })
+        })?;
         Some(self.moves.drain(..=at).rev().collect())
     }
 }
@@ -200,12 +216,31 @@ fn hear_sent(kept: &mut Option<Kept>) {
     }
 }
 
-/// Starts keeping from a press at `at`: what was read before it let go of,
-/// and the receiver reading from now on ([`Work::Keep`]).
+/// Starts keeping from a press at `at`, made when its message was
+/// ([`made_at`]): what was read before it let go of, and the receiver
+/// reading from now on ([`Work::Keep`]).
+///
+/// 🚨KEPT FROM WHEN THE PRESS WAS MADE, NOT WHEN IT WAS HANDLED (🐞검증/서피스
+/// 2026-12-03, card every-path-takes-every-point-the-os-saw): the moves made
+/// between are heard at the first read, and are timed evenly since the press
+/// ([`Kept::hear`]). Kept from the handling, a UI that stood took every move
+/// of the stand as made in the 4 ms before that read, and the steadied line,
+/// which closes on the pen as the pen's time goes on, ran on the way the
+/// bunch went past a turn made in it and swung back after it.
+/// 🔬Surface Pro 11, a synthetic cursor moved a step every 31 ms (the
+/// median) under a UI kept busy: every stroke of four knotted at its first
+/// bend, and none of three whose first step waited 1.5 s after the press. A
+/// test of the line alone (6 px steps, the default brush): 0 px off the way
+/// while the bunch ended before the bend, 3.6 px with three moves of it past
+/// the bend, 26 px with fourteen. ↩️Kept from when the press was handled.
+/// ⚠️It did not undo that knot (🤖AI 검증 12-03, the build of this change):
+/// the old kit's four strokes knotted all the same — the press was not
+/// handled late there. What the line is handed, the debug window tells
+/// (PENIN, `PenIntoTheLine`).
 pub(crate) fn press(at: Move) {
     let mut kept = kept();
     hear_sent(&mut None);
-    *kept = Some(Kept::from(at, now_micros()));
+    *kept = Some(Kept::from(at, made_at(at.2)));
     KEEPING.store(true, Ordering::SeqCst);
     drop(kept);
     receiver::now(Work::Keep, KEEP_EVERY);

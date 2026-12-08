@@ -37,7 +37,7 @@ void main() {
   Layer blockLayer() => Layer(
     id: const LayerId('layer-a'),
     name: 'layer-a',
-    frames: [Frame(id: const FrameId('a-f1'), duration: 1, strokes: const [])],
+    frames: [Frame(id: const FrameId('a-f1'), duration: 1)],
     timeline: {
       0: const TimelineExposure.drawing(FrameId('a-f1'), length: 4),
     },

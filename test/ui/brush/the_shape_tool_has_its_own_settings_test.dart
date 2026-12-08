@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_shape.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
+import 'package:anicel/src/models/corner_roundness.dart';
+import 'package:anicel/src/models/line_arrowheads.dart';
 import 'package:anicel/src/models/shape_tool_options.dart';
-import 'package:anicel/src/services/canvas_flood_fill.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/paint_tool_state_notifier.dart';
 import 'package:anicel/src/ui/brush/tool_choice.dart';
@@ -22,7 +23,8 @@ import '../../helpers/number_pad_keyboard.dart';
 /// 「일반은 브러시랑 전혀 관계없는 독립적인것임」 · Q9 「채움은 타입과
 /// 무관하다」.
 ///
-/// What is pinned: the values are the TOOL'S (one value on the tool state,
+/// What is pinned: the values are the TOOL'S (each of its tiles its own on
+/// the tool state — 🗣️I-190-Q8, its own file pins that —
 /// saved with the tools), the strip's size and opacity are the tool's own
 /// wherever it does not draw with the brush, and every row of its settings
 /// is always there — one that means nothing keeps its place and loses its
@@ -48,9 +50,13 @@ void main() {
       expect(fresh.corners, ShapeCorners.sharp);
       expect(fresh.antiAlias, isTrue);
       expect(fresh.ratioLock, isFalse);
+      expect(fresh.fromCenter, isFalse, reason: 'from a corner');
+      expect(fresh.turnsAfter, isFalse, reason: 'laid as it is let go');
       expect(fresh.opacity, 1);
       expect(fresh.size, ShapeToolOptions.defaultSize);
       expect(fresh.snapAngle, 45, reason: 'the eight ways');
+      expect(fresh.roundness, CornerRoundness.sharp, reason: 'sharp corners');
+      expect(fresh.arrowheads, LineArrowheads.none, reason: 'a line');
     });
 
     test('are written and read back whole', () {
@@ -62,7 +68,15 @@ void main() {
         antiAlias: false,
         corners: ShapeCorners.round,
         ratioLock: true,
+        fromCenter: true,
+        turnsAfter: true,
         snapAngle: 15,
+        roundness: CornerRoundness(
+          by: CornerRoundnessBy.ratio,
+          ratio: 30,
+          length: 12,
+        ),
+        arrowheads: LineArrowheads(ends: ArrowEnds.both, size: 32),
       );
       expect(ShapeToolOptions.fromJson(set.toJson()), set);
       expect(set, isNot(const ShapeToolOptions()));
@@ -80,6 +94,13 @@ void main() {
         fresh.copyWith(corners: ShapeCorners.round),
         fresh.copyWith(ratioLock: true),
         fresh.copyWith(snapAngle: 30),
+        fresh.copyWith(fromCenter: true),
+        fresh.copyWith(turnsAfter: true),
+        fresh.copyWith(roundness: const CornerRoundness(length: 8)),
+        fresh.copyWith(
+          arrowheads: const LineArrowheads(ends: ArrowEnds.end),
+        ),
+        fresh.copyWith(arrowheads: const LineArrowheads(size: 9)),
       ]) {
         expect(other, isNot(fresh));
         expect(ShapeToolOptions.fromJson(other.toJson()), other);
@@ -96,7 +117,11 @@ void main() {
         'antiAlias': 'yes',
         'corners': 'round',
         'ratioLock': true,
+        'fromCenter': 1,
+        'turnsAfter': 'on',
         'snapAngle': 91,
+        'roundness': 'round',
+        'arrowheads': 'up',
       })!;
       expect(read.part, ShapePart.line, reason: 'a name nobody knows');
       expect(read.type, ShapeLineType.plain);
@@ -105,7 +130,11 @@ void main() {
       expect(read.antiAlias, isTrue, reason: 'not a switch');
       expect(read.corners, ShapeCorners.round);
       expect(read.ratioLock, isTrue);
+      expect(read.fromCenter, isFalse, reason: 'not a switch');
+      expect(read.turnsAfter, isFalse, reason: 'not a switch');
       expect(read.snapAngle, 45, reason: 'past 90°');
+      expect(read.roundness, CornerRoundness.sharp, reason: 'not a roundness');
+      expect(read.arrowheads, LineArrowheads.none, reason: 'not heads');
     });
 
     test('what is not a set of options at all reads as none', () {
@@ -154,7 +183,19 @@ void main() {
         CanvasShapeKind.rect,
         forTool: CanvasTool.shape,
       );
-      expect(backOnTheRect.shapePart, ShapePart.fill);
+      expect(
+        backOnTheRect.shapePart,
+        ShapePart.line,
+        reason: 'the rectangle\'s own, fresh (I-190-Q8)',
+      );
+      expect(
+        backOnTheRect
+            .withShapeKind(CanvasShapeKind.line, forTool: CanvasTool.shape)
+            .shapeOptions
+            .part,
+        ShapePart.fill,
+        reason: 'the line keeps what was chosen on it',
+      );
       expect(shapeTool(options: fill).shapePart, ShapePart.fill);
       expect(
         shapeTool(shape: CanvasShapeKind.ellipse, options: fill).shapePart,
@@ -282,12 +323,14 @@ void main() {
       addTearDown(tools.dispose);
 
       final read = ToolChoice.fromJson(toolChoiceOf(tools).toJson());
-      expect(read.shapeOptions, plain.copyWith(corners: ShapeCorners.round));
+      expect(read.shapeOptionsByTile, {
+        tools.value.shapeTile: plain.copyWith(corners: ShapeCorners.round),
+      });
     });
 
     test('a file that says nothing of them reads none, and resuming it '
         'leaves what the tool holds', () {
-      expect(ToolChoice.fromJson(const {}).shapeOptions, isNull);
+      expect(ToolChoice.fromJson(const {}).shapeOptionsByTile, isEmpty);
 
       final tools = PaintToolStateNotifier(shapeTool(options: plain));
       addTearDown(tools.dispose);
@@ -304,7 +347,7 @@ void main() {
       addTearDown(tools.dispose);
       resumeToolChoice(
         tools,
-        const ToolChoice(shapeOptions: fill),
+        ToolChoice(shapeOptionsByTile: {tools.value.shapeTile: fill}),
         brushFor: (from, tool, preset) => null,
       );
       expect(tools.value.shapeOptions, fill);
@@ -326,8 +369,6 @@ void main() {
               builder: (context, state, _) => ToolSettingsPanel(
                 state: state,
                 onChanged: (next) => tools.value = next,
-                fillOptions: const FloodFillOptions(),
-                onFillOptionsChanged: (_) {},
               ),
             ),
           ),
@@ -356,16 +397,33 @@ void main() {
     testWidgets('🚨each row is there only where what is chosen leaves it '
         'something to say', (tester) async {
       // Each row by a key of its own: the part, the type, the corners, the
-      // edge and the ratio lock.
+      // edge, the ratio lock, the start from the centre, the turn after the
+      // lift and the rectangle's corners.
       const rows = [
         'part-line',
         'type-brush',
         'corners-sharp',
         'anti-alias-switch',
         'ratio-lock-switch',
+        'from-center-switch',
+        'turns-after-switch',
+        'roundness-by-length',
+        'roundness',
+        'arrowheads-none',
       ];
       for (final (state, there) in [
-        (shapeTool(), {'part-line', 'type-brush', 'ratio-lock-switch'}),
+        (
+          shapeTool(),
+          {
+            'part-line',
+            'type-brush',
+            'ratio-lock-switch',
+            'from-center-switch',
+            'turns-after-switch',
+            'roundness-by-length',
+            'roundness',
+          },
+        ),
         (
           shapeTool(options: plain),
           {
@@ -374,15 +432,53 @@ void main() {
             'corners-sharp',
             'anti-alias-switch',
             'ratio-lock-switch',
+            'from-center-switch',
+            'turns-after-switch',
+            'roundness-by-length',
+            'roundness',
           },
         ),
         (
           shapeTool(options: fill),
-          {'part-line', 'anti-alias-switch', 'ratio-lock-switch'},
+          {
+            'part-line',
+            'anti-alias-switch',
+            'ratio-lock-switch',
+            'from-center-switch',
+            'turns-after-switch',
+            'roundness-by-length',
+            'roundness',
+          },
         ),
         (
+          shapeTool(shape: CanvasShapeKind.ellipse),
+          {
+            'part-line',
+            'type-brush',
+            'ratio-lock-switch',
+            'from-center-switch',
+            'turns-after-switch',
+          },
+        ),
+        // Rounded as the rectangle (I-190-Q3).
+        (
+          shapeTool(shape: CanvasShapeKind.regularPolygon),
+          {
+            'part-line',
+            'type-brush',
+            'ratio-lock-switch',
+            'from-center-switch',
+            'turns-after-switch',
+            'roundness-by-length',
+            'roundness',
+          },
+        ),
+        // A line has two ends and no box, so no centre to start from
+        // (I-190-Q2 asked it of the rectangle and the ellipse) — and two
+        // ends to carry heads (I-190-Q7).
+        (
           shapeTool(shape: CanvasShapeKind.line),
-          {'type-brush', 'ratio-lock-switch'},
+          {'type-brush', 'ratio-lock-switch', 'arrowheads-none'},
         ),
       ]) {
         await pump(tester, state);
@@ -495,6 +591,48 @@ void main() {
       }
     });
 
+    // 🗣️I-190-Q2 (유저 2026-12-04): 「설정 스위치 + Alt(누르는 동안
+    // 반대로)」 — the switch is the tablet's way in.
+    testWidgets('the start from the centre is a switch on the box tiles', (
+      tester,
+    ) async {
+      for (final state in [
+        shapeTool(),
+        shapeTool(shape: CanvasShapeKind.ellipse),
+      ]) {
+        final tools = await pump(tester, state);
+        expect(row(tester, 'from-center').value, isFalse);
+
+        await tester.pressRingIn(
+          find.byKey(const ValueKey('shape-tool-from-center-switch')),
+        );
+        await tester.pump();
+        expect(tools.value.shapeOptions.fromCenter, isTrue);
+        expect(row(tester, 'from-center').value, isTrue);
+      }
+    });
+
+    // 🗣️I-190-Q5 (유저 2026-12-04): 「뗀 뒤 회전 한 번(클립 스튜디오식) —
+    // 스위치로 켬」.
+    testWidgets('the turn after the lift is a switch on the box tiles', (
+      tester,
+    ) async {
+      for (final state in [
+        shapeTool(),
+        shapeTool(shape: CanvasShapeKind.ellipse),
+      ]) {
+        final tools = await pump(tester, state);
+        expect(row(tester, 'turns-after').value, isFalse);
+
+        await tester.pressRingIn(
+          find.byKey(const ValueKey('shape-tool-turns-after-switch')),
+        );
+        await tester.pump();
+        expect(tools.value.shapeOptions.turnsAfter, isTrue);
+        expect(row(tester, 'turns-after').value, isTrue);
+      }
+    });
+
     // 🗣️H116 (유저 2026-11-30, 갤탭): 「직선그리기 비율고정 이거 텍스트
     // 잘못되지않았나? 각도 스냅 이런게 맞지않나?」 — a line's lock keeps its
     // angle (`ratioKeptEnd`), a box's or an ellipse's its sides.
@@ -564,6 +702,112 @@ void main() {
 
       expect(tools.value.shapeOptions.snapAngle, 30);
       expect(tools.value.shapeOptions.ratioLock, isTrue, reason: 'kept');
+    });
+
+    // 🗣️I-190-Q1 (유저 2026-12-04): 「클립 스튜디오처럼 — 지정 방식(비율 |
+    // 길이) + 값」.
+    testWidgets('the corners\' roundness is told by its way, in that way\'s '
+        'unit, each way keeping its own value', (tester) async {
+      final value = find.byKey(const ValueKey<String>('shape-tool-roundness'));
+      FieldSlider bar() => tester.widget<FieldSlider>(value);
+      final tools = await pump(tester, shapeTool());
+      expect(pill(tester, 'roundness-by-length').selected, isTrue);
+      expect(bar().value, 0, reason: 'corners that are corners');
+      expect(bar().unit, ' px');
+      expect(bar().max, CornerRoundness.mostLength);
+
+      await tester.tap(
+        find.descendant(
+          of: value,
+          matching: find.byKey(const ValueKey<String>('field-slider-type')),
+        ),
+      );
+      await tester.pump();
+      await openThePadsKeyboard(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('field-slider-type-input')),
+        '20',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(tools.value.shapeOptions.roundness.length, 20);
+
+      await tester.tap(
+        find.byKey(const ValueKey('shape-tool-roundness-by-ratio')),
+      );
+      await tester.pump();
+      expect(tools.value.shapeOptions.roundness.by, CornerRoundnessBy.ratio);
+      expect(bar().value, 0, reason: 'the ratio\'s own, not 20 per cent');
+      expect(bar().unit, '%');
+      expect(bar().max, CornerRoundness.mostRatio);
+      expect(tools.value.shapeOptions.roundness.length, 20, reason: 'kept');
+    });
+
+    // 🗣️I-190-Q7 (유저 2026-12-04): 「직선에 화살촉(시작 · 끝 · 양쪽)」 —
+    // the line tile's 「화살촉」 row, and a size.
+    testWidgets('the line\'s heads are picked on its tile, and their size '
+        'stands under them once one is — what is typed in it is the '
+        'tool\'s', (tester) async {
+      final size = find.byKey(
+        const ValueKey<String>('shape-tool-arrowhead-size'),
+      );
+      const atTheEnd = ShapeToolOptions(
+        arrowheads: LineArrowheads(ends: ArrowEnds.end),
+      );
+      for (final (shape, options, stands) in [
+        (CanvasShapeKind.line, const ShapeToolOptions(), false),
+        (CanvasShapeKind.line, atTheEnd, true),
+        (CanvasShapeKind.rect, atTheEnd, false),
+        (CanvasShapeKind.ellipse, atTheEnd, false),
+      ]) {
+        await pump(tester, shapeTool(shape: shape, options: options));
+        expect(
+          size,
+          stands ? findsOneWidget : findsNothing,
+          reason: '${shape.name}, ${options.arrowheads.ends}',
+        );
+      }
+
+      final tools = await pump(
+        tester,
+        shapeTool(shape: CanvasShapeKind.line),
+      );
+      for (final (key, ends) in [
+        ('start', ArrowEnds.start),
+        ('both', ArrowEnds.both),
+        ('end', ArrowEnds.end),
+      ]) {
+        await tester.tap(
+          find.byKey(ValueKey<String>('shape-tool-arrowheads-$key')),
+        );
+        await tester.pump();
+        expect(tools.value.shapeOptions.arrowheads.ends, ends, reason: key);
+      }
+      expect(pill(tester, 'arrowheads-end').selected, isTrue);
+      expect(
+        tester.widget<FieldSlider>(size).value,
+        LineArrowheads.defaultSize,
+      );
+
+      await tester.tap(
+        find.descendant(
+          of: size,
+          matching: find.byKey(const ValueKey<String>('field-slider-type')),
+        ),
+      );
+      await tester.pump();
+      await openThePadsKeyboard(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('field-slider-type-input')),
+        '36',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+
+      expect(
+        tools.value.shapeOptions.arrowheads,
+        const LineArrowheads(ends: ArrowEnds.end, size: 36),
+      );
     });
   });
 }

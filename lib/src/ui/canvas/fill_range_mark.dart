@@ -100,6 +100,12 @@ final class FillRangeMark {
 /// (board the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
 /// 2026-11-26): its tile was drawn in the context that went, and draws
 /// empty in the new one — as the alpha checkerboard's.
+///
+/// ⛔SECOND (card near-miss-copies-with-no-single-owner, 2026-12-04): the
+/// alpha checkerboard's `_checkerShader` (paper_background.dart) makes the
+/// same tile shader — repeated, nearest, made again where the screen stood
+/// again — over its own tile. The third tile shader is the one that makes
+/// them one maker.
 Paint get _checkerPaint {
   if (_checker case final made? when !_checkerStands.stoodSince) {
     return made;

@@ -27,8 +27,8 @@ Layer _layer() => Layer(
   id: const LayerId('l'),
   name: 'L',
   frames: [
-    Frame(id: const FrameId('a'), duration: 1, strokes: const []),
-    Frame(id: const FrameId('b'), duration: 1, strokes: const []),
+    Frame(id: const FrameId('a'), duration: 1),
+    Frame(id: const FrameId('b'), duration: 1),
   ],
   timeline: {0: const TimelineExposure.drawing(FrameId('a'), length: 3)},
 );

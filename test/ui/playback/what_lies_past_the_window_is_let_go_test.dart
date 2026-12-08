@@ -44,7 +44,7 @@ void main() {
         name: 'A',
         frames: [
           for (var i = 0; i < frames; i += 1)
-            Frame(id: FrameId('$id-$i'), duration: 1, strokes: const []),
+            Frame(id: FrameId('$id-$i'), duration: 1),
         ],
         timeline: {
           for (var i = 0; i < frames; i += 1)

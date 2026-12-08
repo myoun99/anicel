@@ -22,6 +22,7 @@ import '../../../models/timeline_row_address.dart';
 import '../../../models/track_frame_axis.dart';
 import '../../../models/track_frame_range.dart';
 import '../../../models/track_id.dart';
+import '../../../models/track_projection_row.dart' show projectedRowOf;
 import '../../../services/command.dart';
 import '../../../services/commands/track_transition_commands.dart';
 import '../../../services/commands/update_cut_durations_command.dart';
@@ -2592,6 +2593,13 @@ class FrameRangeMoveDrag {
     if (_conteStep?.lengths.isNotEmpty ?? false) {
       _changes.refreshAfterCutCommand();
     }
+    // 🐞검증/서피스 12-03 (card
+    // the-conte-panel-and-the-timeline-answer-one-hand-two-ways ②): the
+    // conte's ride carries the band to another seat here, and the panel
+    // stood on the seat the drag began on while the timeline stood where
+    // the block went. It stands as every other commit does, whether or not
+    // the ride changed seats.
+    _standOnTheAnchor(landedSelection);
     _changes.warmActiveCut();
     _changes.notifyChanged();
   }
@@ -2699,14 +2707,30 @@ class FrameRangeMoveDrag {
     if (!_commitRangeMoveCommands(commands, landedSelection)) {
       return;
     }
-    // A band on the track's conte stands on its rows, no layer of the
-    // active cut ([_liveSpan]): none is selected for it.
-    if (landedSelection case final landed?
-        when _project.layerById(landed.layerId) != null) {
-      _controllers.layerController.selectLayer(landed.layerId);
-    }
+    _standOnTheAnchor(landedSelection);
     _changes.warmActiveCut();
     _changes.notifyChanged();
+  }
+
+  /// Stands on the row [landed]'s anchor lies on: its layer, or — a band
+  /// on the track's conte names its rows, not a layer ([_liveSpan]) — the
+  /// layer the active cut seats on that row ([projectedRowOf]), whose rail
+  /// row the storyboard then lights (`Standing.seatVerbRowOnActiveLayer`).
+  /// ↩️The conte's rows stood nowhere (12-02, unasked): the panel kept the
+  /// row the drag began on.
+  void _standOnTheAnchor(TimelineFrameRangeSelection? landed) {
+    if (landed == null) {
+      return;
+    }
+    final cut = _project.activeCutOrNull;
+    final row =
+        _project.layerById(landed.layerId) ??
+        (cut == null
+            ? null
+            : projectedRowOf(cut, LayerRowAddress(landed.layerId)));
+    if (row != null) {
+      _controllers.layerController.selectLayer(row.id);
+    }
   }
 
   /// The timeline commands of the SE rows a multi-row move changed, in

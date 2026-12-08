@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/dialogs/start_number_window.dart';
 import 'package:anicel/src/ui/widgets/drag_value_label.dart';
@@ -89,6 +90,41 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(popped(), 12);
+  });
+
+  // 🗣️F-638 (유저 2026-12-03): 「연필버튼눌러서 수동편집열고 키보드로 21 -
+  // 엔터 - 엔터 하면 최종적으로 적용버튼 눌려서 적용되는 흐름 되도록」.
+  testWidgets('the pencil, 2 1 on the keyboard, Enter, Enter — applied', (
+    tester,
+  ) async {
+    final popped = await open(tester);
+    await tester.tap(find.byKey(pencil));
+    await tester.pumpAndSettle();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(shown(tester), '21');
+    expect(popped(), isNull, reason: 'the first Enter is the number pad\'s');
+    expect(
+      find.byKey(const ValueKey<String>('auto-name-dialog')),
+      findsOneWidget,
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(popped(), 21, reason: 'the second is Apply\'s');
+  });
+
+  // 🗣️F-638: 「바로 포커스가 적용에 가있어서 엔터로 바로 적용가능하게」.
+  testWidgets('it opens with the keyboard on Apply — Enter applies', (
+    tester,
+  ) async {
+    final popped = await open(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(popped(), 1);
   });
 
   testWidgets('Cancel answers nothing', (tester) async {

@@ -1,6 +1,8 @@
 import 'package:gpu_engine/gpu_engine.dart' show GpuCompiles;
 
 import 'frame_stats.dart';
+import 'pen_into_the_line.dart' show PenIntoTheLineSaid;
+import 'row_picture_steps.dart' show RowPicturesSinceBig;
 import 'screen_asked.dart' show screenAskWords;
 import 'screen_check.dart';
 import 'stroke_steps.dart' show FirstStep, FrameDid, Landing;
@@ -74,17 +76,25 @@ abstract final class FrameStatsLines {
   /// ([FrameStatsSnapshot.firstStep]).
   static String _firstWords(FirstStep? step) => switch (step) {
     null => '—',
-    (:final armed, :final dab, :final held, :final up, :final behind, did: _) =>
+    (
+      :final armed,
+      :final dab,
+      :final held,
+      :final built,
+      :final up,
+      :final behind,
+      did: _,
+    ) =>
       'arm ${_msOf(armed)}  dab ${_msOf(dab)}  held ${_msOf(held)}  '
-          'up ${_msOf(up)}  behind ${_orNone(behind)}',
+          'built ${_msOf(built)}  up ${_msOf(up)}  behind ${_orNone(behind)}',
   };
 
   /// The newest landing as its line says it, from the lift
   /// ([FrameStatsSnapshot.landing]).
   static String _landingWords(Landing? landing) => switch (landing) {
     null => '—',
-    (:final commit, :final up, :final behind, did: _) =>
-      'commit ${_msOf(commit)}  up ${_msOf(up)}  '
+    (:final commit, :final built, :final up, :final behind, did: _) =>
+      'commit ${_msOf(commit)}  built ${_msOf(built)}  up ${_msOf(up)}  '
           'behind ${_orNone(behind)}',
   };
 
@@ -154,7 +164,10 @@ abstract final class FrameStatsLines {
         'p95${_ms(stats.screenUpP95)}  '
         '${stats.screensUpPerSecond.toStringAsFixed(1)}/s  '
         'behind '
-        '${stats.screensBehindPerSecond.toStringAsFixed(1)}/s',
+        '${stats.screensBehindPerSecond.toStringAsFixed(1)}/s  '
+        // Frames of the app's from the one that asked to the one that laid
+        // it (`ScreenFramesLate`).
+        'late p50 ${stats.screenLateP50}f max ${stats.screenLateMax}f',
     // What the newest frame was drawn as beside it
     // ([FrameStatsSnapshot.screenAsked]): its texels, the display's scale
     // and the mode by it.
@@ -212,7 +225,29 @@ abstract final class FrameStatsLines {
         'max${_ms(stats.firstUpWorst)}',
     ' landed ${_landingWords(stats.landing)}',
     '  wrote ${_didWords(stats.landing?.did)}',
+    // The newest stroke's samples as they went into its line
+    // ([PenIntoTheLine]) — its rows always there.
+    'PENIN   ${_penInWords(stats.penIntoTheLine)}',
+    ' worst  ${_penWorstWords(stats.penIntoTheLine)}',
   ];
+
+  static String _penInWords(PenIntoTheLineSaid? said) => switch (said) {
+    null => '—',
+    final said =>
+      '${said.points} pts  first +${_msOf(said.firstMicros)} ms  '
+          'back ${said.back}  late ${said.late} '
+          'max ${_msOf(said.late == 0 ? null : said.lateMostMicros)}',
+  };
+
+  /// Where the newest stroke's times went most wrong, each at the sample
+  /// it came to: the longest wait between two, the quickest step.
+  static String _penWorstWords(PenIntoTheLineSaid? said) => switch (said) {
+    null => '—',
+    final said =>
+      'gap ${_msOf(said.gapMicros)} ms #${said.gapNth}  '
+          'fast ${said.fastPxPerMs.toStringAsFixed(1)} px/ms '
+          '#${said.fastNth}',
+  };
 
   /// The submits piled on the GPU ([FrameStatsSnapshot.gpuBehind]) and
   /// what the engine's compiler made ([GpuCompiles]).
@@ -233,7 +268,32 @@ abstract final class FrameStatsLines {
   static List<String> warm(FrameStatsSnapshot stats) => <String>[
     'WARM    ${stats.warmsPerSecond.toStringAsFixed(1)} pics/s  '
         'p50${_ms(stats.warmP50)}  p95${_ms(stats.warmP95)}',
+    // A big row's pictures (F-639 ①): each one's making, and since a row
+    // last stood big how many landed, when the newest did, and how much
+    // of that was making — its row always there.
+    'ROWPIC  p50${_ms(stats.rowPictureP50)}  '
+        'p95${_ms(stats.rowPictureP95)}  '
+        '${_sinceBigWords(stats.rowPicturesSinceBig)}',
+    // What of that making was the wait for the hand, and the
+    // first picture's apart — its row always there.
+    ' hand  ${_handWords(stats.rowPicturesSinceBig)}',
   ];
+
+  static String _sinceBigWords(RowPicturesSinceBig? since) => switch (since) {
+    null => 'since big —',
+    final since =>
+      'since big ${since.landed} pics  last ${_msOf(since.lastMicros)} ms  '
+          'making ${_msOf(since.makingMicros)} ms',
+  };
+
+  static String _handWords(RowPicturesSinceBig? since) => switch (since) {
+    null => '—',
+    final since =>
+      'waits ${_msOf(since.waitedMicros)} ms  '
+          'first making ${_msOf(since.first.makingMicros)}  '
+          'wait ${_msOf(since.first.waitedMicros)}  '
+          'hydrate ${_msOf(since.first.hydratedMicros)} ms',
+  };
 
   /// The retained raster: the layer and picture caches and the bakes.
   static List<String> caches(FrameStatsSnapshot stats) => <String>[

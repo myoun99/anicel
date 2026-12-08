@@ -47,6 +47,11 @@ abstract interface class PlaybackPictures {
   /// then did not make ([readIn]) is let go.
   void rest();
 
+  /// Runs [walks] — what asks the room past the window and for a picture
+  /// one after the other (`PictureRoom`), with nothing between them that a
+  /// frame's reading reads — each frame read once for all of them.
+  T walkingOnce<T>(T Function() walks);
+
   /// Whether a picture past the one the walk makes may be asked for now:
   /// false while what the pictures in the making read to be drawn leaves
   /// no room for what another would.

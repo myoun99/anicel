@@ -517,6 +517,6 @@ Layer _layer({required LayerKind kind, required String name}) {
     id: LayerId('layer-$name-${kind.name}'),
     name: name,
     kind: kind,
-    frames: [Frame(id: FrameId('frame-$name'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('frame-$name'), duration: 1)],
   );
 }

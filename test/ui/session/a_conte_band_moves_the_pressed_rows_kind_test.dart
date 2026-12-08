@@ -65,7 +65,6 @@ EditorSessionManager _session() {
                   id: const FrameId('one'),
                   duration: 2,
                   name: 'One',
-                  strokes: const [],
                 ),
               ],
               timeline: const {

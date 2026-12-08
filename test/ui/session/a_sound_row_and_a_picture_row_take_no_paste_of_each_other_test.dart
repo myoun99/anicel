@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -11,17 +10,15 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
-import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
-import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
-import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/frame_clipboard.dart';
 
-import '../../helpers/a_cel_of_one_tile.dart';
+import '../../helpers/a_session_of_painted_rows.dart'
+    show paint, redOfCel, standUpTheCanvasOn;
 
 /// 🗣️F-609 (유저 2026-11-17): 「s행에 일반 레이어에서 프레임 복사한거
 /// 붙여넣기 가능해서 그림 붙여넣어져버리는데 일반레이어에서 복사된건
@@ -56,22 +53,13 @@ void main() {
     kind: kind,
     frames: [
       for (var at = 0; at < blocks; at += 1)
-        Frame(id: cel(id, at), duration: 2, strokes: const []),
+        Frame(id: cel(id, at), duration: 2),
     ],
     timeline: {
       for (var at = 0; at < blocks; at += 1)
         at * 2: TimelineExposure.drawing(cel(id, at), length: 2),
     },
   );
-
-  /// Paints [red] over the first tile of [row]'s cel [id].
-  void paint(EditorSessionManager s, LayerId row, FrameId id, int red) {
-    final cut = s.requireActiveCut;
-    s.pixelEditing.coordinator!.restoreSurfaceSnapshot(
-      s.brushFrameKeyForCut(cut, row, id),
-      aCelFilled(cut.canvasSize, [red, 0, 0, 255]),
-    );
-  }
 
   /// [plain] painted red 10 and 20, [other] beside it, and two SE rows —
   /// [sound] with a block at 0 and 2, [voice] with none.
@@ -103,12 +91,9 @@ void main() {
       ),
     );
     addTearDown(s.dispose);
-    final cut = s.requireActiveCut;
-    s.pixelEditing.coordinator = BrushFrameEditingCoordinator(
-      initialFrameKey: s.brushFrameKeyForCut(cut, plain, cel(plain, 0)),
-      frameStore: s.renderCaches.brushFrameStore,
-      sessionStore: BrushFrameEditSessionStore(canvasSize: cut.canvasSize),
-      historyPolicy: const BrushHistoryPolicy(),
+    standUpTheCanvasOn(
+      s,
+      s.brushFrameKeyForCut(s.requireActiveCut, plain, cel(plain, 0)),
     );
     paint(s, plain, cel(plain, 0), 10);
     paint(s, plain, cel(plain, 1), 20);
@@ -128,15 +113,8 @@ void main() {
       at: exposure.frameId,
   };
 
-  int redOf(EditorSessionManager s, LayerId row, FrameId? id) {
-    if (id == null) {
-      return -1;
-    }
-    final tile = s.pixelEditing.coordinator!
-        .currentSurfaceOf(s.brushFrameKeyForCut(s.requireActiveCut, row, id))
-        .tileAt(TileCoord(x: 0, y: 0));
-    return tile == null ? 0 : tile.readPixels((_, view) => view[0]);
-  }
+  int redOf(EditorSessionManager s, LayerId row, FrameId? id) =>
+      id == null ? -1 : redOfCel(s, row, id);
 
   void stand(EditorSessionManager s, LayerId id, int at) {
     s.clearFrameRangeSelection();

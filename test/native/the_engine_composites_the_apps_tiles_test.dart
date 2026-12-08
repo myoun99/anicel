@@ -1,5 +1,6 @@
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -134,6 +135,29 @@ void main() {
       Uint8List(gpuTileBytes),
     );
     expect(put.sublist(2 * gpuTileBytes), bytes.sublist(gpuTileBytes));
+  });
+
+  // 🚨Card a-fresh-launch-crashed-right-after-its-shaders-were-saved
+  // (2026-12-04): a read whose list a native finalizer frees is freed as
+  // the isolate that read it ends — handed back by a worker as it ended,
+  // a tip's coverage was freed under the UI isolate. Big enough that a
+  // freed block goes back to the OS: read after its worker ends, a freed
+  // one faults.
+  test('a run read on a worker reads whole here after the worker has '
+      'ended', () async {
+    final bytes = noise(32);
+    final tiles = storedOf(bytes);
+    final out = composite.run(pool, oneRow(tiles), [
+      for (var x = 0; x < tiles.length; x++) (x, 0),
+    ], all);
+    addTearDown(out.free);
+    final reader = out.reader;
+
+    final read = await Isolate.run(reader.read);
+    // The worker ends as it hands the bytes back; its shutdown runs on.
+    await Future<void>.delayed(const Duration(seconds: 1));
+
+    expect(read, bytes, reason: 'laid back as stored, read whole here');
   });
 
   // Columns red, blue, red, three to a pixel: the pixel's centre lands on

@@ -38,7 +38,6 @@ void main() {
       Frame(
         id: const FrameId('se-f'),
         duration: 6,
-        strokes: const [],
         name: 'やめて',
         seName: 'A子',
         seTypes: SeLineTypes(own: type),

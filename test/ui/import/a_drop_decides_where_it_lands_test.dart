@@ -69,7 +69,7 @@ void main() {
   /// [row] holding exactly one drawn block, [start, start + length).
   Layer seedBlock(EditorSessionManager s, Layer row, int start, int length) {
     final seeded = row.copyWith(
-      frames: [Frame(id: const FrameId('held'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('held'), duration: 1)],
       timeline: {start: TimelineExposure.drawing(const FrameId('held'), length: length)},
     );
     s.repository.replaceLayer(layer: seeded);

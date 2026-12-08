@@ -130,9 +130,7 @@ class _CanvasPanelSelection {
             onTheRow,
             // Every surface the coordinator writes stops at this wall.
             wall: _state.widget.coordinator!.sessionStore.pasteboard,
-            options:
-                _state.widget.selectionMaskOptions?.value ??
-                SelectionMaskOptions.none,
+            options: _state._brush.selectionMaskOptions,
           );
   }
 
@@ -267,7 +265,7 @@ class _CanvasPanelSelection {
 
   /// The mask a lift cuts with now.
   SelectionMaskOptions get _maskOptions =>
-      _state.widget.selectionMaskOptions?.value ?? SelectionMaskOptions.none;
+      _state._brush.selectionMaskOptions;
 
   /// [under]'s pixels on [surface] cut through [region] — the lift's dabs
   /// and the picture with its hole — or null with nothing of it under the
@@ -541,7 +539,7 @@ class _CanvasPanelSelection {
         final holed = lift == null
             ? null
             : await coordinator.deriveSurfaceOnceTold(
-                lift.eraseDab,
+                [lift.eraseDab],
                 key: under.key,
                 unput: () {
                   unput = true;

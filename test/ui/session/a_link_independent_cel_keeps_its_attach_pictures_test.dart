@@ -142,7 +142,7 @@ void main() {
     final attached = Layer(
       id: const LayerId('row'),
       name: 'A+1',
-      frames: [Frame(id: mirror, duration: 1, strokes: const [])],
+      frames: [Frame(id: mirror, duration: 1)],
       timeline: const {},
       baseFrameLinks: {mirrored: mirror},
     );

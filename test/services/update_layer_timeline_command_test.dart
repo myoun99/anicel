@@ -20,7 +20,7 @@ void main() {
     final before = Layer(
       id: const LayerId('layer-1'),
       name: 'Layer 1',
-      frames: [Frame(id: const FrameId('a'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('a'), duration: 1)],
     );
     final after = before.copyWith(
       timeline: {0: const TimelineExposure.drawing(FrameId('a'), length: 4)},

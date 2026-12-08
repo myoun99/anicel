@@ -14,6 +14,7 @@ import '../../models/project_frame_rate.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/transition_geometry.dart'
     show transitionEditableInCut, transitionMarkOf;
+import '../effective_device_pixel_ratio.dart';
 import '../input/shift_press.dart' show standDownForTheRange;
 import '../media/media_asset_drop_target.dart';
 import '../widgets/named.dart';
@@ -34,7 +35,9 @@ import 'timeline_beat_lines.dart' show TimelineGridLaw, timelineRowPaperExtent;
 import 'timeline_frame_span_layout.dart';
 import 'property_lane_model.dart' show PropertyLaneRow;
 import 'row_picture.dart' show RowPictures;
-import 'timeline_cell_style.dart' show storyboardCutBlockBackgroundColor;
+import 'timeline_block_markers.dart';
+import 'timeline_cell_style.dart'
+    show storyboardCutBlockBackgroundColor, timelineBlockNameFontSize;
 import 'timeline_row_block_pictures.dart';
 import 'timeline_lane_rows.dart' show timelineUnionKeyMarkerSpans;
 import 'timeline_row_cells_painter.dart';
@@ -61,7 +64,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
     this.windowIsStill = false,
     required this.crossAxisExtent,
     required this.exposureStateForLayer,
-    this.frameNameForLayer,
+    this.celForLayer,
     this.celContent,
     this.coverageIdentity,
     required this.onSelectLayer,
@@ -177,7 +180,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
 
   final TimelineCellExposureState Function(Layer layer, int frameIndex)
   exposureStateForLayer;
-  final String? Function(Layer layer, int frameIndex)? frameNameForLayer;
+  final CelForLayer? celForLayer;
 
   /// R26 #44: the unworked-block tint's fact source (see
   /// [TimelineCelContentSource]); null = no tint.
@@ -480,7 +483,8 @@ class TimelineFrameCellsRow extends StatelessWidget {
   /// ([TimelineRowBlockPicturesPainter]), of the layer the row SHOWS
   /// ([_Shown]) — over its cells, under the selection, the chrome and every
   /// gesture. Down an X-sheet's column as across a timeline's row
-  /// (I-187-Q14 X1).
+  /// (I-187-Q14 X1). ⚖️Spelled beside the conte row's
+  /// (`_StoryboardConteRow._blockPictures`, which says why it stays two).
   Widget? _blockPictures() {
     final pictures = this.pictures;
     if (pictures == null) {
@@ -648,6 +652,34 @@ class TimelineFrameCellsRow extends StatelessWidget {
     );
   }
 
+  /// The markers the blocks of [shown] hold (I-186) — on every row with
+  /// blocks (I-186-Q2: 「블록이 있는 모든 행」), under the words its cells
+  /// write ([timelineBlockMarkerAcross]).
+  Widget _blockMarkers(BuildContext context, Layer shown) {
+    return TimelineFrameSpanLayout(
+      geometry: geometry,
+      crossAxisExtent: crossAxisExtent,
+      axis: axis,
+      children: timelineRowBlockMarkers(
+        layer: shown,
+        geometry: geometry,
+        crossAxisExtent: crossAxisExtent,
+        across: timelineBlockMarkerAcross(
+          timelineRowWritingAcross(
+            crossAxisExtent,
+            blockPictures: pictures != null,
+            devicePixelRatio: EffectiveDevicePixelRatio.of(context),
+          ),
+          wordExtent: timelineBlockNameFontSize(
+            DefaultTextStyle.of(context).style,
+          ),
+        ),
+        axis: axis,
+        keyPrefix: keyPrefix,
+      ),
+    );
+  }
+
   /// The CAMERA row's union key markers (B4): THE shared lane key marker
   /// drawing at THE union size, placed by the span layout so the row's memo
   /// survives zoom steps. Display-only — the range gesture layer above owns
@@ -728,6 +760,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
     stepsUntilShown: stepsUntilShown,
     substrateGeneration: substrateGeneration,
     foregroundPainterFor: layer.kind.hasBlocks ? _runLabelsPainter : null,
+    onBlocksFor: layer.kind.hasBlocks ? _blockMarkers : null,
     soundsFor: layerKindUsesSeSheetCells(layer.kind) && audioPeaksFor != null
         ? _soundsOf
         : null,
@@ -739,7 +772,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
     exposureStateForLayer: layer.kind.bandIsInstructionsOnly
         ? instructionCellExposureState
         : exposureStateForLayer,
-    frameNameForLayer: frameNameForLayer,
+    celForLayer: celForLayer,
     celContent: celContent,
     // I-187-Q13: where the blocks show their pictures, the words leave the
     // strip for the band above it.

@@ -236,6 +236,24 @@ void main() {
         same(shell),
       );
     });
+
+    // Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
+    // (관제 2026-12-03, B): its keeper was told while it was hot, and is
+    // told once.
+    test('🚨but not one the engine let a slot of go while it was hot',
+        () async {
+      await aShellOf('f');
+      store.bakedSurfaceOrNull(key('f'));
+      store.storeBakedSurface(key('h'), ink(7));
+      engine.whole = false;
+
+      store.hotCelByteBudget = 0;
+      store.storeBakedSurface(key('h'), ink(8));
+      await store.drainCooling();
+
+      expect(store.hotBakedSurfaceOrNull(key('f')), isNull, reason: 'cooled');
+      expect(store.shells, isEmpty);
+    });
   });
 
   group('🚨a hot shell the engine holds no more whole is hot no more', () {

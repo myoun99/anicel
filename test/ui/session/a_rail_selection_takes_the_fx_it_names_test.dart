@@ -622,7 +622,6 @@ void main() {
                 onAddLayer: () {},
                 onDeleteLayer: () {},
                 onEditInstance: () {},
-                onCreateInstance: () {},
               ),
             ),
           ),

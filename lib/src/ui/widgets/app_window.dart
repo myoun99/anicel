@@ -5,7 +5,14 @@ import 'app_icon_button.dart';
 import 'ellipsis_text.dart';
 import 'settings_rows.dart' show settingsHelpTooltip;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderProxyBox;
+import 'package:flutter/rendering.dart'
+    show
+        BoxHitTestResult,
+        ChildLayoutHelper,
+        ContainerBoxParentData,
+        ContainerRenderObjectMixin,
+        RenderBoxContainerDefaultsMixin,
+        RenderProxyBox;
 
 import '../theme/app_scroll_behavior.dart';
 
@@ -40,12 +47,21 @@ class AppWindowAction {
     this.tooltip,
     this.autofocus = false,
     this.resets = false,
+    this.onPressedAt,
   });
 
   final String label;
 
-  /// Null disables the button (nothing selected yet, name still empty).
+  /// Null disables the button (nothing selected yet, name still empty) —
+  /// unless [onPressedAt] presses it.
   final VoidCallback? onPressed;
+
+  /// Pressed with the button's own context, for a press that opens
+  /// something AT the button: the import window's 「파일 추가」 opens the
+  /// open entrance's list over it (I-189-Q1, 유저 2026-12-04: 「「파일 열기
+  /// ▸」 둘째 단」 — the menu's list, by the same code). Where it is set it
+  /// is the press, and [onPressed] is not asked.
+  final void Function(BuildContext button)? onPressedAt;
   final Key? actionKey;
   final AppWindowActionEmphasis emphasis;
 
@@ -76,6 +92,7 @@ class AppWindowAction {
     tooltip: tooltip,
     autofocus: true,
     resets: resets,
+    onPressedAt: onPressedAt,
   );
 }
 
@@ -127,6 +144,7 @@ class AppWindow extends StatelessWidget {
     this.height,
     this.scrollBody = true,
     this.bodyPadding = defaultBodyPadding,
+    this.opensOnItsYes = true,
   });
 
   /// The room around a body that does not say otherwise — and around the
@@ -150,12 +168,39 @@ class AppWindow extends StatelessWidget {
   final int selectedTab;
 
   /// Left to right. The confirm action goes last, the way the platform
-  /// reads.
+  /// reads. The window opens with the keyboard on the one that does what
+  /// it asks ([opensOnItsYes]).
   final List<AppWindowAction> actions;
+
+  /// Whether the window opens with the keyboard on its yes — its one
+  /// [AppWindowActionEmphasis.primary] action, or its one way out — so
+  /// Enter presses it with no Tab first ([_openingOnItsYes]).
+  ///
+  /// 🗣️F-638 (유저 2026-12-03): 「편집버튼 편집창, 바로 포커스가 적용에
+  /// 가있어서 엔터로 바로 적용가능하게. 예를들어 연필버튼눌러서 수동편집열고
+  /// 키보드로 21 - 엔터 - 엔터 하면 최종적으로 적용버튼 눌려서 적용되는 흐름
+  /// 되도록. 다른 모든 창 이걸 기본으로. 그때 말한 닫기창만 예외인건 그대로.」
+  /// — every window, by this one default. ↩️Only the confirm windows opened
+  /// so (F-479), and a window that wanted it put it on its action itself.
+  ///
+  /// A field the body focuses keeps the keyboard: the body is built before
+  /// the footer, and the first focus asked for in the window is the one it
+  /// takes — Enter in the field is the field's.
+  ///
+  /// False opens on nothing: an answer that must be a press, never an Enter
+  /// meant for whatever stood there a moment before (I-70-Q6, the usage
+  /// statistics question).
+  final bool opensOnItsYes;
+
+  /// [actions] as the footer lays them: on its yes when the window opens
+  /// on it ([opensOnItsYes]).
+  List<AppWindowAction> get _laidActions =>
+      opensOnItsYes ? _openingOnItsYes(actions) : actions;
 
   /// Actions that hold the footer's LEFT end. With them the footer is a
   /// SPREAD: these at the left and [actions] at the right, each at its own
-  /// width, and [footerBetween] filling what lies between.
+  /// width, and [footerBetween] filling what lies between — on two rows
+  /// where one does not hold them ([_SpreadFooter]).
   ///
   /// 🗣️F-289 (유저 2026-10-06), of the export window's footer: 「큐에 추가를
   /// 왼쪽정렬로 왼쪽에 붙이고, 내보내기는 지금위치로하고 그 왼쪽에 붙여서
@@ -224,14 +269,22 @@ class AppWindow extends StatelessWidget {
   /// 앱 전체 채워도 문제는없잖아」), and the import window as it did
   /// (F-282-Q7, 유저 2026-10-09: 「출력창과 같은 법 — 화면이 남긴 자리
   /// 전체」).
-  static Size screenShare(BoxConstraints screen, {Size least = Size.zero}) {
+  ///
+  /// [sides] takes a part of each side of that share, for a window the user
+  /// sized against it — the shortcut window (F-644). The least and the room
+  /// still bound what is left.
+  static Size screenShare(
+    BoxConstraints screen, {
+    Size least = Size.zero,
+    ({double width, double height}) sides = (width: 1, height: 1),
+  }) {
     final room = _roomLeft(screen);
     final scale = math.sqrt(screenAreaShare);
     double side(double whole, double atLeast, double atMost) =>
         math.min(atMost, math.max(whole * scale, atLeast));
     return Size(
-      side(screen.maxWidth, least.width, room.width),
-      side(screen.maxHeight, least.height, room.height),
+      side(screen.maxWidth * sides.width, least.width, room.width),
+      side(screen.maxHeight * sides.height, least.height, room.height),
     );
   }
 
@@ -429,9 +482,9 @@ class AppWindow extends StatelessWidget {
           else if (actions.isNotEmpty)
             Row(
               children: [
-                for (var i = 0; i < actions.length; i++) ...[
+                for (final (i, action) in _laidActions.indexed) ...[
                   if (i > 0) const SizedBox(width: 8),
-                  Expanded(child: AppWindowActionButton(actions[i])),
+                  Expanded(child: AppWindowActionButton(action)),
                 ],
               ],
             ),
@@ -441,22 +494,47 @@ class AppWindow extends StatelessWidget {
   }
 
   /// The spread footer ([leadingActions]): the left end, what lies between,
-  /// the right end.
-  Widget _spreadActions() => Row(
+  /// the right end — on one row where they fit, on two where they do not
+  /// ([_SpreadFooter]).
+  Widget _spreadActions() => _SpreadFooter(
+    leading: leadingActions.length,
     children: [
-      for (final action in leadingActions) ...[
-        AppWindowActionButton(action),
-        const SizedBox(width: 8),
-      ],
-      Expanded(
-        child: _LendsNoWidth(child: footerBetween ?? const SizedBox.shrink()),
-      ),
-      for (final action in actions) ...[
-        const SizedBox(width: 8),
-        AppWindowActionButton(action),
-      ],
+      for (final action in leadingActions) AppWindowActionButton(action),
+      footerBetween ?? const SizedBox.shrink(),
+      for (final action in _laidActions) AppWindowActionButton(action),
     ],
   );
+}
+
+/// [actions] with the window opening on the one that does what it asks —
+/// its emphasized action, or its only way out — so Enter presses it with
+/// no Tab first ([AppWindow.opensOnItsYes]).
+///
+/// 🗣️F-479-Q1 (유저 2026-10-27): 「「삭제」 — 창이 묻는 일을 하는 강조
+/// 버튼」 (Clip Studio's confirm windows open the same way) — the cost
+/// they took: a stray Enter deletes. ⚠️A window with none emphasized opens
+/// on nothing: a choice among equals, or a question whose yes throws work
+/// away — that one wears [AppWindowActionEmphasis.danger]
+/// (`ConfirmChoice.emphasis`) and is never opened on (F-479-Q2, 유저
+/// 2026-10-27: 「닫기 창은 「저장」을 강조 버튼으로 — Enter = 저장하고
+/// 닫기」 — the file-replace and media-remove windows open on none, and the
+/// exit gate opens on its Save, the answer that keeps the work). F-638
+/// (유저 2026-12-03): 「그때 말한 닫기창만 예외인건 그대로」 — that stands,
+/// for every window now. ↩️It was the confirm windows' alone
+/// (`AppConfirmDialog`).
+List<AppWindowAction> _openingOnItsYes(List<AppWindowAction> actions) {
+  final emphasized = [
+    for (final action in actions)
+      if (action.emphasis == AppWindowActionEmphasis.primary) action,
+  ];
+  final yes = switch ((emphasized, actions)) {
+    ([final one], _) || (_, [final one]) => one,
+    _ => null,
+  };
+  return [
+    for (final action in actions)
+      if (identical(action, yes)) action.focused else action,
+  ];
 }
 
 /// the-movie-rate-window-buttons-overflow-their-words (검증 2026-11-26,
@@ -505,6 +583,194 @@ class _RenderLendsNoWidth extends RenderProxyBox {
   double computeMaxIntrinsicHeight(double width) => 0;
 }
 
+/// the-import-window-footer-overflows-on-a-phone (저장 2026-12-03, 폰 420 ·
+/// 한국어): a spread footer's two ends ran off a phone on one row — the
+/// window widens to say its words ([_WideEnoughForItsWords]) only as far as
+/// the screen lets it — and the import window's 「임포트」 was cut away.
+///
+/// 🗣️-Q1 (유저 2026-12-03): 「두 줄로 쌓기」, 「행/열 느낌 유지하면서 줄
+/// 쌓도록.」 Where the ends do not fit one row, the left end takes the top
+/// row and the right end the bottom one, each from the side it held, and
+/// the buttons of both rows stand in the same columns: as many as the
+/// longer end has, splitting the width evenly, as a footer with no ends
+/// splits it. The cells no button takes are what lies between. ⚠️Where the
+/// ends fit, the row is as it was.
+///
+/// 🗣️-Q2 (유저 2026-12-04), of that and of each end at its own width:
+/// 「같은 칸에 줄 맞춤」 — 「첫번째 사진대로 맞음. 파일추가랑 취소랑
+/// 세로로 정렬된느낌」. ⛔So the two rows are never laid at the buttons'
+/// own widths: the columns are what the note asked for.
+///
+/// ⚠️Laid out by a render object, not a [LayoutBuilder]: the window asks
+/// its footer how wide it is on one row ([_WideEnoughForItsWords]), which a
+/// LayoutBuilder cannot say.
+class _SpreadFooter extends MultiChildRenderObjectWidget {
+  const _SpreadFooter({required this.leading, required super.children});
+
+  /// How many of the children are the left end. The one after them is
+  /// what lies between, and the rest are the right end.
+  final int leading;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderSpreadFooter(leading);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderSpreadFooter renderObject,
+  ) => renderObject.leading = leading;
+}
+
+class _SpreadFooterParentData extends ContainerBoxParentData<RenderBox> {}
+
+/// Where one child of a spread footer stands: its row, its left edge and
+/// its width.
+typedef _Cell = ({RenderBox child, int row, double x, double width});
+
+class _RenderSpreadFooter extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _SpreadFooterParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _SpreadFooterParentData> {
+  _RenderSpreadFooter(this._leading);
+
+  static const double _gap = 8;
+
+  int get leading => _leading;
+  int _leading;
+  set leading(int value) {
+    if (value == _leading) return;
+    _leading = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _SpreadFooterParentData) {
+      child.parentData = _SpreadFooterParentData();
+    }
+  }
+
+  ({List<RenderBox> left, RenderBox between, List<RenderBox> right})
+  get _ends {
+    final all = getChildrenAsList();
+    return (
+      left: all.sublist(0, _leading),
+      between: all[_leading],
+      right: all.sublist(_leading + 1),
+    );
+  }
+
+  static double _said(RenderBox button) =>
+      button.getMaxIntrinsicWidth(double.infinity);
+
+  /// How wide the footer is on one row: every button at its own width with
+  /// a gap on its inner side, and what lies between at none.
+  double get _oneRow {
+    final (:left, between: _, :right) = _ends;
+    return [...left, ...right].fold(0.0, (sum, b) => sum + _said(b) + _gap);
+  }
+
+  /// The one thing the window asks of its footer ([_WideEnoughForItsWords])
+  /// — no height, nor a least width: it asks none of the rest of itself
+  /// ([_LendsNoWidth]).
+  @override
+  double computeMaxIntrinsicWidth(double height) => _oneRow;
+
+  @override
+  void performLayout() {
+    final width = constraints.maxWidth.isFinite
+        ? constraints.maxWidth
+        : _oneRow;
+    final cells = _oneRow <= width ? _onOneRow(width) : _onTwoRows(width);
+    final sizes = [
+      for (final cell in cells)
+        ChildLayoutHelper.layoutChild(
+          cell.child,
+          BoxConstraints.tightFor(
+            width: cell.width,
+          ).copyWith(maxHeight: constraints.maxHeight),
+        ),
+    ];
+    final heights = [0.0, 0.0];
+    for (final (i, cell) in cells.indexed) {
+      heights[cell.row] = math.max(heights[cell.row], sizes[i].height);
+    }
+    final tops = [0.0, heights[0] + _gap];
+    for (final (i, cell) in cells.indexed) {
+      (cell.child.parentData! as _SpreadFooterParentData).offset = Offset(
+        cell.x,
+        tops[cell.row] + (heights[cell.row] - sizes[i].height) / 2,
+      );
+    }
+    final twoRows = cells.any((cell) => cell.row == 1);
+    size = constraints.constrain(
+      Size(width, twoRows ? tops[1] + heights[1] : heights[0]),
+    );
+  }
+
+  /// One row: the left end from the left, the right end from the right,
+  /// each button at its own width, and what lies between takes the rest.
+  List<_Cell> _onOneRow(double width) {
+    final (:left, :between, :right) = _ends;
+    final cells = <_Cell>[];
+    var from = 0.0;
+    for (final button in left) {
+      cells.add((child: button, row: 0, x: from, width: _said(button)));
+      from += _said(button) + _gap;
+    }
+    var to = width;
+    for (final button in right.reversed) {
+      to -= _said(button);
+      cells.add((child: button, row: 0, x: to, width: _said(button)));
+      to -= _gap;
+    }
+    cells.add(
+      (child: between, row: 0, x: from, width: math.max(0.0, to - from)),
+    );
+    return cells;
+  }
+
+  /// Two rows of the same columns: the left end in the top row's first,
+  /// the right end in the bottom row's last, and what lies between in the
+  /// cells left over — after the left end, or before the right end.
+  List<_Cell> _onTwoRows(double width) {
+    final (:left, :between, :right) = _ends;
+    final columns = math.max(left.length, right.length);
+    final column = math.max(0.0, (width - (columns - 1) * _gap) / columns);
+    double at(int index) => index * (column + _gap);
+    final firstRight = columns - right.length;
+    return [
+      for (final (i, button) in left.indexed)
+        (child: button, row: 0, x: at(i), width: column),
+      for (final (j, button) in right.indexed)
+        (child: button, row: 1, x: at(firstRight + j), width: column),
+      if (left.length < columns)
+        (
+          child: between,
+          row: 0,
+          x: at(left.length),
+          width: width - at(left.length),
+        )
+      else
+        (
+          child: between,
+          row: 1,
+          x: 0,
+          width: math.max(0.0, at(firstRight) - _gap),
+        ),
+    ];
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+}
+
 /// One [AppWindowAction] as a window's footer draws it — public for the
 /// one status line that is itself an action, the import window's 「경고
 /// N가지」 (F-370-Q1): the same button, not one drawn to look like it.
@@ -514,9 +780,15 @@ class AppWindowActionButton extends StatelessWidget {
   final AppWindowAction action;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => action.autofocus
+      ? _OpensOnIt(builder: (node) => _built(context, node))
+      : _built(context, null);
+
+  Widget _built(BuildContext context, FocusNode? focusNode) {
     final hint = action.tooltip;
-    final button = _body(Theme.of(context).colorScheme);
+    final at = action.onPressedAt;
+    final pressed = at == null ? action.onPressed : () => at(context);
+    final button = _body(Theme.of(context).colorScheme, focusNode, pressed);
     return hint == null ? button : AppTooltip(message: hint, child: button);
   }
 
@@ -528,49 +800,53 @@ class AppWindowActionButton extends StatelessWidget {
     colorScheme.surfaceContainerLowest,
   );
 
-  Widget _body(ColorScheme colorScheme) {
+  Widget _body(
+    ColorScheme colorScheme,
+    FocusNode? focusNode,
+    VoidCallback? pressed,
+  ) {
     final label = Text(action.label);
     return switch (action.emphasis) {
       AppWindowActionEmphasis.primary => FilledButton(
         key: action.actionKey,
-        onPressed: action.onPressed,
-        autofocus: action.autofocus,
+        onPressed: pressed,
+        focusNode: focusNode,
         child: label,
       ),
       // These two carry no border, so with one chrome fill they would be
       // invisible rectangles on the window body. A quiet action reads as a
       // well sunk into the surface — the same level every field already uses
       // — which also puts it a step BELOW the confirm rather than beside it.
-      AppWindowActionEmphasis.quiet => ControlPressClaim(onPressed: action.onPressed, child: TextButton(
+      AppWindowActionEmphasis.quiet => ControlPressClaim(onPressed: pressed, child: TextButton(
         key: action.actionKey,
-        onPressed: silentPress(action.onPressed),
-        autofocus: action.autofocus,
+        onPressed: silentPress(pressed),
+        focusNode: focusNode,
         style: TextButton.styleFrom(
           backgroundColor: colorScheme.surfaceContainerLowest,
           foregroundColor:
               resetWearsAccent(
                 resets: action.resets,
-                live: action.onPressed != null,
+                live: pressed != null,
               )
               ? AppColors.accent
               : null,
         ),
         child: label,
       )),
-      AppWindowActionEmphasis.second => ControlPressClaim(onPressed: action.onPressed, child: TextButton(
+      AppWindowActionEmphasis.second => ControlPressClaim(onPressed: pressed, child: TextButton(
         key: action.actionKey,
-        onPressed: silentPress(action.onPressed),
-        autofocus: action.autofocus,
+        onPressed: silentPress(pressed),
+        focusNode: focusNode,
         style: TextButton.styleFrom(
           backgroundColor: secondFill(colorScheme),
           textStyle: const TextStyle(fontWeight: FontWeight.w700),
         ),
         child: label,
       )),
-      AppWindowActionEmphasis.danger => ControlPressClaim(onPressed: action.onPressed, child: TextButton(
+      AppWindowActionEmphasis.danger => ControlPressClaim(onPressed: pressed, child: TextButton(
         key: action.actionKey,
-        onPressed: silentPress(action.onPressed),
-        autofocus: action.autofocus,
+        onPressed: silentPress(pressed),
+        focusNode: focusNode,
         style: TextButton.styleFrom(
           backgroundColor: colorScheme.surfaceContainerLowest,
           foregroundColor: colorScheme.error,
@@ -579,6 +855,51 @@ class AppWindowActionButton extends StatelessWidget {
       )),
     };
   }
+}
+
+/// The button [builder] makes with the focus node it is handed, given the
+/// keyboard as its window opens — unless something in the window asked for
+/// it first ([AppWindow.opensOnItsYes]).
+///
+/// 🚨Asked for after the frame it is built in, and once more after that
+/// frame's own callbacks: a field asks only then (`EditableText`'s
+/// autofocus), so the button's `autofocus` — asked for as it is built —
+/// took the keyboard from every window's field (measured 12-03 on the
+/// lane: a window with a field and an Apply opened on Apply). Asked last,
+/// it is the window's scope's to give only if nothing took it
+/// ([FocusScopeNode.autofocus]).
+class _OpensOnIt extends StatefulWidget {
+  const _OpensOnIt({required this.builder});
+
+  final Widget Function(FocusNode node) builder;
+
+  @override
+  State<_OpensOnIt> createState() => _OpensOnItState();
+}
+
+class _OpensOnItState extends State<_OpensOnIt> {
+  final FocusNode _node = FocusNode(debugLabel: 'the window\'s yes');
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => Future.microtask(() {
+        if (mounted) {
+          FocusScope.of(context).autofocus(_node);
+        }
+      }),
+    );
+  }
+
+  @override
+  void dispose() {
+    _node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_node);
 }
 
 /// A labelled row in an [AppWindow] body: an 11px cap above the control,

@@ -176,6 +176,56 @@ class RangeSelections {
     return false;
   }
 
+  /// Lets the live band go when it does not hold the row a stand lands on
+  /// (`Standing`); whether it did. A band lives on the rows it covers, the
+  /// cut's and the conte panel's over the track alike, each asked of its
+  /// own: the cut's of the timeline's row [cutRow], the track's of
+  /// [stoodOn] — the row stood on in the panel worked in, a cut's row by
+  /// the one the rail draws it on ([_trackBandHolds]).
+  ///
+  /// 🗣️a-stand-outside-the-conte-band-keeps-it-Q1 (유저 2026-12-04 「접기와
+  /// 숨김은 두 띠 다 풀기」): a fold that swallows the row stood on and a
+  /// hidden row's stand-in let both go as a press outside them does.
+  /// ↩️The cut's band alone: the conte panel's stayed up past a stand on a
+  /// row outside it.
+  /// ↩️Both were asked of [stoodOn] (12-04, the same day): a press on the
+  /// conte panel's camera row asked the cut's band of the rail's row, which
+  /// no cut's band covers, and let it go under the drag that would carry
+  /// it.
+  bool letTheBandGoOff({
+    required TimelineRowAddress cutRow,
+    required TimelineRowAddress stoodOn,
+  }) {
+    if (_selection.frameRangeSelection.value case final cells?
+        when !cells.coversRow(cutRow)) {
+      clearFrameRangeSelection();
+      return true;
+    }
+    if (_selection.trackFrameRangeSelection.value case final band?
+        when !_trackBandHolds(band, stoodOn)) {
+      _selection.clearStoryboardCutSelection();
+      return true;
+    }
+    return false;
+  }
+
+  /// Whether the track's [band] holds [row]: a row of the storyboard's
+  /// rail, or a cut's row by the one the rail draws it on
+  /// ([_storyboardRowIdOf]) — a conte row's, the camera's, an S row's own.
+  bool _trackBandHolds(
+    TrackFrameRangeSelection band,
+    TimelineRowAddress row,
+  ) => band.coversRow(switch (row) {
+    LayerRowAddress(:final layerId) => LayerRowAddress(
+      _storyboardRowIdOf(layerId),
+    ),
+    LaneRowAddress(:final layerId, :final laneId) => LaneRowAddress(
+      _storyboardRowIdOf(layerId),
+      laneId,
+    ),
+    TrackRowAddress() => row,
+  });
+
   /// 🚨A CLICK CLEARS (유저 확정 2026-08-12): 「어딘가 클릭하면 사라지도록.
   /// 프레임셀처럼 다른곳 클릭하거나. 다른레이어 클릭하거나. **근데 선택된 내
   /// 물건 클릭해도 사라지도록** 하고싶어. 선택레이어로 ABC선택하고, C 클릭하면
@@ -195,9 +245,10 @@ class RangeSelections {
   ///
   /// 🚨F-86 (유저 2026-09-12): 「선택툴 선택한채로 프레임이나 인덱스 이동하면
   /// 사라지는데 **뭘 하든 안사라지도록. 다른 컷 가도**」. Standing on a row
-  /// (T10) and flipping a column (F-13) each let the timeline's selections
-  /// go, and those two laws stand — what they must not do is reach into the
-  /// ARTWORK. The marquee is a tool the user is still holding; moving the
+  /// (T10), flipping a column (F-13), a one-frame step and a press of the
+  /// ruler (유저 2026-12-01, scrub-lets-the-frame-selection-go) each let
+  /// the timeline's selections go, and those laws stand — what they must
+  /// not do is reach into the ARTWORK. The marquee is a tool the user is still holding; moving the
   /// playhead is not putting it down.
   ///
   /// 🗣️AND 선택 해제 DOES NOT REACH IN HERE (유저 2026-10-14, I-40): 「선택해제
@@ -217,6 +268,50 @@ class RangeSelections {
     _selection.clearRowSelection();
   }
 
+  /// Where on the track the live selection lies, and the rows it covers —
+  /// whichever kind swept it: the cut's cells, a lane's keys, the track's
+  /// rows (its cuts among them). Null where none has frames: a run of rows
+  /// names rows alone.
+  ///
+  /// 🚨ONE READING of what a selection is on the track, for the run that
+  /// plays it (playback-plays-the-selected-range, 유저 2026-12-01: 「선택구간만
+  /// 재생 만들자. tvp처럼」) and the take punched into it
+  /// (`EditorVoiceRecording._rangeOnLane`) — 「선택이 재생 · 녹음 ·
+  /// 스크럽에서 무엇인지가 한 법」 (관제 12-01). ⛔The kinds are not ranked:
+  /// one is live at a time ([claimSelection]).
+  SelectionOnTrack? onTrack() {
+    final mediaStart = _project.activeCutMediaStartFrame;
+    if (_selection.trackFrameRangeSelection.value case final rows?) {
+      return (
+        span: (start: rows.startFrame, endExclusive: rows.endFrameExclusive),
+        covers: rows.coversRow,
+      );
+    }
+    if (_selection.frameRangeSelection.value case final cells?) {
+      return (
+        span: (
+          start: cells.startIndex + mediaStart,
+          endExclusive: cells.endIndexExclusive + mediaStart,
+        ),
+        covers: cells.coversRow,
+      );
+    }
+    if (_selection.laneRangeSelection.value case final lanes?) {
+      // A lane's keys are on its row's axis ([ProjectAccess.rowAxisOffset]):
+      // the track's for a track's lane, the cut's for a cut's.
+      final shift = mediaStart - _project.rowAxisOffset(lanes.layerId);
+      return (
+        span: (
+          start: lanes.startIndex + shift,
+          endExclusive: lanes.endIndexExclusive + shift,
+        ),
+        covers: (row) =>
+            row is LaneRowAddress && lanes.coversLane(row.layerId, row.laneId),
+      );
+    }
+    return null;
+  }
+
   /// 🚨THE ONE-SELECTION LAW (유저 확정 2026-08-12): 「선택범위는 하나만
   /// 작동하도록. 프레임셀 선택범위 작동시키고 레이어쪽 선택범위 작동하면
   /// 기존 프레임셀쪽 사라지게. 반대도 마찬가지 (…) 즉 **선택한 상태라는건
@@ -230,6 +325,7 @@ class RangeSelections {
   /// reads; ⑨ made a fourth, and n² sentences is where it stops. Written
   /// once, a fifth kind joins by being named in this switch.
   void claimSelection(TimelineSelectionKind kind) {
+    _selectionsBegun += 1;
     if (kind != TimelineSelectionKind.cells) {
       clearFrameRangeSelection();
     }
@@ -241,6 +337,28 @@ class RangeSelections {
     }
     if (kind != TimelineSelectionKind.rows) {
       _selection.clearRowSelection();
+    }
+  }
+
+  /// How many selections have begun ([claimSelection]) — the mark a press
+  /// menu takes as it opens, for [letGoUnlessOneBegunSince] as it closes.
+  int get selectionsBegun => _selectionsBegun;
+  var _selectionsBegun = 0;
+
+  /// What a press menu lets go as it closes (🗣️I-188-Q7, 유저 2026-12-03:
+  /// 「모든 우클릭 메뉴에 같은 규칙으로」): every selection
+  /// ([clearTimelineSelections]) — the one the menu was opened over, which
+  /// its press made or kept — unless one began since [mark]. That one a row
+  /// of the menu made, and it is the row's, as the pill's same row leaves
+  /// it.
+  ///
+  /// 🗣️F-649 (유저 2026-12-04): 「싱크행의 프레임블록 우클릭하고
+  /// 행전체선택하면 작동안함. 프레임알약버튼의 행전체선택은 작동하는데.
+  /// 사본인가?」 — no copy: the menu's row is the pill's row, and the close
+  /// let go the band it had just selected, on every row.
+  void letGoUnlessOneBegunSince(int mark) {
+    if (_selectionsBegun == mark) {
+      clearTimelineSelections();
     }
   }
 
@@ -455,7 +573,7 @@ class RangeSelections {
 
     final axis = _projectSettings.axisForTrack(trackId);
     final lanes = <RangeBlock? Function(int)>[
-      for (final row in spanned) ?_rowSpans.trackRowSnapLane(row, axis),
+      for (final row in spanned) ..._rowSpans.trackRowSnapLanes(row, axis),
     ];
     // 🚨No `lanes.isEmpty ? null` short-circuit. A span made only of LANE
     // rows has no block lane to snap against — the lane domain's own rule
@@ -627,6 +745,11 @@ class RangeSelections {
     // ([laneSpanOverDrawnRows]) and hands it here. A collapsed group draws
     // no members so they cannot be swept, and a group opened between two
     // others joins without this method learning its name.
+    //
+    // 🗣️유저 2026-11-20 (a-folded-base-row-leaves-its-attach-rows-out-of-the-
+    // transform-box Q1): 「지금대로 — 레일에 보이는 행만 옮긴다」 — a folded
+    // base row draws no attach rows, so a transform box over it lifts its own
+    // pictures alone; opened and swept with it, they go along.
     final span = spanLaneIds;
     _selection.laneRangeSelection.value = TimelineLaneSelection(
       layerId: layerId,
@@ -1171,40 +1294,100 @@ class RangeSelections {
   /// the band, and the snap grows the start over it; taken, the anchor would
   /// go after the block and the pull would never run out.
   void growOverTheBlocksItHolds() {
-    final inCut = _selection.frameRangeSelection.value;
-    if (inCut != null) {
-      final end = _endPast(
-        snapSpanToRowsBlocks(
-          rows: _blockRowsOf(inCut.spanLayerIds),
-          anchorIndex: inCut.startIndex,
-          headIndex: inCut.endIndexExclusive - 1,
-        ),
-        inCut.endIndexExclusive,
-      );
-      if (end != null) {
-        _selection.frameRangeSelection.value = inCut.endingAt(end);
-      }
+    final held = _bandOverTheBlocksItHolds(cutRows: _blockRowsOf);
+    if (held == null) {
       return;
+    }
+    final (:band, :snapped, :write) = held;
+    if (_endPast(snapped, band.endExclusive) case final end?) {
+      write((start: band.start, endExclusive: end));
+    }
+  }
+
+  /// THE band a move let go, standing on the whole blocks it holds as the
+  /// write laid them — the shared snap ([snapSpanToBlocks]) taken at both
+  /// ends: the band is the moved blocks, no anchor.
+  ///
+  /// The move puts its band where its steps carried it, the blocks' own
+  /// frames; the write can lay a block longer than it was carried, and
+  /// earlier — a panel landed on the conte runs to the next division, the
+  /// first back to the conte's start (the covering grammar,
+  /// `cutWithCoveringStoryboardRow`) — and the band stood over its first
+  /// cell alone, half a block (🐞검증/서피스 2026-12-03, card
+  /// a-conte-block-dragged-to-another-row-moves-one-row-only: a one-cell
+  /// block carried onto the conte showed 1–24 under a band of one cell, and
+  /// the next press on its frame 5 swept a new band instead of carrying it).
+  ///
+  /// Each row of the band by its own blocks ([_ownBlockRowsOf]).
+  void standOnTheBlocksItHolds() {
+    final held = _bandOverTheBlocksItHolds(cutRows: _ownBlockRowsOf);
+    if (held == null) {
+      return;
+    }
+    final (:band, :snapped, :write) = held;
+    final whole = (
+      start: snapped.startIndex,
+      endExclusive: snapped.endIndexExclusive,
+    );
+    if (whole != band) {
+      write(whole);
+    }
+  }
+
+  /// THE live band — the cut's or the track's — where it stands, the shared
+  /// snap ([snapSpanToBlocks]) of it over the blocks its rows hold now,
+  /// whichever axis it is in: a cut's cells, an S row's sounds, the cut
+  /// row's cuts, a conte row's panels — and how a span is written back to
+  /// it. Null when there is no band, or it covers nothing. A cut's band
+  /// snaps over the rows [cutRows] names for the rows it swept.
+  ({FrameSpan band, RangeSpan snapped, void Function(FrameSpan span) write})?
+  _bandOverTheBlocksItHolds({
+    required List<({Layer layer, List<({int start, int endExclusive})> runs})>
+    Function(Iterable<LayerId> swept)
+    cutRows,
+  }) {
+    if (_selection.frameRangeSelection.value case final inCut?) {
+      final snapped = snapSpanToRowsBlocks(
+        rows: cutRows(inCut.spanLayerIds),
+        anchorIndex: inCut.startIndex,
+        headIndex: inCut.endIndexExclusive - 1,
+      );
+      return snapped == null
+          ? null
+          : (
+              band: (
+                start: inCut.startIndex,
+                endExclusive: inCut.endIndexExclusive,
+              ),
+              snapped: snapped,
+              write: (span) =>
+                  _selection.frameRangeSelection.value = inCut.spanning(span),
+            );
     }
     final onTrack = _selection.trackFrameRangeSelection.value;
     if (onTrack == null) {
-      return;
+      return null;
     }
     final axis = _projectSettings.axisForTrack(onTrack.trackId);
-    final end = _endPast(
-      snapSpanToBlocks(
-        lanes: [
-          for (final row in onTrack.spanRows)
-            ?_rowSpans.trackRowSnapLane(row, axis),
-        ],
-        anchorIndex: onTrack.startFrame,
-        headIndex: onTrack.endFrameExclusive - 1,
-      ),
-      onTrack.endFrameExclusive,
+    final snapped = snapSpanToBlocks(
+      lanes: [
+        for (final row in onTrack.spanRows)
+          ..._rowSpans.trackRowSnapLanes(row, axis),
+      ],
+      anchorIndex: onTrack.startFrame,
+      headIndex: onTrack.endFrameExclusive - 1,
     );
-    if (end != null) {
-      _selection.trackFrameRangeSelection.value = onTrack.endingAt(end);
-    }
+    return snapped == null
+        ? null
+        : (
+            band: (
+              start: onTrack.startFrame,
+              endExclusive: onTrack.endFrameExclusive,
+            ),
+            snapped: snapped,
+            write: (span) => _selection.trackFrameRangeSelection.value =
+                onTrack.spanning(span),
+          );
   }
 
   /// Where [snapped] ends, when that is past [endExclusive]; null when it
@@ -1222,6 +1405,22 @@ class RangeSelections {
     for (final id in ids)
       if (_project.rangeLayerById(id) case final layer?)
         (layer: layer, runs: _rowSpans.aggregateRunsForRow(layer)),
+  ];
+
+  /// The rows of [ids], each by the blocks it owns — a folder's row none:
+  /// the rows it carried ride by the move's delta, as the band does, so the
+  /// band stands on them as it is (F-311, `rowsHeldByFolderRowsOf`).
+  ///
+  /// 🚨NOT A FOLDER'S BLOCK (master red 2026-12-03, a_folder_block_is_
+  /// what_its_rows_hold_test): what a folder's rows make together joins a
+  /// block the move put down to one it left where it stood, where the two
+  /// come to touch, and the band stood over both — a's run at 8, another
+  /// run, touched b's block moved to 4..8, and a band of 2..8 landed 2..10.
+  List<({Layer layer, List<({int start, int endExclusive})> runs})>
+  _ownBlockRowsOf(Iterable<LayerId> ids) => [
+    for (final id in ids)
+      if (_project.rangeLayerById(id) case final layer?)
+        (layer: layer, runs: const []),
   ];
 
   /// D40: whether the standing row has an authored span for

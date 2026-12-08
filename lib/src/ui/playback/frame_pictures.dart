@@ -46,18 +46,197 @@ typedef CelAsOf = ({BrushFrameKey cel, bool drawn, int revision});
 typedef _CelReading = CelAsOf? Function(BrushFrameKey cel);
 
 /// A frame's key as [FramePictures._standing] read it: of [cut] as it was,
-/// on [page], from the tree [nodes] stacked then, with each cel that tree
-/// stacks as it stood then and each plug-in's run it signs
-/// ([pluginRunsOf]).
+/// on [page], with each cel its tree stacked as it stood then and each
+/// plug-in's run it signs ([pluginRunsOf]) — [stoodIn] where its cut was
+/// the one stood in ([FramePictures.cutStoodIn]).
+///
+/// 🚨NOT THE TREE IT WAS READ FROM: a frame in the making holds that for
+/// its making alone ([FramePictures._treeInTheMaking]). ↩️It was kept here
+/// with the key, and a reading is kept for every frame the walk signs —
+/// on a storyboard of 1,500 cuts that is the film's every frame, ~9,600
+/// of them signed as conte play begins. 🔬Their trees were ~4 of a
+/// reading's ~7 KB, and the readings 80 of the 109 MB the UI isolate's
+/// heap grew by over ten seconds of that play, which its old collection
+/// marked again and again (Surface Pro 11, 12-03, a full collection's
+/// census before and after, card
+/// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
 typedef _Stood = ({
   Cut cut,
+  bool stoodIn,
   FramePage page,
-  List<CompositeNode<CanvasStackRow>> nodes,
   FramePictureKey key,
-  List<({BrushFrameKey cel, int revision, bool drawn})> cels,
+  _CelsAsRead cels,
   List<FxPluginRun> runs,
   _CelsStamp celsRead,
 });
+
+/// The cels a frame's key read ([FramePictures._stoodNow]), bottom to top,
+/// each at the revision and the drawn-ness it was read at: its cels in one
+/// list, and those two of each in another, at the same place.
+///
+/// 🚨NOT A RECORD A CEL: a reading is kept for every frame a walk signs
+/// (above). 🔬A record each was 17.4 of the 61.9 MB the UI isolate's live
+/// heap grew by over ten seconds of conte play on the Surface's 1500-cut
+/// test file — 365,900 of them beside the lists that held them (12-03,
+/// card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
+final class _CelsAsRead {
+  _CelsAsRead(List<CelAsOf> read)
+    : _cels = List.generate(read.length, (at) => read[at].cel, growable: false),
+      _asRead = List.generate(read.length, (at) {
+        final (:revision, :drawn, cel: _) = read[at];
+        return revision * 2 + (drawn ? 1 : 0);
+      }, growable: false);
+
+  final List<BrushFrameKey> _cels;
+
+  /// Each cel's revision twice over, and one more where it was drawn.
+  final List<int> _asRead;
+
+  /// The cels the frame's picture is drawn of, bottom to top: those its
+  /// tree stacks that were drawn as it was read
+  /// ([FramePictures._drawn]).
+  List<BrushFrameKey> get drawn => [
+    for (var at = 0; at < _cels.length; at++)
+      if (_asRead[at].isOdd) _cels[at],
+  ];
+
+  /// Whether each stands as [stands] answers of it as it was read.
+  bool every(
+    bool Function(
+      BrushFrameKey cel, {
+      required int revision,
+      required bool drawn,
+    })
+    stands,
+  ) {
+    for (var at = 0; at < _cels.length; at++) {
+      final read = _asRead[at];
+      final drawn = read.isOdd;
+      final revision = (read - (drawn ? 1 : 0)) ~/ 2;
+      if (!stands(_cels[at], revision: revision, drawn: drawn)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Whether any of them is one [test] answers of.
+  bool any(bool Function(BrushFrameKey cel) test) => _cels.any(test);
+}
+
+/// What is kept for each frame's picture ([DemandedPicture]): by its cut's
+/// id, and its frame, paper and ghosts as one number ([_numberOf]).
+///
+/// ⛔Not under a record of the four: each asking built one and looked it
+/// up by a record's hash and its generic == — 🔬6% of the UI isolate's
+/// samples while the conte played the Surface's 1500-cut test file, the
+/// budget's walks asking every step's frames (2026-12-04, card
+/// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
+final class _ByPicture<V> {
+  final Map<CutId, Map<int, V>> _byCut = {};
+
+  V? operator [](DemandedPicture picture) =>
+      _byCut[picture.cut.id]?[_numberOf(picture)];
+
+  void operator []=(DemandedPicture picture, V value) =>
+      (_byCut[picture.cut.id] ??= {})[_numberOf(picture)] = value;
+
+  void remove(DemandedPicture picture) =>
+      _byCut[picture.cut.id]?.remove(_numberOf(picture));
+
+  int get length {
+    var count = 0;
+    for (final frames in _byCut.values) {
+      count += frames.length;
+    }
+    return count;
+  }
+
+  void clear() => _byCut.clear();
+
+  /// [picture]'s frame, its paper and its ghosts as one number — one for
+  /// each three, whatever the frame.
+  static int _numberOf(DemandedPicture picture) =>
+      (picture.frameIndex * 2 + (picture.paintPaper ? 1 : 0)) *
+          FrameGhosts.values.length +
+      picture.ghosts.index;
+}
+
+/// The frames read under one tree stamp ([FramePictures._standing]), read
+/// as a map and written by [keep] and [clear] alone.
+///
+/// 🚨EQUAL KEYS READ ARE ONE OBJECT: a frame held over another is kept
+/// under that frame's key itself, so a walk, a window or the store that
+/// asks after the two tells them equal at a glance ([FramePictureKey.==]).
+/// ↩️Each reading kept the key it signed, and a held frame was told equal
+/// to the one it holds by walking both signatures through, at every step
+/// of every walk — 🔬12% of the UI isolate's samples while the conte played
+/// the Surface's 1500-cut test file, its frames held a cut long, the
+/// budget's two walks some 6,000 steps a lay (2026-12-04, card
+/// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
+///
+/// ⛔No key outlives the readings kept under it: each is counted by the
+/// readings that hold it, and let go of with the last of them.
+final class _Readings {
+  final _ByPicture<_Stood> _byPicture = _ByPicture();
+
+  /// Each key a reading holds, as the one object of it.
+  final Map<FramePictureKey, _KeyRead> _keys = {};
+
+  _Stood? operator [](DemandedPicture picture) => _byPicture[picture];
+
+  /// How many keys the readings hold.
+  int get keyCount => _keys.length;
+
+  /// [stood] kept for [picture] — under the key read already where one
+  /// equals its own.
+  _Stood keep(DemandedPicture picture, _Stood stood) {
+    final key = _hold(stood.key);
+    final kept = identical(key, stood.key)
+        ? stood
+        : (
+            cut: stood.cut,
+            stoodIn: stood.stoodIn,
+            page: stood.page,
+            key: key,
+            cels: stood.cels,
+            runs: stood.runs,
+            celsRead: stood.celsRead,
+          );
+    if (_byPicture[picture] case final before?) {
+      _letGo(before.key);
+    }
+    _byPicture[picture] = kept;
+    return kept;
+  }
+
+  void clear() {
+    _byPicture.clear();
+    _keys.clear();
+  }
+
+  FramePictureKey _hold(FramePictureKey key) {
+    final read = _keys[key] ??= _KeyRead(key);
+    read.holders += 1;
+    return read.key;
+  }
+
+  void _letGo(FramePictureKey key) {
+    final read = _keys[key]!;
+    read.holders -= 1;
+    if (read.holders == 0) {
+      _keys.remove(key);
+    }
+  }
+}
+
+/// A key the frames read hold ([_Readings]), and how many of them hold it.
+final class _KeyRead {
+  _KeyRead(this.key);
+
+  final FramePictureKey key;
+  int holders = 0;
+}
 
 /// What a frame's key read of its cels moves with ([FramePictures._celsNow]):
 /// any cel's revision, any crossing empty ↔ drawn, any cel noted as one
@@ -67,7 +246,36 @@ typedef _Stood = ({
 /// (`BrushFrameStore.recordWhatWentWithTheDevice`). ⛔Not by the engine
 /// itself: a cel's drawn-ness flips as a tile it lost is read, which may be
 /// after the engine moved (11-16, tried).
-typedef _CelsStamp = (int, int, int, int);
+///
+/// ⛔Not a record: each frame a walk asks tells its reading's from the one
+/// the walk read under ([FramePictures._readUnder]), by a record's generic
+/// == — four ints told apart by hand.
+final class _CelsStamp {
+  const _CelsStamp(
+    this._revisions,
+    this._content,
+    this._unreadable,
+    this._drawnNothing,
+  );
+
+  final int _revisions;
+  final int _content;
+  final int _unreadable;
+  final int _drawnNothing;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _CelsStamp &&
+          other._revisions == _revisions &&
+          other._content == _content &&
+          other._unreadable == _unreadable &&
+          other._drawnNothing == _drawnNothing;
+
+  @override
+  int get hashCode =>
+      Object.hash(_revisions, _content, _unreadable, _drawnNothing);
+}
 
 /// Whether every frame's key kept is checked against its tree stacked anew
 /// as it is handed out ([FramePictures.treeStamp]) — the test suite's
@@ -108,6 +316,7 @@ class FramePictures implements PlaybackPictures {
     required this.stackOf,
     required this.pageOf,
     this.treeStamp,
+    this.cutStoodIn,
     this.line,
     QuietTurns? quietTurns,
   }) : quietTurns = quietTurns ?? QuietTurns.instance;
@@ -133,13 +342,32 @@ class FramePictures implements PlaybackPictures {
   /// paper ([DemandedPicture.paintPaper]).
   final FramePage Function(DemandedPicture picture) pageOf;
 
-  /// What every tree [stackOf] stacks reads past its cut, its page and its
-  /// cels — the project, the cut the session stands in, all else a screen
-  /// is told of — as one value, the same (`==`) while none of it moved: a
-  /// frame's key is read once for as long as it stays ([_standing]). Null
-  /// where the host cannot say so — then every reading stacks the frame
-  /// anew.
+  /// What every tree [stackOf] stacks reads past its cut, its page, its
+  /// cels and whether its cut is the one stood in ([cutStoodIn]) — the
+  /// project, the plugins the device has, what moves under the hand — as
+  /// one value, the same (`==`) while none of it moved: a frame's key is
+  /// read once for as long as it stays ([_standing]). Null where the host
+  /// cannot say so — then every reading stacks the frame anew.
   final Object Function()? treeStamp;
+
+  /// The cut the session stands in — the one cut whose frames' trees read
+  /// more than their cut: the track's SE rows join its frames alone, and
+  /// its camera follows a drag in flight (`EditingCanvas.playedStackAt`).
+  /// A frame is read anew as the session comes to its cut or leaves it,
+  /// and no other frame is ([_Stood.stoodIn]). Null where the host stands
+  /// in none, or says it through [treeStamp].
+  ///
+  /// 🔬Out of [treeStamp] (2026-12-03, card conte-view-playback-costs-
+  /// three-times-the-cpu-on-a-1500-cut-file): in it, every cut a run
+  /// crossed let go of every frame read, though a frame of any other cut
+  /// stacks the same tree whichever cut is stood in — the conte playback of
+  /// the Surface's 1500-cut test file signed ~10k keys a crossing, 52,129
+  /// in 10 s of play.
+  final CutId? Function()? cutStoodIn;
+
+  /// Whether [picture]'s cut is the one stood in ([cutStoodIn]).
+  bool _standsIn(DemandedPicture picture) =>
+      cutStoodIn?.call() == picture.cut.id;
 
   /// Where a frame takes its turn to be rastered ([make]).
   final QuietTurns quietTurns;
@@ -359,25 +587,33 @@ class FramePictures implements PlaybackPictures {
   /// [picture] is ([pageOf]) — a file's rows on the ground it is made on
   /// (`frameOnTheEngine`).
   ///
-  /// [nodes] the frame's key was read from and stand as read ([_standing])
-  /// are signed by that key, not again.
+  /// ⛔Never the key kept for the frame ([keyOf]): a tree a screen holds is
+  /// its own stacking, and no reading keeps a tree to be said the same of
+  /// ([_Stood]) — the frame's own making keys the tree it holds by the key
+  /// kept ([_keyOfTheMaking]).
   FramePictureKey keyOfStack(
     List<CompositeNode<CanvasStackRow>> nodes,
     DemandedPicture picture, {
     CelAsOf? asOf,
     FramePage? page,
-  }) {
-    final stamp = asOf == null && page == null ? treeStamp?.call() : null;
-    final kept = stamp == null
-        ? null
-        : _keptStanding(picture, stamp, from: nodes);
-    return kept?.key ??
-        _keyOfStackRead(
-          nodes,
-          picture,
-          page: page,
-          readAs: asOf == null ? null : (cel) => cel == asOf.cel ? asOf : null,
-        );
+  }) => _keyOfStackRead(
+    nodes,
+    picture,
+    page: page,
+    readAs: asOf == null ? null : (cel) => cel == asOf.cel ? asOf : null,
+  );
+
+  /// The key the tree a frame's making holds ([_treeInTheMaking]) is laid
+  /// under once drawn: the one kept for the frame where its reading
+  /// stands, and else that tree signed as it is now — a cel its drawing
+  /// was made without no part of it.
+  FramePictureKey _keyOfTheMaking(
+    List<CompositeNode<CanvasStackRow>> nodes,
+    DemandedPicture picture,
+  ) {
+    final cels = _readUnder();
+    final kept = cels == null ? null : _keptStanding(picture, cels);
+    return kept?.key ?? _keyOfStackRead(nodes, picture);
   }
 
   /// [keyOfStack] with each cel [readAs] answers for read as it answers —
@@ -435,11 +671,12 @@ class FramePictures implements PlaybackPictures {
   FramePictureKey keyOf(DemandedPicture picture) => _standing(picture).key;
 
   /// The frames read under [_stoodUnder] ([_standing]).
-  final Map<
-    ({CutId cut, int frame, bool paper, FrameGhosts ghosts}),
-    _Stood
-  >
-  _stood = {};
+  final _Readings _stood = _Readings();
+
+  /// How many keys the frames read hold ([_Readings]) — a test's word that
+  /// equal keys are one, and that none outlives the readings under it.
+  @visibleForTesting
+  int get keysRead => _stood.keyCount;
 
   /// The [treeStamp] [_stood] was read under.
   Object? _stoodUnder;
@@ -475,64 +712,110 @@ class FramePictures implements PlaybackPictures {
   /// filled (profile, 11-19, baking-ahead-allocates-the-ui-isolate-into-gc):
   /// the trees stacked 34–36 ms and the keys signed and compared 40–55 ms
   /// of the UI thread's 505–567, and the GC they fed 221–227 ms of it.
-  _Stood _standing(DemandedPicture picture) {
-    final stamp = treeStamp?.call();
-    if (stamp == null) {
-      return _stoodNow(picture);
+  /// ↩️That one stacking is held for the making alone now
+  /// ([_treeInTheMaking]) — from the first step of it that draws the frame
+  /// to its end, and laid under the key kept ([_keyOfTheMaking]) — and the
+  /// reading keeps no tree ([_Stood]): kept with every frame's reading, the
+  /// trees of every frame the walk signs stood in the heap (12-03, 관제
+  /// 14:0x 「만들기 동안만 쥔다」, card
+  /// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
+  _Stood _standing(DemandedPicture picture) =>
+      _standingUnder(picture, _readUnder());
+
+  /// [_standing] with the cels read under [cels] ([_readUnder]) — none
+  /// where [treeStamp] says nothing, and nothing is kept.
+  _Stood _standingUnder(DemandedPicture picture, _CelsStamp? cels) {
+    if (cels == null) {
+      return _stoodNow(picture, _celsNow());
     }
     // A run that cannot say whether it stands ([FxPluginRun.standsAsBound])
     // is kept too, and stacked anew at the next asking all the same.
-    return _keptStanding(picture, stamp) ??
-        (_stood[_askOf(picture)] = _stoodNow(picture));
+    return _keptStanding(picture, cels) ??
+        _stood.keep(picture, _stoodNow(picture, cels));
   }
 
-  /// What [picture] is kept under in [_stood].
-  static ({CutId cut, int frame, bool paper, FrameGhosts ghosts}) _askOf(
-    DemandedPicture picture,
-  ) => (
-    cut: picture.cut.id,
-    frame: picture.frameIndex,
-    paper: picture.paintPaper,
-    ghosts: picture.ghosts,
-  );
-
-  /// [picture]'s reading kept under [stamp] where it stands ([_standing]) —
-  /// null where none is kept, or what it read moved. [from] asks for the
-  /// reading of that tree alone: null where the one kept was stacked
-  /// otherwise.
-  _Stood? _keptStanding(
-    DemandedPicture picture,
-    Object stamp, {
-    List<CompositeNode<CanvasStackRow>>? from,
-  }) {
+  /// What the frames are read under now: the readings kept, let go of
+  /// where what the trees read moved ([treeStamp]), and what their cels
+  /// are read under ([_celsNow]) — null where no stamp is said.
+  ///
+  /// 🚨ONCE A WALK ([_walk]): nothing a reading reads moves while one runs
+  /// — a cel is found drawing nothing, or not to read, as it is made or
+  /// read in — so each of its steps reads its frames under what this
+  /// answered as it began; and the walks of one stretch read them once
+  /// ([walkingOnce]).
+  _CelsStamp? _readUnder() {
+    final stamp = treeStamp?.call();
+    if (stamp == null) {
+      return null;
+    }
     if (_stoodUnder != stamp) {
       _stood.clear();
+      _treesInTheMaking.clear();
       _stoodUnder = stamp;
     }
-    final ask = _askOf(picture);
-    final kept = _stood[ask];
+    return _celsNow();
+  }
+
+  /// The tree each frame in the making is made of, with the reading it was
+  /// stacked under — told by the cels it read, read once a reading
+  /// ([_CelsAsRead]).
+  ///
+  /// ⛔Not by its key: equal keys read are one object ([_Readings]), so a
+  /// frame read anew under a key equal to the one before holds that very
+  /// key.
+  final _ByPicture<
+    ({_CelsAsRead read, List<CompositeNode<CanvasStackRow>> nodes})
+  >
+  _treesInTheMaking = _ByPicture();
+
+  /// [picture]'s tree for its making — weighed ([bytesToMake]), drawn and
+  /// keyed ([make]) — stacked once under the reading its key stands on
+  /// ([_standing]), and held till its making ends or the walk rests
+  /// ([rest]): a reading read anew since is stacked anew.
+  List<CompositeNode<CanvasStackRow>> _treeInTheMaking(
+    DemandedPicture picture,
+  ) {
+    final read = _standing(picture).cels;
+    if (_treesInTheMaking[picture] case (read: final held, :final nodes)
+        when identical(held, read)) {
+      return nodes;
+    }
+    final nodes = stackOf(picture);
+    _treesInTheMaking[picture] = (read: read, nodes: nodes);
+    return nodes;
+  }
+
+  /// How many frames' trees are held for their making
+  /// ([_treeInTheMaking]) — a test's word that a making let its go.
+  @visibleForTesting
+  int get treesInTheMaking => _treesInTheMaking.length;
+
+  /// [picture]'s reading kept where it stands with its cels read under
+  /// [cels] ([_readUnder]) — null where none is kept, or what it read
+  /// moved.
+  _Stood? _keptStanding(DemandedPicture picture, _CelsStamp cels) {
+    final kept = _stood[picture];
     if (kept == null ||
-        (from != null && !identical(kept.nodes, from)) ||
         !identical(kept.cut, picture.cut) ||
+        kept.stoodIn != _standsIn(picture) ||
         kept.page != pageOf(picture) ||
         !kept.runs.every((run) => run.standsAsBound)) {
       return null;
     }
-    final cels = _celsNow();
     if (kept.celsRead != cels && !_celsStand(kept)) {
       return null;
     }
     assert(!debugCheckFrameStanding || _standsAsRead(kept, picture));
     if (kept.celsRead != cels) {
-      _stood[ask] = (
+      _stood.keep(picture, (
         cut: kept.cut,
+        stoodIn: kept.stoodIn,
         page: kept.page,
-        nodes: kept.nodes,
         key: kept.key,
         cels: kept.cels,
         runs: kept.runs,
         celsRead: cels,
-      );
+      ));
     }
     return kept;
   }
@@ -545,7 +828,8 @@ class FramePictures implements PlaybackPictures {
   bool _celsStand(_Stood kept) {
     _celsReadAgain += 1;
     return kept.cels.every(
-      (at) => at.revision == _revisionOf(at.cel) && at.drawn == _drawn(at.cel),
+      (cel, {required revision, required drawn}) =>
+          revision == _revisionOf(cel) && drawn == _drawn(cel),
     );
   }
 
@@ -559,7 +843,7 @@ class FramePictures implements PlaybackPictures {
   /// and [_drawn] read moves one of these.
   _CelsStamp _celsNow() {
     final cels = layerImages.frameStore;
-    return (
+    return _CelsStamp(
       cels.revisionsMoved,
       cels.celContentRevision.value,
       layerImages.unreadable.revision.value,
@@ -575,8 +859,7 @@ class FramePictures implements PlaybackPictures {
   /// two askings 168 and 55 of the bar's 966 sampled ms (card
   /// an-eye-toggle-holds-the-ui-thread, 11-18, S5_BA cut 352 · 68 rows, 40
   /// eye toggles).
-  _Stood _stoodNow(DemandedPicture picture) {
-    final celsRead = _celsNow();
+  _Stood _stoodNow(DemandedPicture picture, _CelsStamp celsRead) {
     final nodes = stackOf(picture);
     final page = pageOf(picture);
     final cels = [for (final cel in stackedCelsOf(nodes)) celNow(cel)];
@@ -587,15 +870,15 @@ class FramePictures implements PlaybackPictures {
     }
     return (
       cut: picture.cut,
+      stoodIn: _standsIn(picture),
       page: page,
-      nodes: nodes,
       key: _keyOfStackRead(
         nodes,
         picture,
         page: page,
         readAs: (cel) => read[cel],
       ),
-      cels: cels,
+      cels: _CelsAsRead(cels),
       runs: pluginRunsOf(nodes),
       celsRead: celsRead,
     );
@@ -605,7 +888,7 @@ class FramePictures implements PlaybackPictures {
   /// that no input of the tree moved past [treeStamp]
   /// ([debugCheckFrameStanding]).
   bool _standsAsRead(_Stood kept, DemandedPicture picture) {
-    final now = _stoodNow(picture);
+    final now = _stoodNow(picture, _celsNow());
     if (now.key != kept.key) {
       throw StateError(
         'frame ${picture.frameIndex} of ${picture.cut.id} was kept under '
@@ -669,9 +952,7 @@ class FramePictures implements PlaybackPictures {
   /// and the picture given back would take a key another holds (F-473).
   bool _isThere(FramePictureKey key) =>
       store.holds(key) ||
-      store.holdsWhere(
-        (held) => held.standingFor != null && held.ofTheFrame == key,
-      ) ||
+      store.holdsOneStandingOn(key) ||
       drawsOnlyItsPage(key);
 
   @override
@@ -690,7 +971,7 @@ class FramePictures implements PlaybackPictures {
     final stood = _standing(picture);
     return (
       state: _stateAt(stood.key),
-      cannotRead: stood.cels.any((at) => layerImages.unreadable.has(at.cel)),
+      cannotRead: stood.cels.any(layerImages.unreadable.has),
     );
   }
 
@@ -747,15 +1028,18 @@ class FramePictures implements PlaybackPictures {
   /// ([EngineChainHolds]) — holding one is running it.
   @override
   Future<int> bytesToMake(DemandedPicture picture) async {
-    final nodes = _standing(picture).nodes;
     final canvasSize = pageOf(picture).canvasSize;
-    final inHand = stackedCelsOf(
-      _drawnOf(nodes),
-    ).every((cel) => _aheadLooks.holds(cel, canvasSize: canvasSize));
+    final inHand = _standing(
+      picture,
+    ).cels.drawn.every((cel) => _aheadLooks.holds(cel, canvasSize: canvasSize));
     if (!inHand) {
       return EngineStackScreen.bytesOver(canvasSize.canvasRect);
     }
-    final frame = drawingNow(nodes, picture, looks: _aheadLooks).frame;
+    final frame = drawingNow(
+      _treeInTheMaking(picture),
+      picture,
+      looks: _aheadLooks,
+    ).frame;
     final tools = appEngineFrameToolsOpen;
     if (tools != null) {
       try {
@@ -795,10 +1079,9 @@ class FramePictures implements PlaybackPictures {
     final ahead = LooksAhead();
     _inTheMaking.add(ahead);
     try {
-      await readInStack(
-        _standing(picture).nodes,
-        picture,
-        looks: _aheadLooks,
+      await _aheadLooks.ahead(
+        _standing(picture).cels.drawn,
+        canvasSize: pageOf(picture).canvasSize,
         into: ahead,
       );
     } finally {
@@ -806,10 +1089,14 @@ class FramePictures implements PlaybackPictures {
     }
   }
 
-  /// The walk rests: what it read for a picture it then did not make, and
-  /// the last frames' cels, are let go.
+  /// The walk rests: what it read for a picture it then did not make, the
+  /// last frames' cels, and the trees of frames it weighed and did not make
+  /// ([_treeInTheMaking]), are let go.
   @override
-  void rest() => _aheadLooks.letGo();
+  void rest() {
+    _aheadLooks.letGo();
+    _treesInTheMaking.clear();
+  }
 
   /// 🚨WHAT THE FRAMES MADE AHEAD HOLD STANDS IN THE HOT CELS' ROOM (저장
   /// 2026-11-15 20:12, reading this law's first cut: 「묶음이 프레임 수이고
@@ -882,14 +1169,19 @@ class FramePictures implements PlaybackPictures {
     DemandedPicture picture, {
     required bool Function() shouldAbort,
     bool Function() due = notDue,
-  }) => _make(
-    () => _standing(picture).nodes,
-    picture,
-    shouldAbort: shouldAbort,
-    due: due,
-    shownNow: false,
-    looks: _aheadLooks,
-  ).whenComplete(_aheadLooks.nextFrame);
+  }) =>
+      _make(
+        () => _treeInTheMaking(picture),
+        picture,
+        keyedBy: (nodes) => _keyOfTheMaking(nodes, picture),
+        shouldAbort: shouldAbort,
+        due: due,
+        shownNow: false,
+        looks: _aheadLooks,
+      ).whenComplete(() {
+        _treesInTheMaking.remove(picture);
+        _aheadLooks.nextFrame();
+      });
 
   /// Makes the frame a screen stands on — stacked as that screen stacks it
   /// ([nodes]: a drag in flight, the row a pen is on) — at once, at the
@@ -921,7 +1213,9 @@ class FramePictures implements PlaybackPictures {
   /// 그림에서 잘라 쓴다」 · 「최대한 하나로 통합」): the frame [nodes] stack for
   /// [picture], under its key ([keyOfStack]) — the canvas's and the warmer's
   /// own wherever they stack the frame alike — and made in the store's line
-  /// as one made ahead is ([make]) where none is there. Null where there is
+  /// as one made ahead is ([make]) where none is there, or at its front
+  /// where [shownNow] says it is on screen now ([makeShown]: a big row's
+  /// picture of its cel, `PanelPictures.cel`). Null where there is
   /// none to cut from: the frame draws its page alone ([drawsOnlyItsPage]),
   /// a canvas holds it as its own over what no cel stores ([_isThere] — a
   /// panel is of what the cels store), or the making was given up.
@@ -947,6 +1241,7 @@ class FramePictures implements PlaybackPictures {
     required bool Function() shouldAbort,
     FramePage? page,
     CelLooks? looks,
+    bool shownNow = false,
   }) async {
     var key = keyOfStack(nodes, picture, page: page);
     if (!store.holds(key)) {
@@ -956,7 +1251,7 @@ class FramePictures implements PlaybackPictures {
             picture,
             shouldAbort: shouldAbort,
             due: notDue,
-            shownNow: false,
+            shownNow: shownNow,
             page: page,
             looks: looks,
           )) {
@@ -1002,12 +1297,16 @@ class FramePictures implements PlaybackPictures {
   /// On [picture]'s page, or [page] ([keyOfStack]); its cels read as
   /// [looks] says ([drawingNow]) — ahead of the drawing ([readInStack]),
   /// and weighed while the frame is in the making ([celsLookedAtAhead]).
+  /// Laid under the key [keyedBy] gives the tree once drawn — where none,
+  /// that tree signed as a screen's is ([keyOfStack]).
   Future<bool> _make(
     List<CompositeNode<CanvasStackRow>> Function() nodesOf,
     DemandedPicture picture, {
     required bool Function() shouldAbort,
     required bool Function() due,
     required bool shownNow,
+    FramePictureKey Function(List<CompositeNode<CanvasStackRow>> nodes)?
+    keyedBy,
     Object? canvas,
     FramePage? page,
     CelLooks? looks,
@@ -1034,6 +1333,7 @@ class FramePictures implements PlaybackPictures {
         shouldAbort: shouldAbort,
         due: due,
         shownNow: shownNow,
+        keyedBy: keyedBy,
         canvas: canvas,
         page: page,
         looks: looks,
@@ -1052,6 +1352,10 @@ class FramePictures implements PlaybackPictures {
     required bool Function() shouldAbort,
     required bool Function() due,
     required bool shownNow,
+    required FramePictureKey Function(
+      List<CompositeNode<CanvasStackRow>> nodes,
+    )?
+    keyedBy,
     required FramePage? page,
     required CelLooks? looks,
     required LooksAhead? ahead,
@@ -1072,7 +1376,7 @@ class FramePictures implements PlaybackPictures {
       ahead: ahead,
     );
     // Asked once the drawing is: a cel it was made without is noted now.
-    final key = keyOfStack(nodes, picture, page: page);
+    final key = keyedBy?.call(nodes) ?? keyOfStack(nodes, picture, page: page);
     final ghosts = film != null && store.holds(film)
         ? made.frame.whereTheGhostsShow
         : null;
@@ -1301,37 +1605,79 @@ class FramePictures implements PlaybackPictures {
     required int toComeWeighs,
     int madeFrom = 0,
   }) {
-    Map<FramePictureKey, int>? soonest;
+    int? Function(FramePictureKey key)? soonest;
     return (key) {
       if (demand == null) {
         return null;
       }
-      soonest ??= _walk(
-        demand,
-        room: room,
-        weighs: (key, step) => _toCome(
-          key,
-          step,
-          weighs: toComeWeighs,
-          madeFrom: madeFrom,
+      soonest ??= _wantedWithin(
+        _walk(
+          demand,
+          room: room,
+          weighs: _weighsToCome(toComeWeighs, madeFrom: madeFrom),
         ),
-      ).steps;
-      return soonest![key];
+      );
+      return soonest!(key);
     };
   }
+
+  /// Whether a step of [demand] wants [key]'s picture within the window
+  /// [room] holds — [wantedAt] of the one picture, the same walk ended at
+  /// the first step that shows it ([_walk]'s `until`).
+  ///
+  /// 🔬Walked whole for each picture a shot let go (`PlaybackCacheBudget
+  /// .letGoUnwanted`): over the Surface's 1500-cut test file, whose cuts
+  /// draw the same pictures, the room held every step to the film's end —
+  /// 10 s of the conte playback walked it 44 times for the panels' shots,
+  /// 445,000 steps with the walk's own 5, ~9,000 a shot for a picture the
+  /// next few steps want (2026-12-03, card conte-view-playback-costs-
+  /// three-times-the-cpu-on-a-1500-cut-file).
+  ///
+  /// [toCome] is what a picture still to come weighs from the step the walk
+  /// makes them from ([wantedAt]'s `toComeWeighs` and `madeFrom`).
+  bool wantedWithin(
+    FramePictureKey key,
+    FrameDemand demand, {
+    required int room,
+    required ({int bytes, int from}) toCome,
+  }) =>
+      _wantedWithin(
+        _walk(
+          demand,
+          room: room,
+          weighs: _weighsToCome(toCome.bytes, madeFrom: toCome.from),
+          until: key,
+        ),
+      )(key) !=
+      null;
+
+  /// What a picture still to come takes of a room ([_toCome]) as [wantedAt]
+  /// and [wantedWithin] weigh it.
+  int Function(FramePictureKey key, int step) _weighsToCome(
+    int weighs, {
+    required int madeFrom,
+  }) =>
+      (key, step) => _toCome(key, step, weighs: weighs, madeFrom: madeFrom);
 
   /// THE WINDOW [room] HOLDS of [demand]: its steps from the playhead on, in
   /// its one order, as far as their pictures fit — each picture once, a
   /// held one by what it keeps, one still to come by [toComeWeighs] (none
   /// before [madeFrom], where the walk starts: those it never makes), one a
   /// screen holds by nothing, its bytes off the room as the line counts
-  /// them. Answers the soonest step of each picture in it and the last step
-  /// that fits — or null where every step fits: the whole demand is in the
-  /// room, and nothing is past it.
+  /// them. Answers the soonest step each picture in it is wanted at — none
+  /// for one past it — and the last step that fits; or null where every
+  /// step fits: the whole demand is in the room, and nothing is past it.
   ///
   /// ⛔Walked only as far as the room: a film that plays is every frame of
   /// it, and the window is what a line holds.
-  ({Map<FramePictureKey, int> steps, int last})? windowOf(
+  ///
+  /// The tiles no picture weighs come off the room as they are
+  /// ([EngineFramePictureStore.unownedBytes]). ↩️They were the line's count
+  /// less what the pictures made, two sums over every picture held — 🔬
+  /// such sums were 2.5% of the UI isolate's samples while the conte played
+  /// the Surface's 1500-cut test file (2026-12-04, card
+  /// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
+  ({int? Function(FramePictureKey key) wantedAt, int last})? windowOf(
     FrameDemand demand, {
     required int room,
     required int toComeWeighs,
@@ -1339,15 +1685,14 @@ class FramePictures implements PlaybackPictures {
   }) {
     final window = _walk(
       demand,
-      room:
-          room - store.pinnedBytes - (store.estimatedBytes - store.madeBytes),
+      room: room - store.pinnedBytes - store.unownedBytes,
       weighs: (key, step) => store.isPinned(key)
           ? 0
           : store.bytesOf(key) ??
                 _toCome(key, step, weighs: toComeWeighs, madeFrom: madeFrom),
     );
     return switch (window.last) {
-      final last? => (steps: window.steps, last: last),
+      final last? => (wantedAt: _wantedWithin(window), last: last),
       null => null,
     };
   }
@@ -1366,33 +1711,161 @@ class FramePictures implements PlaybackPictures {
 
   /// THE ONE WALK of a demand within a room: its steps from the playhead
   /// on, in its one order, each picture once, as far as what [weighs] says
-  /// they take fits [room]. Answers the soonest step of each picture walked
-  /// and the last step that fit — null where every step did.
-  ({Map<FramePictureKey, int> steps, int? last}) _walk(
+  /// they take fits [room]. Answers what it walked by ([_FirstShown]) and
+  /// the last step that fit — null where every step did ([_wantedWithin]).
+  /// Asked [until] a picture, it ends at the step that shows it, that step
+  /// its last.
+  ///
+  /// Walked by the steps that show a picture first: a step whose pictures
+  /// were all shown before takes nothing of the room.
+  ({_FirstShown shown, int? last}) _walk(
     FrameDemand demand, {
     required int room,
     required int Function(FramePictureKey key, int step) weighs,
+    FramePictureKey? until,
   }) {
+    final shown = _firstShownOf(demand);
     var left = room;
-    final steps = <FramePictureKey, int>{};
-    for (var step = 0; step < demand.length; step += 1) {
-      final keys = {
-        for (final picture
-            in demand.picturesAt(step) ?? const <DemandedPicture>[])
-          keyOf(picture),
-      }.where((key) => !steps.containsKey(key)).toList();
+    for (var at = 0; shown.reaches(at); at += 1) {
+      final step = shown.stepAt(at);
+      final keys = shown.keysAt(at);
       var taken = 0;
       for (final key in keys) {
         taken += weighs(key, step);
       }
       if (taken > left) {
-        return (steps: steps, last: step - 1);
+        return (shown: shown, last: step - 1);
       }
       left -= taken;
-      for (final key in keys) {
-        steps[key] = step;
+      if (until != null && keys.contains(until)) {
+        return (shown: shown, last: step);
       }
     }
-    return (steps: steps, last: null);
+    return (shown: shown, last: null);
   }
+
+  /// The soonest step each picture is wanted at within [walked] — none for
+  /// one past where it ended, though what it walked by was read further
+  /// for a walk after it ([walkingOnce]).
+  ///
+  /// 🔬↩️Each walk gathered the steps it walked in a map of its own — some
+  /// 1,800 pictures each, two walks of each picture made, while the conte
+  /// played the Surface's 1500-cut test file — besides the one what it
+  /// walked by keeps (2026-12-04, card conte-view-playback-costs-three-
+  /// times-the-cpu-on-a-1500-cut-file).
+  static int? Function(FramePictureKey key) _wantedWithin(
+    ({_FirstShown shown, int? last}) walked,
+  ) {
+    final (:shown, :last) = walked;
+    return (key) => switch (shown.stepOf(key)) {
+      final step? when last == null || step <= last => step,
+      _ => null,
+    };
+  }
+
+  /// Runs [walks] with every walk of one demand asked inside it reading
+  /// each frame once ([_FirstShown]): what a reading reads moves for none
+  /// of them, as it moves for no step of one walk ([_readUnder]).
+  ///
+  /// 🔬The window let go past and the room made for the picture the walk
+  /// makes next were two walks of each picture made, one after the other
+  /// (`PlaybackPrerenderScheduler`): 161 and 161 in 5 s while the conte
+  /// played the Surface's 1500-cut test file, each reading some 8,700
+  /// steps for some 1,800 pictures shown first (2026-12-04, card
+  /// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
+  @override
+  T walkingOnce<T>(T Function() walks) {
+    if (_walkingOnce) {
+      return walks();
+    }
+    _walkingOnce = true;
+    try {
+      return walks();
+    } finally {
+      _walkingOnce = false;
+      _shownOnce = null;
+    }
+  }
+
+  bool _walkingOnce = false;
+
+  /// What the walks of [walkingOnce] read, held while it runs.
+  _FirstShown? _shownOnce;
+
+  /// [demand]'s steps that show a picture first, read under the readings
+  /// as they stand ([_readUnder]) — the one [walkingOnce] holds, where it
+  /// runs and holds [demand]'s.
+  _FirstShown _firstShownOf(FrameDemand demand) {
+    if (_shownOnce case final held? when identical(held.demand, demand)) {
+      return held;
+    }
+    final cels = _readUnder();
+    final shown = _FirstShown(
+      demand,
+      (picture) => _standingUnder(picture, cels).key,
+    );
+    if (_walkingOnce) {
+      _shownOnce = shown;
+    }
+    return shown;
+  }
+}
+
+/// The steps of [demand] that show a picture first from the playhead on —
+/// each with the pictures it shows first, by their keys ([keyOf]) — read as
+/// far as a walk has asked ([reaches]).
+///
+/// 🔬A step is a few pictures — one a track that shows one —, each picture
+/// looked for among those shown before in one map, by the step that showed
+/// it first. ↩️A walk looked for each among the steps it had walked and
+/// the step's own in a list, and before that gathered them in a set,
+/// filtered and listed anew at every step (2026-12-04, card
+/// conte-view-playback-costs-three-times-the-cpu-
+/// on-a-1500-cut-file).
+final class _FirstShown {
+  _FirstShown(this.demand, this.keyOf) : _length = demand.length;
+
+  final FrameDemand demand;
+  final FramePictureKey Function(DemandedPicture picture) keyOf;
+  final int _length;
+  final _firstStep = <FramePictureKey, int>{};
+  final _steps = <int>[];
+  final _keys = <List<FramePictureKey>>[];
+  var _read = 0;
+
+  /// Whether there is an [at]th step that shows a picture first — reading
+  /// on as far as it.
+  bool reaches(int at) {
+    while (_steps.length <= at) {
+      if (_read >= _length) {
+        return false;
+      }
+      final step = _read;
+      _read += 1;
+      List<FramePictureKey>? first;
+      for (final picture
+          in demand.picturesAt(step) ?? const <DemandedPicture>[]) {
+        final key = keyOf(picture);
+        if (!_firstStep.containsKey(key)) {
+          _firstStep[key] = step;
+          (first ??= []).add(key);
+        }
+      }
+      if (first != null) {
+        _steps.add(step);
+        _keys.add(first);
+      }
+    }
+    return true;
+  }
+
+  /// The step of the [at]th that shows a picture first ([reaches]).
+  int stepAt(int at) => _steps[at];
+
+  /// The pictures the [at]th step shows first ([reaches]).
+  List<FramePictureKey> keysAt(int at) => _keys[at];
+
+  /// The step that shows [key]'s picture first, as far as read — none
+  /// where no step read shows it.
+  int? stepOf(FramePictureKey key) => _firstStep[key];
 }

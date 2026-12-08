@@ -1,7 +1,13 @@
 import 'brush_frame_key.dart';
 import 'conte/conte_ink_keys.dart';
 import 'cut_id.dart';
+import 'envelope/cut_envelope_ink_keys.dart';
+import 'frame.dart';
+import 'frame_id.dart';
+import 'layer.dart';
+import 'layer_id.dart';
 import 'project.dart';
+import 'timesheet_ink_keys.dart';
 import 'viewer_ink_keys.dart';
 
 /// Whether a cel's owner is still in [Project] — each set gathered once, on
@@ -10,31 +16,48 @@ import 'viewer_ink_keys.dart';
 /// anything in the project still show this picture」, for a drawing and for
 /// every sheet's ink alike.
 ///
-/// A drawing belongs to its cut: a cut that leaves takes its pictures, and
-/// a linked cut's survive it — the canonical's cels re-key onto the member
-/// that takes over (`linksWithoutCuts`). A conte entry belongs to its
-/// storyboard block ("ink dies with the block" — the block its
-/// `ExposureMemo.inkId` names, in its cut); one that names no block — the
-/// paper plane an older file kept, gone since the ink is the cells' alone
-/// (H44) — holds nothing. An envelope's and a timesheet's belong to the cut
-/// the sheet describes — which box or band a stroke sits in is never
-/// pruned: swapping the envelope's form back has to bring the writing back
-/// with it. A viewer's belongs to the carry of the file it is written on
-/// (I-114): a file the pool no longer carries takes it along.
+/// A drawing belongs to the row its key names, in its cut — the cut's own
+/// rows and its track's S and transition rows — and is held while that row
+/// lists it among its pictures ([Layer.frames]): a cut that leaves takes
+/// its rows' pictures, a row that leaves takes its own, and a picture the
+/// row lets go of (its last block deleted, F-136) goes. A linked row's
+/// pictures are kept under its group's first member, which lists every one
+/// of them (`canonicalOf`), and a linked cut's survive it — the canonical's
+/// cels re-key onto the member that takes over (`linksWithoutCuts`). A
+/// picture a row lists and no block shows is the row's still.
+///
+/// A conte entry belongs to its storyboard block ("ink dies with the block"
+/// — the block its `ExposureMemo.inkId` names, in its cut); one that names
+/// no block — the paper plane an older file kept, gone since the ink is the
+/// cells' alone (H44) — holds nothing. An envelope's and a timesheet's
+/// belong to the cut the sheet describes — which box or band a stroke sits
+/// in is never pruned: swapping the envelope's form back has to bring the
+/// writing back with it. A viewer's belongs to the carry of the file it is
+/// written on (I-114): a file the pool no longer carries takes it along.
 ///
 /// 🗣️The drawings joined the ink here with keep-every-save-light-and-
 /// every-file-small-Q1 (유저 2026-12-03, 「열 때 걷고, 세션 중 저장도 안
 /// 쓴다」): a deleted cut's pictures, and a duplicate's undone, had stayed in
 /// the file for good — 175 MB for one duplicate, delete and two undos at
 /// 352 cuts. ↩️Till then only a sheet's ink was pruned (R5, 07-29).
+/// 🗣️And the rows and their pictures with -Q3 (유저 2026-12-03, 「행 · 그림도
+/// 같은 법으로」 — 「첨언하자면 지우고 저장한건 사라져야 정상임. 살릴 이유가
+/// 없음. 그러니 선택한대로만 하면됨」): 🔬in a 4-cut copy of a 352-cut
+/// project, pictures no row listed any more, and those of rows gone from
+/// their cut, were 137 MiB of its 375 MB. ↩️A drawing was held by its cut
+/// alone (-Q1).
 class CelOwners {
   CelOwners(this._project);
 
   final Project _project;
-  late final Set<CutId> _cuts = {
+
+  /// Each cut's rows: its own, then its track's S and transition rows.
+  late final Map<CutId, List<Layer>> _rowsOfCut = {
     for (final track in _project.tracksOfEveryTimeline)
-      for (final cut in track.cuts) cut.id,
+      for (final cut in track.cuts)
+        cut.id: [...cut.layers, ...track.seLayers, track.transitionLayer],
   };
+  final Map<(CutId, LayerId), Set<FrameId>> _listed = {};
   late final Set<(CutId, String)> _blocks = writtenConteBlocks(_project);
   late final Set<String> _carries = {
     for (final asset in _project.mediaAssets) ?asset.carriedAs?.token,
@@ -48,6 +71,18 @@ class CelOwners {
     if (isViewerInkKey(key)) {
       return _carries.contains(viewerInkCarryOf(key));
     }
-    return _cuts.contains(key.cutId);
+    if (isEnvelopeInkKey(key) || isTimesheetInkKey(key)) {
+      return _rowsOfCut.containsKey(key.cutId);
+    }
+    return _picturesListedAt(key.cutId, key.layerId).contains(key.frameId);
   }
+
+  /// The pictures the row [layerId] of [cutId] lists — none where the cut
+  /// or the row is gone.
+  Set<FrameId> _picturesListedAt(CutId cutId, LayerId layerId) =>
+      _listed[(cutId, layerId)] ??= {
+        for (final Frame(:id)
+            in _rowsOfCut[cutId]?.byId(layerId)?.frames ?? const <Frame>[])
+          id,
+      };
 }

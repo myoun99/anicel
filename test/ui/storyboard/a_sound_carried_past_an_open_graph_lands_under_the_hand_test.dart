@@ -51,7 +51,6 @@ Layer _sound(LayerId id, int at) => Layer(
       id: FrameId('${id.value}-f'),
       duration: 2,
       name: id.value,
-      strokes: const [],
     ),
   ],
   timeline: {

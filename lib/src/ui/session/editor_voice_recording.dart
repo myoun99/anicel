@@ -13,7 +13,6 @@ import '../../models/layer_id.dart';
 import '../../models/media_asset.dart';
 import '../../models/audio_pcm_scale.dart' show int16PcmOf;
 import '../../models/project_frame_rate.dart';
-import '../../models/timeline_frame_range.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/track_frame_range.dart';
 import '../playback/audio_device_transport.dart';
@@ -73,7 +72,6 @@ class EditorVoiceRecording {
     required CutCommandCoordinator Function() cutCommandCoordinator,
     required AppStrings Function() uiStrings,
     required ProjectFrameRate Function() projectFrameRate,
-    required int Function() activeCutMediaStartFrame,
     required int Function() editingGlobalFrame,
     required int? Function() gapParkedGlobalFrame,
     required TimelineRowAddress Function() standingRow,
@@ -83,10 +81,7 @@ class EditorVoiceRecording {
     required List<MediaAsset> Function() mediaAssets,
     required void Function(String, Uint8List) rememberMediaFingerprint,
     required MediaStagingStore staging,
-    required ValueNotifier<TimelineFrameRangeSelection?> Function()
-    frameRangeSelection,
-    required ValueNotifier<TrackFrameRangeSelection?> Function()
-    trackFrameRangeSelection,
+    required SelectionOnTrack? Function() selected,
     required void Function() notify,
   }) : _playback = playback,
        _audioDeviceTransport = audioDeviceTransport,
@@ -97,7 +92,6 @@ class EditorVoiceRecording {
        _cutCommandCoordinatorRef = cutCommandCoordinator,
        _uiStrings = uiStrings,
        _projectFrameRate = projectFrameRate,
-       _activeCutMediaStartFrame = activeCutMediaStartFrame,
        _editingGlobalFrame = editingGlobalFrame,
        _gapParkedGlobalFrame = gapParkedGlobalFrame,
        _standingRow = standingRow,
@@ -106,8 +100,7 @@ class EditorVoiceRecording {
        _mintFrameIdRef = mintFrameId,
        _mediaAssets = mediaAssets,
        _rememberMediaFingerprint = rememberMediaFingerprint,
-       _frameRangeSelection = frameRangeSelection,
-       _trackFrameRangeSelection = trackFrameRangeSelection,
+       _selected = selected,
        _notify = notify;
 
   // --- The session, seen from here -----------------------------------------
@@ -146,12 +139,6 @@ class EditorVoiceRecording {
 
   final ProjectFrameRate Function() _projectFrameRate;
   ProjectFrameRate get projectFrameRate => _projectFrameRate();
-
-  final int Function() _activeCutMediaStartFrame;
-
-  /// The track frame the open cut's own frame 0 shows — the session's lens
-  /// (`ProjectAccess.activeCutMediaStartFrame`).
-  int get activeCutMediaStartFrame => _activeCutMediaStartFrame();
 
   final int Function() _editingGlobalFrame;
   int get editingGlobalFrame => _editingGlobalFrame();
@@ -199,13 +186,8 @@ class EditorVoiceRecording {
   void rememberMediaFingerprint(String poolPath, Uint8List bytes) =>
       _rememberMediaFingerprint(poolPath, bytes);
 
-  final ValueNotifier<TimelineFrameRangeSelection?> Function()
-  _frameRangeSelection;
-  ValueNotifier<TimelineFrameRangeSelection?> get frameRangeSelection =>
-      _frameRangeSelection();
-
-  final ValueNotifier<TrackFrameRangeSelection?> Function()
-  _trackFrameRangeSelection;
+  /// Where on the track the live selection lies (`RangeSelections.onTrack`).
+  final SelectionOnTrack? Function() _selected;
 
   // 🪦**`_projectFilePath` STOOD HERE** and its one reader was
   // `releaseShelfTakesToProject`, which asked「has this project got a file
@@ -849,8 +831,9 @@ class EditorVoiceRecording {
     // Only once the microphone is open: a device that refused leaves no
     // empty lane behind.
     final laneId = _laneUnderfoot() ?? _openSeLane();
-    final rollStart = _voiceRollStartFrame();
-    final punch = _voicePunchWindow(laneId, rollStart: rollStart);
+    final range = _rangeOnLane(laneId);
+    final rollStart = _voiceRollStartFrame(range);
+    final punch = _voicePunchWindow(range, rollStart: rollStart);
 
     _voiceRecorder = opened.recorder;
     _voiceRecordLaneId = laneId;
@@ -960,49 +943,64 @@ class EditorVoiceRecording {
     );
   }
 
-  /// Where the roll starts, on the track-global axis: the playing (or
-  /// paused) position when the transport is active, otherwise the
-  /// editing playhead — gap parking included (a gap is a place on the
-  /// track; the lane is cut-independent).
-  int _voiceRollStartFrame() => playback.isActive
-      ? (_playbackTrackGlobalFrame() ??
-            (gapParkedGlobalFrame ?? editingGlobalFrame))
-      : (gapParkedGlobalFrame ?? editingGlobalFrame);
-
-  /// The punch window: a range selection on the armed lane, on the track
-  /// axis. Without one the take simply anchors at the roll.
-  ({int anchor, int? end}) _voicePunchWindow(
-    LayerId laneId, {
-    required int rollStart,
-  }) {
-    final span = _rangeOnLane(laneId);
-    if (span == null || rollStart >= span.end) {
-      return (anchor: rollStart, end: null);
+  /// Where the roll starts, on the track-global axis: the playing position
+  /// when the transport is active; else, with a [range] to punch into, its
+  /// run-up ahead of it ([_beatsBeforeThePunch] seconds — from the track's
+  /// head where it starts sooner); else the editing playhead — gap parking
+  /// included (a gap is a place on the track; the lane is
+  /// cut-independent).
+  ///
+  /// 🗣️scrub-lets-the-frame-selection-go ③ (유저 2026-12-01 「펀치녹음은
+  /// 제안한대로 좋고」): a range on the lane rolls from its run-up wherever
+  /// the playhead stands. ↩️The roll started at the playhead, and a punch
+  /// had its beeps only where the playhead had been stood ahead of the
+  /// range — which a scrub was the one way to do, and a scrub now lets the
+  /// range go.
+  int _voiceRollStartFrame(({int start, int end})? range) {
+    if (playback.isActive) {
+      return _playbackTrackGlobalFrame() ??
+          (gapParkedGlobalFrame ?? editingGlobalFrame);
     }
-    return (anchor: math.max(rollStart, span.start), end: span.end);
+    if (range != null) {
+      final runUp =
+          _beatsBeforeThePunch *
+          projectFrameRate.framesCoveringExactSeconds(1, 1);
+      return math.max(0, range.start - runUp);
+    }
+    return gapParkedGlobalFrame ?? editingGlobalFrame;
   }
 
-  /// The range selected on [laneId], from whichever panel made it.
-  ///
-  /// #16's law (유저: 「스토리보드패널에서 S행의 프레임생성이 안됨」): THE
-  /// TRACK RANGE SPEAKS FIRST. The storyboard's S-row drag writes it (on the
-  /// track axis already) and clears the cut-local one, so a punch that read
-  /// the timeline's cells alone ignored every range made on the storyboard —
-  /// which F-178 made reachable, by letting a take start from an S row there.
-  ({int start, int end})? _rangeOnLane(LayerId laneId) {
-    final rows = _trackFrameRangeSelection().value;
-    if (rows != null && rows.coversRow(LayerRowAddress(laneId))) {
-      return (start: rows.startFrame, end: rows.endFrameExclusive);
+  /// The punch-in's run-up, in seconds: the beeps a second apart that end
+  /// at it ([_countdownBeeps]), the streamer's sweep toward it, and the roll
+  /// a range starts ahead of it ([_voiceRollStartFrame]) — one length.
+  static const _beatsBeforeThePunch = 3;
+
+  /// The punch window: [range] — a range selection on the armed lane, on
+  /// the track axis. Without one the take simply anchors at the roll.
+  ({int anchor, int? end}) _voicePunchWindow(
+    ({int start, int end})? range, {
+    required int rollStart,
+  }) {
+    if (range == null || rollStart >= range.end) {
+      return (anchor: rollStart, end: null);
     }
-    final cells = frameRangeSelection.value;
-    if (cells == null || !cells.coversLayer(laneId)) {
+    return (anchor: math.max(rollStart, range.start), end: range.end);
+  }
+
+  /// The range selected on [laneId], from whichever panel made it — the
+  /// live selection where it covers the lane (`RangeSelections.onTrack`).
+  ///
+  /// #16's law (유저: 「스토리보드패널에서 S행의 프레임생성이 안됨」): a range
+  /// made on the storyboard counts as one made on the timeline. A punch that
+  /// read the timeline's cells alone ignored every range made on the
+  /// storyboard — which F-178 made reachable, by letting a take start from
+  /// an S row there.
+  ({int start, int end})? _rangeOnLane(LayerId laneId) {
+    final selected = _selected();
+    if (selected == null || !selected.covers(LayerRowAddress(laneId))) {
       return null;
     }
-    final offset = activeCutMediaStartFrame;
-    return (
-      start: cells.startIndex + offset,
-      end: cells.endIndexExclusive + offset,
-    );
+    return (start: selected.span.start, end: selected.span.endExclusive);
   }
 
   /// Starts the transport under the take, after the count-in if there is
@@ -1079,7 +1077,10 @@ class EditorVoiceRecording {
       );
     }
     if (settingsNow.streamerEnabled) {
-      final approach = math.min(3 * secondFrames, anchor - rollStart);
+      final approach = math.min(
+        _beatsBeforeThePunch * secondFrames,
+        anchor - rollStart,
+      );
       if (approach >= 1) {
         _voiceRecordStreamerWindow = (
           startFrame: anchor - approach - axisShift,
@@ -1106,7 +1107,7 @@ class EditorVoiceRecording {
       projectFrameRate.framesCoveringExactSeconds(9, 100),
     );
     return [
-      for (var beep = 3; beep >= 1; beep -= 1)
+      for (var beep = _beatsBeforeThePunch; beep >= 1; beep -= 1)
         if (anchor - beep * secondFrames >= rollStart)
           ScheduledAudioClip(
             filePath: beepPath,

@@ -1,7 +1,7 @@
-import '../../core/mapped_or_same.dart';
 import '../../core/signed_memo.dart';
 import '../../models/cut.dart' show Cut;
 import '../../models/cut_id.dart';
+import '../../models/cut_position.dart' show cutPositionOf;
 import '../../models/layer.dart';
 import '../../models/layer_folder.dart';
 import '../../models/layer_id.dart';
@@ -270,6 +270,15 @@ class VisibilitySolo {
   /// and the solo flips them like any other row. Only the anywhere seam
   /// knows all three places.
   ///
+  /// 🚨**AND LAID AS THE WRITE LAYS IT** (`settledAsWritten`): a row of a
+  /// track's conte wears its head — the eye one for every cut of the track
+  /// (I-73 「눈이랑 불투명도조차 링크」) — so the exit's write of the row the
+  /// snapshot names puts back the same row in every cut. ↩️Put back by id
+  /// alone, a solo standing in one cut left the conte rows of every other
+  /// cut hidden here: their pictures were drawn again in the solo, and the
+  /// file kept it (🗣️a-solo-redraws-the-conte-panel-pictures-Q3, 유저
+  /// 2026-12-05 「이번주에 고치자」).
+  ///
   /// One project for the same [project] while the solo stands, so what a
   /// memo keeps on it holds — the export window's plans and pages are kept
   /// on the project they were read off ([projectAsSaved]).
@@ -291,7 +300,7 @@ class VisibilitySolo {
             ) ??
             asSaved;
       });
-      return asSaved;
+      return _project.repository.settledAsWritten(asSaved);
     });
   }
 
@@ -349,11 +358,15 @@ class VisibilitySolo {
     ];
   }
 
-  /// [cut] with each row's eye from before the solo — the eyes the file
-  /// keeps ([projectAsSavedWithoutSolo]) — what a panel's picture of it is
-  /// made of. [cut] itself with no solo up, or where the solo flipped none
-  /// of its eyes; and one cut for the same [cut] while the solo stands, so
+  /// [cut] as the file has it — the cut of its id in [projectAsSaved], each
+  /// row's eye from before the solo — what a panel's picture of it is made
+  /// of. [cut] itself with no solo up, or where the project has no cut of
+  /// its id; and one cut for the same project while the solo stands, so
   /// what a memo keeps on it holds (the panel pictures' signatures, I-22).
+  ///
+  /// ⛔Not each row of [cut] put back by its id: a conte row's eye is its
+  /// track's head, which another cut's solo turns
+  /// ([projectAsSavedWithoutSolo]).
   ///
   /// 🗣️a-solo-redraws-the-conte-panel-pictures-Q1 (유저 2026-12-02: 「활성
   /// 레이어 솔로하고 시간지나면 콘티패널 그림들 솔로대로 다시만드는데, 솔로
@@ -361,40 +374,16 @@ class VisibilitySolo {
   /// 본다」): a panel's picture shows the cut as the solo found it, so
   /// engaging or leaving the solo draws none of them again, and a stroke
   /// drawn during it lands in them with the other rows showing.
-  Cut cutAsWithoutSolo(Cut cut) {
-    final snapshot = _visibilitySoloSnapshot;
-    if (snapshot == null) {
-      return cut;
-    }
-    return _cutsWithoutSolo.resolve(cut, snapshot, () {
-      final layers = mappedOrSame(
-        cut.layers,
-        (layer) => switch (snapshot[layer.id]) {
-          final before? => _eyeRestoredTo(before)(layer),
-          null => layer,
-        },
-      );
-      return identical(layers, cut.layers)
-          ? cut
-          : cut.copyWith(layers: layers);
-    });
-  }
-
-  /// [cutAsWithoutSolo]'s cut for each cut, under the snapshot it was made
-  /// with. A snapshot is a map of its own each time the solo comes up in a
-  /// cut ([_upIn]); a row joins it with the eye its cut shows then
-  /// ([_eyeBeforeIn]) — the eye this answered with for that cut already.
-  final SignedMemo<Map<LayerId, bool>, Cut> _cutsWithoutSolo = SignedMemo(
-    'cuts without the solo',
-    same: identical,
-  );
+  Cut cutAsWithoutSolo(Cut cut) => _visibilitySoloSnapshot == null
+      ? cut
+      : cutPositionOf(projectAsSaved, cut.id)?.cut ?? cut;
 
   /// What 「put this row's eye back to what the snapshot remembers」 MEANS,
   /// spelled once. [_leaveCut] writes it into the session,
-  /// [projectAsSavedWithoutSolo] into the project being saved,
+  /// [projectAsSavedWithoutSolo] into the project being saved — the one a
+  /// panel's picture is made of ([cutAsWithoutSolo]) — and
   /// [layersAsAnEditSees] into the rows an edit asks, where it remembers
-  /// them on, and [cutAsWithoutSolo] into the cut a panel's picture is
-  /// made of — four sinks, one law.
+  /// them on: three sinks, one law.
   Layer Function(Layer) _eyeRestoredTo(bool visible) => (layer) =>
       layer.isVisible == visible ? layer : layer.copyWith(isVisible: visible);
 

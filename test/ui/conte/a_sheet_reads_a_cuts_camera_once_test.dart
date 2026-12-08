@@ -46,7 +46,7 @@ void main() {
           id: LayerId('$id-sb'),
           name: 'SB',
           kind: LayerKind.storyboard,
-          frames: [Frame(id: block, duration: 1, strokes: const [])],
+          frames: [Frame(id: block, duration: 1)],
           timeline: {0: TimelineExposure.drawing(block, length: 48)},
         ),
       ],

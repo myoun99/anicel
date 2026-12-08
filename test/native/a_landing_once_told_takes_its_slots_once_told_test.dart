@@ -102,7 +102,7 @@ void main() {
       rowOf(1, 3),
       by: lands(picture, 1, 2),
       ofTheHand: true,
-      compared: true,
+      tellsInk: true,
     );
 
     expect([for (final one in told) one.change], [
@@ -157,7 +157,7 @@ void main() {
       rowOf(1, 3),
       by: lands(picture, 1, 2),
       ofTheHand: true,
-      compared: true,
+      tellsInk: true,
     );
     final (reads, scans, waits) = (
       ledger.debugTileReads,
@@ -192,7 +192,7 @@ void main() {
       rowOf(1, 3),
       by: lands(strip(3, 2), 1, 3),
       ofTheHand: true,
-      compared: true,
+      tellsInk: true,
     );
     expect(
       ledger.pool.bytes,

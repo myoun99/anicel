@@ -14,6 +14,7 @@ import '../../models/track_row_twirls.dart';
 import '../../models/track_transform_lane_carrier.dart';
 import '../../services/project_lookup.dart'
     show layerAnywhereOrNull, rowTwirlsOf, stackWritingRow;
+import '../debug/row_picture_steps.dart';
 import '../editor_session_manager.dart';
 import '../timeline/layer_label_controls.dart'
     show LayerMarkEdit, layerKindShowsOpacityControl, layerRowWearsFxSwitch;
@@ -196,9 +197,12 @@ class SessionRowButtonPresses {
   void _flipBigRow(LayerId id) {
     final big = session.railView.bigRowIds;
     final everyUse = {id, ...session.rowsFoldingWith(id)};
-    big.value = big.value.contains(id)
-        ? big.value.difference(everyUse)
-        : {...big.value, ...everyUse};
+    if (big.value.contains(id)) {
+      big.value = big.value.difference(everyUse);
+      return;
+    }
+    RowPictureSteps.stoodBig();
+    big.value = {...big.value, ...everyUse};
   }
 
   bool? _lanesOpen(LayerId id) {

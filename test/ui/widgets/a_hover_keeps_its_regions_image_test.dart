@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/tools_panel.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/live_sheet.dart';
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
 import 'package:anicel/src/ui/widgets/static_raster.dart';
@@ -68,10 +69,34 @@ void main() {
     );
     expect(region.debugDrawnFromImage, isTrue, reason: 'still, first');
 
-    final buttons = tester
-        .renderObjectList<RenderRailGlyphFace>(find.byType(RailGlyphButton))
-        .toList();
+    // Both faces a rail button wears: the glyph's own, and the face around a
+    // glyph that is a widget (the fill's bucket, F-645).
+    final buttons =
+        <({RenderBox box, bool Function() hovered, Color? Function() ink})>[
+          for (final face in tester.renderObjectList<RenderRailGlyphFace>(
+            find.byType(RailGlyphButton),
+          ))
+            (
+              box: face,
+              hovered: () => face.debugState.hovered,
+              ink: () => face.debugLayerInk,
+            ),
+          for (final face
+              in tester.renderObjectList<RenderIconButtonPressFace>(
+                find.byType(IconButtonPressFace),
+              ))
+            (
+              box: face,
+              hovered: () => face.debugState.hovered,
+              ink: () => face.debugLayerInk,
+            ),
+        ];
     expect(buttons.length, greaterThan(8), reason: 'the column of tools');
+    expect(
+      buttons.length,
+      find.byType(AppIconButtonFace).evaluate().length,
+      reason: 'every button of the column, whichever face it wears',
+    );
 
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: const Offset(300, 450));
@@ -81,15 +106,16 @@ void main() {
 
     // As the probe run went: about fourteen frames to a button.
     for (final (index, button) in buttons.indexed) {
-      await mouse.moveTo(button.localToGlobal(button.size.center(Offset.zero)));
+      final box = button.box;
+      await mouse.moveTo(box.localToGlobal(box.size.center(Offset.zero)));
       await tester.pump();
       expect(
-        button.debugState.hovered,
+        button.hovered(),
         isTrue,
         reason: 'button $index is under the pointer',
       );
       expect(
-        button.debugLayerInk,
+        button.ink(),
         isNotNull,
         reason: 'button $index shows its hover',
       );

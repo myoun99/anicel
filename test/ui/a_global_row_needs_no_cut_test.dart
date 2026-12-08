@@ -78,7 +78,6 @@ void main() {
                     id: const FrameId('se-one'),
                     duration: 3,
                     name: 'One!',
-                    strokes: const [],
                   ),
                 ],
                 timeline: const {

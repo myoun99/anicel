@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/widgets.dart';
 
 import '../../models/canvas_viewport.dart';
 import '../engine_screen_texture.dart' show PicturesLeftUp;
+import '../told_outside_the_build.dart';
 import 'viewport_canvas_transform.dart';
 
 /// The whole device pixels a picture drawn through [drawnFor] is moved by
@@ -107,18 +107,11 @@ final class PictureUpView extends ChangeNotifier {
   /// the camera let the frame's picture go of them, and they stood on at
   /// the view it was last up at
   /// (a_cut_played_alone_plays_on_the_canvas_test.dart).
-  void _told() {
-    final binding = SchedulerBinding.instance;
-    if (binding.schedulerPhase != SchedulerPhase.persistentCallbacks) {
+  void _told() => tellOutsideTheBuild(() {
+    if (!_disposed) {
       notifyListeners();
-      return;
     }
-    binding.addPostFrameCallback((_) {
-      if (!_disposed) {
-        notifyListeners();
-      }
-    });
-  }
+  });
 
   bool _disposed = false;
 

@@ -20,7 +20,9 @@ import '../../models/timeline_row_address.dart';
 import '../../models/timeline_repeat.dart' show ghostFreeTimeline;
 import '../../models/timeline_splice.dart';
 import '../../models/track_frame_range.dart';
-import '../../models/track_projection_row.dart' show bandRowShowing;
+import '../../models/track_projection_row.dart'
+    show bandRowShowing, projectedRowOf;
+import '../../models/working_panel.dart';
 import '../../services/bitmap_surface_geometry.dart'
     show resizeBitmapSurfaceCanvas;
 import '../../services/command.dart' show WorkAhead;
@@ -131,6 +133,12 @@ class FrameClipboard implements BringsMedia {
   /// verb does.
   final PixelEditing _pixelEditing;
 
+  /// The rows a panel draws, top to bottom — the lists its ↑/↓ walk steps
+  /// along — handed over by the window that draws both panels; null with no
+  /// window up, and a paste with no band then lands on the row stood on
+  /// alone ([_pasteSeatsOf]).
+  List<TimelineRowAddress> Function(WorkingPanel panel)? rowsDrawnIn;
+
   _CopiedFrameReference? get _copiedFrame => _board._copy;
 
   /// The rows the last copy BANKED, as layer ids in the order they were
@@ -159,16 +167,21 @@ class FrameClipboard implements BringsMedia {
   /// the active layer, and this place read the owner's cel there. A lane row
   /// is its own subject (R10 #19 · F-87 — Delete's rung); its keys are the
   /// key board's ([KeyClipboard]) — but where a band claims the press as
-  /// cells ([LaneVerbs.bandClaimsThePress]), the lane is its row's, and the
+  /// cells ([LaneVerbs.cellBandTakesThePressFromLanes]), the lane is its row's, and the
   /// band's lanes ride with its cells (one-band-no-lane-tail-Q1).
   ///
   /// Null too on a row that holds no cels — the transition row, the camera
   /// row, a folder's — as [storyboardPlace] is on its V and transition rows
   /// (F-281). ↩️Such a row was a place whose verbs all stood down, until a
   /// band read it as one that holds cels (2026-11-04).
-  ClipboardPlace? get timelinePlace {
+  ClipboardPlace? get timelinePlace => timelinePlaceIn(WorkingPanel.timeline);
+
+  /// [timelinePlace] for a press in [panel]: the conte panel's projection
+  /// row stood on is the timeline's cell (I-73), and the rows below it are
+  /// the ones THAT panel draws ([_rowsBelow]).
+  ClipboardPlace? timelinePlaceIn(WorkingPanel panel) {
     if (_selection.timelineStandingRow is LaneRowAddress &&
-        !_laneVerbs.bandClaimsThePress) {
+        !_laneVerbs.cellBandTakesThePressFromLanes) {
       return null;
     }
     final active = _selection.activeLayer;
@@ -179,6 +192,11 @@ class FrameClipboard implements BringsMedia {
     final row = band?.seatOf(active) ?? active;
     return ClipboardPlace._(
       row: row,
+      panel: panel,
+      stoodAt: switch (panel) {
+        WorkingPanel.timeline => LayerRowAddress(row.id),
+        WorkingPanel.storyboard => _selection.storyboardStandingRow,
+      },
       cel: identical(row, active) ? _selection.selectedFrame : null,
       index:
           _controllers.timelineController.currentFrameIndex +
@@ -199,7 +217,7 @@ class FrameClipboard implements BringsMedia {
       LayerRowAddress(:final layerId) => _project.trackSeGlobalLayerById(
         layerId,
       ),
-      LaneRowAddress(:final layerId) when _laneVerbs.bandClaimsThePress =>
+      LaneRowAddress(:final layerId) when _laneVerbs.cellBandTakesThePressFromLanes =>
         _project.trackSeGlobalLayerById(layerId),
       _ => null,
     };
@@ -210,6 +228,8 @@ class FrameClipboard implements BringsMedia {
     final shown = coveringDrawingBlockAt(row.timeline, index)?.frameId;
     return ClipboardPlace._(
       row: row,
+      panel: WorkingPanel.storyboard,
+      stoodAt: _selection.storyboardStandingRow,
       cel: shown == null ? null : row.frameById(shown),
       index: index,
       band: _band,
@@ -919,11 +939,22 @@ class FrameClipboard implements BringsMedia {
     // 아니다」.
     final band = place._band;
     final banked = bankedRowLayerIds;
-    var cutMoved = false;
+    var refreshOwed = false;
     // ONE undo for the cells and the keys beside them (one-band-no-lane-
     // tail-Q1) — each lane's keys lifted as the copy banked them.
     _project.historyManager.runAsOneStep('Cut frames', () {
-      cutMoved = _splice(
+      // 🗣️H75 ❌ (검증 2026-12-04): THE LIFT IS WRITTEN AS A DELETE IS —
+      // the rows alone, NOT by the cut's law ([_splice], F-352). A lift
+      // with nothing going back in leaves a hole ([spliceTimeline]: 「a
+      // plain lift is a delete that happens to keep what it took」), and a
+      // conte has none in its world: its write hands the frames to a
+      // neighbour, as a delete's does. ↩️Committed by the cut's law, the
+      // conte's first or last block cut drew its cut in (24 → 12) — the
+      // row's end, or its first division, had moved with the hole — and
+      // the first pulled the second panel's picture twelve frames ahead of
+      // every other row, where the same blocks deleted kept the cut whole
+      // (H75: 「제발 이런거 별개규칙 만들지않고 통일」).
+      _controllers.timelineController.spliceRunsForLayers(
         runs: [
           for (final bankedLayerId in banked)
             // A conte line's every piece, each in its own cut — what its
@@ -986,7 +1017,7 @@ class FrameClipboard implements BringsMedia {
       };
       if (taken.isNotEmpty) {
         emptyPictures(taken, description: 'Cut frames');
-        cutMoved = true;
+        refreshOwed = true;
       }
       if (band != null) {
         for (final row in _copiedFrame?.rows ?? const <_CopiedRow>[]) {
@@ -1010,7 +1041,7 @@ class FrameClipboard implements BringsMedia {
       }
     });
     band?.clear();
-    if (cutMoved) {
+    if (refreshOwed) {
       _changes.refreshAfterCutCommand();
     }
     _changes.notifyChanged();
@@ -1333,7 +1364,7 @@ class FrameClipboard implements BringsMedia {
     final board = copied.rows;
     final band = place._band;
     final landings = <_PasteLanding>[];
-    for (final (i, target) in _seatsOf(place).indexed) {
+    for (final (i, target) in _pasteSeatsOf(place, board.length).indexed) {
       if (board.length > 1 && i >= board.length) {
         break;
       }
@@ -1378,7 +1409,7 @@ class FrameClipboard implements BringsMedia {
           target,
           copied,
           at: lift == null
-              ? (index: place._index, liftCount: 0)
+              ? (index: _startOn(place, target.id), liftCount: 0)
               : (index: lift.index, liftCount: lift.count),
           hangs: hangs,
         ),
@@ -1605,6 +1636,64 @@ class FrameClipboard implements BringsMedia {
       place._index -
           _project.rowAxisOffset(place._row.id) +
           _project.rowAxisOffset(row);
+
+  /// The rows a paste at [place] of a clip [rows] rows deep lands on: a
+  /// band's seats ([_seatsOf]); with none, the row stood on and the rows
+  /// below it as its panel draws them ([_rowsBelow]), as many as the clip
+  /// holds — the cell stood on is the clip's top left.
+  ///
+  /// 🗣️a-band-over-a-conte-row-and-its-sync-row-pastes-one-row-Q1 (유저
+  /// 2026-12-03 → a): 「서 있는 행부터 아래로 펼친다」 — the clip's top row
+  /// on the row stood on, the next on the row below, in screen order; each
+  /// row takes it by its own law (a synced row hangs pictures, the conte
+  /// keeps the conte's), and the clip stops where the rows do. Any row of
+  /// either panel alike. ↩️The row stood on took the clip's first row alone:
+  /// 「붙여넣기 하면 같은 행에서 복사한 것만」.
+  ///
+  /// ⚠️「Below」 is the ↑/↓ walk's: on the X-sheet that is the same stack
+  /// turned (`adjacentDisplayedRow`) — my reading, not the user's words.
+  List<Layer> _pasteSeatsOf(ClipboardPlace place, int rows) {
+    final seats = _seatsOf(place);
+    final band = place._band;
+    // A band that misses the row stood on never gets here
+    // ([ClipboardPlace._bandMissesTheRow]).
+    if (rows <= 1 || band != null) {
+      return seats;
+    }
+    return [...seats, ..._rowsBelow(place).take(rows - 1)];
+  }
+
+  /// The rows under the one [place] stands on, as its panel draws them
+  /// ([rowsDrawnIn]), that hold cels — the rows a band seats ([_seatsOf]):
+  /// a lane, a folder or the V row takes no row of a clip.
+  List<Layer> _rowsBelow(ClipboardPlace place) {
+    final drawn = rowsDrawnIn?.call(place._panel) ?? const [];
+    final stoodAt = place._stoodAt;
+    final stood = stoodAt == null ? -1 : drawn.indexOf(stoodAt);
+    return [
+      if (stood != -1)
+        for (final row in drawn.skip(stood + 1))
+          if (_layerDrawnBy(place._panel, row) case final layer?
+              when layer.kind.takesAuthoredCels)
+            layer,
+    ];
+  }
+
+  /// The layer [row] of [panel] shows where the press stands: on the conte
+  /// panel a projection row's layer of the cut stood in (I-73), else the
+  /// row's own.
+  Layer? _layerDrawnBy(WorkingPanel panel, TimelineRowAddress row) {
+    final cut = _project.activeCutOrNull;
+    if (panel == WorkingPanel.storyboard && cut != null) {
+      if (projectedRowOf(cut, row) case final layer?) {
+        return layer;
+      }
+    }
+    return switch (row.blockLayerId) {
+      final id? => _project.rangeLayerById(id),
+      null => null,
+    };
+  }
 
   /// 🚨★★★ BOTH pastes, because they differ in ONE thing.
   ///
@@ -2276,15 +2365,27 @@ bool rowHoldsLinks(Layer layer) =>
 class ClipboardPlace {
   const ClipboardPlace._({
     required Layer row,
+    required WorkingPanel panel,
+    required TimelineRowAddress? stoodAt,
     required Frame? cel,
     required int index,
     required _ClipboardBand? band,
   }) : _row = row,
+       _panel = panel,
+       _stoodAt = stoodAt,
        _cel = cel,
        _index = index,
        _band = band;
 
   final Layer _row;
+
+  /// The panel the press is in — whose rows a paste spreads down
+  /// ([FrameClipboard.rowsDrawnIn]).
+  final WorkingPanel _panel;
+
+  /// The row of [_panel] the press stands on — a projection row on the
+  /// conte panel, whose layer is [_row].
+  final TimelineRowAddress? _stoodAt;
 
   /// The drawing the cursor's cell SHOWS — a hold's ghost included (F-140).
   /// Null on an empty cell.

@@ -24,7 +24,7 @@ void main() {
     // Cels carry their number as the frame name — an unnamed frame is the
     // in-between mark and exports nothing, so the fixture names every cel.
     Frame frame(String id, String number) =>
-        Frame(id: FrameId(id), duration: 1, strokes: const [], name: number);
+        Frame(id: FrameId(id), duration: 1, name: number);
     final project = Project(
       id: const ProjectId('project'),
       name: 'Project',

@@ -53,7 +53,7 @@ void main() {
     id: LayerId(id),
     name: id,
     kind: LayerKind.se,
-    frames: [Frame(id: FrameId('$id-f'), duration: 4, strokes: const [])],
+    frames: [Frame(id: FrameId('$id-f'), duration: 4)],
     timeline: {0: TimelineExposure.drawing(FrameId('$id-f'), length: 4)},
   );
 

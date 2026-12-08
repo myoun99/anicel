@@ -21,7 +21,7 @@ void main() {
     kind: LayerKind.animation,
     frames: [
       for (final cel in blocks.values.toSet())
-        Frame(id: FrameId(cel), duration: 1, strokes: const []),
+        Frame(id: FrameId(cel), duration: 1),
     ],
     timeline: {
       for (final entry in blocks.entries)
@@ -35,7 +35,7 @@ void main() {
     kind: LayerKind.animation,
     frames: [
       for (final cel in links.values)
-        Frame(id: FrameId(cel), duration: 1, strokes: const []),
+        Frame(id: FrameId(cel), duration: 1),
     ],
     timeline: const {},
     attachedToLayerId: const LayerId('base'),
@@ -48,7 +48,7 @@ void main() {
 
   List<(int, String)> blocksOf(Layer layer) => [
     for (final entry in layer.timeline.entries)
-      (entry.key, entry.value.frameId!.value),
+      (entry.key, entry.value.frameId!.spelling),
   ];
 
   test('the same row and base answer the same clone', () {

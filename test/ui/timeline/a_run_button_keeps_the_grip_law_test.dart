@@ -32,7 +32,7 @@ void main() {
   Layer runOf(int length) => Layer(
     id: const LayerId('layer-a'),
     name: 'A',
-    frames: [Frame(id: const FrameId('f1'), duration: 1, strokes: const [])],
+    frames: [Frame(id: const FrameId('f1'), duration: 1)],
     timeline: {
       400: TimelineExposure.drawing(const FrameId('f1'), length: length),
     },
@@ -55,6 +55,7 @@ void main() {
         leadingFrameSpacerWidth: 0,
         trailingFrameSpacerWidth: 0,
       ),
+      drawn: (startIndex: 0, endIndexExclusive: 2000),
       crossAxisExtent: 28,
       axis: Axis.horizontal,
       includeRunEdges: true,

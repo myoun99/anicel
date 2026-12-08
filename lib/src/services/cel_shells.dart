@@ -1,4 +1,6 @@
 import '../models/bitmap_surface.dart';
+import '../models/bitmap_tile.dart';
+import '../models/tile_coord.dart';
 
 /// What keeps a cel's tiles on the engine once a look lets go of its
 /// pixels here — the engine's tile ledger (card
@@ -20,9 +22,15 @@ abstract interface class CelShells {
   /// where the engine holds none of them. A tile of it whose slot the
   /// engine lets go reads its pixels from [readAgain]: the cel's kept bytes,
   /// as the look read them.
+  ///
+  /// [lost] is told once, as the engine first lets go of a slot a tile of
+  /// the shell holds — a full pool's, its tile collected, the engine let
+  /// go —: whoever keeps the shell for the next look lets it go then, not
+  /// when it is asked for next ([isWhole]).
   BitmapSurface? shellOf(
     BitmapSurface surface, {
     required BitmapSurface Function() readAgain,
+    required void Function() lost,
   });
 
   /// Whether every tile of [shell] still has its slot on the engine: a full
@@ -33,4 +41,61 @@ abstract interface class CelShells {
   /// asked for already: bytes came here that a rest lets go of, and
   /// nothing stored on the engine since would bring one.
   void restBeforeLong();
+
+  /// [looks] stands on what [tiles] answers whenever the engine makes
+  /// room — their slots kept — and on nothing it said before; held by
+  /// [looks] alone, so one that is gone stands on nothing
+  /// (`TilesStoodOn`).
+  void standsOn(Object looks, Iterable<BitmapTile> Function() tiles);
+
+  /// [laid] — a cel's tiles a worker laid, each a tile's bytes at an
+  /// address ([LaidBlocks]) — stored on the engine on pages of [cel]'s as
+  /// the tiles of a shell ([shellOf]: [readAgain] and [lost] as there),
+  /// room made as a screen's store makes it; [laid]'s `copied` told the
+  /// addresses of those stored once the engine's copy has read them — the
+  /// bytes are their owner's again, to give back. Answers the tile each
+  /// stored became, by its address: bytes left out are still the asker's,
+  /// to adopt — every one where there is no engine, or the engine stores no
+  /// tile of their size.
+  ///
+  /// ↩️The engine gave each block back itself while every one was a block
+  /// of its own: a look's are spans of the bytes its cel was inflated into
+  /// now (`LaidSpan`), which none but their owner knows the end of.
+  Map<int, BitmapTile> shellsOfLaid(
+    LaidBlocks laid, {
+    required Object cel,
+    required BitmapSurface Function() readAgain,
+    required void Function() lost,
+  });
+
+  /// Whether [shellsOfLaid] stores a laid cel's tiles of [tileSize] — none
+  /// where there is no engine, or it stores no tile of that size: the one
+  /// answer it gives itself, asked before a cel is laid.
+  ///
+  /// 🔬Asked so a look's thaw is laid where the engine reads it only where
+  /// it will (`BrushFrameStore._layThawedAsAShell`): one it does not store
+  /// is adopted, and bytes laid in place are copied by the isolate that
+  /// adopts them. The Surface, a copy of S5_BA v41 opened (캔버스 베이스
+  /// 2026-12-04): seven looks ran before the engine's ledger was opened,
+  /// all 267 of their tiles left out, and adopting each look took 1.78 to
+  /// 2.03 ms of the UI thread where it had taken 0.26.
+  bool storesLaidOf(int tileSize);
 }
+
+/// A tile a worker laid ([CelShells.shellsOfLaid]): where it lies, the
+/// address of the native bytes it is — a block of their own, or where they
+/// lie in a cel's inflated bytes —, and whether they show anything — asked
+/// by whoever laid them.
+typedef LaidBlockAt = ({TileCoord at, int address, bool hasInk});
+
+/// The tiles a worker laid of a cel ([CelShells.shellsOfLaid]) held in
+/// native bytes, each of [tileSize], and who takes those bytes back:
+/// [copied], told the addresses the engine's copy has read.
+///
+/// ⚠️The bytes and their owner travel as one, so no store can hand them
+/// back to another than the one who laid them.
+typedef LaidBlocks = ({
+  int tileSize,
+  List<LaidBlockAt> tiles,
+  void Function(List<int> addresses) copied,
+});

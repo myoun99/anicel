@@ -18,6 +18,7 @@ import 'package:anicel/src/ui/canvas/canvas_touch_contacts.dart';
 import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
 import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
+import 'package:anicel/src/ui/debug/pen_into_the_line.dart';
 import 'package:anicel/src/ui/debug/stroke_steps.dart';
 
 import '../brush_canvas_test_helpers.dart';
@@ -568,5 +569,42 @@ void main() {
       await tester.pump();
       await tester.pump();
     });
+  });
+
+  testWidgets('🐞the debug window is told the times the pen\'s samples went '
+      'into the line at, and the line\'s own where the frames took it on '
+      '(PENIN, card every-path-takes-every-point-the-os-saw)', (tester) async {
+    MeasurementMode.debugWindow.value = true;
+    addTearDown(() => MeasurementMode.debugWindow.value = false);
+    addTearDown(PenIntoTheLine.forget);
+    final overlay = ActiveStrokeOverlayModel(tileSize: 128);
+    addTearDown(overlay.dispose);
+    final pen = await aPenOn(
+      tester,
+      overlay: overlay,
+      together: null,
+      // Far behind the pen: the frames take the line on while it rests.
+      correction: const BrushCorrection(stabilization: 100),
+    );
+    expect(PenIntoTheLine.newest, isNull, reason: 'pressed: none went in');
+
+    pen.move(const Offset(40, 20));
+    for (var frame = 0; frame < 3; frame++) {
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+    // A sample from before the time the frames took the line to.
+    pen.move(const Offset(80, 20));
+
+    final said = PenIntoTheLine.newest!;
+    expect(
+      (said.points, said.firstMicros, said.gapMicros, said.gapNth),
+      (2, 8000, 8000, 2),
+      reason: 'each 8 ms after the one before, on the pen\'s clock',
+    );
+    expect(said.late, 1, reason: 'the frames had taken the line past it');
+
+    pen.lift(const Offset(80, 20));
+    await tester.pump();
+    await tester.pump();
   });
 }

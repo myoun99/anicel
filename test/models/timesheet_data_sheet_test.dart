@@ -25,8 +25,8 @@ Layer _repeatLayer() {
     id: const LayerId('a'),
     name: 'A',
     frames: [
-      Frame(id: const FrameId('c1'), name: '1', duration: 1, strokes: const []),
-      Frame(id: const FrameId('c2'), name: '2', duration: 1, strokes: const []),
+      Frame(id: const FrameId('c1'), name: '1', duration: 1),
+      Frame(id: const FrameId('c2'), name: '2', duration: 1),
     ],
     timeline: const {
       0: TimelineExposure.drawing(FrameId('c1'), length: 2),
@@ -96,7 +96,6 @@ void main() {
           id: const FrameId('cel'),
           name: '1',
           duration: 1,
-          strokes: const [],
         ),
       ],
       timeline: const {
@@ -131,6 +130,43 @@ void main() {
     }
   });
 
+  test('🗣️F-647 ③: a rear HOLD after a layer\'s LAST cel of many is that cel '
+      'held to the end on the NOTATION sheet as on the DATA sheet — its '
+      'stretch line runs on', () {
+    var layer = Layer(
+      id: const LayerId('e'),
+      name: 'E',
+      frames: [
+        Frame(id: const FrameId('c1'), name: '1', duration: 1),
+        Frame(id: const FrameId('c2'), name: '2', duration: 1),
+      ],
+      timeline: const {
+        0: TimelineExposure.drawing(FrameId('c1'), length: 2),
+        2: TimelineExposure.drawing(
+          FrameId('c2'),
+          length: 2,
+          endEdge: holdMark,
+        ),
+      },
+    );
+    layer = rederiveRunBehaviors(layer, drawnFrameCount: 12);
+    expect(layer.timeline[4]!.ghost, isTrue, reason: '⛔premise');
+
+    for (final dataSheet in [false, true]) {
+      final cells = _document(layer, dataSheet: dataSheet).columns.first.cells;
+      final sheet = dataSheet ? 'data' : 'notation';
+      expect(cells[2].label, '2', reason: sheet);
+      expect(cells[2].spanLength, 10, reason: '$sheet: the run swallows it');
+      for (var row = 3; row < 12; row += 1) {
+        expect(
+          (cells[row].kind, cells[row].spanOffset),
+          (TimesheetCellKind.held, row - 2),
+          reason: '$sheet, row $row',
+        );
+      }
+    }
+  });
+
   test('R26 #26: a FRONT + REAR hold around one block is ONE cel in DATA '
       'mode — the label prints at the fused run start only', () {
     var layer = Layer(
@@ -141,7 +177,6 @@ void main() {
           id: const FrameId('cel'),
           name: '1',
           duration: 1,
-          strokes: const [],
         ),
       ],
       timeline: const {
@@ -178,7 +213,7 @@ void main() {
     var layer = Layer(
       id: const LayerId('h'),
       name: 'H',
-      frames: [Frame(id: const FrameId('cel'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('cel'), duration: 1)],
       timeline: {
         4: TimelineExposure.drawing(
           const FrameId('cel'),

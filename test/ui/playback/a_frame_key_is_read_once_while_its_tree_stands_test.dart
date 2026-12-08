@@ -20,6 +20,7 @@ import 'package:anicel/src/services/cut_frame_composite_plan.dart'
     show debugCompositeTreesLaid;
 import 'package:anicel/src/services/playback/cut_composite_structure.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
+import 'package:anicel/src/services/playback/playback_lap.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
@@ -42,9 +43,9 @@ void main() {
   const tileSize = defaultCelTileSize;
   const canvasSize = CanvasSize(width: 2 * tileSize, height: 2 * tileSize);
 
-  Cut aCut() => Cut(
-    id: const CutId('c'),
-    name: 'c',
+  Cut aCut({String id = 'c'}) => Cut(
+    id: CutId(id),
+    name: id,
     duration: 4,
     canvasSize: canvasSize,
     layers: const [],
@@ -86,15 +87,18 @@ void main() {
     addTearDown(images.dispose);
   });
 
-  /// Pictures whose frames stack cel a — or each of [rows] — under a
-  /// plugin's step run as [run] answers, where it answers one — counting
-  /// each stacking in [stacked], under the stamp [stamp] answers; [paper]
-  /// is the page's.
+  /// Pictures whose frames stack cel a — or each of [rows], or each
+  /// [rowsOf] names for the frame — under a plugin's step run as [run]
+  /// answers, where it answers one — counting each stacking in [stacked],
+  /// under the stamp [stamp] answers, with [cutStoodIn] the cut stood in;
+  /// [paper] is the page's.
   ({FramePictures pictures, List<int> stacked}) picturesOf({
     required Object? Function() stamp,
     FxPluginRun? Function()? run,
     ProjectBackground Function()? paper,
     List<String> rows = const ['a'],
+    List<String> Function(DemandedPicture picture)? rowsOf,
+    CutId? Function()? cutStoodIn,
   }) {
     final stacked = [0];
     final store = aStoreOfPictures();
@@ -102,10 +106,11 @@ void main() {
     final pictures = FramePictures(
       store: store,
       layerImages: images,
+      cutStoodIn: cutStoodIn,
       stackOf: (picture) {
         stacked[0] += 1;
         final tree = <CompositeNode<CanvasStackRow>>[
-          for (final row in rows)
+          for (final row in rowsOf?.call(picture) ?? rows)
             CompositeLeaf(
               CanvasLayerImageRequest(
                 frameKey: keyOf(row),
@@ -337,28 +342,93 @@ void main() {
   // 🔬Card baking-ahead-allocates-the-ui-isolate-into-gc (11-19, S5_BA cut
   // 352 copy · 37 rows): the walk weighed, read in and made each frame from
   // a tree it stacked again, and the making signed it again once drawn.
-  testWidgets('the walk weighs, reads in and makes a frame from the one '
-      'tree its key was read from — and lays it under that key', (
-    tester,
-  ) async {
+  // ↩️Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
+  // (12-03): the tree was kept with the frame's reading, for every frame
+  // the walk signs — the making holds it now, for the making alone.
+  testWidgets('the walk reads in, weighs and makes a frame from one tree '
+      'stacked for its making — laid under the key kept, and let go as it '
+      'is made', (tester) async {
     await tester.runAsync(() async {
       final cut = aCut();
       final (:pictures, :stacked) = picturesOf(stamp: () => 'still');
       pictures.keyOf(at(cut, 0));
       final signed = pictures.keysSigned;
 
-      await pictures.bytesToMake(at(cut, 0));
       await pictures.readIn(at(cut, 0));
+      expect(stacked.single, 1, reason: 'the cels its reading kept are read');
+      await pictures.bytesToMake(at(cut, 0));
+      expect(pictures.treesInTheMaking, 1, reason: 'held for its making');
       final made = await pictures.make(at(cut, 0), shouldAbort: () => false);
 
       expect(made, isTrue, reason: '⛔premise');
-      expect(stacked.single, 1);
+      expect(stacked.single, 2, reason: 'its reading, and its making');
       expect(pictures.keysSigned, signed);
+      expect(pictures.treesInTheMaking, 0);
       expect(
         pictures.has(at(cut, 0)),
         isTrue,
         reason: '⛔CONTROL: laid under the key it is asked by',
       );
+    });
+  });
+
+  testWidgets('a frame read anew since it was weighed is made of its tree '
+      'stacked anew — never the one held for the reading before', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final (:pictures, :stacked) = picturesOf(stamp: () => 'still');
+      final before = aCut();
+      await pictures.readIn(at(before, 0));
+      await pictures.bytesToMake(at(before, 0));
+      expect(pictures.treesInTheMaking, 1, reason: '⛔premise');
+      final weighed = stacked.single;
+
+      // The same id, another cut: the reading the tree was held under goes.
+      final made = await pictures.make(
+        at(aCut(), 0),
+        shouldAbort: () => false,
+      );
+
+      expect(made, isTrue, reason: '⛔premise');
+      expect(
+        stacked.single,
+        weighed + 2,
+        reason: 'its reading read anew, and its tree stacked anew for it',
+      );
+    });
+  });
+
+  testWidgets('a tree held for a making goes as what the trees read moves', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      var stamp = 'before';
+      final cut = aCut();
+      final (:pictures, stacked: _) = picturesOf(stamp: () => stamp);
+      await pictures.readIn(at(cut, 0));
+      await pictures.bytesToMake(at(cut, 0));
+      expect(pictures.treesInTheMaking, 1, reason: '⛔premise');
+
+      stamp = 'after';
+      pictures.keyOf(at(cut, 1));
+
+      expect(pictures.treesInTheMaking, 0);
+    });
+  });
+
+  testWidgets('a tree a frame was weighed by and not made of goes as the '
+      'walk rests', (tester) async {
+    await tester.runAsync(() async {
+      final cut = aCut();
+      final (:pictures, stacked: _) = picturesOf(stamp: () => 'still');
+      await pictures.readIn(at(cut, 0));
+      await pictures.bytesToMake(at(cut, 0));
+      expect(pictures.treesInTheMaking, 1, reason: '⛔premise');
+
+      pictures.rest();
+
+      expect(pictures.treesInTheMaking, 0);
     });
   });
 
@@ -395,10 +465,10 @@ void main() {
     });
   });
 
-  group('a key asked of a tree is the one kept only for the tree it was read '
-      'from, on its own page, each cel as it is now', () {
-    test('⛔CONTROL — the tree it was read from, as it stands, is handed '
-        'the key kept', () {
+  group('a key asked of a tree a screen holds is that tree signed, on its '
+      'own page, each cel as it is now', () {
+    test('one that stacks as the frame did is signed too — no reading keeps '
+        'a tree to say it is the one read', () {
       final cut = aCut();
       final (:pictures, stacked: _) = picturesOf(stamp: () => 'still');
       final kept = pictures.keyOf(at(cut, 0));
@@ -406,8 +476,8 @@ void main() {
 
       final asked = pictures.keyOfStack(trees.last, at(cut, 0));
 
-      expect(identical(asked, kept), isTrue);
-      expect(pictures.keysSigned, signed);
+      expect(asked, kept);
+      expect(pictures.keysSigned, signed + 1);
     });
 
     test('another tree — a stack a screen holds — is signed as stacked', () {
@@ -481,6 +551,36 @@ void main() {
     expect(stacked.single, 2);
   });
 
+  test('a walk reads its frames under the stamp as it begins — a tree '
+      'moved since the last asking is read anew', () {
+    final cut = aCut();
+    ink(cels, 'b', CanvasPoint(x: 5, y: 5));
+    var stamp = 'before';
+    var rows = ['a'];
+    final (:pictures, stacked: _) = picturesOf(
+      stamp: () => stamp,
+      rowsOf: (_) => rows,
+    );
+    final before = pictures.keyOf(at(cut, 0));
+
+    stamp = 'after';
+    rows = ['b'];
+    final wanted = pictures.wantedAt(
+      PlayingDemand(
+        lap: const PlaybackLap.whole(1),
+        loops: () => true,
+        playhead: () => 0,
+        picturesOf: (frame) => [at(cut, frame)],
+        playlistFrameOf: (cutId, frame) => frame,
+      ),
+      room: 1 << 40,
+      toComeWeighs: 0,
+    );
+
+    expect(wanted(before), isNull, reason: 'the walk is the first to ask');
+    expect(wanted(pictures.keyOf(at(cut, 0))), 0);
+  });
+
   test('a cel that moves is read anew, and the key moves with it', () {
     final cut = aCut();
     final (:pictures, :stacked) = picturesOf(stamp: () => 'still');
@@ -529,6 +629,69 @@ void main() {
 
     expect(stacked.single, 2);
     expect(after, isNot(before));
+  });
+
+  test('a frame\'s pictures — on its paper or off it, with its ghosts or '
+      'without — are each read once, apart', () {
+    final cut = aCut();
+    final (:pictures, :stacked) = picturesOf(stamp: () => 'still');
+    final asked = [
+      for (final paintPaper in [true, false])
+        for (final ghosts in FrameGhosts.values)
+          for (final frame in [0, 1])
+            (
+              cut: cut,
+              frameIndex: frame,
+              paintPaper: paintPaper,
+              ghosts: ghosts,
+            ),
+    ];
+
+    asked.forEach(pictures.keyOf);
+    expect(stacked.single, asked.length, reason: 'each its own reading');
+    asked.forEach(pictures.keyOf);
+    expect(stacked.single, asked.length, reason: 'each kept apart');
+  });
+
+  // 🔬A frame held over another was told equal to it by walking both keys'
+  // signatures through, at every step of the budget's walks — 12% of the
+  // UI isolate's samples while the conte played the Surface's 1500-cut
+  // test file (2026-12-04, card conte-view-playback-costs-three-times-the-
+  // cpu-on-a-1500-cut-file).
+  test('🚨frames held on one drawing are read under one key — the same '
+      'object, let go of with the last reading under it', () {
+    final cut = aCut();
+    ink(cels, 'c', CanvasPoint(x: 5, y: 5));
+    var stamp = Object();
+    final (:pictures, stacked: _) = picturesOf(
+      stamp: () => stamp,
+      rowsOf: (picture) => [if (picture.frameIndex < 2) 'a' else 'c'],
+    );
+
+    final first = pictures.keyOf(at(cut, 0));
+    final held = pictures.keyOf(at(cut, 1));
+    final another = pictures.keyOf(at(cut, 2));
+
+    expect(identical(held, first), isTrue);
+    expect(identical(another, first), isFalse);
+    expect(pictures.keysRead, 2);
+
+    // A cel no frame stacks moves: each reading stands, under its key.
+    ink(cels, 'b', CanvasPoint(x: 5, y: 5));
+    expect(identical(pictures.keyOf(at(cut, 0)), first), isTrue);
+    expect(pictures.keysRead, 2);
+
+    // The held cel moves: each frame on it is read anew.
+    ink(cels, 'a', CanvasPoint(x: 3, y: 3));
+    final redrawn = pictures.keyOf(at(cut, 0));
+    expect(redrawn, isNot(first), reason: '⛔premise: its revision signs it');
+    expect(pictures.keysRead, 3, reason: 'frame 1 is read under the old one');
+    expect(identical(pictures.keyOf(at(cut, 1)), redrawn), isTrue);
+    expect(pictures.keysRead, 2, reason: 'the old went with its last reading');
+
+    stamp = Object();
+    pictures.keyOf(at(cut, 0));
+    expect(pictures.keysRead, 1, reason: 'a stamp moved reads every frame');
   });
 
   // 🔬The bar read its window again at each landing, and a frame whose
@@ -630,6 +793,60 @@ void main() {
     plugin = true;
 
     expect(() => pictures.keyOf(at(cut, 0)), throwsStateError);
+  });
+
+  // 🔬Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
+  // (2026-12-03, Surface, the 1500-cut test file): the cut stood in was the
+  // whole stamp's, so each cut a run crossed let go of every frame read —
+  // ~10k keys signed a crossing, 52,129 in 10 s of the conte playback.
+  test('🚨a cut switch reads anew the frames of the cut left and the cut '
+      'come to, and no other', () {
+    final [a, b, c] = [for (final id in ['a', 'b', 'c']) aCut(id: id)];
+    CutId? stoodIn = a.id;
+    final (:pictures, :stacked) = picturesOf(
+      stamp: () => 'still',
+      cutStoodIn: () => stoodIn,
+    );
+    for (final cut in [a, b, c]) {
+      pictures.keyOf(at(cut, 0));
+    }
+    expect(stacked.single, 3, reason: '⛔CONTROL: each frame read once');
+
+    stoodIn = b.id;
+    pictures.keyOf(at(c, 0));
+    expect(stacked.single, 3, reason: 'neither left nor come to');
+
+    pictures.keyOf(at(a, 0));
+    pictures.keyOf(at(b, 0));
+    expect(stacked.single, 5, reason: 'the cut left and the cut come to');
+  });
+
+  test('a frame of the cut stood in, which stacks what no other cut\'s '
+      'frame does, is keyed as it stacks as the session leaves it and comes '
+      'to it — the suite\'s check holds', () {
+    debugCheckFrameStanding = true;
+    final [a, b] = [for (final id in ['a', 'b']) aCut(id: id)];
+    ink(cels, 'se', CanvasPoint(x: 2, y: 2));
+    CutId? stoodIn = a.id;
+    final (:pictures, stacked: _) = picturesOf(
+      stamp: () => 'still',
+      cutStoodIn: () => stoodIn,
+      // The track's SE rows join the frames of the cut stood in alone
+      // (`EditingCanvas.playedStackAt`).
+      rowsOf: (picture) => ['a', if (picture.cut.id == stoodIn) 'se'],
+    );
+    final aStoodIn = pictures.keyOf(at(a, 0));
+    final bBefore = pictures.keyOf(at(b, 0));
+    expect(
+      aStoodIn.signature.nodes.length,
+      bBefore.signature.nodes.length + 1,
+      reason: '⛔CONTROL: the cut stood in stacks its SE row',
+    );
+
+    stoodIn = b.id;
+
+    expect(pictures.keyOf(at(a, 0)), isNot(aStoodIn), reason: 'left');
+    expect(pictures.keyOf(at(b, 0)), isNot(bBefore), reason: 'come to');
   });
 
   // 🔬Card an-eye-toggle-holds-the-ui-thread (11-18): after every edit a

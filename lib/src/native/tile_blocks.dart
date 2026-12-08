@@ -24,7 +24,7 @@ external int _held(int size);
 
 /// A tile's block of pixels, asked of the allocator through the engine's
 /// library (native/tile_blocks) and given back to it as its tile lets go:
-/// a freed block waits nowhere.
+/// a freed block is handed to no other ask.
 ///
 /// 🗣️유저 2026-11-21 (card cel-originals-are-held-twice-in-ram-and-on-the-
 /// gpu, Q7): 「타일풀은 아예 없애는걸로 가자」. ↩️Till then a freed block
@@ -60,7 +60,8 @@ abstract final class TileBlocks {
     return block.cast();
   }
 
-  /// Gives [block] back to the allocator — one [alloc] answered.
+  /// Lets [block] go — one [alloc] answered: the engine's freeing thread
+  /// gives it back to the allocator (the crate has why).
   static void free(Pointer<Uint8> block) => _free(block.cast());
 
   /// Test seam: every block this isolate asks for comes full of this
@@ -84,7 +85,8 @@ abstract final class TileBlocks {
 
   /// Has [block] — [byteLength] bytes — freed as [holder] is collected, the
   /// tile that holds it or the colour whose tiles share it (`BitmapTile`):
-  /// the blocks' own free, called on the collector's thread. Its weight is
+  /// the blocks' own free, called inside the collection, which hands the
+  /// block to the engine's freeing thread (the crate). Its weight is
   /// told to the collector as [holder]'s, or — [weighedBy] — as a part of
   /// the one weight of the tiles made together with it ([TileWeight]).
   ///

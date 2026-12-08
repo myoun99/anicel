@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/stroke_by_the_span.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_blend_mode.dart';
 import 'package:anicel/src/models/brush_dab.dart';
@@ -12,6 +14,7 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/line_arrowheads.dart';
 import 'package:anicel/src/models/shape_tool_options.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/services/brush_commit_builder.dart';
@@ -180,7 +183,7 @@ void main() {
           region: region,
           color: BrushToolState.defaults.color,
           opacity: opacity ?? plain.opacity,
-          options: FloodFillOptions(expandPx: 0, antiAlias: antiAlias),
+          antiAlias: antiAlias,
         ),
       ),
       layerId: const LayerId('oracle'),
@@ -236,6 +239,83 @@ void main() {
     );
   });
 
+  // 🗣️I-190-Q5 (유저 2026-12-04): 「뗀 뒤 회전 한 번(클립 스튜디오식) —
+  // 스위치로 켬」 — let go, the shape waits for its angle where it shows.
+  // The box (50,50)–(330,250) let go at (330,250): its middle is
+  // (190,150), and a hand at (90,290) has gone a quarter round it — the
+  // box then stands from (90,10) to (290,290).
+  group('「확정 후 각도 조정」', () {
+    final turnsAfter = plain.copyWith(turnsAfter: true);
+
+    Future<void> showsUntil(
+      WidgetTester tester,
+      Future<bool> Function() shown,
+    ) async {
+      for (var frame = 0; frame < 40 && !await shown(); frame++) {
+        await tester.pump();
+      }
+    }
+
+    testWidgets('let go, it stays shown and nothing lands — dropped, it '
+        'goes from the screen', (tester) async {
+      final env = await pumpPanel(tester, options: turnsAfter);
+      final steps = env.history.undoCount;
+      final gesture = await press(tester, const Offset(50, 50));
+      await moveTo(tester, gesture, const Offset(330, 250));
+      await showsUntil(tester, () async => env.overlay.hasStrokeContent);
+      await gesture.up();
+      await tester.pump();
+      expect(env.overlay.hasStrokeContent, isTrue, reason: 'it waits, shown');
+      expect(alphaAt(env.coordinator, 50, 50), 0, reason: 'nothing landed');
+      expect(env.history.undoCount, steps);
+
+      env.selection.abandonTrace();
+      await tester.pump();
+      await tester.pump();
+      expect(env.overlay.hasStrokeContent, isFalse, reason: 'dropped, gone');
+      expect(env.history.undoCount, steps);
+    });
+
+    testWidgets('🚨a hand going round turns what is shown, and the press '
+        'lays it as it shows', (tester) async {
+      final env = await pumpPanel(tester, options: turnsAfter);
+      final origin = tester.getTopLeft(find.byKey(layerKey));
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: origin);
+      addTearDown(mouse.removePointer);
+      await mouse.down(origin + const Offset(50, 50));
+      await tester.pump();
+      await mouse.moveTo(origin + const Offset(330, 250));
+      await showsUntil(tester, () async => env.overlay.hasStrokeContent);
+      await mouse.up();
+      await tester.pump();
+      Future<int> shownAt(int x, int y) =>
+          shownAlphaAt(tester, env.overlay, x, y);
+      expect(await shownAt(330, 150), isNonZero, reason: '⛔premise: let go');
+
+      await mouse.moveTo(origin + const Offset(90, 290));
+      await showsUntil(tester, () async => await shownAt(190, 10) != 0);
+      expect(await shownAt(190, 10), isNonZero, reason: 'its top, turned');
+      expect(await shownAt(330, 150), 0, reason: 'where its side stood');
+      expect(alphaAt(env.coordinator, 190, 10), 0, reason: 'nothing landed');
+
+      await mouse.down(origin + const Offset(90, 290));
+      await tester.pump();
+      await mouse.moveTo(origin + const Offset(300, 120));
+      await tester.pump();
+      await mouse.up();
+      await tester.pump();
+      expect(alphaAt(env.coordinator, 190, 10), isNonZero, reason: 'landed');
+      expect(alphaAt(env.coordinator, 330, 150), 0, reason: 'as shown');
+      expect(
+        env.selection.turningShape,
+        isNull,
+        reason: 'the press is spent on it: what the hand did after begins '
+            'nothing',
+      );
+    });
+  });
+
   // 🚨card the-ui-isolate-still-waits-for-the-gpu-in-places-Q4 = A: the
   // dragged area asks its runs ahead, and no frame lays it — nor waits for
   // the GPU for them — till they are told.
@@ -288,6 +368,39 @@ void main() {
   // too: the maker cuts its pieces at the marquee, and the view lays what it
   // is handed (brush-fidelity-Q9's round took the cut out of the view, which
   // would have cut a held picture twice).
+  // 🗣️I-190-Q7 (유저 2026-12-04): 「직선에 화살촉」 — shown with the line as
+  // it will land: the line from (100, 200) to (220, 200), a head 40 long at
+  // its end — its base at x = 180, and (200, 200) inside it.
+  testWidgets('a line\'s heads come up with it while it is dragged, as they '
+      'will land', (tester) async {
+    final env = await pumpPanel(tester);
+    env.brush.value = env.brush.value.copyWith(
+      drawShape: CanvasShapeKind.line,
+      shapeOptions: plain.copyWith(
+        arrowheads: const LineArrowheads(ends: ArrowEnds.end, size: 40),
+      ),
+    );
+    await tester.pump();
+
+    final gesture = await press(tester, const Offset(100, 200));
+    await moveTo(tester, gesture, const Offset(220, 200));
+    for (var frame = 0; frame < 40 && !env.overlay.hasStrokeContent; frame++) {
+      await tester.pump();
+    }
+    expect(env.overlay.hasStrokeContent, isTrue, reason: '⛔premise: shown');
+    Future<int> shownAt(int x, int y) =>
+        shownAlphaAt(tester, env.overlay, x, y);
+
+    expect(await shownAt(180, 215), isNonZero, reason: 'the head\'s base');
+    expect(await shownAt(200, 211), isNonZero, reason: 'a side');
+    expect(await shownAt(140, 200), isNonZero, reason: 'the line');
+    expect(await shownAt(200, 200), 0, reason: 'nothing inside the head');
+    await gesture.up();
+    await tester.pump();
+    expect(alphaAt(env.coordinator, 180, 215), isNonZero, reason: 'landed');
+    expect(alphaAt(env.coordinator, 200, 200), 0, reason: 'as shown');
+  });
+
   testWidgets('under a marquee the dragged shape shows only what lands '
       'inside it', (tester) async {
     final env = await pumpPanel(tester);
@@ -304,21 +417,11 @@ void main() {
       await tester.pump();
     }
     expect(env.overlay.hasStrokeContent, isTrue, reason: '⛔premise: shown');
-    Future<int> shownAlphaAt(int x, int y) async {
-      final side = env.overlay.tileSize;
-      final picture =
-          env.overlay.tileImages[TileCoord(x: x ~/ side, y: y ~/ side)];
-      if (picture == null) {
-        return 0;
-      }
-      final data = await tester.runAsync(
-        () => picture.toByteData(format: ui.ImageByteFormat.rawRgba),
-      );
-      return data!.getUint8(((y % side) * side + x % side) * 4 + 3);
-    }
+    Future<int> shownAt(int x, int y) =>
+        shownAlphaAt(tester, env.overlay, x, y);
 
-    expect(await shownAlphaAt(150, 50), isNonZero, reason: 'its top, inside');
-    expect(await shownAlphaAt(50, 150), 0, reason: 'its left side, outside');
+    expect(await shownAt(150, 50), isNonZero, reason: 'its top, inside');
+    expect(await shownAt(50, 150), 0, reason: 'its left side, outside');
     await gesture.up();
     await tester.pump();
     expect(alphaAt(env.coordinator, 150, 50), isNonZero, reason: 'landed');
@@ -528,6 +631,37 @@ void main() {
     await gesture.up();
     await tester.pump();
     expect(alphaAt(env.coordinator, 50, 50), 0);
+  });
+
+  // 🔬F-642: what the app did while a shape was dragged and held is what
+  // the debug window's spans say (StrokeByTheSpan) — counted from the
+  // shape's press, as from a hand stroke's, its lift told.
+  testWidgets('a dragged shape is counted by the span from its press, and '
+      'its lift is told', (tester) async {
+    var now = 1000000;
+    StrokeByTheSpan.debugMicros = () => now;
+    StrokeByTheSpan.forget();
+    addTearDown(() {
+      StrokeByTheSpan.debugMicros = null;
+      StrokeByTheSpan.forget();
+    });
+    await pumpPanel(tester);
+
+    final gesture = await press(tester, const Offset(50, 50));
+    now += 120000;
+    StrokeByTheSpan.did(StrokeDid.up);
+    await moveTo(tester, gesture, const Offset(330, 250));
+    await tester.pump();
+    now += 200000;
+    await gesture.up();
+    await tester.pump();
+
+    expect(
+      StrokeByTheSpan.counted(StrokeDid.up)[2],
+      greaterThanOrEqualTo(1),
+      reason: 'a frame up 120 ms after the press is in its third span',
+    );
+    expect(StrokeByTheSpan.lines().first, contains('lift 320 ms'));
   });
 
   testWidgets('the hand resting on the shape it shows lays nothing again', (
@@ -767,4 +901,22 @@ void main() {
       );
     });
   });
+}
+
+/// The alpha the overlay shows at ([x], [y]) — 0 where it shows nothing.
+Future<int> shownAlphaAt(
+  WidgetTester tester,
+  ActiveStrokeOverlayModel overlay,
+  int x,
+  int y,
+) async {
+  final side = overlay.tileSize;
+  final picture = overlay.tileImages[TileCoord(x: x ~/ side, y: y ~/ side)];
+  if (picture == null) {
+    return 0;
+  }
+  final data = await tester.runAsync(
+    () => picture.toByteData(format: ui.ImageByteFormat.rawRgba),
+  );
+  return data!.getUint8(((y % side) * side + x % side) * 4 + 3);
 }

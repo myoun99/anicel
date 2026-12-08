@@ -35,7 +35,7 @@ void main() {
     id: LayerId(id),
     name: id,
     kind: LayerKind.animation,
-    frames: [Frame(id: FrameId('$id-cel'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('$id-cel'), duration: 1)],
     timeline: const {},
   );
   final layers = <Layer>[drawing('draw-0'), drawing('draw-1')];

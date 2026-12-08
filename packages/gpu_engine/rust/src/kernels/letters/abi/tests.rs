@@ -362,7 +362,7 @@ fn a_box_covered(faces: *const Faces) -> (*mut Lettering, [i32; 4]) {
 // picture is told put — and its pixels are there — once the thread goes on.
 #[test]
 fn a_plate_tells_its_slots_while_the_engines_thread_stands_still() {
-    use crate::device::{gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_still};
+    use crate::device::{gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_hold, gpu_engine_stand_let};
     use crate::kernels::composite::abi::{gpu_engine_composite_free, gpu_engine_composite_new};
     use crate::kernels::pool::{gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_read};
     use crate::testing::a_device_of_its_own;
@@ -387,10 +387,11 @@ fn a_plate_tells_its_slots_while_the_engines_thread_stands_still() {
         assert_eq!(done_here(&*engine), Ok(()));
         assert_eq!(was_put(401), Some(true), "⛔premise: a picture is told");
         assert!(gpu_engine_pool_read(pool, engine, places.as_ptr(), 6, first.as_mut_ptr()), "{}", last_error());
-        gpu_engine_stand_still(engine, 2_000);
+        let stand = gpu_engine_stand_hold(engine);
         let (landed, places, _) = land(letters, (engine, composite), (pool, cel), rect, 402);
         assert_eq!(landed, 6, "its slots told");
         assert_eq!(was_put(402), None, "told its slots before its picture was laid");
+        assert!(gpu_engine_stand_let(stand), "the land waited for the engine's thread");
         assert_eq!(done_here(&*engine), Ok(()));
         assert_eq!(was_put(402), Some(true));
         assert!(gpu_engine_pool_read(pool, engine, places.as_ptr(), 6, second.as_mut_ptr()), "{}", last_error());

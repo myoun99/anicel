@@ -56,10 +56,18 @@ typedef RowPictures = ({
 /// it only where the paper is off. Its rail's picture and each of its frame
 /// blocks' are this one draw.
 ///
-/// The picture is drawn as a panel's is ([paintPanelPicture]): a picture
-/// still to come shows the wash a panel's does while it waits; one in hand
+/// The picture is drawn as a panel's is ([paintPanelPicture]); one in hand
 /// at another width stands in until this one lands
-/// (`StoryboardCutThumbnailStore.celPictureFor`).
+/// (`StoryboardCutThumbnailStore.celPictureFor`), and one still to come
+/// leaves the canvas as it stood before the cel was drawn — the checker.
+///
+/// 🗣️F-639 (유저 2026-12-03): 「빈 블록인상태에서 처음 그림 그리면 한번
+/// 썸네일이 회색? 됫다가 흰색에 그림생기는데 회색? 버그인지 모르겟는데
+/// 안생기도록」. ↩️A picture still to come showed the panels' wash: every
+/// later stroke has the cel's last picture standing in, but the first has
+/// none — an empty cel is never pictured — so the first stroke flashed the
+/// wash. A cut block keeps the wash ([paintPanelPicture]): its cut's last
+/// picture stands in on every edit, the first included.
 void paintRowPicture(
   Canvas canvas,
   RowPictureNow now,
@@ -68,8 +76,8 @@ void paintRowPicture(
 }) {
   final box = containRect(now.canvas, room, lead: 0);
   paintAbsentPlane(canvas, box, screen: screen, antiAlias: true);
-  if (now.drawn) {
-    paintPanelPicture(canvas, now.image, box);
+  if (now.image case final image? when now.drawn) {
+    paintPanelPicture(canvas, image, box);
   }
 }
 

@@ -6,12 +6,9 @@ import '../../models/app_frame_count_settings.dart';
 import '../../models/project_frame_rate.dart';
 import '../../models/ruler_marker.dart';
 import '../text/app_strings.dart';
-import '../theme/ruler_marker_palette.dart';
-import '../widgets/app_window.dart';
 import '../widgets/frame_count_field.dart';
-import '../widgets/pill_strip.dart';
 import 'instance_edit_dialog.dart';
-import '../text/typed_text.dart';
+import 'marker_note_fields.dart';
 
 /// What the marker window resolved to: the marker as the window left it, or
 /// its removal.
@@ -88,31 +85,6 @@ class _RulerMarkerDialogState extends State<RulerMarkerDialog> {
     ),
   );
 
-  // 🗣️I-169-Q4 (유저 2026-11-13): 「여러 색」 — one of six, always: a
-  // grouped choice wears the pills (유저 2026-09-09), each with its ribbon's
-  // colour before its name.
-  Widget _colorField(AppStrings strings) => AppWindowField(
-    label: strings.rulerMarkerColorLabel,
-    child: PillStrip(
-      items: [
-        for (final color in RulerMarkerColor.values)
-          PillItem(
-            keyValue: 'ruler-marker-color-${color.name}',
-            label: _colorName(strings, color),
-            selected: _color == color,
-            onTap: () => setState(() => _color = color),
-            leading: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: rulerMarkerRibbon(color),
-              ),
-              child: const SizedBox.square(dimension: _swatchSize),
-            ),
-          ),
-      ],
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
     final strings = AppText.strings;
@@ -125,19 +97,15 @@ class _RulerMarkerDialogState extends State<RulerMarkerDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppWindowField(
-            label: strings.rulerMarkerTextLabel,
-            emphasized: true,
-            child: TextField(
-              key: const ValueKey<String>('ruler-marker-text-field'),
-              controller: _textController,
-              autofocus: true,
-              onSubmitted: (_) => _submit(),
-              inputFormatters: typedText(),
-            ),
+          MarkerNoteFields(
+            keyPrefix: 'ruler-marker',
+            textLabel: strings.rulerMarkerTextLabel,
+            textController: _textController,
+            color: _color,
+            onColor: (color) => setState(() => _color = color),
+            leads: true,
+            onSubmitted: (_) => _submit(),
           ),
-          const SizedBox(height: 12),
-          _colorField(strings),
           const SizedBox(height: 12),
           // A count of frames, typed in the app's one count field (I-24:
           // 「여러곳에서 쓰일테니 공용화」) — a frame at least, which is the
@@ -162,16 +130,3 @@ class _RulerMarkerDialogState extends State<RulerMarkerDialog> {
     );
   }
 }
-
-/// The dot a colour's pill wears — the label flyout's (14).
-const double _swatchSize = 14;
-
-String _colorName(AppStrings strings, RulerMarkerColor color) =>
-    switch (color) {
-      RulerMarkerColor.yellow => strings.rulerMarkerColorYellow,
-      RulerMarkerColor.orange => strings.rulerMarkerColorOrange,
-      RulerMarkerColor.pink => strings.rulerMarkerColorPink,
-      RulerMarkerColor.sky => strings.rulerMarkerColorSky,
-      RulerMarkerColor.violet => strings.rulerMarkerColorViolet,
-      RulerMarkerColor.white => strings.rulerMarkerColorWhite,
-    };

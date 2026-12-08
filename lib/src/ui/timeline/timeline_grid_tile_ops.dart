@@ -56,6 +56,13 @@ abstract final class TimelineGridTileOp {
   /// paper, it is laid as its paper is.
   static const int grip = 7;
 
+  /// A head's TRIANGLE RING (I-185, 2026-12-04: a reference drawing's mark 2
+  /// round its cel number): the triangle standing in its box — its tip at
+  /// the middle of the box's top, its foot the box's bottom — less the one
+  /// its three sides make a line width in. x, y, w, h and the line are 24.8
+  /// fixed point, as [rrectFill]'s.
+  static const int triangleRing = 8;
+
   static const int cornerTopLeft = 1;
   static const int cornerTopRight = 2;
   static const int cornerBottomLeft = 4;
@@ -111,6 +118,10 @@ const int _mostCornerQ9 = 1 << 15;
 /// The longest side a grip's box may have, in q9 (8192 pixels) — the grid
 /// pass's own bound (`MOST_GRIP_SIDE_Q9`, `kernels/timeline/grid/mod.rs`).
 const int _mostGripSideQ9 = 1 << 22;
+
+/// The widest line a triangle ring may draw, in q9 (64 pixels) — the grid
+/// pass's own bound (`MOST_LINE_Q9`, `kernels/timeline/grid/mod.rs`).
+const int _mostLineQ9 = 1 << 15;
 
 /// Packs a straight-alpha color into the op stream's RGBA word.
 int timelineGridPackRgba(Color color) {
@@ -245,6 +256,39 @@ class TimelineGridTileOpWriter {
       ..add(r)
       ..add(b)
       ..add(cornerMask)
+      ..add(rgba);
+  }
+
+  /// The triangle ring in [box] (PIXELS, converted to q8 here), its sides
+  /// [lineWidth] wide inside it ([TimelineGridTileOp.triangleRing]).
+  ///
+  /// ⛔A TRIANGLE THE GPU ENGINE'S GRID PASS REFUSES IS REFUSED HERE, as a
+  /// grip is: a side of 8192 pixels or more, or a line below none or past
+  /// 64 pixels (`MOST_LINE_Q9`, `kernels/timeline/grid/mod.rs`). Throws
+  /// [ArgumentError].
+  void triangleRing(
+    Rect box, {
+    required double lineWidth,
+    required int rgba,
+  }) {
+    final (w, h) = (timelineGridQ8(box.width), timelineGridQ8(box.height));
+    final line = timelineGridQ8(lineWidth);
+    if (2 * w >= _mostGripSideQ9 ||
+        2 * h >= _mostGripSideQ9 ||
+        line < 0 ||
+        2 * line > _mostLineQ9) {
+      throw ArgumentError(
+        'a triangle $box with a line of $lineWidth px: the grid takes none '
+        'of 8192 px or more across, and no line below none or past 64 px',
+      );
+    }
+    _words
+      ..add(TimelineGridTileOp.triangleRing)
+      ..add(timelineGridQ8(box.left))
+      ..add(timelineGridQ8(box.top))
+      ..add(w)
+      ..add(h)
+      ..add(line)
       ..add(rgba);
   }
 

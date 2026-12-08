@@ -72,6 +72,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     this.onEditConteBlock,
     this.conteCelContent,
     this.stepsUntilShown,
+    this.pictures,
   });
 
   /// The track whose row this is — its keys' and its verbs' word.
@@ -175,6 +176,10 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   /// this row's film frames ([_stepsUntilShownAt]).
   final int? Function(CutId cutId, int frameIndex)? stepsUntilShown;
 
+  /// The pictures a BIG row's blocks show, as a timeline row's
+  /// (`TimelineFrameCellsRow.pictures`) — null on a row at its own height.
+  final RowPictures? pictures;
+
   /// How many steps on the playing run shows film frame [frame] of this
   /// row: the cut covering it there, at its own frame — none in a gap.
   int? _stepsUntilShownAt(int frame) {
@@ -182,7 +187,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     if (ask == null) {
       return null;
     }
-    final entry = _cutEntryAt(layoutEntries, frame);
+    final entry = entryLaying(layoutEntries, frame);
     return entry == null ? null : ask(entry.cutId, frame - entry.startFrame);
   }
 
@@ -191,7 +196,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   /// its hit-test gate read this one answer, so what the callbacks would
   /// refuse is exactly what the gate lets fall through.
   ({StoryboardTimelineLayoutEntry entry, Layer layer})? _stripAt(int frame) {
-    final entry = _cutEntryAt(layoutEntries, frame);
+    final entry = entryLaying(layoutEntries, frame);
     if (entry == null) {
       return null;
     }
@@ -397,7 +402,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   /// host makes the layer in the cut the press just made active.
   void _pressed(TimelineRowAddress row, int frame) {
     onRowFramePress?.call(row, frame);
-    final entry = _cutEntryAt(layoutEntries, frame);
+    final entry = entryLaying(layoutEntries, frame);
     if (seat == 0 && entry != null && !cutHoldsConte(entry.cut)) {
       onCreateStoryboardLayer?.call(entry.cutId);
     }
@@ -453,6 +458,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     onEditConteBlock != null,
     conteCelContent != null,
     stepsUntilShown != null,
+    ByIdentity(pictures),
   );
 
   @override
@@ -495,6 +501,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
             shown: headShown,
             celContent: _celContent(shown),
           ),
+          ?_blockPictures(context, shown),
           // Where each cut begins — the projection rows' dashed line, the
           // camera row's own ([StoryboardCutStartsPainter]).
           _StoryboardCutStarts(
@@ -517,6 +524,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
               cellExtent: timelineScale.pixelsPerFrame,
               frameAt: (local) => _frameAtX(local.dx),
               onRowFramePress: _pressed,
+              onStand: onRowFramePress,
               onEdit: edit,
               onShiftTap:
                   (seSelect?.shiftFrom ?? stripSelect?.shiftFrom) == null
@@ -605,7 +613,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
               geometry: frameGeometry,
               crossAxisExtent: height,
               exposureStateForLayer: timelineOwnCelsStateAt,
-              frameNameForLayer: timelineOwnCelNameAt,
+              celForLayer: timelineOwnCelAt,
               colorScheme: Theme.of(context).colorScheme,
               baseTextStyle: DefaultTextStyle.of(context).style,
               windowBucket: windowBucket,
@@ -625,10 +633,84 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
               // The edges are the paper's corners, inked: drawn with it,
               // as the timeline's rows draw theirs (F-604).
               paperGrips: paperGrips,
+              // I-187-Q13: where the blocks show their pictures, the words
+              // leave the strip for the band above it.
+              blockPictures: pictures != null,
             ),
           ),
         ),
       ),
+    );
+  }
+
+  /// A big row's frame blocks in thumbnail mode — the timeline row's own
+  /// painter ([TimelineRowBlockPicturesPainter]) on the row as one
+  /// ([shown]), each block asking its cut's row ([_picturesOnTheTrack]).
+  ///
+  /// 🗣️F-639 (유저 2026-12-03): 「콘티레이어 로컬에서는 펼쳤을때 썸네일
+  /// 보이는데 왜 콘티패널에선 블록에서 펼쳤을때 안보이는지? 왜 통일
+  /// 안한건지?」 ↩️The row stood big with its blocks bare: the pictures
+  /// were the timeline's cells row's alone.
+  ///
+  /// ⚖️Spelled beside `TimelineFrameCellsRow._blockPictures`
+  /// (near-miss-copies-in-the-timeline-and-conte ②, 2026-12-04): the
+  /// painter is the one law and both hand it the cut block's plate; what
+  /// differs is what they hand it — the track's pictures here, the row as
+  /// it shows there. Two spellings, so 3의 규칙: a third merges them.
+  Widget? _blockPictures(BuildContext context, Layer shown) {
+    final pictures = this.pictures;
+    if (pictures == null) {
+      return null;
+    }
+    return Positioned.fill(
+      child: CustomPaint(
+        painter: TimelineRowBlockPicturesPainter(
+          layer: shown,
+          geometry: frameGeometry,
+          crossAxisExtent: height,
+          axis: Axis.horizontal,
+          pictures: _picturesOnTheTrack(pictures),
+          plate: storyboardCutBlockBackgroundColor(
+            Theme.of(context).colorScheme,
+            hovered: false,
+          ),
+          devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+          windowBucket: windowBucket,
+        ),
+      ),
+    );
+  }
+
+  /// The rows this one lays the blocks of: each cut's row at this seat.
+  List<LayerId> get _rowsLaid => [
+    for (final entry in layoutEntries)
+      if (conteRowAtSeat(entry.cut, seat) case final row?) row.id,
+  ];
+
+  /// [pictures] asked on this row's TRACK axis: a block at a film frame
+  /// shows what its cut's row at this seat shows at the frame it was laid
+  /// from ([conteOwnFrameAt]), and the row hears every such row's notices.
+  RowPictures _picturesOnTheTrack(RowPictures pictures) {
+    final rows = _rowsLaid;
+    return (
+      standsAt: pictures.standsAt,
+      at: (_, frame, {required shownHeight}) {
+        final strip = _stripAt(frame);
+        if (strip == null) {
+          return null;
+        }
+        final own = conteOwnFrameAt(
+          strip.entry.cut,
+          frame - strip.entry.startFrame,
+        );
+        return own == null
+            ? null
+            : pictures.at(strip.layer.id, own, shownHeight: shownHeight);
+      },
+      noticesFor: (_) => Listenable.merge([
+        for (final row in rows) pictures.noticesFor(row),
+      ]),
+      cursor: pictures.cursor,
     );
   }
 
@@ -697,7 +779,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
           cel,
         ),
       },
-      revision: CelContentRevision.everyRow(content.revision),
+      revision: CelContentRevision.acrossRows(content.revision, _rowsLaid),
     );
     _celContents[shown] = (content: content, source: source);
     return source;

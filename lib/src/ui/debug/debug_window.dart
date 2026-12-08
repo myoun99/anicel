@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:collection/collection.dart' show mergeSort;
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:gpu_engine/gpu_engine.dart'
     show GpuAllocatorBlocks, GpuCompositeVariant, GpuHeldChains, GpuScreen;
 
+import '../../core/press_aftermath.dart';
 import '../../core/stroke_by_the_span.dart';
 import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../../native/engine_tile_ledger.dart';
@@ -121,6 +123,7 @@ class _DebugWindowState extends State<DebugWindow> {
       blocks: appGpuEngineOpen.value?.allocatorBlocks,
       budgets: budgetLines(sessions),
       stroke: StrokeByTheSpan.lines(),
+      press: PressAftermath.lines(),
       stages: EngineStages.summary,
       clocked: appGpuEngineOpen.value?.clocked ?? false,
       paths: collectRuntimePathReport(),
@@ -213,6 +216,7 @@ typedef DebugReading = ({
   List<String> engine,
   List<String> budgets,
   List<String> stroke,
+  List<String> press,
 });
 
 /// The window's type and colours: white on near-black, theme-independent,
@@ -754,6 +758,8 @@ List<String> everyLine(DebugReading reading) => [
   ...memoryColumnLines(reading),
   ...systemLines(reading.paths),
   ...InputInspectorPanel.textLines(),
+  ...reading.press,
+  ...cacheLines(reading),
 ];
 
 /// The time column's lines: the frame clock's, the screens', the GPU's,
@@ -775,7 +781,7 @@ List<String> timeLines(DebugReading reading) {
 
 /// The memory column's lines: the census's, what the newest stroke did by
 /// the span — counted with this window shut too ([StrokeByTheSpan]) —,
-/// then the pointer, the strokes and the caches.
+/// then the pointer and the strokes.
 List<String> memoryColumnLines(DebugReading reading) {
   final stats = reading.stats;
   return [
@@ -783,12 +789,22 @@ List<String> memoryColumnLines(DebugReading reading) {
     blocksLine(reading.blocks),
     ...reading.budgets,
     ...reading.stroke,
-    if (stats != null) ...[
-      ...FrameStatsLines.stroke(stats),
-      ...FrameStatsLines.caches(stats),
-    ],
+    if (stats != null) ...FrameStatsLines.stroke(stats),
   ];
 }
+
+/// Flutter's caches and the surfaces out of its hands — under the input
+/// inspector's panel, at the system column's foot.
+///
+/// ↩️They stood at the memory column's foot until F-642's three span rows
+/// (d047a617b, 2026-12-04) ran that column 8 px past the Galaxy Tab's
+/// screen (관제 2026-11-24: 「갤탭 한 화면에 잘림 없이」); the system
+/// column had the room. Under the panel, not over it: they come with the
+/// first frame's figures, and the panel's buttons do not move when they
+/// do.
+List<String> cacheLines(DebugReading reading) => [
+  if (reading.stats case final stats?) ...FrameStatsLines.caches(stats),
+];
 
 /// What the app runs on: the report Preferences ▸ System shows
 /// ([collectRuntimePathReport] — the same code), a line each.
@@ -927,8 +943,9 @@ class _MemoryColumn extends StatelessWidget {
 
 /// What the app runs on and what the platform delivers: the runtime path
 /// report, the probe of whether Flutter shows the bytes the engine wrote,
-/// and the input inspector's panel — its size its own (canvas base,
-/// 2026-11-24: 「바깥 틀 없음 · 폭 560 × 26줄」).
+/// the input inspector's panel — its size its own (canvas base,
+/// 2026-11-24: 「바깥 틀 없음 · 폭 560 × 26줄」) — and Flutter's caches
+/// ([cacheLines]).
 class _SystemColumn extends StatelessWidget {
   const _SystemColumn({required this.reading});
 
@@ -948,6 +965,11 @@ class _SystemColumn extends StatelessWidget {
           ),
         ),
         const InputInspectorPanel(),
+        // What came after the newest press ([PressAftermath]), its rows
+        // always there — over the caches, which come with the first
+        // frame's figures, so they do not move when those do.
+        IgnorePointer(child: _Lines(reading.press)),
+        IgnorePointer(child: _Lines(cacheLines(reading))),
       ],
     );
   }
@@ -1073,7 +1095,7 @@ class _BarPainter extends CustomPainter {
       old.scale != scale ||
       old.mark != mark ||
       old.restUpTo != restUpTo ||
-      !_same(old.values, values);
+      !listEquals(old.values, values);
 }
 
 /// The window's frames, oldest first: each frame's latency a bar, each
@@ -1129,21 +1151,6 @@ class _FrameGraph extends CustomPainter {
   @override
   bool shouldRepaint(_FrameGraph old) =>
       old.budget != budget ||
-      !_same(old.frames, frames) ||
-      !_same(old.screens, screens);
-}
-
-bool _same(List<double> a, List<double> b) {
-  if (identical(a, b)) {
-    return true;
-  }
-  if (a.length != b.length) {
-    return false;
-  }
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) {
-      return false;
-    }
-  }
-  return true;
+      !listEquals(old.frames, frames) ||
+      !listEquals(old.screens, screens);
 }

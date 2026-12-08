@@ -29,7 +29,7 @@ const _movie = 'C:/media/walk.mp4';
 const _clap = 'C:/media/clap.wav';
 
 Frame _frame(String id, {String? name}) =>
-    Frame(id: FrameId(id), duration: 1, strokes: const [], name: name);
+    Frame(id: FrameId(id), duration: 1, name: name);
 
 Layer _picture(String id, {String? reference, String? ridesOn}) => Layer(
   id: LayerId(id),

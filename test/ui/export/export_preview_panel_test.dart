@@ -121,32 +121,43 @@ void main() {
     await tester.pump();
   }
 
-  /// Answers what is out, oldest first, each with a picture of its own, and
-  /// draws what lands — until nothing is out.
+  /// Answers the oldest ask out with a picture of its own, and draws what
+  /// lands: the page it was of.
+  Future<int> answerTheOldest(WidgetTester tester) async {
+    final ask = pending.removeAt(0);
+    final picture = await tester.runAsync(
+      () => rasterizeOffscreen(
+        width: ask.size.width,
+        height: ask.size.height,
+        paint: (canvas) => canvas.drawColor(
+          Color.fromARGB(255, 40 + ask.page * 40, 0, 0),
+          BlendMode.src,
+        ),
+      ),
+    );
+    ask.answer.complete(picture);
+    await tester.pump();
+    await tester.pump();
+    return ask.page;
+  }
+
+  /// Answers what is out, oldest first — until nothing is out: what the
+  /// read-ahead asks behind each landing too.
   Future<void> land(WidgetTester tester) async {
     while (pending.isNotEmpty) {
-      final ask = pending.removeAt(0);
-      final picture = await tester.runAsync(
-        () => rasterizeOffscreen(
-          width: ask.size.width,
-          height: ask.size.height,
-          paint: (canvas) => canvas.drawColor(
-            Color.fromARGB(255, 40 + ask.page * 40, 0, 0),
-            BlendMode.src,
-          ),
-        ),
-      );
-      ask.answer.complete(picture);
-      await tester.pump();
-      await tester.pump();
+      await answerTheOldest(tester);
     }
   }
 
-  /// Stands on [page] and lands its picture.
+  /// Stands on [page] and lands its picture: the asks out before it, oldest
+  /// first, and no more. ⚠️What the read-ahead asks behind it stays out — a
+  /// run that stands reads ahead (🗣️유저 2026-12-03, viewer-first-play-
+  /// stalls-Q1), and landing that too left no page on its way to stand
+  /// before; [land] lands it.
   Future<ui.Image> landed(WidgetTester tester, int page) async {
     at.value = page;
     await tester.pump();
-    await land(tester);
+    while (pending.isNotEmpty && await answerTheOldest(tester) != page) {}
     return tester.exportPreviewImage!;
   }
 
@@ -169,6 +180,12 @@ void main() {
       expect(find.byKey(transport), findsOneWidget);
       expect(tester.exportTransportBar, findsOneWidget);
       expect(find.byKey(turner), findsNothing);
+      expect(
+        tester.exportTransport.sound,
+        isNull,
+        reason: 'the export keeps no loudness of its own: its sound cell '
+            'stays where it is, off',
+      );
 
       await pump(tester, document(shape: ExportPreviewShape.book, pages: 3));
       expect(find.byKey(transport), findsOneWidget);
@@ -391,7 +408,13 @@ void main() {
 
       tester.exportTransport.onSeek!(2);
       await tester.pump();
-      expect(pagesAsked().last, 2, reason: 'the frame it goes to is asked');
+      expect(
+        pagesAsked(),
+        [0, 1],
+        reason: 'the frame it goes to waits its turn behind the one read '
+            'ahead — one ask out at a time (viewer-first-play-stalls-Q1: a '
+            'run that stands reads ahead)',
+      );
       expect(
         tester.exportTransport.currentFrame,
         0,
@@ -527,14 +550,17 @@ void main() {
       final second = await landed(tester, 1);
       await landed(tester, 0);
 
+      asks.clear();
       await pump(tester, document(look: 'b'));
       await land(tester);
-      asks.clear();
       at.value = 1;
       await tester.pump();
 
       expect(identical(tester.exportPreviewImage, second), isFalse);
-      expect(pagesAsked(), [1]);
+      // Asked in the new look — by the read-ahead behind page 0, as a run
+      // that stands reads ahead (viewer-first-play-stalls-Q1): ↩️asked at
+      // the turn to it, when nothing read ahead.
+      expect(pagesAsked(), contains(1));
     });
 
     testWidgets('a look kept is nothing asked again', (tester) async {
@@ -662,6 +688,8 @@ void main() {
       await pump(tester, document(pages: 3), enabled: false);
       expect(tester.exportTransport.playing, isFalse);
       expect(tester.exportTransport.onPlayPause, isNull);
+      expect(tester.exportTransport.onSeek, isNull, reason: 'its track');
+      expect(tester.exportTransport.onStep, isNull, reason: 'its steps');
       await tester.tap(
         find.byKey(const ValueKey<String>('export-transport-step-forward')),
         warnIfMissed: false,

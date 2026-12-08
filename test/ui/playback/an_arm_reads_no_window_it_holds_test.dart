@@ -315,7 +315,6 @@ final Project _project = Project(
             Frame(
               id: const FrameId('se-frame'),
               duration: 1,
-              strokes: const [],
             ),
           ],
           timeline: {

@@ -16,6 +16,7 @@ import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
+import 'package:anicel/src/services/playback/playback_lap.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/models/composite_tree.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
@@ -259,7 +260,7 @@ void main() {
 
       scheduler.follow(
         PlayingDemand(
-          totalFrames: 1,
+          lap: const PlaybackLap.whole(1),
           loops: () => false,
           playhead: () => 0,
           picturesOf: (frame) => [(
@@ -300,7 +301,7 @@ void main() {
 
       scheduler.follow(
         PlayingDemand(
-          totalFrames: 1,
+          lap: const PlaybackLap.whole(1),
           loops: () => false,
           playhead: () => 0,
           picturesOf: (frame) => [(

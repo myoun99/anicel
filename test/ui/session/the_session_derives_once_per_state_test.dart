@@ -62,7 +62,6 @@ void main() {
                   Frame(
                     id: const FrameId('rain'),
                     duration: 1,
-                    strokes: const [],
                   ),
                 ],
                 timeline: const {

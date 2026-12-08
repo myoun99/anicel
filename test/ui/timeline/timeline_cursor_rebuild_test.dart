@@ -24,7 +24,7 @@ void main() {
   Layer row(String id, String name) => Layer(
     id: LayerId(id),
     name: name,
-    frames: [Frame(id: const FrameId('cel'), duration: 1, strokes: const [])],
+    frames: [Frame(id: const FrameId('cel'), duration: 1)],
     timeline: {
       for (var frame = 0; frame < 4; frame += 1)
         frame: const TimelineExposure.drawing(FrameId('cel'), length: 1),

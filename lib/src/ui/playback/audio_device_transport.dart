@@ -36,6 +36,7 @@ import '../../services/playback/device_clock_line.dart'
     show DeviceClockReading;
 import '../../services/playback/first_look_start.dart';
 import '../../services/playback/heard_on_the_device.dart';
+import '../../services/playback/playback_lap.dart';
 import '../../services/playback/take_head.dart';
 import '../audio/audio_conform_store.dart';
 import '../audio/sound_cannot_play.dart';
@@ -116,7 +117,11 @@ class AudioDeviceTransport {
   /// when it opened it ahead or first played on it, to [dispose].
   QaAudioDevice? _device;
   ProjectFrameRate _rate = ProjectFrameRate.fps24;
-  int _totalFrames = 0;
+  /// The frames the run goes round, as it was armed
+  /// ([CanvasPlaybackController.lap]) — none before the first.
+  PlaybackLap? _lap;
+  int get _lapStart => _lap?.start ?? 0;
+  int get _lapEnd => _lap?.endExclusive ?? 0;
 
   /// The rate the output plays at, once a run has armed it — 0 before. The
   /// sound cells hear it: a sound brought to one rate may not be to another
@@ -136,13 +141,13 @@ class AudioDeviceTransport {
 
   /// The frame the current arm started at: the clock clamp while the
   /// device's own latency drains (pressing play at frame 100 must not
-  /// flash frame 99), reset by the loop re-arm to 0.
+  /// flash frame 99), reset by the loop re-arm to the lap's start.
   int _armFrame = 0;
 
-  /// A loop run armed mid-timeline plays its first pass without the C
-  /// loop flag (the C wraps to where play STARTED; the picture loops to
-  /// 0) and re-arms from 0 — every later seam is the C's sample-exact
-  /// wrap.
+  /// A loop run armed mid-lap plays its first pass without the C loop flag
+  /// (the C wraps to where play STARTED; the picture loops to the lap's
+  /// start) and re-arms from the lap's start — every later seam is the C's
+  /// sample-exact wrap.
   bool _needsLoopRearm = false;
 
   /// Where a listener is on the run, as the picture reads it: the line
@@ -446,9 +451,9 @@ class AudioDeviceTransport {
         _keep(device);
         _armedRate.value = deviceRate;
         _without.value = PlaysWithout(sounds: cannotPlay);
-        // The run's own length — ↩️this kept a copy of the controller's
+        // The run's own frames — ↩️this kept a copy of the controller's
         // arithmetic, which answered nothing for a track with no cut (F-341).
-        _totalFrames = controller.totalFrames;
+        _lap = controller.lap;
         _carrying = true;
     }
   }
@@ -482,7 +487,7 @@ class AudioDeviceTransport {
     }
     final loop = controller.loopMode == PlaybackLoopMode.loop;
     _armFrame = frame;
-    _needsLoopRearm = loop && frame != 0;
+    _needsLoopRearm = loop && frame != _lapStart;
     final startSample = _rate.frameToSample(frame, _deviceRate);
     // A streaming window re-centres on the arm point where it does not hold
     // it already — a seek can land anywhere in a long clip — by the rule
@@ -496,7 +501,11 @@ class AudioDeviceTransport {
       conformStore: conformStore,
       deviceRate: _deviceRate,
     )) {
-      _armDevice(device, startSample: startSample, looping: loop && frame == 0);
+      _armDevice(
+        device,
+        startSample: startSample,
+        looping: loop && frame == _lapStart,
+      );
       return;
     }
     // Its windows there are on their way — a seek past the window, a picture
@@ -527,8 +536,10 @@ class AudioDeviceTransport {
       _heard.arm(
         deviceRate: _deviceRate,
         carriesFor: device.latencySamples,
-        // A device loops from the top or not at all ([_needsLoopRearm]).
-        lapSamples: looping ? _stopSample : 0,
+        // A device loops from its lap's start or not at all
+        // ([_needsLoopRearm]).
+        lapFrom: _lapStartSample,
+        lapSamples: looping ? _stopSample - _lapStartSample : 0,
       );
       _run = device.play(
         startSample: startSample,
@@ -550,8 +561,12 @@ class AudioDeviceTransport {
     _device?.stopRun(_run);
   }
 
-  /// The run's end on the device: the first sample past its last frame.
-  int get _stopSample => _rate.frameToSample(_totalFrames, _deviceRate);
+  /// The run's end on the device: the first sample past its lap's last
+  /// frame.
+  int get _stopSample => _rate.frameToSample(_lapEnd, _deviceRate);
+
+  /// Where a lap of the run starts on the device.
+  int get _lapStartSample => _rate.frameToSample(_lapStart, _deviceRate);
 
   void _onSeeked(int globalFrame) {
     if (!_carrying) {
@@ -583,17 +598,17 @@ class AudioDeviceTransport {
     _start.look(frameTime: frameTime);
     if (!device.isPlaying) {
       if (_needsLoopRearm) {
-        // First pass of a mid-timeline loop ran out: every later pass is
-        // the full timeline, so the C's wrap target (its start) is now
-        // the right one. One poll interval of seam, once — this being a
+        // First pass of a mid-lap loop ran out: every later pass is the
+        // whole lap, so the C's wrap target (its start) is now the right
+        // one. One poll interval of seam, once — this being a
         // look, the pass starts at once.
         _needsLoopRearm = false;
-        _armFrame = 0;
-        _armDevice(device, startSample: 0, looping: true);
+        _armFrame = _lapStart;
+        _armDevice(device, startSample: _lapStartSample, looping: true);
         _start.look(frameTime: frameTime);
-        return const ClockReading(globalFrame: 0);
+        return ClockReading(globalFrame: _lapStart);
       }
-      return ClockReading(globalFrame: _totalFrames - 1, ended: true);
+      return ClockReading(globalFrame: _lapEnd - 1, ended: true);
     }
     final clock = device.readClock();
     // Streaming windows advance from here (AUDIO-PRO R6): this poll runs
@@ -624,7 +639,7 @@ class AudioDeviceTransport {
     if (frame < _armFrame) {
       // The device's own latency is still draining the first samples of
       // this arm; showing an EARLIER frame than the one play was pressed
-      // on would read as a jump back. (A loop is armed at frame 0, so this
+      // on would read as a jump back. (A loop is armed at its lap's start, so this
       // clamp never fights the wrap.)
       frame = _armFrame;
     }

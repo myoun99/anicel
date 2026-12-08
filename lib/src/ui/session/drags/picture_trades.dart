@@ -163,8 +163,7 @@ class PictureTradeScope {
   /// (F-330), or null when its rows are not one group's.
   late final AttachTrade? attachTrade;
 
-  Layer? _layerById(LayerId id) =>
-      _rows.where((row) => row.id == id).firstOrNull;
+  Layer? _layerById(LayerId id) => _rows.byId(id);
 
   /// Whether [row] is one of the cut's rows.
   bool holds(LayerId row) => _layerById(row) != null;

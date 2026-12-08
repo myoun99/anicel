@@ -26,6 +26,12 @@ import 'text/app_strings.dart';
 /// an SE entry or an instruction event, whichever the active row holds. A
 /// live selection wins — every selected cell gets one.
 ///
+/// NO dialogs anywhere (UI-R25 #2, 조작 통일화): SE/instruction create a
+/// DEFAULT instance directly — the Edit Instance button / double-tap edits
+/// it after. A live selection fills the WHOLE selection instead (UI-R25
+/// #3): anywhere selectable creates — drawing gaps, SE gaps, instruction
+/// gaps, camera keys, lane keys.
+///
 /// Shared rather than private to the timeline host because the toolbar
 /// button is no longer its only entrance: [EditorActionIds.frameNewDrawing]
 /// dispatches here too, and a custom rail slot will.

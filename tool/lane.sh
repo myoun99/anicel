@@ -257,11 +257,22 @@ MIRROR_ASKS=
 # ⚠️Save a `backup` run IN A TERMINAL, which sets MIRROR_ASKS: that is
 # where a person logs in again, and it asks them, with no limit. Run by a
 # session, whose input is no terminal, it asks nobody.
+# 🚨AND IT DOES ITS ONE JOB — no upkeep after it (card
+# receive-dies-when-the-fetchs-auto-gc-fails, 관제 2026-12-03): a fetch
+# ends in `git maintenance run --auto --detach`, and this Windows git
+# waits for it there — 🧪measured 12-04 on 2.51.2: an upkeep held 8 s
+# held the fetch past a 4 s `timeout`, 124 with the ref already in, while
+# an upkeep that FAILED fast left the fetch at 0. A chain's `receive`
+# (12-03 18:5x, 9.5k loose objects) printed 「fatal: failed to run
+# repack」 and `|| die` read the fetch as failed, its branch already here
+# — by the probe, the upkeep outran MIRROR_WAIT. `maintenance.auto=false`
+# launches none (gc.auto=0 still launched it, same probe).
 mirror_git() {
   if [ -n "${MIRROR_ASKS:-}" ]; then
-    git -C "$ROOT" "$@"
+    git -C "$ROOT" -c maintenance.auto=false "$@"
   else
-    GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=Never timeout "$MIRROR_WAIT" git -C "$ROOT" "$@"
+    GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=Never timeout "$MIRROR_WAIT" \
+      git -C "$ROOT" -c maintenance.auto=false "$@"
   fi
 }
 
@@ -462,7 +473,8 @@ resolve_offline() {
 # The packages the app does not depend on, which the merge gate still
 # analyzes — why, and the list, are in tool/resolve_packages.sh. Called
 # wherever the gate can next run on a tree: a furnished lane, the gates
-# themselves (a rebase can bring a package in), and the trunk after a land.
+# themselves (a rebase can bring a package in), and the trunk wherever it
+# moves (trunk_resolved).
 #
 # ⛔THE TRUNK'S SCRIPT, NOT THE CHECKOUT'S — as a land runs the trunk's
 # lane.sh. ↩️2026-11-07 (관제, 캔버스 베이스 22:14): it was the checkout's
@@ -699,6 +711,7 @@ cmd_sync() {
   git -C "$ROOT" merge --ff-only FETCH_HEAD >/dev/null 2>&1 \
     || die "could not move $TRUNK to the trunk's — is the main checkout clean?"
   echo "lane: $TRUNK is the trunk's $(git -C "$ROOT" rev-parse --short HEAD)"
+  trunk_resolved
   [ -z "$asked" ] || landed_lanes_leave "$offers"
 }
 
@@ -1026,7 +1039,7 @@ cmd_crate() {
   command -v cargo >/dev/null 2>&1 || die "cargo is not on PATH — this is refusal 8
   The lane changed what the GPU engine crate's tests answer to. Put this
   machine's Rust on PATH, with its RUSTUP_HOME and CARGO_HOME, and run it again."
-  local log="$p/build/lane-crate.log" profile flag from passed red=
+  local log="$p/build/lane-crate.log" profile flag from passed red= unasked=
   mkdir -p "$p/build"
   : >"$log"
   # 🆕THE SAME INPUT, GREEN HERE, IS NOT ASKED AGAIN (관제 2026-11-14, card
@@ -1068,7 +1081,17 @@ cmd_crate() {
   # debug, as the GPU engine's CI runs them (.github/workflows/gpu-engine.yml
   # says why) — a gate that named the first red alone refused again, for
   # the next one, once that was fixed.
+  # ↩️BUT A LAND STOPS AT ITS FIRST RED (관제 2026-12-03, card
+  # a-land-gate-runs-on-after-its-first-red): page-apart-vulkan's debug
+  # went red at 20:00, and the land ran release and the Android check on
+  # to 20:12 while three lands waited for its turn. A run that holds the
+  # turn (HELD_TURN) names its red and what it left unasked, and gives the
+  # turn back; `crate`, which holds none, still runs past every red.
   for profile in $todo; do
+    if [ -n "$red" ] && [ -n "$HELD_TURN" ]; then
+      unasked="$unasked $profile"
+      continue
+    fi
     flag=; [ "$profile" = release ] && flag=--release
     still_landing
     echo "lane: crate — the GPU engine's tests ($profile)"
@@ -1110,10 +1133,16 @@ cmd_crate() {
     echo "lane: crate — $profile green ($passed passed)"
     keep_crate_green "$input" "$profile" "$passed passed"
   done
-  crate_compiles_for "$p" "$input" "$log" aarch64-linux-android \
-    || red="$red aarch64-linux-android(compile)"
+  if [ -n "$red" ] && [ -n "$HELD_TURN" ]; then
+    unasked="$unasked aarch64-linux-android(compile)"
+  else
+    crate_compiles_for "$p" "$input" "$log" aarch64-linux-android \
+      || red="$red aarch64-linux-android(compile)"
+  fi
   [ -z "$red" ] \
-    || die "the GPU engine crate's tests are red in$red — this is refusal 8; the whole log: $log"
+    || die "the GPU engine crate's tests are red in$red — this is refusal 8; the whole log: $log${unasked:+
+  Not asked, for this land holds the turn the others wait for:$unasked —
+  \`bash tool/lane.sh crate $name\` asks them all, holding no turn.}"
 }
 
 # Is the lane's working tree exactly its commits? Printing what is not.
@@ -1510,6 +1539,39 @@ lanes_landed() {
       mirror_git push --quiet "$MIRROR" --delete "$gone" >/dev/null 2>&1 || true
     done
   done
+  trunk_resolved
+}
+
+# 🚨THE TRUNK'S PACKAGES FOLLOW ITS PUBSPEC, wherever it moves — a land's
+# merge, a bundle's, an away machine's sync (card
+# a-landing-that-changes-the-lock-leaves-the-main-checkout-unresolved,
+# 관제 2026-12-04 for 유저 「마스터 빨간건 아직 안고쳐졋나? 안드스튜디오에서
+# 빨간데」). A merge moves the trunk's pubspec and nothing resolved it: a
+# lane resolves in its own worktree, and its gates run with --no-pub. So
+# the trunk kept its package list of 11-13 while gallery-camera
+# (fb97181f2) brought image_picker in, and Android Studio, which reads the
+# trunk's list, showed every import of it red — the gates had been green.
+# The rule is the one `flutter run` and `flutter analyze` ask before they
+# resolve for themselves: a pubspec newer than its resolution. Offline, as
+# everything here (the law is above resolve_offline): the lane's gates
+# already took every package its lock names from this machine's cache.
+# ⚠️THE TRUNK IS THE USER'S STUDIO — their builds run from it. Weighed that
+# day: the merge has already put the new sources and the new lock under any
+# build of theirs that is running, and that build's next start resolves the
+# same way on its own; this only brings the resolution to what the merge
+# wrote, and asks nothing of a trunk whose pubspec did not move.
+# A list that does not resolve takes nothing back: the land stands, and
+# says so, for whoever reads it to tell the studio's user to Pub get.
+trunk_resolved() {
+  local config="$ROOT/.dart_tool/package_config.json" log
+  if [ "$ROOT/pubspec.yaml" -nt "$config" ] || [ "$ROOT/pubspec.lock" -nt "$config" ]; then
+    log="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/lane-trunk-pub.log"
+    if (cd "$ROOT" && flutter pub get --offline) >"$log" 2>&1; then
+      echo "lane: the trunk's pubspec moved — its packages are resolved again, offline"
+    else
+      echo "lane: ⚠️the trunk's pubspec moved and its packages did not resolve offline — an IDE on $ROOT reads the old list till a Pub get there (what pub said: $log)"
+    fi
+  fi
   # A package missing here is the next open's to name.
   resolve_packages "$ROOT" >/dev/null 2>&1 || true
 }

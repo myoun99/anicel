@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_metadata.dart';
@@ -14,9 +13,6 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/exposure_memo.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_repeat.dart';
-import 'package:anicel/src/models/stroke.dart';
-import 'package:anicel/src/models/stroke_id.dart';
-import 'package:anicel/src/models/stroke_point.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/project_repository.dart';
@@ -139,7 +135,7 @@ void main() {
           id: LayerId(id),
           name: id,
           kind: LayerKind.animation,
-          frames: [for (final cel in cels) _frame(id: cel.value)],
+          frames: [for (final cel in cels) _frame(id: cel.spelling)],
           timeline: {
             for (var i = 0; i < cels.length; i += 1)
               i: TimelineExposure.drawing(
@@ -573,41 +569,6 @@ void main() {
       );
     });
 
-    test('adds a stroke to an existing frame', () {
-      final frame = _frame(id: 'frame-1');
-      final layer = _layer(id: 'layer-1', name: 'Line', frames: [frame]);
-      final cut = _cut(id: 'cut-1', name: 'Cut 1', layers: [layer]);
-      final track = _track(id: 'track-1', name: 'Video', cuts: [cut]);
-      final project = _project(
-        id: 'project-1',
-        name: 'Project',
-        tracks: [track],
-      );
-      final repository = ProjectRepository(initialProject: project);
-      final stroke = _stroke(id: 'stroke-1');
-
-      repository.addStroke(frameId: const FrameId('frame-1'), stroke: stroke);
-
-      expect(
-        repository
-            .requireProject()
-            .tracks
-            .single
-            .cuts
-            .single
-            .layers
-            .single
-            .frames
-            .single
-            .strokes,
-        [stroke],
-      );
-      expect(
-        project.tracks.single.cuts.single.layers.single.frames.single.strokes,
-        isEmpty,
-      );
-    });
-
     test('updates only the target frame through immutable copies', () {
       final frameA = _frame(id: 'frame-a');
       final frameB = _frame(id: 'frame-b');
@@ -661,80 +622,6 @@ void main() {
         throwsStateError,
       );
     });
-
-    test('throws when adding a stroke to a missing frame', () {
-      final repository = ProjectRepository(
-        initialProject: _project(id: 'project-1', name: 'Project'),
-      );
-
-      expect(
-        () => repository.addStroke(
-          frameId: const FrameId('missing'),
-          stroke: _stroke(id: 'stroke-1'),
-        ),
-        throwsStateError,
-      );
-    });
-
-    test(
-      'keeps original project and frame unchanged after adding a stroke',
-      () {
-        final originalFrame = _frame(id: 'frame-1');
-        final originalLayer = _layer(
-          id: 'layer-1',
-          name: 'Line',
-          frames: [originalFrame],
-        );
-        final originalCut = _cut(
-          id: 'cut-1',
-          name: 'Cut 1',
-          layers: [originalLayer],
-        );
-        final originalTrack = _track(
-          id: 'track-1',
-          name: 'Video',
-          cuts: [originalCut],
-        );
-        final originalProject = _project(
-          id: 'project-1',
-          name: 'Project',
-          tracks: [originalTrack],
-        );
-        final repository = ProjectRepository(initialProject: originalProject);
-        final stroke = _stroke(id: 'stroke-1');
-
-        repository.addStroke(frameId: const FrameId('frame-1'), stroke: stroke);
-
-        final updatedProject = repository.requireProject();
-        final updatedFrame = updatedProject
-            .tracks
-            .single
-            .cuts
-            .single
-            .layers
-            .single
-            .frames
-            .single;
-
-        expect(updatedProject, isNot(same(originalProject)));
-        expect(updatedFrame, isNot(same(originalFrame)));
-        expect(updatedFrame.strokes, [stroke]);
-        expect(
-          originalProject
-              .tracks
-              .single
-              .cuts
-              .single
-              .layers
-              .single
-              .frames
-              .single
-              .strokes,
-          isEmpty,
-        );
-        expect(originalFrame.strokes, isEmpty);
-      },
-    );
 
     test('replaces an existing layer', () {
       final layer = _layer(id: 'layer-1', name: 'Line');
@@ -808,8 +695,7 @@ void main() {
     });
 
     test('updates frame storyboard metadata and preserves contents', () {
-      final stroke = _stroke(id: 'stroke-1');
-      final frame = _frame(id: 'frame-1', strokes: [stroke]);
+      final frame = _frame(id: 'frame-1');
       final layer = _layer(
         id: 'layer-1',
         name: 'Storyboard',
@@ -847,7 +733,6 @@ void main() {
       expect(updatedFrame.id, frame.id);
       expect(updatedFrame.duration, frame.duration);
       expect(updatedFrame.name, frame.name);
-      expect(updatedFrame.strokes, [stroke]);
       expect(updatedLayer.kind, LayerKind.storyboard);
       expect(
         project.tracks.single.cuts.single.layers.single.frames.single,
@@ -969,10 +854,7 @@ void main() {
     });
 
     test('updateLayerKind replaces only kind and preserves layer data', () {
-      final frame = _frame(
-        id: 'frame-1',
-        strokes: [_stroke(id: 'stroke-1')],
-      );
+      final frame = _frame(id: 'frame-1');
       final layer = Layer(
         id: const LayerId('layer-1'),
         name: 'Layer 1',
@@ -1397,14 +1279,6 @@ Layer _layer({
   return Layer(id: LayerId(id), name: name, frames: frames, kind: kind);
 }
 
-Frame _frame({required String id, List<Stroke> strokes = const []}) {
-  return Frame(id: FrameId(id), duration: 1, strokes: strokes);
-}
-
-Stroke _stroke({required String id}) {
-  return Stroke(
-    id: StrokeId(id),
-    points: const [StrokePoint(x: 1, y: 2)],
-    brushSettings: BrushSettings(),
-  );
+Frame _frame({required String id}) {
+  return Frame(id: FrameId(id), duration: 1);
 }

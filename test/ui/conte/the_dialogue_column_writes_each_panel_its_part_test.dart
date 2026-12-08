@@ -39,7 +39,7 @@ void main() {
         kind: LayerKind.storyboard,
         frames: [
           for (final start in divisions)
-            Frame(id: FrameId('$id-$start'), duration: 1, strokes: const []),
+            Frame(id: FrameId('$id-$start'), duration: 1),
         ],
         timeline: {
           for (final (index, start) in divisions.indexed)
@@ -82,7 +82,6 @@ void main() {
                 Frame(
                   id: const FrameId('se-f'),
                   duration: 24,
-                  strokes: const [],
                   name: line,
                   seName: speaker,
                   seTypes: seTypes,
@@ -154,7 +153,6 @@ void main() {
         Frame(
           id: const FrameId('se-f'),
           duration: 12,
-          strokes: const [],
           name: 'ab',
           seName: 'A子',
           seSpacing: const SeDialogueSpacing(komaPerGlyph: 6),
@@ -204,7 +202,6 @@ void main() {
                   Frame(
                     id: const FrameId('se-f'),
                     duration: length,
-                    strokes: const [],
                     name: line,
                     seName: 'A子',
                     seSpacing: const SeDialogueSpacing(komaPerGlyph: 6),

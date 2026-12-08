@@ -81,7 +81,6 @@ void main() {
           Frame(
             id: const FrameId('s'),
             duration: 40,
-            strokes: const [],
             name: words,
             seName: seName,
             seSpacing: spacing,

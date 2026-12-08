@@ -13,17 +13,19 @@ import '../helpers/a_fill_on_the_engine.dart';
 import '../helpers/fill_pieces.dart';
 
 /// 🚨ONE FINISH, TWO DOORS (board
-/// `an-areas-finish-is-a-second-spelling-of-the-floods`). A user has ONE
-/// 「Expand」 and ONE 「Anti-alias」 for the bucket and for an area — the
-/// shape tool's fill, its plain line — and both are finished by the
-/// engine's mask kernel (`MaskPasses::fill`): the bucket's flood over its
-/// whole box (`Flood::finish`), an area over the tiles it reaches
-/// (`gpu_engine_area_masks_new`).
+/// `an-areas-finish-is-a-second-spelling-of-the-floods`). The bucket's
+/// flood and an area — the fill tool's shape fill, the shape tool's fill
+/// and plain line — are finished by the engine's one mask kernel
+/// (`MaskPasses::fill`): the flood over its whole box (`Flood::finish`), an
+/// area over the tiles it reaches (`gpu_engine_area_masks_new`).
 ///
 /// Each is asked through its own door, of the SAME pixels: a shape drawn in
-/// one colour on clear ground and bucket-filled at tolerance 0 floods
-/// exactly the shape, and the same shape is laid as an area. What the two
-/// lay is the same bytes, pixel for pixel.
+/// one colour on clear ground and bucket-filled at tolerance 0 and no
+/// expand floods exactly the shape, and the same shape is laid as an area.
+/// What the two lay is the same bytes, pixel for pixel. ⚠️Only with no
+/// expand: an area is never grown (`EngineSelectionMasks.area`, I-190-Q6) —
+/// the expand closes the hairline between a flood and the ink it stopped
+/// at, and an area never reads the ink.
 ///
 /// ↩️From 2026-11-12 till 2026-11-15 these were two SPELLINGS — the
 /// kernel's (WGSL) for the bucket, `dilateMask4` · `softenMaskBoundary`
@@ -81,9 +83,9 @@ void main() {
 
   /// [shape] laid as an area.
   List<BrushDab> areaOf(
-    List<(int, int, int, int)> shape,
-    FloodFillOptions options,
-  ) => buildRegionFillDabs(
+    List<(int, int, int, int)> shape, {
+    required bool antiAlias,
+  }) => buildRegionFillDabs(
     region: CanvasSelectionRegion([
       for (final (at, (left, top, right, bottom)) in shape.indexed)
         CanvasSelectionStep(
@@ -97,42 +99,40 @@ void main() {
         ),
     ]),
     color: color,
-    options: options,
+    antiAlias: antiAlias,
   );
 
-  for (final expand in [0, 1, 3]) {
-    for (final antiAlias in [false, true]) {
-      test('expand $expand, anti-alias $antiAlias: an area lays the bytes '
-          'the bucket lays of the same shape', () async {
-        final options = FloodFillOptions(
-          tolerance: 0,
-          expandPx: expand,
-          antiAlias: antiAlias,
-        );
-        final random = Random(expand * 2 + (antiAlias ? 1 : 0));
-        var ramped = false;
-        for (var shapeAt = 0; shapeAt < 6; shapeAt += 1) {
-          final shape = shapeOf(random);
-          final bucket = await bucketOf(shape, options);
-          final area = areaOf(shape, options);
-          for (var y = 0; y < canvasSize.height; y += 1) {
-            for (var x = 0; x < canvasSize.width; x += 1) {
-              final laid = piecesRgbaAt(area, x, y);
-              expect(
-                piecesRgbaAt(bucket, x, y),
-                laid,
-                reason: 'at ($x, $y) of shape $shapeAt, $shape',
-              );
-              ramped |= laid[3] > 0 && laid[3] < 255;
-            }
+  for (final antiAlias in [false, true]) {
+    test('anti-alias $antiAlias: an area lays the bytes the bucket lays of '
+        'the same shape with no expand', () async {
+      final options = FloodFillOptions(
+        tolerance: 0,
+        expandPx: 0,
+        antiAlias: antiAlias,
+      );
+      final random = Random(antiAlias ? 1 : 0);
+      var ramped = false;
+      for (var shapeAt = 0; shapeAt < 6; shapeAt += 1) {
+        final shape = shapeOf(random);
+        final bucket = await bucketOf(shape, options);
+        final area = areaOf(shape, antiAlias: antiAlias);
+        for (var y = 0; y < canvasSize.height; y += 1) {
+          for (var x = 0; x < canvasSize.width; x += 1) {
+            final laid = piecesRgbaAt(area, x, y);
+            expect(
+              piecesRgbaAt(bucket, x, y),
+              laid,
+              reason: 'at ($x, $y) of shape $shapeAt, $shape',
+            );
+            ramped |= laid[3] > 0 && laid[3] < 255;
           }
         }
-        expect(
-          ramped,
-          antiAlias,
-          reason: 'fixture: a ramp is what the anti-alias lays, and only it',
-        );
-      });
-    }
+      }
+      expect(
+        ramped,
+        antiAlias,
+        reason: 'fixture: a ramp is what the anti-alias lays, and only it',
+      );
+    });
   }
 }

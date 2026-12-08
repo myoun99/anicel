@@ -42,7 +42,7 @@ void main() {
   const camera = CanvasSize(width: 320, height: 180);
   const cutId = CutId('cut');
   const layerId = LayerId('a');
-  final drawing = Frame(id: const FrameId('f1'), duration: 1, strokes: const []);
+  final drawing = Frame(id: const FrameId('f1'), duration: 1);
 
   /// A cut whose camera moves from [from] on frame 0 to [to] on frame 3.
   EditorSessionManager sessionOf(CameraPose from, CameraPose to) {

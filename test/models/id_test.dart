@@ -3,7 +3,6 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project_id.dart';
-import 'package:anicel/src/models/stroke_id.dart';
 import 'package:anicel/src/models/track_id.dart';
 
 void main() {
@@ -17,7 +16,6 @@ void main() {
       expect(const CutId('cut-1'), equals(const CutId('cut-1')));
       expect(const LayerId('layer-1'), equals(const LayerId('layer-1')));
       expect(const FrameId('frame-1'), equals(const FrameId('frame-1')));
-      expect(const StrokeId('stroke-1'), equals(const StrokeId('stroke-1')));
     });
 
     test('IDs with different values are not equal', () {
@@ -29,10 +27,6 @@ void main() {
       expect(const CutId('cut-1'), isNot(equals(const CutId('cut-2'))));
       expect(const LayerId('layer-1'), isNot(equals(const LayerId('layer-2'))));
       expect(const FrameId('frame-1'), isNot(equals(const FrameId('frame-2'))));
-      expect(
-        const StrokeId('stroke-1'),
-        isNot(equals(const StrokeId('stroke-2'))),
-      );
     });
 
     test('toJson and fromJson preserve values', () {
@@ -55,10 +49,6 @@ void main() {
       expect(
         FrameId.fromJson(const FrameId('frame-1').toJson()),
         const FrameId('frame-1'),
-      );
-      expect(
-        StrokeId.fromJson(const StrokeId('stroke-1').toJson()),
-        const StrokeId('stroke-1'),
       );
     });
   });

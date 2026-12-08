@@ -14,6 +14,7 @@ import '../timeline/axis_turn.dart'
         offsetAlong,
         startAcross,
         startAlong;
+import '../timeline/head_ring.dart' show headRingCentredIn, paintHeadRing;
 import '../timeline/inbetween_mark_painter.dart';
 import '../timeline/key_mark_glyph.dart' show keyMarkIsHollow, paintKeyMark;
 import '../timeline/layer_label_controls.dart' show layerKindIcon;
@@ -801,9 +802,9 @@ class FlipHudPainter extends CustomPainter
     _paintRunHead(canvas, rect, row, run);
   }
 
-  /// A block's head in its slot [rect]: its cel number, or — with none —
-  /// the mark, at the size the number would take ([drawingHeadOf] answers
-  /// for [row]'s kind).
+  /// A block's head in its slot [rect]: its cel number — in its drawing's
+  /// head ring, where it wears one (I-185) — or, with none, the mark, at the
+  /// size the number would take ([drawingHeadOf] answers for [row]'s kind).
   void _paintRunHead(
     Canvas canvas,
     Rect rect,
@@ -814,6 +815,7 @@ class FlipHudPainter extends CustomPainter
       run.label,
       kind: row.kind,
       unnamedMark: unnamedMark,
+      headMark: run.headMark,
     );
     final mark = head.mark;
     if (mark != null) {
@@ -833,6 +835,7 @@ class FlipHudPainter extends CustomPainter
       head.word,
       color: timelineDrawingInkColor,
       bold: true,
+      ring: head.ring,
     );
   }
 
@@ -915,6 +918,7 @@ class FlipHudPainter extends CustomPainter
     String text, {
     required Color color,
     bool bold = false,
+    InbetweenMark? ring,
   }) {
     _upright(canvas, rect, (box) {
       // Two pixels of air either side, as the ellipsis used to keep.
@@ -936,7 +940,13 @@ class FlipHudPainter extends CustomPainter
         ),
         room.width,
       );
-      paintWordCentredIn(canvas, set.glyph, room);
+      if (ring == null) {
+        paintWordCentredIn(canvas, set.glyph, room);
+      } else {
+        final laid = headRingCentredIn(ring, set.glyph.size, room);
+        paintHeadRing(canvas, ring, laid.box, color);
+        paintFittedText(canvas, set.glyph, laid.word, laid.fit);
+      }
     });
   }
 

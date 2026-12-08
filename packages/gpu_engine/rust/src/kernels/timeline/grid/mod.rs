@@ -38,6 +38,18 @@ const GLYPH: i32 = 4;
 const RRECT_FILL: i32 = 5;
 const RRECT_RING: i32 = 6;
 const GRIP: i32 = 7;
+const TRIANGLE_RING: i32 = 8;
+
+/// The widest line a triangle ring may draw, in q9 (64 pixels): half a
+/// pixel and the line, times the slant side's length shifted down to fit,
+/// must leave the length a part in 2^13 of itself (`grid.wgsl`,
+/// `triangle_ring_coverage`).
+///
+/// ⚠️Mine (I-185, 2026-12-04): a head's ring is a logical pixel wide — four
+/// device pixels at the largest ratio the app meets — and one past this is
+/// refused rather than drawn coarse (`TimelineGridTileOpWriter.triangleRing`
+/// refuses first).
+pub(crate) const MOST_LINE_Q9: i32 = 1 << 15;
 
 /// The largest corner a rounded rect may wear, in q9 (64 pixels), once
 /// held to what its box can hold.
@@ -168,13 +180,16 @@ fn shape_of(op: i32) -> Option<(usize, &'static [usize])> {
         RRECT_RING => Some((10, &[1, 2, 3, 4, 5, 7])),
         // x, y, w, h, the paper's corner and its bleed.
         GRIP => Some((9, &[1, 2, 3, 4, 5, 6])),
+        // x, y, w, h and the line.
+        TRIANGLE_RING => Some((7, &[1, 2, 3, 4, 5])),
         _ => None,
     }
 }
 
 /// Why `ops` cannot be drawn, if it cannot: an op the stream does not
 /// have, one cut short, a letter with no atlas, a place or length past
-/// [`MOST_REACH`], or a corner below square or past [`MOST_RADIUS_Q9`].
+/// [`MOST_REACH`], a corner below square or past [`MOST_RADIUS_Q9`], or a
+/// grip or a triangle past its own bounds.
 ///
 /// ⚠️Mine: a stream the C rasterizer stopped part-way through is refused
 /// whole here — a pass cannot stop at an op — so nothing of it is drawn.
@@ -207,6 +222,11 @@ fn fault_in(ops: &[i32], has_atlas: bool) -> Option<String> {
         if op == GRIP {
             if let Some(fault) = grip_fault(&ops[at..at + words]) {
                 return Some(format!("the grip at word {at} {fault}"));
+            }
+        }
+        if op == TRIANGLE_RING {
+            if let Some(fault) = triangle_fault(&ops[at..at + words]) {
+                return Some(format!("the triangle at word {at} {fault}"));
             }
         }
         at += words;
@@ -257,6 +277,22 @@ fn grip_fault(words: &[i32]) -> Option<&'static str> {
     }
     if !matches!(words[7], 1 | 2 | 4 | 8) {
         return Some("names no one corner");
+    }
+    None
+}
+
+/// Why a TRIANGLE_RING op's `words` cannot be drawn, if they cannot: a side
+/// past [`MOST_GRIP_SIDE_Q9`], as a grip's, or a line below none or past
+/// [`MOST_LINE_Q9`].
+fn triangle_fault(words: &[i32]) -> Option<&'static str> {
+    if 2 * words[3] >= MOST_GRIP_SIDE_Q9 || 2 * words[4] >= MOST_GRIP_SIDE_Q9 {
+        return Some("is 8192 pixels or more across");
+    }
+    if words[5] < 0 {
+        return Some("has a line below none");
+    }
+    if 2 * words[5] > MOST_LINE_Q9 {
+        return Some("has a line past 64 pixels");
     }
     None
 }

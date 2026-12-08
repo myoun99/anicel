@@ -403,14 +403,26 @@ void main() {
   // label opens there as none and its next save makes that the truth,
   // nothing said — so a file this build writes says a number a v38 build
   // refuses as newer. No older shape went for it (유저 H103-Q7: 「라벨은
-  // 그대로 둔다」), so a v38 file is read here.
+  // 그대로 둔다」), so a v38 file was read here, until format 41's floor.
   test('🚨a file that may hold a 美術 label says a format a v38 build '
-      'refuses as newer — and a v38 file still opens', () {
+      'refuses as newer', () {
     expect(anicelFormatVersion, greaterThan(38));
+  });
+
+  // -Q2 (format 41, card a-drawing-is-three-objects-on-the-dart-heap): a
+  // drawing named after another is a record of what it is named after. A
+  // v40 file's mirrors and ink are strings that joined it, which are not
+  // read — its rows would make their mirrors anew and lose their ink — so a
+  // v40 file is refused by its number, to be carried over
+  // (tool/carry_to_v41.dart); and a file this build writes says a number a
+  // v40 build refuses as newer.
+  test('🚨a v40 file is refused by its number — a drawing id may join what '
+      'it is named after', () {
     expect(
-      decodeAnicelProjectDocument(documentSaying(38)).project,
-      isNotNull,
+      () => decodeAnicelProjectDocument(documentSaying(40)),
+      refusesNaming('format 40,'),
     );
+    expect(anicelFormatVersion, greaterThan(40));
   });
 
   test('a newer formatVersion refuses to load with a clear error', () {

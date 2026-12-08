@@ -19,7 +19,7 @@ import 'package:anicel/src/ui/timeline/timeline_frame_window.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
 
-import '../../helpers/frame_name_of.dart';
+import '../../helpers/cel_of.dart';
 import '../../helpers/painted_glyph_boxes.dart';
 import '../../helpers/run_edge_fixtures.dart';
 import '../../helpers/tiles_laid.dart';
@@ -64,7 +64,7 @@ void main() {
       name: 'A',
       frames: [
         for (final (id, name) in [('a', names.$1), ('b', names.$2)])
-          Frame(id: FrameId(id), duration: 1, strokes: const [], name: name),
+          Frame(id: FrameId(id), duration: 1, name: name),
       ],
       timeline: timeline,
     ),
@@ -111,7 +111,7 @@ void main() {
     ),
     crossAxisExtent: 28,
     exposureStateForLayer: state ?? stateFor,
-    frameNameForLayer: frameNameOf,
+    celForLayer: celOf,
     colorScheme: const ColorScheme.dark(),
     baseTextStyle: const TextStyle(fontSize: 11),
     tileStore: store,

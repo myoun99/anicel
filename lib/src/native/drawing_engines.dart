@@ -1,10 +1,12 @@
 import '../models/bitmap_surface.dart';
+import '../models/bitmap_tile.dart';
 import '../services/cel_shells.dart';
 import 'app_gpu_engine.dart';
 import 'engine_selection_masks.dart';
 import 'engine_strokes.dart';
 import 'engine_tile_ledger.dart';
 import 'native_scratch.dart';
+import 'tiles_stood_on.dart';
 
 /// What the process's drawing holds that is no project's — the scratch
 /// buffers, the GPU engine's tile ledger — heard together where what only
@@ -17,7 +19,8 @@ import 'native_scratch.dart';
 /// (bitmap_tile.dart imports tile_blocks.dart) and the ledger the tile, so
 /// the blocks calling the ledger would have closed an import loop.
 abstract final class DrawingEngines {
-  /// The OS says memory is tight, or a closed project was collected:
+  /// The OS says memory is tight, a project closed (its session's last
+  /// teardown step — F-627), or a closed project was collected:
   /// every scratch buffer (each regrows on its next call), the ledger's
   /// pages nobody holds (pool-pages-given-back), and
   /// the pages of the engine's pictures nobody holds — theirs lie in a
@@ -80,9 +83,37 @@ final class _TheAppsLedger implements CelShells {
   BitmapSurface? shellOf(
     BitmapSurface surface, {
     required BitmapSurface Function() readAgain,
-  }) => EngineTileLedger.opened?.shellOf(surface, readAgain: readAgain);
+    required void Function() lost,
+  }) => EngineTileLedger.opened?.shellOf(
+    surface,
+    readAgain: readAgain,
+    lost: lost,
+  );
 
   @override
   bool isWhole(BitmapSurface shell) =>
       EngineTileLedger.opened?.isWhole(shell) ?? false;
+
+  @override
+  bool storesLaidOf(int tileSize) =>
+      EngineTileLedger.opened?.storesLaidOf(tileSize) ?? false;
+
+  @override
+  void standsOn(Object looks, Iterable<BitmapTile> Function() tiles) =>
+      TilesStoodOn.app.standsOn(looks, tiles);
+
+  @override
+  Map<int, BitmapTile> shellsOfLaid(
+    LaidBlocks laid, {
+    required Object cel,
+    required BitmapSurface Function() readAgain,
+    required void Function() lost,
+  }) =>
+      EngineTileLedger.opened?.shellsOfLaid(
+        laid,
+        cel: cel,
+        readAgain: readAgain,
+        lost: lost,
+      ) ??
+      const {};
 }

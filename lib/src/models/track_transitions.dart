@@ -11,6 +11,7 @@ import 'camera_instruction.dart';
 import 'cut.dart';
 import 'cut_camera.dart' show cameraDrawnFrameFloor;
 import 'cut_id.dart';
+import 'cut_position.dart' show cutPositionOf;
 import 'layer.dart';
 import 'project.dart';
 import 'storyboard_timeline_layout.dart' show cutSpansOf;
@@ -235,24 +236,30 @@ int? cutMediaStartFrame(Project project, CutId cutId) {
 /// [cutId] as its own track places it, in whichever timeline holds it: a
 /// step mirrors a linked row into a 동기컷's member in another timeline
 /// (I-150-Q3), and that member is drawn for as long as ITS track asks.
+///
+/// Found by the project's one walk ([cutPositionOf]). ↩️It walked every cut
+/// of every timeline for itself — the same find, first match and all — and
+/// the conte playback's SE name tags asked it per frame: 1,433 of the UI
+/// isolate's 20,070 sampled ms over the Surface's 1500-cut test file
+/// (2026-12-03, card conte-view-playback-costs-three-times-the-cpu-on-a-
+/// 1500-cut-file).
 ({Cut cut, int start, CutTransitionHandles handles})? _handlesOfOne(
   Project project,
   CutId cutId,
 ) {
-  for (final track in project.tracksOfEveryTimeline) {
-    for (final placed in cutSpansOf(track)) {
-      if (placed.cut.id == cutId) {
-        return (
-          cut: placed.cut,
-          start: placed.startFrame,
-          handles: cutTransitionHandles(
-            cutStart: placed.startFrame,
-            cutEnd: placed.endFrame,
-            spans: trackTransitionSpans(track, project.cameraInstructions),
-          ),
-        );
-      }
-    }
+  final position = cutPositionOf(project, cutId);
+  if (position == null) {
+    return null;
   }
-  return null;
+  final cut = position.cut;
+  final start = position.startFrame;
+  return (
+    cut: cut,
+    start: start,
+    handles: cutTransitionHandles(
+      cutStart: start,
+      cutEnd: start + cut.duration,
+      spans: trackTransitionSpans(position.track, project.cameraInstructions),
+    ),
+  );
 }

@@ -57,7 +57,7 @@ void main() {
         kind: LayerKind.storyboard,
         frames: [
           for (final panel in ['p1', 'p2'])
-            Frame(id: FrameId('$panel-$id'), duration: 1, strokes: const []),
+            Frame(id: FrameId('$panel-$id'), duration: 1),
         ],
         timeline: {
           0: TimelineExposure.drawing(FrameId('p1-$id'), length: 12),

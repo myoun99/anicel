@@ -106,23 +106,13 @@ class _BrushEditOverlay {
     if (_state._pendingOverlayDabs.isEmpty) {
       return;
     }
-    final drawn = _state._picturesUp?.beingDrawn;
-    if (drawn == null) {
+    // Each frame built meanwhile asks again, of the same frames: the first
+    // told asks for the next frame's step, and the rest find it asked.
+    if (!_state._heldForTheFramesDrawn(_stepAtTheNextFrame)) {
       flushPendingOverlayDabs();
       return;
     }
     StrokeSteps.held();
-    // Each frame built meanwhile asks again, of the same frames: the first
-    // told asks for the next frame's step, and the rest find it asked.
-    unawaited(
-      drawn.then((_) {
-        if (_state.mounted) {
-          _stepAtTheNextFrame();
-        } else {
-          _state._pendingOverlayDabs.clear();
-        }
-      }),
-    );
   }
 
   /// The dabs queued, laid now — a frame being drawn or not: what reads

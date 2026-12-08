@@ -65,17 +65,12 @@ void main() {
     // engine's thread's work, which stands still below.
     final stroke = rasterizer()..blendFrom(dabs.sublist(0, 1), from: 0);
     shown(stroke);
-    appGpuEngine.debugStandStill(const Duration(seconds: 2));
-    final asked = Stopwatch()..start();
+    final stand = appGpuEngine.debugStandHold();
 
     stroke.blendFrom(dabs, from: 1);
     final tile = shown(stroke);
 
-    expect(
-      asked.elapsed,
-      lessThan(const Duration(seconds: 1)),
-      reason: 'a wait for the engine\'s thread',
-    );
+    expect(stand.letGo(), isTrue, reason: 'a wait for the engine\'s thread');
     expect(tile, isNotNull, reason: 'LIVENESS: the step is shown');
     stroke.clear();
   });
@@ -95,17 +90,12 @@ void main() {
       ..blurOver(base)
       ..blendFrom(dabs.sublist(0, 1), from: 0);
     shown(stroke);
-    appGpuEngine.debugStandStill(const Duration(seconds: 2));
-    final asked = Stopwatch()..start();
+    final stand = appGpuEngine.debugStandHold();
 
     stroke.blendFrom(dabs, from: 1);
     final tile = shown(stroke);
 
-    expect(
-      asked.elapsed,
-      lessThan(const Duration(seconds: 1)),
-      reason: 'a wait for the engine\'s thread',
-    );
+    expect(stand.letGo(), isTrue, reason: 'a wait for the engine\'s thread');
     expect(tile, isNotNull, reason: 'LIVENESS: the step is shown');
     stroke.clear();
   });
@@ -134,17 +124,12 @@ void main() {
       ..mixOver(base)
       ..blendFrom(dabs.sublist(0, 1), from: 0);
     shown(stroke);
-    appGpuEngine.debugStandStill(const Duration(seconds: 2));
-    final asked = Stopwatch()..start();
+    final stand = appGpuEngine.debugStandHold();
 
     stroke.blendFrom(dabs, from: 1);
     final tile = shown(stroke);
 
-    expect(
-      asked.elapsed,
-      lessThan(const Duration(seconds: 1)),
-      reason: 'a wait for the engine\'s thread',
-    );
+    expect(stand.letGo(), isTrue, reason: 'a wait for the engine\'s thread');
     expect(tile, isNotNull, reason: 'LIVENESS: the step is shown');
     expect(
       stroke.mixedAsResolved(dabs).map((each) => each.mix),

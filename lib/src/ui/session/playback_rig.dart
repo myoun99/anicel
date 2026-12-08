@@ -15,6 +15,7 @@
 import 'package:flutter/foundation.dart' show Listenable, ValueListenable;
 
 import '../../services/flutter_test_run.dart';
+import '../../services/persistence/app_memory_settings.dart';
 import '../../models/cut_id.dart';
 import '../../models/playback_mode.dart';
 import '../../models/storyboard_timeline_layout.dart';
@@ -69,9 +70,11 @@ class PlaybackRig implements PlaybackRun {
     )
     stackOf,
     required Object Function() treeStamp,
+    required CutId? Function() cutStoodIn,
     required bool Function() framesInFlight,
   }) : _stackOf = stackOf,
        _treeStamp = treeStamp,
+       _cutStoodIn = cutStoodIn,
        _framesInFlight = framesInFlight,
        _project = project,
        _selection = selection,
@@ -116,6 +119,10 @@ class PlaybackRig implements PlaybackRun {
   /// cels ([FramePictures.treeStamp]).
   final Object Function() _treeStamp;
 
+  /// The cut whose frames' trees [_stackOf] stacks read more than their
+  /// cut ([FramePictures.cutStoodIn]).
+  final CutId? Function() _cutStoodIn;
+
   final bool Function() _framesInFlight;
 
   @override
@@ -133,6 +140,7 @@ class PlaybackRig implements PlaybackRun {
     layerImages: _renderCaches.layerFrameImageCache,
     stackOf: _stackOf,
     treeStamp: _treeStamp,
+    cutStoodIn: _cutStoodIn,
     pageOf: (picture) => (
       canvasSize: picture.cut.canvasSize,
       pasteboardReach: _project.repository.requireProject().pasteboardReach,
@@ -219,10 +227,21 @@ class PlaybackRig implements PlaybackRun {
         // A movie kept as a reference decodes before its frame composes.
         beforeCompose: _movieCels.hydrate,
         onionPlacement: () => _appSettings.onionSkinSettings.value.placement,
+        stepsAhead: _stepsAhead,
       );
 
   @override
   FrameDemand? get demand => prerenderScheduler.demand;
+
+  /// How many steps on from the playhead the warmer makes pictures: this
+  /// machine's 「앞서 만들기(초)」 ([AppMemorySettings.aheadSeconds], 유저
+  /// 2026-12-04 Q4 · Q5) at the project's frame rate — a run steps by the
+  /// playlist's frames.
+  int _stepsAhead() {
+    final rate = _settings.projectFrameRate;
+    final seconds = AppMemory.settings.value.aheadSeconds;
+    return (seconds * rate.numerator / rate.denominator).ceil();
+  }
 
   /// What a run does at a frame whose picture is not made yet
   /// ([PlaybackMode]).

@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../../core/the_newest_kept.dart';
 import '../../../models/cel_text.dart';
 import '../../../models/text_cel_style.dart';
 import '../../../services/cel_text_edits.dart';
@@ -176,12 +177,11 @@ class CelTextEditingController extends TextEditingController {
   static final RegExp _break = RegExp(r'\s');
 
   void _keepStep(TextEditingValue fieldValue) {
-    _stepsBack.add(
+    keepTheNewest(
+      _stepsBack,
       (content: _content, nextLetterStyle: _nextLetterStyle, field: fieldValue),
+      _stepsKept,
     );
-    if (_stepsBack.length > _stepsKept) {
-      _stepsBack.removeAt(0);
-    }
   }
 
   /// Sets the text differently with every letter where it is — a change of

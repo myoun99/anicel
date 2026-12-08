@@ -64,7 +64,7 @@ void main() {
       id: const LayerId('se-warn'),
       name: 'S1',
       kind: LayerKind.se,
-      frames: [Frame(id: const FrameId('f1'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('f1'), duration: 1)],
       timeline: const {2: TimelineExposure.drawing(FrameId('f1'), length: 4)},
       audioClips: [
         AudioClip(filePath: 'a.wav', frameId: const FrameId('f1'), clipped: true),

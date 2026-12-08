@@ -23,6 +23,7 @@ import 'timeline/timeline_ruler_probe.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_hooks.dart';
 
 import '../helpers/named_finders.dart';
+import '../helpers/cel_of.dart' show celNamed;
 
 /// Painted-cell glyph probe, X-sheet prefix (UI-R9 #12b).
 String _xsheetGlyph(WidgetTester tester, String layerId, int frameIndex) =>
@@ -327,10 +328,11 @@ void main() {
           2: TimelineExposure.drawing(FrameId('frame-2'), length: 1),
         },
         exposureStateForLayer: exposureOf,
-        frameNameForLayer: (layer, frameIndex) =>
-            layer.id == const LayerId('layer-2') && frameIndex == 2
-            ? 'A1'
-            : null,
+        celForLayer: (layer, frameIndex) => celNamed(
+          layer.id == const LayerId('layer-2') && frameIndex == 2
+              ? 'A1'
+              : null,
+        ),
       ),
     );
 
@@ -340,10 +342,11 @@ void main() {
       _grid(
         layer2Blocks: _dotAtTwo,
         exposureStateForLayer: exposureOf,
-        frameNameForLayer: (layer, frameIndex) =>
-            layer.id == const LayerId('layer-2') && frameIndex == 2
-            ? 'A1'
-            : null,
+        celForLayer: (layer, frameIndex) => celNamed(
+          layer.id == const LayerId('layer-2') && frameIndex == 2
+              ? 'A1'
+              : null,
+        ),
       ),
     );
 
@@ -400,10 +403,11 @@ void main() {
             layer.id == const LayerId('layer-1') && frameIndex == 0
             ? TimelineCellExposureState.drawingStart
             : TimelineCellExposureState.uncovered,
-        frameNameForLayer: (layer, frameIndex) =>
-            layer.id == const LayerId('layer-1') && frameIndex == 0
-            ? 'A1'
-            : null,
+        celForLayer: (layer, frameIndex) => celNamed(
+          layer.id == const LayerId('layer-1') && frameIndex == 0
+              ? 'A1'
+              : null,
+        ),
       ),
     );
     expect(_xsheetGlyph(tester, 'layer-1', 0), 'A1');
@@ -414,10 +418,11 @@ void main() {
             layer.id == const LayerId('layer-1') && frameIndex == 0
             ? TimelineCellExposureState.markTwoHeld
             : TimelineCellExposureState.uncovered,
-        frameNameForLayer: (layer, frameIndex) =>
-            layer.id == const LayerId('layer-1') && frameIndex == 0
-            ? 'A1'
-            : null,
+        celForLayer: (layer, frameIndex) => celNamed(
+          layer.id == const LayerId('layer-1') && frameIndex == 0
+              ? 'A1'
+              : null,
+        ),
       ),
     );
     expect(_xsheetMark(tester, 'layer-1', 0), InbetweenMark.two);
@@ -593,7 +598,7 @@ Widget _grid({
   void Function(LayerId layerId, double opacity)? onLayerOpacityChanged,
   ValueChanged<LayerId>? onToggleLayerTimesheet,
   void Function(LayerId layerId, LayerMarkEdit edit)? onLayerMarkSelected,
-  String? Function(Layer layer, int frameIndex)? frameNameForLayer,
+  CelForLayer? celForLayer,
   ReadyRunsIn? readyRunsIn,
   TextStyle face = const TextStyle(),
   // Layer 2's blocks — on the layer, which is where a row reads where its
@@ -615,7 +620,7 @@ Widget _grid({
               exposureStateForLayer:
                   exposureStateForLayer ??
                   (_, _) => TimelineCellExposureState.uncovered,
-              frameNameForLayer: frameNameForLayer,
+              celForLayer: celForLayer,
               onSelectLayer: onSelectLayer ?? (_) {},
               onSelectFrame: onSelectFrame ?? (_) {},
               onToggleLayerVisibility: onToggleLayerVisibility ?? (_) {},
@@ -649,7 +654,7 @@ final _layers = [
     id: const LayerId('layer-1'),
     name: 'Layer 1',
     frames: [
-      Frame(id: const FrameId('frame-1'), duration: 1, strokes: const []),
+      Frame(id: const FrameId('frame-1'), duration: 1),
     ],
   ),
   Layer(
@@ -657,7 +662,7 @@ final _layers = [
     name: 'Layer 2',
     opacity: 0.5,
     frames: [
-      Frame(id: const FrameId('frame-2'), duration: 1, strokes: const []),
+      Frame(id: const FrameId('frame-2'), duration: 1),
     ],
   ),
 ];

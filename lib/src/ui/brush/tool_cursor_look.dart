@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../models/app_input_settings.dart' show CursorHand;
 import '../repaint_props.dart';
+import 'tool_glyph.dart';
 
 /// One tool cursor's LOOK: the painter that draws it, the box it draws in,
 /// and where in that box the pointer's own point is.
@@ -31,6 +33,51 @@ class ToolCursorLook {
   /// Where in the box the pointer's point sits — the ring's centre, the
   /// drop under the bucket, the dropper's tip.
   final Offset hotspot;
+
+  /// This look of a tool held in [hand] — mirrored about the box's middle,
+  /// its point with it, for the hand that mirrors ([CursorHand.mirrors]);
+  /// this very look for the other. The system's cursor and the sprite wear
+  /// what it answers alike, as the tool's button wears its glyph
+  /// ([HeldToolGlyph]) — I-192.
+  ///
+  /// ⛔Not the tip's outline nor the crosshair: the outline is the stroke
+  /// the brush will lay, and the crosshair holds no tool.
+  ToolCursorLook heldBy(CursorHand hand) => hand.mirrors
+      ? ToolCursorLook(
+          key: '$key-${hand.name}',
+          painter: _MirroredLookPainter(painter),
+          extent: extent,
+          hotspot: Offset(extent.width - hotspot.dx, hotspot.dy),
+        )
+      : this;
+}
+
+/// [look] mirrored about its box's middle ([ToolCursorLook.heldBy]) —
+/// repainted when it is: a look that follows the aim (the eyedropper's
+/// swatch) tells its sprite through its own `repaint`.
+class _MirroredLookPainter extends CustomPainter with RepaintOnProps {
+  const _MirroredLookPainter(this.look);
+
+  final CustomPainter look;
+
+  @override
+  void addListener(VoidCallback listener) => look.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => look.removeListener(listener);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas
+      ..save()
+      ..translate(size.width, 0)
+      ..scale(-1, 1);
+    look.paint(canvas, size);
+    canvas.restore();
+  }
+
+  @override
+  Object get props => look;
 }
 
 /// R26 #22 / #23: a tool ICON as the cursor — the glyph in black under the
@@ -90,36 +137,24 @@ ToolCursorLook fillCursorLook() => const ToolCursorLook(
   hotspot: Offset(4.5, 19),
 );
 
-/// The fill's bucket POURING LEFT, the glyph's colour bar cut away and the
-/// drop lowered to the box's foot: the drop is where the fill lands, and it
-/// lands at the bottom-left, where every other tool's point is.
-///
-/// 🗣️F-441 (유저 2026-10-23): 「채우기도구, 커서가 정확히 어느 포인트가
-/// 채워지는 포인트인지 모르겟음. 액체 떨어지는곳인지 뭔지. 그러니 알기쉽게
-/// 도구 아이콘 변경하고 좌우반전 가능한가. 다른 도구 다 왼쪽아래가
-/// 포인트니까」. ↩️It was the glyph as it is — the drop at the right, a bar
-/// along the foot — with the hot spot at the bar's left end, a point
-/// nothing in the picture marked.
+/// The fill TOOL's glyph ([FillGlyph.tool]) as the cursor: the icon
+/// cursor's two inks, in the pose the rail's fill button wears too.
 class BucketCursorPainter extends CustomPainter with RepaintOnProps {
   const BucketCursorPainter();
 
   static const ToolIconCursorPainter _bucket = ToolIconCursorPainter(
-    icon: Icons.format_color_fill,
+    icon: FillGlyph.icon,
   );
-
-  /// How far the glyph is lowered: the drop's foot to the box's.
-  static const double _lowered = 4;
-
-  /// Where the glyph's colour bar begins, in the glyph's own box.
-  static const double _barTop = 16.5;
 
   @override
   void paint(Canvas canvas, Size size) {
+    const glyph = FillGlyph.tool;
     canvas
       ..save()
-      ..translate(size.width, _lowered)
-      ..scale(-1, 1)
-      ..clipRect(Rect.fromLTWH(0, -_lowered, size.width, _barTop + _lowered));
+      ..transform(glyph.turnIn(size.width).storage);
+    if (glyph.keptTo(size.width) case final kept?) {
+      canvas.clipRect(Rect.fromLTRB(0, -size.height, size.width, kept));
+    }
     _bucket.paint(canvas, size);
     canvas.restore();
   }

@@ -4,6 +4,7 @@ import '../../models/camera_instruction.dart';
 import '../timeline/instruction_icon_palette.dart';
 import 'instance_edit_dialog.dart';
 import 'instance_edit_preview.dart';
+import 'marker_note_fields.dart' show BlockMarkerEdit;
 import '../widgets/app_window.dart';
 import '../widgets/panel_flyout.dart';
 import '../text/app_strings.dart';
@@ -52,7 +53,13 @@ class InstructionEventDialog extends StatefulWidget {
     this.previewAxis = Axis.horizontal,
     this.namedByItsCuts,
     this.offersNoMark = false,
+    this.marker,
   });
+
+  /// The marker on the block's cell, edited here with the block (I-186) —
+  /// null where the cell holds none. Its holder hands back
+  /// [BlockMarkerEdit.edited] on OK.
+  final BlockMarkerEdit? marker;
 
   /// Whether the mark picker offers 「(없음)」 — a span with no mark
   /// ([InstructionEvent.instructionId] null), on a row whose block stands
@@ -265,6 +272,7 @@ class _InstructionEventDialogState extends State<InstructionEventDialog> {
               ),
             ),
           ],
+          ?widget.marker?.fields(setState),
         ],
       ),
       preview: _canSubmit

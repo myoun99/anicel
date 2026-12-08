@@ -532,11 +532,20 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
   /// 좀 더 커도될듯. 너무작음」. ↩️520 × 520 whatever the screen. The
   /// LayoutBuilder stands OUTSIDE the window, as the import window's does:
   /// the screen it shares is the app's, not the dialog's.
+  ///
+  /// 🗣️F-644 (유저 2026-12-03): 「키보드 단축키 창 너무 크니 이 창만 좀 더
+  /// 작게. 가로는 지금의 절반이 되고, 세로는 지금의 2/3가 되도록」 — half
+  /// that share's width and two thirds of its height, this window alone; the
+  /// 520 × 520 its columns lay out at still holds.
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, screen) => _window(
       context,
-      AppWindow.screenShare(screen, least: const Size(520, 520)),
+      AppWindow.screenShare(
+        screen,
+        least: const Size(520, 520),
+        sides: (width: 1 / 2, height: 2 / 3),
+      ),
     ),
   );
 

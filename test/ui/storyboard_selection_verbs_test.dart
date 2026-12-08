@@ -70,13 +70,11 @@ Project _project() => Project(
               id: const FrameId('se-one'),
               duration: 3,
               name: 'One!',
-              strokes: const [],
             ),
             Frame(
               id: const FrameId('se-two'),
               duration: 3,
               name: 'Two!',
-              strokes: const [],
             ),
           ],
           timeline: const {

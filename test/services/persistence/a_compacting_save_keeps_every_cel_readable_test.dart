@@ -71,7 +71,9 @@ void main() {
       first.storeBakedSurface(key('f$i'), inked(i + 1));
     }
     await service.save(
-      project: showingCuts(createDefaultProject(), const [CutId('c')]),
+      project: showingCels(createDefaultProject(), [
+        for (var i = 0; i < 10; i += 1) key('f$i'),
+      ]),
       brushFrameStore: first,
       filePath: path,
     );
@@ -95,7 +97,9 @@ void main() {
 
     store.storeBakedSurface(key('f0'), inked(50));
     final lost = await const AnicelFileService().save(
-      project: showingCuts(createDefaultProject(), const [CutId('c')]),
+      project: showingCels(createDefaultProject(), [
+        for (var i = 0; i < 10; i += 1) key('f$i'),
+      ]),
       brushFrameStore: store,
       filePath: path,
     );
@@ -131,7 +135,9 @@ void main() {
     final before = File(path).lengthSync();
 
     await const AnicelFileService().save(
-      project: showingCuts(createDefaultProject(), const [CutId('c')]),
+      project: showingCels(createDefaultProject(), [
+        for (var i = 0; i < 10; i += 1) key('f$i'),
+      ]),
       brushFrameStore: store,
       filePath: path,
       adoptRefs: false,

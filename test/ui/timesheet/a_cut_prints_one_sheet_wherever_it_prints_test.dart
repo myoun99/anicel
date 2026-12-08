@@ -82,7 +82,7 @@ void main() {
       .firstOrNull;
 
   Frame named(String id) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const [], name: id);
+      Frame(id: FrameId(id), duration: 1, name: id);
 
   /// The rows [sheet]'s column for [id] marks [kind] on.
   List<int> rowsOf(
@@ -331,7 +331,7 @@ void main() {
           id: const LayerId('c'),
           name: 'C',
           frames: [
-            Frame(id: const FrameId('u'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('u'), duration: 1),
           ],
           timeline: const {
             4: TimelineExposure.drawing(FrameId('u'), length: 3),

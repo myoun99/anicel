@@ -116,6 +116,42 @@ void main() {
     );
   });
 
+  // 🗣️conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file-Q1
+  // (유저 2026-12-03): 「붙잡되, 예산을 넘는 몫은 재생 그림 줄에서
+  // 빌린다」 — the pages past the tile line move as a fold lays its tiles
+  // on a page and gives back those emptied, and the playback lines that
+  // lend them hear each move as they hear a page made past it
+  // (the_pages_past_the_tile_line_are_counted_and_told_test.dart).
+  test('🎯what a fold moves past the tile line is told', () async {
+    var told = 0;
+    void tell() => told += 1;
+    EngineTileLedger.pastTheBudgetMoved.addListener(tell);
+    addTearDown(() => EngineTileLedger.pastTheBudgetMoved.removeListener(tell));
+    aPageLanded(1);
+    aPageLanded(2);
+    final bytes = ledger.pool.bytes;
+    // The tiles keep their slots, so their pages stay past a line under
+    // them.
+    ledger.byteBudget = 0;
+    expect(ledger.bytesPastTheBudget, bytes, reason: '⛔premise: past it');
+
+    for (var batch = 0; batch < 2; batch++) {
+      final (past, heard) = (ledger.bytesPastTheBudget, told);
+      expect(await ledger.foldABatch(), isTrue);
+      expect(
+        told - heard,
+        ledger.bytesPastTheBudget == past ? 0 : 1,
+        reason: 'batch $batch: told where it moved, and only there',
+      );
+    }
+    expect(
+      ledger.bytesPastTheBudget,
+      bytes ~/ 2,
+      reason: '⛔premise: the two pages of tiles given back for the one of '
+          'folded tiles',
+    );
+  });
+
   test('no tile is folded till the fold\'s kernels are compiled, and none '
       'by a ledger handed no kernels', () async {
     aPageLanded(4);

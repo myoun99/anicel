@@ -15,6 +15,7 @@ import '../models/layer_id.dart';
 import '../models/project_background.dart';
 import '../native/qa_memory.dart';
 import '../services/playback/editor_cache_invalidation_hub.dart';
+import 'debug/row_picture_steps.dart';
 import 'media/shown_rasters.dart';
 import 'media/viewer_raster_budget.dart';
 import 'media/viewer_render_tier.dart';
@@ -418,24 +419,30 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   }
 
   /// [key]'s picture of a cel of [cut] — a failure remembered and surfaced
-  /// as a panel's is ([_rendered]).
-  Future<ui.Image> _renderedCel(Cut cut, CelPictureKey key, int frameIndex) =>
-      Future.sync(
-        () => _renderCel(cut, key.cel, frameIndex, key.width),
-      ).onError<Object>((error, stack) {
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stack,
-            library: 'storyboard thumbnails',
-            context: ErrorDescription(
-              'rendering the picture of cel ${key.cel.frameId.value} of row '
-              '${key.cel.layerId.value} in cut ${cut.id.value}',
+  /// as a panel's is ([_rendered]), its making counted where the debug
+  /// window is up ([RowPictureSteps]).
+  Future<ui.Image> _renderedCel(Cut cut, CelPictureKey key, int frameIndex) {
+    final askedAt = RowPictureSteps.nowMicros;
+    return Future.sync(() => _renderCel(cut, key.cel, frameIndex, key.width))
+        .then((image) {
+          RowPictureSteps.landed(askedAt);
+          return image;
+        })
+        .onError<Object>((error, stack) {
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: error,
+              stack: stack,
+              library: 'storyboard thumbnails',
+              context: ErrorDescription(
+                'rendering the picture of cel ${key.cel.frameId.value} of '
+                'row ${key.cel.layerId.value} in cut ${cut.id.value}',
+              ),
             ),
-          ),
-        );
-        Error.throwWithStackTrace(error, stack);
-      });
+          );
+          Error.throwWithStackTrace(error, stack);
+        });
+  }
 
   /// [key]'s picture of [cut]. A failure is remembered at the signature it
   /// was asked at: silently swallowing AND forgetting re-kicked the same

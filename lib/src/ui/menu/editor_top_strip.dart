@@ -41,6 +41,8 @@ import '../open_projects.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/app_window.dart';
 import '../widgets/panel_flyout.dart';
+import 'menu_item.dart';
+import 'open_from_rows.dart';
 import '../widgets/setting_source_button.dart';
 import '../widgets/strip_group_rule.dart';
 import '../dialogs/folder_pick_flow.dart';
@@ -144,36 +146,6 @@ class EditorTopStrip extends StatelessWidget {
   /// could not say `placed`, so injecting it silently took the DESKTOP
   /// branch and skipped the very ordering F-57 fixed.
 
-  /// One popover entry. The single funnel every item goes through, so the
-  /// key and the wording are decided in one place.
-  ///
-  /// A null [onPressed] disables the row, which is how the old menu said
-  /// the same thing.
-  PanelFlyoutItem _item({
-    required String id,
-    required String label,
-    VoidCallback? onPressed,
-    IconData? icon,
-    bool? checked,
-    List<PanelFlyoutEntry> Function()? submenuBuilder,
-    List<String> shortcuts = const [],
-    bool resets = false,
-  }) => PanelFlyoutItem(
-    keyValue: 'menu-$id',
-    // Every entry localizes HERE, by the id it is already keyed with, with
-    // the English staying at the call sites where the strip is authored.
-    label: AppText.strings.menuLabel(id, label),
-    icon: icon,
-    checked: checked,
-    resets: resets,
-    shortcuts: shortcuts,
-    // A row that opens a SECOND level takes no tap of its own, so it has no
-    // `onPressed` — and it must still be live (F-146).
-    enabled: onPressed != null || submenuBuilder != null,
-    onSelected: onPressed,
-    submenuBuilder: submenuBuilder,
-  );
-
   /// Every row of the strip's two menus as they would open right now
   /// ([flyoutRowsOf]) — what a KEY presses one of (I-40).
   ///
@@ -208,7 +180,7 @@ class EditorTopStrip extends StatelessWidget {
   /// Absent rather than empty-and-disabled when there is no history: a row
   /// that only ever says "no" is a row that should not be drawn.
   ///
-  /// These do NOT go through [_item]. That helper localizes by id, and a
+  /// These do NOT go through [menuItem]. That helper localizes by id, and a
   /// project's file name is not a phrase in five languages — routing it
   /// through the menu-label table would ask the app to translate the user's
   /// own filenames.
@@ -366,7 +338,7 @@ class EditorTopStrip extends StatelessWidget {
   List<PanelFlyoutEntry> _projectEntries(BuildContext context) => [
     // 🗣️유저 2026-09-26 (I-7): 「새 프로젝트는 현재 프로젝트 냅두고 새로
     // 여는거야」 — a tab of its own beside the ones already open.
-    _item(
+    menuItem(
       id: 'file-new',
       label: editorActionLabel(EditorActionIds.fileNew),
       shortcuts: const [EditorActionIds.fileNew],
@@ -377,14 +349,22 @@ class EditorTopStrip extends StatelessWidget {
     // door for every file, and Q1 (가): 「파일 열기…」 and 「폴더 열기…」
     // as two rows. ↩️「열기…」 took projects alone, and 「가져오기/배치…」
     // below opened the import window on nothing.
-    _item(
-      id: 'file-open',
+    // 🗣️I-189-Q1 (유저 2026-12-04): 「「파일 열기 ▸」 둘째 단」 — files, the
+    // photo library and the camera, as 「다른 이름으로 저장 ▸」 opens its
+    // formats. ↩️「파일 열기…」 opened the file window itself; the first
+    // row is that open now, and a key recorded for it (Ctrl+O in the
+    // presets that carry one) still presses it ([openFromRows]).
+    menuItem(
+      id: 'file-open-from',
       label: editorActionLabel(EditorActionIds.fileOpen),
-      shortcuts: const [EditorActionIds.fileOpen],
       icon: Icons.file_open_outlined,
-      onPressed: door?.openFiles,
+      submenuBuilder: () => openFromRows(
+        files: door?.openFiles,
+        photos: door?.openPhotos,
+        camera: door?.openCamera,
+      ),
     ),
-    _item(
+    menuItem(
       id: 'file-open-folder',
       label: editorActionLabel(EditorActionIds.fileOpenFolder),
       shortcuts: const [EditorActionIds.fileOpenFolder],
@@ -393,7 +373,7 @@ class EditorTopStrip extends StatelessWidget {
     ),
     // The registry's names: Ctrl+S and Ctrl+Shift+S press these (I-19), and
     // the shortcut list says the same two words.
-    _item(
+    menuItem(
       id: 'file-save',
       label: editorActionLabel(EditorActionIds.fileSave),
       shortcuts: const [EditorActionIds.fileSave],
@@ -406,19 +386,19 @@ class EditorTopStrip extends StatelessWidget {
     // on every platform: Android's and iOS's save windows take one type
     // before they open and offer no list. The first row is the Save As there
     // always was, and Ctrl+Shift+S still presses it.
-    _item(
+    menuItem(
       id: 'file-save-as-format',
       label: AppText.strings.saveAsTitle,
       icon: Icons.save_as_outlined,
       submenuBuilder: () => [
-        _item(
+        menuItem(
           id: 'file-save-as',
           label: 'Project (.anicel)',
           shortcuts: const [EditorActionIds.fileSaveAs],
           onPressed: () => unawaited(promptSaveProjectAs(context, session)),
         ),
         for (final format in saveAsImageFormats)
-          _item(
+          menuItem(
             id: saveAsImageActionId(format),
             label: format.label,
             shortcuts: [saveAsImageActionId(format)],
@@ -432,7 +412,7 @@ class EditorTopStrip extends StatelessWidget {
     // 지정해서」. Always in the list, off while this run holds no failed
     // copy — a row that appeared only after a refusal would be the UI that
     // pops into existence this app does not make.
-    _item(
+    menuItem(
       id: 'file-back-up-failed-copy',
       label: editorActionLabel(EditorActionIds.fileBackUpFailedCopy),
       shortcuts: const [EditorActionIds.fileBackUpFailedCopy],
@@ -443,7 +423,7 @@ class EditorTopStrip extends StatelessWidget {
     ),
     ..._recentEntries(context),
     const PanelFlyoutDivider(),
-    _item(
+    menuItem(
       id: 'file-export',
       label: editorActionLabel(EditorActionIds.fileExport),
       shortcuts: const [EditorActionIds.fileExport],
@@ -487,7 +467,7 @@ class EditorTopStrip extends StatelessWidget {
     // 타임시트패널같은곳에서 편집안하게 … 해당 설정은 프로젝트 설정쪽에
     // 버튼둬서. 상단띠의 설정버튼이 낫겟지」 — the work's words, above the
     // app's own settings.
-    _item(
+    menuItem(
       id: 'work-settings',
       label: editorActionLabel(EditorActionIds.workSettings),
       shortcuts: const [EditorActionIds.workSettings],
@@ -510,14 +490,14 @@ class EditorTopStrip extends StatelessWidget {
     // 유저 답 playback-quality-home-Q1 「프로젝트 설정으로 같이」 — 「다만
     // 프로젝트 설정이랑 작품설정이랑 나누는게 깔끔할지도?」: the project's own
     // values beside the work's, one level in — the sill's ⚙ rows, moved.
-    _item(
+    menuItem(
       id: 'project-settings',
       label: 'Project settings',
       icon: Icons.video_settings_outlined,
       submenuBuilder: () => ProjectSettingsMenu(session).entries(context),
     ),
     const PanelFlyoutDivider(),
-    _item(
+    menuItem(
       id: 'edit-keyboard-shortcuts',
       label: editorActionLabel(EditorActionIds.keyboardShortcuts),
       shortcuts: const [EditorActionIds.keyboardShortcuts],
@@ -540,7 +520,7 @@ class EditorTopStrip extends StatelessWidget {
     // SAVE-1: Input/Autosave/Language/Accent collapsed into ONE
     // Preferences window (the per-domain dialogs live on as thin
     // wrappers around the same section widgets).
-    _item(
+    menuItem(
       id: 'edit-preferences',
       label: editorActionLabel(EditorActionIds.preferences),
       shortcuts: const [EditorActionIds.preferences],
@@ -569,7 +549,7 @@ class EditorTopStrip extends StatelessWidget {
     // built for the colour labels (유저: 「추가 앵커팝오버는 색라벨같은거에서
     // 공용화했을테니 그거사용」) — and the panel rows keep their keys, so a
     // closed panel's one path back is where it always was, one level in.
-    _item(
+    menuItem(
       id: 'window-panels',
       label: 'Panels',
       icon: Icons.space_dashboard_outlined,
@@ -593,7 +573,7 @@ class EditorTopStrip extends StatelessWidget {
         // The left-handed choice. It was a tab drag until 고정 도킹 took the
         // grip away, and a strip you cannot move is the wrong answer for
         // half the people holding the stylus.
-        _item(
+        menuItem(
           id: 'window-tool-rail-right',
           label: editorActionLabel(EditorActionIds.toolRailOnRight),
           shortcuts: const [EditorActionIds.toolRailOnRight],
@@ -608,7 +588,7 @@ class EditorTopStrip extends StatelessWidget {
         // corners to whichever side is against the frame — needed no new
         // rule: 「기하는 캔버스 향한 변에, 정체성은 창틀 향한 변에」 decides
         // all of it.
-        _item(
+        menuItem(
           id: 'window-region-on-top',
           label: editorActionLabel(EditorActionIds.regionOnTop),
           shortcuts: const [EditorActionIds.regionOnTop],
@@ -620,7 +600,7 @@ class EditorTopStrip extends StatelessWidget {
         ),
         // 🗣️I-34 (유저 2026-10-18): the brush's values stand in the canvas's
         // pill unless this row puts them back here.
-        _item(
+        menuItem(
           id: 'window-brush-values-on-strip',
           label: editorActionLabel(EditorActionIds.brushValuesOnStrip),
           shortcuts: const [EditorActionIds.brushValuesOnStrip],
@@ -634,7 +614,7 @@ class EditorTopStrip extends StatelessWidget {
         ),
         // 🗣️I-128 (유저 2026-10-25): the shortcut buttons off the tool strip,
         // and the rule under them with them.
-        _item(
+        menuItem(
           id: 'window-rail-tools-only',
           label: editorActionLabel(EditorActionIds.railToolsOnly),
           shortcuts: const [EditorActionIds.railToolsOnly],
@@ -649,7 +629,7 @@ class EditorTopStrip extends StatelessWidget {
         // the iPad and Android, where there is nothing to switch. Its mark
         // is the window's, as its runner last said ([WindowFullScreen.on]).
         if (WindowFullScreen.offered)
-          _item(
+          menuItem(
             id: 'window-full-screen',
             label: editorActionLabel(EditorActionIds.fullScreen),
             shortcuts: const [EditorActionIds.fullScreen],
@@ -659,7 +639,7 @@ class EditorTopStrip extends StatelessWidget {
               WindowFullScreen.set(!WindowFullScreen.on.value),
             ),
           ),
-        _item(
+        menuItem(
           id: 'window-reset-layout',
           label: editorActionLabel(EditorActionIds.resetLayout),
           shortcuts: const [EditorActionIds.resetLayout],
@@ -678,7 +658,7 @@ class EditorTopStrip extends StatelessWidget {
     // ⛔The second level is [PanelFlyoutItem.submenuBuilder] — the axis I-4
     // built for the colour labels — not a popover of its own (유저: 「추가
     // 앵커팝오버는 색라벨같은거에서 공용화했을테니 그거사용」).
-    _item(
+    menuItem(
       id: 'edit-debug',
       label: 'Debug',
       icon: Icons.bug_report_outlined,
@@ -689,7 +669,7 @@ class EditorTopStrip extends StatelessWidget {
         // repaint tint a fifth; it rides the window's head now. A toggle
         // rather than a build flag because flipping a --dart-define on a
         // tablet costs a rebuild and an install.
-        _item(
+        menuItem(
           id: 'edit-debug-window',
           label: editorActionLabel(EditorActionIds.debugWindow),
           shortcuts: const [EditorActionIds.debugWindow],
@@ -709,7 +689,7 @@ class EditorTopStrip extends StatelessWidget {
       ],
     ),
     const PanelFlyoutDivider(),
-    _item(
+    menuItem(
       id: 'help-about',
       label: editorActionLabel(EditorActionIds.about),
       shortcuts: const [EditorActionIds.about],
@@ -723,7 +703,7 @@ class EditorTopStrip extends StatelessWidget {
         applicationVersion: buildStamp,
       ),
     ),
-    _item(
+    menuItem(
       id: 'help-send-feedback',
       label: editorActionLabel(EditorActionIds.sendFeedback),
       shortcuts: const [EditorActionIds.sendFeedback],
@@ -1037,7 +1017,7 @@ class _BrushGroupButton extends StatelessWidget {
     return RailButton(
       keyValue: 'top-strip-brush-group-button',
       tooltip: name,
-      icon: Icons.more_horiz,
+      icon: const Icon(Icons.more_horiz),
       selected: false,
       onPressed: () => unawaited(
         showAnchoredPopup<void>(
@@ -1339,7 +1319,7 @@ class _FloorSwitch extends StatelessWidget {
               RailButton(
                 keyValue: 'top-strip-floor-${tab.tabId}',
                 tooltip: tab.label,
-                icon: tab.icon,
+                icon: Icon(tab.icon),
                 selected: tab.tabId == active,
                 onPressed: () => panelsMenu.selectFloorTab(tab.tabId),
               ),
@@ -1368,7 +1348,7 @@ class _StripPopoverButton extends StatelessWidget {
     return RailButton(
       keyValue: keyValue,
       tooltip: tooltip,
-      icon: icon,
+      icon: Icon(icon),
       selected: false,
       // This element wraps the button alone, so its box IS the anchor the
       // flyout measures.

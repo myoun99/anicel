@@ -6,7 +6,6 @@ import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/boolean_dot_probe.dart';
 import '../../helpers/tool_setting_action_probe.dart';
 import 'package:anicel/src/models/transform_values.dart';
-import 'package:anicel/src/services/canvas_flood_fill.dart';
 import 'package:anicel/src/services/resample/resample_kernel.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
@@ -95,8 +94,6 @@ void main() {
             child: ToolSettingsPanel(
               state: BrushToolState.defaults.copyWith(tool: CanvasTool.move),
               onChanged: (_) {},
-              fillOptions: const FloodFillOptions(),
-              onFillOptionsChanged: (_) {},
               selectionCommands: commands,
               transformOptions: TransformToolOptions(
                 mode: mode,

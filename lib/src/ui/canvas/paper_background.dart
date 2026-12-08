@@ -132,6 +132,11 @@ void paintAbsentPlane(
 /// (board the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
 /// 2026-11-26): its tile was drawn in the context that went, and draws
 /// empty in the new one.
+///
+/// ⛔SECOND (card near-miss-copies-with-no-single-owner, 2026-12-04): the
+/// fill range mark's `_checkerPaint` (fill_range_mark.dart) makes the same
+/// tile shader over its own tile — the third is the one that makes them one
+/// maker.
 ui.ImageShader get _checkerShader {
   if (_checker case final made? when !_checkerStands.stoodSince) {
     return made;

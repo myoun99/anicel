@@ -146,6 +146,10 @@ ui.Image pictureOfLaid(GpuShown laid) => pictureOf(
 /// (`MovieCelHydrator.hydrate`): where a movie's picture was laid is part
 /// of where its row lies.
 ///
+/// Its picture is made in the store's line as one made ahead, or at its
+/// front where [shownNow] says it is on screen now
+/// ([FramePictures.pictureOf]).
+///
 /// 🚨A SHOT IS WORK OF ONE ENGINE ([_oneShot]) — and shot again, whole, on
 /// the next where the one it began on refused it and another stands in
 /// its place ([EngineRefusals.anotherStandsFor]): the picture it had
@@ -163,6 +167,7 @@ Future<GpuShown> frameOnTheEngine(
   bool cutsToTheCanvas = true,
   CameraOverlayPass? over,
   CelLooks? looks,
+  bool shownNow = false,
 }) async {
   final store = session.renderCaches.framePictureStore;
   final looking = looks ?? CelLooks(session.renderCaches.brushFrameStore);
@@ -187,6 +192,7 @@ Future<GpuShown> frameOnTheEngine(
         cutsToTheCanvas: cutsToTheCanvas,
         over: over,
         looks: looking,
+        shownNow: shownNow,
       );
     } on GpuRefused {
       // ⚠️None open as it began — the app's engine still on its way —
@@ -235,6 +241,7 @@ Future<GpuShown> _oneShot(
   required bool cutsToTheCanvas,
   required CameraOverlayPass? over,
   required CelLooks looks,
+  required bool shownNow,
 }) async {
   final picture = await pictures.pictureOf(
     nodes,
@@ -242,6 +249,7 @@ Future<GpuShown> _oneShot(
     shouldAbort: _stays,
     page: page,
     looks: looks,
+    shownNow: shownNow,
   );
   GpuSurface? target;
   GpuShown? shown;

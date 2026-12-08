@@ -33,14 +33,21 @@ import 'timeline_row_chrome_probe.dart';
 /// chrome's paint was the heaviest item of a playback tick at every zoom
 /// (327ms of samples at 24px, 522ms at 0.16px, debug). It takes the row's
 /// scroll window now, as the cells under it do (UI-R15), and draws what the
-/// window can reach; hit testing still reads every target.
+/// window can reach.
+///
+/// 🚨AND RESOLVES WHAT THE WINDOW CAN REACH — its model holds the grips of
+/// the blocks the window meets, no more (card
+/// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file, h36).
+/// ↩️It resolved every block of the row and the paint kept a few: each
+/// window crossing of a playback made the whole film's grips again — 31,500
+/// over three storyboard rows of a 1,500-cut file, old garbage for the GC.
 void main() {
   itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
   /// [blocks] blocks of four frames, back to back.
   Layer longLayer(int blocks) => Layer(
     id: const LayerId('long'),
     name: 'long',
-    frames: [Frame(id: const FrameId('f'), duration: 1, strokes: const [])],
+    frames: [Frame(id: const FrameId('f'), duration: 1)],
     timeline: {
       for (var block = 0; block < blocks; block += 1)
         block * 4: const TimelineExposure.drawing(FrameId('f'), length: 4),
@@ -81,7 +88,6 @@ void main() {
       return [for (final grip in drawn.grips) grip.rect];
     }
 
-    expect(painter.targets, hasLength(600), reason: 'premise: every edge');
     final atStart = drawnGrips();
     expect(atStart, isNotEmpty, reason: 'premise: the window has grips');
     // A 20-cell viewport's window: its cells and overscan, on to the edge of
@@ -92,6 +98,17 @@ void main() {
           cellExtent: 24,
           viewportExtent: 480,
         );
+    // The blocks a window's frames meet, each a block of four.
+    bool meets(int blockStart, ({int startIndex, int endIndexExclusive}) w) =>
+        blockStart + 4 > w.startIndex && blockStart < w.endIndexExclusive;
+    expect(
+      painter.targets.whereType<TimelineRowGripTarget>().where(
+        (grip) => !meets(grip.blockStartIndex, windowAt(0)),
+      ),
+      isEmpty,
+      reason: 'of the 600 edges, the model holds those of the blocks the '
+          'window meets — a crossing makes no grip past it',
+    );
     expect(
       atStart.where((grip) => grip.left > windowAt(0).endIndexExclusive * 24.0),
       isEmpty,
@@ -109,6 +126,66 @@ void main() {
       later.where((grip) => grip.right < windowAt(halfway).startIndex * 24.0),
       isEmpty,
       reason: 'the grips behind the window are not drawn',
+    );
+    final held = painter.targets.whereType<TimelineRowGripTarget>();
+    expect(held, isNotEmpty);
+    expect(
+      held.where((grip) => !meets(grip.blockStartIndex, windowAt(halfway))),
+      isEmpty,
+      reason: 'the model is the window it went to, not the row',
+    );
+  });
+
+  test('a row\'s run edges are resolved for the runs its window meets', () {
+    // Three hundred runs: a block of four every eight frames.
+    final layer = Layer(
+      id: const LayerId('runs'),
+      name: 'runs',
+      frames: [Frame(id: const FrameId('f'), duration: 1)],
+      timeline: {
+        for (var run = 0; run < 300; run += 1)
+          run * 8: const TimelineExposure.drawing(FrameId('f'), length: 4),
+      },
+    );
+    final painter = TimelineRowEditChromePainter(
+      resolver: TimelineRowChromeResolver(
+        gripBlocks: timelineLayerGripBlocks(layer),
+        gripIdScope: 'runs',
+        layer: layer,
+        baseLayer: layer,
+        crossAxisExtent: 28,
+        axis: Axis.horizontal,
+        includeRunEdges: true,
+      ),
+      geometry: testFrameGeometry(
+        viewExtentPx: 480,
+        frameCellExtent: 24,
+        frameEndIndexExclusive: 2400,
+      ),
+      colorScheme: const ColorScheme.dark(),
+      face: const TextStyle(fontSize: 11),
+      hoveredId: null,
+      operatingId: null,
+      draggingGripId: null,
+      devicePixelRatio: 1,
+      windowBucket: ValueNotifier<int>(0),
+    );
+    final reached = timelineFrameWindowFor(
+      bucket: 0,
+      cellExtent: 24,
+      viewportExtent: 480,
+    ).endIndexExclusive;
+    final runs = [
+      for (final target in painter.targets)
+        if (target case TimelineRowRunAddTarget(:final blockStartIndex))
+          blockStartIndex,
+    ];
+    expect(runs, isNotEmpty, reason: 'premise: the window meets runs');
+    expect(
+      runs.where((start) => start > reached),
+      isEmpty,
+      reason: 'of the 300 runs, the model holds the edges of those the '
+          'window meets',
     );
   });
 
@@ -148,17 +225,18 @@ void main() {
     );
 
     final painter = timelineRowChromePainter(tester, 'long')!;
-    expect(painter.targets, hasLength(600), reason: 'premise: every edge');
     // Two edges a block of four, for the blocks the window reaches.
     final reached = timelineFrameWindowFor(
       bucket: 0,
       cellExtent: 24,
       viewportExtent: 480,
     ).endIndexExclusive;
+    expect(painter.targetsInWindow, isNotEmpty, reason: 'premise');
     expect(
-      painter.targetsInWindow.length,
+      painter.targets.length,
       lessThanOrEqualTo(2 * (reached / 4).ceil()),
-      reason: 'a 480px view of a 28,800px row reaches a handful of blocks',
+      reason: 'a 480px view of a 28,800px row reaches a handful of blocks, '
+          'and those are all the model holds of its 600 edges',
     );
   });
 
@@ -191,7 +269,6 @@ void main() {
                         Frame(
                           id: FrameId('c$cut-p$panel'),
                           duration: 1,
-                          strokes: const [],
                         ),
                     ],
                     timeline: {
@@ -224,15 +301,11 @@ void main() {
       't',
       prefix: 'storyboard',
     )!;
+    expect(painter.targetsInWindow, isNotEmpty, reason: 'premise');
     expect(
       painter.targets.length,
-      greaterThan(300),
-      reason: 'premise: the row carries the whole film',
-    );
-    expect(
-      painter.targetsInWindow.length,
-      lessThan(painter.targets.length ~/ 4),
-      reason: 'it draws what the view can reach',
+      lessThan(360 ~/ 4),
+      reason: 'of the film\'s 360 edges it holds what the view can reach',
     );
   });
 }

@@ -34,6 +34,25 @@ const String xdtsHyphen = 'SYMBOL_HYPHEN';
 const String xdtsTick1 = 'SYMBOL_TICK_1';
 const String xdtsTick2 = 'SYMBOL_TICK_2';
 
+/// What a cel number's ring writes (I-185 — a key drawing 원화, mark 1's
+/// circle; a reference 참고, mark 2's triangle), in both the spellings the
+/// XDTS Viewer reads: an item of id 1 in the number's frame, which its
+/// source calls the official one, and the number item's `options`, which
+/// OpenToonz writes and reads (the viewer: 「PONOC customized format」),
+/// with the file's [xdtsRingSubversion] beside them as OpenToonz writes it.
+///
+/// 🗣️I-185-Q2 (유저 2026-12-04 → `both`): 「둘 다」 — read from the viewer's
+/// and OpenToonz's sources (opentoonz/xdts_viewer `xdtsio.h`,
+/// opentoonz/opentoonz `xdtsio.cpp`); no CELSYS spec of it was found.
+/// 🗣️I-185-Q3 (→ `marked-only`): a number no hand marked writes neither —
+/// a plain number, the viewer's `FrameOption_None`, still a key drawing to
+/// whoever reads it (「취급자체는 원화인데 동그라미 없는 번호 … 문제없음」).
+const String xdtsCelMark1 = 'CEL_MARK_1';
+const String xdtsCelMark2 = 'CEL_MARK_2';
+const String xdtsOptionKeyframe = 'OPTION_KEYFRAME';
+const String xdtsOptionReferenceframe = 'OPTION_REFERENCEFRAME';
+const String xdtsRingSubversion = 'p1';
+
 String buildXdtsContent({
   required Cut cut,
 
@@ -108,20 +127,21 @@ String buildXdtsContent({
       },
   ];
 
+  final celTracks = [
+    for (final layer in celLayers)
+      _cellTrackFrames(
+        layer,
+        duration: duration,
+        playbackFrameCount: sources.playbackFrameCount,
+        unnamedMark: unnamedMark,
+      ),
+  ];
   final fields = <Map<String, dynamic>>[
     {
       'fieldId': xdtsFieldCell,
       'tracks': [
-        for (var track = 0; track < celLayers.length; track += 1)
-          {
-            'trackNo': track,
-            'frames': _cellTrackFrames(
-              celLayers[track],
-              duration: duration,
-              playbackFrameCount: sources.playbackFrameCount,
-              unnamedMark: unnamedMark,
-            ),
-          },
+        for (var track = 0; track < celTracks.length; track += 1)
+          {'trackNo': track, 'frames': celTracks[track].frames},
       ],
     },
     if (seLayers.isNotEmpty)
@@ -170,6 +190,8 @@ String buildXdtsContent({
       },
     ],
     'version': xdtsVersion,
+    if (celTracks.any((track) => track.ringed))
+      'subversion': xdtsRingSubversion,
   };
 
   return '$xdtsFileIdentifier\n'
@@ -184,11 +206,36 @@ List<Layer> xdtsCelLayersOf(XdtsSheetHalf half, SheetSources sources) =>
       XdtsSheetHalf.douga => sources.cellLayers,
     };
 
-Map<String, dynamic> _frameEntry(int frame, List<String> values) => {
+Map<String, dynamic> _frameEntry(
+  int frame,
+  List<String> values, {
+  InbetweenMark? ring,
+}) => {
   'frame': frame,
   'data': [
-    {'id': 0, 'values': values},
+    {
+      'id': 0,
+      'values': values,
+      if (ring != null) 'options': [_xdtsOption(ring)],
+    },
+    if (ring != null)
+      {
+        'id': 1,
+        'values': [_xdtsCelMark(ring)],
+      },
   ],
+};
+
+/// [ring] as the viewer's id-1 item spells it ([xdtsCelMark1]).
+String _xdtsCelMark(InbetweenMark ring) => switch (ring) {
+  InbetweenMark.one => xdtsCelMark1,
+  InbetweenMark.two => xdtsCelMark2,
+};
+
+/// [ring] as a number item's option ([xdtsOptionKeyframe]).
+String _xdtsOption(InbetweenMark ring) => switch (ring) {
+  InbetweenMark.one => xdtsOptionKeyframe,
+  InbetweenMark.two => xdtsOptionReferenceframe,
 };
 
 /// One instruction a track writes: where it starts, where it ends, and the
@@ -255,27 +302,38 @@ List<Map<String, dynamic>> _trackFrames(
 /// the sheet draws inside a block never reached it — a viewer drew the
 /// block's line on through them (타임라인/콘티, I-162 2026-11-05) — and a
 /// held cel's ghosts wrote its number again, one cel read as two (R26 #26).
-List<Map<String, dynamic>> _cellTrackFrames(
+///
+/// A number the hand ringed writes its ring beside it ([_frameEntry],
+/// I-185); [ringed] says whether any did.
+({List<Map<String, dynamic>> frames, bool ringed}) _cellTrackFrames(
   Layer layer, {
   required int duration,
   required int playbackFrameCount,
   required InbetweenMark unnamedMark,
 }) {
-  final frames = xdtsViewerFramesOf(
-    timesheetLayerCells(
-      layer: layer,
-      rowCount: duration,
-      playbackFrameCount: playbackFrameCount,
-      unnamedMark: unnamedMark,
-      dataSheet: true,
-    ),
-    duration: duration,
+  final cells = timesheetLayerCells(
+    layer: layer,
+    rowCount: duration,
+    playbackFrameCount: playbackFrameCount,
+    unnamedMark: unnamedMark,
+    dataSheet: true,
   );
-  return [
-    for (var frame = 0; frame < frames.length; frame += 1)
-      if (frames[frame] case final value?)
-        _frameEntry(frame, [_xdtsValue(value)]),
-  ];
+  final frames = xdtsViewerFramesOf(cells, duration: duration);
+  final entries = <Map<String, dynamic>>[];
+  var ringed = false;
+  for (var frame = 0; frame < frames.length; frame += 1) {
+    final value = frames[frame];
+    if (value == null) {
+      continue;
+    }
+    // A number's cell, where the sheet draws its ring too.
+    final ring = value is String && frame < cells.length
+        ? cells[frame].ring
+        : null;
+    ringed = ringed || ring != null;
+    entries.add(_frameEntry(frame, [_xdtsValue(value)], ring: ring));
+  }
+  return (frames: entries, ringed: ringed);
 }
 
 /// An SE layer's dialog track: each block's speaker — the name its accent
@@ -325,6 +383,7 @@ Iterable<_Span> _drawingSpans(
                   frame.name,
                   kind: layer.kind,
                   unnamedMark: unnamedMark,
+                  headMark: frame.headMark,
                 ),
               ),
             ),

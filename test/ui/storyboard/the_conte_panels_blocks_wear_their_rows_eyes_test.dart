@@ -47,7 +47,7 @@ void main() {
     kind: LayerKind.storyboard,
     mark: conteMark,
     isVisible: isVisible,
-    frames: [Frame(id: FrameId('$cut-panel'), duration: 12, strokes: const [])],
+    frames: [Frame(id: FrameId('$cut-panel'), duration: 12)],
     timeline: {
       0: TimelineExposure.drawing(FrameId('$cut-panel'), length: 12),
     },
@@ -90,7 +90,7 @@ void main() {
             mark: seMark,
             isVisible: seShown,
             frames: [
-              Frame(id: const FrameId('s'), duration: 6, strokes: const []),
+              Frame(id: const FrameId('s'), duration: 6),
             ],
             timeline: {
               0: const TimelineExposure.drawing(FrameId('s'), length: 6),

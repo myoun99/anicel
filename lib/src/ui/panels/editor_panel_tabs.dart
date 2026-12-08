@@ -28,6 +28,7 @@ class EditorPanelTab {
     this.buttonKey,
     this.minContentWidth,
     this.minContentHeight,
+    this.floorVerticalLane,
     this.locked = false,
     this.staticRaster = true,
     this.stillRaster = true,
@@ -61,6 +62,11 @@ class EditorPanelTab {
   /// overflow.
   final double? minContentWidth;
   final double? minContentHeight;
+
+  /// The width of the lane that moves the panel up and down where the dock
+  /// is shorter than [minContentHeight] ([OverflowScrollers.verticalLane]);
+  /// the lane the dock gives where null.
+  final double? floorVerticalLane;
 
   /// Drag-locked tabs stay put (the canvas panel defaults to locked so a
   /// stray drag can't undock the drawing surface).
@@ -152,6 +158,7 @@ class EditorPanelTab {
       buttonKey: buttonKey,
       minContentWidth: minContentWidth,
       minContentHeight: minContentHeight,
+      floorVerticalLane: floorVerticalLane,
       locked: locked,
       staticRaster: staticRaster,
       stillRaster: stillRaster,
@@ -748,6 +755,7 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
         return OverflowScrollers(
           minWidth: folded ? 0 : tab.minContentWidth ?? 0,
           minHeight: folded ? 0 : tab.minContentHeight ?? 0,
+          verticalLane: tab.floorVerticalLane,
           child: content,
         );
       },

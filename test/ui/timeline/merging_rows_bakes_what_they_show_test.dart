@@ -84,7 +84,7 @@ void main() {
         isVisible: isVisible,
         blendMode: blendMode ?? LayerBlendMode.normal,
         frames: [
-          Frame(id: FrameId('$id-1'), duration: 2, name: '1', strokes: []),
+          Frame(id: FrameId('$id-1'), duration: 2, name: '1'),
         ],
         timeline: {0: TimelineExposure.drawing(FrameId('$id-1'), length: 2)},
       );
@@ -97,7 +97,7 @@ void main() {
     attachedToLayerId: const LayerId('a'),
     opacity: 0.5,
     frames: [
-      Frame(id: const FrameId('r-1'), duration: 2, name: '1', strokes: []),
+      Frame(id: const FrameId('r-1'), duration: 2, name: '1'),
     ],
     baseFrameLinks: {const FrameId('a-1'): const FrameId('r-1')},
     timeline: const {},
@@ -111,7 +111,6 @@ void main() {
           id: FrameId('${layer.id.value}-$cel'),
           duration: 1,
           name: cel,
-          strokes: [],
         ),
     ],
     timeline: {
@@ -570,7 +569,7 @@ void main() {
       attachedToLayerId: const LayerId('a'),
       frames: [
         for (final cel in ['1', '2'])
-          Frame(id: FrameId('r-$cel'), duration: 1, name: cel, strokes: []),
+          Frame(id: FrameId('r-$cel'), duration: 1, name: cel),
       ],
       baseFrameLinks: {
         const FrameId('a-1'): const FrameId('r-1'),
@@ -645,7 +644,7 @@ void main() {
     name: id,
     attachedToLayerId: const LayerId('base'),
     attachedPlacement: placement,
-    frames: [Frame(id: FrameId('$id-1'), duration: 2, name: '1', strokes: [])],
+    frames: [Frame(id: FrameId('$id-1'), duration: 2, name: '1')],
     baseFrameLinks: {const FrameId('base-1'): FrameId('$id-1')},
     timeline: const {},
   );
@@ -966,7 +965,7 @@ void main() {
         attachedToLayerId: conte.id,
         conteKey: ConteKey(key),
         frames: [
-          Frame(id: FrameId('$rowId-1'), duration: 1, name: '1', strokes: []),
+          Frame(id: FrameId('$rowId-1'), duration: 1, name: '1'),
         ],
         baseFrameLinks: {FrameId('$base-1'): FrameId('$rowId-1')},
         timeline: const {},

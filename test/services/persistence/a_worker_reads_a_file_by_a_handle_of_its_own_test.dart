@@ -5,11 +5,27 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:anicel/src/core/on_a_worker.dart';
+import 'package:anicel/src/native/tile_blocks.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/worker_file_reads.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/temp_dir.dart';
+
+/// What [read] read, copied out, its block given back as an asker gives it.
+Future<List<int>> _takenOut(Future<ReadBlock> read) async {
+  final block = await read;
+  try {
+    return block.bytes.toList();
+  } finally {
+    block.giveBack();
+  }
+}
+
+/// [WorkerFileReads.read], taken out ([_takenOut]) — on its way to its
+/// worker before the turn that asks ends, as the read itself is.
+Future<List<int>> readOut(String path, int offset, int length) =>
+    _takenOut(WorkerFileReads.read(path, offset, length));
 
 /// 🚨Card a-thawed-cel-is-adopted-on-the-ui-thread: a kept cel's bytes are
 /// read on a worker, through a handle of the worker's own
@@ -45,7 +61,7 @@ void main() {
       Uint8List.fromList(List.generate(256, (i) => i)),
     );
 
-    final read = WorkerFileReads.read(path, 10, 4);
+    final read = readOut(path, 10, 4);
     expect(
       WorkerFileReads.inFlight,
       1,
@@ -56,16 +72,52 @@ void main() {
     expect(WorkerFileReads.inFlight, 0);
   });
 
-  test('a read that fails throws what it met, and is in flight no '
-      'more', () async {
+  test('a read that fails throws what it met, is in flight no more, and '
+      'holds no block', () async {
     final gone = '${scratch.path}${Platform.pathSeparator}never-written';
+    // A length no other block of this process is laid at.
+    const length = 4099;
+    final held = TileBlocks.debugHeld(length);
 
     await expectLater(
-      WorkerFileReads.read(gone, 0, 4),
+      WorkerFileReads.read(gone, 0, length),
       throwsA(isA<FileSystemException>()),
     );
 
     expect(WorkerFileReads.inFlight, 0);
+    expect(
+      TileBlocks.debugHeld(length),
+      held,
+      reason: 'the block laid for a read that threw is given back where it '
+          'threw',
+    );
+  });
+
+  test("🚨a read's bytes are a block of the process's allocator, held "
+      'until its asker gives it back — none of them is the collector\'s to '
+      'free', () async {
+    // A length no other block of this process is laid at.
+    const length = 4097;
+    final path = write('p.anicel', 5, length: length + 8);
+    final held = TileBlocks.debugHeld(length);
+
+    final block = await WorkerFileReads.read(path, 8, length);
+
+    expect(block.length, length);
+    expect(block.bytes.every((byte) => byte == 5), isTrue);
+    expect(
+      TileBlocks.debugHeld(length),
+      held + 1,
+      reason: "read into a block of the tiles' allocator, and held",
+    );
+    block.giveBack();
+    expect(TileBlocks.debugHeld(length), held);
+  });
+
+  test('a read the file ends before answers what there was', () async {
+    final path = write('p.anicel', 6, length: 10);
+
+    expect(await readOut(path, 4, 64), orderedEquals(List.filled(6, 6)));
   });
 
   test('🚨a file is replaced once no worker reads it: the reads in flight '
@@ -73,7 +125,7 @@ void main() {
     final path = write('p.anicel', 7);
     final temp = write('p.anicel.tmp-1', 9);
     final reads = [
-      for (var i = 0; i < 3; i += 1) WorkerFileReads.read(path, i, 1),
+      for (var i = 0; i < 3; i += 1) readOut(path, i, 1),
     ];
     expect(WorkerFileReads.inFlight, 3, reason: 'premise');
     int? readingAsItIsReplaced;
@@ -97,14 +149,14 @@ void main() {
     final path = write('p.anicel', 7);
     final temp = write('p.anicel.tmp-1', 9);
     // One in flight, so the replace has something to wait for.
-    final before = WorkerFileReads.read(path, 0, 1);
+    final before = readOut(path, 0, 1);
     int? readingAsItIsReplaced;
     final replaced = WorkerFileReads.replacing(path, () {
       readingAsItIsReplaced = WorkerFileReads.inFlight;
       File(temp).renameSync(path);
     });
 
-    final meanwhile = WorkerFileReads.read(path, 0, 1);
+    final meanwhile = readOut(path, 0, 1);
     expect(
       WorkerFileReads.inFlight,
       1,
@@ -123,13 +175,13 @@ void main() {
     final path = write('p.anicel', 7);
     final temp = write('p.anicel.tmp-1', 9);
     final other = write('other.anicel', 3);
-    final before = WorkerFileReads.read(path, 0, 1);
+    final before = readOut(path, 0, 1);
     final replaced = WorkerFileReads.replacing(
       path,
       () => File(temp).renameSync(path),
     );
 
-    final elsewhere = WorkerFileReads.read(other, 0, 1);
+    final elsewhere = readOut(other, 0, 1);
     expect(WorkerFileReads.inFlight, 2, reason: 'both on their way');
 
     expect(await elsewhere, orderedEquals([3]));
@@ -142,7 +194,7 @@ void main() {
     final path = write('p.anicel', 7);
     final temp = write('p.anicel.tmp-1', 9);
     final other = write('other.anicel', 3);
-    final elsewhere = WorkerFileReads.read(other, 0, 1);
+    final elsewhere = readOut(other, 0, 1);
     int? readingAsItIsReplaced;
 
     await WorkerFileReads.replacing(path, () {
@@ -162,12 +214,12 @@ void main() {
   test('a replace that throws answers its throw, and the reads held off go '
       'on', () async {
     final path = write('p.anicel', 7);
-    final before = WorkerFileReads.read(path, 0, 1);
+    final before = readOut(path, 0, 1);
     final replaced = WorkerFileReads.replacing<void>(
       path,
       () => throw const FileSystemException('refused'),
     );
-    final meanwhile = WorkerFileReads.read(path, 0, 1);
+    final meanwhile = readOut(path, 0, 1);
 
     await expectLater(replaced, throwsA(isA<FileSystemException>()));
 
@@ -179,7 +231,7 @@ void main() {
       'file has ended when the file is replaced', () async {
     final path = write('p.anicel', 7);
     final temp = write('p.anicel.tmp-1', 9);
-    final reading = WorkerFileReads.read(path, 0, 1);
+    final reading = readOut(path, 0, 1);
     expect(WorkerFileReads.inFlight, 1, reason: 'premise');
 
     await AnicelFileService.replaceWithRetry(File(temp), path);

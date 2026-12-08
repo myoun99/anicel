@@ -163,12 +163,12 @@ pub(crate) fn put(
     compared: Option<&Write>,
 ) -> Option<Vec<Landed>> {
     let Some(write) = compared else {
-        return placed(engine, (pool, cel), out, (0..asked.len()).map(|at| (at, Change::Inked)));
+        return placed(engine, (pool, cel), out, (0..asked.len()).map(|at| (at, Change::Inked, None)));
     };
     let under: Vec<Option<TileAt>> = asked.iter().map(|ask| ask.under).collect();
     let written = write.changed(engine, pool.pages(), out, &under)?;
-    let landed = placed(engine, (pool, cel), out, written.changes.into_iter().enumerate())?;
-    Some(landed.into_iter().zip(written.inks).map(|((change, at, _), ink)| (change, at, ink)).collect())
+    let changes = written.changes.into_iter().zip(written.inks);
+    placed(engine, (pool, cel), out, changes.enumerate().map(|(at, (change, ink))| (at, change, ink)))
 }
 
 /// A landing finished and yet to be put: its tiles made — tile after tile
@@ -273,28 +273,29 @@ pub(crate) fn put_already(engine: &Engine, pool: &[wgpu::Buffer], places: &[Tile
 }
 
 /// Puts each of `out`'s tiles that `changes` — every one by its index among
-/// `out`'s — says is inked in a fresh slot of `cel`, the rest taking none:
-/// where a landing that knows what it made ends.
+/// `out`'s, with the box its ink fills — says is inked in a fresh slot of
+/// `cel`, the rest taking none: where a landing that knows what it made
+/// ends.
 ///
 /// As many of `changes`, the first, as the pool has room for.
 pub(crate) fn placed(
     engine: &Engine,
     (pool, cel): (&mut Pool, Cel),
     out: &wgpu::Buffer,
-    changes: impl Iterator<Item = (usize, Change)>,
+    changes: impl Iterator<Item = (usize, Change, Option<InkBox>)>,
 ) -> Option<Vec<Landed>> {
     let mut landed = Vec::new();
     let mut writes = Vec::new();
-    for (index, change) in changes {
+    for (index, change, ink) in changes {
         if change != Change::Inked {
-            landed.push((change, None, None));
+            landed.push((change, None, ink));
             continue;
         }
         let Ok(at) = pool.fresh(engine, cel) else {
             break;
         };
         writes.push((index, at));
-        landed.push((change, Some(at), None));
+        landed.push((change, Some(at), ink));
     }
     Write::put(engine, pool.pages(), out, &writes)?;
     Some(landed)

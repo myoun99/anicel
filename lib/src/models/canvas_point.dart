@@ -27,6 +27,17 @@ class CanvasPoint {
     return math.sqrt(dx * dx + dy * dy);
   }
 
+  /// The way to [other], one long — what a line laid along a segment and a
+  /// corner rounded between two sides are both told by (`plainLineRegion`,
+  /// `CanvasSelectionShape.roundedPolygon`). Not a number where the two
+  /// are one point, which has no way.
+  ({double x, double y}) wayTo(CanvasPoint other) {
+    final dx = other.x - x;
+    final dy = other.y - y;
+    final length = math.sqrt(dx * dx + dy * dy);
+    return (x: dx / length, y: dy / length);
+  }
+
   /// The point [t] of the way from [a] to [b] — `a + (b − a) · t`, in that
   /// spelling: every caller's parity pin was written on it, and
   /// `a · (1 − t) + b · t` rounds differently.

@@ -612,7 +612,7 @@ List<Layer> _layersOf(_Cut cut) => [
 Layer _drawing(String id, String name, int length) => Layer(
   id: LayerId(id),
   name: name,
-  frames: [Frame(id: const FrameId('f'), duration: 1, strokes: const [])],
+  frames: [Frame(id: const FrameId('f'), duration: 1)],
   timeline: {0: TimelineExposure.drawing(const FrameId('f'), length: length)},
 );
 

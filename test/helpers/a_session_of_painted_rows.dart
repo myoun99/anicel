@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/attached_placement.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -54,17 +55,10 @@ EditorSessionManager sessionOf(void Function(EditorSessionManager) build) {
   final s = EditorSessionManager(initialProject: createDefaultProject());
   addTearDown(s.dispose);
   build(s);
-  final cut = s.requireActiveCut;
   final first = s.layers.firstWhere((row) => row.frames.isNotEmpty);
-  s.pixelEditing.coordinator = BrushFrameEditingCoordinator(
-    initialFrameKey: s.brushFrameKeyForCut(
-      cut,
-      first.id,
-      first.frames.first.id,
-    ),
-    frameStore: s.renderCaches.brushFrameStore,
-    sessionStore: BrushFrameEditSessionStore(canvasSize: cut.canvasSize),
-    historyPolicy: const BrushHistoryPolicy(),
+  standUpTheCanvasOn(
+    s,
+    s.brushFrameKeyForCut(s.requireActiveCut, first.id, first.frames.first.id),
   );
   var red = 10;
   for (final row in s.layers) {
@@ -74,6 +68,20 @@ EditorSessionManager sessionOf(void Function(EditorSessionManager) build) {
     }
   }
   return s;
+}
+
+/// The editing stack the canvas hands the pixel verbs (`PixelEditing`),
+/// stood up on [key] — for a host that draws no canvas to hand it (F-545 ·
+/// F-593: with none, no pixel verb is lit).
+void standUpTheCanvasOn(EditorSessionManager s, BrushFrameKey key) {
+  s.pixelEditing.coordinator = BrushFrameEditingCoordinator(
+    initialFrameKey: key,
+    frameStore: s.renderCaches.brushFrameStore,
+    sessionStore: BrushFrameEditSessionStore(
+      canvasSize: s.requireActiveCut.canvasSize,
+    ),
+    historyPolicy: const BrushHistoryPolicy(),
+  );
 }
 
 void sweep(
@@ -141,9 +149,13 @@ int redAt(EditorSessionManager s, LayerId row, int frame) =>
     redOfCel(s, row, shownRow(s, row).timeline[frame]!.frameId!);
 
 /// The red of [row]'s cel [cel], 0 for an empty one.
-int redOfCel(EditorSessionManager s, LayerId row, FrameId cel) {
+int redOfCel(EditorSessionManager s, LayerId row, FrameId cel) =>
+    redOf(s, s.brushFrameKeyForCut(s.requireActiveCut, row, cel));
+
+/// The red of the cel [key] names, 0 for an empty one.
+int redOf(EditorSessionManager s, BrushFrameKey key) {
   final tile = s.pixelEditing.coordinator!
-      .currentSurfaceOf(s.brushFrameKeyForCut(s.requireActiveCut, row, cel))
+      .currentSurfaceOf(key)
       .tileAt(TileCoord(x: 0, y: 0));
   return tile == null ? 0 : tile.readPixels((_, view) => view[0]);
 }

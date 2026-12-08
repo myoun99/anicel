@@ -31,7 +31,7 @@ void main() {
     mark: lo,
     opacity: 0.5,
     frames: drawn
-        ? [Frame(id: const FrameId('a-f'), duration: 12, strokes: const [])]
+        ? [Frame(id: const FrameId('a-f'), duration: 12)]
         : const [],
     timeline: drawn
         ? {0: const TimelineExposure.drawing(FrameId('a-f'), length: 12)}
@@ -71,7 +71,6 @@ void main() {
                       Frame(
                         id: const FrameId('b-panel'),
                         duration: 12,
-                        strokes: const [],
                       ),
                     ],
                     timeline: {

@@ -192,5 +192,5 @@ Layer _layer({
 }
 
 Frame _frame({required String id, String? name}) {
-  return Frame(id: FrameId(id), name: name, duration: 3, strokes: const []);
+  return Frame(id: FrameId(id), name: name, duration: 3);
 }

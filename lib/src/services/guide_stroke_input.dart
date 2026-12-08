@@ -239,7 +239,7 @@ class StrokeLock {
   /// the points the stroke should advance through, in order.
   ///
   /// ★Asked at EVERY point, as the shape tool asks Shift of every move
-  /// (`_shapeKeepsRatioNow`): held before the press and pressed during the
+  /// (`_shapeDrawnAsNow`): held before the press and pressed during the
   /// drag are one question.
   List<CanvasPoint> follow(CanvasPoint point, {required bool shift}) {
     final out = <CanvasPoint>[];

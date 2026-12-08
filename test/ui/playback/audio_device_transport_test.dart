@@ -65,7 +65,7 @@ final Project _project = Project(
           name: 'S1',
           kind: LayerKind.se,
           frames: [
-            Frame(id: const FrameId('se-frame'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('se-frame'), duration: 1),
           ],
           timeline: {
             0: const TimelineExposure.drawing(FrameId('se-frame'), length: 10),
@@ -582,6 +582,99 @@ void main() {
     controller.stop();
     transport.dispose();
     store.dispose();
+  });
+
+  group('🗣️playback-plays-the-selected-range (유저 2026-12-01 「선택구간만 '
+      '재생 만들자. tvp처럼」): the device goes round the frames selected', () {
+    test('🎯looping, it wraps to the first of them — never past them', () async {
+      final device = openNullDevice();
+      final store = _residentStore();
+      store.resultFor('tone.wav');
+      await pumpEventQueue();
+      final transport = buildTransport(store);
+
+      controller.loopMode = PlaybackLoopMode.loop;
+      controller.play(
+        scope: PlaybackScope.activeCut,
+        startGlobalFrame: 8,
+        selected: (start: 3, endExclusive: 7),
+      );
+      transport.clockStatus(); // the clock's first look starts the device
+      expect(
+        await waitOnTheDevice(device, () => device.positionSamples > 0),
+        isTrue,
+      );
+
+      // Four frames of 4800 samples: six frames' worth handed is past a lap.
+      final handed = Handed(device);
+      await waitOnTheDevice(
+        device,
+        () => handed.samples >= 6 * 4800 || !device.isPlaying,
+      );
+      expect(device.isPlaying, isTrue, reason: 'a loop never runs out');
+      expect(device.positionSamples, inInclusiveRange(3 * 4800, 7 * 4800));
+      expect(transport.clockStatus()!.globalFrame, inInclusiveRange(3, 6));
+      controller.stop();
+      transport.dispose();
+      store.dispose();
+    });
+
+    test('🎯played once, it runs out on the last of them', () async {
+      final device = openNullDevice();
+      final store = _residentStore();
+      store.resultFor('tone.wav');
+      await pumpEventQueue();
+      final transport = buildTransport(store);
+
+      controller.loopMode = PlaybackLoopMode.once;
+      controller.play(
+        scope: PlaybackScope.activeCut,
+        selected: (start: 3, endExclusive: 5),
+      );
+      transport.clockStatus();
+      expect(await waitOnTheDevice(device, () => !device.isPlaying), isTrue);
+      final status = transport.clockStatus();
+      expect(status!.ended, isTrue);
+      expect(status.globalFrame, 4);
+      controller.stop();
+      transport.dispose();
+      store.dispose();
+    });
+
+    test('a seek among them plays on to their end, then loops from their '
+        'first', () async {
+      final device = openNullDevice();
+      final store = _residentStore();
+      store.resultFor('tone.wav');
+      await pumpEventQueue();
+      final transport = buildTransport(store);
+
+      controller.loopMode = PlaybackLoopMode.loop;
+      controller.play(
+        scope: PlaybackScope.activeCut,
+        selected: (start: 3, endExclusive: 7),
+      );
+      transport.clockStatus();
+      expect(
+        await waitOnTheDevice(device, () => device.positionSamples > 0),
+        isTrue,
+      );
+      controller.seekToGlobalFrame(5);
+      transport.clockStatus();
+      expect(await waitOnTheDevice(device, () => !device.isPlaying), isTrue);
+      final status = transport.clockStatus();
+      expect(status!.ended, isFalse);
+      expect(status.globalFrame, 3);
+      expect(await waitOnTheDevice(device, () => device.isPlaying), isTrue);
+      expect(
+        device.positionSamples,
+        inInclusiveRange(3 * 4800, 7 * 4800),
+        reason: 'the pass after it is armed on the first of them',
+      );
+      controller.stop();
+      transport.dispose();
+      store.dispose();
+    });
   });
 
   test('refreshSchedule swaps the mix MID-RUN (AUDIO-PRO R3): a row '

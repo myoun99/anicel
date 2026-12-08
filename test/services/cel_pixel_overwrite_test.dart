@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuCelRecipe, GpuCelRuns;
 
 import 'package:anicel/src/models/placed_tile.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
@@ -667,6 +668,31 @@ void main() {
         restore.estimatedRetainedBytes,
         lessThan(art.covered.length * 3),
         reason: 'raw would have been three bytes for every one of 6,000 pixels',
+      );
+    });
+
+    test('🚨on the engine an undo is handed its runs as they are — laid out '
+        'by none', () {
+      // 🔬Why: `Incoming::Runs` (rust/src/kernels/cel_pixel/mod.rs). What
+      // the pass gives back cannot tell runs from their laying out.
+      final runs = RunLengthCelPixelRestore(
+        values: Uint8List.fromList([1, 2, 3, 4, 5, 6]),
+        lengths: Uint32List.fromList([7, 9]),
+      );
+      final given = celPassIncomingOf(null, runs, 3);
+      expect(given, isA<GpuCelRuns>());
+      given as GpuCelRuns;
+      expect(identical(given.values, runs.values), isTrue);
+      expect(identical(given.lengths, runs.lengths), isTrue);
+      final uniform = UniformCelPixelRestore(
+        Uint8List.fromList([1, 2, 3]),
+        touchedPixelCount: 16,
+      );
+      expect(
+        celPassIncomingOf(null, uniform, 3),
+        isA<GpuCelRecipe>()
+            .having((recipe) => recipe.step, 'step', 0)
+            .having((recipe) => recipe.count, 'count', 16),
       );
     });
 

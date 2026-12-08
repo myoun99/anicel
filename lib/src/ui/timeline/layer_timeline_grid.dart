@@ -16,7 +16,6 @@ import 'layer_drop_policy.dart' show rowsWithSilhouette;
 import 'layer_placement_entrance.dart';
 import 'layer_controls_row_facts.dart';
 import 'layer_row_drag.dart';
-import '../listenable_rebind.dart';
 import 'timeline_edge_auto_pan.dart';
 import 'timeline_frame_range_gesture.dart';
 import 'timeline_ruler_cursor_overlay.dart';
@@ -44,6 +43,7 @@ import 'property_lane_model.dart';
 import 'timeline_lane_rows.dart';
 import 'timeline_layer_controls_header.dart';
 import 'timeline_grid_legend_rail.dart';
+import 'timeline_grid_reveal.dart';
 import 'timeline_layer_frame_body_layout.dart';
 import '../widgets/empty_state_text.dart';
 import '../widgets/named.dart';
@@ -119,7 +119,7 @@ class LayerTimelineGrid extends StatefulWidget {
 }
 
 class _LayerTimelineGridState extends State<LayerTimelineGrid>
-    implements TimelineLegendHost {
+    implements TimelineLegendHost, TimelineRevealHost {
   /// The integer rate the grid COUNTS with — the ruler's second marks
   /// and row labels are frame arithmetic, never real time (see
   /// [ProjectFrameRate.countingBase]).
@@ -356,63 +356,32 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     );
     _horizontalScrollController.addListener(_frameAxis.handleScroll);
     _verticalScrollController.addListener(_scroll.handleVerticalScroll);
-    widget.hooks.revealSelectionTick?.addListener(_handleRevealSelection);
-    widget.hooks.frameCursor.addListener(_handlePlaybackPage);
+    _reveal.follow(null, widget.hooks);
     // Last: the frame axis stands its bucket where the scroll was kept as
     // it is first read above, and the ruler's window reads that axis.
     _frameWindowBucket.addListener(_rewindowRuler);
   }
 
-  /// The reveal runs AFTER the frame the selection moved in: the rows this
-  /// pass built are what the row index counts in, and on a row step they
-  /// have not been rebuilt yet when the tick arrives.
-  void _handleRevealSelection() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _revealSelection();
-      }
-    });
-  }
+  /// Scrolling to the cursor, by the hand both grids share.
+  late final TimelineGridReveal _reveal = TimelineGridReveal(this);
 
-  /// F-110: the frame axis turns a PAGE when playback carries the playhead
-  /// out of the window — 유저 2026-09-12: 「넘어가면 룰러가 왼쪽에 오도록
-  /// 스크롤바 한번만 이동」.
-  ///
-  /// ⛔The cursor is what is listened to, not the playback listenable: the
-  /// cursor is the frame THIS axis counts in and it is already set when it
-  /// notifies, where two listeners on the playback notifier would have to
-  /// fire in the order they happened to be added.
-  ///
-  /// ⛔And only the FRAME axis. A cut plays down one row, so there is no row
-  /// for the tick to stand on — [pageToPlayhead] takes one axis for that
-  /// reason and the reveal takes two.
-  void _handlePlaybackPage() {
-    if (widget.hooks.playbackFrame?.value == null) {
-      return;
-    }
-    pageToPlayhead((
-      controller: _horizontalScrollController,
-      extent: _metrics.frameCellWidth,
-      at: widget.hooks.frameCursor.value,
-    ));
-  }
+  @override
+  TimelineGridMetrics get metrics => _metrics;
+
+  @override
+  ScrollController get frameScroll => _horizontalScrollController;
+
+  @override
+  ScrollController get rowScroll => _verticalScrollController;
+
+  @override
+  TimelineRowEdges get rowEdges => _dragEdges;
 
   @override
   void didUpdateWidget(covariant LayerTimelineGrid oldWidget) {
     super.didUpdateWidget(oldWidget);
     _readyRunsIn.value = widget.hooks.readyRunsIn;
-    if (oldWidget.hooks.revealSelectionTick !=
-        widget.hooks.revealSelectionTick) {
-      oldWidget.hooks.revealSelectionTick?.removeListener(
-        _handleRevealSelection,
-      );
-      widget.hooks.revealSelectionTick?.addListener(_handleRevealSelection);
-    }
-    rebindListener(
-      oldWidget.hooks.frameCursor,
-      widget.hooks.frameCursor,
-      _handlePlaybackPage,
-    );
+    _reveal.follow(oldWidget.hooks, widget.hooks);
     // 🗣️H78 (유저 2026-11-24 「내부컷도 마찬가지」): another cut's axes are
     // another place — the grid stands where that cut was left, keeping its
     // elements (I-57), and the zoom the cut comes with is no zoom step.
@@ -439,8 +408,7 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
 
   @override
   void dispose() {
-    widget.hooks.revealSelectionTick?.removeListener(_handleRevealSelection);
-    widget.hooks.frameCursor.removeListener(_handlePlaybackPage);
+    _reveal.follow(widget.hooks, null);
     _frameAxis.dispose();
     _horizontalScrollController
       ..removeListener(_frameAxis.handleScroll)
@@ -522,36 +490,6 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     scrolledFrameOffset: () => _frameAxis.paintedOffset,
     hold: () => _frameAxis.hold(),
     letGo: () => _frameAxis.letGo(),
-  );
-
-  /// Brings the SELECTION back into view on both axes (R5, user
-  /// 2026-08-09): the frame under the cursor along the frame axis, the row
-  /// it stands on along the rail.
-  ///
-  /// Answered here rather than sent here, because "where is the selection"
-  /// is a question about THIS surface's geometry — the sheet asks it of the
-  /// other axis and the storyboard of a global one, off the same tick.
-  ///
-  /// One row/cell of margin, so a walk keeps a neighbour in sight and reads
-  /// as a walk rather than as a jump to the edge.
-  void _revealSelection() => revealSelectionOnBothAxes(
-    frames: (
-      controller: _horizontalScrollController,
-      extent: _metrics.frameCellWidth,
-      at: widget.hooks.frameCursor.value,
-    ),
-    rows: (
-      controller: _verticalScrollController,
-      item: revealedRowOf(
-        _dragEdges,
-        indexOfDisplayRow(
-          _dragRows,
-          current: widget.hooks.currentRowHooks?.currentRow.value,
-          activeLayerId: widget.hooks.activeLayerId,
-        ),
-        _metrics.layerRowHeight,
-      ),
-    ),
   );
 
   /// The legend over the rail, the x-sheet's hand ([TimelineGridLegendRail]).
@@ -1201,8 +1139,10 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
                 railAxis: Axis.horizontal,
                 scrollbarLaneExtent: _metrics.verticalScrollbarWidth,
               );
-              final railWindowExtent = _railRows._railExtent.windowExtent(
-                _railRows.naturalRailWidth,
+              final railWindowExtent = layerRailWindowOnTheGrid(
+                context,
+                _railRows._railExtent,
+                naturalExtent: _railRows.naturalRailWidth,
                 availableExtent: availableRailExtent,
               );
               // Viewport paper fill (UI-R12 #16): however wide the cell

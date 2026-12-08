@@ -4,6 +4,8 @@ import '../widgets/boolean_dot.dart';
 import '../widgets/drag_value_label.dart';
 import '../widgets/field_slider.dart' show FieldSlider;
 import '../widgets/instant_tap_region.dart';
+import '../widgets/press_menu_region.dart';
+import 'press_menu_scope.dart';
 import '../widgets/panel_flyout.dart'
     show PanelFlyoutButton, PanelFlyoutChoice, PanelFlyoutValueChoices;
 import '../widgets/rail_glyph_button.dart';
@@ -806,15 +808,27 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
       return cell;
     }
     final settled = hooks?.onSettledPress;
-    return InstantTapRegion(
-      key: ValueKey<String>(
-        '$_keyPrefix-lane-stand-cell-${layer.id}-${lane.laneId}',
+    // I-188: held or right-clicked, the lane's row menu — after the label's
+    // own pick, with the lane the row its verbs take.
+    return PressMenuRegion(
+      onMenu: (menuContext, held) =>
+          PressMenuScope.maybeOf(menuContext)?.row(
+            menuContext,
+            held,
+            LaneRowAddress(layer.id, lane.laneId),
+            pick: () => stand(layer.id, lane.laneId),
+          ) ??
+          false,
+      child: InstantTapRegion(
+        key: ValueKey<String>(
+          '$_keyPrefix-lane-stand-cell-${layer.id}-${lane.laneId}',
+        ),
+        behavior: HitTestBehavior.opaque,
+        pressSeeksFor: AppInput.timelineCellPressSeeks,
+        onTap: (_) => stand(layer.id, lane.laneId),
+        onSettledTap: settled == null ? null : (_) => settled(),
+        child: cell,
       ),
-      behavior: HitTestBehavior.opaque,
-      pressSeeksFor: AppInput.timelineCellPressSeeks,
-      onTap: (_) => stand(layer.id, lane.laneId),
-      onSettledTap: settled == null ? null : (_) => settled(),
-      child: cell,
     );
   }
 

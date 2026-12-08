@@ -431,7 +431,7 @@ Layer _drawing(LayerId id, String name) => Layer(
   id: id,
   name: name,
   kind: LayerKind.animation,
-  frames: [Frame(id: FrameId('$name-cel'), duration: 1, strokes: const [])],
+  frames: [Frame(id: FrameId('$name-cel'), duration: 1)],
   timeline: const {},
 );
 

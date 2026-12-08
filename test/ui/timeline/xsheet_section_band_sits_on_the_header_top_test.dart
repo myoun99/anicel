@@ -31,7 +31,7 @@ void main() {
     name: id,
     kind: kind,
     frames: kind == LayerKind.animation
-        ? [Frame(id: FrameId('$id-cel'), duration: 1, strokes: const [])]
+        ? [Frame(id: FrameId('$id-cel'), duration: 1)]
         : const [],
     timeline: const {},
   );

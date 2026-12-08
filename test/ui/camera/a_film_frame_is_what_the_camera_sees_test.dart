@@ -50,7 +50,7 @@ void main() {
     defaultProjectBackdropArgb & 0xFF,
     255,
   ];
-  final drawing = Frame(id: const FrameId('f1'), duration: 1, strokes: const []);
+  final drawing = Frame(id: const FrameId('f1'), duration: 1);
   final atRest = CameraPose(center: CanvasPoint(x: 4, y: 4));
 
   /// The cel whose only ink is [colour] at ([x], [y]) of the canvas.

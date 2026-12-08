@@ -93,10 +93,15 @@ void main() {
   }
 
   /// Pulls [grip] to 4px short of the far edge of the view [inFrames]
-  /// scrolls in — 20px into its edge band — and says how far the hand went
-  /// and how far the frames scrolled under it.
+  /// scrolls in — 20px into its edge band — holds the hand still there,
+  /// and says how far the hand went and how far the frames scrolled under
+  /// it.
+  ///
+  /// 🗣️H104 ❌ (검증/서피스 2026-12-04): held still in the band, the frames
+  /// flowed on under the hand till it let go — moves that go nowhere come on
+  /// to a still hand, and each of them panned.
   Future<({TestGesture gesture, double travelled, double scrolled})>
-  pullToTheEdge(
+  pullToTheEdgeAndHold(
     WidgetTester tester,
     Finder grip,
     Finder inFrames,
@@ -115,11 +120,17 @@ void main() {
     await tester.pump();
     await gesture.moveBy(offsetAlong(axis, along: travelled, across: 0));
     await tester.pump();
-    return (
-      gesture: gesture,
-      travelled: travelled,
-      scrolled: scroll.position.pixels - before,
+    final scrolled = scroll.position.pixels - before;
+    for (var still = 0; still < 3; still += 1) {
+      await gesture.moveBy(Offset.zero);
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(
+      scroll.position.pixels - before,
+      scrolled,
+      reason: 'a hand held still holds the frames still',
     );
+    return (gesture: gesture, travelled: travelled, scrolled: scrolled);
   }
 
   for (final orientation in TimelineOrientation.values) {
@@ -153,13 +164,14 @@ void main() {
 
     testWidgets('the timeline\'s end line pulled to the edge of the view '
         'scrolls the frames under the hand, and the cut ends as far on as '
-        'the hand and the frames went together — ${orientation.name}', (
+        'the hand and the frames went together — held still there, they '
+        'hold — ${orientation.name}', (
       tester,
     ) async {
       final (:session, :frames, :cell) = await open(tester);
       final grip = find.byKey(timelineEnd);
 
-      final pull = await pullToTheEdge(tester, grip, grip, axis);
+      final pull = await pullToTheEdgeAndHold(tester, grip, grip, axis);
       expect(pull.scrolled, moreOrLessEquals(20, epsilon: 1));
       expect(
         session.dragPreview.value,
@@ -175,7 +187,8 @@ void main() {
 
     testWidgets('a ruler\'s marker pulled to the edge of the view scrolls '
         'the frames its ruler follows, and stands as far on as the hand and '
-        'the frames went together — ${orientation.name}', (tester) async {
+        'the frames went together — held still there, they hold — '
+        '${orientation.name}', (tester) async {
       final (:session, :frames, :cell) = await open(tester);
       final cut = RulerMarkerHolder.cut(session.activeCutId!);
       final markers = RulerMarkers.settled([
@@ -200,7 +213,7 @@ void main() {
         reason: '⛔premise: the ruler stands outside its frames\' scrollable',
       );
 
-      final pull = await pullToTheEdge(tester, ribbon, inFrames, axis);
+      final pull = await pullToTheEdgeAndHold(tester, ribbon, inFrames, axis);
       expect(pull.scrolled, moreOrLessEquals(20, epsilon: 1));
       expect(
         session.dragPreview.value,
@@ -219,7 +232,8 @@ void main() {
 
   testWidgets('the conte panel\'s end line pulled to the edge of the view '
       'scrolls the frames under the hand — past the last one built — and '
-      'the movie ends as far on as the hand and the frames went together', (
+      'the movie ends as far on as the hand and the frames went together — '
+      'held still there, they hold', (
     tester,
   ) async {
     const probed = 2;
@@ -246,7 +260,12 @@ void main() {
           'scrolls by',
     );
 
-    final pull = await pullToTheEdge(tester, grip, grip, Axis.horizontal);
+    final pull = await pullToTheEdgeAndHold(
+      tester,
+      grip,
+      grip,
+      Axis.horizontal,
+    );
     expect(pull.scrolled, moreOrLessEquals(20, epsilon: 1));
     expect(
       session.dragPreview.value,

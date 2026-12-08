@@ -54,7 +54,6 @@ void main() {
                   Frame(
                     id: const FrameId('sb-38-0'),
                     duration: 1,
-                    strokes: const [],
                   ),
                 ],
                 timeline: const {
@@ -77,7 +76,6 @@ void main() {
                   Frame(
                     id: const FrameId('anim-39-0'),
                     duration: 1,
-                    strokes: const [],
                   ),
                 ],
                 timeline: const {

@@ -51,6 +51,7 @@ void main() {
       engine: [],
       budgets: [],
       stroke: [],
+      press: [],
     );
     const row = 'GPU blocks  taken 64.0 MB  handed out 16.0  unused 48.0  in 1';
     expect(memoryColumnLines(reading), contains(row));
@@ -81,7 +82,12 @@ void main() {
       side,
       side,
     );
-    expect(engine.allocatorBlocks, isNotNull, reason: 'asks for a read');
+    expect(
+      engine.allocatorBlocks!.allocated,
+      lessThan(before.allocated + side * side * 4),
+      reason: 'an ask says what the ask before it read — the picture made '
+          'since is not among it till the next',
+    );
     await engine.done();
     final after = engine.allocatorBlocks!;
     expect(picture, isNotNull, reason: 'held till the read');

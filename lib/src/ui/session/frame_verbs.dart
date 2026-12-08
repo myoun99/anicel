@@ -395,7 +395,13 @@ class FrameVerbs {
   /// The storyboard's rows ALL live on the track's axis, so while it is the
   /// panel being worked in a step is a track frame too: Ctrl+→ on its V row
   /// crosses into the next cut the way its flip does.
+  ///
+  /// 🗣️A step lets the timeline's selections go, as a flip does (유저
+  /// 2026-12-01, card scrub-lets-the-frame-selection-go: 「플립이동이
+  /// 풀리는데 한프레임 걷기가 안풀리는건 일단 버그확정이고 통일, 풀리도록.
+  /// tvp에서도 그럼. 그리고 레이어 여러개선택 같이풀림 문제없고」).
   void _stepOneFrame({required bool forward}) {
+    _selection.clearTimelineSelections();
     if (_workingPanel() == WorkingPanel.storyboard ||
         _project.activeCutOrNull == null) {
       _trackAxis.stepOneFrame(forward: forward);
@@ -418,9 +424,14 @@ class FrameVerbs {
     // deliberate move to another column, so whatever was selected on the
     // old one is not what the next verb is about.
     //
-    // ⛔It lives in the FLIP and not in [selectFrameIndex], which the ruler
-    // scrub also goes through — 「룰러쪽 조작은 지금처럼 그대로 취소안되도록」.
-    // Seeking is not the verb here; flipping is.
+    // ⛔It lives in the FLIP and not in [selectFrameIndex], which playback
+    // and a scrub's landing also go through. Seeking is not the verb here;
+    // flipping is — and a step ([_stepOneFrame]) and the ruler's press
+    // (`FrameScrubSinks.pressed`) each clear at their own entrance.
+    // ↩️「다만 룰러 스크럽시 취소안되는건 그대로 남김」 (08-24) is reversed:
+    // 유저 2026-12-01 (card scrub-lets-the-frame-selection-go) 「tvp에서
+    // 확인하니 스크럽하면 풀리는 동작인데, 우리도 그렇게 통일」 — a selection
+    // kept over a scrub caught the paste meant for the frame scrubbed to.
     //
     // ⚠️The TIMELINE's four, not the marquee (F-86, 유저 2026-09-12: 「뭘
     // 하든 안사라지도록. 다른 컷 가도」). F-13's rule is about the SELECTION
@@ -504,7 +515,10 @@ class FrameVerbs {
     _flipToFrame(next);
   }
 
-  String? frameNameForLayer(Layer layer, int frameIndex) {
+  /// The cel a cell of [layer] prints at [frameIndex] — the drawing whose
+  /// name it writes and whose head mark it rings (I-185-Q1: the mark is the
+  /// drawing's) — or null where it prints none.
+  Frame? celForLayer(Layer layer, int frameIndex) {
     if (layer.kind == LayerKind.camera) {
       // B4 (2026-08-17): the camera row's key summary no longer rides the
       // frame-name channel as a private ◆/■ text table. It is a
@@ -517,7 +531,9 @@ class FrameVerbs {
     }
     // SYNCED attach mirrors PRINT THE BASE's cel name (UI-R24 #2 — the
     // name follows the owner; mirror cels are unnameable): the mirror row
-    // reads 1ㅇㅇ----- exactly like its base.
+    // reads 1ㅇㅇ----- exactly like its base — its head mark with it, the
+    // base drawing's (I-185-Q1 「번호는 같은데 하나는 동그라미 하나는
+    // 삼각형을 할 일이 애초에 존재하지않음」).
     //
     // 🚨F-147 (유저 2026-09-16): 「기준레이어 엣지 움직일때 어태치 동기
     // 레이어의 해당 프레임블록의 프레임이름이 엣지 움직일때만 1로보이는 상황
@@ -525,7 +541,8 @@ class FrameVerbs {
     // committed base at [frameIndex], while the row paints [layer] — which a
     // drag derives from the PREVIEWED base. Dragging 4's lead edge into the
     // 1 before it put 4's start over a committed 1, and the mirror printed
-    // that. The cel is the one [layer] shows; only its NAME is the base's.
+    // that. The cel is the one [layer] shows; only its NAME — and its
+    // head mark — is the base's.
     if (isSyncedAttachedLayer(layer)) {
       final base = attachedBaseOf(
         layer,
@@ -539,10 +556,10 @@ class FrameVerbs {
         final baseCel = shown == null
             ? null
             : attachedBaseFrameIdOf(layer, shown);
-        return baseCel == null ? null : base.frameById(baseCel)?.name;
+        return baseCel == null ? null : base.frameById(baseCel);
       }
     }
-    return timelineOwnCelNameAt(layer, frameIndex);
+    return timelineOwnCelAt(layer, frameIndex);
   }
 
   int? get selectedEffectiveDuration {
@@ -568,7 +585,7 @@ class FrameVerbs {
     final exposureState = _timeline.exposureStateForLayer(layer, frameIndex);
     return switch (exposureState) {
       TimelineCellExposureState.drawingStart => celNumberOrMark(
-        frame?.name,
+        frame,
         kind: layer.kind,
       ),
       TimelineCellExposureState.held => celNumber ?? '',

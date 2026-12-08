@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/onion_skin_settings.dart';
+import 'playback_lap.dart';
 
 /// What of the onion a frame's picture holds ([DemandedPicture.ghosts]).
 enum FrameGhosts {
@@ -168,7 +169,7 @@ int? standingStepOf(int frame, {required int center, required int count}) {
 }
 
 /// How many steps on from [playhead] a run that PLAYS shows frame [frame]
-/// of its [total], or null where it does not: round to the frame behind the
+/// of its [lap], or null where it does not: round to the frame behind the
 /// playhead when it [loops], and never again behind it when it plays once.
 ///
 /// 🚨ONE ORDER for whatever plays — a canvas run's frames ([PlayingDemand])
@@ -176,15 +177,15 @@ int? standingStepOf(int frame, {required int center, required int count}) {
 int? playingStepOf(
   int frame, {
   required int playhead,
-  required int total,
+  required PlaybackLap lap,
   required bool loops,
 }) {
-  if (frame < 0 || frame >= total) {
+  if (!lap.contains(frame)) {
     return null;
   }
   final ahead = frame - playhead;
   if (loops) {
-    return ahead % total;
+    return lap.ahead(playhead, frame);
   }
   // Played once, a frame behind the playhead is not shown again.
   return ahead >= 0 ? ahead : null;
@@ -306,12 +307,12 @@ class StandingDemand implements FrameDemand {
 /// from the playhead on — round to the frame behind it when it loops, to its
 /// last frame when it plays once.
 ///
-/// The playlist is frozen when the run begins, so [totalFrames] is the
-/// run's; everything else is read as it stands, because the playhead moves
-/// and the loop button can be pressed under a run.
+/// The playlist is frozen when the run begins, so its [lap] is the run's;
+/// everything else is read as it stands, because the playhead moves and
+/// the loop button can be pressed under a run.
 class PlayingDemand implements FrameDemand {
   PlayingDemand({
-    required this.totalFrames,
+    required this.lap,
     required this.loops,
     required this.playhead,
     required this.picturesOf,
@@ -319,8 +320,9 @@ class PlayingDemand implements FrameDemand {
     this.lead,
   }) : _askedAt = playhead();
 
-  /// The run's frames, its trailing gap included.
-  final int totalFrames;
+  /// The frames the run goes round, its trailing gap included where it
+  /// plays them all ([PlaybackLap]).
+  final PlaybackLap lap;
   final bool Function() loops;
 
   /// The playlist frame the run stands on.
@@ -342,15 +344,16 @@ class PlayingDemand implements FrameDemand {
   int _askedAt;
 
   @override
-  int get length =>
-      loops() ? totalFrames : (totalFrames - playhead()).clamp(0, totalFrames);
+  int get length => loops()
+      ? lap.frames
+      : (lap.endExclusive - playhead()).clamp(0, lap.frames);
 
   @override
   List<DemandedPicture>? picturesAt(int step) {
     if (step < 0 || step >= length) {
       return null;
     }
-    return picturesOf((playhead() + step) % totalFrames);
+    return picturesOf(lap.fold(playhead() + step));
   }
 
   @override
@@ -361,7 +364,7 @@ class PlayingDemand implements FrameDemand {
         : playingStepOf(
             frame,
             playhead: playhead(),
-            total: totalFrames,
+            lap: lap,
             loops: loops(),
           );
   }
@@ -372,10 +375,10 @@ class PlayingDemand implements FrameDemand {
     final moved = now - _askedAt;
     _askedAt = now;
     if (loops()) {
-      return moved % totalFrames;
+      return moved % lap.frames;
     }
     // A step back in a run that plays once is a seek: start over.
-    return moved >= 0 ? moved : totalFrames;
+    return moved >= 0 ? moved : lap.frames;
   }
 
   @override

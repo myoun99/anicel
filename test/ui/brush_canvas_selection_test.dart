@@ -16,6 +16,8 @@ import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/brush_blend_mode.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
+import 'package:anicel/src/models/corner_roundness.dart';
+import 'package:anicel/src/models/line_arrowheads.dart';
 import 'package:anicel/src/models/shape_tool_options.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
@@ -29,8 +31,6 @@ import 'package:anicel/src/services/canvas_selection.dart'
     show solveHomography;
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
-import 'package:anicel/src/services/command.dart' show Command;
-import 'package:anicel/src/services/commands/brush_lift_move_history_command.dart';
 import 'package:anicel/src/services/history_manager.dart';
 import 'package:anicel/src/services/stamp_carry.dart' show applyHomography;
 import 'package:anicel/src/services/layer_pose_matrix.dart'
@@ -66,6 +66,7 @@ import '../helpers/placement_reading.dart';
 import '../helpers/the_points_the_os_saw.dart';
 import '../helpers/poll_until.dart';
 import '../helpers/settle_async.dart';
+import '../helpers/steps_kept.dart';
 import '../helpers/wait_window.dart'
     show expectOneBar, stepBehind, watchTheBar, windowBehind;
 import '../helpers/surface_rgba_in_place.dart';
@@ -264,10 +265,7 @@ void main() {
                   shapeFillDabsFor: (area, color) => buildRegionFillDabs(
                     region: area,
                     color: color,
-                    options: const FloodFillOptions(
-                      expandPx: 0,
-                      antiAlias: false,
-                    ),
+                    antiAlias: false,
                   ),
                   transformOptions: transformOptions,
                   onSelectionInteractionChanged:
@@ -610,7 +608,9 @@ void main() {
 
     // 삭제: a second drag cuts the right half back out.
     await env.setTool(CanvasTool.select);
-    env.commands.combineMode = SelectionCombineMode.subtract;
+    env.brush.value = env.brush.value.copyWith(
+      selectionCombineMode: SelectionCombineMode.subtract,
+    );
     await tester.pump();
     await dragOnLayer(tester, const Offset(70, 10), const Offset(140, 140));
 
@@ -1998,7 +1998,7 @@ void main() {
 
     testWidgets('a deselect lands the range behind the window first, and '
         'deselects as an entry no window stood over', (tester) async {
-      final history = _StepsKept();
+      final history = StepsKept();
       final env = await moved(tester, history, selecting: selection);
 
       final told = watchTheBar(tester);
@@ -2006,8 +2006,8 @@ void main() {
         await windowBehind(tester, () async => env.commands.deselect()),
         isNotNull,
       );
-      expectOneBar(told, [2 / 3, 1]);
-      expect(history.derivesAtTheStep, [0, 1, 1]);
+      expectOneBar(told, [1 / 3, 2 / 3, 1]);
+      expect(history.derivesAtTheStep, [1, 1, 1]);
       expect(env.commands.region, isNull, reason: 'it deselected');
       expect(
         history.stepBehind(undo: true),
@@ -2020,7 +2020,7 @@ void main() {
 
     testWidgets('an inverse lands the range behind the window first, and '
         'inverts what the landing left', (tester) async {
-      final history = _StepsKept();
+      final history = StepsKept();
       final env = await moved(tester, history, selecting: selection);
       final pasteboard = env.coordinator.sessionStore.canvasSize.pasteboardAt(
         PasteboardReach.whole,
@@ -2037,8 +2037,8 @@ void main() {
         ),
         isNotNull,
       );
-      expectOneBar(told, [2 / 3, 1]);
-      expect(history.derivesAtTheStep, [0, 1, 1]);
+      expectOneBar(told, [1 / 3, 2 / 3, 1]);
+      expect(history.derivesAtTheStep, [1, 1, 1]);
       final inverse = env.commands.region!;
       expect(
         inverse.containsPoint(CanvasPoint(x: 25, y: 22)),
@@ -2055,7 +2055,7 @@ void main() {
 
     testWidgets('a switch to another selecting tool lands the range behind '
         'the window', (tester) async {
-      final history = _StepsKept();
+      final history = StepsKept();
       final env = await moved(tester, history);
 
       final told = watchTheBar(tester);
@@ -2065,8 +2065,8 @@ void main() {
         }),
         isNotNull,
       );
-      expectOneBar(told, [2 / 3, 1]);
-      expect(history.derivesAtTheStep, [0, 1, 1]);
+      expectOneBar(told, [1 / 3, 2 / 3, 1]);
+      expect(history.derivesAtTheStep, [1, 1, 1]);
       env.coordinator.selectFrame(env.keys[2]);
       expect(inkAt(env.coordinator, 55, 50), isNonZero, reason: 'it moved');
     });
@@ -2121,9 +2121,13 @@ void main() {
       expect(env.commands.region, isNull);
     });
 
-    testWidgets('it tells the range\'s share a cel at a time, and its step '
-        'makes none of what was made ahead', (tester) async {
-      final history = _StepsKept();
+    // 🗣️card an-edit-of-a-full-cel-takes-a-long-turn-on-the-ui-thread
+    // (2026-12-05): the lifted cel's own landing is worked out ahead too —
+    // ↩️it was made in the step, waiting for the GPU on the UI's thread.
+    testWidgets('it tells the share of the cels it lands on a cel at a time, '
+        'the lifted one\'s too, and its step makes none of what was made '
+        'ahead', (tester) async {
+      final history = StepsKept();
       final env = await moved(tester, history);
 
       final told = watchTheBar(tester);
@@ -2131,14 +2135,13 @@ void main() {
         await windowBehind(tester, () async => env.commands.applyTransform()),
         isNotNull,
       );
-      // Frame one is the lift's own; frames two and three, a third each.
-      expectOneBar(told, [2 / 3, 1]);
+      // Frame one is the lift's own, then frames two and three: a third
+      // each.
+      expectOneBar(told, [1 / 3, 2 / 3, 1]);
       expect(
         history.derivesAtTheStep,
-        [0, 1, 1],
-        reason:
-            'the step came to frames two and three made — the lifted cel\'s '
-            'own is made in it',
+        [1, 1, 1],
+        reason: 'the step came to every cel made — the lifted one\'s too',
       );
       expect(history.derivesAfterIt, [1, 1, 1], reason: 'and made no more');
       env.coordinator.selectFrame(env.keys[2]);
@@ -2148,7 +2151,7 @@ void main() {
 
     testWidgets('a cel drawn on after it was worked out is worked again '
         'over what it holds — its new ink moves with the rest', (tester) async {
-      final history = _StepsKept();
+      final history = StepsKept();
       final env = await moved(tester, history);
       final drawnOn = env.keys[1];
       var drawn = false;
@@ -2174,8 +2177,10 @@ void main() {
       expect(drawn, isTrue, reason: '⛔premise: drawn on behind the window');
       expect(
         history.derivesAtTheStep,
-        [0, 0, 1],
-        reason: 'frame two was worked again in the step, frame three not',
+        [1, 0, 1],
+        reason:
+            'frame two was worked again in the step, frames one and three '
+            'not',
       );
       env.coordinator.selectFrame(drawnOn);
       expect(
@@ -2218,7 +2223,8 @@ void main() {
 
       final told = watchTheBar(tester);
       await windowBehind(tester, () async => env.commands.applyTransform());
-      expectOneBar(told, [2 / 3, 1]);
+      // Two cels: the standing one, then frame two.
+      expectOneBar(told, [1 / 2, 1]);
     });
 
     // A cel that lands nothing has no making to wait on, so nothing else
@@ -2262,12 +2268,18 @@ void main() {
         for (final (index, event) in events.indexed)
           if (event == 'cel') index,
       ];
-      expect(cels, hasLength(2), reason: '⛔premise: two cels told');
       expect(
-        events.sublist(cels[0], cels[1]),
-        contains('turn'),
-        reason: '$events',
+        cels,
+        hasLength(3),
+        reason: '⛔premise: three cels told — the standing one, then two',
       );
+      for (var at = 1; at < cels.length; at += 1) {
+        expect(
+          events.sublist(cels[at - 1], cels[at]),
+          contains('turn'),
+          reason: '$events',
+        );
+      }
     });
 
     // Linked rows are windows onto one bank, so a range can name one cel
@@ -5951,7 +5963,9 @@ void main() {
     expect(env.commands.hasSelection, isTrue);
 
     // In 갱신 (replace) mode the click-away deselect is back — Photoshop's.
-    env.commands.combineMode = SelectionCombineMode.replace;
+    env.brush.value = env.brush.value.copyWith(
+      selectionCombineMode: SelectionCombineMode.replace,
+    );
     await tester.pump();
     await tester.tapAt(
       tester.getTopLeft(find.byKey(layerKey)) + const Offset(150, 150),
@@ -7969,6 +7983,30 @@ void main() {
     );
   });
 
+  // 🗣️I-190-Q3 (유저 2026-12-04): 「정다각형 타일 + 꼭짓점 수(3 이상)」.
+  testWidgets('the regular polygon drags out as many corners as its tile '
+      'counts — the count reaches the drag', (tester) async {
+    // A triangle in the box (10,10)–(90,90): its top (50,10), its foot
+    // along y = 70 — so (50,85) is in the box and the ellipse, not in it.
+    final env = await pumpSelectionPanel(
+      tester,
+      shapeKind: CanvasShapeKind.regularPolygon,
+    );
+    env.brush.value = env.brush.value.copyWith(polygonCorners: 3);
+    await tester.pump();
+    await dragOnLayer(tester, const Offset(10, 10), const Offset(90, 90));
+
+    final region = env.commands.region!;
+    expect(region.containsPoint(CanvasPoint(x: 50, y: 50)), isTrue);
+    expect(region.containsPoint(CanvasPoint(x: 50, y: 85)), isFalse);
+    expect(region.containsPoint(CanvasPoint(x: 13, y: 13)), isFalse);
+    expect(
+      region.containsPoint(CanvasPoint(x: 50, y: 75)),
+      isFalse,
+      reason: 'below its foot — where a square or a pentagon would hold it',
+    );
+  });
+
   testWidgets('the shape fill paints the outline and leaves the selection '
       'alone', (tester) async {
     // The verb, end to end. 유저 확정: 잘라내기와 같은 법 — filling a shape
@@ -9031,6 +9069,419 @@ void main() {
       });
     });
 
+    // 🗣️I-190-Q2 (유저 2026-12-04): 「설정 스위치 + Alt(누르는 동안
+    // 반대로)」 — the ratio lock's law, Alt for its Shift.
+    group('「중심에서」', () {
+      // The ratio lock's plain line: a drag (100,100)→(200,150) has its top
+      // side along y = 100 from its corner, and along y = 50 about the
+      // press.
+      const fromACorner = ShapeToolOptions(
+        type: ShapeLineType.plain,
+        size: 10,
+        antiAlias: false,
+      );
+      final fromTheCentre = fromACorner.copyWith(fromCenter: true);
+
+      Matcher isAboutThePress() => predicate<BrushFrameEditingCoordinator>(
+        (ink) => inkAt(ink, 150, 51) != 0 && inkAt(ink, 150, 101) == 0,
+        'has its top side along y = 50',
+      );
+      Matcher isFromItsCorner() => predicate<BrushFrameEditingCoordinator>(
+        (ink) => inkAt(ink, 150, 101) != 0 && inkAt(ink, 150, 51) == 0,
+        'has its top side along y = 100',
+      );
+
+      Future<BrushFrameEditingCoordinator> drawn(
+        WidgetTester tester,
+        ShapeToolOptions options, {
+        bool alt = false,
+      }) async {
+        final env = await pumpSelectionPanel(
+          tester,
+          tool: CanvasTool.shape,
+          shapeOptions: options,
+        );
+        if (alt) {
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+        }
+        await dragOnLayer(
+          tester,
+          const Offset(100, 100),
+          const Offset(200, 150),
+        );
+        if (alt) {
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+        }
+        await tester.pump();
+        return env.coordinator;
+      }
+
+      testWidgets('with the switch on a rectangle is drawn about the press', (
+        tester,
+      ) async {
+        expect(await drawn(tester, fromTheCentre), isAboutThePress());
+        expect(await drawn(tester, fromACorner), isFromItsCorner());
+      });
+
+      testWidgets('🚨Alt turns the switch the other way round for as long '
+          'as it is held — off to on, and on to off', (tester) async {
+        expect(await drawn(tester, fromACorner, alt: true), isAboutThePress());
+        expect(await drawn(tester, fromTheCentre, alt: true), isFromItsCorner());
+      });
+    });
+
+    // 🗣️I-190-Q5 (유저 2026-12-04): 「뗀 뒤 회전 한 번(클립 스튜디오식) —
+    // 스위치로 켬」 — an open trace, as a polygon being tapped out is.
+    group('「확정 후 각도 조정」', () {
+      // The plain line of a drag (100,100)→(200,150), ten wide, let go at
+      // (200,150): its middle is (150,125), and a hand at (125,175) has
+      // gone a quarter round it — the box then stands fifty wide and a
+      // hundred tall, its top side along y = 75 and its left along x = 125.
+      const laidAsLetGo = ShapeToolOptions(
+        type: ShapeLineType.plain,
+        size: 10,
+        antiAlias: false,
+      );
+      final turnsAfter = laidAsLetGo.copyWith(turnsAfter: true);
+      const aQuarterOn = Offset(125, 175);
+
+      bool laidAsDragged(BrushFrameEditingCoordinator ink) =>
+          inkAt(ink, 150, 101) != 0;
+      bool laidAQuarterTurned(BrushFrameEditingCoordinator ink) =>
+          inkAt(ink, 150, 76) != 0 &&
+          inkAt(ink, 126, 160) != 0 &&
+          inkAt(ink, 110, 101) == 0;
+      bool nothingLaid(BrushFrameEditingCoordinator ink) =>
+          inkAt(ink, 150, 101) == 0 &&
+          inkAt(ink, 150, 76) == 0 &&
+          inkAt(ink, 126, 160) == 0;
+
+      Future<
+        ({
+          BrushFrameEditingCoordinator coordinator,
+          HistoryManager history,
+          CanvasSelectionCommands commands,
+          Future<void> Function(CanvasTool tool) setTool,
+          Future<void> Function(CanvasViewport viewport) setViewport,
+          ValueNotifier<TransformToolOptions> transformOptions,
+          BrushEditCacheInvalidationSink cacheSink,
+          ValueNotifier<BrushToolState> brush,
+        })
+      >
+      letGo(
+        WidgetTester tester, {
+        ShapeToolOptions? options,
+        CanvasShapeKind shapeKind = CanvasShapeKind.rect,
+      }) async {
+        final env = await pumpSelectionPanel(
+          tester,
+          tool: CanvasTool.shape,
+          shapeKind: shapeKind,
+          shapeOptions: options ?? turnsAfter,
+        );
+        await dragOnLayer(
+          tester,
+          const Offset(100, 100),
+          const Offset(200, 150),
+        );
+        await tester.pump();
+        return env;
+      }
+
+      testWidgets('🚨with the switch on a box let go is not laid: it waits, '
+          'and the next press lays it at the angle the press turns it to', (
+        tester,
+      ) async {
+        final env = await letGo(tester);
+        expect(nothingLaid(env.coordinator), isTrue, reason: 'it waits');
+        expect(env.commands.turningShape, isNotNull);
+        expect(env.commands.hasOpenTrace, isTrue);
+        expect(
+          antsOnScreen(tester)?.marqueeShapes,
+          hasLength(1),
+          reason: 'its outline stands while it waits',
+        );
+        final undoable = env.history.undoCount;
+
+        await tapOnLayer(tester, aQuarterOn);
+        await tester.pump();
+        expect(laidAQuarterTurned(env.coordinator), isTrue);
+        expect(env.commands.turningShape, isNull, reason: 'the press is spent');
+        expect(env.history.undoCount, undoable + 1, reason: 'one landing');
+        expect(antsOnScreen(tester)?.marqueeShapes, isEmpty);
+      });
+
+      testWidgets('with the switch off a box is laid as it is let go', (
+        tester,
+      ) async {
+        final env = await letGo(tester, options: laidAsLetGo);
+        expect(laidAsDragged(env.coordinator), isTrue);
+        expect(env.commands.turningShape, isNull);
+      });
+
+      testWidgets('a line already stands at the angle it was drawn at, and '
+          'is laid as it is let go', (tester) async {
+        final env = await letGo(tester, shapeKind: CanvasShapeKind.line);
+        expect(env.commands.turningShape, isNull);
+        expect(inkAt(env.coordinator, 150, 125), isNonZero);
+      });
+
+      testWidgets('🚨a hand going round with no button down turns what is '
+          'shown — and lays nothing until it presses', (tester) async {
+        final env = await pumpSelectionPanel(
+          tester,
+          tool: CanvasTool.shape,
+          shapeOptions: turnsAfter,
+        );
+        final origin = tester.getTopLeft(find.byKey(layerKey));
+        final mouse = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await mouse.addPointer(location: origin);
+        addTearDown(mouse.removePointer);
+        await mouse.down(origin + const Offset(100, 100));
+        await tester.pump();
+        await mouse.moveTo(origin + const Offset(200, 150));
+        await tester.pump();
+        await mouse.up();
+        await tester.pump();
+
+        await mouse.moveTo(origin + aQuarterOn);
+        await tester.pump();
+        final shown = antsOnScreen(tester)!.marqueeShapes.single.points;
+        expect(shown.first.x, closeTo(175, 1e-9));
+        expect(shown.first.y, closeTo(75, 1e-9));
+        expect(nothingLaid(env.coordinator), isTrue);
+
+        await mouse.down(origin + aQuarterOn);
+        await tester.pump();
+        await mouse.up();
+        await tester.pump();
+        expect(laidAQuarterTurned(env.coordinator), isTrue);
+      });
+
+      testWidgets('확정 lays it as it stands', (tester) async {
+        final env = await letGo(tester);
+        expect(env.commands.closeTrace(), isTrue);
+        await tester.pump();
+        expect(laidAsDragged(env.coordinator), isTrue);
+        expect(env.commands.turningShape, isNull);
+      });
+
+      testWidgets('🚨undo takes it back whole, Escape and a tool put down '
+          'drop it — and none of them lays anything', (tester) async {
+        for (final end in ['undo', 'Escape', 'the brush picked up']) {
+          final env = await letGo(tester);
+          final undoable = env.history.undoCount;
+          switch (end) {
+            case 'undo':
+              env.commands.undoTraceStep();
+            case 'Escape':
+              env.commands.abandonTrace();
+            default:
+              await env.setTool(CanvasTool.brush);
+          }
+          await tester.pump();
+          expect(env.commands.turningShape, isNull, reason: end);
+          expect(nothingLaid(env.coordinator), isTrue, reason: end);
+          expect(env.history.undoCount, undoable, reason: end);
+        }
+      });
+    });
+
+    // 🗣️I-190-Q1 (유저 2026-12-04): 「클립 스튜디오처럼 — 지정 방식(비율 |
+    // 길이) + 값」 — the outline the line and the fill both follow.
+    group('「둥글기」', () {
+      // The plain line of a drag (100,100)→(200,150), ten wide: sharp, the
+      // box's corner pixel is inked; rounded by 20, the corner's arc runs
+      // about (120,120) and leaves it bare.
+      const sharp = ShapeToolOptions(
+        type: ShapeLineType.plain,
+        size: 10,
+        antiAlias: false,
+      );
+
+      Future<BrushFrameEditingCoordinator> drawn(
+        WidgetTester tester,
+        CornerRoundness roundness,
+      ) async {
+        final env = await pumpSelectionPanel(
+          tester,
+          tool: CanvasTool.shape,
+          shapeOptions: sharp.copyWith(roundness: roundness),
+        );
+        await dragOnLayer(
+          tester,
+          const Offset(100, 100),
+          const Offset(200, 150),
+        );
+        await tester.pump();
+        return env.coordinator;
+      }
+
+      /// What is inked about the box, row by row.
+      List<int> picture(BrushFrameEditingCoordinator ink) => [
+        for (var y = 90; y < 160; y += 1)
+          for (var x = 90; x < 210; x += 1) inkAt(ink, x, y),
+      ];
+
+      testWidgets('rounded, the box\'s corner is bare and its arc is drawn — '
+          'twenty pixels told by length, or forty per cent of fifty', (
+        tester,
+      ) async {
+        final square = await drawn(tester, CornerRoundness.sharp);
+        expect(inkAt(square, 101, 101), isNot(0), reason: 'premise: sharp');
+
+        final byLength = await drawn(
+          tester,
+          const CornerRoundness(length: 20),
+        );
+        expect(inkAt(byLength, 101, 101), 0, reason: 'the corner');
+        expect(inkAt(byLength, 105, 105), isNot(0), reason: 'the arc');
+        expect(inkAt(byLength, 150, 101), isNot(0), reason: 'the side');
+
+        final byRatio = await drawn(
+          tester,
+          const CornerRoundness(by: CornerRoundnessBy.ratio, ratio: 40),
+        );
+        expect(picture(byRatio), picture(byLength));
+      });
+
+      testWidgets('a radius past half the shorter side stops there: the '
+          'ends are half circles', (tester) async {
+        final most = picture(
+          await drawn(tester, const CornerRoundness(length: 500)),
+        );
+        final half = picture(
+          await drawn(
+            tester,
+            const CornerRoundness(by: CornerRoundnessBy.ratio, ratio: 50),
+          ),
+        );
+        final twenty = picture(
+          await drawn(tester, const CornerRoundness(length: 20)),
+        );
+        expect(most, half);
+        expect(most, isNot(twenty), reason: 'premise: a radius shows');
+      });
+    });
+
+    // 🗣️I-190-Q7 (유저 2026-12-04): 「직선에 화살촉(시작 · 끝 · 양쪽)」 — the
+    // 「일반」 line lays its heads as the area it is, the brush type with
+    // the brush in hand: one path for both (arrowLinePath).
+    group('「화살촉」', () {
+      // The line from (100, 200) to (220, 200), a head 40 long: its base
+      // from (180, 177) to (180, 223), its sides from there to (220, 200),
+      // halfway along each at (200, 188.5) and (200, 211.5). (200, 200) is
+      // inside the head — ten from either side, twenty from its base.
+      const plain = ShapeToolOptions(
+        type: ShapeLineType.plain,
+        size: 10,
+        antiAlias: false,
+      );
+      const atTheEnd = LineArrowheads(ends: ArrowEnds.end, size: 40);
+
+      Future<BrushFrameEditingCoordinator> drawn(
+        WidgetTester tester,
+        ShapeToolOptions options,
+      ) async {
+        final env = await pumpSelectionPanel(
+          tester,
+          tool: CanvasTool.shape,
+          shapeKind: CanvasShapeKind.line,
+          shapeOptions: options,
+        );
+        final before = env.history.undoCount;
+        await dragOnLayer(
+          tester,
+          const Offset(100, 200),
+          const Offset(220, 200),
+        );
+        await tester.pump();
+        expect(env.history.undoCount, before + 1, reason: 'one step back');
+        return env.coordinator;
+      }
+
+      testWidgets('the 「일반」 line: its head\'s outline at the end, and the '
+          'line stops at the head\'s base', (tester) async {
+        final ink = await drawn(
+          tester,
+          plain.copyWith(arrowheads: atTheEnd),
+        );
+        expect(inkAt(ink, 180, 215), isNonZero, reason: 'the base');
+        expect(inkAt(ink, 180, 185), isNonZero);
+        expect(inkAt(ink, 200, 211), isNonZero, reason: 'a side');
+        expect(inkAt(ink, 200, 189), isNonZero, reason: 'the other');
+        expect(inkAt(ink, 140, 200), isNonZero, reason: 'the line');
+        expect(inkAt(ink, 200, 200), 0, reason: 'nothing inside the head');
+      });
+
+      testWidgets('control: with none, the line runs to its end and has no '
+          'head', (tester) async {
+        final ink = await drawn(tester, plain);
+        expect(inkAt(ink, 200, 200), isNonZero);
+        expect(inkAt(ink, 180, 215), 0);
+        expect(inkAt(ink, 200, 211), 0);
+      });
+
+      testWidgets('at the start, the head points where the drag went down — '
+          'and both carries one at each end', (tester) async {
+        final ink = await drawn(
+          tester,
+          plain.copyWith(
+            arrowheads: atTheEnd.copyWith(ends: ArrowEnds.start),
+          ),
+        );
+        expect(inkAt(ink, 140, 215), isNonZero, reason: 'its base');
+        expect(inkAt(ink, 120, 211), isNonZero, reason: 'a side');
+        expect(inkAt(ink, 120, 200), 0, reason: 'inside it');
+        expect(inkAt(ink, 200, 200), isNonZero, reason: 'the end is a line');
+
+        final both = await drawn(
+          tester,
+          plain.copyWith(arrowheads: atTheEnd.copyWith(ends: ArrowEnds.both)),
+        );
+        expect(inkAt(both, 120, 211), isNonZero);
+        expect(inkAt(both, 200, 211), isNonZero);
+        expect(inkAt(both, 120, 200), 0);
+        expect(inkAt(both, 200, 200), 0);
+        expect(inkAt(both, 160, 200), isNonZero, reason: 'between, the line');
+      });
+
+      testWidgets('the brush type draws the same head with the brush in '
+          'hand', (tester) async {
+        final ink = await drawn(
+          tester,
+          const ShapeToolOptions(arrowheads: atTheEnd),
+        );
+        expect(inkAt(ink, 180, 215), isNonZero, reason: 'the base');
+        expect(inkAt(ink, 200, 211), isNonZero, reason: 'a side');
+        expect(inkAt(ink, 200, 200), 0, reason: 'nothing inside the head');
+        expect(inkAt(ink, 140, 200), isNonZero, reason: 'the line');
+      });
+
+      testWidgets('an outline that closes has no end to carry one: heads '
+          'its tile was handed draw nothing on the rectangle', (tester) async {
+        final env = await pumpSelectionPanel(
+          tester,
+          tool: CanvasTool.shape,
+          shapeOptions: plain.copyWith(arrowheads: atTheEnd),
+        );
+        await dragOnLayer(
+          tester,
+          const Offset(100, 100),
+          const Offset(200, 180),
+        );
+        await tester.pump();
+        final ink = env.coordinator;
+        expect(inkAt(ink, 150, 95), isNonZero, reason: 'the top');
+        expect(inkAt(ink, 95, 140), isNonZero, reason: 'the left');
+        expect(inkAt(ink, 204, 140), isNonZero, reason: 'the right');
+        expect(inkAt(ink, 150, 184), isNonZero, reason: 'the bottom');
+        expect(inkAt(ink, 150, 140), 0, reason: 'nothing inside it');
+      });
+    });
+
     // R26 #18: 「선택하고 그리면 선택 내부만 그려진다」, whatever drew it.
     testWidgets('the selection clips a shape as it clips a stroke', (
       tester,
@@ -9993,21 +10444,6 @@ void main() {
       }
     });
   });
-}
-
-/// A history that keeps how many landings each move landing of a step had
-/// made as the step came to it, and once it had landed.
-class _StepsKept extends HistoryManager {
-  final derivesAtTheStep = <int>[];
-  final derivesAfterIt = <int>[];
-
-  @override
-  void executeAsOneStep(String description, List<Command> commands) {
-    final landings = commands.whereType<BrushLiftMoveHistoryCommand>();
-    derivesAtTheStep.addAll([for (final one in landings) one.derivesHere]);
-    super.executeAsOneStep(description, commands);
-    derivesAfterIt.addAll([for (final one in landings) one.derivesHere]);
-  }
 }
 
 /// What paints a rect of [rect] among the rest — `paints..rect` reads only

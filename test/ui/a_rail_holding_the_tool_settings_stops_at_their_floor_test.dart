@@ -115,15 +115,32 @@ void main() {
       'one\'s, and the tool settings\' group shut still holds it', (
     tester,
   ) async {
-    await pumpApp(tester, AppLanguage.zhHans);
+    // The languages whose floors are the narrowest and the widest, by
+    // measure: which they are moves as rows come and go — the line's heads
+    // (I-190-Q7), four answers of two Han letters each, put zh-Hans's above
+    // fr's, whose words cut to a letter and a mark.
+    await pumpApp(tester, AppLanguage.en);
     await pressToolSettingsButton(tester);
+    await tester.pumpAndSettle();
+    final floors = <AppLanguage, double>{};
+    for (final language in AppLanguage.values) {
+      AppText.settings.value = AppLanguageSettings(programLanguage: language);
+      await tester.pumpAndSettle();
+      floors[language] = floorIn(tester);
+    }
+    final byFloor = AppLanguage.values.toList()
+      ..sort((a, b) => floors[a]!.compareTo(floors[b]!));
+
+    AppText.settings.value = AppLanguageSettings(
+      programLanguage: byFloor.first,
+    );
     await tester.pumpAndSettle();
     await pull(tester, library, -250);
     final narrower = floorIn(tester);
     expect(widthOf(tester, toolSettingsGroupId), atTheFloorOf(narrower));
 
-    AppText.settings.value = const AppLanguageSettings(
-      programLanguage: AppLanguage.fr,
+    AppText.settings.value = AppLanguageSettings(
+      programLanguage: byFloor.last,
     );
     await tester.pumpAndSettle();
     final wider = floorIn(tester);

@@ -288,6 +288,28 @@ void main() {
       expect(folded(9000, lapSamples: 0), 9000);
     });
 
+    test('🎯a lap that starts past the top folds back to where it starts — '
+        'the frames selected, which the device wraps to '
+        '(playback-plays-the-selected-range)', () {
+      int foldedFrom(int samples) =>
+          (DeviceClockLine()..arm(
+                deviceRate: rate,
+                carriesFor: carries,
+                lapFrom: 3 * lap,
+                lapSamples: lap,
+              ))
+              .foldedIntoTheLap(samples);
+
+      expect(foldedFrom(3 * lap + 240), 3 * lap + 240);
+      expect(foldedFrom(4 * lap), 3 * lap, reason: 'round its end');
+      expect(foldedFrom(5 * lap + 240), 3 * lap + 240);
+      expect(
+        foldedFrom(3 * lap - 300),
+        3 * lap - 300,
+        reason: 'short of its start: not heard yet, where it is',
+      );
+    });
+
     // What is HEARD trails what is handed by the device's latency.
     test('🚨the latency comes off BEFORE the fold: when the lap\'s last '
         'sample has just been handed, what is heard is still the lap\'s '

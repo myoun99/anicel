@@ -67,37 +67,24 @@ void main() {
     layerId: LayerId('$cut-ink'),
     frameId: FrameId('$cut-f'),
   );
-  Cut cutOf(String id) {
+  Cut cutOf(String id, [CanvasSize size = canvasSize]) {
     final cel = celOf(id);
     return Cut(
       id: cel.cutId,
       name: id,
       duration: 1,
-      canvasSize: canvasSize,
+      canvasSize: size,
       layers: [
         Layer(
           id: cel.layerId,
           name: 'Ink',
-          frames: [Frame(id: cel.frameId, duration: 1, strokes: const [])],
+          frames: [Frame(id: cel.frameId, duration: 1)],
           timeline: {0: TimelineExposure.drawing(cel.frameId, length: 1)},
         ),
       ],
     );
   }
 
-  final first = cutOf('c1');
-  final second = cutOf('c2');
-  final layout = buildStoryboardTimelineLayout(
-    Project(
-      id: const ProjectId('p'),
-      name: 'Project',
-      cameraSize: canvasSize,
-      tracks: [
-        Track(id: const TrackId('t'), name: 'Track', cuts: [first, second]),
-      ],
-      createdAt: DateTime.utc(2026),
-    ),
-  );
   List<CompositeNode<CanvasStackRow>> rowsOf(Cut cut) => [
     CompositeLeaf<CanvasStackRow>(
       CanvasLayerImageRequest(frameKey: celOf(cut.id.value), opacity: 1),
@@ -110,12 +97,12 @@ void main() {
     ghosts: FrameGhosts.none,
   );
 
-  BitmapSurface inked(List<int> colour) => BitmapSurface(
-    canvasSize: canvasSize,
+  BitmapSurface inked(List<int> colour, CanvasSize size) => BitmapSurface(
+    canvasSize: size,
     tileSize: tileSize,
     tiles: {
-      for (var ty = 0; ty < 2; ty += 1)
-        for (var tx = 0; tx < 2; tx += 1)
+      for (var ty = 0; ty < size.height ~/ tileSize; ty += 1)
+        for (var tx = 0; tx < size.width ~/ tileSize; tx += 1)
           TileCoord(x: tx, y: ty): BitmapTile(
             size: tileSize,
             pixels: Uint8List.fromList([
@@ -127,20 +114,45 @@ void main() {
 
   final screen = GlobalKey();
 
-  List<int> mid(Shot shot) {
-    const x = tileSize;
-    const y = tileSize;
+  List<int> at(Shot shot, int x, int y) {
     final at = (y * shot.width + x) * 4;
     return shot.rgba.sublist(at, at + 4);
   }
 
-  testWidgets('🚨the film crossing into a cut shows, at the new cut\'s first '
-      'paint, the picture the cut going out left up — not its floor — and '
-      'the new cut\'s own once it is up', (tester) async {
+  List<int> mid(Shot shot) => at(shot, tileSize, tileSize);
+
+  /// The film played from [first] across into [second], each seen through
+  /// [poseOf]'s camera where [cameraView] is on: what the screen's middle
+  /// shows with the cut going out up, at the cut coming in's first paint,
+  /// and with its own up — the panel's view [pannedAtTheCrossing] there,
+  /// where one is named, and what else [crossedShows] asks of that paint.
+  Future<void> crossInto(
+    WidgetTester tester,
+    Cut first,
+    Cut second, {
+    required bool cameraView,
+    required CameraPose Function(Cut cut) poseOf,
+    CanvasViewport? pannedAtTheCrossing,
+    void Function(Shot crossed)? crossedShows,
+  }) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
+    final layout = buildStoryboardTimelineLayout(
+      Project(
+        id: const ProjectId('p'),
+        name: 'Project',
+        cameraSize: canvasSize,
+        tracks: [
+          Track(id: const TrackId('t'), name: 'Track', cuts: [first, second]),
+        ],
+        createdAt: DateTime.utc(2026),
+      ),
+    );
     final cels = BrushFrameStore();
-    keepInAFile(cels, {celOf('c1'): inked(going), celOf('c2'): inked(coming)});
+    keepInAFile(cels, {
+      celOf(first.id.value): inked(going, first.canvasSize),
+      celOf(second.id.value): inked(coming, second.canvasSize),
+    });
     final images = LayerFrameImageCache(frameStore: cels);
     addTearDown(images.dispose);
     final store = aStoreOfPictures();
@@ -154,7 +166,7 @@ void main() {
         layerImages: images,
         stackOf: (picture) => rowsOf(picture.cut),
         pageOf: (picture) => (
-          canvasSize: canvasSize,
+          canvasSize: picture.cut.canvasSize,
           pasteboardReach: PasteboardReach.whole,
           paintPaper: picture.paintPaper,
           paperBackground: ProjectBackground.defaultBackground,
@@ -165,9 +177,8 @@ void main() {
     addTearDown(playhead.dispose);
     final pictureUp = PictureUpView();
     addTearDown(pictureUp.dispose);
-    final atRest = CameraPose(
-      center: CanvasPoint(x: canvasSize.width / 2, y: canvasSize.height / 2),
-    );
+    final panel = ValueNotifier(CanvasViewport());
+    addTearDown(panel.dispose);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -181,20 +192,23 @@ void main() {
                 view: pictureUp,
                 together: PicturesUpTogether(),
                 picturesLeftUp: PicturesLeftUp(),
-                child: CanvasTrackStackView(
-                  globalFrame: playhead,
-                  positionsOf: (frame) => resolveTrackStackContributions(
-                    layout: layout,
-                    spansOf: (_) => const [],
-                    globalFrameIndex: frame,
+                child: ValueListenableBuilder(
+                  valueListenable: panel,
+                  builder: (context, view, _) => CanvasTrackStackView(
+                    globalFrame: playhead,
+                    positionsOf: (frame) => resolveTrackStackContributions(
+                      layout: layout,
+                      spansOf: (_) => const [],
+                      globalFrameIndex: frame,
+                    ),
+                    stackOf: (cut, _) => rowsOf(cut),
+                    pictures: road,
+                    cameraFrameSize: canvasSize,
+                    cameraViewEnabled: cameraView,
+                    cameraPoseOf: (cut, _) => poseOf(cut),
+                    viewport: view,
+                    backdropArgb: floor.toARGB32(),
                   ),
-                  stackOf: (cut, _) => rowsOf(cut),
-                  pictures: road,
-                  cameraFrameSize: canvasSize,
-                  cameraViewEnabled: false,
-                  cameraPoseOf: (_, _) => atRest,
-                  viewport: CanvasViewport(),
-                  backdropArgb: floor.toARGB32(),
                 ),
               ),
             ),
@@ -226,8 +240,10 @@ void main() {
     );
 
     playhead.value = 1;
+    panel.value = pannedAtTheCrossing ?? panel.value;
     await tester.pump();
-    final crossed = mid(await shotOf(tester, screen));
+    final shot = await shotOf(tester, screen);
+    final crossed = mid(shot);
     expect(
       crossed,
       isNot(floorRgba),
@@ -238,6 +254,7 @@ void main() {
       going,
       reason: 'the cut coming in has put none up: the picture left up stands',
     );
+    crossedShows?.call(shot);
 
     await upOf(second);
     expect(
@@ -246,5 +263,61 @@ void main() {
       reason: 'up, the cut coming in shows its own',
     );
     await tester.pumpWidget(const SizedBox());
+  }
+
+  final atRest = CameraPose(
+    center: CanvasPoint(x: canvasSize.width / 2, y: canvasSize.height / 2),
+  );
+
+  testWidgets('🚨the film crossing into a cut shows, at the new cut\'s first '
+      'paint, the picture the cut going out left up — not its floor — and '
+      'the new cut\'s own once it is up', (tester) async {
+    await crossInto(
+      tester,
+      cutOf('c1'),
+      cutOf('c2'),
+      cameraView: false,
+      poseOf: (_) => atRest,
+    );
+  });
+
+  // 🗣️a-cut-change-shows-one-blank-frame-where-the-camera-jumps (유저
+  // 2026-12-05, AMMI OP 1I · 19 · 1J: 「재생중 계속 빈프레임 1프레임있었어 컷
+  // 넘어가는구간에서」 · 「19에서 카메라 위치가 크게 바껴서」).
+  testWidgets('🚨seen through the camera, the picture left up stands where it '
+      'was shown, however far the cut coming in has its camera', (tester) async {
+    // The cut going out seen half a tile right of its middle: its canvas
+    // stands from half a tile left of the screen to one and a half tiles.
+    // The one coming in three times as wide, seen at its far end — through
+    // it the canvas lies tiles further to the left than the texture holds
+    // to spare. The panel panned half a tile to the right as it crosses.
+    const wide = CanvasSize(width: 6 * tileSize, height: 2 * tileSize);
+    final second = cutOf('c2', wide);
+    List<int> along(Shot shot, int quarters) =>
+        at(shot, quarters * tileSize ~/ 4, tileSize);
+    await crossInto(
+      tester,
+      cutOf('c1'),
+      second,
+      cameraView: true,
+      poseOf: (cut) => CameraPose(
+        center: CanvasPoint(
+          x: (cut.id == second.id ? 5.0 : 1.5) * tileSize,
+          y: canvasSize.height / 2,
+        ),
+      ),
+      pannedAtTheCrossing: CanvasViewport(panX: tileSize / 2),
+      crossedShows: (shot) {
+        // Moved by the panel's half tile and nothing more: its right end at
+        // two tiles.
+        expect(along(shot, 7), going, reason: 'its right end, panned');
+        expect(
+          along(shot, 9),
+          isNot(going),
+          reason: 'past its right end: moved by no pan from the camera it '
+              'was drawn through',
+        );
+      },
+    );
   });
 }

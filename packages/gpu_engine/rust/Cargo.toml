@@ -46,8 +46,8 @@ pen = { path = "native/pen" }
 # A tile's bytes premultiplied for its picture's upload, four pixels a step
 # — the last kernel the app took from the C engine.
 premultiply = { path = "native/premultiply" }
-# A tile's block of pixels, and the lists a freed one waits on — the last
-# memory the app took from the C engine.
+# A tile's block of pixels, and the thread that gives a freed one back to
+# the allocator — the last memory the app took from the C engine.
 tile_blocks = { path = "native/tile_blocks" }
 # ↩️The NV12 pass's tests held it to video's `from_rgba` byte for byte
 # (관제 2026-11-12, gpu-export-path ⑶-3 ①) till that went with the RGBA

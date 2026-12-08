@@ -7,6 +7,7 @@ import 'package:gpu_engine/gpu_engine.dart' show GpuCompiles;
 
 import '../../core/stroke_by_the_span.dart';
 import '../../core/the_longest.dart';
+import '../../core/the_newest_kept.dart';
 import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../../native/screen_texture.dart';
 import '../../native/screen_turns.dart' show ScreenWaitsRead;
@@ -14,7 +15,9 @@ import '../widgets/static_raster.dart';
 import '../widgets/still_raster.dart';
 import 'engine_behind.dart';
 import 'measurement_mode.dart';
+import 'pen_into_the_line.dart';
 import 'pointer_clock.dart';
+import 'row_picture_steps.dart';
 import 'screen_asked.dart';
 import 'stroke_steps.dart';
 import 'warm_steps.dart';
@@ -75,6 +78,8 @@ class FrameStatsSnapshot {
     required this.screenUpP95,
     required this.screensUpPerSecond,
     required this.screensBehindPerSecond,
+    required this.screenLateP50,
+    required this.screenLateMax,
     required this.screenDrawP50,
     required this.screenDrawP95,
     required this.screenFinishP50,
@@ -102,9 +107,13 @@ class FrameStatsSnapshot {
     required this.firstUpP50,
     required this.firstUpWorst,
     required this.landing,
+    required this.penIntoTheLine,
     required this.warmsPerSecond,
     required this.warmP50,
     required this.warmP95,
+    required this.rowPictureP50,
+    required this.rowPictureP95,
+    required this.rowPicturesSinceBig,
     required this.gpuBehind,
     required this.gpuBehindWorst,
     required this.gpuClocked,
@@ -240,6 +249,12 @@ class FrameStatsSnapshot {
   /// near none, they put up all that was asked of them.
   final double screensBehindPerSecond;
 
+  /// How many frames of the app's after the one that asked for it the
+  /// screens' newest frames were first laid ([ScreenFramesLate]):
+  /// its p50 and the most — 0 where the frame that asked showed it.
+  final int screenLateP50;
+  final int screenLateMax;
+
   /// [screenUpP50] part by part (`ScreenUp`): the draw, the GPU finishing
   /// the frame and this isolate hearing so, and the show. The draw and
   /// the show are on the thread that builds the app's frames, and wait
@@ -319,6 +334,14 @@ class FrameStatsSnapshot {
   final double firstUpWorst;
   final Landing? landing;
 
+  /// The times the newest stroke's pen samples went into its line
+  /// ([PenIntoTheLine]) — null till one went in since a press.
+  ///
+  /// 🐞검증/서피스 2026-12-03 (card every-path-takes-every-point-the-os-saw):
+  /// a mouse's line still looped at its first bend, and nothing said
+  /// whether the line was handed its samples bunched in time.
+  final PenIntoTheLineSaid? penIntoTheLine;
+
   /// The playback warmer's pictures made a second, and how long each of
   /// the newest took from the ask to its landing ([WarmSteps]) — a frame's
   /// picture made slower than the frame lasts leaves a run behind it.
@@ -331,6 +354,16 @@ class FrameStatsSnapshot {
   final double warmsPerSecond;
   final double warmP50;
   final double warmP95;
+
+  /// How long each of a big row's newest pictures took from the ask to its
+  /// landing, and what came of them since a row last stood big
+  /// ([RowPictureSteps]) — its making, and the rest of the wait for them.
+  ///
+  /// 🗣️F-639 ① (유저 2026-12-03): 「처음 펼칠 때 그림이 늦게 따라옴」.
+  /// ⚠️Over the newest pictures, not this window's frames.
+  final double rowPictureP50;
+  final double rowPictureP95;
+  final RowPicturesSinceBig? rowPicturesSinceBig;
 
   /// The submits of the app's engine the GPU had not said it finished, as
   /// of the device's last poll (`GpuEngine.submitsBehind`): as this window
@@ -598,9 +631,7 @@ abstract final class FrameStats {
   @visibleForTesting
   static void debugFeed(List<FrameTiming> timings) {
     _window.addAll(timings);
-    if (_window.length > windowFrames) {
-      _window.removeRange(0, _window.length - windowFrames);
-    }
+    cutToTheNewest(_window, windowFrames);
   }
 
   /// Test hygiene: empties the window and unpublishes. Does NOT
@@ -621,6 +652,8 @@ abstract final class FrameStats {
     PointerClock.forget();
     StrokeSteps.forget();
     WarmSteps.forget();
+    RowPictureSteps.forget();
+    PenIntoTheLine.forget();
     latest.value = null;
   }
 
@@ -786,6 +819,7 @@ abstract final class FrameStats {
         : (captures - previousTotal) / rateSeconds;
 
     final ups = ScreenTexture.upMicros;
+    final late = [...ScreenFramesLate.newest]..sort();
     final upWholes = [for (final up in ups) up.draw + up.finish + up.show]
       ..sort();
     final upDraws = [for (final up in ups) up.draw]..sort();
@@ -801,6 +835,7 @@ abstract final class FrameStats {
     final held = [...StrokeSteps.heldMicros]..sort();
     final strokeUps = [...StrokeSteps.upMicros]..sort();
     final warms = [...WarmSteps.madeMicros]..sort();
+    final rowPictures = [...RowPictureSteps.madeMicros]..sort();
     final firstUps = [...StrokeSteps.firstUpMicros]..sort();
     final behind = _readBehind();
     final behindWorst = _behindWorst;
@@ -876,6 +911,8 @@ abstract final class FrameStats {
       screenUpP95: _percentileMillis(upWholes, 0.95),
       screensUpPerSecond: aSecond(counted.ups, before?.ups),
       screensBehindPerSecond: aSecond(counted.upsBehind, before?.upsBehind),
+      screenLateP50: _ranked(late, 0.50),
+      screenLateMax: late.isEmpty ? 0 : late.last,
       screenDrawP50: _percentileMillis(upDraws, 0.50),
       screenDrawP95: _percentileMillis(upDraws, 0.95),
       screenFinishP50: _percentileMillis(upFinishes, 0.50),
@@ -911,9 +948,13 @@ abstract final class FrameStats {
       firstUpP50: _percentileMillis(firstUps, 0.50),
       firstUpWorst: _percentileMillis(firstUps, 1.0),
       landing: StrokeSteps.landing,
+      penIntoTheLine: PenIntoTheLine.newest,
       warmsPerSecond: aSecond(counted.pictures, before?.pictures),
       warmP50: _percentileMillis(warms, 0.50),
       warmP95: _percentileMillis(warms, 0.95),
+      rowPictureP50: _percentileMillis(rowPictures, 0.50),
+      rowPictureP95: _percentileMillis(rowPictures, 0.95),
+      rowPicturesSinceBig: RowPictureSteps.sinceBig,
       gpuBehind: behind,
       gpuBehindWorst: behindWorst,
       gpuClocked: engine?.clocked,

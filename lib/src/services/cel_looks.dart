@@ -1,5 +1,6 @@
 import '../core/in_flight.dart';
 import '../models/bitmap_surface.dart';
+import '../models/bitmap_tile.dart';
 import '../models/brush_frame_key.dart';
 import '../models/canvas_size.dart';
 import 'brush_frame_store.dart';
@@ -26,6 +27,17 @@ import 'brush_frame_store.dart';
 /// (`HeldPictures`). Apart while they are two — a picture is made in turns
 /// and let go by hand, a cel's pixels are read at once and left to the
 /// collector. A third is where they share a law.
+/// ↩️「Left to the collector」 till 2026-12-03: a kept cel a look thaws
+/// off the UI thread is stored on the engine as its shell, its blocks
+/// given back by hand once the engine's copy has read them
+/// (`BrushFrameStore.lookAhead`, `CelShells.shellsOfLaid` — 관제, card
+/// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file, D′);
+/// only one the engine has no room for is still the collector's. 🔬The
+/// Surface, a copy of the 1,500-cut file, its conte played: 1,095 cels
+/// thawed in 13 s (h46), their blocks 345 to 469 MB/s of what the
+/// collector promoted (h44), the process at 2.7 GB after ten seconds
+/// and 6.3 with that weight told nowhere (h34). The pictures are let go
+/// by hand still, and their law apart.
 ///
 /// 🚨WHAT A FRAME READS AHEAD IS ITS OWN UNTIL IT IS DRAWN ([ahead]): a
 /// kept cel is thawed off the UI thread ([BrushFrameStore.lookAhead]) before
@@ -36,8 +48,23 @@ import 'brush_frame_store.dart';
 /// they are drawn, and its frame would read it again as it draws, on the UI
 /// thread. So each frame holds what it read ([LooksAhead]), and the looks
 /// hold it beside that for the frame after.
+///
+/// 🚨WHAT THE LOOKS HOLD KEEPS ITS SLOTS ON THE ENGINE ([_tilesHeld], stood
+/// on through [BrushFrameStore.looksStandOn]): a kept cel a look thaws is
+/// a shell where the engine stored it, and a tile of one whose slot a full
+/// pool let go reads the cel's kept bytes again — the whole cel decoded on
+/// the thread that draws (card cel-thaw-holds-the-ui-thread, 13 to 32 ms a
+/// cel). So what this frame and the frame before hold, and what each frame
+/// reading ahead holds ([LooksAhead]), is stood on as the frame an editor
+/// stands on is (`TilesStoodOn`). 🗣️관제 (2026-12-03, card
+/// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file: D′,
+/// 「보는 동안 슬롯을 지키는 것을 같은 레인에」).
 class CelLooks {
-  CelLooks(this.store);
+  /// Looks at [store]'s cels, standing on what they hold
+  /// ([BrushFrameStore.looksStandOn]).
+  CelLooks(this.store) {
+    store.looksStandOn(this, _tilesHeld);
+  }
 
   /// The store looked at.
   final BrushFrameStore store;
@@ -48,6 +75,31 @@ class CelLooks {
   /// What [ahead] is reading now: a frame that looks at a cel another frame
   /// is reading waits for that reading.
   final InFlight<_Looked, BitmapSurface?> _reading = InFlight();
+
+  /// The frames reading ahead through these looks, each while it lives
+  /// ([ahead]): what each holds is stood on beside this frame's and the
+  /// frame before's ([_tilesHeld]). Weak — a frame's hold goes with the
+  /// frame, and nobody is told.
+  final List<WeakReference<LooksAhead>> _aheads = [];
+
+  /// The tiles of every surface held now: this frame's, the frame
+  /// before's, and what each frame reading ahead holds ([_aheads]).
+  Iterable<BitmapTile> _tilesHeld() sync* {
+    _aheads.removeWhere((ahead) => ahead.target == null);
+    final held = [
+      _thisFrame,
+      _frameBefore,
+      for (final ahead in _aheads)
+        ahead.target?._read ?? const <_Looked, BitmapSurface?>{},
+    ];
+    for (final read in held) {
+      for (final surface in read.values) {
+        if (surface != null) {
+          yield* surface.tiles.values;
+        }
+      }
+    }
+  }
 
   /// How many cels have been read from [store] (test hook) — a cel held
   /// from the frame before reads none.
@@ -148,6 +200,9 @@ class CelLooks {
     LooksAhead? into,
   }) async {
     final hold = into ?? LooksAhead();
+    if (!_aheads.any((ahead) => identical(ahead.target, hold))) {
+      _aheads.add(WeakReference(hold));
+    }
     await Future.wait([
       for (final cel in cels)
         if (!store.hasMovieCel(cel, canvasSize))

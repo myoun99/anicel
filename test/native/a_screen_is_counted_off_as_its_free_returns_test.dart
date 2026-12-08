@@ -41,10 +41,11 @@ void main() {
     final screen = GpuScreen(appGpuComposite, whole);
     // The engine stands still: the compose is handed over, and has not run
     // as the free is called.
-    appGpuEngine.debugStandStill(const Duration(seconds: 1));
+    final stand = appGpuEngine.debugStandHold();
     final composed = screen.compose(pool, plan, whole);
     screen.free();
     expect(GpuScreen.liveBytes, before, reason: 'nothing told yet');
+    expect(stand.letGo(), isTrue, reason: '⛔premise: nothing ran yet');
 
     await composed;
     await appGpuEngine.done();

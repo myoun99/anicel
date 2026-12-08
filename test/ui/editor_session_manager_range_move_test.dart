@@ -767,7 +767,7 @@ void main() {
     s.repository.replaceLayer(
       layer: s1.copyWith(
         frames: [
-          Frame(id: const FrameId('se-cel'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('se-cel'), duration: 1),
         ],
         timeline: const {
           2: TimelineExposure.drawing(FrameId('se-cel'), length: 3),
@@ -1161,7 +1161,7 @@ void main() {
     s.repository.replaceLayer(
       layer: s.activeTrack.seLayers.first.copyWith(
         frames: [
-          Frame(id: const FrameId('se-cel'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('se-cel'), duration: 1),
         ],
         timeline: const {
           0: TimelineExposure.drawing(FrameId('se-cel'), length: 1),
@@ -1271,7 +1271,7 @@ void main() {
 
     final seIds = [for (final l in s.activeTrack.seLayers) l.id];
     Layer saying(Layer row, String cel, String file) => row.copyWith(
-      frames: [Frame(id: FrameId(cel), duration: 1, strokes: const [])],
+      frames: [Frame(id: FrameId(cel), duration: 1)],
       timeline: {0: TimelineExposure.drawing(FrameId(cel), length: 1)},
       audioClips: [AudioClip(filePath: file, frameId: FrameId(cel))],
     );
@@ -1320,7 +1320,7 @@ void main() {
     Layer saying(Layer row, Map<int, String> cels) => row.copyWith(
       frames: [
         for (final cel in cels.values)
-          Frame(id: FrameId(cel), duration: 1, strokes: const []),
+          Frame(id: FrameId(cel), duration: 1),
       ],
       timeline: {
         for (final MapEntry(key: at, value: cel) in cels.entries)
@@ -1339,7 +1339,7 @@ void main() {
           .firstWhere((l) => l.id == seIds[index])
           .timeline
           .entries)
-        key: value.frameId!.value,
+        key: value.frameId!.spelling,
     };
 
     s.selectLayer(aId);
@@ -1669,7 +1669,7 @@ void main() {
       s.repository.replaceLayer(
         layer: s.activeTrack.seLayers[1].copyWith(
           frames: [
-            Frame(id: const FrameId('se-cel'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('se-cel'), duration: 1),
           ],
           timeline: const {
             0: TimelineExposure.drawing(FrameId('se-cel'), length: 1),

@@ -4,8 +4,11 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'dart:ui' show AppExitResponse;
 
-import 'package:flutter/gestures.dart' show GestureBinding, PointerEvent;
+import 'package:flutter/gestures.dart'
+    show GestureBinding, PointerDownEvent, PointerEvent;
 import 'package:flutter/services.dart' show HardwareKeyboard, SystemNavigator;
+
+import '../core/press_aftermath.dart';
 
 import 'dialogs/app_confirm_dialog.dart';
 import 'widgets/app_window.dart' show AppWindowActionEmphasis;
@@ -25,6 +28,7 @@ import '../native/drawing_engines.dart';
 import '../native/engine_refusals.dart';
 import '../native/handed_files.dart';
 import '../native/lost_screen.dart';
+import '../native/vm_low_memory.dart';
 import '../services/brush_preset_file_service.dart';
 import '../services/brush_tip_library_service.dart';
 import '../services/font_library_service.dart';
@@ -37,6 +41,7 @@ import '../services/persistence/failed_save_copies.dart';
 import '../services/persistence/folder_grant.dart'
     show FolderGrant, handedPath;
 import '../services/persistence/save_failure.dart' show SaveFailure;
+import '../services/persistence/photo_picker.dart' show PhotoPicker;
 import '../services/persistence/app_accent_settings_store.dart';
 import '../services/persistence/app_camera_path_settings_store.dart';
 import '../services/persistence/app_frame_count_settings_store.dart';
@@ -109,7 +114,7 @@ import 'timeline/instance_editor_commands.dart'
 import 'timeline/layer_name_commands.dart' show deleteRowSelectionWithDialog;
 import 'timeline/ruler_marker_commands.dart' show editRulerMarkerAtPlayhead;
 import 'timeline/merge_layer_rows.dart';
-import 'timeline/timeline_action_toolbar.dart'
+import 'timeline/frame_pill_windows.dart'
     show showMarkEveryDialog, showTimelineCommaCountDialog;
 import 'timeline/timeline_bar_menus.dart';
 import 'timeline/toolbar_panel_context.dart';
@@ -706,6 +711,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // And what the platform hands the running app, while this window is
     // here — a second Anicel's files, another app's share ([HandedFiles]).
     HandedFiles.listen(_openHanded);
+    // And the photos a window handed over while Android closed the app
+    // behind it (I-189) — the app starts again with nothing to answer the
+    // window to, so they come in as a launch's files do.
+    unawaited(PhotoPicker.lostPhotos().then(_openLostPhotos));
     final launchNotice =
         widget.launchNotice ?? _unlessTesting(LaunchNotice.new);
     WidgetsBinding.instance.addPostFrameCallback(
@@ -756,6 +765,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void _openHanded(List<FolderGrant> handed) => unawaited(
     _windowsMayOpen().then((_) => _workspaceDoor.openHanded(handed)),
   );
+
+  /// The photos Android handed back at the start of a run
+  /// ([PhotoPicker.lostPhotos]), through the one door as handed files go.
+  void _openLostPhotos(List<FolderGrant> lost) {
+    if (lost.isNotEmpty && mounted) {
+      _openHanded(lost);
+    }
+  }
 
   /// What a launch opens, one window after the other: on the machine's
   /// first launch its settings ([HomePage.firstLaunch]), then the usage
@@ -876,6 +893,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       await session.projectFile.saveSettled;
       if (_goingAway.remove(session)) {
         session.dispose();
+        // The row, the frame that showed it and the shell's hooks let go of
+        // it before this: what the VM collects now takes its cels' tiles
+        // (🗣️F-627-Q4 — [VmLowMemory] has the answer and why). Asked at a
+        // tab's close, not in a session's teardown — a session is made and
+        // let go of where no tab closes too.
+        unawaited(VmLowMemory.tell());
       }
     });
   }
@@ -1003,6 +1026,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// joining hit testing, so nothing about how input reaches the canvas
   /// changes. This repo cares about that path more than most.
   void _noteUserActivity(PointerEvent event) {
+    if (event is PointerDownEvent) {
+      PressAftermath.pressed();
+    }
     _contacts.note(event);
     _autosaveClock.noteActivity(strokeInFlight: _contacts.anyDown);
     _warmerHand.heard(event, down: _contacts.anyDown);
@@ -1501,6 +1527,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           _session.playbackRig.playback,
           scope: transport.scope,
           startFrame: transport.startFrame,
+          selected: transport.selected,
         );
       case EditorActionIds.playbackToStart:
         final transport = panelTransportFor(_session.workingPanel, _session);
@@ -1563,6 +1590,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         final panel = _workingPanel;
         if (panel.canMarkEvery) {
           unawaited(showMarkEveryDialog(context, _session, panel: panel));
+        }
+      // I-186: the marker button's press, in the colour its caret picked.
+      case EditorActionIds.frameBlockMarker:
+        final panel = _workingPanel;
+        if (panel.canToggleMarker) {
+          panel.toggleMarker();
         }
       // I-40: the frame pill's standing switch, by key — its button's press.
       case EditorActionIds.frameAutoCreate:
@@ -1791,7 +1824,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
     if (_traces.open case final trace?) {
-      trace.abandonPolygon();
+      trace.abandonTrace();
       return;
     }
     // R9-rest: Esc lets go of a text held by its box — what a click away

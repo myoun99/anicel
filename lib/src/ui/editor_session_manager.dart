@@ -39,6 +39,7 @@ import '../models/conte_group.dart' show conteHeadFamiliesOf;
 import '../models/cut.dart';
 import '../models/transform_track.dart';
 import '../models/cut_id.dart';
+import '../models/cut_position.dart';
 import '../models/frame.dart';
 import '../models/frame_id.dart';
 import '../models/fx_plugin_binding.dart';
@@ -78,6 +79,7 @@ import '../services/playback/frame_demand.dart';
 import '../services/playback/playback_frame_mapping.dart';
 import '../core/dev_profile.dart';
 import '../core/identity_memo.dart';
+import '../core/press_aftermath.dart';
 import 'playback/canvas_playback_controller.dart';
 import 'session/active_cut_span.dart';
 import 'session/cut_placement.dart';
@@ -87,6 +89,7 @@ import 'session/history_pictures.dart';
 import 'text/app_strings.dart';
 import 'text/cel_text_bake.dart' show setCelTextPlate;
 import 'text/word_bake.dart' show RepaintOnWordBakes;
+import 'told_outside_the_build.dart';
 import '../models/track_frame_axis.dart';
 import '../models/storyboard_timeline_layout.dart';
 import '../services/wait_window.dart' show StepBehind;
@@ -95,6 +98,7 @@ import '../services/commands/link_mirror.dart' show headMirrorRows;
 import '../services/audio/audio_conform_runner.dart'
     show conformingInto, filteringInto, resamplingInto, runConformHere;
 import '../native/app_gpu_engine.dart' show EnginePictures;
+import '../native/drawing_engines.dart';
 import '../native/engine_tile_ledger.dart';
 import '../native/qa_audio_device.dart' show audioDeviceUnlessTesting;
 import '../native/qa_memory.dart';
@@ -303,6 +307,9 @@ class EditorSessionManager extends ChangeNotifier
     opacityVerbs.dragPreview.addListener(
       playbackRig.prerenderScheduler.notifyEditActivity,
     );
+    // H121 · F-642: who wrote the drag preview after a press — the one
+    // channel a drag's steps reach the rows by ([PressAftermath]).
+    dragPreview.addListener(_heardThePreview);
     // F-360: the rows' folds as the opened file holds them, before any
     // history change asks again.
     railView.readFolds(repository.currentProject);
@@ -349,6 +356,9 @@ class EditorSessionManager extends ChangeNotifier
     // The pictures weighed lighter at a rest are room on the playback's
     // line that nothing else tells of ([playbackLineMoved]).
     EnginePictures.weighedAgain.addListener(playbackLineMoved);
+    // The tile pages past their line are room the playback's line lends
+    // ([_tilesPastTheirLineMoved]).
+    EngineTileLedger.pastTheBudgetMoved.addListener(_tilesPastTheirLineMoved);
   }
 
   /// What follows the playhead — the cut a run plays, the cut under it and
@@ -496,7 +506,12 @@ class EditorSessionManager extends ChangeNotifier
     MemoryAllowance.factor.value = by;
     renderCaches.applyCacheBudgets(own);
     historyManager.byteBudget = budgets.undo;
-    playbackRig.playbackCache.playbackCacheByteBudget = own.playback;
+    // The undo history's other ceiling, its steps — set on the same tab
+    // (undo-history-limit-is-settable-Q1).
+    historyManager.maxEntries = AppMemory.settings.value.undoSteps;
+    playbackRig.playbackCache
+      ..playbackCacheByteBudget = own.playback
+      ..tilesPastShare = _cacheShare;
     BrushTipStampCache.instance.byteBudget = budgets.brushTips;
     // The one the allowance did not reach until 2026-09-16 (Q2): the
     // framework's image cache, seeded by the binding before any session.
@@ -541,6 +556,22 @@ class EditorSessionManager extends ChangeNotifier
   /// back with the playhead standing, which no other channel of the
   /// warmer's tells of.
   void playbackLineMoved() => playbackRig.prerenderScheduler.wake();
+
+  /// The tile pages past their line moved — a page made past it as the
+  /// cels of the frames made ahead were held, pages given back, the line
+  /// moved —, and with them what this project's playback line lends
+  /// ([PlaybackCacheBudget] — 🗣️Q1 of the conte card): the line keeps to
+  /// what is left, and a warmer resting for want of room looks again.
+  ///
+  /// Once the app's frame is done where one is being made: the ledger tells
+  /// of it from inside a store, which a paint asks.
+  void _tilesPastTheirLineMoved() => tellOutsideTheBuild(() {
+    if (disposed) {
+      return;
+    }
+    playbackRig.playbackCache.enforcePlaybackCacheBudget();
+    playbackLineMoved();
+  });
 
   // --- Workspace colors: the PROJECT half (R28 #9) --------------------------
   //
@@ -666,16 +697,27 @@ class EditorSessionManager extends ChangeNotifier
         ghostsInPlace: true,
       ),
     },
-    // What those trees read past their cut, page and cels: the project
-    // (a new one at every write), the cut stood in, every other word a
-    // screen is told of ([newsRevision] — a stand moves none of it; a
-    // plugin installed under a chain that names it is one), and what moves
+    // What those trees read past their cut, page, cels and whether their
+    // cut is the one stood in ([cutStoodIn] below): the project (a new one
+    // at every write), the plugins this device has (a plugin installed
+    // under a chain that names it gives the chain a run — a new list at
+    // every install, take-off or read; a build let go closes the runs bound
+    // to it, which a frame kept over one asks itself), and what moves
     // under the hand with no word to a screen: a drag in flight (the open
     // cut's camera, and the name tags that ride it, follow it —
     // [Camera.activeCutCameraTrack]; ghosts laid over their frame alone
     // walk it), the onion's rows and pegs (the ghosts' plan,
     // [OnionSkin.ghostsAt]). A frame without ghosts reads no onion: an
     // onion changed costs it one stacking.
+    // ↩️Every word a screen is told of ([newsRevision]) stood for the
+    // plugins, and the cut stood in was the whole stamp's: a cut switch is
+    // news to every screen, so each cut a run crossed let go of every
+    // frame read — ~10k keys signed a crossing on the Surface's 1500-cut
+    // test file, 52,129 in 10 s of the conte playback (2026-12-03, card
+    // conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
+    // What else of the session the trees read moves the project (the
+    // solo's eyes are written to the rows) or a cel the frame stacks (a
+    // movie's picture laid), which a frame kept asks itself.
     // ⛔Not the track chosen, nor a rolling take's preview, though the
     // track's SE rows read both ([TrackSeDisplay.trackSeDisplayLayers]):
     // while a cut is open the track chosen is its own, and an SE row takes
@@ -687,12 +729,15 @@ class EditorSessionManager extends ChangeNotifier
     // onion and the drag were each found that way (11-15).
     treeStamp: () => (
       ByIdentity(repository.currentProject),
-      newsRevision,
-      editingSession.activeCutId,
+      ByIdentity(fxPlugins.plugins),
       ByIdentity(dragPreview.value),
       ByIdentity(onionSkin.layerIds.value),
       onionSkin.settings.value,
     ),
+    // The track's SE rows join the frames of the cut stood in alone, and
+    // its camera follows a drag in flight ([EditingCanvas.playedStackAt],
+    // [Camera.cameraPoseShowingCut]): no other frame reads which cut it is.
+    cutStoodIn: () => editingSession.activeCutId,
     // Every drag shown in flight moves a frame but the camera's, which no
     // frame is made of (🗣️F-620-Q4 「카메라는 초록 그대로」) — and a row's
     // opacity slider, which rides its own channel. ⚠️A name tag is posed in
@@ -820,8 +865,8 @@ class EditorSessionManager extends ChangeNotifier
     int startGlobalFrame,
   ) {
     final playback = playbackRig.playback;
-    final totalFrames = playback.totalFrames;
-    if (totalFrames == 0) {
+    final lap = playback.lap;
+    if (lap == null) {
       return;
     }
     final alone = scope == PlaybackScope.activeCut;
@@ -831,9 +876,45 @@ class EditorSessionManager extends ChangeNotifier
     // that (a drawing out on the runway) is no frame of the film's.
     final mediaStarts = <CutId, int>{};
     final drawn = drawnFrameCountsOf(repository.requireProject());
+    // The pictures each frame of the film shows, read once a frame while
+    // the project stands ([IdentityMemo]): the tracks' cuts and their
+    // transitions are the project's. 🔬Read anew at every asking, they were
+    // 21% of the UI isolate's samples while the conte played the Surface's
+    // 1500-cut test file — the budget's walks ask some 9,000 steps each, a
+    // few walks a picture made (2026-12-04, card conte-view-playback-costs-
+    // three-times-the-cpu-on-a-1500-cut-file).
+    // ⚠️At most `framesKept` frames: a run that plays on asks the frames
+    // behind its playhead no more, and past that many it reads anew from
+    // none — a miss costs what an asking did.
+    const framesKept = 1 << 15;
+    final shownUnder = IdentityMemo<Map<int, List<DemandedPicture>>>();
+    List<DemandedPicture> shownOnTheFilmAt(int frame) {
+      final shown = shownUnder.resolve(
+        identity: repository.requireProject(),
+        build: () => {},
+      );
+      if (shown[frame] case final known?) {
+        return known;
+      }
+      if (shown.length >= framesKept) {
+        shown.clear();
+      }
+      return shown[frame] = List.unmodifiable([
+        for (final contribution in rowSpans.trackStackContributionsAt(frame))
+          (
+            cut: contribution.cut,
+            frameIndex: contribution.localFrameIndex,
+            // The film's stage — its lowest track covered here — is on its
+            // paper; a track over it is not (`CanvasTrackStackView`).
+            paintPaper: contribution.isBottomTrack,
+            ghosts: FrameGhosts.none,
+          ),
+      ]);
+    }
+
     playbackRig.prerenderScheduler.follow(
       PlayingDemand(
-        totalFrames: totalFrames,
+        lap: lap,
         loops: () => playback.loopMode == PlaybackLoopMode.loop,
         playhead: () => playback.playlistFrame,
         picturesOf: alone
@@ -852,18 +933,7 @@ class EditorSessionManager extends ChangeNotifier
                     ),
                 ];
               }
-            : (frame) => [
-                for (final shown in rowSpans.trackStackContributionsAt(frame))
-                  (
-                    cut: shown.cut,
-                    frameIndex: shown.localFrameIndex,
-                    // The film's stage — its lowest track covered here —
-                    // is on its paper; a track over it is not
-                    // (`CanvasTrackStackView`).
-                    paintPaper: shown.isBottomTrack,
-                    ghosts: FrameGhosts.none,
-                  ),
-              ],
+            : shownOnTheFilmAt,
         playlistFrameOf: alone
             ? (cutId, frameIndex) =>
                   cutId == playlist.first.cutId ? frameIndex : null
@@ -1566,7 +1636,7 @@ class EditorSessionManager extends ChangeNotifier
   //
   // A collaborator (session/pixel_verbs.dart), carved out of the cell verbs
   // when I-55 doubled the family. Callers name it, as they name [cells].
-  late final PixelVerbs pixelVerbs = PixelVerbs(project: this, selection: this, controllers: activeCutControllers, pixelEditing: pixelEditing, renderCaches: renderCaches, pixelBoard: _appClipboard.pixels, solo: visibilitySolo, brushInputActive: brushInputActive, liveStrokeDraws: layerStack.liveStrokeDraws);
+  late final PixelVerbs pixelVerbs = PixelVerbs(project: this, selection: this, controllers: activeCutControllers, pixelEditing: pixelEditing, renderCaches: renderCaches, pixelBoard: _appClipboard.pixels, solo: visibilitySolo, brushInputActive: brushInputActive, bandRows: rangeSelections.cellBandRows, liveStrokeDraws: layerStack.liveStrokeDraws);
 
   /// The list's preview (I-164): what a row would do to the cels on the
   /// canvas, shown and not written — made again when a knob turns or the
@@ -1935,7 +2005,8 @@ class EditorSessionManager extends ChangeNotifier
   ///     [historyManager] at the very end;
   ///   - [LayerStack.dispose] removes ITS OWN listeners from [renderCaches]
   ///     and [canvasStroke], so it runs before either of them;
-  ///   - [historyManager] goes last, after every listener it carries.
+  ///   - [historyManager] goes after every listener it carries — and the
+  ///     engine's give-back after it, after every picture let go.
   /// A new entry belongs at the END unless it has one of those reasons —
   /// and then the reason is written here.
   List<void Function()> get _teardown => [
@@ -2050,8 +2121,22 @@ class EditorSessionManager extends ChangeNotifier
     // …and its store is told of no rest ([TilesAtRest]).
     () => TilesAtRest.app.forgets(editingCanvas),
     () => EnginePictures.weighedAgain.removeListener(playbackLineMoved),
+    () => EngineTileLedger.pastTheBudgetMoved.removeListener(
+      _tilesPastTheirLineMoved,
+    ),
     canvasStroke.dispose,
     historyManager.dispose,
+    // Last, after every entry that lets go of a picture: what the engine
+    // kept for them goes AT the close, as a memory warning gives it back.
+    // 🗣️유저 2026-10-29 (F-505): 「무거운거 닫으면 … 초기프로젝트분만큼만
+    // 메모리 존재해야하는데」. 🔬F-627 (검증/메인PC 2026-12-03, the
+    // emulator): a minute after a heavy tab closed, 320 MB kept for
+    // pictures nobody held — given back only by a warning or by the
+    // closed project's collection (`DrawingEngines.giveBackOnceCollected`),
+    // and neither had come. ⚠️What its cels' tiles hold still goes at the
+    // collection: a tile is let go where nothing reaches it, which only
+    // the collector can say.
+    DrawingEngines.respondToMemoryPressure,
   ];
 
   /// Test seam: widget tests inject a store with a fake runner so SE rows
@@ -2180,15 +2265,10 @@ class EditorSessionManager extends ChangeNotifier
   @override
   Cut? get activeCutOrNull {
     final project = repository.requireProject();
-    for (final track in project.tracks) {
-      for (final cut in track.cuts) {
-        if (cut.id == editingSession.activeCutId) {
-          return cut;
-        }
-      }
-    }
-
-    return null;
+    final cutId = editingSession.activeCutId;
+    return cutId == null
+        ? null
+        : cutPositionOnCurrentTimeline(project, cutId)?.cut;
   }
 
   /// [canvas] out as far as the project's pasteboard reaches (I-109): the
@@ -2554,6 +2634,13 @@ class EditorSessionManager extends ChangeNotifier
     final broughtBack =
         preferredLayerId != null &&
         beforeLayers.every((layer) => layer.id != preferredLayerId);
+    // 🐞검증/서피스 12-03 (card
+    // the-conte-panel-and-the-timeline-answer-one-hand-two-ways ③): the
+    // refresh lets the cut's band go, and the track's — the band the
+    // storyboard's rows sweep — stood on over the frames the step had taken
+    // its blocks from (Ctrl+Z after a move: the block home, the band where
+    // it went). One band is live at a time, and a step lets it go alike.
+    clearStoryboardCutSelection();
     refreshAfterCutCommand(
       preferredActiveLayerId: preferredLayerId,
       preferredFrameIndex: previousFrameIndex,
@@ -2859,6 +2946,8 @@ class EditorSessionManager extends ChangeNotifier
     controllers: activeCutControllers,
     activeCut: _activeCutEdits,
     rangeSelections: rangeSelections,
+    dragPreview: dragPreview,
+    previewFormsOf: (row) => trackSe.previewFormsOf(row),
   );
 
   // ── the instructions: their own object, in their own file ───────────
@@ -2996,7 +3085,6 @@ class EditorSessionManager extends ChangeNotifier
     cutCommandCoordinator: () => cutCommandCoordinator,
     uiStrings: () => uiStrings,
     projectFrameRate: () => projectSettings.projectFrameRate,
-    activeCutMediaStartFrame: () => activeCutMediaStartFrame,
     editingGlobalFrame: () => editingGlobalFrame,
     gapParkedGlobalFrame: () => editingSession.gapGlobalFrame,
     standingRow: () => currentRow,
@@ -3006,8 +3094,9 @@ class EditorSessionManager extends ChangeNotifier
     mediaAssets: () => mediaPool.mediaAssets,
     rememberMediaFingerprint: mediaFingerprints.rememberMediaFingerprint,
     staging: mediaStagingStore,
-    frameRangeSelection: () => frameRangeSelection,
-    trackFrameRangeSelection: () => trackFrameRangeSelection,
+    // A closure, not a tear-off: the selections reach the run through the
+    // camera, and the run builds this — read at a press, never as it builds.
+    selected: () => rangeSelections.onTrack(),
     notify: notifyListeners,
   );
   @override
@@ -3092,6 +3181,10 @@ class EditorSessionManager extends ChangeNotifier
   /// Value-only: per-step updates never fire a session notify.
   final ValueNotifier<TimelineDragPreview?> dragPreview =
       ValueNotifier<TimelineDragPreview?>(null);
+
+  void _heardThePreview() => PressAftermath.heard(
+    dragPreview.value == null ? PressHeard.previewGone : PressHeard.previewed,
+  );
 
   // --- Storyboard cut-trim edge drags --------------------------------------
 
@@ -3515,6 +3608,7 @@ class EditorSessionManager extends ChangeNotifier
   /// Every listener hears a stand; only [newsRevision] does not move.
   @override
   void notifyStood() {
+    PressAftermath.heard(PressHeard.stood);
     _followTheAnnouncement();
     super.notifyListeners();
   }
@@ -3526,6 +3620,7 @@ class EditorSessionManager extends ChangeNotifier
   /// rows' seats there too ([Standing.followConteSeats], F-322).
   @override
   void notifyListeners() {
+    PressAftermath.heard(PressHeard.changed);
     _newsRevision += 1;
     _followTheAnnouncement();
     super.notifyListeners();
@@ -3592,14 +3687,7 @@ class EditorSessionManager extends ChangeNotifier
   }
 
   @override
-  Layer? layerById(LayerId layerId) {
-    for (final layer in layers) {
-      if (layer.id == layerId) {
-        return layer;
-      }
-    }
-    return null;
-  }
+  Layer? layerById(LayerId layerId) => layers.byId(layerId);
 
   /// Whether a RESHAPING verb — bulk retime, range move, push/pull, comma
   /// set, X-here — must stand [layerId] down, because the row's timing is

@@ -202,6 +202,19 @@ class SlicedValueListenable<T, S> extends SlicedListenable<S>
   T get value => _source.value;
 }
 
+/// A SLICE of [source] as a value of its own — for a reader handed a
+/// [ValueListenable] of that slice alone: [value] is the slice read
+/// afresh, and listeners hear only when it changes ([SlicedListenable]).
+/// (Beside [SlicedValueListenable], whose value is [source]'s whole.)
+class SliceOfValueListenable<T, S> extends SlicedListenable<S>
+    implements ValueListenable<S> {
+  SliceOfValueListenable(ValueListenable<T> source, S Function(T value) slice)
+    : super(source, () => slice(source.value));
+
+  @override
+  S get value => reread();
+}
+
 /// Holds a [SlicedValueListenable] of [valueListenable] for as long as it is
 /// mounted, and hands it to [builder] — for a subtree that passes the
 /// channel on to listeners of its own (a painter's `repaint`, a stratum's

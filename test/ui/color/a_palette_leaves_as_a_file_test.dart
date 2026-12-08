@@ -15,6 +15,7 @@ import 'package:anicel/src/ui/color/palette_file_import.dart';
 import 'package:anicel/src/ui/dialogs/app_confirm_dialog.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 
+import '../../helpers/palette_places.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/temp_dir.dart';
 
@@ -30,13 +31,17 @@ void main() {
   final skin = NamedPalette(
     id: 'p1',
     name: 'Skin',
-    slots: NamedPalette.placed(const [red, null, blue]),
+    slots: NamedPalette.placed(const [
+      PaletteColor(red, name: 'cheek'),
+      null,
+      PaletteColor(blue),
+    ]),
     locked: true,
   );
   final sky = NamedPalette(
     id: 'p2',
     name: 'Sky',
-    slots: NamedPalette.placed(const [blue]),
+    slots: NamedPalette.placed(placesOf(const [blue])),
     folded: true,
   );
 
@@ -45,12 +50,12 @@ void main() {
       NamedPalette(
         id: 'p1',
         name: 'Mine',
-        slots: NamedPalette.placed(const [red]),
+        slots: NamedPalette.placed(placesOf(const [red])),
       ),
       NamedPalette(
         id: 'p3',
         name: 'Other',
-        slots: NamedPalette.placed(const [blue]),
+        slots: NamedPalette.placed(placesOf(const [blue])),
       ),
     ],
     defaultId: 'p3',

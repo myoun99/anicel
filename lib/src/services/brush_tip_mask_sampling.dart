@@ -53,12 +53,12 @@ double sampleBrushTipMaskCoverage({
   final fractionY = maskY - y0;
 
   final size = mask.size;
-  final alpha = mask.alphaNormalized;
+  final alpha = mask.alpha;
   double texel(int x, int y) {
     if (x < 0 || y < 0 || x >= size || y >= size) {
       return 0.0;
     }
-    return alpha[y * size + x];
+    return alphaByteOnUnit[alpha[y * size + x]];
   }
 
   return bilinearMix(
@@ -89,7 +89,7 @@ double sampleBrushTipMaskTiledCoverage({
   required double offsetV,
 }) {
   final size = mask.size;
-  final alpha = mask.alphaNormalized;
+  final alpha = mask.alpha;
   var u = dx / period + offsetU;
   var v = dy / period + offsetV;
   u -= u.floorToDouble();
@@ -104,7 +104,7 @@ double sampleBrushTipMaskTiledCoverage({
   double texel(int x, int y) {
     final wrappedX = ((x % size) + size) % size;
     final wrappedY = ((y % size) + size) % size;
-    return alpha[wrappedY * size + wrappedX];
+    return alphaByteOnUnit[alpha[wrappedY * size + wrappedX]];
   }
 
   return bilinearMix(

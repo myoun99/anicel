@@ -34,10 +34,13 @@ t "manifest path in trunk"     "cargo test --manifest-path $TRUNK/packages/gpu_e
 t "after a newline"            "export A=1\\n( cd $TRUNK/packages/gpu_engine/rust && cargo t )" block
 t "cargo by its full path"     "( cd $TRUNK/packages/gpu_engine/rust && /d/rust/cargo/bin/cargo.exe build --release )" block
 t "two env words in front"     "( cd $TRUNK/packages/gpu_engine/rust && RUSTUP_HOME='D:\\\\rust' QA=1 cargo clippy )" block
+t "past timeout"               "( cd $TRUNK/packages/gpu_engine/rust && timeout 600 cargo test )" block
+t "past nice and its value"    "( cd $TRUNK/packages/gpu_engine/rust && nice -n 19 cargo build )" block
 
 # --- must ALLOW: the turn, and cargos with a target of their own ---
 t "the turn, trunk crate"      "( cd $TRUNK/packages/gpu_engine/rust && bash $TRUNK/tool/cargo_turn.sh test --release )" allow
 t "the turn, relative"         "( cd packages/gpu_engine/rust && bash ../../../tool/cargo_turn.sh test )" allow
+t "the turn past timeout"      "( cd $TRUNK/packages/gpu_engine/rust && timeout 900 bash $TRUNK/tool/cargo_turn.sh test )" allow
 t "own target on D:"           "export CARGO_TARGET_DIR='D:\\\\rust\\\\target-fuzzcheck'; ( cd $TRUNK/packages/gpu_engine/rust && cargo test )" allow
 t "a lane's own target"        "( cd $LANE/packages/gpu_engine/rust && cargo test --release )" allow
 t "the fuzz crate"             "( cd $TRUNK/packages/gpu_engine/rust/fuzz && cargo build )" allow

@@ -145,7 +145,6 @@ void main() {
   Frame frame(String id) => Frame(
     id: FrameId(id),
     duration: 1,
-    strokes: const [],
     name: id.replaceAll(RegExp('[^0-9]'), ''),
   );
 
@@ -371,7 +370,12 @@ void main() {
             'export-cels-stack-switch-a-ring',
             'export-cels-next',
             'export-cels-cam',
-            'export-cels-direction-inst-inst-span-0',
+            // The direction row's span cel, as its row in the list keys it.
+            'export-cels-direction-inst-${FrameId.span(
+              row: const LayerId('inst'),
+              start: 0,
+              step: 1,
+            ).spelling}',
             'export-cels-guides',
             'export-cels-kind-direction',
             'export-cels-select-base',

@@ -36,7 +36,7 @@ Layer _conte(String cut, List<int> lengths, {int from = 0}) {
     kind: LayerKind.storyboard,
     frames: [
       for (var index = 0; index < lengths.length; index += 1)
-        Frame(id: FrameId('$cut-p$index'), duration: 1, strokes: const []),
+        Frame(id: FrameId('$cut-p$index'), duration: 1),
     ],
     timeline: timeline,
   );
@@ -45,7 +45,7 @@ Layer _conte(String cut, List<int> lengths, {int from = 0}) {
 /// The cels [row] shows, in order, with their lengths.
 List<(String, int)> _panels(Layer row) => [
   for (final entry in row.timeline.entries)
-    (entry.value.frameId!.value, entry.value.length!),
+    (entry.value.frameId!.spelling, entry.value.length!),
 ];
 
 void main() {
@@ -211,7 +211,7 @@ void main() {
       attachedMode: AttachedMode.synced,
       frames: [
         for (final cel in links.values)
-          Frame(id: FrameId(cel), duration: 1, strokes: const []),
+          Frame(id: FrameId(cel), duration: 1),
       ],
       timeline: const {},
       baseFrameLinks: {

@@ -10,6 +10,7 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -51,6 +52,11 @@ void main() {
     frameId: FrameId(frame),
   );
 
+  /// A project whose row lists every picture this file keys ([key]).
+  Project showingItsCels() => showingCels(createDefaultProject(), [
+    for (final frame in ['f1', 'f2', 'f3', 'f4', 'g1']) key('', frame),
+  ]);
+
   BitmapSurface inked(int seed) {
     const side = defaultCelTileSize;
     final pixels = Uint8List(side * side * 4);
@@ -79,7 +85,7 @@ void main() {
     theirStore.storeBakedSurface(key('theirs', 'f1'), inked(3));
     theirStore.storeBakedSurface(key('theirs', 'f2'), inked(5));
     await service.save(
-      project: showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(id: const ProjectId('theirs')),
+      project: showingItsCels().copyWith(id: const ProjectId('theirs')),
       brushFrameStore: theirStore,
       filePath: path,
     );
@@ -93,7 +99,7 @@ void main() {
     final ourStore = BrushFrameStore();
     ourStore.storeBakedSurface(key('ours', 'f1'), inked(9));
     await service.save(
-      project: showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(id: const ProjectId('ours')),
+      project: showingItsCels().copyWith(id: const ProjectId('ours')),
       brushFrameStore: ourStore,
       filePath: path,
     );
@@ -116,7 +122,7 @@ void main() {
     const service = AnicelFileService();
     final path = '${directory.path}/live.anicel';
     final store = BrushFrameStore();
-    final project = showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(
+    final project = showingItsCels().copyWith(
       id: const ProjectId('ours'),
     );
     store.storeBakedSurface(key('ours', 'f1'), inked(3));
@@ -171,7 +177,7 @@ void main() {
     const service = AnicelFileService();
     final path = '${directory.path}/swapped.anicel';
     final store = BrushFrameStore();
-    final project = showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(
+    final project = showingItsCels().copyWith(
       id: const ProjectId('ours'),
     );
     store.storeBakedSurface(key('ours', 'f1'), inked(3));
@@ -190,7 +196,7 @@ void main() {
     final foreignStore = BrushFrameStore();
     foreignStore.storeBakedSurface(key('theirs', 'g1'), inked(7));
     await service.save(
-      project: showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(id: const ProjectId('theirs')),
+      project: showingItsCels().copyWith(id: const ProjectId('theirs')),
       brushFrameStore: foreignStore,
       filePath: foreignPath,
     );
@@ -251,7 +257,7 @@ void main() {
       const service = AnicelFileService();
       final store = BrushFrameStore();
       final path = '${directory.path}/append.anicel';
-      final project = showingCuts(createDefaultProject(), const [CutId('c')]);
+      final project = showingItsCels();
 
       store.storeBakedSurface(key('a', 'f1'), inked(1));
       await service.save(
@@ -311,7 +317,7 @@ void main() {
     '🚨a Save As onto an older copy of the same project REWRITES it',
     () async {
       const service = AnicelFileService();
-      final project = showingCuts(createDefaultProject(), const [CutId('c')]);
+      final project = showingItsCels();
       final path = '${directory.path}/older copy.anicel';
 
       // An older, fatter copy of this project: several cels, then one of
@@ -370,7 +376,7 @@ void main() {
   /// offsets, lengths — so each column is pinned on its own.
   group('a file holding our cels by name is not appended onto when', () {
     const service = AnicelFileService();
-    final project = showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(
+    final project = showingItsCels().copyWith(
       id: const ProjectId('ours'),
     );
     final f1 = anicelCelEntryName(key('ours', 'f1'));
@@ -511,7 +517,7 @@ void main() {
   test('🚨a save onto a COPY of the file its cels are read from takes each '
       'one into the copy', () async {
     const service = AnicelFileService();
-    final project = showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(
+    final project = showingItsCels().copyWith(
       id: const ProjectId('ours'),
     );
     final first = '${directory.path}/first.anicel';

@@ -41,7 +41,7 @@ TimesheetDocument _document() {
   Layer cel(String id) => Layer(
     id: LayerId(id),
     name: id.toUpperCase(),
-    frames: [Frame(id: FrameId('$id-f'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('$id-f'), duration: 1)],
     timeline: {
       for (var f = 0; f < 48; f += 6)
         f: TimelineExposure.drawing(FrameId('$id-f'), length: 6),

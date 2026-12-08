@@ -29,6 +29,7 @@ class TimelineRowCellModel {
     required this.dimmed,
     required this.glyph,
     required this.mark,
+    required this.ring,
     required this.semanticsLabel,
   });
 
@@ -45,6 +46,10 @@ class TimelineRowCellModel {
   /// number and the dot inside a block alike ([timelineCellMarker]). A cell
   /// with a mark writes no [glyph].
   final InbetweenMark? mark;
+
+  /// The head ring its [glyph] wears — its drawing's head mark round its
+  /// cel number (I-185) — or null.
+  final InbetweenMark? ring;
   final String? semanticsLabel;
 }
 
@@ -85,12 +90,15 @@ typedef TimelineRowRing = ({
 /// A block's edge grip as the painter of its paper draws it
 /// ([TimelineTileRasterSource.gripsIn]): its [box] (row-local), the [edge]
 /// whose corner it is, the paper's [paperCorner] its round end follows,
-/// and the [color] its state and its block give it.
+/// the [color] its state and its block give it, and the [cellExtent] of the
+/// frames it stands on — its box's edges along them stand on the device
+/// pixels by it, as its paper's do.
 typedef TimelineRowGrip = ({
   Rect box,
   TimelineBlockEdge edge,
   double paperCorner,
   Color color,
+  double cellExtent,
 });
 
 /// The hold ghost's glyph — the probe VALUE tests read from
@@ -186,7 +194,7 @@ abstract interface class TimelineTileRasterSource {
 
   TimelineCellExposureState Function(Layer layer, int frameIndex)
   get exposureStateForLayer;
-  String? Function(Layer layer, int frameIndex)? get frameNameForLayer;
+  CelForLayer? get celForLayer;
   bool Function(Layer layer, int frameIndex)? get celHasContentForLayer;
 
   /// The unworked-block tint's version. Read LIVE, never captured: the row
@@ -242,9 +250,11 @@ abstract interface class TimelineTileRasterSource {
   /// The word [text] of the cell at [frameIndex] as it is set there,
   /// row-local (F-96: a name that outgrows its cell grows on into its
   /// block): how far its letter gaps give way (F-234-Q1), where it is laid
-  /// and how far it is still narrowed (B: only past the block). The tile
-  /// emitter bakes its word exactly here, this tight.
-  ({double tightening, Offset origin, WordFit fit}) cellWordSetFor(
+  /// and how far it is still narrowed (B: only past the block) — and where
+  /// the head ring it wears is drawn ([TimelineRowCellModel.ring]), laid with
+  /// it as one word, or null. The tile emitter bakes its word and its ring
+  /// exactly here, this tight.
+  ({double tightening, Offset origin, WordFit fit, Rect? ring}) cellWordSetFor(
     int frameIndex,
     String text,
     TextStyle style,

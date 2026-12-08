@@ -94,13 +94,13 @@ void main() {
       Layer(
         id: bg.layerId,
         name: 'Bg',
-        frames: [Frame(id: bg.frameId, duration: 1, strokes: const [])],
+        frames: [Frame(id: bg.frameId, duration: 1)],
         timeline: {0: TimelineExposure.drawing(bg.frameId, length: 1)},
       ),
       Layer(
         id: cel.layerId,
         name: 'Inked',
-        frames: [Frame(id: cel.frameId, duration: 1, strokes: const [])],
+        frames: [Frame(id: cel.frameId, duration: 1)],
         timeline: {0: TimelineExposure.drawing(cel.frameId, length: 1)},
       ),
     ],

@@ -96,6 +96,7 @@ import 'text/app_face.dart';
 import 'text/app_strings.dart';
 import 'dialogs/app_confirm_dialog.dart' show showAppNotice;
 import 'text/se_name_tag_paint.dart';
+import 'timeline/colour_edit_rows.dart';
 import 'timeline/layer_label_controls.dart';
 import 'timeline/memo_token.dart' show AsPrinted, ByIdentity, ByList;
 import 'timeline/timeline_drag_preview.dart'
@@ -241,9 +242,8 @@ class EditorCanvasArea extends StatefulWidget {
     this.lastStroke,
     this.toolHold,
     this.expandedLaneLayerIds,
-    this.fillOptions,
     this.colorBackground,
-    this.selectionMaskOptions,
+    this.onSelectionMaskOptionsChanged,
     this.transformOptions,
     this.eyedropperSource,
     this.onInvokeAction,
@@ -308,10 +308,6 @@ class EditorCanvasArea extends StatefulWidget {
   /// open, so the handle never blocks ordinary drawing.
   final ValueListenable<Set<LayerId>>? expandedLaneLayerIds;
 
-  /// The fill tool's flood options (Tool Settings knobs, R11-④); null
-  /// keeps the defaults.
-  final ValueListenable<FloodFillOptions>? fillOptions;
-
   /// The sub colour — the rail swatch's back slot — a fill's gradient may
   /// run to (I-160-Q3). Null holds no gradient.
   final ValueListenable<int>? colorBackground;
@@ -320,9 +316,9 @@ class EditorCanvasArea extends StatefulWidget {
   /// keeps "pick what you see".
   final ValueListenable<CanvasReadSource>? eyedropperSource;
 
-  /// The Select tool's lift-time mask knobs (R26); null keeps the
-  /// classic byte-preserving hard mask.
-  final ValueNotifier<SelectionMaskOptions>? selectionMaskOptions;
+  /// Where the pill under a finished selection turns the select tile's
+  /// mask knobs (R26 · I-165 · I-190-Q8); null refuses it.
+  final ValueChanged<SelectionMaskOptions>? onSelectionMaskOptionsChanged;
 
   /// The transform tool's settings (mode, scale anchor, resampler, mesh
   /// grid); null keeps the defaults.
@@ -1455,7 +1451,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       number,
       text: celNumberText(
         rowName: row.name,
-        drawingName: session.selectedFrame?.name,
+        drawing: session.selectedFrame,
         kind: row.kind,
       ),
       paper: canvasSize,

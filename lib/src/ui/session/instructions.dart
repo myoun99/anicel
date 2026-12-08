@@ -146,7 +146,7 @@ class Instructions {
         final laid = row.copyWith(
           frames: [
             ...row.frames,
-            if (held == null) Frame(id: cel, duration: 1, strokes: const []),
+            if (held == null) Frame(id: cel, duration: 1),
           ],
           timeline: {
             ...authored,

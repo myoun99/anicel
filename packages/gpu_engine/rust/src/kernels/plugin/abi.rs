@@ -390,7 +390,7 @@ pub unsafe extern "C" fn gpu_engine_plugin_made_land(
             .map(|tile| made.rect.index_of(tile[0], tile[1]))
             .collect::<Option<Vec<usize>>>()
             .and_then(|indices| {
-                let inked = indices.into_iter().map(|index| (index, Change::Inked));
+                let inked = indices.into_iter().map(|index| (index, Change::Inked, None));
                 placed(engine, (pool, Cel(cel)), &made.tiles, inked)
             });
         // SAFETY: see the function's contract.

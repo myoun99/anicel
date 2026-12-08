@@ -46,6 +46,10 @@ Cut cutWithSpansOnTheirBlocks(
   return identical(layers, cut.layers) ? cut : cut.copyWith(layers: layers);
 }
 
+/// ⛔SECOND: `_withNoMarks` (`inbetween_marks_normalize.dart`) is the same
+/// walk — a field put down off a row's blocks and its drawings, the row
+/// itself where none held one. Two, so not merged (3의 규칙, CLAUDE.md
+/// 절대명령 1); a third such walk merges the three.
 Layer _spansOnTheirBlocks(Layer layer) {
   SplayTreeMap<int, TimelineExposure>? next;
   for (final MapEntry(key: start, value: entry) in layer.timeline.entries) {

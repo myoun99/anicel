@@ -57,13 +57,13 @@ void main() {
           'this the test would pass on a verb that did nothing at all',
     );
     // The mirror's row DOES gain entries — a synced mirror shows its
-    // base's cels, under ids the attach machinery mints ('attach-mirror-…').
+    // base's cels, under ids the attach machinery mints (`FrameId.mirror`).
     // What it must never gain is a cel AUTHORED on it, which arrives with
     // an id minted from the mirror's own sequence.
     expect(
-      layerOf(mirror.id).timeline.values.where(
-        (entry) => !(entry.frameId?.value ?? '').startsWith('attach-mirror-'),
-      ),
+      layerOf(
+        mirror.id,
+      ).timeline.values.where((entry) => entry.frameId?.mirror == null),
       isEmpty,
       reason:
           'a synced mirror follows its base; a blank cel authored on it '

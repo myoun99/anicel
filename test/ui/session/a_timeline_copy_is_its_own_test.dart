@@ -48,7 +48,7 @@ void main() {
         cut.id.value,
         for (final row in cut.layers) ...[
           row.id.value,
-          for (final cel in row.frames) cel.id.value,
+          for (final cel in row.frames) cel.id.spelling,
         ],
       ],
     ],

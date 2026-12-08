@@ -255,12 +255,21 @@ void main() {
       'setProjectBackground',
       (c) => c.setProjectBackground(const ProjectBackground.color(0xFF123456)),
     );
-    banksOnce('setProjectBackdrop', (c) => c.setProjectBackdrop(0xFF102030));
-    banksOnce('setProjectPasteboard', (c) => c.setProjectPasteboard(0x80112233));
-    banksOnce('setProjectBackdropNone', (c) => c.setProjectBackdropNone());
     banksOnce(
-      'setProjectPasteboardNone',
-      (c) => c.setProjectPasteboardNone(),
+      'setProjectBackdrop',
+      (c) => c.setProjectBackdrop((argb: 0xFF102030, none: false)),
+    );
+    banksOnce(
+      'setProjectPasteboard',
+      (c) => c.setProjectPasteboard((argb: 0x80112233, none: false)),
+    );
+    banksOnce(
+      'setProjectBackdrop, left out',
+      (c) => c.setProjectBackdrop((argb: 0xFF102030, none: true)),
+    );
+    banksOnce(
+      'setProjectPasteboard, left out',
+      (c) => c.setProjectPasteboard((argb: 0x80112233, none: true)),
     );
     // Also a FIXED value: appending to what is there would grow the set on
     // every call and bank every time for the right reason.

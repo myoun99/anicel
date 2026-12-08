@@ -13,7 +13,7 @@ import 'package:anicel/src/ui/session/independent_clip_mint.dart';
 /// resolved DROPPED rather than authored.
 void main() {
   Frame cel(String id, {String? name}) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const [], name: name);
+      Frame(id: FrameId(id), duration: 1, name: name);
 
   TimelineClipRow clipOf(Map<int, String> cells, {required int length}) =>
       TimelineClipRow(

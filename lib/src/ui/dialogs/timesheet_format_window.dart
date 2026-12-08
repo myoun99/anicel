@@ -4,6 +4,7 @@ import '../../models/timesheet_info.dart';
 import '../../models/timesheet_sheet_kind.dart';
 import '../widgets/app_tooltip.dart';
 import '../widgets/app_window.dart';
+import '../widgets/panel_flyout.dart';
 import 'dialog_verb.dart';
 import '../text/app_strings.dart';
 import '../text/full_width_numerals.dart';
@@ -35,7 +36,8 @@ typedef TimesheetFormat = ({
 /// Every choice is the export window's pill (유저 09-25: 「시트나 머리칸이나
 /// 이런 설정 토글은 기존 출력창의 토글같은거 버튼 재사용해서 알기쉽게」):
 /// the header boxes are one strip with several on at once, and each yes/no
-/// is one [TogglePill].
+/// is one [TogglePill]. The paper alone is a list (🗣️F-647 ②, 2026-12-04:
+/// 「리스트팝오버로 뜨도록」) — six sheets, ours and the XDTS Viewer's.
 class TimesheetFormatWindow extends StatefulWidget {
   const TimesheetFormatWindow({
     super.key,
@@ -127,18 +129,29 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
     Navigator.of(context).pop(format);
   }
 
-  /// The papers the cut prints on, [kinds] of them in a strip, the one the
-  /// sheet prints on now lit — one choice across our sheets' strip and the
-  /// XDTS Viewer's (I-162). A paper the cut cannot print on keeps its pill,
-  /// takes no tap and says why ([sheetKindRefusal]); in the gap none takes
-  /// one.
-  Widget _papers(List<TimesheetSheetKind> kinds) {
+  /// The papers the cut prints on, in one list — ours and the XDTS
+  /// Viewer's (I-162) — the one the sheet prints on now named on the
+  /// button. A paper the cut cannot print on keeps its row, off, and says
+  /// why ([sheetKindRefusal]); in the gap the list does not open.
+  ///
+  /// 🗣️F-647 ② (유저 2026-12-04): 「시트 길이랑 뷰어용지랑 다른항목인데,
+  /// 애초에 서식을 고른다는거에서 같은 항목이니 시트 용지? 서식 설정이라는
+  /// 거에서 리스트팝오버로 뜨도록. 우리앱은 Anicel 3초 Anicel 6초 이런식?」.
+  /// ↩️Two pill strips, 시트 길이 and XDTS 뷰어 용지, one choice across both.
+  ///
+  /// 🗣️F-647-Q1 (유저 2026-12-04 → `paper-dpi`): each paper says its
+  /// format and dpi beside its name — 「Anicel 6초 (A3 150dpi)」 — the
+  /// app's measure of a sheet (F-294), the same whatever the cut.
+  Widget _paper() {
     final sheet = widget.sheet;
     final chosen = _kind;
     final printed = sheet == null || chosen == null
         ? TimesheetSheetKind.sixSeconds
         : sheetKindFor(chosen, celColumns: sheet.celColumns, fps: sheet.fps);
-    PillItem paper(TimesheetSheetKind kind) {
+    final strings = AppText.strings;
+    String nameOf(TimesheetSheetKind kind) =>
+        '${strings.sheetKindName(kind)} (${kind.paper.name})';
+    PanelFlyoutChoice choiceOf(TimesheetSheetKind kind) {
       final refusal = sheet == null
           ? null
           : sheetKindRefusal(
@@ -146,24 +159,35 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
               celColumns: sheet.celColumns,
               fps: sheet.fps,
             );
-      return PillItem(
-        keyValue: 'timesheet-format-paper-${kind.jsonValue}',
-        label: AppText.strings.sheetKindName(kind),
-        selected: kind == printed,
-        tooltip: sheet == null || refusal == null
+      return PanelFlyoutChoice(
+        key: 'timesheet-format-paper-${kind.jsonValue}',
+        label: nameOf(kind),
+        enabled: refusal == null,
+        warning: sheet == null || refusal == null
             ? null
-            : AppText.strings.sheetKindRefused(
-                refusal,
-                celColumns: sheet.celColumns,
-              ),
-        onTap: sheet != null && refusal == null
-            ? () => setState(() => _kind = kind)
-            : null,
+            : strings.sheetKindRefused(refusal, celColumns: sheet.celColumns),
       );
     }
 
-    return PillStrip(items: [for (final kind in kinds) paper(kind)]);
+    return PanelFlyoutButton(
+      key: const ValueKey<String>('timesheet-format-paper'),
+      label: nameOf(printed),
+      enabled: sheet != null,
+      entriesBuilder: () => _paperOrder.asFlyoutValueChoices(
+        current: printed,
+        choiceOf: choiceOf,
+        onPicked: (kind) => setState(() => _kind = kind),
+      ),
+    );
   }
+
+  /// Ours first, the shorter sheet before the longer, then the viewer's.
+  static final _paperOrder = [
+    TimesheetSheetKind.threeSeconds,
+    TimesheetSheetKind.sixSeconds,
+    for (final kind in TimesheetSheetKind.values)
+      if (kind.xdts != null) kind,
+  ];
 
   void _toggleField(TimesheetHeaderField field) => setState(() {
     if (!_hiddenFields.remove(field)) {
@@ -269,24 +293,8 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
           spacing: 12,
           children: [
             AppWindowField(
-              label: strings.sheetLength,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: _papers(const [
-                  TimesheetSheetKind.threeSeconds,
-                  TimesheetSheetKind.sixSeconds,
-                ]),
-              ),
-            ),
-            AppWindowField(
-              label: strings.sheetXdtsPapers,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: _papers([
-                  for (final kind in TimesheetSheetKind.values)
-                    if (kind.xdts != null) kind,
-                ]),
-              ),
+              label: strings.sheetPaper,
+              child: Align(alignment: Alignment.centerLeft, child: _paper()),
             ),
             AppWindowField(
               label: strings.sheetVisibleBoxes,

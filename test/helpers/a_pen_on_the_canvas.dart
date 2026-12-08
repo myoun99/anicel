@@ -6,6 +6,7 @@ import 'package:anicel/src/models/brush_correction.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_edit_canvas_input_settings.dart';
 import 'package:anicel/src/models/brush_in_and_out.dart';
+import 'package:anicel/src/models/brush_tip_rotation_mode.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -20,7 +21,9 @@ import '../ui/brush_canvas_test_helpers.dart';
 /// the lift and those the stroke committed. [rest] runs between the last
 /// move and the lift with the dabs laid so far; [pressures], one per point
 /// of [hand], are what the pen reads there; [inAndOut] is the brush's
-/// 入り抜き.
+/// 入り抜き. [kind] draws with another pointer, [times] — one per point —
+/// stamps each when it was taken instead, and [rotationMode] turns a tip
+/// [roundness] wide.
 Future<({List<BrushDab> beforeLift, List<BrushDab> committed})>
 drawWithPen(
   WidgetTester tester,
@@ -38,6 +41,10 @@ drawWithPen(
   Future<void> Function(List<BrushDab> laid)? rest,
   List<double>? pressures,
   BrushInAndOut inAndOut = BrushInAndOut.none,
+  PointerDeviceKind kind = PointerDeviceKind.stylus,
+  List<Duration>? times,
+  BrushTipRotationMode rotationMode = BrushTipRotationMode.fixed,
+  double roundness = 1,
 }) async {
   final committed = <List<BrushDab>>[];
   final laid = debugStrokeDabsLaid = <BrushDab>[];
@@ -68,6 +75,8 @@ drawWithPen(
                 sharpenCorners: sharpenCorners,
               ),
               inAndOut: inAndOut,
+              rotationMode: rotationMode,
+              roundness: roundness,
             ),
             overlayModel: overlay,
             onSourceStrokeCommitted: (data) => committed.add(data.sourceDabs),
@@ -81,13 +90,13 @@ drawWithPen(
   var sample = 0;
   PointerEvent at(Offset local, {required bool down}) {
     final pressure = pressures?[sample] ?? 1.0;
+    time = times?[sample] ?? time + step;
     sample += 1;
-    time += step;
     final position = canvasGlobalOffset(tester, local * zoom);
     return down
         ? PointerDownEvent(
             pointer: 1,
-            kind: PointerDeviceKind.stylus,
+            kind: kind,
             position: position,
             timeStamp: time,
             pressure: pressure,
@@ -96,7 +105,7 @@ drawWithPen(
           )
         : PointerMoveEvent(
             pointer: 1,
-            kind: PointerDeviceKind.stylus,
+            kind: kind,
             position: position,
             timeStamp: time,
             pressure: pressure,
@@ -116,7 +125,7 @@ drawWithPen(
   tester.binding.handlePointerEvent(
     PointerUpEvent(
       pointer: 1,
-      kind: PointerDeviceKind.stylus,
+      kind: kind,
       position: canvasGlobalOffset(tester, hand.last * zoom),
       timeStamp: time + step,
     ),

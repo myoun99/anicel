@@ -55,13 +55,11 @@ void main() {
                       id: frameA,
                       name: 'A',
                       duration: 1,
-                      strokes: const [],
                     ),
                     Frame(
                       id: frameB,
                       name: 'B',
                       duration: 1,
-                      strokes: const [],
                     ),
                   ],
                   timeline: {

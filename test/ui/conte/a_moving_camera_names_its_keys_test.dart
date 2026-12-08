@@ -55,7 +55,7 @@ void main() {
     var at = conteStart;
     for (final (index, length) in lengths.indexed) {
       final id = FrameId('f$index');
-      frames.add(Frame(id: id, duration: 1, strokes: const []));
+      frames.add(Frame(id: id, duration: 1));
       timeline[at] = TimelineExposure.drawing(id, length: length);
       at += length;
     }
