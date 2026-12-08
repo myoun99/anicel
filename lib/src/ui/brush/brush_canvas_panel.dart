@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 
 import '../canvas/canvas_drag_in_flight.dart';
+import '../canvas/canvas_under_the_hand.dart';
 import '../canvas/shown_cels.dart';
 import '../canvas/stroke_in_flight.dart';
 import '../canvas/view_hand.dart';
@@ -2913,17 +2914,25 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   );
 
   /// The hand as the app hears it beyond this canvas, for the panel's life:
-  /// a finger landing anywhere.
+  /// a finger landing anywhere — and this canvas's aim, told the app
+  /// ([CanvasUnderTheHand]): where the held eyedropper takes the tool.
   void _hearTheHand() {
     // 🚨D34 최종: a finger ANYWHERE drops the tool aim — see
     // [CanvasTouchContacts.addAppWideTouchListener] and [_handleAppWideTouch].
     CanvasTouchContacts.addAppWideTouchListener(_handleAppWideTouch);
+    _toolCursorHover.addListener(_tellTheHand);
   }
 
   void _stopHearingTheHand() {
     CanvasTouchContacts.removeAppWideTouchListener(_handleAppWideTouch);
+    _toolCursorHover.removeListener(_tellTheHand);
+    CanvasUnderTheHand.report(this, aimed: false);
     _shiftLine.letGo();
   }
+
+  /// Whether this canvas has an aim, told the app ([CanvasUnderTheHand]).
+  void _tellTheHand() =>
+      CanvasUnderTheHand.report(this, aimed: _toolCursorHover.value != null);
 
   /// What a save lands first (R9-rest): the stroke the view's pen is in
   /// AND the text in hand — nothing while no view is up. Held up for the

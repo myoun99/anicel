@@ -16,11 +16,13 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/canvas_drag_in_flight.dart';
+import 'package:anicel/src/ui/canvas/canvas_under_the_hand.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 
 import '../../helpers/dart_sources.dart';
 import '../../helpers/panel_finders.dart';
+import '../timeline/timeline_cell_probe.dart';
 
 /// 🚨★★★**THE EYEDROPPER ANSWERS UNDER EVERY TOOL** (F-299).
 ///
@@ -106,6 +108,20 @@ void main() {
     }
   }
 
+  /// A mouse resting on the canvas — the hand there, where Alt is the
+  /// eyedropper (F-658-Q2) — moved there from [from] when it is named.
+  Future<TestGesture> aMouseOnTheCanvas(
+    WidgetTester tester, {
+    Offset? from,
+  }) async {
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: from ?? visibleCanvasPoint(tester));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(visibleCanvasPoint(tester, offset: const Offset(4, 4)));
+    await tester.pump();
+    return mouse;
+  }
+
   testWidgets('its key takes the eyedropper from every tool', (tester) async {
     final brush = await pumpShell(tester);
     for (final tool in CanvasTool.values) {
@@ -122,6 +138,7 @@ void main() {
     // code it checks agrees with whatever the code says.
     const keepsItsAlt = {CanvasTool.select, CanvasTool.shape, CanvasTool.move};
     final brush = await pumpShell(tester);
+    await aMouseOnTheCanvas(tester);
     for (final tool in CanvasTool.values) {
       await take(tester, brush, tool);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
@@ -135,6 +152,37 @@ void main() {
       await tester.pump();
       expect(brush.value.tool, tool, reason: '${tool.name}, Alt let go');
     }
+  });
+
+  // 🗣️F-658-Q2 (유저 2026-12-08): 「Alt 는 손이 있는 곳의 것」 — over a
+  // timeline's cells Alt is their zoom alone (I-155), the tool as it was;
+  // held as the pointer comes onto the canvas, the eyedropper then. ⚠️A
+  // timesheet is no timeline: it is paper, a canvas (`SheetCanvasPanel`).
+  testWidgets('🚨Alt held with the hand on a timeline\'s cells leaves the '
+      'tool as it was; onto the canvas it is the eyedropper, and back off '
+      'it the tool returns', (tester) async {
+    final brush = await pumpShell(tester);
+    await take(tester, brush, CanvasTool.brush);
+    final cell = timelineCellCenter(tester, layerId.value, 0);
+    final mouse = await aMouseOnTheCanvas(tester);
+    await mouse.moveTo(cell);
+    await tester.pump();
+    expect(CanvasUnderTheHand.live.value, isFalse, reason: '⛔premise');
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.pump();
+    expect(brush.value.tool, CanvasTool.brush, reason: 'on the cells');
+
+    await mouse.moveTo(visibleCanvasPoint(tester));
+    await tester.pump();
+    expect(brush.value.tool, CanvasTool.eyedropper, reason: 'on the canvas');
+
+    await mouse.moveTo(cell);
+    await tester.pump();
+    expect(brush.value.tool, CanvasTool.brush, reason: 'back on the cells');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pump();
+    expect(brush.value.tool, CanvasTool.brush);
   });
 
   // 🔎I-110 (검증/서피스 11-17, 실기): Alt pressed while a lasso fill was

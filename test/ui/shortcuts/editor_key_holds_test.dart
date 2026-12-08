@@ -9,6 +9,7 @@ import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/temporary_tool.dart';
 import 'package:anicel/src/ui/canvas/canvas_line_hold.dart';
 import 'package:anicel/src/ui/canvas/canvas_press.dart';
+import 'package:anicel/src/ui/canvas/canvas_under_the_hand.dart';
 import 'package:anicel/src/ui/canvas/canvas_view_hold.dart';
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
 import 'package:anicel/src/ui/shortcuts/editor_key_funnel.dart';
@@ -52,9 +53,13 @@ void main() {
     ),
   );
 
+  /// What stands for a canvas the hand is on ([CanvasUnderTheHand]).
+  final aCanvas = Object();
+
   Future<void> pumpRoad(
     WidgetTester tester, {
     Widget Function()? focused,
+    bool handOnACanvas = true,
   }) async {
     memory = ToolHoldMemory();
     tool = ValueNotifier(BrushToolState.defaults);
@@ -73,6 +78,9 @@ void main() {
       ),
       strokeLive: strokeLive,
     );
+    // The hand on a canvas, where Alt is the eyedropper (F-658-Q2).
+    CanvasUnderTheHand.report(aCanvas, aimed: handOnACanvas);
+    addTearDown(() => CanvasUnderTheHand.report(aCanvas, aimed: false));
     shellGone = false;
     addTearDown(() {
       if (!shellGone) {
@@ -287,6 +295,87 @@ void main() {
       expect(tool.value.tool, inHand);
       expect(memory.sprangFrom, isNull);
     }
+  });
+
+  // 🗣️F-658-Q2 (유저 2026-12-08): 「Alt 는 손이 있는 곳의 것」 — Alt held
+  // with the pointer on a canvas is the eyedropper; over a timeline's or a
+  // conte's cells it is their zoom alone, the tool as it was; held as the
+  // pointer comes onto a canvas, the eyedropper then.
+  testWidgets('🚨Alt held with the hand on no canvas leaves the tool as it '
+      'was; coming onto one it is the eyedropper, and leaving every one '
+      'gives the tool back', (tester) async {
+    await pumpRoad(tester, handOnACanvas: false);
+
+    expect(
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft),
+      isFalse,
+      reason: 'Alt passes on — the zoom under the hand still reads it',
+    );
+    await tester.pump();
+    expect(tool.value.tool, CanvasTool.brush);
+    expect(memory.sprangFrom, isNull, reason: 'no hold was taken');
+
+    CanvasUnderTheHand.report(aCanvas, aimed: true);
+    await tester.pump();
+    expect(tool.value.tool, CanvasTool.eyedropper);
+
+    CanvasUnderTheHand.report(aCanvas, aimed: false);
+    await tester.pump();
+    expect(tool.value.tool, CanvasTool.brush);
+
+    CanvasUnderTheHand.report(aCanvas, aimed: true);
+    await tester.pump();
+    expect(tool.value.tool, CanvasTool.eyedropper, reason: 'and back on');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    expect(tool.value.tool, CanvasTool.brush);
+  });
+
+  testWidgets('an Alt let go before the hand came onto a canvas takes '
+      'nothing when it comes', (tester) async {
+    await pumpRoad(tester, handOnACanvas: false);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+
+    CanvasUnderTheHand.report(aCanvas, aimed: true);
+    await tester.pump();
+
+    expect(tool.value.tool, CanvasTool.brush);
+  });
+
+  testWidgets('a press in flight still has its tool when the hand comes '
+      'onto a canvas with Alt held — the eyedropper waits for its end', (
+    tester,
+  ) async {
+    await pumpRoad(tester, handOnACanvas: false);
+    strokeLive.value = true;
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    CanvasUnderTheHand.report(aCanvas, aimed: true);
+    await tester.pump();
+    expect(tool.value.tool, CanvasTool.brush);
+
+    strokeLive.value = false;
+    await tester.pump();
+    expect(tool.value.tool, CanvasTool.eyedropper);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+  });
+
+  testWidgets('a press in flight keeps the eyedropper when the hand leaves '
+      'every canvas with Alt held — the tool comes back at its end', (
+    tester,
+  ) async {
+    await pumpRoad(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.pump();
+    expect(tool.value.tool, CanvasTool.eyedropper, reason: '⛔premise');
+    strokeLive.value = true;
+    CanvasUnderTheHand.report(aCanvas, aimed: false);
+    await tester.pump();
+    expect(tool.value.tool, CanvasTool.eyedropper);
+
+    strokeLive.value = false;
+    await tester.pump();
+    expect(tool.value.tool, CanvasTool.brush);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
   });
 
   testWidgets('the three tools whose own drag reads Alt keep it — the '

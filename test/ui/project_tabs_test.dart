@@ -693,6 +693,12 @@ void main() {
     final projects = await pumpApp(tester);
     await newProject(tester);
     final tool = workspaceOf(tester).brushTool!;
+    // The hand on the canvas, where Alt is the eyedropper (F-658-Q2).
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: visibleCanvasPoint(tester));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(visibleCanvasPoint(tester, offset: const Offset(4, 4)));
+    await tester.pump();
     projects.active.setBrushInputActive(true);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
     await tester.pump();
