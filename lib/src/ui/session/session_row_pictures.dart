@@ -6,6 +6,7 @@ import '../../models/cut.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../services/cut_frame_composite_plan.dart' show exposedCelIdAt;
+import '../../services/project_lookup.dart' show rowInHandIn;
 import '../editor_session_manager.dart';
 import '../storyboard_cut_thumbnail_store.dart';
 import '../timeline/row_picture.dart';
@@ -32,15 +33,16 @@ RowPictures sessionRowPictures(
   EditorSessionManager session,
   StoryboardCutThumbnailStore store,
 ) => (
-  standsAt: (layer) => _cutHolding(session, layer)?.id == session.activeCutId
+  standsAt: (layer) =>
+      _inHand(session, layer)?.cut.id == session.activeCutId
       ? session.playheadCursors.cutFrame.value
       : 0,
   at: (layer, frame, {required shownHeight}) {
-    final cut = _cutHolding(session, layer);
-    final row = cut?.layers.byId(layer);
-    if (cut == null || row == null || !row.kind.isDrawingCel) {
+    final inHand = _inHand(session, layer);
+    if (inHand == null || !inHand.row.kind.isDrawingCel) {
       return null;
     }
+    final cut = inHand.cut;
     final canvas = ui.Size(
       cut.canvasSize.width.toDouble(),
       cut.canvasSize.height.toDouble(),
@@ -63,29 +65,18 @@ RowPictures sessionRowPictures(
   // and a move to another cut.
   noticesFor: (layer) => Listenable.merge([
     session,
-    if (_cutHolding(session, layer) case final cut?)
+    if (_inHand(session, layer) case (:final cut, row: _))
       store.noticesFor([cut.id]),
   ]),
   // A step of the cursor within its cut.
   cursor: session.playheadCursors.cutFrame,
 );
 
-/// The cut [layer] is a row of — the one the session stands in first,
-/// where a timeline's rows are.
-Cut? _cutHolding(EditorSessionManager session, LayerId layer) {
-  final project = session.repository.requireProject();
-  final active = session.activeCutId;
-  Cut? found;
-  for (final track in project.tracks) {
-    for (final cut in track.cuts) {
-      if (cut.layers.byId(layer) == null) {
-        continue;
-      }
-      if (cut.id == active) {
-        return cut;
-      }
-      found ??= cut;
-    }
-  }
-  return found;
-}
+/// The cut [layer] is a row of, with the row — the one the session stands
+/// in first, where a timeline's rows are ([rowInHandIn]).
+({Cut cut, Layer row})? _inHand(EditorSessionManager session, LayerId layer) =>
+    rowInHandIn(
+      session.repository.requireProject(),
+      layer,
+      standingIn: session.activeCutId,
+    );

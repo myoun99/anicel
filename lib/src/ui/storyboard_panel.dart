@@ -3948,10 +3948,15 @@ int? _storyboardRowFrameAt(TimelineFrameGeometryHandle geometry, double x) {
 /// conte row's `+` makes a conte on the tap, and a press menu's pick stands
 /// there and makes nothing (D30: the create runs under the press's own
 /// button gate — a right-click is never one).
+///
+/// The cells' extent is read off the live [geometry] at the press, as a
+/// timeline row's press reads it (`timelineRowCellsPaintArea`) — ⛔no zoom
+/// handed in at the build: it made every row that holds a press a row a
+/// zoom step builds again (R28 #4's law, F-658).
 Positioned _storyboardRowPressLayer({
   required Key key,
   required TimelineRowAddress row,
-  required double cellExtent,
+  required TimelineFrameGeometryHandle geometry,
   required int? Function(Offset local) frameAt,
   required StoryboardRowFramePress? onRowFramePress,
   required void Function(int frame)? onEdit,
@@ -3962,7 +3967,7 @@ Positioned _storyboardRowPressLayer({
   final cells = (
     frameAt: frameAt,
     axis: Axis.horizontal,
-    cellExtent: () => cellExtent,
+    cellExtent: () => geometry.value.frameCellExtent,
   );
   void pick(Offset localPosition, int frame) {
     if (onPressAt != null) {
@@ -4366,7 +4371,7 @@ class _StoryboardTransitionRow extends KeptPiece
         _storyboardRowPressLayer(
           key: ValueKey<String>('storyboard-transition-press-${layer.id}'),
           row: LayerRowAddress(layer.id),
-          cellExtent: timelineScale.pixelsPerFrame,
+          geometry: frameGeometry,
           frameAt: (local) => _storyboardRowFrameAt(frameGeometry, local.dx),
           onRowFramePress: onRowFramePress,
           onEdit: onEditSpan,
@@ -5023,7 +5028,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   ) => _storyboardRowPressLayer(
     key: ValueKey<String>('storyboard-se-press-${layer.id}'),
     row: LayerRowAddress(layer.id),
-    cellExtent: timelineScale.pixelsPerFrame,
+    geometry: frameGeometry,
     frameAt: frameAt,
     onRowFramePress: onRowFramePress,
     onEdit: onEditSeEntry == null

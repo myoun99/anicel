@@ -3688,7 +3688,6 @@ class _StoryboardRailRows {
             pointerRowsAt: pointerRowsAtOnRail,
             layoutEntries: strip.entries,
             height: _conteExtent(track, seat),
-            timelineScale: scale,
             frameGeometry: _state._windowedFrameGeometry,
             windowIsStill: true,
             windowBucket: _state._horizontalWindowBucket,

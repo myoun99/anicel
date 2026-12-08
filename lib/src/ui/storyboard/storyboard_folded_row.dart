@@ -125,7 +125,6 @@ class _StoryboardFolded {
       seat: seat,
       layoutEntries: entries,
       height: rows._conteExtent(track, seat),
-      timelineScale: _state._scale,
       frameGeometry: geometry,
       windowBucket: _still,
       showSeconds: _state.widget.showSeconds,

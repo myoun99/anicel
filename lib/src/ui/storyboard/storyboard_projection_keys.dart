@@ -151,7 +151,7 @@ mixin _StoryboardProjectionKeys on Widget {
               'storyboard-$_keyName-press-${trackId.value}',
             ),
             row: _address,
-            cellExtent: timelineScale.pixelsPerFrame,
+            geometry: frameGeometry,
             frameAt: (local) => _storyboardRowFrameAt(frameGeometry, local.dx),
             onRowFramePress: onRowFramePress,
             onPressAt: _pressed,

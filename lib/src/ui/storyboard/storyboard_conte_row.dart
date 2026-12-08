@@ -56,7 +56,6 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     this.pointerRowsAt,
     required this.layoutEntries,
     required this.height,
-    required this.timelineScale,
     required this.frameGeometry,
     required this.windowBucket,
     required this.showSeconds,
@@ -112,11 +111,16 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   /// Its label's height ([_StoryboardRowHeights.conte]) — one row.
   @override
   final double height;
-  final TimelineScale timelineScale;
 
   /// The panel's live frame-axis geometry: what the blocks are painted on,
   /// and what the shared gesture reads to turn a pointer position into a
   /// track-global frame.
+  ///
+  /// ⛔The ZOOM rides here alone, read where it is drawn — no scale beside
+  /// it in [facts]: as one, every zoom step built the row again, its
+  /// cells, its labels and its pictures' painter (R28 #4's law, the
+  /// timeline row's; F-658, 유저 2026-12-08: 「콘티패널 줌 조작할때 …
+  /// 느리고」).
   @override
   final TimelineFrameGeometryHandle frameGeometry;
 
@@ -441,8 +445,6 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     pointerRowsAt != null,
     ByList(layoutEntries),
     height,
-    timelineScale.pixelsPerFrame,
-    timelineScale.minBlockWidth,
     ByIdentity(frameGeometry),
     ByIdentity(windowBucket),
     showSeconds,
@@ -521,7 +523,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
             _storyboardRowPressLayer(
               key: ValueKey<String>('storyboard-conte-press-$_scope'),
               row: LayerRowAddress(shown.id),
-              cellExtent: timelineScale.pixelsPerFrame,
+              geometry: frameGeometry,
               frameAt: (local) => _frameAtX(local.dx),
               onRowFramePress: _pressed,
               onStand: onRowFramePress,
