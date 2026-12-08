@@ -4,7 +4,9 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -136,6 +138,78 @@ void main() {
       reason: '유저: 「플립으로 레이어이동이든 화살표든 레이어이동도 똑같이 '
           '해야지」 — moving to another row is moving, whichever key did it',
     );
+  });
+
+  /// Walks the active row one row by the layer keys' own entrance — up, or
+  /// down where up leads nowhere — and answers the row it stood on before.
+  Future<LayerId?> walkOneRow(
+    WidgetTester tester,
+    EditorSessionManager session,
+  ) async {
+    final nav = tester
+        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+        .layerNav!;
+    final before = session.activeLayerId;
+    nav.step(-1);
+    await tester.pumpAndSettle();
+    if (session.activeLayerId == before) {
+      nav.step(1);
+      await tester.pumpAndSettle();
+    }
+    expect(
+      session.activeLayerId,
+      isNot(before),
+      reason: 'premise: the walk moved',
+    );
+    return before;
+  }
+
+  // 🗣️F-664 (유저 2026-12-07): 「프레임 선택범위하고 플립하면 풀리게하는거
+  // 레이어에도 똑같이 적용하라하지않았나? … 레이어 선택범위 내에서 이동해도
+  // 풀리게 하라하지않았나?」 — a walk lets go INSIDE the selection too, as the
+  // frame flip does; T10's keeping is a press's, the start of a move.
+  testWidgets('a walk to a row INSIDE the layer range lets it go, as the '
+      'flip does inside a frame range', (tester) async {
+    final session = await pump(tester);
+    final row = session.layers.firstWhere(
+      (l) => layerAcceptsBrushInput(l) && l.frames.isNotEmpty,
+    );
+    session.selectLayer(row.id);
+    final held = [for (final l in session.layers) LayerRowAddress(l.id)];
+    session.rowSelection.value = held;
+    await tester.pump();
+
+    await walkOneRow(tester, session);
+
+    expect(
+      held,
+      contains(LayerRowAddress(session.activeLayerId!)),
+      reason: 'premise: the walk landed inside the range',
+    );
+    expect(session.rowSelection.value, isEmpty);
+  });
+
+  testWidgets('a walk to a row INSIDE a frame range lets it go', (
+    tester,
+  ) async {
+    final session = await pump(tester);
+    final drawn = [
+      for (final l in session.layers)
+        if (layerAcceptsBrushInput(l) && l.frames.isNotEmpty) l.id,
+    ];
+    expect(drawn.length, greaterThan(1), reason: 'fixture: two rows to walk');
+    session.selectLayer(drawn.first);
+    session.frameRangeSelection.value = TimelineFrameRangeSelection(
+      layerId: drawn.first,
+      startIndex: 0,
+      endIndexExclusive: 3,
+      layerIds: [for (final l in session.layers) l.id],
+    );
+    await tester.pump();
+
+    await walkOneRow(tester, session);
+
+    expect(session.frameRangeSelection.value, isNull);
   });
 
   testWidgets('the FLIP entrance agrees — it always did, and that is the '

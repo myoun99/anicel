@@ -1341,6 +1341,16 @@ class EditorSessionManager extends ChangeNotifier
     );
   }
 
+  /// [Standing.walkToRow], leaving the place an undo walks to as
+  /// [standOnRow] does.
+  void walkToRow(
+    TimelineRowAddress row, {
+    WorkingPanel panel = WorkingPanel.timeline,
+  }) {
+    historyManager.places.leave();
+    standing.walkToRow(row, panel: panel);
+  }
+
   void selectLayer(LayerId layerId) {
     historyManager.places.leave();
     standing.selectLayer(layerId);

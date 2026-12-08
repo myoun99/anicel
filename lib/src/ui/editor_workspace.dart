@@ -1792,7 +1792,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         current: session.currentRow,
       );
       if (target != null) {
-        session.standOnRow(target, panel: WorkingPanel.storyboard);
+        session.walkToRow(target, panel: WorkingPanel.storyboard);
       }
       return;
     }
@@ -1818,8 +1818,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     //
     // ⛔The fix is not another `clearTimelineSelections()` here. The law has a
     // house, and the way to obey it is to walk through the door rather than
-    // to copy the sentence written on it.
-    session.standOnRow(target);
+    // to copy the sentence written on it. A walk's door is
+    // [EditorSessionManager.walkToRow]: it lets go inside the selection too
+    // (F-664), which a press's does not.
+    session.walkToRow(target);
   }
 
   /// Every known panel in default-dock order, with its live visibility.
