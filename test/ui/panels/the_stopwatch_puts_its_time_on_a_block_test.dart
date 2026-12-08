@@ -7,6 +7,7 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/panels/stopwatch_panel.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/comma_button.dart';
+import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 
 import '../../helpers/rail_group_button.dart';
@@ -277,6 +278,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(commaLit(), isFalse, reason: 'premise: empty paper');
     expect(lit('stopwatch-apply-button'), isFalse);
+
+    // The storyboard touched: its own N코마 answers now — the cut's block
+    // takes one too (-Q3) — and a touch notifies nothing.
+    session.standing.claimStoryboardRow();
+    await tester.pump();
+    expect(
+      workingPanelContextOf(session).canSetComma,
+      isTrue,
+      reason: 'premise: the storyboard stands on a block',
+    );
+    expect(lit('stopwatch-apply-button'), isTrue);
 
     await tester.tap(key('stopwatch-reset-button'));
     await tester.pumpAndSettle();

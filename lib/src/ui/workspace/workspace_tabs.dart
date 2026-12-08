@@ -807,8 +807,10 @@ class _WorkspaceTabs {
       // I-195: a conte timed by acting it out. 「블록에 적용」 is the
       // working panel's own 「N코마」 (Q3 — 유저 2026-12-08: 「N코마와
       // 똑같이 (컷 블록도 적용)」), so it hears what that button hears, and
-      // which panel is being worked in besides — a click on the other panel
-      // moves no row.
+      // which panel is being worked in besides, as what it reads.
+      // ⛔MUTANT SURVIVES (2026-12-08): every touch the suites make on the
+      // other panel moves the row stood on as well, which the gates hear;
+      // it stays for the read, the [toolbarGateNews] way.
       case EditorWorkspace.stopwatchTabId:
         final session = _state.widget.session;
         return EditorPanelTab(
