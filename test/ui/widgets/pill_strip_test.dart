@@ -158,6 +158,12 @@ void main() {
         closeTo(own[label]! + more / labels.length, 0.01),
         reason: label,
       );
+      final word = tester.renderObject<RenderParagraph>(find.text(label));
+      expect(
+        word.size.width,
+        closeTo(word.getMaxIntrinsicWidth(double.infinity), 0.5),
+        reason: '「$label」 as wide as its word, not its pill',
+      );
       expect(
         tester.getCenter(find.text(label)).dx,
         closeTo(at(label).center.dx, 0.5),
