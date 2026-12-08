@@ -651,6 +651,7 @@ void main() {
     'shortcutResetToDefault': (s) => s.shortcutResetToDefault,
     'shortcutUnassign': (s) => s.shortcutUnassign,
     'shortcutRecordNew': (s) => s.shortcutRecordNew,
+    'shortcutRecordOver': (s) => s.shortcutRecordOver,
     'shortcutTouch': (s) => s.shortcutTouch,
     'shortcutSearch': (s) => s.shortcutSearch,
     'shortcutSearchByKey': (s) => s.shortcutSearchByKey,

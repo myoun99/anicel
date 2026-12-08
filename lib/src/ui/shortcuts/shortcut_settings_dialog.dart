@@ -967,30 +967,38 @@ Widget _keyChip(ThemeData theme, String label, {bool red = false}) => Chip(
 /// A row's key as the window shows it ([_keyChip]), pressed to record
 /// another in its place (🗣️I-204: 「기존 단축키 변경은 해당 키 알약 눌러서
 /// 바꿀수있게」).
-Widget _keyPill({
-  required String keyValue,
-  required String label,
-  required bool red,
-  required VoidCallback onPressed,
-}) => AppTooltip(
-  message: AppText.strings.shortcutRecordOver,
-  child: ControlPressClaim(
-    onPressed: onPressed,
-    child: Builder(
-      builder: (context) {
-        final theme = Theme.of(context);
-        return ActionChip(
+class _KeyPill extends StatelessWidget {
+  const _KeyPill({
+    required this.keyValue,
+    required this.label,
+    required this.red,
+    required this.onPressed,
+  });
+
+  final String keyValue;
+  final String label;
+  final bool red;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AppTooltip(
+      message: AppText.strings.shortcutRecordOver,
+      child: ControlPressClaim(
+        onPressed: onPressed,
+        child: ActionChip(
           key: ValueKey<String>(keyValue),
           label: Text(label, style: theme.textTheme.labelSmall),
           visualDensity: VisualDensity.compact,
           materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
           backgroundColor: red ? theme.colorScheme.errorContainer : null,
           onPressed: silentPress(onPressed),
-        );
-      },
-    ),
-  ),
-);
+        ),
+      ),
+    );
+  }
+}
 
 /// The ⌨ that starts a recording: a row's new key, or the key the list is
 /// searched by (I-168: 「키보드 단축키 지정하는거 재사용해서」).
@@ -1181,7 +1189,7 @@ class _ActionRow extends StatelessWidget {
         else
           Padding(
             padding: const EdgeInsets.only(right: 4),
-            child: _keyPill(
+            child: _KeyPill(
               keyValue: 'shortcut-key-${definition.id}-'
                   '${singleActivatorLabel(activator)}',
               label: singleActivatorLabel(
