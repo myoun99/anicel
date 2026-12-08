@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart';
 
+import 'windows_system_parameters.dart';
+
 /// What the OS's keyboard settings say of a key held: whether it repeats,
 /// how long it is held before its first repeat, and how long between its
 /// repeats from then on.
@@ -72,31 +74,14 @@ abstract final class OsKeyRepeat {
       Duration(microseconds: (milliseconds * 1000).round());
 
   static KeyRepeatPace? _windowsPace() {
-    final value = calloc<Uint32>();
-    try {
-      int? asked(int action) =>
-          _systemParametersInfo(action, 0, value.cast(), 0) == 0
-          ? null
-          : value.value;
-      final delay = asked(_spiGetKeyboardDelay);
-      final speed = asked(_spiGetKeyboardSpeed);
-      return delay == null || speed == null
-          ? null
-          : windowsPaceOf(delay, speed);
-    } finally {
-      calloc.free(value);
-    }
+    final delay = windowsSystemParameter(_spiGetKeyboardDelay);
+    final speed = windowsSystemParameter(_spiGetKeyboardSpeed);
+    return delay == null || speed == null ? null : windowsPaceOf(delay, speed);
   }
 
   /// `SPI_GETKEYBOARDSPEED` · `SPI_GETKEYBOARDDELAY` (winuser.h).
   static const int _spiGetKeyboardSpeed = 0x000A;
   static const int _spiGetKeyboardDelay = 0x0016;
-
-  static final _systemParametersInfo = DynamicLibrary.open('user32.dll')
-      .lookupFunction<
-        Int32 Function(Uint32, Uint32, Pointer<Void>, Uint32),
-        int Function(int, int, Pointer<Void>, int)
-      >('SystemParametersInfoW');
 
   /// GNOME's keyboard settings (`org.gnome.desktop.peripherals.keyboard`
   /// — `repeat`, `delay` and `repeat-interval`, in milliseconds), what its
