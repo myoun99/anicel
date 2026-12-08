@@ -233,6 +233,7 @@ void main() {
     'untitledProjectTab': (s) => s.untitledProjectTab,
     'fileOpenInAnotherTab': (s) => s.fileOpenInAnotherTab,
     'openNewerFormat': (s) => s.openNewerFormat,
+    'openedNewerFormat': (s) => s.openedNewerFormat,
     'closeProjectBody': (s) => s.closeProjectBody,
     'closeProjectVanishedBody': (s) => s.closeProjectVanishedBody,
     'commonSaveAs': (s) => s.commonSaveAs,
