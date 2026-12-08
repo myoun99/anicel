@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 import 'package:anicel/src/ui/widgets/empty_state_text.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/media_asset.dart';
@@ -123,6 +124,30 @@ void main() {
         isTrue,
         reason: 'the band stopped short of the page',
       );
+    });
+
+    // 🚨A flush waits for no turn of the engine's thread (card a-grid-
+    // screen-present-blocks-the-ui-thread; 브러시/렌더링 2026-12-08 19:02
+    // ⓒ): a page read of a flush that drew nothing is a blank one.
+    test('a page its flush drew nothing of is refused, not shown', () async {
+      final batch = (await appGpuGridKernels.ready).batch;
+      final refused = batch.picture(1, 1)!;
+      addTearDown(refused.free);
+      batch.draw(refused, Int32List.fromList([99]));
+
+      await expectLater(
+        AudioViewerDocument(
+          peaks: peaksOfSeconds(2),
+        ).renderPage(0, width: 240, height: 64),
+        throwsA(
+          isA<GpuRefused>().having(
+            (refused) => refused.message,
+            'why',
+            contains('drew nothing'),
+          ),
+        ),
+      );
+      await expectLater(appGpuEngine.done(), throwsA(isA<GpuRefused>()));
     });
   });
 

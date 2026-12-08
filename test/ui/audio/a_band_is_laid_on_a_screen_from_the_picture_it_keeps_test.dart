@@ -9,6 +9,7 @@ import 'package:anicel/src/ui/audio/engine_wave_views.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_screen.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 
 import '../../helpers/the_apps_engine_let_go.dart';
 import '../../helpers/tiles_laid.dart';
@@ -136,6 +137,28 @@ void main() {
     final band = EngineWaveBand();
     addTearDown(band.letGo);
     expect(paint(band, drawn()), (shown: null, drewItself: true));
+  });
+
+  // 🚨A flush waits for no turn of the engine's thread, and one that draws
+  // nothing is told after the band laid what it was to draw (card
+  // a-grid-screen-present-blocks-the-ui-thread; 브러시/렌더링 2026-12-08
+  // 19:02 ⓒ): painted again over what it was baked of, it is baked anew.
+  test('a band its flush drew nothing of is baked again', () async {
+    final band = EngineWaveBand();
+    addTearDown(band.letGo);
+    final slot = rowSlot();
+    final batch = appGpuGridKernels.kept.batch;
+    final refused = batch.picture(1, 1)!;
+    addTearDown(refused.free);
+    final first = slot.paintThrough(() => paint(band, drawn())).single;
+    batch.draw(refused, Int32List.fromList([99]));
+
+    expect(await first.picture.picture.drawn, isFalse, reason: '⛔premise');
+    await expectLater(appGpuEngine.done(), throwsA(isA<GpuRefused>()));
+
+    final again = slot.paintThrough(() => paint(band, drawn())).single;
+    expect(identical(again.picture, first.picture), isFalse);
+    expect(await again.picture.picture.drawn, isTrue);
   });
 
   test('the picture it keeps goes with the engine it was baked on', () async {
