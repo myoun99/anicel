@@ -1157,6 +1157,8 @@ void main() {
     'cameraViewOn': (s) => s.cameraViewOn,
     'cameraViewOff': (s) => s.cameraViewOff,
     'railLayerBlendMode': (s) => s.railLayerBlendMode,
+    'railBlendModeUp': (s) => s.railBlendModeUp,
+    'railBlendModeDown': (s) => s.railBlendModeDown,
     'railFolderBlendMode': (s) => s.railFolderBlendMode,
     'railHideLayer': (s) => s.railHideLayer,
     'railShowLayer': (s) => s.railShowLayer,
