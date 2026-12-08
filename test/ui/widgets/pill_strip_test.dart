@@ -178,6 +178,37 @@ void main() {
     );
   });
 
+  testWidgets('🚨across, a strip in a tall room stands one line tall — its '
+      'words in the middles of their pills all the same', (tester) async {
+    // A header graph's tools: a pill set its word in its middle by an
+    // alignment that took the room's height as well, and the graph's
+    // buttons stood over its keys (a_graph_key_is_picked_and_carried_test,
+    // 2026-12-09).
+    Future<double> heightIn(double room) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 300,
+                height: room,
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: PillStrip(items: items(['Value', 'Speed'])),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      return tester.getSize(find.byType(PillStrip)).height;
+    }
+
+    final inAShortRoom = await heightIn(40);
+    expect(await heightIn(400), inAShortRoom);
+  });
+
   testWidgets('across, a strip that does NOT fit: the short words keep '
       'their width and the long ones share what is left, evenly — and the '
       'strip is as wide as its room', (tester) async {

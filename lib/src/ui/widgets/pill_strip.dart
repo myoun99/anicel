@@ -544,12 +544,6 @@ class Pill extends StatelessWidget {
         child: ClipRect(
           child: Container(
             padding: fills ? _sharePadding : _pillPadding,
-            // Down, a pill takes the whole width the strip is given and
-            // sets its word in the middle, as it sits in a pill only as wide
-            // as its word — one alignment does both; and so does a pill
-            // that is a share of an even strip, or of a strip it fills
-            // ([_PillRow]).
-            alignment: Alignment.center,
             decoration: BoxDecoration(
               border: !leadingHairline
                   ? null
@@ -557,7 +551,14 @@ class Pill extends StatelessWidget {
                   ? Border(left: hairline)
                   : Border(top: hairline),
             ),
-            child: _face(theme, accent),
+            // Down, a pill takes the whole width the strip is given and
+            // sets its word in the middle, as it sits in a pill only as wide
+            // as its word — one alignment does both; and so does a pill
+            // that is a share of an even strip, or of a strip it fills
+            // ([_PillRow]). 🚨One line tall all the same (`heightFactor`):
+            // a strip in a tall room — a header graph's tools — stood as
+            // tall as the room and laid its buttons over the graph's keys.
+            child: Align(heightFactor: 1, child: _face(theme, accent)),
           ),
         ),
       ),
