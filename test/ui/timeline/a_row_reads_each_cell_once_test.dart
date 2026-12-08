@@ -20,7 +20,10 @@ import 'package:anicel/src/ui/timeline/timeline_grid_tile_picture.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart'
-    show TimelineRowChromeResolver, TimelineRowPaperGrips;
+    show
+        TimelineRowChromeResolver,
+        TimelineRowEditChromePainter,
+        TimelineRowPaperGrips;
 import 'package:anicel/src/ui/timeline/timeline_row_run_labels_painter.dart';
 
 import '../../helpers/a_word_that_waits.dart';
@@ -454,57 +457,77 @@ void main() {
       celContent: content.source,
     );
     final blocks = [(0, 3), (3, 10), (10, 12), (12, 24), (24, 29)];
-    final grips = TimelineRowPaperGrips(
-      resolver: TimelineRowChromeResolver(
-        gripBlocks: [
-          for (final (ordinal, (start, end)) in blocks.indexed)
-            (
-              ordinal: ordinal,
-              startIndex: start,
-              endIndexExclusive: end,
-              startGrip: true,
-              endGrip: true,
-            ),
-        ],
-        gripIdScope: 'row',
-        layer: null,
-        baseLayer: null,
-        crossAxisExtent: 28,
-        axis: Axis.horizontal,
-        includeRunEdges: false,
-      ),
-      state: ValueNotifier((hovered: null, dragging: null)),
-      gripGround: const Color(0xFFF2BDB7),
-      gripRow: (
-        layer: layer,
-        shown: true,
-        content: content.source,
-        ground: null,
-      ),
+    final resolver = TimelineRowChromeResolver(
+      gripBlocks: [
+        for (final (ordinal, (start, end)) in blocks.indexed)
+          (
+            ordinal: ordinal,
+            startIndex: start,
+            endIndexExclusive: end,
+            startGrip: true,
+            endGrip: true,
+          ),
+      ],
+      gripIdScope: 'row',
+      layer: null,
+      baseLayer: null,
+      crossAxisExtent: 28,
+      axis: Axis.horizontal,
+      includeRunEdges: false,
     );
-    void askBoth() {
-      final width = 40 * geometry.value.frameCellExtent;
-      numbers.paintWords(Canvas(ui.PictureRecorder()), Size(width, 28));
-      grips.gripsIn(
+    const gripGround = Color(0xFFF2BDB7);
+    final row = (
+      layer: layer,
+      shown: true,
+      content: content.source,
+      ground: null,
+    );
+    final grips = TimelineRowPaperGrips(
+      resolver: resolver,
+      state: ValueNotifier((hovered: null, dragging: null)),
+      gripGround: gripGround,
+      gripRow: row,
+    );
+    final chrome = TimelineRowEditChromePainter(
+      resolver: resolver,
+      geometry: geometry,
+      colorScheme: const ColorScheme.dark(),
+      face: const TextStyle(fontSize: 11),
+      hoveredId: null,
+      operatingId: null,
+      draggingGripId: null,
+      devicePixelRatio: 1,
+      gripGround: gripGround,
+      gripRow: row,
+    );
+    Size size() => Size(40 * geometry.value.frameCellExtent, 28);
+    final asks = <String, void Function()>{
+      'numbers': () => numbers.paintWords(Canvas(ui.PictureRecorder()), size()),
+      'paper grips': () => grips.gripsIn(
         geometry.value,
         axis: Axis.horizontal,
         span: (startIndex: 0, endIndexExclusive: 40),
-        along: (from: 0, to: width),
-      );
-    }
+        along: (from: 0, to: size().width),
+      ),
+      'chrome grips': () => chrome.paint(Canvas(ui.PictureRecorder()), size()),
+    };
 
-    askBoth();
-    final asked = content.asked();
-    expect(asked, greaterThan(0), reason: 'premise: both asked');
+    for (final MapEntry(key: who, value: ask) in asks.entries) {
+      final before = content.asked();
+      ask();
+      expect(content.asked(), greaterThan(before), reason: 'premise: $who');
+    }
 
     geometry.value = const TimelineFrameGeometry(
       frameCellExtent: 7,
       frameStartIndex: 0,
       frameEndIndexExclusive: 40,
     );
-    askBoth();
-
-    expect(content.asked(), asked, reason: 'the step asked a cel again');
+    for (final MapEntry(key: who, value: ask) in asks.entries) {
+      final before = content.asked();
+      ask();
+      expect(content.asked(), before, reason: 'the step asked the $who again');
+    }
   });
 
   test('what a cel holds is asked at a stretch\'s first cell — a few answers '
