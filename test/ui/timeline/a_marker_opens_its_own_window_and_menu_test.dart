@@ -148,6 +148,20 @@ void main() {
     expect(held(session), pink, reason: 'one step');
   });
 
+  testWidgets('the window\'s Delete takes a block\'s marker off as one '
+      'step', (tester) async {
+    final session = await pumped(tester);
+
+    await doubleClick(tester, tester.getCenter(blockRibbon));
+    await tester.tap(
+      find.byKey(const ValueKey<String>('instance-edit-delete-button')),
+    );
+    await tester.pumpAndSettle();
+    expect(held(session), isNull);
+    session.undo();
+    expect(held(session), pink, reason: 'one step');
+  });
+
   testWidgets('standing on the marked cell, the shared Edit opens the '
       'block\'s name window and nothing of its marker', (tester) async {
     final session = await pumped(tester);
@@ -223,6 +237,12 @@ void main() {
         final session = await pumped(tester);
 
         await press(tester, tester.getCenter(rulerRibbon));
+        expect(
+          find.text('r'),
+          findsNothing,
+          reason: 'a press on a marker is its menu\'s, not its words\' — the '
+              'hover alone shows those',
+        );
         await tester.tap(find.byKey(edit));
         await tester.pumpAndSettle();
         expect(
