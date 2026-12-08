@@ -41,6 +41,10 @@ void main() {
   /// The files that call the store's FILE entrance themselves, how many
   /// times, and why.
   const keptLedger = <String, (int, String)>{
+    'test/helpers/a_file_a_public_release_saved.dart': (
+      1,
+      'opens what a public release saved, the way the app opens a file',
+    ),
     'test/helpers/cels_kept_in_a_file.dart': (1, 'the helper'),
     'test/services/a_cleared_cel_reads_empty_in_every_tier_test.dart': (
       1,
