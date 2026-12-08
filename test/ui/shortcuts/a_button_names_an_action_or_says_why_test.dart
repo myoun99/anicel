@@ -282,6 +282,12 @@ const ledger = <String, Why>{
   // The tool size rack's delete (I-170, 2026-11-14): a button inside a
   // panel, as the pool's import above is — F-580's 「패널 안 항목」.
   'panels/tool_size_preset_panel.dart | deleteKey': Why.declined,
+  // The stopwatch's four (I-195, 2026-12-08): buttons inside a panel of no
+  // tool, as the rack's delete is — F-580's 「패널 안 항목」.
+  "panels/stopwatch_panel.dart | 'stopwatch-run-button'": Why.declined,
+  "panels/stopwatch_panel.dart | 'stopwatch-lap-button'": Why.declined,
+  "panels/stopwatch_panel.dart | 'stopwatch-reset-button'": Why.declined,
+  "panels/stopwatch_panel.dart | 'stopwatch-apply-button'": Why.declined,
 };
 
 void main() {

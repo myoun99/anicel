@@ -12,6 +12,7 @@ import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/overflow_scrollers.dart';
 
 import '../../helpers/rail_group_button.dart';
+import '../../helpers/text_finders.dart';
 
 /// 🗣️I-195 (유저 2026-12-05): 「스톱워치 패널? 콘티작업용? 최대한 심플하면서
 /// 프로툴 방식 참고해서」 — a conte timed by acting it out: the counter says
@@ -215,7 +216,9 @@ void main() {
         lessThan(tester.getTopLeft(key('stopwatch-lap-1')).dy),
       );
       Iterable<String> said(String lap) => tester
-          .widgetList<Text>(find.descendant(of: key(lap), matching: find.byType(Text)))
+          .widgetList<Text>(
+            find.descendant(of: key(lap), matching: find.anyText()),
+          )
           .map((text) => text.data!);
       expect(said('stopwatch-lap-1'), ['1', '1+0']);
       expect(said('stopwatch-lap-2'), ['2', '0+12']);
@@ -261,7 +264,6 @@ void main() {
     );
 
     session.selectFrameIndex(0);
-    session.createDrawingAtCurrentFrame();
     await tester.pumpAndSettle();
 
     await tester.tap(key('stopwatch-run-button'));
@@ -277,10 +279,6 @@ void main() {
     );
     expect(frames, greaterThanOrEqualTo(2), reason: 'premise: a real run');
 
-    await tester.tap(key('stopwatch-apply-button'));
-    await tester.pumpAndSettle();
-    expect(session.activeLayer!.timeline[0]!.length, frames);
-
     bool lit(String keyValue) =>
         tester.widget<AppIconButtonFace>(key(keyValue)).onPressed != null;
     bool commaLit() =>
@@ -288,13 +286,8 @@ void main() {
             .widget<CommaButton>(key('set-comma-1-button'))
             .onPressed !=
         null;
-    expect(commaLit(), isTrue);
-    expect(lit('stopwatch-apply-button'), isTrue);
-
-    session.selectFrameIndex(
-      session.activeCutSpan.activeCutPlaybackFrameCount - 1,
-    );
-    await tester.pumpAndSettle();
+    // Measured on empty paper, so the run's length — a busy machine's
+    // seconds included — decides nothing the paper shows.
     expect(commaLit(), isFalse, reason: 'premise: empty paper');
     expect(lit('stopwatch-apply-button'), isFalse);
 
@@ -308,6 +301,17 @@ void main() {
       reason: 'premise: the storyboard stands on a block',
     );
     expect(lit('stopwatch-apply-button'), isTrue);
+
+    // Back on the timeline, the block made under the playhead takes them.
+    session.standing.claimTimelineRow();
+    session.createDrawingAtCurrentFrame();
+    await tester.pumpAndSettle();
+    expect(commaLit(), isTrue);
+    expect(lit('stopwatch-apply-button'), isTrue);
+
+    await tester.tap(key('stopwatch-apply-button'));
+    await tester.pumpAndSettle();
+    expect(session.activeLayer!.timeline[0]!.length, frames);
 
     await tester.tap(key('stopwatch-reset-button'));
     await tester.pumpAndSettle();
