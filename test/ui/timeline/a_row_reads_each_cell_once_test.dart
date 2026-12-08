@@ -76,6 +76,7 @@ void main() {
     String word = 'ABCD',
     ValueNotifier<TimelineFrameGeometry>? geometry,
     TimelineCelContentSource? celContent,
+    void Function(int frame)? onCel,
   }) {
     final asked = <int, int>{};
     return (
@@ -95,7 +96,10 @@ void main() {
         },
         // A word in every covered cell that starts one, wider than the
         // cell at a narrow zoom — so it grows into its block.
-        celForLayer: (layer, frame) => celNamed(word),
+        celForLayer: (layer, frame) {
+          onCel?.call(frame);
+          return celNamed(word);
+        },
         colorScheme: const ColorScheme.dark(),
         baseTextStyle: const TextStyle(fontSize: 11),
         tileStore: tileStore,
@@ -310,17 +314,20 @@ void main() {
       frameEndIndexExclusive: 40,
     );
     final content = countedContent(() => true);
+    final named = <int, int>{};
     final (:painter, :asked) = countedRow(
       rowLayer(),
       cellExtent: 24,
       frames: 40,
       geometry: geometry,
       celContent: content.source,
+      onCel: (frame) => named[frame] = (named[frame] ?? 0) + 1,
     );
     standAt(geometry, painter, 0, 40);
     expect(asked, isNotEmpty, reason: 'premise: the paint read the row');
+    expect(named, isNotEmpty, reason: 'and its cels\' names');
     expect(content.asked(), greaterThan(0), reason: 'and what its cels hold');
-    final exposures = Map.of(asked);
+    final (exposures, names) = (Map.of(asked), Map.of(named));
     final holds = content.asked();
     final paperBefore = painter.substrateIn(0, 40).paper.first.rect;
 
@@ -328,13 +335,19 @@ void main() {
 
     // A word wider than its cell at the new size walks into its block, and
     // may ask a cell no paint asked before — once.
+    Map<int, int> askedAgain(Map<int, int> now, Map<int, int> before) => {
+      for (final MapEntry(key: frame, value: times) in now.entries)
+        if (times != (before[frame] ?? 1)) frame: times,
+    };
     expect(
-      {
-        for (final MapEntry(key: frame, value: times) in asked.entries)
-          if (times != (exposures[frame] ?? 1)) frame: times,
-      },
+      askedAgain(asked, exposures),
       isEmpty,
-      reason: 'the step asked a cell again',
+      reason: 'the step asked a cell its exposure again',
+    );
+    expect(
+      askedAgain(named, names),
+      isEmpty,
+      reason: 'and its cel\'s name — its whole model',
     );
     expect(content.asked(), holds, reason: 'and what a cel holds');
     expect(
