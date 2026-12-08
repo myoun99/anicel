@@ -668,6 +668,14 @@ const int anicelFormatVersion = 41;
 /// person could act on — or, worse, opens with the value it could not say
 /// filled in by a default, and the next save makes the default the truth.
 ///
+/// 🚨UNTIL THE PUBLIC RELEASE. 🗣️유저 2026-12-09 (card
+/// files-open-across-versions-from-the-public-release): 「파일 호환은
+/// 프로들 하는방식대로. 공개하면 마이그레이션 해야하긴하겟지.」 — every
+/// format a public release saved in keeps a sample
+/// (`a_file_a_public_release_saved_opens_test.dart`), and this stays at or
+/// under the oldest: from then on an older shape is carried up when it is
+/// read, not dropped with the floor.
+///
 /// 6: a scale's one number is no longer read (v6 above).
 /// 10: a timesheet's strip ink is no longer read (v10 above).
 /// 11: a cut's one note is no longer read (v11 above).
