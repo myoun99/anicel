@@ -27,7 +27,9 @@ import '../command.dart';
 /// Undo runs the moves backwards. Each key is resolved to its canonical cel
 /// first — a 겸용 row is a window onto its group's cel — and a move from a
 /// cel to itself, or of a cel an earlier move already gave, does nothing.
-class MoveCelPicturesCommand implements Command {
+///
+/// A band's move is what writes one ([CarriedByTheBand]).
+class MoveCelPicturesCommand implements Command, CarriedByTheBand {
   MoveCelPicturesCommand({
     required this.coordinator,
     required this.moves,

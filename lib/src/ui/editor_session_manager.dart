@@ -2573,8 +2573,13 @@ class EditorSessionManager extends ChangeNotifier
   ///
   /// [found] is where the step's edit found the user, for an undo: a row
   /// the undo takes away from under them hands them back there (F-350,
-  /// [HistoryPlaces.foundAt]).
-  void _stepHistory(void Function() move, {StandingPlace? found}) {
+  /// [HistoryPlaces.foundAt]). [carriedTheBand] says the step is one a
+  /// band's move wrote ([HistoryManager.nextCarriesTheBand]).
+  void _stepHistory(
+    void Function() move, {
+    StandingPlace? found,
+    required bool carriedTheBand,
+  }) {
     final documentBefore = repository.currentProject;
     final beforeLayers = List<Layer>.of(
       activeCutOrNull?.layers ?? const <Layer>[],
@@ -2628,6 +2633,12 @@ class EditorSessionManager extends ChangeNotifier
     // paints 2011 render objects against 877 — unchanged to the object.
     // H30 has its own card and its own benchmark.
     if (identical(documentBefore, repository.currentProject)) {
+      // A band's trade moved no row, and the band went where its pictures
+      // went: put back, they leave it as a move's blocks do
+      // ([CarriedByTheBand]).
+      if (carriedTheBand) {
+        _letTheBandGo();
+      }
       return;
     }
     final preferredLayerId = preferredLayerAfterLayerListChange(
@@ -2644,13 +2655,7 @@ class EditorSessionManager extends ChangeNotifier
     final broughtBack =
         preferredLayerId != null &&
         beforeLayers.every((layer) => layer.id != preferredLayerId);
-    // 🐞검증/서피스 12-03 (card
-    // the-conte-panel-and-the-timeline-answer-one-hand-two-ways ③): the
-    // refresh lets the cut's band go, and the track's — the band the
-    // storyboard's rows sweep — stood on over the frames the step had taken
-    // its blocks from (Ctrl+Z after a move: the block home, the band where
-    // it went). One band is live at a time, and a step lets it go alike.
-    clearStoryboardCutSelection();
+    _letTheBandGo();
     refreshAfterCutCommand(
       preferredActiveLayerId: preferredLayerId,
       preferredFrameIndex: previousFrameIndex,
@@ -2659,6 +2664,20 @@ class EditorSessionManager extends ChangeNotifier
           broughtBack || preferredLayerId == previousActiveLayerId,
     );
     notifyListeners();
+  }
+
+  /// Lets the live band go — the cut's and the track's — as a history step
+  /// does.
+  ///
+  /// 🐞검증/서피스 12-03 (card
+  /// the-conte-panel-and-the-timeline-answer-one-hand-two-ways ③): the
+  /// refresh let the cut's band go, and the track's — the band the
+  /// storyboard's rows sweep — stood on over the frames the step had taken
+  /// its blocks from (Ctrl+Z after a move: the block home, the band where
+  /// it went). One band is live at a time, and a step lets it go alike.
+  void _letTheBandGo() {
+    clearStoryboardCutSelection();
+    clearFrameRangeSelection();
   }
 
   /// Where the user stands — the cut, the row and the frame; null in the
@@ -2709,6 +2728,7 @@ class EditorSessionManager extends ChangeNotifier
       apply: () => _stepHistory(
         historyManager.undo,
         found: historyManager.undoFound,
+        carriedTheBand: historyManager.nextCarriesTheBand(undo: true),
       ),
     );
   }
@@ -2723,7 +2743,10 @@ class EditorSessionManager extends ChangeNotifier
     }
     historyPictures.step(
       undo: false,
-      apply: () => _stepHistory(historyManager.redo),
+      apply: () => _stepHistory(
+        historyManager.redo,
+        carriedTheBand: historyManager.nextCarriesTheBand(undo: false),
+      ),
     );
   }
 

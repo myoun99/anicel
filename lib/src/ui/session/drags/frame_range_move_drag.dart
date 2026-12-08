@@ -486,6 +486,7 @@ class FrameRangeMoveDrag {
       live,
       project: roles.project,
       axis: roles.trackAxis(live.trackId),
+      grabRow: grabLayerId,
       grabFrame: grabFrame,
     );
     // H75: each cut's of the conte rows trades as the cut's own span does.
@@ -1951,11 +1952,12 @@ class FrameRangeMoveDrag {
     _publishSingleRowMove(plan, source, singleRow.groupStart, lanes);
   }
 
-  /// Whether this step carries the band's one conte row onto another of
-  /// its track's conte rows ([ConteLineRide.hop], I-73-cross-cut-sweep ②):
-  /// its blocks land on that row, in whichever cut the hand is over, and
-  /// trade with what they land on — the timeline's row change, on the
-  /// panels. A landing refused HOLDS the last valid one (UI-R23 #10).
+  /// Whether this step carries the band's conte rows onto others of its
+  /// track's conte rows ([ConteLineRide.hop], I-73-cross-cut-sweep ②):
+  /// their blocks land on those rows, in whichever cut the hand is over,
+  /// and trade with what they land on — the timeline's row change, on the
+  /// panels, of one row or of several (F-660). A landing refused HOLDS the
+  /// last valid one (UI-R23 #10).
   ///
   /// 🐞유저 2026-12-02: 「콘티패널에서 콘티레이어 블록 다른행으로 옮기는거
   /// 한칸 옮기고 그 이상으로 안옮겨지는데」 — the row is the one under the
@@ -1976,6 +1978,7 @@ class FrameRangeMoveDrag {
       _selectionBefore,
       landedLayerId: hop.landedOn,
       shift: hop.step.went,
+      layerIds: hop.landedRows,
     );
     return true;
   }
