@@ -531,6 +531,7 @@ void main() {
           writer.build(),
           width: long.ceil(),
           height: across.ceil(),
+          read: Uint8List.fromList,
         ),
       ));
     }

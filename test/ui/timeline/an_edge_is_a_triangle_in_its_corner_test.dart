@@ -310,14 +310,13 @@ void main() {
         pixels: (origin: from, devicePixelRatio: ratio),
       );
       final at = from * ratio;
-      return premultipliedRgbaCopy(
-        gpuGridDrawnOnCpu(
-          writer.build(),
-          x: -at.dx.round(),
-          y: -at.dy.round(),
-          width: 30,
-          height: 30,
-        ),
+      return gpuGridDrawnOnCpu(
+        writer.build(),
+        x: -at.dx.round(),
+        y: -at.dy.round(),
+        width: 30,
+        height: 30,
+        read: premultipliedRgbaCopy,
       );
     }
 

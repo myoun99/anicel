@@ -99,6 +99,26 @@ void main() {
     );
   });
 
+  test('straight rows handed over are premultiplied where they lie for the '
+      'road that uploads them — the bytes a copy makes', () {
+    const width = 48;
+    const height = 48;
+    final straight = straightSweep(width, height);
+    final premultiplied = premultipliedRgbaCopy(straight);
+    expect(premultiplied, isNot(straight), reason: '⛔premise');
+    final handed = Uint8List.fromList(straight);
+    final read = StraightRgbaRows.given(
+      handed,
+      width,
+      height,
+    ).readPremultiplied((rows) => rows);
+    expect(identical(read, handed), isTrue, reason: 'no copy');
+    expect(handed, premultiplied);
+    final held = Uint8List.fromList(straight);
+    StraightRgbaRows(held, width, height).readPremultiplied((_) {});
+    expect(held, straight, reason: 'rows held are left as they were');
+  });
+
   test('rows that lie off a word\'s bound draw as rows on one do', () async {
     const width = 16;
     const height = 16;

@@ -382,15 +382,30 @@ fn fault_in(ops: &[i32], has_atlas: bool) -> Option<String> {
 }
 
 /// The `width` × `height` pixels of `ops` from `at`, over clear, drawn on
-/// the CPU ([`cpu::raster`]) — straight RGBA8 row by row, as the pass
-/// stores a tile — or None, with the last error, for a stream the pass
-/// refuses ([`fault_in`]) or a picture past what a length can count. The
-/// CPU holds no letters: a GLYPH op is refused, as the pass refuses one
-/// with no atlas.
+/// the CPU ([`cpu::raster_into`]) into `out` with `rim` clear pixels round
+/// them — straight RGBA8 row by row, as the pass stores a tile — or None,
+/// with the last error and nothing written, for a stream the pass refuses
+/// ([`fault_in`]), a picture past what a length can count, or `out` that
+/// is not the rimmed picture's length. The CPU holds no letters: a GLYPH op
+/// is refused, as the pass refuses one with no atlas.
 ///
 /// 🗣️Only what a frame must show before its tile is up (Q3, `kernels/mod.rs`):
 /// a tile is the pass's.
-pub(crate) fn drawn_on_cpu(at: (i32, i32), width: u32, height: u32, ops: &[i32]) -> Option<Vec<u8>> {
+///
+/// 🔬DRAWN WHERE IT GOES UP: the caller's bytes are the ones its picture is
+/// made from (the app's `paintTimelineGridShapes`). ↩️Drawn into a picture
+/// of its own and copied — here into the caller's bytes, there into the
+/// app's heap, and there again into a buffer with the rim — the copies were
+/// two thirds of a stand-in's cost on a zoom step (F-658, Surface Pro 11,
+/// the user's OP, 12-09: 4.8% of the main isolate of 7.2%).
+pub(crate) fn drawn_on_cpu(
+    at: (i32, i32),
+    width: u32,
+    height: u32,
+    rim: u32,
+    ops: &[i32],
+    out: &mut [u8],
+) -> Option<()> {
     if let Some(fault) = fault_in(ops, false) {
         return fail(format!("the stream drawn on the CPU: {fault}"));
     }
@@ -398,12 +413,34 @@ pub(crate) fn drawn_on_cpu(at: (i32, i32), width: u32, height: u32, ops: &[i32])
     if width.checked_mul(height).and_then(|pixels| pixels.checked_mul(16)).is_none() {
         return fail(format!("a picture {width} × {height} on the CPU is past a length"));
     }
+    let rimmed = |side: u32| rim.checked_mul(2).and_then(|both| side.checked_add(both));
+    let length = rimmed(width)
+        .zip(rimmed(height))
+        .and_then(|(w, h)| (w as usize).checked_mul(h as usize)?.checked_mul(4));
+    let Some(length) = length else {
+        return fail(format!("a picture {width} × {height} with a rim of {rim} is past a length"));
+    };
+    if out.len() != length {
+        return fail(format!(
+            "a picture {width} × {height} with a rim of {rim} is {length} bytes, not {}",
+            out.len()
+        ));
+    }
+    let stride = (width + 2 * rim) as usize * 4;
+    let (rim_rows, rim_side) = (rim as usize * stride, rim as usize * 4);
+    out[..rim_rows].fill(0);
+    out[length - rim_rows..].fill(0);
+    for row in (0..height as usize).map(|y| rim_rows + y * stride) {
+        out[row..row + rim_side].fill(0);
+        out[row + stride - rim_side..row + stride].fill(0);
+    }
     let no_letters = cpu::Atlas {
         bytes: &[],
         width: 0,
         height: 0,
     };
-    Some(cpu::raster(at, width, height, 0, ops, no_letters))
+    cpu::raster_into(at, width, height, 0, ops, no_letters, &mut out[rim_rows + rim_side..], stride);
+    Some(())
 }
 
 /// Why a GRIP op's `words` cannot be drawn, if they cannot: a side past

@@ -124,19 +124,22 @@ pub unsafe extern "C" fn gpu_engine_grid_most_side(grid: *const GridPass) -> u32
 
 /// `count` words of `ops` drawn on the CPU, on the calling thread with no
 /// engine — the `width` × `height` pixels of the stream from (`x`, `y`),
-/// straight RGBA8 row by row, into `bytes` — for what a frame must show
-/// before its tile is up: the stand-in and the grips (`drawn_on_cpu`).
-/// False, with nothing written, for a stream the pass refuses, a letter,
-/// or `capacity` that is not the picture's; see the last error.
+/// straight RGBA8 row by row, into `bytes` with `rim` clear pixels round
+/// them — for what a frame must show before its tile is up: the stand-in
+/// and the grips (`drawn_on_cpu`). False, with nothing written, for a
+/// stream the pass refuses, a letter, or `capacity` that is not the rimmed
+/// picture's; see the last error.
 ///
 /// # Safety
 /// `ops` holds `count` words and `bytes` holds `capacity`.
 #[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn gpu_engine_grid_cpu_draw(
     x: i32,
     y: i32,
     width: u32,
     height: u32,
+    rim: u32,
     ops: *const i32,
     count: usize,
     bytes: *mut u8,
@@ -148,19 +151,13 @@ pub unsafe extern "C" fn gpu_engine_grid_cpu_draw(
         // SAFETY: see the function's contract.
         unsafe { std::slice::from_raw_parts(ops, count) }
     };
-    let Some(drawn) = drawn_on_cpu((x, y), width, height, ops) else {
-        return false;
+    let out = if capacity == 0 {
+        &mut [][..]
+    } else {
+        // SAFETY: see the function's contract.
+        unsafe { std::slice::from_raw_parts_mut(bytes, capacity) }
     };
-    if drawn.len() != capacity {
-        return fail(format!(
-            "a picture {width} × {height} is {} bytes, not {capacity}",
-            drawn.len()
-        ))
-        .unwrap_or(false);
-    }
-    // SAFETY: `bytes` holds `capacity`, which is the picture's length.
-    unsafe { std::ptr::copy_nonoverlapping(drawn.as_ptr(), bytes, capacity) };
-    true
+    drawn_on_cpu((x, y), width, height, rim, ops, out).is_some()
 }
 
 /// # Safety

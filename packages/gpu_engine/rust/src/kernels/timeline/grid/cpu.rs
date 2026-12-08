@@ -49,13 +49,36 @@ const W_ONE: u32 = 65535;
 /// covers none of — so the same bytes, without walking the whole stream at
 /// every pixel.
 pub(crate) fn raster(
-    (left, top): (i32, i32),
+    at: (i32, i32),
     width: u32,
     height: u32,
     background: u32,
     ops: &[i32],
     atlas: Atlas,
 ) -> Vec<u8> {
+    let mut bytes = vec![0; (width * height * 4) as usize];
+    raster_into(at, width, height, background, ops, atlas, &mut bytes, width as usize * 4);
+    bytes
+}
+
+/// [`raster`]'s pixels written into `out`, a row every `stride` bytes from
+/// its start — for a caller that holds the picture with room round it (the
+/// stand-in's clear rim, [`super::drawn_on_cpu`]), so it is drawn where it
+/// goes and not copied there. `out` holds the last row's pixels.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn raster_into(
+    (left, top): (i32, i32),
+    width: u32,
+    height: u32,
+    background: u32,
+    ops: &[i32],
+    atlas: Atlas,
+    out: &mut [u8],
+    stride: usize,
+) {
+    if width == 0 || height == 0 {
+        return;
+    }
     let (w, h) = (width as i32, height as i32);
     let (right, bottom) = (left.saturating_add(w), top.saturating_add(h));
     let mut plane = vec![unpack8(background); (width * height) as usize];
@@ -100,11 +123,12 @@ pub(crate) fn raster(
             }
         }
     }
-    let mut bytes = Vec::with_capacity(plane.len() * 4);
-    for pixel in plane {
-        bytes.extend_from_slice(&pack8(pixel).to_le_bytes());
+    for (y, row) in plane.chunks_exact(width as usize).enumerate() {
+        let line = &mut out[y * stride..y * stride + width as usize * 4];
+        for (bytes, pixel) in line.chunks_exact_mut(4).zip(row) {
+            bytes.copy_from_slice(&pack8(*pixel).to_le_bytes());
+        }
     }
-    bytes
 }
 
 /// [`raster`]'s tile at (0, 0) with every pixel walked through the whole

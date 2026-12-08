@@ -263,18 +263,26 @@ fn a_stream_the_pass_refuses_draws_nothing_and_says_why() {
 }
 
 /// The `size` pixels of `ops` from `at` drawn on the CPU through the ABI
-/// into `capacity` bytes of 7s: whether it drew, and the bytes.
-fn drawn_on_cpu_at(
+/// with `rim` clear pixels round them, into `capacity` bytes of 7s: whether
+/// it drew, and the bytes.
+fn drawn_on_cpu_rimmed(
     (x, y): (i32, i32),
     (width, height): (u32, u32),
+    rim: u32,
     ops: &[i32],
     capacity: usize,
 ) -> (bool, Vec<u8>) {
     let mut bytes = vec![7; capacity];
     // SAFETY: `ops` holds its length and `bytes` its capacity.
-    let ok =
-        unsafe { gpu_engine_grid_cpu_draw(x, y, width, height, ops.as_ptr(), ops.len(), bytes.as_mut_ptr(), capacity) };
+    let ok = unsafe {
+        gpu_engine_grid_cpu_draw(x, y, width, height, rim, ops.as_ptr(), ops.len(), bytes.as_mut_ptr(), capacity)
+    };
     (ok, bytes)
+}
+
+/// [`drawn_on_cpu_rimmed`] with no rim.
+fn drawn_on_cpu_at(at: (i32, i32), size: (u32, u32), ops: &[i32], capacity: usize) -> (bool, Vec<u8>) {
+    drawn_on_cpu_rimmed(at, size, 0, ops, capacity)
 }
 
 /// [`drawn_on_cpu_at`] from the stream's first pixel.
@@ -317,6 +325,41 @@ fn a_stream_drawn_on_the_cpu_through_the_abi_is_the_passs() {
             }
         }
     }
+}
+
+// The stand-in's rim (the app's `paintTimelineGridShapes`): drawn into the
+// caller's bytes with clear pixels round it, the picture is the one drawn
+// with none, each row where the rim puts it — and the rim is cleared over
+// whatever the bytes held.
+#[test]
+fn a_picture_drawn_with_a_rim_is_its_bare_one_inside_clear_pixels() {
+    let ops = [
+        &[5, 77, 140, 2900, 2100, 1536, 15, rgba(240, 236, 220, 255)][..],
+        &[7, -300, 900, 1800, 1300, 1536, 256, 2, rgba(0, 0, 0, 97)],
+    ]
+    .concat();
+    let (width, height) = (12, 9);
+    let (ok, bare) = drawn_on_cpu((width, height), &ops, (width * height * 4) as usize);
+    assert!(ok, "{}", last_error());
+    assert!(bare.chunks(4).any(|pixel| pixel[3] != 0), "premise: something is drawn");
+    for rim in [1, 3] {
+        let (rimmed_width, rimmed_height) = (width + 2 * rim, height + 2 * rim);
+        let capacity = (rimmed_width * rimmed_height * 4) as usize;
+        let (ok, rimmed) = drawn_on_cpu_rimmed((0, 0), (width, height), rim, &ops, capacity);
+        assert!(ok, "{}", last_error());
+        for y in 0..rimmed_height {
+            for x in 0..rimmed_width {
+                let inside = (rim..rim + width).contains(&x) && (rim..rim + height).contains(&y);
+                let bare_pixel = || at(&bare, width, x - rim, y - rim);
+                let want = if inside { bare_pixel() } else { [0; 4] };
+                assert_eq!(at(&rimmed, rimmed_width, x, y), want, "({x}, {y}) with a rim of {rim}");
+            }
+        }
+    }
+    let (ok, bytes) = drawn_on_cpu_rimmed((0, 0), (2, 2), 1, &[], 16);
+    assert!(!ok, "the bare picture's length is not the rimmed one's");
+    assert!(last_error().contains("with a rim of 1 is 64 bytes, not 16"), "{}", last_error());
+    assert_eq!(bytes, [7; 16]);
 }
 
 #[test]

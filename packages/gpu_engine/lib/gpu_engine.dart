@@ -6348,10 +6348,15 @@ final int gpuGridAtlasSide = rust.gridAtlasSide();
 
 /// A frame grid's [ops] drawn on the CPU, on this thread with no engine —
 /// the [width] × [height] pixels of the stream's from ([x], [y]), over
-/// clear, straight RGBA8 row by row: the bytes the grid's pass draws there
-/// (held to them over 600 random tiles,
-/// rust/src/kernels/timeline/grid/cpu_tests.rs). What a frame must show
-/// before its tile is up, the stand-in and the grips.
+/// clear, straight RGBA8 row by row, with [rim] clear pixels round them:
+/// the bytes the grid's pass draws there (held to them over 600 random
+/// tiles, rust/src/kernels/timeline/grid/cpu_tests.rs). What a frame must
+/// show before its tile is up, the stand-in and the grips.
+///
+/// [read] is handed the bytes as the engine drew them, and they are gone
+/// once it returns: what it makes of them is what this answers — a
+/// picture made from them where they lie (the app's
+/// `paintTimelineGridShapes`), or a copy.
 ///
 /// 🗣️Only that (card a-fast-vertical-timeline-scroll-paints-row-pictures-
 /// a-notch-behind-their-labels Q3, 유저 2026-11-26 「타일은 GPU 셰이더로
@@ -6360,14 +6365,16 @@ final int gpuGridAtlasSide = rust.gridAtlasSide();
 ///
 /// Throws [GpuRefused] for a stream the pass refuses — the writer's fault,
 /// which refuses one first — or a letter: the CPU holds no atlas.
-Uint8List gpuGridDrawnOnCpu(
+T gpuGridDrawnOnCpu<T>(
   Int32List ops, {
   int x = 0,
   int y = 0,
   required int width,
   required int height,
+  int rim = 0,
+  required T Function(Uint8List rgba) read,
 }) => using((arena) {
-  final count = width * height * 4;
+  final count = (width + 2 * rim) * (height + 2 * rim) * 4;
   final bytes = arena<Uint8>(_held(count));
   final words = arena<Int32>(_held(ops.length));
   words.asTypedList(ops.length).setAll(0, ops);
@@ -6376,6 +6383,7 @@ Uint8List gpuGridDrawnOnCpu(
     y,
     width,
     height,
+    rim,
     words,
     ops.length,
     bytes,
@@ -6384,7 +6392,7 @@ Uint8List gpuGridDrawnOnCpu(
   if (!drew) {
     throw GpuRefused(_lastError());
   }
-  return Uint8List.fromList(bytes.asTypedList(count));
+  return read(bytes.asTypedList(count));
 });
 
 /// WHERE A FRAME GRID'S LETTERS LIE on its batch's atlas: each word once,

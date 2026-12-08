@@ -63,11 +63,23 @@ final class PremultipliedRows implements PictureBytes {
 }
 
 /// Straight rgba rows held in a list, as the door reads them: a floating
-/// text's picture, and what a GPU fx plugin drew.
+/// text's picture, what a GPU fx plugin drew, and a grid's shapes drawn on
+/// the CPU.
 final class StraightRgbaRows implements PictureBytes {
-  StraightRgbaRows(this._straight, this.width, this.height);
+  StraightRgbaRows(this._straight, this.width, this.height) : _given = false;
+
+  /// Rows handed over for one read, no one else holding them: read
+  /// premultiplied, they are made premultiplied where they lie, not copied
+  /// first — as [PremultipliedRows.given] are made straight.
+  ///
+  /// 🔬A zoom step draws its rows' stand-ins on the CPU and makes a picture
+  /// of each: the copy before the premultiply was 1.5% of the main
+  /// isolate's step (F-658, Surface Pro 11, the user's OP, 12-09).
+  StraightRgbaRows.given(this._straight, this.width, this.height)
+    : _given = true;
 
   final Uint8List _straight;
+  final bool _given;
 
   @override
   final int width;
@@ -79,8 +91,13 @@ final class StraightRgbaRows implements PictureBytes {
   T readStraight<T>(T Function(Uint8List straight) use) => use(_straight);
 
   @override
-  T readPremultiplied<T>(T Function(Uint8List premultiplied) use) =>
-      use(premultipliedRgbaCopy(_straight));
+  T readPremultiplied<T>(T Function(Uint8List premultiplied) use) {
+    if (!_given) {
+      return use(premultipliedRgbaCopy(_straight));
+    }
+    premultiplyRgbaInPlace(_straight);
+    return use(_straight);
+  }
 }
 
 /// 🚨★★★THE ONE DOOR FROM BYTES TO A PICTURE — synchronous on every engine

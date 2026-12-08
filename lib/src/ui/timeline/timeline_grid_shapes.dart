@@ -223,24 +223,23 @@ final class _CpuPictures {
     }
   }
 
-  /// The raster's pixels of [asked], with its clear rim round them.
-  static ui.Image _pictureOf(_Asked asked) {
-    final (width, height) = (asked.width, asked.height);
-    final drawn = gpuGridDrawnOnCpu(
-      asked.ops,
-      x: asked.x,
-      y: asked.y,
-      width: width,
-      height: height,
-    );
-    final rimmedWidth = width + 2 * _rim;
-    final rimmed = Uint8List(rimmedWidth * (height + 2 * _rim) * 4);
-    for (var row = 0; row < height; row += 1) {
-      final at = ((row + _rim) * rimmedWidth + _rim) * 4;
-      rimmed.setRange(at, at + width * 4, drawn, row * width * 4);
-    }
-    return pictureOf(StraightRgbaRows(rimmed, rimmedWidth, height + 2 * _rim));
-  }
+  /// The raster's pixels of [asked], with its clear rim round them — made a
+  /// picture from the bytes the engine drew them in, rim and all.
+  static ui.Image _pictureOf(_Asked asked) => gpuGridDrawnOnCpu(
+    asked.ops,
+    x: asked.x,
+    y: asked.y,
+    width: asked.width,
+    height: asked.height,
+    rim: _rim,
+    read: (rimmed) => pictureOf(
+      StraightRgbaRows.given(
+        rimmed,
+        asked.width + 2 * _rim,
+        asked.height + 2 * _rim,
+      ),
+    ),
+  );
 
   /// The [count] kept longest unasked, let go of.
   void _letGoOf(int count) {
