@@ -705,8 +705,11 @@ class TimelineFrameCellsRow extends StatelessWidget {
         crossAxisExtent: crossAxisExtent,
         across: timelineBlockMarkerAcross(
           timelineRowWritingAcross(
-            crossAxisExtent,
-            blockPictures: pictures != null,
+            timelineBlockMarkerRowExtent(
+              crossAxisExtent,
+              big: pictures != null,
+            ),
+            blockPictures: false,
             devicePixelRatio: EffectiveDevicePixelRatio.of(context),
           ),
           wordExtent: timelineBlockNameFontSize(

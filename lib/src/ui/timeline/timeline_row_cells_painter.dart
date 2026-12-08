@@ -144,7 +144,8 @@ List<int> timelineRowCellEdges(Layer layer) {
 /// its blocks show their pictures ([panelStripBandOf]), on the device grid
 /// of [devicePixelRatio]. The cells' words ([TimelineRowCellsPainter
 /// .writingAcross]) and the markers hung over them
-/// ([timelineBlockMarkerAcross]) read this one band.
+/// ([timelineBlockMarkerAcross]) read this one band — the markers the
+/// band of the row at its own height ([timelineBlockMarkerRowExtent]).
 ({double from, double to}) timelineRowWritingAcross(
   double crossAxisExtent, {
   required bool blockPictures,

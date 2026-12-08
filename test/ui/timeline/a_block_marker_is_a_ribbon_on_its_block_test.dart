@@ -138,12 +138,13 @@ void main() {
       expect(last.clips, [
         paper.shift(offsetAlong(axis, along: -3 * cell, across: -across.from)),
       ]);
-      // The ruler's ribbon over the band: half a pixel in from each end, a
-      // pixel in from its near edge.
+      // The ruler's ribbon over the band: half a pixel in from each end, and
+      // flush with its block's edge — 🗣️I-186 (유저 2026-12-08): 「블록마커
+      // 위에 블록의 빈공간 보이는데, 그런거 없이 딱 붙여서 빈공간없게」.
       final ribbon = rectAlong(
         axis,
         along: (from: 0.5, to: cell - 0.5),
-        across: (from: 1, to: across.to - across.from),
+        across: (from: 0, to: across.to - across.from),
       );
       expect(head.paths.single.getBounds(), ribbon);
       expect(
@@ -171,8 +172,13 @@ void main() {
 
       // The head's cell is 16..24 along; the block's corner circle stands 4
       // in from its start and from the paper's near edge (0); the ribbon
-      // hangs 1..7.5 across, its notch cut up to 5.25 at its middle.
+      // hangs 0..7.5 across, its notch cut up to 5.25 at its middle.
       expect(alphaAt(20, 3), greaterThan(0), reason: '⛔전제: painted');
+      expect(
+        alphaAt(22, 0.4),
+        greaterThan(0),
+        reason: 'flush with the edge of its block — no paper above it',
+      );
       expect(alphaAt(44, 3), greaterThan(0), reason: '⛔전제: the last');
       expect(
         alphaAt(16.6, 1.2),

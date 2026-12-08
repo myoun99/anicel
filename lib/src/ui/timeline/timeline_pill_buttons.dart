@@ -403,6 +403,7 @@ class TimelinePillButtons {
         label: editorActionLabel(EditorActionIds.frameBlockMarker),
         shortcuts: const [EditorActionIds.frameBlockMarker],
         icon: Icons.bookmark,
+        ink: rulerMarkerRibbon(picked),
         enabled: panel.canToggleMarker,
         onSelected: panel.toggleMarker,
         submenuBuilder: () => [
@@ -420,7 +421,6 @@ class TimelinePillButtons {
             ),
         ],
       ),
-      ink: rulerMarkerRibbon(picked),
     );
   }
 

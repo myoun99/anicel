@@ -275,7 +275,16 @@ const double _ribbonEndInset = 0.5;
 /// What paints the ribbon and what writes over it read this one outline
 /// ([RulerMarkerRibbonPainter], the ruler's writing layer), so the strip's
 /// writing shown on a ribbon ends exactly where the ribbon does.
-Path rulerMarkerOutline(Axis axis, Rect box) {
+///
+/// [hangsFrom] is how far below the box's top edge the ribbon starts: on a
+/// ruler, clear of the ruler's own top line. A block's marker hangs from
+/// its block's very edge (0 — 🗣️I-186, 유저 2026-12-08: 「블록마커 위에
+/// 블록의 빈공간 보이는데, 그런거 없이 딱 붙여서 빈공간없게」).
+Path rulerMarkerOutline(
+  Axis axis,
+  Rect box, {
+  double hangsFrom = _ribbonInset,
+}) {
   final along = extentAlong(axis, box.size);
   final across = extentAcross(axis, box.size);
   Offset at(double along, double across) =>
@@ -283,8 +292,8 @@ Path rulerMarkerOutline(Axis axis, Rect box) {
   const from = _ribbonEndInset;
   final to = along - _ribbonEndInset;
   return Path()..addPolygon([
-    at(from, _ribbonInset),
-    at(to, _ribbonInset),
+    at(from, hangsFrom),
+    at(to, hangsFrom),
     at(to, across),
     at(along / 2, across * (1 - rulerMarkerNotchShare)),
     at(from, across),

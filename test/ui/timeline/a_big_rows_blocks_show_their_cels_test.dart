@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/block_marker.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -22,6 +23,10 @@ import 'package:anicel/src/ui/timeline/block_hover_region.dart';
 import 'package:anicel/src/ui/timeline/row_picture.dart';
 import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
     show timelineRowPaperExtent;
+import 'package:anicel/src/ui/timeline/timeline_block_markers.dart'
+    show BlockMarkerRibbonPainter;
+import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart'
+    show timelineBigRowRows;
 import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
     show storyboardCutBlockBackgroundColor;
 import 'package:anicel/src/ui/timeline/timeline_frame_cells_row.dart';
@@ -663,21 +668,23 @@ void main() {
       required ValueChanged<int> onSelectFrame,
       Axis axis = Axis.horizontal,
       TimelineCommaDragCallbacks? commaDrag,
+      Layer? shows,
+      double across = row,
     }) => MaterialApp(
       home: Scaffold(
         body: Align(
           alignment: Alignment.topLeft,
           child: SizedBox.fromSize(
-            size: sizeAlong(axis, along: 16 * cell, across: row),
+            size: sizeAlong(axis, along: 16 * cell, across: across),
             child: TimelineFrameCellsRow(
               axis: axis,
-              layer: layer,
+              layer: shows ?? layer,
               drawnFrameCount: 16,
               geometry: testFrameGeometry(
                 frameCellExtent: cell,
                 frameEndIndexExclusive: 16,
               ),
-              crossAxisExtent: row,
+              crossAxisExtent: across,
               exposureStateForLayer: exposureOf,
               onSelectLayer: (_) {},
               onSelectFrame: onSelectFrame,
@@ -845,6 +852,56 @@ void main() {
       await tester.tapAt(rowRect.topLeft + const Offset(cell * 1.5, row / 2));
       await tester.pumpAndSettle();
       expect(picked, [1]);
+    });
+
+    // 🗣️I-186 (유저 2026-12-08, on the latest code): 「레이어 펼쳐서
+    // 썸네일모드시 마커 작아지는데 마커 크기는 유지」.
+    testWidgets('🚨a marker on a big row is as big as on the row at its own '
+        'height (I-186)', (tester) async {
+      final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
+      addTearDown(f1.dispose);
+      final marked = layer.copyWith(
+        timeline: {
+          ...layer.timeline,
+          0: const TimelineExposure.drawing(
+            FrameId('f1'),
+            length: 3,
+            markers: {0: BlockMarker()},
+          ),
+        },
+      );
+      ({double from, double to}) ribbonAcross() =>
+          (tester
+                      .widget<CustomPaint>(
+                        find.byWidgetPredicate(
+                          (widget) =>
+                              widget is CustomPaint &&
+                              widget.painter is BlockMarkerRibbonPainter,
+                        ),
+                      )
+                      .painter!
+                  as BlockMarkerRibbonPainter)
+              .across;
+      await tester.pumpWidget(
+        host(
+          pictures: null,
+          onSelectFrame: (_) {},
+          shows: marked,
+          across: row / timelineBigRowRows,
+        ),
+      );
+      final ownHeight = ribbonAcross();
+      expect(ownHeight.to, greaterThan(4), reason: '⛔premise: a marker');
+
+      await tester.pumpWidget(
+        host(
+          pictures: cels(f1).pictures,
+          onSelectFrame: (_) {},
+          shows: marked,
+        ),
+      );
+
+      expect(ribbonAcross(), ownHeight);
     });
   });
 }

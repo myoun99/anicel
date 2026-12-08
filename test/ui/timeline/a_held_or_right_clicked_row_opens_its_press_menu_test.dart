@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/app_frame_count_settings.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
@@ -12,6 +13,8 @@ import 'package:anicel/src/services/cel_pixel_overwrite.dart'
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/theme/ruler_marker_palette.dart'
+    show rulerMarkerRibbon;
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
@@ -385,6 +388,37 @@ void main() {
     };
     expect(blocks(session), blocks(twin));
     expect(blocks(session), isNot(blocks(session..undo())), reason: 'moved');
+  });
+
+  // 🗣️I-186 (유저 2026-12-08, on the latest code): 「블록 우클릭시 있는
+  // 블록마커버튼의 아이콘 색이 없는데 이건 어쩔수없는 한계인지? 프레임알약의
+  // 마커랑 통일한거맞나? 정해진 색 보이도록」.
+  testWidgets('🎯the marker row of the frame\'s menu wears the colour its '
+      'caret picked, as the pill\'s button does', (tester) async {
+    final session = await pumpTwoRows(tester);
+    final row = session.activeLayerId!.value;
+    session.selectFrameIndex(2);
+    session.createDrawingAtCurrentFrame();
+    await tester.pumpAndSettle();
+    final picked = AppFrameCountSettings.settings.value.blockMarkerColor;
+
+    await _rightClick(tester, timelineCellCenter(tester, row, 2));
+    final marker = _menuRows(tester).singleWhere(
+      (item) => item.keyValue == 'block-marker-button',
+    );
+    expect(marker.enabled, isTrue, reason: '⛔premise: a written cell');
+
+    expect(
+      tester
+          .widget<Icon>(
+            find.descendant(
+              of: _menuRow('block-marker-button'),
+              matching: find.byIcon(Icons.bookmark),
+            ),
+          )
+          .color,
+      rulerMarkerRibbon(picked),
+    );
   });
 
   /// A row whose cel at 0 holds a drawing, under the editing stack the

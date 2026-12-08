@@ -14,6 +14,7 @@ import 'timeline_beat_lines.dart' show timelineBlockPaperShape;
 import 'timeline_cut_end_handle.dart' show WholeFramesGrip;
 import 'timeline_frame_geometry.dart';
 import 'timeline_frame_span_layout.dart';
+import 'timeline_grid_metrics.dart' show timelineBigRowRows;
 
 /// Where a block MARKER stands across its row (I-186): hung from the top of
 /// the row's [writing] band down to a word of [wordExtent] centred in it —
@@ -29,6 +30,19 @@ import 'timeline_frame_span_layout.dart';
   ({double from, double to}) writing, {
   required double wordExtent,
 }) => (from: writing.from, to: (writing.from + writing.to - wordExtent) / 2);
+
+/// The row a block marker is sized by: a big row's ONE row of
+/// [timelineBigRowRows] (I-187), so a marker is the size it is on the row
+/// at its own height however tall the row stands.
+///
+/// 🗣️I-186 (유저 2026-12-08, on the latest code): 「레이어 펼쳐서
+/// 썸네일모드시 마커 작아지는데 마커 크기는 유지」. ↩️A big row's marker hung
+/// over the band its blocks write their names in above their pictures —
+/// 13px — and shrank to a sliver.
+double timelineBlockMarkerRowExtent(
+  double crossAxisExtent, {
+  required bool big,
+}) => big ? crossAxisExtent / timelineBigRowRows : crossAxisExtent;
 
 /// The markers [layer]'s blocks hold on the frames [geometry] lays now
 /// (I-186) — its exposures', or the transition row's spans'
@@ -237,7 +251,7 @@ class BlockMarkerRibbonPainter extends CustomPainter with RepaintOnProps {
       ..save()
       ..clipRRect(paper)
       ..drawPath(
-        rulerMarkerOutline(axis, Offset.zero & size),
+        rulerMarkerOutline(axis, Offset.zero & size, hangsFrom: 0),
         Paint()..color = color,
       )
       ..restore();

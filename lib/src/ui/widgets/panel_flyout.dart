@@ -241,6 +241,7 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
     this.icon,
     this.iconFlipY = false,
     this.glyph,
+    this.ink,
     this.swatch,
     this.checked,
     this.selected = false,
@@ -314,6 +315,18 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
   /// pouring left (F-645, `FillGlyphIcon`) — inked as [icon] is: the row's
   /// [IconTheme] carries [_inkFor]'s ink and the glyph's size.
   final Widget? glyph;
+
+  /// The colour of [icon] or [glyph] where it is the row's own — the block
+  /// marker's, the colour its caret picked (I-186) — on the pill that draws
+  /// the row as its button and in a menu that lists it alike. A dark row
+  /// greys it as its peers ([_inkFor]).
+  ///
+  /// 🗣️I-186 (유저 2026-12-08, on the latest code): 「블록 우클릭시 있는
+  /// 블록마커버튼의 아이콘 색이 없는데 이건 어쩔수없는 한계인지? 프레임알약의
+  /// 마커랑 통일한거맞나? 정해진 색 보이도록」 — ↩️the colour rode beside the
+  /// row, on the pill's button alone, and a press menu listing the same row
+  /// drew the glyph as its peers.
+  final Color? ink;
 
   /// A filled circle in the leading slot, in ITS OWN colour — for rows whose
   /// subject IS a colour (the layer mark picker).
@@ -1781,18 +1794,23 @@ List<Widget> _leadingMark(PanelFlyoutItem entry) => [
     const SizedBox(width: 8),
   ] else if (entry.glyph case final glyph?) ...[
     IconTheme.merge(
-      data: IconThemeData(size: 16, color: _inkFor(entry)),
+      data: IconThemeData(size: 16, color: _glyphInkFor(entry)),
       child: glyph,
     ),
     const SizedBox(width: 8),
   ] else if (entry.icon != null) ...[
     Transform.flip(
       flipY: entry.iconFlipY,
-      child: Icon(entry.icon, size: 16, color: _inkFor(entry)),
+      child: Icon(entry.icon, size: 16, color: _glyphInkFor(entry)),
     ),
     const SizedBox(width: 8),
   ],
 ];
+
+/// The ink of [entry]'s glyph: its own colour while it is live
+/// ([PanelFlyoutItem.ink]), else the row's.
+Color _glyphInkFor(PanelFlyoutItem entry) =>
+    entry.enabled ? entry.ink ?? _inkFor(entry) : _inkFor(entry);
 
 /// One row's ink. Disabled dims, destructive reddens, CURRENT accents —
 /// and that is the whole way a flyout says "this one", because selection
