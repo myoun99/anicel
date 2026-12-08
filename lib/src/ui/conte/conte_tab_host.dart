@@ -785,7 +785,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
         _session.camera.cameraViewForCut(
           cut,
           frameIndex,
-          _session.camera.panelLanding,
+          _session.camera.shotLanding,
         ),
     conteCelOf: _session.autoFrame.conteCelFor,
     refusalOf: _refusalFor,

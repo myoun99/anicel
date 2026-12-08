@@ -4,10 +4,14 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/camera_pose.dart';
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_camera.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/export_format_selection.dart';
 import 'package:anicel/src/models/export_spec.dart';
@@ -68,8 +72,9 @@ void main() {
     videoCodec: ExportVideoCodec.gif,
   );
 
-  /// One cut of one drawing, its camera the canvas — on [paper].
-  EditorSessionManager sessionOn(ProjectBackground paper) {
+  /// One cut of one drawing, its camera the canvas — on [paper], and
+  /// standing as [pose] says where named.
+  EditorSessionManager sessionOn(ProjectBackground paper, {CameraPose? pose}) {
     final session = EditorSessionManager(
       initialProject: Project(
         id: const ProjectId('p'),
@@ -87,6 +92,7 @@ void main() {
                 name: 'c',
                 duration: 4,
                 canvasSize: size,
+                camera: pose == null ? null : CutCamera(keyframes: {0: pose}),
                 layers: [
                   Layer(
                     id: rowId,
@@ -144,6 +150,7 @@ void main() {
       session: session,
       format: format,
       layerFx: ExportLayerFx.on,
+      cameraLook: cameraLookUnsaid,
       alphaVideo: format.wantsAlpha,
     );
     addTearDown(renderer.dispose);
@@ -364,10 +371,15 @@ void main() {
       EditorSessionManager session, {
       required ExportFormatSelection format,
       required ExportSizeMode sizeMode,
+      PictureLanding cameraLook = cameraLookUnsaid,
     }) async {
       AppExport.settings.value = AppExportSettings(
         lastSpecs: ExportTabSpecs(
-          sequence: SequenceExportSpec(format: format, sizeMode: sizeMode),
+          sequence: SequenceExportSpec(
+            format: format,
+            sizeMode: sizeMode,
+            cameraLook: cameraLook,
+          ),
         ),
       );
       await tester.binding.setSurfaceSize(const Size(1280, 720));
@@ -469,6 +481,53 @@ void main() {
         await previewPixel(tester, 6 * eighth, 4 * eighth),
         (0, 0, 0, 0),
       );
+    });
+
+    // 🗣️F-652-Q3 (유저 2026-12-05): 「따로로 하자. 둘다 기본값은
+    // 프로방식으로」. Each look on its own is the file's
+    // (`what_a_tab_writes_lands_as_its_camera_quality_says_test.dart`).
+    testWidgets('🎯the Sequence tab\'s 카메라 품질 picked anew draws its '
+        'film anew in it: 최고 blends the ink into the paper where the camera '
+        'magnifies, 초안 lays it on the pixels', (tester) async {
+      final session = sessionOn(
+        const ProjectBackground.color(cream),
+        pose: CameraPose(
+          center: CanvasPoint(x: tileSide / 2, y: tileSide / 2),
+          zoom: 2,
+        ),
+      );
+      inkLeftHalf(session);
+      await pumpWindow(
+        tester,
+        session,
+        format: mp4,
+        sizeMode: ExportSizeMode.camera,
+      );
+      Future<Iterable<(int, int, int, int)>> between() async {
+        final image = tester.exportPreviewImage!;
+        final rgba = (await tester.runAsync(
+          () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
+        ))!.buffer.asUint8List();
+        final across = [
+          for (var x = 0; x < image.width; x += 1)
+            pixelOf(rgba, x, image.height ~/ 2, image.width),
+        ];
+        expect(across.first, ink, reason: 'LIVENESS: the ink on the left');
+        expect(across.last, creamPixel, reason: 'LIVENESS: the paper');
+        return across.where((pixel) => pixel != ink && pixel != creamPixel);
+      }
+
+      expect(await between(), isNotEmpty, reason: '최고, nobody touched it');
+      final draft = find.byKey(
+        const ValueKey<String>('export-sequence-camera-look-fitted'),
+      );
+      await tester.ensureVisible(draft);
+      await tester.pump();
+      await tester.tap(draft);
+      await tester.pump();
+      await tester.settleExportPreview();
+      expect(await between(), isEmpty, reason: '초안');
+      await tester.untilTheExportPreviewLands();
     });
 
     testWidgets('an opaque film\'s preview stands on the white its file '

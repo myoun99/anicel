@@ -110,14 +110,16 @@ class CameraLookRow extends StatelessWidget {
           label: AppText.strings.cameraLookLabel,
           value: look.landing,
           values: PictureLanding.values,
-          labelOf: _labelOf,
+          labelOf: labelOf,
           onPicked: (landing) => session.appSettings.setCameraLookSettings(
             look.copyWith(landing: landing),
           ),
         ),
       );
 
-  static String _labelOf(PictureLanding landing) => switch (landing) {
+  /// [landing]'s words — this row's, and every export tab's
+  /// 「카메라 품질」 (F-652-Q3).
+  static String labelOf(PictureLanding landing) => switch (landing) {
     PictureLanding.fitted => AppText.strings.cameraLookFitted,
     PictureLanding.smooth => AppText.strings.cameraLookSmooth,
   };

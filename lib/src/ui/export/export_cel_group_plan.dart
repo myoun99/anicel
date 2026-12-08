@@ -1,6 +1,7 @@
 import 'package:collection/collection.dart'
     show IterableExtension, compareAsciiLowerCaseNatural;
 
+import '../../core/display_filter.dart' show PictureLanding;
 import '../../models/attached_layer_resolve.dart';
 import '../../models/camera_instruction.dart';
 import '../../models/cut.dart';
@@ -251,12 +252,14 @@ class ExportCelSheet extends ExportListSheet {
 /// picture back for the second (유저 2026-09-09: 「LO로 고르고 나니까
 /// 미리보기화면이 갱신안되서 여전히 작감수정그림있던데」). The members and
 /// the frame each contributes ARE the picture, so they are the key — with
-/// the size, the background and the FX the renderer reads.
+/// the size, the background, the FX and the camera's look the renderer
+/// reads.
 String celGroupPreviewKey(
   ExportCelGroupTask task, {
   required String sizeMode,
   required int backgroundKey,
   required ExportLayerFx layerFx,
+  required PictureLanding cameraLook,
 }) {
   final members = [
     for (var i = 0; i < task.members.length; i += 1)
@@ -271,7 +274,7 @@ String celGroupPreviewKey(
   final guides = task.guidesLaid ? task.listedCut.id.value : '-';
   return 'celgroup:${task.cut.id.value}:${task.baseLayer.id.value}:'
       '${task.baseFrame.id.value}:$members:$overlays:$camera:$guides:'
-      '$sizeMode:$backgroundKey:${layerFx.jsonValue}';
+      '$sizeMode:$backgroundKey:${layerFx.jsonValue}:${cameraLook.name}';
 }
 
 class ExportCelGroupPlan {

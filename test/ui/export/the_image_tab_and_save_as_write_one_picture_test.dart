@@ -110,6 +110,7 @@ void main() {
           session: session,
           format: format,
           layerFx: ExportLayerFx.on,
+          cameraLook: cameraLookUnsaid,
           alphaVideo: alphaVideo,
         ).ground;
 

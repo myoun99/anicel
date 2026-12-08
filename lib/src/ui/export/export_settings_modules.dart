@@ -202,6 +202,7 @@ enum ExportCaption {
   paper,
   size,
   layerFx,
+  cameraLook,
   target,
   folders,
   projectFolderName,
@@ -224,6 +225,7 @@ enum ExportCaption {
     paper => strings.exPaperLabel,
     size => strings.exSize,
     layerFx => strings.exApplyLayerFx,
+    cameraLook => strings.cameraLookLabel,
     target => strings.exTarget,
     folders => strings.exFolders,
     projectFolderName => strings.exProject,
@@ -256,6 +258,21 @@ class ExportModuleRow extends StatelessWidget {
   }) : child = strip,
        _strip = true;
 
+  /// A row whose control is buttons that list values ([PanelFlyoutButton])
+  /// — whole, as [ExportModuleRow.strip]'s pills are: beside the caption
+  /// where they fit there, under it where they do not (F-486).
+  ///
+  /// ↩️They stood beside the caption whatever room was left, and the
+  /// format's two buttons ran past the column's edge once its widest name
+  /// was 「Camera quality」 (F-652-Q3): the column is as wide as its widest
+  /// name (F-486-Q1).
+  const ExportModuleRow.buttons({
+    super.key,
+    required this.caption,
+    required this.child,
+    this.help,
+  }) : _strip = true;
+
   final ExportCaption caption;
   final Widget child;
 
@@ -266,8 +283,8 @@ class ExportModuleRow extends StatelessWidget {
   /// 툴팁으로 무슨내용인지 이름지정 호버하면 뜨게하도록. 폴더도 마찬가지」.
   final String? help;
 
-  /// Whether [child] is a strip that goes under the caption when it does
-  /// not fit beside it ([ExportModuleRow.strip]).
+  /// Whether [child] goes under the caption when it does not fit beside
+  /// it ([ExportModuleRow.strip], [ExportModuleRow.buttons]).
   final bool _strip;
 
   /// The column of row names: as wide as the widest name the column can
@@ -511,20 +528,17 @@ class ExportFormatModule extends StatelessWidget {
   /// The format button stands whichever kind is chosen: what it lists is
   /// what changes. A tab that writes one kind only — the Cels tab's movie
   /// (I-151) — has no kind to choose.
-  Widget _formatRow() => ExportModuleRow(
+  Widget _formatRow() => ExportModuleRow.buttons(
     caption: ExportCaption.format,
-    child: Align(
-      alignment: Alignment.centerLeft,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (capabilities.hasVideo && capabilities.stills.isNotEmpty) ...[
-            _kindButton(),
-            const SizedBox(width: 4),
-          ],
-          if (selection.isVideo) _containerButton() else _stillButton(),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (capabilities.hasVideo && capabilities.stills.isNotEmpty) ...[
+          _kindButton(),
+          const SizedBox(width: 4),
         ],
-      ),
+        if (selection.isVideo) _containerButton() else _stillButton(),
+      ],
     ),
   );
 
@@ -672,10 +686,7 @@ class ExportFormatModule extends StatelessWidget {
   /// A row whose control is one value picked from a list — the codec, and
   /// a GIF's palette and dither.
   Widget _flyoutRow(ExportCaption caption, PanelFlyoutButton button) =>
-      ExportModuleRow(
-        caption: caption,
-        child: Align(alignment: Alignment.centerLeft, child: button),
-      );
+      ExportModuleRow.buttons(caption: caption, child: button);
 
   void _changeGif(ExportGifSettings gif) =>
       _change(selection.copyWith(gif: gif));
@@ -998,16 +1009,13 @@ class ExportPaperFormatModule extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ExportModuleRow(
+        ExportModuleRow.buttons(
           caption: caption,
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: PanelFlyoutButton(
-              key: ValueKey<String>('$keyPrefix-file'),
-              label: _shown,
-              enabled: changed != null,
-              entriesBuilder: _entries,
-            ),
+          child: PanelFlyoutButton(
+            key: ValueKey<String>('$keyPrefix-file'),
+            label: _shown,
+            enabled: changed != null,
+            entriesBuilder: _entries,
           ),
         ),
         if (pictured && image.stillFormat == ExportStillFormat.jpg)

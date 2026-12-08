@@ -113,30 +113,17 @@ class Camera {
   PictureLanding get shotLanding =>
       AppCameraLookSettings.settings.value.landing;
 
-  /// How a frame of a film or a still this camera shoots lands
-  /// ([CameraView.landing]).
-  ///
-  /// 🗣️F-652-Q3 (유저 2026-12-05): 「따로로 하자. 둘다 기본값은
-  /// 프로방식으로」 — not [shotLanding]: each export tab that shoots through
-  /// the camera says it in a row of its own, kept with the tab and its
-  /// presets. ⏳Till those rows are in, a film lands as every picture did
-  /// before F-652, on the pixel grid — as a panel does ([panelLanding]),
-  /// so a panel's picture stays the picture of the sequence (유저 11-08).
-  PictureLanding get filmLanding => PictureLanding.fitted;
-
-  /// How a panel's picture lands — a storyboard block's, a conte cell's,
-  /// its print and its live one alike, one picture (F-533-Q8).
-  ///
-  /// ⏳F-652-Q3 (유저 2026-12-05: 「따로로 하자」): a panel on screen is to
-  /// land as the screen's row says ([shotLanding]), a conte PDF's as the
-  /// conte tab's row. Till then a panel lands as every picture did before
-  /// F-652, on the pixel grid.
-  PictureLanding get panelLanding => PictureLanding.fitted;
-
   /// The camera [cut]'s frame [frameIndex] is rendered through — the render
   /// route's pose ([cameraPoseForCut]) and the project's frame —, landing
-  /// as the door that asks says: [filmLanding] for the export's,
-  /// [panelLanding] for a panel.
+  /// as the door that asks says.
+  ///
+  /// 🗣️F-652-Q3 (유저 2026-12-05): 「따로로 하자. 둘다 기본값은
+  /// 프로방식으로」 — what is on the screen lands as the screen's row says
+  /// ([shotLanding]): a run seen through the camera view, and a panel — a
+  /// storyboard block's, a conte cell's, its print and its live one alike.
+  /// What an export tab writes lands as that tab's 「카메라 품질」 says
+  /// (`SequenceExportSpec.cameraLook` and its kin), kept with the tab and
+  /// its presets: a film, a still, a cel, a conte PDF's cell.
   CameraView cameraViewForCut(
     Cut cut,
     int frameIndex,

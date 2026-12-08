@@ -195,6 +195,8 @@ List<SheetPictureOverInk> contePicturesOverInk(
 
 /// [page]'s pictures as the paper's ink yields to them, read off
 /// [session]'s project and camera — the panel's call, and the exports'.
+/// Where ink yields is the view's outline alone ([conteCanvasToPaper]),
+/// however its picture lands: the screen's landing is as good as any.
 List<SheetPictureOverInk> contePicturesOverInkIn(
   EditorSessionManager session,
   ContePageLayout page,
@@ -206,7 +208,7 @@ List<SheetPictureOverInk> contePicturesOverInkIn(
       session.camera.cameraViewForCut(
         cut,
         frameIndex,
-        session.camera.panelLanding,
+        session.camera.shotLanding,
       ),
 );
 

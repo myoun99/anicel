@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
 
+import '../core/display_filter.dart' show PictureLanding;
 import '../models/brush_frame_key.dart';
 import '../models/cut.dart';
 import '../models/pasteboard_bounds.dart';
@@ -52,9 +53,21 @@ import 'frame_shots.dart';
 /// came up — and showed the pasteboard inside the camera's frame, which a
 /// film cuts.
 class PanelPictures {
-  PanelPictures({required this.session, this.giveWay});
+  PanelPictures({
+    required this.session,
+    PictureLanding Function()? landing,
+    this.giveWay,
+  }) : landing = landing ?? (() => session.camera.shotLanding);
 
   final EditorSessionManager session;
+
+  /// How what these pictures shoot through the camera lands
+  /// ([CameraView.landing]) — the screen's row for the panels on screen
+  /// (`Camera.shotLanding`), unless a writer says otherwise: the conte
+  /// tab's 「카메라 품질」 for a conte PDF's cells (🗣️F-652-Q3, 유저
+  /// 2026-12-05: 「따로로 하자」). Asked at every picture: what is on screen
+  /// follows the row as it changes.
+  final PictureLanding Function() landing;
 
   /// The hand a picture on screen stands behind
   /// ([PlaybackPrerenderScheduler.untilHandUp]) — asked again at every step
@@ -110,7 +123,7 @@ class PanelPictures {
     required int width,
     ui.Rect? region,
   }) async {
-    final view = panelView(session, cut, frameIndex, region);
+    final view = panelView(session, cut, frameIndex, region, landing());
     return _madeAtRest(
       read: () => session.movieCels.hydrate(cut, frameIndex),
       shoot: () => frameOnTheEngine(
@@ -210,18 +223,15 @@ class PanelPictures {
 
 /// What a panel of [cut] at [frameIndex] shows ([pictureView]): its camera
 /// at the frame, or the canvas [region] a conte cell's moving camera
-/// sweeps.
+/// sweeps — landing as [landing] says ([PanelPictures.landing]).
 CameraView panelView(
   EditorSessionManager session,
   Cut cut,
   int frameIndex,
   ui.Rect? region,
+  PictureLanding landing,
 ) => pictureView(
-  session.camera.cameraViewForCut(
-    cut,
-    frameIndex,
-    session.camera.panelLanding,
-  ),
+  session.camera.cameraViewForCut(cut, frameIndex, landing),
   region,
 );
 

@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
+import 'package:anicel/src/models/app_camera_look_settings.dart';
 import 'package:anicel/src/models/brush_frame_cache_invalidation.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/camera_pose.dart';
@@ -619,6 +621,64 @@ void main() {
       (off, off),
       reason: 'the paper taken off, its colour kept',
     );
+  });
+
+  // 🗣️F-652-Q3 (유저 2026-12-05): 「따로로 하자」 — a panel on screen lands
+  // as the screen's row says. ↩️Nothing said which look a panel had been
+  // drawn in: a look changed left every panel in the old one.
+  testWidgets('🎯a panel drawn in another camera look is drawn again, every '
+      'painter showing one told; a cel\'s picture, shot through no camera, '
+      'is not', (tester) async {
+    final look = ValueNotifier(const AppCameraLookSettings());
+    addTearDown(look.dispose);
+    var panels = 0;
+    var cels = 0;
+    final store = StoryboardCutThumbnailStore(
+      originalSize: _original,
+      render: (_, _, _, _) {
+        panels += 1;
+        return tinyImage();
+      },
+      renderCel: (_, _, _, _) {
+        cels += 1;
+        return tinyImage();
+      },
+      look: look,
+    );
+    addTearDown(store.dispose);
+    const cel = BrushFrameKey(
+      projectId: ProjectId('p'),
+      trackId: TrackId('t'),
+      cutId: CutId('cut'),
+      layerId: LayerId('layer'),
+      frameId: FrameId('f1'),
+    );
+    void paint() {
+      store.thumbnailFor(cut(), 0, shownHeight: 72);
+      store.celPictureFor(cut(), cel, 0, shownHeight: 48);
+    }
+
+    await shownUntilIdle(tester, store, paint);
+    final best = store.thumbnails.madeOf(cut());
+    expect((panels, cels), (1, 1));
+    var heard = 0;
+    final painter = store.noticesFor([cut().id]);
+    void hear() => heard += 1;
+    painter.addListener(hear);
+    addTearDown(() => painter.removeListener(hear));
+
+    look.value = const AppCameraLookSettings(landing: PictureLanding.fitted);
+    expect(heard, 1, reason: 'the painter showing the cut paints again');
+    expect(
+      store.thumbnails.madeOf(cut()),
+      isNot(best),
+      reason: 'what a surface compares to paint them again',
+    );
+    await shownUntilIdle(tester, store, paint);
+    expect((panels, cels), (2, 1));
+
+    await shownUntilIdle(tester, store, paint);
+    expect((panels, cels), (2, 1), reason: 'the same look');
   });
 
   testWidgets('a FAILED render is remembered (no hot re-kick loop) and a '

@@ -12,6 +12,7 @@ import '../../helpers/device_viewport.dart';
 import '../../helpers/fixed_thumbnails.dart';
 import '../../helpers/settle_async.dart';
 import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
+import 'package:anicel/src/models/app_camera_look_settings.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -731,6 +732,31 @@ void main() {
     expect(keys.single.values, [0, 0xFF40C060, 10, 100]);
   });
 
+  // 🗣️F-652-Q3 (유저 2026-12-05): 「따로로 하자」 — the live picture lands
+  // as its print does: as the screen's row says, and again when it changes.
+  testWidgets('the live picture lands as the screen\'s camera look says, '
+      'and anew when the look changes', (tester) async {
+    addTearDown(
+      () => AppCameraLookSettings.settings.value =
+          const AppCameraLookSettings(),
+    );
+    final session = EditorSessionManager(initialProject: project());
+    addTearDown(session.dispose);
+    await pumpTheTab(tester, session);
+    PictureLanding lands() => tester
+        .widget<FramePictureView>(
+          find.byKey(const ValueKey<String>('conte-picture-live-picture-39-0')),
+        )
+        .landing;
+    expect(lands(), PictureLanding.smooth);
+
+    AppCameraLookSettings.settings.value = const AppCameraLookSettings(
+      landing: PictureLanding.fitted,
+    );
+    await tester.pump();
+    expect(lands(), PictureLanding.fitted);
+  });
+
   // 🚨The shown is the result: while the brush is on, the picture on screen
   // is what the page prints for it — the camera's frame on the print's
   // ground, the layers cropped at the canvas, the camera's work over it —
@@ -1151,6 +1177,15 @@ void main() {
         'draw them (유저 2026-10-01: 「허용 on하면 칸 잉크는 선명해지고 '
         '살짝오른쪽이동, 픽쳐칸 그림은 왼쪽위 0.5픽셀?1픽셀? 이동. 대체 '
         '왜?」)', (tester) async {
+      // The print here is drawn on the pixel grid — 초안's: the live one
+      // lands as the screen's look says (F-652-Q3), 초안 here too.
+      AppCameraLookSettings.settings.value = const AppCameraLookSettings(
+        landing: PictureLanding.fitted,
+      );
+      addTearDown(
+        () => AppCameraLookSettings.settings.value =
+            const AppCameraLookSettings(),
+      );
       // A ratio that leaves edges inside device pixels, so the print's snap
       // and the live views' each have something to round.
       tester.view.devicePixelRatio = 1.25;

@@ -78,12 +78,6 @@ void main() {
     await tester.pump();
     expect(shot()!.landing, PictureLanding.smooth);
     expect(lands(), PictureLanding.smooth);
-    expect(
-      session.camera.filmLanding,
-      PictureLanding.fitted,
-      reason: "Q3: a film lands by its own door, not the screen's row",
-    );
-    expect(session.camera.panelLanding, PictureLanding.fitted);
 
     playback.stop();
     await tester.pump();

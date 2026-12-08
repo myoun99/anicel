@@ -157,7 +157,7 @@ void main() {
     void Function()? under,
     FramePictures? pictures,
   }) {
-    final view = panelView(session, cut, 0, null);
+    final view = panelView(session, cut, 0, null, session.camera.shotLanding);
     return pictureOfShot(
       () => frameOnTheEngine(
         session,

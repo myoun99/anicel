@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show setEquals;
 
+import '../core/display_filter.dart' show PictureLanding;
 import 'envelope/cut_envelope_paper.dart';
 import 'export_cel_kind.dart';
 import 'export_cel_naming.dart';
@@ -154,6 +155,22 @@ enum ExportLayerFx {
   };
 }
 
+/// How a tab that shoots through the camera lands its picture where nothing
+/// says otherwise — and what a spec saved without it reads as.
+///
+/// 🗣️F-652-Q3 (유저 2026-12-05): 「따로로 하자. 둘다 기본값은 프로방식으로」
+/// — each export tab that shoots through the camera keeps its own
+/// 「카메라 품질」 (its last value, and its presets'), not the screen's
+/// (`AppCameraLookSettings`); [PictureLanding.smooth] by default, as the
+/// screen's is.
+const PictureLanding cameraLookUnsaid = PictureLanding.smooth;
+
+/// A tab's [PictureLanding] as its JSON keeps it under `cameraLook` — saved
+/// only where it is not [cameraLookUnsaid], and anything unread reading as
+/// that.
+PictureLanding cameraLookFromJson(Object? json) =>
+    PictureLanding.values.asNameMap()[json] ?? cameraLookUnsaid;
+
 sealed class ExportTabSpec {
   const ExportTabSpec();
 
@@ -188,6 +205,7 @@ class SequenceExportSpec extends ExportTabSpec {
     this.naming = const ExportSequenceNaming(),
     this.layerFx = ExportLayerFx.on,
     this.includeAudio = true,
+    this.cameraLook = cameraLookUnsaid,
   });
 
   final ExportFormatSelection format;
@@ -198,6 +216,9 @@ class SequenceExportSpec extends ExportTabSpec {
   final ExportSequenceNaming naming;
   final ExportLayerFx layerFx;
   final bool includeAudio;
+
+  /// How the camera's picture lands in the film ([cameraLookUnsaid]).
+  final PictureLanding cameraLook;
 
   @override
   ExportTab get tab => ExportTab.sequence;
@@ -213,6 +234,7 @@ class SequenceExportSpec extends ExportTabSpec {
     ExportSequenceNaming? naming,
     ExportLayerFx? layerFx,
     bool? includeAudio,
+    PictureLanding? cameraLook,
   }) => SequenceExportSpec(
     format: format ?? this.format,
     scope: scope ?? this.scope,
@@ -222,6 +244,7 @@ class SequenceExportSpec extends ExportTabSpec {
     naming: naming ?? this.naming,
     layerFx: layerFx ?? this.layerFx,
     includeAudio: includeAudio ?? this.includeAudio,
+    cameraLook: cameraLook ?? this.cameraLook,
   );
 
   @override
@@ -234,6 +257,7 @@ class SequenceExportSpec extends ExportTabSpec {
     'naming': naming.toJson(),
     if (layerFx != ExportLayerFx.on) 'layerFx': layerFx.jsonValue,
     if (!includeAudio) 'includeAudio': false,
+    if (cameraLook != cameraLookUnsaid) 'cameraLook': cameraLook.name,
   };
 
   static SequenceExportSpec fromJson(Map<String, dynamic> json) =>
@@ -254,6 +278,7 @@ class SequenceExportSpec extends ExportTabSpec {
               ),
         layerFx: ExportLayerFx.fromJson(json['layerFx']),
         includeAudio: json['includeAudio'] as bool? ?? true,
+        cameraLook: cameraLookFromJson(json['cameraLook']),
       );
 
   @override
@@ -267,7 +292,8 @@ class SequenceExportSpec extends ExportTabSpec {
           other.outFrame == outFrame &&
           other.naming == naming &&
           other.layerFx == layerFx &&
-          other.includeAudio == includeAudio;
+          other.includeAudio == includeAudio &&
+          other.cameraLook == cameraLook;
 
   @override
   int get hashCode => Object.hash(
@@ -279,6 +305,7 @@ class SequenceExportSpec extends ExportTabSpec {
     naming,
     layerFx,
     includeAudio,
+    cameraLook,
   );
 }
 
@@ -289,11 +316,15 @@ class ImageExportSpec extends ExportTabSpec {
     this.format = const ExportFormatSelection(kind: ExportMediaKind.still),
     this.sizeMode = ExportSizeMode.camera,
     this.layerFx = ExportLayerFx.on,
+    this.cameraLook = cameraLookUnsaid,
   });
 
   final ExportFormatSelection format;
   final ExportSizeMode sizeMode;
   final ExportLayerFx layerFx;
+
+  /// How the camera's picture lands in the still ([cameraLookUnsaid]).
+  final PictureLanding cameraLook;
 
   @override
   ExportTab get tab => ExportTab.image;
@@ -302,10 +333,12 @@ class ImageExportSpec extends ExportTabSpec {
     ExportFormatSelection? format,
     ExportSizeMode? sizeMode,
     ExportLayerFx? layerFx,
+    PictureLanding? cameraLook,
   }) => ImageExportSpec(
     format: format ?? this.format,
     sizeMode: sizeMode ?? this.sizeMode,
     layerFx: layerFx ?? this.layerFx,
+    cameraLook: cameraLook ?? this.cameraLook,
   );
 
   @override
@@ -313,6 +346,7 @@ class ImageExportSpec extends ExportTabSpec {
     'format': format.toJson(),
     if (sizeMode != ExportSizeMode.camera) 'sizeMode': sizeMode.jsonValue,
     if (layerFx != ExportLayerFx.on) 'layerFx': layerFx.jsonValue,
+    if (cameraLook != cameraLookUnsaid) 'cameraLook': cameraLook.name,
   };
 
   static ImageExportSpec fromJson(Map<String, dynamic> json) => ImageExportSpec(
@@ -323,6 +357,7 @@ class ImageExportSpec extends ExportTabSpec {
           ),
     sizeMode: ExportSizeMode.fromJson(json['sizeMode']),
     layerFx: ExportLayerFx.fromJson(json['layerFx']),
+    cameraLook: cameraLookFromJson(json['cameraLook']),
   );
 
   @override
@@ -331,10 +366,11 @@ class ImageExportSpec extends ExportTabSpec {
       other is ImageExportSpec &&
           other.format == format &&
           other.sizeMode == sizeMode &&
-          other.layerFx == layerFx;
+          other.layerFx == layerFx &&
+          other.cameraLook == cameraLook;
 
   @override
-  int get hashCode => Object.hash(format, sizeMode, layerFx);
+  int get hashCode => Object.hash(format, sizeMode, layerFx, cameraLook);
 }
 
 /// Cels tab: the AUTO RULES (프리셋 저장분). What they resolve to for a
@@ -371,6 +407,7 @@ class CelsExportSpec extends ExportTabSpec {
     this.videoFormat = const ExportFormatSelection(),
     this.videoAudio = true,
     this.videoSizeMode = ExportSizeMode.camera,
+    this.cameraLook = cameraLookUnsaid,
   });
 
   /// 유저 2026-10-06: 「기본값은 셀/미술/시트 체크 나머진 해제」. ↩️미술 was
@@ -546,6 +583,11 @@ class CelsExportSpec extends ExportTabSpec {
   /// the cels' [sizeMode] (I-151 — my call, not the user's).
   final ExportSizeMode videoSizeMode;
 
+  /// How the camera's picture lands in whatever this tab shoots through it
+  /// — cels at the camera's [sizeMode], the film at [videoSizeMode]
+  /// ([cameraLookUnsaid]).
+  final PictureLanding cameraLook;
+
   @override
   ExportTab get tab => ExportTab.cels;
 
@@ -574,6 +616,7 @@ class CelsExportSpec extends ExportTabSpec {
     ExportFormatSelection? videoFormat,
     bool? videoAudio,
     ExportSizeMode? videoSizeMode,
+    PictureLanding? cameraLook,
   }) => CelsExportSpec(
     format: format ?? this.format,
     sizeMode: sizeMode ?? this.sizeMode,
@@ -597,6 +640,7 @@ class CelsExportSpec extends ExportTabSpec {
     videoFormat: videoFormat ?? this.videoFormat,
     videoAudio: videoAudio ?? this.videoAudio,
     videoSizeMode: videoSizeMode ?? this.videoSizeMode,
+    cameraLook: cameraLook ?? this.cameraLook,
   );
 
   /// This spec with [kind] written or not.
@@ -644,6 +688,7 @@ class CelsExportSpec extends ExportTabSpec {
     if (!videoAudio) 'videoAudio': false,
     if (videoSizeMode != ExportSizeMode.camera)
       'videoSizeMode': videoSizeMode.jsonValue,
+    if (cameraLook != cameraLookUnsaid) 'cameraLook': cameraLook.name,
   };
 
   static CelsExportSpec fromJson(Map<String, dynamic> json) => CelsExportSpec(
@@ -700,6 +745,7 @@ class CelsExportSpec extends ExportTabSpec {
     },
     videoAudio: json['videoAudio'] as bool? ?? true,
     videoSizeMode: ExportSizeMode.fromJson(json['videoSizeMode']),
+    cameraLook: cameraLookFromJson(json['cameraLook']),
   );
 
   static bool _presetJsonWas(Map<String, dynamic> json, Set<String> names) =>
@@ -730,7 +776,8 @@ class CelsExportSpec extends ExportTabSpec {
           other.envelopeImage == envelopeImage &&
           other.videoFormat == videoFormat &&
           other.videoAudio == videoAudio &&
-          other.videoSizeMode == videoSizeMode;
+          other.videoSizeMode == videoSizeMode &&
+          other.cameraLook == cameraLook;
 
   @override
   int get hashCode => Object.hashAll([
@@ -756,6 +803,7 @@ class CelsExportSpec extends ExportTabSpec {
     videoFormat,
     videoAudio,
     videoSizeMode,
+    cameraLook,
   ]);
 }
 
@@ -797,9 +845,15 @@ class ConteExportSpec extends ExportTabSpec {
   const ConteExportSpec({
     this.format = ExportConteFormat.pdf,
     this.image = paperDocumentFormat,
+    this.cameraLook = cameraLookUnsaid,
   });
 
   final ExportConteFormat format;
+
+  /// How the camera's picture lands in each cell of the book
+  /// ([cameraLookUnsaid]) — the conte panel's on screen follows the
+  /// screen's row instead (`Camera.shotLanding`).
+  final PictureLanding cameraLook;
 
   /// The picture a page image is written as ([paperDocumentFormat]); the
   /// PDF is vector and does not ask it.
@@ -822,30 +876,35 @@ class ConteExportSpec extends ExportTabSpec {
   ConteExportSpec copyWith({
     ExportConteFormat? format,
     ExportFormatSelection? image,
+    PictureLanding? cameraLook,
   }) => ConteExportSpec(
     format: format ?? this.format,
     image: image ?? this.image,
+    cameraLook: cameraLook ?? this.cameraLook,
   );
 
   @override
   Map<String, dynamic> toJson() => {
     if (format != ExportConteFormat.pdf) 'format': format.jsonValue,
     if (image != paperDocumentFormat) 'image': image.toJson(),
+    if (cameraLook != cameraLookUnsaid) 'cameraLook': cameraLook.name,
   };
 
   static ConteExportSpec fromJson(Map<String, dynamic> json) => ConteExportSpec(
     format: ExportConteFormat.fromJson(json['format']),
     image: paperDocumentFormatFromJson(json['image']),
+    cameraLook: cameraLookFromJson(json['cameraLook']),
   );
 
   @override
   bool operator ==(Object other) =>
       other is ConteExportSpec &&
       other.format == format &&
-      other.image == image;
+      other.image == image &&
+      other.cameraLook == cameraLook;
 
   @override
-  int get hashCode => Object.hash(format, image);
+  int get hashCode => Object.hash(format, image, cameraLook);
 }
 
 /// The AE Script tab (ae-script-export): the rows' cels as the Cels tab

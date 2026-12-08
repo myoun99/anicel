@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
+import '../../models/app_camera_look_settings.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
@@ -54,14 +55,20 @@ class ContePictureLive extends StatelessWidget {
   /// The page's size in paper units.
   final Size paper;
 
+  /// Built again when the screen's camera look changes
+  /// ([AppCameraLookSettings]): it lands as its print does, and the print
+  /// is drawn again in the new look (`StoryboardCutThumbnailStore`).
   @override
   Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Stack(
-        children: [
-          for (final picture in pictures)
-            Positioned.fill(child: _live(picture)),
-        ],
+    return ValueListenableBuilder<AppCameraLookSettings>(
+      valueListenable: AppCameraLookSettings.settings,
+      builder: (context, _, _) => IgnorePointer(
+        child: Stack(
+          children: [
+            for (final picture in pictures)
+              Positioned.fill(child: _live(picture)),
+          ],
+        ),
       ),
     );
   }
@@ -123,12 +130,14 @@ class ContePictureLive extends StatelessWidget {
 
   /// What [picture]'s print is shot through ([panelView]): the camera at
   /// its frame, or the canvas its cell's moving camera sweeps — and how
-  /// what it shoots lands, the print's as the live one's.
+  /// what it shoots lands, the print's as the live one's: as the screen's
+  /// row says (`Camera.shotLanding`, F-652-Q3).
   CameraView _printView(ContePicture picture) => panelView(
     session,
     picture.cut,
     picture.frame,
     picture.mark.canvasRegion,
+    session.camera.shotLanding,
   );
 
   /// Where the print shot through [view] lays the canvas on its [raster],

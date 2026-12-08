@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 
 import '../core/stopwatch_clock.dart';
 import '../services/flutter_test_run.dart';
+import '../models/app_camera_look_settings.dart' show AppCameraLookSettings;
 import '../models/attached_layer_resolve.dart' show attachGroupRowsBySide;
 import '../models/brush_group.dart';
 import '../models/brush_group_id.dart';
@@ -1691,6 +1692,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       // The paper a frame's page is laid with (`PlaybackRig`), as the
       // canvas shows it (I-187-Q12).
       paper: () => session.projectSettings.shownPlanes.paper,
+      // The look its panels land in, as [pictures] reads it
+      // ([PanelPictures.landing]).
+      look: AppCameraLookSettings.settings,
       invalidationHub: session.renderCaches.cacheInvalidationHub,
       // The census cannot reach a widget State; the session can be
       // reached.

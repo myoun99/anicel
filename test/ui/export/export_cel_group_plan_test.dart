@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/models/attached_mode.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
@@ -887,14 +888,18 @@ void main() {
     String keyOf(
       ExportCelGroupTask task, {
       ExportLayerFx fx = ExportLayerFx.on,
+      PictureLanding look = cameraLookUnsaid,
     }) =>
         celGroupPreviewKey(
           task,
           sizeMode: 'canvas',
           backgroundKey: -1,
           layerFx: fx,
+          cameraLook: look,
         );
     expect(keyOf(plain), isNot(keyOf(corrected)));
+    // 🗣️F-652-Q3: the tab's 카메라 품질 is what the renderer reads too.
+    expect(keyOf(plain), isNot(keyOf(plain, look: PictureLanding.fitted)));
     expect(keyOf(plain), isNot(keyOf(plain, fx: ExportLayerFx.basic)));
     expect(keyOf(plain), isNot(keyOf(plain, fx: ExportLayerFx.off)));
     expect(
@@ -2031,6 +2036,7 @@ void main() {
         sizeMode: 'canvas',
         backgroundKey: -1,
         layerFx: ExportLayerFx.on,
+        cameraLook: cameraLookUnsaid,
       );
       expect(
         keyOf(laid),
@@ -2086,6 +2092,7 @@ void main() {
       sizeMode: 'canvas',
       backgroundKey: -1,
       layerFx: ExportLayerFx.on,
+      cameraLook: cameraLookUnsaid,
     );
     expect(keyOf(built.cels.first), isNot(keyOf(plan(layers).cels.first)));
   });
@@ -2112,6 +2119,7 @@ void main() {
       sizeMode: 'canvas',
       backgroundKey: -1,
       layerFx: ExportLayerFx.on,
+      cameraLook: cameraLookUnsaid,
     );
     expect(keyOf(guides.first), isNot(keyOf(plan(layers).cels.first)));
     expect(

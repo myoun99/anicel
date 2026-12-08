@@ -15,6 +15,7 @@ import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
 import '../../models/export_format_selection.dart';
 import '../../models/export_preset.dart';
+import '../../core/display_filter.dart' show PictureLanding;
 import '../../models/export_spec.dart';
 import '../../models/import/import_warning.dart' show ImportWarning;
 import '../../services/brush_frame_store.dart' show CelRead;
@@ -119,6 +120,7 @@ import '../timesheet/timesheet_ink_layer.dart' show timesheetInkWindows;
 import '../timesheet/timesheet_words_in.dart';
 import '../widgets/app_window.dart';
 import '../dialogs/app_confirm_dialog.dart';
+import '../dialogs/display_settings_section.dart' show CameraLookRow;
 import '../dialogs/folder_pick_flow.dart';
 import '../text/app_face.dart';
 import '../text/app_strings.dart';
@@ -303,9 +305,11 @@ class ExportDialogState extends State<ExportDialog> {
   /// until it has been.
   int _barPixels = 0;
 
-  // The preview's renderers key on (FX, ground, rows kept apart): each
-  // changes what a frame looks like (EX4; a PSD's — I-117-Q2).
-  final Map<(ExportLayerFx, int, bool), ExportFrameRenderer> _previewRenderers = {};
+  // The preview's renderers key on (FX, camera look, ground, rows kept
+  // apart): each changes what a frame looks like (EX4; a PSD's — I-117-Q2;
+  // the camera's look — F-652-Q3).
+  final Map<(ExportLayerFx, PictureLanding, int, bool), ExportFrameRenderer>
+  _previewRenderers = {};
   late ExportFormatAvailability _availability;
   bool _ownsAvailability = false;
   int _sequencePosition = 0;
@@ -508,12 +512,14 @@ class ExportDialogState extends State<ExportDialog> {
   /// the film lays white (export-film-preview-is-not-the-film).
   ExportFrameRenderer _previewRendererFor({
     required ExportLayerFx layerFx,
+    required PictureLanding cameraLook,
     required ExportFormatSelection format,
   }) => _previewRenderers.putIfAbsent(
-    (layerFx, _groundKeyOf(format), format.keepsRowsApart),
+    (layerFx, cameraLook, _groundKeyOf(format), format.keepsRowsApart),
     () => ExportFrameRenderer.forFormat(
       session: _session,
       layerFx: layerFx,
+      cameraLook: cameraLook,
       format: format,
       alphaVideo: format.wantsAlpha,
     ),
@@ -1532,7 +1538,11 @@ class ExportDialogState extends State<ExportDialog> {
     required Future<void> Function(SheetPictureKey key, GpuShown frame) take,
   }) async {
     _contePictureSize = _session.camera.cameraFrameSize.scaledToWidth(width);
-    final panels = PanelPictures(session: _session);
+    // A cell lands as the conte tab's 「카메라 품질」 says (F-652-Q3).
+    final panels = PanelPictures(
+      session: _session,
+      landing: () => _specs.conte.cameraLook,
+    );
     for (final page in pages) {
       for (final cell in page.cells) {
         final picture = contePictureOf(cell, page.metrics);
@@ -1765,6 +1775,7 @@ class ExportDialogState extends State<ExportDialog> {
       format: spec.format,
       sizeMode: spec.sizeMode,
       layerFx: spec.layerFx,
+      cameraLook: spec.cameraLook,
       withSound: spec.includeAudio,
     );
   }
@@ -1777,8 +1788,12 @@ class ExportDialogState extends State<ExportDialog> {
     List<ExportFrameTask> plan,
     _FrameRun run,
   ) {
-    final (:format, :sizeMode, :layerFx, withSound: _) = run;
-    final renderer = _previewRendererFor(layerFx: layerFx, format: format);
+    final (:format, :sizeMode, :layerFx, :cameraLook, withSound: _) = run;
+    final renderer = _previewRendererFor(
+      layerFx: layerFx,
+      cameraLook: cameraLook,
+      format: format,
+    );
     // A film's frame is the one its file holds ([_writeFilm]): the stage
     // and its paper, the tracks over it, the pose and the fade, and the
     // ground of a frame nothing plays in (export-film-preview-is-not-the-
@@ -1787,7 +1802,7 @@ class ExportDialogState extends State<ExportDialog> {
     final film = format.isVideo;
     return ExportPreviewDocument(
       subject: subject,
-      look: (sizeMode, layerFx, _groundKeyOf(format), film),
+      look: (sizeMode, layerFx, cameraLook, _groundKeyOf(format), film),
       shape: ExportPreviewShape.runs,
       framesPerSecond: _previewRate,
       pageCount: plan.length,
@@ -1831,6 +1846,7 @@ class ExportDialogState extends State<ExportDialog> {
     final cut = _activeCut;
     final renderer = _previewRendererFor(
       layerFx: spec.layerFx,
+      cameraLook: spec.cameraLook,
       format: spec.format,
     );
     final guideInk = guideColorOf(context);
@@ -1839,6 +1855,7 @@ class ExportDialogState extends State<ExportDialog> {
       look: (
         spec.sizeMode,
         spec.layerFx,
+        spec.cameraLook,
         _groundKeyOf(spec.format),
         spec.format.keepsRowsApart,
       ),
@@ -1931,8 +1948,9 @@ class ExportDialogState extends State<ExportDialog> {
     final spec = _celsSpec;
     if (sheet is ExportCelSheet) {
       final renderer = _previewRendererFor(
-        // The preview shows what the export writes — same switch.
+        // The preview shows what the export writes — same switches.
         layerFx: spec.layerFx,
+        cameraLook: spec.cameraLook,
         format: spec.format,
       );
       return (
@@ -1942,6 +1960,7 @@ class ExportDialogState extends State<ExportDialog> {
           sizeMode: spec.sizeMode.jsonValue,
           backgroundKey: _groundKeyOf(spec.format),
           layerFx: spec.layerFx,
+          cameraLook: spec.cameraLook,
         ),
         render: (size) => renderer.renderCelGroup(
           sheet.look,
@@ -1993,7 +2012,7 @@ class ExportDialogState extends State<ExportDialog> {
     final camera = _session.camera.cameraFrameSize;
     return ExportPreviewDocument(
       subject: ExportTab.conte,
-      look: language,
+      look: (language, _specs.conte.cameraLook),
       shape: ExportPreviewShape.book,
       pageCount: pages.length,
       sizeOf: (page) => pages[page].metrics.paperPixelSize,
@@ -3126,11 +3145,12 @@ class ExportDialogState extends State<ExportDialog> {
     // file of the run has made yet (I-153: the project scope always has
     // one). ↩️A film into a folder wrote nothing.
     await _folderReadyFor(path);
-    final (:format, :sizeMode, :layerFx, :withSound) = film;
+    final (:format, :sizeMode, :layerFx, :cameraLook, :withSound) = film;
     final alphaVideo = format.wantsAlpha;
     final renderer = ExportFrameRenderer.forFormat(
       session: _session,
       layerFx: layerFx,
+      cameraLook: cameraLook,
       format: format,
       alphaVideo: alphaVideo,
     );
@@ -3260,12 +3280,14 @@ class ExportDialogState extends State<ExportDialog> {
 
   /// A cut's film on the list of [spec], as its preview shows it and its
   /// file is written: at its own size ([CelsExportSpec.videoSizeMode]),
-  /// through the tab's layer FX, in the film's own format and with its
-  /// sound. The FX is the tab's: my call, not the user's (I-151).
+  /// through the tab's layer FX and camera look, in the film's own format
+  /// and with its sound. The FX is the tab's: my call, not the user's
+  /// (I-151); the look is the tab's one row (F-652-Q3).
   _FrameRun _cutFilmRun(CelsExportSpec spec) => (
     format: spec.videoFormat,
     sizeMode: spec.videoSizeMode,
     layerFx: spec.layerFx,
+    cameraLook: spec.cameraLook,
     withSound: spec.videoAudio,
   );
 
@@ -3293,6 +3315,7 @@ class ExportDialogState extends State<ExportDialog> {
     final renderer = ExportFrameRenderer.forFormat(
       session: _session,
       layerFx: spec.layerFx,
+      cameraLook: spec.cameraLook,
       format: spec.format,
     );
     final run = renderer.stillRun(plan, spec.sizeMode);
@@ -3360,6 +3383,7 @@ class ExportDialogState extends State<ExportDialog> {
     final renderer = ExportFrameRenderer.forFormat(
       session: _session,
       layerFx: spec.layerFx,
+      cameraLook: spec.cameraLook,
       format: spec.format,
     );
     final face = _documentFace;
@@ -3471,6 +3495,7 @@ class ExportDialogState extends State<ExportDialog> {
     final renderer = ExportFrameRenderer.forFormat(
       session: _session,
       layerFx: spec.layerFx,
+      cameraLook: spec.cameraLook,
       format: spec.format,
     );
     final guideInk = guideColorOf(context);
@@ -4589,10 +4614,15 @@ class ExportDialogState extends State<ExportDialog> {
           on: spec.includeAudio,
           write: (value) => spec.copyWith(includeAudio: value),
         ),
-      _fxAccordion(
-        keyPrefix: 'export-apply-fx',
-        layerFx: spec.layerFx,
-        onChanged: (fx) => _updateSpec(spec.copyWith(layerFx: fx)),
+      _optionsAccordion(
+        tab: ExportTab.sequence,
+        fx: (
+          keyPrefix: 'export-apply-fx',
+          value: spec.layerFx,
+          onChanged: (fx) => _updateSpec(spec.copyWith(layerFx: fx)),
+        ),
+        cameraLook: spec.cameraLook,
+        onCameraLook: (look) => _updateSpec(spec.copyWith(cameraLook: look)),
       ),
     ];
   }
@@ -4616,10 +4646,15 @@ class ExportDialogState extends State<ExportDialog> {
         projectScope: false,
         onChanged: (mode) => _updateSpec(spec.copyWith(sizeMode: mode)),
       ),
-      _fxAccordion(
-        keyPrefix: 'export-image-fx',
-        layerFx: spec.layerFx,
-        onChanged: (fx) => _updateSpec(spec.copyWith(layerFx: fx)),
+      _optionsAccordion(
+        tab: ExportTab.image,
+        fx: (
+          keyPrefix: 'export-image-fx',
+          value: spec.layerFx,
+          onChanged: (fx) => _updateSpec(spec.copyWith(layerFx: fx)),
+        ),
+        cameraLook: spec.cameraLook,
+        onCameraLook: (look) => _updateSpec(spec.copyWith(cameraLook: look)),
       ),
     ];
   }
@@ -5111,10 +5146,15 @@ class ExportDialogState extends State<ExportDialog> {
       // 유저 2026-08-27 made it a choice. Same accordion, same choice row,
       // same key prefix as the Sequence and Image tabs — one control, three
       // places, rather than a fourth idea of what this question looks like.
-      _fxAccordion(
-        keyPrefix: 'export-cels-apply-fx',
-        layerFx: spec.layerFx,
-        onChanged: (fx) => _updateSpec(spec.copyWith(layerFx: fx)),
+      _optionsAccordion(
+        tab: ExportTab.cels,
+        fx: (
+          keyPrefix: 'export-cels-apply-fx',
+          value: spec.layerFx,
+          onChanged: (fx) => _updateSpec(spec.copyWith(layerFx: fx)),
+        ),
+        cameraLook: spec.cameraLook,
+        onCameraLook: (look) => _updateSpec(spec.copyWith(cameraLook: look)),
       ),
     ];
   }
@@ -5246,25 +5286,21 @@ class ExportDialogState extends State<ExportDialog> {
           // A list, not pills: four sheets' names cut each other to an
           // ellipsis in the settings column — the codec's way out
           // (video-export-speed-Q1).
-          ExportModuleRow(
+          ExportModuleRow.buttons(
             caption: ExportCaption.paper,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: PanelFlyoutButton(
-                key: const ValueKey<String>('export-tsformat-xdts-sheet'),
-                label: strings.xdtsViewerSheetName(viewer),
-                tooltip: unread,
-                enabled: !_isExporting && inkLive && spec.sheetInk,
-                entriesBuilder: () =>
-                    XdtsViewerSheet.values.asFlyoutValueChoices(
-                      current: viewer,
-                      choiceOf: (sheet) => PanelFlyoutChoice(
-                        key: 'export-tsformat-xdts-sheet-${sheet.jsonValue}',
-                        label: strings.xdtsViewerSheetName(sheet),
-                      ),
-                      onPicked: (sheet) =>
-                          _updateSpec(spec.copyWith(viewerSheet: sheet)),
-                    ),
+            child: PanelFlyoutButton(
+              key: const ValueKey<String>('export-tsformat-xdts-sheet'),
+              label: strings.xdtsViewerSheetName(viewer),
+              tooltip: unread,
+              enabled: !_isExporting && inkLive && spec.sheetInk,
+              entriesBuilder: () => XdtsViewerSheet.values.asFlyoutValueChoices(
+                current: viewer,
+                choiceOf: (sheet) => PanelFlyoutChoice(
+                  key: 'export-tsformat-xdts-sheet-${sheet.jsonValue}',
+                  label: strings.xdtsViewerSheetName(sheet),
+                ),
+                onPicked: (sheet) =>
+                    _updateSpec(spec.copyWith(viewerSheet: sheet)),
               ),
             ),
           ),
@@ -5451,6 +5487,13 @@ class ExportDialogState extends State<ExportDialog> {
           ],
         ),
       ),
+      // A conte lays no row's FX of its own choosing: its cells are the
+      // panels' pictures (`PanelPictures`).
+      _optionsAccordion(
+        tab: ExportTab.conte,
+        cameraLook: spec.cameraLook,
+        onCameraLook: (look) => _updateSpec(spec.copyWith(cameraLook: look)),
+      ),
     ];
   }
 
@@ -5475,42 +5518,76 @@ class ExportDialogState extends State<ExportDialog> {
     child: child,
   );
 
-  /// The layer-fx choice every raster tab offers — 유저 2026-08-27 made it
-  /// a choice on the Cels tab too, so it is one control on three tabs.
-  /// [keyPrefix] stays each tab's own: the keys name their tab.
+  /// The 옵션 accordion every tab that shoots through the camera offers:
+  /// the layer FX a raster tab writes through ([fx]), and how the camera's
+  /// picture lands in what the tab writes ([cameraLook]).
   ///
+  /// The layer-fx choice: 유저 2026-08-27 made it a choice on the Cels tab
+  /// too, so it is one control on three tabs. Its key prefix stays each
+  /// tab's own: the keys name their tab.
   /// 🗣️I-65-Q3 (유저 2026-10-25): 「출력창 fx 타입 세개 만들자. 켬, 기본만
   /// 켬, 끔」 — what each keeps is [layerAsOutput]'s. ↩️A switch, on or off.
   /// 🗣️F-395 (유저 2026-10-18): 「다른곳에 fx적용있으면 마찬가지인데 글이 너무
   /// 설명적임. 레이어 FX 라는 텍스트만으로 충분」 — ONE word on every tab.
   /// ↩️Two tabs' label carried a help line in brackets.
-  ExportAccordion _fxAccordion({
-    required String keyPrefix,
-    required ExportLayerFx layerFx,
-    required ValueChanged<ExportLayerFx> onChanged,
+  ///
+  /// 「카메라 품질」 — 🗣️F-652-Q3 (유저 2026-12-05): 「따로로 하자. 둘다
+  /// 기본값은 프로방식으로」: each tab keeps its own, its last and its
+  /// presets' ([cameraLookUnsaid]), the words the screen's row says
+  /// (`CameraLookRow`).
+  ExportAccordion _optionsAccordion({
+    required ExportTab tab,
+    ({
+      String keyPrefix,
+      ExportLayerFx value,
+      ValueChanged<ExportLayerFx> onChanged,
+    })?
+    fx,
+    required PictureLanding cameraLook,
+    required ValueChanged<PictureLanding> onCameraLook,
   }) {
     final strings = AppText.strings;
     return ExportAccordion(
       title: strings.exOptions,
-      summary: switch (layerFx) {
-        ExportLayerFx.on => strings.exFxOn,
-        ExportLayerFx.basic => strings.exFxBasic,
-        ExportLayerFx.off => strings.exFxOff,
-      },
+      summary: [
+        if (fx != null)
+          switch (fx.value) {
+            ExportLayerFx.on => strings.exFxOn,
+            ExportLayerFx.basic => strings.exFxBasic,
+            ExportLayerFx.off => strings.exFxOff,
+          },
+        CameraLookRow.labelOf(cameraLook),
+      ].join(' · '),
       expansion: _expansion('options'),
-      child: ExportChoiceRow<ExportLayerFx>(
-        caption: ExportCaption.layerFx,
-        keyPrefix: keyPrefix,
-        values: ExportLayerFx.values,
-        selected: layerFx,
-        keyOf: (fx) => fx.jsonValue,
-        labelOf: (fx) => switch (fx) {
-          ExportLayerFx.on => strings.commonOn,
-          ExportLayerFx.basic => strings.exFxBasicOnly,
-          ExportLayerFx.off => strings.commonOff,
-        },
-        onSelect: onChanged,
-        enabledFor: (_) => !_isExporting,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (fx != null)
+            ExportChoiceRow<ExportLayerFx>(
+              caption: ExportCaption.layerFx,
+              keyPrefix: fx.keyPrefix,
+              values: ExportLayerFx.values,
+              selected: fx.value,
+              keyOf: (value) => value.jsonValue,
+              labelOf: (value) => switch (value) {
+                ExportLayerFx.on => strings.commonOn,
+                ExportLayerFx.basic => strings.exFxBasicOnly,
+                ExportLayerFx.off => strings.commonOff,
+              },
+              onSelect: fx.onChanged,
+              enabledFor: (_) => !_isExporting,
+            ),
+          ExportChoiceRow<PictureLanding>(
+            caption: ExportCaption.cameraLook,
+            keyPrefix: 'export-${tab.name}-camera-look',
+            values: PictureLanding.values,
+            selected: cameraLook,
+            keyOf: (landing) => landing.name,
+            labelOf: CameraLookRow.labelOf,
+            onSelect: onCameraLook,
+            enabledFor: (_) => !_isExporting,
+          ),
+        ],
       ),
     );
   }
@@ -5697,12 +5774,14 @@ class _AfterFile {
 }
 
 /// How a run of frames is written — the Sequence tab's movie, or a cut's
-/// film on the Cels tab: its format, its size, its layer FX, and whether
-/// the sound of its frames rides along where the format has room for it.
+/// film on the Cels tab: its format, its size, its layer FX, how the
+/// camera's picture lands in it, and whether the sound of its frames rides
+/// along where the format has room for it.
 typedef _FrameRun = ({
   ExportFormatSelection format,
   ExportSizeMode sizeMode,
   ExportLayerFx layerFx,
+  PictureLanding cameraLook,
   bool withSound,
 });
 
