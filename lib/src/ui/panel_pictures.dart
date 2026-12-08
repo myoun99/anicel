@@ -123,7 +123,12 @@ class PanelPictures {
     required int width,
     ui.Rect? region,
   }) async {
-    final view = panelView(session, cut, frameIndex, region, landing());
+    final view = session.camera.panelViewForCut(
+      cut,
+      frameIndex,
+      region,
+      landing(),
+    );
     return _madeAtRest(
       read: () => session.movieCels.hydrate(cut, frameIndex),
       shoot: () => frameOnTheEngine(
@@ -220,20 +225,6 @@ class PanelPictures {
     );
   }
 }
-
-/// What a panel of [cut] at [frameIndex] shows ([pictureView]): its camera
-/// at the frame, or the canvas [region] a conte cell's moving camera
-/// sweeps — landing as [landing] says ([PanelPictures.landing]).
-CameraView panelView(
-  EditorSessionManager session,
-  Cut cut,
-  int frameIndex,
-  ui.Rect? region,
-  PictureLanding landing,
-) => pictureView(
-  session.camera.cameraViewForCut(cut, frameIndex, landing),
-  region,
-);
 
 /// The frame a panel of [cut] at [frameIndex] is cut from, and a conte
 /// picture drawn live stands on (`ContePictureLive`) — its print and it one

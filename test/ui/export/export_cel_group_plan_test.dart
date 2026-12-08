@@ -889,14 +889,11 @@ void main() {
       ExportCelGroupTask task, {
       ExportLayerFx fx = ExportLayerFx.on,
       PictureLanding look = cameraLookUnsaid,
-    }) =>
-        celGroupPreviewKey(
-          task,
-          sizeMode: 'canvas',
-          backgroundKey: -1,
-          layerFx: fx,
-          cameraLook: look,
-        );
+    }) => celGroupPreviewKey(
+      task,
+      CelsExportSpec(layerFx: fx, cameraLook: look),
+      backgroundKey: -1,
+    );
     expect(keyOf(plain), isNot(keyOf(corrected)));
     // 🗣️F-652-Q3: the tab's 카메라 품질 is what the renderer reads too.
     expect(keyOf(plain), isNot(keyOf(plain, look: PictureLanding.fitted)));
@@ -2033,10 +2030,8 @@ void main() {
       expect(built.cels.last.overlays, isEmpty);
       String keyOf(ExportCelGroupTask task) => celGroupPreviewKey(
         task,
-        sizeMode: 'canvas',
+        const CelsExportSpec(),
         backgroundKey: -1,
-        layerFx: ExportLayerFx.on,
-        cameraLook: cameraLookUnsaid,
       );
       expect(
         keyOf(laid),
@@ -2089,10 +2084,8 @@ void main() {
     expect([for (final task in built.cels) task.cameraLaid], [true, false]);
     String keyOf(ExportCelGroupTask task) => celGroupPreviewKey(
       task,
-      sizeMode: 'canvas',
+      const CelsExportSpec(),
       backgroundKey: -1,
-      layerFx: ExportLayerFx.on,
-      cameraLook: cameraLookUnsaid,
     );
     expect(keyOf(built.cels.first), isNot(keyOf(plan(layers).cels.first)));
   });
@@ -2116,10 +2109,8 @@ void main() {
     expect([for (final task in guides) task.cameraLaid], [false, false]);
     String keyOf(ExportCelGroupTask task) => celGroupPreviewKey(
       task,
-      sizeMode: 'canvas',
+      const CelsExportSpec(),
       backgroundKey: -1,
-      layerFx: ExportLayerFx.on,
-      cameraLook: cameraLookUnsaid,
     );
     expect(keyOf(guides.first), isNot(keyOf(plan(layers).cels.first)));
     expect(

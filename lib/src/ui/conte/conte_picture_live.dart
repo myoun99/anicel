@@ -14,7 +14,7 @@ import '../canvas/outline_clipper.dart';
 import '../editor_session_manager.dart';
 import '../export/export_frame_renderer.dart' show exportFrameGround;
 import '../frame_shots.dart' show panelViewOnRaster;
-import '../panel_pictures.dart' show panelFrame, panelView;
+import '../panel_pictures.dart' show panelFrame;
 import '../sheet_painting.dart';
 import 'conte_fonts.dart';
 import 'conte_picture_ink.dart';
@@ -128,17 +128,17 @@ class ContePictureLive extends StatelessWidget {
     );
   }
 
-  /// What [picture]'s print is shot through ([panelView]): the camera at
-  /// its frame, or the canvas its cell's moving camera sweeps — and how
-  /// what it shoots lands, the print's as the live one's: as the screen's
-  /// row says (`Camera.shotLanding`, F-652-Q3).
-  CameraView _printView(ContePicture picture) => panelView(
-    session,
-    picture.cut,
-    picture.frame,
-    picture.mark.canvasRegion,
-    session.camera.shotLanding,
-  );
+  /// What [picture]'s print is shot through (`Camera.panelViewForCut`):
+  /// the camera at its frame, or the canvas its cell's moving camera
+  /// sweeps — and how what it shoots lands, the print's as the live one's:
+  /// as the screen's row says (`Camera.shotLanding`, F-652-Q3).
+  CameraView _printView(ContePicture picture) =>
+      session.camera.panelViewForCut(
+        picture.cut,
+        picture.frame,
+        picture.mark.canvasRegion,
+        session.camera.shotLanding,
+      );
 
   /// Where the print shot through [view] lays the canvas on its [raster],
   /// in the box's logical pixels ([panelViewOnRaster]).

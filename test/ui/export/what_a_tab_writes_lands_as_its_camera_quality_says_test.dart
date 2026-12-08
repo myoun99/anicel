@@ -1,4 +1,3 @@
-import '../../helpers/screens_left_of_the_engine.dart';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -54,7 +53,6 @@ import '../../helpers/the_tree_goes_first.dart';
 /// 최고 blends the ink into the paper where the camera magnifies, 초안
 /// lays it on the pixels.
 void main() {
-  itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
   opensTheEnginesScreens();
   late Directory temp;
 
@@ -300,6 +298,7 @@ void main() {
         ),
         movie: movie,
       );
+      await tester.untilTheExportPreviewLands();
       final state = tester.state<ExportDialogState>(find.byType(ExportDialog));
       await tester.runAsync(state.export);
       await tester.pump();

@@ -1,3 +1,5 @@
+import 'dart:ui' show Rect;
+
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import '../../core/display_filter.dart' show PictureLanding;
 import '../../models/app_camera_look_settings.dart';
@@ -11,7 +13,7 @@ import '../../models/transform_track.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
-import '../../services/camera_frame_corners.dart' show CameraView;
+import '../../services/camera_frame_corners.dart' show CameraView, pictureView;
 import '../../services/camera_path.dart';
 import '../../services/camera_pose_resolver.dart';
 import '../../services/commands/update_project_camera_size_command.dart';
@@ -133,6 +135,16 @@ class Camera {
     frameSize: cameraFrameSize,
     landing: landing,
   );
+
+  /// What a panel of [cut] at [frameIndex] shows ([pictureView]): its camera
+  /// at the frame, or the canvas [region] a conte cell's moving camera
+  /// sweeps — landing as [landing] says (`PanelPictures.landing`).
+  CameraView panelViewForCut(
+    Cut cut,
+    int frameIndex,
+    Rect? region,
+    PictureLanding landing,
+  ) => pictureView(cameraViewForCut(cut, frameIndex, landing), region);
 
   /// The camera pose [cut]'s frame [frameIndex] is SHOWN through — the
   /// render route's ([cameraPoseForCut], the camera row's fx switch

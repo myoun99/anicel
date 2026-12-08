@@ -1957,10 +1957,8 @@ class ExportDialogState extends State<ExportDialog> {
         size: _frameSizeOf(sheet.look.cut, spec.sizeMode),
         look: celGroupPreviewKey(
           sheet.look,
-          sizeMode: spec.sizeMode.jsonValue,
+          spec,
           backgroundKey: _groundKeyOf(spec.format),
-          layerFx: spec.layerFx,
-          cameraLook: spec.cameraLook,
         ),
         render: (size) => renderer.renderCelGroup(
           sheet.look,
