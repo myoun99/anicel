@@ -216,8 +216,9 @@ class QaTabletBridge {
   /// A report's floats: flags and counter, then the tilt and whether the
   /// report carried one, then the twist and whether, then how long ago it
   /// was heard.
-  static const int _rawFloats = 8;
-  final Pointer<Float> _rawBuffer = malloc<Float>(_rawFloats);
+  @visibleForTesting
+  static const int rawFloats = 8;
+  final Pointer<Float> _rawBuffer = malloc<Float>(rawFloats);
 
   final Pointer<Int32> _gapBuffer = malloc<Int32>();
 
@@ -293,10 +294,10 @@ class QaTabletBridge {
 
   /// The newest decoded HID report; null when the observer is not live.
   QaPenRawState? pollRawInput() {
-    if (_rawPoll(_rawBuffer, _rawFloats) == 0) {
+    if (_rawPoll(_rawBuffer, rawFloats) == 0) {
       return null;
     }
-    return rawStateFrom(_rawBuffer.asTypedList(_rawFloats));
+    return rawStateFrom(_rawBuffer.asTypedList(rawFloats));
   }
 
   /// The report `qpr_poll` wrote as [floats]: flags, counter and, where the

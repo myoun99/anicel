@@ -129,6 +129,13 @@ void main() {
       reason: 'a report with no twist is not a pen turned to 0°',
     );
     expect(bare.heardAgo, isNull, reason: 'none heard since the start');
+
+    // The room the bridge hands the observer holds all a record says.
+    expect(
+      QaTabletBridge.rawStateFrom(Float32List(QaTabletBridge.rawFloats))
+          .heardAgo,
+      Duration.zero,
+    );
   });
 }
 

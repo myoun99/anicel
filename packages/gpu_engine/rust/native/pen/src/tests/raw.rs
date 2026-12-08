@@ -96,6 +96,8 @@ fn the_observers_life() {
         (0, 0), (0, 0), (0, 0), (1, 2), (1, 2), (1, 2), (1, 5), (1, 5), (1, 7), (1, 8), (1, 8),
     ];
     let abi = super::bridge_asks("rawAbiVersion");
+    let most = live.iter().map(|&(_, written)| written).max();
+    assert_eq!(most, Some(super::bridge_asks("rawFloats") as usize), "the room the bridge hands over");
     assert_eq!(life(RUST), Life { abi, before: none.clone(), started: [1, 1], live, into_nothing: 0, after: none });
 }
 
