@@ -34,10 +34,17 @@ import 'dart:ui';
 ///
 /// The result is centred in [slot] on both axes, or held [lead] of the way
 /// along the room it leaves: 0 holds it to the slot's top left — a big
-/// row's picture (I-187-Q7 「왼쪽에 한 장」). A slot with no area is the
-/// caller's question, not this one's: it answers with an empty rect at
-/// the slot's own origin.
-Rect containRect(Size content, Rect slot, {double lead = 0.5}) {
+/// row's picture (I-187-Q7 「왼쪽에 한 장」). [leadDown] holds it down the
+/// room where that differs from across: 0 lays a moving camera's sweep from
+/// the top of its window, across its middle (F-654 ②). A slot with no area
+/// is the caller's question, not this one's: it answers with an empty rect
+/// at the slot's own origin.
+Rect containRect(
+  Size content,
+  Rect slot, {
+  double lead = 0.5,
+  double? leadDown,
+}) {
   if (content.width <= 0 || content.height <= 0) {
     return Rect.fromLTWH(slot.left, slot.top, 0, 0);
   }
@@ -46,7 +53,7 @@ Rect containRect(Size content, Rect slot, {double lead = 0.5}) {
   final height = fillsWidth ? content.height * scale : slot.height;
   return Rect.fromLTWH(
     slot.left + (slot.width - width) * lead,
-    slot.top + (slot.height - height) * lead,
+    slot.top + (slot.height - height) * (leadDown ?? lead),
     width,
     height,
   );
