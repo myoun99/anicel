@@ -240,7 +240,9 @@ fn the_cpu_draws_every_tile_the_pass_draws_alike() {
     grid.put_letters(engine, &letters).expect("the letters go on the atlas");
     let mut drawn = 0;
     for tile in 0..600 {
-        let (w, h) = (draws.within(1, 49), draws.within(1, 33));
+        // Up to six bins across and three down (mod.rs `binned`), so ops
+        // meet bins on every side of them.
+        let (w, h) = (draws.within(1, 97), draws.within(1, 49));
         let background = if tile % 4 == 0 { 0 } else { colour(&mut draws) as u32 };
         let ops: Vec<i32> = (0..draws.within(1, 13))
             .flat_map(|_| {
@@ -258,6 +260,40 @@ fn the_cpu_draws_every_tile_the_pass_draws_alike() {
         drawn += 1;
     }
     assert!(drawn > 500, "{drawn} of 600 streams drawn: the draws ask what the pass refuses");
+}
+
+/// The pass and the CPU each lay an op only on the pixels its reach holds
+/// (mod.rs `reach_of`), so the tiles above stay alike were a reach to miss
+/// a pixel: held here to every pixel walked through the whole stream.
+#[test]
+fn an_op_lays_nothing_past_its_reach() {
+    let mut draws = Draws(0x2ea_c4ed);
+    let side = 32u32;
+    let held: Vec<u8> = (0..ATLAS_SIDE * ATLAS_SIDE).map(|_| draws.next() as u8).collect();
+    let atlas = Atlas {
+        bytes: &held,
+        width: ATLAS_SIDE,
+        height: ATLAS_SIDE,
+    };
+    let mut walked = 0;
+    for tile in 0..1500 {
+        let (w, h) = (draws.within(1, side as i32 + 17), draws.within(1, side as i32 + 1));
+        let background = if tile % 4 == 0 { 0 } else { colour(&mut draws) as u32 };
+        let ops: Vec<i32> = (0..draws.within(1, 7))
+            .flat_map(|_| {
+                let kind = draws.within(FILL_RECT, TRIANGLE_RING + 1);
+                op(&mut draws, kind, (w, h))
+            })
+            .collect();
+        if super::fault_in(&ops, true).is_some() {
+            continue;
+        }
+        let (w, h) = (w as u32, h as u32);
+        let reached = cpu::raster((0, 0), w, h, background, &ops, atlas);
+        assert_eq!(reached, cpu::walked_whole(w, h, background, &ops, atlas), "tile {tile}, {w} × {h}: {ops:?}");
+        walked += 1;
+    }
+    assert!(walked > 1200, "{walked} of 1500 streams walked: the draws ask what the pass refuses");
 }
 
 /// What one span of a row takes to draw here — a 504 × 42 tile, the size a

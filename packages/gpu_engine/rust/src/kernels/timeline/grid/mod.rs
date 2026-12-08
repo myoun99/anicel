@@ -246,6 +246,93 @@ fn shape_of(op: i32) -> Option<(usize, &'static [usize])> {
     }
 }
 
+/// The op at `at`'s length in words and the pixels it may cover — [x0, y0,
+/// x1, y1), a pixel wider each way than a q8 box's own for its half-pixel
+/// edge — or None for an op the pass does not know. One reach for the CPU's
+/// walk ([`cpu::raster`]) and the pass's bins ([`binned`]): a pixel the CPU
+/// lays an op on is one the pass looks at it for.
+pub(crate) fn reach_of(ops: &[i32], at: usize) -> Option<(usize, [i32; 4])> {
+    let (words, _) = shape_of(ops[at])?;
+    let boxed = |x: i32, y: i32, w: i32, h: i32| [x, y, x.saturating_add(w), y.saturating_add(h)];
+    let q8 = |x: i32, y: i32, w: i32, h: i32| {
+        let (x, y, w, h) = (i64::from(x), i64::from(y), i64::from(w), i64::from(h));
+        let pixel = |q: i64| q.div_euclid(256).clamp(i64::from(i32::MIN / 2), i64::from(i32::MAX / 2)) as i32;
+        [pixel(x) - 1, pixel(y) - 1, pixel(x + w) + 2, pixel(y + h) + 2]
+    };
+    let (o1, o2, o3, o4) = (ops[at + 1], ops[at + 2], ops[at + 3], ops[at + 4]);
+    let reach = match ops[at] {
+        FILL_RECT | HLINE => boxed(o1, o2, o3, o4),
+        VLINE => boxed(o1, o2, o4, o3),
+        GLYPH => boxed(o1, o2, ops[at + 5], ops[at + 6]),
+        _ => q8(o1, o2, o3, o4),
+    };
+    Some((words, reach))
+}
+
+/// The side of the square of a tile's pixels that walk one list of ops
+/// ([`binned`]), in pixels: a whole number of the pass's 8 × 8 workgroups,
+/// so a workgroup's threads walk the one list alike.
+const BIN: u32 = 16;
+
+/// `ops`' bins over a `width` × `height` tile, as `grid.wgsl` reads them: a
+/// word a bin — rows of [`BIN`]-pixel squares, `width.div_ceil(BIN)` across
+/// — and one past the last, each where its list starts in these words; then
+/// the lists, each the word at which every op whose reach ([`reach_of`])
+/// meets that bin starts, in the stream's order. A pixel laid the ops its
+/// bin lists is laid every op that covers any of it, in order — the bytes
+/// of the whole walk.
+///
+/// 🗣️「칸마다 진짜 그림을 빠르게 — 구조로」(F-658-Q3, 유저 2026-12-08 —
+/// 「늘리지 않고, 진짜 칸이 그 칸 안에 오르도록 늦게 하는 원인을 고친다」):
+/// a zoom bakes every shown tile again at each step, and a step's tiles
+/// must be up inside the screen's bound. ↩️Every pixel walked its tile's
+/// whole stream — a span of 512 logical pixels and more, its paper and
+/// every letter on it: 🔬the bake took p50 5.8 · p90 14.5 ms of the GPU a
+/// step against the bound's 4 (Surface Pro 11, an OP copy, 38 notches with
+/// every step baked, 12-08).
+fn binned(ops: &[i32], width: u32, height: u32) -> Vec<u32> {
+    let across = width.div_ceil(BIN);
+    let bins = (across * height.div_ceil(BIN)) as usize;
+    // Each op the tile holds any of, and the bins it meets: first column
+    // and row, last column and row.
+    let mut met: Vec<(u32, [u32; 4])> = Vec::new();
+    let mut at = 0;
+    while at < ops.len() {
+        let Some((words, [x0, y0, x1, y1])) = reach_of(ops, at) else {
+            break;
+        };
+        let (x0, y0) = (x0.max(0), y0.max(0));
+        let (x1, y1) = (x1.min(width as i32), y1.min(height as i32));
+        if x0 < x1 && y0 < y1 {
+            let last = |far: i32| (far - 1) as u32 / BIN;
+            met.push((at as u32, [x0 as u32 / BIN, y0 as u32 / BIN, last(x1), last(y1)]));
+        }
+        at += words;
+    }
+    let bins_of = move |[left, top, right, bottom]: [u32; 4]| {
+        (top..=bottom).flat_map(move |row| (left..=right).map(move |column| (row * across + column) as usize))
+    };
+    // Each bin's count a word after its own, summed from the header's end:
+    // where each list starts.
+    let mut starts = vec![0u32; bins + 1];
+    for bin in met.iter().flat_map(|&(_, meets)| bins_of(meets)) {
+        starts[bin + 1] += 1;
+    }
+    starts[0] = (bins + 1) as u32;
+    for bin in 0..bins {
+        starts[bin + 1] += starts[bin];
+    }
+    let mut words = starts.clone();
+    words.resize(starts[bins] as usize, 0);
+    for (at, meets) in met {
+        for bin in bins_of(meets) {
+            words[starts[bin] as usize] = at;
+            starts[bin] += 1;
+        }
+    }
+    words
+}
+
 /// Why `ops` cannot be drawn, if it cannot: an op the stream does not
 /// have, one cut short, a letter with no atlas, a place or length past
 /// [`MOST_REACH`], a corner below square or past [`MOST_RADIUS_Q9`], or a
@@ -504,8 +591,9 @@ impl GridTile {
 
     /// Encodes each of `drawn` on `encoder`, its letters read from the
     /// atlas ([`GridTile::put_letters`]): one compute pass, a dispatch a
-    /// tile, each tile's words and stream a part of the one plane the
-    /// batch's dispatches share ([`Work`], [`range`]) — the caller submits.
+    /// tile, each tile's words, stream and bins ([`binned`]) a part of the
+    /// one plane the batch's dispatches share ([`Work`], [`range`]) — the
+    /// caller submits.
     /// None, with the last error, where the pass refuses any stream or the
     /// batch is past what the device binds: nothing is encoded then.
     ///
@@ -537,14 +625,15 @@ impl GridTile {
         let mut parts = Vec::with_capacity(drawn.len());
         for tile in drawn {
             let words_at = aligned(&mut bytes, align);
+            let (width, height) = (tile.tile.width(), tile.tile.height());
             for value in [
-                tile.tile.width(),
-                tile.tile.height(),
+                width,
+                height,
                 tile.background,
-                tile.ops.len() as u32,
+                BIN,
+                width.div_ceil(BIN),
                 atlas.width(),
                 atlas.height(),
-                0,
                 0,
             ] {
                 bytes.extend(value.to_le_bytes());
@@ -555,7 +644,12 @@ impl GridTile {
             for word in if tile.ops.is_empty() { &[0][..] } else { tile.ops } {
                 bytes.extend(word.to_le_bytes());
             }
-            parts.push((words_at..stream_at, stream_at..bytes.len() as u64));
+            let stream = stream_at..bytes.len() as u64;
+            let bins_at = aligned(&mut bytes, align);
+            for word in binned(tile.ops, width, height) {
+                bytes.extend(word.to_le_bytes());
+            }
+            parts.push((words_at..stream_at, stream, bins_at..bytes.len() as u64));
         }
         let groups: Vec<(u32, u32)> = drawn
             .iter()
@@ -579,7 +673,7 @@ impl GridTile {
             .zip(&pipelines)
             .zip(&tile_views)
             .zip(groups)
-            .map(|((((words, stream), pipeline), tile_view), groups)| Encoded {
+            .map(|((((words, stream, bins), pipeline), tile_view), groups)| Encoded {
                 pipeline,
                 bound: vec![
                     wgpu::BindGroupEntry {
@@ -597,6 +691,10 @@ impl GridTile {
                     wgpu::BindGroupEntry {
                         binding: 3,
                         resource: wgpu::BindingResource::TextureView(tile_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: range(&plane, bins),
                     },
                 ],
                 groups: flat(groups),
