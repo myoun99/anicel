@@ -314,6 +314,12 @@ void main() {
     final edge = pixel(session, 'c0', 19, 15);
     expect(edge, isNot(blueAt), reason: 'a hard window would take it whole');
     expect(edge, isNot(greenAt), reason: 'but it slid, in part');
+    expect(
+      (edge >> 16) & 0xFF,
+      greaterThan(0),
+      reason: 'the erase as soft as the stamp: what was there stays in it, '
+          'in part',
+    );
   });
 
   testWidgets('with no marquee nothing slides, and no step is taken', (
