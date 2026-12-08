@@ -27,10 +27,10 @@ import 'timeline_cell_style.dart'
 import 'timeline_block_look.dart'
     show
         TimelineBlockFace,
+        TimelineBlockFaces,
         TimelineBlockRow,
         TimelineBlockState,
-        timelineBlockRowFacts,
-        timelineFrameBlockFace;
+        timelineBlockRowFacts;
 import 'timeline_exposure_comma_drag_handle.dart';
 import 'timeline_exposure_comma_drag_policy.dart';
 import 'timeline_frame_geometry.dart';
@@ -547,27 +547,29 @@ class TimelineRowChromeResolver {
 typedef TimelineRowGripState = ({String? hovered, String? dragging});
 
 /// The ink [target] takes in [state], and the face of the block it stands
-/// on as its row draws that block — however the grip is drawn: by the
-/// row's chrome, or by the painter of its paper ([TimelineRowPaperGrips]).
+/// on as its row draws that block ([gripFaces]) — however the grip is
+/// drawn: by the row's chrome, or by the painter of its paper
+/// ([TimelineRowPaperGrips]).
 ({BlockEdgeGripInk ink, TimelineBlockFace on}) timelineRowGripLook(
   TimelineRowGripTarget target, {
   required TimelineRowGripState state,
   required Color gripGround,
-  required TimelineBlockRow? gripRow,
+  required TimelineBlockFaces? gripFaces,
 }) => (
   ink: target.id == state.dragging
       ? BlockEdgeGripInk.dragging
       : target.id == state.hovered
       ? BlockEdgeGripInk.hovered
       : BlockEdgeGripInk.rest,
-  on: gripRow == null
-      ? (state: TimelineBlockState.shown, paper: gripGround, ground: null)
-      : timelineFrameBlockFace(
-          gripRow,
-          target.blockStartIndex,
-          paper: gripGround,
-        ),
+  on:
+      gripFaces?.at(target.blockStartIndex, paper: gripGround) ??
+      (state: TimelineBlockState.shown, paper: gripGround, ground: null),
 );
+
+/// What each block of [row] is, where there is a row — what its grips are
+/// drawn on ([timelineRowGripLook]), kept for as long as their drawer is.
+TimelineBlockFaces? _gripFacesOf(TimelineBlockRow? row) =>
+    row == null ? null : TimelineBlockFaces(row);
 
 /// A row's grips as the painter of its PAPER draws them
 /// ([TimelineTileRasterSource.gripsIn]): where [resolver] stands them, in
@@ -575,7 +577,7 @@ typedef TimelineRowGripState = ({String? hovered, String? dragging});
 /// pointer and draws none of them ([TimelineRowEditChromeLayer.paperGrips]).
 @immutable
 class TimelineRowPaperGrips {
-  const TimelineRowPaperGrips({
+  TimelineRowPaperGrips({
     required this.resolver,
     required this.state,
     required this.gripGround,
@@ -592,6 +594,10 @@ class TimelineRowPaperGrips {
 
   /// As [TimelineRowEditChromeLayer.gripRow].
   final TimelineBlockRow? gripRow;
+
+  /// What [gripRow]'s blocks are, for as long as the painter of the paper
+  /// holds these grips — a zoom step asks them again.
+  late final TimelineBlockFaces? _faces = _gripFacesOf(gripRow);
 
   /// The grips of [span]'s blocks on [frames] whose boxes reach [along] on
   /// [axis], each in the ink [state] gives it now.
@@ -620,7 +626,7 @@ class TimelineRowPaperGrips {
       target,
       state: now,
       gripGround: gripGround,
-      gripRow: gripRow,
+      gripFaces: _faces,
     );
     return (
       box: target.rect,
@@ -779,6 +785,10 @@ class TimelineRowEditChromePainter extends CustomPainter with RepaintOnProps {
   /// ([TimelineRowEditChromeLayer.gripRow]).
   final TimelineBlockRow? gripRow;
 
+  /// What [gripRow]'s blocks are, for as long as this painter draws its
+  /// grips — a zoom step repaints it and asks them again.
+  late final TimelineBlockFaces? _gripFaces = _gripFacesOf(gripRow);
+
   /// Whether the painter of the row's paper draws its grips
   /// ([TimelineRowEditChromeLayer.paperGrips]) — this one then draws none.
   final bool gripsOnPaper;
@@ -905,7 +915,7 @@ class TimelineRowEditChromePainter extends CustomPainter with RepaintOnProps {
       target,
       state: (hovered: hoveredId, dragging: draggingGripId),
       gripGround: gripGround,
-      gripRow: gripRow,
+      gripFaces: _gripFaces,
     );
     final pixels = timelineGridPixelsFrom(target.rect, devicePixelRatio);
     void triangle(TimelineBlockFace on) => paintBlockEdgeGrip(

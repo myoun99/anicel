@@ -9,7 +9,7 @@ import 'axis_turn.dart';
 import 'layer_label_controls.dart' show layerMarkColor;
 import 'timeline_beat_lines.dart' show timelineRowPaperExtent;
 import 'timeline_block_look.dart'
-    show TimelineBlockRow, timelineBlockRowFacts, timelineFrameBlockLook;
+    show TimelineBlockFaces, TimelineBlockRow, timelineBlockRowFacts;
 import 'timeline_cel_content_source.dart';
 import 'timeline_cell_style.dart';
 import 'timeline_frame_geometry.dart';
@@ -128,7 +128,7 @@ class TimelineRowRunLabelsPainter extends CustomPainter
 
   /// Whether the row is shown ([RailEye.shown]), what its cels hold and what
   /// stands behind it — what each number's block looks like, as the cells
-  /// painter draws it ([timelineFrameBlockLook], I-129). ↩️F-24 took the
+  /// painter draws it ([TimelineBlockFaces], I-129). ↩️F-24 took the
   /// labels off what they sit on — the ink is the block's own, as the cel
   /// name's is — and that ink is the block's LOOK now, empty and hidden
   /// alike.
@@ -138,6 +138,10 @@ class TimelineRowRunLabelsPainter extends CustomPainter
 
   TimelineBlockRow get _blockRow =>
       (layer: layer, shown: shown, content: celContent, ground: paperGround);
+
+  /// What each of the row's blocks is — asked at a block's first frame, and
+  /// once while what its cels hold stands, however often a zoom step asks.
+  late final TimelineBlockFaces _faces = TimelineBlockFaces(_blockRow);
 
   /// The row's scroll window, as its cells take it (UI-R15): a paint prints
   /// the labels of the blocks the window can show and repaints once per span
@@ -259,12 +263,13 @@ class TimelineRowRunLabelsPainter extends CustomPainter
   /// 🚨F-24: the block's OWN ink, the one the cel name inside the block
   /// already wears — not the ground law. The number and the name sit on the
   /// same paper and say so in the same colour: as the block looks (I-129).
-  Color inkFor(TimelineRunLabel label) => timelineFrameBlockLook(
-    _blockRow,
-    label.startIndex,
-    paper: layerMarkColor(layer.mark),
-    ink: labelStyle.color!,
-  ).ink;
+  Color inkFor(TimelineRunLabel label) => _faces
+      .lookAt(
+        label.startIndex,
+        paper: layerMarkColor(layer.mark),
+        ink: labelStyle.color!,
+      )
+      .ink;
 
   /// 🚨A ROW'S NUMBERS ARE SET ONCE FOR WHAT THEY ARE DRAWN FROM
   /// (frame-panels-build-in-one-frame, 10-28, profile, the user's project):

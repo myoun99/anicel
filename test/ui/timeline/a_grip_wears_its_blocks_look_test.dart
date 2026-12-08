@@ -212,11 +212,9 @@ void main() {
       expect(inks[0], {
         timelineBlockGripColor(
           BlockEdgeGripInk.rest,
-          timelineFrameBlockFace(
+          TimelineBlockFaces(
             (layer: row, shown: true, content: content, ground: ground),
-            0,
-            paper: paper,
-          ),
+          ).at(0, paper: paper),
         ).toARGB32(),
       });
       expect(

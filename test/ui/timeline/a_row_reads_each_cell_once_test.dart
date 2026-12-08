@@ -19,6 +19,9 @@ import 'package:anicel/src/ui/timeline/timeline_frame_geometry.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_picture.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
+import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart'
+    show TimelineRowChromeResolver, TimelineRowPaperGrips;
+import 'package:anicel/src/ui/timeline/timeline_row_run_labels_painter.dart';
 
 import '../../helpers/a_word_that_waits.dart';
 import '../../helpers/exposure_of.dart';
@@ -42,7 +45,8 @@ import '../../helpers/cel_of.dart' show celNamed;
 /// repaints a kept painter (R28 #4), and nothing a cell is reads the zoom —
 /// ↩️once a pass, every step read every cell of every row again for the
 /// tiles it bakes at the new size (🔬the conte view on this Surface, 12-09:
-/// 1.5 ms of a step's 29 for the models, 0.8 more for what the cels hold).
+/// 3.6% of the main isolate's step for the models, 2.9% for what the cels
+/// hold).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(openAppGpuEngine);
@@ -282,20 +286,23 @@ void main() {
     paintRow(painter, to - from, extent);
   }
 
-  /// What a cel holds, answered [holds] and counted ([asked]), its revision
-  /// moved by hand.
+  /// What a cel holds, answered [holds] and counted ([asked]) at the frames
+  /// it is asked at ([at]), its revision moved by hand.
   ({
     TimelineCelContentSource source,
     ValueNotifier<int> revision,
     int Function() asked,
+    Set<int> at,
   })
   countedContent(bool Function() holds) {
     var asked = 0;
+    final at = <int>{};
     final revision = ValueNotifier(0);
     addTearDown(revision.dispose);
     return (
       source: TimelineCelContentSource(
-        hasContent: (_, _) {
+        hasContent: (_, frame) {
+          at.add(frame);
           asked += 1;
           return holds();
         },
@@ -304,6 +311,7 @@ void main() {
       ),
       revision: revision,
       asked: () => asked,
+      at: at,
     );
   }
 
@@ -425,6 +433,108 @@ void main() {
       greaterThan(far),
       reason: 'a painter keeps no cell it stood windows away from — kept for '
           'its life alone, a long look around a cut would keep every frame',
+    );
+  });
+
+  test('🎯the row\'s 코마 numbers and its grips ask what a cel holds once '
+      'too — however often a zoom step asks them again', () {
+    final geometry = testFrameGeometry(
+      frameCellExtent: 24,
+      frameEndIndexExclusive: 40,
+    );
+    final content = countedContent(() => true);
+    final layer = rowLayer();
+    final numbers = TimelineRowRunLabelsPainter(
+      layer: layer,
+      geometry: geometry,
+      crossAxisExtent: 28,
+      showSeconds: false,
+      countingBase: 24,
+      baseTextStyle: const TextStyle(fontSize: 11),
+      celContent: content.source,
+    );
+    final blocks = [(0, 3), (3, 10), (10, 12), (12, 24), (24, 29)];
+    final grips = TimelineRowPaperGrips(
+      resolver: TimelineRowChromeResolver(
+        gripBlocks: [
+          for (final (ordinal, (start, end)) in blocks.indexed)
+            (
+              ordinal: ordinal,
+              startIndex: start,
+              endIndexExclusive: end,
+              startGrip: true,
+              endGrip: true,
+            ),
+        ],
+        gripIdScope: 'row',
+        layer: null,
+        baseLayer: null,
+        crossAxisExtent: 28,
+        axis: Axis.horizontal,
+        includeRunEdges: false,
+      ),
+      state: ValueNotifier((hovered: null, dragging: null)),
+      gripGround: const Color(0xFFF2BDB7),
+      gripRow: (
+        layer: layer,
+        shown: true,
+        content: content.source,
+        ground: null,
+      ),
+    );
+    void askBoth() {
+      final width = 40 * geometry.value.frameCellExtent;
+      numbers.paintWords(Canvas(ui.PictureRecorder()), Size(width, 28));
+      grips.gripsIn(
+        geometry.value,
+        axis: Axis.horizontal,
+        span: (startIndex: 0, endIndexExclusive: 40),
+        along: (from: 0, to: width),
+      );
+    }
+
+    askBoth();
+    final asked = content.asked();
+    expect(asked, greaterThan(0), reason: 'premise: both asked');
+
+    geometry.value = const TimelineFrameGeometry(
+      frameCellExtent: 7,
+      frameStartIndex: 0,
+      frameEndIndexExclusive: 40,
+    );
+    askBoth();
+
+    expect(content.asked(), asked, reason: 'the step asked a cel again');
+  });
+
+  test('what a cel holds is asked at a stretch\'s first cell — a few answers '
+      'a block, never one a frame a window starts at', () {
+    final geometry = testFrameGeometry(
+      frameCellExtent: 24,
+      frameEndIndexExclusive: 40,
+    );
+    final content = countedContent(() => true);
+    final layer = rowLayer(lengths: List.filled(40, 10));
+    final (:painter, asked: _) = countedRow(
+      layer,
+      cellExtent: 24,
+      frames: 400,
+      geometry: geometry,
+      celContent: content.source,
+    );
+    // Windows that start and end inside blocks, at two zooms.
+    for (final (from, to) in [(0, 40), (13, 53), (207, 251), (95, 131)]) {
+      for (final extent in [24.0, 7.0]) {
+        standAt(geometry, painter, from, to, extent: extent);
+      }
+    }
+
+    expect(content.at, isNotEmpty, reason: 'premise: it was asked');
+    expect(
+      content.at.difference(timelineRowCellEdges(layer).toSet()),
+      isEmpty,
+      reason: 'a frame no stretch starts at is one more answer kept for every '
+          'window that ever started there',
     );
   });
 }

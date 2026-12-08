@@ -342,7 +342,7 @@ typedef TimelineBlockWordSlot = ({
 ///
 /// ⚠️Whole, not derived from the row's paper: it is no state of the drawing
 /// but a fault, and the colour labels are pastels it must not be taken for.
-/// Its block is never an empty one (`timelineFrameBlockLook`).
+/// Its block is never an empty one (`TimelineBlockFaces`).
 Color get timelineUnreadableCelPaperColor => AppColors.danger;
 
 /// The PLAIN (non-block) frame grid's border alpha (UI-R14 #4): ONE

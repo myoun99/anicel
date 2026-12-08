@@ -533,47 +533,27 @@ class TimelineRowCellsPainter extends CustomPainter
   /// cells」 — the cels' pixels, which a model never reads). A zoom step
   /// repaints a kept painter (R28 #4), so every step read every cell of
   /// every row again for the tiles it bakes at the new size — 🔬this
-  /// Surface, the user's OP, the conte view with four big rows (12-09):
-  /// 1.5 ms of the main isolate's 29 a step, on answers no zoom moves.
+  /// Surface, the user's OP, the conte view with four big rows (12-09,
+  /// the same build with and without): 3.6% of the main isolate's zoom
+  /// step, on answers no zoom moves.
   final _CellsRead<TimelineRowCellModel> _models = _CellsRead();
 
   /// The exposure states [_stateAt] read — kept as [_models] are, for the
   /// same reason.
   final _CellsRead<TimelineCellExposureState> _states = _CellsRead();
 
-  /// What the cel of the block over each cell holds ([_holdsAt]) — kept
-  /// while the cels' revision stands, which moves whenever an answer can
-  /// have ([TimelineCelContentSource.revision]).
-  final _CellsRead<TimelineCelHolds> _holds = _CellsRead();
-
-  /// The [celContentRevision] [_holds] were read at.
-  int? _holdsReadAt;
-
-  /// [_holds] at [frameIndex], read at the revision standing now — what
-  /// was read at another is let go of first. 🔬2.7% of the same step
-  /// (above): the conte's block-look reads, every cel looked up in its cut.
-  TimelineCelHolds _holdsAt(int frameIndex) {
-    final now = celContentRevision;
-    if (_holdsReadAt != now) {
-      _holds.clear();
-      _holdsReadAt = now;
-    }
-    return _holds.at(
-      frameIndex,
-      (frame) => timelineCelHoldsAt(_blockRow, frame),
-    );
-  }
-
-  /// What this row tells of its blocks' look ([timelineFrameBlockFace]).
-  TimelineBlockRow get _blockRow =>
-      (layer: layer, shown: shown, content: celContent, ground: paperGround);
+  /// What each of this row's blocks is, as its cel holds it — asked at a
+  /// stretch's first cell, which every cell of the stretch paints as, so it
+  /// keeps an answer a stretch, while the cels' revision stands.
+  late final TimelineBlockFaces _faces = TimelineBlockFaces(
+    (layer: layer, shown: shown, content: celContent, ground: paperGround),
+  );
 
   /// Lets go of the cells read farther from [window] than its own width
   /// ([_CellsRead.keepNear]).
   void _keepNear(({int startIndex, int endIndexExclusive}) window) {
     _models.keepNear(window);
     _states.keepNear(window);
-    _holds.keepNear(window);
   }
 
   /// [timelineRowCellEdges] of this painter's layer — found once: a layer
@@ -739,14 +719,14 @@ class TimelineRowCellsPainter extends CustomPainter
 
   /// The look of the block over [frameIndex], made of [paper] with words in
   /// [ink] — as its row ([shown]) and its cel ([celContent]) show it, onto
-  /// [paperGround] ([timelineFrameBlockLook]), what its cel holds read once
-  /// ([_holdsAt]).
+  /// [paperGround] ([TimelineBlockFaces]).
   TimelineBlockLook blockLookAt(
     int frameIndex, {
     required Color paper,
     Color? ink,
-  }) => timelineBlockLookOn(
-    timelineCelBlockFace(_blockRow, _holdsAt(frameIndex), paper: paper),
+  }) => _faces.lookAt(
+    _stretchStartOf(frameIndex),
+    paper: paper,
     ink: ink ?? timelineInBlockInk(),
   );
 
@@ -2361,6 +2341,4 @@ final class _CellsRead<T> {
           frame >= window.endIndexExclusive + reach,
     );
   }
-
-  void clear() => _read.clear();
 }
