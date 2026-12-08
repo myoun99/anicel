@@ -2793,8 +2793,8 @@ class _Row extends CustomPainter {
             ))
             case final up?) {
           answers.add(up);
-          if (drawsItself && !up) {
-            laying!.drawItself(canvas, (canvas) {
+          if (drawsItself) {
+            TimelineGridScreenSlot.drawItselfWhere(up, canvas, (canvas) {
               drawnItself += 1;
               canvas.drawRect(
                 Offset.zero & size,

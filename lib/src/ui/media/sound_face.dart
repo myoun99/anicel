@@ -523,15 +523,13 @@ class _SoundFacePainter extends CustomPainter with RepaintOnProps {
       ),
       ink: ink.band,
     );
-    band.paintOn(
+    TimelineGridScreenSlot.drawItselfWhere(
+      band.layOn(lanes, [(peaks: peaks, views: views)], devicePixelRatio),
       canvas,
-      lanes,
-      [(peaks: peaks, views: views)],
-      devicePixelRatio,
       // Its lanes cut it, and lie within its row — the cut the face's paint
       // draws it in, which holds nowhere it is drawn where the scene shows
       // it.
-      drawItself: (canvas) {
+      (canvas) {
         canvas
           ..save()
           ..clipRect(lanes)

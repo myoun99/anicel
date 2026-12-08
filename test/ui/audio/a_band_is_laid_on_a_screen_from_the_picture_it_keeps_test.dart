@@ -6,6 +6,7 @@ import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/services/audio/audio_peaks_extractor.dart';
 import 'package:anicel/src/ui/audio/engine_wave_band.dart';
 import 'package:anicel/src/ui/audio/engine_wave_views.dart';
+import 'package:anicel/src/ui/timeline/timeline_grid_screen.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -55,20 +56,23 @@ void main() {
 
   const onto = Rect.fromLTWH(10, 20, 200, 40);
 
-  /// [band] painted onto [onto] as its painter paints it — answering
-  /// whether it drew itself as it painted ([EngineWaveBand.paintOn]).
-  bool paint(EngineWaveBand band, List<EngineWaveDrawing> bands) {
+  /// [band] laid onto [onto] as its painter lays it: what it answered of
+  /// the frame up ([EngineWaveBand.layOn]), and whether its painter drew it
+  /// itself as it painted ([TimelineGridScreenSlot.drawItselfWhere]).
+  ({bool? shown, bool drewItself}) paint(
+    EngineWaveBand band,
+    List<EngineWaveDrawing> bands,
+  ) {
     var drewItself = false;
     final recorder = ui.PictureRecorder();
-    band.paintOn(
+    final shown = band.layOn(onto, bands, 1);
+    TimelineGridScreenSlot.drawItselfWhere(
+      shown,
       Canvas(recorder),
-      onto,
-      bands,
-      1,
-      drawItself: (_) => drewItself = true,
+      (_) => drewItself = true,
     );
     recorder.endRecording().dispose();
-    return drewItself;
+    return (shown: shown, drewItself: drewItself);
   }
 
   setUp(() async {
@@ -80,12 +84,10 @@ void main() {
       'one to one', () {
     final band = EngineWaveBand();
     addTearDown(band.letGo);
-    late bool drewItself;
-    final tiles = rowSlot().paintThrough(
-      () => drewItself = paint(band, drawn()),
-    );
+    late ({bool? shown, bool drewItself}) laid;
+    final tiles = rowSlot().paintThrough(() => laid = paint(band, drawn()));
 
-    expect(drewItself, isFalse, reason: 'laid, and the frame up shows it');
+    expect(laid, (shown: true, drewItself: false));
     final (:picture, :from, onto: on) = tiles.single;
     expect(on, onto);
     expect(from, const Rect.fromLTWH(0, 0, 200, 40));
@@ -116,13 +118,13 @@ void main() {
       'scroll-paints-row-pictures-a-notch-behind-their-labels)', () {
     final band = EngineWaveBand();
     addTearDown(band.letGo);
-    late bool drewItself;
+    late ({bool? shown, bool drewItself}) laid;
     final slot = rowSlot(shownUp: false);
-    final tiles = slot.paintThrough(() => drewItself = paint(band, drawn()));
+    final tiles = slot.paintThrough(() => laid = paint(band, drawn()));
     expect(tiles, hasLength(1), reason: '⛔premise: it laid the band');
     expect(
-      drewItself,
-      isTrue,
+      laid,
+      (shown: false, drewItself: true),
       reason: 'its painter draws it till a frame shows it — on a slot on no '
           'screen, as it paints',
     );
@@ -133,7 +135,7 @@ void main() {
   test('where no screen lays, it lays nothing and its painter draws it', () {
     final band = EngineWaveBand();
     addTearDown(band.letGo);
-    expect(paint(band, drawn()), isTrue);
+    expect(paint(band, drawn()), (shown: null, drewItself: true));
   });
 
   test('the picture it keeps goes with the engine it was baked on', () async {

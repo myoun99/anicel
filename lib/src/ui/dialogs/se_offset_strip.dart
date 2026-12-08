@@ -284,12 +284,13 @@ class SeOffsetBandsPainter extends CustomPainter with RepaintOnProps {
         ink: ink,
       ),
     );
-    band.paintOn(
+    TimelineGridScreenSlot.drawItselfWhere(
+      band.layOn(Offset.zero & size, [
+        drawn(heard, cutOff),
+        drawn(math.min(blockFrames, heard), plays),
+      ], devicePixelRatio),
       canvas,
-      Offset.zero & size,
-      [drawn(heard, cutOff), drawn(math.min(blockFrames, heard), plays)],
-      devicePixelRatio,
-      drawItself: (canvas) {
+      (canvas) {
         _waveform(cutOff).paint(canvas, size);
         canvas.save();
         canvas.clipRect(

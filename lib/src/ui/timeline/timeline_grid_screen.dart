@@ -1444,6 +1444,26 @@ class TimelineGridScreenSlot extends SingleChildRenderObjectWidget {
     return slot != null && slot._lays ? slot : null;
   }
 
+  /// Draws [draw] for what the row being painted laid, by [shown] — what
+  /// [TimelineGridScreenLaying.lay] answered of it: nowhere where the frame
+  /// up shows it, where the scene shows it where it does not
+  /// ([TimelineGridScreenLaying.drawItself]), and on [canvas] as the row
+  /// paints where it laid none (null).
+  static void drawItselfWhere(
+    bool? shown,
+    Canvas canvas,
+    void Function(Canvas canvas) draw,
+  ) {
+    switch (shown) {
+      case true:
+        break;
+      case false:
+        laying!.drawItself(canvas, draw);
+      case null:
+        draw(canvas);
+    }
+  }
+
   /// A slot on no screen, for a row a test paints by hand: it takes the
   /// row's tiles as a slot on a screen takes them — its own
   /// [TimelineGridScreenLaying.lay], held till the row paints through it
@@ -1544,7 +1564,7 @@ abstract interface class TimelineGridScreenLaying {
   /// is drawn beneath the row's paint, on the transform [canvas] had — so
   /// a row hands only what it draws first, and [draw] cuts itself. The
   /// cells' substrate is their row's first paint (its `CustomPaint`'s
-  /// painter); a band is alone in its slot (`EngineWaveBand.paintOn`).
+  /// painter); a band is alone in its slot (`EngineWaveBand.layOn`).
   ///
   /// ⛔What nothing was laid for — a span cold in its store, a band the
   /// engine made no picture of — the row draws as it paints: no frame up
