@@ -116,6 +116,27 @@ class PanelPressMenus implements PressMenus {
     ],
   );
 
+  /// One row: a marker made where the ruler was pressed — its window
+  /// opens, as the key's does at the playhead (`rulerMarkerEdit`).
+  @override
+  bool ruler(
+    BuildContext context,
+    HeldPress held, {
+    required VoidCallback add,
+  }) => _open(
+    context,
+    held,
+    pick: () {},
+    entries: () => [
+      PanelFlyoutItem(
+        keyValue: 'press-menu-ruler-add-marker',
+        label: editorActionLabel(EditorActionIds.rulerMarkerEdit),
+        icon: Icons.bookmark_add_outlined,
+        onSelected: add,
+      ),
+    ],
+  );
+
   /// [noun]'s menu ([entriesFor]), after [pick].
   bool _openOn(
     BuildContext context,

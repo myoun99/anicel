@@ -2002,10 +2002,9 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     defaultActivators: [],
   ),
   // 🗣️I-169 (유저 2026-11-12): 「타임라인 룰러에 북마크? 메모 넣는기능」 —
-  // made by the ruler's double click (I-169-Q1) and by this, at the
-  // playhead of the panel worked in: the two ways the question offered and
-  // the answer took. No key was said for it, and it has no button — the
-  // ruler's cell is its button.
+  // made from the ruler's press menu (F-670 — ↩️by its double click, I-169-Q1)
+  // and by this, at the playhead of the panel worked in. No key was said for
+  // it, and it has no button — the ruler is where it is pressed.
   const EditorActionDefinition(
     id: EditorActionIds.rulerMarkerEdit,
     label: 'Add / Edit Marker',

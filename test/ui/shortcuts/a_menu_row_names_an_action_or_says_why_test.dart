@@ -122,6 +122,10 @@ const ledger = <String, Why>{
   // would a key take?
   "timeline/press_menu.dart | 'press-menu-marker-edit'": Why.declined,
   "timeline/press_menu.dart | 'press-menu-marker-delete'": Why.declined,
+  // …and a ruler's (F-670), pressed where no marker stands: it makes one
+  // there, as the marker's rows act on the one pressed. Its words are
+  // `rulerMarkerEdit`'s, whose key opens the marker at the playhead.
+  "timeline/press_menu.dart | 'press-menu-ruler-add-marker'": Why.declined,
   // I-188-Q5 (「셋 다 넣는다」): the shared pill's 색 편집 ▸ in a press menu
   // — it opens the colour edit list one level down and runs nothing (I-8-Q3
   // · Q4), as the bar's own head does.

@@ -7,10 +7,11 @@ import '../repaint_props.dart';
 import '../theme/app_theme.dart' show AppCursors;
 import '../theme/ruler_marker_palette.dart';
 import '../widgets/app_tooltip.dart';
+import '../widgets/press_menu_region.dart';
 import '../widgets/tick_layer.dart';
 import 'axis_turn.dart';
 import 'dialogue_fit_text.dart';
-import 'press_menu_scope.dart' show MarkerPressMenu;
+import 'press_menu_scope.dart' show MarkerPressMenu, PressMenuScope;
 import 'timeline_cut_end_handle.dart' show WholeFramesGrip;
 import 'timeline_double_tap.dart';
 import 'timeline_drag_preview.dart';
@@ -50,9 +51,9 @@ class RulerMarkerHooks {
   final VoidCallback onEndDrag;
   final VoidCallback onCancelDrag;
 
-  /// A double click on the ruler's cell of this frame: the marker standing
-  /// over it opens, or a new one is made there. A marker's menu's Edit too
-  /// (I-202), on its first frame.
+  /// The marker standing over this frame opens, or a new one is made
+  /// there: a double click on a marker and its menu's Edit (I-202), on its
+  /// first frame; the ruler's menu's add, where none stands (F-670).
   final ValueChanged<int> onOpen;
 
   /// A marker's menu's Delete (I-202): the marker at this place of
@@ -110,7 +111,8 @@ int _frameAt(TimelineRulerScale scale, Offset local) => frameAtVisibleX(
 
 /// A ruler's MARKERS, over its strip and under the playhead's writing
 /// (I-169): each a ribbon over its frames wearing its text, dragged by the
-/// whole-frames grip, and the ruler's double click that opens one.
+/// whole-frames grip and opened by a double click on it — and the ruler's
+/// press menu, which makes one (F-670).
 ///
 /// 🗣️I-169-Q1 (유저 2026-11-13): 「룰러는 따로 움직일상황 많으니 층 나눠서
 /// 효율적으로 하는건 알아서 맡김」 — on a layer of their own ([TickLayer]): a
@@ -144,46 +146,62 @@ class RulerMarkerLayer extends StatelessWidget {
     // stands OUTSIDE the activation half: a press reaches the deepest
     // handler first, so the first press is read before the second one's
     // record replaces it (the cells' order).
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: (event) => TimelineDoubleTapGate.recordTapDown(
-        _cellAt(event.localPosition),
-      ),
-      child: GestureDetector(
+    //
+    // ↩️F-670 (유저 2026-12-09): 「룰러 더블클릭으로 열리는거 없애고,
+    // 우클릭통해서 마커 추가하는 버튼 두도록」 — a double click opens the
+    // marker standing over the cell and makes none where none stands; the
+    // ruler's press menu makes one. 🗣️I-202 keeps the marker's: 「마커
+    // 이름변경 입구는 우클릭/마커에 대한 더블클릭 만 남김」.
+    return PressMenuRegion(
+      onMenu: (menuContext, held) =>
+          PressMenuScope.maybeOf(menuContext)?.ruler(
+            menuContext,
+            held,
+            add: () => hooks.onOpen(_frameAt(scale, held.at)),
+          ) ??
+          false,
+      child: Listener(
         behavior: HitTestBehavior.translucent,
-        onDoubleTapDown: (details) {
-          final cell = _cellAt(details.localPosition);
-          if (TimelineDoubleTapGate.acceptsActivation(cell)) {
-            hooks.onOpen(cell.frame);
-          }
-        },
-        onDoubleTap: () {},
-        child: TickLayer(
-          child: ValueListenableBuilder<TimelineDragPreview?>(
-            valueListenable: hooks.dragPreview,
-            builder: (context, preview, _) => Stack(
-              children: [
-                for (final (index, marker) in rulerMarkersUnder(
-                  preview,
-                  hooks.holder,
-                  hooks.markers,
-                ).inOrder.indexed)
-                  Positioned.fromRect(
-                    key: ValueKey<String>('ruler-marker-$index'),
-                    rect: rulerMarkerRect(scale, marker),
-                    child: _RulerMarkerRibbon(
-                      marker: marker,
-                      axis: scale.axis,
-                      cellExtent: scale.metrics.frameCellWidth,
-                      onBegin: () => hooks.onBeginDrag(index),
-                      onUpdate: hooks.onUpdateDrag,
-                      onEnd: hooks.onEndDrag,
-                      onCancel: hooks.onCancelDrag,
-                      onEdit: () => hooks.onOpen(marker.start),
-                      onDelete: () => hooks.onDelete(index),
+        onPointerDown: (event) => TimelineDoubleTapGate.recordTapDown(
+          _cellAt(event.localPosition),
+        ),
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onDoubleTapDown: (details) {
+            final cell = _cellAt(details.localPosition);
+            if (TimelineDoubleTapGate.acceptsActivation(cell) &&
+                hooks.markers.indexAt(cell.frame) != null) {
+              hooks.onOpen(cell.frame);
+            }
+          },
+          onDoubleTap: () {},
+          child: TickLayer(
+            child: ValueListenableBuilder<TimelineDragPreview?>(
+              valueListenable: hooks.dragPreview,
+              builder: (context, preview, _) => Stack(
+                children: [
+                  for (final (index, marker) in rulerMarkersUnder(
+                    preview,
+                    hooks.holder,
+                    hooks.markers,
+                  ).inOrder.indexed)
+                    Positioned.fromRect(
+                      key: ValueKey<String>('ruler-marker-$index'),
+                      rect: rulerMarkerRect(scale, marker),
+                      child: _RulerMarkerRibbon(
+                        marker: marker,
+                        axis: scale.axis,
+                        cellExtent: scale.metrics.frameCellWidth,
+                        onBegin: () => hooks.onBeginDrag(index),
+                        onUpdate: hooks.onUpdateDrag,
+                        onEnd: hooks.onEndDrag,
+                        onCancel: hooks.onCancelDrag,
+                        onEdit: () => hooks.onOpen(marker.start),
+                        onDelete: () => hooks.onDelete(index),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

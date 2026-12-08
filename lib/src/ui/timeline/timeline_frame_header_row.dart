@@ -75,7 +75,7 @@ class TimelineFrameHeaderRow extends StatelessWidget {
   final ValueListenable<int?>? playhead;
 
   /// The ruler's markers and their verbs (I-169) — over the strip, under
-  /// the playhead's writing; null mounts none and takes no double click.
+  /// the playhead's writing; null mounts none and opens no menu.
   final RulerMarkerHooks? markers;
 
   @override

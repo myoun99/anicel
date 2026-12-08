@@ -1,4 +1,5 @@
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -20,6 +21,7 @@ import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart';
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
 import 'package:anicel/src/ui/timeline/timeline_ruler_playhead_writing.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
+import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 import 'package:anicel/src/ui/widgets/tick_layer.dart';
 
 import '../../helpers/number_pad_keyboard.dart';
@@ -40,6 +42,10 @@ import 'timeline_ruler_probe.dart';
 ///  * Q4 「구간 정하는건 마커 편집창에서만 … 깃발이랑 동일한 모양으로 옆으로
 ///    늘린모양으로. 즉 모양 통일 … 그냥 마커에 애초에 텍스트 보이게 …
 ///    심플하게 se블록 텍스트에서 쓰는 법 그대로 쓰자」
+///
+/// ↩️And F-670 (유저 2026-12-09): 「룰러 마커, 룰러 더블클릭으로 열리는거
+/// 없애고, 우클릭통해서 마커 추가하는 버튼 두도록」 — a marker is made from
+/// the ruler's press menu; a double click opens one that stands.
 ///
 /// Driven through the tabs as the workspace hosts them, by real presses:
 /// the ruler across, the X-sheet's rail down, and the conte panel's ruler.
@@ -99,6 +105,34 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// The ruler's press menu, right-clicked at [at], and its one row: a
+  /// marker made there (F-670).
+  Future<void> addFromTheMenu(WidgetTester tester, Offset at) async {
+    final hand = await tester.startGesture(
+      at,
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await tester.pump();
+    await hand.up();
+    await hand.removePointer();
+    await tester.pumpAndSettle();
+    expect(
+      [
+        for (final item in tester.widgetList<PopupMenuItem<PanelFlyoutItem>>(
+          find.byType(PopupMenuItem<PanelFlyoutItem>),
+        ))
+          ?item.value?.keyValue,
+      ],
+      ['press-menu-ruler-add-marker'],
+      reason: 'the ruler\'s menu: one row, the marker made there',
+    );
+    await tester.tap(
+      find.byKey(const ValueKey<String>('press-menu-ruler-add-marker')),
+    );
+    await tester.pumpAndSettle();
+  }
+
   Future<void> typeAndPressEnter(WidgetTester tester, String text) async {
     await tester.enterText(find.byKey(textField), text);
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -113,9 +147,10 @@ void main() {
       tester.pump(const Duration(milliseconds: 500));
 
   group('the ruler across', () {
-    testWidgets('🚨a double click on a cell — the numbers\' half of it — '
-        'opens the window, and Enter stands a marker on that frame of the '
-        'cut: in the upper half, a ribbon, its text on it; ONE undo step', (
+    testWidgets('🚨the ruler\'s press menu on a cell — the numbers\' half of '
+        'it — opens the window, and Enter stands a marker on that frame of '
+        'the cut: in the upper half, a ribbon, its text on it; ONE undo '
+        'step — and a double click there makes none', (
       tester,
     ) async {
       final session = await pumpTimelineHost(tester, project());
@@ -124,6 +159,9 @@ void main() {
       expect(ribbon(0), findsNothing, reason: 'premise');
 
       await doubleClick(tester, numbersHalf(cell));
+      expect(find.byKey(window), findsNothing, reason: 'F-670');
+      await rest(tester);
+      await addFromTheMenu(tester, numbersHalf(cell));
       expect(find.byKey(window), findsOneWidget);
       expect(find.text(AppText.strings.rulerMarkerNewTitle), findsOneWidget);
       await typeAndPressEnter(tester, 'メモ');
@@ -511,7 +549,7 @@ void main() {
 
   group('the X-sheet\'s rail', () {
     testWidgets('🚨shows the cut\'s markers down its leading half, drags '
-        'them along its own axis, and opens one by the same double click', (
+        'them along its own axis, and makes one from the same menu', (
       tester,
     ) async {
       final session = await pumpTimelineHost(
@@ -560,9 +598,9 @@ void main() {
       expect(session.rulerMarkers.markersOn(cut), two.moved(0, 2));
       expect(session.currentFrameIndex, stoodOn, reason: 'no scrub');
 
-      // The numbers' side of a row scrubs; a double click there opens. A
-      // row near the rail's head: the sheet's header block leaves the rail
-      // nine rows of this surface.
+      // The numbers' side of a row scrubs; its press menu makes a marker
+      // there. A row near the rail's head: the sheet's header block leaves
+      // the rail nine rows of this surface.
       final row = xsheetFrameRowGlobalRect(tester, 2);
       final numbers = Offset(row.left + row.width * 0.75, row.center.dy);
       expect(stoodOn, isNot(2), reason: 'premise');
@@ -570,7 +608,7 @@ void main() {
       await tester.pump();
       expect(session.currentFrameIndex, 2);
       await rest(tester);
-      await doubleClick(tester, numbers);
+      await addFromTheMenu(tester, numbers);
       expect(find.text(AppText.strings.rulerMarkerNewTitle), findsOneWidget);
       await typeAndPressEnter(tester, 'x');
       expect(
@@ -597,7 +635,7 @@ void main() {
 
       // Frame 60 of the movie is the second cut's thirteenth.
       final cell = timelineHeaderGlobalRect(tester, 60);
-      await doubleClick(tester, numbersHalf(cell));
+      await addFromTheMenu(tester, numbersHalf(cell));
       expect(find.text(AppText.strings.rulerMarkerNewTitle), findsOneWidget);
       await typeAndPressEnter(tester, 'B');
       expect(session.rulerMarkers.markersOn(movie).inOrder, const [

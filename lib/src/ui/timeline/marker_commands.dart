@@ -74,8 +74,10 @@ Future<void> editBlockMarkerAt(
 ///
 /// 🗣️I-169-Q1 (유저 2026-11-13): 「룰러 칸 자체 더블클릭하면 편집페이지
 /// 열리고 … 마커가 생기고 나서라도 더블클릭은 룰러 칸 자체 더블클릭해서
-/// 대응하도록」. One step either way — the window's answer is the set as it
-/// then stands, so a span made longer pushes what follows it in that same
+/// 대응하도록」 — ↩️the double click makes none since F-670 (유저 2026-12-09:
+/// 「룰러 더블클릭으로 열리는거 없애고, 우클릭통해서 마커 추가하는 버튼
+/// 두도록」); the ruler's press menu does. One step either way — the
+/// window's answer is the set as it then stands, so a span made longer pushes what follows it in that same
 /// step ([RulerMarkers.withMarker]).
 Future<void> editRulerMarkerAt(
   BuildContext context,

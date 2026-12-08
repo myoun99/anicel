@@ -43,6 +43,14 @@ abstract interface class PressMenus {
     required VoidCallback edit,
     required VoidCallback delete,
   });
+
+  /// A RULER's menu, pressed where no marker stands: [add] makes a marker
+  /// at the frame pressed. A press on the ruler selects nothing, so there
+  /// is no pick — the marker's menu's law ([marker]).
+  ///
+  /// 🗣️F-670 (유저 2026-12-09): 「룰러 마커, 룰러 더블클릭으로 열리는거
+  /// 없애고, 우클릭통해서 마커 추가하는 버튼 두도록」.
+  bool ruler(BuildContext context, HeldPress held, {required VoidCallback add});
 }
 
 /// The [PressMenus] of the panel round its rows — mounted by the panel's

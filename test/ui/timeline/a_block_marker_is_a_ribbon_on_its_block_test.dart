@@ -536,6 +536,16 @@ class _HeardMenus implements PressMenus {
     delete();
     return true;
   }
+
+  @override
+  bool ruler(
+    BuildContext context,
+    HeldPress held, {
+    required VoidCallback add,
+  }) {
+    say('ruler menu');
+    return true;
+  }
 }
 
 /// The ribbon a block marker on [frame] is drawn by.
