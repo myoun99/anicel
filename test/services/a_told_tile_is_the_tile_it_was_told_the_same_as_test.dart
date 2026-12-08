@@ -71,7 +71,10 @@ void main() {
   /// One dot; the eraser takes all of it: no ink left.
   final wiped = TileCoord(x: 2, y: 0);
 
-  /// Nothing under; the eraser takes nothing: the same as none.
+  /// Nothing under; the eraser crosses it and hands nothing over there —
+  /// an eraser adds no ink, so where the cel holds no tile it leaves the
+  /// cel as it was (🗣️F-666). ↩️It was handed over and told the same as
+  /// none.
   final paper = TileCoord(x: 1, y: 1);
 
   BrushDab dab(
@@ -254,9 +257,10 @@ void main() {
       ) = scene();
       expect(
         handed.keys.toSet(),
-        {bare, cut, wiped, paper},
+        {bare, cut, wiped},
         reason: '⛔premise: each answer is asked of a tile handed over',
       );
+      expect(handed, isNot(contains(paper)), reason: 'F-666: none there');
       if (inOneStep) {
         history.executeAsOneStep('Draw on a new frame', [_Mark(), stroke]);
       } else {
@@ -271,7 +275,7 @@ void main() {
         );
       }
       final billed = history.retainedBytes;
-      for (final at in [bare, wiped, paper]) {
+      for (final at in [bare, wiped]) {
         expect(
           holdersOf(
             handed[at]!,
@@ -292,7 +296,7 @@ void main() {
       // handed tiles would be seeded again and hide them ([holdersOf]).
       final kept = coordinator.sessionStore.sessionOrNull(key)?.canvasState;
       final heldStill = {
-        for (final at in [bare, wiped, paper])
+        for (final at in [bare, wiped])
           at: holdersOf(
             handed[at]!,
             at,
@@ -315,7 +319,7 @@ void main() {
         reason: 'told the same as the tile it landed on: that tile',
       );
       expect(now.tileAt(wiped), isNull, reason: 'told no ink is left: none');
-      expect(now.tileAt(paper), isNull, reason: 'told the same as none: none');
+      expect(now.tileAt(paper), isNull, reason: 'handed nothing: none');
       expect(
         identical(now.tileAt(cut), handed[cut]),
         isTrue,
@@ -345,7 +349,7 @@ void main() {
       );
       expect(
         door.dirtyTiles?.coords,
-        {bare, wiped, paper},
+        {bare, wiped},
         reason: 'the tiles it put and no others',
       );
       expect(history.undoCount, 1, reason: '㉠ no step is made of it');
@@ -370,7 +374,7 @@ void main() {
       // ④ What it let go of is held by nobody, and the bill says so.
       expect(
         heldStill,
-        {bare: 0, wiped: 0, paper: 0},
+        {bare: 0, wiped: 0},
         reason: 'each handed tile is held by nobody',
       );
       expect(

@@ -252,6 +252,24 @@ void main() {
     );
     expect(nothingShown, isEmpty);
     expect(none, isEmpty);
+
+    // Not laid again either: nothing is asked of the engine at pen-up.
+    final empty = emptyBase();
+    final (:stroke, shown: _) = drawn(
+      loopBack(),
+      base: empty,
+      mode: BrushBlendMode.erase,
+    );
+    final waits = debugWaitsHere;
+    final promoted = stroke.promoteStrokeTiles(
+      base: empty,
+      mode: BrushBlendMode.erase,
+      erase: true,
+      dabs: loopBack(),
+    );
+    stroke.clear();
+    expect(promoted, isEmpty);
+    expect(debugWaitsHere, waits, reason: 'the engine is not asked');
   });
 
   test('the ceiling and a selection: handed over as laid again', () {
