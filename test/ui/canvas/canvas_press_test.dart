@@ -55,7 +55,6 @@ void main() {
         raw.debugReset();
         reports = 0;
       });
-      RawPenInputService.debugClockOverride = () => DateTime(2024);
       raw.debugPollOverride = () => null;
       raw.start();
     }

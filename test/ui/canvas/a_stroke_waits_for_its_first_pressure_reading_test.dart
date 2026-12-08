@@ -1215,7 +1215,6 @@ void main() {
         await _pump(tester, _tiltBrush, results);
         final hid = RawPenInputService.instance;
         final wintab = WintabPenService.instance;
-        RawPenInputService.debugClockOverride = () => DateTime(2024);
         WintabPenService.debugClockOverride = () => DateTime(2024);
         ({double x, double y})? hidTilt = (x: 0, y: 30);
         var sequence = 0;
@@ -1302,7 +1301,6 @@ void main() {
         await _pump(tester, _tiltBrush, results);
         final hid = RawPenInputService.instance;
         final wintab = WintabPenService.instance;
-        RawPenInputService.debugClockOverride = () => DateTime(2024);
         WintabPenService.debugClockOverride = () => DateTime(2024);
         double? hidTwist = 90;
         var sequence = 0;
@@ -1747,7 +1745,6 @@ void main() {
     /// Wintab's queue still ends with the pen above the tablet.
     RawPenInputService hidTipDown() {
       final hid = RawPenInputService.instance;
-      RawPenInputService.debugClockOverride = () => DateTime(2024);
       hid.debugPollOverride = () =>
           const QaPenRawState(flags: 0x01, sequence: 1);
       hid.start();
@@ -1942,7 +1939,6 @@ void main() {
       final results = <List<BrushDab>>[];
       await _pump(tester, _pressureBrush, results);
       final hid = RawPenInputService.instance;
-      RawPenInputService.debugClockOverride = () => DateTime(2024);
       hid.debugPollOverride = () => const QaPenRawState(flags: 0, sequence: 1);
       hid.start();
 

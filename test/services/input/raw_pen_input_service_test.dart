@@ -15,73 +15,64 @@ void main() {
     PenSidecars.debugReset();
   });
 
-  test(
-    'declared HID switches become Flutter buttons and a tail flag',
-    () async {
-      final service = RawPenInputService.instance;
-      RawPenInputService.debugClockOverride = () => DateTime(2024);
-      QaPenRawState? next;
-      service.debugPollOverride = () => next;
-      service.start();
+  /// Just past the window a report speaks for the pen in.
+  const pastFresh = Duration(milliseconds: 151);
 
-      expect(service.freshButtons(), isNull, reason: 'nothing reported yet');
-      expect(service.freshInverted(), isNull);
-
-      // Barrel switch down with nothing touching: a BUTTON, which is
-      // precisely what Windows Ink turns into a phantom drawing contact.
-      next = const QaPenRawState(flags: 0x02, sequence: 1);
-      await Future<void>.delayed(RawPenInputService.pollInterval * 3);
-      expect(service.freshButtons(), kPrimaryStylusButton);
-      expect(service.freshInverted(), isFalse);
-
-      // The tail merely HOVERING — Invert with no contact. This is the
-      // report the flip-scoped tail mapping engages on.
-      next = const QaPenRawState(flags: 0x08, sequence: 2);
-      await Future<void>.delayed(RawPenInputService.pollInterval * 3);
-      expect(service.freshButtons(), 0, reason: 'hovering is not a contact');
-      expect(service.freshInverted(), isTrue);
-
-      // The tail TOUCHING: a primary (drawing) contact that is still the
-      // tail — it draws, it just draws as the eraser.
-      next = const QaPenRawState(flags: 0x04 | 0x08, sequence: 3);
-      await Future<void>.delayed(RawPenInputService.pollInterval * 3);
-      expect(service.freshButtons(), kPrimaryButton);
-      expect(service.freshInverted(), isTrue);
-
-      // Upper side switch.
-      next = const QaPenRawState(flags: 0x10, sequence: 4);
-      await Future<void>.delayed(RawPenInputService.pollInterval * 3);
-      expect(service.freshButtons(), kSecondaryStylusButton);
-
-      // Past the freshness window nothing speaks for the pen any more.
-      final stale = DateTime(
-        2024,
-      ).add(RawPenInputService.freshWindow + const Duration(milliseconds: 1));
-      expect(service.freshButtons(now: stale), isNull);
-      expect(service.freshInverted(now: stale), isNull);
-
-      service.stop();
-      expect(service.freshButtons(), isNull, reason: 'idle observer is silent');
-    },
-  );
-
-  test('a repeated report does not refresh the window', () async {
+  test('declared HID switches become Flutter buttons and a tail flag', () {
     final service = RawPenInputService.instance;
-    var clock = DateTime(2024);
-    RawPenInputService.debugClockOverride = () => clock;
-    // A pen resting in proximity repeats its last flags forever; that is
-    // not news, and treating it as news would keep a stale barrel state
-    // alive indefinitely.
-    service.debugPollOverride = () =>
-        const QaPenRawState(flags: 0x02, sequence: 7);
+    QaPenRawState? next;
+    service.debugPollOverride = () => next;
     service.start();
-    await Future<void>.delayed(RawPenInputService.pollInterval * 3);
+
+    expect(service.freshButtons(), isNull, reason: 'nothing reported yet');
+    expect(service.freshInverted(), isNull);
+
+    // Barrel switch down with nothing touching: a BUTTON, which is
+    // precisely what Windows Ink turns into a phantom drawing contact.
+    next = const QaPenRawState(flags: 0x02, sequence: 1);
+    expect(service.freshButtons(), kPrimaryStylusButton);
+    expect(service.freshInverted(), isFalse);
+
+    // The tail merely HOVERING — Invert with no contact. This is the
+    // report the flip-scoped tail mapping engages on.
+    next = const QaPenRawState(flags: 0x08, sequence: 2);
+    expect(service.freshButtons(), 0, reason: 'hovering is not a contact');
+    expect(service.freshInverted(), isTrue);
+
+    // The tail TOUCHING: a primary (drawing) contact that is still the
+    // tail — it draws, it just draws as the eraser.
+    next = const QaPenRawState(flags: 0x04 | 0x08, sequence: 3);
+    expect(service.freshButtons(), kPrimaryButton);
+    expect(service.freshInverted(), isTrue);
+
+    // Upper side switch.
+    next = const QaPenRawState(flags: 0x10, sequence: 4);
+    expect(service.freshButtons(), kSecondaryStylusButton);
+
+    // Past the freshness window nothing speaks for the pen any more.
+    next = const QaPenRawState(flags: 0x10, sequence: 4, heardAgo: pastFresh);
+    expect(service.freshButtons(), isNull);
+    expect(service.freshInverted(), isNull);
+
+    service.stop();
+    expect(service.freshButtons(), isNull, reason: 'idle observer is silent');
+  });
+
+  // the-pen-poll-ticks-while-the-app-idles: the native side says how long
+  // ago it heard the report it hands over — so a pen resting in proximity,
+  // its last report repeated forever, ages out with no tick of the app's.
+  test('a repeated report ages out by when it was heard', () {
+    final service = RawPenInputService.instance;
+    var heardAgo = Duration.zero;
+    service.debugPollOverride = () =>
+        QaPenRawState(flags: 0x02, sequence: 7, heardAgo: heardAgo);
+    service.start();
     expect(service.freshButtons(), kPrimaryStylusButton);
 
-    clock = DateTime(
-      2024,
-    ).add(RawPenInputService.freshWindow + const Duration(milliseconds: 1));
-    await Future<void>.delayed(RawPenInputService.pollInterval * 3);
+    heardAgo = RawPenInputService.freshWindow;
+    expect(service.freshButtons(), kPrimaryStylusButton, reason: 'the edge');
+
+    heardAgo = pastFresh;
     expect(
       service.freshButtons(),
       isNull,
@@ -91,10 +82,36 @@ void main() {
     service.stop();
   });
 
-  test('the facade prefers the HID observer over Wintab', () async {
+  test('a report the observer heard none of since it started speaks for '
+      'nothing', () {
+    final service = RawPenInputService.instance;
+    service.debugPollOverride = () =>
+        const QaPenRawState(flags: 0x02, sequence: 0, heardAgo: null);
+    service.start();
+    expect(service.freshButtons(), isNull);
+    expect(service.freshInverted(), isNull);
+  });
+
+  test('the report is read as it is asked for, and the inspector shows '
+      'what was read', () {
+    final service = RawPenInputService.instance;
+    var asked = 0;
+    service.debugPollOverride = () {
+      asked += 1;
+      return const QaPenRawState(flags: 0x01, sequence: 1);
+    };
+    service.start();
+    expect(asked, 0, reason: 'nothing is read till it is asked for');
+    expect(service.latest.value, isNull);
+
+    service.freshButtons();
+    expect(asked, 1);
+    expect(service.latest.value?.tip, isTrue);
+  });
+
+  test('the facade prefers the HID observer over Wintab', () {
     final raw = RawPenInputService.instance;
     final wintab = WintabPenService.instance;
-    RawPenInputService.debugClockOverride = () => DateTime(2024);
     WintabPenService.debugClockOverride = () => DateTime(2024);
 
     // Wintab says the LOWER barrel; HID says the UPPER one. HID wins:
@@ -112,7 +129,6 @@ void main() {
 
     raw.debugPollOverride = () => const QaPenRawState(flags: 0x10, sequence: 1);
     raw.start();
-    await Future<void>.delayed(RawPenInputService.pollInterval * 3);
     expect(PenSidecars.freshButtons(), kSecondaryStylusButton);
 
     // And the tail flag only ever comes from HID.
@@ -130,7 +146,6 @@ void main() {
   test('the report\'s tilt speaks while it is fresh — and only a report '
       'that carries one (desktop-pen-tilt)', () {
     final service = RawPenInputService.instance;
-    RawPenInputService.debugClockOverride = () => DateTime(2024);
     QaPenRawState? next;
     service.debugPollOverride = () => next;
     service.start();
@@ -144,17 +159,18 @@ void main() {
     next = const QaPenRawState(flags: 0x01, sequence: 2);
     expect(service.freshTilt(), isNull, reason: 'a report with no tilt');
 
-    next = const QaPenRawState(flags: 0x01, sequence: 3, tilt: (x: 5, y: 5));
-    final stale = DateTime(
-      2024,
-    ).add(RawPenInputService.freshWindow + const Duration(milliseconds: 1));
-    expect(service.freshTilt(now: stale), isNull);
+    next = const QaPenRawState(
+      flags: 0x01,
+      sequence: 3,
+      tilt: (x: 5, y: 5),
+      heardAgo: pastFresh,
+    );
+    expect(service.freshTilt(), isNull);
   });
 
   test('the report\'s twist speaks while it is fresh — and only a report '
       'that carries one (F-176-Q9)', () {
     final service = RawPenInputService.instance;
-    RawPenInputService.debugClockOverride = () => DateTime(2024);
     QaPenRawState? next;
     service.debugPollOverride = () => next;
     service.start();
@@ -167,10 +183,12 @@ void main() {
     next = const QaPenRawState(flags: 0x01, sequence: 2);
     expect(service.freshTwist(), isNull, reason: 'a report with no twist');
 
-    next = const QaPenRawState(flags: 0x01, sequence: 3, twistDegrees: 45);
-    final stale = DateTime(
-      2024,
-    ).add(RawPenInputService.freshWindow + const Duration(milliseconds: 1));
-    expect(service.freshTwist(now: stale), isNull);
+    next = const QaPenRawState(
+      flags: 0x01,
+      sequence: 3,
+      twistDegrees: 45,
+      heardAgo: pastFresh,
+    );
+    expect(service.freshTwist(), isNull);
   });
 }

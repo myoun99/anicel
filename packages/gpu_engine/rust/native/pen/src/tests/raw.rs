@@ -12,7 +12,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::UI::Input::{RAWHID, RAWINPUT};
 
-use crate::raw::{Device, FLAGS, Hid, POSE, ValueCaps, hid_reports};
+use crate::raw::{Device, FLAGS, HEARD_AT, Hid, POSE, ValueCaps, hid_reports};
 use crate::report::{pose, snapshot};
 
 /// The `qpr_*` exports of one observer.
@@ -70,7 +70,7 @@ struct Life {
 }
 
 fn life(observer: Observer) -> Life {
-    let caps = [-1, 0, 1, 2, 3, 4, 5, 6, 7, 9];
+    let caps = [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
     let polls = || caps.iter().map(|&cap| polled(observer, cap)).collect();
     // SAFETY: each export of its declaration.
     unsafe {
@@ -91,8 +91,10 @@ fn life(observer: Observer) -> Life {
 #[test]
 fn the_observers_life() {
     let _turn = one_at_a_time();
-    let none = vec![(0, 0); 10];
-    let live = vec![(0, 0), (0, 0), (0, 0), (1, 2), (1, 2), (1, 2), (1, 5), (1, 5), (1, 7), (1, 7)];
+    let none = vec![(0, 0); 11];
+    let live = vec![
+        (0, 0), (0, 0), (0, 0), (1, 2), (1, 2), (1, 2), (1, 5), (1, 5), (1, 7), (1, 8), (1, 8),
+    ];
     let abi = super::bridge_asks("rawAbiVersion");
     assert_eq!(life(RUST), Life { abi, before: none.clone(), started: [1, 1], live, into_nothing: 0, after: none });
 }
@@ -112,6 +114,22 @@ fn the_latest_report_is_forgotten_at_stop() {
     crate::qpr_stop();
     assert_ne!(after[0], heard[0], "its buttons, stopped and started");
     assert_ne!(&after[2..], &heard[2..], "its pose, stopped and started");
+}
+
+// the-pen-poll-ticks-while-the-app-idles: Dart reads at the ask whether the
+// report still speaks for the pen — no pen in reach while it runs.
+#[test]
+fn a_report_is_handed_over_with_its_age_and_its_hearing_forgotten_at_stop() {
+    let _turn = one_at_a_time();
+    assert_eq!(crate::qpr_start(), 1);
+    HEARD_AT.store(crate::raw::now(), Ordering::SeqCst);
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    let mut out = [f32::NAN; 8];
+    // SAFETY: room for eight floats.
+    assert_eq!(unsafe { crate::qpr_poll(out.as_mut_ptr(), 8) }, 1);
+    crate::qpr_stop();
+    assert!((20.0..5_000.0).contains(&out[7]), "heard 20 ms ago: {}", out[7]);
+    assert_eq!(HEARD_AT.load(Ordering::SeqCst), 0, "none heard, stopped");
 }
 
 /// What the HID parser answers, and what it was handed.
@@ -256,7 +274,7 @@ fn read(parser: Parser, hid: Hid, report: &[u8]) -> Option<[f32; 7]> {
     let device = Device::declared(&hid, 7, vec![0xFEED, 0]);
     let (flags, pose) = device.read(&hid, report)?;
     let mut out = [f32::NAN; 7];
-    snapshot(flags, 0, pose, &mut out);
+    snapshot(flags, 0, pose, 0.0, &mut out);
     Some(out)
 }
 

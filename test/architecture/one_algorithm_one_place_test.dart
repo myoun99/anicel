@@ -1328,8 +1328,18 @@ final _bodies = cloneBodies('lib');
 /// block covering the frame (`_directionBlockAt`), the other puts a marker,
 /// or none, on the row's own axis (`_onRowOwnAxis`). Nothing is left to
 /// share but the guard and the notify.
+///
+/// 212 → 210 (2026-12-09, the-pen-poll-ticks-while-the-app-idles: the HID
+/// report comes with its own age). 🔬`near_clones.dart --top 1000` on the
+/// lane over master (`d53977f1c`): two gone, none added — the raw pen's
+/// `_freshState` beside the Wintab service's `freshPacket` and the channel
+/// service's `freshContactPressure`: each judged a report by the app's
+/// clock against when the app first saw it. The raw pen's is judged by how
+/// long ago the native side heard it now; the other two stamp what reaches
+/// the app as it does — Wintab's on the tick that drains its queue, the
+/// channel's as its stream delivers.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 212;
+  const ceiling = 210;
 
   test(
     'near-miss copies across bodies do not grow past their count',

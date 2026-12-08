@@ -1132,7 +1132,6 @@ void main() {
         'does not take it from under the tail', (tester) async {
       final raw = RawPenInputService.instance;
       addTearDown(raw.debugReset);
-      RawPenInputService.debugClockOverride = () => DateTime(2024);
       raw.debugPollOverride = () => null; // reports are injected below
       raw.start();
       final shell = await _Shell.pump(tester, tool: CanvasTool.brush);
@@ -1164,7 +1163,6 @@ void main() {
         'tool from under the button either', (tester) async {
       final raw = RawPenInputService.instance;
       addTearDown(raw.debugReset);
-      RawPenInputService.debugClockOverride = () => DateTime(2024);
       raw.debugPollOverride = () => null;
       raw.start();
       final shell = await _Shell.pump(tester, tool: CanvasTool.brush);
@@ -1578,7 +1576,6 @@ WidgetTester _tester(_Shell shell) => shell._tester;
 RawPenInputService _rawPen() {
   final raw = RawPenInputService.instance;
   addTearDown(raw.debugReset);
-  RawPenInputService.debugClockOverride = () => DateTime(2024);
   raw.debugPollOverride = () => null;
   raw.start();
   return raw;

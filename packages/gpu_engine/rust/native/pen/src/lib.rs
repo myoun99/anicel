@@ -5,8 +5,8 @@
 //! On Windows: what the tablet DRIVER says of the pen (Wintab — `qat_*`)
 //! and what its HID report says (Raw Input — `qpr_*`), which Dart's bridge
 //! (lib/src/native/qa_tablet_bridge.dart) binds there alone, in the GPU
-//! engine's library that carries this crate. Each half keeps the C's ABI —
-//! `qat_abi_version` 4, `qpr_abi_version` 3 — the one the bridge reads
+//! engine's library that carries this crate. Each half has its ABI —
+//! `qat_abi_version` 4 (the C's), `qpr_abi_version` 4 — the one the bridge reads
 //! (tests.rs holds them to its).
 //!
 //! On Apple: the PEN LEDGER (`qa_pen_ledger_*`, H43) — what UIKit or AppKit
@@ -150,11 +150,12 @@ pub extern "C" fn qat_close() {
 }
 
 /// v2 (desktop-pen-tilt): `qpr_poll` also hands over the report's tilt;
-/// v3 (F-176-Q9) its twist.
+/// v3 (F-176-Q9) its twist; v4 (the-pen-poll-ticks-while-the-app-idles) its
+/// age.
 #[cfg(windows)]
 #[unsafe(no_mangle)]
 pub extern "C" fn qpr_abi_version() -> i32 {
-    3
+    4
 }
 
 /// Listens to the pen's HID reports, on the receiver's thread. 1 when raw
@@ -174,8 +175,8 @@ pub extern "C" fn qpr_stop() {
 
 /// Snapshots the newest decoded report into `out`, as many floats of it
 /// as the caller's ABI reads: `cap` 2 the flag word and the report counter,
-/// 5 its tilt as well, 7 its twist (see `report::snapshot`). 1 when the
-/// observer is live, 0 otherwise.
+/// 5 its tilt as well, 7 its twist, 8 its age (see `report::snapshot`). 1
+/// when the observer is live, 0 otherwise.
 ///
 /// # Safety
 /// `out` is null or `cap` writable `f32`s.
@@ -185,8 +186,8 @@ pub unsafe extern "C" fn qpr_poll(out: *mut f32, cap: i32) -> i32 {
     if out.is_null() || cap < 2 {
         return 0;
     }
-    // SAFETY: see the function's contract; no more than 7 are written.
-    let out = unsafe { std::slice::from_raw_parts_mut(out, cap.min(7) as usize) };
+    // SAFETY: see the function's contract; no more than 8 are written.
+    let out = unsafe { std::slice::from_raw_parts_mut(out, cap.min(8) as usize) };
     i32::from(raw::poll(out))
 }
 

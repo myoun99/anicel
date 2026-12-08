@@ -45,8 +45,9 @@
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::mem::offset_of;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::time::Instant;
 
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, WPARAM};
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
@@ -267,6 +268,18 @@ pub(crate) static STARTED: AtomicBool = AtomicBool::new(false);
 pub(crate) static FLAGS: AtomicI32 = AtomicI32::new(0);
 static SEQUENCE: AtomicI32 = AtomicI32::new(0);
 pub(crate) static POSE: AtomicI64 = AtomicI64::new(0);
+/// When the latest report was heard, on [`now`]'s clock — 0 for none since
+/// the start. Its age goes with it, so Dart reads at the ask whether it
+/// still speaks for the pen with no tick of its own
+/// (the-pen-poll-ticks-while-the-app-idles: a 125 Hz timer stamping when
+/// Dart first saw it was three quarters of an idle app's CPU).
+pub(crate) static HEARD_AT: AtomicU64 = AtomicU64::new(0);
+
+/// The observer's millisecond clock: 1 at its first reading, never 0.
+pub(crate) fn now() -> u64 {
+    static EPOCH: OnceLock<Instant> = OnceLock::new();
+    EPOCH.get_or_init(Instant::now).elapsed().as_millis() as u64 + 1
+}
 
 /// hid.dll's parser, loaded at the first start: None till then, or where
 /// it is not there.
@@ -306,6 +319,7 @@ pub(crate) fn stop() {
     }
     receiver::ask(receiver::WM_LISTEN, WPARAM(0), LPARAM(0));
     FLAGS.store(0, Ordering::SeqCst);
+    HEARD_AT.store(0, Ordering::SeqCst);
     POSE.store(0, Ordering::SeqCst);
 }
 
@@ -317,7 +331,8 @@ pub(crate) fn poll(out: &mut [f32]) -> bool {
     }
     let flags = FLAGS.load(Ordering::SeqCst);
     let sequence = SEQUENCE.load(Ordering::SeqCst);
-    report::snapshot(flags, sequence, POSE.load(Ordering::SeqCst), out);
+    let age = report::age(HEARD_AT.load(Ordering::SeqCst), now());
+    report::snapshot(flags, sequence, POSE.load(Ordering::SeqCst), age, out);
     true
 }
 
@@ -394,6 +409,7 @@ pub(crate) fn take(input: HRAWINPUT) {
             };
             POSE.store(pose, Ordering::SeqCst);
             FLAGS.store(flags, Ordering::SeqCst);
+            HEARD_AT.store(now(), Ordering::SeqCst);
             SEQUENCE.fetch_add(1, Ordering::SeqCst);
         }
     });

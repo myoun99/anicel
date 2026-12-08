@@ -175,7 +175,7 @@ abstract final class PenSidecars {
   /// hover packet reads 0 (see [freshReading]) — so a fresh report answers
   /// whether or not the tip is down.
   static PenLean? leanOf(PointerEvent event, {DateTime? now}) {
-    final tilt = RawPenInputService.instance.freshTilt(now: now);
+    final tilt = RawPenInputService.instance.freshTilt();
     if (tilt != null) {
       return penLeanFromPlaneTilt(x: tilt.x, y: tilt.y);
     }
@@ -199,7 +199,7 @@ abstract final class PenSidecars {
   /// degrees.
   static double? twistOf(PointerEvent event, {DateTime? now}) {
     final twist =
-        RawPenInputService.instance.freshTwist(now: now) ??
+        RawPenInputService.instance.freshTwist() ??
         _wintabPoseAt(event, now)?.twist;
     return twist == null ? null : twist % 360.0;
   }
@@ -239,7 +239,7 @@ abstract final class PenSidecars {
   static int? freshButtons({DateTime? now}) {
     // Raw Input first: HID states each switch outright, where Wintab's
     // button word is a positional convention we have to translate.
-    final raw = RawPenInputService.instance.freshButtons(now: now);
+    final raw = RawPenInputService.instance.freshButtons();
     if (raw != null) {
       return raw;
     }
@@ -269,8 +269,8 @@ abstract final class PenSidecars {
   ///
   /// Only Raw Input answers. Windows Ink loses the tail before Flutter
   /// sees it, and Wintab has no portable eraser test; HID declares it.
-  static bool? freshInverted({DateTime? now}) =>
-      RawPenInputService.instance.freshInverted(now: now);
+  static bool? freshInverted() =>
+      RawPenInputService.instance.freshInverted();
 
   @visibleForTesting
   static void debugReset() {
