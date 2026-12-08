@@ -5,7 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/brush_group.dart';
+import 'package:anicel/src/models/brush_group_id.dart';
+import 'package:anicel/src/models/brush_preset.dart';
 import 'package:anicel/src/models/brush_preset_id.dart';
+import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/services/shortcuts/program_keymap.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart' show CanvasTool;
 import 'package:anicel/src/ui/brush/picked_file.dart';
@@ -271,6 +275,40 @@ void main() {
     ]);
 
     expect(said, [AppText.strings.shortcutFileImported(inUse().name, 1, 2)]);
+  });
+
+  // 🗣️brushes-for-release (유저 2026-12-09): 「사용자가 기존 프리셋 브러시를
+  // 다 지우고 자기 브러시 그룹으로 채운 뒤 클튜 단축키를 임포트하는 경우
+  // … 이상한 거로 연결 안 되고」.
+  test('a sub tool\'s key — a brush of the user\'s in the program — goes on '
+      'nothing, the built-ins gone and a brush of its name in the user\'s '
+      'own group, and is said as a key with no action', () {
+    const mine = BrushGroupId('mine');
+    final library = brushActionsOf(
+      [const BrushGroup(id: mine, name: 'Mine')],
+      [
+        BrushPreset(
+          id: const BrushPresetId('mine-g'),
+          name: 'G펜',
+          settings: BrushSettings(),
+          groupId: mine,
+        ),
+      ],
+    );
+    bindings.setBrushActions(library);
+    expect(keysOf(EditorActionIds.toolEraser), ['E'], reason: '⛔premise');
+
+    final said = importShortcutFiles(bindings, [
+      (
+        name: 'EditImageTool.todb',
+        bytes: clipToolPaletteBytes(folder, [('펜', 22, 20), ('G펜', 5, 0)]),
+      ),
+    ]);
+
+    expect(said, [AppText.strings.shortcutFileImported(inUse().name, 1, 1)]);
+    expect(keysOf(EditorActionIds.toolBrush), ['V']);
+    expect(keysOf(EditorActionIds.toolEraser), ['E']);
+    expect([for (final row in library) ...keysOf(row.id)], isEmpty);
   });
 
   test('a file no keys can be read out of is said so, and makes no '

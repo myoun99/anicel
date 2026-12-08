@@ -1236,8 +1236,9 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     defaultActivators: [],
   ),
   // 🗣️I-78 — a button, so a row a key can be put on; unbound, as nobody
-  // named a key. ⚠️Neither program's table names it: neither program's
-  // command for it is in hand from its own references (I-88).
+  // named a key. ⚠️Clip Studio's table names it with no key: its commands
+  // came from the user's own shortcut set (brushes-for-release, 2026-12-09),
+  // and the program's references (I-88) give it none. TVPaint's names none.
   const EditorActionDefinition(
     id: EditorActionIds.editMerge,
     label: 'Merge',

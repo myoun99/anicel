@@ -184,7 +184,7 @@ void main() {
         ('돋보기', 90, 10),
         ('그라데이션', 7, 31),
         ('스포이트', 0, 16),
-        // A sub tool: no kind of its own.
+        // A sub tool: no kind of its own — its row is its command.
         ('G펜', 5, 0),
         ('뭔가', 91, 40),
       ]);
@@ -198,6 +198,7 @@ void main() {
         clipStudioTool(22): const [ProgramChord(LogicalKeyboardKey.keyN)],
         clipStudioTool(10): const [ProgramChord(LogicalKeyboardKey.slash)],
         clipStudioTool(31): const [ProgramChord(LogicalKeyboardKey.keyG)],
+        clipStudioSubTool(8): const [ProgramChord(LogicalKeyboardKey.keyE)],
       });
       expect(file.unread, 1);
     });
