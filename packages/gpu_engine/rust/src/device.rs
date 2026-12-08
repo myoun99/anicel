@@ -2097,7 +2097,8 @@ fn used(rest: wgpu::Limits) -> wgpu::Limits {
     }
 }
 
-/// A texture of the engine's own that a compute pass stores to and a copy
+/// A texture of the engine's own that a compute pass stores to, the grid
+/// screen's pass draws on ([`crate::platform::SURFACE_USES`]) and a copy
 /// reads — shared with nothing.
 #[cfg(any(test, target_os = "android"))]
 pub(crate) fn storage_texture(
@@ -2117,7 +2118,7 @@ pub(crate) fn storage_texture(
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format,
-        usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC,
+        usage: crate::platform::SURFACE_USES,
         view_formats: &[],
     })
 }

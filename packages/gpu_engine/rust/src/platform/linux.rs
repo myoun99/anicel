@@ -80,6 +80,13 @@ impl SharedHandle {
     }
 }
 
+/// The image's uses, in Vulkan's words: what [`super::SURFACE_USES`] names.
+const USES: vk::ImageUsageFlags = vk::ImageUsageFlags::from_raw(
+    vk::ImageUsageFlags::STORAGE.as_raw()
+        | vk::ImageUsageFlags::TRANSFER_SRC.as_raw()
+        | vk::ImageUsageFlags::COLOR_ATTACHMENT.as_raw(),
+);
+
 fn exportable(instance: &ash::Instance, physical: vk::PhysicalDevice) -> Result<(), String> {
     let mut modifier = vk::PhysicalDeviceImageDrmFormatModifierInfoEXT::default()
         .drm_format_modifier(MOD_LINEAR)
@@ -89,7 +96,7 @@ fn exportable(instance: &ash::Instance, physical: vk::PhysicalDevice) -> Result<
         .format(FORMAT)
         .ty(vk::ImageType::TYPE_2D)
         .tiling(vk::ImageTiling::DRM_FORMAT_MODIFIER_EXT)
-        .usage(vk::ImageUsageFlags::STORAGE | vk::ImageUsageFlags::TRANSFER_SRC)
+        .usage(USES)
         .push_next(&mut external_info)
         .push_next(&mut modifier);
     let mut external = vk::ExternalImageFormatProperties::default();
@@ -128,7 +135,7 @@ fn exported_image(
         .array_layers(1)
         .samples(vk::SampleCountFlags::TYPE_1)
         .tiling(vk::ImageTiling::DRM_FORMAT_MODIFIER_EXT)
-        .usage(vk::ImageUsageFlags::STORAGE | vk::ImageUsageFlags::TRANSFER_SRC)
+        .usage(USES)
         .sharing_mode(vk::SharingMode::EXCLUSIVE)
         .initial_layout(vk::ImageLayout::UNDEFINED)
         .push_next(&mut external)
@@ -233,7 +240,7 @@ pub fn create(
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format,
-                usage: wgpu::TextureUses::STORAGE_WRITE_ONLY | wgpu::TextureUses::COPY_SRC,
+                usage: wgpu::TextureUses::STORAGE_WRITE_ONLY | wgpu::TextureUses::COPY_SRC | wgpu::TextureUses::COLOR_TARGET,
                 memory_flags: wgpu::hal::MemoryFlags::empty(),
                 view_formats: Vec::new(),
             },
@@ -254,7 +261,7 @@ pub fn create(
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format,
-                usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC,
+                usage: super::SURFACE_USES,
                 view_formats: &[],
             },
             wgpu::TextureUses::UNINITIALIZED,

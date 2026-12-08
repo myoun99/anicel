@@ -131,6 +131,58 @@ pub(crate) fn pipeline_with(
     build(engine, sources, entry, constants, true)
 }
 
+/// The render pipeline of `sources`, one after another: `vertex`'s
+/// positions and no vertex buffer, `fragment`'s colour written over what a
+/// target of `format` holds — nothing blends. Compiled as the engine's
+/// kernels are ([`Kernel::pipeline`]): on the engine's thread while the
+/// caller waits, in the engine's turn at the compiler, counted where the
+/// caller is ([`built_here`]). Kept by its caller: there is one of each it
+/// draws with (the grid screen's, `timeline/grid/lay.rs`).
+pub(crate) fn render_pipeline(
+    engine: &Engine,
+    sources: &[&str],
+    vertex: &str,
+    fragment: &str,
+    format: wgpu::TextureFormat,
+) -> wgpu::RenderPipeline {
+    waited_here();
+    let device = engine.device().clone();
+    let (source, vertex, fragment) = (sources.join("\n"), vertex.to_owned(), fragment.to_owned());
+    engine.compiling(move |turn| {
+        turn.counted(&device, || {
+            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some(&fragment),
+                source: wgpu::ShaderSource::Wgsl(source.into()),
+            });
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(&fragment),
+                layout: None,
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some(&vertex),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    buffers: &[],
+                },
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some(&fragment),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: None,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        })
+    })
+}
+
 /// The stack a compile of sources the engine did not write runs on.
 /// 🔬D3D12's compiler runs in this process and takes stack with a shader's
 /// size: a plugin of 48 thousand IR expressions and 80 loops overflowed

@@ -204,17 +204,34 @@ fn a_bgra_screen_holds_the_same_pixels_in_its_order() {
 }
 
 // ⚠️By their text, for what no pixel here shows: a lay has one clear to
-// lose and lost it about once in forty thousand under load, and two passes
-// held on this GPU with or without the barrier (`land_storage_writes`).
+// lose — it lost it about once in forty thousand under load while the
+// clear and the tiles were dispatches storing to one texture (11-09) —
+// and draws of one render pass land in their order on the pixels they
+// share.
 #[test]
-fn a_lay_lands_its_clear_before_it_lays_a_tile() {
-    let block = "let (clear, tiles) = encoded.split_at(1);\n        \
-                 encode_on(engine, &mut encoder, clear);\n        \
-                 land_storage_writes(&mut encoder, target);\n        \
-                 encode_on(engine, &mut encoder, tiles);";
-    assert!(include_str!("lay.rs").replace("\r\n", "\n").contains(block));
-    let barrier = "state: wgpu::TextureUses::STORAGE_READ_WRITE,";
-    assert!(include_str!("../../shared/dispatch.rs").contains(barrier));
+fn a_lay_draws_its_clear_and_then_its_tiles_in_one_pass() {
+    let lay = include_str!("lay.rs").replace("\r\n", "\n");
+    let clear = lay.find("pass.set_pipeline(&clear);").expect("the clear is drawn");
+    let tiles = lay.find("pass.set_pipeline(&tile);").expect("the tiles are drawn");
+    assert!(clear < tiles, "the clear first");
+    assert_eq!(lay.matches("begin_render_pass(").count(), 1, "one pass");
+}
+
+#[test]
+fn a_screen_made_to_be_no_render_target_is_refused_with_why() {
+    let engine = first_engine();
+    let screen = engine.device().create_texture(&wgpu::TextureDescriptor {
+        label: Some("stored to alone"),
+        size: wgpu::Extent3d { width: 4, height: 4, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: RGBA,
+        usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    assert!(GridLay::new().lay(engine, &screen, [0, 0, 4, 4], &[]).is_none());
+    assert!(last_error().contains("made to be no render target"), "{}", last_error());
 }
 
 #[test]

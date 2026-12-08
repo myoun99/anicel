@@ -164,7 +164,7 @@ pub fn create(
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format,
-                usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC,
+                usage: super::SURFACE_USES,
                 view_formats: &[],
             },
             wgpu::TextureUses::UNINITIALIZED,
