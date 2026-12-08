@@ -1670,13 +1670,13 @@ class TimelineRowCellsPainter extends CustomPainter
         ring: null,
       );
     }
-    final slot = _wordSlotFor(frameIndex, headRingBoxSize(ring, word));
+    final slot = _wordSlotFor(frameIndex, headRingBoxSize(word));
     final set = timelineWordSetOnto(
       text,
       style,
-      headRingWordRoom(ring, slot.room.width, word.height),
+      headRingWordRoom(slot.room.width, word.height),
     );
-    final laid = headRingLaid(ring, set.glyph.size, slot);
+    final laid = headRingLaid(set.glyph.size, slot);
     return (
       tightening: set.tightening,
       origin: laid.word,
@@ -1814,10 +1814,7 @@ class TimelineRowCellsPainter extends CustomPainter
     final model = cellModelAt(cell);
     final word = _glyphPainter(model.glyph, glyphStyleFor(model)).size;
     // A word in its head ring reaches as far as its ring (I-185).
-    final box = switch (model.ring) {
-      final ring? => headRingBoxSize(ring, word),
-      null => word,
-    };
+    final box = model.ring == null ? word : headRingBoxSize(word);
     final roomEnd = _wordRoomEnd(cell, extentAlong(axis, box));
     return roomEnd >= startAlong(axis, cellRectFor(frameIndex)) ? cell : null;
   }
@@ -1867,18 +1864,11 @@ class TimelineRowCellsPainter extends CustomPainter
     // narrowed past the block ([cellWordSetFor]).
     final style = glyphStyleFor(model);
     final layout = cellWordSetFor(frameIndex, model.glyph, style);
-    final raw = layout.origin;
-    final grid = DeviceGrid(devicePixelRatio <= 0 ? 1.0 : devicePixelRatio);
-    paintFittedText(
-      canvas,
-      _glyphPainter(model.glyph, style, tightening: layout.tightening),
-      Offset(grid.nearest(raw.dx), grid.nearest(raw.dy)),
-      layout.fit,
-    );
     final (ring, box) = (model.ring, layout.ring);
     if (ring != null && box != null) {
       // The ring its tile bakes, from its span's start
-      // ([HeadRingOps.headRing]).
+      // ([HeadRingOps.headRing]) — under the word, as its tile lays its
+      // words over its marks (F-669: 「글자가 우선이니까 도형은 아래」).
       final pixels = _spanPixelsAt(frameIndex);
       paintTimelineGridShapes(
         canvas,
@@ -1892,6 +1882,14 @@ class TimelineRowCellsPainter extends CustomPainter
         ),
       );
     }
+    final raw = layout.origin;
+    final grid = DeviceGrid(devicePixelRatio <= 0 ? 1.0 : devicePixelRatio);
+    paintFittedText(
+      canvas,
+      _glyphPainter(model.glyph, style, tightening: layout.tightening),
+      Offset(grid.nearest(raw.dx), grid.nearest(raw.dy)),
+      layout.fit,
+    );
   }
 
   /// The pixels the tile of the span from [spanStart] is written in — what

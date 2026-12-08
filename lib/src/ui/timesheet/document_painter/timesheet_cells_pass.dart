@@ -456,7 +456,6 @@ class _TimesheetCellsPass {
         ),
       );
       final laid = headRingCentredIn(
-        ring,
         word.size,
         Rect.fromLTRB(
           slot.columnLeft + 1,

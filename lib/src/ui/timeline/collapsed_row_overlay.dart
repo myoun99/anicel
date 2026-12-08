@@ -936,7 +936,7 @@ class _CollapsedStripPainter extends CustomPainter
       return;
     }
     // In its drawing's head ring (I-185), the two laid as one word.
-    final laid = headRingLaid(ring, set.glyph.size, slot);
+    final laid = headRingLaid(set.glyph.size, slot);
     paintHeadRing(canvas, ring, laid.box, color ?? _headInk);
     paintFittedText(canvas, set.glyph, laid.word, laid.fit);
   }

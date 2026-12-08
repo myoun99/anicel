@@ -943,7 +943,7 @@ class FlipHudPainter extends CustomPainter
       if (ring == null) {
         paintWordCentredIn(canvas, set.glyph, room);
       } else {
-        final laid = headRingCentredIn(ring, set.glyph.size, room);
+        final laid = headRingCentredIn(set.glyph.size, room);
         paintHeadRing(canvas, ring, laid.box, color);
         paintFittedText(canvas, set.glyph, laid.word, laid.fit);
       }

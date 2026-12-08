@@ -27,79 +27,49 @@ import 'timeline_grid_tile_ops.dart';
 /// that box from its top to its foot, so a ring as high as the box ran
 /// through them (the first draw, 2026-12-05) — it keeps a [_gap] off them
 /// all round, past its own line.
+///
+/// 🚨THE WORD STANDS AS IT STANDS IN MARK 1'S RING, WHICHEVER MARK (F-669):
+/// the box a word takes, where it stands in it and how far it narrows are
+/// the stadium's ([headRingBoxSize], [headRingWordAt], [headRingWordRoom]),
+/// none of them asks which mark — and mark 2's triangle stands in that same
+/// box, over the word's corners where its sides cross them, under the word:
+/// every surface draws the ring, then the word. 🗣️유저 2026-12-08:
+/// 「동그라미 넣었을때랑 같은위치에 두는걸 목표로하고, 거기서 삼각형은
+/// 어떻게 잘 넣는걸로 할수있나. 글자랑 겹쳐도됨. 혹시나 위아래 층이
+/// 나뉜다면 글자가 우선이니까 도형은 아래」, and of the sheet 「지금 동그라미
+/// 상태에서 삼각형걸면 숫자가 크게 바뀌니」. ↩️The triangle took a box of its
+/// own (2026-12-05): 1.8 times as tall as the word's top over its foot, wide
+/// enough that its sides kept the word's top corners a line in — the word
+/// stood low on its foot, and in a short room narrowed past mark 1's.
 
 /// How far inside its ring's line a word keeps, all round — a share of its
 /// line: room for the eye between the letters and the ring.
 const double _gap = 0.15;
 
-/// How far over its triangle's foot a word stands, past the foot's line — a
-/// share of its line.
-const double _footGap = 0.1;
-
-/// How tall the triangle stands over the top of the word on it. Taller is
-/// narrower: its foot is the word's width over (1 - 1/this) — and a row's
-/// room across is what the triangle must stand in.
-const double _triangleOverTheWord = 1.8;
-
-/// The box a word of [word] takes inside its head [ring] — however long the
-/// word is: a ring a [_gap] higher than the word all round, its round ends
-/// clear of the word's corners by as much; a triangle whose sides keep the
-/// word's top corners a [_gap] in from their line.
-Size headRingBoxSize(InbetweenMark ring, Size word) {
+/// The box a word of [word] takes inside its head ring — however long the
+/// word is, and whichever mark the ring is: a ring a [_gap] higher than the
+/// word all round, its round ends clear of the word's corners by as much.
+Size headRingBoxSize(Size word) {
   final line = word.height;
-  switch (ring) {
-    case InbetweenMark.one:
-      final (:high, :reach) = _stadiumOver(line);
-      return Size(
-        math.max(high, word.width + 2 * line * _gap + high - 2 * reach),
-        high,
-      );
-    case InbetweenMark.two:
-      final (:high, :top) = _triangleOver(line);
-      return Size(
-        2 * _halfFootHolding(word.width / 2 + line * _gap, top, high),
-        high,
-      );
-  }
+  final (:high, :reach) = _stadiumOver(line);
+  return Size(
+    math.max(high, word.width + 2 * line * _gap + high - 2 * reach),
+    high,
+  );
 }
 
-/// How wide a word may be to fit, in its [ring], a box [room] wide — its
+/// How wide a word may be to fit, in its head ring, a box [room] wide — its
 /// line [line] high: [headRingBoxSize] the other way, none where the ring
 /// alone fills the room.
-double headRingWordRoom(InbetweenMark ring, double room, double line) {
-  final gap = line * _gap;
-  switch (ring) {
-    case InbetweenMark.one:
-      final (:high, :reach) = _stadiumOver(line);
-      return math.max(0, room - 2 * gap - high + 2 * reach);
-    case InbetweenMark.two:
-      final (:high, :top) = _triangleOver(line);
-      final half = room / 2;
-      // The corner the half-foot [half] holds a line in from its side.
-      final corner =
-          half *
-          (1 -
-              top / high -
-              inbetweenMarkRingWidth *
-                  math.sqrt(1 / (half * half) + 1 / (high * high)));
-      return math.max(0, 2 * (corner - gap));
-  }
+double headRingWordRoom(double room, double line) {
+  final (:high, :reach) = _stadiumOver(line);
+  return math.max(0, room - 2 * line * _gap - high + 2 * reach);
 }
 
-/// Where a word of [word] stands in its [ring]'s [box], from the box's
-/// corner: centred along it, and across in the ring's middle, or a
-/// [_footGap] over the triangle's foot.
-Offset headRingWordAt(InbetweenMark ring, Size box, Size word) => Offset(
-  (box.width - word.width) / 2,
-  switch (ring) {
-    InbetweenMark.one => (box.height - word.height) / 2,
-    InbetweenMark.two =>
-      box.height -
-          inbetweenMarkRingWidth -
-          word.height * _footGap -
-          word.height,
-  },
-);
+/// Where a word of [word] stands in its head ring's [box], from the box's
+/// corner: in its middle.
+Offset headRingWordAt(Size box, Size word) =>
+    Offset((box.width - word.width) / 2, (box.height - word.height) / 2);
 
 /// The ring round a word [line] high: how [high] it stands, and how far
 /// past its straight run the word's corner may [reach] into a round end
@@ -108,32 +78,6 @@ Offset headRingWordAt(InbetweenMark ring, Size box, Size word) => Offset(
   final high = line + 2 * (line * _gap + inbetweenMarkRingWidth);
   final inner = high / 2 - inbetweenMarkRingWidth;
   return (high: high, reach: math.sqrt(inner * inner - line * line / 4));
-}
-
-/// The triangle round a word [line] high: how [high] it stands, and where
-/// the word's [top] stands over its foot.
-({double high, double top}) _triangleOver(double line) {
-  final top = inbetweenMarkRingWidth + line * _footGap + line;
-  return (high: top * _triangleOverTheWord, top: top);
-}
-
-/// The half-foot of a triangle [high] whose slanted sides keep a point
-/// [corner] out from its middle and [top] over its foot a line in from
-/// their own line: the side through (h, 0) and (0, high) lies a distance
-/// (1 - corner/h - top/high) / √(1/h² + 1/high²) from the point.
-double _halfFootHolding(double corner, double top, double high) {
-  var half = corner / (1 - top / high);
-  for (var step = 0; step < 8; step += 1) {
-    final room =
-        1 -
-        top / high -
-        inbetweenMarkRingWidth *
-            math.sqrt(1 / (half * half) + 1 / (high * high));
-    // A line as wide as the word is short leaves no room: as wide as the
-    // tenth of the foot it does leave.
-    half = corner / math.max(room, 0.1);
-  }
-  return half;
 }
 
 /// The triangle a mark 2 ring draws in [box]: its tip at the middle of the
@@ -208,24 +152,20 @@ Path? _triangleIn(Rect box, double line) {
     ..close();
 }
 
-/// A word of [word] in its head [ring], the two centred in [room] and
+/// A word of [word] in its head ring, the two centred in [room] and
 /// narrowed into it together as one word is ([wordFit]) — a word that owns
 /// a box of its own: a flip slot, a sheet's head row. The answer
 /// [headRingLaid] gives, read the same way: [box] is where the ring is
 /// drawn, [word] where the word's corner is laid.
-({Rect box, Offset word, WordFit fit}) headRingCentredIn(
-  InbetweenMark ring,
-  Size word,
-  Rect room,
-) {
-  final box = headRingBoxSize(ring, word);
+({Rect box, Offset word, WordFit fit}) headRingCentredIn(Size word, Rect room) {
+  final box = headRingBoxSize(word);
   final fit = wordFit(box, room.size);
   final laid = Rect.fromCenter(
     center: room.center,
     width: box.width * fit.x,
     height: box.height * fit.y,
   );
-  final at = headRingWordAt(ring, box, word);
+  final at = headRingWordAt(box, word);
   return (
     box: laid,
     word: laid.topLeft + Offset(at.dx * fit.x, at.dy * fit.y),
@@ -238,19 +178,18 @@ Path? _triangleIn(Rect box, double line) {
 /// a long box rounded at its ends.
 const double _mostRingRadius = 64;
 
-/// A word of [word] in its head [ring], laid by the block-word law as ONE
+/// A word of [word] in its head ring, laid by the block-word law as ONE
 /// word ([timelineBlockWordLayout]) in [slot]: the ring's box centred on its
 /// cell while it fits, growing on into its block past that, narrowed past
 /// the block — and the word inside it, narrowed with it ([fit]). [box] is
 /// where the ring is drawn, [word] where the word's corner is laid.
 ({Rect box, Offset word, WordFit fit}) headRingLaid(
-  InbetweenMark ring,
   Size word,
   TimelineBlockWordSlot slot,
 ) {
-  final box = headRingBoxSize(ring, word);
+  final box = headRingBoxSize(word);
   final (:origin, :fit) = timelineBlockWordLayout(box, slot);
-  final at = headRingWordAt(ring, box, word);
+  final at = headRingWordAt(box, word);
   return (
     box: Rect.fromLTWH(
       origin.dx,
