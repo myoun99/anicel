@@ -1,9 +1,11 @@
 /// The calls [trace] came down, nearest first, by their members' names —
-/// what the debug window names a caller by, a profile build's too.
-List<String> callChainOf(StackTrace trace) => [
+/// what the debug window names a caller by, a profile build's too — the
+/// ones of a library under [within] alone, where it is given.
+List<String> callChainOf(StackTrace trace, {String? within}) => [
   for (final frame in trace.toString().split('\n'))
-    if (RegExp(r'^#\d+\s+(.+?) \(').firstMatch(frame) case final named?)
-      named.group(1)!.split('.').last,
+    if (within == null || frame.contains(within))
+      if (RegExp(r'^#\d+\s+(.+?) \(').firstMatch(frame) case final named?)
+        named.group(1)!.split('.').last,
 ];
 
 /// [head], then [names] — each whole, one at least a row — in as many of

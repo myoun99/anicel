@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:gpu_engine/gpu_engine.dart'
     show GpuAllocatorBlocks, GpuCompositeVariant, GpuHeldChains, GpuScreen;
 
+import '../../core/caught_errors.dart';
 import '../../core/press_aftermath.dart';
 import '../../core/stroke_by_the_span.dart';
 import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
@@ -125,6 +126,7 @@ class _DebugWindowState extends State<DebugWindow> {
       budgets: budgetLines(sessions),
       stroke: StrokeByTheSpan.lines(),
       press: PressAftermath.lines(),
+      caught: CaughtErrors.lines(),
       stages: EngineStages.summary,
       clocked: appGpuEngineOpen.value?.clocked ?? false,
       paths: collectRuntimePathReport(),
@@ -218,6 +220,7 @@ typedef DebugReading = ({
   List<String> budgets,
   List<String> stroke,
   List<String> press,
+  List<String> caught,
 });
 
 /// The window's type and colours: white on near-black, theme-independent,
@@ -788,6 +791,7 @@ List<String> everyLine(DebugReading reading) => [
   ...systemLines(reading.paths),
   ...InputInspectorPanel.textLines(),
   ...reading.press,
+  ...reading.caught,
   ...cacheLines(reading),
 ];
 
@@ -998,6 +1002,9 @@ class _SystemColumn extends StatelessWidget {
         // always there — over the caches, which come with the first
         // frame's figures, so they do not move when those do.
         IgnorePointer(child: _Lines(reading.press)),
+        // The errors caught and gone on past ([CaughtErrors], F-655-Q1),
+        // their rows always there, under the press's for the same reason.
+        IgnorePointer(child: _Lines(reading.caught)),
         IgnorePointer(child: _Lines(cacheLines(reading))),
       ],
     );

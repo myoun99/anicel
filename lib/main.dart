@@ -11,6 +11,7 @@ import 'src/models/app_language.dart';
 import 'src/models/app_workspace_colors.dart';
 import 'src/native/app_kernels_ahead.dart';
 import 'src/native/device_battery.dart';
+import 'src/core/caught_errors.dart';
 import 'src/native/engine_refusals.dart';
 import 'src/native/engine_tile_ledger.dart';
 import 'src/native/launch_splash.dart';
@@ -219,6 +220,9 @@ Future<void> main(List<String> handedAtLaunch) async {
   // the reason of the three above: wrapped anywhere that re-runs, a door
   // would tell once a wrap.
   EngineRefusals.install();
+  // 🗣️F-655-Q1: the errors the app goes on past, kept for the debug
+  // window from the first frame — here, for the same reason.
+  CaughtErrors.install();
   // The screen's own device going, heard from the runner from before the
   // first frame (a-lost-gpu-leaves-the-window-unpainted): what the shell
   // does then reads it whenever the shell is up to.
