@@ -12,10 +12,81 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// 🗣️F-658 (유저 2026-12-08): 「콘티패널 줌 조작할때 낮은줌에서 특히
 /// 느리고」 — a big row's picture painter asks the cut holding a row of
-/// every block in its window at every paint, and each ask walked every row
-/// of every cut. Found by one walk a project now ([rowInHandIn]),
-/// `cutPositionOf`'s law.
+/// every block in its window at every paint, and the conte rail asks each
+/// seat's head wherever it lives several times a build; each ask walked
+/// every row of every cut. Found by one walk a project now ([rowInHandIn],
+/// [layerAnywhereOrNull]), `cutPositionOf`'s law.
 void main() {
+  group('anywhere', () {
+    test('🚨asked again, a project is walked no more', () {
+      final reads = _Reads();
+      final project = _project([
+        for (var i = 0; i < 600; i += 1) _CountedCut('c$i', ['c$i-a'], reads),
+      ]);
+      reads.count = 0;
+
+      layerAnywhereOrNull(project, const LayerId('c599-a'));
+      final walked = reads.count;
+      expect(
+        walked,
+        greaterThanOrEqualTo(600),
+        reason: '⛔CONTROL: one walk reads every cut',
+      );
+
+      for (var i = 0; i < 600; i += 3) {
+        expect(
+          layerAnywhereOrNull(project, LayerId('c$i-a'))?.id,
+          LayerId('c$i-a'),
+        );
+      }
+      expect(reads.count, walked, reason: 'read off the one walk');
+    });
+
+    test('the first row of an id the walk meets — a track\'s own rows before '
+        'its cuts\'; a row none holds, none', () {
+      final own = Layer(
+        id: const LayerId('shared'),
+        name: 'the track\'s',
+        frames: const [],
+      );
+      final project = Project(
+        id: const ProjectId('project'),
+        name: 'Project',
+        tracks: [
+          Track(
+            id: const TrackId('t'),
+            name: 't',
+            seLayers: [own],
+            cuts: [
+              _cut('a', ['shared']),
+            ],
+          ),
+        ],
+        createdAt: DateTime.utc(2026),
+      );
+
+      expect(
+        identical(layerAnywhereOrNull(project, const LayerId('shared')), own),
+        isTrue,
+      );
+      expect(layerAnywhereOrNull(project, const LayerId('gone')), isNull);
+    });
+
+    test('a project made anew is walked anew', () {
+      final first = _project([
+        _cut('a', ['row']),
+      ]);
+      expect(layerAnywhereOrNull(first, const LayerId('row')), isNotNull);
+
+      final again = _project([
+        _cut('b', ['other']),
+      ]);
+
+      expect(layerAnywhereOrNull(again, const LayerId('row')), isNull);
+      expect(layerAnywhereOrNull(again, const LayerId('other')), isNotNull);
+    });
+  });
+
   test('🚨asked again — whichever cut is stood in — a project is walked no '
       'more', () {
     final reads = _Reads();
