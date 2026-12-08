@@ -32,7 +32,8 @@ import '../../services/cache_invalidation_executor.dart';
 import '../../services/history_manager.dart';
 import '../../services/piece_landing.dart';
 import '../canvas/active_stroke_overlay.dart';
-import '../canvas/canvas_selection_layer.dart' show SelectionPillRows;
+import '../canvas/canvas_selection_layer.dart'
+    show SelectionNudge, SelectionPillRows;
 import '../../services/layer_pose_paint.dart';
 import 'brush_canvas_panel.dart';
 import 'brush_editor_selection.dart';
@@ -110,6 +111,7 @@ class MainCanvasBrushHost extends StatefulWidget {
     this.shapeFillRangeFor,
     this.onSelectionMaskOptionsChanged,
     this.selectionPillRows,
+    this.selectionNudge,
     this.transformOptions,
     this.selectionCommands,
     this.textCommands,
@@ -324,6 +326,9 @@ class MainCanvasBrushHost extends StatefulWidget {
   /// Forwarded to [BrushCanvasPanel]: the rows the pill under a finished
   /// selection lays out right of its own four (I-191).
   final SelectionPillRows? selectionPillRows;
+
+  /// Forwarded to [BrushCanvasPanel]: what the pill's ▲▼◀▶ press (I-200).
+  final SelectionNudge? selectionNudge;
 
   /// Forwarded to [BrushCanvasPanel]: the transform tool's settings (mode,
   /// scale anchor, resampler, mesh grid).
@@ -634,6 +639,7 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
       shapeFillRangeFor: widget.shapeFillRangeFor,
       onSelectionMaskOptionsChanged: widget.onSelectionMaskOptionsChanged,
       selectionPillRows: widget.selectionPillRows,
+      selectionNudge: widget.selectionNudge,
       transformOptions: widget.transformOptions,
       selectionCommands: widget.selectionCommands,
       textCommands: widget.textCommands,

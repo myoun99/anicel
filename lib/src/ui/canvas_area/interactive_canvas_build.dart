@@ -594,6 +594,17 @@ class _InteractiveCanvasBuild {
         news: colourEdit.news,
         gates: colourEdit.gates,
       ),
+      // I-200: the pill's ▲▼◀▶ — the session's slide of the picture inside
+      // the marquee, behind the wait window when it lands on more than one
+      // block, as the colour edit's rows beside it are (F-566).
+      selectionNudge: (way) => unawaited(
+        takeBehindTheWaitWindow(
+          _state.context,
+          session.pixelVerbs.nudgeStep(dx: way.dx, dy: way.dy),
+          window: AppWaitWindow.working(way.label),
+          blocks: session.pixelVerbs.pieceGround().cels,
+        ),
+      ),
       transformOptions: _state.widget.transformOptions,
       fillRangeAt: (point, symmetry) => fillRangeOn(
         session,

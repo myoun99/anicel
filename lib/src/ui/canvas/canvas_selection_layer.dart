@@ -175,6 +175,33 @@ typedef SelectionPillRows = ({
   Object Function() gates,
 });
 
+/// The pill's four slides of the picture inside the marquee (I-200), in
+/// its order — 「상 · 하 · 좌 · 우 (TVP 와 같게)」: a canvas pixel each way.
+enum SelectionNudgeWay {
+  up(0, -1, Icons.arrow_drop_up),
+  down(0, 1, Icons.arrow_drop_down),
+  left(-1, 0, Icons.arrow_left),
+  right(1, 0, Icons.arrow_right);
+
+  const SelectionNudgeWay(this.dx, this.dy, this.icon);
+
+  final int dx;
+  final int dy;
+  final IconData icon;
+
+  /// The button's name, and the wait window's while its slide lands.
+  String get label => switch (this) {
+    up => AppText.strings.selNudgeUp,
+    down => AppText.strings.selNudgeDown,
+    left => AppText.strings.selNudgeLeft,
+    right => AppText.strings.selNudgeRight,
+  };
+}
+
+/// The picture inside the marquee slid [way], the marquee staying where it
+/// is ([CanvasSelectionLayer.nudge]).
+typedef SelectionNudge = void Function(SelectionNudgeWay way);
+
 /// The P9 selection interaction layer, mounted over the canvas while a
 /// selection tool is active (Photoshop/CSP language):
 ///
@@ -225,6 +252,7 @@ class CanvasSelectionLayer extends StatefulWidget {
     this.onMaskOptionsChanged,
     this.combineMode,
     this.pillRows,
+    this.nudge,
     this.oneFingerAction,
     required this.antsTold,
   });
@@ -271,6 +299,10 @@ class CanvasSelectionLayer extends StatefulWidget {
   /// own four — the 색 편집 list's, where the host has one (I-191). Null:
   /// the pill wears its four alone.
   final SelectionPillRows? pillRows;
+
+  /// What the pill's ▲▼◀▶ press (I-200) — the host's slide of the picture
+  /// inside the marquee. Null: refused.
+  final SelectionNudge? nudge;
 
   ResampleMode get _resampleMode => transformOptions.resampleMode;
 
@@ -4381,6 +4413,10 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// ([CanvasSelectionCommands.invertSelection]), and the settings'
   /// 안티앨리어스 switch ([CanvasSelectionLayer.maskOptions]). Right of them,
   /// the rows the host hands in ([_pillRowButtons]).
+  ///
+  /// 🗣️I-200 (유저 2026-12-08, through 관제): the four that slide the
+  /// picture inside the marquee a pixel, LEFTMOST — 「상 · 하 · 좌 · 우
+  /// (TVP 와 같게)」, each press one undo ([CanvasSelectionLayer.nudge]).
   Widget _selectionPill(CanvasSelectionRegion displayShape) {
     final commands = widget.selectionCommands;
     VoidCallback? invert(InvertReach reach) => commands == null
@@ -4394,6 +4430,16 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       keyValue: 'selection-pill',
       target: _pillTarget(displayShape),
       children: [
+        for (final way in SelectionNudgeWay.values)
+          AppIconButton(
+            keyValue: 'selection-pill-nudge-${way.name}',
+            tooltip: way.label,
+            icon: Icon(way.icon),
+            onPressed: switch (widget.nudge) {
+              final nudge? => () => nudge(way),
+              null => null,
+            },
+          ),
         AppIconButton(
           keyValue: 'selection-pill-deselect',
           shortcuts: const [EditorActionIds.selectionDeselect],

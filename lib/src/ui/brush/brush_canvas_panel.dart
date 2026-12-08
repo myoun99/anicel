@@ -387,6 +387,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.runsAskedAhead,
     this.onSelectionMaskOptionsChanged,
     this.selectionPillRows,
+    this.selectionNudge,
     this.transformOptions,
     this.selectionCommands,
     this.textCommands,
@@ -1041,6 +1042,10 @@ class BrushCanvasPanel extends StatefulWidget {
   /// four ([CanvasSelectionLayer.pillRows]) — the 색 편집 list's on the
   /// main canvas (I-191). Null: the pill wears its four alone.
   final SelectionPillRows? selectionPillRows;
+
+  /// What the pill's ▲▼◀▶ press ([CanvasSelectionLayer.nudge], I-200).
+  /// Null: refused.
+  final SelectionNudge? selectionNudge;
 
   /// The transform tool's settings — mode, scale anchor, resampler, mesh
   /// grid — turned by the box's pill too (I-165). Null keeps the defaults,
@@ -2396,6 +2401,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
               onMaskOptionsChanged: widget.onSelectionMaskOptionsChanged,
               combineMode: () => _brush.selectionCombineMode,
               pillRows: widget.selectionPillRows,
+              nudge: widget.selectionNudge,
               antsTold: _antsTold,
             ),
         ),

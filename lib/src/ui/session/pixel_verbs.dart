@@ -28,7 +28,7 @@ import '../../services/canvas_selection_shape.dart';
 import '../../services/cel_pixel_overwrite.dart';
 import '../../services/cel_pixel_region.dart';
 import '../../services/command.dart'
-    show PressedStep, WorkAhead, WorksAheadCommand, oneStepOf;
+    show Command, PressedStep, WorkAhead, WorksAheadCommand, oneStepOf;
 import '../../services/commands/cel_pixel_overwrite_command.dart';
 import '../../services/cut_frame_composite_plan.dart' show layerPlacementAt;
 import '../../services/cut_piece_lift.dart'
@@ -38,6 +38,7 @@ import '../../services/layer_pose_matrix.dart' show LayerPlacement;
 import '../../services/media/viewer_document.dart' show cropStraightRgba;
 import '../../services/piece_landing.dart';
 import '../../services/project_lookup.dart' show cutWritingRow;
+import '../../services/selection_nudge.dart';
 import '../../services/selection_placement.dart' show stampInArtwork;
 import '../brush/cut_into_the_hand.dart';
 import 'active_cut_controllers.dart';
@@ -1086,19 +1087,50 @@ class PixelVerbs {
   /// ahead of it (`BrushLiftMoveHistoryCommand.workAhead`, 🗣️F-615).
   PressedStep _land(PieceStamp stamp) {
     final coordinator = _pixelEditing.coordinator;
-    final landing = coordinator == null
-        ? null
-        : oneStepOf(stamp.description, [
-            for (final cel in pieceLandings(
-              coordinator: coordinator,
-              ground: pieceGround(),
-              stamp: stamp,
-              // Without the hub the canvas keeps the old composite until you
-              // leave the frame (see [pixelVerbStep]).
-              cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
-            ).values)
-              cel.landing,
-          ]);
+    return _pressOf(
+      coordinator == null
+          ? null
+          : oneStepOf(stamp.description, [
+              for (final cel in pieceLandings(
+                coordinator: coordinator,
+                ground: pieceGround(),
+                stamp: stamp,
+                // Without the hub the canvas keeps the old composite until
+                // you leave the frame (see [pixelVerbStep]).
+                cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
+              ).values)
+                cel.landing,
+            ]),
+    );
+  }
+
+  /// 🗣️I-200 (유저 2026-12-08, through 관제): the selection pill's ▲▼◀▶ —
+  /// the picture inside the marquee slid by [dx], [dy] on every cel the
+  /// press names, as one undo, the marquee staying where it is
+  /// ([selectionNudgeLandings]: 「창처럼 — 개미행렬 안에서만 그림이
+  /// 미끄러진다」).
+  ///
+  /// Its ground is the paste's ([pieceGround]): a range, a posed row and a
+  /// marquee's softness answer here as they answer there (절대명령 2).
+  PressedStep nudgeStep({required int dx, required int dy}) {
+    final coordinator = _pixelEditing.coordinator;
+    return _pressOf(
+      coordinator == null
+          ? null
+          : oneStepOf('Nudge selection', [
+              ...selectionNudgeLandings(
+                coordinator: coordinator,
+                ground: pieceGround(),
+                by: (dx: dx, dy: dy),
+                cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
+              ).values,
+            ]),
+    );
+  }
+
+  /// [landing] as a press: the step that executes it, and the work it can
+  /// do ahead of it — none, and no step, when nothing lands.
+  PressedStep _pressOf(Command? landing) {
     if (landing == null) {
       return (ahead: null, step: () {});
     }

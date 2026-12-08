@@ -2254,6 +2254,10 @@ enum AppStrings {
   String get brGapClose => _s('brGapClose');
   String get brGrowShrink => _s('brGrowShrink');
   String get brAntiAlias => _s('brAntiAlias');
+  String get selNudgeUp => _s('selNudgeUp');
+  String get selNudgeDown => _s('selNudgeDown');
+  String get selNudgeLeft => _s('selNudgeLeft');
+  String get selNudgeRight => _s('selNudgeRight');
   String get brFillBeyondCanvas => _s('brFillBeyondCanvas');
   String get brFillContinuous => _s('brFillContinuous');
   String get brFillGradient => _s('brFillGradient');
@@ -3791,6 +3795,10 @@ enum AppStrings {
     'brGapClose': 'Gap Close',
     'brGrowShrink': 'Grow/Shrink',
     'brAntiAlias': 'Anti-alias',
+    'selNudgeUp': 'Nudge up',
+    'selNudgeDown': 'Nudge down',
+    'selNudgeLeft': 'Nudge left',
+    'selNudgeRight': 'Nudge right',
     'brFillBeyondCanvas': 'Fill Beyond Canvas',
     'brFillContinuous': 'Continuous Fill',
     'brFillGradient': 'Gradient',
@@ -5677,6 +5685,10 @@ enum AppStrings {
     'brGapClose': '隙間閉じ',
     'brGrowShrink': '拡張 / 収縮',
     'brAntiAlias': 'アンチエイリアス',
+    'selNudgeUp': '上へずらす',
+    'selNudgeDown': '下へずらす',
+    'selNudgeLeft': '左へずらす',
+    'selNudgeRight': '右へずらす',
     'brFillBeyondCanvas': 'カンバス外も塗る',
     'brFillContinuous': '連続塗り',
     'brFillGradient': 'グラデーション',
@@ -7695,6 +7707,10 @@ enum AppStrings {
     'brGapClose': '틈 메우기',
     'brGrowShrink': '확장 / 축소',
     'brAntiAlias': '안티앨리어스',
+    'selNudgeUp': '위로 밀기',
+    'selNudgeDown': '아래로 밀기',
+    'selNudgeLeft': '왼쪽으로 밀기',
+    'selNudgeRight': '오른쪽으로 밀기',
     'brFillBeyondCanvas': '캔버스 밖도 채우기',
     'brFillContinuous': '연속 채우기',
     'brFillGradient': '그라데이션',
@@ -9867,6 +9883,10 @@ enum AppStrings {
     'brGapClose': 'Colmatage',
     'brGrowShrink': 'Étendre / Réduire',
     'brAntiAlias': 'Anticrénelage',
+    'selNudgeUp': 'Décaler vers le haut',
+    'selNudgeDown': 'Décaler vers le bas',
+    'selNudgeLeft': 'Décaler vers la gauche',
+    'selNudgeRight': 'Décaler vers la droite',
     'trFlipHorizontal': 'Miroir horizontal',
     'trFlipVertical': 'Miroir vertical',
     'trPosition': 'Position',
@@ -11832,6 +11852,10 @@ enum AppStrings {
     'brGapClose': '闭合缝隙',
     'brGrowShrink': '扩展 / 收缩',
     'brAntiAlias': '抗锯齿',
+    'selNudgeUp': '向上微移',
+    'selNudgeDown': '向下微移',
+    'selNudgeLeft': '向左微移',
+    'selNudgeRight': '向右微移',
     'brFillBeyondCanvas': '填充到画布之外',
     'brFillContinuous': '连续填充',
     'brFillGradient': '渐变',
