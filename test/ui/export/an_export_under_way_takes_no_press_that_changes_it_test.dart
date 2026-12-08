@@ -562,8 +562,9 @@ void main() {
     final editing = paperEditingKit(s);
     final (:road, :invoked, held: keysHeld) = recordingKeyRoad(s);
     // Wide enough for both drawers beside the Cels list's cut column, which
-    // the project scope makes (I-153).
-    await tester.binding.setSurfaceSize(const Size(2200, 2400));
+    // the project scope makes (I-153), and tall enough for every module
+    // open at once, its camera quality row too (F-652-Q3).
+    await tester.binding.setSurfaceSize(const Size(2200, 2800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     theTreeGoesFirst(tester);
     await tester.pumpWidget(
