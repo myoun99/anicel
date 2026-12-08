@@ -342,7 +342,9 @@ fn a_word_past_an_i32_is_refused_by_name() {
 #[test]
 fn the_reach_reads_its_value_as_its_kind_says() {
     let blur = Opened::of(BLUR);
-    assert_eq!(blur.reach(&[3.4, 0.0, 0.0, 0.0], &[FIXED], PLENTY), Ok(3));
+    // In output pixels (fx-plugin-sdk-fixes-before-release, 12-09): 6.8 at
+    // the moment's half scale is 3.4, cut.
+    assert_eq!(blur.reach(&[6.8, 0.0, 0.0, 0.0], &[FIXED], PLENTY), Ok(3));
     assert_eq!(blur.reach(&[3.4, 0.0, 0.0, 0.0], &[WHOLE], PLENTY), Ok(0), "3 is 3 / 65536 pixels in Q.16");
     let cut = Opened::of(ENDLESS).reach(&[], &[], 100_000);
     assert_eq!(cut, Err("the plugin's reach spent its share of 100000 and was cut".into()));
@@ -545,7 +547,9 @@ fn a_run_since_another_says_the_tiles_it_drew_again_and_how_far_it_read() {
     // of radius 3 over 4 × 3 tiles, its corner tile changed since a run
     // that read 3, is drawn again a tile round it and says it read 3; told
     // the run before read 200, two tiles round it and 200; where nothing
-    // changed, over no tile, saying the far it was handed.
+    // changed, over no tile, saying the far it was handed. Radius 3 in
+    // output pixels: 6 at the moment's half scale (fx-plugin-sdk-fixes-
+    // before-release, 12-09).
     let engine = first_engine();
     let rect = TileRect { x0: 0, y0: 0, columns: 4, rows: 3 };
     let [left, top, right, bottom] = rect.pixels();
@@ -556,7 +560,7 @@ fn a_run_since_another_says_the_tiles_it_drew_again_and_how_far_it_read() {
     let blur = Opened::of(BLUR);
     let run = |changed: Option<[i32; 4]>, far_before: u32| {
         let since = changed.map(|changed| (changed, far_before));
-        let (made, at, far) = blur.ran(&read, picture, [0, 0], &[3.0, 0.0, 0.0, 0.0], &[FIXED], PLENTY, since).expect("it ran");
+        let (made, at, far) = blur.ran(&read, picture, [0, 0], &[6.0, 0.0, 0.0, 0.0], &[FIXED], PLENTY, since).expect("it ran");
         // SAFETY: made above.
         unsafe { gpu_engine_plugin_made_free(made) };
         (at, far)
