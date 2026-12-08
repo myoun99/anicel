@@ -3888,9 +3888,11 @@ class GpuComposite implements _OfAnEngine {
   /// says so — with the engine's word turned off no pin moved.
   bool get chainsAreToCome => !_chainsThrough;
 
-  /// The chains' kernels compiled off this isolate, which goes on
-  /// meanwhile: one compile, however many ask. ⚠️The executor is freed only
-  /// once it is done.
+  /// The chains made ready off this isolate, which goes on meanwhile —
+  /// their kernels compiled, and the engine's pace measured, which their
+  /// lens blur and plug-ins cut their work by (rust/src/kernels/composite/
+  /// abi.rs `gpu_engine_composite_chains` has why): one compile, however
+  /// many ask. ⚠️The executor is freed only once it is done.
   Future<void> compileChains() => _chains ??=
       (debugChainsCompile?.call() ??
               _chainsOff(_composite.address, _engine._engine.address))

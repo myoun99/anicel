@@ -132,7 +132,8 @@ pub(crate) struct Pace {
 }
 
 impl Pace {
-    /// The engine's, measured at the first ask.
+    /// The engine's, measured at the first ask — the app's where it makes
+    /// the effect chains ready (`gpu_engine_composite_chains` has why).
     pub(crate) fn of(engine: &Engine) -> Option<Self> {
         if let Some(&pace) = engine.plugin_pace.get() {
             return Some(pace);

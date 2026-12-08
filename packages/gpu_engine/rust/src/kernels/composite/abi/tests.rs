@@ -1050,6 +1050,21 @@ fn screens_composed_of_the_same_hold_one_tile_weighed_once() {
     }
 }
 
+// The effect chains made ready measure the engine's pace too: a chain's
+// first lens blur, in a body handed over unwaited, waits for no probe of
+// it (`gpu_engine_composite_chains`). On an engine of its own: the tests'
+// one is measured by whichever test asks first.
+#[test]
+fn the_chains_made_ready_measure_the_engines_pace() {
+    let turn = a_device_of_its_own();
+    let engine = turn.engine();
+    let composite = Composite::new(&engine).expect("its executor");
+    assert_eq!(engine.plugin_pace.get(), None, "a fresh engine's is unmeasured");
+    // SAFETY: both are live through the call.
+    unsafe { gpu_engine_composite_chains(&composite, &engine) };
+    assert!(engine.plugin_pace.get().is_some(), "{}", last_error());
+}
+
 // A plan's chains run alone keep what a plug-in's read of them keeps as a
 // screen composed of the plan keeps it, and composite nothing: no picture
 // is made of them. On an engine of its own: the tests' one keeps every
