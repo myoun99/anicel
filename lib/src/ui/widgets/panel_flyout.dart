@@ -224,6 +224,15 @@ class PanelFlyoutKnob {
   final double width;
 }
 
+/// A colour row's leading dot ([PanelFlyoutItem.swatch]): its [color], or
+/// — null — the dot's place kept with nothing drawn in it (a colour label's
+/// 「라벨 없음」, F-665: 「버튼은 있지만 그림 없게」).
+final class PanelFlyoutSwatch {
+  const PanelFlyoutSwatch(this.color);
+
+  final Color? color;
+}
+
 /// A selectable command.
 class PanelFlyoutItem extends PanelFlyoutEntry {
   const PanelFlyoutItem({
@@ -313,7 +322,7 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
   /// is how a flyout says enabled / destructive / current, and a swatch that
   /// obeyed that would stop being the colour it is naming. So the leading
   /// slot takes either a glyph the list may tint or a colour it may not.
-  final Color? swatch;
+  final PanelFlyoutSwatch? swatch;
 
   /// A SECOND level, anchored to this row and opened by hovering it.
   ///
@@ -1761,11 +1770,14 @@ List<Widget> _leadingMark(PanelFlyoutItem entry) => [
     // 14 rather than the glyph's 16: the same circle the rail draws for
     // the same mark, so the list and the row it was opened from show one
     // size of dot.
-    Container(
-      width: 14,
-      height: 14,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: swatch),
-    ),
+    switch (swatch.color) {
+      final color? => Container(
+        width: 14,
+        height: 14,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+      ),
+      null => const SizedBox.square(dimension: 14),
+    },
     const SizedBox(width: 8),
   ] else if (entry.glyph case final glyph?) ...[
     IconTheme.merge(

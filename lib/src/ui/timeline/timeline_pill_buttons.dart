@@ -410,7 +410,7 @@ class TimelinePillButtons {
             PanelFlyoutItem(
               keyValue: 'block-marker-color-${color.name}',
               label: markerColorName(AppText.strings, color),
-              swatch: rulerMarkerRibbon(color),
+              swatch: PanelFlyoutSwatch(rulerMarkerRibbon(color)),
               selected: color == picked,
               onSelected: () => session.appSettings.setFrameCountSettings(
                 AppFrameCountSettings.settings.value.copyWith(

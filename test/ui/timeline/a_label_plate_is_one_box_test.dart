@@ -73,21 +73,20 @@ Widget _wordAsItWas(String text, Axis axis, TextStyle style) =>
 
 /// The plate as it was built.
 Widget _plateAsItWas(LayerMark mark, {required bool shown, required Axis axis}) {
-  final fill = shown
-      ? layerMarkColor(mark)
-      : layerMarkColor(mark).withValues(alpha: AppColors.offAlpha);
+  final swatch = layerMarkSwatch(mark);
+  final fill = shown ? swatch : swatch?.withValues(alpha: AppColors.offAlpha);
   final (:process, :step) = layerMarkChipText(mark);
   final words = [process, step].where((text) => text.isNotEmpty).toList();
   final style = TextStyle(
     fontSize: 9,
     fontWeight: FontWeight.w400,
     height: SectionBandZone.lineHeight,
-    color: timelineTextOnColor(fill),
+    color: fill == null ? null : timelineTextOnColor(fill),
   );
   return SizedBox.expand(
     key: _old,
     child: ColoredBox(
-      color: fill,
+      color: fill ?? const Color(0x00000000),
       child: words.isEmpty
           ? null
           : ClipRect(

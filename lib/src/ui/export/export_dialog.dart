@@ -5019,7 +5019,7 @@ class ExportDialogState extends State<ExportDialog> {
     final custom =
         _overrides.deltaFor(_celsList().cut.id)?.hasRowExceptions ??
         false;
-    final fill = custom ? null : layerMarkColor(spec.label);
+    final fill = custom ? null : layerMarkSwatch(spec.label);
     return PanelFlyoutButton(
       key: const ValueKey<String>('export-cels-label-picker'),
       label: custom
