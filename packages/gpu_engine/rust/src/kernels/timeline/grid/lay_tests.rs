@@ -106,6 +106,25 @@ fn a_stand_in_is_stretched_by_the_texel_each_centre_lands_on() {
     assert_eq!(pixels, [RED, RED, GREEN, GREEN, GREEN, GREEN]);
 }
 
+// The records of one lay share one buffer (lay.rs `drawn`): each tile
+// reads its own size and map there — a tile of one colour reads the same
+// whatever map it is handed, so these carry a texel each.
+#[test]
+fn each_tile_of_a_lay_reads_its_own_record() {
+    let engine = first_engine();
+    let rgb = picture(engine, (4, 1), &[(0, 0, 1, 1, RED), (1, 0, 1, 1, GREEN), (2, 0, 1, 1, BLUE)]);
+    let br = picture(engine, (2, 1), &[(0, 0, 1, 1, BLUE), (1, 0, 1, 1, RED)]);
+    let screen = storage_texture(engine.device(), 8, 1, RGBA);
+    let laid = [
+        Laid { picture: &rgb, from: [0.0, 0.0, 4.0, 1.0], onto: [0.0, 0.0, 4.0, 1.0] },
+        Laid { picture: &rgb, from: [1.0, 0.0, 3.0, 1.0], onto: [4.0, 0.0, 6.0, 1.0] },
+        Laid { picture: &br, from: [0.0, 0.0, 2.0, 1.0], onto: [6.0, 0.0, 8.0, 1.0] },
+    ];
+    let bytes = laid_on(engine, &screen, [0, 0, 8, 1], &laid);
+    let pixels: Vec<[u8; 4]> = (0..8).map(|x| at(&bytes, 8, x, 0)).collect();
+    assert_eq!(pixels, [RED, GREEN, BLUE, CLEAR, GREEN, BLUE, BLUE, RED]);
+}
+
 // A tile laid a third of a pixel off whole pixels joins the next one with
 // no pixel of less ink between them — Blend's tent would fade both toward
 // the edge they meet at (lay.rs `laid_by`).

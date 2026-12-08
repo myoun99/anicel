@@ -123,24 +123,7 @@ impl GridLay {
                 made.push((pixels, picture, map));
             }
         }
-        let layout = tile.get_bind_group_layout(0);
-        let drawn: Vec<([u32; 4], wgpu::BindGroup)> = made
-            .iter()
-            .map(|(pixels, picture, map)| {
-                let words: Vec<u32> = [picture.width(), picture.height()].into_iter().chain(map.words()).collect();
-                let record = words_buffer(engine, "grid laid", &words, wgpu::BufferUsages::STORAGE);
-                let view = picture.create_view(&wgpu::TextureViewDescriptor::default());
-                let group = engine.device().create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: None,
-                    layout: &layout,
-                    entries: &[
-                        wgpu::BindGroupEntry { binding: 0, resource: record.as_entire_binding() },
-                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) },
-                    ],
-                });
-                (*pixels, group)
-            })
-            .collect();
+        let drawn = drawn(engine, &tile, &made);
         let screen = target.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         {
@@ -169,6 +152,56 @@ impl GridLay {
         engine.queue.submit([encoder.finish()]);
         Some(())
     }
+}
+
+/// The bytes of a tile's record (lay.wgsl `Laid`): its size, and R1's
+/// words.
+const RECORD_BYTES: u64 = (2 + ResampleMap::WORDS as u64) * 4;
+
+/// Each of `made` — the pixels it makes, its picture and R1's map — with
+/// the group `tile` draws it by: its picture, and its record in the ONE
+/// buffer of the lay's records, at an offset the device binds.
+///
+/// 🔬F-658-Q3 (the Surface Pro 11, 12-09, the q3 hand on AMMI OP): the
+/// lay's body on the engine's thread took 1.4–3.6 ms of a zoom step's
+/// first present, past the GPU's own 3.5 ms at the median — and the step
+/// waits 4 ms for both. ↩️It made a buffer for each tile's record, each
+/// one mapped, filled and unmapped.
+fn drawn(
+    engine: &Engine,
+    tile: &wgpu::RenderPipeline,
+    made: &[([u32; 4], &wgpu::Texture, ResampleMap)],
+) -> Vec<([u32; 4], wgpu::BindGroup)> {
+    if made.is_empty() {
+        return Vec::new();
+    }
+    let align = u64::from(engine.device().limits().min_storage_buffer_offset_alignment);
+    let stride = RECORD_BYTES.next_multiple_of(align);
+    let mut words = vec![0u32; made.len() * (stride / 4) as usize];
+    for (record, (_, picture, map)) in words.chunks_exact_mut((stride / 4) as usize).zip(made) {
+        record[0] = picture.width();
+        record[1] = picture.height();
+        record[2..2 + ResampleMap::WORDS].copy_from_slice(&map.words());
+    }
+    let records = words_buffer(engine, "grid laid", &words, wgpu::BufferUsages::STORAGE);
+    let layout = tile.get_bind_group_layout(0);
+    let size = std::num::NonZeroU64::new(RECORD_BYTES);
+    (0..)
+        .zip(made)
+        .map(|(at, (pixels, picture, _))| {
+            let view = picture.create_view(&wgpu::TextureViewDescriptor::default());
+            let record = wgpu::BufferBinding { buffer: &records, offset: at * stride, size };
+            let group = engine.device().create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &layout,
+                entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(record) },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) },
+                ],
+            });
+            (*pixels, group)
+        })
+        .collect()
 }
 
 /// The cover triangle (lay.wgsl `lay_cover`) drawn with what `pass` has
