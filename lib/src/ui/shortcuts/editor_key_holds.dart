@@ -50,6 +50,8 @@ final class EditorKeyHolds {
     strokeLive.addListener(_onTheEyedroppersGround);
     CanvasDragInFlight.live.addListener(_onTheEyedroppersGround);
     CanvasUnderTheHand.live.addListener(_onTheEyedroppersGround);
+    CanvasUnderTheHand.awaitsTheHand = _awaitsTheHand;
+    CanvasUnderTheHand.takeAtThePress = _takeAtThePress;
   }
 
   final EditorShortcutBindings bindings;
@@ -217,9 +219,7 @@ final class EditorKeyHolds {
       return;
     }
     if (CanvasUnderTheHand.live.value) {
-      final waiting = [..._waiting];
-      _waiting.clear();
-      waiting.forEach(_holdEyedropper);
+      _takeTheWaiting();
       return;
     }
     final held = [
@@ -234,6 +234,30 @@ final class EditorKeyHolds {
       _waiting.add(key);
     }
     _end(_KeyHold.eyedropper);
+  }
+
+  /// Every eyedropper key that waits takes the tool.
+  void _takeTheWaiting() {
+    final waiting = [..._waiting];
+    _waiting.clear();
+    waiting.forEach(_holdEyedropper);
+  }
+
+  /// Whether a held eyedropper waits for the hand rather than for a press
+  /// in flight ([CanvasUnderTheHand.awaitsTheHand]) — asked at a press's hit
+  /// test, so it changes nothing.
+  bool _awaitsTheHand() => _waiting.isNotEmpty && !_pressInFlight;
+
+  /// A press came onto a canvas: the hand is there, and an eyedropper that
+  /// waited for it takes the tool now — not on the settle's turn, which
+  /// comes after the press has gone to the tool in hand
+  /// ([CanvasUnderTheHand.takeAtThePress]).
+  bool _takeAtThePress() {
+    if (!_awaitsTheHand()) {
+      return false;
+    }
+    _takeTheWaiting();
+    return true;
   }
 
   /// Every key let go, app-wide — and every modifier that goes down or up
@@ -348,6 +372,10 @@ final class EditorKeyHolds {
     _strokeLive.removeListener(_onTheEyedroppersGround);
     CanvasDragInFlight.live.removeListener(_onTheEyedroppersGround);
     CanvasUnderTheHand.live.removeListener(_onTheEyedroppersGround);
+    if (CanvasUnderTheHand.awaitsTheHand == _awaitsTheHand) {
+      CanvasUnderTheHand.awaitsTheHand = () => false;
+      CanvasUnderTheHand.takeAtThePress = () => false;
+    }
     _waiting.clear();
     _viewPresses.clear();
     _held.clear();

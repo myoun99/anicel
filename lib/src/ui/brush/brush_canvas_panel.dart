@@ -1952,7 +1952,29 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// tool's entrance takes none ([_ControlHolds]).
   final _ControlHolds _controlHolds = _ControlHolds();
 
-  /// The census records a pointer only if that pointer could DRIVE a tool.
+  /// Whether [event]'s pointer is the hand on this canvas — one that could
+  /// drive a tool: what the census writes the aim for
+  /// ([_noteCanvasPointer]), and what a press must be to take the held
+  /// eyedropper that waits for the hand ([_CanvasPanelMappedButtons.down]).
+  bool _isTheHand(PointerEvent event) {
+    final kind = event.kind;
+    // I-15 · I-88: nor while a view hold has the pointer — it drives no tool.
+    if (!AppInput.toolAcceptsPointer(kind) ||
+        CanvasViewHold.held.value != null) {
+      return false;
+    }
+    // 🚨D34: and a MOUSE that a finger produced does not aim either — a
+    // pen the OS calls a mouse is the pen while its driver says it is
+    // down ([PenSidecars.kindOf]), and writes under a resting palm.
+    return !aimIsPromotedTouch(
+      kind: PenSidecars.kindOf(kind),
+      touchContacts: CanvasTouchContacts.appWideCount,
+      touchDraws: AppInput.touchDraws,
+    );
+  }
+
+  /// The census records a pointer only if that pointer could DRIVE a tool
+  /// ([_isTheHand]).
   ///
   /// 🚨★★유저 (2026-08-15 #2): 「브러시툴인채로 터치하면 브러시의 커서가
   /// 움직이는데 … 1핑거 터치 none으로해도 커서가 움직임. 커서 안움직이도록.
@@ -1976,22 +1998,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// slot on flip/none, no brush outline ever appears. There is nothing being
   /// aimed. Lift a pen and it follows the pen.
   void _noteCanvasPointer(PointerEvent event) {
+    if (!_isTheHand(event)) {
+      return;
+    }
     final kind = event.kind;
-    // I-15 · I-88: nor while a view hold has the pointer — it drives no tool.
-    if (!AppInput.toolAcceptsPointer(kind) ||
-        CanvasViewHold.held.value != null) {
-      return;
-    }
-    // 🚨D34: and a MOUSE that a finger produced does not aim either — a
-    // pen the OS calls a mouse is the pen while its driver says it is
-    // down ([PenSidecars.kindOf]), and writes under a resting palm.
-    if (aimIsPromotedTouch(
-      kind: PenSidecars.kindOf(kind),
-      touchContacts: CanvasTouchContacts.appWideCount,
-      touchDraws: AppInput.touchDraws,
-    )) {
-      return;
-    }
     // The brush outline rides the same census — including the moves of a
     // stroke already in flight, which is most of what it has to follow.
     //

@@ -33,4 +33,23 @@ abstract final class CanvasUnderTheHand {
     }
     live.value = _owners.isNotEmpty;
   }
+
+  /// Whether a held eyedropper waits for the hand — held, and kept from the
+  /// tool only because no canvas has an aim: what a press that comes onto a
+  /// canvas is taken for ([takeAtThePress]). Asked at the press's hit test,
+  /// so the tool's layers are never hit by it. The held keys answer
+  /// (`EditorKeyHolds`); with none, none waits.
+  ///
+  /// 🗣️유저 2026-12-08 21:0x (F-658-Q2 뒤따름): 「손이 있는 곳」은 호버와
+  /// 누름이 같다 — Alt 를 쥔 채 캔버스를 누르면 호버가 없어도 그 누름이
+  /// 스포이트, 타임라인 · 콘티 칸을 누르면 칸의 것. 누름 시작에 정하고, 누름
+  /// 중에 도구를 바꾸지 않는다. A pen that never hovers and a finger that
+  /// draws have no aim before they press: the press is the hand.
+  static bool Function() awaitsTheHand = _noneWaits;
+
+  /// Takes the eyedropper that waits for the hand ([awaitsTheHand]) for a
+  /// press onto a canvas, before the press goes on — whether one waited.
+  static bool Function() takeAtThePress = _noneWaits;
+
+  static bool _noneWaits() => false;
 }

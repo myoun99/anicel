@@ -185,6 +185,95 @@ void main() {
     expect(brush.value.tool, CanvasTool.brush);
   });
 
+  // 🗣️유저 2026-12-08 21:0x: 「손이 있는 곳」은 호버와 누름이 같다 — a pen
+  // that never hovers and a finger that draws have no aim before they
+  // press: Alt held with the hand on no canvas, the press onto one is the
+  // hand, and the eyedropper's. Decided at the press; a press on the
+  // timeline's cells is the cells'.
+  testWidgets('🚨Alt held with the hand on no canvas, a press onto it with '
+      'no hover before it is the eyedropper\'s — no stroke — and the tool '
+      'returns as the hand leaves; a press on the cells keeps the tool', (
+    tester,
+  ) async {
+    final brush = await pumpShell(tester);
+    await take(tester, brush, CanvasTool.brush);
+    final history = tester
+        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+        .session
+        .historyManager;
+    final at = visibleCanvasPoint(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.pump();
+    expect(CanvasUnderTheHand.live.value, isFalse, reason: '⛔premise');
+    expect(brush.value.tool, CanvasTool.brush, reason: '⛔premise');
+
+    for (final kind in const [
+      PointerDeviceKind.stylus,
+      PointerDeviceKind.touch,
+    ]) {
+      final hand = await tester.startGesture(at, kind: kind);
+      await tester.pump();
+      expect(brush.value.tool, CanvasTool.eyedropper, reason: kind.name);
+      for (var step = 1; step <= 4; step += 1) {
+        await hand.moveTo(at + Offset(15.0 * step, 6.0 * step));
+        await tester.pump();
+      }
+      await hand.up();
+      await hand.removePointer();
+      await tester.pump();
+      await tester.pump();
+      expect(history.canUndo, isFalse, reason: '${kind.name}: no stroke');
+      expect(brush.value.tool, CanvasTool.brush, reason: '${kind.name} gone');
+    }
+
+    final cell = timelineCellCenter(tester, layerId.value, 0);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: cell);
+    addTearDown(mouse.removePointer);
+    await mouse.down(cell);
+    await tester.pump();
+    expect(brush.value.tool, CanvasTool.brush, reason: 'the cells\' press');
+    await mouse.up();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    // The cell's tap waits out its double tap.
+    await tester.pump(const Duration(seconds: 1));
+    expect(brush.value.tool, CanvasTool.brush);
+    expect(tester.takeException(), isNull);
+  });
+
+  // ⛔Not under a press: Alt held in the middle of a stroke waits for it
+  // (I-110), and another hand pressing onto the canvas then is no hand the
+  // eyedropper waits for — the stroke keeps its tool to its lift.
+  testWidgets('a second press onto the canvas in the middle of a stroke '
+      'takes no tool from under it', (tester) async {
+    final brush = await pumpShell(tester);
+    await take(tester, brush, CanvasTool.brush);
+    final at = visibleCanvasPoint(tester);
+    final stroke = await tester.startGesture(
+      at,
+      kind: PointerDeviceKind.mouse,
+    );
+    for (var step = 1; step <= 3; step += 1) {
+      await stroke.moveTo(at + Offset(15.0 * step, 6.0 * step));
+      await tester.pump();
+    }
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.pump();
+    final pen = await tester.startGesture(
+      at + const Offset(0, 80),
+      kind: PointerDeviceKind.stylus,
+    );
+    await tester.pump();
+    expect(brush.value.tool, CanvasTool.brush, reason: 'under the stroke');
+    await pen.up();
+    await pen.removePointer();
+    await stroke.up();
+    await tester.pump();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
   // 🔎I-110 (검증/서피스 11-17, 실기): Alt pressed while a lasso fill was
   // traced painted nothing — the eyedropper took the tool from under the
   // drag. A held key waits for what the canvas is in the middle of — a

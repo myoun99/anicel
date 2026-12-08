@@ -16,6 +16,7 @@ import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/brush/temporary_tool.dart';
+import 'package:anicel/src/ui/canvas/canvas_under_the_hand.dart';
 import 'package:anicel/src/ui/canvas/canvas_view_hold.dart';
 import 'package:anicel/src/ui/input/control_press_claim.dart';
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
@@ -135,8 +136,105 @@ void main() {
         expect(shell.tool, tool);
         expect(shell.drewSomething, isFalse);
       });
+
+      // 🗣️유저 2026-12-08 21:0x: 「손이 있는 곳」은 호버와 누름이 같다 — Alt
+      // held with the hand on no canvas, a press onto one with no hover
+      // before it is the eyedropper's. The KEY takes the tool, at the press;
+      // the press picks.
+      testWidgets('🚨a press while an eyedropper key waits for the hand is '
+          'its pick — by a pen that never hovered and by a drawing finger: '
+          'the key takes the tool at the press, nothing under it acts, and '
+          'the panel holds nothing ($where)', (tester) async {
+        final shell = await _Shell.pump(tester, tool: tool, ground: ground);
+        final key = _WaitingKey(shell);
+        for (final kind in const [
+          PointerDeviceKind.stylus,
+          PointerDeviceKind.touch,
+        ]) {
+          key.waits = true;
+          await shell.contact(
+            tester,
+            const Offset(10, 10),
+            buttons: kPrimaryButton,
+            kind: kind,
+          );
+          expect(key.took, 1, reason: '${kind.name}: the press took it');
+          expect(shell.tool, CanvasTool.eyedropper, reason: kind.name);
+          await shell.contactMoves(
+            tester,
+            const Offset(40, 12),
+            buttons: kPrimaryButton,
+            kind: kind,
+          );
+          await shell.contactLifts(tester, const Offset(40, 12), kind: kind);
+          expect(
+            shell.picked,
+            [const Offset(10, 10), const Offset(40, 12)],
+            reason: '${kind.name}: at the press and along the drag',
+          );
+          expect(shell.drewSomething, isFalse, reason: kind.name);
+          expect(shell.selection.region, isNull, reason: kind.name);
+          // The key lets go.
+          shell.take(tool);
+          await tester.pump();
+          shell.picked.clear();
+          key.took = 0;
+        }
+        expect(shell.holds, isEmpty, reason: 'the key holds the tool');
+        expect(shell.releases, isEmpty, reason: 'and gives it back');
+
+        // ⛔Nothing of it is left: a button's press holds again.
+        final right = await tester.startGesture(
+          shell.at(const Offset(20, 20)),
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+        await tester.pump();
+        await right.up();
+        await tester.pump();
+        expect(shell.holds, [CanvasTool.eyedropper], reason: 'a button after');
+        expect(tester.takeException(), isNull);
+      });
     }
   }
+
+  // ⛔What the hand is, the census says: a finger that does not draw aims
+  // no tool, so it is no hand an eyedropper waits for — nor is any press on
+  // content that takes no tool (playback).
+  testWidgets('a press that aims no tool leaves an eyedropper key waiting '
+      'for the hand', (tester) async {
+    AppInput.settings.value = AppInput.settings.value.copyWith(
+      touchDragOneFinger: CanvasTouchDragAction.flip,
+    );
+    var shell = await _Shell.pump(tester, tool: CanvasTool.brush);
+    var key = _WaitingKey(shell);
+    await shell.contact(
+      tester,
+      const Offset(10, 10),
+      buttons: kPrimaryButton,
+      kind: PointerDeviceKind.touch,
+    );
+    await shell.contactLifts(
+      tester,
+      const Offset(10, 10),
+      kind: PointerDeviceKind.touch,
+    );
+    expect(key.took, 0, reason: 'a finger that flips');
+    expect(shell.tool, CanvasTool.brush);
+
+    AppInput.settings.value = AppInputSettings.testCorpusBaseline;
+    shell = await _Shell.pump(
+      tester,
+      tool: CanvasTool.brush,
+      toolInput: false,
+    );
+    key = _WaitingKey(shell);
+    await shell.contact(tester, const Offset(10, 10), buttons: kPrimaryButton);
+    await shell.contactLifts(tester, const Offset(10, 10));
+    expect(key.took, 0, reason: 'content that takes no tool');
+    expect(shell.tool, CanvasTool.brush);
+    expect(shell.picked, isEmpty);
+  });
 
   for (final tool in CanvasTool.values) {
     group('a press that ERASES, with the ${tool.name} in hand', () {
@@ -1424,6 +1522,31 @@ class _Shell {
     await tester.pump();
     return shell;
   }
+}
+
+/// An eyedropper key held while the hand is on no canvas, as the shell's
+/// held keys answer for one (`EditorKeyHolds`): it waits for the hand, and a
+/// press onto the canvas takes the tool for it.
+class _WaitingKey {
+  _WaitingKey(_Shell shell) {
+    CanvasUnderTheHand.awaitsTheHand = () => waits;
+    CanvasUnderTheHand.takeAtThePress = () {
+      if (!waits) {
+        return false;
+      }
+      waits = false;
+      took += 1;
+      shell.take(CanvasTool.eyedropper);
+      return true;
+    };
+    addTearDown(() {
+      CanvasUnderTheHand.awaitsTheHand = () => false;
+      CanvasUnderTheHand.takeAtThePress = () => false;
+    });
+  }
+
+  bool waits = true;
+  int took = 0;
 }
 
 WidgetTester _tester(_Shell shell) => shell._tester;

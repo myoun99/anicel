@@ -38,13 +38,14 @@ class _CanvasPanelMappedButtons {
 
   final _BrushCanvasPanelState _state;
 
-  /// The pick a button holds; null when none does.
+  /// The pick in flight — a button's, or a held key's press
+  /// ([_KeyPick]); null when none is.
   ///
-  /// ONE field for the two ways it is engaged — a press while the pen
-  /// hovers, a press in contact — because a hold is one or the other: the
-  /// contact takes over a hover-engaged hold (R26 #19/#20: one hold
-  /// session, one release). ↩️They were two sets of fields, the hover's
-  /// cleared by hand where the contact took over.
+  /// ONE field for the ways it is engaged — a press while the pen hovers, a
+  /// press in contact, a press a key's eyedropper took — because a pick is
+  /// one or another: the contact takes over a hover-engaged hold (R26
+  /// #19/#20: one hold session, one release). ↩️They were two sets of
+  /// fields, the hover's cleared by hand where the contact took over.
   _MappedPick? _pick;
 
   /// Buttons seen on the latest HOVER event — the hover-press edge's memory
@@ -99,7 +100,7 @@ class _CanvasPanelMappedButtons {
     _lastHoverButtons = buttons;
     final pick = _pick;
     if (pick is _HoverPick && (before & ~buttons & pick.buttons) != 0) {
-      _letGo();
+      _letGo(pick);
     }
     final pressed = canvasMappedButtonBits(buttons & ~before);
     final mapping = canvasMappingForButtons(pressed, penTailActive: _penTail);
@@ -125,6 +126,9 @@ class _CanvasPanelMappedButtons {
   }
 
   void down(PointerDownEvent event) {
+    if (_takenByTheKeys(event)) {
+      return;
+    }
     if (!_reads(event)) {
       return;
     }
@@ -150,7 +154,7 @@ class _CanvasPanelMappedButtons {
       }
       return;
     }
-    if (_pick is _ContactPick) {
+    if (_pick case _ContactPick() || _KeyPick()) {
       return;
     }
     switch (mapping.action) {
@@ -176,6 +180,30 @@ class _CanvasPanelMappedButtons {
     }
   }
 
+  /// A press onto this canvas while a held eyedropper waits for the hand
+  /// ([CanvasUnderTheHand.awaitsTheHand]) IS the hand: the key takes the
+  /// tool at the press, and the press picks with it — as a button's press
+  /// in contact does, but for the hold, which stays the key's. The tool's
+  /// layers were never hit by it ([_PanelBuild._toolsHeard]); the
+  /// eyedropper's own come a frame later, off this press's path.
+  ///
+  /// 🗣️유저 2026-12-08 21:0x: 「손이 있는 곳」은 호버와 누름이 같다 — Alt 를
+  /// 쥔 채 캔버스를 누르면 호버가 없어도 그 누름이 스포이트. 누름 시작에
+  /// 정하고, 누름 중에 도구를 바꾸지 않는다. The hand is what the census
+  /// aims with ([_BrushCanvasPanelState._isTheHand]) — a finger too, where
+  /// it draws.
+  bool _takenByTheKeys(PointerDownEvent event) {
+    if (!_state.widget.toolInputEnabled ||
+        !_state._isTheHand(event) ||
+        controlOwnsTap(event.pointer) ||
+        !CanvasUnderTheHand.takeAtThePress()) {
+      return false;
+    }
+    _pick = _KeyPick(event.pointer);
+    _pickAt(event);
+    return true;
+  }
+
   /// Hands the drawing view a press that erases, when it could not hear it
   /// itself — the layer of the tool in hand took it. What the view makes of
   /// it is the view's: the hold on the tool, the stroke, its landing.
@@ -198,15 +226,19 @@ class _CanvasPanelMappedButtons {
       _state._toolHolds.handOver?.call(event);
       return;
     }
+    // A held pick samples LIVE along the whole drag (PEN-7a: 「누르는 동안
+    // 해당 색을 뽑는다」) — 유저 확정, one law for every dropper: 「클릭중이면
+    // 색 바뀌도록 … 같은법으로. 드래그중 계속샘플」. The key's press too, by
+    // whatever pointer it came: a finger reads no buttons.
+    if (_pick case _KeyPick(:final pointer) when pointer == event.pointer) {
+      _pickAt(event);
+      return;
+    }
     if (!_reads(event) || controlOwnsTap(event.pointer)) {
       return;
     }
     _riseInContact(event);
-    // A held pick samples LIVE along the whole drag (PEN-7a: 「누르는 동안
-    // 해당 색을 뽑는다」) — 유저 확정, one law for every dropper: 「클릭중이면
-    // 색 바뀌도록 … 같은법으로. 드래그중 계속샘플」.
-    final pick = _pick;
-    if (pick is _ContactPick && pick.pointer == event.pointer) {
+    if (_pick case _ContactPick(:final pointer) when pointer == event.pointer) {
       _pickAt(event);
     }
   }
@@ -240,24 +272,31 @@ class _CanvasPanelMappedButtons {
       _state._toolHolds.handOver?.call(event);
     }
     _lastContactButtons.remove(event.pointer);
-    final pick = _pick;
-    if (pick is _ContactPick && pick.pointer == event.pointer) {
-      _letGo();
+    switch (_pick) {
+      case final _ContactPick pick when pick.pointer == event.pointer:
+        _letGo(pick);
+      // The tool is the key's to give back — as it lets go, or the hand
+      // leaves every canvas.
+      case _KeyPick(:final pointer) when pointer == event.pointer:
+        _pick = null;
+      case _:
+        break;
     }
   }
 
   /// Takes the tool for [pick] — through the shell's one hold, the same a
   /// held key takes it through ([TemporaryTool]), so the cursor, the panels
   /// and the per-tool settings follow.
-  void _hold(_MappedPick pick) {
+  void _hold(_ButtonPick pick) {
     _pick = pick;
     _state._toolHolds.pick = true;
     _state.widget.onTemporaryToolHold?.call(CanvasTool.eyedropper);
   }
 
-  /// Ends the hold: the tool springs back, or stays, as the mapping says.
-  void _letGo() {
-    final keep = _pick?.release == CanvasPointerRelease.keep;
+  /// Ends [pick]'s hold: the tool springs back, or stays, as the mapping
+  /// says.
+  void _letGo(_ButtonPick pick) {
+    final keep = pick.release == CanvasPointerRelease.keep;
     _pick = null;
     _state._toolHolds.pick = false;
     _state.widget.onTemporaryToolRelease?.call(keep: keep);
@@ -281,24 +320,41 @@ class _CanvasPanelMappedButtons {
   }
 }
 
-/// A pick a mapped button holds, and what the tool does when it lets go.
+/// A pick in flight on this canvas — one at a time.
 sealed class _MappedPick {
-  const _MappedPick(this.release);
+  const _MappedPick();
+}
+
+/// A pick a mapped button holds the tool for, and what the tool does when
+/// it lets go.
+sealed class _ButtonPick extends _MappedPick {
+  const _ButtonPick(this.release);
 
   final CanvasPointerRelease release;
 }
 
 /// Engaged by a press while the pen HOVERS: it ends when those [buttons]
 /// come up again in hover — or a contact takes it over.
-final class _HoverPick extends _MappedPick {
+final class _HoverPick extends _ButtonPick {
   const _HoverPick(super.release, this.buttons);
 
   final int buttons;
 }
 
 /// Engaged in CONTACT: it ends when [pointer] lifts.
-final class _ContactPick extends _MappedPick {
+final class _ContactPick extends _ButtonPick {
   const _ContactPick(super.release, this.pointer);
+
+  final int pointer;
+}
+
+/// The press a held key's waiting eyedropper took — see
+/// [_CanvasPanelMappedButtons._takenByTheKeys]. It picks till [pointer]
+/// lifts, and holds nothing: the KEY holds the tool. ⛔Not a
+/// [_ButtonPick]: a second hold would have the one hold ([TemporaryTool])
+/// spring back at the lift, under a key still held.
+final class _KeyPick extends _MappedPick {
+  const _KeyPick(this.pointer);
 
   final int pointer;
 }

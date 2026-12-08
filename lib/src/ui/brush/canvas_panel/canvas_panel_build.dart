@@ -208,6 +208,13 @@ class _PanelBuild {
   /// deck, and heard a control's press after it had claimed its own
   /// (pointer-down is dispatched deepest-first); under the tool's entrance
   /// a control's press never reaches them (F-377).
+  ///
+  /// While a held eyedropper waits for the hand the tool's layers take no
+  /// pointer: a press that comes onto the canvas then is the eyedropper's
+  /// pick, which the buttons read ([_CanvasPanelMappedButtons.down]) — the
+  /// layers stand for the tool still in hand, and would draw with it.
+  /// ⚠️Asked AT THE HIT TEST, as the controls' gate is ([_toolDeck]): the
+  /// eyedropper's own layers come a frame after the press takes it.
   Widget _toolsHeard(BuildContext context) => Listener(
     behavior: HitTestBehavior.translucent,
     onPointerHover: _state._mappedButtons.hover,
@@ -215,7 +222,10 @@ class _PanelBuild {
     onPointerMove: _state._mappedButtons.move,
     onPointerUp: _state._mappedButtons.up,
     onPointerCancel: _state._mappedButtons.up,
-    child: _toolLayers(context),
+    child: HitGate(
+      admits: (_) => !CanvasUnderTheHand.awaitsTheHand(),
+      child: _toolLayers(context),
+    ),
   );
 
   /// The deck: two ENTRANCES, one over the other — the CONTROLS on top
