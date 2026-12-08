@@ -1087,20 +1087,22 @@ class PixelVerbs {
   /// ([pieceGround]), as one undo — the press: its landings named as it is
   /// pressed, the step that lands them, and each cel's landing worked out
   /// ahead of it (`BrushLiftMoveHistoryCommand.workAhead`, 🗣️F-615).
-  PressedStep _land(PieceStamp stamp) => _landAsOne(
-    stamp.description,
-    (coordinator, ground) => [
-      for (final cel in pieceLandings(
-        coordinator: coordinator,
-        ground: ground,
-        stamp: stamp,
-        // Without the hub the canvas keeps the old composite until you
-        // leave the frame (see [pixelVerbStep]).
-        cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
-      ).values)
-        cel.landing,
-    ],
-  );
+  PressedStep _land(PieceStamp stamp) {
+    return _landAsOne(
+      stamp.description,
+      (coordinator, ground) => [
+        for (final cel in pieceLandings(
+          coordinator: coordinator,
+          ground: ground,
+          stamp: stamp,
+          // Without the hub the canvas keeps the old composite until you
+          // leave the frame (see [pixelVerbStep]).
+          cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
+        ).values)
+          cel.landing,
+      ],
+    );
+  }
 
   /// 🗣️I-200 (유저 2026-12-08, through 관제): the selection pill's ▲▼◀▶ —
   /// the picture inside the marquee slid by [dx], [dy] on every cel the
