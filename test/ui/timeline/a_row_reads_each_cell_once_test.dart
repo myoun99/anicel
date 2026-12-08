@@ -14,6 +14,9 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/ui/timeline/timeline_cel_content_source.dart';
+import 'package:anicel/src/ui/timeline/timeline_frame_geometry.dart';
+import 'package:anicel/src/ui/timeline/timeline_grid_tile_picture.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
 
@@ -23,7 +26,7 @@ import 'tile_store_idle.dart';
 import 'timeline_frame_geometry_probe.dart';
 import '../../helpers/cel_of.dart' show celNamed;
 
-/// I-22 ③: A ROW READS EACH CELL ONCE A PASS.
+/// I-22 ③: A ROW READS EACH CELL ONCE.
 ///
 /// A zoom past the reach of the stale tiles repaints every row the classic
 /// way, and the frame after it costs what that pass reads (~190ms at
@@ -33,6 +36,13 @@ import '../../helpers/cel_of.dart' show celNamed;
 /// so a cell's state was read several times a pass, each read a search of
 /// the layer's blocks. The tile a span bakes read its paper in one pass and
 /// its ink outside any.
+///
+/// 🗣️F-658-Q3 (유저 2026-12-08 「칸마다 진짜 그림을 빠르게 — 구조로」): and
+/// once for as long as its painter stands, not once a pass. A zoom step
+/// repaints a kept painter (R28 #4), and nothing a cell is reads the zoom —
+/// ↩️once a pass, every step read every cell of every row again for the
+/// tiles it bakes at the new size (🔬the conte view on this Surface, 12-09:
+/// 1.5 ms of a step's 29 for the models, 0.8 more for what the cels hold).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(openAppGpuEngine);
@@ -64,15 +74,20 @@ void main() {
     TimelineGridTileStore? tileStore,
     bool blockFrameLines = false,
     String word = 'ABCD',
+    ValueNotifier<TimelineFrameGeometry>? geometry,
+    TimelineCelContentSource? celContent,
   }) {
     final asked = <int, int>{};
     return (
       painter: TimelineRowCellsPainter(
         layer: layer,
-        geometry: testFrameGeometry(
-          frameCellExtent: cellExtent,
-          frameEndIndexExclusive: frames,
-        ),
+        geometry:
+            geometry ??
+            testFrameGeometry(
+              frameCellExtent: cellExtent,
+              frameEndIndexExclusive: frames,
+            ),
+        celContent: celContent,
         crossAxisExtent: 28,
         exposureStateForLayer: (layer, frame) {
           asked[frame] = (asked[frame] ?? 0) + 1;
@@ -195,8 +210,8 @@ void main() {
     );
   });
 
-  test('a tile asks each of its cells once — its paper and its ink are ONE '
-      'pass, as a paint is', () async {
+  test('a tile asks each of its cells once — its ask, and the raster after '
+      'it, which asks none again', () async {
     final store = TimelineGridTileStore.instance..clear();
     addTearDown(store.clear);
     final (:painter, :asked) = countedRow(
@@ -218,26 +233,185 @@ void main() {
         if (times > 1) frame: times,
     };
 
-    // One span, asked for directly: the ask is a pass — inside a paint, the
-    // paint's — and so is the raster its word, Flutter's to bake, sends
-    // off the paint.
+    // One span, asked for directly — and the raster its word, Flutter's to
+    // bake, sends off the ask.
     const span = (start: 0, end: 24);
-    expect(
-      store.tileFor(
-        painter: painter,
-        spanStartIndex: span.start,
-        spanEndIndexExclusive: span.end,
-        devicePixelRatio: 1,
-      ),
-      isNull,
-      reason: 'premise: its word waits for its bake',
+    TimelineGridTilePicture? tile() => store.tileFor(
+      painter: painter,
+      spanStartIndex: span.start,
+      spanEndIndexExclusive: span.end,
+      devicePixelRatio: 1,
     );
+    expect(tile(), isNull, reason: 'premise: its word waits for its bake');
     expect(asked, isNotEmpty, reason: 'premise: the ask read the row');
     expect(twice(), isEmpty, reason: 'the ask');
-    asked.clear();
+    final inksBefore = store.debugInksWritten;
+    final askedByTheAsk = Map.of(asked);
     await tileStoreIdle(store);
 
-    expect(asked, isNotEmpty, reason: 'premise: the raster read the row');
-    expect(twice(), isEmpty, reason: 'the raster');
+    expect(
+      store.debugInksWritten,
+      greaterThan(inksBefore),
+      reason: 'premise: the raster wrote the span',
+    );
+    expect(
+      asked,
+      askedByTheAsk,
+      reason: 'the raster reads the cells the ask read — ↩️each a pass of '
+          'its own, it asked every one of them again',
+    );
+  });
+
+  /// [rowLayer] laid at [extent] a frame over [from, to), and drawn there.
+  void standAt(
+    ValueNotifier<TimelineFrameGeometry> geometry,
+    TimelineRowCellsPainter painter,
+    int from,
+    int to, {
+    double extent = 24,
+  }) {
+    geometry.value = TimelineFrameGeometry(
+      frameCellExtent: extent,
+      frameStartIndex: from,
+      frameEndIndexExclusive: to,
+    );
+    paintRow(painter, to - from, extent);
+  }
+
+  /// What a cel holds, answered [holds] and counted ([asked]), its revision
+  /// moved by hand.
+  ({
+    TimelineCelContentSource source,
+    ValueNotifier<int> revision,
+    int Function() asked,
+  })
+  countedContent(bool Function() holds) {
+    var asked = 0;
+    final revision = ValueNotifier(0);
+    addTearDown(revision.dispose);
+    return (
+      source: TimelineCelContentSource(
+        hasContent: (_, _) {
+          asked += 1;
+          return holds();
+        },
+        cannotRead: (_, _) => false,
+        revision: CelContentRevision.everyRow(revision),
+      ),
+      revision: revision,
+      asked: () => asked,
+    );
+  }
+
+  test('🎯a zoom step asks no cell anything again — its paper laid at the '
+      'new size', () {
+    final geometry = testFrameGeometry(
+      frameCellExtent: 24,
+      frameEndIndexExclusive: 40,
+    );
+    final content = countedContent(() => true);
+    final (:painter, :asked) = countedRow(
+      rowLayer(),
+      cellExtent: 24,
+      frames: 40,
+      geometry: geometry,
+      celContent: content.source,
+    );
+    standAt(geometry, painter, 0, 40);
+    expect(asked, isNotEmpty, reason: 'premise: the paint read the row');
+    expect(content.asked(), greaterThan(0), reason: 'and what its cels hold');
+    final exposures = Map.of(asked);
+    final holds = content.asked();
+    final paperBefore = painter.substrateIn(0, 40).paper.first.rect;
+
+    standAt(geometry, painter, 0, 40, extent: 7);
+
+    // A word wider than its cell at the new size walks into its block, and
+    // may ask a cell no paint asked before — once.
+    expect(
+      {
+        for (final MapEntry(key: frame, value: times) in asked.entries)
+          if (times != (exposures[frame] ?? 1)) frame: times,
+      },
+      isEmpty,
+      reason: 'the step asked a cell again',
+    );
+    expect(content.asked(), holds, reason: 'and what a cel holds');
+    expect(
+      painter.substrateIn(0, 40).paper.first.rect.width,
+      closeTo(paperBefore.width * 7 / 24, 1e-6),
+      reason: 'not vacuous: the paper is laid at the new size',
+    );
+  });
+
+  test('what a cel holds is asked again once the cels\' revision moves — and '
+      'its block wears the new answer', () {
+    final geometry = testFrameGeometry(
+      frameCellExtent: 24,
+      frameEndIndexExclusive: 40,
+    );
+    var drawn = true;
+    final content = countedContent(() => drawn);
+    final (:painter, asked: _) = countedRow(
+      rowLayer(),
+      cellExtent: 24,
+      frames: 40,
+      geometry: geometry,
+      celContent: content.source,
+    );
+    standAt(geometry, painter, 0, 40);
+    final worked = painter.resolvedCellStyleFor(0).background;
+    final holds = content.asked();
+
+    drawn = false;
+    content.revision.value += 1;
+    standAt(geometry, painter, 0, 40);
+
+    expect(content.asked(), greaterThan(holds));
+    expect(
+      painter.resolvedCellStyleFor(0).background,
+      isNot(worked),
+      reason: 'an unworked block wears another paper',
+    );
+  });
+
+  test('a cell farther from where the row stands than its window is let go '
+      'of — and asked again, once, when the row comes back', () {
+    final geometry = testFrameGeometry(
+      frameCellExtent: 24,
+      frameEndIndexExclusive: 40,
+    );
+    final (:painter, :asked) = countedRow(
+      rowLayer(lengths: List.filled(40, 10)),
+      cellExtent: 24,
+      frames: 400,
+      geometry: geometry,
+    );
+    int total() => asked.values.fold(0, (sum, times) => sum + times);
+    standAt(geometry, painter, 0, 40);
+    final first = total();
+
+    // One window on, then back: within its reach, nothing was let go of.
+    standAt(geometry, painter, 40, 80);
+    final oneOn = total();
+    expect(oneOn, greaterThan(first), reason: 'premise: [40, 80) was read');
+    standAt(geometry, painter, 0, 40);
+    expect(
+      total(),
+      oneOn,
+      reason: 'a window\'s width away is still near — nothing asked again',
+    );
+
+    // Five windows on, then back: the first window was let go of.
+    standAt(geometry, painter, 200, 240);
+    final far = total();
+    standAt(geometry, painter, 0, 40);
+
+    expect(
+      total(),
+      greaterThan(far),
+      reason: 'a painter keeps no cell it stood windows away from — kept for '
+          'its life alone, a long look around a cut would keep every frame',
+    );
   });
 }
