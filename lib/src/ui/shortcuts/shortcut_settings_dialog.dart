@@ -967,8 +967,7 @@ Widget _keyChip(ThemeData theme, String label, {bool red = false}) => Chip(
 /// A row's key as the window shows it ([_keyChip]), pressed to record
 /// another in its place (🗣️I-204: 「기존 단축키 변경은 해당 키 알약 눌러서
 /// 바꿀수있게」).
-Widget _keyPill(
-  ThemeData theme, {
+Widget _keyPill({
   required String keyValue,
   required String label,
   required bool red,
@@ -977,13 +976,18 @@ Widget _keyPill(
   message: AppText.strings.shortcutRecordOver,
   child: ControlPressClaim(
     onPressed: onPressed,
-    child: ActionChip(
-      key: ValueKey<String>(keyValue),
-      label: Text(label, style: theme.textTheme.labelSmall),
-      visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      backgroundColor: red ? theme.colorScheme.errorContainer : null,
-      onPressed: silentPress(onPressed),
+    child: Builder(
+      builder: (context) {
+        final theme = Theme.of(context);
+        return ActionChip(
+          key: ValueKey<String>(keyValue),
+          label: Text(label, style: theme.textTheme.labelSmall),
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          backgroundColor: red ? theme.colorScheme.errorContainer : null,
+          onPressed: silentPress(onPressed),
+        );
+      },
     ),
   ),
 );
@@ -1178,7 +1182,6 @@ class _ActionRow extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(right: 4),
             child: _keyPill(
-              theme,
               keyValue: 'shortcut-key-${definition.id}-'
                   '${singleActivatorLabel(activator)}',
               label: singleActivatorLabel(
