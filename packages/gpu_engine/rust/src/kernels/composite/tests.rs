@@ -300,16 +300,34 @@ pub(crate) fn pixel_at(bytes: &[u8], tiles: &[(i32, i32)], x: i32, y: i32) -> [u
 /// more than its name (engine-pictures-keep-to-pool-pages, 11-14).
 #[track_caller]
 fn assert_same(got: &[u8], want: &[u8], tiles: &[(i32, i32)], what: impl std::fmt::Display) {
+    let side = TILE as i32;
+    let at = |texel: usize| {
+        let (tile, within) = (texel / TILE_TEXELS as usize, (texel % TILE_TEXELS as usize) as i32);
+        let (column, row) = tiles[tile];
+        (column * side + within % side, row * side + within / side)
+    };
+    assert_same_at(got, want, at, what);
+}
+
+/// [`assert_same`] of two pictures whose pixels lie where `at` says —
+/// a surface's, row after row: its texel's (x, y). A screen shown call
+/// by call against the one in Rust said no more than its extent, red in
+/// busy whole runs alone (card
+/// gpu-engine-done-and-screen-tests-flicker-under-load, 2026-12-08).
+#[track_caller]
+pub(crate) fn assert_same_at(
+    got: &[u8],
+    want: &[u8],
+    at: impl Fn(usize) -> (i32, i32),
+    what: impl std::fmt::Display,
+) {
     assert_eq!(got.len(), want.len(), "{what}: the bytes of the pictures");
     let pixel = |bytes: &[u8], texel: usize| -> [u8; 4] { bytes[texel * 4..texel * 4 + 4].try_into().unwrap() };
     let parted: Vec<usize> = (0..want.len() / 4).filter(|&texel| pixel(got, texel) != pixel(want, texel)).collect();
     let Some(&first) = parted.first() else {
         return;
     };
-    let side = TILE as i32;
-    let (tile, within) = (first / TILE_TEXELS as usize, (first % TILE_TEXELS as usize) as i32);
-    let (column, row) = tiles[tile];
-    let (x, y) = (column * side + within % side, row * side + within / side);
+    let (x, y) = at(first);
     let (holds, should) = (pixel(got, first), pixel(want, first));
     panic!("{what}: {} pixels part, the first at ({x}, {y}): {holds:?}, not {should:?}", parted.len());
 }

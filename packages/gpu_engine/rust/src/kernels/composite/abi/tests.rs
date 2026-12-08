@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
-use crate::kernels::composite::tests::{mix, pixel_at, rig, surface, surface_on};
+use crate::kernels::composite::tests::{assert_same_at, mix, pixel_at, rig, surface, surface_on};
 use crate::kernels::composite::kept::tests::A_REST_S_FOLDS;
 use crate::kernels::composite::{NO_TILE, TILE, TILE_TEXELS, TileAt};
 use crate::kernels::fold::Fold;
@@ -629,6 +629,12 @@ fn a_screen_composed_and_shown_call_by_call_is_the_screen_in_rust() {
     let mut in_rust = Screen::new(extent, 1.0).expect("screen");
     let in_rust_camera = Camera { inverse: camera, mode: ResampleMode::Nearest };
     let shown = surface(size, wgpu::TextureFormat::Rgba8Unorm);
+    // A read that fails says why, apart from pixels that part.
+    let read = |texture: &wgpu::Texture| {
+        engine.read_texture(texture).unwrap_or_else(|| panic!("read back: {}", last_error()))
+    };
+    let (width, _) = size;
+    let row_after_row = |texel: usize| ((texel % width as usize) as i32, (texel / width as usize) as i32);
     let mut screens = Vec::new();
     for (laid, over) in [(plan, extent), (again, changed)] {
         // SAFETY: every pointer is live and made on `engine`; each array
@@ -645,8 +651,8 @@ fn a_screen_composed_and_shown_call_by_call_is_the_screen_in_rust() {
             .expect("compose");
         let want = surface(size, wgpu::TextureFormat::Rgba8Unorm);
         in_rust.show(engine, composite, in_rust_camera, &want, rect, composite.widest()).expect("show");
-        assert!(engine.read_texture(&shown) == engine.read_texture(&want), "over {over:?}");
-        screens.push(engine.read_texture(&shown));
+        assert_same_at(&read(&shown), &read(&want), row_after_row, format_args!("over {over:?}"));
+        screens.push(read(&shown));
     }
     assert!(screens[0] != screens[1], "the plan composed again shows a canvas of its own");
     // Over a ground, call by call as in Rust.
@@ -659,8 +665,8 @@ fn a_screen_composed_and_shown_call_by_call_is_the_screen_in_rust() {
     let want = surface(size, wgpu::TextureFormat::Rgba8Unorm);
     let budget = composite.widest();
     in_rust.show_over(ground, engine, composite, in_rust_camera, &want, rect, budget).expect("show");
-    assert!(engine.read_texture(&shown) == engine.read_texture(&want), "over a ground");
-    assert!(engine.read_texture(&shown) != screens[1], "the ground is on it");
+    assert_same_at(&read(&shown), &read(&want), row_after_row, "over a ground");
+    assert!(read(&shown) != screens[1], "the ground is on it");
     // SAFETY: as above.
     unsafe { gpu_engine_screen_show(screen, composite, engine, camera.as_ptr(), 2, &shown, rect.as_ptr(), 0) };
     let refused = "a body handed over unwaited failed: no sampling has id 2";

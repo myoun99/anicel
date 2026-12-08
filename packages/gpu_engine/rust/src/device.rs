@@ -5230,43 +5230,66 @@ mod tests {
     // nothing submitted after it (`Engine::done_then`'s 🚨): one whose poll
     // stood behind another while more work went to the GPU is told before
     // that work is done — the GPU still at it as the poll comes.
+    //
+    // ⚖️ONCE IN FIVE TRIES, NOT EVERY TIME (브러시/렌더링, the crate's owner,
+    // 2026-12-08 — card gpu-engine-done-and-screen-tests-flicker-under-load):
+    // a done that waits for no later work shows it only while that work
+    // still runs, and the test cannot choose that. A poll's thread kept off
+    // the CPU longer than the copies take finds the GPU through with both,
+    // and the poll that waits for the first alone tells the second's
+    // callback too, as wgpu's polls tell every callback finished — so a
+    // right done went red in a busy machine's whole run (the main PC's land
+    // gate, 2026-12-08 09:17, at 64 laps). More laps are no way out: a
+    // submit the GPU takes past 2 s is the driver's reset (TDR). A done
+    // that waits for all is red every try — its poll tells the later
+    // work's callback before it tells the done —, so the tries keep the two
+    // apart, and a red names each try's two times to tell a broken done
+    // from a starved one.
+    // ↩️64 laps — 8 GiB copied — where 8 were (lane page-apart-vulkan's land
+    // gate, 2026-12-03 20:00): the first answer to the same starving.
     #[test]
     fn a_done_waits_for_no_work_submitted_after_it() {
-        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::atomic::{AtomicU64, Ordering};
         use std::sync::{Arc, mpsc};
+        const TRIES: usize = 5;
         let turn = a_device_of_its_own();
         let engine = &turn.engine();
-        engine.queue.submit([encoder(engine).finish()]);
-        let held = engine.polls_held();
-        let after = Arc::new(AtomicBool::new(false));
-        let (tell, told) = mpsc::channel();
-        let read = Arc::clone(&after);
-        engine.done_then(move |done| {
-            let _ = tell.send((done, read.load(Ordering::SeqCst)));
-        });
-        // Its poll asked, in turn, before what comes next is submitted.
-        engine.on_thread(|| ());
         let size = 128 << 20;
         let buffer = |usage| {
             engine.device().create_buffer(&wgpu::BufferDescriptor { label: None, size, usage, mapped_at_creation: false })
         };
         let (from, onto) = (buffer(wgpu::BufferUsages::COPY_SRC), buffer(wgpu::BufferUsages::COPY_DST));
-        // ⚖️64 laps — 8 GiB copied — where 8 were: the GPU has to be still at
-        // it when the poll's thread gets to run, and in a whole debug run of
-        // the crate a busy machine kept that thread off longer than 8 laps
-        // took (lane page-apart-vulkan's land gate, 2026-12-03 20:00 —
-        // refused here; the test alone passed six of six).
-        let mut copies = encoder(engine);
-        for _ in 0..64 {
-            copies.copy_buffer_to_buffer(&from, 0, &onto, 0, size);
+        let start = std::time::Instant::now();
+        // Microseconds since the start, 1 at least: 0 is "not yet".
+        let now = move || u64::try_from(start.elapsed().as_micros()).unwrap_or(u64::MAX).max(1);
+        let mut tries = Vec::new();
+        for _ in 0..TRIES {
+            engine.queue.submit([encoder(engine).finish()]);
+            let held = engine.polls_held();
+            let after = Arc::new(AtomicU64::new(0));
+            let (tell, told) = mpsc::channel();
+            let read = Arc::clone(&after);
+            engine.done_then(move |done| {
+                let _ = tell.send((done, now(), read.load(Ordering::SeqCst)));
+            });
+            // Its poll asked, in turn, before what comes next is submitted.
+            engine.on_thread(|| ());
+            let mut copies = encoder(engine);
+            for _ in 0..64 {
+                copies.copy_buffer_to_buffer(&from, 0, &onto, 0, size);
+            }
+            engine.queue.submit([copies.finish()]);
+            let flag = Arc::clone(&after);
+            engine.queue.on_submitted_work_done(move || flag.store(now(), Ordering::SeqCst));
+            drop(held);
+            let (done, told_at, after_at) = told.recv_timeout(IN_TIME).expect("told");
+            assert_eq!(done, Ok(()));
+            if after_at == 0 {
+                return;
+            }
+            tries.push(format!("told at {told_at} µs, that work done at {after_at}"));
         }
-        engine.queue.submit([copies.finish()]);
-        let flag = Arc::clone(&after);
-        engine.queue.on_submitted_work_done(move || flag.store(true, Ordering::SeqCst));
-        drop(held);
-        let (done, after_was_done) = told.recv_timeout(IN_TIME).expect("told");
-        assert_eq!(done, Ok(()));
-        assert!(!after_was_done, "told once the work submitted after it was done");
+        panic!("told once the work submitted after it was done, all {TRIES} tries: {}", tries.join("; "));
     }
 
     // A body handed over unwaited that panics has no caller to take the
