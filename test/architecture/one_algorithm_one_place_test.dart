@@ -1000,8 +1000,15 @@ import '../../tool/refactor/clone_scan.dart';
 /// each row's edit under the row its markers are written on (a synced
 /// row's base) for one undo step; the other names the cels whose TVPaint
 /// name was typed again.
+/// 80 → 79 (2026-12-08, I-186-Q2 the transition row's spans take block
+/// markers). 🔬`clones.dart` on the lane over master (`d906c9a12`, at 80):
+/// one gone, none added — `_TimelineMarks.toggleMarkForLayer |
+/// _TimelineMarks.toggleMarkerForLayer`: the marker's press takes the
+/// row's own cell and writes through the one marker write
+/// (`layerWithMarkersEdited`), which every row with blocks shares. Still
+/// the same press as the mark's — its ⛔SECOND stands.
 void main() {
-  const ceiling = 80;
+  const ceiling = 79;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',
@@ -1286,8 +1293,19 @@ final _bodies = cloneBodies('lib');
 /// algorithm: the one keys a block's markers by their frame, the other
 /// keys the synced rows by the cel each shows, and its value IS the first
 /// reader, called. Nothing is left to share but the fold's two braces.
+///
+/// 216 → 212 (2026-12-08, I-186-Q2 the transition row's spans take block
+/// markers). 🔬`near_clones.dart --top 1000` on the lane over master
+/// (`d906c9a12`): four gone, none added — the mark's and the marker's
+/// presses (`toggleMarkForLayer | toggleMarkerForLayer`, as at 80 → 79
+/// above); the block's two marker readers (`markersFromJson |
+/// mirrorMarkersFromJson`, 215 → 216's idiom), the first now the marker's
+/// one reader called (`BlockMarker.cellsFromJson`); and the marker window's
+/// cell beside the frame verbs' two gates (`markerCellAtCurrentFrame |
+/// canCreateDrawingAtCurrentFrame`, `| canRenameFrameAtCurrentFrame`), the
+/// cell read on the row's own axis now (`LayerMarks._onRowOwnAxis`).
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 216;
+  const ceiling = 212;
 
   test(
     'near-miss copies across bodies do not grow past their count',

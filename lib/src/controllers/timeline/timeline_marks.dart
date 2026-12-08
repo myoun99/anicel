@@ -210,7 +210,7 @@ class _TimelineMarks {
     framesByLayer,
     edit: (before, frames) => _framesEditedLayer(
       before,
-      [for (final frame in frames) frame + _axisOffset(before.id)],
+      _onOwnAxis(before, frames),
       edit,
       headDrawing: headDrawing,
     ),
@@ -221,6 +221,11 @@ class _TimelineMarks {
   /// cut start, 0 for a cut's own rows ([TimelineController._editFrameIndexFor]).
   int _axisOffset(LayerId layerId) =>
       _controller._frameOffsetForLayer?.call(layerId) ?? 0;
+
+  /// [frames] — the panel's, as a band names them — on [row]'s own axis.
+  List<int> _onOwnAxis(Layer row, List<int> frames) => [
+    for (final frame in frames) frame + _axisOffset(row.id),
+  ];
 
   /// [layerId]'s row as its marks are read: a SYNCED attach row as it
   /// shows its base's blocks, its own markers on them ([shown]).
@@ -482,7 +487,7 @@ class _TimelineMarks {
     framesByLayer,
     edit: (before, frames) => layerWithMarkersEdited(
       before,
-      [for (final frame in frames) frame + _axisOffset(before.id)],
+      _onOwnAxis(before, frames),
       (held) => _wearing(held, color),
     ),
     description: 'Mark selected cells with a marker',
