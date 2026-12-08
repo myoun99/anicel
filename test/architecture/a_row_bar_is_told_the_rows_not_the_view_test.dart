@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../tool/source_brackets.dart';
 import '../helpers/dart_sources.dart';
 
 /// 🚨A ROW BAR IS TOLD THE ROWS, NOT THE VIEW.
@@ -56,45 +57,12 @@ List<({String viewport, String content})> _barsIn(String source) {
   final bars = <({String viewport, String content})>[];
   for (var at = source.indexOf(name); at >= 0;
       at = source.indexOf(name, at + name.length)) {
-    final args = _argumentsFrom(source, at + name.length);
-    final viewport = args['viewportHeight'];
-    final content = args['contentHeight'];
+    final open = at + name.length - 1;
+    final viewport = namedArgument(source, open, 'viewportHeight');
+    final content = namedArgument(source, open, 'contentHeight');
     if (viewport != null && content != null) {
       bars.add((viewport: viewport, content: content));
     }
   }
   return bars;
-}
-
-/// The named arguments of the call whose list opens just before [start],
-/// each by its expression — split at the commas that stand outside every
-/// bracket.
-Map<String, String> _argumentsFrom(String source, int start) {
-  final args = <String, String>{};
-  var depth = 0;
-  var from = start;
-  void take(int end) {
-    final arg = source.substring(from, end).trim();
-    final colon = arg.indexOf(':');
-    if (colon > 0) {
-      args[arg.substring(0, colon).trim()] = arg.substring(colon + 1).trim();
-    }
-  }
-
-  for (var i = start; i < source.length; i += 1) {
-    final char = source[i];
-    if ('([{'.contains(char)) {
-      depth += 1;
-    } else if (')]}'.contains(char)) {
-      if (depth == 0) {
-        take(i);
-        break;
-      }
-      depth -= 1;
-    } else if (char == ',' && depth == 0) {
-      take(i);
-      from = i + 1;
-    }
-  }
-  return args;
 }
