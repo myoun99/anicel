@@ -41,6 +41,9 @@ import 'timeline_grid_tile_ops.dart';
 /// own (2026-12-05): 1.8 times as tall as the word's top over its foot, wide
 /// enough that its sides kept the word's top corners a line in — the word
 /// stood low on its foot, and in a short room narrowed past mark 1's.
+/// ⛔Not the ideal F-669's mock drew beside this (12-08): 🗣️유저 「이상은
+/// 블록에서 도형 잘리는게 맘에안들어. 타임시트는 일부는 맘에들긴하는데. 암튼
+/// 이상은 기각하고 지금 하던대로만 하자」 — in a block, its shape was cut.
 
 /// How far inside its ring's line a word keeps, all round — a share of its
 /// line: room for the eye between the letters and the ring.
