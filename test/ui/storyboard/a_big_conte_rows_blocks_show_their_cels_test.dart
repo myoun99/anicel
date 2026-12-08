@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -7,11 +8,14 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/track_conte_row.dart' show trackConteRowId;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/panel_picture_paint.dart' show panelBandHeight;
 import 'package:anicel/src/ui/storyboard_tab_host.dart';
 import 'package:anicel/src/ui/timeline/collapsed_row_overlay.dart';
 import 'package:anicel/src/ui/timeline/row_picture.dart' show RowPictures;
 import 'package:anicel/src/ui/timeline/timeline_row_block_pictures.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
+import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart'
+    show TimelineRowChromeResolver, TimelineRowEditChromeLayer;
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_cel_of_one_tile.dart';
@@ -61,6 +65,58 @@ void main() {
     expect(heard(), same(first), reason: '⛔전제: the row asks the first');
     await pumpStoryboardHostOn(tester, s, pictures: picturesHeardBy(second));
     expect(heard(), same(second));
+  });
+
+  testWidgets('🚨a big conte row\'s block under the pointer hovers its '
+      'plate, and its edges keep to its bands — the cut block\'s way, as a '
+      'timeline big row\'s (F-667)', (tester) async {
+    final s = EditorSessionManager(initialProject: createDefaultProject());
+    addTearDown(s.dispose);
+    s.layerStack.giveTheCutAConte();
+    final conte = storyboardLayerForCut(s.requireActiveCut)!.id;
+    final track = s.repository.requireProject().tracks.first.id;
+    final scope = trackConteRowId(track, seat: 0).value;
+    TimelineRowChromeResolver edges() => tester
+        .widgetList<TimelineRowEditChromeLayer>(
+          find.byType(TimelineRowEditChromeLayer),
+        )
+        .map((chrome) => chrome.resolver)
+        .singleWhere((resolver) => resolver.gripIdScope == scope);
+    final row = (
+      standsAt: (_) => 0,
+      at: (_, _, {required shownHeight}) => null,
+      noticesFor: (_) => const _Silent(),
+      cursor: const _Silent(),
+    );
+
+    await pumpStoryboardHostOn(tester, s, pictures: row);
+    expect(edges().gripBand, isNull, reason: 'at its own height, no bands');
+
+    s.railView.bigRowIds.value = {conte};
+    await pumpStoryboardHostOn(tester, s, pictures: row);
+    expect(edges().gripBand, panelBandHeight);
+    final hovered =
+        (tester
+                    .widget<CustomPaint>(
+                      find.byWidgetPredicate(
+                        (widget) =>
+                            widget is CustomPaint &&
+                            widget.painter is TimelineRowBlockPicturesPainter,
+                      ),
+                    )
+                    .painter!
+                as TimelineRowBlockPicturesPainter)
+            .hovered;
+    final rect = conteRowRect(tester, track.value);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: rect.bottomRight + const Offset(0, 40));
+    await mouse.moveTo(Offset(rect.left + 6, rect.center.dy));
+    await tester.pump();
+    expect(hovered.value, 0, reason: 'the conte\'s first block');
+    await mouse.moveTo(rect.bottomRight + const Offset(0, 40));
+    await tester.pump();
+    expect(hovered.value, isNull);
   });
 
   testWidgets('🚨a big conte row on the conte panel lays its blocks\' '
@@ -176,6 +232,17 @@ void main() {
     );
     await untilThePanelPicturesLand(tester, thumbnails);
   });
+}
+
+/// A notice no one gives.
+class _Silent implements Listenable {
+  const _Silent();
+
+  @override
+  void addListener(VoidCallback listener) {}
+
+  @override
+  void removeListener(VoidCallback listener) {}
 }
 
 /// The conte row's cells painter on the conte panel.
