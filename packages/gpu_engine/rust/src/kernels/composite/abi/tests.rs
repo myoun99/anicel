@@ -651,8 +651,23 @@ fn a_screen_composed_and_shown_call_by_call_is_the_screen_in_rust() {
             .expect("compose");
         let want = surface(size, wgpu::TextureFormat::Rgba8Unorm);
         in_rust.show(engine, composite, in_rust_camera, &want, rect, composite.widest()).expect("show");
-        assert_same_at(&read(&shown), &read(&want), row_after_row, format_args!("over {over:?}"));
-        screens.push(read(&shown));
+        let (got, wanted) = (read(&shown), read(&want));
+        // A red says whether the screen read was empty and whether it was
+        // read too soon — read again once another done is told (card
+        // gpu-engine-done-and-screen-tests-flicker-under-load, 12-09: 「over
+        // [25, 15, 50, 45]: 2182 pixels part, the first at (10, 2): [0, 0,
+        // 0, 0], not [141, 212, 107, 255]」).
+        let said = match got == wanted {
+            true => String::new(),
+            false => {
+                done_here(engine).expect("waited again");
+                let clear = |bytes: &[u8]| bytes.chunks(4).filter(|pixel| pixel[3] == 0).count();
+                let again = if read(&shown) == wanted { "as wanted" } else { "apart still" };
+                format!(" — clear {} of the screen's, {} of Rust's; read again: {again}", clear(&got), clear(&wanted))
+            }
+        };
+        assert_same_at(&got, &wanted, row_after_row, format_args!("over {over:?}{said}"));
+        screens.push(got);
     }
     assert!(screens[0] != screens[1], "the plan composed again shows a canvas of its own");
     // Over a ground, call by call as in Rust.
