@@ -519,7 +519,25 @@ class _AppControllerScrollbarState extends State<AppControllerScrollbar> {
     // boundary above it, and a page turn of a run re-walked 351 render
     // objects of the workspace for a moved thumb (2026-10-11). It is a tick
     // of the scroll, so it is one.
-    return SizedBox.expand(child: TickLayer(child: _bar()));
+    //
+    // 🗣️F-668 (유저 2026-12-08): 「변형도구 세로 스크롤바, 패널 세로길이같은거
+    // 바뀌면 전혀 갱신안됨 … 스크롤바 자체 전체적으로 검사」 — a view made
+    // taller or shorter rings no bell either, and nothing rebuilds a bar
+    // whose host did not change: the tool settings' stayed as long as the
+    // panel had been. Its LANE is as long as its view, so a lane laid out
+    // at another length is the bell — and the bar looks again, by the same
+    // check, wherever it stands. ↩️F-659 had the conte panel's bar told
+    // its rows' height, so a host rebuild carried the change; a host that
+    // tells it nothing (`ContentScrollbar`) had no such cure.
+    return SizedBox.expand(
+      child: NotificationListener<SizeChangedLayoutNotification>(
+        onNotification: (_) {
+          _scheduleSettledCheck();
+          return true;
+        },
+        child: SizeChangedLayoutNotifier(child: TickLayer(child: _bar())),
+      ),
+    );
   }
 
   Widget _bar() => AnimatedBuilder(

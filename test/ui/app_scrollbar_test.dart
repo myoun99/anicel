@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/axis_turn.dart';
 import 'package:anicel/src/ui/widgets/app_scrollbar.dart';
+import 'package:anicel/src/ui/widgets/content_scrollbar.dart';
 
 void main() {
   group('AppScrollbarGeometry', () {
@@ -558,6 +559,50 @@ void main() {
       );
 
       expect(after.dx, greaterThan(before.dx));
+    });
+
+    testWidgets('🚨a view grown or shrunk under a still scroll is measured '
+        'again — nothing rebuilds the bar, its lane moves with the view '
+        '(F-668)', (tester) async {
+      // 🗣️F-668 (유저 2026-12-08): 「변형도구 세로 스크롤바, 패널 세로길이같은거
+      // 바뀌면 전혀 갱신안됨」.
+      final height = ValueNotifier<double>(200);
+      addTearDown(height.dispose);
+      // Built once: a new height lays it out again and builds none of it.
+      final content = ContentScrollbar(
+        builder: (context, controller) => ListView(
+          controller: controller,
+          children: const [SizedBox(height: 400)],
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Align(
+            alignment: Alignment.topLeft,
+            child: ValueListenableBuilder<double>(
+              valueListenable: height,
+              builder: (context, extent, child) =>
+                  SizedBox(width: 200, height: extent, child: child),
+              child: content,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      AppScrollbar bar() => tester.widget<AppScrollbar>(find.byType(AppScrollbar));
+      expect(bar().viewportExtent, 200);
+      expect(bar().contentExtent, 400);
+
+      height.value = 300;
+      await tester.pump();
+      await tester.pump();
+      expect(bar().viewportExtent, 300);
+      expect(bar().contentExtent, 400);
+
+      height.value = 120;
+      await tester.pump();
+      await tester.pump();
+      expect(bar().viewportExtent, 120);
     });
 
     testWidgets('fallback extents size the thumb before attachment', (
