@@ -8,7 +8,12 @@ import '../widgets/settings_rows.dart';
 import '../widgets/face_ink_well.dart';
 import '../input/control_press_claim.dart';
 
-/// A compact swatch palette (hue sweep + the historical teal first).
+/// A compact swatch palette (hue sweep + the historical teal first), then
+/// white and black.
+///
+/// 🗣️I-198 (유저 2026-12-07): 「앱 강조색, 흰색, 검정색도 추가」. What is
+/// written on the accent picks its ink by the text-on-ground law
+/// (`AppColors.onAccent`), so the two ends read as every hue does.
 const List<Color> _presetAccents = [
   AppAccentSettings.defaultAccent,
   Color(0xFF5B9BD5),
@@ -18,12 +23,12 @@ const List<Color> _presetAccents = [
   Color(0xFFD9A45B),
   Color(0xFF9BBF4E),
   Color(0xFF4EBF7E),
+  Color(0xFFFFFFFF),
+  Color(0xFF000000),
 ];
 
-/// The accent (UI-R22 #5): accent 1 — selection, playhead, active toggles —
-/// picked from the palette, and accent 2 — the secondary highlight, repeat
-/// pattern spans and selected union diamonds — following its COMPLEMENT.
-/// Applies and persists at once.
+/// The accent (UI-R22 #5) — selection, playhead, active toggles — picked
+/// from the palette. Applies and persists at once.
 ///
 /// 🗣️F-480 (유저 2026-10-26): 「강조색상 탭, 이게 화면이랑 같이 안있고
 /// 독립적으로 있는게 의문임. 화면탭에 넣도록」 — a row of the display tab
