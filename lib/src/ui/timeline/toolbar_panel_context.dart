@@ -815,6 +815,21 @@ Listenable toolbarGateNews(EditorSessionManager session) => Listenable.merge([
   session.railView.drawn,
 ]);
 
+/// The panel being worked in ([EditorSessionManager.workingPanel]) as its
+/// pill's context: what a key presses the buttons of, and a panel with no
+/// frames of its own — the stopwatch's 「블록에 적용」 (I-195) — likewise.
+/// [waitIn] is where a press that asks opens its window.
+ToolbarPanelContext workingPanelContextOf(
+  EditorSessionManager session, {
+  BuildContext? waitIn,
+}) => switch (session.workingPanel) {
+  WorkingPanel.timeline => TimelineToolbarPanelContext(session, waitIn: waitIn),
+  WorkingPanel.storyboard => StoryboardToolbarPanelContext(
+    session,
+    waitIn: waitIn,
+  ),
+};
+
 /// The cut timeline's context: the session's own verbs, verbatim. Every
 /// member is a one-line delegation on purpose — this panel's dispatch is
 /// the baseline B8 pins, so the wrapper must add nothing to it.

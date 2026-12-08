@@ -804,6 +804,33 @@ class _WorkspaceTabs {
             ),
           ),
         );
+      // I-195: a conte timed by acting it out. 「블록에 적용」 is the
+      // working panel's own 「N코마」 (Q3 — 유저 2026-12-08: 「N코마와
+      // 똑같이 (컷 블록도 적용)」), so it hears what that button hears, and
+      // which panel is being worked in besides — a click on the other panel
+      // moves no row.
+      case EditorWorkspace.stopwatchTabId:
+        final session = _state.widget.session;
+        return EditorPanelTab(
+          id: tabId,
+          label: AppText.strings.panelStopwatch,
+          icon: Icons.timer_outlined,
+          locked: locked,
+          minContentHeight: StopwatchPanel.minContentHeight,
+          builder: (context) => StopwatchPanel(
+            clock: _state._stopwatch,
+            rate: () => session.projectSettings.projectFrameRate,
+            gates: Listenable.merge([
+              toolbarGateNews(session),
+              session.standing.workingPanelListenable,
+            ]),
+            canApply: () => workingPanelContextOf(session).canSetComma,
+            onApply: (frames) => workingPanelContextOf(
+              session,
+              waitIn: context,
+            ).setComma(frames),
+          ),
+        );
       // I-2: the tool's sizes as buttons — its own preset rack now, not the
       // snap list (유저 2026-08-29 threw out the "one list" premise; a snap
       // is where a drag catches, a preset is what you point at). See

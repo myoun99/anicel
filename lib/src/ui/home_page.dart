@@ -21,7 +21,6 @@ import '../services/flutter_test_run.dart';
 import '../controllers/default_project_helpers.dart';
 import '../models/frame.dart' show InbetweenMark;
 import '../models/project.dart';
-import '../models/working_panel.dart';
 import '../native/app_kernels_ahead.dart';
 import '../native/device_battery.dart';
 import '../native/drawing_engines.dart';
@@ -1762,16 +1761,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// context every bound film verb spoke to then — a session's pick, not a
   /// ruling: the order was 「여러 단축키 기존 버튼에 연결」), so the
   /// storyboard's own pill and its keys answered differently.
-  ToolbarPanelContext get _workingPanel => switch (_session.workingPanel) {
-    WorkingPanel.timeline => TimelineToolbarPanelContext(
-      _session,
-      waitIn: context,
-    ),
-    WorkingPanel.storyboard => StoryboardToolbarPanelContext(
-      _session,
-      waitIn: context,
-    ),
-  };
+  ToolbarPanelContext get _workingPanel =>
+      workingPanelContextOf(_session, waitIn: context);
 
   /// A 1/2/3/4 key: that button, on the panel being worked in.
   void _setCommaByKey(int comma) {

@@ -10,6 +10,7 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/material.dart';
 
+import '../core/stopwatch_clock.dart';
 import '../services/flutter_test_run.dart';
 import '../models/attached_layer_resolve.dart' show attachGroupRowsBySide;
 import '../models/brush_group.dart';
@@ -207,7 +208,10 @@ import 'timeline/timeline_lane_provider.dart';
 import 'timeline/timeline_layer_nav.dart';
 import '../models/onion_skin_settings.dart';
 import 'panels/onion_skin_panel.dart';
+import 'panels/stopwatch_panel.dart';
 import 'panels/tool_size_preset_panel.dart';
+import 'timeline/toolbar_panel_context.dart'
+    show toolbarGateNews, workingPanelContextOf;
 import 'storyboard_tab_host.dart';
 import 'storyboard/storyboard_rows_channel.dart';
 import '../models/canvas_viewport.dart';
@@ -609,6 +613,10 @@ class EditorWorkspace extends StatefulWidget {
   /// has to be visible at the same time as the canvas, which is the one
   /// thing the settings panel cannot be.
   static const String toolSizeTabId = 'tool-size';
+
+  /// 🗣️I-195 (유저 2026-12-05): 「스톱워치 패널? 콘티작업용?」 — timing a
+  /// conte by acting it out ([StopwatchPanel]).
+  static const String stopwatchTabId = 'stopwatch';
   static const String cameraTabId = 'camera';
   static const String mediaTabId = 'media';
   static const String timelineTabId = 'timeline';
@@ -647,6 +655,7 @@ class EditorWorkspace extends StatefulWidget {
     colorPaletteTabId,
     onionSkinTabId,
     toolSizeTabId,
+    stopwatchTabId,
     mediaTabId,
     mediaViewerTabId,
     mediaViewerSubTabId,
@@ -688,6 +697,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// shows what it showed.
   final ValueNotifier<MediaPoolView> _mediaPoolView =
       ValueNotifier<MediaPoolView>(const MediaPoolView());
+
+  /// The stopwatch's run (I-195) — kept with the window, as the pool's view
+  /// is, so the panel docked elsewhere or opened again shows the same run.
+  final StopwatchClock _stopwatch = StopwatchClock();
 
   // 🪦The memory warning and the resume used to be heard HERE — 「the
   // workspace hosts the observer because its lifetime IS the session being
@@ -775,7 +788,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // rather than pushing the canvas out"). The rail has no room for another
     // button there, so the tab shares one.
     EditorWorkspace.railGroupId(right: true, slot: 4): DockGroup(
-      tabs: [EditorWorkspace.onionSkinTabId, EditorWorkspace.toolSizeTabId],
+      // I-195's stopwatch shares it too, for the same 14px.
+      tabs: [
+        EditorWorkspace.onionSkinTabId,
+        EditorWorkspace.toolSizeTabId,
+        EditorWorkspace.stopwatchTabId,
+      ],
     ),
     // 서브 뷰어 (유저 확정 ⑥): right under the media pool it is opened
     // from, and its group ships CLOSED — a reference panel earns its
@@ -2002,6 +2020,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _foldedStoryboard.dispose();
     _mediaDropVerdict.dispose();
     _mediaPoolView.dispose();
+    _stopwatch.dispose();
     _brushTool.removeListener(_brushPresets.followBrushTool);
     // A pending debounce would write after the tree is gone; the values are
     // in memory, so writing them NOW is both safe and the last chance.

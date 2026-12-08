@@ -1464,6 +1464,12 @@ enum AppStrings {
   String get panelMediaViewer => _s('panelMediaViewer');
   String get panelMediaViewerSub => _s('panelMediaViewerSub');
   String get panelOnionSkin => _s('panelOnionSkin');
+  String get panelStopwatch => _s('panelStopwatch');
+  String get stopwatchStart => _s('stopwatchStart');
+  String get stopwatchStop => _s('stopwatchStop');
+  String get stopwatchLap => _s('stopwatchLap');
+  String get stopwatchReset => _s('stopwatchReset');
+  String get stopwatchApply => _s('stopwatchApply');
   String get panelToolSize => _s('panelToolSize');
 
   /// What the tool size panel's ＋ is refused with (I-170, 유저 2026-11-13:
@@ -3235,6 +3241,12 @@ enum AppStrings {
     'panelColorPalette': 'Palette',
     'panelMedia': 'Media',
     'panelOnionSkin': 'Onion skin',
+    'panelStopwatch': 'Stopwatch',
+    'stopwatchStart': 'Start',
+    'stopwatchStop': 'Stop',
+    'stopwatchLap': 'Lap',
+    'stopwatchReset': 'Reset',
+    'stopwatchApply': 'Apply to the block',
     'panelToolSize': 'Tool size',
     'toolSizeAlreadyThere': 'That size is already there.',
     'panelStoryboard': 'Conte',
@@ -5044,6 +5056,12 @@ enum AppStrings {
     'panelColorPalette': 'パレット',
     'panelMedia': 'メディア',
     'panelOnionSkin': 'オニオンスキン',
+    'panelStopwatch': 'ストップウォッチ',
+    'stopwatchStart': 'スタート',
+    'stopwatchStop': 'ストップ',
+    'stopwatchLap': 'ラップ',
+    'stopwatchReset': 'リセット',
+    'stopwatchApply': 'ブロックに適用',
     'panelToolSize': 'ツールサイズ',
     'toolSizeAlreadyThere': '同じサイズが既にあります。',
     'panelStoryboard': 'コンテ',
@@ -7062,6 +7080,12 @@ enum AppStrings {
     'panelColorPalette': '팔레트',
     'panelMedia': '미디어',
     'panelOnionSkin': '어니언 스킨',
+    'panelStopwatch': '스톱워치',
+    'stopwatchStart': '시작',
+    'stopwatchStop': '정지',
+    'stopwatchLap': '랩',
+    'stopwatchReset': '리셋',
+    'stopwatchApply': '블록에 적용',
     'panelToolSize': '툴 사이즈',
     'toolSizeAlreadyThere': '같은 크기가 이미 있습니다.',
     'panelStoryboard': '콘티',
@@ -9138,6 +9162,12 @@ enum AppStrings {
     'panelColorPalette': 'Palette',
     'panelMedia': 'Médias',
     'panelOnionSkin': "Pelure d'oignon",
+    'panelStopwatch': 'Chronomètre',
+    'stopwatchStart': 'Démarrer',
+    'stopwatchStop': 'Arrêter',
+    'stopwatchLap': 'Tour',
+    'stopwatchReset': 'Remettre à zéro',
+    'stopwatchApply': 'Appliquer au bloc',
     'panelToolSize': 'Taille de l\'outil',
     'toolSizeAlreadyThere': 'Cette taille existe déjà.',
     'panelStoryboard': 'Conte',
@@ -11206,6 +11236,12 @@ enum AppStrings {
     'panelColorPalette': '色板',
     'panelMedia': '媒体',
     'panelOnionSkin': '洋葱皮',
+    'panelStopwatch': '秒表',
+    'stopwatchStart': '开始',
+    'stopwatchStop': '停止',
+    'stopwatchLap': '计次',
+    'stopwatchReset': '重置',
+    'stopwatchApply': '应用到块',
     'panelToolSize': '工具大小',
     'toolSizeAlreadyThere': '该大小已存在。',
     'panelStoryboard': '分镜',
