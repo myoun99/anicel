@@ -1258,8 +1258,21 @@ final _bodies = cloneBodies('lib');
 /// frame its own way (the timeline's geometry cell, the conte's x). Two,
 /// so not merged (3의 규칙): each carries a ⛔SECOND comment where it
 /// stands, and a third asker merges the three beside `timelineRowBlocks`.
+///
+/// 215 → 216 (2026-12-08, I-186-Q4 a synced row's own block markers). 🔬
+/// `near_clones.dart --top 1000` on the lane over master (`97cc3fc7c`),
+/// the lane rebased on it: none gone, one added —
+///
+///       TimelineExposure.markersFromJson
+///                           TimelineExposure.mirrorMarkersFromJson
+///
+/// read: the JSON idiom — a list under a key folded into a map by a field
+/// of each entry, as `breakdownMarksFromJson` beside them — and not an
+/// algorithm: the one keys a block's markers by their frame, the other
+/// keys the synced rows by the cel each shows, and its value IS the first
+/// reader, called. Nothing is left to share but the fold's two braces.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 215;
+  const ceiling = 216;
 
   test(
     'near-miss copies across bodies do not grow past their count',
