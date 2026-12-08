@@ -1304,8 +1304,19 @@ final _bodies = cloneBodies('lib');
 /// cell beside the frame verbs' two gates (`markerCellAtCurrentFrame |
 /// canCreateDrawingAtCurrentFrame`, `| canRenameFrameAtCurrentFrame`), the
 /// cell read on the row's own axis now (`LayerMarks._onRowOwnAxis`).
+///
+/// 212 → 211 (2026-12-09, alt-press-where-the-hand-is: a held key's
+/// eyedropper taken at a press). 🔬`near_clones.dart --top 1000` on the
+/// lane over master (`040781131`): none added, one gone —
+///
+///       _CanvasPanelMappedButtons.move  _CanvasPanelMappedButtons.up (71%)
+///
+/// read: no algorithm between them — the one samples a held pick along a
+/// drag, the other lets it go —, alike by the guard each opened with (the
+/// contact pick of this pointer); each now asks it of the key's press too,
+/// in its own pattern.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 212;
+  const ceiling = 211;
 
   test(
     'near-miss copies across bodies do not grow past their count',
