@@ -424,6 +424,21 @@ void main() {
       expect(down.height, 115);
       expect(down.top, 0);
     });
+
+    test('content of the slot\'s own shape takes the whole slot — the side '
+        'it does not fill comes back a rounding short, and is the slot\'s '
+        'own measure too (F-654 ②)', () {
+      const content = Size(3, 25);
+      final slot = Rect.fromLTWH(10, 20, 131, 25 * (131 / 3));
+      expect(
+        3 * (slot.height / 25),
+        isNot(131),
+        reason: 'fixture: the product misses',
+      );
+
+      expect(containRect(content, slot), slot);
+      expect(containRect(content, slot, leadDown: 0), slot);
+    });
   });
 
   group('containFit — the one contain every fit goes through', () {

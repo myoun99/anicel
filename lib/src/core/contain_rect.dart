@@ -39,6 +39,13 @@ import 'dart:ui';
 /// the top of its window, across its middle (F-654 ②). A slot with no area
 /// is the caller's question, not this one's: it answers with an empty rect
 /// at the slot's own origin.
+///
+/// The side the content does not fill is the slot's own measure too where
+/// it comes back within a rounding of it ([_sideIn]): content of the slot's
+/// own shape takes the whole slot. ↩️Its scales then differ by a rounding,
+/// the side [containFit] did not pick came back a hair short, and a lead
+/// set it a hair in — a moving camera's sweep in the window grown to it
+/// stood off the window's left once it was centred (F-654 ②).
 Rect containRect(
   Size content,
   Rect slot, {
@@ -49,8 +56,12 @@ Rect containRect(
     return Rect.fromLTWH(slot.left, slot.top, 0, 0);
   }
   final (:scale, :fillsWidth) = containFit(content, slot.size);
-  final width = fillsWidth ? slot.width : content.width * scale;
-  final height = fillsWidth ? content.height * scale : slot.height;
+  final width = fillsWidth
+      ? slot.width
+      : _sideIn(content.width * scale, slot.width);
+  final height = fillsWidth
+      ? _sideIn(content.height * scale, slot.height)
+      : slot.height;
   return Rect.fromLTWH(
     slot.left + (slot.width - width) * lead,
     slot.top + (slot.height - height) * (leadDown ?? lead),
@@ -58,3 +69,8 @@ Rect containRect(
     height,
   );
 }
+
+/// [laid] — or [side] itself where [laid] misses it by no more than a
+/// rounding.
+double _sideIn(double laid, double side) =>
+    (side - laid).abs() <= side * 1e-9 ? side : laid;
