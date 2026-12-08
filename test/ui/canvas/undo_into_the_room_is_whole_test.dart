@@ -372,11 +372,11 @@ class _Walk {
     );
     await walk.settle();
     for (final colour in _colours) {
-      final stroke = BrushStrokeHistoryCommand(
+      final stroke = BrushStrokeHistoryCommand.of(
         coordinator: coordinator,
         strokeData: BrushStrokeCommitData(sourceDabs: _strokeOf(colour)),
         cacheInvalidationSink: sink,
-      );
+      )!;
       history.execute(stroke);
       walk.strokes.add(stroke);
       await walk.settle();

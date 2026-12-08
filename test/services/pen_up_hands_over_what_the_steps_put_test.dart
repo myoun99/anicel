@@ -228,6 +228,32 @@ void main() {
     }
   });
 
+  // 🗣️F-666: an eraser adds no ink, so where the cel holds no tile it
+  // leaves the cel as it was — neither shown nor handed over there, and the
+  // engine not asked.
+  test('an eraser shows and hands over nothing where the cel holds no '
+      'tile', () {
+    final bare = TileCoord(x: 2, y: 0);
+    final painted = paintedBase();
+    expect(painted.tileAt(bare), isNull, reason: '⛔premise: bare on the right');
+    final (:handed, :shown) = liftedBothWays(
+      loopBack(),
+      base: painted,
+      mode: BrushBlendMode.erase,
+    );
+    expect(shown.keys, isNot(contains(bare)));
+    expect({for (final one in handed) one.coord}, isNot(contains(bare)));
+    expect(handed, isNotEmpty, reason: 'it erases where there is ink');
+
+    final (handed: none, shown: nothingShown) = liftedBothWays(
+      loopBack(),
+      base: emptyBase(),
+      mode: BrushBlendMode.erase,
+    );
+    expect(nothingShown, isEmpty);
+    expect(none, isEmpty);
+  });
+
   test('the ceiling and a selection: handed over as laid again', () {
     final base = paintedBase();
     liftedBothWays(

@@ -93,10 +93,10 @@ void main() {
             strokePixels: rasterizer.strokePixelsWithinBounds(),
             strokeBounds: rasterizer.strokeBounds,
           );
-          final command = BrushStrokeHistoryCommand(
+          final command = BrushStrokeHistoryCommand.of(
             coordinator: coordinator,
             strokeData: data,
-          );
+          )!;
           commands.add(command);
           watch.start();
           historyManager.execute(command);

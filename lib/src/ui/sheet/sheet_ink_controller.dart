@@ -95,7 +95,8 @@ abstract class SheetInkController<P> extends ChangeNotifier {
   }
 
   /// Commits a finished sheet stroke through the app history (one undo
-  /// step, exactly like a canvas stroke).
+  /// step, exactly like a canvas stroke — and none for a stroke that lands
+  /// nothing, F-666).
   void commitStroke({
     required P plane,
     required BrushFrameKey key,
@@ -105,13 +106,13 @@ abstract class SheetInkController<P> extends ChangeNotifier {
   }) {
     final coordinator = coordinatorFor(plane);
     coordinator.selectFrame(key);
-    historyManager.execute(
-      BrushStrokeHistoryCommand(
+    historyManager.executeAsOneStep(BrushStrokeHistoryCommand.label, [
+      ?BrushStrokeHistoryCommand.of(
         coordinator: coordinator,
         strokeData: strokeData,
         cacheInvalidationSink: cacheInvalidationSink,
       ),
-    );
+    ]);
     notifyListeners();
   }
 

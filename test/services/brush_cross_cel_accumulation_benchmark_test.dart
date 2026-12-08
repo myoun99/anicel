@@ -99,10 +99,10 @@ void main() {
             );
             watch.start();
             historyManager.execute(
-              BrushStrokeHistoryCommand(
+              BrushStrokeHistoryCommand.of(
                 coordinator: coordinator,
                 strokeData: data,
-              ),
+              )!,
             );
             watch.stop();
           }

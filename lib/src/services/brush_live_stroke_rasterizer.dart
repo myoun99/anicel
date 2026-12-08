@@ -375,7 +375,8 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   /// pointer move touches a whole neighbourhood of tiles.
   ///
   /// Entries are null where the tile has nothing to show: untouched by
-  /// the stroke, or one the selection takes none of ([_lands]).
+  /// the stroke, one the selection takes none of, or one an eraser crosses
+  /// where [base] holds no tile ([_lands]).
   List<PreBlendedOverlayTile?> preBlendedOverlayTiles({
     required List<TileCoord> coords,
     required BitmapSurface base,
@@ -388,8 +389,8 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     return _landedOnEngine(coords, base, mode, erase);
   }
 
-  /// The results at [coords] on the engine: a coordinate the stroke has not
-  /// reached, or the selection takes none of, has none.
+  /// The results at [coords] on the engine: a coordinate the stroke lays
+  /// nothing at ([_lands]) has none.
   List<PreBlendedOverlayTile?> _landedOnEngine(
     List<TileCoord> coords,
     BitmapSurface base,
@@ -397,13 +398,14 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     bool erase,
   ) {
     final results = List<PreBlendedOverlayTile?>.filled(coords.length, null);
+    final laid = engineBlendModeOf(mode, erase: erase);
     final slots = [
       for (var slot = 0; slot < coords.length; slot += 1)
-        if (_lands(coords[slot])) slot,
+        if (_lands(coords[slot], base, laid)) slot,
     ];
     final landed = _landOnEngine(
       _asksOf([for (final slot in slots) coords[slot]], base),
-      engineBlendModeOf(mode, erase: erase),
+      laid,
       compared: false,
     );
     for (var at = 0; at < slots.length; at += 1) {
@@ -418,9 +420,23 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     return results;
   }
 
-  /// Whether [coord] is one the stroke reached and the selection may take.
-  bool _lands(TileCoord coord) {
+  /// Whether the stroke, [laid] over [base], lays anything at [coord]: a
+  /// coordinate it reached and the selection may take — and, of an eraser,
+  /// one where [base] holds a tile.
+  ///
+  /// 🗣️F-666 (유저 2026-12-08 「지우개로 아무것도 없는곳 지워도 초록띠
+  /// 사라졋다 다시차는거보니 다시 굽는거같은데 바뀐게 없으면?」, 관제 the
+  /// same day ①): an eraser adds no ink (🗣️F-482), so where the cel holds
+  /// no tile it leaves the cel as it was — answered here, before the engine
+  /// is asked, for the screen under the pen and for pen-up alike. ↩️Till
+  /// then pen-up handed the engine's tile there over as a change, and a
+  /// stroke that erased nothing marked the cel edited: the active cut baked
+  /// again, an undo step stood, the redo line went.
+  bool _lands(TileCoord coord, BitmapSurface base, int laid) {
     if (!_tileCoords.containsKey(_tileKey(coord.x, coord.y))) {
+      return false;
+    }
+    if (laid == GpuBlend.erase && base.tileAt(coord) == null) {
       return false;
     }
     final clip = selectionClip;
@@ -728,7 +744,8 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   /// The finished tiles on the engine: each the one [shown] holds where it
   /// shows the stroke's newest revision there, the rest laid as the steps
   /// were (유저 09-17) and compared with the tile under it. A coordinate
-  /// laid with no ink left is a blank tile, which the commit drops.
+  /// laid with no ink left is a blank tile, which the commit drops; one the
+  /// stroke lays nothing at ([_lands]) is none of them.
   List<PromotedStrokeTile> _promotedFromEngine(
     BitmapSurface base,
     int laid,
@@ -742,7 +759,10 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     final again = dabs == null ? null : StrokeLandsAgain._(this, dabs, laid);
     final handed = <TileCoord, PromotedStrokeTile>{};
     final unlaid = <TileCoord>[];
-    for (final coord in _tileCoords.values.where(_lands)) {
+    final lands = _tileCoords.values.where(
+      (coord) => _lands(coord, base, laid),
+    );
+    for (final coord in lands) {
       final revision = _tileRevisions[_tileKey(coord.x, coord.y)] ?? 0;
       final step = shown[coord];
       if (step != null && step.revision == revision) {

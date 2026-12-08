@@ -174,7 +174,7 @@ void main() {
     final laid = (dabs ?? eraser)();
     final promoted = erased(base, laid);
     final invalidated = _Invalidations();
-    final stroke = BrushStrokeHistoryCommand(
+    final stroke = BrushStrokeHistoryCommand.of(
       coordinator: coordinator,
       cacheInvalidationSink: invalidated,
       strokeData: BrushStrokeCommitData(
@@ -185,7 +185,7 @@ void main() {
           for (final one in promoted) (coord: one.coord, tile: one.tile),
         ],
       ),
-    );
+    )!;
     return (
       coordinator: coordinator,
       store: store,

@@ -8,6 +8,7 @@ import 'package:anicel/src/models/layer_tile_cache_key.dart';
 import '../core/dev_profile.dart';
 import '../models/placed_tile.dart';
 import '../models/bitmap_surface.dart';
+import '../models/brush_bitmap_materialization_history_entry.dart';
 import '../models/brush_blend_mode.dart';
 import '../models/brush_dab.dart';
 import '../models/brush_dab_sequence.dart';
@@ -23,7 +24,7 @@ import '../models/brush_history_policy.dart';
 import '../models/dirty_tile_set.dart';
 import 'bitmap_surface_brush_commit.dart';
 import 'bitmap_surface_geometry.dart';
-import 'brush_edit_session_cache_operations.dart';
+import 'brush_edit_session_state_operations.dart';
 import 'brush_frame_edit_session_store.dart';
 import 'brush_frame_store.dart';
 import 'cache_invalidation_executor.dart';
@@ -276,9 +277,9 @@ class BrushFrameEditingCoordinator {
   /// condition for this round was 「조작 전/중/후가 빈 프레임 존재안하고 눈에
   /// 보이는 결과가 달라지지 않는 것」. Deriving them a second way is how two
   /// paths start disagreeing at the mask's edge; this is the same
-  /// materialize [commitSourceStroke] runs, minus the three things that
-  /// make a commit a commit — the store update, the edited mark, and the
-  /// donation to the display caches.
+  /// materialize [commitSourceStroke] runs ([landingOfSourceStroke]), minus
+  /// the three things that make a commit a commit — the store update, the
+  /// edited mark, and the donation to the display caches.
   ///
   /// Returns null when the dabs change nothing, which is the same answer
   /// [commitSourceStroke] gives a no-op stroke.
@@ -295,25 +296,12 @@ class BrushFrameEditingCoordinator {
     BrushBlendMode blendMode = BrushBlendMode.color,
     BrushFrameKey? key,
     SelectionClip? selection,
-  }) {
-    if (dabs.isEmpty) {
-      throw ArgumentError.value(dabs, 'dabs', 'must not be empty');
-    }
-    final target = key ?? _activeFrameKey;
-    final result = commitBrushDabSequenceToBrushEditSessionWithCacheInvalidation(
-      sessionState: _sessionFor(target),
-      sequence: BrushDabSequence(dabs, 1),
-      layerId: target.layerId,
-      frameId: target.frameId,
-      cacheInvalidationSink: _NoopCacheInvalidationSink(),
-      blendMode: blendMode,
-      selection: selection,
-    );
-    if (result.affectedEntry == null) {
-      return null;
-    }
-    return result.sessionState.canvasState.currentSurface;
-  }
+  }) => landingOfSourceStroke(
+    sourceDabs: dabs,
+    key: key,
+    blendMode: blendMode,
+    selection: selection,
+  )?.afterSurface;
 
   /// [deriveSurfaceWith] of a run of [stamps] in the colour blend — a lift's
   /// erase, a confirm's landing — with no wait for the GPU
@@ -362,21 +350,57 @@ class BrushFrameEditingCoordinator {
     List<PlacedTile>? promotedTiles,
     SelectionClip? selection,
   }) {
+    final landing = landingOfSourceStroke(
+      sourceDabs: sourceDabs,
+      prerasterizedStrokePixels: prerasterizedStrokePixels,
+      prerasterizedStrokeBounds: prerasterizedStrokeBounds,
+      blendMode: blendMode,
+      strokeOpacity: strokeOpacity,
+      promotedBase: promotedBase,
+      promotedTiles: promotedTiles,
+      selection: selection,
+    );
+    return landing == null
+        ? null
+        : installSourceStroke(
+            landing,
+            cacheInvalidationSink: cacheInvalidationSink,
+          );
+  }
+
+  /// A finished stroke on [key]'s cel — the active one by default — as
+  /// [commitSourceStroke] lands it, worked out and written nowhere: null
+  /// when it changes no pixels. [installSourceStroke] makes it the cel's.
+  ///
+  /// 🗣️F-666 (관제 2026-12-08 ②): a no-op stroke must create no undo
+  /// entry, and that is known before its step is made — the step is made
+  /// of this (`BrushStrokeHistoryCommand.of`), as a sheet photo's step is
+  /// made of what it changes (`SheetPhotoEdits._stepOn`). ↩️Till then the
+  /// step committed at its first execute and stood on the stack inert: a
+  /// Ctrl+Z that did nothing, and the redo line gone for it.
+  BrushStrokeLanding? landingOfSourceStroke({
+    required List<BrushDab> sourceDabs,
+    BrushFrameKey? key,
+    Uint8List? prerasterizedStrokePixels,
+    DirtyRegion? prerasterizedStrokeBounds,
+    BrushBlendMode blendMode = BrushBlendMode.color,
+    double strokeOpacity = 1,
+    BitmapSurface? promotedBase,
+    List<PlacedTile>? promotedTiles,
+    SelectionClip? selection,
+  }) {
     if (sourceDabs.isEmpty) {
       throw ArgumentError.value(sourceDabs, 'sourceDabs', 'must not be empty');
     }
-
-    final before = activeSessionState;
-    final preSurface = before.canvasState.currentSurface;
+    final target = key ?? _activeFrameKey;
+    final before = _sessionFor(target);
     final result = labProbe(
       'commit.materialize',
-      () => commitBrushDabSequenceToBrushEditSessionWithCacheInvalidation(
+      () => commitBrushDabSequenceToBrushEditSessionState(
         sessionState: before,
         sequence: BrushDabSequence(sourceDabs, strokeOpacity),
-        layerId: _activeFrameKey.layerId,
-        frameId: _activeFrameKey.frameId,
-        cacheInvalidationSink:
-            cacheInvalidationSink ?? _NoopCacheInvalidationSink(),
+        layerId: target.layerId,
+        frameId: target.frameId,
         prerasterizedStrokePixels: prerasterizedStrokePixels,
         prerasterizedStrokeBounds: prerasterizedStrokeBounds,
         blendMode: blendMode,
@@ -385,34 +409,57 @@ class BrushFrameEditingCoordinator {
         selection: selection,
       ),
     );
-    final committedState = result.sessionState;
-    sessionStore.update(_activeFrameKey, committedState);
-    final affectedEntry = result.affectedEntry;
-    if (affectedEntry == null) {
+    final entry = result.historyEntry;
+    if (entry == null) {
       return null;
     }
-
-    labProbe(
-      'commit.markEdited',
-      () => frameStore.markCelEdited(_activeFrameKey),
+    return BrushStrokeLanding._(
+      target,
+      before.canvasState.currentSurface,
+      sessionStateFromCommitResult(result),
+      entry,
     );
+  }
+
+  /// Makes [landing] its cel's pixels — what makes a commit a commit: the
+  /// session's picture, the invalidations, the edited mark and the
+  /// donation to the display caches — and returns its surface transition.
+  BrushStrokeCommitOutcome installSourceStroke(
+    BrushStrokeLanding landing, {
+    CacheInvalidationSink? cacheInvalidationSink,
+  }) {
+    final key = landing.key;
+    assert(
+      identical(
+        sessionStore.sessionOrNull(key)?.canvasState.currentSurface,
+        landing.preSurface,
+      ),
+      'a landing is installed on the picture it was worked out on',
+    );
+    final entry = landing._entry;
+    final landed = landing._landed;
+    executeCacheInvalidationPlan(
+      plan: entry.cacheInvalidationPlan,
+      sink: cacheInvalidationSink ?? _NoopCacheInvalidationSink(),
+    );
+    sessionStore.update(key, landed);
+    labProbe('commit.markEdited', () => frameStore.markCelEdited(key));
     labProbe(
       'commit.donate',
-      () =>
-          _donateSessionSurfaceToDisplayCache(_activeFrameKey, committedState),
+      () => _donateSessionSurfaceToDisplayCache(key, landed),
     );
     labProbe(
       'commit.invalidate',
       () => _invalidateBrushFrame(
         cacheInvalidationSink,
-        _activeFrameKey,
-        dirtyTiles: affectedEntry.dirtyTiles,
+        key,
+        dirtyTiles: entry.dirtyTiles,
       ),
     );
     return BrushStrokeCommitOutcome(
-      preSurface: preSurface,
-      postSurface: committedState.canvasState.currentSurface,
-      dirtyTiles: affectedEntry.dirtyTiles,
+      preSurface: landing.preSurface,
+      postSurface: landing.afterSurface,
+      dirtyTiles: entry.dirtyTiles,
     );
   }
 
@@ -498,6 +545,25 @@ class BrushFrameEditingCoordinator {
       ),
     );
   }
+}
+
+/// A finished stroke as it lands on a cel, worked out and written nowhere
+/// ([BrushFrameEditingCoordinator.landingOfSourceStroke]) — made the cel's
+/// by [BrushFrameEditingCoordinator.installSourceStroke].
+final class BrushStrokeLanding {
+  BrushStrokeLanding._(this.key, this.preSurface, this._landed, this._entry);
+
+  /// The cel it lands on.
+  final BrushFrameKey key;
+
+  /// The cel's picture it was worked out on.
+  final BitmapSurface preSurface;
+
+  final BrushEditSessionState _landed;
+  final BrushBitmapMaterializationHistoryEntry _entry;
+
+  /// The cel's picture once it has landed.
+  BitmapSurface get afterSurface => _landed.canvasState.currentSurface;
 }
 
 class _NoopCacheInvalidationSink implements CacheInvalidationSink {

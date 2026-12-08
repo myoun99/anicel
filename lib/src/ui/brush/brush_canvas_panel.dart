@@ -3710,7 +3710,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         );
         return;
       }
-      final stroke = BrushStrokeHistoryCommand(
+      // Null for a stroke that lands nothing — it makes no step (F-666);
+      // a frame its pen-down made still does.
+      final stroke = BrushStrokeHistoryCommand.of(
         coordinator: coordinator,
         strokeData: strokeData,
         cacheInvalidationSink: widget.cacheInvalidationSink,
@@ -3722,7 +3724,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       // made.
       historyManager.executeAsOneStep('Draw on a new frame', [
         ?widget.takeStrokePrefixCommand?.call(),
-        stroke,
+        ?stroke,
       ]);
     });
   }

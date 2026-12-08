@@ -55,10 +55,10 @@ void main() {
         'the first execute', () {
       final coordinator = _coordinator();
       final history = HistoryManager();
-      final command = BrushStrokeHistoryCommand(
+      final command = BrushStrokeHistoryCommand.of(
         coordinator: coordinator,
         strokeData: BrushStrokeCommitData(sourceDabs: [_dab(0), _dab(1)]),
-      );
+      )!;
       expect(command.retainsCommitPayload, isTrue);
 
       history.execute(command);
