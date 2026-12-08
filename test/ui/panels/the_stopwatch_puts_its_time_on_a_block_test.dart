@@ -9,6 +9,7 @@ import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/comma_button.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
+import 'package:anicel/src/ui/widgets/overflow_scrollers.dart';
 
 import '../../helpers/rail_group_button.dart';
 
@@ -246,10 +247,17 @@ void main() {
     await tester.tap(tab);
     await tester.pumpAndSettle();
     expect(
-      tester.getSize(find.byType(StopwatchPanel)).height,
-      greaterThanOrEqualTo(StopwatchPanel.minContentHeight),
-      reason: 'the onion\'s group is shorter than the panel: it stands on its '
-          'floor and scrolls, never squeezed under it',
+      tester
+          .widget<OverflowScrollers>(
+            find.ancestor(
+              of: find.byType(StopwatchPanel),
+              matching: find.byType(OverflowScrollers),
+            ),
+          )
+          .minHeight,
+      StopwatchPanel.minContentHeight,
+      reason: 'a group shorter than the panel scrolls it on its floor, '
+          'never squeezes it under',
     );
 
     session.selectFrameIndex(0);
