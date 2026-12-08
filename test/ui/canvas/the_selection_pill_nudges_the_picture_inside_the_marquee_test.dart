@@ -184,11 +184,15 @@ void main() {
     );
   }
 
-  void marquee(EditorSessionManager session, CanvasSelectionRegion? region) {
+  void marquee(
+    EditorSessionManager session,
+    CanvasSelectionRegion? region, {
+    SelectionMaskOptions mask = SelectionMaskOptions.none,
+  }) {
     session.pixelVerbs.pixelVerbCanvas = () => (
       region: region,
       argb: 0xFF000000,
-      mask: SelectionMaskOptions.none,
+      mask: mask,
     );
   }
 
@@ -290,6 +294,26 @@ void main() {
     for (final cel in ['c1', 'c2', 'c3']) {
       expect(pixel(session, cel, 15, 15), redAt, reason: '$cel — one undo');
     }
+  });
+
+  testWidgets('a feathered marquee slides softly at its edge — its softness '
+      'is the one a paste lands by (「선택의 aa 따르게」)', (tester) async {
+    final session = await pump(tester);
+    paint(session, 'c0', {
+      for (var y = 5; y < 25; y += 1) ...{(18, y): blue, (19, y): green},
+    });
+    marquee(
+      session,
+      window(session),
+      mask: const SelectionMaskOptions(featherPx: 3),
+    );
+
+    nudge(session, SelectionNudgeWay.right);
+    await tester.pump();
+
+    final edge = pixel(session, 'c0', 19, 15);
+    expect(edge, isNot(blueAt), reason: 'a hard window would take it whole');
+    expect(edge, isNot(greenAt), reason: 'but it slid, in part');
   });
 
   testWidgets('with no marquee nothing slides, and no step is taken', (
