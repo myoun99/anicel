@@ -1,3 +1,4 @@
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/conte/conte_book_page.dart';
@@ -9,6 +10,7 @@ import 'package:anicel/src/ui/envelope/cut_envelope_overlay.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_painter.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_paper.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/sheet/sheet_text_edit_layer.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_header_edit_layer.dart';
@@ -46,20 +48,26 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// Opens the sheets' [tab], its brush on, and leaves a picture behind on
-  /// its paper, found through [paper] — the paper's view as it is.
+  /// Opens the sheets' [tab], its brush on — or [off] — and leaves a
+  /// picture behind on its paper, found through [paper]: the paper's view
+  /// as it is.
   Future<CanvasViewport> leaveAPictureOn(
     WidgetTester tester,
     String tab,
-    Finder paper,
-  ) async {
+    Finder paper, {
+    bool off = false,
+  }) async {
     await tester.tap(find.byKey(ValueKey<String>(switch (tab) {
       'timesheet' => 'panel-tab-timesheet',
       _ => 'timeline-mode-$tab-button',
     })));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(ValueKey<String>('$tab-brush-toggle-button')));
-    await tester.pumpAndSettle();
+    if (!off) {
+      await tester.tap(
+        find.byKey(ValueKey<String>('$tab-brush-toggle-button')),
+      );
+      await tester.pumpAndSettle();
+    }
     final clock = PictureUpViewScope.paperOf(tester.element(paper.first));
     expect(clock, isNotNull, reason: '⛔premise: $tab finds its clock');
     clock!.clock
@@ -74,6 +82,14 @@ void main() {
       find.byType(CustomPaint),
     )) ...[paint.painter, paint.foregroundPainter],
   ].whereType<T>();
+
+  /// The conte's prints land before its test ends: one still laid then is
+  /// never freed (until_the_panel_pictures_land.dart says why).
+  Future<void> untilTheContesPrintsLand(WidgetTester tester) =>
+      untilThePanelPicturesLand(
+        tester,
+        tester.widget<ConteTabHost>(find.byType(ConteTabHost)).thumbnails!,
+      );
 
   testWidgets("the timesheet's paper, its words and its playhead stand with "
       'its pictures; its pen at the view as it is', (tester) async {
@@ -94,8 +110,8 @@ void main() {
         .viewport, views.live);
   });
 
-  testWidgets("the conte's pages stand with its pictures; its pen at the "
-      'view as it is', (tester) async {
+  testWidgets("the conte's pages and their words stand with its pictures; "
+      'its pen at the view as it is', (tester) async {
     await pumpApp(tester);
     final pages = find.byType(ConteBookPage);
     final live = await leaveAPictureOn(tester, 'conte', pages);
@@ -113,14 +129,59 @@ void main() {
       expect([for (final page in views) page.shown],
           contains(painter.viewport));
     }
+    expect(tester.widget<SheetTextEditLayer>(
+      find.descendant(
+        of: pages.first,
+        matching: find.byType(SheetTextEditLayer),
+      ),
+    ).viewport, tester.widget<ConteBookPage>(pages.first).views.shown);
     expect(tester.widget<ConteInkLayer>(find.byType(ConteInkLayer)).viewport,
         live);
-    // Its prints land before the test ends: one still laid then is never
-    // freed (until_the_panel_pictures_land.dart says why).
-    await untilThePanelPicturesLand(
-      tester,
-      tester.widget<ConteTabHost>(find.byType(ConteTabHost)).thumbnails!,
-    );
+    await untilTheContesPrintsLand(tester);
+  });
+
+  testWidgets("the conte's cells take their taps where its pictures stand", (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    final pages = find.byType(ConteBookPage);
+    await leaveAPictureOn(tester, 'conte', pages, off: true);
+
+    Rect through(CanvasViewport view, Rect paper) {
+      final from = view.canvasToViewport(
+        CanvasPoint(x: paper.left, y: paper.top),
+      );
+      final to = view.canvasToViewport(
+        CanvasPoint(x: paper.right, y: paper.bottom),
+      );
+      return Rect.fromPoints(Offset(from.x, from.y), Offset(to.x, to.y));
+    }
+    var tapped = 0;
+    for (var index = 0; index < pages.evaluate().length; index += 1) {
+      final page = tester.widget<ConteBookPage>(pages.at(index));
+      final standing = [
+        for (final cell in page.page.cells)
+          through(page.views.shown, cell.pictureRect),
+      ];
+      for (final tap in tester.widgetList<Positioned>(
+        find.descendant(
+          of: find.descendant(
+            of: pages.at(index),
+            matching: find.byKey(
+              const ValueKey<String>('conte-cell-tap-layer'),
+            ),
+          ),
+          matching: find.byType(Positioned),
+        ),
+      )) {
+        tapped += 1;
+        expect(standing, contains(
+          Rect.fromLTWH(tap.left!, tap.top!, tap.width!, tap.height!),
+        ));
+      }
+    }
+    expect(tapped, isPositive, reason: '⛔premise: a cell takes taps');
+    await untilTheContesPrintsLand(tester);
   });
 
   testWidgets("the envelope's paper and its words stand with its pictures; "
