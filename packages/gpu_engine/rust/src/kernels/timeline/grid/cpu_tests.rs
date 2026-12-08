@@ -381,3 +381,26 @@ fn a_rows_span_on_the_cpu_takes() {
         );
     }
 }
+
+/// A block's paper longer than the span it stands in — a long cut's block,
+/// its box reaching past the tile's far side, every bin of the tile
+/// listing it — drawn alike by the pass and the CPU, square and with its
+/// two left corners rounded. The tiles above are never longer than their
+/// boxes reach past by six pixels.
+#[test]
+fn a_paper_longer_than_its_tile_is_drawn_alike() {
+    let engine = first_engine();
+    let mut grid = GridTile::new(engine);
+    let (w, h) = (777u32, 42u32);
+    let paper = rgba_word(131, 131, 130, 255);
+    let no_letters = Atlas { bytes: &[], width: 0, height: 0 };
+    for (length, radius, corners) in [(807 * 256, 9 * 256, 5), (807 * 256, 0, 0), (777 * 256, 0, 0), (4000 * 256, 0, 0)] {
+        let ops = [RRECT_FILL, 0, 0, length, 40 * 256 + 128, radius, corners, paper];
+        let texture = storage_texture(engine.device(), w, h, wgpu::TextureFormat::Rgba8Unorm);
+        grid.run(engine, &texture, 0, &ops).expect("the pass draws it");
+        let gpu = engine.read_texture(&texture).expect("the tile reads back");
+        let cpu = cpu::raster((0, 0), w, h, 0, &ops, no_letters);
+        let differ = gpu.chunks(4).zip(cpu.chunks(4)).filter(|(a, b)| a != b).count();
+        assert_eq!(differ, 0, "{length} long, corner {radius}: pixels the pass and the CPU lay apart");
+    }
+}
