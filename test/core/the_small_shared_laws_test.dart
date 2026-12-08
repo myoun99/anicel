@@ -429,7 +429,7 @@ void main() {
         'it does not fill comes back a rounding short, and is the slot\'s '
         'own measure too (F-654 ②)', () {
       const content = Size(3, 25);
-      final slot = Rect.fromLTWH(10, 20, 131, 25 * (131 / 3));
+      const slot = Rect.fromLTWH(10, 20, 131, 25 * (131 / 3));
       expect(
         3 * (slot.height / 25),
         isNot(131),
