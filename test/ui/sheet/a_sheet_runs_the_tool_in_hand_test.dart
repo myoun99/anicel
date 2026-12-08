@@ -343,6 +343,32 @@ void main() {
         );
       });
 
+      // 🗣️F-666: an eraser adds no ink, so over a window that holds none it
+      // leaves the window as it was — no undo step is made of it.
+      testWidgets('an eraser drag over a window that holds no ink makes no '
+          'step — over ink, one', (tester) async {
+        final tool = holding(CanvasTool.eraser);
+        final (session, _) = await sheet.pump(tester, tool);
+        final window = aWindow(tester, sheet.keyPrefix);
+        final history = session.historyManager;
+        final steps = history.undoCount;
+
+        await dragAcross(tester, window);
+        await tester.pumpAndSettle();
+        expect(history.undoCount, steps, reason: 'nothing to erase');
+
+        tool.value = tool.value.copyWith(tool: CanvasTool.brush);
+        await tester.pump();
+        final drag = await dragAcross(tester, window);
+        await tester.pumpAndSettle();
+        expect(inkUnder(tester, window, drag.middle), isTrue);
+        tool.value = tool.value.copyWith(tool: CanvasTool.eraser);
+        await tester.pump();
+        await dragAcross(tester, window);
+        await tester.pumpAndSettle();
+        expect(history.undoCount, steps + 2, reason: 'the line, then erased');
+      });
+
       testWidgets('a window cuts what is drawn on it to what it keeps while '
           'it is drawn, not only where it lands', (tester) async {
         await sheet.pump(tester, holding(CanvasTool.shape));

@@ -62,7 +62,9 @@ void main() {
   );
   final wall = canvasSize.pasteboardAt(PasteboardReach.whole);
 
-  /// Inked; the eraser takes a bare part of it: told the same as it was.
+  /// Inked, its ink's box not known yet — a stroke's not told; the eraser
+  /// takes a bare part of it: told the same as it was. ⚠️Known, it would
+  /// not be handed over (🗣️F-666 ③: the eraser meets none of its ink).
   final bare = TileCoord(x: 0, y: 0);
 
   /// Inked; the eraser takes part of the ink: ink of its own.
@@ -96,15 +98,22 @@ void main() {
     sequence: sequence,
   );
 
-  /// A band of ink across [bare] and [cut], and a dot on [wiped].
-  BitmapSurface painted() => materializeBrushDabSequenceOnBitmapSurface(
-    surface: BitmapSurface(canvasSize: canvasSize, tileSize: tileSize),
-    sequence: BrushDabSequence([
-      for (var i = 0; i < 9; i += 1)
-        dab(18.5 + i * 22.0, 40.5, size: 34, hardness: 0.45, sequence: i),
-      dab(300.5, 60.5, size: 10, sequence: 9),
-    ]),
-  ).surface;
+  /// A band of ink across [bare] and [cut], and a dot on [wiped] — [bare]'s
+  /// box not said.
+  BitmapSurface painted() {
+    final surface = materializeBrushDabSequenceOnBitmapSurface(
+      surface: BitmapSurface(canvasSize: canvasSize, tileSize: tileSize),
+      sequence: BrushDabSequence([
+        for (var i = 0; i < 9; i += 1)
+          dab(18.5 + i * 22.0, 40.5, size: 34, hardness: 0.45, sequence: i),
+        dab(300.5, 60.5, size: 10, sequence: 9),
+      ]),
+    ).surface;
+    final pixels = surface.tileAt(bare)!.pixels;
+    return surface.putTiles([
+      (coord: bare, tile: BitmapTile(size: tileSize, pixels: pixels)),
+    ]);
+  }
 
   /// Whole strength: an eraser takes as much as its colour's alpha says.
   List<BrushDab> eraser() => [
