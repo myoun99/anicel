@@ -924,6 +924,13 @@ class TimelineRowCellsPainter extends CustomPainter
       );
       _paintForegrounds(canvas, window, const []);
     } else {
+      // Frame 0's boundary, from which the law lays every other: a frame up
+      // laid at other frames is shown stretched about it.
+      laying.framesStand((
+        axis: axis,
+        zero: geometry.value.edgeAt(0),
+        extent: frameCellExtent,
+      ));
       final (:laid, :notUp) = _paintTiledSubstrate(
         canvas,
         window,

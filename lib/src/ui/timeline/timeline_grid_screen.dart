@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data' show Float64List;
 import 'dart:ui' as ui;
 
@@ -14,8 +15,17 @@ import '../engine_screen_texture.dart';
 import '../layout/device_grid.dart';
 import '../quiet_turns.dart' show QuietSpan, QuietTurns;
 import '../widgets/still_raster.dart';
-import 'axis_turn.dart' show offsetAlong;
+import 'axis_turn.dart'
+    show
+        endAcross,
+        endAlong,
+        offsetAlong,
+        partAlong,
+        rectAlong,
+        startAcross,
+        startAlong;
 import 'timeline_grid_tile_picture.dart';
+import 'timeline_grid_tile_store.dart' show TimelineGridTileStore;
 import '../listenable_rebind.dart';
 
 /// How far past what the view shows a screen holds, in device pixels, along
@@ -44,6 +54,55 @@ typedef TimelineGridScreenTile = ({
   Rect from,
   Rect onto,
 });
+
+/// Where a row's frames stand along its [axis]
+/// ([TimelineGridScreenLaying.framesStand]): the boundary before frame f
+/// at [zero] + f × [extent] before the frame law rounds it
+/// (`timelineFrameEdge`) — in the row's own pixels as the row says it, in
+/// the box's once on the screen ([_RenderGridScreenSlot._frames]).
+typedef TimelineGridScreenFrames = ({Axis axis, double zero, double extent});
+
+/// The frame up, laid at other frames than the rows stand at now, as it is
+/// shown stretched to them ([_GridScreen._stretchOf]): a point [from] + x
+/// along [axis] on the box shows at [to] + x × [ratio].
+typedef _Stretch = ({Axis axis, double from, double to, double ratio});
+
+/// Where [at] on the box, along its axis, shows under [stretch].
+double _stretchedAlong(_Stretch stretch, double at) =>
+    stretch.to + (at - stretch.from) * stretch.ratio;
+
+/// [rect] on the box as [stretch] shows it — itself where there is none.
+Rect _stretched(_Stretch? stretch, Rect rect) {
+  if (stretch == null) {
+    return rect;
+  }
+  final axis = stretch.axis;
+  return rectAlong(
+    axis,
+    along: (
+      from: _stretchedAlong(stretch, startAlong(axis, rect)),
+      to: _stretchedAlong(stretch, endAlong(axis, rect)),
+    ),
+    across: (from: startAcross(axis, rect), to: endAcross(axis, rect)),
+  );
+}
+
+/// Whether [a] and [b] say the frames stand alike — within a hair, as a
+/// transform to the box lands.
+bool _framesAlike(TimelineGridScreenFrames a, TimelineGridScreenFrames b) =>
+    a.axis == b.axis &&
+    (a.zero - b.zero).abs() < 1e-6 &&
+    (a.extent - b.extent).abs() < 1e-9;
+
+/// Whether [a] and [b] stretch alike — both none, or within a hair.
+bool _stretchesAlike(_Stretch? a, _Stretch? b) =>
+    (a == null && b == null) ||
+    (a != null &&
+        b != null &&
+        a.axis == b.axis &&
+        (a.from - b.from).abs() < 1e-6 &&
+        (a.to - b.to).abs() < 1e-6 &&
+        (a.ratio - b.ratio).abs() < 1e-9);
 
 /// THE FRAME GRID'S SCREEN ON THE ENGINE (grid-on-the-engine ④ D1, 관제
 /// 2026-11-08 20:54): one grid's rows lay their tiles on one screen, which
@@ -382,6 +441,69 @@ final class _GridScreen {
   /// The lay the frame up shows — null where none is up.
   int? get _layUp => _up?.lay;
 
+  /// Where the rows' frames stand on the box, as each row that says
+  /// ([TimelineGridScreenLaying.framesStand]) last painted — null where
+  /// none says, or two say otherwise: a stretch is the whole screen's.
+  TimelineGridScreenFrames? get _framesNow {
+    TimelineGridScreenFrames? now;
+    for (final slot in _slots) {
+      final frames = slot._frames;
+      if (frames == null) {
+        continue;
+      }
+      if (now != null && !_framesAlike(now, frames)) {
+        return null;
+      }
+      now ??= frames;
+    }
+    return now;
+  }
+
+  /// 🗣️F-658 (유저 2026-12-08: 「콘티패널 줌 조작할때 낮은줌에서 특히
+  /// 느리고 … 줌도 더 확실하게 극한으로 성능 좋게」 · 「줌하는동안 그래픽장치
+  /// 리셋됬다는 메시지」), and zoom-step-lays-out-five-times-the-07-25-count-
+  /// Q1 (유저 2026-10-30: 「줌이 멈출 때까지 늘린 옛 타일만 보여 준다」) carried
+  /// to the screen (관제 12-08 17:4x): THE FRAME UP, LAID AT OTHER FRAMES
+  /// THAN [now], IS SHOWN STRETCHED TO THEM along their axis about frame
+  /// 0 — and while a zoom is under way the screen lays nothing
+  /// ([_RenderGridScreen._composited]): 줌 중엔 10-30, and once it stops a
+  /// lay is up within its bound as H121-Q3 has it
+  /// ([_RenderGridScreen.upWithin]). Null where the frames stand as the
+  /// frame up was laid at, where either is not said, or where a zoom moved
+  /// them past twice either way — the band a tile stands stretched in
+  /// ([TimelineGridTileStore.standsStretched]): past it the rows lay
+  /// again, then.
+  /// ↩️Every step laid every row's tiles anew, the stretched ones its tile
+  /// store stood in with alike, and the frame waited for the GPU up to its
+  /// bound: 🔬Surface Pro 11, the user's OP, profile (12-08): a step whose
+  /// lay was not up within it — nearly every one in, the GPU shared with
+  /// Flutter's raster — had its rows draw themselves on the CPU, 28–35 ms,
+  /// a frame of 45–65 ms on the UI thread; and the frame the zoom settled in
+  /// missed again.
+  /// 📐About frame 0, where no rounding stands: a cell a pixel or more wide
+  /// puts every boundary on the whole pixel nearest it (F-220), so a
+  /// boundary stretched lands within (r + 1) / 2 of where the law lays it at
+  /// a ratio r — 1.12 px at the worst of one step of the zoom's table, none
+  /// under a pixel's cell. A tile stood in for edge to edge, as the store
+  /// did alone, adds its start's rounding: 2.14 px (계산 전수, 12-08).
+  _Stretch? _stretchOf(_LaidFor up, {TimelineGridScreenFrames? now}) {
+    final laid = up.frames;
+    final frames = now ?? _framesNow;
+    if (laid == null ||
+        frames == null ||
+        laid.axis != frames.axis ||
+        _framesAlike(laid, frames) ||
+        !TimelineGridTileStore.standsStretched(laid.extent, frames.extent)) {
+      return null;
+    }
+    return (
+      axis: frames.axis,
+      from: laid.zero,
+      to: frames.zero,
+      ratio: frames.extent / laid.extent,
+    );
+  }
+
   /// The lay just made is up in the frame that laid it ([_RenderGridScreen
   /// .upWithin]): the rows see it after the frame — its scene is being
   /// built — as they see one up later ([ScreenTexture.putUp]).
@@ -680,9 +802,10 @@ class _RenderGridScreen extends RenderBox {
       return;
     }
     final shown = last.shift(scrolledBy);
-    // A pixel short of its edges: a row that stands on one is asked again,
-    // and its paint tells on whole device pixels.
-    final held = up.at.deflate(1);
+    // A pixel short of its edges, as the scene shows it ([_composited]): a
+    // row that stands on one is asked again, and its paint tells on whole
+    // device pixels.
+    final held = _stretched(_screen._stretchOf(up), up.at).deflate(1);
     for (final slot in _screen._slots) {
       if (!slot._lays || !slot.attached || !slot.hasSize) {
         continue;
@@ -691,42 +814,49 @@ class _RenderGridScreen extends RenderBox {
         slot.getTransformTo(this),
         Offset.zero & slot.size,
       ).intersect(shown);
-      if (row.width > 0 &&
-          row.height > 0 &&
-          !(held.left <= row.left &&
-              held.top <= row.top &&
-              held.right >= row.right &&
-              held.bottom >= row.bottom)) {
+      if (!_windowHolds(held, row)) {
         slot.markNeedsPaint();
       }
     }
   }
 
-  /// Whether the frame up was laid where it has what the view shows of
-  /// [slot]'s row now — all of it ([_holdsOn]). False where none is up.
-  bool _upHolds(_RenderGridScreenSlot slot) {
-    final up = _screen._up;
-    if (up == null) {
-      return false;
+  /// Whether the frame up, shown over [at] on the box, has all the view —
+  /// as [seen] — shows of [parts], each on the box: a row's tiles, each by
+  /// its own answer ([_RenderGridScreenSlot._isUp]).
+  /// ↩️One answer for the whole row — all it showed within the frame up, or
+  /// every tile drew itself: 🗣️F-658, a zoom step out leaves the edges of a
+  /// frame up stretched bare (관제 12-08 17:4x, 「줌 중 행이 스스로 그리는
+  /// 길은 늘린 화면이 비는 가장자리 몫뿐」), and every row reached them. The
+  /// row draws itself the spans it answered for ([TimelineGridScreenLaying
+  /// .drawItself]), and the frame up is cut out under those alone
+  /// ([_shownPart]).
+  static bool _upHolds(_Seen seen, Rect at, Iterable<Rect> parts) {
+    final (:toView, :shown) = seen;
+    if (shown.isEmpty) {
+      return true;
     }
-    final view = owner!.rootNode!;
-    final toView = getTransformTo(view);
-    final shown = _inView(toView, _shownRect());
     // On the whole device pixels it was laid on, as the box's pixels took
     // it off them ([_composited]).
-    final laid = MatrixUtils.transformRect(toView, up.at);
-    return shown.isEmpty ||
-        _holdsOn(
-          Rect.fromLTRB(
-            laid.left.roundToDouble(),
-            laid.top.roundToDouble(),
-            laid.right.roundToDouble(),
-            laid.bottom.roundToDouble(),
-          ),
-          shown,
-          slot,
-          view,
-        );
+    final laid = MatrixUtils.transformRect(toView, at);
+    final window = Rect.fromLTRB(
+      laid.left.roundToDouble(),
+      laid.top.roundToDouble(),
+      laid.right.roundToDouble(),
+      laid.bottom.roundToDouble(),
+    );
+    return parts.every(
+      (part) => _windowHolds(window, _inView(toView, part).intersect(shown)),
+    );
+  }
+
+  /// How the box stands in the view, and what of it the view shows there
+  /// ([_upHolds]) — asked once a paint that lays.
+  _Seen _seen() {
+    // To the root by name: its transform — the ratio — is carried
+    // ([_measured]).
+    final view = owner!.rootNode!;
+    final toView = getTransformTo(view);
+    return (toView: toView, shown: _inView(toView, _shownRect()));
   }
 
   @override
@@ -811,18 +941,22 @@ class _RenderGridScreen extends RenderBox {
     Rect shown,
     _RenderGridScreenSlot slot,
     RenderObject view,
-  ) {
-    final row = _inView(
+  ) => _windowHolds(
+    window,
+    _inView(
       slot.getTransformTo(view),
       Offset.zero & slot.size,
-    ).intersect(shown);
-    return row.width <= 0 ||
-        row.height <= 0 ||
-        (window.left <= row.left &&
-            window.top <= row.top &&
-            window.right >= row.right &&
-            window.bottom >= row.bottom);
-  }
+    ).intersect(shown),
+  );
+
+  /// Whether [window] has all of [row] on it — nothing of it, at none.
+  static bool _windowHolds(Rect window, Rect row) =>
+      row.width <= 0 ||
+      row.height <= 0 ||
+      (window.left <= row.left &&
+          window.top <= row.top &&
+          window.right >= row.right &&
+          window.bottom >= row.bottom);
 
   /// [rect], in device pixels, out to the whole ones it touches — by the
   /// grid's own rounding, or a ratio's last bit is a pixel more or less.
@@ -851,9 +985,10 @@ class _RenderGridScreen extends RenderBox {
     final texture = screen._texture!;
     _askRowsAgain(texture, shown);
     final laid = screen._laid;
-    if (laid == null ||
-        !_has(MatrixUtils.transformRect(toView, laid), shown) ||
-        _aRowMoved()) {
+    if (!_aZoomHolds() &&
+        (laid == null ||
+            !_has(MatrixUtils.transformRect(toView, laid), shown) ||
+            _aRowMoved())) {
       // 🚨A LAY LETS GO OF THE FRAME LAID AHEAD ([_GridScreen._ahead]): it
       // was laid of the rows as they stood, where they stood, in a view as
       // big — and a row painted, one moved without painting (F-602), the
@@ -877,11 +1012,60 @@ class _RenderGridScreen extends RenderBox {
     }
     return switch (texture.shownFor) {
       final _LaidFor up when texture.showsAFrame => (
-        at: up.at,
+        at: _stretched(_stretchShown(up), up.at),
         id: texture.textureId.value,
       ),
       _ => null,
     };
+  }
+
+  /// 🚨WHILE A ZOOM IS UNDER WAY THE SCREEN LAYS NOTHING, its frame up shown
+  /// stretched to the frames as they stand ([_GridScreen._stretchOf]): a
+  /// row's paint, a move of the view or of a row lays nothing then. What a
+  /// row lays that the frame up, stretched, does not show — at the edges a
+  /// step out leaves bare, a span baked anew — it draws itself
+  /// ([_RenderGridScreenSlot._isUp]). Once the zoom has stopped
+  /// ([TimelineGridTileStore.zoomUnderWay]) — or moved the frames past
+  /// twice those of the frame up — the rows' next paint lays as any other.
+  bool _aZoomHolds() {
+    final up = _screen._up;
+    return up != null &&
+        TimelineGridTileStore.instance.zoomUnderWay &&
+        _screen._stretchOf(up) != null;
+  }
+
+  /// How the scene shows the frame [up] — stretched to the frames as they
+  /// stand, or as laid ([_GridScreen._stretchOf]) — and each row that found
+  /// what it lays up in another frame, or by another stretch, asked again
+  /// after the frame — where a stretch is either's, and the frame up was
+  /// laid before the row painted: as it painted, the rows after it had not
+  /// said where their frames stand yet, or another frame went up since.
+  /// ⛔Not where the rows say their frames stand otherwise: asked again,
+  /// each would find it by its own again.
+  _Stretch? _stretchShown(_LaidFor up) {
+    final stretch = _screen._stretchOf(up);
+    if (_screen._framesNow == null) {
+      return stretch;
+    }
+    final again = [
+      for (final slot in _screen._slots)
+        if (slot._foundUpBy case (:final by, :final lay, :final before)
+            when up.lay < before &&
+                (by != null || stretch != null) &&
+                (up.lay != lay || !_stretchesAlike(by, stretch)))
+          slot,
+    ];
+    if (again.isNotEmpty) {
+      final screen = _screen;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        for (final slot in again) {
+          if (slot.attached && identical(slot._screen, screen)) {
+            slot.markNeedsPaint();
+          }
+        }
+      });
+    }
+    return stretch;
   }
 
   /// What of the frame up, laid [at], the scene shows: all of it but what
@@ -1033,17 +1217,30 @@ class _RenderGridScreen extends RenderBox {
     RenderObject view, {
     required Rect drawnFor,
   }) {
+    final screen = _screen;
+    final number = screen._laysMade + 1;
     final rows = [
-      for (final slot in _screen._slots)
+      for (final slot in screen._slots)
         if (slot._laid.isNotEmpty) (slot, slot._laid),
     ];
-    for (final (slot, _) in rows) {
-      slot._standing = slot.getTransformTo(this);
+    for (final (slot, tiles) in rows) {
+      final standing = slot._standing = slot.getTransformTo(this);
+      slot._laidIn(number, [
+        for (final (:picture, :from, :onto) in tiles)
+          (
+            picture: picture,
+            from: from,
+            onTheBox: MatrixUtils.transformRect(standing, onto),
+            since: number,
+          ),
+      ]);
     }
     final laid = _laidOn(rows, origin, texture, view);
+    final frames = screen._framesNow;
+    screen._laysMade = number;
     texture.present(
       (next) => lay.lay(next, (0, 0, texture.width, texture.height), laid),
-      drawnFor: (at: drawnFor, lay: ++_screen._laysMade),
+      drawnFor: (at: drawnFor, lay: number, frames: frames),
       upWithin: upWithin,
     );
   }
@@ -1098,13 +1295,18 @@ class _RenderGridScreen extends RenderBox {
     final at = MatrixUtils.inverseTransformRect(toView, window).shift(moved);
     final drawn = texture.drawAhead(
       (next) => lay.lay(next, (0, 0, texture.width, texture.height), laid),
-      drawnFor: (at: at, lay: number),
+      // A turn moves the box and its rows together: their frames stand on
+      // it where they stand now.
+      drawnFor: (at: at, lay: number, frames: _screen._framesNow),
     );
     if (!drawn) {
       for (final picture in held) {
         picture.letGo();
       }
       return null;
+    }
+    for (final MapEntry(key: slot, value: row) in rows.entries) {
+      slot._laidIn(number, row.parts);
     }
     _screen._laysMade = number;
     return (
@@ -1139,9 +1341,15 @@ class _RenderGridScreen extends RenderBox {
   }
 }
 
-/// What a frame of a grid's screen was drawn for: where the box stood, and
-/// which lay of the rows' tiles it shows ([_GridScreen._laysMade]).
-typedef _LaidFor = ({Rect at, int lay});
+/// What a frame of a grid's screen was drawn for: where the box stood,
+/// which lay of the rows' tiles it shows ([_GridScreen._laysMade]), and
+/// where the rows' frames stood on the box as it was laid — null where no
+/// row said ([_GridScreen._framesNow]).
+typedef _LaidFor = ({Rect at, int lay, TimelineGridScreenFrames? frames});
+
+/// How a grid's screen box stands in the view, and what of it the view
+/// shows in the view's device pixels ([_RenderGridScreen._seen]).
+typedef _Seen = ({Matrix4 toView, Rect shown});
 
 /// What a row laid on its grid's screen — the part [from] of [picture],
 /// [onTheBox] — and the lay of the screen it was first laid with there
@@ -1554,6 +1762,13 @@ abstract interface class TimelineGridScreenLaying {
   /// bars gone beside their numbers, as a fast scroll came to rest.
   bool lay(TimelineGridScreenTile tile);
 
+  /// Tells where the row's frames stand ([TimelineGridScreenFrames]) — said
+  /// before it lays: a frame up laid where they stood otherwise is shown
+  /// stretched to them while a zoom is under way, and what the row lays is
+  /// up where that shows it ([_GridScreen._stretchOf]). A row that says
+  /// nothing is shown by the frames the others say.
+  void framesStand(TimelineGridScreenFrames frames);
+
   /// Draws [draw] — what the row draws itself of what it laid where [lay]
   /// answered the frame up does not show it — on [canvas], as it stands
   /// now, where the scene shows it: drawn as the frame's scene is built,
@@ -1667,6 +1882,37 @@ class _RenderGridScreenSlot extends RenderProxyBox
   /// is built ([_RenderGridScreen._aRowMoved]).
   Matrix4? _standing;
 
+  /// Where the row's frames stand on the screen's box, as its last paint
+  /// said ([framesStand]) — null where it said nothing.
+  TimelineGridScreenFrames? _frames;
+
+  /// What each lay of the screen laid of the row, on the box — kept from
+  /// the frame up's on ([_laidIn]): what a frame up shown stretched shows
+  /// of it ([_upShowsStretched]).
+  final Map<int, List<_LaidOnTheBox>> _laidBy = {};
+
+  /// [parts] are what the screen's lay [number] laid of the row.
+  void _laidIn(int number, List<_LaidOnTheBox> parts) {
+    final up = _screen?._layUp ?? 0;
+    _laidBy
+      ..removeWhere((lay, _) => lay < up)
+      ..[number] = parts;
+  }
+
+  /// How the frame up showed what the row's last paint found up — by what
+  /// stretch, none where as laid — and the lay that shows all that paint
+  /// laid: null where it found none of it up ([_RenderGridScreen
+  /// ._stretchShown]).
+  ({_Stretch? by, int lay, int before})? _foundUpBy;
+
+  /// The stretch the frame up is shown by in the paint under way, taken
+  /// once a paint that lays ([_GridScreen._stretchOf]).
+  ({_Stretch? by})? _stretchThisPaint;
+
+  /// How the screen's box stands in the view in the paint under way,
+  /// taken once a paint that lays ([_RenderGridScreen._upHolds]).
+  _Seen? _seen;
+
   @override
   bool get isRepaintBoundary => true;
 
@@ -1707,6 +1953,8 @@ class _RenderGridScreenSlot extends RenderProxyBox
     // Laid on that screen, by its count: on another, or back on it, the
     // row's parts are laid anew.
     _laidSince = [];
+    _laidBy.clear();
+    _frames = null;
     screen?._unheld.remove(this);
     screen?._aheadUp.remove(this);
     if (screen != null && screen._slots.remove(this)) {
@@ -1720,11 +1968,12 @@ class _RenderGridScreenSlot extends RenderProxyBox
 
   @override
   bool lay(TimelineGridScreenTile tile) {
-    final up = _isUp(tile);
     final rects = _clipRects ??= _clip?.rectsIn(size);
-    for (final part in rects == null
+    final parts = rects == null
         ? [tile]
-        : [for (final rect in rects) ?_within(tile, rect)]) {
+        : [for (final rect in rects) ?_within(tile, rect)];
+    final up = _isUp(tile, parts);
+    for (final part in parts) {
       part.picture.hold();
       _laid.add(part);
       if (!up) {
@@ -1732,6 +1981,25 @@ class _RenderGridScreenSlot extends RenderProxyBox
       }
     }
     return up;
+  }
+
+  @override
+  void framesStand(TimelineGridScreenFrames frames) {
+    final box = _screen?._box;
+    if (box == null) {
+      return;
+    }
+    final toTheBox = _toTheBox ??= getTransformTo(box);
+    final (:axis, :zero, :extent) = frames;
+    double onTheBox(double along) => partAlong(
+      axis,
+      MatrixUtils.transformPoint(
+        toTheBox,
+        offsetAlong(axis, along: along, across: 0),
+      ),
+    );
+    final from = onTheBox(zero);
+    _frames = (axis: axis, zero: from, extent: onTheBox(zero + extent) - from);
   }
 
   /// What of the row its last paint drew itself over what it laid — the
@@ -1793,28 +2061,148 @@ class _RenderGridScreenSlot extends RenderProxyBox
   /// ([_drawnItself]) — none once the frame up shows it all ([_showsUp]).
   List<Rect> get _drawnItselfShown => _showsUp ? const [] : _drawnItself;
 
-  /// Whether the frame up shows [tile] — laid there since a lay it shows. A
-  /// slot on no screen answers as a test made it
+  /// Whether the frame up shows [tile], laid as [parts] — where the frame
+  /// is shown as laid, laid there since a lay it shows; where it is shown
+  /// stretched, the picture it laid stretched to where the row lays it now
+  /// ([_upShowsStretched]) — and the frame up, as shown, has what the view
+  /// shows of them. A slot on no screen answers as a test made it
   /// ([TimelineGridScreenSlot.debugSlot]).
-  bool _isUp(TimelineGridScreenTile tile) {
+  bool _isUp(TimelineGridScreenTile tile, List<TimelineGridScreenTile> parts) {
     final screen = _screen;
     if (screen == null) {
       _drawsWhatIsNotUp |= !_debugShownUp;
       return _debugShownUp;
     }
     final since = _sinceLaid(tile, screen);
-    final up = screen._layUp;
-    // And laid where it holds the row as it stands now ([_RenderGridScreen
-    // .performLayout]): a lay since which the row was not on its pixels.
-    final shows =
-        up != null &&
-        up >= since &&
-        (_heldByTheFrameUp ??= screen._box?._upHolds(this) ?? false);
+    final up = screen._up;
+    final box = screen._box;
+    var shows = false;
+    if (up != null && box != null) {
+      final (:by) = _stretchThisPaint ??= (
+        by: screen._stretchOf(up, now: _frames),
+      );
+      final toTheBox = _toTheBox ??= getTransformTo(box);
+      final onTheBox = [
+        for (final part in parts)
+          MatrixUtils.transformRect(toTheBox, part.onto),
+      ];
+      // And laid where it holds them as they stand now: a lay since which
+      // the row was not on its pixels.
+      shows =
+          (by == null
+              ? up.lay >= since
+              : _upShowsStretched(parts, onTheBox, by, up.lay)) &&
+          _RenderGridScreen._upHolds(
+            _seen ??= box._seen(),
+            _stretched(by, up.at),
+            onTheBox,
+          );
+      if (shows) {
+        _foundUpBy ??= (by: by, lay: up.lay, before: screen._laysMade + 1);
+      }
+    }
     if (!shows) {
       _drawsWhatIsNotUp = true;
     }
     return shows;
   }
+
+  /// Whether the frame up laid [lay], shown stretched by [stretch], shows
+  /// each of [parts] where the row lays it on the box now — [onTheBox].
+  bool _upShowsStretched(
+    List<TimelineGridScreenTile> parts,
+    List<Rect> onTheBox,
+    _Stretch stretch,
+    int lay,
+  ) {
+    final laid = _laidBy[lay];
+    if (laid == null) {
+      return false;
+    }
+    for (var at = 0; at < parts.length; at += 1) {
+      if (!_showsStretched(laid, parts[at], onTheBox[at], stretch)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// 🚨ⓒ (관제 12-08 18:0x, F-658): A PART IS UP WHERE THE FRAME UP,
+  /// STRETCHED, SHOWS ITS PICTURE WITHIN A PIXEL OF WHERE THE ROW LAYS IT —
+  /// every point of what the row lays from the picture, laid there from the
+  /// same picture ([laid], on the box), the two within [_shownStretchedWithin]
+  /// of each other along the axis and alike across it. Past it the row draws
+  /// that part itself: an edge a stretch moves further than the frame law's
+  /// rounding, a part of the picture the frame up laid elsewhere or not at
+  /// all — the edges a step out leaves bare.
+  static bool _showsStretched(
+    List<_LaidOnTheBox> laid,
+    TimelineGridScreenTile part,
+    Rect onTheBox,
+    _Stretch stretch,
+  ) {
+    final axis = stretch.axis;
+    final (from, to) = (startAlong(axis, part.from), endAlong(axis, part.from));
+    final (start, end) = (startAlong(axis, onTheBox), endAlong(axis, onTheBox));
+    if (to <= from || end <= start) {
+      return false;
+    }
+    // Where the row lays a point of the picture, along the axis.
+    double rowAt(double at) =>
+        start + (at - from) * (end - start) / (to - from);
+    double startOf(_LaidOnTheBox was) => startAlong(axis, was.onTheBox);
+    final over = [
+      for (final was in laid)
+        if (identical(was.picture, part.picture) &&
+            _alikeAcross(axis, was.from, part.from) &&
+            _alikeAcross(axis, was.onTheBox, onTheBox))
+          was,
+    ]..sort((a, b) => startOf(a).compareTo(startOf(b)));
+    const within = _shownStretchedWithin;
+    var shown = start;
+    for (final was in over) {
+      final (wasFrom, wasTo) = (
+        startAlong(axis, was.from),
+        endAlong(axis, was.from),
+      );
+      final (wasStart, wasEnd) = (
+        _stretchedAlong(stretch, startAlong(axis, was.onTheBox)),
+        _stretchedAlong(stretch, endAlong(axis, was.onTheBox)),
+      );
+      if (wasTo <= wasFrom || wasEnd <= shown + within) {
+        continue;
+      }
+      if (wasStart >= end - within) {
+        break;
+      }
+      if (wasStart > shown + within) {
+        return false;
+      }
+      // Where the frame up, stretched, shows a point of the picture.
+      double upAt(double at) =>
+          wasStart + (at - wasFrom) * (wasEnd - wasStart) / (wasTo - wasFrom);
+      final (lo, hi) = (math.max(from, wasFrom), math.min(to, wasTo));
+      if (hi <= lo ||
+          (upAt(lo) - rowAt(lo)).abs() > within ||
+          (upAt(hi) - rowAt(hi)).abs() > within) {
+        return false;
+      }
+      shown = wasEnd;
+    }
+    return shown >= end - within;
+  }
+
+  /// A pixel of the box's: ⓒ ⑴ — a tile's ends, stretched, within it of
+  /// where the frame law lays them, or the row draws the tile itself. Its
+  /// inner edges stand within the law's own rounding of their boundaries
+  /// ([_GridScreen._stretchOf]).
+  static const double _shownStretchedWithin = 1;
+
+  /// Whether [a] and [b] stand alike across [axis] — within a hair, as a
+  /// transform to the box lands.
+  static bool _alikeAcross(Axis axis, Rect a, Rect b) =>
+      (startAcross(axis, a) - startAcross(axis, b)).abs() < 1e-6 &&
+      (endAcross(axis, a) - endAcross(axis, b)).abs() < 1e-6;
 
   /// The lay of [screen] that [tile] was first laid with where it stands on
   /// the screen's box — by this paint, or the one before — or the lay to
@@ -1879,10 +2267,6 @@ class _RenderGridScreenSlot extends RenderProxyBox
   /// once a paint that lays, as the clip's rects are ([_clipRects]).
   Matrix4? _toTheBox;
 
-  /// Whether the frame up was laid where it holds the row, asked once a
-  /// paint that lays ([_RenderGridScreen._upHolds]).
-  bool? _heldByTheFrameUp;
-
   /// What of [tile] lies within [rect] of the row: that part of its
   /// picture onto that part of the row — null where none does.
   static TimelineGridScreenTile? _within(
@@ -1940,7 +2324,10 @@ class _RenderGridScreenSlot extends RenderProxyBox
     debugDrawsHanded = 0;
     _clipRects = null;
     _toTheBox = null;
-    _heldByTheFrameUp = null;
+    _seen = null;
+    _stretchThisPaint = null;
+    _foundUpBy = null;
+    _frames = null;
     _laidBefore = _laidSince;
     _laidSince = [];
     _drawsWhatIsNotUp = false;
