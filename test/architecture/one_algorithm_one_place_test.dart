@@ -1315,8 +1315,21 @@ final _bodies = cloneBodies('lib');
 /// drag, the other lets it go —, alike by the guard each opened with (the
 /// contact pick of this pointer); each now asks it of the key's press too,
 /// in its own pattern.
+///
+/// 211 → 212 (2026-12-09, I-202 a marker's own window and menu). 🔬
+/// `near_clones.dart --top 1000` on the lane over master (`4bcf88fde`):
+/// none gone, one added —
+///
+///       Instructions.removeInstructionEventAt
+///                           LayerMarks.setMarkerAt
+///
+/// read: a session verb's idiom — find the cell or stop, one controller
+/// write, one notify — and not an algorithm: the one deletes the direction
+/// block covering the frame (`_directionBlockAt`), the other puts a marker,
+/// or none, on the row's own axis (`_onRowOwnAxis`). Nothing is left to
+/// share but the guard and the notify.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 211;
+  const ceiling = 212;
 
   test(
     'near-miss copies across bodies do not grow past their count',

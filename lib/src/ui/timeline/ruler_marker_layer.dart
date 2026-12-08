@@ -246,42 +246,42 @@ class _RulerMarkerRibbon extends StatelessWidget {
               axis: axis,
               color: rulerMarkerRibbon(marker.color),
             ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final size = constraints.biggest;
-                return Stack(
-                  children: [
-                    // Clear of the notch: the letters stand on the ribbon's
-                    // whole part.
-                    Positioned.fromRect(
-                      rect: rectAlong(
-                        axis,
-                        along: (from: 0, to: extentAlong(axis, size)),
-                        across: (
-                          from: _ribbonInset,
-                          to:
-                              extentAcross(axis, size) *
-                              (1 - rulerMarkerNotchShare),
-                        ),
-                      ),
-                      child: DialogueFitText(
-                        text: marker.text,
-                        axis: axis,
-                        color: rulerMarkerInk,
-                        frames: marker.length,
-                        spacing: _letterSpacing,
-                        fontSize: _letterSize,
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
+            child: _writing(),
           ),
         ),
       ),
     );
   }
+
+  /// Its text along it, clear of the notch: the letters stand on the
+  /// ribbon's whole part.
+  Widget _writing() => LayoutBuilder(
+    builder: (context, constraints) {
+      final size = constraints.biggest;
+      return Stack(
+        children: [
+          Positioned.fromRect(
+            rect: rectAlong(
+              axis,
+              along: (from: 0, to: extentAlong(axis, size)),
+              across: (
+                from: _ribbonInset,
+                to: extentAcross(axis, size) * (1 - rulerMarkerNotchShare),
+              ),
+            ),
+            child: DialogueFitText(
+              text: marker.text,
+              axis: axis,
+              color: rulerMarkerInk,
+              frames: marker.length,
+              spacing: _letterSpacing,
+              fontSize: _letterSize,
+            ),
+          ),
+        ],
+      );
+    },
+  );
 }
 
 /// What a ribbon keeps clear of its box's edges: the ruler's own top line

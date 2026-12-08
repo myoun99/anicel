@@ -139,45 +139,10 @@ class _MarkerDialogState extends State<MarkerDialog> {
             ),
           ),
           const SizedBox(height: 12),
-          // 🗣️I-169-Q4 (유저 2026-11-13): 「여러 색」 — one of six, always: a
-          // grouped choice wears the pills (유저 2026-09-09), each with its
-          // ribbon's colour before its name.
-          AppWindowField(
-            label: strings.rulerMarkerColorLabel,
-            child: PillStrip(
-              items: [
-                for (final each in RulerMarkerColor.values)
-                  PillItem(
-                    keyValue: '$prefix-color-${each.name}',
-                    label: markerColorName(strings, each),
-                    selected: _color == each,
-                    onTap: () => setState(() => _color = each),
-                    leading: DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: rulerMarkerRibbon(each),
-                      ),
-                      child: const SizedBox.square(dimension: _swatchSize),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          _colorField(strings),
           if (length != null) ...[
             const SizedBox(height: 12),
-            // A count of frames, typed in the app's one count field (I-24:
-            // 「여러곳에서 쓰일테니 공용화」) — a frame at least, which is the
-            // marker that stands on one.
-            FrameCountField(
-              keyPrefix: '$prefix-length',
-              label: strings.rulerMarkerLengthLabel,
-              framesPerSecond: widget.frameRate.countingBase,
-              initialEntry: AppFrameCountSettings.settings.value.lastEntry,
-              count: length,
-              onEntryChanged: widget.onCountEntryChanged,
-              onChanged: (count) =>
-                  setState(() => _length = math.max(1, count)),
-            ),
+            _lengthField(strings, length),
           ],
         ],
       ),
@@ -187,6 +152,44 @@ class _MarkerDialogState extends State<MarkerDialog> {
           : null,
     );
   }
+
+  /// 🗣️I-169-Q4 (유저 2026-11-13): 「여러 색」 — one of six, always: a
+  /// grouped choice wears the pills (유저 2026-09-09), each with its
+  /// ribbon's colour before its name.
+  Widget _colorField(AppStrings strings) => AppWindowField(
+    label: strings.rulerMarkerColorLabel,
+    child: PillStrip(
+      items: [
+        for (final each in RulerMarkerColor.values)
+          PillItem(
+            keyValue: '${widget.keyPrefix}-color-${each.name}',
+            label: markerColorName(strings, each),
+            selected: _color == each,
+            onTap: () => setState(() => _color = each),
+            leading: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: rulerMarkerRibbon(each),
+              ),
+              child: const SizedBox.square(dimension: _swatchSize),
+            ),
+          ),
+      ],
+    ),
+  );
+
+  /// A count of frames, typed in the app's one count field (I-24:
+  /// 「여러곳에서 쓰일테니 공용화」) — a frame at least, which is the marker
+  /// that stands on one.
+  Widget _lengthField(AppStrings strings, int length) => FrameCountField(
+    keyPrefix: '${widget.keyPrefix}-length',
+    label: strings.rulerMarkerLengthLabel,
+    framesPerSecond: widget.frameRate.countingBase,
+    initialEntry: AppFrameCountSettings.settings.value.lastEntry,
+    count: length,
+    onEntryChanged: widget.onCountEntryChanged,
+    onChanged: (count) => setState(() => _length = math.max(1, count)),
+  );
 }
 
 /// The dot a colour's pill wears — the label flyout's (14).
