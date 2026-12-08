@@ -346,8 +346,21 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
   /// there are two.
   ///
   /// ⚠️A row that has one takes no tap of its own: choosing happens in the
-  /// child. Built lazily, like the top-level list.
+  /// child — unless it has a press of its own as well ([splits]). Built
+  /// lazily, like the top-level list.
   final List<PanelFlyoutEntry> Function()? submenuBuilder;
+
+  /// Whether the row is SPLIT: a press of its own ([onSelected]) and a
+  /// second level ([submenuBuilder]) both — a pill's button with its caret
+  /// (`StrapIconButton`), listed in a menu. Its body runs the press as any
+  /// row does; its ▸ end opens the level, as the caret opens the pill's.
+  ///
+  /// 🗣️F-670-Q1 (유저 2026-12-09): 「최종적으로 우클릭에서 칸 나누자. 마커
+  /// 버튼 왼쪽이 마커 찎는거고 오른쪽 누르면 리스트열려서 찍을 색 고르게?
+  /// 프레임알약이랑 완전통일이란느낌」 — the block marker's row in a press
+  /// menu opened its list wherever it was pressed, so the menu could pick
+  /// the colour and never lay the marker.
+  bool get splits => onSelected != null && submenuBuilder != null;
 
   /// Told when the level [submenuBuilder] opened closes with nothing chosen
   /// in it — the pointer gone to another row, or the list closed — as
@@ -931,7 +944,12 @@ Future<bool?> _showFlyout(
             // a finger has no hover, so if the tap picked 소재 the child
             // would be unreachable on a tablet. 소재 lives inside the child,
             // where a finger can get to it.
-            enabled: entry.enabled && entry.submenuBuilder == null,
+            //
+            // A SPLIT row ([PanelFlyoutItem.splits]) takes it on its body
+            // as a plain row does; its ▸ end is the opener ([_HoverReporter]).
+            enabled:
+                entry.enabled &&
+                (entry.submenuBuilder == null || entry.splits),
             height: flyoutRowHeight,
             // ⛔The row pads itself, from the INSIDE. `PopupMenuItem`'s own
             // padding would sit outside the ink, so a lit row would stop
@@ -1229,7 +1247,7 @@ Widget _rowFace(
     _itemBody(
       entry,
       bindings: bindings,
-      hasSubmenu: entry.submenuBuilder != null,
+      hasSubmenu: entry.submenuBuilder != null && !entry.splits,
       onAction: onAction,
     ),
   ),
@@ -1302,7 +1320,7 @@ class _HoverReporter extends StatelessWidget {
   final Widget child;
 
   void _report(BuildContext context) {
-    final builder = entry.submenuBuilder;
+    final builder = _levelOpened;
     if (builder == null) {
       open.value = _levelsAbove;
       return;
@@ -1356,6 +1374,12 @@ class _HoverReporter extends StatelessWidget {
     ];
   }
 
+  /// The level pointing at this row opens — none for a dark split row, whose
+  /// ▸ end goes dark with its body as the pill's caret does with its button
+  /// (`StrapIconButton`).
+  List<PanelFlyoutEntry> Function()? get _levelOpened =>
+      entry.splits && !entry.enabled ? null : entry.submenuBuilder;
+
   /// The levels this row's own list hangs under — they stay open while it is
   /// pointed at; everything deeper is this row's to replace or clear.
   List<_OpenSubmenu> get _levelsAbove => open.value.take(depth).toList();
@@ -1377,9 +1401,19 @@ class _HoverReporter extends StatelessWidget {
         key: entry.keyValue,
         point: () => _report(context),
       ),
-      child: entry.submenuBuilder == null
-          ? _litWhileHeldOver(child)
-          : _opening(context),
+      child: switch (entry) {
+        PanelFlyoutItem(submenuBuilder: null) => _litWhileHeldOver(child),
+        PanelFlyoutItem(splits: true) => Row(
+          children: [
+            Expanded(child: _litWhileHeldOver(child)),
+            if (entry.enabled)
+              _opening(context, _opener(entry))
+            else
+              _opener(entry),
+          ],
+        ),
+        _ => _opening(context, child),
+      },
     ),
   );
 
@@ -1399,9 +1433,9 @@ class _HoverReporter extends StatelessWidget {
     child: row,
   );
 
-  /// A row that opens a level of its own — lit while that level is up,
-  /// however it came to be pointed at.
-  Widget _opening(BuildContext context) {
+  /// A row that opens a level of its own — or a split row's ▸ end — lit
+  /// while that level is up, however it came to be pointed at.
+  Widget _opening(BuildContext context, Widget row) {
     // 🚨★★★THE SAME LIT ROW THE OTHERS GET. 유저 2026-08-28: 「콘티나 미술
     // 이런 겹이 있는곳에 호버해도 **동일하게 바탕 흰색으로 하는거** 있잖아.
     // **통일**해서 적용하고」.
@@ -1414,7 +1448,7 @@ class _HoverReporter extends StatelessWidget {
     // PopupMenuItem still hit-tests its child first (the note further up
     // this file says so, for the knob rows).
     //
-    // ⚠️[child] is already the WHOLE row ([flyoutRowSurface]) — the ink and
+    // ⚠️[row] is already the WHOLE row ([flyoutRowSurface]) — the ink and
     // the hit area are the row, not the text inside it.
     //
     // A finger has no hover, so a tap does the same thing. ⛔Not a second
@@ -1441,12 +1475,21 @@ class _HoverReporter extends StatelessWidget {
                 : const Color(0x00000000),
             child: row,
           ),
-          child: child,
+          child: row,
         ),
       ),
     );
   }
 }
+
+/// A split row's ▸ end ([PanelFlyoutItem.splits]) — the pill's caret, in a
+/// menu: the glyph a row with a level wears ([_itemBody]), standing in a
+/// square of the row's own height.
+Widget _opener(PanelFlyoutItem entry) => SizedBox.square(
+  key: ValueKey<String>('${entry.keyValue}-opener'),
+  dimension: flyoutRowHeight,
+  child: Icon(Icons.chevron_right, size: 14, color: _inkFor(entry)),
+);
 
 /// The child popover — ONE overlay the hover moves, not a route per stage.
 class _SubmenuLayer extends StatelessWidget {
@@ -1581,7 +1624,7 @@ class _SubmenuLayer extends StatelessWidget {
                     open: open,
                     pointing: pointing,
                     depth: depth,
-                    child: item.submenuBuilder != null
+                    child: item.submenuBuilder != null && !item.splits
                         ? KeyedSubtree(
                             key: ValueKey<String>(item.keyValue),
                             child: _rowFace(item, bindings: bindings),

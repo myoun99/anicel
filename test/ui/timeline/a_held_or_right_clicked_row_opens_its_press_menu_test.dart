@@ -6,12 +6,15 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_frame_count_settings.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/ruler_marker.dart' show RulerMarkerColor;
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/dialogs/rename_layer_dialog.dart';
 import 'package:anicel/src/services/cel_pixel_overwrite.dart'
     show CelPixelVerb;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
+import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart'
+    show editorActionLabel;
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/ruler_marker_palette.dart'
     show rulerMarkerRibbon;
@@ -430,6 +433,76 @@ void main() {
       reason: '⛔premise: an empty cell',
     );
     expect(glyph(), isNot(rulerMarkerRibbon(picked)));
+  });
+
+  // 🗣️F-670-Q1 (유저 2026-12-09): 「최종적으로 우클릭에서 칸 나누자. 마커
+  // 버튼 왼쪽이 마커 찎는거고 오른쪽 누르면 리스트열려서 찍을 색 고르게?
+  // 프레임알약이랑 완전통일이란느낌」.
+  testWidgets('🎯the marker row of the frame\'s menu is split as the pill\'s '
+      'button and caret are: its body lays the marker, its end opens the '
+      'colours to pick from', (tester) async {
+    final session = await pumpTwoRows(tester);
+    final row = session.activeLayerId!;
+    session.selectFrameIndex(2);
+    session.createDrawingAtCurrentFrame();
+    await tester.pumpAndSettle();
+    final settings = AppFrameCountSettings.settings.value;
+    addTearDown(() => AppFrameCountSettings.settings.value = settings);
+    final picked = settings.blockMarkerColor;
+    final other = RulerMarkerColor.values.firstWhere((c) => c != picked);
+    final opener = find.byKey(
+      const ValueKey<String>('block-marker-button-opener'),
+    );
+    final colours = find.byKey(
+      ValueKey<String>('block-marker-color-${other.name}'),
+    );
+
+    // Its end: the colours open, and the one picked lays no marker.
+    await _rightClick(tester, timelineCellCenter(tester, row.value, 2));
+    await tester.tap(opener);
+    await tester.pumpAndSettle();
+    expect(colours, findsOneWidget, reason: 'the end opened the colours');
+    await tester.tap(colours);
+    await tester.pumpAndSettle();
+    expect(_menuRows(tester), isEmpty, reason: '⛔premise: the pick closed it');
+    expect(
+      AppFrameCountSettings.settings.value.blockMarkerColor,
+      other,
+      reason: 'the colour the button lays, picked as on the pill',
+    );
+    expect(
+      session.layerMarks.markerAt(row, 2),
+      isNull,
+      reason: 'picking a colour lays nothing',
+    );
+
+    // Its body: the marker, in the colour picked, and the menu gone.
+    await _rightClick(tester, timelineCellCenter(tester, row.value, 2));
+    await tester.tap(
+      find.descendant(
+        of: _menuRow('block-marker-button'),
+        matching: find.text(
+          editorActionLabel(EditorActionIds.frameBlockMarker),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_menuRows(tester), isEmpty, reason: 'the press closed the menu');
+    expect(session.layerMarks.markerAt(row, 2)?.color, other);
+    expect(colours, findsNothing, reason: 'and opened no colours');
+
+    // Dark, its end goes dark with it, as the pill's caret does.
+    await _rightClick(tester, timelineCellCenter(tester, row.value, 6));
+    expect(
+      _menuRows(tester)
+          .singleWhere((item) => item.keyValue == 'block-marker-button')
+          .enabled,
+      isFalse,
+      reason: '⛔premise: an empty cell',
+    );
+    await tester.tap(opener);
+    await tester.pumpAndSettle();
+    expect(colours, findsNothing);
   });
 
   /// A row whose cel at 0 holds a drawing, under the editing stack the
