@@ -268,6 +268,58 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // 🗣️F-672 (유저 2026-12-09): 「alt통한 스포이트 단축키, 도구 불문하고
+  // 작동하도록. 지금 선택도구인상태로 누르면 작동안함」 — and F-672-Q1
+  // 「지금대로」: the tools whose own drag reads Alt keep it (F-299-Q1), and
+  // under every other the press is the eyedropper's, as under the brush.
+  testWidgets('🚨Alt held with the hand on no canvas, a press onto it with '
+      'no hover before it is the eyedropper\'s under every tool whose own '
+      'drag does not read Alt — nothing done, the tool back as the hand '
+      'leaves', (tester) async {
+    // ⛔Spelled here, not asked of the predicate (above).
+    const keepsItsAlt = {CanvasTool.select, CanvasTool.shape, CanvasTool.move};
+    final brush = await pumpShell(tester);
+    final history = tester
+        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+        .session
+        .historyManager;
+    final at = visibleCanvasPoint(tester);
+    for (final tool in CanvasTool.values) {
+      if (keepsItsAlt.contains(tool)) continue;
+      for (final kind in const [
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.touch,
+      ]) {
+        final asked = '${tool.name} · ${kind.name}';
+        await take(tester, brush, tool);
+        final steps = history.undoCount;
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+        await tester.pump();
+        expect(brush.value.tool, tool, reason: '$asked: ⛔premise');
+        final hand = await tester.startGesture(at, kind: kind);
+        expect(
+          brush.value.tool,
+          CanvasTool.eyedropper,
+          reason: '$asked: at the press',
+        );
+        await tester.pump();
+        for (var step = 1; step <= 4; step += 1) {
+          await hand.moveTo(at + Offset(15.0 * step, 6.0 * step));
+          await tester.pump();
+        }
+        await hand.up();
+        await hand.removePointer();
+        await tester.pump();
+        await tester.pump();
+        expect(brush.value.tool, tool, reason: '$asked: the hand gone');
+        expect(history.undoCount, steps, reason: '$asked: nothing done');
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+        await tester.pump();
+      }
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   // ⛔Not under a press: Alt held in the middle of a stroke waits for it
   // (I-110), and another hand pressing onto the canvas then is no hand the
   // eyedropper waits for — the stroke keeps its tool to its lift.

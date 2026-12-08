@@ -170,7 +170,8 @@ final class EditorKeyHolds {
   ///
   /// 🗣️F-299-Q1 (유저 2026-10-06), the answer picked: 「Alt 가 그 도구의 자기
   /// 수정자가 아닌 곳 전부에서 스포이드」 — the selection's subtract and the
-  /// transform's scale keep their Alt. ↩️Asked of the eyedropper alone till
+  /// transform's scale keep their Alt — 🗣️F-672-Q1 (유저 2026-12-09)
+  /// 「지금대로」, asked again. ↩️Asked of the eyedropper alone till
   /// F-603 (2026-11-16) put the pan on Alt under TVPaint's keys: the answer
   /// is Alt's, so it stands for whatever Alt holds.
   /// ⚠️Alt is the one modifier a tool's drag reads that has an answer. No

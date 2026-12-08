@@ -197,6 +197,9 @@ bool canvasToolPaints(CanvasTool tool) =>
 /// ⚠️Which of the two meanings a tool that reads Alt keeps is asked on the
 /// board (F-299-Q1); this is its recommended answer, in force until another
 /// is given.
+/// 🗣️F-672-Q1 (유저 2026-12-09, 「지금대로 (F-299-Q1 유지)」): asked again
+/// when Alt under the select tool took no eyedropper (F-672) — the select,
+/// shape and transform tools keep their Alt.
 bool canvasToolReadsAlt(CanvasTool tool) =>
     tool == CanvasTool.select ||
     tool == CanvasTool.shape ||
