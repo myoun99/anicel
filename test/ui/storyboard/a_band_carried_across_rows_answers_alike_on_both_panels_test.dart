@@ -15,6 +15,7 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_conte_row.dart' show conteRowSeatOf;
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/input/value_control_pointers.dart';
@@ -133,6 +134,19 @@ String _held(EditorSessionManager s, AttachedMode mode) {
 Object? _band(EditorSessionManager s) =>
     s.frameRangeSelection.value ?? s.trackFrameRangeSelection.value;
 
+/// The seats the live band stands on, top first.
+List<int> _bandSeats(EditorSessionManager s) {
+  final seatOf = {
+    for (final MapEntry(key: seat, value: id) in _seats.entries) id: seat,
+  };
+  return [
+    if (s.frameRangeSelection.value case final cut?)
+      for (final id in cut.spanLayerIds) ?seatOf[id.value],
+    if (s.trackFrameRangeSelection.value case final band?)
+      for (final row in band.spanRows) ?conteRowSeatOf(row),
+  ]..sort((a, b) => b.compareTo(a));
+}
+
 /// A mouse drag from [from] to [to] in eight even steps, let go.
 Future<void> _drag(WidgetTester tester, Offset from, Offset to) async {
   final hand = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
@@ -162,6 +176,7 @@ Future<void> _bandAndCarry(
 typedef _Left = ({
   String before,
   String carried,
+  List<int> landed,
   String undone,
   bool bandWent,
   String again,
@@ -206,6 +221,7 @@ Future<_Left> _onPanel(
   final before = _held(s, mode);
   await _bandAndCarry(tester, cell, grab: grab, rowsDown: rowsDown);
   final carried = _held(s, mode);
+  final landed = _bandSeats(s);
   s.undo();
   await tester.pumpAndSettle();
   final undone = _held(s, mode);
@@ -214,6 +230,7 @@ Future<_Left> _onPanel(
   return (
     before: before,
     carried: carried,
+    landed: landed,
     undone: undone,
     bandWent: bandWent,
     again: _held(s, mode),
@@ -251,6 +268,13 @@ void main() {
             reason: '⛔premise: the timeline carries the band',
           );
           expect(panel.carried, timeline.carried, reason: 'the carry');
+          expect(
+            [timeline.landed, panel.landed],
+            [
+              for (final _ in [1, 2]) [1 - rowsDown, -rowsDown, -1 - rowsDown],
+            ],
+            reason: 'the band stands on the rows it went to',
+          );
           expect(
             [timeline.undone, panel.undone],
             [timeline.before, timeline.before],

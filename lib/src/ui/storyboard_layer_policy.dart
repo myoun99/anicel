@@ -19,11 +19,13 @@ import '../models/storyboard_timeline_layout.dart';
 import '../models/timeline_exposure.dart';
 import '../models/timeline_row_address.dart';
 import '../models/timeline_splice.dart' show captureTimelineRun;
+import '../models/project.dart';
 import '../models/track_camera_head.dart' show cameraHeadOf;
 import '../models/track_camera_row.dart';
 import '../models/track_conte_row.dart';
 import '../models/track_id.dart';
 import '../models/track_projection_row.dart';
+import '../models/track_transitions.dart' show cutDrawnFrameCount;
 import '../services/editing/default_cut_helpers.dart' show cameraRowBornName;
 import '../services/editing/default_layer_helpers.dart' show conteRowBornName;
 import 'timeline/property_lane_model.dart' show folderBandOf;
@@ -483,6 +485,19 @@ int minimumCutDurationForStoryboardRows(Iterable<Layer> layers) {
 int minimumCutDurationForCamera(Cut cut, {required int drawnFrameCount}) =>
     cameraDrawnFrameFloor(cut.camera, drawnFrameCount: drawnFrameCount) -
     (drawnFrameCount - cut.duration);
+
+/// A cut's floor read in the frames it is drawn for — the whole of
+/// [minimumCutDurationFor] or its camera's half alone.
+typedef CutFloor = int Function(Cut cut, {required int drawnFrameCount});
+
+/// [floorOf] of [cut] as [project] draws it — the frames its transitions
+/// ask with it ([cutDrawnFrameCount]), its own length where no track holds
+/// it. What a trim, a conte edit's end and a band that changes the cuts'
+/// lengths each stop at.
+int cutFloorIn(Project project, Cut cut, CutFloor floorOf) => floorOf(
+  cut,
+  drawnFrameCount: cutDrawnFrameCount(project, cut.id) ?? cut.duration,
+);
 
 /// The same floor, read off the ROW rather than off the cut.
 ///

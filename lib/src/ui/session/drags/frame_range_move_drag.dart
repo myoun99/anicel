@@ -486,8 +486,7 @@ class FrameRangeMoveDrag {
       live,
       project: roles.project,
       axis: roles.trackAxis(live.trackId),
-      grabRow: grabLayerId,
-      grabFrame: grabFrame,
+      grab: (row: grabLayerId, frame: grabFrame),
     );
     // H75: each cut's of the conte rows trades as the cut's own span does.
     final trades = conteTradeScopes(

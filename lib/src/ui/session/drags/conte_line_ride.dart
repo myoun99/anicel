@@ -2,7 +2,7 @@ import '../../../models/attached_layer_resolve.dart' show isSyncedAttachedLayer;
 import '../../../models/block_row_swap.dart';
 import '../../../models/cel_bank_lanes.dart';
 import '../../../models/cel_rekey.dart' show CelCutCrossing;
-import '../../../models/conte_group.dart' show conteGroupOf, conteRowAtSeat;
+import '../../../models/conte_group.dart' show conteRowAtSeat, conteSeatsOf;
 import '../../../models/conte_line_move.dart';
 import '../../../models/conte_track_lines.dart';
 import '../../../models/cut_id.dart';
@@ -33,6 +33,7 @@ import '../../storyboard_layer_policy.dart'
         ConteRowPiece,
         conteRowGlobalFrameOf,
         conteRowPieces,
+        cutFloorIn,
         minimumCutDurationFor;
 import '../../timeline/timeline_drag_preview.dart';
 import '../session_roles.dart';
@@ -130,14 +131,13 @@ class ConteLineRide {
        _grabFrame = grabFrame;
 
   /// The ride of [live] on its track's [axis], the hand down on the track's
-  /// row [grabRow] at [grabFrame] — null where the band holds no whole
-  /// block of the track's conte rows.
+  /// row and frame [grab] — null where the band holds no whole block of the
+  /// track's conte rows.
   static ConteLineRide? of(
     TrackFrameRangeSelection live, {
     required ProjectAccess project,
     required TrackFrameAxis axis,
-    LayerId? grabRow,
-    int? grabFrame,
+    required ({LayerId? row, int? frame}) grab,
   }) {
     final seats = {...conteSeatsHeldBy(live)};
     if (seats.isEmpty) {
@@ -169,9 +169,12 @@ class ConteLineRide {
       trackId: live.trackId,
       seats: seats,
       grabSeat:
-          (grabRow == null ? null : conteSeatOn(live.trackId, grabRow)) ??
+          switch (grab.row) {
+            final row? => conteSeatOn(live.trackId, row),
+            null => null,
+          } ??
           conteRowSeatOf(live.anchorRow),
-      grabFrame: grabFrame ?? conte?.runStart ?? live.startFrame,
+      grabFrame: grab.frame ?? conte?.runStart ?? live.startFrame,
     );
   }
 
@@ -423,7 +426,8 @@ class ConteLineRide {
   /// the conte, its trade refused — the conte's row alone.
   ({ConteLineStep step, LayerId landedOn, List<LayerId> landedRows})?
   _carriedTogether(int from, int to, LayerId target, int delta) {
-    final seats = _seatsTopFirst();
+    // Top first, as the rail draws them.
+    final seats = conteSeatsOf([for (final entry in _entries) entry.cut]);
     final lines = [for (final seat in seats) ?_lines.rowAt(seat)];
     final held = [
       for (final seat in _seats)
@@ -475,15 +479,6 @@ class ConteLineRide {
     );
   }
 
-  /// Every seat of the track's conte, top first as the rail draws them
-  /// ([conteGroupOf]).
-  List<int> _seatsTopFirst() {
-    final seats = {
-      for (final entry in _entries)
-        for (final (:seat, row: _) in conteGroupOf(entry.cut)) seat,
-    };
-    return [...seats]..sort((a, b) => b.compareTo(a));
-  }
 
   /// The band's frames on [line] — the line of [seat], the one row it
   /// holds — and where the first block it holds there starts.
@@ -714,14 +709,14 @@ class ConteLineRide {
       if (length != null &&
           length < cut.duration &&
           length <
-              minimumCutDurationFor(
+              cutFloorIn(
+                project,
                 cut.copyWith(
                   layers: [
                     for (final layer in cut.layers) landed[layer.id] ?? layer,
                   ],
                 ),
-                drawnFrameCount:
-                    cutDrawnFrameCount(project, cut.id) ?? cut.duration,
+                minimumCutDurationFor,
               )) {
         return false;
       }

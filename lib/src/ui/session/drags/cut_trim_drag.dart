@@ -18,7 +18,6 @@ import '../../../models/timeline_exposure.dart';
 import '../../../models/timeline_coverage.dart' show TimelineBlockEdge;
 import '../../../models/timeline_repeat.dart' show ghostFreeTimeline;
 import '../../../models/track_id.dart';
-import '../../../models/track_transitions.dart' show cutDrawnFrameCount;
 import '../../../models/held_blocks.dart' show HeldBand;
 import '../../../services/editing/cut_deletion_helpers.dart' show CutsLeaving;
 import '../../../services/project_lookup.dart' show celBankLanesOf;
@@ -586,20 +585,13 @@ final class CutLeadTrimDrag extends CutTrimDrag {
   }
 
   /// How far [id] may shrink before it reaches the floor [floorOf] reads.
-  int _roomOf(
-    CutId id,
-    int Function(Cut cut, {required int drawnFrameCount}) floorOf,
-  ) {
+  int _roomOf(CutId id, CutFloor floorOf) {
     final cut = _roles.project.cutById(id);
     if (cut == null) {
       return 0;
     }
     final project = _roles.project.repository.requireProject();
-    final floor = floorOf(
-      cut,
-      drawnFrameCount: cutDrawnFrameCount(project, id) ?? cut.duration,
-    );
-    return math.max(0, cut.duration - floor);
+    return math.max(0, cut.duration - cutFloorIn(project, cut, floorOf));
   }
 
   /// The conte row's division keys for [id], in the CONTE's frames (the
@@ -712,14 +704,10 @@ final class CutTrailTrimDrag extends CutTrimDrag {
     final trimmedCut = _roles.project.cutById(_cutId);
     final minDuration = trimmedCut == null
         ? 1
-        : minimumCutDurationFor(
+        : cutFloorIn(
+            _roles.project.repository.requireProject(),
             trimmedCut,
-            drawnFrameCount:
-                cutDrawnFrameCount(
-                  _roles.project.repository.requireProject(),
-                  _cutId,
-                ) ??
-                trimmedCut.duration,
+            minimumCutDurationFor,
           );
     final beforeDuration = _beforeDurations[_cutId]!;
     final newDuration = math.max(minDuration, beforeDuration + cumulativeDelta);

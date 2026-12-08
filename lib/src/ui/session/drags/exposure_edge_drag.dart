@@ -13,7 +13,6 @@ import '../../../models/storyboard_coverage.dart' show storyboardConteStart;
 import '../../../models/timeline_coverage.dart' show TimelineBlockEdge;
 import '../../../models/timeline_frame_range.dart'
     show TimelineFrameRangeSelection;
-import '../../../models/track_transitions.dart' show cutDrawnFrameCount;
 import '../../../services/project_lookup.dart' show cutIdOfLayer;
 import '../../storyboard_layer_policy.dart';
 import '../../timeline/timeline_drag_preview.dart';
@@ -1038,11 +1037,10 @@ bool commitSpliceKeepingTheCutOnItsRow({
 /// preview, which settles as the write does).
 int _cameraFloorOf(ProjectAccess project, Cut? cut) => cut == null
     ? 1
-    : minimumCutDurationForCamera(
+    : cutFloorIn(
+        project.repository.requireProject(),
         cut,
-        drawnFrameCount:
-            cutDrawnFrameCount(project.repository.requireProject(), cut.id) ??
-            cut.duration,
+        minimumCutDurationForCamera,
       );
 
 /// The synced durations/gaps for the row's end having moved to
