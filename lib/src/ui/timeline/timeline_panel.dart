@@ -140,6 +140,7 @@ class TimelinePanel extends StatefulWidget {
     this.timelineActionToolbar,
     this.pixelsPerFrame = TimelinePanel.defaultPixelsPerFrame,
     this.onPixelsPerFrameChanged,
+    this.pixelsPerFrameListenable,
     this.onZoomFit,
     this.rulerView = FrameRulerView.frames,
     this.sheetPages,
@@ -542,6 +543,11 @@ class TimelinePanel extends StatefulWidget {
   final double pixelsPerFrame;
   final ValueChanged<double>? onPixelsPerFrameChanged;
 
+  /// The zoom as it stands, which [onPixelsPerFrameChanged] writes — what a
+  /// notch and a pinch on the grid step from (`SheetZoom`); none, and they
+  /// zoom nothing.
+  final ValueListenable<double>? pixelsPerFrameListenable;
+
   /// The zoom fit beside the zoom (I-111) — the host's
   /// ([TimelineViewCluster.onZoomFit]).
   final VoidCallback? onZoomFit;
@@ -788,6 +794,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
       sheetPages: widget.sheetPages,
       onRulerViewChanged: widget.onRulerViewChanged,
       onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
+      pixelsPerFrameListenable: widget.pixelsPerFrameListenable,
       onDropMediaAssetOnSeBlock: widget.onDropMediaAssetOnSeBlock,
       onDropMediaAssetOnLayer: widget.onDropMediaAssetOnLayer,
       acceptsMediaAssetOnLayer: widget.acceptsMediaAssetOnLayer,

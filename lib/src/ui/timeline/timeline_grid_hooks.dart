@@ -104,6 +104,7 @@ class TimelineGridHooks {
     this.sheetPages,
     this.onRulerViewChanged,
     this.onPixelsPerFrameChanged,
+    this.pixelsPerFrameListenable,
     this.onDropMediaAssetOnSeBlock,
     this.onDropMediaAssetOnLayer,
     this.acceptsMediaAssetOnLayer,
@@ -344,13 +345,14 @@ class TimelineGridHooks {
   /// no zoom, and fingers only move the grid.
   final ValueChanged<double>? onPixelsPerFrameChanged;
 
-  /// What a pinch on a grid laid out at [pixelsPerFrame] along [frames]
-  /// zooms.
-  SheetZoom? zoomAt(
-    double pixelsPerFrame,
-    TwoAxisScrollController frames,
-  ) => sheetZoom(
-    pixelsPerFrame,
+  /// The panel's zoom as it stands, which [onPixelsPerFrameChanged] writes
+  /// — what a notch and a pinch on the grid step from ([SheetZoom]). Null
+  /// names no zoom, as a null writer does.
+  final ValueListenable<double>? pixelsPerFrameListenable;
+
+  /// What a notch and a pinch on a grid zoom along [frames].
+  SheetZoom? zoomAt(TwoAxisScrollController frames) => sheetZoom(
+    pixelsPerFrameListenable,
     projectFrameRate,
     onPixelsPerFrameChanged,
     frames,

@@ -14,8 +14,9 @@ import 'package:anicel/src/ui/timeline/row_picture.dart' show RowPictures;
 /// with nothing of the app around it: [project] opened in a session, the
 /// rail wired to it as the workspace wires it (`TabRailWiring`) and built
 /// again when its view moves, the conte at the zoom it opens at unless
-/// [pixelsPerFrame] names another — the zooms it writes heard by
-/// [onPixelsPerFrameChanged], when the test asks.
+/// [pixelsPerFrame] names another — kept as the workspace keeps it, which
+/// the zooms it writes move, and heard by [onPixelsPerFrameChanged] when
+/// the test asks.
 ///
 /// 📏heavy-tests-timeline (2026-10-20): opening the app and turning to the
 /// conte was two of a storyboard test's three seconds — 2.1s, against 0.45s
@@ -67,6 +68,13 @@ Future<void> pumpStoryboardHostOn(
 }) async {
   await tester.binding.setSurfaceSize(surface);
   addTearDown(() => tester.binding.setSurfaceSize(null));
+  final zoom = ValueNotifier(pixelsPerFrame);
+  addTearDown(zoom.dispose);
+  void write(double next) {
+    zoom.value = next;
+    onPixelsPerFrameChanged(next);
+  }
+
   await tester.pumpWidget(
     MaterialApp(
       // A tab is built for one session, as the workspace builds every panel
@@ -83,8 +91,9 @@ Future<void> pumpStoryboardHostOn(
           builder: (context, _) => StoryboardTabHost(
             session: session,
             rail: TabRailWiring.of(session, pictures: pictures),
-            pixelsPerFrame: pixelsPerFrame,
-            onPixelsPerFrameChanged: onPixelsPerFrameChanged,
+            pixelsPerFrame: zoom.value,
+            pixelsPerFrameListenable: zoom,
+            onPixelsPerFrameChanged: write,
             rulerView: rulerView,
             onRulerViewChanged: (_) {},
             thumbnails: null,

@@ -1333,7 +1333,6 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
                                                   _horizontalScrollController,
                                                 ],
                                                 zoom: widget.hooks.zoomAt(
-                                                  _metrics.frameCellWidth,
                                                   _horizontalScrollController,
                                                 ),
                                                 child: TimelineScrollViewport(

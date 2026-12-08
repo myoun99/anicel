@@ -128,6 +128,7 @@ void main() {
       onOrientationChanged: (_) {},
       pixelsPerFrame: zoom.value,
       onPixelsPerFrameChanged: (value) => zoom.value = value,
+      pixelsPerFrameListenable: zoom,
     );
   }
 
@@ -143,6 +144,7 @@ void main() {
     railExtent: rail,
     pixelsPerFrame: zoom.value,
     onPixelsPerFrameChanged: (value) => zoom.value = value,
+    pixelsPerFrameListenable: zoom,
     project: Project(
       id: const ProjectId('a-drag-moves-a-sheet'),
       name: 'a drag moves a sheet',
@@ -972,6 +974,28 @@ void main() {
         expect(
           [for (final position in theFloor(tester)) position.pixels],
           everyElement(0),
+        );
+      });
+
+      testWidgets('🚨two notches that land before the sheet is built again '
+          'zoom it two steps — each from the zoom as it stands, as the keys '
+          'step (F-658 measure: a notch was lost in a ~185 ms frame)', (
+        tester,
+      ) async {
+        await pumpSheet(tester);
+        final found = zoom.value;
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+        final pointer = TestPointer(1, PointerDeviceKind.mouse);
+        await tester.sendEventToBinding(pointer.hover(onTheCells(tester)));
+
+        await tester.sendEventToBinding(pointer.scroll(const Offset(0, 120)));
+        await tester.sendEventToBinding(pointer.scroll(const Offset(0, 120)));
+        await tester.pumpAndSettle();
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+
+        expect(
+          zoom.value,
+          keyStep(keyStep(found, zoomIn: false), zoomIn: false),
         );
       });
 

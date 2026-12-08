@@ -113,7 +113,9 @@ class TimelineTabHost extends StatefulWidget {
   /// Zoom scoping (UI-R6 #4): when provided, ONLY the panel subtree
   /// rebuilds per zoom step (the workspace shell and this host's build
   /// stay out of the loop). [pixelsPerFrame] is the fallback for hosts
-  /// without the notifier.
+  /// without the notifier. And it is the zoom as it stands that a notch and
+  /// a pinch on the grid step from (`SheetZoom`, F-658) — none, and they zoom
+  /// nothing.
   final ValueListenable<double>? pixelsPerFrameListenable;
   final ValueChanged<double> onPixelsPerFrameChanged;
 
@@ -926,6 +928,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
             onOrientationChanged: widget.onOrientationChanged,
             pixelsPerFrame: pixelsPerFrame,
             onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
+            pixelsPerFrameListenable: widget.pixelsPerFrameListenable,
             onZoomFit: widget.onZoomFit,
             rulerView: widget.rulerView,
             sheetPages: _sheetPages,

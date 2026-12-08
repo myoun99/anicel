@@ -784,6 +784,7 @@ class StoryboardPanel extends StatefulWidget {
     this.onResizeTrackLanes,
     this.pixelsPerFrame = 8,
     this.onPixelsPerFrameChanged,
+    this.pixelsPerFrameListenable,
     this.rulerView = FrameRulerView.frames,
     this.rulerPages,
     this.onRulerViewChanged,
@@ -1270,6 +1271,11 @@ class StoryboardPanel extends StatefulWidget {
   /// pinch on the sheet writes through too (F-506). Null names no zoom, and
   /// fingers only move the sheet.
   final ValueChanged<double>? onPixelsPerFrameChanged;
+
+  /// The zoom as it stands, which [onPixelsPerFrameChanged] writes — what a
+  /// notch and a pinch on the sheet step from ([SheetZoom]); none, and they
+  /// zoom nothing.
+  final ValueListenable<double>? pixelsPerFrameListenable;
 
   /// How the rulers count (I-81), picked from the grid's top-left corner —
   /// and the cut totals with them: frames (`48`) or seconds+frames (`2+0`)
@@ -2590,7 +2596,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
               child: TwoAxisDrag(
                 axes: [_verticalController, _horizontalController],
                 zoom: sheetZoom(
-                  widget.pixelsPerFrame,
+                  widget.pixelsPerFrameListenable,
                   widget.projectFrameRate,
                   widget.onPixelsPerFrameChanged,
                   _horizontalController,

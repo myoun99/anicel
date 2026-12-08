@@ -1259,7 +1259,6 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
                                         _frameScrollController,
                                       ],
                                       zoom: widget.hooks.zoomAt(
-                                        _metrics.frameCellWidth,
                                         _frameScrollController,
                                       ),
                                       child: _buildLayerHorizontalViewport(

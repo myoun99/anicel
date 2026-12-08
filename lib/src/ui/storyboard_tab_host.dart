@@ -137,7 +137,9 @@ class StoryboardTabHost extends StatefulWidget {
   /// law): where it is handed, a zoom step builds the bar's readout and the
   /// panel again and not this host — [pixelsPerFrame] stands for hosts
   /// without it. 🗣️F-658 (유저 2026-12-08): 「콘티패널 줌 조작할때 …
-  /// 느리고」 — the workspace built the whole tab at every step.
+  /// 느리고」 — the workspace built the whole tab at every step. And it is
+  /// the zoom as it stands that a notch and a pinch on the sheet step from
+  /// (`SheetZoom`) — none, and they zoom nothing.
   final ValueListenable<double>? pixelsPerFrameListenable;
   final ValueChanged<double> onPixelsPerFrameChanged;
 
@@ -888,6 +890,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                         _session.standOnRow(TrackRowAddress(trackId)),
                     pixelsPerFrame: _pixelsPerFrame,
                     onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
+                    pixelsPerFrameListenable: widget.pixelsPerFrameListenable,
                     trackLaneHeight: rail.trackLaneHeight,
                     onResizeTrackLanes: widget.onResizeTrackLanes,
                     rulerView: widget.rulerView,

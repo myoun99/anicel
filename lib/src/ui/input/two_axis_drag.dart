@@ -134,7 +134,7 @@ class TwoAxisDrag extends StatelessWidget {
         return;
       }
       final to = TimelineZoomLimits.stepped(
-        zoom.pixelsPerFrame,
+        zoom.pixelsPerFrame.value,
         zoomIn: down < 0,
         framesPerSecond: zoom.framesPerSecond,
       );
@@ -165,36 +165,44 @@ class SheetScrollPhysics extends ScrollPhysics {
       super.shouldAcceptUserOffset(position);
 }
 
-/// What a pinch on a sheet zooms (F-506): the zoom its frame axis is laid
-/// out at, the rate of the project its steps are counted for, and the
-/// writer every zoom control of its panel writes through — each zoom on a
-/// step inside the range ([TimelineZoomLimits.clamped]), as the readout's.
+/// What a pinch on a sheet zooms (F-506): the zoom as it stands, the rate
+/// of the project its steps are counted for, and the writer every zoom
+/// control of its panel writes through — each zoom on a step inside the
+/// range ([TimelineZoomLimits.clamped]), as the readout's.
+///
+/// 🚨[pixelsPerFrame] IS THE ZOOM AS IT STANDS — the one the zoom keys step
+/// from (`_stepZoom`), written and maybe not built yet — never the one the
+/// sheet was built at. ↩️It was that: two notches that land before the sheet
+/// is built again stepped from the same zoom and wrote the same one, and a
+/// notch was lost — measured on the Surface (F-658, 검증 12-08: four notches
+/// out made three steps while a frame took ~185 ms, and every later zoom
+/// stood a step off). The pinch held its own last write for the same reason.
 ///
 /// [frames] is the axis it stretches, which a step holds still at the point
 /// it was asked at ([TwoAxisScrollController.zoomHold]).
 typedef SheetZoom = ({
-  double pixelsPerFrame,
+  ValueListenable<double> pixelsPerFrame,
   int framesPerSecond,
   ValueChanged<double> onChanged,
   TwoAxisScrollController frames,
 });
 
-/// The [SheetZoom] of a sheet laid out at [pixelsPerFrame] for a project of
-/// [rate] along [frames], written through [onChanged] — none without a
-/// writer.
+/// The [SheetZoom] of a sheet whose zoom stands at [pixelsPerFrame] for a
+/// project of [rate] along [frames], written through [onChanged] — none
+/// without a writer, nor without the zoom as it stands to step from.
 SheetZoom? sheetZoom(
-  double pixelsPerFrame,
+  ValueListenable<double>? pixelsPerFrame,
   ProjectFrameRate rate,
   ValueChanged<double>? onChanged,
   TwoAxisScrollController frames,
-) => switch (onChanged) {
-  final onChanged? => (
+) => switch ((pixelsPerFrame, onChanged)) {
+  (final pixelsPerFrame?, final onChanged?) => (
     pixelsPerFrame: pixelsPerFrame,
     framesPerSecond: rate.countingBase,
     onChanged: onChanged,
     frames: frames,
   ),
-  null => null,
+  _ => null,
 };
 
 /// [zoom]'s step to [to], holding still the frames under the global point
@@ -317,9 +325,6 @@ class _SheetDrag extends PanGestureRecognizer {
   /// last of them landed or lifted, and where their middle stood last.
   ({double zoom, double spread, Offset middle})? _pinch;
 
-  /// The zoom the pinch wrote last — the sheet is built at it a frame on.
-  double? _zoomed;
-
   /// Whether the press landed on the frames — not on a part that slides by
   /// itself ([PanSlide]), the layer area, where fingers pull as one does.
   bool _onTheFrames = true;
@@ -433,7 +438,7 @@ class _SheetDrag extends PanGestureRecognizer {
     final begins = _pinch == null;
     final fingers = _fingers.values;
     _pinch = (
-      zoom: _zoomed ?? zoom?.pixelsPerFrame ?? 0,
+      zoom: zoom?.pixelsPerFrame.value ?? 0,
       spread: _spreadOf(fingers),
       middle: _middleOf(fingers),
     );
@@ -466,7 +471,6 @@ class _SheetDrag extends PanGestureRecognizer {
       grip.zoom * _spreadOf(fingers) / grip.spread,
       framesPerSecond: sheet.framesPerSecond,
     );
-    _zoomed = to;
     _zoomHolding(sheet, to, middle);
   }
 
@@ -521,7 +525,6 @@ class _SheetDrag extends PanGestureRecognizer {
     _stilled = const [];
     _slide = null;
     _pinch = null;
-    _zoomed = null;
   }
 }
 
