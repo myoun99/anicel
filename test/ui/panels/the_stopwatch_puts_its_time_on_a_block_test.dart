@@ -40,6 +40,11 @@ void main() {
       now = const Duration(milliseconds: 5500);
       expect(clock.running, isTrue);
       expect(clock.elapsed, const Duration(milliseconds: 1500));
+
+      clock.startOrStop();
+      now = const Duration(seconds: 9);
+      expect(clock.elapsed, const Duration(milliseconds: 1500),
+          reason: 'a second stop keeps what the first banked');
     });
 
     test('a lap is the time run when it is pressed — none while stopped — '
@@ -240,6 +245,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(tab);
     await tester.pumpAndSettle();
+    expect(
+      tester.getSize(find.byType(StopwatchPanel)).height,
+      greaterThanOrEqualTo(StopwatchPanel.minContentHeight),
+      reason: 'the onion\'s group is shorter than the panel: it stands on its '
+          'floor and scrolls, never squeezed under it',
+    );
 
     session.selectFrameIndex(0);
     session.createDrawingAtCurrentFrame();
