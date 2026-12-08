@@ -66,11 +66,13 @@ void main() {
     ),
   );
 
-  /// The pool's own lane down its right edge — its body's floor's, of the
-  /// height the panel keeps (the-brush-preset-row-runs-over-on-a-portrait-
-  /// phone-Q1 「최소 크기가 있는 방향에만 레인」): the list's lane stands
-  /// beside it, the two the answer's cost said.
-  Rect poolLaneOf(WidgetTester tester) {
+  /// Where the list's lane ends: the pool's edge. The pool holds the
+  /// height of its floor here, so it keeps no lane of its own
+  /// (floor-lanes-show-only-when-the-panel-overflows, 유저 2026-12-08:
+  /// 「필요없는 상황에선 안보이게」). ↩️Its floor's lane stood down its edge
+  /// at every height (the-brush-preset-row-runs-over-on-a-portrait-phone-
+  /// Q1), and the list's lane beside it.
+  double poolEdgeOf(WidgetTester tester) {
     final listsBar = find
         .descendant(
           of: find.byType(ContentScrollbar),
@@ -78,27 +80,22 @@ void main() {
         )
         .evaluate()
         .toSet();
-    final own = find
-        .descendant(
-          of: find.byType(OverflowScrollers),
-          matching: find.byType(AppControllerScrollbar),
-        )
-        .evaluate()
-        .where(
-          (bar) =>
-              !listsBar.contains(bar) &&
-              (bar.widget as AppControllerScrollbar).axis == Axis.vertical,
-        )
-        .single;
-    final lane = tester.getRect(
-      find.byElementPredicate((element) => identical(element, own)),
-    );
     expect(
-      lane.right,
-      tester.getRect(find.byType(MediaPoolPanel)).right,
-      reason: 'the pool\'s own lane at the panel\'s edge',
+      find
+          .descendant(
+            of: find.byType(OverflowScrollers),
+            matching: find.byType(AppControllerScrollbar),
+          )
+          .evaluate()
+          .where(
+            (bar) =>
+                !listsBar.contains(bar) &&
+                (bar.widget as AppControllerScrollbar).axis == Axis.vertical,
+          ),
+      isEmpty,
+      reason: 'the pool holds its floor: no lane of its own',
     );
-    return lane;
+    return tester.getRect(find.byType(MediaPoolPanel)).right;
   }
 
   ScrollPosition acrossOf(WidgetTester tester) => tester
@@ -175,7 +172,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     final lane = laneOf(tester);
-    expect(lane.right, poolLaneOf(tester).left);
+    expect(lane.right, poolEdgeOf(tester), reason: 'no lane of its own');
     expect(lane.width, AppScrollbarLane.thin);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
@@ -229,7 +226,7 @@ void main() {
       reason: 'the premise: the position came back to a nearer end',
     );
     final lane = laneOf(tester);
-    expect(lane.right, moreOrLessEquals(poolLaneOf(tester).left));
+    expect(lane.right, moreOrLessEquals(poolEdgeOf(tester)));
     expect(headColumnsOf(tester).right, moreOrLessEquals(lane.left));
     expect(
       nameLeft(),
