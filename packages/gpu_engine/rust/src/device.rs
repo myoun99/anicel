@@ -2821,8 +2821,10 @@ impl EngineThread {
         if turns.free == 0 && !turns.over {
             // ⚠️The thread that holds the turn may keep it for its next job
             // and wait for one holding it: it gives way as a job ends, and
-            // this one, of nothing, is that next. ⏳Without it (12-09) the
-            // card's stress stood past 60 s where it took 23–46 s.
+            // this one, of nothing, is that next. 🔬Without it (12-09) the
+            // card's stress stood past 60 s where it took 23–46 s, and
+            // `a_body_back_from_its_wait_has_the_turn_a_thread_kept_for_its_next_job`
+            // turns red at its 20 s.
             drop(turns);
             self.hands(Box::new(|| {}));
             turns = book.lock().unwrap_or_else(PoisonError::into_inner);
