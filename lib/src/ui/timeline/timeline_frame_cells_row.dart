@@ -329,33 +329,6 @@ class TimelineFrameCellsRow extends StatelessWidget {
     ValueNotifier<TimelineRowGripState> grips,
     ValueNotifier<int?> hoveredBlock,
   ) {
-    final stack = Stack(
-      // The frame-axis box below sizes this row, so the cell strip (the one
-      // non-positioned child) takes the box outright instead of sizing it.
-      fit: StackFit.expand,
-      children: [
-        _cellsPaintArea(context, grips),
-        ?_blockPictures(hoveredBlock),
-        _shownSpans(_silhouetteSpans),
-        // NO extra section-divider overlay (R3 feedback #6): section
-        // boundaries share the same single hairline as every row boundary;
-        // the rail's gutter bracket carries the section identity.
-        // NO empty-stretch furniture here (R5-②): uncovered timeline cells
-        // are already dark — the gray wash is print-sheet-only.
-        if (_mountsOverlays) _shownSpans(_spanOverlays),
-        ?_rangeGestureLayer(),
-        // Over the range layer, as the edge grips are, so a press on a
-        // marker reaches it; under the chrome, whose grips keep the edges.
-        if (layer.kind.hasBlocks) _shownSpans(_blockMarkers),
-        ?_editChromeLayer(grips),
-        // Grips ride ABOVE the chrome so the edges keep comma-drag priority.
-        if (_mountsSpanGrips) _shownSpans(_spanGrips),
-        ?_assetDropTarget(),
-        // The block warnings over all of it: a hover anywhere on a block
-        // reaches them, a press goes through (F-495).
-        if (_mountsWarnings) _shownSpans(_blockWarnings),
-      ],
-    );
     // A block in thumbnail mode follows the pointer as a cut block does —
     // over the whole row, as the cut row's press layer takes it, and
     // passing every pointer on (F-667).
@@ -363,7 +336,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
       hovered: hoveredBlock,
       blockAt: pictures == null ? null : _blockAt,
       opaque: false,
-      child: stack,
+      child: _strata(context, grips, hoveredBlock),
     );
     // THE row's box (zoom round): it reports the row's content extent, as it
     // always did, but lays its child out at the geometry's window — a
@@ -389,6 +362,40 @@ class TimelineFrameCellsRow extends StatelessWidget {
         ? SizedBox(width: crossAxisExtent, child: body)
         : body;
   }
+
+  /// What the row stacks, bottom to top: its cells, its blocks' pictures,
+  /// its spans, and the layers that take its presses.
+  Stack _strata(
+    BuildContext context,
+    ValueNotifier<TimelineRowGripState> grips,
+    ValueNotifier<int?> hoveredBlock,
+  ) => Stack(
+    // The frame-axis box sizes this row, so the cell strip (the one
+    // non-positioned child) takes the box outright instead of sizing it.
+    fit: StackFit.expand,
+    children: [
+      _cellsPaintArea(context, grips),
+      ?_blockPictures(hoveredBlock),
+      _shownSpans(_silhouetteSpans),
+      // NO extra section-divider overlay (R3 feedback #6): section
+      // boundaries share the same single hairline as every row boundary;
+      // the rail's gutter bracket carries the section identity.
+      // NO empty-stretch furniture here (R5-②): uncovered timeline cells
+      // are already dark — the gray wash is print-sheet-only.
+      if (_mountsOverlays) _shownSpans(_spanOverlays),
+      ?_rangeGestureLayer(),
+      // Over the range layer, as the edge grips are, so a press on a
+      // marker reaches it; under the chrome, whose grips keep the edges.
+      if (layer.kind.hasBlocks) _shownSpans(_blockMarkers),
+      ?_editChromeLayer(grips),
+      // Grips ride ABOVE the chrome so the edges keep comma-drag priority.
+      if (_mountsSpanGrips) _shownSpans(_spanGrips),
+      ?_assetDropTarget(),
+      // The block warnings over all of it: a hover anywhere on a block
+      // reaches them, a press goes through (F-495).
+      if (_mountsWarnings) _shownSpans(_blockWarnings),
+    ],
+  );
 
   String get _axisWord => axis == Axis.vertical ? 'column' : 'row';
 
