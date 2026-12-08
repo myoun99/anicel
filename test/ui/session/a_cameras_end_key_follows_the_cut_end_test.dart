@@ -282,6 +282,24 @@ void main() {
     });
   });
 
+  test('🚨…and a cut whose keys the のりしろ alone has frames for keeps one '
+      'frame of its own, as every cut does', () {
+    final session = open(aKeys: const [0]);
+    session.transitions.updateTransitionInstructions({
+      18: const InstructionEvent(instructionId: 'ol', length: 12),
+    });
+
+    trim(session, a, TimelineBlockEdge.end, -30);
+
+    expect(
+      cutIn(session, a).duration,
+      1,
+      reason: 'drawn for seven, six of them the のりしろ: its one key needs '
+          'one frame, which the のりしろ has, and the cut keeps the one frame '
+          'a cut keeps (minimumCutDurationFor)',
+    );
+  });
+
   test('🚨drawn out from the front, the glued cut in front gives no frame '
       'past its own keys', () {
     final session = open();
