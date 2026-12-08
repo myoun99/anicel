@@ -397,7 +397,10 @@ fn fault_in(ops: &[i32], has_atlas: bool) -> Option<String> {
 /// of its own and copied — here into the caller's bytes, there into the
 /// app's heap, and there again into a buffer with the rim — the copies were
 /// two thirds of a stand-in's cost on a zoom step (F-658, Surface Pro 11,
-/// the user's OP, 12-09: 4.8% of the main isolate of 7.2%).
+/// the user's OP, 12-09: 4.8% of the main isolate of 7.2%). Drawn here,
+/// the same build either way, two runs each of 40 steps: a stand-in 7.2 ·
+/// 7.0% → 2.5 · 2.5% of the main isolate, a step 64.0 · 60.5 → 60.2 ·
+/// 60.3 ms of it.
 pub(crate) fn drawn_on_cpu(
     at: (i32, i32),
     width: u32,
