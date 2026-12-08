@@ -8,9 +8,10 @@
 // writes `<lang>/img/<scene>.png` under GUIDE_OUT (default `build/guide`),
 // as the app looks on a Windows PC, and re-writes the key tables of
 // `<lang>/shortcuts.md` from the app's shortcut list (how, and why, is at the
-// head of guide_shortcut_table.dart). The suite skips them: they write pages
-// and pictures, and check only that a picture holds every screen of the
-// engine's it shows (`_capture`).
+// head of guide_shortcut_table.dart) and the steps of the workflow pages from
+// the app's buttons and words (guide_workflow_steps.dart). The suite skips
+// them: they write pages and pictures, and check only that a picture holds
+// every screen of the engine's it shows (`_capture`).
 //
 // One entry file per language (`ko_test.dart` …), so one language's pages
 // are re-made on their own:
@@ -82,6 +83,7 @@ import '../helpers/project_scratch_folder.dart' show deleteAfterSessionEnds;
 import '../helpers/settle_async.dart';
 import '../ui/timeline/tile_store_idle.dart';
 import 'guide_shortcut_table.dart';
+import 'guide_workflow_steps.dart';
 
 import '../helpers/rail_group_button.dart';
 import '../helpers/a_folder_made_by_hand.dart';
@@ -939,6 +941,31 @@ Future<void> iconShots(WidgetTester tester, List<String> handles) async {
   }
 }
 
+/// The face of each workflow step's button ([workflowSteps]), as
+/// `icon-<handle>.png` — one in a menu with its menu open over the window
+/// ([GuideStep.under]), and shut again after. ⛔A face not on screen is an
+/// error that names its step: the page would point at a button the app has
+/// not.
+Future<void> workflowIconShots(WidgetTester tester) async {
+  for (final step in workflowSteps) {
+    final under = step.under;
+    if (under != null) {
+      await bringIn(tester, byHandle(under));
+      await tester.tap(byHandle(under).first);
+      await settleReal(tester, 4);
+    }
+    if (byHandle(step.icon).evaluate().isEmpty) {
+      throw StateError(
+        "the workflow step ${step.id}'s face ${step.icon} is not on screen",
+      );
+    }
+    await iconShots(tester, [step.icon]);
+    if (under != null) {
+      await closeWindow(tester);
+    }
+  }
+}
+
 /// The panel rail group [railId] holds, as `<name>.png`: alone on its rail
 /// and as tall as what it shows, up to the rail — then the rail as it was.
 ///
@@ -1743,6 +1770,7 @@ void guideShots(AppLanguage language) {
     () {
       writeShortcutTable(outRoot, language);
       writeShortcutKeymap(outRoot);
+      writeWorkflowSteps(outRoot, language);
     },
   );
 
@@ -1838,6 +1866,7 @@ void guideShots(AppLanguage language) {
       );
       await shot(tester, 'timeline', rect: timelineRows(tester), ratio: 2);
       await timelineShots(tester);
+      await workflowIconShots(tester);
       await rowAndMenuShots(tester);
       await settingsShots(tester);
       await effectsShots(tester);
