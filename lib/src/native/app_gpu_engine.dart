@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart'
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../core/made_once.dart';
+import '../core/telling.dart';
 import '../services/persistence/app_support_path.dart';
 import 'gpu_adapter_choice.dart';
 import 'screen_texture.dart';
@@ -572,11 +573,17 @@ final class FrameKernelsToCome implements Exception {
 /// (2026-11-11 06:41), 3.2 s of it on the main PC.
 final appGpuGridKernels =
     AppKernels<({GpuGridBatch batch, GpuGridLay lay})>(
-      (engine) => (batch: GpuGridBatch(engine), lay: GpuGridLay(engine)),
+      (engine) => (
+        batch: GpuGridBatch(engine, lost: AppGpuGridBatch._lost.tell),
+        lay: GpuGridLay(engine),
+      ),
       (engine) async {
         await engine.compilesApartLetGo();
         return (
-          batch: await GpuGridBatch.opening(engine),
+          batch: await GpuGridBatch.opening(
+            engine,
+            lost: AppGpuGridBatch._lost.tell,
+          ),
           lay: await GpuGridLay.opening(engine, bgra: ScreenTexture.bgra),
         );
       },
@@ -595,6 +602,12 @@ abstract final class AppGpuGridBatch {
 
   /// Memory is tight: what it keeps goes, once what it holds is drawn.
   static void letGoKept() => appGpuGridKernels.compiled?.batch.letGoKept();
+
+  /// Told where a flush of its drew nothing: what holds a picture it made
+  /// or drew then ([GpuGridPicture.isLost]) draws it again — the grids'
+  /// tiles, a sound's wave band.
+  static Listenable get picturesLost => _lost;
+  static final _lost = Telling();
 }
 
 /// What lands a stamp on [appGpuEngine]. Warmed for the first fill or paste.

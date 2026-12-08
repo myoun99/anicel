@@ -2572,14 +2572,14 @@ external bool gridCpuDraw(
 );
 
 @Native<
-  Bool Function(
+  Void Function(
     Pointer<Engine>,
     Pointer<Uint32>,
     Size,
     Pointer<Pointer<GridPicture>>,
   )
 >(symbol: 'gpu_engine_grid_pictures_new')
-external bool gridPicturesNew(
+external void gridPicturesNew(
   Pointer<Engine> engine,
   Pointer<Uint32> sizes,
   int count,
@@ -2617,6 +2617,9 @@ external bool gridPictureRead(
     Pointer<Pointer<WavePeaks>>,
     Pointer<Int32>,
     Size,
+    Uint64,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
   )
 >(symbol: 'gpu_engine_grid_flush')
 external bool gridFlush(
@@ -2634,6 +2637,9 @@ external bool gridFlush(
   Pointer<Pointer<WavePeaks>> peaks,
   Pointer<Int32> views,
   int waveCount,
+  int letters,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
 );
 
 @Native<Uint64 Function(Pointer<Grid>, Pointer<Wave>)>(
@@ -2689,7 +2695,7 @@ external void gridLayReady(
 external void gridLayFree(Pointer<GridLay> lay);
 
 @Native<
-  Bool Function(
+  Void Function(
     Pointer<GridLay>,
     Pointer<Engine>,
     Pointer<Texture>,
@@ -2699,7 +2705,7 @@ external void gridLayFree(Pointer<GridLay> lay);
     Size,
   )
 >(symbol: 'gpu_engine_grid_lay')
-external bool gridLay(
+external void gridLay(
   Pointer<GridLay> lay,
   Pointer<Engine> engine,
   Pointer<Texture> target,

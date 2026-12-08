@@ -6,14 +6,84 @@
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unwaited_tests;
 
-use crate::device::{Engine, let_go, let_go_unwaited};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
+
+use crate::device::{Engine, Sent, let_go, let_go_unwaited};
 use crate::fail;
 use crate::kernels::timeline::wave::{WavePeaks, WaveTile, WaveView, Waved};
 use crate::platform::surface_format;
 
 use super::lay::{GridLay, Laid};
 use super::{ATLAS_SIDE, Drawn, GridPicture, GridTile, Put, drawn_on_cpu};
+
+/// A pass as the ABI hands it out — a grid's tiles' ([`GridPass`]) or a
+/// batch's sounds' ([`WaveTile`]) — in the hands of the bodies its batches
+/// hand the engine's thread alone ([`Engine::posted`]), and the bytes it
+/// keeps, told there as they change: what the census reads on its own
+/// thread while such a body is under way ([`gpu_engine_grid_kept_bytes`]).
+///
+/// As a screen and its bytes are (composite/abi.rs, `ScreenAndBytes`) —
+/// ⛔not one with it till a third: that one counts toward the crate's kept
+/// bytes too, and the pictures' pool weighs it.
+pub(crate) struct Held<T> {
+    pass: Mutex<T>,
+    bytes: AtomicU64,
+}
+
+/// What a pass keeps between its batches, in bytes ([`Held`]).
+pub(crate) trait KeepsBytes {
+    fn kept_bytes(&self) -> u64;
+}
+
+impl<T: KeepsBytes> Held<T> {
+    pub(crate) fn new(pass: T) -> Self {
+        let bytes = AtomicU64::new(pass.kept_bytes());
+        Self { pass: Mutex::new(pass), bytes }
+    }
+
+    /// What `work` makes of the pass, in its hands — and the bytes it keeps
+    /// told after.
+    pub(crate) fn with<R>(&self, work: impl FnOnce(&mut T) -> R) -> R {
+        let mut pass = self.pass.lock().unwrap_or_else(PoisonError::into_inner);
+        let worked = work(&mut pass);
+        self.bytes.store(pass.kept_bytes(), Ordering::Relaxed);
+        worked
+    }
+
+    /// The bytes it keeps, as last told.
+    pub(crate) fn bytes(&self) -> u64 {
+        self.bytes.load(Ordering::Relaxed)
+    }
+}
+
+impl KeepsBytes for GridTile {
+    fn kept_bytes(&self) -> u64 {
+        GridTile::kept_bytes(self)
+    }
+}
+
+impl KeepsBytes for WaveTile {
+    fn kept_bytes(&self) -> u64 {
+        WaveTile::kept_bytes(self)
+    }
+}
+
+/// A grid's tile pass as the ABI hands it out ([`Held`]), and the longest
+/// side of a picture its device makes — read as it was made, so that what
+/// asks it needs no hand on the pass a body may hold.
+pub(crate) struct GridPass {
+    tiles: Held<GridTile>,
+    most_side: u32,
+    /// The latest count of its caller's atlas started over under which a
+    /// batch failed: every batch under it or before fails, nothing drawn,
+    /// its letters standing on one that failed ([`gpu_engine_grid_flush`]'s
+    /// 🚨). Its caller counts from 1, so 0 is none.
+    failed_under: AtomicU64,
+}
 
 /// The tile pass, compiled here for the pictures it draws
 /// (`gpu_engine_grid_pictures_new`) on the calling thread
@@ -23,11 +93,13 @@ use super::{ATLAS_SIDE, Drawn, GridPicture, GridTile, Put, drawn_on_cpu};
 /// # Safety
 /// `engine` is live; the pass is freed before it.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_grid_new(engine: *const Engine) -> *mut GridTile {
+pub unsafe extern "C" fn gpu_engine_grid_new(engine: *const Engine) -> *mut GridPass {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
     engine.on_thread(|| {
-        engine.hands(GridTile::for_pictures(engine))
+        let tiles = GridTile::for_pictures(engine);
+        let most_side = tiles.most_side();
+        engine.hands(GridPass { tiles: Held::new(tiles), most_side, failed_under: AtomicU64::new(0) })
     })
 }
 
@@ -45,9 +117,9 @@ pub extern "C" fn gpu_engine_grid_atlas_side() -> u32 {
 /// # Safety
 /// `grid` is live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_grid_most_side(grid: *const GridTile) -> u32 {
+pub unsafe extern "C" fn gpu_engine_grid_most_side(grid: *const GridPass) -> u32 {
     // SAFETY: see the function's contract.
-    unsafe { &*grid }.most_side()
+    unsafe { &*grid }.most_side
 }
 
 /// `count` words of `ops` drawn on the CPU, on the calling thread with no
@@ -94,7 +166,7 @@ pub unsafe extern "C" fn gpu_engine_grid_cpu_draw(
 /// # Safety
 /// `grid` came from `gpu_engine_grid_new`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_grid_free(grid: *mut GridTile) {
+pub unsafe extern "C" fn gpu_engine_grid_free(grid: *mut GridPass) {
     // SAFETY: see the function's contract.
     unsafe { let_go(grid) };
 }
@@ -131,7 +203,7 @@ pub unsafe extern "C" fn gpu_engine_grid_picture_read(
     // SAFETY: see the function's contract.
     let (engine, picture) = unsafe { (&*engine, &*picture) };
     engine.on_thread(|| {
-        let Some(read) = engine.read_texture(&picture.texture) else {
+        let Some(read) = picture.texture().and_then(|texture| engine.read_texture(texture)) else {
             return false;
         };
         let count = read.len().min(capacity);
@@ -141,10 +213,20 @@ pub unsafe extern "C" fn gpu_engine_grid_picture_read(
     })
 }
 
-/// Makes `count` clear pictures, the i-th `sizes[2i]` × `sizes[2i + 1]`
-/// pixels, into `made` — on one trip to the engine's thread for all of
-/// them. False, with none made, where a side is none or past what the
-/// device makes; see the last error.
+/// Hands out `count` clear pictures, the i-th `sizes[2i]` × `sizes[2i + 1]`
+/// pixels, into `made` at once, and makes them on the engine's thread, its
+/// caller waiting for none of it ([`Engine::posted`]): every body handed
+/// there after reads them made — or why not, a side of none or past what
+/// the device makes, which it tells as its own failure
+/// ([`GridPicture::texture`]).
+///
+/// 🚨WAITS FOR NO TURN (card a-grid-screen-present-blocks-the-ui-thread —
+/// stage 2 of the-ui-thread-never-enters-the-driver): 🔬2026-12-08, the
+/// Surface Pro 11, the user's OP file, a zoom step in the conte panel —
+/// this trip, asked in a grid screen's present on the UI's thread, waited
+/// 168–214 ms behind a frame's compose the frame picture store had handed
+/// the engine's thread, and the UI's thread with it. ↩️Made on a trip its
+/// caller waited for, false with none made for a side refused, till then.
 ///
 /// ↩️One picture a trip (`gpu_engine_grid_picture_new`): 🔬0.41 ms of a
 /// cold tile's 3.3 on the main PC (measure-cold-tiles, 11-15).
@@ -158,29 +240,33 @@ pub unsafe extern "C" fn gpu_engine_grid_pictures_new(
     sizes: *const u32,
     count: usize,
     made: *mut *mut GridPicture,
-) -> bool {
+) {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
-    engine.on_thread(|| {
-        if count == 0 {
-            return true;
-        }
-        // SAFETY: see the function's contract.
-        let sizes = unsafe { std::slice::from_raw_parts(sizes, 2 * count) };
-        let Some(pictures) = sizes
-            .chunks_exact(2)
-            .map(|side| GridPicture::new(engine, side[0], side[1]))
-            .collect::<Option<Vec<_>>>()
-        else {
-            return false;
-        };
-        // SAFETY: see the function's contract.
-        let made = unsafe { std::slice::from_raw_parts_mut(made, count) };
-        for (slot, picture) in made.iter_mut().zip(pictures) {
+    if count == 0 {
+        return;
+    }
+    // SAFETY: see the function's contract.
+    let (sizes, made) =
+        unsafe { (std::slice::from_raw_parts(sizes, 2 * count), std::slice::from_raw_parts_mut(made, count)) };
+    let makings: Vec<_> = sizes
+        .chunks_exact(2)
+        .zip(made)
+        .map(|(side, slot)| {
+            let picture = GridPicture::unmade(side[0], side[1]);
+            let making = picture.made();
             *slot = engine.hands(picture);
+            making
+        })
+        .collect();
+    let handed = Sent((engine.clone(), makings));
+    engine.posted(move || {
+        let (engine, makings) = handed.taken();
+        for making in makings {
+            making.make(&engine);
         }
-        true
-    })
+        Some(())
+    });
 }
 
 /// A sound's view as `gpu_engine_grid_flush` hands it — eleven words, in
@@ -206,11 +292,30 @@ fn view_of(words: &[i32]) -> WaveView {
 /// their pictures over clear, the i-th `ops[ends[i - 1] .. ends[i]]`
 /// (from 0) into `tiles[i]`, then lays `wave_count` sounds, the i-th
 /// `peaks[i]` over what `waved[i]` holds as `views[11i .. 11i + 11]` shows
-/// it ([`view_of`]): one trip to the engine's thread and one submit, not
-/// waited for — what reads a picture after comes after it on the same
-/// queue ([`GridTile::encode`], [`WaveTile::encode`]). False, with nothing
-/// drawn, for letters, a stream or a view the passes refuse, and on
-/// failure; see the last error. The letters are put then all the same.
+/// it ([`view_of`]): one body handed the engine's thread, its caller
+/// waiting for none of it ([`Engine::posted`]), and one submit — what
+/// reads a picture after comes after it on the same queue
+/// ([`GridTile::encode`], [`WaveTile::encode`]). What it is handed is
+/// copied as it is called. `told` is called from that thread once it has
+/// run, with `number` and whether it drew; one that did not is told by the
+/// caller's next done too — nothing drawn, for letters, a stream, a view
+/// or a picture the passes refuse, and on failure (`Pool::lands_unwaited`,
+/// the law it keeps). False, nothing handed over and `told` not called,
+/// for streams that end before they begin; see the last error.
+///
+/// 🚨WAITS FOR NO TURN (card a-grid-screen-present-blocks-the-ui-thread,
+/// `gpu_engine_grid_pictures_new` has the measure); ↩️a trip its caller
+/// waited for, false for a refusal, till 2026-12-08.
+///
+/// 🚨A BATCH'S LETTERS STAND ON THE BATCHES BEFORE IT: the caller places
+/// a word once and every stream after reads it where it was put. So once
+/// a batch fails, every batch handed after it under the same `letters`
+/// (its caller's count of its atlas started over) fails too, nothing
+/// drawn — its words may be ones that batch was to put — till its caller,
+/// told, starts its atlas over and puts its words again
+/// ([`GridPass::failed_under`]). ⛔A batch drawn over letters never put
+/// would be pictures baked wrong and kept, where nothing tells it (the
+/// warning on `Engine::posted`; 브러시/렌더링 2026-12-08 19:02 ⓒ).
 ///
 /// ⚠️Over clear, always: a tile lays over its view's sheet (the store's
 /// contract, timeline_grid_tile_store.dart), so the pass's background word
@@ -225,15 +330,16 @@ fn view_of(words: &[i32]) -> WaveView {
 /// cells-on-a-canvas-beside-its-tiles-Q2, 유저 2026-11-15 「(라)」).
 ///
 /// # Safety
-/// Every pointer is live, made on `engine`; `puts` holds `4 × put_count`
-/// words and `put_bytes` their bytes, `tiles` and `ends` `tile_count`
-/// each and `ops` the last end's words, `waved` and `peaks` `wave_count`
-/// each and `views` `11 × wave_count` words.
+/// Every pointer is live, made on `engine`, and let go of after this;
+/// `puts` holds `4 × put_count` words and `put_bytes` their bytes, `tiles`
+/// and `ends` `tile_count` each and `ops` the last end's words, `waved`
+/// and `peaks` `wave_count` each and `views` `11 × wave_count` words;
+/// `told` is one any thread may call.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn gpu_engine_grid_flush(
-    grid: *mut GridTile,
-    wave: *mut WaveTile,
+    grid: *const GridPass,
+    wave: *const Held<WaveTile>,
     engine: *const Engine,
     puts: *const u32,
     put_count: usize,
@@ -246,85 +352,156 @@ pub unsafe extern "C" fn gpu_engine_grid_flush(
     peaks: *const *const WavePeaks,
     views: *const i32,
     wave_count: usize,
+    letters: u64,
+    told: extern "C" fn(u64, bool),
+    number: u64,
 ) -> bool {
     // SAFETY: see the function's contract.
-    let (grid, wave, engine) = unsafe { (&mut *grid, &mut *wave, &*engine) };
-    engine.on_thread(|| {
-        // A slice of none: its pointer may be null, which no slice may be.
-        fn held<'a, T>(from: *const T, count: usize) -> &'a [T] {
-            match count {
-                0 => &[],
-                // SAFETY: the caller's contract holds `count` there.
-                count => unsafe { std::slice::from_raw_parts(from, count) },
-            }
+    let engine = unsafe { &*engine };
+    // A copy of `count` of what `from` holds: none, where its pointer may
+    // be null, which no slice's may be.
+    fn copied<T: Copy>(from: *const T, count: usize) -> Vec<T> {
+        match count {
+            0 => Vec::new(),
+            // SAFETY: the caller's contract holds `count` there.
+            count => unsafe { std::slice::from_raw_parts(from, count) }.to_vec(),
         }
-        let boxes = held(puts, 4 * put_count);
-        let lengths: Vec<usize> = boxes.chunks_exact(4).map(|at| at[2] as usize * at[3] as usize).collect();
-        let bytes = held(put_bytes, lengths.iter().sum());
+    }
+    let ends = copied(ends, tile_count);
+    if ends.windows(2).any(|pair| pair[0] > pair[1]) {
+        return fail::<()>("a batch's streams end before they begin").is_some();
+    }
+    let boxes = copied(puts, 4 * put_count);
+    let length = boxes.chunks_exact(4).map(|at| at[2] as usize * at[3] as usize).sum();
+    let batch = Batch {
+        letters,
+        bytes: copied(put_bytes, length),
+        boxes,
+        ops: copied(ops, ends.last().map_or(0, |&end| end as usize)),
+        ends,
+        tiles: copied(tiles, tile_count),
+        waved: copied(waved, wave_count),
+        peaks: copied(peaks, wave_count),
+        views: copied(views, 11 * wave_count),
+    };
+    let handed = Sent((grid, wave, engine.clone(), batch));
+    engine.posted(move || {
+        let (grid, wave, engine, batch) = handed.taken();
+        // SAFETY: live till let go of, behind this (the function's
+        // contract).
+        let (grid, wave) = unsafe { (&*grid, &*wave) };
+        let drew = grid.flushed(wave, &engine, &batch);
+        told(number, drew.is_some());
+        drew
+    });
+    true
+}
+
+/// What a batch hands its body, copied as it is called
+/// ([`gpu_engine_grid_flush`]).
+struct Batch {
+    /// Its caller's count of its atlas started over, under which it placed
+    /// the words its streams read.
+    letters: u64,
+    boxes: Vec<u32>,
+    bytes: Vec<u8>,
+    ends: Vec<u32>,
+    ops: Vec<i32>,
+    tiles: Vec<*const GridPicture>,
+    waved: Vec<*const GridPicture>,
+    peaks: Vec<*const WavePeaks>,
+    views: Vec<i32>,
+}
+
+impl GridPass {
+    /// [`gpu_engine_grid_flush`]'s body, on the engine's thread: `batch`
+    /// put, drawn and laid, its sounds' over `wave` — None, with the last
+    /// error, where any of it was refused or a batch before it failed
+    /// under its letters, nothing drawn then ([`Self::failed_under`]).
+    fn flushed(&self, wave: &Held<WaveTile>, engine: &Engine, batch: &Batch) -> Option<()> {
+        let drew = self.drawn(wave, engine, batch);
+        if drew.is_none() {
+            self.failed_under.fetch_max(batch.letters, Ordering::Relaxed);
+        }
+        drew
+    }
+
+    fn drawn(&self, wave: &Held<WaveTile>, engine: &Engine, batch: &Batch) -> Option<()> {
+        let failed = self.failed_under.load(Ordering::Relaxed);
+        if batch.letters <= failed {
+            return fail(format!(
+                "a batch under letters {} stood on one that failed under {failed}",
+                batch.letters
+            ));
+        }
+        let lengths = batch.boxes.chunks_exact(4).map(|at| at[2] as usize * at[3] as usize);
         let mut from = 0;
-        let letters: Vec<Put> = boxes
+        let letters: Vec<Put> = batch
+            .boxes
             .chunks_exact(4)
-            .zip(&lengths)
-            .map(|(at, &length)| {
+            .zip(lengths)
+            .map(|(at, length)| {
                 from += length;
                 Put {
                     at: [at[0], at[1], at[2], at[3]],
-                    bytes: &bytes[from - length..from],
+                    bytes: &batch.bytes[from - length..from],
                 }
             })
             .collect();
-        let ends = held(ends, tile_count);
-        if ends.windows(2).any(|pair| pair[0] > pair[1]) {
-            return fail("a batch's streams end before they begin");
-        }
-        let ops = held(ops, ends.last().map_or(0, |&end| end as usize));
-        let tiles = held(tiles, tile_count);
-        let drawn: Vec<Drawn> = tiles
+        let mut from = 0;
+        let drawn: Vec<Drawn> = batch
+            .tiles
             .iter()
-            .zip(ends)
-            .scan(0, |from, (&tile, &end)| {
-                let stream = &ops[*from..end as usize];
-                *from = end as usize;
+            .zip(&batch.ends)
+            .map(|(&tile, &end)| {
+                let stream = &batch.ops[from..end as usize];
+                from = end as usize;
                 // SAFETY: each picture is live (the function's contract).
-                let tile = unsafe { &(*tile).texture };
+                let tile = unsafe { &*tile }.texture()?;
                 Some(Drawn { tile, background: 0, ops: stream })
             })
-            .collect();
-        let sounds = held(peaks, wave_count);
-        let waves: Vec<Waved> = held(waved, wave_count)
+            .collect::<Option<_>>()?;
+        let waves: Vec<Waved> = batch
+            .waved
             .iter()
-            .zip(sounds)
-            .zip(held(views, 11 * wave_count).chunks_exact(11))
-            .map(|((&tile, &peaks), view)| Waved {
-                // SAFETY: each picture and sound is live (the contract).
-                tile: unsafe { &(*tile).texture },
-                peaks: unsafe { &*peaks },
-                view: view_of(view),
+            .zip(&batch.peaks)
+            .zip(batch.views.chunks_exact(11))
+            .map(|((&tile, &peaks), view)| {
+                Some(Waved {
+                    // SAFETY: each picture and sound is live (the contract).
+                    tile: unsafe { &*tile }.texture()?,
+                    peaks: unsafe { &*peaks },
+                    view: view_of(view),
+                })
             })
-            .collect();
-        grid.put_letters(engine, &letters)?;
-        let mut encoder = engine
-            .device()
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        grid.encode(engine, &mut encoder, &drawn)?;
-        wave.encode(engine, &mut encoder, &waves)?;
-        engine.queue.submit([encoder.finish()]);
-        Some(())
-    })
-    .is_some()
+            .collect::<Option<_>>()?;
+        self.tiles.with(|grid| {
+            wave.with(|wave| {
+                grid.put_letters(engine, &letters)?;
+                let mut encoder = engine
+                    .device()
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+                grid.encode(engine, &mut encoder, &drawn)?;
+                wave.encode(engine, &mut encoder, &waves)?;
+                engine.queue.submit([encoder.finish()]);
+                Some(())
+            })
+        })
+    }
 }
 
 /// The bytes `grid` and `wave` keep between their batches — the atlas,
-/// the planes, the unders — for the memory census: their own counts, no
-/// device asked.
+/// the planes, the unders — for the memory census: as the last body that
+/// held each told them ([`Held`]), no device asked and no hand on a pass
+/// a body may hold.
 ///
 /// # Safety
-/// `grid` and `wave` are live, and no batch of theirs is under way.
+/// `grid` and `wave` are live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_grid_kept_bytes(grid: *const GridTile, wave: *const WaveTile) -> u64 {
+pub unsafe extern "C" fn gpu_engine_grid_kept_bytes(grid: *const GridPass, wave: *const Held<WaveTile>) -> u64 {
     // SAFETY: see the function's contract.
     let (grid, wave) = unsafe { (&*grid, &*wave) };
-    grid.kept_bytes() + wave.kept_bytes()
+    grid.tiles.bytes() + wave.bytes()
 }
 
 /// Lets go of what `grid` and `wave` keep between their batches — the OS
@@ -334,12 +511,16 @@ pub unsafe extern "C" fn gpu_engine_grid_kept_bytes(grid: *const GridTile, wave:
 /// # Safety
 /// Every pointer is live, made on `engine`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_grid_let_go_kept(grid: *mut GridTile, wave: *mut WaveTile, engine: *const Engine) {
+pub unsafe extern "C" fn gpu_engine_grid_let_go_kept(
+    grid: *const GridPass,
+    wave: *const Held<WaveTile>,
+    engine: *const Engine,
+) {
     // SAFETY: see the function's contract.
-    let (grid, wave, engine) = unsafe { (&mut *grid, &mut *wave, &*engine) };
+    let (grid, wave, engine) = unsafe { (&*grid, &*wave, &*engine) };
     engine.on_thread(|| {
-        grid.let_go_kept();
-        wave.let_go_kept();
+        grid.tiles.with(GridTile::let_go_kept);
+        wave.with(WaveTile::let_go_kept);
     });
 }
 
@@ -384,13 +565,26 @@ pub unsafe extern "C" fn gpu_engine_grid_lay_free(lay: *mut GridLay) {
 /// The pixels `rect` of `target` — [left, top, right, bottom) — clear, and
 /// the `count` tiles `pictures` laid over them, the i-th from `boxes[8i ..
 /// 8i + 4]` of its own pixels onto `boxes[8i + 4 .. 8i + 8]` of the
-/// screen's, each [left, top, right, bottom) ([`GridLay::lay`]); waits for
-/// the GPU. `target` is what the view shows: a surface's texture
-/// (`gpu_engine_surface_texture`). False on failure; see the last error.
+/// screen's, each [left, top, right, bottom) ([`GridLay::lay`]): a body
+/// handed the engine's thread, its caller waiting for none of it
+/// ([`Engine::posted`]) — what it is handed copied as it is called. Its
+/// failure — a rect past the target, a tile laid from past its picture or
+/// onto no box, a picture not made — is the caller's next done's, the done
+/// its screen puts its frame up by (`ScreenTexture.present`). `target` is
+/// what the view shows: a surface's texture (`gpu_engine_surface_texture`).
+///
+/// 🚨WAITS FOR NO TURN (card a-grid-screen-present-blocks-the-ui-thread,
+/// `gpu_engine_grid_pictures_new` has the measure — 🔬this trip's own body
+/// held a present 35 ms, and 46 behind six pool puts): a frame whose body
+/// stands behind another's goes up late, and its rows draw what it does
+/// not show meanwhile, as one the GPU did not finish within the screen's
+/// bound does (a-block-edge-hover-jumps-its-pictures-near-the-cursor-Q3).
+/// ↩️A trip its caller waited for, false on failure, till 2026-12-08.
 ///
 /// # Safety
-/// Every pointer is live, made on `engine`; `rect` holds four words,
-/// `pictures` `count` tiles and `boxes` `8 × count` doubles.
+/// Every pointer is live, made on `engine`, and let go of after this;
+/// `rect` holds four words, `pictures` `count` tiles and `boxes` `8 ×
+/// count` doubles.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_grid_lay(
     lay: *mut GridLay,
@@ -400,18 +594,25 @@ pub unsafe extern "C" fn gpu_engine_grid_lay(
     pictures: *const *const GridPicture,
     boxes: *const f64,
     count: usize,
-) -> bool {
+) {
     // SAFETY: see the function's contract.
-    let (lay, engine, target) = unsafe { (&mut *lay, &*engine, &*target) };
-    engine.on_thread(|| {
+    let (engine, rect) = unsafe { (&*engine, *rect.cast::<[u32; 4]>()) };
+    let (pictures, boxes) = match count {
+        0 => (Vec::new(), Vec::new()),
         // SAFETY: see the function's contract.
-        let (rect, pictures, boxes) = unsafe {
+        count => unsafe {
             (
-                *rect.cast::<[u32; 4]>(),
-                std::slice::from_raw_parts(pictures, count),
-                std::slice::from_raw_parts(boxes, 8 * count),
+                std::slice::from_raw_parts(pictures, count).to_vec(),
+                std::slice::from_raw_parts(boxes, 8 * count).to_vec(),
             )
-        };
+        },
+    };
+    let handed = Sent((lay, engine.clone(), target, pictures, boxes));
+    engine.posted(move || {
+        let (lay, engine, target, pictures, boxes) = handed.taken();
+        // SAFETY: live till let go of, behind this (the function's
+        // contract).
+        let (lay, target) = unsafe { (&mut *lay, &*target) };
         let laid: Vec<Laid> = pictures
             .iter()
             .zip(boxes.chunks_exact(8))
@@ -422,6 +623,6 @@ pub unsafe extern "C" fn gpu_engine_grid_lay(
                 onto: [edges[4], edges[5], edges[6], edges[7]],
             })
             .collect();
-        lay.lay(engine, target, rect, &laid).is_some()
-    })
+        lay.lay(&engine, target, rect, &laid)
+    });
 }

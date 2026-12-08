@@ -1323,6 +1323,51 @@ void main() {
     expect(letGoOf.debugHolds, 0, reason: 'freed once no row lays it');
   });
 
+  // 🚨A flush waits for no turn of the engine's thread, and one that draws
+  // nothing is told after its rows laid what it was to draw (card
+  // a-grid-screen-present-blocks-the-ui-thread; 브러시/렌더링 2026-12-08
+  // 19:02 ⓒ): a row that laid one of its pictures paints again, to lay
+  // what is baked anew — and no other row does.
+  testWidgets('a row that laid a picture its flush drew nothing of paints '
+      'again, and no other row does', (tester) async {
+    aSmallView(tester);
+    final batch = appGpuGridKernels.kept.batch;
+    final lost = TimelineGridTilePicture(batch.picture(120, 20)!);
+    final refused = batch.picture(1, 1)!;
+    batch
+      ..draw(
+        lost.picture,
+        (TimelineGridTileOpWriter()..fillRect(
+              0,
+              0,
+              120,
+              20,
+              timelineGridPackRgba(const Color(0xFFFF0000)),
+            ))
+            .build(),
+      )
+      ..draw(refused, Int32List.fromList([99]));
+    final row = _Row(() => lost, changed: ValueNotifier(0));
+    final other = _Row(() => tile, changed: ValueNotifier(0));
+    await tester.pumpWidget(aGrid(row, second: other));
+    await tester.pump();
+    expect(row.laidLast, isTrue, reason: '⛔premise: it laid the lost one');
+    final (rowPaints, otherPaints) = (row.paints, other.paints);
+
+    expect(await settleAsync(tester, () => lost.picture.isLost), isTrue);
+    await tester.pump();
+
+    expect(row.paints, greaterThan(rowPaints), reason: 'it laid one');
+    expect(other.paints, otherPaints, reason: 'it laid none');
+    await tester.runAsync(
+      () => expectLater(appGpuEngine.done(), throwsA(isA<GpuRefused>())),
+    );
+    row.layFrom(null);
+    await tester.pump();
+    lost.letGo();
+    refused.free();
+  });
+
   testWidgets('a row that lays nothing leaves nothing shown', (tester) async {
     aSmallView(tester);
     final row = _Row(() => tile);

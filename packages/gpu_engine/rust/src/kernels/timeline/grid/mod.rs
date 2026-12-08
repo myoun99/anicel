@@ -21,6 +21,8 @@ pub(crate) mod lay;
 mod tests;
 
 
+use std::sync::{Arc, OnceLock};
+
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
@@ -79,8 +81,20 @@ pub(crate) const MOST_GRIP_SIDE_Q9: i32 = 1 << 22;
 /// straight (grid.wgsl says why), for the view's screen to lay
 /// ([`lay::GridLay`]; grid-on-the-engine ⓑ, 관제 2026-11-08 16:42) — never
 /// read back for the app to raise again (관제 11-05 14:02).
+///
+/// 🚨ITS TEXTURE IS LAID IN A SLOT BY A BODY ON THE ENGINE'S THREAD (card
+/// a-grid-screen-present-blocks-the-ui-thread, 브러시/렌더링 2026-12-08
+/// 19:02 ⓑ): the trip that asks for it hands it out at once, its caller
+/// waiting for no turn of that thread (`gpu_engine_grid_pictures_new`),
+/// and every body that reads it is handed there after — so it finds it
+/// made, or why not, and tells that as its own failure ([`Self::texture`]).
+/// The shape of a stamp's picture a lift or a warp hands out unlaid
+/// (`dab::abi`'s `PictureSlot`) — ⛔not one with it till a third holds a
+/// slot so.
 pub(crate) struct GridPicture {
-    pub(crate) texture: wgpu::Texture,
+    width: u32,
+    height: u32,
+    texture: Arc<OnceLock<Result<wgpu::Texture, String>>>,
 }
 
 impl GridPicture {
@@ -88,31 +102,77 @@ impl GridPicture {
     /// compiled for before a tile is drawn ([`GridTile::for_pictures`]).
     pub(crate) const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
-    /// A clear picture `width` × `height` pixels — None, with the last
-    /// error, for a side of none or past what the device makes.
+    /// A clear picture `width` × `height` pixels, made where the caller is
+    /// — None, with the last error, for a side of none or past what the
+    /// device makes.
+    #[cfg(test)]
     pub(crate) fn new(engine: &Engine, width: u32, height: u32) -> Option<Self> {
-        let most = engine.device().limits().max_texture_dimension_2d;
-        if width == 0 || height == 0 || width > most || height > most {
-            return fail(format!("a grid tile {width} × {height}: a side is 1 to {most} pixels"));
+        let picture = Self::unmade(width, height);
+        picture.made().make(engine);
+        picture.texture().map(drop)?;
+        Some(picture)
+    }
+
+    /// A picture `width` × `height` pixels whose texture is not made yet:
+    /// what makes it, handed the engine's thread next ([`Self::made`]),
+    /// lays it in the slot beside it.
+    pub(crate) fn unmade(width: u32, height: u32) -> Self {
+        Self { width, height, texture: Arc::default() }
+    }
+
+    /// What makes its texture into its slot, to be run on the engine's
+    /// thread: clear, or why not — a side of none or past what the device
+    /// makes.
+    pub(crate) fn made(&self) -> GridPictureMaking {
+        GridPictureMaking { size: (self.width, self.height), slot: self.texture.clone() }
+    }
+
+    /// Its texture — None, with the last error, where it was not made.
+    pub(crate) fn texture(&self) -> Option<&wgpu::Texture> {
+        match self.texture.get() {
+            Some(Ok(texture)) => Some(texture),
+            Some(Err(why)) => fail(why.clone()),
+            None => {
+                debug_assert!(false, "a grid tile read before the body that makes it ran");
+                fail("a grid tile was read before the body that makes it ran: the engine's order broke")
+            }
         }
-        let texture = engine.device().create_texture(&wgpu::TextureDescriptor {
-            label: Some("grid tile"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: Self::FORMAT,
-            // Drawn by the pass, laid by the screen, read for a fingerprint.
-            usage: wgpu::TextureUsages::STORAGE_BINDING
-                | wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-        Some(Self { texture })
+    }
+}
+
+/// A grid tile's texture to be made into its slot ([`GridPicture::made`]).
+pub(crate) struct GridPictureMaking {
+    size: (u32, u32),
+    slot: Arc<OnceLock<Result<wgpu::Texture, String>>>,
+}
+
+impl GridPictureMaking {
+    /// Makes it on `engine`, where the caller is: the engine's thread.
+    pub(crate) fn make(self, engine: &Engine) {
+        let (width, height) = self.size;
+        let most = engine.device().limits().max_texture_dimension_2d;
+        let made = if width == 0 || height == 0 || width > most || height > most {
+            Err(format!("a grid tile {width} × {height}: a side is 1 to {most} pixels"))
+        } else {
+            Ok(engine.device().create_texture(&wgpu::TextureDescriptor {
+                label: Some("grid tile"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: GridPicture::FORMAT,
+                // Drawn by the pass, laid by the screen, read for a fingerprint.
+                usage: wgpu::TextureUsages::STORAGE_BINDING
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            }))
+        };
+        let _ = self.slot.set(made);
     }
 }
 

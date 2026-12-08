@@ -100,9 +100,9 @@ impl GridLay {
         let screen = target.create_view(&wgpu::TextureViewDescriptor::default());
         let mut made = vec![(rect, None)];
         for one in laid {
-            let map = mapped(one, target)?;
+            let (picture, map) = mapped(one, target)?;
             if let Some(pixels) = covered(one.onto, rect) {
-                made.push((pixels, Some((one.picture, map))));
+                made.push((pixels, Some((picture, map))));
             }
         }
         let groups = |[left, top, right, bottom]: [u32; 4]| ((right - left).div_ceil(GROUP), (bottom - top).div_ceil(GROUP));
@@ -111,11 +111,11 @@ impl GridLay {
         for (pixels, from) in &made {
             let [left, top, right, bottom] = *pixels;
             let (width, height, map) = from.map_or((0, 0, [0; ResampleMap::WORDS]), |(picture, map)| {
-                (picture.texture.width(), picture.texture.height(), map.words())
+                (picture.width(), picture.height(), map.words())
             });
             let words: Vec<u32> = [left, top, right - left, bottom - top, width, height].into_iter().chain(map).collect();
             let record = words_buffer(engine, "grid laid", &words, wgpu::BufferUsages::STORAGE);
-            let picture = from.map(|(picture, _)| picture.texture.create_view(&wgpu::TextureViewDescriptor::default()));
+            let picture = from.map(|(picture, _)| picture.create_view(&wgpu::TextureViewDescriptor::default()));
             held.push((record, picture, groups(*pixels)));
         }
         let encoded: Vec<Encoded> = held
@@ -139,11 +139,13 @@ impl GridLay {
     }
 }
 
-/// R1's map from `target`'s pixels to the part of `laid`'s picture it lays
-/// — None, with the last error, where its boxes cannot be laid.
-fn mapped(laid: &Laid, target: &wgpu::Texture) -> Option<ResampleMap> {
+/// `laid`'s picture, and R1's map from `target`'s pixels to the part of it laid
+/// — None, with the last error, where its boxes cannot be laid or its
+/// picture was not made ([`GridPicture::texture`]).
+fn mapped<'a>(laid: &Laid<'a>, target: &wgpu::Texture) -> Option<(&'a wgpu::Texture, ResampleMap)> {
     let Laid { picture, from, onto } = laid;
-    let (width, height) = (f64::from(picture.texture.width()), f64::from(picture.texture.height()));
+    let texture = picture.texture()?;
+    let (width, height) = (f64::from(texture.width()), f64::from(texture.height()));
     let [x0, y0, x1, y1] = *from;
     let inside = 0.0 <= x0 && x0 < x1 && x1 <= width && 0.0 <= y0 && y0 < y1 && y1 <= height;
     if !inside {
@@ -157,6 +159,7 @@ fn mapped(laid: &Laid, target: &wgpu::Texture) -> Option<ResampleMap> {
     let inverse = [along, 0.0, x0 - u0 * along, 0.0, down, y0 - v0 * down, 0.0, 0.0, 1.0];
     ResampleMap::new(inverse, 1.0, laid_by(), target.width(), target.height())
         .or_else(|| fail(format!("a tile laid from {from:?} onto {onto:?} lands nothing")))
+        .map(|map| (texture, map))
 }
 
 /// The pixels of `rect` whose centres `onto` holds, [left, top, right,

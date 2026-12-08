@@ -148,8 +148,14 @@ class AudioViewerDocument implements ViewerDocument {
           batch.wave(picture, EngineWavePeaks.of(peaks), view);
         }
       }
+      final rgba = picture.read();
+      // Told after its flush's body ran: read, a page that flush drew
+      // nothing of is a blank one (브러시/렌더링 2026-12-08 19:02 ⓒ).
+      if (!await picture.drawn) {
+        throw GpuRefused('a page its batch drew nothing of');
+      }
       return await decodeStraightRgbaImageOnAWorker(
-        rgba: picture.read(),
+        rgba: rgba,
         width: width,
         height: height,
       );

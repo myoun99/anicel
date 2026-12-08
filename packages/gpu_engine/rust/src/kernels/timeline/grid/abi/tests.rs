@@ -1,47 +1,58 @@
 //! The frame grid's C ABI on a real GPU, checked by hand: a tile drawn
 //! through it holds what its stream says, its letters read from the words
 //! where their places put them, a batch draws each of its tiles and sounds
-//! as it would alone, and what it cannot make or draw is refused with why.
+//! as it would alone, and what it cannot make or draw is refused with why
+//! — told by the batch's own word and its caller's next done, the batch
+//! handed the engine's thread unwaited (`gpu_engine_grid_flush`).
+
+use std::time::Duration;
 
 use super::*;
+use crate::kernels::pool::folded_tests::{numbered, told, told_within};
 use crate::kernels::timeline::grid::ATLAS_SIDE;
 use crate::kernels::timeline::wave::abi::{
     gpu_engine_wave_free, gpu_engine_wave_new, gpu_engine_wave_peaks_free, gpu_engine_wave_peaks_new,
 };
-use crate::testing::{first_engine, last_error};
+use crate::testing::{done_here, first_engine, last_error};
 
 const FILL_RECT: i32 = 1;
 const GLYPH: i32 = 4;
+
+/// The count of an atlas started over the tests' batches place their
+/// letters under, but where a test starts one over itself.
+const LETTERS: u64 = 1;
+
+/// As long as a batch's word is waited for before its test fails.
+const LONG: Duration = Duration::from_secs(120);
 
 /// An RGBA word, as the grids pack one.
 fn rgba(r: u32, g: u32, b: u32, a: u32) -> i32 {
     (r | g << 8 | b << 16 | a << 24) as i32
 }
 
-/// Pictures of `sizes` made through the ABI, all on one trip — none where
-/// it refused them.
-fn pictures(sizes: &[(u32, u32)]) -> Option<Vec<*mut GridPicture>> {
+/// Pictures of `sizes` handed out through the ABI, all on one call.
+fn pictures(sizes: &[(u32, u32)]) -> Vec<*mut GridPicture> {
     let words: Vec<u32> = sizes.iter().flat_map(|&(width, height)| [width, height]).collect();
     let mut made = vec![std::ptr::null_mut(); sizes.len()];
     // SAFETY: the engine is live, and each holds its count.
-    let ok = unsafe { gpu_engine_grid_pictures_new(first_engine(), words.as_ptr(), sizes.len(), made.as_mut_ptr()) };
-    ok.then_some(made)
+    unsafe { gpu_engine_grid_pictures_new(first_engine(), words.as_ptr(), sizes.len(), made.as_mut_ptr()) };
+    made
 }
 
-/// A `width` × `height` tile made through the ABI.
+/// A `width` × `height` tile handed out through the ABI.
 fn picture(width: u32, height: u32) -> *mut GridPicture {
-    pictures(&[(width, height)]).map_or(std::ptr::null_mut(), |made| made[0])
+    pictures(&[(width, height)])[0]
 }
 
 /// A grid's pass and a sound's, through the ABI.
-fn passes() -> (*mut GridTile, *mut WaveTile) {
+fn passes() -> (*mut GridPass, *mut Held<WaveTile>) {
     let engine = first_engine();
     // SAFETY: the engine is live.
     unsafe { (gpu_engine_grid_new(engine), gpu_engine_wave_new(engine)) }
 }
 
 /// Lets go of `passes` ([`passes`]).
-fn let_go_of((grid, wave): (*mut GridTile, *mut WaveTile)) {
+fn let_go_of((grid, wave): (*mut GridPass, *mut Held<WaveTile>)) {
     // SAFETY: each came from its new, let go of once.
     unsafe {
         gpu_engine_grid_free(grid);
@@ -56,10 +67,13 @@ type Letters<'a> = &'a [([u32; 4], &'a [u8])];
 type Sounds<'a> = &'a [(*mut GridPicture, *mut WavePeaks, [i32; 11])];
 
 /// `letters` put, each of `streams` drawn into its tile and each of
-/// `sounds` laid over its own by `passes` in one batch through the ABI:
-/// whether it drew.
-fn batch(
-    passes: (*mut GridTile, *mut WaveTile),
+/// `sounds` laid over its own by `passes` in one batch through the ABI,
+/// under the atlas started over `under` times: whether it drew, as its
+/// body told it — and, where it did not, why: the next done of this
+/// thread's, as this thread's last error.
+fn batch_under(
+    under: u64,
+    passes: (*mut GridPass, *mut Held<WaveTile>),
     letters: Letters,
     streams: &[(*mut GridPicture, &[i32])],
     sounds: Sounds,
@@ -78,8 +92,9 @@ fn batch(
     let waved: Vec<*const GridPicture> = sounds.iter().map(|(tile, ..)| tile.cast_const()).collect();
     let peaks: Vec<*const WavePeaks> = sounds.iter().map(|(_, peaks, _)| peaks.cast_const()).collect();
     let views: Vec<i32> = sounds.iter().flat_map(|(.., view)| *view).collect();
+    let number = numbered();
     // SAFETY: every pointer is live and holds what it is said to.
-    unsafe {
+    let handed = unsafe {
         gpu_engine_grid_flush(
             passes.0,
             passes.1,
@@ -95,12 +110,38 @@ fn batch(
             peaks.as_ptr(),
             views.as_ptr(),
             sounds.len(),
+            under,
+            told,
+            number,
         )
+    };
+    if !handed {
+        return false;
     }
+    let drew = told_within(number, LONG).expect("a batch handed over is told");
+    if !drew {
+        let why = done_here(first_engine()).expect_err("a batch that drew nothing fails the next done");
+        crate::fail::<()>(why);
+    }
+    drew
+}
+
+/// [`batch_under`] the tests' letters.
+fn batch(
+    passes: (*mut GridPass, *mut Held<WaveTile>),
+    letters: Letters,
+    streams: &[(*mut GridPicture, &[i32])],
+    sounds: Sounds,
+) -> bool {
+    batch_under(LETTERS, passes, letters, streams, sounds)
 }
 
 /// [`batch`], of no sound.
-fn flushed(passes: (*mut GridTile, *mut WaveTile), letters: Letters, streams: &[(*mut GridPicture, &[i32])]) -> bool {
+fn flushed(
+    passes: (*mut GridPass, *mut Held<WaveTile>),
+    letters: Letters,
+    streams: &[(*mut GridPicture, &[i32])],
+) -> bool {
     batch(passes, letters, streams, &[])
 }
 
@@ -133,22 +174,34 @@ fn at(bytes: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
     [bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]
 }
 
+// A tile of no side, or past what the device makes, is handed out all the
+// same — the call waits for no turn of the engine's thread — and the batch
+// that draws it draws nothing and says why; one beside it on the same call
+// is made.
 #[test]
-fn a_tile_of_no_side_or_past_the_device_is_refused_with_why() {
+fn a_tile_of_no_side_or_past_the_device_is_refused_with_why_by_the_batch_that_draws_it() {
     let most = first_engine().device().limits().max_texture_dimension_2d;
     for (width, height) in [(0, 4), (4, 0), (most + 1, 4), (4, most + 1)] {
-        assert!(picture(width, height).is_null(), "{width} × {height}");
+        let passes = passes();
+        let made = pictures(&[(4, 4), (width, height)]);
+        assert!(made.iter().all(|picture| !picture.is_null()), "handed out at once");
+        assert!(!flushed(passes, &[], &[(made[1], &[])]), "{width} × {height}");
         assert!(last_error().contains(&format!("a grid tile {width} × {height}")), "{}", last_error());
-        assert!(pictures(&[(4, 4), (width, height)]).is_none(), "none made of a trip with {width} × {height}");
+        assert_eq!(read(made[0], (4, 4)), vec![0; 64], "the one beside it, made clear");
+        // SAFETY: each came from its new, let go of once.
+        unsafe { made.into_iter().for_each(|picture| gpu_engine_grid_picture_free(picture)) };
+        let_go_of(passes);
     }
     let passes = passes();
     // SAFETY: the pass is live.
     assert_eq!(unsafe { gpu_engine_grid_most_side(passes.0) }, most, "what a caller asks within");
-    let_go_of(passes);
-    let largest = pictures(&[(most, 1), (1, most)]).expect("as large as the device makes");
+    let largest = pictures(&[(most, 1), (1, most)]);
+    let streams = [(largest[0], &[][..]), (largest[1], &[][..])];
+    assert!(flushed(passes, &[], &streams), "as large as the device makes: {}", last_error());
     // SAFETY: each came from its new.
     unsafe { largest.into_iter().for_each(|picture| gpu_engine_grid_picture_free(picture)) };
-    assert!(pictures(&[]).is_some_and(|made| made.is_empty()), "a trip for none");
+    let_go_of(passes);
+    assert!(pictures(&[]).is_empty(), "a call for none");
 }
 
 #[test]
@@ -309,7 +362,7 @@ fn a_batch_through_the_abi_draws_each_tile_and_sound_as_alone() {
     let view = [1, 6, 0, 256, 24, 1, 4, 0, 4 * 256, 65536, 0xff30_a0c8_u32 as i32];
     let draw = |together: bool| -> Vec<Vec<u8>> {
         let passes = passes();
-        let made = pictures(&[(4, 3), (6, 4)]).expect("two pictures");
+        let made = pictures(&[(4, 3), (6, 4)]);
         // SAFETY: the engine is live, and `peaks` holds its one lane.
         let kept = unsafe { gpu_engine_wave_peaks_new(engine, peaks.as_ptr(), 1, peaks.len()) };
         let streams = [(made[0], first), (made[1], second)];
@@ -375,17 +428,19 @@ fn a_tile_laid_through_the_abi_takes_its_part_onto_the_screens() {
     // SAFETY: the engine is live.
     let lay = unsafe { gpu_engine_grid_lay_new(engine) };
     let tiles = [tile.cast_const()];
+    // What a lay is told by: the next done of this thread's.
     let laid = |rect: [u32; 4], boxes: [f64; 8]| {
         // SAFETY: as above.
-        unsafe { gpu_engine_grid_lay(lay, engine, &screen, rect.as_ptr(), tiles.as_ptr(), boxes.as_ptr(), 1) }
+        unsafe { gpu_engine_grid_lay(lay, engine, &screen, rect.as_ptr(), tiles.as_ptr(), boxes.as_ptr(), 1) };
+        done_here(engine)
     };
-    assert!(laid([0, 0, 3, 2], [1.0, 0.0, 2.0, 1.0, 0.0, 0.0, 1.0, 1.0]), "{}", last_error());
+    assert_eq!(laid([0, 0, 3, 2], [1.0, 0.0, 2.0, 1.0, 0.0, 0.0, 1.0, 1.0]), Ok(()));
     let bytes = engine.read_texture(&screen).expect("read back");
     let mut want = vec![0; 4 * 6];
     want[..4].copy_from_slice(&[0, 255, 0, 255]);
     assert_eq!(bytes, want);
-    assert!(!laid([0, 0, 4, 2], [0.0, 0.0, 2.0, 1.0, 0.0, 0.0, 2.0, 1.0]));
-    assert!(last_error().contains("is no rectangle of a 3 × 2 screen"), "{}", last_error());
+    let refused = laid([0, 0, 4, 2], [0.0, 0.0, 2.0, 1.0, 0.0, 0.0, 2.0, 1.0]).expect_err("refused");
+    assert!(refused.contains("is no rectangle of a 3 × 2 screen"), "{refused}");
     // SAFETY: each came from its new, let go of once.
     unsafe {
         gpu_engine_grid_lay_free(lay);

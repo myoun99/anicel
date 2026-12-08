@@ -6466,17 +6466,22 @@ final class GpuGridShelves {
 /// tile's 3.3 ms on the main PC, of which the GPU's was 6–10 µs
 /// (measure-cold-tiles, 11-15).
 class GpuGridBatch {
-  /// The passes on [engine], compiled for the pictures it draws.
-  GpuGridBatch(GpuEngine engine)
-    : this._(engine, _grid(engine._engine), _wave(engine._engine));
+  /// The passes on [engine], compiled for the pictures it draws — [lost]
+  /// called, where given, each time a flush tells it drew nothing
+  /// ([GpuGridPicture.isLost]).
+  GpuGridBatch(GpuEngine engine, {void Function()? lost})
+    : this._(engine, _grid(engine._engine), _wave(engine._engine), lost);
 
   /// Compiled on [engine] off this isolate, which goes on meanwhile.
-  static Future<GpuGridBatch> opening(GpuEngine engine) async =>
-      GpuGridBatch._(
-        engine,
-        await _compiledOff(engine, _grid),
-        await _compiledOff(engine, _wave),
-      );
+  static Future<GpuGridBatch> opening(
+    GpuEngine engine, {
+    void Function()? lost,
+  }) async => GpuGridBatch._(
+    engine,
+    await _compiledOff(engine, _grid),
+    await _compiledOff(engine, _wave),
+    lost,
+  );
 
   static Pointer<rust.Grid> _grid(Pointer<rust.Engine> on) =>
       rust.gridNew(on);
@@ -6488,10 +6493,14 @@ class GpuGridBatch {
     this._engine,
     Pointer<rust.Grid> tiles,
     Pointer<rust.Wave> sounds,
+    this._lost,
   ) : _givenTiles = _Held(tiles, 'a grid batch'),
       _givenSounds = _Held(sounds, 'a grid batch');
 
   final GpuEngine _engine;
+
+  /// Told each time a flush tells it drew nothing.
+  final void Function()? _lost;
 
   /// The engine's two passes, the tiles' and the sounds', each freed: one
   /// holder each, refused by name once the batch is [free]d ([_Held]).
@@ -6500,6 +6509,20 @@ class GpuGridBatch {
   Pointer<rust.Wave> get _sounds => _givenSounds.ofIt;
   final _Held<rust.Wave> _givenSounds;
   final _shelves = GpuGridShelves();
+
+  /// How many times its atlas was started over, counted from 1: what each
+  /// flush hands the engine, its words placed under it
+  /// ([_startTheAtlasOver]).
+  var _letters = 1;
+
+  /// Nothing on the shelves, under a count of its own: what a flush puts
+  /// after is put again, and a flush the engine still holds from before —
+  /// placed on shelves a failed one was to fill — draws nothing
+  /// (rust/src/kernels/timeline/grid/abi.rs, `gpu_engine_grid_flush`'s 🚨).
+  void _startTheAtlasOver() {
+    _shelves.clear();
+    _letters += 1;
+  }
 
   /// The longest side of a picture the device makes.
   late final int mostSide = rust.gridMostSide(_tiles);
@@ -6557,7 +6580,7 @@ class GpuGridBatch {
         return null;
       }
       flush();
-      _shelves.clear();
+      _startTheAtlasOver();
       fresh = [...words.keys];
       placed = _shelves.place(words)!;
     }
@@ -6579,12 +6602,27 @@ class GpuGridBatch {
   void wave(GpuGridPicture picture, GpuWavePeaks peaks, GpuWaveView view) =>
       _waved.add((_engine._its(picture), _engine._its(peaks), view));
 
-  /// Makes, puts, draws and lays what it holds: one trip to the engine for
-  /// the pictures, one for the rest, and one submit — not waited for: what
-  /// reads a picture after comes after it on the GPU. Throws for a stream
-  /// or a view the passes refuse, or a picture the device fails to make:
-  /// nothing of the batch is drawn then, it holds nothing after, and the
+  /// Makes, puts, draws and lays what it holds, handed to the engine's
+  /// thread — its pictures handed back at once and made there, the rest
+  /// one body and one submit —, this isolate waiting for none of it: what
+  /// reads a picture after comes after it there and on the GPU. Told once
+  /// that body has run whether it drew: where it did not — a stream, a view
+  /// or letters the passes refuse, a picture the device would not make, or
+  /// a flush before it that failed under the same letters — every picture
+  /// it made, drew or laid a sound over is lost ([GpuGridPicture.isLost]),
+  /// its atlas is started over ([_startTheAtlasOver]) and [_lost] is told:
+  /// what holds them draws them again. Throws, nothing handed over, for
+  /// streams that end before they begin; it holds nothing after, and the
   /// words it is asked for next are put again.
+  ///
+  /// 🚨TOLD BY A WORD OF ITS OWN (card a-grid-screen-present-blocks-the-ui-
+  /// thread, 2026-12-08 — the law `Pool::lands_unwaited` keeps): a done is
+  /// told of the first body handed over that failed since the last,
+  /// whoever asks it — a screen's present, the canvas's, a frame
+  /// picture's —, so no batch could tell from one which of its flushes drew
+  /// nothing. ↩️A trip this isolate waited for, that threw where it drew
+  /// nothing, till then: 🔬it stood 168–214 ms behind a frame's compose on
+  /// the Surface Pro 11, in a grid screen's present.
   void flush() {
     if (_pending.isEmpty &&
         _puts.isEmpty &&
@@ -6601,98 +6639,157 @@ class GpuGridBatch {
     _drawn.clear();
     _waved.clear();
     _flushes += 1;
+    final itsPictures = <GpuGridPicture>{
+      ...pending,
+      for (final (picture, _) in drawn) picture,
+      for (final (picture, _, _) in waved) picture,
+    }.toList();
+    final told = Completer<bool>();
+    for (final picture in itsPictures) {
+      picture._drawn = told.future;
+    }
     try {
-      using((arena) {
-        final made = arena<Pointer<rust.GridPicture>>(_held(pending.length));
-        final sizes = arena<Uint32>(_held(2 * pending.length));
-        for (final (index, picture) in pending.indexed) {
-          sizes[2 * index] = picture.width;
-          sizes[2 * index + 1] = picture.height;
-        }
-        _done(
-          rust.gridPicturesNew(_engine._engine, sizes, pending.length, made),
-        );
-        for (final (index, picture) in pending.indexed) {
-          _engine._its(picture)._given = _Held(made[index], 'a grid picture');
-        }
-        final boxes = arena<Uint32>(_held(4 * puts.length));
-        final length = puts.fold(
-          0,
-          (sum, put) => sum + put.letters.alpha.length,
-        );
-        final bytes = arena<Uint8>(_held(length));
-        var end = 0;
-        for (final (index, (:x, :y, :letters)) in puts.indexed) {
-          boxes
-              .asTypedList(4 * puts.length)
-              .setAll(4 * index, [x, y, letters.width, letters.height]);
-          bytes.asTypedList(length).setAll(end, letters.alpha);
-          end += letters.alpha.length;
-        }
-        final tiles = arena<Pointer<rust.GridPicture>>(_held(drawn.length));
-        final ends = arena<Uint32>(_held(drawn.length));
-        final words = drawn.fold(0, (sum, tile) => sum + tile.$2.length);
-        final stream = arena<Int32>(_held(words));
-        end = 0;
-        for (final (index, (picture, ops)) in drawn.indexed) {
-          tiles[index] = _engine._its(picture)._picture;
-          stream.asTypedList(words).setAll(end, ops);
-          end += ops.length;
-          ends[index] = end;
-        }
-        final under = arena<Pointer<rust.GridPicture>>(_held(waved.length));
-        final peaks = arena<Pointer<rust.WavePeaks>>(_held(waved.length));
-        final views = arena<Int32>(_held(11 * waved.length));
-        for (final (index, (picture, sound, view)) in waved.indexed) {
-          under[index] = _engine._its(picture)._picture;
-          peaks[index] = _engine._its(sound)._peaks;
-          views.asTypedList(11 * waved.length).setAll(11 * index, [
-            view.along0,
-            view.length,
-            if (view.vertical) 1 else 0,
-            view.frameQ8,
-            view.fpsNumerator,
-            view.fpsDenominator,
-            view.bucketsPerSecond,
-            view.leadingFrames,
-            view.acrossQ8,
-            view.gainQ16,
-            view.rgba,
-          ]);
-        }
-        final flushed = rust.gridFlush(
-          _tiles,
-          _sounds,
-          _engine._engine,
-          boxes,
-          puts.length,
-          bytes,
-          tiles,
-          ends,
-          drawn.length,
-          stream,
-          under,
-          peaks,
-          views,
-          waved.length,
-        );
-        // Their peaks were read on the engine's thread: none is let go of
-        // before (a list on the stack keeps nothing alive — [Finalizable]
-        // holds a variable).
-        for (final (_, sound, _) in waved) {
-          _reachable(sound);
-        }
-        _done(flushed);
-      });
+      final handed = _toldFlushes.handing(
+        (batch: this, pictures: itsPictures, told: told),
+        (number) => using((arena) {
+          final made = arena<Pointer<rust.GridPicture>>(
+            _held(pending.length),
+          );
+          final sizes = arena<Uint32>(_held(2 * pending.length));
+          for (final (index, picture) in pending.indexed) {
+            sizes[2 * index] = picture.width;
+            sizes[2 * index + 1] = picture.height;
+          }
+          rust.gridPicturesNew(_engine._engine, sizes, pending.length, made);
+          for (final (index, picture) in pending.indexed) {
+            _engine._its(picture)._given = _Held(
+              made[index],
+              'a grid picture',
+            );
+          }
+          final boxes = arena<Uint32>(_held(4 * puts.length));
+          final length = puts.fold(
+            0,
+            (sum, put) => sum + put.letters.alpha.length,
+          );
+          final bytes = arena<Uint8>(_held(length));
+          var end = 0;
+          for (final (index, (:x, :y, :letters)) in puts.indexed) {
+            boxes
+                .asTypedList(4 * puts.length)
+                .setAll(4 * index, [x, y, letters.width, letters.height]);
+            bytes.asTypedList(length).setAll(end, letters.alpha);
+            end += letters.alpha.length;
+          }
+          final tiles = arena<Pointer<rust.GridPicture>>(
+            _held(drawn.length),
+          );
+          final ends = arena<Uint32>(_held(drawn.length));
+          final words = drawn.fold(0, (sum, tile) => sum + tile.$2.length);
+          final stream = arena<Int32>(_held(words));
+          end = 0;
+          for (final (index, (picture, ops)) in drawn.indexed) {
+            tiles[index] = _engine._its(picture)._picture;
+            stream.asTypedList(words).setAll(end, ops);
+            end += ops.length;
+            ends[index] = end;
+          }
+          final under = arena<Pointer<rust.GridPicture>>(
+            _held(waved.length),
+          );
+          final peaks = arena<Pointer<rust.WavePeaks>>(_held(waved.length));
+          final views = arena<Int32>(_held(11 * waved.length));
+          for (final (index, (picture, sound, view)) in waved.indexed) {
+            under[index] = _engine._its(picture)._picture;
+            peaks[index] = _engine._its(sound)._peaks;
+            views.asTypedList(11 * waved.length).setAll(11 * index, [
+              view.along0,
+              view.length,
+              if (view.vertical) 1 else 0,
+              view.frameQ8,
+              view.fpsNumerator,
+              view.fpsDenominator,
+              view.bucketsPerSecond,
+              view.leadingFrames,
+              view.acrossQ8,
+              view.gainQ16,
+              view.rgba,
+            ]);
+          }
+          final flushed = rust.gridFlush(
+            _tiles,
+            _sounds,
+            _engine._engine,
+            boxes,
+            puts.length,
+            bytes,
+            tiles,
+            ends,
+            drawn.length,
+            stream,
+            under,
+            peaks,
+            views,
+            waved.length,
+            _letters,
+            _toldFlushes.told,
+            number,
+          );
+          // Their peaks are read on the engine's thread: none is let go of
+          // before it is handed over — one let go of after goes behind it
+          // there (`gpu_engine_wave_peaks_free`) — and a list on the stack
+          // keeps nothing alive ([Finalizable] holds a variable).
+          for (final (_, sound, _) in waved) {
+            _reachable(sound);
+          }
+          return flushed ? 1 : 0;
+        }),
+      );
+      _done(handed > 0);
     } on Object {
+      if (!told.isCompleted) {
+        told.complete(false);
+      }
       // Its letters may not be on the atlas: every word is put again.
-      _shelves.clear();
+      _startTheAtlasOver();
       rethrow;
     }
   }
 
+  /// The flushes handed over, and what each one tells: where it drew
+  /// nothing, its pictures are lost ([_drewNothing]).
+  static final _toldFlushes =
+      _Told<
+        ({
+          GpuGridBatch batch,
+          List<GpuGridPicture> pictures,
+          Completer<bool> told,
+        })
+      >((
+        _,
+        flushed,
+        drew,
+      ) {
+        if (!drew) {
+          flushed.batch._drewNothing(flushed.pictures);
+        }
+        flushed.told.complete(drew);
+      });
+
+  /// A flush of [pictures] drew nothing: they are lost, and every word is
+  /// put again — and whoever holds them is told ([_lost]).
+  void _drewNothing(List<GpuGridPicture> pictures) {
+    for (final picture in pictures) {
+      picture._isLost = true;
+    }
+    _startTheAtlasOver();
+    _lost?.call();
+  }
+
   /// The bytes it keeps between its flushes — its letters' atlas, its
-  /// planes, the waves' unders — for the memory census.
+  /// planes, the waves' unders — for the memory census: as the last body
+  /// on the engine's thread that held them told them, no hand on a pass a
+  /// body may hold.
   int get keptBytes => rust.gridKeptBytes(_tiles, _sounds);
 
   /// What it keeps between its flushes, let go of once what it holds is
@@ -6700,7 +6797,7 @@ class GpuGridBatch {
   void letGoKept() {
     flush();
     rust.gridLetGoKept(_tiles, _sounds, _engine._engine);
-    _shelves.clear();
+    _startTheAtlasOver();
   }
 
   /// [picture] freed: nothing of it is made, drawn or laid after.
@@ -6730,6 +6827,26 @@ class GpuGridPicture implements _OfAnEngine {
   /// in a holder of its own — refused by name once it is [free]d, made or
   /// not ([_Held]).
   _Held<rust.GridPicture> _given = _Held(nullptr, 'a grid picture');
+
+  /// Whether the flush that made, drew or laid a sound over it drew
+  /// nothing ([GpuGridBatch.flush]): what it holds is no picture of what it
+  /// was asked, and what holds it draws it again — told so by its batch's
+  /// `lost`. ⛔Never kept as drawn: a picture baked wrong and kept, where
+  /// nothing tells it, is what the engine's unwaited bodies are not to
+  /// leave (브러시/렌더링 2026-12-08 19:02 ⓒ).
+  bool get isLost => _isLost;
+  var _isLost = false;
+
+  /// Whether the flush that last made, drew or laid a sound over it drew,
+  /// once the engine tells it — its batch flushed first where it is unmade:
+  /// what a caller that reads it once, not kept to be told it is lost
+  /// ([isLost]), waits for before it trusts what it reads.
+  Future<bool> get drawn {
+    _picture;
+    return _drawn;
+  }
+
+  late Future<bool> _drawn;
 
   @override
   GpuEngine get _engine => _batch._engine;
@@ -6815,9 +6932,16 @@ class GpuGridLay {
 
   /// The pixels [rect] of [target] — (left, top, right, bottom) — clear,
   /// and each of [laid] over the pixels whose centres its `onto` holds, a
-  /// later one over an earlier; submits the work, waiting for none of it
-  /// ([GpuEngine.done]). Throws for a rect past the target and a tile laid
-  /// from past its picture or onto no box.
+  /// later one over an earlier: handed to the engine's thread, this isolate
+  /// waiting for none of it. Its failure — a rect past the target, a tile
+  /// laid from past its picture or onto no box, a picture not made — is
+  /// this isolate's next done's ([GpuEngine.done]): the one its screen
+  /// puts its frame up by.
+  ///
+  /// 🚨WAITS FOR NO TURN (card a-grid-screen-present-blocks-the-ui-thread,
+  /// 2026-12-08 — rust/src/kernels/timeline/grid/abi.rs,
+  /// `gpu_engine_grid_lay`). ↩️It waited for its turn of the engine's
+  /// thread, and threw where it failed, till then.
   void lay(
     GpuSurface target,
     (int, int, int, int) rect,
@@ -6836,16 +6960,14 @@ class GpuGridLay {
           .asTypedList(8 * laid.length)
           .setAll(8 * index, [x0, y0, x1, y1, u0, v0, u1, v1]);
     }
-    _done(
-      rust.gridLay(
-        _lay,
-        _engine._engine,
-        _engine._toDrawOn(target, rect),
-        edges,
-        pictures,
-        boxes,
-        laid.length,
-      ),
+    rust.gridLay(
+      _lay,
+      _engine._engine,
+      _engine._toDrawOn(target, rect),
+      edges,
+      pictures,
+      boxes,
+      laid.length,
     );
   });
 

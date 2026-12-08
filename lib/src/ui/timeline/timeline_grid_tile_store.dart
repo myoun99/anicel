@@ -78,6 +78,7 @@ class TimelineGridTileStore {
   // For as long as the store is: the app's lifetime.
   TimelineGridTileStore._() {
     StandsOnTheAppsEngine(letGo: clear).start();
+    AppGpuGridBatch.picturesLost.addListener(_letTheLostGo);
   }
 
   static final TimelineGridTileStore instance = TimelineGridTileStore._();
@@ -748,17 +749,38 @@ class TimelineGridTileStore {
       wantedAt: (entry) => _wantedAt(entry.value, shownBy),
       lastUsed: (entry) => entry.value.lastUsed,
       bytesOf: (_) => 1,
-      letGo: (entry) {
-        _entries.remove(entry.key);
-        final row = _keptByRow[entry.value.row];
-        row?.remove(entry.value.spanStartIndex);
-        if (row != null && row.isEmpty) {
-          _keptByRow.remove(entry.value.row);
-        }
-        _heldBytes -= entry.value.bytes;
-        entry.value.entry.picture.letGo();
-      },
+      letGo: _forget,
     );
+  }
+
+  /// Lets go of the tiles whose pictures a flush drew nothing into
+  /// ([AppGpuGridBatch.picturesLost]): a row that laid one paints again
+  /// (`_GridScreen._picturesLost`), and bakes it anew.
+  ///
+  /// 🚨A TILE DRAWN WRONG IS NEVER KEPT AS BAKED (브러시/렌더링 2026-12-08
+  /// 19:02 ⓒ): the batch's trips wait for no turn of the engine's thread
+  /// (card a-grid-screen-present-blocks-the-ui-thread), and a flush that
+  /// fails is told after its tiles are kept — kept, a tile drawn wrong is
+  /// handed again, and stands in for its neighbours, till it is baked
+  /// again for another reason.
+  void _letTheLostGo() {
+    final lost = [
+      for (final kept in _entries.entries)
+        if (kept.value.entry.picture.picture.isLost) kept,
+    ];
+    lost.forEach(_forget);
+  }
+
+  /// Lets go of [kept], as its row holds it too.
+  void _forget(MapEntry<String, _Kept> kept) {
+    _entries.remove(kept.key);
+    final row = _keptByRow[kept.value.row];
+    row?.remove(kept.value.spanStartIndex);
+    if (row != null && row.isEmpty) {
+      _keptByRow.remove(kept.value.row);
+    }
+    _heldBytes -= kept.value.bytes;
+    kept.value.entry.picture.letGo();
   }
 
   /// How many steps on [kept] is next shown: none while a row on screen

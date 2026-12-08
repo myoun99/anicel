@@ -268,9 +268,21 @@ void main() {
     );
   });
 
-  test('a view the pass refuses is refused with why', () {
-    expect(
-      () => drawn([List.filled(4, full)], view(frameQ8: 0), 8, 8),
+  // 🚨A flush waits for no turn of the engine's thread (card a-grid-screen-
+  // present-blocks-the-ui-thread): what it refuses is told of its own
+  // pictures and by the next done, not thrown where it is handed over.
+  test('a view the pass refuses draws nothing, and says why', () async {
+    final picture = batch.picture(8, 8)!;
+    addTearDown(picture.free);
+    final peaks = GpuWavePeaks(appGpuEngine, [
+      Uint16List(4)..fillRange(0, 4, full),
+    ]);
+    batch.wave(picture, peaks, view(frameQ8: 0));
+
+    expect(picture.read(), everyElement(0), reason: 'nothing is drawn of it');
+    expect((await picture.drawn, picture.isLost), (false, true));
+    await expectLater(
+      appGpuEngine.done(),
       throwsA(
         isA<GpuRefused>().having(
           (refused) => refused.message,

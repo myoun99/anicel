@@ -258,14 +258,20 @@ void main() {
     expect(batch.debugFlushes, flushed, reason: 'nothing was left to make');
   });
 
-  test('a stream the pass refuses refuses its batch as it is flushed', () {
+  // 🚨A flush waits for no turn of the engine's thread (card a-grid-screen-
+  // present-blocks-the-ui-thread): what it refuses is told of its own
+  // pictures and by the next done, not thrown where it is handed over.
+  test('a refused stream draws none of its batch, and says so', () async {
     final tile = aTile(1, 1, [(0, 0, 1, 1, const Color(0xFFFF0000))]);
     final refused = batch.picture(1, 1)!;
     addTearDown(refused.free);
     batch.draw(refused, Int32List.fromList([99]));
 
-    expect(
-      tile.read,
+    expect(tile.read(), [0, 0, 0, 0], reason: 'none of the batch is drawn');
+    expect(await tile.drawn, isFalse);
+    expect((tile.isLost, refused.isLost), (true, true));
+    await expectLater(
+      appGpuEngine.done(),
       throwsA(
         isA<GpuRefused>().having(
           (refused) => refused.message,
@@ -274,7 +280,9 @@ void main() {
         ),
       ),
     );
-    expect(tile.read(), [0, 0, 0, 0], reason: 'none of the batch is drawn');
+    final after = aTile(1, 1, [(0, 0, 1, 1, const Color(0xFFFF0000))]);
+    expect(after.read(), red, reason: 'the next batch draws');
+    expect((await after.drawn, after.isLost), (true, false));
   });
 
   // What data can reach is answered where it is asked, a tile at a time:
@@ -322,16 +330,18 @@ void main() {
     );
   });
 
-  test('a lay past its screen is refused with why', () {
+  test('a lay past its screen is refused with why by the next done', () async {
     final surface = shownSurfaceOf(5, 4);
     addTearDown(surface.free);
 
-    expect(
-      () => lay.lay(surface, (0, 0, 6, 4), const []),
+    lay.lay(surface, (0, 0, 6, 4), const []);
+
+    await expectLater(
+      appGpuEngine.done(),
       throwsA(
-        isA<StateError>().having(
-          (error) => error.message,
-          'message',
+        isA<GpuRefused>().having(
+          (refused) => refused.message,
+          'why',
           contains('is no rectangle of a 5 × 4 screen'),
         ),
       ),

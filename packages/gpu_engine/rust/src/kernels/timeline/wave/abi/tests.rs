@@ -11,7 +11,8 @@ use crate::kernels::timeline::grid::abi::{
     gpu_engine_grid_flush, gpu_engine_grid_free, gpu_engine_grid_new, gpu_engine_grid_picture_free,
     gpu_engine_grid_picture_read, gpu_engine_grid_pictures_new,
 };
-use crate::testing::{first_engine, last_error};
+use crate::kernels::pool::folded_tests::{numbered, told, told_within};
+use crate::testing::{done_here, first_engine, last_error};
 
 /// Two lanes of 24 buckets, no two alike.
 fn lanes() -> Vec<u16> {
@@ -36,20 +37,22 @@ fn view(vertical: bool) -> WaveView {
 }
 
 /// `view` drawn through the ABI into a fresh `width` × `height` picture:
-/// whether it drew, and the picture's bytes.
+/// whether it drew, as the batch told it — and, where it did not, why: the
+/// next done of this thread's, as its last error — and the picture's bytes.
 fn through_the_abi(peaks: &[u16], lanes: usize, view: &WaveView, (width, height): (u32, u32)) -> (bool, Vec<u8>) {
     let engine = first_engine();
     let mut picture = std::ptr::null_mut();
     // SAFETY: the engine is live, and `peaks` holds its lanes.
-    let (grid, wave, kept, made) = unsafe {
+    let (grid, wave, kept) = unsafe {
         (
             gpu_engine_grid_new(engine),
             gpu_engine_wave_new(engine),
             gpu_engine_wave_peaks_new(engine, peaks.as_ptr(), lanes, peaks.len() / lanes),
-            gpu_engine_grid_pictures_new(engine, [width, height].as_ptr(), 1, &mut picture),
         )
     };
-    assert!(!kept.is_null() && made, "{}", last_error());
+    // SAFETY: the engine is live, and `picture` holds one.
+    unsafe { gpu_engine_grid_pictures_new(engine, [width, height].as_ptr(), 1, &mut picture) };
+    assert!(!kept.is_null(), "{}", last_error());
     let words = [
         view.along0,
         view.length,
@@ -64,9 +67,10 @@ fn through_the_abi(peaks: &[u16], lanes: usize, view: &WaveView, (width, height)
         view.rgba as i32,
     ];
     let (waved, sounds): ([*const GridPicture; 1], _) = ([picture], [kept.cast_const()]);
+    let number = numbered();
     // SAFETY: every pointer is live and made on the engine; a batch of no
     // tile reads none of theirs.
-    let ok = unsafe {
+    let handed = unsafe {
         gpu_engine_grid_flush(
             grid,
             wave,
@@ -82,8 +86,15 @@ fn through_the_abi(peaks: &[u16], lanes: usize, view: &WaveView, (width, height)
             sounds.as_ptr(),
             words.as_ptr(),
             1,
+            1,
+            told,
+            number,
         )
     };
+    let ok = handed && told_within(number, std::time::Duration::from_secs(120)).expect("a batch handed over is told");
+    if handed && !ok {
+        crate::fail::<()>(done_here(engine).expect_err("a batch that drew nothing fails the next done"));
+    }
     let mut bytes = vec![0; (width * height * 4) as usize];
     // SAFETY: both came from their news, and `bytes` holds its length.
     let read = unsafe { gpu_engine_grid_picture_read(engine, picture, bytes.as_mut_ptr(), bytes.len()) };

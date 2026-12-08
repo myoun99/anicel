@@ -630,12 +630,31 @@ final class _GridScreen {
   void start() {
     _open.add(this);
     _shownThrough.start();
+    AppGpuGridBatch.picturesLost.addListener(_picturesLost);
   }
 
   void stop() {
+    AppGpuGridBatch.picturesLost.removeListener(_picturesLost);
     _open.remove(this);
     _letGoOfAhead();
     _shownThrough.stop();
+  }
+
+  /// A flush drew nothing into pictures ([AppGpuGridBatch.picturesLost]):
+  /// each row that laid one paints again, and lays what its store or its
+  /// band bakes anew ([TimelineGridTileStore], `EngineWaveBand`).
+  ///
+  /// 🚨WHAT A ROW LAID THAT WAS DRAWN WRONG IS NOT LEFT LAID (브러시/렌더링
+  /// 2026-12-08 19:02 ⓒ): the batch's trips wait for no turn of the
+  /// engine's thread (card a-grid-screen-present-blocks-the-ui-thread), and
+  /// a flush that fails is told after its rows laid what it was to draw —
+  /// laid and left, it shows wrong till the row paints for another reason.
+  void _picturesLost() {
+    for (final slot in _slots) {
+      if (slot._laid.any((tile) => tile.picture.picture.isLost)) {
+        slot.markNeedsPaint();
+      }
+    }
   }
 
   void showBy(_RenderGridScreen box) {

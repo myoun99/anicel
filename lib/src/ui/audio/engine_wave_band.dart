@@ -19,8 +19,10 @@ typedef EngineWaveDrawing = ({AudioPeaks peaks, List<GpuWaveView> views});
 /// not draw it over what is there, so two bands laid over each other would
 /// leave one.
 ///
-/// Kept while what it was baked of stays the same, let go of with the
-/// engine it was baked on, and by its owner ([letGo]).
+/// Kept while what it was baked of stays the same and its flush drew it —
+/// baked again where that drew nothing, as its painter paints again
+/// (`_GridScreen._picturesLost`) — let go of with the engine it was baked
+/// on, and by its owner ([letGo]).
 final class EngineWaveBand {
   EngineWaveBand() {
     _onTheEngine.start();
@@ -59,7 +61,9 @@ final class EngineWaveBand {
       for (final (:peaks, :views) in bands) ...[peaks, ...views],
     ];
     var picture = _picture;
-    if (picture == null || !listEquals(bakedOf, _bakedOf)) {
+    if (picture == null ||
+        picture.picture.isLost ||
+        !listEquals(bakedOf, _bakedOf)) {
       final baked = _baked(width, height, bands);
       if (baked == null) {
         return null;
