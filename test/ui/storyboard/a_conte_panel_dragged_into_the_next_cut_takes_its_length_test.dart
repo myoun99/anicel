@@ -1,8 +1,11 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/camera_pose.dart';
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_camera.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -41,8 +44,9 @@ Layer _conte(String cut, int panels) => Layer(
   },
 );
 
-/// Cut 1 covers [0,15) with three panels of five; cut 2 [15,25) with two.
-Project _project() => Project(
+/// Cut 1 covers [0,15) with three panels of five, its camera keyed on
+/// [oneKeys]; cut 2 [15,25) with two.
+Project _project({List<int> oneKeys = const []}) => Project(
   id: const ProjectId('line-project'),
   name: 'Line',
   createdAt: DateTime.utc(2026, 12, 2),
@@ -57,6 +61,15 @@ Project _project() => Project(
             name: id,
             duration: panels * 5,
             canvasSize: const CanvasSize(width: 640, height: 360),
+            camera: CutCamera(
+              keyframes: {
+                if (id == 'one')
+                  for (final frame in oneKeys)
+                    frame: CameraPose(
+                      center: CanvasPoint(x: 320.0 + frame, y: 180),
+                    ),
+              },
+            ),
             layers: [_conte(id, panels)],
           ),
       ],
@@ -102,14 +115,15 @@ void main() {
   }
 
   /// The first panel of cut 1 selected and carried [by] frames from inside
-  /// it, held there.
+  /// it, held there — cut 1's camera keyed on [oneKeys].
   Future<(EditorSessionManager, TestGesture)> carryFirst(
     WidgetTester tester,
-    int by,
-  ) async {
+    int by, {
+    List<int> oneKeys = const [],
+  }) async {
     final session = await pumpStoryboardHost(
       tester,
-      _project(),
+      _project(oneKeys: oneKeys),
       surface: const Size(1900, 800),
     );
     await (await drag(tester, 1, 2)).up();
@@ -165,6 +179,42 @@ void main() {
     expect(_cut(session, 'one').duration, 15);
     expect(_cut(session, 'two').duration, 10);
   });
+
+  // 🗣️I-73-camera-row-Q4 (유저 2026-10-09): 「밖엔 애초에 존재못하게」 — a
+  // cut that gives frames keeps one for each of its camera's keys, as a
+  // trim stops there.
+  final answers = {
+    10: 'it goes, a frame left to each key',
+    11: 'it is no move: the cuts keep their lengths',
+  };
+  for (final MapEntry(key: keys, value: answer) in answers.entries) {
+    final goes = keys == 10;
+    testWidgets('🚨carried past cut 1\'s end with cut 1\'s camera keyed on '
+        '$keys frames, $answer', (tester) async {
+      final (session, gesture) = await carryFirst(
+        tester,
+        11,
+        oneKeys: [for (var frame = 0; frame < keys; frame += 1) frame],
+      );
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(
+        (_cut(session, 'one').duration, _cut(session, 'two').duration),
+        goes ? (10, 15) : (15, 10),
+      );
+      expect(
+        _panels(session, 'two').first,
+        goes ? (0, 'one-0') : (0, 'two-0'),
+        reason: 'the panel joins cut 2 where the cuts\' lengths follow',
+      );
+      expect(
+        _cut(session, 'one').camera.keyframes.keys,
+        [for (var frame = 0; frame < keys; frame += 1) frame],
+        reason: 'no key is put out',
+      );
+    });
+  }
 
   testWidgets('one undo puts both cuts back', (tester) async {
     final (session, gesture) = await carryFirst(tester, 11);
