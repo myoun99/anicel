@@ -21,6 +21,8 @@ import '../../models/pixel_verb_settings.dart';
 import '../../models/pixel_verb_subject.dart';
 import '../../services/bitmap_surface_geometry.dart'
     show bitmapSurfaceContentBounds;
+import '../../services/brush_frame_editing_coordinator.dart'
+    show BrushFrameEditingCoordinator;
 import '../../services/canvas_read_source.dart';
 import '../../services/canvas_selection.dart' show SelectionMaskOptions;
 import '../../services/canvas_selection_region.dart';
@@ -1085,24 +1087,20 @@ class PixelVerbs {
   /// ([pieceGround]), as one undo — the press: its landings named as it is
   /// pressed, the step that lands them, and each cel's landing worked out
   /// ahead of it (`BrushLiftMoveHistoryCommand.workAhead`, 🗣️F-615).
-  PressedStep _land(PieceStamp stamp) {
-    final coordinator = _pixelEditing.coordinator;
-    return _pressOf(
-      coordinator == null
-          ? null
-          : oneStepOf(stamp.description, [
-              for (final cel in pieceLandings(
-                coordinator: coordinator,
-                ground: pieceGround(),
-                stamp: stamp,
-                // Without the hub the canvas keeps the old composite until
-                // you leave the frame (see [pixelVerbStep]).
-                cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
-              ).values)
-                cel.landing,
-            ]),
-    );
-  }
+  PressedStep _land(PieceStamp stamp) => _landAsOne(
+    stamp.description,
+    (coordinator, ground) => [
+      for (final cel in pieceLandings(
+        coordinator: coordinator,
+        ground: ground,
+        stamp: stamp,
+        // Without the hub the canvas keeps the old composite until you
+        // leave the frame (see [pixelVerbStep]).
+        cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
+      ).values)
+        cel.landing,
+    ],
+  );
 
   /// 🗣️I-200 (유저 2026-12-08, through 관제): the selection pill's ▲▼◀▶ —
   /// the picture inside the marquee slid by [dx], [dy] on every cel the
@@ -1112,19 +1110,32 @@ class PixelVerbs {
   ///
   /// Its ground is the paste's ([pieceGround]): a range, a posed row and a
   /// marquee's softness answer here as they answer there (절대명령 2).
-  PressedStep nudgeStep({required int dx, required int dy}) {
+  PressedStep nudgeStep({required int dx, required int dy}) => _landAsOne(
+    'Nudge selection',
+    (coordinator, ground) => selectionNudgeLandings(
+      coordinator: coordinator,
+      ground: ground,
+      by: (dx: dx, dy: dy),
+      cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
+    ).values,
+  );
+
+  /// What [landings] lay on the cels the press names ([pieceGround]), as
+  /// ONE step named [description] — a paste's and a nudge's (I-200) — and
+  /// no step where no canvas is up to land them.
+  PressedStep _landAsOne(
+    String description,
+    Iterable<Command> Function(
+      BrushFrameEditingCoordinator coordinator,
+      PieceGround ground,
+    )
+    landings,
+  ) {
     final coordinator = _pixelEditing.coordinator;
     return _pressOf(
       coordinator == null
           ? null
-          : oneStepOf('Nudge selection', [
-              ...selectionNudgeLandings(
-                coordinator: coordinator,
-                ground: pieceGround(),
-                by: (dx: dx, dy: dy),
-                cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
-              ).values,
-            ]),
+          : oneStepOf(description, [...landings(coordinator, pieceGround())]),
     );
   }
 

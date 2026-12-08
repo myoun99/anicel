@@ -709,11 +709,11 @@ class _ConfirmRange {
     final landing = {
       for (final cel in session.cels) store.canonicalKeyOf(cel.key),
     };
-    for (final (index, key) in ladder.indexed) {
-      final cel = store.canonicalKeyOf(key);
-      if (landing.contains(cel)) {
-        continue;
-      }
+    for (final (:index, :key, :cel) in keysByTheirCel(
+      ladder,
+      celOf: store.canonicalKeyOf,
+      landed: landing.contains,
+    )) {
       final placement = placementOf(key);
       // A row that shows this cel as NOTHING — scaled to zero on an axis,
       // the frame a flip passes through — has put nothing of it on the

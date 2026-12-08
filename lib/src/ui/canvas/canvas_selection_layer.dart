@@ -176,26 +176,28 @@ typedef SelectionPillRows = ({
 });
 
 /// The pill's four slides of the picture inside the marquee (I-200), in
-/// its order — 「상 · 하 · 좌 · 우 (TVP 와 같게)」: a canvas pixel each way.
+/// its order — 「상 · 하 · 좌 · 우 (TVP 와 같게)」: a canvas pixel each way,
+/// each an action of its own (I-40).
 enum SelectionNudgeWay {
-  up(0, -1, Icons.arrow_drop_up),
-  down(0, 1, Icons.arrow_drop_down),
-  left(-1, 0, Icons.arrow_left),
-  right(1, 0, Icons.arrow_right);
+  up(0, -1, 0, EditorActionIds.selectionNudgeUp),
+  down(0, 1, 2, EditorActionIds.selectionNudgeDown),
+  left(-1, 0, 3, EditorActionIds.selectionNudgeLeft),
+  right(1, 0, 1, EditorActionIds.selectionNudgeRight);
 
-  const SelectionNudgeWay(this.dx, this.dy, this.icon);
+  const SelectionNudgeWay(this.dx, this.dy, this.quarterTurns, this.actionId);
 
   final int dx;
   final int dy;
-  final IconData icon;
+
+  /// How far its ▲ is turned clockwise — ONE triangle four ways.
+  /// ⛔Not the shut-twirl glyph for ▶: that glyph is the one twirl's
+  /// (`one_twirl_test`).
+  final int quarterTurns;
+
+  final String actionId;
 
   /// The button's name, and the wait window's while its slide lands.
-  String get label => switch (this) {
-    up => AppText.strings.selNudgeUp,
-    down => AppText.strings.selNudgeDown,
-    left => AppText.strings.selNudgeLeft,
-    right => AppText.strings.selNudgeRight,
-  };
+  String get label => editorActionLabel(actionId);
 }
 
 /// The picture inside the marquee slid [way], the marquee staying where it
@@ -4415,8 +4417,26 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// the rows the host hands in ([_pillRowButtons]).
   ///
   /// 🗣️I-200 (유저 2026-12-08, through 관제): the four that slide the
-  /// picture inside the marquee a pixel, LEFTMOST — 「상 · 하 · 좌 · 우
-  /// (TVP 와 같게)」, each press one undo ([CanvasSelectionLayer.nudge]).
+  /// picture inside the marquee a pixel, LEFTMOST ([_nudgeButtons]).
+  /// The pill's ▲▼◀▶ — 「상 · 하 · 좌 · 우 (TVP 와 같게)」 (I-200) — each
+  /// press one undo ([CanvasSelectionLayer.nudge]), each an action (I-40).
+  List<Widget> _nudgeButtons() => [
+    for (final way in SelectionNudgeWay.values)
+      AppIconButton(
+        keyValue: 'selection-pill-nudge-${way.name}',
+        shortcuts: [way.actionId],
+        tooltip: way.label,
+        icon: RotatedBox(
+          quarterTurns: way.quarterTurns,
+          child: const Icon(Icons.arrow_drop_up),
+        ),
+        onPressed: switch (widget.nudge) {
+          final nudge? => () => nudge(way),
+          null => null,
+        },
+      ),
+  ];
+
   Widget _selectionPill(CanvasSelectionRegion displayShape) {
     final commands = widget.selectionCommands;
     VoidCallback? invert(InvertReach reach) => commands == null
@@ -4430,16 +4450,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       keyValue: 'selection-pill',
       target: _pillTarget(displayShape),
       children: [
-        for (final way in SelectionNudgeWay.values)
-          AppIconButton(
-            keyValue: 'selection-pill-nudge-${way.name}',
-            tooltip: way.label,
-            icon: Icon(way.icon),
-            onPressed: switch (widget.nudge) {
-              final nudge? => () => nudge(way),
-              null => null,
-            },
-          ),
+        ..._nudgeButtons(),
         AppIconButton(
           keyValue: 'selection-pill-deselect',
           shortcuts: const [EditorActionIds.selectionDeselect],

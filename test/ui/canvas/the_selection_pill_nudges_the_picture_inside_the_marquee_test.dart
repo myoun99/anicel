@@ -367,12 +367,25 @@ void main() {
     ) async {
       await selectOnTheCanvas(tester);
       var left = double.negativeInfinity;
+      const turns = {
+        SelectionNudgeWay.up: 0,
+        SelectionNudgeWay.down: 2,
+        SelectionNudgeWay.left: 3,
+        SelectionNudgeWay.right: 1,
+      };
       for (final way in SelectionNudgeWay.values) {
         final button = inThePill('nudge-${way.name}');
         expect(button, findsOneWidget, reason: way.name);
         final reading = tester.appIconButton(button);
         expect(reading.tooltip, way.label, reason: way.name);
-        expect(reading.icon, way.icon, reason: way.name);
+        final glyph = tester.widget<RotatedBox>(
+          find.descendant(of: button, matching: find.byType(RotatedBox)),
+        );
+        expect(
+          (glyph.quarterTurns, (glyph.child! as Icon).icon),
+          (turns[way], Icons.arrow_drop_up),
+          reason: '${way.name}: ONE triangle, turned its way',
+        );
         final at = tester.getRect(button).left;
         expect(at, greaterThan(left), reason: way.name);
         left = at;

@@ -1,12 +1,15 @@
+import '../models/bitmap_surface.dart';
 import '../models/brush_dab.dart';
 import '../models/brush_frame_key.dart';
 import 'brush_frame_editing_coordinator.dart';
 import 'cache_invalidation_executor.dart';
-import 'canvas_selection.dart' show carryStampDab;
+import 'canvas_selection.dart' show SelectionMaskOptions, carryStampDab;
+import 'canvas_selection_region.dart';
 import 'cel_pixel_region.dart' show regionInArtworkSpace;
 import 'commands/brush_lift_move_history_command.dart';
 import 'guide_geometry.dart' show GuideTransform;
-import 'piece_landing.dart' show PieceGround;
+import 'layer_pose_matrix.dart' show LayerPlacement;
+import 'piece_landing.dart' show PieceGround, keysByTheirCel;
 import 'selection_lift.dart' show buildSelectionLiftDabs;
 import 'selection_placement.dart';
 
@@ -29,6 +32,11 @@ import 'selection_placement.dart';
 /// no more — through the same mask, at the same softness, as the erase it
 /// lands over.
 ///
+/// 🗣️I-200-Q3 = A (유저 2026-12-09, through 관제): 「지금처럼(변형 확정과
+/// 같은 합성)」 — on a feathered marquee the edge thins a little with each
+/// press, as it does under a paste, a colour edit and a transform's
+/// confirm: the slide follows the feather as they do.
+///
 /// A posed row reads the marquee in its own artwork, both of it, and its
 /// stamp crosses onto the canvas to move and back, as a range row's does
 /// ([stampOnCanvas] · [stampInArtwork]).
@@ -49,64 +57,20 @@ Map<BrushFrameKey, BrushLiftMoveHistoryCommand> selectionNudgeLandings({
   if (window == null) {
     return const {};
   }
-  final source = window.translated(
-    dx: -by.dx.toDouble(),
-    dy: -by.dy.toDouble(),
-  );
+  final slide = _Slide(window, by, ground.options);
   final press = _nextNudgeId();
   final store = coordinator.frameStore;
   final landings = <BrushFrameKey, BrushLiftMoveHistoryCommand>{};
-  for (final (index, key) in ground.cels.indexed) {
-    final cel = store.canonicalKeyOf(key);
-    if (landings.containsKey(cel)) {
-      continue;
-    }
-    final placement = ground.placementOf(key);
-    final windowOnTheRow = regionInArtworkSpace(
-      region: window,
-      placement: placement,
+  for (final (:index, :key, :cel) in keysByTheirCel(
+    ground.cels,
+    celOf: store.canonicalKeyOf,
+    landed: landings.containsKey,
+  )) {
+    final dabs = slide.on(
+      coordinator.currentSurfaceOf(key),
+      placement: ground.placementOf(key),
+      liftId: '$press-$index',
     );
-    final sourceOnTheRow = regionInArtworkSpace(
-      region: source,
-      placement: placement,
-    );
-    if (windowOnTheRow == null || sourceOnTheRow == null) {
-      continue;
-    }
-    final surface = coordinator.currentSurfaceOf(key);
-    final out = buildSelectionLiftDabs(
-      region: windowOnTheRow,
-      surface: surface,
-      liftId: '$press-$index-out',
-      options: ground.options,
-    );
-    final into = buildSelectionLiftDabs(
-      region: sourceOnTheRow,
-      surface: surface,
-      liftId: '$press-$index-in',
-      options: ground.options,
-    );
-    final dabs = <BrushDab>[
-      // The erase first, the stamp over it: the order a lift's landing
-      // keeps (`_landingDabs`).
-      ?out?.eraseDab,
-      if (into != null)
-        stampInArtwork(
-          carryStampDab(
-            stampOnCanvas(into.stampDab, placement),
-            to: GuideTransform(1, 0, 0, 1, by.dx.toDouble(), by.dy.toDouble()),
-            from: GuideTransform(
-              1,
-              0,
-              0,
-              1,
-              -by.dx.toDouble(),
-              -by.dy.toDouble(),
-            ),
-          ),
-          placement,
-        ),
-    ];
     if (dabs.isEmpty) {
       continue;
     }
@@ -121,6 +85,72 @@ Map<BrushFrameKey, BrushLiftMoveHistoryCommand> selectionNudgeLandings({
     );
   }
   return landings;
+}
+
+/// One press's slide — the marquee it slides inside ([window]), how far
+/// ([by]) and the mask it reads the marquee through ([options]) — the same
+/// on every cel the press lands on.
+final class _Slide {
+  _Slide(this.window, this.by, this.options)
+    : source = window.translated(
+        dx: -by.dx.toDouble(),
+        dy: -by.dy.toDouble(),
+      );
+
+  final CanvasSelectionRegion window;
+  final ({int dx, int dy}) by;
+  final SelectionMaskOptions options;
+
+  /// The [window] moved back by [by]: what the slide carries into it.
+  final CanvasSelectionRegion source;
+
+  /// What the slide lays on one cel's [surface], shown through
+  /// [placement]: the [window]'s picture erased and, over it, what lay at
+  /// [source] carried on by [by]. The erase first, the stamp over it: the
+  /// order a lift's landing keeps (`_landingDabs`). None where the row
+  /// shows the window as nothing, or the slide moves nothing.
+  List<BrushDab> on(
+    BitmapSurface surface, {
+    required LayerPlacement? placement,
+    required String liftId,
+  }) {
+    final windowOnTheRow = regionInArtworkSpace(
+      region: window,
+      placement: placement,
+    );
+    final sourceOnTheRow = regionInArtworkSpace(
+      region: source,
+      placement: placement,
+    );
+    if (windowOnTheRow == null || sourceOnTheRow == null) {
+      return const [];
+    }
+    final out = buildSelectionLiftDabs(
+      region: windowOnTheRow,
+      surface: surface,
+      liftId: '$liftId-out',
+      options: options,
+    );
+    final into = buildSelectionLiftDabs(
+      region: sourceOnTheRow,
+      surface: surface,
+      liftId: '$liftId-in',
+      options: options,
+    );
+    final (dx, dy) = (by.dx.toDouble(), by.dy.toDouble());
+    return [
+      ?out?.eraseDab,
+      if (into != null)
+        stampInArtwork(
+          carryStampDab(
+            stampOnCanvas(into.stampDab, placement),
+            to: GuideTransform(1, 0, 0, 1, dx, dy),
+            from: GuideTransform(1, 0, 0, 1, -dx, -dy),
+          ),
+          placement,
+        ),
+    ];
+  }
 }
 
 /// One name per press: a press's lifts are pictures on the engine, and a

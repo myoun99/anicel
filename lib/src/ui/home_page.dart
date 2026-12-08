@@ -84,6 +84,8 @@ import 'input/warmer_hand.dart';
 import '../services/input/pencil_interaction_service.dart';
 import 'shortcuts/touch_shortcuts.dart';
 import 'brush/canvas_selection_commands.dart';
+import 'canvas/canvas_selection_layer.dart' show SelectionNudgeWay;
+import 'selection_nudge_press.dart';
 import 'brush/canvas_traces.dart';
 import 'brush/cel_text_commands.dart';
 import 'brush/canvas_view_commands.dart';
@@ -1646,6 +1648,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _invertSelection(InvertReach.canvas);
       case EditorActionIds.selectionInvert:
         _invertSelection(InvertReach.pasteboard);
+      // I-200: the selection pill's ▲▼◀▶, by key — the press's one door.
+      case EditorActionIds.selectionNudgeUp:
+        unawaited(pressSelectionNudge(context, _session, SelectionNudgeWay.up));
+      case EditorActionIds.selectionNudgeDown:
+        unawaited(
+          pressSelectionNudge(context, _session, SelectionNudgeWay.down),
+        );
+      case EditorActionIds.selectionNudgeLeft:
+        unawaited(
+          pressSelectionNudge(context, _session, SelectionNudgeWay.left),
+        );
+      case EditorActionIds.selectionNudgeRight:
+        unawaited(
+          pressSelectionNudge(context, _session, SelectionNudgeWay.right),
+        );
       case EditorActionIds.layerUp:
         _timelineLayerNav.step(-1);
         _session.revealSelection();

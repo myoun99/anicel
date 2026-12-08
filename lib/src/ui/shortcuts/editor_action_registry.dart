@@ -730,6 +730,13 @@ abstract final class EditorActionIds {
   static const selectionDeselect = 'selection-deselect';
   static const selectionInvert = 'selection-invert';
   static const selectionInvertInCanvas = 'selection-invert-in-canvas';
+
+  /// The selection pill's ▲▼◀▶ (I-200): the picture inside the marquee slid
+  /// a pixel.
+  static const selectionNudgeUp = 'selection-nudge-up';
+  static const selectionNudgeDown = 'selection-nudge-down';
+  static const selectionNudgeLeft = 'selection-nudge-left';
+  static const selectionNudgeRight = 'selection-nudge-right';
   static const layerUp = 'layer-up';
   static const layerDown = 'layer-down';
   static const selectionTransformCancel = 'selection-transform-cancel';
@@ -1712,6 +1719,32 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   EditorActionDefinition.composed(
     id: EditorActionIds.selectionInvert,
     name: (language) => AppStrings.of(language).selectionInvert,
+    shelf: ShortcutShelf.selection,
+    defaultActivators: const [],
+  ),
+  // I-40: the selection pill's ▲▼◀▶ (I-200), a key each and none given —
+  // the arrows already walk the frames and the rows.
+  EditorActionDefinition.composed(
+    id: EditorActionIds.selectionNudgeUp,
+    name: (language) => AppStrings.of(language).selNudgeUp,
+    shelf: ShortcutShelf.selection,
+    defaultActivators: const [],
+  ),
+  EditorActionDefinition.composed(
+    id: EditorActionIds.selectionNudgeDown,
+    name: (language) => AppStrings.of(language).selNudgeDown,
+    shelf: ShortcutShelf.selection,
+    defaultActivators: const [],
+  ),
+  EditorActionDefinition.composed(
+    id: EditorActionIds.selectionNudgeLeft,
+    name: (language) => AppStrings.of(language).selNudgeLeft,
+    shelf: ShortcutShelf.selection,
+    defaultActivators: const [],
+  ),
+  EditorActionDefinition.composed(
+    id: EditorActionIds.selectionNudgeRight,
+    name: (language) => AppStrings.of(language).selNudgeRight,
     shelf: ShortcutShelf.selection,
     defaultActivators: const [],
   ),
