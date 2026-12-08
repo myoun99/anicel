@@ -15,8 +15,9 @@ void main() {
   const short = 'A3';
   const long = 'XDTS Viewer Ponoc 6 sec';
 
-  PanelFlyoutButton list() => PanelFlyoutButton(
+  PanelFlyoutButton list({IconData? icon}) => PanelFlyoutButton(
     key: button,
+    icon: icon,
     label: short,
     entriesBuilder: () => [short, long].asFlyoutValueChoices(
       current: short,
@@ -28,6 +29,7 @@ void main() {
   Future<void> pumpRow(
     WidgetTester tester,
     double width, {
+    IconData? icon,
     List<PanelFlyoutButton>? buttons,
   }) => tester.pumpWidget(
     MaterialApp(
@@ -38,7 +40,7 @@ void main() {
             width: width,
             child: ExportModuleRow.buttons(
               caption: ExportCaption.paper,
-              buttons: buttons ?? [list()],
+              buttons: buttons ?? [list(icon: icon)],
             ),
           ),
         ),
@@ -46,16 +48,19 @@ void main() {
     ),
   );
 
-  testWidgets('a list\'s button stands as wide as it says it stands', (
-    tester,
-  ) async {
-    await pumpRow(tester, 2000);
-    final context = tester.element(find.byKey(button));
-    expect(
-      tester.getSize(find.byKey(button)).width,
-      moreOrLessEquals(list().widthHolding(context, short)),
-    );
-  });
+  for (final icon in [null, Icons.folder_outlined]) {
+    testWidgets('a list\'s button stands as wide as it says it stands — '
+        '${icon == null ? 'its words alone' : 'a glyph before them'}', (
+      tester,
+    ) async {
+      await pumpRow(tester, 2000, icon: icon);
+      final context = tester.element(find.byKey(button));
+      expect(
+        tester.getSize(find.byKey(button)).width,
+        moreOrLessEquals(list(icon: icon).widthHolding(context, short)),
+      );
+    });
+  }
 
   testWidgets('🚨beside its caption while its widest choice fits there, '
       'under it a pixel short — the short one picked either way', (

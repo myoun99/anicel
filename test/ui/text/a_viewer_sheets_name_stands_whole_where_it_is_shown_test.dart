@@ -1,4 +1,3 @@
-import '../../helpers/screens_left_of_the_engine.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +15,7 @@ import 'package:anicel/src/ui/theme/app_theme.dart';
 import '../../helpers/app_faces.dart';
 import '../../helpers/boolean_dot_probe.dart';
 import '../../helpers/export_format_pick.dart';
+import '../../helpers/export_preview_probe.dart';
 import '../../helpers/export_tab_pick.dart';
 import '../../helpers/text_finders.dart';
 import '../../helpers/the_sheet_paper_list.dart' show sheetPaperListKey;
@@ -27,8 +27,6 @@ import '../../helpers/the_tree_goes_first.dart';
 /// it stands in still shows it whole: in the app's own faces, in every
 /// language.
 void main() {
-  itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
-
   /// The words under [scope] laid short of their end.
   List<String> cutShort(WidgetTester tester, Finder scope) => [
     for (final paragraph in tester.renderObjectList<RenderParagraph>(
@@ -178,6 +176,7 @@ void main() {
           where: '${language.name} · $sheet',
         );
       }
+      await tester.untilTheExportPreviewLands();
     });
   }
 }
