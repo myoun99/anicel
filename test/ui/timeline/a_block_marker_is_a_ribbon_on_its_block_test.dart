@@ -1,6 +1,12 @@
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/gestures.dart'
+    show
+        PointerDeviceKind,
+        kLongPressTimeout,
+        kPressTimeout,
+        kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/block_marker.dart';
@@ -13,8 +19,11 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/ruler_marker.dart' show RulerMarkerColor;
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/ui/input/held_press.dart';
 import 'package:anicel/src/ui/theme/ruler_marker_palette.dart';
 import 'package:anicel/src/ui/timeline/axis_turn.dart';
+import 'package:anicel/src/ui/timeline/press_menu_scope.dart';
 import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
     show timelineBlockPaperShape;
 import 'package:anicel/src/ui/timeline/timeline_block_markers.dart';
@@ -213,7 +222,9 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: Material(
-              child: BlockMarkerDragScope(
+              child: PressMenuScope(
+                menus: _HeardMenus(heard.add),
+                child: BlockMarkerScope(
                 verbs: (
                   onBegin: (layerId, frame) {
                     heard.add('begin $layerId $frame');
@@ -225,6 +236,10 @@ void main() {
                   },
                   onEnd: () => heard.add('end'),
                   onCancel: () => heard.add('cancel'),
+                  onOpen: (layerId, frame) =>
+                      heard.add('marker window $layerId $frame'),
+                  onDelete: (layerId, frame) =>
+                      heard.add('marker off $layerId $frame'),
                 ),
                 // As the app mounts it: the range layer and the grips over
                 // the cells.
@@ -264,6 +279,7 @@ void main() {
                       heard.add('open $layerId $frame'),
                 ),
                 ),
+              ),
               ),
             ),
           ),
@@ -397,8 +413,9 @@ void main() {
       expect(heard.last, 'end');
     });
 
-    testWidgets('a tap on a marker is the marker\'s, a double tap opens the '
-        'cell, and a press under it is the cell\'s', (tester) async {
+    testWidgets('🗣️I-202: a tap on a marker is the marker\'s, a double tap '
+        'opens the marker\'s own window and not its cell\'s, and a press '
+        'under it is the cell\'s', (tester) async {
       await mount(tester, marked());
 
       await tester.tapAt(at(tester, 120, 40));
@@ -415,8 +432,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       await tester.tapAt(at(tester, 120, 10));
       await tester.pump(const Duration(milliseconds: 500));
-      expect(heard, contains('open A 2'));
-      expect(heard.where((said) => said.startsWith('begin')), isEmpty);
+      expect(heard, ['marker window A 2']);
 
       heard.clear();
       await tester.dragFrom(at(tester, 120, 40), const Offset(96, 0));
@@ -428,7 +444,98 @@ void main() {
         reason: 'under the marker the pan is the range\'s, as on any cell',
       );
     });
+
+    // 🗣️I-202: 「우클릭 범위 확장해서 마커에도 우클릭 가능하게. 누르면
+    // 편집/삭제 버튼」 — and held, the press menu's other door (I-188).
+    for (final (door, press) in <(String, _Press)>[
+      (
+        'right-clicked',
+        (tester, at) async {
+          final mouse = await tester.startGesture(
+            at,
+            kind: PointerDeviceKind.mouse,
+            buttons: kSecondaryMouseButton,
+          );
+          await mouse.up();
+          await mouse.removePointer();
+          await tester.pump(const Duration(milliseconds: 500));
+        },
+      ),
+      (
+        'held',
+        (tester, at) async {
+          final gesture = await tester.startGesture(at);
+          await tester.pump(kLongPressTimeout + kPressTimeout);
+          await gesture.up();
+          await tester.pump(const Duration(milliseconds: 500));
+        },
+      ),
+    ]) {
+      testWidgets('$door, a marker opens its own menu — its window and its '
+          'removal, on its cell — and under it the frame\'s', (tester) async {
+        await mount(tester, marked());
+
+        await press(tester, at(tester, 120, 10));
+        expect(heard, ['marker menu', 'marker window A 2', 'marker off A 2']);
+
+        heard.clear();
+        await press(tester, at(tester, 120, 40));
+        expect(heard, contains('frame menu'));
+        expect(heard, isNot(contains('marker menu')));
+      });
+    }
   });
+}
+
+/// A press at a point of the screen, as a hand makes it.
+typedef _Press = Future<void> Function(WidgetTester tester, Offset at);
+
+/// The panel's press menus, heard. A marker's runs both its rows at once,
+/// so what each does is heard too.
+class _HeardMenus implements PressMenus {
+  _HeardMenus(this.say);
+
+  final ValueChanged<String> say;
+
+  @override
+  bool frame(
+    BuildContext context,
+    HeldPress held, {
+    required VoidCallback pick,
+  }) {
+    say('frame menu');
+    return true;
+  }
+
+  @override
+  bool cut(BuildContext context, HeldPress held, {required VoidCallback pick}) {
+    say('cut menu');
+    return true;
+  }
+
+  @override
+  bool row(
+    BuildContext context,
+    HeldPress held,
+    TimelineRowAddress row, {
+    required VoidCallback pick,
+  }) {
+    say('row menu');
+    return true;
+  }
+
+  @override
+  bool marker(
+    BuildContext context,
+    HeldPress held, {
+    required VoidCallback edit,
+    required VoidCallback delete,
+  }) {
+    say('marker menu');
+    edit();
+    delete();
+    return true;
+  }
 }
 
 /// The ribbon a block marker on [frame] is drawn by.

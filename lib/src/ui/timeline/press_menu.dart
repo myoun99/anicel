@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
 import '../../models/timeline_row_address.dart';
@@ -7,6 +8,7 @@ import '../cut_command_group.dart' show cutMenuEntries, newCutButton;
 import '../editor_session_manager.dart';
 import '../input/held_press.dart';
 import '../shortcuts/editor_action_registry.dart';
+import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../text/app_strings.dart';
 import '../widgets/panel_flyout.dart';
 import 'press_menu_scope.dart';
@@ -55,14 +57,14 @@ class PanelPressMenus implements PressMenus {
     BuildContext context,
     HeldPress held, {
     required VoidCallback pick,
-  }) => _open(context, held, PressMenuNoun.frame, pick);
+  }) => _openOn(context, held, PressMenuNoun.frame, pick);
 
   @override
   bool cut(
     BuildContext context,
     HeldPress held, {
     required VoidCallback pick,
-  }) => _open(context, held, PressMenuNoun.cut, pick);
+  }) => _openOn(context, held, PressMenuNoun.cut, pick);
 
   /// 「그것의 메뉴」 (I-188-Q1 a) for a row means the shared pill's rows act
   /// on THAT row — copy, delete, Edit's rename — and they act on the row
@@ -75,7 +77,7 @@ class PanelPressMenus implements PressMenus {
     HeldPress held,
     TimelineRowAddress row, {
     required VoidCallback pick,
-  }) => _open(context, held, PressMenuNoun.layer, () {
+  }) => _openOn(context, held, PressMenuNoun.layer, () {
     pick();
     final rows = session.rowSelectionVerbs;
     if (!rows.rowIsSelected(row)) {
@@ -83,6 +85,49 @@ class PanelPressMenus implements PressMenus {
       rows.endRowSelection();
     }
   });
+
+  /// Two rows, the marker's own — its window, its removal — and none of the
+  /// shared pill's: they act on what is selected, and a press on a marker
+  /// selects nothing (I-202).
+  @override
+  bool marker(
+    BuildContext context,
+    HeldPress held, {
+    required VoidCallback edit,
+    required VoidCallback delete,
+  }) => _open(
+    context,
+    held,
+    pick: () {},
+    entries: () => [
+      PanelFlyoutItem(
+        keyValue: 'press-menu-marker-edit',
+        label: editorActionLabel(EditorActionIds.editInstance),
+        icon: Icons.edit_outlined,
+        onSelected: edit,
+      ),
+      PanelFlyoutItem(
+        keyValue: 'press-menu-marker-delete',
+        label: editorActionLabel(EditorActionIds.editDelete),
+        icon: Icons.delete_outline,
+        danger: true,
+        onSelected: delete,
+      ),
+    ],
+  );
+
+  /// [noun]'s menu ([entriesFor]), after [pick].
+  bool _openOn(
+    BuildContext context,
+    HeldPress held,
+    PressMenuNoun noun,
+    VoidCallback pick,
+  ) => _open(
+    context,
+    held,
+    pick: pick,
+    entries: () => entriesFor(context, noun),
+  );
 
   /// 🗣️I-188 (유저 2026-12-03): 「우클릭하고 작업이 끝나면 선택범위
   /// 돌릴수있나? … 아무것도 안하고 창 끝내도 풀리도록 … 규칙은 최대한
@@ -97,19 +142,19 @@ class PanelPressMenus implements PressMenus {
   /// ([RangeSelections.letGoUnlessOneBegunSince]).
   bool _open(
     BuildContext context,
-    HeldPress held,
-    PressMenuNoun noun,
-    VoidCallback pick,
-  ) {
+    HeldPress held, {
+    required VoidCallback pick,
+    required List<PanelFlyoutEntry> Function() entries,
+  }) {
     pick();
     final selections = session.rangeSelections;
     final begun = selections.selectionsBegun;
-    // Built after the pick: every row reads its gate where the press stood.
-    final entries = entriesFor(context, noun);
     unawaited(
       showPressMenu(
         context,
-        entries: entries,
+        // Built after the pick: every row reads its gate where the press
+        // stood.
+        entries: entries(),
         held: held,
         onClosed: () => selections.letGoUnlessOneBegunSince(begun),
       ),

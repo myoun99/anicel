@@ -43,7 +43,8 @@ import 'timeline/timeline_cel_content_source.dart';
 import 'timeline/timeline_current_row.dart';
 import 'timeline/timeline_ruler_cursor_overlay.dart'
     show ReadyRunsOfTheDocument;
-import 'timeline/ruler_marker_commands.dart' show rulerMarkerHooksOf;
+import 'timeline/marker_commands.dart'
+    show editBlockMarkerAt, rulerMarkerHooksOf;
 import 'timeline/ruler_marker_layer.dart' show RulerMarkerHooks;
 import 'timeline/timeline_cut_end_handle.dart';
 import 'timeline/timeline_grid_hooks.dart' show TimelineRowMemoAux;
@@ -55,7 +56,7 @@ import 'timeline/timeline_command_bar.dart' show TimelineCommandBar;
 import 'timeline/toolbar_panel_context.dart';
 import 'timeline/press_menu.dart' show PanelPressMenus;
 import 'timeline/press_menu_scope.dart';
-import 'timeline/timeline_block_markers.dart' show BlockMarkerDragScope;
+import 'timeline/timeline_block_markers.dart' show BlockMarkerScope;
 import 'timeline/timeline_frame_range_gesture.dart';
 import 'timeline/timeline_run_end_handles.dart';
 import 'timeline/timeline_exposure_comma_drag_policy.dart';
@@ -501,17 +502,22 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
     ),
   };
 
-  /// The rows' press menus (I-188) over all this panel builds, and the
-  /// drag of their blocks' markers (I-186-Q3).
+  /// The rows' press menus (I-188) over all this panel builds, and what
+  /// their blocks' markers do: the drag (I-186-Q3), their own window and
+  /// their removal (I-202).
   @override
   Widget build(BuildContext context) => PressMenuScope(
     menus: _pressMenus,
-    child: BlockMarkerDragScope(
+    child: BlockMarkerScope(
       verbs: (
         onBegin: _session.layerMarks.beginMarkerDrag,
         onUpdate: _session.layerMarks.updateMarkerDrag,
         onEnd: _session.layerMarks.endMarkerDrag,
         onCancel: _session.layerMarks.cancelMarkerDrag,
+        onOpen: (layerId, frame) =>
+            unawaited(editBlockMarkerAt(context, _session, layerId, frame)),
+        onDelete: (layerId, frame) =>
+            _session.layerMarks.setMarkerAt(layerId, frame, null),
       ),
       child: _sweptPanel(context),
     ),

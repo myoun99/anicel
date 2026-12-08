@@ -140,7 +140,6 @@ void main() {
     'rulerMarkerTextLabel': (s) => s.rulerMarkerTextLabel,
     'rulerMarkerColorLabel': (s) => s.rulerMarkerColorLabel,
     'rulerMarkerLengthLabel': (s) => s.rulerMarkerLengthLabel,
-    'blockMarkerLabel': (s) => s.blockMarkerLabel,
     'rulerMarkerColorYellow': (s) => s.rulerMarkerColorYellow,
     'rulerMarkerColorOrange': (s) => s.rulerMarkerColorOrange,
     'rulerMarkerColorPink': (s) => s.rulerMarkerColorPink,

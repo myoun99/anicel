@@ -10,6 +10,7 @@ import '../widgets/app_tooltip.dart';
 import '../widgets/tick_layer.dart';
 import 'axis_turn.dart';
 import 'dialogue_fit_text.dart';
+import 'press_menu_scope.dart' show MarkerPressMenu;
 import 'timeline_cut_end_handle.dart' show WholeFramesGrip;
 import 'timeline_double_tap.dart';
 import 'timeline_drag_preview.dart';
@@ -34,6 +35,7 @@ class RulerMarkerHooks {
     required this.onEndDrag,
     required this.onCancelDrag,
     required this.onOpen,
+    required this.onDelete,
   });
 
   final RulerMarkerHolder holder;
@@ -49,8 +51,13 @@ class RulerMarkerHooks {
   final VoidCallback onCancelDrag;
 
   /// A double click on the ruler's cell of this frame: the marker standing
-  /// over it opens, or a new one is made there.
+  /// over it opens, or a new one is made there. A marker's menu's Edit too
+  /// (I-202), on its first frame.
   final ValueChanged<int> onOpen;
+
+  /// A marker's menu's Delete (I-202): the marker at this place of
+  /// [markers] taken off.
+  final ValueChanged<int> onDelete;
 }
 
 /// How much of a ruler's breadth its markers stand in: the half the seconds
@@ -172,6 +179,8 @@ class RulerMarkerLayer extends StatelessWidget {
                       onUpdate: hooks.onUpdateDrag,
                       onEnd: hooks.onEndDrag,
                       onCancel: hooks.onCancelDrag,
+                      onEdit: () => hooks.onOpen(marker.start),
+                      onDelete: () => hooks.onDelete(index),
                     ),
                   ),
               ],
@@ -194,6 +203,8 @@ class _RulerMarkerRibbon extends StatelessWidget {
     required this.onUpdate,
     required this.onEnd,
     required this.onCancel,
+    required this.onEdit,
+    required this.onDelete,
   });
 
   final RulerMarker marker;
@@ -204,11 +215,18 @@ class _RulerMarkerRibbon extends StatelessWidget {
   final VoidCallback onEnd;
   final VoidCallback onCancel;
 
+  /// Its menu's two rows (I-202).
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
   @override
   Widget build(BuildContext context) {
     // The whole text on a hover: a ribbon a frame wide shows a sliver of it.
+    // 🚨The hover alone, as a block marker's: a long press on a marker is
+    // its menu's (I-202), which a tooltip's own long press would take.
     return AppTooltip(
       message: marker.text,
+      triggerMode: TooltipTriggerMode.manual,
       // 🚨A PRESS ON A MARKER IS THE MARKER'S (the control law): the strong
       // claim, so the ruler's scrub under it stands down and no scroller
       // takes a pull across it.
@@ -220,41 +238,45 @@ class _RulerMarkerRibbon extends StatelessWidget {
         onUpdate: onUpdate,
         onEnd: onEnd,
         onCancel: onCancel,
-        child: CustomPaint(
-          painter: RulerMarkerRibbonPainter(
-            axis: axis,
-            color: rulerMarkerRibbon(marker.color),
-          ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final size = constraints.biggest;
-              return Stack(
-                children: [
-                  // Clear of the notch: the letters stand on the ribbon's
-                  // whole part.
-                  Positioned.fromRect(
-                    rect: rectAlong(
-                      axis,
-                      along: (from: 0, to: extentAlong(axis, size)),
-                      across: (
-                        from: _ribbonInset,
-                        to:
-                            extentAcross(axis, size) *
-                            (1 - rulerMarkerNotchShare),
+        child: MarkerPressMenu(
+          edit: onEdit,
+          delete: onDelete,
+          child: CustomPaint(
+            painter: RulerMarkerRibbonPainter(
+              axis: axis,
+              color: rulerMarkerRibbon(marker.color),
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final size = constraints.biggest;
+                return Stack(
+                  children: [
+                    // Clear of the notch: the letters stand on the ribbon's
+                    // whole part.
+                    Positioned.fromRect(
+                      rect: rectAlong(
+                        axis,
+                        along: (from: 0, to: extentAlong(axis, size)),
+                        across: (
+                          from: _ribbonInset,
+                          to:
+                              extentAcross(axis, size) *
+                              (1 - rulerMarkerNotchShare),
+                        ),
+                      ),
+                      child: DialogueFitText(
+                        text: marker.text,
+                        axis: axis,
+                        color: rulerMarkerInk,
+                        frames: marker.length,
+                        spacing: _letterSpacing,
+                        fontSize: _letterSize,
                       ),
                     ),
-                    child: DialogueFitText(
-                      text: marker.text,
-                      axis: axis,
-                      color: rulerMarkerInk,
-                      frames: marker.length,
-                      spacing: _letterSpacing,
-                      fontSize: _letterSize,
-                    ),
-                  ),
-                ],
-              );
-            },
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),

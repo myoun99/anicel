@@ -9,6 +9,7 @@ import '../theme/app_theme.dart' show AppCursors;
 import '../theme/ruler_marker_palette.dart';
 import '../widgets/app_tooltip.dart';
 import 'axis_turn.dart';
+import 'press_menu_scope.dart' show MarkerPressMenu;
 import 'ruler_marker_layer.dart' show rulerMarkerOutline;
 import 'timeline_beat_lines.dart' show timelineBlockPaperShape;
 import 'timeline_cut_end_handle.dart' show WholeFramesGrip;
@@ -52,8 +53,8 @@ double timelineBlockMarkerRowExtent(
 ///
 /// A hover on one shows its words, and it is dragged by the whole-frames
 /// grip as a ruler's marker is (I-186-Q3), through the verbs its panel
-/// hands down ([BlockMarkerDragScope]); a double tap on it opens its cell
-/// ([onOpen]), as a ruler marker's opens its ruler cell (I-169-Q1).
+/// hands down ([BlockMarkerScope]); a double tap on it opens its own window,
+/// and a right click or a long press its menu (I-202).
 ///
 /// 🚨LAID OVER THE ROW'S RANGE LAYER, as the edge grips are: a row's pan
 /// is its range sweep's (`TimelineFrameRangeGestureLayer`), which stands
@@ -65,7 +66,6 @@ List<Widget> timelineRowBlockMarkers({
   required double crossAxisExtent,
   required ({double from, double to}) across,
   required Axis axis,
-  ValueChanged<int>? onOpen,
   String keyPrefix = 'timeline',
 }) {
   final held = [
@@ -97,7 +97,6 @@ List<Widget> timelineRowBlockMarkers({
             child: _BlockMarkerRibbon(
               marker: marker,
               layerId: layer.id,
-              onOpen: onOpen,
               painter: BlockMarkerRibbonPainter(
                 geometry: geometry,
                 frame: frame,
@@ -113,33 +112,35 @@ List<Widget> timelineRowBlockMarkers({
   ];
 }
 
-/// What a panel hands its rows to drag their blocks' markers (I-186-Q3):
-/// the marker on a row's frame — the panel's axis, as the press found it —
-/// moved by whole frames.
-typedef BlockMarkerDragVerbs = ({
+/// What a panel hands its rows for their blocks' markers, each on a row's
+/// frame — the panel's axis, as the press found it: the drag by whole
+/// frames (I-186-Q3), and the marker's own window and its removal (I-202).
+typedef BlockMarkerVerbs = ({
   bool Function(LayerId layerId, int frame) onBegin,
   ValueChanged<int> onUpdate,
   VoidCallback onEnd,
   VoidCallback onCancel,
+  void Function(LayerId layerId, int frame) onOpen,
+  void Function(LayerId layerId, int frame) onDelete,
 });
 
-/// The [BlockMarkerDragVerbs] of the panel below — read at the press, as
-/// its press menu's are (`PressMenuScope`). Where none stands above, a
-/// marker is not dragged.
-class BlockMarkerDragScope extends InheritedWidget {
-  const BlockMarkerDragScope({
+/// The [BlockMarkerVerbs] of the panel below — read at the press, as its
+/// press menu's are (`PressMenuScope`). Where none stands above, a marker
+/// is neither dragged nor opened.
+class BlockMarkerScope extends InheritedWidget {
+  const BlockMarkerScope({
     super.key,
     required this.verbs,
     required super.child,
   });
 
-  final BlockMarkerDragVerbs verbs;
+  final BlockMarkerVerbs verbs;
 
-  static BlockMarkerDragVerbs? maybeOf(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<BlockMarkerDragScope>()?.verbs;
+  static BlockMarkerVerbs? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<BlockMarkerScope>()?.verbs;
 
   @override
-  bool updateShouldNotify(BlockMarkerDragScope oldWidget) => false;
+  bool updateShouldNotify(BlockMarkerScope oldWidget) => false;
 }
 
 /// One marker in its cell's box: the ribbon in its band across, and the
@@ -148,43 +149,47 @@ class _BlockMarkerRibbon extends StatelessWidget {
   const _BlockMarkerRibbon({
     required this.marker,
     required this.layerId,
-    required this.onOpen,
     required this.painter,
   });
 
   final BlockMarker marker;
   final LayerId layerId;
-  final ValueChanged<int>? onOpen;
   final BlockMarkerRibbonPainter painter;
 
   @override
   Widget build(BuildContext context) {
     final axis = painter.axis;
     final across = painter.across;
-    BlockMarkerDragVerbs? verbs() => BlockMarkerDragScope.maybeOf(context);
+    final frame = painter.frame;
+    BlockMarkerVerbs? verbs() => BlockMarkerScope.maybeOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         // 🚨A PRESS ON A MARKER IS THE MARKER'S — the ruler marker's law
-        // (I-169): the strong claim, so a tap on the band picks no cell;
-        // the double click stays the cell's, as the ruler's does.
+        // (I-169): the strong claim, so a tap on the band picks no cell.
         final grip = WholeFramesGrip(
           axis: axis,
           // The cell the span laid, at this zoom.
           cellExtent: extentAlong(axis, constraints.biggest),
           cursor: AppCursors.pressWhen(live: true),
-          onBegin: () => verbs()?.onBegin(layerId, painter.frame) ?? false,
+          onBegin: () => verbs()?.onBegin(layerId, frame) ?? false,
           onUpdate: (frames) => verbs()?.onUpdate(frames),
           onEnd: () => verbs()?.onEnd(),
           onCancel: () => verbs()?.onCancel(),
-          child: CustomPaint(painter: painter),
+          child: MarkerPressMenu(
+            edit: () => verbs()?.onOpen(layerId, frame),
+            delete: () => verbs()?.onDelete(layerId, frame),
+            child: CustomPaint(painter: painter),
+          ),
         );
-        final open = onOpen;
-        final ribbon = open == null
-            ? grip
-            : GestureDetector(
-                onDoubleTap: () => open(painter.frame),
-                child: grip,
-              );
+        // 🗣️I-202 (유저 2026-12-08): 「블록의 마커를 더블클릭하면 블록
+        // 이름편집말고 마커 편집창 열리게 … 그리고 블록쪽만 더블클릭된거면
+        // 마커편집창 없애고 예전처럼 이름편집만」 — the marker's double click
+        // is the marker's own. ↩️It opened its cell, the block's window with
+        // the marker under the block's fields (I-186).
+        final ribbon = GestureDetector(
+          onDoubleTap: () => verbs()?.onOpen(layerId, frame),
+          child: grip,
+        );
         return Padding(
           padding: axis == Axis.horizontal
               ? EdgeInsets.only(

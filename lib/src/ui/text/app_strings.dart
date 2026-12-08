@@ -460,7 +460,6 @@ enum AppStrings {
   String get rulerMarkerColorSky => _s('rulerMarkerColorSky');
   String get rulerMarkerColorViolet => _s('rulerMarkerColorViolet');
   String get rulerMarkerColorWhite => _s('rulerMarkerColorWhite');
-  String get blockMarkerLabel => _s('blockMarkerLabel');
   String get seInstanceNewTitle => _s('seInstanceNewTitle');
   String get seInstanceEditTitle => _s('seInstanceEditTitle');
   String get seNameLabel => _s('seNameLabel');
@@ -2663,7 +2662,6 @@ enum AppStrings {
     'rulerMarkerColorSky': 'Sky',
     'rulerMarkerColorViolet': 'Violet',
     'rulerMarkerColorWhite': 'White',
-    'blockMarkerLabel': 'Marker',
     'seInstanceNewTitle': 'New SE',
     'seInstanceEditTitle': 'Edit SE',
     'seNameLabel': 'Name (speaker — blank hides the box)',
@@ -4266,7 +4264,6 @@ enum AppStrings {
     'rulerMarkerColorSky': '水色',
     'rulerMarkerColorViolet': '紫',
     'rulerMarkerColorWhite': '白',
-    'blockMarkerLabel': 'マーカー',
     'seInstanceNewTitle': 'SEの新規作成',
     'seInstanceEditTitle': 'SEの編集',
     'seNameLabel': '名前（話者 — 空欄でボックス非表示）',
@@ -6289,7 +6286,6 @@ enum AppStrings {
     'rulerMarkerColorSky': '하늘',
     'rulerMarkerColorViolet': '보라',
     'rulerMarkerColorWhite': '흰색',
-    'blockMarkerLabel': '마커',
     'seInstanceNewTitle': '새 SE',
     'seInstanceEditTitle': 'SE 편집',
     'seNameLabel': '이름 (화자 — 비우면 박스 숨김)',
@@ -8330,7 +8326,6 @@ enum AppStrings {
     'rulerMarkerColorSky': 'Ciel',
     'rulerMarkerColorViolet': 'Violet',
     'rulerMarkerColorWhite': 'Blanc',
-    'blockMarkerLabel': 'Marqueur',
     'seInstanceNewTitle': 'Nouveau SE',
     'seInstanceEditTitle': 'Modifier le SE',
     'seNameLabel': 'Nom (locuteur — vide masque le cadre)',
@@ -10531,7 +10526,6 @@ enum AppStrings {
     'rulerMarkerColorSky': '天蓝',
     'rulerMarkerColorViolet': '紫',
     'rulerMarkerColorWhite': '白',
-    'blockMarkerLabel': '标记',
     'seInstanceNewTitle': '新建 SE',
     'seInstanceEditTitle': '编辑 SE',
     'seNameLabel': '名称（说话者 — 留空则隐藏名条）',

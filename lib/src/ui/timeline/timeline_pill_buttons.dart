@@ -6,7 +6,7 @@ import '../../models/app_frame_count_settings.dart';
 import '../../models/app_input_settings.dart' show AppInput;
 import '../../models/frame.dart' show InbetweenMark;
 import '../../models/ruler_marker.dart' show RulerMarkerColor;
-import '../dialogs/marker_note_fields.dart' show markerColorName;
+import '../dialogs/marker_dialog.dart' show markerColorName;
 import '../editor_session_manager.dart';
 import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart';

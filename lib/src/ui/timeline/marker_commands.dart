@@ -1,9 +1,11 @@
 import 'package:flutter/widgets.dart';
 
+import '../../models/block_marker.dart';
+import '../../models/layer_id.dart';
 import '../../models/ruler_marker.dart';
 import '../../models/working_panel.dart';
 import '../dialogs/dialog_verb.dart';
-import '../dialogs/ruler_marker_dialog.dart';
+import '../dialogs/marker_dialog.dart';
 import '../editor_session_manager.dart';
 import 'ruler_marker_layer.dart' show RulerMarkerHooks;
 
@@ -24,7 +26,48 @@ RulerMarkerHooks rulerMarkerHooksOf(
   onEndDrag: session.rulerMarkers.endDrag,
   onCancelDrag: session.rulerMarkers.cancelDrag,
   onOpen: (frame) => editRulerMarkerAt(context, session, holder, frame),
+  onDelete: (index) => session.rulerMarkers.setMarkers(
+    holder,
+    session.rulerMarkers.markersOn(holder).without(index),
+  ),
 );
+
+/// The marker window on the block marker on [layerId]'s cell at [frame] —
+/// the panel's axis, as the press on its ribbon found it — its words and
+/// its colour, and Delete. One step either way; nothing where the cell
+/// holds none.
+///
+/// 🗣️I-202 (유저 2026-12-08): 「블록의 마커를 더블클릭하면 블록 이름편집말고
+/// 마커 편집창 열리게. 마커 이름이랑 색만 있도록」 — the ruler marker's
+/// window ([MarkerDialog]), with no length: a block marker stands on one
+/// cell (I-186: 「블록마커는 범위기능은 없음. 항상 1코마만」).
+Future<void> editBlockMarkerAt(
+  BuildContext context,
+  EditorSessionManager session,
+  LayerId layerId,
+  int frame,
+) async {
+  final marks = session.layerMarks;
+  final held = marks.markerAt(layerId, frame);
+  if (held == null) {
+    return;
+  }
+  final result = await showDialogVerb<MarkerDialogResult>(
+    context,
+    (_) => MarkerDialog(
+      keyPrefix: 'block-marker',
+      note: (text: held.text, color: held.color),
+      editing: true,
+    ),
+  );
+  if (result == null) {
+    return;
+  }
+  marks.setMarkerAt(layerId, frame, switch (result.note) {
+    final note? => BlockMarker(text: note.text, color: note.color),
+    null => null,
+  });
+}
 
 /// The marker window on [holder]'s ruler at [frame]: the marker standing
 /// over that frame opens, and where none does a new one is made there.
@@ -42,12 +85,15 @@ Future<void> editRulerMarkerAt(
 ) async {
   final markers = session.rulerMarkers.markersOn(holder);
   final index = markers.indexAt(frame);
-  final result = await showDialogVerb<RulerMarkerDialogResult>(
+  final marker = index == null
+      ? RulerMarker(start: frame)
+      : markers.inOrder[index];
+  final result = await showDialogVerb<MarkerDialogResult>(
     context,
-    (_) => RulerMarkerDialog(
-      marker: index == null
-          ? RulerMarker(start: frame)
-          : markers.inOrder[index],
+    (_) => MarkerDialog(
+      keyPrefix: 'ruler-marker',
+      note: (text: marker.text, color: marker.color),
+      length: marker.length,
       editing: index != null,
       frameRate: session.projectSettings.projectFrameRate,
       onCountEntryChanged: session.appSettings.rememberFrameCountEntry,
@@ -56,8 +102,15 @@ Future<void> editRulerMarkerAt(
   if (result == null) {
     return;
   }
-  session.rulerMarkers.setMarkers(holder, switch (result.marker) {
-    final marker? => markers.withMarker(marker, replacing: index),
+  session.rulerMarkers.setMarkers(holder, switch (result.note) {
+    final note? => markers.withMarker(
+      marker.copyWith(
+        text: note.text,
+        color: note.color,
+        length: result.length,
+      ),
+      replacing: index,
+    ),
     // Delete is offered only on a marker that stands (`editing`).
     null => index == null ? markers : markers.without(index),
   });

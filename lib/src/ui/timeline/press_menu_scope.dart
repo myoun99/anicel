@@ -2,10 +2,11 @@ import 'package:flutter/widgets.dart';
 
 import '../../models/timeline_row_address.dart';
 import '../input/held_press.dart';
+import '../widgets/press_menu_region.dart';
 
-/// The three doors a panel's rows open a PRESS MENU by (🗣️I-188 — a cut
-/// block, a row's head or a frame, right-clicked or held:
-/// `PressMenuRegion`). Each takes the press's own [pick] — what a tap there
+/// The doors a panel's rows open a PRESS MENU by (🗣️I-188 — a cut block, a
+/// row's head or a frame, right-clicked or held: `PressMenuRegion`; and a
+/// marker, I-202). Each takes the press's own [pick] — what a tap there
 /// does — runs it, then opens the noun's menu where the press [held] came
 /// down ([HeldPress.at], in [context]'s box), and says whether it opened.
 ///
@@ -28,6 +29,20 @@ abstract interface class PressMenus {
     TimelineRowAddress row, {
     required VoidCallback pick,
   });
+
+  /// A MARKER's menu — a block's or a ruler's: [edit] opens its window,
+  /// [delete] takes it off. A press on a marker is the marker's (I-169's
+  /// control law), so there is no pick.
+  ///
+  /// 🗣️I-202 (유저 2026-12-08): 「우클릭 범위 확장해서 마커에도 우클릭
+  /// 가능하게. 누르면 편집/삭제 버튼. 이는 룰러마커에도 동일. 우클릭으로
+  /// 편집/삭제. 통일」.
+  bool marker(
+    BuildContext context,
+    HeldPress held, {
+    required VoidCallback edit,
+    required VoidCallback delete,
+  });
 }
 
 /// The [PressMenus] of the panel round its rows — mounted by the panel's
@@ -43,4 +58,33 @@ class PressMenuScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(PressMenuScope oldWidget) => false;
+}
+
+/// A MARKER's press menu over [child], its ribbon — a block's marker and a
+/// ruler's through the one door ([PressMenus.marker], 🗣️I-202 「통일」).
+///
+/// 🚨Mounted INSIDE the marker's grip: the grip claims its press as the
+/// press goes down, deepest first, and a region above it would read the
+/// press as a control's and stand down (`controlOwnsTap`).
+class MarkerPressMenu extends StatelessWidget {
+  const MarkerPressMenu({
+    super.key,
+    required this.edit,
+    required this.delete,
+    required this.child,
+  });
+
+  final VoidCallback edit;
+  final VoidCallback delete;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => PressMenuRegion(
+    onMenu: (menuContext, held) =>
+        PressMenuScope.maybeOf(
+          menuContext,
+        )?.marker(menuContext, held, edit: edit, delete: delete) ??
+        false,
+    child: child,
+  );
 }

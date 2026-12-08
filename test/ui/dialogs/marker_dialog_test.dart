@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/ruler_marker.dart';
-import 'package:anicel/src/ui/dialogs/ruler_marker_dialog.dart';
+import 'package:anicel/src/ui/dialogs/marker_dialog.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/ruler_marker_palette.dart';
 import 'package:anicel/src/ui/widgets/pill_strip.dart';
@@ -14,6 +14,9 @@ import '../../helpers/text_finders.dart';
 /// 삭제 / 취소 / 확인 — Enter is 확인, as in an SE block's window (F-584).
 /// And of the length (I-169-Q4): 「구간 정하는건 마커 편집창에서만
 /// 하도록하고」.
+///
+/// 🗣️I-202 (유저 2026-12-08) — a block marker's is the same window: 「마커
+/// 편집창 열리게. 마커 이름이랑 색만 있도록 … 이는 룰러마커에도 동일 … 통일」.
 void main() {
   const text = ValueKey<String>('ruler-marker-text-field');
   const length = 'ruler-marker-length-field';
@@ -21,25 +24,32 @@ void main() {
   const cancel = ValueKey<String>('instance-edit-cancel-button');
   const delete = ValueKey<String>('instance-edit-delete-button');
 
-  /// Opens the window on [marker] through a real route, and says what it
-  /// popped — `(true, result)` once it has closed.
-  Future<(bool, RulerMarkerDialogResult?) Function()> open(
+  /// Opens the window on [note] — running [length] frames, where it runs
+  /// any — through a real route, and says what it popped: `(true, result)`
+  /// once it has closed.
+  Future<(bool, MarkerDialogResult?) Function()> open(
     WidgetTester tester,
-    RulerMarker marker, {
+    MarkerNote note, {
+    int? length = 1,
     bool editing = false,
+    String keyPrefix = 'ruler-marker',
   }) async {
     var closed = false;
-    RulerMarkerDialogResult? result;
+    MarkerDialogResult? result;
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
           builder: (context) => Center(
             child: TextButton(
               onPressed: () async {
-                result = await showDialog<RulerMarkerDialogResult>(
+                result = await showDialog<MarkerDialogResult>(
                   context: context,
-                  builder: (_) =>
-                      RulerMarkerDialog(marker: marker, editing: editing),
+                  builder: (_) => MarkerDialog(
+                    keyPrefix: keyPrefix,
+                    note: note,
+                    length: length,
+                    editing: editing,
+                  ),
                 );
                 closed = true;
               },
@@ -56,12 +66,13 @@ void main() {
 
   /// The colours' strip — the length's field holds a strip of its own (the
   /// way a count is typed).
-  PillStrip colours(WidgetTester tester) => tester.widget<PillStrip>(
-    find.ancestor(
-      of: find.byKey(const ValueKey<String>('ruler-marker-color-yellow')),
-      matching: find.byType(PillStrip),
-    ),
-  );
+  PillStrip colours(WidgetTester tester, {String prefix = 'ruler-marker'}) =>
+      tester.widget<PillStrip>(
+        find.ancestor(
+          of: find.byKey(ValueKey<String>('$prefix-color-yellow')),
+          matching: find.byType(PillStrip),
+        ),
+      );
 
   PillItem pill(WidgetTester tester, RulerMarkerColor color) =>
       colours(tester).items.singleWhere(
@@ -81,13 +92,8 @@ void main() {
       'among the six, its length — and hands it back unchanged on 확인', (
     tester,
   ) async {
-    const marker = RulerMarker(
-      start: 12,
-      length: 4,
-      text: '口パク',
-      color: RulerMarkerColor.sky,
-    );
-    final popped = await open(tester, marker, editing: true);
+    const note = (text: '口パク', color: RulerMarkerColor.sky);
+    final popped = await open(tester, note, length: 4, editing: true);
 
     expect(find.text(AppText.strings.rulerMarkerEditTitle), findsOneWidget);
     expect(tester.widget<TextField>(find.byKey(text)).controller!.text, '口パク');
@@ -119,12 +125,16 @@ void main() {
 
     await tester.tap(find.byKey(ok));
     await tester.pumpAndSettle();
-    expect(popped().$2?.marker, marker);
+    expect(popped().$2?.note, note);
+    expect(popped().$2?.length, 4);
   });
 
   testWidgets('🚨Enter in the text is the window\'s 확인, and hands back '
       'the text as typed — a space is a glyph\'s place', (tester) async {
-    final popped = await open(tester, const RulerMarker(start: 3));
+    final popped = await open(tester, (
+      text: '',
+      color: RulerMarkerColor.yellow,
+    ));
     expect(find.text(AppText.strings.rulerMarkerNewTitle), findsOneWidget);
     expect(
       tester.widget<TextField>(find.byKey(text)).autofocus,
@@ -143,22 +153,25 @@ void main() {
 
     expect(
       popped(),
-      isA<(bool, RulerMarkerDialogResult?)>().having(
+      isA<(bool, MarkerDialogResult?)>().having(
         (answer) => answer.$1,
         'closed',
         isTrue,
       ),
     );
-    expect(
-      popped().$2?.marker,
-      const RulerMarker(start: 3, text: ' A パート '),
-      reason: 'where it was opened, a frame long, yellow — a new one',
-    );
+    expect(popped().$2?.note, (
+      text: ' A パート ',
+      color: RulerMarkerColor.yellow,
+    ));
+    expect(popped().$2?.length, 1, reason: 'a frame long — a new one');
   });
 
   testWidgets('the colour picked and the length typed come back — and a '
       'marker runs a frame at least', (tester) async {
-    final popped = await open(tester, const RulerMarker(start: 3, text: 'x'));
+    final popped = await open(tester, (
+      text: 'x',
+      color: RulerMarkerColor.yellow,
+    ));
 
     await tester.tap(
       find.byKey(const ValueKey<String>('ruler-marker-color-violet')),
@@ -179,44 +192,76 @@ void main() {
 
     await tester.tap(find.byKey(ok));
     await tester.pumpAndSettle();
-    expect(
-      popped().$2?.marker,
-      const RulerMarker(
-        start: 3,
-        length: 6,
-        text: 'x',
-        color: RulerMarkerColor.violet,
-      ),
-    );
+    expect(popped().$2?.note, (text: 'x', color: RulerMarkerColor.violet));
+    expect(popped().$2?.length, 6);
   });
 
   testWidgets('삭제 is offered on a marker that stands, and takes it off; a '
       'new one is offered none', (tester) async {
-    final popped = await open(
-      tester,
-      const RulerMarker(start: 3, text: 'x'),
-      editing: true,
-    );
+    final popped = await open(tester, (
+      text: 'x',
+      color: RulerMarkerColor.yellow,
+    ), editing: true);
     await tester.tap(find.byKey(delete));
     await tester.pumpAndSettle();
     final (closed, result) = popped();
     expect(closed, isTrue);
     expect(result, isNotNull);
-    expect(result!.marker, isNull, reason: 'the answer that takes it off');
+    expect(result!.note, isNull, reason: 'the answer that takes it off');
 
-    await open(tester, const RulerMarker(start: 3));
+    await open(tester, (text: '', color: RulerMarkerColor.yellow));
     expect(find.byKey(delete), findsNothing);
   });
 
   testWidgets('취소 hands back nothing', (tester) async {
-    final popped = await open(
-      tester,
-      const RulerMarker(start: 3, text: 'x'),
-      editing: true,
-    );
+    final popped = await open(tester, (
+      text: 'x',
+      color: RulerMarkerColor.yellow,
+    ), editing: true);
     await tester.enterText(find.byKey(text), 'changed');
     await tester.tap(find.byKey(cancel));
     await tester.pumpAndSettle();
     expect(popped(), (true, null));
+  });
+
+  testWidgets('🗣️I-202: a marker that runs no frames of its own — a '
+      'block\'s — is asked its words and its colour only, in the same '
+      'window, and hands back no length', (tester) async {
+    const prefix = 'block-marker';
+    final popped = await open(
+      tester,
+      (text: 'A', color: RulerMarkerColor.pink),
+      length: null,
+      editing: true,
+      keyPrefix: prefix,
+    );
+
+    expect(find.text(AppText.strings.rulerMarkerEditTitle), findsOneWidget);
+    expect(find.text(AppText.strings.rulerMarkerTextLabel), findsOneWidget);
+    expect(find.text(AppText.strings.rulerMarkerColorLabel), findsOneWidget);
+    expect(
+      find.text(AppText.strings.rulerMarkerLengthLabel),
+      findsNothing,
+      reason: 'a block marker stands on one cell (I-186)',
+    );
+    expect(
+      [
+        for (final item in colours(tester, prefix: prefix).items)
+          if (item.selected) item.keyValue,
+      ],
+      ['$prefix-color-pink'],
+    );
+    expect(find.byKey(delete), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('$prefix-text-field')),
+      'B',
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('$prefix-color-sky')));
+    await tester.pump();
+    await tester.tap(find.byKey(ok));
+    await tester.pumpAndSettle();
+    expect(popped().$2?.note, (text: 'B', color: RulerMarkerColor.sky));
+    expect(popped().$2?.length, isNull);
   });
 }

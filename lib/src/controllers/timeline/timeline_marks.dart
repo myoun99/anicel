@@ -378,12 +378,13 @@ class _TimelineMarks {
       markerAt(layer: _rowOf(layerId), frameIndex: frameIndex);
 
   /// [marker] in place of the one on [layerId]'s cell at [frameIndex] (its
-  /// own axis, as [markerOnRowAt]'s) — a block window's write of a marker's
-  /// note. ONE undo step; nothing where the cell holds none.
+  /// own axis, as [markerOnRowAt]'s), or that one taken off where [marker]
+  /// is null — the marker window's write of its note, and its removal
+  /// (I-202). ONE undo step; nothing where the cell holds none.
   void replaceMarkerOnRowAt(
     LayerId layerId,
     int frameIndex, {
-    required BlockMarker marker,
+    required BlockMarker? marker,
   }) => _editRowsAsOneStep(
     {layerId: frameIndex},
     edit: (before, frame) => layerWithMarkersEdited(
@@ -391,7 +392,7 @@ class _TimelineMarks {
       [frame],
       (held) => held == null ? null : marker,
     ),
-    description: 'Edit block marker',
+    description: marker == null ? 'Delete block marker' : 'Edit block marker',
   );
 
   /// [layerId]'s row with the marker on its cell at [from] moved to [to] —

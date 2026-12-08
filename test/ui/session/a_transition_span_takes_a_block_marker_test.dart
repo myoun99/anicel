@@ -11,6 +11,8 @@ import 'package:anicel/src/ui/session/layer_marks.dart';
 import 'package:anicel/src/ui/session/transitions.dart';
 import 'package:anicel/src/ui/timeline/instance_editor_commands.dart'
     show activateCellEditor;
+import 'package:anicel/src/ui/timeline/marker_commands.dart'
+    show editBlockMarkerAt;
 import '../../helpers/a_cut_with_a_drawing_row.dart';
 
 /// 🗣️I-186-Q2 (유저 2026-12-04): 「블록이 있는 모든 행(SE · 연출 · 트랜지션
@@ -103,31 +105,58 @@ void main() {
     expect(marksOf(session).canToggleMarkerAtCurrentFrame, isFalse);
     marksOf(session).toggleMarkerAtCurrentFrame(RulerMarkerColor.pink);
     expect(markers(), isEmpty);
-    expect(marksOf(session).markerCellAtCurrentFrame, isNull);
-  });
-
-  test('the window opens the marker on the track\'s cell under the cursor', () {
-    fadeStoodOnAt(4);
-
-    expect(marksOf(session).markerCellAtCurrentFrame, (
-      layerId: session.activeTrack.transitionLayer.id,
-      frameIndex: cut2 + 4,
-    ));
-  });
-
-  testWidgets('the cut\'s window on a span opens the marker its cell holds, '
-      'and its OK writes the note there', (tester) async {
-    transitionsOf(session).updateTransitionInstructions(
-      SplayTreeMap<int, InstructionEvent>.from({
-        cut2 + 2: const InstructionEvent(
-          instructionId: 'fi',
-          length: 4,
-          markers: {1: BlockMarker()},
-        ),
-      }),
+    expect(
+      marksOf(session).markerAt(session.activeTrack.transitionLayer.id, 1),
+      isNull,
+      reason: 'nor is one read there',
     );
-    session.selectLayer(session.activeTrack.transitionLayer.id);
-    session.selectFrameIndex(3);
+  });
+
+  /// A fade over the cut's frames 2..5 with a marker on its second cell —
+  /// the cut's 3.
+  void fadeWithAMarker() =>
+      transitionsOf(session).updateTransitionInstructions(
+        SplayTreeMap<int, InstructionEvent>.from({
+          cut2 + 2: const InstructionEvent(
+            instructionId: 'fi',
+            length: 4,
+            markers: {1: BlockMarker()},
+          ),
+        }),
+      );
+
+  test('🗣️I-202: a marker pressed in the cut is read and written on the '
+      'track\'s cell the cut shows — its window\'s note, its Delete — each '
+      'ONE undo step', () {
+    fadeWithAMarker();
+    final row = session.activeTrack.transitionLayer.id;
+
+    expect(marksOf(session).markerAt(row, 3), const BlockMarker());
+    expect(marksOf(session).markerAt(row, 4), isNull);
+
+    marksOf(session).setMarkerAt(row, 3, const BlockMarker(text: 'ここ'));
+    expect(markers(), {cut2 + 3: const BlockMarker(text: 'ここ')});
+    marksOf(session).setMarkerAt(row, 3, null);
+    expect(markers(), isEmpty);
+    session.undo();
+    expect(markers(), {cut2 + 3: const BlockMarker(text: 'ここ')});
+    session.undo();
+    expect(markers(), {cut2 + 3: const BlockMarker()});
+
+    marksOf(session).setMarkerAt(row, 4, const BlockMarker(text: 'x'));
+    expect(
+      markers(),
+      {cut2 + 3: const BlockMarker()},
+      reason: 'a cell that holds none is given none',
+    );
+  });
+
+  testWidgets('🗣️I-202: the marker\'s own window writes its note on the '
+      'track\'s cell — and the span\'s window holds no marker of its own', (
+    tester,
+  ) async {
+    fadeWithAMarker();
+    final row = session.activeTrack.transitionLayer.id;
     late BuildContext context;
     await tester.pumpWidget(
       MaterialApp(
@@ -141,14 +170,9 @@ void main() {
         ),
       ),
     );
-    final editing = activateCellEditor(
-      context,
-      session,
-      layerId: session.activeTrack.transitionLayer.id,
-      frameIndex: 3,
-    );
-    await tester.pumpAndSettle();
 
+    final marking = editBlockMarkerAt(context, session, row, 3);
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey<String>('block-marker-text-field')),
       'ここ',
@@ -157,9 +181,33 @@ void main() {
       find.byKey(const ValueKey<String>('instance-edit-ok-button')),
     );
     await tester.pumpAndSettle();
-    await editing;
-
+    await marking;
     expect(markers(), {cut2 + 3: const BlockMarker(text: 'ここ')});
+
+    session.selectLayer(row);
+    session.selectFrameIndex(3);
+    final editing = activateCellEditor(
+      context,
+      session,
+      layerId: row,
+      frameIndex: 3,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('instance-edit-ok-button')),
+      findsOneWidget,
+      reason: '⛔premise: the span\'s window stands',
+    );
+    expect(
+      find.byKey(const ValueKey<String>('block-marker-text-field')),
+      findsNothing,
+      reason: '「블록쪽만 더블클릭된거면 마커편집창 없애고 예전처럼 이름편집만」',
+    );
+    await tester.tap(
+      find.byKey(const ValueKey<String>('instance-edit-cancel-button')),
+    );
+    await tester.pumpAndSettle();
+    await editing;
   });
 
   test('a marker dragged in the cut moves cell by cell on the track\'s row, '

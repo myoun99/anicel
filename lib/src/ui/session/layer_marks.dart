@@ -15,10 +15,6 @@ import 'drags/block_marker_drag.dart';
 import 'range_selections.dart';
 import 'session_roles.dart';
 
-/// A cell a block marker stands on: its row, and the frame on that row's own
-/// axis (a track SE row's is the track's).
-typedef MarkerCell = ({LayerId layerId, int frameIndex});
-
 /// The LAYER MARKS — the mark a layer carries, the frames a selection can
 /// mark, and toggling a mark at the current frame — as their own object.
 ///
@@ -348,33 +344,33 @@ class LayerMarks {
     _changes.notifyChanged();
   }
 
-  /// The marker on [layerId]'s cell at [frameIndex], counted on the row's
-  /// own axis — what a block window opens a marker's place for (유저:
-  /// 「마크있는곳에서 편집버튼 누르면 … 이름편집에 추가로 마커편집 항목
-  /// 등장」) — or null.
+  /// The marker on [layerId]'s cell at [frameIndex] — on the panel's axis,
+  /// as a press finds it ([beginMarkerDrag]'s) — or null: what the marker's
+  /// own window opens on (🗣️I-202).
   BlockMarker? markerAt(LayerId layerId, int frameIndex) =>
-      _controllers.timelineController.markerOnRowAt(layerId, frameIndex);
+      switch (_onRowOwnAxis(layerId, frameIndex)) {
+        final own? => _controllers.timelineController.markerOnRowAt(
+          layerId,
+          own,
+        ),
+        null => null,
+      };
 
   /// [marker] in place of the one on [layerId]'s cell at [frameIndex] (the
-  /// row's own axis) — a block window's OK. One undo step; nothing where
-  /// the cell holds none or already holds it.
-  void setMarkerAt(LayerId layerId, int frameIndex, BlockMarker marker) {
+  /// panel's axis, as [markerAt]'s), or no marker there where it is null —
+  /// the marker window's OK and Delete, and its menu's Delete (🗣️I-202).
+  /// One undo step; nothing where the cell holds none or already holds it.
+  void setMarkerAt(LayerId layerId, int frameIndex, BlockMarker? marker) {
+    final own = _onRowOwnAxis(layerId, frameIndex);
+    if (own == null) {
+      return;
+    }
     _controllers.timelineController.replaceMarkerOnRowAt(
       layerId,
-      frameIndex,
+      own,
       marker: marker,
     );
     _changes.notifyChanged();
-  }
-
-  /// Where the active row's cell under the playhead is on that row's own
-  /// axis — null where the row takes no markers ([_takesMarkers]).
-  MarkerCell? get markerCellAtCurrentFrame {
-    final layer = _selection.activeLayer;
-    final frame = layer == null || !_takesMarkers(layer)
-        ? null
-        : _onRowOwnAxis(layer.id, _currentFrame);
-    return frame == null ? null : (layerId: layer!.id, frameIndex: frame);
   }
 
   /// The in-flight marker drag ([BlockMarkerDrag]), or null.

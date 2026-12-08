@@ -696,8 +696,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
 
   /// The markers the blocks of what the row shows hold (I-186) — on every
   /// row with blocks (I-186-Q2: 「블록이 있는 모든 행」), hung over the words
-  /// its cells write ([timelineBlockMarkerAcross]); a double tap on one
-  /// opens its cell as a double tap on the cell does.
+  /// its cells write ([timelineBlockMarkerAcross]).
   List<Widget> _blockMarkers(BuildContext context, _Shows shows) =>
       timelineRowBlockMarkers(
         layer: shows.shown,
@@ -717,21 +716,8 @@ class TimelineFrameCellsRow extends StatelessWidget {
           ),
         ),
         axis: axis,
-        onOpen: _opensCells ? (frame) => _openCell(context, frame) : null,
         keyPrefix: keyPrefix,
       );
-
-  bool get _opensCells =>
-      onActivateCell != null && layerKindOpensCellEditorOnDoubleTap(layer.kind);
-
-  /// The double tap's activation of the cells' paint area, on [frame]: the
-  /// frame moves first and then the row (T10), and the cell opens.
-  void _openCell(BuildContext context, int frame) {
-    final layerId = layerIdNow(context, layer.id);
-    onSelectFrame(frame);
-    onSelectLayer(layerId);
-    onActivateCell?.call(layerId, frame);
-  }
 
   /// The CAMERA row's union key markers (B4): THE shared lane key marker
   /// drawing at THE union size, placed by the span layout so the row's memo
@@ -835,7 +821,9 @@ class TimelineFrameCellsRow extends StatelessWidget {
     onSelectFrame: onSelectFrame,
     onSettledPress: onSettledPress,
     onShiftPress: rangeGesture?.shiftFrom == null ? null : standDownForTheRange,
-    onActivateCell: _opensCells ? onActivateCell : null,
+    onActivateCell: layerKindOpensCellEditorOnDoubleTap(layer.kind)
+        ? onActivateCell
+        : null,
   );
 
   /// The sounds an SE row draws on its paper, for the layer it shows: those

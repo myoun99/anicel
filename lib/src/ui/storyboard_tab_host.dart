@@ -18,7 +18,7 @@ import 'conte/conte_sheet_builder.dart' show contePageHeadsOf;
 import 'storyboard/cut_link_window.dart';
 import 'timeline/frame_ruler_view.dart';
 import 'timeline/instance_editor_commands.dart';
-import 'timeline/ruler_marker_commands.dart' show rulerMarkerHooksOf;
+import 'timeline/marker_commands.dart' show rulerMarkerHooksOf;
 import 'timeline/lane_group_reset.dart'
     show resetLaneGroupOf, resetTrackEffectGroupOf;
 import 'timeline/rasterize_fx_group.dart' show rasterizeLaneGroupOf;

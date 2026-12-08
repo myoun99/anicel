@@ -283,7 +283,7 @@ class TimelineController {
   void replaceMarkerOnRowAt(
     LayerId layerId,
     int frameIndex, {
-    required BlockMarker marker,
+    required BlockMarker? marker,
   }) => _marks.replaceMarkerOnRowAt(layerId, frameIndex, marker: marker);
   Layer? layerWithMarkerMoved(
     LayerId layerId, {

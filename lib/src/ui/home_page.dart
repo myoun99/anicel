@@ -114,7 +114,7 @@ import 'timeline/frame_panel_transport.dart' show panelTransportFor;
 import 'timeline/instance_editor_commands.dart'
     show autoNameWithWindow, editOnPanel;
 import 'timeline/layer_name_commands.dart' show deleteRowSelectionWithDialog;
-import 'timeline/ruler_marker_commands.dart' show editRulerMarkerAtPlayhead;
+import 'timeline/marker_commands.dart' show editRulerMarkerAtPlayhead;
 import 'timeline/merge_layer_rows.dart';
 import 'timeline/frame_pill_windows.dart'
     show showMarkEveryDialog, showTimelineCommaCountDialog;

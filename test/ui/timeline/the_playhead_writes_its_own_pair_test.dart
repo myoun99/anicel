@@ -480,6 +480,7 @@ void main() {
       onEndDrag: () {},
       onCancelDrag: () {},
       onOpen: (_) {},
+      onDelete: (_) {},
     );
 
     test('🚨the second a ribbon stands on is written again ON it — the '
@@ -745,6 +746,7 @@ void main() {
               onEndDrag: () {},
               onCancelDrag: () {},
               onOpen: (_) {},
+              onDelete: (_) {},
             ),
           ),
         ),
