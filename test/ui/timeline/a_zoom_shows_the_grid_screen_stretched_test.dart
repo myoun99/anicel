@@ -331,14 +331,34 @@ void main() {
       );
     });
 
-    testWidgets('🚨a step past twice the frames the frame up was laid at lays '
-        'in that frame (ⓐ, 10-30\'s band)', (tester) async {
+    // Each step within the band of the one before, the zoom under way all
+    // the while: the step that takes the frames past twice those the frame
+    // up was laid at is the screen's to tell — its store stood in for every
+    // step before it.
+    testWidgets('🚨the step of a zoom that takes it past twice the frames the '
+        'frame up was laid at lays in that frame (ⓐ, 10-30\'s band)', (
+      tester,
+    ) async {
       final from = TimelineZoomLimits.atPercent(250);
       final (geometry, _) = await laidAt(tester, from);
       final layers = lays.length;
 
-      geometry.value = framesAt(from * 0.4);
-      await tester.pump();
+      var extent = from;
+      while (true) {
+        final to = TimelineZoomLimits.stepped(
+          extent,
+          zoomIn: false,
+          framesPerSecond: 24,
+        );
+        geometry.value = framesAt(to);
+        await tester.pump();
+        expect(store.zoomUnderWay, isTrue, reason: '⛔premise: under way');
+        extent = to;
+        if (extent / from < 0.5) {
+          break;
+        }
+        expect(lays.length, layers, reason: '⛔premise: in band, none laid');
+      }
 
       expect(lays.length, greaterThan(layers), reason: 'laid in that frame');
     });
