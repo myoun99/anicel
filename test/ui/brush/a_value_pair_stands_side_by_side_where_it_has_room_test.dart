@@ -47,8 +47,16 @@ void main() {
               width: width,
               child: const ToolSettingValuePair(
                 label: 'P',
-                first: SizedBox(key: ValueKey<String>('first'), height: 20),
-                second: SizedBox(key: ValueKey<String>('second'), height: 20),
+                first: SizedBox(
+                  key: ValueKey<String>('first'),
+                  width: double.infinity,
+                  height: 20,
+                ),
+                second: SizedBox(
+                  key: ValueKey<String>('second'),
+                  width: double.infinity,
+                  height: 20,
+                ),
               ),
             ),
           ),
@@ -73,6 +81,17 @@ void main() {
     expect(
       tester.getSize(key('first')).width,
       tester.getSize(key('second')).width,
+    );
+    expect(
+      tester.getTopRight(key('second')).dx -
+          tester.getTopLeft(key('first')).dx,
+      moreOrLessEquals(
+        ToolSettingValuePair.valueIn(
+          rowFor(room),
+          end: FieldSlider.handsReach,
+        ),
+      ),
+      reason: 'the room the law reads is the room the row lays',
     );
 
     await pumpPair(tester, rowFor(room - 1));
