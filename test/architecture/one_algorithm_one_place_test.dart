@@ -985,8 +985,23 @@ import '../../tool/refactor/clone_scan.dart';
 /// built — 🔜one object for the band a row takes part in (card
 /// the-track-band-a-row-takes-part-in-is-one-object), which takes this
 /// pair with it.
+/// 79 → 80 (2026-12-08, I-186-Q4 a synced row's own block markers).
+/// 🔬`clones.dart` on the lane over master (`97cc3fc7c`, at 79): this one
+/// added, none gone —
+///
+///     47 tokens
+///       lib/src/controllers/timeline/timeline_marks.dart
+///         _TimelineMarks._editRowsAsOneStep
+///       lib/src/services/import/tvp_typed_names.dart
+///         TvpPicturesOfTypedNames._namesTypedAgainOf
+///
+/// a candidate and not a clone: the scaffold — a map of records opened,
+/// then a walk over another map's entries — is all they share. One gathers
+/// each row's edit under the row its markers are written on (a synced
+/// row's base) for one undo step; the other names the cels whose TVPaint
+/// name was typed again.
 void main() {
-  const ceiling = 79;
+  const ceiling = 80;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',

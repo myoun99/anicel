@@ -110,7 +110,7 @@ void main() {
     expect(
       [for (final row in syncedCopies) row.timeline[4]?.markers.isNotEmpty],
       unorderedEquals([true, false]),
-      reason: "the copy of the row it was on holds it, and only that one",
+      reason: 'the copy of the row it was on holds it, and only that one',
     );
   });
 }
