@@ -20,6 +20,12 @@
 //! 4080's for a row of one colour: what a frame under 100 % pays is a
 //! row's taps themselves, some 21 a texel at × 0.63.
 //!
+//! 🔬An O.L as one show (2026-12-08, the RTX 4080, two turns each way):
+//! two painted rows on one list of pages, buffered, cut to the panel and
+//! laid at half, 8.4–8.8 ms against one painted row's 5.0–5.3 — the
+//! second row's taps. Every scene of one row was as it had been before
+//! the kernel took quadrilaterals and cuts, within the noise.
+//!
 //! ↩️TRIED AND NOT KEPT (2026-11-23): the composite's `resample_texel`
 //! keeping the tile it found last between a texel's taps (a `var<private>`
 //! — the plan read again only where a tap crosses into another tile).
@@ -30,7 +36,7 @@
 
 use crate::kernels::blend::mode::NORMAL;
 use crate::kernels::composite::tests::{Rig, rig, surface_on, with_map};
-use crate::kernels::composite::{Plan, Step, TILE, TileAt, TileSet, WHOLE};
+use crate::kernels::composite::{Outline, Plan, Step, TILE, TileAt, TileSet, WHOLE};
 use crate::kernels::fold::cost::{KINDS, timed};
 use crate::kernels::fold::tests::tile_of;
 use crate::kernels::shared::{ResampleMap, ResampleMode, words_buffer};
@@ -86,6 +92,14 @@ fn what_a_screen_drawn_whole_costs() {
     let whole = [0, 0, width, height];
     let paper = Step::Solid { colour: PAPER, rect: [0, 0, width as i32, height as i32] };
     let over = [paper, with_map(0, camera, WHOLE, NORMAL)];
+    // An O.L as screen.rs's `show_screens` lays one (card
+    // a-cut-change-remounts-every-timeline-row-Q2): the cut coming in over
+    // the one going out, buffered, cut to the panel — the screen less its
+    // room to pan — and laid at half.
+    let [left, top, right, bottom] = [256, 128, width as i32 - 256, height as i32 - 128].map(|edge| edge * 256);
+    let panel = Outline::new([[left, top], [right, top], [right, bottom], [left, bottom]]).expect("a box");
+    let close = Step::Close { opacity: WHOLE / 2, mode: NORMAL, matrix: None, chain: None };
+    let ol = [over[0], over[1], Step::Open, with_map(1, camera, WHOLE, NORMAL), Step::Within { outline: panel }, close];
     // Every scene once before anything is said: the device's clock comes up
     // over its first seconds of work, past what a scene's own warming is —
     // the paper alone, first, took 15.5 ms so and 3.4 once the rest had run
@@ -107,5 +121,19 @@ fn what_a_screen_drawn_whole_costs() {
             let (pages, set) = row_of(|at| Some(tile_of(at, |block| kind.count(at, block))));
             shown(kind.name, &pages, &[set], &over);
         }
+        let (pages, sets) = two_painted();
+        shown("an O.L of two painted", &pages, &sets, &ol);
     }
+}
+
+/// Two rows of the painted kind on one list of pages, the second's after
+/// the first's: an O.L's two cuts, each its own set of the one pool.
+fn two_painted() -> (Vec<wgpu::Buffer>, Vec<TileSet>) {
+    let painted = KINDS.iter().find(|kind| kind.name == "painted").expect("the painted kind");
+    let row = || row_of(|at| Some(tile_of(at, |block| painted.count(at, block))));
+    let ((mut pages, first), (more, mut second)) = (row(), row());
+    let after = pages.len() as u16;
+    second.tiles.iter_mut().flatten().for_each(|tile| tile.page += after);
+    pages.extend(more);
+    (pages, vec![first, second])
 }

@@ -121,7 +121,7 @@ void main() {
   int shownBy(EngineFramePicture shown) {
     final target = shownSurfaceOf(256, 128);
     addTearDown(target.free);
-    shown.show(
+    shown.screen.show(
       target,
       (256, 128),
       viewport: CanvasViewport(),

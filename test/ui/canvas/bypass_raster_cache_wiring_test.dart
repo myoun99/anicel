@@ -23,6 +23,7 @@ import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
+import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
 import 'package:anicel/src/ui/playback/playback_frame_painter.dart';
 import 'package:anicel/src/models/storyboard_timeline_layout.dart';
 import 'package:anicel/src/services/playback/playback_frame_mapping.dart';
@@ -209,7 +210,12 @@ void main() {
               matching: find.byType(CustomPaint),
             ),
           )
-          .where((paint) => paint.painter is PlaybackFramePainter)
+          .where(
+            (paint) => switch (paint.painter) {
+              PlaybackFramePainter() || StagePlanesPainter() => true,
+              _ => false,
+            },
+          )
           .toList();
       expect(paints, isNotEmpty);
       for (final paint in paints) {

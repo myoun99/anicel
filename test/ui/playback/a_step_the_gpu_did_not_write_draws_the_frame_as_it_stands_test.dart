@@ -193,7 +193,9 @@ void main() {
       expect(told, contains('writing a step into the picture shown'));
 
       final before = drawnAsItStands();
-      tester.renderObject(find.byType(FramePictureView)).markNeedsPaint();
+      tester
+          .renderObject(theFrameScreenIn(find.byType(FramePictureView)))
+          .markNeedsPaint();
       expect(
         await settleAsync(tester, () => drawnAsItStands() > before),
         isTrue,

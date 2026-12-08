@@ -598,12 +598,44 @@ fn a_chain_held_call_by_call_lays_what_its_hold_keeps() {
     }
 }
 
+/// `screen` alone through `camera`, Nearest, onto the pixels `rect` of
+/// `target` by the stack's call: the steps `under` first, then its row.
+///
+/// # Safety
+/// `screen` is live and made on `engine`.
+unsafe fn shown_alone(
+    screen: *const Arc<ScreenAndBytes>,
+    composite: &Composite,
+    engine: &Engine,
+    camera: &[f64; 6],
+    under: &[u32],
+    target: &wgpu::Texture,
+    rect: [u32; 4],
+) {
+    let words = [under, &[0, 0, NEAREST, 65535]].concat();
+    // SAFETY: every pointer is live; each array holds its count of what it
+    // holds.
+    unsafe {
+        gpu_engine_screen_show_stack(
+            &screen,
+            1,
+            composite,
+            engine,
+            words.as_ptr(),
+            words.len(),
+            camera.as_ptr(),
+            1,
+            target,
+            rect.as_ptr(),
+        );
+    }
+}
+
 // A screen composed and shown call by call is the screen built in Rust over
 // the same plan: a posed row laid on the canvas at its own pixels over an
 // extent the camera's view cuts, then the camera magnifying it 2× and
 // turned past a quarter pixel — and so again after another plan composed
-// where it changed. A sampling no mode has is refused, the done after it
-// saying why, and the screen frees.
+// where it changed — and the screen frees.
 #[test]
 fn a_screen_composed_and_shown_call_by_call_is_the_screen_in_rust() {
     let tiles = [tile(11, true), tile(12, false)];
@@ -641,7 +673,7 @@ fn a_screen_composed_and_shown_call_by_call_is_the_screen_in_rust() {
         // holds what its call reads.
         unsafe {
             gpu_engine_screen_compose(screen, composite, engine, &pool, laid, over.as_ptr());
-            gpu_engine_screen_show(screen, composite, engine, camera.as_ptr(), NEAREST, &shown, rect.as_ptr(), 0);
+            shown_alone(screen, composite, engine, &camera, &[], &shown, rect);
         }
         done_here(engine).expect("composed and shown");
         // SAFETY: `laid` is live.
@@ -672,20 +704,20 @@ fn a_screen_composed_and_shown_call_by_call_is_the_screen_in_rust() {
     assert!(screens[0] != screens[1], "the plan composed again shows a canvas of its own");
     // Over a ground, call by call as in Rust.
     let ground = 0xff40_80c0;
+    let [left, top, right, bottom] = rect;
     // SAFETY: as above.
     unsafe {
-        gpu_engine_screen_show(screen, composite, engine, camera.as_ptr(), NEAREST, &shown, rect.as_ptr(), ground);
+        shown_alone(screen, composite, engine, &camera, &[3, ground, left, top, right, bottom], &shown, rect);
     }
     done_here(engine).expect("shown over a ground");
     let want = surface(size, wgpu::TextureFormat::Rgba8Unorm);
-    let budget = composite.widest();
-    in_rust.show_over(ground, engine, composite, in_rust_camera, &want, rect, budget).expect("show");
+    let steps = [
+        ShowStep::Solid { colour: ground, rect: rect.map(|edge| edge as i32) },
+        ShowStep::Screen { screen: 0, camera: in_rust_camera, opacity: WHOLE },
+    ];
+    show_screens(&[&in_rust], &steps, engine, composite, &want, rect, composite.widest()).expect("show");
     assert_same_at(&read(&shown), &read(&want), row_after_row, "over a ground");
     assert!(read(&shown) != screens[1], "the ground is on it");
-    // SAFETY: as above.
-    unsafe { gpu_engine_screen_show(screen, composite, engine, camera.as_ptr(), 2, &shown, rect.as_ptr(), 0) };
-    let refused = "a body handed over unwaited failed: no sampling has id 2";
-    assert_eq!(done_here(engine), Err(refused.to_string()));
     // SAFETY: none is used again.
     unsafe {
         gpu_engine_screen_free(screen);
@@ -991,11 +1023,8 @@ impl Shown<'_> {
     /// `screen` is live, made on the engine.
     unsafe fn by_the_abi(&self, screen: *const Arc<ScreenAndBytes>) -> Vec<u8> {
         let (texture, rect) = (self.surface(), self.rect());
-        // SAFETY: every pointer is live; each array holds what its call reads.
-        unsafe {
-            let camera = Self::CAMERA.as_ptr();
-            gpu_engine_screen_show(screen, self.composite, self.engine, camera, NEAREST, &texture, rect.as_ptr(), 0);
-        }
+        // SAFETY: `screen` is live, made on the engine.
+        unsafe { shown_alone(screen, self.composite, self.engine, &Self::CAMERA, &[], &texture, rect) };
         done_here(self.engine).expect("shown");
         self.engine.read_texture(&texture).expect("read the surface back")
     }
@@ -1343,7 +1372,7 @@ fn composed_and_shown(pool: &Pool, plan: *const Planned, extent: [i32; 4]) -> Ve
         let screen = gpu_engine_screen_new(first_engine(), extent.as_ptr(), 1.0);
         assert!(!screen.is_null(), "{}", last_error());
         gpu_engine_screen_compose(screen, composite, engine, pool, plan, extent.as_ptr());
-        gpu_engine_screen_show(screen, composite, engine, camera.as_ptr(), NEAREST, &shown, rect.as_ptr(), 0);
+        shown_alone(screen, composite, engine, &camera, &[], &shown, rect);
         done_here(engine).expect("composed and shown");
         gpu_engine_screen_free(screen);
     }
@@ -1410,5 +1439,116 @@ fn a_plan_is_laid_on_where_each_of_its_tiles_lies() {
         gpu_engine_plan_free(plan);
         gpu_engine_plan_free(plain);
         gpu_engine_plan_free(other);
+    }
+}
+
+// Screens shown as a stack call by call are the stack shown in Rust: two
+// screens composed by the C ABI and two in Rust over the same plans, shown
+// with a checker under them, the second cut to a box and mixed over the
+// first at a strength, each through its own camera — every word in its
+// place. And each malformed list is refused by name, the done after it
+// saying why: a kind of none, a step cut short, a strength past whole, a
+// camera wanting or left over, a quadrilateral that is not convex, a
+// screen named twice or past those handed.
+#[test]
+fn screens_shown_as_a_stack_call_by_call_are_the_stack_shown_in_rust() {
+    let tiles = [tile(21, false), tile(22, false)];
+    let (pool, at) = stored(&tiles);
+    let (engine, composite) = (rig().engine, &rig().composite);
+    let extent = [0, 0, TILE as i32, TILE as i32];
+    let (size, rect) = ((64, 48), [3u32, 2, 60, 47]);
+    let plans = [planned(), planned()];
+    let screens = plans.map(|_| {
+        // SAFETY: the engine is live, and the extent holds four words.
+        let screen = unsafe { gpu_engine_screen_new(engine, extent.as_ptr(), 1.0) };
+        assert!(!screen.is_null(), "{}", last_error());
+        screen
+    });
+    let mut in_rust = Vec::new();
+    for (k, (&plan, &screen)) in plans.iter().zip(&screens).enumerate() {
+        // SAFETY: every pointer is live and made on `engine`; each array
+        // holds what its call reads.
+        unsafe {
+            gpu_engine_plan_set(plan, 0, 0, 1, 1, [at[k].word()].as_ptr());
+            gpu_engine_plan_row(plan, 0, -1, -1, -1, IDENTITY.as_ptr(), 1.0, NEAREST, TILE, TILE, 65535, NORMAL);
+            gpu_engine_screen_compose(screen, composite, engine, &pool, plan, extent.as_ptr());
+        }
+        let mut screen = Screen::new(extent, 1.0).expect("screen");
+        // SAFETY: `plan` is live.
+        let planned = unsafe { &*plan };
+        planned.laid(&pool, |laid| screen.compose(engine, composite, laid, extent, composite.widest())).expect("compose");
+        in_rust.push(screen);
+    }
+    done_here(engine).expect("composed");
+    let cameras = [[1.0, 0.0, 20.0, 0.0, 1.0, 30.0], [0.4, 0.3, 20.25, -0.3, 0.4, 30.5]];
+    let corners = [[4, 3], [50, 6], [47, 40], [6, 44]].map(|corner: [i32; 2]| corner.map(|px| px * 256 + 64));
+    let corner_words: Vec<u32> = corners.iter().flatten().map(|&q| q as u32).collect();
+    let checker: [u32; 6] = [5, 0xffff_ffff, 0xffcc_cccc, 8 * 256 + 128, 3 * 256, 2 * 256];
+    let rows_open_and_cut = [0, 0, NEAREST, 65535, 1, 0, 1, BLEND, 65535, 6];
+    let words: Vec<u32> = [&checker[..], &corner_words[..], &rows_open_and_cut[..], &corner_words[..], &[2, 0x9000][..]]
+        .concat();
+    let flat_cameras: Vec<f64> = cameras.iter().flatten().copied().collect();
+    let pointers = screens.map(|screen| screen.cast_const());
+    let shown = surface(size, wgpu::TextureFormat::Rgba8Unorm);
+    let show = |words: &[u32], cameras: &[f64], screens: &[*const Arc<ScreenAndBytes>]| {
+        let (screen_count, camera_count) = (screens.len(), cameras.len() / 6);
+        // SAFETY: every pointer is live and made on `engine`; each array
+        // holds its count of what it holds.
+        unsafe {
+            gpu_engine_screen_show_stack(
+                screens.as_ptr(),
+                screen_count,
+                composite,
+                engine,
+                words.as_ptr(),
+                words.len(),
+                cameras.as_ptr(),
+                camera_count,
+                &shown,
+                rect.as_ptr(),
+            );
+        }
+        done_here(engine)
+    };
+    show(&words, &flat_cameras, &pointers).expect("shown as a stack");
+    let outline = Outline::new(corners).expect("convex");
+    let paint = Paint::Checker { light: 0xffff_ffff, dark: 0xffcc_cccc, cell: 8 * 256 + 128, origin: [3 * 256, 2 * 256] };
+    let camera = |k: usize, mode| Camera { inverse: cameras[k], mode };
+    let steps = [
+        ShowStep::Quad { paint, outline },
+        ShowStep::Screen { screen: 0, camera: camera(0, ResampleMode::Nearest), opacity: WHOLE },
+        ShowStep::Open,
+        ShowStep::Screen { screen: 1, camera: camera(1, ResampleMode::Blend), opacity: WHOLE },
+        ShowStep::Within { outline },
+        ShowStep::Close { opacity: 0x9000 },
+    ];
+    let want = surface(size, wgpu::TextureFormat::Rgba8Unorm);
+    let both = [&in_rust[0], &in_rust[1]];
+    show_screens(&both, &steps, engine, composite, &want, rect, composite.widest()).expect("show");
+    let read = |texture: &wgpu::Texture| engine.read_texture(texture).expect("read back");
+    let (width, _) = size;
+    let row_after_row = |texel: usize| ((texel % width as usize) as i32, (texel / width as usize) as i32);
+    assert_same_at(&read(&shown), &read(&want), row_after_row, "a stack");
+    let refused = |words: &[u32], cameras: &[f64], screens: &[*const Arc<ScreenAndBytes>]| {
+        show(words, cameras, screens).expect_err("refused").replace("a body handed over unwaited failed: ", "")
+    };
+    let one = &flat_cameras[..6];
+    assert_eq!(refused(&[1, 7], &[], &pointers), "the show's word 1 is step kind 7, of none");
+    assert_eq!(refused(&[1, 2], &[], &pointers), "the show's step at word 1 is cut short");
+    assert_eq!(refused(&[2, 65536], &[], &pointers), "the show's step at word 0 lays at 65536, past whole");
+    assert_eq!(refused(&[0, 0, NEAREST, 65535], &[], &pointers), "0 cameras for the show's screens' rows");
+    assert_eq!(refused(&[1, 2, 65535], one, &pointers), "1 cameras for the show's 0 screens' rows");
+    let bent = [6, 0, 0, 20 * 256, 0, 5 * 256, 5 * 256, 0, 20 * 256];
+    assert!(refused(&bent, &[], &pointers).ends_with("is not convex"), "{}", last_error());
+    let twice = [pointers[0], pointers[1], pointers[0]];
+    assert_eq!(refused(&[0, 0, NEAREST, 65535], one, &twice), "the show names screen 2 before");
+    assert_eq!(refused(&[0, 2, NEAREST, 65535], one, &pointers), "a show lays screen 2 of 2");
+    assert_eq!(refused(&[0, 0, 2, 65535], one, &pointers), "no sampling has id 2");
+    // SAFETY: none is used again.
+    unsafe {
+        for (plan, screen) in plans.into_iter().zip(screens) {
+            gpu_engine_screen_free(screen);
+            gpu_engine_plan_free(plan);
+        }
     }
 }

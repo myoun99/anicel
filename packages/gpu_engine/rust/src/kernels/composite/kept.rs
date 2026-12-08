@@ -3,7 +3,7 @@
 //!
 //! ↩️halvings.rs till 2026-11-19: the screen's halving stages lay here
 //! beside the picture they were made of, kept as it is
-//! ([`super::screen::Screen::show`] has what they were, and why they
+//! ([`super::screen::show_screens`] has what they were, and why they
 //! went).
 
 #[cfg(test)]
@@ -18,23 +18,34 @@ use crate::kernels::pool::{Cel, Pictures};
 
 use super::{Budget, Composite, MadeOf, Named, Placed, Plan, Step, TILE_BYTES, TileAt, TileSet};
 
-/// Tiles to lay as a row: the pages and the tile set on them.
+/// Tiles to lay as a row: the pages and the tile set on them — a test's
+/// one picture ([`plan`]).
+#[cfg(test)]
 #[derive(Clone, Copy)]
 pub(crate) struct Tiles<'a> {
     pub(crate) pages: &'a [wgpu::Buffer],
     pub(crate) set: &'a TileSet,
 }
 
-/// A kept picture's tiles as a plan is laid on them ([`Kept::laid`]):
-/// each where it lies as this was taken, and the pages those lie on.
+/// Kept pictures' tiles as one plan is laid on them all ([`laid`]): each
+/// picture's set, every tile where it lies as this was taken, and the
+/// pages those lie on — one list, which every set names its pages in.
 pub(crate) struct Laid {
     pages: Vec<wgpu::Buffer>,
-    set: TileSet,
+    sets: Vec<TileSet>,
 }
 
 impl Laid {
-    pub(crate) fn as_tiles(&self) -> Tiles<'_> {
-        Tiles { pages: &self.pages, set: &self.set }
+    /// The plan laying `steps` over the pictures' tiles: their sets in the
+    /// order they were laid in, set k picture k's.
+    pub(crate) fn plan<'a>(&'a self, steps: &'a [Step]) -> Plan<'a> {
+        plan_of(&self.pages, &self.sets, steps)
+    }
+
+    /// The pages it lays from.
+    #[cfg(test)]
+    pub(crate) fn pages(&self) -> &[wgpu::Buffer] {
+        &self.pages
     }
 }
 
@@ -61,7 +72,7 @@ pub(crate) struct Kept {
     /// What names the pages its tiles go to first, as a cel's does.
     cel: Cel,
     /// Its tiles, each named by the slot it is held in — what a tile
-    /// lies as since is the pool's to say ([`Kept::laid`]).
+    /// lies as since is the pool's to say ([`laid`]).
     set: TileSet,
     extent: [i32; 4],
     /// The tiles it made, of those it holds — what it weighs
@@ -394,18 +405,36 @@ impl Kept {
         self.bytes = self.own.values().map(|made| made.bytes).sum();
     }
 
-    /// Its tiles as a plan is laid on them: each where it lies now —
-    /// in its slot, or folded on another page of the pool since a rest
-    /// (`Pictures::rests`) — and the pages those lie on
-    /// ([`Pictures::laid`]). 🚨TAKEN AT EVERY LAYING, and kept by no
-    /// picture: a tile's bytes move while its picture stands, and the
-    /// page a name is on is given back once every tile of it lies
-    /// elsewhere — a pass laid on names would read a page that is the
-    /// tile's no more (`Named`, composite/mod.rs).
-    pub(crate) fn laid(&self) -> Option<Laid> {
-        let (pages, lying) = self.pictures.laid(self.places())?;
-        Some(Laid { pages, set: Named::laid(&self.set, &lying) })
+}
+
+/// The tiles of the pictures `kept` as one plan is laid on them all: each
+/// where it lies now — in its slot, or folded on another page of the pool
+/// since a rest (`Pictures::rests`) — and the pages any of them lies on,
+/// taken from the pool once for all of them ([`Pictures::laid`]), so each
+/// picture's set names its pages in the one list. None of either for no
+/// picture. Fails where they are kept in two pools — a tile of one is no
+/// tile of the other's pages —, or their pool has kept none yet.
+///
+/// 🚨TAKEN AT EVERY LAYING, and kept by no picture: a tile's bytes move
+/// while its picture stands, and the page a name is on is given back once
+/// every tile of it lies elsewhere — a pass laid on names would read a
+/// page that is the tile's no more (`Named`, composite/mod.rs).
+///
+/// ↩️One picture's alone (`Kept::laid`) till 2026-12-08: a screen showed
+/// one picture. Two shown on one screen (screen.rs's `show_screens`) lay
+/// from the one pool's pages, which a list for each would part.
+pub(crate) fn laid(kept: &[&Kept]) -> Option<Laid> {
+    let Some(first) = kept.first() else {
+        return Some(Laid { pages: Vec::new(), sets: Vec::new() });
+    };
+    if kept.iter().any(|each| !each.pictures.is(&first.pictures)) {
+        return fail("pictures kept in two pools are laid as one");
     }
+    let Some((pages, lying)) = first.pictures.laid(kept.iter().flat_map(|each| each.places())) else {
+        return fail("a picture is laid before its pool kept any");
+    };
+    let sets = kept.iter().map(|each| Named::laid(&each.set, &lying)).collect();
+    Some(Laid { pages, sets })
 }
 
 impl Drop for Kept {
@@ -425,11 +454,13 @@ fn run_for(made_of: &[Option<MadeOf>], kept: impl Fn(usize) -> bool) -> Vec<(usi
     (0..made_of.len()).filter(|&tile| !kept(tile)).map(|tile| (tile, first_of(tile))).collect()
 }
 
-/// The plan laying `steps` over `tiles`, the one tile set.
-pub(crate) fn plan<'a>(tiles: Tiles<'a>, steps: &'a [Step]) -> Plan<'a> {
+/// The plan laying `steps` over `sets` on `pages`: rows of pictures, which
+/// nothing keys, colours or runs a chain on — what a screen is shown by
+/// ([`Laid::plan`]).
+fn plan_of<'a>(pages: &'a [wgpu::Buffer], sets: &'a [TileSet], steps: &'a [Step]) -> Plan<'a> {
     Plan {
-        pages: tiles.pages,
-        sets: std::slice::from_ref(tiles.set),
+        pages,
+        sets,
         keys: &[],
         matrices: &[],
         chains: &[],
@@ -438,4 +469,10 @@ pub(crate) fn plan<'a>(tiles: Tiles<'a>, steps: &'a [Step]) -> Plan<'a> {
         stamps: None,
         variant: 0,
     }
+}
+
+/// [`plan_of`] over `tiles`, the one tile set: a test's.
+#[cfg(test)]
+pub(crate) fn plan<'a>(tiles: Tiles<'a>, steps: &'a [Step]) -> Plan<'a> {
+    plan_of(tiles.pages, std::slice::from_ref(tiles.set), steps)
 }

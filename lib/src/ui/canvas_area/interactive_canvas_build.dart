@@ -805,13 +805,14 @@ class _InteractiveCanvasBuild {
       pasteboardReach: project.pasteboardReach,
       // The view the frame is drawn through: the camera's, while a run
       // plays here through it ([CanvasLook.frameViewThrough]).
-      child: _stackView(
-        shot?.frameView ?? viewport,
+      builder: (cutTo) => _stackView(
+        context,
+        viewport,
         activeSurfacePainter,
         floats,
         frame,
-        panelsView: shot == null ? null : viewport,
-        landing: shot?.landing ?? PictureLanding.fitted,
+        shot: shot,
+        cutTo: cutTo,
       ),
     );
   });
@@ -850,14 +851,24 @@ class _InteractiveCanvasBuild {
     );
   }
 
+  /// The frame the canvas shows on its one screen: through the camera's
+  /// [shot] where a run is seen through it, cut to [cutTo] where the camera
+  /// cuts it ([CameraShot]); the ghosts over it where they lie on top; and
+  /// what the cut's fade lays over it — the backdrop's share, an O.L's
+  /// partner ([_EditorCanvasAreaState._cutFadeOver]) — on the same screen.
   Widget _stackView(
-    CanvasViewport viewport,
+    BuildContext context,
+    CanvasViewport panelsViewport,
     BitmapSurfacePainter? activeSurfacePainter,
     CanvasFloats floats,
     _HostFrame frame, {
-    required CanvasViewport? panelsView,
-    required PictureLanding landing,
+    required CameraShotAt? shot,
+    required List<StackedOutline> cutTo,
   }) {
+    // The view the frame is drawn through: the camera's, while a run plays
+    // here through it ([CanvasLook.frameViewThrough]).
+    final viewport = shot?.frameView ?? panelsViewport;
+    final panelsView = shot == null ? null : panelsViewport;
     final session = frame.session;
     final cut = session.activeCutOrNull;
     if (cut == null) {
@@ -902,7 +913,11 @@ class _InteractiveCanvasBuild {
     // pose went with the V row's transform: nothing poses the whole cut on
     // the editing canvas, so the layers draw straight.
     final drawnLive = _celsDrawnLive(nodes);
-    final picture = FramePictureView(
+    final ghosts = shown.over;
+    final fade = _fadeShown(session);
+
+    return DeviceGridProbe(
+      child: FramePictureView(
       run: (
         landings: rig.prerenderScheduler.landings,
         pictures: rig.framePictures,
@@ -911,7 +926,7 @@ class _InteractiveCanvasBuild {
       nodes: nodes,
       viewport: viewport,
       panelsView: panelsView,
-      landing: landing,
+      landing: shot?.landing ?? PictureLanding.fitted,
       // Standing, the canvas draws the row a pen is on live — TS1: the
       // selection's float in that row's slot, so the rows above it occlude
       // the live preview the way they occlude the landed pixels, and a
@@ -933,29 +948,39 @@ class _InteractiveCanvasBuild {
       // step to, where the ghosts lie in place.
       drawnLive: drawnLive,
       carriesTheOverlays: panelsView == null,
-    );
-    final over = shown.over;
-    return DeviceGridProbe(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          picture,
-          // ⛔Standing with no ghost too: the cel the canvas drew live is read
-          // off the widget the next build replaces ([FramePictureView.
-          // drawnLive]) — mounted with the step, the ghosts' view would show
-          // the cel you just drew a frame late. ↩️Mounted in a run too, with
-          // nothing drawn live, while the ghosts were stacked from their
-          // rows' images, which a stack of none made nothing of; a picture
-          // view is asked its frame at every step of the run.
-          if (standing && over != null)
+      around: laidCutTo(cutTo),
+      over: [
+        // ⛔Standing with no ghost too: the cel the canvas drew live is read
+        // off the widget the next build replaces ([FramePictureView.
+        // drawnLive]) — mounted with the step, the ghosts' view would show
+        // the cel you just drew a frame late. ↩️Mounted in a run too, with
+        // nothing drawn live, while the ghosts were stacked from their
+        // rows' images, which a stack of none made nothing of; a picture
+        // view is asked its frame at every step of the run.
+        if (standing && ghosts != null)
+          ShownGuest(
             _ghostsOver(
               session,
-              over,
-              _inGap ? const [] : rig.framePictures.stackOf(over),
+              ghosts,
+              _inGap ? const [] : rig.framePictures.stackOf(ghosts),
               viewport,
               drawnLive: drawnLive,
             ),
-        ],
+            around: (picture) => [
+              if (picture != null) StackedGroup([picture], within: cutTo),
+            ],
+          ),
+        if (fade != null)
+          ..._state._cutFadeOver(
+            panelsViewport,
+            _canvasSize,
+            session,
+            fade.opacity,
+            fade.veils,
+            EffectiveDevicePixelRatio.of(context),
+            throughCamera: shot != null,
+          ),
+      ],
       ),
     );
   }
@@ -996,7 +1021,7 @@ class _InteractiveCanvasBuild {
   ///
   /// 🚨STACKED AS THE WARMER STACKS THEM ([FramePictures.stackOf]): the
   /// pictures it lays ahead of a scrub are the ones the scrub stands on.
-  Widget _ghostsOver(
+  FramePictureView _ghostsOver(
     EditorSessionManager session,
     DemandedPicture ghosts,
     List<CompositeNode<CanvasStackRow>> nodes,
@@ -1078,15 +1103,13 @@ class _InteractiveCanvasBuild {
     _HostFrame frame,
   ) {
     final session = frame.session;
-    final fade = _fadeShown(session);
     // A RUN shows the film: what is over the picture is what the picture
-    // has — its fade; its SE tags are rows of it (`CanvasNameTagRow`) — and
-    // none of the chrome about editing it, the way playback has never drawn
-    // a guide or the camera's frame.
+    // has — its fade, on its screen ([_stackView]); its SE tags are rows of
+    // it (`CanvasNameTagRow`) — and none of the chrome about editing it,
+    // the way playback has never drawn a guide or the camera's frame.
     final editing = !_isPlaybackActive;
     final shot = _shotAt(session, _look(session), viewport);
     return _inTheCamerasFrame(
-      context,
       viewport,
       shot,
       Stack(
@@ -1101,16 +1124,7 @@ class _InteractiveCanvasBuild {
               (frame.session.cutVerbs.activeCutGuides.isNotEmpty ||
                   frame.tool == CanvasTool.guide))
             _guides(viewport, frame),
-          if (fade != null)
-            _state._cutFadeWash(
-              viewport,
-              _canvasSize,
-              frame.session,
-              fade.opacity,
-              fade.veils,
-              context,
-              throughCamera: shot != null,
-            ),
+
           if (frame.pathLane case final property? when editing)
             _state._rowPath(frame, property, viewport, _canvasSize),
           if (editing) _state._cameraPath(frame, viewport),
@@ -1127,20 +1141,13 @@ class _InteractiveCanvasBuild {
   /// The clip is there either way, cutting nothing without a [shot], for
   /// the reason the shot is.
   Widget _inTheCamerasFrame(
-    BuildContext context,
     CanvasViewport viewport,
     CameraShotAt? shot,
     Widget over,
   ) => ShotClip(
     // Cut as the picture under it is: a fade that thins the frame thins
     // every pixel the picture shows.
-    outline: shot == null
-        ? null
-        : cameraFrameOnScreen(
-            viewport,
-            shot.frameSize,
-            EffectiveDevicePixelRatio.of(context),
-          ),
+    cutTo: [if (shot != null) cameraFrameOutline(viewport, shot)],
     child: over,
   );
 

@@ -7,19 +7,32 @@ import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/composite_tree.dart';
 import '../../models/cut.dart';
+import '../../models/cut_id.dart';
 import '../../models/project.dart'
     show defaultProjectBackdropArgb, defaultProjectPasteboardArgb;
 import '../../models/pasteboard_bounds.dart'
     show PasteboardBounds, PasteboardReach;
 import '../../models/project_background.dart';
+import '../../native/composite_tree_plan.dart' show strengthOf;
 import '../../services/camera_projection_matrix.dart';
 import '../../services/playback/frame_demand.dart' show FrameGhosts;
 import '../../services/playback/playback_frame_mapping.dart';
-import '../canvas/canvas_layer_stack_view.dart' show CanvasStackRow;
+import '../canvas/canvas_layer_stack_view.dart'
+    show
+        CanvasStackRow,
+        ScreenStackPart,
+        StackColour,
+        StackedGroup,
+        StackedOutline,
+        StackedQuad,
+        StackedScreen,
+        stackCornersOf;
+import '../canvas/display_resample.dart' show displayEdgeAntiAliased;
 import '../canvas/stage_planes_painter.dart';
 import 'camera_shot.dart';
 import 'frame_picture_view.dart';
 import 'playback_frame_painter.dart';
+import 'transition_veil_paint.dart' show transitionVeilColour;
 import '../effective_device_pixel_ratio.dart';
 import '../canvas/viewport_canvas_transform.dart';
 import '../repaint_props.dart';
@@ -76,7 +89,7 @@ class CanvasTrackStackView extends StatelessWidget {
     this.background = ProjectBackground.defaultBackground,
     this.backdropArgb = defaultProjectBackdropArgb,
     this.backdropNone = false,
-    this.paintsFloor = true,
+
     this.pasteboardArgb = defaultProjectPasteboardArgb,
     this.pasteboardNone = false,
     this.pasteboardReach = PasteboardReach.whole,
@@ -162,13 +175,6 @@ class CanvasTrackStackView extends StatelessWidget {
   /// wall its pictures stand behind and its plane is laid to.
   final PasteboardReach pasteboardReach;
 
-  /// Whether the stack stands on its own backdrop floor. False lays it OVER
-  /// whatever is under it: the editing canvas's O.L partner (F-227) is
-  /// painted over the LIVE cut, which is that partner's floor — the share
-  /// the partner leaves is the live cut showing through, exactly the mix
-  /// [sourceOverWeights] describes.
-  final bool paintsFloor;
-
   @override
   Widget build(BuildContext context) => _WholeFilmFrames(
     globalFrame: globalFrame,
@@ -193,22 +199,17 @@ class CanvasTrackStackView extends StatelessWidget {
     // over the editing canvas's own planes, so its floor is the backdrop
     // over the panel's ground, once — opaque, where the editing canvas's
     // planes would show through it twice.
-    final Widget? floor = !paintsFloor
-        ? null
-        : CustomPaint(
-            key: const ValueKey<String>('canvas-track-stack-floor'),
-            painter: _StageFloor(
-              backdrop: backdropOnScreen((
-                color: stageColorOnScreen(backdropArgb),
-                none: backdropNone,
-              ), stageGround),
-              camera: cameraViewEnabled
-                  ? (frameSize: cameraFrameSize, viewport: viewport)
-                  : null,
-              devicePixelRatio: ratio,
-            ),
-            child: const SizedBox.expand(),
-          );
+    final floor = CustomPaint(
+      key: const ValueKey<String>('canvas-track-stack-floor'),
+      painter: _StageFloor(
+        backdrop: _floorOnScreen,
+        camera: cameraViewEnabled
+            ? (frameSize: cameraFrameSize, viewport: viewport)
+            : null,
+        devicePixelRatio: ratio,
+      ),
+      child: const SizedBox.expand(),
+    );
     if (positions.isEmpty) {
       return SizedBox.expand(
         key: const ValueKey<String>('canvas-track-stack-void'),
@@ -221,53 +222,86 @@ class CanvasTrackStackView extends StatelessWidget {
     final weights = trackGroupSourceOverWeights(positions, [
       for (final position in positions) position.opacity,
     ]);
+    final [first, ...rest] = [
+      for (final (i, position) in positions.indexed)
+        _unitOf(position, weights[i], view),
+    ];
+    // 🗣️a-cut-change-remounts-every-timeline-row-Q2 (유저 「한 화면에 섞어
+    // 그린다(근본)」) ④: the film's cuts on ONE screen, as the editing
+    // canvas lays an O.L on its own — the first cut's picture the screen's,
+    // its planes under it by the painters the canvas lays its own with
+    // ([_planesUnder]), and every other cut a guest of that screen, what
+    // its unit lays around its picture parts of the same stack ([_shownOn]).
+    // Each cut's view is kept by its own key wherever it is laid
+    // ([TrackStackPictureKey]) — first or a guest — so the cut an O.L
+    // leaves alone takes the screen with its own pictures: an O.L holds one
+    // screen, not two. A cut standing alone is laid as the canvas lays it
+    // standing still, so pressing Play changes no pixel.
+    // ↩️Each cut was a view of its own with a texture of its own, a panel's
+    // size, under Flutter's layers — its fade an Opacity, its shot a clip —
+    // and an O.L opened the second as it came. Laid that way the planes of
+    // a unit thinned as one were handed to its picture's texture
+    // (`planesUnder`, 유저 2026-12-01: 「이 ol부분 자주 무겁거나 튕기는거
+    // 같은데」 — 🔬the raster thread's p95 21.5–23.9 ms a frame inside an
+    // O.L, 4.0 outside), so the fade thinned a texture; on one screen the
+    // engine thins the cut an O.L brings in as a group, and Flutter lays no
+    // layer at all.
     return Stack(
       key: const ValueKey<String>('canvas-track-stack-frames'),
       fit: StackFit.expand,
       children: [
-        ?floor,
-        for (final (i, position) in positions.indexed)
-          _unit(position, weights[i], view: view, ratio: ratio),
+        floor,
+        CustomPaint(painter: _planesUnder(first, view, ratio)),
+        _pictureOf(
+          first,
+          view,
+          around: (picture) => _laidFirst(first, view, picture),
+          over: [for (final unit in rest) _shownOn(unit, view, ratio)],
+        ),
       ],
     );
   }
 
-  /// One covered cut's share of the frame: the stage's planes under it when
-  /// it is the stage, its rows' images — cut to its canvas inside the
-  /// camera's frame through the camera, and nowhere without one — and its
-  /// names and veils over it.
-  Widget _unit(
-    TrackStackContribution position,
-    double weight, {
-    required CanvasViewport view,
-    required double ratio,
-  }) {
-    final cut = position.cut;
-    final localFrame = position.localFrameIndex;
-    final pose = cameraViewEnabled ? cameraPoseOf(cut, localFrame) : null;
-    // The stage — paper, apron — belongs to the bottom covered TRACK, and
-    // to EVERY contribution of it: a 場面転換 cross-fades the whole screen,
-    // so the arriving cut brings its own paper and the weights mix the two.
-    // Tracks above composite transparently over it.
-    final isStage = position.isBottomTrack;
-    final shot = pose == null
-        ? null
-        : (
-            pose: pose,
-            frameSize: cameraFrameSize,
-            frameView: viewportAfter(
-              view,
-              cameraProjectionMatrix(pose, cameraFrameSize),
-            ),
-            landing: cameraLanding,
-          );
-    PlaybackFramePainter painter({required bool under}) => PlaybackFramePainter(
+  /// The planes the first cut of a frame lays under its picture: the
+  /// stage's, by the painters the editing canvas lays its own with — seen
+  /// through no camera, the canvas's pasteboard and an absent paper's
+  /// checkerboard ([StagePlanesPainter]); through the camera, what the
+  /// camera sees ([PlaybackFramePainter], as a cut's run on the canvas
+  /// lays them — `CameraShot`). A track's above the stage lays none.
+  CustomPainter? _planesUnder(_Unit unit, CanvasViewport view, double ratio) {
+    final cut = unit.position.cut;
+    final isStage = unit.isStage;
+    final pose = unit.shot?.pose;
+    // 🚨Seen through no camera the stage is the EDITING CANVAS's — its
+    // pasteboard where its cut's pasteboard is, the checkerboard where the
+    // paper is absent, laid by the painter the canvas lays them with — and
+    // nothing of the picture is cut: a cut played whole shows what it shows
+    // standing still (conte-playback-hides-the-pasteboard, 유저 10-13 「둘 다
+    // 보인다(편집 캔버스처럼)」). ↩️The film cut every cut at its canvas's
+    // edge on the floor while a cut's run on the canvas showed the
+    // pasteboard. Through the camera, the planes are what the camera sees.
+    if (pose == null) {
+      return isStage
+          ? StagePlanesPainter(
+              pasteboard: (
+                color: stageColorOnScreen(pasteboardArgb),
+                none: pasteboardNone,
+              ),
+              pasteboardReach: pasteboardReach,
+              paperNone: background.none,
+              canvasSize: cut.canvasSize,
+              viewport: view,
+              devicePixelRatio: ratio,
+            )
+          : null;
+    }
+    return PlaybackFramePainter(
       canvasSize: cut.canvasSize,
       pasteboardReach: pasteboardReach,
       viewport: view,
       devicePixelRatio: ratio,
       cameraPose: pose,
-      cameraFrameSize: pose == null ? null : cameraFrameSize,
+      cameraFrameSize: cameraFrameSize,
       paperBackground: background,
       // The paper is the canvas's own, drawn with its rows (as the camera's
       // shot leaves it). Here, through the camera, is only its plane where
@@ -277,7 +311,7 @@ class CanvasTrackStackView extends StatelessWidget {
       // to its edge — under a level image whose last pixel the edge cuts
       // part-way, which the stack's own paper yields to (#15) — and showed
       // white through it.
-      paintPaper: under && isStage && background.none,
+      paintPaper: isStage && background.none,
       // The letterbox is the FLOOR's, laid once under every track
       // ([_StageFloor]). ↩️Each stage contribution laid its own over
       // the whole screen, opaque, under its fade — so in an O.L the
@@ -287,101 +321,324 @@ class CanvasTrackStackView extends StatelessWidget {
       paintLetterbox: false,
       // The apron rides the camera view: it is what the camera sees past
       // the paper.
-      pasteboardColor: under && isStage
-          ? stageColorOnScreen(pasteboardArgb)
-          : null,
+      pasteboardColor: isStage ? stageColorOnScreen(pasteboardArgb) : null,
       // F-114: absent planes show the checkerboard here as on the editing
       // canvas — on screen only.
       pasteboardNone: pasteboardNone,
       checkersAbsentPlanes: true,
-      // An upper track thins its veils with its picture, its names in it.
-      imageOpacity: isStage ? 1 : weight,
-      veils: under ? const [] : position.veils,
-    );
-    // 🚨Seen through no camera the stage is the EDITING CANVAS's — its
-    // pasteboard where its cut's pasteboard is, the checkerboard where the
-    // paper is absent, laid by the painter the canvas lays them with — and
-    // nothing of the picture is cut: a cut played whole shows what it shows
-    // standing still (conte-playback-hides-the-pasteboard, 유저 10-13 「둘 다
-    // 보인다(편집 캔버스처럼)」). ↩️The film cut every cut at its canvas's
-    // edge on the floor while a cut's run on the canvas showed the
-    // pasteboard. Through the camera, the planes are what the camera sees.
-    final CustomPainter? planes = pose != null
-        ? painter(under: true)
-        : isStage
-        ? StagePlanesPainter(
-            pasteboard: (
-              color: stageColorOnScreen(pasteboardArgb),
-              none: pasteboardNone,
-            ),
-            pasteboardReach: pasteboardReach,
-            paperNone: background.none,
-            canvasSize: cut.canvasSize,
-            viewport: view,
-            devicePixelRatio: ratio,
-          )
-        : null;
-    // 🚨A UNIT THINNED AS ONE HANDS ITS PLANES TO ITS PICTURE
-    // ([FramePictureView.planesUnder], which has the measure): the
-    // pasteboard and the picture are then one image on the picture's
-    // texture, and the fade below thins a texture — not the two on a layer
-    // the size of the panel, laid at every frame of an O.L. Where the
-    // planes are the pasteboard's colour alone, hiding what is under it: a
-    // plane that is absent is a checkerboard, and a see-through colour laid
-    // into a picture would lie twice where the editing canvas takes that
-    // picture over. Whole — outside an O.L — the unit is as it was.
-    final under =
-        planes is StagePlanesPainter &&
-            weight < 1 &&
-            !pasteboardNone &&
-            !background.none &&
-            planes.pasteboard!.color.a >= 1
-        ? planes
-        : null;
-    final unit = Stack(
-      fit: StackFit.expand,
-      children: [
-        CustomPaint(painter: under == null ? planes : null),
-        Opacity(
-          opacity: isStage ? 1 : weight,
-          child: ShotClip(
-            outline: pictureOutlineOnScreen(view, shot, cut.canvasSize, ratio),
-            child: FramePictureView(
-              run: pictures,
-              picture: (
-                cut: cut,
-                frameIndex: localFrame,
-                paintPaper: isStage,
-                ghosts: FrameGhosts.none,
-              ),
-              nodes: stackOf(cut, localFrame),
-              viewport: shot?.frameView ?? view,
-              panelsView: shot == null ? null : view,
-              landing: shot?.landing ?? PictureLanding.fitted,
-              // A run's frames are made ahead of it by its warmer; parked, a
-              // cut makes what it lacks — and a drag parks one frame after
-              // another, so a cut shows its last whole frame until the next
-              // one is ([FramePictureView.wholeFrames]).
-              laysWhatItMisses: run == null,
-              planesUnder: under,
-            ),
-          ),
-        ),
-        CustomPaint(painter: painter(under: false)),
-      ],
-    );
-    // The FADE is transparency (R3b): the stage's whole contribution —
-    // apron, paper, picture, names, veils — thins as one layer, revealing
-    // whatever lies behind (the tracks below, then the backdrop).
-    return Opacity(
-      // The cut's own: what its stack holds — the last whole frame among it
-      // — stays its own when another cut comes in beside it or leaves.
-      key: ValueKey<Object>(('track-stack-unit', cut.id)),
-      opacity: isStage ? weight : 1,
-      child: unit,
     );
   }
+
+  /// What the first cut of a frame lays on its screen with its [picture]:
+  /// the picture as the editing canvas lays its own — cut where the
+  /// camera's shot cuts it ([laidCutTo]) —, its veils over it, and where
+  /// the cut is thinned — an O.L dissolving it into nothing — the floor
+  /// over all of it at the share it gives up, as the editing canvas washes
+  /// its own (`backdropShareUnder`): its planes lie under the screen, and a
+  /// picture thinned over them would show them through it.
+  List<ScreenStackPart> _laidFirst(
+    _Unit unit,
+    CanvasViewport view,
+    StackedScreen picture,
+  ) {
+    final weight = unit.isStage ? unit.unitOpacity : unit.pictureOpacity;
+    final floor = stackPaintOfPlane(_floorOnScreen);
+    return [
+      ...(laidCutTo(
+            shotOutlines(view, unit.shot, unit.position.cut.canvasSize),
+          )?.call(picture) ??
+          [picture]),
+      ..._veilsOf(unit, view, thinnedBy: 1),
+      if (floor != null && weight < 1)
+        StackedGroup([
+          StackedQuad(
+            stackCornersOf(_reachOf(unit)),
+            floor,
+            viewport: view,
+            landing: PictureLanding.fitted,
+          ),
+        ], opacity: strengthOf(1 - weight)),
+    ];
+  }
+
+  /// The backdrop as the screen shows it ([backdropOnScreen]): the film's
+  /// floor.
+  StagePlane get _floorOnScreen => backdropOnScreen((
+    color: stageColorOnScreen(backdropArgb),
+    none: backdropNone,
+  ), stageGround);
+
+  /// [positions] — the cuts of an O.L but the one a view shows — laid OVER
+  /// that view's picture, on its one screen ([FramePictureView.over]): each
+  /// cut's picture a guest of that screen, and what its unit lays around
+  /// the picture parts of the same stack ([_shownOn]), at the shares
+  /// [_frame] lays them at — one frame, held and moved as one.
+  List<ShownOver> shownOver(
+    List<TrackStackContribution> positions, {
+    required double devicePixelRatio,
+  }) {
+    final view = viewport ?? CanvasViewport();
+    final weights = trackGroupSourceOverWeights(positions, [
+      for (final position in positions) position.opacity,
+    ]);
+    return [
+      for (final (i, position) in positions.indexed)
+        _shownOn(_unitOf(position, weights[i], view), view, devicePixelRatio),
+    ];
+  }
+
+  /// [position] at [weight], seen through [view]: through the camera when
+  /// the camera view is on, the stage's when it is the bottom track's, and
+  /// thinned as its fade thins it.
+  _Unit _unitOf(
+    TrackStackContribution position,
+    double weight,
+    CanvasViewport view,
+  ) {
+    final cut = position.cut;
+    final pose = cameraViewEnabled
+        ? cameraPoseOf(cut, position.localFrameIndex)
+        : null;
+    // The stage — paper, apron — belongs to the bottom covered TRACK, and
+    // to EVERY contribution of it: a 場面転換 cross-fades the whole screen,
+    // so the arriving cut brings its own paper and the weights mix the two.
+    // Tracks above composite transparently over it.
+    final isStage = position.isBottomTrack;
+    return (
+      position: position,
+      shot: pose == null
+          ? null
+          : (
+              pose: pose,
+              frameSize: cameraFrameSize,
+              frameView: viewportAfter(
+                view,
+                cameraProjectionMatrix(pose, cameraFrameSize),
+              ),
+              landing: cameraLanding,
+            ),
+      isStage: isStage,
+      unitOpacity: isStage ? weight : 1,
+      pictureOpacity: isStage ? 1 : weight,
+    );
+  }
+
+  /// [unit]'s picture, followed by its own view — kept by its cut's key in
+  /// this stack ([TrackStackPictureKey]) — laid [around] what its unit
+  /// lays with it, with what is [over] it.
+  FramePictureView _pictureOf(
+    _Unit unit,
+    CanvasViewport view, {
+    List<ScreenStackPart> Function(StackedScreen picture)? around,
+    List<ShownOver> over = const [],
+  }) {
+    final cut = unit.position.cut;
+    final frame = unit.position.localFrameIndex;
+    return FramePictureView(
+      key: TrackStackPictureKey(
+        key ?? const ValueKey<String>('canvas-track-stack-view'),
+        cut.id,
+      ),
+      run: pictures,
+      picture: (
+        cut: cut,
+        frameIndex: frame,
+        paintPaper: unit.isStage,
+        ghosts: FrameGhosts.none,
+      ),
+      nodes: stackOf(cut, frame),
+      viewport: unit.shot?.frameView ?? view,
+      panelsView: unit.shot == null ? null : view,
+      landing: unit.shot?.landing ?? PictureLanding.fitted,
+      // A run's frames are made ahead of it by its warmer; parked, a cut
+      // makes what it lacks — and a drag parks one frame after another, so
+      // a cut shows its last whole frame until the next one is
+      // ([FramePictureView.wholeFrames]).
+      laysWhatItMisses: run == null,
+      around: around,
+      over: over,
+    );
+  }
+
+  /// [unit] on the screen of the view it is laid over: its picture's view a
+  /// guest there, laid with what its unit lays around it ([_partsOf]).
+  ShownGuest _shownOn(_Unit unit, CanvasViewport view, double ratio) =>
+      ShownGuest(
+        _pictureOf(unit, view),
+        around: (picture) => _partsOf(unit, view, ratio, picture),
+      );
+
+  /// What [unit] lays on a screen with its [picture] — none yet where null:
+  /// the stage's planes under it, its veils over it, the picture cut where
+  /// the camera's shot cuts it ([shotOutlines]) — the unit thinned as one
+  /// where it is the stage, a track's above it its picture and veils.
+  List<ScreenStackPart> _partsOf(
+    _Unit unit,
+    CanvasViewport view,
+    double ratio,
+    StackedScreen? picture,
+  ) {
+    final cut = unit.position.cut;
+    final shot = unit.shot;
+    return [
+      StackedGroup([
+        if (unit.isStage) ..._planesOn(cut.canvasSize, shot, view, ratio),
+        if (picture != null)
+          StackedGroup(
+            [picture],
+            opacity: strengthOf(unit.pictureOpacity),
+            within: shotOutlines(view, shot, cut.canvasSize),
+          ),
+        ..._veilsOf(unit, view, thinnedBy: unit.pictureOpacity),
+      ], opacity: strengthOf(unit.unitOpacity)),
+    ];
+  }
+
+  /// Where [unit] lays what lies across it: seen through the camera its
+  /// frame, through none its pasteboard as far as it reaches.
+  Rect _reachOf(_Unit unit) => unit.shot == null
+      ? unit.position.cut.canvasSize.pasteboardAt(pasteboardReach).rect
+      : cameraFrameSize.canvasRect;
+
+  /// [unit]'s veils across its reach ([_reachOf]), [thinnedBy] what thins
+  /// its picture where nothing thins them as one with it — fitted, as the
+  /// painter lays them where a unit stands apart (`PlaybackFramePainter`).
+  List<ScreenStackPart> _veilsOf(
+    _Unit unit,
+    CanvasViewport view, {
+    required double thinnedBy,
+  }) => [
+    for (final veil in unit.position.veils)
+      StackedQuad(
+        stackCornersOf(_reachOf(unit)),
+        StackColour(
+          transitionVeilColour(veil, thinnedBy: thinnedBy).toARGB32(),
+        ),
+        viewport: view,
+        landing: PictureLanding.fitted,
+      ),
+  ];
+
+  /// The stage's planes under a cut of [canvasSize] on a screen: seen
+  /// through no camera, the editing canvas's (`StagePlanesPainter`'s) — the
+  /// pasteboard as far as it reaches, and an absent paper's checkerboard
+  /// cut where the paper's own edge is (`displayEdgeAntiAliased`); through
+  /// the [shot], what the camera sees — the apron where it sees the
+  /// pasteboard, and an absent paper's checkerboard, in its frame. Fitted,
+  /// as those painters lay them ([_planesUnder]): a guest's planes are the
+  /// host's, laid on its screen.
+  List<ScreenStackPart> _planesOn(
+    CanvasSize canvasSize,
+    CameraShotAt? shot,
+    CanvasViewport view,
+    double ratio,
+  ) {
+    final board = canvasSize.pasteboardAt(pasteboardReach).rect;
+    final apron = stackPaintOfPlane((
+      color: stageColorOnScreen(pasteboardArgb),
+      none: pasteboardNone,
+    ));
+    if (shot == null) {
+      return [
+        if (apron != null)
+          StackedQuad(
+            stackCornersOf(board),
+            apron,
+            viewport: view,
+            landing: PictureLanding.fitted,
+          ),
+        if (background.none)
+          StackedQuad(
+            stackCornersOf(canvasSize.canvasRect),
+            absentPlaneChecker,
+            viewport: view,
+            landing: PictureLanding.fitted,
+            onTheGrid: !displayEdgeAntiAliased(view, ratio),
+          ),
+      ];
+    }
+    final frame = cameraFrameSize.canvasRect;
+    return [
+      StackedGroup(
+        [
+          if (apron != null)
+            StackedGroup(
+              [
+                StackedQuad(
+                  stackCornersOf(frame),
+                  apron,
+                  viewport: view,
+                  landing: PictureLanding.fitted,
+                ),
+              ],
+              within: [
+                StackedOutline(
+                  stackCornersOf(board),
+                  viewport: shot.frameView,
+                  landing: PictureLanding.fitted,
+                ),
+              ],
+            ),
+          if (background.none)
+            StackedQuad(
+              stackCornersOf(canvasSize.canvasRect),
+              absentPlaneChecker,
+              viewport: shot.frameView,
+              landing: PictureLanding.fitted,
+            ),
+        ],
+        within: [
+          StackedOutline(
+            stackCornersOf(frame),
+            viewport: view,
+            landing: PictureLanding.fitted,
+          ),
+        ],
+      ),
+    ];
+  }
 }
+
+/// What a track stack's picture of a cut is kept by — the film's, an O.L's
+/// other cut on a canvas's screen ([CanvasTrackStackView.shownOver]): the
+/// cut's own in the stack ([scope], the stack's key), so a cut coming or
+/// going leaves another's picture where it is, and a cut moved from a
+/// guest of the screen to the screen's own — the one an O.L leaves alone —
+/// keeps the pictures it holds.
+///
+/// ⚖️(12-08) The cut that takes the screen's seat opens its box there: one
+/// texture where an O.L ends, as one opened where it began while each cut
+/// had a texture of its own. Kept by one key for the screen whichever cut
+/// it shows, it opened none — but the cut left alone showed the leaving
+/// cut's last whole frame until its own was made (🚨「each cut keeps its
+/// own stack」, `canvas_track_stack_view_test.dart`). Global, so no two
+/// stacks mounted at once share a [scope]: each mount keys its own
+/// (`EditorCanvasArea`).
+final class TrackStackPictureKey extends GlobalKey<State<StatefulWidget>> {
+  const TrackStackPictureKey(this.scope, this.cut) : super.constructor();
+
+  final Key scope;
+  final CutId cut;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TrackStackPictureKey && other.scope == scope && other.cut == cut;
+
+  @override
+  int get hashCode => Object.hash(scope, cut);
+}
+
+/// A covered cut's share of a frame ([CanvasTrackStackView._unitOf]): seen
+/// through the camera's [shot] or none, the stage's or a track's above it,
+/// and what thins it — the stage's fade the whole unit ([unitOpacity]), a
+/// track's above it its picture and veils ([pictureOpacity]).
+typedef _Unit = ({
+  TrackStackContribution position,
+  CameraShotAt? shot,
+  bool isStage,
+  double unitOpacity,
+  double pictureOpacity,
+});
 
 /// 🚨A FILM CHANGES FRAMES WHOLE, ACROSS ITS CUTS AS WITHIN ONE (유저
 /// 2026-10-15, F-365-Q2: 「컷을 넘을 때도 직전 그림을 남기고, 건너뛴 프레임

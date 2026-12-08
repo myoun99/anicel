@@ -4,14 +4,16 @@
 //! and against the composite shown through the camera unkept; never
 //! against a CPU copy of a formula (`kernels/mod.rs` has why).
 
-use super::{Camera, Screen, affine, meets, row, rows_over};
+use super::{Camera, Screen, ShowStep, affine, meets, row, show_screens};
 use crate::device::{Engine, gpu_engine_waits_here};
 use crate::kernels::blend::mode::NORMAL;
 use crate::kernels::composite::abi::{gpu_engine_pictures_give_back, gpu_engine_pictures_idle_bytes};
 use crate::kernels::composite::kept::tests::{kept_bytes, kept_bytes_on, moved, rested, rested_on, resting};
-use crate::kernels::composite::kept::{Film, Kept, Tiles, plan};
+use crate::kernels::composite::kept::{self, Film, Kept, Tiles, plan};
 use crate::kernels::composite::tests::{Pool, Rig, picture_of, rig, surface, surface_on, texel};
-use crate::kernels::composite::{Budget, Composite, Plan, Step, TILE, TILE_BYTES, TileAt, TileSet};
+use crate::kernels::composite::{
+    Budget, Composite, Outline, Paint, Plan, Step, TILE, TILE_BYTES, TileAt, TileSet, WHOLE,
+};
 use crate::kernels::fold::{Fold, SUBMITS_NOTHING};
 use crate::kernels::pool::folded_tests::told_within;
 use crate::kernels::pool::{Pictures, Weighs};
@@ -76,7 +78,7 @@ fn scale_of(camera: Camera) -> f64 {
 
 /// The one step laying a tile set whole and unposed: the canvas a composite
 /// of it is.
-static LAID: LazyLock<[Step; 1]> = LazyLock::new(|| [row(ResampleMap::moved(0, 0))]);
+static LAID: LazyLock<[Step; 1]> = LazyLock::new(|| [row(0, ResampleMap::moved(0, 0), WHOLE)]);
 
 /// The plan laying `set`, on `pages`, by [`LAID`].
 fn laid<'a>(pages: &'a [wgpu::Buffer], set: &'a TileSet) -> Plan<'a> {
@@ -190,8 +192,8 @@ fn a_page_no_picture_is_on_is_given_back_and_no_picture_keeps_it_made() {
     let (first, second) = (kept_in(&pictures, &plan), kept_in(&pictures, &plan));
     let made = pictures.pages();
     assert_eq!(made.len(), 2);
-    assert!(first.laid().expect("laid").as_tiles().pages == &made[..1], "a picture names the pages up to its last");
-    assert!(second.laid().expect("laid").as_tiles().pages.iter().all(|page| *page == made[1]), "and none it is not on");
+    assert!(kept::laid(&[&first]).expect("laid").pages() == &made[..1], "a picture names the pages up to its last");
+    assert!(kept::laid(&[&second]).expect("laid").pages().iter().all(|page| *page == made[1]), "and none it is not on");
     drop(first);
     pictures.give_back(engine, 0);
     assert_eq!(idle_of(&pictures), 0, "what stands in the place given back is none of the pool's");
@@ -399,7 +401,7 @@ fn a_run_takes_the_work_buffer_the_last_run_left() {
         mode: NORMAL,
         masked: false,
     };
-    let steps = [row(ResampleMap::moved(0, 0)), over];
+    let steps = [row(0, ResampleMap::moved(0, 0), WHOLE), over];
     let plan = Plan { pages: &both, sets: &sets, steps: &steps, ..laid(&pages, &set) };
     let a_page_a_pass = Budget { pages: 1, ..composite.widest() };
     let run = |tiles: &[(i32, i32)]| {
@@ -536,7 +538,7 @@ fn shown_unkept(canvas: Tiles, camera: Camera) -> Vec<u8> {
     let texture = surface(SCREEN, wgpu::TextureFormat::Rgba8Unorm);
     let whole = [0, 0, SCREEN.0, SCREEN.1];
     let map = ResampleMap::new(affine(camera.inverse), 1.0, camera.mode, 1, 1).expect("lands");
-    let steps = [row(map)];
+    let steps = [row(0, map, WHOLE)];
     composite.show(engine, &plan(canvas, &steps), &texture, whole, composite.widest()).expect("show");
     engine.read_texture(&texture).expect("read the surface back")
 }
@@ -679,24 +681,28 @@ fn the_screen_shows_its_canvas_as_the_composite_shown_through_the_camera() {
     }
 }
 
-/// `screen` shown through `camera` over `ground` across `rect` of a surface
-/// holding nothing before, the surface read back.
+/// `screen` shown through `camera` over a solid of `ground` across `rect`
+/// of a surface holding nothing before — a show of those two steps —, the
+/// surface read back.
 fn shown_over(screen: &Screen, camera: Camera, ground: u32, rect: [u32; 4]) -> Vec<u8> {
     let Rig { engine, composite } = rig();
     let texture = surface(SCREEN, wgpu::TextureFormat::Rgba8Unorm);
-    screen.show_over(ground, engine, composite, camera, &texture, rect, composite.widest()).expect("show");
+    let steps = [
+        ShowStep::Solid { colour: ground, rect: rect.map(|edge| edge as i32) },
+        ShowStep::Screen { screen: 0, camera, opacity: WHOLE },
+    ];
+    show_screens(&[screen], &steps, engine, composite, &texture, rect, composite.widest()).expect("show");
     engine.read_texture(&texture).expect("read the surface back")
 }
 
-// A screen shown over a ground holds its canvas laid over that colour as
+// A screen shown over a solid holds its canvas laid over that colour as
 // one picture — the engine's one law for a row laid over another: at its
 // own pixels (the camera at 100%, Nearest) it is what a canvas with that
 // colour for its paper under the same rows shows, texel for texel, an
 // opaque ground and a see-through one; where the canvas holds nothing —
 // past its page — it is the ground, premultiplied as the app's one
-// premultiply leaves it. Over a colour of no alpha it is the screen shown:
-// nothing is laid under. And of the surface only `rect` is written, the
-// ground with it.
+// premultiply leaves it. A colour of no alpha under it changes no texel.
+// And of the surface only `rect` is written, the ground with it.
 #[test]
 fn a_screen_shown_over_a_ground_is_its_canvas_laid_over_that_colour() {
     let Rig { engine, composite } = rig();
@@ -719,7 +725,7 @@ fn a_screen_shown_over_a_ground_is_its_canvas_laid_over_that_colour() {
     assert_eq!(texel_at(&bare, 60, 44), 0, "the premise: nothing is past the page");
     for ground in [0xff40_80c0u32, 0x8040_80c0] {
         let over = shown_over(&screen, camera, ground, whole);
-        let steps = [Step::Solid { colour: ground, rect: world }, row(ResampleMap::moved(0, 0))];
+        let steps = [Step::Solid { colour: ground, rect: world }, row(0, ResampleMap::moved(0, 0), WHOLE)];
         let mut on_paper = Screen::new(world, 1.0).expect("screen");
         let paper = plan(Tiles { pages: &pages, set: &set }, &steps);
         on_paper.compose(engine, composite, &paper, world, budget).expect("compose");
@@ -739,28 +745,6 @@ fn a_screen_shown_over_a_ground_is_its_canvas_laid_over_that_colour() {
     assert!(shown_over(&screen, camera, 0x00ff_ffff, whole) == bare, "a colour of no alpha is no ground");
 }
 
-// A screen shown over a colour of no alpha lays its own row alone — the
-// screen shown's plan, at the screen shown's cost — and over any other its
-// ground under that row, across the rect shown. Counted where the rows are
-// made: a ground of no alpha laid changes no texel.
-#[test]
-fn a_ground_of_no_alpha_is_no_row_of_what_a_screen_lays() {
-    let laid = |ground: u32| {
-        let (rows, from) = rows_over(ground, [3, 5, 40, 30], ResampleMap::moved(0, 0));
-        rows[from..].to_vec()
-    };
-    for none in [0, 0x00ff_ffff] {
-        let rows = laid(none);
-        assert!(matches!(rows[..], [Step::Row { .. }]), "over {none:#010x}: {rows:?}");
-    }
-    for ground in [0xff40_80c0u32, 0x0140_80c0] {
-        let rows = laid(ground);
-        let [Step::Solid { colour, rect }, Step::Row { .. }] = rows[..] else {
-            panic!("over {ground:#010x}: {rows:?}");
-        };
-        assert_eq!((colour, rect), (ground, [3, 5, 40, 30]), "over {ground:#010x}");
-    }
-}
 
 // The first composite lays the canvas whole, whatever it is told changed;
 // after it an empty change composites nothing — a plan of other pixels
@@ -954,7 +938,7 @@ fn the_screen_is_r1_through_the_camera_over_r1_laying_a_turned_row() {
     let turned = ResampleMap::new(turned, 1.0, ResampleMode::Blend, size.0, size.1).expect("lands");
     let canvas = window(&turned, &source, size, (0, 0));
     let canvas = picture_of(|x, y| canvas[(y as u32 * size.0 + x as u32) as usize], size);
-    let steps = [row(turned)];
+    let steps = [row(0, turned, WHOLE)];
     let whole = [0, 0, size.0 as i32, size.1 as i32];
     let mut screen = Screen::new(whole, 1.0).expect("screen");
     screen.compose(engine, composite, &plan(Tiles { pages: &pages, set: &set }, &steps), whole, composite.widest()).expect("compose");
@@ -1082,7 +1066,7 @@ fn a_solid_lays_the_tiles_it_meets_and_a_buffer_lays_nothing_of_its_own() {
             rect: [10, 10, 140, 100],
         },
         Step::Open,
-        row(ResampleMap::moved(0, 0)),
+        row(0, ResampleMap::moved(0, 0), WHOLE),
         Step::Close {
             opacity: 65535,
             mode: NORMAL,
@@ -1138,7 +1122,7 @@ const FOLDED_CAMERAS: [(f64, (f64, f64), (f64, f64)); 3] =
 // those a fold folds small, the checker's, and those it leaves a tile
 // whole, the noise's, alike —, every one lying off its slot from there on
 // and the pages their slots are on given back: the show lays the picture
-// where its tiles lie (`Kept::laid`), magnified, shrunk and past 1/16.
+// where its tiles lie (`kept::laid`), magnified, shrunk and past 1/16.
 #[test]
 fn a_picture_a_rest_folded_is_read_and_shown_as_it_was() {
     let engine = rig().engine;
@@ -1390,4 +1374,376 @@ fn a_fold_refused_as_it_is_handed_over_ends_the_rest_and_holds_no_thread() {
     engine.on_thread(|| SUBMITS_NOTHING.set(false));
     rested_on(&engine, &pictures);
     assert_eq!(moved(&pictures, &names), 15, "the rest after folds them");
+}
+
+// ---- Screens shown on one target, and what a show lays besides ----
+
+/// `steps` of `screens` shown onto a surface of [`SCREEN`] holding nothing
+/// before, the surface read back.
+fn stacked(screens: &[&Screen], steps: &[ShowStep]) -> Vec<u8> {
+    let Rig { engine, composite } = rig();
+    let texture = surface(SCREEN, wgpu::TextureFormat::Rgba8Unorm);
+    let whole = [0, 0, SCREEN.0, SCREEN.1];
+    show_screens(screens, steps, engine, composite, &texture, whole, composite.widest()).expect("show");
+    engine.read_texture(&texture).expect("read the surface back")
+}
+
+/// A screen over the page, `plan` composed on it whole.
+fn composed(plan: &Plan, floor: f64) -> Screen {
+    let Rig { engine, composite } = rig();
+    let mut screen = Screen::new(PAGE, floor).expect("screen");
+    screen.compose(engine, composite, plan, PAGE, composite.widest()).expect("compose");
+    screen
+}
+
+/// Two rows over the canvas, `under`'s pixels and `over`'s, nothing past
+/// it — each on a page of its own, so one plan lays both.
+fn two_rows(under: impl Fn(i32, i32) -> u32, over: impl Fn(i32, i32) -> u32) -> (Vec<wgpu::Buffer>, Vec<TileSet>) {
+    let (width, height) = CANVAS;
+    let tiles = (width.div_ceil(TILE), height.div_ceil(TILE));
+    let on_the_page = |pixel: &dyn Fn(i32, i32) -> u32, x: i32, y: i32| {
+        if x < width as i32 && y < height as i32 { pixel(x, y) } else { 0 }
+    };
+    let mut pool = Pool::default();
+    let first = pool.drawn(|x, y| on_the_page(&under, x, y), (0, 0), tiles, |_, _| Some(0));
+    let second = pool.drawn(|x, y| on_the_page(&over, x, y), (0, 0), tiles, |_, _| Some(1));
+    (pool.upload(rig().engine), vec![first, second])
+}
+
+/// A camera at 100 %, the canvas's pixel (x, y) at the target's origin.
+fn panned((x, y): (f64, f64)) -> Camera {
+    Camera { inverse: [1.0, 0.0, x, 0.0, 1.0, y], mode: ResampleMode::Nearest }
+}
+
+// A screen shown among others is shown as it is alone — whichever of them
+// it is, each through its own camera on its own floor: its tiles are its
+// set of the one plan, on the pages of the one pool all of them lie on.
+#[test]
+fn a_screen_shown_among_others_is_shown_as_it_is_alone() {
+    let (pages, sets) = two_rows(noise(41), noise(43));
+    let screens = [composed(&laid(&pages, &sets[0]), FLOORS[0]), composed(&laid(&pages, &sets[1]), FLOORS[1])];
+    let both = [&screens[0], &screens[1]];
+    for camera in [camera(0.4, (0.8, 0.6), (3.0, 2.0)), camera(2.5, (1.0, 0.0), (-40.25, -20.5))] {
+        let scale = scale_of(camera);
+        let alone = stacked(&both[..1], &[ShowStep::Screen { screen: 0, camera, opacity: WHOLE }]);
+        assert!(alone == shown_by(&screens[0], camera), "one screen at {scale}");
+        for (k, screen) in screens.iter().enumerate() {
+            let among = stacked(&both, &[ShowStep::Screen { screen: k, camera, opacity: WHOLE }]);
+            assert!(among == shown_by(screen, camera), "screen {k} of two at {scale}");
+        }
+    }
+}
+
+// 🚨TWO SCREENS SHOWN AS A STACK ARE MIXED AS ONE SCREEN COMPOSED OF BOTH:
+// the first's row, a buffer, the second's row, the buffer closed at a
+// strength — each row through its own camera — is, texel for texel, a
+// canvas composed of the two rows so, each moved where its camera reads
+// it, shown through the first's camera: the composite's one law for a row
+// over another, whichever surface it is laid on. Not at whole, and not the
+// other way up: the strength and the order are each the stack's.
+#[test]
+fn two_screens_shown_as_a_stack_mix_as_one_screen_composed_of_both() {
+    let (pages, sets) = two_rows(noise(41), noise(43));
+    let screens = [composed(&laid(&pages, &sets[0]), 1.0), composed(&laid(&pages, &sets[1]), 1.0)];
+    let (under, over, strength) = (panned((5.0, 3.0)), panned((12.0, 5.0)), 0x9999);
+    let close = |opacity| Step::Close { opacity, mode: NORMAL, matrix: None, chain: None };
+    // The second row read 7 and 2 pixels further on than the first.
+    let steps = [row(0, ResampleMap::moved(0, 0), WHOLE), Step::Open, row(1, ResampleMap::moved(-7, -2), WHOLE), close(strength)];
+    let both = Plan { pages: &pages, sets: &sets, steps: &steps, ..laid(&pages, &sets[0]) };
+    let want = shown_by(&composed(&both, 1.0), under);
+    let stack = |first: usize, opacity: u32| {
+        let (second, cameras) = (1 - first, if first == 0 { [under, over] } else { [over, under] });
+        let steps = [
+            ShowStep::Screen { screen: first, camera: cameras[0], opacity: WHOLE },
+            ShowStep::Open,
+            ShowStep::Screen { screen: second, camera: cameras[1], opacity: WHOLE },
+            ShowStep::Close { opacity },
+        ];
+        stacked(&[&screens[0], &screens[1]], &steps)
+    };
+    let mixed = stack(0, strength);
+    assert!(mixed.chunks(4).any(|texel| texel[3] != 0 && texel[3] != 255), "the premise: see-through ink");
+    assert!(mixed == want);
+    assert!(stack(0, WHOLE) != want, "the strength is the close's");
+    assert!(stack(1, strength) != want, "the order is the stack's");
+}
+
+/// The plan of a show of no screen laying `steps`.
+fn no_screen_s(steps: &[Step]) -> Plan<'_> {
+    Plan { pages: &[], sets: &[], keys: &[], matrices: &[], chains: &[], steps, mask: None, stamps: None, variant: 0 }
+}
+
+/// `steps` laid by a show's plan of no screen onto a surface of [`SCREEN`]
+/// holding nothing before, the surface read back.
+fn shown_plan(steps: &[Step]) -> Vec<u8> {
+    let Rig { engine, composite } = rig();
+    let texture = surface(SCREEN, wgpu::TextureFormat::Rgba8Unorm);
+    let whole = [0, 0, SCREEN.0, SCREEN.1];
+    composite.show(engine, &no_screen_s(steps), &texture, whole, composite.widest()).expect("show");
+    engine.read_texture(&texture).expect("read the surface back")
+}
+
+/// `pixels` on Q.8.
+fn q8(pixels: f64) -> i32 {
+    (pixels * 256.0).round() as i32
+}
+
+/// The outline of the box `[left, top, right, bottom)` in pixels, its
+/// corners from corner `first` on — clockwise on the screen, or the other
+/// way round.
+fn box_outline([left, top, right, bottom]: [f64; 4], first: usize, clockwise: bool) -> Outline {
+    let mut corners = [[left, top], [right, top], [right, bottom], [left, bottom]].map(|corner| corner.map(q8));
+    if !clockwise {
+        corners.reverse();
+    }
+    corners.rotate_left(first);
+    Outline::new(corners).expect("a box is convex")
+}
+
+/// Every way round a box's corners go: from each, either way.
+fn every_way_round(sides: [f64; 4]) -> impl Iterator<Item = Outline> {
+    (0..4).flat_map(move |first| [true, false].map(|clockwise| box_outline(sides, first, clockwise)))
+}
+
+const GROUND: u32 = 0xff20_4060;
+const HALF_SEEN: u32 = 0x8040_c020;
+/// A box of whole pixels inside the target, and the same in pixels.
+const BOX: [i32; 4] = [8, 6, 40, 30];
+const BOX_SIDES: [f64; 4] = [8.0, 6.0, 40.0, 30.0];
+
+fn whole_target() -> [i32; 4] {
+    [0, 0, SCREEN.0 as i32, SCREEN.1 as i32]
+}
+
+// A quadrilateral whose corners are an upright box of whole pixels lays a
+// solid's bytes over that box, whichever corner it starts from and
+// whichever way round it goes — over nothing and over a ground, at a
+// colour seen whole and half seen: the coverage it lays at is the whole
+// inside and nothing past.
+#[test]
+fn a_quadrilateral_of_an_upright_box_of_whole_pixels_lays_a_solid_s_bytes() {
+    for colour in [0xff10_e0a0, HALF_SEEN] {
+        let solid = shown_plan(&[Step::Solid { colour, rect: BOX }]);
+        let over = shown_plan(&[Step::Solid { colour: GROUND, rect: whole_target() }, Step::Solid { colour, rect: BOX }]);
+        assert!(solid.chunks(4).any(|texel| texel == [0; 4]), "the premise: the box is not the whole target");
+        for outline in every_way_round(BOX_SIDES) {
+            let quad = Step::Quad { paint: Paint::Colour(colour), outline };
+            assert!(shown_plan(&[quad]) == solid, "{colour:#010x} {outline:?}");
+            let ground = Step::Solid { colour: GROUND, rect: whole_target() };
+            assert!(shown_plan(&[ground, quad]) == over, "over a ground, {colour:#010x} {outline:?}");
+        }
+    }
+}
+
+// A checker over a quadrilateral lays its dark colour where the cell a
+// texel's centre falls in has an odd column + row, its light where even —
+// cells of their side from their origin, a texel and a half a side from a
+// part of a texel off the box, as a display of 1.5 and a box past a
+// whole pixel give the app's (paper_background.dart): what solids over
+// each cell's texels lay.
+#[test]
+fn a_checker_lays_its_light_and_dark_cells_from_its_origin() {
+    let (light, dark) = (0xffff_ffffu32, 0xffcc_ccccu32);
+    for (cell, origin) in [(8.0, (8.0, 6.0)), (12.0, (7.25, 5.5))] {
+        let paint = Paint::Checker { light, dark, cell: q8(cell), origin: [q8(origin.0), q8(origin.1)] };
+        // Which cell a texel's centre falls in, along one side.
+        let cell_of = |texel: i32, from: f64| ((f64::from(texel) + 0.5 - from) / cell).floor() as i64;
+        let mut cells = Vec::new();
+        for y in BOX[1]..BOX[3] {
+            for x in BOX[0]..BOX[2] {
+                let odd = (cell_of(x, origin.0) + cell_of(y, origin.1)) & 1 == 1;
+                cells.push(Step::Solid { colour: if odd { dark } else { light }, rect: [x, y, x + 1, y + 1] });
+            }
+        }
+        let want = shown_plan(&cells);
+        assert!(want.chunks(4).any(|texel| texel == [0xcc, 0xcc, 0xcc, 0xff]), "the premise: dark cells");
+        for outline in every_way_round(BOX_SIDES) {
+            assert!(shown_plan(&[Step::Quad { paint, outline }]) == want, "cells of {cell} from {origin:?}");
+        }
+    }
+}
+
+// A buffer cut to a quadrilateral of an upright box of whole pixels keeps
+// what it holds inside the box as it was, and holds nothing past it: over
+// a ground, the ground and the box's colour over it there, as a solid over
+// the box lays — however its corners go.
+#[test]
+fn a_buffer_cut_to_an_upright_box_of_whole_pixels_keeps_its_inside_and_nothing_past_it() {
+    let ground = Step::Solid { colour: GROUND, rect: whole_target() };
+    let want = shown_plan(&[ground, Step::Solid { colour: HALF_SEEN, rect: BOX }]);
+    let alone = shown_plan(&[Step::Solid { colour: HALF_SEEN, rect: BOX }]);
+    let close = Step::Close { opacity: WHOLE, mode: NORMAL, matrix: None, chain: None };
+    let everywhere = Step::Solid { colour: HALF_SEEN, rect: whole_target() };
+    for outline in every_way_round(BOX_SIDES) {
+        let cut = [Step::Open, everywhere, Step::Within { outline }, close];
+        assert!(shown_plan(&cut) == alone, "{outline:?}");
+        assert!(shown_plan(&[&[ground][..], &cut[..]].concat()) == want, "over a ground, {outline:?}");
+    }
+}
+
+/// The outline through `corners` in pixels, on Q.8 — and each edge as a
+/// point on its line and its unit normal into the outline, whichever way
+/// round the corners go.
+fn outline_through(corners: [[f64; 2]; 4]) -> (Outline, Vec<([f64; 2], [f64; 2])>) {
+    let edge = |k: usize| (corners[k], corners[(k + 1) % 4]);
+    let inward = (0..4).map(edge).map(|([ax, ay], [bx, by])| ax * by - bx * ay).sum::<f64>().signum();
+    let edges = (0..4)
+        .map(edge)
+        .map(|([ax, ay], [bx, by])| {
+            let length = ((bx - ax) * (bx - ax) + (by - ay) * (by - ay)).sqrt() * inward;
+            ([ax, ay], [-(by - ay) / length, (bx - ax) / length])
+        })
+        .collect();
+    (Outline::new(corners.map(|corner| corner.map(q8))).expect("convex"), edges)
+}
+
+/// The box `BOX`'s size about the target's middle turned by `turn`
+/// radians ([`outline_through`]).
+fn turned_box(turn: f64) -> (Outline, Vec<([f64; 2], [f64; 2])>) {
+    let (middle, half) = ([32.0, 24.0], [16.0, 12.0]);
+    let (cos, sin) = (turn.cos(), turn.sin());
+    let at = |[x, y]: [f64; 2]| [middle[0] + x * cos - y * sin, middle[1] + x * sin + y * cos];
+    outline_through([[-half[0], -half[1]], [half[0], -half[1]], [half[0], half[1]], [-half[0], half[1]]].map(at))
+}
+
+/// A kite whose left corner is sharp — 11° — so its half-pixel fringe
+/// runs ≈5 px past that corner, past the corners' box by more than a
+/// pixel.
+const KITE: [[f64; 2]; 4] = [[10.0, 20.5], [50.0, 16.5], [60.0, 20.5], [50.0, 24.5]];
+
+// A turned quadrilateral covers the texels on its edges in part and those
+// well inside whole, and none well past it: what it covers sums to its
+// area, to within its texels' rounding. A buffer cut to it is left as
+// much of each texel as the quadrilateral covers.
+#[test]
+fn a_turned_quadrilateral_covers_its_edges_in_part_and_its_inside_whole() {
+    let white = 0xffff_ffffu32;
+    let close = Step::Close { opacity: WHOLE, mode: NORMAL, matrix: None, chain: None };
+    let everywhere = Step::Solid { colour: white, rect: whole_target() };
+    for turn in [0.3, 1.1, 2.6] {
+        let (outline, edges) = turned_box(turn);
+        let covered = shown_plan(&[Step::Quad { paint: Paint::Colour(white), outline }]);
+        let (mut part, mut sum) = (0, 0.0);
+        for (texel, bytes) in covered.chunks(4).enumerate() {
+            let (x, y) = ((texel % SCREEN.0 as usize) as f64 + 0.5, (texel / SCREEN.0 as usize) as f64 + 0.5);
+            let inside = edges.iter().map(|([ax, ay], [nx, ny])| nx * (x - ax) + ny * (y - ay)).fold(f64::MAX, f64::min);
+            let alpha = bytes[3];
+            if inside >= 0.6 {
+                assert_eq!(alpha, 255, "({x}, {y}) {inside} inside, turned {turn}");
+            } else if inside <= -0.6 {
+                assert_eq!(alpha, 0, "({x}, {y}) {inside} outside, turned {turn}");
+            }
+            part += usize::from(alpha != 0 && alpha != 255);
+            sum += f64::from(alpha) / 255.0;
+        }
+        assert!(part > 40, "edges covered in part: {part} texels, turned {turn}");
+        let area = 32.0 * 24.0;
+        assert!((sum - area).abs() < 2.0, "{sum} covered of an area of {area}, turned {turn}");
+        let cut = shown_plan(&[Step::Open, everywhere, Step::Within { outline }, close]);
+        assert!(cut == covered, "a cut to it, turned {turn}");
+    }
+}
+
+// A quadrilateral that is not convex, or has a corner past an outline's
+// reach, is refused as it is made, and a checker of no cell as it is laid
+// — each saying why. One of no area covers nothing, and two corners in one
+// place make a triangle.
+#[test]
+fn a_quadrilateral_is_convex_within_reach_and_a_checker_has_cells() {
+    let bent = [[0, 0], [q8(20.0), 0], [q8(5.0), q8(5.0)], [0, q8(20.0)]];
+    assert!(Outline::new(bent).is_none());
+    assert_eq!(crate::last_error(), format!("the quadrilateral {bent:?} is not convex"));
+    let far = Outline::REACH as i32 + 1;
+    assert!(Outline::new([[0, 0], [far, 0], [far, 10], [0, 10]]).is_none());
+    assert!(crate::last_error().contains("past 2^22 px"), "{}", crate::last_error());
+    assert!(Outline::new([[0, 0], [Outline::REACH as i32, 0], [0, 10], [0, 10]]).is_some(), "at its reach");
+    let outline = box_outline(BOX_SIDES, 0, true);
+    let Rig { engine, composite } = rig();
+    let texture = surface(SCREEN, wgpu::TextureFormat::Rgba8Unorm);
+    let paint = Paint::Checker { light: !0, dark: 0xff00_0000, cell: 0, origin: [0, 0] };
+    let steps = [Step::Quad { paint, outline }];
+    let plan = no_screen_s(&steps);
+    assert!(composite.show(engine, &plan, &texture, [0, 0, SCREEN.0, SCREEN.1], composite.widest()).is_none());
+    assert_eq!(crate::last_error(), "step 0 lays a checker of cells 0/256 px from [0, 0]");
+    let flat = Outline::new([[0, 0], [q8(30.0), q8(20.0)], [q8(60.0), q8(40.0)], [q8(15.0), q8(10.0)]]).expect("flat");
+    let shown = shown_plan(&[Step::Quad { paint: Paint::Colour(!0), outline: flat }]);
+    assert!(shown.iter().all(|&byte| byte == 0), "no area");
+    let corners = [[q8(8.0), q8(6.0)], [q8(40.0), q8(6.0)], [q8(40.0), q8(6.0)], [q8(8.0), q8(30.0)]];
+    let triangle = Outline::new(corners).expect("a triangle");
+    let shown = shown_plan(&[Step::Quad { paint: Paint::Colour(!0), outline: triangle }]);
+    let alpha = |x: u32, y: u32| shown[((y * SCREEN.0 + x) * 4 + 3) as usize];
+    assert_eq!((alpha(10, 8), alpha(38, 28)), (255, 0), "inside the triangle, and past its long edge");
+}
+
+// An outline's reach holds every pixel it may cover — each whose centre
+// lies less than half a pixel outside every edge's line, a turned box's
+// fringe past its corners' box too, and a sharp corner's, which runs
+// further — and reaches no further than a pixel or two past that. The
+// kernel lays what the reach holds: a sharp corner's fringe is shown.
+#[test]
+fn an_outline_s_reach_holds_every_pixel_it_may_cover() {
+    let turned = [0.0, 0.3, std::f64::consts::FRAC_PI_4, 1.1, 2.6].map(turned_box);
+    for (outline, edges) in turned.into_iter().chain([outline_through(KITE)]) {
+        let [left, top, right, bottom] = outline.reach();
+        let (mut low, mut high) = ([i32::MAX; 2], [i32::MIN; 2]);
+        for (x, y) in (-10..60).flat_map(|y| (-10..80).map(move |x| (x, y))) {
+            let centre = [f64::from(x) + 0.5, f64::from(y) + 0.5];
+            let inside = edges
+                .iter()
+                .map(|([ax, ay], [nx, ny])| nx * (centre[0] - ax) + ny * (centre[1] - ay))
+                .fold(f64::MAX, f64::min);
+            if inside > -0.5 {
+                assert!(left <= x && x < right && top <= y && y < bottom, "({x}, {y}) of {outline:?}");
+                (low, high) = ([low[0].min(x), low[1].min(y)], [high[0].max(x), high[1].max(y)]);
+            }
+        }
+        let past = [low[0] - left, low[1] - top, right - 1 - high[0], bottom - 1 - high[1]];
+        assert!(past.iter().all(|&by| by <= 2), "{past:?} past what {outline:?} covers");
+    }
+    let (kite, _) = outline_through(KITE);
+    let shown = shown_plan(&[Step::Quad { paint: Paint::Colour(!0), outline: kite }]);
+    let alpha = |x: u32| i32::from(shown[((20 * SCREEN.0 + x) * 4 + 3) as usize]);
+    // Pixel 6's centre lies 3.5 · 4 / √1616 px outside both long edges.
+    let fringe = ((0.5 - 14.0 / 1616f64.sqrt()) * 255.0).round() as i32;
+    assert!((alpha(6) - fringe).abs() <= 1, "{} of {fringe} 3.5 px past the sharp corner", alpha(6));
+}
+
+// A quadrilateral lays the tiles its outline may cover, and a cut to one
+// lays nothing of its own: a canvas keeps those and its row's one tile —
+// though the cut leaves nothing of it —, and is the canvas composited.
+#[test]
+fn a_quadrilateral_lays_the_tiles_it_may_cover_and_a_cut_lays_nothing_of_its_own() {
+    let (pages, set) = inked_where(noise(41), |column, row| (column, row) == (4, 2));
+    let quad = box_outline([130.5, 140.25, 300.75, 200.5], 0, true);
+    let close = Step::Close { opacity: WHOLE, mode: NORMAL, matrix: None, chain: None };
+    let steps = [
+        Step::Quad { paint: Paint::Colour(HALF_SEEN), outline: quad },
+        Step::Open,
+        row(0, ResampleMap::moved(0, 0), WHOLE),
+        Step::Within { outline: box_outline([0.0, 0.0, 100.0, 100.0], 0, true) },
+        close,
+    ];
+    let plan = plan(Tiles { pages: &pages, set: &set }, &steps);
+    let kept = kept_in(&Pictures::sized(15).expect("a pool"), &plan);
+    let held: Vec<(i32, i32)> = kept.named().placed_under(None).map(|(tile, _)| tile).collect();
+    assert_eq!(held, [(1, 1), (2, 1), (4, 2)]);
+    assert!(kept_over_the_page(&kept) == run_over_the_page(&plan));
+}
+
+// Screens whose pictures two pools keep are not shown as one — a tile of
+// one is no tile of the other's pages —, refused by name. And a show of no
+// screen is a show still: what its steps lay alone.
+#[test]
+fn screens_of_two_pools_are_not_shown_as_one_and_a_show_of_none_lays_its_steps() {
+    let (pages, sets) = two_rows(noise(41), noise(43));
+    let ours = composed(&laid(&pages, &sets[0]), 1.0);
+    let theirs = screen_of(kept_in(&Pictures::sized(15).expect("a pool"), &laid(&pages, &sets[1])));
+    let Rig { engine, composite } = rig();
+    let texture = surface(SCREEN, wgpu::TextureFormat::Rgba8Unorm);
+    let (whole, budget) = ([0, 0, SCREEN.0, SCREEN.1], composite.widest());
+    let steps = [ShowStep::Screen { screen: 0, camera: panned((0.0, 0.0)), opacity: WHOLE }];
+    assert!(show_screens(&[&ours, &theirs], &steps, engine, composite, &texture, whole, budget).is_none());
+    assert_eq!(crate::last_error(), "pictures kept in two pools are laid as one");
+    let solid = ShowStep::Solid { colour: HALF_SEEN, rect: BOX };
+    assert!(stacked(&[], &[solid]) == shown_plan(&[Step::Solid { colour: HALF_SEEN, rect: BOX }]));
 }

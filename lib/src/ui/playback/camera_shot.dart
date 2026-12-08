@@ -10,6 +10,13 @@ import '../../models/canvas_viewport.dart';
 import '../../models/pasteboard_bounds.dart'
     show PasteboardBounds, PasteboardReach;
 import '../../models/project_background.dart';
+import '../canvas/canvas_layer_stack_view.dart'
+    show
+        ScreenStackPart,
+        StackedGroup,
+        StackedOutline,
+        StackedScreen,
+        stackCornersOf;
 import '../canvas/display_resample.dart'
     show displayEdgeAntiAliased, rectOutwardOnGrid;
 import '../canvas/outline_clipper.dart';
@@ -22,7 +29,7 @@ import 'playback_frame_painter.dart';
 /// through — the panel's with that projection under it
 /// ([CanvasLook.frameViewThrough]) — and how the picture it shoots lands
 /// on the screen (`Camera.shotLanding`, F-652-Q1): the picture and every
-/// cut at its edge alike ([pictureOutlineOnScreen]).
+/// cut at its edge alike ([shotOutlines]).
 typedef CameraShotAt = ({
   CameraPose pose,
   CanvasSize frameSize,
@@ -33,9 +40,12 @@ typedef CameraShotAt = ({
 /// A run seen through the camera on the canvas
 /// (playback-plays-the-screen-material): [child] — the canvas drawn through
 /// the camera — in the camera's frame where the panel's [view] shows it, on
-/// the stage's apron, with everything past the frame letterboxed and
-/// nothing of the canvas past its own edge (the film shows no pasteboard:
-/// 「페이스트보드는 포함 안 시킴」).
+/// the stage's apron, with everything past the frame letterboxed. The
+/// picture is cut where the camera cuts it ([shotOutlines]), handed to
+/// what [builder] builds to cut on its own screen: nothing of the canvas
+/// past its own edge (the film shows no pasteboard: 「페이스트보드는 포함 안
+/// 시킴」), and nothing laid over the picture on that screen cut with it —
+/// an O.L's partner, the fade's wash.
 ///
 /// The frame, the letterbox and the apron are the composite view's, painted
 /// by its own painter ([PlaybackFramePainter], no paper and no picture of
@@ -58,7 +68,7 @@ class CameraShot extends StatelessWidget {
     required this.pasteboardColor,
     required this.pasteboardNone,
     required this.pasteboardReach,
-    required this.child,
+    required this.builder,
   });
 
   /// The panel's view — the camera's frame is laid in it.
@@ -83,7 +93,9 @@ class CameraShot extends StatelessWidget {
   /// camera sees the apron.
   final PasteboardReach pasteboardReach;
 
-  final Widget child;
+  /// The canvas drawn through the camera, its picture cut to the outlines
+  /// it is handed — none without a [shot].
+  final Widget Function(List<StackedOutline> cutTo) builder;
 
   @override
   Widget build(BuildContext context) {
@@ -114,35 +126,90 @@ class CameraShot extends StatelessWidget {
                   checkersAbsentPlanes: true,
                 ),
         ),
-        ShotClip(
-          outline: pictureOutlineOnScreen(view, shot, canvasSize, ratio),
-          child: child,
-        ),
+        builder(shotOutlines(view, shot, canvasSize)),
       ],
     );
   }
 }
 
-/// [child] cut to [outline] as a run is cut ([shotClipOnScreen]) — and cut
-/// nowhere without one: a cut seen through no camera shows what its canvas
-/// shows, past its edge too.
+/// Where a cut's picture seen through [shot] in the panel's [view] is cut,
+/// as a screen shown as a stack cuts what it lays ([StackedOutline]) and
+/// as [ShotClip] cuts it: the camera's frame and the canvas inside it, each
+/// out to the whole device pixels around it by its own edges
+/// ([shotClipOnScreen]) — an outline of four corners each, where their
+/// meeting may have eight. The film shows no pasteboard (「페이스트보드는
+/// 포함 안 시킴」). Nowhere without a shot: a cut played whole shows what
+/// the canvas shows standing still, past its edge too
+/// (conte-playback-hides-the-pasteboard, 유저 10-13 「둘 다 보인다(편집
+/// 캔버스처럼)」). ↩️The film cut there at the canvas's edge while a cut's
+/// run on the canvas did not — the same question, two answers.
+///
+/// ↩️The track stack's unit met the frame and the canvas first and cut
+/// their meeting (`pictureOutlineOnScreen`, till 2026-12-08): turned, the
+/// meeting went out a pixel's diagonal on the frame's edges too, and its
+/// picture lay past the camera's frame on the letterbox — 🔬80 pixels of a
+/// 12° camera, which the O.L's other cut laid on the live cut's screen
+/// does not (an_ols_other_cut_on_the_live_screen_is_the_track_stacks_unit).
+///
+/// The canvas lands as the shot's picture does ([CameraShotAt.landing]),
+/// the frame as the panel's view does ([cameraFrameOutline]).
+List<StackedOutline> shotOutlines(
+  CanvasViewport view,
+  CameraShotAt? shot,
+  CanvasSize canvasSize,
+) => [
+  if (shot != null) ...[
+    cameraFrameOutline(view, shot),
+    StackedOutline(
+      stackCornersOf(canvasSize.canvasRect),
+      viewport: shot.frameView,
+      landing: shot.landing,
+      cut: _shotCut,
+    ),
+  ],
+];
+
+/// A picture laid cut to [cutTo] on its screen (`FramePictureView.around`)
+/// — laid alone where it is cut nowhere.
+List<ScreenStackPart> Function(StackedScreen picture)? laidCutTo(
+  List<StackedOutline> cutTo,
+) => cutTo.isEmpty
+    ? null
+    : (picture) => [StackedGroup([picture], within: cutTo)];
+
+/// The camera's frame of [shot] where the panel's [view] lays it, cut as a
+/// shot is — what a run seen through the camera shows, its picture and
+/// everything over the picture alike. Fitted, as the panel's view is: the
+/// frame stands still on the panel while the camera moves.
+StackedOutline cameraFrameOutline(CanvasViewport view, CameraShotAt shot) =>
+    StackedOutline(
+      stackCornersOf(shot.frameSize.canvasRect),
+      viewport: view,
+      landing: PictureLanding.fitted,
+      cut: _shotCut,
+    );
+
+List<Offset> _shotCut(List<Offset> outline, double devicePixelRatio) =>
+    shotClipOnScreen(outline, devicePixelRatio).corners;
+
+/// [child] cut to every outline of [cutTo] as a screen shown as a stack
+/// cuts what it lays ([cutToOnScreen]) — and cut nowhere without one: a
+/// cut seen through no camera shows what its canvas shows, past its edge
+/// too.
 ///
 /// ⛔THERE EITHER WAY, for [CameraShot]'s reason: a clip that came and went
 /// with the camera would mount [child] again.
 class ShotClip extends StatelessWidget {
-  const ShotClip({super.key, required this.outline, required this.child});
+  const ShotClip({super.key, required this.cutTo, required this.child});
 
-  /// Where on the screen [child] is cut — null where nothing is.
-  final List<Offset>? outline;
+  /// Where [child] is cut ([shotOutlines]) — nowhere where none.
+  final List<StackedOutline> cutTo;
 
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final outline = this.outline;
-    final cut = outline == null
-        ? null
-        : shotClipOnScreen(outline, EffectiveDevicePixelRatio.of(context));
+    final cut = cutToOnScreen(cutTo, EffectiveDevicePixelRatio.of(context));
     return ClipPath(
       clipBehavior: cut?.behavior ?? Clip.none,
       clipper: cut == null ? null : OutlineClipper(cut.corners),
@@ -151,8 +218,45 @@ class ShotClip extends StatelessWidget {
   }
 }
 
+/// Where [cutTo] cuts on a screen of [devicePixelRatio] — null where it
+/// names no outline: each outline where its view lays it, landed as it
+/// says ([landedViewport]), cut as it names ([StackedOutline.cut]), and
+/// the outlines met. Hard-edged where their meeting runs level and plumb
+/// on whole device pixels, as [shotClipOnScreen] lays a square one;
+/// anti-aliased where it does not.
+({List<Offset> corners, Clip behavior})? cutToOnScreen(
+  List<StackedOutline> cutTo,
+  double devicePixelRatio,
+) {
+  List<Offset>? met;
+  for (final outline in cutTo) {
+    final (a, b, c, d) = outline.corners;
+    final toScreen = viewportTransformMatrix(
+      landedViewport(outline.viewport, devicePixelRatio, outline.landing),
+    );
+    final onScreen = [
+      for (final corner in [a, b, c, d])
+        MatrixUtils.transformPoint(toScreen, corner),
+    ];
+    final cut = outline.cut?.call(onScreen, devicePixelRatio) ?? onScreen;
+    met = met == null ? cut : convexIntersection(met, cut);
+  }
+  if (met == null) {
+    return null;
+  }
+  final square = _squareBounds(met);
+  final onTheGrid =
+      square != null &&
+      rectOutwardOnGrid(square, devicePixelRatio, noise: _onAPixelWithin) ==
+          square;
+  return (
+    corners: met,
+    behavior: onTheGrid ? Clip.hardEdge : Clip.antiAlias,
+  );
+}
+
 /// How a run on a screen of [devicePixelRatio] is cut to [outline]
-/// ([pictureOutlineOnScreen], [cameraFrameOnScreen]): out to the whole
+/// ([shotOutlines], [cameraFrameOutline]): out to the whole
 /// device pixels around it, so the cut falls on no pixel the picture
 /// covers in part — that pixel is the picture's, drawn by the law the
 /// canvas draws its own edge by ([displayEdgeAntiAliased]).
@@ -260,41 +364,6 @@ Rect? _squareBounds(List<Offset> outline) {
   return bounds;
 }
 
-/// Where a cut's picture is cut on a screen of [devicePixelRatio] — seen
-/// through a camera ([shot]), at its canvas's edge where the camera puts it
-/// inside the camera's frame: the film shows no pasteboard
-/// (「페이스트보드는 포함 안 시킴」). Seen through none, nowhere (null): a cut
-/// played whole shows what the canvas shows standing still, past its edge
-/// too (conte-playback-hides-the-pasteboard, 유저 10-13 「둘 다 보인다(편집
-/// 캔버스처럼)」). ↩️The film cut there at the canvas's edge while a cut's run
-/// on the canvas did not — the same question, two answers.
-List<Offset>? pictureOutlineOnScreen(
-  CanvasViewport view,
-  CameraShotAt? shot,
-  CanvasSize canvasSize,
-  double devicePixelRatio,
-) => shot == null
-    ? null
-    : convexIntersection(
-        cameraFrameOnScreen(view, shot.frameSize, devicePixelRatio),
-        outlineOnScreen(
-          canvasSize,
-          shot.frameView,
-          devicePixelRatio,
-          shot.landing,
-        ),
-      );
-
-/// The camera's frame where the panel's [view] lays it on a screen of
-/// [devicePixelRatio] — what a run seen through the camera shows, its
-/// picture and everything over the picture alike. Fitted, as the panel's
-/// view is: the frame stands still on the panel while the camera moves.
-List<Offset> cameraFrameOnScreen(
-  CanvasViewport view,
-  CanvasSize frameSize,
-  double devicePixelRatio,
-) => outlineOnScreen(frameSize, view, devicePixelRatio, PictureLanding.fitted);
-
 /// [size]'s canvas where [view] paints it ([outlineThrough]) — through the
 /// view a picture landed as [landing] is drawn through ([landedViewport]),
 /// so an outline cut by these lands on the edge the painter drew.
@@ -322,20 +391,6 @@ List<Offset> outlineOnScreen(
 /// canvas's own, and what is cut here is a canvas or a camera's frame.
 List<Offset> outlineThrough(CanvasSize size, Matrix4 toScreen) =>
     _cornersThrough(size.canvasRect, toScreen);
-
-/// [region] of the canvas where [view] paints it — a place on the canvas
-/// that is not the canvas's own rect: the pasteboard's — as
-/// [outlineOnScreen] is the canvas's, through the view a picture landed as
-/// [landing] is drawn through.
-List<Offset> regionOnScreen(
-  Rect region,
-  CanvasViewport view,
-  double devicePixelRatio,
-  PictureLanding landing,
-) => _cornersThrough(
-  region,
-  viewportTransformMatrix(landedViewport(view, devicePixelRatio, landing)),
-);
 
 List<Offset> _cornersThrough(Rect rect, Matrix4 toScreen) => [
   for (final corner in [

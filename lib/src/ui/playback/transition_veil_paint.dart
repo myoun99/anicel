@@ -23,10 +23,15 @@ void paintTransitionVeils(
   for (final veil in veils) {
     canvas.drawRect(
       rect,
-      Paint()
-        ..color = Color(
-          veil.color,
-        ).withValues(alpha: (veil.opacity * thinnedBy).clamp(0.0, 1.0)),
+      Paint()..color = transitionVeilColour(veil, thinnedBy: thinnedBy),
     );
   }
 }
+
+/// The colour [veil] is laid in over its unit, thinned by [thinnedBy]
+/// ([paintTransitionVeils]): what a screen shown as a stack lays it in
+/// too.
+Color transitionVeilColour(TransitionVeil veil, {double thinnedBy = 1}) =>
+    Color(
+      veil.color,
+    ).withValues(alpha: (veil.opacity * thinnedBy).clamp(0.0, 1.0));

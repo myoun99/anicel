@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/camera_instruction.dart';
@@ -22,6 +21,7 @@ import 'package:anicel/src/services/playback/playback_frame_mapping.dart';
 import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
 import 'package:anicel/src/ui/canvas/viewport_canvas_transform.dart'
     show renderSnappedViewport, viewportTransformMatrix;
+import 'package:anicel/src/ui/engine_screen_texture.dart';
 import 'package:anicel/src/ui/playback/canvas_track_stack_view.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
@@ -29,18 +29,16 @@ import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/settle_async.dart';
 
-/// 🚨A UNIT THINNED AS ONE IS ONE PICTURE ON ITS TEXTURE
-/// ([FramePictureView.planesUnder]): the cut an O.L brings in is its
-/// pasteboard and its picture thinned as one image, and the engine lays the
-/// two on the picture's texture — Flutter thins a texture, not the two on a
-/// layer the size of the panel.
+/// 🚨AN O.L IS ONE SCREEN: the cut an O.L brings in lies on the screen of
+/// the cut it dissolves out of, its pasteboard and its picture thinned as
+/// one by the engine — Flutter thins no layer the size of the panel, and
+/// no screen opens as the film steps into the O.L.
 ///
 /// 🗣️유저 2026-12-01 (card a-conte-scrub-over-a-cut-ol-reset-the-gpu-
 /// driver-on-the-main-pc): 「이 ol부분 자주 무겁거나 튕기는거같은데」.
 ///
-/// What it must never cost: the pasteboard under the picture is there at
-/// every frame — before the frame laid over it is up, the view paints it —,
-/// lies once, and ends where the pasteboard ends.
+/// What it must never cost: the pasteboard under the picture lies once,
+/// at the cut's share, and ends where the pasteboard ends.
 void main() {
   opensTheEnginesScreens();
   const small = CanvasSize(width: 8, height: 8);
@@ -144,37 +142,14 @@ void main() {
     ),
   );
 
-  Finder unitOf(String cut) =>
-      find.byKey(ValueKey<Object>(('track-stack-unit', CutId(cut))));
-
-  /// The painter the unit of [cut] lays its planes with, beside its
-  /// picture — null where it lays none there.
-  CustomPainter? planesBeside(WidgetTester tester, String cut) => tester
-      .widgetList<CustomPaint>(
-        find.descendant(of: unitOf(cut), matching: find.byType(CustomPaint)),
-      )
-      .first
-      .painter;
-
-  FramePictureView pictureOf(WidgetTester tester, String cut) => tester.widget(
-    find.descendant(of: unitOf(cut), matching: find.byType(FramePictureView)),
-  );
-
-  /// Whether the box of [cut]'s picture paints anything of its own under
-  /// its frame: a picture in its own layer beside the frame's — the frame's
-  /// lies under the layers that cut it.
-  bool paintsUnderItsFrame(WidgetTester tester, String cut) {
-    final box = tester.renderObject(
-      find.descendant(of: unitOf(cut), matching: find.byType(FramePictureView)),
-    );
-    var child = box.debugLayer!.firstChild;
-    while (child != null) {
-      if (child is PictureLayer) {
-        return true;
-      }
-      child = child.nextSibling;
-    }
-    return false;
+  /// The painter the film lays its screen's planes with, under it.
+  CustomPainter? planesUnderTheScreen(WidgetTester tester) {
+    final [_, under, _] = tester
+        .widget<Stack>(
+          find.byKey(const ValueKey<String>('canvas-track-stack-frames')),
+        )
+        .children;
+    return (under as CustomPaint).painter;
   }
 
   /// The screen's pixel the canvas's point ([x], [y]) is shown on.
@@ -250,97 +225,82 @@ void main() {
     );
   }
 
-  testWidgets('🚨the cut an O.L brings in shows its pasteboard under its '
-      'picture at every frame — painted by its view till a frame laid over '
-      'it is up, and in that frame from there on: no picture beside the '
-      'texture, cut where the pasteboard ends', (tester) async {
+  testWidgets('🚨the film steps into an O.L and through it on the screen it '
+      'stood on — no screen opened, no layer laid — and the cut the O.L '
+      'brings in lies on it with its pasteboard under its picture at its '
+      'share, once, cut where the pasteboard ends', (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
+    final opened = <(int, int)>[];
+    final open = debugOpenEngineScreen;
+    debugOpenEngineScreen = (engine, width, height) {
+      opened.add((width, height));
+      return open(engine, width, height);
+    };
+    addTearDown(() => debugOpenEngineScreen = open);
     final pictures = stageAlone();
     await itsToolsOpen(tester, pictures.pictures.store);
-    final frame = ValueNotifier<int?>(3);
+    final frame = ValueNotifier<int?>(1);
     addTearDown(frame.dispose);
     await tester.pumpWidget(theFilm(pictures, frame));
+    await lendBothClocks(tester, rounds: 3);
+    expect(opened, isNotEmpty, reason: '⛔premise: the film\'s screen');
+    opened.clear();
 
     expect(
       wallOfTheWide.right,
       greaterThan(wallOfTheSmall.right),
       reason: '⛔premise: the wide cut\'s pasteboard reaches past the small',
     );
+    frame.value = 3;
+    await tester.pump();
+    await lendBothClocks(tester, rounds: 3);
+    await expectTheStage(tester, when: 'into the O.L');
     expect(
-      paintsUnderItsFrame(tester, 'cut-b'),
-      isTrue,
-      reason: '⛔premise: no frame of the cut coming in is up — its view '
-          'paints its planes',
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('canvas-track-stack-frames')),
+        matching: find.byType(Opacity),
+      ),
+      findsNothing,
+      reason: 'the engine thins the cut coming in, on the screen: Flutter '
+          'lays no layer for it',
     );
-    await expectTheStage(tester, when: 'before its frame is up');
 
+    frame.value = 4;
+    await tester.pump();
+    await lendBothClocks(tester, rounds: 3);
+    await expectTheStage(tester, when: 'further in', share: 2 / 3);
+    frame.value = 5;
+    await tester.pump();
+    await lendBothClocks(tester, rounds: 3);
     expect(
-      await settleAsync(tester, () => !paintsUnderItsFrame(tester, 'cut-b')),
-      isTrue,
-      reason: 'LIVENESS: a frame laid over the pasteboard comes up, and the '
-          'view paints nothing under it — the unit\'s fade thins a texture',
+      opened,
+      isEmpty,
+      reason: 'into the O.L and through it, the screen the film stood on',
     );
-    await expectTheStage(tester, when: 'its frame up');
 
-    // Past the O.L the cut is whole: its planes its unit's again, and its
-    // picture laid over none — the frame up, laid over the pasteboard,
-    // stands meanwhile, cut where it ends.
+    // Past the O.L the cut is the screen's own: its planes the painter's
+    // the editing canvas lays its own with, cut where its pasteboard ends.
     frame.value = 7;
     await tester.pump();
-    expect(planesBeside(tester, 'cut-b'), isA<StagePlanesPainter>());
+    await lendBothClocks(tester, rounds: 3);
+    expect(planesUnderTheScreen(tester), isA<StagePlanesPainter>());
     final whole = await shotOf(tester, screen);
     expect(
       pixel(whole, onScreen(wallOfTheWide.right + 3, 4)),
       backdrop,
-      reason: 'the frame laid over its ground, shown by a unit whole: cut at '
-          'the pasteboard\'s end still',
+      reason: 'past its pasteboard the floor, whole',
     );
     expectNear(
       pixel(whole, onScreen(wallOfTheWide.right - 3, 4)),
       pasteboard,
       reason: 'the pasteboard whole',
     );
-    // Its own frame, laid over none, comes up on the textures that held
-    // the pasteboard: drawn again whole, none of the ground left on them.
-    await lendBothClocks(tester, rounds: 3);
-    final over = await shotOf(tester, screen);
-    expect(
-      pixel(over, onScreen(wallOfTheWide.right + 3, 4)),
-      backdrop,
-      reason: 'whole, its frames are laid over none: a texture that held '
-          'one over the pasteboard is drawn again, every texel '
-          '(EngineStackScreen.show)',
-    );
-    expectNear(
-      pixel(over, onScreen(wallOfTheWide.right - 3, 4)),
-      pasteboard,
-      reason: 'the pasteboard whole, its unit\'s',
-    );
-
-    // Back into the O.L, the same box: its unit lays no planes beside it
-    // from this build on, and the frame up was laid over none.
-    frame.value = 4;
-    await tester.pump();
-    expect(planesBeside(tester, 'cut-b'), isNull, reason: '⛔premise');
-    await expectTheStage(
-      tester,
-      when: 'come back into the O.L, the frame up laid over none',
-      share: 2 / 3,
-    );
-    expect(
-      await settleAsync(tester, () => !paintsUnderItsFrame(tester, 'cut-b')),
-      isTrue,
-      reason: 'LIVENESS: a frame laid over the pasteboard comes up again',
-    );
-    await expectTheStage(tester, when: 'its frame up again', share: 2 / 3);
     await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('a pasteboard of another colour is laid again under the '
-      'picture: the frame up, laid over the colour it was, stands no more', (
-    tester,
-  ) async {
+      'picture of the cut an O.L brings in', (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
     final pictures = stageAlone();
@@ -348,81 +308,18 @@ void main() {
     final frame = ValueNotifier<int?>(3);
     addTearDown(frame.dispose);
     await tester.pumpWidget(theFilm(pictures, frame));
-    expect(
-      await settleAsync(tester, () => !paintsUnderItsFrame(tester, 'cut-b')),
-      isTrue,
-      reason: '⛔premise: a frame laid over the pasteboard is up',
-    );
+    await lendBothClocks(tester, rounds: 3);
     await expectTheStage(tester, when: '⛔premise');
 
     await tester.pumpWidget(
       theFilm(pictures, frame, pasteboardArgb: 0xFF654321),
     );
     await lendBothClocks(tester, rounds: 3);
-
-    expect(paintsUnderItsFrame(tester, 'cut-b'), isFalse);
     await expectTheStage(
       tester,
       when: 'the pasteboard another colour',
       colour: const [0x65, 0x43, 0x21, 0xFF],
     );
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('a unit hands its planes to its picture where it is thinned '
-      'as one and they are a colour that hides what is under it — whole, '
-      'absent or see-through, they stay its painter\'s', (tester) async {
-    final pictures = stageAlone();
-    final frame = ValueNotifier<int?>(3);
-    addTearDown(frame.dispose);
-    await tester.pumpWidget(theFilm(pictures, frame));
-    expect(
-      planesBeside(tester, 'cut-a'),
-      isA<StagePlanesPainter>(),
-      reason: 'the cut going out lies whole: as it was',
-    );
-    expect(pictureOf(tester, 'cut-a').planesUnder, isNull);
-    expect(planesBeside(tester, 'cut-b'), isNull);
-    final under = pictureOf(tester, 'cut-b').planesUnder;
-    expect(
-      (under?.pasteboard, under?.canvasSize),
-      ((color: const Color(pasteboardArgb), none: false), wide),
-      reason: 'the cut coming in, at a third: its pasteboard, its picture\'s',
-    );
-
-    await tester.pumpWidget(theFilm(pictures, frame, pasteboardNone: true));
-    expect(
-      planesBeside(tester, 'cut-b'),
-      isA<StagePlanesPainter>(),
-      reason: 'an absent pasteboard is a checkerboard: no colour to lay',
-    );
-    expect(pictureOf(tester, 'cut-b').planesUnder, isNull);
-
-    await tester.pumpWidget(
-      theFilm(
-        pictures,
-        frame,
-        background: const ProjectBackground.color(0xFFFFFFFF, none: true),
-      ),
-    );
-    expect(
-      planesBeside(tester, 'cut-b'),
-      isA<StagePlanesPainter>(),
-      reason: 'an absent paper is a checkerboard among the planes: they are '
-          'not the colour of the pasteboard alone',
-    );
-    expect(pictureOf(tester, 'cut-b').planesUnder, isNull);
-
-    await tester.pumpWidget(
-      theFilm(pictures, frame, pasteboardArgb: 0x80123456),
-    );
-    expect(
-      planesBeside(tester, 'cut-b'),
-      isA<StagePlanesPainter>(),
-      reason: 'a see-through pasteboard in a picture would lie twice where '
-          'the editing canvas takes that picture over',
-    );
-    expect(pictureOf(tester, 'cut-b').planesUnder, isNull);
     await tester.pumpWidget(const SizedBox());
   });
 }

@@ -14,8 +14,8 @@ use crate::fail;
 use crate::kernels::blend::mode::NORMAL;
 use crate::kernels::shared::{ResampleMap, ResampleMode};
 
-use super::kept::{Kept, plan};
-use super::{Budget, Composite, Plan, Step, meets};
+use super::kept::{self, Kept};
+use super::{Budget, Composite, Outline, Paint, Plan, Step, WHOLE, meets};
 
 /// The camera the screen is shown through: `inverse`, screen pixel to
 /// canvas pixel (pixel (x, y) spanning x..x+1) — `[a, b, c, d, e, f]`,
@@ -26,8 +26,8 @@ use super::{Budget, Composite, Plan, Step, meets};
 /// (M11, 관제 11-08 16:27).
 ///
 /// ↩️It carried the display's scale too till 2026-11-19, read for nothing
-/// but which halving stage to show ([`Screen::show`]).
-#[derive(Clone, Copy)]
+/// but which halving stage to show ([`show_screens`]).
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Camera {
     pub(crate) inverse: [f64; 6],
     pub(crate) mode: ResampleMode,
@@ -39,19 +39,128 @@ pub(crate) fn affine([a, b, c, d, e, f]: [f64; 6]) -> [f64; 9] {
     [a, b, c, d, e, f, 0.0, 0.0, 1.0]
 }
 
-/// Tiles laid whole in normal over nothing through `map`: the screen's one
-/// row.
-pub(crate) fn row(map: ResampleMap) -> Step {
+/// Tile set `set` laid whole in normal at `opacity` through `map`: a
+/// screen's row.
+pub(crate) fn row(set: usize, map: ResampleMap, opacity: u32) -> Step {
     Step::Row {
-        set: 0,
+        set,
         keys: None,
         chain: None,
         map,
         matrix: None,
-        opacity: 65535,
+        opacity,
         mode: NORMAL,
         masked: false,
     }
+}
+
+/// One step of a show of screens onto one target ([`show_screens`]),
+/// bottom to top — on the target's own texels, the plan's pixels there.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ShowStep {
+    /// Screen `screen`'s canvas through `camera`, laid in normal at
+    /// `opacity` (65535 whole).
+    Screen { screen: usize, camera: Camera, opacity: u32 },
+    /// Opens a transparent buffer over the one on top.
+    Open,
+    /// Closes the buffer on top onto the one under it, in normal at
+    /// `opacity` — a cut's picture at its strength in an O.L.
+    Close { opacity: u32 },
+    /// [`Step::Solid`]: a colour over the texels `rect`.
+    Solid { colour: u32, rect: [i32; 4] },
+    /// [`Step::Quad`]: a colour or a checker over an outline.
+    Quad { paint: Paint, outline: Outline },
+    /// [`Step::Within`]: the buffer on top cut to an outline.
+    Within { outline: Outline },
+}
+
+impl ShowStep {
+    /// The plan's step it is, of `screens` — a screen's row through its
+    /// camera on that screen's floor. None where it names no screen of
+    /// them or the camera lands nothing, saying so.
+    fn step(self, screens: &[&Screen]) -> Option<Step> {
+        Some(match self {
+            ShowStep::Screen { screen, camera, opacity } => {
+                let Some(shown) = screens.get(screen) else {
+                    return fail(format!("a show lays screen {screen} of {}", screens.len()));
+                };
+                let mode = camera.mode;
+                let Some(map) = ResampleMap::new(affine(camera.inverse), shown.floor, mode, 1, 1) else {
+                    return fail("the camera lands nothing on the screen");
+                };
+                row(screen, map, opacity)
+            }
+            ShowStep::Open => Step::Open,
+            ShowStep::Close { opacity } => Step::Close { opacity, mode: NORMAL, matrix: None, chain: None },
+            ShowStep::Solid { colour, rect } => Step::Solid { colour, rect },
+            ShowStep::Quad { paint, outline } => Step::Quad { paint, outline },
+            ShowStep::Within { outline } => Step::Within { outline },
+        })
+    }
+}
+
+/// The kept canvases of `screens` shown onto the pixels `rect` of `target`
+/// — [left, top, right, bottom) — by `steps`, bottom to top, as one plan:
+/// each screen's row through its own camera, buffers, solids,
+/// quadrilaterals and cuts to them, mixed in the composite's one law; the
+/// rest of `target` left as it was. Submits the work and waits for none of
+/// it ([`Composite::show`]); returns how many passes it took.
+///
+/// 🗣️유저 (card a-cut-change-remounts-every-timeline-row-Q2): 「한 화면에 섞어
+/// 그린다(근본)」 — EACH CUT KEEPS ITS ONE PICTURE (F-610 「같은 타일은 한
+/// 벌만」), AND THE TWO OF AN O.L ARE MIXED AS THEY ARE SHOWN, as an export
+/// shows each cut's picture and mixes them (export/lay.wgsl). ↩️Each cut
+/// was shown on a texture of its own, a panel's size, and Flutter laid the
+/// two: 🔬198 MB at 4608 × 3584, opened as the playhead came into the O.L
+/// and freed as it left — the step the Surface measured heavy. ↩️Then one
+/// screen was shown over a ground (`show_over`, 2026-12-01: a cut thinned
+/// as one with its pasteboard, 🗣️유저 「이 ol부분 자주 무겁거나
+/// 튕기는거같은데」 — 🔬Flutter thinning the two on a layer the panel's size
+/// took the raster thread's p95 to 21.5–23.9 ms a frame inside an O.L
+/// against 4.0 outside); the ground is a step of the show now, as every
+/// part a cut lays is.
+///
+/// THE ONE COMPOSITE AT EVERY SCALE (F-610-Q4, 🗣️유저 2026-11-19:
+/// 「애초에 12.5%밑에서는 정확도는 의미없어. 안정확해도되 … 6.25밑에서
+/// 두번째소재 만들고 들고있는게 별로잖아」). One read reaches no
+/// further than Blend's ceiling, 16 px a side (`shared::resample`'s
+/// `CEILING`), so under 1/16 a pixel's tent is cut short of what it
+/// spans and the screen aliases there: a line a pixel wide shows
+/// fainter or not at all by where it lies between two screen pixels'
+/// centres. That is the price decided on, not a fault to mend with a
+/// second picture.
+///
+/// ↩️Under 1/16 it read the composite halved, stage after stage, kept
+/// beside it — ⅓ of its tiles at most — from 2026-11-07
+/// (connection-round-checklist 11-07 02:04 (a), 캔버스 베이스 패널's ①
+/// ②; halvings.rs, gone with this): each stage Blend at a half of the
+/// one above, the screen reading the finest whose scale was back at
+/// 1/16 or over, so a tent stayed whole at any scale — a line at 1/40
+/// held its alpha wherever it lay. 🔬What ruled out the third way, a
+/// ceiling at what each pixel spans (backup `work/gpu-shrink-ceiling`):
+/// each output pixel walks its (2/s)² taps, and a pasteboard of nine S5
+/// canvases took 118 ms at 1/160 and 456 ms at 1/320 on an RTX 4080
+/// (11-07 01:52).
+///
+/// The screens' pictures are laid from the one pool's pages, taken once for
+/// all of them ([`kept::laid`]): screen k's tiles are set k of the plan.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn show_screens(
+    screens: &[&Screen],
+    steps: &[ShowStep],
+    engine: &Engine,
+    composite: &Composite,
+    target: &wgpu::Texture,
+    rect: [u32; 4],
+    budget: Budget,
+) -> Option<usize> {
+    let Some(canvases) = screens.iter().map(|screen| screen.canvas.as_ref()).collect::<Option<Vec<&Kept>>>()
+    else {
+        return fail("a screen is shown before anything is composed on it");
+    };
+    let steps = steps.iter().map(|step| step.step(screens)).collect::<Option<Vec<Step>>>()?;
+    let laid = kept::laid(&canvases)?;
+    composite.show(engine, &laid.plan(&steps), target, rect, budget)
 }
 
 /// A canvas's screen: its composite over the pixels it covers once one is
@@ -151,32 +260,10 @@ impl Screen {
         }
     }
 
-    /// The kept canvas through `camera` onto the pixels `rect` of `target`
-    /// — [left, top, right, bottom) —, the rest of it left as it was;
-    /// submits the work and waits for none of it ([`Composite::show`]), and
-    /// returns how many passes it took.
-    ///
-    /// THE ONE COMPOSITE AT EVERY SCALE (F-610-Q4, 🗣️유저 2026-11-19:
-    /// 「애초에 12.5%밑에서는 정확도는 의미없어. 안정확해도되 … 6.25밑에서
-    /// 두번째소재 만들고 들고있는게 별로잖아」). One read reaches no
-    /// further than Blend's ceiling, 16 px a side (`shared::resample`'s
-    /// `CEILING`), so under 1/16 a pixel's tent is cut short of what it
-    /// spans and the screen aliases there: a line a pixel wide shows
-    /// fainter or not at all by where it lies between two screen pixels'
-    /// centres. That is the price decided on, not a fault to mend with a
-    /// second picture.
-    ///
-    /// ↩️Under 1/16 it read the composite halved, stage after stage, kept
-    /// beside it — ⅓ of its tiles at most — from 2026-11-07
-    /// (connection-round-checklist 11-07 02:04 (a), 캔버스 베이스 패널's ①
-    /// ②; halvings.rs, gone with this): each stage Blend at a half of the
-    /// one above, the screen reading the finest whose scale was back at
-    /// 1/16 or over, so a tent stayed whole at any scale — a line at 1/40
-    /// held its alpha wherever it lay. 🔬What ruled out the third way, a
-    /// ceiling at what each pixel spans (backup `work/gpu-shrink-ceiling`):
-    /// each output pixel walks its (2/s)² taps, and a pasteboard of nine S5
-    /// canvases took 118 ms at 1/160 and 456 ms at 1/320 on an RTX 4080
-    /// (11-07 01:52).
+    /// The kept canvas alone through `camera` onto the pixels `rect` of
+    /// `target` — [`show_screens`] of its one row, whole —: the tests' show
+    /// of one screen.
+    #[cfg(test)]
     pub(crate) fn show(
         &self,
         engine: &Engine,
@@ -186,65 +273,7 @@ impl Screen {
         rect: [u32; 4],
         budget: Budget,
     ) -> Option<usize> {
-        self.show_over(0, engine, composite, camera, target, rect, budget)
+        let row = ShowStep::Screen { screen: 0, camera, opacity: WHOLE };
+        show_screens(&[self], &[row], engine, composite, target, rect, budget)
     }
-
-    /// [`Screen::show`] over a ground: the kept canvas laid over `ground`
-    /// — a colour as a solid row's is ([`Step::Solid`]: straight RGBA8, its
-    /// alpha its strength) — across `rect`, so the surface holds the two
-    /// as one picture. A colour of no alpha is [`Screen::show`]'s plan and
-    /// bytes: nothing is laid under.
-    ///
-    /// THE GROUND IS A ROW UNDER THE SCREEN'S ONE, LAID BY THE LAW EVERY
-    /// ROW IS LAID BY — the plan's own solid step, no pass's word and no
-    /// arithmetic beside blend_laid's (an export lays a cut's ground and
-    /// its picture so: export/lay.wgsl, 「the composite's law, not a second
-    /// one」). The canvas was composited before it: no blend of its rows
-    /// reads the ground, as none reads what Flutter lays under a texture.
-    ///
-    /// 🗣️유저 2026-12-01 (card a-conte-scrub-over-a-cut-ol-reset-the-gpu-
-    /// driver-on-the-main-pc): 「이 ol부분 자주 무겁거나 튕기는거같은데」.
-    /// A cut thinned as one — each of an O.L's two — is its pasteboard and
-    /// its picture thinned as ONE image. ↩️Flutter made that image at every
-    /// frame of the O.L: the pasteboard's fill and this surface on a layer
-    /// the size of the panel, thinned after (🔬검증/서피스 12-01, a cut's
-    /// view, no screen opened or freed meanwhile: the raster thread's p95
-    /// 21.5–23.9 ms a frame inside an O.L against 4.0 outside). Laid here
-    /// the surface is that image, and what thins it thins a texture.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn show_over(
-        &self,
-        ground: u32,
-        engine: &Engine,
-        composite: &Composite,
-        camera: Camera,
-        target: &wgpu::Texture,
-        rect: [u32; 4],
-        budget: Budget,
-    ) -> Option<usize> {
-        let Some(canvas) = &self.canvas else {
-            return fail("a screen is shown before anything is composed on it");
-        };
-        let Some(map) = ResampleMap::new(affine(camera.inverse), self.floor, camera.mode, 1, 1) else {
-            return fail("the camera lands nothing on the screen");
-        };
-        let Some(laid) = canvas.laid() else {
-            return fail("a screen's canvas is kept in no pool");
-        };
-        let (rows, from) = rows_over(ground, rect, map);
-        composite.show(engine, &plan(laid.as_tiles(), &rows[from..]), target, rect, budget)
-    }
-}
-
-/// The rows a screen shown over `ground` across `rect` lays, the lowest
-/// first, and which of them is the first laid: the ground, a solid row,
-/// and over it the screen's one posed by `map` — the screen's one alone
-/// where the ground has no alpha. ⚠️A ground of no alpha laid would change
-/// no texel and no test of bytes: what it costs is a row blended at every
-/// texel of every frame a screen shows, so the rows are counted where they
-/// are made (🔬2026-12-01: the ground laid whatever its alpha, every pin
-/// of bytes stood).
-pub(crate) fn rows_over(ground: u32, rect: [u32; 4], map: ResampleMap) -> ([Step; 2], usize) {
-    let rows = [Step::Solid { colour: ground, rect: rect.map(|edge| edge as i32) }, row(map)];
-    (rows, usize::from(ground >> 24 == 0))
 }

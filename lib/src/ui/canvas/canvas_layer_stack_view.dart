@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:gpu_engine/gpu_engine.dart'
     show
         GpuComposite,
+        GpuCorners,
         GpuEngine,
         GpuFloodPicture,
         GpuMask,
@@ -9,7 +10,14 @@ import 'package:gpu_engine/gpu_engine.dart'
         GpuPool,
         GpuSampling,
         GpuScreen,
+        GpuShowClose,
+        GpuShowOpen,
+        GpuShowQuad,
+        GpuShowScreen,
+        GpuShowStep,
+        GpuShowWithin,
         GpuSurface,
+        gpuColourOf,
         gpuTileBytes,
         gpuTileSide;
 

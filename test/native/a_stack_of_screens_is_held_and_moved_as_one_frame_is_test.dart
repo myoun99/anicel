@@ -1,0 +1,384 @@
+import 'dart:async';
+import 'dart:typed_data';
+import 'dart:ui' show Offset, Rect;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart';
+
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
+import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/canvas_viewport.dart';
+import 'package:anicel/src/models/composite_tree.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/pasteboard_bounds.dart';
+import 'package:anicel/src/models/project_background.dart';
+import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
+import 'package:anicel/src/ui/debug/screen_asked.dart';
+import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
+
+import '../helpers/a_shown_surface.dart';
+import '../helpers/engine_screen_pins.dart';
+
+/// 🚨A STACK OF SCREENS IS HELD, MOVED AND DRAWN WHERE IT DIFFERS AS ONE
+/// FRAME IS ([EngineStackScreen.showStack]). 🗣️유저 (card
+/// a-cut-change-remounts-every-timeline-row-Q2): 「한 화면에 섞어
+/// 그린다(근본)」 — the two cuts of an O.L are mixed on one target. Shown
+/// again on the target that holds it, a stack draws what any of its
+/// screens made again alone, and moves with a pan, quadrilaterals and all
+/// — the target showing, byte for byte, what one drawn whole shows. A
+/// stroke on a frame an O.L shows draws its dabs, not the screen.
+void main() {
+  // The letters read their faces from the bundle.
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const canvas = CanvasSize(width: 256, height: 128);
+  const side = 128;
+  final engine = EngineScreenPins(
+    'a stack of screens is held and moved as one frame is',
+  );
+  setUp(ScreenAsked.debugForget);
+  tearDown(ScreenAsked.debugForget);
+
+  /// A cel of [seed]'s pixels over the page's two tiles — alphas of every
+  /// kind — with [marked] green.
+  BitmapSurface cel(int seed, {(int, int, int, int)? marked}) {
+    BitmapTile tile(int column) {
+      final pixels = Uint8List(side * side * 4);
+      for (var y = 0; y < side; y++) {
+        for (var x = 0; x < side; x++) {
+          final worldX = x + column * side;
+          final n = worldX * 7 + y * 13 + seed * 101;
+          final alpha = switch (((worldX + seed * 9) ~/ 16 + y ~/ 32) % 4) {
+            0 => 0,
+            1 => 255,
+            2 => 96 + (n & 63),
+            _ => 200 + (n & 31),
+          };
+          final green = switch (marked) {
+            (final l, final t, final r, final b) =>
+              worldX >= l && worldX < r && y >= t && y < b,
+            null => false,
+          };
+          pixels.setAll((y * side + x) * 4, switch ((alpha, green)) {
+            (0, _) => const [0, 0, 0, 0],
+            (_, true) => [0, 255, 0, alpha],
+            _ => [
+              (n * 37) & 255,
+              (n * 23 + 91) & 255,
+              (n * 11) & 255,
+              alpha,
+            ],
+          });
+        }
+      }
+      return BitmapTile(size: side, pixels: pixels);
+    }
+
+    return BitmapSurface(
+      canvasSize: canvas,
+      tileSize: side,
+      tiles: {
+        for (final column in [0, 1])
+          TileCoord(x: column, y: 0): tile(column),
+      },
+    );
+  }
+
+  /// A frame of one row, [surface], over [paper].
+  StackedFrame frameOf(BitmapSurface surface, String cut, int paper) =>
+      stackedFrameOf(
+        [
+          CompositeLeaf(
+            CanvasLayerImageRequest(
+              frameKey: BrushFrameKey(
+                projectId: const ProjectId('p'),
+                trackId: const TrackId('t'),
+                cutId: CutId(cut),
+                layerId: const LayerId('l'),
+                frameId: const FrameId('f'),
+              ),
+              opacity: 1,
+            ),
+          ),
+        ],
+        page: (
+          canvasSize: canvas,
+          pasteboardReach: PasteboardReach.whole,
+          paintPaper: true,
+          paperBackground: ProjectBackground.color(paper),
+        ),
+        surfaceOf: (_) => surface,
+      );
+
+  /// A screen of the engine's with [frame] laid on it, freed at the
+  /// test's end.
+  EngineStackScreen screenOf(StackedFrame frame) {
+    final screen = EngineStackScreen(engine.composite, engine.letters);
+    addTearDown(screen.free);
+    unawaited(screen.compose(frame));
+    return screen;
+  }
+
+  const size = (220, 150);
+
+  /// How every part lands: on the pixel grid, as the canvas seen through
+  /// no camera does — a pan by whole device pixels moves it by whole
+  /// texels.
+  const fitted = PictureLanding.fitted;
+
+  /// The live cut's camera, panned by [pan] logical pixels.
+  CanvasViewport live([Offset pan = Offset.zero]) =>
+      CanvasViewport(panX: 20 + pan.dx, panY: 10 + pan.dy);
+
+  /// The other cut's — its camera turned and shrunk on the screen, as an
+  /// O.L partner's shot is —, panned with the live one.
+  CanvasViewport partner([Offset pan = Offset.zero]) => CanvasViewport(
+    zoom: 0.75,
+    panX: 34 + pan.dx,
+    panY: 6 + pan.dy,
+    rotationDegrees: 9,
+  );
+
+  /// An O.L's stack: [a] whole, then [b] with a wash over it at [opacity],
+  /// cut to its box — every corner a part of a texel off the grid.
+  List<ScreenStackPart> stackOf(
+    EngineStackScreen a,
+    EngineStackScreen b, {
+    Offset pan = Offset.zero,
+    int opacity = 30000,
+    StackPaint wash = const StackColour(0x80FF8000),
+  }) => [
+    StackedScreen(a, viewport: live(pan), landing: fitted),
+    StackedQuad(
+      const (
+        Offset(12.3, 8.6),
+        Offset(150.7, 14.2),
+        Offset(140.1, 90.4),
+        Offset(20.5, 80.9),
+      ),
+      wash,
+      viewport: live(pan),
+      landing: fitted,
+    ),
+    StackedGroup(
+      [StackedScreen(b, viewport: partner(pan), landing: fitted)],
+      opacity: opacity,
+      within: [
+        StackedOutline(
+          const (
+            Offset(5.5, 5.25),
+            Offset(240.75, 5.25),
+            Offset(240.75, 120.5),
+            Offset(5.5, 120.5),
+          ),
+          viewport: partner(pan),
+          landing: fitted,
+        ),
+      ],
+    ),
+  ];
+
+  /// Shows [parts] on [target]: what it asked of the engine — null where
+  /// it drew nothing ([ScreenAsked]).
+  ScreenAsk? askedOn(GpuSurface target, List<ScreenStackPart> parts) {
+    ScreenAsked.debugForget();
+    EngineStackScreen.showStack(parts, target, size, devicePixelRatio: 1);
+    return ScreenAsked.last;
+  }
+
+  /// What [parts] show on a target drawn whole.
+  int whole(List<ScreenStackPart> parts) {
+    final (width, height) = size;
+    final target = shownSurfaceOf(width, height);
+    addTearDown(target.free);
+    EngineStackScreen.showStack(parts, target, size, devicePixelRatio: 1);
+    return target.fingerprint();
+  }
+
+  GpuSurface aTarget() {
+    final (width, height) = size;
+    final target = shownSurfaceOf(width, height);
+    addTearDown(target.free);
+    return target;
+  }
+
+  final allOfIt = size.$1 * size.$2;
+
+  test('a stack shown again after the other cut was drawn on draws where '
+      'it changed alone, and shows what a stack drawn whole shows', () {
+    final a = screenOf(frameOf(cel(1), 'a', 0xFF30A060));
+    final b = screenOf(frameOf(cel(2), 'b', 0xFFF0E0D0));
+    final target = aTarget();
+    askedOn(target, stackOf(a, b));
+    // The second screen's — a stroke on the partner's frame — alone.
+    const stroke = (40, 30, 70, 52);
+    unawaited(
+      b.compose(
+        frameOf(cel(2, marked: stroke), 'b', 0xFFF0E0D0),
+        changed: const Rect.fromLTRB(40, 30, 70, 52),
+      ),
+    );
+
+    final asked = askedOn(target, stackOf(a, b));
+
+    expect(asked, isNotNull, reason: 'what the partner made again is drawn');
+    expect(asked!.moved, isNull);
+    // The tile it made again, turned and shrunk: some 18,000 of 33,000.
+    expect(
+      asked.texels,
+      lessThan(allOfIt * 3 ~/ 5),
+      reason: 'the tile made again, not the screen',
+    );
+    expect(target.fingerprint(), whole(stackOf(a, b)));
+  });
+
+  test('a stack both of whose cuts were drawn on, apart, draws round both '
+      'and shows what a stack drawn whole shows', () {
+    final a = screenOf(frameOf(cel(13), 'a', 0xFF30A060));
+    final b = screenOf(frameOf(cel(14), 'b', 0xFFF0E0D0));
+    final target = aTarget();
+    askedOn(target, stackOf(a, b));
+    unawaited(
+      a.compose(
+        frameOf(cel(13, marked: (10, 10, 30, 30)), 'a', 0xFF30A060),
+        changed: const Rect.fromLTRB(10, 10, 30, 30),
+      ),
+    );
+    unawaited(
+      b.compose(
+        frameOf(cel(14, marked: (200, 90, 230, 110)), 'b', 0xFFF0E0D0),
+        changed: const Rect.fromLTRB(200, 90, 230, 110),
+      ),
+    );
+
+    askedOn(target, stackOf(a, b));
+
+    expect(target.fingerprint(), whole(stackOf(a, b)));
+  });
+
+  test('a stack of another screen in the same place is drawn whole', () {
+    final a = screenOf(frameOf(cel(15), 'a', 0xFF30A060));
+    final b = screenOf(frameOf(cel(16), 'b', 0xFFF0E0D0));
+    final c = screenOf(frameOf(cel(17), 'c', 0xFF2040C0));
+    final target = aTarget();
+    askedOn(target, stackOf(a, b));
+
+    final asked = askedOn(target, stackOf(c, b));
+
+    expect(asked?.texels, allOfIt);
+    expect(target.fingerprint(), whole(stackOf(c, b)));
+  });
+
+  test('a group cut to an outline lays nothing past it: cut off the '
+      'target, the stack is what is under the group', () {
+    final a = screenOf(frameOf(cel(18), 'a', 0xFF30A060));
+    final b = screenOf(frameOf(cel(19), 'b', 0xFFF0E0D0));
+    final offTheTarget = [
+      StackedScreen(a, viewport: live(), landing: fitted),
+      StackedGroup(
+        [StackedScreen(b, viewport: partner(), landing: fitted)],
+        within: [
+          StackedOutline(
+            const (
+              Offset(-900, -900),
+              Offset(-800, -900),
+              Offset(-800, -800),
+              Offset(-900, -800),
+            ),
+            viewport: partner(),
+            landing: fitted,
+          ),
+        ],
+      ),
+    ];
+
+    expect(
+      whole(offTheTarget),
+      whole([StackedScreen(a, viewport: live(), landing: fitted)]),
+    );
+  });
+
+  test('a stack shown again with nothing made again draws nothing', () {
+    final a = screenOf(frameOf(cel(3), 'a', 0xFF30A060));
+    final b = screenOf(frameOf(cel(4), 'b', 0xFFF0E0D0));
+    final target = aTarget();
+    askedOn(target, stackOf(a, b));
+
+    expect(askedOn(target, stackOf(a, b)), isNull);
+  });
+
+  test('a stack panned by whole device pixels is moved, its '
+      'quadrilaterals with it, and shows what one drawn whole shows', () {
+    final a = screenOf(frameOf(cel(5), 'a', 0xFF30A060));
+    final b = screenOf(frameOf(cel(6), 'b', 0xFFF0E0D0));
+    final target = aTarget();
+    askedOn(target, stackOf(a, b));
+    const pan = Offset(7, -3);
+
+    final asked = askedOn(target, stackOf(a, b, pan: pan));
+
+    expect(asked?.moved, (7, -3));
+    expect(asked!.texels, lessThan(allOfIt ~/ 4), reason: 'what it uncovers');
+    expect(target.fingerprint(), whole(stackOf(a, b, pan: pan)));
+  });
+
+  test('a stack whose cameras are not panned alike — its screens panned, '
+      'a quadrilateral not — is drawn whole', () {
+    final a = screenOf(frameOf(cel(7), 'a', 0xFF30A060));
+    final b = screenOf(frameOf(cel(8), 'b', 0xFFF0E0D0));
+    final target = aTarget();
+    askedOn(target, stackOf(a, b));
+    const pan = Offset(7, -3);
+    final panned = stackOf(a, b, pan: pan);
+    final moved = [panned[0], stackOf(a, b)[1], panned[2]];
+
+    final asked = askedOn(target, moved);
+
+    expect(asked?.moved, isNull);
+    expect(asked!.texels, allOfIt);
+    expect(target.fingerprint(), whole(moved));
+  });
+
+  test("a stack laying a checker — the target's own cells — is drawn "
+      'whole when panned', () {
+    final a = screenOf(frameOf(cel(9), 'a', 0xFF30A060));
+    final b = screenOf(frameOf(cel(10), 'b', 0xFFF0E0D0));
+    const checker = StackChecker(
+      light: 0xFFFFFFFF,
+      dark: 0xFFCCCCCC,
+      cell: 8,
+    );
+    final target = aTarget();
+    askedOn(target, stackOf(a, b, wash: checker));
+    const pan = Offset(5, 3);
+
+    final asked = askedOn(target, stackOf(a, b, pan: pan, wash: checker));
+
+    expect(asked?.moved, isNull);
+    expect(asked!.texels, allOfIt);
+    expect(
+      target.fingerprint(),
+      whole(stackOf(a, b, pan: pan, wash: checker)),
+    );
+  });
+
+  test('a stack of another shape — the partner at another share — is '
+      'drawn whole', () {
+    final a = screenOf(frameOf(cel(11), 'a', 0xFF30A060));
+    final b = screenOf(frameOf(cel(12), 'b', 0xFFF0E0D0));
+    final target = aTarget();
+    askedOn(target, stackOf(a, b));
+
+    final asked = askedOn(target, stackOf(a, b, opacity: 40000));
+
+    expect(asked?.texels, allOfIt);
+    expect(target.fingerprint(), whole(stackOf(a, b, opacity: 40000)));
+  });
+}

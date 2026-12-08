@@ -422,7 +422,7 @@ void main() {
     final holds = holdsIn(1 << 30);
     final store = aStore();
     int shownOf(EngineFramePicture picture) => shownBy(
-      (target) => picture.show(
+      (target) => picture.screen.show(
         target,
         (canvas.width, canvas.height),
         viewport: CanvasViewport(),

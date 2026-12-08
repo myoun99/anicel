@@ -23,9 +23,11 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/transition_geometry.dart';
+import 'package:anicel/src/native/engine_frame_tools.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/playback/playback_frame_mapping.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
+import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
 import 'package:anicel/src/ui/playback/canvas_track_stack_view.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
@@ -35,17 +37,17 @@ import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
 import 'package:anicel/src/models/storyboard_timeline_layout.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 
-/// One covered cut's share of the frame as the stack lays it: the unit's
-/// fade, the painter under its picture (the apron, an absent paper's
-/// checkerboard), the thinning on its picture, the picture — the frame's
-/// one picture, parked or under a run — and the painter over it (names,
-/// veils).
+/// One covered cut's share of the frame as the stack lays it on its one
+/// screen: the unit's fade, the painter under its picture where the
+/// picture is the screen's own (the stage's planes; a guest's are parts of
+/// the screen), the thinning on its picture, the picture — the frame's one
+/// picture, parked or under a run — and what is laid with it.
 typedef _Unit = ({
   double fade,
-  PlaybackFramePainter under,
+  CustomPainter? under,
   double thinning,
   FramePictureView picture,
-  PlaybackFramePainter over,
+  List<ScreenStackPart> parts,
 });
 
 /// What a run on the stack hands it: the signal its pictures landed, and
@@ -193,43 +195,65 @@ void main() {
     );
   }
 
-  List<_Unit> unitsOf(WidgetTester tester) => [
-    for (final unit in find
-        .byWidgetPredicate(
-          (widget) => switch (widget.key) {
-            ValueKey<Object>(value: ('track-stack-unit', _)) => true,
-            _ => false,
-          },
-        )
-        .evaluate())
-      () {
-        final inUnit = find.byElementPredicate(
-          (element) => identical(element, unit),
-        );
-        final painters = [
-          for (final paint in tester.widgetList<CustomPaint>(
-            find.descendant(of: inUnit, matching: find.byType(CustomPaint)),
-          ))
-            if (paint.painter case final PlaybackFramePainter painter) painter,
-        ];
-        return (
-          fade: (unit.widget as Opacity).opacity,
-          under: painters.first,
-          thinning: tester
-              .widget<Opacity>(
-                find.descendant(of: inUnit, matching: find.byType(Opacity)),
-              )
-              .opacity,
-          picture: tester.widget<FramePictureView>(
-            find.descendant(
-              of: inUnit,
-              matching: find.byType(FramePictureView),
-            ),
-          ),
-          over: painters.last,
-        );
-      }(),
-  ];
+  /// The units of the frame on screen, the screen's own first and its
+  /// guests after it in the order they are laid — each read off what it
+  /// lays with a picture standing in for its own.
+  List<_Unit> unitsOf(WidgetTester tester) {
+    final frames = find.byKey(
+      const ValueKey<String>('canvas-track-stack-frames'),
+    );
+    if (frames.evaluate().isEmpty) {
+      return const [];
+    }
+    final [_, under, host] = tester.widget<Stack>(frames).children;
+    final screen = host as FramePictureView;
+    final EngineFrameTools(:composite, :letters) = appEngineFrameToolsOpen!;
+    final standIn = StackedScreen(
+      EngineStackScreen(composite, letters),
+      viewport: CanvasViewport(),
+      landing: PictureLanding.fitted,
+    );
+    addTearDown(standIn.screen.free);
+    double share(int strength) => strength / 65535;
+    final laid = screen.around?.call(standIn) ?? [standIn];
+    final washes = [
+      for (final part in laid)
+        if (part case StackedGroup(
+          parts: [StackedQuad()],
+          :final opacity,
+        ))
+          share(opacity),
+    ];
+    return [
+      (
+        fade: 1 - (washes.singleOrNull ?? 0),
+        under: (under as CustomPaint).painter,
+        thinning: 1,
+        picture: screen,
+        parts: laid,
+      ),
+      for (final over in screen.over)
+        if (over case ShownGuest(:final view, :final around))
+          () {
+            final unit = around(standIn).single as StackedGroup;
+            final picture = unit.parts.whereType<StackedGroup>().singleWhere(
+              (group) => group.parts.contains(standIn),
+            );
+            return (
+              fade: share(unit.opacity),
+              under: null,
+              thinning: share(picture.opacity),
+              picture: view,
+              parts: unit.parts,
+            );
+          }(),
+    ];
+  }
+
+  /// What [unit], the screen's own, lays under its picture seen through
+  /// the camera.
+  PlaybackFramePainter camera(_Unit unit) =>
+      unit.under! as PlaybackFramePainter;
 
   const backdrop = 0xFF2040C0;
   final screen = GlobalKey();
@@ -311,19 +335,18 @@ void main() {
 
     final units = unitsOf(tester);
     expect(units, hasLength(2));
-    expect(units[0].under.cameraPose, isNotNull, reason: 'camera framing');
-    expect(units[0].under.cameraFrameSize, cameraFrameSize);
+    expect(camera(units[0]).cameraPose, isNotNull, reason: 'camera framing');
+    expect(camera(units[0]).cameraFrameSize, cameraFrameSize);
     expect(units[0].picture.picture.paintPaper, isTrue);
-    expect(units[1].under.cameraPose, isNotNull);
+    expect(
+      units[1].picture.panelsView,
+      isNotNull,
+      reason: 'the track above seen through the camera too',
+    );
     expect(units[1].picture.picture.paintPaper, isFalse, reason: 'stacks over the bottom');
     expect(
-      [
-        for (final unit in units) ...[
-          unit.under.paintLetterbox,
-          unit.over.paintLetterbox,
-        ],
-      ],
-      everyElement(isFalse),
+      camera(units[0]).paintLetterbox,
+      isFalse,
       reason: 'the letterbox is the floor\'s, under every track',
     );
   });
@@ -358,11 +381,15 @@ void main() {
     expect(units, hasLength(1));
     expect(units.single.picture.picture.paintPaper, isTrue);
     expect(
-      units.single.under.paintPaper,
+      camera(units.single).paintPaper,
       isFalse,
       reason: 'the paper is the canvas\'s own, drawn with its rows',
     );
-    expect(units.single.under.paintLetterbox, isFalse, reason: 'the floor\'s');
+    expect(
+      camera(units.single).paintLetterbox,
+      isFalse,
+      reason: 'the floor\'s',
+    );
   });
 
   testWidgets('seen through the camera, the floor is the letterbox past its '
@@ -606,13 +633,8 @@ void main() {
     expect(units[1].thinning, 1);
     expect(
       units[2].thinning,
-      closeTo(1 / 3, 1e-9),
+      closeTo(1 / 3, 1e-4),
       reason: 'its own picture thins',
-    );
-    expect(
-      units[2].over.imageOpacity,
-      closeTo(1 / 3, 1e-9),
-      reason: 'and its names and veils with it',
     );
   });
 
@@ -662,10 +684,10 @@ void main() {
             'before its place on the track (cutMediaRange)',
       );
       expect(
-        [units[0].under.paintLetterbox, units[1].under.paintLetterbox],
-        [false, false],
-        reason: 'neither lays a letterbox over the other — the floor holds '
-            'it, under both',
+        camera(units[0]).paintLetterbox,
+        isFalse,
+        reason: 'the leaving cut lays no letterbox the arriving one would '
+            'dissolve through — the floor holds it, under both',
       );
     });
 
@@ -684,9 +706,11 @@ void main() {
         spansOf: spans,
       );
       State stackOf(String cut) => tester.state(
-        find.descendant(
-          of: find.byKey(ValueKey<Object>(('track-stack-unit', CutId(cut)))),
-          matching: find.byType(FramePictureView),
+        find.byKey(
+          TrackStackPictureKey(
+            const ValueKey<String>('canvas-track-stack-view'),
+            CutId(cut),
+          ),
         ),
       );
       final a = stackOf('cut-a');
@@ -724,7 +748,7 @@ void main() {
       // frame, so t = 1/3 and the leaving cut owns 2/3.
       final units = unitsOf(tester);
       expect(units[0].fade, 1, reason: 'no floor may show through');
-      expect(units[1].fade, closeTo(1 / 3, 1e-9));
+      expect(units[1].fade, closeTo(1 / 3, 1e-4));
       expect(
         [units[0].thinning, units[1].thinning],
         [1, 1],
@@ -782,10 +806,12 @@ void main() {
       cameraViewEnabled: false,
     );
     var units = unitsOf(tester);
-    expect(units[0].under.cameraFrameSize, isNull);
-    expect(units[0].under.cameraPose, isNull);
-    expect(units[0].under.paintLetterbox, isFalse);
-    expect(units[0].under.pasteboardColor, isNull);
+    expect(
+      units[0].under,
+      isA<StagePlanesPainter>(),
+      reason: 'the editing canvas\'s planes — no crop, no letterbox, no '
+          'apron',
+    );
     expect(
       units[0].picture.picture.paintPaper,
       isTrue,
@@ -801,9 +827,9 @@ void main() {
     // rather than being reserved for playback.
     await pumpView(tester, frame: f.frame, layout: f.layout);
     units = unitsOf(tester);
-    expect(units[0].under.cameraFrameSize, cameraFrameSize);
-    expect(units[0].under.cameraPose, isNotNull);
-    expect(units[0].under.pasteboardColor, isNotNull);
+    expect(camera(units[0]).cameraFrameSize, cameraFrameSize);
+    expect(camera(units[0]).cameraPose, isNotNull);
+    expect(camera(units[0]).pasteboardColor, isNotNull);
   });
 
   testWidgets('🚨F-114: an ABSENT backdrop is the checkerboard floor, and an '
@@ -861,7 +887,7 @@ void main() {
       backdropNone: true,
       pasteboardNone: true,
     );
-    final bottom = unitsOf(tester).first.under;
+    final bottom = camera(unitsOf(tester).first);
     expect(bottom.pasteboardNone, isTrue);
     expect(
       bottom.checkersAbsentPlanes,

@@ -37,6 +37,7 @@ import 'package:anicel/src/ui/playback/canvas_track_stack_view.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
+import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
 import 'package:anicel/src/ui/playback/playback_frame_painter.dart';
 import 'package:anicel/src/models/storyboard_timeline_layout.dart';
 import 'package:anicel/src/models/composite_tree.dart';
@@ -324,7 +325,7 @@ void main() {
         ),
       );
 
-      final painters = [
+      final ratios = [
         for (final paint in tester.widgetList<CustomPaint>(
           find.descendant(
             of: find.byKey(
@@ -334,14 +335,18 @@ void main() {
           ),
         ))
           // The cut's picture is painted at the ratio it reads from the
-          // view ([FramePictureView]); these are its stage and what lies
-          // over it.
-          if (paint.painter case final PlaybackFramePainter painter) painter,
+          // view ([FramePictureView]); these are the stage's planes under
+          // it — seen through the camera or through none.
+          if (paint.painter case PlaybackFramePainter(
+                :final devicePixelRatio,
+              ) ||
+              StagePlanesPainter(:final devicePixelRatio))
+            devicePixelRatio,
       ];
-      expect(painters, isNotEmpty);
-      for (final painter in painters) {
+      expect(ratios, isNotEmpty);
+      for (final ratio in ratios) {
         expect(
-          painter.devicePixelRatio,
+          ratio,
           1.5,
           reason: 'the track stack must hand the painter the view\'s DPR — '
               'a 1.0 default snaps the pan to a different grid than the '
@@ -376,7 +381,7 @@ void main() {
               pasteboardColor: const Color(0xFF123456),
               pasteboardNone: false,
               pasteboardReach: PasteboardReach.whole,
-              child: const SizedBox.expand(),
+              builder: (_) => const SizedBox.expand(),
             ),
           ),
         ),

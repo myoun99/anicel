@@ -143,7 +143,11 @@ ui.ImageShader get _checkerShader {
   }
   _checker?.dispose();
   return _checker = ui.ImageShader(
-    _checkerTile(),
+    checkerTile(
+      light: const Color(absentPlaneLight),
+      dark: const Color(absentPlaneDark),
+      cell: absentPlaneCell,
+    ),
     TileMode.repeated,
     TileMode.repeated,
     Float64List(16)
@@ -158,17 +162,38 @@ ui.ImageShader get _checkerShader {
 ui.ImageShader? _checker;
 final _checkerStands = ScreenStandsSeen();
 
-/// One period of the checker, drawn once for the process: two cells of
-/// eight by two, white, the two where row + column is odd grey.
-ui.Image _checkerTile() {
-  final grey = Paint()..color = const Color(0xFFCCCCCC);
+/// An absent plane's checker (F-114): a cell's side in the screen's
+/// logical pixels, white, and grey where row + column is odd — ONE
+/// spelling for the tile Flutter repeats ([checkerTile]) and the one the
+/// engine lays on a screen shown as a stack (`StackChecker`).
+const double absentPlaneCell = 8;
+const int absentPlaneLight = 0xFFFFFFFF;
+const int absentPlaneDark = 0xFFCCCCCC;
+
+/// One period of a checker of [cell]-pixel cells, two by two: [light]
+/// where row + column is even, [dark] where it is odd — four cells, none
+/// over another: a translucent cell drawn over another would blend the two.
+/// ONE tile for every checker Flutter repeats — an absent plane's
+/// ([paintAbsentPlane]) and the fill range's mark —; the engine lays an
+/// absent plane's on a screen shown as a stack by the same cells
+/// (`StackChecker`).
+///
+/// ↩️Each repeated a tile of its own, the one algorithm drawn twice
+/// (near-miss-copies-with-no-single-owner), until the stack's checker made
+/// it three.
+ui.Image checkerTile({
+  required Color light,
+  required Color dark,
+  required double cell,
+}) {
   final recorder = ui.PictureRecorder();
+  final lit = Paint()..color = light;
+  final shade = Paint()..color = dark;
   Canvas(recorder)
-    ..drawRect(
-      const Rect.fromLTWH(0, 0, 16, 16),
-      Paint()..color = const Color(0xFFFFFFFF),
-    )
-    ..drawRect(const Rect.fromLTWH(8, 0, 8, 8), grey)
-    ..drawRect(const Rect.fromLTWH(0, 8, 8, 8), grey);
-  return rasterPicture(recorder, 16, 16);
+    ..drawRect(Rect.fromLTWH(0, 0, cell, cell), lit)
+    ..drawRect(Rect.fromLTWH(cell, cell, cell, cell), lit)
+    ..drawRect(Rect.fromLTWH(cell, 0, cell, cell), shade)
+    ..drawRect(Rect.fromLTWH(0, cell, cell, cell), shade);
+  final side = (2 * cell).round();
+  return rasterPicture(recorder, side, side);
 }

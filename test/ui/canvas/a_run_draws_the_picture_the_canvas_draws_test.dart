@@ -245,7 +245,7 @@ void main() {
       pasteboardColor: pasteboard,
       pasteboardNone: false,
       pasteboardReach: PasteboardReach.whole,
-      child: FramePictureView(
+      builder: (cutTo) => FramePictureView(
         key: ValueKey<(bool, bool)>((live != null, shot != null)),
         run: road,
         picture: frame,
@@ -267,6 +267,7 @@ void main() {
               ),
         laysWhatItMisses: live != null,
         wholeFrames: live == null,
+        around: laidCutTo(cutTo),
       ),
     ),
   );
@@ -601,13 +602,19 @@ void main() {
 
   /// The device pixels a run seen through the camera at rest on [view]
   /// shows the canvas in — inside the cut both roads make
-  /// ([pictureOutlineOnScreen], [shotClipOnScreen]).
+  /// ([shotOutlines], [cutToOnScreen]).
   Rect cutOnScreen(CanvasViewport view, double ratio) {
-    final corners = shotClipOnScreen(
-      pictureOutlineOnScreen(view, shotAtRest(view), canvasSize, ratio)!,
+    final corners = cutToOnScreen(
+      shotOutlines(view, shotAtRest(view), canvasSize),
       ratio,
-    ).corners;
-    final cut = Rect.fromPoints(corners[0], corners[2]);
+    )!.corners;
+    final cut = corners
+        .skip(1)
+        .fold(
+          Rect.fromPoints(corners.first, corners.first),
+          (bounds, corner) =>
+              bounds.expandToInclude(Rect.fromPoints(corner, corner)),
+        );
     return Rect.fromLTRB(
       cut.left * ratio,
       cut.top * ratio,

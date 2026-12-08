@@ -53,12 +53,14 @@ import 'brush/canvas_selection_commands.dart';
 import 'brush/cel_text_commands.dart';
 import 'brush/text_tool_options.dart';
 import 'brush/transform_tool_options.dart';
-import 'canvas/paper_background.dart' show paintAbsentPlane;
 import 'canvas/presses_wait_for_the_frame.dart';
 import 'canvas/stage_planes_painter.dart'
-    show StagePlane, backdropOnScreen, stageColorOnScreen, stageGround;
-import 'canvas/viewport_canvas_transform.dart';
-import '../services/composite_effect_paint.dart' show alphaOnly;
+    show
+        backdropOnScreen,
+        stackPaintOfPlane,
+        stageColorOnScreen,
+        stageGround;
+import '../native/composite_tree_plan.dart' show strengthOf;
 import 'brush/main_canvas_brush_host.dart';
 import 'brush/brush_canvas_panel.dart'
     show BrushCanvasPanel, CanvasFloats;
@@ -140,19 +142,17 @@ import 'effective_device_pixel_ratio.dart';
 import 'timeline/transform_lane_policy.dart'
     show CanvasManipulator, canvasManipulatorsForLane;
 import 'timeline/reference_lane_policy.dart' show laneIsReference;
-import 'repaint_props.dart';
 import 'session/editing_canvas.dart' show StrokeRefusal;
 
 part 'canvas_area/interactive_canvas_build.dart';
 
 /// What one mount of the track stack says of itself: the frame it follows,
-/// whose contributions it draws there, whether it lays its own floor,
-/// whether it crops to the camera, who makes the pictures it shows (a
-/// run's warmer — or its own cuts, when null) and the key it is found by.
+/// whose contributions it draws there, whether it crops to the camera, who
+/// makes the pictures it shows (a run's warmer — or its own cuts, when
+/// null) and the key it is found by.
 typedef _TrackStackMount = ({
   ValueListenable<int?> globalFrame,
   List<TrackStackContribution> Function(int globalFrame) positionsOf,
-  bool paintsFloor,
   bool cameraView,
   TrackStackRun? run,
   Key key,
@@ -736,15 +736,14 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
         ? session.playbackRig.playback.globalFrameIndexListenable
         : session.editingSession.gapParkingListenable,
     positionsOf: session.rowSpans.trackStackContributionsAt,
-    paintsFloor: true,
     cameraView: ofTheRun && widget.cameraViewEnabled.value,
     run: ofTheRun ? (frameIsThere: session.playbackRig.frameIsThere) : null,
     key: const ValueKey<String>('canvas-track-stack-view'),
   ));
 
-  /// The editing canvas's O.L partner ([_cutFadeWash]): [partners] held at
-  /// [standing], laid OVER the live cut — so no floor of its own — and seen
-  /// through the camera when the live cut is.
+  /// The editing canvas's O.L partner: [partners] held at [standing], laid
+  /// OVER the live cut on its screen ([CanvasTrackStackView.shownOver]) and
+  /// seen through the camera when the live cut is.
   static _TrackStackMount _olPartnerMount(
     int standing,
     List<TrackStackContribution> partners, {
@@ -752,51 +751,56 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   }) => (
     globalFrame: AlwaysStoppedAnimation<int?>(standing),
     positionsOf: (_) => partners,
-    paintsFloor: false,
     cameraView: throughCamera,
     run: null,
     key: const ValueKey<String>('canvas-ol-partner'),
   );
 
-  /// The one construction every mount of the track stack shares.
+  /// The track stack a mount shows, under its own tick.
+  ///
+  /// 🚨canvas-stack-relays-the-panel-per-scrub-crossing (I-22 계측, 09-28):
+  /// the view rebuilds itself as the frame it follows crosses into another
+  /// cut (a run's clock; a scrub's parking did too until I-57 ②), and bare
+  /// under the panel content's LayoutBuilder every such rebuild relaid out
+  /// and repainted the whole panel content. Its own TickLayer takes that
+  /// scope — every mount hands it the panel's size (a Positioned.fill, a
+  /// StackFit.expand).
   Widget _trackStack(
+    EditorSessionManager session,
+    CanvasViewport viewport,
+    _TrackStackMount mount,
+  ) => TickLayer(child: _trackStackOf(session, viewport, mount));
+
+  /// The one construction every mount of the track stack shares — and the
+  /// O.L partner laid on the live cut's screen ([_cutFadeOver]).
+  CanvasTrackStackView _trackStackOf(
     EditorSessionManager session,
     CanvasViewport viewport,
     _TrackStackMount mount,
   ) {
     final project = session.repository.requireProject();
     final planes = session.projectSettings.shownPlanes;
-    // 🚨canvas-stack-relays-the-panel-per-scrub-crossing (I-22 계측, 09-28): the
-    // view rebuilds itself as the frame it follows crosses into another cut
-    // (a run's clock; a scrub's parking did too until I-57 ②), and bare under
-    // the panel content's LayoutBuilder every such rebuild relaid out and
-    // repainted the whole panel content. Its own TickLayer takes that scope —
-    // every mount hands it the panel's size (a Positioned.fill, a
-    // StackFit.expand).
-    return TickLayer(
-      child: CanvasTrackStackView(
-        key: mount.key,
-        globalFrame: mount.globalFrame,
-        positionsOf: mount.positionsOf,
-        paintsFloor: mount.paintsFloor,
-        stackOf: session.editingCanvas.playedStackAt,
-        pictures: (
-          landings: session.playbackRig.prerenderScheduler.landings,
-          pictures: session.playbackRig.framePictures,
-        ),
-        cameraFrameSize: session.camera.cameraFrameSize,
-        cameraViewEnabled: mount.cameraView,
-        cameraPoseOf: session.camera.cameraPoseForCut,
-        cameraLanding: session.camera.shotLanding,
-        run: mount.run,
-        viewport: viewport,
-        background: planes.paper,
-        backdropArgb: planes.backdrop.argb,
-        backdropNone: planes.backdrop.none,
-        pasteboardArgb: planes.pasteboard.argb,
-        pasteboardNone: planes.pasteboard.none,
-        pasteboardReach: project.pasteboardReach,
+    return CanvasTrackStackView(
+      key: mount.key,
+      globalFrame: mount.globalFrame,
+      positionsOf: mount.positionsOf,
+      stackOf: session.editingCanvas.playedStackAt,
+      pictures: (
+        landings: session.playbackRig.prerenderScheduler.landings,
+        pictures: session.playbackRig.framePictures,
       ),
+      cameraFrameSize: session.camera.cameraFrameSize,
+      cameraViewEnabled: mount.cameraView,
+      cameraPoseOf: session.camera.cameraPoseForCut,
+      cameraLanding: session.camera.shotLanding,
+      run: mount.run,
+      viewport: viewport,
+      background: planes.paper,
+      backdropArgb: planes.backdrop.argb,
+      backdropNone: planes.backdrop.none,
+      pasteboardArgb: planes.pasteboard.argb,
+      pasteboardNone: planes.pasteboard.none,
+      pasteboardReach: project.pasteboardReach,
     );
   }
 
@@ -1922,88 +1926,108 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     },
   );
 
-  Positioned _cutFadeWash(
+  /// What the cut fade lays over the live cut on the editing canvas's one
+  /// screen ([FramePictureView.over]): the backdrop over the cut's unit at
+  /// its share of the frame, and an O.L's partner over the live cut — what
+  /// playback's thinning of the unit shows, so an fx-on faded frame reads
+  /// identically while editing, held and moved as one frame with it.
+  ///
+  /// The cut fade on the EDITING canvas (R9-C → R3b): the fade is
+  /// transparency, and here the whole viewport IS the cut's unit
+  /// (pasteboard, paper, pictures) over the backdrop — so a backdrop-colored
+  /// wash at (1 − fade) is pixel-equal to thinning the unit, without
+  /// re-compositing the editing stack.
+  ///
+  /// The backdrop AS THE SCREEN SHOWS IT ([backdropOnScreen]): over the
+  /// panel's ground, opaque — what the film's floor is under the thinned
+  /// unit. ↩️The wash took the backdrop's own colour at the fade's share,
+  /// its alpha dropped: a translucent backdrop thinned the cut to a colour
+  /// the film never showed (a-translucent-backdrop-lies-twice-on-the-film,
+  /// measured 10-23).
+  ///
+  /// 🚨An ABSENT backdrop washes the CHECKERBOARD (F-114,
+  /// fade-wash-ignores-an-absent-backdrop, 2026-10-23): what the thinned
+  /// unit reveals on the film is its floor, and an absent backdrop's floor
+  /// is the checkerboard — in the screen's cells, so the wash's lie exactly
+  /// on the floor's own ([stackPaintOfPlane]). ↩️It washed the backdrop's
+  /// kept colour, so standing on a fade showed a colour the film never did.
+  ///
+  /// A run seen through the camera has the camera's frame for its unit
+  /// ([PlaybackFramePainter.veils]), and its O.L partner the camera too.
+  /// Seen through none the unit reaches as far as the pasteboard: its plane
+  /// and what is drawn on it thin with the paper, as the film thins them
+  /// (conte-playback-hides-the-pasteboard). ↩️The wash covered the canvas
+  /// alone — what only a film cut at the canvas's edge agreed with.
+  ///
+  /// F-192: a one-sided transition's own screen is part of the unit, so it
+  /// goes down FIRST and the wash thins it with the rest.
+  ///
+  /// 🗣️F-227 (유저 2026-09-29): 「컷ol은 두 컷이 동시에 존재하는 상태면서
+  /// 오버랩하는건데 … 컷1이 fo하다가 갑자기 컷2가 fi하는 상태」. Inside an O.L
+  /// the share the fade takes is not backdrop: it is the OTHER cut, and the
+  /// canvas used to dip the cut to the backdrop there — half an O.L on each
+  /// side of the boundary. The partner is laid over the live cut at its own
+  /// share, the backdrop keeping whatever is left (none, when the two halves
+  /// are the whole frame): the mix playback paints.
+  ///
+  /// 🗣️a-cut-change-remounts-every-timeline-row-Q2 (유저 「한 화면에 섞어
+  /// 그린다(근본)」): the wash and the partner lie on the live cut's own
+  /// screen, one target for the frame. ↩️Each was a layer of Flutter's over
+  /// the live cut, the partner a track stack of its own with a texture to
+  /// each of its cuts.
+  List<ShownOver> _cutFadeOver(
     CanvasViewport viewport,
     CanvasSize canvasSize,
     EditorSessionManager session,
     double cutFadeOpacity,
     List<TransitionVeil> veils,
-    BuildContext context, {
+    double devicePixelRatio, {
     required bool throughCamera,
   }) {
     final standing = session.editingGlobalFrame;
     final partners = _olPartnersAt(session, standing);
-    final frame = session.camera.cameraFrameSize;
-    final backdrop = session.projectSettings.shownPlanes.backdrop;
-    return Positioned.fill(
-      // The cut fade on the EDITING canvas (R9-C →
-      // R3b): the fade is transparency, and here the
-      // whole viewport IS the cut's unit (pasteboard,
-      // paper, pictures) over the backdrop — so a
-      // backdrop-colored wash at (1 − fade) is
-      // pixel-equal to thinning the unit, without
-      // re-compositing the editing stack.
-      //
-      // The backdrop AS THE SCREEN SHOWS IT ([backdropOnScreen]): over the
-      // panel's ground, opaque — what the film's floor is under the thinned
-      // unit. ↩️The wash took the backdrop's own colour at the fade's share,
-      // its alpha dropped: a translucent backdrop thinned the cut to a
-      // colour the film never showed (a-translucent-backdrop-lies-twice-
-      // on-the-film, measured 10-23).
-      //
-      // A run seen through the camera has the camera's frame for its unit
-      // ([PlaybackFramePainter.veils]), and its O.L partner the camera too.
-      // Seen through none the unit reaches as far as the pasteboard: its
-      // plane and what is drawn on it thin with the paper, as the film
-      // thins them (conte-playback-hides-the-pasteboard). ↩️The wash
-      // covered the canvas alone — what only a film cut at the canvas's
-      // edge agreed with.
-      //
-      // F-192: a one-sided transition's own screen is part of the unit,
-      // so it goes down FIRST and the wash thins it with the rest.
-      //
-      // 🗣️F-227 (유저 2026-09-29): 「컷ol은 두 컷이 동시에 존재하는 상태면서
-      // 오버랩하는건데 … 컷1이 fo하다가 갑자기 컷2가 fi하는 상태」. Inside an
-      // O.L the share the fade takes is not backdrop: it is the OTHER cut,
-      // and the canvas used to dip the cut to the backdrop there — half an
-      // O.L on each side of the boundary. The partner is laid over the live
-      // cut at its own share, the backdrop keeping whatever is left (none,
-      // when the two halves are the whole frame): the mix playback paints.
-      child: IgnorePointer(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            CustomPaint(
-              painter: _CutFadeWashPainter(
-                viewport: viewport,
-                unit: throughCamera
-                    ? frame.canvasRect
-                    : session.pasteboardOf(canvasSize).rect,
-                veils: veils,
-                backdrop: backdropOnScreen((
-                  color: stageColorOnScreen(backdrop.argb),
-                  none: backdrop.none,
-                ), stageGround),
-                share: backdropShareUnder(cutFadeOpacity, [
-                  for (final partner in partners) partner.opacity,
-                ]),
-                devicePixelRatio: EffectiveDevicePixelRatio.of(context),
-              ),
-            ),
-            if (partners.isNotEmpty)
-              _trackStack(
-                session,
-                viewport,
-                _olPartnerMount(
-                  standing,
-                  partners,
-                  throughCamera: throughCamera,
-                ),
-              ),
-          ],
-        ),
-      ),
+    final unit = stackCornersOf(
+      throughCamera
+          ? session.camera.cameraFrameSize.canvasRect
+          : session.pasteboardOf(canvasSize).rect,
     );
+    final backdrop = session.projectSettings.shownPlanes.backdrop;
+    final floor = stackPaintOfPlane(
+      backdropOnScreen((
+        color: stageColorOnScreen(backdrop.argb),
+        none: backdrop.none,
+      ), stageGround),
+    );
+    final share = backdropShareUnder(cutFadeOpacity, [
+      for (final partner in partners) partner.opacity,
+    ]);
+    // Laid through the panel's view, fitted as it is: the camera's frame
+    // stands still on the panel, and the pasteboard is the canvas's.
+    return [
+      ShownParts([
+        for (final veil in veils)
+          StackedQuad(
+            unit,
+            StackColour(transitionVeilColour(veil).toARGB32()),
+            viewport: viewport,
+            landing: PictureLanding.fitted,
+          ),
+        if (floor != null && share > 0)
+          StackedGroup([
+            StackedQuad(
+              unit,
+              floor,
+              viewport: viewport,
+              landing: PictureLanding.fitted,
+            ),
+          ], opacity: strengthOf(share)),
+      ]),
+      ..._trackStackOf(
+        session,
+        viewport,
+        _olPartnerMount(standing, partners, throughCamera: throughCamera),
+      ).shownOver(partners, devicePixelRatio: devicePixelRatio),
+    ];
   }
 
   /// The other cuts an O.L composites at [globalFrame] on the ACTIVE
@@ -2084,79 +2108,6 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       ),
     );
   }
-}
-
-/// The editing canvas's cut-fade wash (R9-C): the backdrop over the cut's
-/// unit at its [share] of the frame, under the panel viewport — what
-/// playback's thinning of the unit shows, so an fx-on faded frame reads
-/// identically while editing.
-///
-/// 🚨An ABSENT backdrop washes the CHECKERBOARD (F-114,
-/// fade-wash-ignores-an-absent-backdrop, 2026-10-23): what the thinned unit
-/// reveals on the film is its floor, and an absent backdrop's floor is the
-/// checkerboard — in the screen's cells, so the wash's lie exactly on the
-/// floor's own. ↩️It washed the backdrop's kept colour, so standing on a
-/// fade showed a colour the film never did.
-class _CutFadeWashPainter extends CustomPainter with RepaintOnProps {
-  const _CutFadeWashPainter({
-    required this.viewport,
-    required this.unit,
-    required this.veils,
-    required this.backdrop,
-    required this.share,
-    required this.devicePixelRatio,
-  });
-
-  final CanvasViewport viewport;
-
-  /// The cut's unit in the space [viewport] shows — its pasteboard, or the
-  /// camera's frame a run is seen through.
-  final Rect unit;
-
-  /// The screens one-sided transitions lay over the cut (F-192), under the
-  /// wash — they are the unit's, and the wash thins the unit.
-  final List<TransitionVeil> veils;
-
-  /// The stage's backdrop as the screen shows it ([backdropOnScreen]) —
-  /// opaque, or absent — so laid at [share] over the unit it is the unit
-  /// thinned over the film's floor.
-  final StagePlane backdrop;
-
-  /// How much of the frame the backdrop takes over the unit
-  /// ([backdropShareUnder]).
-  final double share;
-
-  /// The pan-phase snap's device grid — the wash covers the unit the
-  /// snapped stack painted, not a sub-pixel beside it.
-  final double devicePixelRatio;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final screen = canvas.getTransform();
-    canvas.save();
-    canvas.clipRect(Offset.zero & size);
-    applyViewportTransform(
-      canvas,
-      viewport,
-      devicePixelRatio: devicePixelRatio,
-    );
-    paintTransitionVeils(canvas, unit, veils);
-    if (!backdrop.none) {
-      canvas.drawRect(
-        unit,
-        Paint()..color = backdrop.color.withValues(alpha: share),
-      );
-    } else if (share > 0) {
-      canvas.saveLayer(unit, Paint()..color = alphaOnly(share));
-      paintAbsentPlane(canvas, unit, screen: screen, antiAlias: true);
-      canvas.restore();
-    }
-    canvas.restore();
-  }
-
-  @override
-  Object get props =>
-      (viewport, unit, ByList(veils), backdrop, share, devicePixelRatio);
 }
 
 /// R13-3: committed seeks retarget the editing stack ONLY when the

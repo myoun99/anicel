@@ -7,7 +7,7 @@ import '../../native/lost_screen.dart';
 import '../../services/canvas_flood_fill.dart'
     show FillRangeCover, FloodFillRegion;
 import 'display_resample.dart';
-import 'raster_picture.dart';
+import 'paper_background.dart' show checkerTile;
 
 /// 🚨★★★THE RANGE A FILL HELD DOWN WILL COVER, AS THE CANVAS MARKS IT
 /// (I-160-Q1 a, 유저 2026-11-04 「TVPaint 처럼 체크 격자」): a checker of
@@ -113,7 +113,14 @@ Paint get _checkerPaint {
   _checker?.shader?.dispose();
   return _checker = Paint()
     ..shader = ui.ImageShader(
-      _checkerTile(),
+      // One period of the mark: two by two cells of eight, white where row
+      // + column is even and black where it is odd, each at half opacity —
+      // 「밑 색이 살짝 보임」.
+      checkerTile(
+        light: const Color(0x80FFFFFF),
+        dark: const Color(0x80000000),
+        cell: 8,
+      ),
       TileMode.repeated,
       TileMode.repeated,
       Float64List(16)
@@ -127,20 +134,3 @@ Paint get _checkerPaint {
 
 Paint? _checker;
 final _checkerStands = ScreenStandsSeen();
-
-/// One period of the mark: two by two cells of eight, white where row +
-/// column is even and black where it is odd, each at half opacity — 「밑 색이
-/// 살짝 보임」.
-ui.Image _checkerTile() {
-  final recorder = ui.PictureRecorder();
-  final white = Paint()..color = const Color(0x80FFFFFF);
-  final black = Paint()..color = const Color(0x80000000);
-  // Four cells, none over another: a translucent cell drawn over another
-  // would blend the two.
-  Canvas(recorder)
-    ..drawRect(const Rect.fromLTWH(0, 0, 8, 8), white)
-    ..drawRect(const Rect.fromLTWH(8, 8, 8, 8), white)
-    ..drawRect(const Rect.fromLTWH(8, 0, 8, 8), black)
-    ..drawRect(const Rect.fromLTWH(0, 8, 8, 8), black);
-  return rasterPicture(recorder, 16, 16);
-}

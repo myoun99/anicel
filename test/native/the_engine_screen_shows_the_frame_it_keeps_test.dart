@@ -1388,12 +1388,13 @@ void main() {
           final raw = GpuScreen(engine.composite, page);
           try {
             unawaited(raw.compose(pool, plan, page));
-            raw.show(
-              target,
-              inverse: const [1, 0, 0, 1, 0, 0],
-              sampling: GpuSampling.nearest,
-              rect: all,
-            );
+            GpuScreen.showStack(engine.composite, target, [
+              GpuShowScreen(
+                raw,
+                inverse: const [1, 0, 0, 1, 0, 0],
+                sampling: GpuSampling.nearest,
+              ),
+            ], rect: all);
           } finally {
             raw.free();
           }

@@ -3237,13 +3237,15 @@ fn code_of(source: &str) -> String {
 /// `step_sampled`): the shader compiler writes each call out whole, and
 /// the pass every plan takes held R1 three times and the blend four, which
 /// DXC took twice as long over on a Surface Pro 11 (2026-11-13). The calls
-/// are counted in the code, its comments left out.
+/// are counted in the code, its comments left out — and so is the one of
+/// an outline's coverage, which a quadrilateral and a cut to one read.
 #[test]
 fn the_pass_calls_r1_once_and_the_blend_once() {
     let code = code_of(include_str!("composite.wgsl"));
     let calls = |name: &str| code.matches(name).count();
     assert_eq!(calls("resample("), 1);
     assert_eq!(calls("blend_laid("), 1);
+    assert_eq!(calls("outline_cover(") - calls("fn outline_cover("), 1);
 }
 
 /// 🚨THE WINDOW IS BEHIND A BARRIER BOTH WAYS (composite.wgsl's

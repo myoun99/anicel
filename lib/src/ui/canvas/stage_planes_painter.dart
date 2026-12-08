@@ -7,8 +7,11 @@ import '../../models/canvas_viewport.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/project.dart' show defaultProjectBackdropArgb;
 import '../repaint_props.dart';
+import 'canvas_layer_stack_view.dart'
+    show StackChecker, StackColour, StackPaint;
 import 'display_resample.dart' show displayEdgeAntiAliased, displayEdgeRect;
-import 'paper_background.dart' show paintAbsentPlane;
+import 'paper_background.dart'
+    show absentPlaneCell, absentPlaneDark, absentPlaneLight, paintAbsentPlane;
 import 'viewport_canvas_transform.dart' show applyViewportTransform;
 
 /// One plane of the stage (R3b): its colour and whether it is there at all
@@ -83,16 +86,33 @@ void paintStagePlane(
   StagePlane plane, {
   required Float64List screen,
 }) {
-  final (:color, :none) = plane;
-  if (none) {
-    paintAbsentPlane(canvas, region, screen: screen, antiAlias: true);
-    return;
+  switch (stackPaintOfPlane(plane)) {
+    case StackChecker():
+      paintAbsentPlane(canvas, region, screen: screen, antiAlias: true);
+    case StackColour(:final argb):
+      canvas.drawRect(region, Paint()..color = Color(argb));
+    case null:
+      break;
   }
-  if (color.a <= 0) {
-    return;
-  }
-  canvas.drawRect(region, Paint()..color = color);
 }
+
+/// What [plane] lays, on a canvas ([paintStagePlane]) or on a screen shown
+/// as a stack (`StackedQuad`): the checkerboard in the screen's cells
+/// where it is absent ([absentPlaneChecker]), otherwise its colour — and
+/// nothing where that has no alpha.
+StackPaint? stackPaintOfPlane(StagePlane plane) => plane.none
+    ? absentPlaneChecker
+    : plane.color.a <= 0
+    ? null
+    : StackColour(plane.color.toARGB32());
+
+/// An absent plane's checkerboard as a stack lays it: [paintAbsentPlane]'s
+/// cells, from the screen's corner.
+const absentPlaneChecker = StackChecker(
+  light: absentPlaneLight,
+  dark: absentPlaneDark,
+  cell: absentPlaneCell,
+);
 
 /// The stage's planes behind a cut seen through no camera (R3b): the
 /// BACKDROP over the box, the PASTEBOARD over the region it

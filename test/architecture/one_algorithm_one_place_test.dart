@@ -1338,8 +1338,21 @@ final _bodies = cloneBodies('lib');
 /// long ago the native side heard it now; the other two stamp what reaches
 /// the app as it does — Wintab's on the tick that drains its queue, the
 /// channel's as its stream delivers.
+///
+/// 210 → 209 (2026-12-09, a-cut-change-remounts-every-timeline-row ②b,
+/// an absent plane's checker laid on a screen shown as a stack — 214 → 213
+/// on its own base 2026-12-08, rebased over the entries above). 🔬
+/// `near_clones.dart --top 1000` on the lane over its base: one gone, none
+/// added —
+///
+///       _checkerTile  _checkerTile  (fill_range_mark · paper_background, 73%)
+///
+/// read: one algorithm, the tile Flutter repeats for a checker; the stack's
+/// checker (`StackChecker`) made it three, and the two tiles are one
+/// (`checkerTile`, raster_picture.dart). The shaders over them stay two
+/// (⛔SECOND at each).
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 210;
+  const ceiling = 209;
 
   test(
     'near-miss copies across bodies do not grow past their count',

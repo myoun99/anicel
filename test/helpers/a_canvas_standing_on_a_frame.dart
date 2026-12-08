@@ -386,7 +386,7 @@ Future<void> itsToolsOpen(
 Uint8List pixelsOfPicture(EngineFramePicture picture, ui.Rect world) =>
     _shownOver(
       world,
-      (target, size, viewport) => picture.show(
+      (target, size, viewport) => picture.screen.show(
         target,
         size,
         viewport: viewport,

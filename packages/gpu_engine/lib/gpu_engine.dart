@@ -744,7 +744,7 @@ class GpuEngine {
   /// [GpuRefused] naming why where it did not finish — past the engine's
   /// limit, or the device gone — as a wait does; and where a body handed
   /// over unwaited from this isolate's thread since its last done failed,
-  /// by the first of those ([GpuScreen.compose], [GpuScreen.show]) —
+  /// by the first of those ([GpuScreen.compose], [GpuScreen.showStack]) —
   /// asked of the GPU behind each of them (rust/src/device.rs,
   /// `Engine::done_then`). One asked in the turn a body is handed over is
   /// told of that body.
@@ -4017,7 +4017,7 @@ class GpuComposite implements _OfAnEngine {
   /// (x + dx, y + dy) — leaving those the move uncovers as they were, and
   /// submits the work, waiting for none of it ([GpuEngine.done]): what a
   /// screen panned by whole pixels still holds of its frame, put where the
-  /// pan takes it before [GpuScreen.show] draws the rest (the app's
+  /// pan takes it before [GpuScreen.showStack] draws the rest (the app's
   /// `EngineStackScreen.show`). It copies through a buffer the engine
   /// keeps while a hand is at work, as a compose's ([GpuEngine.restsAfter]).
   ///
@@ -4196,47 +4196,108 @@ class GpuScreen implements _OfAnEngine {
     return _engine.done();
   }
 
-  /// Shows the kept canvas through the camera onto the pixels [rect] of
-  /// [target] — [left, top, right, bottom) — leaving the rest of it as it
-  /// was, and submits the work as [compose] does. The camera is [inverse]
-  /// — a screen pixel to the canvas's, the affine `[a, b, c, d, e, f]` —
-  /// sampled by [sampling]: the one composite at every scale (F-610-Q4,
-  /// 유저 2026-11-19 — the engine's `Screen::show` has what a far
-  /// reduction costs). ↩️It took the display's scale too till then, for
+  /// Shows [steps] — screens' canvases, each through its own camera, and
+  /// what is laid with them — onto the pixels [rect] of [target] — [left,
+  /// top, right, bottom) —, bottom to top, as one picture, by [composite],
+  /// leaving the rest of it as it was, and submits the work as [compose]
+  /// does. Each camera is a screen pixel to its canvas's, sampled by its
+  /// step's sampling: the one composite at every scale (F-610-Q4, 유저
+  /// 2026-11-19 — the engine's `show_screens` has what a far reduction
+  /// costs). ↩️A screen's show took the display's scale too till then, for
   /// the halving stage it read under 1/16.
-  ///
-  /// [ground] is a colour the canvas is laid over across [rect] —
-  /// straight, `A<<24 | B<<16 | G<<8 | R`, its alpha its strength — so
-  /// the surface holds the two as one picture, laid by the law the
-  /// composite lays a row by; 0 lays none (the engine's
-  /// `Screen::show_over` has why).
   ///
   /// 🚨WHY IT DID NOT SHOW IS THE NEXT [GpuEngine.done]'S of this isolate
   /// — the one its frame is put up by (`ScreenTexture.present`), asked in
   /// the turn the frame is drawn: a done asked after another body handed
   /// over in between would answer for that one's too.
-  void show(
-    GpuSurface target, {
-    required List<double> inverse,
-    required GpuSampling sampling,
+  ///
+  /// 🗣️유저 (card a-cut-change-remounts-every-timeline-row-Q2): 「한 화면에
+  /// 섞어 그린다(근본)」 — the two cuts of an O.L are mixed on one target,
+  /// each from its one kept picture, as an export mixes them (the engine's
+  /// `show_screens` has what showing each on a texture of its own cost).
+  static void showStack(
+    GpuComposite composite,
+    GpuSurface target,
+    List<GpuShowStep> steps, {
     required (int, int, int, int) rect,
-    int ground = 0,
   }) {
-    if (inverse.length != 6) {
-      throw ArgumentError('an inverse of ${inverse.length}, not 6');
+    final engine = composite._engine;
+    final screens = <GpuScreen>[];
+    final words = <int>[];
+    final cameras = <double>[];
+    for (final step in steps) {
+      if (step case GpuShowScreen(:final inverse) when inverse.length != 6) {
+        throw ArgumentError('an inverse of ${inverse.length}, not 6');
+      }
+      words.addAll(switch (step) {
+        GpuShowScreen(:final screen, :final sampling, :final opacity) => [
+          0,
+          _placeIn(screens, screen),
+          sampling.id,
+          opacity,
+        ],
+        GpuShowOpen() => const [1],
+        GpuShowClose(:final opacity) => [2, opacity],
+        GpuShowSolid(:final colour, rect: (final l, final t, final r, final b)) =>
+          [3, colour, l, t, r, b],
+        GpuShowQuad(:final corners, :final light, cell: null) => [
+          4,
+          light,
+          ..._cornerWords(corners),
+        ],
+        GpuShowQuad(
+          :final corners,
+          :final light,
+          :final dark,
+          :final cell?,
+          origin: (final x, final y),
+        ) =>
+          [
+            5,
+            light,
+            dark,
+            _q8(cell),
+            _q8(x),
+            _q8(y),
+            ..._cornerWords(corners),
+          ],
+        GpuShowWithin(:final corners) => [6, ..._cornerWords(corners)],
+      });
+      if (step is GpuShowScreen) {
+        cameras.addAll(step.inverse);
+      }
     }
-    using(
-      (arena) => rust.screenShow(
-        _screen,
-        _engine._its(_composite)._composite,
-        _engine._engine,
-        _doubles(arena, inverse),
-        sampling.id,
-        _engine._toDrawOn(target, rect),
+    using((arena) {
+      final pointers = arena<Pointer<rust.Screen>>(_held(screens.length));
+      for (final (at, screen) in screens.indexed) {
+        pointers[at] = engine._its(screen)._screen;
+      }
+      rust.screenShowStack(
+        pointers,
+        screens.length,
+        engine._its(composite)._composite,
+        engine._engine,
+        arena<Uint32>(_held(words.length))
+          ..asTypedList(words.length).setAll(0, words),
+        words.length,
+        _doubles(arena, cameras),
+        cameras.length ~/ 6,
+        engine._toDrawOn(target, rect),
         _edges(arena, rect),
-        ground,
-      ),
-    );
+      );
+    });
+  }
+
+  /// Where [screen] is among [screens], the C ABI's place of it — put
+  /// after the others where it is none of them yet: a screen is named
+  /// once, however many rows show it.
+  static int _placeIn(List<GpuScreen> screens, GpuScreen screen) {
+    final at = screens.indexOf(screen);
+    if (at >= 0) {
+      return at;
+    }
+    screens.add(screen);
+    return screens.length - 1;
   }
 
   /// The bytes the screen keeps on the GPU — its canvas's: what a budget
@@ -4305,6 +4366,122 @@ class GpuScreen implements _OfAnEngine {
     for (final MapEntry(:key, :value) in _unfreed.entries)
       if (key >= serial) value,
   ];
+}
+
+/// A quadrilateral's four corners in order, either way round, each (x, y)
+/// in a target's texels: a convex one, as the engine takes it
+/// (rust/src/kernels/composite/mod.rs, `Outline`).
+typedef GpuCorners = (
+  (double, double),
+  (double, double),
+  (double, double),
+  (double, double),
+);
+
+/// [pixels] on Q.8 — 1/256 of a texel —, as the engine takes a corner, a
+/// cell and an origin; refused past what an i32 holds.
+int _q8(double pixels) {
+  final q8 = (pixels * 256).round();
+  if (q8 < -(1 << 31) || q8 >= 1 << 31) {
+    throw ArgumentError('$pixels px is past what Q.8 holds');
+  }
+  return q8;
+}
+
+/// [corners] as the C ABI's eight words: x then y of each, on Q.8.
+List<int> _cornerWords(GpuCorners corners) {
+  final (a, b, c, d) = corners;
+  return [
+    for (final (x, y) in [a, b, c, d]) ...[_q8(x), _q8(y)],
+  ];
+}
+
+/// One step of a show of screens onto one target ([GpuScreen.showStack]),
+/// bottom to top, on the target's texels — the engine's `ShowStep`
+/// (rust/src/kernels/composite/screen.rs).
+sealed class GpuShowStep {
+  const GpuShowStep();
+}
+
+/// [screen]'s canvas through the camera [inverse] — a target texel to the
+/// canvas's pixel, the affine `[a, b, c, d, e, f]` — sampled by
+/// [sampling], laid in normal at [opacity] (65535 whole).
+final class GpuShowScreen extends GpuShowStep {
+  const GpuShowScreen(
+    this.screen, {
+    required this.inverse,
+    required this.sampling,
+    this.opacity = 65535,
+  });
+
+  final GpuScreen screen;
+  final List<double> inverse;
+  final GpuSampling sampling;
+  final int opacity;
+}
+
+/// Opens a transparent buffer over the one on top.
+final class GpuShowOpen extends GpuShowStep {
+  const GpuShowOpen();
+}
+
+/// Closes the buffer on top onto the one under it, in normal at [opacity]
+/// (65535 whole): a cut's picture at its strength in an O.L.
+final class GpuShowClose extends GpuShowStep {
+  const GpuShowClose({this.opacity = 65535});
+
+  final int opacity;
+}
+
+/// Lays [colour] — straight, `A<<24 | B<<16 | G<<8 | R`, its alpha its
+/// strength — over the texels [rect], [left, top, right, bottom), in
+/// normal: [GpuPlan.solid]'s row.
+final class GpuShowSolid extends GpuShowStep {
+  const GpuShowSolid(this.colour, this.rect);
+
+  final int colour;
+  final (int, int, int, int) rect;
+}
+
+/// Lays a colour, or a checker of two, over the quadrilateral [corners] in
+/// normal, at the coverage its edges leave each texel — whole inside and
+/// none past an upright box of whole texels, a solid's bytes there.
+final class GpuShowQuad extends GpuShowStep {
+  /// [colour], straight as [GpuShowSolid]'s.
+  const GpuShowQuad.colour(this.corners, int colour)
+    : light = colour,
+      dark = colour,
+      cell = null,
+      origin = (0, 0);
+
+  /// [dark] where the cell a texel's centre falls in has an odd column +
+  /// row, [light] where even — cells [cell] texels a side, their grid
+  /// through [origin]: the app's checker of a plane that shows nothing,
+  /// 8 logical pixels a cell from the box's corner
+  /// (paper_background.dart `paintAbsentPlane`).
+  const GpuShowQuad.checker(
+    this.corners, {
+    required this.light,
+    required this.dark,
+    required double this.cell,
+    required this.origin,
+  });
+
+  final GpuCorners corners;
+  final int light;
+  final int dark;
+
+  /// Null for a colour.
+  final double? cell;
+  final (double, double) origin;
+}
+
+/// Cuts the buffer on top to the quadrilateral [corners]: each texel of it
+/// at the coverage [GpuShowQuad] lays at, as a clip path cuts a layer.
+final class GpuShowWithin extends GpuShowStep {
+  const GpuShowWithin(this.corners);
+
+  final GpuCorners corners;
 }
 
 /// What a run put: its output tiles' pixels, on the GPU.

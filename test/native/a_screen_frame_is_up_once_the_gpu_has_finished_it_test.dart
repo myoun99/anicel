@@ -307,10 +307,10 @@ void main() {
       expect(reported.map((details) => details.exception), [failure]);
     });
 
-    // A show is handed to the engine unwaited (`GpuScreen.show`), and what
-    // refused it is told to the first done its thread asks after it: the
-    // screen asks its own in the turn it drew (the-ui-thread-never-enters-
-    // the-driver B1-a, 2026-11-15).
+    // A show is handed to the engine unwaited (`GpuScreen.showStack`), and
+    // what refused it is told to the first done its thread asks after it:
+    // the screen asks its own in the turn it drew (the-ui-thread-never-
+    // enters-the-driver B1-a, 2026-11-15).
     test('🚨a frame whose show the engine refused is reported by the '
         'screen that drew it — not by who asks the engine next', () async {
       final screen = ScreenTexture.debugOnSurface(
@@ -323,12 +323,13 @@ void main() {
       Future<void>? next;
 
       screen.present((target) {
-        shown.show(
-          target,
-          inverse: const [1, 0, 0, 1, 0, 0],
-          sampling: GpuSampling.nearest,
-          rect: (0, 0, 4, 4),
-        );
+        GpuScreen.showStack(appGpuComposite, target, [
+          GpuShowScreen(
+            shown,
+            inverse: const [1, 0, 0, 1, 0, 0],
+            sampling: GpuSampling.nearest,
+          ),
+        ], rect: (0, 0, 4, 4));
         // Who asks the engine next: in this turn, once the screen's is.
         scheduleMicrotask(() => next = appGpuEngine.done());
       });

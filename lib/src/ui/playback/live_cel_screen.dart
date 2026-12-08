@@ -193,21 +193,7 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
       asItStands != null && appEngineFrameToolsOpen != null;
 
   @override
-  void _show(
-    StackedFrame? frame,
-    GpuSurface target,
-    (int, int) size,
-    _OnTheTexture on,
-  ) {
-    final (
-      :viewport,
-      :devicePixelRatio,
-      :landing,
-      :corner,
-      :holding,
-      :last,
-      ground: _,
-    ) = on;
+  EngineStackScreen _screenToShow(StackedFrame? frame) {
     final screen = _screen();
     if (_held == null) {
       final lay = _wholeLays += 1;
@@ -218,16 +204,7 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
       _laid(screen.compose(frame!, changed: moved));
       _moved = null;
     }
-    screen.show(
-      target,
-      size,
-      viewport: viewport,
-      devicePixelRatio: devicePixelRatio,
-      landing: landing,
-      corner: corner,
-      holding: holding,
-      last: last,
-    );
+    return screen;
   }
 
   /// The screen the cel is laid on, made on the engine's tools open now —
@@ -288,7 +265,6 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
       asItStands: _frame,
       ground: null,
       cutAtCanvas: null,
-      planesUnder: null,
       cut: widget.cel.cutId,
       viewport: widget.viewport,
       panelsView: paper?.view ?? widget.viewport,

@@ -289,7 +289,7 @@ Future<GpuShown> _oneShot(
     final size = (output.width, output.height);
     Future<void> showOn(GpuSurface onto) async {
       if (picture != null) {
-        picture.show(
+        picture.screen.show(
           onto,
           size,
           viewport: onTheRaster,
@@ -317,7 +317,7 @@ Future<GpuShown> _oneShot(
         }
       }
       // Why it did not show is the done's asked in the turn it is shown
-      // ([GpuScreen.show]).
+      // ([GpuScreen.showStack]).
       await tools.composite.engine.done();
     }
 
