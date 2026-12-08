@@ -7,7 +7,8 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 
-import '../helpers/run_edge_fixtures.dart' show endHoldGhost;
+import '../helpers/run_edge_fixtures.dart'
+    show endHoldGhost, endRepeatGhost;
 
 /// 🗣️유저 2026-12-01 (card a-block-drag-draws-its-two-ends-down-the-frame-
 /// area): 「움직이는 대상 블록 양끝 … 세로선 … 다른블록에 맞닿으면 세로선
@@ -102,8 +103,8 @@ void main() {
     expect((ends.start, ends.endExclusive), (6, 10));
   });
 
-  test('a row\'s blocks are its exposures and its instructions\' spans; a '
-      'repeat\'s ghost is a block no move carries', () {
+  test('a row\'s blocks are its exposures and its instructions\' spans; '
+      '⛔a ghost is none of them', () {
     const span = InstructionEvent(instructionId: 'ol', length: 3);
     final row = Layer(
       id: const LayerId('row'),
@@ -121,9 +122,42 @@ void main() {
     );
     expect(blocksOnRow(row), [
       (start: 0, endExclusive: 4, entry: carried),
-      (start: 4, endExclusive: 8, entry: null),
       (start: 12, endExclusive: 15, entry: span),
     ]);
+  });
+
+  test('⛔a hold or a repeat filling to the block moved is no touch — only '
+      'a block\'s own end is (F-675)', () {
+    final held = cel('h', 4);
+    // A row as the rederive lays it: [held] at 0, its hold filling to
+    // [carried] wherever it stands, and [carried]'s own repeat after it.
+    Layer rowWith(int landing) => Layer(
+      id: const LayerId('row'),
+      name: 'row',
+      frames: const [],
+      timeline: {
+        0: held,
+        4: TimelineExposure.drawing(
+          const FrameId('h'),
+          length: landing - 4,
+          ghostOf: endHoldGhost,
+        ),
+        landing: carried,
+        landing + 4: const TimelineExposure.drawing(
+          FrameId('x'),
+          length: 4,
+          ghostOf: endRepeatGhost,
+        ),
+      },
+    );
+    final ends = blockMoveEnds(
+      before: [blocksOnRow(rowWith(10))],
+      landed: {0: blocksOnRow(rowWith(14))},
+      band: (start: 14, endExclusive: 18),
+    )!;
+    expect((ends.start, ends.endExclusive), (14, 18));
+    expect((ends.startTouches, ends.endTouches), (false, false));
+    expect(ends.innerTouches, isEmpty);
   });
 
   test('a drag that carries no block — a stretched one, a block where it '

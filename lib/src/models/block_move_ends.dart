@@ -32,21 +32,26 @@ typedef BlockMoveEnds = ({
 /// A block as a panel lays it on a row: its frames along the panel's axis,
 /// [start] to [endExclusive] — held inside what shows it, where a panel
 /// holds it so — and the [entry] that is the block: a cel's exposure, an
-/// instruction's span. Null for a block no hand laid, which no move
-/// carries — a repeat's ghost, as the move itself leaves them
-/// (`planMultiRowRangeMove`).
-typedef BlockOnRow = ({int start, int endExclusive, Object? entry});
+/// instruction's span.
+typedef BlockOnRow = ({int start, int endExclusive, Object entry});
 
 /// [layer]'s blocks as they lie on its own frames: its cels' exposures
 /// ([drawingBlocks]) and its instructions' spans — an O.L on the
 /// transition row is a block a hand moves as a cel's is.
+///
+/// ⛔Not a ghost: a hold or a repeat fills to the next block it meets
+/// (`rederiveRunBehaviors`), so a ghost read as a neighbour met every
+/// block moved after it. 🗣️유저 F-675 (12-09): 「앞 블록이 홀드면 닿는거라는
+/// 판정인지 계속 주황선인데, 실제로 닿는거만 주황색 선 되도록」 — a ghost
+/// neither moves nor stands in a move's way (F-137), and no block meets it.
 List<BlockOnRow> blocksOnRow(Layer layer) => [
   for (final block in drawingBlocks(layer.timeline))
-    (
-      start: block.startIndex,
-      endExclusive: block.endIndexExclusive,
-      entry: block.entry.ghost ? null : block.entry,
-    ),
+    if (!block.entry.ghost)
+      (
+        start: block.startIndex,
+        endExclusive: block.endIndexExclusive,
+        entry: block.entry,
+      ),
   for (final MapEntry(key: start, value: span) in layer.instructions.entries)
     (start: start, endExclusive: start + span.length, entry: span),
 ];
@@ -71,7 +76,7 @@ BlockMoveEnds? blockMoveEnds({
 }) {
   final stood = <Object>{
     for (final row in before)
-      for (final block in row) ?block.entry,
+      for (final block in row) block.entry,
   };
   final moving = <({int row, BlockOnRow block})>[];
   final staying = <int, List<BlockOnRow>>{};
@@ -79,7 +84,6 @@ BlockMoveEnds? blockMoveEnds({
     final was = {for (final block in before[row]) block.start: block.entry};
     for (final block in blocks) {
       final carried =
-          block.entry != null &&
           block.start >= band.start &&
           block.endExclusive <= band.endExclusive &&
           was[block.start] != block.entry &&
