@@ -1368,6 +1368,64 @@ void main() {
     refused.free();
   });
 
+  // 🗣️F-658-Q3 (유저 2026-12-08, 「칸마다 진짜 그림을 빠르게 — 구조로」):
+  // what a row asks the grid's batch in its paint goes to the engine as the
+  // row has painted, baked while the frame paints on — not with the lay,
+  // as the scene is built, where the bake and the lay ran one after the
+  // other within the lay's bound.
+  testWidgets('🚨what a row asks the engine in its paint is handed over as '
+      'the row has painted — before what paints after it', (tester) async {
+    aSmallView(tester);
+    final batch = appGpuGridKernels.kept.batch;
+    final asked = <TimelineGridTilePicture>[];
+    var asks = false;
+    final changed = ValueNotifier(0);
+    final row = _Row(() {
+      if (!asks) {
+        return tile;
+      }
+      final picture = batch.picture(120, 20)!;
+      batch.draw(
+        picture,
+        (TimelineGridTileOpWriter()..fillRect(
+              0,
+              0,
+              120,
+              20,
+              timelineGridPackRgba(const Color(0xFFFF0000)),
+            ))
+            .build(),
+      );
+      return (asked..add(TimelineGridTilePicture(picture))).last;
+    }, changed: changed);
+    final after = _Sees(() => batch.debugFlushes, changed);
+    await tester.pumpWidget(
+      CustomPaint(foregroundPainter: after, child: aGrid(row)),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(row.laidLast, isTrue, reason: '⛔premise: the row lays here');
+
+    asks = true;
+    final flushed = batch.debugFlushes;
+    changed.value += 1;
+    await tester.pump();
+
+    expect(asked, hasLength(1), reason: '⛔premise: it asked one in its paint');
+    expect(
+      after.seen.last,
+      flushed + 1,
+      reason: 'handed over as the row painted, not as the scene is built',
+    );
+    expect(batch.debugFlushes, flushed + 1, reason: 'and not again at the lay');
+    asks = false;
+    row.layFrom(null);
+    await tester.pump();
+    for (final picture in asked) {
+      picture.letGo();
+    }
+  });
+
   testWidgets('a row that lays nothing leaves nothing shown', (tester) async {
     aSmallView(tester);
     final row = _Row(() => tile);
@@ -2857,6 +2915,20 @@ class _Row extends CustomPainter {
 
   @override
   bool shouldRepaint(_Row oldDelegate) => false;
+}
+
+/// What [read] answered each time it was painted — painted with [repaint].
+class _Sees extends CustomPainter {
+  _Sees(this.read, Listenable repaint) : super(repaint: repaint);
+
+  final int Function() read;
+  final seen = <int>[];
+
+  @override
+  void paint(Canvas canvas, Size size) => seen.add(read());
+
+  @override
+  bool shouldRepaint(_Sees oldDelegate) => false;
 }
 
 /// A clip of the rects [at] holds, which clips again as they move.
