@@ -260,6 +260,34 @@ class LayerFoldTwirl extends StatelessWidget {
   }
 }
 
+/// The box across the rail a HALF of a split slot stands in — half the
+/// folder twirl's 24 — and the glyph it draws: smaller than the twirl's
+/// 16, as the half is (I-175-Q4).
+const double railHalfAcross = 12;
+const double railHalfIcon = 12;
+
+/// THE SPLIT SLOT: two buttons in one slot's box, [upper] over [lower] —
+/// a base's attach fold (🗣️I-175, 유저 2026-11-15: 「어태치 접기/펼치기
+/// 버튼을 위아래로 나눠서 위 펼치기 아래 펼치기 이렇게 두개」) and the blend's
+/// steps (🗣️I-203, 유저 2026-12-09: 「위아래버튼은 같은 칸 안에 위 아래
+/// 공간 나눠서. 어태치 버튼 위아래처럼」). Each half stands
+/// [railHalfAcross] across. The sheet's is the rail's turned a quarter
+/// clockwise (I-175-Q4: 「엑스시트는 그냥 90도 회전시키면 되잖아」), glyphs
+/// and all — the upper half to the right.
+Widget railSlotHalves(
+  Axis axis, {
+  required Widget upper,
+  required Widget lower,
+}) {
+  final halves = Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [upper, lower],
+  );
+  return axis == Axis.horizontal
+      ? halves
+      : RotatedBox(quarterTurns: 1, child: halves);
+}
+
 /// What a row's LANE twirl says it will do.
 String layerLaneTwirlTooltip({required bool expanded}) => expanded
     ? AppText.strings.railCollapseLanes
@@ -473,6 +501,7 @@ List<Widget> layerRailTrailingCells({
   Widget? onion,
   Widget? visibility,
   Widget? opacity,
+  Widget? blendStep,
   Widget? blend,
   Widget? trailingRegion,
 }) {
@@ -508,8 +537,10 @@ List<Widget> layerRailTrailingCells({
         layerRailSlot(axis, layerOnionSlotWidth, onion),
       layerRailSlot(axis, layerVisibilitySlotWidth, visibility),
       layerRailSlot(axis, columns.opacity, _plateIn(axis, opacity)),
-      if (optionalColumns.blend)
+      if (optionalColumns.blend) ...[
+        layerRailSlot(axis, layerBlendStepSlotWidth, blendStep),
         layerRailSlot(axis, columns.blend, _plateIn(axis, blend)),
+      ],
     ],
   ];
 }
@@ -545,6 +576,7 @@ enum LayerRailTrailingSlot {
   onion,
   visibility,
   opacity,
+  blendStep,
   blend,
 }
 
@@ -580,7 +612,7 @@ extension LayerRailCarries on LayerRailOptionalColumns {
   /// is.
   bool carries(LayerRailTrailingSlot slot) => switch (slot) {
     LayerRailTrailingSlot.onion => onion,
-    LayerRailTrailingSlot.blend => blend,
+    LayerRailTrailingSlot.blendStep || LayerRailTrailingSlot.blend => blend,
     _ => true,
   };
 }
@@ -594,6 +626,7 @@ double _trailingSlotWidth(
   LayerRailTrailingSlot.onion => layerOnionSlotWidth,
   LayerRailTrailingSlot.visibility => layerVisibilitySlotWidth,
   LayerRailTrailingSlot.opacity => columns.opacity,
+  LayerRailTrailingSlot.blendStep => layerBlendStepSlotWidth,
   LayerRailTrailingSlot.blend => columns.blend,
 };
 

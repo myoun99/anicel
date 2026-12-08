@@ -139,4 +139,18 @@ enum LayerBlendMode {
     for (final mode in LayerBlendMode.values)
       if (isGroup || mode != LayerBlendMode.passThrough) mode,
   ];
+
+  /// The mode [by] steps from [mode] along [optionsFor] — 🗣️I-203 (유저
+  /// 2026-12-09): 「블렌드 리스트 순서기준 위/아래로 누를때마다 변경 하는
+  /// 동작. 블렌드모드 하나하나 결과 확인할때용」 — or null past either end
+  /// of the list, where the steps stop (I-203-Q1).
+  static LayerBlendMode? steppedFrom(
+    LayerBlendMode mode, {
+    required bool isGroup,
+    required int by,
+  }) {
+    final options = optionsFor(isGroup: isGroup);
+    final at = options.indexOf(mode) + by;
+    return at < 0 || at >= options.length ? null : options[at];
+  }
 }

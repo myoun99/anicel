@@ -2424,6 +2424,8 @@ enum AppStrings {
   // Japanese hangs a particle on it, so no one template reads right in all
   // five languages.
   String get railLayerBlendMode => _s('railLayerBlendMode');
+  String get railBlendModeUp => _s('railBlendModeUp');
+  String get railBlendModeDown => _s('railBlendModeDown');
   String get railFolderBlendMode => _s('railFolderBlendMode');
   String get tlFxBasisTemplate => _s('tlFxBasisTemplate');
   String get tlRasterizeFxTemplate => _s('tlRasterizeFxTemplate');
@@ -3941,6 +3943,8 @@ enum AppStrings {
     'tlCollapseAllLayers': 'Collapse all layers',
     'tlExpandAllLayers': 'Expand all layers',
     'railLayerBlendMode': 'Layer blend mode',
+    'railBlendModeUp': 'Previous blend mode',
+    'railBlendModeDown': 'Next blend mode',
     'railFolderBlendMode': 'Folder blend mode',
     'tlFxBasisTemplate': '{name} applies per',
     'tlRasterizeFxTemplate': 'Rasterize {name}',
@@ -5926,6 +5930,8 @@ enum AppStrings {
     'tlCollapseAllLayers': 'すべてのレイヤーを折りたたむ',
     'tlExpandAllLayers': 'すべてのレイヤーを展開',
     'railLayerBlendMode': 'レイヤーの合成モード',
+    'railBlendModeUp': '前の合成モード',
+    'railBlendModeDown': '次の合成モード',
     'railFolderBlendMode': 'フォルダーの合成モード',
     'tlFxBasisTemplate': '{name}の適用対象',
     'tlRasterizeFxTemplate': '{name}をラスタライズ',
@@ -7948,6 +7954,8 @@ enum AppStrings {
     'tlCollapseAllLayers': '모든 레이어 접기',
     'tlExpandAllLayers': '모든 레이어 펼치기',
     'railLayerBlendMode': '레이어 블렌드 모드',
+    'railBlendModeUp': '이전 블렌드 모드',
+    'railBlendModeDown': '다음 블렌드 모드',
     'railFolderBlendMode': '폴더 블렌드 모드',
     'tlFxBasisTemplate': '{name} 적용 대상',
     'tlRasterizeFxTemplate': '{name} 래스터라이즈',
@@ -10137,6 +10145,8 @@ enum AppStrings {
     'tlCollapseAllLayers': 'Replier tous les calques',
     'tlExpandAllLayers': 'Déplier tous les calques',
     'railLayerBlendMode': 'Mode de fusion du calque',
+    'railBlendModeUp': 'Mode de fusion précédent',
+    'railBlendModeDown': 'Mode de fusion suivant',
     'railFolderBlendMode': 'Mode de fusion du dossier',
     'tlFxBasisTemplate': '{name} s’applique par',
     'tlRasterizeFxTemplate': 'Pixelliser {name}',
@@ -12091,6 +12101,8 @@ enum AppStrings {
     'tlCollapseAllLayers': '折叠所有图层',
     'tlExpandAllLayers': '展开所有图层',
     'railLayerBlendMode': '图层混合模式',
+    'railBlendModeUp': '上一个混合模式',
+    'railBlendModeDown': '下一个混合模式',
     'railFolderBlendMode': '文件夹混合模式',
     'tlFxBasisTemplate': '{name}的应用对象',
     'tlRasterizeFxTemplate': '栅格化{name}',

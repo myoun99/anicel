@@ -192,6 +192,68 @@ void main() {
     );
   });
 
+  testWidgets('🗣️I-203: the steps right of the opacity bar walk the chip '
+      'list a mode a press, up and down — a folder from Pass through — and '
+      'go dark at its ends', (tester) async {
+    // 유저 2026-12-09: 「블렌드 리스트 순서기준 위/아래로 누를때마다 변경
+    // 하는 동작. 블렌드모드 하나하나 결과 확인할때용」.
+    final committed = <(LayerId, LayerBlendMode)>[];
+    Future<void> show(LayerKind kind, LayerBlendMode mode) =>
+        tester.pumpWidget(
+          MaterialApp(
+            home: Material(
+              child: TimelineLayerControlsRow(
+                layer: Layer(
+                  id: const LayerId('a'),
+                  name: 'A',
+                  kind: kind,
+                  blendMode: mode,
+                  frames: const [],
+                ),
+                active: false,
+                metrics: TimelineGridMetrics.defaults,
+                onSelectLayer: (_) {},
+                onToggleLayerVisibility: (_) {},
+                onLayerOpacityChanged: (_, _) {},
+                onToggleLayerTimesheet: (_) {},
+                onLayerMarkSelected: (_, _) {},
+                onLayerBlendModeSelected: (id, mode) =>
+                    committed.add((id, mode)),
+              ),
+            ),
+          ),
+        );
+    final up = find.named('timeline-layer-blend-step-up-a');
+    final down = find.named('timeline-layer-blend-step-down-a');
+    bool live(Finder half) =>
+        tester.widget<RailGlyphButton>(half).onPressed != null;
+    const a = LayerId('a');
+
+    await show(LayerKind.animation, LayerBlendMode.multiply);
+    await tester.tap(down);
+    await tester.tap(up);
+    expect(committed, [
+      (a, LayerBlendMode.colorBurn),
+      (a, LayerBlendMode.darken),
+    ], reason: 'the chip list: …darken, multiply, color burn…');
+
+    await show(LayerKind.animation, LayerBlendMode.normal);
+    expect(live(up), isFalse, reason: 'a drawing row starts at Normal');
+    expect(live(down), isTrue);
+
+    await show(LayerKind.animation, LayerBlendMode.luminosity);
+    expect(live(down), isFalse, reason: 'the list ends at Luminosity');
+    expect(live(up), isTrue);
+
+    committed.clear();
+    await show(LayerKind.folder, LayerBlendMode.normal);
+    await tester.tap(up);
+    expect(committed, [(a, LayerBlendMode.passThrough)]);
+
+    await show(LayerKind.camera, LayerBlendMode.normal);
+    expect(up, findsNothing, reason: 'no chip, no steps — the slot stays');
+  });
+
   testWidgets('R28 #2: the row blend control IS the tool-settings button — '
       'shared widget, no caret, centered in the blend slot', (tester) async {
     final drawing = Layer(

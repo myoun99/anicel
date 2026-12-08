@@ -164,7 +164,10 @@ void main() {
           columns: layerRailColumnWidthsAtOne,
           optionalColumns: noOptionalRailColumns,
         ),
-        carried - layerOnionSlotWidth - layerBlendSlotWidth,
+        carried -
+            layerOnionSlotWidth -
+            layerBlendStepSlotWidth -
+            layerBlendSlotWidth,
       );
     });
 
@@ -687,7 +690,10 @@ void main() {
           from: LayerRailTrailingSlot.visibility,
           optionalColumns: (onion: false, blend: true),
         ),
-        layerVisibilitySlotWidth + layerOpacitySlotWidth + layerBlendSlotWidth,
+        layerVisibilitySlotWidth +
+            layerOpacitySlotWidth +
+            layerBlendStepSlotWidth +
+            layerBlendSlotWidth,
       );
       // R10 R6: the eye-swipe band read the tail by hand and forgot BLEND
       // entirely, so the band sat 58px off the eye whenever blend showed.
@@ -703,13 +709,13 @@ void main() {
               from: LayerRailTrailingSlot.visibility,
               optionalColumns: noOptionalRailColumns,
             ),
-        layerBlendSlotWidth,
+        layerBlendStepSlotWidth + layerBlendSlotWidth,
       );
     });
 
     test('the optional columns are the only ones a host may decline', () {
-      // Onion and blend are the two the SKELETON makes optional, and the
-      // sheet carries both. Nothing else can be dropped: every rail surface
+      // Onion and blend are the two the SKELETON makes optional — the blend
+      // with its steps (I-203) — and the sheet carries both. Nothing else can be dropped: every rail surface
       // draws every other slot, which is what makes the legend's icons line
       // up over them.
       expect(
@@ -721,7 +727,7 @@ void main() {
               columns: layerRailColumnWidthsAtOne,
               optionalColumns: noOptionalRailColumns,
             ),
-        layerOnionSlotWidth + layerBlendSlotWidth,
+        layerOnionSlotWidth + layerBlendStepSlotWidth + layerBlendSlotWidth,
       );
 
       // A panel too short for even the rail's floor never produces a
