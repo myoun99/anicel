@@ -1234,8 +1234,20 @@ final _bodies = cloneBodies('lib');
 /// the band's write over the one cell (the mark's since I-185, the
 /// marker's with it): two, so not merged (3의 규칙) — each carries a
 /// ⛔SECOND comment where it stands.
+///
+/// 213 → 214 (2026-12-08, F-655 the debug window's caught errors). 🔬
+/// `near_clones.dart --top 1000` on the lane over master (`334802372`):
+/// none gone, one added —
+///
+///       CaughtErrors.install  EngineRefusals.install            (90%)
+///
+/// read: one algorithm — the two doors an error comes through
+/// (`FlutterError.onError`, `PlatformDispatcher.instance.onError`) each
+/// wrapped, what it held still told — written for a second listener. Two,
+/// so not merged (3의 규칙): each carries a ⛔SECOND comment where it
+/// stands, and a third merges the three.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 213;
+  const ceiling = 214;
 
   test(
     'near-miss copies across bodies do not grow past their count',
