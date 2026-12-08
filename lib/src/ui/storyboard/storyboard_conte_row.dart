@@ -560,6 +560,11 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
 
   /// The block of [shown] whose frames hold [local], by its start
   /// ([BlockHoverRegion]).
+  ///
+  /// ⛔SECOND — the timeline row's `TimelineFrameCellsRow._blockAt` asks
+  /// the same of its layer (F-667). Two, so not merged (3의 규칙); a third
+  /// asker of a row's block at a frame merges the three beside
+  /// [timelineRowBlocks].
   int? _blockAt(Layer shown, Offset local) {
     final frame = _frameAtX(local.dx);
     for (final (start, length) in timelineRowBlocks(shown)) {

@@ -449,6 +449,11 @@ class TimelineFrameCellsRow extends StatelessWidget {
 
   /// The block whose frames hold [local], by its start — on the row's
   /// committed layer, as its press reads a frame ([BlockHoverRegion]).
+  ///
+  /// ⛔SECOND — the conte row's `_StoryboardConteRow._blockAt` asks the
+  /// same of its shown row (F-667). Two, so not merged (3의 규칙); a third
+  /// asker of a row's block at a frame merges the three beside
+  /// [timelineRowBlocks].
   int? _blockAt(Offset local) {
     final frame = geometry.value.cellAt(partAlong(axis, local));
     for (final (start, length) in timelineRowBlocks(layer)) {

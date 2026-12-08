@@ -1244,10 +1244,22 @@ final _bodies = cloneBodies('lib');
 /// read: one algorithm — the two doors an error comes through
 /// (`FlutterError.onError`, `PlatformDispatcher.instance.onError`) each
 /// wrapped, what it held still told — written for a second listener. Two,
-/// so not merged (3의 규칙): each carries a ⛔SECOND comment where it
+//// so not merged (3의 규칙): each carries a ⛔SECOND comment where it
 /// stands, and a third merges the three.
+///
+/// 214 → 215 (2026-12-08, F-667 a big row's blocks wear the cut block's
+/// hover). 🔬`near_clones.dart --top 1000` on the lane over master
+/// (`fd3e70917`), the lane rebased on it: none gone, one added —
+///
+///       _StoryboardConteRow._blockAt  TimelineFrameCellsRow._blockAt (80%)
+///
+/// read: one algorithm — the row's block whose frames hold the pointer's
+/// frame, by its start, over `timelineRowBlocks` — each row reading the
+/// frame its own way (the timeline's geometry cell, the conte's x). Two,
+/// so not merged (3의 규칙): each carries a ⛔SECOND comment where it
+/// stands, and a third asker merges the three beside `timelineRowBlocks`.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 214;
+  const ceiling = 215;
 
   test(
     'near-miss copies across bodies do not grow past their count',
