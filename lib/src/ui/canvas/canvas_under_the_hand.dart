@@ -14,7 +14,8 @@ import 'package:flutter/foundation.dart';
 ///
 /// ⚠️App-wide and static, as a drag in flight is (`CanvasDragInFlight`): the
 /// tool is the app's, not one panel's. Each canvas says so for its own aim,
-/// and lets go of it when it goes away. ⛔Not one with that one till a third
+/// and lets go of it when it goes away — a playing canvas from the run
+/// layer over it (`PlaybackRunLayer`), which its census cannot hear under. ⛔Not one with that one till a third
 /// reads its owners alike.
 abstract final class CanvasUnderTheHand {
   /// True while any canvas has an aim.

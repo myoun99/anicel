@@ -183,6 +183,12 @@ void main() {
     final session = await pumpEditor(tester);
     final tools = await arm(tester, CanvasTool.brush);
     await play(tester, session);
+    // The hand on the canvas, where Alt is the eyedropper (F-658-Q2).
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: onCanvas(tester));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(onCanvas(tester) + const Offset(4, 4));
+    await tester.pump();
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
     await tester.pump();
@@ -201,6 +207,11 @@ void main() {
 
     expect(session.playbackRig.playback.isPlaying, isFalse);
     expect(tools.value.color, ink);
+    // Stopped, the run layer is gone and lets go of the hand it told: off
+    // every canvas the tool comes back, Alt still held.
+    await mouse.moveTo(const Offset(1, 1));
+    await tester.pump();
+    expect(tools.value.tool, CanvasTool.brush, reason: 'off every canvas');
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     await settle(tester, session);
   });

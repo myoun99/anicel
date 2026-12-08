@@ -21,6 +21,7 @@ import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/app_shortcuts.dart';
 import '../../helpers/frame_keys.dart';
 import '../../helpers/named_finders.dart';
+import '../../helpers/panel_finders.dart';
 
 /// P1: the app-level shortcut layer end to end — flipping, tools, undo,
 /// the text-field bare-letter guard and live re-recording through the
@@ -228,6 +229,12 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
     await tester.pumpAndSettle();
     expect(toolOf(), CanvasTool.brush);
+    // The hand on the canvas, where Alt is the eyedropper (F-658-Q2).
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: visibleCanvasPoint(tester));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(visibleCanvasPoint(tester, offset: const Offset(4, 4)));
+    await tester.pump();
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
     await tester.pump();

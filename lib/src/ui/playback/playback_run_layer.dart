@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../canvas/canvas_under_the_hand.dart';
 import '../input/control_press_claim.dart';
 import 'canvas_playback_controller.dart';
 import 'playback_prerender_scheduler.dart';
@@ -48,8 +49,23 @@ class _PlaybackRunLayerState extends State<PlaybackRunLayer>
   @override
   void dispose() {
     widget.controller.detachTicker(this);
+    CanvasUnderTheHand.report(this, aimed: false);
     super.dispose();
   }
+
+  /// 🗣️F-658-Q2 (유저 2026-12-08, 「Alt 는 손이 있는 곳의 것」): a playing
+  /// canvas is a canvas. This layer covers it whole, so the canvas's own
+  /// census under it (its tool entrance) hears no hover while a run plays —
+  /// the hand on it is told the app from here, and I-15's held eyedropper
+  /// is the tool playing or not. The press still only stops (T28-c).
+  /// ⚠️A mouse or a stylus alone: Flutter tracks no other device's hover.
+  /// ⛔Opaque, as the press is: a region that is not lets the hit test go on
+  /// to the canvas under it, and its tool entrance hears the press too.
+  Widget _toldTheHand(Widget child) => MouseRegion(
+    onEnter: (_) => CanvasUnderTheHand.report(this, aimed: true),
+    onExit: (_) => CanvasUnderTheHand.report(this, aimed: false),
+    child: child,
+  );
 
   /// The whole layer as one press that stops playback.
   ///
@@ -60,15 +76,17 @@ class _PlaybackRunLayerState extends State<PlaybackRunLayer>
   /// and not for a press the canvas turned into a gesture: D13's 「a press
   /// that navigates nothing」, kept exactly.
   @override
-  Widget build(BuildContext context) => ControlPressClaim(
-    onPressed: widget.controller.stop,
-    child: GestureDetector(
-      key: const ValueKey<String>('canvas-playback-view'),
-      behavior: HitTestBehavior.opaque,
-      onTap: silentPress(widget.controller.stop),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [?widget.child, _prerenderProgressBar()],
+  Widget build(BuildContext context) => _toldTheHand(
+    ControlPressClaim(
+      onPressed: widget.controller.stop,
+      child: GestureDetector(
+        key: const ValueKey<String>('canvas-playback-view'),
+        behavior: HitTestBehavior.opaque,
+        onTap: silentPress(widget.controller.stop),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [?widget.child, _prerenderProgressBar()],
+        ),
       ),
     ),
   );
