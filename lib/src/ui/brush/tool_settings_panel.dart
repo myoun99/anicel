@@ -1563,20 +1563,11 @@ class _WarpPointList {
   /// the same way (「같은 꼴로」, the page the answer was given on).
   Widget linesOf(int point, {required int across}) {
     final name = '${point % across + 1} · ${point ~/ across + 1}';
-    Widget lines({required bool inHand}) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ToolSettingRow.bar(
-          label: name,
-          labelLit: inHand,
-          bar: _pointBox(point, horizontal: true),
-        ),
-        ToolSettingRow.bar(
-          label: '',
-          bar: _pointBox(point, horizontal: false),
-        ),
-      ],
+    Widget lines({required bool inHand}) => ToolSettingValuePair(
+      label: name,
+      labelLit: inHand,
+      first: _pointBox(point, horizontal: true),
+      second: _pointBox(point, horizontal: false),
     );
     final live = _live;
     return KeyedSubtree(
@@ -1827,9 +1818,9 @@ class _MoveSettingsState extends State<_MoveSettings> {
         title: strings.toolTransform,
         controller: _points.scroll,
         children: [
-          ToolSettingRow.bar(
+          ToolSettingValuePair(
             label: strings.trPosition,
-            bar: _valueBox(
+            first: _valueBox(
               keyValue: 'move-x-field',
               name: 'X',
               value: _BoxValue(
@@ -1837,10 +1828,7 @@ class _MoveSettingsState extends State<_MoveSettings> {
                 write: (now, tx) => now.copyWith(tx: tx),
               ),
             ),
-          ),
-          ToolSettingRow.bar(
-            label: '',
-            bar: _valueBox(
+            second: _valueBox(
               keyValue: 'move-y-field',
               name: 'Y',
               value: _BoxValue(
@@ -1861,7 +1849,7 @@ class _MoveSettingsState extends State<_MoveSettings> {
           // 칸을 바꿀 때 다른 칸도 같은 비율로」. Each box still names its own
           // axis; linked, the write carries the other along by the same
           // ratio and leaves its sign alone (`TransformValues.withScaleX`).
-          ToolSettingRow.bar(
+          ToolSettingValuePair(
             label: strings.trScale,
             labelEnd: ScaleChainButton(
               keyValue: 'move-scale-link-switch',
@@ -1872,7 +1860,7 @@ class _MoveSettingsState extends State<_MoveSettings> {
                       options.copyWith(scaleLinked: !options.scaleLinked),
                     ),
             ),
-            bar: _valueBox(
+            first: _valueBox(
               keyValue: 'move-scale-x-field',
               name: 'X',
               value: _BoxValue(
@@ -1887,10 +1875,7 @@ class _MoveSettingsState extends State<_MoveSettings> {
                 perUnit: 0.01,
               ),
             ),
-          ),
-          ToolSettingRow.bar(
-            label: '',
-            bar: _valueBox(
+            second: _valueBox(
               keyValue: 'move-scale-y-field',
               name: 'Y',
               value: _BoxValue(
@@ -1946,9 +1931,9 @@ class _MoveSettingsState extends State<_MoveSettings> {
           // so a row that appeared and vanished would be inventing a rule
           // the rotation does not have — and 「없다가 생기는 UI 금지」
           // besides.
-          ToolSettingRow.bar(
+          ToolSettingValuePair(
             label: strings.trAnchorPoint,
-            bar: _valueBox(
+            first: _valueBox(
               keyValue: 'move-anchor-x-field',
               name: 'X',
               value: _BoxValue(
@@ -1956,10 +1941,7 @@ class _MoveSettingsState extends State<_MoveSettings> {
                 write: (now, anchorX) => now.copyWith(anchorX: anchorX),
               ),
             ),
-          ),
-          ToolSettingRow.bar(
-            label: '',
-            bar: _valueBox(
+            second: _valueBox(
               keyValue: 'move-anchor-y-field',
               name: 'Y',
               value: _BoxValue(
@@ -1968,10 +1950,10 @@ class _MoveSettingsState extends State<_MoveSettings> {
               ),
             ),
           ),
-          if (inMesh) ...[
-            ToolSettingRow.bar(
+          if (inMesh)
+            ToolSettingValuePair(
               label: strings.trMesh,
-              bar: _meshBox(
+              first: _meshBox(
                 keyValue: 'move-mesh-columns-field',
                 name: strings.trMeshColumns,
                 value: options.meshColumns,
@@ -1979,10 +1961,7 @@ class _MoveSettingsState extends State<_MoveSettings> {
                 onChanged: (cells) =>
                     meshHandler?.call(options.copyWith(meshColumns: cells)),
               ),
-            ),
-            ToolSettingRow.bar(
-              label: '',
-              bar: _meshBox(
+              second: _meshBox(
                 keyValue: 'move-mesh-rows-field',
                 name: strings.trMeshRows,
                 value: options.meshRows,
@@ -1991,7 +1970,6 @@ class _MoveSettingsState extends State<_MoveSettings> {
                     meshHandler?.call(options.copyWith(meshRows: cells)),
               ),
             ),
-          ],
           // Every point the armed mode's warp holds, row by row — a 메쉬
           // grid's, the 퍼스 quad's four; 일반 has none. ⚠️In the modes that
           // have them and no other, as 메시's two rows stand in 메쉬 alone

@@ -913,7 +913,8 @@ class _BoxRows extends StatelessWidget {
 
   /// Where the middle of the text in hand's box stands (I-95,
   /// [TextToolSettingsValues.boxCentre]) — in the transform tool's own
-  /// boxes and rows: X on the name's line, Y under it. A scrub or a step
+  /// boxes and rows: X and Y side by side where they have the room, else
+  /// X on the name's line and Y under it ([ToolSettingValuePair]). A scrub or a step
   /// carries the text as a hand does, one step back a scrub; a number
   /// typed stands it there exactly. Under them, the two that stand it on
   /// the canvas's middle lines. With none in hand all keep their places,
@@ -921,17 +922,14 @@ class _BoxRows extends StatelessWidget {
   List<Widget> _place() {
     final strings = AppText.strings;
     return [
-      ToolSettingRow.bar(
+      ToolSettingValuePair(
         label: strings.trPosition,
-        bar: _valueBox(
+        first: _valueBox(
           keyValue: 'text-tool-x',
           name: 'X',
           axis: Axis.horizontal,
         ),
-      ),
-      ToolSettingRow.bar(
-        label: '',
-        bar: _valueBox(
+        second: _valueBox(
           keyValue: 'text-tool-y',
           name: 'Y',
           axis: Axis.vertical,

@@ -1,6 +1,7 @@
 import '../widgets/angle_dial.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/boolean_dot.dart';
+import '../widgets/value_box_row.dart';
 import '../widgets/drag_value_label.dart';
 import '../widgets/field_slider.dart' show FieldSlider;
 import '../widgets/instant_tap_region.dart';
@@ -37,7 +38,6 @@ import 'layer_label_controls.dart'
         fxGlyphStyle,
         layerLaneChipsSlotWidth,
         layerLanePinSlotWidth,
-        layerLaneValueBoxGap,
         layerMarkColor,
         layerRailColumnWidthsIn,
         railSelectedRowColor;
@@ -715,16 +715,13 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
       onOperationEnd: _endScrub,
       onEditSubmit: (typed) => _typePart(parts, index, typed),
     );
-    return Row(
-      children: [
-        for (final (index, part) in parts.indexed) ...[
-          if (index > 0) const SizedBox(width: layerLaneValueBoxGap),
-          Flexible(
-            child: turns && index == 0
-                ? _withDial(box(index, part), valueLabel)
-                : box(index, part),
-          ),
-        ],
+    return ValueBoxRow(
+      boxes: [
+        for (final (index, part) in parts.indexed)
+          if (turns && index == 0)
+            _withDial(box(index, part), valueLabel)
+          else
+            box(index, part),
       ],
     );
   }
@@ -752,7 +749,7 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
             onTurnEnd: _endScrub,
           ),
         ),
-        const SizedBox(width: layerLaneValueBoxGap),
+        const SizedBox(width: ValueBoxRow.gap),
         Expanded(child: turns),
       ],
     );

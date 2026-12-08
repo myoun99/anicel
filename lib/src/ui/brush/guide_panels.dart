@@ -633,31 +633,14 @@ class _GuidePointValues extends StatelessWidget {
       };
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      ToolSettingRow.bar(
-        label: label,
-        bar: _following(
-          (shown) => _box(
-            shown,
-            name: 'X',
-            read: (at) => at.x,
-            write: _withX,
-          ),
-        ),
-      ),
-      ToolSettingRow.bar(
-        label: '',
-        bar: _following(
-          (shown) => _box(
-            shown,
-            name: 'Y',
-            read: (at) => at.y,
-            write: _withY,
-          ),
-        ),
-      ),
-    ],
+  Widget build(BuildContext context) => ToolSettingValuePair(
+    label: label,
+    first: _following(
+      (shown) => _box(shown, name: 'X', read: (at) => at.x, write: _withX),
+    ),
+    second: _following(
+      (shown) => _box(shown, name: 'Y', read: (at) => at.y, write: _withY),
+    ),
   );
 }
 

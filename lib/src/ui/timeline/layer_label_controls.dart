@@ -31,6 +31,7 @@ import 'berth_row.dart';
 import 'memo_token.dart' show KeptPiece;
 import '../widgets/named.dart';
 import '../widgets/rail_glyph_button.dart';
+import '../widgets/value_box_row.dart';
 import '../text/text_line.dart' show textLineTypeIn;
 import 'layer_plate_words.dart';
 import 'row_control_surface.dart';
@@ -370,9 +371,7 @@ LayerRailColumnWidths layerRailColumnWidthsIn(BuildContext context) {
     // bar (F-606, 2026-11-16 → I-177, 11-17).
     blend: layerBlendSlotWidth + layerBlendColumnGrowthIn(context),
     // Two boxes, each as much wider as its name and its widest number.
-    laneValue:
-        layerLaneValueSlotWidth +
-        2 * FieldSlider.widthGrowthIn(context, const [_laneValueWidest]),
+    laneValue: ValueBoxRow.pairExtentIn(context),
   );
   _railColumnsMemo = (key: key, columns: columns);
   return columns;
@@ -401,8 +400,10 @@ LayerRailColumnWidths layerRailColumnWidthsIn(BuildContext context) {
 /// the rail pays the column's growth: 「값 칸이 188에서 약 260px로 넓어지고,
 /// 레일도 그만큼 넓어집니다」 (asked 2026-10-10, 「문제없는데」). ↩️80px, the
 /// value written in blue and shrunk to fit it; then 188, two bare boxes.
-const double layerLaneValueSlotWidth =
-    2 * _laneValueBoxWidth + layerLaneValueBoxGap + layerLaneValueHandsWidth;
+///
+/// The pair's own room ([ValueBoxRow.pairExtent]): a tool's X and Y stand
+/// side by side where they have it (F-668).
+const double layerLaneValueSlotWidth = ValueBoxRow.pairExtent;
 
 /// What a pair's HANDS take of the column — each box's ± and pencil
 /// ([FieldSlider.handsReach]) — the room the rail pays along its length for
@@ -410,16 +411,6 @@ const double layerLaneValueSlotWidth =
 /// none of: there a lane's value row, turned, fits in the lane's own column
 /// under its name (`XSheetTimelineGrid.naturalHeaderBlockExtent`).
 const double layerLaneValueHandsWidth = 2 * FieldSlider.handsReach;
-
-/// One of the column's boxes at 1×, before its hands.
-const double _laneValueBoxWidth = 91;
-
-/// Between a pair's two boxes: the tool settings' gap between two cells.
-const double layerLaneValueBoxGap = 6;
-
-/// What one of the column's boxes says at its widest: its name and a
-/// four-digit coordinate with its sign.
-const String _laneValueWidest = 'X -0000.00';
 
 /// The per-layer onion-skin toggle column (UI-R17 #5, TVPaint style).
 const double layerOnionSlotWidth = 22;

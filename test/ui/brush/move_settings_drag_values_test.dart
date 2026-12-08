@@ -677,16 +677,21 @@ void main() {
     expect(apply().onPressed, isNotNull);
   });
 
-  /// 🗣️tool-settings-panel-tidy (유저 2026-10-10): the values in rows and
-  /// columns — ONE VALUE A LINE, X over Y, each with its ± and its pencil
-  /// where a bar's stand (「열당 하나. x만두고 다음열에 y두고」); the flips a
-  /// line of their own under 회전, half the control column each; 초기화 ·
-  /// 적용 as the last line. ↩️X beside Y, a pair a row, the flips in the
-  /// rotation row's second cell; before that 유저 08-13's order 좌우반전 ·
-  /// 상하반전 · 리셋 · 적용 was one row of its own under the numbers.
-  testWidgets('a value a line, X over Y in one column, each with its hands '
-      'at the end; the flips a line under 회전; 초기화 · 적용 end the '
-      'settings', (tester) async {
+  /// 🗣️F-668 (유저 2026-12-08): 「x랑 y값 조절하는곳 fx같은거 그대로 법
+  /// 통일해서 사용 — 예를들어 변형도구의 x랑 y 바꾸는거, 해당 영역에서
+  /// 좌우공간 있으면 fx처럼 X Y 같은열에 표시한다던가. 없으면 지금처럼
+  /// 한줄마다」 — a pair on its name's line where it has the fx rail's
+  /// room, as this panel does (`ToolSettingValuePair`), each box with its ±
+  /// and its pencil after it; the flips a line of their own under 회전, half
+  /// the control column each; 초기화 · 적용 as the last line.
+  /// ↩️ONE VALUE A LINE, X over Y, at every width (tool-settings-panel-tidy,
+  /// 유저 2026-10-10: 「열당 하나. x만두고 다음열에 y두고」) — what a narrow
+  /// panel still does; before that X beside Y, a pair a row, the flips in
+  /// the rotation row's second cell, and before that 유저 08-13's order
+  /// 좌우반전 · 상하반전 · 리셋 · 적용 one row of its own under the numbers.
+  testWidgets('a pair a line, X then Y, each box with its hands after it, '
+      'the firsts in one column; the flips a line under 회전; 초기화 · 적용 '
+      'end the settings', (tester) async {
     // In 메쉬, where every row stands (F-478-Q1).
     // ⚠️Tall enough for every line to be built: 메쉬 lists its grid's
     // points between the grid's two rows and the last line (F-586).
@@ -700,32 +705,38 @@ void main() {
     );
     Rect at(String key) => tester.getRect(find.byKey(ValueKey<String>(key)));
 
-    const values = [
-      'move-x-field',
-      'move-y-field',
-      'move-scale-x-field',
-      'move-scale-y-field',
-      'move-angle-field',
-      'move-anchor-x-field',
-      'move-anchor-y-field',
-      'move-mesh-columns-field',
-      'move-mesh-rows-field',
+    const lines = [
+      ('move-x-field', 'move-y-field'),
+      ('move-scale-x-field', 'move-scale-y-field'),
+      ('move-angle-field', null),
+      ('move-anchor-x-field', 'move-anchor-y-field'),
+      ('move-mesh-columns-field', 'move-mesh-rows-field'),
     ];
-    final first = at(values.first);
-    for (final (index, key) in values.indexed) {
+    final single = at('move-angle-field');
+    final endHands = at('move-angle-field-step-up').left;
+    String? above;
+    for (final (key, second) in lines) {
       final box = at(key);
-      expect(box.left, first.left, reason: '$key: the one column');
-      expect(box.right, first.right, reason: '$key: the one column');
-      expect(at('$key-step-up').left, at('move-x-field-step-up').left,
-          reason: '$key: its ± in the one end column');
-      expect(at('$key-edit').left, at('move-x-field-edit').left,
-          reason: '$key: its pencil after them');
+      expect(box.left, single.left, reason: '$key: the one column');
       expect(at('$key-step-up').left, greaterThan(box.right),
           reason: '$key: the hands after the box');
-      if (index > 0) {
-        expect(box.top, greaterThan(at(values[index - 1]).bottom),
-            reason: '$key: a line under ${values[index - 1]}');
+      expect(at('$key-edit').left, greaterThan(at('$key-step-up').left),
+          reason: '$key: its pencil after its ±');
+      if (above != null) {
+        expect(box.top, greaterThan(at(above).bottom),
+            reason: '$key: a line under $above');
       }
+      above = key;
+      if (second == null) {
+        continue;
+      }
+      final other = at(second);
+      expect(other.top, box.top, reason: '$second: on $key\'s line');
+      expect(other.left, greaterThan(at('$key-edit').right),
+          reason: '$second: after $key\'s hands');
+      expect(at('$second-step-up').left, endHands,
+          reason: '$second: its ± in the one end column');
+      expect(other.width, box.width, reason: '$second: half, as $key');
     }
 
     final angle = at('move-angle-field');
