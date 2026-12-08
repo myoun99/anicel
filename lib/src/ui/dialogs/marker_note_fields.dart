@@ -104,32 +104,63 @@ class MarkerNoteFields extends StatelessWidget {
 /// 더블클릭하던) 이름편집에 추가로 마커편집 항목 등장. 색 바꿀수있고 메모
 /// 적을수있음」 — so each block window holds one where its cell has a
 /// marker, and shows [fields] under its own.
+///
+/// ⛔It holds no controller: its words' field is its own widget's, gone
+/// with the field. ↩️It held the field's controller and the window's
+/// caller disposed it when the window's answer came back — while the
+/// window was still closing and its field still being built (🔬12-08,
+/// `A TextEditingController was used after being disposed` on OK).
 class BlockMarkerEdit {
   BlockMarkerEdit(BlockMarker marker)
-    : _color = marker.color,
-      _text = TextEditingController(text: marker.text);
+    : _text = marker.text,
+      _color = marker.color;
 
-  final TextEditingController _text;
+  String _text;
   RulerMarkerColor _color;
 
   /// The marker as the window leaves it — the words as typed, a space a
   /// glyph's place as on a ruler marker's ribbon.
-  BlockMarker get edited => BlockMarker(text: _text.text, color: _color);
+  BlockMarker get edited => BlockMarker(text: _text, color: _color);
 
   /// The marker's place in the window, under the window's own fields —
   /// [setState] being the window's, so a colour picked shows at once.
   Widget fields(StateSetter setState) => Padding(
     padding: const EdgeInsets.only(top: 12),
-    child: MarkerNoteFields(
-      keyPrefix: 'block-marker',
-      textLabel: AppText.strings.blockMarkerLabel,
-      textController: _text,
-      color: _color,
-      onColor: (color) => setState(() => _color = color),
-    ),
+    child: _BlockMarkerFields(edit: this, setState: setState),
   );
+}
 
-  void dispose() => _text.dispose();
+/// [BlockMarkerEdit]'s fields, with the words' controller they own.
+class _BlockMarkerFields extends StatefulWidget {
+  const _BlockMarkerFields({required this.edit, required this.setState});
+
+  final BlockMarkerEdit edit;
+  final StateSetter setState;
+
+  @override
+  State<_BlockMarkerFields> createState() => _BlockMarkerFieldsState();
+}
+
+class _BlockMarkerFieldsState extends State<_BlockMarkerFields> {
+  late final TextEditingController _text = TextEditingController(
+    text: widget.edit._text,
+  )
+    ..addListener(() => widget.edit._text = _text.text);
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MarkerNoteFields(
+    keyPrefix: 'block-marker',
+    textLabel: AppText.strings.blockMarkerLabel,
+    textController: _text,
+    color: widget.edit._color,
+    onColor: (color) => widget.setState(() => widget.edit._color = color),
+  );
 }
 
 /// The dot a colour's pill wears — the label flyout's (14).

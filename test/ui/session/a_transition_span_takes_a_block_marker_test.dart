@@ -1,5 +1,6 @@
 import 'dart:collection';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/block_marker.dart';
@@ -8,6 +9,8 @@ import 'package:anicel/src/models/ruler_marker.dart' show RulerMarkerColor;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/layer_marks.dart';
 import 'package:anicel/src/ui/session/transitions.dart';
+import 'package:anicel/src/ui/timeline/instance_editor_commands.dart'
+    show activateCellEditor;
 import '../../helpers/a_cut_with_a_drawing_row.dart';
 
 /// 🗣️I-186-Q2 (유저 2026-12-04): 「블록이 있는 모든 행(SE · 연출 · 트랜지션
@@ -110,6 +113,53 @@ void main() {
       layerId: session.activeTrack.transitionLayer.id,
       frameIndex: cut2 + 4,
     ));
+  });
+
+  testWidgets('the cut\'s window on a span opens the marker its cell holds, '
+      'and its OK writes the note there', (tester) async {
+    transitionsOf(session).updateTransitionInstructions(
+      SplayTreeMap<int, InstructionEvent>.from({
+        cut2 + 2: const InstructionEvent(
+          instructionId: 'fi',
+          length: 4,
+          markers: {1: BlockMarker()},
+        ),
+      }),
+    );
+    session.selectLayer(session.activeTrack.transitionLayer.id);
+    session.selectFrameIndex(3);
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (inner) {
+              context = inner;
+              return const SizedBox.expand();
+            },
+          ),
+        ),
+      ),
+    );
+    final editing = activateCellEditor(
+      context,
+      session,
+      layerId: session.activeTrack.transitionLayer.id,
+      frameIndex: 3,
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('block-marker-text-field')),
+      'ここ',
+    );
+    await tester.tap(
+      find.byKey(const ValueKey<String>('instance-edit-ok-button')),
+    );
+    await tester.pumpAndSettle();
+    await editing;
+
+    expect(markers(), {cut2 + 3: const BlockMarker(text: 'ここ')});
   });
 
   test('a marker dragged in the cut moves cell by cell on the track\'s row, '

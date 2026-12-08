@@ -439,8 +439,8 @@ class _TimelineMarks {
         markerAt(layer: layer, frameIndex: to) != null) {
       return null;
     }
-    // ⚠️Off, then on: the two cells may be one block's, which has to keep
-    // the marker it just let go of gone ([layerWithMarkersEdited]).
+    // ⚠️The second write reads what the first left: the two cells may be one
+    // block's, which has to keep the marker it just let go of gone.
     return layerWithMarkersEdited(
       layerWithMarkersEdited(layer, [from], (_) => null)!,
       [to],

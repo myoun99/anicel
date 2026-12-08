@@ -593,7 +593,7 @@ Future<void> _editSeEntryWithDialog(
       previewAxis: previewAxis,
       linkedAudio: linkedAudio,
     ),
-  ).whenComplete(() => marker?.dispose());
+  );
   if (result == null) {
     return;
   }
@@ -717,7 +717,7 @@ Future<void> _editSpanInstance(
     namedByItsCuts: row.namedByItsCuts,
     offersNoMark: row.offersNoMark,
     marker: marker,
-  )).whenComplete(() => marker?.dispose());
+  ));
   if (result == null) {
     return;
   }
@@ -1103,7 +1103,7 @@ Future<void> _renameSelectedFrame(
       join: session.frameVerbs.linkSelectedFrame,
       decline: null,
     ),
-  ).whenComplete(() => marker?.dispose());
+  );
 }
 
 /// 🗣️I-18 — 자동 이름 지정, pressed on [panel]: the window asks the number

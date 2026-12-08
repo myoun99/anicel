@@ -357,6 +357,26 @@ void main() {
       expect(markers(fixture.repository), {0: const BlockMarker()});
     });
 
+    test('a block window writes the note of the marker its cell holds — and '
+        'none where its cell holds none', () {
+      final fixture = _fixture(layerWith({1: noted}));
+      const renamed = BlockMarker(text: 'あそこ', color: RulerMarkerColor.pink);
+
+      fixture.controller.replaceMarkerOnRowAt(
+        const LayerId('layer'),
+        1,
+        marker: renamed,
+      );
+      expect(markers(fixture.repository), {1: renamed});
+
+      fixture.controller.replaceMarkerOnRowAt(
+        const LayerId('layer'),
+        0,
+        marker: renamed,
+      );
+      expect(markers(fixture.repository), {1: renamed});
+    });
+
     test('a band SETS its cells one way, as ONE undo step: all in the colour '
         'clears them, anything else puts it on them all', () {
       final history = HistoryManager();
