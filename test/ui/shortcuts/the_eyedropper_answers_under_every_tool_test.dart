@@ -202,18 +202,45 @@ void main() {
         .session
         .historyManager;
     final at = visibleCanvasPoint(tester);
+    // Ink under the press, for it to pick — an empty canvas has nothing to
+    // pick (no paper under the display's read, I-163-Q6); then the mouse
+    // gone, so no hand is on the canvas.
+    const ink = 0xFFAA2200;
+    brush.value = brush.value.copyWith(color: ink);
+    final mouseStroke = await tester.startGesture(
+      at - const Offset(24, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    for (var step = 1; step <= 6; step += 1) {
+      await mouseStroke.moveTo(at + Offset(8.0 * step - 24, 0));
+      await tester.pump();
+    }
+    await mouseStroke.up();
+    await mouseStroke.removePointer();
+    await tester.pump(const Duration(milliseconds: 50));
+    final steps = history.undoCount;
+    expect(steps, greaterThan(0), reason: '⛔premise: the ink landed');
+
     await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
     await tester.pump();
     expect(CanvasUnderTheHand.live.value, isFalse, reason: '⛔premise');
     expect(brush.value.tool, CanvasTool.brush, reason: '⛔premise');
 
+    const unpicked = 0xFF123456;
     for (final kind in const [
       PointerDeviceKind.stylus,
       PointerDeviceKind.touch,
     ]) {
+      brush.value = brush.value.copyWith(color: unpicked);
       final hand = await tester.startGesture(at, kind: kind);
-      await tester.pump();
       expect(brush.value.tool, CanvasTool.eyedropper, reason: kind.name);
+      expect(
+        brush.value.color,
+        ink,
+        reason: '${kind.name}: picked AT the press — the key took the tool '
+            'there, not a turn after it',
+      );
+      await tester.pump();
       for (var step = 1; step <= 4; step += 1) {
         await hand.moveTo(at + Offset(15.0 * step, 6.0 * step));
         await tester.pump();
@@ -222,7 +249,7 @@ void main() {
       await hand.removePointer();
       await tester.pump();
       await tester.pump();
-      expect(history.canUndo, isFalse, reason: '${kind.name}: no stroke');
+      expect(history.undoCount, steps, reason: '${kind.name}: no stroke');
       expect(brush.value.tool, CanvasTool.brush, reason: '${kind.name} gone');
     }
 
