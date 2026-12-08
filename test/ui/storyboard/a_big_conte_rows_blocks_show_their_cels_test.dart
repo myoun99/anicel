@@ -1,4 +1,4 @@
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart' show HitTestResult, PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -22,7 +22,8 @@ import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/storyboard_host.dart' show pumpStoryboardHostOn;
 import '../../helpers/until_the_brushes_land.dart';
 import '../../helpers/until_the_panel_pictures_land.dart';
-import '../storyboard_conte_row_probe.dart' show conteRowRect;
+import '../storyboard_conte_row_probe.dart'
+    show conteRowFinder, conteRowRect;
 
 /// 🗣️F-639 (유저 2026-12-03): 「콘티레이어 로컬에서는 펼쳤을때 썸네일
 /// 보이는데 왜 콘티패널에선 블록에서 펼쳤을때 안보이는지? 왜 통일
@@ -117,6 +118,42 @@ void main() {
     await mouse.moveTo(rect.bottomRight + const Offset(0, 40));
     await tester.pump();
     expect(hovered.value, isNull);
+  });
+
+  testWidgets('🚨a press on a big conte row is a hit on the row — what '
+      'listens above it hears it', (tester) async {
+    // ↩️F-667's hover region stood not opaque, and told every render object
+    // above it that nothing was hit: a listener over the rows that defers
+    // to its child — the timeline's count of the hands in its rows — never
+    // heard the press (master red, 2026-12-08).
+    final s = EditorSessionManager(initialProject: createDefaultProject());
+    addTearDown(s.dispose);
+    s.layerStack.giveTheCutAConte();
+    final conte = storyboardLayerForCut(s.requireActiveCut)!.id;
+    final track = s.repository.requireProject().tracks.first.id;
+    s.railView.bigRowIds.value = {conte};
+    await pumpStoryboardHostOn(
+      tester,
+      s,
+      pictures: (
+        standsAt: (_) => 0,
+        at: (_, _, {required shownHeight}) => null,
+        noticesFor: (_) => const _Silent(),
+        cursor: const _Silent(),
+      ),
+    );
+    final rect = conteRowRect(tester, track.value);
+    final hit = HitTestResult();
+    tester.binding.hitTestInView(
+      hit,
+      Offset(rect.left + 6, rect.center.dy),
+      tester.view.viewId,
+    );
+
+    expect(
+      hit.path.map((entry) => entry.target),
+      contains(tester.renderObject(conteRowFinder(track.value))),
+    );
   });
 
   testWidgets('🚨a big conte row on the conte panel lays its blocks\' '

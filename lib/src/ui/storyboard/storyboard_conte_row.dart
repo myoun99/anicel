@@ -492,11 +492,12 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
       height: height,
       windowIsStill: windowIsStill,
       // A block in thumbnail mode follows the pointer as a cut block does,
-      // the timeline row's way (F-667).
+      // the timeline row's way (F-667) — hit where the row's own layers are
+      // hit ([BlockHoverRegion] says why not `opaque: false`).
       child: BlockHoverRegion<int>(
         hovered: hoveredBlock,
         blockAt: pictures == null ? null : (local) => _blockAt(shown, local),
-        opaque: false,
+        hitTestBehavior: HitTestBehavior.deferToChild,
         child: Stack(
           children: [
             _cells(

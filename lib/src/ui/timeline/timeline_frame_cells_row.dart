@@ -329,13 +329,14 @@ class TimelineFrameCellsRow extends StatelessWidget {
     ValueNotifier<TimelineRowGripState> grips,
     ValueNotifier<int?> hoveredBlock,
   ) {
-    // A block in thumbnail mode follows the pointer as a cut block does —
-    // over the whole row, as the cut row's press layer takes it, and
-    // passing every pointer on (F-667).
+    // A block in thumbnail mode follows the pointer as a cut block does,
+    // over the whole row (F-667) — hit where the row's strata are hit, as
+    // the row was before it ([BlockHoverRegion] says why not
+    // `opaque: false`).
     final hovers = BlockHoverRegion<int>(
       hovered: hoveredBlock,
       blockAt: pictures == null ? null : _blockAt,
-      opaque: false,
+      hitTestBehavior: HitTestBehavior.deferToChild,
       child: _strata(context, grips, hoveredBlock),
     );
     // THE row's box (zoom round): it reports the row's content extent, as it

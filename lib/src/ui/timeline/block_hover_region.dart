@@ -13,14 +13,22 @@ import 'package:flutter/widgets.dart';
 /// 같은데」 — ↩️only the cut row followed the pointer; a big row's plate was
 /// the cut's resting one, hovered or not.
 ///
-/// It decides nothing of the pointer: [opaque] and [hitTestBehavior] are
-/// its host's, as a `MouseRegion`'s are.
+/// It decides nothing of where a press lands: [hitTestBehavior] is its
+/// host's, as a `MouseRegion`'s is.
+///
+/// ⛔No `opaque: false`. A `MouseRegion` that is not opaque tells the render
+/// objects ABOVE it that nothing was hit, whatever its child took — so
+/// every listener over the rows that defers to its child misses the press.
+/// 🔬F-667's big rows wore it, and the rows' count of the hands in them
+/// (`RowBerths.counting`) stopped hearing a press on the cells: a cut
+/// switch with a hand on a row's cells kept the rows' elements (master red,
+/// 2026-12-08). A host that should not stand over its whole box defers to
+/// its child instead.
 class BlockHoverRegion<K extends Object> extends StatelessWidget {
   const BlockHoverRegion({
     super.key,
     required this.hovered,
     required this.blockAt,
-    this.opaque = true,
     this.hitTestBehavior,
     required this.child,
   });
@@ -31,7 +39,6 @@ class BlockHoverRegion<K extends Object> extends StatelessWidget {
   /// none. Null on a row whose blocks show no plate, which follows nothing.
   final K? Function(Offset local)? blockAt;
 
-  final bool opaque;
   final HitTestBehavior? hitTestBehavior;
   final Widget child;
 
@@ -39,7 +46,6 @@ class BlockHoverRegion<K extends Object> extends StatelessWidget {
   Widget build(BuildContext context) {
     final at = blockAt;
     return MouseRegion(
-      opaque: opaque,
       hitTestBehavior: hitTestBehavior,
       onHover: at == null
           ? null
