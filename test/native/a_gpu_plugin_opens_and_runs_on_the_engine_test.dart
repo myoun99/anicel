@@ -174,7 +174,10 @@ void main() {
       'changed alone, and says how far it read', () async {
     final blur = opened(fxPluginExample('blur'), _blurOf());
     final input = spreadInput();
-    final radius = Float64List.fromList([2, 0, 0, 0]);
+    // 4 canvas pixels: 2 output pixels at the moment's scale, 0.5 — the
+    // example reads its radius as the README teaches (fx-plugin-sdk-fixes-
+    // before-release, 검증 12-09: it used to read canvas pixels as output).
+    final radius = Float64List.fromList([4, 0, 0, 0]);
     final whole = (await blur.render(
       input: input,
       values: radius,
@@ -272,8 +275,12 @@ void main() {
 
   test('its reach is the plugin\'s for the values', () {
     final blur = opened(fxPluginExample('blur'), _blurOf());
-    final values = Float64List.fromList([3.4, 0, 0, 0]);
-    expect(blur.reach(values, moment), 3);
+    final values = Float64List.fromList([6.8, 0, 0, 0]);
+    expect(
+      blur.reach(values, moment),
+      3,
+      reason: 'in output pixels: 6.8 at the scale 0.5 is 3.4, cut',
+    );
     final endless = opened(fxPluginFixture('endless'), _blurOf());
     AppGpu.settings.value = const AppGpuSettings(
       pluginShare: FxPluginShare.tenThousand,

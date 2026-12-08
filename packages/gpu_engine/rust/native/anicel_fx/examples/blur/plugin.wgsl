@@ -1,7 +1,12 @@
-// A box blur whose radius is value 0, a number in Q.16 pixels, each
+// A box blur whose radius is value 0, a number in Q.16 canvas pixels, each
 // channel on its own and rounded half up.
+
+// The radius in output pixels: times the canvas's scale (Q.16), as Shadow
+// moves by, in whole pixels cut down, at most 64. The value is held to 64
+// canvas pixels first, so the product fits an i32 at any scale below 512.
 fn radius() -> i32 {
-  return clamp(anicel_value(0, 0) >> 16u, 0, 64);
+  let canvas = clamp(anicel_value(0, 0), 0, 64 << 16u);
+  return min(((canvas >> 8u) * (anicel_scale() >> 8u)) >> 16u, 64);
 }
 
 @compute @workgroup_size(16, 16)

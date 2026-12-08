@@ -114,6 +114,16 @@ fn the_blur_answers_its_reach_from_its_value() {
     assert_eq!(kernel.reach(&ask(&[[3 << 16, 0, 0, 0]], 1_000_000)), Ok(3));
     assert_eq!(kernel.reach(&ask(&[[100 << 16, 0, 0, 0]], 1_000_000)), Ok(64), "clamped");
     assert_eq!(kernel.reach(&ask(&[], 1_000_000)), Ok(0), "a value past the declared ones is 0");
+    // In output pixels, as the SDK's README teaches (fx-plugin-sdk-fixes-
+    // before-release, 검증 12-09: the example read canvas pixels as output).
+    let reach = |scale_q16: i32, radius: i32| {
+        let values = [[radius, 0, 0, 0]];
+        kernel.reach(&Frame { scale_q16, ..ask(&values, 1_000_000) })
+    };
+    assert_eq!(reach(2 << 16, 3 << 16), Ok(6), "twice the canvas's at twice its scale");
+    assert_eq!(reach(1 << 15, 3 << 16), Ok(1), "half of 3, cut to whole pixels");
+    assert_eq!(reach(4 << 16, 40 << 16), Ok(64), "clamped in output pixels");
+    assert_eq!(reach(1 << 16, 3 << 16 | 0xffff), Ok(3), "at scale 1 as before: cut, not rounded");
 }
 
 #[test]

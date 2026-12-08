@@ -16,7 +16,7 @@ Anicel app.
 
 ## Install the command
 
-You need Rust 1.87 or later (`rustup`). In this folder:
+You need Rust 1.88 or later (`rustup`). In this folder:
 
 ```sh
 cargo install --path anicel_fx
@@ -42,9 +42,9 @@ name after it: a zip of the folder's `plugin.wgsl` and `plugin.json`.
 Open the `.anifx` with Anicel's **Open**, as any file. Before anything is
 installed Anicel reads the description, checks the shader and shows the
 plugin's name, maker and parameters — or why it is no plugin. Installed,
-the plugin is offered in the timeline's **Add effect** menu under a heading
-of its own, and its parameters are keyed, graphed and linked as the app's
-own effects are.
+the plugin is offered in the timeline's **Effects** menu, under **Plugins on
+this device**, as **Add** and its name, and its parameters are keyed,
+graphed and linked as the app's own effects are.
 
 ## Writing a plugin
 
@@ -87,7 +87,7 @@ Things every plugin meets:
   alpha, as Shadow does.
 - **Values are canvas pixels; pictures are output pixels.** A draft renders
   at a scale below 1 — multiply a distance by `anicel_scale()`, as Shadow
-  does.
+  and Box blur do.
 - **Loops are counted.** A pixel has a share to spend, and a loop that
   spends it is cut, at the same turn on every device — a plugin that never
   ends cannot stall Anicel.
