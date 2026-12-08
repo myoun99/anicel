@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/painting.dart' show Rect;
+import 'package:flutter/painting.dart' show Canvas, Rect;
 import 'package:gpu_engine/gpu_engine.dart' show GpuWaveView;
 
 import '../../native/app_gpu_engine.dart';
@@ -33,24 +33,30 @@ final class EngineWaveBand {
   TimelineGridTilePicture? _picture;
   List<Object>? _bakedOf;
 
-  /// Lays [bands] baked into one picture onto [onto] of the painting slot,
-  /// [devicePixelRatio] device pixels to a logical one — true where it laid
-  /// them and the frame up shows them, false where no screen lays there,
-  /// the engine makes no such picture, or the frame up was laid before them
-  /// ([TimelineGridScreenLaying.lay]): its painter draws them itself.
-  bool layOn(
+  /// Paints [bands] onto [onto] of the painting slot: baked into one picture
+  /// and laid there, [devicePixelRatio] device pixels to a logical one —
+  /// [drawItself] drawing them where nothing shows that picture: where the
+  /// frame up was laid before it ([TimelineGridScreenLaying.lay]), as the
+  /// scene shows that ([TimelineGridScreenLaying.drawItself]), and where no
+  /// screen lays there or the engine makes no such picture, on [canvas] as
+  /// it paints. [drawItself] cuts itself: it may be drawn beneath the slot's
+  /// paint, where no cut of that paint holds.
+  void paintOn(
+    Canvas canvas,
     Rect onto,
     List<EngineWaveDrawing> bands,
-    double devicePixelRatio,
-  ) {
+    double devicePixelRatio, {
+    required void Function(Canvas canvas) drawItself,
+  }) {
     final laying = TimelineGridScreenSlot.laying;
     if (laying == null) {
-      return false;
+      drawItself(canvas);
+      return;
     }
     final width = (onto.width * devicePixelRatio).ceil();
     final height = (onto.height * devicePixelRatio).ceil();
     if (width <= 0 || height <= 0) {
-      return true;
+      return;
     }
     final bakedOf = <Object>[
       width,
@@ -61,13 +67,14 @@ final class EngineWaveBand {
     if (picture == null || !listEquals(bakedOf, _bakedOf)) {
       final baked = _baked(width, height, bands);
       if (baked == null) {
-        return false;
+        drawItself(canvas);
+        return;
       }
       _drop();
       _picture = picture = baked;
       _bakedOf = bakedOf;
     }
-    return laying.lay(
+    final up = laying.lay(
       (
         picture: picture,
         from: Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
@@ -79,6 +86,9 @@ final class EngineWaveBand {
         ),
       ),
     );
+    if (!up) {
+      laying.drawItself(canvas, drawItself);
+    }
   }
 
   static TimelineGridTilePicture? _baked(

@@ -68,7 +68,7 @@ import 'timeline_grid_tile_store.dart';
 import 'timeline_se_row_visual.dart' show TimelineRowSounds;
 import '../effective_device_pixel_ratio.dart';
 import '../repaint_props.dart';
-import '../text/word_bake.dart' show RepaintOnWordBakes;
+import '../text/word_bake.dart' show BakedWords, RepaintOnWordBakes;
 import 'memo_token.dart';
 import 'timeline_tile_raster_source.dart';
 import 'timeline_exposure_comma_drag_handle.dart' show paintBlockEdgeGrip;
@@ -914,9 +914,6 @@ class TimelineRowCellsPainter extends CustomPainter
     // Where the row's grid has no screen open to lay on, its store is not
     // asked: a tile is nowhere to be shown.
     final laying = TimelineGridScreenSlot.laying;
-    // Spans whose FRESH tile already carries the foreground ink (T3):
-    // the Dart glyph/dash pass skips them.
-    final tiledSpans = <(int, int)>[];
     if (store == null || laying == null || frameCellExtent <= 0) {
       // No tile to be: the window is one stretch, its substrate asked once
       // (I-22 — a frame line inside a block asks no cell of its own).
@@ -925,11 +922,27 @@ class TimelineRowCellsPainter extends CustomPainter
         window,
         (window.startIndex, window.endIndexExclusive),
       );
+      _paintForegrounds(canvas, window, const []);
     } else {
-      tiledSpans.addAll(_paintTiledSubstrate(canvas, window, store, laying));
+      final (:laid, :notUp) = _paintTiledSubstrate(
+        canvas,
+        window,
+        store,
+        laying,
+      );
+      // A laid span's tile carries its foreground ink (T3): the Dart
+      // glyph/dash pass skips it, and the row draws itself the spans the
+      // frame up does not show yet — their substrate and ink — where the
+      // scene shows them ([TimelineGridScreenLaying.drawItself], F-658).
+      _paintForegrounds(canvas, window, laid);
+      if (notUp.isNotEmpty) {
+        laying.drawItself(
+          canvas,
+          (canvas) => _drawItself(canvas, window, notUp),
+        );
+      }
       laying.laysAhead(_laidOnTheNextPage);
     }
-    _paintForegrounds(canvas, window, tiledSpans);
     _paintGhostInk(canvas, window);
 
     // No line is drawn here: the 6f/24f beats went to ONE grid-wide
@@ -948,18 +961,23 @@ class TimelineRowCellsPainter extends CustomPainter
   /// this frame keeps the classic paint underneath while its raster lands
   /// off-frame; the two spans past the window are asked for so a scroll
   /// finds them warm.
-  /// Answers the spans whose tiles already carry the foreground ink.
-  List<(int, int)> _paintTiledSubstrate(
+  /// Answers the spans it laid — their tiles carry the foreground ink — and
+  /// of them, those the frame up does not show yet.
+  ({List<(int, int)> laid, List<(int, int)> notUp}) _paintTiledSubstrate(
     Canvas canvas,
     ({int startIndex, int endIndexExclusive}) window,
     TimelineGridTileStore store,
     TimelineGridScreenLaying laying,
   ) {
-    final tiledSpans = <(int, int)>[];
+    final laid = <(int, int)>[];
+    final notUp = <(int, int)>[];
     final grid = _tileGridIn(window, frameEndIndexExclusive);
     for (final (spanStart, spanEnd) in grid.shown) {
-      if (_laysUp(store, laying, spanStart, spanEnd)) {
-        tiledSpans.add((spanStart, spanEnd));
+      if (_laysUp(store, laying, spanStart, spanEnd) case final up?) {
+        laid.add((spanStart, spanEnd));
+        if (!up) {
+          notUp.add((spanStart, spanEnd));
+        }
         continue;
       }
       // ⛔This call was lost once, silently: `a055c51a`(2026-09-04) — a
@@ -983,15 +1001,16 @@ class TimelineRowCellsPainter extends CustomPainter
         devicePixelRatio: devicePixelRatio,
       );
     }
-    return tiledSpans;
+    return (laid: laid, notUp: notUp);
   }
 
   /// The span from [spanStart] to [spanEnd] laid on [laying] — its tile, or
   /// what the tiles kept stand in for it with — answering whether the frame
-  /// up shows it. Where the store has nothing for it, or the frame up was
-  /// laid before it ([TimelineGridScreenLaying.lay]), the row paints it
-  /// itself, glyphs and all.
-  bool _laysUp(
+  /// up shows it, and null where the store has nothing for it: the row
+  /// paints that itself, glyphs and all, and one the frame up was laid
+  /// before ([TimelineGridScreenLaying.lay]) where the scene shows it
+  /// ([_drawItself]).
+  bool? _laysUp(
     TimelineGridTileStore store,
     TimelineGridScreenLaying laying,
     int spanStart,
@@ -1018,7 +1037,7 @@ class TimelineRowCellsPainter extends CustomPainter
             devicePixelRatio: devicePixelRatio,
           );
     if (tiles == null) {
-      return false;
+      return null;
     }
     var up = true;
     for (final tile in tiles) {
@@ -1026,6 +1045,40 @@ class TimelineRowCellsPainter extends CustomPainter
     }
     return up;
   }
+
+  /// What the row draws itself of the spans [notUp] it laid and the frame
+  /// up does not show ([TimelineGridScreenLaying.drawItself]) — as a span
+  /// nothing was laid for is painted: its substrate, then its words and
+  /// what else its tile inks, the spans side by side one stretch of them
+  /// ([_paintForegrounds]). Drawn as the scene is built, it waits for words
+  /// and reads its cells as a paint does.
+  void _drawItself(
+    Canvas canvas,
+    ({int startIndex, int endIndexExclusive}) window,
+    List<(int, int)> notUp,
+  ) => BakedWords.instance.paintAs(
+    this,
+    () => readInOnePass(() {
+      for (final span in notUp) {
+        _paintSubstrate(canvas, window, span);
+      }
+      var (from, to) = notUp.first;
+      for (final (start, end) in [...notUp.skip(1), (-1, -1)]) {
+        if (start == to) {
+          to = end;
+          continue;
+        }
+        final (first, past) = (
+          math.max(from, window.startIndex),
+          math.min(to, window.endIndexExclusive),
+        );
+        if (past > first) {
+          _paintUntiledForegrounds(canvas, first, past);
+        }
+        (from, to) = (start, end);
+      }
+    }),
+  );
 
   /// [tile] laid over the cells of the frames it holds from [from] to [to]
   /// — the whole of it for its own span, or the part of it a span cut

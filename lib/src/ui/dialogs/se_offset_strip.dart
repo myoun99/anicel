@@ -284,19 +284,21 @@ class SeOffsetBandsPainter extends CustomPainter with RepaintOnProps {
         ink: ink,
       ),
     );
-    if (band.layOn(Offset.zero & size, [
-      drawn(heard, cutOff),
-      drawn(math.min(blockFrames, heard), plays),
-    ], devicePixelRatio)) {
-      return;
-    }
-    _waveform(cutOff).paint(canvas, size);
-    canvas.save();
-    canvas.clipRect(
-      Offset.zero & Size(blockFrames * pixelsPerFrame, size.height),
+    band.paintOn(
+      canvas,
+      Offset.zero & size,
+      [drawn(heard, cutOff), drawn(math.min(blockFrames, heard), plays)],
+      devicePixelRatio,
+      drawItself: (canvas) {
+        _waveform(cutOff).paint(canvas, size);
+        canvas.save();
+        canvas.clipRect(
+          Offset.zero & Size(blockFrames * pixelsPerFrame, size.height),
+        );
+        _waveform(plays).paint(canvas, size);
+        canvas.restore();
+      },
     );
-    _waveform(plays).paint(canvas, size);
-    canvas.restore();
   }
 
   WaveformPainter _waveform(Color color) => WaveformPainter(

@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
@@ -54,6 +55,22 @@ void main() {
 
   const onto = Rect.fromLTWH(10, 20, 200, 40);
 
+  /// [band] painted onto [onto] as its painter paints it — answering
+  /// whether it drew itself as it painted ([EngineWaveBand.paintOn]).
+  bool paint(EngineWaveBand band, List<EngineWaveDrawing> bands) {
+    var drewItself = false;
+    final recorder = ui.PictureRecorder();
+    band.paintOn(
+      Canvas(recorder),
+      onto,
+      bands,
+      1,
+      drawItself: (_) => drewItself = true,
+    );
+    recorder.endRecording().dispose();
+    return drewItself;
+  }
+
   setUp(() async {
     await openAppGpuEngine();
     await appGpuGridKernels.ready;
@@ -63,12 +80,12 @@ void main() {
       'one to one', () {
     final band = EngineWaveBand();
     addTearDown(band.letGo);
-    late bool laid;
+    late bool drewItself;
     final tiles = rowSlot().paintThrough(
-      () => laid = band.layOn(onto, drawn(), 1),
+      () => drewItself = paint(band, drawn()),
     );
 
-    expect(laid, isTrue);
+    expect(drewItself, isFalse, reason: 'laid, and the frame up shows it');
     final (:picture, :from, onto: on) = tiles.single;
     expect(on, onto);
     expect(from, const Rect.fromLTWH(0, 0, 200, 40));
@@ -83,12 +100,12 @@ void main() {
     final band = EngineWaveBand();
     addTearDown(band.letGo);
     final slot = rowSlot();
-    final first = slot.paintThrough(() => band.layOn(onto, drawn(), 1)).single;
-    final again = slot.paintThrough(() => band.layOn(onto, drawn(), 1)).single;
+    final first = slot.paintThrough(() => paint(band, drawn())).single;
+    final again = slot.paintThrough(() => paint(band, drawn())).single;
     expect(identical(again.picture, first.picture), isTrue);
 
     final moved = slot
-        .paintThrough(() => band.layOn(onto, drawn(from: 3), 1))
+        .paintThrough(() => paint(band, drawn(from: 3)))
         .single;
     expect(identical(moved.picture, first.picture), isFalse);
     expect(first.picture.debugHolds, 0, reason: 'freed: none holds it');
@@ -99,25 +116,31 @@ void main() {
       'scroll-paints-row-pictures-a-notch-behind-their-labels)', () {
     final band = EngineWaveBand();
     addTearDown(band.letGo);
-    late bool laid;
-    final tiles = rowSlot(shownUp: false).paintThrough(
-      () => laid = band.layOn(onto, drawn(), 1),
-    );
+    late bool drewItself;
+    final slot = rowSlot(shownUp: false);
+    final tiles = slot.paintThrough(() => drewItself = paint(band, drawn()));
     expect(tiles, hasLength(1), reason: '⛔premise: it laid the band');
-    expect(laid, isFalse, reason: 'its painter draws it till a frame shows it');
+    expect(
+      drewItself,
+      isTrue,
+      reason: 'its painter draws it till a frame shows it — on a slot on no '
+          'screen, as it paints',
+    );
+    // 🗣️F-658: on a screen, where the scene shows it — not as it paints.
+    expect(slot.debugDrawsHanded, 1, reason: 'handed to the slot to draw');
   });
 
-  test('where no screen lays, it lays nothing and says so', () {
+  test('where no screen lays, it lays nothing and its painter draws it', () {
     final band = EngineWaveBand();
     addTearDown(band.letGo);
-    expect(band.layOn(onto, drawn(), 1), isFalse);
+    expect(paint(band, drawn()), isTrue);
   });
 
   test('the picture it keeps goes with the engine it was baked on', () async {
     final band = EngineWaveBand();
     addTearDown(band.letGo);
     final slot = rowSlot();
-    final first = slot.paintThrough(() => band.layOn(onto, drawn(), 1)).single;
+    final first = slot.paintThrough(() => paint(band, drawn())).single;
     expect(first.picture.debugHolds, 2, reason: '⛔전제: the band and the row');
 
     theAppsEngineLostAndLetGo();
@@ -125,7 +148,7 @@ void main() {
 
     await openAppGpuEngine();
     await appGpuGridKernels.ready;
-    final next = slot.paintThrough(() => band.layOn(onto, drawn(), 1)).single;
+    final next = slot.paintThrough(() => paint(band, drawn())).single;
     expect(identical(next.picture, first.picture), isFalse);
   });
 }

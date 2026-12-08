@@ -735,6 +735,14 @@ void main() {
         [red, green],
         reason: 'the frame up — not what the row drew itself',
       );
+      // 🗣️F-658 (유저 2026-12-08, 「콘티패널 줌 … 극한으로 성능 좋게」): a
+      // zoom step lays every span anew, and its lay is up within the bound
+      // nearly always.
+      expect(
+        row.drawnItself,
+        0,
+        reason: '🚨what no scene shows is never drawn',
+      );
 
       final (paints, lays) = (row.paints, bounds.length);
       await tester.pump();
@@ -768,6 +776,11 @@ void main() {
         await shownAtTheRow(tester, view),
         [blue, blue],
         reason: 'what the row drew itself',
+      );
+      expect(
+        row.drawnItself,
+        1,
+        reason: 'drawn once, as the scene first showed it, and kept',
       );
       final (paints, lays) = (row.paints, bounds.length);
 
@@ -2755,11 +2768,12 @@ class _Row extends CustomPainter {
   /// What each lay answered: whether the frame up showed it.
   final answers = <bool>[];
 
-  /// How many times it was painted — not counting a paint as the frame up
-  /// shows it once it is up ([TimelineGridScreenSlot.debugPaintsAsUp]),
-  /// whose lays answer apart ([answersAsUp]).
+  /// How many times it was painted.
   int paints = 0;
-  final answersAsUp = <bool>[];
+
+  /// How many times what it drew itself was drawn
+  /// ([TimelineGridScreenLaying.drawItself]).
+  int drawnItself = 0;
 
   /// What it says it lays where the next page's turn stands it
   /// ([TimelineGridScreenLaying.laysAhead]) — nothing, where null.
@@ -2767,10 +2781,7 @@ class _Row extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final asUp = TimelineGridScreenSlot.debugPaintsAsUp;
-    if (!asUp) {
-      paints += 1;
-    }
+    paints += 1;
     final laying = TimelineGridScreenSlot.laying;
     laidLast = laying != null;
     if (_from case final from?) {
@@ -2781,12 +2792,15 @@ class _Row extends CustomPainter {
               onto: Rect.fromLTRB(inset, 0, size.width, size.height),
             ))
             case final up?) {
-          (asUp ? answersAsUp : answers).add(up);
+          answers.add(up);
           if (drawsItself && !up) {
-            canvas.drawRect(
-              Offset.zero & size,
-              Paint()..color = const Color(0xFF0000FF),
-            );
+            laying!.drawItself(canvas, (canvas) {
+              drawnItself += 1;
+              canvas.drawRect(
+                Offset.zero & size,
+                Paint()..color = const Color(0xFF0000FF),
+              );
+            });
           }
         }
       }
