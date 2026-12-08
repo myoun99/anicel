@@ -241,7 +241,7 @@ class ExportModuleRow extends StatelessWidget {
     required this.caption,
     required this.child,
     this.help,
-  }) : _strip = false;
+  }) : _holds = _RowHolds.control;
 
   /// A row whose control is a strip of pills: beside its caption where the
   /// strip's words fit there, under it where they do not — every pill as
@@ -256,22 +256,29 @@ class ExportModuleRow extends StatelessWidget {
     required PillStrip strip,
     this.help,
   }) : child = strip,
-       _strip = true;
+       _holds = _RowHolds.strip;
 
   /// A row whose control is buttons that list values ([PanelFlyoutButton])
   /// — whole, as [ExportModuleRow.strip]'s pills are: beside the caption
-  /// where they fit there, under it where they do not (F-486).
+  /// where they fit there, under it where they do not (F-486) — each
+  /// button as wide as the widest of its choices, so a pick moves nothing.
   ///
   /// ↩️They stood beside the caption whatever room was left, and the
   /// format's two buttons ran past the column's edge once its widest name
   /// was 「Camera quality」 (F-652-Q3): the column is as wide as its widest
   /// name (F-486-Q1).
-  const ExportModuleRow.buttons({
+  /// 🗣️I-201 (유저 2026-12-08): 「XDTS Viewer B4 3초 … 길어지는거
+  /// 문제없음」 — 「XDTS Viewer Ponoc 6 sec」 gave its end up beside
+  /// 「Paper」 (실측 12-08, the app's faces), and a row that went under its
+  /// caption for the label it held would come back beside it for a
+  /// shorter one picked.
+  ExportModuleRow.buttons({
     super.key,
     required this.caption,
-    required this.child,
+    required List<PanelFlyoutButton> buttons,
     this.help,
-  }) : _strip = true;
+  }) : child = _ListButtons(buttons),
+       _holds = _RowHolds.buttons;
 
   final ExportCaption caption;
   final Widget child;
@@ -283,9 +290,9 @@ class ExportModuleRow extends StatelessWidget {
   /// 툴팁으로 무슨내용인지 이름지정 호버하면 뜨게하도록. 폴더도 마찬가지」.
   final String? help;
 
-  /// Whether [child] goes under the caption when it does not fit beside
-  /// it ([ExportModuleRow.strip], [ExportModuleRow.buttons]).
-  final bool _strip;
+  /// What [child] is, and so how it stands beside the caption or under it
+  /// ([ExportModuleRow.strip], [ExportModuleRow.buttons]).
+  final _RowHolds _holds;
 
   /// The column of row names: as wide as the widest name the column can
   /// give ([ExportCaption]) where this [context] lays text out, so every
@@ -321,20 +328,72 @@ class ExportModuleRow extends StatelessWidget {
       ),
     );
     final name = settingsHelpTooltip(help, words);
+    Widget beside(Widget control) => Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [name, Expanded(child: control)],
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 5),
-      child: _strip
-          ? Wrap(
-              runSpacing: 3,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [name, child],
-            )
-          : Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [name, Expanded(child: child)],
-            ),
+      child: switch (_holds) {
+        _RowHolds.control => beside(child),
+        _RowHolds.strip => Wrap(
+          runSpacing: _underGap,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [name, child],
+        ),
+        _RowHolds.buttons => LayoutBuilder(
+          builder: (context, constraints) {
+            final buttons = child as _ListButtons;
+            final control = Align(
+              alignment: Alignment.centerLeft,
+              child: buttons,
+            );
+            return captionWidthIn(context) + buttons.widestIn(context) <=
+                    constraints.maxWidth
+                ? beside(control)
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: _underGap,
+                    children: [name, control],
+                  );
+          },
+        ),
+      },
     );
   }
+
+  /// The room between a caption and the control laid under it.
+  static const double _underGap = 3;
+}
+
+/// What an [ExportModuleRow] holds.
+enum _RowHolds { control, strip, buttons }
+
+/// [buttons] in a row, [_gap] apart ([ExportModuleRow.buttons]).
+class _ListButtons extends StatelessWidget {
+  const _ListButtons(this.buttons);
+
+  final List<PanelFlyoutButton> buttons;
+
+  static const double _gap = 4;
+
+  /// How wide the row stands with each button holding the widest of its
+  /// label and its choices.
+  double widestIn(BuildContext context) {
+    double widestOf(PanelFlyoutButton button) => [
+      button.label,
+      for (final row in flyoutRowsOf(button.entriesBuilder())) row.label,
+    ].map((label) => button.widthHolding(context, label)).reduce(math.max);
+    return buttons.map(widestOf).fold(0.0, (sum, width) => sum + width) +
+        _gap * (buttons.length - 1);
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: _gap,
+    children: buttons,
+  );
 }
 
 /// How the export names a colour label in a button or a summary: the
@@ -530,16 +589,11 @@ class ExportFormatModule extends StatelessWidget {
   /// (I-151) — has no kind to choose.
   Widget _formatRow() => ExportModuleRow.buttons(
     caption: ExportCaption.format,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (capabilities.hasVideo && capabilities.stills.isNotEmpty) ...[
-          _kindButton(),
-          const SizedBox(width: 4),
-        ],
-        if (selection.isVideo) _containerButton() else _stillButton(),
-      ],
-    ),
+    buttons: [
+      if (capabilities.hasVideo && capabilities.stills.isNotEmpty)
+        _kindButton(),
+      if (selection.isVideo) _containerButton() else _stillButton(),
+    ],
   );
 
   static String _kindLabel(ExportMediaKind kind) => switch (kind) {
@@ -555,7 +609,7 @@ class ExportFormatModule extends StatelessWidget {
     ExportMediaKind.still => capabilities.stills.isNotEmpty,
   };
 
-  Widget _kindButton() => PanelFlyoutButton(
+  PanelFlyoutButton _kindButton() => PanelFlyoutButton(
     key: ValueKey<String>('$keyPrefix-kind'),
     label: _kindLabel(selection.kind),
     enabled: enabled,
@@ -591,7 +645,7 @@ class ExportFormatModule extends StatelessWidget {
   /// The containers. Choosing one lands on that container's first WRITABLE
   /// codec when the current one is off there — picking MOV must not leave a
   /// codec selected that MOV cannot hold.
-  Widget _containerButton() => PanelFlyoutButton(
+  PanelFlyoutButton _containerButton() => PanelFlyoutButton(
     key: ValueKey<String>('$keyPrefix-file'),
     label: selection.container.label,
     enabled: enabled,
@@ -634,7 +688,7 @@ class ExportFormatModule extends StatelessWidget {
     return next;
   }
 
-  Widget _stillButton() => PanelFlyoutButton(
+  PanelFlyoutButton _stillButton() => PanelFlyoutButton(
     key: ValueKey<String>('$keyPrefix-file'),
     label: selection.stillFormat.label,
     enabled: enabled,
@@ -686,7 +740,7 @@ class ExportFormatModule extends StatelessWidget {
   /// A row whose control is one value picked from a list — the codec, and
   /// a GIF's palette and dither.
   Widget _flyoutRow(ExportCaption caption, PanelFlyoutButton button) =>
-      ExportModuleRow.buttons(caption: caption, child: button);
+      ExportModuleRow.buttons(caption: caption, buttons: [button]);
 
   void _changeGif(ExportGifSettings gif) =>
       _change(selection.copyWith(gif: gif));
@@ -1011,12 +1065,14 @@ class ExportPaperFormatModule extends StatelessWidget {
       children: [
         ExportModuleRow.buttons(
           caption: caption,
-          child: PanelFlyoutButton(
-            key: ValueKey<String>('$keyPrefix-file'),
-            label: _shown,
-            enabled: changed != null,
-            entriesBuilder: _entries,
-          ),
+          buttons: [
+            PanelFlyoutButton(
+              key: ValueKey<String>('$keyPrefix-file'),
+              label: _shown,
+              enabled: changed != null,
+              entriesBuilder: _entries,
+            ),
+          ],
         ),
         if (pictured && image.stillFormat == ExportStillFormat.jpg)
           ExportJpgQualityRow(

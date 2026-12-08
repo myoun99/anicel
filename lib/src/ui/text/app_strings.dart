@@ -1666,7 +1666,12 @@ enum AppStrings {
   String get exXdtsInk => _s('exXdtsInk');
 
   /// A sheet of the XDTS Viewer's, as the export and the timesheet's paper
-  /// name it — its paper and the seconds a page holds (「A3 6초」, I-161-Q8).
+  /// name it — the viewer's name, its paper and the seconds a page holds
+  /// (「XDTS Viewer A3 6초」).
+  ///
+  /// 🗣️I-201 (유저 2026-12-08): 「타임시트의 서식, B4 3초 이런거, XDTS 뷰어
+  /// 기준이니까 XDTS Viewer B4 3초 이게 정확할듯. 길어지는거 문제없음」.
+  /// ↩️「A3 6초」 alone (I-161-Q8), beside our own 「Anicel 6초」.
   String xdtsViewerSheetName(XdtsViewerSheet sheet) =>
       _s('xdtsViewerSheetTemplate')
           .replaceAll('{paper}', sheet.paper)
@@ -3402,7 +3407,7 @@ enum AppStrings {
     'exApplyLayerFx': 'Layer FX',
     'exMuxSeMix': 'Mux the SE mix into the video',
     'exXdtsInk': 'Ink output',
-    'xdtsViewerSheetTemplate': '{paper} {seconds} sec',
+    'xdtsViewerSheetTemplate': 'XDTS Viewer {paper} {seconds} sec',
     'exLabel': 'Label',
     'exApply': 'Apply',
     'exKinds': 'Kinds to export',
@@ -5221,7 +5226,7 @@ enum AppStrings {
     'exApplyLayerFx': 'レイヤーFX',
     'exMuxSeMix': 'SEミックスを動画に多重化',
     'exXdtsInk': 'インク出力',
-    'xdtsViewerSheetTemplate': '{paper} {seconds}秒',
+    'xdtsViewerSheetTemplate': 'XDTS Viewer {paper} {seconds}秒',
     'exLabel': 'ラベル',
     'exApply': '適用',
     'exKinds': '書き出す種類',
@@ -7251,7 +7256,7 @@ enum AppStrings {
     'exApplyLayerFx': '레이어 FX',
     'exMuxSeMix': 'SE 믹스를 영상에 먹싱',
     'exXdtsInk': '잉크 출력',
-    'xdtsViewerSheetTemplate': '{paper} {seconds}초',
+    'xdtsViewerSheetTemplate': 'XDTS Viewer {paper} {seconds}초',
     'exLabel': '라벨',
     'exApply': '적용',
     'exKinds': '내보낼 종류',
@@ -9350,7 +9355,7 @@ enum AppStrings {
     'exApplyLayerFx': 'FX de calque',
     'exMuxSeMix': 'Intégrer le mixage SE dans la vidéo',
     'exXdtsInk': "Sortie de l'encre",
-    'xdtsViewerSheetTemplate': '{paper} {seconds} s',
+    'xdtsViewerSheetTemplate': 'XDTS Viewer {paper} {seconds} s',
     'exLabel': 'Étiquette',
     'exApply': 'Appliquer',
     'exKinds': 'Types à exporter',
@@ -11419,7 +11424,7 @@ enum AppStrings {
     'exApplyLayerFx': '图层 FX',
     'exMuxSeMix': '将 SE 混音封装进视频',
     'exXdtsInk': '墨迹输出',
-    'xdtsViewerSheetTemplate': '{paper} {seconds}秒',
+    'xdtsViewerSheetTemplate': 'XDTS Viewer {paper} {seconds}秒',
     'exLabel': '标签',
     'exApply': '应用',
     'exKinds': '导出种类',

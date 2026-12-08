@@ -8,6 +8,7 @@ import '../input/held_press.dart';
 import '../input/hit_path.dart';
 import '../shortcuts/editor_shortcut_bindings.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
+import '../text/text_measure.dart';
 import '../text/vertical_writing_text.dart';
 import '../timeline/axis_turn.dart' show alongBox;
 import '../theme/app_theme.dart';
@@ -2060,6 +2061,26 @@ class PanelFlyoutButton extends StatefulWidget {
   /// how a fixed-width rail column keeps its button centered in the slot.
   final bool expand;
 
+  /// How wide this button stands holding [label] where [context] lays text
+  /// out — what a row keeps for the widest of its choices, so a pick moves
+  /// nothing beside it (`ExportModuleRow.buttons`).
+  double widthHolding(BuildContext context, String label) =>
+      _chipHolding(label).widthIn(context);
+
+  /// What this button shows holding [label].
+  PanelFlyoutChip _chipHolding(String label) => PanelFlyoutChip(
+    label: label,
+    icon: icon,
+    fontSize: fontSize,
+    labelColor: labelColor,
+    fill: fill,
+    fontWeight: fontWeight,
+    padding: padding,
+    expand: expand,
+    axis: axis,
+    enabled: enabled,
+  );
+
   @override
   State<PanelFlyoutButton> createState() => _PanelFlyoutButtonState();
 }
@@ -2091,18 +2112,7 @@ class _PanelFlyoutButtonState extends State<PanelFlyoutButton>
         fill: widget.fill,
         enabled: widget.enabled,
       ),
-      child: PanelFlyoutChip(
-        label: widget.label,
-        icon: widget.icon,
-        fontSize: widget.fontSize,
-        labelColor: widget.labelColor,
-        fill: widget.fill,
-        fontWeight: widget.fontWeight,
-        padding: widget.padding,
-        expand: widget.expand,
-        axis: widget.axis,
-        enabled: widget.enabled,
-      ),
+      child: widget._chipHolding(widget.label),
     ),
   );
 }
@@ -2174,15 +2184,40 @@ class PanelFlyoutChip extends StatelessWidget {
   /// [PanelFlyoutButton.enabled].
   final bool enabled;
 
-  @override
-  Widget build(BuildContext context) {
-    final vertical = axis == Axis.vertical;
+  /// A glyph's side, and the room between it and the words.
+  static const double _glyphSide = 16;
+  static const double _glyphGap = 6;
+
+  TextStyle get _labelStyle {
     final ink = labelColor ?? AppColors.text;
-    final labelStyle = TextStyle(
+    return TextStyle(
       fontSize: fontSize,
       color: enabled ? ink : ink.withValues(alpha: 0.4),
       fontWeight: fontWeight,
     );
+  }
+
+  /// How wide the chip stands where [context] lays text out: its padding,
+  /// its glyph and its words, whole — a chip written across, as a row lays
+  /// one.
+  double widthIn(BuildContext context) {
+    assert(axis == Axis.horizontal, 'a chip written down is its column');
+    final words = TextMeasure(
+      context,
+      DefaultTextStyle.of(context).style.merge(_labelStyle),
+    ).size(label).width;
+    final glyph = icon == null
+        ? 0.0
+        : _glyphSide + (label.isEmpty ? 0 : _glyphGap);
+    return padding.resolve(Directionality.of(context)).horizontal +
+        glyph +
+        words;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final vertical = axis == Axis.vertical;
+    final labelStyle = _labelStyle;
     final text = vertical
         ? VerticalWritingText(text: label, style: labelStyle)
         : EllipsisText(
@@ -2204,9 +2239,9 @@ class PanelFlyoutChip extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (glyph != null) ...[
-                Icon(glyph, size: 16, color: labelStyle.color),
+                Icon(glyph, size: _glyphSide, color: labelStyle.color),
                 // A glyph with no words stands where they would (F-497).
-                if (label.isNotEmpty) alongBox(axis, 6),
+                if (label.isNotEmpty) alongBox(axis, _glyphGap),
               ],
               if (expand) Flexible(child: text) else text,
             ],
