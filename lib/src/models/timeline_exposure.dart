@@ -1,5 +1,6 @@
 import '../core/collection_equality.dart';
 import '../core/frozen_collections.dart';
+import 'block_cells.dart';
 import 'block_marker.dart';
 import 'exposure_instruction.dart';
 import 'exposure_memo.dart';
@@ -97,34 +98,13 @@ class TimelineExposure {
   /// The first cell a dot may stand on: offset 0 is the drawing itself.
   static const _firstDotCell = 1;
 
-  /// The first cell a marker may stand on: the drawing's own.
-  static const _firstMarkerCell = 0;
-
-  /// What a block holds by the cell — [cells] — as it stands on a block
-  /// that starts [cut] cells into it: each moved back [cut], and the ones
-  /// that land before [firstCell] gone. A negative [cut] is a head that grew
-  /// ([atLengthKeepingCellsToItsEnd]).
-  ///
-  /// THE one shift for every block that loses its head: the tail a band's X
-  /// leaves and the back half of a split ([atLengthKeepingCellsToItsEnd]),
-  /// a repeat's part a wall cuts into ([marksPastCut]). ↩️Each of the three
-  /// spelled it (I-130 found them carrying the mark).
-  static Map<int, T> _cellsPastCut<T>(
-    Map<int, T> cells,
-    int cut, {
-    required int firstCell,
-  }) => {
-    for (final MapEntry(key: offset, value: held) in cells.entries)
-      if (offset - cut >= firstCell) offset - cut: held,
-  };
-
-  /// A block's dots past [cut] ([_cellsPastCut]): the one the new head
+  /// A block's dots past [cut] ([cellsPastCut]): the one the new head
   /// lands on is gone, as it is the drawing there. A marker the head lands
   /// on stays, on the head ([atLengthKeepingCellsToItsEnd]).
   static Map<int, InbetweenMark> marksPastCut(
     Map<int, InbetweenMark> marks,
     int cut,
-  ) => _cellsPastCut(marks, cut, firstCell: _firstDotCell);
+  ) => cellsPastCut(marks, cut, firstCell: _firstDotCell);
 
   /// This block's memo, or null when it carries none. BLOCK-OWNED like
   /// [breakdownMarks] — moves and copies carry it, re-exposing the same
@@ -153,28 +133,8 @@ class TimelineExposure {
   TimelineRunEdgeMark edgeMark(TimelineRunEdgeSide side) =>
       side == TimelineRunEdgeSide.start ? startEdge : endEdge;
 
-  /// [cells] on a block [length] long: ascending, the ones before
-  /// [firstCell] or past the end gone — what [copyWith] and [fromJson] keep
-  /// of the dots and of the markers.
-  static Map<int, T> _normalizedCells<T>(
-    Map<int, T> cells,
-    int length, {
-    required int firstCell,
-  }) {
-    if (cells.isEmpty) {
-      return const {};
-    }
-    final kept = [
-      for (final offset in cells.keys)
-        if (offset >= firstCell && offset < length) offset,
-    ]..sort();
-    return frozenMapOrSame(cells, {
-      for (final offset in kept) offset: cells[offset] as T,
-    });
-  }
-
   /// [mirrors] on a block [length] long: each row's markers kept as
-  /// [markers] are ([_normalizedCells]), and a row left with none gone.
+  /// [markers] are ([BlockMarker.onBlock]), and a row left with none gone.
   static Map<FrameId, Map<int, BlockMarker>> _normalizedMirrors(
     Map<FrameId, Map<int, BlockMarker>> mirrors,
     int length,
@@ -182,7 +142,7 @@ class TimelineExposure {
       ? const {}
       : frozenMapOrSame(mirrors, {
           for (final MapEntry(key: cel, value: markers) in mirrors.entries)
-            if (_normalizedCells(markers, length, firstCell: _firstMarkerCell)
+            if (BlockMarker.onBlock(markers, length)
                 case final kept when kept.isNotEmpty)
               cel: kept,
         });
@@ -228,16 +188,12 @@ class TimelineExposure {
         offset as int: mark,
   };
 
-  /// The markers an entry's [json] writes — the ONE reader of them, for
-  /// [fromJson] and the layer's own timeline decoder, as
+  /// The markers an entry's [json] writes ([BlockMarker.cellsFromJson]),
+  /// for [fromJson] and the layer's own timeline decoder, as
   /// [breakdownMarksFromJson] is of the dots. What its length cuts off is
   /// [copyWith]'s to drop.
-  static Map<int, BlockMarker> markersFromJson(Map<String, dynamic> json) => {
-    for (final marker in json['markers'] as List<dynamic>? ?? const [])
-      (marker as Map<String, dynamic>)['at'] as int: BlockMarker.fromJson(
-        marker,
-      ),
-  };
+  static Map<int, BlockMarker> markersFromJson(Map<String, dynamic> json) =>
+      BlockMarker.cellsFromJson(json['markers']);
 
   /// The synced rows' markers an entry's [json] writes, by the cel each
   /// row shows ([mirrorMarkers]) — the ONE reader of them, as
@@ -271,16 +227,12 @@ class TimelineExposure {
       ghostOf: ghostOf,
       // Normalization clamps offsets to the (possibly new) length — a
       // shrink drops what it cut off.
-      breakdownMarks: _normalizedCells(
+      breakdownMarks: cellsOnBlock(
         breakdownMarks ?? this.breakdownMarks,
         nextLength,
         firstCell: _firstDotCell,
       ),
-      markers: _normalizedCells(
-        markers ?? this.markers,
-        nextLength,
-        firstCell: _firstMarkerCell,
-      ),
+      markers: BlockMarker.onBlock(markers ?? this.markers, nextLength),
       mirrorMarkers: _normalizedMirrors(
         mirrorMarkers ?? this.mirrorMarkers,
         nextLength,
@@ -293,7 +245,7 @@ class TimelineExposure {
   }
 
   /// This block [length] long, each dot and marker as far from its END as
-  /// it stood — and one the head passes, gone ([_cellsPastCut]). So they
+  /// it stood — and one the head passes, gone ([cellsPastCut]). So they
   /// ride the tail edge and stand where they are under the lead edge, the
   /// same answer for whichever of them moved the length.
   ///
@@ -306,18 +258,10 @@ class TimelineExposure {
   TimelineExposure atLengthKeepingCellsToItsEnd(int length) => copyWith(
     length: length,
     breakdownMarks: marksPastCut(breakdownMarks, this.length! - length),
-    markers: _cellsPastCut(
-      markers,
-      this.length! - length,
-      firstCell: _firstMarkerCell,
-    ),
+    markers: BlockMarker.pastCut(markers, this.length! - length),
     mirrorMarkers: {
       for (final MapEntry(key: cel, value: markers) in mirrorMarkers.entries)
-        cel: _cellsPastCut(
-          markers,
-          this.length! - length,
-          firstCell: _firstMarkerCell,
-        ),
+        cel: BlockMarker.pastCut(markers, this.length! - length),
     },
   );
 
@@ -352,20 +296,13 @@ class TimelineExposure {
       if (_offsetsWearing(mark) case final offsets when offsets.isNotEmpty)
         _breakdownKey(mark): offsets,
     if (markers.isNotEmpty)
-      'markers': [
-        for (final MapEntry(key: offset, value: marker) in markers.entries)
-          {'at': offset, ...marker.toJson()},
-      ],
+      'markers': BlockMarker.cellsToJson(markers),
     if (mirrorMarkers.isNotEmpty)
       'mirrorMarkers': [
         for (final MapEntry(key: cel, value: markers) in mirrorMarkers.entries)
           {
             'cel': cel.toJson(),
-            'markers': [
-              for (final MapEntry(key: offset, value: marker)
-                  in markers.entries)
-                {'at': offset, ...marker.toJson()},
-            ],
+            'markers': BlockMarker.cellsToJson(markers),
           },
       ],
     if (memo != null && !memo!.isEmpty) 'memo': memo!.toJson(),
@@ -388,16 +325,12 @@ class TimelineExposure {
       FrameId.fromJson(frameIdJson as Map<String, dynamic>),
       length: length,
       ghostOf: TimelineRunEdgeGhost.fromJsonOrNull(json['ghostOf']),
-      breakdownMarks: _normalizedCells(
+      breakdownMarks: cellsOnBlock(
         breakdownMarksFromJson(json),
         length,
         firstCell: _firstDotCell,
       ),
-      markers: _normalizedCells(
-        markersFromJson(json),
-        length,
-        firstCell: _firstMarkerCell,
-      ),
+      markers: BlockMarker.onBlock(markersFromJson(json), length),
       mirrorMarkers: _normalizedMirrors(mirrorMarkersFromJson(json), length),
       memo: json['memo'] == null
           ? null

@@ -3,6 +3,7 @@ import 'dart:collection';
 import '../core/collection_equality.dart';
 import '../core/first_unused.dart';
 import '../core/frozen_collections.dart';
+import 'block_marker.dart';
 import 'exposure_instruction.dart';
 import 'frame.dart' show writtenDrawingName;
 
@@ -306,15 +307,18 @@ class InstructionEvent {
     this.text,
     this.valueA,
     this.valueB,
+    this.markers = const {},
   });
 
   /// The span [writing] makes on a block [length] frames long — a block that
-  /// says nothing is a span of nothing.
+  /// says nothing is a span of nothing. Its markers are the block's own
+  /// (`TimelineExposure.markers`), not the span's.
   InstructionEvent.of(ExposureInstruction? writing, {required this.length})
     : instructionId = writing?.instructionId,
       text = writing?.text,
       valueA = writing?.valueA,
-      valueB = writing?.valueB;
+      valueB = writing?.valueB,
+      markers = const {};
 
   /// What this span says, without the length a block answers — null when it
   /// says nothing, so a block holds no writing of nothing beside none.
@@ -352,6 +356,15 @@ class InstructionEvent {
   final String? valueA;
   final String? valueB;
 
+  /// The MARKERS on this span's cells (I-186), each by its offset from the
+  /// span's start — a stored span is the transition row's block, and holds
+  /// them as a drawing block does (`TimelineExposure.markers`), by the same
+  /// keeping ([BlockMarker.onBlock]).
+  ///
+  /// 🗣️I-186-Q2 (유저 2026-12-04): 「블록이 있는 모든 행(SE · 연출 · 트랜지션
+  /// 포함)」.
+  final Map<int, BlockMarker> markers;
+
   /// What displays/prints for this event given its vocabulary [def] — with
   /// no mark and no text, nothing.
   String displayLabel(CameraInstructionDef? def) =>
@@ -374,21 +387,37 @@ class InstructionEvent {
       ? null
       : defIn(defById)?.markType ?? CameraInstructionMarkType.bar;
 
+  /// This span with what is given in place — its [markers] kept by each
+  /// one's offset from the START: what a span cut in two keeps of its
+  /// front half. A span whose edge moved keeps them to its end
+  /// ([atLengthKeepingCellsToItsEnd]).
   InstructionEvent copyWith({
     String? instructionId,
     int? length,
     String? Function()? text,
     String? Function()? valueA,
     String? Function()? valueB,
+    Map<int, BlockMarker>? markers,
   }) {
+    final nextLength = length ?? this.length;
     return InstructionEvent(
       instructionId: instructionId ?? this.instructionId,
-      length: length ?? this.length,
+      length: nextLength,
       text: text == null ? this.text : text(),
       valueA: valueA == null ? this.valueA : valueA(),
       valueB: valueB == null ? this.valueB : valueB(),
+      markers: BlockMarker.onBlock(markers ?? this.markers, nextLength),
     );
   }
+
+  /// This span [length] long, each marker as far from its END as it stood,
+  /// one its start passes gone — a drawing block's law
+  /// (`TimelineExposure.atLengthKeepingCellsToItsEnd`, F-519 · I-186): they
+  /// ride its back edge and stand where they are under its front edge.
+  InstructionEvent atLengthKeepingCellsToItsEnd(int length) => copyWith(
+    length: length,
+    markers: BlockMarker.pastCut(markers, this.length - length),
+  );
 
   /// The [writing]'s keys with the length beside them — one spelling of the
   /// keys, shared with a block's ([ExposureInstruction.toJson]).
@@ -398,6 +427,7 @@ class InstructionEvent {
       'instructionId': ?json.remove('instructionId'),
       'length': length,
       ...json,
+      if (markers.isNotEmpty) 'markers': BlockMarker.cellsToJson(markers),
     };
   }
 
@@ -405,7 +435,7 @@ class InstructionEvent {
       InstructionEvent.of(
         ExposureInstruction.fromJson(json),
         length: json['length'] as int,
-      );
+      ).copyWith(markers: BlockMarker.cellsFromJson(json['markers']));
 
   @override
   bool operator ==(Object other) =>
@@ -415,15 +445,26 @@ class InstructionEvent {
           other.length == length &&
           other.text == text &&
           other.valueA == valueA &&
-          other.valueB == valueB;
+          other.valueB == valueB &&
+          mapEquals(other.markers, markers);
 
   @override
-  int get hashCode => Object.hash(instructionId, length, text, valueA, valueB);
+  int get hashCode => Object.hash(
+    instructionId,
+    length,
+    text,
+    valueA,
+    valueB,
+    Object.hashAllUnordered([
+      for (final MapEntry(:key, :value) in markers.entries)
+        Object.hash(key, value),
+    ]),
+  );
 
   @override
   String toString() =>
       'InstructionEvent(instructionId: $instructionId, length: $length, '
-      'text: $text, valueA: $valueA, valueB: $valueB)';
+      'text: $text, valueA: $valueA, valueB: $valueB, markers: $markers)';
 }
 
 /// Validates an instruction map: non-negative starts, positive lengths and

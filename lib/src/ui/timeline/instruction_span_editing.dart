@@ -29,8 +29,9 @@ MapEntry<int, InstructionEvent>? instructionSpanCovering(
 
 /// Shifts one edge of the span starting at [spanStartIndex] by [delta]
 /// frames. The END edge resizes the span (min length 1, clamped at the
-/// next span's start). The START edge is a block's front edge
-/// ([_withLeadEdgeShifted]).
+/// next span's start), its markers riding it as a block's do
+/// ([InstructionEvent.atLengthKeepingCellsToItsEnd]). The START edge is a
+/// block's front edge ([_withLeadEdgeShifted]).
 SplayTreeMap<int, InstructionEvent>? instructionMapWithEdgeShifted(
   SplayTreeMap<int, InstructionEvent> instructions, {
   required int spanStartIndex,
@@ -51,7 +52,7 @@ SplayTreeMap<int, InstructionEvent>? instructionMapWithEdgeShifted(
     return null;
   }
   return SplayTreeMap<int, InstructionEvent>.of(instructions)
-    ..[spanStartIndex] = event.copyWith(length: newLength);
+    ..[spanStartIndex] = event.atLengthKeepingCellsToItsEnd(newLength);
 }
 
 /// The START edge of the span at [spanStartIndex] dragged [delta] frames by
@@ -59,7 +60,9 @@ SplayTreeMap<int, InstructionEvent>? instructionMapWithEdgeShifted(
 /// its end holds; drawn out, it spends the empty frames in front and then
 /// the span it touches gives frames, down to one (I-21); pulled back past
 /// its last frame, it sweeps on and every span it passes whole is gone
-/// (I-179). Null when nothing moves.
+/// (I-179). Every span re-laid keeps its markers to its end, as every block
+/// a front edge re-lays does (the timeline controller's
+/// `_BlockLayout.toTimeline`). Null when nothing moves.
 ///
 /// ↩️The start used to stop at the previous span's end and at its own last
 /// frame, "unlike cel blocks there is no ripple — instruction spans are
@@ -90,7 +93,9 @@ SplayTreeMap<int, InstructionEvent>? _withLeadEdgeShifted(
   final next = SplayTreeMap<int, InstructionEvent>.of({
     for (var i = 0; i < events.length; i += 1)
       if (layout.lengths[i] > 0)
-        newStarts[i]: events[i].copyWith(length: layout.lengths[i]),
+        newStarts[i]: events[i].atLengthKeepingCellsToItsEnd(
+          layout.lengths[i],
+        ),
   });
   return mapEquals(next, instructions) ? null : next;
 }
@@ -115,8 +120,10 @@ SplayTreeMap<int, InstructionEvent>? instructionMapWithEventAdded(
   return next;
 }
 
-/// Replaces the event of the span starting at [spanStartIndex] (start and
-/// length untouched); null when absent or unchanged.
+/// Replaces the event of the span starting at [spanStartIndex] (start,
+/// length and markers untouched — what a span's window writes is its
+/// writing; its markers are written on their own cells, as a block's are);
+/// null when absent or unchanged.
 SplayTreeMap<int, InstructionEvent>? instructionMapWithEventReplaced(
   SplayTreeMap<int, InstructionEvent> instructions, {
   required int spanStartIndex,
@@ -126,7 +133,10 @@ SplayTreeMap<int, InstructionEvent>? instructionMapWithEventReplaced(
   if (existing == null) {
     return null;
   }
-  final replacement = event.copyWith(length: existing.length);
+  final replacement = event.copyWith(
+    length: existing.length,
+    markers: existing.markers,
+  );
   if (replacement == existing) {
     return null;
   }
