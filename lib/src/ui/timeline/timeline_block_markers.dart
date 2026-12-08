@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/block_marker.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
+import '../../models/row_block_markers.dart' show markedBlocksOf;
 import '../repaint_props.dart';
 import '../theme/app_theme.dart' show AppCursors;
 import '../theme/ruler_marker_palette.dart';
@@ -30,7 +31,8 @@ import 'timeline_frame_span_layout.dart';
 }) => (from: writing.from, to: (writing.from + writing.to - wordExtent) / 2);
 
 /// The markers [layer]'s blocks hold on the frames [geometry] lays now
-/// (I-186): one ribbon over each one's cell, the ruler marker's own
+/// (I-186) — its exposures', or the transition row's spans'
+/// ([markedBlocksOf]): one ribbon over each one's cell, the ruler marker's own
 /// ([rulerMarkerOutline]) in its colour, across where [across] says, cut to
 /// its block's paper.
 ///
@@ -53,15 +55,13 @@ List<Widget> timelineRowBlockMarkers({
   String keyPrefix = 'timeline',
 }) {
   final held = [
-    for (final MapEntry(key: start, value: block) in layer.timeline.entries)
-      if (!block.ghost)
-        for (final MapEntry(key: offset, value: marker)
-            in block.markers.entries)
-          (
-            frame: start + offset,
-            marker: marker,
-            block: (start: start, endExclusive: start + block.length!),
-          ),
+    for (final (:start, :length, :markers) in markedBlocksOf(layer))
+      for (final MapEntry(key: offset, value: marker) in markers.entries)
+        (
+          frame: start + offset,
+          marker: marker,
+          block: (start: start, endExclusive: start + length),
+        ),
   ];
   return [
     for (final (nth, (:frame, :marker, :block)) in held.indexed)

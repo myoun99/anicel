@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/block_marker.dart';
+import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/exposure_instruction.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -313,6 +314,29 @@ void main() {
         _ribbonOn(2),
         findsOneWidget,
       );
+    });
+
+    testWidgets('a transition row shows its spans\' markers — its blocks are '
+        'its stored spans', (tester) async {
+      await mount(
+        tester,
+        Layer(
+          id: const LayerId('t'),
+          name: 'T',
+          kind: LayerKind.transition,
+          frames: const [],
+          instructions: {
+            3: const InstructionEvent(
+              instructionId: 'fi',
+              length: 4,
+              markers: {2: pink},
+            ),
+          },
+        ),
+      );
+
+      expect(_ribbonOn(5), findsOneWidget);
+      expect(_ribbonOn(3), findsNothing);
     });
 
     // Cells of 48 on a row of 52: paper 51, the word's 12 centred — the

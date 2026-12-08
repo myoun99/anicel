@@ -602,6 +602,20 @@ class Transitions {
         : null;
   }
 
+  /// The GLOBAL frame of the cell the cut's row shows on [localFrame], in a
+  /// span the cut may edit ([transitionSpanStartEditableInCutAt]) — the cell
+  /// a marker there stands on, on the track's row (I-186) — or null.
+  int? transitionCellEditableInCutAt(int localFrame) {
+    final start = transitionSpanStartEditableInCutAt(localFrame);
+    final shown = instructionSpanCovering(
+      _openCutProjection.display.instructions,
+      localFrame,
+    );
+    return start == null || shown == null
+        ? null
+        : start + localFrame - shown.key;
+  }
+
   /// Starts a transition span on the GLOBAL axis, where and as long as
   /// [transitionSpanCreationOrNull] says.
   ///

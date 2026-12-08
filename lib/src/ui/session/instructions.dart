@@ -11,7 +11,6 @@ import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/timeline_coverage.dart';
 import '../../models/timeline_exposure.dart';
-import '../timeline/instruction_span_editing.dart';
 import 'active_cut_controllers.dart';
 import 'session_roles.dart';
 

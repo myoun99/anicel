@@ -10,7 +10,7 @@ import '../../models/track_conte_row.dart';
 import '../../models/track_id.dart';
 import '../storyboard_layer_policy.dart'
     show trackCameraRowShown, trackConteRowShown;
-import '../timeline/instruction_span_editing.dart' show instructionSpanCovering;
+import '../../models/camera_instruction.dart' show instructionSpanCovering;
 import 'active_cut_controllers.dart';
 import 'project_settings.dart';
 import 'session_roles.dart';

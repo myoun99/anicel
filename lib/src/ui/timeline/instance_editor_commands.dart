@@ -131,14 +131,16 @@ Future<void> activateCellEditor(
       // ⚠️This function dispatches on the CUT's drawing target; the
       // storyboard rail's standing row is separate state (user 2026-07-27),
       // so the storyboard host reaches the same door off `selectedRow`.
-      final start = session.transitions.transitionSpanStartEditableInCutAt(
+      // The track's cell under the cursor, in the span the cut shows there:
+      // the window opens that span, with the marker that cell holds (I-186).
+      final cell = session.transitions.transitionCellEditableInCutAt(
         frameIndex < 0 ? session.currentFrameIndex : frameIndex,
       );
-      if (start != null) {
+      if (cell != null) {
         await editTransitionSpanInstance(
           context,
           session,
-          globalFrame: start,
+          globalFrame: cell,
           previewAxis: previewAxis,
         );
       }
@@ -870,9 +872,11 @@ Future<void> editTransitionSpanInstance(
     // can never resize a span out from under the boundary it fires across.
     length: (covering) => covering.length,
     commit: (event) => session.transitions.replaceTransitionEventAt(frame, event),
-    // A transition's block is a stored span, not an exposure: no cell of
-    // the row's timeline holds a marker.
-    markerCell: null,
+    // A transition's block is a stored span, which holds markers by the cell
+    // as an exposure does (I-186-Q2): the window's cell, on the track's row.
+    markerCell: covering == null
+        ? null
+        : (layerId: session.activeTrack.transitionLayer.id, frameIndex: frame),
   ));
 }
 

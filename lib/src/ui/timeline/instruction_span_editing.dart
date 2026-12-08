@@ -10,23 +10,6 @@ import '../../models/camera_instruction.dart';
 /// map, or null when the edit changes nothing / is not possible — callers
 /// commit non-null results as ONE undo step (UpdateLayerInstructionsCommand).
 
-/// The span covering [frameIndex], as (startIndex, event); null on empty
-/// cells.
-MapEntry<int, InstructionEvent>? instructionSpanCovering(
-  SplayTreeMap<int, InstructionEvent> instructions,
-  int frameIndex,
-) {
-  final startIndex = instructions.lastKeyBefore(frameIndex + 1);
-  if (startIndex == null) {
-    return null;
-  }
-  final event = instructions[startIndex]!;
-  if (frameIndex >= startIndex + event.length) {
-    return null;
-  }
-  return MapEntry(startIndex, event);
-}
-
 /// Shifts one edge of the span starting at [spanStartIndex] by [delta]
 /// frames. The END edge resizes the span (min length 1, clamped at the
 /// next span's start), its markers riding it as a block's do

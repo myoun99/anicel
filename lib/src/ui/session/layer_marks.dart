@@ -34,6 +34,7 @@ class LayerMarks {
     required RangeSelections rangeSelections,
     required ValueNotifier<TimelineDragPreview?> dragPreview,
     required ({Layer shown, Layer? global}) Function(Layer row) previewFormsOf,
+    required int? Function(int localFrame) transitionCellInCutAt,
   }) : _project = project,
        _selection = selection,
        _changes = changes,
@@ -41,7 +42,8 @@ class LayerMarks {
        _activeCut = activeCut,
        _rangeSelections = rangeSelections,
        _dragPreview = dragPreview,
-       _previewFormsOf = previewFormsOf;
+       _previewFormsOf = previewFormsOf,
+       _transitionCellInCutAt = transitionCellInCutAt;
 
   final ProjectAccess _project;
   final SelectionAccess _selection;
@@ -51,8 +53,14 @@ class LayerMarks {
   final RangeSelections _rangeSelections;
   final ValueNotifier<TimelineDragPreview?> _dragPreview;
 
-  /// A row's two preview forms (`TrackSeDisplay.previewFormsOf`).
+  /// A row's two preview forms (`TrackSeDisplay.previewFormsOf`, the
+  /// transition row's `Transitions.previewFormsOf`).
   final ({Layer shown, Layer? global}) Function(Layer row) _previewFormsOf;
+
+  /// The track's frame of the cell the cut's transition row shows on a
+  /// frame of the cut, in a span the cut may edit
+  /// (`Transitions.transitionCellEditableInCutAt`).
+  final int? Function(int localFrame) _transitionCellInCutAt;
 
   /// Sets [layerId]'s organizational color mark. One undo step.
   void setLayerMark(LayerId layerId, LayerMark mark) =>
@@ -289,11 +297,28 @@ class LayerMarks {
   bool get canToggleMarkerAtCurrentFrame => _selection.bandOrActiveRow(
     canToggleMarkerForSelection,
     _takesMarkers,
-    (layer) => _controllers.timelineController.canHoldMarkerAt(
-      layer: layer,
-      frameIndex: _controllers.timelineController.currentFrameIndex,
-    ),
+    (layer) => switch (_onRowOwnAxis(layer.id, _currentFrame)) {
+      final frame? => _controllers.timelineController.canHoldMarkerOnRowAt(
+        layer.id,
+        frame,
+      ),
+      null => false,
+    },
   );
+
+  int get _currentFrame => _controllers.timelineController.currentFrameIndex;
+
+  /// The frame [layerId]'s row keys the cut's [frame] on — its own axis,
+  /// where its markers stand: a track's S row the track's
+  /// ([ProjectAccess.rowAxisOffset]); the transition row the track's
+  /// through the span the cut shows there, null where that span is one the
+  /// cut does not edit — an O.L's mark, the storyboard's (유저 2026-09-26) —
+  /// as the comma's cursor finds it
+  /// (`StoryboardCursor.timelineCursorBlockOrNull`).
+  int? _onRowOwnAxis(LayerId layerId, int frame) =>
+      _project.isTrackTransitionLayerId(layerId)
+      ? _transitionCellInCutAt(frame)
+      : frame + _project.rowAxisOffset(layerId);
 
   /// The press of the marker button, in [color] — on the band's cells, by
   /// the mark's law over many ([_toggleMarksOf]: all in [color] → off,
@@ -311,10 +336,15 @@ class LayerMarks {
       return;
     }
     final layer = _selection.activeLayer;
-    if (layer == null || !canToggleMarkerAtCurrentFrame) {
+    final frame = layer == null ? null : _onRowOwnAxis(layer.id, _currentFrame);
+    if (layer == null || frame == null || !canToggleMarkerAtCurrentFrame) {
       return;
     }
-    timeline.toggleMarkerForLayer(layerId: layer.id, color: color);
+    timeline.toggleMarkerForLayer(
+      layerId: layer.id,
+      frameIndex: frame,
+      color: color,
+    );
     _changes.notifyChanged();
   }
 
@@ -341,13 +371,10 @@ class LayerMarks {
   /// axis — null where the row takes no markers ([_takesMarkers]).
   MarkerCell? get markerCellAtCurrentFrame {
     final layer = _selection.activeLayer;
-    if (layer == null || !_takesMarkers(layer)) {
-      return null;
-    }
-    return (
-      layerId: layer.id,
-      frameIndex: _controllers.timelineController.editFrameIndexFor(layer.id),
-    );
+    final frame = layer == null || !_takesMarkers(layer)
+        ? null
+        : _onRowOwnAxis(layer.id, _currentFrame);
+    return frame == null ? null : (layerId: layer!.id, frameIndex: frame);
   }
 
   /// The in-flight marker drag ([BlockMarkerDrag]), or null.
@@ -358,8 +385,21 @@ class LayerMarks {
   /// where that cell holds none.
   bool beginMarkerDrag(LayerId layerId, int frameIndex) {
     final timeline = _controllers.timelineController;
-    Layer? movedTo(int to) =>
-        timeline.layerWithMarkerMoved(layerId, from: frameIndex, to: to);
+    // The transition row's cells are read on the track's axis through the
+    // spans the cut shows ([_onRowOwnAxis]) — one the cut does not edit
+    // takes no marker from here; every other row's, the panel's as found.
+    int? own(int frame) => _project.isTrackTransitionLayerId(layerId)
+        ? _transitionCellInCutAt(frame)
+        : frame;
+    final from = own(frameIndex);
+    Layer? movedTo(int to) => switch ((from, own(to))) {
+      (final from?, final to?) => timeline.layerWithMarkerMoved(
+        layerId,
+        from: from,
+        to: to,
+      ),
+      _ => null,
+    };
     if (movedTo(frameIndex) == null) {
       return false;
     }
@@ -369,7 +409,7 @@ class LayerMarks {
       formsOf: _previewFormsOf,
       preview: _dragPreview,
       commit: (to) {
-        timeline.moveMarker(layerId, from: frameIndex, to: to);
+        timeline.moveMarker(layerId, from: from!, to: own(to)!);
         _changes.notifyChanged();
       },
     );

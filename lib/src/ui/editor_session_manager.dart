@@ -2980,7 +2980,13 @@ class EditorSessionManager extends ChangeNotifier
     activeCut: _activeCutEdits,
     rangeSelections: rangeSelections,
     dragPreview: dragPreview,
-    previewFormsOf: (row) => trackSe.previewFormsOf(row),
+    // The transition row previews as its own drags do: projected onto the
+    // cut, and itself for the storyboard (`Transitions.previewFormsOf`).
+    previewFormsOf: (row) => isTrackTransitionLayerId(row.id)
+        ? transitions.previewFormsOf(row)
+        : trackSe.previewFormsOf(row),
+    transitionCellInCutAt: (frame) =>
+        transitions.transitionCellEditableInCutAt(frame),
   );
 
   // ── the instructions: their own object, in their own file ───────────

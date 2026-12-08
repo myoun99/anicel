@@ -336,8 +336,12 @@ void main() {
         'another colour takes this one and keeps its note; the same colour '
         'takes it off', () {
       final fixture = _fixture(layerWith({1: noted}));
-      void press(RulerMarkerColor color) => fixture.controller
-          .toggleMarkerForLayer(layerId: const LayerId('layer'), color: color);
+      void press(RulerMarkerColor color) =>
+          fixture.controller.toggleMarkerForLayer(
+            layerId: const LayerId('layer'),
+            frameIndex: fixture.controller.currentFrameIndex,
+            color: color,
+          );
 
       fixture.controller.selectFrameIndex(0);
       press(RulerMarkerColor.yellow);

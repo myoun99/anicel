@@ -467,6 +467,24 @@ class InstructionEvent {
       'text: $text, valueA: $valueA, valueB: $valueB, markers: $markers)';
 }
 
+/// The span covering [frameIndex], as (startIndex, event); null on empty
+/// cells — the transition row's block under a frame, as
+/// `authoredDrawingBlockAt` is a drawing row's.
+MapEntry<int, InstructionEvent>? instructionSpanCovering(
+  SplayTreeMap<int, InstructionEvent> instructions,
+  int frameIndex,
+) {
+  final startIndex = instructions.lastKeyBefore(frameIndex + 1);
+  if (startIndex == null) {
+    return null;
+  }
+  final event = instructions[startIndex]!;
+  if (frameIndex >= startIndex + event.length) {
+    return null;
+  }
+  return MapEntry(startIndex, event);
+}
+
 /// Validates an instruction map: non-negative starts, positive lengths and
 /// no overlapping spans (simultaneous instructions belong on additional
 /// direction rows, like the sheet's DIR 1 · DIR 2 columns).

@@ -23,6 +23,7 @@ import '../models/layer.dart';
 import '../models/layer_id.dart';
 import '../models/media_reference.dart';
 import '../models/movie_cel.dart';
+import '../models/row_block_markers.dart';
 import '../models/ruler_marker.dart' show RulerMarkerColor;
 import '../models/se_line_type.dart';
 import '../models/timeline_coverage.dart';
@@ -266,10 +267,17 @@ class TimelineController {
       _marks.canHoldMarkerAt(layer: _marks.shown(layer), frameIndex: frameIndex);
   BlockMarker? markerAt({required Layer layer, required int frameIndex}) =>
       _marks.markerAt(layer: _marks.shown(layer), frameIndex: frameIndex);
+  bool canHoldMarkerOnRowAt(LayerId layerId, int frameIndex) => _marks
+      .canHoldMarkerAt(layer: _marks._rowOf(layerId), frameIndex: frameIndex);
   void toggleMarkerForLayer({
     required LayerId layerId,
+    required int frameIndex,
     required RulerMarkerColor color,
-  }) => _marks.toggleMarkerForLayer(layerId: layerId, color: color);
+  }) => _marks.toggleMarkerForLayer(
+    layerId: layerId,
+    frameIndex: frameIndex,
+    color: color,
+  );
   BlockMarker? markerOnRowAt(LayerId layerId, int frameIndex) =>
       _marks.markerOnRowAt(layerId, frameIndex);
   void replaceMarkerOnRowAt(
