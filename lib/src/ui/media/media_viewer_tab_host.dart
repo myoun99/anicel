@@ -25,6 +25,7 @@ import '../../services/cut_piece_slot.dart';
 import '../../services/persistence/file_type_groups.dart';
 import '../../services/project_lookup.dart' show mediaKindCanCarrySound;
 import '../canvas/canvas_zoom_scale.dart';
+import '../canvas/picture_up_view.dart' show PaperWithItsPictures;
 import '../canvas/viewport_canvas_transform.dart';
 import '../canvas/viewport_pages_painter.dart';
 import '../effective_device_pixel_ratio.dart';
@@ -1718,78 +1719,83 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
                           carry: carried,
                           drawnAtAnySize: document?.drawnAtAnySize ?? false,
                         );
-                  return Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // Same shape and same reason as the conte and
-                      // envelope pages: a light table that changes when
-                      // you page or pan and not otherwise, which was being
-                      // re-rastered on every frame the app produced for
-                      // any reason at all.
-                      StaticRaster(
-                        debugLabel: _key('page'),
-                        child: CustomPaint(
-                          key: ValueKey<String>(_key('page')),
-                          painter: ViewportPagesPainter(
-                            pages: [
-                              for (final shown in pages)
-                                (rect: shown.rect, image: shown.image),
-                            ],
-                            // PDF paper is opaque white; a transparent
-                            // image shows the checker-free paper too — the
-                            // viewer is a light table, not a compositor.
-                            ground: document != null
-                                ? ViewportPageGround.paper
-                                : ViewportPageGround.none,
+                  // What is drawn on the page stands with the ink laid on it
+                  // (F-673, [PaperWithItsPictures]).
+                  return PaperWithItsPictures(
+                    view: snapped,
+                    builder: (context, views) => Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        // Same shape and same reason as the conte and
+                        // envelope pages: a light table that changes when
+                        // you page or pan and not otherwise, which was being
+                        // re-rastered on every frame the app produced for
+                        // any reason at all.
+                        StaticRaster(
+                          debugLabel: _key('page'),
+                          child: CustomPaint(
+                            key: ValueKey<String>(_key('page')),
+                            painter: ViewportPagesPainter(
+                              pages: [
+                                for (final shown in pages)
+                                  (rect: shown.rect, image: shown.image),
+                              ],
+                              // PDF paper is opaque white; a transparent
+                              // image shows the checker-free paper too — the
+                              // viewer is a light table, not a compositor.
+                              ground: document != null
+                                  ? ViewportPageGround.paper
+                                  : ViewportPageGround.none,
+                              viewport: snapped,
+                              effectiveRatio: ratio,
+                            ),
+                            child: const SizedBox.expand(),
+                          ),
+                        ),
+                        // The page's saved ink, over it (I-114), the brush on
+                        // or off (F-215): a window shows what its view draws
+                        // on while the brush is on.
+                        if (ink != null && inkWindows.isNotEmpty)
+                          SheetInkScreens(
+                            key: ValueKey<String>(_key('ink')),
+                            windows: inkWindows,
+                            keyPrefix: widget.viewerId,
                             viewport: snapped,
-                            effectiveRatio: ratio,
+                            surfaceOf: (window) => ink.shownSurfaceFor(
+                              window.plane! as CanvasSize,
+                              window.key,
+                              drawing: drawing,
+                            ),
+                            strokes: _inkStrokes,
+                            inkChanges: ink,
                           ),
-                          child: const SizedBox.expand(),
-                        ),
-                      ),
-                      // The page's saved ink, over it (I-114), the brush on
-                      // or off (F-215): a window shows what its view draws
-                      // on while the brush is on.
-                      if (ink != null && inkWindows.isNotEmpty)
-                        SheetInkScreens(
-                          key: ValueKey<String>(_key('ink')),
-                          windows: inkWindows,
-                          keyPrefix: widget.viewerId,
-                          viewport: snapped,
-                          surfaceOf: (window) => ink.shownSurfaceFor(
-                            window.plane! as CanvasSize,
-                            window.key,
-                            drawing: drawing,
+                        if (drawing)
+                          ViewerInkOverlay(
+                            key: ValueKey<String>(_key('ink-layer')),
+                            keyPrefix: widget.viewerId,
+                            controller: ink,
+                            windows: inkWindows,
+                            brushToolState: inkTool,
+                            historyManager: widget.session.historyManager,
+                            viewport: snapped,
+                            strokeActive: _strokeHold,
+                            strokes: _inkStrokes,
+                            cacheInvalidationSink: _cacheInvalidationSink,
                           ),
-                          strokes: _inkStrokes,
-                          inkChanges: ink,
-                        ),
-                      if (drawing)
-                        ViewerInkOverlay(
-                          key: ValueKey<String>(_key('ink-layer')),
-                          keyPrefix: widget.viewerId,
-                          controller: ink,
-                          windows: inkWindows,
-                          brushToolState: inkTool,
-                          historyManager: widget.session.historyManager,
-                          viewport: snapped,
-                          strokeActive: _strokeHold,
-                          strokes: _inkStrokes,
-                          cacheInvalidationSink: _cacheInvalidationSink,
-                        ),
-                      // The file still opening, a page on screen not
-                      // drawn yet (F-315), or a run parked before a page
-                      // that is not there, over the page it stands on —
-                      // 🗣️F-499 (유저 2026-10-29): 「멈출땐 화면중앙에 그림은
-                      // 유지한채 로딩 ui 띄우도록? 미디어플레이어들이
-                      // 하는거처럼」, Q1 「뷰어만」.
-                      if (document == null ||
-                          pages.any((page) => page.image == null) ||
-                          _run.buffering)
-                        ViewerPageLoading(
-                          key: ValueKey<String>(_key('loading')),
-                        ),
-                    ],
+                        // The file still opening, a page on screen not
+                        // drawn yet (F-315), or a run parked before a page
+                        // that is not there, over the page it stands on —
+                        // 🗣️F-499 (유저 2026-10-29): 「멈출땐 화면중앙에 그림은
+                        // 유지한채 로딩 ui 띄우도록? 미디어플레이어들이
+                        // 하는거처럼」, Q1 「뷰어만」.
+                        if (document == null ||
+                            pages.any((page) => page.image == null) ||
+                            _run.buffering)
+                          ViewerPageLoading(
+                            key: ValueKey<String>(_key('loading')),
+                          ),
+                      ],
+                    ),
                   );
                 },
               ),

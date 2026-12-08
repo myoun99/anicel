@@ -1166,6 +1166,128 @@ void main() {
       expect(canvas.view.standing(zoomed), zoomed, reason: 'up, the zoom\'s');
     });
 
+    // 🗣️F-673 (유저 2026-12-09): 「타임시트용지패널이나 콘티용지패널이나
+    // 컷봉투패널등 캔버스 베이스패널에 그린 잉크가 패널 줌 조작할때마다
+    // 위치가 크게 흔들림」.
+    group('a cel\'s window on a panel\'s paper', () {
+      /// The cel's window on a paper seen through [view] — the cel's pixels
+      /// at the view's zoom, its corner where the view puts it, shown by
+      /// [painter] — and the views the paper hands what is drawn on it, in
+      /// [seen].
+      Widget paperOver(
+        CanvasViewport view,
+        BitmapSurfacePainter painter,
+        List<PaperViews> seen,
+      ) => onAScreen(
+        screen,
+        size: viewSize,
+        under: const Color(0xFF00FF00),
+        view: PaperWithItsPictures(
+          view: view,
+          builder: (context, views) {
+            seen.add(views);
+            final box = Rect.fromLTWH(
+              view.panX,
+              view.panY,
+              canvasSize.width * view.zoom,
+              canvasSize.height * view.zoom,
+            );
+            return Stack(
+              children: [
+                Positioned.fromRect(
+                  rect: box,
+                  child: LiveCelScreen(
+                    cel: key,
+                    painter: painter,
+                    viewport: view.translated(dx: -box.left, dy: -box.top),
+                    panel: (-box.topLeft) & viewSize,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+
+      /// The window over [drawn], its frame up: where it was laid.
+      Future<Rect> upOver(
+        WidgetTester tester,
+        CanvasViewport drawn,
+        BitmapSurfacePainter painter,
+        List<PaperViews> seen,
+        List<Rect> laid,
+      ) async {
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(paperOver(drawn, painter, seen));
+        expect(
+          await settleAsync(tester, () => laid.isNotEmpty),
+          isTrue,
+          reason: 'LIVENESS: the window\'s frame is up',
+        );
+        await tester.pump();
+        return laid.last;
+      }
+
+      testWidgets('🚨through a zoom its frame up stands where it was drawn on '
+          'the paper — and what is drawn on the paper stands with it — '
+          'till the zoom\'s is up', (tester) async {
+        final (:gates, :hold) = aGpuHeld();
+        final painter = painterOf(solid(blue));
+        final laid = layersLaid();
+        final seen = <PaperViews>[];
+        final drawn = CanvasViewport(zoom: 0.5, panX: 40, panY: 20);
+        final home = await upOver(tester, drawn, painter, seen, laid);
+        hold();
+
+        // The window's corner from (40, 20) to (60, 40), its box halved.
+        final zoomed = CanvasViewport(zoom: 0.25, panX: 60, panY: 40);
+        await tester.pumpWidget(paperOver(zoomed, painter, seen));
+        expect(gates, hasLength(1), reason: '⛔premise: the zoom is on the GPU');
+        expect(
+          laid.last,
+          home.shift(const Offset(-20, -20)),
+          reason: 'the frame up went with its box — its ink shrunk about '
+              'the window\'s corner, off the paper drawn with it',
+        );
+        await tester.pump();
+        expect(
+          seen.last.shown,
+          drawn,
+          reason: 'what is drawn on the paper went before the ink',
+        );
+
+        gates.last.complete();
+        await tester.pump();
+        await tester.pump();
+        expect(seen.last.shown, zoomed, reason: 'up, the zoom\'s');
+        expect(
+          laid.last,
+          isNot(home.shift(const Offset(-20, -20))),
+          reason: 'the zoom\'s frame stands at its box\'s corner',
+        );
+      });
+
+      testWidgets('a pan moves its frame up with its box, drawing nothing — '
+          'and what is drawn on the paper with them', (tester) async {
+        final (:gates, :hold) = aGpuHeld();
+        final painter = painterOf(solid(blue));
+        final laid = layersLaid();
+        final seen = <PaperViews>[];
+        final drawn = CanvasViewport(zoom: 0.5, panX: 40, panY: 20);
+        final home = await upOver(tester, drawn, painter, seen, laid);
+        hold();
+
+        final panned = CanvasViewport(zoom: 0.5, panX: 48, panY: 24);
+        await tester.pumpWidget(paperOver(panned, painter, seen));
+        await tester.pump();
+
+        expect(gates, isEmpty, reason: '⛔premise: the frame up serves it');
+        expect(laid.last, home, reason: 'in its box, the box moved');
+        expect(seen.last.shown, panned);
+      });
+    });
+
     testWidgets('a frame that comes up through a zoom stands as it was drawn '
         '— not moved by the pan the frame before it stood at', (tester) async {
       final (:gates, :hold) = aGpuHeld();

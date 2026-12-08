@@ -1563,6 +1563,7 @@ class _FramePictureViewState extends State<FramePictureView>
     leftUp: widget.picture.paintPaper
         ? PictureUpViewScope.picturesLeftUpOf(context)
         : null,
+    placedOnPanel: null,
   );
 }
 
@@ -1644,14 +1645,17 @@ _ScreenHolds _holdsOver((int, int) sides, Rect panel) {
 /// is, the view it was drawn through and the panel's own
 /// ([_FrameScreen.panelsView]), as every painter under them snaps them
 /// ([renderSnappedViewport]), the texel of the screen the view's corner
-/// stood on, and the ground it holds under its picture ([_LaidOver]) —
-/// null where it was laid over none.
+/// stood on, the ground it holds under its picture ([_LaidOver]) — null
+/// where it was laid over none — and where the box lay on the panel, where
+/// the panel's view lays it ([_RenderFrameScreen._laidAt]) — null where
+/// the box is the panel's.
 typedef _DrawnFor = ({
   CutId cut,
   CanvasViewport viewport,
   CanvasViewport panel,
   (int, int) corner,
   _LaidOver? over,
+  Rect? laidAt,
 });
 
 /// The ground a frame holds under its picture
@@ -1694,6 +1698,7 @@ class _FrameScreen extends LeafRenderObjectWidget {
     required this.overlays,
     required this.together,
     required this.leftUp,
+    required this.placedOnPanel,
   });
 
   final _FrameFeed view;
@@ -1732,6 +1737,11 @@ class _FrameScreen extends LeafRenderObjectWidget {
   /// place, and taken by one that has put none up — named where this
   /// screen's picture is the canvas's own, on its paper ([PicturesLeftUp]).
   final PicturesLeftUp? leftUp;
+
+  /// Where the view of a panel's paper — [panelsView] — lays this box: its
+  /// corner on the panel. Null where the box is the panel's own
+  /// ([_RenderFrameScreen._standsMovedBy]).
+  final Offset? placedOnPanel;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
@@ -1861,7 +1871,8 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// it. ⛔Not at each frame up: a stroke puts one up a frame, all of one
   /// view, and its overlays would be built again with nothing moved.
   void _tellTheOverlays() {
-    final up = _shownFor()?.viewport;
+    final shownFor = _shownFor();
+    final up = shownFor == null ? null : _upThrough(shownFor);
     if (up == _toldUp) {
       return;
     }
@@ -1880,19 +1891,28 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
 
   /// The view the frame up stands at, the view being [now] — the view it
   /// was drawn through, moved by the pan it stands at ([_panStood]) — or
-  /// the view as it is where this box shows none.
+  /// the view as it is where this box shows none. A window's, the panel's
+  /// own view it stands at: [now] is that ([_standsMovedBy]).
   @override
-  CanvasViewport standingFor(CanvasViewport now) {
-    final shownFor = _drawsAnything || _seen.standsIn ? _shownFor() : null;
-    if (shownFor == null) {
-      return now;
-    }
-    return viewMovedBy(
-      shownFor.viewport,
+  CanvasViewport standingFor(CanvasViewport now) => switch (_frameStanding) {
+    final shownFor? => viewMovedBy(
+      _upThrough(shownFor),
       _panStood(shownFor, now),
       _devicePixelRatio,
-    );
-  }
+    ),
+    null => now,
+  };
+
+  /// What the frame this box stands was drawn for — null where it stands
+  /// none: it draws nothing, and stands in for none.
+  _DrawnFor? get _frameStanding =>
+      _drawsAnything || _seen.standsIn ? _shownFor() : null;
+
+  /// The view a frame drawn for [shownFor] stands for to what is drawn
+  /// with it: the view it was drawn through — or, a window's, the panel's
+  /// own ([_standsMovedBy]).
+  static CanvasViewport _upThrough(_DrawnFor shownFor) =>
+      shownFor.laidAt == null ? shownFor.viewport : shownFor.panel;
 
   /// The frame up and the pan it stood at last ([_panStood]).
   ({_DrawnFor frame, (double, double) pan})? _stoodLast;
@@ -1921,7 +1941,21 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// cuts' cameras, it stood off the screen at the first paint of a cut
   /// whose camera stands far from the last one's (🔬test, 12-05: the
   /// apron showed, not the picture left up).
+  ///
+  /// A window's frame — its box laid by the panel's view — stands moved by
+  /// the pan of the panel's own view, [now] being that ([_standsMovedBy]).
   (double, double) _panStood(_DrawnFor shownFor, CanvasViewport now) {
+    if (shownFor.laidAt != null) {
+      return _stoodAt(
+        shownFor,
+        panSince(
+          shownFor.panel,
+          now,
+          _devicePixelRatio,
+          landing: PictureLanding.fitted,
+        ),
+      );
+    }
     final pan = shownFor.cut == _cut
         ? panSince(
             shownFor.viewport,
@@ -1936,6 +1970,12 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
             _devicePixelRatio,
             landing: PictureLanding.fitted,
           );
+    return _stoodAt(shownFor, pan);
+  }
+
+  /// [pan], where the frame up drawn for [shownFor] stands at one — or,
+  /// through a zoom, a turn or a flip since, the one it stood at last.
+  (double, double) _stoodAt(_DrawnFor shownFor, (double, double)? pan) {
     if (pan != null) {
       _stoodLast = (frame: shownFor, pan: pan);
       return pan;
@@ -2030,6 +2070,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
         !identical(screen.viewport, _viewportOrNull) ||
         screen.landing != _landing;
     final shifted = screen.panel != _panel;
+    final placed = screen.placedOnPanel != _placedOnPanel;
     if (screen.devicePixelRatio != _devicePixelRatio) {
       markNeedsLayout();
     }
@@ -2045,6 +2086,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     _landing = screen.landing;
     _devicePixelRatio = screen.devicePixelRatio;
     _panel = screen.panel;
+    _placedOnPanel = screen.placedOnPanel;
     if (!identical(screen.overlays, _overlays)) {
       if (attached) {
         _overlays?.letGoOf(this);
@@ -2062,9 +2104,10 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     }
     if (changed || ((moved || shifted) && !_servedByTheFrameDrawnLast)) {
       markNeedsPaint();
-    } else if (moved) {
-      // The view alone, and the frame drawn last serves it yet: painted to
-      // move what is up with it, nothing drawn.
+    } else if (moved || placed) {
+      // The view alone, and the frame drawn last serves it yet — or the box
+      // laid elsewhere on the paper: painted to move what is up with it,
+      // nothing drawn ([_standsMovedBy]).
       super.markNeedsPaint();
     }
     if (attached) {
@@ -2227,6 +2270,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       cut: _,
       panel: _,
       over: _,
+      laidAt: _,
     ) = drawnFor;
     final ratio = _devicePixelRatio;
     final now = landedViewport(_viewport, ratio, _landing);
@@ -2263,11 +2307,64 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     ),
     corner: corner,
     over: _over,
+    laidAt: _laidAt,
   );
 
   /// The ground a frame drawn now is laid over: this box's planes'
   /// ([_laidOverBy]) — null where it lays none.
   _LaidOver? get _over => _laidOverBy(_planesUnder);
+
+  /// Where the view of a panel's paper lays this box
+  /// ([_FrameScreen.placedOnPanel]).
+  Offset? _placedOnPanel;
+
+  /// Where this box lies on the panel, where the view of the panel's paper
+  /// lays it ([_placedOnPanel]) — null where the box is the panel's.
+  Rect? get _laidAt {
+    final placed = _placedOnPanel;
+    return placed == null ? null : placed & size;
+  }
+
+  /// The whole device pixels the frame up, drawn for [shownFor], stands
+  /// moved by in this box: the pan it stands at ([_panStood]) — and where
+  /// the box is a cel's window, the way the box has moved on the panel
+  /// since, back.
+  ///
+  /// 🚨★★★A WINDOW'S FRAME UP STANDS WHERE IT WAS DRAWN ON THE PANEL (F-673,
+  /// 유저 2026-12-09: 「캔버스 베이스패널에 그린 잉크가 패널 줌 조작할때마다
+  /// 위치가 크게 흔들림」): a window's box is laid where the panel's view
+  /// puts it, so a zoom moves and sizes the box at once, and the frame up
+  /// — drawn for the view before, till the zoom's is up — moves back by as
+  /// much: it stands with what was drawn with it, the page and the other
+  /// windows, as the canvas's does ([_standingFrom]). A pan moves the box
+  /// and the frame up with it, by the pan the panel's view moved.
+  /// ↩️It stood at the box's corner: through a zoom, its window's ink shrank
+  /// and grew about the window's top left for a frame or more — furthest
+  /// off at the far corner of a window the whole paper's size.
+  (double, double) _standsMovedBy(_DrawnFor shownFor) {
+    final laidAt = shownFor.laidAt;
+    final here = _laidAt;
+    if (laidAt == null || here == null) {
+      return _panStood(shownFor, _viewport);
+    }
+    final (panX, panY) = _panStood(shownFor, _panelsView);
+    final ratio = _devicePixelRatio;
+    return (
+      panX + ((laidAt.left - here.left) * ratio).roundToDouble(),
+      panY + ((laidAt.top - here.top) * ratio).roundToDouble(),
+    );
+  }
+
+  /// The view of this box the frame up stands at ([_standsMovedBy]) — the
+  /// view as it is where it shows none.
+  CanvasViewport get _standingHere => switch (_frameStanding) {
+    final shownFor? => viewMovedBy(
+      shownFor.viewport,
+      _standsMovedBy(shownFor),
+      _devicePixelRatio,
+    ),
+    null => _viewport,
+  };
 
   /// Where the frame up on the screen stands, this box painting from
   /// [offset]: where it was drawn for ([_DrawnFor]) — its view's corner on
@@ -2281,7 +2378,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       return offset;
     }
     final (cornerX, cornerY) = shownFor.corner;
-    final (movedX, movedY) = _panStood(shownFor, _viewport);
+    final (movedX, movedY) = _standsMovedBy(shownFor);
     return offset +
         Offset(movedX - cornerX, movedY - cornerY) / _devicePixelRatio;
   }
@@ -2371,7 +2468,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       context,
       offset,
     ) {
-      context.pushClipRect(true, offset, Offset.zero & size, (context, offset) {
+      context.pushClipRect(true, offset, _boxShown, (context, offset) {
         final cut = _cutOf(held);
         if (cut == null) {
           context.addLayer(shown);
@@ -2389,6 +2486,20 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     }, offset);
   }
 
+  /// What the frame shown is cut to: the box — or, where a window's frame up
+  /// stands where it was drawn ([_standsMovedBy]), the box it was drawn in,
+  /// there: through a zoom out, all of it shows, past the box laid for the
+  /// view since.
+  Rect get _boxShown {
+    final shownFor = _shownFor();
+    final laidAt = shownFor?.laidAt;
+    if (shownFor == null || laidAt == null) {
+      return Offset.zero & size;
+    }
+    final (x, y) = _standsMovedBy(shownFor);
+    return Offset(x, y) / _devicePixelRatio & laidAt.size;
+  }
+
   /// Where what is shown is cut, the frame up holding [held] under its
   /// picture — where the picture stands: through a zoom, as it was drawn
   /// ([standingFor]). At the canvas where one is named
@@ -2398,7 +2509,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// the plane's own is where it is painted (`paintStagePlane`). Null:
   /// nowhere.
   ({List<Offset> corners, Clip behavior})? _cutOf(_LaidOver? held) {
-    final standing = standingFor(_viewport);
+    final standing = _standingHere;
     if (_cutAtCanvas case final canvasSize?) {
       return canvasCutOnScreen(
         canvasSize,

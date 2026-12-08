@@ -5,6 +5,7 @@ import '../../models/app_input_settings.dart' show CanvasTouchDragAction;
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../services/cache_invalidation_executor.dart';
+import '../canvas/picture_up_view.dart' show PaperWithItsPictures;
 import '../canvas/viewport_canvas_transform.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../sheet/sheet_shape_targets.dart';
@@ -347,12 +348,12 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
       contentTakesPressAt: _shapes.takesPressAt,
       contentOverride: (context, paperView) => SheetShapeScope(
         targets: _shapes,
-        child: widget.content(
-          context,
-          renderSnappedViewport(
+        child: PaperWithItsPictures(
+          view: renderSnappedViewport(
             sheetUnitsView(paperView, scale),
             EffectiveDevicePixelRatio.of(context),
           ),
+          builder: (context, views) => widget.content(context, views.live),
         ),
       ),
     );

@@ -278,6 +278,10 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
     // the cel from its tiles, as the drawing canvas's stack does
     // (`BrushCanvasPanel`).
     ShownCels.instance.show(this, widget.cel.cel, pictured: null);
+    // On a panel's paper, the window is laid where the paper's view puts
+    // it, its frame up stands where it was drawn there, and what is drawn
+    // on the paper stands with it (F-673, [PaperWithItsPictures]).
+    final paper = PictureUpViewScope.paperOf(context);
     return _FrameScreen(
       view: this,
       shown: null,
@@ -287,15 +291,16 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
       planesUnder: null,
       cut: widget.cel.cutId,
       viewport: widget.viewport,
-      panelsView: widget.viewport,
+      panelsView: paper?.view ?? widget.viewport,
       // A cel drawn on live is the canvas's, seen through no camera.
       landing: PictureLanding.fitted,
       devicePixelRatio: EffectiveDevicePixelRatio.of(context),
       panel: widget.panel,
       repaint: Listenable.merge([_repaint, _frame.changes]),
-      overlays: null,
-      together: null,
+      overlays: paper?.clock,
+      together: PictureUpViewScope.togetherOf(context),
       leftUp: null,
+      placedOnPanel: paper == null ? null : -widget.panel.topLeft,
     );
   }
 }
