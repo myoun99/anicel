@@ -296,6 +296,31 @@ void main() {
     expect(keysOf(session, a), {0: 0, 2: 12, 3: 23});
   });
 
+  test('…its keys on the のりしろ an O.L asks of it on frames it still has',
+      () {
+    // a's eleven keys drawn for thirty need eleven frames, six of them the
+    // のりしろ's — counted in its own twenty-four, ten keys would need ten.
+    final session = open(
+      aKeys: [for (var frame = 0; frame < 10; frame += 1) frame, 23],
+    );
+    session.transitions.updateTransitionInstructions({
+      18: const InstructionEvent(instructionId: 'ol', length: 12),
+    });
+    expect(keysOf(session, a)[29], 23, reason: '⛔전제: the end key ran on');
+
+    trim(session, b, TimelineBlockEdge.start, -30);
+
+    expect(
+      (cutIn(session, a).duration, cutIn(session, b).duration),
+      (5, 43),
+      reason: 'a gives nineteen, drawn for eleven',
+    );
+    expect(keysOf(session, a), {
+      for (var frame = 0; frame < 10; frame += 1) frame: frame,
+      10: 23,
+    });
+  });
+
   test('…the gap between them spent first', () {
     final session = EditorSessionManager(
       initialProject: Project(
