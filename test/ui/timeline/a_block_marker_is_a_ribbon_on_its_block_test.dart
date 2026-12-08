@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/block_marker.dart';
@@ -127,8 +128,8 @@ void main() {
       );
       expect(paper.tlRadius, const Radius.circular(4), reason: '⛔전제');
 
-      final head = _laidUnder(tester, 'timeline-block-marker-A-2');
-      final last = _laidUnder(tester, 'timeline-block-marker-A-5');
+      final head = _laidUnder(tester, _ribbonOn(2));
+      final last = _laidUnder(tester, _ribbonOn(5));
       // Laid in its band over the word, from its cell.
       expect(head.clips, [
         paper.shift(offsetAlong(axis, along: 0, across: -across.from)),
@@ -191,7 +192,15 @@ void main() {
     /// What the row was asked to do, in order.
     late List<String> heard;
 
-    Future<void> mount(WidgetTester tester, Layer layer) async {
+    /// [layer] mounted as the app mounts a row — or, given [shows], the
+    /// row it says, drawn again as it changes ([onMoved] hears each whole
+    /// frames update a drag reports, as the session's preview does).
+    Future<void> mount(
+      WidgetTester tester,
+      Layer layer, {
+      ValueListenable<Layer>? shows,
+      ValueChanged<int>? onMoved,
+    }) async {
       heard = [];
       await tester.pumpWidget(
         MaterialApp(
@@ -203,13 +212,18 @@ void main() {
                     heard.add('begin $layerId $frame');
                     return true;
                   },
-                  onUpdate: (frames) => heard.add('update $frames'),
+                  onUpdate: (frames) {
+                    heard.add('update $frames');
+                    onMoved?.call(frames);
+                  },
                   onEnd: () => heard.add('end'),
                   onCancel: () => heard.add('cancel'),
                 ),
                 // As the app mounts it: the range layer and the grips over
                 // the cells.
-                child: TimelineFrameCellsRow(
+                child: ValueListenableBuilder<Layer>(
+                  valueListenable: shows ?? ValueNotifier(layer),
+                  builder: (context, layer, _) => TimelineFrameCellsRow(
                   layer: layer,
                   drawnFrameCount: 12,
                   rangeGesture: TimelineRangeGestureCallbacks(
@@ -242,6 +256,7 @@ void main() {
                   onActivateCell: (layerId, frame) =>
                       heard.add('open $layerId $frame'),
                 ),
+                ),
               ),
             ),
           ),
@@ -263,13 +278,13 @@ void main() {
 
         for (final frame in [2, 5]) {
           expect(
-            find.byKey(ValueKey<String>('timeline-block-marker-A-$frame')),
+            _ribbonOn(frame),
             findsOneWidget,
             reason: '$frame',
           );
         }
         expect(
-          find.byKey(const ValueKey<String>('timeline-block-marker-A-3')),
+          _ribbonOn(3),
           findsNothing,
         );
       });
@@ -295,7 +310,7 @@ void main() {
       );
 
       expect(
-        find.byKey(const ValueKey<String>('timeline-block-marker-d-2')),
+        _ribbonOn(2),
         findsOneWidget,
       );
     });
@@ -318,6 +333,38 @@ void main() {
         isEmpty,
         reason: 'the marker\'s pan, not the range\'s',
       );
+    });
+
+    // 🔬검증/서피스 on the build (12-08): a drag of 2–3 cells drew the ribbon
+    // one cell on and no further, and the release left it drawn there with
+    // nothing written — the row drawing the marker where the drag had it
+    // took the grip away with the ribbon it was on.
+    testWidgets('🗣️Q3: the row drawing the marker where the drag has it, '
+        'the grip keeps the drag to its release', (tester) async {
+      final shows = ValueNotifier(marked());
+      addTearDown(shows.dispose);
+      final block = marked().timeline[2]!;
+      await mount(
+        tester,
+        marked(),
+        shows: shows,
+        onMoved: (frames) => shows.value = marked().copyWith(
+          timeline: {
+            2: block.copyWith(markers: {frames: const BlockMarker(), 3: pink}),
+          },
+        ),
+      );
+
+      final hand = await tester.startGesture(at(tester, 120, 10));
+      for (var step = 0; step < 8; step += 1) {
+        await hand.moveBy(const Offset(12, 0));
+        await tester.pump();
+      }
+      await hand.up();
+      await tester.pumpAndSettle();
+
+      expect(heard, containsAllInOrder(['begin A 2', 'update 1', 'update 2']));
+      expect(heard.last, 'end');
     });
 
     testWidgets('a tap on a marker is the marker\'s, a double tap opens the '
@@ -354,17 +401,17 @@ void main() {
   });
 }
 
-/// What the painter of the marker keyed [key] lays, at the size it is
-/// mounted at.
-_RibbonSpy _laidUnder(WidgetTester tester, String key) {
-  final paint = find
-      .descendant(
-        of: find.byKey(ValueKey<String>(key)),
-        matching: find.byWidgetPredicate(
-          (widget) => widget is CustomPaint && widget.painter != null,
-        ),
-      )
-      .first;
+/// The ribbon a block marker on [frame] is drawn by.
+Finder _ribbonOn(int frame) => find.byWidgetPredicate(
+  (widget) =>
+      widget is CustomPaint &&
+      widget.painter is BlockMarkerRibbonPainter &&
+      (widget.painter! as BlockMarkerRibbonPainter).frame == frame,
+);
+
+/// What [ribbon]'s painter lays, at the size it is mounted at.
+_RibbonSpy _laidUnder(WidgetTester tester, Finder ribbon) {
+  final paint = ribbon.first;
   final spy = _RibbonSpy();
   tester.widget<CustomPaint>(paint).painter!.paint(spy, tester.getSize(paint));
   return spy;

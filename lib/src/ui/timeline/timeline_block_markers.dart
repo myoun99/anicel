@@ -51,37 +51,53 @@ List<Widget> timelineRowBlockMarkers({
   required Axis axis,
   ValueChanged<int>? onOpen,
   String keyPrefix = 'timeline',
-}) => [
-  for (final MapEntry(key: start, value: block) in layer.timeline.entries)
-    if (!block.ghost)
-      for (final MapEntry(key: offset, value: marker) in block.markers.entries)
-        if (geometry.value.contains(start + offset))
-          TimelineFrameSpan(
-            placement: TimelineFrameSpanPlacement(
-              startIndex: start + offset,
-              endIndexExclusive: start + offset + 1,
-            ),
-            child: KeyedSubtree(
-              key: ValueKey<String>(
-                '$keyPrefix-block-marker-${layer.id}-${start + offset}',
-              ),
-              child: _BlockMarkerRibbon(
-                marker: marker,
-                layerId: layer.id,
-                onOpen: onOpen,
-                painter: BlockMarkerRibbonPainter(
-                  geometry: geometry,
-                  frame: start + offset,
-                  block: (start: start, endExclusive: start + block.length!),
-                  crossAxisExtent: crossAxisExtent,
-                  across: across,
-                  axis: axis,
-                  color: rulerMarkerRibbon(marker.color),
-                ),
+}) {
+  final held = [
+    for (final MapEntry(key: start, value: block) in layer.timeline.entries)
+      if (!block.ghost)
+        for (final MapEntry(key: offset, value: marker)
+            in block.markers.entries)
+          (
+            frame: start + offset,
+            marker: marker,
+            block: (start: start, endExclusive: start + block.length!),
+          ),
+  ];
+  return [
+    for (final (nth, (:frame, :marker, :block)) in held.indexed)
+      if (geometry.value.contains(frame))
+        TimelineFrameSpan(
+          placement: TimelineFrameSpanPlacement(
+            startIndex: frame,
+            endIndexExclusive: frame + 1,
+          ),
+          // 🚨BY ITS PLACE AMONG THE ROW'S MARKERS, as a ruler's are
+          // (`RulerMarkerLayer`) — every one counted, the ones off screen
+          // too — NOT by its frame: a drag shows the marker on the frame
+          // the hand has reached, and keyed by its frame it was a new
+          // ribbon there, the grip it was held by gone with the old one
+          // (🔬검증/서피스 12-08 on the build: two and three cells dragged,
+          // one moved, and the release unheard).
+          child: KeyedSubtree(
+            key: ValueKey<String>('$keyPrefix-block-marker-${layer.id}-#$nth'),
+            child: _BlockMarkerRibbon(
+              marker: marker,
+              layerId: layer.id,
+              onOpen: onOpen,
+              painter: BlockMarkerRibbonPainter(
+                geometry: geometry,
+                frame: frame,
+                block: block,
+                crossAxisExtent: crossAxisExtent,
+                across: across,
+                axis: axis,
+                color: rulerMarkerRibbon(marker.color),
               ),
             ),
           ),
-];
+        ),
+  ];
+}
 
 /// What a panel hands its rows to drag their blocks' markers (I-186-Q3):
 /// the marker on a row's frame — the panel's axis, as the press found it —
