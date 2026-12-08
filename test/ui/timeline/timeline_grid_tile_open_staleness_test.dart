@@ -133,27 +133,33 @@ void main() {
       revision: CelContentRevision.everyRow(revision),
     );
 
+    /// [layer]'s row in the (project, cut) [world].
+    TimelineRowCellsPainter painterIn(String world, Layer layer) =>
+        TimelineRowCellsPainter(
+          layer: layer,
+          geometry: testFrameGeometry(
+            frameCellExtent: 24,
+            frameEndIndexExclusive: 40,
+          ),
+          crossAxisExtent: 28,
+          exposureStateForLayer: stateFor,
+          celContent: celContent,
+          colorScheme: const ColorScheme.dark(),
+          baseTextStyle: const TextStyle(fontSize: 11),
+          tileStore: store,
+          substrateGeneration: world,
+        );
     final layerA = blockLayer();
-    final painterA = TimelineRowCellsPainter(
-      layer: layerA,
-      geometry: testFrameGeometry(
-        frameCellExtent: 24,
-        frameEndIndexExclusive: 40,
-      ),
-      crossAxisExtent: 28,
-      exposureStateForLayer: stateFor,
-      celContent: celContent,
-      colorScheme: const ColorScheme.dark(),
-      baseTextStyle: const TextStyle(fontSize: 11),
-      tileStore: store,
-      substrateGeneration: 'p:cut-a',
-    );
+    final painterA = painterIn('p:cut-a', layerA);
 
     // A warm-up rasters only for the live world, which is the one a paint
     // last asked in: cut A's — the span beside the probed one, baked in its
-    // ask, and not counted.
+    // ask, and not counted. By a painter of its own: the span beside asks
+    // the probed span's stretch too, and a row asks what a cel holds once —
+    // asked by the probed row's painter, no crossing could land in the
+    // raster.
     store.tileFor(
-      painter: painterA,
+      painter: painterIn('p:cut-a', layerA),
       spanStartIndex: 4,
       spanEndIndexExclusive: 8,
       devicePixelRatio: 1.0,
@@ -240,20 +246,7 @@ void main() {
     // ---- the cut trip (device observation was "navigating to another
     // cut and back does NOT repair" — with the honest stamp there is
     // nothing left TO repair, and the trip schedules nothing) ------------
-    final painterB = TimelineRowCellsPainter(
-      layer: blockLayer(id: 'layer-b'),
-      geometry: testFrameGeometry(
-        frameCellExtent: 24,
-        frameEndIndexExclusive: 40,
-      ),
-      crossAxisExtent: 28,
-      exposureStateForLayer: stateFor,
-      celContent: celContent,
-      colorScheme: const ColorScheme.dark(),
-      baseTextStyle: const TextStyle(fontSize: 11),
-      tileStore: store,
-      substrateGeneration: 'p:cut-b',
-    );
+    final painterB = painterIn('p:cut-b', blockLayer(id: 'layer-b'));
     store.tileFor(
       painter: painterB,
       spanStartIndex: 0,
