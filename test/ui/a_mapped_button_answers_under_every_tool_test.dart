@@ -198,6 +198,28 @@ void main() {
     }
   }
 
+  // ⛔One pick at a time: a button's hold under the key's would have the
+  // one hold spring back at the button's lift, under a key still held.
+  testWidgets('a button pressed during the key\'s press holds nothing', (
+    tester,
+  ) async {
+    final shell = await _Shell.pump(tester, tool: CanvasTool.brush);
+    final key = _WaitingKey(shell);
+    await shell.contact(tester, const Offset(10, 10), buttons: kPrimaryButton);
+    expect(key.took, 1, reason: '⛔premise');
+    final right = await tester.startGesture(
+      shell.at(const Offset(60, 20)),
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await tester.pump();
+    await right.up();
+    await tester.pump();
+    await shell.contactLifts(tester, const Offset(10, 10));
+    expect(shell.holds, isEmpty);
+    expect(shell.releases, isEmpty);
+  });
+
   // ⛔What the hand is, the census says: a finger that does not draw aims
   // no tool, so it is no hand an eyedropper waits for — nor is any press on
   // content that takes no tool (playback).
