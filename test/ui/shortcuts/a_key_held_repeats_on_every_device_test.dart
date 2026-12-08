@@ -24,6 +24,15 @@ class _Unbound extends Intent {
   const _Unbound();
 }
 
+/// [_Step]'s action, turned off.
+class _StepOff extends Action<_Step> {
+  @override
+  bool isEnabled(_Step intent) => false;
+
+  @override
+  Object? invoke(_Step intent) => null;
+}
+
 /// The pace a test's OS says — none, so the app's own.
 const _unsaid = HeldKeyRepeats.unsaid;
 
@@ -200,6 +209,23 @@ void main() {
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyX, character: 'x');
     expect(acts, [false]);
+
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
+  });
+
+  testWidgets('a key whose action is off is left to the rest, and repeats '
+      'nothing, as Flutter\'s own shortcuts leave it', (tester) async {
+    final acts = await pumpBound(
+      tester,
+      focused: Actions(
+        actions: {_Step: _StepOff()},
+        child: const Focus(autofocus: true, child: SizedBox()),
+      ),
+    );
+
+    expect(await tester.sendKeyDownEvent(LogicalKeyboardKey.keyX), isFalse);
+    await tester.pump(_unsaid.delay * 2);
+    expect(acts, isEmpty);
 
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyX);
   });
