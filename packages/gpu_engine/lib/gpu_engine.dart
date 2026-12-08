@@ -6375,7 +6375,9 @@ T gpuGridDrawnOnCpu<T>(
   required T Function(Uint8List rgba) read,
 }) => using((arena) {
   final count = (width + 2 * rim) * (height + 2 * rim) * 4;
-  final bytes = arena<Uint8>(_held(count));
+  // Written whole, the rim too, so never zeroed first ([_readWhole] has
+  // why): 1.1% of a zoom step's main isolate zeroed them (F-658, 12-09).
+  final bytes = arena.using(malloc<Uint8>(_held(count)), malloc.free);
   final words = arena<Int32>(_held(ops.length));
   words.asTypedList(ops.length).setAll(0, ops);
   final drew = rust.gridCpuDraw(
