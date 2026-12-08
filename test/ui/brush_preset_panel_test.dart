@@ -629,10 +629,12 @@ void main() {
       findsNWidgets(2),
       reason: 'one brush fits, and the lanes are there anyway',
     );
-    // And the library's floor's lane along the bottom (the-brush-preset-
-    // row-runs-over-on-a-portrait-phone-Q1 「최소 크기가 있는 방향에만
-    // 레인」): there while the panel is wide enough, as these are.
-    expect(barsOn(Axis.horizontal), findsOneWidget);
+    // And no floor's lane along the bottom: the library's floor keeps one
+    // only while the room is short of it, and this room holds it
+    // (floor-lanes-show-only-when-the-panel-overflows, 유저 2026-12-08:
+    // 「필요없는 상황에선 안보이게 할수있나」). ↩️It stood here whatever the
+    // width (the-brush-preset-row-runs-over-on-a-portrait-phone-Q1).
+    expect(barsOn(Axis.horizontal), findsNothing);
   });
 
   testWidgets('the rail lists groups in order with the root tab last', (
