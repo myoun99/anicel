@@ -1574,6 +1574,7 @@ impl Engine {
             &self.tells,
             self.poll(),
             WAIT_LIMIT,
+            None,
         );
     }
 
@@ -1601,7 +1602,8 @@ impl Engine {
     /// may not have submitted yet as its caller asks, and a poll asked
     /// before that submit answers without it — a screen's frame put up
     /// before the GPU had drawn it. There, too, it takes what such a body
-    /// of the caller's refused ([`PostedRefused`]), and fails by it.
+    /// of the caller's refused ([`PostedRefused`]), and fails by it once
+    /// the poll does not: a device gone is told so by name first.
     ///
     /// 🚨WHAT WAS SUBMITTED BY THEN, IN TURN, AND NOTHING AFTER IT
     /// (브러시/렌더링 2026-12-02, read on the card the-first-stroke-on-a-
@@ -1645,16 +1647,23 @@ impl Engine {
         let (asker, refused) = (std::thread::current().id(), self.posted_refused.clone());
         let (polls, device, tells) = (self.polls.clone(), self.device.clone(), self.tells.clone());
         let queue = self.queue.clone();
-        self.thread.posts(move || match refused.taken(asker) {
-            Some(why) => told.tell(Err(format!("a body handed over unwaited failed: {why}"))),
-            None => {
-                let _ = polled.set((asked.elapsed(), Instant::now()));
-                // What was submitted by now, in turn — and nothing after:
-                // what the bodies before it left encoded among it.
-                queue.flush_open();
-                let till = queue.submitted_last();
-                told.once_polled(&tells, Poll::asked_till(&polls, &device, till), limit);
-            }
+        self.thread.posts(move || {
+            // 🚨WHAT A BODY REFUSED IS TOLD BEHIND THE POLL, AS A WAIT TELLS
+            // A REFUSAL (board flaky-tests, 브러시/렌더링 2026-12-09): on a
+            // device destroyed before anything heard it, a body fails on
+            // what the device no longer makes — a frame shot's staging
+            // buffer, invalid —, and only a poll hears the loss
+            // ([`Refusals`]). ↩️Told at once, the failure reached the app as
+            // a refusal of an engine that stands, and a shot to be shot
+            // again on the next engine (lib/src/ui/frame_shots.dart) was
+            // thrown instead, by turns.
+            let refused = refused.taken(asker);
+            let _ = polled.set((asked.elapsed(), Instant::now()));
+            // What was submitted by now, in turn — and nothing after: what
+            // the bodies before it left encoded among it.
+            queue.flush_open();
+            let till = queue.submitted_last();
+            told.once_polled(&tells, Poll::asked_till(&polls, &device, till), limit, refused);
         });
     }
 
@@ -1988,14 +1997,18 @@ impl<Then: FnOnce(Result<(), String>)> Told<Then> {
 
     /// Told on `tells` — an engine's thread for waits no caller stays for
     /// — once `poll` ends, as a wait fails by it, at `limit` among them
-    /// ([`Poll::within`]).
-    fn once_polled(self, tells: &EngineThread, poll: Poll, limit: Duration)
+    /// ([`Poll::within`]); where the wait does not, by `refused`, what a
+    /// body handed over unwaited refused ([`Engine::done_waited`]).
+    fn once_polled(self, tells: &EngineThread, poll: Poll, limit: Duration, refused: Option<String>)
     where
         Then: Send + 'static,
     {
         tells.post(move || {
-            let done = poll.within(limit, &self.refusals);
-            self.tell(done.ok_or_else(last_error));
+            let done = poll.within(limit, &self.refusals).ok_or_else(last_error);
+            self.tell(done.and_then(|()| match refused {
+                Some(why) => Err(format!("a body handed over unwaited failed: {why}")),
+                None => Ok(()),
+            }));
         });
     }
 }
@@ -4561,6 +4574,19 @@ mod tests {
         assert_eq!(done_here(&engine), Ok(()), "{}", last_error());
         engine.device.destroy();
         engine.queue.submit([encoder(&engine).finish()]);
+        assert_eq!(done_here(&engine), Err("the graphics device is gone: Destroyed".to_owned()));
+    }
+
+    // 🚨A done behind a body handed over unwaited that failed on a device
+    // destroyed before anything heard it is told the device is gone, by
+    // name — not that the body failed (`done_waited`'s 🚨): the app shoots
+    // a shot again on the next engine by those words.
+    #[test]
+    fn a_done_behind_a_body_a_gone_device_failed_is_told_it_is_gone() {
+        let turn = a_device_of_its_own();
+        let engine = turn.engine();
+        engine.device.destroy();
+        engine.posted(|| fail("its buffer is invalid"));
         assert_eq!(done_here(&engine), Err("the graphics device is gone: Destroyed".to_owned()));
     }
 
