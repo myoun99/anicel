@@ -231,17 +231,13 @@ void main() {
     await tester.runAsync(
       () => session.mediaPool.importMediaFiles([path], copyIntoProject: false),
     );
+    // The facts as read, once they are: asked for by the look itself.
     Future<int?> widthOfItsPicture() async {
-      for (var turn = 0; turn < 100; turn += 1) {
-        final facts = session.mediaPool.mediaFactsOf(path);
-        if (facts != null) {
-          return facts.picture?.size.width;
-        }
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-      }
-      return null;
+      await settleAsync(
+        tester,
+        () => session.mediaPool.mediaFactsOf(path) != null,
+      );
+      return session.mediaPool.mediaFactsOf(path)?.picture?.size.width;
     }
 
     expect(await widthOfItsPicture(), 8, reason: 'premise');
