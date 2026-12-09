@@ -24,6 +24,7 @@ import 'package:anicel/src/ui/home_page.dart';
 
 import '../../helpers/a_move_lands.dart';
 import '../../helpers/app_icon_button_probe.dart';
+import '../../helpers/cel_text_tool_harness.dart' show pumpFrames;
 import '../../helpers/surface_rgba_in_place.dart';
 
 /// 🗣️I-200 (유저 2026-12-08, through 관제): the selection pill's ▲▼◀▶ —
@@ -343,6 +344,9 @@ void main() {
       matching: find.byKey(ValueKey<String>('selection-pill-$keyValue')),
     );
 
+    /// ⛔Not `pumpAndSettle` once the region is set, here or in a test
+    /// after it: the selection layer mounts holding the region and its ants
+    /// march from then on (🗣️F-671), so the wait dies on its own timeout.
     Future<EditorSessionManager> selectOnTheCanvas(WidgetTester tester) async {
       final session = await pump(tester);
       final workspace = workspaceOf(tester);
@@ -353,7 +357,7 @@ void main() {
       workspace.canvasSelectionCommands!.setRegion(
         window(session, left: 610, top: 10, right: 620, bottom: 20),
       );
-      await tester.pumpAndSettle();
+      await pumpFrames(tester);
       expect(
         find.byKey(const ValueKey<String>('selection-pill')),
         findsOneWidget,
@@ -404,7 +408,7 @@ void main() {
       final region = workspaceOf(tester).canvasSelectionCommands!.region;
 
       await tester.tap(inThePill('nudge-down'));
-      await tester.pumpAndSettle();
+      await pumpFrames(tester);
 
       expect(pixel(session, 'c0', 615, 16), redAt);
       expect(pixel(session, 'c0', 615, 15), 0);
