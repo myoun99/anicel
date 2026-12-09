@@ -105,6 +105,7 @@ import 'dialogs/app_confirm_dialog.dart' show showAppNotice;
 import 'text/se_name_tag_paint.dart';
 import 'timeline/colour_edit_rows.dart';
 import 'timeline/layer_label_controls.dart';
+import 'timeline/rasterize_reference_rows.dart' show rasterizeReferenceRows;
 import 'timeline/memo_token.dart' show AsPrinted, ByIdentity, ByList;
 import 'timeline/timeline_drag_preview.dart'
     show
@@ -856,11 +857,13 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     }
     // R27 #16: the question is whether THIS LAYER takes strokes, not
     // which section it sits in — the CAM section is no longer uniformly
-    // undrawable in the user's model, so the refusal names the layer
-    // (media-REFERENCE layers included: strokes wait for a rasterize).
+    // undrawable in the user's model, so the refusal names the layer.
     // F-242: and the answer is the stroke target's own, reason and all.
+    // A media-REFERENCE layer's stroke rasterizes it ([_strokeNeedsCel]);
+    // what else its pixels refuse says so as before.
     return switch (session.editingCanvas.activeRowStrokeRefusal) {
-      StrokeRefusal.notDrawable => strings.noticeLayerNotDrawable,
+      StrokeRefusal.notDrawable ||
+      StrokeRefusal.rasterizesFirst => strings.noticeLayerNotDrawable,
       StrokeRefusal.hidden => strings.noticeLayerHidden,
       null => strings.noticeNoFrameHere,
     };
@@ -989,9 +992,30 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
         session.autoFrame.beginAutoFrameForStroke()) {
       return true;
     }
+    if (_standingRowRasterizesFirst(session) case final reference?) {
+      unawaited(rasterizeReferenceRows(context, session, [reference]));
+      return false;
+    }
     cursorNotices.show(_drawRefusalFor(session));
     return false;
   }
+
+  /// The REFERENCE row you stand on when a stroke rasterizes it first
+  /// ([StrokeRefusal.rasterizesFirst]) — its press the reference header's
+  /// own (`rasterizeReferenceRows`), behind the wait window, one undo step,
+  /// and the stroke drawn by the next press. Null on any other row, and on
+  /// a property lane of it.
+  ///
+  /// 🗣️I-205 ④ (유저 2026-12-09 「참조레이어도 브러시같은거 사용시 자동
+  /// 래스터라이즈? 클튜처럼」) and its Q2 (「애초에 펜 댈때 바로
+  /// 안그려져도됨」): the press ends at the rasterize, as a press on an
+  /// empty cell ends at its block where nothing makes one.
+  static Layer? _standingRowRasterizesFirst(EditorSessionManager session) =>
+      _rowAcceptsStrokes(session.standing.currentRowListenable.value) &&
+          session.editingCanvas.activeRowStrokeRefusal ==
+              StrokeRefusal.rasterizesFirst
+      ? session.activeLayer
+      : null;
 
   /// Where a value of [layer]'s OWN pose shows on the canvas, and back —
   /// through the placement of the folders above it

@@ -570,9 +570,8 @@ class EditingCanvas {
     final activeLayer = _selection.activeLayer;
     // R6-④: SE/instruction cels are data rows — no editable brush target,
     // so the canvas never accepts strokes on them (the drawn stack still
-    // composites them read-only). A media-REFERENCE layer (§6-z23) shows
-    // a library asset: no strokes until it is rasterized.
-    if (activeLayer == null || !layerAcceptsBrushInput(activeLayer)) {
+    // composites them read-only).
+    if (activeLayer == null || !activeLayer.kind.acceptsBrushInput) {
       return StrokeRefusal.notDrawable;
     }
     // R4 #1: a hidden layer takes no strokes either — you would be drawing
@@ -587,6 +586,11 @@ class EditingCanvas {
     // switched off.
     if (!_project.layers.rowVisible(activeLayer)) {
       return StrokeRefusal.hidden;
+    }
+    // A media-REFERENCE layer (§6-z23) shows a library asset: a stroke
+    // rasterizes it first ([StrokeRefusal.rasterizesFirst]).
+    if (!layerAcceptsBrushInput(activeLayer)) {
+      return StrokeRefusal.rasterizesFirst;
     }
     return null;
   }
@@ -624,10 +628,21 @@ class EditingCanvas {
 
 /// Why a row takes no stroke ([EditingCanvas.activeRowStrokeRefusal]).
 enum StrokeRefusal {
-  /// The row cannot hold a drawing at all — its kind takes no brush input,
-  /// or it shows a library asset that waits for a rasterize.
+  /// The row cannot hold a drawing at all — its kind takes no brush input.
   notDrawable,
 
   /// The row can hold one, but its eye (or a folder's above it) is off.
   hidden,
+
+  /// The row shows a library asset ([Layer.mediaReference]): a stroke on it
+  /// rasterizes it — behind the wait window, as the reference header's
+  /// press does — and draws nothing; the next one draws.
+  ///
+  /// 🗣️I-205 ④ (유저 2026-12-09 「참조레이어도 브러시같은거 사용시 자동
+  /// 래스터라이즈? 클튜처럼」) and its Q2 (「애초에 펜 댈때 바로
+  /// 안그려져도됨. 애초에 그런거 아니어도 전부 펜 대면 한번 대기창뜨도록」):
+  /// every reference row the one way, a still that lands at once too.
+  /// ↩️It was [notDrawable]'s: the press said the layer cannot be drawn on,
+  /// and a rasterize waited for the header's button.
+  rasterizesFirst,
 }

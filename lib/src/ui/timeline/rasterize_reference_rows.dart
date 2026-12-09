@@ -44,15 +44,21 @@ int rasterizeCelCount(EditorSessionManager session, List<Layer> targets) {
 /// way the coordinator's one answer says (`referenceLetGo`, F-374-Q7), with
 /// every other use of its cels (F-374-Q10).
 ///
-/// The rows whose move their own transform carries land at once, in the one
-/// undo step they always did. The rest are BAKED — a movie decoded and a
-/// still its fx moves or its uses show apart taken a position apiece, a
-/// still's cels drawn where the row shows them — so they go behind the one
-/// wait window this app shows for heavy work ([runWithAppProgress]) — the
-/// window the placement window's bake uses, because it is the same work.
-/// ↩️A row whose uses showed its still apart was left the reference it
-/// was, and a notice said why (F-374-Q11 「막고 경고」), until 🗣️I-120-Q22
-/// parted its cels.
+/// The rows whose move their own transform carries land at once. The rest
+/// are BAKED — a movie decoded and a still its fx moves or its uses show
+/// apart taken a position apiece, a still's cels drawn where the row shows
+/// them. ↩️A row whose uses showed its still apart was left the reference
+/// it was, and a notice said why (F-374-Q11 「막고 경고」), until
+/// 🗣️I-120-Q22 parted its cels.
+///
+/// EVERY PRESS stands behind the one wait window this app shows for heavy
+/// work ([runWithAppProgress]) — the window the placement window's bake
+/// uses, because it is the same work — a row that lands at once too: the
+/// window is how the press says it took (F-53: 「A quick flash IS the
+/// answer」). 🗣️I-205-Q2 (유저 2026-12-09 「애초에 그런거 아니어도 전부 펜
+/// 대면 한번 대기창뜨도록」) — the pen's rasterize, the reference header's
+/// and the popover's are this one press. ↩️Rows that landed at once put no
+/// window up.
 ///
 /// The press is ONE undo step however its rows let go — the law the keyed
 /// rows' one step already kept, asked of the whole press (I-120 ⑥-③, the
@@ -100,11 +106,8 @@ Future<void> _letGo(
         baked.add((row: layer, framed: framed));
     }
   }
-  if (keyed.isNotEmpty) {
-    session.editingCanvas.rasterizeLayerReferences(keyed);
-  }
-  if (baked.isNotEmpty) {
-    await _bake(context, session, cutId, baked);
+  if (keyed.isNotEmpty || baked.isNotEmpty) {
+    await _behindTheWindow(context, session, cutId, keyed, baked);
   }
 }
 
@@ -112,28 +115,36 @@ Future<void> _letGo(
 /// ([ReferenceMoveCarried.framed]) or take the picture in place.
 typedef _Baked = ({Layer row, bool framed});
 
-/// [baked] rasterized behind the wait window, one bar for the batch — and
-/// the rows a bake refused named after it, left the references they are
-/// (🗣️F-374-Q11 「막고 경고」). ↩️A refusal said nothing: a press on a 겸용
-/// cut whose uses showed a still apart did nothing at all (card a-linked-
-/// still-reference-bake-does-nothing-when-its-cuts-show-it-apart, 11-25).
-Future<void> _bake(
+/// [keyed] let go at once and [baked] rasterized, behind the wait window,
+/// one bar for the bakes — and the rows a bake refused named after it, left
+/// the references they are (🗣️F-374-Q11 「막고 경고」). ↩️A refusal said
+/// nothing: a press on a 겸용 cut whose uses showed a still apart did
+/// nothing at all (card a-linked-still-reference-bake-does-nothing-when-
+/// its-cuts-show-it-apart, 11-25).
+Future<void> _behindTheWindow(
   BuildContext context,
   EditorSessionManager session,
   CutId cutId,
+  List<LayerId> keyed,
   List<_Baked> baked,
 ) async {
   final strings = AppText.strings;
   final left = <String>[];
+  final rows = keyed.length + baked.length;
   await runWithAppProgress<void>(
     context: context,
-    title: baked.length > 1
+    title: rows > 1
         ? strings.tlSelectedLayers
-        : baked.single.row.name,
+        : baked.firstOrNull?.row.name ??
+              session.layerById(keyed.single)?.name ??
+              strings.tlLayer,
     titleIcon: Icons.texture_outlined,
     runningLabel: strings.bakeProgressRunning,
     windowKey: const ValueKey<String>('reference-rasterize-progress'),
     task: (report) async {
+      if (keyed.isNotEmpty) {
+        session.editingCanvas.rasterizeLayerReferences(keyed);
+      }
       for (var i = 0; i < baked.length; i += 1) {
         // One bar for the batch: each row fills its own share of it.
         void share(int rendered, int total) => report(
