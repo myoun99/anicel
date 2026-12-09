@@ -422,10 +422,11 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
 
   /// The frame axis read again where the layout corrected it, and pulled to
   /// the offset it resolves ([TimelineFrameAxisFollower.rereadAfterLayout])
-  /// — by every pass that lays the frames' viewport out: the sheet's, and a
-  /// zoom step's AFTER its jump, as the timeline's frame area does.
-  /// ⛔Not where the step lays the frames: that is before the jump, and the
-  /// pull would take the axis back to where the step left it.
+  /// — by the frames' viewport, built on the zoom: every pass of the sheet
+  /// and every zoom step, AFTER its jump, as the timeline's frame area does.
+  /// With no columns there is no viewport, and the axis has no scroll to
+  /// follow. ⛔Not where the step lays the frames: that is before the jump,
+  /// and the pull would take the axis back to where the step left it.
   void _followTheFrameAxis(double viewExtent) {
     _frameAxis.rereadAfterLayout();
     _frameSync.synchronize(
@@ -1096,7 +1097,6 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
               viewportExtent: _frameViewportExtent,
               frameCellExtent: _metrics.frameCellWidth,
             );
-            _followTheFrameAxis(bodyViewportHeight);
 
             // Hidden sections contribute no columns; the section band above
             // the headers carries each section's bracket (shared row/run
