@@ -1985,6 +1985,13 @@ class ProjectImportDoors {
     void Function(PlannedCelBake bake)? onFailed,
     int atOnce = 1,
   }) async {
+    // 🚨THE SEAT FIRST, in the run that landed the step. An edit that seats
+    // the user is looked at from the seat it gave, and its place settles a
+    // microtask after it lands (`HistoryPlaces.stamp`): seated after the
+    // bake's first wait, the step was made on the row before, and the first
+    // undo walked there and took nothing back (12-10: a movie placed with
+    // its sound, baked or not — the walk waits even with no cel to bake).
+    _changes.refreshAfterCutCommand(preferredActiveLayerId: rowId ?? layer.id);
     // Pixels bake AFTER the structure exists: the keys resolve the owner
     // track through the inserted cut.
     final cut = _project.cutById(cutId);
@@ -2029,7 +2036,6 @@ class ProjectImportDoors {
       }
       _givePanelsTheirPictures(cut, picturedPanels);
     }
-    _changes.refreshAfterCutCommand(preferredActiveLayerId: rowId ?? layer.id);
     _changes.notifyChanged();
   }
 
