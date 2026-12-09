@@ -13,6 +13,13 @@ import '../theme/app_theme.dart';
 /// The paper's pixels a millimetre of it takes at [dpi].
 double _pixelsPerMm(int dpi) => dpi / 25.4;
 
+/// Where the paper's point ([x], [y]) — in the pixels it is laid in —
+/// stands on the screen [viewport] shows.
+Offset _shownAt(CanvasViewport viewport, double x, double y) {
+  final point = viewport.canvasToViewport(CanvasPoint(x: x, y: y));
+  return Offset(point.x, point.y);
+}
+
 /// OUR CELLS OVER A COMPANY'S PICTURE (I-197-Q4 「그림대로」), as the sheet
 /// will lay them: every body's frame, its head, its columns and its rows,
 /// in the accent — the bodies' frames, the head and the seconds strong,
@@ -35,46 +42,42 @@ class SheetFormFitLines extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final sheet = XdtsSheetForm(form, columns: 0);
-    final toPaper = dpi / XdtsSheetForm.dpi;
-    Offset at(int x, int y) {
-      final point = viewport.canvasToViewport(
-        CanvasPoint(x: x * toPaper, y: y * toPaper),
-      );
-      return Offset(point.x, point.y);
-    }
-
-    final strong = Paint()
-      ..color = AppColors.accent
-      ..strokeWidth = 2;
-    final faint = Paint()
-      ..color = AppColors.accent.withValues(alpha: 0.55)
-      ..strokeWidth = 1;
     for (var body = 0; body < form.bodyAmount; body += 1) {
-      _paintBody(canvas, sheet, body, at, strong: strong, faint: faint);
+      _paintBody(canvas, sheet, body);
     }
-    faint.style = PaintingStyle.stroke;
-    _paintPlaces(canvas, sheet, at, faint);
-    _paintHeader(canvas, sheet, at, faint);
+    _paintPlaces(canvas, sheet);
+    _paintHeader(canvas, sheet);
   }
 
+  /// Where the sheet's pixel ([x], [y]) stands on the screen.
+  Offset _at(int x, int y) {
+    final toPaper = dpi / XdtsSheetForm.dpi;
+    return _shownAt(viewport, x * toPaper, y * toPaper);
+  }
+
+  /// A body's edges, a second's line and a block's start.
+  static Paint get _strong => Paint()
+    ..color = AppColors.accent
+    ..strokeWidth = 2;
+
+  /// A row's line, a column's, and the places' outlines.
+  static Paint get _faint => Paint()
+    ..color = AppColors.accent.withValues(alpha: 0.55)
+    ..strokeWidth = 1;
+
   /// Body [body]'s rows, columns and edges.
-  void _paintBody(
-    Canvas canvas,
-    XdtsSheetForm sheet,
-    int body,
-    Offset Function(int x, int y) at, {
-    required Paint strong,
-    required Paint faint,
-  }) {
+  void _paintBody(Canvas canvas, XdtsSheetForm sheet, int body) {
+    final strong = _strong;
+    final faint = _faint;
     final top = sheet.bodyTop;
     final bottom = sheet.bodyTop + sheet.bodyHeight;
     final rowsTop = sheet.rowsTop;
     final left = sheet.bodyLeft(body);
     final right = left + sheet.bodyWidth;
     void across(int y, Paint paint) =>
-        canvas.drawLine(at(left, y), at(right, y), paint);
+        canvas.drawLine(_at(left, y), _at(right, y), paint);
     void down(int x, Paint paint) =>
-        canvas.drawLine(at(left + x, top), at(left + x, bottom), paint);
+        canvas.drawLine(_at(left + x, top), _at(left + x, bottom), paint);
     for (var row = 0; row < XdtsSheetForm.bodyRows; row += 1) {
       final second = (row + 1) % XdtsSheetForm.rowsPerSecond == 0;
       across(rowsTop + sheet.rowBottom(row), second ? strong : faint);
@@ -92,23 +95,20 @@ class SheetFormFitLines extends CustomPainter {
     down(sheet.cellsLeft, strong);
     down(sheet.cameraLeft, strong);
     across(rowsTop, strong);
-    canvas.drawRect(Rect.fromPoints(at(left, top), at(right, bottom)),
-        strong..style = PaintingStyle.stroke);
-    strong.style = PaintingStyle.fill;
+    canvas.drawRect(
+      Rect.fromPoints(_at(left, top), _at(right, bottom)),
+      strong..style = PaintingStyle.stroke,
+    );
   }
 
   /// The memo's place and the logo's, where their handles stand.
-  void _paintPlaces(
-    Canvas canvas,
-    XdtsSheetForm sheet,
-    Offset Function(int x, int y) at,
-    Paint faint,
-  ) {
+  void _paintPlaces(Canvas canvas, XdtsSheetForm sheet) {
+    final faint = _faint..style = PaintingStyle.stroke;
     for (final place in [sheet.memo, sheet.logo]) {
       canvas.drawRect(
         Rect.fromPoints(
-          at(place.left, place.top),
-          at(place.left + place.width, place.top + place.height),
+          _at(place.left, place.top),
+          _at(place.left + place.width, place.top + place.height),
         ),
         faint,
       );
@@ -116,25 +116,21 @@ class SheetFormFitLines extends CustomPainter {
   }
 
   /// The header: its boxes side by side, each with its title row.
-  void _paintHeader(
-    Canvas canvas,
-    XdtsSheetForm sheet,
-    Offset Function(int x, int y) at,
-    Paint faint,
-  ) {
+  void _paintHeader(Canvas canvas, XdtsSheetForm sheet) {
+    final faint = _faint..style = PaintingStyle.stroke;
     for (final place in sheet.info) {
       final right = place.left + place.width;
       canvas
         ..drawRect(
           Rect.fromPoints(
-            at(place.left, sheet.infoTop),
-            at(right, sheet.infoBottom),
+            _at(place.left, sheet.infoTop),
+            _at(right, sheet.infoBottom),
           ),
           faint,
         )
         ..drawLine(
-          at(place.left, sheet.infoTitleBottom),
-          at(right, sheet.infoTitleBottom),
+          _at(place.left, sheet.infoTitleBottom),
+          _at(right, sheet.infoTitleBottom),
           faint,
         );
     }
@@ -182,10 +178,7 @@ class SheetFormFitHandle extends StatelessWidget {
   /// Where [mm] on the paper stands on the screen.
   Offset _onScreen(Offset mm) {
     final perMm = _pixelsPerMm(dpi);
-    final point = viewport.canvasToViewport(
-      CanvasPoint(x: mm.dx * perMm, y: mm.dy * perMm),
-    );
-    return Offset(point.x, point.y);
+    return _shownAt(viewport, mm.dx * perMm, mm.dy * perMm);
   }
 
   /// Where on the paper, in millimetres, the screen point [local] — in the
