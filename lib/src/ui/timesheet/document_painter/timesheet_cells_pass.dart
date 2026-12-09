@@ -348,7 +348,6 @@ class _TimesheetCellsPass {
         continue;
       }
       final centerX = columnLeft + columnWidth / 2;
-      final seColumn = spec.kind == TimesheetColumnKind.se;
       // How far before row 0 the block there began: the spill-in's head is
       // an earlier cut's (F-358).
       int leadOf(int blockStart) =>
@@ -376,7 +375,7 @@ class _TimesheetCellsPass {
           continue;
         }
         final slot = _CellSlot(
-          cell: _carriedHead(spec.kind, reach.shareFrom, row, cells) ?? cell,
+          cell: _carriedHead(reach.carriedFrom, row, cells) ?? cell,
           row: row,
           rows: rows,
           columnLeft: columnLeft,
@@ -396,7 +395,7 @@ class _TimesheetCellsPass {
         // F-165: an entry that began in an earlier half writes the rest of
         // its dialogue here, from this half's top — its share of the words
         // laid over the whole span ([_TimesheetSePass.paintSeDialogueShare]).
-        if (reach.shareFrom case final from? when seColumn && row == 0) {
+        if (reach.shareFrom case final from? when row == 0) {
           _painter._se.paintSeDialogueShare(
             canvas,
             start: cells[from],
@@ -628,13 +627,15 @@ class _TimesheetCellsPass {
 /// from the
 /// start of the span that reaches the first ([_spanStartRow]) to the
 /// column's last cell — and, where a run came in from an earlier half,
-/// the frame it starts on: row 0 writes an SE entry's share of the words
-/// (F-165), a CELL row's head ([_carriedHead], I-207).
+/// the frame it starts on: an SE entry's, whose share of the words row 0
+/// writes (F-165), or a CELL row's, whose head it writes ([_carriedHead],
+/// I-207).
 ///
 /// ⛔ONE answer for the paint and the drag print ([timesheetDragPrint]): a
 /// print that reached other rows than the paint would re-print a drag the
 /// sheet shows nothing of, or miss one it shows.
-({int rowCount, int from, int to, int? shareFrom}) _columnRows(
+({int rowCount, int from, int to, int? shareFrom, int? carriedFrom})
+_columnRows(
   List<TimesheetCell> cells, {
   required TimesheetColumnKind kind,
   required int startFrame,
@@ -655,14 +656,14 @@ class _TimesheetCellsPass {
   final from = _spanStartRow(cells, startFrame, first);
   final to = math.min(last, cells.length - startFrame);
   final opening = from == 0 && to > 0 ? cells[startFrame] : null;
-  final offset = opening != null && _carriesIn(kind, opening)
-      ? opening.spanOffset ?? 0
-      : 0;
+  final offset = opening?.spanOffset ?? 0;
+  final head = offset > 0 ? startFrame - offset : null;
   return (
     rowCount: rowsShown,
     from: from,
     to: to,
-    shareFrom: offset > 0 ? startFrame - offset : null,
+    shareFrom: seColumn ? head : null,
+    carriedFrom: _carriesHead(kind, opening) ? head : null,
   );
 }
 
@@ -714,7 +715,7 @@ List<Object?> _cellsShown(
         read.add((
           startFrame + reach.from,
           ByList(cells.sublist(startFrame + reach.from, startFrame + reach.to)),
-          switch (reach.shareFrom) {
+          switch (reach.shareFrom ?? reach.carriedFrom) {
             final from? => cells[from],
             null => null,
           },
@@ -725,23 +726,19 @@ List<Object?> _cellsShown(
   return read;
 }
 
-/// Whether a column of [kind] whose half opens on [cell] writes the run it
-/// carries in at its top: an SE entry its share of the words (F-165), the
-/// CELL block a held drawing's head or an empty run's × ([_carriedHead]) —
-/// a dot a run keeps on its own row is what that row shows, and stays.
-bool _carriesIn(TimesheetColumnKind kind, TimesheetCell cell) =>
-    switch (kind) {
-      TimesheetColumnKind.se => true,
-      TimesheetColumnKind.cel =>
-        cell.kind == TimesheetCellKind.held ||
-            cell.kind == TimesheetCellKind.emptyRunSpan,
-      _ => false,
-    };
+/// Whether a column of [kind] whose half opens on [cell] writes the head
+/// of the run it carries in at its top ([_carriedHead]): the CELL block's,
+/// on a held drawing or an empty run past its × — a dot a run keeps on its
+/// own row is what that row shows, and stays.
+bool _carriesHead(TimesheetColumnKind kind, TimesheetCell? cell) =>
+    kind == TimesheetColumnKind.cel &&
+    (cell?.kind == TimesheetCellKind.held ||
+        cell?.kind == TimesheetCellKind.emptyRunSpan);
 
 /// What a CELL row's first row after a break writes in place of its own
 /// cell: the head of the run it carries in from an earlier half — the
 /// drawing's number or mark, or the × of an empty run ([_columnRows]'s
-/// `shareFrom`) — or null where it writes its own.
+/// `carriedFrom`) — or null where it writes its own.
 ///
 /// 🗣️I-207 (유저 2026-12-09): 「업계에서 셀란은 페이지 넘어갈때(같은
 /// 페이지 내에서 칸이 옆으로 넘어갈때도 마찬가지), 시작부분에 현재
@@ -749,13 +746,10 @@ bool _carriesIn(TimesheetColumnKind kind, TimesheetCell cell) =>
 /// x를 그림. 이는 표기만 이렇게 하는것」 — the paper writes it; the timeline
 /// and the data keep the run as it is.
 TimesheetCell? _carriedHead(
-  TimesheetColumnKind kind,
   int? carriedFrom,
   int row,
   List<TimesheetCell> cells,
-) => kind == TimesheetColumnKind.cel && row == 0 && carriedFrom != null
-    ? cells[carriedFrom]
-    : null;
+) => row == 0 && carriedFrom != null ? cells[carriedFrom] : null;
 
 /// The wave a run of nothing lasts down [cell]: from the row's top to its
 /// bottom on its middle, bowed [bow] left then right — the XDTS Viewer's

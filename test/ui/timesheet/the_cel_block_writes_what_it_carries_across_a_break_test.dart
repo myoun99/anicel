@@ -28,11 +28,12 @@ import 'package:anicel/src/ui/timesheet/timesheet_words_in.dart';
 /// On the 6-second sheet a column turns at frame 72 (its 73rd コマ): the
 /// CELL block's first row there writes the drawing it still shows — or the
 /// × of the run of nothing it is in — and a run of nothing waves down its
-/// rows past the ×. The ACTION block keeps its own (F-430).
+/// rows past the ×. The ACTION block and the SE column keep their own.
 void main() {
   const held = LayerId('cel-held');
   const nothing = LayerId('cel-nothing');
   const keyNothing = LayerId('key-nothing');
+  const sound = LayerId('se');
 
   /// A row — the CELL block's where [cel] — of the drawings 29, 30 and 31
   /// standing on [timeline].
@@ -48,43 +49,84 @@ void main() {
         ? const LayerMark(process: LayerProcess.inbetween)
         : LayerMark.none,
     frames: [
-      Frame(id: FrameId('${id.value}-1'), duration: 1, name: '29'),
-      Frame(id: FrameId('${id.value}-2'), duration: 1, name: '30'),
-      Frame(id: FrameId('${id.value}-3'), duration: 1, name: '31'),
+      for (var drawing = 1; drawing <= 3; drawing += 1)
+        Frame(
+          id: FrameId('${id.value}-$drawing'),
+          duration: 1,
+          name: '${28 + drawing}',
+        ),
     ],
     timeline: timeline,
   );
 
-  /// The second drawing — or the [second] — held from frame 66 through the
-  /// column's turn; and nothing from frame 60 to frame 100.
-  Map<int, TimelineExposure> heldAcross(LayerId id, {int second = 2}) => {
+  /// The first drawing, then the [second] held from frame 66 through the
+  /// column's turn — wearing a breakdown dot on the turn's row where
+  /// [dotted].
+  Map<int, TimelineExposure> heldAcross(
+    LayerId id, {
+    int second = 2,
+    bool dotted = false,
+  }) => {
     0: TimelineExposure.drawing(FrameId('${id.value}-1'), length: 66),
-    66: TimelineExposure.drawing(FrameId('${id.value}-$second'), length: 54),
+    66: TimelineExposure.drawing(
+      FrameId('${id.value}-$second'),
+      length: 54,
+      breakdownMarks: dotted ? const {6: InbetweenMark.two} : const {},
+    ),
   };
+
+  /// Nothing from frame 60 to frame 100, through the turn.
   Map<int, TimelineExposure> nothingAcross(LayerId id) => {
     0: TimelineExposure.drawing(FrameId('${id.value}-1'), length: 60),
     100: TimelineExposure.drawing(FrameId('${id.value}-2'), length: 50),
   };
 
-  TimesheetDocument sheet({int second = 2}) => TimesheetDocument.fromCut(
-    cut: Cut(
-      id: const CutId('cut'),
-      name: '1',
-      duration: 150,
-      canvasSize: const CanvasSize(width: 1920, height: 1080),
-      layers: [
-        row(held, timeline: heldAcross(held, second: second)),
-        row(nothing, timeline: nothingAcross(nothing)),
-        row(keyNothing, timeline: nothingAcross(keyNothing), cel: false),
-      ],
-    ),
-    projectName: 'P',
-    fps: 24,
-  );
+  TimesheetDocument sheet({int second = 2, bool dotted = false}) =>
+      TimesheetDocument.fromCut(
+        cut: Cut(
+          id: const CutId('cut'),
+          name: '1',
+          duration: 150,
+          canvasSize: const CanvasSize(width: 1920, height: 1080),
+          layers: [
+            row(
+              held,
+              timeline: heldAcross(held, second: second, dotted: dotted),
+            ),
+            row(nothing, timeline: nothingAcross(nothing)),
+            row(keyNothing, timeline: nothingAcross(keyNothing), cel: false),
+          ],
+        ),
+        projectName: 'P',
+        fps: 24,
+        // A sound named but saying nothing, from frame 60 through the turn.
+        trackSeLayers: [
+          Layer(
+            id: sound,
+            name: 'S1',
+            kind: LayerKind.se,
+            frames: [
+              Frame(
+                id: const FrameId('se-1'),
+                duration: 1,
+                name: '',
+                seName: 'SE',
+              ),
+            ],
+            timeline: const {
+              60: TimelineExposure.drawing(FrameId('se-1'), length: 40),
+            },
+          ),
+        ],
+      );
 
   /// The cell of [layer]'s column on [row] of page 0's [half].
-  Rect cellOf(TimesheetDocumentLayout layout, LayerId layer, int row,
-      {int half = 1}) {
+  Rect cellOf(
+    TimesheetDocumentLayout layout,
+    LayerId layer,
+    int row, {
+    int half = 1,
+  }) {
     final columns = layout.document.columns;
     final column = columns.indexWhere((column) => column.layerId == layer);
     final left = layout.halfLeft(0, half) + layout.columnLeftInHalf(column);
@@ -97,17 +139,19 @@ void main() {
     );
   }
 
-  /// How many pixels of [layer]'s cell on [row] of the second column the
-  /// values print off its middle line — a word or a wave, never a stretch
-  /// line — read four to a unit, a row's edges left out.
-  Future<int> offTheLine(
+  /// What the values print in [layer]'s cell on [row] of page 0's [half],
+  /// read four to a unit, a row's edges left out: the pixels inked, those
+  /// off the cell's middle line — a word or a wave, never a stretch line —
+  /// and those in the light grey the × is written in.
+  Future<({int all, int off, int grey})> inkOf(
     WidgetTester tester,
     LayerId layer,
-    int row,
-  ) async {
+    int row, {
+    int half = 1,
+  }) async {
     final document = sheet();
     final layout = TimesheetDocumentLayout(document: document);
-    final cell = cellOf(layout, layer, row);
+    final cell = cellOf(layout, layer, row, half: half);
     const scale = 4.0;
     final width = (cell.width * scale).floor();
     final height = (cell.height * scale).floor();
@@ -124,6 +168,7 @@ void main() {
       contentParts: const {
         TimesheetContentPart.action,
         TimesheetContentPart.cel,
+        TimesheetContentPart.se,
       },
     ).paint(canvas, layout.documentSize);
     final picture = recorder.endRecording();
@@ -136,50 +181,63 @@ void main() {
       return data!.buffer.asUint8List();
     }))!;
     picture.dispose();
-    var off = 0;
+    var (all, off, grey) = (0, 0, 0);
     for (var y = 3; y < height - 3; y += 1) {
       for (var x = 0; x < width; x += 1) {
-        final fromTheMiddle = (x + 0.5 - width / 2).abs();
-        if (fromTheMiddle > 4 && bytes[(y * width + x) * 4 + 3] != 0) {
+        final at = (y * width + x) * 4;
+        if (bytes[at + 3] == 0) {
+          continue;
+        }
+        all += 1;
+        if ((x + 0.5 - width / 2).abs() > 4) {
           off += 1;
+        }
+        // The ink is near black; the × is a light grey.
+        if (bytes[at + 3] == 255 && bytes[at] > 120) {
+          grey += 1;
         }
       }
     }
-    return off;
+    return (all: all, off: off, grey: grey);
   }
 
   testWidgets('the CELL block\'s first row past the turn writes the drawing '
       'it still shows, then its line goes on', (tester) async {
-    expect(await offTheLine(tester, held, 0), greaterThan(0));
+    expect((await inkOf(tester, held, 0)).off, greaterThan(0));
     expect(
-      await offTheLine(tester, held, 1),
+      (await inkOf(tester, held, 1)).off,
       0,
       reason: 'CONTROL: a held row past it is its line alone',
     );
   });
 
-  testWidgets('in a run of nothing it writes the × — and waves down every '
-      'row past it, where the ACTION block keeps its stretch line', (
-    tester,
-  ) async {
-    expect(await offTheLine(tester, nothing, 0), greaterThan(0));
+  testWidgets('in a run of nothing it writes the ×, and waves down every '
+      'row past it', (tester) async {
+    expect((await inkOf(tester, nothing, 0)).grey, greaterThan(0));
     for (final wave in [1, 2, 10]) {
-      expect(
-        await offTheLine(tester, nothing, wave),
-        greaterThan(0),
-        reason: 'row $wave waves',
-      );
+      final ink = await inkOf(tester, nothing, wave);
+      expect(ink.off, greaterThan(0), reason: 'row $wave waves');
+      expect(ink.grey, 0, reason: 'row $wave writes no ×');
     }
+  });
+
+  testWidgets('the ACTION block carries nothing across, and its run past an '
+      '× is its stretch line (F-430)', (tester) async {
+    expect((await inkOf(tester, keyNothing, 0)).off, 0);
+    expect((await inkOf(tester, keyNothing, 1)).off, 0);
+  });
+
+  testWidgets('the SE column writes its share of the words at the turn, not '
+      'its entry again (F-165)', (tester) async {
     expect(
-      await offTheLine(tester, keyNothing, 0),
-      0,
-      reason: 'the ACTION block carries nothing across (I-207 is the '
-          'CELL block\'s)',
+      (await inkOf(tester, sound, 60, half: 0)).all,
+      greaterThan(0),
+      reason: 'CONTROL: the entry writes its name where it starts',
     );
     expect(
-      await offTheLine(tester, keyNothing, 1),
+      (await inkOf(tester, sound, 0)).all,
       0,
-      reason: 'the ACTION block\'s run past an × is its line (F-430)',
+      reason: 'a sound saying nothing has no words to share',
     );
   });
 
@@ -204,6 +262,12 @@ void main() {
       printOf(sheet()),
       printOf(sheet()),
       reason: 'CONTROL: the same sheet prints the same',
+    );
+    expect(
+      printOf(sheet(dotted: true)),
+      printOf(sheet(second: 3, dotted: true)),
+      reason: "a dot the run wears on the turn's row is what that row "
+          'shows: it carries no head',
     );
   });
 }
