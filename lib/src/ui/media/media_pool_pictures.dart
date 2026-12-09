@@ -141,14 +141,14 @@ class MediaPoolPictures extends ChangeNotifier {
   ///
   /// ⚠️A file is closed once the render out now is over ([_rendering]),
   /// never under it — the law [_documentOf] keeps by closing only inside a
-  /// render.
+  /// render. The page a box last drew ([_lastPage]) stays: it names a
+  /// picture only while one of that page is held, and none of [paths] is.
   void readAgain(Set<String> paths) {
     if (_disposed) {
       return;
     }
     _pictures.forgetWhere((key) => paths.contains(key.path));
     _unreadable.removeWhere((file) => paths.contains(file.path));
-    _lastPage.removeWhere((file, _) => paths.contains(file.path));
     final stale = [
       for (final file in _documents.keys)
         if (paths.contains(file.path)) ?_documents.take(file),

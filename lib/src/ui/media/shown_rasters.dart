@@ -498,10 +498,10 @@ class ShownRasters<K extends Object, A extends Object> {
   /// Lets go of every picture whose key [readAgain] answers for — its file
   /// read again (I-205): what is held of it goes, and a render still out
   /// lands nowhere and is asked again ([turnAway]). What else is held
-  /// stays.
+  /// stays — and so does a want still on the list ([want]): its render
+  /// reads the file when it runs, so it draws the file as it is now.
   void forgetWhere(bool Function(K key) readAgain) {
     turnAway();
-    _wanted.removeWhere((key, _) => readAgain(key));
     final gone = [
       for (final key in _held.keys)
         if (readAgain(key)) key,

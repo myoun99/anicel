@@ -22,13 +22,19 @@ import 'package:anicel/src/services/brush_stroke_blend.dart'
 import 'package:anicel/src/services/media/video_decode_worker.dart';
 import 'package:anicel/src/services/pdf/pdf_render_service.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/editor_workspace.dart';
+import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/import/read_media_again.dart';
+import 'package:anicel/src/ui/media/media_pool_panel.dart';
 import 'package:anicel/src/ui/media/media_viewer_tab_host.dart';
 import 'package:anicel/src/ui/session/project_import_doors.dart';
+import 'package:anicel/src/ui/sheet/sheet_image_cache.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/timesheet_tab_host.dart';
 
 import '../../helpers/fake_pdf_document.dart';
 import '../../helpers/fake_video_backend.dart';
+import '../../helpers/rail_group_button.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
 import '../../helpers/staged_carry.dart';
@@ -361,6 +367,97 @@ void main() {
       const CanvasSize(width: 1280, height: 720),
     );
     await tester.pump(const Duration(minutes: 1));
+  });
+
+  testWidgets('a movie POINTED AT, rewritten at the SAME size, has its cels '
+      'decoded again — a cel keeps its picture only while its movie is the '
+      'one it showed', (tester) async {
+    final before = FakeVideoBackend(width: 640, height: 360);
+    debugVideoDecodeBackend = before;
+    addTearDown(() => debugVideoDecodeBackend = null);
+    final path = normalizedMediaPath('${tempDir.path}/take.mp4');
+    await tester.runAsync(() => File(path).writeAsBytes([1, 2, 3, 4]));
+    const takeRow = LayerId('take-row');
+    final session = EditorSessionManager(
+      initialProject: createDefaultProject().copyWith(
+        mediaAssets: [
+          MediaAsset(
+            path: path,
+            name: mediaAssetDefaultName(path),
+            kind: MediaAssetKind.video,
+          ),
+        ],
+      ),
+    );
+    addTearDown(session.dispose);
+    session.repository.insertLayer(
+      cutId: session.requireActiveCut.id,
+      layer: Layer(
+        id: takeRow,
+        name: 'take',
+        frames: [Frame(id: const FrameId('take-cel'), duration: 1)],
+        timeline: {
+          0: const TimelineExposure.drawing(FrameId('take-cel'), length: 6),
+        },
+        mediaReference: MediaReference(
+          assetPath: path,
+          pose: TransformPose(center: CanvasPoint(x: 960, y: 540)),
+          pictureSize: const CanvasSize(width: 640, height: 360),
+        ),
+      ),
+    );
+    Future<void> hydrate() => tester.runAsync(
+      () => session.movieCels.hydrate(session.requireActiveCut, 0),
+    );
+    await hydrate();
+    expect(before.asked, isNotEmpty, reason: 'premise: the cel was decoded');
+    final after = FakeVideoBackend(width: 640, height: 360);
+    debugVideoDecodeBackend = after;
+
+    await tester.runAsync(() => session.importDoors.readAgainFrom({path}));
+    await hydrate();
+
+    expect(after.openedAt, isNotEmpty, reason: 'the file opened again');
+    expect(after.asked, isNotEmpty, reason: 'its cel decoded from it');
+    await tester.pump(const Duration(minutes: 1));
+  });
+
+  testWidgets('the app\'s own picture caches hear a read again — the sheets\' '
+      'and the pool\'s icons, as it is told', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1500, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MaterialApp(home: HomePage()));
+    await tester.pumpAndSettle();
+    final session = tester
+        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+        .session;
+    // The sheet ships open in the right dock; the pool is its media group.
+    final sheets = tester
+        .widget<TimesheetTabHost>(find.byType(TimesheetTabHost))
+        .imageRepaint;
+    await tester.tap(
+      railGroupButton(EditorWorkspace.railGroupId(right: true, slot: 3)),
+    );
+    await tester.pumpAndSettle();
+    final icons = tester
+        .widget<MediaPoolPanel>(find.byType(MediaPoolPanel))
+        .pictures;
+    if (sheets is! SheetImageCache || icons == null) {
+      fail('premise: the panels draw from the workspace\'s caches');
+    }
+    final told = <String>[];
+    void sheetsTold() => told.add('sheets');
+    void iconsTold() => told.add('icons');
+    sheets.addListener(sheetsTold);
+    icons.addListener(iconsTold);
+    addTearDown(() {
+      sheets.removeListener(sheetsTold);
+      icons.removeListener(iconsTold);
+    });
+
+    session.mediaPool.readAgain({'C:/anywhere/bg.png'});
+
+    expect(told, containsAll(['sheets', 'icons']));
   });
 
   testWidgets('an open viewer of a file POINTED AT opens it again when it is '
