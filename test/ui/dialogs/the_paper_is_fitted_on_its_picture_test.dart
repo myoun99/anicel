@@ -19,6 +19,7 @@ import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/models/timesheet_info.dart';
 
+import '../../helpers/a_company_paper.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/temp_dir.dart';
 import '../../helpers/the_file_itself.dart';
@@ -296,16 +297,43 @@ void main() {
       findsOneWidget,
       reason: 'a grip for the box added',
     );
-    final remove = find.byKey(const ValueKey('sheet-form-fitting-box0-remove'));
+    String label(int box) => tester
+        .widget<PanelFlyoutButton>(
+          find.byKey(ValueKey('sheet-form-fitting-box$box-field')),
+        )
+        .label;
+    final third = label(2);
+    final remove = find.byKey(const ValueKey('sheet-form-fitting-box1-remove'));
     await tester.ensureVisible(remove);
     await tester.tap(remove);
     await tester.pump();
     expect(fields(), findsNWidgets(boxes));
     expect(
-      tester.widget<PanelFlyoutButton>(field).label,
-      isNot(AppText.strings.sheetField(TimesheetHeaderField.cut)),
-      reason: 'the box taken away was the first',
+      (label(0), label(1)),
+      (AppText.strings.sheetField(TimesheetHeaderField.cut), third),
+      reason: 'the second box taken away, the third closes up',
     );
+  });
+
+  testWidgets('where two handles stand at one point — the memo and the logo '
+      'of a paper that has neither — a press takes the earlier', (
+    tester,
+  ) async {
+    await open(tester, form: aCompanyPaper.form);
+    expect(
+      tester.getCenter(_handle(SheetFormHandle.memoCorner)),
+      tester.getCenter(_handle(SheetFormHandle.logoSize)),
+      reason: 'premise: one point',
+    );
+    final press = await tester.startGesture(
+      tester.getCenter(_handle(SheetFormHandle.logoSize)),
+    );
+    await tester.pump();
+    expect({
+      for (final number in SheetFormNumber.values)
+        if (_bar(tester, number).restingAccent == null) number,
+    }, SheetFormHandle.memoCorner.changes);
+    await press.up();
   });
 
   testWidgets('a press beside the handles moves the view, not the numbers', (

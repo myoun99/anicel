@@ -270,12 +270,15 @@ void main() {
 
   group('🗣️the header (I-197-Q5 「머리칸도 끌어 맞춤」 — 「칸 경계를 끌어 '
       '맞추고 칸마다 들어갈 값을 고른다」)', () {
-    // Three boxes, the header set off the paper's corner.
-    final boxed = [
+    // Three boxes of three widths, the header set off the paper's corner.
+    final boxed = <(SheetFormValue, double)>[
       (SheetFormNumber.infoLeft, 60.0),
       (SheetFormNumber.infoTop, 5.0),
       (SheetFormNumber.infoTitle, 4.0),
       (SheetFormNumber.infoBody, 9.0),
+      (const SheetFormBoxWidth(0), 30.0),
+      (const SheetFormBoxWidth(1), 22.0),
+      (const SheetFormBoxWidth(2), 41.0),
     ].fold(
       paper.withBoxAdded().withBoxAdded().withBoxAdded(),
       (form, number) => number.$1.on(form, number.$2),
@@ -369,7 +372,10 @@ void main() {
         ],
       );
       expect(const SheetFormBoxWidth(0).on(boxed, 0).info[0].widthMm, 0.5);
-      expect(const SheetFormBoxWidth(0).of(boxed), boxed.info[0].widthMm);
+      expect(
+        [for (var box = 0; box < 3; box += 1) SheetFormBoxWidth(box).of(boxed)],
+        [30, 22, 41],
+      );
     });
   });
 }
