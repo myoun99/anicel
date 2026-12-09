@@ -326,6 +326,5 @@ void main() {
     await tester.pump();
 
     expect(shown(), 3);
-    await tester.pump(TimelineGridTileStore.zoomSettles);
   });
 }
