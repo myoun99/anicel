@@ -1,10 +1,11 @@
-import '../../helpers/screens_left_of_the_engine.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderCustomPaint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/timeline/axis_turn.dart'
+    show endAcross, extentAlong, offsetAlong, partAcross, partAlong;
 import 'package:anicel/src/ui/timeline/timeline_frame_ruler_painter.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_scrub.dart'
     show TimelineFrameScrubArea;
@@ -27,7 +28,6 @@ import '../../helpers/timeline_host.dart';
 /// every ruler presses through — the timeline's across, the X-sheet's rail
 /// down, the storyboard's.
 void main() {
-  itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
   final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF3F6E8C));
 
   TimelineRulerScale scaleOf({double cell = 24}) => TimelineRulerScale(
@@ -204,9 +204,8 @@ void main() {
               surface: const Size(1400, 700),
             );
         }
-        final along = tester.getSize(strip);
         expect(
-          axis == Axis.horizontal ? along.width : along.height,
+          extentAlong(axis, tester.getSize(strip)),
           greaterThan(300),
           reason: '⛔premise: room for the moves on the strip',
         );
@@ -214,17 +213,21 @@ void main() {
 
       /// [along] pixels on from the strip's middle, halfway across it.
       Offset at(WidgetTester tester, double along) {
-        final rect = tester.getRect(strip);
-        return axis == Axis.horizontal
-            ? Offset(rect.center.dx + along, rect.center.dy)
-            : Offset(rect.center.dx, rect.center.dy + along);
+        final middle = tester.getRect(strip).center;
+        return offsetAlong(
+          axis,
+          along: partAlong(axis, middle) + along,
+          across: partAcross(axis, middle),
+        );
       }
 
       Offset off(WidgetTester tester) {
         final rect = tester.getRect(strip);
-        return axis == Axis.horizontal
-            ? Offset(rect.center.dx, rect.bottom + 60)
-            : Offset(rect.right + 60, rect.center.dy);
+        return offsetAlong(
+          axis,
+          along: partAlong(axis, rect.center),
+          across: endAcross(axis, rect) + 60,
+        );
       }
 
       /// Lets the ruler's double click give up on the last press (its
