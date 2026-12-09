@@ -548,20 +548,21 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
         surface: surface,
         inSight: inSight,
       ),
+      // Live take preview (REC1-C): the armed SE lane swaps identity at most
+      // once per FRAME while recording — this panel-scoped rebuild is the
+      // notify-free channel (R12-B: ticks never notify the session).
+      //
+      // ⛔Not a cel crossing empty↔drawn: each row's tint hears its own
+      // ([_celContent] — R26 #44, one-cel-turning-white-repaints-every-row)
+      // and the bar its gates (`toolbarGateNews`), as on the storyboard's
+      // host, which never heard it. ↩️R27 #13 built this whole host again on
+      // every crossing — bar, transport, labels and panel — before either
+      // channel was: 🔬a paste on an empty cel of a 5000² canvas answered
+      // 25–60 ms later on the timeline's tab than on the conte's (the
+      // Surface, card whole-canvas-pixel-verbs-are-slow-on-a-5000-canvas ④,
+      // 2026-12-10).
       child: ListenableBuilder(
-        listenable: Listenable.merge([
-          // Live take preview (REC1-C): the armed SE lane swaps identity at
-          // most once per FRAME while recording — this panel-scoped rebuild
-          // is the notify-free channel (R12-B: ticks never notify the
-          // session).
-          _session.voiceRecording.voiceRecordPreviewLane,
-          // R27 #13: the empty-cel tint must clear the INSTANT a stroke
-          // lands. Cel pixels live outside the Layer value, so nothing in
-          // the ordinary notify path told this panel to look again — the
-          // tint sat until an unrelated rebuild. Only EMPTY↔drawn crossings
-          // bump this, so ordinary strokes cost nothing.
-          _session.renderCaches.brushFrameStore.celContentRevision,
-        ]),
+        listenable: _session.voiceRecording.voiceRecordPreviewLane,
         builder: (context, _) {
           // ↩️Zoom scoping (UI-R6 #4) built the toolbar and the transport
           // here, outside the zoom's builder that built the panel again on

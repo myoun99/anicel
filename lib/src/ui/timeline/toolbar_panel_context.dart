@@ -805,8 +805,9 @@ Listenable toolbarGateNews(EditorSessionManager session) => Listenable.merge([
   // empties the cel you stand on (유저 2026-08-27: 「인덱스 이동해서 그림
   // 사라진거 확인하더라도 버튼 여전히 활성화되있고」), and a first stroke
   // lights the 색 편집 head at pen-down, as it turns the block white
-  // (pen-up-dock-tail-Q2). The content's own crossing is what the
-  // timeline's host was built again on (R27 #13), so its gates heard it.
+  // (pen-up-dock-tail-Q2). The bar hears the content's own crossing here:
+  // ↩️the timeline's host was built again on it (R27 #13), and its gates
+  // heard it so.
   // ⛔MUTANT SURVIVES (2026-10-24) for the content's line: every crossing
   // that moves an answer bumps the tint's beside it ([LayerStack]). It
   // stays as the head reads the store: what a gate reads is what it hears.
