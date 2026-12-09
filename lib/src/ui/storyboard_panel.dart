@@ -299,7 +299,7 @@ import 'timeline/timeline_cell_exposure_state.dart'
 import 'timeline/timeline_frame_window.dart'
     show timelineFrameWindowReachFor, visibleFrameWindowFor;
 import 'timeline/memo_token.dart'
-    show ByIdentity, ByList, ByMap, BySet, KeptPiece;
+    show ByIdentity, ByList, ByMap, BySet, Kept, KeptPiece, keptWhileSame;
 import 'repaint_props.dart';
 import 'timeline/timeline_grid_metrics.dart';
 import 'timeline/timeline_row_cross_offset.dart';
@@ -4512,11 +4512,9 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     required this.slot,
     required this.layer,
     required this.height,
-    required this.timelineScale,
     required this.projectFrameRate,
     required this.frameGeometry,
     required this.windowBucket,
-    required this.viewportWidth,
     required this.showSeconds,
     this.windowIsStill = false,
     this.audioPeaksFor,
@@ -4558,7 +4556,6 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   /// Its label's height ([_StoryboardRowHeights.se]) — one row.
   @override
   final double height;
-  final TimelineScale timelineScale;
   @override
   final ProjectFrameRate projectFrameRate;
   final AudioPeaks? Function(String filePath)? audioPeaksFor;
@@ -4605,9 +4602,6 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   @override
   final ValueListenable<int> windowBucket;
 
-  /// How far the panel's view reaches — what the window the row's pieces
-  /// are built for reaches past its bucket ([_window]).
-  final double viewportWidth;
   @override
   final bool showSeconds;
 
@@ -4626,19 +4620,14 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     slot,
     ByIdentity(layer),
     height,
-    timelineScale.pixelsPerFrame,
-    timelineScale.minBlockWidth,
     projectFrameRate,
     ByIdentity(frameGeometry),
     ByIdentity(windowBucket),
     windowIsStill,
-    // By the window it reaches, not the breadth: a view a pixel wider keeps
-    // its window, and the pieces built for it stand
-    // (storyboard-strips-build-on-every-view-pixel).
-    timelineFrameWindowReachFor(
-      viewportExtent: viewportWidth,
-      cellExtent: timelineScale.pixelsPerFrame,
-    ),
+    // ⛔No zoom, and no breadth: the pieces are built for what the window
+    // reaches, off the live axis ([_windowed]). ↩️Both were here, so a
+    // zoom step — and a view a window wider — built every piece again
+    // (storyboard-strips-build-on-every-view-pixel, F-658).
     showSeconds,
     ByList([
       if (layer case final layer?)
@@ -4668,8 +4657,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   /// film, and it built a paper, a waveform, the words, two grips and the
   /// drop places of EVERY sound of the track — 🔬on the AMMI OP the S rows
   /// were a fifth of reopening the storyboard. Its pieces are now the
-  /// window's, re-made when the window crosses a bucket — as the projection
-  /// keys' are, and as the painters beside them draw.
+  /// window's, each kept while it stands ([_SeRowWindow], F-658).
   @override
   Widget buildKept(BuildContext context) {
     final layer = this.layer;
@@ -4684,20 +4672,10 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     );
   }
 
+  /// The pieces of what [_window] reaches, each kept while it stands
+  /// ([_SeRowWindow]).
   Widget _windowed(Layer layer, List<TimelineDrawingBlock> blocks) =>
-      ValueListenableBuilder<int>(
-        valueListenable: windowBucket,
-        builder: (context, _, _) {
-          final window = _window();
-          return Stack(
-            children: [
-              ..._contentSpans(context, layer, blocks, window),
-              ..._interactionLayers(context, layer, blocks, window),
-              _warningLayer(context, layer, window),
-            ],
-          );
-        },
-      );
+      _SeRowWindow(row: this, layer: layer, blocks: blocks);
 
   /// The frames the panel's window can reach while its offset stays in the
   /// bucket — its whole, not cut where the axis ends
@@ -4709,28 +4687,27 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   /// cannot be played — on the ROW, where the timeline's SE row mounts
   /// them. ↩️The clipped takes rode the twirled-down Audio lane here, so
   /// one showed only while its row was open (F-101).
-  Positioned _warningLayer(
-    BuildContext context,
-    Layer layer,
-    ({int startIndex, int endIndexExclusive}) window,
-  ) {
+  Positioned _warningLayer(BuildContext context, _SeRowPass pass) {
+    final (:layer, blocks: _, :window, :keep) = pass;
     return Positioned.fill(
       child: TimelineFrameSpanLayout(
         geometry: frameGeometry,
         crossAxisExtent: height,
         axis: Axis.horizontal,
-        children: timelineRowBlockWarnings(
-          layer: layer,
-          frameStartIndex: window.startIndex,
-          frameEndIndexExclusive: window.endIndexExclusive,
-          crossAxisExtent: height,
-          axis: Axis.horizontal,
-          color: Theme.of(context).colorScheme.error,
-          sounds: (
-            clipped: seClipMarkerTooltip,
-            cannotPlay: soundCannotPlay,
+        children: keep(
+          timelineRowBlockWarnings(
+            layer: layer,
+            frameStartIndex: window.startIndex,
+            frameEndIndexExclusive: window.endIndexExclusive,
+            crossAxisExtent: height,
+            axis: Axis.horizontal,
+            color: Theme.of(context).colorScheme.error,
+            sounds: (
+              clipped: seClipMarkerTooltip,
+              cannotPlay: soundCannotPlay,
+            ),
+            keyPrefix: 'storyboard-${layer.id}',
           ),
-          keyPrefix: 'storyboard-${layer.id}',
         ),
       ),
     );
@@ -4745,12 +4722,8 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   /// layer the row's grips and warnings ride. ↩️The row placed them itself
   /// (one `Positioned` a span off the scale) and wrote its words with a
   /// loop of its own beside the timeline's.
-  List<Widget> _contentSpans(
-    BuildContext context,
-    Layer layer,
-    List<TimelineDrawingBlock> blocks,
-    ({int startIndex, int endIndexExclusive}) window,
-  ) {
+  List<Widget> _contentSpans(BuildContext context, _SeRowPass pass) {
+    final (:layer, :blocks, :window, :keep) = pass;
     final sounds = seAudioSpans(layer);
     final audioPeaksFor = this.audioPeaksFor;
     return [
@@ -4758,7 +4731,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
       // underneath, so each block paints its own paper span (SePaperSpan)
       // at its TRUE global extent; waveforms go above the paper (cut ends
       // no longer clip: the block may cross them), the writing on top.
-      _contentLayer([
+      _contentLayer(keep([
         for (final block in blocks)
           if (_inWindow(block, window))
             _paperSpan(context, block, layer, sounds),
@@ -4773,20 +4746,22 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
             audioPeaksFor: audioPeaksFor,
             keyPrefix: 'storyboard',
           ),
-      ]),
+      ])),
       _runLabels(context, layer),
       // The sheet's writing on the paper blocks — each name standing in the
       // frames free before its block ([seFramesFreeBefore]), so the window
       // reaches a chip's length further: a block just past it can stand
       // its name inside.
       _contentLayer(
-        timelineRowSeLabelOverlays(
-          layer: layer,
-          frameStartIndex: window.startIndex,
-          frameEndIndexExclusive:
-              window.endIndexExclusive + _framesUnder(seNameBoxExtent),
-          axis: Axis.horizontal,
-          keyPrefix: 'storyboard',
+        keep(
+          timelineRowSeLabelOverlays(
+            layer: layer,
+            frameStartIndex: window.startIndex,
+            frameEndIndexExclusive:
+                window.endIndexExclusive + _framesUnder(seNameBoxExtent),
+            axis: Axis.horizontal,
+            keyPrefix: 'storyboard',
+          ),
         ),
       ),
     ];
@@ -4811,10 +4786,12 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     ),
   );
 
-  /// How many of the row's frames [extent] pixels run over, whole.
-  int _framesUnder(double extent) => timelineScale.pixelsPerFrame <= 0
-      ? 0
-      : (extent / timelineScale.pixelsPerFrame).ceil();
+  /// How many of the row's frames [extent] pixels run over, whole, at the
+  /// zoom the live axis stands at.
+  int _framesUnder(double extent) {
+    final cell = frameGeometry.value.frameCellExtent;
+    return cell <= 0 ? 0 : (extent / cell).ceil();
+  }
 
   static bool _inWindow(
     TimelineDrawingBlock block,
@@ -4828,12 +4805,8 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
 
   /// What the row answers to: the selection wash, the press layer, the
   /// range gesture, and the comma grips on the edges of [window]'s blocks.
-  List<Widget> _interactionLayers(
-    BuildContext context,
-    Layer layer,
-    List<TimelineDrawingBlock> blocks,
-    ({int startIndex, int endIndexExclusive}) window,
-  ) {
+  List<Widget> _interactionLayers(BuildContext context, _SeRowPass pass) {
+    final (:layer, :blocks, :window, :keep) = pass;
     final spans = <Widget>[];
     // NO `~` continuation marks here (UI-R7 #6): the storyboard shows
     // the WHOLE flow — blocks simply run across cut boundaries; the
@@ -4900,7 +4873,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
       }
       if (grips.isNotEmpty) {
         spans.add(
-          _gripLayer(grips),
+          _gripLayer(keep(grips)),
         );
       }
     }
@@ -4908,7 +4881,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     // like every drop place — it takes no pointer until a drag is in flight.
     final drop = onDropMediaAsset;
     if (drop != null) {
-      final cells = _cellDropLayer(context, layer, blocks, window, drop);
+      final cells = _cellDropLayer(context, pass, drop);
       if (cells != null) {
         spans.add(cells);
       }
@@ -4937,11 +4910,10 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   /// answer. Those of [window], as the row's other pieces.
   Positioned? _cellDropLayer(
     BuildContext context,
-    Layer layer,
-    List<TimelineDrawingBlock> blocks,
-    ({int startIndex, int endIndexExclusive}) window,
+    _SeRowPass pass,
     StoryboardMediaDrop drop,
   ) {
+    final (:layer, :blocks, :window, :keep) = pass;
     // As far as the window reaches, not to where the axis ends (Q8): the
     // runway a drag past the end grows lays no drop place out again.
     final end = window.endIndexExclusive;
@@ -4973,7 +4945,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
         geometry: frameGeometry,
         crossAxisExtent: height,
         axis: Axis.horizontal,
-        children: [
+        children: keep([
           for (final gap in gaps)
             TimelineFrameSpan(
               placement: TimelineFrameSpanPlacement(
@@ -4992,7 +4964,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
                 accepts: acceptsMediaAsset,
               ),
             ),
-        ],
+        ]),
       ),
     );
   }
@@ -5070,7 +5042,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
           builder: (context, selection, _) {
             if (selection == null ||
                 !selection.coversRow(LayerRowAddress(layer.id)) ||
-                timelineScale.pixelsPerFrame <= 0) {
+                frameGeometry.value.frameCellExtent <= 0) {
               return const SizedBox.shrink();
             }
             return TimelineFrameSpanLayout(
@@ -5129,6 +5101,112 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
       ),
     );
   }
+}
+
+/// What an S row's window hands its pieces through ([_SeRowWindowState]).
+typedef _KeepPieces = List<Widget> Function(List<Widget> pieces);
+
+/// One pass of an S row's window ([_SeRowWindowState]): the layer and its
+/// blocks, the frames the window reaches, and what each piece is handed
+/// through.
+typedef _SeRowPass = ({
+  Layer layer,
+  List<TimelineDrawingBlock> blocks,
+  ({int startIndex, int endIndexExclusive}) window,
+  _KeepPieces keep,
+});
+
+/// THE PIECES OF AN S ROW'S WINDOW (F-658): those of the frames [row]'s
+/// window reaches off the live axis, each handed back as it was built while
+/// it stands on the same frames ([keptWhileSame]) — so a zoom step or a
+/// bucket crossed builds only the pieces of the sounds it brings into the
+/// window, and the axis lays the rest again ([TimelineFrameSpanLayout]).
+///
+/// ↩️The window's pieces were built again whenever it crossed a bucket,
+/// and with the row at every zoom step, which keyed the row on the zoom:
+/// a conte zoom step built every piece of every S row in view.
+class _SeRowWindow extends StatefulWidget {
+  const _SeRowWindow({
+    required this.row,
+    required this.layer,
+    required this.blocks,
+  });
+
+  final _StoryboardSeRow row;
+  final Layer layer;
+  final List<TimelineDrawingBlock> blocks;
+
+  @override
+  State<_SeRowWindow> createState() => _SeRowWindowState();
+}
+
+class _SeRowWindowState extends State<_SeRowWindow> {
+  /// The pieces as last built, by their keys, with the frames each stood
+  /// on — the row's, and so gone with it ([didUpdateWidget]).
+  final Map<Key, Kept<TimelineFrameSpanPlacement>> _held = {};
+
+  /// The keys the pass being built handed out — all [_held] keeps past it.
+  final Set<Key> _handed = {};
+
+  /// What moves the window: its bucket, and the axis it is read off.
+  late Listenable _moves = _movesOf(widget.row);
+
+  static Listenable _movesOf(_StoryboardSeRow row) =>
+      Listenable.merge([row.windowBucket, row.frameGeometry]);
+
+  @override
+  void didUpdateWidget(_SeRowWindow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The row is built again only when what it shows changed, and every
+    // piece is built from that.
+    _held.clear();
+    if (!identical(oldWidget.row.windowBucket, widget.row.windowBucket) ||
+        !identical(oldWidget.row.frameGeometry, widget.row.frameGeometry)) {
+      _moves = _movesOf(widget.row);
+    }
+  }
+
+  /// [pieces], each one kept while its key stands on the same frames — a
+  /// piece without a key is built as it comes.
+  List<Widget> _keep(List<Widget> pieces) => [
+    for (final piece in pieces) _kept(piece),
+  ];
+
+  Widget _kept(Widget piece) {
+    if (piece is! TimelineFrameSpan) {
+      return piece;
+    }
+    final key = piece.key ?? piece.child.key;
+    if (key == null) {
+      return piece;
+    }
+    _handed.add(key);
+    return keptWhileSame(_held, key, piece.placement, () => piece);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _moves,
+    builder: (context, _) {
+      final row = widget.row;
+      final pass = (
+        layer: widget.layer,
+        blocks: widget.blocks,
+        window: row._window(),
+        keep: _keep,
+      );
+      _handed.clear();
+      final pieces = Stack(
+        children: [
+          ...row._contentSpans(context, pass),
+          ...row._interactionLayers(context, pass),
+          row._warningLayer(context, pass),
+        ],
+      );
+      _held.removeWhere((key, _) => !_handed.contains(key));
+      return pieces;
+    },
+  );
 }
 
 /// One lane's frame band on the shared substrate — the timeline grid's own

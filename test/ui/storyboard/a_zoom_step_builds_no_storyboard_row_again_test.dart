@@ -42,9 +42,11 @@ import '../storyboard_conte_row_probe.dart' show conteRowRect;
 /// and the conte, transition and cut rows keyed their memos on the zoom, so
 /// every step built every one of them again.
 ///
-/// ⚠️The S and camera rows build their pieces for the window of frames the
-/// view reaches, and a zoom moves those frames — they are built again for
-/// the window they reach, as a scroll across a bucket builds them.
+/// ⚠️The camera row builds its keys for the window of frames the view
+/// reaches, and a zoom moves those frames — they are built again for the
+/// window they reach, as a scroll across a bucket builds them. The S rows
+/// pick theirs by what the window reaches, and a step that brings no sound
+/// in builds none (the_s_row_builds_what_its_window_reaches_test).
 void main() {
   testWidgets('a zoom step through the listenable reaches the panel and the '
       'bar\'s readout, and builds the tab\'s bar again nowhere (UI-R6 #4, '

@@ -318,4 +318,71 @@ void main() {
     expect(_key('$warning-b2'), findsOneWidget);
     expect(_key('$warning-b3000'), findsNothing, reason: 'nor its warning');
   });
+
+  // A zoom step moves the frames the window reaches, and the row's pieces
+  // are picked by what it reaches: those of the sounds it still reaches are
+  // laid at the new zoom and built no more, and a sound it comes to reach
+  // is built (F-658).
+  Future<ValueNotifier<double>> pumpAtZoom(WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final zoom = ValueNotifier<double>(2);
+    final project = _project(far: 3000);
+    addTearDown(zoom.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ValueListenableBuilder<double>(
+            valueListenable: zoom,
+            builder: (_, pixelsPerFrame, _) => StoryboardPanel(
+              project: project,
+              activeCutId: const CutId('cut-1'),
+              pixelsPerFrame: pixelsPerFrame,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return zoom;
+  }
+
+  testWidgets('a zoom step builds no piece of a sound the window still '
+      'reaches — they are laid at the new zoom', (tester) async {
+    final zoom = await pumpAtZoom(tester);
+    const pieces = [
+      'storyboard-se-paper-se-row-1-2',
+      'storyboard-se-label-se-row-1-2',
+    ];
+    final before = [for (final piece in pieces) tester.widget(_key(piece))];
+    final paperBefore = tester.getSize(_key(pieces.first)).width;
+
+    zoom.value = 3;
+    await tester.pump();
+
+    for (final (index, piece) in pieces.indexed) {
+      expect(tester.widget(_key(piece)), same(before[index]), reason: piece);
+    }
+    expect(
+      tester.getSize(_key(pieces.first)).width,
+      paperBefore * 3 / 2,
+      reason: 'not vacuous: the sound is laid at the new zoom',
+    );
+  });
+
+  testWidgets('and a sound a zoom step brings into the window is built',
+      (tester) async {
+    final zoom = await pumpAtZoom(tester);
+    expect(
+      _key('storyboard-se-paper-se-row-1-3000'),
+      findsNothing,
+      reason: '⛔전제: the far sound lies past the window',
+    );
+
+    zoom.value = 0.25;
+    await tester.pump();
+
+    expect(_key('storyboard-se-paper-se-row-1-3000'), findsOneWidget);
+    expect(_key('storyboard-se-label-se-row-1-3000'), findsOneWidget);
+  });
 }
