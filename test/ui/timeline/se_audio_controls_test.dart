@@ -24,7 +24,6 @@ import 'package:anicel/src/ui/widgets/field_slider.dart';
 import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/number_pad_keyboard.dart';
-import '../../helpers/text_finders.dart';
 import '../../helpers/timeline_host.dart';
 
 /// ⑨b SE audio UX: the row's mute speaker and its 「오디오」 group (I-140 —
@@ -302,32 +301,27 @@ void main() {
       find.named('timeline-lane-group-toggle-sea-voice-sound-group'),
     );
 
+    // Each a bar, a range's number (I-199 ③): its per cents, and a pan's
+    // side written in its words.
     Finder value(String laneId) =>
         find.byKey(ValueKey<String>('timeline-lane-value-sea-voice-$laneId'));
-    String shown(String laneId) => tester
-        .widgetList<Text>(
-          find.descendant(of: value(laneId), matching: find.anyText()),
-        )
-        .map((text) => text.data)
-        .join();
-    expect(shown('sound:volume'), '100.00%', reason: 'as recorded, unkeyed');
-    expect(shown('sound:pan'), 'C', reason: 'in the middle');
+    FieldSlider bar(String laneId) =>
+        tester.widget<FieldSlider>(value(laneId));
+    expect(bar('sound:volume').value, 100, reason: 'as recorded, unkeyed');
+    expect(bar('sound:volume').unit, '%');
+    expect(bar('sound:pan').value, 0, reason: 'in the middle');
+    expect(bar('sound:pan').valueTextBuilder!(0, ''), 'C');
 
     await _ensureVisibleAndTap(
       tester,
-      find.byKey(
-        const ValueKey<String>(
-          'timeline-lane-value-sea-voice-sound:volume-edit',
-        ),
+      find.descendant(
+        of: value('sound:volume'),
+        matching: find.byKey(const ValueKey<String>('field-slider-type')),
       ),
     );
     await openThePadsKeyboard(tester);
     await tester.enterText(
-      find.byKey(
-        const ValueKey<String>(
-          'timeline-lane-value-field-sea-voice-sound:volume',
-        ),
-      ),
+      find.byKey(const ValueKey<String>('field-slider-type-input')),
       '50',
     );
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -336,7 +330,7 @@ void main() {
     final volume = _seLayer(repository).seSound.volume;
     expect(volume.keys.keys, [0], reason: 'keyed at the playhead (F-407)');
     expect(volume.keyAt(0)!.value, 0.5, reason: '50% of the sound');
-    expect(shown('sound:volume'), '50.00%');
+    expect(bar('sound:volume').value, 50);
   });
 
   /// 🚨THE GUARD AND THE CLAMPS EVERY CLIP EDIT SHARES.

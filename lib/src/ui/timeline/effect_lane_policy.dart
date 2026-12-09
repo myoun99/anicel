@@ -304,6 +304,7 @@ List<PropertyLaneRow> effectPropertyLanes(
           scrubValue: !numbered
               ? null
               : (label, delta) => scrubEffectLaneValue(spec, label, delta),
+          bar: numbered ? effectLaneBar(spec) : null,
           curve: valueAt == null || !numbered
               ? null
               : (
@@ -410,6 +411,33 @@ List<PropertyLaneRow> _standLanes(
 List<String> effectLaneDisplayOrder(LayerEffect effect) => [
   for (final lane in effect.lanes) effectLaneId(effect.id, lane),
 ];
+
+/// [spec]'s lane as a bar between its minimum and its maximum
+/// ([LaneValueBar]) — null for an angle, whose lane turns a dial, and for a
+/// parameter with nothing between its two ends.
+LaneValueBar? effectLaneBar(EffectParameterSpec spec) {
+  final unit = switch (spec.unit) {
+    EffectParameterUnit.number => '',
+    EffectParameterUnit.pixels => ' px',
+    EffectParameterUnit.hertz => ' Hz',
+    EffectParameterUnit.decibels => ' dB',
+    EffectParameterUnit.milliseconds => ' ms',
+    EffectParameterUnit.ratio => ':1',
+    _ => null,
+  };
+  if (unit == null || spec.maximum <= spec.minimum) {
+    return null;
+  }
+  return (
+    min: spec.minimum,
+    max: spec.maximum,
+    unit: unit,
+    origin: null,
+    read: (label) => parseEffectLaneValue(spec, label),
+    write: (value) => formatEffectLaneValue(spec, spec.clamp(value)),
+    words: null,
+  );
+}
 
 /// AE-style value formatting for an effect parameter.
 String formatEffectLaneValue(EffectParameterSpec spec, double value) {

@@ -283,6 +283,7 @@ List<PropertyLaneRow> transformPropertyLanes(
         ),
         scrubValue: (label, delta) =>
             scrubTransformLaneValue('opacity', label, delta),
+        bar: percentLaneBar(100),
       ),
   ];
 }
@@ -494,6 +495,7 @@ PropertyLaneRow _lane<T>(
   String? Function(String currentLabel, Offset dragDelta)? scrubValue,
   bool linkable = false,
   KeyValueSpace<T>? walks,
+  LaneValueBar? bar,
 }) {
   return PropertyLaneRow(
     laneId: id,
@@ -504,6 +506,7 @@ PropertyLaneRow _lane<T>(
     valueLabel: reading.label,
     scrubValue: scrubValue,
     linkable: linkable,
+    bar: bar,
     curve: switch (reading.curve) {
       (:final parts, :final at) => (
         parts: parts,

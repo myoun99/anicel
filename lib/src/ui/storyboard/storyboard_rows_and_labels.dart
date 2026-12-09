@@ -406,8 +406,11 @@ class _StoryboardRowsAndLabels {
     Object? closesOver,
   }) {
     final laneHeight = _state._rowHeights.lane;
+    // The rail's own width as its rows', so a lane's value column takes no
+    // room a wider place would give it (`_spareRoom`).
     final metrics = TimelineGridMetrics(
       layerRowHeight: laneHeight - 2,
+      layerControlsWidth: _state._naturalRailWidth,
       railColumns: layerRailColumnWidthsIn(_state.context),
     );
     final toggleGroup = _state.widget.onToggleLaneGroupKey;

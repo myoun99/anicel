@@ -16,6 +16,7 @@ import '../../models/timeline_exposure.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/timeline_run_behavior.dart';
 import '../color/color_hex.dart';
+import '../text/readout_text.dart' show columnValueOf, columnValueText;
 import 'lane_graph.dart' show TimelineGraphSeat;
 import 'timeline_row_filter.dart';
 import 'timeline_section_policy.dart';
@@ -129,7 +130,13 @@ class PropertyLaneRow {
     this.stretchWords = const [],
     this.keyLineStretches,
     this.curve,
+    this.bar,
   });
+
+  /// A number lane's value as a BAR ([LaneValueBar]) — null where its value
+  /// has no range to lie in, or reads as boxes: a position, a scale, an
+  /// angle (its dial), and every lane that is no number.
+  final LaneValueBar? bar;
 
   /// THE LINE a header graph draws this lane by (I-89 ③) — read off the
   /// same reading of its track as [valueLabel], widened to a time between
@@ -297,6 +304,41 @@ typedef PluginRunFailures = ({
   Listenable changes,
   bool Function(int frameIndex) failedAt,
 });
+
+/// A number lane whose value lies between [min] and [max], shown as a BAR
+/// (`FieldSlider`) in its value cell rather than as a number box: what
+/// number the lane's text [read]s, the text a number on the bar [write]s
+/// back (the text the lane's value editor parses), the [unit] the bar
+/// writes after it, the value its fill leaves from where that is not
+/// [min] — a balance's middle, a pan's centre ([origin]) — and the words
+/// it writes in place of the number where the lane prints words ([words],
+/// a pan's `L50`).
+///
+/// 🗣️I-199-Q1 (유저 2026-12-08): 「타임라인에도 큰 슬라이더 위젯 두는데
+/// 작은슬라이더 버전 두고, 이펙트 패널은 자리 넓으니 큰 슬라이더 두는식.
+/// 즉 내용들은 최대한 같고 겉모습 조작」 — one bar, its form chosen by the
+/// room its cell has.
+typedef LaneValueBar = ({
+  double min,
+  double max,
+  String unit,
+  double? origin,
+  double? Function(String label) read,
+  String Function(double value) write,
+  String Function(double value)? words,
+});
+
+/// A lane that prints a per cent from 0 to [top] as a bar ([LaneValueBar])
+/// — a layer's Opacity's, to 100, and an S row's Volume's, to 200.
+LaneValueBar percentLaneBar(double top) => (
+  min: 0,
+  max: top,
+  unit: '%',
+  origin: null,
+  read: columnValueOf,
+  write: (percent) => '${columnValueText(percent.clamp(0, top))}%',
+  words: null,
+);
 
 /// A word over the stretch of a lane from its key on [from] to the next, on
 /// [to] — written in its row's key colour (`timelineStretchWordSpan`).

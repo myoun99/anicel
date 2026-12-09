@@ -8,6 +8,7 @@ import 'package:anicel/src/models/track_transform_lane_carrier.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart';
 import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart';
+import 'package:anicel/src/ui/widgets/field_slider.dart' show FieldSlider;
 
 import '../../helpers/named_finders.dart';
 import '../../helpers/storyboard_host.dart';
@@ -46,6 +47,11 @@ void main() {
         ),
       )
       .data!;
+
+  /// What the bar [key] holds — a range's number is a bar (I-199 ③), and
+  /// its value is the one the lane reads through the edit in flight.
+  double barValue(WidgetTester tester, String key) =>
+      tester.widget<FieldSlider>(find.byKey(ValueKey<String>(key))).value;
 
   /// Scrubs the value cell [key] by [steps] × 10px to the right and leaves
   /// the pointer down.
@@ -115,12 +121,12 @@ void main() {
     );
     final value =
         'storyboard-lane-value-$carrier-${effectLaneId(effectId, 'blurriness')}';
-    final before = label(tester, value);
+    final before = barValue(tester, value);
 
     final gesture = await scrub(tester, value, 4);
 
     expect(session.dragPreview.value, isA<LaneEditPreview>());
-    expect(label(tester, value), isNot(before));
+    expect(barValue(tester, value), isNot(before));
     expect(
       effectParameterValueAt(
         session.activeTrack.effects,

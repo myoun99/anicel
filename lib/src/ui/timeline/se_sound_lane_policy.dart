@@ -108,6 +108,23 @@ String panLaneText(double pan) {
       : 'R${readoutText(pan * 100, decimals: 0)}';
 }
 
+/// The Pan's lane as a bar ([LaneValueBar]): signed per cents, left to
+/// right, filled out from the centre and written as [panLaneText] writes
+/// them — the speaker's mixer bar's look, which the lane wore off when the
+/// pan came here.
+final LaneValueBar panLaneBar = (
+  min: -100,
+  max: 100,
+  unit: '',
+  origin: 0,
+  read: (label) => switch (panOfLaneText(label)) {
+    final pan? => pan * 100,
+    null => null,
+  },
+  write: (percent) => panLaneText(_panShareOf(percent)),
+  words: (percent) => panLaneText(_panShareOf(percent)),
+);
+
 /// [panLaneText] read back — `L50`, `R50`, `C`, or a plain per cent with
 /// its sign (`-50`) — as the pan it holds, in whole per cents as it prints
 /// them (a lane holds the numbers it writes, F-488). Null when the text is
@@ -186,6 +203,7 @@ List<PropertyLaneRow> seSoundPropertyLanes(
             : (frame) =>
                   '${columnValueText(_percentOf(volumeAt(frame.toDouble())))}%',
         scrubValue: scrubSeSoundVolume,
+        bar: percentLaneBar(_percentOf(SeSound.maxVolume)),
         // The group is the row's audio fx: its lines take an effect's
         // parameters' colours, in order, as a Blur's do.
         curve: volumeAt == null
@@ -209,6 +227,7 @@ List<PropertyLaneRow> seSoundPropertyLanes(
             ? null
             : (frame) => panLaneText(panAt(frame.toDouble())),
         scrubValue: scrubSeSoundPan,
+        bar: panLaneBar,
         curve: panAt == null
             ? null
             : (
