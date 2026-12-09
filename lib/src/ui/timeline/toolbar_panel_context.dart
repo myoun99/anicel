@@ -13,6 +13,8 @@ import '../../models/layer_kind.dart';
 import '../../models/timeline_coverage.dart' show coveringDrawingBlockAt;
 import '../../models/timeline_row_address.dart';
 import '../../models/track_projection_row.dart' show trackIdOfProjectionRow;
+import '../../models/track_transform_lane_carrier.dart'
+    show trackIdOfTransformLaneCarrier;
 import '../../models/track_id.dart';
 import '../../models/working_panel.dart';
 import '../../services/command.dart' show WorkAhead;
@@ -1135,17 +1137,30 @@ class StoryboardToolbarPanelContext
   @override
   bool get servesActiveLayerVerbs => false;
 
-  /// The V row stood on holds its own chain ([TrackChain]). A projection row
-  /// stood on holds the timeline's own row ([_projectedCell]), so its fx
-  /// list is the timeline's there — the conte row's and each row riding it
-  /// (I-99), every cut of the track wearing the chain's shape (I-73); the
-  /// camera takes none, as there.
+  /// The V row stood on holds its own chain ([TrackChain]) — and so does a
+  /// lane of it: standing on one of a row's lanes answers with the row
+  /// ([LaneRowAddress]'s law), and a V row's lanes ride its lane carrier.
+  /// A projection row stood on holds the timeline's own row
+  /// ([_projectedCell]), so its fx list is the timeline's there — the conte
+  /// row's and each row riding it (I-99), every cut of the track wearing
+  /// the chain's shape (I-73); the camera takes none, as there.
+  ///
+  /// ↩️A V row's lane stood on held no chain (I-199 ②): its Fx added to
+  /// nothing.
   @override
-  EffectChainHolder? get effectChainHolder =>
-      switch (session.storyboardStandingRow) {
-        TrackRowAddress(:final trackId) => TrackChain(trackId),
-        _ => _projectedCell?.effectChainHolder,
-      };
+  EffectChainHolder? get effectChainHolder {
+    final row = session.storyboardStandingRow;
+    final trackId = switch (row) {
+      TrackRowAddress(:final trackId) => trackId,
+      _ => switch (row.owningLayerId) {
+        final layerId? => trackIdOfTransformLaneCarrier(layerId),
+        null => null,
+      },
+    };
+    return trackId == null
+        ? _projectedCell?.effectChainHolder
+        : TrackChain(trackId);
+  }
 
   /// 🗣️F-186 (유저 2026-09-26): 「타임라인 버튼은 기본적으로 선택안한상태에선
   /// 컷블록을 대상으로 하고, 콘티블록 선택하면 지금 편집버튼같은거

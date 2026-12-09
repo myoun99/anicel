@@ -17,6 +17,7 @@ import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/track_transform_lane_carrier.dart';
 import 'package:anicel/src/models/working_panel.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart'
@@ -230,6 +231,44 @@ void main() {
       addOf(session, storyboard, EffectKind.blur).onSelected!();
       expect(trackChainOf(session), [EffectKind.blur]);
       expect(everyLayersEffects(session), layersBefore);
+    });
+
+    test('and on a lane of it — standing on one of a row\'s lanes answers '
+        'with the row (I-199 ②)', () {
+      final session = standingAt(const TrackRowAddress(trackId), 3);
+      addOf(
+        session,
+        StoryboardToolbarPanelContext(session),
+        EffectKind.blur,
+      ).onSelected!();
+      final blur = session.repository
+          .requireProject()
+          .tracks
+          .single
+          .effects
+          .single;
+      session.standOnRow(
+        LaneRowAddress(
+          trackTransformLaneCarrierId(trackId),
+          effectGroupLaneId(blur.id),
+        ),
+        panel: WorkingPanel.storyboard,
+        globalFrameIndex: 3,
+      );
+      expect(
+        session.storyboardStandingRow,
+        isA<LaneRowAddress>(),
+        reason: '⛔전제: standing on the lane, not the row',
+      );
+
+      final storyboard = StoryboardToolbarPanelContext(session);
+      final add = addOf(session, storyboard, EffectKind.hueSaturation);
+      expect(add.enabled, isTrue);
+      add.onSelected!();
+      expect(trackChainOf(session), [
+        EffectKind.blur,
+        EffectKind.hueSaturation,
+      ]);
     });
 
     test('effects in hand paste onto it as an add of them', () {
