@@ -464,8 +464,8 @@ final class ClipImportDoor {
 
   /// Every picture of [work] [decoded], [atOnce] at a time, and handed to
   /// [landed] as it is — the walk every door that fans out takes
-  /// ([eachAsItLands]); a picture that comes back after a stop gives its
-  /// blocks back.
+  /// ([EachAsItLands]), [stopped] asked as each lands; a picture that comes
+  /// back after a stop gives its blocks back.
   @visibleForTesting
   static Future<void> decodeEach<W>(
     List<W> work, {
@@ -473,12 +473,13 @@ final class ClipImportDoor {
     required Future<Object?> Function(W item) decoded,
     required Future<void> Function(W item, Object? decoded) landed,
     required bool Function() stopped,
-  }) => eachAsItLands(
+  }) => Turns(atOnce).eachAsItLands(
     work,
-    turns: Turns(atOnce),
     decoded: decoded,
-    landed: landed,
-    stopped: stopped,
+    landed: (item, picture) async {
+      await landed(item, picture);
+      return stopped();
+    },
     giveBack: _giveBack,
   );
 

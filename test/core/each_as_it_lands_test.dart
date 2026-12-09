@@ -16,9 +16,8 @@ void main() {
     var most = 0;
     final landed = <int>[];
 
-    final walk = eachAsItLands<int, int>(
+    final walk = Turns(2).eachAsItLands<int, int>(
       [0, 1, 2, 3],
-      turns: Turns(2),
       decoded: (item) async {
         making += 1;
         most = making > most ? making : most;
@@ -26,8 +25,10 @@ void main() {
         making -= 1;
         return made;
       },
-      landed: (item, _) async => landed.add(item),
-      stopped: () => false,
+      landed: (item, _) async {
+        landed.add(item);
+        return false;
+      },
     );
     await pumpEventQueue();
     expect(making, 2, reason: 'two turns, two made at once');
@@ -46,16 +47,15 @@ void main() {
     expect(most, 2, reason: 'never more than its turns');
   });
 
-  test('a stop is honoured after the item in hand: nothing more is made, and '
-      'what comes back after it is given back unlaid', () async {
+  test('a stop a landing answers is honoured after the item in hand: nothing '
+      'more is made, and what comes back after it is given back unlaid', () async {
     final making = Completer<int>();
     var made = 0;
     final landed = <int>[];
     final givenBack = <int>[];
 
-    final stopped = await eachAsItLands<int, int>(
+    final stopped = await Turns(2).eachAsItLands<int, int>(
       [0, 1, 2, 3],
-      turns: Turns(2),
       decoded: (item) async {
         made += 1;
         return item == 1 ? making.future : item;
@@ -64,8 +64,8 @@ void main() {
         landed.add(item);
         // Made once the stop is in: after the item in hand is through.
         unawaited(Future(() => making.complete(1)));
+        return true;
       },
-      stopped: () => true,
       giveBack: givenBack.add,
     );
 

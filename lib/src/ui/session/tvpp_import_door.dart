@@ -579,14 +579,13 @@ class _Decoding {
   final _afterTheOneBefore = <TvppSlot, ({int index, CelLay lay})>{};
 
   /// Each of [cels] — cel `index`, `slot`'s picture — read on its own and
-  /// landed as its worker answers ([eachAsItLands]), or kept to read after
+  /// landed as its worker answers ([EachAsItLands]), or kept to read after
   /// the picture before ([inOrder]).
   Future<void> alone(
     List<({int index, TvppSlot slot, CelLay lay})> cels,
   ) async {
-    _halted = await eachAsItLands(
+    _halted = await turns.eachAsItLands(
       cels,
-      turns: turns,
       decoded: (cel) async => TvppImportDoor._decodeOnWorker(
         await windowOf(cel.slot),
         slot: cel.slot,
@@ -596,11 +595,11 @@ class _Decoding {
       landed: (cel, decoded) async {
         if (decoded is TvppNeedsThePictureBefore) {
           _afterTheOneBefore[cel.slot] = (index: cel.index, lay: cel.lay);
-          return;
+        } else {
+          await landed(cel.index, cel.lay, decoded);
         }
-        await landed(cel.index, cel.lay, decoded);
+        return stopped();
       },
-      stopped: stopped,
       giveBack: _giveBack,
     );
   }

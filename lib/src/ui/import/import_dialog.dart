@@ -289,9 +289,22 @@ class _FileReport {
   /// the cloud comes down inside this read (F-608-Q2) — or read by its
   /// decoder: a sound's or a movie's by its conform's
   /// ([AudioConformStore.ensurePeaksFor], decoder-reads-skip-the-percent-Q2),
-  /// a PDF by PDFium as it opens ([PdfOpeningReads]).
-  void reading(double fraction) =>
-      _in(_Stretch.read, AppText.strings.imStepReading, fraction);
+  /// a PDF by PDFium as it opens ([PdfOpeningReads]). What reads after
+  /// [readAgain] fills what is left of the stretch.
+  void reading(double fraction) => _in(
+    _Stretch.read,
+    AppText.strings.imStepReading,
+    runShare(fraction, from: _readFrom, to: 1),
+  );
+
+  /// Where in the reading stretch a read begins — past what an earlier
+  /// read of the same file took ([readAgain]).
+  double _readFrom = 0;
+
+  /// The file is read again, from [from] of the reading stretch on: a
+  /// run's pictures are waited for, then read for its fold, or by a
+  /// picture's door where one stands alone ([_ImportDialogState._placeRun]).
+  void readAgain(double from) => _readFrom = from;
 
   /// [fraction] of the file's bytes held ([MediaPool.holdCarriedBytes]).
   void carrying(double fraction) =>
@@ -2220,7 +2233,6 @@ class _ImportDialogState extends State<ImportDialog> {
     String picture,
     _FileReport fileReport, {
     String? sourcePath,
-    void Function(double fraction)? onReading,
   }) => into.session.importDoors.importImageFile(
     path: picture,
     destination: into.settings.into,
@@ -2234,7 +2246,7 @@ class _ImportDialogState extends State<ImportDialog> {
     spot: into.spot,
     sourcePath: sourcePath,
     onCarrying: fileReport.carrying,
-    onReading: onReading ?? fileReport.reading,
+    onReading: fileReport.reading,
   );
 
   /// [path]'s numbered run as its span keeps it ([_runKeptOf]): two
@@ -2272,21 +2284,17 @@ class _ImportDialogState extends State<ImportDialog> {
         files.add((path: file, label: picture.number));
       }
     }
-    void readAgain(double fraction) => fileReport.reading((1 + fraction) / 2);
+    fileReport.readAgain(1 / 2);
     if (files.length == 1) {
-      return _placePicture(
-        into,
-        files.single.path,
-        fileReport,
-        onReading: readAgain,
-      );
+      return _placePicture(into, files.single.path, fileReport);
     }
     return into.session.importDoors.importPictureRun(
       files: files,
       name: _runOf(path)!.name,
       settings: into.settings,
       spot: into.spot,
-      onReadProgress: (done, total) => readAgain(doneShare(done, total)),
+      onReadProgress: (done, total) =>
+          fileReport.reading(doneShare(done, total)),
       onRenderProgress: fileReport.rendered,
       onCelFailed: fileReport.failed.add,
     );

@@ -100,7 +100,7 @@ typedef _MoviePlacement = ({
 typedef _BakePicture = ({CelPicture picture, bool owned, CanvasSize size});
 
 /// Why a bake's picture was not made — said where it lands
-/// ([ProjectImportDoors._bakeOne]).
+/// ([ProjectImportDoors._madeOrThrown]).
 final class _Unmade {
   const _Unmade(this.error, this.stack);
 
@@ -543,25 +543,23 @@ class ProjectImportDoors {
     final fingerprints = List<Object?>.filled(sources.length, null);
     CanvasSize? firstSize;
     var read = 0;
-    var unread = false;
-    await eachAsItLands<int, ({CanvasSize size, Object fingerprint})?>(
-      [for (var index = 0; index < sources.length; index += 1) index],
-      turns: Turns(picturesAtOnce),
-      decoded: (index) => _foldOf(sources[index]),
-      landed: (index, fold) async {
-        if (fold == null) {
-          unread = true;
-          return;
-        }
-        if (index == 0) {
-          firstSize = fold.size;
-        }
-        fingerprints[index] = fold.fingerprint;
-        read += 1;
-        onRead?.call(read, sources.length);
-      },
-      stopped: () => unread,
-    );
+    final unread = await Turns(picturesAtOnce)
+        .eachAsItLands<int, ({CanvasSize size, Object fingerprint})?>(
+          [for (var index = 0; index < sources.length; index += 1) index],
+          decoded: (index) => _foldOf(sources[index]),
+          landed: (index, fold) async {
+            if (fold == null) {
+              return true;
+            }
+            if (index == 0) {
+              firstSize = fold.size;
+            }
+            fingerprints[index] = fold.fingerprint;
+            read += 1;
+            onRead?.call(read, sources.length);
+            return false;
+          },
+        );
     return unread ? null : (fingerprints: fingerprints, firstSize: firstSize!);
   }
 
@@ -1970,24 +1968,37 @@ class ProjectImportDoors {
     if (cut != null) {
       var done = 0;
       ({Object error, StackTrace stack})? thrown;
-      await eachAsItLands<PlannedCelBake, Object>(
+      await Turns(atOnce).eachAsItLands<PlannedCelBake, Object>(
         bakes,
-        turns: Turns(atOnce),
         decoded: (bake) => _bakePictureOrWhy(pictureOf(bake, cut.canvasSize)),
         landed: (bake, made) async {
           try {
-            await _bakeOne(cut, bake, made, rowId: rowId, standing: standing);
+            final picture = _madeOrThrown(made);
+            final surface = await _celLaid(
+              picture,
+              standing(bake, picture.size, cut.canvasSize),
+              cut.canvasSize,
+            );
+            landImportedCel(
+              _renderCaches.brushFrameStore,
+              _project.brushFrameKeyForCut(
+                cut,
+                rowId ?? bake.layerId,
+                bake.frameId,
+              ),
+              surface,
+            );
           } on Object catch (error, stack) {
             if (onFailed == null) {
               thrown ??= (error: error, stack: stack);
-              return;
+              return true;
             }
             onFailed(bake);
           }
           done += 1;
           onProgress?.call(done, bakes.length);
+          return false;
         },
-        stopped: () => thrown != null,
         giveBack: _letGoOfUnlaid,
       );
       if (thrown case (:final error, :final stack)) {
@@ -2025,29 +2036,12 @@ class ProjectImportDoors {
     }
   }
 
-  /// [bake]'s picture, [made], laid on its cel of [cut] and landed — or
-  /// what kept it from being made, thrown.
-  Future<void> _bakeOne(
-    Cut cut,
-    PlannedCelBake bake,
-    Object made, {
-    required LayerId? rowId,
-    required _Standing standing,
-  }) async {
+  /// The picture a bake [made] — or what kept it from being made, thrown.
+  static _BakePicture _madeOrThrown(Object made) {
     if (made is _Unmade) {
       Error.throwWithStackTrace(made.error, made.stack);
     }
-    final picture = made as _BakePicture;
-    final surface = await _celLaid(
-      picture,
-      standing(bake, picture.size, cut.canvasSize),
-      cut.canvasSize,
-    );
-    landImportedCel(
-      _renderCaches.brushFrameStore,
-      _project.brushFrameKeyForCut(cut, rowId ?? bake.layerId, bake.frameId),
-      surface,
-    );
+    return made as _BakePicture;
   }
 
   /// A picture made after a bake stopped, let go of unlaid.
