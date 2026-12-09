@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -282,7 +283,7 @@ void main() {
         underWayAtEachPress.add(underWay(pressed));
         for (final next in [landed, landed + 1]) {
           if (next < frames.length) {
-            Future.microtask(() => land(frames[next], next + 1));
+            scheduleMicrotask(() => land(frames[next], next + 1));
           }
         }
         landed = (landed + 2).clamp(0, frames.length);
