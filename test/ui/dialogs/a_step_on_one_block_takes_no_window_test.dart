@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anicel/src/services/wait_window.dart' show StepUnderWay;
+import 'package:anicel/src/services/wait_window.dart'
+    show StepUnderWay, WaitWindow;
 import 'package:anicel/src/ui/dialogs/app_progress_dialog.dart';
 import 'package:anicel/src/ui/dialogs/behind_the_wait_window.dart';
 
@@ -147,6 +148,38 @@ void main() {
     expect(order.last, 'behind');
   });
 
+  testWidgets('an undo pressed as one works is of what was pressed before '
+      'it — a step taken with no window, its undo too', (tester) async {
+    final context = await pump(tester);
+    final order = <String>[];
+    unawaited(
+      underWay(context, Completer<void>(), step: () => order.add('first')),
+    );
+    await stepBehindTheWaitWindow(
+      context,
+      (window: _NoWindow(), ahead: null),
+      () => order.add('undo'),
+    );
+    expect(order, ['first', 'undo']);
+  });
+
+  testWidgets('a second step taken as one works lands after it, the one '
+      'under way at a time', (tester) async {
+    await pump(tester);
+    final order = <String>[];
+    final never = Completer<void>();
+    unawaited(
+      StepUnderWay.instance.take(() => order.add('a'), (_) => never.future),
+    );
+    unawaited(
+      StepUnderWay.instance.take(() => order.add('b'), (_) => never.future),
+    );
+    expect(order, ['a']);
+    expect(StepUnderWay.instance.isUnderWay, isTrue);
+    StepUnderWay.instance.settle();
+    expect(order, ['a', 'b']);
+  });
+
   testWidgets('one whose work ahead fails takes no step, and says so', (
     tester,
   ) async {
@@ -193,3 +226,6 @@ void main() {
     await taken;
   });
 }
+
+/// A window the app did not draw: nothing to stand behind.
+final class _NoWindow implements WaitWindow {}
