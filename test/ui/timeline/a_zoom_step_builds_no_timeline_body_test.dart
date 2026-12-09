@@ -26,10 +26,8 @@ import '../../helpers/timeline_zoom.dart';
 /// panel and the grid again — the rail's rows, the rows' model, every
 /// layer's lanes — 7.6% of the UI thread's CPU across a step.
 void main() {
-  testWidgets('a zoom step builds neither the panel nor the grid, and the '
-      'ruler, the sheet, the scrollbar and every row stand at the new zoom', (
-    tester,
-  ) async {
+  /// The app on the timeline, a layer added to its one.
+  Future<EditorSessionManager> openTheTimeline(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(1600, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -44,6 +42,24 @@ void main() {
         .session;
     session.layerStack.addLayer();
     await tester.pumpAndSettle();
+    return session;
+  }
+
+  /// …and turned to the X-sheet.
+  Future<EditorSessionManager> openTheSheet(WidgetTester tester) async {
+    final session = await openTheTimeline(tester);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('timeline-orientation-toggle-button')),
+    );
+    await tester.pumpAndSettle();
+    return session;
+  }
+
+  testWidgets('a zoom step builds neither the panel nor the grid, and the '
+      'ruler, the sheet, the scrollbar and every row stand at the new zoom', (
+    tester,
+  ) async {
+    await openTheTimeline(tester);
 
     final rail = find.byKey(
       const ValueKey<String>('timeline-layer-controls-rail'),
@@ -106,29 +122,6 @@ void main() {
     expect(tester.widget(rail), same(railBefore), reason: 'nor its rail');
     expect(tester.widget(body), same(bodyBefore), reason: 'nor its body');
   });
-
-  /// The app on the X-sheet, a layer added to its one.
-  Future<EditorSessionManager> openTheSheet(WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildAppTheme(),
-        home: HomePage(initialProject: createDefaultProject()),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final session = tester
-        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
-        .session;
-    session.layerStack.addLayer();
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey<String>('timeline-orientation-toggle-button')),
-    );
-    await tester.pumpAndSettle();
-    return session;
-  }
 
   testWidgets('on the X-sheet too: a step builds neither the panel nor the '
       'sheet, and its sheet, its scrollbar and every column stand at the '
@@ -210,5 +203,53 @@ void main() {
       closeTo(middle, 1),
       reason: 'the playhead row stands where it stood',
     );
+  });
+
+  testWidgets('on the X-sheet, a step out as far as the zoom goes still '
+      'papers the view to its bottom edge (UI-R12 #16)', (tester) async {
+    await openTheSheet(tester);
+    final view = scrollableOf(
+      tester,
+      find.byKey(const ValueKey<String>('xsheet-frame-vertical-viewport')),
+    ).controller!.position;
+    double frames() => tester
+        .widget<TimelineVerticalScrollbarRail>(
+          find.byKey(const ValueKey<String>('xsheet-vertical-scrollbar')),
+        )
+        .contentHeight;
+    final cellBefore = timelineZoomShown(tester);
+
+    await zoomTimelineTo(tester, 0);
+
+    expect(
+      timelineZoomShown(tester),
+      lessThan(cellBefore),
+      reason: '⛔전제: it zoomed out',
+    );
+    expect(frames(), greaterThanOrEqualTo(view.viewportDimension));
+  });
+
+  testWidgets('on the timeline, a step out as far as the zoom goes still '
+      'papers the view to its far edge (UI-R12 #16)', (tester) async {
+    await openTheTimeline(tester);
+    final view = scrollableOf(
+      tester,
+      find.byKey(const ValueKey<String>('timeline-frame-scroll-viewport')),
+    ).controller!.position;
+    double frames() => tester
+        .widget<TimelineHorizontalScrollbarRail>(
+          find.byKey(const ValueKey<String>('timeline-horizontal-scrollbar')),
+        )
+        .contentWidth;
+    final cellBefore = timelineZoomShown(tester);
+
+    await zoomTimelineTo(tester, 0);
+
+    expect(
+      timelineZoomShown(tester),
+      lessThan(cellBefore),
+      reason: '⛔전제: it zoomed out',
+    );
+    expect(frames(), greaterThanOrEqualTo(view.viewportDimension));
   });
 }
