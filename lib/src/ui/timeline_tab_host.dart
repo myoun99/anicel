@@ -346,7 +346,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
 
   // ↩️The callbacks' body is [sessionLaneEditCallbacks] (F-101): the
   // storyboard's S rows take the same one, on their own axis — and the
-  // lane labels' every verb is the rail's [TabRailWiring.cutLaneLabels],
+  // lane labels' every verb is the rail's [TabRailWiring.laneLabels],
   // which the effects panel takes too (I-199).
 
   // ⛔The two LAYER dialogs left this host (2026-08-10): the layer pill is
@@ -569,8 +569,10 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
           // transport beside it, likewise.
           final timelineToolbar = _buildTimelineToolbar();
           final timelineTransport = _buildTimelineTransport();
-          final labels = widget.rail.cutLaneLabels(
+          final labels = widget.rail.laneLabels(
             context,
+            frameIsGlobal: false,
+            standIn: WorkingPanel.timeline,
             lanesOf: _lanesForLayer,
             transformOptions: widget.transformOptions,
           );

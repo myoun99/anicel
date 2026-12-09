@@ -6,8 +6,10 @@ import '../../models/attached_placement.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/timeline_row_address.dart' show LaneRowAddress;
+import '../../models/working_panel.dart';
 import '../brush/transform_tool_options.dart';
 import '../editor_session_manager.dart';
+import '../storyboard_playhead_mapping.dart' show seekStoryboardGlobalFrame;
 import '../timeline/lane_graph.dart' show LaneGraphVerbs, LaneGraphsView;
 import '../timeline/property_lane_model.dart'
     show PropertyLaneRow, laneGroupKey;
@@ -60,12 +62,19 @@ class TabRailWiring {
   final Set<String> expandedLaneGroupKeys;
   void toggleLaneGroup(String groupKey) => _presses.toggleLaneGroup(groupKey);
 
-  /// What a CUT's lane labels hear ([timelineLaneLabel]) — the timeline's
-  /// rail and sheet, and the effects panel's (I-199), which shows the same
-  /// rows: [lanesOf] the lanes a layer opens, [transformOptions] the
-  /// transform tool's (a Scale lane's link, [sessionLaneEditCallbacks]).
-  TimelineLaneLabelHooks cutLaneLabels(
+  /// What lane labels hear ([timelineLaneLabel]) — the timeline's rail and
+  /// sheet, and the effects panel's (I-199), which shows the same rows:
+  /// [lanesOf] the lanes a layer opens, [transformOptions] the transform
+  /// tool's (a Scale lane's link, [sessionLaneEditCallbacks]).
+  ///
+  /// Two questions, two answers: [frameIsGlobal] is the axis the labels'
+  /// frames are on — a cut's own, or the track's (a V row's chain, whose
+  /// keys are global, R4b) — and [standIn] the panel a lane pressed is
+  /// stood on in.
+  TimelineLaneLabelHooks laneLabels(
     BuildContext context, {
+    required bool frameIsGlobal,
+    required WorkingPanel standIn,
     required List<PropertyLaneRow> Function(Layer layer) lanesOf,
     required ValueNotifier<TransformToolOptions>? transformOptions,
   }) {
@@ -74,11 +83,15 @@ class TabRailWiring {
     return (
       lanesOf: lanesOf,
       dragPreview: session.dragPreview,
-      frameCursor: session.playheadCursors.cutFrame,
-      onSelectFrame: sessionCutFramePress(session),
+      frameCursor: frameIsGlobal
+          ? session.playheadCursors.trackFrame
+          : session.playheadCursors.cutFrame,
+      onSelectFrame: frameIsGlobal
+          ? (frame) => seekStoryboardGlobalFrame(session, frame)
+          : sessionCutFramePress(session),
       laneEdit: sessionLaneEditCallbacks(
         session,
-        frameIsGlobal: false,
+        frameIsGlobal: frameIsGlobal,
         transformOptions: transformOptions,
       ),
       // A group header's twirl (AE collapse) — Transform or one of the
@@ -89,9 +102,11 @@ class TabRailWiring {
       onSetLaneGroupBasis: groups.setBasis,
       onRasterizeLaneGroup: groups.rasterize,
       onResetLaneGroup: groups.reset,
-      // This panel is a CUT's window: the lane range it shows is the part
-      // of a span that falls inside it, on the window's own numbers.
-      laneSpan: session.cutLocalLaneRangeSelection,
+      // A CUT's window shows the part of a span that falls inside it, on
+      // the window's own numbers; the track's axis, the span unshifted.
+      laneSpan: frameIsGlobal
+          ? session.laneRangeSelection
+          : session.cutLocalLaneRangeSelection,
       // R10 #19's rail half: the row you are standing on is DRAWN, and a
       // lane's label is a place you can stand.
       // Pressing a lane's name stands on it, exactly as the layer row's
@@ -99,8 +114,10 @@ class TabRailWiring {
       // frame stays where it was.
       currentRowHooks: TimelineCurrentRowHooks(
         currentRow: session.standing.currentRowListenable,
-        onStandOnLane: (layerId, laneId) =>
-            session.standOnRow(LaneRowAddress(layerId, laneId)),
+        onStandOnLane: (layerId, laneId) => session.standOnRow(
+          LaneRowAddress(layerId, laneId),
+          panel: standIn,
+        ),
         onSettledPress: session.clearTimelineSelections,
       ),
       laneGraphs: laneGraphs,

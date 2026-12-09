@@ -822,7 +822,15 @@ class _WorkspaceTabs {
           locked: locked,
           minContentWidth: EffectsPanel.minContentWidthIn(_state.context),
           builder: (context) => _panelHost(
-            listenable: session.railView.drawn,
+            // What it shows is the chain the panel worked in holds: which
+            // panel, the row stood on there and the cut's active row move
+            // it without a session notify.
+            listenable: Listenable.merge([
+              session.railView.drawn,
+              session.workingPanelListenable,
+              session.standing.currentRowListenable,
+              session.standing.activeLayerListenable,
+            ]),
             printed: () => TimelineTabHost.printedBy(session),
             host: (context) => EffectsPanel(
               session: session,
