@@ -1351,8 +1351,16 @@ final _bodies = cloneBodies('lib');
 /// checker (`StackChecker`) made it three, and the two tiles are one
 /// (`checkerTile`, raster_picture.dart). The shaders over them stay two
 /// (⛔SECOND at each).
+///
+/// 209 → 208 (2026-12-09, block-markers-5: the conte panel's rows wear
+/// their block markers — 210 → 209 on its own base, rebased over the entry
+/// above). 🔬`near_clones.dart --top 1000` on the lane over master
+/// (`2ed14f2a9`): one gone, none added — 211 → 212's pair
+/// (`Instructions.removeInstructionEventAt | LayerMarks.setMarkerAt`): a
+/// panel's marker write left `LayerMarks` for `PanelBlockMarkers`, which
+/// asks the panel where its press stands before it writes.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 209;
+  const ceiling = 208;
 
   test(
     'near-miss copies across bodies do not grow past their count',

@@ -23,6 +23,7 @@ import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
+import 'package:anicel/src/ui/timeline/row_picture.dart' show RowPictures;
 import 'package:anicel/src/ui/timeline/timeline_block_markers.dart'
     show BlockMarkerRibbonPainter;
 
@@ -166,11 +167,15 @@ void main() {
       if (block.mirrorMarkers.isNotEmpty) start: block.mirrorMarkers,
   };
 
-  Future<EditorSessionManager> pump(WidgetTester tester) async {
+  Future<EditorSessionManager> pump(
+    WidgetTester tester, {
+    RowPictures? pictures,
+  }) async {
     final session = await pumpStoryboardHost(
       tester,
       _project(),
       surface: const Size(1900, 800),
+      pictures: pictures,
     );
     expect(session.activeCutId, const CutId('one'), reason: '⛔premise');
     return session;
@@ -262,7 +267,17 @@ void main() {
 
   testWidgets('🗣️I-186 (유저 2026-12-08): 「썸네일모드시 … 마커 크기는 유지」 — '
       'a big conte row\'s markers keep their size', (tester) async {
-    final session = await pump(tester);
+    // A big row is one handed its blocks' pictures (`pictures`): these show
+    // none.
+    final session = await pump(
+      tester,
+      pictures: (
+        standsAt: (_) => 0,
+        at: (_, _, {required shownHeight}) => null,
+        noticesFor: (_) => const _Silent(),
+        cursor: const _Silent(),
+      ),
+    );
     final row = tester.getSize(ribbon(_conte)).height;
     final marker = tester.getSize(paint(_conte)).height;
     session.railView.bigRowIds.value = {const LayerId('one-conte')};
@@ -327,4 +342,14 @@ void main() {
     expect(mirrored(session), isEmpty);
     expect(ribbon(_riding), findsNothing);
   });
+}
+
+class _Silent implements Listenable {
+  const _Silent();
+
+  @override
+  void addListener(VoidCallback listener) {}
+
+  @override
+  void removeListener(VoidCallback listener) {}
 }
