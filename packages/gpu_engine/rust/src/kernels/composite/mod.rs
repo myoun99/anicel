@@ -2180,7 +2180,9 @@ impl Composite {
         let levels = batches.iter().fold(1, |most, batch| most.max(batch.levels()));
         let masked = laid.iter().any(|each| masked_map(&each.step).is_some());
         let windowed = self.windowed.load(Ordering::Relaxed);
-        let wanted = Compiled { surface, modes: written.modes, levels, masked, windowed, variant: plan.variant };
+        let normal = laid.iter().all(|each| laid_in_normal(&each.step));
+        let wanted =
+            Compiled { surface, modes: written.modes, levels, masked, windowed, normal, variant: plan.variant };
         let pipeline = &self.pass(engine, wanted);
         // The stack is kept between passes only; one pass keeps none.
         let kept = batches[..batches.len() - 1]
@@ -2362,8 +2364,9 @@ fn places_of(target: &Target, runs: &[(Range<usize>, Vec<u16>)]) -> Vec<u32> {
 /// stack levels its plan's passes reach, whether it lays a step under the
 /// plan's mask (composite.wgsl's `composite_with_mask`), whether its
 /// tents read through a workgroup's window (`composite_with_window`,
-/// [`Composite::window`]), and the variant it is made under
-/// (`composite_variant`, [`Plan::variant`]).
+/// [`Composite::window`]), whether every step it lays lays in normal
+/// (`composite_normal_only`, [`laid_in_normal`]), and the variant it is
+/// made under (`composite_variant`, [`Plan::variant`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Compiled {
     surface: Option<&'static str>,
@@ -2371,16 +2374,25 @@ struct Compiled {
     levels: usize,
     masked: bool,
     windowed: bool,
+    normal: bool,
     /// Its plan's composite variant ([`Plan::variant`]).
     variant: u32,
 }
 
 impl Compiled {
     /// The pass for `surface`'s output that takes any plan: every mode,
-    /// every level, masked steps, no window — what stands in for a plan's
-    /// own while it compiles, the window's too.
+    /// every level, masked steps, every blend, no window — what stands in
+    /// for a plan's own while it compiles, the window's too.
     fn full(surface: Option<&'static str>) -> Self {
-        Self { surface, modes: ResampleModes::ALL, levels: DEPTH, masked: true, windowed: false, variant: 0 }
+        Self {
+            surface,
+            modes: ResampleModes::ALL,
+            levels: DEPTH,
+            masked: true,
+            windowed: false,
+            normal: false,
+            variant: 0,
+        }
     }
 }
 
@@ -2422,13 +2434,28 @@ fn compile(
     let [blend, pick, nearest] = compiled.modes.constants();
     let masked = ("composite_with_mask", f64::from(u8::from(compiled.masked)));
     let windowed = ("composite_with_window", f64::from(u8::from(compiled.windowed)));
+    let normal = ("composite_normal_only", f64::from(u8::from(compiled.normal)));
     let variant = ("composite_variant", f64::from(compiled.variant));
     // The float division is the blend's switch, which the composite's
     // variant 6 throws (composite.wgsl's VARIANT_FLOAT_DIVISION).
     let by_float = ("blend_divides_by_float", f64::from(u8::from(compiled.variant == FLOAT_DIVISION)));
     // Its window is written before it is read (composite.wgsl's
     // stage_row).
-    pipeline_unzeroed(engine, &sources, "composite", &[blend, pick, nearest, masked, windowed, variant, by_float])
+    pipeline_unzeroed(engine, &sources, "composite", &[blend, pick, nearest, masked, windowed, normal, variant, by_float])
+}
+
+/// Whether `step` lays in no mode but normal (composite.wgsl's
+/// `composite_normal_only`): a row, a close and a close in place laid in
+/// normal, and every step that lays in no mode of its own — the eraser's
+/// and plus are modes as any other.
+fn laid_in_normal(step: &Step) -> bool {
+    match *step {
+        Step::Row { mode, .. }
+        | Step::Close { mode, .. }
+        | Step::CloseRow { mode, .. }
+        | Step::CloseInPlace { mode, .. } => mode == NORMAL,
+        _ => true,
+    }
 }
 
 /// composite.wgsl's VARIANT_FLOAT_DIVISION: the variant that takes the

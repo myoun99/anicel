@@ -2221,6 +2221,8 @@ fn a_pass_is_compiled_once_for_its_output_and_modes() {
         levels: 1,
         masked: false,
         windowed: false,
+        // A screen's one row, laid in normal.
+        normal: true,
         variant: 0,
     };
     let composite = &apart().composite;
@@ -2239,7 +2241,15 @@ fn a_pass_is_compiled_once_for_its_output_and_modes() {
 fn a_pass_asked_for_while_what_is_compiled_apart_is_held_comes_once_it_is_let_go() {
     let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("compile the composite");
-    let own = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false, windowed: false, variant: 0 };
+    let own = Compiled {
+        surface: None,
+        modes: ResampleModes::default(),
+        levels: 1,
+        masked: false,
+        windowed: false,
+        normal: false,
+        variant: 0,
+    };
     let made = || composite.passes.made(own);
     engine.apart.hold();
     let any = composite.pass(&engine, own);
@@ -2265,7 +2275,15 @@ fn a_pass_asked_for_while_what_is_compiled_apart_is_held_comes_once_it_is_let_go
 fn a_pass_that_stands_in_for_its_own_is_counted_and_its_own_compile_too() {
     let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("compile the composite");
-    let own = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false, windowed: false, variant: 0 };
+    let own = Compiled {
+        surface: None,
+        modes: ResampleModes::default(),
+        levels: 1,
+        masked: false,
+        windowed: false,
+        normal: false,
+        variant: 0,
+    };
     let compiles = || {
         let mut into = [0u64; 6];
         // SAFETY: `engine` is live and `into` holds six words.
@@ -2337,13 +2355,55 @@ fn a_pass_compiled_for_a_plan_composites_as_the_full_one() {
     assert!(under_the_mask() == by_the_full);
     // The rows scene's maps are all copies and it opens no group and lays
     // nothing under a mask: a pass compiled for no mode, holding one level,
-    // with no mask. The masked turn is one level, Blend's, with the mask.
-    let copies = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false, windowed: false, variant: 0 };
+    // with no mask, every blend (a multiply and a screen row). The masked
+    // turn is one level, Blend's, with the mask, laid in normal alone.
+    let copies = Compiled {
+        surface: None,
+        modes: ResampleModes::default(),
+        levels: 1,
+        masked: false,
+        windowed: false,
+        normal: false,
+        variant: 0,
+    };
     let turned = ResampleModes::default().with(&pose("turn").words());
-    let masked_turn = Compiled { modes: turned, masked: true, ..copies };
+    let masked_turn = Compiled { modes: turned, masked: true, normal: true, ..copies };
     let passes = &apart().composite.passes;
     assert!(passes.made(copies).is_some());
     assert!(passes.made(masked_turn).is_some());
+}
+
+// A plan whose every step lays in normal takes a pass compiled for normal
+// alone — the same bytes as the pass of every mode —, and one with a step in
+// another mode the pass of every mode (card a-transform-drag-over-folder-
+// rows-draws-a-frame-in-a-third-of-a-second, 2026-12-09: 🔬the Surface's GPU
+// took 42–44% less over the same rows with the modes left out). On a
+// composite asked for nothing yet, the first plan is the full pass's.
+#[test]
+fn a_plan_laid_in_normal_alone_takes_a_pass_without_the_modes() {
+    let rig = Rig::new();
+    let in_normal = |step: Step| match step {
+        Step::Row { set, keys, chain, map, matrix, opacity, mode: _, masked } => {
+            Step::Row { set, keys, chain, map, matrix, opacity, mode: NORMAL, masked }
+        }
+        other => other,
+    };
+    let mut normal = rows();
+    normal.steps = normal.steps.into_iter().map(in_normal).collect();
+    let by_the_full = widest_on(&rig, &normal);
+    rig.composite.settle();
+    let asked = rig.composite.passes.asked_for();
+    let [own] = asked[..] else { panic!("one pass asked for: {asked:?}") };
+    assert!(own.normal, "a plan of normal rows asks for normal alone: {own:?}");
+    assert!(widest_on(&rig, &normal) == by_the_full, "the same bytes by its own pass");
+    let _ = widest_on(&rig, &rows());
+    rig.composite.settle();
+    let asked = rig.composite.passes.asked_for();
+    assert!(
+        asked.iter().any(|each| !each.normal && Compiled { normal: true, ..*each } == own),
+        "a multiply and a screen row ask for every mode: {asked:?}",
+    );
+    assert_pinned("composite/rows", &widest_on(&rig, &rows()));
 }
 
 // A keyed row in every pose comes out the same from the full pass and from

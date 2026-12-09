@@ -202,6 +202,17 @@ override composite_with_mask: bool = true;
 // (mod.rs's `Composite::window`; 유저 2026-11-25 Q15).
 override composite_with_window: bool = false;
 
+// Whether every step the pass meets lays in normal — a row, a close and a
+// close in place, the steps that lay in a mode of their own (mod.rs's
+// `laid_in_normal`): the pass is then compiled with the one mode where it
+// held thirty, as R1's modes are. No byte changes — a pass meets only the
+// plans it was compiled for — but time: 🔬the Surface's Arc 140V took 42–44%
+// less of the GPU over the same rows with the modes left out, the RTX 4080
+// 11–13% (picture_cost's variant 5, card a-transform-drag-over-folder-rows-
+// draws-a-frame-in-a-third-of-a-second, 2026-12-09) — the blend's modes, not
+// its sums, held most of what a row cost a Surface.
+override composite_normal_only: bool = false;
+
 // 🔬The composite variant a picture's pass is made under (mod.rs's
 // `Plan::variant`; 🗣️유저 2026-11-26, card
 // a-warm-picture-composites-six-times-slower-on-the-galaxy-tab-Q1): 0,
@@ -706,7 +717,8 @@ fn composite(
     }
     // Normal only by the mode handed in, not by a call of its own: one
     // call of blend_laid here (⚠️ above step_sampled).
-    let laid_in = select(mode, BLEND_NORMAL, composite_variant == VARIANT_NORMAL_ONLY);
+    let normal = composite_normal_only || composite_variant == VARIANT_NORMAL_ONLY;
+    let laid_in = select(mode, BLEND_NORMAL, normal);
     if (lays && composite_variant == VARIANT_NO_BLEND) {
       stack[top] = laid;
     } else if (lays) {
