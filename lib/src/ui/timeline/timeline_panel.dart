@@ -551,6 +551,11 @@ class TimelinePanel extends StatefulWidget {
   /// The zoom as it stands, which [onPixelsPerFrameChanged] writes — what a
   /// notch and a pinch on the grid step from (`SheetZoom`); none, and they
   /// zoom nothing.
+  ///
+  /// 🚨A STEP BUILDS NO PANEL (F-658 ③, the conte's law): the grids hear it
+  /// themselves and lay their frames again, and the bar's readout hears it
+  /// ([atTheZoom]) — [pixelsPerFrame] is where a grid built stands until a
+  /// step.
   final ValueListenable<double>? pixelsPerFrameListenable;
 
   /// The zoom fit beside the zoom (I-111) — the host's
@@ -893,34 +898,39 @@ class _TimelinePanelState extends State<TimelinePanel> {
             leading: showToolbar ? widget.timelineActionToolbar : null,
             // The facts typed at the call: inferred, a field missing from
             // them compiles and throws at the first build instead.
-            cluster: keptWhileSame<Type, TimelineViewClusterFacts>(
-              _kept,
-              TimelineViewCluster,
-              (
-                projectFrameRate: widget.projectFrameRate,
-                pixelsPerFrame: widget.pixelsPerFrame,
-                onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
-                onZoomFit: widget.onZoomFit,
-                // Its cut's name is the legend's heading (I-154).
-                cutName: null,
-                run: widget.paceRun,
-                // The orientation toggle below: what it shows, and where its
-                // press goes.
-                trailing: widget.orientation,
-              ),
-              () => TimelineViewCluster(
-                projectFrameRate: widget.projectFrameRate,
-                pixelsPerFrame: widget.pixelsPerFrame,
-                onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
-                onZoomFit: widget.onZoomFit,
-                run: widget.paceRun,
-                trailing: [
-                  TimelineOrientationToggle(
-                    orientation: widget.orientation,
-                    onChanged: widget.onOrientationChanged,
+            cluster: atTheZoom(
+              widget.pixelsPerFrameListenable,
+              fallback: widget.pixelsPerFrame,
+              build: (pixelsPerFrame) =>
+                  keptWhileSame<Type, TimelineViewClusterFacts>(
+                    _kept,
+                    TimelineViewCluster,
+                    (
+                      projectFrameRate: widget.projectFrameRate,
+                      pixelsPerFrame: pixelsPerFrame,
+                      onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
+                      onZoomFit: widget.onZoomFit,
+                      // Its cut's name is the legend's heading (I-154).
+                      cutName: null,
+                      run: widget.paceRun,
+                      // The orientation toggle below: what it shows, and
+                      // where its press goes.
+                      trailing: widget.orientation,
+                    ),
+                    () => TimelineViewCluster(
+                      projectFrameRate: widget.projectFrameRate,
+                      pixelsPerFrame: pixelsPerFrame,
+                      onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
+                      onZoomFit: widget.onZoomFit,
+                      run: widget.paceRun,
+                      trailing: [
+                        TimelineOrientationToggle(
+                          orientation: widget.orientation,
+                          onChanged: widget.onOrientationChanged,
+                        ),
+                      ],
+                    ),
                   ),
-                ],
-              ),
             ),
           ),
           // ★COLLAPSED = the command bar and nothing else (유저 확정,

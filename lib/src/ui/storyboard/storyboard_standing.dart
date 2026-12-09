@@ -46,7 +46,7 @@ class _StoryboardStanding {
   /// broken rather than as elsewhere.
   ///
   /// A zoom step builds it again with the playhead's, as laid
-  /// ([_StoryboardPanelState._showZoom]).
+  /// ([_StoryboardPanelState._laidZoom]).
   Widget trackStandingCell(Track track) {
     final currentRow = _state.widget.currentRowHooks?.currentRow;
     final playhead = _state.widget.playheadFrame;
@@ -67,7 +67,7 @@ class _StoryboardStanding {
           listenable: Listenable.merge([
             playhead,
             ?dragPreview,
-            _state._zoomShown,
+            _state._laidZoom.shown,
           ]),
           builder: (context, _) {
             final scale = _state._scale;

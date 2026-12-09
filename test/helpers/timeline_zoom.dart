@@ -2,6 +2,8 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/ui/timeline/timeline_grid_sheet.dart'
+    show TimelineRowsGridSheet;
 import 'package:anicel/src/ui/timeline/timeline_view_cluster.dart';
 import 'package:anicel/src/ui/timeline/timeline_zoom_limits.dart';
 
@@ -43,3 +45,10 @@ Future<void> zoomTimelineTo(WidgetTester tester, double pixelsPerFrame) async {
   );
   await tester.pumpAndSettle();
 }
+
+/// The zoom the timeline's grid is laid at — what its frame cells stand at
+/// on screen. ⛔Not the panel's `TimelinePanel.pixelsPerFrame`: that is the
+/// zoom the grid starts at, and a step builds no panel (F-658 ③).
+double timelineZoomShown(WidgetTester tester) => tester
+    .widget<TimelineRowsGridSheet>(find.byType(TimelineRowsGridSheet))
+    .frameCellExtent;

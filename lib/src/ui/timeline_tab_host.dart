@@ -109,12 +109,12 @@ class TimelineTabHost extends StatefulWidget {
   final ValueChanged<TimelineOrientation> onOrientationChanged;
   final double pixelsPerFrame;
 
-  /// Zoom scoping (UI-R6 #4): when provided, ONLY the panel subtree
-  /// rebuilds per zoom step (the workspace shell and this host's build
-  /// stay out of the loop). [pixelsPerFrame] is the fallback for hosts
-  /// without the notifier. And it is the zoom as it stands that a notch and
-  /// a pinch on the grid step from (`SheetZoom`, F-658) — none, and they zoom
-  /// nothing.
+  /// Zoom scoping (UI-R6 #4): when provided, a zoom step builds neither the
+  /// workspace shell nor this host — the panel hears it itself
+  /// ([TimelinePanel.pixelsPerFrameListenable], F-658 ③). [pixelsPerFrame]
+  /// is the fallback for hosts without the notifier. And it is the zoom as
+  /// it stands that a notch and a pinch on the grid step from (`SheetZoom`,
+  /// F-658) — none, and they zoom nothing.
   final ValueListenable<double>? pixelsPerFrameListenable;
   final ValueChanged<double> onPixelsPerFrameChanged;
 
@@ -563,11 +563,10 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
           _session.renderCaches.brushFrameStore.celContentRevision,
         ]),
         builder: (context, _) {
-          // Zoom scoping (UI-R6 #4): the toolbar widget is built ONCE per
-          // host rebuild and reused across zoom steps — the identical
-          // instance lets its ~25 buttons skip rebuilding while the
-          // ValueListenableBuilder below re-lays-out just the panel. The
-          // transport beside it, likewise.
+          // ↩️Zoom scoping (UI-R6 #4) built the toolbar and the transport
+          // here, outside the zoom's builder that built the panel again on
+          // every step, so their ~25 buttons were handed back whole; a step
+          // builds none of it now (F-658 ③).
           final timelineToolbar = _buildTimelineToolbar();
           final timelineTransport = _buildTimelineTransport();
           final labels = widget.rail.laneLabels(
@@ -577,11 +576,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
             lanesOf: _lanesForLayer,
             transformOptions: widget.transformOptions,
           );
-          Widget buildPanel(
-            BuildContext context,
-            double pixelsPerFrame,
-            Widget? child,
-          ) => TimelinePanel(
+          Widget panelAt(double pixelsPerFrame) => TimelinePanel(
             layers: _displayLayers(),
             activeLayer: _session.standing.activeLayerListenable,
             // #29: the (project, cut) world the rows' resolvers answer
@@ -1026,13 +1021,11 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
               ],
             );
           }
-          final zoom = widget.pixelsPerFrameListenable;
-          if (zoom == null) {
-            return buildPanel(context, widget.pixelsPerFrame, null);
-          }
-          return ValueListenableBuilder<double>(
-            valueListenable: zoom,
-            builder: buildPanel,
+          // ⛔No zoom here (F-658 ③): the panel hears its place's zoom
+          // itself, and a step builds nothing here
+          // ([TimelinePanel.pixelsPerFrameListenable]), as on the conte.
+          return panelAt(
+            widget.pixelsPerFrameListenable?.value ?? widget.pixelsPerFrame,
           );
         },
       ),
@@ -1098,8 +1091,10 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
   /// stands where it stands with a cut — ⛔없다가 생기는 UI. ↩️The gap's bar
   /// ended in nothing while the transport led it (F-111-Q1), and the
   /// transport stood beside this cluster from F-463 to F-491.
-  Widget _gapCluster() {
-    Widget cluster(double pixelsPerFrame) => TimelineViewCluster(
+  Widget _gapCluster() => atTheZoom(
+    widget.pixelsPerFrameListenable,
+    fallback: widget.pixelsPerFrame,
+    build: (pixelsPerFrame) => TimelineViewCluster(
       projectFrameRate: _session.projectSettings.projectFrameRate,
       pixelsPerFrame: pixelsPerFrame,
       onPixelsPerFrameChanged: null,
@@ -1110,16 +1105,8 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
           onChanged: widget.onOrientationChanged,
         ),
       ],
-    );
-    final zoom = widget.pixelsPerFrameListenable;
-    if (zoom == null) {
-      return cluster(widget.pixelsPerFrame);
-    }
-    return ValueListenableBuilder<double>(
-      valueListenable: zoom,
-      builder: (context, pixelsPerFrame, _) => cluster(pixelsPerFrame),
-    );
-  }
+    ),
+  );
 }
 
 /// What the timeline's bar is built for ([_TimelineTabHostState._keptToolbar]).

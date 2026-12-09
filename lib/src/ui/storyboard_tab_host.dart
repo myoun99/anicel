@@ -668,29 +668,33 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
         ],
       ),
       // The facts typed at the call, as the timeline panel's are.
-      cluster: ListenableBuilder(
-        listenable: _zoomSteps,
-        builder: (context, _) => keptWhileSame<Type, TimelineViewClusterFacts>(
-          _kept,
-          TimelineViewCluster,
-          (
-            projectFrameRate: _session.projectSettings.projectFrameRate,
-            pixelsPerFrame: _pixelsPerFrame,
-            onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
-            onZoomFit: widget.onZoomFit,
-            cutName: _session.cutUnderPlayhead.cutName,
-            run: paceRunFor(WorkingPanel.storyboard, _session),
-            trailing: null,
-          ),
-          () => TimelineViewCluster(
-            projectFrameRate: _session.projectSettings.projectFrameRate,
-            pixelsPerFrame: _pixelsPerFrame,
-            onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
-            onZoomFit: widget.onZoomFit,
-            cutName: _session.cutUnderPlayhead.cutName,
-            run: paceRunFor(WorkingPanel.storyboard, _session),
-          ),
-        ),
+      // What a zoom step builds again: the bar's readout — not this host
+      // (UI-R6 #4), nor the panel, which hears the zoom itself (F-658).
+      cluster: atTheZoom(
+        widget.pixelsPerFrameListenable,
+        fallback: widget.pixelsPerFrame,
+        build: (pixelsPerFrame) =>
+            keptWhileSame<Type, TimelineViewClusterFacts>(
+              _kept,
+              TimelineViewCluster,
+              (
+                projectFrameRate: _session.projectSettings.projectFrameRate,
+                pixelsPerFrame: pixelsPerFrame,
+                onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
+                onZoomFit: widget.onZoomFit,
+                cutName: _session.cutUnderPlayhead.cutName,
+                run: paceRunFor(WorkingPanel.storyboard, _session),
+                trailing: null,
+              ),
+              () => TimelineViewCluster(
+                projectFrameRate: _session.projectSettings.projectFrameRate,
+                pixelsPerFrame: pixelsPerFrame,
+                onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
+                onZoomFit: widget.onZoomFit,
+                cutName: _session.cutUnderPlayhead.cutName,
+                run: paceRunFor(WorkingPanel.storyboard, _session),
+              ),
+            ),
       ),
     );
   }
@@ -699,13 +703,6 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
   /// where one is handed, else [StoryboardTabHost.pixelsPerFrame].
   double get _pixelsPerFrame =>
       widget.pixelsPerFrameListenable?.value ?? widget.pixelsPerFrame;
-
-  /// What a zoom step builds again: the bar's readout, which reads
-  /// [_pixelsPerFrame] — not this host (UI-R6 #4, the timeline host's zoom
-  /// scoping), nor the panel, which hears the zoom itself (F-658). Nothing
-  /// where no listenable is handed.
-  Listenable get _zoomSteps =>
-      Listenable.merge([?widget.pixelsPerFrameListenable]);
 
   /// What the panel's rail lays its rows from, as the session holds them
   /// through [rail] — what the panel is handed, and what its folded row

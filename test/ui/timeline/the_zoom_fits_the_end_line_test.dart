@@ -22,7 +22,6 @@ import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart';
 import 'package:anicel/src/ui/timeline/layer_rail_window.dart';
 import 'package:anicel/src/ui/timeline/timeline_edge_auto_pan.dart'
     show keptAxisWindows;
-import 'package:anicel/src/ui/timeline/timeline_panel.dart';
 import 'package:anicel/src/ui/timeline/timeline_view_cluster.dart';
 import 'package:anicel/src/ui/timeline/timeline_zoom_limits.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
@@ -91,8 +90,7 @@ void main() {
   ScrollPosition frameAxisOf(WidgetTester tester) =>
       scrollableOf(tester, frameScroller).controller!.position;
 
-  double timelineZoom(WidgetTester tester) =>
-      tester.widget<TimelinePanel>(find.byType(TimelinePanel)).pixelsPerFrame;
+  double timelineZoom(WidgetTester tester) => timelineZoomShown(tester);
 
   /// [zoom] is the closest step at which [count] frames stand in [window].
   void expectFits(double zoom, int count, double window) {

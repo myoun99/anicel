@@ -143,13 +143,8 @@ class _XSheetGridColumns {
   Widget buildColumns(
     List<TimelineDisplayRow> entries,
     TimelineRowEdges edges,
-    double bodyViewportHeight,
     double totalFrameContentHeight,
   ) {
-    // Recorded for the window, which is recomputed on bucket crossings —
-    // outside any build. ⚠️Before the geometry is published: the window is
-    // laid over this extent.
-    _state._frameViewportExtent = bodyViewportHeight;
     final grid = _cellsRowGrid();
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

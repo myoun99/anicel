@@ -1725,7 +1725,7 @@ class _StoryboardRailRows {
   /// or the scale is degenerate, otherwise [_rangeBand] with the plan
   /// [plan] reads off the selection at the zoom laid — or nothing when
   /// [plan] says the selection is not this track's. A zoom step builds it
-  /// again, as a selection does ([_StoryboardPanelState._showZoom]).
+  /// again, as a selection does ([_StoryboardPanelState._laidZoom]).
   ///
   /// The band is drawn straight from the selection's own numbers: both
   /// kinds of row here are on the track's global axis, which is the axis
@@ -1745,7 +1745,7 @@ class _StoryboardRailRows {
       return const SizedBox.shrink();
     }
     return ListenableBuilder(
-      listenable: Listenable.merge([selection, _state._zoomShown]),
+      listenable: Listenable.merge([selection, _state._laidZoom.shown]),
       builder: (context, _) {
         final current = selection.value;
         final scale = _state._scale;
@@ -1829,7 +1829,7 @@ class _StoryboardRailRows {
       return const SizedBox.shrink();
     }
     return ListenableBuilder(
-      listenable: Listenable.merge([selection, _state._zoomShown]),
+      listenable: Listenable.merge([selection, _state._laidZoom.shown]),
       builder: (context, _) {
         final current = selection.value;
         final scale = _state._scale;
@@ -2099,7 +2099,7 @@ class _StoryboardRailRows {
         preview,
         ?conte,
         ?ranged,
-        _state._zoomShown,
+        _state._laidZoom.shown,
       ]),
       builder: (context, _) {
         final scale = _state._scale;

@@ -335,7 +335,7 @@ import 'timeline/timeline_se_row_visual.dart'
         seNameBoxExtent,
         timelineRowAudioOverlays,
         timelineRowSeLabelOverlays;
-import 'timeline/timeline_zoom_anchor_policy.dart';
+import 'timeline/laid_zoom.dart';
 import 'layout/device_grid.dart';
 import 'layout/device_grid_scroll_controller.dart';
 import 'text/app_strings.dart' show AppText;
@@ -1816,7 +1816,7 @@ class StoryboardPanel extends StatefulWidget {
 ///
 /// ⛔Not the zoom, nor what it lays — the scale, the frames built for the
 /// view, the content's width: a zoom step builds no body
-/// ([_StoryboardPanelState._showZoom]), so what reads them reads them as
+/// ([_StoryboardPanelState._laidZoom]), so what reads them reads them as
 /// laid ([_StoryboardPanelState._onTheZoom]).
 ///
 /// A value object rather than nine parameters — the same shape as the
@@ -2006,8 +2006,6 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   @override
   void initState() {
     super.initState();
-    // First: the frame axis below is born reading the zoom laid.
-    _zoomShown = ValueNotifier<double>(_zoom);
     _legendKeeper?.up(_legend);
     _horizontalController.addListener(_frameAxis.handleScroll);
     _horizontalWindowBucket.addListener(_rewindowRows);
@@ -2019,7 +2017,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     );
     widget.revealSelectionTick?.addListener(_handleRevealSelection);
     widget.playheadFrame?.addListener(_handlePlaybackPage);
-    widget.pixelsPerFrameListenable?.addListener(_handleZoomStep);
+    _laidZoom.hear(widget.pixelsPerFrameListenable);
     _bindSheet(widget.rowsChannel);
   }
 
@@ -2105,16 +2103,12 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
       oldWidget.rowsChannel?.unbind(this);
       _bindSheet(widget.rowsChannel);
     }
-    rebindListener(
-      oldWidget.pixelsPerFrameListenable,
-      widget.pixelsPerFrameListenable,
-      _handleZoomStep,
-    );
+    _laidZoom.hear(widget.pixelsPerFrameListenable);
     // A host's zoom handed in as it stands — a step, unless the panel was
     // handed another place's axis, as the timeline grids tell it (H78).
     // Shown before the axis stands on its place, so the place's window is
     // cut at the zoom it is shown at, as the timeline grid's is.
-    _showZoom(
+    _laidZoom.show(
       anchored: identical(widget.frameAxisOffset, oldWidget.frameAxisOffset),
     );
     // 🗣️H78 (유저 2026-11-24 「타임라인별로 스크롤상태, 줌상태 별도기억」):
@@ -2128,78 +2122,41 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   double get _zoom =>
       widget.pixelsPerFrameListenable?.value ?? widget.pixelsPerFrame;
 
-  /// The zoom the panel is laid at — what a step is anchored from, and what
-  /// tells the parts that read the zoom as they build ([_onTheZoom]).
-  late final ValueNotifier<double> _zoomShown;
-
-  /// A zoom step the panel hears itself, from its place's own zoom
-  /// ([StoryboardPanel.pixelsPerFrameListenable], each timeline's its own —
-  /// H78): its host builds nothing for it (F-658).
-  void _handleZoomStep() => _showZoom(anchored: true);
-
-  /// The panel at the zoom as it stands, from [_zoomShown]: anchored where a
-  /// step of this place's own moved it — the playhead held where it stood
-  /// on screen, else the leading edge, or the point a notch or a pinch held
-  /// — and not where the panel came to another place, at the zoom that
-  /// place was left at (🗣️H78).
+  /// The panel's zoom as it is laid — its place's ([StoryboardPanel.
+  /// pixelsPerFrameListenable], each timeline's its own — H78), heard here:
+  /// a step lays the frames ([_layFrames]) and builds no body — the rows
+  /// read the frames as laid where they lay out and paint, as the
+  /// timeline's do — and its host builds nothing for it ([LaidZoom], F-658).
+  /// What reads the zoom as it builds hears it alone ([_onTheZoom]) — as a
+  /// drag preview is heard at the leaves
+  /// ([_StoryboardRailRows.trackGroupSection]).
   ///
   /// Zoom-around-playhead. ⛔The timeline grids' own call, not a third
   /// spelling of it: this jump was the policy written out again, and the
   /// one that did not hear the fold rule the grids' call keeps.
-  ///
-  /// 🚨A STEP LAYS THE FRAMES AGAIN AND BUILDS NO BODY (F-658, 12-09): the
-  /// rows read the frames as laid ([_layFrames]) where they lay out and
-  /// paint, as the timeline's rows do (R28 #4), and what reads the zoom as
-  /// it builds is told by [_zoomShown] alone ([_onTheZoom]) — as a drag
-  /// preview is heard at the leaves ([_StoryboardRailRows.trackGroupSection]).
-  /// 🔬Surface Pro 11, the AMMI OP's conte with four big rows, 40 notches
-  /// twice each way, profile, alternating runs (12-09, on 63b6b30aa): a
-  /// step built the body again — every track's rows and the rail's, kept
-  /// or not — and its first UI frame was 17.3 · 15.9 ms at the median, its
-  /// first frame shown at 46.3 · 38.1; laid again with no body built, 13.9 ·
-  /// 13.9 and 35.7 · 36.0 (its layout 3.8 · 3.3 → 1.8 · 1.9 ms, its builds
-  /// 2.5 · 2.2 → 0.7 · 0.6).
-  void _showZoom({required bool anchored}) {
-    final from = _zoomShown.value;
-    final to = _zoom;
-    if (from == to) {
-      return;
-    }
-    // Laid at the zoom before the step's scroll: the axis follows the jump
-    // at the zoom it lands in, its window and its room cut by the new cell
-    // ([TimelineFrameAxisFollower.handleScroll]) — as the timeline grid's
-    // follower reads the grid's new metrics there. ↩️Laid after it, the
-    // window stood cut by the old cell until the next scroll, and near the
-    // end the room was sized by the old cell — its change builds the body.
-    _zoomShown.value = to;
-    _layFrames();
-    applyZoomAnchoredScroll(
-      _horizontalController,
-      pixelsPerFrame: (from: from, to: to),
-      anchorFrame: widget.playheadFrame?.value,
-      anotherPlace: !anchored,
-    );
-  }
+  late final LaidZoom _laidZoom = LaidZoom(
+    asItStands: () => _zoom,
+    axis: () => _horizontalController,
+    anchorFrame: () => widget.playheadFrame?.value,
+    lay: _layFrames,
+  );
 
   TimelineScale get _scale => TimelineScale(
-    pixelsPerFrame: _zoomShown.value,
+    pixelsPerFrame: _laidZoom.value,
     minBlockWidth: StoryboardPanel._minBlockWidth,
   );
 
   /// [build] at the zoom the panel is laid at, built again by a zoom step —
   /// what reads the zoom as it builds: a band's corners, a lane's marks, the
-  /// ruler's cells. Nothing else is built by a step ([_showZoom]).
+  /// ruler's cells. Nothing else is built by a step ([_laidZoom]).
   Widget _onTheZoom(Widget Function(TimelineScale scale) build) =>
-      ValueListenableBuilder<double>(
-        valueListenable: _zoomShown,
-        builder: (_, _, _) => build(_scale),
-      );
+      _laidZoom.onTheZoom(() => build(_scale));
 
   /// [child] as wide as the frames are laid ([_contentWidth]) — and as tall
   /// as [height] — widened by a zoom step without being built again.
   Widget _asWideAsTheFrames({double? height, Widget? child}) =>
       ValueListenableBuilder<double>(
-        valueListenable: _zoomShown,
+        valueListenable: _laidZoom.shown,
         child: child,
         builder: (_, _, child) =>
             SizedBox(width: _contentWidth, height: height, child: child),
@@ -2241,8 +2198,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     widget.rowsChannel?.unbind(this);
     widget.revealSelectionTick?.removeListener(_handleRevealSelection);
     widget.playheadFrame?.removeListener(_handlePlaybackPage);
-    widget.pixelsPerFrameListenable?.removeListener(_handleZoomStep);
-    _zoomShown.dispose();
+    _laidZoom.dispose();
     _horizontalController.removeListener(_frameAxis.handleScroll);
     _horizontalWindowBucket.removeListener(_rewindowRows);
     _verticalController.removeListener(_rowsWindow.handleScroll);
@@ -2940,7 +2896,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
       ListenableBuilder(
         listenable: Listenable.merge([
           widget.dragPreview ?? _noDragPreview,
-          _zoomShown,
+          _laidZoom.shown,
         ]),
         builder: (context, _) {
           final scale = _scale;

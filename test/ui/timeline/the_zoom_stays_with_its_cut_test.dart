@@ -12,7 +12,6 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
-import 'package:anicel/src/ui/timeline/timeline_panel.dart';
 import 'package:anicel/src/ui/timeline/timeline_zoom_limits.dart';
 
 import '../../helpers/timeline_zoom.dart';
@@ -61,8 +60,7 @@ void main() {
     final session = tester
         .widget<EditorWorkspace>(find.byType(EditorWorkspace))
         .session;
-    double zoom() =>
-        tester.widget<TimelinePanel>(find.byType(TimelinePanel)).pixelsPerFrame;
+    double zoom() => timelineZoomShown(tester);
     Future<void> step({required bool zoomIn}) =>
         dragTimelineZoom(tester, zoomIn ? 25 : -25);
 

@@ -21,6 +21,25 @@ import 'timeline_zoom_limits.dart';
 
 import '../../models/project_frame_rate.dart';
 
+/// [build] at the zoom as it stands — [zoom]'s, where a place's zoom is
+/// handed, else [fallback] — built again by a zoom step alone: the bar's
+/// readout, which reads the zoom, while the panel under it hears the step
+/// itself and its host builds nothing for it (F-658 ③).
+///
+/// 🚨ONE SPELLING for every bar that wears the readout — the timeline's,
+/// the conte's and the timeline's with no cut to show. ↩️Each listened to
+/// the zoom in a spelling of its own.
+Widget atTheZoom(
+  ValueListenable<double>? zoom, {
+  required double fallback,
+  required Widget Function(double pixelsPerFrame) build,
+}) => zoom == null
+    ? build(fallback)
+    : ValueListenableBuilder<double>(
+        valueListenable: zoom,
+        builder: (_, pixelsPerFrame, _) => build(pixelsPerFrame),
+      );
+
 /// What a [TimelineViewCluster] shows — the key both frame panels keep
 /// theirs by across their host's rebuilds (F-244 ⑧, `keptWhileSame`): its
 /// zoom, the cut's name it hears, the run whose pace it writes, and
