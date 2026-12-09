@@ -30,7 +30,11 @@ import 'package:anicel/src/ui/timeline/timeline_ruler_cursor_overlay.dart';
 void main() {
   itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
   group('the strip', () {
-    Widget strip(ReadyRunsIn runs, ValueNotifier<int> bucket) => Directionality(
+    Widget strip(
+      ReadyRunsIn runs,
+      ValueNotifier<int> bucket, {
+      double cellWidth = 8,
+    }) => Directionality(
       textDirection: TextDirection.ltr,
       child: Center(
         child: SizedBox(
@@ -43,7 +47,7 @@ void main() {
             windowBucket: bucket,
             viewportMainExtent: 40,
             renderedFrames: 100,
-            cellWidth: 8,
+            cellWidth: cellWidth,
             readyRunsIn: runs,
           ),
         ),
@@ -84,6 +88,54 @@ void main() {
         isEmpty,
         reason: 'and it is what the strip now holds',
       );
+    });
+
+    // 🔬F-658 (2026-12-09): a zoom step rebuilt the strip at another cell
+    // width, and the rebuild threw the reading away — the whole window read
+    // again at every step, the most at the lowest zoom.
+    testWidgets('a zoom step round the same answer asks only the frames it '
+        'uncovered — none when it zooms in', (tester) async {
+      final asked = <(int, int)>[];
+      List<ReadyRun> runs(int start, int end) {
+        asked.add((start, end));
+        return [
+          (startIndex: start, endIndexExclusive: end, unreadable: false),
+        ];
+      }
+
+      List<ReadyRun> drawn() => (tester
+          .renderObject<RenderCustomPaint>(
+            find.byKey(const ValueKey<String>('ready-bar-probe')),
+          )
+          .painter! as TimelineRulerCursorOverlayPainter)
+          .runsToDraw!();
+
+      final bucket = ValueNotifier<int>(0);
+      await tester.pumpWidget(strip(runs, bucket, cellWidth: 4));
+      expect(asked, hasLength(1), reason: 'premise: the first paint read');
+      final wide = asked.single;
+      expect(wide.$1, 0, reason: 'premise: from the start');
+
+      await tester.pumpWidget(strip(runs, bucket, cellWidth: 16));
+      expect(asked, hasLength(1), reason: 'zoomed in: nothing uncovered');
+      final narrow = drawn().single;
+      expect(narrow.startIndex, 0);
+      expect(
+        narrow.endIndexExclusive,
+        lessThan(wide.$2),
+        reason: 'premise: the window shrank',
+      );
+
+      await tester.pumpWidget(strip(runs, bucket, cellWidth: 8));
+      expect(asked, hasLength(2), reason: 'zoomed out: one ask');
+      expect(
+        asked.last.$1,
+        narrow.endIndexExclusive,
+        reason: 'from where the window it had ends — not the whole of it',
+      );
+      expect(drawn(), [
+        (startIndex: 0, endIndexExclusive: asked.last.$2, unreadable: false),
+      ], reason: 'what it held and what it asked, one run');
     });
   });
 

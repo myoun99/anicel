@@ -444,8 +444,19 @@ class _TimelineRulerCursorOverlayState
     if (built != null && !painter.shouldRepaint(_painter)) {
       return built;
     }
-    // A rebuild handed the strip another answer: read it anew.
-    _gate.forget();
+    // Another function is what says the answer may have moved
+    // ([ReadyRunsOfTheDocument]): read it anew. A rebuild round the same one
+    // has moved the window alone — a zoom step's cell width, a resize — and
+    // the window's move asks only what it uncovered
+    // ([TimelineRulerCursorOverlayPainter._readyRunsMovedOn]).
+    //
+    // 🔬F-658 (2026-12-09, Surface Pro 11, the user's OP, the conte zoomed
+    // a notch at a time): every rebuild read the whole window again, and a
+    // zoom step is one — 1.7–2.0% of the UI thread across a step, the most
+    // at the lowest zoom, where the window holds the most frames.
+    if (built != null && painter.readyRunsIn != _painter.readyRunsIn) {
+      _gate.forget();
+    }
     _painter = painter;
     return _built = timelineFrameWindowed(
       geometry: widget.geometry,
@@ -474,8 +485,8 @@ typedef _ReadyRunsRead = ({
 /// it last drew.
 ///
 /// And the runs a paint draws: the last reading, while nothing that could
-/// move it has come — a signal or a rebuild; another window asks for what
-/// it uncovered.
+/// move it has come — a signal, or a rebuild round another function; another
+/// window asks for what it uncovered.
 class _ReadyRunsGate extends ChangeNotifier {
   _ReadyRunsGate(this._painter);
 
