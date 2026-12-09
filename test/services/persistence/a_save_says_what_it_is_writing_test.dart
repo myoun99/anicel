@@ -416,11 +416,22 @@ void main() {
 
     test('🚨an append that turns out unsound goes on along the bar it '
         'started — the whole write after it never runs it back', () async {
-      final store = BrushFrameStore()..storeBakedSurface(key('f1'), inked(3));
+      // Three saved cels and one drawn: the whole write's own share of its
+      // one cel is smaller than the append's was, so a bar begun again
+      // would run back.
+      final clean = keys(3);
+      final project = showingCels(createDefaultProject(), [
+        ...clean,
+        key('f2'),
+      ]);
+      final store = BrushFrameStore();
+      for (final (index, cel) in clean.indexed) {
+        store.storeBakedSurface(cel, inked(3 + index));
+      }
       final path = inTemp('torn.anicel');
       const service = AnicelFileService();
       await service.save(
-        project: showingItsCels(),
+        project: project,
         brushFrameStore: store,
         filePath: path,
       );
@@ -428,11 +439,11 @@ void main() {
       final file = File(path);
       final whole = file.readAsBytesSync();
       file.writeAsBytesSync(whole.sublist(0, whole.length - 8), flush: true);
-      store.storeBakedSurface(key('f2'), inked(5));
+      store.storeBakedSurface(key('f2'), inked(9));
       final told = <Object>[];
 
       await service.save(
-        project: showingItsCels(),
+        project: project,
         brushFrameStore: store,
         filePath: path,
         onProgress: told.add,
