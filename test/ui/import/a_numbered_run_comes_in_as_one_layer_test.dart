@@ -20,6 +20,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/layer_mark.dart';
+import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/services/media/media_facts.dart';
 import 'package:anicel/src/services/persistence/provider_documents.dart';
@@ -28,6 +30,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
 import 'package:anicel/src/ui/import/import_file_table.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/text/byte_size_label.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
     show layerKindDisplayName;
@@ -83,8 +86,21 @@ void main() {
       .widget<Text>(find.byKey(ValueKey<String>('import-name-$path')))
       .data!;
 
-  /// Every row the window stands, by name, in its order — and whether
-  /// Import can be pressed.
+  /// A standing row's [name] as [rowsStanding] says it.
+  String standingName(Text name) {
+    final path = (name.key! as ValueKey<String>).value.substring(
+      'import-name-'.length,
+    );
+    final reading = find
+        .byKey(ValueKey<String>('import-reading-$path'))
+        .evaluate()
+        .isNotEmpty;
+    return reading ? '${name.data!} (reading)' : name.data!;
+  }
+
+  /// Every row the window stands, by name, in its order — each still being
+  /// read marked so (F-678: its resolution cell turns the spinner) — and
+  /// whether Import can be pressed.
   String rowsStanding(WidgetTester tester) {
     final names = [
       for (final element in find
@@ -97,7 +113,7 @@ void main() {
             },
           )
           .evaluate())
-        (element.widget as Text).data!,
+        standingName(element.widget as Text),
     ];
     final live = tester
         .widget<ButtonStyleButton>(
@@ -109,11 +125,11 @@ void main() {
 
   /// The window on [paths], once the pictures each of [runs] runs with are
   /// measured — every picked path, unless the test names fewer: a run is
-  /// known when its sizes are (F-392), and then its row stands (F-637), its
-  /// name saying its span or, left alone, its option cell asking the kind of
-  /// one picture. Each frame on the way, from the first, what it stood is
-  /// put on [stood] when it changed ([rowsStanding]). The window is [width]
-  /// wide: past
+  /// known when its sizes are (F-392), and then its row stops reading
+  /// (F-678), its name saying its span or, left alone, its option cell asking
+  /// the kind of one picture. Each frame on the way, from the first, what it
+  /// stood is put on [stood] when it changed ([rowsStanding]). The window is
+  /// [width] wide: past
   /// what its two zones ask together, the list is laid out as wide as it
   /// asks to be rather than as wide as the window lets it.
   Future<EditorSessionManager> open(
@@ -154,6 +170,10 @@ void main() {
                   .byKey(ValueKey<String>('import-name-$path'))
                   .evaluate()
                   .isNotEmpty &&
+              find
+                  .byKey(ValueKey<String>('import-reading-$path'))
+                  .evaluate()
+                  .isEmpty &&
               (nameOf(tester, path) != mediaFileNameParts(path).name ||
                   cellText(tester, 'option', path) != '—'),
         ),
@@ -630,18 +650,19 @@ void main() {
   // 연결된거 찾고 다시 그에따라 갱신되는데, 등록되는것 자체가 두번일어남.
   // 그래서 마지막으로 연결된거 찾고 등록되도록. 전플랫폼.」) — measured frame
   // by frame: A1 alone stood, then 「A1–A5」 thirteen frames on.
-  group('a row stands once — when its run is known (F-637)', () {
-    testWidgets('🎯one picture of a run opened alone stands as no row while '
-        'the run is measured — then once, as the run, never as itself '
-        'first — and Import waits with it', (tester) async {
+  group('a row stands once — as its run (F-637 · F-678)', () {
+    // 🗣️F-678 (유저 2026-12-09): 「묶음이 아직 들어오기 전이면 그 줄에
+    // 로딩창 표시하는게 투명한듯」. ↩️It stood as no row while measured,
+    // and Import waited with it — a press now waits for the reads itself.
+    testWidgets('🎯one picture of a run opened alone stands at once as the '
+        'run its names say, being read — then as the run its sizes say, '
+        'never as itself first', (tester) async {
       final files = await writeFolder(tester);
       final stood = <String>[];
       await open(tester, [files['A1']!], stood: stood);
 
-      expect(stood, [
-        '[] import off',
-        '[${AppText.strings.imRunSpan('A1', 'A3', 3)}] import on',
-      ]);
+      final run = AppText.strings.imRunSpan('A1', 'A3', 3);
+      expect(stood, ['[$run (reading)] import on', '[$run] import on']);
     });
 
     testWidgets('🎯two of its pictures picked together stand once, as the '
@@ -654,10 +675,8 @@ void main() {
         runs: [files['A1']!],
         stood: stood,
       );
-      expect(stood, [
-        '[] import off',
-        '[${AppText.strings.imRunSpan('A1', 'A3', 3)}] import on',
-      ]);
+      final run = AppText.strings.imRunSpan('A1', 'A3', 3);
+      expect(stood, ['[$run (reading)] import on', '[$run] import on']);
 
       final added = await place(tester, s);
 
@@ -705,6 +724,81 @@ void main() {
       await open(tester, [files['B1']!], stood: stood);
 
       expect(stood, ['[B1] import on']);
+    });
+
+    testWidgets('a press while the row is read waits for its pictures and '
+        'brings the run', (tester) async {
+      final files = await writeFolder(tester);
+      final s = EditorSessionManager(initialProject: createDefaultProject());
+      addTearDown(s.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ImportDialog(session: s, initialPaths: [files['A1']!]),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        rowsStanding(tester),
+        '[${AppText.strings.imRunSpan('A1', 'A3', 3)} (reading)] import on',
+        reason: 'CONTROL: pressed while the row is read',
+      );
+
+      final added = await place(tester, s);
+
+      expect(added, hasLength(1), reason: 'the run, once');
+      expect([
+        for (final frame in added.single.frames) frame.name,
+      ], ['1', '3']);
+    });
+  });
+
+  // 🗣️F-678 (유저 2026-12-09): 「임포트시의 묶음파일, 라벨쪽 기본값 LO 소재로
+  // 두고, 크기는 지금 여러장 묶여도 한 장 크기만 보이는데 묶음시엔 전체
+  // 크기로 하도록」.
+  group('a run\'s row is a bundle (F-678)', () {
+    testWidgets('🎯it comes in LO 소재 where its names say no label — as a '
+        'new animation row is born', (tester) async {
+      final files = await writeFolder(tester);
+      final s = await open(tester, [files['A1']!]);
+
+      final added = await place(tester, s);
+
+      expect(added.single.mark, LayerMark.bornOfKind(LayerKind.animation));
+      expect(
+        LayerMark.bornOfKind(LayerKind.animation),
+        const LayerMark(process: LayerProcess.layout),
+      );
+    });
+
+    testWidgets('🎯its size is the bytes of the pictures it brings, together '
+        '— the span its name says, not one picture\'s', (tester) async {
+      final files = await writeFolder(tester);
+      // Each picture made a couple of kilobytes long, past its picture:
+      // eight pixels of one colour say their size in a few bytes.
+      await tester.runAsync(() async {
+        for (final name in ['A1', 'A2', 'A3']) {
+          await File(
+            files[name]!,
+          ).writeAsBytes(List.filled(1500, 0), mode: FileMode.append);
+        }
+      });
+      int bytes(List<String> names) => names.fold(
+        0,
+        (sum, name) => sum + File(files[name]!).lengthSync(),
+      );
+      await open(tester, [files['A1']!]);
+
+      expect(find.text(byteSizeLabel(bytes(['A1', 'A2', 'A3']))), findsOne);
+      expect(
+        find.text(byteSizeLabel(bytes(['A1']))),
+        findsNothing,
+        reason: 'CONTROL: one picture says another size',
+      );
+
+      await keepImportSpan(tester, 2, 3);
+      expect(find.text(byteSizeLabel(bytes(['A2', 'A3']))), findsOne);
     });
   });
 

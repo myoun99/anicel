@@ -50,6 +50,30 @@ void main() {
     expect(labelOf('A1.png', 'Downloads'), LayerMark.none);
   });
 
+  // 🗣️F-678 (유저 2026-12-09): 「임포트시의 묶음파일, 라벨쪽 기본값 LO
+  // 소재로 두고」.
+  test('🎯a picture picked in a run — a bundle — comes in LO 소재 where '
+      'nothing speaks, as a new animation row is born; its folder and its '
+      'letters still speak first', () {
+    LayerMark inARun(String file, String folder) =>
+        labelOfPickedPicture(file, folderName: folder, inARun: true);
+    const born = LayerMark(process: LayerProcess.layout);
+    expect(LayerMark.bornOfKind(LayerKind.animation), born);
+
+    expect(inARun('A1.png', 'Downloads'), born);
+    expect(
+      inARun('A1.png', 'abc_01_002_gen'),
+      labelOf('A1.png', 'abc_01_002_gen'),
+    );
+    expect(
+      labelOf('A1.png', 'abc_01_002_gen'),
+      const LayerMark(process: LayerProcess.key),
+      reason: 'CONTROL: the folder names a stage',
+    );
+    expect(inARun('A1s.png', 'Downloads'), labelOf('A1s.png', 'Downloads'));
+    expect(inARun('_BG.png', 'Downloads'), labelOf('_BG.png', 'Downloads'));
+  });
+
   test('a correction in a folder that names no stage is the correction of '
       'the stage a new animation row is born in (H96-Q1)', () {
     expect(

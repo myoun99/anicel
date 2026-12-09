@@ -897,9 +897,15 @@ CutFolderParseResult parseCutFolder({
 /// the cut folder's import laid it ([LayerMark.bornOfKind]) — which is
 /// written 미술LO since 美術 came back to the labels (H103, 유저 2026-11-30,
 /// Q2: 「미술LO 로 시작」).
+///
+/// A picture picked [inARun] — its numbered run comes in as one row, a
+/// bundle of pictures — wears, where nothing speaks, the label a new
+/// animation row is born with ([LayerMark.bornOfKind]): 🗣️F-678 (유저
+/// 2026-12-09): 「임포트시의 묶음파일, 라벨쪽 기본값 LO 소재로 두고」.
 LayerMark labelOfPickedPicture(
   String fileName, {
   required String? folderName,
+  bool inARun = false,
 }) {
   final parsed = parseCutFolder(
     folderName: folderName ?? '',
@@ -910,7 +916,7 @@ LayerMark labelOfPickedPicture(
   }
   final cel = parsed.layers.singleOrNull;
   if (cel == null || (parsed.stage == null && cel.correction == null)) {
-    return LayerMark.none;
+    return inARun ? LayerMark.bornOfKind(LayerKind.animation) : LayerMark.none;
   }
   return parsed.markOf(cel);
 }
