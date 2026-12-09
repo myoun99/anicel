@@ -1039,7 +1039,7 @@ class TimelineGridTileStore {
   /// whole.
   static TextPainter _laidOut(_TileGlyph cell) => laidOutGlyph(
     cell.text,
-    cell.style.copyWith(color: const Color(0xFFFFFFFF)),
+    styleInked(cell.style, const Color(0xFFFFFFFF)),
     tightening: cell.bake.tightening,
   );
 

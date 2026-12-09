@@ -117,6 +117,43 @@ void main() {
     });
   });
 
+  group('BoundedMemoOn — a bounded memo of its own for each source', () {
+    test('a source asked again under a key answers the SAME value; another '
+        'source builds its own', () {
+      final memo = BoundedMemoOn<int, List<int>>('test', 4);
+      final one = Object();
+      final other = Object();
+      var builds = 0;
+      List<int> build() => [++builds];
+
+      final first = memo.resolve(one, 1, build);
+      expect(memo.resolve(one, 1, build), same(first));
+      expect(memo.resolve(other, 1, build), isNot(same(first)));
+      expect(memo.resolve(one, 2, build), isNot(same(first)));
+      expect(builds, 3);
+    });
+
+    test('a source past its bound starts ITS memo over, and no other '
+        'source\'s', () {
+      final memo = BoundedMemoOn<int, List<int>>('test', 2);
+      final one = Object();
+      final other = Object();
+      var builds = 0;
+      List<int> build() => [++builds];
+
+      final kept = memo.resolve(other, 1, build);
+      memo
+        ..resolve(one, 1, build)
+        ..resolve(one, 2, build)
+        ..resolve(one, 3, build);
+      expect(builds, 4);
+      memo.resolve(one, 1, build);
+      expect(builds, 5, reason: 'its own memo started over');
+      expect(memo.resolve(other, 1, build), same(kept));
+      expect(builds, 5, reason: 'the other source kept what it had');
+    });
+  });
+
   group('SignedMemo — one value per source, kept while the signature is the '
       'same by the memo\'s own law', () {
     test('the same source under the same signature answers the SAME value '

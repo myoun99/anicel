@@ -4,6 +4,7 @@ import 'package:flutter/semantics.dart' show SemanticsProperties;
 
 import '../../models/layer.dart';
 import '../../models/track_frame_range.dart' show frameRangesOverlap;
+import '../text/laid_out_glyph.dart' show styleInked;
 import '../text/word_condensation.dart';
 import 'axis_turn.dart';
 import 'layer_label_controls.dart' show layerMarkColor;
@@ -344,7 +345,7 @@ class TimelineRowRunLabelsPainter extends CustomPainter
     );
     final set = timelineWordSetOnto(
       label.text,
-      labelStyle.copyWith(color: inkFor(label)),
+      styleInked(labelStyle, inkFor(label)),
       slot.room.width,
     );
     final layout = timelineBlockWordLayout(set.glyph.size, slot);

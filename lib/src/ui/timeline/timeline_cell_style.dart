@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/bounded_memo.dart';
 import '../text/word_condensation.dart';
 import '../theme/app_theme.dart';
 import '../theme/conte_ink.dart';
@@ -202,18 +203,35 @@ Color timelineInBlockInk({bool dimmed = false}) => dimmed
 /// draws the test face, whose metrics are symmetric — the difference
 /// measures 0 there. What a test CAN pin is that the box is the size asked
 /// for.
+///
+/// 🚨ONE STYLE OBJECT A LOOK, for as long as [base] lives
+/// ([BoundedMemoOn], F-658 2026-12-09): a row's words are set in it at
+/// every word of every paint, and the glyph cache finds a word by its
+/// style's object (`laid_out_glyph.dart`'s `_styleKeys`). ↩️Two copies a
+/// word, each hashed whole by the cache at every lookup.
 TextStyle timelineBlockWordStyle(
   TextStyle base, {
   required Color ink,
   required double fontSize,
   required bool bold,
-}) => timelineWordInkCentred(
-  base.copyWith(
-    color: ink,
-    fontSize: fontSize,
-    fontWeight: bold ? FontWeight.bold : base.fontWeight,
+}) => _blockWordLooks.resolve(
+  base,
+  (ink, fontSize, bold),
+  () => timelineWordInkCentred(
+    base.copyWith(
+      color: ink,
+      fontSize: fontSize,
+      fontWeight: bold ? FontWeight.bold : base.fontWeight,
+    ),
   ),
 );
+
+final BoundedMemoOn<(Color, double, bool), TextStyle> _blockWordLooks =
+    BoundedMemoOn("a base's block word looks", _blockWordLooksABaseKeeps);
+
+/// The looks [timelineBlockWordStyle] keeps of one base before it starts
+/// over — a few inks at a few sizes, bold or not.
+const int _blockWordLooksABaseKeeps = 64;
 
 /// [style] set so a word's box stands symmetric about its ink — `height: 1`,
 /// the leading spread evenly ([timelineBlockWordStyle]'s why) — what a word

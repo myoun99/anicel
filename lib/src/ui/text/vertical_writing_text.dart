@@ -640,7 +640,7 @@ class _VerticalWritingPainter extends CustomPainter
             run.end * size.height,
           ),
         );
-      _paintColumn(canvas, size, style.copyWith(color: run.ink));
+      _paintColumn(canvas, size, styleInked(style, run.ink));
       canvas.restore();
       start = run.end;
     }
