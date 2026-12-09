@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 import '../../models/app_language.dart';
-import '../../models/timesheet_info.dart' show WorkPicture;
+import '../../models/timesheet_info.dart'
+    show TimesheetHeaderField, WorkPicture;
 import '../../models/sheet_form_fitting.dart' show SheetFormNumber;
 import '../../models/timesheet_sheet_kind.dart';
 import '../../models/xdts_viewer_sheet.dart';
@@ -925,6 +926,17 @@ enum AppStrings {
   String get sheetFieldTime => _s('sheetFieldTime');
   String get sheetFieldName => _s('sheetFieldName');
   String get sheetFieldSheet => _s('sheetFieldSheet');
+
+  /// A header box's value by its name.
+  String sheetField(TimesheetHeaderField field) => switch (field) {
+    TimesheetHeaderField.title => sheetFieldTitle,
+    TimesheetHeaderField.episode => sheetFieldEpisode,
+    TimesheetHeaderField.scene => sheetFieldScene,
+    TimesheetHeaderField.cut => sheetFieldCut,
+    TimesheetHeaderField.time => sheetFieldTime,
+    TimesheetHeaderField.name => sheetFieldName,
+    TimesheetHeaderField.sheet => sheetFieldSheet,
+  };
   String get workSettingsTitle => _s('workSettingsTitle');
   String get workSettingsStaff => _s('workSettingsStaff');
   String get workLogo => _s('workLogo');
@@ -970,6 +982,10 @@ enum AppStrings {
   String get sheetFormColumnsGroup => _s('sheetFormColumnsGroup');
   String get sheetFormRowsGroup => _s('sheetFormRowsGroup');
   String get sheetFormMemoGroup => _s('sheetFormMemoGroup');
+  String get sheetFormHeaderGroup => _s('sheetFormHeaderGroup');
+  String get sheetFormBoxWidth => _s('sheetFormBoxWidth');
+  String get sheetFormBoxAdd => _s('sheetFormBoxAdd');
+  String get sheetFormBoxRemove => _s('sheetFormBoxRemove');
   String get sheetFormLogoGroup => _s('sheetFormLogoGroup');
   String sheetFormNumber(SheetFormNumber number) =>
       _s('sheetFormNumber.${number.name}');
@@ -3126,6 +3142,14 @@ enum AppStrings {
     'sheetFormExport': 'Export…',
     'sheetFormBroughtTemplate': 'Added the paper "{name}".',
     'sheetFormFitTitle': 'Fit the paper',
+    'sheetFormHeaderGroup': 'Header',
+    'sheetFormBoxWidth': 'Width',
+    'sheetFormBoxAdd': 'Add a box',
+    'sheetFormBoxRemove': 'Remove the box',
+    'sheetFormNumber.infoLeft': 'Left',
+    'sheetFormNumber.infoTop': 'Top',
+    'sheetFormNumber.infoTitle': 'Title row',
+    'sheetFormNumber.infoBody': 'Box height',
     'sheetFormMemoGroup': 'Memo',
     'sheetFormLogoGroup': 'Logo',
     'sheetFormNumber.memoLeft': 'Left',
@@ -4762,6 +4786,14 @@ enum AppStrings {
     'sheetFormExport': '書き出し…',
     'sheetFormBroughtTemplate': '用紙「{name}」を追加しました。',
     'sheetFormFitTitle': '用紙を合わせる',
+    'sheetFormHeaderGroup': 'ヘッダー',
+    'sheetFormBoxWidth': '幅',
+    'sheetFormBoxAdd': '欄を追加',
+    'sheetFormBoxRemove': '欄を削除',
+    'sheetFormNumber.infoLeft': '左',
+    'sheetFormNumber.infoTop': '上',
+    'sheetFormNumber.infoTitle': '見出しの高さ',
+    'sheetFormNumber.infoBody': '欄の高さ',
     'sheetFormMemoGroup': 'メモ欄',
     'sheetFormLogoGroup': 'ロゴ',
     'sheetFormNumber.memoLeft': '左',
@@ -6842,6 +6874,14 @@ enum AppStrings {
     'sheetFormExport': '내보내기…',
     'sheetFormBroughtTemplate': '「{name}」 서식을 추가했습니다.',
     'sheetFormFitTitle': '서식 맞추기',
+    'sheetFormHeaderGroup': '머리칸',
+    'sheetFormBoxWidth': '폭',
+    'sheetFormBoxAdd': '칸 더하기',
+    'sheetFormBoxRemove': '칸 빼기',
+    'sheetFormNumber.infoLeft': '왼쪽',
+    'sheetFormNumber.infoTop': '위',
+    'sheetFormNumber.infoTitle': '제목줄 높이',
+    'sheetFormNumber.infoBody': '칸 높이',
     'sheetFormMemoGroup': '메모란',
     'sheetFormLogoGroup': '로고',
     'sheetFormNumber.memoLeft': '왼쪽',
@@ -8962,6 +9002,14 @@ enum AppStrings {
     'sheetFormExport': 'Exporter…',
     'sheetFormBroughtTemplate': 'Papier « {name} » ajouté.',
     'sheetFormFitTitle': 'Ajuster le papier',
+    'sheetFormHeaderGroup': 'En-tête',
+    'sheetFormBoxWidth': 'Largeur',
+    'sheetFormBoxAdd': 'Ajouter une case',
+    'sheetFormBoxRemove': 'Retirer la case',
+    'sheetFormNumber.infoLeft': 'Gauche',
+    'sheetFormNumber.infoTop': 'Haut',
+    'sheetFormNumber.infoTitle': 'Ligne de titre',
+    'sheetFormNumber.infoBody': 'Hauteur de case',
     'sheetFormMemoGroup': 'Note',
     'sheetFormLogoGroup': 'Logo',
     'sheetFormNumber.memoLeft': 'Gauche',
@@ -11120,6 +11168,14 @@ enum AppStrings {
     'sheetFormExport': '导出…',
     'sheetFormBroughtTemplate': '已添加用纸“{name}”。',
     'sheetFormFitTitle': '对齐用纸',
+    'sheetFormHeaderGroup': '表头',
+    'sheetFormBoxWidth': '宽度',
+    'sheetFormBoxAdd': '添加栏',
+    'sheetFormBoxRemove': '删除栏',
+    'sheetFormNumber.infoLeft': '左',
+    'sheetFormNumber.infoTop': '上',
+    'sheetFormNumber.infoTitle': '标题行高',
+    'sheetFormNumber.infoBody': '栏高',
     'sheetFormMemoGroup': '备注栏',
     'sheetFormLogoGroup': '标志',
     'sheetFormNumber.memoLeft': '左',

@@ -15,6 +15,9 @@ import 'package:anicel/src/services/sheet_form_library_service.dart';
 import 'package:anicel/src/ui/dialogs/sheet_form_fit_overlay.dart';
 import 'package:anicel/src/ui/dialogs/sheet_form_fitting_window.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
+import 'package:anicel/src/ui/widgets/panel_flyout.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/models/timesheet_info.dart';
 
 import '../../helpers/settle_async.dart';
 import '../../helpers/temp_dir.dart';
@@ -238,6 +241,70 @@ void main() {
             near((arguments.first as Rect).topLeft, from) &&
             near((arguments.first as Rect).bottomRight, to),
       ),
+    );
+  });
+
+  testWidgets('🗣️a header box\'s edge, held, lights that box\'s width alone; '
+      'a box takes the value picked; boxes are added and taken away '
+      '(I-197-Q5: 「칸 경계를 끌어 맞추고 칸마다 들어갈 값을 고른다」)', (
+    tester,
+  ) async {
+    await open(tester);
+    Set<String> lit() => {
+      for (final slider in tester.widgetList<FieldSlider>(
+        find.byType(FieldSlider),
+      ))
+        if (slider.restingAccent == null)
+          (slider.key! as ValueKey<String>).value,
+    };
+    final press = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('sheet-form-handle-box2'))),
+    );
+    await tester.pump();
+    expect(lit(), {'sheet-form-fitting-info.2.width'});
+    await press.up();
+    await tester.pump();
+
+    Finder fields() => find.byWidgetPredicate(
+      (widget) =>
+          widget.key is ValueKey<String> &&
+          RegExp(
+            r'^sheet-form-fitting-box\d+-field$',
+          ).hasMatch((widget.key! as ValueKey<String>).value),
+    );
+    final boxes = fields().evaluate().length;
+    expect(boxes, greaterThan(2), reason: 'the viewer\'s header, to start');
+
+    final field = find.byKey(const ValueKey('sheet-form-fitting-box0-field'));
+    await tester.ensureVisible(field);
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sheet-form-fitting-box0-cut')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<PanelFlyoutButton>(field).label,
+      AppText.strings.sheetField(TimesheetHeaderField.cut),
+    );
+
+    final add = find.byKey(const ValueKey('sheet-form-fitting-box-add'));
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pump();
+    expect(fields(), findsNWidgets(boxes + 1));
+    expect(
+      find.byKey(ValueKey('sheet-form-handle-box$boxes')),
+      findsOneWidget,
+      reason: 'a grip for the box added',
+    );
+    final remove = find.byKey(const ValueKey('sheet-form-fitting-box0-remove'));
+    await tester.ensureVisible(remove);
+    await tester.tap(remove);
+    await tester.pump();
+    expect(fields(), findsNWidgets(boxes));
+    expect(
+      tester.widget<PanelFlyoutButton>(field).label,
+      isNot(AppText.strings.sheetField(TimesheetHeaderField.cut)),
+      reason: 'the box taken away was the first',
     );
   });
 

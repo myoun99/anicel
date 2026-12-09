@@ -149,6 +149,9 @@ class XdtsSheetForm {
   /// The info header's top, the rule between its labels and its values,
   /// and its bottom.
   late final int infoTop = originTop + px(template.infoOriginTopMm);
+
+  /// Where the info header's first box starts.
+  late final int infoLeft = originLeft + px(template.infoOriginLeftMm);
   late final int infoTitleBottom = infoTop + px(template.infoTitleHeightMm);
   late final int infoBottom = infoTitleBottom + px(template.infoBodyHeightMm);
 
@@ -173,7 +176,7 @@ class XdtsSheetForm {
 
   /// The info header's boxes, left to right.
   late final List<XdtsInfoPlace> info = () {
-    var left = originLeft + px(template.infoOriginLeftMm);
+    var left = infoLeft;
     return [
       for (final box in template.info)
         () {

@@ -103,19 +103,6 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
   /// leaves it as it stands.
   ({bool? to})? _cutFixedText;
 
-  static String _fieldLabel(TimesheetHeaderField field) {
-    final strings = AppText.strings;
-    return switch (field) {
-      TimesheetHeaderField.title => strings.sheetFieldTitle,
-      TimesheetHeaderField.episode => strings.sheetFieldEpisode,
-      TimesheetHeaderField.scene => strings.sheetFieldScene,
-      TimesheetHeaderField.cut => strings.sheetFieldCut,
-      TimesheetHeaderField.time => strings.sheetFieldTime,
-      TimesheetHeaderField.name => strings.sheetFieldName,
-      TimesheetHeaderField.sheet => strings.sheetFieldSheet,
-    };
-  }
-
   @override
   void dispose() {
     _actionLine.n.dispose();
@@ -299,7 +286,7 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
       for (final field in TimesheetHeaderField.values)
         PillItem(
           keyValue: 'timesheet-format-visible-${field.name}',
-          label: _fieldLabel(field),
+          label: AppText.strings.sheetField(field),
           selected: !_hiddenFields.contains(field),
           onTap: () => _toggleField(field),
         ),

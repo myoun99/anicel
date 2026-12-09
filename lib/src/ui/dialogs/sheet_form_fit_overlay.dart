@@ -91,6 +91,23 @@ class SheetFormFitLines extends CustomPainter {
         faint,
       );
     }
+    // The header: its boxes side by side, each with its title row.
+    for (final place in sheet.info) {
+      final right = place.left + place.width;
+      canvas
+        ..drawRect(
+          Rect.fromPoints(
+            at(place.left, sheet.infoTop),
+            at(right, sheet.infoBottom),
+          ),
+          faint,
+        )
+        ..drawLine(
+          at(place.left, sheet.infoTitleBottom),
+          at(right, sheet.infoTitleBottom),
+          faint,
+        );
+    }
   }
 
   @override
@@ -98,7 +115,7 @@ class SheetFormFitLines extends CustomPainter {
       old.form != form || old.viewport != viewport || old.dpi != dpi;
 }
 
-/// A HANDLE ON THE PICTURE ([SheetFormHandle]) where [viewport] shows it:
+/// A GRIP ON THE PICTURE ([SheetFormGrip]) where [viewport] shows it:
 /// a square at a corner, a shield over a column's edge, an arrow beside a
 /// row's — held, ringed. A press on it is its own and the paper under it
 /// does not move (「컨트롤 위에서 시작한 제스처는 그 컨트롤의 것」,
@@ -117,7 +134,7 @@ class SheetFormFitHandle extends StatelessWidget {
     required this.onLetGo,
   });
 
-  final SheetFormHandle handle;
+  final SheetFormGrip handle;
   final UserSheetForm form;
   final CanvasViewport viewport;
   final int dpi;
@@ -153,7 +170,7 @@ class SheetFormFitHandle extends StatelessWidget {
 
   /// Where [of]'s mark stands on the screen: off the edge it moves, its tip
   /// on it — over a column's, left of a row's.
-  Offset _markOf(SheetFormHandle of) => _onScreen(of.at(form)).translate(
+  Offset _markOf(SheetFormGrip of) => _onScreen(of.at(form)).translate(
     of.onTheLeft ? -size / 2 : 0,
     of.onTheTop ? -size / 2 : 0,
   );
@@ -165,16 +182,17 @@ class SheetFormFitHandle extends StatelessWidget {
   /// corner nearly meet — and a press takes the mark it is nearest, never
   /// whichever was laid over the other.
   bool _takes(Offset point) {
+    final grips = sheetFormGrips(form);
     final mine = (point - _markOf(handle)).distance;
-    bool beats(SheetFormHandle other) {
+    bool beats(SheetFormGrip other) {
       final theirs = (point - _markOf(other)).distance;
-      return other.index < handle.index ? theirs > mine : theirs >= mine;
+      return grips.indexOf(other) < grips.indexOf(handle)
+          ? theirs > mine
+          : theirs >= mine;
     }
 
     return mine <= reach / 2 &&
-        SheetFormHandle.on(form).every(
-          (other) => other == handle || beats(other),
-        );
+        grips.every((other) => other == handle || beats(other));
   }
 
   @override
@@ -195,7 +213,7 @@ class SheetFormFitHandle extends StatelessWidget {
       height: reach,
       child: DragVerbClaim(
         child: Listener(
-          key: ValueKey<String>('sheet-form-handle-${handle.name}'),
+          key: ValueKey<String>('sheet-form-handle-${handle.id}'),
           onPointerDown: (event) => onHeld(_onPaper(local(event.position))),
           onPointerMove: (event) => onDragged(_onPaper(local(event.position))),
           onPointerUp: (_) => onLetGo(),
@@ -216,7 +234,7 @@ class SheetFormFitHandle extends StatelessWidget {
 class _HandleMark extends CustomPainter {
   _HandleMark({required this.handle, required this.held, required this.takes});
 
-  final SheetFormHandle handle;
+  final SheetFormGrip handle;
   final bool held;
 
   /// Whether a press at a point of the box is this handle's.

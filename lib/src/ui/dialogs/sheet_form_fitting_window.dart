@@ -11,6 +11,7 @@ import '../../models/sheet_form_fitting.dart';
 import '../../models/sheet_paint_layer.dart';
 import '../../models/sheet_paper.dart';
 import '../../models/timesheet_document.dart';
+import '../../models/timesheet_info.dart' show TimesheetHeaderField;
 import '../../models/timesheet_sheet_kind.dart' show CompanySheet;
 import '../../models/timesheet_words.dart';
 import '../../models/user_sheet_form.dart';
@@ -32,6 +33,7 @@ import '../timesheet/paint_timesheet_page.dart';
 import '../timesheet/timesheet_document_painter.dart'
     show TimesheetDocumentLayout;
 import '../timesheet/timesheet_words_in.dart';
+import '../widgets/app_icon_button.dart';
 import '../widgets/app_window.dart';
 import '../widgets/drawn_again_when_the_screen_stands.dart';
 import '../widgets/field_slider.dart';
@@ -135,7 +137,7 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow>
   /// drag moves the handle's line by as much as the pointer went, never to
   /// the pointer: the mark stands off its line, and a press anywhere on it
   /// would have jumped the line there.
-  ({SheetFormHandle handle, UserSheetForm form, Offset from})? _held;
+  ({SheetFormGrip handle, UserSheetForm form, Offset from})? _held;
 
   void _drag(Offset to) {
     if (_held case (:final handle, :final form, :final from)) {
@@ -337,6 +339,7 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow>
             SheetFormNumber.row,
             SheetFormNumber.second,
           ]),
+          _header(),
           _group(strings.sheetFormMemoGroup, const [
             SheetFormNumber.memoLeft,
             SheetFormNumber.memoTop,
@@ -371,6 +374,67 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow>
     );
   }
 
+  /// The header's numbers, then a row a box — the value it takes, its
+  /// width and its taking away — and the adding of one (🗣️I-197-Q5
+  /// 「칸마다 들어갈 값을 고른다」).
+  Widget _header() {
+    final strings = AppText.strings;
+    return AppWindowField(
+      label: strings.sheetFormHeaderGroup,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          for (final number in const [
+            SheetFormNumber.infoLeft,
+            SheetFormNumber.infoTop,
+            SheetFormNumber.infoTitle,
+            SheetFormNumber.infoBody,
+          ])
+            _bar(number),
+          for (var box = 0; box < _form.info.length; box += 1)
+            Row(
+              spacing: 4,
+              children: [
+                PanelFlyoutButton(
+                  key: ValueKey<String>('sheet-form-fitting-box$box-field'),
+                  label: strings.sheetField(_form.info[box].field),
+                  entriesBuilder: () => TimesheetHeaderField.values
+                      .asFlyoutChoices(
+                        current: _form.info[box].field,
+                        keyPrefix: 'sheet-form-fitting-box$box-',
+                        labelOf: strings.sheetField,
+                        onPicked: (field) =>
+                            _set(_form.withBoxField(box, field)),
+                      ),
+                ),
+                Expanded(child: _bar(SheetFormBoxWidth(box))),
+                AppIconButton(
+                  keyValue: 'sheet-form-fitting-box$box-remove',
+                  tooltip: strings.sheetFormBoxRemove,
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => _set(_form.withoutBox(box)),
+                ),
+              ],
+            ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey<String>('sheet-form-fitting-box-add'),
+              onPressed: () => _set(_form.withBoxAdded()),
+              icon: Icon(
+                Icons.add,
+                size: 16,
+                color: AppColors.addGlyph(enabled: true),
+              ),
+              label: Text(strings.sheetFormBoxAdd),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _group(String label, List<SheetFormNumber> numbers) =>
       AppWindowField(
         label: label,
@@ -382,14 +446,17 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow>
       );
 
   /// [number]'s bar — lit while the handle held moves it.
-  Widget _bar(SheetFormNumber number) {
+  Widget _bar(SheetFormValue number) {
     final ceiling = number.ceilingOn(_form.paperFormat);
     final floor = number.floor;
     final value = number.of(_form).clamp(floor, ceiling);
     final lit = _held?.handle.changes.contains(number) ?? false;
     return FieldSlider(
       key: ValueKey<String>('sheet-form-fitting-${number.key}'),
-      label: AppText.strings.sheetFormNumber(number),
+      label: switch (number) {
+        SheetFormNumber() => AppText.strings.sheetFormNumber(number),
+        SheetFormBoxWidth() => AppText.strings.sheetFormBoxWidth,
+      },
       value: value,
       min: floor,
       max: ceiling,
@@ -486,7 +553,7 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow>
               ),
             ),
           ),
-          for (final handle in SheetFormHandle.on(_form))
+          for (final handle in sheetFormGrips(_form))
             SheetFormFitHandle(
               handle: handle,
               form: _form,

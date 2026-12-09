@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/sheet_form_fitting.dart';
 import 'package:anicel/src/models/sheet_paper.dart';
+import 'package:anicel/src/models/timesheet_info.dart';
 import 'package:anicel/src/models/user_sheet_form.dart';
 import 'package:anicel/src/models/xdts_sheet_form.dart';
 import 'package:anicel/src/models/xdts_viewer_sheet.dart';
@@ -265,5 +266,110 @@ void main() {
       (viewers.memo.left, viewers.memo.width, viewers.memo.height),
     );
     expect(ours.memo.top, closeTo(viewers.memo.top, 1));
+  });
+
+  group('🗣️the header (I-197-Q5 「머리칸도 끌어 맞춤」 — 「칸 경계를 끌어 '
+      '맞추고 칸마다 들어갈 값을 고른다」)', () {
+    // Three boxes, the header set off the paper's corner.
+    final boxed = [
+      (SheetFormNumber.infoLeft, 60.0),
+      (SheetFormNumber.infoTop, 5.0),
+      (SheetFormNumber.infoTitle, 4.0),
+      (SheetFormNumber.infoBody, 9.0),
+    ].fold(
+      paper.withBoxAdded().withBoxAdded().withBoxAdded(),
+      (form, number) => number.$1.on(form, number.$2),
+    );
+
+    test('its corner, its title row\'s bottom, its bottom and each box\'s '
+        'right edge stand where the sheet prints them', () {
+      final sheet = XdtsSheetForm(boxed, columns: 0);
+      double mm(int pixels) => pixels * 25.4 / XdtsSheetForm.dpi;
+      void near(SheetFormGrip grip, int x, int y) {
+        expect(grip.at(boxed).dx, closeTo(mm(x), 0.01), reason: grip.id);
+        expect(grip.at(boxed).dy, closeTo(mm(y), 0.01), reason: grip.id);
+      }
+
+      near(SheetFormHandle.infoCorner, sheet.infoLeft, sheet.infoTop);
+      near(
+        SheetFormHandle.infoTitleLine,
+        sheet.infoLeft,
+        sheet.infoTitleBottom,
+      );
+      near(SheetFormHandle.infoBottom, sheet.infoLeft, sheet.infoBottom);
+      expect(sheet.info, hasLength(3));
+      for (var box = 0; box < 3; box += 1) {
+        final place = sheet.info[box];
+        near(SheetFormBoxEdge(box), place.left + place.width, sheet.infoTop);
+      }
+      expect(
+        sheetFormGrips(boxed).whereType<SheetFormBoxEdge>(),
+        [for (var box = 0; box < 3; box += 1) SheetFormBoxEdge(box)],
+        reason: 'a grip a box',
+      );
+    });
+
+    test('a box\'s edge sizes that box alone; the rows\' handles their '
+        'heights; the corner moves the header', () {
+      final wider = const SheetFormBoxEdge(
+        1,
+      ).draggedBy(boxed, const Offset(5, 3));
+      expect(wider.info[1].widthMm, boxed.info[1].widthMm + 5);
+      expect(wider.info[0].widthMm, boxed.info[0].widthMm);
+      expect(wider.info[2].widthMm, boxed.info[2].widthMm);
+      expect(wider.infoTitleHeightMm, boxed.infoTitleHeightMm);
+
+      final titled = SheetFormHandle.infoTitleLine.draggedBy(
+        boxed,
+        const Offset(7, 1.5),
+      );
+      expect(titled.infoTitleHeightMm, 5.5);
+      expect(titled.infoBodyHeightMm, 9);
+      final bodied = SheetFormHandle.infoBottom.draggedBy(
+        boxed,
+        const Offset(7, -2),
+      );
+      expect(bodied.infoBodyHeightMm, 7);
+      expect(bodied.infoTitleHeightMm, 4);
+      final moved = SheetFormHandle.infoCorner.draggedBy(
+        boxed,
+        const Offset(-10, 3),
+      );
+      expect((moved.infoOriginLeftMm, moved.infoOriginTopMm), (50, 8));
+      expect(moved.info[0].widthMm, boxed.info[0].widthMm, reason: 'whole');
+    });
+
+    test('a box takes the value picked; one added takes the first value no '
+        'box has and the last\'s width; one taken away closes up', () {
+      expect(
+        [for (final box in boxed.info) box.field],
+        [
+          TimesheetHeaderField.episode,
+          TimesheetHeaderField.title,
+          TimesheetHeaderField.scene,
+        ],
+      );
+      final cut = boxed.withBoxField(1, TimesheetHeaderField.cut);
+      expect(cut.info[1].field, TimesheetHeaderField.cut);
+      expect(cut.info[1].widthMm, boxed.info[1].widthMm);
+
+      final wide = const SheetFormBoxWidth(2).on(boxed, 44);
+      final added = wide.withBoxAdded();
+      expect(added.info, hasLength(4));
+      expect(added.info[3].field, TimesheetHeaderField.cut);
+      expect(added.info[3].widthMm, 44);
+
+      final fewer = added.withoutBox(1);
+      expect(
+        [for (final box in fewer.info) box.field],
+        [
+          TimesheetHeaderField.episode,
+          TimesheetHeaderField.scene,
+          TimesheetHeaderField.cut,
+        ],
+      );
+      expect(const SheetFormBoxWidth(0).on(boxed, 0).info[0].widthMm, 0.5);
+      expect(const SheetFormBoxWidth(0).of(boxed), boxed.info[0].widthMm);
+    });
   });
 }
