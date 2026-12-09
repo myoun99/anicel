@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
+import '../playback/shown_pace_readout.dart';
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../text/app_strings.dart';
@@ -22,8 +23,8 @@ import '../../models/project_frame_rate.dart';
 
 /// What a [TimelineViewCluster] shows — the key both frame panels keep
 /// theirs by across their host's rebuilds (F-244 ⑧, `keptWhileSame`): its
-/// zoom, the cut's name it hears, and [trailing] — what the host's own
-/// controls beside it show.
+/// zoom, the cut's name it hears, the run whose pace it writes, and
+/// [trailing] — what the host's own controls beside it show.
 ///
 /// 🔬Measured (10-01, a comma drag released on 24 rows): the timeline's
 /// cluster was built anew at every commit — 47 elements, every one of them
@@ -38,8 +39,10 @@ typedef TimelineViewClusterFacts = ({
   ValueChanged<double>? onPixelsPerFrameChanged,
   VoidCallback? onZoomFit,
   ValueListenable<String>? cutName,
+  PaceRun? run,
   Object? trailing,
 });
+
 
 /// The view cluster shared VERBATIM by the timeline and storyboard tabs —
 /// the bar's right group: the cut's name, the zoom and its fit, plus
@@ -60,7 +63,9 @@ typedef TimelineViewClusterFacts = ({
 /// cut pill's from F-463 ④ (`CutCommandGroup`), and is the cluster's head
 /// again since F-491 ([_CutName]). The counter was the one thing on the bar
 /// that ticked with playback, which is what stood the zoom on a layer and
-/// a semantics boundary of its own (10-11 · 10-12) — gone with it.
+/// a semantics boundary of its own (10-11 · 10-12) — gone with it. The run's
+/// pace stands there now (I-208), four times a second on a tick layer of its
+/// own ([ShownPaceReadout]).
 ///
 /// One widget instead of two hand-copied Rows — the key strings
 /// ('timeline-zoom-readout', 'timeline-zoom-fit-button') stay unique on
@@ -72,6 +77,7 @@ class TimelineViewCluster extends StatelessWidget {
     required this.pixelsPerFrame,
     required this.onPixelsPerFrameChanged,
     this.cutName,
+    this.run,
     this.onZoomFit,
     this.trailing = const <Widget>[],
   });
@@ -85,6 +91,10 @@ class TimelineViewCluster extends StatelessWidget {
   /// legend's heading instead: the timeline's (I-154, 유저 2026-11-04:
   /// 「현재컷 이름을 여기로 옮겨서」).
   final ValueListenable<String>? cutName;
+
+  /// The run whose pace the bar writes (I-208) — none on a gap's bar, which
+  /// keeps the place ([ShownPaceReadout]).
+  final PaceRun? run;
 
   /// The zoom fit (I-111): the host's, which knows the end line its panel
   /// draws and the window it shows it in. Null keeps the button dark.
@@ -100,6 +110,9 @@ class TimelineViewCluster extends StatelessWidget {
   /// a whole percent (F-491). ↩️One from F-403 to F-491, when a step was
   /// 0.1%.
   static const int _zoomDecimals = 0;
+
+  /// Between the pace and the zoom after it — the cut name's breath.
+  static const double _paceBreath = 2;
 
   /// What the cluster adds to the height it was drawn at where it is shown:
   /// the zoom readout's one line grown under the OS text size.
@@ -134,6 +147,16 @@ class TimelineViewCluster extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     children: [
       if (cutName case final name?) _CutName(name: name),
+      // 🗣️I-208-Q1 b (유저 2026-12-09): 「컷 이름과 줌 % 사이 · 늘 보임」 —
+      // where the frame counter stood till F-463 ④, which the user knew.
+      Padding(
+        padding: const EdgeInsets.only(right: _paceBreath),
+        child: ShownPaceReadout(
+          run: run,
+          rate: projectFrameRate,
+          style: _zoomStyle,
+        ),
+      ),
       _zoomReadout(context),
       // 🗣️F-491 (23:15): 「오른쪽이 마지막에 남도록. 즉 지금으로 치면
       // fit버튼」 — the least of the group its bar shows, from the fit to

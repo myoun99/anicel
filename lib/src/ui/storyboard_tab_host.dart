@@ -23,7 +23,8 @@ import 'timeline/marker_commands.dart'
 import 'timeline/layer_name_commands.dart';
 import 'timeline/rail_column_swipe.dart' show RailSweepHistory;
 import 'timeline/timeline_action_toolbar.dart';
-import 'timeline/frame_panel_transport.dart' show FramePanelTransport;
+import 'timeline/frame_panel_transport.dart'
+    show FramePanelTransport, paceRunFor;
 import 'timeline/toolbar_panel_context.dart';
 import 'timeline/press_menu.dart' show PanelPressMenus;
 import 'timeline/press_menu_scope.dart';
@@ -678,6 +679,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
             onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
             onZoomFit: widget.onZoomFit,
             cutName: _session.cutUnderPlayhead.cutName,
+            run: paceRunFor(WorkingPanel.storyboard, _session),
             trailing: null,
           ),
           () => TimelineViewCluster(
@@ -686,6 +688,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
             onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
             onZoomFit: widget.onZoomFit,
             cutName: _session.cutUnderPlayhead.cutName,
+            run: paceRunFor(WorkingPanel.storyboard, _session),
           ),
         ),
       ),

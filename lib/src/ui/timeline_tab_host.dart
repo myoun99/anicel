@@ -48,7 +48,8 @@ import 'timeline/timeline_grid_hooks.dart' show TimelineRowMemoAux;
 import 'timeline/instance_editor_commands.dart';
 import 'timeline/layer_name_commands.dart';
 import 'timeline/timeline_action_toolbar.dart';
-import 'timeline/frame_panel_transport.dart' show FramePanelTransport;
+import 'timeline/frame_panel_transport.dart'
+    show FramePanelTransport, paceRunFor;
 import 'timeline/timeline_command_bar.dart' show TimelineCommandBar;
 import 'timeline/toolbar_panel_context.dart';
 import 'timeline/press_menu.dart' show PanelPressMenus;
@@ -986,6 +987,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
             onRasterizeLaneGroup: labels.onRasterizeLaneGroup,
             onResetLaneGroup: labels.onResetLaneGroup,
             transport: timelineTransport,
+            paceRun: paceRunFor(WorkingPanel.timeline, _session),
             // The legend's heading is the cut list (I-154).
             legendHeading: cutListButton(context, _session),
             timelineActionToolbar: timelineToolbar,
@@ -1101,6 +1103,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
       projectFrameRate: _session.projectSettings.projectFrameRate,
       pixelsPerFrame: pixelsPerFrame,
       onPixelsPerFrameChanged: null,
+      run: paceRunFor(WorkingPanel.timeline, _session),
       trailing: [
         TimelineOrientationToggle(
           orientation: widget.orientation,

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../panels/panel_collapsed_scope.dart';
+import '../playback/shown_pace_readout.dart' show PaceRun;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../text/app_strings.dart';
 import '../../models/camera_instruction.dart';
@@ -136,6 +137,7 @@ class TimelinePanel extends StatefulWidget {
     required this.orientation,
     required this.onOrientationChanged,
     this.transport,
+    this.paceRun,
     this.legendHeading,
     this.timelineActionToolbar,
     this.pixelsPerFrame = TimelinePanel.defaultPixelsPerFrame,
@@ -457,6 +459,9 @@ class TimelinePanel extends StatefulWidget {
   /// The panel's transport, at the start of its bar's left group
   /// ([TimelineCommandBar.transport]).
   final Widget? transport;
+
+  /// The run whose pace its bar writes ([TimelineViewCluster.run]).
+  final PaceRun? paceRun;
 
   /// The button the legend's heading is — the cut list, which names the
   /// cut the panel's playhead stands in (I-154: 「현재컷 이름을 여기로
@@ -898,6 +903,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
                 onZoomFit: widget.onZoomFit,
                 // Its cut's name is the legend's heading (I-154).
                 cutName: null,
+                run: widget.paceRun,
                 // The orientation toggle below: what it shows, and where its
                 // press goes.
                 trailing: widget.orientation,
@@ -907,6 +913,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
                 pixelsPerFrame: widget.pixelsPerFrame,
                 onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
                 onZoomFit: widget.onZoomFit,
+                run: widget.paceRun,
                 trailing: [
                   TimelineOrientationToggle(
                     orientation: widget.orientation,
