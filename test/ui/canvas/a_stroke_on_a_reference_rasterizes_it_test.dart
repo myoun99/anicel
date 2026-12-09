@@ -7,10 +7,13 @@ import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/import/import_destination.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
+    show transformGroupHeaderLane;
 
 import '../../helpers/panel_finders.dart' show visibleCanvasPoint;
 import '../../helpers/wait_window.dart' show windowBehind;
@@ -123,6 +126,23 @@ void main() {
 
     session.historyManager.undo();
     session.historyManager.undo();
+    expect(rowOf(session, row).mediaReference, isNotNull);
+  });
+
+  testWidgets('⛔a stroke on a PROPERTY LANE of a reference row rasterizes '
+      'nothing — the lane takes no stroke, and is not the row (F-196)', (
+    tester,
+  ) async {
+    final (session, row) = await openOnAReference(tester);
+    session.standOnRow(LaneRowAddress(row, transformGroupHeaderLane.laneId));
+    await tester.pumpAndSettle();
+
+    // ⚠️What the lane's own box does with the drag is the box's (a press a
+    // control takes) — not asked here: only that nothing is rasterized.
+    final stood = await windowBehind(tester, () => stroke(tester));
+    await tester.pumpAndSettle();
+
+    expect(stood, isNull);
     expect(rowOf(session, row).mediaReference, isNotNull);
   });
 
