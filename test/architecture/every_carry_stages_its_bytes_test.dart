@@ -219,6 +219,12 @@ const Set<String> _allowedFiles = {
   // (`FxPluginLibraryService.keep`). No project asset is carried — what a
   // project keeps of a plugin is its description, inside the effect.
   'lib/src/services/fx_plugins/fx_plugin_library_service.dart',
+  // The device's COMPANY PAPERS (I-197) are kept as the fonts and the
+  // plugins are: the library mints the name a paper's picture goes under
+  // and writes it at once (`SheetFormLibrary.keep`). No project asset is
+  // carried here — a cut's copy of the picture is carried by the pool's
+  // `carryPaper`, which stages it.
+  'lib/src/services/sheet_form_library_service.dart',
   // Registering a font with a project copies nothing: its bytes ARE held —
   // in that library, immutable under a name that means them for good — and
   // the text that registers it lands in the middle of somebody's typing,
