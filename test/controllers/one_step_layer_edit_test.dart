@@ -221,8 +221,10 @@ void main() {
       expect(h.seLayer.timeline[10]!.length, 3);
     });
 
+    // ↩️Its panel's cells till block-markers-5, shifted here by its offset:
+    // the panel says where its press stands on the row (`LayerMarks`).
     test('🗣️I-186-Q3: a track-owned row\'s marker moves between the cells '
-        'its panel counts, SHIFTED by its offset', () {
+        'of its own axis — the track\'s', () {
       final h = _Harness(
         a: {0: _drawing('a', 3)},
         b: {0: _drawing('b', 3)},
@@ -236,16 +238,15 @@ void main() {
         seOffset: 10,
       );
 
-      // Cut-local 0 = global 10, cut-local 2 = global 12.
       expect(
         h.controller
-            .layerWithMarkerMoved(_se, from: 0, to: 2)!
+            .layerWithMarkerMoved(_se, from: 10, to: 12)!
             .timeline[10]!
             .markers
             .keys,
         [2],
       );
-      h.controller.moveMarker(_se, from: 0, to: 2);
+      h.controller.moveMarker(_se, from: 10, to: 12);
       expect(h.seLayer.timeline[10]!.markers.keys, [2]);
     });
   });

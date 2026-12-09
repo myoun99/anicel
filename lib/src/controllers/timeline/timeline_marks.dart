@@ -396,39 +396,34 @@ class _TimelineMarks {
   );
 
   /// [layerId]'s row with the marker on its cell at [from] moved to [to] —
-  /// both counted on the panel's axis, as a press finds them — or null
+  /// both counted on the row's own axis, as [markerOnRowAt]'s — or null
   /// where [to] cannot take it: a cell of no block a person wrote
   /// ([canHoldMarkerAt]), or one holding a marker of its own. [from] itself
   /// is where it stood: the row as it is.
   ///
   /// 🗣️I-186-Q3 (유저 2026-12-04): 「다른 블록으로도」 — so any block of
   /// the row.
+  ///
+  /// ↩️Counted on the panel's axis till block-markers-5, the one marker
+  /// verb that was: the conte panel's axis is the track's, and each panel
+  /// now says where its press stands on the row (`LayerMarks`).
   Layer? layerWithMarkerMoved(
     LayerId layerId, {
     required int from,
     required int to,
-  }) {
-    final offset = _axisOffset(layerId);
-    return _withMarkerMoved(
-      _rowOf(layerId),
-      from + offset,
-      to + offset,
-    );
-  }
+  }) => _withMarkerMoved(_rowOf(layerId), from, to);
 
   /// The move [layerWithMarkerMoved] answers, as ONE undo step — nothing
   /// where it answers null or the row as it is.
-  void moveMarker(LayerId layerId, {required int from, required int to}) {
-    final offset = _axisOffset(layerId);
-    _editRowsAsOneStep(
-      {layerId: from + offset},
-      edit: (before, at) {
-        final after = _withMarkerMoved(before, at, to + offset);
-        return identical(after, before) ? null : after;
-      },
-      description: 'Move block marker',
-    );
-  }
+  void moveMarker(LayerId layerId, {required int from, required int to}) =>
+      _editRowsAsOneStep(
+        {layerId: from},
+        edit: (before, at) {
+          final after = _withMarkerMoved(before, at, to);
+          return identical(after, before) ? null : after;
+        },
+        description: 'Move block marker',
+      );
 
   /// [layer] with the marker on [from] on [to] instead (its own axis) —
   /// [layer] itself where they are one cell, null where there is no marker

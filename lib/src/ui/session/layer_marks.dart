@@ -381,12 +381,10 @@ class LayerMarks {
   /// where that cell holds none.
   bool beginMarkerDrag(LayerId layerId, int frameIndex) {
     final timeline = _controllers.timelineController;
-    // The transition row's cells are read on the track's axis through the
-    // spans the cut shows ([_onRowOwnAxis]) — one the cut does not edit
-    // takes no marker from here; every other row's, the panel's as found.
-    int? own(int frame) => _project.isTrackTransitionLayerId(layerId)
-        ? _transitionCellInCutAt(frame)
-        : frame;
+    // Each cell the hand reaches, on the row's own axis ([_onRowOwnAxis]) —
+    // the transition row's through the spans the cut shows, and one the cut
+    // does not edit takes no marker from here.
+    int? own(int frame) => _onRowOwnAxis(layerId, frame);
     final from = own(frameIndex);
     Layer? movedTo(int to) => switch ((from, own(to))) {
       (final from?, final to?) => timeline.layerWithMarkerMoved(
