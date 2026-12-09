@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/signed_memo.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
@@ -440,7 +441,11 @@ void paintTimelineRunGlyph(
 }) {
   final glyph = laidOutGlyph(
     text,
-    type.copyWith(height: 1, fontWeight: FontWeight.w700),
+    _onABoldLine.resolve(
+      type,
+      null,
+      () => type.copyWith(height: 1, fontWeight: FontWeight.w700),
+    ),
   );
   glyph.paint(
     canvas,
@@ -450,6 +455,12 @@ void paintTimelineRunGlyph(
     ),
   );
 }
+
+/// [paintTimelineRunGlyph]'s type on its bold line — one style object a
+/// type, as every word a paint sets is (`styleInked`).
+final SignedMemo<Null, TextStyle> _onABoldLine = SignedMemo(
+  'a type on a bold line',
+);
 
 /// The pattern span's outline (UI-R19 #2).
 ///

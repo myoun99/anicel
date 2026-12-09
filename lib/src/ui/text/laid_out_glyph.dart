@@ -77,6 +77,21 @@ final BoundedMemoOn<Color, TextStyle> _inked = BoundedMemoOn(
 /// ground law's two, and a row's few block inks.
 const int _inksAStyleKeeps = 32;
 
+/// [style] at [fontSize] — the same object for the same size, as
+/// [styleInked] is for an ink: a ruler's numbers fitted to the cells of a
+/// zoom.
+TextStyle styleSized(TextStyle style, double fontSize) =>
+    _sized.resolve(style, fontSize, () => style.copyWith(fontSize: fontSize));
+
+final BoundedMemoOn<double, TextStyle> _sized = BoundedMemoOn(
+  'a style at a size',
+  _sizesAStyleKeeps,
+);
+
+/// The sizes [styleSized] keeps of one style before it starts over — a
+/// ruler's fitted size at each zoom it passes through.
+const int _sizesAStyleKeeps = 32;
+
 /// Roomy enough for the widest live set (a storyboard-zoom ruler shows
 /// hundreds of headers × two styles) while bounding memory.
 const int _cacheCap = 2048;

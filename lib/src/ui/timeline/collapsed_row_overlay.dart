@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
+import '../../core/signed_memo.dart';
 import '../../models/app_accents.dart' show AppColorMode;
 import '../../models/frame.dart' show InbetweenMark, drawingHeadOf;
 import '../canvas/flip_hud_model.dart';
@@ -906,19 +907,24 @@ class _CollapsedStripPainter extends CustomPainter
     InbetweenMark? ring,
   }) {
     final room = place.room;
+    final look = timelineBlockWordStyle(
+      baseTextStyle,
+      ink: color ?? _headInk,
+      fontSize: _labelFontSize,
+      bold: false,
+    );
     // Its letter gaps give way first, then it narrows (F-234-Q1).
     final set = timelineWordSetOnto(
       text,
-      timelineBlockWordStyle(
-        baseTextStyle,
-        ink: color ?? _headInk,
-        fontSize: _labelFontSize,
-        bold: false,
-      ).copyWith(
+      // One style object a look, as every word a paint sets is
+      // (`styleInked`).
+      _haloed.resolve(
+        look,
+        null,
         // ⑩: flat here too — see [_halo]. The frame half had its own copy
         // of the shadow, which is exactly how a look that was supposed to
         // be gone survives a deletion.
-        shadows: _CollapsedRowOverlayState._halo,
+        () => look.copyWith(shadows: _CollapsedRowOverlayState._halo),
       ),
       room.width,
     );
@@ -981,3 +987,7 @@ class _CollapsedStripPainter extends CustomPainter
         frameStartIndex,
       );
 }
+
+/// A block word's look, flat ([_CollapsedRowOverlayState._halo]) — one
+/// object a look.
+final SignedMemo<Null, TextStyle> _haloed = SignedMemo('a look made flat');

@@ -340,13 +340,10 @@ class TimelineFrameRulerPainter extends CustomPainter
     if (writing.number.isNotEmpty) {
       // Labels keep one ink whatever the playhead range (UI-R18 #9), set in
       // the type the cadence measured ([TimelineRulerScale.numberType]).
-      final style = scale
-          .numberTypeAt(everyFrame: everyFrame)
-          .copyWith(
-            color: everyFrame
-                ? colorScheme.onSurface
-                : colorScheme.onSurfaceVariant,
-          );
+      final style = styleInked(
+        scale.numberTypeAt(everyFrame: everyFrame),
+        everyFrame ? colorScheme.onSurface : colorScheme.onSurfaceVariant,
+      );
       final painter = laidOutGlyph(
         writing.number,
         scale.inkOf(style, current: current),
@@ -390,8 +387,9 @@ class TimelineFrameRulerPainter extends CustomPainter
   static TextStyle numberType(
     TimelineRulerScale scale, {
     required bool everyFrame,
-  }) => scale.face.copyWith(
-    fontSize: everyFrame
+  }) => styleSized(
+    scale.face,
+    everyFrame
         ? timelineFittedGlyphFontSize(
             11,
             scale.metrics.frameCellWidth,

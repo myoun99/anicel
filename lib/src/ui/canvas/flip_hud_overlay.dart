@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/bounded_memo.dart';
+import '../../core/signed_memo.dart';
 import '../../models/app_frame_grid_settings.dart';
 import '../../models/frame.dart'
     show InbetweenMark, defaultUnnamedDrawingMark, drawingHeadOf;
@@ -643,12 +645,17 @@ class FlipHudPainter extends CustomPainter
   }
 
   /// The app's face alone — the ambient line height would move every name.
-  TextStyle _railNameStyle(FlipHudRow row, Color ink) =>
-      appFaceOf(baseTextStyle).copyWith(
-        fontSize: row.isLane ? 10.5 : 11.5,
-        fontWeight: row.isLane ? FontWeight.w400 : FontWeight.w600,
-        color: row.isLane ? ink.withValues(alpha: 0.82) : ink,
-      );
+  /// One style object a look ([BoundedMemoOn]), as every word a paint sets
+  /// is (`styleInked`).
+  TextStyle _railNameStyle(FlipHudRow row, Color ink) => _railNames.resolve(
+    baseTextStyle,
+    (row.isLane, ink),
+    () => appFaceOf(baseTextStyle).copyWith(
+      fontSize: row.isLane ? 10.5 : 11.5,
+      fontWeight: row.isLane ? FontWeight.w400 : FontWeight.w600,
+      color: row.isLane ? ink.withValues(alpha: 0.82) : ink,
+    ),
+  );
 
   TextPainter _kindIconPainter(FlipHudRow row, Color ink) {
     final icon = layerKindIcon(row.kind);
@@ -933,7 +940,11 @@ class FlipHudPainter extends CustomPainter
       final set = timelineWordSetOnto(
         text,
         timelineBlockWordStyle(
-          baseTextStyle.copyWith(fontWeight: FontWeight.w400),
+          _regularOf.resolve(
+            baseTextStyle,
+            null,
+            () => baseTextStyle.copyWith(fontWeight: FontWeight.w400),
+          ),
           ink: color,
           fontSize: bold ? _headWordSize : 12,
           bold: bold,
@@ -1022,3 +1033,16 @@ class FlipHudPainter extends CustomPainter
     unnamedMark,
   );
 }
+
+/// The rail's names, one style object a look a base
+/// (`_railNameStyle`).
+final BoundedMemoOn<(bool, Color), TextStyle> _railNames = BoundedMemoOn(
+  "a base's flip rail names",
+  16,
+);
+
+/// A base at the regular weight the window's block words start from — one
+/// object a base.
+final SignedMemo<Null, TextStyle> _regularOf = SignedMemo(
+  'a base at the regular weight',
+);

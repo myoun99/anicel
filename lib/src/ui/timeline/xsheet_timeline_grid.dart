@@ -1486,13 +1486,12 @@ class XSheetFrameRailPainter extends CustomPainter
     }
     if (writing.number.isNotEmpty) {
       // Set in the type the cadence measured ([TimelineRulerScale.numberType]).
-      final style = scale
-          .numberTypeAt(everyFrame: scale.labelEveryFrames == 1)
-          .copyWith(
-            color: scale.modelAt(frameIndex).outsidePlaybackRange
-                ? colorScheme.onSurfaceVariant.withValues(alpha: 0.55)
-                : colorScheme.onSurface,
-          );
+      final style = styleInked(
+        scale.numberTypeAt(everyFrame: scale.labelEveryFrames == 1),
+        scale.modelAt(frameIndex).outsidePlaybackRange
+            ? colorScheme.onSurfaceVariant.withValues(alpha: 0.55)
+            : colorScheme.onSurface,
+      );
       final painter = laidOutGlyph(
         writing.number,
         scale.inkOf(style, current: current),
@@ -1522,10 +1521,11 @@ class XSheetFrameRailPainter extends CustomPainter
   static TextStyle numberType(
     TimelineRulerScale scale, {
     required bool everyFrame,
-  }) => scale.face.copyWith(
+  }) => styleSized(
+    scale.face,
     // 14 → 11, the SHARED ruler's base (R10 R6). The 14 was the sheet's
     // own number, affordable only while the rail was 72 wide.
-    fontSize: timelineFittedGlyphFontSize(
+    timelineFittedGlyphFontSize(
       11,
       scale.metrics.frameCellWidth,
       crossExtent: scale.crossExtent,

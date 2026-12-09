@@ -9,11 +9,17 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/ui/text/laid_out_glyph.dart';
+import 'package:anicel/src/ui/text/vertical_writing_text.dart'
+    show paintVerticalText;
 import 'package:anicel/src/ui/text/word_bake.dart';
 import 'package:anicel/src/ui/text/word_condensation.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_style.dart';
 import 'package:anicel/src/ui/timeline/timeline_glyph_cache.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_run_labels_painter.dart';
+import 'package:anicel/src/ui/timeline/timeline_run_end_handles.dart'
+    show paintTimelineRunGlyph;
+import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart'
+    show TimesheetDocumentPainter;
 
 import '../../helpers/word_bakes.dart';
 import '../timeline/timeline_frame_geometry_probe.dart';
@@ -161,6 +167,79 @@ void main() {
     }
     expect(debugStyleKeysMade - before, 1);
     expect(timelineSecondsType(face, 9), same(timelineSecondsType(face, 9)));
+  });
+
+  test('a ruler\'s fitted size is one style a size', () {
+    final face = fresh(fontFamily: 'Face');
+    final sized = styleSized(face, 7.5);
+    expect(styleSized(face, 7.5), same(sized));
+    expect(sized, face.copyWith(fontSize: 7.5));
+    expect(styleSized(face, 8), isNot(same(sized)));
+  });
+
+  test('a word centred on its ink is one style a style', () {
+    final style = fresh();
+    final centred = timelineWordInkCentred(style);
+    expect(timelineWordInkCentred(style), same(centred));
+    expect(
+      centred,
+      style.copyWith(
+        height: 1,
+        leadingDistribution: TextLeadingDistribution.even,
+      ),
+    );
+  });
+
+  test('a column is set in one style a size, paint after paint', () {
+    final style = fresh(fontSize: 12);
+    final before = debugStyleKeysMade;
+    for (var paint = 0; paint < 3; paint += 1) {
+      aCanvas(
+        (canvas) => paintVerticalText(
+          canvas,
+          'あいう',
+          style: style,
+          centerX: 10,
+          top: 0,
+          mainExtent: 60,
+          naturalCellExtent: 20,
+          setWord: paintScaledText,
+        ),
+      );
+    }
+    expect(debugStyleKeysMade - before, 1);
+  });
+
+  test('a run button\'s glyph is set in one style a type', () {
+    final type = fresh(fontSize: 9);
+    final before = debugStyleKeysMade;
+    for (var paint = 0; paint < 3; paint += 1) {
+      aCanvas(
+        (canvas) => paintTimelineRunGlyph(
+          canvas,
+          text: '+',
+          slot: const Rect.fromLTWH(0, 0, 12, 12),
+          type: type,
+        ),
+      );
+    }
+    expect(debugStyleKeysMade - before, 1);
+  });
+
+  test('the sheet\'s words are one style a look', () {
+    final face = fresh(fontFamily: 'Face');
+    TextStyle words({bool bold = false}) =>
+        TimesheetDocumentPainter.wordsStyle(face, fontSize: 10, bold: bold);
+    expect(words(), same(words()));
+    expect(words(bold: true), isNot(same(words())));
+    expect(
+      words(bold: true),
+      face.copyWith(
+        color: words().color,
+        fontSize: 10,
+        fontWeight: FontWeight.w600,
+      ),
+    );
   });
 
   testWidgets('words baked in one ink draw with one paint, made opaque', (

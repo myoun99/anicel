@@ -241,10 +241,14 @@ class _TimesheetInstructionPass {
     paintVerticalText(
       canvas,
       label,
-      style: _painter.face.copyWith(
-        color: TimesheetDocumentPainter._ink,
-        fontSize: fontSize,
-        fontWeight: FontWeight.bold,
+      style: _instructionTypes.resolve(
+        _painter.face,
+        fontSize,
+        () => _painter.face.copyWith(
+          color: TimesheetDocumentPainter._ink,
+          fontSize: fontSize,
+          fontWeight: FontWeight.bold,
+        ),
       ),
       centerX:
           columnLeft + columnWidth - instructionLabelInset - glyphWidth / 2,
@@ -355,3 +359,10 @@ class _TimesheetInstructionPass {
     canvas.restore();
   }
 }
+
+/// An instruction's writing on the sheet, one style object a size a face —
+/// as every word a paint sets is (`styleInked`).
+final BoundedMemoOn<double, TextStyle> _instructionTypes = BoundedMemoOn(
+  "a face's instruction types",
+  16,
+);

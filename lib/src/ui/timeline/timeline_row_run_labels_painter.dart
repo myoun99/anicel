@@ -199,7 +199,10 @@ class TimelineRowRunLabelsPainter extends CustomPainter
   /// squeezed row (R26 #38 · #15), and it was set from a bare `TextStyle`,
   /// which named no face — so it drew in the OS's font while the name beside
   /// it drew in the app's.
-  TextStyle get labelStyle => timelineBlockWordStyle(
+  ///
+  /// Asked once a painter, not twice a number (🔬F-658, 12-09: its memo's
+  /// lookups were 0.4% of a zoom step's UI thread once the copies went).
+  late final TextStyle labelStyle = timelineBlockWordStyle(
     baseTextStyle,
     ink: timelineInBlockInk().withValues(alpha: 0.72),
     fontSize: timelineRunLabelFontSize,

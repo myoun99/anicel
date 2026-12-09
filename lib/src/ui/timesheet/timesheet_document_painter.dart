@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
+import '../../core/bounded_memo.dart';
 import '../../core/color_matrix.dart'
     show luminanceB, luminanceG, luminanceR;
 import '../../core/contain_rect.dart' show containFit;
@@ -31,6 +32,7 @@ import '../../models/xdts_sheet_form.dart';
 import '../../models/xdts_viewer_notation.dart';
 import '../../models/xdts_viewer_sheet.dart' show xdtsViewerOverlaps;
 import '../text/dialogue_fit_paint.dart';
+import '../text/laid_out_glyph.dart' show styleInked, styleSized;
 import '../text/vertical_writing.dart'
     show verticalTextCells, verticalTextSpanCount;
 import '../canvas/display_resample.dart' show displayScaleOf;
@@ -1077,7 +1079,7 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
     paintVerticalText(
       canvas,
       word,
-      style: face.copyWith(color: _ink, fontSize: 10),
+      style: styleInked(styleSized(face, 10), _ink),
       centerX: centerX,
       top: top,
       mainExtent: bottom - top,
@@ -1094,15 +1096,22 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
   /// 2026-09-26: 「최대한 안움직이게」): the editor types a box's words in
   /// the style they were printed in, so opening it moves no glyph. ↩️The
   /// editor had its own copy, and named no face — it typed in another font.
+  ///
+  /// One style object a look for as long as [face] lives ([BoundedMemoOn]),
+  /// as every word a paint sets is (`styleInked`).
   static TextStyle wordsStyle(
     TextStyle face, {
     required double fontSize,
     Color color = _ink,
     bool bold = false,
-  }) => face.copyWith(
-    color: color,
-    fontSize: fontSize,
-    fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+  }) => _wordsStyles.resolve(
+    face,
+    (fontSize, color, bold),
+    () => face.copyWith(
+      color: color,
+      fontSize: fontSize,
+      fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+    ),
   );
 
   /// A header box's value: set this size, bold, centred on the box, in
@@ -1368,3 +1377,8 @@ class TimesheetPlayheadPainter extends CustomPainter with RepaintOnProps {
 /// 제안이고 숫자는 바꿔도 된다」), answered as it was put. Only a column's
 /// title stops there: a block's word narrows on and is never cut.
 const double columnTitleNarrowest = 0.5;
+
+/// The sheet's word styles ([TimesheetDocumentPainter.wordsStyle]), one
+/// object a look a face.
+final BoundedMemoOn<(double, Color, bool), TextStyle> _wordsStyles =
+    BoundedMemoOn("a face's sheet word styles", 32);

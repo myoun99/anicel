@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/bounded_memo.dart';
+import '../../core/signed_memo.dart';
 import '../text/word_condensation.dart';
 import '../theme/app_theme.dart';
 import '../theme/conte_ink.dart';
@@ -236,10 +237,19 @@ const int _blockWordLooksABaseKeeps = 64;
 /// [style] set so a word's box stands symmetric about its ink — `height: 1`,
 /// the leading spread evenly ([timelineBlockWordStyle]'s why) — what a word
 /// centred by its box, or closed round by a ring (`head_ring.dart`), is set
-/// in.
-TextStyle timelineWordInkCentred(TextStyle style) => style.copyWith(
-  height: 1,
-  leadingDistribution: TextLeadingDistribution.even,
+/// in. One object a style for as long as [style] lives, as the block word's
+/// type is.
+TextStyle timelineWordInkCentred(TextStyle style) => _inkCentred.resolve(
+  style,
+  null,
+  () => style.copyWith(
+    height: 1,
+    leadingDistribution: TextLeadingDistribution.even,
+  ),
+);
+
+final SignedMemo<Null, TextStyle> _inkCentred = SignedMemo(
+  'a style centred on its ink',
 );
 
 /// The type a block's NAME is set in under [base]: the ambient type, at

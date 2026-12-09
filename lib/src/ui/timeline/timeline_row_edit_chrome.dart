@@ -41,6 +41,7 @@ import 'timeline_tile_raster_source.dart' show TimelineRowGrip;
 import '../effective_device_pixel_ratio.dart';
 import '../text/app_face.dart';
 import '../text/app_strings.dart';
+import '../text/laid_out_glyph.dart' show styleInked, styleSized;
 import '../repaint_props.dart';
 import 'memo_token.dart';
 import '../theme/app_theme.dart' show AppCursors;
@@ -864,13 +865,9 @@ class TimelineRowEditChromePainter extends CustomPainter with RepaintOnProps {
             canvas,
             text: '+',
             slot: target.rect,
-            type: face.copyWith(
-              fontSize: (glyphSize + 2) * _glyphFitIn(target.rect),
-              color: timelineRunGlyphColor(
-                colorScheme,
-                hovered: target.id == hoveredId,
-                operating: target.id == operatingId,
-              ),
+            type: _glyphType(
+              (glyphSize + 2) * _glyphFitIn(target.rect),
+              target.id,
             ),
           );
         case TimelineRowRunTagTarget():
@@ -878,18 +875,23 @@ class TimelineRowEditChromePainter extends CustomPainter with RepaintOnProps {
             canvas,
             text: target.letter,
             slot: target.rect,
-            type: face.copyWith(
-              fontSize: glyphSize * _glyphFitIn(target.rect),
-              color: timelineRunGlyphColor(
-                colorScheme,
-                hovered: target.id == hoveredId,
-                operating: target.id == operatingId,
-              ),
-            ),
+            type: _glyphType(glyphSize * _glyphFitIn(target.rect), target.id),
           );
       }
     }
   }
+
+  /// A run button's glyph type at [fontSize], in the ink its button [id]
+  /// wears — one style object a look ([styleSized], [styleInked]), as every
+  /// word a paint sets is.
+  TextStyle _glyphType(double fontSize, String id) => styleInked(
+    styleSized(face, fontSize),
+    timelineRunGlyphColor(
+      colorScheme,
+      hovered: id == hoveredId,
+      operating: id == operatingId,
+    ),
+  );
 
   /// A run button's glyph keeps to its box ([timelineRunClusterGlyphFit]).
   double _glyphFitIn(Rect slot) => timelineRunClusterGlyphFit(
