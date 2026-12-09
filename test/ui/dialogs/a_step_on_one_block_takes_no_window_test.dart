@@ -210,6 +210,40 @@ void main() {
     expect(stretches, 1, reason: 'let go of at the turn it waited on');
   });
 
+  testWidgets('a work ahead back from a wait of its own once its step was '
+      'taken takes no turn of the screen either', (tester) async {
+    final context = await pump(tester);
+    final told = Completer<void>();
+    var stretches = 0;
+    unawaited(
+      underWay(context, told).then((_) {}),
+    );
+    unawaited(
+      takeBehindTheWaitWindow(
+        context,
+        (
+          ahead: (_) async {
+            await told.future;
+            stretches += 1;
+            await theScreensTurn();
+            stretches += 1;
+          },
+          step: () => steps += 1,
+        ),
+        window: AppWaitWindow.working('work'),
+        blocks: const ['A1'],
+      ),
+    );
+    expect(steps, 1, reason: 'the first, taken as the second came');
+    StepUnderWay.instance.settle();
+    expect(steps, 2);
+    told.complete();
+    await tester.pump(Duration.zero);
+    expect(stretches, 1, reason: 'back from its wait, a stretch');
+    await tester.pump(Duration.zero);
+    expect(stretches, 1, reason: 'and no turn after it');
+  });
+
   testWidgets('one whose work ahead fails takes no step, and says so', (
     tester,
   ) async {
