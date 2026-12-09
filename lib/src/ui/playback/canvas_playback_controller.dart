@@ -11,6 +11,7 @@ import '../../services/playback/playback_frame_mapping.dart';
 import '../../services/playback/playback_lap.dart';
 import '../../services/playback/playback_scope.dart';
 import '../../services/playback/playhead_way.dart';
+import '../../services/playback/shown_pace.dart';
 import '../../models/storyboard_timeline_layout.dart';
 import 'playback_transport.dart';
 import 'looking_ticker.dart';
@@ -67,7 +68,8 @@ class CanvasPlaybackController extends ChangeNotifier
     this.onStopped,
     this.onStoppedInGap,
     this.onPlaylistWarmRequested,
-  });
+    ShownPace? shownPace,
+  }) : _shownPace = shownPace ?? ShownPace();
 
   final Project Function() resolveProject;
 
@@ -259,6 +261,15 @@ class CanvasPlaybackController extends ChangeNotifier
   /// one it skipped.
   int get droppedFrames => _droppedFrames;
 
+  /// The frames the run shows the screen, told where its drops are counted
+  /// ([_countTheWay]) and started afresh where they are.
+  final ShownPace _shownPace;
+
+  /// The frames a second the run has shown over the last second
+  /// ([ShownPace.perSecond]) — null while nothing plays, and till it has
+  /// left two frames since it started or was put on one.
+  double? get shownPerSecond => _run == null ? null : _shownPace.perSecond();
+
   /// 🚨★★★ T28 — PLAYING, OR NOT. There is no third state.
   ///
   /// 유저 확정 2026-08-13: 「재생, 일시정지상태의 **필요성을 못느끼겠음**.
@@ -363,6 +374,7 @@ class CanvasPlaybackController extends ChangeNotifier
     _scope = scope;
     _run = (playlist: found.playlist, window: found.window, lap: lap);
     _droppedFrames = 0;
+    _shownPace.clear();
     _currentGlobalFrame = onlyThese?.start ?? lap.clamp(startGlobalFrame ?? 0);
     onPlaylistWarmRequested?.call(found.playlist, scope, _currentGlobalFrame);
     onStartsAt?.call(_currentGlobalFrame);
@@ -437,6 +449,7 @@ class CanvasPlaybackController extends ChangeNotifier
     }
     _currentGlobalFrame = run.lap.clamp(globalFrameIndex);
     _droppedFrames = 0;
+    _shownPace.clear();
     if (isPlaying) {
       _standHere();
     }
@@ -617,11 +630,21 @@ class CanvasPlaybackController extends ChangeNotifier
   /// counted the frames a run then WAITED before, which it went on to show.
   /// Each also left a last reading behind, which a run going on from a wait
   /// had to remember to forget.
+  ///
+  /// The frame it leaves, shown, is told to its pace ([shownPerSecond]) —
+  /// the lap's last as it wraps among them: the pace runs on over the lap's
+  /// end where the count starts again.
   void _countTheWay({required int to, required int passed}) {
+    if (to == _currentGlobalFrame) {
+      return;
+    }
+    final shown = frameIsThere?.call(_currentGlobalFrame) ?? true;
+    if (shown) {
+      _shownPace.shown();
+    }
     if (to < _currentGlobalFrame) {
       _droppedFrames = 0;
-    } else if (to > _currentGlobalFrame) {
-      final shown = frameIsThere?.call(_currentGlobalFrame) ?? true;
+    } else {
       _droppedFrames += passed + (shown ? 0 : 1);
     }
   }
