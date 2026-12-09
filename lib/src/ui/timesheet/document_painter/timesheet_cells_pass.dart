@@ -376,7 +376,7 @@ class _TimesheetCellsPass {
           continue;
         }
         final slot = _CellSlot(
-          cell: cell,
+          cell: _carriedHead(spec.kind, reach.shareFrom, row, cells) ?? cell,
           row: row,
           rows: rows,
           columnLeft: columnLeft,
@@ -384,7 +384,7 @@ class _TimesheetCellsPass {
           centerX: centerX,
           cellTop: cellTop,
           cellBottom: cellBottom,
-          seColumn: seColumn,
+          kind: spec.kind,
           stretchOver: _painter.document.stretchLineOver(spec.kind),
           lead: leadOf(frame),
         );
@@ -396,7 +396,7 @@ class _TimesheetCellsPass {
         // F-165: an entry that began in an earlier half writes the rest of
         // its dialogue here, from this half's top — its share of the words
         // laid over the whole span ([_TimesheetSePass.paintSeDialogueShare]).
-        if (reach.shareFrom case final from? when row == 0) {
+        if (reach.shareFrom case final from? when seColumn && row == 0) {
           _painter._se.paintSeDialogueShare(
             canvas,
             start: cells[from],
@@ -611,6 +611,9 @@ class _TimesheetCellsPass {
           slot,
           rows: _gridOf(slot, rowCount: rowCount),
         );
+      case TimesheetCellKind.emptyRunSpan
+          when slot.kind == TimesheetColumnKind.cel:
+        slot.paintWave(canvas);
       case TimesheetCellKind.emptyRunSpan:
         slot.paintStretchLine(canvas);
       case TimesheetCellKind.empty:
@@ -624,9 +627,9 @@ class _TimesheetCellsPass {
 /// drawn end), those a view of [shown] reaches ([TimesheetRows.reached])
 /// from the
 /// start of the span that reaches the first ([_spanStartRow]) to the
-/// column's last cell — and, where an SE entry came in from an earlier
-/// half, the frame it starts on: row 0 writes its share of the words
-/// (F-165).
+/// column's last cell — and, where a run came in from an earlier half,
+/// the frame it starts on: row 0 writes an SE entry's share of the words
+/// (F-165), a CELL row's head ([_carriedHead], I-207).
 ///
 /// ⛔ONE answer for the paint and the drag print ([timesheetDragPrint]): a
 /// print that reached other rows than the paint would re-print a drag the
@@ -651,8 +654,9 @@ class _TimesheetCellsPass {
   final (first, last) = rows.reached(shown, rowsShown);
   final from = _spanStartRow(cells, startFrame, first);
   final to = math.min(last, cells.length - startFrame);
-  final offset = seColumn && from == 0 && to > 0
-      ? cells[startFrame].spanOffset ?? 0
+  final opening = from == 0 && to > 0 ? cells[startFrame] : null;
+  final offset = opening != null && _carriesIn(kind, opening)
+      ? opening.spanOffset ?? 0
       : 0;
   return (
     rowCount: rowsShown,
@@ -721,6 +725,55 @@ List<Object?> _cellsShown(
   return read;
 }
 
+/// Whether a column of [kind] whose half opens on [cell] writes the run it
+/// carries in at its top: an SE entry its share of the words (F-165), the
+/// CELL block a held drawing's head or an empty run's × ([_carriedHead]) —
+/// a dot a run keeps on its own row is what that row shows, and stays.
+bool _carriesIn(TimesheetColumnKind kind, TimesheetCell cell) =>
+    switch (kind) {
+      TimesheetColumnKind.se => true,
+      TimesheetColumnKind.cel =>
+        cell.kind == TimesheetCellKind.held ||
+            cell.kind == TimesheetCellKind.emptyRunSpan,
+      _ => false,
+    };
+
+/// What a CELL row's first row after a break writes in place of its own
+/// cell: the head of the run it carries in from an earlier half — the
+/// drawing's number or mark, or the × of an empty run ([_columnRows]'s
+/// `shareFrom`) — or null where it writes its own.
+///
+/// 🗣️I-207 (유저 2026-12-09): 「업계에서 셀란은 페이지 넘어갈때(같은
+/// 페이지 내에서 칸이 옆으로 넘어갈때도 마찬가지), 시작부분에 현재
+/// 비쳐지고있는 번호를 그리는게 룰 … 67코마가 x일때도 마찬가지. 73코마에
+/// x를 그림. 이는 표기만 이렇게 하는것」 — the paper writes it; the timeline
+/// and the data keep the run as it is.
+TimesheetCell? _carriedHead(
+  TimesheetColumnKind kind,
+  int? carriedFrom,
+  int row,
+  List<TimesheetCell> cells,
+) => kind == TimesheetColumnKind.cel && row == 0 && carriedFrom != null
+    ? cells[carriedFrom]
+    : null;
+
+/// The wave a run of nothing lasts down [cell]: from the row's top to its
+/// bottom on its middle, bowed [bow] left then right — the XDTS Viewer's
+/// ([_XdtsNotationPass]) and our CELL block's past an × (I-207).
+Path _waveDown(Rect cell, {required double bow}) {
+  final x = cell.center.dx;
+  return Path()
+    ..moveTo(x, cell.top)
+    ..cubicTo(
+      x - bow,
+      cell.top + bow,
+      x + bow,
+      cell.bottom - bow,
+      x,
+      cell.bottom,
+    );
+}
+
 /// [firstRow], walked back to the start of the span that reaches it.
 ///
 /// 🗣️F-78 (유저 2026-09-11): 「타임시트의 se행. se블록의 이름란이 뷰포트에서
@@ -767,7 +820,7 @@ class _CellSlot {
     required this.centerX,
     required this.cellTop,
     required this.cellBottom,
-    required this.seColumn,
+    required this.kind,
     required this.stretchOver,
     required this.lead,
   });
@@ -783,7 +836,10 @@ class _CellSlot {
   final double cellTop;
   final double cellBottom;
   Offset get cellCenter => Offset(centerX, (cellTop + cellBottom) / 2);
-  final bool seColumn;
+
+  /// The kind of column the cell is printed in.
+  final TimesheetColumnKind kind;
+  bool get seColumn => kind == TimesheetColumnKind.se;
 
   /// The top and the bottom of the span the cell lies in — from the row
   /// it began on, an earlier half's too, to the row it ends on.
@@ -821,6 +877,23 @@ class _CellSlot {
       );
     }
   }
+
+  /// The wave down a row of the CELL block's empty run past its ×, every
+  /// row of it to the next value — the viewer's wave ([_waveDown]).
+  ///
+  /// 🗣️I-207 (유저 2026-12-09): 「x 이후는 포녹6초시트처럼 뒤 칸을
+  /// 물결표시로 채움」 — on the paper alone; the ACTION block keeps its
+  /// stretch line past an × (F-430).
+  void paintWave(Canvas canvas) => canvas.drawPath(
+    _waveDown(
+      Rect.fromLTRB(columnLeft, cellTop, columnLeft + columnWidth, cellBottom),
+      bow: (cellBottom - cellTop) / 4,
+    ),
+    Paint()
+      ..color = TimesheetDocumentPainter._ink
+      ..strokeWidth = 1.0
+      ..style = PaintingStyle.stroke,
+  );
 
   /// How many rows before the sheet's first the span this cell starts
   /// began — a sound spilled in from an earlier cut (F-358) — else 0.
