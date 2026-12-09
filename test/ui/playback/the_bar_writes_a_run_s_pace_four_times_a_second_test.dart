@@ -112,8 +112,7 @@ void main() {
     const ntsc = ProjectFrameRate.ntsc(24);
     expect(shownPaceWords(null, ntsc), '–/24 fps');
     expect(shownPaceWords(23.6, ntsc), '24/24 fps');
-    expect(shownPaceWords(22.4, const ProjectFrameRate.integer(24)),
-        '22/24 fps');
+    expect(shownPaceWords(22.4, ProjectFrameRate.fps24), '22/24 fps');
     expect(shownPaceFallsShort(null, ntsc), isFalse, reason: 'stopped');
     expect(shownPaceFallsShort(23.6, ntsc), isFalse,
         reason: 'a 23.976 run that keeps time');

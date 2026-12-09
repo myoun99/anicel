@@ -10,7 +10,6 @@ import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
-import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/playback/canvas_playback_controller.dart';
 import 'package:anicel/src/ui/playback/shown_pace_readout.dart';
 import 'package:anicel/src/ui/timeline/timeline_view_cluster.dart';
@@ -75,10 +74,7 @@ void main() {
 
   testWidgets('the timeline\'s bar writes the pace of the cut it plays, '
       'left of the zoom', (tester) async {
-    final EditorSessionManager session = await pumpTimelineHost(
-      tester,
-      project(),
-    );
+    final session = await pumpTimelineHost(tester, project());
     session.selectCut(const CutId('cut'));
     await tester.pumpAndSettle();
     standsLeftOfTheZoom(tester);

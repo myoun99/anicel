@@ -74,7 +74,7 @@ void main() {
     expect(standing, lessThan(steady));
 
     now += const Duration(seconds: 3);
-    expect(pace.perSecond()!, lessThan(standing));
-    expect(pace.perSecond()!, lessThan(0.5));
+    expect(pace.perSecond(), lessThan(standing));
+    expect(pace.perSecond(), lessThan(0.5));
   });
 }
