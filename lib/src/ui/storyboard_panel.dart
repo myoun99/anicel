@@ -2166,10 +2166,12 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   /// it builds is told by [_zoomShown] alone ([_onTheZoom]) — as a drag
   /// preview is heard at the leaves ([_StoryboardRailRows.trackGroupSection]).
   /// 🔬Surface Pro 11, the AMMI OP's conte with four big rows, 40 notches
-  /// twice each way: a step built the body again — every track's rows and
-  /// the rail's, kept or not — and its first UI frame was 17.5 · 17.4 ms at
-  /// the median; with the frames laid again and no body built, 13.6 · 13.9
-  /// (its layout 4.1 → 1.4 ms).
+  /// twice each way, profile, alternating runs (12-09, on 63b6b30aa): a
+  /// step built the body again — every track's rows and the rail's, kept
+  /// or not — and its first UI frame was 17.3 · 15.9 ms at the median, its
+  /// first frame shown at 46.3 · 38.1; laid again with no body built, 13.9 ·
+  /// 13.9 and 35.7 · 36.0 (its layout 3.8 · 3.3 → 1.8 · 1.9 ms, its builds
+  /// 2.5 · 2.2 → 0.7 · 0.6).
   void _showZoom({required bool anchored}) {
     final from = _zoomShown.value;
     final to = _zoom;

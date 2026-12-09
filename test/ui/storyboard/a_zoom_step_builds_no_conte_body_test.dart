@@ -29,8 +29,8 @@ import '../../helpers/storyboard_host.dart' show conteZoomShown;
 /// is built again by the step alone.
 ///
 /// 🔬Surface Pro 11, the AMMI OP's conte with four big rows: a step built
-/// the body again, and its first UI frame was 17.5 ms at the median; with
-/// the frames laid and no body built, 13.6.
+/// the body again, and its first UI frame was 17.3 · 15.9 ms at the median;
+/// with the frames laid and no body built, 13.9 · 13.9 (12-09).
 void main() {
   testWidgets('a zoom step builds neither the rail nor the strips, and the '
       'ruler, the sheet, the scrollbar and the end line stand at the new '
