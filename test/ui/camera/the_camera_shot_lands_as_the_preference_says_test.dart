@@ -88,4 +88,71 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
   });
+
+  // The same law where every cut plays: the run is the track stack's then
+  // (editor_canvas_area's `_buildTrackStackView`, ofTheRun), and its cut's
+  // picture through the camera lands as the preference says too.
+  // 🔬관제 12-09 09:5x (타임라인/콘티 O.L 뮤턴트 O9): that mount's landing
+  // put as fitted turned no test red.
+  testWidgets('a run of every cut seen through the camera lands as the '
+      'preference says, changed as it is changed', (tester) async {
+    final was = AppCameraLookSettings.settings.value;
+    addTearDown(() => AppCameraLookSettings.settings.value = was);
+    AppCameraLookSettings.settings.value = const AppCameraLookSettings();
+    final session = EditorSessionManager(
+      initialProject: createDefaultProject(),
+    );
+    addTearDown(session.dispose);
+    session.createDrawingAtCurrentFrame();
+    final brushTool = ValueNotifier<BrushToolState>(BrushToolState.defaults);
+    final camera = ValueNotifier<bool>(true);
+    final dim = ValueNotifier<double>(0.5);
+    addTearDown(brushTool.dispose);
+    addTearDown(camera.dispose);
+    addTearDown(dim.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EditorCanvasArea(
+            session: session,
+            brushToolState: brushTool,
+            cameraViewEnabled: camera,
+            cameraDimOpacity: dim,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final ofTheRun = find.descendant(
+      of: find.byKey(const ValueKey<String>('canvas-track-stack-view')),
+      matching: find.byType(FramePictureView),
+    );
+    List<PictureLanding> lands() => [
+      for (final view in tester.widgetList<FramePictureView>(ofTheRun))
+        view.landing,
+    ];
+
+    final playback = session.playbackRig.playback;
+    playback.play(scope: PlaybackScope.allCuts);
+    await tester.pump();
+    expect(lands(), isNotEmpty, reason: '⛔premise: the track stack runs');
+    expect(lands(), everyElement(PictureLanding.smooth), reason: 'default');
+
+    AppCameraLookSettings.settings.value = const AppCameraLookSettings(
+      landing: PictureLanding.fitted,
+    );
+    await tester.pump();
+    expect(lands(), everyElement(PictureLanding.fitted));
+
+    AppCameraLookSettings.settings.value = const AppCameraLookSettings();
+    await tester.pump();
+    expect(lands(), everyElement(PictureLanding.smooth));
+
+    playback.stop();
+    await tester.pump();
+    await tester.pump();
+    // The warmer's debounced timers cannot be cancelled by a dispose.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+  });
 }
