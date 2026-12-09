@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:anicel/src/ui/media/viewer_page_loading.dart';
+import 'package:flutter/foundation.dart' show ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'poll_until.dart';
@@ -106,12 +107,37 @@ Future<void> _lendBoth(
 ///
 /// ⚠️It pumps before it asks: a tree not built since the file was asked for
 /// holds no spinner yet, and the wait would end before it began.
+///
+/// 🚨F-678: a row of the import window whose numbered run is still being
+/// measured turns the same spinner in its resolution cell
+/// (`ImportFileRow.reading`) — waited for here as a page is. What was read
+/// shows on the window's own beat, a timer of the pumped clock (F-373), so
+/// that clock turns while a row is read.
 Future<void> settleLoadedPages(WidgetTester tester) async {
   await tester.pump();
   final drawn = await settleAsync(
     tester,
-    () => find.byType(ViewerPageLoading).evaluate().isEmpty,
+    () =>
+        find.byType(ViewerPageLoading).evaluate().isEmpty &&
+        _rowsBeingRead.evaluate().isEmpty,
+    everyFrame: () async {
+      if (_rowsBeingRead.evaluate().isNotEmpty) {
+        await tester.pump(_rowBeat);
+      }
+    },
   );
   expect(drawn, isTrue, reason: 'a page never landed: the spinner stayed up');
   await tester.pumpAndSettle();
 }
+
+/// How far the pumped clock turns a frame while a row is read
+/// ([settleLoadedPages]).
+const _rowBeat = Duration(milliseconds: 50);
+
+/// The import window's rows still being read ([settleLoadedPages]).
+final Finder _rowsBeingRead = find.byWidgetPredicate(
+  (widget) => switch (widget.key) {
+    ValueKey<String>(:final value) => value.startsWith('import-reading-'),
+    _ => false,
+  },
+);

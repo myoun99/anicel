@@ -270,7 +270,9 @@ void main() {
       pickerAnswers([granted(a2)]);
 
       await tapKey(tester, 'import-add-files');
-      await tapKey(tester, 'menu-file-open');
+      // A2 runs with A1: the row turns its spinner while the run is
+      // measured (F-678), so the tap settles as a page does.
+      await tester.tap(find.byKey(const ValueKey<String>('menu-file-open')));
       await settleLoadedPages(tester);
 
       expect(
