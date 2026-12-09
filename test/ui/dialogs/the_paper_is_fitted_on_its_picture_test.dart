@@ -9,6 +9,7 @@ import 'package:anicel/src/models/sheet_form_fitting.dart';
 import 'package:anicel/src/models/sheet_paper.dart';
 import 'package:anicel/src/models/timesheet_document.dart';
 import 'package:anicel/src/models/user_sheet_form.dart';
+import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/services/sheet_form_library.dart';
 import 'package:anicel/src/services/sheet_form_library_service.dart';
 import 'package:anicel/src/ui/dialogs/sheet_form_fitting_window.dart';
@@ -168,6 +169,28 @@ void main() {
       return count;
     });
     expect(inked, greaterThan(0));
+  });
+
+  testWidgets('the screen standing again in a context made anew makes the '
+      'page\'s picture again — the one made in the context that went draws '
+      'empty', (tester) async {
+    addTearDown(LostScreen.debugForget);
+    await open(tester);
+    final before = _pictureOf(tester);
+    LostScreen.debugStandAgain((
+      reason: 0x300E,
+      seenAt: DateTime(2026, 12, 10, 7, 30),
+      by: ScreenGoneBy.engine,
+    ));
+    expect(
+      await settleAsync(
+        tester,
+        () => !identical(_pictureOf(tester), before) &&
+            _pictureOf(tester) != null,
+      ),
+      isTrue,
+      reason: 'a new picture, made in the new context',
+    );
   });
 
   testWidgets('a press beside the handles moves the view, not the numbers', (

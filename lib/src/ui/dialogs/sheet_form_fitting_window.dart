@@ -4,12 +4,10 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../../models/app_language.dart';
-import '../../models/camera_instruction.dart' show CameraInstructionSet;
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/media_asset.dart' show mediaAssetKindForPath;
 import '../../models/sheet_form_fitting.dart';
-import '../../models/sheet_form_sample.dart';
 import '../../models/sheet_paint_layer.dart';
 import '../../models/sheet_paper.dart';
 import '../../models/timesheet_document.dart';
@@ -27,12 +25,15 @@ import '../media/open_viewer_document.dart';
 import '../sheet_painting.dart' show paintSheetImageIn;
 import '../text/app_face.dart';
 import '../text/app_strings.dart';
+import '../text/typed_text.dart';
 import '../theme/app_theme.dart';
+import '../timesheet/cut_sheet_document.dart' show sampleSheetDocument;
 import '../timesheet/paint_timesheet_page.dart';
 import '../timesheet/timesheet_document_painter.dart'
     show TimesheetDocumentLayout;
 import '../timesheet/timesheet_words_in.dart';
 import '../widgets/app_window.dart';
+import '../widgets/drawn_again_when_the_screen_stands.dart';
 import '../widgets/field_slider.dart';
 import '../widgets/panel_flyout.dart';
 import '../widgets/pill_strip.dart';
@@ -102,7 +103,8 @@ class SheetFormFittingWindow extends StatefulWidget {
   State<SheetFormFittingWindow> createState() => _SheetFormFittingWindowState();
 }
 
-class _SheetFormFittingWindowState extends State<SheetFormFittingWindow> {
+class _SheetFormFittingWindowState extends State<SheetFormFittingWindow>
+    with ShownAgainWhenTheScreenStands<SheetFormFittingWindow> {
   late UserSheetForm _form =
       widget.form ??
       paperStartingFrom(
@@ -180,6 +182,11 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow> {
   SheetPaper get _paper => CompanySheet(_form).paper;
 
   /// Makes the page stood on a picture the paper's size.
+  /// The page's picture was made in the screen's context, which went:
+  /// made again in the new one.
+  @override
+  void drawAgainOnTheNewScreen() => unawaited(_render());
+
   Future<void> _render() async {
     final document = _document;
     if (document == null || document.pageCount == 0) {
@@ -285,6 +292,7 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow> {
             child: TextField(
               key: const ValueKey<String>('sheet-form-fitting-name'),
               controller: _name,
+              inputFormatters: typedText(),
             ),
           ),
           AppWindowField(
@@ -334,26 +342,22 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow> {
     );
   }
 
-  /// The paper's format, from the formats a sheet prints on.
+  /// The paper's format, from the formats a sheet prints on — by its name
+  /// alone, as the sheets name theirs (B4 the viewer's, I-162).
   Widget _paperButton() {
-    String nameOf(SheetPaperFormat paper) =>
-        '${paper.label} (${_mm(paper.widthMm)} × ${_mm(paper.heightMm)} mm)';
     return PanelFlyoutButton(
       key: const ValueKey<String>('sheet-form-fitting-paper'),
-      label: nameOf(_form.paperFormat),
+      label: _form.paperFormat.label,
       entriesBuilder: () => SheetPaperFormat.values.asFlyoutValueChoices(
         current: _form.paperFormat,
         choiceOf: (paper) => PanelFlyoutChoice(
           key: 'sheet-form-fitting-paper-${paper.name}',
-          label: nameOf(paper),
+          label: paper.label,
         ),
         onPicked: _setPaper,
       ),
     );
   }
-
-  static String _mm(double mm) =>
-      mm == mm.roundToDouble() ? '${mm.round()}' : '$mm';
 
   Widget _group(String label, List<SheetFormNumber> numbers) =>
       AppWindowField(
@@ -393,20 +397,13 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow> {
   /// in the notation language, headed by the paper's name.
   TimesheetDocument _sample() {
     final strings = AppStrings.of(widget.fitting.notation);
-    final sample = sheetFormSample(
+    return sampleSheetDocument(
       _form,
       words: (
         name: strings.sheetFormSampleName,
         dialogue: strings.sheetFormSampleDialogue,
         memo: strings.sheetFormSampleMemo,
       ),
-    );
-    return TimesheetDocument.fromCut(
-      cut: sample.cut,
-      projectName: _form.name,
-      fps: xdtsViewerFps,
-      trackSeLayers: sample.seLayers,
-      instructionDefById: CameraInstructionSet.standard.defById,
     );
   }
 

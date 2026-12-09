@@ -28,8 +28,8 @@ typedef SheetSampleWords = ({String name, String dialogue, String memo});
 /// 12코마부터 18코마까지 내용은 이름 대사」): every column of every block —
 /// each ACTION and CELL column, the SE column and each camera column — with
 /// one entry a body, the SE's from frame 12 to 18, so the paper shows where
-/// each kind of value prints on it. It prints as any cut does
-/// (`TimesheetDocument.fromCut`, its SE rows the track's).
+/// each kind of value prints on it. It prints as any cut does, beside the
+/// cuts' own (`sampleSheetDocument`, its SE rows the track's).
 ({Cut cut, List<Layer> seLayers}) sheetFormSample(
   UserSheetForm form, {
   required SheetSampleWords words,
@@ -38,48 +38,6 @@ typedef SheetSampleWords = ({String name, String dialogue, String memo});
     for (var body = 0; body < form.bodyAmount; body += 1)
       body * XdtsSheetForm.bodyRows,
   ];
-  // A cel's run, and where the SE's line and a camera's writing stand in a
-  // body: frame 12 is the twelfth, the eleventh after the body's first.
-  const celRun = 6;
-  const seFrom = 11;
-  const seRun = 7;
-  const cameraFrom = 24;
-  const cameraRun = 12;
-
-  Layer cels(String block, String name, LayerMark mark) {
-    final frame = Frame(
-      id: FrameId('sample-$block-$name'),
-      duration: 1,
-      name: '1',
-    );
-    return Layer(
-      id: LayerId('sample-$block-$name'),
-      name: name,
-      mark: mark,
-      frames: [frame],
-      timeline: {
-        for (final start in starts)
-          start: TimelineExposure.drawing(frame.id, length: celRun),
-      },
-    );
-  }
-
-  final line = Frame(
-    id: const FrameId('sample-se-line'),
-    duration: seRun,
-    name: words.dialogue,
-    seName: words.name,
-  );
-  final se = Layer(
-    id: const LayerId('sample-se'),
-    name: 'SE',
-    kind: LayerKind.se,
-    frames: [line],
-    timeline: {
-      for (final start in starts)
-        start + seFrom: TimelineExposure.drawing(line.id, length: seRun),
-    },
-  );
   const cutId = CutId('sample');
   final cut = Cut(
     id: cutId,
@@ -90,42 +48,19 @@ typedef SheetSampleWords = ({String name, String dialogue, String memo});
       sheetKind: CompanySheet(form),
       pageNotes: [words.memo],
     ),
-    // The first camera column is the cut's camera: a key at each body's
-    // first frame and one a camera run on.
-    camera: CutCamera(
-      keyframes: {
-        for (final start in starts) ...{
-          start + cameraFrom: _pose,
-          start + cameraFrom + cameraRun: _pose,
-        },
-      },
-    ),
+    camera: _sampleCamera(starts),
     layers: [
       for (var column = 0; column < form.keyColAmount; column += 1)
-        cels('action', _letter(column), LayerMark.none),
+        _sampleCels(starts, 'action', _letter(column), LayerMark.none),
       for (var column = 0; column < form.cellsColAmount; column += 1)
-        cels(
+        _sampleCels(
+          starts,
           'cel',
           _letter(column),
           const LayerMark(process: LayerProcess.inbetween),
         ),
-      // The other camera columns: a camera writing each.
       for (var column = 1; column < form.cameraColAmount; column += 1)
-        Layer(
-          id: LayerId('sample-camera-$column'),
-          name: 'CAM ${column + 1}',
-          kind: LayerKind.instruction,
-          frames: const [],
-          instructions: {
-            for (final start in starts)
-              start + cameraFrom: const InstructionEvent(
-                instructionId: 'pan',
-                length: cameraRun,
-                valueA: 'A',
-                valueB: 'B',
-              ),
-          },
-        ),
+        _sampleCameraWriting(starts, column),
       Layer(
         id: LayerId('${cutId.value}-camera'),
         name: 'Camera',
@@ -134,8 +69,88 @@ typedef SheetSampleWords = ({String name, String dialogue, String memo});
       ),
     ],
   );
-  return (cut: cut, seLayers: [se]);
+  return (cut: cut, seLayers: [_sampleSe(starts, words)]);
 }
+
+// A cel's run, and where the SE's line and a camera's writing stand in a
+// body: frame 12 is the twelfth, the eleventh after the body's first.
+const _celRun = 6;
+const _seFrom = 11;
+const _seRun = 7;
+const _cameraFrom = 24;
+const _cameraRun = 12;
+
+/// A drawing column of [block] named [name]: cel 1 at each body's start.
+Layer _sampleCels(
+  List<int> starts,
+  String block,
+  String name,
+  LayerMark mark,
+) {
+  final frame = Frame(
+    id: FrameId('sample-$block-$name'),
+    duration: 1,
+    name: '1',
+  );
+  return Layer(
+    id: LayerId('sample-$block-$name'),
+    name: name,
+    mark: mark,
+    frames: [frame],
+    timeline: {
+      for (final start in starts)
+        start: TimelineExposure.drawing(frame.id, length: _celRun),
+    },
+  );
+}
+
+/// The SE row: the speaker's line from frame 12 to 18 of each body.
+Layer _sampleSe(List<int> starts, SheetSampleWords words) {
+  final line = Frame(
+    id: const FrameId('sample-se-line'),
+    duration: _seRun,
+    name: words.dialogue,
+    seName: words.name,
+  );
+  return Layer(
+    id: const LayerId('sample-se'),
+    name: 'SE',
+    kind: LayerKind.se,
+    frames: [line],
+    timeline: {
+      for (final start in starts)
+        start + _seFrom: TimelineExposure.drawing(line.id, length: _seRun),
+    },
+  );
+}
+
+/// The first camera column is the cut's camera: a key a camera run apart
+/// in each body.
+CutCamera _sampleCamera(List<int> starts) => CutCamera(
+  keyframes: {
+    for (final start in starts) ...{
+      start + _cameraFrom: _pose,
+      start + _cameraFrom + _cameraRun: _pose,
+    },
+  },
+);
+
+/// The other camera columns: a camera writing each, in each body.
+Layer _sampleCameraWriting(List<int> starts, int column) => Layer(
+  id: LayerId('sample-camera-$column'),
+  name: 'CAM ${column + 1}',
+  kind: LayerKind.instruction,
+  frames: const [],
+  instructions: {
+    for (final start in starts)
+      start + _cameraFrom: const InstructionEvent(
+        instructionId: 'pan',
+        length: _cameraRun,
+        valueA: 'A',
+        valueB: 'B',
+      ),
+  },
+);
 
 /// The [column]th column's name — A, B, … as a sheet heads its columns.
 String _letter(int column) => String.fromCharCode(0x41 + column % 26);

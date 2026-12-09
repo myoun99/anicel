@@ -126,6 +126,8 @@ const _ledger = <String, String>{
       'keeps a picture only to dispose of it past the frames still drawing '
       'it',
   'lib/src/ui/export/export_dialog.dart': _export,
+  'lib/src/ui/timesheet/paint_timesheet_page.dart':
+      'draws a page with the pictures it is handed — $_inTheCall',
   'lib/src/ui/export/export_frame_renderer.dart': _export,
   'lib/src/ui/export/export_timesheet_render.dart': _export,
   'lib/src/ui/export/offscreen_raster.dart': _export,

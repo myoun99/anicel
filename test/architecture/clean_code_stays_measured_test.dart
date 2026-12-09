@@ -1407,7 +1407,20 @@ void main() {
   /// geometry they were taken from. 🔬The scan over the lane and over master
   /// (`31eae9bc3`), the lane rebased on it, names that one added and nothing
   /// gone.
-  const wideSignatures = 478;
+  ///
+  /// 478 → 479 on 2026-12-10, three named (I-197, a company's paper —
+  /// the base held 476): `paintTimesheetPage` (twelve) paints one page of a
+  /// sheet onto a canvas — the document, its layout, which page, the words
+  /// and face it prints in, the size it is painted at, the ink, the pictures
+  /// and which strata — what the export's rasterizer handed the painter by
+  /// hand before, and what the paper fitting window hands it now for its
+  /// sample. `showSheetFormFitting` (six) is the window's constructor, said
+  /// once more as the door to it, the dialogs' way. `paperStartingFrom`
+  /// (five) is a template and the four things a new paper has that no
+  /// template does — its id, name, picture and paper. 🔬`clean_code_diff`
+  /// over the lane's base (`2f01114ae`) names those three added and nothing
+  /// gone.
+  const wideSignatures = 479;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -1886,7 +1899,19 @@ void main() {
   /// `clean_code_diff` against master (`edb06ef5a`) names those two added
   /// and nothing gone; `AnicelProjectPieces.jsonBytes` went back under when
   /// laying the cuts in became a step of its own (`_layCutsInto`).
-  const longBodies = 394;
+  ///
+  /// ⚠️394 → 398 on 2026-12-10, four named (I-197, a company's paper):
+  /// the paper fitting window's `_sheet` (83) stacks the picture, the
+  /// sample cut, our lines and a handle a grip over the viewer's panel, and
+  /// `_numbers` (63) lists the bars beside it group by group, the
+  /// drawing's order; the format window's `_companyPapers` (62) lays the
+  /// paper list's rows of this device's papers, each with its menu; and
+  /// `mediaAssetUsesOf` (62) yields a file's uses kind by kind, one kind
+  /// more — the papers the cuts print on. Each is a list read top to
+  /// bottom. `sheetFormSample` went under when each kind of its sample
+  /// columns became a builder of its own. 🔬`clean_code_diff` over the
+  /// lane's base (`2f01114ae`) names those four added and nothing gone.
+  const longBodies = 398;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///
