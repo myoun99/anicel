@@ -944,6 +944,10 @@ enum AppStrings {
   String get sheetStretchLineOn => _s('sheetStretchLineOn');
   String get sheetStretchLineOff => _s('sheetStretchLineOff');
   String get sheetPaper => _s('sheetPaper');
+
+  /// The company papers this device keeps (I-197) — the library's name, as
+  /// the settings file's row reads it.
+  String get sheetFormsTitle => _s('sheetFormsTitle');
   String get sheetThreeSeconds => _s('sheetThreeSeconds');
   String get sheetSixSeconds => _s('sheetSixSeconds');
 
@@ -3084,6 +3088,7 @@ enum AppStrings {
     'sheetStretchLineOn': 'On',
     'sheetStretchLineOff': 'Off',
     'sheetPaper': 'Sheet paper',
+    'sheetFormsTitle': 'Company papers',
     'xdtsViewerRateRefused':
         'The XDTS Viewer counts 24 frames a second — 24 fps projects only',
     'sheetSixSecondsFull': 'A 6 sec block holds {most} columns — this cut '
@@ -4680,6 +4685,7 @@ enum AppStrings {
     'sheetStretchLineOn': 'あり',
     'sheetStretchLineOff': 'なし',
     'sheetPaper': 'シート用紙',
+    'sheetFormsTitle': '会社用紙',
     'xdtsViewerRateRefused': 'XDTS Viewer は1秒を24コマで数えます — 24fps のプロジェクトのみ',
     'sheetSixSecondsFull': '6秒シートは1ブロック{most}列まで — このカットは{n}列',
     'sheetThreeSeconds': 'Anicel 3秒',
@@ -5362,6 +5368,10 @@ enum AppStrings {
         'このブラシファイルは新しいバージョンの Anicel で書かれています（形式 {version}）。'
         'このビルドが読めるのは {readable} までです。',
     'importWarning.brushPackEmpty': 'このブラシファイルにはブラシが入っていません。',
+    'importWarning.sheetFormNotOurs': 'このファイルは Anicel の用紙ファイルではありません。',
+    'importWarning.sheetFormNewer':
+        'この用紙ファイルは新しいバージョンの Anicel で書かれています（形式 {version}）。'
+        'このビルドが読めるのは {readable} までです。',
     'importWarning.brushPackDamaged': 'このブラシファイルは壊れていて読み込めませんでした。',
     'importWarning.abrTooShort': 'ABR ファイルとしては短すぎます。',
     'importWarning.abrOldVersion':
@@ -6716,6 +6726,7 @@ enum AppStrings {
     'sheetStretchLineOn': '있음',
     'sheetStretchLineOff': '없음',
     'sheetPaper': '시트 용지',
+    'sheetFormsTitle': '회사 용지',
     'xdtsViewerRateRefused': 'XDTS 뷰어는 1초를 24코마로 셉니다 — 24fps 프로젝트에서만',
     'sheetSixSecondsFull': '6초 시트는 한 블록에 {most}열까지 — 이 컷은 {n}열',
     'sheetThreeSeconds': 'Anicel 3초',
@@ -7396,6 +7407,10 @@ enum AppStrings {
         '이 브러시 파일은 더 새 버전의 Anicel 에서 썼습니다(형식 {version}). '
         '이 빌드는 {readable} 까지 읽습니다.',
     'importWarning.brushPackEmpty': '이 브러시 파일에는 브러시가 없습니다.',
+    'importWarning.sheetFormNotOurs': '이 파일은 Anicel 용지 파일이 아닙니다.',
+    'importWarning.sheetFormNewer':
+        '이 용지 파일은 더 새 버전의 Anicel 에서 썼습니다(형식 {version}). '
+        '이 빌드는 {readable} 까지 읽습니다.',
     'importWarning.brushPackDamaged': '이 브러시 파일은 손상되어 읽지 못했습니다.',
     'importWarning.abrTooShort': 'ABR 파일이라기엔 너무 짧습니다.',
     'importWarning.abrOldVersion':
@@ -8792,6 +8807,7 @@ enum AppStrings {
     'sheetStretchLineOn': 'Oui',
     'sheetStretchLineOff': 'Non',
     'sheetPaper': 'Papier de feuille',
+    'sheetFormsTitle': 'Papiers de studio',
     'xdtsViewerRateRefused':
         'Le XDTS Viewer compte 24 images par seconde — projets à 24 i/s '
         'seulement',
@@ -9561,6 +9577,12 @@ enum AppStrings {
         '{readable}.',
     'importWarning.brushPackEmpty':
         'Ce fichier de pinceaux ne contient aucun pinceau.',
+    'importWarning.sheetFormNotOurs':
+        'Ce fichier n’est pas un fichier de papier Anicel.',
+    'importWarning.sheetFormNewer':
+        'Ce fichier de papier a été écrit par une version plus récente '
+        'd’Anicel (format {version}) ; cette version lit jusqu’au format '
+        '{readable}.',
     'importWarning.brushPackDamaged':
         'Ce fichier de pinceaux est endommagé et n’a pas pu être lu.',
     'importWarning.abrTooShort':
@@ -10904,6 +10926,7 @@ enum AppStrings {
     'sheetStretchLineOn': '有',
     'sheetStretchLineOff': '无',
     'sheetPaper': '摄影表用纸',
+    'sheetFormsTitle': '公司用纸',
     'xdtsViewerRateRefused': 'XDTS Viewer 按每秒24格计数 — 仅限24fps项目',
     'sheetSixSecondsFull': '6秒表每栏最多{most}列 — 本镜头有{n}列',
     'sheetThreeSeconds': 'Anicel 3秒',
@@ -11567,6 +11590,9 @@ enum AppStrings {
     'importWarning.brushPackNewer':
         '此画笔文件由更新版本的 Anicel 写入（格式 {version}）；此版本最多读取到 {readable}。',
     'importWarning.brushPackEmpty': '此画笔文件中没有画笔。',
+    'importWarning.sheetFormNotOurs': '此文件不是 Anicel 用纸文件。',
+    'importWarning.sheetFormNewer':
+        '此用纸文件由更新版本的 Anicel 写入（格式 {version}）；此版本最多读取到 {readable}。',
     'importWarning.brushPackDamaged': '此画笔文件已损坏，无法读取。',
     'importWarning.abrTooShort': '文件太短，不是 ABR 文件。',
     'importWarning.abrOldVersion':

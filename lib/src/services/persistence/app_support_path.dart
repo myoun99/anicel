@@ -15,7 +15,8 @@ import '../flutter_test_run.dart';
 /// data」.** What actually lives here today:
 ///
 /// • `Settings/` — fifteen settings files, `brush_tips/`, the user's
-///   own tip images, and `fonts/`, the font files they brought. See
+///   own tip images, `fonts/`, the font files they brought, and
+///   `sheet_forms/`, the company papers they fitted (I-197). See
 ///   [appSettingsFilePath].
 /// • `Sessions/<run>/` — **one room per RUN of the app**, holding staged
 ///   media and conforms on their way into the next save, and volatile
@@ -156,6 +157,7 @@ const List<String> appSettingsEntries = <String>[
   'pixel_verb_settings.json',
   'recent_projects.json',
   'save_settings.json',
+  'sheet_forms',
   'shortcut_overrides.json',
   'ui_scale.json',
   'usage_stats.json',

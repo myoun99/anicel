@@ -6,6 +6,7 @@ import 'package:anicel/src/services/brush_tip_library_service.dart';
 import 'package:anicel/src/services/persistence/app_accent_settings_store.dart';
 import 'package:anicel/src/services/persistence/settings_file.dart';
 import 'package:anicel/src/services/persistence/settings_room_file.dart';
+import 'package:anicel/src/services/sheet_form_library_service.dart';
 import 'package:anicel/src/ui/brush/brush_hand_settings_store.dart';
 import 'package:anicel/src/ui/import/settings_rows.dart';
 
@@ -25,7 +26,7 @@ void main() {
     final entries = [for (final row in settingsRows) ...row.entries];
     expect(entries.toSet(), travellingSettingsEntries.toSet());
     expect(entries, hasLength(travellingSettingsEntries.length));
-    expect({for (final row in settingsRows) row.id}, hasLength(17 + 1));
+    expect({for (final row in settingsRows) row.id}, hasLength(18 + 1));
   });
 
   test('a row a setting — but the brushes\' three, which name each other, '
@@ -54,6 +55,7 @@ void main() {
         'color_palette.json': SettingsReader.palette,
         'shortcut_overrides.json': SettingsReader.shortcuts,
         'brushes': SettingsReader.brushes,
+        'sheet_forms': SettingsReader.sheetForms,
       },
     );
   });
@@ -136,5 +138,25 @@ void main() {
       isTrue,
       reason: 'a file of the hand settings alone holds no library in the way',
     );
+  });
+
+  // 🗣️I-197 (유저 2026-12-07): 「전체 내보내기에도 들어가고」 — the papers
+  // and the pictures they were fitted on travel as one folder.
+  test("the company papers come as their folder, read up to the library's "
+      'own index', () {
+    final pictures = holding(
+      {},
+      files: {'sheet_forms/paper.png': Uint8List(3)},
+    );
+    expect(row('sheet_forms').heldBy(pictures), isTrue);
+    bool reads(Object? written) => row('sheet_forms').readsIn(
+      holding({
+        'sheet_forms/index.json': {'version': written},
+      }),
+    );
+    const version = SheetFormLibraryService.indexVersion;
+    expect(reads(version), isTrue);
+    expect(reads(version + 1), isFalse);
+    expect(row('sheet_forms').readsIn(pictures), isTrue);
   });
 }

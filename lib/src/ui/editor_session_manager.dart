@@ -7,6 +7,7 @@ import '../services/flutter_test_run.dart';
 import '../services/font_library_service.dart';
 import '../services/fx_plugins/device_fx_plugin_binding.dart';
 import '../services/fx_plugins/installed_fx_plugins.dart';
+import '../services/sheet_form_library.dart';
 import '../services/persistence/failed_save_copies.dart';
 import '../services/persistence/media_staging_store.dart';
 import '../services/persistence/open_project_file.dart';
@@ -234,6 +235,7 @@ class EditorSessionManager extends ChangeNotifier
     MediaStagingStore? mediaStagingStore,
     FontLibraryService? fontLibrary,
     InstalledFxPlugins? fxPlugins,
+    SheetFormLibrary? sheetForms,
     ImageCache? frameworkImageCache,
     FailedSaveCopies? failedSaveCopies,
     AppClipboard? appClipboard,
@@ -249,6 +251,8 @@ class EditorSessionManager extends ChangeNotifier
        _ownsAppSettings = appSettings == null,
        fxPlugins = fxPlugins ?? InstalledFxPlugins(),
        _ownsFxPlugins = fxPlugins == null,
+       sheetForms = sheetForms ?? SheetFormLibrary(),
+       _ownsSheetForms = sheetForms == null,
        appSettings = appSettings ?? (EditorAppSettings()..restore()),
        repository = ProjectRepository(initialProject: initialProject) {
     historyManager = HistoryManager()
@@ -409,6 +413,14 @@ class EditorSessionManager extends ChangeNotifier
   /// Whether [fxPlugins] is this session's own to let go of, as
   /// [_ownsAppSettings] says of [appSettings].
   final bool _ownsFxPlugins;
+
+  /// The company papers this device keeps (I-197) — the app's one, as
+  /// [fxPlugins] is, or this session's own, never read, where none was
+  /// handed it (a test's).
+  final SheetFormLibrary sheetForms;
+
+  /// Whether [sheetForms] is this session's own to let go of.
+  final bool _ownsSheetForms;
 
   /// The program + notation languages — a value-only channel (widgets
   /// subscribe where they read strings; no whole-session notify).
@@ -2090,6 +2102,9 @@ class EditorSessionManager extends ChangeNotifier
       fxPlugins.removeListener(notifyListeners);
       if (_ownsFxPlugins) {
         fxPlugins.dispose();
+      }
+      if (_ownsSheetForms) {
+        sheetForms.dispose();
       }
     },
     editingFrameCursor.dispose,

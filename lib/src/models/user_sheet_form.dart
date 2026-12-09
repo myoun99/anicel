@@ -232,6 +232,15 @@ final class UserSheetForm implements SheetTemplate {
     'logo': _placeToJson(logo),
   };
 
+  /// This form fitted on the picture called [picture] — the library's name
+  /// for its copy, or the pool's for a cut's (I-197-Q1).
+  ///
+  /// ⚠️Through the form's one spelling ([toJson] · [fromJson]) rather than
+  /// a second list of its thirty numbers, which a number added later would
+  /// have to remember to join.
+  UserSheetForm withPicture(String picture) =>
+      UserSheetForm.fromJson({...toJson(), 'picture': picture})!;
+
   /// The form [json] holds — null for one that names no file or no paper
   /// this build has, or lays out no body.
   static UserSheetForm? fromJson(Object? json) {

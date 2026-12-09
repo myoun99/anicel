@@ -2795,6 +2795,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         // the file was put back at (I-142-Q3).
         AppExport.settings.value =
             await AppExportSettingsStore().load() ?? AppExportSettings();
+      case SettingsReader.sheetForms:
+        await widget.session.sheetForms.load();
     }
   }
 
