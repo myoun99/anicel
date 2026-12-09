@@ -2030,6 +2030,8 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     );
     widget.revealSelectionTick?.addListener(_handleRevealSelection);
     widget.playheadFrame?.addListener(_handlePlaybackPage);
+    _zoomShown = _zoom;
+    widget.pixelsPerFrameListenable?.addListener(_handleZoomStep);
     _bindSheet(widget.rowsChannel);
   }
 
@@ -2063,7 +2065,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
       revealSelectionOnBothAxes(
         frames: (
           controller: _horizontalController,
-          extent: widget.pixelsPerFrame,
+          extent: _zoom,
           at: widget.playheadFrame?.value ?? -1,
         ),
         rows: (
@@ -2093,7 +2095,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     }
     pageToPlayhead((
       controller: _horizontalController,
-      extent: widget.pixelsPerFrame,
+      extent: _zoom,
       at: frame,
     ));
   }
@@ -2119,28 +2121,63 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     // another timeline's axes are another place, as on the timeline grids.
     _frameAxis.standOn(widget.frameAxisOffset ?? _ownedHorizontalScrollOffset);
     _keptRows.standOn(widget.layerAxisOffset);
-    // Zoom-around-playhead: the playhead stays put on screen through zoom
-    // when visible; otherwise (or with no playhead) the leading-edge frame
-    // anchors — unless a notch or a pinch held its own point. ⛔The
-    // timeline grids' own call, not a third spelling of it:
-    // this jump was the policy written out again, and the one that did not
-    // hear the fold rule the grids' call keeps.
-    applyZoomAnchoredScroll(
-      _horizontalController,
-      pixelsPerFrame: (
-        from: oldWidget.pixelsPerFrame,
-        to: widget.pixelsPerFrame,
-      ),
-      anchorFrame: widget.playheadFrame?.value,
-      anotherPlace: !identical(
-        widget.frameAxisOffset,
-        oldWidget.frameAxisOffset,
-      ),
+    rebindListener(
+      oldWidget.pixelsPerFrameListenable,
+      widget.pixelsPerFrameListenable,
+      _handleZoomStep,
+    );
+    // A host's zoom handed in as it stands — a step, unless the panel was
+    // handed another place: its axis, or its zoom's own notifier.
+    _showZoom(
+      anchored:
+          identical(widget.frameAxisOffset, oldWidget.frameAxisOffset) &&
+          identical(
+            widget.pixelsPerFrameListenable,
+            oldWidget.pixelsPerFrameListenable,
+          ),
     );
   }
 
+  /// The zoom as it stands — [StoryboardPanel.pixelsPerFrameListenable]'s
+  /// where one is handed, else [StoryboardPanel.pixelsPerFrame].
+  double get _zoom =>
+      widget.pixelsPerFrameListenable?.value ?? widget.pixelsPerFrame;
+
+  /// The zoom the panel shows — what a step is anchored from.
+  late double _zoomShown;
+
+  /// A zoom step the panel hears itself, from its place's own zoom
+  /// ([StoryboardPanel.pixelsPerFrameListenable], each timeline's its own —
+  /// H78): its host builds nothing for it (F-658).
+  void _handleZoomStep() => _showZoom(anchored: true);
+
+  /// The panel at the zoom as it stands, from [_zoomShown]: anchored where a
+  /// step of this place's own moved it — the playhead held where it stood
+  /// on screen, else the leading edge, or the point a notch or a pinch held
+  /// — and not where the panel came to another place, at the zoom that
+  /// place was left at (🗣️H78).
+  ///
+  /// Zoom-around-playhead. ⛔The timeline grids' own call, not a third
+  /// spelling of it: this jump was the policy written out again, and the
+  /// one that did not hear the fold rule the grids' call keeps.
+  void _showZoom({required bool anchored}) {
+    final from = _zoomShown;
+    final to = _zoom;
+    if (from == to) {
+      return;
+    }
+    _zoomShown = to;
+    applyZoomAnchoredScroll(
+      _horizontalController,
+      pixelsPerFrame: (from: from, to: to),
+      anchorFrame: widget.playheadFrame?.value,
+      anotherPlace: !anchored,
+    );
+    setState(() {});
+  }
+
   TimelineScale get _scale => TimelineScale(
-    pixelsPerFrame: widget.pixelsPerFrame,
+    pixelsPerFrame: _zoom,
     minBlockWidth: StoryboardPanel._minBlockWidth,
   );
 
@@ -2150,6 +2187,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     widget.rowsChannel?.unbind(this);
     widget.revealSelectionTick?.removeListener(_handleRevealSelection);
     widget.playheadFrame?.removeListener(_handlePlaybackPage);
+    widget.pixelsPerFrameListenable?.removeListener(_handleZoomStep);
     _horizontalController.removeListener(_frameAxis.handleScroll);
     _horizontalWindowBucket.removeListener(_rewindowRows);
     _verticalController.removeListener(_rowsWindow.handleScroll);

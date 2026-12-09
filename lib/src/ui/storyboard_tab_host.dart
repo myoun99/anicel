@@ -136,12 +136,13 @@ class StoryboardTabHost extends StatefulWidget {
   final double pixelsPerFrame;
 
   /// Zoom scoping (UI-R6 #4, [TimelineTabHost.pixelsPerFrameListenable]'s
-  /// law): where it is handed, a zoom step builds the bar's readout and the
-  /// panel again and not this host — [pixelsPerFrame] stands for hosts
-  /// without it. 🗣️F-658 (유저 2026-12-08): 「콘티패널 줌 조작할때 …
-  /// 느리고」 — the workspace built the whole tab at every step. And it is
-  /// the zoom as it stands that a notch and a pinch on the sheet step from
-  /// (`SheetZoom`) — none, and they zoom nothing.
+  /// law): where it is handed, a zoom step builds the bar's readout again,
+  /// the panel hears it itself, and this host builds nothing —
+  /// [pixelsPerFrame] stands for hosts without it. 🗣️F-658 (유저
+  /// 2026-12-08): 「콘티패널 줌 조작할때 … 느리고」 — the workspace built the
+  /// whole tab at every step. And it is the zoom as it stands that a notch
+  /// and a pinch on the sheet step from (`SheetZoom`) — none, and they zoom
+  /// nothing.
   final ValueListenable<double>? pixelsPerFrameListenable;
   final ValueChanged<double> onPixelsPerFrameChanged;
 
@@ -699,10 +700,10 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
   double get _pixelsPerFrame =>
       widget.pixelsPerFrameListenable?.value ?? widget.pixelsPerFrame;
 
-  /// What a zoom step builds again: the two places that read
-  /// [_pixelsPerFrame] — the bar's readout and the panel — and not this
-  /// host (UI-R6 #4, the timeline host's zoom scoping). Nothing where no
-  /// listenable is handed.
+  /// What a zoom step builds again: the bar's readout, which reads
+  /// [_pixelsPerFrame] — not this host (UI-R6 #4, the timeline host's zoom
+  /// scoping), nor the panel, which hears the zoom itself (F-658). Nothing
+  /// where no listenable is handed.
   Listenable get _zoomSteps =>
       Listenable.merge([?widget.pixelsPerFrameListenable]);
 
@@ -791,11 +792,11 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
               // at most once per FRAME while recording — this panel-scoped
               // rebuild is the notify-free channel (R12-B: ticks never
               // notify the session), same as the timeline host's merge.
+              // ⛔No zoom here (F-658): the panel hears its place's zoom
+              // itself, and a step builds nothing here
+              // ([StoryboardPanel.pixelsPerFrameListenable]).
               child: ListenableBuilder(
-                listenable: Listenable.merge([
-                  _session.voiceRecording.voiceRecordPreviewLane,
-                  _zoomSteps,
-                ]),
+                listenable: _session.voiceRecording.voiceRecordPreviewLane,
                 builder: (context, _) {
                   final rail = _railInputs(widget.rail);
                   return StoryboardPanel(

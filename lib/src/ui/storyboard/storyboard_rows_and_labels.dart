@@ -407,7 +407,7 @@ class _StoryboardRowsAndLabels {
   }) {
     final laneHeight = _state._rowHeights.lane;
     final metrics = TimelineGridMetrics(
-      frameCellWidth: _state.widget.pixelsPerFrame,
+      frameCellWidth: _state._zoom,
       layerRowHeight: laneHeight - 2,
       railColumns: layerRailColumnWidthsIn(_state.context),
     );

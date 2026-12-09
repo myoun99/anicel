@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../core/telling.dart';
 import '../../models/cut_id.dart';
 import '../../models/timeline_id.dart';
 import '../timeline/frame_ruler_view.dart';
@@ -31,30 +32,34 @@ class PanelViewMemory {
   PanelViewMemory({
     required CutId? Function() cut,
     required TimelineId? Function() timeline,
-  }) : _timeline = timeline {
+  }) {
     String scopeOf(String rail) => switch (rail) {
       LayerRailId.storyboard => timeline()?.value ?? '',
       _ => cut()?.value ?? '',
     };
     frameAxisOffsets = PanelAxes._(scopeOf);
     layerAxisOffsets = PanelAxes._(scopeOf);
+    _conteZooms = PanelAxes._(scopeOf, rest: defaultStoryboardPixelsPerFrame);
   }
 
-  final TimelineId? Function() _timeline;
-
   /// The conte's zoom, in pixels a frame — the open timeline's, which the
-  /// conte shows end to end: each timeline's kept apart
-  /// ([followTimeline], H78), and one notifier for whatever listens.
-  final ValueNotifier<double> storyboardPixelsPerFrame = ValueNotifier(
-    defaultStoryboardPixelsPerFrame,
-  );
+  /// conte shows end to end: each timeline's its own notifier (H78), kept
+  /// as its axes are ([PanelAxes]) — so what listens to one hears that
+  /// timeline's zoom steps, never the zoom of another opened.
+  ///
+  /// ↩️One notifier for every timeline, set to the open one's on every
+  /// change of the session's: a timeline opened was a zoom change of the one
+  /// the conte stood on, which a panel listening to it could not tell from
+  /// a step (F-658 — a step that builds no panel).
+  ValueNotifier<double> get storyboardPixelsPerFrame =>
+      _conteZooms[LayerRailId.storyboard]!;
 
-  /// The conte's zoom each timeline other than the open one was left at,
-  /// by its id — one nobody zoomed is not here.
-  final Map<String, double> _conteZoomsLeft = {};
+  /// Every timeline's conte zoom, by place.
+  late final PanelAxes _conteZooms;
 
-  /// The timeline [storyboardPixelsPerFrame] is the zoom of.
-  String? _conteZoomOf;
+  /// What any timeline's conte zoom moving says — for what binds once and
+  /// reads [storyboardPixelsPerFrame] afresh when told.
+  Listenable get storyboardZoomChanges => _conteZooms.changes;
 
   /// 80% on the bar — a zoom on one of its steps, so the first nudge moves
   /// the number with the zoom (F-403, [TimelineZoomLimits.clamped]).
@@ -90,104 +95,100 @@ class PanelViewMemory {
   /// [frameAxisOffsets] is: the panel is born there, and a save writes it.
   late final PanelAxes layerAxisOffsets;
 
-  /// The conte's zoom follows the open timeline: the one it leaves keeps
-  /// the zoom it was left at, and the one it opens shows its own — or the
-  /// default, where nobody zoomed it (H78, as `TimelineZoomMemory` has
-  /// each cut's). Asked at every change of the session's; a change that
-  /// leaves the timeline where it was leaves the zoom alone.
-  void followTimeline() {
-    final now = _timeline()?.value;
-    final was = _conteZoomOf;
-    if (now == was) {
-      return;
-    }
-    if (was != null) {
-      _conteZoomsLeft[was] = storyboardPixelsPerFrame.value;
-    }
-    _conteZoomOf = now;
-    storyboardPixelsPerFrame.value =
-        _conteZoomsLeft.remove(now) ?? defaultStoryboardPixelsPerFrame;
-  }
-
-  /// The conte zoom of every timeline the conte has shown, by its id — the
-  /// open one's as it stands — as a save writes them.
+  /// The conte zoom of every timeline zoomed away from the default, by its
+  /// id, as a save writes them — one at the default opens there anyway.
   Map<String, double> get conteZooms => {
-    ..._conteZoomsLeft,
-    ?_timeline()?.value: storyboardPixelsPerFrame.value,
+    for (final MapEntry(:key, value: zoom)
+        in _conteZooms.awayFromRest.entries)
+      key.substring(key.indexOf('@') + 1): zoom,
   };
 
-  /// Each timeline's conte zoom [saved] names, put back — the open one's
-  /// shown, by [followTimeline] from here on.
-  void standAtConteZooms(Map<String, double> saved) {
-    _conteZoomsLeft
-      ..clear()
-      ..addAll(saved);
-    _conteZoomOf = null;
-    followTimeline();
-  }
+  /// Each timeline's conte zoom [saved] names, put back — a timeline opened
+  /// later shows its own.
+  void standAtConteZooms(Map<String, double> saved) => _conteZooms.standAt({
+    for (final MapEntry(key: timeline, value: zoom) in saved.entries)
+      PanelAxes._keyOf(LayerRailId.storyboard, timeline): zoom,
+  });
 
   void dispose() {
-    storyboardPixelsPerFrame.dispose();
     rulerView.dispose();
     frameAxisOffsets._dispose();
     layerAxisOffsets._dispose();
+    _conteZooms._dispose();
   }
 }
 
-/// ONE AXIS OF EVERY FRAME PANEL, kept apart for each place a panel shows
-/// (H78): the timeline panel's and the sheet's for each cut, the conte's
-/// for each timeline. `[rail]` is the axis of the place open now — its own
-/// notifier, so a panel born on it (keyed by its cut, its timeline) stands
-/// where that place was left and moves no other place's.
+/// ONE VIEW VALUE OF EVERY FRAME PANEL, kept apart for each place a panel
+/// shows (H78): an axis — the timeline panel's and the sheet's for each cut,
+/// the conte's for each timeline — or the conte's zoom, for each timeline.
+/// `[rail]` is the value of the place open now — its own notifier, so a
+/// panel born on it (keyed by its cut, its timeline) stands where that
+/// place was left and moves no other place's, and a panel that listens to
+/// it hears its own place alone.
 final class PanelAxes {
-  PanelAxes._(this._scopeOf);
+  PanelAxes._(this._scopeOf, {this.rest = 0});
 
-  /// The place [rail]'s axis is kept for now — a cut's id or a timeline's.
+  /// The place [rail]'s value is kept for now — a cut's id or a timeline's.
   final String Function(String rail) _scopeOf;
 
-  /// Every axis kept, by [_keyOf].
+  /// Where a place nobody moved stands, and what a save leaves unwritten —
+  /// an axis at its start, a zoom at its default.
+  final double rest;
+
+  /// Every value kept, by [_keyOf].
   final Map<String, ValueNotifier<double>> _axes = {};
 
-  /// How an axis is named in the map and in a save: its rail, then its
+  /// Told whenever any place's value moves ([changes]).
+  final Telling _changes = Telling();
+
+  /// Any place's value moving — for what binds once and reads the open
+  /// place's afresh.
+  Listenable get changes => _changes;
+
+  /// How a value is named in the map and in a save: its rail, then its
   /// place — `timeline@cut-3`, `storyboard@timeline-1`.
   static String _keyOf(String rail, String scope) => '$rail@$scope';
 
-  /// [rail]'s axis for the place open now — at its start, where it was
-  /// never scrolled — or null for a rail there is none of.
+  /// The value named [key], born at [rest].
+  ValueNotifier<double> _kept(String key) => _axes.putIfAbsent(
+    key,
+    () => ValueNotifier<double>(rest)..addListener(_changes.tell),
+  );
+
+  /// [rail]'s value for the place open now — at [rest] where it was never
+  /// moved — or null for a rail there is none of.
   ValueNotifier<double>? operator [](String rail) =>
       LayerRailId.values.contains(rail)
-      ? _axes.putIfAbsent(
-          _keyOf(rail, _scopeOf(rail)),
-          () => ValueNotifier<double>(0),
-        )
+      ? _kept(_keyOf(rail, _scopeOf(rail)))
       : null;
 
-  /// Each rail's axis for the places open now.
+  /// Each rail's value for the places open now.
   Iterable<ValueNotifier<double>> get values => [
     for (final rail in LayerRailId.values) this[rail]!,
   ];
 
-  /// What a save writes: every axis kept away from its start, by rail and
-  /// place — one at its start has nothing to say.
-  Map<String, double> get awayFromTheStart => {
-    for (final MapEntry(:key, value: offset) in _axes.entries)
-      if (offset.value > 0) key: offset.value,
+  /// What a save writes: every value kept away from [rest], by rail and
+  /// place — one at rest has nothing to say.
+  Map<String, double> get awayFromRest => {
+    for (final MapEntry(:key, value: kept) in _axes.entries)
+      if (kept.value != rest) key: kept.value,
   };
 
-  /// Each axis [saved] names, put back where it was — a place opened
+  /// Each value [saved] names, put back where it was — a place opened
   /// later is born there.
   void standAt(Map<String, double> saved) {
-    for (final MapEntry(:key, value: offset) in saved.entries) {
+    for (final MapEntry(:key, value: value) in saved.entries) {
       final at = key.indexOf('@');
       if (at > 0 && LayerRailId.values.contains(key.substring(0, at))) {
-        _axes.putIfAbsent(key, () => ValueNotifier<double>(0)).value = offset;
+        _kept(key).value = value;
       }
     }
   }
 
   void _dispose() {
-    for (final offset in _axes.values) {
-      offset.dispose();
+    for (final kept in _axes.values) {
+      kept.dispose();
     }
+    _changes.dispose();
   }
 }

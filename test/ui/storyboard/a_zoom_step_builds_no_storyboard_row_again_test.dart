@@ -49,8 +49,10 @@ import '../storyboard_conte_row_probe.dart' show conteRowRect;
 /// in builds none (the_s_row_builds_what_its_window_reaches_test).
 void main() {
   testWidgets('a zoom step through the listenable reaches the panel and the '
-      'bar\'s readout, and builds the tab\'s bar again nowhere (UI-R6 #4, '
-      'the timeline tab\'s zoom scoping)', (tester) async {
+      'bar\'s readout, and builds neither the tab\'s bar nor the panel '
+      'again (UI-R6 #4, the timeline tab\'s zoom scoping; F-658)', (
+    tester,
+  ) async {
     final session = EditorSessionManager(initialProject: conteTrackProject());
     addTearDown(session.dispose);
     final zoom = ValueNotifier<double>(12);
@@ -72,14 +74,22 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final cells = find.byWidgetPredicate(
+      (widget) =>
+          widget is CustomPaint && widget.painter is TimelineRowCellsPainter,
+    );
     double panelZoom() =>
-        tester.widget<StoryboardPanel>(find.byType(StoryboardPanel))
-            .pixelsPerFrame;
+        (tester.widget<CustomPaint>(cells.first).painter!
+                as TimelineRowCellsPainter)
+            .geometry
+            .value
+            .frameCellExtent;
     double readout() =>
         tester.widget<TimelineViewCluster>(find.byType(TimelineViewCluster))
             .pixelsPerFrame;
     expect(panelZoom(), 12, reason: '⛔전제');
     final toolbarBefore = tester.widget(find.byType(TimelineActionToolbar));
+    final panelBefore = tester.widget(find.byType(StoryboardPanel));
 
     zoom.value = 7;
     await tester.pump();
@@ -90,6 +100,11 @@ void main() {
       tester.widget(find.byType(TimelineActionToolbar)),
       same(toolbarBefore),
       reason: 'a zoom step builds the host and its bar again nowhere',
+    );
+    expect(
+      tester.widget(find.byType(StoryboardPanel)),
+      same(panelBefore),
+      reason: 'nor the panel: it hears its place\'s zoom itself',
     );
   });
 
