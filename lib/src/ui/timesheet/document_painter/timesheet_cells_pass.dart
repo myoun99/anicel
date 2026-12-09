@@ -333,7 +333,8 @@ class _TimesheetCellsPass {
       final cells = displayCellsFor(spec);
       final columnLeft = left + _painter.layout.columnLeftInHalf(column);
       final columnWidth = _painter.layout.columnWidthFor(spec.kind);
-      if (_painter._xdts case final page? when _xdtsViewerWrites(spec)) {
+      if (_painter._xdts case final page?
+          when _xdtsViewerWrites(page.form, spec)) {
         page.notation.paintColumn(
           canvas,
           _xdtsViewerColumn(
@@ -680,14 +681,16 @@ List<Object?> _cellsShown(
   required Rect? shown,
   required int drawnFrameCount,
 }) {
-  final viewer = layout._form is _XdtsSheetForm && _xdtsViewerWrites(column)
-      ? _xdtsViewerColumn(
-          cells,
-          kind: column.kind,
-          duration: drawnFrameCount,
-          pageFrames: document.pageFrameCount,
-        )
-      : null;
+  final viewer = switch (layout._form) {
+    _XdtsSheetForm(:final form) when _xdtsViewerWrites(form, column) =>
+      _xdtsViewerColumn(
+        cells,
+        kind: column.kind,
+        duration: drawnFrameCount,
+        pageFrames: document.pageFrameCount,
+      ),
+    _ => null,
+  };
   final read = <Object?>[];
   for (final page in _pagesShown(document, layout, shown)) {
     for (final strip in layout.halfStrips) {

@@ -844,6 +844,11 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
   /// Whether this paint draws OUR form — the stratum, on one of our sheets.
   bool get _drawsOurForm => _drawForm && _xdts == null;
 
+  /// Whether the page is one of the viewer's own, which writes its rows,
+  /// its O.L and its ends as the viewer does
+  /// ([XdtsSheetForm.writesAsTheViewer]).
+  bool get _writesAsTheViewer => _xdts?.form.writesAsTheViewer ?? false;
+
   /// Whether this paint prints [part]'s values: the content stratum's, as
   /// [contentParts] names them.
   bool _drawsPart(TimesheetContentPart part) =>
@@ -982,13 +987,13 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
           _books.paintHalf(canvas, pageIndex: page.index, half: strip.half);
         }
       }
-      if (_drawsPart(TimesheetContentPart.overlaps)) {
+      if (_drawsPart(TimesheetContentPart.overlaps) && _writesAsTheViewer) {
         _xdts?.overlaps.paintPage(canvas, page.index);
       }
     }
     // I-162-Q1: an XDTS sheet ends each column the viewer writes with its
     // end mark ([_XdtsNotationPass]); the viewer draws no line across.
-    if (_drawsPart(TimesheetContentPart.cutEnd) && _xdts == null) {
+    if (_drawsPart(TimesheetContentPart.cutEnd) && !_writesAsTheViewer) {
       _bands.paintCutEndLine(canvas);
     }
     if (_drawsPart(TimesheetContentPart.se)) {

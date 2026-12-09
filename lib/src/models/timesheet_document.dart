@@ -583,7 +583,7 @@ class TimesheetDocument {
           actionLayers,
           rowCount,
           playbackFrameCount,
-          dataSheet || xdtsForm != null,
+          dataSheet || (xdtsForm?.writesAsTheViewer ?? false),
           unnamedMark,
         ),
       for (var slot = 0; slot < seColumnSlots; slot += 1)

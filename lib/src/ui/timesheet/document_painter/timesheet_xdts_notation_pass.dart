@@ -1,8 +1,10 @@
 part of '../timesheet_document_painter.dart';
 
-/// Whether an XDTS sheet writes [column] in the viewer's notation: a row of
-/// the ACTION or the CELL block — a track the viewer reads.
-bool _xdtsViewerWrites(TimesheetColumn column) =>
+/// Whether a sheet laid by [form] writes [column] in the viewer's notation:
+/// a row of the ACTION or the CELL block — a track the viewer reads — on
+/// one of the viewer's own sheets ([XdtsSheetForm.writesAsTheViewer]).
+bool _xdtsViewerWrites(XdtsSheetForm form, TimesheetColumn column) =>
+    form.writesAsTheViewer &&
     column.layerId != null &&
     (column.kind == TimesheetColumnKind.action ||
         column.kind == TimesheetColumnKind.cel);

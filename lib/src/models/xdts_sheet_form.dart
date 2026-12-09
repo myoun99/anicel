@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'sheet_template.dart';
-import 'xdts_viewer_sheet.dart' show xdtsViewerFps;
+import 'xdts_viewer_sheet.dart' show XdtsViewerSheet, xdtsViewerFps;
 
 /// A box of an XDTS sheet's info header as the viewer lays it, from the
 /// paper's corner: its template box, its left and its width.
@@ -41,8 +41,14 @@ class XdtsSheetForm {
     : keyColumns = math.max(columns, template.keyColAmount),
       cellsColumns = math.max(columns, template.cellsColAmount);
 
-  /// The viewer's sheet — the template its numbers are read from.
+  /// The sheet its numbers are read from: the viewer's, or a company's
+  /// paper fitted to them (I-197).
   final SheetTemplate template;
+
+  /// Whether the sheet writes its rows as the viewer does — on the viewer's
+  /// own sheets alone. 🗣️I-162-Q1 (유저 2026-11-05): 「XDTS 서식에서만 뷰어
+  /// 표기」, so a company's paper laid by the same numbers writes ours.
+  bool get writesAsTheViewer => template is XdtsViewerSheet;
 
   /// The ACTION block's columns and the CELL block's, widened.
   final int keyColumns;
