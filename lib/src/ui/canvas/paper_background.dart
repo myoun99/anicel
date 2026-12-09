@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
 import '../../models/project_background.dart';
@@ -103,11 +104,31 @@ void paintAbsentPlane(
   required Float64List screen,
   required bool antiAlias,
 }) {
+  final now = canvas.getTransform();
+  // Where the canvas stands as the screen does — its painter has only cut
+  // it since it read [screen] — the screen's cells are the canvas's own:
+  // nothing to undo, and the region's clip alone cuts the checker's edge,
+  // as the wider rect below leaves it to. The same pixels.
+  //
+  // 🔬F-658 (2026-12-09, Surface Pro 11, the user's OP, the conte zoomed a
+  // notch at a time): a row's frame blocks each lay their picture's plane
+  // so, and the undoing — two inversions, a transform, a clip inside the
+  // clip — was 0.8% of the UI thread across a step, beside the fill's 2.0%.
+  if (listEquals(now, screen)) {
+    drawShadedRect(
+      canvas,
+      region,
+      Paint()
+        ..shader = _checkerShader
+        ..isAntiAlias = antiAlias,
+    );
+    return;
+  }
   final onScreen = Matrix4.tryInvert(Matrix4.fromFloat64List(screen));
   if (onScreen == null) {
     return;
   }
-  onScreen.multiply(Matrix4.fromFloat64List(canvas.getTransform()));
+  onScreen.multiply(Matrix4.fromFloat64List(now));
   final back = Matrix4.tryInvert(onScreen);
   if (back == null) {
     return;
