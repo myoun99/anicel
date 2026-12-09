@@ -127,18 +127,18 @@ void main() {
   Finder ribbon(LayerId row) => find.byKey(
     ValueKey<String>('storyboard-block-marker-$row-#0'),
   );
-  // Where a hand takes a marker: its ribbon's paint, in the band of its
-  // cell — the rest of the cell is the block's.
-  Offset grip(WidgetTester tester, LayerId row) => tester.getCenter(
-    find.descendant(
-      of: ribbon(row),
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is CustomPaint &&
-            widget.painter is BlockMarkerRibbonPainter,
-      ),
+  // A marker's paint, in the band of its cell — the rest of the cell is
+  // the block's.
+  Finder paint(LayerId row) => find.descendant(
+    of: ribbon(row),
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is CustomPaint && widget.painter is BlockMarkerRibbonPainter,
     ),
   );
+  // Where a hand takes a marker: its paint.
+  Offset grip(WidgetTester tester, LayerId row) =>
+      tester.getCenter(paint(row));
   double ppfOf(WidgetTester tester) => tester
       .widget<StoryboardPanel>(find.byType(StoryboardPanel))
       .pixelsPerFrame;
@@ -234,6 +234,48 @@ void main() {
       0: {2: _pink},
     });
     expect(held(session, 'two'), isEmpty);
+  });
+
+  testWidgets('🗣️I-186-Q3: while the hand holds it, the conte row draws the '
+      'marker where the drag has it — in the next cut\'s panel too', (
+    tester,
+  ) async {
+    await pump(tester);
+    final ppf = ppfOf(tester);
+    final before = tester.getRect(ribbon(_conte)).left;
+    final hand = await tester.startGesture(
+      grip(tester, _conte),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    for (var step = 0; step < 16; step += 1) {
+      await hand.moveBy(Offset(ppf, 0));
+      await tester.pump();
+    }
+    expect(
+      tester.getRect(ribbon(_conte)).left,
+      moreOrLessEquals(before + 16 * ppf, epsilon: 1),
+    );
+    await hand.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('🗣️I-186 (유저 2026-12-08): 「썸네일모드시 … 마커 크기는 유지」 — '
+      'a big conte row\'s markers keep their size', (tester) async {
+    final session = await pump(tester);
+    final row = tester.getSize(ribbon(_conte)).height;
+    final marker = tester.getSize(paint(_conte)).height;
+    session.railView.bigRowIds.value = {const LayerId('one-conte')};
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(ribbon(_conte)).height,
+      greaterThan(row),
+      reason: '⛔premise: the row stands big',
+    );
+    expect(
+      tester.getSize(paint(_conte)).height,
+      moreOrLessEquals(marker, epsilon: 1),
+    );
   });
 
   testWidgets('a row synced on the conte of a cut not stood in: its marker '

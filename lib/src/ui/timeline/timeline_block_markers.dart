@@ -177,6 +177,17 @@ class _BlockMarkerRibbon extends StatelessWidget {
   final LayerId layerId;
   final BlockMarkerRibbonPainter painter;
 
+  /// A frame's extent at this zoom, which the grip counts the hand's travel
+  /// by — the ruler marker's (`frameCellWidth`). Read again as the span
+  /// lays the cell anew, which a zoom does ([LayoutBuilder]).
+  ///
+  /// ↩️The cell the span laid, which a zoom between whole pixels lays a
+  /// pixel wider or narrower from cell to cell: the travel was counted
+  /// again by each cell the marker reached, and a hand moving on stood it
+  /// back and forth (🔬block-markers-5: 16, 15, 18 frames on 128px at
+  /// 7.68px a frame).
+  double get _frameExtent => painter.geometry.value.frameCellExtent;
+
   @override
   Widget build(BuildContext context) {
     final axis = painter.axis;
@@ -184,18 +195,12 @@ class _BlockMarkerRibbon extends StatelessWidget {
     final frame = painter.frame;
     BlockMarkerVerbs? verbs() => BlockMarkerScope.maybeOf(context);
     return LayoutBuilder(
-      builder: (context, constraints) {
+      builder: (context, _) {
         // 🚨A PRESS ON A MARKER IS THE MARKER'S — the ruler marker's law
         // (I-169): the strong claim, so a tap on the band picks no cell.
         final grip = WholeFramesGrip(
           axis: axis,
-          // A frame's extent at this zoom — the ruler marker's
-          // (`frameCellWidth`). ↩️The cell the span laid, which a zoom
-          // between whole pixels lays one pixel wider or narrower from cell
-          // to cell: the travel was counted again by each cell the marker
-          // reached, and a hand moving on stood it back and forth
-          // (🔬block-markers-5: 16, 15, 18 frames on 128px at 7.68px).
-          cellExtent: painter.geometry.value.frameCellExtent,
+          cellExtent: _frameExtent,
           cursor: AppCursors.pressWhen(live: true),
           onBegin: () => verbs()?.onBegin(layerId, frame) ?? false,
           onUpdate: (frames) => verbs()?.onUpdate(frames),

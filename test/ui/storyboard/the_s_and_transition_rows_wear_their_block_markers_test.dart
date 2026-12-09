@@ -172,6 +172,28 @@ void main() {
     });
   }
 
+  testWidgets('🗣️I-186-Q3: while the hand holds it, the S row draws its '
+      'marker where the drag has it — the track\'s own row', (tester) async {
+    await pump(tester);
+    final ppf = ppfOf(tester);
+    final before = tester.getRect(ribbon(_se)).left;
+    final hand = await tester.startGesture(
+      grip(tester, _se),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    for (var step = 0; step < 2; step += 1) {
+      await hand.moveBy(Offset(ppf, 0));
+      await tester.pump();
+    }
+    expect(
+      tester.getRect(ribbon(_se)).left,
+      moreOrLessEquals(before + 2 * ppf, epsilon: 1),
+    );
+    await hand.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('🗣️I-202: a double tap on an S row\'s marker opens its own '
       'window, and its menu\'s Delete takes it off', (tester) async {
     final session = await pump(tester);

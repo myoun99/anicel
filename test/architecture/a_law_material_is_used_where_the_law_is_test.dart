@@ -152,6 +152,11 @@ const _users = <String, (int, String)>{
     1,
     'a picture trade walks the track band\'s conte pieces',
   ),
+  'lib/src/ui/session/layer_marks.dart': (
+    1,
+    'a press on the conte panel\'s conte row stands on the cut row of the '
+        'one frame under it — the band of that frame\'s conte piece',
+  ),
   'lib/src/ui/session/range_selections.dart': (
     3,
     'a track band\'s sweep and hold snap through the shared rule over '

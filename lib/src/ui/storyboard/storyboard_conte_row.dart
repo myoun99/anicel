@@ -548,8 +548,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
             if (stripGesture != null) _gestureSlot(shown, stripGesture),
             // Its blocks' markers, each cut's row's: over the range gesture,
             // under the edges — the timeline row's order.
-            _storyboardBlockMarkers(
-              context,
+            _StoryboardBlockMarkers(
               layer: shown,
               geometry: frameGeometry,
               height: height,

@@ -4222,33 +4222,44 @@ mixin _StoryboardRowRunLabels {
 /// (block-markers-5, I-186-Q2 「블록이 있는 모든 행」).
 /// A conte panel row's block markers (block-markers-5; 🗣️I-186-Q2:
 /// 「블록이 있는 모든 행」) — the timeline row's ribbons
-/// ([timelineRowBlockMarkers]) on the track's frames, sized as a big row's
-/// where the row stands [big] (the timeline row's reading).
-Positioned _storyboardBlockMarkers(
-  BuildContext context, {
-  required Layer layer,
-  required TimelineFrameGeometryHandle geometry,
-  required double height,
-  required bool big,
-}) => Positioned.fill(
-  child: TimelineFrameSpanLayout(
-    geometry: geometry,
-    crossAxisExtent: height,
-    axis: Axis.horizontal,
-    children: timelineRowBlockMarkers(
-      layer: layer,
+/// ([timelineRowBlockMarkers]) on the track's frames, over the whole row.
+class _StoryboardBlockMarkers extends StatelessWidget {
+  const _StoryboardBlockMarkers({
+    required this.layer,
+    required this.geometry,
+    required this.height,
+    required this.big,
+  });
+
+  final Layer layer;
+  final TimelineFrameGeometryHandle geometry;
+  final double height;
+
+  /// Whether the row stands big: its markers are sized as a big row's (the
+  /// timeline row's reading).
+  final bool big;
+
+  @override
+  Widget build(BuildContext context) => Positioned.fill(
+    child: TimelineFrameSpanLayout(
       geometry: geometry,
       crossAxisExtent: height,
-      across: timelineBlockMarkerAcrossOn(
-        context,
-        crossAxisExtent: height,
-        big: big,
-      ),
       axis: Axis.horizontal,
-      keyPrefix: 'storyboard',
+      children: timelineRowBlockMarkers(
+        layer: layer,
+        geometry: geometry,
+        crossAxisExtent: height,
+        across: timelineBlockMarkerAcrossOn(
+          context,
+          crossAxisExtent: height,
+          big: big,
+        ),
+        axis: Axis.horizontal,
+        keyPrefix: 'storyboard',
+      ),
     ),
-  ),
-);
+  );
+}
 
 /// The TRACK-owned TRANSITION row on the global frame axis: the O.L / F.I /
 /// F.O spans exactly as stored, marks and grips included.
@@ -4480,8 +4491,7 @@ class _StoryboardTransitionRow extends KeptPiece
       );
     }
     spans.add(
-      _storyboardBlockMarkers(
-        context,
+      _StoryboardBlockMarkers(
         layer: layer,
         geometry: frameGeometry,
         height: height,
@@ -4891,8 +4901,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
       );
     }
     spans.add(
-      _storyboardBlockMarkers(
-        context,
+      _StoryboardBlockMarkers(
         layer: layer,
         geometry: frameGeometry,
         height: height,
