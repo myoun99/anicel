@@ -7,11 +7,10 @@ enum TimelineRunEdgeSide {
 
   String toJson() => name;
 
-  static TimelineRunEdgeSide fromJson(Object? value) => switch (value) {
-    'start' => TimelineRunEdgeSide.start,
-    'end' => TimelineRunEdgeSide.end,
-    _ => throw FormatException('Unknown run edge side: $value'),
-  };
+  /// [toJson] read back — null where none is written or this build has no
+  /// word for it: what holds one says what that is ([TimelineRunEdgeGhost]).
+  static TimelineRunEdgeSide? fromJson(Object? value) =>
+      values.asNameMap()[value];
 }
 
 /// What a run edge does with the free space next to it. `None` is the
@@ -26,11 +25,11 @@ enum TimelineRunEdgeMode {
 
   String toJson() => name;
 
-  static TimelineRunEdgeMode fromJson(Object? value) => switch (value) {
-    'hold' => TimelineRunEdgeMode.hold,
-    'repeat' => TimelineRunEdgeMode.repeat,
-    _ => throw FormatException('Unknown run edge mode: $value'),
-  };
+  /// [toJson] read back — null where none is written or this build has no
+  /// word for it: what holds one says what that is ([TimelineRunEdgeMark],
+  /// [TimelineRunEdgeGhost]).
+  static TimelineRunEdgeMode? fromJson(Object? value) =>
+      values.asNameMap()[value];
 }
 
 /// One BLOCK's share of one side of its glued run's edge property (UI-R9
@@ -91,12 +90,11 @@ class TimelineRunEdgeMark {
 
   /// Read in a read, the one object that read holds for its value
   /// ([theOne] — card a-cut-holds-four-thousand-objects-on-the-dart-heap,
-  /// 12-02: 62 end marks of their own in S5_BA, nearly all one hold).
+  /// 12-02: 62 end marks of their own in S5_BA, nearly all one hold). A
+  /// mode this build has no word for reads as none, as one not written.
   factory TimelineRunEdgeMark.fromJson(Map<String, dynamic> json) => theOne(
     TimelineRunEdgeMark(
-      mode: json['mode'] == null
-          ? null
-          : TimelineRunEdgeMode.fromJson(json['mode']),
+      mode: TimelineRunEdgeMode.fromJson(json['mode']),
       bound: json['bound'] == true,
     ),
   );
@@ -146,15 +144,20 @@ class TimelineRunEdgeGhost {
   /// Read in a read, the one object that read holds for its value
   /// ([theOne] — card a-cut-holds-four-thousand-objects-on-the-dart-heap,
   /// 12-02: 60 ghost stamps of their own in S5_BA, one side and one mode).
-  factory TimelineRunEdgeGhost.fromJson(Map<String, dynamic> json) => theOne(
-    TimelineRunEdgeGhost(
-      side: TimelineRunEdgeSide.fromJson(json['side']),
-      mode: TimelineRunEdgeMode.fromJson(json['mode']),
-    ),
-  );
+  /// Null where this build has no word for its side or its mode — the
+  /// ghost of an edge it does not know, which its entry's reader leaves
+  /// out (`_rawTimelineItems`).
+  static TimelineRunEdgeGhost? fromJson(Map<String, dynamic> json) {
+    final side = TimelineRunEdgeSide.fromJson(json['side']);
+    final mode = TimelineRunEdgeMode.fromJson(json['mode']);
+    return side == null || mode == null
+        ? null
+        : theOne(TimelineRunEdgeGhost(side: side, mode: mode));
+  }
 
   /// The stamp a decoder reads from an entry's optional key — null (an
-  /// authored entry) when the key is absent.
+  /// authored entry) when the key is absent, and where it is the ghost of
+  /// an edge this build does not know ([fromJson]).
   static TimelineRunEdgeGhost? fromJsonOrNull(Object? json) => json == null
       ? null
       : TimelineRunEdgeGhost.fromJson(json as Map<String, dynamic>);

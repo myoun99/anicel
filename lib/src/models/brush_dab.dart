@@ -393,9 +393,7 @@ class BrushDab {
       opacity: (json['opacity'] as num).toDouble(),
       flow: (json['flow'] as num).toDouble(),
       hardness: (json['hardness'] as num).toDouble(),
-      tipShape: json['tipShape'] == null
-          ? BrushTipShape.round
-          : BrushTipShape.fromJson(json['tipShape']),
+      tipShape: BrushTipShape.fromJson(json['tipShape']),
       pressure: (json['pressure'] as num).toDouble(),
       sequence: json['sequence'] as int,
       tiltAzimuthDegrees:

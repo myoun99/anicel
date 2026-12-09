@@ -141,14 +141,17 @@ void main() {
       expect(SplitPath(ahead: p(1, 2), behind: p(3, 9)), isNot(split));
     });
 
-    test('a path this build has no word for is a file it cannot read — a '
-        'mirrored tangent among them, and a reach shorter than none', () {
-      expect(() => KeyPath.fromJson('spline'), throwsFormatException);
+    test('a path it knows written wrong is refused — a reach shorter than '
+        'none; one it has no word for reads as straight', () {
+      // ↩️🗣️The unknown path — a mirrored tangent among them — was refused
+      // too, till a newer Anicel's file opened in an older one (card
+      // files-open-across-versions-from-the-public-release ⓒ2, 유저 12-09).
+      expect(KeyPath.fromJson('spline'), KeyPath.straight);
       expect(
-        () => KeyPath.fromJson({
+        KeyPath.fromJson({
           'tangent': {'x': 3.0, 'y': -4.0},
         }),
-        throwsFormatException,
+        KeyPath.straight,
       );
       for (final (ahead, behind) in [(-1, 2), (1, -2)]) {
         expect(

@@ -159,8 +159,11 @@ sealed class KeyPath {
   /// unless told otherwise.
   Object? toJson();
 
-  /// [toJson] read back. A path this build has no word for is a file it
-  /// cannot read, and says so.
+  /// [toJson] read back. A path this build knows written wrong is a file
+  /// that is wrong, and says so; one it has no word for reads as
+  /// [straight], what a key with none written has. ↩️🗣️It was refused too —
+  /// till an unknown value of a field read as that field's default (card
+  /// files-open-across-versions-from-the-public-release ⓒ2, 유저 12-09).
   static KeyPath fromJson(Object? json) => switch (json) {
     null => straight,
     AutoPath._json => auto,
@@ -187,7 +190,10 @@ sealed class KeyPath {
         ahead: CanvasPoint.fromJson(ahead),
         behind: CanvasPoint.fromJson(behind),
       ),
-    _ => throw FormatException('Unknown key path: $json'),
+    {'joined': _} || {'split': _} => throw FormatException(
+      'A key path written wrong: $json',
+    ),
+    _ => straight,
   };
 }
 

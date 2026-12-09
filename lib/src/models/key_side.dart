@@ -56,15 +56,20 @@ sealed class KeySide extends KeyExit {
   /// AE's Auto Bezier: smooth THROUGH the key.
   static const KeySide auto = AutoSide._();
 
-  /// [toJson] read back. A side this build has no word for is a file it
-  /// cannot read, and says so — and so is an in side that holds.
+  /// [toJson] read back. An in side that holds is a file that is wrong,
+  /// and says so; a side this build has no word for reads as [linear],
+  /// what a key with none written has (`PropertyTrack.fromJson`).
+  /// ↩️🗣️It was refused too — till an unknown value of a field read as that
+  /// field's default (card files-open-across-versions-from-the-public-
+  /// release ⓒ2, 유저 12-09: a newer Anicel's file opens in an older one).
   static KeySide fromJson(Object? json) => switch (json) {
     LinearSide._json => linear,
     AutoSide._json => auto,
     {'kind': EaseSide._json} => EaseSide.fromJson(
       json as Map<String, dynamic>,
     ),
-    _ => throw FormatException('Unknown key side: $json'),
+    KeyHold._json => throw const FormatException('An in side that holds.'),
+    _ => linear,
   };
 }
 

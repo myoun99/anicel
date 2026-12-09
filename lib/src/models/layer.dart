@@ -1172,9 +1172,15 @@ SplayTreeMap<int, _RawTimelineItem> _rawTimelineItems(Object? json) {
     if (items.containsKey(index)) {
       throw FormatException('Duplicate timeline index: $index');
     }
-    final type = exposureJson['type'];
-    if (type != 'drawing') {
-      throw FormatException('Unknown timeline exposure type: $type');
+    // An entry of a kind this build has no word for, or the ghost of an
+    // edge it has none for, is left out — as a section nobody knows is.
+    // ↩️🗣️Refused till a newer Anicel's file opened in an older one (card
+    // files-open-across-versions-from-the-public-release ⓒ2, 유저 12-09).
+    final ghostOfJson = exposureJson['ghostOf'];
+    final ghostOf = TimelineRunEdgeGhost.fromJsonOrNull(ghostOfJson);
+    if (exposureJson['type'] != 'drawing' ||
+        (ghostOfJson != null && ghostOf == null)) {
+      return;
     }
     final frameIdJson = exposureJson['frameId'];
     if (frameIdJson == null) {
@@ -1192,7 +1198,7 @@ SplayTreeMap<int, _RawTimelineItem> _rawTimelineItems(Object? json) {
       index: index,
       frameId: FrameId.fromJson(frameIdJson as Map<String, dynamic>),
       length: length,
-      ghostOf: TimelineRunEdgeGhost.fromJsonOrNull(exposureJson['ghostOf']),
+      ghostOf: ghostOf,
       startEdge: TimelineRunEdgeMark.fromJsonOrNone(exposureJson['startEdge']),
       endEdge: TimelineRunEdgeMark.fromJsonOrNone(exposureJson['endEdge']),
       breakdownMarks: TimelineExposure.breakdownMarksFromJson(exposureJson),
