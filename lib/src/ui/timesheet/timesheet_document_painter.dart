@@ -30,7 +30,8 @@ import '../../models/transition_geometry.dart'
     show TransitionSides, transitionSidesOf;
 import '../../models/xdts_sheet_form.dart';
 import '../../models/xdts_viewer_notation.dart';
-import '../../models/xdts_viewer_sheet.dart' show xdtsViewerOverlaps;
+import '../../models/xdts_viewer_sheet.dart'
+    show XdtsViewerSheet, xdtsViewerOverlaps;
 import '../text/dialogue_fit_paint.dart';
 import '../text/laid_out_glyph.dart' show styleInked, styleSized;
 import '../text/vertical_writing.dart'
@@ -956,7 +957,7 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
     for (final page in _pagesShown(document, layout, _cull)) {
       _bands.paintPaper(canvas, page.index);
       if (_drawForm) {
-        _xdts?.formPass.paintPage(canvas, page.index);
+        _xdts?.formPass?.paintPage(canvas, page.index);
       }
       _bands.paintHeaderBand(canvas, page.index);
       if (_drawsPart(TimesheetContentPart.logo)) {

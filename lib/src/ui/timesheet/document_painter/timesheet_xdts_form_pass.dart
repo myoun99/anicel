@@ -13,9 +13,12 @@ typedef _XdtsBlock = ({
 /// second numbers, its half-second marks and its info header — drawn on the
 /// page as the viewer draws it ([_XdtsPage]: its pixels, its words).
 class _XdtsFormPass {
-  _XdtsFormPass(this._page);
+  _XdtsFormPass(this._page, this._sheet);
 
   final _XdtsPage _page;
+
+  /// The viewer's sheet whose lines and words these are.
+  final XdtsViewerSheet _sheet;
 
   XdtsSheetForm get _form => _page.form;
 
@@ -273,7 +276,7 @@ class _XdtsFormPass {
       width: _form.keyBlockWidth.toDouble(),
     );
     _paintHeadGrid(canvas, block);
-    if (_form.template.drawKeysHeaderLabel) {
+    if (_sheet.drawKeysHeaderLabel) {
       _page.spread(canvas, _actionWord, _upperHead(block), size: _smallName);
     }
     _paintRowGrid(canvas, block, walls: block.columns);
@@ -331,7 +334,7 @@ class _XdtsFormPass {
         middle: true,
       ),
     );
-    if (_form.template.drawDialogHeaderLine) {
+    if (_sheet.drawDialogHeaderLine) {
       _rule(
         canvas,
         Offset(left, _headBottom),
@@ -380,7 +383,7 @@ class _XdtsFormPass {
     );
     _bodyWall(canvas, left);
     _paintHeadGrid(canvas, block);
-    if (_form.template.drawCellsHeaderLabel) {
+    if (_sheet.drawCellsHeaderLabel) {
       _page.spread(canvas, _cellsWord, _upperHead(block), size: _smallName);
     }
     _paintRowGrid(canvas, block, walls: block.columns - 1);
@@ -391,7 +394,6 @@ class _XdtsFormPass {
   /// prints, the template's or the more a cut's instruction rows split it
   /// into ([TimesheetDocumentLayout.columnWidthFor]).
   void _paintCameraBlock(Canvas canvas, double left) {
-    final template = _form.template;
     final layout = _page._painter.layout;
     final block = (
       left: left,
@@ -400,14 +402,14 @@ class _XdtsFormPass {
           layout.columnWidthFor(TimesheetColumnKind.camera) / _page.sheet.unit,
       width: _form.cameraBlockWidth.toDouble(),
     );
-    if (template.drawCameraHeaderGrid) {
+    if (_sheet.drawCameraHeaderGrid) {
       _paintHeadGrid(canvas, block);
-      if (template.drawCameraHeaderLabel) {
+      if (_sheet.drawCameraHeaderLabel) {
         _page.spread(canvas, _cameraWord, _upperHead(block), size: _smallName);
       }
     } else {
       _across(canvas, block, _headBottom, _thick);
-      if (template.drawCameraHeaderLabel) {
+      if (_sheet.drawCameraHeaderLabel) {
         _page.spread(
           canvas,
           _cameraWord,

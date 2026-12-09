@@ -1,10 +1,11 @@
 import 'dart:math' as math;
 
-import 'xdts_viewer_sheet.dart';
+import 'sheet_template.dart';
+import 'xdts_viewer_sheet.dart' show xdtsViewerFps;
 
 /// A box of an XDTS sheet's info header as the viewer lays it, from the
 /// paper's corner: its template box, its left and its width.
-typedef XdtsInfoPlace = ({XdtsInfoBox box, int left, int width});
+typedef XdtsInfoPlace = ({SheetInfoBox box, int left, int width});
 
 /// A place on an XDTS sheet in the viewer's pixels, from the paper's
 /// corner.
@@ -41,7 +42,7 @@ class XdtsSheetForm {
       cellsColumns = math.max(columns, template.cellsColAmount);
 
   /// The viewer's sheet — the template its numbers are read from.
-  final XdtsViewerSheet template;
+  final SheetTemplate template;
 
   /// The ACTION block's columns and the CELL block's, widened.
   final int keyColumns;
@@ -157,7 +158,7 @@ class XdtsSheetForm {
   };
 
   /// [field] in pixels, each of its lengths rounded on its own.
-  XdtsPixelRect _placeOf(XdtsDataField field) => (
+  XdtsPixelRect _placeOf(SheetDataField field) => (
     left: originLeft + px(field.leftMm),
     top: originTop + px(field.topMm),
     width: px(field.widthMm),
