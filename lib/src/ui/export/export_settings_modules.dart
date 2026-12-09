@@ -369,7 +369,9 @@ class ExportModuleRow extends StatelessWidget {
 /// What an [ExportModuleRow] holds.
 enum _RowHolds { control, strip, buttons }
 
-/// [buttons] in a row, [_gap] apart ([ExportModuleRow.buttons]).
+/// [buttons] in a row, [_gap] apart ([ExportModuleRow.buttons]) — each
+/// giving its label's end up only where the row is narrower than the
+/// button alone, as a button laid bare gives it up.
 class _ListButtons extends StatelessWidget {
   const _ListButtons(this.buttons);
 
@@ -392,7 +394,7 @@ class _ListButtons extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     spacing: _gap,
-    children: buttons,
+    children: [for (final button in buttons) Flexible(child: button)],
   );
 }
 
