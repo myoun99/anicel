@@ -581,6 +581,20 @@ void main() {
     );
   });
 
+  testWidgets('🗣️F-679: one picture a span keeps is read in the second half '
+      'of the run\'s reading, after the pictures waited for — the bar never '
+      'runs back', (tester) async {
+    final files = await writeFolder(tester);
+    await open(tester, [files['A1']!]);
+    await keepImportSpan(tester, 2, 2);
+
+    await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
+    final counted = watchTheBar(tester);
+    await pumpPastTheWaitWindow(tester);
+
+    expectOneBar(counted, [0, 1]);
+  });
+
   testWidgets('IN and OUT on one picture leave its bake to the row — two or '
       'more always bake', (tester) async {
     final files = await writeFolder(tester);

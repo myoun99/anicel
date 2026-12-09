@@ -171,6 +171,33 @@ void main() {
     );
   });
 
+  testWidgets('🗣️F-679: each read the press waits for counts on the bar as '
+      'it ends — two rows\' facts still being read hold a third of it, the '
+      'first read done a sixth (「그런 바이트갱신도 퍼센테이지 오를수있으면 '
+      '좋고」)', (tester) async {
+    final s = EditorSessionManager(initialProject: createDefaultProject());
+    addTearDown(s.dispose);
+    final paths = (await tester.runAsync(
+      () async => [await writePng('one.png'), await writePng('two.png')],
+    ))!;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ImportDialog(session: s, initialPaths: paths),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
+    final counted = watchTheBar(tester);
+    await pumpPastTheWaitWindow(tester);
+
+    // The wait one piece and each row one: the first read is half the
+    // wait's, the second the whole of it, before a row is placed.
+    expectOneBar(counted, [0, 1 / 6, 1 / 3, 2 / 3, 1]);
+  });
+
   testWidgets('single files import with destination/fit defaults filled — '
       'the simple case is one press', (tester) async {
     final s = EditorSessionManager(initialProject: createDefaultProject());
