@@ -449,11 +449,12 @@ void main() {
 
     test('its blocks are its columns: a row past them is printed nowhere and '
         'counted, not widened for (I-197-Q6)', () {
-      final sheet = _sheet(_cut(cels: 6, inbetweens: 5, kind: paper));
+      // More ACTION rows than the 6-second sheet holds, and still this paper.
+      final sheet = _sheet(_cut(cels: 25, inbetweens: 5, kind: paper));
       expect(sheet.sheetKind, paper, reason: 'no paper is put in its place');
       expect(_count(sheet, TimesheetColumnKind.action), 4);
       expect(_count(sheet, TimesheetColumnKind.cel), 3);
-      expect(sheet.unprintedCelRows, (6 - 4) + (5 - 3));
+      expect(sheet.unprintedCelRows, (25 - 4) + (5 - 3));
       expect(sheet.xdtsForm!.keyColumns, 4);
       expect(sheet.xdtsForm!.cellsColumns, 3);
       expect(
