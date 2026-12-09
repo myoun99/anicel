@@ -22,6 +22,7 @@ import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
 import '../../helpers/a_row_by_its_name.dart';
+import '../../helpers/wait_window.dart' show theStepUnderWayLands;
 import '../../helpers/a_session_of_painted_rows.dart'
     show paint, standUpTheCanvasOn;
 import '../../helpers/named_finders.dart';
@@ -634,6 +635,7 @@ void main() {
       find.byKey(const ValueKey<String>('shared-binarize-button')),
     );
     await tester.pumpAndSettle();
+    await theStepUnderWayLands(tester);
 
     expect(_menuRows(tester), isEmpty, reason: '⛔premise: the pick closed it');
     expect(

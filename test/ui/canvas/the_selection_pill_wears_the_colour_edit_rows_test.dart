@@ -27,6 +27,7 @@ import 'package:anicel/src/ui/timeline/colour_edit_rows.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
 import '../../helpers/app_icon_button_probe.dart';
+import '../../helpers/wait_window.dart' show theStepUnderWayLands;
 import '../../helpers/cel_text_tool_harness.dart' show pumpFrames;
 import '../../helpers/surface_rgba_in_place.dart';
 
@@ -231,6 +232,7 @@ void main() {
 
     await tester.tap(inThePill('shared-clear-pixels-button'));
     await pumpFrames(tester);
+    await theStepUnderWayLands(tester);
 
     expect(alphaAt(session, inside.x, inside.y), 0, reason: '픽셀 비우기');
     expect(
@@ -295,6 +297,7 @@ void main() {
 
     await tester.tap(inThePill('shared-copy-pixels-button'));
     await pumpFrames(tester);
+    await theStepUnderWayLands(tester);
 
     expect(session.appClipboard.pixels.piece, isNotNull, reason: '⛔premise');
     expect(tester.appIconButton(inThePill(paste)).onPressed, isNotNull);

@@ -255,3 +255,18 @@ Future<void> settleBehindTheWaitWindow(
 /// and 1ms alike. ⛔Not the shared beat: a window that waits for something
 /// NOT to happen (`lendBothClocks`) is as long as its beats.
 const _hop = Duration(milliseconds: 1);
+
+/// Waits out the step on one block a press took, as the app works it out
+/// ahead ([StepUnderWay]) — once it has landed, frames drawn after it: what
+/// a press shows once its step is taken, by the law it is taken by
+/// (a-single-cel-confirm-still-waits-for-the-gpu-in-its-step-Q1 = a, 유저
+/// 2026-12-09: 「상자는 착지가 다 될 때까지 그대로, 그다음 한 번에 닫힘」).
+Future<void> theStepUnderWayLands(WidgetTester tester) async {
+  await settleAsync(tester, () => !StepUnderWay.instance.isUnderWay);
+  expect(
+    StepUnderWay.instance.isUnderWay,
+    isFalse,
+    reason: 'the step on one block landed',
+  );
+  await tester.pump();
+}

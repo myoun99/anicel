@@ -23,6 +23,7 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 
 import '../../helpers/a_move_lands.dart';
+import '../../helpers/wait_window.dart' show theStepUnderWayLands;
 import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/cel_text_tool_harness.dart' show pumpFrames;
 import '../../helpers/surface_rgba_in_place.dart';
@@ -409,6 +410,7 @@ void main() {
 
       await tester.tap(inThePill('nudge-down'));
       await pumpFrames(tester);
+      await theStepUnderWayLands(tester);
 
       expect(pixel(session, 'c0', 615, 16), redAt);
       expect(pixel(session, 'c0', 615, 15), 0);

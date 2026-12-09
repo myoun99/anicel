@@ -92,7 +92,7 @@ import 'text/word_bake.dart' show RepaintOnWordBakes;
 import 'told_outside_the_build.dart';
 import '../models/track_frame_axis.dart';
 import '../models/storyboard_timeline_layout.dart';
-import '../services/wait_window.dart' show StepBehind;
+import '../services/wait_window.dart' show StepBehind, StepUnderWay;
 import '../services/commands/cut_command_coordinator.dart';
 import '../services/commands/link_mirror.dart' show headMirrorRows;
 import '../services/audio/audio_conform_runner.dart'
@@ -1979,6 +1979,10 @@ class EditorSessionManager extends ChangeNotifier
 
   @override
   void dispose() {
+    // A step under way lands first, on the session it was pressed on: taken
+    // after, it wrote a history let go of (StepUnderWay — one for the app,
+    // which outlives a session).
+    StepUnderWay.instance.settle();
     // First: a bake sweep suspended across an engine await must find the
     // flag set when it resumes — it stops touching the stores and never
     // notifies a disposed ChangeNotifier.
