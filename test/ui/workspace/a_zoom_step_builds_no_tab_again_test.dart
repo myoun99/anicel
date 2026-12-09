@@ -10,6 +10,7 @@ import 'package:anicel/src/ui/timeline_tab_host.dart';
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/storyboard_host.dart' show conteZoomShown;
+import '../../helpers/timeline_zoom.dart' show timelineZoomShown;
 import '../../helpers/until_the_panel_pictures_land.dart';
 
 /// A zoom step reaches its panel and builds its tab no more — in the
@@ -66,12 +67,12 @@ void main() {
     final host = tester.widget(find.byType(TimelineTabHost));
     TimelinePanel panel() =>
         tester.widget<TimelinePanel>(find.byType(TimelinePanel));
-    final zoom = panel().pixelsPerFrame / 2;
+    final zoom = timelineZoomShown(tester) / 2;
 
     panel().onPixelsPerFrameChanged!(zoom);
     await tester.pump();
 
-    expect(panel().pixelsPerFrame, zoom, reason: 'the step reached it');
+    expect(timelineZoomShown(tester), zoom, reason: 'the step reached it');
     expect(
       tester.widget(find.byType(TimelineTabHost)),
       same(host),

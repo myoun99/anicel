@@ -42,8 +42,8 @@ void main() {
     'lib/src/ui/timeline/timeline_row_edit_chrome.dart': 0,
     'lib/src/ui/timeline/timeline_row_run_labels_painter.dart': 0,
     'lib/src/ui/timeline/timeline_run_end_handles.dart': 0,
-    // Two scroll configurations, no style.
-    'lib/src/ui/timeline/xsheet_timeline_grid.dart': 2,
+    // Two scroll configurations and the metrics at the zoom laid, no style.
+    'lib/src/ui/timeline/xsheet_timeline_grid.dart': 3,
     'lib/src/ui/timesheet/timesheet_document_painter.dart': 0,
     'lib/src/ui/timesheet/document_painter/timesheet_cells_pass.dart': 0,
     'lib/src/ui/timesheet/document_painter/timesheet_instruction_pass.dart':
