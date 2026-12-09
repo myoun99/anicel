@@ -926,6 +926,7 @@ enum AppStrings {
   String get sheetFieldTime => _s('sheetFieldTime');
   String get sheetFieldName => _s('sheetFieldName');
   String get sheetFieldSheet => _s('sheetFieldSheet');
+  String get sheetFieldNone => _s('sheetFieldNone');
 
   /// A header box's value by its name.
   String sheetField(TimesheetHeaderField field) => switch (field) {
@@ -3142,6 +3143,7 @@ enum AppStrings {
     'sheetFormExport': 'Export…',
     'sheetFormBroughtTemplate': 'Added the paper "{name}".',
     'sheetFormFitTitle': 'Fit the paper',
+    'sheetFieldNone': 'None',
     'sheetFormHeaderGroup': 'Header',
     'sheetFormBoxWidth': 'Width',
     'sheetFormBoxAdd': 'Add a box',
@@ -4786,6 +4788,7 @@ enum AppStrings {
     'sheetFormExport': '書き出し…',
     'sheetFormBroughtTemplate': '用紙「{name}」を追加しました。',
     'sheetFormFitTitle': '用紙を合わせる',
+    'sheetFieldNone': 'なし',
     'sheetFormHeaderGroup': 'ヘッダー',
     'sheetFormBoxWidth': '幅',
     'sheetFormBoxAdd': '欄を追加',
@@ -6874,6 +6877,7 @@ enum AppStrings {
     'sheetFormExport': '내보내기…',
     'sheetFormBroughtTemplate': '「{name}」 서식을 추가했습니다.',
     'sheetFormFitTitle': '서식 맞추기',
+    'sheetFieldNone': '없음',
     'sheetFormHeaderGroup': '머리칸',
     'sheetFormBoxWidth': '폭',
     'sheetFormBoxAdd': '칸 더하기',
@@ -9002,6 +9006,7 @@ enum AppStrings {
     'sheetFormExport': 'Exporter…',
     'sheetFormBroughtTemplate': 'Papier « {name} » ajouté.',
     'sheetFormFitTitle': 'Ajuster le papier',
+    'sheetFieldNone': 'Aucune',
     'sheetFormHeaderGroup': 'En-tête',
     'sheetFormBoxWidth': 'Largeur',
     'sheetFormBoxAdd': 'Ajouter une case',
@@ -11168,6 +11173,7 @@ enum AppStrings {
     'sheetFormExport': '导出…',
     'sheetFormBroughtTemplate': '已添加用纸“{name}”。',
     'sheetFormFitTitle': '对齐用纸',
+    'sheetFieldNone': '无',
     'sheetFormHeaderGroup': '表头',
     'sheetFormBoxWidth': '宽度',
     'sheetFormBoxAdd': '添加栏',

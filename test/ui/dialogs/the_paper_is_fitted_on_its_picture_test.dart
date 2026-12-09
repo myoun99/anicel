@@ -280,6 +280,17 @@ void main() {
     await tester.ensureVisible(field);
     await tester.tap(field);
     await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('sheet-form-fitting-box0-none')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<PanelFlyoutButton>(field).label,
+      AppText.strings.sheetFieldNone,
+      reason: 'a box may take none of our values',
+    );
+    await tester.tap(field);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('sheet-form-fitting-box0-cut')));
     await tester.pumpAndSettle();
     expect(

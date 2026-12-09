@@ -1373,8 +1373,14 @@ final _bodies = cloneBodies('lib');
 /// `viewportTransformMatrix` and its inverse are, counted among the 207; one
 /// body cannot be both, and what they share is the paper's pixels a
 /// millimetre.
+///
+/// 208 → 207 (2026-12-10, I-197 the paper's header): 🔬`near_clones.dart
+/// --top 1000` on the lane over its base (`04b6250b9`): one gone, none
+/// added — the entry above's `SheetFormFitHandle._onScreen | _onPaper`:
+/// the grips' mapping onto the screen and the lines painter's are one
+/// (`_shownAt`), which left the grip's too short to count.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 208;
+  const ceiling = 207;
 
   test(
     'near-miss copies across bodies do not grow past their count',

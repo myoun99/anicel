@@ -392,31 +392,7 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow>
             SheetFormNumber.infoBody,
           ])
             _bar(number),
-          for (var box = 0; box < _form.info.length; box += 1)
-            Row(
-              spacing: 4,
-              children: [
-                PanelFlyoutButton(
-                  key: ValueKey<String>('sheet-form-fitting-box$box-field'),
-                  label: strings.sheetField(_form.info[box].field),
-                  entriesBuilder: () => TimesheetHeaderField.values
-                      .asFlyoutChoices(
-                        current: _form.info[box].field,
-                        keyPrefix: 'sheet-form-fitting-box$box-',
-                        labelOf: strings.sheetField,
-                        onPicked: (field) =>
-                            _set(_form.withBoxField(box, field)),
-                      ),
-                ),
-                Expanded(child: _bar(SheetFormBoxWidth(box))),
-                AppIconButton(
-                  keyValue: 'sheet-form-fitting-box$box-remove',
-                  tooltip: strings.sheetFormBoxRemove,
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () => _set(_form.withoutBox(box)),
-                ),
-              ],
-            ),
+          for (var box = 0; box < _form.info.length; box += 1) _boxRow(box),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
@@ -434,6 +410,43 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow>
       ),
     );
   }
+
+  /// Header box [box]'s row: the value it takes, its width, its taking
+  /// away.
+  Widget _boxRow(int box) => Row(
+    spacing: 4,
+    children: [
+      PanelFlyoutButton(
+        key: ValueKey<String>('sheet-form-fitting-box$box-field'),
+        label: _boxValue(_form.info[box].field),
+        entriesBuilder: () =>
+            <TimesheetHeaderField?>[
+              ...TimesheetHeaderField.values,
+              null,
+            ].asFlyoutValueChoices(
+              current: _form.info[box].field,
+              choiceOf: (field) => PanelFlyoutChoice(
+                key: 'sheet-form-fitting-box$box-${field?.name ?? 'none'}',
+                label: _boxValue(field),
+              ),
+              onPicked: (field) => _set(_form.withBoxField(box, field)),
+            ),
+      ),
+      Expanded(child: _bar(SheetFormBoxWidth(box))),
+      AppIconButton(
+        keyValue: 'sheet-form-fitting-box$box-remove',
+        tooltip: AppText.strings.sheetFormBoxRemove,
+        icon: const Icon(Icons.delete_outline),
+        onPressed: () => _set(_form.withoutBox(box)),
+      ),
+    ],
+  );
+
+  /// What a header box takes, by name — 「없음」 for none.
+  static String _boxValue(TimesheetHeaderField? field) => switch (field) {
+    null => AppText.strings.sheetFieldNone,
+    final field => AppText.strings.sheetField(field),
+  };
 
   Widget _group(String label, List<SheetFormNumber> numbers) =>
       AppWindowField(

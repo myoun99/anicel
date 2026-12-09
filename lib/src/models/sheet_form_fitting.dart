@@ -442,9 +442,9 @@ final class SheetFormBoxEdge implements SheetFormGrip {
 /// a box added or taken away — through the form's one spelling, as its
 /// numbers are.
 extension SheetFormBoxes on UserSheetForm {
-  /// This form with its box [box] taking [field]'s value.
-  UserSheetForm withBoxField(int box, TimesheetHeaderField field) =>
-      _withBoxes((boxes) => boxes[box] = {...boxes[box], 'field': field.name});
+  /// This form with its box [box] taking [field]'s value — none for null.
+  UserSheetForm withBoxField(int box, TimesheetHeaderField? field) =>
+      _withBoxes((boxes) => boxes[box] = {...boxes[box], 'field': field?.name});
 
   /// This form with a box more at the right: as wide as the last, taking
   /// the first value no box takes yet — the last's when every one is.
@@ -452,7 +452,7 @@ extension SheetFormBoxes on UserSheetForm {
     final taken = {for (final box in info) box.field};
     final field = TimesheetHeaderField.values.firstWhere(
       (field) => !taken.contains(field),
-      orElse: () => info.isEmpty ? TimesheetHeaderField.cut : info.last.field,
+      orElse: () => info.lastOrNull?.field ?? TimesheetHeaderField.cut,
     );
     return _withBoxes(
       (boxes) => boxes.add({
