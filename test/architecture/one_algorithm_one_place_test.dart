@@ -1359,8 +1359,13 @@ final _bodies = cloneBodies('lib');
 /// (`Instructions.removeInstructionEventAt | LayerMarks.setMarkerAt`): a
 /// panel's marker write left `LayerMarks` for `PanelBlockMarkers`, which
 /// asks the panel where its press stands before it writes.
+///
+/// 208 → 207 (2026-12-09, lru-moves-a-hit-in-place): 🔬`near_clones.dart
+/// --top 1000` on the lane over master (`4d735106c`): one gone, none added
+/// — `Lru.use | Lru.take`: a use took its entry out of the map as a take
+/// does, and now moves it along the entries' own chain.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 208;
+  const ceiling = 207;
 
   test(
     'near-miss copies across bodies do not grow past their count',
