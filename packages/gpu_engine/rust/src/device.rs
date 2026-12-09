@@ -1707,11 +1707,53 @@ thread_local! {
     /// unwaited ([`EngineThread::posts`]): it keeps its turn through a
     /// compile ([`EngineThread::stands_aside`]).
     static POSTED: Cell<bool> = const { Cell::new(false) };
+    /// How long this thread, an engine's, has waited for its turn back
+    /// once what it stood aside for was done
+    /// ([`EngineThread::stands_aside`]) — the jobs on the turn meanwhile
+    /// ([`OwnClock`]).
+    static TURN_AWAITED: Cell<Duration> = const { Cell::new(Duration::ZERO) };
     /// What the bodies this thread handed over unwaited counted as they
     /// ran ([`Engine::posted`]), added as each ends — its own counts' share
     /// of theirs, which [`gpu_engine_waits_here`] and
     /// `gpu_engine_kernels_built_here` answer with.
     static POSTED_HERE: Arc<PostedCounts> = Arc::default();
+}
+
+/// A body's own clock: the time since it was started, less what its
+/// thread waited meanwhile for its turn back once what it stood aside for
+/// was done ([`EngineThread::stands_aside`]) — the jobs on the turn then
+/// are not the body's. Started outside a job of the engine's, or in one
+/// that keeps its turn, it is the wall's. Read on the thread it was started
+/// on, where that wait is counted ([`TURN_AWAITED`]): it is not `Send`.
+///
+/// 🚨THE DEVICE'S PACE IS MEASURED BY IT (🗣️브러시/렌더링 2026-12-09 08:00,
+/// ⓒ on the card gpu-engine-done-and-screen-tests-flicker-under-load): a
+/// body goes on only with its turn back from that day, and the pace's
+/// probe (kernels/plugin/pace.rs) waits for the GPU thirty-odd times a
+/// measure, in a body that stands aside where the effect chains are made
+/// ready — under load the wall around its runs held the jobs on the turn
+/// at each wait. The pace is measured
+/// once an engine and kept, so a probe taken slow left the session's
+/// plug-in and lens-blur chunks small to its end.
+pub(crate) struct OwnClock {
+    started: Instant,
+    awaited: Duration,
+    here: std::marker::PhantomData<*const ()>,
+}
+
+impl OwnClock {
+    /// Started now, on the calling thread.
+    pub(crate) fn start() -> Self {
+        let (started, awaited) = (Instant::now(), TURN_AWAITED.get());
+        Self { started, awaited, here: std::marker::PhantomData }
+    }
+
+    /// The time since it was started, less what this thread waited for its
+    /// turn back meanwhile.
+    pub(crate) fn elapsed(&self) -> Duration {
+        let awaited = TURN_AWAITED.get() - self.awaited;
+        self.started.elapsed().saturating_sub(awaited)
+    }
 }
 
 /// What a caller's bodies handed over unwaited counted on the engine's
@@ -2829,6 +2871,7 @@ impl EngineThread {
             TURN.set(Turn::Left);
         }
         let waited = wait();
+        let back = Instant::now();
         let mut turns = book.lock().unwrap_or_else(PoisonError::into_inner);
         turns.coming_back += 1;
         if turns.free == 0 && !turns.over {
@@ -2850,6 +2893,8 @@ impl EngineThread {
             turns.free -= 1;
             TURN.set(Turn::Held);
         }
+        drop(turns);
+        TURN_AWAITED.set(TURN_AWAITED.get() + back.elapsed());
         waited
     }
 

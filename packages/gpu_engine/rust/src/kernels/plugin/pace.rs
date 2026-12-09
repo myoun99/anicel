@@ -17,12 +17,12 @@
 //! multiply-add took a tenth of it), so a share spent on anything
 //! else takes less.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use fx_wgsl::{Frame, open};
 
 use super::Plugin;
-use crate::device::Engine;
+use crate::device::{Engine, OwnClock};
 use crate::fail;
 
 /// The longest one chunk keeps the device: a value no picture shows, so
@@ -106,7 +106,7 @@ const GROWTH: u32 = 4;
 pub(super) const MOST_TURNS: u32 = 1 << 24;
 
 /// Each invocation divides its word as many turns as value 0 says.
-const PROBE: &str = "@compute @workgroup_size(16, 16)\n\
+pub(super) const PROBE: &str = "@compute @workgroup_size(16, 16)\n\
 fn anicel_render(@builtin(global_invocation_id) at: vec3<u32>) {\n\
   let here = anicel_here();\n\
   var n = anicel_in(here.x, here.y);\n\
@@ -181,9 +181,18 @@ impl Pace {
 /// The seconds one turn of the probe takes over a `side`-square picture,
 /// its turns from `turns` ([`turn_time_of`]).
 fn turn_time(engine: &Engine, plugin: &Plugin, side: usize, turns: u32) -> Option<f64> {
+    let mut run = runs(engine, plugin, side);
+    turn_time_of(|turns| Some(run(turns)?.min(run(turns)?)), turns)
+}
+
+/// The seconds a run of the probe `plugin` over a `side`-square picture
+/// takes, given so many turns — by the body's own clock ([`OwnClock`]):
+/// the jobs that held the engine's turn while the run waited to have it
+/// back, once the GPU was through, are not the device's.
+pub(super) fn runs<'a>(engine: &'a Engine, plugin: &'a Plugin, side: usize) -> impl FnMut(u32) -> Option<f64> + 'a {
     let input: Vec<u32> = (0..(side * side) as u32).map(|at| at.wrapping_mul(2654435761) | 1).collect();
     let mut output = vec![0; side * side];
-    let mut run = |turns: u32| -> Option<f64> {
+    move |turns: u32| -> Option<f64> {
         let values = [[turns as i32, 0, 0, 0]];
         let edge = side as i32;
         let frame = Frame {
@@ -200,13 +209,12 @@ fn turn_time(engine: &Engine, plugin: &Plugin, side: usize, turns: u32) -> Optio
             rows: &[],
             values: &values,
         };
-        let started = Instant::now();
+        let clock = OwnClock::start();
         match plugin.run(engine, &frame, &mut output, u64::MAX, Batches::default())? {
-            Ok(_) => Some(started.elapsed().as_secs_f64()),
+            Ok(_) => Some(clock.elapsed().as_secs_f64()),
             Err(_) => fail("the probe was cut"),
         }
-    };
-    turn_time_of(|turns| Some(run(turns)?.min(run(turns)?)), turns)
+    }
 }
 
 /// The seconds one turn takes, `quicker` the quicker of two runs given so

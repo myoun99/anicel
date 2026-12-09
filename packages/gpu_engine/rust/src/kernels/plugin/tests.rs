@@ -536,6 +536,46 @@ fn a_probe_whose_turns_never_add_enough_is_paced_at_the_most_turns() {
     assert_eq!(failed, None, "a run the device did not make measures nothing");
 }
 
+// 🚨A probe's run is timed by the body's own clock (`OwnClock`; 🗣️브러시/
+// 렌더링 2026-12-09, ⓒ on the card gpu-engine-done-and-screen-tests-
+// flicker-under-load): back from each wait for the GPU, the body waits for
+// the job on the engine's turn to end — no time of the device's, and the
+// pace is kept on the engine for the session.
+#[test]
+fn a_probe_run_leaves_out_the_jobs_on_the_turn_it_waited_to_have_back() {
+    use super::pace::{PROBE, runs};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let turn = a_device_of_its_own();
+    let engine = &turn.engine();
+    let plugin = Plugin::open(engine, open(PROBE).expect("the probe"))
+        .unwrap_or_else(|why| panic!("the device refused the probe: {why}"));
+    let held = Duration::from_millis(200);
+    let over = AtomicBool::new(false);
+    let (own, wall) = std::thread::scope(|scope| {
+        // A job behind the run at each of its waits: one handed as the
+        // last is through, each on the turn `held` long.
+        scope.spawn(|| {
+            while !over.load(Ordering::Relaxed) {
+                engine.on_thread(|| std::thread::sleep(held));
+            }
+        });
+        let timed = engine.on_thread(|| {
+            let mut run = runs(engine, &plugin, 16);
+            let wall = std::time::Instant::now();
+            Some((run(256)?, wall.elapsed()))
+        });
+        over.store(true, Ordering::Relaxed);
+        timed.expect("the device ran the probe")
+    });
+    assert!(wall >= held, "⛔premise: the run waited behind no job, {wall:?}");
+    // Two waits at the least — its batch's and its output's —, each a job
+    // of `held` behind it: a GPU done within half of that at one of them
+    // leaves half of it out.
+    let left_out = wall.as_secs_f64() - own;
+    let half = held.as_secs_f64() / 2.0;
+    assert!(left_out >= half, "{own} s its own of {wall:?}, behind jobs of {held:?}");
+}
+
 /// `words`, a picture over `whole` — (left, top, right, bottom) — at
 /// `at`'s (left, top, width, height), row after row: clear past `whole`.
 fn cropped(words: &[u32], [left, top, right, bottom]: [i32; 4], [x0, y0, width, height]: [i32; 4]) -> Vec<u32> {
