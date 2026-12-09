@@ -29,14 +29,17 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_window.dart';
+import 'package:anicel/src/ui/timeline/timeline_se_row_visual.dart'
+    show SeSpanVisual;
 
 /// One cut [frames] long under a track whose S row holds a sound at frame 2
 /// and one [far] on — each named after its words, and carrying
-/// [audioClips].
+/// [audioClips]; the near one says [nearWords].
 Project _project({
   required int far,
   int frames = 4000,
   List<AudioClip> audioClips = const [],
+  String nearWords = 'Near!',
 }) => Project(
   id: const ProjectId('s-row-window'),
   name: 'S row window',
@@ -70,7 +73,7 @@ Project _project({
             Frame(
               id: const FrameId('near'),
               duration: 6,
-              name: 'Near!',
+              name: nearWords,
               seName: 'Near',
             ),
             Frame(
@@ -384,5 +387,78 @@ void main() {
 
     expect(_key('storyboard-se-paper-se-row-1-3000'), findsOneWidget);
     expect(_key('storyboard-se-label-se-row-1-3000'), findsOneWidget);
+  });
+
+  testWidgets('a sound whose words change shows the new ones — a row built '
+      'again builds its pieces again, none kept from the row it was', (
+    tester,
+  ) async {
+    final words = ValueNotifier<String>('Near!');
+    addTearDown(words.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ValueListenableBuilder<String>(
+            valueListenable: words,
+            builder: (_, near, _) => StoryboardPanel(
+              project: _project(far: 3000, nearWords: near),
+              activeCutId: const CutId('cut-1'),
+              pixelsPerFrame: 2,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    String said() => tester
+        .widget<SeSpanVisual>(
+          find.descendant(
+            of: _key('storyboard-se-label-se-row-1-2'),
+            matching: find.byType(SeSpanVisual),
+          ),
+        )
+        .dialogue;
+    expect(said(), 'Near!', reason: '⛔전제');
+
+    words.value = 'Nearer!';
+    await tester.pump();
+
+    expect(said(), 'Nearer!');
+  });
+
+  testWidgets('the drop place the window ends in reaches the window\'s end '
+      'at every zoom', (tester) async {
+    final zoom = ValueNotifier<double>(2);
+    addTearDown(zoom.dispose);
+    final project = _project(far: 3000);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ValueListenableBuilder<double>(
+            valueListenable: zoom,
+            builder: (_, pixelsPerFrame, _) => StoryboardPanel(
+              project: project,
+              activeCutId: const CutId('cut-1'),
+              pixelsPerFrame: pixelsPerFrame,
+              onDropMediaAsset: (_, _, _) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The gap after the near sound runs to the far one, past the window.
+    final drop = _key('storyboard-se-cell-drop-se-row-1-8');
+    double frames() => tester.getSize(drop).width / zoom.value;
+    final before = frames();
+
+    zoom.value = 1;
+    await tester.pump();
+
+    expect(
+      frames(),
+      greaterThan(before + 10),
+      reason: 'it runs on to the end of the window a step widened',
+    );
   });
 }
