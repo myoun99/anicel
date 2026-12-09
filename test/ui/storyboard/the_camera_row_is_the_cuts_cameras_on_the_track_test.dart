@@ -35,6 +35,8 @@ import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
     show timelineGridLineSnap;
 import 'package:anicel/src/ui/timeline/timeline_block_word.dart'
     show TimelineBlockText;
+import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
+    show timelineRangeSelectionBandDecorationAt;
 import 'package:anicel/src/ui/timeline/timeline_double_tap.dart';
 import 'package:anicel/src/ui/timeline/timeline_lane_rows.dart'
     show TimelineLaneKeysLine, timelineKeysLineGaps;
@@ -1017,21 +1019,48 @@ void main() {
     });
 
     // 🚨F-658 (12-09): a zoom step builds no body of the panel — the band
-    // hears the zoom itself.
-    testWidgets('zoomed, the band stands on the frames it holds', (
-      tester,
-    ) async {
+    // hears the zoom itself, and rounds its corners by the cell it is at.
+    testWidgets('zoomed, the band stands on the frames it holds, its '
+        'corners rounded by the new cell', (tester) async {
       await pumpPanel(tester);
       await sweep(tester, at(tester, 26), at(tester, 58));
       expect(bandOf(tester).single.left, closeTo(26 * 12, 0.01));
+      final across = tester.getRect(cameraStrip).height;
+      Decoration drawn() => tester
+          .widget<DecoratedBox>(
+            find.descendant(
+              of: find.byWidgetPredicate(
+                (widget) =>
+                    widget.key is ValueKey<String> &&
+                    (widget.key! as ValueKey<String>).value.startsWith(
+                      'storyboard-camera-range-selection-',
+                    ),
+              ),
+              matching: find.byType(DecoratedBox),
+            ),
+          )
+          .decoration;
 
-      await zoomTimelineTo(tester, 6);
+      await zoomTimelineTo(tester, 2);
 
       final px = conteZoomShown(tester);
-      expect(px, closeTo(6, 0.1), reason: '⛔전제: the step landed');
+      expect(px, closeTo(2, 0.1), reason: '⛔전제: the step landed');
       final band = bandOf(tester).single;
       expect(band.left, closeTo(26 * px, 1));
       expect(band.right, closeTo(48 * px, 1));
+      final atTheCell = timelineRangeSelectionBandDecorationAt(
+        cellExtent: px,
+        crossExtent: across,
+      );
+      expect(
+        timelineRangeSelectionBandDecorationAt(
+          cellExtent: 12,
+          crossExtent: across,
+        ),
+        isNot(atTheCell),
+        reason: '⛔전제: a cell this narrow rounds the corners less',
+      );
+      expect(drawn(), atTheCell);
     });
 
     testWidgets('🚨over an O.L the line it begins on names the cut, and the '
