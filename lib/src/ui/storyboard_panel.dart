@@ -2127,14 +2127,9 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
       _handleZoomStep,
     );
     // A host's zoom handed in as it stands — a step, unless the panel was
-    // handed another place: its axis, or its zoom's own notifier.
+    // handed another place's axis, as the timeline grids tell it (H78).
     _showZoom(
-      anchored:
-          identical(widget.frameAxisOffset, oldWidget.frameAxisOffset) &&
-          identical(
-            widget.pixelsPerFrameListenable,
-            oldWidget.pixelsPerFrameListenable,
-          ),
+      anchored: identical(widget.frameAxisOffset, oldWidget.frameAxisOffset),
     );
   }
 
