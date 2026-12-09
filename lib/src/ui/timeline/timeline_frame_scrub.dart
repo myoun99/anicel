@@ -150,6 +150,11 @@ class TimelineFrameScrub {
 
   void dispose() => hover.dispose();
 
+  /// The frame [alongLocal] stands on, clamped to the frames built.
+  ///
+  /// The endless runway IS the selectable tail now (UI-R10 #23 retired
+  /// the fixed safety frames): clamp against the BUILT extent.
+  /// ↩️Clamped a second time by a press, to the same count.
   int? _frameIndexAt(double alongLocal) => frameIndexFromLocalX(
     localX: alongLocal,
     horizontalScrollOffset: scrolledFrameOffset(),
@@ -159,17 +164,8 @@ class TimelineFrameScrub {
 
   /// The frame under [globalPosition] on the strip — what a press stands
   /// on and what a hover writes (I-209), one answer for both.
-  int? _frameAt(RenderBox viewport, Offset globalPosition) {
-    final frameIndex = _frameIndexAt(_alongLocal(viewport, globalPosition));
-    // The endless runway IS the selectable tail now (UI-R10 #23 retired
-    // the fixed safety frames): clamp against the BUILT extent.
-    return frameIndex == null
-        ? null
-        : clampFrameIndex(
-            frameIndex: frameIndex,
-            visibleFrameCount: renderedFrameCount(),
-          );
-  }
+  int? _frameAt(RenderBox viewport, Offset globalPosition) =>
+      _frameIndexAt(_alongLocal(viewport, globalPosition));
 
   /// The scrub gesture's release (raw pointer up/cancel — fires for taps
   /// AND drags, wherever the pointer ends up). Tracking is NOT reset here
