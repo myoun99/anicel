@@ -67,6 +67,13 @@ void main() {
     expect([for (final key in lru.keys) key.id], [1, 3, 0, 2]);
     expect(lru.use(keys[2]), 2, reason: 'the newest used again');
     expect([for (final key in lru.keys) key.id], [1, 3, 0, 2]);
+    expect(lru.take(keys[2]), 2, reason: 'the newest taken');
+    lru.keep(_Counted(9), 9);
+    expect(
+      [for (final key in lru.keys) key.id],
+      [1, 3, 0, 9],
+      reason: 'the one before it was the newest, and the next kept follows it',
+    );
   });
 
   test('resolving builds what is not held — once, kept as the newest — and '

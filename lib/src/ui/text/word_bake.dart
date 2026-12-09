@@ -756,9 +756,9 @@ mixin RepaintOnWordBakes on CustomPainter implements WordBakeWaiter {
 /// laid short, ellipsis and all, is not the word laid whole).
 ///
 /// Hashed once ([HashedOnce]): a paint looks its word up several times —
-/// its bake taken out and put back, the word's latest bake, its waiters —
-/// and a span's hash walks its style and every child's. The span is too,
-/// once for as long as it lives ([_inklessOf]).
+/// its bake, the word's latest bake, its waiters — and a span's hash walks
+/// its style and every child's. The span is too, once for as long as it
+/// lives ([_inklessOf]).
 typedef _Word =
     HashedOnce<
       ({
