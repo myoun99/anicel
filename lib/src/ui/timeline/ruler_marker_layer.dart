@@ -175,39 +175,41 @@ class RulerMarkerLayer extends StatelessWidget {
             }
           },
           onDoubleTap: () {},
-          child: TickLayer(
-            child: ValueListenableBuilder<TimelineDragPreview?>(
-              valueListenable: hooks.dragPreview,
-              builder: (context, preview, _) => Stack(
-                children: [
-                  for (final (index, marker) in rulerMarkersUnder(
-                    preview,
-                    hooks.holder,
-                    hooks.markers,
-                  ).inOrder.indexed)
-                    Positioned.fromRect(
-                      key: ValueKey<String>('ruler-marker-$index'),
-                      rect: rulerMarkerRect(scale, marker),
-                      child: _RulerMarkerRibbon(
-                        marker: marker,
-                        axis: scale.axis,
-                        cellExtent: scale.metrics.frameCellWidth,
-                        onBegin: () => hooks.onBeginDrag(index),
-                        onUpdate: hooks.onUpdateDrag,
-                        onEnd: hooks.onEndDrag,
-                        onCancel: hooks.onCancelDrag,
-                        onEdit: () => hooks.onOpen(marker.start),
-                        onDelete: () => hooks.onDelete(index),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
+          child: _ribbons(),
         ),
       ),
     );
   }
+
+  Widget _ribbons() => TickLayer(
+    child: ValueListenableBuilder<TimelineDragPreview?>(
+      valueListenable: hooks.dragPreview,
+      builder: (context, preview, _) => Stack(
+        children: [
+          for (final (index, marker) in rulerMarkersUnder(
+            preview,
+            hooks.holder,
+            hooks.markers,
+          ).inOrder.indexed)
+            Positioned.fromRect(
+              key: ValueKey<String>('ruler-marker-$index'),
+              rect: rulerMarkerRect(scale, marker),
+              child: _RulerMarkerRibbon(
+                marker: marker,
+                axis: scale.axis,
+                cellExtent: scale.metrics.frameCellWidth,
+                onBegin: () => hooks.onBeginDrag(index),
+                onUpdate: hooks.onUpdateDrag,
+                onEnd: hooks.onEndDrag,
+                onCancel: hooks.onCancelDrag,
+                onEdit: () => hooks.onOpen(marker.start),
+                onDelete: () => hooks.onDelete(index),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// One marker as its ruler shows it: the ribbon, its text along it, and the
