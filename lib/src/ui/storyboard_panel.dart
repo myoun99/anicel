@@ -305,7 +305,7 @@ import 'effective_device_pixel_ratio.dart' show EffectiveDevicePixelRatio;
 import 'timeline/timeline_cell_exposure_state.dart'
     show timelineOwnCelAt, timelineOwnCelsStateAt;
 import 'timeline/timeline_frame_window.dart'
-    show timelineFrameWindowReachFor, visibleFrameWindowFor;
+    show visibleFrameWindowFor;
 import 'timeline/memo_token.dart'
     show ByIdentity, ByList, BySet, Kept, KeptPiece, keptWhileSame;
 import 'repaint_props.dart';
@@ -1824,9 +1824,13 @@ class StoryboardPanel extends StatefulWidget {
 }
 
 /// What one build of the storyboard body computes once and every stage of
-/// the body reads: the layout and its scale, the frame counts, the content
-/// width, the rail's window, the playhead listenable, the theme and the
-/// strip rows the host handed in.
+/// the body reads: the layout, the movie's frames, the rail's window, the
+/// playhead listenable, the theme and the strip rows the host handed in.
+///
+/// ⛔Not the zoom, nor what it lays — the scale, the frames built for the
+/// view, the content's width: a zoom step builds no body
+/// ([_StoryboardPanelState._showZoom]), so what reads them reads them as
+/// laid ([_StoryboardPanelState._onTheZoom]).
 ///
 /// A value object rather than nine parameters — the same shape as the
 /// workspace's `_WorkspaceFrame` (Round 6, 2026-09-03: `_buildBody` was 574
@@ -1835,10 +1839,7 @@ class _StoryboardBodyFrame {
   const _StoryboardBodyFrame({
     required this.project,
     required this.layoutEntries,
-    required this.scale,
     required this.totalFrames,
-    required this.renderedFrames,
-    required this.contentWidth,
     required this.playheadListenable,
     required this.availableRailWidth,
     required this.railWindowExtent,
@@ -1848,10 +1849,7 @@ class _StoryboardBodyFrame {
 
   final Project project;
   final List<StoryboardTimelineLayoutEntry> layoutEntries;
-  final TimelineScale scale;
   final int totalFrames;
-  final int renderedFrames;
-  final double contentWidth;
   final ValueListenable<int?>? playheadListenable;
   final double? availableRailWidth;
   final double railWindowExtent;
@@ -1983,8 +1981,10 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
 
   /// The V rows' frame-axis geometry, as the LIVE handle the shared range
   /// gesture reads at press time (the timeline's rows hold the same kind of
-  /// handle). Republished from `build`, which is safe here because nothing
-  /// listens to it — the gesture layer only ever reads `.value`.
+  /// handle). Republished where the frames are laid ([_layFrames]) — a
+  /// layout of the body, or a zoom step — which is safe because nothing
+  /// listens to it: the gesture layer only ever reads `.value`, and the rows
+  /// hear it through its window ([_windowedFrameGeometry]).
   final TimelineFrameGeometryHandle _frameGeometry =
       TimelineFrameGeometryHandle(
         const TimelineFrameGeometry(
@@ -2019,6 +2019,8 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   @override
   void initState() {
     super.initState();
+    // First: the frame axis below is born reading the zoom laid.
+    _zoomShown = ValueNotifier<double>(_zoom);
     _legendKeeper?.up(_legend);
     _horizontalController.addListener(_frameAxis.handleScroll);
     _horizontalWindowBucket.addListener(_rewindowRows);
@@ -2030,7 +2032,6 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     );
     widget.revealSelectionTick?.addListener(_handleRevealSelection);
     widget.playheadFrame?.addListener(_handlePlaybackPage);
-    _zoomShown = _zoom;
     widget.pixelsPerFrameListenable?.addListener(_handleZoomStep);
     _bindSheet(widget.rowsChannel);
   }
@@ -2138,8 +2139,9 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   double get _zoom =>
       widget.pixelsPerFrameListenable?.value ?? widget.pixelsPerFrame;
 
-  /// The zoom the panel shows — what a step is anchored from.
-  late double _zoomShown;
+  /// The zoom the panel is laid at — what a step is anchored from, and what
+  /// tells the parts that read the zoom as they build ([_onTheZoom]).
+  late final ValueNotifier<double> _zoomShown;
 
   /// A zoom step the panel hears itself, from its place's own zoom
   /// ([StoryboardPanel.pixelsPerFrameListenable], each timeline's its own —
@@ -2155,26 +2157,89 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   /// Zoom-around-playhead. ⛔The timeline grids' own call, not a third
   /// spelling of it: this jump was the policy written out again, and the
   /// one that did not hear the fold rule the grids' call keeps.
+  ///
+  /// 🚨A STEP LAYS THE FRAMES AGAIN AND BUILDS NO BODY (F-658, 12-09): the
+  /// rows read the frames as laid ([_layFrames]) where they lay out and
+  /// paint, as the timeline's rows do (R28 #4), and what reads the zoom as
+  /// it builds is told by [_zoomShown] alone ([_onTheZoom]) — as a drag
+  /// preview is heard at the leaves ([_StoryboardRailRows.trackGroupSection]).
+  /// 🔬Surface Pro 11, the AMMI OP's conte with four big rows, 40 notches
+  /// twice each way: a step built the body again — every track's rows and
+  /// the rail's, kept or not — and its first UI frame was 17.5 · 17.4 ms at
+  /// the median; with the frames laid again and no body built, 13.6 · 13.9
+  /// (its layout 4.1 → 1.4 ms).
   void _showZoom({required bool anchored}) {
-    final from = _zoomShown;
+    final from = _zoomShown.value;
     final to = _zoom;
     if (from == to) {
       return;
     }
-    _zoomShown = to;
     applyZoomAnchoredScroll(
       _horizontalController,
       pixelsPerFrame: (from: from, to: to),
       anchorFrame: widget.playheadFrame?.value,
       anotherPlace: !anchored,
     );
-    setState(() {});
+    _zoomShown.value = to;
+    _layFrames();
+    // The content's end moved under the scroll, as a layout of the ruler
+    // reads it ([TimelineFrameAxisFollower.rereadAfterLayout]).
+    _frameAxis.rereadAfterLayout();
   }
 
   TimelineScale get _scale => TimelineScale(
-    pixelsPerFrame: _zoom,
+    pixelsPerFrame: _zoomShown.value,
     minBlockWidth: StoryboardPanel._minBlockWidth,
   );
+
+  /// [build] at the zoom the panel is laid at, built again by a zoom step —
+  /// what reads the zoom as it builds: a band's corners, a lane's marks, the
+  /// ruler's cells. Nothing else is built by a step ([_showZoom]).
+  Widget _onTheZoom(Widget Function(TimelineScale scale) build) =>
+      ValueListenableBuilder<double>(
+        valueListenable: _zoomShown,
+        builder: (_, _, _) => build(_scale),
+      );
+
+  /// [child] as wide as the frames are laid ([_contentWidth]) — and as tall
+  /// as [height] — widened by a zoom step without being built again.
+  Widget _asWideAsTheFrames({double? height, Widget? child}) =>
+      ValueListenableBuilder<double>(
+        valueListenable: _zoomShown,
+        child: child,
+        builder: (_, _, child) =>
+            SizedBox(width: _contentWidth, height: height, child: child),
+      );
+
+  /// The scroll content's width as the frames are laid ([_layFrames]).
+  double _contentWidth = 0;
+
+  /// The frames laid at the zoom and the view as they stand: the cells the
+  /// view needs papered, the rows' geometry and its window, and the scroll
+  /// content's width — what a layout of the body and a zoom step lay alike.
+  void _layFrames() {
+    final layout = buildStoryboardTimelineLayout(widget.project);
+    final scale = _scale;
+    _viewportFillFrameCells = endlessViewportFillFrames(
+      viewportExtent: _stripViewportWidth,
+      frameCellExtent: scale.pixelsPerFrame,
+    );
+    // `frameStartIndex` is 0 and there is no leading spacer: the
+    // storyboard's x IS the track-global frame axis, which is exactly why
+    // the timeline's gesture layer can read it without knowing whose row it
+    // is on.
+    _frameGeometry.value = TimelineFrameGeometry(
+      frameCellExtent: scale.pixelsPerFrame,
+      frameStartIndex: 0,
+      frameEndIndexExclusive:
+          _totalFrames(widget.project, layout) +
+          _frameAxis.trailingFrames +
+          _viewportFillFrameCells,
+      viewExtentPx: _stripViewportWidth,
+    );
+    _rewindowRows();
+    _contentWidth = _contentWidthFor(layout, scale);
+  }
 
   @override
   void dispose() {
@@ -2183,6 +2248,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     widget.revealSelectionTick?.removeListener(_handleRevealSelection);
     widget.playheadFrame?.removeListener(_handlePlaybackPage);
     widget.pixelsPerFrameListenable?.removeListener(_handleZoomStep);
+    _zoomShown.dispose();
     _horizontalController.removeListener(_frameAxis.handleScroll);
     _horizontalWindowBucket.removeListener(_rewindowRows);
     _verticalController.removeListener(_rowsWindow.handleScroll);
@@ -2366,10 +2432,6 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
               .clamp(0.0, double.infinity)
               .toDouble()
         : 0.0;
-    _viewportFillFrameCells = endlessViewportFillFrames(
-      viewportExtent: _stripViewportWidth,
-      frameCellExtent: _scale.pixelsPerFrame,
-    );
     // The rows' view, as [_scrollArea] is laid — the body less the pinned
     // ruler band over it and the scrollbar row under it: an enlarged header
     // graph stands as far as it lets one (I-89 ③D), so it is recorded
@@ -2382,23 +2444,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
               .toDouble()
         : 0.0;
     _railRows.forgetLaneSeating();
-    // The V rows' geometry for this pass. `frameStartIndex` is 0 and
-    // there is no leading spacer: the storyboard's x IS the track-global
-    // frame axis, which is exactly why the timeline's gesture layer can
-    // read it without knowing whose row it is on.
-    _frameGeometry.value = TimelineFrameGeometry(
-      frameCellExtent: _scale.pixelsPerFrame,
-      frameStartIndex: 0,
-      frameEndIndexExclusive:
-          _totalFrames(
-            widget.project,
-            buildStoryboardTimelineLayout(widget.project),
-          ) +
-          _frameAxis.trailingFrames +
-          _viewportFillFrameCells,
-      viewExtentPx: _stripViewportWidth,
-    );
-    _rewindowRows();
+    _layFrames();
     // SE rows are built OUTSIDE the drag-preview builder from the RAW
     // project (R10-③): their content is track-global, so a cut trim
     // never changes them — handing the per-step rebuild IDENTICAL row
@@ -2415,12 +2461,12 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   }
 
   /// Frame cells the strips viewport needs to be fully papered (UI-R12
-  /// #16) — recorded by [_sizedBody]. Zero until layout.
+  /// #16) — recorded by [_layFrames]. Zero until layout.
   int _viewportFillFrameCells = 0;
 
   /// The strip column's viewport width — the shared window policy's other
-  /// input (UI-R16). Recorded in build beside [_viewportFillFrameCells],
-  /// which already derived from it.
+  /// input (UI-R16). Recorded in build; [_viewportFillFrameCells] derives
+  /// from it.
   double _stripViewportWidth = 0;
 
   /// The rows' viewport height — what an enlarged header graph stands to.
@@ -2469,13 +2515,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   ) {
     final colorScheme = Theme.of(context).colorScheme;
     final layoutEntries = buildStoryboardTimelineLayout(project);
-    final scale = _scale;
     final totalFrames = _totalFrames(project, layoutEntries);
-    // Endless frame axis (UI-R12 #16): cells cover the view — the cuts,
-    // whatever the viewport needs to read papered, and whatever the ruler
-    // edge-drag has materialized. No resting runway beyond that.
-    final renderedFrames = _renderedFrames;
-    final contentWidth = _contentWidthFor(layoutEntries, scale);
     // The playhead + green bar repaint through their own listenables (the
     // cursor-layer pattern) — the ruler's overlay PAINTER and the playhead
     // overlay subscribe below, nothing else in this build does.
@@ -2499,10 +2539,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     final frame = _StoryboardBodyFrame(
       project: project,
       layoutEntries: layoutEntries,
-      scale: scale,
       totalFrames: totalFrames,
-      renderedFrames: renderedFrames,
-      contentWidth: contentWidth,
       playheadListenable: playheadListenable,
       availableRailWidth: availableRailWidth,
       railWindowExtent: railWindowExtent,
@@ -2566,12 +2603,14 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
       frameBar: SizedBox(
         height: StoryboardPanel._bottomScrollbarRailHeight,
         child: LaidOutAlone(
-          builder: (context, constraints) => TimelineHorizontalScrollbarRail(
-            key: const ValueKey<String>('storyboard-horizontal-scrollbar'),
-            controller: _horizontalController,
-            viewportWidth: constraints.maxWidth,
-            contentWidth: frame.contentWidth,
-            height: StoryboardPanel._bottomScrollbarRailHeight,
+          builder: (context, constraints) => _onTheZoom(
+            (_) => TimelineHorizontalScrollbarRail(
+              key: const ValueKey<String>('storyboard-horizontal-scrollbar'),
+              controller: _horizontalController,
+              viewportWidth: constraints.maxWidth,
+              contentWidth: _contentWidth,
+              height: StoryboardPanel._bottomScrollbarRailHeight,
+            ),
           ),
         ),
       ),
@@ -2593,12 +2632,14 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
               ground,
               preview: preview.value,
             ),
-      builder: (context, rows) => TimelineGridSheet(
-        key: const ValueKey<String>('storyboard-grid-sheet'),
-        frameCellExtent: frame.scale.pixelsPerFrame,
-        rows: rows,
-        geometry: _windowedFrameGeometry,
-        windowBucket: _horizontalWindowBucket,
+      builder: (context, rows) => _onTheZoom(
+        (scale) => TimelineGridSheet(
+          key: const ValueKey<String>('storyboard-grid-sheet'),
+          frameCellExtent: scale.pixelsPerFrame,
+          rows: rows,
+          geometry: _windowedFrameGeometry,
+          windowBucket: _horizontalWindowBucket,
+        ),
       ),
     );
   }
@@ -2814,9 +2855,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
                                           // the full frame runway even when every
                                           // row is narrower (the pinned ruler used
                                           // to do this from inside the content).
-                                          SizedBox(
-                                            width: frame.contentWidth,
-                                          ),
+                                          _asWideAsTheFrames(),
                                           // Track groups in TIMELINE order (R6
                                           // B3), mirroring the rail exactly —
                                           // row for row, height for height.
@@ -2839,8 +2878,6 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
                                                   .toList(
                                                     growable: false,
                                                   ),
-                                              frame.contentWidth,
-                                              frame.scale,
                                               index <
                                                       frame.trackGlobalStripRowsByTrack
                                                           .length
@@ -2852,10 +2889,12 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
                                     ),
                                     if (playheadListenable != null)
                                       Positioned.fill(
-                                        child: StoryboardPlayheadTint(
-                                          playhead: playheadListenable,
-                                          pixelsPerFrame:
-                                              frame.scale.pixelsPerFrame,
+                                        child: _onTheZoom(
+                                          (scale) => StoryboardPlayheadTint(
+                                            playhead: playheadListenable,
+                                            pixelsPerFrame:
+                                                scale.pixelsPerFrame,
+                                          ),
                                         ),
                                       ),
                                     // The MOVIE-END line through the
@@ -2903,11 +2942,15 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   /// again, repainting the storyboard's body around them.
   Widget _movieEndMarks(_StoryboardBodyFrame frame) => TickOverlay(
     children: [
-      ValueListenableBuilder<TimelineDragPreview?>(
-        valueListenable: widget.dragPreview ?? _noDragPreview,
-        builder: (context, preview, _) {
+      ListenableBuilder(
+        listenable: Listenable.merge([
+          widget.dragPreview ?? _noDragPreview,
+          _zoomShown,
+        ]),
+        builder: (context, _) {
+          final scale = _scale;
           final live = timelineCutEndPreviewFrameCount(
-            preview: preview,
+            preview: (widget.dragPreview ?? _noDragPreview).value,
             cutId: null,
             playbackFrameCount: frame.totalFrames,
             movieEndUnder: _movieEndUnder,
@@ -2920,27 +2963,29 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
           return timelineCutEndBoundaryLine(
             key: const ValueKey<String>('storyboard-cut-end-line'),
             left: timelineFrameEdgeOnTheGrid(
-              frame.scale.leftForFrame(live),
-              frame.scale.pixelsPerFrame,
+              scale.leftForFrame(live),
+              scale.pixelsPerFrame,
               DeviceGrid.of(context),
             ),
             axis: Axis.horizontal,
           );
         },
       ),
-      if (widget.movieEnd != null)
-        _StoryboardEndLineHandle(
-          dragPreview: widget.dragPreview,
-          committedTotalFrames: frame.totalFrames,
-          movieEndUnder: _movieEndUnder,
-          scale: frame.scale,
-          // Grabbed from the EMPTY side of the line, never straddling it:
-          // everything left of the movie's end belongs to the content, and
-          // the last cut's trailing edge grip is right there. Centring the
-          // handle put a full-height opaque box over that grip and made it
-          // unreachable.
-          pixelsPerFrame: frame.scale.pixelsPerFrame,
-          movieEnd: widget.movieEnd!,
+      if (widget.movieEnd case final movieEnd?)
+        _onTheZoom(
+          (scale) => _StoryboardEndLineHandle(
+            dragPreview: widget.dragPreview,
+            committedTotalFrames: frame.totalFrames,
+            movieEndUnder: _movieEndUnder,
+            scale: scale,
+            // Grabbed from the EMPTY side of the line, never straddling it:
+            // everything left of the movie's end belongs to the content, and
+            // the last cut's trailing edge grip is right there. Centring the
+            // handle put a full-height opaque box over that grip and made it
+            // unreachable.
+            pixelsPerFrame: scale.pixelsPerFrame,
+            movieEnd: movieEnd,
+          ),
         ),
     ],
   );
@@ -3030,10 +3075,10 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
               scrub: _rulerScrub,
               child: ClipRect(
                 key: _rulerViewportKey,
-                child: OverflowBox(
+                child: _onTheZoom((scale) => OverflowBox(
                   alignment: Alignment.topLeft,
-                  minWidth: frame.contentWidth,
-                  maxWidth: frame.contentWidth,
+                  minWidth: _contentWidth,
+                  maxWidth: _contentWidth,
                   minHeight: bandHeight,
                   maxHeight: bandHeight,
                   // UI-R15: scroll moves ONLY this translate — the
@@ -3059,8 +3104,8 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
                     axisDirection: AxisDirection.right,
                     child: _StoryboardRuler(
                       key: const ValueKey<String>('storyboard-ruler'),
-                      width: frame.contentWidth,
-                      renderedFrames: frame.renderedFrames,
+                      width: _contentWidth,
+                      renderedFrames: _renderedFrames,
                       contentFrames: frame.totalFrames,
                       movieEndUnder: _movieEndUnder,
                       dragPreview: widget.dragPreview,
@@ -3071,14 +3116,14 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
                       windowBucket: _horizontalWindowBucket,
                       viewportWidth: viewportWidth,
                       geometry: _windowedFrameGeometry,
-                      timelineScale: frame.scale,
+                      timelineScale: scale,
                       readyRunsIn: widget.readyRunsIn,
                       framesPerSecond: _countingFps,
                       rulerView: widget.rulerView,
                       rulerPages: widget.rulerPages,
                     ),
                   ),
-                ),
+                )),
               ),
             );
           },

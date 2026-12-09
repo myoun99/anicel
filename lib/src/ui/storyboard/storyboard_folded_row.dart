@@ -151,10 +151,8 @@ class _StoryboardFolded {
           transitionRowSpans(track.transitionLayer, instructions),
         ),
         height: height,
-        timelineScale: _state._scale,
         frameGeometry: geometry,
         windowBucket: _still,
-        viewportWidth: 0,
         instructionDefById: instructions.defById,
       ),
     );

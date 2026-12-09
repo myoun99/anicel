@@ -1544,39 +1544,33 @@ class _StoryboardRailRows {
     Track track,
     int index,
     List<StoryboardTimelineLayoutEntry> entries,
-    double width,
-    TimelineScale scale,
     List<List<Widget>> trackGlobalRows,
   ) {
     // As tall as the rail draws the group ([_trackGroupExtent]), so the
     // strip's tick layer ([_trackStrip]) is handed its size from above —
-    // the one way a tick layer keeps its layout in.
-    return SizedBox(
-      width: width,
+    // the one way a tick layer keeps its layout in. As wide as the frames
+    // are laid, widened by a zoom step without being built again.
+    return _state._asWideAsTheFrames(
       height: _trackGroupExtent(track),
       child: Stack(
         children: [
-          _trackStrip(track, index, entries, scale, trackGlobalRows),
+          _trackStrip(track, index, entries, trackGlobalRows),
           Positioned.fill(
-            child: IgnorePointer(child: _trackRangeBand(track, scale)),
+            child: IgnorePointer(child: _trackRangeBand(track)),
           ),
           Positioned.fill(
-            child: IgnorePointer(child: _trackLaneRangeBand(track, scale)),
+            child: IgnorePointer(child: _trackLaneRangeBand(track)),
           ),
           Positioned.fill(
-            child: IgnorePointer(
-              child: _conteRangeBand(track, scale, entries),
-            ),
+            child: IgnorePointer(child: _conteRangeBand(track, entries)),
           ),
           Positioned.fill(
-            child: IgnorePointer(
-              child: _projectionLaneBand(track, scale, entries),
-            ),
+            child: IgnorePointer(child: _projectionLaneBand(track, entries)),
           ),
           Positioned.fill(
             child: IgnorePointer(
               child: TickLayer(
-                child: _blockMoveEnds(track, index, entries, scale),
+                child: _blockMoveEnds(track, index, entries),
               ),
             ),
           ),
@@ -1591,7 +1585,7 @@ class _StoryboardRailRows {
           Positioned.fill(
             child: IgnorePointer(
               child: TickLayer(
-                child: _state._standing.trackStandingCell(track, scale),
+                child: _state._standing.trackStandingCell(track),
               ),
             ),
           ),
@@ -1615,7 +1609,6 @@ class _StoryboardRailRows {
     Track track,
     int index,
     List<StoryboardTimelineLayoutEntry> entries,
-    TimelineScale scale,
     List<List<Widget>> trackGlobalRows,
   ) {
     final window = _state._rowsWindow;
@@ -1631,7 +1624,6 @@ class _StoryboardRailRows {
               track,
               index,
               strip,
-              scale,
               trackGlobalRows,
               rowsOf(index),
             ),
@@ -1737,34 +1729,36 @@ class _StoryboardRailRows {
   /// The subscribe-guard-draw scaffold both rail sweeps share: nothing
   /// without a selection listenable, nothing while it holds no selection
   /// or the scale is degenerate, otherwise [_rangeBand] with the plan
-  /// [plan] reads off the selection — or nothing when [plan] says the
-  /// selection is not this track's.
+  /// [plan] reads off the selection at the zoom laid — or nothing when
+  /// [plan] says the selection is not this track's. A zoom step builds it
+  /// again, as a selection does ([_StoryboardPanelState._showZoom]).
   ///
   /// The band is drawn straight from the selection's own numbers: both
   /// kinds of row here are on the track's global axis, which is the axis
   /// this rail measures in.
   Widget _selectionBand<T>(
     Track track,
-    TimelineScale scale,
     ValueListenable<T?>? selection,
     ({
       bool Function(_StoryboardRailSlot slot) covers,
       ({double left, double width}) span,
       ({String key, String label}) label,
     })?
-    Function(T selection)
+    Function(T selection, TimelineScale scale)
     plan,
   ) {
     if (selection == null) {
       return const SizedBox.shrink();
     }
-    return ValueListenableBuilder<T?>(
-      valueListenable: selection,
-      builder: (context, current, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([selection, _state._zoomShown]),
+      builder: (context, _) {
+        final current = selection.value;
+        final scale = _state._scale;
         if (current == null || scale.pixelsPerFrame <= 0) {
           return const SizedBox.shrink();
         }
-        final planned = plan(current);
+        final planned = plan(current, scale);
         if (planned == null) {
           return const SizedBox.shrink();
         }
@@ -1786,12 +1780,11 @@ class _StoryboardRailRows {
   /// strips. Covered rows come from the SAME predicate the gesture and
   /// markers use ([laneSelectionCoversBandRow]), so the header row bands
   /// on a whole-group span, collapsed state included.
-  Widget _trackLaneRangeBand(Track track, TimelineScale scale) =>
+  Widget _trackLaneRangeBand(Track track) =>
       _selectionBand<TimelineLaneSelection>(
         track,
-        scale,
         _state.widget.laneRange?.selection,
-        (selection) {
+        (selection, scale) {
           final subjectId = selection.layerId;
           return (
             covers: (slot) {
@@ -1831,7 +1824,6 @@ class _StoryboardRailRows {
   /// band ([_trackLaneRangeBand]) wears.
   Widget _projectionLaneBand(
     Track track,
-    TimelineScale scale,
     List<StoryboardTimelineLayoutEntry> entries,
   ) {
     final selection = _state.widget.laneRange?.selection;
@@ -1842,19 +1834,22 @@ class _StoryboardRailRows {
             ))) {
       return const SizedBox.shrink();
     }
-    return ValueListenableBuilder<TimelineLaneSelection?>(
-      valueListenable: selection,
-      builder: (context, current, _) =>
-          current == null || scale.pixelsPerFrame <= 0
-          ? const SizedBox.shrink()
-          : Stack(
-              children: _projectionLaneBandPieces(
-                track,
-                scale,
-                entries,
-                current,
-              ),
-            ),
+    return ListenableBuilder(
+      listenable: Listenable.merge([selection, _state._zoomShown]),
+      builder: (context, _) {
+        final current = selection.value;
+        final scale = _state._scale;
+        return current == null || scale.pixelsPerFrame <= 0
+            ? const SizedBox.shrink()
+            : Stack(
+                children: _projectionLaneBandPieces(
+                  track,
+                  scale,
+                  entries,
+                  current,
+                ),
+              );
+      },
     );
   }
 
@@ -1966,12 +1961,11 @@ class _StoryboardRailRows {
   /// The band itself: [selection.spanRows] top to bottom — intervening
   /// twirled-open lanes ride under it, exactly as the timeline's band
   /// covers lanes between two covered layer rows.
-  Widget _trackRangeBand(Track track, TimelineScale scale) =>
+  Widget _trackRangeBand(Track track) =>
       _selectionBand<TrackFrameRangeSelection>(
         track,
-        scale,
         _trackSelection,
-        (selection) => switch (_trackBandOf(track, selection)) {
+        (selection, scale) => switch (_trackBandOf(track, selection)) {
           null => null,
           final band => (
             covers: band.covers,
@@ -2039,13 +2033,11 @@ class _StoryboardRailRows {
   /// 블록 자체」).
   Widget _conteRangeBand(
     Track track,
-    TimelineScale scale,
     List<StoryboardTimelineLayoutEntry> entries,
   ) => _selectionBand<TimelineFrameRangeSelection>(
     track,
-    scale,
     _state.widget.stripSelect?.selection,
-    (selection) => switch (_conteBandOf(entries, selection)) {
+    (selection, scale) => switch (_conteBandOf(entries, selection)) {
       null => null,
       final band => (
         covers: band.covers,
@@ -2101,7 +2093,6 @@ class _StoryboardRailRows {
     Track track,
     int index,
     List<StoryboardTimelineLayoutEntry> entries,
-    TimelineScale scale,
   ) {
     final preview = _state.widget.dragPreview;
     if (preview == null) {
@@ -2110,8 +2101,14 @@ class _StoryboardRailRows {
     final conte = _state.widget.stripSelect?.selection;
     final ranged = _trackSelection;
     return ListenableBuilder(
-      listenable: Listenable.merge([preview, ?conte, ?ranged]),
+      listenable: Listenable.merge([
+        preview,
+        ?conte,
+        ?ranged,
+        _state._zoomShown,
+      ]),
       builder: (context, _) {
+        final scale = _state._scale;
         final shown = preview.value;
         final band = switch ((conte?.value, ranged?.value)) {
           (final sweep?, _) => _conteBandOf(entries, sweep),
@@ -3487,7 +3484,6 @@ class _StoryboardRailRows {
     Track track,
     int index,
     _TrackStrip strip,
-    TimelineScale scale,
     List<List<Widget>> trackGlobalRows,
     _WindowedRows rows,
   ) {
@@ -3500,7 +3496,7 @@ class _StoryboardRailRows {
       // The CAMERA row heads the group (I-73 ④) — a row of the CUTS, so
       // it is built on them as this step lays them, like the V row below.
       if (_showsCameraRow(track))
-        () => [_cameraStripRow(track, strip, scale, rows)],
+        () => [_cameraStripRow(track, strip, rows)],
       // Prebuilt from the RAW project outside the drag-preview builder
       // (R10-③): identical instances per step = subtree rebuilds skipped.
       // The transition row and the S rows are both track-global, so both
@@ -3542,11 +3538,10 @@ class _StoryboardRailRows {
               track,
               index,
               entries,
-              scale,
             ))
               strip,
         ],
-      ..._conteStripRows(track, strip, scale, rows),
+      ..._conteStripRows(track, strip, rows),
     ]);
   }
 
@@ -3557,18 +3552,15 @@ class _StoryboardRailRows {
   Widget _cameraStripRow(
     Track track,
     _TrackStrip strip,
-    TimelineScale scale,
     _WindowedRows rows,
   ) {
     KeptPiece row(List<CameraRowReach> reaches) => _StoryboardCameraRow(
       trackId: track.id,
       reaches: reaches,
       height: _cameraExtent(track),
-      timelineScale: scale,
       frameGeometry: _state._windowedFrameGeometry,
       windowIsStill: true,
       windowBucket: _state._horizontalWindowBucket,
-      viewportWidth: _state._stripViewportWidth,
       instructionDefById: _in.project.cameraInstructions.defById,
       onRowFramePress: _state.widget.onRowFramePress,
       onCameraCutPress: _state.widget.onCameraCutPress,
@@ -3589,7 +3581,7 @@ class _StoryboardRailRows {
               track,
               _cameraProjection(track),
               _cameraLanes(track),
-              (reaches: reaches, scale: scale),
+              reaches,
             ),
           ],
         ),
@@ -3652,7 +3644,7 @@ class _StoryboardRailRows {
     Track track,
     _ProjectionLanes projection,
     List<PropertyLaneRow> lanes,
-    ({List<CameraRowReach> reaches, TimelineScale scale}) strip,
+    List<CameraRowReach> reaches,
   ) {
     final laneRange = _laneGestureCallbacksFor(
       track,
@@ -3666,18 +3658,16 @@ class _StoryboardRailRows {
       laneEdit: _state.widget.cutLaneEdit,
       laneRange: laneRange,
       linesOf: (row) =>
-          _projectionLines(projection, strip.reaches, row.lane!.laneId),
+          _projectionLines(projection, reaches, row.lane!.laneId),
       strip: (row, height) => _StoryboardProjectionLaneRow(
         trackId: track.id,
         projection: projection,
         laneId: row.lane!.laneId,
-        reaches: strip.reaches,
+        reaches: reaches,
         height: height,
-        timelineScale: strip.scale,
         frameGeometry: _state._windowedFrameGeometry,
         windowIsStill: true,
         windowBucket: _state._horizontalWindowBucket,
-        viewportWidth: _state._stripViewportWidth,
         onRowFramePress: _state.widget.onRowFramePress,
         onCameraCutPress: _state.widget.onCameraCutPress,
         laneRange: laneRange,
@@ -3693,7 +3683,6 @@ class _StoryboardRailRows {
   List<_RowUnit> _conteStripRows(
     Track track,
     _TrackStrip strip,
-    TimelineScale scale,
     _WindowedRows rows,
   ) {
     final seats = _shownConteSeats(track);
@@ -3738,7 +3727,7 @@ class _StoryboardRailRows {
                 track,
                 _conteProjection(track, seat),
                 _conteLanes(track, seat),
-                (reaches: reaches, scale: scale),
+                reaches,
               ),
             ),
           ),
@@ -3751,7 +3740,6 @@ class _StoryboardRailRows {
   List<List<Widget>> _seStripRowsForTrack(
     Track track,
     int index,
-    TimelineScale scale,
   ) {
     final moveRows = _seMoveRows(track);
     KeptPiece seRow(int slot, Layer? layer) => _StoryboardSeRow(
@@ -3793,7 +3781,7 @@ class _StoryboardRailRows {
           ),
         },
         if (_seLanesOpen(track, slot))
-          for (final strip in _seLaneStrips(track, index, slot, scale))
+          for (final strip in _seLaneStrips(track, index, slot))
             strip,
       ],
     ];
@@ -3809,7 +3797,6 @@ class _StoryboardRailRows {
     Track track,
     int trackIndex,
     List<StoryboardTimelineLayoutEntry> entries,
-    TimelineScale scale,
   ) {
     final carrier = _trackLaneCarrier(track);
     final laneEdit = _state.widget.trackLaneEditFor?.call(track);
@@ -3846,9 +3833,11 @@ class _StoryboardRailRows {
       // lane-move path looked at a track's transform and never at its
       // effects, so the drag answered "nothing to move" and refused in
       // silence.
+      // A lane's marks are sized by the cell as it builds — the timeline's
+      // lanes are built again by a zoom step too ([TimelineLaneFrameRow]).
       strip: (row, height) => _followingTrackEffects(
         track,
-        (effects) => _StoryboardLaneStripRow(
+        (effects) => _state._onTheZoom((scale) => _StoryboardLaneStripRow(
           rowKey: 'storyboard-track-lane-row-$trackIndex-${row.lane!.laneId}',
           carrier: carrier,
           lane: shownAs(row.lane!, effects),
@@ -3864,7 +3853,7 @@ class _StoryboardRailRows {
               LaneRowAddress(carrier.id, row.lane!.laneId),
             ),
           ),
-        ),
+        )),
       ),
     ));
   }
@@ -3896,7 +3885,6 @@ class _StoryboardRailRows {
     Track track,
     int trackIndex,
     int slot,
-    TimelineScale scale,
   ) {
     final layer = _trackSeAt(track, slot);
     if (layer == null) {
@@ -3931,7 +3919,7 @@ class _StoryboardRailRows {
         track,
         layer,
         row.lane!,
-        (_, lane) => _StoryboardLaneStripRow(
+        (_, lane) => _state._onTheZoom((scale) => _StoryboardLaneStripRow(
           rowKey:
               'storyboard-se-lane-row-$trackIndex-${slot + 1}-${lane.laneId}',
           carrier: layer,
@@ -3944,7 +3932,7 @@ class _StoryboardRailRows {
             track,
             band: _bandOnLane(track, LaneRowAddress(layer.id, lane.laneId)),
           ),
-        ),
+        )),
       ),
     ));
   }
@@ -3955,14 +3943,13 @@ class _StoryboardRailRows {
   /// drag-preview steps — and across builds, each row while what it is
   /// built from holds ([_StoryboardRowsWindow.globalStripKeep]).
   List<List<List<Widget>>> _trackGlobalStripRowsByTrack() {
-    final scale = _state._scale;
     return _state._rowsWindow.globalStripKeep.pass(() => [
       for (var index = 0; index < _in.project.tracks.length; index++)
         [
           // Heads the group, matching the rail's row order.
           if (_showsTransitionRow(_in.project.tracks[index]))
-            [_state._rows.transitionStripRow(_in.project.tracks[index], scale)],
-          ..._seStripRowsForTrack(_in.project.tracks[index], index, scale),
+            [_state._rows.transitionStripRow(_in.project.tracks[index])],
+          ..._seStripRowsForTrack(_in.project.tracks[index], index),
         ],
     ]);
   }

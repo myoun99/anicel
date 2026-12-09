@@ -407,7 +407,6 @@ class _StoryboardRowsAndLabels {
   }) {
     final laneHeight = _state._rowHeights.lane;
     final metrics = TimelineGridMetrics(
-      frameCellWidth: _state._zoom,
       layerRowHeight: laneHeight - 2,
       railColumns: layerRailColumnWidthsIn(_state.context),
     );
@@ -1135,7 +1134,7 @@ class _StoryboardRowsAndLabels {
 
   /// The transition row's strip: the track's spans on the GLOBAL axis, live
   /// through the session's edge-drag form while a grip is held.
-  Widget transitionStripRow(Track track, TimelineScale scale) {
+  Widget transitionStripRow(Track track) {
     final height = _state._railRows._transitionExtent(track);
     KeptPiece row(Layer layer) => _StoryboardTransitionRow(
       trackId: track.id,

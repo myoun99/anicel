@@ -25,10 +25,8 @@ mixin _StoryboardProjectionKeys on Widget {
 
   /// Its label's height — one row.
   double get height;
-  TimelineScale get timelineScale;
   TimelineFrameGeometryHandle get frameGeometry;
   ValueListenable<int> get windowBucket;
-  double get viewportWidth;
 
   /// A press where no cut's own frames are — a gap: the row and the frame
   /// under the pointer, the storyboard's one cell press.
@@ -267,20 +265,20 @@ mixin _StoryboardProjectionKeys on Widget {
   );
 
   /// Every cut's keys and the line between them, inside the panel's window
-  /// — re-made when the window crosses a bucket, laid out on the live axis
-  /// in between, as the V row's blocks are painted. A key [selection] holds
-  /// is ringed.
-  Widget _keys({TimelineLaneSelection? selection}) =>
-      ValueListenableBuilder<int>(
-        valueListenable: windowBucket,
-        builder: (context, _, _) {
-          final window = visibleFrameWindowFor(
-            bucket: windowBucket,
-            viewportMainExtent: viewportWidth,
-            cellExtent: timelineScale.pixelsPerFrame,
-            frameStartIndex: 0,
-            frameEndIndexExclusive: 1 << 30,
-          );
+  /// — re-made when the window crosses a bucket or a zoom step moves the
+  /// frames it reaches, laid out on the live axis in between, as the V
+  /// row's blocks are painted. A key [selection] holds is ringed.
+  ///
+  /// The window is the live geometry's ([TimelineFrameGeometry.
+  /// rowDrawnFrames]), as an S row's is: the row is kept across a zoom step
+  /// (F-658), and only its keys are made again.
+  Widget _keys({TimelineLaneSelection? selection}) => ListenableBuilder(
+        listenable: Listenable.merge([
+          windowBucket,
+          timelineFrameDrawing(frameGeometry),
+        ]),
+        builder: (context, _) {
+          final window = frameGeometry.value.rowDrawnFrames(windowBucket);
           return TimelineFrameSpanLayout(
             key: ValueKey<String>(
               'storyboard-$_keyName-keys-${trackId.value}',
@@ -473,10 +471,8 @@ class _StoryboardProjectionLaneRow extends StatelessWidget
     required this.laneId,
     required this.reaches,
     required this.height,
-    required this.timelineScale,
     required this.frameGeometry,
     required this.windowBucket,
-    required this.viewportWidth,
     this.windowIsStill = false,
     this.onRowFramePress,
     this.onCameraCutPress,
@@ -497,13 +493,9 @@ class _StoryboardProjectionLaneRow extends StatelessWidget
   @override
   final double height;
   @override
-  final TimelineScale timelineScale;
-  @override
   final TimelineFrameGeometryHandle frameGeometry;
   @override
   final ValueListenable<int> windowBucket;
-  @override
-  final double viewportWidth;
   @override
   final bool windowIsStill;
   @override

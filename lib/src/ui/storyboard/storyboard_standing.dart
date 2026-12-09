@@ -44,10 +44,13 @@ class _StoryboardStanding {
   /// the rail's own answer, exactly as the timeline's falls back from an
   /// off-screen lane to the active layer's row: showing nothing reads as
   /// broken rather than as elsewhere.
-  Widget trackStandingCell(Track track, TimelineScale scale) {
+  ///
+  /// A zoom step builds it again with the playhead's, as laid
+  /// ([_StoryboardPanelState._showZoom]).
+  Widget trackStandingCell(Track track) {
     final currentRow = _state.widget.currentRowHooks?.currentRow;
     final playhead = _state.widget.playheadFrame;
-    if (currentRow == null || playhead == null || scale.pixelsPerFrame <= 0) {
+    if (currentRow == null || playhead == null) {
       return const SizedBox.shrink();
     }
     return ValueListenableBuilder<TimelineRowAddress?>(
@@ -61,8 +64,16 @@ class _StoryboardStanding {
         final rowBand = on.band;
         final dragPreview = _state.widget.dragPreview;
         return ListenableBuilder(
-          listenable: Listenable.merge([playhead, ?dragPreview]),
+          listenable: Listenable.merge([
+            playhead,
+            ?dragPreview,
+            _state._zoomShown,
+          ]),
           builder: (context, _) {
+            final scale = _state._scale;
+            if (scale.pixelsPerFrame <= 0) {
+              return const SizedBox.shrink();
+            }
             final frame = playhead.value;
             final unit = frame == null
                 ? null
