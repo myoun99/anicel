@@ -222,28 +222,35 @@ class TimelineRulerCursorOverlayPainter extends CustomPainter
     return runsIn(window.startIndex, window.endIndexExclusive);
   }
 
-  /// [readyRuns] once the window has moved on from [read]: what the two
-  /// windows share stands as it was read, and only what the move uncovered
-  /// is asked.
+  /// What is known of the ready runs once the window has moved on from
+  /// [known]: what was read stands as it was read, and only what the window
+  /// uncovered past it is asked — the two one span then, so a window that
+  /// comes back over frames read before asks nothing of them. A window
+  /// apart from it is read on its own.
   ///
   /// 🚨I-22 ②: a fast scroll moves the window on every frame, and every
   /// move read all of it — 161ms of the 374ms a fast scroll's frames took
   /// (24 rows, 480 frames, 8px a frame, profile build), the largest thing
   /// in them. What turned a frame ready or not in between arrives on the
   /// signal, which reads the whole window again ([_ReadyRunsGate.recheck]).
-  List<ReadyRun> _readyRunsMovedOn(_ReadyRunsRead read) {
+  ///
+  /// 🔬F-658 (2026-12-09, Surface Pro 11, the user's OP, the conte zoomed
+  /// in and out a notch at a time): a step in shrinks the window and the
+  /// step out grows it again. ↩️What was known was cut to the window shown,
+  /// so every step out asked again what the step in had let go of — 1.2%
+  /// of the UI thread across a step.
+  _ReadyRunsRead _readyRunsKnownOver(_ReadyRunsRead known) {
+    final window = _visibleWindow();
     final runsIn = readyRunsIn;
     if (runsIn == null) {
-      return const [];
+      return (window: window, runs: const []);
     }
-    final window = _visibleWindow();
-    final from = math.max(read.window.startIndex, window.startIndex);
-    final to = math.min(
-      read.window.endIndexExclusive,
-      window.endIndexExclusive,
-    );
-    if (from >= to) {
-      return runsIn(window.startIndex, window.endIndexExclusive);
+    final (startIndex: from, endIndexExclusive: to) = known.window;
+    if (window.endIndexExclusive < from || to < window.startIndex) {
+      return (
+        window: window,
+        runs: runsIn(window.startIndex, window.endIndexExclusive),
+      );
     }
     final runs = <ReadyRun>[];
     if (window.startIndex < from) {
@@ -251,23 +258,21 @@ class TimelineRulerCursorOverlayPainter extends CustomPainter
         appendReadyRun(runs, run);
       }
     }
-    for (final run in read.runs) {
-      final start = math.max(run.startIndex, from);
-      final end = math.min(run.endIndexExclusive, to);
-      if (start < end) {
-        appendReadyRun(runs, (
-          startIndex: start,
-          endIndexExclusive: end,
-          unreadable: run.unreadable,
-        ));
-      }
+    for (final run in known.runs) {
+      appendReadyRun(runs, run);
     }
     if (to < window.endIndexExclusive) {
       for (final run in runsIn(to, window.endIndexExclusive)) {
         appendReadyRun(runs, run);
       }
     }
-    return runs;
+    return (
+      window: (
+        startIndex: math.min(from, window.startIndex),
+        endIndexExclusive: math.max(to, window.endIndexExclusive),
+      ),
+      runs: runs,
+    );
   }
 
   /// The frame the tint marks, or null when it is outside the window (the
@@ -447,8 +452,8 @@ class _TimelineRulerCursorOverlayState
     // Another function is what says the answer may have moved
     // ([ReadyRunsOfTheDocument]): read it anew. A rebuild round the same one
     // has moved the window alone — a zoom step's cell width, a resize — and
-    // the window's move asks only what it uncovered
-    // ([TimelineRulerCursorOverlayPainter._readyRunsMovedOn]).
+    // the window's move asks only what it uncovered past what it knows
+    // ([TimelineRulerCursorOverlayPainter._readyRunsKnownOver]).
     //
     // 🔬F-658 (2026-12-09, Surface Pro 11, the user's OP, the conte zoomed
     // a notch at a time): every rebuild read the whole window again, and a
@@ -484,33 +489,67 @@ typedef _ReadyRunsRead = ({
 /// only when the ready runs the current painter reads differ from the runs
 /// it last drew.
 ///
-/// And the runs a paint draws: the last reading, while nothing that could
-/// move it has come — a signal, or a rebuild round another function; another
-/// window asks for what it uncovered.
+/// And the runs a paint draws: what is known of the window shown, while
+/// nothing that could move it has come — a signal, or a rebuild round
+/// another function; another window asks for what it uncovered past what is
+/// known ([TimelineRulerCursorOverlayPainter._readyRunsKnownOver]).
 class _ReadyRunsGate extends ChangeNotifier {
   _ReadyRunsGate(this._painter);
 
   final TimelineRulerCursorOverlayPainter Function() _painter;
   List<ReadyRun>? _drawn;
-  _ReadyRunsRead? _read;
+
+  /// What has been read since the last signal — the windows shown, one
+  /// span, as wide as they reached.
+  _ReadyRunsRead? _known;
+
+  /// The window last asked for, and what is known of it.
+  _ReadyRunsRead? _shown;
 
   void drew(List<ReadyRun> runs) => _drawn = runs;
 
-  void forget() => _read = null;
+  void forget() {
+    _known = null;
+    _shown = null;
+  }
 
   List<ReadyRun> runsToDraw() {
     final painter = _painter();
     final window = painter._visibleWindow();
-    final read = _read;
-    if (read != null && read.window == window) {
-      return read.runs;
+    final shown = _shown;
+    if (shown != null && shown.window == window) {
+      return shown.runs;
     }
-    final runs = read == null
-        ? painter.readyRuns()
-        : painter._readyRunsMovedOn(read);
-    _read = (window: window, runs: runs);
+    final known = switch (_known) {
+      null => (window: window, runs: painter.readyRuns()),
+      final known when _spans(known.window, window) => known,
+      final known => painter._readyRunsKnownOver(known),
+    };
+    _known = known;
+    final runs = [
+      for (final run in known.runs)
+        if (run.startIndex < window.endIndexExclusive &&
+            window.startIndex < run.endIndexExclusive)
+          (
+            startIndex: math.max(run.startIndex, window.startIndex),
+            endIndexExclusive: math.min(
+              run.endIndexExclusive,
+              window.endIndexExclusive,
+            ),
+            unreadable: run.unreadable,
+          ),
+    ];
+    _shown = (window: window, runs: runs);
     return runs;
   }
+
+  /// Whether [outer] holds all of [inner].
+  static bool _spans(
+    ({int startIndex, int endIndexExclusive}) outer,
+    ({int startIndex, int endIndexExclusive}) inner,
+  ) =>
+      outer.startIndex <= inner.startIndex &&
+      inner.endIndexExclusive <= outer.endIndexExclusive;
 
   void recheck() {
     forget();

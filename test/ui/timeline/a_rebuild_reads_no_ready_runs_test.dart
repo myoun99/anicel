@@ -34,6 +34,7 @@ void main() {
       ReadyRunsIn runs,
       ValueNotifier<int> bucket, {
       double cellWidth = 8,
+      int renderedFrames = 100,
     }) => Directionality(
       textDirection: TextDirection.ltr,
       child: Center(
@@ -46,7 +47,7 @@ void main() {
             repaintSignal: null,
             windowBucket: bucket,
             viewportMainExtent: 40,
-            renderedFrames: 100,
+            renderedFrames: renderedFrames,
             cellWidth: cellWidth,
             readyRunsIn: runs,
           ),
@@ -92,9 +93,11 @@ void main() {
 
     // 🔬F-658 (2026-12-09): a zoom step rebuilt the strip at another cell
     // width, and the rebuild threw the reading away — the whole window read
-    // again at every step, the most at the lowest zoom.
+    // again at every step, the most at the lowest zoom; and once it kept it,
+    // a step in cut it to the window shown, so the step out asked again.
     testWidgets('a zoom step round the same answer asks only the frames it '
-        'uncovered — none when it zooms in', (tester) async {
+        'uncovered past what it read — none zooming in, none back out to '
+        'where it was', (tester) async {
       final asked = <(int, int)>[];
       List<ReadyRun> runs(int start, int end) {
         asked.add((start, end));
@@ -111,12 +114,15 @@ void main() {
           .runsToDraw!();
 
       final bucket = ValueNotifier<int>(0);
-      await tester.pumpWidget(strip(runs, bucket, cellWidth: 4));
+      // Frames past every window it is shown at: none of them clipped.
+      Widget zoomed(double cellWidth) =>
+          strip(runs, bucket, cellWidth: cellWidth, renderedFrames: 10000);
+      await tester.pumpWidget(zoomed(8));
       expect(asked, hasLength(1), reason: 'premise: the first paint read');
       final wide = asked.single;
       expect(wide.$1, 0, reason: 'premise: from the start');
 
-      await tester.pumpWidget(strip(runs, bucket, cellWidth: 16));
+      await tester.pumpWidget(zoomed(32));
       expect(asked, hasLength(1), reason: 'zoomed in: nothing uncovered');
       final narrow = drawn().single;
       expect(narrow.startIndex, 0);
@@ -126,12 +132,18 @@ void main() {
         reason: 'premise: the window shrank',
       );
 
-      await tester.pumpWidget(strip(runs, bucket, cellWidth: 8));
-      expect(asked, hasLength(2), reason: 'zoomed out: one ask');
+      await tester.pumpWidget(zoomed(8));
+      expect(asked, hasLength(1), reason: 'back out to frames it read');
+      expect(drawn(), [
+        (startIndex: 0, endIndexExclusive: wide.$2, unreadable: false),
+      ], reason: 'and draws all of them again');
+
+      await tester.pumpWidget(zoomed(4));
+      expect(asked, hasLength(2), reason: 'zoomed out past them: one ask');
       expect(
         asked.last.$1,
-        narrow.endIndexExclusive,
-        reason: 'from where the window it had ends — not the whole of it',
+        wide.$2,
+        reason: 'from where what it read ends — not the whole window',
       );
       expect(drawn(), [
         (startIndex: 0, endIndexExclusive: asked.last.$2, unreadable: false),

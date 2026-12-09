@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_window.dart';
 import 'package:anicel/src/ui/timeline/timeline_ruler_cursor_overlay.dart';
 
-/// 🚨I-22 ②: A MOVED WINDOW ASKS FOR WHAT IT UNCOVERED.
+/// 🚨I-22 ②: A MOVED WINDOW ASKS FOR WHAT IT UNCOVERED PAST WHAT IT READ.
 ///
 /// A fast scroll moves the ruler's window on every frame, and every move
 /// asked how ready all of it is: 161ms of the 374ms a fast scroll's frames
@@ -98,9 +98,8 @@ void main() {
     expect(runs, [ready, red]);
   });
 
-  testWidgets('a move asks for the frames it uncovered and no others', (
-    tester,
-  ) async {
+  testWidgets('a move asks for the frames it uncovered past what it read, and '
+      'no others', (tester) async {
     final probe = await mount(tester);
     final before = windowAt(0);
     final after = windowAt(1);
@@ -120,10 +119,19 @@ void main() {
     await tester.pump();
     expect(probe.asked, [(before.endIndexExclusive, after.endIndexExclusive)]);
 
+    // 🔬F-658 (2026-12-09): ↩️a move back asked again what it had read,
+    // and a zoom stepped in and out asked again at every step out.
     probe.asked.clear();
     probe.bucket.value = 0;
     await tester.pump();
-    expect(probe.asked, [(before.startIndex, after.startIndex)]);
+    expect(probe.asked, isEmpty, reason: 'back over frames it read');
+
+    probe.asked.clear();
+    probe.bucket.value = 2;
+    await tester.pump();
+    expect(probe.asked, [
+      (after.endIndexExclusive, windowAt(2).endIndexExclusive),
+    ], reason: 'on past both windows: only what neither held');
   });
 
   testWidgets('a move past everything it read asks for its whole window', (
