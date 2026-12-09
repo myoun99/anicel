@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../models/timesheet_info.dart';
 import '../../models/timesheet_sheet_kind.dart';
+import '../../models/user_sheet_form.dart';
+import '../../services/sheet_form_library.dart';
 import '../widgets/app_tooltip.dart';
 import '../widgets/app_window.dart';
 import '../widgets/panel_flyout.dart';
@@ -9,6 +13,7 @@ import 'dialog_verb.dart';
 import '../text/app_strings.dart';
 import '../text/full_width_numerals.dart';
 import '../widgets/pill_strip.dart';
+import 'sheet_form_doors.dart';
 import 'work_and_cut_setting_field.dart';
 import '../text/typed_text.dart';
 
@@ -37,15 +42,22 @@ typedef TimesheetFormat = ({
 /// 이런 설정 토글은 기존 출력창의 토글같은거 버튼 재사용해서 알기쉽게」):
 /// the header boxes are one strip with several on at once, and each yes/no
 /// is one [TogglePill]. The paper alone is a list (🗣️F-647 ②, 2026-12-04:
-/// 「리스트팝오버로 뜨도록」) — six sheets, ours and the XDTS Viewer's.
+/// 「리스트팝오버로 뜨도록」) — six sheets, ours and the XDTS Viewer's, and
+/// under them the company papers this device keeps (I-197-Q4).
 class TimesheetFormatWindow extends StatefulWidget {
   const TimesheetFormatWindow({
     super.key,
     required this.initialInfo,
     this.sheet,
+    this.papers,
   });
 
   final TimesheetInfo initialInfo;
+
+  /// The company papers this device keeps (I-197) — listed under the app's
+  /// own, each picked, sent out or taken away from its row. Null keeps none
+  /// (a window built without the app's, a test's).
+  final SheetFormLibrary? papers;
 
   /// The cut the sheet shows: the paper it chose, the cel columns its
   /// sheet prints and the frames a second it counts — what decides which
@@ -176,12 +188,80 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
       key: const ValueKey<String>('timesheet-format-paper'),
       label: nameOf(printed),
       enabled: sheet != null,
-      entriesBuilder: () => _paperOrder.asFlyoutValueChoices(
-        current: printed,
-        choiceOf: choiceOf,
-        onPicked: (kind) => setState(() => _kind = kind),
-      ),
+      entriesBuilder: () => [
+        ..._paperOrder.asFlyoutValueChoices(
+          current: printed,
+          choiceOf: choiceOf,
+          onPicked: (kind) => setState(() => _kind = kind),
+        ),
+        ..._companyPapers(printed, nameOf),
+      ],
     );
+  }
+
+  /// The company papers under the app's own (🗣️I-197-Q4 「그림대로」): their
+  /// heading, a row each — picked by its body, sent out or taken away from
+  /// its ▸ — and the row that brings one in. The paper the cut prints on
+  /// keeps a row of its own where this device keeps no paper of its id (a
+  /// project from another device, a paper taken away since): it is the
+  /// cut's own copy (I-197-Q1).
+  ///
+  /// ⚠️The heading and the bringing row stand with no paper kept too:
+  /// 「없다가 생기는 UI 금지」.
+  List<PanelFlyoutEntry> _companyPapers(
+    TimesheetSheet printed,
+    String Function(TimesheetSheet kind) nameOf,
+  ) {
+    final papers = widget.papers;
+    final kept = papers?.forms ?? const <UserSheetForm>[];
+    final chosen = switch (printed) {
+      CompanySheet(:final form) => form,
+      _ => null,
+    };
+    final strings = AppText.strings;
+    PanelFlyoutItem row(CompanySheet paper, {required bool inLibrary}) {
+      final form = paper.form;
+      final key = 'timesheet-format-paper-form-${form.id}';
+      return PanelFlyoutItem(
+        keyValue: key,
+        label: nameOf(paper),
+        selected: form.id == chosen?.id,
+        onSelected: () => setState(() => _kind = paper),
+        submenuBuilder: papers == null || !inLibrary
+            ? null
+            : () => [
+                PanelFlyoutItem(
+                  keyValue: '$key-export',
+                  label: strings.sheetFormExport,
+                  icon: Icons.upload_file_outlined,
+                  onSelected: () =>
+                      unawaited(exportSheetForm(context, papers, form)),
+                ),
+                PanelFlyoutItem(
+                  keyValue: '$key-delete',
+                  label: strings.commonDelete,
+                  icon: Icons.delete_outline,
+                  danger: true,
+                  onSelected: () => unawaited(papers.remove(form.id)),
+                ),
+              ],
+      );
+    }
+
+    return [
+      PanelFlyoutHeader(strings.sheetFormsMine),
+      if (chosen != null && !kept.any((form) => form.id == chosen.id))
+        row(CompanySheet(chosen), inLibrary: false),
+      for (final form in kept) row(papers!.paperOf(form), inLibrary: true),
+      const PanelFlyoutDivider(),
+      PanelFlyoutItem(
+        keyValue: 'timesheet-format-paper-import',
+        label: strings.sheetFormImport,
+        icon: Icons.file_open_outlined,
+        enabled: papers != null,
+        onSelected: () => unawaited(pickSheetFormFiles(context, papers!)),
+      ),
+    ];
   }
 
   /// Ours first, the shorter sheet before the longer, then the viewer's.

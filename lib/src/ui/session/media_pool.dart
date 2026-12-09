@@ -29,7 +29,9 @@ import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/media_asset.dart';
 import '../../models/timeline_coverage.dart';
+import '../../models/timesheet_sheet_kind.dart';
 import '../../models/track_id.dart';
+import '../../services/commands/update_cut_sheet_kind_command.dart';
 import '../../services/import/media_identity_reader.dart';
 import '../../services/import/media_import_planner.dart'
     show importedMediaAsset;
@@ -259,6 +261,34 @@ class MediaPool {
     onProgress: onProgress,
   );
 
+  /// What a company's [paper] needs to print in this project (🗣️I-197-Q1:
+  /// 「쓰는 프로젝트에 사본」): the paper on its picture as the pool spells
+  /// it, and the entry to record for that picture — CARRIED, its bytes held
+  /// before it is recorded, as every door holds them ([holdCarriedBytes]) —
+  /// or none where the pool lists the picture already: then the pool's
+  /// bytes are the ones this project keeps, as a landing keeps its pool's
+  /// entry. Null where the picture's file is gone and nothing was held.
+  ///
+  /// The picture is the file a paper of this device's library was fitted
+  /// on (`SheetFormLibrary.paperOf`), so cuts on one paper share one copy.
+  Future<({CompanySheet paper, MediaAsset? record})?> carryPaper(
+    CompanySheet paper,
+  ) async {
+    final path = normalizedMediaPath(paper.form.picture);
+    final carried = CompanySheet(paper.form.withPicture(path));
+    if (mediaAssets.any((asset) => asset.path == path)) {
+      return (paper: carried, record: null);
+    }
+    final record = importedMediaAsset(
+      path: path,
+      kind: MediaAssetKind.image,
+      identity: readMediaIdentity(path),
+      carried: true,
+    ).copyWith(name: paper.form.name);
+    final held = await _staging.stageCarriedBytes(_carriesToHold([record]));
+    return held.isEmpty ? null : (paper: carried, record: record);
+  }
+
   /// The carries among [arriving] whose bytes a landing needs held — the
   /// question [holdCarriedBytes] and [_admit] both ask.
   List<MediaCarry> _carriesToHold(Iterable<MediaAsset> arriving) {
@@ -327,6 +357,7 @@ class MediaPool {
     _project.historyManager.runAsOneStep('Remove media', () {
       _removeUses(path, uses);
       _letGoOfWorkPictures(uses);
+      _letGoOfCutPapers(uses);
       // A sheet's photo of it, off the ink that carries it (I-97).
       _sheetPhotos.takeOff(
         path,
@@ -617,6 +648,23 @@ class MediaPool {
       info = use.picture.withPath(info, null);
     }
     _project.cutCommandCoordinator.setTimesheetInfo(info);
+  }
+
+  /// The cuts among [uses] that print on a company's paper drawn from the
+  /// file, back on the paper a cut prints on where none was picked — the
+  /// six-second sheet, as the work's pictures go to 「없음」.
+  void _letGoOfCutPapers(List<MediaAssetUse> uses) {
+    final cuts = [for (final use in uses.whereType<CutPaperMediaUse>()) use];
+    if (cuts.isEmpty) {
+      return;
+    }
+    _project.historyManager.execute(
+      UpdateCutSheetKindCommand(
+        repository: _project.repository,
+        cutIds: [...{for (final use in cuts) use.cutId}],
+        kind: TimesheetSheetKind.sixSeconds,
+      ),
+    );
   }
 
   /// Points the [oldPath] asset at [newPath] — the pool entry AND every

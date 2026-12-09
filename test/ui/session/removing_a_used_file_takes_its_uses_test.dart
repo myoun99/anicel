@@ -172,6 +172,7 @@ void main() {
         switch (use) {
           WorkPictureMediaUse(:final picture) =>
             (LayerId(picture.name), null),
+          CutPaperMediaUse(:final cutId) => (LayerId(cutId.value), null),
           RowMediaUse(:final layerId) => (layerId, null),
           FrameMediaUse(:final layerId, :final frameId) => (layerId, frameId),
           // A sheet's photo — the sheets' ink is not the project's, and

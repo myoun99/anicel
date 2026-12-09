@@ -416,6 +416,9 @@ void main() {
           'XDTS Viewer B4 3 sec (B4 150dpi)',
           'XDTS Viewer B4 6 sec (B4 150dpi)',
           'XDTS Viewer Ponoc 6 sec (B4 150dpi)',
+          // I-197-Q4: under them the company papers — none kept here — and
+          // the row that brings one in.
+          'Load a paper…',
         ],
       );
       expect(sheetPaperList(tester).label, 'Anicel 6 sec (A3 150dpi)');

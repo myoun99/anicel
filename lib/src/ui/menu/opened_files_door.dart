@@ -27,6 +27,7 @@ typedef SortedOpen = ({
   List<FolderGrant> palettes,
   List<FolderGrant> settings,
   List<FolderGrant> fxPlugins,
+  List<FolderGrant> sheetForms,
   List<String> refused,
   List<FolderGrant> folders,
   List<String> unlisted,
@@ -62,6 +63,7 @@ Future<SortedOpen> sortOpened(List<FolderGrant> handed) async {
   final palettes = <FolderGrant>[];
   final settings = <FolderGrant>[];
   final fxPlugins = <FolderGrant>[];
+  final sheetForms = <FolderGrant>[];
   final refused = <String>[];
   final (:picked, :folders, :unlisted) = await _openFolders(handed);
   for (final grant in picked) {
@@ -86,6 +88,8 @@ Future<SortedOpen> sortOpened(List<FolderGrant> handed) async {
         fxPlugins.add(grant);
       case OpenedAs.palette:
         palettes.add(grant);
+      case OpenedAs.sheetForm:
+        sheetForms.add(grant);
       case null:
         // Named as every pick's refusal names it: a file by its path, a
         // document by its own name (its URI says nothing).
@@ -101,6 +105,7 @@ Future<SortedOpen> sortOpened(List<FolderGrant> handed) async {
     palettes: palettes,
     settings: settings,
     fxPlugins: fxPlugins,
+    sheetForms: sheetForms,
     refused: refused,
     folders: folders,
     unlisted: unlisted,
@@ -244,6 +249,7 @@ final class OpenedFilesDoor {
     required this.bringShortcuts,
     required this.bringPalettes,
     required this.bringFxPlugins,
+    required this.bringSheetForms,
   });
 
   /// Opens each pick in a tab of its own — the shell's Open door, which
@@ -277,6 +283,11 @@ final class OpenedFilesDoor {
   /// has said yes to what it says of itself (I-132) — what to say of it.
   final Future<String?> Function(String name, Uint8List bytes)
   bringFxPlugins;
+
+  /// Brings the company paper file [name], holding [bytes], into this
+  /// device's papers (I-197) — what to say of it.
+  final Future<String?> Function(String name, Uint8List bytes)
+  bringSheetForms;
 
   /// Takes [handed] in, each where the judgement sends it.
   Future<void> open(
@@ -326,13 +337,14 @@ final class OpenedFilesDoor {
   }
 
   /// Whether any of [sorted] goes into a library — a brush, a font, a
-  /// palette, an fx plugin, a program's shortcuts.
+  /// palette, an fx plugin, a program's shortcuts, a company paper.
   static bool _intoTheLibraries(SortedOpen sorted) => [
     sorted.brushes,
     sorted.fonts,
     sorted.palettes,
     sorted.fxPlugins,
     sorted.shortcuts,
+    sorted.sheetForms,
   ].any((files) => files.isNotEmpty);
 
   /// [sorted]'s files read and brought into their libraries, behind the one
@@ -340,7 +352,7 @@ final class OpenedFilesDoor {
   /// what each said.
   Future<List<String>> _bringAll(SortedOpen sorted) async {
     final shortcuts = [
-      for (final grant in sorted.shortcuts) await _read(grant),
+      for (final grant in sorted.shortcuts) await readGrantedFile(grant),
     ];
     return [
       for (final grant in sorted.brushes) await _bring(grant, bringBrushes),
@@ -349,6 +361,8 @@ final class OpenedFilesDoor {
       for (final grant in sorted.palettes) await _bring(grant, bringPalettes),
       for (final grant in sorted.fxPlugins)
         await _bring(grant, bringFxPlugins),
+      for (final grant in sorted.sheetForms)
+        await _bring(grant, bringSheetForms),
       for (final (:name, :bytes) in shortcuts)
         if (bytes == null) AppText.strings.imUnreadable(name),
       if (shortcuts.any((file) => file.bytes != null))
@@ -365,7 +379,7 @@ final class OpenedFilesDoor {
     FolderGrant grant,
     Future<String?> Function(String name, Uint8List bytes) bring,
   ) async {
-    final (:name, :bytes) = await _read(grant);
+    final (:name, :bytes) = await readGrantedFile(grant);
     return bytes == null
         ? AppText.strings.imUnreadable(name)
         : bring(name, bytes);
@@ -373,7 +387,7 @@ final class OpenedFilesDoor {
 
   /// [grant]'s bytes under the file's own name — none where it could not be
   /// read.
-  static Future<({String name, Uint8List? bytes})> _read(
+  static Future<({String name, Uint8List? bytes})> readGrantedFile(
     FolderGrant grant,
   ) async {
     final named = grant.document?.uri ?? grant.path!;

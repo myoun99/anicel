@@ -68,6 +68,10 @@ class SheetFormLibraryService {
     },
   );
 
+  /// Where the picture kept under [file] lies — [file] a name of the
+  /// folder's ([isSheetFormPictureName]), as every paper of the index is.
+  String picturePathOf(String file) => _folder.pathOf(file)!;
+
   Future<void> writePicture(String file, Uint8List bytes) =>
       _folder.write(file, bytes);
 

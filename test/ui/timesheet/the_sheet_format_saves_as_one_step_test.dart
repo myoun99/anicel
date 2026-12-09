@@ -20,13 +20,13 @@ void main() {
       session.activeCutOrNull!.metadata.sheetKind;
 
   test('the format and the cut\'s paper are one step: one undo puts both '
-      'back', () {
+      'back', () async {
     final cut = session.activeCutOrNull!;
     final before = session.timesheetInfo;
     final after = before.copyWith(sheetFixedText: !before.sheetFixedText);
     expect(paperOf(session), TimesheetSheetKind.sixSeconds, reason: '⛔전제');
 
-    session.updateTimesheetFormat(
+    await session.updateTimesheetFormat(
       info: after,
       cutId: cut.id,
       kind: TimesheetSheetKind.threeSeconds,
@@ -39,18 +39,19 @@ void main() {
     expect(paperOf(session), TimesheetSheetKind.sixSeconds);
   });
 
-  test('only what changed is written, and nothing banks an empty step', () {
+  test('only what changed is written, and nothing banks an empty '
+      'step', () async {
     final cut = session.activeCutOrNull!;
     final info = session.timesheetInfo;
 
-    session.updateTimesheetFormat(
+    await session.updateTimesheetFormat(
       info: info,
       cutId: cut.id,
       kind: TimesheetSheetKind.sixSeconds,
     );
     expect(session.historyManager.canUndo, isFalse);
 
-    session.updateTimesheetFormat(
+    await session.updateTimesheetFormat(
       info: info,
       cutId: cut.id,
       kind: TimesheetSheetKind.threeSeconds,
@@ -61,11 +62,11 @@ void main() {
     expect(session.timesheetInfo, info);
   });
 
-  test('in the gap the save writes the format alone', () {
+  test('in the gap the save writes the format alone', () async {
     final before = session.timesheetInfo;
     final after = before.copyWith(sheetFixedText: !before.sheetFixedText);
 
-    session.updateTimesheetFormat(info: after);
+    await session.updateTimesheetFormat(info: after);
     expect(session.timesheetInfo, after);
     expect(paperOf(session), TimesheetSheetKind.sixSeconds);
   });

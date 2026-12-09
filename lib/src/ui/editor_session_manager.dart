@@ -2975,18 +2975,35 @@ class EditorSessionManager extends ChangeNotifier
   /// The 타임시트 서식 window's save — the work's sheet format and the paper
   /// of the cut [cutId] the sheet shows: one undo step, no-op when
   /// unchanged.
-  void updateTimesheetFormat({
+  ///
+  /// A company's paper comes with its picture, carried into the pool in the
+  /// same step (🗣️I-197-Q1: 「쓰는 프로젝트에 사본」, [MediaPool.carryPaper]);
+  /// where its file is gone, the rest is saved and the paper stays as it
+  /// was. Nothing is waited for on any other paper.
+  Future<void> updateTimesheetFormat({
     required TimesheetInfo info,
     CutId? cutId,
     TimesheetSheet? kind,
     ({bool? to})? fixedText,
-  }) {
-    cutCommandCoordinator.setTimesheetFormat(
-      info: info,
-      cutId: cutId,
-      kind: kind,
-      fixedText: fixedText,
-    );
+  }) async {
+    final carried = switch (kind) {
+      final CompanySheet paper => await mediaPool.carryPaper(paper),
+      _ => null,
+    };
+    historyManager.runAsOneStep('Set timesheet format', () {
+      if (carried?.record case final record?) {
+        cutCommandCoordinator.updateMediaAssets([
+          ...mediaPool.mediaAssets,
+          record,
+        ], description: 'Set timesheet format');
+      }
+      cutCommandCoordinator.setTimesheetFormat(
+        info: info,
+        cutId: cutId,
+        kind: kind is CompanySheet ? carried?.paper : kind,
+        fixedText: fixedText,
+      );
+    });
     notifyListeners();
   }
 

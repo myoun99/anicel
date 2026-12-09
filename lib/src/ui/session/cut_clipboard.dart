@@ -2,6 +2,7 @@ import '../../models/bitmap_surface.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer.dart';
+import '../../models/timesheet_sheet_kind.dart' show CompanySheet;
 import '../../services/command.dart' show WorkAhead;
 import '../../services/commands/cut_insertion.dart' show CutLanding;
 import '../../services/media/media_byte_source.dart' show MediaByteSource;
@@ -150,6 +151,10 @@ class CutClipboard implements BringsMedia {
               ?row.mediaReference?.assetPath,
               for (final sound in row.audioClips) sound.filePath,
             },
+            // The paper a cut prints on, carried with it (I-197-Q1).
+            for (final cut in copied)
+              if (cut.source.metadata.sheetKind case CompanySheet(:final form))
+                form.picture,
           },
           terms: {
             for (final row in rows)

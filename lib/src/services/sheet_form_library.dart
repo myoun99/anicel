@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../models/timesheet_sheet_kind.dart';
 import '../models/user_sheet_form.dart';
 import 'sheet_form_file.dart';
 import 'sheet_form_library_service.dart';
@@ -79,6 +80,12 @@ class SheetFormLibrary extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  /// [form] as a cut prints on it — on its picture by the file's path on
+  /// this device: what a project carries a copy of when one of its cuts
+  /// picks the paper (I-197-Q1, `MediaPool.carryPaper`).
+  CompanySheet paperOf(UserSheetForm form) =>
+      CompanySheet(form.withPicture(_service.picturePathOf(form.picture)));
 
   /// The picture [form] was kept on — null where it is gone.
   Future<Uint8List?> pictureOf(UserSheetForm form) =>

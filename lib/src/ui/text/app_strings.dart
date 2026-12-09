@@ -948,6 +948,15 @@ enum AppStrings {
   /// The company papers this device keeps (I-197) — the library's name, as
   /// the settings file's row reads it.
   String get sheetFormsTitle => _s('sheetFormsTitle');
+
+  /// The 타임시트 서식 window's list of papers: the heading over the papers
+  /// this device keeps, the row that brings one in, a paper's row that
+  /// sends it out, and what bringing one says (I-197-Q4).
+  String get sheetFormsMine => _s('sheetFormsMine');
+  String get sheetFormImport => _s('sheetFormImport');
+  String get sheetFormExport => _s('sheetFormExport');
+  String sheetFormBrought(String name) =>
+      _s('sheetFormBroughtTemplate').replaceAll('{name}', name);
   String get sheetThreeSeconds => _s('sheetThreeSeconds');
   String get sheetSixSeconds => _s('sheetSixSeconds');
 
@@ -3089,6 +3098,10 @@ enum AppStrings {
     'sheetStretchLineOff': 'Off',
     'sheetPaper': 'Sheet paper',
     'sheetFormsTitle': 'Company papers',
+    'sheetFormsMine': 'My papers',
+    'sheetFormImport': 'Load a paper…',
+    'sheetFormExport': 'Export…',
+    'sheetFormBroughtTemplate': 'Added the paper "{name}".',
     'xdtsViewerRateRefused':
         'The XDTS Viewer counts 24 frames a second — 24 fps projects only',
     'sheetSixSecondsFull': 'A 6 sec block holds {most} columns — this cut '
@@ -4686,6 +4699,10 @@ enum AppStrings {
     'sheetStretchLineOff': 'なし',
     'sheetPaper': 'シート用紙',
     'sheetFormsTitle': '会社用紙',
+    'sheetFormsMine': 'マイ用紙',
+    'sheetFormImport': '用紙を読み込む…',
+    'sheetFormExport': '書き出し…',
+    'sheetFormBroughtTemplate': '用紙「{name}」を追加しました。',
     'xdtsViewerRateRefused': 'XDTS Viewer は1秒を24コマで数えます — 24fps のプロジェクトのみ',
     'sheetSixSecondsFull': '6秒シートは1ブロック{most}列まで — このカットは{n}列',
     'sheetThreeSeconds': 'Anicel 3秒',
@@ -6727,6 +6744,10 @@ enum AppStrings {
     'sheetStretchLineOff': '없음',
     'sheetPaper': '시트 용지',
     'sheetFormsTitle': '회사 용지',
+    'sheetFormsMine': '내 서식',
+    'sheetFormImport': '서식 불러오기…',
+    'sheetFormExport': '내보내기…',
+    'sheetFormBroughtTemplate': '「{name}」 서식을 추가했습니다.',
     'xdtsViewerRateRefused': 'XDTS 뷰어는 1초를 24코마로 셉니다 — 24fps 프로젝트에서만',
     'sheetSixSecondsFull': '6초 시트는 한 블록에 {most}열까지 — 이 컷은 {n}열',
     'sheetThreeSeconds': 'Anicel 3초',
@@ -8808,6 +8829,10 @@ enum AppStrings {
     'sheetStretchLineOff': 'Non',
     'sheetPaper': 'Papier de feuille',
     'sheetFormsTitle': 'Papiers de studio',
+    'sheetFormsMine': 'Mes papiers',
+    'sheetFormImport': 'Charger un papier…',
+    'sheetFormExport': 'Exporter…',
+    'sheetFormBroughtTemplate': 'Papier « {name} » ajouté.',
     'xdtsViewerRateRefused':
         'Le XDTS Viewer compte 24 images par seconde — projets à 24 i/s '
         'seulement',
@@ -10927,6 +10952,10 @@ enum AppStrings {
     'sheetStretchLineOff': '无',
     'sheetPaper': '摄影表用纸',
     'sheetFormsTitle': '公司用纸',
+    'sheetFormsMine': '我的用纸',
+    'sheetFormImport': '载入用纸…',
+    'sheetFormExport': '导出…',
+    'sheetFormBroughtTemplate': '已添加用纸“{name}”。',
     'xdtsViewerRateRefused': 'XDTS Viewer 按每秒24格计数 — 仅限24fps项目',
     'sheetSixSecondsFull': '6秒表每栏最多{most}列 — 本镜头有{n}列',
     'sheetThreeSeconds': 'Anicel 3秒',

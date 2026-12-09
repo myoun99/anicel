@@ -311,6 +311,7 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
       context,
       dialog: (_) => TimesheetFormatWindow(
         initialInfo: session.timesheetInfo,
+        papers: session.sheetForms,
         sheet: cut == null
             ? null
             : (

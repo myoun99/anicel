@@ -46,6 +46,7 @@ void main() {
   late Map<String, Uint8List> shortcutsGot;
   late Map<String, Uint8List> palettesGot;
   late Map<String, Uint8List> fxPluginsGot;
+  late Map<String, Uint8List> sheetFormsGot;
 
   /// Whether the import window stood as each library was brought into.
   late List<bool> broughtBehindTheWindow;
@@ -66,6 +67,7 @@ void main() {
     shortcutsGot = {};
     palettesGot = {};
     fxPluginsGot = {};
+    sheetFormsGot = {};
     return OpenedFilesDoor(
       openProjects: (picks) async {
         done.add('projects');
@@ -105,6 +107,12 @@ void main() {
         bringing();
         fxPluginsGot[name] = bytes;
         return 'a plugin from $name';
+      },
+      bringSheetForms: (name, bytes) async {
+        done.add('sheet forms');
+        bringing();
+        sheetFormsGot[name] = bytes;
+        return 'a paper from $name';
       },
     );
   }
@@ -173,8 +181,11 @@ void main() {
     // 🗣️I-142-Q6: every setting's file comes in as the import window's
     // rows.
     final settings = fileNamed('Anicel 설정.anisettings', [5]);
+    // I-197: a company paper into this device's papers.
+    final paper = fileNamed('OO 스튜디오.anisheet', [2]);
 
     await knock(tester, [
+      paper,
       project,
       keys,
       settings,
@@ -191,6 +202,7 @@ void main() {
       'font',
       'palettes',
       'fx plugins',
+      'sheet forms',
       'shortcuts',
       'notice',
       'window',
@@ -201,6 +213,9 @@ void main() {
     });
     expect(fxPluginsGot, {
       'Invert.anifx': [3],
+    });
+    expect(sheetFormsGot, {
+      'OO 스튜디오.anisheet': [2],
     });
     expect([for (final grant in windowGot) grant.path], [
       picture.path,
@@ -231,6 +246,7 @@ void main() {
         fileNamed('Face.otf', [9]),
         fileNamed('Skin.anipalette', [6]),
         fileNamed('Invert.anifx', [3]),
+        fileNamed('OO 스튜디오.anisheet', [2]),
         fileNamed('default.khc', [4]),
       ],
       onNotice: () => windowAtNotice = find
@@ -239,14 +255,15 @@ void main() {
           .isNotEmpty,
     );
 
-    expect(done.take(5), [
+    expect(done.take(6), [
       'brushes',
       'font',
       'palettes',
       'fx plugins',
+      'sheet forms',
       'shortcuts',
     ], reason: '⛔premise: each was brought');
-    expect(broughtBehindTheWindow, List.filled(5, true));
+    expect(broughtBehindTheWindow, List.filled(6, true));
     expect(windowAtNotice, isFalse);
   });
 
