@@ -23,7 +23,8 @@ import '../dialogs/behind_the_wait_window.dart';
 import '../editor_command_actions.dart' show createActiveInstance;
 import '../editor_session_manager.dart';
 import '../paste_linked_asking_first.dart';
-import '../session/block_naming.dart' show AutoNameCuts, AutoNameTargets;
+import '../session/block_naming.dart'
+    show AutoNameCuts, AutoNamePlan, AutoNameTargets;
 import '../session/effects_and_fx.dart'
     show ActiveRowChain, EffectChainHolder, TrackChain;
 import '../session/frame_clipboard.dart' show ClipboardPlace;
@@ -124,6 +125,12 @@ abstract class ToolbarPanelContext {
   /// cells, else on the cell under this panel's cursor.
   bool get canToggleMarker;
   void toggleMarker();
+
+  /// The 앞자리 0 제거 press (I-206) — the selection's drawings, else the
+  /// one under this panel's cursor: whether it has any, and what it writes
+  /// ([BlockNaming.leadingZerosPlan]).
+  bool get canStripLeadingZeros;
+  AutoNamePlan get leadingZerosPlan;
 
   /// The 1/2/3/4/N comma press: the selection's blocks, else THE BLOCK
   /// UNDER THIS PANEL'S CURSOR — on the storyboard that is the standing
@@ -917,6 +924,12 @@ class TimelineToolbarPanelContext
   );
 
   @override
+  bool get canStripLeadingZeros => session.blockNaming.canStripLeadingZeros;
+
+  @override
+  AutoNamePlan get leadingZerosPlan => session.blockNaming.leadingZerosPlan();
+
+  @override
   CommaTarget? get commaTarget =>
       session.storyboardCursor.timelineCommaTarget();
 
@@ -1315,6 +1328,14 @@ class StoryboardToolbarPanelContext
 
   @override
   void toggleMarker() => _timelinesCells?.toggleMarker();
+
+  @override
+  bool get canStripLeadingZeros =>
+      _timelinesCells?.canStripLeadingZeros ?? false;
+
+  @override
+  AutoNamePlan get leadingZerosPlan =>
+      _timelinesCells?.leadingZerosPlan ?? const AutoNamePlan();
 
   @override
   CommaTarget? get commaTarget =>

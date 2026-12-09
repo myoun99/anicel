@@ -667,6 +667,7 @@ class TimelineActionToolbar extends StatelessWidget {
           panelContext.canToggleMark,
           panelContext.canMarkEvery,
           panelContext.canToggleMarker,
+          panelContext.canStripLeadingZeros,
           session.languageSettings.value,
         ),
         // ★The group HEARS THE SETTINGS, for 프레임 자동 생성's state —
@@ -690,7 +691,8 @@ class TimelineActionToolbar extends StatelessWidget {
           builder: (context, _) => Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // ＋ · × · 프레임 자동 생성 · ○ · ● · ● n코마마다 · 블록 마커 —
+              // ＋ · × · 프레임 자동 생성 · ○ · ● · ● n코마마다 · 블록 마커 ·
+              // 앞자리 0 제거 —
               // their decisions at their rows
               // ([TimelinePillButtons.frameMakeButtons]).
               for (final button in _buttons.frameMakeButtons(context))

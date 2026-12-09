@@ -156,6 +156,8 @@ void main() {
     'row span': panel.canSelectRowSpan,
     'unlink': panel.canUnlink,
     'auto-name': panel.canAutoName,
+    // I-206: 앞자리 0 제거 — the drawing the cell shows, as the timeline's.
+    'strip zeros': panel.canStripLeadingZeros,
     'push': session.blockShift.canPushBlocks(
       currentRow: panel.shiftCurrentRow,
     ),
@@ -195,6 +197,7 @@ void main() {
             'cut',
             'copy',
             'row span',
+            'strip zeros',
           ])
             storyboard[lit],
           storyboard['unlink'],

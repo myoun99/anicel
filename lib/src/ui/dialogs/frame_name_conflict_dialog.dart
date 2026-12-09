@@ -85,7 +85,8 @@ typedef LinkOffer<C extends Object> = ({
 /// (`pasteLinkedAskingFirst`), with no question before it: the press is the
 /// question — so the guard stands HERE, beside the window it opens. The
 /// panel context that fires the paste cannot import the rename commands
-/// (they import it).
+/// (they import it). A fifth since I-206 — 앞자리 0 제거
+/// (`stripLeadingZerosOn`), its press its question as the paste's is.
 Future<void> offerLink<C extends Object>(
   BuildContext context,
   C conflict, {

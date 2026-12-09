@@ -16,7 +16,8 @@ import '../widgets/panel_flyout.dart';
 import 'colour_edit_rows.dart';
 import 'frame_pill_windows.dart';
 import 'inbetween_mark_icon.dart';
-import 'instance_editor_commands.dart' show autoNameWithWindow;
+import 'instance_editor_commands.dart'
+    show autoNameWithWindow, stripLeadingZerosOn;
 import 'merge_layer_rows.dart' show mergeSelectionSubject;
 import 'pill_button.dart';
 import 'timeline_bar_menus.dart';
@@ -287,8 +288,9 @@ class TimelinePillButtons {
     accent: true,
   );
 
-  /// The frame pill's first group: ＋ · × · 프레임 자동 생성 · ○ · ● · ● n코마마다.
-  /// [context] is where the last one's window opens.
+  /// The frame pill's first group: ＋ · × · 프레임 자동 생성 · ○ · ● · ● n코마마다
+  /// · 블록 마커 · 앞자리 0 제거. [context] is where a window they open
+  /// opens.
   List<PillButton> frameMakeButtons(BuildContext context) => [
     newFrameButton(),
     blankButton(),
@@ -296,7 +298,23 @@ class TimelinePillButtons {
     ...markButtons(),
     markEveryButton(context),
     markerButton(),
+    leadingZerosButton(context),
   ];
+
+  /// 🗣️I-206 (유저 2026-12-09): 「타임라인쪽 프레임 버튼에 들어가는 새 버튼.
+  /// 0 제거 버튼. 대상 선택같은건 다른거랑 똑같음」 — the frame pill's verbs'
+  /// targets: the selection's drawings, else the one under the cursor. The
+  /// pill's newest, at its end, as the marker stood at the end before it
+  /// (I-186). A join it would make asks first ([stripLeadingZerosOn]),
+  /// there at [context].
+  PillButton leadingZerosButton(BuildContext context) => _action(
+    'strip-leading-zeros-button',
+    EditorActionIds.frameStripLeadingZeros,
+    Icons.exposure_zero,
+    panel.canStripLeadingZeros
+        ? () => unawaited(stripLeadingZerosOn(context, session, panel: panel))
+        : null,
+  );
 
   /// ⛔NO band on this `＋`: it makes ONE thing, in the place you are
   /// standing. A band means there is something to choose, so its absence

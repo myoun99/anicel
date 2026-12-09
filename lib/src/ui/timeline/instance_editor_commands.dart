@@ -1051,6 +1051,37 @@ Future<void> _renameSelectedFrame(
   );
 }
 
+/// 🗣️I-206 — 앞자리 0 제거, pressed on [panel]: the names of its drawings
+/// without the zeros before their numbers
+/// ([ToolbarPanelContext.leadingZerosPlan]), as ONE undo step.
+///
+/// A name it gives that a drawing outside the press already holds asks
+/// first, as 자동 이름 지정's does — the same notice, listing every drawing
+/// a join discards. No window before it: the press is the question, as
+/// 링크 붙여넣기's offer (I-71).
+Future<void> stripLeadingZerosOn(
+  BuildContext context,
+  EditorSessionManager session, {
+  required ToolbarPanelContext panel,
+}) async {
+  const step = 'Strip leading zeros';
+  final naming = session.blockNaming;
+  final plan = panel.leadingZerosPlan;
+  if (!plan.hasJoins) {
+    naming.apply(plan, step: step);
+    return;
+  }
+  await offerLink<AutoNamePlan>(
+    context,
+    plan,
+    onConflict: (
+      lines: (plan) => plan.joinLines,
+      join: (plan) => naming.apply(plan, step: step),
+      decline: null,
+    ),
+  );
+}
+
 /// 🗣️I-18 — 자동 이름 지정, pressed on [panel]: the window asks the number
 /// the first block takes, and the panel's targets are numbered from it.
 ///

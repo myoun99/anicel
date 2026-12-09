@@ -4,6 +4,7 @@ import '../../models/first_appearance_names.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
+import '../../models/leading_zeros.dart';
 import '../../models/pill_subject.dart';
 import '../../models/timeline_coverage.dart' show authoredDrawingBlockAt;
 import '../../models/track_id.dart';
@@ -84,7 +85,8 @@ class AutoNamePlan {
 }
 
 /// 자동 이름 지정 (I-18) — which blocks a press numbers, the plan it will
-/// write, and writing it.
+/// write, and writing it — and 앞자리 0 제거 (I-206), the frame pill's press
+/// that names drawings too, by the same plan and the same writing.
 ///
 /// 🗣️I-18 (유저): 「타임라인 공용 알약에 새 버튼 신설. 내용은 블록 이름
 /// 자동편집으로, 첫번째는 블록의 이름(프레임이름, 컷이름) 을 순서대로 지정.
@@ -135,14 +137,31 @@ class BlockNaming {
     final rows = switch (pillSubjectOn(
       cuts: false,
       layers: () => _selectedRows().isNotEmpty,
-      cells: () => _frameAxisRows().isNotEmpty,
+      cells: () => _frameAxisRows(_fromThePlayhead).isNotEmpty,
     )) {
       PillSubject.layers => _selectedRows(),
-      PillSubject.cells => _frameAxisRows(),
+      PillSubject.cells => _frameAxisRows(_fromThePlayhead),
       PillSubject.cuts || PillSubject.nothing => const <AutoNameRow>[],
     };
     return rows.isEmpty ? null : AutoNameFrames(rows);
   }
+
+  /// What 앞자리 0 제거 names (I-206): the frame axis as the frame pill's
+  /// verbs claim it — the band's blocks, else the drawing under the
+  /// playhead.
+  ///
+  /// 🗣️I-206 (유저 2026-12-09): 「대상 선택같은건 다른거랑 똑같음.
+  /// 프레임선택되있으면 선택대상 전체. 받는쪽에서 무시할건 알아서 무시 …
+  /// 선택안되있고 뭐 그런 규칙은 다른버튼 참고/통일적용」 — the frame pill's
+  /// own ladder (`bandOrActiveRow`: ○ · ● · the marker), whose last rung is
+  /// the one cell under the playhead, not 자동 이름 지정's run to the row's
+  /// end; and a drawing whose name has no zero before its number is left
+  /// out of what it writes ([leadingZerosPlan]).
+  List<AutoNameRow> get _leadingZeroRows =>
+      _frameAxisRows(_drawingAtThePlayhead);
+
+  /// Whether 앞자리 0 제거 has drawings to name (I-206).
+  bool get canStripLeadingZeros => _leadingZeroRows.isNotEmpty;
 
   /// The selected rail rows, each from the block at the playhead.
   List<AutoNameRow> _selectedRows() => [
@@ -156,8 +175,11 @@ class BlockNaming {
   /// (링크 독립's, I-45): a LANE row takes the press and holds no drawings
   /// (F-87); a band means its own rows, and a band holding none leaves the
   /// press with nothing — never a redirect onto the active row; with no
-  /// band, the active row from the block at the playhead.
-  List<AutoNameRow> _frameAxisRows() {
+  /// band, the active row [atThePlayhead] — from the block there to the
+  /// row's last for 자동 이름 지정, the drawing there for 앞자리 0 제거.
+  List<AutoNameRow> _frameAxisRows(
+    AutoNameRow? Function(Layer? layer) atThePlayhead,
+  ) {
     if (_laneVerbs.laneVerbRange != null) {
       return const [];
     }
@@ -172,7 +194,21 @@ class BlockNaming {
     // timeline's own: 「삭제·편집도 패널을 따라 대상을 바꾼다」. A track band
     // over a conte row is a CELL band — the timeline's own cells, as the
     // conte's band was the cut's (I-73-cross-cut-sweep) — and answers here.
-    return [?_fromThePlayhead(_selection.activeLayer)];
+    return [?atThePlayhead(_selection.activeLayer)];
+  }
+
+  /// The drawing [layer] shows under the playhead — a hold's or a repeat's
+  /// cell its source, as the frame's rename takes it (UI-R19b: renaming
+  /// from a repeat renames the source) — or nothing on an empty cell.
+  AutoNameRow? _drawingAtThePlayhead(Layer? layer) {
+    if (layer == null || !rowNumbersItsDrawings(layer)) {
+      return null;
+    }
+    final drawing = _controllers.timelineController.resolveFrameForLayer(
+      layer: layer,
+      frameIndex: _selection.currentFrameIndex,
+    );
+    return drawing == null ? null : (layerId: layer.id, shown: [drawing.id]);
   }
 
   /// The band's rows, each with what its real blocks INSIDE the band show.
@@ -255,14 +291,39 @@ class BlockNaming {
         AutoNameCuts(:final cutIds) => AutoNamePlan(
           cutNames: namesByFirstAppearance(cutIds, from: from),
         ),
-        AutoNameFrames(:final rows) => _framesPlan(rows, from),
+        AutoNameFrames(:final rows) => _framesPlan(
+          rows,
+          (_, shown) => namesByFirstAppearance(shown, from: from),
+        ),
       };
 
+  /// What 앞자리 0 제거 will write (I-206): each drawing it names that has a
+  /// zero before a number, the name without it ([withoutLeadingZeros]) — a
+  /// name already without one is not written.
+  AutoNamePlan leadingZerosPlan() => _framesPlan(_leadingZeroRows, (
+    layer,
+    shown,
+  ) {
+    final names = <FrameId, String>{};
+    for (final frameId in shown) {
+      final name = layer.frameById(frameId)?.name;
+      if (name != null && withoutLeadingZeros(name) != name) {
+        names[frameId] = withoutLeadingZeros(name);
+      }
+    }
+    return names;
+  });
+
   /// Rows sharing one cel BANK — the two members of a link pair in one cut
-  /// — are numbered as ONE: a drawing never takes two numbers in one press.
-  /// Every bank counts from [from] on its own (「그림마다 번호」 is said of a
-  /// row's drawings).
-  AutoNamePlan _framesPlan(List<AutoNameRow> rows, int from) {
+  /// — are named as ONE: a drawing never takes two names in one press.
+  /// [namesOf] names a bank's drawings, in the order they are shown — every
+  /// bank counts from the press's number on its own for 자동 이름 지정
+  /// (「그림마다 번호」 is said of a row's drawings). A bank it names none of
+  /// is not written.
+  AutoNamePlan _framesPlan(
+    List<AutoNameRow> rows,
+    Map<FrameId, String> Function(Layer layer, List<FrameId> shown) namesOf,
+  ) {
     final banks = <Object, List<AutoNameRow>>{};
     for (final row in rows) {
       banks.putIfAbsent(_bankOf(row.layerId), () => []).add(row);
@@ -275,9 +336,10 @@ class BlockNaming {
       if (layer == null) {
         continue;
       }
-      final names = namesByFirstAppearance([
-        for (final row in bank) ...row.shown,
-      ], from: from);
+      final names = namesOf(layer, [for (final row in bank) ...row.shown]);
+      if (names.isEmpty) {
+        continue;
+      }
       final joins = _controllers.timelineController.nameConflicts(
         layer,
         names,
@@ -312,8 +374,8 @@ class BlockNaming {
   // --- writing it ------------------------------------------------------------
 
   /// Writes [plan] — the names, and the joins the link notice was answered
-  /// with — as ONE undo step.
-  void apply(AutoNamePlan plan) {
+  /// with — as ONE undo step, named [step].
+  void apply(AutoNamePlan plan, {String step = 'Auto name'}) {
     if (plan.cutNames.isNotEmpty) {
       _cutVerbs.renameCuts(plan.cutNames);
       return;
@@ -321,7 +383,7 @@ class BlockNaming {
     if (plan.rows.isEmpty) {
       return;
     }
-    _project.historyManager.runAsOneStep('Auto name', () {
+    _project.historyManager.runAsOneStep(step, () {
       for (final row in plan.rows) {
         _controllers.timelineController.nameFramesForLayer(
           layerId: row.layerId,

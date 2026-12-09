@@ -793,6 +793,7 @@ abstract final class EditorActionIds {
   static const frameToggleMarkTwo = 'frame-toggle-mark';
   static const frameMarkEvery = 'frame-mark-every';
   static const frameBlockMarker = 'frame-block-marker';
+  static const frameStripLeadingZeros = 'frame-strip-leading-zeros';
   static const timelinePushBlocks = 'timeline-push-blocks';
   static const timelinePullBlocks = 'timeline-pull-blocks';
 
@@ -1961,6 +1962,15 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   const EditorActionDefinition(
     id: EditorActionIds.frameBlockMarker,
     label: 'Block Marker',
+    shelf: ShortcutShelf.framePill,
+    defaultActivators: [],
+  ),
+  // 🗣️I-206 (유저 2026-12-09): 「타임라인쪽 프레임 버튼에 들어가는 새 버튼.
+  // 0 제거 버튼」 — the selection's drawings, else the cursor's. No key was
+  // said for it.
+  const EditorActionDefinition(
+    id: EditorActionIds.frameStripLeadingZeros,
+    label: 'Strip Leading Zeros',
     shelf: ShortcutShelf.framePill,
     defaultActivators: [],
   ),
