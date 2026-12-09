@@ -142,15 +142,15 @@ void main() {
     ),
   );
 
-  /// The painter the film lays its screen's planes with, under it.
-  CustomPainter? planesUnderTheScreen(WidgetTester tester) {
-    final [_, under, _] = tester
+  /// What the film paints under its screen, by painter.
+  List<Type> paintedUnderTheScreen(WidgetTester tester) => [
+    for (final under in tester
         .widget<Stack>(
           find.byKey(const ValueKey<String>('canvas-track-stack-frames')),
         )
-        .children;
-    return (under as CustomPaint).painter;
-  }
+        .children)
+      if (under case CustomPaint(:final painter?)) painter.runtimeType,
+  ];
 
   /// The screen's pixel the canvas's point ([x], [y]) is shown on.
   (int, int) onScreen(double x, double y) {
@@ -279,12 +279,13 @@ void main() {
       reason: 'into the O.L and through it, the screen the film stood on',
     );
 
-    // Past the O.L the cut is the screen's own: its planes the painter's
-    // the editing canvas lays its own with, cut where its pasteboard ends.
+    // Past the O.L the cut is the screen's own: its planes laid on the
+    // screen as they were while it was a guest (`stagePlaneParts`), cut
+    // where its pasteboard ends — the floor alone under the screen.
     frame.value = 7;
     await tester.pump();
     await lendBothClocks(tester, rounds: 3);
-    expect(planesUnderTheScreen(tester), isA<StagePlanesPainter>());
+    expect(paintedUnderTheScreen(tester), [StageFloorPainter]);
     final whole = await shotOf(tester, screen);
     expect(
       pixel(whole, onScreen(wallOfTheWide.right + 3, 4)),

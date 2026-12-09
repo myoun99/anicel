@@ -1857,9 +1857,6 @@ class ExportFrameRenderer {
       // The paper is the picture's; an absent one prints nothing.
       paintPaper: false,
       pasteboardColor: under ? apron : null,
-      // The output IS the camera frame — there is no outside to
-      // letterbox, and an alpha master needs the ground transparent.
-      paintLetterbox: false,
       // An upper track thins its veils with its picture, its names in it.
       imageOpacity: isStage ? 1 : weight,
       veils: under ? const [] : position.veils,

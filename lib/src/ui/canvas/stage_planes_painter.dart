@@ -4,12 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
-import '../../models/pasteboard_bounds.dart';
+import '../../models/pasteboard_bounds.dart' show PasteboardBounds;
 import '../../models/project.dart' show defaultProjectBackdropArgb;
 import '../repaint_props.dart';
 import 'canvas_layer_stack_view.dart'
     show StackChecker, StackColour, StackPaint;
-import 'display_resample.dart' show displayEdgeAntiAliased, displayEdgeRect;
 import 'paper_background.dart'
     show absentPlaneCell, absentPlaneDark, absentPlaneLight, paintAbsentPlane;
 import 'viewport_canvas_transform.dart' show applyViewportTransform;
@@ -72,12 +71,13 @@ StagePlane backdropOnScreen(StagePlane backdrop, Color ground) =>
 /// painter's box), otherwise its colour wherever that has any alpha — its
 /// edge anti-aliased either way, so a plane turned off and on moves no
 /// edge. The paper is not one of these planes: its edge is the canvas's,
-/// cut by the display law, so its absence is laid by
-/// [StagePlanesPainter] with [paintAbsentPlane] itself.
+/// cut by the display law, so its absence is laid on the screen with its
+/// picture (`stagePlaneParts`).
 ///
 /// ONE way to lay a plane of the stage (F-114: 「페이스트보드도 백그라운드도
-/// 동일하게」): the editing canvas's planes ([StagePlanesPainter]), the
-/// film's floor with a camera or without, and the apron the camera sees.
+/// 동일하게」): the floor with a camera or without ([StageFloorPainter]),
+/// an export's apron (`PlaybackFramePainter`), and — as a stack lays them,
+/// [stackPaintOfPlane] — every plane on a screen.
 /// ↩️Each spelled the switch of its own (fade-wash-ignores-an-absent-
 /// backdrop's 「다섯 곳」, 2026-10-23).
 void paintStagePlane(
@@ -114,175 +114,90 @@ const absentPlaneChecker = StackChecker(
   cell: absentPlaneCell,
 );
 
-/// The stage's planes behind a cut seen through no camera (R3b): the
-/// BACKDROP over the box, the PASTEBOARD over the region it
-/// occupies — a canvas-space rectangle, so it rides zoom, pan, rotation and
-/// both flips like everything else on the stage — and the checkerboard
-/// wherever a plane is ABSENT.
+/// What a camera view shows past its frame — the stage's floor there
+/// ([StageFloorPainter]).
+const Color stageLetterbox = Color(0xFF15191C);
+
+/// The stage's floor (R3b): the backdrop every cut's unit lies on — what
+/// an uncovered frame shows and a fade or a dissolve reveals — over the
+/// box, or seen through the camera in the camera's frame with the
+/// letterbox past it. An ABSENT backdrop (F-114) is the checkerboard there,
+/// as the apron's is: one plane, laid the one way ([paintStagePlane]).
 ///
-/// 🚨ONE PAINTER FOR EVERY CUT SEEN WITHOUT A CAMERA
-/// (conte-playback-hides-the-pasteboard, 유저 10-13 「둘 다 보인다(편집
-/// 캔버스처럼)」): the editing canvas lays its stage with it, and so does the
-/// film's stage on the track stack — a run seen through no camera shows what
-/// the canvas shows, past its edge too. ↩️It was the canvas panel's own, and
-/// the film, cut at its canvas's edge, laid no pasteboard at all.
-///
-/// ★THE PASTEBOARD IS A PLACE, NOT A WASH (유저, R2 #3). Both planes used
-/// to fill the whole panel, one over the other — which is a stack for
-/// ALPHA and says nothing about where either one is. An opaque pasteboard
-/// therefore covered the backdrop everywhere and forever: the user had
-/// three colours in the settings and could only ever see two of them, and
-/// changing the pasteboard repainted what they meant by "the background".
-/// The pasteboard is now drawn only where the pasteboard IS, and the
-/// backdrop is what lies beyond it.
-///
-/// 🚨★★★WHERE IT IS = THE DRAWING BOUND, [PasteboardBounds] (F-114, 유저
-/// 2026-09-12: 「3x에서만 그려지는데 배경 색 설정하면 페이스트보드가 5x크기로
-/// 보이고 … 그려지는건 제대로 3x인데. 법 나뉘어져있는거같으니 통일」). It
-/// was a SHOWING number of its own — `Project.pasteboardMargin`, default 2.0
-/// canvases per side, set in the project background window — kept apart on
-/// the argument that at the drawing bound the backdrop only showed below
-/// about 20% zoom. The bound became 3×3 at H2 (2026-08-22) while that number
-/// stayed at five, so the plane showed a pasteboard two canvases wider than
-/// anything could be drawn on. One wall now: the plane stops exactly where
-/// ink stops — at the project's pasteboard size since I-109
-/// ([pasteboardReach]), the very wall the floor's pictures stand behind.
-///
-/// 🚨F-114 (유저 2026-09-15: 「없음버튼 누르면 없는상태. 즉 해당 용지부분이
-/// 체크무늬되도록. 페이스트보드도 백그라운드도 동일하게」): an ABSENT plane is
-/// the checkerboard over exactly the region that plane would fill — one rule
-/// for the three ([paintStagePlane]). A paper that is there stays the layer
-/// stack's to paint, alpha and all; an absent one paints nothing in the stack,
-/// so its checkerboard is laid here, under the artwork.
-class StagePlanesPainter extends CustomPainter with RepaintOnProps {
-  const StagePlanesPainter({
-    this.backdrop,
-    this.pasteboard,
-    required this.pasteboardReach,
-    this.paperNone = false,
-    required this.canvasSize,
-    required this.viewport,
-    required this.devicePixelRatio,
+/// ONE floor under every cut, Flutter's to lay — the editing canvas's
+/// panel lays it, and the film under its tracks —, and every plane over it
+/// the screen's (`stagePlaneParts`): the letterbox is laid once, so no
+/// unit can cover the one under it with it. ↩️Seen through no camera the
+/// floor was a widget of its own — a colour, or a checkerboard painter —
+/// spelling the plane's switch once more; and the editing canvas laid it
+/// in a painter of its own with the pasteboard (`StagePlanesPainter`).
+class StageFloorPainter extends CustomPainter with RepaintOnProps {
+  const StageFloorPainter({
+    required this.backdrop,
+    this.camera,
+    this.devicePixelRatio = 1,
   });
 
-  /// Null where the stage lies on a floor laid once under it: the film's
-  /// covered cuts on the track stack's backdrop, which a fade reveals.
-  final StagePlane? backdrop;
+  final StagePlane backdrop;
 
-  /// Null on a canvas-base panel (`BrushCanvasPanel.canvasBase`): the
-  /// backdrop alone.
-  final StagePlane? pasteboard;
+  /// Where the floor is seen through the camera: the camera's frame, laid
+  /// through the panel's pan/zoom (identity when null). Null lays the
+  /// floor over the whole box, which no view moves.
+  final ({CanvasSize frameSize, CanvasViewport? viewport})? camera;
 
-  /// How far [pasteboard] reaches past the paper (I-109).
-  final PasteboardReach pasteboardReach;
-  final bool paperNone;
-  final CanvasSize canvasSize;
-  final CanvasViewport viewport;
-
-  /// The view's DPR, for [applyViewportTransform]'s pan-phase snap: the
-  /// planes land on the device grid the stack over them snaps to.
+  /// The pan-phase snap's device grid — the frame lands where the frames
+  /// over it clip to.
   final double devicePixelRatio;
 
   @override
   void paint(Canvas canvas, Size size) {
     final box = Offset.zero & size;
     final screen = canvas.getTransform();
-    // 🚨 Clip to our own box, because the pasteboard below, laid through
-    // the view, reaches as far as the pasteboard does — up
-    // to three canvas widths and heights (its 3x size, I-109), 7020 x 4962
-    // units at the default cut
-    // size (it was five, 11700 x 8270, when the figures below were
-    // measured — the showing margin F-114 retired). A `CustomPaint` clips nothing on its own, so the
-    // display list's BOUNDS became that whole quad, and the engine sizes
-    // a raster cache entry from the bounds times the transform:
+    // 🚨 Clip to our own box, because the camera's frame below, laid
+    // through the view, reaches as far as the view takes it. A
+    // `CustomPaint` clips nothing on its own, so the display list's BOUNDS
+    // become that whole quad, and the engine sizes a raster cache entry
+    // from the bounds times the transform. Measured when the pasteboard
+    // was laid here (three canvas widths and heights, 7020 x 4962 units at
+    // the default cut size — five, 11700 x 8270, then):
     //
     //   369 MiB  x  zoom²  x  dpr²
     //
     // ⚠️ That constant is the CUT canvas (`defaultCutCanvasSize`, 2340 x
-    // 1654) — this painter is handed `widget.canvasSize`, not the
-    // camera's 1920 x 1080. Working it from the camera size gives 197.75
-    // MiB, which is what the commit adding this clip said, and misses by
-    // a factor of two. With dpr since measured at 1.0 the corrected
-    // figure lands within 5% of both real-app readings: 90% zoom predicts
-    // 313 MB against 296 measured, 131% predicts 664 against 634.
+    // 1654). Working it from the camera size gives 197.75 MiB, which is
+    // what the commit adding this clip said, and misses by a factor of
+    // two. With dpr since measured at 1.0 the corrected figure lands
+    // within 5% of both real-app readings: 90% zoom predicts 313 MB
+    // against 296 measured, 131% predicts 664 against 634.
     //
     // Measured on the real app: the picture cache ran to ~1 GB on an
     // EMPTY project and tracked zoom² exactly, with a cliff where the
-    // allocation finally failed. One draw.
+    // allocation finally failed. One draw. Everything past this box is
+    // composited away anyway, so the app was paying hundreds of megabytes
+    // to rasterize pixels it then threw out.
     //
-    // Everything past this box is composited away anyway, so the app was
-    // paying hundreds of megabytes to rasterize pixels it then threw out.
-    // And by default it was not even a visible colour: `backdrop` and
-    // `pasteboard` are BOTH `0xFF141517`, so the money went on painting
-    // #141517 over #141517.
-    //
-    // This is a return to the convention, not an invention — four of the
-    // five canvas-space painters already clip (`canvas_layer_stack_view`,
+    // This is a return to the convention, not an invention — the other
+    // canvas-space painters clip (`canvas_layer_stack_view`,
     // `editor_canvas_area` twice, `camera_frame_overlay`, whose comment
-    // says in as many words that CustomPaint does not clip). This one was
-    // the exception.
+    // says in as many words that CustomPaint does not clip).
     canvas.save();
     canvas.clipRect(box);
-    if (backdrop case final backdrop?) {
-      paintStagePlane(canvas, box, backdrop, screen: screen);
-    }
-    _layOnTheCanvas(canvas, screen);
-    canvas.restore();
-  }
-
-  /// The planes that are PLACES ON THE CANVAS — the pasteboard, and the
-  /// paper where it is absent — laid through the view.
-  ///
-  /// 🚨They go to the screen the one way every canvas-space painter takes
-  /// the view (P8, [applyViewportTransform]) — its pan-phase snap with it,
-  /// and they land on the pixels the stack over them lands on
-  /// (stage-planes-are-not-pan-snapped: measured 10-23 at a pan of 10.3,
-  /// an absent paper's edge was a blended column at 100% and at 150%
-  /// where the paper's own was crisp). ↩️Their corners were carried
-  /// through the exact view by hand, off the snap.
-  void _layOnTheCanvas(Canvas canvas, Float64List screen) {
-    canvas.save();
-    applyViewportTransform(
-      canvas,
-      viewport,
-      devicePixelRatio: devicePixelRatio,
-    );
-    if (pasteboard case final pasteboard?) {
-      paintStagePlane(
-        canvas,
-        canvasSize.pasteboardAt(pasteboardReach).rect,
-        pasteboard,
-        screen: screen,
-      );
-    }
-    if (paperNone) {
-      // Cut where the paper's own edge is cut (F-67-paper-edge,
-      // [paintProjectPaper]), so turning the paper off and on moves no edge.
-      final antiAlias = displayEdgeAntiAliased(viewport, devicePixelRatio);
-      paintAbsentPlane(
-        canvas,
-        displayEdgeRect(
+    var region = box;
+    if (camera case (:final frameSize, :final viewport)?) {
+      canvas.drawRect(box, Paint()..color = stageLetterbox);
+      if (viewport != null) {
+        applyViewportTransform(
           canvas,
-          canvasSize.canvasRect,
-          antiAlias: antiAlias,
-          pixelRatio: devicePixelRatio,
-        ),
-        screen: screen,
-        antiAlias: antiAlias,
-      );
+          viewport,
+          devicePixelRatio: devicePixelRatio,
+        );
+      }
+      region = frameSize.canvasRect;
     }
+    paintStagePlane(canvas, region, backdrop, screen: screen);
     canvas.restore();
   }
 
   @override
-  Object get props => (
-    backdrop,
-    pasteboard,
-    pasteboardReach,
-    paperNone,
-    canvasSize,
-    viewport,
-    // The pan-phase snap reads it — a monitor move must repaint.
-    devicePixelRatio,
-  );
+  Object get props => (backdrop, camera, devicePixelRatio);
 }

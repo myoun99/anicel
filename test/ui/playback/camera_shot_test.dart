@@ -8,8 +8,6 @@ import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
-import 'package:anicel/src/models/pasteboard_bounds.dart';
-import 'package:anicel/src/models/project_background.dart';
 import 'package:anicel/src/services/camera_projection_matrix.dart';
 import 'package:anicel/src/services/viewport_transform_matrix.dart'
     show viewportAfter;
@@ -19,7 +17,8 @@ import 'package:anicel/src/ui/playback/camera_shot.dart';
 
 /// [CameraShot] (playback-plays-the-screen-material ②): a run seen through
 /// the camera on the canvas shows the camera's frame — the canvas's picture
-/// in it on the stage's apron, everything past it letterboxed — and hands
+/// in it on the stage's floor, everything past it letterboxed, as the film
+/// lays its floor (`StageFloorPainter`) — and hands
 /// the picture where the camera cuts it, nothing of the canvas past its own
 /// edge (the film shows no pasteboard), to be cut on the picture's own
 /// screen ([shotOutlines]). How that cut lands, pixel for pixel, is the
@@ -29,7 +28,7 @@ import 'package:anicel/src/ui/playback/camera_shot.dart';
 /// picture's screen laid over it too (a-cut-change-remounts-every-
 /// timeline-row-Q2: an O.L's other cut and the fade's wash on that screen).
 void main() {
-  const apron = Color(0xFF00FF00);
+  const backdrop = Color(0xFF00FF00);
   const letterbox = 0xFF15191C;
   const picture = 0xFFFF0000;
   const canvasSize = CanvasSize(width: 30, height: 20);
@@ -37,7 +36,8 @@ void main() {
 
   // The camera's frame, 40×30, looking at the canvas's own coordinates: its
   // middle at (20, 15), one canvas pixel a frame pixel. The canvas, 30×20,
-  // fills the frame's top left; the rest of the frame is the apron.
+  // fills the frame's top left; the floor is under all of the frame — the
+  // apron over it is the picture's screen's (`stagePlaneParts`).
   final shot = (
     pose: CameraPose(center: CanvasPoint(x: 20, y: 15)),
     frameSize: const CanvasSize(width: 40, height: 30),
@@ -68,10 +68,7 @@ void main() {
                 view: CanvasViewport(),
                 shot: throughIt ? shot : null,
                 canvasSize: canvasSize,
-                background: ProjectBackground.defaultBackground,
-                pasteboardColor: apron,
-                pasteboardNone: false,
-                pasteboardReach: PasteboardReach.whole,
+                backdrop: (color: backdrop, none: false),
                 builder: (cutTo) {
                   handed = cutTo;
                   return colour == null
@@ -108,14 +105,14 @@ void main() {
   (StackCorners, CanvasViewport, bool) seen(StackedOutline outline) =>
       (outline.corners, outline.viewport, outline.cut != null);
 
-  testWidgets('through the camera: the apron in the frame, the letterbox '
+  testWidgets('through the camera: the floor in the frame, the letterbox '
       'past it — and the picture handed the camera\'s cut', (tester) async {
     final handed = await pumpShot(tester, throughIt: true);
     final at = await shown(tester);
 
-    expect(at(10, 10), apron.toARGB32(), reason: 'under the canvas');
-    expect(at(35, 10), apron.toARGB32(), reason: 'past the canvas\'s edge');
-    expect(at(10, 25), apron.toARGB32(), reason: 'below it');
+    expect(at(10, 10), backdrop.toARGB32(), reason: 'under the canvas');
+    expect(at(35, 10), backdrop.toARGB32(), reason: 'past the canvas\'s edge');
+    expect(at(10, 25), backdrop.toARGB32(), reason: 'below it');
     expect(at(50, 10), letterbox, reason: 'past the frame');
     expect(at(10, 35), letterbox, reason: 'below the frame');
     expect(

@@ -799,10 +799,10 @@ class _InteractiveCanvasBuild {
       view: viewport,
       shot: shot,
       canvasSize: _canvasSize,
-      background: planes.paper,
-      pasteboardColor: stageColorOnScreen(planes.pasteboard.argb),
-      pasteboardNone: planes.pasteboard.none,
-      pasteboardReach: project.pasteboardReach,
+      backdrop: backdropOnScreen((
+        color: stageColorOnScreen(planes.backdrop.argb),
+        none: planes.backdrop.none,
+      ), stageGround),
       // The view the frame is drawn through: the camera's, while a run
       // plays here through it ([CanvasLook.frameViewThrough]).
       builder: (cutTo) => _stackView(
@@ -813,6 +813,14 @@ class _InteractiveCanvasBuild {
         frame,
         shot: shot,
         cutTo: cutTo,
+        planes: (
+          pasteboard: (
+            color: stageColorOnScreen(planes.pasteboard.argb),
+            none: planes.pasteboard.none,
+          ),
+          reach: project.pasteboardReach,
+          paperNone: planes.paper.none,
+        ),
       ),
     );
   });
@@ -853,8 +861,9 @@ class _InteractiveCanvasBuild {
 
   /// The frame the canvas shows on its one screen: through the camera's
   /// [shot] where a run is seen through it, cut to [cutTo] where the camera
-  /// cuts it ([CameraShot]); the ghosts over it where they lie on top; and
-  /// what the cut's fade lays over it — the backdrop's share, an O.L's
+  /// cuts it ([CameraShot]), on the stage's [planes] laid on that screen
+  /// under it ([laidOnItsStage]); the ghosts over it where they lie on top;
+  /// and what the cut's fade lays over it — the backdrop's share, an O.L's
   /// partner ([_EditorCanvasAreaState._cutFadeOver]) — on the same screen.
   Widget _stackView(
     BuildContext context,
@@ -864,6 +873,7 @@ class _InteractiveCanvasBuild {
     _HostFrame frame, {
     required CameraShotAt? shot,
     required List<StackedOutline> cutTo,
+    required StagePlanesUnder planes,
   }) {
     // The view the frame is drawn through: the camera's, while a run plays
     // here through it ([CanvasLook.frameViewThrough]).
@@ -948,7 +958,13 @@ class _InteractiveCanvasBuild {
       // step to, where the ghosts lie in place.
       drawnLive: drawnLive,
       carriesTheOverlays: panelsView == null,
-      around: laidCutTo(cutTo),
+      around: _state._laidWith(
+        planes,
+        canvasSize: _canvasSize,
+        shot: shot,
+        view: panelsViewport,
+        devicePixelRatio: EffectiveDevicePixelRatio.of(context),
+      ),
       over: [
         // ⛔Standing with no ghost too: the cel the canvas drew live is read
         // off the widget the next build replaces ([FramePictureView.

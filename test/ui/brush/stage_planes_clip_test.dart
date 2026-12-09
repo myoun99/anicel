@@ -4,20 +4,25 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
+import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart'
+    show StackedQuad, stackCornersOf;
 import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
+import 'package:anicel/src/ui/playback/stage_plane_parts.dart';
 
-/// The stage planes must clip to their own box, and the reason is memory
+/// The stage's floor must clip to its own box, and the reason is memory
 /// rather than appearance.
 ///
-/// 🚨 The pasteboard is laid through the view, so on the box it reaches as
-/// far as the pasteboard does — three canvas widths and heights today, 7020 x 4962
-/// units at the default cut size (five, 11700 x 8270, when the figures below
-/// were measured; the showing margin went at F-114). A `CustomPaint` clips
-/// nothing, so the
+/// 🚨 Seen through the camera the floor is laid through the view, so on the
+/// box it reaches as far as the view takes the camera's frame. Measured
+/// when the editing canvas's pasteboard was laid by Flutter so — three
+/// canvas widths and heights today, 7020 x 4962 units at the default cut
+/// size (five, 11700 x 8270, when the figures below were measured; the
+/// showing margin went at F-114) — a `CustomPaint` clips nothing, so the
 /// display list's BOUNDS were that whole quad, and the engine sizes a
 /// raster cache entry from bounds x transform:
 ///
@@ -114,18 +119,8 @@ class _SpyCanvas implements Canvas {
   }
 }
 
-Iterable<CustomPainter> _stagePlanesPainters(WidgetTester tester) sync* {
-  for (final paint in tester.widgetList<CustomPaint>(find.byType(CustomPaint))) {
-    final painter = paint.painter;
-    if (painter != null &&
-        painter.runtimeType.toString().contains('StagePlanesPainter')) {
-      yield painter;
-    }
-  }
-}
-
 void main() {
-  testWidgets('the stage planes clip to their own box before drawing', (
+  testWidgets('the stage\'s floor clips to its own box before drawing', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
@@ -133,19 +128,31 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
     await tester.pumpAndSettle();
 
-    final painters = _stagePlanesPainters(tester).toList();
     expect(
-      painters,
+      [
+        for (final paint in tester.widgetList<CustomPaint>(
+          find.byType(CustomPaint),
+        ))
+          if (paint.painter case final StageFloorPainter floor) floor,
+      ],
       isNotEmpty,
-      reason:
-          'no stage planes painter was mounted, so nothing below is being '
-          'tested — the workspace must show at least one canvas panel',
+      reason: 'LIVENESS: the workspace\'s canvas panels lay the floor',
     );
 
-    // A box much smaller than the pasteboard, which is the situation on
-    // screen: the panel is a few hundred logical pixels and the quad is
-    // nine thousand canvas units across.
+    // A box much smaller than the camera's frame through a view zoomed in,
+    // which is the situation on screen: the panel is a few hundred logical
+    // pixels and the frame thousands of canvas units across.
     const box = Size(400, 300);
+    final painters = [
+      for (final none in [false, true])
+        StageFloorPainter(
+          backdrop: (color: const Color(0xFF2040C0), none: none),
+          camera: (
+            frameSize: const CanvasSize(width: 1920, height: 1080),
+            viewport: CanvasViewport(zoom: 2, panX: -300, panY: -200),
+          ),
+        ),
+    ];
 
     var laidOnTheCanvas = 0;
     for (final painter in painters) {
@@ -171,7 +178,7 @@ void main() {
       );
 
       // The anti-vacuity half, where a plane is laid on the canvas at all
-      // — a canvas-base panel lays the backdrop alone, the box itself.
+      // — the letterbox is the box itself.
       final onTheCanvas = spy.landed.where(
         (rect) => rect != Offset.zero & box,
       );
@@ -196,8 +203,8 @@ void main() {
     expect(
       laidOnTheCanvas,
       greaterThan(0),
-      reason: 'LIVENESS: some panel lays its pasteboard, or the anti-vacuity '
-          'half above measured nothing',
+      reason: 'LIVENESS: the floor lays the camera\'s frame, or the '
+          'anti-vacuity half above measured nothing',
     );
   });
 
@@ -207,17 +214,29 @@ void main() {
   test('the pasteboard plane reaches the wall of the size in use', () {
     const canvasSize = CanvasSize(width: 400, height: 200);
     for (final reach in PasteboardReach.values) {
-      final spy = _SpyCanvas();
-      StagePlanesPainter(
-        pasteboard: (color: const Color(0xFF808080), none: false),
-        pasteboardReach: reach,
+      final parts = stagePlaneParts(
+        (
+          pasteboard: (color: const Color(0xFF808080), none: false),
+          reach: reach,
+          paperNone: false,
+        ),
         canvasSize: canvasSize,
-        viewport: CanvasViewport(),
+        shot: null,
+        view: CanvasViewport(),
         devicePixelRatio: 1,
-      ).paint(spy, const Size(2000, 1000));
+      );
       expect(
-        spy.rects.single,
-        canvasSize.pasteboardAt(reach).rect,
+        [
+          for (final part in parts)
+            if (part case StackedQuad(:final corners, :final landing))
+              (corners, landing),
+        ],
+        [
+          (
+            stackCornersOf(canvasSize.pasteboardAt(reach).rect),
+            PictureLanding.fitted,
+          ),
+        ],
         reason: '$reach',
       );
     }

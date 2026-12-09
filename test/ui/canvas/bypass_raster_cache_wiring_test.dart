@@ -24,7 +24,6 @@ import 'package:anicel/src/ui/playback/frame_pictures.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
-import 'package:anicel/src/ui/playback/playback_frame_painter.dart';
 import 'package:anicel/src/models/storyboard_timeline_layout.dart';
 import 'package:anicel/src/services/playback/playback_frame_mapping.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
@@ -212,7 +211,7 @@ void main() {
           )
           .where(
             (paint) => switch (paint.painter) {
-              PlaybackFramePainter() || StagePlanesPainter() => true,
+              StageFloorPainter() => true,
               _ => false,
             },
           )

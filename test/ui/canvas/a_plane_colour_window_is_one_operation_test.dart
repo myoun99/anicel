@@ -1,7 +1,7 @@
 import 'package:anicel/src/models/project_background.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/canvas_floor_insets.dart';
-import 'package:anicel/src/ui/playback/camera_shot.dart';
+import 'package:anicel/src/ui/brush/main_canvas_brush_host.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -42,8 +42,13 @@ void main() {
     final session = sessionOf(tester);
     ProjectBackground written() =>
         session.repository.requireProject().background;
-    ProjectBackground shown() =>
-        tester.widget<CameraShot>(find.byType(CameraShot).first).background;
+    // What the canvas is handed to show: the paper its host lays.
+    ProjectBackground shown() {
+      final host = tester.widget<MainCanvasBrushHost>(
+        find.byType(MainCanvasBrushHost).first,
+      );
+      return ProjectBackground.color(host.paperColor, none: host.paperNone);
+    }
     final before = written();
     final steps = session.historyManager.undoCount;
     expect(shown(), before, reason: 'the premise');

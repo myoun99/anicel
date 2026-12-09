@@ -7,9 +7,7 @@ import '../../core/display_filter.dart' show PictureLanding;
 import '../../models/camera_pose.dart';
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
-import '../../models/pasteboard_bounds.dart'
-    show PasteboardBounds, PasteboardReach;
-import '../../models/project_background.dart';
+import '../../models/pasteboard_bounds.dart' show PasteboardBounds;
 import '../canvas/canvas_layer_stack_view.dart'
     show
         ScreenStackPart,
@@ -22,7 +20,8 @@ import '../canvas/display_resample.dart'
 import '../canvas/outline_clipper.dart';
 import '../canvas/viewport_canvas_transform.dart';
 import '../effective_device_pixel_ratio.dart';
-import 'playback_frame_painter.dart';
+import '../canvas/stage_planes_painter.dart'
+    show StageFloorPainter, StagePlane;
 
 /// The camera a run is seen through on the canvas, at the frame it shows:
 /// its pose, the frame it projects into, the view the canvas is seen
@@ -38,20 +37,25 @@ typedef CameraShotAt = ({
 });
 
 /// A run seen through the camera on the canvas
-/// (playback-plays-the-screen-material): [child] — the canvas drawn through
-/// the camera — in the camera's frame where the panel's [view] shows it, on
-/// the stage's apron, with everything past the frame letterboxed. The
-/// picture is cut where the camera cuts it ([shotOutlines]), handed to
-/// what [builder] builds to cut on its own screen: nothing of the canvas
-/// past its own edge (the film shows no pasteboard: 「페이스트보드는 포함 안
-/// 시킴」), and nothing laid over the picture on that screen cut with it —
-/// an O.L's partner, the fade's wash.
+/// (playback-plays-the-screen-material): what [builder] builds — the canvas
+/// drawn through the camera — in the camera's frame where the panel's
+/// [view] shows it, on the stage's floor there, with everything past the
+/// frame letterboxed. The picture is cut where the camera cuts it
+/// ([shotOutlines]), handed to what [builder] builds to cut on its own
+/// screen: nothing of the canvas past its own edge (the film shows no
+/// pasteboard: 「페이스트보드는 포함 안 시킴」), and nothing laid over the
+/// picture on that screen cut with it — an O.L's partner, the fade's wash.
 ///
-/// The frame, the letterbox and the apron are the composite view's, painted
-/// by its own painter ([PlaybackFramePainter], no paper and no picture of
-/// its own); the picture in them is the canvas's rows, not a composite.
-/// ↩️A run seen through the camera played on that view, from a composite
-/// made for every frame — a second picture of what the canvas holds.
+/// The floor seen through the camera — the letterbox past its frame, the
+/// [backdrop] in it — is the one the film lays under its tracks
+/// ([StageFloorPainter]); the apron and an absent paper's checkerboard are
+/// laid on the picture's screen with it (`stagePlaneParts`), as the film's
+/// are. ↩️A run seen through the camera played on a composite view, from a
+/// composite made for every frame — a second picture of what the canvas
+/// holds; then the frame, the letterbox and the apron were painted by
+/// Flutter here (`PlaybackFramePainter`), the letterbox over the frame
+/// too: where the camera saw past the pasteboard's wall, a cut's run on
+/// the canvas showed the letterbox and the film the backdrop.
 ///
 /// ⛔THERE WHETHER OR NOT THERE IS A [shot]: without one it paints nothing
 /// and cuts nothing. A wrapper that came and went with the camera would
@@ -64,10 +68,7 @@ class CameraShot extends StatelessWidget {
     required this.view,
     required this.shot,
     required this.canvasSize,
-    required this.background,
-    required this.pasteboardColor,
-    required this.pasteboardNone,
-    required this.pasteboardReach,
+    required this.backdrop,
     required this.builder,
   });
 
@@ -80,18 +81,9 @@ class CameraShot extends StatelessWidget {
 
   final CanvasSize canvasSize;
 
-  /// The project's paper: [child]'s own, drawn with its rows — laid here
-  /// only where it is ABSENT (F-114), as the checkerboard in its place.
-  final ProjectBackground background;
-
-  /// The stage's apron: what the camera sees past the paper. An ABSENT
-  /// pasteboard (F-114) is the checkerboard here, as on the editing canvas.
-  final Color pasteboardColor;
-  final bool pasteboardNone;
-
-  /// How far the pasteboard reaches past the paper (I-109) — where the
-  /// camera sees the apron.
-  final PasteboardReach pasteboardReach;
+  /// The stage's floor as the screen shows it (`backdropOnScreen`): what
+  /// the camera sees where no plane of the cut lies.
+  final StagePlane backdrop;
 
   /// The canvas drawn through the camera, its picture cut to the outlines
   /// it is handed — none without a [shot].
@@ -107,23 +99,10 @@ class CameraShot extends StatelessWidget {
         CustomPaint(
           painter: shot == null
               ? null
-              : PlaybackFramePainter(
-                  canvasSize: canvasSize,
-                  viewport: view,
+              : StageFloorPainter(
+                  backdrop: backdrop,
+                  camera: (frameSize: shot.frameSize, viewport: view),
                   devicePixelRatio: ratio,
-                  cameraPose: shot.pose,
-                  cameraFrameSize: shot.frameSize,
-                  // The paper is the canvas's own, drawn with its rows;
-                  // here is only its plane where it is ABSENT — the
-                  // checkerboard, as the film lays it through the camera.
-                  // ↩️Nothing was laid, so the apron showed in the paper's
-                  // place on a cut's run and the checkerboard on the film.
-                  paperBackground: background,
-                  paintPaper: background.none,
-                  pasteboardColor: pasteboardColor,
-                  pasteboardNone: pasteboardNone,
-                  pasteboardReach: pasteboardReach,
-                  checkersAbsentPlanes: true,
                 ),
         ),
         builder(shotOutlines(view, shot, canvasSize)),

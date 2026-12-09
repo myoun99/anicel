@@ -29,9 +29,9 @@ import '../../helpers/settle_async.dart';
 /// 그린다(근본)」): an O.L's other cut is laid on the screen of the cut
 /// under it ([CanvasTrackStackView.shownOver], the film's own guests) —
 /// its picture a guest of that screen, and what its unit lays around the
-/// picture parts of the same stack — while the cut a screen is its own
-/// lays its planes by the painters the editing canvas lays its own with,
-/// and its fade by the floor washed over it.
+/// picture parts of the same stack — and the cut a screen is its own lays
+/// its planes on it the same way (`stagePlaneParts`, card the-stage-planes-
+/// on-one-rasteriser), and its fade by the floor washed over it.
 ///
 /// What a cut shows as a guest is what it shows as the screen's own where
 /// it takes the screen's seat — whole, the O.L it came in by over: the
@@ -211,6 +211,7 @@ void main() {
     required bool wide,
     required bool offGrid,
     required bool square,
+    bool corners = false,
     PictureLanding landing = PictureLanding.fitted,
   }) async {
     tester.view.devicePixelRatio = 1;
@@ -221,7 +222,9 @@ void main() {
     final reach = wide ? PasteboardReach.quarter : PasteboardReach.whole;
     // ⚠️So far in that the pasteboard's corners are off the screen
     // (above): its edges are cut part-way, its corners not seen.
-    final seenThrough = offGrid
+    final seenThrough = corners
+        ? CanvasViewport(zoom: 1.3, panX: 40.4, panY: 30.3)
+        : offGrid
         ? CanvasViewport(zoom: 3.9, panX: 40.4, panY: 30.3)
         : view;
     final pictures = stageAlone(background, reach: reach);
@@ -283,13 +286,9 @@ void main() {
             false),
         ('through the camera, absent planes', true, true, true, false, false,
             false, false),
-        // ⚠️A camera square to the screen, here and below, so the planes'
-        // edges inside its frame land on whole pixels: the screen's own
-        // has its planes painted by Flutter's rasteriser, as the editing
-        // canvas paints its own (`StagePlanesPainter`,
-        // `PlaybackFramePainter`), a guest by the engine on the screen, and
-        // the two anti-alias a turned edge, and the corner of a box, a few
-        // levels apart (26 at most, 🔬12-09). That is not what these ask.
+        // A camera square to the screen, here and below: the planes' edges
+        // inside its frame on whole pixels. Turned, and with a plane's
+        // corners on the screen, below the list.
         ('through the camera, an absent paper on its pasteboard', true,
             false, true, false, false, false, true),
         // Zoomed out on a pasteboard a quarter deep: the camera sees past
@@ -315,6 +314,41 @@ void main() {
         wide: wide,
         offGrid: offGrid,
         square: square,
+      );
+    });
+  }
+
+  // 🚨One rasteriser for both: a turned edge — the wall of the pasteboard
+  // the camera sees, an absent paper's edge — and the corner of a plane.
+  // ↩️The screen's own had its planes painted by Flutter's rasteriser
+  // (`StagePlanesPainter`, `PlaybackFramePainter`), a guest by the engine on
+  // the screen, and the two anti-aliased those 5 to 26 levels apart
+  // (🔬12-09, every case below), so the cases above kept the camera square
+  // and the corners off the screen.
+  for (final (name, throughTheCamera, paperNone, wide, corners) in [
+    ('through a turned camera, an absent paper on its pasteboard', true,
+        true, false, false),
+    ('through a turned camera that sees past the pasteboard', true, false,
+        true, false),
+    ('through a turned camera that sees past an absent paper', true, true,
+        true, false),
+    ('its pasteboard\'s corners seen, an absent paper on it, off the grid',
+        false, true, false, true),
+    ('through the camera, its pasteboard\'s corners seen', true, false,
+        true, true),
+  ]) {
+    testWidgets('🚨a cut laid as a guest of a screen shows what it shows as '
+        'the screen\'s own: $name', (tester) async {
+      await asItsOwn(
+        tester,
+        throughTheCamera: throughTheCamera,
+        pasteboardNone: false,
+        paperNone: paperNone,
+        veils: false,
+        wide: wide,
+        offGrid: false,
+        square: false,
+        corners: corners,
       );
     });
   }

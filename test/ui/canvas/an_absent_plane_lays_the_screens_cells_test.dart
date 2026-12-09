@@ -30,6 +30,7 @@ import 'package:anicel/src/services/playback/playback_frame_mapping.dart';
 import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
 import 'package:anicel/src/ui/playback/canvas_track_stack_view.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
+import 'package:anicel/src/ui/playback/stage_plane_parts.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
@@ -163,18 +164,58 @@ void main() {
     );
   }
 
+  /// The editing canvas standing on a frame of no row — its page alone —
+  /// as the canvas area lays it: on the floor the panel lays, the stage's
+  /// planes laid on the picture's screen with it ([laidOnItsStage]).
+  Widget theCanvas(
+    CanvasViewport view,
+    double ratio, {
+    bool backdropNone = false,
+    bool pasteboardNone = false,
+    bool paperNone = false,
+  }) => CustomPaint(
+    painter: StageFloorPainter(
+      backdrop: (color: backdrop, none: backdropNone),
+    ),
+    child: FramePictureView(
+      key: ValueKey<(bool, bool, bool)>(
+        (backdropNone, pasteboardNone, paperNone),
+      ),
+      run: picturesOn(paperNone ? absentPaper : paper),
+      picture: (
+        cut: cut,
+        frameIndex: 0,
+        paintPaper: true,
+        ghosts: FrameGhosts.none,
+      ),
+      nodes: const [],
+      viewport: view,
+      landing: PictureLanding.fitted,
+      laysWhatItMisses: true,
+      wholeFrames: false,
+      around: (picture) => laidOnItsStage(
+        picture,
+        (
+          pasteboard: (color: pasteboard, none: pasteboardNone),
+          reach: reach,
+          paperNone: paperNone,
+        ),
+        canvasSize: canvasSize,
+        shot: null,
+        view: view,
+        devicePixelRatio: ratio,
+      ),
+    ),
+  );
+
   /// The editing canvas's planes, every one of them absent: the
   /// checkerboard the canvas shows, over the whole box.
-  Widget theCanvasChecker(CanvasViewport view, double ratio) => CustomPaint(
-    painter: StagePlanesPainter(
-      backdrop: (color: backdrop, none: true),
-      pasteboard: (color: pasteboard, none: true),
-      pasteboardReach: reach,
-      paperNone: true,
-      canvasSize: canvasSize,
-      viewport: view,
-      devicePixelRatio: ratio,
-    ),
+  Widget theCanvasChecker(CanvasViewport view, double ratio) => theCanvas(
+    view,
+    ratio,
+    backdropNone: true,
+    pasteboardNone: true,
+    paperNone: true,
   );
 
   /// The film at its one frame through the camera at [pose], nothing drawn:
@@ -300,33 +341,8 @@ void main() {
           tester.view.devicePixelRatio = ratio;
           addTearDown(tester.view.resetDevicePixelRatio);
           final view = CanvasViewport(zoom: zoom, panX: pan.x, panY: pan.y);
-          Widget still({required bool paperNone}) => CustomPaint(
-            painter: StagePlanesPainter(
-              backdrop: (color: backdrop, none: false),
-              pasteboard: (color: pasteboard, none: false),
-              pasteboardReach: reach,
-              paperNone: paperNone,
-              canvasSize: canvasSize,
-              viewport: view,
-              devicePixelRatio: ratio,
-            ),
-            // The canvas standing on a frame of no row: its page alone.
-            child: FramePictureView(
-              key: ValueKey<bool>(paperNone),
-              run: picturesOn(paperNone ? absentPaper : paper),
-              picture: (
-                cut: cut,
-                frameIndex: 0,
-                paintPaper: true,
-                ghosts: FrameGhosts.none,
-              ),
-              nodes: const [],
-              viewport: view,
-              landing: PictureLanding.fitted,
-              laysWhatItMisses: true,
-              wholeFrames: false,
-            ),
-          );
+          Widget still({required bool paperNone}) =>
+              theCanvas(view, ratio, paperNone: paperNone);
 
           await pump(tester, still(paperNone: false));
           final present = await onScreen(tester);
@@ -376,17 +392,8 @@ void main() {
           'edge', (tester) async {
         tester.view.devicePixelRatio = ratio;
         addTearDown(tester.view.resetDevicePixelRatio);
-        Widget planes({required bool none}) => CustomPaint(
-          painter: StagePlanesPainter(
-            backdrop: (color: backdrop, none: false),
-            pasteboard: (color: pasteboard, none: none),
-            pasteboardReach: reach,
-            paperNone: false,
-            canvasSize: canvasSize,
-            viewport: view,
-            devicePixelRatio: ratio,
-          ),
-        );
+        Widget planes({required bool none}) =>
+            theCanvas(view, ratio, pasteboardNone: none);
 
         await pump(tester, planes(none: false));
         final present = await onScreen(tester);

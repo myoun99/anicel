@@ -88,13 +88,14 @@ void paintAlphaCheckerboard(Canvas canvas, Rect rect) =>
 /// laid its planes in its box, so its cells sat eight logical pixels from
 /// the box's corner at every zoom; laid under the view and the camera, the
 /// same checker took the canvas's cells — measured four pixels at 50% —
-/// and pressing play with the camera view on changed the pattern. The
-/// playback flag's own law is 「the way the editing canvas shows it」
-/// (`PlaybackFramePainter.checkersAbsentPlanes`, F-114), and 유저 09-17:
-/// 「보이는 중이랑 결과랑 절대로 다르면 안 되」. So every absent plane on
-/// screen — the canvas's stage, the film's floor and apron, a paper seen
-/// through the camera, the fade's wash — lays its cells here, and planes
-/// that meet are one pattern. ↩️Each called [paintAlphaCheckerboard] in
+/// and pressing play with the camera view on changed the pattern. An
+/// absent plane shows on screen 「the way the editing canvas shows it」
+/// (F-114), and 유저 09-17: 「보이는 중이랑 결과랑 절대로 다르면 안 되」. So
+/// every absent plane on screen lays its cells here — the floor's by this
+/// painter, every plane laid on a screen with a picture (the apron, a
+/// paper, the fade's wash) by the same cells as a stack lays them
+/// ([absentPlaneCell], `absentPlaneChecker`) — and planes that meet are
+/// one pattern. ↩️Each called [paintAlphaCheckerboard] in
 /// the space it happened to be in.
 void paintAbsentPlane(
   Canvas canvas,

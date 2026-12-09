@@ -53,7 +53,6 @@ void main() {
         cameraFrameSize: frameSize,
         paperBackground: ProjectBackground.defaultBackground,
         pasteboardColor: const Color(0xFF445566),
-        paintLetterbox: false,
       );
       final paper = await pixelAt(painter, width: 8, height: 4, x: 3, y: 2);
       expect((paper.$1, paper.$2, paper.$3), (255, 255, 255));

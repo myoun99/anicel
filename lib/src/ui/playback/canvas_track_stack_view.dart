@@ -23,19 +23,16 @@ import '../canvas/canvas_layer_stack_view.dart'
         ScreenStackPart,
         StackColour,
         StackedGroup,
-        StackedOutline,
         StackedQuad,
         StackedScreen,
         stackCornersOf;
-import '../canvas/display_resample.dart' show displayEdgeAntiAliased;
 import '../canvas/stage_planes_painter.dart';
 import 'camera_shot.dart';
 import 'frame_picture_view.dart';
-import 'playback_frame_painter.dart';
+import 'stage_plane_parts.dart';
 import 'transition_veil_paint.dart' show transitionVeilColour;
 import '../effective_device_pixel_ratio.dart';
 import '../canvas/viewport_canvas_transform.dart';
-import '../repaint_props.dart';
 
 /// What the track stack takes from a RUN it shows: whether the run's frame
 /// goes up when asked for — the question the run's clock counts the frames
@@ -193,7 +190,7 @@ class CanvasTrackStackView extends StatelessWidget {
     // shows the stage's floor, exactly what an opaque export bakes there.
     // An ABSENT backdrop (F-114) is the checkerboard, as on the editing
     // canvas. Seen through the camera, the floor past its frame is the
-    // letterbox ([_StageFloor]).
+    // letterbox ([StageFloorPainter]).
     //
     // As the SCREEN shows the backdrop ([backdropOnScreen]): the film lies
     // over the editing canvas's own planes, so its floor is the backdrop
@@ -201,7 +198,7 @@ class CanvasTrackStackView extends StatelessWidget {
     // planes would show through it twice.
     final floor = CustomPaint(
       key: const ValueKey<String>('canvas-track-stack-floor'),
-      painter: _StageFloor(
+      painter: StageFloorPainter(
         backdrop: _floorOnScreen,
         camera: cameraViewEnabled
             ? (frameSize: cameraFrameSize, viewport: viewport)
@@ -229,9 +226,9 @@ class CanvasTrackStackView extends StatelessWidget {
     // 🗣️a-cut-change-remounts-every-timeline-row-Q2 (유저 「한 화면에 섞어
     // 그린다(근본)」) ④: the film's cuts on ONE screen, as the editing
     // canvas lays an O.L on its own — the first cut's picture the screen's,
-    // its planes under it by the painters the canvas lays its own with
-    // ([_planesUnder]), and every other cut a guest of that screen, what
-    // its unit lays around its picture parts of the same stack ([_shownOn]).
+    // laid with its planes under it ([_laidFirst]), and every other cut a
+    // guest of that screen, what its unit lays around its picture parts of
+    // the same stack ([_shownOn]) — its planes laid alike ([_planes]).
     // Each cut's view is kept by its own key wherever it is laid
     // ([TrackStackPictureKey]) — first or a guest — so the cut an O.L
     // leaves alone takes the screen with its own pictures: an O.L holds one
@@ -251,103 +248,42 @@ class CanvasTrackStackView extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         floor,
-        CustomPaint(painter: _planesUnder(first, view, ratio)),
         _pictureOf(
           first,
           view,
-          around: (picture) => _laidFirst(first, view, picture),
+          around: (picture) => _laidFirst(first, view, ratio, picture),
           over: [for (final unit in rest) _shownOn(unit, view, ratio)],
         ),
       ],
     );
   }
 
-  /// The planes the first cut of a frame lays under its picture: the
-  /// stage's, by the painters the editing canvas lays its own with — seen
-  /// through no camera, the canvas's pasteboard and an absent paper's
-  /// checkerboard ([StagePlanesPainter]); through the camera, what the
-  /// camera sees ([PlaybackFramePainter], as a cut's run on the canvas
-  /// lays them — `CameraShot`). A track's above the stage lays none.
-  CustomPainter? _planesUnder(_Unit unit, CanvasViewport view, double ratio) {
-    final cut = unit.position.cut;
-    final isStage = unit.isStage;
-    final pose = unit.shot?.pose;
-    // 🚨Seen through no camera the stage is the EDITING CANVAS's — its
-    // pasteboard where its cut's pasteboard is, the checkerboard where the
-    // paper is absent, laid by the painter the canvas lays them with — and
-    // nothing of the picture is cut: a cut played whole shows what it shows
-    // standing still (conte-playback-hides-the-pasteboard, 유저 10-13 「둘 다
-    // 보인다(편집 캔버스처럼)」). ↩️The film cut every cut at its canvas's
-    // edge on the floor while a cut's run on the canvas showed the
-    // pasteboard. Through the camera, the planes are what the camera sees.
-    if (pose == null) {
-      return isStage
-          ? StagePlanesPainter(
-              pasteboard: (
-                color: stageColorOnScreen(pasteboardArgb),
-                none: pasteboardNone,
-              ),
-              pasteboardReach: pasteboardReach,
-              paperNone: background.none,
-              canvasSize: cut.canvasSize,
-              viewport: view,
-              devicePixelRatio: ratio,
-            )
-          : null;
-    }
-    return PlaybackFramePainter(
-      canvasSize: cut.canvasSize,
-      pasteboardReach: pasteboardReach,
-      viewport: view,
-      devicePixelRatio: ratio,
-      cameraPose: pose,
-      cameraFrameSize: cameraFrameSize,
-      paperBackground: background,
-      // The paper is the canvas's own, drawn with its rows (as the camera's
-      // shot leaves it). Here, through the camera, is only its plane where
-      // it is ABSENT (F-114): the checkerboard in its place.
-      // 🚨playback-picture-is-not-the-canvas-picture (유저 10-13 「끝에 흰
-      // 선」): painted here under the rows, the paper filled the canvas
-      // to its edge — under a level image whose last pixel the edge cuts
-      // part-way, which the stack's own paper yields to (#15) — and showed
-      // white through it.
-      paintPaper: isStage && background.none,
-      // The letterbox is the FLOOR's, laid once under every track
-      // ([_StageFloor]). ↩️Each stage contribution laid its own over
-      // the whole screen, opaque, under its fade — so in an O.L the
-      // arriving cut covered the leaving one and the dissolve went
-      // through the letterbox (measured 10-10: two white papers met at
-      // (99,102,104)), and a fade showed it where the backdrop is.
-      paintLetterbox: false,
-      // The apron rides the camera view: it is what the camera sees past
-      // the paper.
-      pasteboardColor: isStage ? stageColorOnScreen(pasteboardArgb) : null,
-      // F-114: absent planes show the checkerboard here as on the editing
-      // canvas — on screen only.
-      pasteboardNone: pasteboardNone,
-      checkersAbsentPlanes: true,
-    );
-  }
-
   /// What the first cut of a frame lays on its screen with its [picture]:
-  /// the picture as the editing canvas lays its own — cut where the
-  /// camera's shot cuts it ([laidCutTo]) —, its veils over it, and where
+  /// the picture as the editing canvas lays its own ([laidOnItsStage]) —
+  /// the stage's planes under it where it is the stage's, cut where the
+  /// camera's shot cuts it —, its veils over it, and where
   /// the cut is thinned — an O.L dissolving it into nothing — the floor
   /// over all of it at the share it gives up, as the editing canvas washes
-  /// its own (`backdropShareUnder`): its planes lie under the screen, and a
-  /// picture thinned over them would show them through it.
+  /// its own (`backdropShareUnder`): its planes lie on the screen under
+  /// it, and a picture thinned over them would show them through it.
   List<ScreenStackPart> _laidFirst(
     _Unit unit,
     CanvasViewport view,
+    double ratio,
     StackedScreen picture,
   ) {
     final weight = unit.isStage ? unit.unitOpacity : unit.pictureOpacity;
     final floor = stackPaintOfPlane(_floorOnScreen);
+    final canvasSize = unit.position.cut.canvasSize;
     return [
-      ...(laidCutTo(
-            shotOutlines(view, unit.shot, unit.position.cut.canvasSize),
-          )?.call(picture) ??
-          [picture]),
+      ...laidOnItsStage(
+        picture,
+        unit.isStage ? _planes : null,
+        canvasSize: canvasSize,
+        shot: unit.shot,
+        view: view,
+        devicePixelRatio: ratio,
+      ),
       ..._veilsOf(unit, view, thinnedBy: 1),
       if (floor != null && weight < 1)
         StackedGroup([
@@ -482,7 +418,14 @@ class CanvasTrackStackView extends StatelessWidget {
     final shot = unit.shot;
     return [
       StackedGroup([
-        if (unit.isStage) ..._planesOn(cut.canvasSize, shot, view, ratio),
+        if (unit.isStage)
+          ...stagePlaneParts(
+            _planes,
+            canvasSize: cut.canvasSize,
+            shot: shot,
+            view: view,
+            devicePixelRatio: ratio,
+          ),
         if (picture != null)
           StackedGroup(
             [picture],
@@ -519,84 +462,16 @@ class CanvasTrackStackView extends StatelessWidget {
       ),
   ];
 
-  /// The stage's planes under a cut of [canvasSize] on a screen: seen
-  /// through no camera, the editing canvas's (`StagePlanesPainter`'s) — the
-  /// pasteboard as far as it reaches, and an absent paper's checkerboard
-  /// cut where the paper's own edge is (`displayEdgeAntiAliased`); through
-  /// the [shot], what the camera sees — the apron where it sees the
-  /// pasteboard, and an absent paper's checkerboard, in its frame. Fitted,
-  /// as those painters lay them ([_planesUnder]): a guest's planes are the
-  /// host's, laid on its screen.
-  List<ScreenStackPart> _planesOn(
-    CanvasSize canvasSize,
-    CameraShotAt? shot,
-    CanvasViewport view,
-    double ratio,
-  ) {
-    final board = canvasSize.pasteboardAt(pasteboardReach).rect;
-    final apron = stackPaintOfPlane((
+  /// The stage's planes a stage's cut lies on, the screen's own or a
+  /// guest of it alike ([stagePlaneParts]).
+  StagePlanesUnder get _planes => (
+    pasteboard: (
       color: stageColorOnScreen(pasteboardArgb),
       none: pasteboardNone,
-    ));
-    if (shot == null) {
-      return [
-        if (apron != null)
-          StackedQuad(
-            stackCornersOf(board),
-            apron,
-            viewport: view,
-            landing: PictureLanding.fitted,
-          ),
-        if (background.none)
-          StackedQuad(
-            stackCornersOf(canvasSize.canvasRect),
-            absentPlaneChecker,
-            viewport: view,
-            landing: PictureLanding.fitted,
-            onTheGrid: !displayEdgeAntiAliased(view, ratio),
-          ),
-      ];
-    }
-    final frame = cameraFrameSize.canvasRect;
-    return [
-      StackedGroup(
-        [
-          if (apron != null)
-            StackedGroup(
-              [
-                StackedQuad(
-                  stackCornersOf(frame),
-                  apron,
-                  viewport: view,
-                  landing: PictureLanding.fitted,
-                ),
-              ],
-              within: [
-                StackedOutline(
-                  stackCornersOf(board),
-                  viewport: shot.frameView,
-                  landing: PictureLanding.fitted,
-                ),
-              ],
-            ),
-          if (background.none)
-            StackedQuad(
-              stackCornersOf(canvasSize.canvasRect),
-              absentPlaneChecker,
-              viewport: shot.frameView,
-              landing: PictureLanding.fitted,
-            ),
-        ],
-        within: [
-          StackedOutline(
-            stackCornersOf(frame),
-            viewport: view,
-            landing: PictureLanding.fitted,
-          ),
-        ],
-      ),
-    ];
-  }
+    ),
+    reach: pasteboardReach,
+    paperNone: background.none,
+  );
 }
 
 /// What a track stack's picture of a cut is kept by — the film's, an O.L's
@@ -731,61 +606,4 @@ class _WholeFilmFramesState extends State<_WholeFilmFrames> {
 
   @override
   Widget build(BuildContext context) => widget.builder(context, _shown);
-}
-
-/// The stage's floor (R3b): the backdrop every track's unit lies on — what
-/// an uncovered frame shows and a fade or a dissolve reveals — over the
-/// box, or seen through the camera in the camera's frame with the
-/// letterbox past it. An ABSENT backdrop (F-114) is the checkerboard there,
-/// as the apron's is: one plane, laid the one way ([paintStagePlane]).
-///
-/// ONE floor under every track: the letterbox is laid once, so no unit can
-/// cover the one under it with it (see the frames' `paintLetterbox`).
-/// ↩️Seen through no camera the floor was a widget of its own — a colour,
-/// or a checkerboard painter — spelling the plane's switch once more.
-class _StageFloor extends CustomPainter with RepaintOnProps {
-  const _StageFloor({
-    required this.backdrop,
-    required this.camera,
-    required this.devicePixelRatio,
-  });
-
-  final StagePlane backdrop;
-
-  /// Where the floor is seen through the camera: the camera's frame, laid
-  /// through the panel's pan/zoom (identity when null). Null lays the
-  /// floor over the whole box, which no view moves.
-  final ({CanvasSize frameSize, CanvasViewport? viewport})? camera;
-
-  /// The pan-phase snap's device grid — the frame lands where the frames
-  /// over it clip to.
-  final double devicePixelRatio;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final box = Offset.zero & size;
-    final screen = canvas.getTransform();
-    canvas.save();
-    canvas.clipRect(box);
-    var region = box;
-    if (camera case (:final frameSize, :final viewport)?) {
-      canvas.drawRect(
-        box,
-        Paint()..color = PlaybackFramePainter.letterboxColor,
-      );
-      if (viewport != null) {
-        applyViewportTransform(
-          canvas,
-          viewport,
-          devicePixelRatio: devicePixelRatio,
-        );
-      }
-      region = frameSize.canvasRect;
-    }
-    paintStagePlane(canvas, region, backdrop, screen: screen);
-    canvas.restore();
-  }
-
-  @override
-  Object get props => (backdrop, camera, devicePixelRatio);
 }

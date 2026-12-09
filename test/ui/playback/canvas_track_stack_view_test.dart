@@ -32,19 +32,19 @@ import 'package:anicel/src/ui/playback/canvas_track_stack_view.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
-import 'package:anicel/src/ui/playback/playback_frame_painter.dart';
+
 import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
 import 'package:anicel/src/models/storyboard_timeline_layout.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 
 /// One covered cut's share of the frame as the stack lays it on its one
-/// screen: the unit's fade, the painter under its picture where the
-/// picture is the screen's own (the stage's planes; a guest's are parts of
-/// the screen), the thinning on its picture, the picture — the frame's one
-/// picture, parked or under a run — and what is laid with it.
+/// screen: the unit's fade, the stage's planes it lays under its picture —
+/// on the screen, its own or a guest's alike (`stagePlaneParts`) —, the
+/// thinning on its picture, the picture — the frame's one picture, parked
+/// or under a run — and what is laid with it.
 typedef _Unit = ({
   double fade,
-  CustomPainter? under,
+  List<ScreenStackPart> planes,
   double thinning,
   FramePictureView picture,
   List<ScreenStackPart> parts,
@@ -205,7 +205,12 @@ void main() {
     if (frames.evaluate().isEmpty) {
       return const [];
     }
-    final [_, under, host] = tester.widget<Stack>(frames).children;
+    final [floor, host] = tester.widget<Stack>(frames).children;
+    expect(
+      (floor as CustomPaint).painter,
+      isA<StageFloorPainter>(),
+      reason: 'the floor alone under the screen',
+    );
     final screen = host as FramePictureView;
     final EngineFrameTools(:composite, :letters) = appEngineFrameToolsOpen!;
     final standIn = StackedScreen(
@@ -216,8 +221,14 @@ void main() {
     addTearDown(standIn.screen.free);
     double share(int strength) => strength / 65535;
     final laid = screen.around?.call(standIn) ?? [standIn];
+    // The picture, alone or cut where the camera's shot cuts it.
+    final at = laid.indexWhere(
+      (part) =>
+          identical(part, standIn) ||
+          (part is StackedGroup && part.parts.contains(standIn)),
+    );
     final washes = [
-      for (final part in laid)
+      for (final part in laid.skip(at + 1))
         if (part case StackedGroup(
           parts: [StackedQuad()],
           :final opacity,
@@ -227,7 +238,7 @@ void main() {
     return [
       (
         fade: 1 - (washes.singleOrNull ?? 0),
-        under: (under as CustomPaint).painter,
+        planes: laid.take(at).toList(),
         thinning: 1,
         picture: screen,
         parts: laid,
@@ -241,7 +252,7 @@ void main() {
             );
             return (
               fade: share(unit.opacity),
-              under: null,
+              planes: unit.parts.takeWhile((part) => part != picture).toList(),
               thinning: share(picture.opacity),
               picture: view,
               parts: unit.parts,
@@ -250,10 +261,30 @@ void main() {
     ];
   }
 
-  /// What [unit], the screen's own, lays under its picture seen through
-  /// the camera.
-  PlaybackFramePainter camera(_Unit unit) =>
-      unit.under! as PlaybackFramePainter;
+  /// Where [unit]'s planes are cut, seen through the camera: the camera's
+  /// frame — null seen through none, a canvas's planes uncut.
+  StackCorners? frameOf(_Unit unit) => switch (unit.planes) {
+    [StackedGroup(within: [final frame])] => frame.corners,
+    _ => null,
+  };
+
+  /// What [unit]'s planes lay, bottom first: a colour's ARGB, or the
+  /// checker an absent plane is.
+  List<Object> paintsOf(_Unit unit) {
+    List<Object> of(List<ScreenStackPart> parts) => [
+      for (final part in parts)
+        ...switch (part) {
+          StackedQuad(paint: StackColour(:final argb)) => [argb],
+          StackedQuad(:final paint) => [paint],
+          StackedGroup(:final parts) => of(parts),
+          StackedScreen() => const <Object>[],
+        },
+    ];
+    return of(unit.planes);
+  }
+
+  final cameraFrame = stackCornersOf(cameraFrameSize.canvasRect);
+  const pasteboard = 0xff123456;
 
   const backdrop = 0xFF2040C0;
   final screen = GlobalKey();
@@ -335,8 +366,7 @@ void main() {
 
     final units = unitsOf(tester);
     expect(units, hasLength(2));
-    expect(camera(units[0]).cameraPose, isNotNull, reason: 'camera framing');
-    expect(camera(units[0]).cameraFrameSize, cameraFrameSize);
+    expect(frameOf(units[0]), cameraFrame, reason: 'camera framing');
     expect(units[0].picture.picture.paintPaper, isTrue);
     expect(
       units[1].picture.panelsView,
@@ -344,10 +374,12 @@ void main() {
       reason: 'the track above seen through the camera too',
     );
     expect(units[1].picture.picture.paintPaper, isFalse, reason: 'stacks over the bottom');
+    expect(units[1].planes, isEmpty, reason: 'the stage\'s are the bottom\'s');
     expect(
-      camera(units[0]).paintLetterbox,
-      isFalse,
-      reason: 'the letterbox is the floor\'s, under every track',
+      paintsOf(units[0]),
+      [pasteboard],
+      reason: 'the apron alone — the letterbox is the floor\'s, under every '
+          'track',
     );
   });
 
@@ -381,14 +413,10 @@ void main() {
     expect(units, hasLength(1));
     expect(units.single.picture.picture.paintPaper, isTrue);
     expect(
-      camera(units.single).paintPaper,
-      isFalse,
-      reason: 'the paper is the canvas\'s own, drawn with its rows',
-    );
-    expect(
-      camera(units.single).paintLetterbox,
-      isFalse,
-      reason: 'the floor\'s',
+      paintsOf(units.single),
+      [pasteboard],
+      reason: 'the apron alone: the paper is the canvas\'s own, drawn with '
+          'its rows, and the letterbox the floor\'s',
     );
   });
 
@@ -398,12 +426,12 @@ void main() {
     final layout = buildStoryboardTimelineLayout(project());
     var at = await seenAt(tester, 20, layout: layout);
     expect(at(40, 20), backdrop, reason: 'in the frame, no track covers it');
-    expect(at(90, 50), PlaybackFramePainter.letterboxColor.toARGB32());
+    expect(at(90, 50), stageLetterbox.toARGB32());
 
     at = await seenAt(tester, 20, layout: layout, backdropNone: true);
     expect(
       at(40, 20),
-      isNot(anyOf(backdrop, PlaybackFramePainter.letterboxColor.toARGB32())),
+      isNot(anyOf(backdrop, stageLetterbox.toARGB32())),
       reason: 'the checkerboard',
     );
   });
@@ -684,9 +712,9 @@ void main() {
             'before its place on the track (cutMediaRange)',
       );
       expect(
-        camera(units[0]).paintLetterbox,
-        isFalse,
-        reason: 'the leaving cut lays no letterbox the arriving one would '
+        [paintsOf(units[0]), paintsOf(units[1])],
+        everyElement(isNot(contains(stageLetterbox.toARGB32()))),
+        reason: 'neither cut lays a letterbox the arriving one would '
             'dissolve through — the floor holds it, under both',
       );
     });
@@ -799,7 +827,7 @@ void main() {
         spansOf: spans,
       );
       expect(at(40, 20), 0xFFFFFFFF, reason: 'paper into paper is paper');
-      expect(at(90, 50), PlaybackFramePainter.letterboxColor.toARGB32());
+      expect(at(90, 50), stageLetterbox.toARGB32());
     });
 
     testWidgets('outside the span nothing changes — one contribution, its own '
@@ -833,11 +861,12 @@ void main() {
       cameraViewEnabled: false,
     );
     var units = unitsOf(tester);
+    expect(frameOf(units[0]), isNull, reason: 'no crop');
     expect(
-      units[0].under,
-      isA<StagePlanesPainter>(),
-      reason: 'the editing canvas\'s planes — no crop, no letterbox, no '
-          'apron',
+      paintsOf(units[0]),
+      [pasteboard],
+      reason: 'the editing canvas\'s planes — no letterbox: the pasteboard '
+          'in the canvas\'s space, not the camera\'s apron',
     );
     expect(
       units[0].picture.picture.paintPaper,
@@ -854,13 +883,12 @@ void main() {
     // rather than being reserved for playback.
     await pumpView(tester, frame: f.frame, layout: f.layout);
     units = unitsOf(tester);
-    expect(camera(units[0]).cameraFrameSize, cameraFrameSize);
-    expect(camera(units[0]).cameraPose, isNotNull);
-    expect(camera(units[0]).pasteboardColor, isNotNull);
+    expect(frameOf(units[0]), cameraFrame);
+    expect(paintsOf(units[0]), [pasteboard], reason: 'the apron');
   });
 
   testWidgets('🚨F-114: an ABSENT backdrop is the checkerboard floor, and an '
-      'absent pasteboard rides the painter as a checkerboard on screen', (
+      'absent pasteboard is a checkerboard on the screen', (
     tester,
   ) async {
     // 유저 2026-09-15: 「없음버튼 누르면 없는상태. 즉 해당 용지부분이
@@ -914,12 +942,10 @@ void main() {
       backdropNone: true,
       pasteboardNone: true,
     );
-    final bottom = camera(unitsOf(tester).first);
-    expect(bottom.pasteboardNone, isTrue);
     expect(
-      bottom.checkersAbsentPlanes,
-      isTrue,
-      reason: 'on screen the absent apron checkers — the export never sets it',
+      paintsOf(unitsOf(tester).first),
+      [absentPlaneChecker],
+      reason: 'on screen the absent apron checkers — an export prints none',
     );
   });
 }

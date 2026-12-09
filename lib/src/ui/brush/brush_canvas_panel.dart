@@ -110,7 +110,6 @@ import '../../models/project.dart'
     show defaultProjectBackdropArgb, defaultProjectPasteboardArgb;
 import '../../models/project_background.dart';
 import '../canvas/stage_planes_painter.dart';
-import '../effective_device_pixel_ratio.dart';
 import '../playback/frame_wait_mark.dart';
 import '../sliced_value_listenable_builder.dart';
 import '../theme/app_theme.dart';
@@ -5182,65 +5181,40 @@ class _CanvasViewportPanbarState extends State<_CanvasViewportPanbar> {
   }
 }
 
-/// The stage's outer planes behind the artwork (R3b): the backdrop with
-/// the pasteboard over it, both RGBA (F-114), and the checkerboard
-/// wherever one of them is ABSENT — laid as every cut seen through no
-/// camera lays them ([StagePlanesPainter], where the laws of where each
-/// plane lies live). The backdrop goes down as the screen shows it, over
-/// the panel's ground ([backdropOnScreen]), as the film's floor does.
+/// The stage's floor behind the artwork (R3b): the backdrop, RGBA, or the
+/// checkerboard where it is ABSENT (F-114) — the floor the film lays under
+/// its tracks ([StageFloorPainter]). It goes down as the screen shows it,
+/// over the panel's ground ([backdropOnScreen]), as the film's does. The
+/// planes over it — the pasteboard where it is, an absent paper's
+/// checkerboard — are the picture's screen's to lay, with the picture
+/// (`stagePlaneParts`); a canvas-base panel lays the floor alone.
 ///
 /// 🪦It used to subscribe to an ALPHA-PREVIEW toggle in the settings menu,
 /// which replaced BOTH planes with the checkerboard. 유저 2026-09-16: 「설정의
 /// 알파 미리보기 필요없어졌으니 잔재 싹 삭제」 — an absent plane already says
-/// the same thing in the place it means it ([StagePlanesPainter], F-114).
-class _StagePlanes extends StatelessWidget {
-  const _StagePlanes({
+/// the same thing in the place it means it (F-114).
+class _StageFloor extends StatelessWidget {
+  const _StageFloor({
     required this.backdropArgb,
-    required this.pasteboardArgb,
     required this.backdropNone,
-    required this.pasteboardNone,
-    required this.pasteboardReach,
-    required this.hasPasteboard,
-    required this.paperNone,
-    required this.canvasSize,
-    required this.viewport,
     required this.child,
   });
 
   final int backdropArgb;
-  final int pasteboardArgb;
 
-  /// Which planes are ABSENT (F-114) — each shows the checkerboard where it
-  /// would be.
+  /// Whether the backdrop is ABSENT (F-114) — the checkerboard in its
+  /// place.
   final bool backdropNone;
-  final bool pasteboardNone;
-
-  /// How far the pasteboard plane reaches past the paper (I-109).
-  final PasteboardReach pasteboardReach;
-
-  /// False on a [BrushCanvasPanel.canvasBase] panel.
-  final bool hasPasteboard;
-  final bool paperNone;
-  final CanvasSize canvasSize;
-  final CanvasViewport viewport;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      painter: StagePlanesPainter(
+      painter: StageFloorPainter(
         backdrop: backdropOnScreen((
           color: stageColorOnScreen(backdropArgb),
           none: backdropNone,
         ), stageGround),
-        pasteboard: hasPasteboard
-            ? (color: stageColorOnScreen(pasteboardArgb), none: pasteboardNone)
-            : null,
-        pasteboardReach: pasteboardReach,
-        paperNone: paperNone,
-        canvasSize: canvasSize,
-        viewport: viewport,
-        devicePixelRatio: EffectiveDevicePixelRatio.of(context),
       ),
       child: child,
     );
