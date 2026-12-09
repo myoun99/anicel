@@ -86,43 +86,50 @@ Layer _sampleCels(
   String block,
   String name,
   LayerMark mark,
-) {
-  final frame = Frame(
-    id: FrameId('sample-$block-$name'),
-    duration: 1,
-    name: '1',
-  );
-  return Layer(
+) => _onceABody(
+  starts,
+  Layer(
     id: LayerId('sample-$block-$name'),
     name: name,
     mark: mark,
-    frames: [frame],
-    timeline: {
-      for (final start in starts)
-        start: TimelineExposure.drawing(frame.id, length: _celRun),
-    },
-  );
-}
+    frames: [Frame(id: FrameId('sample-$block-$name'), duration: 1, name: '1')],
+  ),
+  run: _celRun,
+);
 
 /// The SE row: the speaker's line from frame 12 to 18 of each body.
-Layer _sampleSe(List<int> starts, SheetSampleWords words) {
-  final line = Frame(
-    id: const FrameId('sample-se-line'),
-    duration: _seRun,
-    name: words.dialogue,
-    seName: words.name,
-  );
-  return Layer(
+Layer _sampleSe(List<int> starts, SheetSampleWords words) => _onceABody(
+  starts,
+  Layer(
     id: const LayerId('sample-se'),
     name: 'SE',
     kind: LayerKind.se,
-    frames: [line],
-    timeline: {
-      for (final start in starts)
-        start + _seFrom: TimelineExposure.drawing(line.id, length: _seRun),
-    },
-  );
-}
+    frames: [
+      Frame(
+        id: const FrameId('sample-se-line'),
+        duration: _seRun,
+        name: words.dialogue,
+        seName: words.name,
+      ),
+    ],
+  ),
+  from: _seFrom,
+  run: _seRun,
+);
+
+/// [row], its one frame shown in each body [from] its first frame on, for
+/// [run] frames.
+Layer _onceABody(
+  List<int> starts,
+  Layer row, {
+  int from = 0,
+  required int run,
+}) => row.copyWith(
+  timeline: {
+    for (final start in starts)
+      start + from: TimelineExposure.drawing(row.frames.single.id, length: run),
+  },
+);
 
 /// The first camera column is the cut's camera: a key a camera run apart
 /// in each body.
