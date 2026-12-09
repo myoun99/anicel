@@ -209,12 +209,21 @@ override composite_with_window: bool = false;
 // what a step lays is put on the stack's top as it is. One row: of a
 // tile's rows the first alone is sampled. No read: no step is walked and
 // nothing loaded, each pixel put as nothing. The stored word: a row's
-// pixel is its stored tile's word under it, read with no R1.
+// pixel is its stored tile's word under it, read with no R1. Normal only:
+// every step laid in normal, whatever its mode — the pass the compiler
+// writes with one mode where it wrote thirty (its pixels right where every
+// row is normal). Float division: the blend's divisions taken through the
+// float unit (blend.wgsl's blend_divides_by_float, which mod.rs throws for
+// it) — its pixels right, the same quotients (card a-transform-drag-over-
+// folder-rows-draws-a-frame-in-a-third-of-a-second, 2026-12-09: which of
+// the blend's parts a Surface takes its time on).
 override composite_variant: u32 = 0u;
 const VARIANT_NO_BLEND: u32 = 1u;
 const VARIANT_ONE_ROW: u32 = 2u;
 const VARIANT_NO_READ: u32 = 3u;
 const VARIANT_STORED_WORD: u32 = 4u;
+const VARIANT_NORMAL_ONLY: u32 = 5u;
+const VARIANT_FLOAT_DIVISION: u32 = 6u;
 
 // What step `at` lays at canvas pixel (x, y): what its row shows — nothing
 // where it is no row sampled here (`rowed`) — and the coverage it is laid
@@ -606,10 +615,13 @@ fn composite(
       }
       default: {}
     }
+    // Normal only by the mode handed in, not by a call of its own: one
+    // call of blend_laid here (⚠️ above step_sampled).
+    let laid_in = select(mode, BLEND_NORMAL, composite_variant == VARIANT_NORMAL_ONLY);
     if (lays && composite_variant == VARIANT_NO_BLEND) {
       stack[top] = laid;
     } else if (lays) {
-      stack[top] = blend_laid(mode, opacity, cover, laid, stack[top]);
+      stack[top] = blend_laid(laid_in, opacity, cover, laid, stack[top]);
     }
   }
   if (pass_.last == 1u) {

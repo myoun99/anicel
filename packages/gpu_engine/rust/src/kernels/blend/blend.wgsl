@@ -355,11 +355,43 @@ fn blend_settled(colour: vec3<u32>, alpha: u32) -> vec4<u32> {
   return select(vec4<u32>(colour, alpha), vec4<u32>(0u), alpha == 0u);
 }
 
+// 🔬Whether blend_over_alpha takes its quotient through the float unit
+// (blend_quotient) — the composite's variant 6 alone (composite.wgsl's
+// VARIANT_FLOAT_DIVISION; card a-transform-drag-over-folder-rows-draws-a-
+// frame-in-a-third-of-a-second, 2026-12-09): the blend was two thirds of a
+// row's work on a Surface's Arc 140V and a third on an RTX 4080, and a GPU
+// with no integer divider writes each u32 division out in tens of steps.
+// The quotient is the same either way (blend_quotient has why), so a
+// picture made under it is the picture — what it changes is the time.
+override blend_divides_by_float: bool = false;
+
 // One division over the alpha out, rounded once: the colour is the weights'
 // sum over their total, and the weights sum to that total exactly — so
 // three equal colours give that colour back, whatever the alphas.
 fn blend_over_alpha(numerator: u32, alpha: u32) -> u32 {
-  return min((numerator + alpha / 2u) / alpha, W_ONE);
+  let rounded = numerator + alpha / 2u;
+  if (blend_divides_by_float) {
+    return min(blend_quotient(rounded, alpha), W_ONE);
+  }
+  return min(rounded / alpha, W_ONE);
+}
+
+// floor(n / d) for d > 0, the float's quotient put right by the remainder.
+// ⚠️The float is a guess and never the answer — this file's integer law
+// (its head) holds: whatever a backend fuses or rounds, an f32 n is within
+// n·2⁻²⁴ of n and a division within a few ulps, so below 2²² the guess is
+// at most one off, and the remainder — exact, wrapping u32 — says which
+// way. Above it the guess is far past W_ONE, where the caller's min puts
+// W_ONE whatever the last step.
+fn blend_quotient(n: u32, d: u32) -> u32 {
+  var q = u32(f32(n) / f32(d));
+  let rest = bitcast<i32>(n - q * d);
+  if (rest < 0i) {
+    q -= 1u;
+  } else if (u32(rest) >= d) {
+    q += 1u;
+  }
+  return q;
 }
 
 // The alpha out of a_s laid over a_d: as + ad(1-as) — every composite's,

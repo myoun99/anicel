@@ -637,7 +637,8 @@ pub(crate) struct Plan<'a> {
     /// 🔬The composite variant a picture of it is made under
     /// (kernels/pool's `Pictures::made_under`): 0 but for the debug window's
     /// measurement — composite.wgsl's `composite_variant`, its pixels
-    /// wrong. The pass is chosen by it and every telling names it
+    /// wrong (but the float division's, and normal only's where every row
+    /// is normal). The pass is chosen by it and every telling names it
     /// ([`Plan::made_of`]), read once a picture: a switch thrown as one is
     /// made is either's alone.
     pub(crate) variant: u32,
@@ -2227,10 +2228,17 @@ fn compile(
     let masked = ("composite_with_mask", f64::from(u8::from(compiled.masked)));
     let windowed = ("composite_with_window", f64::from(u8::from(compiled.windowed)));
     let variant = ("composite_variant", f64::from(compiled.variant));
+    // The float division is the blend's switch, which the composite's
+    // variant 6 throws (composite.wgsl's VARIANT_FLOAT_DIVISION).
+    let by_float = ("blend_divides_by_float", f64::from(u8::from(compiled.variant == FLOAT_DIVISION)));
     // Its window is written before it is read (composite.wgsl's
     // stage_row).
-    pipeline_unzeroed(engine, &sources, "composite", &[blend, pick, nearest, masked, windowed, variant])
+    pipeline_unzeroed(engine, &sources, "composite", &[blend, pick, nearest, masked, windowed, variant, by_float])
 }
+
+/// composite.wgsl's VARIANT_FLOAT_DIVISION: the variant that takes the
+/// blend's divisions through the float unit, its pixels right.
+const FLOAT_DIVISION: u32 = 6;
 
 /// Fails where a step is masked and the plan has no mask, or where the
 /// mask's plane holds less than its box.

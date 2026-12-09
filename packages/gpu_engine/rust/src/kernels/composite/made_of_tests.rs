@@ -864,6 +864,36 @@ fn a_picture_made_under_a_variant_is_its_own_and_none_is_as_ever() {
     assert!(kept_bytes(&again) == whole, "and its picture none's");
 }
 
+// 🔬Two variants change the pass and not the picture (composite.wgsl's
+// VARIANT_FLOAT_DIVISION and VARIANT_NORMAL_ONLY; card a-transform-drag-
+// over-folder-rows-draws-a-frame-in-a-third-of-a-second, 2026-12-09): the
+// float division, the same quotients; normal only, over rows that are all
+// normal, as this frame's are — each its own pass, asked for, and the
+// frame none's picture to the byte, a posed row's soft edge among it.
+#[test]
+fn the_float_division_and_normal_only_over_normal_rows_are_the_picture() {
+    let Rig { composite, .. } = rig();
+    let (pool, at) = stored(&[tile(1), tile(2), tile(3), tile(4)]);
+    let turned = ResampleMap::new([0.9, 0.3, 5.0, -0.3, 0.9, 7.0, 0.0, 0.0, 1.0], 1.0, ResampleMode::Blend, TILE, TILE);
+    let mut posed = row(0);
+    if let Step::Row { map, .. } = &mut posed {
+        *map = turned.expect("a pose that lands");
+    }
+    let frame = Frame::of([at[0], at[1]], at[2]).with(|frame| frame.steps.push(posed));
+    let pictures = Pictures::sized(SLOTS).expect("a pool");
+    let whole = frame.whole(&pool);
+    for variant in [5, 6] {
+        pictures.made_under(variant);
+        drop(frame.kept(&pool, &pictures, true));
+        composite.settle();
+        let asked = composite.passes.asked_for();
+        assert!(asked.iter().any(|pass| pass.variant == variant), "variant {variant}: its pass asked for");
+        let made = frame.kept(&pool, &pictures, true);
+        assert!(kept_bytes(&made) == whole, "variant {variant}: none's picture");
+    }
+    pictures.made_under(0);
+}
+
 /// ⛔The words themselves, never a hash of them alone (`MadeOf`, hashed
 /// once as it is told): two tellings their hash takes for one are two,
 /// and a picture's books keep the one apart from the other.

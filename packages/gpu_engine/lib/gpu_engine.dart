@@ -3810,7 +3810,8 @@ class GpuMask implements _OfAnEngine, Finalizable {
 /// The composite variant an engine's pictures are made under
 /// ([GpuEngine.makesPicturesUnder]), in the order composite.wgsl numbers
 /// them (`composite_variant`): [none] as their plans lay them, and each
-/// other a part of the pass left out for a measurement, its pixels wrong.
+/// other a part of the pass left out or done otherwise for a measurement,
+/// its pixels wrong but where it says.
 enum GpuCompositeVariant {
   /// Every pixel as its plan lays it.
   none,
@@ -3827,6 +3828,14 @@ enum GpuCompositeVariant {
   /// A row's pixel is its stored tile's word under it, read with no
   /// resampling.
   storedWord,
+
+  /// Every row laid in normal, whatever its blend mode — its pixels right
+  /// where every row is normal.
+  normalOnly,
+
+  /// The blend's divisions taken through the float unit — the same
+  /// quotients, its pixels right.
+  floatDivision,
 }
 
 /// The executor: plans of the pool's tiles composited on the GPU.
