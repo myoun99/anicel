@@ -744,15 +744,6 @@ void main() {
         expect(pages.headsBefore(150), [0, 100]);
         expect(pages.headsBefore(0), [0]);
       });
-
-      test('a page is the last head at or before its frame', () {
-        const heads = [0, 100, 130];
-        expect(
-          [for (final at in [0, 99, 100, 129, 130, 9999])
-            timelinePageAt(heads, at)],
-          [0, 0, 1, 1, 2, 2],
-        );
-      });
     });
 
     test('off the page view a strip writes every page it would have', () {

@@ -15,6 +15,7 @@ import 'package:anicel/src/core/mapped_or_same.dart';
 import 'package:anicel/src/core/rgba_premultiply.dart';
 import 'package:anicel/src/core/set_toggle.dart';
 import 'package:anicel/src/core/signed_memo.dart';
+import 'package:anicel/src/core/the_last_at_or_before.dart';
 import 'package:anicel/src/core/unit_direction.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/rgba_image_bytes.dart';
@@ -352,6 +353,34 @@ void main() {
 
     test('a channel over its alpha, which no premultiply makes, takes 255', () {
       expect(straightRgbaFor(pixel(200, 101, 100, 100)), [255, 255, 255, 100]);
+    });
+  });
+
+  group('lastAtOrBefore — where a value falls in ascending ints', () {
+    test('the last at or before it; the first where every one is past it',
+        () {
+      const heads = [0, 100, 130];
+      expect(
+        [
+          for (final at in [-5, 0, 99, 100, 129, 130, 9999])
+            lastAtOrBefore(heads, at),
+        ],
+        [0, 0, 0, 1, 1, 2, 2],
+        reason: 'a page is the last head at or before its frame',
+      );
+    });
+
+    test("a row's cell edges, which begin before its first frame: every "
+        'frame finds the edge its stretch starts on', () {
+      const edges = [-1, 0, 1, 23, 24, 25];
+      expect(
+        [
+          for (final frame in [0, 1, 2, 22, 23, 24, 25, 400])
+            edges[lastAtOrBefore(edges, frame)],
+        ],
+        [0, 1, 1, 1, 23, 24, 25, 25],
+      );
+      expect(lastAtOrBefore(const [7], 3), 0, reason: 'one alone');
     });
   });
 

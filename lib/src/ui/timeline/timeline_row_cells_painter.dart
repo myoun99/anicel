@@ -1,10 +1,10 @@
 import 'dart:math' as math;
 
-import 'package:collection/collection.dart' show lowerBound;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'frame_window_semantics.dart';
 
+import '../../core/the_last_at_or_before.dart';
 import '../../models/frame.dart'
     show InbetweenMark, defaultUnnamedDrawingMark, drawingHeadOf;
 import '../../models/folder_band_rows.dart';
@@ -572,7 +572,7 @@ class TimelineRowCellsPainter extends CustomPainter
   Iterable<({int start, int end})> _stretchesIn(int from, int to) sync* {
     var start = from;
     for (
-      var edge = lowerBound(_cellEdges, from + 1);
+      var edge = lastAtOrBefore(_cellEdges, from) + 1;
       start < to;
       edge += 1
     ) {
@@ -584,9 +584,11 @@ class TimelineRowCellsPainter extends CustomPainter
     }
   }
 
-  /// The first cell of the stretch that holds [frameIndex].
+  /// The first cell of the stretch that holds [frameIndex] — every frame
+  /// has an edge at or before it: the edges begin a cell before the first
+  /// ([timelineRowCellEdges]).
   int _stretchStartOf(int frameIndex) =>
-      _cellEdges[lowerBound(_cellEdges, frameIndex + 1) - 1];
+      _cellEdges[lastAtOrBefore(_cellEdges, frameIndex)];
 
   /// The resolved per-cell model — THE probe surface for tests (glyphs,
   /// dim/ghost flags, exposure states live here, not in widget trees).

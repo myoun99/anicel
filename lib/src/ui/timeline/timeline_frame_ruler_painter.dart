@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import '../../core/bounded_memo.dart';
 import '../../core/neighbour_pairs.dart';
+import '../../core/the_last_at_or_before.dart';
 import 'axis_turn.dart' show extentAlong, offsetAlong, startAlong;
 import 'frame_ruler_view.dart';
 import 'frame_window_semantics.dart';
@@ -88,7 +89,7 @@ String timelineRulerSecondsLabel({
     return second;
   }
   final (:heads, :everyPages, :clearFrames, secondsRestartEvery: _) = pages;
-  final page = timelinePageAt(heads, frameIndex);
+  final page = lastAtOrBefore(heads, frameIndex);
   final marked = page - page % everyPages;
   final sinceMark = frameIndex - heads[marked];
   if (sinceMark == 0) {
@@ -111,22 +112,6 @@ typedef TimelinePageMarks = ({
   int clearFrames,
   int? secondsRestartEvery,
 });
-
-/// The page of [heads] (from 0) [frameIndex] lies in — the last, past
-/// them all.
-int timelinePageAt(List<int> heads, int frameIndex) {
-  var first = 0;
-  var last = heads.length - 1;
-  while (first < last) {
-    final middle = (first + last + 1) ~/ 2;
-    if (heads[middle] <= frameIndex) {
-      first = middle;
-    } else {
-      last = middle - 1;
-    }
-  }
-  return first;
-}
 
 /// The last frame before [end] of the longest of the pages beginning on
 /// [heads], as far as it runs before [end] — the later of two alike.
@@ -1079,7 +1064,7 @@ final class TimelineRulerScale {
     final marks = _pageMarks;
     final heads = marks?.heads ?? const <int>[];
     final every = marks?.everyPages ?? 1;
-    var mark = timelinePageAt(heads, start);
+    var mark = lastAtOrBefore(heads, start);
     mark -= mark % every;
     while (mark < heads.length && heads[mark] < start) {
       mark += every;
@@ -1170,7 +1155,7 @@ final class TimelineRulerScale {
   /// The frame the page [frameIndex] lies in begins on — 0 where the strip
   /// counts no pages.
   int _pageHeadOf(int frameIndex) => switch (_pageMarks?.heads) {
-    final heads? => heads[timelinePageAt(heads, frameIndex)],
+    final heads? => heads[lastAtOrBefore(heads, frameIndex)],
     null => 0,
   };
 
