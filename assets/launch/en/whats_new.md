@@ -50,6 +50,7 @@
 - **A lighter timeline zoom** — Like the conte panel, the timeline (in the X-sheet too) no longer builds its panel, its rail's rows and every layer's lanes again at each zoom step; only what reads the zoom is built again.
 - **A lighter composite where every blend mode is Normal** — Where every layer and folder of a cut is in the Normal blend mode (most cuts), it is composited by a pass built without the thirty blend modes. Not a pixel changes; a cut with any row in another mode takes the pass of every mode, as before.
 - **The CELL column writes its drawing again where it turns** — On the timesheet's "Anicel 3 sec" and "Anicel 6 sec" papers, a CELL column's first row after a page or a column turn writes again the drawing it still shows (or the × of the empty stretch it is in), and past an × a wave runs down to the next number.
+- **Drawing on a reference layer rasterizes it** — A brush or another drawing tool pressed on a reference layer now puts up the wait window and rasterizes the layer (one undo step), where it said "This layer cannot be drawn on". That stroke is not drawn; the next one is. A reference layer wears the tool's cursor, and a hidden one still says it is hidden. The rasterize now flashes the wait window from whichever button presses it.
 
 ## Fixed
 
