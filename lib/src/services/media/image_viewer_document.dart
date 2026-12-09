@@ -114,9 +114,15 @@ final class ImageViewerDocument implements ViewerDocument {
   static const sizeFront = 64 * 1024;
 
   /// How big the picture in [source] is, and nothing more: read off the
-  /// first [sizeFront] bytes of its file — and off the whole, as [factsOf]
-  /// reads it, only where the codec finds no header there (a JPEG whose
-  /// metadata runs past them).
+  /// first [sizeFront] bytes of its file — by the codec, or by the app's
+  /// own reader where the codec has none ([_packageSizeIn]) — and off the
+  /// whole, as [factsOf] reads it, only where neither finds a header there
+  /// (a JPEG whose metadata runs past them).
+  ///
+  /// 🗣️F-679 (유저 2026-12-09, a run of 84 TGAs: 「처음 임포트하는중의
+  /// 0%가 김」): a TGA, which no codec reads, was read whole for its size —
+  /// every picture of its run, before its row stood and before the import
+  /// went on; from the cloud, the run came down for it.
   ///
   /// 🗣️F-637 (2026-12-02): a numbered run's row stands once the sizes of
   /// its pictures are read, so a picture beside the row is asked its size
@@ -137,7 +143,20 @@ final class ImageViewerDocument implements ViewerDocument {
     } on Object {
       fromFront = null;
     }
-    return fromFront ?? (await factsOf(source)).size;
+    return fromFront ??
+        _packageSizeIn(front) ??
+        (await factsOf(source)).size;
+  }
+
+  /// The size the app's own reader finds in the header at the [front] of
+  /// a file ([packagePictureFacts]) — null where it finds none there.
+  static CanvasSize? _packageSizeIn(Uint8List front) {
+    try {
+      final facts = packagePictureFacts(front);
+      return CanvasSize(width: facts.width, height: facts.height);
+    } on Object {
+      return null;
+    }
   }
 
   static CanvasSize _psdSize(Uint8List header) {

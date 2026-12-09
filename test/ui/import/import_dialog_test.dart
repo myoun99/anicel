@@ -152,8 +152,10 @@ void main() {
           'inside that read (F-608-Q2) — and a row carries its file at '
           'first (seedImportSettings), so its bytes are held after',
     );
-    // The read the first of a placed file's three stretches still to come.
-    expectOneBar(counted, [0, 1 / 3, 1]);
+    // 🗣️F-679: the row's facts were still being read when it was pressed,
+    // and the wait is a piece of the bar as the row is — then the read the
+    // first of the placed file's three stretches still to come.
+    expectOneBar(counted, [0, 1 / 2, 1 / 2 + 1 / 6, 1]);
   });
 
   testWidgets('single files import with destination/fit defaults filled — '

@@ -117,14 +117,16 @@ void main() {
           ),
         );
 
-    testWidgets('🚨reads it off the FRONT of the file — a PNG, a JPEG and a '
-        'GIF inside the project too large to read whole answer as their '
+    testWidgets('🚨reads it off the FRONT of the file — a PNG, a JPEG, a GIF '
+        'and a TGA (🗣️F-679 — no codec reads one; the app reads its header) '
+        'inside the project too large to read whole answer as their '
         'whole reads do', (tester) async {
       final files = (await tester.runAsync(
         () async => [
           await writeSolidPng(dir, 'a.png', width: 37, height: 23),
           write('b.jpg', img.encodeJpg(img.Image(width: 41, height: 29))),
           await writeThreeFrameGif(dir, 'c.gif'),
+          write('d.tga', img.encodeTga(img.Image(width: 43, height: 31))),
         ],
       ))!;
       for (final path in files) {

@@ -382,6 +382,43 @@ void main() {
     }
   });
 
+  testWidgets('🗣️F-679: the bar rises as each picture of the run is read — '
+      'waited for, then read for the fold — before a cel is rasterized '
+      '(「처음 임포트하는중의 0%가 김」)', (tester) async {
+    final files = await writeFolder(tester);
+    final s = await open(tester, [files['A1']!]);
+
+    await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
+    final lines = watchTheLine(tester);
+    final whileReading = <double>[];
+    watchTheBar(
+      tester,
+      onShare: (share) {
+        if (lines.isNotEmpty && lines.last == AppText.strings.imStepReading) {
+          whileReading.add(share);
+        }
+      },
+    );
+    await pumpPastTheWaitWindow(tester);
+
+    expect(
+      s.requireActiveCut.layers.where((layer) => layer.name == 'A'),
+      hasLength(2),
+      reason: 'CONTROL: the run came in beside the project\'s own A',
+    );
+    expect(
+      whileReading.toSet(),
+      hasLength(greaterThanOrEqualTo(6)),
+      reason: 'three pictures waited for and three read for the fold, each '
+          'counted as it is: $whileReading',
+    );
+    expect(
+      lines.indexOf(AppText.strings.imStepReading),
+      lessThan(lines.indexOf(AppText.strings.imStepRasterizing)),
+      reason: '$lines',
+    );
+  });
+
   // 🗣️F-282 (유저 2026-10-09, 시안 ③ · ④): 「연번은 들어갈 범위만(A2–A3) —
   // 미리보기의 IN/OUT, 동영상과 같은 법」 · 한 장만 = IN 과 OUT 이 같은 장.
   // ↩️「함께 / 이 파일만」 in the cell.
