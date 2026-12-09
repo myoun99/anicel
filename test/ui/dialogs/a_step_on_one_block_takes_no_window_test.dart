@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/screens_turn.dart';
 import 'package:anicel/src/services/wait_window.dart'
     show StepUnderWay, WaitWindow;
 import 'package:anicel/src/ui/dialogs/app_progress_dialog.dart';
@@ -178,6 +179,35 @@ void main() {
     expect(StepUnderWay.instance.isUnderWay, isTrue);
     StepUnderWay.instance.settle();
     expect(order, ['a', 'b']);
+  });
+
+  testWidgets('one taken where it stands lets go of its work ahead: it takes '
+      'no next stretch, and leaves no turn of the screen waiting', (
+    tester,
+  ) async {
+    final context = await pump(tester);
+    var stretches = 0;
+    unawaited(
+      takeBehindTheWaitWindow(
+        context,
+        (
+          ahead: (_) async {
+            stretches += 1;
+            await theScreensTurn();
+            stretches += 1;
+          },
+          step: () => steps += 1,
+        ),
+        window: AppWaitWindow.working('work'),
+        blocks: const ['A1'],
+      ),
+    );
+    expect(stretches, 1, reason: 'a stretch worked, its turn waited on');
+    StepUnderWay.instance.settle();
+    expect(steps, 1);
+    // A turn of the screen is a timer of no length: its time comes here.
+    await tester.pump(Duration.zero);
+    expect(stretches, 1, reason: 'let go of at the turn it waited on');
   });
 
   testWidgets('one whose work ahead fails takes no step, and says so', (

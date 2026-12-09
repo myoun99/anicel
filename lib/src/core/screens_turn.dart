@@ -11,7 +11,52 @@ import 'dart:async';
 /// ONE turn for every walk that takes the UI isolate a piece at a time —
 /// a save's cels in RAM, an export's frames, a pixel verb's cels, the
 /// floats of a box's round (`BoxResamples`).
-Future<void> theScreensTurn() => aScreensTurnToWithdraw().turn;
+///
+/// Inside a [WalkToLetGo], the walk's to withdraw.
+Future<void> theScreensTurn() {
+  final walk = WalkToLetGo._current;
+  if (walk == null) {
+    return aScreensTurnToWithdraw().turn;
+  }
+  return walk._turn();
+}
+
+/// A walk that is let go of as it goes: every screen's turn it takes
+/// ([theScreensTurn]) is withdrawn once it is ([letGo]), and so is every
+/// one it takes after — it takes no next stretch, and leaves nothing
+/// waiting. A step on one block taken where it stands lets go of what it
+/// was working out ahead (`StepUnderWay`): the step worked out itself what
+/// it lacked.
+final class WalkToLetGo {
+  static final Object _key = Object();
+
+  static WalkToLetGo? get _current => Zone.current[_key] as WalkToLetGo?;
+
+  final Set<void Function()> _withdraws = {};
+  bool _letGo = false;
+
+  /// Runs [walk] as this one: the turns it takes, however deep, are this
+  /// one's to withdraw.
+  R run<R>(R Function() walk) => runZoned(walk, zoneValues: {_key: this});
+
+  /// Lets go of the walk: the turn it waits on, and every one after.
+  void letGo() {
+    _letGo = true;
+    for (final withdraw in _withdraws) {
+      withdraw();
+    }
+    _withdraws.clear();
+  }
+
+  Future<void> _turn() {
+    if (_letGo) {
+      return Completer<void>().future;
+    }
+    final (:turn, :withdraw) = aScreensTurnToWithdraw();
+    _withdraws.add(withdraw);
+    return turn.whenComplete(() => _withdraws.remove(withdraw));
+  }
+}
 
 /// [theScreensTurn] that [withdraw] takes back — for a walk no one awaits,
 /// which leaves nothing behind when it is let go of: the walk waiting on a

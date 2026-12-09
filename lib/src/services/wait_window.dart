@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyEvent, KeyUpEvent;
 
+import '../core/screens_turn.dart' show WalkToLetGo;
 import '../models/frame_id.dart';
 import '../models/layer.dart';
 import '../models/layer_id.dart';
@@ -115,7 +116,8 @@ final class StepWindows {
 ///
 /// ONE AT A TIME, the app's one ([instance]): a step taken while one is
 /// under way settles that one first, so steps land in the order they were
-/// pressed.
+/// pressed. A step taken where it stands lets go of its work ahead
+/// ([WalkToLetGo]): what it would work out next, it takes no turn for.
 final class StepUnderWay {
   StepUnderWay._();
 
@@ -142,7 +144,7 @@ final class StepUnderWay {
     _under.value = true;
     HardwareKeyboard.instance.addHandler(_heardKey);
     unawaited(
-      ahead((_) {}).then(
+      pending.walk.run(() => ahead((_) {})).then(
         (_) => _taken(pending),
         onError: (Object error, StackTrace stack) {
           if (_letGo(pending)) {
@@ -179,6 +181,7 @@ final class StepUnderWay {
       return false;
     }
     _pending = null;
+    pending.walk.letGo();
     HardwareKeyboard.instance.removeHandler(_heardKey);
     _under.value = false;
     return true;
@@ -198,4 +201,5 @@ final class _Pending {
 
   final void Function() step;
   final Completer<void> done = Completer<void>();
+  final WalkToLetGo walk = WalkToLetGo();
 }
