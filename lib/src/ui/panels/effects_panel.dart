@@ -70,13 +70,6 @@ class _EffectsPanelState extends State<EffectsPanel> {
     expandedGroupKeys: widget.rail.expandedLaneGroupKeys,
   );
 
-  /// The held row as the timeline shows it (a folder's union band), or
-  /// none.
-  Layer? get _held => switch (widget.session.activeLayer) {
-    final layer? => widget.session.folderBands.folderBandLayerFor(layer),
-    null => null,
-  };
-
   /// [layer]'s lane rows, as the timeline's rail lays them under it — the
   /// same display rows, with the open header graphs seated in them.
   List<TimelineDisplayRow> _rowsOf(Layer layer) => seatLaneGraphs(
@@ -95,7 +88,9 @@ class _EffectsPanelState extends State<EffectsPanel> {
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
-    final held = _held;
+    // ⚠️The row itself, not its folder band: the band differs only in its
+    // blocks, and this panel lays no cells.
+    final held = session.activeLayer;
     final rows = held == null ? const <TimelineDisplayRow>[] : _rowsOf(held);
     final metrics = timelineRailMetricsIn(context);
     final hooks = widget.rail.cutLaneLabels(
