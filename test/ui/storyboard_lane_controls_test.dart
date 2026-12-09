@@ -27,6 +27,9 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/track_transform_lane_carrier.dart';
+import 'package:anicel/src/ui/timeline/effect_lane_policy.dart'
+    show effectGroupLaneId;
 import 'package:anicel/src/services/audio/audio_peaks_extractor.dart';
 import 'package:anicel/src/ui/audio/waveform_painter.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -272,6 +275,34 @@ void main() {
       find.named('storyboard-lane-group-rasterize-lane-se-sound-group'),
       findsNothing,
     );
+  });
+
+  // I-199 ②: the V row's group headers press the S rows' own Reset, on
+  // the row's lane carrier — which the lane verbs take to its track.
+  // ↩️They pressed a reset of the track's own, which read the cut's local
+  // playhead on the track's global chain.
+  testWidgets('the V row\'s fx header Reset is the S rows\', pressed on its '
+      'lane carrier', (tester) async {
+    final pressed = <(LayerId, String)>[];
+    await _pumpPanel(
+      tester,
+      project: _projectWithAChain(),
+      onResetLaneGroup: (layer, lane) =>
+          (press: () => pressed.add((layer.id, lane.laneId))),
+    );
+    await tester.tap(
+      find.named('storyboard-track-lane-toggle-lane-track'),
+    );
+    await tester.pumpAndSettle();
+    final carrier = trackTransformLaneCarrierId(const TrackId('lane-track'));
+    final header = effectGroupLaneId(const EffectId('lane-blur'));
+
+    await tester.tap(
+      find.named('storyboard-lane-group-reset-${carrier.value}-$header'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(pressed, [(carrier, header)]);
   });
 
   testWidgets('one open row makes the legend button the CLOSING verb, and '

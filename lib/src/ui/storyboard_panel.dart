@@ -862,8 +862,6 @@ class StoryboardPanel extends StatefulWidget {
     this.railNow,
     this.trackFxStateOf,
     this.onToggleTrackFx,
-    this.onToggleTrackEffectEnabled,
-    this.onResetTrackEffectGroup,
     this.onToggleLaneGroupEnabled,
     this.onSetLaneGroupBasis,
     this.onRasterizeLaneGroup,
@@ -1693,17 +1691,6 @@ class StoryboardPanel extends StatefulWidget {
   /// [StoryboardTrackLabelRow.trackFxState].)
   final LayerFxState Function(Track track)? trackFxStateOf;
   final ValueChanged<Track>? onToggleTrackFx;
-
-  /// One V-track EFFECT's own bypass, from its lane group header (the twin
-  /// of a layer effect's switch). Null leaves the glyph inert.
-  final void Function(Track track, EffectId effectId)?
-  onToggleTrackEffectEnabled;
-
-  /// One V-track group header's RESET (R5, AE's group Reset) as the host
-  /// answers it, as [LaneGroupPress] answers a layer's — the lane id names
-  /// the group, exactly as the layer surfaces' does.
-  final ({VoidCallback? press}) Function(TrackId trackId, String headerLaneId)?
-  onResetTrackEffectGroup;
 
   /// Range selection on the S rows — the cut row's hooks one row up, in
   /// the same track-axis selection. Null keeps the S rows unselectable.

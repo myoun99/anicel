@@ -90,9 +90,7 @@ class _StoryboardRailSweep {
           : _toggleFx,
       layerFxStateOf: _fxStateOf,
       wearsBaseComposite: _wearsBaseComposite,
-      onToggleLaneGroupEnabled:
-          widget.onToggleLaneGroupEnabled == null &&
-              widget.onToggleTrackEffectEnabled == null
+      onToggleLaneGroupEnabled: widget.onToggleLaneGroupEnabled == null
           ? null
           : _toggleGroup,
       laneGroupOnOf: groupOnOf == null
@@ -234,19 +232,12 @@ class _StoryboardRailSweep {
         null => false,
       };
 
-  /// A lane group's switch, pressed as its header's label presses it: a V
-  /// row's effect on its TRACK, a projection row's group on the layer of
-  /// the cut stood in, an S row's on its layer.
+  /// A lane group's switch, pressed as its header's label presses it: a
+  /// projection row's group on the layer of the cut stood in, an S row's
+  /// on its layer, and a V row's on its lane carrier, which the lane verbs
+  /// take to its track.
   void _toggleGroup(Layer layer, PropertyLaneRow lane) {
     final rowId = layer.id;
-    if (trackIdOfTransformLaneCarrier(rowId) case final trackId?) {
-      final toggle = _widget.onToggleTrackEffectEnabled;
-      if (parseEffectLaneId(lane.laneId) case final effect?
-          when toggle != null) {
-        _rows._actOnTrack(trackId, (track) => toggle(track, effect.effectId));
-      }
-      return;
-    }
     final toggle = _widget.onToggleLaneGroupEnabled;
     if (trackIdOfProjectionRow(rowId) == null) {
       toggle?.call(layer, lane);
@@ -264,9 +255,6 @@ class _StoryboardRailSweep {
   /// stood in.
   bool _handsGroupSwitch(TimelineDisplayRow row) {
     final rowId = row.layer.id;
-    if (_carriesATrack(rowId)) {
-      return _widget.onToggleTrackEffectEnabled != null;
-    }
     return _widget.onToggleLaneGroupEnabled != null &&
         (trackIdOfProjectionRow(rowId) == null ||
             (_rows._rowInHand(rowId)?.stood ?? false));

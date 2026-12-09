@@ -1456,24 +1456,18 @@ class _StoryboardRailRows {
                       ),
               ),
             ),
-            // On the track as it stands at the press ([_actOnTrack]): a
-            // label is kept past the pass it was built in.
-            onToggleGroupEnabled:
-                _state.widget.onToggleTrackEffectEnabled == null
-                ? null
-                : (lane) {
-                    final parsed = parseEffectLaneId(lane.laneId);
-                    if (parsed != null) {
-                      _actOnTrack(
-                        track.id,
-                        (now) => _state.widget.onToggleTrackEffectEnabled
-                            ?.call(now, parsed.effectId),
-                      );
-                    }
-                  },
-            onResetGroup: switch (_state.widget.onResetTrackEffectGroup) {
+            // An S row's switch and reset, on the lane carrier: the lane
+            // verbs take its id to the track, read at the press.
+            // ↩️Twins of the track's own until I-199 ②, whose reset read
+            // the cut's local playhead on the track's global chain.
+            onToggleGroupEnabled: switch (_state.widget
+                .onToggleLaneGroupEnabled) {
               null => null,
-              final reset => (lane) => reset(track.id, lane.laneId),
+              final toggle => (lane) => toggle(_trackLaneCarrier(track), lane),
+            },
+            onResetGroup: switch (_state.widget.onResetLaneGroup) {
+              null => null,
+              final reset => (lane) => reset(_trackLaneCarrier(track), lane),
             },
             active: true,
             onSelectFrame: _state.widget.onSeekGlobalFrame,
