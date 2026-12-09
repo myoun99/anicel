@@ -4,7 +4,6 @@ import '../../core/progress_share.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
-import '../../models/movie_cel.dart' show isMovieReference;
 import '../../models/timeline_coverage.dart' show drawingBlocks;
 import '../../services/editing/fx_bake_plan.dart' show ReferenceRidersTaking;
 import '../../services/reference_move_carried.dart' show ReferenceMoveCarried;
@@ -26,11 +25,10 @@ int rasterizeCelCount(EditorSessionManager session, List<Layer> targets) {
   var cels = 0;
   for (final layer in targets) {
     final framed =
-        isMovieReference(layer) ||
-        (cutId != null &&
-            session.cutCommandCoordinator
-                .referenceLetGoOf(cutId: cutId, layerId: layer.id)
-                .framed);
+        cutId != null &&
+        session.cutCommandCoordinator
+            .referenceLetGoOf(cutId: cutId, layerId: layer.id)
+            .framed;
     if (!framed) {
       cels += layer.frames.length;
       continue;

@@ -167,6 +167,11 @@ void main() {
     await openOn(tester, s, rowId);
     expect(shortLine, findsNothing);
     expect(tester.takeException(), isNull);
+    expect(
+      tester.getSize(popover).height + 12,
+      layerReferencePopoverHeight,
+      reason: 'the window placed for the body it lays, the 12 around it',
+    );
   });
 
   testWidgets('🚨a row dragged PAST the end of its file says by how much, as '
@@ -199,6 +204,11 @@ void main() {
       tester.takeException(),
       isNull,
       reason: '자리는 예약하고 내용만 바꾼다 — the window made room for it',
+    );
+    expect(
+      tester.getSize(popover).height + 12,
+      layerReferencePopoverShortHeight,
+      reason: 'placed for the body with its line',
     );
     expect(
       buttonLabel(tester),
@@ -247,7 +257,11 @@ void main() {
 
     await tester.tap(rasterize);
     await tester.pumpAndSettle();
-    expect(popover, findsNothing, reason: 'the bake closes the popover');
+    expect(
+      find.byKey(const ValueKey<String>('layer-reference-dismiss-field')),
+      findsNothing,
+      reason: 'the bake closes the popover',
+    );
     expect(current(s, street).mediaReference, isNull);
     expect(current(s, night).mediaReference, isNull);
 
@@ -446,6 +460,24 @@ void main() {
     expect(current(s, street).mediaReference, isNull);
     expect(current(s, street).frames.single.id, cel, reason: 'in place');
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('a still its fx MOVES counts what its bake leaves: a cel a '
+      'position of its block, as a movie\'s', (tester) async {
+    final (s, rows) = await sessionWith(tester, ['bg_street.png']);
+    final street = rows['bg_street.png']!;
+    sheared(
+      s,
+      street,
+      PropertyTrack<double>().withKey(0, 30).withKey(12, 60),
+    );
+    final positions = drawingBlocks(
+      current(s, street).timeline,
+    ).fold(0, (sum, block) => sum + block.length);
+    await openOn(tester, s, street);
+
+    expect(current(s, street).frames, hasLength(1), reason: 'the premise');
+    expect(buttonLabel(tester), 'Rasterize Reference · $positions cels');
   });
 
   testWidgets('🎯a still its fx MOVES where its transform cannot carry it '
