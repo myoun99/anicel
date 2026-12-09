@@ -971,6 +971,13 @@ enum AppStrings {
   String get sheetFormRowsGroup => _s('sheetFormRowsGroup');
   String sheetFormNumber(SheetFormNumber number) =>
       _s('sheetFormNumber.${number.name}');
+
+  /// What the sample cut over a paper being fitted writes (I-197-Q4): a
+  /// speaker and a line in the SE column, and the page's memo — read in the
+  /// NOTATION language's table, as all a sheet prints is.
+  String get sheetFormSampleName => _s('sheetFormSampleName');
+  String get sheetFormSampleDialogue => _s('sheetFormSampleDialogue');
+  String get sheetFormSampleMemo => _s('sheetFormSampleMemo');
   String get sheetThreeSeconds => _s('sheetThreeSeconds');
   String get sheetSixSeconds => _s('sheetSixSeconds');
 
@@ -3117,6 +3124,9 @@ enum AppStrings {
     'sheetFormExport': 'Export…',
     'sheetFormBroughtTemplate': 'Added the paper "{name}".',
     'sheetFormFitTitle': 'Fit the paper',
+    'sheetFormSampleName': 'Name',
+    'sheetFormSampleDialogue': 'Line',
+    'sheetFormSampleMemo': 'Memo',
     'sheetFormRefit': 'Fit again…',
     'sheetFormPaperSize': 'Paper',
     'sheetFormBodies': 'Blocks',
@@ -4740,6 +4750,9 @@ enum AppStrings {
     'sheetFormExport': '書き出し…',
     'sheetFormBroughtTemplate': '用紙「{name}」を追加しました。',
     'sheetFormFitTitle': '用紙を合わせる',
+    'sheetFormSampleName': '名前',
+    'sheetFormSampleDialogue': 'セリフ',
+    'sheetFormSampleMemo': 'メモ',
     'sheetFormRefit': '合わせ直す…',
     'sheetFormPaperSize': '用紙',
     'sheetFormBodies': 'ブロック数',
@@ -6807,6 +6820,9 @@ enum AppStrings {
     'sheetFormExport': '내보내기…',
     'sheetFormBroughtTemplate': '「{name}」 서식을 추가했습니다.',
     'sheetFormFitTitle': '서식 맞추기',
+    'sheetFormSampleName': '이름',
+    'sheetFormSampleDialogue': '대사',
+    'sheetFormSampleMemo': '메모',
     'sheetFormRefit': '다시 맞추기…',
     'sheetFormPaperSize': '용지',
     'sheetFormBodies': '블록 수',
@@ -8914,6 +8930,9 @@ enum AppStrings {
     'sheetFormExport': 'Exporter…',
     'sheetFormBroughtTemplate': 'Papier « {name} » ajouté.',
     'sheetFormFitTitle': 'Ajuster le papier',
+    'sheetFormSampleName': 'Nom',
+    'sheetFormSampleDialogue': 'Réplique',
+    'sheetFormSampleMemo': 'Note',
     'sheetFormRefit': 'Réajuster…',
     'sheetFormPaperSize': 'Papier',
     'sheetFormBodies': 'Blocs',
@@ -11059,6 +11078,9 @@ enum AppStrings {
     'sheetFormExport': '导出…',
     'sheetFormBroughtTemplate': '已添加用纸“{name}”。',
     'sheetFormFitTitle': '对齐用纸',
+    'sheetFormSampleName': '名字',
+    'sheetFormSampleDialogue': '台词',
+    'sheetFormSampleMemo': '备注',
     'sheetFormRefit': '重新对齐…',
     'sheetFormPaperSize': '用纸',
     'sheetFormBodies': '区块数',

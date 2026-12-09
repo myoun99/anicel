@@ -3,12 +3,18 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../../models/app_language.dart';
+import '../../models/camera_instruction.dart' show CameraInstructionSet;
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/media_asset.dart' show mediaAssetKindForPath;
 import '../../models/sheet_form_fitting.dart';
+import '../../models/sheet_form_sample.dart';
+import '../../models/sheet_paint_layer.dart';
 import '../../models/sheet_paper.dart';
+import '../../models/timesheet_document.dart';
 import '../../models/timesheet_sheet_kind.dart' show CompanySheet;
+import '../../models/timesheet_words.dart';
 import '../../models/user_sheet_form.dart';
 import '../../models/xdts_viewer_sheet.dart';
 import '../../services/media/media_byte_source.dart' show HoldMediaBytes;
@@ -19,8 +25,13 @@ import '../brush/brush_edit_cache_invalidation_sink.dart';
 import '../brush/sheet_canvas_panel.dart';
 import '../media/open_viewer_document.dart';
 import '../sheet_painting.dart' show paintSheetImageIn;
+import '../text/app_face.dart';
 import '../text/app_strings.dart';
 import '../theme/app_theme.dart';
+import '../timesheet/paint_timesheet_page.dart';
+import '../timesheet/timesheet_document_painter.dart'
+    show TimesheetDocumentLayout;
+import '../timesheet/timesheet_words_in.dart';
 import '../widgets/app_window.dart';
 import '../widgets/field_slider.dart';
 import '../widgets/panel_flyout.dart';
@@ -28,15 +39,21 @@ import '../widgets/pill_strip.dart';
 import 'dialog_verb.dart';
 import 'sheet_form_fit_overlay.dart';
 
+/// What 「서식 맞추기」 reads with: the bytes of the picture it is handed
+/// ([hold] — the project's road to a file as it lies, I-197-Q2) and the
+/// language its sample cut is written in ([notation] — the sheet's, as
+/// every sheet prints in it).
+typedef SheetFormFitting = ({HoldMediaBytes hold, AppLanguage notation});
+
 /// Opens 「서식 맞추기」 on [source] — a picture or a PDF picked to make a
 /// paper of, or the picture a kept paper was fitted on — called
-/// [sourceName], its bytes read through [hold]. Fitted from [form] where it
+/// [sourceName], read as [fitting] says. Fitted from [form] where it
 /// is a kept paper's (「다시 맞추기…」), from the viewer's A3 sheet where it
 /// is new; saved into [papers].
 Future<void> showSheetFormFitting(
   BuildContext context, {
   required SheetFormLibrary papers,
-  required HoldMediaBytes hold,
+  required SheetFormFitting fitting,
   required String source,
   required String sourceName,
   UserSheetForm? form,
@@ -44,7 +61,7 @@ Future<void> showSheetFormFitting(
   context: context,
   builder: (_) => SheetFormFittingWindow(
     papers: papers,
-    hold: hold,
+    fitting: fitting,
     source: source,
     sourceName: sourceName,
     form: form,
@@ -69,14 +86,14 @@ class SheetFormFittingWindow extends StatefulWidget {
   const SheetFormFittingWindow({
     super.key,
     required this.papers,
-    required this.hold,
+    required this.fitting,
     required this.source,
     required this.sourceName,
     this.form,
   });
 
   final SheetFormLibrary papers;
-  final HoldMediaBytes hold;
+  final SheetFormFitting fitting;
   final String source;
   final String sourceName;
   final UserSheetForm? form;
@@ -148,7 +165,7 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow> {
         : await openViewerDocument(
             kind,
             widget.source,
-            hold: widget.hold,
+            hold: widget.fitting.hold,
             soundPeaks: (_) async => null,
           );
     if (!mounted) {
@@ -372,6 +389,27 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow> {
   /// A bar's colour at rest — grey, as the legend's opacity bar's.
   static Color get _resting => AppColors.textDim;
 
+  /// The sample cut printed on the paper as it is fitted (🗣️I-197-Q4) —
+  /// in the notation language, headed by the paper's name.
+  TimesheetDocument _sample() {
+    final strings = AppStrings.of(widget.fitting.notation);
+    final sample = sheetFormSample(
+      _form,
+      words: (
+        name: strings.sheetFormSampleName,
+        dialogue: strings.sheetFormSampleDialogue,
+        memo: strings.sheetFormSampleMemo,
+      ),
+    );
+    return TimesheetDocument.fromCut(
+      cut: sample.cut,
+      projectName: _form.name,
+      fps: xdtsViewerFps,
+      trackSeLayers: sample.seLayers,
+      instructionDefById: CameraInstructionSet.standard.defById,
+    );
+  }
+
   /// The picture with our cells over it, the handles on them.
   Widget _sheet() {
     final picture = _picture;
@@ -411,6 +449,20 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow> {
                 picture: picture,
                 viewport: views.shown,
                 paper: whole,
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                key: const ValueKey<String>('sheet-form-fitting-sample'),
+                painter: SheetFormSamplePainter(
+                  sheet: _sample(),
+                  words: timesheetWordsIn(widget.fitting.notation),
+                  face: appFaceOf(DefaultTextStyle.of(context).style),
+                  viewport: views.shown,
+                  paper: whole,
+                ),
               ),
             ),
           ),
@@ -473,4 +525,52 @@ class SheetFormPicturePainter extends CustomPainter {
   @override
   bool shouldRepaint(SheetFormPicturePainter old) =>
       old.picture != picture || old.viewport != viewport;
+}
+
+/// The sample cut over the picture, through the view (🗣️I-197-Q4) — its
+/// values alone, as a sheet prints them on this paper
+/// ([paintTimesheetPage], the export's own painting): the picture is the
+/// paper.
+class SheetFormSamplePainter extends CustomPainter {
+  SheetFormSamplePainter({
+    required this.sheet,
+    required this.words,
+    required this.face,
+    required this.viewport,
+    required this.paper,
+  });
+
+  final TimesheetDocument sheet;
+  final TimesheetWords words;
+  final TextStyle face;
+  final CanvasViewport viewport;
+  final Rect paper;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas
+      ..save()
+      ..translate(viewport.panX, viewport.panY)
+      ..scale(viewport.zoom)
+      ..translate(paper.left, paper.top);
+    paintTimesheetPage(
+      canvas,
+      document: sheet,
+      layout: TimesheetDocumentLayout(document: sheet),
+      pageIndex: 0,
+      words: words,
+      face: face,
+      width: paper.width,
+      height: paper.height,
+      layers: const {SheetPaintLayer.content},
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(SheetFormSamplePainter old) =>
+      old.sheet != sheet ||
+      old.viewport != viewport ||
+      old.face != face ||
+      old.words != words;
 }

@@ -8,7 +8,6 @@ import '../../models/import/import_warning.dart';
 import '../../models/media_asset.dart'
     show imageFileExtensions, mediaFileNameParts, pdfFileExtensions;
 import '../../models/user_sheet_form.dart';
-import '../../services/media/media_byte_source.dart' show HoldMediaBytes;
 import '../../services/persistence/file_type_groups.dart';
 import '../../services/persistence/folder_grant.dart';
 import '../../services/persistence/provider_documents.dart';
@@ -71,11 +70,11 @@ Future<void> exportSheetForm(
 /// 「서식 불러오기…」: the files the person picks — a paper file brought into
 /// [papers] ([bringSheetFormFile]), what each said shown; a picture or a
 /// PDF fitted into a paper, one 「서식 맞추기」 after another (🗣️I-197-Q2,
-/// 유저 2026-12-09: 「그림 + PDF」), its bytes read through [hold].
+/// 유저 2026-12-09: 「그림 + PDF」), as [fitting] reads it.
 Future<void> pickSheetFormFiles(
   BuildContext context,
   SheetFormLibrary papers, {
-  required HoldMediaBytes hold,
+  required SheetFormFitting fitting,
 }) async {
   final picked = await pickFileGrantsForUser(
     context,
@@ -112,7 +111,7 @@ Future<void> pickSheetFormFiles(
     if (!context.mounted) {
       return;
     }
-    await _fitPicked(context, papers, grant, hold: hold);
+    await _fitPicked(context, papers, grant, fitting: fitting);
   }
 }
 
@@ -127,13 +126,13 @@ Future<void> _fitPicked(
   BuildContext context,
   SheetFormLibrary papers,
   FolderGrant grant, {
-  required HoldMediaBytes hold,
+  required SheetFormFitting fitting,
 }) async {
   final name = mediaFileNameParts(_nameOf(grant)).name;
   Future<void> fit(String source) => showSheetFormFitting(
     context,
     papers: papers,
-    hold: hold,
+    fitting: fitting,
     source: source,
     sourceName: name,
   );
@@ -158,11 +157,11 @@ Future<void> refitSheetForm(
   BuildContext context,
   SheetFormLibrary papers,
   UserSheetForm form, {
-  required HoldMediaBytes hold,
+  required SheetFormFitting fitting,
 }) => showSheetFormFitting(
   context,
   papers: papers,
-  hold: hold,
+  fitting: fitting,
   source: papers.paperOf(form).form.picture,
   sourceName: form.name,
   form: form,

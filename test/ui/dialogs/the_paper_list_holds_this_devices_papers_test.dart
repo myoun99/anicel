@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/timesheet_info.dart';
 import 'package:anicel/src/models/timesheet_sheet_kind.dart';
 import 'package:anicel/src/models/user_sheet_form.dart';
@@ -73,7 +74,9 @@ void main() {
                       fixedText: null,
                     ),
                     papers: library,
-                    holdFile: library == null ? null : theFileItself,
+                    fitting: library == null
+                        ? null
+                        : (hold: theFileItself, notation: AppLanguage.ko),
                   ),
                 );
                 onFormat?.call(format);

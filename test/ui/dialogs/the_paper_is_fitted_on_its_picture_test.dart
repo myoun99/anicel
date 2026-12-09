@@ -4,8 +4,10 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/sheet_form_fitting.dart';
 import 'package:anicel/src/models/sheet_paper.dart';
+import 'package:anicel/src/models/timesheet_document.dart';
 import 'package:anicel/src/models/user_sheet_form.dart';
 import 'package:anicel/src/services/sheet_form_library.dart';
 import 'package:anicel/src/services/sheet_form_library_service.dart';
@@ -52,7 +54,7 @@ void main() {
               onPressed: () => showSheetFormFitting(
                 context,
                 papers: papers,
-                hold: theFileItself,
+                fitting: (hold: theFileItself, notation: AppLanguage.ko),
                 source: scan,
                 sourceName: 'OO 스튜디오 타임시트',
                 form: form,
@@ -126,6 +128,48 @@ void main() {
     expect(_bar(tester, SheetFormNumber.top).value, greaterThan(96));
   });
 
+  testWidgets('🗣️the sample cut is printed over the picture in the sheet\'s '
+      'language, and follows the numbers (I-197-Q4: 「미리보기로 액션란 '
+      'se란 카메라란같은곳에 써줘서 알기쉽게하기」)', (tester) async {
+    await open(tester);
+    SheetFormSamplePainter painter() =>
+        tester.widget<CustomPaint>(find.byKey(_sample)).painter!
+            as SheetFormSamplePainter;
+    List<TimesheetColumn> cels() => [
+      for (final column in painter().sheet.columns)
+        if (column.kind == TimesheetColumnKind.cel) column,
+    ];
+    final se = painter().sheet.columns.firstWhere(
+      (column) => column.kind == TimesheetColumnKind.se,
+    );
+    expect(se.cells[11].label, contains('대사'), reason: 'ko, as opened');
+
+    _bar(tester, SheetFormNumber.cells).onChanged!(6);
+    await tester.pump();
+    expect(cels(), hasLength(6), reason: 'a column added is a column filled');
+
+    // It paints: the values land on the paper as ink.
+    final recorder = ui.PictureRecorder();
+    final size = tester.getSize(find.byKey(_sample));
+    painter().paint(Canvas(recorder), size);
+    final inked = await tester.runAsync(() async {
+      final image = await recorder.endRecording().toImage(
+        size.width.ceil(),
+        size.height.ceil(),
+      );
+      final bytes = (await image.toByteData())!;
+      image.dispose();
+      var count = 0;
+      for (var at = 3; at < bytes.lengthInBytes; at += 4) {
+        if (bytes.getUint8(at) != 0) {
+          count += 1;
+        }
+      }
+      return count;
+    });
+    expect(inked, greaterThan(0));
+  });
+
   testWidgets('a press beside the handles moves the view, not the numbers', (
     tester,
   ) async {
@@ -180,6 +224,8 @@ void main() {
 
 const _window = ValueKey<String>('sheet-form-fitting-window');
 const _picture = ValueKey<String>('sheet-form-fitting-picture');
+
+const _sample = ValueKey<String>('sheet-form-fitting-sample');
 
 FieldSlider _bar(WidgetTester tester, SheetFormNumber number) =>
     tester.widget<FieldSlider>(
