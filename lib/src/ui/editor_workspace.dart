@@ -38,6 +38,7 @@ import '../models/app_language.dart' show AppLanguage;
 import '../models/brush_tip_entry.dart';
 import '../models/canvas_size.dart';
 import '../models/pasteboard_bounds.dart';
+import '../models/pixel_clipboard_verb.dart' show PixelClipboardVerb;
 import '../models/drawing_guide.dart' show CutGuides, DrawingGuide, GuideId;
 import '../services/cut_piece_slot.dart';
 import '../services/last_stroke_slot.dart';
