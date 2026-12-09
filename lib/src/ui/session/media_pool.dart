@@ -15,7 +15,7 @@
 // same breath — which is exactly the coupling that made "the fingerprints
 // follow" a comment instead of a call once already.
 
-import 'dart:async' show unawaited;
+import 'dart:async' show StreamController, unawaited;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -62,6 +62,7 @@ class MediaPool {
     required MediaFingerprintLedger fingerprints,
     required SheetPhotoEdits sheetPhotos,
     required void Function(void Function() edit) followTheBand,
+    required StreamController<Set<String>> readAgain,
   }) : _project = project,
        _changes = changes,
        _file = file,
@@ -69,7 +70,8 @@ class MediaPool {
        _conforms = conforms,
        _fingerprints = fingerprints,
        _sheetPhotos = sheetPhotos,
-       _followTheBand = followTheBand;
+       _followTheBand = followTheBand,
+       _readAgain = readAgain;
 
   final ProjectAccess _project;
   final ChangeSink _changes;
@@ -105,6 +107,31 @@ class MediaPool {
   /// undo of one, says nothing to the session: an undo that moves no row
   /// stays silent (`EditorSessionManager._stepHistory`).
   Listenable get sheetPhotoWrites => _sheetPhotos.writes;
+
+  /// The paths each press reads from their files again ([readAgain]):
+  /// every reader that keeps what it read of a file by its path and the
+  /// carry the pool names there lets go of those paths' and reads them
+  /// anew.
+  ///
+  /// 🗣️I-205 (유저 2026-12-09 「갱신버튼」): a file the pool points at has no
+  /// carry, so the readers' own law — another carry is other bytes — never
+  /// tells them its file is not what they read. One the pool carries is
+  /// carried anew first ([carryAnew]); what was read of the carry before is
+  /// let go of the same way.
+  Stream<Set<String>> get readAgainPaths => _readAgain.stream;
+
+  final StreamController<Set<String>> _readAgain;
+
+  /// Tells every reader of [paths] to read them from their files again
+  /// ([readAgainPaths]) — the pool's own columns too ([mediaFactsOf]).
+  void readAgain(Set<String> paths) {
+    if (paths.isEmpty) {
+      return;
+    }
+    paths.forEach(_forgetMediaFacts);
+    _readAgain.add(paths);
+    _changes.notifyChanged();
+  }
 
   /// Adds [paths] to the pool (skipping known ones) without linking them
   /// anywhere — import-to-browse, one undo step.

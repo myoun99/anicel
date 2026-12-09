@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show StreamController, unawaited;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -658,7 +658,14 @@ class EditorSessionManager extends ChangeNotifier
     frameRate: () => projectSettings.projectFrameRate,
     holdBytes: projectFile.holdMediaBytes,
     carryFor: projectFile.mediaCarryFor,
+    readsAgain: _mediaReadAgain.stream,
   );
+
+  /// The files a press reads again (`MediaPool.readAgain`), told to every
+  /// reader of them — on its own, so the readers built before the pool
+  /// ([movieCels]) reach it without building the pool.
+  final StreamController<Set<String>> _mediaReadAgain =
+      StreamController<Set<String>>.broadcast(sync: true);
 
   late final PlaybackRig playbackRig = PlaybackRig(
     project: this,
@@ -4352,6 +4359,7 @@ class EditorSessionManager extends ChangeNotifier
     fingerprints: mediaFingerprints,
     sheetPhotos: sheetPhotoEdits,
     followTheBand: rangeSelections.followTheBandThrough,
+    readAgain: _mediaReadAgain,
   );
 
   // ── the fonts registered with the project: their own object ─────────

@@ -182,6 +182,28 @@ void main() {
       expect(reads.asked, hasLength(before));
     });
 
+    test('🗣️I-205 a file read again is read anew — its pictures and its '
+        'refusal let go of, another path\'s kept', () async {
+      makeCache();
+      addTearDown(cache.dispose);
+      await hold('a', 4);
+      final kept = await hold('b', 4);
+      cache.imageFor('a', width: 8);
+      await pumpEventQueue();
+      await reads.land(null);
+      final before = reads.asked.length;
+      landed = 0;
+
+      cache.readAgain({'a'});
+
+      expect(landed, 1, reason: 'the sheets are told');
+      expect(cache.imageFor('a', width: 4), isNull, reason: 'none stood in');
+      await pumpEventQueue();
+      expect(reads.asked, hasLength(before + 1));
+      expect(reads.asked.last, (path: 'a', width: 4));
+      expect(identical(cache.imageFor('b', width: 4), kept), isTrue);
+    });
+
     test('🚨a picture is of one carry: carried anew, the path is read again '
         'and the old picture is not stood in — an undo shows it again, and '
         'a carry that cannot be read refuses only itself (F-550-Q3)', () async {

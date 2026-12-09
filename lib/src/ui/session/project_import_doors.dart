@@ -8,7 +8,7 @@
 // [ImportLanding] rather than a copy each.
 
 import 'dart:collection';
-import 'dart:io' show Platform;
+import 'dart:io' show File, Platform;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -1446,7 +1446,8 @@ class ProjectImportDoors {
   /// Every reference row that shows one of [paths] — in any cut of any
   /// timeline — drawn from its file again ([referenceRedrawFor]), each as
   /// ONE undo step: the files were just carried anew ([MediaPool.carryAnew])
-  /// and a row shows what its file is now. Answers, by path, why a row of
+  /// or read again ([readAgainFrom]), and a row shows what its file is now.
+  /// Answers, by path, why a row of
   /// it was not drawn — the first one, in the project's order — and nothing
   /// for a path whose every row was.
   ///
@@ -1482,6 +1483,28 @@ class ProjectImportDoors {
     }
     return undrawn;
   }
+
+  /// [paths] read from their files as they are now, and every reference row
+  /// that shows one drawn from it again ([drawAgainFrom]): a file the pool
+  /// carries carried anew first ([MediaPool.carryAnew]), then every reader
+  /// that kept what it read of them told to let it go
+  /// ([MediaPool.readAgain]). A path whose file is not there is left as it
+  /// is ([readsAgain]). Answers, by path, why a row of it was not drawn.
+  ///
+  /// 🗣️I-205 (유저 2026-12-09 「레이어의 참조버튼에 … 추가로 갱신버튼」, the
+  /// pool's file menu the same code) and its Q1 (「품기에선 「원본에서 다시
+  /// 품기」」): the import window's taking anew (F-550-Q3) on a press of its
+  /// own, and a file pointed at read as the import window reads it.
+  Future<Map<String, ReferenceRedraw>> readAgainFrom(Set<String> paths) async {
+    final there = {...paths.where(readsAgain)};
+    await _pool.carryAnew(there);
+    _pool.readAgain(there);
+    return drawAgainFrom(there);
+  }
+
+  /// Whether [path]'s file is there to be read again ([readAgainFrom]) —
+  /// the original a carry was taken from, for a file the pool carries.
+  static bool readsAgain(String path) => File(path).existsSync();
 
   /// [layer] — a reference row of [cut] — pointed at [next] and its pictures
   /// made from that file again ([referenceRedrawFor]), as ONE undo step.

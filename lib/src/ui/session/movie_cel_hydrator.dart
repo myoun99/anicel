@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show StreamSubscription, unawaited;
 
 import '../../core/in_flight.dart';
 import '../../models/bitmap_surface.dart';
@@ -82,12 +82,18 @@ class MovieCelHydrator {
     required ProjectFrameRate Function() frameRate,
     required HoldMediaBytes holdBytes,
     required MediaCarry? Function(String path) carryFor,
+    required Stream<Set<String>> readsAgain,
   }) : _project = project,
        _changes = changes,
        _renderCaches = renderCaches,
        _frameRate = frameRate,
        _holdBytes = holdBytes,
-       _carryFor = carryFor;
+       _carryFor = carryFor {
+    _readingAgain = readsAgain.listen(readAgain);
+  }
+
+  /// The pool telling which files are read again ([readAgain]).
+  late final StreamSubscription<Set<String>> _readingAgain;
 
   final ProjectAccess _project;
   final ChangeSink _changes;
@@ -440,6 +446,24 @@ class MovieCelHydrator {
   }
 
 
+  /// Lets go of every movie of [paths] — its open document, what it turned
+  /// out to be, the pictures decoded of it and which cels show them — so
+  /// the next frame that shows one opens its file again
+  /// (`MediaPool.readAgain`).
+  ///
+  /// 🗣️I-205 (유저 2026-12-09 「갱신버튼」): a movie the pool points at is
+  /// kept by its path alone ([_Movie] — it has no carry), so its file read
+  /// again is still the movie this opened. A carried one is carried anew,
+  /// and is another movie by its carry.
+  void readAgain(Set<String> paths) {
+    _letGoOf([
+      for (final movie in _opened.keys)
+        if (paths.contains(movie.path)) movie,
+    ]);
+    _shown.removeWhere((_, shown) => paths.contains(shown.$1.path));
+    _changes.notifyChanged();
+  }
+
   /// Closes every movie this opened, each by the reader that opened it.
   ///
   /// 🪦A `reset` did the same for a session whose whole project was about
@@ -452,6 +476,7 @@ class MovieCelHydrator {
   /// lives and goes with the one project its session holds.
   Future<void> dispose() {
     _disposed = true;
+    unawaited(_readingAgain.cancel());
     return _closeEveryMovie();
   }
 

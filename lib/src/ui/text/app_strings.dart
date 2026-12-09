@@ -1289,6 +1289,7 @@ enum AppStrings {
   String get mediaPlace => _s('mediaPlace');
 
   String get mediaRelink => _s('mediaRelink');
+  String get mediaReadAgain => _s('mediaReadAgain');
 
   /// RELINK-2: the loss banner. `{n}` is replaced with the count rather
   /// than concatenated at the call site, because the number sits in a
@@ -3163,6 +3164,7 @@ enum AppStrings {
     'mediaRename': 'Rename media',
     'mediaPlace': 'Place',
     'mediaRelink': 'Relink',
+    'mediaReadAgain': 'Refresh from file',
     'mediaMissingCount': '{n} media files not found',
     'mediaFindInFolder': 'Find in folder',
     'mediaRelinkFound': 'Found {m} of {n}. Relink them?',
@@ -4996,6 +4998,7 @@ enum AppStrings {
     'mediaRename': 'メディア名を変更',
     'mediaPlace': '配置',
     'mediaRelink': '再リンク',
+    'mediaReadAgain': 'ファイルから更新',
     'mediaMissingCount': '見つからないファイル {n} 個',
     'mediaFindInFolder': 'フォルダーから探す',
     'mediaRelinkFound': '{n} 件中 {m} 件が見つかりました。再リンクしますか？',
@@ -7033,6 +7036,7 @@ enum AppStrings {
     'mediaRename': '미디어 이름 변경',
     'mediaPlace': '배치',
     'mediaRelink': '다시 연결',
+    'mediaReadAgain': '파일에서 갱신',
     'mediaMissingCount': '못 찾은 파일 {n}개',
     'mediaFindInFolder': '폴더에서 찾기',
     'mediaRelinkFound': '{n}개 중 {m}개를 찾았습니다. 다시 연결할까요?',
@@ -9117,6 +9121,7 @@ enum AppStrings {
     'mediaRename': 'Renommer le média',
     'mediaPlace': 'Placer',
     'mediaRelink': 'Relier',
+    'mediaReadAgain': 'Actualiser depuis le fichier',
     'mediaMissingCount': '{n} fichiers multimédias introuvables',
     'mediaFindInFolder': 'Chercher dans un dossier',
     'mediaRelinkFound': '{m} sur {n} trouvés. Les relier ?',
@@ -11215,6 +11220,7 @@ enum AppStrings {
     'mediaRename': '重命名媒体',
     'mediaPlace': '放置',
     'mediaRelink': '重新链接',
+    'mediaReadAgain': '从文件刷新',
     'mediaMissingCount': '找不到 {n} 个媒体文件',
     'mediaFindInFolder': '在文件夹中查找',
     'mediaRelinkFound': '在 {n} 个中找到 {m} 个。要重新链接吗？',

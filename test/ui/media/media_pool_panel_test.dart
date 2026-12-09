@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/gestures.dart'
     show
         PointerDeviceKind,
@@ -49,6 +51,7 @@ Future<void> _pump(
   Map<String, int> conformBytes = const {},
   Map<String, DateTime> modifiedTimes = const {},
   void Function(MediaAsset asset)? onSync,
+  void Function(MediaAsset asset)? onReadAssetAgain,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -76,6 +79,7 @@ Future<void> _pump(
             conformBytes: conformBytes,
             modifiedTimes: modifiedTimes,
             onSync: onSync,
+            onReadAssetAgain: onReadAssetAgain,
             // RELINK-2: the panel no longer probes the disk — the session
             // caches the answer and hands down the MISSING set. The suite
             // still declares which paths exist, so the inversion happens
@@ -587,6 +591,62 @@ void main() {
     );
     expect(
       find.byKey(const ValueKey<String>('media-asset-uses-sync')),
+      findsNothing,
+    );
+  });
+
+  // 🗣️I-205 (유저 2026-12-09 「갱신버튼」 — the reference popover's, the
+  // same code): a file's line reads it again, dark where it is not there.
+  testWidgets('a line reads its file again — the host told which, and the '
+      'row dark where the file is not there to be read', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('anicel-pool-again');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final here = '${dir.path.replaceAll(r'\', '/')}/here.png';
+    File(here).writeAsBytesSync(const [1]);
+    const gone = 'C:/gone/missing.png';
+    final asked = <String>[];
+    await _pump(
+      tester,
+      _Callbacks()..existingPaths = {here},
+      assets: [
+        MediaAsset(path: here, name: 'here'),
+        MediaAsset(path: gone, name: 'gone'),
+      ],
+      onReadAssetAgain: (asset) => asked.add(asset.path),
+    );
+    const row = ValueKey<String>('media-asset-menu-read-again');
+    Future<void> pressOn(String path) async {
+      await tester.tap(find.byKey(ValueKey<String>('media-asset-menu-$path')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byKey(row), matching: find.text('Refresh from file')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(row));
+      await tester.pumpAndSettle();
+    }
+
+    await pressOn(gone);
+    expect(asked, isEmpty, reason: 'dark: the file is not there');
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+
+    await pressOn(here);
+    expect(asked, [here]);
+  });
+
+  testWidgets('⛔without a host to read it again, no line offers it', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _Callbacks(),
+      assets: [MediaAsset(path: foot, name: 'foot.wav')],
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('media-asset-menu-$foot')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('media-asset-menu-read-again')),
       findsNothing,
     );
   });

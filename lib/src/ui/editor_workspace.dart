@@ -90,6 +90,7 @@ import 'shortcuts/shortcut_file_import.dart';
 import 'panel_pictures.dart';
 import 'import/import_dialog.dart';
 import 'open_projects.dart';
+import 'import/read_media_again.dart';
 import 'import/reference_swap_words.dart';
 import 'import/settings_rows.dart';
 import 'menu/opened_files_door.dart';

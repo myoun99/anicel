@@ -978,6 +978,9 @@ class _WorkspaceTabs {
               onSync: (asset) => unawaited(
                 syncMediaPlaces(context, _state.widget.session, asset),
               ),
+              onReadAssetAgain: (asset) => unawaited(
+                readMediaAgain(context, _state.widget.session, {asset.path}),
+              ),
               view: _state._mediaPoolView.value,
               onViewChanged: (view) => _state._mediaPoolView.value = view,
               factsOf: _state.widget.session.mediaPool.mediaFactsOf,

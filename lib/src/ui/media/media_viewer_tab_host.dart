@@ -545,6 +545,26 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
     }
   }
 
+  /// The pool telling which files are read again ([_onReadAgain]).
+  StreamSubscription<Set<String>>? _readingAgain;
+
+  void _followReadsAgain() {
+    unawaited(_readingAgain?.cancel());
+    _readingAgain = widget.session.mediaPool.readAgainPaths.listen(
+      _onReadAgain,
+    );
+  }
+
+  /// 🗣️I-205 (유저 2026-12-09 「갱신버튼」): the open file read from its file
+  /// again opens as the document it is now, as one carried anew does
+  /// ([_onSessionChanged]) — a file the pool points at has no carry to say
+  /// so.
+  void _onReadAgain(Set<String> paths) {
+    if (mounted && paths.contains(_currentRequest?.path)) {
+      unawaited(_load(_currentRequest));
+    }
+  }
+
   /// The open document, whatever medium it came from — 🪦there used to be
   /// a `_frames` list AND a `_pdf` handle here, and five places downstream
   /// had to ask which was live. See [ViewerDocument].
@@ -663,6 +683,7 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
     widget.session.memoryPressureTicks.addListener(_onMemoryPressure);
     widget.position.addListener(_onPosition);
     widget.session.playbackRig.transports.add(this);
+    _followReadsAgain();
     unawaited(_load(_currentRequest));
   }
 
@@ -681,6 +702,7 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
     if (!identical(oldWidget.session, widget.session)) {
       oldWidget.session.playbackRig.transports.remove(this);
       widget.session.playbackRig.transports.add(this);
+      _followReadsAgain();
     }
     if (rebindListener(oldWidget.position, widget.position, _onPosition)) {
       _forgetRefusals();
@@ -718,6 +740,7 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
     widget.session.removeListener(_onSessionChanged);
     widget.session.memoryPressureTicks.removeListener(_onMemoryPressure);
     widget.position.removeListener(_onPosition);
+    unawaited(_readingAgain?.cancel());
     // ⚠️Before [_disposeContent]: it stops the clock, and a transport that
     // is still registered would report the flip to a gate that is about to
     // lose the object anyway. Leaving it registered is the real hazard —
