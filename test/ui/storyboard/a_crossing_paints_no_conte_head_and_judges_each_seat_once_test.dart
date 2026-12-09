@@ -54,8 +54,9 @@ Layer _row(String cut, String id, {AttachedPlacement? placement}) => Layer(
 );
 
 /// Six cuts of twelve frames, each with a camera and a conte group of
-/// four rows alike.
-Project _film() => Project(
+/// four rows alike — or of the conte and the row riding it above alone,
+/// with [twoSeats].
+Project _film({bool twoSeats = false}) => Project(
   id: const ProjectId('p'),
   name: 'P',
   createdAt: DateTime.utc(2026, 12, 9),
@@ -82,10 +83,12 @@ Project _film() => Project(
                 frames: const [],
                 timeline: const {},
               ),
-              _row('c$i', 'under', placement: AttachedPlacement.below),
+              if (!twoSeats)
+                _row('c$i', 'under', placement: AttachedPlacement.below),
               _row('c$i', 'conte'),
               _row('c$i', 'over', placement: AttachedPlacement.above),
-              _row('c$i', 'over2', placement: AttachedPlacement.above),
+              if (!twoSeats)
+                _row('c$i', 'over2', placement: AttachedPlacement.above),
             ],
           ),
       ],
@@ -143,12 +146,17 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('a build judges each conte seat once — not once for every '
-      'seat that asks the seats', (tester) async {
-    final asked = <LayerId, int>{};
+  /// What one build of the panel showing [film] asks: each layer's fx
+  /// state, by layer, and the track's — the cut stood in moved from c0 to
+  /// c1, as a crossing builds it.
+  Future<({Map<LayerId, int> layers, int track})> askedByABuild(
+    WidgetTester tester,
+    Project film,
+  ) async {
+    final layers = <LayerId, int>{};
+    var track = 0;
     final activeCut = ValueNotifier(const CutId('c0'));
     addTearDown(activeCut.dispose);
-    final film = _film();
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -158,7 +166,12 @@ void main() {
               project: film,
               activeCutId: cut,
               layerFxStateOf: (id) {
-                asked.update(id, (count) => count + 1, ifAbsent: () => 1);
+                layers.update(id, (count) => count + 1, ifAbsent: () => 1);
+                return LayerFxState.on;
+              },
+              // The V row's filter, asked as the track's rows are laid.
+              trackFxStateOf: (_) {
+                track += 1;
                 return LayerFxState.on;
               },
             ),
@@ -166,18 +179,38 @@ void main() {
         ),
       ),
     );
-
-    asked.clear();
+    layers.clear();
+    track = 0;
     activeCut.value = const CutId('c1');
     await tester.pump();
+    return (layers: layers, track: track);
+  }
+
+  testWidgets('a build judges each conte seat once — not once for every '
+      'seat that asks the seats', (tester) async {
+    final asked = await askedByABuild(tester, _film());
 
     // A seat speaks by its first cut's row ([conteHeadAt]).
     for (final seat in _seats) {
       expect(
-        asked[LayerId('c0-$seat')],
+        asked.layers[LayerId('c0-$seat')],
         allOf(isNotNull, lessThan(_seats.length)),
         reason: 'c0-$seat: the seats are judged once a build',
       );
     }
+  });
+
+  testWidgets('a build lays the track\'s rows once, however many seats ask '
+      'them', (tester) async {
+    final two = await askedByABuild(tester, _film(twoSeats: true));
+    final four = await askedByABuild(tester, _film());
+
+    expect(two.track, greaterThan(0), reason: 'LIVENESS: the rows were laid');
+    expect(
+      four.track,
+      two.track,
+      reason: 'two seats more ask the rows two times more, and lay them no '
+          'more',
+    );
   });
 }
