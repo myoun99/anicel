@@ -139,16 +139,42 @@ class _EffectsPanelState extends State<EffectsPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final session = widget.session;
-    final panel = workingPanelContextOf(session, waitIn: context);
-    final shown = switch (_subjectOf(panel)) {
+    final panel = workingPanelContextOf(widget.session, waitIn: context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _fxBar(context, panel),
+        Expanded(child: _laneList(context, _subjectOf(panel))),
+      ],
+    );
+  }
+
+  /// The bar over the rows: [panel]'s own Fx pill, its add menu.
+  Widget _fxBar(BuildContext context, ToolbarPanelContext panel) => SizedBox(
+    height: TimelineCommandBar.heightIn(context),
+    child: Padding(
+      padding: TimelineCommandBar.padding,
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: fxCommandPill(
+          TimelineBarMenus(session: widget.session, panel: panel),
+          keyValue: 'effects-panel-fx-button',
+        ),
+      ),
+    ),
+  );
+
+  /// [subject]'s lane rows, one under another at the panel's width — none
+  /// where it holds nothing, the list and its bar standing all the same.
+  Widget _laneList(BuildContext context, _Subject? subject) {
+    final shown = switch (subject) {
       null => null,
       final subject => (
         rows: _rowsOf(subject),
         hooks: widget.rail.laneLabels(
           context,
           frameIsGlobal: subject.frameIsGlobal,
-          standIn: session.workingPanel,
+          standIn: widget.session.workingPanel,
           lanesOf: subject.lanesOf,
           transformOptions: widget.transformOptions,
         ),
@@ -156,48 +182,28 @@ class _EffectsPanelState extends State<EffectsPanel> {
     };
     final rows = shown?.rows ?? const <TimelineDisplayRow>[];
     final metrics = timelineRailMetricsIn(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          height: TimelineCommandBar.heightIn(context),
-          child: Padding(
-            padding: TimelineCommandBar.padding,
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: fxCommandPill(
-                TimelineBarMenus(session: session, panel: panel),
-                keyValue: 'effects-panel-fx-button',
-              ),
+    return ContentScrollbar(
+      builder: (context, controller) => LayoutBuilder(
+        builder: (context, constraints) => ListView.builder(
+          controller: controller,
+          itemCount: rows.length,
+          itemExtent: metrics.layerRowHeight,
+          itemBuilder: (context, index) => timelineLaneLabel(
+            shown!.hooks,
+            rows[index],
+            (
+              metrics: metrics,
+              width: constraints.maxWidth,
+              height: null,
+              axis: Axis.horizontal,
+              keyPrefix: 'effects',
+              leadingInset: 0,
+              // No layer rows beside it to line a column up with.
+              optionalColumns: noOptionalRailColumns,
             ),
           ),
         ),
-        Expanded(
-          child: ContentScrollbar(
-            builder: (context, controller) => LayoutBuilder(
-              builder: (context, constraints) => ListView.builder(
-                controller: controller,
-                itemCount: rows.length,
-                itemExtent: metrics.layerRowHeight,
-                itemBuilder: (context, index) => timelineLaneLabel(
-                  shown!.hooks,
-                  rows[index],
-                  (
-                    metrics: metrics,
-                    width: constraints.maxWidth,
-                    height: null,
-                    axis: Axis.horizontal,
-                    keyPrefix: 'effects',
-                    leadingInset: 0,
-                    // No layer rows beside it to line a column up with.
-                    optionalColumns: noOptionalRailColumns,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
