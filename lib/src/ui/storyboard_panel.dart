@@ -2371,17 +2371,17 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
       scrollbarLaneExtent: StoryboardPanel._scrollbarLaneWidth,
     );
     _stripViewportWidth = constraints.hasBoundedWidth
-        ? (constraints.maxWidth -
-                  StoryboardPanel._scrollbarLaneWidth -
-                  layerRailWindowOnTheGrid(
-                    context,
-                    _railRows._railExtent,
-                    naturalExtent: _naturalRailWidth,
-                    availableExtent: _availableRailWidth,
-                  ) -
-                  LayerRailSplitter.thickness)
-              .clamp(0.0, double.infinity)
-              .toDouble()
+        ? timelineGridFrameViewIn(
+            context,
+            width: constraints.maxWidth,
+            railWindowExtent: layerRailWindowOnTheGrid(
+              context,
+              _railRows._railExtent,
+              naturalExtent: _naturalRailWidth,
+              availableExtent: _availableRailWidth,
+            ),
+            barWidth: StoryboardPanel._scrollbarLaneWidth,
+          )
         : 0.0;
     // The rows' view, as [_scrollArea] is laid — the body less the pinned
     // ruler band over it and the scrollbar row under it: an enlarged header

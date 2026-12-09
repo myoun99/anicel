@@ -297,6 +297,12 @@ class TimelineGridMetrics {
     );
   }
 
+  /// These metrics at the zoom [cell] — these, where they stand at it: what
+  /// a frame panel laid at a zoom its host built no part of reads
+  /// (`LaidZoom`), the grids' and their rows' alike.
+  TimelineGridMetrics atCell(double cell) =>
+      frameCellWidth == cell ? this : copyWith(frameCellWidth: cell);
+
   /// Minimum frame cells kept visible even when the cut has fewer frames.
   final int minimumVisibleFrameCells;
 

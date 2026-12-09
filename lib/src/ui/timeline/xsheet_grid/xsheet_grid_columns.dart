@@ -53,32 +53,24 @@ class _XSheetGridColumns {
   /// edge-drag step shows the preview layer in the drag target's column
   /// only. A layer's CELLS column is kept while its shape is what it was
   /// ([keptTimelineCellsRow] — the timeline's rows' memo, F-244); a lane's
-  /// is built every pass.
-  Widget _gatedColumn(
-    TimelineDisplayRow entry,
-    TimelineCellsRowGrid grid,
-    double totalFrameContentHeight,
-  ) {
+  /// is built every pass, and every zoom step ([_laneColumn]).
+  Widget _gatedColumn(TimelineDisplayRow entry, TimelineCellsRowGrid grid) {
     // 🚨F-244: a layer of the column's own size, as the horizontal rows have
     // — a drag step rebuilds the dragged column in ITS scope, not the grid's.
-    // The box is laid FRESH on every pass, outside the kept column: a zoom
-    // step moves its extent and keeps the column. Built in its BERTH and
-    // named for its layer, as the timeline's rows are (I-57) — and, as
-    // theirs is (11-19), handed back while what it is built from holds: a
-    // pass that changes another column builds none of this one.
+    // Its length is the frames' ([_XSheetTimelineGridState._frameGeometry]),
+    // read as the box lays out: a zoom step moves it and builds no box, nor
+    // the columns (F-658 ③). Built in its BERTH and named for its layer, as
+    // the timeline's rows are (I-57) — and, as theirs is (11-19), handed
+    // back while what it is built from holds: a pass that changes another
+    // column builds none of this one. ↩️The box was as long as the content
+    // at the build, so a step had to build the columns to move it.
     final berths = _state._berths;
     final facts = (
       name: 'xsheet-column-${entry.layer.id}-${entry.lane?.laneId ?? 'cells'}',
       width: timelineDisplayRowExtent(entry, _state._metrics),
-      height: totalFrameContentHeight,
       column: ByIdentity(
         entry.isLane
-            ? timelineGatedRow(
-                entry,
-                grid.hooks.dragPreview,
-                (context, layer) =>
-                    timelineLaneRowFrom(entry, layer, grid, _laneSpan),
-              )
+            ? _laneColumn(entry)
             : keptTimelineCellsRow(_kept, berths, entry, grid),
       ),
     );
@@ -89,14 +81,28 @@ class _XSheetGridColumns {
       () => Named(
         facts.name,
         key: berths.keyOf(entry),
-        child: SizedBox(
-          width: facts.width,
-          height: facts.height,
+        child: TimelineFrameAxisBox(
+          geometry: _state._frameGeometry,
+          crossAxisExtent: facts.width,
+          axis: Axis.vertical,
           child: facts.column.value,
         ),
       ),
     );
   }
+
+  /// A lane column at the frames as they are laid — built on the zoom
+  /// ([LaidZoom.onTheZoom]), as the timeline's lane rows and the conte's
+  /// lanes are: its marks' sizes and its press's cell read the zoom as it
+  /// builds (`TimelineLaneFrameRow._markerSizeAt`).
+  Widget _laneColumn(TimelineDisplayRow entry) => _state._laidZoom.onTheZoom(
+    () => timelineGatedRow(
+      entry,
+      _state.widget.hooks.dragPreview,
+      (context, layer) =>
+          timelineLaneRowFrom(entry, layer, _cellsRowGrid(), _laneSpan),
+    ),
+  );
 
   final KeptTimelineCellsRows _kept = KeptTimelineCellsRows();
 
@@ -123,7 +129,7 @@ class _XSheetGridColumns {
   TimelineCellsRowGrid _cellsRowGrid() => (
     hooks: _state.widget.hooks,
     metrics: _state._metrics,
-    geometry: _state._frameScroll.publishFrameGeometry(),
+    geometry: _state._windowedFrameGeometry,
     windowBucket: _state._frameWindowBucket,
     frameAxisController: _state._frameScrollController,
     nextPage: _state._nextPage,
@@ -135,15 +141,14 @@ class _XSheetGridColumns {
   /// One column per display row. A RepaintBoundary per column (mirrors the
   /// horizontal rows): the cursor layer repaints alone on ticks. The gate
   /// inside makes an edge-drag step rebuild exactly the dragged layer's
-  /// column, and a commit — or a bucket crossing — rebuilds none it did
-  /// not change.
+  /// column, and a commit — or a bucket crossing, or a zoom step — rebuilds
+  /// none it did not change.
   ///
   /// An open graph's lanes are ONE graph, the timeline's way
   /// ([timelineFrameSide]).
   Widget buildColumns(
     List<TimelineDisplayRow> entries,
     TimelineRowEdges edges,
-    double totalFrameContentHeight,
   ) {
     final grid = _cellsRowGrid();
     return Row(
@@ -151,7 +156,7 @@ class _XSheetGridColumns {
       children: timelineFrameSide(
         (rows: entries, first: 0, edges: edges, kept: timelineRowBuiltNow),
         grid,
-        cells: (entry) => _gatedColumn(entry, grid, totalFrameContentHeight),
+        cells: (entry) => _gatedColumn(entry, grid),
         laneRange: _state._laneRange,
       ),
     );
@@ -159,11 +164,10 @@ class _XSheetGridColumns {
 }
 
 /// What a column in its box is built from: the name it is found by, its
-/// box, and the column in it — its memo's, the same widget while the memo
-/// hands it back.
+/// box's breadth, and the column in it — its memo's, the same widget while
+/// the memo hands it back.
 typedef _BoxedColumn = ({
   String name,
   double width,
-  double height,
   ByIdentity<Widget> column,
 });

@@ -12,6 +12,7 @@ import 'package:anicel/src/ui/timeline/timeline_row_edges.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
 
 import '../../helpers/row_berths_in_order.dart';
+import 'timeline_frame_geometry_probe.dart';
 
 /// ㉘ (user, 2026-08-12): 「카메라 행에 프레임을 추가하면 즉시 갱신이 안 된다
 /// — 다른 레이어로 이동해야 보인다」.
@@ -44,6 +45,12 @@ void main() {
   );
   final rows = [TimelineDisplayRow.layer(cameraLayer, layerIndex: 0)];
 
+  // The host's frames, laid once and unwindowed — the rows' and their
+  // window both ([TimelineFrameRowsScrollBody.frames]).
+  final frames = testFrameGeometry(
+    frameCellExtent: TimelineGridMetrics.defaults.frameCellWidth,
+    frameEndIndexExclusive: 24,
+  );
   Widget body({required Object? cameraTrack}) => MaterialApp(
     home: Material(
       child: SizedBox(
@@ -70,11 +77,8 @@ void main() {
             onToggleLayerTimesheet: (_) {},
             onLayerMarkSelected: (_, _) {},
           ),
-          frameStartIndex: 0,
-          frameEndIndexExclusive: 24,
-          leadingFrameSpacerWidth: 0,
-          trailingFrameSpacerWidth: 0,
-          totalFrameContentWidth: 24 * 24,
+          frames: frames,
+          geometry: frames,
           metrics: TimelineGridMetrics.defaults,
         ),
       ),

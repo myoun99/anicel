@@ -37,7 +37,10 @@ import 'timeline_edge_auto_pan.dart';
 import 'timeline_frame_range_gesture.dart';
 import 'timeline_ruler_cursor_overlay.dart';
 import 'timeline_frame_geometry.dart'
-    show TimelineFrameGeometry, TimelineFrameGeometryHandle;
+    show
+        TimelineFrameAxisBox,
+        TimelineFrameGeometry,
+        TimelineFrameGeometryHandle;
 import 'timeline_frame_scrub.dart';
 import 'timeline_frame_cursor_layer.dart';
 import 'timeline_frame_range_policy.dart';
@@ -252,10 +255,13 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
   final TimelineRangeMoveRowResolver _rangeMoveResolver =
       TimelineRangeMoveRowResolver();
 
-  /// The LIVE frame-axis geometry the painted columns follow (R28 #4 — the
-  /// timeline's rule, transposed). Its identity outlives zoom steps, so the
-  /// row memo hands cached columns back while the geometry underneath moves;
-  /// listeners are render objects only (see the timeline body's note).
+  /// The frames the columns are laid along, the content's whole — what
+  /// each column's box is as long as ([_XSheetGridColumns._gatedColumn]),
+  /// the timeline's rows' frames turned on their side. Its identity
+  /// outlives zoom steps, and its listeners are render objects only: the
+  /// sheet publishes it where it lays out and where a step lays the frames
+  /// ([_XSheetGridFrameScroll.publishFrameGeometry]), and a step builds no
+  /// column (F-658 ③).
   final ValueNotifier<TimelineFrameGeometry> _frameGeometry = ValueNotifier(
     const TimelineFrameGeometry(
       frameCellExtent: 1,
@@ -264,13 +270,12 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
     ),
   );
 
-  /// The WINDOWED twin (zoom round, the timeline body's split transposed):
-  /// the columns whose every consumer reads geometry live are laid out at a
-  /// constant pixel window instead of `frames * cellHeight`, so a zoom step
-  /// re-lays-out one box per column rather than everything inside it. The
-  /// sparse kinds keep [_frameGeometry] — their span overlays are widgets
-  /// positioned from build-time scalars, and a window sliding under them
-  /// without a rebuild would strand them.
+  /// [_frameGeometry] through the frame axis' window — what every column
+  /// follows (R28 #4, the timeline's rule transposed): a column is laid at
+  /// a constant pixel window instead of `frames * cellHeight`, so a zoom
+  /// step re-lays-out one box per column rather than everything inside it.
+  /// Every kind, the sparse ones too: their span overlays are placed at
+  /// layout time ([TimelineFrameSpanLayout]).
   final ValueNotifier<TimelineFrameGeometry> _windowedFrameGeometry =
       ValueNotifier(
         const TimelineFrameGeometry(
@@ -402,22 +407,19 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
   );
 
   /// The host's metrics at the zoom the sheet is laid at.
-  late TimelineGridMetrics _metrics = _metricsAt(_laidZoom.value);
-
-  TimelineGridMetrics _metricsAt(double cell) =>
-      widget.metrics.frameCellWidth == cell
-      ? widget.metrics
-      : widget.metrics.copyWith(frameCellWidth: cell);
+  late TimelineGridMetrics _metrics = widget.metrics.atCell(_laidZoom.value);
 
   /// The frames laid at the zoom shown, where no build reaches them: the
-  /// metrics and the cells that paper the view ([_viewportFillFrameCells]).
+  /// metrics, the cells that paper the view ([_viewportFillFrameCells]) and
+  /// the frames the columns lay out by ([_frameGeometry]).
   /// What is built on the zoom reads the rest.
   void _layFrames() {
-    _metrics = _metricsAt(_laidZoom.value);
+    _metrics = widget.metrics.atCell(_laidZoom.value);
     _viewportFillFrameCells = endlessViewportFillFrames(
       viewportExtent: _frameViewportExtent,
       frameCellExtent: _metrics.frameCellWidth,
     );
+    _frameScroll.publishFrameGeometry();
   }
 
   /// The frame axis read again where the layout corrected it, and pulled to
@@ -490,7 +492,7 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
     // zoom as it stands, the timeline's way (the playhead ROW held where it
     // stands, else the top-edge frame): a step where no place's zoom is
     // heard, none where the sheet was handed another place's axis (H78).
-    _metrics = _metricsAt(_laidZoom.value);
+    _metrics = widget.metrics.atCell(_laidZoom.value);
     _laidZoom.show(
       anchored: identical(widget.frameAxisOffset, oldWidget.frameAxisOffset),
     );
@@ -605,6 +607,7 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
   }
 
   Widget _buildFrameVerticalViewport(
+    Widget columns,
     List<TimelineDisplayRow> entries,
     _SheetGeometry geometry,
   ) {
@@ -629,13 +632,7 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
           // (xsheet-bucket-crossing-rebuilds-the-frame-body, 10-30).
           child: TimelineFrameGridStack(
             axis: Axis.vertical,
-            rowsBody: _rowBerths.counting(
-              _columns.buildColumns(
-                entries,
-                geometry.columnEdges,
-                _frameScroll._totalFrameContentHeight,
-              ),
-            ),
+            rowsBody: columns,
             gridSheet: _buildGridSheet(entries, geometry.columnEdges),
             playheadExtent: _frameScroll._totalFrameContentHeight,
             playhead: _buildCursorLayer(
@@ -694,6 +691,15 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
     final naturalHeaderBlockExtent = geometry.naturalHeaderBlockExtent;
     final splitterSlotExtent = geometry.splitterSlotExtent;
     final columnsContentWidth = geometry.columnsContentWidth;
+    // 🚨A ZOOM STEP BUILDS NO COLUMN (F-658 ③, the conte's law): built
+    // here, with the sheet, and handed whole to the frames' viewport a step
+    // builds again — the step finds the same widget and goes no further
+    // into it. Its boxes read the frames as laid ([_frameGeometry]), and
+    // its lane columns hear the step themselves. ↩️Built inside the
+    // viewport, on the zoom, every column's box with it.
+    final columns = _rowBerths.counting(
+      _columns.buildColumns(entries, geometry.columnEdges),
+    );
     return SingleChildScrollView(
       key: const ValueKey<String>('xsheet-layer-horizontal-viewport'),
       controller: _layerScrollController,
@@ -835,7 +841,11 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
                   ).copyWith(scrollbars: false),
                   child: _laidZoom.onTheZoom(() {
                     _followTheFrameAxis(geometry.bodyViewportHeight);
-                    return _buildFrameVerticalViewport(entries, geometry);
+                    return _buildFrameVerticalViewport(
+                      columns,
+                      entries,
+                      geometry,
+                    );
                   }),
                 ),
               ),
@@ -1097,6 +1107,10 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
               viewportExtent: _frameViewportExtent,
               frameCellExtent: _metrics.frameCellWidth,
             );
+            // And the frames the columns lay out by, published from here —
+            // above the columns and the frame-number rail both, so the
+            // columns are built by no publishing of their own.
+            _frameScroll.publishFrameGeometry();
 
             // Hidden sections contribute no columns; the section band above
             // the headers carries each section's bracket (shared row/run

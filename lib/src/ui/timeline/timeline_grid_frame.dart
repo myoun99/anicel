@@ -141,6 +141,26 @@ double timelineGridRailGapIn(BuildContext context, double barWidth) =>
 double timelineGridBarColumnIn(BuildContext context, double barWidth) =>
     timelineGridRailGapIn(context, barWidth) - LayerRailSplitter.thickness;
 
+/// How far along the frames their view reaches in [context], in a frame
+/// [width] wide whose rail's window is [railWindowExtent] — what the body
+/// row lays the frames in: the width less the window and the gap on the
+/// device grid ([timelineGridRailGapIn]), as `Row` lays the three. What a
+/// panel lays its frames' window over (`TimelineFrameGeometry.viewExtentPx`)
+/// and papers its cells to, before any of them is laid out.
+///
+/// 🚨The gap's own number, not the splitter's and the bar's added: off the
+/// grid at 1.25 the view came out 0.2 short of the one the frames stand in
+/// (🧪937.4 for 937.6), and a picture cut for it would end short of the
+/// view's edge.
+double timelineGridFrameViewIn(
+  BuildContext context, {
+  required double width,
+  required double railWindowExtent,
+  required double barWidth,
+}) => (width - (railWindowExtent + timelineGridRailGapIn(context, barWidth)))
+    .clamp(0.0, double.infinity)
+    .toDouble();
+
 /// The frame's bottom row: the rail's own bar, the splitter's column, the
 /// room under the layer-axis bar, and the frame-axis bar.
 class TimelineGridBottomRow extends StatelessWidget {

@@ -20,6 +20,7 @@ import 'package:anicel/src/ui/timeline/timeline_row_edges.dart';
 import 'package:anicel/src/ui/timeline/property_lane_model.dart';
 
 import '../../helpers/row_berths_in_order.dart';
+import 'timeline_frame_geometry_probe.dart';
 
 /// 🚨★★★**A WAVEFORM THAT LANDS AFTER ITS ROW WAS BUILT IS DRAWN** (유저
 /// 09-25: 「콘티패널에선 그냥 블록에서 파형보이는데 타임라인에선 안보여.
@@ -57,6 +58,12 @@ void main() {
 
   setUp(() => _landed = null);
 
+  // The host's frames, laid once and unwindowed — the rows' and their
+  // window both ([TimelineFrameRowsScrollBody.frames]).
+  final frames = testFrameGeometry(
+    frameCellExtent: TimelineGridMetrics.defaults.frameCellWidth,
+    frameEndIndexExclusive: 10,
+  );
   Widget body() => MaterialApp(
     home: Scaffold(
       body: Material(
@@ -82,11 +89,8 @@ void main() {
             audioPeaksFor: _peaksFor,
             projectFrameRate: ProjectFrameRate.fps24,
           ),
-          frameStartIndex: 0,
-          frameEndIndexExclusive: 10,
-          leadingFrameSpacerWidth: 0,
-          trailingFrameSpacerWidth: 0,
-          totalFrameContentWidth: 480,
+          frames: frames,
+          geometry: frames,
           metrics: TimelineGridMetrics.defaults,
         ),
       ),

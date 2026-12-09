@@ -6,9 +6,12 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/layer_timeline_grid.dart';
+import 'package:anicel/src/ui/timeline/timeline_frame_rows_scroll_body.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_ruler.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_sheet.dart';
 import 'package:anicel/src/ui/timeline/timeline_horizontal_scrollbar_rail.dart';
+import 'package:anicel/src/ui/timeline/timeline_lane_rows.dart'
+    show TimelineLaneFrameRow;
 import 'package:anicel/src/ui/timeline/timeline_panel.dart';
 import 'package:anicel/src/ui/timeline/timeline_vertical_scrollbar_rail.dart';
 import 'package:anicel/src/ui/timeline/xsheet_timeline_grid.dart';
@@ -251,5 +254,115 @@ void main() {
       reason: '⛔전제: it zoomed out',
     );
     expect(frames(), greaterThanOrEqualTo(view.viewportDimension));
+  });
+
+  /// Every widget [finder] finds, in its order.
+  List<Widget> widgetsOf(Finder finder) => [
+    for (final element in finder.evaluate()) element.widget,
+  ];
+
+  /// Whether [after] is [before], widget for widget — no part of it built.
+  void expectTheSame(List<Widget> after, List<Widget> before, String what) {
+    expect(after, hasLength(before.length), reason: what);
+    for (var i = 0; i < before.length; i += 1) {
+      expect(after[i], same(before[i]), reason: what);
+    }
+  }
+
+  /// 🚨Stage 2 (F-658, 12-10): the rows themselves — their body and every
+  /// cells row is handed through the step whole, its box reading the
+  /// frames as laid; a lane row, which reads the zoom as it builds, hears
+  /// the step itself, as the conte's lanes do. ↩️The frame area was built
+  /// on the zoom, the rows' body and every row's box with it.
+  testWidgets('a step builds no row of the frames — not their body, not a '
+      'cells row — and an open layer\'s lane rows stand at the new zoom', (
+    tester,
+  ) async {
+    final session = await openTheTimeline(tester);
+    session.layerSwitches.toggleLayerLanes(session.activeLayerId!);
+    await tester.pumpAndSettle();
+    final rows = find.namedWhere(
+      (name) =>
+          name.startsWith('timeline-row-') &&
+          !name.startsWith('timeline-row-cells-'),
+    );
+    final cellsRows = find.namedWhere(
+      (name) => name.startsWith('timeline-row-') && name.endsWith('-cells'),
+    );
+    final laneRows = find.byType(TimelineLaneFrameRow);
+    final rowsBody = find.byType(TimelineFrameRowsScrollBody);
+    final bodyBefore = tester.widget(rowsBody);
+    final cellsRowsBefore = widgetsOf(cellsRows);
+    final cellBefore = timelineZoomShown(tester);
+    expect(cellsRowsBefore, isNotEmpty, reason: '⛔전제: cells rows');
+    expect(laneRows, findsWidgets, reason: '⛔전제: a layer\'s lanes are open');
+
+    await zoomTimelineTo(tester, cellBefore * 2);
+
+    expect(timelineZoomShown(tester), cellBefore * 2, reason: '⛔전제: zoomed');
+    expect(tester.widget(rowsBody), same(bodyBefore), reason: 'no rows body');
+    expectTheSame(widgetsOf(cellsRows), cellsRowsBefore, 'no cells row');
+    expect(
+      {
+        for (final row in tester.widgetList<TimelineLaneFrameRow>(laneRows))
+          row.metrics.frameCellWidth,
+      },
+      {cellBefore * 2},
+      reason: 'a lane row stands at the new zoom',
+    );
+    final ruler = tester.getSize(find.byType(TimelineFrameRuler)).width;
+    expect(
+      {
+        for (final row in rows.evaluate())
+          (row.renderObject! as RenderBox).size.width,
+      },
+      {ruler},
+      reason: 'every row, a lane\'s too, is as long as the ruler (F-244)',
+    );
+  });
+
+  testWidgets('on the X-sheet too: a step builds no column — not their '
+      'body, not a cells column — and an open layer\'s lane columns stand '
+      'at the new zoom', (tester) async {
+    final session = await openTheSheet(tester);
+    session.layerSwitches.toggleLayerLanes(session.activeLayerId!);
+    await tester.pumpAndSettle();
+    final columns = find.namedWhere(
+      (name) => name.startsWith('xsheet-column-'),
+    );
+    final cellsColumns = find.namedWhere(
+      (name) => name.startsWith('xsheet-column-') && name.endsWith('-cells'),
+    );
+    final laneColumns = find.byType(TimelineLaneFrameRow);
+    double frames() => tester
+        .widget<TimelineVerticalScrollbarRail>(
+          find.byKey(const ValueKey<String>('xsheet-vertical-scrollbar')),
+        )
+        .contentHeight;
+    final cellsColumnsBefore = widgetsOf(cellsColumns);
+    final cellBefore = timelineZoomShown(tester);
+    expect(cellsColumnsBefore, isNotEmpty, reason: '⛔전제: cells columns');
+    expect(laneColumns, findsWidgets, reason: '⛔전제: lanes are open');
+
+    await zoomTimelineTo(tester, cellBefore * 2);
+
+    expect(timelineZoomShown(tester), cellBefore * 2, reason: '⛔전제: zoomed');
+    expectTheSame(widgetsOf(cellsColumns), cellsColumnsBefore, 'no column');
+    expect(
+      {
+        for (final row in tester.widgetList<TimelineLaneFrameRow>(laneColumns))
+          row.metrics.frameCellWidth,
+      },
+      {cellBefore * 2},
+      reason: 'a lane column stands at the new zoom',
+    );
+    expect(
+      {
+        for (final column in columns.evaluate())
+          (column.renderObject! as RenderBox).size.height,
+      },
+      {frames()},
+      reason: 'every column, a lane\'s too, is as long as the frames',
+    );
   });
 }

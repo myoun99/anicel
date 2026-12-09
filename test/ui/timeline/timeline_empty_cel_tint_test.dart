@@ -719,6 +719,10 @@ void main() {
       void onSelectLayer(LayerId id) {}
       void onSelectFrame(int index) {}
       final rows = [TimelineDisplayRow.layer(layer, layerIndex: 0)];
+      final frames = testFrameGeometry(
+        frameCellExtent: TimelineGridMetrics.defaults.frameCellWidth,
+        frameEndIndexExclusive: 24,
+      );
 
       Widget body() => MaterialApp(
         home: Material(
@@ -746,11 +750,8 @@ void main() {
                 onToggleLayerTimesheet: (_) {},
                 onLayerMarkSelected: (_, _) {},
               ),
-              frameStartIndex: 0,
-              frameEndIndexExclusive: 24,
-              leadingFrameSpacerWidth: 0,
-              trailingFrameSpacerWidth: 0,
-              totalFrameContentWidth: 24 * 24,
+              frames: frames,
+              geometry: frames,
               metrics: TimelineGridMetrics.defaults,
             ),
           ),

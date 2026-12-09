@@ -12,6 +12,7 @@ import 'package:anicel/src/ui/timeline/property_lane_model.dart';
 import 'package:anicel/src/ui/timeline/row_berths.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_exposure_state.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_cells_row.dart';
+import 'package:anicel/src/ui/timeline/timeline_frame_geometry.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_rows_scroll_body.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_range_gesture.dart';
 import 'package:anicel/src/models/layer_folder.dart';
@@ -95,19 +96,23 @@ void main() {
       final layers = [_layer('layer-a')];
       final pass = Object();
       final seats = RowBerths();
-      Widget row() => tester.widget(find.named('timeline-row-layer-a-cells'));
-      Widget body(double breadth) => _body(
-        layers: layers,
-        pass: pass,
-        seats: seats,
-        viewportMainExtent: breadth,
+      TimelineFrameGeometry laidIn(double breadth) => TimelineFrameGeometry(
+        frameCellExtent: TimelineGridMetrics.defaults.frameCellWidth,
+        frameStartIndex: 0,
+        frameEndIndexExclusive: 3,
+        viewExtentPx: breadth,
       );
+      final frames = _framesOf(laidIn(300));
+      Widget row() => tester.widget(find.named('timeline-row-layer-a-cells'));
+      Widget body() =>
+          _body(layers: layers, pass: pass, seats: seats, frames: frames);
 
-      await tester.pumpWidget(body(300));
+      await tester.pumpWidget(body());
       final built = row();
-      await tester.pumpWidget(body(300));
+      await tester.pumpWidget(body());
       expect(row(), same(built), reason: 'the same pass, the same breadth');
-      await tester.pumpWidget(body(600));
+      _publish(frames, laidIn(600));
+      await tester.pumpWidget(body());
       expect(row(), same(built), reason: 'the view grew: the row is kept');
       expect(
         timelineRowCellsPainterFor(tester, 'layer-a').viewportMainExtent,
@@ -116,17 +121,15 @@ void main() {
       );
     });
 
-    testWidgets('renders empty layer placeholder without rows or cells', (
-      tester,
-    ) async {
+    testWidgets('renders empty layer placeholder without rows or cells, '
+        'as long as the frames', (tester) async {
       const metrics = TimelineGridMetrics(layerRowHeight: 64);
-      const totalFrameContentWidth = 320.0;
 
       await tester.pumpWidget(
         _body(
           layers: const [],
           metrics: metrics,
-          totalFrameContentWidth: totalFrameContentWidth,
+          frameEndIndexExclusive: 10,
         ),
       );
 
@@ -136,18 +139,42 @@ void main() {
         findsNothing,
       );
       expect(_keyStartingWith('timeline-cell-'), findsNothing);
-      expect(
-        find.descendant(
-          of: _bodyFinder,
-          matching: find.byWidgetPredicate(
-            (widget) =>
-                widget is SizedBox &&
-                widget.width == totalFrameContentWidth &&
-                widget.height == metrics.layerRowHeight,
-          ),
-        ),
-        findsOneWidget,
+      final placeholder = find.descendant(
+        of: _bodyFinder,
+        matching: find.byType(TimelineFrameAxisBox),
       );
+      expect(placeholder, findsOneWidget);
+      expect(
+        tester.getSize(placeholder),
+        Size(10 * metrics.frameCellWidth, metrics.layerRowHeight),
+      );
+    });
+
+    /// 🚨F-658 ③: a row's box is as long as the frames the host laid, read
+    /// as it lays out — a zoom step moves it and builds no row. ↩️Its
+    /// length was the content's at the build, so a step built the body.
+    testWidgets('a zoom step the host publishes lengthens every row\'s box '
+        'and builds no row', (tester) async {
+      final layers = [_layer('layer-a'), _layer('layer-b')];
+      final pass = Object();
+      final seats = RowBerths();
+      TimelineFrameGeometry laidAt(double cell) => TimelineFrameGeometry(
+        frameCellExtent: cell,
+        frameStartIndex: 0,
+        frameEndIndexExclusive: 12,
+      );
+      final frames = _framesOf(laidAt(10));
+      final rowArea = find.named('timeline-row-layer-b-cells');
+      Widget body() =>
+          _body(layers: layers, pass: pass, seats: seats, frames: frames);
+
+      await tester.pumpWidget(body());
+      final built = tester.widget(rowArea);
+      expect(tester.getSize(rowArea).width, 120);
+      _publish(frames, laidAt(20));
+      await tester.pump();
+      expect(tester.getSize(rowArea).width, 240, reason: 'as long as laid');
+      expect(tester.widget(rowArea), same(built), reason: 'no row is built');
     });
 
     testWidgets('rows are cursor-independent: no selection visuals render '
@@ -437,9 +464,6 @@ Widget _body({
   int playbackFrameCount = 24,
   int frameStartIndex = 0,
   int frameEndIndexExclusive = 3,
-  double leadingFrameSpacerWidth = 0,
-  double trailingFrameSpacerWidth = 0,
-  double totalFrameContentWidth = 144,
   TimelineGridMetrics metrics = TimelineGridMetrics.defaults,
   TimelineCellExposureState Function(Layer layer, int frameIndex)?
   exposureStateForLayer,
@@ -450,7 +474,18 @@ Widget _body({
   Object? pass,
   RowBerths? seats,
   double viewportMainExtent = 0,
+  _Frames? frames,
 }) {
+  final laid =
+      frames ??
+      _framesOf(
+        TimelineFrameGeometry(
+          frameCellExtent: metrics.frameCellWidth,
+          frameStartIndex: frameStartIndex,
+          frameEndIndexExclusive: frameEndIndexExclusive,
+          viewExtentPx: viewportMainExtent,
+        ),
+      );
   final rows = buildTimelineDisplayRows(
     layers: layers,
     expandedLayerIds: const {},
@@ -465,7 +500,6 @@ Widget _body({
           berths:
               seats?.berthsFor(rows, world: const Object()) ??
               berthsInOrder(rows),
-          viewportMainExtent: viewportMainExtent,
           edges: timelineRowEdgesOf(rows, metrics),
           hooks: TimelineGridHooks(
             activeLayer: ValueNotifier(null),
@@ -482,11 +516,8 @@ Widget _body({
             onToggleLayerTimesheet: (_) {},
             onLayerMarkSelected: (_, _) {},
           ),
-          frameStartIndex: frameStartIndex,
-          frameEndIndexExclusive: frameEndIndexExclusive,
-          leadingFrameSpacerWidth: leadingFrameSpacerWidth,
-          trailingFrameSpacerWidth: trailingFrameSpacerWidth,
-          totalFrameContentWidth: totalFrameContentWidth,
+          frames: laid.frames,
+          geometry: laid.window,
           metrics: metrics,
           rangeGesture: rangeGesture,
         ),
@@ -507,4 +538,22 @@ Layer _layer(String id, {Map<int, TimelineExposure> blocks = const {}}) {
     ],
     timeline: blocks,
   );
+}
+
+/// The frames a host lays the rows along and their window — the host's to
+/// publish ([TimelineFrameRowsScrollBody.frames]).
+typedef _Frames = ({
+  ValueNotifier<TimelineFrameGeometry> frames,
+  ValueNotifier<TimelineFrameGeometry> window,
+});
+
+_Frames _framesOf(TimelineFrameGeometry laid) => (
+  frames: ValueNotifier(laid),
+  window: ValueNotifier(laid.windowedAt(0)),
+);
+
+/// [laid] published as a host publishes the frames it lays.
+void _publish(_Frames handles, TimelineFrameGeometry laid) {
+  handles.frames.value = laid;
+  handles.window.value = laid.windowedAt(0);
 }
