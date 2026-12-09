@@ -241,19 +241,30 @@ abstract final class EngineStampPictures {
     if (picture == null || _makes[stamp] == null) {
       return;
     }
-    unawaited(
-      picture
-          .toldPixels()
-          .then((bytes) {
-            _told[stamp] = bytes;
-            // Taken in as its own, as a read here takes them ([_readBack]).
-            stamp.rgba;
-            _told[stamp] = null;
-            _makes[stamp] = null;
-          })
-          .catchError((Object _) {}, test: (e) => e is GpuRefused),
-    );
+    _reading[stamp] = picture
+        .toldPixels()
+        .then((bytes) {
+          _told[stamp] = bytes;
+          // Taken in as its own, as a read here takes them ([_readBack]).
+          stamp.rgba;
+          _told[stamp] = null;
+          _makes[stamp] = null;
+        })
+        .catchError((Object _) {}, test: (e) => e is GpuRefused);
   }
+
+  /// [stamp]'s bytes once a read ahead of them is told ([readAhead]) — as
+  /// it holds them then, or read where they are, waited for, where none is
+  /// on its way or it failed: what reads a stamp's bytes for itself, off
+  /// the press that made it (a cut piece's preview).
+  static Future<Uint8List> rgbaOnceTold(BrushStampImage stamp) async {
+    await _reading[stamp];
+    return stamp.rgba;
+  }
+
+  /// Each read ahead on its way ([readAhead]), ending as its bytes are
+  /// taken in, or its read failed.
+  static final Expando<Future<void>> _reading = Expando();
 
   /// The bytes each stamp read ahead was told ([readAhead]), as it takes
   /// them in.

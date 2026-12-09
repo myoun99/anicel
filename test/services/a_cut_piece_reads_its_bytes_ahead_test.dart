@@ -5,6 +5,7 @@ library;
 
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart'
     show GpuStampPicture, debugWaitsHere;
@@ -19,8 +20,10 @@ import 'package:anicel/src/native/engine_stamp_pictures.dart';
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/services/cut_piece_lift.dart';
+import 'package:anicel/src/ui/brush/cut_piece_preview.dart';
 
 import '../helpers/poll_until.dart';
+import '../helpers/settle_async.dart';
 import '../helpers/surface_rgba_in_place.dart';
 import '../helpers/the_apps_engine_let_go.dart';
 
@@ -141,5 +144,31 @@ void main() {
 
     expectTheSurfaces(EngineStampPictures.of(image).pixels(), piece, surface);
     expect(EngineStampPictures.debugHandedUp, handedUp + 1);
+  });
+
+  testWidgets('the cut tool\'s preview draws a piece from the bytes told, '
+      'read back nowhere — not at the press that cut it', (tester) async {
+    final piece = cut(artwork()).piece;
+    final readBack = EngineStampPictures.debugReadBack;
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: SizedBox(
+            width: 96,
+            height: 64,
+            child: CutPiecePreview(piece: piece),
+          ),
+        ),
+      ),
+    );
+
+    expect(EngineStampPictures.debugReadBack, readBack, reason: 'read back');
+    expect(
+      await settleAsync(tester, () => piece.image.bytesHere > 0),
+      isTrue,
+    );
+    expect(EngineStampPictures.debugReadBack, readBack, reason: 'read back');
   });
 }
