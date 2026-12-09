@@ -422,6 +422,7 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     _frameWindowBucket.dispose();
     _frameWindowBucket.removeListener(_rewindowRuler);
     _rulerFrameGeometry.dispose();
+    _rulerScrub.dispose();
     _readyRunsIn.dispose();
     _windowedFrameGeometry.dispose();
     _rowWalk.dispose();
@@ -808,6 +809,7 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
               frameStartIndex: 0,
               frameEndIndexExclusive: _renderedFrameCount,
               playhead: hooks.frameCursor,
+              hover: _rulerScrub.hover,
               playbackFrameCount: hooks.playbackFrameCount,
               noriShiro: hooks.noriShiro,
               leadingFrameSpacerWidth: 0,

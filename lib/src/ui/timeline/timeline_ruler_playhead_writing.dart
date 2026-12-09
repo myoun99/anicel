@@ -30,6 +30,15 @@ import 'timeline_glyph_cache.dart';
 /// there stands down, and the pair wins. [standing] is the rest of the
 /// window's writing, which an uncovering must not cut into.
 ///
+/// [hover] is the frame a pointer hovers over on the strip (I-209), written
+/// the same way — the playhead's own writing, its ink, at a frame the
+/// strip may leave unwritten — and in [pair] before the playhead's, which
+/// is painted over it. 🗣️I-209 (유저 2026-12-09): 「현재 재생헤드의 숫자
+/// 보여주는 방식 그대로면될듯. 강조색하고, 생략된곳이면 보여주고 이런거
+/// 통일적용」. Where the two touch, the playhead's stands and the hover's
+/// glyph stands down whole — I-16's law, 「현재 인덱스 텍스트를 우선으로
+/// 표시」.
+///
 /// The walk is the painted window's, like the cursor overlay's ready runs.
 /// ↩️I-22 ②: narrowed to the part of the window whose writing can reach the
 /// pair ([_writingReach]) — [covered] is exactly what the whole window gives,
@@ -41,25 +50,46 @@ import 'timeline_glyph_cache.dart';
 })
 timelineRulerPlayheadWriting({
   required TimelineRulerScale scale,
-  required int frame,
+  required int? frame,
   required TimelineRulerGlyphLayout layout,
+  int? hover,
 }) {
-  final pair = scale.writtenAt(layout, frame, current: true);
+  final playheads = frame == null
+      ? const <TimelineGlyphPlacement>[]
+      : scale.writtenAt(layout, frame, current: true);
+  final playheadRects = [for (final mine in playheads) mine.rect];
+  final hovered = hover == null || hover == frame
+      ? const <TimelineGlyphPlacement>[]
+      : [
+          for (final glyph in scale.writtenAt(layout, hover, current: true))
+            if (!timelineMarkStandsDownFor(glyph.rect, playheadRects)) glyph,
+        ];
+  final pair = [...hovered, ...playheads];
   final pairRects = [for (final mine in pair) mine.rect];
   final covered = <Rect>[];
   final standing = <TimelineGlyphPlacement>[];
-  final reach = pair.isEmpty
-      ? scale.visibleWindow()
-      : _writingReach(
-          scale: scale,
-          layout: layout,
-          under: (startIndex: frame, endIndexExclusive: frame + 1),
-          extent: _widestAlong(scale, pair),
-        );
+  ({int startIndex, int endIndexExclusive}) reachOf(
+    int at,
+    List<TimelineGlyphPlacement> written,
+  ) => _writingReach(
+    scale: scale,
+    layout: layout,
+    under: (startIndex: at, endIndexExclusive: at + 1),
+    extent: _widestAlong(scale, written),
+  );
   // The frames the strip writes at, walked as the strip walks them
   // ([TimelineRulerScale.paintWindow]): I-22 ③ — the neighbourhood is
   // ~1,200 frames at 0.16px, and a frame off the stride holds no writing.
-  for (final frameIndex in scale.framesWrittenIn(reach)) {
+  // Each pair's own neighbourhood: a hover far from the playhead walks no
+  // frame between them.
+  final frames = <int>{
+    if (frame != null)
+      ...scale.framesWrittenIn(
+        playheads.isEmpty ? scale.visibleWindow() : reachOf(frame, playheads),
+      ),
+    if (hovered.isNotEmpty) ...scale.framesWrittenIn(reachOf(hover!, hovered)),
+  };
+  for (final frameIndex in frames) {
     for (final glyph in scale.writtenAt(layout, frameIndex, current: false)) {
       final rect = glyph.rect;
       if (timelineMarkStandsDownFor(rect, pairRects)) {
@@ -255,7 +285,7 @@ Widget timelineRulerStripWithWriting({
             scale: writing.scale,
           ),
         ),
-      if (writing.playhead != null || markers != null)
+      if (writing.playhead != null || writing.hover != null || markers != null)
         Positioned.fill(
           child: timelineFrameWindowed(
             geometry: scale.geometry,
@@ -297,9 +327,11 @@ class TimelineRulerPlayheadWritingPainter extends CustomPainter
     required this.playhead,
     required this.layout,
     this.markers,
+    this.hover,
   }) : super(
          repaint: Listenable.merge([
            ?playhead,
+           ?hover,
            ?scale.repaint,
            ?markers?.dragPreview,
          ]),
@@ -317,16 +349,49 @@ class TimelineRulerPlayheadWritingPainter extends CustomPainter
   /// one mounted for its markers alone.
   final ValueListenable<int?>? playhead;
 
+  /// The frame a pointer hovers over on the strip (I-209,
+  /// `TimelineFrameScrub.hover`), written as the playhead's pair is; a null
+  /// VALUE, or none handed, writes none.
+  final ValueListenable<int?>? hover;
+
   final TimelineRulerGlyphLayout layout;
 
   /// The frame the pair is written at — null with no playhead, or with one
   /// off the painted window (the probe surface).
-  int? writtenFrame() {
-    final frame = playhead?.value;
-    if (frame == null) {
+  int? writtenFrame() => _inTheWindow(playhead?.value);
+
+  /// The frame the hover's pair is written at — null with none hovered, one
+  /// off the painted window, or the playhead's own frame, which the
+  /// playhead's pair writes (the probe surface).
+  int? writtenHover() {
+    final frame = _inTheWindow(hover?.value);
+    return frame == writtenFrame() ? null : frame;
+  }
+
+  int? _inTheWindow(int? frame) =>
+      frame != null && frameWindowContains(scale.visibleWindow(), frame)
+      ? frame
+      : null;
+
+  /// The playhead's writing and the hover's, as [timelineRulerPlayheadWriting]
+  /// works them out — null with neither written.
+  ({
+    List<TimelineGlyphPlacement> pair,
+    List<Rect> covered,
+    List<TimelineGlyphPlacement> standing,
+  })?
+  _writing() {
+    final frame = writtenFrame();
+    final hovered = writtenHover();
+    if (frame == null && hovered == null) {
       return null;
     }
-    return frameWindowContains(scale.visibleWindow(), frame) ? frame : null;
+    return timelineRulerPlayheadWriting(
+      scale: scale,
+      frame: frame,
+      layout: layout,
+      hover: hovered,
+    );
   }
 
   @override
@@ -335,14 +400,7 @@ class TimelineRulerPlayheadWritingPainter extends CustomPainter
 
   /// The writing, in the scale's coordinates ([paintWords]).
   void _write(Canvas canvas) {
-    final frame = writtenFrame();
-    final writing = frame == null
-        ? null
-        : timelineRulerPlayheadWriting(
-            scale: scale,
-            frame: frame,
-            layout: layout,
-          );
+    final writing = _writing();
     final window = scale.visibleWindow();
     final shown = markersShown();
     final ribbons = [
@@ -405,16 +463,14 @@ class TimelineRulerPlayheadWritingPainter extends CustomPainter
     ];
   }
 
-  /// What is written over the ruler's ribbons ([timelineRulerWritingOverMarkers])
-  /// with the playhead where it is — the probe surface.
-  List<TimelineGlyphPlacement> writtenOverMarkers() {
-    final frame = writtenFrame();
-    return _writtenOver(markersShown(), [
-      if (frame != null)
-        for (final mine in scale.writtenAt(layout, frame, current: true))
+  /// What is written over the ruler's ribbons
+  /// ([timelineRulerWritingOverMarkers]) with the playhead and the hover
+  /// where they are — the probe surface.
+  List<TimelineGlyphPlacement> writtenOverMarkers() =>
+      _writtenOver(markersShown(), [
+        for (final mine in _writing()?.pair ?? const <TimelineGlyphPlacement>[])
           mine.rect,
-    ]);
-  }
+      ]);
 
   List<TimelineGlyphPlacement> _writtenOver(
     List<RulerMarker> shown,
@@ -474,6 +530,7 @@ class TimelineRulerPlayheadWritingPainter extends CustomPainter
   Object get props => (
     scale.drawn,
     ByIdentity(playhead),
+    ByIdentity(hover),
     layout,
     markers?.holder,
     markers?.markers,

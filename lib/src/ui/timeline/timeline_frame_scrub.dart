@@ -109,6 +109,47 @@ class TimelineFrameScrub {
   /// scrub cannot report the same frame twice.
   final FrameScrubDedupe _scrubbedFrame = FrameScrubDedupe();
 
+  /// The frame a pointer hovering over the strip stands on — where the
+  /// strip writes its second and number as it writes the playhead's
+  /// (`TimelineRulerPlayheadWritingPainter.hover`); null with none there.
+  ///
+  /// 🗣️I-209 (유저 2026-12-09): 「룰러에 호버하면 호버한곳 초/코마
+  /// 보여주고싶음 … 그러고 룰러 클릭시작해서 드래그할때는 같이 안따라옴.
+  /// 마지막 클릭했던 자리에 이 호버 텍스트표시가 남아있음. 이 카드는 클튜를
+  /// 참고하고 생각한것임」 — a press holds it where it stood, the drag leaves
+  /// it there, and the pointer let go moves it again from its next hover. A
+  /// pointer that does not hover (a finger) never writes one: the press holds
+  /// what was there, and there was nothing.
+  final ValueNotifier<int?> hover = ValueNotifier<int?>(null);
+
+  /// Whether a press is down on the strip — what holds [hover] still.
+  bool _pressed = false;
+
+  /// Whether a hovering pointer is over the strip.
+  bool _over = false;
+
+  /// A pointer hovering at [globalPosition], over the strip: [hover] follows
+  /// it unless a press holds it.
+  void hoverAt(Offset globalPosition) {
+    _over = true;
+    if (_pressed) {
+      return;
+    }
+    final viewport = _viewport();
+    hover.value = viewport == null ? null : _frameAt(viewport, globalPosition);
+  }
+
+  /// The hovering pointer left the strip: [hover] goes with it, unless a
+  /// press holds it — then it goes as the press lets go ([endScrub]).
+  void hoverLeft() {
+    _over = false;
+    if (!_pressed) {
+      hover.value = null;
+    }
+  }
+
+  void dispose() => hover.dispose();
+
   int? _frameIndexAt(double alongLocal) => frameIndexFromLocalX(
     localX: alongLocal,
     horizontalScrollOffset: scrolledFrameOffset(),
@@ -116,26 +157,28 @@ class TimelineFrameScrub {
     visibleFrameCount: renderedFrameCount(),
   );
 
-  void _selectClampedFrame(int frameIndex) {
+  /// The frame under [globalPosition] on the strip — what a press stands
+  /// on and what a hover writes (I-209), one answer for both.
+  int? _frameAt(RenderBox viewport, Offset globalPosition) {
+    final frameIndex = _frameIndexAt(_alongLocal(viewport, globalPosition));
     // The endless runway IS the selectable tail now (UI-R10 #23 retired
     // the fixed safety frames): clamp against the BUILT extent.
-    final frame = _scrubbedFrame.next(
-      clampFrameIndex(
-        frameIndex: frameIndex,
-        visibleFrameCount: renderedFrameCount(),
-      ),
-    );
-    if (frame == null) {
-      return;
-    }
-    final host = sinks();
-    (host.scrubbed ?? host.selected)?.call(frame);
+    return frameIndex == null
+        ? null
+        : clampFrameIndex(
+            frameIndex: frameIndex,
+            visibleFrameCount: renderedFrameCount(),
+          );
   }
 
   /// The scrub gesture's release (raw pointer up/cancel — fires for taps
   /// AND drags, wherever the pointer ends up). Tracking is NOT reset here
   /// so a strip's trailing onTap stays deduplicated.
   void endScrub() {
+    _pressed = false;
+    if (!_over) {
+      hover.value = null;
+    }
     letGo();
     sinks().ended?.call();
   }
@@ -145,6 +188,7 @@ class TimelineFrameScrub {
   /// The press that starts a scrub: the host hears it ([FrameScrubSinks]
   /// `pressed`), and the frame under it is stood on ([pressAt]).
   void pressDown(Offset globalPosition) {
+    _pressed = true;
     resetTracking();
     sinks().pressed?.call();
     pressAt(globalPosition);
@@ -205,11 +249,12 @@ class TimelineFrameScrub {
   }
 
   void _selectFrameAt(RenderBox viewport, Offset globalPosition) {
-    final frameIndex = _frameIndexAt(_alongLocal(viewport, globalPosition));
-    if (frameIndex == null) {
+    final frame = _scrubbedFrame.next(_frameAt(viewport, globalPosition));
+    if (frame == null) {
       return;
     }
-    _selectClampedFrame(frameIndex);
+    final host = sinks();
+    (host.scrubbed ?? host.selected)?.call(frame);
   }
 
   /// Edge auto-pan (UI-R10 #24, the pro-standard ruler drag): a scrub
@@ -285,7 +330,16 @@ class TimelineFrameScrubArea extends StatelessWidget {
       },
       onPointerUp: (_) => scrub.endScrub(),
       onPointerCancel: (_) => scrub.endScrub(),
-      child: child,
+      // I-209: the frame a hovering pointer stands on. ⛔Not opaque: a
+      // marker's own hover text (I-169) is heard beside it.
+      child: MouseRegion(
+        opaque: false,
+        hitTestBehavior: HitTestBehavior.translucent,
+        onEnter: (event) => scrub.hoverAt(event.position),
+        onHover: (event) => scrub.hoverAt(event.position),
+        onExit: (_) => scrub.hoverLeft(),
+        child: child,
+      ),
     ),
   );
 }

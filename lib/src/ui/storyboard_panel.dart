@@ -2248,6 +2248,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     _verticalController.removeListener(_rowsWindow.handleScroll);
     _rowsWindow.dispose();
     _frameAxis.dispose();
+    _rulerScrub.dispose();
     _keptRows.letGo();
     _standing.dispose();
     _verticalController.dispose();
@@ -3106,6 +3107,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
                       movieEnd: widget.movieEnd,
                       markers: widget.rulerMarkers,
                       playhead: frame.playheadListenable,
+                      hover: _rulerScrub.hover,
                       frameReadySignal: widget.frameReadySignal,
                       windowBucket: _horizontalWindowBucket,
                       viewportWidth: viewportWidth,
@@ -3147,6 +3149,7 @@ class _StoryboardRuler extends StatelessWidget {
     this.movieEnd,
     this.markers,
     required this.playhead,
+    required this.hover,
     required this.frameReadySignal,
     required this.windowBucket,
     required this.viewportWidth,
@@ -3186,6 +3189,10 @@ class _StoryboardRuler extends StatelessWidget {
   /// there are far more of them than in the timeline, which is exactly
   /// why the old rebuild-per-tick ruler showed up as fixed frame drops.
   final ValueListenable<int?>? playhead;
+
+  /// The frame a pointer hovers over on the ruler (I-209) — the panel's
+  /// scrub's (`TimelineFrameScrub.hover`), written as the playhead's pair.
+  final ValueListenable<int?> hover;
   final Listenable? frameReadySignal;
 
   /// The strip builds ONCE with the full frame bounds (UI-R15); the shared
@@ -3230,6 +3237,7 @@ class _StoryboardRuler extends StatelessWidget {
             frameStartIndex: 0,
             frameEndIndexExclusive: renderedFrames,
             playhead: playhead,
+            hover: hover,
             playbackFrameCount: contentFrames,
             // F-18: the ruler's end line follows the drag with the strip's
             // line and grip — the same reader (F-119: every drag that moves

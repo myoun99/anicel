@@ -465,6 +465,7 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
     _frameWindowBucket.removeListener(_frameScroll.handleFrameWindowBucket);
     _frameGeometry.dispose();
     _windowedFrameGeometry.dispose();
+    _railScrub.dispose();
     // ⛔Only our own — the host's outlives this sheet by design.
     _ownedFrameAxisOffset.dispose();
     _frameWindowBucket.dispose();
@@ -912,6 +913,7 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
                           frameStartIndex: 0,
                           frameEndIndexExclusive: _frameScroll.renderedFrameCount,
                           playhead: widget.hooks.frameCursor,
+                          hover: _railScrub.hover,
                           playbackFrameCount: widget.hooks.playbackFrameCount,
                           leadingFrameSpacerHeight: 0,
                           trailingFrameSpacerHeight: 0,
@@ -1318,6 +1320,7 @@ class _XSheetFrameNumberRail extends StatelessWidget {
     this.viewportMainExtent = 0,
     this.geometry,
     this.playhead,
+    this.hover,
     this.markers,
   });
 
@@ -1347,6 +1350,11 @@ class _XSheetFrameNumberRail extends StatelessWidget {
   /// writes none; a rail without one (null) mounts the writing for its
   /// [markers] alone.
   final ValueListenable<int?>? playhead;
+
+  /// The frame a pointer hovers over on the rail (I-209), written as the
+  /// playhead's pair is — its scrub's (`TimelineFrameScrub.hover`); null
+  /// writes none.
+  final ValueListenable<int?>? hover;
 
   /// The cut's markers and their verbs (I-169) — the ruler's, down the
   /// rail's leading half.
@@ -1404,6 +1412,7 @@ class _XSheetFrameNumberRail extends StatelessWidget {
         writing: TimelineRulerPlayheadWritingPainter(
           scale: scale,
           playhead: playhead,
+          hover: hover,
           layout: XSheetFrameRailPainter.glyphsAt,
           markers: markers,
         ),
