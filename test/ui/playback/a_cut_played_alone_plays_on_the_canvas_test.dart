@@ -334,6 +334,19 @@ void main() {
   FramePictureView thePartner(WidgetTester tester) =>
       tester.widget<FramePictureView>(theTrackStacksPictures());
 
+  /// A screen standing in for the run's, to ask what the run lays its
+  /// picture with on it ([FramePictureView.around]).
+  StackedScreen aPicture() {
+    final EngineFrameTools(:composite, :letters) = appEngineFrameToolsOpen!;
+    final standIn = EngineStackScreen(composite, letters);
+    addTearDown(standIn.free);
+    return StackedScreen(
+      standIn,
+      viewport: CanvasViewport(),
+      landing: PictureLanding.fitted,
+    );
+  }
+
   /// Whether the run's picture sits in a clip of Flutter's — which would
   /// cut what its screen lays over it with it.
   Finder aClipAroundThePicture() => find.ancestor(
@@ -348,10 +361,19 @@ void main() {
   ) async {
     final s = await runningIntoAnOl(tester, cameraView: false);
 
+    final picture = aPicture();
+    final laid = theRunsPicture(tester).around!(picture);
     expect(
-      theRunsPicture(tester).around,
-      isNull,
-      reason: 'a cut played whole is cut nowhere: its picture laid alone',
+      laid.last,
+      same(picture),
+      reason: 'a cut played whole is cut nowhere: its picture laid as it '
+          'is, over the stage\'s planes laid with it',
+    );
+    expect(
+      laid.whereType<StackedGroup>().where(
+        (group) => group.parts.contains(picture),
+      ),
+      isEmpty,
     );
     expect(aClipAroundThePicture(), findsNothing);
     expect(
@@ -392,15 +414,10 @@ void main() {
     );
     (StackCorners, CanvasViewport, bool) seen(StackedOutline outline) =>
         (outline.corners, outline.viewport, outline.cut != null);
-    final EngineFrameTools(:composite, :letters) = appEngineFrameToolsOpen!;
-    final standIn = EngineStackScreen(composite, letters);
-    addTearDown(standIn.free);
-    final picture = StackedScreen(
-      standIn,
-      viewport: CanvasViewport(),
-      landing: PictureLanding.fitted,
-    );
-    final [laid] = theRunsPicture(tester).around!(picture);
+    final picture = aPicture();
+    // The stage's planes before it, cut at the camera's frame on their own
+    // (`stagePlaneParts`).
+    final laid = theRunsPicture(tester).around!(picture).last;
     expect(
       laid,
       isA<StackedGroup>().having((group) => group.parts, 'parts', [picture]),

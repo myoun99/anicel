@@ -958,13 +958,12 @@ class _InteractiveCanvasBuild {
       // step to, where the ghosts lie in place.
       drawnLive: drawnLive,
       carriesTheOverlays: panelsView == null,
-      around: _state._laidWith(
-        planes,
+      around: _state._laidWith(planes, (
         canvasSize: _canvasSize,
         shot: shot,
         view: panelsViewport,
         devicePixelRatio: EffectiveDevicePixelRatio.of(context),
-      ),
+      )),
       over: [
         // ⛔Standing with no ghost too: the cel the canvas drew live is read
         // off the widget the next build replaces ([FramePictureView.

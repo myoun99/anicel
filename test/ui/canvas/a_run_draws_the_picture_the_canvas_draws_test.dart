@@ -272,14 +272,12 @@ void main() {
                 ),
           laysWhatItMisses: live != null,
           wholeFrames: live == null,
-          around: (picture) => laidOnItsStage(
-            picture,
-            planes,
+          around: (picture) => laidOnItsStage(picture, planes, (
             canvasSize: canvasSize,
             shot: shot,
             view: view,
             devicePixelRatio: EffectiveDevicePixelRatio.of(context),
-          ),
+          )),
         ),
       ),
     ),

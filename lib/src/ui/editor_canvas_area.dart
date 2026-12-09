@@ -95,7 +95,7 @@ import 'playback/frame_wait_mark.dart';
 import 'playback/playback_run_layer.dart';
 import 'playback/recording_streamer_overlay.dart';
 import 'playback/stage_plane_parts.dart'
-    show StagePlanesUnder, laidOnItsStage;
+    show StagePlanesUnder, StageSeen, laidOnItsStage;
 import 'playback/transition_veil_paint.dart';
 import 'debug/device_grid_probe.dart';
 import 'debug/input_inspector.dart';
@@ -469,25 +469,16 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   /// ([FramePictureView.around]), and one made anew at each build would
   /// ask it for its frame again at each, though nothing it lays moved.
   List<ScreenStackPart> Function(StackedScreen picture) _laidWith(
-    StagePlanesUnder planes, {
-    required CanvasSize canvasSize,
-    required CameraShotAt? shot,
-    required CanvasViewport view,
-    required double devicePixelRatio,
-  }) {
-    final facts = (planes, canvasSize, shot, view, devicePixelRatio);
+    StagePlanesUnder planes,
+    StageSeen seen,
+  ) {
+    final facts = (planes, seen);
     final kept = _laidOnItsStage;
     if (kept != null && kept.facts == facts) {
       return kept.laid;
     }
-    List<ScreenStackPart> laid(StackedScreen picture) => laidOnItsStage(
-      picture,
-      planes,
-      canvasSize: canvasSize,
-      shot: shot,
-      view: view,
-      devicePixelRatio: devicePixelRatio,
-    );
+    List<ScreenStackPart> laid(StackedScreen picture) =>
+        laidOnItsStage(picture, planes, seen);
     _laidOnItsStage = (facts: facts, laid: laid);
     return laid;
   }

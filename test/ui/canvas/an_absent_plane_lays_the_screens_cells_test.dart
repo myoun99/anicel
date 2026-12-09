@@ -200,10 +200,12 @@ void main() {
           reach: reach,
           paperNone: paperNone,
         ),
-        canvasSize: canvasSize,
-        shot: null,
-        view: view,
-        devicePixelRatio: ratio,
+        (
+          canvasSize: canvasSize,
+          shot: null,
+          view: view,
+          devicePixelRatio: ratio,
+        ),
       ),
     ),
   );

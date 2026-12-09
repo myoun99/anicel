@@ -26,7 +26,17 @@ typedef StagePlanesUnder = ({
   bool paperNone,
 });
 
-/// The stage's planes under a cut of [canvasSize] on the screen its
+/// Where a cut's stage is seen: its [canvasSize], the camera's [shot] it
+/// is seen through (null: none), the panel's [view], and the display's
+/// [devicePixelRatio] — what its planes are laid by, besides themselves.
+typedef StageSeen = ({
+  CanvasSize canvasSize,
+  CameraShotAt? shot,
+  CanvasViewport view,
+  double devicePixelRatio,
+});
+
+/// The stage's planes under a cut of `canvasSize` on the screen its
 /// picture is shown on — parts of that screen's stack, laid before the
 /// picture ([FramePictureView.around], `ShownGuest.around`): seen through
 /// no camera, the pasteboard as far as it reaches and an absent paper's
@@ -111,12 +121,10 @@ typedef StagePlanesUnder = ({
 /// 10.3, an absent paper's edge was a blended column at 100% and at 150%
 /// where the paper's own was crisp).
 List<ScreenStackPart> stagePlaneParts(
-  StagePlanesUnder planes, {
-  required CanvasSize canvasSize,
-  required CameraShotAt? shot,
-  required CanvasViewport view,
-  required double devicePixelRatio,
-}) {
+  StagePlanesUnder planes,
+  StageSeen seen,
+) {
+  final (:canvasSize, :shot, :view, :devicePixelRatio) = seen;
   final board = canvasSize.pasteboardAt(planes.reach).rect;
   final apron = stackPaintOfPlane(planes.pasteboard);
   if (shot == null) {
@@ -181,25 +189,18 @@ List<ScreenStackPart> stagePlaneParts(
 
 /// What the cut a screen is its own lays its [picture] with: the stage's
 /// [planes] under it ([stagePlaneParts]) — none where null: a track's
-/// above the stage — and the picture cut where the camera's [shot] cuts
-/// it ([shotOutlines], [laidCutTo]). The editing canvas's and the film's
-/// first cut's alike, so pressing Play changes no pixel.
+/// above the stage — and the picture cut where the camera's shot it is
+/// [seen] through cuts it ([shotOutlines], [laidCutTo]). The editing
+/// canvas's and the film's first cut's alike, so pressing Play changes no
+/// pixel.
 List<ScreenStackPart> laidOnItsStage(
   StackedScreen picture,
-  StagePlanesUnder? planes, {
-  required CanvasSize canvasSize,
-  required CameraShotAt? shot,
-  required CanvasViewport view,
-  required double devicePixelRatio,
-}) => [
-  if (planes != null)
-    ...stagePlaneParts(
-      planes,
-      canvasSize: canvasSize,
-      shot: shot,
-      view: view,
-      devicePixelRatio: devicePixelRatio,
-    ),
-  ...(laidCutTo(shotOutlines(view, shot, canvasSize))?.call(picture) ??
+  StagePlanesUnder? planes,
+  StageSeen seen,
+) => [
+  if (planes != null) ...stagePlaneParts(planes, seen),
+  ...(laidCutTo(
+            shotOutlines(seen.view, seen.shot, seen.canvasSize),
+          )?.call(picture) ??
       [picture]),
 ];

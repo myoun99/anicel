@@ -276,14 +276,12 @@ class CanvasTrackStackView extends StatelessWidget {
     final floor = stackPaintOfPlane(_floorOnScreen);
     final canvasSize = unit.position.cut.canvasSize;
     return [
-      ...laidOnItsStage(
-        picture,
-        unit.isStage ? _planes : null,
+      ...laidOnItsStage(picture, unit.isStage ? _planes : null, (
         canvasSize: canvasSize,
         shot: unit.shot,
         view: view,
         devicePixelRatio: ratio,
-      ),
+      )),
       ..._veilsOf(unit, view, thinnedBy: 1),
       if (floor != null && weight < 1)
         StackedGroup([
@@ -419,13 +417,12 @@ class CanvasTrackStackView extends StatelessWidget {
     return [
       StackedGroup([
         if (unit.isStage)
-          ...stagePlaneParts(
-            _planes,
+          ...stagePlaneParts(_planes, (
             canvasSize: cut.canvasSize,
             shot: shot,
             view: view,
             devicePixelRatio: ratio,
-          ),
+          )),
         if (picture != null)
           StackedGroup(
             [picture],

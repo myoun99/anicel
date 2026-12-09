@@ -220,10 +220,12 @@ void main() {
           reach: reach,
           paperNone: false,
         ),
-        canvasSize: canvasSize,
-        shot: null,
-        view: CanvasViewport(),
-        devicePixelRatio: 1,
+        (
+          canvasSize: canvasSize,
+          shot: null,
+          view: CanvasViewport(),
+          devicePixelRatio: 1,
+        ),
       );
       expect(
         [

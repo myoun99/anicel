@@ -77,20 +77,22 @@ void main() {
           reach: PasteboardReach.whole,
           paperNone: true,
         ),
-        canvasSize: canvasSize,
-        shot: throughTheCamera
-            ? (
-                pose: pose,
-                frameSize: frameSize,
-                frameView: viewportAfter(
-                  view,
-                  cameraProjectionMatrix(pose, frameSize),
-                ),
-                landing: PictureLanding.fitted,
-              )
-            : null,
-        view: view,
-        devicePixelRatio: 1,
+        (
+          canvasSize: canvasSize,
+          shot: throughTheCamera
+              ? (
+                  pose: pose,
+                  frameSize: frameSize,
+                  frameView: viewportAfter(
+                    view,
+                    cameraProjectionMatrix(pose, frameSize),
+                  ),
+                  landing: PictureLanding.fitted,
+                )
+              : null,
+          view: view,
+          devicePixelRatio: 1,
+        ),
       ),
     );
   }
