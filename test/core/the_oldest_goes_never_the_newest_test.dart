@@ -232,6 +232,7 @@ void main() {
     expect(lru.keep('a', 30), 10, reason: 'the value it replaced');
     expect(lru.held, 50, reason: 'its cost went with it');
     expect(lru.take('b'), 20);
+    expect(lru.keys, ['a'], reason: 'what is taken leaves the order');
     expect(lru.take('nothing'), isNull);
     expect(lru.held, 30);
     lru.clear();
@@ -239,6 +240,9 @@ void main() {
     expect(gone, isEmpty);
     expect(lru.held, 0);
     expect(lru.length, 0);
+    expect(lru.keys, isEmpty);
+    lru.keep('c', 1);
+    expect(lru.keys, ['c'], reason: 'the order starts again from nothing');
   });
 
   test('a null kept is a value, not a miss', () {
