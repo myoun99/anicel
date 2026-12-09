@@ -2,7 +2,8 @@ import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/material.dart';
 
 import '../../services/command.dart' show PressedStep, WorkAhead;
-import '../../services/wait_window.dart' show StepBehind, reachesManyBlocks;
+import '../../services/wait_window.dart'
+    show StepBehind, StepUnderWay, reachesManyBlocks;
 import '../text/app_strings.dart';
 import 'app_progress_dialog.dart';
 
@@ -25,20 +26,31 @@ import 'app_progress_dialog.dart';
 /// What the [press] works out ahead of its step runs first behind the
 /// window, its progress the window's — the step's cels one at a time, the
 /// screen its turn between two (🗣️F-615, 유저 2026-11-19: 「ui안멈추게
-/// 뒤에서 돌게?하고 대상 프레임 수에 맞춰서 몇퍼센트인지 표시」). A step taken
-/// at once works out nothing ahead: it works it out as it is taken.
+/// 뒤에서 돌게?하고 대상 프레임 수에 맞춰서 몇퍼센트인지 표시」). On one block
+/// it runs with no window, the screen as it was till the step is taken —
+/// at once, as anything comes first ([StepUnderWay]; 🗣️a-single-cel-
+/// confirm-still-waits-for-the-gpu-in-its-step-Q1, 유저 2026-12-09:
+/// 「상자는 착지가 다 될 때까지 그대로, 그다음 한 번에 닫힘」).
 ///
-/// A step taken at once is DONE when this returns ([SynchronousFuture]):
-/// what a press does after its step (`.then`) follows it at once, as it did
-/// before the step had a window to stand behind (F-615 — every path that
-/// lands a session comes through here and finishes what it was for).
+/// A step on one block with nothing to work out ahead is DONE when this
+/// returns ([SynchronousFuture]): what a press does after its step
+/// (`.then`) follows it at once, as it did before the step had a window to
+/// stand behind (F-615 — every path that lands a session comes through here
+/// and finishes what it was for); one with work ahead, once it is taken.
+///
+/// A step under way is taken before this one, whatever this one is: steps
+/// land in the order they were pressed.
 Future<void> takeBehindTheWaitWindow(
   BuildContext context,
   PressedStep press, {
   required AppWaitWindow window,
   required Iterable<Object> blocks,
 }) {
+  StepUnderWay.instance.settle();
   if (!reachesManyBlocks(blocks)) {
+    if (press.ahead case final ahead?) {
+      return StepUnderWay.instance.take(press.step, ahead);
+    }
     press.step();
     return SynchronousFuture<void>(null);
   }
@@ -126,6 +138,8 @@ Future<void> stepBehindTheWaitWindow(
   StepBehind behind,
   VoidCallback step,
 ) async {
+  // A step under way lands first: the undo is of what was pressed before it.
+  StepUnderWay.instance.settle();
   // Only the app draws a window; one it did not make has nothing to show.
   if (behind.window case final AppWaitWindow window) {
     await _standBehind(context, step, window: window, ahead: behind.ahead);

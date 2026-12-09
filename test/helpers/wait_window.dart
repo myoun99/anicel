@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart' show ValueKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/services/wait_window.dart' show StepUnderWay;
 import 'package:anicel/src/ui/dialogs/app_progress_dialog.dart';
 
 import 'settle_async.dart';
@@ -95,7 +96,9 @@ void expectOneBar(List<double> told, List<double> stops) {
 }
 
 /// The wait window [press] stood behind — read while it was up, and gone
-/// now — or null when the press stood behind none.
+/// now — or null when the press stood behind none: a step on one block,
+/// taken once what it works out ahead is ([StepUnderWay]) — waited out
+/// here too.
 ///
 /// For a step that runs on the frame clock alone (F-551's doors: a step
 /// taken whole on the UI thread once the window is drawn); work that hops
@@ -152,6 +155,12 @@ Future<AppProgressDialog?> stepBehind(
   seen.stop();
   final stood = seen.window;
   if (stood == null) {
+    await settleAsync(tester, () => !StepUnderWay.instance.isUnderWay);
+    expect(
+      StepUnderWay.instance.isUnderWay,
+      isFalse,
+      reason: 'the step on one block was taken',
+    );
     return null;
   }
   expect(over(), isTrue, reason: 'the step behind the window was over');

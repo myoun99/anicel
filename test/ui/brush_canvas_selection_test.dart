@@ -32,6 +32,7 @@ import 'package:anicel/src/services/canvas_selection.dart'
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/services/history_manager.dart';
+import 'package:anicel/src/services/wait_window.dart' show StepUnderWay;
 import 'package:anicel/src/services/stamp_carry.dart' show applyHomography;
 import 'package:anicel/src/services/layer_pose_matrix.dart'
     show LayerPoseSample;
@@ -2113,9 +2114,17 @@ void main() {
       expect(inkAt(env.coordinator, 55, 50), isNonZero, reason: 'it moved');
     });
 
-    testWidgets('over one cel the door lands at once, and the deselect '
-        'follows in the same call', (tester) async {
-      final env = await pumpSelectionPanel(tester, tool: CanvasTool.move);
+    /// One cel's box moved and left open, its landing kept count of.
+    Future<
+      ({CanvasSelectionCommands commands, StepsKept history})
+    >
+    movedOnOneCel(WidgetTester tester) async {
+      final history = StepsKept();
+      final env = await pumpSelectionPanel(
+        tester,
+        tool: CanvasTool.move,
+        withHistory: history,
+      );
       env.commands.setRegion(selection);
       await tester.pump();
       env.commands.beginTransform();
@@ -2124,16 +2133,50 @@ void main() {
         (now) => now.copyWith(tx: 10, ty: 5),
       );
       await tester.pump();
+      addTearDown(StepUnderWay.instance.settle);
+      return (commands: env.commands, history: history);
+    }
+
+    // 🗣️a-single-cel-confirm-still-waits-for-the-gpu-in-its-step-Q1 (유저
+    // 2026-12-09: 「상자는 착지가 다 될 때까지 그대로, 그다음 한 번에 닫힘」).
+    testWidgets('over one cel the door stands behind no window: the box '
+        'stays till its landing is worked out, the step makes none of it, '
+        'and the deselect follows', (tester) async {
+      final env = await movedOnOneCel(tester);
 
       env.commands.deselect();
 
       expect(
         env.commands.region,
-        isNull,
-        reason: 'no window to wait for, so nothing waited',
+        isNotNull,
+        reason: 'the box as it was, its landing worked out meanwhile',
       );
+      expect(StepUnderWay.instance.isUnderWay, isTrue);
+      expect(
+        await settleAsync(tester, () {
+          expect(find.byType(AppProgressDialog), findsNothing);
+          return env.commands.region == null;
+        }),
+        isTrue,
+        reason: 'landed, then deselected',
+      );
+      expect(env.history.derivesAtTheStep, [1], reason: 'worked out ahead');
+      expect(env.history.derivesAfterIt, [1], reason: 'the step made none');
+    });
+
+    testWidgets('over one cel a key as its landing is worked out takes the '
+        'step first, where it stands', (tester) async {
+      final env = await movedOnOneCel(tester);
+
+      env.commands.deselect();
+      expect(StepUnderWay.instance.isUnderWay, isTrue);
+      await simulateKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+
+      expect(StepUnderWay.instance.isUnderWay, isFalse);
+      expect(env.history.derivesAfterIt, hasLength(1), reason: 'it landed');
       await tester.pump();
-      expect(find.byType(AppProgressDialog), findsNothing);
+      expect(env.commands.region, isNull, reason: 'and the deselect came');
+      await simulateKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     });
 
     testWidgets('a session that holds no change lands on nothing — a '

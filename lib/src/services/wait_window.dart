@@ -1,5 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyEvent, KeyUpEvent;
+
 import '../models/frame_id.dart';
 import '../models/layer.dart';
 import '../models/layer_id.dart';
@@ -90,4 +94,108 @@ final class StepWindows {
 
   /// The window [entry]'s first run stood behind; null for none.
   WaitWindow? of(Command entry) => _of[entry];
+}
+
+/// A step on one block that works something out ahead of it: taken once
+/// that is worked out — off the UI thread's wait, with no window (F-566),
+/// the screen as it was till then — or at once, where it stands, as
+/// anything comes meanwhile.
+///
+/// 🗣️a-single-cel-confirm-still-waits-for-the-gpu-in-its-step-Q1 (유저
+/// 2026-12-09: 「상자는 착지가 다 될 때까지 그대로, 그다음 한 번에 닫힘」 — the
+/// app goes on meanwhile, and what comes in between finishes the step
+/// first, waiting where it stands as before, and is taken after it). What
+/// comes: a key ([HardwareKeyboard] — heard before any shortcut is), a
+/// press on the canvas (`PressesWaitForTheFrame`, which holds it till the
+/// step is drawn), another step at a door or behind a window (each settles
+/// this first). ↩️A step on one block worked out what it lands as where it
+/// was taken, the UI thread waiting for the GPU: 🔬a cel's confirm 12.5–
+/// 14.1 ms on the desktop (12-01), a band's cel 28.0 and 27.8 ms on a
+/// Surface Pro 11 (12-05) — the cursor and every panel stood still.
+///
+/// ONE AT A TIME, the app's one ([instance]): a step taken while one is
+/// under way settles that one first, so steps land in the order they were
+/// pressed.
+final class StepUnderWay {
+  StepUnderWay._();
+
+  /// The app's one: one UI thread takes one step at a time.
+  static final StepUnderWay instance = StepUnderWay._();
+
+  _Pending? _pending;
+
+  final ValueNotifier<bool> _under = ValueNotifier<bool>(false);
+
+  /// Whether a step is under way, told as one starts and as it is taken.
+  ValueListenable<bool> get under => _under;
+
+  /// Whether a step is under way now.
+  bool get isUnderWay => _pending != null;
+
+  /// Takes [step] once [ahead] is worked out, or at once as anything comes
+  /// first ([settle]); done once it is taken. One under way is taken first.
+  /// ⚠️A work ahead that fails takes no step, as behind a window: the error
+  /// is the returned future's.
+  Future<void> take(void Function() step, WorkAhead ahead) {
+    settle();
+    final pending = _pending = _Pending(step);
+    _under.value = true;
+    HardwareKeyboard.instance.addHandler(_heardKey);
+    unawaited(
+      ahead((_) {}).then(
+        (_) => _taken(pending),
+        onError: (Object error, StackTrace stack) {
+          if (_letGo(pending)) {
+            pending.done.completeError(error, stack);
+          }
+        },
+      ),
+    );
+    return pending.done.future;
+  }
+
+  /// Takes the step under way now, where it stands — what it has not
+  /// worked out yet, it works out as it is taken. Nothing where none is.
+  void settle() {
+    if (_pending case final pending?) {
+      _taken(pending);
+    }
+  }
+
+  void _taken(_Pending pending) {
+    if (!_letGo(pending)) {
+      return;
+    }
+    try {
+      pending.step();
+    } finally {
+      pending.done.complete();
+    }
+  }
+
+  /// Whether [pending] was the step under way — none is now.
+  bool _letGo(_Pending pending) {
+    if (!identical(_pending, pending)) {
+      return false;
+    }
+    _pending = null;
+    HardwareKeyboard.instance.removeHandler(_heardKey);
+    _under.value = false;
+    return true;
+  }
+
+  /// A key, down or held, finishes the step first; it goes on as it came.
+  bool _heardKey(KeyEvent event) {
+    if (event is! KeyUpEvent) {
+      settle();
+    }
+    return false;
+  }
+}
+
+final class _Pending {
+  _Pending(this.step);
+
+  final void Function() step;
+  final Completer<void> done = Completer<void>();
 }

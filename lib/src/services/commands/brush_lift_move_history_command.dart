@@ -290,6 +290,10 @@ class BrushLiftMoveHistoryCommand
   /// put for after all is worked again in the step. ⚠️A paste's 아래 lays
   /// its run piled ([BrushBlendMode.blendsTheWholeStroke]), and brush dabs
   /// land as one stroke, which no told door lays: those are derived waited.
+  ///
+  /// A step on one cel is taken with no window, at once where anything
+  /// comes first (`StepUnderWay`): one landed while this was under way
+  /// derived its own, and this keeps nothing it made after.
   @override
   WorkAhead? workAhead({required bool undo}) {
     if (_landed || _ahead != null) {
@@ -320,7 +324,7 @@ class BrushLiftMoveHistoryCommand
       } else {
         made = _derive();
       }
-      if (!unput) {
+      if (!unput && !_landed) {
         // The landing asks whether the cel still shows anything, and a tile
         // the engine made reads itself back to answer: asked here, the
         // answer is the tile's own from now on (`CelPixelOverwriteCommand`'s

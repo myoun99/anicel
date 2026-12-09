@@ -181,6 +181,9 @@ class AppProgressDialog extends StatelessWidget {
 ///
 /// Every step [task] lands stands behind this same window again when it is
 /// undone or redone ([AppWaitWindow], 🗣️F-551-Q1).
+///
+/// A step under way on one block ([StepUnderWay]) is taken first: what
+/// stands behind the window — a save, a step on many — finds it landed.
 Future<T> runWithAppProgress<T>({
   required BuildContext context,
   required String title,
@@ -192,6 +195,7 @@ Future<T> runWithAppProgress<T>({
   VoidCallback? onCancel,
   ValueListenable<bool>? cancelLive,
 }) async {
+  StepUnderWay.instance.settle();
   // 🚨ONCE THE SCREEN WENT, THE WORK RUNS BARE ([LostScreen]). The window
   // has to be built before the work starts (below), and no frame is drawn
   // on a screen whose device went — so behind it the work would never

@@ -360,6 +360,10 @@ class _CanvasPanelLift {
   /// thread — 🔬two turns of 28.0 and 27.8 ms as a band turned by 15 was
   /// confirmed (검증/서피스, Surface Pro 11, S5_BA cut 352, 0bf475cbb), and
   /// no range row was left for the work ahead.
+  ///
+  /// A confirm on one cel works it out with no window, and is taken first
+  /// where anything comes meanwhile (`StepUnderWay`): the work stops at the
+  /// session's close, what it would make next landed already.
   WorkAhead? confirmAhead(
     int liftToken,
     StampCarry? carry,
@@ -376,6 +380,9 @@ class _CanvasPanelLift {
       var done = 0;
       void celDone() => report(doneShare(done += 1, cels.length));
       for (final (i, cel) in session.cels.indexed) {
+        if (!identical(_session, session)) {
+          return;
+        }
         final key = store.canonicalKeyOf(cel.key);
         if (session.own.containsKey(key)) {
           continue;
@@ -388,6 +395,9 @@ class _CanvasPanelLift {
         );
         await work.landing.workAhead(undo: false)?.call((_) {});
         celDone();
+      }
+      if (!identical(_session, session)) {
+        return;
       }
       await _range.ahead(session, carry, celDone);
       // The range's last keys may name only cels already landing — a
