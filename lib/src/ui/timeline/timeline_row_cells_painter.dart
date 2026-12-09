@@ -64,6 +64,7 @@ import '../text/laid_out_glyph.dart';
 import 'timeline_glyph_cache.dart';
 import 'timeline_grid_metrics.dart' show timelineFirstOnStride;
 import 'timeline_grid_screen.dart';
+import 'timeline_grid_tile_picture.dart' show TimelineGridTilePicture;
 import 'timeline_grid_tile_store.dart';
 import 'timeline_se_row_visual.dart' show TimelineRowSounds;
 import '../effective_device_pixel_ratio.dart';
@@ -938,13 +939,11 @@ class TimelineRowCellsPainter extends CustomPainter
   }
 
   /// The substrate through the tile store: a tile is one lay on [laying] —
-  /// baked in this paint where an edit moved the span or nothing stands in
-  /// for it ([TimelineGridTileStore.tileFor]) — a span the tiles kept over
-  /// its frames stand in for, scaled, while it is rastered
-  /// ([TimelineGridTileStore.standInFor]), and one the engine cannot answer
-  /// this frame keeps the classic paint underneath while its raster lands
-  /// off-frame; the two spans past the window are asked for so a scroll
-  /// finds them warm.
+  /// baked in this paint where it is not kept as the span shows now
+  /// ([TimelineGridTileStore.tileFor]) — and a span the engine cannot
+  /// answer this frame keeps the classic paint underneath while its raster
+  /// lands off-frame; the two spans past the window are asked for so a
+  /// scroll finds them warm.
   /// Answers the spans it laid — their tiles carry the foreground ink — and
   /// of them, those the frame up does not show yet.
   ({List<(int, int)> laid, List<(int, int)> notUp}) _paintTiledSubstrate(
@@ -988,12 +987,11 @@ class TimelineRowCellsPainter extends CustomPainter
     return (laid: laid, notUp: notUp);
   }
 
-  /// The span from [spanStart] to [spanEnd] laid on [laying] — its tile, or
-  /// what the tiles kept stand in for it with — answering whether the frame
-  /// up shows it, and null where the store has nothing for it: the row
-  /// paints that itself, glyphs and all, and one the frame up was laid
-  /// before ([TimelineGridScreenLaying.lay]) where the scene shows it
-  /// ([_drawItself]).
+  /// The span from [spanStart] to [spanEnd] laid on [laying] — its tile —
+  /// answering whether the frame up shows it, and null where the store has
+  /// nothing for it: the row paints that itself, glyphs and all, and one
+  /// the frame up was laid before ([TimelineGridScreenLaying.lay]) where
+  /// the scene shows it ([_drawItself]).
   bool? _laysUp(
     TimelineGridTileStore store,
     TimelineGridScreenLaying laying,
@@ -1006,28 +1004,9 @@ class TimelineRowCellsPainter extends CustomPainter
       spanEndIndexExclusive: spanEnd,
       devicePixelRatio: devicePixelRatio,
     );
-    final tiles = picture != null
-        ? [
-            (
-              picture: picture,
-              spanStartIndex: spanStart,
-              spanEndIndexExclusive: spanEnd,
-            ),
-          ]
-        : store.standInFor(
-            painter: this,
-            spanStartIndex: spanStart,
-            spanEndIndexExclusive: spanEnd,
-            devicePixelRatio: devicePixelRatio,
-          );
-    if (tiles == null) {
-      return null;
-    }
-    var up = true;
-    for (final tile in tiles) {
-      up = _layTile(laying, tile, spanStart, spanEnd) && up;
-    }
-    return up;
+    return picture == null
+        ? null
+        : laying.lay(_tileOnto(picture, spanStart, spanEnd));
   }
 
   /// What the row draws itself of the spans [notUp] it laid and the frame
@@ -1064,46 +1043,26 @@ class TimelineRowCellsPainter extends CustomPainter
     },
   );
 
-  /// [tile] laid over the cells of the frames it holds from [from] to [to]
-  /// — the whole of it for its own span, or the part of it a span cut
-  /// otherwise stands on ([TimelineGridTileStore.standInFor]) — answering
-  /// whether the frame up shows it ([TimelineGridScreenLaying.lay]).
-  bool _layTile(
-    TimelineGridScreenLaying laying,
-    TileStandIn tile,
-    int from,
-    int to,
-  ) => laying.lay(_tileOnto(tile, from, to));
-
-  /// [tile] over the cells of the frames it holds from [from] to [to], as
-  /// the row lays it ([_layTile]) — in this frame, or where a turn will
+  /// [picture], the span from [spanStart] to [spanEnd]'s, over its cells as
+  /// the row lays it ([_laysUp]) — in this frame, or where a turn will
   /// stand it ([_laidOnTheNextPage]): a cell stands where it stood on the
   /// screen's box whichever window the row is cut by.
-  TimelineGridScreenTile _tileOnto(TileStandIn tile, int from, int to) {
-    final first = math.max(from, tile.spanStartIndex);
-    final last = math.min(to, tile.spanEndIndexExclusive);
-    final frames = tile.spanEndIndexExclusive - tile.spanStartIndex;
+  TimelineGridScreenTile _tileOnto(
+    TimelineGridTilePicture picture,
+    int spanStart,
+    int spanEnd,
+  ) {
     // What its cells were drawn on, not the whole pixels around them: one
     // of its pixels to a device pixel (F-604, [TimelineGridTilePicture]).
-    final drawn = tile.picture.drawn;
-    final main = extentAlong(axis, drawn);
-    final src = rectAlong(
-      axis,
-      along: (
-        from: main * (first - tile.spanStartIndex) / frames,
-        to: main * (last - tile.spanStartIndex) / frames,
-      ),
-      across: (from: 0, to: extentAcross(axis, drawn)),
-    );
     final dst = rectAlong(
       axis,
       along: (
-        from: startAlong(axis, cellRectFor(first)),
-        to: endAlong(axis, cellRectFor(last - 1)),
+        from: startAlong(axis, cellRectFor(spanStart)),
+        to: endAlong(axis, cellRectFor(spanEnd - 1)),
       ),
       across: (from: 0, to: crossAxisExtent),
     );
-    return (picture: tile.picture, from: src, onto: dst);
+    return (picture: picture, from: Offset.zero & picture.drawn, onto: dst);
   }
 
   /// 🚨WHAT THIS ROW LAYS WHERE THE NEXT PAGE'S TURN STANDS IT — the tile
@@ -1135,12 +1094,7 @@ class TimelineRowCellsPainter extends CustomPainter
       if (picture == null) {
         return null;
       }
-      final tile = (
-        picture: picture,
-        spanStartIndex: start,
-        spanEndIndexExclusive: end,
-      );
-      tiles.add(_tileOnto(tile, start, end));
+      tiles.add(_tileOnto(picture, start, end));
     }
     return (axis: axis, along: page.along, tiles: tiles);
   }

@@ -13,7 +13,6 @@ import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/timeline/collapsed_row_overlay.dart';
 import 'package:anicel/src/ui/timeline/frame_ruler_view.dart';
-import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_row.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 
@@ -75,8 +74,6 @@ Future<void> _pumpFolded(
     find.byKey(const ValueKey<String>('floating-bottom-collapse')),
   );
   await tester.pumpAndSettle();
-  // The rows the fold laid out anew stand at a new extent on the engine.
-  await tester.pump(TimelineGridTileStore.zoomSettles);
 }
 
 Finder _cutBlocks() => find.descendant(

@@ -23,11 +23,7 @@ enum PressHeard {
 
   /// A timeline grid row was shown a tile of the look it had before
   /// (`TimelineGridTileStore.tileFor`, its stale arm).
-  stale('stale'),
-
-  /// A timeline grid row was shown other spans' tiles standing in
-  /// (`TimelineGridTileStore.tileFor`'s stand-in arm, or `standInFor`).
-  standIn('stand-in');
+  stale('stale');
 
   const PressHeard(this.word);
 
@@ -88,8 +84,6 @@ abstract final class PressAftermath {
     'value=',
     '_heardThePreview',
     'tileFor',
-    'standInFor',
-    '_shownStandingIn',
     '<anonymous closure>',
   };
 
