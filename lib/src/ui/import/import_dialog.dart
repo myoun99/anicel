@@ -1838,18 +1838,14 @@ class _ImportDialogState extends State<ImportDialog> {
     // waits out the reads the rows asked for ([_probeRun]) — and places the
     // rows those runs make: a picture another row brings is that row's
     // ([_fileRows]). The wait is a piece of the bar, as each row is.
-    final waitShare = 1 / (1 + _rowsByName(placing));
+    final waitShare = 1 / (1 + _rowsPlaced(placing).length);
     final waited = await _waitForTheReads(
       (fraction) => report(runShare(fraction, from: 0, to: waitShare)),
     );
     if (!mounted) {
       return false;
     }
-    final rows = _fileRows;
-    final paths = [
-      for (final path in placing)
-        if (rows.containsKey(path) && _fileComesIn(path)) path,
-    ];
+    final paths = _rowsPlaced(placing);
     final count = paths.length;
     final from = waited ? waitShare : 0.0;
     for (final (index, path) in paths.indexed) {
@@ -1898,18 +1894,16 @@ class _ImportDialogState extends State<ImportDialog> {
     return true;
   }
 
-  /// How many rows [placing] stands as by the names of its pictures — a
-  /// numbered run's one row each — before their sizes are read
-  /// ([_namedRunOf]).
-  int _rowsByName(List<String> placing) => {
-    for (final path in placing)
-      switch (_namedRunOf(path)) {
-        final run? => normalizedMediaPath(
-          _runPicturePath(path, run.pictures.first),
-        ),
-        null => normalizedMediaPath(path),
-      },
-  }.length;
+  /// The rows of [placing] the press places, as they stand ([_fileRows]) —
+  /// a numbered run's one row, as its names say it while its pictures are
+  /// measured — and each switched on ([_fileComesIn]).
+  List<String> _rowsPlaced(List<String> placing) {
+    final rows = _fileRows;
+    return [
+      for (final path in placing)
+        if (rows.containsKey(path) && _fileComesIn(path)) path,
+    ];
+  }
 
   /// One file through its door, telling [within] how far it is. ⛔A file
   /// that fails does NOT abort the batch: it leaves a named warning and the
