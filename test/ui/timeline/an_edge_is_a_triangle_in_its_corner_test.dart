@@ -21,7 +21,7 @@ import 'package:anicel/src/ui/timeline/timeline_frame_span_layout.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart'
     show timelineLayerRowHeight;
 import 'package:anicel/src/ui/timeline/timeline_grid_shapes.dart'
-    show paintTimelineGridShapes, timelineGridPixelsFrom;
+    show TimelineGridShapes, paintTimelineGridShapes, timelineGridPixelsFrom;
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_ops.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart'
     show
@@ -409,6 +409,56 @@ void main() {
           'picture kept of its pixels',
     );
     expect(await painted(rest), atRest, reason: 'and back at rest, as it was');
+  });
+
+  // 🔬F-658 (2026-12-09): the pictures kept are the bounded cache's one
+  // order (Lru) — and no pin said they were kept at all, nor bounded.
+  test('a picture drawn once is laid again from what is kept; past their '
+      'bytes the one laid longest ago is let go, never the newest', () {
+    void lay(Color color, {int side = 8}) => paintTimelineGridShapes(
+      Canvas(ui.PictureRecorder()),
+      box: Rect.fromLTWH(0, 0, side.toDouble(), side.toDouble()),
+      pixels: (origin: Offset.zero, devicePixelRatio: 1),
+      write: (writer) =>
+          writer.fillRect(0, 0, side, side, timelineGridPackRgba(color)),
+    );
+    final drawn = TimelineGridShapes.debugPicturesDrawn;
+    const once = Color(0xff123456);
+    lay(once);
+    lay(once);
+    expect(
+      TimelineGridShapes.debugPicturesDrawn - drawn,
+      1,
+      reason: 'the same stream on the same pixels: drawn once',
+    );
+
+    // Big enough that a handful pass what is kept: 200 px a side, a
+    // sixth of it each.
+    final big = TimelineGridShapes.debugPicturesDrawn;
+    final colours = [for (var at = 0; at < 10; at += 1) Color(0xff400000 + at)];
+    for (final colour in colours) {
+      lay(colour, side: 200);
+    }
+    expect(TimelineGridShapes.debugPicturesDrawn - big, colours.length);
+    expect(TimelineGridShapes.keptShapeBytes, greaterThan(0));
+    expect(
+      TimelineGridShapes.keptShapeBytes,
+      lessThanOrEqualTo(1 << 20),
+      reason: 'kept within its bytes',
+    );
+    final again = TimelineGridShapes.debugPicturesDrawn;
+    lay(colours.last, side: 200);
+    expect(
+      TimelineGridShapes.debugPicturesDrawn,
+      again,
+      reason: 'the newest is kept',
+    );
+    lay(colours.first, side: 200);
+    expect(
+      TimelineGridShapes.debugPicturesDrawn,
+      again + 1,
+      reason: 'the one laid longest ago went',
+    );
   });
 
   test('the dense rows answer a press in the box and ONLY in the box — the '

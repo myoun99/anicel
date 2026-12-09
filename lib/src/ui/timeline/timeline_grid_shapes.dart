@@ -142,6 +142,11 @@ final _drawn = _CpuPictures();
 abstract final class TimelineGridShapes {
   /// The bytes of the pictures kept to be laid again.
   static int get keptShapeBytes => _drawn.bytes;
+
+  /// How many pictures have been drawn on the CPU — the work [_drawn]
+  /// saves, read by the test that pins it.
+  @visibleForTesting
+  static int get debugPicturesDrawn => _CpuPictures._drawnCount;
 }
 
 /// What a picture was drawn of: its window of the stream's pixels and the
@@ -232,21 +237,26 @@ final class _CpuPictures {
     _kept.keep(asked, image);
   }
 
+  static int _drawnCount = 0;
+
   /// The raster's pixels of [asked], with its clear rim round them — made a
   /// picture from the bytes the engine drew them in, rim and all.
-  static ui.Image _pictureOf(_Asked asked) => gpuGridDrawnOnCpu(
-    asked.ops,
-    x: asked.x,
-    y: asked.y,
-    width: asked.width,
-    height: asked.height,
-    rim: _rim,
-    read: (rimmed) => pictureOf(
-      StraightRgbaRows.given(
-        rimmed,
-        asked.width + 2 * _rim,
-        asked.height + 2 * _rim,
+  static ui.Image _pictureOf(_Asked asked) {
+    _drawnCount += 1;
+    return gpuGridDrawnOnCpu(
+      asked.ops,
+      x: asked.x,
+      y: asked.y,
+      width: asked.width,
+      height: asked.height,
+      rim: _rim,
+      read: (rimmed) => pictureOf(
+        StraightRgbaRows.given(
+          rimmed,
+          asked.width + 2 * _rim,
+          asked.height + 2 * _rim,
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
