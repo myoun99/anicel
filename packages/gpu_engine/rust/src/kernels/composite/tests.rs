@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use super::{
     Batch, Budget, BufferChain, Compiled, Composite, DEPTH, KeyChain, Laid, NO_EDGE, Plan, Step,
-    TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet, WHOLE, check_depth, cut,
+    TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet, WHOLE, check_depth, compile, cut,
 };
 use crate::device::{Encoding, Engine};
 use crate::kernels::blend::mode::{
@@ -2373,12 +2373,15 @@ fn a_pass_compiled_for_a_plan_composites_as_the_full_one() {
     assert!(passes.made(masked_turn).is_some());
 }
 
-// A plan whose every step lays in normal takes a pass compiled for normal
-// alone — the same bytes as the pass of every mode —, and one with a step in
-// another mode the pass of every mode (card a-transform-drag-over-folder-
-// rows-draws-a-frame-in-a-third-of-a-second, 2026-12-09: 🔬the Surface's GPU
-// took 42–44% less over the same rows with the modes left out). On a
-// composite asked for nothing yet, the first plan is the full pass's.
+// A plan whose every step lays in normal — a folder opened, its rows and its
+// close — takes a pass compiled for normal alone, the same bytes as the pass
+// of every mode; one with a step in another mode takes the pass of every
+// mode (card a-transform-drag-over-folder-rows-draws-a-frame-in-a-third-of-
+// a-second, 2026-12-09: 🔬the Surface's GPU took 42–44% less over the same
+// rows with the modes left out). The pass compiled so lays every step in
+// normal, whatever its mode: a plan of other modes put through it comes out
+// as the plan of normal ones. On a composite asked for nothing yet, the
+// first plan is the full pass's.
 #[test]
 fn a_plan_laid_in_normal_alone_takes_a_pass_without_the_modes() {
     let rig = Rig::new();
@@ -2386,24 +2389,31 @@ fn a_plan_laid_in_normal_alone_takes_a_pass_without_the_modes() {
         Step::Row { set, keys, chain, map, matrix, opacity, mode: _, masked } => {
             Step::Row { set, keys, chain, map, matrix, opacity, mode: NORMAL, masked }
         }
+        Step::Close { opacity, mode: _, matrix, chain } => Step::Close { opacity, mode: NORMAL, matrix, chain },
         other => other,
     };
-    let mut normal = rows();
+    let mut normal = folders();
     normal.steps = normal.steps.into_iter().map(in_normal).collect();
     let by_the_full = widest_on(&rig, &normal);
     rig.composite.settle();
     let asked = rig.composite.passes.asked_for();
     let [own] = asked[..] else { panic!("one pass asked for: {asked:?}") };
-    assert!(own.normal, "a plan of normal rows asks for normal alone: {own:?}");
+    assert!(own.normal, "a folder of normal rows closed in normal asks for normal alone: {own:?}");
     assert!(widest_on(&rig, &normal) == by_the_full, "the same bytes by its own pass");
-    let _ = widest_on(&rig, &rows());
+    let _ = widest_on(&rig, &folders());
     rig.composite.settle();
     let asked = rig.composite.passes.asked_for();
+    let every_mode = asked.iter().copied().find(|each| !each.normal);
     assert!(
-        asked.iter().any(|each| !each.normal && Compiled { normal: true, ..*each } == own),
-        "a multiply and a screen row ask for every mode: {asked:?}",
+        every_mode.is_some_and(|each| Compiled { normal: true, ..each } == own),
+        "an overlay row and a multiply close ask for every mode: {asked:?}",
     );
-    assert_pinned("composite/rows", &widest_on(&rig, &rows()));
+    assert_pinned("composite/folders", &widest_on(&rig, &folders()));
+    let every_mode = every_mode.expect("asked for above");
+    let composite = &rig.composite;
+    let normal_alone = Compiled { normal: true, ..every_mode };
+    composite.passes.put(every_mode, compile(rig.engine, &composite.sources(), composite.surface_binding(), normal_alone));
+    assert!(widest_on(&rig, &folders()) == by_the_full, "the pass for normal alone lays every mode in normal");
 }
 
 // A keyed row in every pose comes out the same from the full pass and from
