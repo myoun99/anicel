@@ -153,23 +153,21 @@ class PanelPressMenus implements PressMenus {
   /// 🗣️I-188 (유저 2026-12-03): 「우클릭하고 작업이 끝나면 선택범위
   /// 돌릴수있나? … 아무것도 안하고 창 끝내도 풀리도록 … 규칙은 최대한
   /// 단순하면좋음」, and Q7 「모든 우클릭 메뉴에 같은 규칙으로 하자」 — every
-  /// noun's menu, closed with a row chosen or none, lets the selection go:
-  /// what a settled tap on this panel lets go
-  /// ([EditorSessionManager.clearTimelineSelections]) — one row or many, of
-  /// the panel the menu opened on. ⛔Not the row you stand on
+  /// noun's menu, closed with a row chosen or none, lets go the selection
+  /// its PRESS made ([RangeSelections.letGoWhatThePressMade]), of the panel
+  /// the menu opened on. ⛔Not the row you stand on
   /// (`Standing.currentRow`): the selection is the rows swept, a state of
-  /// its own (`RowSelection`). ⛔Nor one a row of the menu began
-  /// (🗣️F-649 — 행 전체 선택): that is the row's work
-  /// ([RangeSelections.letGoUnlessOneBegunSince]).
+  /// its own (`RowSelection`).
   bool _open(
     BuildContext context,
     HeldPress held, {
     required VoidCallback pick,
     required List<PanelFlyoutEntry> Function() entries,
   }) {
-    pick();
     final selections = session.rangeSelections;
-    final begun = selections.selectionsBegun;
+    final before = selections.selectionsBegun;
+    pick();
+    final made = selections.selectionsBegun;
     unawaited(
       showPressMenu(
         context,
@@ -177,7 +175,8 @@ class PanelPressMenus implements PressMenus {
         // stood.
         entries: entries(),
         held: held,
-        onClosed: () => selections.letGoUnlessOneBegunSince(begun),
+        onClosed: () =>
+            selections.letGoWhatThePressMade(before: before, made: made),
       ),
     );
     return true;

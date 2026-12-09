@@ -206,9 +206,12 @@ void main() {
 
   // 🗣️I-188 (유저 2026-12-03): 「우클릭하고 작업이 끝나면 선택범위
   // 돌릴수있나? … 아무것도 안하고 창 끝내도 풀리도록 … 규칙은 최대한
-  // 단순하면좋음」 — and Q7 「모든 우클릭 메뉴에 같은 규칙으로 하자」.
-  group('🗣️I-188: a menu closed lets the selection go, and the row stood '
-      'on stays', () {
+  // 단순하면좋음」 — and Q7 「모든 우클릭 메뉴에 같은 규칙으로 하자」. 🗣️F-676
+  // (유저 2026-12-09): 「우클릭 시 앱이 만든 선택범위만 지우도록. 즉 유저가
+  // 레이어 여러개 선택하고 우클릭하고 끝나면 선택범위 안사라지게」.
+  group('🗣️I-188 · F-676: a menu closed lets go the selection its press '
+      'made, keeps the one it was opened inside, and the row stood on '
+      'stays', () {
     // A drawing row the hand does not stand on — one a copy and a delete
     // take (the camera row is neither's).
     Future<Layer> rightClickAnotherDrawingRow(
@@ -245,24 +248,52 @@ void main() {
       expect(session.activeLayerId, other.id);
     });
 
-    testWidgets('🎯a frame band\'s menu, closed with nothing chosen', (
-      tester,
-    ) async {
+    testWidgets('🎯a frame band\'s menu, opened inside the band and closed '
+        'with nothing chosen, leaves the band', (tester) async {
       final session = await pumpTwoRows(tester);
       final row = session.activeLayerId!.value;
       await _sweep(tester, row, from: 1, to: 4);
+      final band = session.frameRangeSelection.value;
       await _rightClick(tester, timelineCellCenter(tester, row, 2));
       expect(
         session.frameRangeSelection.value,
-        isNotNull,
+        allOf(isNotNull, band),
         reason: '⛔premise: a press inside the band keeps it',
       );
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(_menuRows(tester), isEmpty, reason: '⛔premise: it closed');
-      expect(session.frameRangeSelection.value, isNull);
+      expect(session.frameRangeSelection.value, band);
       expect(session.activeLayerId!.value, row);
+    });
+
+    testWidgets('🎯rows the hand selected, one of them right-clicked — the '
+        'menu closed leaves them all', (tester) async {
+      final session = await pumpTwoRows(tester);
+      final drawn = [
+        for (final layer in session.requireActiveCut.layers)
+          if (layer.kind == LayerKind.animation) LayerRowAddress(layer.id),
+      ];
+      session.rowSelectionVerbs
+        ..beginRowSelection(drawn.first)
+        ..updateRowSelectionOver(drawn, 1)
+        ..endRowSelection();
+      await tester.pumpAndSettle();
+      expect(session.rowSelection.value, drawn, reason: '⛔premise');
+
+      await _rightClick(
+        tester,
+        tester.getCenter(
+          theNameOf(find.named('timeline-layer-row-${drawn.last.layerId}')),
+        ),
+      );
+      expect(_menuRows(tester), isNotEmpty, reason: '⛔premise: it opened');
+      expect(session.rowSelection.value, drawn, reason: '⛔premise: kept');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(_menuRows(tester), isEmpty, reason: '⛔premise: it closed');
+      expect(session.rowSelection.value, drawn);
     });
 
     testWidgets('🎯a delete that asks first takes the rows it asked about — '

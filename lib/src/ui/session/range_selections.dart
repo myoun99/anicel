@@ -340,24 +340,29 @@ class RangeSelections {
     }
   }
 
-  /// How many selections have begun ([claimSelection]) — the mark a press
-  /// menu takes as it opens, for [letGoUnlessOneBegunSince] as it closes.
+  /// How many selections have begun ([claimSelection]) — the marks a press
+  /// menu takes round its press, for [letGoWhatThePressMade] as it closes.
   int get selectionsBegun => _selectionsBegun;
   var _selectionsBegun = 0;
 
   /// What a press menu lets go as it closes (🗣️I-188-Q7, 유저 2026-12-03:
-  /// 「모든 우클릭 메뉴에 같은 규칙으로」): every selection
-  /// ([clearTimelineSelections]) — the one the menu was opened over, which
-  /// its press made or kept — unless one began since [mark]. That one a row
-  /// of the menu made, and it is the row's, as the pill's same row leaves
-  /// it.
+  /// 「모든 우클릭 메뉴에 같은 규칙으로」): the selection its PRESS made —
+  /// one begun between [before] and [made] ([claimSelection]) — while it is
+  /// still the last one begun ([clearTimelineSelections]).
+  ///
+  /// 🗣️F-676 (유저 2026-12-09): 「우클릭 시 앱이 만든 선택범위만
+  /// 지우도록. 즉 유저가 레이어 여러개 선택하고 우클릭하고 끝나면 선택범위
+  /// 안사라지게. 규칙만 단순하게 법 단순하게해서 해결」 — a press inside a
+  /// selection keeps it and begins none: it is the user's, and stays.
+  /// ↩️Till F-676 the close let go every selection, the one its press kept
+  /// as well.
   ///
   /// 🗣️F-649 (유저 2026-12-04): 「싱크행의 프레임블록 우클릭하고
   /// 행전체선택하면 작동안함. 프레임알약버튼의 행전체선택은 작동하는데.
-  /// 사본인가?」 — no copy: the menu's row is the pill's row, and the close
-  /// let go the band it had just selected, on every row.
-  void letGoUnlessOneBegunSince(int mark) {
-    if (_selectionsBegun == mark) {
+  /// 사본인가?」 — one begun since [made] a row of the menu began, and it is
+  /// the row's, as the pill's same row leaves it.
+  void letGoWhatThePressMade({required int before, required int made}) {
+    if (made != before && _selectionsBegun == made) {
       clearTimelineSelections();
     }
   }
