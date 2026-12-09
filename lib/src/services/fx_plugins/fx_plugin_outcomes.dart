@@ -1,7 +1,7 @@
-import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/lru.dart';
 import '../../core/once_a_microtask.dart';
 import '../../models/cut_id.dart';
 import '../../models/fx_plugin_run.dart';
@@ -44,8 +44,11 @@ final class FxPluginOutcomes extends ChangeNotifier {
   /// one for the same sample of the same effect, worn alike at the same
   /// frame — so a picture that tells again what its steps told
   /// (`EngineFramePicture.hold`) keeps one of each, however often its
-  /// chain is bound anew.
-  final LinkedHashMap<_Teller, FxPluginTold> _tellers = LinkedHashMap();
+  /// chain is bound anew. The bounded cache's one order ([Lru]): ↩️a map
+  /// written out as one, taken out and put back (F-658, 2026-12-09).
+  final Lru<_Teller, FxPluginTold> _tellers = Lru(
+    entryCap: () => _tellersKept,
+  );
   static const int _tellersKept = 256;
   bool _disposed = false;
 
@@ -61,7 +64,7 @@ final class FxPluginOutcomes extends ChangeNotifier {
     final place = (owner: worn.owner, effect: worn.effect);
     final wearer = (cut: cut, row: worn.wearer);
     final before = _places[place]?[frame]?[wearer];
-    if (before?.went[sample] case final failed?) {
+    if (before?.went.peek(sample) case final failed?) {
       _set(before!, failed: failed);
     }
     void told({required bool failed}) {
@@ -72,12 +75,7 @@ final class FxPluginOutcomes extends ChangeNotifier {
     }
 
     final teller = (place: place, wearer: wearer, frame: frame, sample: sample);
-    final handed = _tellers.remove(teller) ?? told;
-    _tellers[teller] = handed;
-    if (_tellers.length > _tellersKept) {
-      _tellers.remove(_tellers.keys.first);
-    }
-    return handed;
+    return _tellers.resolve(teller, () => told);
   }
 
   /// Whether a run of [place] at [frame] last failed, worn by any row.
@@ -87,7 +85,11 @@ final class FxPluginOutcomes extends ChangeNotifier {
   /// Lets go of what plugin [pluginId]'s runs told: a build of it let go
   /// of — replaced or taken off — tells nothing of the next.
   void forget(String pluginId) {
-    _tellers.removeWhere((teller, _) => teller.sample.plugin?.id == pluginId);
+    for (final teller in _tellers.keys) {
+      if (teller.sample.plugin?.id == pluginId) {
+        _tellers.take(teller);
+      }
+    }
     var failedGone = false;
     for (final frames in _places.values) {
       for (final wearers in frames.values) {
@@ -142,19 +144,15 @@ typedef _Teller = ({
 final class _Worn {
   bool failed = false;
 
-  /// The samples run, the newest last.
-  final LinkedHashMap<ResolvedLayerEffect, bool> went = LinkedHashMap();
+  /// The samples run, the newest last — the bounded cache's one order
+  /// ([Lru]).
+  final Lru<ResolvedLayerEffect, bool> went = Lru(entryCap: () => _kept);
 
   /// ⚖️As many as an undo is likely to walk back through, at a few numbers
   /// each.
   static const int _kept = 16;
 
   void remember(ResolvedLayerEffect sample, {required bool failed}) {
-    went
-      ..remove(sample)
-      ..[sample] = failed;
-    if (went.length > _kept) {
-      went.remove(went.keys.first);
-    }
+    went.keep(sample, failed);
   }
 }

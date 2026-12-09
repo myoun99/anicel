@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/lru.dart';
 import '../../models/canvas_size.dart';
 import '../../models/media_asset.dart';
 import '../../native/qa_memory.dart';
@@ -78,8 +79,13 @@ class MediaPoolPictures extends ChangeNotifier {
     physicalMemoryBytes: QaMemory.physicalMemoryBytes,
   );
 
-  /// The files open now, the one drawn from last at the end.
-  final Map<_PoolFile, ViewerDocument> _documents = {};
+  /// The files open now, the one drawn from last the newest — the bounded
+  /// cache's one order ([Lru]), a file let go of closed. ↩️A map written
+  /// out as one, taken out and put back (F-658, 2026-12-09).
+  final Lru<_PoolFile, ViewerDocument> _documents = Lru(
+    entryCap: () => openFiles,
+    letGo: (_, document) => unawaited(document.dispose()),
+  );
 
   final Set<_PoolFile> _unreadable = {};
 
@@ -157,9 +163,7 @@ class MediaPoolPictures extends ChangeNotifier {
   /// ([ShownRasters.want]): a file is never closed under a render.
   Future<ViewerDocument?> _documentOf(MediaAsset asset) async {
     final file = (path: asset.path, carry: asset.carry);
-    final kept = _documents.remove(file);
-    if (kept != null) {
-      _documents[file] = kept;
+    if (_documents.use(file) case final kept?) {
       return kept;
     }
     ViewerDocument? opened;
@@ -176,11 +180,7 @@ class MediaPoolPictures extends ChangeNotifier {
       unawaited(opened.dispose());
       return null;
     }
-    _documents[file] = opened;
-    while (_documents.length > openFiles) {
-      final oldest = _documents.keys.first;
-      unawaited(_documents.remove(oldest)!.dispose());
-    }
+    _documents.keep(file, opened);
     return opened;
   }
 
