@@ -4806,23 +4806,26 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     );
   }
 
-  /// The pieces of what [_window] reaches, each kept while it stands
+  /// The pieces of what [_reach] reaches, each kept while it stands
   /// ([_SeRowWindow]).
   Widget _windowed(Layer layer, List<TimelineDrawingBlock> blocks) =>
       _SeRowWindow(row: this, layer: layer, blocks: blocks);
 
-  /// The frames the panel's window can reach while its offset stays in the
-  /// bucket — its whole, not cut where the axis ends
-  /// ([TimelineFrameGeometry.rowDrawnFrames]).
-  ({int startIndex, int endIndexExclusive}) _window() =>
-      frameGeometry.value.rowDrawnFrames(windowBucket);
+  /// What the row's window reads off the live axis: the frames the panel's
+  /// window can reach while its offset stays in the bucket — its whole, not
+  /// cut where the axis ends ([TimelineFrameGeometry.rowDrawnFrames]) — and
+  /// how many frames past them a name's chip runs ([seNameBoxExtent]).
+  _SeRowReach _reach() => (
+    window: frameGeometry.value.rowDrawnFrames(windowBucket),
+    nameFrames: _framesUnder(seNameBoxExtent),
+  );
 
   /// The blocks' warning lines — a take that clipped (REC1-D), a sound that
   /// cannot be played — on the ROW, where the timeline's SE row mounts
   /// them. ↩️The clipped takes rode the twirled-down Audio lane here, so
   /// one showed only while its row was open (F-101).
   Positioned _warningLayer(BuildContext context, _SeRowPass pass) {
-    final (:layer, blocks: _, :window, :keep) = pass;
+    final (:layer, blocks: _, :window, nameFrames: _, :keep) = pass;
     return Positioned.fill(
       child: TimelineFrameSpanLayout(
         geometry: frameGeometry,
@@ -4857,7 +4860,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   /// (one `Positioned` a span off the scale) and wrote its words with a
   /// loop of its own beside the timeline's.
   List<Widget> _contentSpans(BuildContext context, _SeRowPass pass) {
-    final (:layer, :blocks, :window, :keep) = pass;
+    final (:layer, :blocks, :window, :nameFrames, :keep) = pass;
     final sounds = seAudioSpans(layer);
     final audioPeaksFor = this.audioPeaksFor;
     return [
@@ -4891,8 +4894,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
           timelineRowSeLabelOverlays(
             layer: layer,
             frameStartIndex: window.startIndex,
-            frameEndIndexExclusive:
-                window.endIndexExclusive + _framesUnder(seNameBoxExtent),
+            frameEndIndexExclusive: window.endIndexExclusive + nameFrames,
             axis: Axis.horizontal,
             keyPrefix: 'storyboard',
           ),
@@ -4940,7 +4942,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   /// What the row answers to: the selection wash, the press layer, the
   /// range gesture, and the comma grips on the edges of [window]'s blocks.
   List<Widget> _interactionLayers(BuildContext context, _SeRowPass pass) {
-    final (:layer, :blocks, :window, :keep) = pass;
+    final (:layer, :blocks, :window, nameFrames: _, :keep) = pass;
     final spans = <Widget>[];
     // NO `~` continuation marks here (UI-R7 #6): the storyboard shows
     // the WHOLE flow — blocks simply run across cut boundaries; the
@@ -5055,7 +5057,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     _SeRowPass pass,
     StoryboardMediaDrop drop,
   ) {
-    final (:layer, :blocks, :window, :keep) = pass;
+    final (:layer, :blocks, :window, nameFrames: _, :keep) = pass;
     // As far as the window reaches, not to where the axis ends (Q8): the
     // runway a drag past the end grows lays no drop place out again.
     final end = window.endIndexExclusive;
@@ -5255,7 +5257,16 @@ typedef _SeRowPass = ({
   Layer layer,
   List<TimelineDrawingBlock> blocks,
   ({int startIndex, int endIndexExclusive}) window,
+  int nameFrames,
   _KeepPieces keep,
+});
+
+/// What an S row's window reads off the live axis ([_StoryboardSeRow.
+/// _reach]): the frames it reaches, and how many frames past them a
+/// sound's name can stand.
+typedef _SeRowReach = ({
+  ({int startIndex, int endIndexExclusive}) window,
+  int nameFrames,
 });
 
 /// THE PIECES OF AN S ROW'S WINDOW (F-658): those of the frames [row]'s
@@ -5326,15 +5337,25 @@ class _SeRowWindowState extends State<_SeRowWindow> {
     return keptWhileSame(_held, key, piece.placement, () => piece);
   }
 
+  /// 🚨BUILT BY WHAT IT READS OFF THE AXIS ([_StoryboardSeRow._reach]), not
+  /// by every word of the axis: a pixel of the rail splitter moves the
+  /// view's breadth, and the window rounds a breadth to the spans it
+  /// reaches (storyboard-strips-build-on-every-view-pixel, 10-30) — so a
+  /// pixel that moves neither the window nor how far a name stands builds
+  /// nothing. ↩️Heard on the axis itself from 12-09 (F-658), every pixel
+  /// built the row's press, range gesture and wash again
+  /// (a_rail_step_builds_no_row_test).
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) => SlicedListenableBuilder<_SeRowReach>(
     listenable: _moves,
-    builder: (context, _) {
+    slice: widget.row._reach,
+    builder: (context, reach) {
       final row = widget.row;
       final pass = (
         layer: widget.layer,
         blocks: widget.blocks,
-        window: row._window(),
+        window: reach.window,
+        nameFrames: reach.nameFrames,
         keep: _keep,
       );
       _handed.clear();

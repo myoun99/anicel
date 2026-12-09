@@ -107,16 +107,6 @@ int _spansReached(double cellExtent, double viewportExtent) {
   return (cells + span - 1) ~/ span;
 }
 
-/// What a piece built for the window keys on in place of the view's breadth
-/// ([visibleFrameWindowFor]): the spans the window reaches, and 0 where
-/// there is no window — two breadths with one reach give one window.
-int timelineFrameWindowReachFor({
-  required double viewportExtent,
-  required double cellExtent,
-}) => viewportExtent <= 0 || cellExtent <= 0
-    ? 0
-    : _spansReached(cellExtent, viewportExtent);
-
 /// The frame window a painter actually draws: the bucket's window clipped
 /// to the painter's own [frameStartIndex, frameEndIndexExclusive), or the
 /// full bounds when there is no bucket (the classic pre-windowed contract).

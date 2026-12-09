@@ -48,48 +48,14 @@ void main() {
     }
   });
 
-  test('a breadth reaching the spans another does gives its window — what a '
-      'piece built for the window keys on', () {
-    final windowsByReach =
-        <int, Set<({int startIndex, int endIndexExclusive})>>{};
-    for (var view = 1.0; view <= 2000; view += 1) {
-      final reach = timelineFrameWindowReachFor(
-        viewportExtent: view,
-        cellExtent: cell,
-      );
-      (windowsByReach[reach] ??= {}).add(windowAt(view));
-    }
-    for (final MapEntry(key: reach, value: windows)
-        in windowsByReach.entries) {
-      expect(windows, hasLength(1), reason: 'reach $reach: one window');
-    }
-    // Two thousand breadths, a window a span of them — ↩️334, one a cell.
-    expect(
-      windowsByReach.length,
-      lessThanOrEqualTo(2000 ~/ (span * cell) + 2),
-    );
-  });
-
-  test('a view of no breadth reaches nothing, and neither does a cell of '
-      'none', () {
-    for (final (view, cellExtent) in [
-      (0.0, cell),
-      (-4.0, cell),
-      (600.0, 0.0),
-    ]) {
-      expect(
-        timelineFrameWindowReachFor(
-          viewportExtent: view,
-          cellExtent: cellExtent,
-        ),
-        0,
-        reason: 'a ${view}px view of ${cellExtent}px cells',
-      );
-    }
-    expect(
-      timelineFrameWindowReachFor(viewportExtent: 1, cellExtent: cell),
-      greaterThan(0),
-      reason: 'CONTROL: a pixel of view reaches',
-    );
+  // What a piece built for the window is built by: the window itself
+  // (`SlicedListenableBuilder`), so a breadth that keeps it builds nothing.
+  test('two thousand breadths give a window a span of them', () {
+    final windows = {
+      for (var view = 1.0; view <= 2000; view += 1) windowAt(view),
+    };
+    // ↩️334, one a cell.
+    expect(windows.length, lessThanOrEqualTo(2000 ~/ (span * cell) + 2));
+    expect(windows.length, greaterThan(1), reason: 'CONTROL: breadths move it');
   });
 }

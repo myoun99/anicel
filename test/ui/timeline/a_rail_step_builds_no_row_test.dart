@@ -22,9 +22,10 @@ import 'package:anicel/src/ui/widgets/named.dart';
 /// ↩️The storyboard's strips held the breadth to cut the window their pieces
 /// are built for, and a pixel moved the window's end a cell at a time
 /// (storyboard-strips-build-on-every-view-pixel, 10-30): 273 a step, 162
-/// after. They key on the spans the window reaches now
-/// (`timelineFrameWindowReachFor`), and the rows that cut no window hold no
-/// breadth at all.
+/// after. They are built by the window itself, which a pixel keeps
+/// (`SlicedListenableBuilder`), and the rows that cut no window hold no
+/// breadth at all. ↩️From 12-09 to the fix the S rows heard every word of
+/// the axis, and a pixel built their range gesture again.
 ///
 /// ⚠️The sheet's column BOX (`xsheet-column-…`) is laid fresh on every
 /// pass by design, outside the kept column (F-244) — what is held to
@@ -60,6 +61,14 @@ void main() {
       // Past any slop, so the step measured is a step of the drag.
       await gesture.moveBy(step * 30);
       await tester.pump();
+      final keyStrips = _keyStrips(tester);
+      if (grid == 'storyboard') {
+        expect(
+          keyStrips,
+          isNotEmpty,
+          reason: '⛔premise: the conte draws its camera row',
+        );
+      }
 
       final built = <String>[];
       var elements = 0;
@@ -86,8 +95,29 @@ void main() {
         greaterThan(0),
         reason: 'CONTROL: the step built what it moves around the rows',
       );
+      // The conte's key strips are made for the window the view reaches,
+      // and a pixel keeps the window.
+      final keyStripsAfter = _keyStrips(tester);
+      for (final MapEntry(key: name, value: strip) in keyStrips.entries) {
+        expect(keyStripsAfter[name], same(strip), reason: 'the step made $name');
+      }
       await gesture.up();
       await tester.pumpAndSettle();
     });
   }
 }
+
+/// The conte's key strips by name — each projection row's
+/// (`storyboard-camera-keys-…`), made for the window of frames the view
+/// reaches.
+Map<String, Widget> _keyStrips(WidgetTester tester) => {
+  for (final strip in tester.widgetList(find.byWidgetPredicate(_isAKeyStrip)))
+    (strip.key! as ValueKey<String>).value: strip,
+};
+
+bool _isAKeyStrip(Widget widget) => switch (widget.key) {
+  ValueKey<String>(:final value) => _keyStrip.hasMatch(value),
+  _ => false,
+};
+
+final _keyStrip = RegExp('^storyboard-.+-keys-');

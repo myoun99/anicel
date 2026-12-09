@@ -272,13 +272,19 @@ mixin _StoryboardProjectionKeys on Widget {
   /// The window is the live geometry's ([TimelineFrameGeometry.
   /// rowDrawnFrames]), as an S row's is: the row is kept across a zoom step
   /// (F-658), and only its keys are made again.
-  Widget _keys({TimelineLaneSelection? selection}) => ListenableBuilder(
+  ///
+  /// Made again by the window alone, as an S row's pieces are
+  /// ([_SeRowWindowState.build]): a pixel of the view's breadth that keeps
+  /// the window makes no key. ↩️Heard on every word of the axis's drawing,
+  /// which a rail splitter's pixel moves.
+  Widget _keys({TimelineLaneSelection? selection}) =>
+      SlicedListenableBuilder<({int startIndex, int endIndexExclusive})>(
         listenable: Listenable.merge([
           windowBucket,
           timelineFrameDrawing(frameGeometry),
         ]),
-        builder: (context, _) {
-          final window = frameGeometry.value.rowDrawnFrames(windowBucket);
+        slice: () => frameGeometry.value.rowDrawnFrames(windowBucket),
+        builder: (context, window) {
           return TimelineFrameSpanLayout(
             key: ValueKey<String>(
               'storyboard-$_keyName-keys-${trackId.value}',
