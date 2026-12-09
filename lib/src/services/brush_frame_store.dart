@@ -3454,7 +3454,11 @@ class BrushFrameStore {
   /// import ran four at once (38d64a78e) it took 10.3 s and the parking
   /// kept up, a save at once 0.05 s. Widened once none lands, as here:
   /// import 3.57–3.59 s, what it left parked in 1.42–1.46 s, a save at once
-  /// 1.54–1.57 s (`flutter test`).
+  /// 1.54–1.57 s (`flutter test`); in the app (78ace32af) import 3.70–3.95
+  /// s, a save at once 1.33–1.52 s where bac7f60b9's took 2.40–2.53.
+  /// ⚠️What is left is the presses: 84 for 84 cels whether the save waits
+  /// or comes at once (no cel pressed twice — [parkedForSave] joins), 66
+  /// of them after the import ended.
   static int parksOnceNoneLands = workersFor(
     Platform.numberOfProcessors,
     ceiling: 4,
