@@ -4,6 +4,7 @@
 // (frame-panels-build-in-one-frame, 2026-10-24). It builds those of the
 // panel's window now, as the painters beside it draw theirs.
 import '../../helpers/screens_left_of_the_engine.dart';
+import '../../helpers/storyboard_host.dart' show conteZoomShown;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -195,8 +196,7 @@ void main() {
   testWidgets('an S row builds the pieces of the sounds its window reaches '
       '— and a sound further on once the view goes there', (tester) async {
     await _open(tester, _project(far: 3000));
-    final panel = tester.widget<StoryboardPanel>(find.byType(StoryboardPanel));
-    expect(panel.pixelsPerFrame, 2, reason: '⛔전제');
+    expect(conteZoomShown(tester), 2, reason: '⛔전제');
 
     expect(_key('storyboard-se-paper-se-row-1-2'), findsOneWidget);
     expect(_key('storyboard-se-label-se-row-1-2'), findsOneWidget);

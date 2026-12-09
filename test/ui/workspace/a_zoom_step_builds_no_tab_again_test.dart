@@ -9,6 +9,7 @@ import 'package:anicel/src/ui/timeline/timeline_panel.dart';
 import 'package:anicel/src/ui/timeline_tab_host.dart';
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/storyboard_host.dart' show conteZoomShown;
 import '../../helpers/until_the_panel_pictures_land.dart';
 
 /// A zoom step reaches its panel and builds its tab no more — in the
@@ -35,18 +36,22 @@ void main() {
   testWidgets('the conte panel', (tester) async {
     await pumpHomeOn(tester, 'timeline-mode-storyboard-button');
     final host = tester.widget(find.byType(StoryboardTabHost));
-    StoryboardPanel panel() =>
-        tester.widget<StoryboardPanel>(find.byType(StoryboardPanel));
-    final zoom = panel().pixelsPerFrame / 2;
+    final panel = tester.widget<StoryboardPanel>(find.byType(StoryboardPanel));
+    final zoom = conteZoomShown(tester) / 2;
 
-    panel().onPixelsPerFrameChanged!(zoom);
+    panel.onPixelsPerFrameChanged!(zoom);
     await tester.pump();
 
-    expect(panel().pixelsPerFrame, zoom, reason: 'the step reached it');
+    expect(conteZoomShown(tester), zoom, reason: 'the step reached it');
     expect(
       tester.widget(find.byType(StoryboardTabHost)),
       same(host),
       reason: 'and built its tab no more',
+    );
+    expect(
+      tester.widget(find.byType(StoryboardPanel)),
+      same(panel),
+      reason: 'nor the panel: it hears its place\'s zoom itself',
     );
     await untilThePanelPicturesLand(
       tester,

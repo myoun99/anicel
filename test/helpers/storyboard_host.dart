@@ -9,6 +9,8 @@ import 'package:anicel/src/ui/storyboard/storyboard_rows_channel.dart';
 import 'package:anicel/src/ui/storyboard_tab_host.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/row_picture.dart' show RowPictures;
+import 'package:anicel/src/ui/timeline/timeline_frame_ruler.dart'
+    show TimelineFrameRuler;
 
 /// THE STORYBOARD TAB AS THE WORKSPACE HOSTS IT (`workspace_tabs.dart`),
 /// with nothing of the app around it: [project] opened in a session, the
@@ -108,3 +110,14 @@ Future<void> pumpStoryboardHostOn(
 
 /// A zoom no one asked about.
 void _unheard(double _) {}
+
+/// The zoom the conte panel shows — its ruler's frame cells, as the panel
+/// lays them ([TimelineFrameRuler.geometry]). ⛔Not the panel's widget: it
+/// hears its place's zoom itself, and a step builds it no more (F-658).
+double conteZoomShown(WidgetTester tester) => tester
+    .widget<TimelineFrameRuler>(
+      find.byKey(const ValueKey<String>('storyboard-frame-ruler')),
+    )
+    .geometry!
+    .value
+    .frameCellExtent;
