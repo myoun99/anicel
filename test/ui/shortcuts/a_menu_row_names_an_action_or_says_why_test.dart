@@ -44,6 +44,18 @@ const ledger = <String, Why>{
       Why.aChoice,
   "brush/text_tool_settings.dart | 'text-tool-text-\$index'": Why.aChoice,
   "cut_command_group.dart | 'cut-mark-button'": Why.aSecondLevel,
+  // A company's paper (I-197) in the format window's paper list: which
+  // paper the cut prints on, one out of the list, as the app's own six are
+  // (`asFlyoutValueChoices`), its row keyed by the paper's id.
+  'dialogs/timesheet_format_window.dart | key': Why.aChoice,
+  // ⚠️MY READING of F-580's answer: the device's papers are kept as its
+  // brushes are (I-197, 「브러시 프리셋처럼 … 개별로 내보내기」), and the brush
+  // library's rows — its ⋯'s and its ＋ — take no key. So a paper's ▸ and
+  // the row that brings one in.
+  "dialogs/timesheet_format_window.dart | '\$key-delete'": Why.declined,
+  "dialogs/timesheet_format_window.dart | '\$key-export'": Why.declined,
+  "dialogs/timesheet_format_window.dart | 'timesheet-format-paper-import'":
+      Why.declined,
   // F-391: a stop of the zoom list — one value of a settings list; all its
   // row does is its own ⊖, which takes the stop out. F-480: the zoom lock's
   // list is the same rows (`_PercentListRow`), one value at most.
