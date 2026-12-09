@@ -203,11 +203,6 @@ class TimelineGridTileStore {
   /// storyboard's run along one axis at two zooms.
   final Map<String, double> _zooming = <String, double>{};
 
-  /// Whether a zoom is under way in any row: what it stretched waits for it
-  /// to stop ([zoomSettles]) — and a grid's screen shows its frame up
-  /// stretched, laying nothing, till then (`TimelineGridScreenHost`).
-  bool get zoomUnderWay => _zooming.isNotEmpty;
-
   /// What ends the zoom [zoomSettles] after its latest step.
   Timer? _zoomStops;
 
@@ -624,7 +619,7 @@ class TimelineGridTileStore {
     return entry.substrateGeneration == painter.substrateGeneration &&
         entry.devicePixelRatio == asked.devicePixelRatio &&
         entry.crossAxisExtent == painter.crossAxisExtent &&
-        standsStretched(entry.frameCellExtent, painter.frameCellExtent);
+        _withinRescaleBand(entry.frameCellExtent, painter.frameCellExtent);
   }
 
   /// Holds [asked] — a span the zoom stretched — until the zoom stops; a
@@ -821,10 +816,8 @@ class TimelineGridTileStore {
   late final _drainAsked = OnceAMicrotask(() => unawaited(_drain()));
 
   /// How far a stale tile may be stretched before the classic pass is the
-  /// better answer — a picture drawn at the cell extent [from] stands
-  /// stretched at [to]: a tile here, and a grid's screen's frame up
-  /// (`TimelineGridScreenHost`), by this one band.
-  static bool standsStretched(double from, double to) {
+  /// better answer.
+  static bool _withinRescaleBand(double from, double to) {
     if (from <= 0 || to <= 0) {
       return false;
     }
