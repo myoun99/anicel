@@ -157,32 +157,52 @@ void main() {
   test('🗣️the memo and the logo each have a corner that moves the place '
       'and one that sizes it, standing where the sheet prints the place '
       '(I-197-Q4: 「다 조절할수 있어야함. 메모란이랑 헤더도」)', () {
-    final sheet = XdtsSheetForm(paper, columns: 0);
+    // The paper with a memo and a logo of a size: a place of none has its
+    // two corners at one point.
+    final placed = [
+      (SheetFormNumber.memoLeft, 12.0),
+      (SheetFormNumber.memoTop, 18.0),
+      (SheetFormNumber.memoWidth, 150.0),
+      (SheetFormNumber.memoHeight, 15.0),
+      (SheetFormNumber.logoLeft, 170.0),
+      (SheetFormNumber.logoTop, 4.0),
+      (SheetFormNumber.logoWidth, 60.0),
+      (SheetFormNumber.logoHeight, 10.0),
+    ].fold(paper, (form, number) => number.$1.on(form, number.$2));
+    final sheet = XdtsSheetForm(placed, columns: 0);
     double mm(int pixels) => pixels * 25.4 / XdtsSheetForm.dpi;
     for (final (place, corner, size) in [
       (sheet.memo, SheetFormHandle.memoCorner, SheetFormHandle.memoSize),
       (sheet.logo, SheetFormHandle.logoCorner, SheetFormHandle.logoSize),
     ]) {
-      expect(corner.at(paper).dx, closeTo(mm(place.left), 0.01));
-      expect(corner.at(paper).dy, closeTo(mm(place.top), 0.01));
+      expect(corner.at(placed).dx, closeTo(mm(place.left), 0.01));
+      expect(corner.at(placed).dy, closeTo(mm(place.top), 0.01));
       expect(
-        size.at(paper).dx,
+        size.at(placed).dx,
         closeTo(mm(place.left + place.width), 0.01),
       );
       expect(
-        size.at(paper).dy,
+        size.at(placed).dy,
         closeTo(mm(place.top + place.height), 0.01),
       );
     }
 
-    final moved = dragged(SheetFormHandle.memoCorner, const Offset(3, 2));
-    expect(moved.memo.leftMm, paper.memo.leftMm + 3);
-    expect(moved.memo.topMm, paper.memo.topMm + 2);
-    expect(moved.memo.widthMm, paper.memo.widthMm, reason: 'moved, whole');
-    final sized = dragged(SheetFormHandle.logoSize, const Offset(4, 1.5));
-    expect(sized.logo.widthMm, paper.logo.widthMm + 4);
-    expect(sized.logo.heightMm, paper.logo.heightMm + 1.5);
-    expect(sized.logo.leftMm, paper.logo.leftMm, reason: 'sized in place');
+    final moved = dragged(
+      SheetFormHandle.memoCorner,
+      const Offset(3, -2),
+      placed,
+    );
+    expect(moved.memo.leftMm, placed.memo.leftMm + 3);
+    expect(moved.memo.topMm, placed.memo.topMm - 2);
+    expect(moved.memo.widthMm, placed.memo.widthMm, reason: 'moved, whole');
+    final sized = dragged(
+      SheetFormHandle.logoSize,
+      const Offset(4, 1.5),
+      placed,
+    );
+    expect(sized.logo.widthMm, placed.logo.widthMm + 4);
+    expect(sized.logo.heightMm, placed.logo.heightMm + 1.5);
+    expect(sized.logo.leftMm, placed.logo.leftMm, reason: 'sized in place');
   });
 
   test('the bars a handle lights are the numbers it moves — and no drag '

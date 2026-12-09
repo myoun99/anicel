@@ -12,6 +12,7 @@ import 'package:anicel/src/models/user_sheet_form.dart';
 import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/services/sheet_form_library.dart';
 import 'package:anicel/src/services/sheet_form_library_service.dart';
+import 'package:anicel/src/ui/dialogs/sheet_form_fit_overlay.dart';
 import 'package:anicel/src/ui/dialogs/sheet_form_fitting_window.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 
@@ -214,6 +215,29 @@ void main() {
     expect(
       _bar(tester, SheetFormNumber.memoHeight).value,
       greaterThan(height),
+    );
+  });
+
+  testWidgets('the memo\'s place is outlined between its two handles', (
+    tester,
+  ) async {
+    await open(tester);
+    final lines = find.byWidgetPredicate(
+      (widget) => widget is CustomPaint && widget.painter is SheetFormFitLines,
+    );
+    final origin = tester.getTopLeft(lines);
+    final from = tester.getCenter(_handle(SheetFormHandle.memoCorner)) - origin;
+    final to = tester.getCenter(_handle(SheetFormHandle.memoSize)) - origin;
+    expect((to - from).distance, greaterThan(10), reason: 'a place of a size');
+    bool near(Offset a, Offset b) => (a - b).distance < 0.5;
+    expect(
+      tester.renderObject(lines),
+      paints..something(
+        (method, arguments) =>
+            method == #drawRect &&
+            near((arguments.first as Rect).topLeft, from) &&
+            near((arguments.first as Rect).bottomRight, to),
+      ),
     );
   });
 
