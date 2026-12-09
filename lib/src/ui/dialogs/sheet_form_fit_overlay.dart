@@ -49,39 +49,61 @@ class SheetFormFitLines extends CustomPainter {
     final faint = Paint()
       ..color = AppColors.accent.withValues(alpha: 0.55)
       ..strokeWidth = 1;
+    for (var body = 0; body < form.bodyAmount; body += 1) {
+      _paintBody(canvas, sheet, body, at, strong: strong, faint: faint);
+    }
+    faint.style = PaintingStyle.stroke;
+    _paintPlaces(canvas, sheet, at, faint);
+    _paintHeader(canvas, sheet, at, faint);
+  }
+
+  /// Body [body]'s rows, columns and edges.
+  void _paintBody(
+    Canvas canvas,
+    XdtsSheetForm sheet,
+    int body,
+    Offset Function(int x, int y) at, {
+    required Paint strong,
+    required Paint faint,
+  }) {
     final top = sheet.bodyTop;
     final bottom = sheet.bodyTop + sheet.bodyHeight;
     final rowsTop = sheet.rowsTop;
-    for (var body = 0; body < form.bodyAmount; body += 1) {
-      final left = sheet.bodyLeft(body);
-      final right = left + sheet.bodyWidth;
-      void across(int y, Paint paint) =>
-          canvas.drawLine(at(left, y), at(right, y), paint);
-      void down(int x, Paint paint) =>
-          canvas.drawLine(at(left + x, top), at(left + x, bottom), paint);
-      for (var row = 0; row < XdtsSheetForm.bodyRows; row += 1) {
-        final second = (row + 1) % XdtsSheetForm.rowsPerSecond == 0;
-        across(rowsTop + sheet.rowBottom(row), second ? strong : faint);
-      }
-      for (var column = 1; column <= sheet.keyColumns; column += 1) {
-        down(column * sheet.keyColWidth, faint);
-      }
-      for (var column = 1; column <= sheet.cellsColumns; column += 1) {
-        down(sheet.cellsLeft + column * sheet.cellsColWidth, faint);
-      }
-      for (var column = 1; column < form.cameraColAmount; column += 1) {
-        down(sheet.cameraLeft + column * sheet.cameraColWidth, faint);
-      }
-      down(sheet.dialogLeft, strong);
-      down(sheet.cellsLeft, strong);
-      down(sheet.cameraLeft, strong);
-      across(rowsTop, strong);
-      canvas.drawRect(Rect.fromPoints(at(left, top), at(right, bottom)),
-          strong..style = PaintingStyle.stroke);
-      strong.style = PaintingStyle.fill;
+    final left = sheet.bodyLeft(body);
+    final right = left + sheet.bodyWidth;
+    void across(int y, Paint paint) =>
+        canvas.drawLine(at(left, y), at(right, y), paint);
+    void down(int x, Paint paint) =>
+        canvas.drawLine(at(left + x, top), at(left + x, bottom), paint);
+    for (var row = 0; row < XdtsSheetForm.bodyRows; row += 1) {
+      final second = (row + 1) % XdtsSheetForm.rowsPerSecond == 0;
+      across(rowsTop + sheet.rowBottom(row), second ? strong : faint);
     }
-    // The memo's place and the logo's, where their handles stand.
-    faint.style = PaintingStyle.stroke;
+    for (var column = 1; column <= sheet.keyColumns; column += 1) {
+      down(column * sheet.keyColWidth, faint);
+    }
+    for (var column = 1; column <= sheet.cellsColumns; column += 1) {
+      down(sheet.cellsLeft + column * sheet.cellsColWidth, faint);
+    }
+    for (var column = 1; column < form.cameraColAmount; column += 1) {
+      down(sheet.cameraLeft + column * sheet.cameraColWidth, faint);
+    }
+    down(sheet.dialogLeft, strong);
+    down(sheet.cellsLeft, strong);
+    down(sheet.cameraLeft, strong);
+    across(rowsTop, strong);
+    canvas.drawRect(Rect.fromPoints(at(left, top), at(right, bottom)),
+        strong..style = PaintingStyle.stroke);
+    strong.style = PaintingStyle.fill;
+  }
+
+  /// The memo's place and the logo's, where their handles stand.
+  void _paintPlaces(
+    Canvas canvas,
+    XdtsSheetForm sheet,
+    Offset Function(int x, int y) at,
+    Paint faint,
+  ) {
     for (final place in [sheet.memo, sheet.logo]) {
       canvas.drawRect(
         Rect.fromPoints(
@@ -91,7 +113,15 @@ class SheetFormFitLines extends CustomPainter {
         faint,
       );
     }
-    // The header: its boxes side by side, each with its title row.
+  }
+
+  /// The header: its boxes side by side, each with its title row.
+  void _paintHeader(
+    Canvas canvas,
+    XdtsSheetForm sheet,
+    Offset Function(int x, int y) at,
+    Paint faint,
+  ) {
     for (final place in sheet.info) {
       final right = place.left + place.width;
       canvas

@@ -218,6 +218,11 @@ const ledger = <String, Why>{
       Why.inAWindow,
   "dialogs/memory_settings_section.dart | 'memory-allowance-automatic'":
       Why.inAWindow,
+  // A header box's own 🗑 in the paper fitting window (I-197-Q5): a row a
+  // box, in its window.
+  'dialogs/sheet_form_fitting_window.dart | '
+          "'sheet-form-fitting-box\$box-remove'":
+      Why.inAWindow,
   // The import window's 「모두 선택」 (H91): its list's rows, in its window.
   "import/import_file_table.dart | 'import-select-all'": Why.inAWindow,
   // The ⌨ of a row and of the search by key (I-168): one button, built by
