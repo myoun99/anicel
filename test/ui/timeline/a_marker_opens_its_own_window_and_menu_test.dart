@@ -104,7 +104,7 @@ void main() {
   );
 
   BlockMarker? held(EditorSessionManager session) =>
-      session.layerMarks.markerAt(row, 3);
+      session.layerMarks.timelinePanel.markerAt(row, 3);
   RulerMarkers onTheRuler(EditorSessionManager session) =>
       session.rulerMarkers.markersOn(cutOf(session));
 

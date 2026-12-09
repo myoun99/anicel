@@ -44,7 +44,7 @@ import 'timeline/timeline_current_row.dart';
 import 'timeline/timeline_ruler_cursor_overlay.dart'
     show ReadyRunsOfTheDocument;
 import 'timeline/marker_commands.dart'
-    show editBlockMarkerAt, rulerMarkerHooksOf;
+    show blockMarkerVerbsOf, rulerMarkerHooksOf;
 import 'timeline/ruler_marker_layer.dart' show RulerMarkerHooks;
 import 'timeline/timeline_cut_end_handle.dart';
 import 'timeline/timeline_grid_hooks.dart' show TimelineRowMemoAux;
@@ -509,16 +509,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
   Widget build(BuildContext context) => PressMenuScope(
     menus: _pressMenus,
     child: BlockMarkerScope(
-      verbs: (
-        onBegin: _session.layerMarks.beginMarkerDrag,
-        onUpdate: _session.layerMarks.updateMarkerDrag,
-        onEnd: _session.layerMarks.endMarkerDrag,
-        onCancel: _session.layerMarks.cancelMarkerDrag,
-        onOpen: (layerId, frame) =>
-            unawaited(editBlockMarkerAt(context, _session, layerId, frame)),
-        onDelete: (layerId, frame) =>
-            _session.layerMarks.setMarkerAt(layerId, frame, null),
-      ),
+      verbs: blockMarkerVerbsOf(context, _session.layerMarks.timelinePanel),
       child: _sweptPanel(context),
     ),
   );

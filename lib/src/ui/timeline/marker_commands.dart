@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../../models/block_marker.dart';
@@ -7,7 +9,9 @@ import '../../models/working_panel.dart';
 import '../dialogs/dialog_verb.dart';
 import '../dialogs/marker_dialog.dart';
 import '../editor_session_manager.dart';
+import '../session/panel_block_markers.dart';
 import 'ruler_marker_layer.dart' show RulerMarkerHooks;
+import 'timeline_block_markers.dart' show BlockMarkerVerbs;
 
 /// A ruler's marker hooks over the session (I-169) — ONE builder for the
 /// timeline's ruler and the sheet's rail (a cut's) and the conte panel's
@@ -32,9 +36,26 @@ RulerMarkerHooks rulerMarkerHooksOf(
   ),
 );
 
+/// A panel's block-marker verbs over the session (I-186-Q3, I-202) — ONE
+/// builder for the timeline's rows and the conte panel's
+/// (block-markers-5), as [rulerMarkerHooksOf] is the rulers': [marks] says
+/// where the panel's press stands on a row.
+BlockMarkerVerbs blockMarkerVerbsOf(
+  BuildContext context,
+  PanelBlockMarkers marks,
+) => (
+  onBegin: marks.beginDrag,
+  onUpdate: marks.updateDrag,
+  onEnd: marks.endDrag,
+  onCancel: marks.cancelDrag,
+  onOpen: (layerId, frame) =>
+      unawaited(editBlockMarkerAt(context, marks, layerId, frame)),
+  onDelete: (layerId, frame) => marks.setMarkerAt(layerId, frame, null),
+);
+
 /// The marker window on the block marker on [layerId]'s cell at [frame] —
-/// the panel's axis, as the press on its ribbon found it — its words and
-/// its colour, and Delete. One step either way; nothing where the cell
+/// the panel's, as the press on its ribbon found it ([marks]) — its words
+/// and its colour, and Delete. One step either way; nothing where the cell
 /// holds none.
 ///
 /// 🗣️I-202 (유저 2026-12-08): 「블록의 마커를 더블클릭하면 블록 이름편집말고
@@ -43,11 +64,10 @@ RulerMarkerHooks rulerMarkerHooksOf(
 /// cell (I-186: 「블록마커는 범위기능은 없음. 항상 1코마만」).
 Future<void> editBlockMarkerAt(
   BuildContext context,
-  EditorSessionManager session,
+  PanelBlockMarkers marks,
   LayerId layerId,
   int frame,
 ) async {
-  final marks = session.layerMarks;
   final held = marks.markerAt(layerId, frame);
   if (held == null) {
     return;

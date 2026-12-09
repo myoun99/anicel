@@ -502,7 +502,7 @@ void main() {
       reason: 'the colour the button lays, picked as on the pill',
     );
     expect(
-      session.layerMarks.markerAt(row, 2),
+      session.layerMarks.timelinePanel.markerAt(row, 2),
       isNull,
       reason: 'picking a colour lays nothing',
     );
@@ -519,7 +519,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(_menuRows(tester), isEmpty, reason: 'the press closed the menu');
-    expect(session.layerMarks.markerAt(row, 2)?.color, other);
+    expect(session.layerMarks.timelinePanel.markerAt(row, 2)?.color, other);
     expect(colours, findsNothing, reason: 'and opened no colours');
 
     // Dark, its end goes dark with it, as the pill's caret does.

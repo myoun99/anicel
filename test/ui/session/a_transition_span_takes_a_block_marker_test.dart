@@ -8,6 +8,7 @@ import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/ruler_marker.dart' show RulerMarkerColor;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/layer_marks.dart';
+import 'package:anicel/src/ui/session/panel_block_markers.dart';
 import 'package:anicel/src/ui/session/transitions.dart';
 import 'package:anicel/src/ui/timeline/instance_editor_commands.dart'
     show activateCellEditor;
@@ -29,6 +30,9 @@ import '../../helpers/a_cut_with_a_drawing_row.dart';
 /// The collaborators the law lives in — named so `tool/mutation_run.dart`
 /// runs this file for each of them.
 LayerMarks marksOf(EditorSessionManager session) => session.layerMarks;
+
+PanelBlockMarkers panelOf(EditorSessionManager session) =>
+    session.layerMarks.timelinePanel;
 
 Transitions transitionsOf(EditorSessionManager session) =>
     session.transitions;
@@ -106,7 +110,7 @@ void main() {
     marksOf(session).toggleMarkerAtCurrentFrame(RulerMarkerColor.pink);
     expect(markers(), isEmpty);
     expect(
-      marksOf(session).markerAt(session.activeTrack.transitionLayer.id, 1),
+      panelOf(session).markerAt(session.activeTrack.transitionLayer.id, 1),
       isNull,
       reason: 'nor is one read there',
     );
@@ -131,19 +135,19 @@ void main() {
     fadeWithAMarker();
     final row = session.activeTrack.transitionLayer.id;
 
-    expect(marksOf(session).markerAt(row, 3), const BlockMarker());
-    expect(marksOf(session).markerAt(row, 4), isNull);
+    expect(panelOf(session).markerAt(row, 3), const BlockMarker());
+    expect(panelOf(session).markerAt(row, 4), isNull);
 
-    marksOf(session).setMarkerAt(row, 3, const BlockMarker(text: 'ここ'));
+    panelOf(session).setMarkerAt(row, 3, const BlockMarker(text: 'ここ'));
     expect(markers(), {cut2 + 3: const BlockMarker(text: 'ここ')});
-    marksOf(session).setMarkerAt(row, 3, null);
+    panelOf(session).setMarkerAt(row, 3, null);
     expect(markers(), isEmpty);
     session.undo();
     expect(markers(), {cut2 + 3: const BlockMarker(text: 'ここ')});
     session.undo();
     expect(markers(), {cut2 + 3: const BlockMarker()});
 
-    marksOf(session).setMarkerAt(row, 4, const BlockMarker(text: 'x'));
+    panelOf(session).setMarkerAt(row, 4, const BlockMarker(text: 'x'));
     expect(
       markers(),
       {cut2 + 3: const BlockMarker()},
@@ -171,7 +175,7 @@ void main() {
       ),
     );
 
-    final marking = editBlockMarkerAt(context, session, row, 3);
+    final marking = editBlockMarkerAt(context, panelOf(session), row, 3);
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey<String>('block-marker-text-field')),
@@ -216,10 +220,10 @@ void main() {
     marksOf(session).toggleMarkerAtCurrentFrame(RulerMarkerColor.yellow);
     final transitionRow = session.activeTrack.transitionLayer.id;
 
-    expect(marksOf(session).beginMarkerDrag(transitionRow, 3), isTrue);
-    marksOf(session).updateMarkerDrag(1);
-    marksOf(session).updateMarkerDrag(4);
-    marksOf(session).endMarkerDrag();
+    expect(panelOf(session).beginDrag(transitionRow, 3), isTrue);
+    panelOf(session).updateDrag(1);
+    panelOf(session).updateDrag(4);
+    panelOf(session).endDrag();
 
     expect(
       markers(),

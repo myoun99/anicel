@@ -1,17 +1,21 @@
 import 'package:flutter/foundation.dart' show ValueNotifier;
 
 import '../../models/attached_layer_resolve.dart';
-import '../../models/block_marker.dart';
+import '../../controllers/timeline_controller.dart' show RowCell;
 import '../../models/frame.dart' show InbetweenMark;
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_mark.dart';
 import '../../models/ruler_marker.dart' show RulerMarkerColor;
 import '../../models/timeline_coverage.dart' show authoredDrawingBlockAt;
+import '../../models/track_conte_row.dart' show trackConteRowOf;
+import '../../models/track_id.dart';
+import '../storyboard_layer_policy.dart' show conteRowPieces;
 import '../timeline/timeline_drag_preview.dart' show TimelineDragPreview;
 import 'active_cut_controllers.dart';
 import 'active_cut_edits.dart';
-import 'drags/block_marker_drag.dart';
+import 'panel_block_markers.dart';
+import 'project_settings.dart';
 import 'range_selections.dart';
 import 'session_roles.dart';
 
@@ -31,6 +35,7 @@ class LayerMarks {
     required ValueNotifier<TimelineDragPreview?> dragPreview,
     required ({Layer shown, Layer? global}) Function(Layer row) previewFormsOf,
     required int? Function(int localFrame) transitionCellInCutAt,
+    required ProjectSettings projectSettings,
   }) : _project = project,
        _selection = selection,
        _changes = changes,
@@ -39,7 +44,8 @@ class LayerMarks {
        _rangeSelections = rangeSelections,
        _dragPreview = dragPreview,
        _previewFormsOf = previewFormsOf,
-       _transitionCellInCutAt = transitionCellInCutAt;
+       _transitionCellInCutAt = transitionCellInCutAt,
+       _projectSettings = projectSettings;
 
   final ProjectAccess _project;
   final SelectionAccess _selection;
@@ -57,6 +63,10 @@ class LayerMarks {
   /// frame of the cut, in a span the cut may edit
   /// (`Transitions.transitionCellEditableInCutAt`).
   final int? Function(int localFrame) _transitionCellInCutAt;
+
+  /// Where each track's cuts lie on it — what a conte row's press is read
+  /// through ([_conteCellAt]).
+  final ProjectSettings _projectSettings;
 
   /// Sets [layerId]'s organizational color mark. One undo step.
   void setLayerMark(LayerId layerId, LayerMark mark) =>
@@ -344,82 +354,44 @@ class LayerMarks {
     _changes.notifyChanged();
   }
 
-  /// The marker on [layerId]'s cell at [frameIndex] — on the panel's axis,
-  /// as a press finds it ([beginMarkerDrag]'s) — or null: what the marker's
-  /// own window opens on (🗣️I-202).
-  BlockMarker? markerAt(LayerId layerId, int frameIndex) =>
-      switch (_onRowOwnAxis(layerId, frameIndex)) {
-        final own? => _controllers.timelineController.markerOnRowAt(
-          layerId,
-          own,
-        ),
-        null => null,
+  /// The timeline's block-marker verbs ([PanelBlockMarkers]): its press on
+  /// the cut's axis, read on each row's own ([_onRowOwnAxis]).
+  late final PanelBlockMarkers timelinePanel = PanelBlockMarkers(
+    cellOf: (layerId, frame) => switch (_onRowOwnAxis(layerId, frame)) {
+      final own? => (row: layerId, frame: own),
+      null => null,
+    },
+    controllers: _controllers,
+    changes: _changes,
+    dragPreview: _dragPreview,
+    previewFormsOf: _previewFormsOf,
+  );
+
+  /// The conte panel's (block-markers-5): its press on the track's axis,
+  /// which is the S rows' own and the transition row's — and on a conte
+  /// row, the row of the cut there, on its own axis ([_conteCellAt]).
+  late final PanelBlockMarkers contePanel = PanelBlockMarkers(
+    cellOf: (layerId, frame) => switch (trackConteRowOf(layerId)) {
+      (:final trackId, :final seat) => _conteCellAt(trackId, seat, frame),
+      null => (row: layerId, frame: frame),
+    },
+    controllers: _controllers,
+    changes: _changes,
+    dragPreview: _dragPreview,
+    previewFormsOf: _previewFormsOf,
+  );
+
+  /// The cell [frame] of [trackId] stands on in the track's conte row at
+  /// [seat]: the cut's own row there, as a band over that one frame finds
+  /// it ([conteRowPieces]) — null in a gap, or a cut with no row there.
+  RowCell? _conteCellAt(TrackId trackId, int seat, int frame) =>
+      switch (conteRowPieces(
+        _projectSettings.axisForTrack(trackId).entries,
+        seat: seat,
+        start: frame,
+        endExclusive: frame + 1,
+      )) {
+        [final piece] => (row: piece.layer.id, frame: piece.start),
+        _ => null,
       };
-
-  /// [marker] in place of the one on [layerId]'s cell at [frameIndex] (the
-  /// panel's axis, as [markerAt]'s), or no marker there where it is null —
-  /// the marker window's OK and Delete, and its menu's Delete (🗣️I-202).
-  /// One undo step; nothing where the cell holds none or already holds it.
-  void setMarkerAt(LayerId layerId, int frameIndex, BlockMarker? marker) {
-    final own = _onRowOwnAxis(layerId, frameIndex);
-    if (own == null) {
-      return;
-    }
-    _controllers.timelineController.replaceMarkerOnRowAt(
-      layerId,
-      own,
-      marker: marker,
-    );
-    _changes.notifyChanged();
-  }
-
-  /// The in-flight marker drag ([BlockMarkerDrag]), or null.
-  BlockMarkerDrag? _drag;
-
-  /// Starts a drag of the marker on [layerId]'s cell at [frameIndex] — on
-  /// the panel's axis, as the press found it (I-186-Q3) — and refuses one
-  /// where that cell holds none.
-  bool beginMarkerDrag(LayerId layerId, int frameIndex) {
-    final timeline = _controllers.timelineController;
-    // Each cell the hand reaches, on the row's own axis ([_onRowOwnAxis]) —
-    // the transition row's through the spans the cut shows, and one the cut
-    // does not edit takes no marker from here.
-    int? own(int frame) => _onRowOwnAxis(layerId, frame);
-    final from = own(frameIndex);
-    Layer? movedTo(int to) => switch ((from, own(to))) {
-      (final from?, final to?) => timeline.layerWithMarkerMoved(
-        layerId,
-        from: from,
-        to: to,
-      ),
-      _ => null,
-    };
-    if (movedTo(frameIndex) == null) {
-      return false;
-    }
-    _drag = BlockMarkerDrag(
-      from: frameIndex,
-      movedTo: movedTo,
-      formsOf: _previewFormsOf,
-      preview: _dragPreview,
-      commit: (to) {
-        timeline.moveMarker(layerId, from: from!, to: own(to)!);
-        _changes.notifyChanged();
-      },
-    );
-    return true;
-  }
-
-  void updateMarkerDrag(int cumulativeDelta) =>
-      _drag?.update(cumulativeDelta);
-
-  void endMarkerDrag() {
-    _drag?.commit();
-    _drag = null;
-  }
-
-  void cancelMarkerDrag() {
-    _drag?.cancel();
-    _drag = null;
-  }
 }

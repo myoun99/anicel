@@ -1,5 +1,9 @@
 part of '../timeline_controller.dart';
 
+/// A cell of a row, counted on the row's own axis — where a panel's press
+/// on a row stands, once that panel has said where.
+typedef RowCell = ({LayerId row, int frame});
+
 /// THE MARKS — the inbetween marks a layer carries and its blocks' markers
 /// (I-186): whether a frame has one, toggling one, the frames a band can
 /// mark and setting them all — as their own object.
@@ -235,9 +239,25 @@ class _TimelineMarks {
   /// base's blocks ([attachedRowAsShown]: its own timeline is empty), and
   /// on them the markers it put there (I-186-Q4) — every other row as it
   /// is.
-  Layer shown(Layer layer) => switch (_controller._findCutOrNull()) {
-    final cut? => attachedRowAsShown(layer, cut.layers),
+  ///
+  /// Its base is asked of the stack the row stands in ([_stackOf]): the
+  /// conte panel's conte rows are each cut's own (block-markers-5).
+  /// ↩️The open cut's stack was asked, so a synced row of another cut
+  /// showed no block to hold a marker.
+  Layer shown(Layer layer) => switch (_stackOf(layer.id)) {
+    final stack? => attachedRowAsShown(layer, stack),
     null => layer,
+  };
+
+  List<Layer>? _stackOf(LayerId layerId) => switch (_controller
+      ._repository
+      .currentProject) {
+    final project? => stackWritingRow(
+      project,
+      layerId,
+      standing: _controller._cutId,
+    ),
+    null => null,
   };
 
   /// [edit] of each row of [byLayer], read as [_rowOf] reads it — null
@@ -254,10 +274,10 @@ class _TimelineMarks {
     final written = <LayerId, ({Layer before, Layer after})>{};
     for (final MapEntry(key: layerId, value: value) in byLayer.entries) {
       final row = _rowOf(layerId);
-      final base = switch (_controller._findCutOrNull()) {
-        final cut? when isSyncedAttachedLayer(row) => attachedBaseOf(
+      final base = switch (_stackOf(layerId)) {
+        final stack? when isSyncedAttachedLayer(row) => attachedBaseOf(
           row,
-          cut.layers,
+          stack,
         ),
         _ => null,
       };
@@ -395,57 +415,59 @@ class _TimelineMarks {
     description: marker == null ? 'Delete block marker' : 'Edit block marker',
   );
 
-  /// [layerId]'s row with the marker on its cell at [from] moved to [to] —
-  /// both counted on the row's own axis, as [markerOnRowAt]'s — or null
-  /// where [to] cannot take it: a cell of no block a person wrote
-  /// ([canHoldMarkerAt]), or one holding a marker of its own. [from] itself
-  /// is where it stood: the row as it is.
+  /// The rows with the marker on [from] moved to [to] — each cell counted
+  /// on its row's own axis, as [markerOnRowAt]'s — or null where [to]
+  /// cannot take it: a cell of no block a person wrote ([canHoldMarkerAt]),
+  /// or one holding a marker of its own. A move along one row is a map of
+  /// one; [from] itself is where it stood, and moves none.
   ///
   /// 🗣️I-186-Q3 (유저 2026-12-04): 「다른 블록으로도」 — so any block of
-  /// the row.
+  /// the row the hand sees: the conte panel's conte row lays each cut's own
+  /// layer, so a marker there goes to another cut's (block-markers-5).
   ///
-  /// ↩️Counted on the panel's axis till block-markers-5, the one marker
-  /// verb that was: the conte panel's axis is the track's, and each panel
-  /// now says where its press stands on the row (`LayerMarks`).
-  Layer? layerWithMarkerMoved(
-    LayerId layerId, {
-    required int from,
-    required int to,
-  }) => _withMarkerMoved(_rowOf(layerId), from, to);
-
-  /// The move [layerWithMarkerMoved] answers, as ONE undo step — nothing
-  /// where it answers null or the row as it is.
-  void moveMarker(LayerId layerId, {required int from, required int to}) =>
-      _editRowsAsOneStep(
-        {layerId: from},
-        edit: (before, at) {
-          final after = _withMarkerMoved(before, at, to);
-          return identical(after, before) ? null : after;
-        },
-        description: 'Move block marker',
-      );
-
-  /// [layer] with the marker on [from] on [to] instead (its own axis) —
-  /// [layer] itself where they are one cell, null where there is no marker
-  /// to move or [to] cannot take it.
-  Layer? _withMarkerMoved(Layer layer, int from, int to) {
-    final marker = markerAt(layer: layer, frameIndex: from);
+  /// ↩️One row, counted on the panel's axis, till block-markers-5: the
+  /// conte panel's axis is the track's, and each panel now says where its
+  /// press stands on a row (`LayerMarks`).
+  Map<LayerId, Layer>? rowsWithMarkerMoved({
+    required RowCell from,
+    required RowCell to,
+  }) {
+    final source = _rowOf(from.row);
+    final marker = markerAt(layer: source, frameIndex: from.frame);
     if (marker == null) {
       return null;
     }
     if (to == from) {
-      return layer;
+      return const {};
     }
-    if (!canHoldMarkerAt(layer: layer, frameIndex: to) ||
-        markerAt(layer: layer, frameIndex: to) != null) {
+    final alongItsRow = to.row == from.row;
+    final target = alongItsRow ? source : _rowOf(to.row);
+    if (!canHoldMarkerAt(layer: target, frameIndex: to.frame) ||
+        markerAt(layer: target, frameIndex: to.frame) != null) {
       return null;
     }
-    // ⚠️The second write reads what the first left: the two cells may be one
-    // block's, which has to keep the marker it just let go of gone.
-    return layerWithMarkersEdited(
-      layerWithMarkersEdited(layer, [from], (_) => null)!,
-      [to],
+    final letGo = layerWithMarkersEdited(source, [from.frame], (_) => null)!;
+    // ⚠️Along its row it lands on what the letting go left: the two cells
+    // may be one block's, which has to keep the marker it let go of gone.
+    final landed = layerWithMarkersEdited(
+      alongItsRow ? letGo : target,
+      [to.frame],
       (_) => marker,
+    )!;
+    return {if (!alongItsRow) from.row: letGo, to.row: landed};
+  }
+
+  /// The move [rowsWithMarkerMoved] answers, as ONE undo step — nothing
+  /// where it answers null or none.
+  void moveMarker({required RowCell from, required RowCell to}) {
+    final moved = rowsWithMarkerMoved(from: from, to: to);
+    if (moved == null || moved.isEmpty) {
+      return;
+    }
+    _editRowsAsOneStep(
+      moved,
+      edit: (_, after) => after,
+      description: 'Move block marker',
     );
   }
 

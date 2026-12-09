@@ -39,7 +39,7 @@ import '../services/commands/update_layer_timeline_command.dart';
 import '../services/commands/update_project_trailing_frames_command.dart';
 import '../services/history_manager.dart';
 import '../services/project_lookup.dart'
-    show celBankLanesOf, cutWritingRow, layerAnywhereOrNull;
+    show celBankLanesOf, cutWritingRow, layerAnywhereOrNull, stackWritingRow;
 import '../services/project_repository.dart';
 
 part 'timeline/timeline_marks.dart';
@@ -285,13 +285,12 @@ class TimelineController {
     int frameIndex, {
     required BlockMarker? marker,
   }) => _marks.replaceMarkerOnRowAt(layerId, frameIndex, marker: marker);
-  Layer? layerWithMarkerMoved(
-    LayerId layerId, {
-    required int from,
-    required int to,
-  }) => _marks.layerWithMarkerMoved(layerId, from: from, to: to);
-  void moveMarker(LayerId layerId, {required int from, required int to}) =>
-      _marks.moveMarker(layerId, from: from, to: to);
+  Map<LayerId, Layer>? rowsWithMarkerMoved({
+    required RowCell from,
+    required RowCell to,
+  }) => _marks.rowsWithMarkerMoved(from: from, to: to);
+  void moveMarker({required RowCell from, required RowCell to}) =>
+      _marks.moveMarker(from: from, to: to);
   Map<LayerId, List<int>> markerFramesInBand({
     required Iterable<LayerId> layerIds,
     required int startIndex,

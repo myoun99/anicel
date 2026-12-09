@@ -2987,6 +2987,7 @@ class EditorSessionManager extends ChangeNotifier
         : trackSe.previewFormsOf(row),
     transitionCellInCutAt: (frame) =>
         transitions.transitionCellEditableInCutAt(frame),
+    projectSettings: projectSettings,
   );
 
   // ── the instructions: their own object, in their own file ───────────

@@ -546,6 +546,15 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
               ),
             // Mounted UNDER the grips so the edges keep priority.
             if (stripGesture != null) _gestureSlot(shown, stripGesture),
+            // Its blocks' markers, each cut's row's: over the range gesture,
+            // under the edges — the timeline row's order.
+            _storyboardBlockMarkers(
+              context,
+              layer: shown,
+              geometry: frameGeometry,
+              height: height,
+              big: pictures != null,
+            ),
             // THE EDGES ride ABOVE the range gesture so an edge keeps its
             // priority over it; the middles keep the rest.
             if (edges != null)

@@ -18,7 +18,8 @@ import 'conte/conte_sheet_builder.dart' show contePageHeadsOf;
 import 'storyboard/cut_link_window.dart';
 import 'timeline/frame_ruler_view.dart';
 import 'timeline/instance_editor_commands.dart';
-import 'timeline/marker_commands.dart' show rulerMarkerHooksOf;
+import 'timeline/marker_commands.dart'
+    show blockMarkerVerbsOf, rulerMarkerHooksOf;
 import 'timeline/lane_group_reset.dart'
     show resetLaneGroupOf, resetTrackEffectGroupOf;
 import 'timeline/rasterize_fx_group.dart' show rasterizeLaneGroupOf;
@@ -29,6 +30,7 @@ import 'timeline/frame_panel_transport.dart' show FramePanelTransport;
 import 'timeline/toolbar_panel_context.dart';
 import 'timeline/press_menu.dart' show PanelPressMenus;
 import 'timeline/press_menu_scope.dart';
+import 'timeline/timeline_block_markers.dart' show BlockMarkerScope;
 import 'timeline/timeline_grid_metrics.dart'
     show timelineLayerRowGrowthIn;
 import 'brush/transform_tool_options.dart';
@@ -729,8 +731,16 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
   Widget build(BuildContext context) => RailSweepHistory(
     history: _session.historyManager.gestures,
     changed: _session.notifyChanged,
-    // The rows' press menus (I-188) over all this panel builds.
-    child: PressMenuScope(menus: _pressMenus, child: _panel(context)),
+    // The rows' press menus (I-188) over all this panel builds, and what
+    // their blocks' markers do (block-markers-5) — the timeline's verbs,
+    // the press read on the track's axis.
+    child: PressMenuScope(
+      menus: _pressMenus,
+      child: BlockMarkerScope(
+        verbs: blockMarkerVerbsOf(context, _session.layerMarks.contePanel),
+        child: _panel(context),
+      ),
+    ),
   );
 
   Widget _panel(BuildContext context) {

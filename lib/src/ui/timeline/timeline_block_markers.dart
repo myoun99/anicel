@@ -189,8 +189,13 @@ class _BlockMarkerRibbon extends StatelessWidget {
         // (I-169): the strong claim, so a tap on the band picks no cell.
         final grip = WholeFramesGrip(
           axis: axis,
-          // The cell the span laid, at this zoom.
-          cellExtent: extentAlong(axis, constraints.biggest),
+          // A frame's extent at this zoom — the ruler marker's
+          // (`frameCellWidth`). ↩️The cell the span laid, which a zoom
+          // between whole pixels lays one pixel wider or narrower from cell
+          // to cell: the travel was counted again by each cell the marker
+          // reached, and a hand moving on stood it back and forth
+          // (🔬block-markers-5: 16, 15, 18 frames on 128px at 7.68px).
+          cellExtent: painter.geometry.value.frameCellExtent,
           cursor: AppCursors.pressWhen(live: true),
           onBegin: () => verbs()?.onBegin(layerId, frame) ?? false,
           onUpdate: (frames) => verbs()?.onUpdate(frames),

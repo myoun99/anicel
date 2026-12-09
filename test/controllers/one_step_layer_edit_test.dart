@@ -238,15 +238,17 @@ void main() {
         seOffset: 10,
       );
 
+      const from = (row: _se, frame: 10);
+      const to = (row: _se, frame: 12);
       expect(
         h.controller
-            .layerWithMarkerMoved(_se, from: 10, to: 12)!
+            .rowsWithMarkerMoved(from: from, to: to)![_se]!
             .timeline[10]!
             .markers
             .keys,
         [2],
       );
-      h.controller.moveMarker(_se, from: 10, to: 12);
+      h.controller.moveMarker(from: from, to: to);
       expect(h.seLayer.timeline[10]!.markers.keys, [2]);
     });
   });

@@ -4,6 +4,7 @@ import 'package:anicel/src/models/attached_layer_resolve.dart'
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/ruler_marker.dart' show RulerMarkerColor;
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/session/panel_block_markers.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_session_of_painted_rows.dart' show mirrorsOn;
@@ -45,6 +46,9 @@ void _press(EditorSessionManager s, LayerId row, int frame) {
   s.layerMarks.toggleMarkerAtCurrentFrame(RulerMarkerColor.yellow);
 }
 
+PanelBlockMarkers _panel(EditorSessionManager s) =>
+    s.layerMarks.timelinePanel;
+
 void main() {
   test('a synced row takes a marker of its own: on that block of it alone — '
       'not its base, not the row beside it, not the other A — and an undo '
@@ -54,18 +58,18 @@ void main() {
     expect(s.layerMarks.canToggleMarkerAtCurrentFrame, isTrue);
 
     _press(s, one, 0);
-    expect(s.layerMarks.markerAt(one, 0), isNotNull);
-    expect(s.layerMarks.markerAt(two, 0), isNull, reason: 'the row beside');
-    expect(s.layerMarks.markerAt(base, 0), isNull, reason: 'its base');
-    expect(s.layerMarks.markerAt(one, 4), isNull, reason: 'the other A');
+    expect(_panel(s).markerAt(one, 0), isNotNull);
+    expect(_panel(s).markerAt(two, 0), isNull, reason: 'the row beside');
+    expect(_panel(s).markerAt(base, 0), isNull, reason: 'its base');
+    expect(_panel(s).markerAt(one, 4), isNull, reason: 'the other A');
 
     _press(s, two, 4);
-    expect(s.layerMarks.markerAt(two, 4), isNotNull);
-    expect(s.layerMarks.markerAt(one, 4), isNull);
+    expect(_panel(s).markerAt(two, 4), isNotNull);
+    expect(_panel(s).markerAt(one, 4), isNull);
 
     s.undo();
-    expect(s.layerMarks.markerAt(two, 4), isNull);
-    expect(s.layerMarks.markerAt(one, 0), isNotNull, reason: 'one step');
+    expect(_panel(s).markerAt(two, 4), isNull);
+    expect(_panel(s).markerAt(one, 0), isNotNull, reason: 'one step');
   });
 
   test("a synced row's marker rides its base's block — the block moved, it "
@@ -78,21 +82,21 @@ void main() {
     final second = s.activeLayer!.timeline.keys.last;
     expect(second, isNot(4), reason: '⛔premise: the second A moved');
 
-    expect(s.layerMarks.markerAt(one, second), isNotNull);
-    expect(s.layerMarks.markerAt(one, 4), isNull);
+    expect(_panel(s).markerAt(one, second), isNotNull);
+    expect(_panel(s).markerAt(one, 4), isNull);
   });
 
   test("a synced row's marker drags to another of its blocks, the row beside "
       'it untouched', () {
     final (:s, base: _, :one, :two) = _aBaThenTwoSynced();
     _press(s, one, 0);
-    expect(s.layerMarks.beginMarkerDrag(one, 0), isTrue);
-    s.layerMarks.updateMarkerDrag(2);
-    s.layerMarks.endMarkerDrag();
+    expect(_panel(s).beginDrag(one, 0), isTrue);
+    _panel(s).updateDrag(2);
+    _panel(s).endDrag();
 
-    expect(s.layerMarks.markerAt(one, 2), isNotNull);
-    expect(s.layerMarks.markerAt(one, 0), isNull);
-    expect(s.layerMarks.markerAt(two, 2), isNull);
+    expect(_panel(s).markerAt(one, 2), isNotNull);
+    expect(_panel(s).markerAt(one, 0), isNull);
+    expect(_panel(s).markerAt(two, 2), isNull);
   });
 
   test('a cut duplicated keeps each synced row its markers', () {

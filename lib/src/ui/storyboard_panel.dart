@@ -173,6 +173,8 @@ import 'timeline/layer_row_drag.dart'
         timelineRowAddressOfDragSubject;
 import 'timeline/timeline_block_look.dart'
     show TimelineBlockRow, timelineRowLookOf;
+import 'timeline/timeline_block_markers.dart'
+    show timelineBlockMarkerAcrossOn, timelineRowBlockMarkers;
 import 'timeline/timeline_cel_content_source.dart';
 import 'timeline/timeline_current_row.dart';
 import 'timeline/timeline_ruler_cursor_overlay.dart';
@@ -4213,6 +4215,41 @@ mixin _StoryboardRowRunLabels {
   );
 }
 
+/// The markers [layer]'s blocks hold on a row of the panel (I-186) — the
+/// timeline row's own ribbons ([timelineRowBlockMarkers]) on the track's
+/// axis, over the range layer and under the grips as the timeline row lays
+/// them: the S rows, the transition row and the conte row alike
+/// (block-markers-5, I-186-Q2 「블록이 있는 모든 행」).
+/// A conte panel row's block markers (block-markers-5; 🗣️I-186-Q2:
+/// 「블록이 있는 모든 행」) — the timeline row's ribbons
+/// ([timelineRowBlockMarkers]) on the track's frames, sized as a big row's
+/// where the row stands [big] (the timeline row's reading).
+Positioned _storyboardBlockMarkers(
+  BuildContext context, {
+  required Layer layer,
+  required TimelineFrameGeometryHandle geometry,
+  required double height,
+  required bool big,
+}) => Positioned.fill(
+  child: TimelineFrameSpanLayout(
+    geometry: geometry,
+    crossAxisExtent: height,
+    axis: Axis.horizontal,
+    children: timelineRowBlockMarkers(
+      layer: layer,
+      geometry: geometry,
+      crossAxisExtent: height,
+      across: timelineBlockMarkerAcrossOn(
+        context,
+        crossAxisExtent: height,
+        big: big,
+      ),
+      axis: Axis.horizontal,
+      keyPrefix: 'storyboard',
+    ),
+  ),
+);
+
 /// The TRACK-owned TRANSITION row on the global frame axis: the O.L / F.I /
 /// F.O spans exactly as stored, marks and grips included.
 ///
@@ -4442,6 +4479,15 @@ class _StoryboardTransitionRow extends KeptPiece
         ),
       );
     }
+    spans.add(
+      _storyboardBlockMarkers(
+        context,
+        layer: layer,
+        geometry: frameGeometry,
+        height: height,
+        big: false,
+      ),
+    );
     // …and the edge grips LAST, so they sit above the range gesture and the
     // press — the frame blocks' arbitration (edges keep comma-drag
     // priority), the same order the SE row and the cut row already mount.
@@ -4844,6 +4890,15 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
         _rangeGestureLayer(layer, frameGeometry, seSelect),
       );
     }
+    spans.add(
+      _storyboardBlockMarkers(
+        context,
+        layer: layer,
+        geometry: frameGeometry,
+        height: height,
+        big: false,
+      ),
+    );
     // …and EVERY block carries the timeline's own comma edge grips
     // (UI-R7 #5: the active-cut gate is gone — the strip is the whole
     // flow, so any cut's sound edits in place). Block starts pass
