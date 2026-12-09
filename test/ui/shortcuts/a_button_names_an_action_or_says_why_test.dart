@@ -105,6 +105,11 @@ const ledger = <String, Why>{
   'timeline/timeline_lane_rows.dart | '
           "'\$_keyPrefix-lane-group-rasterize-\${layer.id}-\${lane.laneId}'":
       Why.aRow,
+  // The reference popover's refresh (I-205 ②): it reads again the files of
+  // the rows the popover was opened on, as the rasterize beside it bakes
+  // them.
+  "timeline/layer_reference_popover.dart | 'layer-reference-read-again'":
+      Why.aRow,
   'timeline/timeline_layer_controls_row.dart | '
           "'\$keyPrefix-layer-onion-\${layer.id}'":
       Why.aRow,

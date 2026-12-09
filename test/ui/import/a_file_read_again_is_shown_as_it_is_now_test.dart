@@ -25,6 +25,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/read_media_again.dart';
 import 'package:anicel/src/ui/media/media_viewer_tab_host.dart';
 import 'package:anicel/src/ui/session/project_import_doors.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
 
 import '../../helpers/fake_pdf_document.dart';
 import '../../helpers/fake_video_backend.dart';
@@ -188,6 +189,64 @@ void main() {
     expect(carryIn(session, path), before);
     expect(middleOf(session, row), redPixel);
     await tester.pump(const Duration(minutes: 1));
+  });
+
+  testWidgets('a row its file no longer draws is said, as the import window '
+      'says it — and keeps what it showed', (tester) async {
+    final session = EditorSessionManager(
+      initialProject: createDefaultProject(),
+    );
+    addTearDown(session.dispose);
+    final (:path, :row) = await place(tester, session, carried: false);
+    await tester.runAsync(() => File(path).writeAsString('not a picture'));
+    final context = await hosted(tester);
+
+    unawaited(readMediaAgain(context, session, {path}));
+    final said = AppText.strings.imUnreadable(
+      session.repository.requireProject().shownNameOfMedia(path),
+    );
+    expect(
+      await settle(tester, () => tester.any(find.textContaining(said))),
+      isTrue,
+    );
+    expect(middleOf(session, row), redPixel);
+    await tester.pump(const Duration(minutes: 1));
+  });
+
+  testWidgets('the pool\'s own columns read a file read again anew — its '
+      'picture\'s size', (tester) async {
+    final session = EditorSessionManager(
+      initialProject: createDefaultProject(),
+    );
+    addTearDown(session.dispose);
+    final path = normalizedMediaPath(
+      (await tester.runAsync(() => writeSolidPng(tempDir, 'fg.png')))!,
+    );
+    await tester.runAsync(
+      () => session.mediaPool.importMediaFiles([path], copyIntoProject: false),
+    );
+    Future<int?> widthOfItsPicture() async {
+      for (var turn = 0; turn < 100; turn += 1) {
+        final facts = session.mediaPool.mediaFactsOf(path);
+        if (facts != null) {
+          return facts.picture?.size.width;
+        }
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+      }
+      return null;
+    }
+
+    expect(await widthOfItsPicture(), 8, reason: 'premise');
+    await tester.runAsync(
+      () => writeSolidPng(tempDir, 'fg.png', width: 16, height: 16),
+    );
+    expect(await widthOfItsPicture(), 8, reason: 'premise: not watched');
+
+    await tester.runAsync(() => session.importDoors.readAgainFrom({path}));
+
+    expect(await widthOfItsPicture(), 16);
   });
 
   testWidgets('a file that is not there is left as it is — no step is spent, '

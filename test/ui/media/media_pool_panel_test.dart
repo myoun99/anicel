@@ -19,6 +19,7 @@ import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 
 import '../../helpers/app_icon_button_probe.dart';
+import '../../helpers/project_scratch_folder.dart' show deleteAfterSessionEnds;
 
 class _Callbacks {
   int importRequests = 0;
@@ -600,7 +601,7 @@ void main() {
   testWidgets('a line reads its file again — the host told which, and the '
       'row dark where the file is not there to be read', (tester) async {
     final dir = Directory.systemTemp.createTempSync('anicel-pool-again');
-    addTearDown(() => dir.deleteSync(recursive: true));
+    deleteAfterSessionEnds(dir);
     final here = '${dir.path.replaceAll(r'\', '/')}/here.png';
     File(here).writeAsBytesSync(const [1]);
     const gone = 'C:/gone/missing.png';

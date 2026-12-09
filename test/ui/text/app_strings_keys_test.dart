@@ -522,6 +522,7 @@ void main() {
     'mediaSyncSame': (s) => s.mediaSyncSame,
     'mediaSyncApplyAll': (s) => s.mediaSyncApplyAll,
     'mediaRelink': (s) => s.mediaRelink,
+    'mediaReadAgain': (s) => s.mediaReadAgain,
     'mediaMissingCount': (s) => s.mediaMissingCount,
     'mediaFindInFolder': (s) => s.mediaFindInFolder,
     'mediaRelinkFound': (s) => s.mediaRelinkFound,
