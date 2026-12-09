@@ -5,6 +5,7 @@ import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/row_block_markers.dart' show markedBlocksOf;
 import '../repaint_props.dart';
+import '../effective_device_pixel_ratio.dart';
 import '../theme/app_theme.dart' show AppCursors;
 import '../theme/ruler_marker_palette.dart';
 import '../widgets/app_tooltip.dart';
@@ -12,10 +13,12 @@ import 'axis_turn.dart';
 import 'press_menu_scope.dart' show MarkerPressMenu;
 import 'ruler_marker_layer.dart' show rulerMarkerOutline;
 import 'timeline_beat_lines.dart' show timelineBlockPaperShape;
+import 'timeline_cell_style.dart' show timelineBlockNameFontSize;
 import 'timeline_cut_end_handle.dart' show WholeFramesGrip;
 import 'timeline_frame_geometry.dart';
 import 'timeline_frame_span_layout.dart';
 import 'timeline_grid_metrics.dart' show timelineBigRowRows;
+import 'timeline_row_cells_painter.dart' show timelineRowWritingAcross;
 
 /// Where a block MARKER stands across its row (I-186): hung from the top of
 /// the row's [writing] band down to a word of [wordExtent] centred in it —
@@ -31,6 +34,24 @@ import 'timeline_grid_metrics.dart' show timelineBigRowRows;
   ({double from, double to}) writing, {
   required double wordExtent,
 }) => (from: writing.from, to: (writing.from + writing.to - wordExtent) / 2);
+
+/// Where a block marker stands across a row [crossAxisExtent] across, as
+/// [context] writes its blocks' words: hung over them
+/// ([timelineBlockMarkerAcross]) on the band its row writes in
+/// ([timelineBlockMarkerRowExtent]) — the timeline's rows and the conte
+/// panel's alike (block-markers-5).
+({double from, double to}) timelineBlockMarkerAcrossOn(
+  BuildContext context, {
+  required double crossAxisExtent,
+  required bool big,
+}) => timelineBlockMarkerAcross(
+  timelineRowWritingAcross(
+    timelineBlockMarkerRowExtent(crossAxisExtent, big: big),
+    blockPictures: false,
+    devicePixelRatio: EffectiveDevicePixelRatio.of(context),
+  ),
+  wordExtent: timelineBlockNameFontSize(DefaultTextStyle.of(context).style),
+);
 
 /// The row a block marker is sized by: a big row's ONE row of
 /// [timelineBigRowRows] (I-187), so a marker is the size it is on the row

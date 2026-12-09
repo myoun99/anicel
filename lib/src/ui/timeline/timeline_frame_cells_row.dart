@@ -15,7 +15,6 @@ import '../../models/project_frame_rate.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/transition_geometry.dart'
     show transitionEditableInCut, transitionMarkOf;
-import '../effective_device_pixel_ratio.dart';
 import '../input/shift_press.dart' show standDownForTheRange;
 import '../media/media_asset_drop_target.dart';
 import '../widgets/named.dart';
@@ -38,7 +37,6 @@ import 'property_lane_model.dart' show PropertyLaneRow;
 import 'row_picture.dart' show RowPictures;
 import 'timeline_block_markers.dart';
 import 'block_hover_region.dart';
-import 'timeline_cell_style.dart' show timelineBlockNameFontSize;
 import 'timeline_row_block_pictures.dart';
 import 'timeline_lane_rows.dart' show timelineUnionKeyMarkerSpans;
 import 'timeline_row_cells_painter.dart';
@@ -702,18 +700,10 @@ class TimelineFrameCellsRow extends StatelessWidget {
         layer: shows.shown,
         geometry: geometry,
         crossAxisExtent: crossAxisExtent,
-        across: timelineBlockMarkerAcross(
-          timelineRowWritingAcross(
-            timelineBlockMarkerRowExtent(
-              crossAxisExtent,
-              big: pictures != null,
-            ),
-            blockPictures: false,
-            devicePixelRatio: EffectiveDevicePixelRatio.of(context),
-          ),
-          wordExtent: timelineBlockNameFontSize(
-            DefaultTextStyle.of(context).style,
-          ),
+        across: timelineBlockMarkerAcrossOn(
+          context,
+          crossAxisExtent: crossAxisExtent,
+          big: pictures != null,
         ),
         axis: axis,
         keyPrefix: keyPrefix,
