@@ -15,7 +15,7 @@ use crate::kernels::pool::folded_tests::{self, scrubbed, settled};
 use crate::kernels::pool::{Pool, gpu_engine_pool_release, gpu_engine_pool_store};
 use crate::kernels::shared::le_bytes;
 use crate::platform::{gpu_engine_surface_free, gpu_engine_surface_new};
-use crate::testing::{a_device_of_its_own, done_here, first_engine, last_error, read_buffer, stored};
+use crate::testing::{an_engine_of_its_own, done_here, first_engine, last_error, read_buffer, stored};
 
 const IDENTITY: [f64; 9] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
 /// Moved left by 37.25 px and down by 9.5: a pose R1 samples, not copies.
@@ -1051,8 +1051,7 @@ impl Shown<'_> {
 // of its own: the tests' one keeps every test's pictures.
 #[test]
 fn screens_composed_of_the_same_hold_one_tile_weighed_once() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     let mut pool = Pool::new(&engine, u64::MAX).expect("pool");
     let cel = pool.cel();
@@ -1103,8 +1102,7 @@ fn screens_composed_of_the_same_hold_one_tile_weighed_once() {
 // one is measured by whichever test asks first.
 #[test]
 fn the_chains_made_ready_measure_the_engines_pace() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     assert_eq!(engine.plugin_pace.get(), None, "a fresh engine's is unmeasured");
     // SAFETY: both are live through the call.
@@ -1118,8 +1116,7 @@ fn the_chains_made_ready_measure_the_engines_pace() {
 // test's pictures.
 #[test]
 fn chains_run_alone_read_as_a_compose_reads_and_make_no_picture() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     let mut pool = Pool::new(&engine, u64::MAX).expect("pool");
     let cel = pool.cel();
@@ -1200,8 +1197,7 @@ fn chains_run_alone_of_a_plan_that_names_no_such_chain_are_refused_by_why() {
 // folds every tile of it.
 #[test]
 fn a_screen_is_weighed_as_its_tiles_lie_once_a_rest_s_folds_are_through() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     engine.pictures.paged_by(2);
     let composite = Composite::new(&engine).expect("its executor");
     let mut pool = Pool::new(&engine, u64::MAX).expect("pool");
@@ -1246,8 +1242,7 @@ fn a_screen_is_weighed_as_its_tiles_lie_once_a_rest_s_folds_are_through() {
 // tests' one keeps every test's pictures.
 #[test]
 fn a_plan_is_weighed_on_the_engines_thread_behind_what_was_composed_before_it() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     let mut pool = Pool::new(&engine, u64::MAX).expect("pool");
     let cel = pool.cel();
@@ -1311,8 +1306,7 @@ extern "C" fn told_a_weigh(number: u64, weighed: bool) {
 // by the stamps as they stand when each runs, both would be the one tile.
 #[test]
 fn a_compose_is_told_by_the_stamps_as_it_was_called() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     let mut pool = Pool::new(&engine, u64::MAX).expect("pool");
     let cel = pool.cel();

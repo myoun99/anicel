@@ -25,7 +25,7 @@ use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::shared::tests::{Picture, premultiplied, window};
 use crate::kernels::shared::{ResampleMap, ResampleMode, ResampleModes, words_buffer};
 use crate::kernels::warp::Boxed;
-use crate::testing::{a_device_of_its_own, assert_pinned, first_engine, read_buffer};
+use crate::testing::{an_engine_of_its_own, assert_pinned, first_engine, read_buffer};
 
 pub(crate) struct Rig {
     pub(crate) engine: &'static Engine,
@@ -1959,8 +1959,7 @@ fn walks_told(engine: &Engine) -> Vec<String> {
 // clock, of no walk at all.
 #[test]
 fn a_timed_walk_s_submit_is_told_of_the_door_that_asked() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("compile the composite");
     let (scene, chained) = (canvas_scene(), chained_rows());
     let (pages, chained_pages) = (scene.pool.upload(&engine), chained.pool.upload(&engine));
@@ -2238,8 +2237,7 @@ fn a_pass_is_compiled_once_for_its_output_and_modes() {
 // device of its own: a hold stops every composite's passes on its engine.
 #[test]
 fn a_pass_asked_for_while_what_is_compiled_apart_is_held_comes_once_it_is_let_go() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("compile the composite");
     let own = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false, windowed: false, variant: 0 };
     let made = || composite.passes.made(own);
@@ -2265,8 +2263,7 @@ fn a_pass_asked_for_while_what_is_compiled_apart_is_held_comes_once_it_is_let_go
 // build-1095: 「앱 키고 초기에 스트로크 초기렉」 — the readout said none).
 #[test]
 fn a_pass_that_stands_in_for_its_own_is_counted_and_its_own_compile_too() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("compile the composite");
     let own = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false, windowed: false, variant: 0 };
     let compiles = || {

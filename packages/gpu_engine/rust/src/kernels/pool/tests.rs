@@ -1380,8 +1380,7 @@ fn a_picture_s_page_made_ahead_is_counted_idle_and_given_back_first() {
 // give-back and stay, no picture's, past what may stay idle.
 #[test]
 fn a_page_being_made_ahead_is_called_off_by_a_give_back() {
-    let turn = crate::testing::a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = crate::testing::an_engine_of_its_own();
     let pictures = Pictures::sized(4).expect("pictures");
     let cel = pictures.cel(&engine).expect("a picture");
     let (first, _) = pictures.fresh(&engine, cel, 1).expect("a slot, on a page made for it");
@@ -1887,8 +1886,7 @@ fn the_page_made_ahead_counts_no_slot_of_a_page_away() {
 fn a_page_made_ahead_is_taken_though_the_pool_s_bytes_moved_since() {
     use super::folded_tests::{numbered, tile as coloured, told, told_within};
     use crate::kernels::fold::Fold;
-    let turn = crate::testing::a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = crate::testing::an_engine_of_its_own();
     let fold = engine.on_thread(|| Fold::new(&engine)).expect("the fold's kernels");
     let mut pool = Pool::sized(3, MOST_NAMED, u64::MAX).expect("pool");
     let (cel, a) = (pool.cel(), coloured(1, 2));

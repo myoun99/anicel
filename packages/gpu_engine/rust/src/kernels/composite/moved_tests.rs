@@ -11,7 +11,7 @@ use crate::device::{Engine, storage_texture};
 use crate::kernels::fill::Fill;
 use crate::kernels::shared::storage_format;
 use crate::platform::stores;
-use crate::testing::{a_device_of_its_own, first_engine};
+use crate::testing::{a_device_of_its_own, an_engine_of_its_own, first_engine};
 
 /// The formats a surface is made in (`platform::Surface`).
 const FORMATS: [wgpu::TextureFormat; 2] = [wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureFormat::Bgra8Unorm];
@@ -165,8 +165,7 @@ fn a_move_in_bands_stores_each_band_where_no_band_after_it_reads() {
 // a device of the test's own, whose spares are no other test's.
 #[test]
 fn a_move_copies_through_a_spare_taken_again_and_let_go_at_rest() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::showing(&engine, Some(wgpu::TextureFormat::Rgba8Unorm)).expect("the executor");
     let surface = filled(&engine, SIZE, wgpu::TextureFormat::Rgba8Unorm);
     let before = engine.spares.made();

@@ -15,7 +15,7 @@ use super::{
     gpu_engine_stroke_new, gpu_engine_stroke_pile, gpu_engine_stroke_rub, piled,
 };
 use crate::kernels::dab::blur::Blurs;
-use crate::device::{Engine, gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_hold, gpu_engine_stand_let};
+use crate::device::{Engine, gpu_engine_close, gpu_engine_stand_hold, gpu_engine_stand_let};
 use crate::kernels::blend::mode::NORMAL;
 use crate::kernels::composite::abi::{
     MaskPlane, gpu_engine_composite_free, gpu_engine_composite_new, gpu_engine_mask_free,
@@ -26,7 +26,7 @@ use crate::kernels::dab::stroke::Stroke;
 use crate::kernels::pool::{
     Cel, Pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_read,
 };
-use crate::testing::{DeviceTurn, a_device_of_its_own, done_here, last_error};
+use crate::testing::{an_abi_engine_of_its_own, done_here, last_error};
 
 const WHOLE: u32 = 65535;
 /// The opacity 128 is: 128 · 257.
@@ -94,7 +94,7 @@ fn tipped(texture: *const Texture, radius: f64, [cx, cy]: [f64; 2]) -> DabSpec {
     }
 }
 
-/// An engine of the test's own, under the tests' turn for one, and what a
+/// An engine of the test's own, beside the one the tests share, and what a
 /// stroke lands with on it.
 struct Own {
     engine: *mut Engine,
@@ -102,12 +102,10 @@ struct Own {
     pool: *mut Pool,
     cel: u32,
     stroke: *mut Stroke,
-    _turn: DeviceTurn,
 }
 
 fn open() -> Own {
-    let turn = a_device_of_its_own();
-    let engine = gpu_engine_open_first();
+    let engine = an_abi_engine_of_its_own();
     assert!(!engine.is_null(), "{}", last_error());
     // SAFETY: the engine is live.
     unsafe {
@@ -117,7 +115,7 @@ fn open() -> Own {
         let cel = gpu_engine_pool_cel(pool);
         let stroke = gpu_engine_stroke_new(engine);
         assert!(!stroke.is_null(), "{}", last_error());
-        Own { engine, composite, pool, cel, stroke, _turn: turn }
+        Own { engine, composite, pool, cel, stroke }
     }
 }
 

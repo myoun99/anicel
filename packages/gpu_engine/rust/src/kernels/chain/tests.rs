@@ -20,7 +20,7 @@ use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::matrix_tests::{each, graded};
 use crate::kernels::effects::matrix_words;
 use crate::kernels::shared::le_words;
-use crate::testing::{a_device_of_its_own, read_buffer};
+use crate::testing::{an_engine_of_its_own, read_buffer};
 
 /// The chain's blurs, compiled once on the executor's device for every
 /// test here (blend's tests have why).
@@ -247,8 +247,7 @@ fn each_blur_of_a_chain_is_its_kernel_s() {
 /// other test's.
 #[test]
 fn each_op_puts_into_buffers_taken_again_what_it_puts_into_new_ones() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     let chain = Chain::new(&engine);
     let map_tiles = tiles_on(&engine, |x, y| texel(96, x, y));

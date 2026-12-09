@@ -1003,71 +1003,89 @@ impl Engine {
         match opened {
             Ok((device, queue)) => {
                 platform::keep_shaders(&device);
-                let refusals = Refusals::default();
-                let thread = EngineThread::start()?;
-                let polls = EngineThread::start()?;
-                let tells = EngineThread::start()?;
-                let compiling = EngineThread::start_many(compiling_threads())?;
-                let pages = EngineThread::start()?;
-                let thread = thread.losing(&refusals, &[&pages, &polls, &compiling]);
-                let pages = pages.losing(&refusals, &[&thread, &polls, &compiling]);
-                let no_page = device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("no page"),
-                    size: NO_PAGE_BYTES,
-                    usage: wgpu::BufferUsages::STORAGE,
-                    mapped_at_creation: false,
-                });
-                if let Some(driver) = platform::asking_the_driver_of(&device) {
-                    refusals.asks(driver);
-                }
-                let (lost, noting) = (refusals.clone(), refusals.clone());
-                device.set_device_lost_callback(move |reason, message| {
+                let engine = Self::on_device(adapter, device, queue)?;
+                let (lost, noting) = (engine.refusals.clone(), engine.refusals.clone());
+                engine.device.set_device_lost_callback(move |reason, message| {
                     lost.lose(format!("{reason:?} {message}").trim_end().to_owned());
                 });
-                device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
+                engine.device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
                     noting.note(error.to_string());
                 }));
-                // What the spares let go of with no one waiting for it is
-                // dropped on the thread for pages (kernels/composite/
-                // spares.rs has why).
-                let spares = {
-                    let pages = pages.clone();
-                    crate::kernels::composite::Spares::dropping_on(move |work| pages.post(work))
-                };
-                Some(Self {
-                    queue: Queue {
-                        clock: Clock::of(&device, &queue).map(Arc::new),
-                        queue,
-                        thread: thread.clone(),
-                        submits: Arc::default(),
-                        device: device.clone(),
-                        last: Arc::default(),
-                        open: Arc::default(),
-                    },
-                    thread,
-                    polls,
-                    tells,
-                    compiling,
-                    pages,
-                    no_page,
-                    kernels: Kernels::default(),
-                    compiles: Arc::new(Compiles::of(&device)),
-                    apart: Apart::default(),
-                    plugin_pace: Arc::default(),
-                    pictures: Default::default(),
-                    work: Default::default(),
-                    spares,
-                    refusals,
-                    ended: Ended::default(),
-                    waits_went: WaitsWent::default(),
-                    posted_refused: PostedRefused::default(),
-                    blocks: Blocks::default(),
-                    adapter,
-                    device,
-                })
+                Some(engine)
             }
             Err(error) => fail(format!("request_device: {error}")),
         }
+    }
+
+    /// An engine on `device` — its threads, its kernels and compiles, its
+    /// spares, its pictures, its refusals: all an engine counts is its own.
+    /// What the device says of itself — its loss, an error no scope caught
+    /// — is told to the engine that opened it ([`Self::within`]): a device
+    /// has one of each to say it to.
+    fn on_device(adapter: wgpu::Adapter, device: wgpu::Device, queue: wgpu::Queue) -> Option<Self> {
+        let refusals = Refusals::default();
+        let thread = EngineThread::start()?;
+        let polls = EngineThread::start()?;
+        let tells = EngineThread::start()?;
+        let compiling = EngineThread::start_many(compiling_threads())?;
+        let pages = EngineThread::start()?;
+        let thread = thread.losing(&refusals, &[&pages, &polls, &compiling]);
+        let pages = pages.losing(&refusals, &[&thread, &polls, &compiling]);
+        let no_page = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("no page"),
+            size: NO_PAGE_BYTES,
+            usage: wgpu::BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
+        if let Some(driver) = platform::asking_the_driver_of(&device) {
+            refusals.asks(driver);
+        }
+        // What the spares let go of with no one waiting for it is dropped on
+        // the thread for pages (kernels/composite/spares.rs has why).
+        let spares = {
+            let pages = pages.clone();
+            crate::kernels::composite::Spares::dropping_on(move |work| pages.post(work))
+        };
+        Some(Self {
+            queue: Queue {
+                clock: Clock::of(&device, &queue).map(Arc::new),
+                queue,
+                thread: thread.clone(),
+                submits: Arc::default(),
+                device: device.clone(),
+                last: Arc::default(),
+                open: Arc::default(),
+            },
+            thread,
+            polls,
+            tells,
+            compiling,
+            pages,
+            no_page,
+            kernels: Kernels::default(),
+            compiles: Arc::new(Compiles::of(&device)),
+            apart: Apart::default(),
+            plugin_pace: Arc::default(),
+            pictures: Default::default(),
+            work: Default::default(),
+            spares,
+            refusals,
+            ended: Ended::default(),
+            waits_went: WaitsWent::default(),
+            posted_refused: PostedRefused::default(),
+            blocks: Blocks::default(),
+            adapter,
+            device,
+        })
+    }
+
+    /// An engine of its own on this one's device ([`Self::on_device`]) — a
+    /// test's, for what an engine counts, beside the engine the tests share
+    /// (`testing::an_engine_of_its_own`). Its device's loss and its errors
+    /// are told to this one, which opened it.
+    #[cfg(test)]
+    pub(crate) fn beside(&self) -> Option<Self> {
+        Self::on_device(self.adapter.clone(), self.device.clone(), self.queue.queue.clone())
     }
 
     /// Blocks until the GPU has finished everything submitted, or fails by
@@ -3876,6 +3894,15 @@ pub extern "C" fn gpu_engine_device_entered_here() -> u64 {
 pub unsafe extern "C" fn gpu_engine_lose(engine: *const Engine, for_memory: bool) {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
+    // 🚨Never the device the crate's tests share, nor one beside it shares
+    // (`testing::an_engine_of_its_own`): destroyed, every test after it is
+    // red. Refused by name and nothing destroyed — no panic crosses the C
+    // ABI. A test that loses its device has one of its own.
+    #[cfg(test)]
+    if crate::testing::is_on_the_shared_device(engine.submits_as()) {
+        let _: Option<()> = fail("the tests' shared device is lost for none — lose a device of the test's own");
+        return;
+    }
     engine.on_thread(|| {
         if for_memory {
             // As the lost callback keeps it ([`Engine::on`]).

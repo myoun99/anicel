@@ -19,7 +19,7 @@ use crate::kernels::pool::folded_tests::told_within;
 use crate::kernels::pool::{Pictures, Weighs};
 use crate::kernels::shared::tests::{Picture, premultiplied, window};
 use crate::kernels::shared::{ResampleMap, ResampleMode};
-use crate::testing::{a_device_of_its_own, assert_pinned, last_error, read_buffer};
+use crate::testing::{a_device_of_its_own, an_engine_of_its_own, assert_pinned, last_error, read_buffer};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, OnceLock, Weak};
 use std::time::Duration;
@@ -380,8 +380,7 @@ fn a_picture_is_not_laid_over_a_film_of_another_pool() {
 // runs every test's composites at once.
 #[test]
 fn a_run_takes_the_work_buffer_the_last_run_left() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     let (pages, set, _) = composite_on(&engine, noise(31), CANVAS);
     // The canvas laid over itself from a page apart, a page a pass: the
@@ -438,8 +437,7 @@ fn a_run_takes_the_work_buffer_the_last_run_left() {
 // own: the tests' one keeps every test's pictures.
 #[test]
 fn an_engine_counts_what_no_picture_holds_and_gives_it_back() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     let (pages, set, _) = composite_on(&engine, noise(23), CANVAS);
     let plan = laid(&pages, &set);
@@ -843,8 +841,10 @@ fn a_tile_meets_a_rectangle_holding_a_pixel_of_it() {
 
 // A screen shown waits for no GPU on the thread that asked
 // (Composite::show's 🚨) — no wait is counted there —, and the engine's
-// thread says once all of it is done (Engine::done_then): on an engine of
-// its own — the tests' one is polled by every test at once —, the work
+// thread says once all of it is done (Engine::done_then): on a device of
+// its own — the tests' one is worked by every test at once, and so is an
+// engine beside it (testing::an_engine_of_its_own; 🔬12-09 17:5x, its
+// queue never empty) —, the work
 // submitted before the show is seen done by then, and nothing is left
 // after it. ↩️It was done on the GPU when show returned, until a screen's
 // frame was put up as the GPU finished it
@@ -1339,8 +1339,7 @@ fn the_tiles_no_picture_weighs_are_weighed_again_once_a_rest_s_folds_are_through
 // which compiles none ahead.
 #[test]
 fn a_rest_folds_nothing_before_the_fold_s_kernels_are_compiled() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let (_composite, pictures, screen) = a_checker_kept_on(&engine);
     let names = named(&screen);
     assert_eq!(rested(resting(&engine, &pictures)), Some(false), "told all the same: nothing folded, none weighed");

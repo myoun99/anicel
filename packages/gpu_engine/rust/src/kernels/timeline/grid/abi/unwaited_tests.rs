@@ -12,10 +12,10 @@
 use std::time::Duration;
 
 use super::*;
-use crate::device::{gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_hold, gpu_engine_stand_let};
+use crate::device::{gpu_engine_close, gpu_engine_stand_hold, gpu_engine_stand_let};
 use crate::kernels::pool::folded_tests::{numbered, told, told_within};
 use crate::kernels::timeline::wave::abi::{gpu_engine_wave_free, gpu_engine_wave_new};
-use crate::testing::{DeviceTurn, a_device_of_its_own, done_here, last_error};
+use crate::testing::{an_abi_engine_of_its_own, done_here, last_error};
 
 const FILL_RECT: i32 = 1;
 const GLYPH: i32 = 4;
@@ -33,20 +33,18 @@ fn red_and_green() -> Vec<i32> {
     [[FILL_RECT, 0, 0, 1, 1, rgba(255, 0, 0, 255)], [FILL_RECT, 1, 0, 1, 1, rgba(0, 255, 0, 255)]].concat()
 }
 
-/// An engine of the test's own, under the tests' turn for one, with a
+/// An engine of the test's own, beside the one the tests share, with a
 /// grid's pass, a sound's and a screen's lay on it.
 struct Own {
     engine: *mut Engine,
     grid: *mut GridPass,
     wave: *mut Held<WaveTile>,
     lay: *mut GridLay,
-    _turn: DeviceTurn,
 }
 
 impl Own {
     fn open() -> Self {
-        let turn = a_device_of_its_own();
-        let engine = gpu_engine_open_first();
+        let engine = an_abi_engine_of_its_own();
         assert!(!engine.is_null(), "{}", last_error());
         // SAFETY: the engine is live.
         unsafe {
@@ -55,7 +53,6 @@ impl Own {
                 grid: gpu_engine_grid_new(engine),
                 wave: gpu_engine_wave_new(engine),
                 lay: gpu_engine_grid_lay_new(engine),
-                _turn: turn,
             }
         }
     }
