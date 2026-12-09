@@ -1,5 +1,6 @@
 #include "utils.h"
 
+#include <commctrl.h>
 #include <flutter_windows.h>
 #include <io.h>
 #include <stdio.h>
@@ -162,6 +163,38 @@ void BringForward(HWND window) {
     ::ShowWindow(window, SW_RESTORE);
   }
   ::SetForegroundWindow(window);
+}
+
+// 🗣️release-promo-video-Q3 · Q4 (유저 2026-12-09: the app's window alone is
+// recorded on the main PC, on its left monitor, input posted — and 10-31
+// 「컴퓨터 건들거니까 마우스나 키보드 뺏지말아줘」): the engine asks Windows
+// to say when the pointer leaves the view at every move it is handed
+// (TrackMouseEvent), and with the person's pointer elsewhere Windows says so
+// at once — the press a posted move carries is let go, and the next move is
+// a new one. 🔬12-09 on the main PC, the person's pointer on another
+// monitor: three posted strokes drew nothing (E:/anicel-promo/trial, takes
+// 3–4) while clicks went through; with this, the same strokes drew (takes
+// 5–10). So a run that stays behind hears no leave: the view keeps what it
+// was last handed till the next posted message.
+namespace {
+
+LRESULT CALLBACK HearingNoLeave(HWND view, UINT message, WPARAM wparam,
+                                LPARAM lparam, UINT_PTR, DWORD_PTR) {
+  if (message == WM_MOUSELEAVE) {
+    return 0;
+  }
+  return ::DefSubclassProc(view, message, wparam, lparam);
+}
+
+constexpr UINT_PTR kHearingNoLeave = 0x412;
+
+}  // namespace
+
+void KeepPostedPresses(HWND view) {
+  if (!StaysBehind()) {
+    return;
+  }
+  ::SetWindowSubclass(view, HearingNoLeave, kHearingNoLeave, 0);
 }
 
 // The view takes the focus while its window is hidden (KeepFromActivation

@@ -486,6 +486,7 @@ bool FlutterWindow::OnCreate() {
   launch_splash_.SayRunnerStage(1);
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  KeepPostedPresses(flutter_controller_->view()->GetNativeWindow());
   SayNoPressAndHold(GetHandle(), true);
   SayNoPressAndHold(flutter_controller_->view()->GetNativeWindow(), true);
   ListenForTheIme(flutter_controller_->view()->GetNativeWindow());

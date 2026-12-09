@@ -111,6 +111,32 @@ void main() {
     expect(keep, contains('WS_EX_NOACTIVATE'));
   });
 
+  // 🗣️release-promo-video-Q3 · Q4 (유저 2026-12-09) — utils.cpp has why: a
+  // press posted while the person's pointer is elsewhere was let go at once.
+  test('a run that stays behind hears no pointer leave on its view, so a '
+      'posted press stays held', () {
+    final keep = sourceBodyOf(
+      codeOfLines(File('windows/runner/utils.cpp').readAsStringSync()),
+      'void KeepPostedPresses(',
+    );
+    expect(keep, contains('StaysBehind()'));
+    expect(keep, contains('SetWindowSubclass(view, HearingNoLeave'));
+    final hearing = sourceBodyOf(
+      codeOfLines(File('windows/runner/utils.cpp').readAsStringSync()),
+      'LRESULT CALLBACK HearingNoLeave(',
+    );
+    expect(hearing, contains('message == WM_MOUSELEAVE'));
+    expect(
+      codeOfLines(
+        File('windows/runner/flutter_window.cpp').readAsStringSync(),
+      ),
+      contains(
+        'KeepPostedPresses(flutter_controller_->view()->GetNativeWindow())',
+      ),
+      reason: 'the view, which the engine asks to hear the leave on',
+    );
+  });
+
   test('drive.ps1 launch sets the switch by the name the runner reads', () {
     final drive = File('tool/qa/drive.ps1').readAsStringSync();
     expect(drive, contains(r"$env:ANICEL_STAY_BEHIND = '1'"));
