@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'dart:ui' show Offset;
+import 'dart:ui' show Offset, Rect;
 
 import 'sheet_paper.dart' show SheetPaperFormat;
 import 'sheet_template.dart';
@@ -28,27 +28,50 @@ enum SheetFormNumber {
   cameraWidth('cameraWidth'),
   head('head'),
   row('row'),
-  second('second');
+  second('second'),
+  memoLeft('memo.left'),
+  memoTop('memo.top'),
+  memoWidth('memo.width'),
+  memoHeight('memo.height'),
+  logoLeft('logo.left'),
+  logoTop('logo.top'),
+  logoWidth('logo.width'),
+  logoHeight('logo.height');
 
   const SheetFormNumber(this.key, {this.counts = false});
 
-  /// Its name in the form's spelling.
+  /// Its name in the form's spelling — a place's own number after the
+  /// place's, as `memo.left` is the memo's left.
   final String key;
+
+  /// [key] step by step into the form's spelling.
+  List<String> get _path => key.split('.');
 
   /// Whether it counts columns rather than measuring millimetres.
   final bool counts;
 
   /// Its value on [form].
-  double of(UserSheetForm form) => (form.toJson()[key]! as num).toDouble();
+  double of(UserSheetForm form) {
+    Object? json = form.toJson();
+    for (final step in _path) {
+      json = (json! as Map<String, Object?>)[step];
+    }
+    return (json! as num).toDouble();
+  }
 
   /// [form] with this number at [value] — whole for a count, a hundredth of
   /// a millimetre for a length (finer than a pixel of the viewer's 250dpi:
   /// a sheet's 4.25 mm row stays one), and never below [floor].
   UserSheetForm on(UserSheetForm form, double value) {
     final kept = math.max(value, floor);
-    return UserSheetForm.fromJson({
-      ...form.toJson(),
-      key: counts ? kept.round() : (kept * 100).round() / 100,
+    final written = counts ? kept.round() : (kept * 100).round() / 100;
+    final json = form.toJson();
+    return UserSheetForm.fromJson(switch (_path) {
+      [final place, final number] => {
+        ...json,
+        place: {...json[place]! as Map<String, Object?>, number: written},
+      },
+      _ => {...json, key: written},
     })!;
   }
 
@@ -58,6 +81,7 @@ enum SheetFormNumber {
   double get floor => switch (this) {
     actions || cells => 1,
     cameras || left || top || gap || head => 0,
+    memoLeft || memoTop || logoLeft || logoTop => 0,
     _ => 0.5,
   };
 
@@ -67,8 +91,10 @@ enum SheetFormNumber {
   double ceilingOn(SheetPaperFormat paper) => switch (this) {
     actions || cells => 12,
     cameras => 6,
-    left || gap => paper.widthMm,
-    top || height => paper.heightMm,
+    left || gap || memoLeft || memoWidth || logoLeft || logoWidth =>
+      paper.widthMm,
+    top || height || memoTop || memoHeight || logoTop || logoHeight =>
+      paper.heightMm,
     second => paper.heightMm / 3,
     head || row => 20,
     actionWidth ||
@@ -81,8 +107,10 @@ enum SheetFormNumber {
 
 /// A HANDLE ON THE PICTURE (I-197-Q4 「그림대로」): the first body's four
 /// corners, the second body's left, each column kind's start and its first
-/// column's end, and the first row and the last — each where the numbers
-/// put it, moving the [changes] it stands for.
+/// column's end, the first row and the last, and the memo's and the logo's
+/// top-left corner, which moves the place, and its bottom-right, which
+/// sizes it (I-197-Q4 「다 조절할수 있어야함. 메모란이랑 헤더도」) — each
+/// where the numbers put it, moving the [changes] it stands for.
 ///
 /// A kind's start that is the kind before it's end moves that kind: the
 /// dialogue's start the frame numbers' width (the ACTION columns before
@@ -103,7 +131,11 @@ enum SheetFormHandle {
   cameraStart({SheetFormNumber.cells}),
   cameraWidth({SheetFormNumber.cameraWidth}),
   firstRow({SheetFormNumber.head}),
-  lastRow({SheetFormNumber.row, SheetFormNumber.second});
+  lastRow({SheetFormNumber.row, SheetFormNumber.second}),
+  memoCorner({SheetFormNumber.memoLeft, SheetFormNumber.memoTop}),
+  memoSize({SheetFormNumber.memoWidth, SheetFormNumber.memoHeight}),
+  logoCorner({SheetFormNumber.logoLeft, SheetFormNumber.logoTop}),
+  logoSize({SheetFormNumber.logoWidth, SheetFormNumber.logoHeight});
 
   const SheetFormHandle(this.changes);
 
@@ -153,6 +185,10 @@ enum SheetFormHandle {
       cameraWidth => Offset(g.cameraRight, g.top),
       firstRow => Offset(g.left, g.rowsTop),
       lastRow => Offset(g.left, g.rowsBottom),
+      memoCorner => g.memo.topLeft,
+      memoSize => g.memo.bottomRight,
+      logoCorner => g.logo.topLeft,
+      logoSize => g.logo.bottomRight,
     };
   }
 
@@ -190,6 +226,13 @@ enum SheetFormHandle {
     cameraWidth => _by(form, SheetFormNumber.cameraWidth, by.dx),
     firstRow => _by(form, SheetFormNumber.head, by.dy),
     lastRow => _rowsBy(form, by.dy),
+    // A place's corner or its size: its numbers across, then down, as
+    // [changes] names them.
+    memoCorner || memoSize || logoCorner || logoSize => _by(
+      _by(form, changes.first, by.dx),
+      changes.last,
+      by.dy,
+    ),
   };
 
   /// [form] with [number] moved by [by].
@@ -247,6 +290,17 @@ class _Body {
   double get cameraRight =>
       _mm(_left + _sheet.cameraLeft + _sheet.cameraColWidth);
   double get rowsTop => _mm(_sheet.rowsTop);
+
+  /// The memo's place and the logo's, as the sheet prints them.
+  Rect get memo => _rectOf(_sheet.memo);
+  Rect get logo => _rectOf(_sheet.logo);
+
+  static Rect _rectOf(XdtsPixelRect place) => Rect.fromLTWH(
+    _mm(place.left),
+    _mm(place.top),
+    _mm(place.width),
+    _mm(place.height),
+  );
 
   /// The last row's bottom ([XdtsSheetForm.rowBottom]).
   double get rowsBottom =>

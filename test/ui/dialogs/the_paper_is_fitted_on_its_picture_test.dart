@@ -193,6 +193,30 @@ void main() {
     );
   });
 
+  testWidgets('the memo\'s size handle, held, lights its bars and sizes it '
+      'by as much as the pointer went', (tester) async {
+    await open(tester);
+    final width = _bar(tester, SheetFormNumber.memoWidth).value;
+    final height = _bar(tester, SheetFormNumber.memoHeight).value;
+    final press = await tester.startGesture(
+      tester.getCenter(_handle(SheetFormHandle.memoSize)),
+    );
+    await tester.pump();
+    expect({
+      for (final number in SheetFormNumber.values)
+        if (_bar(tester, number).restingAccent == null) number,
+    }, SheetFormHandle.memoSize.changes);
+    await press.moveBy(const Offset(30, 20));
+    await tester.pump();
+    await press.up();
+    await tester.pump();
+    expect(_bar(tester, SheetFormNumber.memoWidth).value, greaterThan(width));
+    expect(
+      _bar(tester, SheetFormNumber.memoHeight).value,
+      greaterThan(height),
+    );
+  });
+
   testWidgets('a press beside the handles moves the view, not the numbers', (
     tester,
   ) async {

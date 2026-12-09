@@ -154,6 +154,37 @@ void main() {
     );
   });
 
+  test('🗣️the memo and the logo each have a corner that moves the place '
+      'and one that sizes it, standing where the sheet prints the place '
+      '(I-197-Q4: 「다 조절할수 있어야함. 메모란이랑 헤더도」)', () {
+    final sheet = XdtsSheetForm(paper, columns: 0);
+    double mm(int pixels) => pixels * 25.4 / XdtsSheetForm.dpi;
+    for (final (place, corner, size) in [
+      (sheet.memo, SheetFormHandle.memoCorner, SheetFormHandle.memoSize),
+      (sheet.logo, SheetFormHandle.logoCorner, SheetFormHandle.logoSize),
+    ]) {
+      expect(corner.at(paper).dx, closeTo(mm(place.left), 0.01));
+      expect(corner.at(paper).dy, closeTo(mm(place.top), 0.01));
+      expect(
+        size.at(paper).dx,
+        closeTo(mm(place.left + place.width), 0.01),
+      );
+      expect(
+        size.at(paper).dy,
+        closeTo(mm(place.top + place.height), 0.01),
+      );
+    }
+
+    final moved = dragged(SheetFormHandle.memoCorner, const Offset(3, 2));
+    expect(moved.memo.leftMm, paper.memo.leftMm + 3);
+    expect(moved.memo.topMm, paper.memo.topMm + 2);
+    expect(moved.memo.widthMm, paper.memo.widthMm, reason: 'moved, whole');
+    final sized = dragged(SheetFormHandle.logoSize, const Offset(4, 1.5));
+    expect(sized.logo.widthMm, paper.logo.widthMm + 4);
+    expect(sized.logo.heightMm, paper.logo.heightMm + 1.5);
+    expect(sized.logo.leftMm, paper.logo.leftMm, reason: 'sized in place');
+  });
+
   test('the bars a handle lights are the numbers it moves — and no drag '
       'moves any other', () {
     for (final handle in SheetFormHandle.on(paper)) {
@@ -174,6 +205,9 @@ void main() {
     expect(SheetFormNumber.actions.on(paper, 6.6).keyColAmount, 7);
     expect(SheetFormNumber.left.on(paper, 9.004).marginLeftMm, 9.0);
     expect(SheetFormNumber.row.on(paper, 4.2561).rowHeightMm, 4.26);
+    expect(SheetFormNumber.memoWidth.on(paper, 0).memo.widthMm, 0.5);
+    expect(SheetFormNumber.logoLeft.on(paper, 7.123).logo.leftMm, 7.12);
+    expect(SheetFormNumber.memoTop.of(paper), paper.memo.topMm);
   });
 
   test('a second body\'s handle stands only on a paper of two; a camera '

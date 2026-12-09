@@ -80,6 +80,17 @@ class SheetFormFitLines extends CustomPainter {
           strong..style = PaintingStyle.stroke);
       strong.style = PaintingStyle.fill;
     }
+    // The memo's place and the logo's, where their handles stand.
+    faint.style = PaintingStyle.stroke;
+    for (final place in [sheet.memo, sheet.logo]) {
+      canvas.drawRect(
+        Rect.fromPoints(
+          at(place.left, place.top),
+          at(place.left + place.width, place.top + place.height),
+        ),
+        faint,
+      );
+    }
   }
 
   @override

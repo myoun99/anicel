@@ -448,6 +448,8 @@ void main() {
     'sheetFormBodyGroup': (s) => s.sheetFormBodyGroup,
     'sheetFormColumnsGroup': (s) => s.sheetFormColumnsGroup,
     'sheetFormRowsGroup': (s) => s.sheetFormRowsGroup,
+    'sheetFormMemoGroup': (s) => s.sheetFormMemoGroup,
+    'sheetFormLogoGroup': (s) => s.sheetFormLogoGroup,
     'sheetFormSampleName': (s) => s.sheetFormSampleName,
     'sheetFormSampleDialogue': (s) => s.sheetFormSampleDialogue,
     'sheetFormSampleMemo': (s) => s.sheetFormSampleMemo,

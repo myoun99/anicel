@@ -337,6 +337,18 @@ class _SheetFormFittingWindowState extends State<SheetFormFittingWindow>
             SheetFormNumber.row,
             SheetFormNumber.second,
           ]),
+          _group(strings.sheetFormMemoGroup, const [
+            SheetFormNumber.memoLeft,
+            SheetFormNumber.memoTop,
+            SheetFormNumber.memoWidth,
+            SheetFormNumber.memoHeight,
+          ]),
+          _group(strings.sheetFormLogoGroup, const [
+            SheetFormNumber.logoLeft,
+            SheetFormNumber.logoTop,
+            SheetFormNumber.logoWidth,
+            SheetFormNumber.logoHeight,
+          ]),
         ],
       ),
     );
