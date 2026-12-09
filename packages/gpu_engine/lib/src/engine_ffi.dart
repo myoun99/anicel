@@ -3192,6 +3192,23 @@ external bool stampPictureRead(
   Pointer<Uint8> into,
 );
 
+@Native<
+  Void Function(
+    Pointer<Engine>,
+    Pointer<StampPicture>,
+    Pointer<Uint8>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_stamp_picture_read_unwaited')
+external void stampPictureReadUnwaited(
+  Pointer<Engine> engine,
+  Pointer<StampPicture> picture,
+  Pointer<Uint8> into,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
+);
+
 @Native<Void Function(Pointer<StampPicture>)>(
   symbol: 'gpu_engine_stamp_picture_free',
 )

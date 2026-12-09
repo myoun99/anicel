@@ -105,6 +105,11 @@ abstract final class EngineStampPictures {
   @visibleForTesting
   static bool debugHolds(BrushStampImage stamp) => _of[stamp] != null;
 
+  /// Test seam: whether [stamp] is made again as it was made ([_makes]) —
+  /// holding what it was made of —, not handed up from its bytes.
+  @visibleForTesting
+  static bool debugMakesAgain(BrushStampImage stamp) => _makes[stamp] != null;
+
   static GpuStampPicture _handedUp(BrushStampImage stamp) {
     debugHandedUp += 1;
     return GpuStampPicture(
@@ -216,6 +221,44 @@ abstract final class EngineStampPictures {
     required GpuStampPicture Function() lift,
   }) => _keptAs(picture, make: lift, id: id);
 
+  /// [stamp]'s bytes, where the engine keeps it and makes it again
+  /// ([lifted], [liftedLater], [carried], [meshed]), asked of the engine
+  /// with no wait for the GPU here ([GpuStampPicture.toldPixels]) — and
+  /// held here once told: what made it is let go of then, and the next
+  /// engine is handed them up ([of]). One whose bytes are here already is
+  /// left as it is. A read that fails leaves it as it was: made again as it
+  /// was made, its bytes read where they are asked.
+  ///
+  /// 🗣️card whole-canvas-pixel-verbs-are-slow-on-a-5000-canvas ③
+  /// (브러시/렌더링 2026-12-10): a cut piece outlives the cel it was cut
+  /// from, and made again off that cel it held the cel's every tile for as
+  /// long as it lived — so 픽셀 복사 read its bytes back at the press:
+  /// 🔬68–192 ms of a copy's 105–244 on the desktop's VM, the press → the
+  /// UI's answer 129–160 ms on a Surface Pro 11 (12-09, 5000² · F1). It
+  /// holds its cel till they are told, and no longer.
+  static void readAhead(BrushStampImage stamp) {
+    final picture = _of[stamp];
+    if (picture == null || _makes[stamp] == null) {
+      return;
+    }
+    unawaited(
+      picture
+          .toldPixels()
+          .then((bytes) {
+            _told[stamp] = bytes;
+            // Taken in as its own, as a read here takes them ([_readBack]).
+            stamp.rgba;
+            _told[stamp] = null;
+            _makes[stamp] = null;
+          })
+          .catchError((Object _) {}, test: (e) => e is GpuRefused),
+    );
+  }
+
+  /// The bytes each stamp read ahead was told ([readAhead]), as it takes
+  /// them in.
+  static final Expando<Uint8List> _told = Expando();
+
   /// [lifted] with no word from the GPU yet: a stamp named [id], the size
   /// of the [box] it was taken over, whose picture is the one the engine
   /// handed out as it took the lift ([GpuCelPixels.lifted]) — and which
@@ -297,6 +340,9 @@ abstract final class EngineStampPictures {
   /// what [lifted]'s, [liftedLater]'s and [_made]'s stamps answer the first
   /// time anything asks for their bytes.
   static Uint8List _readBack(BrushStampImage made) {
+    if (_told[made] case final told?) {
+      return told;
+    }
     debugReadBack += 1;
     return of(made).pixels();
   }

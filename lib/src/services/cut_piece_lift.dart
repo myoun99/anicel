@@ -5,6 +5,7 @@ import '../models/brush_frame_key.dart';
 import '../models/brush_stamp_image.dart';
 import '../models/cut_piece.dart';
 import '../models/dirty_region.dart';
+import '../native/engine_stamp_pictures.dart' show EngineStampPictures;
 import 'brush_frame_editing_coordinator.dart';
 import 'cache_invalidation_executor.dart';
 import 'canvas_selection.dart';
@@ -71,18 +72,15 @@ CutRead? readCutPiece({
     return null;
   }
   final box = lifted.box;
+  // ⛔ITS OWN BYTES, read ahead: a piece outlives the cel it was cut from,
+  // and a stamp the engine keeps is taken again off that cel on the next
+  // engine (`EngineStampPictures.lifted`) — holding the cel's every tile
+  // for as long as the piece lives. ↩️Read here, waited for, till
+  // 2026-12-10 (`EngineStampPictures.readAhead` has why).
+  EngineStampPictures.readAhead(lifted.stamp);
   return (
     piece: CutPiece(
-      // ⛔ITS OWN BYTES, read once here: a piece outlives the cel it was cut
-      // from, and a stamp the engine keeps is taken again off that cel on
-      // the next engine (`EngineStampPictures.lifted`) — holding the cel's
-      // every tile for as long as the piece lives.
-      image: BrushStampImage(
-        id: id,
-        width: box.width,
-        height: box.height,
-        rgba: lifted.stamp.rgba,
-      ),
+      image: lifted.stamp,
       originLeft: box.left,
       originTop: box.top,
     ),

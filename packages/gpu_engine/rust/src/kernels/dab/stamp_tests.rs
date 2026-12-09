@@ -11,8 +11,9 @@ use crate::kernels::composite::{Composite, TILE, TILE_BYTES, TileAt};
 use crate::kernels::dab::abi::{
     StampPicture, gpu_engine_stamp_picture_bytes, gpu_engine_stamp_picture_carried,
     gpu_engine_stamp_picture_free, gpu_engine_stamp_picture_meshed, gpu_engine_stamp_picture_new,
-    gpu_engine_stamp_picture_read,
+    gpu_engine_stamp_picture_read, gpu_engine_stamp_picture_read_unwaited,
 };
+use crate::kernels::pool::folded_tests::{numbered, told, told_within};
 use crate::kernels::cel_pixel::ink::InkBox;
 use crate::kernels::dab::landing::{Asked, Laid, Landed};
 use crate::kernels::mask::tests::masked;
@@ -1026,4 +1027,34 @@ fn the_abi_carries_by_the_floor_handed_it_into_a_picture_of_the_sides_asked() {
         }
         gpu_engine_stamp_picture_free(handed);
     }
+}
+
+/// 🚨A picture's pixels told are the ones its waited read reads, and its
+/// caller waits for no GPU, nor the body it hands over (card
+/// whole-canvas-pixel-verbs-are-slow-on-a-5000-canvas ③: 픽셀 복사's piece).
+#[test]
+fn a_pictures_pixels_told_are_its_waited_ones_after_no_wait() {
+    use crate::device::gpu_engine_waits_here;
+    use std::time::Duration;
+    let engine = first_engine();
+    let rgba: Vec<u8> = (0..3 * 2 * 4).map(|at| (at * 11 + 3) as u8).collect();
+    // SAFETY: the engine is live and `rgba` holds the picture.
+    let picture = unsafe { gpu_engine_stamp_picture_new(engine, rgba.as_ptr(), 3, 2) };
+    assert!(!picture.is_null(), "{}", last_error());
+    let waits = gpu_engine_waits_here();
+    let (number, mut into) = (numbered(), vec![0xAAu8; rgba.len()]);
+    // SAFETY: both are live till it is told, and `into` holds the picture.
+    unsafe { gpu_engine_stamp_picture_read_unwaited(engine, picture, into.as_mut_ptr(), told, number) };
+    assert_eq!(told_within(number, Duration::from_secs(30)), Some(true), "{}", last_error());
+    // What a body handed over counts here once it has run: a call behind
+    // it, on the same thread, is answered once it has.
+    engine.on_thread(|| ());
+    assert_eq!(gpu_engine_waits_here(), waits, "its caller waits for no GPU, nor its body");
+    assert_eq!(into, rgba, "the bytes it was handed up as");
+    let mut waited = vec![0x55u8; rgba.len()];
+    // SAFETY: as above.
+    assert!(unsafe { gpu_engine_stamp_picture_read(engine, picture, waited.as_mut_ptr()) }, "{}", last_error());
+    assert_eq!(into, waited, "the waited read's");
+    // SAFETY: let go of once, nothing reads it after.
+    unsafe { gpu_engine_stamp_picture_free(picture) };
 }

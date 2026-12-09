@@ -2544,6 +2544,55 @@ final class GpuStampPicture implements Finalizable, _OfAnEngine {
   Uint8List pixels() =>
       _stampPixels(_engine._engine, _picture, _count, _readWhole);
 
+  /// [pixels] with no wait for the GPU: read on the engine's thread, and
+  /// told once they are — kept where the list keeps them, as [pixels]'
+  /// ([_readWhole]). Fails as [GpuRefused] where the read does. The picture
+  /// is kept till then.
+  ///
+  /// 🚨card whole-canvas-pixel-verbs-are-slow-on-a-5000-canvas ③
+  /// (브러시/렌더링 2026-12-10): what 픽셀 복사 holds is read back for the
+  /// next engine alone, and the copy stood for it.
+  Future<Uint8List> toldPixels() {
+    final told = Completer<Uint8List>();
+    final into = malloc<Uint8>(_held(_count));
+    _toldPixels.handing((told: told, picture: this, into: into), (number) {
+      rust.stampPictureReadUnwaited(
+        _engine._engine,
+        _picture,
+        into,
+        _toldPixels.told,
+        number,
+      );
+      return 1;
+    });
+    return told.future;
+  }
+
+  /// The reads on their way ([toldPixels]), each told by its number once
+  /// it is written — or that it failed —, the picture kept till then.
+  static final _toldPixels =
+      _Told<
+        ({
+          Completer<Uint8List> told,
+          GpuStampPicture picture,
+          Pointer<Uint8> into,
+        })
+      >((_, asked, ok) {
+        if (!ok) {
+          malloc.free(asked.into);
+          asked.told.completeError(
+            _toldRefused(asked.picture._engine, 'a picture\'s read failed'),
+          );
+          return;
+        }
+        asked.told.complete(
+          asked.into.asTypedList(
+            asked.picture._count,
+            finalizer: malloc.nativeFree,
+          ),
+        );
+      });
+
   int get _count => width * height * 4;
 }
 

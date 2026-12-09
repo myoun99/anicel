@@ -1410,6 +1410,51 @@ pub unsafe extern "C" fn gpu_engine_stamp_picture_read(
     })
 }
 
+/// [`gpu_engine_stamp_picture_read`] with no wait for its caller: the
+/// pixels read on the engine's thread, which waits for none of it either
+/// ([`Engine::read_buffer_then`]), written to `into`, and `told` called
+/// with `number` from a thread of the engine's — false where the read
+/// failed, its failure the last error there.
+///
+/// 🚨WHY UNWAITED (card whole-canvas-pixel-verbs-are-slow-on-a-5000-canvas
+/// ③, 브러시/렌더링 2026-12-10): 픽셀 복사 read the piece it holds back on
+/// the UI's thread — 🔬68–192 ms of a copy's 105–244 on the desktop's VM —
+/// for bytes nothing reads but the next engine.
+///
+/// # Safety
+/// `engine` and `picture` are live till `told` is called, and `into` holds
+/// the picture's `width × height × 4` till then; `told` is one any thread
+/// may call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_stamp_picture_read_unwaited(
+    engine: *const Engine,
+    picture: *const StampPicture,
+    into: *mut u8,
+    told: extern "C" fn(u64, bool),
+    number: u64,
+) {
+    // SAFETY: see the function's contract.
+    let engine = unsafe { &*engine };
+    let (picture, into) = (Sent(picture), Sent(into));
+    let read = move |engine: &Engine, _: &[wgpu::Buffer], then: Box<dyn FnOnce(Option<()>) + Send>| {
+        // SAFETY: live till `told` is called (the function's contract).
+        let picture = unsafe { &*picture.taken() };
+        let Some(boxed) = picture.boxed() else {
+            return then(None);
+        };
+        engine.read_buffer_then(boxed.pixels, move |read| {
+            let Some(read) = read else {
+                return then(None);
+            };
+            // SAFETY: as above; a picture's buffer is its box.
+            unsafe { std::ptr::copy_nonoverlapping(read.as_ptr(), into.taken(), read.len()) };
+            then(Some(()));
+        });
+    };
+    // SAFETY: what `read` holds is the function's contract's.
+    engine.posted(unsafe { told_body(engine, &[], (told, number), read, |_, read| read.is_some()) });
+}
+
 /// # Safety
 /// `picture` came from `gpu_engine_stamp_picture_new`,
 /// `gpu_engine_stamp_picture_carried` or `gpu_engine_stamp_picture_meshed`.
