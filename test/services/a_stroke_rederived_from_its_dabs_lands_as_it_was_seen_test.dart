@@ -12,6 +12,7 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
+import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/services/bitmap_surface_brush_commit.dart';
 import 'package:anicel/src/services/brush_commit_builder.dart';
 import 'package:anicel/src/services/brush_live_stroke_rasterizer.dart';
@@ -209,6 +210,60 @@ void main() {
         rederived(dabs, base, mode),
         live(dabs, base, mode),
         mode.name,
+      );
+    }
+  });
+
+  // Card a-rederived-stroke-reads-back-each-tile-and-uploads-a-stamp
+  // (2026-12-09): it is laid by the door that showed it, on the engine.
+  // ↩️It was piled on an empty surface, read back a tile at a time, capped
+  // on the CPU and handed up again.
+  test('nothing of a re-derived stroke is read back to the CPU, in any '
+      'blend mode', () {
+    final ledger = EngineTileLedger.instance;
+    for (final mode in BrushBlendMode.values) {
+      final dabs = loopBack(erase: mode == BrushBlendMode.erase);
+      final base = paintedBase();
+      final reads = ledger.debugTileReads;
+      final laid = rederived(dabs, base, mode);
+      expect(ledger.debugTileReads - reads, 0, reason: mode.name);
+      expect(laid, isNot(same(base)), reason: '⛔premise: ${mode.name} lands');
+    }
+  });
+
+  test('under a stroke opacity, the stroke re-derived from its dabs is the '
+      'stroke the overlay promoted at that ceiling', () {
+    for (final mode in [
+      BrushBlendMode.color,
+      BrushBlendMode.erase,
+      BrushBlendMode.multiply,
+      BrushBlendMode.behind,
+    ]) {
+      final dabs = loopBack(erase: mode == BrushBlendMode.erase);
+      final base = paintedBase();
+      final rasterizer = BrushLiveStrokeRasterizer(
+        pasteboard: canvasSize.pasteboardAt(PasteboardReach.whole),
+        tileSize: tileSize,
+      )..strokeOpacity = 0.5;
+      rasterizer.blendFrom(dabs, from: 0);
+      final promoted = rasterizer.promoteStrokeTiles(
+        base: base,
+        mode: mode,
+        erase: mode == BrushBlendMode.erase,
+      );
+      rasterizer.clear();
+      expectSameArtwork(
+        brushCommitResultForBrushDabSequenceOnBitmapSurface(
+          surface: base,
+          sequence: BrushDabSequence(dabs, 0.5),
+          layerId: layerId,
+          frameId: frameId,
+          blendMode: mode,
+        ).afterSurface,
+        base.putTiles([
+          for (final entry in promoted) (coord: entry.coord, tile: entry.tile),
+        ]),
+        '${mode.name} at half',
       );
     }
   });
