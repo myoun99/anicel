@@ -20,6 +20,8 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/timeline/berth_row.dart';
+import 'package:anicel/src/ui/timeline/layer_rail_columns.dart'
+    show LayerFoldTwirl;
 
 import '../../helpers/repaint_strays.dart';
 import '../../helpers/storyboard_host.dart';
@@ -55,8 +57,8 @@ Layer _row(String cut, String id, {AttachedPlacement? placement}) => Layer(
 
 /// Six cuts of twelve frames, each with a camera and a conte group of
 /// four rows alike — or of the conte and the row riding it above alone,
-/// with [twoSeats].
-Project _film({bool twoSeats = false}) => Project(
+/// with [twoSeats]; the rows riding above it hidden with [aboveHidden].
+Project _film({bool twoSeats = false, bool aboveHidden = false}) => Project(
   id: const ProjectId('p'),
   name: 'P',
   createdAt: DateTime.utc(2026, 12, 9),
@@ -86,9 +88,12 @@ Project _film({bool twoSeats = false}) => Project(
               if (!twoSeats)
                 _row('c$i', 'under', placement: AttachedPlacement.below),
               _row('c$i', 'conte'),
-              _row('c$i', 'over', placement: AttachedPlacement.above),
-              if (!twoSeats)
-                _row('c$i', 'over2', placement: AttachedPlacement.above),
+              for (final id in ['over', if (!twoSeats) 'over2'])
+                _row(
+                  'c$i',
+                  id,
+                  placement: AttachedPlacement.above,
+                ).copyWith(isVisible: !aboveHidden),
             ],
           ),
       ],
@@ -185,6 +190,28 @@ void main() {
     await tester.pump();
     return (layers: layers, track: track);
   }
+
+  testWidgets('the conte head\'s fold halves say whether the rows on their '
+      'side show anything, as the timeline\'s do (I-175) — handed to the '
+      'head with its eye', (tester) async {
+    bool? lit(AttachedPlacement side) => tester
+        .widgetList<LayerFoldTwirl>(
+          find.descendant(
+            of: find.byKey(ValueKey<String>(_labelKey(0))),
+            matching: find.byType(LayerFoldTwirl),
+          ),
+        )
+        .where((twirl) => twirl.side == side)
+        .singleOrNull
+        ?.lit;
+
+    await pumpStoryboardHost(tester, _film());
+    expect(lit(AttachedPlacement.above), isTrue, reason: '⛔premise');
+
+    await pumpStoryboardHost(tester, _film(aboveHidden: true));
+    expect(lit(AttachedPlacement.above), isFalse, reason: 'none shows');
+    expect(lit(AttachedPlacement.below), isTrue, reason: 'its own side');
+  });
 
   testWidgets('a build judges each conte seat once — not once for every '
       'seat that asks the seats', (tester) async {
