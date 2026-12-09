@@ -1016,6 +1016,24 @@ void main() {
       expect((band.top, band.height), (0, row.height));
     });
 
+    // 🚨F-658 (12-09): a zoom step builds no body of the panel — the band
+    // hears the zoom itself.
+    testWidgets('zoomed, the band stands on the frames it holds', (
+      tester,
+    ) async {
+      await pumpPanel(tester);
+      await sweep(tester, at(tester, 26), at(tester, 58));
+      expect(bandOf(tester).single.left, closeTo(26 * 12, 0.01));
+
+      await zoomTimelineTo(tester, 6);
+
+      final px = conteZoomShown(tester);
+      expect(px, closeTo(6, 0.1), reason: '⛔전제: the step landed');
+      final band = bandOf(tester).single;
+      expect(band.left, closeTo(26 * px, 1));
+      expect(band.right, closeTo(48 * px, 1));
+    });
+
     testWidgets('🚨over an O.L the line it begins on names the cut, and the '
         'band stands on that line', (tester) async {
       final session = await pumpPanel(tester, transitions: ol);

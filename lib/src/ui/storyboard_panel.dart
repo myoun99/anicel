@@ -2118,10 +2118,6 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
       oldWidget.rowsChannel?.unbind(this);
       _bindSheet(widget.rowsChannel);
     }
-    // 🗣️H78 (유저 2026-11-24 「타임라인별로 스크롤상태, 줌상태 별도기억」):
-    // another timeline's axes are another place, as on the timeline grids.
-    _frameAxis.standOn(widget.frameAxisOffset ?? _ownedHorizontalScrollOffset);
-    _keptRows.standOn(widget.layerAxisOffset);
     rebindListener(
       oldWidget.pixelsPerFrameListenable,
       widget.pixelsPerFrameListenable,
@@ -2129,9 +2125,15 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     );
     // A host's zoom handed in as it stands — a step, unless the panel was
     // handed another place's axis, as the timeline grids tell it (H78).
+    // Shown before the axis stands on its place, so the place's window is
+    // cut at the zoom it is shown at, as the timeline grid's is.
     _showZoom(
       anchored: identical(widget.frameAxisOffset, oldWidget.frameAxisOffset),
     );
+    // 🗣️H78 (유저 2026-11-24 「타임라인별로 스크롤상태, 줌상태 별도기억」):
+    // another timeline's axes are another place, as on the timeline grids.
+    _frameAxis.standOn(widget.frameAxisOffset ?? _ownedHorizontalScrollOffset);
+    _keptRows.standOn(widget.layerAxisOffset);
   }
 
   /// The zoom as it stands — [StoryboardPanel.pixelsPerFrameListenable]'s
@@ -2174,17 +2176,20 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     if (from == to) {
       return;
     }
+    // Laid at the zoom before the step's scroll: the axis follows the jump
+    // at the zoom it lands in, its window and its room cut by the new cell
+    // ([TimelineFrameAxisFollower.handleScroll]) — as the timeline grid's
+    // follower reads the grid's new metrics there. ↩️Laid after it, the
+    // window stood cut by the old cell until the next scroll, and near the
+    // end the room was sized by the old cell — its change builds the body.
+    _zoomShown.value = to;
+    _layFrames();
     applyZoomAnchoredScroll(
       _horizontalController,
       pixelsPerFrame: (from: from, to: to),
       anchorFrame: widget.playheadFrame?.value,
       anotherPlace: !anchored,
     );
-    _zoomShown.value = to;
-    _layFrames();
-    // The content's end moved under the scroll, as a layout of the ruler
-    // reads it ([TimelineFrameAxisFollower.rereadAfterLayout]).
-    _frameAxis.rereadAfterLayout();
   }
 
   TimelineScale get _scale => TimelineScale(

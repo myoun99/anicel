@@ -1,10 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/timeline/frame_ruler_view.dart';
 import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
     show TimelineGridSheet;
+import 'package:anicel/src/ui/timeline/timeline_frame_geometry.dart';
+import 'package:anicel/src/ui/timeline/timeline_frame_ruler.dart';
+import 'package:anicel/src/ui/timeline/timeline_frame_window.dart'
+    show timelineFrameWindowBucketOf;
 import 'package:anicel/src/ui/timeline/timeline_horizontal_scrollbar_rail.dart';
 
 import '../../helpers/conte_track_fixture.dart';
@@ -90,4 +102,148 @@ void main() {
       reason: 'nor the strips: no body is built',
     );
   });
+
+  // The window the rows draw is cut off where the view stands by the cell
+  // ([timelineFrameWindowBucketOf]): a step's scroll is followed at the
+  // zoom it lands in, as the timeline grid's is.
+  testWidgets('a zoom step cuts the rows\' window at the new zoom, as a '
+      'scroll there cuts it', (tester) async {
+    final zoom = ValueNotifier<double>(12);
+    addTearDown(zoom.dispose);
+    final axis = ValueNotifier<double>(0);
+    addTearDown(axis.dispose);
+    await _pumpLong(tester, zoom: zoom, axis: axis);
+    _framesView(tester).jumpTo(3000);
+    await tester.pump();
+
+    zoom.value = 30;
+    await tester.pump();
+
+    final at = _framesView(tester).pixels;
+    expect(at, greaterThan(6000), reason: '⛔전제: the leading edge held');
+    expect(
+      timelineFrameWindowBucketOf(offset: at, cellExtent: 12),
+      isNot(timelineFrameWindowBucketOf(offset: at, cellExtent: 30)),
+      reason: '⛔전제: the old cell cuts another window there',
+    );
+    expect(axis.value, at, reason: 'the axis is kept where the view stands');
+    expect(_drawnWindow(tester), _windowCut(tester, at));
+  });
+
+  // 🗣️H78: another timeline's axes are another place, at its own zoom.
+  testWidgets('a place opened at another zoom stands its window cut at that '
+      'zoom', (tester) async {
+    final here = ValueNotifier<double>(12);
+    addTearDown(here.dispose);
+    final there = ValueNotifier<double>(30);
+    addTearDown(there.dispose);
+    final hereAxis = ValueNotifier<double>(0);
+    addTearDown(hereAxis.dispose);
+    final thereAxis = ValueNotifier<double>(7500);
+    addTearDown(thereAxis.dispose);
+    await _pumpLong(tester, zoom: here, axis: hereAxis);
+
+    await _pumpLong(tester, zoom: there, axis: thereAxis);
+
+    expect(_framesView(tester).pixels, 7500, reason: '⛔전제: stood there');
+    expect(
+      timelineFrameWindowBucketOf(offset: 7500, cellExtent: 12),
+      isNot(timelineFrameWindowBucketOf(offset: 7500, cellExtent: 30)),
+      reason: '⛔전제: the old cell cuts another window there',
+    );
+    expect(_drawnWindow(tester), _windowCut(tester, 7500));
+  });
+}
+
+/// A conte of one cut [frames] long, at [zoom] on the place [axis] keeps.
+Future<void> _pumpLong(
+  WidgetTester tester, {
+  required ValueNotifier<double> zoom,
+  required ValueNotifier<double> axis,
+  int frames = 600,
+}) async {
+  await tester.binding.setSurfaceSize(const Size(1400, 600));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: StoryboardPanel(
+          project: Project(
+            id: const ProjectId('long'),
+            name: 'long',
+            createdAt: DateTime.utc(2026, 12, 9),
+            tracks: [
+              Track(
+                id: const TrackId('t'),
+                name: 'V',
+                cuts: [
+                  Cut(
+                    id: const CutId('c'),
+                    name: 'c',
+                    duration: frames,
+                    canvasSize: const CanvasSize(width: 64, height: 64),
+                    layers: [
+                      Layer(
+                        id: const LayerId('c-cel'),
+                        name: 'A',
+                        frames: const [],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+          activeCutId: const CutId('c'),
+          rulerView: FrameRulerView.frames,
+          pixelsPerFrame: zoom.value,
+          pixelsPerFrameListenable: zoom,
+          frameAxisOffset: axis,
+        ),
+      ),
+    ),
+  );
+}
+
+/// The panel's frame axis — the strips' and the ruler's one position.
+ScrollPosition _framesView(WidgetTester tester) => tester
+    .stateList<ScrollableState>(
+      find.descendant(
+        of: find.byType(StoryboardPanel),
+        matching: find.byType(Scrollable),
+      ),
+    )
+    .map((state) => state.position)
+    .firstWhere(
+      (position) =>
+          position.axis == Axis.horizontal && position.maxScrollExtent > 0,
+    );
+
+/// Where the window the rows draw starts along the frames — the ruler's,
+/// as it reads the rows' geometry.
+double _drawnWindow(WidgetTester tester) => tester
+    .widget<TimelineFrameRuler>(
+      find.byKey(const ValueKey<String>('storyboard-frame-ruler')),
+    )
+    .geometry!
+    .value
+    .windowOriginPx;
+
+/// Where a scroll standing at [offset] cuts that window at the zoom shown.
+double _windowCut(WidgetTester tester, double offset) {
+  final cell = conteZoomShown(tester);
+  final view = tester
+      .widget<TimelineFrameRuler>(
+        find.byKey(const ValueKey<String>('storyboard-frame-ruler')),
+      )
+      .geometry!
+      .value
+      .viewExtentPx;
+  return TimelineFrameGeometry(
+    frameCellExtent: cell,
+    frameStartIndex: 0,
+    frameEndIndexExclusive: 1,
+    viewExtentPx: view,
+  ).windowedAt(timelineFrameWindowBucketOf(offset: offset, cellExtent: cell))
+      .windowOriginPx;
 }

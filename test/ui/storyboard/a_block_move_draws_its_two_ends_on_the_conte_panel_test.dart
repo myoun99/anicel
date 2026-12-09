@@ -23,6 +23,7 @@ import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
     show timelineSelectedFrameBorderColor;
 
 import '../../helpers/storyboard_host.dart';
+import '../../helpers/timeline_zoom.dart' show zoomTimelineTo;
 import '../storyboard_conte_row_probe.dart';
 
 /// 🗣️유저 2026-12-01 (card a-block-drag-draws-its-two-ends-down-the-frame-
@@ -216,6 +217,42 @@ void main() {
       AppColors.snapLine,
     ]);
     await seat.up();
+    await tester.pumpAndSettle();
+  });
+
+  // 🚨F-658 (12-09): a zoom step builds no body of the panel — the ends
+  // hear the zoom themselves, so a zoom pulled mid-move (the very case the
+  // user asked them for) lays them at it.
+  testWidgets('zoomed mid-move, the ends stand on their frames at the new '
+      'zoom', (tester) async {
+    final session = await pumpStoryboardHost(
+      tester,
+      _project(),
+      surface: const Size(1900, 800),
+    );
+    expect(await sweep(tester, session, _sound), (1, 4), reason: '⛔전제');
+    final hand = await tester.startGesture(
+      at(tester, _sound, 2),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    for (var step = 0; step < 2; step += 1) {
+      await hand.moveBy(Offset(2 * ppf(tester), 0));
+      await tester.pump();
+    }
+    expect(drawn(tester, 'block-move-start').frame, closeTo(5, _edge));
+    final before = ppf(tester);
+
+    await zoomTimelineTo(tester, before / 2);
+
+    final px = conteZoomShown(tester);
+    expect(px, closeTo(before / 2, 0.1), reason: '⛔전제: the step landed');
+    double frameOf(String key) =>
+        (tester.getRect(line(key)).center.dx - tester.getRect(_sound).left) /
+        px;
+    expect(frameOf('block-move-start'), closeTo(5, _edge));
+    expect(frameOf('block-move-end'), closeTo(8, _edge));
+    await hand.up();
     await tester.pumpAndSettle();
   });
 }

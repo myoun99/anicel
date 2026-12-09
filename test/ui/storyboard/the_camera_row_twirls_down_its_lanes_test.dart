@@ -36,6 +36,7 @@ import 'package:anicel/src/ui/widgets/rail_glyph_button.dart'
 import '../../helpers/named_finders.dart';
 import '../../helpers/storyboard_host.dart';
 import '../../helpers/text_finders.dart';
+import '../../helpers/timeline_zoom.dart' show zoomTimelineTo;
 
 /// 🗣️I-73 ④ (유저 2026-10-08): 「카메라 행 범위는 키표시/이동/레인 등 모든거
 /// 콘티패널에서 가능. 컷 클램핑만 되도록」 — and the camera row's head is the
@@ -904,6 +905,29 @@ void main() {
       expect(band.left, closeTo(10 * ppf(tester), 0.01));
       expect(band.right, closeTo(24 * ppf(tester), 0.01));
       expect((band.top, band.height), (0, strip.height));
+    });
+
+    // 🚨F-658 (12-09): a zoom step builds no body of the panel — the band
+    // hears the zoom itself, and the lane's keys are laid at it.
+    testWidgets('zoomed, the band and the keys stand on their frames', (
+      tester,
+    ) async {
+      await pumpPanel(tester);
+      await sweep(tester, at(tester, 'position', 10), at(tester, 'position', 40));
+      expect(bandOf(tester, 'position').single.left, closeTo(10 * 12, 0.01));
+
+      await zoomTimelineTo(tester, 6);
+
+      final px = conteZoomShown(tester);
+      expect(px, closeTo(6, 0.1), reason: '⛔전제: the step landed');
+      final band = bandOf(tester, 'position').single;
+      expect(band.left, closeTo(10 * px, 1));
+      expect(band.right, closeTo(24 * px, 1));
+      final strip = tester.getRect(laneStrip('position'));
+      expect(
+        markRect(tester, 'position', 'a-cam', 12).left - strip.left,
+        closeTo(12 * px, 1),
+      );
     });
 
     // 🗣️F-514 (유저 2026-10-30): a graph shows what it picked itself.
