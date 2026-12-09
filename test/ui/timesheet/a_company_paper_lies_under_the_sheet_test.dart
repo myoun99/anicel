@@ -10,8 +10,14 @@ import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/cut_metadata.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/sheet_paint_layer.dart';
 import 'package:anicel/src/models/timesheet_document.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timesheet_sheet_kind.dart';
 import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
@@ -233,6 +239,85 @@ void main() {
       await prints(viewer, TimesheetContentPart.overlaps),
       isTrue,
       reason: "CONTROL: the viewer's sheet draws its O.L",
+    );
+  });
+
+  testWidgets("its rows are ours: no viewer's end mark under a column's "
+      'last frame', (tester) async {
+    /// Whether the ACTION block of a cut on [kind] — one row, a drawing
+    /// held its twelve frames — prints anything in the row under them.
+    Future<bool> marksUnder(TimesheetSheet kind) async {
+      final document = TimesheetDocument.fromCut(
+        cut: Cut(
+          id: const CutId('cut'),
+          name: '1',
+          duration: 12,
+          canvasSize: const CanvasSize(width: 1920, height: 1080),
+          metadata: CutMetadata(sheetKind: kind),
+          layers: [
+            Layer(
+              id: const LayerId('a'),
+              name: 'A',
+              kind: LayerKind.animation,
+              frames: [Frame(id: const FrameId('a1'), duration: 1)],
+              timeline: const {
+                0: TimelineExposure.drawing(FrameId('a1'), length: 12),
+              },
+            ),
+          ],
+        ),
+        projectName: 'P',
+        fps: 24,
+      );
+      final layout = TimesheetDocumentLayout(document: document);
+      final form = document.xdtsForm!;
+      final unit = TimesheetDocumentLayout.rowHeight / form.rowHeight;
+      final page = layout.pageRect(0);
+      const width = 600;
+      final scale = width / page.width;
+      final height = (page.height * scale).floor();
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder)
+        ..scale(scale)
+        ..translate(-page.left, -page.top);
+      TimesheetDocumentPainter(
+        document: document,
+        layout: layout,
+        face: const TextStyle(),
+        words: timesheetWordsIn(AppLanguage.ja),
+        layers: SheetStratum.content.layers,
+        contentParts: const {TimesheetContentPart.action},
+      ).paint(canvas, layout.documentSize);
+      final picture = recorder.endRecording();
+      final bytes = (await tester.runAsync(() async {
+        final printed = await picture.toImage(width, height);
+        final data = await printed.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        );
+        printed.dispose();
+        return data!.buffer.asUint8List();
+      }))!;
+      picture.dispose();
+      int across(int formPixels) => (formPixels * unit * scale).round();
+      final left = across(form.bodyLeft(0));
+      final right = across(form.bodyLeft(0) + form.bodyWidth);
+      final top = across(form.rowsTop + form.rowTop(12)) + 1;
+      final bottom = across(form.rowsTop + form.rowBottom(12)) - 1;
+      for (var y = top; y < bottom; y += 1) {
+        for (var x = left; x < right; x += 1) {
+          if (bytes[(y * width + x) * 4 + 3] != 0) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    expect(await marksUnder(aCompanyPaper), isFalse);
+    expect(
+      await marksUnder(TimesheetSheetKind.xdtsA3SixSeconds),
+      isTrue,
+      reason: 'CONTROL: the viewer ends the column with its mark',
     );
   });
 
