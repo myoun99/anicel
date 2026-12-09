@@ -129,6 +129,18 @@ void main() {
     await stop(c);
   });
 
+  testWidgets('a run started again starts its pace afresh — not from the '
+      'frames of the run before', (tester) async {
+    final c = await played(tester);
+    await looks(tester, 30, const Duration(milliseconds: 50));
+    expect(c.shownPerSecond, isNotNull, reason: '⛔premise');
+    c.stop();
+    await tester.pump(const Duration(seconds: 2));
+    c.play(scope: PlaybackScope.activeCut, startGlobalFrame: 0);
+    expect(c.shownPerSecond, isNull);
+    await stop(c);
+  });
+
   testWidgets('a run put on a frame starts its pace afresh', (tester) async {
     final c = await played(tester);
     await looks(tester, 30, const Duration(milliseconds: 50));
