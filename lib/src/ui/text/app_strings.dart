@@ -611,10 +611,13 @@ enum AppStrings {
   String get savePrepareRunning => _s('savePrepareRunning');
 
   /// The stretch of a save the wait window's line names while it runs
-  /// (F-494, [SaveStretch]): the media taken out set aside, the cels, the
+  /// (F-494, [SaveStretch]): the media taken out set aside, the changed cels
+  /// pressed (F-680), the project's own entry, the cels, the
   /// carried files checked, the media, the sounds converted for playback,
   /// the fonts, the file's gaps closed, the file handed back to its document.
   String get saveStepKeepingLeftBehind => _s('saveStepKeepingLeftBehind');
+  String get saveStepPressing => _s('saveStepPressing');
+  String get saveStepProject => _s('saveStepProject');
   String get saveStepCels => _s('saveStepCels');
   String get saveStepChecking => _s('saveStepChecking');
   String get saveStepMedia => _s('saveStepMedia');
@@ -626,6 +629,8 @@ enum AppStrings {
   /// What a save's window says while it is in [stretch].
   String saveStep(SaveStretch stretch) => switch (stretch) {
     SaveStretch.keepingLeftBehind => saveStepKeepingLeftBehind,
+    SaveStretch.pressing => saveStepPressing,
+    SaveStretch.project => saveStepProject,
     SaveStretch.cels => saveStepCels,
     SaveStretch.checking => saveStepChecking,
     SaveStretch.media => saveStepMedia,
@@ -2772,6 +2777,8 @@ enum AppStrings {
     'saveProgressRunning': 'Saving…',
     'savePrepareRunning': 'Preparing…',
     'saveStepKeepingLeftBehind': 'Setting aside the media taken out…',
+    'saveStepPressing': 'Compressing changed cels…',
+    'saveStepProject': 'Writing the project…',
     'saveStepCels': 'Writing cels…',
     'saveStepChecking': 'Checking the files to carry…',
     'saveStepMedia': 'Writing media…',
@@ -4381,6 +4388,8 @@ enum AppStrings {
     'saveProgressRunning': '保存中…',
     'savePrepareRunning': '準備中…',
     'saveStepKeepingLeftBehind': '外したメディアを退避中…',
+    'saveStepPressing': '変更したセルを圧縮中…',
+    'saveStepProject': 'プロジェクトを書き込み中…',
     'saveStepCels': 'セルを書き込み中…',
     'saveStepChecking': '格納するファイルを確認中…',
     'saveStepMedia': 'メディアを書き込み中…',
@@ -6406,6 +6415,8 @@ enum AppStrings {
     'saveProgressRunning': '저장 중…',
     'savePrepareRunning': '준비 중…',
     'saveStepKeepingLeftBehind': '빠진 미디어를 옮겨 두는 중…',
+    'saveStepPressing': '바뀐 셀을 압축하는 중…',
+    'saveStepProject': '프로젝트를 쓰는 중…',
     'saveStepCels': '셀을 쓰는 중…',
     'saveStepChecking': '품을 파일을 확인하는 중…',
     'saveStepMedia': '미디어를 쓰는 중…',
@@ -8457,6 +8468,8 @@ enum AppStrings {
     'saveProgressRunning': 'Enregistrement…',
     'savePrepareRunning': 'Préparation…',
     'saveStepKeepingLeftBehind': 'Mise de côté des médias retirés…',
+    'saveStepPressing': 'Compression des cellulos modifiés…',
+    'saveStepProject': 'Écriture du projet…',
     'saveStepCels': 'Écriture des cellulos…',
     'saveStepChecking': 'Vérification des fichiers à intégrer…',
     'saveStepMedia': 'Écriture des médias…',
@@ -10648,6 +10661,8 @@ enum AppStrings {
     'saveProgressRunning': '正在保存…',
     'savePrepareRunning': '正在准备…',
     'saveStepKeepingLeftBehind': '正在暂存移除的媒体…',
+    'saveStepPressing': '正在压缩更改的赛璐珞…',
+    'saveStepProject': '正在写入项目…',
     'saveStepCels': '正在写入赛璐珞…',
     'saveStepChecking': '正在校验要内嵌的文件…',
     'saveStepMedia': '正在写入媒体…',

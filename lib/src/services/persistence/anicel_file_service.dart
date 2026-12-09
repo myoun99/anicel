@@ -376,6 +376,61 @@ class _SaveProgress {
   }
 }
 
+/// The cels a save takes from RAM, made ready on this isolate before its
+/// writer starts ([SaveStretch.pressing]), counted on the save's one bar
+/// ahead of the writer's entries ([writer]).
+///
+/// 🗣️F-680 (유저 2026-12-09): 「셀같은거 뭔가 큰 변경? 있고 저장하면
+/// 준비중이 오래걸리는데 이 항목 뭔지? 투명하게해서 퍼센테이지
+/// 표시가능한가?」. A cel made ready is one unit, as the writer counts each
+/// entry ([_SaveProgress]) — what the save DOES, not a guess at where the
+/// time goes. The writer's entries are counted as far as they are known
+/// here: a stream the writer finds it has to carry only lengthens its own
+/// part.
+final class _CelsMadeReady {
+  _CelsMadeReady({
+    required int cels,
+    required int writerEntries,
+    void Function(double)? onProgress,
+    void Function(SaveStretch stretch)? onStretch,
+  }) : _cels = cels,
+       _share = doneShare(cels, cels + writerEntries),
+       _onProgress = onProgress,
+       _onStretch = onStretch;
+
+  final int _cels;
+  final double _share;
+  final void Function(double)? _onProgress;
+  final void Function(SaveStretch stretch)? _onStretch;
+  int _done = 0;
+
+  /// The cels are about to be made ready: their stretch is named, when
+  /// there are any.
+  void begin() {
+    if (_cels > 0) {
+      _onStretch?.call(SaveStretch.pressing);
+    }
+  }
+
+  /// [work], counted once it is ready when it is a cel [fromRam].
+  Future<W> counted<W>(Future<W> work, {required bool fromRam}) async {
+    final ready = await work;
+    if (fromRam) {
+      _done += 1;
+      _onProgress?.call(
+        runShare(doneShare(_done, _cels), from: 0, to: _share),
+      );
+    }
+    return ready;
+  }
+
+  /// The writer's fraction, told on the bar after the cels' share.
+  void Function(double)? get writer => switch (_onProgress) {
+    final told? => (fraction) => told(runShare(fraction, from: _share, to: 1)),
+    null => null,
+  };
+}
+
 /// [streamed]'s entry with its reads reported to [progress], and its own
 /// [step] taken when the last byte is handed over — each pass in the
 /// stretch [passes] names for it: the writer reads it end to end once per
@@ -889,6 +944,10 @@ class AnicelFileService {
               into: filePath,
             )
           : null;
+      // What the whole write is told: the bar from its start, or — after an
+      // append that turned out unsound — the rest of it, after the cels that
+      // append made ready.
+      var toldWhole = onProgress;
       if (clean != null) {
         final left = {
           ...notHere,
@@ -899,6 +958,13 @@ class AnicelFileService {
           ),
         };
         final written = left.isEmpty ? dirty : dirty.difference(left);
+        // The append's entries: its manifest, each cel, its push-down.
+        final ready = _CelsMadeReady(
+          cels: written.where(baked.hot.containsKey).length,
+          writerEntries: 1 + written.length + 1,
+          onProgress: onProgress,
+          onStretch: onStretch,
+        );
         final appended = await _saveIncremental(
           pieces: pieces,
           projectIdValue: project.id.value,
@@ -910,7 +976,8 @@ class AnicelFileService {
           mediaToStore: mediaToStore,
           carried: carried,
           sessionFields: sessionFields,
-          onProgress: onProgress,
+          onProgress: ready.writer,
+          ready: ready,
           onStretch: onStretch,
           heldEntries: heldEntries,
           onMoveRefs: moveRefs,
@@ -923,6 +990,7 @@ class AnicelFileService {
         }
         // A torn tail, refs the file does not back, or somebody else's
         // archive → the whole write below.
+        toldWhole = ready.writer;
       }
 
       final adopted = await _saveFull(
@@ -935,7 +1003,7 @@ class AnicelFileService {
         mediaToStore: mediaToStore,
         carried: carried,
         sessionFields: sessionFields,
-        onProgress: onProgress,
+        onProgress: toldWhole,
         onStretch: onStretch,
         onFullWriteLeftAt: onFullWriteLeftAt,
         beforeReplacing: beforeReplacing,
@@ -1006,7 +1074,8 @@ class AnicelFileService {
   }
 
   /// Splits the dirty set into the cels that still have content and the
-  /// entry names of the ones that no longer do.
+  /// entry names of the ones that no longer do — each taken from RAM
+  /// counted as it is made ready ([ready]).
   ///
   /// ⛔Not _saveFull's loop: that one walks ALL keys, and a clean
   /// file-backed key there becomes a stream-through work rather than a
@@ -1021,13 +1090,18 @@ class AnicelFileService {
     })
     baked,
     _ParkOf? parkOf,
+    _CelsMadeReady ready,
   ) async {
     final keys = [...dirty];
     final works = <_CelWork>[];
     final removedNames = <String>[];
+    ready.begin();
     final resolved = await _celWorksTwoUnderWay(
       keys,
-      (key) => _workForDirtyKey(key, baked, parkOf),
+      (key) => ready.counted(
+        _workForDirtyKey(key, baked, parkOf),
+        fromRam: baked.hot.containsKey(key),
+      ),
     );
     for (final (index, key) in keys.indexed) {
       final work = resolved[index];
@@ -1324,8 +1398,13 @@ class AnicelFileService {
     /// not hold is REMOVED — for the conforms, that is the settings-change
     /// sweep.
     List<_CarriedKind> carried = const [],
+
+    /// The writer's fraction — its part of the bar, after [ready]'s.
     void Function(double)? onProgress,
     void Function(SaveStretch stretch)? onStretch,
+
+    /// The cels from RAM made ready before the writer starts, counted.
+    required _CelsMadeReady ready,
 
     /// Entries the push-down leaves where they are — see `save`'s.
     Set<String> heldEntries = const {},
@@ -1337,7 +1416,12 @@ class AnicelFileService {
     /// The park of a cel taken hot — see `save`'s.
     _ParkOf? parkOf,
   }) async {
-    final (:works, :removedNames) = await _dirtyCelWork(dirty, baked, parkOf);
+    final (:works, :removedNames) = await _dirtyCelWork(
+      dirty,
+      baked,
+      parkOf,
+      ready,
+    );
     final rewritten = {for (final work in works) work.name};
     // 🚨Refs a DIRTY cel still holds into this file — a rekeyed cel keeps
     // pointing at the bytes of its old name (`rekeyFrames`), and this save
@@ -1356,6 +1440,7 @@ class AnicelFileService {
     // in its settings is unsendable), and every Save from the menu failed.
     final reportsProgress = onProgress != null || onStretch != null;
 
+    onStretch?.call(SaveStretch.project);
     return _reportingProgress(
       onProgress,
       onStretch: onStretch,
@@ -1746,16 +1831,42 @@ class AnicelFileService {
     final missing = <String, bool>{};
     bool fileMissing(String path) =>
         missing[path] ??= !File(path).existsSync();
-    final works = await _celWorksTwoUnderWay(allKeys, (key) async {
+    bool streamsFromItsRef(BrushFrameKey key) {
       final ref = baked.fileRefs[key];
-      if (ref != null &&
+      return ref != null &&
           !dirty.contains(key) &&
-          !(baked.hot.containsKey(key) && fileMissing(ref.filePath))) {
+          !(baked.hot.containsKey(key) && fileMissing(ref.filePath));
+    }
+
+    bool fromRam(BrushFrameKey key) =>
+        baked.hot.containsKey(key) && !streamsFromItsRef(key);
+    // The whole write's entries: its manifest, each cel, each streamed one
+    // a pass.
+    final ready = _CelsMadeReady(
+      cels: allKeys.where(fromRam).length,
+      writerEntries:
+          1 +
+          allKeys.length +
+          carried.fold(0, (sum, kind) => sum + kind.sources.length) *
+              anicelArchiveStreamPasses,
+      onProgress: onProgress,
+      onStretch: onStretch,
+    );
+    ready.begin();
+    final works = await _celWorksTwoUnderWay(allKeys, (key) async {
+      if (streamsFromItsRef(key)) {
         // Clean + file-backed: the cheapest source is the file itself
         // (no re-encode; the isolate streams the exact bytes through).
-        return _CelWork.reading(key, anicelCelEntryName(key), ref);
+        return _CelWork.reading(
+          key,
+          anicelCelEntryName(key),
+          baked.fileRefs[key]!,
+        );
       }
-      return (await _workForDirtyKey(key, baked, parkOf))!;
+      return (await ready.counted(
+        _workForDirtyKey(key, baked, parkOf),
+        fromRam: fromRam(key),
+      ))!;
     });
 
     final temp = File('$filePath.tmp-${DateTime.now().microsecondsSinceEpoch}');
@@ -1788,7 +1899,7 @@ class AnicelFileService {
         mediaToStore: mediaToStore,
         carried: carried,
         sessionFields: sessionFields,
-        onProgress: onProgress,
+        onProgress: ready.writer,
         onStretch: onStretch,
       );
     } on Object {
@@ -1923,6 +2034,7 @@ class AnicelFileService {
     void Function(double)? onProgress,
     void Function(SaveStretch stretch)? onStretch,
   }) {
+    onStretch?.call(SaveStretch.project);
     return _reportingProgress(
       onProgress,
       onStretch: onStretch,

@@ -1687,11 +1687,13 @@ Future<bool> saveProjectShowingProgress(
   String path,
 ) async {
   // 🗣️F-304 (유저 2026-10-06): 「…그게아니라 저장준비중 이라는 창을 띄우는게
-  // 좋을듯」. Until the write first counts, the save is gathering what it
-  // writes — on this isolate, and for a heavy session long — and the
-  // window's changing line says so; the first count hands the line back to
-  // the running label, and each stretch after it names itself (🗣️F-494,
-  // 유저 2026-10-28: 「저장중 말고 … 하고있는 과정을 보여주는식으로」).
+  // 좋을듯」. Until the save names its first stretch, it is gathering what
+  // it writes — on this isolate — and the window's changing line says so;
+  // from then on each stretch names itself (🗣️F-494, 유저 2026-10-28:
+  // 「저장중 말고 … 하고있는 과정을 보여주는식으로」), the cels made ready
+  // and the project's entry too (🗣️F-680, 유저 2026-12-09: 「준비중이
+  // 오래걸리는데 이 항목 뭔지?」). ↩️The first count handed the line back to
+  // the running label; every count comes inside a named stretch now.
   final line = _SaveLine(AppText.strings.savePrepareRunning);
   try {
     await runWithAppProgress<void>(
@@ -1705,10 +1707,7 @@ Future<bool> saveProjectShowingProgress(
           session.projectDoor.saveProjectToFile(
             path,
             asked: SaveAsked.byAPerson,
-            onProgress: (fraction) {
-              line.counted();
-              report(fraction);
-            },
+            onProgress: report,
             onStretch: line.say,
           ),
     );
@@ -1731,30 +1730,13 @@ Future<bool> saveProjectShowingProgress(
   }
 }
 
-/// The running line of a save's window: [gathering] until the save first
-/// counts or names a stretch, the running label at its first count, and
-/// the stretch under way once one is named ([SaveStretch]).
-///
-/// ⚠️A count does not take a stretch's name back: the media set aside
-/// count on this isolate after their stretch was named, and the write
-/// names its own when it moves on.
+/// The running line of a save's window: [gathering] until the save names
+/// a stretch, and the stretch under way from then on ([SaveStretch]).
 class _SaveLine extends ValueNotifier<String> {
   _SaveLine(super.gathering);
 
-  bool _named = false;
-
-  /// The save counted.
-  void counted() {
-    if (!_named) {
-      value = '';
-    }
-  }
-
   /// The save is in [stretch] now.
-  void say(SaveStretch stretch) {
-    _named = true;
-    value = AppText.strings.saveStep(stretch);
-  }
+  void say(SaveStretch stretch) => value = AppText.strings.saveStep(stretch);
 }
 
 /// 🚨★★★**A SAVE ITS FILE REFUSED SAYS SO THEN — WHY, AND WHERE THE WORK

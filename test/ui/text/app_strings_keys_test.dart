@@ -240,6 +240,8 @@ void main() {
     'saveProgressRunning': (s) => s.saveProgressRunning,
     'savePrepareRunning': (s) => s.savePrepareRunning,
     'saveStepKeepingLeftBehind': (s) => s.saveStepKeepingLeftBehind,
+    'saveStepPressing': (s) => s.saveStepPressing,
+    'saveStepProject': (s) => s.saveStepProject,
     'saveStepCels': (s) => s.saveStepCels,
     'saveStepChecking': (s) => s.saveStepChecking,
     'saveStepMedia': (s) => s.saveStepMedia,
