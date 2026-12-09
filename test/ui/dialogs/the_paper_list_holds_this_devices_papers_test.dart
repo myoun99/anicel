@@ -15,6 +15,7 @@ import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 import '../../helpers/a_company_paper.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/temp_dir.dart';
+import '../../helpers/the_file_itself.dart';
 import '../../helpers/the_sheet_paper_list.dart';
 
 const _save = ValueKey<String>('timesheet-format-save-button');
@@ -72,6 +73,7 @@ void main() {
                       fixedText: null,
                     ),
                     papers: library,
+                    holdFile: library == null ? null : theFileItself,
                   ),
                 );
                 onFormat?.call(format);
@@ -132,6 +134,7 @@ void main() {
     expect(row.splits, isTrue);
     expect([for (final under in row.submenuBuilder!()) (under as PanelFlyoutItem)
         .keyValue], [
+      'timesheet-format-paper-form-${kept.id}-refit',
       'timesheet-format-paper-form-${kept.id}-export',
       'timesheet-format-paper-form-${kept.id}-delete',
     ]);

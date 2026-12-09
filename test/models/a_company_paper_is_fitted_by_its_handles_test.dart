@@ -1,0 +1,215 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/sheet_form_fitting.dart';
+import 'package:anicel/src/models/sheet_paper.dart';
+import 'package:anicel/src/models/user_sheet_form.dart';
+import 'package:anicel/src/models/xdts_sheet_form.dart';
+import 'package:anicel/src/models/xdts_viewer_sheet.dart';
+
+import '../helpers/a_company_paper.dart';
+
+/// 🗣️I-197-Q3 (유저 2026-12-09): 「그림 위에서 끌어 맞추기(숫자는 옆에)」,
+/// and Q4 「그림대로」 — the 「서식 맞추기」 window's handles: where each
+/// stands on a paper, what dragging it changes, and the bars it lights.
+void main() {
+  final paper = aCompanyPaper.form;
+
+  /// [handle] of [form] dragged by [by] millimetres.
+  UserSheetForm dragged(
+    SheetFormHandle handle,
+    Offset by, [
+    UserSheetForm? form,
+  ]) {
+    return handle.draggedBy(form ?? paper, by);
+  }
+
+  test('a handle stands on the line it moves, read off the numbers that '
+      'print — the body\'s corners, the second body\'s left, a kind\'s '
+      'start and its first column\'s end, the first row and the last', () {
+    final sheet = XdtsSheetForm(paper, columns: 0);
+    double mm(int pixels) => pixels * 25.4 / XdtsSheetForm.dpi;
+    void near(SheetFormHandle handle, double x, double y) {
+      final at = handle.at(paper);
+      expect(at.dx, closeTo(x, 0.11), reason: '${handle.name} across');
+      expect(at.dy, closeTo(y, 0.11), reason: '${handle.name} down');
+    }
+
+    final left = mm(sheet.bodyLeft(0));
+    final top = mm(sheet.bodyTop);
+    final right = left + mm(sheet.bodyWidth);
+    final bottom = top + mm(sheet.bodyHeight);
+    near(SheetFormHandle.corner, left, top);
+    near(SheetFormHandle.rightTop, right, top);
+    near(SheetFormHandle.rightBottom, right, bottom);
+    near(SheetFormHandle.leftBottom, left, bottom);
+    near(SheetFormHandle.secondBody, mm(sheet.bodyLeft(1)), top);
+    near(SheetFormHandle.actionWidth, left + mm(sheet.keyColWidth), top);
+    near(SheetFormHandle.dialogueStart, left + mm(sheet.dialogLeft), top);
+    near(SheetFormHandle.dialogueEnd, left + mm(sheet.cellsLeft), top);
+    near(
+      SheetFormHandle.cellWidth,
+      left + mm(sheet.cellsLeft + sheet.cellsColWidth),
+      top,
+    );
+    near(SheetFormHandle.cameraStart, left + mm(sheet.cameraLeft), top);
+    near(
+      SheetFormHandle.cameraWidth,
+      left + mm(sheet.cameraLeft + sheet.cameraColWidth),
+      top,
+    );
+    near(SheetFormHandle.firstRow, left, mm(sheet.rowsTop));
+    near(
+      SheetFormHandle.lastRow,
+      left,
+      mm(sheet.rowsTop + sheet.rowBottom(XdtsSheetForm.bodyRows - 1)),
+    );
+  });
+
+  test('a corner moves the body or stretches it — the left and top move it '
+      'whole, the right counts the camera columns, the foot is its height',
+      () {
+    final moved = dragged(SheetFormHandle.corner, const Offset(2, -3));
+    expect(moved.marginLeftMm, paper.marginLeftMm + 2);
+    expect(moved.bodyTopMm, paper.bodyTopMm - 3);
+    expect(moved.bodyHeightMm, paper.bodyHeightMm, reason: 'moved, whole');
+
+    final wider = dragged(
+      SheetFormHandle.rightBottom,
+      Offset(paper.cameraColWidthMm, 5),
+    );
+    expect(wider.cameraColAmount, paper.cameraColAmount + 1);
+    expect(wider.bodyHeightMm, paper.bodyHeightMm + 5);
+
+    final narrower = dragged(
+      SheetFormHandle.rightTop,
+      Offset(-paper.cameraColWidthMm * 0.6, 1),
+    );
+    expect(narrower.cameraColAmount, paper.cameraColAmount - 1);
+    expect(narrower.bodyTopMm, paper.bodyTopMm + 1);
+
+    final lower = dragged(SheetFormHandle.leftBottom, const Offset(1, 4));
+    expect(lower.marginLeftMm, paper.marginLeftMm + 1);
+    expect(lower.bodyHeightMm, paper.bodyHeightMm + 4);
+  });
+
+  test('a column\'s handle sets its kind\'s width — the dialogue\'s start the '
+      'frame numbers\', its end the dialogue\'s — and the camera block\'s '
+      'start how many CELL columns stand before it', () {
+    expect(
+      dragged(SheetFormHandle.actionWidth, const Offset(1, 9)).keyColWidthMm,
+      paper.keyColWidthMm + 1,
+    );
+    expect(
+      dragged(
+        SheetFormHandle.dialogueStart,
+        const Offset(1.5, 0),
+      ).lastKeyColWidthMm,
+      paper.lastKeyColWidthMm + 1.5,
+    );
+    expect(
+      dragged(SheetFormHandle.dialogueEnd, const Offset(-2, 0))
+          .dialogColWidthMm,
+      paper.dialogColWidthMm - 2,
+    );
+    expect(
+      dragged(SheetFormHandle.cellWidth, const Offset(0.5, 0)).cellsColWidthMm,
+      paper.cellsColWidthMm + 0.5,
+    );
+    expect(
+      dragged(
+        SheetFormHandle.cameraStart,
+        Offset(paper.cellsColWidthMm * 2.2, 0),
+      ).cellsColAmount,
+      paper.cellsColAmount + 2,
+    );
+    expect(
+      dragged(SheetFormHandle.cameraWidth, const Offset(-1, 0))
+          .cameraColWidthMm,
+      paper.cameraColWidthMm - 1,
+    );
+    expect(
+      dragged(SheetFormHandle.secondBody, const Offset(3, 0)).bodyHMarginMm,
+      paper.bodyHMarginMm + 3,
+    );
+  });
+
+  test('the first row is the head\'s foot; the last row stretches every row '
+      'and second alike, so the last ends where it is let go', () {
+    expect(
+      dragged(SheetFormHandle.firstRow, const Offset(0, 1.5)).headerHeightMm,
+      paper.headerHeightMm + 1.5,
+    );
+    final taller = dragged(SheetFormHandle.lastRow, const Offset(0, 21));
+    // To the printer's pixel each of a second's rows is rounded to — the
+    // last row prints on the step of them nearest where it was let go.
+    const rowsStep =
+        XdtsSheetForm.rowsPerSecond * 25.4 / XdtsSheetForm.dpi / 2;
+    expect(
+      SheetFormHandle.lastRow.at(taller).dy,
+      closeTo(SheetFormHandle.lastRow.at(paper).dy + 21, rowsStep),
+    );
+    expect(
+      taller.secondHeightMm / taller.rowHeightMm,
+      closeTo(paper.secondHeightMm / paper.rowHeightMm, 0.2),
+      reason: 'a second keeps its rows and its gap in proportion',
+    );
+  });
+
+  test('the bars a handle lights are the numbers it moves — and no drag '
+      'moves any other', () {
+    for (final handle in SheetFormHandle.on(paper)) {
+      final moved = dragged(handle, const Offset(9.9, 4.4));
+      final changed = {
+        for (final number in SheetFormNumber.values)
+          if (number.of(moved) != number.of(paper)) number,
+      };
+      expect(changed, handle.changes, reason: handle.name);
+    }
+  });
+
+  test('a number keeps to its floor and to its kind — a count whole, a '
+      'length to a hundredth of a millimetre', () {
+    expect(SheetFormNumber.cells.on(paper, 0).cellsColAmount, 1);
+    expect(SheetFormNumber.cameras.on(paper, -2).cameraColAmount, 0);
+    expect(SheetFormNumber.cellWidth.on(paper, 0).cellsColWidthMm, 0.5);
+    expect(SheetFormNumber.actions.on(paper, 6.6).keyColAmount, 7);
+    expect(SheetFormNumber.left.on(paper, 9.004).marginLeftMm, 9.0);
+    expect(SheetFormNumber.row.on(paper, 4.2561).rowHeightMm, 4.26);
+  });
+
+  test('a second body\'s handle stands only on a paper of two; a camera '
+      'column\'s end only where there is one', () {
+    final one = SheetFormNumber.cameras.on(
+      UserSheetForm.fromJson({...paper.toJson(), 'bodies': 1})!,
+      0,
+    );
+    expect(SheetFormHandle.on(one), isNot(contains(SheetFormHandle.secondBody)));
+    expect(SheetFormHandle.on(one), isNot(contains(SheetFormHandle.cameraWidth)));
+    expect(SheetFormHandle.on(paper), SheetFormHandle.values);
+  });
+
+  test('a new paper starts as the viewer\'s A3 sheet is laid, its bodies '
+      'measured from the paper\'s top — so it prints as that sheet does', () {
+    final fresh = paperStartingFrom(
+      XdtsViewerSheet.a3SixSeconds,
+      id: 'new',
+      name: 'OO 스튜디오',
+      picture: 'scan.png',
+      paperFormat: SheetPaperFormat.a3,
+    );
+    expect(fresh.bodyTopMm, 96, reason: 'its margin and its body top');
+    final ours = XdtsSheetForm(fresh, columns: 0);
+    final viewers = XdtsSheetForm(XdtsViewerSheet.a3SixSeconds, columns: 0);
+    expect(ours.bodyTop, viewers.bodyTop);
+    expect(ours.bodyLeft(1), viewers.bodyLeft(1));
+    expect(ours.cameraLeft, viewers.cameraLeft);
+    expect(ours.rowBottom(71), viewers.rowBottom(71));
+    expect(ours.infoTop, viewers.infoTop);
+    // The memo a printer's pixel apart at most: its top is one number here,
+    // where the viewer rounds the margin and its own apart.
+    expect(
+      (ours.memo.left, ours.memo.width, ours.memo.height),
+      (viewers.memo.left, viewers.memo.width, viewers.memo.height),
+    );
+    expect(ours.memo.top, closeTo(viewers.memo.top, 1));
+  });
+}

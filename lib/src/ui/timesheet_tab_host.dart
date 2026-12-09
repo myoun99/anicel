@@ -312,6 +312,7 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
       dialog: (_) => TimesheetFormatWindow(
         initialInfo: session.timesheetInfo,
         papers: session.sheetForms,
+        holdFile: session.projectFile.holdFileBytes,
         sheet: cut == null
             ? null
             : (

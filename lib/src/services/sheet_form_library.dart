@@ -19,6 +19,12 @@ class SheetFormLibrary extends ChangeNotifier {
   List<UserSheetForm> _forms = const [];
   bool _disposed = false;
 
+  /// An id for a paper made on this device — what it is known by on every
+  /// device its file reaches ([keep]): the moment it was made, as an export
+  /// preset's and a project's are.
+  static String mintPaperId() =>
+      'paper-${DateTime.now().microsecondsSinceEpoch}';
+
   /// The papers, in the order they were brought.
   List<UserSheetForm> get forms => _forms;
 

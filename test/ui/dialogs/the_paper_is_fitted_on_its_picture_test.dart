@@ -1,0 +1,192 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+import 'package:anicel/src/models/sheet_form_fitting.dart';
+import 'package:anicel/src/models/sheet_paper.dart';
+import 'package:anicel/src/models/user_sheet_form.dart';
+import 'package:anicel/src/services/sheet_form_library.dart';
+import 'package:anicel/src/services/sheet_form_library_service.dart';
+import 'package:anicel/src/ui/dialogs/sheet_form_fitting_window.dart';
+import 'package:anicel/src/ui/widgets/field_slider.dart';
+
+import '../../helpers/settle_async.dart';
+import '../../helpers/temp_dir.dart';
+import '../../helpers/the_file_itself.dart';
+
+/// 🗣️I-197-Q4 (유저 2026-12-09): 「그림대로」 — 「서식 맞추기」: a company's
+/// picture under our cells, its handles dragged onto its own, the bars
+/// beside it lit by the handle held, and the page kept at the paper's
+/// pixels.
+void main() {
+  late Directory room;
+  late SheetFormLibrary papers;
+  late String scan;
+
+  setUp(() {
+    room = Directory.systemTemp.createTempSync('anicel_paper_fit_');
+    papers = SheetFormLibrary(
+      service: SheetFormLibraryService(directoryPath: '${room.path}/forms'),
+    );
+    scan = '${room.path}/OO 스튜디오 타임시트.png';
+    File(scan).writeAsBytesSync(
+      img.encodePng(img.Image(width: 120, height: 170)),
+    );
+  });
+  tearDown(() {
+    papers.dispose();
+    deleteTempQuietly(room);
+  });
+
+  /// The window open on [scan], fitted from [form] where given.
+  Future<void> open(WidgetTester tester, {UserSheetForm? form}) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Center(
+            child: TextButton(
+              onPressed: () => showSheetFormFitting(
+                context,
+                papers: papers,
+                hold: theFileItself,
+                source: scan,
+                sourceName: 'OO 스튜디오 타임시트',
+                form: form,
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    expect(
+      await settleAsync(tester, () => find.byKey(_picture).evaluate().isNotEmpty &&
+          _pictureOf(tester) != null),
+      isTrue,
+      reason: 'the page is made the paper\'s picture',
+    );
+  }
+
+  testWidgets('a new paper starts as the viewer\'s A3 sheet — its numbers '
+      'beside the picture, the picture at the A3 paper\'s pixels', (
+    tester,
+  ) async {
+    await open(tester);
+    expect(_bar(tester, SheetFormNumber.left).value, 9);
+    expect(_bar(tester, SheetFormNumber.top).value, 96);
+    expect(_bar(tester, SheetFormNumber.actions).value, 7);
+    expect(_bar(tester, SheetFormNumber.row).value, 4.25);
+    final picture = _pictureOf(tester)!;
+    final a3 = SheetPaper.timesheet.pixelSize;
+    expect((picture.width, picture.height), (a3.width, a3.height));
+  });
+
+  testWidgets('a handle held lights the bars it moves, and only those; let '
+      'go, every bar is grey again', (tester) async {
+    await open(tester);
+    final press = await tester.startGesture(
+      tester.getCenter(_handle(SheetFormHandle.lastRow)),
+    );
+    await tester.pump();
+    final lit = {
+      for (final number in SheetFormNumber.values)
+        if (_bar(tester, number).restingAccent == null) number,
+    };
+    expect(lit, SheetFormHandle.lastRow.changes);
+    await press.up();
+    await tester.pump();
+    expect([
+      for (final number in SheetFormNumber.values)
+        if (_bar(tester, number).restingAccent == null) number,
+    ], isEmpty);
+  });
+
+  testWidgets('a corner dragged moves the body on the picture by as much as '
+      'the pointer went, read through the view', (tester) async {
+    await open(tester);
+    final before = tester.getCenter(_handle(SheetFormHandle.corner));
+    final press = await tester.startGesture(before);
+    await press.moveBy(const Offset(30, 40));
+    await tester.pump();
+    await press.up();
+    await tester.pump();
+    final after = tester.getCenter(_handle(SheetFormHandle.corner));
+    expect(after.dx - before.dx, closeTo(30, 1));
+    expect(after.dy - before.dy, closeTo(40, 1));
+    expect(_bar(tester, SheetFormNumber.left).value, greaterThan(9));
+    expect(_bar(tester, SheetFormNumber.top).value, greaterThan(96));
+  });
+
+  testWidgets('a press beside the handles moves the view, not the numbers', (
+    tester,
+  ) async {
+    await open(tester);
+    final before = tester.getCenter(_handle(SheetFormHandle.corner));
+    final press = await tester.startGesture(before + const Offset(-60, -60));
+    await press.moveBy(const Offset(30, 40));
+    await press.up();
+    await tester.pumpAndSettle();
+    expect(_bar(tester, SheetFormNumber.left).value, 9);
+    expect(_bar(tester, SheetFormNumber.top).value, 96);
+  });
+
+  testWidgets('saving keeps the paper on this device — its name, its '
+      'numbers and the page at its paper\'s pixels', (tester) async {
+    await open(tester);
+    _bar(tester, SheetFormNumber.cells).onChanged!(6);
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('sheet-form-fitting-save-button')));
+    expect(
+      await settleAsync(tester, () => papers.forms.isNotEmpty),
+      isTrue,
+    );
+    final kept = papers.forms.single;
+    expect(kept.name, 'OO 스튜디오 타임시트');
+    expect(kept.cellsColAmount, 6);
+    final bytes = (await tester.runAsync(() => papers.pictureOf(kept)))!;
+    final decoded = img.decodePng(bytes)!;
+    final a3 = SheetPaper.timesheet.pixelSize;
+    expect((decoded.width, decoded.height), (a3.width, a3.height));
+    expect(find.byKey(_window), findsNothing, reason: 'the window closed');
+  });
+
+  testWidgets('another paper format makes the page that paper\'s picture', (
+    tester,
+  ) async {
+    await open(tester);
+    await tester.tap(find.byKey(const ValueKey('sheet-form-fitting-paper')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sheet-form-fitting-paper-jisB4')));
+    final b4 = const SheetPaper(SheetPaperFormat.jisB4, dpi: 150).pixelSize;
+    expect(
+      await settleAsync(
+        tester,
+        () => _pictureOf(tester)?.width == b4.width,
+      ),
+      isTrue,
+    );
+    expect(_pictureOf(tester)!.height, b4.height);
+  });
+}
+
+const _window = ValueKey<String>('sheet-form-fitting-window');
+const _picture = ValueKey<String>('sheet-form-fitting-picture');
+
+FieldSlider _bar(WidgetTester tester, SheetFormNumber number) =>
+    tester.widget<FieldSlider>(
+      find.byKey(ValueKey<String>('sheet-form-fitting-${number.key}')),
+    );
+
+Finder _handle(SheetFormHandle handle) =>
+    find.byKey(ValueKey<String>('sheet-form-handle-${handle.name}'));
+
+ui.Image? _pictureOf(WidgetTester tester) =>
+    (tester.widget<CustomPaint>(find.byKey(_picture)).painter!
+            as SheetFormPicturePainter)
+        .picture;

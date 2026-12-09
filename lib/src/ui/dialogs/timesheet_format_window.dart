@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../models/timesheet_info.dart';
 import '../../models/timesheet_sheet_kind.dart';
 import '../../models/user_sheet_form.dart';
+import '../../services/media/media_byte_source.dart' show HoldMediaBytes;
 import '../../services/sheet_form_library.dart';
 import '../widgets/app_tooltip.dart';
 import '../widgets/app_window.dart';
@@ -50,6 +51,7 @@ class TimesheetFormatWindow extends StatefulWidget {
     required this.initialInfo,
     this.sheet,
     this.papers,
+    this.holdFile,
   });
 
   final TimesheetInfo initialInfo;
@@ -58,6 +60,10 @@ class TimesheetFormatWindow extends StatefulWidget {
   /// own, each picked, sent out or taken away from its row. Null keeps none
   /// (a window built without the app's, a test's).
   final SheetFormLibrary? papers;
+
+  /// How a picture or a PDF picked to make a paper of is read — the
+  /// project's road to a file as it lies (I-197-Q2). Null fits none.
+  final HoldMediaBytes? holdFile;
 
   /// The cut the sheet shows: the paper it chose, the cel columns its
   /// sheet prints and the frames a second it counts — what decides which
@@ -213,6 +219,7 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
     String Function(TimesheetSheet kind) nameOf,
   ) {
     final papers = widget.papers;
+    final hold = widget.holdFile;
     final kept = papers?.forms ?? const <UserSheetForm>[];
     final chosen = switch (printed) {
       CompanySheet(:final form) => form,
@@ -227,9 +234,17 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
         label: nameOf(paper),
         selected: form.id == chosen?.id,
         onSelected: () => setState(() => _kind = paper),
-        submenuBuilder: papers == null || !inLibrary
+        submenuBuilder: papers == null || hold == null || !inLibrary
             ? null
             : () => [
+                PanelFlyoutItem(
+                  keyValue: '$key-refit',
+                  label: strings.sheetFormRefit,
+                  icon: Icons.grid_on,
+                  onSelected: () => unawaited(
+                    refitSheetForm(context, papers, form, hold: hold),
+                  ),
+                ),
                 PanelFlyoutItem(
                   keyValue: '$key-export',
                   label: strings.sheetFormExport,
@@ -258,8 +273,9 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
         keyValue: 'timesheet-format-paper-import',
         label: strings.sheetFormImport,
         icon: Icons.file_open_outlined,
-        enabled: papers != null,
-        onSelected: () => unawaited(pickSheetFormFiles(context, papers!)),
+        enabled: papers != null && hold != null,
+        onSelected: () =>
+            unawaited(pickSheetFormFiles(context, papers!, hold: hold!)),
       ),
     ];
   }

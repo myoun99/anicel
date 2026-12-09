@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../models/app_language.dart';
 import '../../models/timesheet_info.dart' show WorkPicture;
+import '../../models/sheet_form_fitting.dart' show SheetFormNumber;
 import '../../models/timesheet_sheet_kind.dart';
 import '../../models/xdts_viewer_sheet.dart';
 import '../../services/persistence/save_stretch.dart';
@@ -957,6 +958,19 @@ enum AppStrings {
   String get sheetFormExport => _s('sheetFormExport');
   String sheetFormBrought(String name) =>
       _s('sheetFormBroughtTemplate').replaceAll('{name}', name);
+
+  /// 「서식 맞추기」 (I-197-Q4): its title, the list's row that opens it on a
+  /// kept paper, its paper's format, how many bodies, the names of its
+  /// groups of numbers and of each number.
+  String get sheetFormFitTitle => _s('sheetFormFitTitle');
+  String get sheetFormRefit => _s('sheetFormRefit');
+  String get sheetFormPaperSize => _s('sheetFormPaperSize');
+  String get sheetFormBodies => _s('sheetFormBodies');
+  String get sheetFormBodyGroup => _s('sheetFormBodyGroup');
+  String get sheetFormColumnsGroup => _s('sheetFormColumnsGroup');
+  String get sheetFormRowsGroup => _s('sheetFormRowsGroup');
+  String sheetFormNumber(SheetFormNumber number) =>
+      _s('sheetFormNumber.${number.name}');
   String get sheetThreeSeconds => _s('sheetThreeSeconds');
   String get sheetSixSeconds => _s('sheetSixSeconds');
 
@@ -3102,6 +3116,28 @@ enum AppStrings {
     'sheetFormImport': 'Load a paper…',
     'sheetFormExport': 'Export…',
     'sheetFormBroughtTemplate': 'Added the paper "{name}".',
+    'sheetFormFitTitle': 'Fit the paper',
+    'sheetFormRefit': 'Fit again…',
+    'sheetFormPaperSize': 'Paper',
+    'sheetFormBodies': 'Blocks',
+    'sheetFormBodyGroup': 'Body block',
+    'sheetFormColumnsGroup': 'Columns',
+    'sheetFormRowsGroup': 'Rows',
+    'sheetFormNumber.left': 'Left',
+    'sheetFormNumber.top': 'Top',
+    'sheetFormNumber.height': 'Height',
+    'sheetFormNumber.gap': 'Between blocks',
+    'sheetFormNumber.actions': 'ACTION columns',
+    'sheetFormNumber.actionWidth': 'ACTION width',
+    'sheetFormNumber.frameNumberWidth': 'Number width',
+    'sheetFormNumber.dialogueWidth': 'Dialogue width',
+    'sheetFormNumber.cells': 'CELL columns',
+    'sheetFormNumber.cellWidth': 'CELL width',
+    'sheetFormNumber.cameras': 'Camera columns',
+    'sheetFormNumber.cameraWidth': 'Camera width',
+    'sheetFormNumber.head': 'Head',
+    'sheetFormNumber.row': 'Row height',
+    'sheetFormNumber.second': '1 second',
     'xdtsViewerRateRefused':
         'The XDTS Viewer counts 24 frames a second — 24 fps projects only',
     'sheetSixSecondsFull': 'A 6 sec block holds {most} columns — this cut '
@@ -4703,6 +4739,28 @@ enum AppStrings {
     'sheetFormImport': '用紙を読み込む…',
     'sheetFormExport': '書き出し…',
     'sheetFormBroughtTemplate': '用紙「{name}」を追加しました。',
+    'sheetFormFitTitle': '用紙を合わせる',
+    'sheetFormRefit': '合わせ直す…',
+    'sheetFormPaperSize': '用紙',
+    'sheetFormBodies': 'ブロック数',
+    'sheetFormBodyGroup': '本体ブロック',
+    'sheetFormColumnsGroup': '列',
+    'sheetFormRowsGroup': '行',
+    'sheetFormNumber.left': '左',
+    'sheetFormNumber.top': '上',
+    'sheetFormNumber.height': '高さ',
+    'sheetFormNumber.gap': 'ブロック間',
+    'sheetFormNumber.actions': 'ACTION数',
+    'sheetFormNumber.actionWidth': 'ACTION幅',
+    'sheetFormNumber.frameNumberWidth': '番号幅',
+    'sheetFormNumber.dialogueWidth': 'セリフ幅',
+    'sheetFormNumber.cells': 'CELL数',
+    'sheetFormNumber.cellWidth': 'CELL幅',
+    'sheetFormNumber.cameras': 'カメラ数',
+    'sheetFormNumber.cameraWidth': 'カメラ幅',
+    'sheetFormNumber.head': '見出し',
+    'sheetFormNumber.row': '行の高さ',
+    'sheetFormNumber.second': '1秒',
     'xdtsViewerRateRefused': 'XDTS Viewer は1秒を24コマで数えます — 24fps のプロジェクトのみ',
     'sheetSixSecondsFull': '6秒シートは1ブロック{most}列まで — このカットは{n}列',
     'sheetThreeSeconds': 'Anicel 3秒',
@@ -6748,6 +6806,28 @@ enum AppStrings {
     'sheetFormImport': '서식 불러오기…',
     'sheetFormExport': '내보내기…',
     'sheetFormBroughtTemplate': '「{name}」 서식을 추가했습니다.',
+    'sheetFormFitTitle': '서식 맞추기',
+    'sheetFormRefit': '다시 맞추기…',
+    'sheetFormPaperSize': '용지',
+    'sheetFormBodies': '블록 수',
+    'sheetFormBodyGroup': '본문 블록',
+    'sheetFormColumnsGroup': '열',
+    'sheetFormRowsGroup': '행',
+    'sheetFormNumber.left': '왼쪽',
+    'sheetFormNumber.top': '위',
+    'sheetFormNumber.height': '높이',
+    'sheetFormNumber.gap': '블록 사이',
+    'sheetFormNumber.actions': '액션 수',
+    'sheetFormNumber.actionWidth': '액션 폭',
+    'sheetFormNumber.frameNumberWidth': '번호 폭',
+    'sheetFormNumber.dialogueWidth': '대사 폭',
+    'sheetFormNumber.cells': '셀 수',
+    'sheetFormNumber.cellWidth': '셀 폭',
+    'sheetFormNumber.cameras': '카메라 수',
+    'sheetFormNumber.cameraWidth': '카메라 폭',
+    'sheetFormNumber.head': '머리칸',
+    'sheetFormNumber.row': '행 높이',
+    'sheetFormNumber.second': '1초',
     'xdtsViewerRateRefused': 'XDTS 뷰어는 1초를 24코마로 셉니다 — 24fps 프로젝트에서만',
     'sheetSixSecondsFull': '6초 시트는 한 블록에 {most}열까지 — 이 컷은 {n}열',
     'sheetThreeSeconds': 'Anicel 3초',
@@ -8833,6 +8913,28 @@ enum AppStrings {
     'sheetFormImport': 'Charger un papier…',
     'sheetFormExport': 'Exporter…',
     'sheetFormBroughtTemplate': 'Papier « {name} » ajouté.',
+    'sheetFormFitTitle': 'Ajuster le papier',
+    'sheetFormRefit': 'Réajuster…',
+    'sheetFormPaperSize': 'Papier',
+    'sheetFormBodies': 'Blocs',
+    'sheetFormBodyGroup': 'Bloc principal',
+    'sheetFormColumnsGroup': 'Colonnes',
+    'sheetFormRowsGroup': 'Lignes',
+    'sheetFormNumber.left': 'Gauche',
+    'sheetFormNumber.top': 'Haut',
+    'sheetFormNumber.height': 'Hauteur',
+    'sheetFormNumber.gap': 'Entre blocs',
+    'sheetFormNumber.actions': 'Colonnes ACTION',
+    'sheetFormNumber.actionWidth': 'Largeur ACTION',
+    'sheetFormNumber.frameNumberWidth': 'Largeur numéros',
+    'sheetFormNumber.dialogueWidth': 'Largeur dialogue',
+    'sheetFormNumber.cells': 'Colonnes CELL',
+    'sheetFormNumber.cellWidth': 'Largeur CELL',
+    'sheetFormNumber.cameras': 'Colonnes caméra',
+    'sheetFormNumber.cameraWidth': 'Largeur caméra',
+    'sheetFormNumber.head': 'En-tête',
+    'sheetFormNumber.row': 'Hauteur de ligne',
+    'sheetFormNumber.second': '1 seconde',
     'xdtsViewerRateRefused':
         'Le XDTS Viewer compte 24 images par seconde — projets à 24 i/s '
         'seulement',
@@ -10956,6 +11058,28 @@ enum AppStrings {
     'sheetFormImport': '载入用纸…',
     'sheetFormExport': '导出…',
     'sheetFormBroughtTemplate': '已添加用纸“{name}”。',
+    'sheetFormFitTitle': '对齐用纸',
+    'sheetFormRefit': '重新对齐…',
+    'sheetFormPaperSize': '用纸',
+    'sheetFormBodies': '区块数',
+    'sheetFormBodyGroup': '正文区块',
+    'sheetFormColumnsGroup': '列',
+    'sheetFormRowsGroup': '行',
+    'sheetFormNumber.left': '左',
+    'sheetFormNumber.top': '上',
+    'sheetFormNumber.height': '高度',
+    'sheetFormNumber.gap': '区块间距',
+    'sheetFormNumber.actions': 'ACTION 数',
+    'sheetFormNumber.actionWidth': 'ACTION 宽',
+    'sheetFormNumber.frameNumberWidth': '编号宽',
+    'sheetFormNumber.dialogueWidth': '台词宽',
+    'sheetFormNumber.cells': 'CELL 数',
+    'sheetFormNumber.cellWidth': 'CELL 宽',
+    'sheetFormNumber.cameras': 'CAMERA 数',
+    'sheetFormNumber.cameraWidth': 'CAMERA 宽',
+    'sheetFormNumber.head': '表头',
+    'sheetFormNumber.row': '行高',
+    'sheetFormNumber.second': '1秒',
     'xdtsViewerRateRefused': 'XDTS Viewer 按每秒24格计数 — 仅限24fps项目',
     'sheetSixSecondsFull': '6秒表每栏最多{most}列 — 本镜头有{n}列',
     'sheetThreeSeconds': 'Anicel 3秒',
