@@ -156,8 +156,8 @@ const ledger = <String, Why>{
       Why.aSecondLevel,
   // The strip's popover buttons, made by one widget.
   'menu/editor_top_strip.dart | keyValue': Why.aSecondLevel,
-  "timeline/timeline_action_toolbar.dart | 'timeline-effects-button'":
-      Why.aSecondLevel,
+  // The Fx pill: the timeline bar's and the effects panel's, one widget.
+  'timeline/fx_command_pill.dart | keyValue': Why.aSecondLevel,
   // The layer and frame pills, read alone since their buttons are the rows
   // a press menu lists too (I-188 — `TimelinePillButtons`, each an action,
   // read there): what stays in the pill's call is its name cell, the door

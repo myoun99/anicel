@@ -606,6 +606,7 @@ void main() {
     'panelOnionSkin': (s) => s.panelOnionSkin,
     'panelToolSize': (s) => s.panelToolSize,
     'panelStopwatch': (s) => s.panelStopwatch,
+    'panelEffects': (s) => s.panelEffects,
     'stopwatchStart': (s) => s.stopwatchStart,
     'stopwatchStop': (s) => s.stopwatchStop,
     'stopwatchLap': (s) => s.stopwatchLap,

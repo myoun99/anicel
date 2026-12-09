@@ -5,15 +5,12 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 
 import '../../helpers/named_finders.dart';
-import '../../helpers/screens_left_of_the_engine.dart';
 import '../../helpers/rail_group_button.dart';
 
 /// 🗣️I-199 (유저 2026-12-09): an AE-like effects panel whose fx are the
 /// timeline's — the same members, the same operation. -Q1: 「같은 행을
 /// 세로로 넓게 — 패널은 「다른 자리」일 뿐」.
 void main() {
-  // The blur it adds is laid by the engine for the frame it shows.
-  itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
   Finder key(String keyValue) => find.byKey(ValueKey<String>(keyValue));
 
   Future<void> pressFound(WidgetTester tester, Finder found) async {

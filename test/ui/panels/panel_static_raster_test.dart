@@ -105,6 +105,13 @@ const _knownToPaintThrough = <String, String>{
   'panel:stopwatch':
       'the live counter is a boundary by design and the laps a viewport; '
       'stopped, nothing in it repaints',
+  // 🆕2026-12-09 — I-199. Not a yield: its rows are the timeline rail's own
+  // lane rows, each showing its value at the frame stood on — the live
+  // surface panel:timeline exempts — in a list, a viewport. Its Fx pill
+  // bakes whole (`CommandPill.bakedWhole`).
+  'panel:effects':
+      "the timeline rail's own lane rows: each shows its value at the frame "
+      'stood on, so they repaint with the playhead, in a list — a viewport',
   'panel:media-viewer-sub':
       'the same widget as panel:media-viewer, in the rail instead of the '
       'floor: an InteractiveViewer, nothing static to bake',
