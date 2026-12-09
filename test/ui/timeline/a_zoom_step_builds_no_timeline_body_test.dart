@@ -339,6 +339,11 @@ void main() {
           find.byKey(const ValueKey<String>('xsheet-vertical-scrollbar')),
         )
         .contentHeight;
+    // The columns' body: the row they stand in, built as they are.
+    Widget columnsBody() => tester.widget(
+      find.ancestor(of: columns.first, matching: find.byType(Row)).first,
+    );
+    final columnsBodyBefore = columnsBody();
     final cellsColumnsBefore = widgetsOf(cellsColumns);
     final cellBefore = timelineZoomShown(tester);
     expect(cellsColumnsBefore, isNotEmpty, reason: '⛔전제: cells columns');
@@ -347,6 +352,7 @@ void main() {
     await zoomTimelineTo(tester, cellBefore * 2);
 
     expect(timelineZoomShown(tester), cellBefore * 2, reason: '⛔전제: zoomed');
+    expect(columnsBody(), same(columnsBodyBefore), reason: 'no columns body');
     expectTheSame(widgetsOf(cellsColumns), cellsColumnsBefore, 'no column');
     expect(
       {
