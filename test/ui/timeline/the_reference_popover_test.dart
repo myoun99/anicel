@@ -30,6 +30,7 @@ import 'package:anicel/src/ui/import/import_file_settings.dart';
 import 'package:anicel/src/ui/media/media_asset_pool_state.dart';
 import 'package:anicel/src/ui/timeline/layer_reference_popover.dart';
 import 'package:anicel/src/ui/timeline/rasterize_reference_rows.dart';
+import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 
 import '../../helpers/fake_video_backend.dart';
 import '../../helpers/placed_sound_conform.dart';
@@ -111,6 +112,10 @@ void main() {
 
   final rasterize = find.byKey(
     const ValueKey<String>('layer-reference-rasterize'),
+  );
+
+  final readAgain = find.byKey(
+    const ValueKey<String>('layer-reference-read-again'),
   );
 
   String buttonLabel(WidgetTester tester) => tester
@@ -322,6 +327,78 @@ void main() {
     );
   });
 
+  testWidgets('🗣️I-205 the refresh beside the rasterize reads the rows\' '
+      'files again — the pool\'s own press: behind the wait window, every '
+      'row drawn from its file as it is now, ONE undo step', (tester) async {
+    final (s, rows) = await sessionWith(tester, [
+      'bg_street.png',
+      'bg_night.png',
+    ]);
+    final street = rows['bg_street.png']!;
+    final night = rows['bg_night.png']!;
+    s.rowSelection.value = [LayerRowAddress(street), LayerRowAddress(night)];
+    await tester.runAsync(() async {
+      for (final name in ['bg_street.png', 'bg_night.png']) {
+        await writeSolidPng(tempDir, name, width: 16, height: 16);
+      }
+    });
+    await openOn(tester, s, street);
+    final steps = s.historyManager.undoCount;
+
+    await tester.tap(readAgain);
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('layer-reference-dismiss-field')),
+      findsNothing,
+      reason: 'the press closes the popover',
+    );
+    expect(
+      find.byKey(const ValueKey<String>('media-read-again-progress')),
+      findsOneWidget,
+    );
+    int widthOf(LayerId row) =>
+        current(s, row).mediaReference!.pictureSize.width;
+    await settleAsync(
+      tester,
+      () =>
+          find
+              .byKey(const ValueKey<String>('media-read-again-progress'))
+              .evaluate()
+              .isEmpty &&
+          widthOf(street) == 16 &&
+          widthOf(night) == 16,
+    );
+
+    expect((widthOf(street), widthOf(night)), (16, 16));
+    expect(s.historyManager.undoCount, steps + 1);
+    s.historyManager.undo();
+    expect((widthOf(street), widthOf(night)), (8, 8));
+    await tester.pump(const Duration(minutes: 1));
+  });
+
+  testWidgets('the refresh is dark where no row\'s file is there to be read', (
+    tester,
+  ) async {
+    final (s, rows) = await sessionWith(tester, ['bg_street.png']);
+    await tester.runAsync(
+      () => File(s.mediaPool.mediaAssets.single.path).delete(),
+    );
+    await openOn(tester, s, rows['bg_street.png']!);
+
+    expect(
+      tester
+          .widget<AppIconButton>(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is AppIconButton &&
+                  widget.keyValue == 'layer-reference-read-again',
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+  });
+
   testWidgets('a MOVIE row counts what the bake would LEAVE — a cel per '
       'position of its block, not the one held cel it shows them with', (
     tester,
@@ -373,6 +450,32 @@ void main() {
           current(s, movie).mediaReference == null,
     );
     expect(current(s, movie).frames, hasLength(6));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('🚨a press whose rows go behind the wait window closes the '
+      'popover first — none is left standing under the window, nor after '
+      'it (I-205: the navigator forgot a pop the window came up inside)', (
+    tester,
+  ) async {
+    final (s, movie) = await movieSession(tester, frameCount: 6, inFrame: 0);
+    await openOn(tester, s, movie);
+
+    await tester.tap(rasterize);
+    await tester.pump();
+    expect(waitWindow, findsOneWidget, reason: 'the premise: it bakes');
+    final dismissField = find.byKey(
+      const ValueKey<String>('layer-reference-dismiss-field'),
+    );
+    expect(dismissField, findsNothing);
+
+    await settle(
+      tester,
+      () =>
+          waitWindow.evaluate().isEmpty &&
+          current(s, movie).mediaReference == null,
+    );
+    expect(dismissField, findsNothing);
     await tester.pumpAndSettle();
   });
 

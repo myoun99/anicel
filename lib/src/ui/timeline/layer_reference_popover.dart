@@ -5,11 +5,14 @@ import 'package:flutter/material.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../editor_session_manager.dart';
+import '../import/read_media_again.dart';
 import '../input/control_press_claim.dart';
 import '../media/media_asset_pool_state.dart';
+import '../session/project_import_doors.dart' show ProjectImportDoors;
 import '../text/app_strings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/anchored_popup.dart';
+import '../widgets/app_icon_button.dart';
 import '../widgets/ellipsis_text.dart';
 import 'movie_source_shortfall.dart';
 import 'rasterize_reference_rows.dart';
@@ -44,14 +47,25 @@ Future<void> showLayerReferencePopover(
   BuildContext anchorContext, {
   required EditorSessionManager session,
   required LayerId layerId,
-}) {
+}) async {
   // 🚨MEASURED ONCE, HERE, AND CARRIED IN. The window's height is settled
   // before it opens, so the line it makes room for has to be the same line
   // the body draws — 「자리는 항상 예약하고 내용만 바꾼다」. Were the body to
   // ask again as it built, a fact landing mid-life would add a line to a
   // window already sized without it.
   final shortfall = layerReferenceShortfall(session, layerId);
-  return showAnchoredPopup<void>(
+  // 🚨A PRESS RUNS ONCE THE WINDOW IS GONE, from the navigator's own
+  // context. Closing is `maybePop`, which waits a microtask before it pops
+  // — and a press that put its wait window up in that microtask made the
+  // navigator forget the pop (`NavigatorState.maybePop`: 「something
+  // happened to our history in the meantime」): the popover stood under the
+  // wait window and stayed, empty, after it (I-205, measured on the read
+  // again's press). The popover's own context goes with it, and the
+  // anchor's with the row a rasterize takes, so neither could say what a
+  // press left after its window.
+  final host = Navigator.of(anchorContext).context;
+  _Press? pressed;
+  await showAnchoredPopup<void>(
     anchorContext,
     label: 'layer-reference',
     width: layerReferencePopoverWidth,
@@ -62,10 +76,20 @@ Future<void> showLayerReferencePopover(
       session: session,
       layerId: layerId,
       shortfall: shortfall,
-      close: close,
+      press: (work) {
+        pressed = work;
+        close();
+      },
     ),
   );
+  if (pressed case final work? when host.mounted) {
+    await work(host);
+  }
 }
+
+/// What a button of the popover does once it has closed
+/// ([showLayerReferencePopover]), from a context that outlives it.
+typedef _Press = Future<void> Function(BuildContext host);
 
 /// The WORST shortfall among the rows a press on [pressedId] acts on, in
 /// project frames, or 0 when every one of them fits its file.
@@ -105,7 +129,7 @@ class _LayerReferencePopover extends StatelessWidget {
     required this.session,
     required this.layerId,
     required this.shortfall,
-    required this.close,
+    required this.press,
   });
 
   final EditorSessionManager session;
@@ -116,7 +140,8 @@ class _LayerReferencePopover extends StatelessWidget {
   /// was reserved from this very number.
   final int shortfall;
 
-  final VoidCallback close;
+  /// Closes the window, and [work] runs once it is gone.
+  final void Function(_Press work) press;
 
   @override
   Widget build(BuildContext context) {
@@ -165,21 +190,54 @@ class _LayerReferencePopover extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 6),
-          _RasterizeButton(
-            // The header's word for the same verb, and what the bake would
-            // LEAVE ([rasterizeCelCount]).
-            label:
-                '${strings.tlRasterizeFxTemplate.replaceAll('{name}', strings.tlReferenceGroup)}'
-                ' · ${strings.exCelCount(rasterizeCelCount(session, targets))}',
-            onPressed: () {
-              close();
-              // A movie is decoded frame by frame behind the wait window;
-              // rows whose pixels are already cels land at once.
-              unawaited(rasterizeReferenceRows(context, session, targets));
-            },
+          Row(
+            children: [
+              Expanded(
+                child: _RasterizeButton(
+                  // The header's word for the same verb, and what the bake
+                  // would LEAVE ([rasterizeCelCount]).
+                  label:
+                      '${strings.tlRasterizeFxTemplate.replaceAll('{name}', strings.tlReferenceGroup)}'
+                      ' · ${strings.exCelCount(rasterizeCelCount(session, targets))}',
+                  // A movie is decoded frame by frame behind the wait window;
+                  // rows whose pixels are already cels land at once.
+                  onPressed: () => press(
+                    (host) => rasterizeReferenceRows(host, session, targets),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              _readAgainButton(targets),
+            ],
           ),
         ],
       ),
+    );
+  }
+
+  /// The rows' files read again as they are now ([readMediaAgain]) — the
+  /// pool's file menu's own press. Dark where none of them is there to be
+  /// read.
+  ///
+  /// 🗣️I-205 (유저 2026-12-09 「거기에 추가로 갱신버튼」) and its Q1
+  /// (「품기에선 「원본에서 다시 품기」」): beside the rasterize, the window
+  /// as high as it was.
+  Widget _readAgainButton(List<Layer> targets) {
+    final paths = {
+      for (final layer in targets) layer.mediaReference!.assetPath,
+    };
+    return AppIconButton(
+      keyValue: 'layer-reference-read-again',
+      tooltip: AppText.strings.mediaReadAgain,
+      icon: const Icon(Icons.refresh),
+      outlined: true,
+      // MEASURED: a 20 box stands 28 high in the row — the rasterize's own
+      // height ([_RasterizeButton]) — so the window measured round the row
+      // stays as tall as it was (24 stood 32, and the window grew by 4).
+      size: const AppIconButtonBox(width: 20, height: 20, iconSize: 16),
+      onPressed: paths.any(ProjectImportDoors.readsAgain)
+          ? () => press((host) => readMediaAgain(host, session, paths))
+          : null,
     );
   }
 
