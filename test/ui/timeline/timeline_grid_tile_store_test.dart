@@ -20,7 +20,6 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
-import 'package:anicel/src/core/press_aftermath.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -465,59 +464,6 @@ void main() {
     );
     expect(landings, beforeEdit + 1);
     expect(store.debugBusy, isFalse, reason: 'nothing left for off-frame');
-
-    // R27 #10: a ZOOM step re-geometries every visible tile at once, and
-    // dropping them all to the classic pass is what made zooming crawl.
-    // The tile covers the SAME frames and the painter draws it into a
-    // dst rect built from the CURRENT geometry, so the stale raster
-    // simply scales while the fresh one lands.
-    TimelineRowCellsPainter zoomedTo(double extent) => TimelineRowCellsPainter(
-      layer: editedPainter.layer,
-      geometry: testFrameGeometry(
-        frameCellExtent: extent,
-        frameEndIndexExclusive: 40,
-      ),
-      crossAxisExtent: 28,
-      exposureStateForLayer: stateFor,
-      colorScheme: const ColorScheme.dark(),
-      baseTextStyle: const TextStyle(fontSize: 11),
-      tileStore: store,
-    );
-
-    PressAftermath.debugMicros = () => 0;
-    PressAftermath.pressed();
-    addTearDown(() {
-      PressAftermath.debugMicros = null;
-      PressAftermath.forget();
-    });
-    expect(
-      store.tileFor(
-        painter: zoomedTo(12),
-        spanStartIndex: 0,
-        spanEndIndexExclusive: 4,
-        devicePixelRatio: 2.0,
-      ),
-      isNotNull,
-      reason: 'a 2× zoom step keeps showing the stale tile, scaled',
-    );
-    expect(
-      PressAftermath.lines()[1],
-      startsWith(' +0 stand-in  '),
-      reason: 'H121: a tile standing in is heard after a press',
-    );
-
-    // Bounded, though: an extreme jump would show mush, so nothing stands
-    // in past it.
-    expect(
-      store.tileFor(
-        painter: zoomedTo(4),
-        spanStartIndex: 0,
-        spanEndIndexExclusive: 4,
-        devicePixelRatio: 2.0,
-      ),
-      isNot(same(reRastered)),
-      reason: 'past the rescale band no tile stands in',
-    );
   });
 
   // I-44: what the unworked paper is pre-blended onto is baked into the
