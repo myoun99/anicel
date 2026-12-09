@@ -926,8 +926,35 @@ crates_not_here() {
     && (cd "$1" && cargo metadata --locked --offline --no-deps --format-version 1) >"$facts/members.json" \
     && bash "$ROOT/tool/run.sh" crates_for_host "$1/Cargo.lock" "$facts/members.json" \
       "$facts/cfg" "$(host_triple)" "$home/registry/index" \
-    | grep -vxF -f <(ls "$home"/registry/cache/*/ 2>/dev/null | sed -n 's/\.crate$//p')
+    | grep -vxF -f <(ls "$home"/registry/cache/*/ 2>/dev/null | sed -n 's/\.crate$//p') \
+    | git_sources_not_here "$home"
   rm -rf "$facts"
+}
+
+# Of the lines on stdin, a git source (`git+<url>#<commit>`, as the lock
+# names one) only where no database of it under the cargo home at $1 holds
+# its commit — an offline build checks it out from there, and refuses with
+# 「can't checkout … offline mode」 without; every other line as it is.
+# 🗣️the-fx-sdk-zip-has-no-public-path (2026-12-09): the fx SDK came from
+# git, and the refusal named registry crates alone — 「Not here:」 and none.
+# ⛔`--git-dir`, never `-C`: a folder that is no repository would send git
+# up to whichever repository holds it.
+git_sources_not_here() {
+  local line url name rev db
+  while IFS= read -r line; do
+    case "$line" in
+      git+*'#'*) ;;
+      *) printf '%s\n' "$line"; continue ;;
+    esac
+    url="${line#git+}"; url="${url%%#*}"; url="${url%%\?*}"
+    rev="${line##*#}"
+    name="${url##*/}"; name="${name%.git}"
+    for db in "$1"/git/db/"$name"-*/; do
+      [ -d "$db" ] && git --git-dir="$db" cat-file -e "$rev^{commit}" 2>/dev/null \
+        && continue 2
+    done
+    printf '%s\n' "$line"
+  done
 }
 
 # The platform this machine builds for when cargo is given none.
@@ -1109,7 +1136,7 @@ cmd_crate() {
         && not_downloaded \
           "this machine has not downloaded every crate its build takes — this is refusal 8" \
           "$(crates_not_here "$p/packages/gpu_engine/rust" | tr '\n' ' ')" \
-          "$(cargo_home)/registry/cache" \
+          "$(cargo_home)/registry/cache · $(cargo_home)/git/db" \
           "(cd $p/packages/gpu_engine/rust && cargo fetch --locked --target $(host_triple))" "$log"
       tail -n +$((from + 1)) "$log" | grep -aE '^test .*FAILED|panicked|^error' | head -15 >&2
       # 🗣️A RED KEEPS ITS EVIDENCE (관제 2026-11-14, same card): the next
