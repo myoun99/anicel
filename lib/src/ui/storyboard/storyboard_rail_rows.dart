@@ -698,16 +698,20 @@ class _StoryboardRailRows {
   ///
   /// 🚨ONE LIST for the three places that lay these rows out — the row
   /// table, the rail's labels and the strips — as [_shownSeSlots] is.
-  List<int> _shownConteSeats(Track track) {
-    // 🚨I-22: by identity. A cut's hash walks every layer it holds, and this
-    // asks it once a seat, several times a build: 213ms of the 2,475ms
-    // sixteen presses on the film's ruler took (S5 cut 352, debug).
-    final folders = Map<Cut, LayerFolderIndex>.identity();
-    return [
-      for (final seat in conteSeatsOf(track.cuts))
-        if (_conteSeatShown(track, seat, folders)) seat,
-    ];
-  }
+  /// Read once a build ([forgetLaneSeating]).
+  List<int> _shownConteSeats(Track track) =>
+      _seatsShown.putIfAbsent(track, () {
+        // 🚨I-22: by identity. A cut's hash walks every layer it holds, and
+        // this asks it once a seat, several times a build: 213ms of the
+        // 2,475ms sixteen presses on the film's ruler took (S5 cut 352,
+        // debug).
+        final folders = Map<Cut, LayerFolderIndex>.identity();
+        return List.unmodifiable([
+          for (final seat in conteSeatsOf(track.cuts))
+            if (_conteSeatShown(track, seat, folders)) seat,
+        ]);
+      });
+  final Map<Track, List<int>> _seatsShown = Map.identity();
 
   /// Whether the rail shows [track]'s conte row at [seat]: THE TIMELINE'S
   /// ANSWER for its head in the head's cut ([layerRowHiddenBy]) — its
@@ -725,6 +729,7 @@ class _StoryboardRailRows {
     int seat,
     Map<Cut, LayerFolderIndex> folders,
   ) {
+
     final address = LayerRowAddress(trackConteRowId(track.id, seat: seat));
     final head = conteHeadAt(track.cuts, seat);
     if (head == null) {
@@ -2742,23 +2747,29 @@ class _StoryboardRailRows {
   /// each lane laid as the header graphs stand (I-89 ①): at its extent,
   /// seated in its group's open graph, and the ROOM an open graph stands
   /// past its lanes in a slot of its own after the last of them — the
-  /// timeline's rows' own seating ([_laneSeating]).
-  List<_StoryboardRailSlot> _trackGroupRowGeometry(Track track) {
-    final seating = _laneSeating;
-    return [
-      for (final slot in _trackGroupSlots(track))
-        if (seating.at[slot.display?.address] case final index?) ...[
-          _seated(
-            slot,
-            seating.edges.extentOf(index),
-            seating.rows[index].graph,
-          ),
-          if (seating.edges.roomOf(index) > 0)
-            _roomOf(seating.rows[index].graph, seating.edges.roomOf(index)),
-        ] else
-          slot,
-    ];
-  }
+  /// timeline's rows' own seating ([_laneSeating]). Read once a build
+  /// ([forgetLaneSeating]).
+  List<_StoryboardRailSlot> _trackGroupRowGeometry(Track track) =>
+      _rowGeometry.putIfAbsent(track, () {
+        final seating = _laneSeating;
+        return List.unmodifiable([
+          for (final slot in _trackGroupSlots(track))
+            if (seating.at[slot.display?.address] case final index?) ...[
+              _seated(
+                slot,
+                seating.edges.extentOf(index),
+                seating.rows[index].graph,
+              ),
+              if (seating.edges.roomOf(index) > 0)
+                _roomOf(
+                  seating.rows[index].graph,
+                  seating.edges.roomOf(index),
+                ),
+            ] else
+              slot,
+        ]);
+      });
+  final Map<Track, List<_StoryboardRailSlot>> _rowGeometry = Map.identity();
 
   /// [slot] laid [height] tall, in the open [graph] that draws it.
   static _StoryboardRailSlot _seated(
@@ -2807,11 +2818,21 @@ class _StoryboardRailRows {
   _LaneSeating? _seating;
 
   /// What [_laneSeating] and [_laneGraphs] were read for goes with the
-  /// build they were read in.
+  /// build they were read in — and every table read once a build off
+  /// them.
+  ///
+  /// 🔬Card a-cut-change-rebuilds-the-conte-seats-looking-up-every-layer
+  /// (12-09): a track's rows and the conte seats it shows were read anew
+  /// at every ask — each seat's label asked the seats, and each asked the
+  /// rows — so one cut a scrub crossed laid one track's rows 27 times and
+  /// judged its four conte seats 140 (the test VM); on the user's OP that
+  /// was 14% and 7% of a crossing's build (메인PC, 12-09 02시).
   void forgetLaneSeating() {
     _seating = null;
     _graphs = null;
     _windowTable = null;
+    _seatsShown.clear();
+    _rowGeometry.clear();
   }
 
   /// THE HEADER GRAPHS AS THIS RAIL KEYS ITS ROWS (I-89 ①): the session's
@@ -3247,6 +3268,7 @@ class _StoryboardRailRows {
   /// [track]'s rows, top first, each at its kind's height — every lane as
   /// a row of its own, unseated.
   List<_StoryboardRailSlot> _trackGroupSlots(Track track) {
+
     final heights = _state._rowHeights;
     final slots = <_StoryboardRailSlot>[];
     // Index 0 is the TOP of the group ([_trackRowBand] accumulates y from
