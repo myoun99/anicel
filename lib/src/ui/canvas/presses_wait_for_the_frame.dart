@@ -1,9 +1,7 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart' show BoxHitTestResult, RenderProxyBox;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/widgets.dart';
 
-import '../../services/wait_window.dart' show StepUnderWay;
 import '../session/stands_with_its_picture.dart';
 
 /// 🗣️11-15 ① (나) (유저, TVPaint 에서 확인: 「옮기자마자는 해당상황
@@ -22,20 +20,8 @@ import '../session/stands_with_its_picture.dart';
 /// driver's pressure at a point, `PenPath`) — after the frame that shows
 /// the move is laid out. The points after come the usual way.
 ///
-/// 🗣️a-single-cel-confirm-still-waits-for-the-gpu-in-its-step-Q1 (유저
-/// 2026-12-09): A STEP UNDER WAY HOLDS A PRESS TOO — a cel's confirm
-/// working out its landing with no window ([StepUnderWay]). The press
-/// takes the step first, where it stands, and goes to the canvas the
-/// step's frame shows: a press on the box's handle as 확정 lands is the
-/// canvas's once the box is gone, as it was while the step stood the UI
-/// thread still.
-///
-/// 🚨READ AS THE PRESS COMES ([_TakesNoPressWhile]), not as the canvas was
-/// last built: the step starts on the press that took it (Enter, ✓) and is
-/// under way before the canvas builds again.
-///
-/// [moves] is null where the canvas does not stand — a run plays: no move
-/// waits.
+/// [moves] is null where the canvas does not stand — a run plays: nothing
+/// waits, nothing is held.
 class PressesWaitForTheFrame extends StatefulWidget {
   const PressesWaitForTheFrame({
     super.key,
@@ -54,13 +40,8 @@ class _PressesWaitForTheFrameState extends State<PressesWaitForTheFrame> {
   /// Each press held, its points as they came — by pointer.
   final Map<int, List<PointerEvent>> _held = {};
 
-  /// Whether the canvas took no press as it was last heard: a move waits,
-  /// or a step is under way ([_waitsNow]).
+  /// Whether the canvas takes no press: a move waits.
   bool _waits = false;
-
-  /// Whether the canvas takes no press now.
-  bool get _waitsNow =>
-      widget.moves?.waitsFor.value != null || StepUnderWay.instance.isUnderWay;
 
   /// The moves the presses are held for — told when they are handed on,
   /// whichever the canvas stands by then.
@@ -69,7 +50,6 @@ class _PressesWaitForTheFrameState extends State<PressesWaitForTheFrame> {
   @override
   void initState() {
     super.initState();
-    StepUnderWay.instance.under.addListener(_waitsMoved);
     _hear(widget.moves);
   }
 
@@ -84,7 +64,6 @@ class _PressesWaitForTheFrameState extends State<PressesWaitForTheFrame> {
 
   @override
   void dispose() {
-    StepUnderWay.instance.under.removeListener(_waitsMoved);
     _hearNoMore(widget.moves);
     super.dispose();
   }
@@ -92,7 +71,7 @@ class _PressesWaitForTheFrameState extends State<PressesWaitForTheFrame> {
   void _hear(StandsWithItsPicture? moves) {
     moves?.shownBy(this);
     moves?.waitsFor.addListener(_waitsMoved);
-    _waits = _waitsNow;
+    _waits = moves?.waitsFor.value != null;
   }
 
   void _hearNoMore(StandsWithItsPicture? moves) {
@@ -105,12 +84,11 @@ class _PressesWaitForTheFrameState extends State<PressesWaitForTheFrame> {
   }
 
   void _waitsMoved() {
-    final waits = _waitsNow;
+    final waits = widget.moves?.waitsFor.value != null;
     if (waits == _waits) {
       return;
     }
-    // Nothing built reads it: the claim asks [_waitsNow] as a press comes.
-    _waits = waits;
+    setState(() => _waits = waits);
     if (!waits) {
       _handOnAfterTheFrame();
     }
@@ -167,56 +145,19 @@ class _PressesWaitForTheFrameState extends State<PressesWaitForTheFrame> {
       held.add(event);
       return;
     }
-    if (event is PointerDownEvent && _waitsNow) {
+    if (event is PointerDownEvent && _waits) {
       _held[event.pointer] = [event];
-      if (widget.moves?.waitsFor.value != null) {
-        _heldFor = widget.moves?..holdsAPress(held: true);
-      }
-      // Taken here, where it stands: the press waits for its frame.
-      StepUnderWay.instance.settle();
+      _heldFor = widget.moves?..holdsAPress(held: true);
     }
   }
 
   @override
   Widget build(BuildContext context) => Listener(
+    behavior: _waits ? HitTestBehavior.opaque : HitTestBehavior.deferToChild,
     onPointerDown: _pointer,
     onPointerMove: _pointer,
     onPointerUp: _pointer,
     onPointerCancel: _pointer,
-    child: _TakesNoPressWhile(waits: () => _waitsNow, child: widget.child),
+    child: IgnorePointer(ignoring: _waits, child: widget.child),
   );
-}
-
-/// [IgnorePointer] that claims what it ignores, asked as each press comes
-/// ([PressesWaitForTheFrame]): while [waits] says so, the subtree takes no
-/// pointer event and the [Listener] above hears it as its own.
-class _TakesNoPressWhile extends SingleChildRenderObjectWidget {
-  const _TakesNoPressWhile({required this.waits, super.child});
-
-  final bool Function() waits;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderTakesNoPressWhile(waits);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    covariant _RenderTakesNoPressWhile renderObject,
-  ) => renderObject.waits = waits;
-}
-
-class _RenderTakesNoPressWhile extends RenderProxyBox {
-  _RenderTakesNoPressWhile(this.waits);
-
-  bool Function() waits;
-
-  @override
-  bool hitTest(BoxHitTestResult result, {required Offset position}) {
-    if (!waits()) {
-      return super.hitTest(result, position: position);
-    }
-    // RenderAbsorbPointer's shape: the position claimed, no child visited.
-    return size.contains(position);
-  }
 }
