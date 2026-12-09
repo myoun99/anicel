@@ -6,14 +6,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/import/import_destination.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_effect.dart' show EffectKind;
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
-import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
-    show transformGroupHeaderLane;
+import 'package:anicel/src/ui/timeline/effect_lane_policy.dart'
+    show effectGroupLaneId;
 
 import '../../helpers/panel_finders.dart' show visibleCanvasPoint;
 import '../../helpers/wait_window.dart' show windowBehind;
@@ -136,14 +137,32 @@ void main() {
     tester,
   ) async {
     final (session, row) = await openOnAReference(tester);
-    session.standOnRow(LaneRowAddress(row, transformGroupHeaderLane.laneId));
+    // An fx with no box of its own on the canvas, so the press is the
+    // tool's to refuse — the transform's lane wears the row's box, which
+    // takes a drag as its own.
+    session.effectsAndFx.addEffectToActiveLayer(EffectKind.blur);
+    await tester.pumpAndSettle();
+    final blur = rowOf(session, row).effects
+        .firstWhere((effect) => effect.kind == EffectKind.blur)
+        .id;
+    session.standOnRow(LaneRowAddress(row, effectGroupLaneId(blur)));
     await tester.pumpAndSettle();
 
-    // ⚠️What the lane's own box does with the drag is the box's (a press a
-    // control takes) — not asked here: only that nothing is rasterized.
-    final stood = await windowBehind(tester, () => stroke(tester));
+    var said = false;
+    final stood = await windowBehind(tester, () async {
+      final press = await tester.startGesture(
+        visibleCanvasPoint(tester),
+        kind: PointerDeviceKind.stylus,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      said = tester.any(find.text(AppText.strings.noticeLayerNotDrawable));
+      await press.up();
+      await tester.pump();
+    });
     await tester.pumpAndSettle();
 
+    expect(said, isTrue, reason: 'LIVENESS — the tool heard the press');
     expect(stood, isNull);
     expect(rowOf(session, row).mediaReference, isNotNull);
   });
