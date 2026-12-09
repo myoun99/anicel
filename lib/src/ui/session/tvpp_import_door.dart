@@ -13,6 +13,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/each_as_it_lands.dart';
 import '../../core/on_a_worker.dart';
 import '../../core/path_names.dart' show folderOfPath;
 import '../../core/progress_share.dart';
@@ -133,19 +134,15 @@ class TvppImportDoor {
       stopped: stopped,
       printed: printed,
     );
-    await Future.wait([
-      for (var i = 0; i < work.length; i += 1)
-        decoding.turns.run(() async {
-          final (_, cut, _, slot) = work[i];
-          final lay = celLayOf(
-            picture: cut.canvasSize,
-            canvas: cut.canvasSize,
-            placement: const LayerPlacement.identity(),
-          );
-          if (lay != null) {
-            await decoding.alone(i, slot, lay);
-          }
-        }),
+    await decoding.alone([
+      for (final (index, (_, cut, _, slot)) in work.indexed)
+        if (celLayOf(
+              picture: cut.canvasSize,
+              canvas: cut.canvasSize,
+              placement: const LayerPlacement.identity(),
+            )
+            case final lay?)
+          (index: index, slot: slot, lay: lay),
     ]);
     await Future.wait([
       for (final run in decoding.runsInOrder()) decoding.inOrder(run),
@@ -581,23 +578,31 @@ class _Decoding {
   /// The cels whose pictures show the picture before's tiles, by slot.
   final _afterTheOneBefore = <TvppSlot, ({int index, CelLay lay})>{};
 
-  /// Cel [index] — [slot]'s picture — read on its own and landed, or kept
-  /// to read after the picture before ([inOrder]).
-  Future<void> alone(int index, TvppSlot slot, CelLay lay) async {
-    if (_halted) {
-      return;
-    }
-    final decoded = await TvppImportDoor._decodeOnWorker(
-      await windowOf(slot),
-      slot: slot,
-      lay: lay,
-      printed: printed(index),
+  /// Each of [cels] — cel `index`, `slot`'s picture — read on its own and
+  /// landed as its worker answers ([eachAsItLands]), or kept to read after
+  /// the picture before ([inOrder]).
+  Future<void> alone(
+    List<({int index, TvppSlot slot, CelLay lay})> cels,
+  ) async {
+    _halted = await eachAsItLands(
+      cels,
+      turns: turns,
+      decoded: (cel) async => TvppImportDoor._decodeOnWorker(
+        await windowOf(cel.slot),
+        slot: cel.slot,
+        lay: cel.lay,
+        printed: printed(cel.index),
+      ),
+      landed: (cel, decoded) async {
+        if (decoded is TvppNeedsThePictureBefore) {
+          _afterTheOneBefore[cel.slot] = (index: cel.index, lay: cel.lay);
+          return;
+        }
+        await landed(cel.index, cel.lay, decoded);
+      },
+      stopped: stopped,
+      giveBack: _giveBack,
     );
-    if (decoded is TvppNeedsThePictureBefore) {
-      _afterTheOneBefore[slot] = (index: index, lay: lay);
-      return;
-    }
-    await _land(index, lay, decoded);
   }
 
   /// The kept cels as the runs their streams hold them in, first to last:
@@ -723,15 +728,20 @@ class _Decoding {
 
   Future<void> _land(int index, CelLay lay, Object decoded) async {
     if (_halted) {
-      if (decoded is AnicelLaidCel) {
-        freeLaidCel(decoded);
-      } else if (decoded is PrintedCel) {
-        freeLaidCel(decoded.cel);
-      }
+      _giveBack(decoded);
       return;
     }
     await landed(index, lay, decoded);
     _halted = stopped();
+  }
+
+  /// The blocks of a cel decoded and never laid, given back.
+  static void _giveBack(Object decoded) {
+    if (decoded is AnicelLaidCel) {
+      freeLaidCel(decoded);
+    } else if (decoded is PrintedCel) {
+      freeLaidCel(decoded.cel);
+    }
   }
 }
 
