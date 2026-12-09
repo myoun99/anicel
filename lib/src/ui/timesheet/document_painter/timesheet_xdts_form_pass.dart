@@ -12,7 +12,7 @@ typedef _XdtsBlock = ({
 /// THE XDTS VIEWER'S FORM — its rules, its blocks' names, its frame and
 /// second numbers, its half-second marks and its info header — drawn on the
 /// page as the viewer draws it ([_XdtsPage]: its pixels, its words).
-class _XdtsFormPass {
+class _XdtsFormPass implements _PageForm {
   _XdtsFormPass(this._page, this._sheet);
 
   final _XdtsPage _page;
@@ -62,6 +62,7 @@ class _XdtsFormPass {
       canvas.drawLine(from, to, pen);
 
   /// Page [pageIndex]'s form: the info header, then each body.
+  @override
   void paintPage(Canvas canvas, int pageIndex) =>
       _page.on(canvas, pageIndex, () {
         _paintInfoHeader(canvas);

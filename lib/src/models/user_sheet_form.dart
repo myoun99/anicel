@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show listEquals;
+
 import 'sheet_paper.dart' show SheetPaperFormat;
 import 'sheet_template.dart';
 import 'timesheet_info.dart' show TimesheetHeaderField;
@@ -150,6 +152,45 @@ final class UserSheetForm implements SheetTemplate {
 
   @override
   SheetDataField? get overlapLength => null;
+
+  /// Every value it holds but its header's boxes, a list.
+  Object get _values => (
+    id,
+    name,
+    picture,
+    paperFormat,
+    bodyAmount,
+    marginLeftMm,
+    bodyTopMm,
+    bodyHeightMm,
+    bodyHMarginMm,
+    headerHeightMm,
+    keyColAmount,
+    keyColWidthMm,
+    lastKeyColWidthMm,
+    dialogColWidthMm,
+    cellsColAmount,
+    cellsColWidthMm,
+    cameraColAmount,
+    cameraColWidthMm,
+    rowHeightMm,
+    secondHeightMm,
+    infoOriginLeftMm,
+    infoOriginTopMm,
+    infoTitleHeightMm,
+    infoBodyHeightMm,
+    memo,
+    logo,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is UserSheetForm &&
+      other._values == _values &&
+      listEquals(other.info, info);
+
+  @override
+  int get hashCode => Object.hash(_values, Object.hashAll(info));
 
   static const SheetDataField _nowhere = (
     leftMm: 0,

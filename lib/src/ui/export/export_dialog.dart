@@ -3642,7 +3642,7 @@ class ExportDialogState extends State<ExportDialog> {
   Future<void> _writeXdts(
     ExportDocumentSheet sheet, {
     required TextStyle? inkFace,
-    required XdtsViewerSheet Function(TimesheetSheetKind kind) viewerSheetFor,
+    required XdtsViewerSheet Function(TimesheetSheet kind) viewerSheetFor,
   }) async {
     final cut = sheet.of;
     final content = cutXdtsContent(
@@ -3677,7 +3677,7 @@ class ExportDialogState extends State<ExportDialog> {
     Cut cut, {
     required File beside,
     required TextStyle face,
-    required XdtsViewerSheet Function(TimesheetSheetKind kind) viewerSheetFor,
+    required XdtsViewerSheet Function(TimesheetSheet kind) viewerSheetFor,
   }) async {
     final (document, _) = _sheetDocFor(cut);
     final viewer = viewerSheetFor(document.sheetKind);

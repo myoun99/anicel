@@ -16,7 +16,7 @@ void main() {
 
   tearDown(() => session.dispose());
 
-  TimesheetSheetKind paperOf(EditorSessionManager session) =>
+  TimesheetSheet paperOf(EditorSessionManager session) =>
       session.activeCutOrNull!.metadata.sheetKind;
 
   test('the format and the cut\'s paper are one step: one undo puts both '

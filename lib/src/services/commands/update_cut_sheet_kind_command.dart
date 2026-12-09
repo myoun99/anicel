@@ -10,11 +10,11 @@ import 'linked_cut_field_command.dart';
 /// cut (유저 2026-09-26: 「겸용컷은 물론 한 컷 취급이니까 같이바뀌고」), the
 /// walk every shared cut field takes ([LinkedCutFieldCommand]).
 class UpdateCutSheetKindCommand
-    extends LinkedCutFieldCommand<TimesheetSheetKind> {
+    extends LinkedCutFieldCommand<TimesheetSheet> {
   UpdateCutSheetKindCommand({
     required super.repository,
     required super.cutIds,
-    required TimesheetSheetKind kind,
+    required TimesheetSheet kind,
   }) : super(
          value: kind,
          fieldName: 'timesheet paper',
@@ -27,7 +27,7 @@ class UpdateCutSheetKindCommand
   static void _writeKind(
     ProjectRepository repository,
     CutId cutId,
-    TimesheetSheetKind value,
+    TimesheetSheet value,
   ) => repository.updateCutMetadata(
     cutId: cutId,
     metadata: requireCut(

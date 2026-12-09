@@ -2958,7 +2958,7 @@ class EditorSessionManager extends ChangeNotifier
   void updateTimesheetFormat({
     required TimesheetInfo info,
     CutId? cutId,
-    TimesheetSheetKind? kind,
+    TimesheetSheet? kind,
     ({bool? to})? fixedText,
   }) {
     cutCommandCoordinator.setTimesheetFormat(

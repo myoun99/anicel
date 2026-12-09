@@ -286,7 +286,7 @@ String sheetBookTag(List<SheetBookName> books, {required bool shortened}) {
 
 /// The paper [cut] prints its timesheet on at [fps]: the kind it chose,
 /// while that can print the cel columns its [sources] lay ([sheetKindFor]).
-TimesheetSheetKind printedSheetKindOf(
+TimesheetSheet printedSheetKindOf(
   Cut cut,
   SheetSources sources, {
   required int fps,

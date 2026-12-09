@@ -1,0 +1,204 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderCustomPaint;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/app_language.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/canvas_viewport.dart';
+import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/cut_metadata.dart';
+import 'package:anicel/src/models/sheet_paint_layer.dart';
+import 'package:anicel/src/models/sheet_paper.dart';
+import 'package:anicel/src/models/timesheet_document.dart';
+import 'package:anicel/src/models/timesheet_sheet_kind.dart';
+import 'package:anicel/src/models/user_sheet_form.dart';
+import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart';
+import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
+import 'package:anicel/src/ui/timesheet/timesheet_strata.dart';
+import 'package:anicel/src/ui/timesheet/timesheet_words_in.dart';
+
+/// 🗣️I-197 (유저 2026-12-07): 「불러온 서식은 우리 레이어 층에 맞게 용지
+/// 서식쪽 층 바꿔치기하는느낌해서 바닥에 깔수있도록」 — a company's paper is
+/// its picture, laid in the form's stratum where the viewer's lines are
+/// drawn on its sheets, and the form hears the picture land.
+void main() {
+  const picture = 'studio.png';
+  const paper = CompanySheet(
+    UserSheetForm(
+      id: 'studio',
+      name: 'OO 스튜디오',
+      picture: picture,
+      paperFormat: SheetPaperFormat.jisB4,
+      bodyAmount: 2,
+      marginLeftMm: 9,
+      bodyTopMm: 40,
+      bodyHeightMm: 310,
+      bodyHMarginMm: 6,
+      headerHeightMm: 6,
+      keyColAmount: 4,
+      keyColWidthMm: 5,
+      lastKeyColWidthMm: 6,
+      dialogColWidthMm: 10,
+      cellsColAmount: 3,
+      cellsColWidthMm: 9,
+      cameraColAmount: 2,
+      cameraColWidthMm: 9,
+      rowHeightMm: 4.2,
+      secondHeightMm: 102,
+    ),
+  );
+
+  /// The form stratum of a cut printed on [kind], its pictures read by
+  /// [imageFor], and what says one landed.
+  Future<(RenderCustomPaint, ValueNotifier<int>)> formOf(
+    WidgetTester tester, {
+    required TimesheetSheet kind,
+    required ui.Image? Function(String path) imageFor,
+  }) async {
+    const cutId = CutId('cut');
+    final document = TimesheetDocument.fromCut(
+      cut: Cut(
+        id: cutId,
+        name: '1',
+        duration: 24,
+        canvasSize: const CanvasSize(width: 1920, height: 1080),
+        metadata: CutMetadata(sheetKind: kind),
+        layers: const [],
+      ),
+      projectName: 'P',
+      fps: 24,
+    );
+    final drag = ValueNotifier<TimelineDragPreview?>(null);
+    addTearDown(drag.dispose);
+    final landed = ValueNotifier<int>(0);
+    addTearDown(landed.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 360,
+            height: 320,
+            child: TimesheetStrata(
+              layout: TimesheetDocumentLayout(document: document),
+              viewport: CanvasViewport(panX: 0, panY: 0, zoom: 1),
+              words: timesheetWordsIn(AppLanguage.ja),
+              dragPreview: drag,
+              cutId: cutId,
+              imageFor: (path, {width}) => imageFor(path),
+              imageRepaint: landed,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return (
+      tester.renderObject<RenderCustomPaint>(
+        find.byKey(const ValueKey<String>('timesheet-form-paint')),
+      ),
+      landed,
+    );
+  }
+
+  testWidgets('its picture is the form, over the whole page', (tester) async {
+    const red = Color(0xFFFF0000);
+    final image = (await tester.runAsync(() {
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder).drawRect(
+        const Rect.fromLTWH(0, 0, 4, 4),
+        Paint()..color = red,
+      );
+      return recorder.endRecording().toImage(4, 4);
+    }))!;
+    addTearDown(image.dispose);
+
+    /// The share of page 0's pixels the form stratum of a cut on [kind]
+    /// prints red, its pictures read by [imageFor].
+    Future<double> redOf(
+      TimesheetSheet kind,
+      ui.Image? Function(String path) imageFor,
+    ) async {
+      final document = TimesheetDocument.fromCut(
+        cut: Cut(
+          id: const CutId('cut'),
+          name: '1',
+          duration: 24,
+          canvasSize: const CanvasSize(width: 1920, height: 1080),
+          metadata: CutMetadata(sheetKind: kind),
+          layers: const [],
+        ),
+        projectName: 'P',
+        fps: 24,
+      );
+      final layout = TimesheetDocumentLayout(document: document);
+      final page = layout.pageRect(0);
+      const width = 48;
+      final height = (width * page.height / page.width).floor();
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder)
+        ..scale(width / page.width)
+        ..translate(-page.left, -page.top);
+      TimesheetDocumentPainter(
+        document: document,
+        layout: layout,
+        face: const TextStyle(),
+        words: timesheetWordsIn(AppLanguage.ja),
+        layers: SheetStratum.form.layers,
+        imageFor: (path, {width}) => imageFor(path),
+      ).paint(canvas, layout.documentSize);
+      final picture = recorder.endRecording();
+      final bytes = (await tester.runAsync(() async {
+        final printed = await picture.toImage(width, height);
+        final data = await printed.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        );
+        printed.dispose();
+        return data!.buffer.asUint8List();
+      }))!;
+      picture.dispose();
+      var reds = 0;
+      for (var at = 0; at < bytes.length; at += 4) {
+        if (bytes[at] == 255 && bytes[at + 1] == 0 && bytes[at + 2] == 0) {
+          reds += 1;
+        }
+      }
+      return reds / (width * height);
+    }
+
+    expect(
+      await redOf(paper, (path) => path == picture ? image : null),
+      greaterThan(0.9),
+    );
+    expect(
+      await redOf(paper, (_) => null),
+      0,
+      reason: 'CONTROL: a picture not yet read is not drawn',
+    );
+    expect(
+      await redOf(TimesheetSheetKind.xdtsA3SixSeconds, (_) => image),
+      0,
+      reason: "CONTROL: the viewer's sheet draws its lines, no picture",
+    );
+  });
+
+  testWidgets('a picture that lands repaints its form — and no other '
+      'paper\'s', (tester) async {
+    Future<bool> repainted(TimesheetSheet kind) async {
+      final (form, landed) = await formOf(
+        tester,
+        kind: kind,
+        imageFor: (_) => null,
+      );
+      expect(form.debugNeedsPaint, isFalse, reason: 'the premise: settled');
+      landed.value += 1;
+      return form.debugNeedsPaint;
+    }
+
+    expect(await repainted(paper), isTrue);
+    expect(await repainted(TimesheetSheetKind.xdtsA3SixSeconds), isFalse);
+    expect(await repainted(TimesheetSheetKind.sixSeconds), isFalse);
+  });
+}

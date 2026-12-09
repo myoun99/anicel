@@ -950,8 +950,10 @@ enum AppStrings {
   /// What the paper a timesheet prints on is called — ours by the app's
   /// name (🗣️F-647 ②: 「우리앱은 Anicel 3초 Anicel 6초 이런식?」), the XDTS
   /// Viewer's sheets as the export names them ([xdtsViewerSheetName]), in
-  /// one list ([sheetPaper]).
-  String sheetKindName(TimesheetSheetKind kind) => switch (kind) {
+  /// one list ([sheetPaper]) — and a company's paper by the name it was
+  /// given (I-197).
+  String sheetKindName(TimesheetSheet kind) => switch (kind) {
+    CompanySheet(:final form) => form.name,
     TimesheetSheetKind.threeSeconds => sheetThreeSeconds,
     TimesheetSheetKind.sixSeconds => sheetSixSeconds,
     TimesheetSheetKind.xdtsA3SixSeconds ||

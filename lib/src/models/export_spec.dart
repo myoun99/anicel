@@ -529,7 +529,7 @@ class CelsExportSpec extends ExportTabSpec {
   final XdtsViewerSheet? viewerSheet;
 
   /// The viewer sheet a cut printed on [kind] lays its ink on.
-  XdtsViewerSheet viewerSheetFor(TimesheetSheetKind kind) =>
+  XdtsViewerSheet viewerSheetFor(TimesheetSheet kind) =>
       viewerSheet ?? kind.viewerSheet;
 
   /// 원화 출력 · 동화 출력: which of the digital sheet's two files are

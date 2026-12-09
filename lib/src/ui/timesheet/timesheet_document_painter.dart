@@ -28,6 +28,7 @@ import '../../models/timesheet_sheet_kind.dart';
 import '../../models/timesheet_words.dart';
 import '../../models/transition_geometry.dart'
     show TransitionSides, transitionSidesOf;
+import '../../models/user_sheet_form.dart';
 import '../../models/xdts_sheet_form.dart';
 import '../../models/xdts_viewer_notation.dart';
 import '../../models/xdts_viewer_sheet.dart'
@@ -79,6 +80,7 @@ part 'document_painter/timesheet_xdts_counts_pass.dart';
 part 'document_painter/timesheet_xdts_overlap_pass.dart';
 part 'document_painter/timesheet_xdts_logo_pass.dart';
 part 'document_painter/timesheet_xdts_notation_pass.dart';
+part 'document_painter/timesheet_paper_picture_pass.dart';
 
 /// Geometry of the rendered sheet document in canvas (document) space,
 /// modeled on the Japanese paper form (A-1/IG style): a portrait page
@@ -417,7 +419,9 @@ class TimesheetDocumentLayout {
         ...sheetRunOnLines(line, width: width, style: style),
     ];
     final height = memoSideRect(pageIndex, side).height;
-    final room = height ~/ TimesheetDocumentPainter.memoLine - 1;
+    // A company's paper may have no memo place (I-197): its room is none,
+    // not less.
+    final room = math.max(0, height ~/ TimesheetDocumentPainter.memoLine - 1);
     return switch (side) {
       SheetMemoSide.left => lines.take(room).toList(),
       SheetMemoSide.right => lines.skip(room).take(room).toList(),
