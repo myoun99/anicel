@@ -269,6 +269,36 @@ void main() {
       expect(marksOf(session), marksOf(timeline));
     });
 
+    // I-206: the press the conte row borrows writes what the timeline's
+    // writes on that cell — the cel the third panel shows, the first's.
+    test("앞자리 0 제거 names the drawing the cell shows, as the timeline's "
+        'press on that cell does', () {
+      String? firstsName(EditorSessionManager s) =>
+          conteOf(s).frameById(const FrameId('p1-a'))?.name;
+      EditorSessionManager named(EditorSessionManager s) {
+        expect(s.frameVerbs.renameSelectedFrame('001'), isNull);
+        expect(firstsName(s), '001', reason: "⛔전제: the first's cel");
+        return s;
+      }
+
+      final session = named(onTheTimelinesRow(18))
+        ..standOnRow(
+          conteRow,
+          panel: WorkingPanel.storyboard,
+          globalFrameIndex: 18,
+        );
+      session.blockNaming.apply(
+        StoryboardToolbarPanelContext(session).leadingZerosPlan,
+      );
+      final timeline = named(onTheTimelinesRow(18));
+      timeline.blockNaming.apply(
+        TimelineToolbarPanelContext(timeline).leadingZerosPlan,
+      );
+
+      expect(firstsName(session), '1');
+      expect(firstsName(session), firstsName(timeline));
+    });
+
     test('링크 독립 gives the panel a cel of its own', () {
       final session = onTheConteRow(18);
       StoryboardToolbarPanelContext(session).unlink();

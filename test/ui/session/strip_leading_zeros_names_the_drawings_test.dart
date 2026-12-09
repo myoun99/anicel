@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/timeline_frame_range.dart';
@@ -156,6 +157,28 @@ void main() {
 
     expect(reads(s, row, 2), ['1', '10']);
     expect(s.historyManager.undoCount, entries, reason: 'nothing written');
+  });
+
+  test('⛔a SYNCED attach row names nothing of its own (UI-R24 #2): stood '
+      "on its cel, the press has nothing — its base's names are what it "
+      'prints', () {
+    final s = session();
+    drawn(s, 0, '0001');
+    final base = s.activeLayerId!;
+    s.folders.addAttachedLayer(AttachedPlacement.above);
+    final mirror = s.activeLayerId!;
+    expect(mirror, isNot(base), reason: '⛔전제: stood on the mirror');
+    s.selectFrameIndex(0);
+    expect(
+      s.frameVerbs.celForLayer(rowOf(s, mirror), 0),
+      isNotNull,
+      reason: '⛔전제: the mirror shows a cel there',
+    );
+
+    expect(namingOf(s).canStripLeadingZeros, isFalse);
+    expect(namingOf(s).leadingZerosPlan().rows, isEmpty);
+    s.selectLayer(base);
+    expect(namingOf(s).canStripLeadingZeros, isTrue, reason: 'LIVENESS');
   });
 
   test('an empty cell under the playhead, with no band, has nothing to '

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
@@ -70,6 +71,30 @@ void main() {
     s.selectFrameIndex(0);
     await tester.pumpAndSettle();
     expect(lit(), isTrue, reason: 'a drawing');
+  });
+
+  // ⚠️What only THIS button answers: from a drawing's row onto its synced
+  // attach row, the cel under the playhead is shown either way — the
+  // mirror's names are its base's (UI-R24 #2).
+  testWidgets("it darkens on a synced attach row's cel, and lights again on "
+      "its base's", (tester) async {
+    final s = await pumpEditor(tester);
+    bool lit() => tester.widget<AppIconButton>(button).onPressed != null;
+    drawn(s, 0, '0001');
+    final base = s.activeLayerId!;
+    s.folders.addAttachedLayer(AttachedPlacement.above);
+    final mirror = s.activeLayerId!;
+    s.selectLayer(base);
+    s.selectFrameIndex(0);
+    await tester.pumpAndSettle();
+    expect(lit(), isTrue, reason: "⛔전제: the base's drawing");
+
+    s.selectLayer(mirror);
+    await tester.pumpAndSettle();
+    expect(lit(), isFalse);
+    s.selectLayer(base);
+    await tester.pumpAndSettle();
+    expect(lit(), isTrue);
   });
 
   testWidgets('pressed, the drawing under the playhead reads its name '
