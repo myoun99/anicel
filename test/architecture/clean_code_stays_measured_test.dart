@@ -2485,7 +2485,18 @@ void main() {
   /// ⛔Not split to fit: the hop across rows reads the very line, seats and
   /// grab the step along it reads, and no other drag maps the conte's line
   /// onto the track.
-  const longClasses = 98;
+  ///
+  /// ⚠️98 → 99 on 2026-12-10, ONE name: `TimesheetDocument` crossed
+  /// (under 600 → 606) when a cut came to print on a company's paper
+  /// (I-197): the paper does not widen for the rows it has no column for,
+  /// so the document counts them for the warning the panel shows
+  /// (`unprintedCelRows`, I-197-Q6 「넘친 행은 안 찍고 경고」), and its
+  /// ACTION block writes the viewer's data on the viewer's own sheets alone
+  /// (`XdtsSheetForm.writesAsTheViewer`). 🔬`clean_code_diff` against
+  /// master (`6cb428262`) names this one and no other class. ⛔Not split
+  /// to fit: what a cut's rows come to on its paper is the document's to
+  /// say, beside the columns it lays them in.
+  const longClasses = 99;
 
   late CleanCodeScan scan;
   setUpAll(() {
