@@ -21,6 +21,7 @@ import 'package:anicel/src/ui/canvas/selection_float_overlay.dart';
 import '../helpers/a_canvas_standing_on_a_frame.dart';
 import '../helpers/settle_async.dart';
 import '../helpers/transform_tool_on_canvas.dart';
+import '../helpers/wait_window.dart' show theStepUnderWayLands;
 
 /// 🚨★A BOX THAT ONLY MOVES THE SELECTION MOVES ITS TOLD ANTS AS ITS PIXELS
 /// MOVE (관제 2026-11-26, the H84 investigation's 「pure move」 row): the
@@ -250,6 +251,9 @@ void main() {
       commands.applyTransform();
       await tester.pump();
       await tester.pump();
+      // A resample's landing is a step on one block: it lands once worked
+      // out (a-single-cel-confirm-still-waits-for-the-gpu-in-its-step-Q1 = a).
+      await theStepUnderWayLands(tester);
       final landed = antsOnScreen(tester);
       expect(landed.committedRegion, same(commands.region));
       expect(outlineOf(commands.region!, landed), near(onThePixels));
@@ -634,6 +638,10 @@ void main() {
         env.commands.applyTransform();
         await tester.pump();
         await tester.pump();
+        // A resample's landing is a step on one block: it lands once
+        // worked out (a-single-cel-confirm-still-waits-for-the-gpu-in-its-
+        // step-Q1 = a).
+        await theStepUnderWayLands(tester);
         final landed = bitmapSurfaceContentBounds(
           coordinator.currentSurfaceOf(coordinator.activeFrameKey),
         )!;
