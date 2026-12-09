@@ -101,8 +101,10 @@ void main() {
 
     // A still's rasterize is a step on the frame clock: the window is up
     // for its one frame and goes with it ([windowBehind] reads it there).
+    final name = rowOf(session, row).name;
     final stood = await windowBehind(tester, () => stroke(tester));
     expect(stood?.windowKey, window, reason: '「한번 대기창」');
+    expect(stood?.title, name, reason: 'the row it rasterizes, by name');
 
     expect(rowOf(session, row).mediaReference, isNull);
     expect(
