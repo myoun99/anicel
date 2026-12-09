@@ -17,17 +17,17 @@ use crate::kernels::shared::{le_bytes, le_words};
 use crate::kernels::shared::{Encoded, encode, pipeline_or_why, whole};
 use crate::testing::{a_device_of_its_own, first_engine};
 
-const INVERT: &str = include_str!("../../../native/anicel_fx/examples/invert/plugin.wgsl");
-const BLUR: &str = include_str!("../../../native/anicel_fx/examples/blur/plugin.wgsl");
-const LAYER: &str = include_str!("../../../native/anicel_fx/examples/layer/plugin.wgsl");
-const SHADOW: &str = include_str!("../../../native/anicel_fx/examples/shadow/plugin.wgsl");
-const ENDLESS: &str = include_str!("../../../native/fx_wgsl/fixtures/endless.wgsl");
-const ROW_BLUR: &str = include_str!("../../../native/fx_wgsl/fixtures/row_blur.wgsl");
-const HISTOGRAM: &str = include_str!("../../../native/fx_wgsl/fixtures/histogram.wgsl");
-const GROUP_SUM: &str = include_str!("../../../native/fx_wgsl/fixtures/group_sum.wgsl");
-const MIRROR: &str = include_str!("../../../native/fx_wgsl/fixtures/mirror.wgsl");
-const DISPLACE: &str = include_str!("../../../native/fx_wgsl/fixtures/displace.wgsl");
-const BESIDE: &str = include_str!("../../../native/fx_wgsl/fixtures/beside.wgsl");
+const INVERT: &str = fx_wgsl::sources::INVERT.wgsl;
+const BLUR: &str = fx_wgsl::sources::BLUR.wgsl;
+const LAYER: &str = fx_wgsl::sources::LAYER.wgsl;
+const SHADOW: &str = fx_wgsl::sources::SHADOW.wgsl;
+const ENDLESS: &str = fx_wgsl::sources::ENDLESS;
+const ROW_BLUR: &str = fx_wgsl::sources::ROW_BLUR;
+const HISTOGRAM: &str = fx_wgsl::sources::HISTOGRAM;
+const GROUP_SUM: &str = fx_wgsl::sources::GROUP_SUM;
+const MIRROR: &str = fx_wgsl::sources::MIRROR;
+const DISPLACE: &str = fx_wgsl::sources::DISPLACE;
+const BESIDE: &str = fx_wgsl::sources::BESIDE;
 
 /// `count` words, each its place hashed — every channel and every bit
 /// varied.

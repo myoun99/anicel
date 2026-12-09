@@ -669,7 +669,7 @@ enum EffectKind {
 
   /// A plugin's effect: its parameters, the words they go by and what it
   /// does to the pixels are the plugin's ([LayerEffect.plugin],
-  /// sdk/fx/README.md) — ONE kind for every plugin, told apart by the
+  /// the fx SDK's README) — ONE kind for every plugin, told apart by the
   /// description it keeps, so a plugin's lanes, keys and values are the
   /// app's own code (🗣️I-132-Q29).
   ///

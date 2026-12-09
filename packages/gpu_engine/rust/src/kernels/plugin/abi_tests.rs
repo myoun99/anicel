@@ -21,11 +21,11 @@ use crate::kernels::pool::folded_tests::{numbered, told, told_within};
 use crate::kernels::shared::{le_bytes, le_words};
 use crate::testing::{first_engine, last_error, read_buffer};
 
-const INVERT: &str = include_str!("../../../native/anicel_fx/examples/invert/plugin.wgsl");
-const BLUR: &str = include_str!("../../../native/anicel_fx/examples/blur/plugin.wgsl");
-const LAYER: &str = include_str!("../../../native/anicel_fx/examples/layer/plugin.wgsl");
-const ENDLESS: &str = include_str!("../../../native/fx_wgsl/fixtures/endless.wgsl");
-const FLOAT: &str = include_str!("../../../native/fx_wgsl/fixtures/float.wgsl");
+const INVERT: &str = fx_wgsl::sources::INVERT.wgsl;
+const BLUR: &str = fx_wgsl::sources::BLUR.wgsl;
+const LAYER: &str = fx_wgsl::sources::LAYER.wgsl;
+const ENDLESS: &str = fx_wgsl::sources::ENDLESS;
+const FLOAT: &str = fx_wgsl::sources::FLOAT;
 
 /// Writes what it is handed along its row from its left, a word in two
 /// pixels — its low half, then its high, in red and green, opaque: a pixel

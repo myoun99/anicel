@@ -299,7 +299,7 @@ fn frees() -> [(&'static str, fn(&'static str)); 41] {
             gives_back(name, made, gpu_engine_plugin_made_free)
         }),
         ("gpu_engine_plugin_free", |name| {
-            let source = include_str!("../../../native/anicel_fx/examples/invert/plugin.wgsl");
+            let source = fx_wgsl::sources::INVERT.wgsl;
             // SAFETY: the engine is live; `source` holds its length.
             let made = unsafe { gpu_engine_plugin_open(first_engine(), source.as_ptr(), source.len(), true) };
             gives_back(name, made, gpu_engine_plugin_free)

@@ -6,11 +6,10 @@ import 'package:anicel/src/models/fx_plugin_description.dart';
 import 'package:anicel/src/services/fx_plugins/fx_plugin_bundle.dart';
 import 'package:archive/archive.dart';
 
-/// A plugin's WGSL the engine's own tests open (fx_wgsl's fixtures):
-/// `endless`, `float` and the rest — one copy, read where it lies.
-String fxPluginFixture(String name) => File(
-  'packages/gpu_engine/rust/native/fx_wgsl/fixtures/$name.wgsl',
-).readAsStringSync();
+/// A plugin's WGSL the engine's own tests open (the fx SDK's fixtures):
+/// `endless`, `float` and the rest — read from the app's copy of the SDK.
+String fxPluginFixture(String name) =>
+    File('$fxSdkCopy/fixtures/$name.wgsl').readAsStringSync();
 
 /// The WGSL of the SDK's example [name] — `invert`, `blur`, `layer` or
 /// `shadow` — which the engine's own tests open as well (11-08 design ⑥:
@@ -19,8 +18,14 @@ String fxPluginExample(String name) => File(
   '$fxPluginExamples/$name/plugin.wgsl',
 ).readAsStringSync();
 
+/// The app's copy of the fx SDK's sources at the tag the engine takes —
+/// Dart reads no crate. The engine's test holds it to the tag byte for byte
+/// and writes it again when the tag moves
+/// (packages/gpu_engine/rust/src/kernels/plugin/sdk_copy_tests.rs).
+const fxSdkCopy = 'test/fixtures/fx/sdk';
+
 /// Where the SDK's examples lie, each a plugin's folder.
-const fxPluginExamples = 'packages/gpu_engine/rust/native/anicel_fx/examples';
+const fxPluginExamples = '$fxSdkCopy/examples';
 
 /// A plugin's file as fx spec 2 has it: [source] and [description]'s text,
 /// either left out where told [withoutSource] or [withoutDescription].
