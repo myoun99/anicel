@@ -1364,8 +1364,17 @@ final _bodies = cloneBodies('lib');
 /// --top 1000` on the lane over master (`4d735106c`): one gone, none added
 /// — `Lru.use | Lru.take`: a use took its entry out of the map as a take
 /// does, and now moves it along the entries' own chain.
+///
+/// 207 → 208 (2026-12-10, I-197 the paper fitting window): 🔬`near_clones
+/// .dart --top 1000` on the lane over its base (`0ac933fc4`): none gone,
+/// one added — `SheetFormFitHandle._onScreen | _onPaper` (84%). Read: a
+/// mapping and its inverse through the view — millimetres on the paper to
+/// the screen (`canvasToViewport`) and back (`viewportToCanvas`) — as
+/// `viewportTransformMatrix` and its inverse are, counted among the 207; one
+/// body cannot be both, and what they share is the paper's pixels a
+/// millimetre.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 207;
+  const ceiling = 208;
 
   test(
     'near-miss copies across bodies do not grow past their count',
