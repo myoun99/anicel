@@ -424,9 +424,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
 
   bool get _horizontal => axis == Axis.horizontal;
 
-  double get _mainExtent =>
-      mainExtent ??
-      metrics.layerControlsWidth - metrics.sectionLabelGutterWidth;
+  double get _mainExtent => mainExtent ?? metrics.railRowExtent;
 
   /// The row's cross extent is the layer row's on both surfaces — a column
   /// is as wide as a row is tall (`xsheet_transposed_metrics_test`) — a big

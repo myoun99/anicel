@@ -950,10 +950,7 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
   /// width (the sheet's column) and the row height. Horizontal: the section
   /// bracket occupies the leading gutter beside the rail, and lane labels
   /// indent past the twirl-down chevron slot.
-  double get _cellWidth =>
-      widget.width ??
-      (widget.metrics.layerControlsWidth -
-          widget.metrics.sectionLabelGutterWidth);
+  double get _cellWidth => widget.width ?? widget.metrics.railRowExtent;
   double get _cellHeight => widget.height ?? widget.metrics.layerRowHeight;
 
   /// The cell's box, the same for a header and a member: the plate and its

@@ -25,8 +25,6 @@ import 'timeline_frame_coordinate_policy.dart'
     show frameRangeVisibleWidth, timelineFrameEdge;
 import 'timeline_frame_ruler_painter.dart' show TimelineRulerScale;
 import 'timeline_ruler_playhead_writing.dart';
-import 'lane_row_slice.dart';
-import 'timeline_drag_preview.dart';
 import '../../models/project_frame_rate.dart';
 import 'timeline_row_selection_bands.dart' show TimelineRowSelectionBands;
 import 'layer_drop_policy.dart'
@@ -50,6 +48,7 @@ import 'property_lane_model.dart';
 import 'memo_token.dart' show ByIdentity;
 import 'row_berths.dart';
 import 'timeline_grid_metrics.dart';
+import 'timeline_lane_label.dart';
 import 'timeline_lane_rows.dart';
 import 'timeline_horizontal_offset_policy.dart';
 import '../input/two_axis_drag.dart';

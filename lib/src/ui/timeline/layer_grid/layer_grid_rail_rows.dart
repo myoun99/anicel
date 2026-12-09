@@ -89,7 +89,12 @@ class _LayerGridRailRows {
         berths,
         row,
         (
-          committed: _laneControls(row, row.layer),
+          committed: timelineLaneControls(
+            grid.hooks.laneLabels,
+            row,
+            row.layer,
+            _lanePlace(row),
+          ),
           dragPreview: grid.hooks.dragPreview,
           drag: _state._rowDrags.inputsFor(row),
         ),
@@ -178,46 +183,25 @@ class _LayerGridRailRows {
     // key move per step. The band moved live while the number beside it
     // still read the committed track — the label is where you WATCH the
     // value, so it is the half that most needed to be live.
-    return TimelineDragPreviewRowGate(
-      dragPreview: _state.widget.hooks.dragPreview,
-      layer: row.layer,
-      slice: (layer) => laneRowSlice(layer, row.lane!.laneId),
-      rowBuilder: (context, layer) => _laneControls(row, layer),
+    return timelineLaneLabel(
+      _state.widget.hooks.laneLabels,
+      row,
+      _lanePlace(row),
     );
   }
 
-  /// [row]'s controls as [layer] shows it: the committed layer's are what
-  /// the row is kept by, a preview's what the gate builds mid-drag.
-  TimelineLaneControlsRow _laneControls(
-    TimelineDisplayRow row,
-    Layer layer,
-  ) => TimelineLaneControlsRow(
-    layer: layer,
-    lane: previewedLaneRow(
-      row: row,
-      previewLayer: layer,
-      lanesForLayer: _state.widget.hooks.lanesOf,
-    ),
+  /// Where this rail lays [row]'s lane label: under its layer row's
+  /// content, past the inline section-tag slot (UI-R5).
+  TimelineLaneLabelPlace _lanePlace(TimelineDisplayRow row) => (
     metrics: _state._metrics,
-    frameCursor: _state.widget.hooks.frameCursor,
-    onSelectFrame: _state.widget.hooks.onSelectFrame,
-    laneEdit: _state.widget.hooks.laneEdit,
-    onToggleLaneGroup: _state.widget.hooks.onToggleLaneGroup,
-    onToggleLaneGroupEnabled: _state.widget.hooks.onToggleLaneGroupEnabled,
-    onSetLaneGroupBasis: _state.widget.hooks.onSetLaneGroupBasis,
-    onRasterizeLaneGroup: _state.widget.hooks.onRasterizeLaneGroup,
-    onResetLaneGroup: _state.widget.hooks.onResetLaneGroup,
-    laneSpan: _state.widget.hooks.laneRange?.selection,
-    currentRowHooks: _state.widget.hooks.currentRowHooks,
-    leadingInset: layerSectionLabelSlotWidth,
-    // The SAME answer the layer row reads, so a group
-    // header's fx lands in the layer rows' fx column (R5 #7).
-    optionalColumns: _state.widget.hooks.optionalRailColumns,
-    laneGraphs: _state.widget.hooks.laneGraphs,
-    laneGraphVerbs: _state.widget.hooks.laneGraphVerbs,
-    seat: row.graph,
+    width: null,
     height: timelineDisplayRowExtent(row, _state._metrics),
-    folded: row.folded,
+    axis: Axis.horizontal,
+    keyPrefix: 'timeline',
+    leadingInset: layerSectionLabelSlotWidth,
+    // The SAME answer the layer row reads, so a group header's fx lands in
+    // the layer rows' fx column (R5 #7).
+    optionalColumns: _state.widget.hooks.optionalRailColumns,
   );
 
   /// The row's fold twirl — [timelineGroupFoldFor] bound to this grid's hooks.
@@ -388,9 +372,7 @@ class _LayerGridRailRows {
           SizedBox(height: trailingRowSpacerHeight),
         if (_state.widget.layers.isEmpty)
           SizedBox(
-            width:
-                _state._metrics.layerControlsWidth -
-                _state._metrics.sectionLabelGutterWidth,
+            width: _state._metrics.railRowExtent,
             height: _state._metrics.layerRowHeight,
             child: Padding(
               padding: const EdgeInsets.all(8),

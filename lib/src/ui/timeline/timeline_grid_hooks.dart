@@ -23,6 +23,7 @@ import 'timeline_current_row.dart';
 import 'timeline_double_tap.dart' show TimelineLabelDoubleClick;
 import 'timeline_frame_range_gesture.dart';
 import 'timeline_grid_legend.dart';
+import 'timeline_lane_label.dart' show TimelineLaneLabelHooks;
 import 'timeline_run_end_handles.dart';
 import 'timeline_cel_content_source.dart';
 import 'timeline_cell_exposure_state.dart';
@@ -728,6 +729,25 @@ class TimelineGridHooks {
   /// where the host gives no provider.
   List<PropertyLaneRow> lanesOf(Layer layer) =>
       lanesForLayer?.call(layer) ?? const [];
+
+  /// What its lanes' labels hear ([timelineLaneLabel]) — the rail's and the
+  /// sheet's alike.
+  TimelineLaneLabelHooks get laneLabels => (
+    lanesOf: lanesOf,
+    dragPreview: dragPreview,
+    frameCursor: frameCursor,
+    onSelectFrame: onSelectFrame,
+    laneEdit: laneEdit,
+    onToggleLaneGroup: onToggleLaneGroup,
+    onToggleLaneGroupEnabled: onToggleLaneGroupEnabled,
+    onSetLaneGroupBasis: onSetLaneGroupBasis,
+    onRasterizeLaneGroup: onRasterizeLaneGroup,
+    onResetLaneGroup: onResetLaneGroup,
+    laneSpan: laneRange?.selection,
+    currentRowHooks: currentRowHooks,
+    laneGraphs: laneGraphs,
+    laneGraphVerbs: laneGraphVerbs,
+  );
 
   /// The optional columns this host's rail carries — each one as far as the
   /// host handed over its verb. Read here once for the rows, the legend,

@@ -811,6 +811,26 @@ class _WorkspaceTabs {
       // ⛔MUTANT SURVIVES (2026-12-08): every touch the suites make on the
       // other panel moves the row stood on as well, which the gates hear;
       // it stays for the read, the [toolbarGateNews] way.
+      // I-199: the timeline's own fx rows, at the panel's width — built
+      // again when the rail's view moves, as the timeline's tab is.
+      case EditorWorkspace.effectsTabId:
+        final session = _state.widget.session;
+        return EditorPanelTab(
+          id: tabId,
+          label: AppText.strings.panelEffects,
+          icon: Icons.auto_fix_high_outlined,
+          locked: locked,
+          minContentWidth: EffectsPanel.minContentWidthIn(_state.context),
+          builder: (context) => _panelHost(
+            listenable: session.railView.drawn,
+            printed: () => TimelineTabHost.printedBy(session),
+            host: (context) => EffectsPanel(
+              session: session,
+              rail: TabRailWiring.of(session),
+              transformOptions: _state._transformOptions,
+            ),
+          ),
+        );
       case EditorWorkspace.stopwatchTabId:
         final session = _state.widget.session;
         return EditorPanelTab(

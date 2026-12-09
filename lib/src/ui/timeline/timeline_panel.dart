@@ -41,7 +41,7 @@ import 'timeline_drag_preview.dart';
 import 'timeline_exposure_comma_drag_policy.dart';
 import 'timeline_frame_range_gesture.dart';
 import 'timeline_grid_metrics.dart';
-import 'layer_label_controls.dart' show LayerMarkEdit, layerRailColumnWidthsIn;
+import 'layer_label_controls.dart' show LayerMarkEdit;
 import 'layer_rail_columns.dart' show LayerKindMenu;
 import '../widgets/app_icon_button.dart';
 import 'timeline_command_bar.dart';
@@ -733,14 +733,11 @@ class _TimelinePanelState extends State<TimelinePanel> {
     final attachGroups = attachGroupRowsBySide(widget.layers);
     final showToolbar = widget.timelineActionToolbar != null;
 
-    // text-scale-rail-rows: the row is as tall as its words need where it
-    // is shown — and a sheet column is a row stood up, so it widens by the
-    // same, as does the sheet's frame-number rail (the ruler's thickness).
-    final rowHeight = timelineLayerRowHeightIn(context);
-    // text-scale-rail-columns: the rail's word-holding columns are as wide
-    // as their words need where they are shown, and the rail pays for it —
-    // stood up on the sheet, the header block grows by the same.
-    final railColumns = layerRailColumnWidthsIn(context);
+    // text-scale-rail-rows / -columns ([timelineRailMetricsIn]): a sheet
+    // column is a row stood up, so it widens by the row's growth, as does
+    // the sheet's frame-number rail (the ruler's thickness); stood up on
+    // the sheet, the header block grows by the columns'.
+    final rail = timelineRailMetricsIn(context);
 
     // The slider value is the frame-axis extent for BOTH orientations.
     //
@@ -748,17 +745,14 @@ class _TimelinePanelState extends State<TimelinePanel> {
     // frame row was its own hand-typed number. A frame row is a frame cell
     // turned on its side now, so the ratio is 1 and the zoom means the same
     // thing on both surfaces — one slider position, one frame extent.
-    final horizontalMetrics = TimelineGridMetrics.defaults.copyWith(
+    final horizontalMetrics = rail.copyWith(
       frameCellWidth: widget.pixelsPerFrame,
-      layerRowHeight: rowHeight,
-      layerControlsWidth: timelineLayerControlsWidthFor(railColumns),
-      railColumns: railColumns,
     );
     final xsheetMetrics = XSheetTimelineGrid.defaultMetrics.copyWith(
       frameCellWidth: widget.pixelsPerFrame,
-      layerRowHeight: rowHeight,
-      layerControlsWidth: rowHeight,
-      railColumns: railColumns,
+      layerRowHeight: rail.layerRowHeight,
+      layerControlsWidth: rail.layerRowHeight,
+      railColumns: rail.railColumns,
     );
     final collapsed = PanelCollapsedScope.of(context);
 

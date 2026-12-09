@@ -9,6 +9,7 @@ import '../sliced_value_listenable_builder.dart';
 import '../widgets/app_icon_button.dart';
 import 'colour_edit_rows.dart';
 import 'comma_button.dart';
+import 'fx_command_pill.dart';
 import 'timeline_shift_buttons.dart';
 import '../widgets/command_pill.dart';
 import '../widgets/kept_tail_row.dart' show FoldFloor;
@@ -777,8 +778,7 @@ class TimelineActionToolbar extends StatelessWidget {
     ],
   );
 
-  /// The FX pill — a noun with no verbs outside its menu yet, which the
-  /// grammar allows: same shape, empty list.
+  /// The FX pill ([fxCommandPill]).
   ///
   /// Safe inside the cached group for the R13-2 reason: the builder closes
   /// over the stable session and reads the active layer's chain when the
@@ -787,25 +787,8 @@ class TimelineActionToolbar extends StatelessWidget {
     news: _news,
     gates: () => AppText.settings.value.programLanguage,
     zoned: true,
-    builder: (context) => CommandPill.bakedWhole(
-      head: PillNameCell(
-        keyValue: 'timeline-effects-button',
-        // T15 (유저 2026-08-13): 「fx버튼, 지금 아이콘인데 다른거랑 통일해서
-        // fx라고 텍스트로 바꾸자. 레이어나 컷도 그렇잖아」 — a pill's head is
-        // its NOUN and the other three print theirs; this was the only
-        // wordless name on the bar.
-        //
-        // ⚠️NOT the rail's `fx` glyph: that italic accent lettering means
-        // "these effects are ON", and a name that also reported a state would
-        // be answering two questions with one word.
-        //
-        // Untranslated on purpose — 현장 용어 stays in the original, which is
-        // the same reason it needs no AppStrings key.
-        label: 'Fx',
-        tooltip: AppText.strings.tlEffects,
-        entriesBuilder: _menus.effects,
-      ),
-    ),
+    builder: (context) =>
+        fxCommandPill(_menus, keyValue: 'timeline-effects-button'),
   );
 
   @override

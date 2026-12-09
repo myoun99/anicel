@@ -21,8 +21,7 @@ import 'timeline/instance_editor_commands.dart';
 import 'timeline/marker_commands.dart'
     show blockMarkerVerbsOf, rulerMarkerHooksOf;
 import 'timeline/lane_group_reset.dart'
-    show resetLaneGroupOf, resetTrackEffectGroupOf;
-import 'timeline/rasterize_fx_group.dart' show rasterizeLaneGroupOf;
+    show resetTrackEffectGroupOf;
 import 'timeline/layer_name_commands.dart';
 import 'timeline/rail_column_swipe.dart' show RailSweepHistory;
 import 'timeline/timeline_action_toolbar.dart';
@@ -799,6 +798,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                 listenable: _session.voiceRecording.voiceRecordPreviewLane,
                 builder: (context, _) {
                   final rail = _railInputs(widget.rail);
+                  final laneGroups = sessionLaneGroupVerbs(context, _session);
                   return StoryboardPanel(
                     project: rail.project,
                     rowFilter: rail.rowFilter,
@@ -1173,23 +1173,10 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     cutLaneEdit: _cutLaneEdit,
                     // An S row's group headers: the timeline's own switch and
                     // reset (F-101).
-                    onToggleLaneGroupEnabled: (layer, lane) =>
-                        _session.laneVerbs.toggleLaneGroupEnabled(
-                          layer.id,
-                          lane.laneId,
-                          description: 'Toggle ${lane.label}',
-                        ),
-                    onSetLaneGroupBasis: (layer, lane, basis) =>
-                        _session.laneVerbs.setLaneGroupBasis(
-                          layer.id,
-                          lane.laneId,
-                          basis,
-                          description: 'Set ${lane.label} basis',
-                        ),
-                    onRasterizeLaneGroup: (layer, lane) =>
-                        rasterizeLaneGroupOf(context, _session, layer, lane),
-                    onResetLaneGroup: (layer, lane) =>
-                        resetLaneGroupOf(_session, layer, lane),
+                    onToggleLaneGroupEnabled: laneGroups.toggleEnabled,
+                    onSetLaneGroupBasis: laneGroups.setBasis,
+                    onRasterizeLaneGroup: laneGroups.rasterize,
+                    onResetLaneGroup: laneGroups.reset,
                     laneGroupOnOf: _session.laneVerbs.isLaneGroupOn,
                     poseDisplaySize: rail.poseDisplaySize,
                     hasFxPlugin: _session.fxPlugins.has,

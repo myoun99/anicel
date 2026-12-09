@@ -14,8 +14,6 @@ import '../models/working_panel.dart';
 import 'panels/working_panel_surface.dart';
 import 'camera/camera_path_settings_rows.dart' show showCameraPathSettings;
 import 'timeline/cut_list.dart' show cutListButton;
-import 'timeline/lane_group_reset.dart' show resetLaneGroupOf;
-import 'timeline/rasterize_fx_group.dart' show rasterizeLaneGroupOf;
 import 'timeline/frame_ruler_view.dart';
 import 'timeline/layer_link_window.dart';
 import 'timeline/layer_reference_popover.dart';
@@ -40,7 +38,6 @@ import 'timeline/timeline_lane_provider.dart';
 import 'timeline/layer_row_drag.dart'
     show TimelineRowDragHooks, timelineRowAddressOfDragSubject;
 import 'timeline/timeline_cel_content_source.dart';
-import 'timeline/timeline_current_row.dart';
 import 'timeline/timeline_ruler_cursor_overlay.dart'
     show ReadyRunsOfTheDocument;
 import 'timeline/marker_commands.dart'
@@ -292,13 +289,6 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
     );
   }
 
-  /// The LABEL half of the same rule: pressing a lane's name stands on it,
-  /// exactly as the layer row's name selects its layer. No seek — a label
-  /// names a ROW, and the frame stays where it was.
-  void _standOnLaneRow(LayerId layerId, String laneId) {
-    _session.standOnRow(LaneRowAddress(layerId, laneId));
-  }
-
   /// Where a Shift press on the timeline's frames selects from (🗣️I-182):
   /// the cel it stands on — the standing row, at the playhead.
   RangeShiftFrom _shiftFrom() => (
@@ -355,12 +345,9 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
   // one path.
 
   // ↩️The callbacks' body is [sessionLaneEditCallbacks] (F-101): the
-  // storyboard's S rows take the same one, on their own axis.
-  PropertyLaneEditCallbacks get _laneEdit => sessionLaneEditCallbacks(
-    _session,
-    frameIsGlobal: false,
-    transformOptions: widget.transformOptions,
-  );
+  // storyboard's S rows take the same one, on their own axis — and the
+  // lane labels' every verb is the rail's [TabRailWiring.cutLaneLabels],
+  // which the effects panel takes too (I-199).
 
   // ⛔The two LAYER dialogs left this host (2026-08-10): the layer pill is
   // mounted on the storyboard's bar too now, and nothing in either flow was
@@ -582,6 +569,11 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
           // transport beside it, likewise.
           final timelineToolbar = _buildTimelineToolbar();
           final timelineTransport = _buildTimelineTransport();
+          final labels = widget.rail.cutLaneLabels(
+            context,
+            lanesOf: _lanesForLayer,
+            transformOptions: widget.transformOptions,
+          );
           Widget buildPanel(
             BuildContext context,
             double pixelsPerFrame,
@@ -646,15 +638,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
             onSelectLayer: (layerId) =>
                 _session.standOnRow(LayerRowAddress(layerId)),
             labelDoubleClick: _renameOnLabelDoubleClick,
-            // Ruler scrubs during playback SEEK the playback clock instead of
-            // moving the (hidden) editing playhead.
-            onSelectFrame: (frameIndex) {
-              if (_session.playbackRig.playback.isActive) {
-                _session.playbackRig.playback.seekToLocalFrame(frameIndex);
-              } else {
-                _session.selectFrameIndex(frameIndex);
-              }
-            },
+            onSelectFrame: sessionCutFramePress(_session),
             // 🚨T10's second half (유저: 「클릭하고 떼면 뭐든 비우게」). The
             // press picks and may deliberately hold the selection — it could
             // be the start of a move — so something has to clear when the
@@ -876,13 +860,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
               onMoveEnd: _session.laneMove.endLaneRangeMoveDrag,
               onMoveCancel: _session.laneMove.cancelLaneRangeMoveDrag,
             ),
-            // R10 #19's rail half: the row you are standing on is DRAWN,
-            // and a lane's label is a place you can stand.
-            currentRowHooks: TimelineCurrentRowHooks(
-              currentRow: _session.standing.currentRowListenable,
-              onStandOnLane: _standOnLaneRow,
-              onSettledPress: _session.clearTimelineSelections,
-            ),
+            currentRowHooks: labels.currentRowHooks,
             rowDragHooks: _rowDragHooks,
             onRowSelectionSpan: _session.rowSelectionVerbs.updateRowSelection,
             // The TVP run-edge cluster (UI-R9 #10): [+] drags new one-frame
@@ -999,37 +977,12 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
             ),
             lanesForLayer: _lanesForLayer,
             unionLaneForLayer: _cameraUnionLane,
-            laneEdit: _laneEdit,
-            // A group header's twirl (AE collapse) — Transform or one of the
-            // row's effects, told apart by the lane the tap carries.
-            onToggleLaneGroup: (layer, lane) => widget.rail.toggleLaneGroup(
-              laneGroupKey(layer.id, lane.laneId),
-            ),
-            // R6: the per-effect eyeball on an effect's header row. One undo
-            // step through the ordinary effect-chain commit.
-            // ↩️R8's transform switch and this eyeball are one verb since
-            // F-101 — the storyboard's S rows press it too.
-            onToggleLaneGroupEnabled: (layer, lane) =>
-                _session.laneVerbs.toggleLaneGroupEnabled(
-                  layer.id,
-                  lane.laneId,
-                  description: 'Toggle ${lane.label}',
-                ),
-            // I-120-Q10: the header's basis chip, dispatched as its switch.
-            onSetLaneGroupBasis: (layer, lane, basis) =>
-                _session.laneVerbs.setLaneGroupBasis(
-                  layer.id,
-                  lane.laneId,
-                  basis,
-                  description: 'Set ${lane.label} basis',
-                ),
-            onRasterizeLaneGroup: (layer, lane) =>
-                rasterizeLaneGroupOf(context, _session, layer, lane),
-            // R5: AE's group Reset. The session owns the scope rule (the
-            // playhead, or a live lane range's keys) so both grids and the
-            // storyboard ask the same question.
-            onResetLaneGroup: (layer, lane) =>
-                resetLaneGroupOf(_session, layer, lane),
+            laneEdit: labels.laneEdit,
+            onToggleLaneGroup: labels.onToggleLaneGroup,
+            onToggleLaneGroupEnabled: labels.onToggleLaneGroupEnabled,
+            onSetLaneGroupBasis: labels.onSetLaneGroupBasis,
+            onRasterizeLaneGroup: labels.onRasterizeLaneGroup,
+            onResetLaneGroup: labels.onResetLaneGroup,
             transport: timelineTransport,
             // The legend's heading is the cut list (I-154).
             legendHeading: cutListButton(context, _session),

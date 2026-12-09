@@ -1469,6 +1469,7 @@ enum AppStrings {
   String get panelMediaViewerSub => _s('panelMediaViewerSub');
   String get panelOnionSkin => _s('panelOnionSkin');
   String get panelStopwatch => _s('panelStopwatch');
+  String get panelEffects => _s('panelEffects');
   String get stopwatchStart => _s('stopwatchStart');
   String get stopwatchStop => _s('stopwatchStop');
   String get stopwatchLap => _s('stopwatchLap');
@@ -3261,6 +3262,7 @@ enum AppStrings {
     'panelMedia': 'Media',
     'panelOnionSkin': 'Onion skin',
     'panelStopwatch': 'Stopwatch',
+    'panelEffects': 'Effects',
     'stopwatchStart': 'Start',
     'stopwatchStop': 'Stop',
     'stopwatchLap': 'Lap',
@@ -5084,6 +5086,7 @@ enum AppStrings {
     'panelMedia': 'メディア',
     'panelOnionSkin': 'オニオンスキン',
     'panelStopwatch': 'ストップウォッチ',
+    'panelEffects': 'エフェクト',
     'stopwatchStart': 'スタート',
     'stopwatchStop': 'ストップ',
     'stopwatchLap': 'ラップ',
@@ -7116,6 +7119,7 @@ enum AppStrings {
     'panelMedia': '미디어',
     'panelOnionSkin': '어니언 스킨',
     'panelStopwatch': '스톱워치',
+    'panelEffects': '이펙트',
     'stopwatchStart': '시작',
     'stopwatchStop': '정지',
     'stopwatchLap': '랩',
@@ -9206,6 +9210,7 @@ enum AppStrings {
     'panelMedia': 'Médias',
     'panelOnionSkin': "Pelure d'oignon",
     'panelStopwatch': 'Chronomètre',
+    'panelEffects': 'Effets',
     'stopwatchStart': 'Démarrer',
     'stopwatchStop': 'Arrêter',
     'stopwatchLap': 'Tour',
@@ -11288,6 +11293,7 @@ enum AppStrings {
     'panelMedia': '媒体',
     'panelOnionSkin': '洋葱皮',
     'panelStopwatch': '秒表',
+    'panelEffects': '效果',
     'stopwatchStart': '开始',
     'stopwatchStop': '停止',
     'stopwatchLap': '计次',
