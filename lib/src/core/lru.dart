@@ -31,6 +31,16 @@ import 'dart:collection';
 /// share, or that must wait before it lets go — the brush frame store's
 /// movie pictures and its cooling (🗣️저장, 2026-10-16): [costOf] is read
 /// when an entry comes and when it goes, and [letGo] runs at once.
+///
+/// 🔬A USE MOVES ITS ENTRY IN PLACE (F-658, 2026-12-09 — Surface Pro 11, the
+/// user's OP, the conte zoomed a notch at a time, profile). The entries
+/// stand in use order on a chain of their own, beside the map that finds
+/// them: a hit is one lookup and a few links changed. ↩️The map kept the
+/// order itself, and a use took its entry out and put it back — its key
+/// asked twice, and the map grown by a slot each time till it rehashed.
+/// Once the glyph cache stopped hashing its styles whole, that was the
+/// largest piece of a row's words left: 2.1% of the UI thread across a
+/// step, the taking out 0.8% and the putting back 0.9%.
 final class Lru<K, V> {
   Lru({
     this.limit,
@@ -42,8 +52,8 @@ final class Lru<K, V> {
   }) : assert(limit != null || entryCap != null, 'an Lru with no bound'),
        _costOf = costOf ?? _one,
        _entries = byIdentity
-           ? LinkedHashMap<K, V>.identity()
-           : LinkedHashMap<K, V>();
+           ? LinkedHashMap<K, _Entry<K, V>>.identity()
+           : LinkedHashMap<K, _Entry<K, V>>();
 
   /// How much it may hold — entries, or whatever [costOf] counts. Asked
   /// each time it fits, never kept. Null: [entryCap] alone.
@@ -67,7 +77,13 @@ final class Lru<K, V> {
 
   final int Function(V value) _costOf;
 
-  final LinkedHashMap<K, V> _entries;
+  /// Each entry by its key — what finds it, in no order that matters.
+  final LinkedHashMap<K, _Entry<K, V>> _entries;
+
+  /// The ends of the use order: the least recently used, and the most.
+  _Entry<K, V>? _oldest;
+  _Entry<K, V>? _newest;
+
   int _held = 0;
 
   static int _one(Object? _) => 1;
@@ -84,17 +100,20 @@ final class Lru<K, V> {
   bool containsKey(K key) => _entries.containsKey(key);
 
   /// [key]'s value as it stands — NOT a use: it keeps its place.
-  V? peek(K key) => _entries[key];
+  V? peek(K key) => _entries[key]?.value;
 
   /// [key]'s value, made the most recently used; null when there is none.
   /// ⚠️A store that keeps nulls asks [containsKey] first.
   V? use(K key) {
-    final before = _entries.length;
-    final value = _entries.remove(key);
-    if (_entries.length == before) {
+    final entry = _entries[key];
+    if (entry == null) {
       return null;
     }
-    return _entries[key] = value as V;
+    if (!identical(entry, _newest)) {
+      _unchain(entry);
+      _chainAsNewest(entry);
+    }
+    return entry.value;
   }
 
   /// [key]'s value made the most recently used — or, with none, the one
@@ -123,7 +142,9 @@ final class Lru<K, V> {
   /// result re-blended into its old buffer still needs that buffer.
   V? keep(K key, V value) {
     final replaced = take(key);
-    _entries[key] = value;
+    final entry = _Entry<K, V>(key, value);
+    _entries[key] = entry;
+    _chainAsNewest(entry);
     _held += _costOf(value);
     fit();
     return replaced;
@@ -132,13 +153,13 @@ final class Lru<K, V> {
   /// Forgets [key]'s value without letting go of it — the caller has taken
   /// it over.
   V? take(K key) {
-    final before = _entries.length;
-    final value = _entries.remove(key);
-    if (_entries.length == before) {
+    final entry = _entries.remove(key);
+    if (entry == null) {
       return null;
     }
-    _held -= _costOf(value as V);
-    return value;
+    _unchain(entry);
+    _held -= _costOf(entry.value);
+    return entry.value;
   }
 
   /// Lets go of the least recently used until what is held is within
@@ -164,36 +185,85 @@ final class Lru<K, V> {
   /// none may: what is left is the newest and what is still being read.
   bool _letGoOfTheOldest() {
     final inUse = this.inUse;
-    final newest = _entries.length - 1;
-    var at = 0;
-    for (final key in _entries.keys) {
-      if (at == newest) {
-        return false;
-      }
-      if (inUse == null || !inUse(key)) {
-        final value = _entries.remove(key) as V;
-        _held -= _costOf(value);
-        letGo?.call(key, value);
+    for (
+      var entry = _oldest;
+      entry != null && !identical(entry, _newest);
+      entry = entry.newer
+    ) {
+      if (inUse == null || !inUse(entry.key)) {
+        _entries.remove(entry.key);
+        _unchain(entry);
+        _held -= _costOf(entry.value);
+        letGo?.call(entry.key, entry.value);
         return true;
       }
-      at += 1;
     }
     return false;
   }
 
-  /// Least recently used first.
-  Iterable<K> get keys => _entries.keys;
+  void _chainAsNewest(_Entry<K, V> entry) {
+    final newest = _newest;
+    entry.older = newest;
+    if (newest == null) {
+      _oldest = entry;
+    } else {
+      newest.newer = entry;
+    }
+    _newest = entry;
+  }
+
+  void _unchain(_Entry<K, V> entry) {
+    final older = entry.older;
+    final newer = entry.newer;
+    if (older == null) {
+      _oldest = newer;
+    } else {
+      older.newer = newer;
+    }
+    if (newer == null) {
+      _newest = older;
+    } else {
+      newer.older = older;
+    }
+    entry
+      ..older = null
+      ..newer = null;
+  }
+
+  /// The entries in use order, least recently used first — taken as they
+  /// stand, so what is done to the store while they are walked walks no
+  /// chain it changes.
+  List<_Entry<K, V>> get _inUseOrder => [
+    for (var entry = _oldest; entry != null; entry = entry.newer) entry,
+  ];
 
   /// Least recently used first.
-  Iterable<V> get values => _entries.values;
+  Iterable<K> get keys => [for (final entry in _inUseOrder) entry.key];
 
   /// Least recently used first.
-  Iterable<MapEntry<K, V>> get entries => _entries.entries;
+  Iterable<V> get values => [for (final entry in _inUseOrder) entry.value];
+
+  /// Least recently used first.
+  Iterable<MapEntry<K, V>> get entries => [
+    for (final entry in _inUseOrder) MapEntry(entry.key, entry.value),
+  ];
 
   /// Forgets every entry and lets go of none — a teardown lets go of what
   /// it must by walking [values] first.
   void clear() {
     _entries.clear();
+    _oldest = null;
+    _newest = null;
     _held = 0;
   }
+}
+
+/// One entry of an [Lru], on its chain of use.
+final class _Entry<K, V> {
+  _Entry(this.key, this.value);
+
+  final K key;
+  final V value;
+  _Entry<K, V>? older;
+  _Entry<K, V>? newer;
 }
