@@ -26,6 +26,8 @@ import 'package:anicel/src/ui/session/session_row_button_presses.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart' show StoryboardPanel;
 import 'package:anicel/src/ui/storyboard_playhead_mapping.dart'
     show seekStoryboardGlobalFrame;
+import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
+    show layerRailColumnWidthsIn;
 import 'package:anicel/src/ui/timeline/timeline_double_tap.dart';
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart'
     show RailPlateButton;
@@ -260,6 +262,26 @@ void main() {
   });
 
   group('its labels and its groups', () {
+    testWidgets('a lane\'s value column is its rail\'s at any text size — a '
+        'wider place\'s spare room (I-199 ③) is none of the conte\'s', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpPanel(tester);
+      await openPosition(tester);
+      await tester.tapAt(at(tester, 'position', 2));
+      await tester.pumpAndSettle();
+
+      final column = layerRailColumnWidthsIn(
+        tester.element(find.byType(StoryboardPanel)),
+      ).laneValue;
+      expect(
+        tester.getSize(key('storyboard-lane-value-$rowId-opacity')).width,
+        lessThanOrEqualTo(column),
+      );
+    });
+
     testWidgets('in a cut that holds no conte they keep their names and no '
         'value', (tester) async {
       await pumpPanel(tester);

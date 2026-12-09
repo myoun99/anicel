@@ -336,7 +336,7 @@ LaneValueBar percentLaneBar(double top) => (
   unit: '%',
   origin: null,
   read: columnValueOf,
-  write: (percent) => '${columnValueText(percent.clamp(0, top))}%',
+  write: (percent) => '${columnValueText(percent)}%',
   words: null,
 );
 

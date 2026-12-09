@@ -7,8 +7,13 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart'
     show effectLaneBar;
 import 'package:anicel/src/ui/timeline/property_lane_model.dart';
-import 'package:anicel/src/ui/timeline/se_sound_lane_policy.dart'
-    show panLaneBar;
+import 'package:anicel/src/models/effect_parameter_spec.dart';
+import 'package:anicel/src/models/se_sound.dart';
+import 'package:anicel/src/models/transform_track.dart';
+import 'package:anicel/src/ui/timeline/scale_lane_form.dart' show TwoScales;
+import 'package:anicel/src/ui/timeline/se_sound_lane_policy.dart';
+import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
+    show transformPropertyLanes;
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart';
 import 'package:anicel/src/ui/timeline/timeline_lane_rows.dart';
 import 'package:anicel/src/ui/widgets/drag_value_label.dart';
@@ -72,6 +77,55 @@ void main() {
 
   FieldSlider barOf(WidgetTester tester) =>
       tester.widget<FieldSlider>(find.byType(FieldSlider));
+
+  test('the lanes that are bars: a range\'s numbers — an effect\'s, a '
+      'layer\'s Opacity, an S row\'s Volume and Pan — and not a position, a '
+      'scale or an angle, which turns its dial', () {
+    final transform = {
+      for (final lane in transformPropertyLanes(
+        TransformTrack.empty(),
+        scaleForm: const TwoScales(),
+        includeAnchorAndOpacity: true,
+      ))
+        lane.laneId: lane.bar,
+    };
+    expect((transform['opacity']!.min, transform['opacity']!.max), (0, 100));
+    expect(transform['opacity']!.unit, '%');
+    for (final unranged in ['anchor-point', 'position', 'scale', 'rotation']) {
+      expect(transform[unranged], isNull, reason: unranged);
+    }
+
+    final sound = {
+      for (final lane in seSoundPropertyLanes(
+        const SeSound(),
+        expanded: true,
+        soundAt: null,
+      ))
+        lane.laneId: lane.bar,
+    };
+    expect(sound[seSoundVolumeLaneId]!.max, 200);
+    expect(sound[seSoundPanLaneId], same(panLaneBar));
+
+    expect(effectLaneBar(EffectKind.blur.parameters.first)!.unit, ' px');
+    expect(
+      effectLaneBar(EffectKind.hueSaturation.parameters.first),
+      isNull,
+      reason: 'the Hue is an angle',
+    );
+    expect(
+      effectLaneBar(
+        const EffectParameterSpec(
+          id: 'flat',
+          label: 'Flat',
+          defaultValue: 1,
+          minimum: 1,
+          maximum: 1,
+        ),
+      ),
+      isNull,
+      reason: 'a plugin\'s number with nothing between its ends',
+    );
+  });
 
   testWidgets('an effect number with a range is a bar, not a number box — '
       'the settings bar where its column has the room, its name in the row '

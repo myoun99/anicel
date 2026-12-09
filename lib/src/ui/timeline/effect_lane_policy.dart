@@ -304,7 +304,7 @@ List<PropertyLaneRow> effectPropertyLanes(
           scrubValue: !numbered
               ? null
               : (label, delta) => scrubEffectLaneValue(spec, label, delta),
-          bar: numbered ? effectLaneBar(spec) : null,
+          bar: effectLaneBar(spec),
           curve: valueAt == null || !numbered
               ? null
               : (
@@ -434,7 +434,7 @@ LaneValueBar? effectLaneBar(EffectParameterSpec spec) {
     unit: unit,
     origin: null,
     read: (label) => parseEffectLaneValue(spec, label),
-    write: (value) => formatEffectLaneValue(spec, spec.clamp(value)),
+    write: (value) => formatEffectLaneValue(spec, value),
     words: null,
   );
 }
