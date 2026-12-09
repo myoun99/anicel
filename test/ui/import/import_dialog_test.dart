@@ -137,7 +137,15 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
     final lines = watchTheLine(tester);
-    final counted = watchTheBar(tester);
+    String? saidAsTheReadsAreWaitedFor;
+    final counted = watchTheBar(
+      tester,
+      onShare: (share) {
+        if (share == 1 / 2 && lines.isNotEmpty) {
+          saidAsTheReadsAreWaitedFor ??= lines.last;
+        }
+      },
+    );
     await pumpPastTheWaitWindow(tester);
 
     expect(
@@ -156,6 +164,11 @@ void main() {
     // and the wait is a piece of the bar as the row is — then the read the
     // first of the placed file's three stretches still to come.
     expectOneBar(counted, [0, 1 / 2, 1 / 2 + 1 / 6, 1]);
+    expect(
+      saidAsTheReadsAreWaitedFor,
+      AppText.strings.imStepReading,
+      reason: 'the wait says what it waits for',
+    );
   });
 
   testWidgets('single files import with destination/fit defaults filled — '

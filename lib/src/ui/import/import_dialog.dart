@@ -1848,7 +1848,6 @@ class _ImportDialogState extends State<ImportDialog> {
       }
       await _placeOneFile(path, kind, tally, within);
     }
-    _step.value = '';
     report(1);
     return true;
   }
