@@ -59,12 +59,12 @@ void main() {
     },
   );
 
-  CutRead cut(BitmapSurface surface) => readCutPiece(
-    region: CanvasSelectionRegion.shape(
-      CanvasSelectionShape.rect(left: 100, top: 20, right: 180, bottom: 60),
-    ),
-    surface: surface,
-  )!;
+  final outline = CanvasSelectionRegion.shape(
+    CanvasSelectionShape.rect(left: 100, top: 20, right: 180, bottom: 60),
+  );
+
+  CutRead cut(BitmapSurface surface) =>
+      readCutPiece(region: outline, surface: surface)!;
 
   /// Whether [rgba] is the surface's under [piece]'s box where the cut's
   /// rectangle covers it, and clear past it.
@@ -130,6 +130,40 @@ void main() {
     );
     expectTheSurfaces(image.rgba, piece, surface);
     expect(EngineStampPictures.debugReadBack, readBack, reason: 'read back');
+  });
+
+  // 🗣️card whole-canvas-pixel-verbs-are-slow-on-a-5000-canvas ③: what the
+  // lift took, told — a copy's press waits for neither.
+  test('a piece read ahead is the piece read where it stands, waited for — '
+      'and none where the outline takes nothing', () async {
+    final surface = artwork();
+    final ahead = (await patiently(
+      readCutPieceAhead(region: outline, surface: surface),
+    ))!.piece;
+    final waited = cut(surface).piece;
+    expect(
+      (ahead.originLeft, ahead.originTop, ahead.image.width),
+      (waited.originLeft, waited.originTop, waited.image.width),
+    );
+    expect(ahead.image.rgba, waited.image.rgba);
+
+    final clearUnder = Uint8List(side * side * 4)..[3] = 255;
+    final clear = BitmapSurface(
+      canvasSize: const CanvasSize(width: 512, height: 512),
+      tileSize: side,
+      tiles: {
+        TileCoord(x: 0, y: 0): BitmapTile(size: side, pixels: clearUnder),
+      },
+    );
+    expect(
+      await patiently(readCutPieceAhead(region: outline, surface: clear)),
+      isNull,
+    );
+    expect(
+      readCutPiece(region: outline, surface: clear),
+      isNull,
+      reason: '⛔CONTROL: nor does the waited read take any',
+    );
   });
 
   test('told, it is handed up on the next engine from the bytes it holds',

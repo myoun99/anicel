@@ -34,7 +34,12 @@ import '../../services/command.dart'
 import '../../services/commands/cel_pixel_overwrite_command.dart';
 import '../../services/cut_frame_composite_plan.dart' show layerPlacementAt;
 import '../../services/cut_piece_lift.dart'
-    show CutRead, buildCutPieceFromPicture, cutPixelsTaken, readCutPiece;
+    show
+        CutRead,
+        buildCutPieceFromPicture,
+        cutPixelsTaken,
+        readCutPiece,
+        readCutPieceAhead;
 import '../../services/cut_piece_stamp.dart' show buildCutPasteDab;
 import '../../services/layer_pose_matrix.dart' show LayerPlacement;
 import '../../services/media/viewer_document.dart' show cropStraightRgba;
@@ -694,10 +699,69 @@ class PixelVerbs {
   ///
   /// Null when there is nothing to read, and a holder then keeps what it
   /// held (the cut's law — `readCutPiece`).
-  ({BrushFrameKey key, CutRead read})? _standingCut({
+  ///
+  /// A STEP, handed to [hold]: the cel and the selection read at the press,
+  /// and the piece read ahead of the step with no wait for the GPU here
+  /// ([readCutPieceAhead]) — or, where the step is taken before that is
+  /// told, read where it stands, waited for (`StepUnderWay`).
+  ///
+  /// 🗣️card whole-canvas-pixel-verbs-are-slow-on-a-5000-canvas ③
+  /// (브러시/렌더링 2026-12-10): the press waited for the lift to say
+  /// whether it took anything — 🔬24–43 ms of a copy on the desktop's VM.
+  /// One block's step, as a confirm's (a-single-cel-confirm-still-waits-
+  /// for-the-gpu-in-its-step-Q1 = a): what comes meanwhile takes it first.
+  PressedStep _standingCut(
+    void Function(({BrushFrameKey key, CutRead read})? cut) hold, {
     CanvasSelectionRegion? selection,
     SelectionMaskOptions options = SelectionMaskOptions.none,
   }) {
+    final asked = _standingCutAsked(selection, options);
+    if (asked == null) {
+      return (ahead: null, step: () => hold(null));
+    }
+    final (:key, :region, :surface, options: softness) = asked;
+    ({BrushFrameKey key, CutRead read})? cutOf(CutRead? read) =>
+        read == null ? null : (key: key, read: read);
+    ({BrushFrameKey key, CutRead read})? told;
+    var isTold = false;
+    return (
+      ahead: (_) async {
+        told = cutOf(
+          await readCutPieceAhead(
+            region: region,
+            surface: surface,
+            options: softness,
+          ),
+        );
+        isTold = true;
+      },
+      step: () => hold(
+        isTold
+            ? told
+            : cutOf(
+                readCutPiece(
+                  region: region,
+                  surface: surface,
+                  options: softness,
+                ),
+              ),
+      ),
+    );
+  }
+
+  /// What [_standingCut] reads, read now: the standing cel, its surface,
+  /// and the region it reads through at its softness — null where there is
+  /// none.
+  ({
+    BrushFrameKey key,
+    CanvasSelectionRegion region,
+    BitmapSurface surface,
+    SelectionMaskOptions options,
+  })?
+  _standingCutAsked(
+    CanvasSelectionRegion? selection,
+    SelectionMaskOptions options,
+  ) {
     final key = _standingDrawing();
     final coordinator = _pixelEditing.coordinator;
     if (key == null || coordinator == null) {
@@ -715,13 +779,13 @@ class PixelVerbs {
     if (region == null) {
       return null;
     }
-    final read = readCutPiece(
+    return (
+      key: key,
       region: region,
       surface: surface,
       // The softness is the SELECTION's: a whole picture has none.
       options: selection == null ? SelectionMaskOptions.none : options,
     );
-    return read == null ? null : (key: key, read: read);
   }
 
   /// Takes what [cut] read off its cel, as one undo — the cut that takes
@@ -767,7 +831,7 @@ class PixelVerbs {
   /// [source] is the cut tool's 대상 (I-163): under 「표시」 the whole is
   /// the whole of what the canvas SHOWS ([cutShown]), and the cut has its
   /// picture to work out [ahead] of the step that takes it; the cel's own
-  /// pixels need none.
+  /// pixels, the piece read off it ([_standingCut]).
   PressedStep cutWhole({
     required CanvasReadSource source,
     required bool takeWhatItCuts,
@@ -775,20 +839,16 @@ class PixelVerbs {
     if (source == CanvasReadSource.display) {
       return cutShown(null, takeWhatItCuts: takeWhatItCuts);
     }
-    return (
-      ahead: null,
-      step: () {
-        final hand = cutToolHand;
-        if (hand == null) {
-          return;
-        }
-        final cut = _standingCut();
-        cutIntoTheHand(cut?.read.piece, hand);
-        if (cut != null && takeWhatItCuts) {
-          _takeOffTheCel(cut);
-        }
-      },
-    );
+    return _standingCut((cut) {
+      final hand = cutToolHand;
+      if (hand == null) {
+        return;
+      }
+      cutIntoTheHand(cut?.read.piece, hand);
+      if (cut != null && takeWhatItCuts) {
+        _takeOffTheCel(cut);
+      }
+    });
   }
 
   /// What 「표시」 cuts out of (I-163): 「다른 이름으로 저장」's picture, held
@@ -990,11 +1050,8 @@ class PixelVerbs {
       return (ahead: null, step: () {});
     }
     return switch (verb) {
-      PixelClipboardVerb.cut => (
-        ahead: null,
-        step: () => _copyPixels(takeWhatItCopies: true),
-      ),
-      PixelClipboardVerb.copy => (ahead: null, step: _copyPixels),
+      PixelClipboardVerb.cut => _copyPixels(takeWhatItCopies: true),
+      PixelClipboardVerb.copy => _copyPixels(),
       PixelClipboardVerb.pasteAbove => _pastePixels(BrushBlendMode.color),
       PixelClipboardVerb.pasteBelow => _pastePixels(BrushBlendMode.behind),
     };
@@ -1009,19 +1066,21 @@ class PixelVerbs {
   /// [takeWhatItCopies] is 픽셀 잘라내기 (I-90): what the board took leaves
   /// the cel, as one undo — 「원본대상 삭제하고 복사한단느낌. 진짜 단어 그대로
   /// 잘라내기」.
-  void _copyPixels({bool takeWhatItCopies = false}) {
+  PressedStep _copyPixels({bool takeWhatItCopies = false}) {
     final canvas = pixelVerbCanvas?.call();
-    final cut = _standingCut(
+    return _standingCut(
+      (cut) {
+        if (cut == null) {
+          return;
+        }
+        _pixelBoard.hold(cut.read.piece);
+        if (takeWhatItCopies) {
+          _takeOffTheCel(cut);
+        }
+      },
       selection: canvas?.region,
       options: canvas?.mask ?? SelectionMaskOptions.none,
     );
-    if (cut == null) {
-      return;
-    }
-    _pixelBoard.hold(cut.read.piece);
-    if (takeWhatItCopies) {
-      _takeOffTheCel(cut);
-    }
   }
 
   /// 픽셀 위 / 아래 붙여넣기: the pixel board, back at the cel coordinates it

@@ -58,12 +58,36 @@ CutRead? readCutPiece({
   // for a soft edge — with no options every mask byte is 0 or 255 and there
   // is nothing to decide.
   final id = _nextCutPieceId();
-  final lifted = liftSelectionPixels(
-    region: region,
-    surface: surface,
-    options: options,
-    stampId: id,
+  return _readAs(
+    liftSelectionPixels(
+      region: region,
+      surface: surface,
+      options: options,
+      stampId: id,
+    ),
   );
+}
+
+/// [readCutPiece] with no wait for the GPU here: what the lift took told
+/// ([liftSelectionPixelsAhead]) — the same piece, or null.
+Future<CutRead?> readCutPieceAhead({
+  required CanvasSelectionRegion region,
+  required BitmapSurface surface,
+  SelectionMaskOptions options = SelectionMaskOptions.none,
+}) async {
+  final id = _nextCutPieceId();
+  return _readAs(
+    await liftSelectionPixelsAhead(
+      region: region,
+      surface: surface,
+      options: options,
+      stampId: id,
+    ),
+  );
+}
+
+/// What [lifted] took, as a piece — none where it took nothing.
+CutRead? _readAs(SelectionPixels? lifted) {
   // Scraping an empty stretch of cel must NOT hand back a blank piece: the
   // slot is a long-term holder that survives frames, cuts and projects, and
   // overwriting it with nothing would make one stray drag the only way to
