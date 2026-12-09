@@ -97,8 +97,7 @@ void expectOneBar(List<double> told, List<double> stops) {
 
 /// The wait window [press] stood behind — read while it was up, and gone
 /// now — or null when the press stood behind none: a step on one block,
-/// taken once what it works out ahead is ([StepUnderWay]) — waited out
-/// here too.
+/// which works out ahead with no window ([StepUnderWay]), taken here.
 ///
 /// For a step that runs on the frame clock alone (F-551's doors: a step
 /// taken whole on the UI thread once the window is drawn); work that hops
@@ -139,6 +138,13 @@ Future<AppProgressDialog?> stepBehind(
 ) async {
   final seen = _WindowSeen(tester);
   await press();
+  // Taken where it stands, as anything that comes next would take it: the
+  // frames after it are the ones it landed in, as when it was taken at the
+  // press. ⛔Not waited out on the machine's clock: a frame picture made
+  // ahead meanwhile was left unfreed as the test ended. What it works out
+  // ahead is pinned where that is the question
+  // (a_step_on_one_block_takes_no_window_test, brush_canvas_selection_test).
+  StepUnderWay.instance.settle();
   final window = find.byType(AppProgressDialog);
   bool over() => seen.window != null && window.evaluate().isEmpty;
   // Frames counted, not settled: the spinner turns until the step is over,
@@ -155,12 +161,6 @@ Future<AppProgressDialog?> stepBehind(
   seen.stop();
   final stood = seen.window;
   if (stood == null) {
-    await settleAsync(tester, () => !StepUnderWay.instance.isUnderWay);
-    expect(
-      StepUnderWay.instance.isUnderWay,
-      isFalse,
-      reason: 'the step on one block was taken',
-    );
     return null;
   }
   expect(over(), isTrue, reason: 'the step behind the window was over');
