@@ -282,10 +282,8 @@ void main() {
       final session = projects.active;
       final firstCut = session.activeCutId!;
       const secondCut = CutId('c2');
-      session.timelineZoom.remember(
-        secondCut,
-        TimelineZoomLimits.referencePixelsPerFrame * 2,
-      );
+      session.timelineZoom.of(secondCut).value =
+          TimelineZoomLimits.referencePixelsPerFrame * 2;
       ScrollController along(String key) =>
           scrollableOf(tester, find.byKey(ValueKey<String>(key))).controller!;
       ScrollController rows() => along(layersKey);

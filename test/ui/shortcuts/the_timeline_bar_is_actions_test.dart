@@ -76,7 +76,7 @@ void main() {
   testWidgets('the zoom keys step the zoom of the panel being worked in, '
       'and only that one', (tester) async {
     final session = await pumpApp(tester);
-    double timeline() => session.timelineZoom.zoomOf(session.activeCutId)!;
+    double timeline() => session.timelineZoom.of(session.activeCutId).value;
     double storyboard() => session.panelViews.storyboardPixelsPerFrame.value;
 
     await workIn(tester, WorkingPanel.timeline);

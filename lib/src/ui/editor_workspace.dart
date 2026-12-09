@@ -19,7 +19,6 @@ import '../models/brush_group_id.dart';
 import '../models/brush_preset.dart';
 import '../models/brush_preset_id.dart';
 import '../models/canvas_shape_kind.dart';
-import '../models/cut_id.dart';
 import '../models/media_viewer_bookmark.dart' show MediaViewerBookmark;
 import '../models/project.dart'
     show Project, defaultProjectBackdropArgb, defaultProjectPasteboardArgb;
@@ -1012,11 +1011,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     TimelineOrientation.horizontal,
   );
 
-  // One shared zoom readout drives whichever view is shown; the values are
-  // kept per view so each keeps a sensible default scale.
-  final ValueNotifier<double> _timelinePixelsPerFrame = ValueNotifier(
-    TimelineZoomLimits.referencePixelsPerFrame,
-  );
+  /// The timeline's zoom — the open cut's, each cut's its own notifier
+  /// held by the session and saved beside its file (`TimelineZoomMemory`,
+  /// F-253 → H78), which the timeline and the X-sheet both show.
+  ValueNotifier<double> get _timelinePixelsPerFrame =>
+      widget.session.timelineZoom.of(widget.session.activeCutId);
 
   /// The conte's zoom — the PROJECT's, held by the session and saved beside
   /// its file (`PanelViewMemory`, F-267). ↩️It was the window's, one for
@@ -1024,31 +1023,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   ValueNotifier<double> get _storyboardPixelsPerFrame =>
       widget.session.panelViews.storyboardPixelsPerFrame;
 
-  /// The cut [_timelinePixelsPerFrame] was last set for (F-253) — a notify
-  /// that leaves the active cut where it was leaves the zoom alone.
-  CutId? _timelineZoomCut;
-
-  /// The timeline's zoom follows the active cut: each cut shows at the zoom
-  /// it was left at ([TimelineZoomMemory]), and a cut nobody zoomed at the
-  /// zoom to work at (F-403; 200% on the bar since F-491) — not at the zoom
-  /// the last cut was left at.
-  void _followTimelineZoomToCut() {
-    final session = widget.session;
-    final cut = session.activeCutId;
-    if (cut == _timelineZoomCut) {
-      return;
-    }
-    _timelineZoomCut = cut;
-    _timelinePixelsPerFrame.value =
-        session.timelineZoom.zoomOf(cut) ??
-        TimelineZoomLimits.referencePixelsPerFrame;
-  }
-
-  /// The zoom readout's one writer: the timeline shows [value], and the
-  /// active cut remembers it.
+  /// The zoom readout's one writer: the open cut's zoom is [value].
   void _setTimelineZoom(double value) {
     _timelinePixelsPerFrame.value = value;
-    widget.session.timelineZoom.remember(widget.session.activeCutId, value);
   }
 
   /// The storyboard's zoom readout's one writer — a method like the
@@ -1549,10 +1526,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // whenever a different one is opened under us.
     _viewersSeededFrom = null;
     _syncViewersWithProject();
-    // F-253: the zoom is the cut's — this project's active cut's, from now.
-    _timelineZoomCut = null;
-    _followTimelineZoomToCut();
-    session.addListener(_followTimelineZoomToCut);
     session.addListener(_syncViewersWithProject);
     _showFontsOf(session);
   }
@@ -1731,7 +1704,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _foldedStoryboard.unbindSession();
     session.workingPanelListenable.removeListener(_flipHud.syncFlipAxis);
     session.removeListener(_syncViewersWithProject);
-    session.removeListener(_followTimelineZoomToCut);
     session.removeListener(_followProjectFonts);
   }
 
@@ -2057,7 +2029,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _disposeLocalToolNotifiers();
     _views.dispose();
     _timelineOrientation.dispose();
-    _timelinePixelsPerFrame.dispose();
     _storyboardTrackLaneHeight.dispose();
     _bottomInsetOverride.dispose();
     _brushPresetView.dispose();

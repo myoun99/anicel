@@ -140,7 +140,7 @@ void main() {
     final zoom = timelineZoom(tester);
     expectFits(zoom, frames + 1, frameAxisOf(tester).viewportDimension);
     expect(frameAxisOf(tester).pixels, 0, reason: 'at its start');
-    expect(session.timelineZoom.zoomOf(session.activeCutId), zoom);
+    expect(session.timelineZoom.of(session.activeCutId).value, zoom);
   });
 
   testWidgets('on the conte, the movie\'s end line', (tester) async {

@@ -24,6 +24,7 @@ import 'package:anicel/src/ui/timeline/property_lane_model.dart'
     show laneGroupKey;
 import 'package:anicel/src/ui/timeline/timeline_frame_ruler_painter.dart'
     show timelineFramePlaceLabel;
+import 'package:anicel/src/ui/timeline/timeline_zoom_limits.dart';
 import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
     show transformGroupHeaderLane;
 
@@ -265,9 +266,9 @@ void main() {
       'F-267, 유저 2026-10-01: 「프로젝트와 같이 저장되도록」)', () async {
     final s = EditorSessionManager(initialProject: twoCuts());
     final first = s.activeCutId!;
-    s.timelineZoom.remember(const CutId('c2'), 37.5);
+    s.timelineZoom.of(const CutId('c2')).value = 37.5;
     // A cut deleted since it was zoomed: the memory keeps no list of cuts.
-    s.timelineZoom.remember(const CutId('gone'), 9);
+    s.timelineZoom.of(const CutId('gone')).value = 9;
     expect(
       s.projectFile.hasUnsavedChanges,
       isFalse,
@@ -277,7 +278,7 @@ void main() {
       projectPath,
       asked: SaveAsked.byAPerson,
     );
-    s.timelineZoom.remember(const CutId('c2'), 12);
+    s.timelineZoom.of(const CutId('c2')).value = 12;
     await s.projectDoor.saveProjectToFile(
       projectPath,
       asked: SaveAsked.byAPerson,
@@ -285,10 +286,10 @@ void main() {
     s.dispose();
 
     final reopened = await openedSession(projectPath);
-    expect(reopened.timelineZoom.zoomOf(const CutId('c2')), 12);
+    expect(reopened.timelineZoom.of(const CutId('c2')).value, 12);
     expect(
-      reopened.timelineZoom.zoomOf(first),
-      isNull,
+      reopened.timelineZoom.of(first).value,
+      TimelineZoomLimits.referencePixelsPerFrame,
       reason: 'it opens at the default, not at another cut\'s zoom',
     );
     expect(

@@ -2111,6 +2111,7 @@ class EditorSessionManager extends ChangeNotifier
     canvasViewport.dispose,
     playbackViewport.dispose,
     panelViews.dispose,
+    timelineZoom.dispose,
     historyPictures.dispose,
     () => unawaited(movieCels.dispose()),
     standing.dispose,

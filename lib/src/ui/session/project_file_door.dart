@@ -1290,7 +1290,7 @@ class ProjectFileDoor {
     for (final MapEntry(key: cut, value: zoom)
         in resume.timelineZoom.entries) {
       if (cutPositionOf(project, cut) != null) {
-        _timelineZoom.remember(cut, zoom);
+        _timelineZoom.of(cut).value = zoom;
       }
     }
     // The conte at the zoom each timeline was left at, and each panel
