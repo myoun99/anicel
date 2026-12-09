@@ -112,7 +112,10 @@ void main() {
     await open(tester);
     final before = tester.getCenter(_handle(SheetFormHandle.corner));
     final press = await tester.startGesture(before);
-    await press.moveBy(const Offset(30, 40));
+    // In two moves: each goes from the press, not from the last move.
+    await press.moveBy(const Offset(15, 20));
+    await tester.pump();
+    await press.moveBy(const Offset(15, 20));
     await tester.pump();
     await press.up();
     await tester.pump();

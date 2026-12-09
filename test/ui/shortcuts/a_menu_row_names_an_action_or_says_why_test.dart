@@ -50,10 +50,11 @@ const ledger = <String, Why>{
   'dialogs/timesheet_format_window.dart | key': Why.aChoice,
   // ⚠️MY READING of F-580's answer: the device's papers are kept as its
   // brushes are (I-197, 「브러시 프리셋처럼 … 개별로 내보내기」), and the brush
-  // library's rows — its ⋯'s and its ＋ — take no key. So a paper's ▸ and
-  // the row that brings one in.
+  // library's rows — its ⋯'s and its ＋ — take no key. So a paper's ▸ —
+  // fitted again too — and the row that brings one in.
   "dialogs/timesheet_format_window.dart | '\$key-delete'": Why.declined,
   "dialogs/timesheet_format_window.dart | '\$key-export'": Why.declined,
+  "dialogs/timesheet_format_window.dart | '\$key-refit'": Why.declined,
   "dialogs/timesheet_format_window.dart | 'timesheet-format-paper-import'":
       Why.declined,
   // F-391: a stop of the zoom list — one value of a settings list; all its
