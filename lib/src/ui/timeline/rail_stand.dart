@@ -28,7 +28,18 @@ class RailStand extends StatelessWidget {
   /// Whether the row at [context] is the one stood on — [context] rebuilt
   /// when it stops or starts being; null where no kept row stands above or
   /// no grid does (a row told by what builds it).
+  ///
+  /// ⛔The berth is heard only under a grid's stand. 🔬Card
+  /// a-cut-change-rebuilds-the-conte-seats-looking-up-every-layer (12-09):
+  /// the conte panel's rail has none — its rows are lit by their own
+  /// addresses, as what builds them says — yet its plates heard which
+  /// layer each conte seat and the camera row wore, the cut stood in's, so
+  /// every cut a scrub crossed built each of their plates and painted each
+  /// label again whole, its names and its chips, for an answer of null.
   static bool? standsOnRow(BuildContext context) {
+    if (context.getInheritedWidgetOfExactType<_StoodLayer>() == null) {
+      return null;
+    }
     final layerId = BerthRow.of(context)?.id;
     if (layerId == null) {
       return null;

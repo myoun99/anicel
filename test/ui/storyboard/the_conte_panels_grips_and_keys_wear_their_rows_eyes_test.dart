@@ -211,17 +211,9 @@ void main() {
       pixelsPerFrame: 12,
     );
     final eye = find.named('storyboard-layer-visibility-a-conte');
-    bool shown() {
-      final layer = session.repository
-          .requireProject()
-          .tracks
-          .single
-          .cuts
-          .first
-          .layers
-          .firstWhere((layer) => layer.id == const LayerId('a-conte'));
-      return RailEyes.of(tester.element(eye), layer).shown;
-    }
+    // What the head's eye is handed — its own ([RowEyes]), as a head the
+    // rail wears alone is.
+    bool shown() => RowEyes.of(tester.element(eye))!.eye.shown;
 
     expect(shown(), isTrue, reason: '⛔전제: the folder shows');
 

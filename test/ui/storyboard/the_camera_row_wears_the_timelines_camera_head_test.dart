@@ -116,7 +116,7 @@ void main() {
       );
 
   /// What the head's eye shows — handed down past the head's keep
-  /// (`RailEyes`), never the [TimelineLayerControlsRow.layer] the head was
+  /// (`RowEyes`), never the [TimelineLayerControlsRow.layer] the head was
   /// built for.
   bool eyeOn(WidgetTester tester) => tester
       .widget<LayerVisibilityToggleButton>(
