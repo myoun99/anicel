@@ -68,6 +68,14 @@ void main() {
       await store.load(),
       const AppGpuSettings(preference: AppGpuPreference.highPerformance),
     );
+
+    // -Q8: every version reads this one file, and one stamped later than
+    // this build knows is no choice — the runner reads it so too.
+    await File(store.filePath).writeAsString(
+      '{"version":${AppGpuSettingsStore.version + 1},'
+      '"preference":"highPerformance"}',
+    );
+    expect(await store.load(), isNull, reason: 'a later version\'s shape');
   });
 
   test('what the run started with is the first word only — a later restore '

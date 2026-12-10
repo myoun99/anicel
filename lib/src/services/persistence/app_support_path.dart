@@ -14,7 +14,7 @@ import '../flutter_test_run.dart';
 /// 🚨**IT IS NOT ONLY SETTINGS, and this doc used to claim「never project
 /// data」.** What actually lives here today:
 ///
-/// • `Settings/` — fifteen settings files, `brush_tips/`, the user's
+/// • `<version>/Settings/` — the settings files, `brush_tips/`, the user's
 ///   own tip images, `fonts/`, the font files they brought, and
 ///   `sheet_forms/`, the company papers they fitted (I-197). See
 ///   [appSettingsFilePath].
@@ -26,6 +26,10 @@ import '../flutter_test_run.dart';
 /// • `launch-labels.txt` — the launch splash's stage names in the app's
 ///   language, written by a run and read by the next one's runner, which
 ///   speaks before Dart does. See `LaunchSplash.labelsFileName`.
+/// • `gpu_settings.json` — the GPU choice, the one setting outside every
+///   version's room: the runner reads it before Dart runs, so a raised
+///   version's empty room would lose it at its first launch (-Q8 12-10).
+///   See `AppGpuSettingsStore.defaultFilePath`.
 /// • `ShaderCache/` — what the GPU engine's shader compiler made, for the
 ///   next launch to hand its driver instead of compiling it again
 ///   (🗣️유저 2026-11-13, the-wait-window-stands-seven-seconds-on-the-surface-Q1
@@ -165,7 +169,6 @@ const List<String> appSettingsEntries = <String>[
   'frame_count_settings.json',
   'fx_plugins',
   'frame_grid_settings.json',
-  'gpu_settings.json',
   'input_settings.json',
   'language_settings.json',
   'launch_notice.json',

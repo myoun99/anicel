@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_gpu_settings.dart';
 import 'package:anicel/src/services/persistence/app_gpu_settings_store.dart';
+import 'package:anicel/src/services/persistence/app_support_path.dart';
 
 import '../helpers/source_body.dart';
 
@@ -31,6 +32,10 @@ void main() {
     final path = AppGpuSettingsStore.defaultFilePath();
     expect(path, contains('/anicel/'));
     final tail = path.split('/anicel/').last;
+    // 🗣️-Q8 (유저 12-10 「GPU 파일만 판 방 밖에」): in no version's room, so
+    // a raised version's first launch reads it too.
+    expect(tail, 'gpu_settings.json', reason: 'outside every room');
+    expect(path, isNot(contains(settingsRoom)));
     expect(reader, contains('GetEnvironmentVariable(L"APPDATA"'));
     expect(
       reader,
@@ -38,19 +43,26 @@ void main() {
     );
   });
 
-  test('the runner reads the key the settings write, in the shape of the '
-      'version it knows', () {
+  test('the runner reads the key the settings write, and no choice from a '
+      'file stamped later than the version it knows — as Dart reads it', () {
     // The preference's key — the file holds the plugins' limit too, which
     // the runner does not read.
     final json = const AppGpuSettings().toJson();
     final key = json.keys.singleWhere(
       (key) => json[key] == AppGpuPreference.auto.name,
     );
-    expect(readerOf(), contains('"\\"$key\\""'));
+    final reader = readerOf();
+    expect(reader, contains('"\\"$key\\""'));
+    // Every version reads the one file (-Q8), so the stamp is read too.
+    expect(reader, contains(r'const std::string stamp = "\"version\"";'));
     expect(
-      AppGpuSettingsStore.version,
-      1,
-      reason: 'the runner reads the first version\'s shape — change both',
+      RegExp(
+        r'std::atoi\(text\.c_str\(\) \+ colon \+ 1\) > '
+        '${AppGpuSettingsStore.version}\\) \\{\\s*'
+        'return flutter::GpuPreference::NoPreference;',
+      ).hasMatch(reader),
+      isTrue,
+      reason: 'the runner knows the store\'s version — change both',
     );
   });
 
