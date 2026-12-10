@@ -746,19 +746,28 @@ bool holdsSingletonOfKind(Iterable<Layer> layers, LayerKind kind) =>
     layers.any((layer) => layer.kind == kind && !isAttachedLayer(layer));
 
 /// Whether a copy of [layer] may land in the cut [layer] stands in — a
-/// duplicate, a linked copy.
+/// duplicate.
 ///
 /// A track-owned SE row has no cut-layer shape to copy
-/// ([LayerKind.isClipboardCopyable]), an attach row's cel links point into
-/// its base's cels, so a copy of it would double-link them, and R9 #7: a
-/// per-cut singleton cannot have a second.
+/// ([LayerKind.isClipboardCopyable]), and R9 #7: a per-cut singleton
+/// cannot have a second. An attach row is copied riding (F-681, 유저
+/// 2026-12-09: 「어태치 레이어도 복제 가능하게」): its copy's side of the
+/// links names its own cels. ↩️W5's v1 stood it down here — the copy would
+/// have linked into the source's cels.
 ///
 /// ↩️The layer board asked the first two as well, until it took what a
 /// delete takes (F-535).
 bool layerTakesACopyBesideIt(Layer layer) =>
-    layer.kind.isClipboardCopyable &&
-    !isAttachedLayer(layer) &&
-    !layer.kind.isSingletonPerCut;
+    layer.kind.isClipboardCopyable && !layer.kind.isSingletonPerCut;
+
+/// Whether a LINKED copy of [layer] may land in the cut it stands in — the
+/// same cels, beside it.
+///
+/// An attach row's cel links point into its base's cels, so a linked copy
+/// of it alone would double-link them: it is linked with its base, in the
+/// group its base copies.
+bool layerTakesALinkedCopyBesideIt(Layer layer) =>
+    layerTakesACopyBesideIt(layer) && !isAttachedLayer(layer);
 
 /// Every layer kind that PRINTS carries the timesheet-output toggle — one
 /// entrance for every row (unified layer controls, user rule): cel/image/SE

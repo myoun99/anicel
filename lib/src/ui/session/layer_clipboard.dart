@@ -448,19 +448,8 @@ class LayerClipboard implements BringsMedia {
 
   /// [row]'s ride on the row its base [landed] as: its side of the links
   /// still names the cels it was copied with.
-  LayerAttachment _ridingOn(PastedLayer landed, _CopiedLayer row) {
-    final riding = row.riding!;
-    return LayerAttachment(
-      attachedToLayerId: landed.layerId,
-      placement: riding.placement,
-      mode: riding.mode,
-      timeline: riding.timeline,
-      baseFrameLinks: {
-        for (final link in riding.baseFrameLinks.entries)
-          ?landed.minted[link.key]: link.value,
-      },
-    );
-  }
+  LayerAttachment _ridingOn(PastedLayer landed, _CopiedLayer row) =>
+      row.riding!.onCopyOf(landed.layerId, landed.minted);
 
   /// The board's rows a LINKED paste copies here.
   ///
@@ -469,7 +458,7 @@ class LayerClipboard implements BringsMedia {
   /// no cel of this one — though it may well wear the same id — and a row
   /// that is gone, or is in another cut, has none to share here. A copy
   /// lands beside its source, so a per-cut singleton has no second
-  /// ([layerTakesACopyBesideIt]). A folder of the user's lands as it would
+  /// ([layerTakesALinkedCopyBesideIt]). A folder of the user's lands as it would
   /// in an independent paste, for the rows to go in: it has no cels to link
   /// (F-532-Q2). An organizer rides in the attach group its base copies.
   List<_CopiedLayer> get _rowsToLink {
@@ -482,7 +471,7 @@ class LayerClipboard implements BringsMedia {
     return [
       for (final row in copy.rows)
         if (here.byId(row.sourceId) case final layer?
-            when layerTakesACopyBesideIt(layer) ||
+            when layerTakesALinkedCopyBesideIt(layer) ||
                 layer.kind.groupsLayers &&
                     attachOrganizerBaseOf(layer, here) == null)
           row,

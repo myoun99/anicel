@@ -654,7 +654,8 @@ enum LayerKind {
   final bool isSingletonPerCut;
 
   /// Whether a copy of a row of this kind may land BESIDE it in its cut —
-  /// a duplicate, a linked paste ([layerTakesACopyBesideIt]). The camera is
+  /// a duplicate, a linked paste ([layerTakesACopyBesideIt],
+  /// [layerTakesALinkedCopyBesideIt]). The camera is
   /// a fixture (exactly one per cut) and SE rows are track-owned — a copy of
   /// either in the cut would recreate a shape the model retired. Folders
   /// stand down in v1: a folder copy has to carry its members, which the
