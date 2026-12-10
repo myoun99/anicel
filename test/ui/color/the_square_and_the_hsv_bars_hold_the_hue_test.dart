@@ -207,6 +207,26 @@ void main() {
       expect(hsvOf(emitted.last).hue, closeTo(hue, 1));
     });
 
+    testWidgets('each bar sets its channel in its own unit — degrees, '
+        'percent, percent', (tester) async {
+      final emitted = await pumpFed(
+        tester,
+        0xFF2050C0,
+        (color, onChanged) =>
+            ColorHsvPanel(color: color, onColorChanged: onChanged),
+      );
+
+      bar(tester, 's').onChanged!(40);
+      await tester.pump();
+      expect(hsvOf(emitted.last).saturation, closeTo(0.4, 0.01));
+      bar(tester, 'v').onChanged!(30);
+      await tester.pump();
+      expect(hsvOf(emitted.last).value, closeTo(0.3, 0.01));
+      bar(tester, 'h').onChanged!(300);
+      await tester.pump();
+      expect(hsvOf(emitted.last).hue, closeTo(300, 2));
+    });
+
     testWidgets('moving one bar leaves the other two alone', (tester) async {
       final emitted = await pumpFed(
         tester,
