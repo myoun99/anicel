@@ -128,6 +128,9 @@ List<GuideHandle> guideHandles(CutGuides guides) {
           );
         }
         handles.addAll(_pointHandles(guide.id, shape));
+      // A guide this build has no word for has nowhere to be grabbed.
+      case UnreadGuideShape():
+        break;
     }
   }
   return handles;
@@ -337,6 +340,9 @@ class GuideOverlayPainter extends CustomPainter with RepaintOnProps {
         _paintSymmetry(canvas, bounds, shape, paint);
       case PerspectiveShape():
         _paintPerspective(canvas, bounds, shape, paint, guide.opacity);
+      // A guide this build has no word for draws nothing.
+      case UnreadGuideShape():
+        break;
     }
   }
 
@@ -369,6 +375,9 @@ class GuideOverlayPainter extends CustomPainter with RepaintOnProps {
             ink,
           );
         }
+      // A guide this build has no word for names nowhere: it draws nothing.
+      case UnreadGuideShape():
+        break;
     }
   }
 
@@ -805,6 +814,8 @@ CutGuides dragGuideHandle(
   final next = switch (guide.shape) {
     final SymmetryShape shape => _symmetryDragged(shape, handle, to),
     final PerspectiveShape shape => _perspectiveDragged(shape, handle, to),
+    // It has no handle to drag ([guideHandles]).
+    UnreadGuideShape() => null,
   };
   if (next == null) return guides;
   return guides.replacing(guide.copyWith(shape: next));

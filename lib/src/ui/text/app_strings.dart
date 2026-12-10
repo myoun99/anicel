@@ -2152,15 +2152,16 @@ enum AppStrings {
   /// What an opened project holds of kinds this build has no word for,
   /// kept where they stood as warnings (🗣️-Q3 12-10, card
   /// files-open-across-versions-from-the-public-release) — each by its
-  /// family and the word the file named it by.
+  /// family and its name ([UnreadPart]).
   String unreadParts(List<UnreadPart> parts) =>
       _s('unreadPartsTemplate').replaceAll(
         '{parts}',
         [
-          for (final (:family, :kindWord) in parts)
+          for (final (:family, :name) in parts)
             switch (family) {
               UnreadFamily.effect => _s('unreadEffectTemplate'),
-            }.replaceAll('{kind}', kindWord),
+              UnreadFamily.guide => _s('unreadGuideTemplate'),
+            }.replaceAll('{name}', name),
         ].join(', '),
       );
 
@@ -4004,7 +4005,8 @@ enum AppStrings {
     'fxPluginsNotOnDeviceTemplate': 'Plugins not on this device: {names}',
     'unreadPartsTemplate':
         'Kept as warnings — this version cannot read them: {parts}',
-    'unreadEffectTemplate': 'effect “{kind}”',
+    'unreadEffectTemplate': 'effect “{name}”',
+    'unreadGuideTemplate': 'guide “{name}”',
     'brImportedOneTemplate': 'Imported 1 brush from "{file}".',
     'brImportedManyTemplate': 'Imported {count} brushes from "{file}".',
     'brImportWarningsTemplate': '{summary} ({count} entries with warnings)',
@@ -6051,7 +6053,8 @@ enum AppStrings {
     'fxPluginDelete': 'プラグインを削除',
     'fxPluginsNotOnDeviceTemplate': 'このデバイスにないプラグイン: {names}',
     'unreadPartsTemplate': 'このバージョンでは読めないため、警告として残したもの: {parts}',
-    'unreadEffectTemplate': 'エフェクト「{kind}」',
+    'unreadEffectTemplate': 'エフェクト「{name}」',
+    'unreadGuideTemplate': 'ガイド「{name}」',
     'brImportedOneTemplate': '「{file}」からブラシを1個読み込みました。',
     'brImportedManyTemplate': '「{file}」からブラシを{count}個読み込みました。',
     'brImportWarningsTemplate': '{summary}（警告のある項目 {count}件）',
@@ -8135,7 +8138,8 @@ enum AppStrings {
     'fxPluginDelete': '플러그인 삭제',
     'fxPluginsNotOnDeviceTemplate': '없는 플러그인: {names}',
     'unreadPartsTemplate': '이 버전이 읽지 못해 경고로 남겨 둔 것: {parts}',
-    'unreadEffectTemplate': '이펙트 「{kind}」',
+    'unreadEffectTemplate': '이펙트 「{name}」',
+    'unreadGuideTemplate': '가이드 「{name}」',
     'brImportedOneTemplate': '「{file}」에서 브러시 1개를 가져왔습니다.',
     'brImportedManyTemplate': '「{file}」에서 브러시 {count}개를 가져왔습니다.',
     'brImportWarningsTemplate': '{summary} (경고가 있는 항목 {count}개)',
@@ -10398,7 +10402,8 @@ enum AppStrings {
         'Plug-ins absents de cet appareil : {names}',
     'unreadPartsTemplate':
         'Conservés comme avertissements — cette version ne sait pas les lire : {parts}',
-    'unreadEffectTemplate': 'effet « {kind} »',
+    'unreadEffectTemplate': 'effet « {name} »',
+    'unreadGuideTemplate': 'repère « {name} »',
     'brImportedOneTemplate': '1 pinceau importé depuis « {file} ».',
     'brImportedManyTemplate': '{count} pinceaux importés depuis « {file} ».',
     'brImportWarningsTemplate':
@@ -12404,7 +12409,8 @@ enum AppStrings {
     'fxPluginDelete': '删除插件',
     'fxPluginsNotOnDeviceTemplate': '此设备上没有的插件：{names}',
     'unreadPartsTemplate': '此版本无法读取、以警告保留的内容：{parts}',
-    'unreadEffectTemplate': '效果“{kind}”',
+    'unreadEffectTemplate': '效果“{name}”',
+    'unreadGuideTemplate': '参考线“{name}”',
     'brImportedOneTemplate': '已从“{file}”导入 1 个画笔。',
     'brImportedManyTemplate': '已从“{file}”导入 {count} 个画笔。',
     'brImportWarningsTemplate': '{summary}（{count} 项有警告）',

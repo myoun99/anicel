@@ -229,7 +229,7 @@ void main() {
         of: notice,
         matching: find.text(
           AppText.strings.unreadParts(const [
-            (family: UnreadFamily.effect, kindWord: 'glow2'),
+            (family: UnreadFamily.effect, name: 'glow2'),
           ]),
         ),
       ),
