@@ -5,19 +5,30 @@
 // in the least of the forms: a palette of its colours under each pixel's
 // index, or its 64 words as they are.
 //
-// A tile is a workgroup and a block a lane: a lane reads its block's 64
-// pixels, counts their colours and says how many words the block takes;
-// the lanes then meet (a barrier), and each writes its block where the
-// blocks before it end. The last lane says how many words the tile folds
-// to — past FOLD_MOST, it is no folded tile: its words here are no tile's,
-// and it stays as it is.
+// A tile is a workgroup and a pixel a lane: the workgroup folds four
+// blocks at a time, its blocks in their order, a lane reading its pixel of
+// one of the four. A pixel's index among its block's colours is the count
+// of colours first met before the pixel its colour was first met at; the
+// block's colours are those first met, in that order. Each block's words
+// go where the blocks before it end, and the tile folds to the words of
+// them all — past FOLD_MOST, it is no folded tile: its words here are no
+// tile's, and it stays as it is.
+//
+// 🔬A LANE A PIXEL, NOT A LANE A BLOCK (card
+// the-galaxy-tab-canvas-went-slow-on-build-1095, 2026-12-11): a lane that
+// held its block's colours and indices in arrays of its own took the
+// Galaxy Tab S9's Adreno 740 1.34 ms a tile of one colour and 1.50 of 16
+// colours a block (`cost.rs`) — 1024 tiles 1.4 s of its GPU, against
+// 0.003–0.010 ms a tile on the devices F-610 timed; with those arrays left
+// unwritten for a block of one colour, 0.015. ↩️A lane a block, each with
+// two arrays of 64 words.
 //
 // Folds any tile stored_word reads, a folded one too: the words it writes
 // are the tile's alone, whatever they were read from.
 //
 // ⚠️Compiled with its workgroup memory left as the device hands it
-// (`pipeline_unzeroed`): every lane writes its word of `fold_words` before
-// the barrier, and none reads a word before it.
+// (`pipeline_unzeroed`): each word of it is written before a barrier and
+// read only after it.
 //
 // Needs shared/tile.wgsl, shared/pages.wgsl (with its bindings) and
 // shared/stored.wgsl before it.
@@ -39,46 +50,35 @@ const FOLD_MOST_COLOURS: u32 = 47u;
 // A word a tile: the words it folds to.
 @group(0) @binding(3) var<storage, read_write> sizes: array<u32>;
 
-// The words each block takes past the table, for the lanes after it.
-var<workgroup> fold_words: array<u32, FOLD_TABLE>;
+// The lanes of a workgroup, and the blocks it folds at a time: a lane a
+// pixel of each.
+const FOLD_LANES: u32 = 256u;
+const FOLD_AT_A_TIME: u32 = 4u;
 
-@compute @workgroup_size(256, 1, 1)
-fn fold(
-  @builtin(workgroup_id) group: vec3<u32>,
-  @builtin(local_invocation_index) block: u32,
-) {
-  let tile = group.x;
-  let k = given[tile * 2u];
-  let slot = given[tile * 2u + 1u];
-  let left = (block % FOLD_ACROSS) * FOLD_BLOCK;
-  let top = (block / FOLD_ACROSS) * FOLD_BLOCK;
-  // The block's colours in the order they come, and each pixel's among
-  // them.
-  var colours: array<u32, FOLD_PIXELS>;
-  var index: array<u32, FOLD_PIXELS>;
-  var count = 0u;
-  for (var pixel = 0u; pixel < FOLD_PIXELS; pixel++) {
-    let texel = (top + pixel / FOLD_BLOCK) * TILE_SIDE + left + pixel % FOLD_BLOCK;
-    let word = stored_word(k, slot, texel);
-    var at = 0u;
-    while (at < count && colours[at] != word) {
-      at++;
-    }
-    if (at == count) {
-      colours[count] = word;
-      count++;
-    }
-    index[pixel] = at;
+// Each lane's pixel; 1 where its colour is first met in its block there,
+// else 0; and each pixel's index among its block's colours.
+var<workgroup> fold_pixels: array<u32, FOLD_LANES>;
+var<workgroup> fold_firsts: array<u32, FOLD_LANES>;
+var<workgroup> fold_indices: array<u32, FOLD_LANES>;
+// The colours of each of the blocks at hand, and the words each takes
+// past the table.
+var<workgroup> fold_counts: array<atomic<u32>, FOLD_AT_A_TIME>;
+var<workgroup> fold_words: array<u32, FOLD_AT_A_TIME>;
+// Where the first of the blocks at hand begins: past the table and the
+// words of the blocks before it.
+var<workgroup> fold_at: u32;
+
+// The least form of a block of `count` colours, the first `first`: none
+// where the table's word is the block — one colour, and one a table's
+// word can be (stored.wgsl) —, else a palette under indices of as few
+// bits as count its colours, else as it is. Its form, and the words it
+// takes past the table.
+fn fold_form(count: u32, first: u32) -> vec2<u32> {
+  if (count == 1u && fold_is_colour(first)) {
+    return vec2<u32>(FOLD_AS_IT_IS, 0u);
   }
-  // The least form: none where the table's word is the block — one
-  // colour, and one a table's word can be (stored.wgsl) —, else a palette
-  // under indices of as few bits as count its colours, else as it is.
   var form = FOLD_AS_IT_IS;
-  var words = FOLD_PIXELS;
-  let one = count == 1u && fold_is_colour(colours[0]);
-  if (one) {
-    words = 0u;
-  } else if (count <= 2u) {
+  if (count <= 2u) {
     form = 1u;
   } else if (count <= 4u) {
     form = 2u;
@@ -86,47 +86,104 @@ fn fold(
     form = 3u;
   } else if (count <= FOLD_MOST_COLOURS) {
     form = 4u;
+  } else {
+    return vec2<u32>(FOLD_AS_IT_IS, FOLD_PIXELS);
   }
-  let bits = fold_index_bits(form);
-  if (form != FOLD_AS_IT_IS) {
-    words = count + FOLD_PIXELS * bits / 32u;
-  }
-  fold_words[block] = words;
-  workgroupBarrier();
-  var at = FOLD_TABLE;
-  for (var before = 0u; before < block; before++) {
-    at += fold_words[before];
-  }
-  if (block == FOLD_TABLE - 1u) {
-    sizes[folding.x + tile] = at + words;
-  }
+  return vec2<u32>(form, count + FOLD_PIXELS * fold_index_bits(form) / 32u);
+}
+
+@compute @workgroup_size(256, 1, 1)
+fn fold(
+  @builtin(workgroup_id) group: vec3<u32>,
+  @builtin(local_invocation_index) lane: u32,
+) {
+  let tile = group.x;
+  let k = given[tile * 2u];
+  let slot = given[tile * 2u + 1u];
   let out = tile * FOLD_MOST;
-  if (one) {
-    folded[out + block] = colours[0];
-    return;
+  let pixel = lane % FOLD_PIXELS;
+  let which = lane / FOLD_PIXELS;
+  // The lane of the block's first pixel.
+  let first_lane = which * FOLD_PIXELS;
+  if (lane == 0u) {
+    fold_at = FOLD_TABLE;
   }
-  // Past the most a folded tile takes, the tile is none: nothing of the
-  // block is written past its tile's words.
-  if (at + words > FOLD_MOST) {
-    return;
-  }
-  if (form == FOLD_AS_IT_IS) {
-    folded[out + block] = at;
-    for (var pixel = 0u; pixel < FOLD_PIXELS; pixel++) {
-      folded[out + at + pixel] = colours[index[pixel]];
+  for (var block_at = 0u; block_at < FOLD_TABLE; block_at += FOLD_AT_A_TIME) {
+    let block = block_at + which;
+    if (pixel == 0u) {
+      atomicStore(&fold_counts[which], 0u);
     }
-    return;
-  }
-  folded[out + block] = at | (form << FOLD_FORM_SHIFT) | ((count - 1u) << FOLD_COUNT_SHIFT);
-  for (var colour = 0u; colour < count; colour++) {
-    folded[out + at + colour] = colours[colour];
-  }
-  let a_word = 32u / bits;
-  for (var word = 0u; word < FOLD_PIXELS / a_word; word++) {
-    var packed = 0u;
-    for (var pixel = 0u; pixel < a_word; pixel++) {
-      packed |= index[word * a_word + pixel] << (pixel * bits);
+    let left = (block % FOLD_ACROSS) * FOLD_BLOCK;
+    let top = (block / FOLD_ACROSS) * FOLD_BLOCK;
+    let word = stored_word(k, slot, (top + pixel / FOLD_BLOCK) * TILE_SIDE + left + pixel % FOLD_BLOCK);
+    fold_pixels[lane] = word;
+    workgroupBarrier();
+    // The pixel its colour is first met at: this one's at the latest.
+    var met = 0u;
+    while (fold_pixels[first_lane + met] != word) {
+      met++;
     }
-    folded[out + at + count + word] = packed;
+    let first_met = met == pixel;
+    fold_firsts[lane] = u32(first_met);
+    if (first_met) {
+      atomicAdd(&fold_counts[which], 1u);
+    }
+    workgroupBarrier();
+    let count = atomicLoad(&fold_counts[which]);
+    let form_words = fold_form(count, fold_pixels[first_lane]);
+    let form = form_words.x;
+    let words = form_words.y;
+    var index = 0u;
+    for (var before = 0u; before < met; before++) {
+      index += fold_firsts[first_lane + before];
+    }
+    fold_indices[lane] = index;
+    if (pixel == 0u) {
+      fold_words[which] = words;
+    }
+    workgroupBarrier();
+    var at = fold_at;
+    for (var before = 0u; before < which; before++) {
+      at += fold_words[before];
+    }
+    let one = words == 0u;
+    let bits = fold_index_bits(form);
+    let a_word = 32u / max(bits, 1u);
+    if (one) {
+      if (pixel == 0u) {
+        folded[out + block] = word;
+      }
+    } else if (at + words <= FOLD_MOST) {
+      // Past the most a folded tile takes, the tile is none: nothing of
+      // the block is written past its tile's words.
+      if (form == FOLD_AS_IT_IS) {
+        if (pixel == 0u) {
+          folded[out + block] = at;
+        }
+        folded[out + at + pixel] = word;
+      } else {
+        if (pixel == 0u) {
+          folded[out + block] = at | (form << FOLD_FORM_SHIFT) | ((count - 1u) << FOLD_COUNT_SHIFT);
+        }
+        if (first_met) {
+          folded[out + at + index] = word;
+        }
+        if (pixel < FOLD_PIXELS / a_word) {
+          var packed = 0u;
+          for (var each = 0u; each < a_word; each++) {
+            packed |= fold_indices[first_lane + pixel * a_word + each] << (each * bits);
+          }
+          folded[out + at + count + pixel] = packed;
+        }
+      }
+    }
+    workgroupBarrier();
+    if (lane == 0u) {
+      fold_at += fold_words[0] + fold_words[1] + fold_words[2] + fold_words[3];
+    }
+  }
+  workgroupBarrier();
+  if (lane == 0u) {
+    sizes[folding.x + tile] = fold_at;
   }
 }
