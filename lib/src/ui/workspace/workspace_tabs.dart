@@ -854,7 +854,7 @@ class _WorkspaceTabs {
         return EditorPanelTab(
           id: tabId,
           label: AppText.strings.panelShiage,
-          icon: Icons.format_color_fill_outlined,
+          icon: Icons.fact_check_outlined,
           locked: locked,
           builder: (context) => ListenableBuilder(
             listenable: Listenable.merge([
