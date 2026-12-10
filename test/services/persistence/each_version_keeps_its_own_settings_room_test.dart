@@ -83,6 +83,18 @@ void main() {
       expect(at('2.3/Settings/window.json').readAsStringSync(), '2.1');
     });
 
+    test('versions are numbers: 9.0 is below 10.0', () {
+      lay('Settings/window.json', 'before versions');
+      lay('9.0/Settings/window.json', '9.0');
+
+      expect(
+        copyThePreviousVersionsSettings(containerRoot: root(), version: '10.0'),
+        isTrue,
+      );
+
+      expect(at('10.0/Settings/window.json').readAsStringSync(), '9.0');
+    });
+
     test('⛔a version above this one is never read', () {
       final major = int.parse(appSettingsVersion.split('.').first);
       lay('${major + 1}.0/Settings/window.json', 'above');
