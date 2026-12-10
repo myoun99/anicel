@@ -15,6 +15,8 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/layer_mark.dart';
+import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timesheet_document.dart';
 import 'package:anicel/src/models/timesheet_sheet_kind.dart';
@@ -42,6 +44,7 @@ void main() {
     test('the timesheet on ${kind.jsonValue} printed again draws the words '
         'it drew', () {
       final document = _sheet(kind);
+      expect(document.books, isNotEmpty, reason: 'the premise: a book');
       final layout = TimesheetDocumentLayout(document: document);
       Set<ui.Paragraph> printed() {
         final canvas = _Paragraphs();
@@ -113,11 +116,13 @@ TimesheetDocument _sheet(TimesheetSheetKind kind) => TimesheetDocument.fromCut(
           4: TimelineExposure.drawing(FrameId('a-f2'), length: 2),
         },
       ),
-      // A book between the cels (D24): its tag over the ACTION block.
+      // A book between the cels (D24 · F-578, 美術): its tag over the ACTION
+      // block.
       Layer(
         id: const LayerId('bg'),
         name: 'BG',
         kind: LayerKind.image,
+        mark: const LayerMark(process: LayerProcess.art),
         frames: const [],
       ),
       Layer(id: const LayerId('b'), name: 'B', frames: const []),
