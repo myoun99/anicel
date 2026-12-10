@@ -48,6 +48,7 @@ void main() {
       pasteboardReach: PasteboardReach.whole,
       paintPaper: true,
       paperBackground: ProjectBackground.defaultBackground,
+      look: null,
     ),
     surfaceOf: (_) => null,
     live: (

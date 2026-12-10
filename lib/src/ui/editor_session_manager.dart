@@ -162,6 +162,7 @@ import 'session/layer_row_drag.dart';
 import 'session/lane_range_move_drag.dart';
 import 'session/instructions.dart';
 import 'session/onion_skin.dart';
+import 'shiage/shiage_view.dart';
 import 'session/effects_and_fx.dart';
 import 'session/lane_verbs.dart';
 import 'session/auto_frame_for_stroke.dart';
@@ -687,6 +688,7 @@ class EditorSessionManager extends ChangeNotifier
     appSettings: appSettings,
     renderCaches: renderCaches,
     settings: projectSettings,
+    shiage: shiageView,
     audioConformStore: audioConformStore,
     movieCels: movieCels,
     voiceRecording: voiceRecording,
@@ -748,6 +750,7 @@ class EditorSessionManager extends ChangeNotifier
       ByIdentity(dragPreview.value),
       ByIdentity(onionSkin.layerIds.value),
       onionSkin.settings.value,
+      shiageView.value,
     ),
     // The track's SE rows join the frames of the cut stood in alone, and
     // its camera follows a drag in flight ([EditingCanvas.playedStackAt],
@@ -2116,6 +2119,7 @@ class EditorSessionManager extends ChangeNotifier
     // The rulers' slice of the drag channel comes off before the channel.
     rulerMarkers.dispose,
     dragPreview.dispose,
+    shiageView.dispose,
     canvasAdjust.dispose,
     sheetPhotoHold.dispose,
     // F-363's two listeners come off before the slider's notifier goes.
@@ -3260,6 +3264,12 @@ class EditorSessionManager extends ChangeNotifier
   /// Value-only: per-step updates never fire a session notify.
   final ValueNotifier<TimelineDragPreview?> dragPreview =
       ValueNotifier<TimelineDragPreview?>(null);
+
+  /// How the finishing panel shows the canvas (🗣️I-213) — the session's,
+  /// as a drag's preview is: shown, never saved ([ShiageView]).
+  final ValueNotifier<ShiageView> shiageView = ValueNotifier<ShiageView>(
+    const ShiageView(),
+  );
 
   void _heardThePreview() => PressAftermath.heard(
     dragPreview.value == null ? PressHeard.previewGone : PressHeard.previewed,

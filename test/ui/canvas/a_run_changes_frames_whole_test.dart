@@ -122,6 +122,7 @@ void main() {
         pasteboardReach: PasteboardReach.none,
         paintPaper: picture.paintPaper,
         paperBackground: ProjectBackground.defaultBackground,
+        look: null,
       ),
     );
   }

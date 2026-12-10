@@ -83,6 +83,7 @@ void main() {
       pasteboardReach: PasteboardReach.whole,
       paintPaper: false,
       paperBackground: ProjectBackground.defaultBackground,
+      look: null,
     ),
     surfaceOf: (cel) => cels[cel],
     live: (

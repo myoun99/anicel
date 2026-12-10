@@ -82,6 +82,7 @@ void main() {
         pasteboardReach: PasteboardReach.whole,
         paintPaper: false,
         paperBackground: ProjectBackground.defaultBackground,
+        look: null,
       ),
       surfaceOf: (_) => BitmapSurface(canvasSize: canvas),
     );
@@ -124,6 +125,7 @@ void main() {
         pasteboardReach: PasteboardReach.whole,
         paintPaper: false,
         paperBackground: ProjectBackground.defaultBackground,
+        look: null,
       ),
       surfaceOf: (_) => null,
     );

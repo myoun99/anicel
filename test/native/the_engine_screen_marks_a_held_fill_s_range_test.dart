@@ -51,6 +51,7 @@ void main() {
     pasteboardReach: PasteboardReach.whole,
     paintPaper: true,
     paperBackground: ProjectBackground.color(0xFF30A060),
+    look: null,
   );
   final engine = EngineScreenPins("the engine screen marks a held fill's range");
 

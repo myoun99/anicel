@@ -1318,7 +1318,7 @@ T _planned<T>(
   };
   final stages = FxPluginStages.recording;
   final ledger = EngineTileLedger.instance;
-  final paper = frame._painter.canvasSize.canvasRect;
+  final paper = frame._painter.page.canvasSize.canvasRect;
   final origins =
       Map<CompositeNode<EngineRow>, CompositeNode<_PaintRow>>.identity();
   return ledger.held((hold) {
@@ -1403,12 +1403,12 @@ extension on _FrameReading {
     EngineLetters letters,
   ) => switch (row) {
     _PaintPaper() => EngineSolid(
-      argb: _painter.paperBackground.paintedArgb,
+      argb: _painter.page.paperBackground.paintedArgb,
       rect: DirtyRegion.fromLTBR(
-        left: _painter.canvasSize.canvasRect.left.floor(),
-        top: _painter.canvasSize.canvasRect.top.floor(),
-        rightExclusive: _painter.canvasSize.canvasRect.right.ceil(),
-        bottomExclusive: _painter.canvasSize.canvasRect.bottom.ceil(),
+        left: _painter.page.canvasSize.canvasRect.left.floor(),
+        top: _painter.page.canvasSize.canvasRect.top.floor(),
+        rightExclusive: _painter.page.canvasSize.canvasRect.right.ceil(),
+        bottomExclusive: _painter.page.canvasSize.canvasRect.bottom.ceil(),
       ),
     ),
     _PaintCelSurface(:final lineage) => _engineTilesOf(
@@ -1421,7 +1421,7 @@ extension on _FrameReading {
     // its folder's ([nameTagRows]).
     _PaintNameTag(:final tag) => switch (letters.seNameTagPlate(
       tag,
-      _painter.canvasSize,
+      _painter.page.canvasSize,
     )) {
       final plate => EngineTiles(
         lineage: plate,
@@ -1445,10 +1445,28 @@ extension on _FrameReading {
       opacity: row.opacity,
       blendMode: row.blendMode,
       effects: row.effects,
-      tint: row.tint,
+      tint: _tintOf(row),
       held: _heldOver(slot),
       mark: _markOn(slot, maskOf),
     );
+  }
+
+  /// [row]'s tint as its page shows it: the finishing panel's one colour
+  /// on a row it looks at (🗣️I-213, [ShiageLook]), else the row's own — an
+  /// onion ghost's, which keeps its peg's colour under the look too.
+  int? _tintOf(_SurfaceRow row) {
+    final look = _painter.page.look;
+    if (look == null) {
+      return row.tint;
+    }
+    final shown = switch (row) {
+      _PaintCelSurface(ghost: true) => null,
+      // The row the pen is on is the row stood on.
+      _PaintActiveSurface() => look.tintOf(look.activeLayerId),
+      _PaintCelSurface(:final frameKey) => look.tintOf(frameKey?.layerId),
+      _PaintLiftedSurface(:final frameKey) => look.tintOf(frameKey.layerId),
+    };
+    return shown ?? row.tint;
   }
 
   /// The range a fill holds on [slot]'s row, marked over the row

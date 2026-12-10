@@ -17,6 +17,7 @@ import 'package:flutter/foundation.dart' show Listenable, ValueListenable;
 import '../../services/flutter_test_run.dart';
 import '../../services/persistence/app_memory_settings.dart';
 import '../../models/cut_id.dart';
+import '../../models/project_background.dart';
 import '../../models/playback_mode.dart';
 import '../../models/storyboard_timeline_layout.dart';
 import '../../native/app_gpu_engine.dart' show StandsOnTheAppsEngine;
@@ -25,6 +26,7 @@ import '../../native/qa_audio_device.dart'
 import '../audio/audio_conform_store.dart';
 import '../debug/film_frames.dart';
 import '../debug/measurement_mode.dart';
+import '../shiage/shiage_view.dart';
 import '../audio/sound_cannot_play.dart';
 import '../playback/audio_device_transport.dart';
 import '../playback/audio_scrubber.dart';
@@ -56,6 +58,7 @@ class PlaybackRig implements PlaybackRun {
     required EditorAppSettings appSettings,
     required RenderCaches renderCaches,
     required ProjectSettings settings,
+    required ValueListenable<ShiageView> shiage,
     required EditorVoiceRecording voiceRecording,
     required AudioConformStore audioConformStore,
     required MovieCelHydrator movieCels,
@@ -85,6 +88,7 @@ class PlaybackRig implements PlaybackRun {
        _appSettings = appSettings,
        _renderCaches = renderCaches,
        _settings = settings,
+       _shiage = shiage,
        _voiceRecording = voiceRecording,
        _audioConformStore = audioConformStore,
        _movieCels = movieCels,
@@ -99,6 +103,9 @@ class PlaybackRig implements PlaybackRun {
   final EditorAppSettings _appSettings;
   final RenderCaches _renderCaches;
   final ProjectSettings _settings;
+
+  /// How the finishing panel shows the canvas ([ShiageView]).
+  final ValueListenable<ShiageView> _shiage;
   final EditorVoiceRecording _voiceRecording;
   final AudioConformStore _audioConformStore;
   final MovieCelHydrator _movieCels;
@@ -147,15 +154,23 @@ class PlaybackRig implements PlaybackRun {
       canvasSize: picture.cut.canvasSize,
       pasteboardReach: _project.repository.requireProject().pasteboardReach,
       paintPaper: picture.paintPaper,
-      // As shown: a colour window's paper rides the channel the tree stamp
-      // holds (F-620-Q1).
-      paperBackground: _settings.shownPlanes.paper,
+      paperBackground: paperShown,
+      look: _shiage.value.lookOver(_selection.activeLayerId),
     ),
     line: playbackCache,
   );
 
   @override
   FramePictures get pictures => framePictures;
+
+  /// The paper a screen shows a cut on: a colour window's in flight, which
+  /// rides the channel the tree stamp holds (F-620-Q1), and the finishing
+  /// panel's over that (🗣️I-213 「캔버스 용지색 간단 전환」) — what a frame
+  /// is painted on, and whether an absent paper's checkerboard lies under
+  /// it. ⛔Not the planes: the paper pill's swatch, the eyedropper and a
+  /// saved picture read the paper the project holds.
+  ProjectBackground get paperShown =>
+      _shiage.value.paperOver(_settings.shownPlanes.paper);
 
   @override
   ValueListenable<bool> get handOn => prerenderScheduler.handOn;

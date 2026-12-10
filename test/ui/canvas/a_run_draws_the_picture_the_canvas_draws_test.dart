@@ -369,6 +369,7 @@ void main() {
           pasteboardReach: PasteboardReach.whole,
           paintPaper: picture.paintPaper,
           paperBackground: paper,
+          look: null,
         ),
       ),
     );

@@ -50,6 +50,7 @@ void main() {
     pasteboardReach: PasteboardReach.whole,
     paintPaper: true,
     paperBackground: ProjectBackground.defaultBackground,
+    look: null,
   );
   /// A row under a translucent folder over another, and a row composed
   /// over the two as its backdrop — built anew on every call, so a key
@@ -141,6 +142,7 @@ void main() {
           pasteboardReach: page.pasteboardReach,
           paintPaper: page.paintPaper,
           paperBackground: page.paperBackground,
+          look: null,
         ),
       ),
       'how far its pasteboard reaches': keyOf(
@@ -150,6 +152,7 @@ void main() {
           pasteboardReach: PasteboardReach.none,
           paintPaper: page.paintPaper,
           paperBackground: page.paperBackground,
+          look: null,
         ),
       ),
       'whether it paints paper': keyOf(
@@ -159,6 +162,7 @@ void main() {
           pasteboardReach: page.pasteboardReach,
           paintPaper: false,
           paperBackground: page.paperBackground,
+          look: null,
         ),
       ),
       'which paper': keyOf(
@@ -168,6 +172,7 @@ void main() {
           pasteboardReach: page.pasteboardReach,
           paintPaper: page.paintPaper,
           paperBackground: const ProjectBackground.color(0xFF30A060),
+          look: null,
         ),
       ),
     };
@@ -354,6 +359,7 @@ void main() {
           pasteboardReach: page.pasteboardReach,
           paintPaper: false,
           paperBackground: page.paperBackground,
+          look: null,
         ),
         surfaceOf: (_) => blue,
       );

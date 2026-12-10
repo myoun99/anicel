@@ -113,6 +113,7 @@ void main() {
           pasteboardReach: PasteboardReach.whole,
           paintPaper: true,
           paperBackground: ProjectBackground.color(paper),
+          look: null,
         ),
         surfaceOf: (_) => surface,
       );

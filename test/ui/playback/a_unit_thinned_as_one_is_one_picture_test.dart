@@ -99,6 +99,7 @@ void main() {
           pasteboardReach: PasteboardReach.whole,
           paintPaper: picture.paintPaper,
           paperBackground: ProjectBackground.defaultBackground,
+          look: null,
         ),
       ),
     );

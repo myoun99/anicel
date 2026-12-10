@@ -846,6 +846,36 @@ class _WorkspaceTabs {
             ),
           ),
         );
+      // I-213: what the canvas is shown as while a cut is finished — the
+      // session's, shown and never saved ([ShiageView]); what its checks
+      // look at named as the eyedropper names its own.
+      case EditorWorkspace.shiageTabId:
+        final session = _state.widget.session;
+        return EditorPanelTab(
+          id: tabId,
+          label: AppText.strings.panelShiage,
+          icon: Icons.format_color_fill_outlined,
+          locked: locked,
+          builder: (context) => ListenableBuilder(
+            listenable: Listenable.merge([
+              session.shiageView,
+              session.standing.activeLayerListenable,
+            ]),
+            builder: (context, _) {
+              final view = session.shiageView.value;
+              return ShiagePanel(
+                view: view,
+                onChanged: (next) => session.shiageView.value = next,
+                readLayerNames: layerNamesReadBy(
+                  view.source,
+                  session.activeCutOrNull,
+                  session.activeLayerId,
+                ),
+                currentColorOf: () => _state._brushTool.value.color,
+              );
+            },
+          ),
+        );
       case EditorWorkspace.stopwatchTabId:
         final session = _state.widget.session;
         return EditorPanelTab(

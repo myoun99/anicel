@@ -496,6 +496,7 @@ class ExportFrameRenderer {
       pasteboardReach: _film().pasteboardReach,
       paintPaper: under != null,
       paperBackground: under ?? session.projectSettings.projectBackground,
+      look: null,
     );
   }
 

@@ -213,6 +213,7 @@ import 'timeline/timeline_layer_nav.dart';
 import '../models/onion_skin_settings.dart';
 import 'panels/effects_panel.dart';
 import 'panels/onion_skin_panel.dart';
+import 'panels/shiage_panel.dart';
 import 'panels/stopwatch_panel.dart';
 import 'panels/tool_size_preset_panel.dart';
 import 'timeline/toolbar_panel_context.dart'
@@ -626,6 +627,10 @@ class EditorWorkspace extends StatefulWidget {
   /// 🗣️I-199 (유저 2026-12-09): an AE-like effects panel — the held row's
   /// fx rows at the panel's width ([EffectsPanel]).
   static const String effectsTabId = 'effects';
+
+  /// 🗣️I-213 (유저 2026-12-10): 「시아게 기능용 패널」 — what the canvas is
+  /// shown as while a cut is finished ([ShiagePanel]).
+  static const String shiageTabId = 'shiage';
   static const String cameraTabId = 'camera';
   static const String mediaTabId = 'media';
   static const String timelineTabId = 'timeline';
@@ -666,6 +671,7 @@ class EditorWorkspace extends StatefulWidget {
     toolSizeTabId,
     stopwatchTabId,
     effectsTabId,
+    shiageTabId,
     mediaTabId,
     mediaViewerTabId,
     mediaViewerSubTabId,
@@ -799,12 +805,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // button there, so the tab shares one.
     EditorWorkspace.railGroupId(right: true, slot: 4): DockGroup(
       // I-195's stopwatch shares it too, for the same 14px — and I-199's
-      // effects panel.
+      // effects panel, and I-213's finishing panel.
       tabs: [
         EditorWorkspace.onionSkinTabId,
         EditorWorkspace.toolSizeTabId,
         EditorWorkspace.stopwatchTabId,
         EditorWorkspace.effectsTabId,
+        EditorWorkspace.shiageTabId,
       ],
     ),
     // 서브 뷰어 (유저 확정 ⑥): right under the media pool it is opened

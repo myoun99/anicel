@@ -769,7 +769,12 @@ class _InteractiveCanvasBuild {
             builder: (context, _) => SlicedValueListenableBuilder<int, int?>(
               valueListenable: session.editingFrameCursor,
               slice: (frame) => _canvasPlays ? frame : null,
-              builder: (context, _) => build(context),
+              // I-213: what the finishing panel shows it as moves the
+              // picture, as a drag does.
+              builder: (context, _) => ValueListenableBuilder<ShiageView>(
+                valueListenable: session.shiageView,
+                builder: (context, _, _) => build(context),
+              ),
             ),
           ),
     ),
@@ -819,7 +824,7 @@ class _InteractiveCanvasBuild {
             none: planes.pasteboard.none,
           ),
           reach: project.pasteboardReach,
-          paperNone: planes.paper.none,
+          paperNone: session.playbackRig.paperShown.none,
         ),
       ),
     );

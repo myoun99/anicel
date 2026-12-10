@@ -1537,6 +1537,12 @@ enum AppStrings {
   String get panelMediaViewerSub => _s('panelMediaViewerSub');
   String get panelOnionSkin => _s('panelOnionSkin');
   String get panelStopwatch => _s('panelStopwatch');
+  String get panelShiage => _s('panelShiage');
+  String get shiageView => _s('shiageView');
+  String get shiageOneColour => _s('shiageOneColour');
+  String get shiageOneColourSwatch => _s('shiageOneColourSwatch');
+  String get shiagePaper => _s('shiagePaper');
+  String get shiagePaperSwatch => _s('shiagePaperSwatch');
   String get panelEffects => _s('panelEffects');
   String get stopwatchStart => _s('stopwatchStart');
   String get stopwatchStop => _s('stopwatchStop');
@@ -3405,6 +3411,12 @@ enum AppStrings {
     'panelMedia': 'Media',
     'panelOnionSkin': 'Onion skin',
     'panelStopwatch': 'Stopwatch',
+    'panelShiage': 'Shiage',
+    'shiageView': 'View',
+    'shiageOneColour': 'Drawing in one colour',
+    'shiageOneColourSwatch': 'Shown in',
+    'shiagePaper': 'Paper colour',
+    'shiagePaperSwatch': 'Paper in',
     'panelEffects': 'Effects',
     'stopwatchStart': 'Start',
     'stopwatchStop': 'Stop',
@@ -5297,6 +5309,12 @@ enum AppStrings {
     'panelMedia': 'メディア',
     'panelOnionSkin': 'オニオンスキン',
     'panelStopwatch': 'ストップウォッチ',
+    'panelShiage': '仕上げ',
+    'shiageView': '表示',
+    'shiageOneColour': '絵を一色で',
+    'shiageOneColourSwatch': '表示色',
+    'shiagePaper': '用紙色を替える',
+    'shiagePaperSwatch': '替える用紙色',
     'panelEffects': 'エフェクト',
     'stopwatchStart': 'スタート',
     'stopwatchStop': 'ストップ',
@@ -7401,6 +7419,12 @@ enum AppStrings {
     'panelMedia': '미디어',
     'panelOnionSkin': '어니언 스킨',
     'panelStopwatch': '스톱워치',
+    'panelShiage': '시아게',
+    'shiageView': '보기',
+    'shiageOneColour': '그림을 한 색으로',
+    'shiageOneColourSwatch': '표시 색',
+    'shiagePaper': '용지색 바꾸기',
+    'shiagePaperSwatch': '바꿀 용지색',
     'panelEffects': '이펙트',
     'stopwatchStart': '시작',
     'stopwatchStop': '정지',
@@ -9564,6 +9588,12 @@ enum AppStrings {
     'panelMedia': 'Médias',
     'panelOnionSkin': "Pelure d'oignon",
     'panelStopwatch': 'Chronomètre',
+    'panelShiage': 'Finition',
+    'shiageView': 'Affichage',
+    'shiageOneColour': 'Dessin d’une seule couleur',
+    'shiageOneColourSwatch': 'Affiché en',
+    'shiagePaper': 'Couleur du papier',
+    'shiagePaperSwatch': 'Papier en',
     'panelEffects': 'Effets',
     'stopwatchStart': 'Démarrer',
     'stopwatchStop': 'Arrêter',
@@ -11721,6 +11751,12 @@ enum AppStrings {
     'panelMedia': '媒体',
     'panelOnionSkin': '洋葱皮',
     'panelStopwatch': '秒表',
+    'panelShiage': '上色收尾',
+    'shiageView': '显示',
+    'shiageOneColour': '画面单色显示',
+    'shiageOneColourSwatch': '显示色',
+    'shiagePaper': '替换纸张颜色',
+    'shiagePaperSwatch': '替换的纸张颜色',
     'panelEffects': '效果',
     'stopwatchStart': '开始',
     'stopwatchStop': '停止',

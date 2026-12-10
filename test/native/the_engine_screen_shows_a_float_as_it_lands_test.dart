@@ -182,6 +182,7 @@ void main() {
     pasteboardReach: reach,
     paintPaper: true,
     paperBackground: const ProjectBackground.color(0xFF30A060),
+    look: null,
   );
 
   /// The frame of one row, the pen's — [row] — drawn by [live], [float]

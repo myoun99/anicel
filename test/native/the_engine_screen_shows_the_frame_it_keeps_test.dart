@@ -154,6 +154,7 @@ void main() {
       pasteboardReach: PasteboardReach.whole,
       paintPaper: true,
       paperBackground: paper,
+      look: null,
     ),
     surfaceOf: (_) => surface,
   );

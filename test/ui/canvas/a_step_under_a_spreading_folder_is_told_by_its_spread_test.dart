@@ -80,6 +80,7 @@ void main() {
         pasteboardReach: PasteboardReach.whole,
         paintPaper: true,
         paperBackground: const ProjectBackground.color(0xFF00FF00),
+        look: null,
       ),
       // A row another reads a blur map by is drawn from a cel of its own.
       surfaceOf: (_) => BitmapSurface(canvasSize: canvasSize, tileSize: 8),
