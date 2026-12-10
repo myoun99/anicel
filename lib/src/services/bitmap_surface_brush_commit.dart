@@ -142,21 +142,65 @@ Future<List<PlacedTile>> _stampOnceTold(
   _Laying laying,
   SelectionClip? selection,
   void Function() unput,
-) async {
-  final asked = _stampAsks(surface, laying.landing, selection);
-  if (asked == null) {
-    return const [];
+) async =>
+    // A box at rest cutting ahead, a confirm worked out ahead, a ghost on
+    // its way up: no hand's landing.
+    await _StampLanding.of(
+      surface,
+      laying,
+      selection,
+      ofTheHand: false,
+    )?.laidOnceTold(unput) ??
+    const [];
+
+/// The landing a stamp laid on [surface] as [laying] says makes, under
+/// [within]'s mask where there is one, and the tiles it asks — laid by
+/// either door: waited ([laid], [_stampOnEngine]) or told
+/// ([laidOnceTold], [_stampOnceTold]).
+final class _StampLanding {
+  _StampLanding._(this._again, this._coords, this._asks, this._tileSize);
+
+  /// Null where nothing of the stamp can land ([_stampAsks]).
+  static _StampLanding? of(
+    BitmapSurface surface,
+    _Laying laying,
+    SelectionClip? within, {
+    required bool ofTheHand,
+  }) {
+    final asked = _stampAsks(surface, laying.landing, within);
+    if (asked == null) {
+      return null;
+    }
+    return _StampLanding._(
+      StampLandsAgain._(
+        laying.lays,
+        asked.clip,
+        within,
+        laid: laying.laid,
+        ofTheHand: ofTheHand,
+      ),
+      asked.coords,
+      asked.asks,
+      surface.tileSize,
+    );
   }
-  // A box at rest cutting ahead, a confirm worked out ahead, a ghost on
-  // its way up: no hand's landing.
-  final landed = await StampLandsAgain._(
-    laying.lays,
-    asked.clip,
-    selection,
-    laid: laying.laid,
-    ofTheHand: false,
-  )._landOnceTold(asked.asks, unput: unput);
-  return _placedOf(asked.coords, landed, surface.tileSize);
+
+  final StampLandsAgain _again;
+  final List<TileCoord> _coords;
+  final List<TileAsk> _asks;
+  final int _tileSize;
+
+  /// The tiles it leaves, each tile's answer read in the call.
+  List<PlacedTile> laid() =>
+      _placedOf(_coords, _again._land(_asks, kept: true), _tileSize);
+
+  /// The tiles it leaves, with no wait for the GPU.
+  Future<List<PlacedTile>> laidOnceTold(void Function() unput) async =>
+      _placedOf(
+        _coords,
+        await _again._landOnceTold(_asks, unput: unput),
+        _tileSize,
+      );
 }
 
 /// [surface] with [tiles] put on it, and the tiles they change: what one
@@ -372,20 +416,9 @@ List<PlacedTile> _stampOnEngine(
   BitmapSurface surface,
   _Laying laying,
   SelectionClip? within,
-) {
-  final asked = _stampAsks(surface, laying.landing, within);
-  if (asked == null) {
-    return const [];
-  }
-  final landed = StampLandsAgain._(
-    laying.lays,
-    asked.clip,
-    within,
-    laid: laying.laid,
-    ofTheHand: true,
-  )._land(asked.asks, kept: true);
-  return _placedOf(asked.coords, landed, surface.tileSize);
-}
+) =>
+    _StampLanding.of(surface, laying, within, ofTheHand: true)?.laid() ??
+    const [];
 
 /// A stamp's landing — [_lays]'s, over the [_clip] of it the pasteboard's
 /// wall leaves, under [_within]'s mask where there is one — and that very
