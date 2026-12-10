@@ -22,7 +22,9 @@ import 'timeline_ruler_cursor_overlay.dart';
 import 'memo_token.dart' show ByIdentity, Kept, keptWhileSame;
 import 'timeline_frame_scrub.dart';
 import 'timeline_frame_cursor_layer.dart';
+import 'held_hover.dart';
 import 'timeline_frame_grid_stack.dart';
+import 'timeline_frame_hover.dart';
 import 'timeline_grid_sheet.dart';
 import 'timeline_beat_lines.dart';
 import 'timeline_frame_range_policy.dart';
@@ -516,6 +518,14 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
   /// ([TimelineFrameAxisFollower.renderedFrameCount]).
   int get _renderedFrameCount => _frameAxis.renderedFrameCount;
 
+  /// What moves the frames under a still pointer — the two scrolls and a
+  /// zoom step: every hover over them asks again by it ([HeldHover.moved]).
+  late final Listenable _hoversMove = Listenable.merge([
+    _horizontalScrollController,
+    _verticalScrollController,
+    _frameGeometry,
+  ]);
+
   // ── the ruler scrub: the SHARED object ──────────────────────────────
   //
   // [TimelineFrameScrub], the one the X-sheet's rail holds too — the same
@@ -800,6 +810,7 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     return TimelineFrameScrubArea(
       key: const ValueKey<String>('timeline-frame-ruler-scrub-area'),
       scrub: _rulerScrub,
+      moves: _hoversMove,
       child: SizedBox(
         key: _rulerScrubViewportKey,
         width: viewportWidth,
@@ -992,6 +1003,7 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
       // band here.
       laneRangeSelection: widget.hooks.laneRange?.selection,
       dragPreview: widget.hooks.dragPreview,
+      hover: _rulerScrub.frameHover.at,
       rows: rows,
       edges: edges,
       activeLayer: widget.hooks.activeLayer,
@@ -1029,10 +1041,27 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     TimelineLaneRangeCallbacks? laneRange,
     double verticalContentHeight,
   ) {
-    final rowsBody = _rowBerths.counting(
-      window.laid(
-        (window) =>
-            _buildFrameRowsBody(rows, window, rangeGesture, laneRange),
+    // Where on the frames the pointer hovers over the rows (I-211-Q1): the
+    // grid's one hover, the ruler's too.
+    final rowsBody = HeldHoverRegion<TimelineFrameHover>(
+      hover: _rulerScrub.frameHover,
+      moves: _hoversMove,
+      scrolled: () => Offset(
+        _frameAxis.paintedOffset,
+        _verticalPosition?.pixels ?? 0,
+      ),
+      at: (local) => timelineFrameHoverAt(
+        local,
+        axis: Axis.horizontal,
+        frames: _frameGeometry.value,
+        edges: window.edges,
+        addressOf: timelineDisplayRowAddressOf(rows),
+      ),
+      child: _rowBerths.counting(
+        window.laid(
+          (window) =>
+              _buildFrameRowsBody(rows, window, rangeGesture, laneRange),
+        ),
       ),
     );
     return Expanded(

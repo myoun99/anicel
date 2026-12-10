@@ -66,6 +66,8 @@ import 'timeline_visible_range.dart';
 import 'timeline_lane_graph.dart' show timelineFrameSide, timelineRowBuiltNow;
 import 'timeline_row_edges.dart';
 import 'laid_zoom.dart';
+import 'held_hover.dart';
+import 'timeline_frame_hover.dart';
 import 'timeline_frame_grid_stack.dart';
 import 'timeline_grid_sheet.dart';
 import 'timeline_layer_controls_row.dart';
@@ -254,6 +256,14 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
   /// Resolves range-move column deltas against the entries built this pass.
   final TimelineRangeMoveRowResolver _rangeMoveResolver =
       TimelineRangeMoveRowResolver();
+
+  /// What moves the frames under a still pointer — the two scrolls and a
+  /// zoom step: every hover over them asks again by it ([HeldHover.moved]).
+  late final Listenable _hoversMove = Listenable.merge([
+    _frameScrollController,
+    _layerScrollController,
+    _frameGeometry,
+  ]);
 
   /// The frames the columns are laid along, the content's whole — what
   /// each column's box is as long as ([_XSheetGridColumns._gatedColumn]),
@@ -667,6 +677,7 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
       // R27 #14: one band for cells and lanes alike.
       laneRangeSelection: widget.hooks.laneRange?.selection,
       dragPreview: widget.hooks.dragPreview,
+      hover: _railScrub.frameHover.at,
       frameCursor: widget.hooks.frameCursor,
       rows: entries,
       edges: edges,
@@ -697,8 +708,26 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
     // into it. Its boxes read the frames as laid ([_frameGeometry]), and
     // its lane columns hear the step themselves. ↩️Built inside the
     // viewport, on the zoom, every column's box with it.
-    final columns = _rowBerths.counting(
-      _columns.buildColumns(entries, geometry.columnEdges),
+    // Where on the frames the pointer hovers over the columns (I-211-Q1):
+    // the sheet's one hover, the rail's too — the timeline's way turned on
+    // its side.
+    final columns = HeldHoverRegion<TimelineFrameHover>(
+      hover: _railScrub.frameHover,
+      moves: _hoversMove,
+      scrolled: () => Offset(
+        singleScrollPixelsOf(_layerScrollController) ?? 0,
+        _frameAxis.paintedOffset,
+      ),
+      at: (local) => timelineFrameHoverAt(
+        local,
+        axis: Axis.vertical,
+        frames: _frameGeometry.value,
+        edges: geometry.columnEdges,
+        addressOf: timelineDisplayRowAddressOf(entries),
+      ),
+      child: _rowBerths.counting(
+        _columns.buildColumns(entries, geometry.columnEdges),
+      ),
     );
     return SingleChildScrollView(
       key: const ValueKey<String>('xsheet-layer-horizontal-viewport'),
@@ -889,6 +918,7 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
     return TimelineFrameScrubArea(
       key: const ValueKey<String>('xsheet-frame-rail-scrub-area'),
       scrub: _railScrub,
+      moves: _hoversMove,
       child: ClipRect(
         key: _railScrubViewportKey,
         child: OverflowBox(

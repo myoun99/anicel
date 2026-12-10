@@ -47,60 +47,139 @@ class _StoryboardStanding {
   ///
   /// A zoom step builds it again with the playhead's, as laid
   /// ([_StoryboardPanelState._laidZoom]).
+  ///
+  /// The block the pointer hovers in the group wears the same wash
+  /// ([_hoverWash]) — stood on or not, so it stands here whether or not
+  /// you stand in this group.
   Widget trackStandingCell(Track track) {
     final currentRow = _state.widget.currentRowHooks?.currentRow;
     final playhead = _state.widget.playheadFrame;
     if (currentRow == null || playhead == null) {
-      return const SizedBox.shrink();
+      return _washes(track, null, null);
     }
     return ValueListenableBuilder<TimelineRowAddress?>(
       valueListenable: currentRow,
       builder: (context, standing, _) {
         final on = _standingOn(track, standing);
-        if (on == null) {
+        // 🚨A group you do not stand in hears no playhead: a playing tick
+        // would build its washes again for nothing.
+        return _washes(track, on, on == null ? null : playhead);
+      },
+    );
+  }
+
+  /// [track]'s group's washes: the unit you stand on ([on], under the
+  /// [playhead]) and the block the pointer hovers, with the standing cell
+  /// said to semantics.
+  Widget _washes(
+    Track track,
+    ({TimelineRowAddress row, ({double top, double height}) band})? on,
+    ValueListenable<int?>? playhead,
+  ) {
+    final dragPreview = _state.widget.dragPreview;
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        ?playhead,
+        ?dragPreview,
+        _state._laidZoom.shown,
+      ]),
+      builder: (context, _) {
+        final scale = _state._scale;
+        if (scale.pixelsPerFrame <= 0) {
           return const SizedBox.shrink();
         }
-        final standingRow = on.row;
-        final rowBand = on.band;
-        final dragPreview = _state.widget.dragPreview;
-        return ListenableBuilder(
-          listenable: Listenable.merge([
-            playhead,
-            ?dragPreview,
-            _state._laidZoom.shown,
-          ]),
-          builder: (context, _) {
-            final scale = _state._scale;
-            if (scale.pixelsPerFrame <= 0) {
-              return const SizedBox.shrink();
-            }
-            final frame = playhead.value;
-            final unit = frame == null
-                ? null
-                : _standingUnit(track, standingRow, frame);
-            return Stack(
-              children: [
-                if (unit != null) _washOver(unit, rowBand, scale),
-                if (frame != null)
-                  Positioned(
-                    left: scale.leftForFrame(frame),
-                    top: rowBand.top,
-                    width: scale.spanWidth(frame, frame + 1),
-                    height: rowBand.height,
-                    child: Semantics(
-                      key: const ValueKey<String>('storyboard-standing-cell'),
-                      label: AppText.strings.tlSelectedCell,
-                      container: true,
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-              ],
-            );
-          },
+        final frame = playhead?.value;
+        final stood = on == null || frame == null
+            ? null
+            : (
+                row: on.row,
+                band: on.band,
+                unit: _standingUnit(track, on.row, frame),
+              );
+        final unit = stood?.unit;
+        return Stack(
+          children: [
+            if (stood != null && unit != null)
+              _washOver(unit, stood.band, scale),
+            _hoverWash(
+              track,
+              scale,
+              Theme.of(context).colorScheme,
+              stood: unit == null ? null : (row: stood!.row, unit: unit),
+            ),
+            if (stood != null && frame != null)
+              Positioned(
+                left: scale.leftForFrame(frame),
+                top: stood.band.top,
+                width: scale.spanWidth(frame, frame + 1),
+                height: stood.band.height,
+                child: Semantics(
+                  key: const ValueKey<String>('storyboard-standing-cell'),
+                  label: AppText.strings.tlSelectedCell,
+                  container: true,
+                  child: const SizedBox.expand(),
+                ),
+              ),
+          ],
         );
       },
     );
   }
+
+  /// The unit the pointer hovers in [track]'s group wears the hover's wash
+  /// (`timelineHoverWashDecorationAt` — a block, the standing wash; a cell
+  /// with none, the hover's lift), at the standing wash's place
+  /// ([_rectOn]): the unit a click there would stand on ([_hoveredUnit]),
+  /// where it is not the one [stood] is on — 🗣️I-211-Q1 (유저 2026-12-10)
+  /// 「호버하면서 서있는곳이면 색은 딱히 안바뀜. 중첩안됨」, the timeline's
+  /// way (`TimelineCursorLayer`).
+  Widget _hoverWash(
+    Track track,
+    TimelineScale scale,
+    ColorScheme colorScheme, {
+    required ({TimelineRowAddress row, StandingUnit unit})? stood,
+  }) => Positioned.fill(
+    child: TimelineHoverWash(
+      hover: _state._rulerScrub.frameHover.at,
+      washOf: (at) {
+        final row = at.row;
+        final band = row == null ? null : _trackRowBand(track, row);
+        final unit = row == null ? null : _hoveredUnit(track, row, at);
+        if (row == null ||
+            band == null ||
+            unit == null ||
+            (row == stood?.row && unit == stood?.unit)) {
+          return null;
+        }
+        return (
+          rect: _rectOn(unit, band, scale),
+          decoration: timelineHoverWashDecorationAt(
+            colorScheme: colorScheme,
+            cellExtent: scale.pixelsPerFrame,
+            crossExtent: band.height,
+            block: unit.block,
+          ),
+        );
+      },
+    ),
+  );
+
+  /// The unit [at] hovers on [row] of [track]'s group — what a click there
+  /// would stand on ([_standingUnit]), and on the V row, where that names
+  /// none, the cell of a gap: the cut over it wears the wash on its bands
+  /// instead, by the cut row's own paint
+  /// (`StoryboardCutBlockVisual.wearsTheStandingWash`).
+  StandingUnit? _hoveredUnit(
+    Track track,
+    TimelineRowAddress row,
+    TimelineFrameHover at,
+  ) => switch (row) {
+    TrackRowAddress() =>
+      _state._cutUnder(at) == null
+          ? (startIndex: at.frame, endIndexExclusive: at.frame + 1, block: false)
+          : null,
+    _ => _standingUnit(track, row, at.frame),
+  };
 
   /// The row you stand on in [track]'s group and the band it lies in: the
   /// session's [current] row where this rail has it, the rail's own
@@ -259,21 +338,44 @@ class _StoryboardStanding {
     ({double top, double height}) band,
     TimelineScale scale,
   ) {
-    return Positioned(
-      left: scale.leftForFrame(unit.startIndex),
-      top: band.top,
-      width: scale.spanWidth(unit.startIndex, unit.endIndexExclusive),
-      height: band.height,
+    final wash = _washOn(unit, band, scale);
+    return Positioned.fromRect(
+      rect: wash.rect,
       child: DecoratedBox(
         key: const ValueKey<String>('storyboard-standing-wash'),
-        decoration: timelineStandingWashDecorationAt(
-          cellExtent: scale.pixelsPerFrame,
-          crossExtent: band.height,
-          block: unit.block,
-        ),
+        decoration: wash.decoration,
       ),
     );
   }
+
+  /// The standing wash over [unit] in the row's [band] — where it stands
+  /// ([_rectOn]) and what it wears.
+  TimelineWash _washOn(
+    StandingUnit unit,
+    ({double top, double height}) band,
+    TimelineScale scale,
+  ) => (
+    rect: _rectOn(unit, band, scale),
+    decoration: timelineStandingWashDecorationAt(
+      cellExtent: scale.pixelsPerFrame,
+      crossExtent: band.height,
+      block: unit.block,
+    ),
+  );
+
+  /// Where a wash over [unit] in the row's [band] stands — one answer for
+  /// the unit you stand on ([_washOn]) and the unit you hover
+  /// ([_hoverWash]).
+  Rect _rectOn(
+    StandingUnit unit,
+    ({double top, double height}) band,
+    TimelineScale scale,
+  ) => Rect.fromLTWH(
+    scale.leftForFrame(unit.startIndex),
+    band.top,
+    scale.spanWidth(unit.startIndex, unit.endIndexExclusive),
+    band.height,
+  );
 
   /// The unit under [frame] on a layer row of the track: what a click there
   /// selects ([standingUnitOnRow] — its sound, its span or its panel, else

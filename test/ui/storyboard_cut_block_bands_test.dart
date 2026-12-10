@@ -776,11 +776,8 @@ void main() {
     expect(spy.fillOf(block.bottomBand), tint.toARGB32());
     expect(
       spy.plates.single.color.toARGB32(),
-      storyboardCutBlockBackgroundColor(
-        painter.colorScheme,
-        hovered: false,
-      ).toARGB32(),
-      reason: 'the block keeps its resting plate around the picture',
+      storyboardCutBlockBackgroundColor.toARGB32(),
+      reason: 'the block keeps its plate around the picture',
     );
   });
 

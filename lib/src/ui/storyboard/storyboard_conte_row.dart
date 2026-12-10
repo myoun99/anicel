@@ -465,17 +465,13 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
 
   @override
   Widget buildKept(BuildContext context) =>
-      TimelineRowPointerStateHolder(
-        builder: (grips, hoveredBlock) => _row(context, grips, hoveredBlock),
-      );
+      TimelineRowGripStateHolder(builder: (grips) => _row(context, grips));
 
   /// The row, its [grips]' state held for its edges to tell and its cells
-  /// to draw by (F-604, [TimelineRowPaperGrips]), and the block it hovers
-  /// held for its block pictures' plates ([hoveredBlock], F-667).
+  /// to draw by (F-604, [TimelineRowPaperGrips]).
   Widget _row(
     BuildContext context,
     ValueNotifier<TimelineRowGripState> grips,
-    ValueNotifier<int?> hoveredBlock,
   ) {
     final shown = trackConteRowShown(trackId, layoutEntries, seat: seat);
     final headShown = _headShown();
@@ -491,97 +487,72 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
       geometry: frameGeometry,
       height: height,
       windowIsStill: windowIsStill,
-      // A block in thumbnail mode follows the pointer as a cut block does,
-      // the timeline row's way (F-667) — hit where the row's own layers are
-      // hit ([BlockHoverRegion] says why not `opaque: false`).
-      child: BlockHoverRegion<int>(
-        hovered: hoveredBlock,
-        blockAt: pictures == null ? null : (local) => _blockAt(shown, local),
-        hitTestBehavior: HitTestBehavior.deferToChild,
-        child: Stack(
-          children: [
-            _cells(
-              context,
-              shown,
-              headShown: headShown,
-              paperGrips: edges?.paperGrips,
-            ),
-            // Each panel's length at its end — the timeline row's own print
-            // (F-228), over the paper and under everything that answers.
-            _runLabels(
-              context,
-              shown,
-              shown: headShown,
-              celContent: _celContent(shown),
-            ),
-            ?_blockPictures(context, shown, hoveredBlock),
-            // Where each cut begins — the projection rows' dashed line, the
-            // camera row's own ([StoryboardCutStartsPainter]).
-            _StoryboardCutStarts(
-              paintKey: ValueKey<String>('storyboard-conte-cut-starts-$_scope'),
-              starts: [for (final entry in layoutEntries) entry.startFrame],
+      child: Stack(
+        children: [
+          _cells(
+            context,
+            shown,
+            headShown: headShown,
+            paperGrips: edges?.paperGrips,
+          ),
+          // Each panel's length at its end — the timeline row's own print
+          // (F-228), over the paper and under everything that answers.
+          _runLabels(
+            context,
+            shown,
+            shown: headShown,
+            celContent: _celContent(shown),
+          ),
+          ?_blockPictures(context, shown),
+          // Where each cut begins — the projection rows' dashed line, the
+          // camera row's own ([StoryboardCutStartsPainter]).
+          _StoryboardCutStarts(
+            paintKey: ValueKey<String>('storyboard-conte-cut-starts-$_scope'),
+            starts: [for (final entry in layoutEntries) entry.startFrame],
+            geometry: frameGeometry,
+            windowBucket: windowBucket,
+          ),
+          if (seat == 0) _createButtons(context),
+          // The cells' press — the S rows' and the transition row's own
+          // layer, addressed to this row ([trackConteRowId], the id the
+          // row's shown layer wears). Translucent and mounted BEFORE the
+          // gesture and the grips, so they keep their priority.
+          if (onRowFramePress != null ||
+              onCreateStoryboardLayer != null ||
+              edit != null)
+            _storyboardRowPressLayer(
+              key: ValueKey<String>('storyboard-conte-press-$_scope'),
+              row: LayerRowAddress(shown.id),
               geometry: frameGeometry,
-              windowBucket: windowBucket,
+              frameAt: (local) => _frameAtX(local.dx),
+              onRowFramePress: _pressed,
+              onStand: onRowFramePress,
+              onEdit: edit,
+              onShiftTap:
+                  (seSelect?.shiftFrom ?? stripSelect?.shiftFrom) == null
+                  ? null
+                  : standDownForTheRange,
             ),
-            if (seat == 0) _createButtons(context),
-            // The cells' press — the S rows' and the transition row's own
-            // layer, addressed to this row ([trackConteRowId], the id the
-            // row's shown layer wears). Translucent and mounted BEFORE the
-            // gesture and the grips, so they keep their priority.
-            if (onRowFramePress != null ||
-                onCreateStoryboardLayer != null ||
-                edit != null)
-              _storyboardRowPressLayer(
-                key: ValueKey<String>('storyboard-conte-press-$_scope'),
-                row: LayerRowAddress(shown.id),
-                geometry: frameGeometry,
-                frameAt: (local) => _frameAtX(local.dx),
-                onRowFramePress: _pressed,
-                onStand: onRowFramePress,
-                onEdit: edit,
-                onShiftTap:
-                    (seSelect?.shiftFrom ?? stripSelect?.shiftFrom) == null
-                    ? null
-                    : standDownForTheRange,
-              ),
-            // Mounted UNDER the grips so the edges keep priority.
-            if (stripGesture != null) _gestureSlot(shown, stripGesture),
-            // Its blocks' markers, each cut's row's: over the range gesture,
-            // under the edges — the timeline row's order.
-            _StoryboardBlockMarkers(
-              layer: shown,
-              geometry: frameGeometry,
-              height: height,
-              big: pictures != null,
+          // Mounted UNDER the grips so the edges keep priority.
+          if (stripGesture != null) _gestureSlot(shown, stripGesture),
+          // Its blocks' markers, each cut's row's: over the range gesture,
+          // under the edges — the timeline row's order.
+          _StoryboardBlockMarkers(
+            layer: shown,
+            geometry: frameGeometry,
+            height: height,
+            big: pictures != null,
+          ),
+          // THE EDGES ride ABOVE the range gesture so an edge keeps its
+          // priority over it; the middles keep the rest.
+          if (edges != null)
+            Positioned.fill(
+              key: ValueKey<String>('storyboard-edit-chrome-slot-$_scope'),
+              child: edges,
             ),
-            // THE EDGES ride ABOVE the range gesture so an edge keeps its
-            // priority over it; the middles keep the rest.
-            if (edges != null)
-              Positioned.fill(
-                key: ValueKey<String>('storyboard-edit-chrome-slot-$_scope'),
-                child: edges,
-              ),
-          ],
-        ),
+        ],
       ),
     );
-  }
-
-  /// The block of [shown] whose frames hold [local], by its start
-  /// ([BlockHoverRegion]).
-  ///
-  /// ⛔SECOND — the timeline row's `TimelineFrameCellsRow._blockAt` asks
-  /// the same of its layer (F-667). Two, so not merged (3의 규칙); a third
-  /// asker of a row's block at a frame merges the three beside
-  /// [timelineRowBlocks].
-  int? _blockAt(Layer shown, Offset local) {
-    final frame = _frameAtX(local.dx);
-    for (final (start, length) in timelineRowBlocks(shown)) {
-      if (frame >= start && frame < start + length) {
-        return start;
-      }
-    }
-    return null;
   }
 
   /// The row [shown] as its cells draw its blocks: the head's eye
@@ -699,11 +670,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   /// painter is the one law and both hand it the cut block's plate; what
   /// differs is what they hand it — the track's pictures here, the row as
   /// it shows there. Two spellings, so 3의 규칙: a third merges them.
-  Widget? _blockPictures(
-    BuildContext context,
-    Layer shown,
-    ValueListenable<int?> hovered,
-  ) {
+  Widget? _blockPictures(BuildContext context, Layer shown) {
     final pictures = this.pictures;
     if (pictures == null) {
       return null;
@@ -716,8 +683,6 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
           crossAxisExtent: height,
           axis: Axis.horizontal,
           pictures: _picturesOnTheTrack(pictures),
-          colorScheme: Theme.of(context).colorScheme,
-          hovered: hovered,
           devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
           windowBucket: windowBucket,
         ),
@@ -847,7 +812,6 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
             spans: _cutSpans(laysCells: false),
             geometry: frameGeometry,
             crossAxisExtent: height,
-            colorScheme: Theme.of(context).colorScheme,
             baseTextStyle: DefaultTextStyle.of(context).style,
             windowBucket: windowBucket,
           ),
@@ -1219,7 +1183,6 @@ class StoryboardConteCreatePainter extends CustomPainter with RepaintOnProps {
     required this.spans,
     required this.geometry,
     required this.crossAxisExtent,
-    required this.colorScheme,
     required this.baseTextStyle,
     required this.windowBucket,
   }) : super(
@@ -1233,7 +1196,6 @@ class StoryboardConteCreatePainter extends CustomPainter with RepaintOnProps {
   final List<({int start, int endExclusive})> spans;
   final TimelineFrameGeometryHandle geometry;
   final double crossAxisExtent;
-  final ColorScheme colorScheme;
   final TextStyle baseTextStyle;
   final ValueListenable<int> windowBucket;
 
@@ -1273,10 +1235,7 @@ class StoryboardConteCreatePainter extends CustomPainter with RepaintOnProps {
   void paint(Canvas canvas, Size size) {
     // The plate a cut block is made of — what its inner band wore while the
     // button stood there.
-    final plate = storyboardCutBlockBackgroundColor(
-      colorScheme,
-      hovered: false,
-    );
+    final plate = storyboardCutBlockBackgroundColor;
     final fill = Paint()..color = plate;
     for (final shape in plates()) {
       canvas.drawRRect(shape, fill);
@@ -1300,7 +1259,6 @@ class StoryboardConteCreatePainter extends CustomPainter with RepaintOnProps {
   Object get props => (
     ByList(spans),
     crossAxisExtent,
-    colorScheme,
     baseTextStyle,
   );
 }

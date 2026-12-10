@@ -69,7 +69,7 @@ Color storyboardCarriedWritingGround(StoryboardCutBlockVisual block) =>
     storyboardCutBandColor(
       block.cutLabel,
       rangeSelected: block.isRangeSelected,
-      standing: block.isStanding,
+      standing: block.wearsTheStandingWash,
     );
 
 /// One cut block as the painter draws it — THE probe surface, in place of
@@ -149,10 +149,21 @@ class StoryboardCutBlockVisual {
   final List<StoryboardCoverageCell> cells;
 
   final bool isRangeSelected;
+
+  /// The cut the pointer hovers (`HeldHover`).
   final bool isHovered;
 
   /// The cut you stand on (F-248) — its bands wear the standing wash.
   final bool isStanding;
+
+  /// Whether its bands wear the standing wash: the cut you stand on's, and
+  /// the cut you hover's the same — once, where it is both.
+  ///
+  /// 🗣️I-211-Q1 (유저 2026-12-10): 「블록이면 강조색이란건 칸이 아니라 지금
+  /// 서있는 재생헤드의 블록처럼 동일한 색으로 블록을 칠하는것. 그리고
+  /// 호버하면서 서있는곳이면 색은 딱히 안바뀜. 중첩안됨 … 컷블록이라고
+  /// 다른규칙두지않음」.
+  bool get wearsTheStandingWash => isStanding || isHovered;
 
   /// The cut's name, drawn top-left.
   final String title;
@@ -638,6 +649,19 @@ class StoryboardCutBlocksPainter extends CustomPainter
   List<(LinkKind, Rect)> badgeSquaresOf(StoryboardCutBlockVisual block) =>
       _badgeSquaresIn(block.topBand, block.title, block.badges);
 
+  /// What moves [badgeSquares]: the frames as they are laid and the window
+  /// over them — what the open row's buttons are stood again by.
+  ///
+  /// 🚨Not the paint's whole repaint (I-211): a hover, a selection, the cut
+  /// you stand on and a picture landing repaint the blocks and stand no
+  /// button anywhere else. 🔬Heard through the painter, a pointer entering
+  /// a cut block built the buttons again and painted 26 render objects of
+  /// the row where its blocks' one painter was all that moved.
+  late final Listenable badgeMoves = Listenable.merge([
+    timelineFrameDrawing(geometry),
+    ?windowBucket,
+  ]);
+
   /// Each badge of each cut in the window and its square ([badgeSquaresOf])
   /// — where the open row stands its buttons, read without the rest of a
   /// block's picture.
@@ -773,14 +797,10 @@ class StoryboardCutBlocksPainter extends CustomPainter
   Color _bandGround(StoryboardCutBlockVisual block) =>
       storyboardCarriedWritingGround(block);
 
-  /// The PLATE in the block's state — around the strip's pictures. The
-  /// strip never takes the range tint: a selection colours what is NOT the
-  /// picture.
-  Color _stripGround(StoryboardCutBlockVisual block) =>
-      storyboardCutBlockBackgroundColor(
-        colorScheme,
-        hovered: block.isHovered,
-      );
+  /// The PLATE — around the strip's pictures, in no state of the block's:
+  /// a selection colours what is NOT the picture, and so do standing and a
+  /// hover ([StoryboardCutBlockVisual.wearsTheStandingWash]).
+  Color get _stripGround => storyboardCutBlockBackgroundColor;
 
   @override
   void paintWords(Canvas canvas, Size size) {
@@ -813,7 +833,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
     // pictures) until then; the edges' white triangles drowned in it
     // (「애초 블럭이 실루엣이 흰색이라」). The cut you stand in is the
     // playhead's to say (F-212); ↩️its plate said it too, in the accent.
-    canvas.drawRRect(rrect, Paint()..color = _stripGround(block));
+    canvas.drawRRect(rrect, Paint()..color = _stripGround);
     canvas.save();
     canvas.clipRRect(rrect);
     _paintBands(canvas, block);

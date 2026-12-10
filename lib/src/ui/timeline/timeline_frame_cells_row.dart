@@ -36,7 +36,6 @@ import 'timeline_frame_span_layout.dart';
 import 'property_lane_model.dart' show PropertyLaneRow;
 import 'row_picture.dart' show RowPictures;
 import 'timeline_block_markers.dart';
-import 'block_hover_region.dart';
 import 'timeline_row_block_pictures.dart';
 import 'timeline_lane_rows.dart' show timelineUnionKeyMarkerSpans;
 import 'timeline_row_cells_painter.dart';
@@ -315,28 +314,14 @@ class TimelineFrameCellsRow extends StatelessWidget {
   /// the largest share of a crossing frame once the waveform stopped
   /// drawing what nobody sees.
   @override
-  Widget build(BuildContext context) => TimelineRowPointerStateHolder(
-    builder: (grips, hoveredBlock) => _row(context, grips, hoveredBlock),
+  Widget build(BuildContext context) => TimelineRowGripStateHolder(
+    builder: (grips) => _row(context, grips),
   );
 
   /// The row, its [grips]' state held for its chrome to tell and its cells
-  /// to draw by (F-604, [TimelineRowPaperGrips]), and the block it hovers
-  /// held for its block pictures' plates ([hoveredBlock], F-667).
-  Widget _row(
-    BuildContext context,
-    ValueNotifier<TimelineRowGripState> grips,
-    ValueNotifier<int?> hoveredBlock,
-  ) {
-    // A block in thumbnail mode follows the pointer as a cut block does,
-    // over the whole row (F-667) — hit where the row's strata are hit, as
-    // the row was before it ([BlockHoverRegion] says why not
-    // `opaque: false`).
-    final hovers = BlockHoverRegion<int>(
-      hovered: hoveredBlock,
-      blockAt: pictures == null ? null : _blockAt,
-      hitTestBehavior: HitTestBehavior.deferToChild,
-      child: _strata(context, grips, hoveredBlock),
-    );
+  /// to draw by (F-604, [TimelineRowPaperGrips]).
+  Widget _row(BuildContext context, ValueNotifier<TimelineRowGripState> grips) {
+    final strata = _strata(context, grips);
     // THE row's box (zoom round): it reports the row's content extent, as it
     // always did, but lays its child out at the geometry's window — a
     // constant pixel extent when the owner supplies one — and paints and
@@ -352,7 +337,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
       // row shows one layer and then another in the same elements.
       child: Named(
         '$keyPrefix-frame-$_axisWord-area-${layer.id}',
-        child: windowIsStill ? stillRow(hovers) : hovers,
+        child: windowIsStill ? stillRow(strata) : strata,
       ),
     );
     // The X-sheet column is cross-axis sized to the layer's row height (its
@@ -367,14 +352,13 @@ class TimelineFrameCellsRow extends StatelessWidget {
   Stack _strata(
     BuildContext context,
     ValueNotifier<TimelineRowGripState> grips,
-    ValueNotifier<int?> hoveredBlock,
   ) => Stack(
     // The frame-axis box sizes this row, so the cell strip (the one
     // non-positioned child) takes the box outright instead of sizing it.
     fit: StackFit.expand,
     children: [
       _cellsPaintArea(context, grips),
-      ?_blockPictures(hoveredBlock),
+      ?_blockPictures(),
       _shownSpans(_silhouetteSpans),
       // NO extra section-divider overlay (R3 feedback #6): section
       // boundaries share the same single hairline as every row boundary;
@@ -446,23 +430,6 @@ class TimelineFrameCellsRow extends StatelessWidget {
     );
   }
 
-  /// The block whose frames hold [local], by its start — on the row's
-  /// committed layer, as its press reads a frame ([BlockHoverRegion]).
-  ///
-  /// ⛔SECOND — the conte row's `_StoryboardConteRow._blockAt` asks the
-  /// same of its shown row (F-667). Two, so not merged (3의 규칙); a third
-  /// asker of a row's block at a frame merges the three beside
-  /// [timelineRowBlocks].
-  int? _blockAt(Offset local) {
-    final frame = geometry.value.cellAt(partAlong(axis, local));
-    for (final (start, length) in timelineRowBlocks(layer)) {
-      if (frame >= start && frame < start + length) {
-        return start;
-      }
-    }
-    return null;
-  }
-
   List<TimelineChromeGripBlock> _gripBlocks(
     Layer layer,
     int? spillInLeadFrames,
@@ -527,7 +494,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
   /// gesture. Down an X-sheet's column as across a timeline's row
   /// (I-187-Q14 X1). ⚖️Spelled beside the conte row's
   /// (`_StoryboardConteRow._blockPictures`, which says why it stays two).
-  Widget? _blockPictures(ValueListenable<int?> hovered) {
+  Widget? _blockPictures() {
     final pictures = this.pictures;
     if (pictures == null) {
       return null;
@@ -542,8 +509,6 @@ class TimelineFrameCellsRow extends StatelessWidget {
             crossAxisExtent: crossAxisExtent,
             axis: axis,
             pictures: pictures,
-            colorScheme: Theme.of(context).colorScheme,
-            hovered: hovered,
             devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
             windowBucket: windowBucket,
           ),

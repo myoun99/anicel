@@ -573,7 +573,6 @@ void main() {
         ],
         geometry: geometry,
         crossAxisExtent: 30,
-        colorScheme: const ColorScheme.light(),
         baseTextStyle: const TextStyle(),
         windowBucket: bucket,
       ).plates();

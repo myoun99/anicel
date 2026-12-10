@@ -225,12 +225,14 @@ import 'timeline/timeline_double_tap.dart'
         timelineCellDoubleTapRecord,
         timelineDoubleTapAim;
 import 'timeline/lane_row_slice.dart';
-import 'timeline/block_hover_region.dart';
+import 'timeline/held_hover.dart';
+import 'timeline/timeline_frame_hover.dart';
 import 'timeline/block_move_end_lines.dart';
 import 'timeline/timeline_drag_preview.dart';
 import 'timeline/timeline_cell_style.dart'
     show
         storyboardCutBlockBackgroundColor,
+        timelineHoverWashDecorationAt,
         timelineRangeSelectionBandDecorationAt,
         timelineSelectedFrameBorderColor,
         timelineStandingWashDecorationAt;
@@ -243,8 +245,8 @@ import 'timeline/timeline_row_edit_chrome.dart'
         TimelineRowEditChromeLayer,
         TimelineRowGripCallbacks,
         TimelineRowGripState,
+        TimelineRowGripStateHolder,
         TimelineRowPaperGrips,
-        TimelineRowPointerStateHolder,
         timelineLayerGripBlocks;
 import 'timeline/timeline_frame_geometry.dart'
     show
@@ -293,7 +295,7 @@ import 'timeline/timeline_edge_auto_pan.dart';
 import 'timeline/timeline_frame_scrub.dart'
     show TimelineFrameScrub, TimelineFrameScrubArea;
 import 'timeline/timeline_row_run_labels_painter.dart'
-    show TimelineRowRunLabelsPainter, timelineRowBlocks;
+    show TimelineRowRunLabelsPainter;
 import 'timeline/timeline_row_cells_painter.dart' show TimelineRowCellsPainter;
 import 'timeline/timeline_row_block_pictures.dart'
     show TimelineRowBlockPicturesPainter;
@@ -342,7 +344,7 @@ import 'text/app_strings.dart' show AppText;
 import 'listenable_rebind.dart';
 import 'session/rail_legends.dart';
 import 'sliced_value_listenable_builder.dart'
-    show SlicedListenable, SlicedListenableBuilder;
+    show SliceOfValueListenable, SlicedListenable, SlicedListenableBuilder;
 
 part 'storyboard/storyboard_projection_keys.dart';
 part 'storyboard/storyboard_camera_row.dart';
@@ -1961,10 +1963,46 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     isMounted: () => mounted,
   );
 
-  /// The cut under the pointer. With the blocks painted there is no widget
-  /// per cut to hold a hover state, so this one notifier serves every V
-  /// row and a hover costs a repaint instead of a rebuild.
-  final ValueNotifier<CutId?> _hoveredCutId = ValueNotifier<CutId?>(null);
+  /// The cut under the pointer — the cut laying the frame the panel's one
+  /// hover stands on ([TimelineFrameScrub.frameHover]), on its track's V
+  /// row: its bands wear the standing wash (I-211-Q1). With the blocks
+  /// painted there is no widget per cut to hold a hover state, so this one
+  /// listenable serves every V row and a hover costs a repaint instead of
+  /// a rebuild — heard only as the cut changes, not at every frame crossed.
+  ///
+  /// ↩️The V rows wrote a hover of their own over their blocks; the frame
+  /// area's one hover answers it now, the ruler's frame beside it.
+  late final SliceOfValueListenable<TimelineFrameHover?, CutId?>
+  _hoveredCutId = SliceOfValueListenable(
+    _rulerScrub.frameHover.at,
+    (at) => at == null ? null : _cutUnder(at),
+  );
+
+  /// The cuts as the last build laid them — what [_hoveredCutId] reads.
+  List<StoryboardTimelineLayoutEntry> _laidCuts = const [];
+
+  /// The cut laying [at]'s frame on its V row; none off a V row.
+  CutId? _cutUnder(TimelineFrameHover at) {
+    final row = at.row;
+    if (row is! TrackRowAddress) {
+      return null;
+    }
+    final track = widget.project.tracks.indexWhere(
+      (track) => track.id == row.trackId,
+    );
+    return entryLaying(
+      _laidCuts.where((entry) => entry.trackIndex == track),
+      at.frame,
+    )?.cutId;
+  }
+
+  /// What moves the frames under a still pointer — the two scrolls and a
+  /// zoom step: every hover over them asks again by it ([HeldHover.moved]).
+  late final Listenable _hoversMove = Listenable.merge([
+    _horizontalController,
+    _verticalController,
+    _frameGeometry,
+  ]);
 
   /// The V rows' frame-axis geometry, as the LIVE handle the shared range
   /// gesture reads at press time (the timeline's rows hold the same kind of
@@ -2162,6 +2200,31 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
             SizedBox(width: _contentWidth, height: height, child: child),
       );
 
+  /// Where on the frames the pointer hovers over the strips (I-211-Q1):
+  /// the panel's one hover, the ruler's too — the frame the frames lay
+  /// there and the row the rail's table holds there ([_railRows]'
+  /// `windowTable`, the table the strips are laid as), the timeline's way.
+  Widget _framesHover(Widget strips) =>
+      HeldHoverRegion<TimelineFrameHover>(
+        hover: _rulerScrub.frameHover,
+        moves: _hoversMove,
+        scrolled: () => Offset(
+          _frameAxis.paintedOffset,
+          singleScrollPixelsOf(_verticalController) ?? 0,
+        ),
+        at: (local) {
+          final table = _railRows.windowTable;
+          return timelineFrameHoverAt(
+            local,
+            axis: Axis.horizontal,
+            frames: _frameGeometry.value,
+            edges: table.edges,
+            addressOf: (index) => _standingAddressOf(table.slots[index]),
+          );
+        },
+        child: strips,
+      );
+
   /// The scroll content's width as the frames are laid ([_layFrames]).
   double _contentWidth = 0;
 
@@ -2204,6 +2267,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     _verticalController.removeListener(_rowsWindow.handleScroll);
     _rowsWindow.dispose();
     _frameAxis.dispose();
+    _hoveredCutId.dispose();
     _rulerScrub.dispose();
     _keptRows.letGo();
     _standing.dispose();
@@ -2212,7 +2276,6 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     // ⛔Only our own — the host's outlives this panel by design.
     _ownedHorizontalScrollOffset.dispose();
     _horizontalWindowBucket.dispose();
-    _hoveredCutId.dispose();
     _frameGeometry.dispose();
     _windowedFrameGeometry.dispose();
     _ownedRailExtent?.dispose();
@@ -2466,6 +2529,10 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   ) {
     final colorScheme = Theme.of(context).colorScheme;
     final layoutEntries = buildStoryboardTimelineLayout(project);
+    // The cuts may lie elsewhere under a still pointer now: the hovered cut
+    // is asked again of them.
+    _laidCuts = layoutEntries;
+    _hoveredCutId.recheck();
     final totalFrames = _totalFrames(project, layoutEntries);
     // The playhead + green bar repaint through their own listenables (the
     // cursor-layer pattern) — the ruler's overlay PAINTER and the playhead
@@ -2764,7 +2831,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
                                 // over every row, and a block's warning
                                 // under it still hears the hover
                                 // ([HoverGoesUnder]).
-                                child: HoverUnderScope(child: Stack(
+                                child: _framesHover(HoverUnderScope(child: Stack(
                                   children: [
                                     // THE grid sheet under the rows (D8/D38
                                     // — the storyboard's own copy of the
@@ -2868,7 +2935,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
                                     if (frame.totalFrames > 0)
                                       _movieEndMarks(frame),
                                   ],
-                                )),
+                                ))),
                               ),
                             ),
                           ),
@@ -3023,6 +3090,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
             final viewportWidth = constraints.maxWidth;
             _frameAxis.rereadAfterLayout();
             return TimelineFrameScrubArea(
+              moves: _hoversMove,
               scrub: _rulerScrub,
               child: ClipRect(
                 key: _rulerViewportKey,
@@ -5775,10 +5843,11 @@ class _StoryboardTrackRow extends KeptPiece {
   /// reads to turn a pointer position into a track-global frame.
   final TimelineFrameGeometryHandle frameGeometry;
 
-  /// The cut under the pointer, panel-wide: with the blocks painted there
-  /// is no widget per cut to hold a hover state, so one notifier does for
-  /// the whole row and a hover is a repaint rather than a rebuild.
-  final ValueNotifier<CutId?> hoveredCutId;
+  /// The cut under the pointer, panel-wide (`_hoveredCutId`): with the
+  /// blocks painted there is no widget per cut to hold a hover state, so
+  /// one listenable does for the whole row and a hover is a repaint rather
+  /// than a rebuild.
+  final ValueListenable<CutId?> hoveredCutId;
 
   /// The cut under the playhead, whose plate wears the standing wash
   /// ([StoryboardCutBlocksPainter.standingCutId]).
@@ -5840,10 +5909,7 @@ class _StoryboardTrackRow extends KeptPiece {
       // 「2여도 흰종이부분에 엣지는 1처럼 제대로 보이게 가능하지?」). ↩️One
       // ground for the whole row — the plate's, whose bands were the plate's
       // colour then (유저 2026-09-25: 「배경이 어두워서 엣지가 잘 안보여」).
-      gripGround: storyboardCutBlockBackgroundColor(
-        Theme.of(context).colorScheme,
-        hovered: false,
-      ),
+      gripGround: storyboardCutBlockBackgroundColor,
       gripGrounds: TimelineChromeGroundsOf(
         read: () => StoryboardPlateGrounds(blocksPainter),
         laidBy: blocksPainter,
@@ -6006,10 +6072,6 @@ class _StoryboardTrackRow extends KeptPiece {
 
   int _frameAtX(double x) => _storyboardRowFrameAt(frameGeometry, x) ?? 0;
 
-  /// The cut whose block the pointer is over ([BlockHoverRegion]).
-  CutId? _cutHoveredAt(Offset local) =>
-      _cutAtFrame(_frameAtX(local.dx))?.cutId;
-
   /// What the row shows — its cuts by how they lie
   /// ([StoryboardTimelineLayoutEntry.==]), the cut you stand on by the one
   /// listenable its track holds ([_StoryboardStanding.standingCutOn]), the
@@ -6104,41 +6166,38 @@ class _StoryboardTrackRow extends KeptPiece {
             // The press layer sits ABOVE the blocks and passes pointers
             // through (translucent): the blocks own no tap of their own
             // any more, so nothing competes with the row-wide gesture.
-            // It carries the HOVER too, which the block widgets used to
-            // track one InkWell apiece.
+            // ↩️It carried the HOVER too (the block widgets had tracked one
+            // InkWell apiece); the frame area's one hover answers it now
+            // ([hoveredCutId], I-211-Q1).
             Positioned.fill(
               key: ValueKey<String>('storyboard-cut-press-${trackId.value}'),
-              child: BlockHoverRegion<CutId>(
-                hovered: hoveredCutId,
-                blockAt: _cutHoveredAt,
-                // I-188: a cut block held or right-clicked opens the cut's
-                // press menu ([_openCutMenu]).
-                child: PressMenuRegion(
-                  onMenu: _openCutMenu,
-                  child: Listener(
+              // I-188: a cut block held or right-clicked opens the cut's
+              // press menu ([_openCutMenu]).
+              child: PressMenuRegion(
+                onMenu: _openCutMenu,
+                child: Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerDown: _onCutPressDown,
+                  // …and its ACTIVATION half, on the same gate, INSIDE
+                  // the press: a pointer down reaches the deepest handler
+                  // first, so the first press is read here before the
+                  // second one's record above replaces it — the order
+                  // the cells' two halves keep.
+                  child: GestureDetector(
                     behavior: HitTestBehavior.translucent,
-                    onPointerDown: _onCutPressDown,
-                    // …and its ACTIVATION half, on the same gate, INSIDE
-                    // the press: a pointer down reaches the deepest handler
-                    // first, so the first press is read here before the
-                    // second one's record above replaces it — the order
-                    // the cells' two halves keep.
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onDoubleTapDown: (details) {
-                        final cell = _doubleClickCellAt(
-                          details.localPosition,
-                        );
-                        if (cell != null) {
-                          timelineCellDoubleTapActivation(
-                            row: cell.row,
-                            cells: cell.cells,
-                            onActivate: (_) => cell.open(),
-                          )(details);
-                        }
-                      },
-                      onDoubleTap: () {},
-                    ),
+                    onDoubleTapDown: (details) {
+                      final cell = _doubleClickCellAt(
+                        details.localPosition,
+                      );
+                      if (cell != null) {
+                        timelineCellDoubleTapActivation(
+                          row: cell.row,
+                          cells: cell.cells,
+                          onActivate: (_) => cell.open(),
+                        )(details);
+                      }
+                    },
+                    onDoubleTap: () {},
                   ),
                 ),
               ),
@@ -6251,8 +6310,9 @@ class _StoryboardTrackRow extends KeptPiece {
   /// ↩️It was painted, and a press on its square opened the window on the
   /// DOWN beside the block's own press, so the press also stood on the cut.
   /// Above every layer of the row: a press there is the button's alone,
-  /// and it fires as every button off a rail does, let go inside it. Its
-  /// region keeps the block hovered while the pointer is on it.
+  /// and it fires as every button off a rail does, let go inside it. The
+  /// block stays hovered while the pointer is on it: the frame area's one
+  /// hover is heard over the buttons too.
   Widget _linkButtons(
     BuildContext context,
     StoryboardCutBlocksPainter painter,
@@ -6260,32 +6320,29 @@ class _StoryboardTrackRow extends KeptPiece {
   ) {
     final ink = Theme.of(context).colorScheme.primary;
     return Positioned.fill(
-      child: BlockHoverRegion<CutId>(
-        hovered: hoveredCutId,
-        blockAt: _cutHoveredAt,
-        hitTestBehavior: HitTestBehavior.deferToChild,
-        // Built again whenever the paint is, from what the paint read.
-        child: ListenableBuilder(
-          listenable: painter,
-          builder: (context, _) => Stack(
-            children: [
-              for (final (cutId, kind, square) in painter.badgeSquares())
-                Positioned.fromRect(
-                  rect: square,
-                  child: RailGlyphButton(
-                    name: 'storyboard-cut-${kind.name}-${cutId.value}',
-                    tooltip: kind.title,
-                    size: AppIconButtonBox(
-                      width: square.width,
-                      height: square.height,
-                      iconSize: square.height,
-                    ),
-                    glyph: RailIconGlyph(kind.glyph, color: ink),
-                    onPressed: () => onOpen(context, cutId, kind),
+      // Built again whenever the badges move, from what the paint reads
+      // ([StoryboardCutBlocksPainter.badgeMoves]) — not at every paint: a
+      // hover built every button again (I-211).
+      child: ListenableBuilder(
+        listenable: painter.badgeMoves,
+        builder: (context, _) => Stack(
+          children: [
+            for (final (cutId, kind, square) in painter.badgeSquares())
+              Positioned.fromRect(
+                rect: square,
+                child: RailGlyphButton(
+                  name: 'storyboard-cut-${kind.name}-${cutId.value}',
+                  tooltip: kind.title,
+                  size: AppIconButtonBox(
+                    width: square.width,
+                    height: square.height,
+                    iconSize: square.height,
                   ),
+                  glyph: RailIconGlyph(kind.glyph, color: ink),
+                  onPressed: () => onOpen(context, cutId, kind),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );

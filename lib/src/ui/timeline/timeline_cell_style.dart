@@ -107,6 +107,39 @@ BoxDecoration timelineStandingWashDecorationAt({
       : BorderRadius.zero,
 );
 
+/// THE HOVER'S LIFT — a faint wash of the ink over what it stands on (R27
+/// #11: a lift, never a thicker border, so nothing reflows): what a hovered
+/// cell with no block wears ([timelineHoverWashDecorationAt]). ↩️A hovered
+/// cut block's plate wore it (`storyboardCutBlockBackgroundColor`) until
+/// I-211-Q1 gave a hovered block the standing wash.
+Color timelineHoverLift(ColorScheme colorScheme) =>
+    colorScheme.onSurface.withValues(alpha: 0.10);
+
+/// THE HOVER'S WASH over a unit of [cellExtent] × [crossExtent] — what the
+/// unit a pointer hovers wears, in the frame area of every panel and on
+/// every row:
+///
+///  * a [block] wears the standing wash, what the block you stand on wears
+///    ([timelineStandingWashDecorationAt]) — 🗣️I-211-Q1 (유저 2026-12-10):
+///    「블록이면 강조색이란건 칸이 아니라 지금 서있는 재생헤드의 블록처럼
+///    동일한 색으로 블록을 칠하는것. 그리고 호버하면서 서있는곳이면 색은
+///    딱히 안바뀜. 중첩안됨」;
+///  * a cell with none wears the hover's lift ([timelineHoverLift]) in the
+///    cell's square — 🗣️유저 2026-12-10: 「아까 호버는 프레임영역의 빈 칸
+///    칠하는것도 물론 있어야해.」
+BoxDecoration timelineHoverWashDecorationAt({
+  required ColorScheme colorScheme,
+  required double cellExtent,
+  required double crossExtent,
+  required bool block,
+}) => block
+    ? timelineStandingWashDecorationAt(
+        cellExtent: cellExtent,
+        crossExtent: crossExtent,
+        block: true,
+      )
+    : BoxDecoration(color: timelineHoverLift(colorScheme));
+
 /// The same band with SQUARE corners — the one the LAYER area wears.
 ///
 /// 🚨F-26 (유저 2026-08-24): 「레이어영역의 선택범위 ui, 프레임은 블록
@@ -509,12 +542,10 @@ Color timelineActiveRowWashColor(ColorScheme colorScheme) =>
 ///
 /// These live beside the cell colours rather than in a block widget of
 /// their own: the row paints its blocks now, and a painter reaching into a
-/// widget's private styling would have been a copy of it. Same vocabulary,
-/// one place — the hover lift (R27 #11: a faint surface lift rather than a
-/// thicker border, so nothing reflows).
+/// widget's private styling would have been a copy of it.
 ///
 /// 🗣️유저 2026-09-26: 「바탕색을 콘티프리뷰패널의 픽쳐의 실루엣이랑 똑같이
-/// 검정색으로 한다던가?」 — the resting plate is the conte sheet's ink
+/// 검정색으로 한다던가?」 — the plate is the conte sheet's ink
 /// ([conteSheetInk]), and its bands wear the labels
 /// ([storyboardCutBandColor]). ↩️It was the rows body's lifted shade
 /// ([AppColors.washUp]), close enough to the body that it needed a white
@@ -525,15 +556,17 @@ Color timelineActiveRowWashColor(ColorScheme colorScheme) =>
 /// every cut wears. ↩️Its plate was the accent's container colour. F-248
 /// gives the cut you stand on its wash back on its BANDS, not here
 /// ([storyboardCutBandColor]).
-Color storyboardCutBlockBackgroundColor(
-  ColorScheme colorScheme, {
-  required bool hovered,
-}) => hovered
-    ? Color.alphaBlend(
-        colorScheme.onSurface.withValues(alpha: 0.10),
-        conteSheetInk,
-      )
-    : conteSheetInk;
+///
+/// 🗣️I-211-Q1 (유저 2026-12-10): 「지금의 컷블록 호버시 회색 없애고,
+/// 썸네일이던 뭐던 호버시 블록 강조색 동일하게 칠해서 통일. 컷블록이라고
+/// 다른규칙두지않음」 — a hovered block wears what the block you stand on
+/// wears, and its plate stays this. ↩️A hovered plate lifted to grey (R27
+/// #11's lift, [timelineHoverLift] over it), a cut's and — 🗣️F-667 (유저
+/// 2026-12-08): 「레이어 펼친 블록의 썸네일모드 대체 왜 멋대로 만든건지?
+/// 컷블록이랑 법 최대한 통일할거 통일하라하지않았나? … 호버하면 배경인
+/// 검정색부분 회색인가 된다던가 없는거보니 사본 멋대로 만들어낸거 같은데」 —
+/// a big row's too.
+Color get storyboardCutBlockBackgroundColor => conteSheetInk;
 
 /// A cut block's BAND in its label's colour [label] — under the colour-only
 /// range tint when the block is range-selected: a cut selection colours
