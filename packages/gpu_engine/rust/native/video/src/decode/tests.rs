@@ -266,14 +266,15 @@ fn the_law_settles_size_rate_and_length_once() {
 }
 
 #[test]
-fn the_first_free_slot_is_taken_and_none_past_the_last() {
+fn the_first_free_slot_is_taken_and_a_new_one_past_the_last() {
+    // 🗣️-Q1 = 2 (12-10): no slot count refuses an open.
     let _turn = one_at_a_time();
-    let held: Vec<usize> = std::iter::from_fn(take).collect();
-    assert!(!held.is_empty(), "LIVENESS: a slot was free");
-    assert_eq!(take(), None, "all spoken for");
+    let held: Vec<usize> = (0..12).map(|_| take().0).collect();
+    let fresh: std::collections::HashSet<_> = held.iter().collect();
+    assert_eq!(fresh.len(), held.len(), "each open its own slot");
     let lent = held[held.len() / 2];
     release(lent);
-    assert_eq!(take(), Some(lent), "the one let go is the first free again");
+    assert_eq!(take().0, lent, "the one let go is the first free again");
     for index in held {
         release(index);
     }
@@ -306,7 +307,7 @@ fn a_span_is_checked_before_any_backend_sees_it() {
 #[test]
 fn a_handle_that_names_nothing_is_refused() {
     let _turn = one_at_a_time();
-    for handle in [0, -1, DOCS as i32 + 1, i32::MAX] {
+    for handle in [0, -1, 1_000_000, i32::MAX] {
         // SAFETY (each): null out-parameters and buffer, which are refused.
         assert_eq!(unsafe { qa_video_decode_info(handle, null(), null(), null(), null(), null()) }, 0);
         assert_eq!(last_error(), "no document is open", "info on {handle}");

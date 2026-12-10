@@ -116,9 +116,9 @@ class MovieCelHydrator {
   /// [path] as the movie it shows right now.
   _Movie _movieAt(String path) => (path: path, carry: _carryFor(path));
 
-  /// Each movie's open document — opened once; a movie that would not open
-  /// is remembered as such instead of retried at every frame. Only one
-  /// carry of a path is open at a time ([_movieFor]).
+  /// Each movie's open document — open while it is kept ([hydrate]); a
+  /// movie that would not open is remembered as such instead of retried at
+  /// every frame. Only one carry of a path is open at a time ([_movieFor]).
   final Map<_Movie, Future<_OpenMovie?>> _opened = {};
 
   /// What each movie TURNED OUT TO BE, once its open has answered.
@@ -169,23 +169,41 @@ class MovieCelHydrator {
   /// Decodes every movie cel [cut] composes at [frameIndex] that the store
   /// has not got at the cut's canvas — the rows the composite plan itself
   /// resolves, so a hidden row is never decoded.
-  Future<void> hydrate(Cut cut, int frameIndex) {
+  ///
+  /// 🗣️유저 12-10 (a-session-opens-at-most-eight-movies-Q1 = 2 「보는 컷의
+  /// 동영상만 쥔다」): what [keeps] — the canvas the session stands on, the
+  /// warmer filling ahead, an export — asks for, it keeps open: the movies
+  /// of the cut it asked last, until it asks for another cut's. An ask for
+  /// no keeper (a conte panel's picture) keeps its movies for the ask
+  /// alone. Every other movie is let go ([_letGoOfUnkept]). ↩️Each movie
+  /// opened stayed open for the life of the session, and the ninth would
+  /// not open (the decoder's eight places).
+  Future<void> hydrate(Cut cut, int frameIndex, {Object? keeps}) async {
     // Asked on every session change: a cut with no movie in it answers
     // before the composite visit runs.
     if (_disposed || !cut.layers.any(isMovieReference)) {
-      return Future<void>.value();
+      if (keeps != null) {
+        letGo(keeps);
+      }
+      return;
     }
     final store = _renderCaches.brushFrameStore;
     // EVERY movie row of the cut is OPENED, not only the ones composing at
     // this frame. What the file turns out to be is what the rail's reference
     // button says about the row, and a row whose block the playhead has not
     // reached yet is exactly the row someone is looking at when they wonder.
-    // Costs one open per movie for the life of the session ([_opened]).
-    final jobs = <Future<void>>[
+    final movies = {
       for (final layer in cut.layers)
         if (isMovieReference(layer))
-          _movieFor(_movieAt(layer.mediaReference!.assetPath)),
-    ];
+          _movieAt(layer.mediaReference!.assetPath),
+    };
+    if (keeps != null) {
+      _keptBy[keeps] = movies;
+    }
+    for (final movie in movies) {
+      _asking[movie] = (_asking[movie] ?? 0) + 1;
+    }
+    final jobs = <Future<void>>[for (final movie in movies) _movieFor(movie)];
     for (final entry in resolveCutFrameCompositeEntries(
       cut: cut,
       frameIndex: frameIndex,
@@ -206,7 +224,59 @@ class MovieCelHydrator {
       }
       jobs.add(_fill(key, cut, reference, movieCel.elapsed));
     }
-    return Future.wait(jobs);
+    try {
+      await Future.wait(jobs);
+    } finally {
+      for (final movie in movies) {
+        final left = _asking[movie]! - 1;
+        if (left == 0) {
+          _asking.remove(movie);
+        } else {
+          _asking[movie] = left;
+        }
+      }
+      _letGoOfUnkept();
+    }
+  }
+
+  /// [keeper] keeps no movie open any more — an export run over, a session
+  /// standing on no cut ([hydrate]).
+  void letGo(Object keeper) {
+    if (_keptBy.remove(keeper) != null) {
+      _letGoOfUnkept();
+    }
+  }
+
+  /// The movies each keeper of [hydrate] keeps open: those of the cut it
+  /// asked for last.
+  final Map<Object, Set<_Movie>> _keptBy = {};
+
+  /// The movies an ask still being answered is using, and by how many asks.
+  /// An open still on its way is always one's: only an ask opens.
+  final Map<_Movie, int> _asking = {};
+
+  /// The movies whose last open answered nothing — remembered as such, so
+  /// no look asks the file again ([_letGoOfUnkept] leaves them be) until it
+  /// is read again ([readAgain]).
+  final Set<_Movie> _wouldNotOpen = {};
+
+  /// Closes every movie no keeper keeps and no ask is using. What each
+  /// turned out to be stays ([factsFor] — the file's own truth, which a
+  /// rail drew by), and so do its pictures: opened again, it is the same
+  /// movie.
+  void _letGoOfUnkept() {
+    if (_disposed) {
+      return;
+    }
+    final kept = {for (final movies in _keptBy.values) ...movies};
+    for (final movie in [..._opened.keys]) {
+      if (kept.contains(movie) ||
+          _asking.containsKey(movie) ||
+          _wouldNotOpen.contains(movie)) {
+        continue;
+      }
+      unawaited(_close(_opened.remove(movie)!));
+    }
   }
 
   Future<void> _fill(
@@ -307,7 +377,11 @@ class MovieCelHydrator {
   /// that read [factsFor] before the open landed drew the row as if the file
   /// were long enough; nothing else would ever call it back.
   Future<_OpenMovie?> _movieFor(_Movie movie) async {
-    final opened = await (_opened[movie] ??= _openAnew(movie));
+    final opening = _opened[movie] ??= _openAnew(movie);
+    final opened = await opening;
+    if (opened == null && identical(_opened[movie], opening)) {
+      _wouldNotOpen.add(movie);
+    }
     if (opened == null || _disposed || _facts.containsKey(movie)) {
       return opened;
     }
@@ -417,6 +491,7 @@ class MovieCelHydrator {
     for (final movie in movies) {
       final document = _opened.remove(movie);
       _facts.remove(movie);
+      _wouldNotOpen.remove(movie);
       _decoded.removeWhere((at, _) => at.$1 == movie);
       if (document != null) {
         unawaited(_close(document));
@@ -484,6 +559,7 @@ class MovieCelHydrator {
     final opened = [..._opened.values];
     _opened.clear();
     _facts.clear();
+    _wouldNotOpen.clear();
     _decoded.clear();
     _shown.clear();
     for (final document in opened) {

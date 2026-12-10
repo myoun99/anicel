@@ -226,8 +226,11 @@ class PlaybackRig implements PlaybackRun {
         // test_test`). That pump runs a microtask. How a step lets the
         // event loop in is the scheduler's own tests', which keep the timer.
         yieldsToTheEventLoop: !underFlutterTest,
-        // A movie kept as a reference decodes before its frame composes.
-        beforeCompose: _movieCels.hydrate,
+        // A movie kept as a reference decodes before its frame composes —
+        // and the cut the walk is on keeps its movies open
+        // ([MovieCelHydrator.hydrate]).
+        beforeCompose: (cut, frameIndex) =>
+            _movieCels.hydrate(cut, frameIndex, keeps: this),
         onionPlacement: () => _appSettings.onionSkinSettings.value.placement,
         stepsAhead: _stepsAhead,
       );

@@ -3568,9 +3568,10 @@ class EditorSessionManager extends ChangeNotifier
     }
     final cut = activeCutOrNull;
     if (cut == null) {
+      movieCels.letGo(this);
       return;
     }
-    unawaited(movieCels.hydrate(cut, editingFrameCursor.value));
+    unawaited(movieCels.hydrate(cut, editingFrameCursor.value, keeps: this));
   }
 
   void _publishCutLocalLaneRange() {
