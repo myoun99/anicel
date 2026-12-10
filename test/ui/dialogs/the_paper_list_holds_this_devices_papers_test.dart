@@ -68,7 +68,7 @@ void main() {
                     initialInfo: TimesheetInfo.empty,
                     sheet: (
                       kind: kind,
-                      celColumns: 3,
+                      celRows: (action: 3, cel: 0),
                       fps: 24,
                       words: '39',
                       fixedText: null,

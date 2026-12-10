@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../models/sheet_sources.dart' show celColumnsAcrossOf;
 import '../../models/timesheet_info.dart';
 import '../../models/timesheet_sheet_kind.dart';
 import '../../models/user_sheet_form.dart';
@@ -65,14 +66,15 @@ class TimesheetFormatWindow extends StatefulWidget {
   /// sample written (I-197-Q2 · Q4). Null fits none.
   final SheetFormFitting? fitting;
 
-  /// The cut the sheet shows: the paper it chose, the cel columns its
-  /// sheet prints and the frames a second it counts — what decides which
-  /// papers it can print on ([sheetKindRefusal]) — the words that say which
-  /// cut, and the fixed text it keeps (null for the format's). Null in the
-  /// gap.
+  /// The cut the sheet shows: the paper it chose, the cel rows of each of
+  /// its blocks and the frames a second it counts — what decides which
+  /// papers it can print on ([sheetKindRefusal]) and which leave rows off
+  /// ([TimesheetSheetRowsLeftOff.celRowsLeftOff]) — the words that say
+  /// which cut, and the fixed text it keeps (null for the format's). Null
+  /// in the gap.
   final ({
     TimesheetSheet kind,
-    int celColumns,
+    ({int action, int cel}) celRows,
     int fps,
     String words,
     bool? fixedText,
@@ -152,7 +154,7 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
     final chosen = _kind;
     final printed = sheet == null || chosen == null
         ? TimesheetSheetKind.sixSeconds
-        : sheetKindFor(chosen, celColumns: sheet.celColumns, fps: sheet.fps);
+        : sheetKindFor(chosen, celColumns: celColumnsAcrossOf(sheet.celRows), fps: sheet.fps);
     final strings = AppText.strings;
     String nameOf(TimesheetSheet kind) =>
         '${strings.sheetKindName(kind)} (${kind.paper.name})';
@@ -161,7 +163,7 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
           ? null
           : sheetKindRefusal(
               kind,
-              celColumns: sheet.celColumns,
+              celColumns: celColumnsAcrossOf(sheet.celRows),
               fps: sheet.fps,
             );
       return PanelFlyoutChoice(
@@ -173,7 +175,7 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
         enabled: refusal == null,
         warning: sheet == null || refusal == null
             ? null
-            : strings.sheetKindRefused(refusal, celColumns: sheet.celColumns),
+            : strings.sheetKindRefused(refusal, celColumns: celColumnsAcrossOf(sheet.celRows)),
       );
     }
 
@@ -190,6 +192,16 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
         ..._companyPapers(printed, nameOf),
       ],
     );
+  }
+
+  /// What [paper]'s row warns of where the cut's rows overflow it — 「n행이
+  /// 용지에 안 들어감」, the 「타임시트 서식」 button's warning
+  /// (🗣️I-197-Q8, 유저 2026-12-10: 「서식 버튼이 빨개지고 툴팁으로」 — 「서식
+  /// 창 용지 목록의 그 회사 용지 행에도 같은 경고」).
+  String? _rowsLeftOffOn(TimesheetSheet paper) {
+    final rows = widget.sheet?.celRows;
+    final leftOff = rows == null ? 0 : paper.celRowsLeftOff(rows);
+    return leftOff == 0 ? null : AppText.strings.sheetRowsLeftOff(leftOff);
   }
 
   /// The company papers under the app's own (🗣️I-197-Q4 「그림대로」): their
@@ -220,6 +232,7 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
         keyValue: key,
         label: nameOf(paper),
         selected: form.id == chosen?.id,
+        warning: _rowsLeftOffOn(paper),
         onSelected: () => setState(() => _kind = paper),
         submenuBuilder: papers == null || fitting == null || !inLibrary
             ? null

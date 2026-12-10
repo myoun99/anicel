@@ -320,7 +320,7 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
             ? null
             : (
                 kind: cut.metadata.sheetKind,
-                celColumns: SheetSources.of(cut: cut).celColumnsAcross,
+                celRows: SheetSources.of(cut: cut).celRows,
                 fps: session.projectSettings.projectFps,
                 words: AppText.strings.conteCameraRoomCurrentCut(cut.name),
                 fixedText: cut.metadata.sheetFixedText,
@@ -342,13 +342,24 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
   /// took the strip (and the frame, and the bottom bar) away. A panel has
   /// one pill now and everything it offers is in it, each on the app's
   /// standard icon button (R26 #42) rather than a hand-rolled InkWell.
-  List<Widget> _panelActions() {
+  ///
+  /// The format's button wears the warning while the cut's paper leaves
+  /// [rowsLeftOff] rows off ([TimesheetDocument.unprintedCelRows]) and says
+  /// how many under its name — 🗣️I-197-Q8 (유저 2026-12-10): 「서식 버튼이
+  /// 빨개지고 툴팁으로」, 「n행이 용지에 안 들어감」 on the button that is
+  /// always there, no new place.
+  List<Widget> _panelActions(int rowsLeftOff) {
+    final strings = AppText.strings;
     return [
       AppIconButton(
         keyValue: 'timesheet-format-button',
-        tooltip: AppText.strings.sheetFormatTitle,
+        tooltip: rowsLeftOff == 0
+            ? strings.sheetFormatTitle
+            : '${strings.sheetFormatTitle}\n'
+                  '${strings.sheetRowsLeftOff(rowsLeftOff)}',
         icon: const Icon(Icons.edit_note),
         size: AppIconButtonSize.strip,
+        danger: rowsLeftOff > 0,
         onPressed: _editSheetFormat,
       ),
     ];
@@ -449,7 +460,7 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
             viewportController: widget.viewportController,
             onViewportChanged: widget.onViewportChanged,
             brushSwitch: _brushSwitch(),
-            bottomBarLeading: [..._panelActions(), ..._bottomBarLeading()],
+            bottomBarLeading: [..._panelActions(0), ..._bottomBarLeading()],
             bottomBarHostToken: (_dataSheet, 0, 0),
             // No cut, no paper: nothing for the view to stop at.
             viewLimit: null,
@@ -506,7 +517,7 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
                     onViewportChanged: widget.onViewportChanged,
                     brushSwitch: _brushSwitch(),
                     bottomBarLeading: [
-                      ..._panelActions(),
+                      ..._panelActions(document.unprintedCelRows),
                       ..._bottomBarLeading(),
                     ],
                     transport: _pageTurner(context, layout),
@@ -514,6 +525,7 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
                       _dataSheet,
                       visiblePage,
                       document.pages.length,
+                      document.unprintedCelRows,
                     ),
                     viewLimit: layout.paper,
                     book: book,

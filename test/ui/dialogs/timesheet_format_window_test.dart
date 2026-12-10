@@ -31,7 +31,7 @@ Future<void> _openWindow(
   void Function(TimesheetInfo? result) onResult, {
   ({
     TimesheetSheetKind kind,
-    int celColumns,
+    ({int action, int cel}) celRows,
     int fps,
     String words,
     bool? fixedText,
@@ -293,14 +293,14 @@ void main() {
 
     ({
       TimesheetSheetKind kind,
-      int celColumns,
+      ({int action, int cel}) celRows,
       int fps,
       String words,
       bool? fixedText,
     })
     keeping(bool? fixedText) => (
       kind: TimesheetSheetKind.sixSeconds,
-      celColumns: 3,
+      celRows: (action: 3, cel: 0),
       fps: 24,
       words: 'c1',
       fixedText: fixedText,
@@ -385,7 +385,7 @@ void main() {
         (_) {},
         sheet: (
           kind: six,
-          celColumns: 3,
+          celRows: (action: 3, cel: 0),
           fps: 24,
           words: 'c1',
           fixedText: null,
@@ -436,7 +436,7 @@ void main() {
         (_) {},
         sheet: (
           kind: six,
-          celColumns: 3,
+          celRows: (action: 3, cel: 0),
           fps: 24,
           words: 'c1',
           fixedText: null,
@@ -463,7 +463,7 @@ void main() {
         (_) {},
         sheet: (
           kind: six,
-          celColumns: 9,
+          celRows: (action: 9, cel: 0),
           fps: 24,
           words: 'c1',
           fixedText: null,
@@ -528,7 +528,7 @@ void main() {
         (_) {},
         sheet: (
           kind: six,
-          celColumns: 30,
+          celRows: (action: 30, cel: 0),
           fps: 24,
           words: 'c1',
           fixedText: null,
@@ -564,7 +564,7 @@ void main() {
         (_) {},
         sheet: (
           kind: TimesheetSheetKind.xdtsA3SixSeconds,
-          celColumns: 3,
+          celRows: (action: 3, cel: 0),
           fps: 30,
           words: 'c1',
           fixedText: null,

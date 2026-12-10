@@ -1034,6 +1034,10 @@ enum AppStrings {
         .replaceAll('{n}', '$celColumns'),
   };
 
+  /// The cel rows a cut's paper has no column for (I-197-Q8).
+  String sheetRowsLeftOff(int rows) =>
+      _s('sheetRowsLeftOff').replaceAll('{n}', '$rows');
+
   /// Why the viewer's sheets and the ink laid on them are shut in a
   /// project the viewer does not read true ([xdtsViewerReads]).
   String get xdtsViewerRateRefused => _s('xdtsViewerRateRefused');
@@ -3205,6 +3209,7 @@ enum AppStrings {
     'sheetFormNumber.second': '1 second',
     'xdtsViewerRateRefused':
         'The XDTS Viewer counts 24 frames a second — 24 fps projects only',
+    'sheetRowsLeftOff': '{n} rows do not fit on the paper',
     'sheetSixSecondsFull': 'A 6 sec block holds {most} columns — this cut '
         'has {n}',
     'sheetThreeSeconds': 'Anicel 3 sec',
@@ -4853,6 +4858,7 @@ enum AppStrings {
     'sheetFormNumber.row': '行の高さ',
     'sheetFormNumber.second': '1秒',
     'xdtsViewerRateRefused': 'XDTS Viewer は1秒を24コマで数えます — 24fps のプロジェクトのみ',
+    'sheetRowsLeftOff': '{n}行が用紙に入らない',
     'sheetSixSecondsFull': '6秒シートは1ブロック{most}列まで — このカットは{n}列',
     'sheetThreeSeconds': 'Anicel 3秒',
     'sheetSixSeconds': 'Anicel 6秒',
@@ -6945,6 +6951,7 @@ enum AppStrings {
     'sheetFormNumber.row': '행 높이',
     'sheetFormNumber.second': '1초',
     'xdtsViewerRateRefused': 'XDTS 뷰어는 1초를 24코마로 셉니다 — 24fps 프로젝트에서만',
+    'sheetRowsLeftOff': '{n}행이 용지에 안 들어감',
     'sheetSixSecondsFull': '6초 시트는 한 블록에 {most}열까지 — 이 컷은 {n}열',
     'sheetThreeSeconds': 'Anicel 3초',
     'sheetSixSeconds': 'Anicel 6초',
@@ -9079,6 +9086,7 @@ enum AppStrings {
     'xdtsViewerRateRefused':
         'Le XDTS Viewer compte 24 images par seconde — projets à 24 i/s '
         'seulement',
+    'sheetRowsLeftOff': '{n} lignes ne tiennent pas sur le papier',
     'sheetSixSecondsFull': 'Un bloc de 6 s tient {most} colonnes — ce plan '
         'en a {n}',
     'sheetThreeSeconds': 'Anicel 3 s',
@@ -11248,6 +11256,7 @@ enum AppStrings {
     'sheetFormNumber.row': '行高',
     'sheetFormNumber.second': '1秒',
     'xdtsViewerRateRefused': 'XDTS Viewer 按每秒24格计数 — 仅限24fps项目',
+    'sheetRowsLeftOff': '{n}行放不进用纸',
     'sheetSixSecondsFull': '6秒表每栏最多{most}列 — 本镜头有{n}列',
     'sheetThreeSeconds': 'Anicel 3秒',
     'sheetSixSeconds': 'Anicel 6秒',

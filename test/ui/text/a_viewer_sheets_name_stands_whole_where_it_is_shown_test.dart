@@ -90,7 +90,7 @@ void main() {
                     initialInfo: TimesheetInfo.empty,
                     sheet: (
                       kind: TimesheetSheetKind.sixSeconds,
-                      celColumns: 3,
+                      celRows: (action: 3, cel: 0),
                       fps: 24,
                       words: 'c1',
                       fixedText: null,
