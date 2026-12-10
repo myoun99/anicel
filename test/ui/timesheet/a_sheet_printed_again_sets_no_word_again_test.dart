@@ -84,9 +84,9 @@ void main() {
   });
 }
 
-/// A cut that writes a header, a cel's numbers on two rows — one ringed —
-/// and an SE line, on [kind]'s paper — and no memo: a memo is a paragraph
-/// wrapped at its band, set as one each print.
+/// A cut that writes a header, a cel's numbers on two rows (one ringed), a
+/// book's tag and an SE line, on [kind]'s paper — and no memo: a memo is a
+/// paragraph wrapped at its band, set as one each print.
 TimesheetDocument _sheet(TimesheetSheetKind kind) => TimesheetDocument.fromCut(
   cut: Cut(
     id: const CutId('cut-1'),
@@ -113,6 +113,14 @@ TimesheetDocument _sheet(TimesheetSheetKind kind) => TimesheetDocument.fromCut(
           4: TimelineExposure.drawing(FrameId('a-f2'), length: 2),
         },
       ),
+      // A book between the cels (D24): its tag over the ACTION block.
+      Layer(
+        id: const LayerId('bg'),
+        name: 'BG',
+        kind: LayerKind.image,
+        frames: const [],
+      ),
+      Layer(id: const LayerId('b'), name: 'B', frames: const []),
       Layer(
         id: const LayerId('s'),
         name: 'S1',
