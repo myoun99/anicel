@@ -18,7 +18,9 @@ use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Variant::{VT_I8, VT_UI8};
 use windows::core::{GUID, PCWSTR};
 
-use super::{Opened, PAST_THE_END, Pixels, Rate, Why, frame_ticks, sample_reaches, ticks_at};
+use super::{
+    NO_DECODER, Opened, PAST_THE_END, Pixels, Rate, Why, frame_ticks, no_decoder_for, sample_reaches, ticks_at,
+};
 use crate::colour::media_foundation::colours_of;
 use crate::colour::{self, Colours, Decoded};
 use crate::movie_box;
@@ -131,14 +133,14 @@ impl Reader {
         // What the FILE says its pictures are — the stored type's, which
         // the container and the stream fill in (🔬a movie this app wrote
         // names all four there; `tone_with_video.mp4` names none).
-        let colours =
-            unsafe { reader.GetNativeMediaType(VIDEO, 0) }.map_or(Colours::NONE, |stored| colours_of(&stored));
+        let stored_type = unsafe { reader.GetNativeMediaType(VIDEO, 0) }.ok();
+        let colours = stored_type.as_ref().map_or(Colours::NONE, colours_of);
 
         let wanted = unsafe { MFCreateMediaType() }.map_err(|_| "MFCreateMediaType failed")?;
         let _ = unsafe { wanted.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video) };
         let _ = unsafe { wanted.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12) };
         ask_for_the_stored_rate(&reader, &wanted);
-        unsafe { reader.SetCurrentMediaType(VIDEO, None, &wanted) }.map_err(|_| "no NV12 from this codec")?;
+        unsafe { reader.SetCurrentMediaType(VIDEO, None, &wanted) }.map_err(|_| no_decoder(stored_type.as_ref()))?;
         let current =
             unsafe { reader.GetCurrentMediaType(VIDEO) }.map_err(|_| "the reader would not describe its output")?;
         let (width, height) = halves(unsafe { current.GetUINT64(&MF_MT_FRAME_SIZE) }.unwrap_or(0));
@@ -242,6 +244,64 @@ impl Reader {
             return Err("the decoded frame was short".into());
         }
         Ok(())
+    }
+}
+
+/// What the reader says when no decoder on this machine takes the movie's
+/// codec ([`NO_DECODER`]) — the codec named, where its stored type names
+/// it.
+///
+/// ↩️It said 「no NV12 from this codec」 till 2026-12-10: true of the call
+/// that failed, and no use to the person reading it — the viewer shows this
+/// sentence, and a ProRes movie, or an HEVC one on a PC without Microsoft's
+/// HEVC extension, is refused here (card a-prores-mov-does-not-open-on-windows).
+pub(super) fn no_decoder(stored: Option<&IMFMediaType>) -> Why {
+    // SAFETY: a plain COM call on a live media type.
+    let subtype = stored.and_then(|stored| unsafe { stored.GetGUID(&MF_MT_SUBTYPE) }.ok());
+    match subtype.and_then(four_letters) {
+        Some(code) => match family_of(&code) {
+            Some(family) => no_decoder_for(&format!("{family} '{code}'")),
+            None => no_decoder_for(&format!("'{code}'")),
+        },
+        None => NO_DECODER.into(),
+    }
+}
+
+/// The four letters a Media Foundation subtype is made of, as the file
+/// writes them, where it is made of four:
+///
+/// - a FourCC subtype (`XXXXXXXX-0000-0010-8000-00AA00389B71`, `HEVC`,
+///   `H264`) — its first letter in the LOW byte;
+/// - what the MPEG-4 source names a sample entry it has no subtype for:
+///   its four letters with the HIGH byte first, then
+///   `767A-494D-B478-F29D25DC9037` (🔬Surface 2026-12-10: a ProRes LT
+///   movie's stored type is `61706373-767A-…`, 'apcs').
+fn four_letters(subtype: GUID) -> Option<String> {
+    const FOURCC: GUID = GUID::from_u128(0x0000_0000_0000_0010_8000_00aa_0038_9b71);
+    const SAMPLE_ENTRY: GUID = GUID::from_u128(0x0000_0000_767a_494d_b478_f29d_25dc_9037);
+    let tail = |base: GUID| (subtype.data2, subtype.data3, subtype.data4) == (base.data2, base.data3, base.data4);
+    let letters = if tail(FOURCC) {
+        subtype.data1.to_le_bytes()
+    } else if tail(SAMPLE_ENTRY) {
+        subtype.data1.to_be_bytes()
+    } else {
+        return None;
+    };
+    letters
+        .iter()
+        .all(|&letter| letter.is_ascii_graphic() || letter == b' ')
+        .then(|| letters.iter().map(|&letter| char::from(letter)).collect())
+}
+
+/// The family a codec's four letters belong to, for the ones a PC can lack
+/// a decoder for.
+fn family_of(code: &str) -> Option<&'static str> {
+    match code {
+        "apco" | "apcs" | "apcn" | "apch" | "ap4h" | "ap4x" => Some("ProRes"),
+        "HEVC" | "hvc1" | "hev1" => Some("HEVC"),
+        "AV01" | "av01" => Some("AV1"),
+        "VP90" | "vp09" => Some("VP9"),
+        _ => None,
     }
 }
 

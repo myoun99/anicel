@@ -125,6 +125,18 @@ struct Opened {
 /// reader again when it is said of a frame the movie holds.
 const PAST_THE_END: &str = "past the end of the stream";
 
+/// What a backend says when no decoder on the device takes the movie's
+/// codec — the viewer shows it (`video_viewer_document.dart`). One sentence
+/// for every backend; one that can name the codec adds it in brackets
+/// ([`no_decoder_for`]).
+const NO_DECODER: &str = "no decoder on this device for this codec";
+
+/// [`NO_DECODER`], the codec named.
+#[cfg_attr(not(any(windows, target_os = "android")), allow(dead_code))]
+fn no_decoder_for(codec: &str) -> Why {
+    format!("{NO_DECODER} ({codec})").into()
+}
+
 /// What the law makes of a backend's [`Opened`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Shape {

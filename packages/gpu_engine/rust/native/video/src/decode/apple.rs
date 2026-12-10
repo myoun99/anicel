@@ -40,7 +40,7 @@ use objc2_core_video::{
 };
 use objc2_foundation::{NSData, NSDictionary, NSNumber, NSString, NSURL};
 
-use super::{Opened, PAST_THE_END, Pixels, Rate, Why, frame_ticks, sample_reaches, ticks_at};
+use super::{NO_DECODER, Opened, PAST_THE_END, Pixels, Rate, Why, frame_ticks, sample_reaches, ticks_at};
 use crate::colour::{self, Colours, Decoded, core_video};
 
 pub const SUPPORTED: bool = true;
@@ -205,7 +205,7 @@ impl Reader {
             // nothing to protect from being reused.
             output.setAlwaysCopiesSampleData(false);
             if !reader.canAddOutput(&output) {
-                return Err("no decoder for this codec".into());
+                return Err(NO_DECODER.into());
             }
             reader.addOutput(&output);
             if !reader.startReading() {

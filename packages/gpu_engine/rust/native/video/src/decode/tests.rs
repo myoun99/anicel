@@ -320,3 +320,30 @@ fn a_handle_that_names_nothing_is_refused() {
 fn null<T>() -> *mut T {
     std::ptr::null_mut()
 }
+
+/// What the Windows reader says when no decoder takes a movie's codec: the
+/// codec by its four letters and its family, from either way Media
+/// Foundation spells them (card a-prores-mov-does-not-open-on-windows).
+#[cfg(windows)]
+#[test]
+fn a_codec_with_no_decoder_is_named_by_its_four_letters() {
+    use windows::Win32::Media::MediaFoundation::{MF_MT_SUBTYPE, MFCreateMediaType, MFVideoFormat_HEVC};
+    use windows::core::GUID;
+
+    let said = |subtype: GUID| {
+        // SAFETY: plain COM calls on a media type made here.
+        let stored = unsafe { MFCreateMediaType() }.unwrap();
+        unsafe { stored.SetGUID(&MF_MT_SUBTYPE, &subtype) }.unwrap();
+        os::no_decoder(Some(&stored)).into_owned()
+    };
+    // 🔬What the MPEG-4 source names a ProRes LT movie's stored type.
+    let prores = GUID::from_u128(0x6170_6373_767a_494d_b478_f29d_25dc_9037);
+    assert_eq!(said(prores), "no decoder on this device for this codec (ProRes 'apcs')");
+    assert_eq!(said(MFVideoFormat_HEVC), "no decoder on this device for this codec (HEVC 'HEVC')");
+    let unknown = GUID::from_u128(0x6463_6261_0000_0010_8000_00aa_0038_9b71);
+    assert_eq!(said(unknown), "no decoder on this device for this codec ('abcd')");
+    // A subtype of no letters — RGB32 is FourCC 22 — and none at all.
+    let rgb32 = GUID::from_u128(0x0000_0016_0000_0010_8000_00aa_0038_9b71);
+    assert_eq!(said(rgb32), "no decoder on this device for this codec");
+    assert_eq!(os::no_decoder(None), "no decoder on this device for this codec");
+}
