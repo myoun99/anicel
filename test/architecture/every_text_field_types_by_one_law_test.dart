@@ -35,7 +35,9 @@ void main() {
       for (final file in dartFilesUnder('lib'))
         ..._fieldsIn(withoutComments(file.readAsStringSync())),
     ];
-    expect(fields.length, greaterThanOrEqualTo(25));
+    // 24 on 2026-12-10: F-683 typed the windows' number boxes on the pad,
+    // whose one field (`NumberPadCell`) stands in for the field each built.
+    expect(fields.length, greaterThanOrEqualTo(20));
   });
 
   test('the scan sees a planted field of each kind, and not one typing by '
