@@ -205,9 +205,8 @@ final class _Holes {
   final _edged = <bool>[];
   final _thick = <bool>[];
 
-  /// The last row's runs and the set each began.
+  /// The last row's runs, each its start, its end past it and its set.
   List<int> _above = const [];
-  List<int> _aboveSets = const [];
 
   /// Each of the last [square] rows' runs as far as a square's left may
   /// stand — start, end past it and set —, the window's top first.
@@ -218,16 +217,21 @@ final class _Holes {
   void addRow(List<int> empty) {
     final y = _y;
     final edgeRow = y == 0 || y == _canvas.height - 1;
-    final sets = <int>[];
+    final runs = <int>[];
     for (var at = 0; at < empty.length; at += 2) {
       final (start, end) = (empty[at], empty[at + 1]);
       final edged = edgeRow || start == 0 || end == _canvas.width;
-      sets.add(_begin(start, end, y, edged: edged));
+      runs
+        ..add(start)
+        ..add(end)
+        ..add(_begin(start, end, y, edged: edged));
     }
-    _joinAbove(empty, sets);
-    _watchSquares(empty, sets);
-    _above = empty;
-    _aboveSets = sets;
+    final above = _above;
+    _overlapping(runs, above, (run, over) {
+      _join(runs[run + 2], above[over + 2]);
+    });
+    _watchSquares(runs);
+    _above = runs;
     _y = y + 1;
   }
 
@@ -242,36 +246,14 @@ final class _Holes {
     return _parent.length - 1;
   }
 
-  /// [empty]'s runs joined to those of the row above each overlaps.
-  void _joinAbove(List<int> empty, List<int> sets) {
-    var above = 0;
-    for (var at = 0; at < empty.length; at += 2) {
-      final (start, end) = (empty[at], empty[at + 1]);
-      while (above < _above.length && _above[above + 1] <= start) {
-        above += 2;
-      }
-      var over = above;
-      while (over < _above.length && _above[over] < end) {
-        _join(sets[at ~/ 2], _aboveSets[over ~/ 2]);
-        over += 2;
-      }
-    }
-  }
-
-  /// The window moved down to [empty]'s row: a square that fits in it
+  /// The window moved down to [runs]' row: a square that fits in it
   /// makes the set it lies in thick.
-  void _watchSquares(List<int> empty, List<int> sets) {
-    final lefts = <int>[];
-    for (var at = 0; at < empty.length; at += 2) {
-      final (start, end) = (empty[at], empty[at + 1]);
-      if (end - start >= square) {
-        lefts
-          ..add(start)
-          ..add(end - square + 1)
-          ..add(sets[at ~/ 2]);
-      }
-    }
-    _window.addLast(lefts);
+  void _watchSquares(List<int> runs) {
+    _window.addLast([
+      for (var at = 0; at < runs.length; at += 3)
+        if (runs[at + 1] - runs[at] >= square)
+          ...[runs[at], runs[at + 1] - square + 1, runs[at + 2]],
+    ]);
     if (_window.length > square) {
       _window.removeFirst();
     }
@@ -293,24 +275,35 @@ final class _Holes {
   /// Where [fits]' runs and [row]'s overlap, each with [fits]' set.
   static List<int> _within(List<int> fits, List<int> row) {
     final out = <int>[];
+    _overlapping(fits, row, (fit, over) {
+      out
+        ..add(math.max(fits[fit], row[over]))
+        ..add(math.min(fits[fit + 1], row[over + 1]))
+        ..add(fits[fit + 2]);
+    });
+    return out;
+  }
+
+  /// [each] run of [these] with each run of [those] it overlaps, by where
+  /// the two stand in their lists — each list a row's runs left to right,
+  /// a run its start, its end past it and its set.
+  static void _overlapping(
+    List<int> these,
+    List<int> those,
+    void Function(int one, int other) each,
+  ) {
     var other = 0;
-    for (var at = 0; at < fits.length; at += 3) {
-      final (start, end) = (fits[at], fits[at + 1]);
-      while (other < row.length && row[other + 1] <= start) {
+    for (var at = 0; at < these.length; at += 3) {
+      while (other < those.length && those[other + 1] <= these[at]) {
         other += 3;
       }
-      var over = other;
-      while (over < row.length && row[over] < end) {
-        final from = row[over] > start ? row[over] : start;
-        final to = row[over + 1] < end ? row[over + 1] : end;
-        out
-          ..add(from)
-          ..add(to)
-          ..add(fits[at + 2]);
-        over += 3;
+      for (var over = other; over < those.length; over += 3) {
+        if (those[over] >= these[at + 1]) {
+          break;
+        }
+        each(at, over);
       }
     }
-    return out;
   }
 
   int _find(int set) {
