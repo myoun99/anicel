@@ -11,7 +11,6 @@ import '../timeline/lane_graph_seats.dart' show seatLaneGraphs;
 import '../timeline/layer_rail_columns.dart' show noOptionalRailColumns;
 import '../timeline/property_lane_model.dart';
 import '../timeline/timeline_bar_menus.dart';
-import '../timeline/timeline_command_bar.dart';
 import '../timeline/timeline_grid_metrics.dart';
 import '../timeline/timeline_lane_label.dart';
 import '../timeline/timeline_lane_provider.dart';
@@ -30,10 +29,27 @@ import '../widgets/content_scrollbar.dart';
 /// ⛔No panel-only row: what the room changes is how a member looks, never
 /// what it is.
 ///
-/// On top, the bar's own Fx pill ([fxCommandPill]) — the add menu of the
-/// panel worked in ([workingPanelContextOf]), and the rows below are the
-/// chain it adds to. With none held the list is empty and the bar stays
-/// (⛔없다가 생기는 UI).
+/// On its sill, the Fx pill ([effectsFxPill]) — the add menu of the panel
+/// worked in ([workingPanelContextOf]), and the rows are the chain it adds
+/// to. With none held the list is empty and the pill stays (⛔없다가 생기는
+/// UI).
+/// The effects panel's Fx pill, on its sill: the add menu of the panel
+/// worked in, built again as that panel changes.
+///
+/// 🗣️I-212 (유저 2026-12-10): 「이펙트패널도 fx를 문턱에 넣는데 이건
+/// 자주쓸거니까 설정버튼 나중에 생기더라도 그대로 문턱에서 설정버튼밖에
+/// 두는식」. ↩️A bar over the rows held it.
+Widget effectsFxPill(EditorSessionManager session) => ListenableBuilder(
+  listenable: session.workingPanelListenable,
+  builder: (context, _) => fxCommandPill(
+    TimelineBarMenus(
+      session: session,
+      panel: workingPanelContextOf(session, waitIn: context),
+    ),
+    keyValue: 'effects-panel-fx-button',
+  ),
+);
+
 class EffectsPanel extends StatefulWidget {
   const EffectsPanel({
     super.key,
@@ -140,29 +156,8 @@ class _EffectsPanelState extends State<EffectsPanel> {
   @override
   Widget build(BuildContext context) {
     final panel = workingPanelContextOf(widget.session, waitIn: context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _fxBar(context, panel),
-        Expanded(child: _laneList(context, _subjectOf(panel))),
-      ],
-    );
+    return _laneList(context, _subjectOf(panel));
   }
-
-  /// The bar over the rows: [panel]'s own Fx pill, its add menu.
-  Widget _fxBar(BuildContext context, ToolbarPanelContext panel) => SizedBox(
-    height: TimelineCommandBar.heightIn(context),
-    child: Padding(
-      padding: TimelineCommandBar.padding,
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: fxCommandPill(
-          TimelineBarMenus(session: widget.session, panel: panel),
-          keyValue: 'effects-panel-fx-button',
-        ),
-      ),
-    ),
-  );
 
   /// [subject]'s lane rows, one under another at the panel's width — none
   /// where it holds nothing, the list and its bar standing all the same.

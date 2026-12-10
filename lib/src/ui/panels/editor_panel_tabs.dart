@@ -33,6 +33,7 @@ class EditorPanelTab {
     this.staticRaster = true,
     this.stillRaster = true,
     this.sparesSplitters = true,
+    this.sill,
     this.collapsedExtent = 0,
     this.canvasBase = false,
     this.contentIdentity,
@@ -114,12 +115,20 @@ class EditorPanelTab {
   /// 세련되보임」.
   final bool sparesSplitters;
 
-  // ↩️A tab put its own controls on the group's 문턱 here (`sillTrailing`,
-  // 유저 확정 2026-08-10): the frame panels' transport and settings pill,
-  // right-aligned ahead of the group's own [EditorPanelTabs.trailing]. The
-  // settings went to the top strip and the transport to the head of the
-  // panel's own bar (F-111-Q1, 10-08) — its right group from F-463, its
-  // left group's head since F-491 — and no tab put anything there.
+  /// This tab's own controls on its group's 문턱, right-aligned ahead of the
+  /// group's [EditorPanelTabs.trailing] while the tab is the one shown — a
+  /// `PanelSill`: the buttons used often, then its ⋮. Built by whoever
+  /// builds the tab, from the state its content reads.
+  ///
+  /// 🗣️I-212 (유저 2026-12-10): 「설정버튼 안에 넣고, 이런건 문턱에 탭
+  /// 아이콘의 반대(일반적으로 오른쪽정렬)로」. No tab that stands controls
+  /// here can lie on the floor, which has no sill: a top strip group holds
+  /// canvas-base panels alone ([canvasBase]).
+  ///
+  /// ↩️The seam stood here once (`sillTrailing`, 유저 확정 2026-08-10) for
+  /// the frame panels' transport and settings pill, and went when they left
+  /// for the panel's own bar (F-111-Q1, 10-08) and no tab used it.
+  final WidgetBuilder? sill;
 
   /// How tall this panel needs to be when the region is COLLAPSED — see
   /// [PanelCollapsedScope] for why the shell owns this at all.
@@ -150,6 +159,7 @@ class EditorPanelTab {
   /// content cache included ([contentIdentity]).
   EditorPanelTab builtFor(Object identity) {
     final key = ObjectKey(identity);
+    final sill = this.sill;
     return EditorPanelTab(
       id: id,
       label: label,
@@ -163,6 +173,9 @@ class EditorPanelTab {
       staticRaster: staticRaster,
       stillRaster: stillRaster,
       sparesSplitters: sparesSplitters,
+      sill: sill == null
+          ? null
+          : (context) => KeyedSubtree(key: key, child: sill(context)),
       collapsedExtent: collapsedExtent,
       canvasBase: canvasBase,
       contentIdentity: identity,
@@ -383,7 +396,7 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
     );
     final content = _contentOf(active);
 
-    final strip = _strip(context, colorScheme, tabs);
+    final strip = _strip(context, colorScheme, tabs, active);
 
     return MouseRegion(
       opaque: false,
@@ -460,6 +473,7 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
     BuildContext context,
     ColorScheme colorScheme,
     List<EditorPanelTab> tabs,
+    EditorPanelTab active,
   ) {
     // A link in the chain to the RAIL-DOCKED canvas: everything in the
     // panel below this strip starts at this height, and a docked canvas is
@@ -625,7 +639,9 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
                       // fade is the reason left.
                       tail: SizedBox(
                         height: height,
-                        child: LiveSheet.inPlace(child: _buildSillTrailing()),
+                        child: LiveSheet.inPlace(
+                          child: _buildSillTrailing(context, active),
+                        ),
                       ),
                     ),
                   ),
@@ -655,7 +671,8 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
     ),
   );
 
-  /// The sill's right-hand group ([EditorPanelTabs.trailing]).
+  /// The sill's right-hand group: the shown tab's own controls
+  /// ([EditorPanelTab.sill]), then the group's ([EditorPanelTabs.trailing]).
   ///
   /// ★It gets out of the way while a tab is in flight. The whole strip is a
   /// drop target ([_TabStripTailDropRegion] carpets it), so anything sitting
@@ -663,12 +680,16 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
   /// the sill back to the drag for exactly as long as the drag lasts.
   /// ↩️(Put in when the group held a transport and a pill beside its
   /// chevron, 2026-08-10 — F-111 took them off the sill.)
-  Widget _buildSillTrailing() {
+  Widget _buildSillTrailing(BuildContext context, EditorPanelTab active) {
+    final own = active.sill?.call(context);
     final group = widget.trailing;
-    if (group == null || group.isEmpty) {
+    if (own == null && (group == null || group.isEmpty)) {
       return const SizedBox.shrink();
     }
-    final row = Row(mainAxisSize: MainAxisSize.min, children: group);
+    final row = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [?own, ...?group],
+    );
     final dragging = widget.draggingTab;
     if (dragging == null) {
       return row;

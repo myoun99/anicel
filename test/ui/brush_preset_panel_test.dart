@@ -30,9 +30,11 @@ import 'package:anicel/src/ui/brush/brush_preset_reorder_grid.dart';
 import 'package:anicel/src/ui/brush/brush_stroke_preview.dart';
 import 'package:anicel/src/ui/brush/brush_tip_preview.dart';
 import 'package:anicel/src/models/app_language.dart';
+import 'package:anicel/src/ui/panels/panel_sill.dart' show PanelSettingsMenu;
 import 'package:anicel/src/ui/text/app_strings.dart';
 
 import '../helpers/app_icon_button_probe.dart';
+import '../helpers/panel_sill.dart';
 
 const _ink = BrushGroupId('ink');
 const _paint = BrushGroupId('paint');
@@ -123,6 +125,7 @@ class _PanelHost extends StatefulWidget {
 
 class _PanelHostState extends State<_PanelHost> {
   late List<BrushGroup> _groups = widget.groups;
+  final _settings = PanelSettingsMenu();
 
   @override
   Widget build(BuildContext context) {
@@ -130,8 +133,12 @@ class _PanelHostState extends State<_PanelHost> {
       home: Scaffold(
         body: SizedBox(
           width: 260,
-          child: SingleChildScrollView(
-            child: BrushPresetPanel(
+          child: underItsSill(
+            'brush-preset',
+            settings: _settings.entries,
+            panel: SingleChildScrollView(
+              child: BrushPresetPanel(
+              settings: _settings,
               groups: _groups,
               presets: widget.presets,
               selectedPresetId: widget.selectedPresetId,
@@ -153,6 +160,7 @@ class _PanelHostState extends State<_PanelHost> {
                     },
               onLibraryReset: widget.onLibraryReset,
               canResetLibrary: widget.canResetLibrary,
+              ),
             ),
           ),
         ),
@@ -224,7 +232,7 @@ Color? _rowFill(WidgetTester tester, String idValue) =>
 /// this instead.
 Future<void> _openGroupMenu(WidgetTester tester, String label) async {
   await tester.tap(
-    find.byKey(const ValueKey<String>('brush-preset-menu-button')),
+    find.byKey(const ValueKey<String>('brush-preset-settings')),
   );
   await tester.pumpAndSettle();
   await tester.tap(find.text(label));
@@ -283,18 +291,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(applied.single, calligraphy);
 
-    // The header save affordance requests a preset save.
-    await tester.tap(
-      find.byKey(const ValueKey<String>('brush-preset-save-button')),
-    );
-    await tester.pumpAndSettle();
+    // The ⋮'s save requests a preset save (I-212: off the header row).
+    await pickPanelSetting(tester, 'brush-preset', 'brush-preset-save-button');
     expect(saveRequests, 1);
 
-    // The header import affordance requests a brush-file import.
-    await tester.tap(
-      find.byKey(const ValueKey<String>('brush-preset-import-button')),
+    // The ⋮'s import requests a brush-file import.
+    await pickPanelSetting(
+      tester,
+      'brush-preset',
+      'brush-preset-import-button',
     );
-    await tester.pumpAndSettle();
     expect(importRequests, 1);
   });
 
@@ -312,7 +318,7 @@ void main() {
     expect(find.wornIcon(Icons.close), findsNothing);
 
     await tester.tap(
-      find.byKey(const ValueKey<String>('brush-preset-menu-button')),
+      find.byKey(const ValueKey<String>('brush-preset-settings')),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete selected brush'));
@@ -333,7 +339,7 @@ void main() {
     );
 
     await tester.tap(
-      find.byKey(const ValueKey<String>('brush-preset-menu-button')),
+      find.byKey(const ValueKey<String>('brush-preset-settings')),
     );
     await tester.pumpAndSettle();
 
@@ -474,7 +480,7 @@ void main() {
     await _pumpPanel(tester, presets: [_marker()]);
 
     await tester.tap(
-      find.byKey(const ValueKey<String>('brush-preset-menu-button')),
+      find.byKey(const ValueKey<String>('brush-preset-settings')),
     );
     await tester.pumpAndSettle();
 
@@ -493,7 +499,7 @@ void main() {
   ) async {
     Future<void> toggle(String keyValue) async {
       await tester.tap(
-        find.byKey(const ValueKey<String>('brush-preset-menu-button')),
+        find.byKey(const ValueKey<String>('brush-preset-settings')),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(ValueKey<String>(keyValue)));
@@ -538,7 +544,7 @@ void main() {
     );
     await _pumpPanel(tester, presets: [_marker()]);
     await tester.tap(
-      find.byKey(const ValueKey<String>('brush-preset-menu-button')),
+      find.byKey(const ValueKey<String>('brush-preset-settings')),
     );
     await tester.pumpAndSettle();
 
@@ -564,7 +570,7 @@ void main() {
     // 이미지? 아이콘만 남게하면 그에 맞춰서 공간 줄이도록」.
     Future<void> toggle(String keyValue) async {
       await tester.tap(
-        find.byKey(const ValueKey<String>('brush-preset-menu-button')),
+        find.byKey(const ValueKey<String>('brush-preset-settings')),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(ValueKey<String>(keyValue)));
@@ -998,7 +1004,7 @@ void main() {
     // names back for brush-list width, so the control has to survive the
     // new default.
     await tester.tap(
-      find.byKey(const ValueKey<String>('brush-preset-menu-button')),
+      find.byKey(const ValueKey<String>('brush-preset-settings')),
     );
     await tester.pumpAndSettle();
     await tester.tap(
@@ -1502,7 +1508,7 @@ void main() {
     await tester.tap(_tab('root'));
     await tester.pumpAndSettle();
     await tester.tap(
-      find.byKey(const ValueKey<String>('brush-preset-menu-button')),
+      find.byKey(const ValueKey<String>('brush-preset-settings')),
     );
     await tester.pumpAndSettle();
     for (final key in const [
@@ -1525,7 +1531,7 @@ void main() {
     await tester.tap(_tab('ink'));
     await tester.pumpAndSettle();
     await tester.tap(
-      find.byKey(const ValueKey<String>('brush-preset-menu-button')),
+      find.byKey(const ValueKey<String>('brush-preset-settings')),
     );
     await tester.pumpAndSettle();
     expect(
@@ -1545,7 +1551,7 @@ void main() {
     await _pumpPanel(tester, presets: [_marker()], onGroupCreated: created.add);
 
     await tester.tap(
-      find.byKey(const ValueKey<String>('brush-preset-menu-button')),
+      find.byKey(const ValueKey<String>('brush-preset-settings')),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('New group'));
@@ -1576,7 +1582,7 @@ void main() {
     final row = find.byKey(const ValueKey<String>('brush-preset-menu-reset'));
     Future<({bool live, Color? ink})> asked() async {
       await tester.tap(
-        find.byKey(const ValueKey<String>('brush-preset-menu-button')),
+        find.byKey(const ValueKey<String>('brush-preset-settings')),
       );
       await tester.pumpAndSettle();
       final answer = (
@@ -1615,7 +1621,7 @@ void main() {
     );
 
     await tester.tap(
-      find.byKey(const ValueKey<String>('brush-preset-menu-button')),
+      find.byKey(const ValueKey<String>('brush-preset-settings')),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Reset brush library'));
@@ -1632,7 +1638,7 @@ void main() {
     expect(resets, 0);
 
     await tester.tap(
-      find.byKey(const ValueKey<String>('brush-preset-menu-button')),
+      find.byKey(const ValueKey<String>('brush-preset-settings')),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Reset brush library'));
@@ -1654,7 +1660,7 @@ void main() {
     );
 
     await tester.tap(
-      find.byKey(const ValueKey<String>('brush-preset-menu-button')),
+      find.byKey(const ValueKey<String>('brush-preset-settings')),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rename selected brush'));
@@ -1694,7 +1700,7 @@ void main() {
     await _pumpPanel(tester, presets: [_marker()], onPresetRenamed: (_, _) {});
 
     await tester.tap(
-      find.byKey(const ValueKey<String>('brush-preset-menu-button')),
+      find.byKey(const ValueKey<String>('brush-preset-settings')),
     );
     await tester.pumpAndSettle();
 
@@ -1973,7 +1979,7 @@ void main() {
   testWidgets('the last visible element cannot be hidden', (tester) async {
     Future<void> toggle(String keyValue) async {
       await tester.tap(
-        find.byKey(const ValueKey<String>('brush-preset-menu-button')),
+        find.byKey(const ValueKey<String>('brush-preset-settings')),
       );
       await tester.pumpAndSettle();
       await tester.tap(
@@ -1989,7 +1995,7 @@ void main() {
 
     // Only the stroke preview is left; its toggle must be disabled.
     await tester.tap(
-      find.byKey(const ValueKey<String>('brush-preset-menu-button')),
+      find.byKey(const ValueKey<String>('brush-preset-settings')),
     );
     await tester.pumpAndSettle();
     // R6 #4: the toggles are shared flyout rows now, not
@@ -2124,7 +2130,7 @@ void main() {
   ) async {
     Future<void> toggle(String keyValue) async {
       await tester.tap(
-        find.byKey(const ValueKey<String>('brush-preset-menu-button')),
+        find.byKey(const ValueKey<String>('brush-preset-settings')),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(ValueKey<String>(keyValue)));

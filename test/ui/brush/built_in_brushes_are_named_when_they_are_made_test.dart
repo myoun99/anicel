@@ -17,7 +17,9 @@ import 'package:anicel/src/services/brush_tip_library_service.dart';
 import 'package:anicel/src/ui/brush/brush_preset_library.dart';
 import 'package:anicel/src/ui/brush/brush_preset_panel.dart';
 import 'package:anicel/src/ui/brush/brush_tip_library.dart';
+import 'package:anicel/src/ui/panels/panel_sill.dart' show PanelSettingsMenu;
 import 'package:anicel/src/ui/text/app_strings.dart';
+import '../../helpers/panel_sill.dart';
 import '../../helpers/poll_until.dart';
 import '../../helpers/temp_dir.dart';
 
@@ -148,15 +150,21 @@ void main() {
   ) async {
     addTearDown(() => AppText.settings.value = const AppLanguageSettings());
     speak(AppLanguage.ko);
+    final settings = PanelSettingsMenu();
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: SizedBox(
             width: 260,
-            child: SingleChildScrollView(
-              child: BrushPresetPanel(
-                presets: const [],
-                onGroupCreated: (name) {},
+            child: underItsSill(
+              'brush-preset',
+              settings: settings.entries,
+              panel: SingleChildScrollView(
+                child: BrushPresetPanel(
+                  settings: settings,
+                  presets: const [],
+                  onGroupCreated: (name) {},
+                ),
               ),
             ),
           ),
@@ -165,7 +173,7 @@ void main() {
     );
 
     await tester.tap(
-      find.byKey(const ValueKey<String>('brush-preset-menu-button')),
+      find.byKey(const ValueKey<String>('brush-preset-settings')),
     );
     await tester.pumpAndSettle();
     await tester.tap(

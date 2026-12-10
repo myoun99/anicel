@@ -24,10 +24,11 @@ import 'package:anicel/src/ui/shortcuts/brush_actions.dart';
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_bindings.dart';
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
-import 'package:anicel/src/ui/widgets/app_icon_button.dart';
+import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 import '../helpers/brush_values_on_strip.dart';
+import '../helpers/panel_sill.dart';
 import '../helpers/project_scratch_folder.dart';
 import '../helpers/settle_async.dart';
 import '../helpers/rail_group_button.dart';
@@ -178,7 +179,7 @@ void main() {
 
   Future<void> fromTheMenu(WidgetTester tester, String verb) async {
     await tester.tap(
-      find.byKey(const ValueKey<String>('brush-preset-menu-button')).first,
+      find.byKey(const ValueKey<String>('brush-preset-settings')).first,
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text(verb).first);
@@ -800,10 +801,7 @@ void main() {
     await pumpWithPresets(tester);
     final before = {for (final preset in panel(tester).presets) preset.id};
 
-    await tester.tap(
-      find.byKey(const ValueKey<String>('brush-preset-save-button')),
-    );
-    await tester.pumpAndSettle();
+    await pickPanelSetting(tester, 'brush-preset', 'brush-preset-save-button');
 
     final saved = panel(
       tester,
@@ -861,17 +859,18 @@ void main() {
     expect(curveOf(back), jsonEncode(curve.toJson()));
   });
 
-  group('🗣️I-148: the button left of the wrench', () {
-    final resetButton = find.byKey(
-      const ValueKey<String>('brush-reset-button'),
-    );
+  // ↩️It stood left of the wrench under the panel's rows, and is the tool
+  // settings' ⋮'s first row now (I-212-Q1).
+  group('🗣️I-148: the row that puts the brush back', () {
+    Future<PanelFlyoutItem> row(WidgetTester tester) =>
+        readPanelSetting(tester, 'tool-settings', 'brush-reset-button');
 
-    /// What the button holds: null is a dead one.
-    VoidCallback? held(WidgetTester tester) =>
-        tester.widget<AppIconButtonFace>(resetButton).onPressed;
+    /// Whether the row takes a press.
+    Future<bool> held(WidgetTester tester) async =>
+        (await row(tester)).enabled;
 
     Future<void> press(WidgetTester tester) =>
-        tapRolledTo(tester, resetButton);
+        pickPanelSetting(tester, 'tool-settings', 'brush-reset-button');
 
     // 🗣️F-580 (유저 2026-11-10): 「브러시 가져오기 버튼등이 있는 브러시
     // 라이브러리, 단축키로 있을 필요없어보이니 해당 항목 깔끔하게 삭제」 — the
@@ -882,18 +881,8 @@ void main() {
       await pumpWithPresets(tester);
       await openBrushSettings(tester);
 
-      expect(held(tester), isNull);
-      expect(
-        tester
-            .widget<AppIconButton>(
-              find.ancestor(
-                of: resetButton,
-                matching: find.byType(AppIconButton),
-              ),
-            )
-            .shortcuts,
-        isEmpty,
-      );
+      expect(await held(tester), isFalse);
+      expect((await row(tester)).shortcuts, isEmpty);
     });
 
     testWidgets('a brush goes back to the values it came with, whole — and '
@@ -913,7 +902,7 @@ void main() {
           antiAlias: BrushAntiAlias.none,
         ),
       );
-      expect(held(tester), isNotNull);
+      expect(await held(tester), isTrue);
 
       await press(tester);
 
@@ -922,12 +911,12 @@ void main() {
       expect(back.flow, own.flow);
       expect(back.antiAlias, own.antiAlias);
       expect(curveOf(back), curveOf(own));
-      expect(held(tester), isNull, reason: 'at its values again');
+      expect(await held(tester), isFalse, reason: 'at its values again');
 
       await pick(tester, shown[1]);
       await pick(tester, shown[0]);
       expect(settings(tester).state.size, own.size);
-      expect(held(tester), isNull);
+      expect(await held(tester), isFalse);
     });
 
     testWidgets('a brush the user saved goes back to what was saved', (
@@ -936,10 +925,11 @@ void main() {
       await pumpWithPresets(tester);
       await openBrushSettings(tester);
       await edit(tester, (state) => state.copyWith(flow: 0.3));
-      await tester.tap(
-        find.byKey(const ValueKey<String>('brush-preset-save-button')),
+      await pickPanelSetting(
+        tester,
+        'brush-preset',
+        'brush-preset-save-button',
       );
-      await tester.pumpAndSettle();
       await edit(tester, (state) => state.copyWith(flow: 0.7));
 
       await press(tester);

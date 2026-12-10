@@ -102,7 +102,6 @@ void main() {
         MediaPoolPanel(
           assets: const [],
           usesOf: (path) => const <String>[],
-          onImportRequested: () {},
           onRenameAsset: (path, name) {},
           onRelinkAsset: (oldPath, newPath, grants) {},
           onRemoveAsset: (path) => true,

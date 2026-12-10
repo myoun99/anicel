@@ -43,7 +43,6 @@ import '../widgets/ellipsis_text.dart';
 import '../widgets/inline_edit_field.dart';
 import '../widgets/owning_draggable.dart';
 import '../widgets/panel_flyout.dart';
-import '../widgets/pill_strip.dart';
 import '../widgets/rail_glyph_button.dart' show RailPlateButton;
 import '../widgets/stand_on_reorder_list.dart';
 import 'color_hex.dart';
@@ -799,6 +798,53 @@ class PaletteUnderPicker extends StatelessWidget {
   }
 }
 
+/// 「팔레트 N」, one past the highest N among [palettes] so named
+/// (I-131-Q2).
+String newPaletteName(ColorPaletteState palettes) {
+  final strings = AppText.strings;
+  var highest = 0;
+  for (final palette in palettes.palettes) {
+    highest = math.max(highest, strings.paletteNumberOf(palette.name) ?? 0);
+  }
+  return strings.paletteNumbered(highest + 1);
+}
+
+/// The palette panel's ⋮: how every palette shows (I-131-Q2), and a new
+/// one. What each changes is [palettes] as it stands when it RUNS.
+///
+/// 🗣️I-212 (유저 2026-12-10): 「팔레트패널의 경우 작게/카드 전환을
+/// 설정버튼만들어서 넣고, 새 팔레트 추가도 거기 넣고」. ↩️A row over the
+/// recent colours held them.
+List<PanelFlyoutEntry> paletteSettingsEntries(
+  ColorPaletteState Function() palettes,
+  ValueChanged<ColorPaletteState> onPalettesChanged,
+) {
+  final strings = AppText.strings;
+  void change(ColorPaletteState Function(ColorPaletteState now) edit) =>
+      onPalettesChanged(edit(palettes()));
+  final view = palettes().view;
+  return [
+    for (final (choice, label) in [
+      (PaletteView.compact, strings.paletteViewCompact),
+      (PaletteView.cards, strings.paletteViewCards),
+    ])
+      PanelFlyoutItem(
+        keyValue: 'palette-view-${choice.name}',
+        label: label,
+        checked: view == choice,
+        onSelected: () => change((now) => now.withView(choice)),
+      ),
+    const PanelFlyoutDivider(),
+    PanelFlyoutItem(
+      keyValue: 'palette-new',
+      label: strings.paletteNew,
+      icon: Icons.add,
+      onSelected: () =>
+          change((now) => now.withNewPalette(newPaletteName(now))),
+    ),
+  ];
+}
+
 /// The palette panel: every palette, the recent colours over them.
 class ColorPalettesPanel extends StatefulWidget {
   const ColorPalettesPanel({
@@ -828,19 +874,6 @@ class _ColorPalettesPanelState extends State<ColorPalettesPanel> {
   void _change(
     ColorPaletteState Function(ColorPaletteState palettes) change,
   ) => widget.onPalettesChanged(change(widget.palettes));
-
-  /// 「팔레트 N」, one past the highest N among the palettes so named
-  /// (I-131-Q2).
-  String _newName() {
-    final strings = AppText.strings;
-    var highest = 0;
-    for (final palette in widget.palettes.palettes) {
-      highest = math.max(highest, strings.paletteNumberOf(palette.name) ?? 0);
-    }
-    return strings.paletteNumbered(highest + 1);
-  }
-
-  void _newPalette() => _change((now) => now.withNewPalette(_newName()));
 
   Future<void> _delete(NamedPalette palette) {
     final strings = AppText.strings;
@@ -914,43 +947,6 @@ class _ColorPalettesPanelState extends State<ColorPalettesPanel> {
         onSelected: () => unawaited(_delete(palette)),
       ),
     ];
-  }
-
-  Widget _top() {
-    final strings = AppText.strings;
-    final view = widget.palettes.view;
-    return Row(
-      children: [
-        // The view is every palette's at once (I-131-Q2).
-        Flexible(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: PillStrip(
-              items: [
-                for (final (choice, label) in [
-                  (PaletteView.compact, strings.paletteViewCompact),
-                  (PaletteView.cards, strings.paletteViewCards),
-                ])
-                  PillItem(
-                    keyValue: 'palette-view-${choice.name}',
-                    label: label,
-                    selected: view == choice,
-                    onTap: () => _change((now) => now.withView(choice)),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        AppIconButton(
-          keyValue: 'palette-new',
-          tooltip: AppText.strings.paletteNew,
-          // 「＋가 있는 모든 곳, 공통적으로」 — the glyph wears the accent,
-          // not the button around it.
-          icon: Icon(Icons.add, color: AppColors.addGlyph(enabled: true)),
-          onPressed: _newPalette,
-        ),
-      ],
-    );
   }
 
   /// The name: a press folds the palette or opens it, and a drag that
@@ -1070,9 +1066,8 @@ class _ColorPalettesPanelState extends State<ColorPalettesPanel> {
   Widget _header(_Hands hands) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _top(),
       Padding(
-        padding: const EdgeInsets.only(top: 10, bottom: 4),
+        padding: const EdgeInsets.only(bottom: 4),
         child: Text(
           AppText.strings.colorRecent,
           style: Theme.of(context).textTheme.labelSmall,

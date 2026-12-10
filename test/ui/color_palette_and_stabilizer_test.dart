@@ -5,6 +5,7 @@ import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/tools_panel.dart';
 import 'package:anicel/src/ui/home_page.dart';
 
+import '../helpers/panel_sill.dart';
 import '../helpers/rail_group_button.dart';
 
 /// The left dock stacks TWO sections by default now (R26 #31: the Tool
@@ -147,10 +148,8 @@ void main() {
     );
 
     await showTab(tester, 'color-palette');
-    final make = find.byKey(const ValueKey<String>('palette-new'));
-    await tester.ensureVisible(make);
-    await tester.tap(make);
-    await tester.pumpAndSettle();
+    // The palette's ⋮ on its sill (I-212).
+    await pickPanelSetting(tester, 'palette', 'palette-new');
     expect(find.byKey(const ValueKey<String>('palette-p2-name')), findsOne);
 
     await showTab(tester, 'color-wheel');

@@ -91,6 +91,23 @@ const ledger = <String, Why>{
   "color/color_palettes.dart | 'palette-export'": Why.declined,
   "color/color_palettes.dart | 'palette-make-default'": Why.declined,
   "color/color_palettes.dart | 'palette-rename'": Why.declined,
+  // A panel's ⋮ on its sill (I-212, 유저 2026-12-10) took the buttons that
+  // stood in the panel, and each row keeps the answer its button had in
+  // the buttons' ledger: F-580's 「패널 안 항목」 declined (the brush's
+  // reset, the palettes' ＋, the size rack's delete — I-170 11-14) …
+  "brush/brush_settings_panel.dart | 'brush-reset-button'": Why.declined,
+  "color/color_palettes.dart | 'palette-new'": Why.declined,
+  'panels/tool_size_preset_panel.dart | deleteKey': Why.declined,
+  // … the pool's two ways of looking (asset-placement-presets Q6) — a way
+  // of looking at the panel, as the import is a way into it …
+  "media/media_pool_panel.dart | 'media-view-presets'": Why.declined,
+  'media/media_pool_panel.dart | keyValue': Why.declined,
+  // … the brush's wrench (I-141), which opens the detail window and runs
+  // nothing …
+  "brush/brush_settings_panel.dart | 'brush-detail-button'":
+      Why.aSecondLevel,
+  // … and the palettes' view, one of compact and cards: a choice.
+  "color/color_palettes.dart | 'palette-view-\${choice.name}'": Why.aChoice,
   // ⚠️MY READING of I-40-Q5's answer, as the palettes' above is of Q2's: a
   // row per plugin this device has is a row per recent project — 「몇 번째
   // 줄」 or 「그 플러그인」? (I-132)

@@ -10,6 +10,9 @@ import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/boolean_dot.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 import 'package:anicel/src/ui/widgets/settings_rows.dart';
+import 'package:anicel/src/ui/panels/panel_sill.dart' show PanelSettingsMenu;
+
+import '../../helpers/panel_sill.dart';
 
 /// 🗣️tool-settings-panel-tidy (유저 F-328 2026-10-10): 「도구마다 디자인이나
 /// 조작 다 다르다던가 세련되지않은 정돈되지않은느낌」 — answered 「다
@@ -17,6 +20,7 @@ import 'package:anicel/src/ui/widgets/settings_rows.dart';
 /// program's language.
 void main() {
   Future<void> pumpTool(WidgetTester tester, CanvasTool tool) async {
+    final settings = PanelSettingsMenu();
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(),
@@ -24,9 +28,14 @@ void main() {
           body: SizedBox(
             width: 300,
             height: 900,
-            child: ToolSettingsPanel(
-              state: BrushToolState(tool: tool),
-              onChanged: (_) {},
+            child: underItsSill(
+              'tool-settings',
+              settings: settings.entries,
+              panel: ToolSettingsPanel(
+                state: BrushToolState(tool: tool),
+                onChanged: (_) {},
+                brushSettings: settings,
+              ),
             ),
           ),
         ),
@@ -135,10 +144,7 @@ void main() {
     addTearDown(() => AppText.settings.value = const AppLanguageSettings());
     await pumpTool(tester, CanvasTool.brush);
     // Down the brush detail window's side (I-141) — ↩️the panel's heads.
-    await tester.tap(
-      find.byKey(const ValueKey<String>('brush-detail-button')),
-    );
-    await tester.pump();
+    await pickPanelSetting(tester, 'tool-settings', 'brush-detail-button');
 
     final strings = AppText.strings;
     expect(find.text(strings.brGroupInk), findsOneWidget);

@@ -29,7 +29,6 @@ import '../dialogs/folder_pick_flow.dart';
 
 import '../text/app_strings.dart';
 import '../text/text_measure.dart';
-import '../theme/app_theme.dart' show AppColors;
 import '../widgets/app_window.dart'
     show AppWindowAction, AppWindowActionEmphasis;
 import '../widgets/overflow_scrollers.dart';
@@ -70,12 +69,73 @@ import '../session/project_import_doors.dart' show ProjectImportDoors;
 ///
 /// Pure widget: the workspace wires it to the session's pool API; pickers
 /// and the file-existence probe are injectable for tests.
+/// The pool's import, on its sill: it opens the import window on the pool.
+///
+/// 🗣️I-212 (유저 2026-12-10): 「미디어풀패널은 임포트,설정버튼(보기전환)」 ·
+/// I-212-Q3: 「둘 다 파일 열기」 — the brush library's import wears the open
+/// door too. ↩️An accent ＋ on a row over the files. Before that it opened
+/// an OS picker and copied whatever came back — no window, no choice, and
+/// a 3GB movie duplicated before anyone could say otherwise.
+Widget mediaPoolImportButton({required VoidCallback onPressed}) =>
+    AppIconButton(
+      keyValue: 'media-import-button',
+      // The window it opens, by that window's own title: the pool once held
+      // sound only, and 「오디오 불러오기」 outlived it (유저 10-09).
+      tooltip: AppText.strings.imImport,
+      size: AppIconButtonSize.dense,
+      icon: const Icon(Icons.file_open_outlined),
+      onPressed: onPressed,
+    );
+
+/// The pool's ⋮ (I-212): how it shows its files ([MediaPoolView]) — as
+/// its presets place them, and a line each or big pictures.
+///
+/// 🗣️asset-placement-presets Q6 (유저 2026-11-17) stood the two on the row
+/// over the files; I-212-Q1 (유저 2026-12-10) moved them in here.
+List<PanelFlyoutEntry> mediaPoolSettingsEntries(
+  ValueNotifier<MediaPoolView> view,
+) {
+  final strings = AppText.strings;
+  final now = view.value;
+  return [
+    PanelFlyoutItem(
+      keyValue: 'media-view-presets',
+      label: strings.mediaViewPresets,
+      icon: Icons.style_outlined,
+      checked: now.presets,
+      onSelected: () =>
+          view.value = view.value.copyWith(presets: !view.value.presets),
+    ),
+    const PanelFlyoutDivider(),
+    for (final (icons, keyValue, label, glyph) in [
+      (
+        false,
+        'media-view-list',
+        strings.mediaViewList,
+        Icons.view_list_outlined,
+      ),
+      (
+        true,
+        'media-view-icons',
+        strings.mediaViewIcons,
+        Icons.grid_view_outlined,
+      ),
+    ])
+      PanelFlyoutItem(
+        keyValue: keyValue,
+        label: label,
+        icon: glyph,
+        checked: now.icons == icons,
+        onSelected: () => view.value = view.value.copyWith(icons: icons),
+      ),
+  ];
+}
+
 class MediaPoolPanel extends StatelessWidget {
   const MediaPoolPanel({
     super.key,
     required this.assets,
     required this.usesOf,
-    required this.onImportRequested,
     required this.onRenameAsset,
     required this.onRelinkAsset,
     required this.onRemoveAsset,
@@ -94,7 +154,6 @@ class MediaPoolPanel extends StatelessWidget {
     this.conformBytes = const <String, int>{},
     this.onRelinkMissing,
     this.view = const MediaPoolView(),
-    this.onViewChanged,
     this.factsOf = _nothingRead,
     this.soundOf = _nothingHeard,
     this.clock = (rate: ProjectFrameRate.fps24, speed: noPull),
@@ -109,12 +168,6 @@ class MediaPoolPanel extends StatelessWidget {
   /// ONE answer, so the three cannot disagree.
   final Iterable<String> Function(String path) usesOf;
 
-  /// Opens the import window on the media pool.
-  ///
-  /// The ＋ used to open an OS picker and copy whatever came back — no
-  /// window, no choice, and a 3GB movie duplicated before anyone could
-  /// say otherwise. It now goes where every other import already went.
-  final VoidCallback onImportRequested;
   final void Function(String path, String name) onRenameAsset;
 
   /// The grants come along because relinking is a PICK: the token minted
@@ -203,10 +256,6 @@ class MediaPoolPanel extends StatelessWidget {
   /// How the pool shows its files — a line each or big pictures, each as
   /// it is or as its preset places it ([MediaPoolView]).
   final MediaPoolView view;
-
-  /// Asks for another [view] — the two buttons right of the ＋. Null keeps
-  /// the view as it is, the buttons with nothing to do.
-  final ValueChanged<MediaPoolView>? onViewChanged;
 
   /// What the session has read of a file beyond its entry — its picture's
   /// size, its sound's rate and channels — null while it has not.
@@ -552,8 +601,6 @@ class MediaPoolPanel extends StatelessWidget {
       key: const ValueKey<String>('media-browser-panel'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _toolbar(),
-        const Divider(height: 1),
         _missingBanner(colorScheme),
         Expanded(child: _content(colorScheme)),
       ],
@@ -561,58 +608,6 @@ class MediaPoolPanel extends StatelessWidget {
   }
 
   /// The ＋, and right of it the two view buttons.
-  Widget _toolbar() {
-    final strings = AppText.strings;
-    final changeView = onViewChanged;
-    return SizedBox(
-      height: 36,
-      child: Row(
-        children: [
-          const SizedBox(width: 4),
-          AppIconButton(
-            keyValue: 'media-import-button',
-            // The window it opens, by that window's own title: the pool
-            // once held sound only, and 「오디오 불러오기」 outlived it
-            // (유저 10-09).
-            tooltip: strings.imImport,
-            // 「＋가 있는 모든 곳, 공통적으로」.
-            icon: Icon(Icons.add, color: AppColors.addGlyph(enabled: true)),
-            onPressed: onImportRequested,
-          ),
-          const Spacer(),
-          // 🗣️asset-placement-presets Q6 (유저 2026-11-17): 「시안대로 —
-          // 위 툴바(＋ 줄 오른쪽)」. The preset face is a state, lit as
-          // every on button is; the shape button draws the view a press
-          // goes to.
-          AppIconButton(
-            keyValue: 'media-view-presets',
-            tooltip: strings.mediaViewPresets,
-            icon: const Icon(Icons.style_outlined),
-            isSelected: view.presets,
-            onPressed: changeView == null
-                ? null
-                : () => changeView(view.copyWith(presets: !view.presets)),
-          ),
-          AppIconButton(
-            keyValue: 'media-view-icons',
-            tooltip: view.icons
-                ? strings.mediaViewList
-                : strings.mediaViewIcons,
-            icon: Icon(
-              view.icons
-                  ? Icons.view_list_outlined
-                  : Icons.grid_view_outlined,
-            ),
-            onPressed: changeView == null
-                ? null
-                : () => changeView(view.copyWith(icons: !view.icons)),
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-    );
-  }
-
   /// The files as the view shows them — or the line that says there are
   /// none, where the first would be.
   Widget _content(ColorScheme colorScheme) {

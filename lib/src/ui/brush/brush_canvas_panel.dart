@@ -161,6 +161,7 @@ import '../widgets/flip_glyph.dart';
 import '../widgets/page_turn_bar.dart';
 import '../widgets/tick_layer.dart';
 import '../text/readout_text.dart' show columnValueOf, readoutText;
+import '../panels/panel_sill.dart' show panelSettingsGlyph;
 import '../widgets/panel_flyout.dart';
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';

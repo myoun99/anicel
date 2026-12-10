@@ -1069,7 +1069,6 @@ void main() {
     'brDisplay': (s) => s.brDisplay,
     'brTipIcon': (s) => s.brTipIcon,
     'brStrokePreview': (s) => s.brStrokePreview,
-    'brBrushOptions': (s) => s.brBrushOptions,
     'brRenameGroup': (s) => s.brRenameGroup,
     'brDeleteGroup': (s) => s.brDeleteGroup,
     'brRenameSelected': (s) => s.brRenameSelected,

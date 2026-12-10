@@ -37,7 +37,7 @@ void main() {
   /// Whether the panel's menu shows the stroke previews checked — opened,
   /// read, and closed again without picking anything.
   Future<bool> strokePreviewsChecked(WidgetTester tester) async {
-    await tapKey(tester, 'brush-preset-menu-button');
+    await tapKey(tester, 'brush-preset-settings');
     final checked = tester
         .booleanDotIn(
           find.byKey(
@@ -56,7 +56,7 @@ void main() {
       isTrue,
       reason: 'premise: on by default',
     );
-    await tapKey(tester, 'brush-preset-menu-button');
+    await tapKey(tester, 'brush-preset-settings');
     await tapKey(tester, 'brush-preset-view-stroke-toggle');
     expect(
       await strokePreviewsChecked(tester),

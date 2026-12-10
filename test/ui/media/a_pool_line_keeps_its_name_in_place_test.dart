@@ -10,7 +10,7 @@ import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
     show layerKindDisplayName;
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart'
     show timelineLayerRowHeight;
-import 'package:anicel/src/ui/widgets/app_icon_button.dart';
+import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 
 /// 🗣️asset-placement-presets Q4 · Q6 (유저 2026-11-17): the pool is a list
 /// of one line a file, as a layer is a line — the names stay put and the
@@ -29,12 +29,11 @@ void main() {
     MediaAsset(path: cloud, name: 'cloud', kind: MediaAssetKind.image),
   ];
 
-  Future<List<MediaPoolView>> pump(
+  Future<void> pump(
     WidgetTester tester, {
     MediaPoolView view = const MediaPoolView(),
     double width = 260,
   }) async {
-    final asked = <MediaPoolView>[];
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -44,21 +43,18 @@ void main() {
             child: MediaPoolPanel(
               assets: assets,
               usesOf: (_) => const [],
-              onImportRequested: () {},
               onRenameAsset: (_, _) {},
               onRelinkAsset: (_, _, _) {},
               onRemoveAsset: (_) {},
               onExportAssetWav: (_) async => true,
               onPromoteAsset: (_) async => true,
               view: view,
-              onViewChanged: asked.add,
             ),
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    return asked;
   }
 
   Finder cell(String column, String path) =>
@@ -101,29 +97,33 @@ void main() {
     expect(date, findsOneWidget);
   });
 
-  testWidgets('the preset button lights while on and asks the other face; '
-      'the shape button draws the view it goes to', (tester) async {
-    final asked = await pump(tester);
-    AppIconButton button(String key) => tester.widget<AppIconButton>(
-      find.byWidgetPredicate(
-        (widget) => widget is AppIconButton && widget.keyValue == key,
-      ),
-    );
-    expect(button('media-view-presets').isSelected, isFalse);
-    expect(button('media-view-icons').tooltip, AppText.strings.mediaViewIcons);
+  // asset-placement-presets Q6 stood the two on the row over the files;
+  // I-212-Q1 (유저 2026-12-10) moved them into the pool's ⋮.
+  test("the pool's ⋮ ticks how it shows its files, and a row asks the "
+      'other way', () {
+    final view = ValueNotifier(const MediaPoolView());
+    addTearDown(view.dispose);
+    PanelFlyoutItem row(String key) => mediaPoolSettingsEntries(view)
+        .whereType<PanelFlyoutItem>()
+        .singleWhere((row) => row.keyValue == key);
+    List<bool?> ticks() => [
+      for (final key in [
+        'media-view-presets',
+        'media-view-list',
+        'media-view-icons',
+      ])
+        row(key).checked,
+    ];
+    expect(ticks(), [false, true, false]);
 
-    await tester.tap(
-      find.byKey(const ValueKey<String>('media-view-presets')),
-    );
-    await tester.tap(find.byKey(const ValueKey<String>('media-view-icons')));
-    expect(asked, [
-      const MediaPoolView(presets: true),
-      const MediaPoolView(icons: true),
-    ]);
+    row('media-view-presets').onSelected!();
+    expect(view.value, const MediaPoolView(presets: true));
+    row('media-view-icons').onSelected!();
+    expect(view.value, const MediaPoolView(presets: true, icons: true));
+    expect(ticks(), [true, false, true]);
 
-    await pump(tester, view: const MediaPoolView(presets: true, icons: true));
-    expect(button('media-view-presets').isSelected, isTrue);
-    expect(button('media-view-icons').tooltip, AppText.strings.mediaViewList);
+    row('media-view-list').onSelected!();
+    expect(view.value, const MediaPoolView(presets: true));
   });
 
   testWidgets('the preset face says what a placement makes: the sound\'s '

@@ -2375,7 +2375,6 @@ enum AppStrings {
   String get brDisplay => _s('brDisplay');
   String get brTipIcon => _s('brTipIcon');
   String get brStrokePreview => _s('brStrokePreview');
-  String get brBrushOptions => _s('brBrushOptions');
   String get brNewGroup => _s('brNewGroup');
   /// What a new group and a new brush are called when they are made — the
   /// built-ins' rule (brush-preset-names-language-Q1). `{n}` is the number
@@ -3982,7 +3981,6 @@ enum AppStrings {
     'brDisplay': 'Display',
     'brTipIcon': 'Tip icon',
     'brStrokePreview': 'Stroke preview',
-    'brBrushOptions': 'Brush options',
     'brNewGroup': 'New group',
     'brNewGroupName': 'New Group',
     'brNewPresetName': 'Preset {n}',
@@ -5953,7 +5951,6 @@ enum AppStrings {
     'brDisplay': '表示',
     'brTipIcon': '先端アイコン',
     'brStrokePreview': 'ストロークのプレビュー',
-    'brBrushOptions': 'ブラシオプション',
     'brNewGroup': 'グループを新規作成',
     'brNewGroupName': '新規グループ',
     'brNewPresetName': 'プリセット {n}',
@@ -8055,7 +8052,6 @@ enum AppStrings {
     'brDisplay': '표시',
     'brTipIcon': '팁 아이콘',
     'brStrokePreview': '스트로크 미리보기',
-    'brBrushOptions': '브러시 옵션',
     'brNewGroup': '새 그룹',
     'brNewGroupName': '새 그룹',
     'brNewPresetName': '프리셋 {n}',
@@ -10325,7 +10321,6 @@ enum AppStrings {
     'brDisplay': 'Affichage',
     'brTipIcon': 'Icône de pointe',
     'brStrokePreview': 'Aperçu du tracé',
-    'brBrushOptions': 'Options du pinceau',
     'brNewGroup': 'Nouveau groupe',
     'brNewGroupName': 'Nouveau groupe',
     'brNewPresetName': 'Préréglage {n}',
@@ -12363,7 +12358,6 @@ enum AppStrings {
     'brDisplay': '显示',
     'brTipIcon': '笔尖图标',
     'brStrokePreview': '笔画预览',
-    'brBrushOptions': '画笔选项',
     'brNewGroup': '新建分组',
     'brNewGroupName': '新建分组',
     'brNewPresetName': '预设 {n}',

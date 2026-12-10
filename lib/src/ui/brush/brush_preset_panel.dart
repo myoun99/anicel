@@ -1,6 +1,5 @@
 import '../shortcuts/brush_actions.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
-import '../widgets/app_icon_button.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -17,6 +16,7 @@ import '../dialogs/app_confirm_dialog.dart';
 import '../dialogs/app_prompt_dialog.dart';
 import '../dialogs/dialog_verb.dart';
 import '../panels/editor_panel_frame.dart';
+import '../panels/panel_sill.dart' show PanelSettingsMenu;
 import '../theme/app_theme.dart' show AppShapes, SuperellipseFace;
 import '../widgets/app_scrollbar_lane.dart';
 import '../widgets/app_window.dart';
@@ -108,6 +108,7 @@ class BrushPresetPanel extends StatefulWidget {
     this.onPresetSaveRequested,
     this.onPresetDeleted,
     this.onPresetImportRequested,
+    this.settings,
     this.onPresetRenamed,
     this.onPresetsReordered,
     this.onGroupCreated,
@@ -141,6 +142,10 @@ class BrushPresetPanel extends StatefulWidget {
   final VoidCallback? onPresetSaveRequested;
   final ValueChanged<BrushPresetId>? onPresetDeleted;
   final VoidCallback? onPresetImportRequested;
+
+  /// Where this library hands its ⋮ list to its sill ([PanelSettingsMenu],
+  /// I-212) — this tool's, while the panel stands.
+  final PanelSettingsMenu? settings;
 
   /// Called with the selected preset's id and its new (trimmed) name.
   final void Function(BrushPresetId id, String name)? onPresetRenamed;
@@ -673,11 +678,16 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
   void initState() {
     super.initState();
     _look.addListener(_onLookChanged);
+    widget.settings?.attach(this, _settingsEntries);
   }
 
   @override
   void didUpdateWidget(BrushPresetPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.settings != oldWidget.settings) {
+      oldWidget.settings?.detach(this);
+      widget.settings?.attach(this, _settingsEntries);
+    }
     _selection.value = widget.selectedPresetId;
     if (widget.look != oldWidget.look) {
       (oldWidget.look ?? _ownLook)?.removeListener(_onLookChanged);
@@ -699,6 +709,7 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
 
   @override
   void dispose() {
+    widget.settings?.detach(this);
     (widget.look ?? _ownLook)?.removeListener(_onLookChanged);
     _ownLook?.dispose();
     _springTimer?.cancel();
@@ -706,6 +717,33 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
     _scrollController.dispose();
     _selection.dispose();
     super.dispose();
+  }
+
+  /// The library's ⋮ on its sill: the import, the save as a preset, then
+  /// the options ([_menuItems]).
+  ///
+  /// 🗣️I-212 (유저 2026-12-10): 「브러시 라이브러리패널상태에선 브러시
+  /// 가져오기, 현재 설정을 프리셋으로 저장이나 설정버튼. 일단 이런거
+  /// 설정버튼 안에 넣고」. ↩️The three stood on a header row over the list —
+  /// the import, the ＋ and a ⋮ of the options alone.
+  List<PanelFlyoutEntry> _settingsEntries() {
+    final brought = [
+      if (widget.onPresetImportRequested case final import?)
+        _row(
+          'brush-preset-import-button',
+          AppText.strings.brImportBrushes,
+          import,
+          // The open door, the media pool's import's too (I-212-Q3: 「둘 다
+          // 파일 열기」).
+          icon: Icons.file_open_outlined,
+        ),
+      ?_saveRow,
+    ];
+    return [
+      ...brought,
+      if (brought.isNotEmpty) const PanelFlyoutDivider(),
+      ..._menuItems(),
+    ];
   }
 
   /// The options menu, in the app's shared flyout vocabulary (R6 #4).
@@ -894,9 +932,9 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
           () => unawaited(_createGroup()),
         );
 
-  /// 「현재 설정을 프리셋으로 저장」, the header's ＋, as its row: the header
-  /// draws it ([_saveButton]) and it is the 「하나 더하기 줄」 of a brush's
-  /// press menu (Q2).
+  /// 「현재 설정을 프리셋으로 저장」 as a row: the ⋮ lists it
+  /// ([_settingsEntries]) and it is the 「하나 더하기 줄」 of a brush's press
+  /// menu (Q2).
   PanelFlyoutItem? get _saveRow => switch (widget.onPresetSaveRequested) {
     null => null,
     final save => _row(
@@ -904,17 +942,6 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
       AppText.strings.brSaveAsPreset,
       save,
       icon: Icons.add,
-    ),
-  };
-
-  /// The header's ＋ — 「＋가 있는 모든 곳, 공통적으로」: the glyph wears the
-  /// accent, never the button, and the row a menu lists never does.
-  Widget? get _saveButton => switch (_saveRow) {
-    null => null,
-    final save => flyoutRowButton(
-      save,
-      accent: true,
-      size: AppIconButtonSize.dense,
     ),
   };
 
@@ -1208,26 +1235,6 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
       // library was the one whose bar already cleared the band, so it
       // looks as it did). The header stands between the body and the top.
       bodyPadding: _offTheEdges(DockSplitterEdges.of(context)),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (widget.onPresetImportRequested != null)
-            AppIconButton(
-              keyValue: 'brush-preset-import-button',
-              tooltip: AppText.strings.brImportBrushes,
-              size: AppIconButtonSize.dense,
-              icon: const Icon(Icons.file_open_outlined),
-              onPressed: widget.onPresetImportRequested,
-            ),
-          ?_saveButton,
-          PanelFlyoutTrigger(
-            key: const ValueKey<String>('brush-preset-menu-button'),
-            tooltip: AppText.strings.brBrushOptions,
-            entriesBuilder: _menuItems,
-            child: const Icon(Icons.more_vert, size: 16),
-          ),
-        ],
-      ),
       // The panel owns its scrolling — two of them, side by side — so the
       // frame must not wrap it in a third.
       bodyScrolls: false,

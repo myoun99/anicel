@@ -1114,6 +1114,14 @@ void main() {
         find.byKey(const ValueKey<String>('canvas-viewport-settings')),
         findsOneWidget,
       );
+      // The ⋮ every panel's settings wear (I-212-Q2) — ↩️a gear.
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('canvas-viewport-settings')),
+          matching: find.byIcon(Icons.more_vert),
+        ),
+        findsOneWidget,
+      );
       await openViewSettings(tester);
       expect(
         find.byKey(const ValueKey<String>('canvas-viewport-reset')),

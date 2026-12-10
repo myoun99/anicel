@@ -20,11 +20,13 @@ import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/inline_edit_field.dart'
     show InlineEditField;
 import 'package:anicel/src/ui/widgets/overflow_scrollers.dart';
+import 'package:anicel/src/ui/panels/panel_sill.dart' show PanelSill;
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart'
     show RailPlateButton, RenderRailPlateFace;
 
 import '../../helpers/palette_places.dart';
+import '../../helpers/panel_sill.dart';
 import '../../helpers/text_finders.dart';
 
 const int _red = 0xFFE53935;
@@ -98,10 +100,22 @@ Future<_Desk> _open(
       home: Scaffold(
         body: Align(
           alignment: Alignment.topLeft,
-          child: SizedBox.fromSize(
-            size: size,
-            child: StatefulBuilder(
-              builder: (context, setState) => OverflowScrollers(
+          child: StatefulBuilder(
+            builder: (context, setState) => Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Its sill beside it (I-212: over it in its group) — the
+                // panel keeps the whole [size].
+                PanelSill(
+                  keyValue: 'palette',
+                  settings: () => paletteSettingsEntries(
+                    () => desk.palettes,
+                    (palettes) => setState(() => desk.palettes = palettes),
+                  ),
+                ),
+                SizedBox.fromSize(
+                  size: size,
+                  child: OverflowScrollers(
                 minWidth: ColorPickerPanel.minContentWidthIn(context),
                 minHeight: ColorPickerPanel.contentExtentIn(context, kind) ?? 0,
                 child: ColorPickerPanel(
@@ -115,7 +129,9 @@ Future<_Desk> _open(
                   onPaletteChanged: (palettes) =>
                       setState(() => desk.palettes = palettes),
                 ),
-              ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -773,7 +789,7 @@ void main() {
       palettes: _two().renamed('p2', strings.paletteNumbered(4)),
     );
 
-    await _press(tester, _key('palette-new'));
+    await pickPanelSetting(tester, 'palette', 'palette-new');
 
     final made = desk.palettes.palettes.first;
     expect(made.name, strings.paletteNumbered(5));
@@ -787,9 +803,17 @@ void main() {
     final desk = await _open(tester);
     expect(find.text('#E53935'), findsNothing);
 
-    await _press(tester, _key('palette-view-cards'));
+    await pickPanelSetting(tester, 'palette', 'palette-view-cards');
 
     expect(desk.palettes.view, PaletteView.cards);
+    // The ⋮ ticks the view the palettes are laid in (I-212).
+    for (final (key, ticked) in [
+      ('palette-view-cards', true),
+      ('palette-view-compact', false),
+    ]) {
+      final row = await readPanelSetting(tester, 'palette', key);
+      expect(row.checked, ticked, reason: key);
+    }
     expect(find.text('#E53935'), findsNWidgets(2), reason: 'Skin holds two');
     expect(tester.getSize(_place('p1', 0)), const Size(56, 56));
     // Three cards share a row's width, 8 apart.
@@ -800,7 +824,7 @@ void main() {
       closeTo(2 * (card + 8), 0.01),
     );
 
-    await _press(tester, _key('palette-view-compact'));
+    await pickPanelSetting(tester, 'palette', 'palette-view-compact');
     expect(find.text('#E53935'), findsNothing);
   });
 

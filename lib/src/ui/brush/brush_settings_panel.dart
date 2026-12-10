@@ -15,9 +15,9 @@ import '../../models/brush_tip_order.dart';
 import '../../models/brush_texture_mode.dart';
 import '../../models/separable_blend_mode.dart';
 import '../panels/editor_panel_frame.dart';
+import '../panels/panel_sill.dart' show PanelSettingsMenu;
 import '../timeline/layer_label_controls.dart'
     show LayerVisibilityToggleButton;
-import '../widgets/app_icon_button.dart';
 import '../widgets/app_window.dart';
 import '../widgets/content_scrollbar.dart';
 import '../widgets/floating_app_window.dart';
@@ -77,6 +77,7 @@ class BrushSettingsPanel extends StatefulWidget {
     this.onDeleteTip,
     this.detailAt,
     this.onResetBrush,
+    this.settings,
   });
 
   final BrushToolState state;
@@ -109,6 +110,10 @@ class BrushSettingsPanel extends StatefulWidget {
   /// 끌어서 옮기고 자리를 기억한다」). Null keeps it for as long as the panel
   /// lives.
   final ValueNotifier<Offset?>? detailAt;
+
+  /// Where this panel hands its ⋮ list to its sill ([PanelSettingsMenu],
+  /// I-212) — this tool's, while the panel stands.
+  final PanelSettingsMenu? settings;
 
   // The `language` parameter left with the blend row: it existed only for
   // the blend labels (ja = CSP terms), and the rest of the panel reads its
@@ -216,7 +221,23 @@ class _BrushSettingsPanelState extends State<BrushSettingsPanel> {
   static const Size _detailSize = Size(480, 400);
 
   @override
+  void initState() {
+    super.initState();
+    widget.settings?.attach(this, _settingsEntries);
+  }
+
+  @override
+  void didUpdateWidget(BrushSettingsPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.settings != oldWidget.settings) {
+      oldWidget.settings?.detach(this);
+      widget.settings?.attach(this, _settingsEntries);
+    }
+  }
+
+  @override
   void dispose() {
+    widget.settings?.detach(this);
     _ownDetailAt?.dispose();
     super.dispose();
   }
@@ -323,6 +344,18 @@ class _BrushSettingsPanelState extends State<BrushSettingsPanel> {
   // brush library's buttons off the shortcut list.
   @override
   Widget build(BuildContext context) {
+    // The panel is what the detail window lives and dies with: its ⋮ opens
+    // it ([_settingsEntries]).
+    return FloatingAppWindow(
+      controller: _detail,
+      at: _detailAt,
+      size: _detailSize,
+      window: _detailWindow,
+      child: _panel(context),
+    );
+  }
+
+  Widget _panel(BuildContext context) {
     return EditorPanelFrame(
       title: AppText.strings.brushSettingsTitle,
       // H35: the tool settings panel's content keeps its bar in view.
@@ -345,10 +378,6 @@ class _BrushSettingsPanelState extends State<BrushSettingsPanel> {
               _built(state.shown.contains),
             ))
               KeyedSubtree(key: ValueKey<BrushSettingsRow>(row), child: built),
-            KeyedSubtree(
-              key: const ValueKey<String>('brush-detail-bar'),
-              child: _detailBar(context),
-            ),
             // ⛔THE AUTO-FRAME TOGGLE IS NOT HERE ANY MORE (F-61, 유저:
             // 「프레임 자동생성 버튼 툴 설정에 있는데, **왜 이딴식으로
             // 결정한거지? 내가 분명 타임라인 헤더쪽에 두라하지않았나?** 프레임
@@ -366,53 +395,30 @@ class _BrushSettingsPanelState extends State<BrushSettingsPanel> {
     );
   }
 
-  /// The wrench under the rows, at the panel's end, over a hairline — what
-  /// opens the brush detail window and closes it again — and left of it what
-  /// puts the brush back to its own values (I-148), dead until the hand has
-  /// changed one.
-  Widget _detailBar(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 2),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Divider(
-          height: 1,
-          thickness: 1,
-          color: Theme.of(context).colorScheme.outlineVariant,
-        ),
-        const SizedBox(height: ToolSettingsSection.rowGap),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            AppIconButton(
-              keyValue: 'brush-reset-button',
-              tooltip: AppText.strings.brResetHeldBrush,
-              icon: const Icon(Icons.restart_alt),
-              outlined: true,
-              onPressed: widget.onResetBrush,
-              resets: true,
-            ),
-            const SizedBox(width: ToolSettingColumns.gap),
-            FloatingAppWindow(
-              controller: _detail,
-              at: _detailAt,
-              size: _detailSize,
-              window: _detailWindow,
-              child: AppIconButton(
-                keyValue: 'brush-detail-button',
-                tooltip: AppText.strings.brDetailTitle,
-                icon: const Icon(Icons.build_outlined),
-                outlined: true,
-                isSelected: _detail.isShowing,
-                onPressed: () => setState(_detail.toggle),
-              ),
-            ),
-          ],
-        ),
-      ],
+  /// The panel's ⋮ on its sill: what puts the brush back to its own values
+  /// (I-148), dead until the hand has changed one, and the brush detail
+  /// window, opened and closed again.
+  ///
+  /// 🗣️I-212-Q1 (유저 2026-12-10: 「표대로」 — 도구 설정은 둘 다 설정 안).
+  /// ↩️The two stood under the rows at the panel's end, over a hairline,
+  /// the wrench last.
+  List<PanelFlyoutEntry> _settingsEntries() => [
+    PanelFlyoutItem(
+      keyValue: 'brush-reset-button',
+      label: AppText.strings.brResetHeldBrush,
+      icon: Icons.restart_alt,
+      enabled: widget.onResetBrush != null,
+      resets: true,
+      onSelected: widget.onResetBrush,
     ),
-  );
+    PanelFlyoutItem(
+      keyValue: 'brush-detail-button',
+      label: AppText.strings.brDetailTitle,
+      icon: Icons.build_outlined,
+      checked: _detail.isShowing,
+      onSelected: () => setState(_detail.toggle),
+    ),
+  ];
 
   /// The brush detail window: the groups down its left side, as the brush
   /// library's are (I-141-Q4 「클튜처럼 왼쪽에 두자. 브러시그룹/브러시목록이랑

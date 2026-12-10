@@ -22,7 +22,6 @@ import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/project_scratch_folder.dart' show deleteAfterSessionEnds;
 
 class _Callbacks {
-  int importRequests = 0;
   final renamed = <(String, String)>[];
   final relinked = <(String, String)>[];
 
@@ -62,7 +61,6 @@ Future<void> _pump(
           child: MediaPoolPanel(
             assets: assets,
             usesOf: (path) => callbacks.uses[path] ?? const [],
-            onImportRequested: () => callbacks.importRequests += 1,
             onRenameAsset: (path, name) => callbacks.renamed.add((path, name)),
             onRelinkAsset: (oldPath, newPath, grants) {
               callbacks.relinked.add((oldPath, newPath));
@@ -300,19 +298,36 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('the import button asks for the import WINDOW, not a picker', (
-    tester,
-  ) async {
+  // I-212 (유저 2026-12-10): on the pool's sill, in the open door's glyph
+  // (I-212-Q3: 「둘 다 파일 열기」). ↩️An accent ＋ on a row over the files.
+  testWidgets('the import button asks for the import WINDOW, not a picker '
+      '— from the sill, in the open door', (tester) async {
     // It used to open an OS picker here and copy whatever came back. The
-    // panel now asks its host to open the one import window, which is
+    // pool now asks its host to open the one import window, which is
     // where copy-or-reference and multi-select live.
-    final callbacks = _Callbacks();
-    await _pump(tester, callbacks, picker: () async => foot);
+    var asked = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: mediaPoolImportButton(onPressed: () => asked += 1),
+          ),
+        ),
+      ),
+    );
 
     await tester.tap(find.byKey(const ValueKey<String>('media-import-button')));
     await tester.pumpAndSettle();
 
-    expect(callbacks.importRequests, 1);
+    expect(asked, 1);
+    expect(
+      tester
+          .appIconButton(
+            find.byKey(const ValueKey<String>('media-import-button')),
+          )
+          .icon,
+      Icons.file_open_outlined,
+    );
     // Named as that window is — not 「오디오 불러오기」, from when the pool
     // held sound only (유저 10-09).
     expect(
