@@ -26,6 +26,7 @@ void main() {
     final asked = start.indexOf('await AppStorage.ensureInitialized();');
     final firstRead = [
       start.indexOf('migrateSettingsIntoTheirRoom();'),
+      start.indexOf('copyThePreviousVersionsSettings();'),
       start.indexOf('settingsRoomIsEmpty();'),
     ];
 

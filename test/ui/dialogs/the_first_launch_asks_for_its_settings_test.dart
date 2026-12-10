@@ -147,13 +147,13 @@ void main() {
   group('🎯the machine\'s first launch is an empty settings room', () {
     test('no room, or a room with nothing in it, is a first launch', () {
       expect(settingsRoomIsEmpty(containerRoot: temp.path), isTrue);
-      Directory('${temp.path}/Settings').createSync();
+      Directory('${temp.path}/$settingsRoom').createSync(recursive: true);
       expect(settingsRoomIsEmpty(containerRoot: temp.path), isTrue);
     });
 
     test('⛔a room with anything in it is not — an update never is', () {
-      Directory('${temp.path}/Settings').createSync();
-      File('${temp.path}/Settings/window.json').writeAsStringSync('{}');
+      Directory('${temp.path}/$settingsRoom').createSync(recursive: true);
+      File('${temp.path}/$settingsRoom/window.json').writeAsStringSync('{}');
       expect(settingsRoomIsEmpty(containerRoot: temp.path), isFalse);
     });
   });

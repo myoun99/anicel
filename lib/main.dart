@@ -74,6 +74,10 @@ Future<void> main(List<String> handedAtLaunch) async {
   // here can do is leave an entry at the old address for the next launch
   // to try again. See [migrateSettingsIntoTheirRoom].
   migrateSettingsIntoTheirRoom();
+  // Each version has a room of its own (-Q7, 12-10): a raised one starts on
+  // a copy of the room before it — and so, after the copy, is no first
+  // launch. See [copyThePreviousVersionsSettings].
+  copyThePreviousVersionsSettings();
   // Asked before this launch writes a setting of its own (I-144-Q4).
   final firstLaunch = settingsRoomIsEmpty();
   // The language, AWAITED here and not left to the session's restore: the
