@@ -360,46 +360,46 @@ class TimelineBarMenus {
     ];
   }
 
+  // ⛔EDIT INSTANCE IS NOT HERE — ① moved it onto the frame pill (유저
+  // 확정: 「프레임 알약 밖으로: 딜리트 · Edit Instance」). The delete half
+  // of that sentence went further, to the shared pill, but ⑰ sent it
+  // there — 「밖으로」 on its own means out of the menu.
+  // ⛔COPY AND THE PASTES ARE NOT HERE — ㉕ put them on the SHARED pill
+  // (확정 #11), beside the one delete. They belong to no noun: what they
+  // act on is whatever is selected, which is exactly the sentence that
+  // pill exists to say.
+  // ⛔DELETE IS NOT HERE EITHER (T24, 유저 2026-08-13: 「프레임알약
+  // 삭제버튼 … 일단 삭제. 공통버튼에 존재하니까」). It was the last
+  // duplicate: the shared pill's one delete falls through to this exact
+  // verb when nothing else is selected, so the menu item reached
+  // `deleteCellAtCurrentFrame` by a second road under a second gate.
+  //
+  // ⚠️The ladder is the difference, and it is the confirmed law rather
+  // than a loss: with rows selected the one delete deletes ROWS
+  // (확정 D2, 컷 > 레이어 > 셀), so deleting just the cell now means
+  // clearing the row selection first. That is what "하나의 딜리트"
+  // means — the button asks what is selected instead of the reach
+  // deciding for it.
+  //
+  // ⛔THE FRAME'S DUPLICATE PAIR IS GONE (유저 2026-09-01, F-62):
+  // 「프레임 버튼 안에 있는 **복제/링크복제 버튼삭제. 쓸일없음.**
+  // 잔재도제거」.
+  //
+  // ⚠️This REVERSES 유저 확정 2026-08-13 (「복제는 현재 액티브인 대상을
+  // 상대로 적용하는 것 … 각각 독립복제 / 링크복제」, per noun) and T24's
+  // 「남기고 나중에 기능추가할거야」 — kept here rather than deleted
+  // silently, because the next reader would otherwise find the old
+  // decision and put the pair back.
+  //
+  // ⚠️`duplicateActiveBlock` STAYS. It is not the button's leftover: the
+  // splice tests drive it directly, and F-62's other half (「프레임
+  // 복사후 독립붙여넣기시 그림이 복제되지 않는다」) is about the same
+  // machinery. A verb with no button is not dead code here — it is the
+  // verb the paste path needs.
   /// The frame pill's menu — the 「프레임」 button's list. [context] is where
   /// a window a row opens opens.
   List<PanelFlyoutEntry> frame(BuildContext context) {
     return [
-      // ⛔EDIT INSTANCE IS NOT HERE — ① moved it onto the frame pill (유저
-      // 확정: 「프레임 알약 밖으로: 딜리트 · Edit Instance」). The delete half
-      // of that sentence went further, to the shared pill, but ⑰ sent it
-      // there — 「밖으로」 on its own means out of the menu.
-      // ⛔COPY AND THE PASTES ARE NOT HERE — ㉕ put them on the SHARED pill
-      // (확정 #11), beside the one delete. They belong to no noun: what they
-      // act on is whatever is selected, which is exactly the sentence that
-      // pill exists to say.
-      // ⛔DELETE IS NOT HERE EITHER (T24, 유저 2026-08-13: 「프레임알약
-      // 삭제버튼 … 일단 삭제. 공통버튼에 존재하니까」). It was the last
-      // duplicate: the shared pill's one delete falls through to this exact
-      // verb when nothing else is selected, so the menu item reached
-      // `deleteCellAtCurrentFrame` by a second road under a second gate.
-      //
-      // ⚠️The ladder is the difference, and it is the confirmed law rather
-      // than a loss: with rows selected the one delete deletes ROWS
-      // (확정 D2, 컷 > 레이어 > 셀), so deleting just the cell now means
-      // clearing the row selection first. That is what "하나의 딜리트"
-      // means — the button asks what is selected instead of the reach
-      // deciding for it.
-      //
-      // ⛔THE FRAME'S DUPLICATE PAIR IS GONE (유저 2026-09-01, F-62):
-      // 「프레임 버튼 안에 있는 **복제/링크복제 버튼삭제. 쓸일없음.**
-      // 잔재도제거」.
-      //
-      // ⚠️This REVERSES 유저 확정 2026-08-13 (「복제는 현재 액티브인 대상을
-      // 상대로 적용하는 것 … 각각 독립복제 / 링크복제」, per noun) and T24's
-      // 「남기고 나중에 기능추가할거야」 — kept here rather than deleted
-      // silently, because the next reader would otherwise find the old
-      // decision and put the pair back.
-      //
-      // ⚠️`duplicateActiveBlock` STAYS. It is not the button's leftover: the
-      // splice tests drive it directly, and F-62's other half (「프레임
-      // 복사후 독립붙여넣기시 그림이 복제되지 않는다」) is about the same
-      // machinery. A verb with no button is not dead code here — it is the
-      // verb the paste path needs.
       // D40: the whole-row select. ⛔NOT gated on servesActiveLayerVerbs —
       // the storyboard half is the point (컷블록도 동일 작동): each panel
       // context resolves its OWN standing row, cut row included.
