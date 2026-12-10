@@ -15,6 +15,7 @@ import '../../models/sheet_paint_layer.dart';
 import '../repaint_props.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
 import '../sheet_painting.dart';
+import '../text/laid_out_glyph.dart' show laidOutWords;
 import '../timeline/memo_token.dart';
 import '../timeline/timeline_cut_end_handle.dart'
     show timelineCutEndPreviewFrameCount;
@@ -195,26 +196,18 @@ class ContePagePainter extends CustomPainter with RepaintOnProps {
   ];
 }
 
-/// The conte's text measurement, shared by the painter and the PDF writer.
+/// The conte's LINE BREAKS — one source for the panel and the PDF.
+///
+/// The panel lays the paragraph out in the one glyph cache
+/// ([laidOutWords], `SheetCanvasPrinter`); this reads that layout back line
+/// by line, and the PDF prints exactly these lines with NO second wrap.
+/// Sharing the faces ([conteTextStyle]) makes the measurement identical,
+/// sharing the lines makes disagreement structurally impossible — the ICU
+/// niceties (no line opening with 。」, space-eating breaks) ride along
+/// into the PDF for free.
 ///
 /// Fonts shrink a STEP at a time and then clip (design): a column that
 /// silently reflows to nothing is worse than one that admits it ran out.
-TextPainter conteTextPainter(String text, TextStyle style, double maxWidth) {
-  final painter = TextPainter(
-    text: TextSpan(text: text, style: style),
-    textDirection: TextDirection.ltr,
-  )..layout(maxWidth: maxWidth);
-  return painter;
-}
-
-/// The conte's LINE BREAKS — one source for the panel and the PDF.
-///
-/// The panel lays the paragraph out with its own [TextPainter]; this
-/// reads that layout back line by line, and the PDF prints exactly these
-/// lines with NO second wrap. Sharing the faces ([conteTextStyle]) makes
-/// the measurement identical, sharing the lines makes disagreement
-/// structurally impossible — the ICU niceties (no line opening with 。」,
-/// space-eating breaks) ride along into the PDF for free.
 ///
 /// Trailing whitespace at a break is trimmed (the break ate it — the old
 /// greedy wrap's rule), and a hard `\n` never rides at a line's end.
@@ -222,7 +215,7 @@ List<String> conteWrappedLines(String text, TextStyle style, double maxWidth) {
   if (text.isEmpty) {
     return const [];
   }
-  final painter = conteTextPainter(text, style, maxWidth);
+  final painter = laidOutWords(text, style, wrapAt: maxWidth);
   final lines = <String>[];
   var index = 0;
   while (index < text.length) {

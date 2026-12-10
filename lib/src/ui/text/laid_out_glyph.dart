@@ -33,9 +33,13 @@ final Lru<_GlyphKey, TextPainter> _cache = Lru(limit: () => _cacheCap);
 /// What a glyph is cached by — hashed once a lookup ([HashedOnce]): a
 /// style's hash walks every field it has, and the cache is asked for nearly
 /// every glyph a reopen paints. Its style by the style's own key
-/// ([_styleKeys]).
+/// ([_styleKeys]); then the width a glyph is ellipsized at and its
+/// tightening ([laidOutGlyph]), and the width words wrap at and how their
+/// lines align ([laidOutWords]).
 typedef _GlyphKey =
-    HashedOnce<(String, HashedOnce<TextStyle>, double?, double)>;
+    HashedOnce<
+      (String, HashedOnce<TextStyle>, double?, double, double?, TextAlign)
+    >;
 
 /// Each style's key, made and hashed once for as long as the style lives —
 /// as a span's is for the baked words (`word_bake.dart`'s `_inklessOf`).
@@ -123,6 +127,8 @@ TextPainter laidOutGlyph(
     _styleKeys[style] ?? _keyOf(style),
     maxWidth,
     tightening,
+    null,
+    TextAlign.start,
   )),
   () {
     debugGlyphsLaidOut += 1;
@@ -137,8 +143,44 @@ TextPainter laidOutGlyph(
   },
 );
 
-/// How many glyphs [laidOutGlyph] has laid out — the ones its cache did
-/// not hold: what a test counts a paint's layouts by. ⚠️TEST ONLY.
+/// [text] in [style] as a sheet sets its words (`SheetCanvasPrinter`):
+/// broken into lines at [wrapAt] — or at none but its own where that is
+/// null — each line aligned as [align] says. From the one cache, beside the
+/// glyphs: the same words unbroken and unaligned ARE the glyph
+/// ([laidOutGlyph] with no width), one entry.
+///
+/// 🔬the-sheet-lays-its-own-words-every-paint (12-11): the printer every
+/// sheet's words go through — the conte's paper, a header's run-on lines,
+/// a value shrunk to its box — laid each one out afresh at every paint,
+/// and a shrinking one twice, measured and then set.
+/// ⛔Shared, as every painter here is: never disposed by who asked.
+TextPainter laidOutWords(
+  String text,
+  TextStyle style, {
+  double? wrapAt,
+  TextAlign align = TextAlign.start,
+}) => _cache.resolve(
+  _GlyphKey((
+    text,
+    _styleKeys[style] ?? _keyOf(style),
+    null,
+    0,
+    wrapAt,
+    align,
+  )),
+  () {
+    debugGlyphsLaidOut += 1;
+    return TextPainter(
+      text: TextSpan(text: text, style: style),
+      textAlign: align,
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: wrapAt ?? double.infinity);
+  },
+);
+
+/// How many glyphs and words [laidOutGlyph] and [laidOutWords] have laid
+/// out — the ones the cache did not hold: what a test counts a paint's
+/// layouts by. ⚠️TEST ONLY.
 @visibleForTesting
 int debugGlyphsLaidOut = 0;
 
