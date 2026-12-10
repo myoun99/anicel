@@ -78,7 +78,7 @@ void main() {
       expect(read.tracks.last.unread, isNull);
       final again = read.toJson();
       expect(
-        ((again['timelines'] as List).first as Map)['tracks'][0],
+        (((again['timelines'] as List).first as Map)['tracks'] as List)[0],
         hologram(),
       );
     });
