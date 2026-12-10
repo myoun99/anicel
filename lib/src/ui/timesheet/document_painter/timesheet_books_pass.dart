@@ -36,18 +36,15 @@ class _TimesheetBooksPass {
       ..strokeWidth = 0.8;
     final fill = Paint()..color = _fill;
     for (final tag in tags) {
-      final words = TextPainter(
-        text: TextSpan(
-          text: tag.label,
-          style: TimesheetDocumentPainter.wordsStyle(
-            _painter.face,
-            fontSize: TimesheetDocumentLayout.bookTagFontSize,
-            color: _words,
-          ),
+      final words = laidOutGlyph(
+        tag.label,
+        TimesheetDocumentPainter.wordsStyle(
+          _painter.face,
+          fontSize: TimesheetDocumentLayout.bookTagFontSize,
+          color: _words,
         ),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-      )..layout();
+        maxWidth: double.infinity,
+      );
       final top = tag.bottom - height;
       final middle = top + height / 2;
       final box = Rect.fromLTWH(

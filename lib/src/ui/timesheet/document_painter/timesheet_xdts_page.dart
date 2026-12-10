@@ -124,27 +124,22 @@ class _XdtsPage {
 
   /// [text] set in [box] as [set] says.
   void words(Canvas canvas, String text, Rect box, _XdtsWordsSet set) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TimesheetDocumentPainter.wordsStyle(
-          _painter.face,
-          fontSize: set.size,
-          color: set.color,
-        ),
+    final painter = laidOutGlyph(
+      text,
+      TimesheetDocumentPainter.wordsStyle(
+        _painter.face,
+        fontSize: set.size,
+        color: set.color,
       ),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-    )..layout();
+      maxWidth: double.infinity,
+    );
     final x = switch (set.across) {
       TextAlign.right || TextAlign.end => box.right - painter.width,
       TextAlign.center => box.center.dx - painter.width / 2,
       _ => box.left,
     };
     final y = set.middle ? box.center.dy - painter.height / 2 : box.top;
-    painter
-      ..paint(canvas, Offset(x, y))
-      ..dispose();
+    painter.paint(canvas, Offset(x, y));
   }
 
   /// A block's or a box's name spread over [box] as the viewer spreads it:
@@ -156,15 +151,10 @@ class _XdtsPage {
       fontSize: size,
       color: line,
     );
-    TextPainter set(String letters) => TextPainter(
-      text: TextSpan(text: letters, style: style),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-    )..layout();
+    TextPainter set(String letters) =>
+        laidOutGlyph(letters, style, maxWidth: double.infinity);
     final glyphs = [for (final letter in text.characters) set(letter)];
-    final step = set('A');
-    final gap = step.width;
-    step.dispose();
+    final gap = set('A').width;
     var natural = 0.0;
     for (final glyph in glyphs) {
       natural += glyph.width;
@@ -182,7 +172,6 @@ class _XdtsPage {
     for (final glyph in glyphs) {
       glyph.paint(canvas, Offset(x, box.center.dy - glyph.height / 2));
       x += glyph.width + between;
-      glyph.dispose();
     }
   }
 }

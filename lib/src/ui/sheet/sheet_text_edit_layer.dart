@@ -392,12 +392,8 @@ class _SheetTextEditLayerState extends State<SheetTextEditLayer> {
   static const double _caretRoom = 1 + _cursorWidth;
 
   /// How [typed] runs as a line in [target]'s style.
-  Size _lineOf(SheetTextTarget target, String typed) {
-    final line = sheetLine(typed, target.style);
-    final size = line.size;
-    line.dispose();
-    return size;
-  }
+  Size _lineOf(SheetTextTarget target, String typed) =>
+      sheetLine(typed, target.style).size;
 
   /// What the field is laid out in, in paper units. The field sets its words
   /// that much narrower than it is, for the caret after the last glyph; this

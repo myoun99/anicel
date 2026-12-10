@@ -256,7 +256,6 @@ class CutEnvelopePainter extends CustomPainter with RepaintOnProps {
       slot,
       envelopeLineForm(align),
     ).paint(canvas, painter);
-    painter.dispose();
   }
 
   @override

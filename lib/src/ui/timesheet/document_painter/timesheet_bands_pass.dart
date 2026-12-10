@@ -108,7 +108,6 @@ class _TimesheetBandsPass {
         _paintDrawnLength(canvas, value);
       }
     }
-    line.dispose();
     if (linked) {
       _paintLinkedCuts(canvas, place.rect, value);
     }
@@ -167,7 +166,6 @@ class _TimesheetBandsPass {
         Rect.fromLTRB(name.left, top, value.right, top + line.height),
         SheetTextForm.leftLine,
       )..paint(canvas, line);
-      line.dispose();
       top = place.rect.bottom;
     }
     _paintBinding(canvas, Rect.fromLTRB(name.left, name.top, name.left, top));
