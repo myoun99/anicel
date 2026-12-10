@@ -1480,8 +1480,11 @@ enum AppStrings {
 
   // --- Workspace panel names ---
   String get panelCanvas => _s('panelCanvas');
-  String get panelColorWheel => _s('panelColorWheel');
-  String get panelColorRgb => _s('panelColorRgb');
+  String get panelColor => _s('panelColor');
+  String get colorViewWheel => _s('colorViewWheel');
+  String get colorViewSquare => _s('colorViewSquare');
+  String get colorViewRgb => _s('colorViewRgb');
+  String get colorViewHsv => _s('colorViewHsv');
   String get panelColorPalette => _s('panelColorPalette');
   String get transportIn => _s('transportIn');
   String get transportOut => _s('transportOut');
@@ -3382,7 +3385,11 @@ enum AppStrings {
     'panelMediaViewer': 'Viewer',
     'panelMediaViewerSub': 'Sub Viewer',
     'panelCanvas': 'Canvas',
-    'panelColorWheel': 'Colour wheel',
+    'panelColor': 'Colour',
+    'colorViewWheel': 'Wheel',
+    'colorViewSquare': 'Square',
+    'colorViewRgb': 'RGB bars',
+    'colorViewHsv': 'HSV bars',
     'transportIn': 'In',
     'transportOut': 'Out',
     'transportToStart': 'To start',
@@ -3418,7 +3425,6 @@ enum AppStrings {
     'curveTiltUpright': 'Upright',
     'onionCurrentDrawing': 'Current drawing',
     'audioLevelMeter': 'audio level meter',
-    'panelColorRgb': 'RGB',
     'panelColorPalette': 'Palette',
     'panelMedia': 'Media',
     'panelOnionSkin': 'Onion skin',
@@ -5286,7 +5292,11 @@ enum AppStrings {
     'panelMediaViewer': 'ビューア',
     'panelMediaViewerSub': 'サブビューア',
     'panelCanvas': 'カンバス',
-    'panelColorWheel': 'カラーホイール',
+    'panelColor': 'カラー',
+    'colorViewWheel': 'ホイール',
+    'colorViewSquare': 'スクエア',
+    'colorViewRgb': 'RGBスライダー',
+    'colorViewHsv': 'HSVスライダー',
     'transportIn': 'イン',
     'transportOut': 'アウト',
     'transportToStart': '先頭へ',
@@ -5322,7 +5332,6 @@ enum AppStrings {
     'curveTiltUpright': '垂直',
     'onionCurrentDrawing': '現在の絵',
     'audioLevelMeter': '音声レベルメーター',
-    'panelColorRgb': 'RGB',
     'panelColorPalette': 'パレット',
     'panelMedia': 'メディア',
     'panelOnionSkin': 'オニオンスキン',
@@ -7402,7 +7411,11 @@ enum AppStrings {
     'panelMediaViewer': '뷰어',
     'panelMediaViewerSub': '서브 뷰어',
     'panelCanvas': '캔버스',
-    'panelColorWheel': '컬러 휠',
+    'panelColor': '컬러',
+    'colorViewWheel': '휠',
+    'colorViewSquare': '사각형',
+    'colorViewRgb': 'RGB 막대',
+    'colorViewHsv': 'HSV 막대',
     'transportIn': '인',
     'transportOut': '아웃',
     'transportToStart': '처음으로',
@@ -7438,7 +7451,6 @@ enum AppStrings {
     'curveTiltUpright': '수직',
     'onionCurrentDrawing': '현재 그림',
     'audioLevelMeter': '오디오 레벨 미터',
-    'panelColorRgb': 'RGB',
     'panelColorPalette': '팔레트',
     'panelMedia': '미디어',
     'panelOnionSkin': '어니언 스킨',
@@ -9577,7 +9589,11 @@ enum AppStrings {
         'images placés seront supprimés.',
     'mediaUsesHeading': 'Utilisations',
     'panelCanvas': 'Canevas',
-    'panelColorWheel': 'Roue chromatique',
+    'panelColor': 'Couleur',
+    'colorViewWheel': 'Roue',
+    'colorViewSquare': 'Carré',
+    'colorViewRgb': 'Barres RVB',
+    'colorViewHsv': 'Barres TSV',
     'transportIn': 'Entrée',
     'transportOut': 'Sortie',
     'transportToStart': 'Au début',
@@ -9613,7 +9629,6 @@ enum AppStrings {
     'curveTiltUpright': 'Droit',
     'onionCurrentDrawing': 'Dessin actuel',
     'audioLevelMeter': 'vumètre audio',
-    'panelColorRgb': 'RVB',
     'panelColorPalette': 'Palette',
     'panelMedia': 'Médias',
     'panelOnionSkin': "Pelure d'oignon",
@@ -11746,7 +11761,11 @@ enum AppStrings {
     'panelMediaViewer': '查看器',
     'panelMediaViewerSub': '副查看器',
     'panelCanvas': '画布',
-    'panelColorWheel': '色轮',
+    'panelColor': '颜色',
+    'colorViewWheel': '色轮',
+    'colorViewSquare': '方形',
+    'colorViewRgb': 'RGB 滑块',
+    'colorViewHsv': 'HSV 滑块',
     'transportIn': '入点',
     'transportOut': '出点',
     'transportToStart': '回到开头',
@@ -11782,7 +11801,6 @@ enum AppStrings {
     'curveTiltUpright': '垂直',
     'onionCurrentDrawing': '当前画面',
     'audioLevelMeter': '音频电平表',
-    'panelColorRgb': 'RGB',
     'panelColorPalette': '色板',
     'panelMedia': '媒体',
     'panelOnionSkin': '洋葱皮',

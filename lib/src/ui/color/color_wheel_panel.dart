@@ -6,20 +6,21 @@ import 'package:flutter/material.dart';
 import '../../core/segment_share.dart' show nearestOnSegment;
 import '../repaint_props.dart';
 import '../widgets/owning_axis_grip.dart';
+import 'held_hsv.dart';
 
 /// Krita/CSP-style color wheel: a hue ring around a saturation/value
 /// TRIANGLE that rotates with the hue (its full-saturation corner rides
 /// the ring indicator). Dragging the ring spins the hue (the triangle
 /// re-tints and rotates live); dragging the triangle picks saturation and
-/// value. The panel keeps its own [HSVColor] so hue survives passing
-/// through zero saturation or value, where RGB round-trips would forget
-/// it.
+/// value. The colour is held as [HSVColor] ([HeldHsv]) so hue survives
+/// passing through zero saturation or value, where RGB round-trips would
+/// forget it.
 ///
 /// Two color slots, Photoshop-style: the FOREGROUND is the brush color
 /// (the wheel always edits it); the BACKGROUND is a spare slot. Swapping
 /// (the arrows button or tapping the background swatch) exchanges the two
 /// and the brush follows the new foreground.
-class ColorWheelPanel extends StatefulWidget {
+class ColorWheelPanel extends StatelessWidget {
   const ColorWheelPanel({
     super.key,
     required this.color,
@@ -40,35 +41,6 @@ class ColorWheelPanel extends StatefulWidget {
   // an argument every caller passes and nothing reads.
 
   @override
-  State<ColorWheelPanel> createState() => _ColorWheelPanelState();
-}
-
-class _ColorWheelPanelState extends State<ColorWheelPanel> {
-  late HSVColor _hsv = HSVColor.fromColor(Color(widget.color));
-
-  @override
-  void didUpdateWidget(covariant ColorWheelPanel oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // Re-derive HSV only for a colour the wheel does not already show: our
-    // own emissions round-trip through the parent as exactly that colour
-    // and must not clobber the held hue.
-    // ↩️F-571 (유저 2026-11-07): this compared with the wheel's LAST
-    // EMISSION, which outlived its round trip. The triangle's black corner
-    // is #000000 at every hue, so after one drag there, every black picked
-    // from the palette below (past another colour) was taken for the
-    // wheel's own echo, and the wheel stayed on the colour before it.
-    if (widget.color != oldWidget.color &&
-        widget.color != _hsv.toColor().toARGB32()) {
-      _hsv = HSVColor.fromColor(Color(widget.color));
-    }
-  }
-
-  void _setHsv(HSVColor hsv) {
-    setState(() => _hsv = hsv);
-    widget.onColorChanged(hsv.toColor().toARGB32());
-  }
-
-  @override
   Widget build(BuildContext context) {
     // R10 R5: the wheel, and only the wheel. The swatch pair, the swap
     // button and the hex readout that used to share this panel all left —
@@ -80,28 +52,31 @@ class _ColorWheelPanelState extends State<ColorWheelPanel> {
     // fills from the top; a wheel that floated in the middle of a tall
     // panel was the one thing that did not, and it moved whenever the
     // panel was resized.
-    return Padding(
-      padding: const EdgeInsets.all(ColorWheelPanel.inset),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final square = math.min(constraints.maxWidth, constraints.maxHeight);
-          return Align(
-            alignment: Alignment.topCenter,
-            child: _wheel(math.max(0, square).toDouble()),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _wheel(double square) {
-    return SizedBox(
-      width: square,
-      height: square,
-      child: ColorWheel(
-        key: const ValueKey<String>('color-wheel'),
-        hsv: _hsv,
-        onChanged: _setHsv,
+    return HeldHsv(
+      color: color,
+      onColorChanged: onColorChanged,
+      builder: (context, hsv, onChanged) => Padding(
+        padding: const EdgeInsets.all(ColorWheelPanel.inset),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final square = math.max(
+              0.0,
+              math.min(constraints.maxWidth, constraints.maxHeight),
+            );
+            return Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                width: square,
+                height: square,
+                child: ColorWheel(
+                  key: const ValueKey<String>('color-wheel'),
+                  hsv: hsv,
+                  onChanged: onChanged,
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -353,30 +328,36 @@ class _ColorWheelPainter extends CustomPainter with RepaintOnProps {
     final hueAngle = hsv.hue * math.pi / 180;
     final hueDot =
         center + Offset(math.cos(hueAngle), math.sin(hueAngle)) * ringRadius;
-    _paintIndicator(canvas, hueDot, geometry.ringWidth * 0.34);
+    paintColorIndicator(canvas, hueDot, geometry.ringWidth * 0.34);
 
-    _paintIndicator(canvas, geometry.svPosition(hsv.saturation, hsv.value), 5);
-  }
-
-  void _paintIndicator(Canvas canvas, Offset at, double radius) {
-    canvas.drawCircle(
-      at,
-      radius,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = Colors.white,
-    );
-    canvas.drawCircle(
-      at,
-      radius + 1.4,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = Colors.black54,
+    paintColorIndicator(
+      canvas,
+      geometry.svPosition(hsv.saturation, hsv.value),
+      5,
     );
   }
 
   @override
   Object get props => (hsv,);
+}
+
+/// A picker's dot — a white ring in a dark one, so it reads on any colour
+/// underneath: the wheel's two and the square's two (F-684).
+void paintColorIndicator(Canvas canvas, Offset at, double radius) {
+  canvas.drawCircle(
+    at,
+    radius,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = Colors.white,
+  );
+  canvas.drawCircle(
+    at,
+    radius + 1.4,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = Colors.black54,
+  );
 }

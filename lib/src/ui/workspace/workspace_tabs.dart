@@ -260,9 +260,9 @@ class _WorkspaceTabs {
     );
   }
 
-  /// One of the three colour panels. They differ by their picker and by
+  /// One of the two colour panels. They differ by their picker and by
   /// nothing else — same live colour, same palette, same status bar — so
-  /// they are built from one place rather than three that could drift.
+  /// they are built from one place rather than two that could drift.
   EditorPanelTab _colorTab(
     String tabId, {
     required ColorPickerKind kind,
@@ -275,14 +275,22 @@ class _WorkspaceTabs {
       label: label,
       icon: icon,
       locked: locked,
-      // The RGB bars are a FIXED stack — three rows, nothing that can give —
-      // so the panel states what they cost and a group shorter than that
-      // scrolls rather than clipping the blue channel off the bottom. The
-      // wheel shrinks on its own, but the default palette under it does not
-      // (I-131), so it states that much; the palette scrolls its own.
-      minContentHeight: ColorPickerPanel.contentExtentIn(_state.context, kind),
+      // The bars are a FIXED stack — three rows, nothing that can give — so
+      // the panel states what they cost and a group shorter than that
+      // scrolls rather than clipping the last channel off the bottom. The
+      // wheel and the square shrink on their own, but the default palette
+      // under them does not (I-131), so they state that much; the palette
+      // scrolls its own. The colour's floor is its view's (F-684).
+      minContentHeight: ColorPickerPanel.contentExtentIn(
+        _state.context,
+        kind,
+        view: _state._colorView.value,
+      ),
       minContentWidth: ColorPickerPanel.minContentWidthIn(_state.context),
-      sill: kind == ColorPickerKind.palette ? _paletteSill : null,
+      sill: switch (kind) {
+        ColorPickerKind.color => _colorSill,
+        ColorPickerKind.palette => _paletteSill,
+      },
       builder: (context) {
         final palette = _state.widget.colorPalette;
         final onPaletteChanged = _state.widget.onColorPaletteChanged;
@@ -295,16 +303,19 @@ class _WorkspaceTabs {
           builder: (context, toolState) =>
               ValueListenableBuilder<ColorPaletteState>(
                 valueListenable: palette,
-                builder: (context, paletteState, _) => ColorPickerPanel(
-                  kind: kind,
-                  color: toolState.color,
-                  palette: paletteState,
-                  onColorChanged: (color) => _state._brushTool.value = _state
-                      ._brushTool
-                      .value
-                      .copyWith(color: color),
-                  onPaletteChanged: onPaletteChanged,
-                ),
+                builder: (context, paletteState, _) =>
+                    ValueListenableBuilder<ColorPickerView>(
+                      valueListenable: _state._colorView,
+                      builder: (context, view, _) => ColorPickerPanel(
+                        kind: kind,
+                        view: view,
+                        color: toolState.color,
+                        palette: paletteState,
+                        onColorChanged: (color) => _state._brushTool.value =
+                            _state._brushTool.value.copyWith(color: color),
+                        onPaletteChanged: onPaletteChanged,
+                      ),
+                    ),
               ),
         );
       },
@@ -350,6 +361,13 @@ class _WorkspaceTabs {
   /// at the press, not as they were when the panel was built.
   void _setToolSizes(List<double> rack) => _state.widget.session
       .setInputSettings(AppInput.settings.value.copyWith(toolSizes: rack));
+
+  /// The colour panel's ⋮ on its sill: its views (F-684).
+  Widget _colorSill(BuildContext context) => PanelSill(
+    keyValue: 'color',
+    settings: () =>
+        colorViewEntries(_state._colorView.value, _state._setColorView),
+  );
 
   /// The palette panel's ⋮ on its sill (I-212).
   Widget _paletteSill(BuildContext context) {
@@ -439,20 +457,12 @@ class _WorkspaceTabs {
                 ),
           ),
         );
-      case EditorWorkspace.colorWheelTabId:
+      case EditorWorkspace.colorTabId:
         return _colorTab(
           tabId,
-          kind: ColorPickerKind.wheel,
-          label: AppText.strings.panelColorWheel,
+          kind: ColorPickerKind.color,
+          label: AppText.strings.panelColor,
           icon: Icons.palette_outlined,
-          locked: locked,
-        );
-      case EditorWorkspace.colorRgbTabId:
-        return _colorTab(
-          tabId,
-          kind: ColorPickerKind.rgb,
-          label: AppText.strings.panelColorRgb,
-          icon: Icons.tune,
           locked: locked,
         );
       case EditorWorkspace.colorPaletteTabId:

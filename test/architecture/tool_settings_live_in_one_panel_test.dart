@@ -182,7 +182,7 @@ const int _knownSettingsWidgets = 10;
 ///  * `tools` — the tool PICKER, and `brushes` — the tool LIBRARY (the set
 ///    you pick one out of). Neither is a knob.
 ///  * `canvas` — the drawing surface itself.
-///  * `color-wheel`, `color-rgb`, `color-palette` — the colour pickers. The
+///  * `color`, `color-palette` — the colour pickers. The
 ///    colour is not a tool's setting; it belongs to all of them (R26 #11
 ///    took the swatches OUT of the brush settings for exactly this).
 ///  * `onion-skin` — a viewing aid's own knobs. Not a tool.
@@ -209,8 +209,7 @@ const Set<String> _thePanelsStandingToday = <String>{
   'canvas',
   'brushes',
   'brush-settings',
-  'color-wheel',
-  'color-rgb',
+  'color',
   'color-palette',
   'onion-skin',
   'tool-size',

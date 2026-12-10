@@ -101,18 +101,14 @@ void main() {
     await _pumpWorkspace(tester);
 
     expect(
-      find.byKey(const ValueKey<String>('panel-tab-color-wheel')),
+      find.byKey(const ValueKey<String>('panel-tab-color')),
       findsNothing,
     );
     expect(find.byKey(const ValueKey<String>('tool-color-button')), findsOne);
 
     await openColorWindow(tester, palette: false);
     expect(
-      find.byKey(const ValueKey<String>('panel-tab-color-wheel')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey<String>('panel-tab-color-rgb')),
+      find.byKey(const ValueKey<String>('panel-tab-color')),
       findsOneWidget,
     );
     expect(
@@ -138,7 +134,7 @@ void main() {
         tester.widget<ToolsPanel>(find.byType(ToolsPanel)).tool;
     expect(toolOf(), CanvasTool.brush); // panel intact
     // The wheel hex label follows the picked color.
-    await showTab(tester, 'color-wheel');
+    await showTab(tester, 'color');
     expect(find.byKey(const ValueKey<String>('color-wheel')), findsOneWidget);
     expect(find.text('#E53935'), findsOneWidget);
     expect(
@@ -152,7 +148,7 @@ void main() {
     await pickPanelSetting(tester, 'palette', 'palette-new');
     expect(find.byKey(const ValueKey<String>('palette-p2-name')), findsOne);
 
-    await showTab(tester, 'color-wheel');
+    await showTab(tester, 'color');
     expect(find.byKey(const ValueKey<String>('color-wheel')), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('palette-p2-slot-0')),
@@ -190,7 +186,7 @@ void main() {
       CanvasTool.eraser,
       reason: 'a captured toolState written back would revert the switch',
     );
-    await showTab(tester, 'color-wheel');
+    await showTab(tester, 'color');
     expect(find.byKey(const ValueKey<String>('color-wheel')), findsOneWidget);
     expect(find.text('#E53935'), findsOneWidget);
   });

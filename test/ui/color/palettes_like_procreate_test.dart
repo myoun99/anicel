@@ -90,6 +90,7 @@ class _Desk {
 Future<_Desk> _open(
   WidgetTester tester, {
   ColorPickerKind kind = ColorPickerKind.palette,
+  ColorPickerView view = ColorPickerView.wheel,
   ColorPaletteState? palettes,
   int color = _green,
   Size size = const Size(300, 600),
@@ -117,9 +118,16 @@ Future<_Desk> _open(
                   size: size,
                   child: OverflowScrollers(
                 minWidth: ColorPickerPanel.minContentWidthIn(context),
-                minHeight: ColorPickerPanel.contentExtentIn(context, kind) ?? 0,
+                minHeight:
+                    ColorPickerPanel.contentExtentIn(
+                      context,
+                      kind,
+                      view: view,
+                    ) ??
+                    0,
                 child: ColorPickerPanel(
                   kind: kind,
+                  view: view,
                   color: desk.color,
                   palette: desk.palettes,
                   onColorChanged: (color) => setState(() {
@@ -924,13 +932,14 @@ void main() {
     });
   });
 
-  group('under the wheel and the RGB bars', () {
-    for (final kind in const [ColorPickerKind.wheel, ColorPickerKind.rgb]) {
-      testWidgets('${kind.name}: the default palette answers as it does in '
+  group("under the colour's every view", () {
+    for (final view in ColorPickerView.values) {
+      testWidgets('${view.name}: the default palette answers as it does in '
           'the panel — always compact', (tester) async {
         final desk = await _open(
           tester,
-          kind: kind,
+          kind: ColorPickerKind.color,
+          view: view,
           palettes: _two().withView(PaletteView.cards),
         );
         expect(_place('p2', 0), findsNothing, reason: 'the default alone');
@@ -947,11 +956,13 @@ void main() {
         expect(desk.slotsOf('p1')[0], isNull);
       });
 
-      testWidgets('${kind.name}: a locked default loses its empty places here too — '
+      testWidgets('${view.name}: a locked default loses its empty places '
+          'here too — '
           'the same places, not a second set', (tester) async {
         final desk = await _open(
           tester,
-          kind: kind,
+          kind: ColorPickerKind.color,
+          view: view,
           palettes: _two().withLocked('p1', locked: true),
         );
         expect(_shownPlaces('p1'), 3);
@@ -966,7 +977,7 @@ void main() {
         "tab's floor counts on", (tester) async {
       await _open(
         tester,
-        kind: ColorPickerKind.wheel,
+        kind: ColorPickerKind.color,
         size: const Size(280, 600),
       );
       // Ten places and nine gaps of 4 across the room inside its padding.
@@ -984,7 +995,7 @@ void main() {
 
       await _open(
         tester,
-        kind: ColorPickerKind.wheel,
+        kind: ColorPickerKind.color,
         size: const Size(500, 700),
       );
       expect(tester.getSize(_place('p1', 0)), const Size(24, 24));

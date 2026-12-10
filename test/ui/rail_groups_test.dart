@@ -244,15 +244,16 @@ void main() {
       expect(swatchColor(tester, 'tool-color-background-swatch'), before);
     });
 
-    testWidgets('the wheel, the RGB bars and the palette are three PANELS '
-        'of the group, not tabs inside one', (tester) async {
+    testWidgets('the colour and the palette are two PANELS of the group, not '
+        'tabs inside one', (tester) async {
       // A strip inside a strip asked "which panel" and "how am I picking"
-      // in the same place twice (유저, R2 #8).
+      // in the same place twice (유저, R2 #8); how the colour is picked is
+      // its ⋮'s (F-684).
       await pumpApp(tester);
       await tester.tap(railGroupButton(EditorWorkspace.rightGroupId));
       await tester.pumpAndSettle();
 
-      for (final id in ['color-wheel', 'color-rgb', 'color-palette']) {
+      for (final id in ['color', 'color-palette']) {
         expect(
           find.byKey(ValueKey<String>('panel-tab-$id')),
           findsOneWidget,
@@ -265,7 +266,7 @@ void main() {
         find.descendant(
           of: find
               .ancestor(
-                of: find.byKey(const ValueKey<String>('panel-tab-color-wheel')),
+                of: find.byKey(const ValueKey<String>('panel-tab-color')),
                 matching: find.byType(EditorPanelTabs),
               )
               .first,
@@ -276,7 +277,7 @@ void main() {
       // Every colour panel carries the same reading underneath.
       expect(find.byType(ColorStatusBar), findsOneWidget);
       await tester.tap(
-        find.byKey(const ValueKey<String>('panel-tab-color-rgb')),
+        find.byKey(const ValueKey<String>('panel-tab-color-palette')),
       );
       await tester.pumpAndSettle();
       expect(find.byType(ColorStatusBar), findsOneWidget);
@@ -666,7 +667,7 @@ void main() {
       // strip popup did.
       expect(tester.getRect(panel).right, lessThanOrEqualTo(strip.left + 0.5));
       expect(
-        find.byKey(const ValueKey<String>('panel-tab-color-wheel')),
+        find.byKey(const ValueKey<String>('panel-tab-color')),
         findsOneWidget,
       );
     });
@@ -863,8 +864,8 @@ void main() {
 
       // Asked for where the window shows all of it: there is nothing to
       // answer.
-      await tapPanelsDrawerRow(tester, 'panels-menu-item-color-rgb');
-      await tapPanelsDrawerRow(tester, 'panels-menu-item-color-rgb');
+      await tapPanelsDrawerRow(tester, 'panels-menu-item-color-palette');
+      await tapPanelsDrawerRow(tester, 'panels-menu-item-color-palette');
       expect(railPosition(tester, right: true).pixels, 0);
 
       // Scrolled away from by hand — the colours out of the window by its
@@ -914,11 +915,11 @@ void main() {
         lessThan(tester.getRect(railScroll(right: true)).top),
       );
 
-      // The RGB bars are one of the colour group's three panels: hidden,
-      // the group stays open on the other two; asked for again, they land
-      // in a group that is open and out of sight.
-      await tapPanelsDrawerRow(tester, 'panels-menu-item-color-rgb');
-      await tapPanelsDrawerRow(tester, 'panels-menu-item-color-rgb');
+      // The palette is one of the colour group's two panels: hidden, the
+      // group stays open on the colour; asked for again, it lands in a
+      // group that is open and out of sight.
+      await tapPanelsDrawerRow(tester, 'panels-menu-item-color-palette');
+      await tapPanelsDrawerRow(tester, 'panels-menu-item-color-palette');
 
       expectInTheWindow(tester, EditorWorkspace.rightGroupId);
     });

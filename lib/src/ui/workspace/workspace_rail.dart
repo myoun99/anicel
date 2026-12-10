@@ -531,7 +531,7 @@ class _WorkspaceRail {
     }
     final holdsColor = _state._layout
         .tabsIn(railId)
-        .contains(EditorWorkspace.colorWheelTabId);
+        .contains(EditorWorkspace.colorTabId);
     if (!holdsColor) {
       return null;
     }

@@ -53,7 +53,8 @@ import 'brush/temporary_tool.dart' show ToolHoldMemory;
 import 'brush/canvas_floor_insets.dart';
 import 'brush/brush_value_group.dart' show BrushValuesPill;
 import 'color/color_palettes.dart' show paletteSettingsEntries;
-import 'color/color_panels.dart' show ColorPickerKind, ColorPickerPanel;
+import 'color/color_panels.dart'
+    show ColorPickerKind, ColorPickerPanel, ColorPickerView, colorViewEntries;
 import 'color/color_slot_pair.dart';
 import 'color/palette_file_import.dart';
 import 'theme/app_theme.dart';
@@ -607,11 +608,12 @@ class EditorWorkspace extends StatefulWidget {
   static const String brushesTabId = 'brushes';
   static const String brushSettingsTabId = 'brush-settings';
 
-  /// The three colour PANELS. They were the three tabs of one colour panel
-  /// until R2 #8 — a strip inside a strip, asking "which panel" and "how am
-  /// I picking" in the same place twice.
-  static const String colorWheelTabId = 'color-wheel';
-  static const String colorRgbTabId = 'color-rgb';
+  /// The two colour PANELS: the colour, picked the way its ⋮ says, and the
+  /// palettes. They were the three tabs of one colour panel until R2 #8 —
+  /// a strip inside a strip, asking "which panel" and "how am I picking" in
+  /// the same place twice — and three panels, the wheel and the RGB bars
+  /// apart, until F-684 (유저 2026-12-10) made those two views of one.
+  static const String colorTabId = 'color';
   static const String colorPaletteTabId = 'color-palette';
   static const String onionSkinTabId = 'onion-skin';
 
@@ -666,8 +668,7 @@ class EditorWorkspace extends StatefulWidget {
     canvasTabId,
     brushesTabId,
     brushSettingsTabId,
-    colorWheelTabId,
-    colorRgbTabId,
+    colorTabId,
     colorPaletteTabId,
     onionSkinTabId,
     toolSizeTabId,
@@ -777,12 +778,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     ),
     // 오른쪽: 컬러(맨 위) (유저 확정). The picker is the top group of the
     // sub-strip, and its button is the swatch itself.
-    // The colour group: three ways of picking, three tabs of ONE group,
-    // and the group's own strip is the only strip.
+    // The colour group: the colour and the palettes, two tabs of ONE
+    // group, and the group's own strip is the only strip.
     EditorWorkspace.rightGroupId: DockGroup(
       tabs: [
-        EditorWorkspace.colorWheelTabId,
-        EditorWorkspace.colorRgbTabId,
+        EditorWorkspace.colorTabId,
         EditorWorkspace.colorPaletteTabId,
       ],
     ),
@@ -2044,6 +2044,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _storyboardTrackLaneHeight.dispose();
     _bottomInsetOverride.dispose();
     _brushPresetView.dispose();
+    _colorView.dispose();
     _brushDetailAt
       ..removeListener(_layoutPersistence.scheduleLayoutSave)
       ..dispose();
@@ -2405,6 +2406,22 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// to whichever side is against the frame. One flag, and the law does the
   /// rest.
   bool _regionOnTop = false;
+
+  /// How the colour panel picks (F-684) — a view preference, kept where
+  /// the panel layout is, as the brush library's are ([_brushPresetView]).
+  final ValueNotifier<ColorPickerView> _colorView =
+      ValueNotifier<ColorPickerView>(ColorPickerView.wheel);
+
+  /// The colour panel's ⋮ picked [view]: the panel shows it, and its floor
+  /// is the view's ([ColorPickerPanel.contentExtentIn]) — the tab states it
+  /// as it is built, so the workspace is built again.
+  void _setColorView(ColorPickerView view) {
+    if (_colorView.value == view) {
+      return;
+    }
+    setState(() => _colorView.value = view);
+    _layoutPersistence.scheduleLayoutSave();
+  }
 
   /// Whether the brush's values stand in the top strip — false, the
   /// default, stands them in the floor's pill ([_floor])
