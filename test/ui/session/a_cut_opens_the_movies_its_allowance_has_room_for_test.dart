@@ -1,4 +1,8 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
@@ -15,6 +19,7 @@ import '../../helpers/carried_media_fixture.dart';
 import '../../helpers/placed_sound_conform.dart';
 import '../../helpers/poll_until.dart';
 import '../../helpers/temp_dir.dart';
+import '../../helpers/timeline_host.dart';
 
 /// 🗣️유저 12-10 (a-session-opens-at-most-eight-movies-Q2 = 1 「넘는 것은
 /// 비표시 + 경고, 래스터라이즈는 유저가」): the cut looked at opens the
@@ -111,11 +116,11 @@ void main() {
       .layers
       .singleWhere((layer) => layer.mediaReference?.assetPath == path);
 
-  bool hasPicture(EditorSessionManager session, String path) {
+  bool hasPicture(EditorSessionManager session, String path, {int frame = 0}) {
     final layer = rowOf(session, path);
     return session.renderCaches.brushSurfaceForLayerFrame(
           layer,
-          resolveExposedFrameAt(layer, 0)!,
+          resolveExposedFrameAt(layer, frame)!,
         ) !=
         null;
   }
@@ -162,6 +167,70 @@ void main() {
     await letGoOfAll(tester, session, top);
   });
 
+  testWidgets('the rail is told: the row past the room lights its warning, '
+      'the others keep theirs unlit', (tester) async {
+    final (session, top) = await threeMovies(tester);
+    await pumpTimelineHostOn(tester, session);
+    Color? inkOf(String path) => tester
+        .widget<Icon>(
+          find.byKey(
+            ValueKey<String>(
+              'layer-past-allowance-${rowOf(session, path).id.value}',
+            ),
+          ),
+        )
+        .color;
+    expect([for (final path in top) inkOf(path)], [
+      Colors.transparent,
+      Colors.transparent,
+      Colors.transparent,
+    ]);
+
+    roomFor(session, 2);
+    await tester.runAsync(() => pollUntil(() => openNow(top[2]) == 0));
+    await tester.pump();
+    final error = Theme.of(tester.element(find.byType(Icon).first))
+        .colorScheme
+        .error;
+    expect([for (final path in top) inkOf(path)], [
+      Colors.transparent,
+      Colors.transparent,
+      error,
+    ]);
+    await letGoOfAll(tester, session, top);
+  });
+
+  testWidgets('a picture decoding when its movie went past the room is not '
+      'shown', (tester) async {
+    final held = _HeldFrames();
+    debugVideoDecodeBackend = movies = held;
+    final (session, top) = await threeMovies(tester);
+    await tester.runAsync(
+      () => pollUntil(() => top.every((path) => hasPicture(session, path))),
+    );
+    // The next frame is every movie's next picture: the canvas's ask for
+    // it waits on the decoder while the room shrinks.
+    held.frameGate = Completer<void>();
+    session.selectFrameIndex(1);
+    roomFor(session, 2);
+    expect(
+      session.movieCels.isPastAllowance(top[2]),
+      isTrue,
+      reason: 'the canvas\'s own ask still decoding is no other keeper\'s',
+    );
+    held.frameGate!.complete();
+    held.frameGate = null;
+    await tester.runAsync(() => pollUntil(() => openNow(top[2]) == 0));
+    await tester.runAsync(
+      () => pollUntil(() => hasPicture(session, top[0], frame: 1)),
+    );
+    expect(
+      [for (final path in top) hasPicture(session, path, frame: 1)],
+      [true, true, false],
+    );
+    await letGoOfAll(tester, session, top);
+  });
+
   testWidgets('a hidden row takes the room last', (tester) async {
     final (session, top) = await threeMovies(tester);
     session.layerSwitches.toggleLayerVisibility(rowOf(session, top[0]).id);
@@ -176,4 +245,16 @@ void main() {
     );
     await letGoOfAll(tester, session, top);
   });
+}
+
+/// A decoder whose every frame, while [frameGate] is set, waits for it —
+/// a decode asked and not answered yet.
+class _HeldFrames extends ClosingVideoBackend {
+  Completer<void>? frameGate;
+
+  @override
+  Future<Uint8List?> frame(int token, int index) async {
+    await frameGate?.future;
+    return super.frame(token, index);
+  }
 }
