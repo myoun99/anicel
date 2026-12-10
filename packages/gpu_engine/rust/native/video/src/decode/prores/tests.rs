@@ -70,15 +70,19 @@ fn component(dc: i32, blocks: usize) -> Vec<u8> {
 
 /// A `width`×`height` ProRes frame (each a multiple of 16), every pixel the
 /// DCs `dc` make — Y, Cb, Cr — its chroma 4:2:2 or, `whole`, 4:4:4.
-fn frame(width: u16, height: u16, dc: [i32; 3], whole: bool) -> Vec<u8> {
+fn frame(width: u16, height: u16, dc: [i32; 3], whole: bool, alpha: Option<u8>) -> Vec<u8> {
     let macroblocks = usize::from(width / 16) * usize::from(height / 16);
     let chroma_blocks = if whole { 4 } else { 2 };
     let slice = {
         let [y, cb, cr] = [component(dc[0], 4), component(dc[1], chroma_blocks), component(dc[2], chroma_blocks)];
-        let mut slice = vec![6 << 3, 1];
+        let a = alpha.map_or_else(Vec::new, flat_alpha);
+        let mut slice = vec![if alpha.is_some() { 8 << 3 } else { 6 << 3 }, 1];
         slice.extend((y.len() as u16).to_be_bytes());
         slice.extend((cb.len() as u16).to_be_bytes());
-        [slice, y, cb, cr].concat()
+        if alpha.is_some() {
+            slice.extend((cr.len() as u16).to_be_bytes());
+        }
+        [slice, y, cb, cr, a].concat()
     };
     let mut picture = vec![8 << 3];
     let picture_size = 8 + macroblocks * 2 + macroblocks * slice.len();
@@ -95,9 +99,23 @@ fn frame(width: u16, height: u16, dc: [i32; 3], whole: bool) -> Vec<u8> {
     header.extend(b"anic");
     header.extend(width.to_be_bytes());
     header.extend(height.to_be_bytes());
-    header.extend([if whole { 0xC0 } else { 0x80 }, 0, 1, 1, 1, 0, 0, 0]);
+    header.extend([if whole { 0xC0 } else { 0x80 }, 0, 1, 1, 1, u8::from(alpha.is_some()), 0, 0]);
     let size = 8 + header.len() + picture.len();
     [(size as u32).to_be_bytes().to_vec(), b"icpf".to_vec(), header, picture].concat()
+}
+
+/// One macroblock's alpha, every sample `alpha` at eight bits (alpha
+/// mode 1): the first sample as a whole value added to the 255 the run
+/// starts from, then a run of the other 255 (FFmpeg's `unpack_alpha`, read
+/// backwards).
+fn flat_alpha(alpha: u8) -> Vec<u8> {
+    let mut bits = Bits::default();
+    bits.put(1, 1);
+    bits.put(u32::from(alpha.wrapping_add(1)), 8);
+    bits.put(0, 1);
+    bits.put(0, 4);
+    bits.put(255, 11);
+    bits.bytes
 }
 
 /// A box of `kind` around `body`.
@@ -322,10 +340,10 @@ fn flat(decoder: &mut Decoder, frame: &[u8]) -> ((u32, u32, bool), (usize, usize
 #[test]
 fn a_prores_frame_decodes_as_its_kind_says() {
     let mut half = Decoder::new(library(), *b"apcn").expect("a 422 decoder");
-    let made = flat(&mut half, &frame(64, 32, [dc_of(720, 10), dc_of(400, 10), dc_of(800, 10)], false));
+    let made = flat(&mut half, &frame(64, 32, [dc_of(720, 10), dc_of(400, 10), dc_of(800, 10)], false, None));
     assert_eq!(made, ((10, 1, false), (64, 32), Some([720, 400, 800])));
     let mut whole = Decoder::new(library(), *b"ap4h").expect("a 4444 decoder");
-    let made = flat(&mut whole, &frame(32, 16, [dc_of(2880, 12), dc_of(1600, 12), dc_of(3200, 12)], true));
+    let made = flat(&mut whole, &frame(32, 16, [dc_of(2880, 12), dc_of(1600, 12), dc_of(3200, 12)], true, None));
     assert_eq!(made, ((12, 0, false), (32, 16), Some([2880, 1600, 3200])));
 }
 
@@ -334,7 +352,7 @@ fn a_prores_frame_decodes_as_its_kind_says() {
 const SHOWN: [[u8; 3]; 3] = [[60, 128, 128], [180, 100, 200], [120, 200, 64]];
 
 fn shown_frames() -> Vec<Vec<u8>> {
-    SHOWN.iter().map(|ycc| frame(32, 16, ycc.map(|value| dc_of(i32::from(value) * 4, 10)), false)).collect()
+    SHOWN.iter().map(|ycc| frame(32, 16, ycc.map(|value| dc_of(i32::from(value) * 4, 10)), false, None)).collect()
 }
 
 /// Frame `index` of the open document `handle`, `bytes` long.
@@ -428,4 +446,40 @@ fn a_table_that_counts_past_its_box_is_not_read() {
     let stsz = built.windows(4).position(|kind| kind == b"stsz").expect("a size table");
     built[stsz + 12..stsz + 16].copy_from_slice(&1000u32.to_be_bytes());
     assert_eq!(Movie::of(moov(&built)), None);
+}
+
+// 🚨A 4444 movie's alpha comes through: FFmpeg widens eight-bit alpha to
+// twelve (0x80 → 0x808) and the document's RGBA carries it at eight
+// again — straight, its colour untouched.
+#[test]
+fn a_4444_movie_keeps_its_alpha() {
+    use super::super::{qa_video_decode_close, qa_video_decode_open, tests::one_at_a_time};
+    use crate::colour::BT601;
+    use crate::colour::tests::by_hand;
+    use std::ffi::CString;
+
+    let [y, cb, cr] = SHOWN[1];
+    let dc = [y, cb, cr].map(|value| dc_of(i32::from(value) * 16, 12));
+    let mut decoder = Decoder::new(library(), *b"ap4h").expect("a 4444 decoder");
+    let alpha = decoder
+        .decode(&frame(32, 16, dc, true, Some(0x80)), |picture| {
+            let plane = picture.planes[3];
+            let flat = (0..16).all(|row| plane[row * picture.strides[3]..][..32].iter().all(|&a| a == plane[0]));
+            ((picture.depth, picture.chroma_shift, picture.alpha), flat.then_some(plane[0]))
+        })
+        .expect("a ProRes frame");
+    assert_eq!(alpha, ((12, 0, true), Some(0x808)));
+
+    let _one = one_at_a_time();
+    let frames = vec![frame(32, 16, dc, true, Some(0x80)); 2];
+    let built = movie(&frames, &Layout { kind: *b"ap4h", ..Layout::default() });
+    let file = oracle::TempFile::new("prores-alpha.mov", &built);
+    let path = CString::new(file.path().to_str().expect("a path")).expect("no NUL");
+    // SAFETY: a path of this test's.
+    let handle = unsafe { qa_video_decode_open(path.as_ptr()) };
+    assert_ne!(handle, 0, "{}", super::super::tests::last_error());
+    let [r, g, b, _] = by_hand(y, cb, cr, BT601[0]);
+    let rgba = frame_of(handle, 1, 32 * 16 * 4);
+    assert!(rgba.chunks_exact(4).all(|pixel| pixel == [r, g, b, 128]), "{:?}", &rgba[..4]);
+    qa_video_decode_close(handle);
 }
