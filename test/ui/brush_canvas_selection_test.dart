@@ -167,6 +167,9 @@ void main() {
     HistoryManager? withHistory,
     // The app's one memory of a tool held. Null = no hold reaches.
     ToolHoldMemory? toolHold,
+    // The panel's key at each pump — a new one mounts a new panel over the
+    // same commands, brush and hold. Null = none.
+    Key Function()? panelKey,
   }) async {
     final frameKeys = BrushCanvasFixture.createFrameKeys();
     final coordinator = BrushCanvasFixture.createCoordinator(
@@ -242,6 +245,7 @@ void main() {
               body: RepaintBoundary(
                 key: const ValueKey<String>('panel-capture'),
                 child: BrushCanvasPanel(
+                  key: panelKey?.call(),
                   coordinator: coordinator,
                   // The panel carries its OWN canvas size, independent of the
                   // coordinator's session store — passing only the fixture's
@@ -9731,6 +9735,38 @@ void main() {
 
       await tapOnLayer(tester, const Offset(80, 80));
       expect(env.commands.polygonPoints, hasLength(3), reason: 'it goes on');
+    });
+
+    testWidgets('a panel that mounts while a tool is held takes the tool the '
+        'hold sprang from as the one put down: let go, the trace goes on', (
+      tester,
+    ) async {
+      final memory = ToolHoldMemory();
+      var mounted = 0;
+      final env = await pumpSelectionPanel(
+        tester,
+        shapeKind: CanvasShapeKind.polygon,
+        toolHold: memory,
+        panelKey: () => ValueKey<int>(mounted),
+      );
+      final held = TemporaryTool(
+        memory: memory,
+        current: () => env.brush.value,
+        bring: (tool) => env.brush.value = env.brush.value.copyWith(
+          tool: tool,
+        ),
+      );
+      await tapOnLayer(tester, const Offset(20, 20));
+      await tapOnLayer(tester, const Offset(80, 20));
+      held.hold(CanvasTool.eyedropper);
+      await tester.pump();
+      // Another panel, as a tab switched under the pen's tail turned over.
+      mounted += 1;
+      await env.setTool(CanvasTool.eyedropper);
+      expect(env.commands.hasOpenPolygon, isTrue, reason: 'premise');
+      held.release(keep: false);
+      await tester.pump();
+      expect(env.commands.hasOpenPolygon, isTrue);
     });
 
     // TS6 (유저: 폴리곤필 첫번째 점 찍을때 동그란 포인트 바로 보이게해줬으면함.
