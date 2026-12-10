@@ -1448,6 +1448,7 @@ extension on _FrameReading {
       opacity: row.opacity,
       blendMode: row.blendMode,
       effects: row.effects,
+      keyedBy: _keptOf(row),
       tint: _tintOf(row),
       held: _heldOver(slot),
       mark: _markOn(slot, maskOf),
@@ -1461,6 +1462,14 @@ extension on _FrameReading {
     final look? when _looksAt(look, row) => look.oneColour ?? row.tint,
     _ => row.tint,
   };
+
+  /// The key run [row] is shown through: the colours the finishing panel
+  /// picked alone on a row it looks at (🗣️I-213 ⑦, [ShiageLook.kept]).
+  List<KeyRgbaTables> _keptOf(_SurfaceRow row) =>
+      switch (_painter.page.look) {
+        final look? when _looksAt(look, row) => look.kept,
+        _ => const [],
+      };
 
   /// Whether [look] looks at [row] — an onion ghost no look's, a row of
   /// the frame where the eyedropper's law names its layer.
@@ -1483,8 +1492,10 @@ extension on _FrameReading {
       return const [];
     }
     return [
-      for (final row in _surfaceRowsOf(_painter.nodes))
-        if (_looksAt(look, row))
+      for (final node in preorderNodes(_painter.nodes))
+        if (node case CompositeLeaf(
+          payload: final _SurfaceRow row,
+        ) when _looksAt(look, row))
           for (final mark in marks) CompositeLeaf(_markOf(row, mark)),
     ];
   }
@@ -1502,18 +1513,6 @@ extension on _FrameReading {
       keyedBy: mark.keys,
       tint: mark.argb,
     );
-  }
-
-  /// Every surface row under [nodes], bottom first.
-  static Iterable<_SurfaceRow> _surfaceRowsOf(
-    List<CompositeNode<_PaintRow>> nodes,
-  ) sync* {
-    for (final node in nodes) {
-      if (node case CompositeLeaf(payload: final _SurfaceRow row)) {
-        yield row;
-      }
-      yield* _surfaceRowsOf(node.children);
-    }
   }
 
   /// The range a fill holds on [slot]'s row, marked over the row

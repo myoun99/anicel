@@ -1550,6 +1550,9 @@ enum AppStrings {
   String get shiageCheck => _s('shiageCheck');
   String get shiageSemiTransparent => _s('shiageSemiTransparent');
   String get shiageTraceColours => _s('shiageTraceColours');
+  String get shiageColours => _s('shiageColours');
+  String shiageFaintColours(int colours) =>
+      _s('shiageFaintColours').replaceAll('{n}', '$colours');
   String get panelEffects => _s('panelEffects');
   String get stopwatchStart => _s('stopwatchStart');
   String get stopwatchStop => _s('stopwatchStop');
@@ -3438,6 +3441,8 @@ enum AppStrings {
     'shiageCheck': 'Check',
     'shiageSemiTransparent': 'Semi-transparent pixels',
     'shiageTraceColours': 'Trace colours left',
+    'shiageColours': 'Colours used',
+    'shiageFaintColours': 'Semi-transparent colours: {n}',
     'panelEffects': 'Effects',
     'stopwatchStart': 'Start',
     'stopwatchStop': 'Stop',
@@ -5345,6 +5350,8 @@ enum AppStrings {
     'shiageCheck': 'チェック',
     'shiageSemiTransparent': '半透明ピクセル',
     'shiageTraceColours': '色トレス原色',
+    'shiageColours': '使用色',
+    'shiageFaintColours': '半透明色 {n}色',
     'panelEffects': 'エフェクト',
     'stopwatchStart': 'スタート',
     'stopwatchStop': 'ストップ',
@@ -7464,6 +7471,8 @@ enum AppStrings {
     'shiageCheck': '검사',
     'shiageSemiTransparent': '반투명 픽셀 표시',
     'shiageTraceColours': '색트레스 원색 표시',
+    'shiageColours': '쓰인 색',
+    'shiageFaintColours': '반투명 색 {n}가지',
     'panelEffects': '이펙트',
     'stopwatchStart': '시작',
     'stopwatchStop': '정지',
@@ -9642,6 +9651,8 @@ enum AppStrings {
     'shiageCheck': 'Contrôle',
     'shiageSemiTransparent': 'Pixels semi-transparents',
     'shiageTraceColours': 'Couleurs de trait restées',
+    'shiageColours': 'Couleurs utilisées',
+    'shiageFaintColours': 'Couleurs semi-transparentes : {n}',
     'panelEffects': 'Effets',
     'stopwatchStart': 'Démarrer',
     'stopwatchStop': 'Arrêter',
@@ -11814,6 +11825,8 @@ enum AppStrings {
     'shiageCheck': '检查',
     'shiageSemiTransparent': '半透明像素',
     'shiageTraceColours': '残留的描线原色',
+    'shiageColours': '使用的颜色',
+    'shiageFaintColours': '半透明颜色 {n} 种',
     'panelEffects': '效果',
     'stopwatchStart': '开始',
     'stopwatchStop': '停止',

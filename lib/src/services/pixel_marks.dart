@@ -18,27 +18,34 @@ final PixelMark semiTransparentMark = (
 /// ⑥ Every pixel of a pure trace colour — red, green or blue, the colours
 /// a trace line is drawn in before it is painted its own — in sky blue.
 final PixelMark traceColourMark = (
-  keys: keyRgbaTablesOf([
-    CelColorKey(
-      red: 0,
-      green: 0,
-      blue: 0,
-      tolerance: 255,
-      amount: 1,
-      operation: CelKeyOperation.eraseMatches,
-    ),
-    for (final (red, green, blue) in [(255, 0, 0), (0, 255, 0), (0, 0, 255)])
-      CelColorKey(
-        red: red,
-        green: green,
-        blue: blue,
-        tolerance: 0,
-        amount: 1,
-        operation: CelKeyOperation.restoreMatches,
-      ),
-  ]),
+  keys: keysKeeping(const [0xFF0000, 0x00FF00, 0x0000FF]),
   argb: 0xFF00B0FF,
 );
+
+/// The key run that keeps of a row's pixels those of [colours] alone —
+/// each 0xRRGGBB, as a colour key names one —, every other emptied: all
+/// erased, then each colour given back. What ⑥ marks the trace colours by,
+/// and what ⑦ shows the colours picked by (🗣️I-213-Q4 1, 「나머지는 안
+/// 보이게」).
+List<KeyRgbaTables> keysKeeping(Iterable<int> colours) => keyRgbaTablesOf([
+  CelColorKey(
+    red: 0,
+    green: 0,
+    blue: 0,
+    tolerance: 255,
+    amount: 1,
+    operation: CelKeyOperation.eraseMatches,
+  ),
+  for (final colour in colours)
+    CelColorKey(
+      red: colour >> 16 & 0xFF,
+      green: colour >> 8 & 0xFF,
+      blue: colour & 0xFF,
+      tolerance: 0,
+      amount: 1,
+      operation: CelKeyOperation.restoreMatches,
+    ),
+]);
 
 /// One key naming every colour, its alpha map leaving a pixel neither
 /// empty nor whole whole and every other none.

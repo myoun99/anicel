@@ -217,6 +217,7 @@ import 'panels/effects_panel.dart';
 import 'panels/panel_sill.dart';
 import 'panels/onion_skin_panel.dart';
 import 'panels/shiage_panel.dart';
+import 'shiage/shiage_cels.dart';
 import 'panels/stopwatch_panel.dart';
 import 'panels/tool_size_preset_panel.dart';
 import 'timeline/toolbar_panel_context.dart'

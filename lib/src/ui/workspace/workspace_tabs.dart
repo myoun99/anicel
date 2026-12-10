@@ -957,6 +957,16 @@ class _WorkspaceTabs {
                   session.activeCutOrNull,
                   session.activeLayerId,
                 ),
+                cels: (
+                  moves: Listenable.merge([
+                    session.playheadCursors.cutFrame,
+                    session.standing.activeLayerListenable,
+                    session.renderCaches.brushFrameStore.celPixelRevision,
+                  ]),
+                  of: (view) => shiageCelsOf(session, view),
+                  giveWay:
+                      session.playbackRig.prerenderScheduler.untilHandUp,
+                ),
                 currentColorOf: () => _state._brushTool.value.color,
               );
             },

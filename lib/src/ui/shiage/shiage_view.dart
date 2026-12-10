@@ -1,13 +1,16 @@
+import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../models/layer_id.dart';
 import '../../models/project_background.dart';
 import '../../services/canvas_read_source.dart';
+import '../../services/cel_source_effect_pass.dart' show KeyRgbaTables;
 import '../../services/pixel_marks.dart';
 
 /// What the finishing panel shows the canvas as — 🗣️I-213 (유저
 /// 2026-12-10, 「시아게 기능용 패널」): the drawing in one colour, the paper
-/// in another, and the pixels its checks look for marked ([PixelMark]).
+/// in another, the pixels its checks look for marked ([PixelMark]), and the
+/// colours picked from its list alone ([picked]).
 ///
 /// 🚨SHOWN, NEVER WRITTEN. No pixel of a cel changes, nothing of it is
 /// saved with the project, and what reads the picture — the eyedropper, a
@@ -26,6 +29,7 @@ final class ShiageView {
     this.paperArgb = defaultPaper,
     this.semiTransparent = false,
     this.traceColours = false,
+    this.picked = const {},
     this.source = CanvasReadSource.layer,
   });
 
@@ -52,8 +56,19 @@ final class ShiageView {
   /// Every pixel of a pure trace colour marked ([traceColourMark]).
   final bool traceColours;
 
+  /// The colours picked from its list (0xRRGGBB, as a colour key names
+  /// one): the rows it looks at show those alone, every other pixel gone
+  /// (🗣️I-213-Q4 1, 「나머지는 안 보이게」); none picked, all.
+  final Set<int> picked;
+
   /// What the checks look at: the layer drawn on, or all that shows.
   final CanvasReadSource source;
+
+  /// Whether its checks look at a row of [layer], [activeLayerId] the row
+  /// stood on ([layersReadBy], the eyedropper's law) — what a look marks
+  /// ([ShiageLook.looks]) and what its colour list counts alike.
+  bool looksAt(LayerId? layer, LayerId? activeLayerId) =>
+      layersReadBy(source, activeLayerId)?.contains(layer) ?? true;
 
   /// [paper] as the canvas shows it.
   ProjectBackground paperOver(ProjectBackground held) =>
@@ -63,7 +78,7 @@ final class ShiageView {
   /// row stood on — null where no view of the rows is on, so a page shows
   /// them as it always has (and keys the picture it always has).
   ShiageLook? lookOver(LayerId? activeLayerId) =>
-      oneColour || semiTransparent || traceColours
+      oneColour || semiTransparent || traceColours || picked.isNotEmpty
       ? ShiageLook._(
           this,
           activeLayerId: source == CanvasReadSource.layer
@@ -79,6 +94,7 @@ final class ShiageView {
     int? paperArgb,
     bool? semiTransparent,
     bool? traceColours,
+    Set<int>? picked,
     CanvasReadSource? source,
   }) => ShiageView(
     oneColour: oneColour ?? this.oneColour,
@@ -87,8 +103,11 @@ final class ShiageView {
     paperArgb: paperArgb ?? this.paperArgb,
     semiTransparent: semiTransparent ?? this.semiTransparent,
     traceColours: traceColours ?? this.traceColours,
+    picked: picked ?? this.picked,
     source: source ?? this.source,
   );
+
+  static const _sets = SetEquality<int>();
 
   @override
   bool operator ==(Object other) =>
@@ -99,6 +118,7 @@ final class ShiageView {
       other.paperArgb == paperArgb &&
       other.semiTransparent == semiTransparent &&
       other.traceColours == traceColours &&
+      _sets.equals(other.picked, picked) &&
       other.source == source;
 
   @override
@@ -109,6 +129,7 @@ final class ShiageView {
     paperArgb,
     semiTransparent,
     traceColours,
+    _sets.hash(picked),
     source,
   );
 }
@@ -118,7 +139,7 @@ final class ShiageView {
 /// another picture than the one a file, an export or a fill reads.
 @immutable
 final class ShiageLook {
-  const ShiageLook._(this._view, {required this.activeLayerId});
+  ShiageLook._(this._view, {required this.activeLayerId});
 
   final ShiageView _view;
 
@@ -126,13 +147,18 @@ final class ShiageLook {
   /// looks at all that shows — a row stood on elsewhere is the same look.
   final LayerId? activeLayerId;
 
-  /// Whether the view looks at a row of [layer] ([layersReadBy], the
-  /// eyedropper's law).
-  bool looks(LayerId? layer) =>
-      layersReadBy(_view.source, activeLayerId)?.contains(layer) ?? true;
+  /// Whether the view looks at a row of [layer] ([ShiageView.looksAt]).
+  bool looks(LayerId? layer) => _view.looksAt(layer, activeLayerId);
 
   /// The colour a row it looks at is shown in — null, its own.
   int? get oneColour => _view.oneColour ? _view.oneColourArgb : null;
+
+  /// The key run each row it looks at is shown through — the colours
+  /// picked kept, every other emptied ([keysKeeping]); none where none is
+  /// picked.
+  late final List<KeyRgbaTables> kept = _view.picked.isEmpty
+      ? const []
+      : keysKeeping(_view.picked);
 
   /// The marks laid over each row it looks at, in this order.
   List<PixelMark> get marks => [
@@ -146,6 +172,7 @@ final class ShiageLook {
       other.oneColour == oneColour &&
       other._view.semiTransparent == _view.semiTransparent &&
       other._view.traceColours == _view.traceColours &&
+      ShiageView._sets.equals(other._view.picked, _view.picked) &&
       other._view.source == _view.source &&
       other.activeLayerId == activeLayerId;
 
@@ -154,6 +181,7 @@ final class ShiageLook {
     oneColour,
     _view.semiTransparent,
     _view.traceColours,
+    ShiageView._sets.hash(_view.picked),
     _view.source,
     activeLayerId,
   );

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../brush/read_source_row.dart';
 import '../brush/tool_setting_rows.dart';
+import '../shiage/shiage_colour_list.dart';
 import '../shiage/shiage_view.dart';
 import '../text/app_strings.dart';
 import '../widgets/color_swatch_button.dart';
@@ -11,8 +12,9 @@ import 'editor_panel_frame.dart';
 /// THE FINISHING PANEL — 🗣️I-213 (유저 2026-12-10, 「시아게 기능용 패널」):
 /// what the canvas is shown as while a cut is finished ([ShiageView]) — the
 /// drawing in one colour, the paper in another, the semi-transparent pixels
-/// and the trace colours left marked. Q1 a 「일곱 전부 · 보기 먼저」: these
-/// views first, the gaps and the colour list after them.
+/// and the trace colours left marked, and the colours used listed. Q1 a
+/// 「일곱 전부 · 보기 먼저」: these views first, the colour list next, the
+/// gaps after them.
 ///
 /// Its rows are the tool settings panel's own — the switches, the swatches
 /// and the 「참조: 표시 | 레이어」 row the eyedropper asks with
@@ -25,6 +27,7 @@ class ShiagePanel extends StatelessWidget {
     required this.view,
     required this.onChanged,
     required this.readLayerNames,
+    required this.cels,
     this.currentColorOf,
   });
 
@@ -33,6 +36,9 @@ class ShiagePanel extends StatelessWidget {
 
   /// The layers [ShiageView.source] reads now; null = every visible layer.
   final List<String>? readLayerNames;
+
+  /// What its colour list counts.
+  final ShiageCels cels;
 
   /// The colour in hand, for a swatch's eyedropper-less pick.
   final int Function()? currentColorOf;
@@ -57,6 +63,8 @@ class ShiagePanel extends StatelessWidget {
             ),
             ..._views(view),
             ..._checks(view),
+            SettingsSectionHeading(label: AppText.strings.shiageColours),
+            ShiageColourList(view: view, cels: cels, onChanged: onChanged),
           ],
         ),
       ),

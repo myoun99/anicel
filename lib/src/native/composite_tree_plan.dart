@@ -20,6 +20,7 @@ import '../services/cel_source_effect_pass.dart'
     show CelColorKey, KeyRgbaTables, keyRgbaTablesOf;
 import '../services/composite_effect_paint.dart'
     show
+        CompositeEffectPlan,
         CompositeEffectStep,
         EffectStepLead,
         GaussianBlur,
@@ -69,8 +70,8 @@ sealed class EngineRow {
 
 /// A row of [surface]'s tiles, kept in the engine's pool as [lineage]'s
 /// ([TileHold.slotsOf]): laid where [placement] carries them, at [opacity]
-/// in [blendMode], through [effects] — or [keyedBy] — and then [tint], the
-/// onion skin's.
+/// in [blendMode], keyed by [keyedBy], through [effects] and then [tint],
+/// the onion skin's.
 final class EngineTiles extends EngineRow {
   const EngineTiles({
     required this.lineage,
@@ -83,7 +84,7 @@ final class EngineTiles extends EngineRow {
     this.tint,
     this.held = const [],
     this.mark,
-  }) : assert(keyedBy.length == 0 || effects.length == 0);
+  });
 
   /// What the row's tiles are kept under, one cel a lineage — the row and
   /// the frame it shows: the pages a cel's tiles share outlive its edits.
@@ -95,9 +96,10 @@ final class EngineTiles extends EngineRow {
   final LayerBlendMode blendMode;
   final List<ResolvedLayerEffect> effects;
 
-  /// The key run its stored pixels are walked by in place of a chain — a
-  /// pixel check's mark (🗣️I-213 ④⑥, `PixelMark`): tables made whole, no
-  /// colour key's.
+  /// The key run its stored pixels are walked by before its [effects] —
+  /// how a screen shows them (🗣️I-213: a pixel check's mark, ④⑥
+  /// `PixelMark`; the colours picked alone, ⑦): tables of a run of their
+  /// own, which no key of its chain gives back from.
   final List<KeyRgbaTables> keyedBy;
 
   final int? tint;
@@ -467,18 +469,17 @@ class _TreePlan {
     // undone. ↩️As the Flutter chain ran it (`steppedForChain`,
     // `rowsUnderPlacement`) till it went
     // (the-flutter-fx-chain-is-a-second-chain).
-    final (:chain, :keys, :colour) = row.keyedBy.isEmpty
-        ? _chainOf(
-            row.effects,
-            over: (_) => picture,
-            space: pose.space,
-            reads: reads,
-            keysOnTheRow: row.held.isEmpty,
-            // The range a fill holds is laid after the row, never into its
-            // picture ([_row]): only what a hand holds goes in with the cel.
-            source: row.held.isEmpty ? row.surface : null,
-          )
-        : (chain: null, keys: _keyRunOf(row.keyedBy), colour: null);
+    final (:chain, :keys, :colour) = _chainOf(
+      row.effects,
+      over: (_) => picture,
+      space: pose.space,
+      reads: reads,
+      keysOnTheRow: row.held.isEmpty,
+      keyedBy: row.keyedBy,
+      // The range a fill holds is laid after the row, never into its
+      // picture ([_row]): only what a hand holds goes in with the cel.
+      source: row.held.isEmpty ? row.surface : null,
+    );
     final matrix = _matrixOf(_tinted(colour, row.tint));
     final opacity = strengthOf(row.opacity);
     if (row.held.isEmpty) {
@@ -541,6 +542,11 @@ class _TreePlan {
   /// with no chain's picture between (kernels/chain): a row's leading keys,
   /// its whole chain or before its colour (`celSourceKeys`).
   ///
+  /// [keyedBy] is a run of keys before them all ([EngineTiles.keyedBy]):
+  /// the row's own keys where nothing else keys it, else the chain's first
+  /// op — never one run with the chain's keys, whose restores would give
+  /// back what it took.
+  ///
   /// [source] is what the picture is made of where nothing else goes into
   /// it — a row's surface, nothing held over it — and so what its first
   /// plug-in's step reads is made of ([PluginStepSource]).
@@ -550,6 +556,7 @@ class _TreePlan {
     required LayerPlacement? space,
     required _Reads reads,
     bool keysOnTheRow = false,
+    List<KeyRgbaTables> keyedBy = const [],
     Object? source,
   }) {
     _chainHasAStepOff = false;
@@ -560,21 +567,25 @@ class _TreePlan {
       [PaintedColour(:final matrix)] => matrix,
       _ => null,
     };
-    if (steps.preSteps.isEmpty && last < 0) {
-      return (chain: null, keys: null, colour: colour);
+    if (_withoutAChain(
+      steps,
+      gaussians: last + 1,
+      keysOnTheRow: keysOnTheRow,
+      keyedBy: keyedBy,
+    ) case (:final keys)) {
+      return (chain: null, keys: keys, colour: colour);
     }
-    if (steps.preSteps case [
-      CompositeEffectStep(lead: KeyRun(:final keys), then: []),
-    ] when keysOnTheRow && last < 0) {
-      return (chain: null, keys: _keysOf(keys), colour: colour);
-    }
+    final keyedFirst = keyedBy.isNotEmpty;
     final picture = _pixelsOf(over(steps.outsetPixels));
     // What the next plug-in's step reads is made of, while the plan can
     // say: the source, then what the plug-in before it made, and the
     // effects of the chain since — none once a step reads another row.
-    var from = source;
+    // A picture keyed first is no longer what the source holds.
+    var from = keyedFirst ? null : source;
     var since = 0;
-    final ops = <void Function(int chain)>[];
+    final ops = <void Function(int chain)>[
+      if (keyedFirst) (chain) => plan.chainKeys(chain, _keyRunOf(keyedBy)),
+    ];
     for (final step in steps.preSteps) {
       switch (step.lead) {
         case PluginEffect(:final effect):
@@ -606,6 +617,32 @@ class _TreePlan {
     }
     final chain = _chainLaid(ops, carried.take(last + 1), picture);
     return (chain: chain, keys: null, colour: colour);
+  }
+
+  /// What [steps] — [gaussians] of them carried by the draw — lay with no
+  /// chain's picture between: nothing, or a run of keys the row takes as
+  /// its own where [keysOnTheRow] — [keyedBy] where nothing past colour
+  /// follows, the chain's keys where they are all of it and nothing keys
+  /// the row first. Null where they need a chain.
+  ({int? keys})? _withoutAChain(
+    CompositeEffectPlan steps, {
+    required int gaussians,
+    required bool keysOnTheRow,
+    required List<KeyRgbaTables> keyedBy,
+  }) {
+    final keyedFirst = keyedBy.isNotEmpty;
+    if (gaussians > 0) {
+      return null;
+    }
+    if (steps.preSteps.isEmpty && (!keyedFirst || keysOnTheRow)) {
+      return (keys: keyedFirst ? _keyRunOf(keyedBy) : null);
+    }
+    if (steps.preSteps case [
+      CompositeEffectStep(lead: KeyRun(:final keys), then: []),
+    ] when keysOnTheRow && !keyedFirst) {
+      return (keys: _keysOf(keys));
+    }
+    return null;
   }
 
   /// [ops], then the Gaussians [carried], each putting as far past what
