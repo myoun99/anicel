@@ -204,9 +204,14 @@ void main() {
     );
   });
 
-  test('the slots run out HONESTLY — and a close hands one back', () {
-    // ⚠️A fixed row of documents is a refusal that has to be readable: the
-    // alternative is an open that answers a handle nothing can read.
+  test('every movie asked for opens, past eight — and a close hands its '
+      'place back', () {
+    // 🗣️유저 12-10 (a-session-opens-at-most-eight-movies-Q1 = 2, and its
+    // note 「칸 늘리는게 근본해결」): no count of places refuses an open —
+    // the session holds the movies of the cuts being looked at, so the
+    // count is what they show. ↩️Eight places till then, and the ninth was
+    // refused 「too many movies are open at once」: an import said it would
+    // not open and a placed movie drew as blank paper.
     final decoder = osVideoDecoderOrSkip();
     if (decoder == null) {
       return;
@@ -218,22 +223,32 @@ void main() {
     final open = <QaVideoDocument>[];
     for (var i = 0; i < 8; i += 1) {
       final document = decoder.openDocument(movies.first);
-      if (document == null) {
-        break;
-      }
-      open.add(document);
+      expect(document, isNotNull, reason: decoder.lastError);
+      open.add(document!);
     }
-    expect(open, hasLength(8), reason: decoder.lastError);
+    final ninth = decoder.openDocument(movies.second);
+    expect(ninth, isNotNull, reason: 'the ninth: ${decoder.lastError}');
+    open.add(ninth!);
     expect(
-      decoder.openDocument(movies.second),
-      isNull,
-      reason: 'the ninth has nowhere to go',
+      {for (final document in open) document.handle},
+      hasLength(9),
+      reason: 'each its own place',
     );
-    expect(decoder.lastError, contains('too many'));
+    // ⚠️Its OWN movie: a ninth handed a place another movie still holds
+    // would read that one's pictures, which a handle that is merely there
+    // cannot tell.
+    expect(
+      decoder.frameOf(ninth, 0),
+      isNot(orderedEquals(decoder.frameOf(open.first, 0)!)),
+      reason: 'the ninth reads the movie it opened',
+    );
 
-    decoder.closeDocument(open.removeLast());
+    // A place let go is the first taken again, so there are only ever as
+    // many as were open at once.
+    final lent = open.removeAt(3);
+    decoder.closeDocument(lent);
     final after = decoder.openDocument(movies.second);
-    expect(after, isNotNull, reason: 'the closed slot is free again');
+    expect(after?.handle, lent.handle, reason: 'the closed place is taken');
     expect(decoder.frameOf(after!, 0), isNotNull);
   });
 }
