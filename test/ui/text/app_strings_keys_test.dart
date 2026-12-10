@@ -370,6 +370,7 @@ void main() {
     'memoryItemStrokePreviews': (s) => s.memoryItemStrokePreviews,
     'memoryItemTimelineTiles': (s) => s.memoryItemTimelineTiles,
     'memoryItemMoviePictures': (s) => s.memoryItemMoviePictures,
+    'memoryItemMovieDecoders': (s) => s.memoryItemMovieDecoders,
     'memoryItemTileImages': (s) => s.memoryItemTileImages,
     'memoryItemEngineScratch': (s) => s.memoryItemEngineScratch,
     'memoryItemGpuInSystem': (s) => s.memoryItemGpuInSystem,
