@@ -84,9 +84,9 @@ void main() {
   });
 }
 
-/// A cut that writes a header, a cel's numbers on two rows and an SE line,
-/// on [kind]'s paper — and no memo: a memo is a paragraph wrapped at its
-/// band, set as one each print.
+/// A cut that writes a header, a cel's numbers on two rows — one ringed —
+/// and an SE line, on [kind]'s paper — and no memo: a memo is a paragraph
+/// wrapped at its band, set as one each print.
 TimesheetDocument _sheet(TimesheetSheetKind kind) => TimesheetDocument.fromCut(
   cut: Cut(
     id: const CutId('cut-1'),
@@ -99,7 +99,13 @@ TimesheetDocument _sheet(TimesheetSheetKind kind) => TimesheetDocument.fromCut(
         id: const LayerId('a'),
         name: 'A',
         frames: [
-          Frame(id: const FrameId('a-f1'), duration: 1),
+          // A drawing ringed by hand (I-185): its number set in its ring.
+          Frame(
+            id: const FrameId('a-f1'),
+            duration: 1,
+            name: '1',
+            headMark: InbetweenMark.one,
+          ),
           Frame(id: const FrameId('a-f2'), duration: 1),
         ],
         timeline: const {
