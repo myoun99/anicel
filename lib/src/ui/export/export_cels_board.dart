@@ -1056,6 +1056,8 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
         renderedFrameCount: () => _rowNamed(rowId)?.sheets.length ?? 0,
         scrolledFrameOffset: () => scroll.hasClients ? scroll.offset : 0,
         runway: null,
+        // What moves the blocks under a still pointer: their scroll.
+        hoverMoves: scroll,
       ),
     );
   }
