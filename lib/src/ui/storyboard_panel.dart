@@ -5734,7 +5734,7 @@ class StoryboardTrackLabelRow extends KeptPiece {
                 // The timeline rows' lane chevron: twirls down the track's
                 // own lanes, its effect chain — none on a track with none
                 // ([onToggleLane] null).
-                laneToggle: onToggleLane == null || unread
+                laneToggle: onToggleLane == null
                     ? null
                     : RailSwipeColumnPointer(
                         column: RailSwipeColumn.laneToggle,

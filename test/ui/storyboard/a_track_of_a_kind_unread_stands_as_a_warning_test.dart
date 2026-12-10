@@ -1,5 +1,9 @@
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/storyboard_video_row_name.dart';
+import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/timeline/layer_row_drag.dart'
+    show LayerRowDragTarget;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -13,41 +17,73 @@ import '../../helpers/storyboard_host.dart';
 /// as its V row alone, a warning — as a row of such a kind stands on the
 /// timeline's.
 void main() {
-  testWidgets('🎯its V row wears the warning, and nothing on it is pressed: '
-      'no fx switch, no pick of the track', (tester) async {
+  const holo = TrackId('holo-track');
+
+  Finder keyed(String key) => find.byKey(ValueKey<String>(key));
+
+  testWidgets('🎯its V row alone wears the warning, and nothing on it is '
+      'pressed: no fx switch, no pick of the track, no drag', (tester) async {
     final read = createDefaultProject();
     final project = read.withTracksOfEveryTimeline(
-      (tracks) => [...tracks, aTrackOfAKindUnread(id: 'holo-track')],
+      (tracks) => [...tracks, aTrackOfAKindUnread(id: holo.value)],
     );
-    final known = read.tracks.single.id;
+    final known = read.tracks.single.id.value;
 
     final session = await pumpStoryboardHost(tester, project);
 
-    expect(
-      find.byKey(const ValueKey<String>('storyboard-track-unread-holo-track')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(ValueKey<String>('storyboard-track-unread-${known.value}')),
-      findsNothing,
-    );
+    expect(keyed('storyboard-track-unread-${holo.value}'), findsOneWidget);
+    expect(keyed('storyboard-track-unread-$known'), findsNothing);
     expect(
       find.descendant(
-        of: find.byKey(
-          const ValueKey<String>('storyboard-track-label-row-holo-track'),
-        ),
+        of: keyed('storyboard-track-label-row-${holo.value}'),
         matching: find.text(storyboardVideoRowName(1)),
       ),
       findsOneWidget,
     );
-    expect(find.named('storyboard-track-fx-${known.value}'), findsOneWidget);
-    expect(find.named('storyboard-track-fx-holo-track'), findsNothing);
+    // Its rows are in what its file wrote: none stands on the rail.
+    for (final row in ['transition', 'camera']) {
+      expect(keyed('storyboard-$row-label-$known'), findsOneWidget);
+      expect(keyed('storyboard-$row-label-${holo.value}'), findsNothing);
+    }
+    expect(find.named('storyboard-track-fx-$known'), findsOneWidget);
+    expect(find.named('storyboard-track-fx-${holo.value}'), findsNothing);
+    // It still selects, as every row does (F-322); it does not move.
+    bool moves(String track) => tester
+        .widget<LayerRowDragTarget>(
+          find.ancestor(
+            of: keyed('storyboard-track-label-row-$track'),
+            matching: find.byType(LayerRowDragTarget),
+          ),
+        )
+        .canReorder;
+    expect(moves(known), isTrue, reason: 'premise: two tracks');
+    expect(moves(holo.value), isFalse);
 
+    await tester.tap(keyed('storyboard-track-select-${holo.value}'));
     await tester.tap(
-      find.byKey(const ValueKey<String>('storyboard-track-select-holo-track')),
+      find.named('storyboard-layer-type-button-v-${holo.value}'),
     );
     await tester.pumpAndSettle();
 
-    expect(session.selectedTrackId, known);
+    expect(session.editingSession.selectedTrackId, isNot(holo));
+  });
+
+  test('a track of such a kind the session stood on is not the track it '
+      'works on — the first it reads is', () {
+    final read = createDefaultProject();
+    final known = read.tracks.single;
+    final session = EditorSessionManager(
+      initialProject: read.withTracksOfEveryTimeline(
+        (tracks) => [
+          known.copyWith(cuts: const []),
+          aTrackOfAKindUnread(id: holo.value),
+        ],
+      ),
+    );
+    addTearDown(session.dispose);
+
+    session.editingSession.setSelectedTrackId(holo);
+
+    expect(session.selectedTrackId, known.id);
   });
 }
