@@ -301,6 +301,16 @@ fn a_movie_that_names_nothing_is_studio_and_upright() {
     }
 }
 
+// The targets build.rs pins FFmpeg for decode with it — never with the
+// decoding tests below marked ignored, which only a target with none is.
+// ⚠️The pins' targets, said again: a target added to build.rs's table is
+// added here.
+#[test]
+fn a_target_with_a_pinned_ffmpeg_decodes_with_it() {
+    let pinned = cfg!(all(windows, target_arch = "x86_64")) || cfg!(all(target_os = "android", target_arch = "aarch64"));
+    assert_eq!(cfg!(ffmpeg), pinned);
+}
+
 /// FFmpeg's decoder, which these tests need.
 fn library() -> &'static Library {
     Library::get().expect("FFmpeg's libraries, which build.rs fetched")
