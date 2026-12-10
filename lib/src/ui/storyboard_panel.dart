@@ -122,7 +122,8 @@ import 'timeline/property_lane_model.dart'
         layerRowHiddenBy,
         parseLaneGroupKey,
         previewedLaneRow;
-import 'timeline/property_lanes_for_row.dart' show propertyLanesForRow;
+import 'timeline/property_lanes_for_row.dart'
+    show propertyLanesForRow, rowTwirlsLanes;
 import 'timeline/timeline_row_edges.dart';
 import 'timeline/timeline_row_window_walk.dart';
 import 'timeline/timeline_visible_range.dart';

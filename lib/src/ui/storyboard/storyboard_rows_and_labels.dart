@@ -1081,7 +1081,7 @@ class _StoryboardRowsAndLabels {
       // Its twirl — the timeline row's — opens the row's lanes under it
       // (I-73 ④ⓔ), the rows at its seat in every cut as one; a row riding
       // the conte opens its own (I-99), as on the timeline.
-      hasLanes: _state._railRows._conteLanes(track, seat).isNotEmpty,
+      hasLanes: rowTwirlsLanes(head.row, head.cut.layers),
       lanesExpanded: _state._railRows._conteLanesOpen(track, seat),
       onToggleLanes: _twirlTurning(
         () => switch (_state._railRows._trackNamed(trackId)) {
@@ -1246,7 +1246,7 @@ class _StoryboardRowsAndLabels {
         verbs: _headVerbs,
         // The twirl is the SE row's own (F-360), the timeline's — pressed
         // with the row the label stands for at the press ([BerthRow]).
-        hasLanes: _state._railRows._seLanes(track, slot).isNotEmpty,
+        hasLanes: rowTwirlsLanes(layer, track.seLayers),
         lanesExpanded: _state._railRows._seLanesOpen(track, slot),
         onToggleLanes: widget.onToggleLayerLanes,
         onLayerOpacityChanged: widget.onLayerOpacityChanged,
