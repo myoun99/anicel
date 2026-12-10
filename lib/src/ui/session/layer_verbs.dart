@@ -334,10 +334,14 @@ class LayerVerbs {
         final copy = _duplicateRiding(cutId, layerId, copyOf);
         return copies.firstOrNull ?? copy.layerId;
       }
+      final rows = _project.requireActiveCut.layers;
       final copy = _duplicate(
         cutId,
         layerId,
-        block: (over: stack.last, down: copies),
+        at: seatUnderBlock(rows, (
+          over: stack.last,
+          down: copies,
+        ), kind: rows.byId(layerId)!.kind),
       );
       copies.add(copy.layerId);
       copyOf[layerId] = copy;
@@ -380,30 +384,24 @@ class LayerVerbs {
     );
   }
 
-  /// Duplicates [layerId] in [cutId] — right above it, or as the next row
-  /// of a [block] ([seatUnderBlock]) — and brings its pictures over: the
-  /// copy mints every cel afresh, and a picture lives under its cel's id
-  /// (F-62's law at the layer's scale). ↩️Nothing did until 2026-09-26 — a
-  /// duplicated row came out with no drawing at all (measured; card
-  /// `duplicates-lose-their-pictures`).
+  /// Duplicates [layerId] in [cutId] — right above it, or [at] the seat
+  /// named (a block's next row, [seatUnderBlock]) — and brings its
+  /// pictures over: the copy mints every cel afresh, and a picture lives
+  /// under its cel's id (F-62's law at the layer's scale). ↩️Nothing did
+  /// until 2026-09-26 — a duplicated row came out with no drawing at all
+  /// (measured; card `duplicates-lose-their-pictures`).
   ///
-  /// [at] seats it where it is named, riding as [riding] says (F-681).
+  /// A rider is copied riding as [riding] says (F-681).
   PastedLayer _duplicate(
     CutId cutId,
     LayerId layerId, {
-    ({LayerId? over, Iterable<LayerId> down})? block,
     int? at,
     LayerAttachment? riding,
   }) {
-    final stack = _project.requireActiveCut.layers;
     final copy = _project.cutCommandCoordinator.duplicateLayer(
       cutId: cutId,
       sourceLayerId: layerId,
-      insertionIndex:
-          at ??
-          (block == null
-              ? null
-              : seatUnderBlock(stack, block, kind: stack.byId(layerId)!.kind)),
+      insertionIndex: at,
       riding: riding,
     );
     final cut = _project.requireActiveCut;
