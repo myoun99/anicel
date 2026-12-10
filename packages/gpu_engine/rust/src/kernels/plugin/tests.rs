@@ -21,6 +21,9 @@ const INVERT: &str = fx_wgsl::sources::INVERT.wgsl;
 const BLUR: &str = fx_wgsl::sources::BLUR.wgsl;
 const LAYER: &str = fx_wgsl::sources::LAYER.wgsl;
 const SHADOW: &str = fx_wgsl::sources::SHADOW.wgsl;
+const IRIS: &str = fx_wgsl::sources::IRIS.wgsl;
+const BLINK: &str = fx_wgsl::sources::BLINK.wgsl;
+const SHARED_BLUR: &str = fx_wgsl::sources::SHARED_BLUR.wgsl;
 const ENDLESS: &str = fx_wgsl::sources::ENDLESS;
 const ROW_BLUR: &str = fx_wgsl::sources::ROW_BLUR;
 const HISTOGRAM: &str = fx_wgsl::sources::HISTOGRAM;
@@ -287,13 +290,20 @@ fn a_big_plugin_compiles_whatever_thread_asks() {
 }
 
 /// The fixtures, each with what it is handed over `size`.
-fn fixtures(size: [i32; 2]) -> [(&'static str, &'static str, Given); 10] {
+fn fixtures(size: [i32; 2]) -> [(&'static str, &'static str, Given); 13] {
     [
         ("invert", INVERT, Given::new(size, 0, &[])),
         ("blur", BLUR, Given::new(size, 3, &[[3 << 16, 0, 0, 0]])),
         ("layer", LAYER, Given::new(size, 0, &[[1, 0, 0, 0]])),
         // Moved 3 across and 5 up, in a color at 0.6, over hashed alphas.
         ("shadow", SHADOW, Given::new(size, 5, &[[3 << 16, 0, 0, 0], [-5 << 16, 0, 0, 0], [13107, 26214, 39321, 39321]])),
+        // A square of radius 9 turned 30° about (28.5, 31) — half a pixel
+        // off the grid — the second layer laid outside over hashed alphas.
+        ("iris", IRIS, Given::new(size, 0, &[[57 << 15, 31 << 16, 0, 0], [9 << 16, 0, 0, 0], [1, 0, 0, 0], [30 << 16, 0, 0, 0], [13107, 26214, 39321, 39321], [1, 0, 0, 0], [0, 0, 0, 0]])),
+        // At frame 3 and 3 s: blinking from 3 s, a beat of 6 frames, 4 off —
+        // hidden, where a frame later or a second sooner would not be.
+        ("blink", BLINK, Given::new(size, 0, &[[3 << 16, 0, 0, 0], [1 << 14, 0, 0, 0], [4 << 16, 0, 0, 0]])),
+        ("shared blur", SHARED_BLUR, Given::new(size, 3, &[[3 << 16, 0, 0, 0]])),
         ("row blur", ROW_BLUR, Given::new(size, 0, &[])),
         ("histogram", HISTOGRAM, Given::new(size, 0, &[])),
         ("group sum", GROUP_SUM, Given::new(size, 0, &[])),

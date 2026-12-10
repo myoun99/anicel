@@ -44,7 +44,7 @@ display = { path = "native/display" }
 # names the engine anew in each).
 # ↩️It lived in native/fx_wgsl, and the SDK was cut from it by
 # tool/make_fx_sdk.dart.
-fx_wgsl = { git = "https://github.com/myoun99/anicel-fx-sdk", tag = "v2.1.0" }
+fx_wgsl = { git = "https://github.com/myoun99/anicel-fx-sdk", tag = "v2.2.0" }
 # A still JPEG's pixels, decoded on the worker that lays them (board
 # a-raster-import-goes-gpu-cpu-gpu-cpu-Q2, 2026-11-15) — zune-jpeg, pure Rust.
 image_decode = { path = "native/image_decode" }
@@ -180,9 +180,9 @@ serde_json = "1"
 # The SDK's plugins as source, from the tag above (src/sources.rs there):
 # the engine's tests open the plugins the SDK opens, and hold the app's
 # Dart fixtures and its packed Shadow to them (kernels/plugin/fixtures_tests.rs).
-fx_wgsl = { git = "https://github.com/myoun99/anicel-fx-sdk", tag = "v2.1.0", features = ["test-sources"] }
+fx_wgsl = { git = "https://github.com/myoun99/anicel-fx-sdk", tag = "v2.2.0", features = ["test-sources"] }
 # The command's pack, for the Shadow the app's test opens.
-anicel-fx = { git = "https://github.com/myoun99/anicel-fx-sdk", tag = "v2.1.0" }
+anicel-fx = { git = "https://github.com/myoun99/anicel-fx-sdk", tag = "v2.2.0" }
 
 # THE APP'S NATIVE C MOVES HERE, A MODULE TO A CRATE (native-to-rust, 유저
 # 2026-11-06 via 관제: no C left — what we wrote, third_party, .m, .cpp).

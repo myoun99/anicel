@@ -1,0 +1,12 @@
+{
+  "spec": 2,
+  "id": "com.example.shared_blur",
+  "name": "Shared box blur",
+  "vendor": "Anicel SDK example",
+  "version": "1.0.0",
+  "can": ["gpu"],
+  "params": [
+    {"id": "radius", "kind": "number", "label": "Radius",
+     "default": 4, "min": 0, "max": 64}
+  ]
+}

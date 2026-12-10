@@ -1,0 +1,25 @@
+{
+  "spec": 2,
+  "id": "com.example.iris",
+  "name": "Iris",
+  "vendor": "Anicel SDK example",
+  "version": "1.0.0",
+  "can": ["gpu"],
+  "params": [
+    {"id": "center", "kind": "point", "label": "Center"},
+    {"id": "radius", "kind": "number", "label": "Radius",
+     "default": 200, "min": 0, "max": 4000},
+    {"id": "shape", "kind": "menu", "label": "Shape",
+     "choices": [{"id": "circle", "label": "Circle"},
+                 {"id": "square", "label": "Square"},
+                 {"id": "diamond", "label": "Diamond"}],
+     "default": 0},
+    {"id": "rotation", "kind": "angle", "label": "Rotation",
+     "default": 0, "min": -360, "max": 360},
+    {"id": "outside", "kind": "color", "label": "Outside",
+     "default": [0, 0, 0, 1]},
+    {"id": "through", "kind": "layer", "label": "Outside layer"},
+    {"id": "inverted", "kind": "checkbox", "label": "Inverted",
+     "default": false}
+  ]
+}

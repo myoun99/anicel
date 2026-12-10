@@ -1,0 +1,16 @@
+{
+  "spec": 2,
+  "id": "com.example.blink",
+  "name": "Blink",
+  "vendor": "Anicel SDK example",
+  "version": "1.0.0",
+  "can": ["gpu"],
+  "params": [
+    {"id": "from", "kind": "number", "label": "From (seconds)",
+     "default": 0, "min": 0, "max": 3600},
+    {"id": "every", "kind": "number", "label": "Every (seconds)",
+     "default": 1, "min": 0.1, "max": 60},
+    {"id": "off", "kind": "number", "label": "Frames off",
+     "default": 3, "min": 0, "max": 120}
+  ]
+}
