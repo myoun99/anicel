@@ -90,9 +90,11 @@ extension type const FrameId._(Object value) implements Object {
   /// are joined into one name — a cel's entry and its head, a mirror's.
   ///
   /// A name is itself. Anything else begins with [_mark], a character no
-  /// name holds — then the number, or a family's letter and its fields,
-  /// each after [_field]; a field that is an id comes last, so it may hold
-  /// fields of its own.
+  /// name the app gives holds — then the number, or a family's letter and
+  /// its fields, each after [_field]; a field that is an id comes last, so
+  /// it may hold fields of its own. The one name that begins with it is a
+  /// family's this build has no word for, kept as its spelling
+  /// ([FrameId.read]).
   String get spelling => switch (value) {
     final String name => name,
     final int count => '$_mark$count',
@@ -206,7 +208,13 @@ FrameId _ofMarked(String spelling) {
       case 'p':
         return FrameId.sheetPage(number(rest));
     }
-    throw const FormatException('A drawing id of no family.');
+    // A family this build has no word for — a newer Anicel's: the drawing
+    // is named by its spelling, which every block, cel and link that names
+    // it spells alike, and is written back so ([spelling]). Left out, it
+    // would take each of them with it (🗣️유저 12-10, card
+    // files-open-across-versions-from-the-public-release -Q3: 「못 불러온
+    // 항목도 남긴다」). ↩️It was refused, and the whole file with it.
+    return FrameId(spelling);
   }
 
   // 🔬One record for each equal family the read meets, as one string for

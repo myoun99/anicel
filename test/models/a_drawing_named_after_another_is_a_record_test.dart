@@ -123,9 +123,8 @@ void main() {
     }
   });
 
-  test('a spelling of no family, or missing a field, is refused', () {
+  test('a spelling missing a field, or of no family letter, is refused', () {
     for (final broken in [
-      '\u0001z\u001fx',
       '\u0001m\u001fa-row',
       '\u0001s\u001fa-row\u001f3',
       '\u0001p\u001fnot-a-page',
@@ -137,6 +136,23 @@ void main() {
         reason: broken.replaceAll('\u0001', '^A').replaceAll('\u001f', '|'),
       );
     }
+  });
+
+  test('🎯a spelling of a family this build has no word for — a newer '
+      'Anicel\'s — is the drawing\'s name, spelled back as it came', () {
+    // ↩️🗣️It was refused, and the whole file with it, till what a build
+    // cannot read stayed as the file wrote it (유저 12-10, card
+    // files-open-across-versions-from-the-public-release -Q3).
+    const newer = '\u0001z\u001fx\u001f7';
+    final read = FrameId.read(newer);
+
+    expect(read, const FrameId(newer));
+    expect(read.spelling, newer);
+    expect(FrameId.read(read.jsonValue), read);
+    expect(FrameId.fromJson(jsonDecode(jsonEncode(read.toJson()))), read);
+    expect(read.movieCel, isNull);
+    expect(read.envelopeBox, isNull);
+    expect(read.sheetPage, isNull);
   });
 
   // ⚠️Identity is asked here of what the heap holds, under the JIT tests run
