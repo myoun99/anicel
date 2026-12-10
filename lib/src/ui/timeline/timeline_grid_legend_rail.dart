@@ -58,6 +58,8 @@ final class TimelineGridLegendRail {
       heading: legend.heading,
       hiddenSections: hooks.hiddenSections,
       onToggleSection: legend.onToggleSection,
+      pinnedSections: hooks.pinnedSections,
+      onTogglePin: legend.onTogglePin,
       rowFilter: hooks.rowFilter,
       marksInUse: _marksInUse,
       kinds: timelineRailKinds,

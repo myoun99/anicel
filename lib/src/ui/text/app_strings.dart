@@ -1328,6 +1328,8 @@ enum AppStrings {
   String get tlProjectAudioRate => _s('tlProjectAudioRate');
   String get tlShowSeRows => _s('tlShowSeRows');
   String get tlShowCameraRows => _s('tlShowCameraRows');
+  String get tlPinSeRows => _s('tlPinSeRows');
+  String get tlPinCameraRows => _s('tlPinCameraRows');
 
   // --- The cut command group ---
   /// The cut PILL's name cell — the noun itself, beside [tlLayer] and
@@ -4320,6 +4322,8 @@ enum AppStrings {
     'tlProjectAudioRate': 'Project audio sample rate',
     'tlShowSeRows': 'Show SE rows',
     'tlShowCameraRows': 'Show camera rows',
+    'tlPinSeRows': 'Pin SE rows',
+    'tlPinCameraRows': 'Pin camera rows',
     'setLengthAction': 'Set exposure length',
     'markEveryField': 'Interval',
     'frameCountEntryFrames': 'Frames',
@@ -6435,6 +6439,8 @@ enum AppStrings {
     'tlProjectAudioRate': 'プロジェクトの音声サンプルレート',
     'tlShowSeRows': 'SE行を表示',
     'tlShowCameraRows': 'カメラ行を表示',
+    'tlPinSeRows': 'SE行を固定',
+    'tlPinCameraRows': 'カメラ行を固定',
     'setLengthAction': '露光の長さの設定',
     'markEveryField': '間隔',
     'frameCountEntryFrames': 'コマ数',
@@ -8553,6 +8559,8 @@ enum AppStrings {
     'tlProjectAudioRate': '프로젝트 오디오 샘플레이트',
     'tlShowSeRows': 'SE 행 표시',
     'tlShowCameraRows': '카메라 행 표시',
+    'tlPinSeRows': 'SE 행 고정',
+    'tlPinCameraRows': '카메라 행 고정',
     'setLengthAction': '노출 길이 설정',
     'markEveryField': '간격',
     'frameCountEntryFrames': '프레임',
@@ -10874,6 +10882,8 @@ enum AppStrings {
     'tlProjectAudioRate': "Fréquence d'échantillonnage du projet",
     'tlShowSeRows': 'Afficher les lignes SE',
     'tlShowCameraRows': 'Afficher les lignes caméra',
+    'tlPinSeRows': 'Figer les lignes SE',
+    'tlPinCameraRows': 'Figer les lignes caméra',
     'setLengthAction': "Définir la durée d'exposition",
     'markEveryField': 'Intervalle',
     'frameCountEntryFrames': 'Images',
@@ -12908,6 +12918,8 @@ enum AppStrings {
     'tlProjectAudioRate': '项目音频采样率',
     'tlShowSeRows': '显示 SE 行',
     'tlShowCameraRows': '显示摄影机行',
+    'tlPinSeRows': '固定 SE 行',
+    'tlPinCameraRows': '固定摄影机行',
     'setLengthAction': '设置曝光长度',
     'markEveryField': '间隔',
     'frameCountEntryFrames': '帧数',

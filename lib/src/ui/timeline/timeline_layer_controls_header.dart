@@ -155,6 +155,8 @@ class TimelineLayerControlsHeader extends KeptPiece {
     this.legend,
     this.hiddenSections = const {},
     this.onToggleSection,
+    this.pinnedSections = const {},
+    this.onTogglePin,
     this.onCollapseAllLanes,
     this.onExpandAllLanes,
     this.rowFilter = TimelineRowFilter.none,
@@ -203,6 +205,11 @@ class TimelineLayerControlsHeader extends KeptPiece {
 
   final Set<TimelineSection> hiddenSections;
   final ValueChanged<TimelineSection>? onToggleSection;
+
+  /// The sections pinned to the top of the rows, and the pin's press
+  /// (F-689) — the sections flyout's pins.
+  final Set<TimelineSection> pinnedSections;
+  final ValueChanged<TimelineSection>? onTogglePin;
 
   /// The active row filter (for the legend flyouts' check marks).
   final TimelineRowFilter rowFilter;
@@ -270,6 +277,8 @@ class TimelineLayerControlsHeader extends KeptPiece {
     legend?.shape,
     BySet(hiddenSections),
     onToggleSection != null,
+    BySet(pinnedSections),
+    onTogglePin != null,
     rowFilter,
     marksInUse,
     BySet(kinds),
@@ -292,6 +301,8 @@ class TimelineLayerControlsHeader extends KeptPiece {
     legend: legend,
     hiddenSections: hiddenSections,
     onToggleSection: onToggleSection,
+    pinnedSections: pinnedSections,
+    onTogglePin: onTogglePin,
     rowFilter: rowFilter,
     marksInUse: marksInUse,
     kinds: kinds,

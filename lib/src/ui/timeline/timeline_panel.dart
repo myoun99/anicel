@@ -182,6 +182,8 @@ class TimelinePanel extends StatefulWidget {
     this.onResetLaneGroup,
     this.hiddenSections = const {},
     this.onToggleSection,
+    this.pinnedSections = const {},
+    this.onTogglePin,
     this.legend,
     this.legendHand,
     this.rowFilter = TimelineRowFilter.none,
@@ -673,6 +675,11 @@ class TimelinePanel extends StatefulWidget {
   /// Folds/unfolds a hideable section (the legend corner's sections cell).
   final ValueChanged<TimelineSection>? onToggleSection;
 
+  /// The sections pinned to the top of the rows (columns at the X-sheet's
+  /// end), and the pin's press (F-689). Shared by both orientations.
+  final Set<TimelineSection> pinnedSections;
+  final ValueChanged<TimelineSection>? onTogglePin;
+
   /// The rail legend's bulk commands (horizontal timeline only).
   final LayerLegendCallbacks? legend;
 
@@ -862,6 +869,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
       onRasterizeLaneGroup: widget.onRasterizeLaneGroup,
       onResetLaneGroup: widget.onResetLaneGroup,
       hiddenSections: widget.hiddenSections,
+      pinnedSections: widget.pinnedSections,
       rowFilter: widget.rowFilter,
       // The legend over either grid's rail (F-408 ②).
       legend: TimelineGridLegend(
@@ -869,6 +877,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
         heading: widget.legendHeading,
         onMenus: (menus) => _legend.menus = menus,
         onToggleSection: widget.onToggleSection,
+        onTogglePin: widget.onTogglePin,
         visibilitySoloEnabled: widget.visibilitySoloEnabled,
         displayedOpacity: widget.masterOpacityValue,
         displayedOnionSkinOn: widget.displayedOnionSkinOn,

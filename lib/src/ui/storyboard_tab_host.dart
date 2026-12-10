@@ -802,6 +802,8 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     rowFilter: rail.rowFilter,
                     hiddenSections: rail.hiddenSections,
                     onToggleSection: widget.rail.toggleSection,
+                    pinnedSections: widget.rail.pinnedSections,
+                    onTogglePin: widget.rail.togglePin,
                     attachFoldedRowIds: rail.attachFoldedRowIds,
                     onToggleGroupFold: widget.rail.toggleGroupFold,
                     groupFoldOpenOf: _session.layerSwitches.isGroupFoldOpen,

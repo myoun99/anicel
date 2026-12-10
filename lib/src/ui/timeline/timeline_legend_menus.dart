@@ -124,6 +124,8 @@ class TimelineLegendMenus {
     required this.legend,
     this.hiddenSections = const {},
     this.onToggleSection,
+    this.pinnedSections = const {},
+    this.onTogglePin,
     this.rowFilter = TimelineRowFilter.none,
     this.marksInUse = noMarks,
     this.kinds = const {},
@@ -140,6 +142,11 @@ class TimelineLegendMenus {
 
   final Set<TimelineSection> hiddenSections;
   final ValueChanged<TimelineSection>? onToggleSection;
+
+  /// The sections pinned to the top of the rows, and the pin's press
+  /// (F-689) — lit as pinned while hidden too: hiding keeps a pin (F-689-Q1).
+  final Set<TimelineSection> pinnedSections;
+  final ValueChanged<TimelineSection>? onTogglePin;
 
   /// The active row filter (for the flyouts' check marks).
   final TimelineRowFilter rowFilter;

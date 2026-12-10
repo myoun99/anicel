@@ -170,6 +170,7 @@ class TimelineGridHooks {
     this.onRasterizeLaneGroup,
     this.onResetLaneGroup,
     this.hiddenSections = const {},
+    this.pinnedSections = const {},
     this.rowFilter = TimelineRowFilter.none,
     this.legend = const TimelineGridLegend(),
     this.attachFoldedRowIds = const {},
@@ -660,6 +661,10 @@ class TimelineGridHooks {
   /// the gutter-label toggle.
   /// Sections hidden from the grid entirely (toolbar visibility toggles).
   final Set<TimelineSection> hiddenSections;
+
+  /// The sections pinned to the top of the rows (`RailView.pinnedSections`,
+  /// F-689).
+  final Set<TimelineSection> pinnedSections;
 
   /// The rail's row FILTER (R2): hides layer rows failing its predicate;
   /// the active layer is exempt.

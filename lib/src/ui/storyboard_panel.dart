@@ -894,6 +894,8 @@ class StoryboardPanel extends StatefulWidget {
     this.rowFilter = TimelineRowFilter.none,
     this.hiddenSections = const {},
     this.onToggleSection,
+    this.pinnedSections = const {},
+    this.onTogglePin,
     this.visibilitySoloEnabled = false,
     this.opacityDragPreview,
     this.legendOpacityValue = 1.0,
@@ -1670,6 +1672,11 @@ class StoryboardPanel extends StatefulWidget {
   /// menu all along, greyed: it was never handed the toggle.
   final Set<TimelineSection> hiddenSections;
   final ValueChanged<TimelineSection>? onToggleSection;
+
+  /// The sections pinned to the top of the rail's rows, and the pin's
+  /// press — the timeline's set, from the same legend menu (F-689).
+  final Set<TimelineSection> pinnedSections;
+  final ValueChanged<TimelineSection>? onTogglePin;
 
   /// Whether the visibility solo mode is engaged (legend eye state color).
   final bool visibilitySoloEnabled;
@@ -3065,6 +3072,8 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
             rowFilter: widget.rowFilter,
             hiddenSections: widget.hiddenSections,
             onToggleSection: widget.onToggleSection,
+            pinnedSections: widget.pinnedSections,
+            onTogglePin: widget.onTogglePin,
             marksInUse: _legendMarksInUse,
             kinds: StoryboardPanel.railKinds,
             visibilitySoloEnabled: widget.visibilitySoloEnabled,
