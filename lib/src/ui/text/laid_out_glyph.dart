@@ -33,12 +33,12 @@ final Lru<_GlyphKey, TextPainter> _cache = Lru(limit: () => _cacheCap);
 /// What a glyph is cached by — hashed once a lookup ([HashedOnce]): a
 /// style's hash walks every field it has, and the cache is asked for nearly
 /// every glyph a reopen paints. Its style by the style's own key
-/// ([_styleKeys]); then the width a glyph is ellipsized at and its
-/// tightening ([laidOutGlyph]), and the width words wrap at and how their
-/// lines align ([laidOutWords]).
+/// ([_styleKeys]); then a glyph's tightening, the width its words wrap at,
+/// the lines it stops at — ellipsized — and how its lines align
+/// ([_laidOut]).
 typedef _GlyphKey =
     HashedOnce<
-      (String, HashedOnce<TextStyle>, double?, double, double?, TextAlign)
+      (String, HashedOnce<TextStyle>, double, double?, int?, TextAlign)
     >;
 
 /// Each style's key, made and hashed once for as long as the style lives —
@@ -121,14 +121,60 @@ TextPainter laidOutGlyph(
   TextStyle style, {
   double? maxWidth,
   double tightening = 0,
+}) => _laidOut(
+  text,
+  style,
+  tightening: tightening,
+  wrapAt: maxWidth,
+  maxLines: maxWidth == null ? null : 1,
+  align: TextAlign.start,
+);
+
+/// [text] in [style] as a sheet sets its words (`SheetCanvasPrinter`):
+/// broken into lines at [wrapAt] — or at none but its own where that is
+/// null — stopped at [maxLines] with an ellipsis where that is named, each
+/// line aligned as [align] says. From the one cache, beside the glyphs: a
+/// glyph IS such words ([laidOutGlyph] — one line at its width, or
+/// unbroken), one entry.
+///
+/// 🔬the-sheet-lays-its-own-words-every-paint (12-11): the printer every
+/// sheet's words go through — the conte's paper, a header's run-on lines,
+/// a value shrunk to its box — laid each one out afresh at every paint,
+/// and a shrinking one twice, measured and then set; a timesheet's memo
+/// and the viewer's 止メ too.
+/// ⛔Shared, as every painter here is: never disposed by who asked.
+TextPainter laidOutWords(
+  String text,
+  TextStyle style, {
+  double? wrapAt,
+  int? maxLines,
+  TextAlign align = TextAlign.start,
+}) => _laidOut(
+  text,
+  style,
+  tightening: 0,
+  wrapAt: wrapAt,
+  maxLines: maxLines,
+  align: align,
+);
+
+/// [laidOutGlyph] and [laidOutWords]: what the cache holds of [text] in
+/// [style] so set, or lays it out.
+TextPainter _laidOut(
+  String text,
+  TextStyle style, {
+  required double tightening,
+  required double? wrapAt,
+  required int? maxLines,
+  required TextAlign align,
 }) => _cache.resolve(
   _GlyphKey((
     text,
     _styleKeys[style] ?? _keyOf(style),
-    maxWidth,
     tightening,
-    null,
-    TextAlign.start,
+    wrapAt,
+    maxLines,
+    align,
   )),
   () {
     debugGlyphsLaidOut += 1;
@@ -136,44 +182,10 @@ TextPainter laidOutGlyph(
       text: tightening == 0
           ? TextSpan(text: text, style: style)
           : _tightSpan(text, style, tightening),
-      textDirection: TextDirection.ltr,
-      maxLines: maxWidth == null ? null : 1,
-      ellipsis: maxWidth == null ? null : '…',
-    )..layout(maxWidth: maxWidth ?? double.infinity);
-  },
-);
-
-/// [text] in [style] as a sheet sets its words (`SheetCanvasPrinter`):
-/// broken into lines at [wrapAt] — or at none but its own where that is
-/// null — each line aligned as [align] says. From the one cache, beside the
-/// glyphs: the same words unbroken and unaligned ARE the glyph
-/// ([laidOutGlyph] with no width), one entry.
-///
-/// 🔬the-sheet-lays-its-own-words-every-paint (12-11): the printer every
-/// sheet's words go through — the conte's paper, a header's run-on lines,
-/// a value shrunk to its box — laid each one out afresh at every paint,
-/// and a shrinking one twice, measured and then set.
-/// ⛔Shared, as every painter here is: never disposed by who asked.
-TextPainter laidOutWords(
-  String text,
-  TextStyle style, {
-  double? wrapAt,
-  TextAlign align = TextAlign.start,
-}) => _cache.resolve(
-  _GlyphKey((
-    text,
-    _styleKeys[style] ?? _keyOf(style),
-    null,
-    0,
-    wrapAt,
-    align,
-  )),
-  () {
-    debugGlyphsLaidOut += 1;
-    return TextPainter(
-      text: TextSpan(text: text, style: style),
       textAlign: align,
       textDirection: TextDirection.ltr,
+      maxLines: maxLines,
+      ellipsis: maxLines == null ? null : '…',
     )..layout(maxWidth: wrapAt ?? double.infinity);
   },
 );

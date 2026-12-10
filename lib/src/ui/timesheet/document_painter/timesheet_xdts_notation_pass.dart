@@ -272,17 +272,14 @@ class _XdtsNotationPass {
   /// [word] set downwards a letter a line from the top of [cell], on its
   /// middle, over a white ground as wide and as tall as the letters.
   void _paintWord(Canvas canvas, String word, Rect cell) {
-    final letters = TextPainter(
-      text: TextSpan(
-        text: word.characters.join('\n'),
-        style: TimesheetDocumentPainter.wordsStyle(
-          _painter.face,
-          fontSize: _at(_letterPixels),
-        ),
+    final letters = laidOutWords(
+      word.characters.join('\n'),
+      TimesheetDocumentPainter.wordsStyle(
+        _painter.face,
+        fontSize: _at(_letterPixels),
       ),
-      textAlign: TextAlign.center,
-      textDirection: TextDirection.ltr,
-    )..layout();
+      align: TextAlign.center,
+    );
     final ground = Rect.fromLTWH(
       cell.center.dx - letters.width / 2,
       cell.top,
@@ -290,9 +287,7 @@ class _XdtsNotationPass {
       letters.height,
     );
     canvas.drawRect(ground, Paint()..color = TimesheetDocumentPainter._paper);
-    letters
-      ..paint(canvas, ground.topLeft)
-      ..dispose();
+    letters.paint(canvas, ground.topLeft);
   }
 
   /// The end mark under [last], the column's last frame: a line across the

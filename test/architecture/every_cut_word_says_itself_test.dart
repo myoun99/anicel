@@ -29,15 +29,14 @@ void main() {
     // as the flip ends. It passes laidOutGlyph its maxWidth. And the sheet's
     // printed cell, which passes it its room — the sheet is a document:
     // this is its print. See card F-530-Q1. (↩️The timesheet's painter cut
-    // its words itself until it set them from the one glyph cache, 12-11.)
+    // its words itself until it set them from the one glyph cache, 12-11 —
+    // its memo too, which passes laidOutWords the lines its band holds.)
     'lib/src/ui/text/laid_out_glyph.dart':
-        'a cut for the flip HUD, and a printed cell',
+        'a cut for the flip HUD, a printed cell and a printed memo',
     'lib/src/ui/canvas/flip_hud_overlay.dart': 'the same HUD, stood up',
     // A block's column is set in as many slots as it has cells, so its
     // ellipsis is never reached.
     'lib/src/ui/timeline/timeline_block_word.dart': 'never cuts',
-    'lib/src/ui/timesheet/document_painter/timesheet_bands_pass.dart':
-        'a printed memo',
   };
 
   test('only EllipsisText cuts a line', () {

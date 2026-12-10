@@ -1394,8 +1394,15 @@ final _bodies = cloneBodies('lib');
 /// CutVerbs.convertActiveCutToLinked`: the convert and its work ahead
 /// refuse a cut holding such a row before they link; the preview asks
 /// nothing of the rows, its window refusing before it opens.
+///
+/// 205 → 204 (2026-12-11, sheet-words-measured-once — card
+/// the-sheet-lays-its-own-words-every-paint). 🔬`near_clones.dart --top
+/// 1000` on the lane over master (`7f07c3d1f`): one gone, none added —
+/// `_SheetTextEditLayerState._paragraphOf | _wordsWidth` (76%): the field
+/// and the printer each laid a word out afresh to measure it; both ask the
+/// one glyph cache now.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 205;
+  const ceiling = 204;
 
   test(
     'near-miss copies across bodies do not grow past their count',

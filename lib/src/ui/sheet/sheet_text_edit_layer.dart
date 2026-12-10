@@ -8,6 +8,7 @@ import '../input/control_press_claim.dart';
 import '../theme/app_theme.dart' show AppColors;
 import '../widgets/cursor_notice.dart' show cursorNotices;
 import 'sheet_line.dart';
+import '../text/laid_out_glyph.dart' show laidOutWords;
 import '../text/typed_text.dart';
 
 /// The frame an open field stands in, on the screen ([SheetTextEditLayer]).
@@ -448,14 +449,11 @@ class _SheetTextEditLayerState extends State<SheetTextEditLayer> {
         .intersect(Rect.fromLTRB(room.left, slot.top, room.right, room.bottom));
   }
 
-  /// How [target]'s words run wrapped at its rect's width.
-  Size _paragraphOf(SheetTextTarget target) {
-    final painter = TextPainter(
-      text: TextSpan(text: target.text, style: target.style),
-      textDirection: TextDirection.ltr,
-    )..layout(maxWidth: target.textRect.width);
-    final size = painter.size;
-    painter.dispose();
-    return size;
-  }
+  /// How [target]'s words run wrapped at its rect's width — measured in the
+  /// one glyph cache, as the paper sets them.
+  Size _paragraphOf(SheetTextTarget target) => laidOutWords(
+    target.text,
+    target.style,
+    wrapAt: target.textRect.width,
+  ).size;
 }

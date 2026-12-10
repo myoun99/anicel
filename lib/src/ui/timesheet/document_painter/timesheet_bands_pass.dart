@@ -251,19 +251,15 @@ class _TimesheetBandsPass {
     if (text.isEmpty) {
       return;
     }
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TimesheetDocumentPainter.wordsStyle(
-          _painter.face,
-          fontSize: TimesheetDocumentPainter.memoSize,
-        ),
+    laidOutWords(
+      text,
+      TimesheetDocumentPainter.wordsStyle(
+        _painter.face,
+        fontSize: TimesheetDocumentPainter.memoSize,
       ),
-      textDirection: TextDirection.ltr,
+      wrapAt: memo.width,
       maxLines: memo.height ~/ TimesheetDocumentPainter.memoLine,
-      ellipsis: '…',
-    )..layout(maxWidth: memo.width);
-    painter.paint(canvas, memo.topLeft);
+    ).paint(canvas, memo.topLeft);
   }
 
   /// What the page writes of itself on [side], a line each down from the

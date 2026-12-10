@@ -35,7 +35,7 @@ import '../../models/xdts_viewer_sheet.dart'
     show XdtsViewerSheet, xdtsViewerOverlaps;
 import '../text/dialogue_fit_paint.dart';
 import '../text/laid_out_glyph.dart'
-    show laidOutGlyph, styleInked, styleSized;
+    show laidOutGlyph, laidOutWords, styleInked, styleSized;
 import '../text/vertical_writing.dart'
     show verticalTextCells, verticalTextSpanCount;
 import '../canvas/display_resample.dart' show displayScaleOf;
