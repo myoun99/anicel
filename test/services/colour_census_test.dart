@@ -7,6 +7,7 @@ import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/services/colour_census.dart';
+import 'package:anicel/src/services/tile_reads.dart';
 
 import '../helpers/a_canvas_standing_on_a_frame.dart'
     show opensTheEnginesScreens;
@@ -79,14 +80,14 @@ void main() {
     const red = [255, 0, 0, 255];
     final cel = celOfPixels(canvas, {(1, 1): red, (300, 1): red});
     Future<void> noWait() async {}
-    debugCensusTilesRead = 0;
+    debugTilesRead = 0;
 
     final first = await censusOf([cel], giveWay: noWait);
     final again = await censusOf([cel, cel], giveWay: noWait);
 
     expect(first.whole, {0xFF0000: 2});
     expect(again.whole, {0xFF0000: 4}, reason: 'each cel counts its own');
-    expect(debugCensusTilesRead, 2);
+    expect(debugTilesRead, 2);
 
     const blue = [0, 0, 255, 255];
     final laid = celOfPixels(canvas, {(2, 1): blue}).tiles.values.single;
@@ -102,7 +103,7 @@ void main() {
     final after = await censusOf([drawn], giveWay: noWait);
 
     expect(after.whole, {0xFF0000: 1, 0x0000FF: 1});
-    expect(debugCensusTilesRead, 3);
+    expect(debugTilesRead, 3);
   });
 
   test('a census gives way before each slice it reads', () async {
@@ -115,6 +116,6 @@ void main() {
     final census = await censusOf([cel], giveWay: () async => asked += 1);
 
     expect(census.faint, {0x070707: 20});
-    expect(asked, (20 / censusSlice).ceil());
+    expect(asked, (20 / tileReadSlice).ceil());
   });
 }

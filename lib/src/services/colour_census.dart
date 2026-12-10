@@ -1,12 +1,7 @@
 import 'dart:typed_data';
 
-import 'package:collection/collection.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
-
 import '../models/bitmap_surface.dart';
-import '../models/bitmap_tile.dart';
-import '../models/brush_frame_key.dart';
-import '../native/engine_tile_ledger.dart';
+import 'tile_reads.dart';
 
 /// How many pixels of each colour a picture holds (🗣️I-213 ⑤, 「쓰인 색
 /// 목록」): its straight red, green and blue as 0xRRGGBB — a colour as a
@@ -83,50 +78,23 @@ final class ColourCensus {
   }
 }
 
-/// Each tile's census, counted once for all its life: a tile never changes
-/// — a cel drawn on is new tiles beside the ones it kept —, so a stroke
-/// costs the next census the tiles it laid and no others.
+/// Each tile's census, counted once for all its life ([readEachOnce]).
 final Expando<ColourCensus> _tilesCounted = Expando('colour census');
 
-/// The tiles a census reads back between two of its [censusOf]'s asks to
-/// give way: 🔢16 — a quarter of a read's batch (`EngineTileLedger
-/// .readBatch`), a million pixels at 256² — my pick, to measure.
-const int censusSlice = 16;
-
 /// The colours of [surfaces] together ([ColourCensus]) — a tile two of
-/// them hold counted for each. The tiles not counted yet are read back
-/// [censusSlice] at a time ([EngineTileLedger.readEach]), and [giveWay] is
-/// asked before each slice: a census is the panel's, and the hand goes on
-/// as it counts.
+/// them hold counted for each, the tiles not counted yet read back between
+/// asks to [giveWay] ([readEachOnce]): a census is the panel's, and the
+/// hand goes on as it counts.
 Future<ColourCensus> censusOf(
   Iterable<BitmapSurface> surfaces, {
   required Future<void> Function() giveWay,
 }) async {
   final tiles = [for (final surface in surfaces) ...surface.tiles.values];
-  // By the object: a tile's `==` reads every byte, and two tiles of one
-  // picture are two tiles to count.
-  final toCount = (Set<BitmapTile>.identity()..addAll([
-    for (final tile in tiles)
-      if (_tilesCounted[tile] == null) tile,
-  ])).toList();
-  for (final slice in toCount.slices(censusSlice)) {
-    await giveWay();
-    _count(slice);
-  }
+  await readEachOnce(
+    tiles,
+    _tilesCounted,
+    of: (_, rgba) => ColourCensus.ofPixels(rgba),
+    giveWay: giveWay,
+  );
   return ColourCensus.of([for (final tile in tiles) _tilesCounted[tile]!]);
-}
-
-/// Test seam: the tiles the censuses have read back — how a test sees a
-/// tile counted once for all its life.
-@visibleForTesting
-int debugCensusTilesRead = 0;
-
-/// [tiles] read back as one and each counted.
-void _count(List<BitmapTile> tiles) {
-  debugCensusTilesRead += tiles.length;
-  var at = 0;
-  EngineTileLedger.instance.readEach(BrushFrameKey.noCel, tiles, (bytes) {
-    _tilesCounted[tiles[at]] = ColourCensus.ofPixels(bytes);
-    at += 1;
-  });
 }

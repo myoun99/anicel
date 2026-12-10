@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../brush/read_source_row.dart';
 import '../brush/tool_setting_rows.dart';
+import '../shiage/shiage_cels.dart';
 import '../shiage/shiage_colour_list.dart';
 import '../shiage/shiage_view.dart';
 import '../text/app_strings.dart';
 import '../widgets/color_swatch_button.dart';
+import '../widgets/field_slider.dart';
 import '../widgets/settings_rows.dart';
 import 'editor_panel_frame.dart';
 
@@ -126,6 +128,26 @@ class ShiagePanel extends StatelessWidget {
         label: strings.shiageTraceColours,
         value: view.traceColours,
         onChanged: (on) => onChanged(view.copyWith(traceColours: on)),
+      ),
+      SettingsSwitchRow(
+        tileKey: const ValueKey<String>('shiage-gaps'),
+        label: strings.shiageGaps,
+        value: view.gaps,
+        onChanged: (on) => onChanged(view.copyWith(gaps: on)),
+      ),
+      ToolSettingRow.bar(
+        label: strings.shiageGapThickness,
+        bar: FieldSlider.cell(
+          key: const ValueKey<String>('shiage-gap-thickness'),
+          min: 1,
+          max: ShiageView.mostGapThickness.toDouble(),
+          divisions: ShiageView.mostGapThickness - 1,
+          value: view.gapThickness.toDouble(),
+          label: strings.shiageGapThickness,
+          unit: ' px',
+          onChanged: (thickness) =>
+              onChanged(view.copyWith(gapThickness: thickness.round())),
+        ),
       ),
     ];
   }

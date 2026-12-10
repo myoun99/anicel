@@ -1117,6 +1117,18 @@ class _InteractiveCanvasBuild {
     );
   }
 
+  Widget _gapMarks(CanvasViewport viewport, _HostFrame frame) =>
+      Positioned.fill(
+        child: IgnorePointer(
+          child: ShiageGapMarks(
+            view: frame.session.shiageView.value,
+            cels: shiageCelsIn(frame.session),
+            canvas: _canvasSize,
+            viewport: viewport,
+          ),
+        ),
+      );
+
   Widget _overlayStack(
     BuildContext context,
     CanvasViewport viewport,
@@ -1144,6 +1156,11 @@ class _InteractiveCanvasBuild {
               (frame.session.cutVerbs.activeCutGuides.isNotEmpty ||
                   frame.tool == CanvasTool.guide))
             _guides(viewport, frame),
+          // I-213 ③: the holes left unpainted, boxed over the picture —
+          // scaffolding about finishing it, as the guides are about
+          // drawing it.
+          if (editing && session.shiageView.value.gaps)
+            _gapMarks(viewport, frame),
 
           if (frame.pathLane case final property? when editing)
             _state._rowPath(frame, property, viewport, _canvasSize),

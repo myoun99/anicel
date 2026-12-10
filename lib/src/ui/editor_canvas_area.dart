@@ -146,6 +146,8 @@ import 'timeline/transform_lane_policy.dart'
     show CanvasManipulator, canvasManipulatorsForLane;
 import 'timeline/reference_lane_policy.dart' show laneIsReference;
 import 'session/editing_canvas.dart' show StrokeRefusal;
+import 'shiage/shiage_cels.dart';
+import 'shiage/shiage_gap_marks.dart';
 import 'shiage/shiage_view.dart';
 
 part 'canvas_area/interactive_canvas_build.dart';

@@ -1556,6 +1556,8 @@ enum AppStrings {
   String get shiageSemiTransparent => _s('shiageSemiTransparent');
   String get shiageTraceColours => _s('shiageTraceColours');
   String get shiageColours => _s('shiageColours');
+  String get shiageGaps => _s('shiageGaps');
+  String get shiageGapThickness => _s('shiageGapThickness');
   String shiageFaintColours(int colours) =>
       _s('shiageFaintColours').replaceAll('{n}', '$colours');
   String get panelEffects => _s('panelEffects');
@@ -3453,6 +3455,8 @@ enum AppStrings {
     'shiageSemiTransparent': 'Semi-transparent pixels',
     'shiageTraceColours': 'Trace colours left',
     'shiageColours': 'Colours used',
+    'shiageGaps': 'Mark gaps',
+    'shiageGapThickness': 'Gap thickness',
     'shiageFaintColours': 'Semi-transparent colours: {n}',
     'panelEffects': 'Effects',
     'stopwatchStart': 'Start',
@@ -5369,6 +5373,8 @@ enum AppStrings {
     'shiageSemiTransparent': '半透明ピクセル',
     'shiageTraceColours': '色トレス原色',
     'shiageColours': '使用色',
+    'shiageGaps': '隙間表示',
+    'shiageGapThickness': '隙間の太さ',
     'shiageFaintColours': '半透明色 {n}色',
     'panelEffects': 'エフェクト',
     'stopwatchStart': 'スタート',
@@ -7497,6 +7503,8 @@ enum AppStrings {
     'shiageSemiTransparent': '반투명 픽셀 표시',
     'shiageTraceColours': '색트레스 원색 표시',
     'shiageColours': '쓰인 색',
+    'shiageGaps': '틈 표시',
+    'shiageGapThickness': '틈 두께',
     'shiageFaintColours': '반투명 색 {n}가지',
     'panelEffects': '이펙트',
     'stopwatchStart': '시작',
@@ -9685,6 +9693,8 @@ enum AppStrings {
     'shiageSemiTransparent': 'Pixels semi-transparents',
     'shiageTraceColours': 'Couleurs de trait restées',
     'shiageColours': 'Couleurs utilisées',
+    'shiageGaps': 'Marquer les trous',
+    'shiageGapThickness': 'Épaisseur des trous',
     'shiageFaintColours': 'Couleurs semi-transparentes : {n}',
     'panelEffects': 'Effets',
     'stopwatchStart': 'Démarrer',
@@ -11866,6 +11876,8 @@ enum AppStrings {
     'shiageSemiTransparent': '半透明像素',
     'shiageTraceColours': '残留的描线原色',
     'shiageColours': '使用的颜色',
+    'shiageGaps': '标出缝隙',
+    'shiageGapThickness': '缝隙粗细',
     'shiageFaintColours': '半透明颜色 {n} 种',
     'panelEffects': '效果',
     'stopwatchStart': '开始',

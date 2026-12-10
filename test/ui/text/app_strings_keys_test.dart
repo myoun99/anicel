@@ -648,6 +648,8 @@ void main() {
     'shiageSemiTransparent': (s) => s.shiageSemiTransparent,
     'shiageTraceColours': (s) => s.shiageTraceColours,
     'shiageColours': (s) => s.shiageColours,
+    'shiageGaps': (s) => s.shiageGaps,
+    'shiageGapThickness': (s) => s.shiageGapThickness,
     'stopwatchStart': (s) => s.stopwatchStart,
     'stopwatchStop': (s) => s.stopwatchStop,
     'stopwatchLap': (s) => s.stopwatchLap,

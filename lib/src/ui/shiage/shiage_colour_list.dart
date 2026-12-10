@@ -1,30 +1,16 @@
-import 'dart:async';
-
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 
-import '../../models/bitmap_surface.dart';
 import '../../services/colour_census.dart';
 import '../brush/tool_setting_rows.dart';
 import '../color/color_hex.dart';
 import '../dialogs/app_confirm_dialog.dart' show Fold;
 import '../input/control_press_claim.dart';
-import '../playback/playback_stillness.dart';
-import '../sliced_value_listenable_builder.dart';
 import '../text/app_strings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/face_ink_well.dart';
+import 'shiage_cels.dart';
 import 'shiage_view.dart';
-
-/// What the finishing panel's colour list counts: the cels its checks look
-/// at ([of] — `shiageCelsOf`), what they move with ([moves]: the frame
-/// stood on, the row stood on, a write to a cel), and what a count waits
-/// for between its slices ([giveWay]).
-typedef ShiageCels = ({
-  Listenable moves,
-  List<BitmapSurface> Function(ShiageView view) of,
-  Future<void> Function() giveWay,
-});
 
 /// The colours of the cels [view]'s checks look at, most pixels first
 /// (🗣️I-213 ⑤, 「쓰인 색 목록」): the whole pixels' each a row
@@ -35,8 +21,7 @@ typedef ShiageCels = ({
 /// colour picked stands in the list while nothing holds it, to be let go.
 ///
 /// Counted again as the cels it looks at move — the tiles counted once
-/// ([censusOf]) — and held still while a run plays ([PlaybackStillness]),
-/// as everything that answers for the frame the playhead stands on is.
+/// ([censusOf]) — and held still while a run plays ([ShiageCelsRead]).
 class ShiageColourList extends StatelessWidget {
   const ShiageColourList({
     super.key,
@@ -50,92 +35,32 @@ class ShiageColourList extends StatelessWidget {
   final ValueChanged<ShiageView> onChanged;
 
   @override
-  Widget build(BuildContext context) => SlicedListenableBuilder<_CelsShown>(
-    listenable: cels.moves,
-    slice: () => _CelsShown(cels.of(view)),
-    stillWhile: PlaybackStillness.of(context),
-    builder: (context, shown) => _Counted(
-      shown: shown,
-      giveWay: cels.giveWay,
+  Widget build(BuildContext context) => ShiageCelsRead<ColourCensus>(
+    view: view,
+    cels: cels,
+    read: (cels, giveWay) => censusOf(cels, giveWay: giveWay),
+    none: ColourCensus.none(),
+    builder: (context, census) => _Counted(
+      census: census,
       picked: view.picked,
       onPicked: (picked) => onChanged(view.copyWith(picked: picked)),
     ),
   );
 }
 
-/// The cels a count is of — the same cels while each is the same surface:
-/// a cel drawn on is a new one.
-@immutable
-final class _CelsShown {
-  const _CelsShown(this.cels);
-
-  final List<BitmapSurface> cels;
-
-  static const _byIdentity = ListEquality<BitmapSurface>(IdentityEquality());
-
-  @override
-  bool operator ==(Object other) =>
-      other is _CelsShown && _byIdentity.equals(other.cels, cels);
-
-  @override
-  int get hashCode => _byIdentity.hash(cels);
-}
-
-class _Counted extends StatefulWidget {
+class _Counted extends StatelessWidget {
   const _Counted({
-    required this.shown,
-    required this.giveWay,
+    required this.census,
     required this.picked,
     required this.onPicked,
   });
 
-  final _CelsShown shown;
-  final Future<void> Function() giveWay;
+  final ColourCensus census;
   final Set<int> picked;
   final ValueChanged<Set<int>> onPicked;
 
-  @override
-  State<_Counted> createState() => _CountedState();
-}
-
-class _CountedState extends State<_Counted> {
-  ColourCensus _census = ColourCensus.none();
-
-  /// The count asked last — one asked before it lands for nothing.
-  int _asked = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_count());
-  }
-
-  @override
-  void didUpdateWidget(_Counted oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.shown != widget.shown) {
-      unawaited(_count());
-    }
-  }
-
-  Future<void> _count() async {
-    final asked = ++_asked;
-    final census = await censusOf(
-      widget.shown.cels,
-      // The hand first, then the frame: a slice is counted between two.
-      giveWay: () async {
-        await widget.giveWay();
-        await Future<void>.delayed(Duration.zero);
-      },
-    );
-    if (mounted && asked == _asked) {
-      setState(() => _census = census);
-    }
-  }
-
   void _toggle(int colour) {
-    final picked = widget.picked;
-    widget.onPicked(
+    onPicked(
       picked.contains(colour)
           ? (Set.of(picked)..remove(colour))
           : {...picked, colour},
@@ -154,17 +79,17 @@ class _CountedState extends State<_Counted> {
         key: ValueKey<String>(keyOf(colorHexOf(colour))),
         colour: colour,
         count: count,
-        picked: widget.picked.contains(colour),
+        picked: picked.contains(colour),
         onPressed: () => _toggle(colour),
       ),
   ];
 
   @override
   Widget build(BuildContext context) {
-    final whole = _census.whole;
-    final faint = _census.faint;
+    final whole = census.whole;
+    final faint = census.faint;
     final held = {
-      for (final colour in widget.picked)
+      for (final colour in picked)
         if (!whole.containsKey(colour) && !faint.containsKey(colour))
           colour: 0,
     };

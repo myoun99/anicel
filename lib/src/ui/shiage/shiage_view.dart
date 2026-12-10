@@ -9,8 +9,9 @@ import '../../services/pixel_marks.dart';
 
 /// What the finishing panel shows the canvas as — 🗣️I-213 (유저
 /// 2026-12-10, 「시아게 기능용 패널」): the drawing in one colour, the paper
-/// in another, the pixels its checks look for marked ([PixelMark]), and the
-/// colours picked from its list alone ([picked]).
+/// in another, the pixels its checks look for marked ([PixelMark]), the
+/// colours picked from its list alone ([picked]), and the holes left
+/// unpainted boxed ([gaps]).
 ///
 /// 🚨SHOWN, NEVER WRITTEN. No pixel of a cel changes, nothing of it is
 /// saved with the project, and what reads the picture — the eyedropper, a
@@ -30,6 +31,8 @@ final class ShiageView {
     this.semiTransparent = false,
     this.traceColours = false,
     this.picked = const {},
+    this.gaps = false,
+    this.gapThickness = defaultGapThickness,
     this.source = CanvasReadSource.layer,
   });
 
@@ -41,6 +44,14 @@ final class ShiageView {
   /// The paper shown before anyone picks one — my call too: a grey a white
   /// stands out on.
   static const int defaultPaper = 0xFF808080;
+
+  /// The thickest hole boxed before anyone sets one — my call: the 「2 px」
+  /// the card asked of (「빈 틈(1px · 2px … 크기 사용자 지정)」).
+  static const int defaultGapThickness = 2;
+
+  /// The thickest a setting boxes: the gap a fill closes at most
+  /// (`gapClosePx`'s 8), a hole as thick as a fill leaks through.
+  static const int mostGapThickness = 8;
 
   /// The drawing in one colour ([oneColourArgb]), its alpha kept.
   final bool oneColour;
@@ -60,6 +71,12 @@ final class ShiageView {
   /// one): the rows it looks at show those alone, every other pixel gone
   /// (🗣️I-213-Q4 1, 「나머지는 안 보이게」); none picked, all.
   final Set<int> picked;
+
+  /// The holes left unpainted boxed on the canvas, none thicker than
+  /// [gapThickness] pixels (🗣️I-213 ③ · -Q5 2, `paintGapsOf`) — over
+  /// the picture, never in it: no row of a screen is shown otherwise.
+  final bool gaps;
+  final int gapThickness;
 
   /// What the checks look at: the layer drawn on, or all that shows.
   final CanvasReadSource source;
@@ -95,6 +112,8 @@ final class ShiageView {
     bool? semiTransparent,
     bool? traceColours,
     Set<int>? picked,
+    bool? gaps,
+    int? gapThickness,
     CanvasReadSource? source,
   }) => ShiageView(
     oneColour: oneColour ?? this.oneColour,
@@ -104,6 +123,8 @@ final class ShiageView {
     semiTransparent: semiTransparent ?? this.semiTransparent,
     traceColours: traceColours ?? this.traceColours,
     picked: picked ?? this.picked,
+    gaps: gaps ?? this.gaps,
+    gapThickness: gapThickness ?? this.gapThickness,
     source: source ?? this.source,
   );
 
@@ -119,6 +140,8 @@ final class ShiageView {
       other.semiTransparent == semiTransparent &&
       other.traceColours == traceColours &&
       _sets.equals(other.picked, picked) &&
+      other.gaps == gaps &&
+      other.gapThickness == gapThickness &&
       other.source == source;
 
   @override
@@ -130,6 +153,8 @@ final class ShiageView {
     semiTransparent,
     traceColours,
     _sets.hash(picked),
+    gaps,
+    gapThickness,
     source,
   );
 }
