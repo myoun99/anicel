@@ -87,6 +87,38 @@ void main() {
     expect(await gapsOf([cel], canvas, most: 1), isEmpty);
   });
 
+  test('two arms a run below joins are one place', () async {
+    const canvas = CanvasSize(width: 9, height: 7);
+    final cel = drawn(canvas, [
+      '#######',
+      '#.###.#',
+      '#.###.#',
+      '#.....#',
+      '#######',
+    ], left: 1, top: 1);
+
+    expect(await gapsOf([cel], canvas), [
+      (left: 2, top: 2, right: 7, bottom: 5),
+    ]);
+  });
+
+  test('a square is found past a row the place splits in two at', () async {
+    const canvas = CanvasSize(width: 13, height: 7);
+    final cel = drawn(canvas, [
+      '###########',
+      '#.........#',
+      '#...#.....#',
+      '#####.....#',
+      '###########',
+    ], left: 1, top: 1);
+
+    // The square of three fits under the second of the middle row's two.
+    expect(await gapsOf([cel], canvas, most: 2), isEmpty);
+    expect(await gapsOf([cel], canvas, most: 3), [
+      (left: 2, top: 2, right: 11, bottom: 5),
+    ]);
+  });
+
   test('an empty place the edge reaches is the paper\'s, however thin — '
       'at either side, the top or the bottom', () async {
     const canvas = CanvasSize(width: 7, height: 5);
