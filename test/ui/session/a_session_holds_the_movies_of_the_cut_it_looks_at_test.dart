@@ -117,10 +117,38 @@ void main() {
     expect((openNow(a), openNow(b)), (1, 0), reason: 'back on the first');
 
     await tester.runAsync(() async {
+      session.selectGlobalFrame(
+        session.trackFrameAxis().entryFor(cutC)!.startFrame - 1,
+      );
+      await pollUntil(() => openNow(a) == 0);
+    });
+    expect(session.activeCutId, isNull, reason: '⛔fixture: in the gap');
+    expect((openNow(a), openNow(b)), (0, 0), reason: 'on no cut at all');
+
+    await tester.runAsync(() async {
+      session.selectCut(cutA);
+      await pollUntil(() => openNow(a) == 1);
       session.selectCut(cutC);
       await pollUntil(() => openNow(a) == 0);
     });
     expect((openNow(a), openNow(b)), (0, 0), reason: 'on a cut of no movie');
+  });
+
+  testWidgets('the warmer keeps the cut it walks, until it walks another', (
+    tester,
+  ) async {
+    final (session, _, b) = await placed(tester);
+    final warm = session.playbackRig.prerenderScheduler.beforeCompose!;
+    await tester.runAsync(() async {
+      session.selectCut(cutA);
+      await pollUntil(() => openNow(b) == 0);
+      await warm(session.cutById(cutB)!, 1);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(openNow(b), 1, reason: 'the walk is on the second cut');
+      await warm(session.cutById(cutA)!, 0);
+      await pollUntil(() => openNow(b) == 0);
+    });
+    expect(openNow(b), 0, reason: 'the walk moved on');
   });
 
   testWidgets('an ask for no keeper keeps its movies for the ask alone', (
@@ -145,7 +173,9 @@ void main() {
     await tester.runAsync(() async {
       session.selectCut(cutA);
       await pollUntil(() => openNow(b) == 0);
-      movies.openGate = Completer<void>();
+      movies
+        ..openGate = Completer<void>()
+        ..frameGate = Completer<void>();
       final asking = session.movieCels.hydrate(session.cutById(cutB)!, 2);
       // Another ask ends while the first waits for its open — and lets go
       // of whatever nobody keeps.
@@ -155,6 +185,9 @@ void main() {
         keeps: session,
       );
       movies.openGate!.complete();
+      // A close let loose meanwhile lands before the frame is read.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      movies.frameGate!.complete();
       await asking;
     });
     expect(movies.read, isNotEmpty, reason: 'LIVENESS: a frame was read');
@@ -220,7 +253,12 @@ Project _threeCuts() {
       Track(
         id: trackId,
         name: 'V1',
-        cuts: [cut('cut-a', 1), cut('cut-b', 9), cut('cut-c', 17)],
+        // A gap before the third: a place to stand on no cut at all.
+        cuts: [
+          cut('cut-a', 1),
+          cut('cut-b', 9),
+          cut('cut-c', 17).copyWith(leadingGapFrames: 4),
+        ],
         seLayers: [createTrackSeLayer(trackId: trackId, slot: 1)],
       ),
     ],
@@ -258,8 +296,13 @@ class _ReadingOrder extends ClosingVideoBackend {
     return super.close(token);
   }
 
+  /// While set, every frame waits for it — the moment a read has been asked
+  /// and the decoder has not answered yet.
+  Completer<void>? frameGate;
+
   @override
   Future<Uint8List?> frame(int token, int index) async {
+    await frameGate?.future;
     if (_closed.contains(token)) {
       readClosed.add(token);
       return null;
