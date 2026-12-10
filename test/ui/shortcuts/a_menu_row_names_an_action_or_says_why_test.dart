@@ -108,6 +108,8 @@ const ledger = <String, Why>{
       Why.aSecondLevel,
   // … and the palettes' view, one of compact and cards: a choice.
   "color/color_palettes.dart | 'palette-view-\${choice.name}'": Why.aChoice,
+  // The colour panel's view (F-684), one of its four: a choice.
+  "color/color_panels.dart | 'color-view-\${view.name}'": Why.aChoice,
   // ⚠️MY READING of I-40-Q5's answer, as the palettes' above is of Q2's: a
   // row per plugin this device has is a row per recent project — 「몇 번째
   // 줄」 or 「그 플러그인」? (I-132)
