@@ -55,14 +55,7 @@ class FontFaceFacts {
   /// given none (measured 2026-10-06 on this machine's 414 font files: every
   /// one carried the table, so this is a rule for files nobody has shown
   /// yet — it errs towards the maker).
-  bool get ridesInEditedDocuments {
-    final said = fsType;
-    if (said == null || said & _bitmapsOnly != 0) {
-      return false;
-    }
-    final licence = said & _licenceBits;
-    return licence == 0 || licence & _editable != 0;
-  }
+  bool get ridesInEditedDocuments => _allows(_editable);
 
   /// Whether the file may ride inside a document NOBODY EDITS — a PDF,
   /// which is what the conte prints to.
@@ -75,13 +68,18 @@ class FontFaceFacts {
   /// here preview and print (4) is enough, restricted (2) alone is not, a
   /// file that allows bitmaps only (0x0200) gives a PDF no outlines, and a
   /// file that says nothing — or only the reserved bit — gives none.
-  bool get ridesInPrintedDocuments {
+  bool get ridesInPrintedDocuments => _allows(_editable | _printable);
+
+  /// Whether `fsType` lets the file ride in a document — its licence bits
+  /// none (installable), or one of [enough] set: the format's one rule
+  /// both kinds of document are read by, each with what is enough for it.
+  bool _allows(int enough) {
     final said = fsType;
     if (said == null || said & _bitmapsOnly != 0) {
       return false;
     }
     final licence = said & _licenceBits;
-    return licence == 0 || licence & (_editable | _printable) != 0;
+    return licence == 0 || licence & enough != 0;
   }
 
   /// Whether the file may ride only WHOLE (0x0100, no subsetting): a

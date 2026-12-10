@@ -34,15 +34,14 @@ import '../../helpers/project_scratch_folder.dart';
 enum Why { aChoice, aSecondLevel, declined }
 
 const ledger = <String, Why>{
-  "brush/text_tool_settings.dart | 'text-tool-font-\${_nameOf(family)}'":
-      Why.aChoice,
-  "brush/text_tool_settings.dart | 'text-tool-font-\${family.name}'":
-      Why.aChoice,
-  "brush/text_tool_settings.dart | 'text-tool-font-\${inUse.value}'":
-      Why.aChoice,
-  "brush/text_tool_settings.dart | 'text-tool-project-font-\$family'":
-      Why.aChoice,
   "brush/text_tool_settings.dart | 'text-tool-text-\$index'": Why.aChoice,
+  // The list of faces (I-215 — the text tool's, the conte paper's): a face
+  // out of the list.
+  "text/letter_face_list.dart | '\$keyPrefix-font-\${nameOf(family)}'":
+      Why.aChoice,
+  "text/letter_face_list.dart | '\$keyPrefix-font-\${inUse.value}'":
+      Why.aChoice,
+  'text/letter_face_list.dart | group.keyValue': Why.aChoice,
   "cut_command_group.dart | 'cut-mark-button'": Why.aSecondLevel,
   // A company's paper (I-197) in the format window's paper list: which
   // paper the cut prints on, one out of the list, as the app's own six are

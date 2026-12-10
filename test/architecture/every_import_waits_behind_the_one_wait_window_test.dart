@@ -30,7 +30,7 @@ void main() {
       'Future<void> _importAndNotice(',
     ),
     (
-      'lib/src/ui/brush/text_tool_settings.dart',
+      'lib/src/ui/text/letter_face_list.dart',
       'Future<void> _bring(BuildContext context, ImportedFonts fonts)',
     ),
   ]) {

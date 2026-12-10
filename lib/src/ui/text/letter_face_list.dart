@@ -114,29 +114,22 @@ class LetterFaceList {
     bool Function(String? family) isInUse,
   ) => _group(AppText.strings.textToolFontsOfProject, [
     for (final family in carried)
-      PanelFlyoutItem(
+      _familyRow(family, selected: isInUse(family), (
         keyValue: '$keyPrefix-project-font-$family',
-        label: family,
-        selected: isInUse(family),
         // Registered, and its bytes are nowhere this device can read: it is
         // the project's all the same, and says why its letters show in
         // another face.
-        warning:
-            warningOf?.call(family) ??
-            (CanvasLetterFaces.current.holds(family)
-                ? null
-                : AppText.strings.textToolFontNotOnThisDevice),
-        onSelected: () => _pick(family),
-        actions: [
-          PanelFlyoutRowAction(
-            keyValue: '$keyPrefix-project-font-$family-take-out',
-            icon: Icons.remove,
-            tooltip: AppText.strings.textToolFontTakeOut,
-            does: PanelFlyoutActionDoes.deletes,
-            onPressed: () => fonts.takeOutOfProject(family),
-          ),
-        ],
-      ),
+        warning: CanvasLetterFaces.current.holds(family)
+            ? null
+            : AppText.strings.textToolFontNotOnThisDevice,
+        action: PanelFlyoutRowAction(
+          keyValue: '$keyPrefix-project-font-$family-take-out',
+          icon: Icons.remove,
+          tooltip: AppText.strings.textToolFontTakeOut,
+          does: PanelFlyoutActionDoes.deletes,
+          onPressed: () => fonts.takeOutOfProject(family),
+        ),
+      )),
   ]);
 
   /// The fonts THIS DEVICE was brought, under their own heading — none of
@@ -147,27 +140,36 @@ class LetterFaceList {
     bool Function(String? family) isInUse,
   ) => _group(AppText.strings.textToolFontsOfDevice, [
     for (final family in brought)
-      PanelFlyoutItem(
+      _familyRow(family.name, selected: isInUse(family.name), (
         keyValue: '$keyPrefix-font-${family.name}',
-        label: family.name,
-        selected: isInUse(family.name),
-        warning:
-            warningOf?.call(family.name) ??
-            (family.ridesInEditedDocuments
-                ? null
-                : AppText.strings.textToolFontStaysOnThisDevice),
-        onSelected: () => _pick(family.name),
-        actions: [
-          PanelFlyoutRowAction(
-            keyValue: '$keyPrefix-font-${family.name}-delete',
-            icon: Icons.delete_outline,
-            tooltip: AppText.strings.textToolFontDelete,
-            does: PanelFlyoutActionDoes.deletes,
-            onPressed: () => unawaited(fonts.delete(family.name)),
-          ),
-        ],
-      ),
+        warning: family.ridesInEditedDocuments
+            ? null
+            : AppText.strings.textToolFontStaysOnThisDevice,
+        action: PanelFlyoutRowAction(
+          keyValue: '$keyPrefix-font-${family.name}-delete',
+          icon: Icons.delete_outline,
+          tooltip: AppText.strings.textToolFontDelete,
+          does: PanelFlyoutActionDoes.deletes,
+          onPressed: () => unawaited(fonts.delete(family.name)),
+        ),
+      )),
   ]);
+
+  /// One [family]'s row, as its [group] words it: picked by a press, with
+  /// the one thing the group's rows do — and the word the list's user has
+  /// on it ([warningOf]) before the group's own.
+  PanelFlyoutItem _familyRow(
+    String family,
+    _GroupsWord group, {
+    required bool selected,
+  }) => PanelFlyoutItem(
+    keyValue: group.keyValue,
+    label: family,
+    selected: selected,
+    warning: warningOf?.call(family) ?? group.warning,
+    onSelected: () => _pick(family),
+    actions: [group.action],
+  );
 
   /// A GROUP of the list: [rows] under their own [heading], a rule above
   /// it — and nothing at all, heading and rule included, where there are
@@ -219,3 +221,11 @@ class LetterFaceList {
     }
   }
 }
+
+/// What a group of the list says of one family's row: its key, the group's
+/// own warning on it, and the one thing the group's rows do.
+typedef _GroupsWord = ({
+  String keyValue,
+  String? warning,
+  PanelFlyoutRowAction action,
+});
