@@ -223,9 +223,12 @@ void main() {
     await pumpStoryboardHostOn(tester, session);
     session.frameScrub.scrubGlobalFrame(2);
     await tester.pumpAndSettle();
-    // What the rows show of the cut stood in, read where it shows: the
-    // camera row's name.
+    // What the rows show of the cut stood in, read where it shows — on a
+    // crossing and on a build alike: the camera row's name, and the conte
+    // row's head standing big where the cut stood in holds the big row.
     final camera = find.byKey(const ValueKey('storyboard-camera-label-t'));
+    final conteHead = find.byKey(const ValueKey('storyboard-conte-label-t'));
+    final small = tester.getSize(conteHead).height;
     for (final frame in [14, 26, 38, 2, 38, 14]) {
       session.frameScrub.scrubGlobalFrame(frame);
       await tester.pumpAndSettle();
@@ -237,6 +240,11 @@ void main() {
         ),
         findsOneWidget,
         reason: 'the camera row is named for $cut',
+      );
+      expect(
+        tester.getSize(conteHead).height > small,
+        cut == 'c3',
+        reason: 'the conte row stands big in $cut alone',
       );
       final crossed = await _shot(tester);
       final built = await builtAnew(tester, session);
@@ -274,6 +282,17 @@ void main() {
         session.visibilitySolo.layerVisibilitySoloEnabled,
         isTrue,
         reason: '⛔premise: the solo stays up (F-635)',
+      );
+      // The crossing wrote the eyes — the cut left's back, the one come to
+      // soloed — and no other news came of it: the panel holds the project
+      // as they stand.
+      expect(
+        identical(
+          tester.widget<StoryboardPanel>(find.byType(StoryboardPanel)).project,
+          session.repository.requireProject(),
+        ),
+        isTrue,
+        reason: 'the panel holds the eyes written in $cut',
       );
       final crossed = await _shot(tester);
       final built = await builtAnew(tester, session);
