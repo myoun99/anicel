@@ -11,6 +11,7 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/shiage/shiage_gap_marks.dart';
 import 'package:anicel/src/ui/shiage/shiage_view.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/widgets/field_slider.dart';
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart'
     show opensTheEnginesScreens;
@@ -64,15 +65,26 @@ void main() {
         viewport: viewport,
       );
       const room = ShiageGapMarksPainter.room;
-      // The hole's right edge on the screen, and its middle down.
-      final edge = 4 * zoom + 10;
-      final middle = 2.5 * zoom + 20;
+      // The hole's edges on the screen, and its middle.
+      final (left, right) = (3 * zoom + 10, 4 * zoom + 10);
+      final (top, bottom) = (2 * zoom + 20, 3 * zoom + 20);
+      final (across, down) = ((left + right) / 2, (top + bottom) / 2);
 
       expect(
         (Canvas canvas) => painter.paint(canvas, const Size(200, 200)),
         paints..path(
-          includes: [Offset(edge + room - 0.1, middle)],
-          excludes: [Offset(edge + room + 0.1, middle)],
+          includes: [
+            Offset(left - room + 0.1, down),
+            Offset(right + room - 0.1, down),
+            Offset(across, top - room + 0.1),
+            Offset(across, bottom + room - 0.1),
+          ],
+          excludes: [
+            Offset(left - room - 0.1, down),
+            Offset(right + room + 0.1, down),
+            Offset(across, top - room - 0.1),
+            Offset(across, bottom + room + 0.1),
+          ],
           strokeWidth: ShiageGapMarksPainter.line,
           color: Color(semiTransparentMark.argb),
         ),
@@ -172,6 +184,11 @@ void main() {
 
     expect(session.shiageView.value.gaps, isTrue);
     expect(marked(tester), [(left: 11, top: 21, right: 12, bottom: 22)]);
+
+    final thickness = tester.widget<FieldSlider>(key('shiage-gap-thickness'));
+    expect(thickness.value, ShiageView.defaultGapThickness);
+    thickness.onChanged!(5);
+    expect(session.shiageView.value.gapThickness, 5);
 
     await tester.tap(key('shiage-gaps-ring'));
     await tester.pumpAndSettle();

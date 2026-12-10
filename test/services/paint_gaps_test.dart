@@ -48,7 +48,7 @@ void main() {
 
   test('a band a pixel thick is a gap however long; a place a square of '
       'most + 1 fits in is none', () async {
-    const canvas = CanvasSize(width: 14, height: 9);
+    const canvas = CanvasSize(width: 14, height: 10);
     final cel = drawn(canvas, [
       '############',
       '#..........#',
@@ -56,14 +56,17 @@ void main() {
       '#...########',
       '#...########',
       '#...########',
+      '#...########',
       '############',
     ], left: 1, top: 1);
     const band = (left: 2, top: 2, right: 12, bottom: 3);
 
+    // A row past the square that fits joins the place it lies in after:
+    // the place stays thick.
     expect(await gapsOf([cel], canvas, most: 2), [band]);
     expect(await gapsOf([cel], canvas, most: 3), [
       band,
-      (left: 2, top: 4, right: 5, bottom: 7),
+      (left: 2, top: 4, right: 5, bottom: 8),
     ]);
   });
 
@@ -99,6 +102,64 @@ void main() {
     expect(await gapsOf([drawn(low, ['###', '#.#'], left: 1)], low), isEmpty);
   });
 
+  test('a place the edge reaches through the empty pixels above or beside '
+      'it is the paper\'s too', () async {
+    const canvas = CanvasSize(width: 5, height: 5);
+    final above = drawn(canvas, ['#.#', '#.#', '#.#', '###'], left: 1);
+    expect(await gapsOf([above], canvas), isEmpty);
+
+    const wide = CanvasSize(width: 7, height: 4);
+    final beside = drawn(wide, ['#######', '###....', '###.###', '#######']);
+    expect(await gapsOf([beside], wide), isEmpty);
+  });
+
+  test('a square is asked of rows where they lie over each other, not '
+      'where each has room for one across', () async {
+    const canvas = CanvasSize(width: 11, height: 7);
+    final rooms = [
+      ['#########', '#.....###', '###.....#', '#...#####', '#########'],
+      ['#########', '###.....#', '#.....###', '#####...#', '#########'],
+    ];
+    for (final art in rooms) {
+      expect(await gapsOf([drawn(canvas, art, left: 1, top: 1)], canvas), [
+        (left: 2, top: 2, right: 9, bottom: 5),
+      ]);
+    }
+    const touching = CanvasSize(width: 9, height: 6);
+    final edges = [
+      ['#########', '###....##', '#....####', '#....####', '#########'],
+      ['#########', '#....####', '###....##', '###....##', '#########'],
+    ];
+    for (final art in edges) {
+      expect(await gapsOf([drawn(touching, art)], touching), [
+        (left: 1, top: 1, right: 7, bottom: 4),
+      ]);
+    }
+  });
+
+  test('paint past the canvas\'s edge leaves the edge open', () async {
+    const canvas = CanvasSize(width: 7, height: 5);
+    final cel = drawn(canvas, ['#######', '#####...#', '#######'], top: 1);
+
+    expect(await gapsOf([cel], canvas), isEmpty);
+  });
+
+  test('the boxes come top first, then left', () async {
+    const canvas = CanvasSize(width: 7, height: 7);
+    final cel = drawn(canvas, [
+      '#####',
+      '#.###',
+      '#.#.#',
+      '#.###',
+      '#####',
+    ], left: 1, top: 1);
+
+    expect(await gapsOf([cel], canvas), [
+      (left: 2, top: 2, right: 3, bottom: 5),
+      (left: 4, top: 3, right: 5, bottom: 4),
+    ]);
+  });
+
   test('two holes that touch at a corner alone are two, as a fill spreads',
       () async {
     const canvas = CanvasSize(width: 6, height: 6);
@@ -119,7 +180,8 @@ void main() {
       () async {
     const canvas = CanvasSize(width: 7, height: 5);
     final lines = drawn(canvas, ['#####', '#...#', '#####'], left: 1, top: 1);
-    final paint = drawn(canvas, ['##'], left: 2, top: 2);
+    // Over a line, and between two holes.
+    final paint = drawn(canvas, ['#', '#'], left: 3, top: 1);
 
     expect(await gapsOf([lines], canvas), [
       (left: 2, top: 2, right: 5, bottom: 3),
@@ -130,6 +192,7 @@ void main() {
       [paint, lines],
     ]) {
       expect(await gapsOf(cels, canvas), [
+        (left: 2, top: 2, right: 3, bottom: 3),
         (left: 4, top: 2, right: 5, bottom: 3),
       ]);
     }
@@ -149,12 +212,12 @@ void main() {
   });
 
   test('a tile past the canvas is never read', () async {
-    const canvas = CanvasSize(width: 100, height: 100);
+    const canvas = CanvasSize(width: 128, height: 128);
     final cel = celOfPixels(canvas, {
       (-5, 5): const [0, 0, 0, 255],
       (5, -5): const [0, 0, 0, 255],
-      (5, 105 + 128): const [0, 0, 0, 255],
-      (105 + 128, 5): const [0, 0, 0, 255],
+      (5, 133): const [0, 0, 0, 255],
+      (133, 5): const [0, 0, 0, 255],
       (5, 5): const [0, 0, 0, 255],
     });
     debugTilesRead = 0;
