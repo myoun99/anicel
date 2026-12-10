@@ -80,6 +80,11 @@ const List<String> _allowed = [
   // items that are peers. (↩️"New Cut" was the other, until F-455 took the
   // cut ＋'s band away.)
   "keyValue: 'add-layer-kind-same'",
+  // The ⋮'s rows that make a palette and save the brush (I-212: they were
+  // their panels' ＋ buttons, accented, until the ⋮ took them) — menu rows
+  // whose labels say what they add, among peers, as the row above.
+  "keyValue: 'palette-new'",
+  "'brush-preset-save-button'",
   // THE EMPTY GROUP'S PLACEHOLDER. Not a button that adds anything: it is
   // what a rail button shows when its group holds no panels yet, standing
   // in for the icon of the first tab that lands there.

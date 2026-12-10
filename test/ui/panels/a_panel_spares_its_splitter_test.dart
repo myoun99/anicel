@@ -217,7 +217,19 @@ void main() {
       );
       expect(body.left, group.left + 5);
       expect(body.right, group.right - 5);
-      expect(body.bottom, group.bottom - 5);
+      // Headerless since I-212 (its controls on the sill), the body is laid
+      // as every headerless panel's is — its own height, from the top — so
+      // the 5 under it is the group's band room and its own inset together.
+      final content = contentOf(tester, library);
+      final clip = tester.getRect(
+        find
+            .descendant(
+              of: library,
+              matching: find.byKey(const ValueKey<String>('editor-panel-body')),
+            )
+            .first,
+      );
+      expect((group.bottom - content.bottom) + (clip.bottom - body.bottom), 5);
     });
 
     testWidgets('the timeline and the conte keep the whole region, their '
