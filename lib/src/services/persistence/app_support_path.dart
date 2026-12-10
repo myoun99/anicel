@@ -257,15 +257,19 @@ int migrateSettingsIntoTheirRoom({String? containerRoot}) {
 /// cannot.
 ///
 /// ⚠️Called ONCE PER LAUNCH, after [migrateSettingsIntoTheirRoom] and before
-/// anything reads a setting; [containerRoot] as there.
-bool copyThePreviousVersionsSettings({String? containerRoot}) {
+/// anything reads a setting; [containerRoot] as there, and [version] the
+/// one a test copies for — production passes neither.
+bool copyThePreviousVersionsSettings({
+  String? containerRoot,
+  String version = appSettingsVersion,
+}) {
   String under(String name) =>
       containerRoot == null ? appSupportFilePath(name) : '$containerRoot/$name';
-  final room = Directory(under(settingsRoom));
+  final room = Directory(under('$version/Settings'));
   if (room.existsSync()) {
     return false;
   }
-  final before = _roomBefore(under);
+  final before = _roomBefore(under, below: _versionOf(version)!);
   if (before == null) {
     return false;
   }
@@ -281,18 +285,20 @@ bool copyThePreviousVersionsSettings({String? containerRoot}) {
   }
 }
 
-/// The settings room of the highest version below [appSettingsVersion] in
+/// The settings room of the highest version [below] in
 /// the container [under] spells, else the room before versions; null when
 /// there is none.
-Directory? _roomBefore(String Function(String name) under) {
-  final mine = _versionOf(appSettingsVersion)!;
+Directory? _roomBefore(
+  String Function(String name) under, {
+  required (int, int) below,
+}) {
   (int, int)? best;
   try {
     for (final entry in Directory(under('')).listSync(followLinks: false)) {
       final version = _versionOf(_nameOf(entry));
       if (entry is Directory &&
           version != null &&
-          _isBelow(version, mine) &&
+          _isBelow(version, below) &&
           (best == null || _isBelow(best, version)) &&
           Directory('${entry.path}/Settings').existsSync()) {
         best = version;

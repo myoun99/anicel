@@ -64,28 +64,23 @@ void main() {
       expect(settingsRoomIsEmpty(containerRoot: root()), isFalse);
     });
 
-    test('the highest version below this one, over the room before '
-        'versions', () {
-      final mineVersion = appSettingsVersion.split('.').map(int.parse);
-      final major = mineVersion.first;
-      final minor = mineVersion.last;
-      // Below: a lower major, and — when this minor has one under it —
-      // a lower minor of this major; above: the next minor and major.
+    test('the highest version below it, over the room before versions — '
+        'and none above it', () {
       lay('Settings/window.json', 'before versions');
-      lay('${major - 1}.9/Settings/window.json', 'lower major');
-      if (minor > 0) {
-        lay('$major.${minor - 1}/Settings/window.json', 'lower minor');
-      }
-      lay('$major.${minor + 1}/Settings/window.json', 'above');
-      lay('${major + 1}.0/Settings/window.json', 'above');
-      lay('${major - 1}.8/notes.txt', 'a version with no room');
-
-      expect(copy(), isTrue);
+      lay('1.9/Settings/window.json', '1.9');
+      lay('2.1/Settings/window.json', '2.1');
+      lay('2.0/Settings/window.json', '2.0');
+      lay('2.2/notes.txt', 'a version with no room');
+      lay('2.4/Settings/window.json', 'above');
+      lay('3.0/Settings/window.json', 'above');
+      lay('10.0/Settings/window.json', 'above');
 
       expect(
-        mine('window.json').readAsStringSync(),
-        minor > 0 ? 'lower minor' : 'lower major',
+        copyThePreviousVersionsSettings(containerRoot: root(), version: '2.3'),
+        isTrue,
       );
+
+      expect(at('2.3/Settings/window.json').readAsStringSync(), '2.1');
     });
 
     test('⛔a version above this one is never read', () {
@@ -103,6 +98,10 @@ void main() {
 
       expect(copy(), isFalse);
       expect(mine('window.json').readAsStringSync(), 'mine');
+      expect(
+        Directory('${root()}/$settingsRoom.copying').existsSync(),
+        isFalse,
+      );
     });
 
     test('a machine that never ran the app has nothing to copy', () {
