@@ -1752,6 +1752,40 @@ List<CompositeNode<CutFrameCompositeRow>> filmTreeOf(
 })
 _filmTrees = (cut: null, trees: {}, rows: null);
 
+/// [cut]'s tree at [frameIndex] with [liveLayerId] drawn on and no ghosts —
+/// the editing canvas's at the playhead and a conte picture's while its
+/// brush is on (`EditingCanvas.stackAt`): the film's ([filmTreeOf])
+/// wherever the row drawn on exposes a cel there. A row drawn on stands in
+/// the tree as itself ([CutFrameCompositeLiveRow]) only where it exposes
+/// none ([_standsAsItself]); everywhere else the two trees are one.
+///
+/// 🔬F-657 ⓑ (12-11, 검증/메인PC on 7f07c3d1f, the AMMI OP's conte
+/// scrubbed across cuts): the canvas's part of a cut step was laying the
+/// tree at the playhead anew for its row drawn on, beside the film's the
+/// warmer had laid of the same frame ahead of it.
+List<CompositeNode<CutFrameCompositeRow>> treeDrawnOn(
+  Cut cut,
+  int frameIndex, {
+  required LayerId? liveLayerId,
+}) => liveLayerId != null && _standsAsItself(cut, liveLayerId, frameIndex)
+    ? resolveCutFrameCompositeTree(
+        cut: cut,
+        frameIndex: frameIndex,
+        liveLayerId: liveLayerId,
+      )
+    : filmTreeOf(cut, frameIndex);
+
+/// Whether row [id] of [cut], drawn on, stands in the tree at [frameIndex]
+/// as itself ([treeDrawnOn]): a row that paints, exposing no cel there —
+/// the one case [_resolveLayerNode] and [_rowAsRead] read a row drawn on
+/// apart from the film, each by [_celOf].
+bool _standsAsItself(Cut cut, LayerId id, int frameIndex) {
+  final layer = cut.layers.byId(id);
+  final painting = layer == null ? null : _paintingRowOf(cut, layer);
+  return painting != null &&
+      _celOf(layer!, painting.base, frameIndex) == null;
+}
+
 /// Whether a row's own nodes [filmTreeOf] hands on from the cut before an
 /// edit are resolved anew each time and held to the kept ones — set by the
 /// test suite, so an input of a row that [_rowReads] does not name throws

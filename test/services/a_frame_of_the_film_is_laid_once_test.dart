@@ -75,6 +75,45 @@ void main() {
     expect(debugCompositeTreesLaid - before, 1);
   });
 
+  Set<LayerId> drawnOnOf(List<CompositeNode<CutFrameCompositeRow>> tree) => {
+    for (final node in preorderNodes(tree))
+      if (node
+          case CompositeLeaf(payload: CutFrameCompositeLiveRow(:final layer)))
+        layer.id,
+  };
+
+  // 🔬F-657 ⓑ (12-11): the canvas laid the tree at the playhead anew for
+  // its row drawn on, beside the film's the warmer had laid of that frame.
+  test('a frame whose row drawn on exposes a cel there is the film\'s tree, '
+      'laid once', () {
+    final held = cut();
+    final laidAlone = resolveCutFrameCompositeTree(
+      cut: held,
+      frameIndex: 0,
+      liveLayerId: const LayerId('a'),
+    );
+    expect(drawnOnOf(laidAlone), isEmpty, reason: '⛔CONTROL: as the film');
+    expect(rowsOf(laidAlone), {const LayerId('a')}, reason: '⛔CONTROL');
+    final film = filmTreeOf(held, 0);
+    final before = debugCompositeTreesLaid;
+
+    final drawn = treeDrawnOn(held, 0, liveLayerId: const LayerId('a'));
+
+    expect(drawn, same(film));
+    expect(debugCompositeTreesLaid - before, 0);
+  });
+
+  test('a frame whose row drawn on exposes no cel there stands the row in '
+      'it as itself', () {
+    final held = cut();
+    expect(drawnOnOf(filmTreeOf(held, 5)), isEmpty, reason: '⛔CONTROL');
+
+    final drawn = treeDrawnOn(held, 5, liveLayerId: const LayerId('a'));
+
+    expect(drawnOnOf(drawn), {const LayerId('a')});
+    expect(rowsOf(drawn), {const LayerId('b')});
+  });
+
   test('a cut asked again after another is the one asked, as it is', () {
     final first = cut();
     final second = cut().copyWith(layers: [drawing('c', from: 0)]);

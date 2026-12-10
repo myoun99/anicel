@@ -432,15 +432,13 @@ class EditingCanvas {
         ? drawingLayerId
         : null;
     final nodes = walk.mapTree(
-      live == null && ghosts == null
-          ? filmTreeOf(shown, frameIndex)
+      ghosts == null
+          ? treeDrawnOn(shown, frameIndex, liveLayerId: live)
           : resolveCutFrameCompositeTree(
               cut: shown,
               frameIndex: frameIndex,
               liveLayerId: live,
-              ghostsOf: ghosts == null
-                  ? null
-                  : (row) => ghosts[row.id] ?? const [],
+              ghostsOf: (row) => ghosts[row.id] ?? const [],
             ),
     );
     return (
