@@ -63,6 +63,7 @@ import '../text/pixel_size_label.dart';
 import '../widgets/app_window.dart';
 import '../widgets/dock_edge_splitter.dart';
 import '../widgets/panel_flyout.dart' show showPanelFlyout;
+import '../widgets/pill_strip.dart' show TogglePill;
 import '../menu/open_from_rows.dart';
 import '../text/model_vocabulary.dart';
 
@@ -767,8 +768,9 @@ class _ImportDialogState extends State<ImportDialog> {
       SessionScratch.isOpenedCopy(path) ? null : mediaParentFolderName(path);
 
   /// The pictures [path] can run with, each at its path by its name: the
-  /// files of its folder, and the files handed in with it whose name its
-  /// folder has none of.
+  /// files of its folder — none while the files picked come in alone
+  /// ([_onlyPicked]) — and the files handed in with it whose name its folder
+  /// has none of.
   ///
   /// 🗣️H71 (유저 2026-11-24): 「안드 파일임포트시 a1만열리고 그 뒤
   /// a2부터 a18까지 연결임포트가 안됨 … 이는 전플랫폼 통일」 — a document
@@ -778,7 +780,7 @@ class _ImportDialogState extends State<ImportDialog> {
   /// as a folder's are.
   Map<String, String> _besideOf(String path) {
     final folder = File(path).parent.path;
-    final names = _folderNames.putIfAbsent(folder, () {
+    final names = _onlyPicked ? null : _folderNames.putIfAbsent(folder, () {
       try {
         return [
           for (final entry in Directory(folder).listSync())
@@ -3444,12 +3446,50 @@ class _ImportDialogState extends State<ImportDialog> {
         : AppText.strings.imFileCount(sources.length);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      child: EllipsisText(
-        label,
-        key: const ValueKey<String>('import-source-line'),
-        style: theme.textTheme.bodySmall,
+      child: Row(
+        children: [
+          Expanded(
+            child: EllipsisText(
+              label,
+              key: const ValueKey<String>('import-source-line'),
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+          const SizedBox(width: 8),
+          TogglePill(
+            keyValue: 'import-only-picked',
+            on: _onlyPicked,
+            words: (
+              on: AppText.strings.imOnlyPicked,
+              off: AppText.strings.imWithTheirRuns,
+            ),
+            onChanged: _busy ? null : _pickedAlone,
+          ),
+        ],
       ),
     );
+  }
+
+  /// Whether a picked picture comes in alone, or with the numbered run its
+  /// folder holds it in ([_besideOf]).
+  ///
+  /// 🗣️I-216-Q1 = 3 (유저 2026-12-10 「둘 다」 — 「추가로 선택한 파일만? 버튼있어서
+  /// 안묶고 내가 직접 선택해서 넣은거만 존재하게」): a pill of its own place on
+  /// the source line. On, a picture runs with the files picked with it and
+  /// no others — picked files that number together still run together.
+  /// Off — as the window opens — the folder's pictures come along (I-76).
+  bool _onlyPicked = false;
+
+  /// Every listed picture's run read again, as files handed in have theirs
+  /// ([_handIn]) — its sizes are already read, but for the ones a run
+  /// grown back takes in.
+  void _pickedAlone(bool alone) {
+    setState(() {
+      _onlyPicked = alone;
+      _namedRuns.clear();
+      _measuredRuns.clear();
+    });
+    _files.forEach(_probeRun);
   }
 
   int _sizeOf(String path) => _fileSizes.putIfAbsent(path, () {

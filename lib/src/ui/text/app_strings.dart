@@ -2023,6 +2023,11 @@ enum AppStrings {
 
   /// What the window says about its source and its run.
   String get imNoSource => _s('imNoSource');
+
+  /// The source line's yes/no (I-216-Q1): the files picked alone, or with
+  /// the numbered runs they are part of.
+  String get imOnlyPicked => _s('imOnlyPicked');
+  String get imWithTheirRuns => _s('imWithTheirRuns');
   String get imAddFiles => _s('imAddFiles');
   String get imAddFolder => _s('imAddFolder');
   String imFileCount(int count) =>
@@ -3743,6 +3748,8 @@ enum AppStrings {
     'imPsdMerge': 'Merge layers',
     'imPsdExpand': 'Keep layers',
     'imNoSource': 'No source selected',
+    'imOnlyPicked': 'Picked files only',
+    'imWithTheirRuns': 'With their runs',
     'imAddFiles': 'Add files',
     'imAddFolder': 'Add folder',
     'imFileCountTemplate': '{n} files',
@@ -5715,6 +5722,8 @@ enum AppStrings {
     'imPsdMerge': 'レイヤーを統合',
     'imPsdExpand': 'レイヤーを保持',
     'imNoSource': 'ソースが選ばれていません',
+    'imOnlyPicked': '選んだファイルのみ',
+    'imWithTheirRuns': '連番も一緒に',
     'imAddFiles': 'ファイルを追加',
     'imAddFolder': 'フォルダを追加',
     'imFileCountTemplate': '{n}個のファイル',
@@ -7822,6 +7831,8 @@ enum AppStrings {
     'imPsdMerge': '레이어 합치기',
     'imPsdExpand': '레이어 보존',
     'imNoSource': '고른 소스가 없습니다',
+    'imOnlyPicked': '선택한 파일만',
+    'imWithTheirRuns': '연번도 함께',
     'imAddFiles': '파일 추가',
     'imAddFolder': '폴더 추가',
     'imFileCountTemplate': '파일 {n}개',
@@ -10077,6 +10088,8 @@ enum AppStrings {
     'imPsdMerge': 'Fusionner les calques',
     'imPsdExpand': 'Garder les calques',
     'imNoSource': 'Aucune source',
+    'imOnlyPicked': 'Fichiers choisis seuls',
+    'imWithTheirRuns': 'Avec leur suite',
     'imAddFiles': 'Ajouter des fichiers',
     'imAddFolder': 'Ajouter un dossier',
     'imFileCountTemplate': '{n} fichiers',
@@ -12136,6 +12149,8 @@ enum AppStrings {
     'imPsdMerge': '合并图层',
     'imPsdExpand': '保留图层',
     'imNoSource': '未选择来源',
+    'imOnlyPicked': '仅所选文件',
+    'imWithTheirRuns': '连同序列',
     'imAddFiles': '添加文件',
     'imAddFolder': '添加文件夹',
     'imFileCountTemplate': '{n} 个文件',

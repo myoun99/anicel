@@ -868,6 +868,8 @@ void main() {
     'imPsdMerge': (s) => s.imPsdMerge,
     'imPsdExpand': (s) => s.imPsdExpand,
     'imNoSource': (s) => s.imNoSource,
+    'imOnlyPicked': (s) => s.imOnlyPicked,
+    'imWithTheirRuns': (s) => s.imWithTheirRuns,
     'imAddFiles': (s) => s.imAddFiles,
     'imAddFolder': (s) => s.imAddFolder,
     'imStatusImporting': (s) => s.imStatusImporting,
