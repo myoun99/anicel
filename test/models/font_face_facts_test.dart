@@ -64,6 +64,40 @@ void main() {
     });
   });
 
+  // I-215-Q1: the conte's PDF is a document nobody edits.
+  group('a font rides in a PDF', () {
+    test('installable, editable — and preview and print, which is all a '
+        'PDF asks', () {
+      expect(saying(0).ridesInPrintedDocuments, isTrue);
+      expect(saying(0x0008).ridesInPrintedDocuments, isTrue);
+      expect(saying(0x0004).ridesInPrintedDocuments, isTrue);
+      expect(saying(0x0006).ridesInPrintedDocuments, isTrue);
+    });
+
+    test('whole when its maker forbids subsetting, in pieces otherwise', () {
+      expect(saying(0x0104).ridesInPrintedDocuments, isTrue);
+      expect(saying(0x0104).ridesOnlyWhole, isTrue);
+      expect(saying(0x0004).ridesOnlyWhole, isFalse);
+      expect(saying(null).ridesOnlyWhole, isFalse);
+    });
+  });
+
+  group("🚨a font is printed in the app's faces", () {
+    test('when its licence is restricted', () {
+      expect(saying(0x0002).ridesInPrintedDocuments, isFalse);
+    });
+
+    test('when only bitmaps of it may be embedded, whatever its licence', () {
+      expect(saying(0x0200).ridesInPrintedDocuments, isFalse);
+      expect(saying(0x0204).ridesInPrintedDocuments, isFalse);
+    });
+
+    test('when it says nothing, or only the reserved bit', () {
+      expect(saying(null).ridesInPrintedDocuments, isFalse);
+      expect(saying(0x0001).ridesInPrintedDocuments, isFalse);
+    });
+  });
+
   group('the same face of the same family', () {
     const regular = FontFaceFacts(
       family: 'Probe Sans',

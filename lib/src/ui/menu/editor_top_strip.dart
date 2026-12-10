@@ -439,6 +439,7 @@ class EditorTopStrip extends StatelessWidget {
                     settingsStore: AppExportSettingsStore(),
                     keys: keyRoad,
                     paperEditing: door?.paperEditing,
+                    fonts: door?.fonts,
                   ),
                 ),
               );

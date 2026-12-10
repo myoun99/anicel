@@ -1404,6 +1404,7 @@ class _WorkspaceTabs {
             printed: () => ConteTabHost.printedBy(_state.widget.session),
             host: (context) => ConteTabHost(
               session: _state.widget.session,
+              fonts: _state._fonts,
               // A landed thumbnail render repaints the page painter
               // directly (its compared fields don't change for async
               // pictures) — and only it: the store left this tab's merge,

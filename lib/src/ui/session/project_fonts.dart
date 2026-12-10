@@ -96,6 +96,19 @@ class ProjectFonts {
   /// the list had for the same face — as bringing a face again does on the
   /// device (`ImportedFonts.importBytes`).
   Command landingWith(Command landing, Iterable<LetterFaceFile> setWith) {
+    final joining = joiningOf(setWith);
+    if (joining == null) {
+      return landing;
+    }
+    return oneStepOf(landing.description, [landing, joining])!;
+  }
+
+  /// The registering of the files [setWith] that this project does not
+  /// carry yet, by [landingWith]'s law — null where there is none to
+  /// register. A step of its own for whoever lands something more than one
+  /// command makes: the conte's format, whose words the work's family sets
+  /// (I-215).
+  Command? joiningOf(Iterable<LetterFaceFile> setWith) {
     final project = _requireProject();
     final carried = {for (final font in project.fonts) font.carriedAs};
     final families = <String, List<LetterFaceFile>>{};
@@ -111,20 +124,17 @@ class ProjectFonts {
               ProjectFontFile(carriedAs: file.name, facts: file.facts),
     ];
     if (joining.isEmpty) {
-      return landing;
+      return null;
     }
-    return oneStepOf(landing.description, [
-      landing,
-      UpdateProjectFontsCommand(
-        repository: _project.repository,
-        fonts: [
-          for (final font in project.fonts)
-            if (!joining.any((joined) => joined.facts.isSameFaceAs(font.facts)))
-              font,
-          ...joining,
-        ],
-      ),
-    ])!;
+    return UpdateProjectFontsCommand(
+      repository: _project.repository,
+      fonts: [
+        for (final font in project.fonts)
+          if (!joining.any((joined) => joined.facts.isSameFaceAs(font.facts)))
+            font,
+        ...joining,
+      ],
+    );
   }
 
   /// Takes [family] out of the project, as one step of history — nothing,

@@ -477,6 +477,8 @@ void main() {
     'conteFixedText': (s) => s.conteFixedText,
     'conteCameraRoom': (s) => s.conteCameraRoom,
     'conteWordsSize': (s) => s.conteWordsSize,
+    'conteFont': (s) => s.conteFont,
+    'contePdfFontLeftOut': (s) => s.contePdfFontLeftOut,
     'conteCameraRoomGrows': (s) => s.conteCameraRoomGrows,
     'conteCameraRoomInCell': (s) => s.conteCameraRoomInCell,
     'conteCameraRoomAsSheet': (s) => s.conteCameraRoomAsSheet,

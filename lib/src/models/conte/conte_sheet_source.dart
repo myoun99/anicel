@@ -221,6 +221,7 @@ class ConteSheetSource {
     this.cover = true,
     this.blankPage = true,
     this.wordsSize = conteCellTextSize,
+    this.fontFamily,
   });
 
   final List<ConteCutSource> cuts;
@@ -255,6 +256,11 @@ class ConteSheetSource {
   /// work's (`TimesheetInfo.conteWordsSize`, I-215), read here as the front
   /// is.
   final double wordsSize;
+
+  /// The family every word of the sheet is set in — null for the app's
+  /// own faces — the work's (`TimesheetInfo.conteFontFamily`, I-215), read
+  /// here as the words' size is.
+  final String? fontFamily;
 
   /// The cut [cutId] names. Every cut a layout placed is here.
   ConteCutSource cutById(String cutId) =>

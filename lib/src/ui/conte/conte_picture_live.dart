@@ -17,6 +17,7 @@ import '../export/export_frame_renderer.dart' show exportFrameGround;
 import '../frame_shots.dart' show panelViewOnRaster;
 import '../panel_pictures.dart' show panelFrame;
 import '../sheet_painting.dart';
+import '../text/canvas_letter_faces.dart';
 import 'conte_fonts.dart';
 import 'conte_picture_ink.dart';
 
@@ -40,6 +41,7 @@ class ContePictureLive extends StatelessWidget {
     required this.views,
     required this.effectiveRatio,
     required this.paper,
+    required this.fontFamily,
   });
 
   final List<ContePicture> pictures;
@@ -57,6 +59,9 @@ class ContePictureLive extends StatelessWidget {
 
   /// The page's size in paper units.
   final Size paper;
+
+  /// The family the sheet sets its words in (`ConteSheetSource.fontFamily`).
+  final String? fontFamily;
 
   /// Built again when the screen's camera look changes
   /// ([AppCameraLookSettings]): it lands as its print does, and the print
@@ -160,9 +165,12 @@ class ContePictureLive extends StatelessWidget {
   Widget _cameraWorkOf(ContePicture picture) => CustomPaint(
     painter: _CameraWork(
       marks: picture.cameraWork,
-      viewport: views.shown,
-      effectiveRatio: effectiveRatio,
-      paper: paper,
+      sheet: (
+        viewport: views.shown,
+        devicePixelRatio: effectiveRatio,
+        paper: paper,
+      ),
+      fontFamily: fontFamily,
     ),
   );
 
@@ -249,32 +257,31 @@ class ContePictureLive extends StatelessWidget {
 /// The camera's work over the live pictures — its frames, the trails of
 /// their corners and its keys' names — printed as the page prints it.
 class _CameraWork extends CustomPainter {
-  const _CameraWork({
+  _CameraWork({
     required this.marks,
-    required this.viewport,
-    required this.effectiveRatio,
-    required this.paper,
-  });
+    required this.sheet,
+    required this.fontFamily,
+  }) : super(repaint: CanvasLetterFaces.changes);
 
   final List<SheetMark> marks;
-  final CanvasViewport viewport;
-  final double effectiveRatio;
-  final Size paper;
+
+  /// The page as the printer lays it on the screen.
+  final ({CanvasViewport? viewport, double devicePixelRatio, Size paper}) sheet;
+
+  /// The family the sheet sets its words in.
+  final String? fontFamily;
 
   @override
   void paint(Canvas canvas, Size size) {
-    const SheetCanvasPrinter(style: conteTextStyle, images: SheetMarkImages())
-        .paint(canvas, size, (
-          viewport: viewport,
-          devicePixelRatio: effectiveRatio,
-          paper: paper,
-        ), marks);
+    SheetCanvasPrinter(
+      style: conteTextStyleIn(fontFamily),
+      images: const SheetMarkImages(),
+    ).paint(canvas, size, sheet, marks);
   }
 
   @override
   bool shouldRepaint(_CameraWork oldDelegate) =>
       !listEquals(oldDelegate.marks, marks) ||
-      oldDelegate.viewport != viewport ||
-      oldDelegate.effectiveRatio != effectiveRatio ||
-      oldDelegate.paper != paper;
+      oldDelegate.sheet != sheet ||
+      oldDelegate.fontFamily != fontFamily;
 }

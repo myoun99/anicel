@@ -26,6 +26,7 @@ import '../sheet/sheet_ink_layer.dart'
 import '../sheet/sheet_strata.dart';
 import '../sheet/sheet_text_edit_layer.dart';
 import '../sheet_painting.dart' show SheetPictureLookup, SheetPictureOverInk;
+import '../text/canvas_letter_faces.dart';
 import '../sliced_value_listenable_builder.dart'
     show SlicedValueListenableScope;
 import '../timeline/timeline_drag_preview.dart' show TimelineDragPreview;
@@ -198,6 +199,7 @@ class ConteBookPage extends StatelessWidget {
     views: views,
     effectiveRatio: EffectiveDevicePixelRatio.of(context),
     paper: ui.Size(page.metrics.pageWidth, page.metrics.pageHeight),
+    fontFamily: source.fontFamily,
   );
 
   /// The ACTION column's in-place targets: a tap on a cell's ACTION edits it
@@ -247,6 +249,7 @@ class ConteBookPage extends StatelessWidget {
       style: conteTextStyle(
         source.wordsSize,
         color: const Color(conteInkArgb),
+        family: source.fontFamily,
       ),
       onCommitted: (text) => session.storyboardCursor.setStoryboardCellAction(
         cutId: CutId(cell.cutId),
@@ -330,7 +333,9 @@ class ConteBookPage extends StatelessWidget {
       layers: stratum.layers,
       picturesOverInk: picturesOverInk,
       dragPreview: dragPreview,
-      repaint: repaint.isEmpty ? null : Listenable.merge(repaint),
+      // Every stratum prints words, and the sheet's face arriving in the
+      // engine sets them anew (I-215).
+      repaint: Listenable.merge([...repaint, CanvasLetterFaces.changes]),
     );
     return Positioned.fill(
       // The sheet page is the timesheet's answer applied to its sibling. A

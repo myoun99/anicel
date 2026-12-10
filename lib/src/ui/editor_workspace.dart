@@ -1449,6 +1449,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         final tool = widget.brushTool;
         return tool == null ? null : _views.paperEditingWith(tool);
       },
+      fonts: () => _fonts,
     );
     widget.flipHud?.bind(this, _flipHud.flipHudSnapshot);
     for (final slot in _viewerSlots.values) {

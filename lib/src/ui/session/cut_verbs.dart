@@ -17,7 +17,7 @@ import '../../models/media_asset.dart' show MediaFitMode;
 import '../../models/track_id.dart';
 import '../../models/timesheet_document.dart' show sheetArtistMark;
 import '../../models/timesheet_info.dart';
-import '../../services/command.dart' show WorkAhead;
+import '../../services/command.dart' show Command, WorkAhead;
 import '../../services/commands/convert_to_linked_cut_plan.dart';
 import '../../services/commands/link_mirror.dart'
     show linkedCutsBeyondItsSync;
@@ -464,17 +464,28 @@ class CutVerbs {
   /// The 콘티 용지 서식 window's save: the work's [info], and [cameraRoom]
   /// on every addressed cut — and on each one's 겸용 siblings — where one
   /// was picked, as ONE undo step. In the gap, the work's alone.
+  ///
+  /// [fontsJoining] — the files of the family the work's words are set in
+  /// joining the project (`ProjectFonts.joiningOf`, I-215) — is the same
+  /// step: the Ctrl+Z that takes the family back takes its files out.
   void saveConteFormat(
     TimesheetInfo info, {
     ({ConteCameraRoom? to})? cameraRoom,
     ({bool? to})? fixedText,
+    Command? fontsJoining,
   }) {
-    _project.cutCommandCoordinator.setConteFormat(
-      info: info,
-      cutIds: addressedCutIds,
-      cameraRoom: cameraRoom,
-      fixedText: fixedText,
-    );
+    final history = _project.historyManager;
+    history.runAsOneStep('Set conte format', () {
+      _project.cutCommandCoordinator.setConteFormat(
+        info: info,
+        cutIds: addressedCutIds,
+        cameraRoom: cameraRoom,
+        fixedText: fixedText,
+      );
+      if (fontsJoining != null) {
+        history.execute(fontsJoining);
+      }
+    });
     _changes.notifyChanged();
   }
 

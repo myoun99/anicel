@@ -18,6 +18,7 @@ import '../../models/rows_as_printed.dart';
 import '../../models/sheet_marks.dart' show SheetPicture;
 import '../../models/timeline_row_address.dart';
 import '../../models/track_id.dart';
+import '../../services/command.dart' show Command;
 import '../../services/project_lookup.dart'
     show brushFrameKeyIn, cutPositionOf;
 import '../brush/brush_canvas_panel.dart'
@@ -42,6 +43,7 @@ import '../timeline/memo_token.dart' show AsPrinted;
 import '../dialogs/conte_format_window.dart';
 import '../dialogs/dialog_verb.dart';
 import '../text/app_strings.dart';
+import '../text/imported_fonts.dart' show ImportedFonts;
 import '../timesheet/cut_sheet_document.dart' show paperWords;
 import '../widgets/app_icon_button.dart';
 import '../widgets/page_turn_bar.dart' show viewerPage;
@@ -77,9 +79,14 @@ class ConteTabHost extends StatefulWidget {
     this.onBrushAllowedChanged,
     this.imageFor,
     this.imageRepaint,
+    this.fonts,
   });
 
   final EditorSessionManager session;
+
+  /// The faces brought and carried, which the format window's font row
+  /// lists (I-215).
+  final ImportedFonts? fonts;
 
   /// A media image by its asset path — the company logo each body page
   /// prints top-right, the cover's picture. The workspace's decode cache,
@@ -531,8 +538,10 @@ class _ConteTabHostState extends State<ConteTabHost> {
           fixedText: info.conteFixedText,
           cameraRoom: info.conteCameraRoom,
           wordsSize: info.conteWordsSize,
+          fontFamily: info.conteFontFamily,
         ),
         cuts: _formatCuts(),
+        fonts: widget.fonts,
       ),
       commit: (save) => _session.cutVerbs.saveConteFormat(
         _session.timesheetInfo.copyWith(
@@ -543,12 +552,23 @@ class _ConteTabHostState extends State<ConteTabHost> {
           conteFixedText: save.format.fixedText,
           conteCameraRoom: save.format.cameraRoom,
           conteWordsSize: save.format.wordsSize,
+          conteFontFamily: () => save.format.fontFamily,
         ),
         cameraRoom: save.cutCameraRoom,
         fixedText: save.cutFixedText,
+        fontsJoining: _fontsJoining(save.format.fontFamily),
       ),
     );
   }
+
+  /// The files of [family] — the one the paper's words are now set in —
+  /// joining the project, as a text's do when it is set (I-215): another
+  /// machine opening the work sets the paper as this one does.
+  Command? _fontsJoining(String? family) => family == null
+      ? null
+      : _session.projectFonts.joiningOf(
+          widget.fonts?.filesSetWith(family) ?? const [],
+        );
 
   /// The cuts the format window's 컷 설정 row is about
   /// ([CutVerbs.addressedCutIds], as the cut button's picks are): the

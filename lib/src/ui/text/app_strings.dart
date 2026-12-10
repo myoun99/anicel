@@ -1057,6 +1057,8 @@ enum AppStrings {
   String get conteFixedText => _s('conteFixedText');
   String get conteCameraRoom => _s('conteCameraRoom');
   String get conteWordsSize => _s('conteWordsSize');
+  String get conteFont => _s('conteFont');
+  String get contePdfFontLeftOut => _s('contePdfFontLeftOut');
   String get conteCameraRoomGrows => _s('conteCameraRoomGrows');
   String get conteCameraRoomInCell => _s('conteCameraRoomInCell');
   String get conteCameraRoomAsSheet => _s('conteCameraRoomAsSheet');
@@ -3266,6 +3268,9 @@ enum AppStrings {
     'conteFixedText': 'Fixed text',
     'conteCameraRoom': 'Camera moves',
     'conteWordsSize': 'Action and dialogue size',
+    'conteFont': 'Font',
+    'contePdfFontLeftOut':
+        "Its maker keeps this font out of documents, so the PDF prints the app's font.",
     'conteCameraRoomGrows': 'Grow the cell',
     'conteCameraRoomInCell': 'Keep in the cell',
     'conteCameraRoomAsSheet': 'As the format',
@@ -4946,6 +4951,8 @@ enum AppStrings {
     'conteFixedText': '固定テキスト',
     'conteCameraRoom': 'カメラワーク',
     'conteWordsSize': '内容・セリフの文字サイズ',
+    'conteFont': 'フォント',
+    'contePdfFontLeftOut': 'メーカーが文書への埋め込みを禁じているフォントのため、PDF ではアプリのフォントで出力されます。',
     'conteCameraRoomGrows': 'コマを広げる',
     'conteCameraRoomInCell': 'コマ内に収める',
     'conteCameraRoomAsSheet': '様式どおり',
@@ -7071,6 +7078,8 @@ enum AppStrings {
     'conteFixedText': '고정 텍스트',
     'conteCameraRoom': '카메라 움직임',
     'conteWordsSize': '내용 · 대사 글자 크기',
+    'conteFont': '글꼴',
+    'contePdfFontLeftOut': '제작사가 문서에 넣지 못하게 한 글꼴이라 PDF 에는 앱 글꼴로 나갑니다.',
     'conteCameraRoomGrows': '칸을 키운다',
     'conteCameraRoomInCell': '칸 안에',
     'conteCameraRoomAsSheet': '서식 따름',
@@ -9239,6 +9248,9 @@ enum AppStrings {
     'conteFixedText': 'Texte fixe',
     'conteCameraRoom': 'Mouvements de caméra',
     'conteWordsSize': "Taille de l'action et du dialogue",
+    'conteFont': 'Police',
+    'contePdfFontLeftOut':
+        "Son éditeur interdit de l'intégrer aux documents : le PDF imprime la police de l'application.",
     'conteCameraRoomGrows': 'Agrandir la case',
     'conteCameraRoomInCell': 'Dans la case',
     'conteCameraRoomAsSheet': 'Selon le modèle',
@@ -11441,6 +11453,8 @@ enum AppStrings {
     'conteFixedText': '固定文本',
     'conteCameraRoom': '镜头运动',
     'conteWordsSize': '内容・台词字号',
+    'conteFont': '字体',
+    'contePdfFontLeftOut': '此字体的制作方禁止嵌入文档，PDF 中将以应用字体输出。',
     'conteCameraRoomGrows': '扩大格子',
     'conteCameraRoomInCell': '收在格内',
     'conteCameraRoomAsSheet': '按样式',

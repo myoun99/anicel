@@ -37,6 +37,19 @@ FontLines? readFontLines(Uint8List bytes) {
   }
 }
 
+/// The face of [bytes] that the engine draws with ([readFontFaceFacts]) as
+/// a font file of its own — [bytes] themselves where they hold one face,
+/// and the FIRST face of a collection (.ttc) written out alone, since a
+/// document embeds a face and not a collection (I-215: the conte's PDF);
+/// null for bytes that are not a font this app reads.
+Uint8List? standaloneFontFace(Uint8List bytes) {
+  try {
+    return _SfntFace.of(bytes)?.standalone;
+  } on RangeError {
+    return null;
+  }
+}
+
 /// The extension a font file of these [bytes] is kept under — what kind of
 /// file they are, read from their first four bytes and not from the name
 /// they were picked by.
@@ -140,6 +153,44 @@ class _SfntFace {
           : macStyle & 0x2 != 0,
       fsType: _data.getUint16(os2.offset + 8),
     );
+  }
+
+  /// The face as a file of its own: the bytes it came in where they hold
+  /// one face, and for the first face of a collection a table directory
+  /// of its own over copies of its tables, each on a four-byte boundary as
+  /// the format lays them.
+  Uint8List get standalone {
+    if (_data.getUint32(0) != _collection) {
+      return _bytes;
+    }
+    final start = _data.getUint32(12);
+    final count = _data.getUint16(start + 4);
+    final head = ByteData(12 + count * 16);
+    for (var byte = 0; byte < 12; byte += 1) {
+      head.setUint8(byte, _data.getUint8(start + byte));
+    }
+    final body = BytesBuilder(copy: false);
+    var offset = head.lengthInBytes;
+    for (var index = 0; index < count; index += 1) {
+      final record = start + 12 + index * 16;
+      final from = _data.getUint32(record + 8);
+      final length = _data.getUint32(record + 12);
+      final at = 12 + index * 16;
+      head
+        ..setUint32(at, _data.getUint32(record))
+        ..setUint32(at + 4, _data.getUint32(record + 4))
+        ..setUint32(at + 8, offset)
+        ..setUint32(at + 12, length);
+      final padded = (length + 3) & ~3;
+      body
+        ..add(Uint8List.sublistView(_bytes, from, from + length))
+        ..add(Uint8List(padded - length));
+      offset += padded;
+    }
+    return (BytesBuilder(copy: false)
+          ..add(head.buffer.asUint8List())
+          ..add(body.takeBytes()))
+        .takeBytes();
   }
 
   /// The face's lines: the underline from `post`, the strikethrough from

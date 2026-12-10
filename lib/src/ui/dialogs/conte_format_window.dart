@@ -4,6 +4,9 @@ import '../../models/conte/conte_camera_room.dart';
 import '../../models/conte/conte_sheet_form.dart';
 import '../../models/conte/conte_words_size.dart';
 import '../text/app_strings.dart';
+import '../text/imported_fonts.dart' show ImportedFonts;
+import '../text/letter_face_list.dart';
+import '../text/printed_letter_faces.dart';
 import '../widgets/app_window.dart';
 import '../widgets/field_slider.dart';
 import '../widgets/panel_flyout.dart';
@@ -15,8 +18,9 @@ import 'work_and_cut_setting_field.dart';
 /// in and whether its pictures stand in the black, the front the conte
 /// book is printed with — its cover, and the blank page behind it —
 /// whether a cell writes what its camera does (I-93), how much of the
-/// sheet a cell whose camera moves takes (I-82), and the size a cell writes
-/// its ACTION and DIALOGUE words at (I-215).
+/// sheet a cell whose camera moves takes (I-82), the size a cell writes
+/// its ACTION and DIALOGUE words at, and the family every word is set in —
+/// null for the app's own faces (I-215).
 typedef ConteFormat = ({
   ConteSheetForm form,
   bool outlined,
@@ -25,6 +29,7 @@ typedef ConteFormat = ({
   bool fixedText,
   ConteCameraRoom cameraRoom,
   double wordsSize,
+  String? fontFamily,
 });
 
 /// The cuts the window's 컷 설정 rows are about: the [words] that say which,
@@ -79,9 +84,14 @@ class ConteFormatWindow extends StatefulWidget {
     super.key,
     required this.initial,
     required this.cuts,
+    this.fonts,
   });
 
   final ConteFormat initial;
+
+  /// The faces brought and carried, which the font row lists beside the
+  /// app's own ([LetterFaceList]); null lists the app's alone.
+  final ImportedFonts? fonts;
 
   /// Null in the gap: no cut to set one for, so the row refuses.
   final ConteFormatCuts? cuts;
@@ -98,6 +108,7 @@ class _ConteFormatWindowState extends State<ConteFormatWindow> {
   late bool _fixedText = widget.initial.fixedText;
   late ConteCameraRoom _cameraRoom = widget.initial.cameraRoom;
   late double _wordsSize = widget.initial.wordsSize;
+  late String? _fontFamily = widget.initial.fontFamily;
 
   /// The room picked for the cuts — null until one is, so a range whose
   /// cuts differ keeps each one's own until then.
@@ -201,6 +212,31 @@ class _ConteFormatWindowState extends State<ConteFormatWindow> {
     onChanged: (size) => setState(() => _wordsSize = size),
   );
 
+  /// The family every word of the paper is set in, from the list the text
+  /// tool picks from (🗣️I-215, 유저 2026-12-10: 「폰트는 그냥 모든 텍스트에
+  /// 적용되고」 · 「앱이 이미 가진 폰트 고르기 … 그 위젯 그대로」) — each family
+  /// the PDF cannot carry saying so on its row (I-215-Q1).
+  Widget _fontField(BuildContext context) => _field(
+    AppText.strings.conteFont,
+    PanelFlyoutButton(
+      key: const ValueKey<String>('conte-format-font'),
+      label: LetterFaceList.nameOf(_fontFamily),
+      entriesBuilder: () => LetterFaceList(
+        keyPrefix: 'conte-format',
+        fonts: widget.fonts,
+        onPicked: (family) => setState(() => _fontFamily = family),
+        warningOf: _leftOutOfThePdf,
+      ).entries(context, inUse: (value: _fontFamily, mixed: false)),
+    ),
+  );
+
+  /// The PDF's word on [family]'s row: that it prints in the app's faces,
+  /// where the family's files may not ride in one ([leftOutOfPrint]).
+  String? _leftOutOfThePdf(String family) =>
+      leftOutOfPrint(widget.fonts?.filesSetWith(family) ?? const [])
+      ? AppText.strings.contePdfFontLeftOut
+      : null;
+
   @override
   Widget build(BuildContext context) {
     final strings = AppText.strings;
@@ -252,6 +288,7 @@ class _ConteFormatWindowState extends State<ConteFormatWindow> {
             ),
             _fixedTextField(),
             _cameraRoomField(),
+            _fontField(context),
             _wordsSizeField(),
           ],
         ),
@@ -274,5 +311,6 @@ class _ConteFormatWindowState extends State<ConteFormatWindow> {
     fixedText: _fixedText,
     cameraRoom: _cameraRoom,
     wordsSize: _wordsSize,
+    fontFamily: _fontFamily,
   );
 }

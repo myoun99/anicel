@@ -136,7 +136,7 @@ class ContePagePainter extends CustomPainter with RepaintOnProps {
   void paint(Canvas canvas, Size size) {
     final printed = marks();
     SheetCanvasPrinter(
-      style: conteTextStyle,
+      style: conteTextStyleIn(source.fontFamily),
       layers: layers,
       images: SheetMarkImages(
         pictureFor: pictureFor,
@@ -179,6 +179,8 @@ class ContePagePainter extends CustomPainter with RepaintOnProps {
   // 비효율적이잖아」).
   Object get props => (
     ByList(_printed()),
+    // The face they print in, which no mark says (I-215).
+    source.fontFamily,
     viewport,
     effectiveRatio,
     ByList([

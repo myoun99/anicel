@@ -124,9 +124,11 @@ import '../dialogs/display_settings_section.dart' show CameraLookRow;
 import '../dialogs/folder_pick_flow.dart';
 import '../text/app_face.dart';
 import '../text/app_strings.dart';
+import '../text/imported_fonts.dart' show ImportedFonts, LetterFaceFile;
 import '../text/model_vocabulary.dart' show ImportWarningWords;
+import '../text/printed_letter_faces.dart' show leftOutOfPrint;
 import '../input/control_press_claim.dart';
-import '../theme/app_theme.dart' show AppCursors, AppShapes;
+import '../theme/app_theme.dart' show AppColors, AppCursors, AppShapes;
 import '../widgets/cursor_notice.dart';
 import '../widgets/pill_strip.dart';
 import '../widgets/transport_bar.dart' show TransportRange;
@@ -152,6 +154,7 @@ class ExportDialog extends StatefulWidget {
     this.formatAvailability,
     this.keys,
     this.paperEditing,
+    this.fonts,
   });
 
   final EditorSessionManager session;
@@ -164,6 +167,10 @@ class ExportDialog extends StatefulWidget {
   /// with — the panels' own ink and switches, and the tool in hand (I-127).
   /// Null shows them as the pictures their files are.
   final PaperEditing? paperEditing;
+
+  /// The faces brought and carried — the conte's PDF prints the work's
+  /// family from them (I-215). Null prints the app's own.
+  final ImportedFonts? fonts;
 
   /// Injectable for tests: stands in for whichever system window the door
   /// opens — the folder window, or the save window of a lone file.
@@ -3029,7 +3036,11 @@ class ExportDialogState extends State<ExportDialog> {
         image.dispose();
       }
     }
-    final fonts = await ContePdfFonts.load();
+    final family = source.fontFamily;
+    final fonts = await ContePdfFonts.load(
+      family: family,
+      files: _filesOf(family),
+    );
     _reportProgress(pages.length, pages.length + 1);
     final bytes = await writeContePdf(
       source: source,
@@ -5465,6 +5476,48 @@ class ExportDialogState extends State<ExportDialog> {
     ),
   );
 
+  /// The conte's two forms: one PDF, or its pages as pictures.
+  ExportPaperFormatModule _conteFormatModule(
+    ConteExportSpec spec, {
+    required bool pictured,
+  }) => ExportPaperFormatModule(
+    keyPrefix: 'export-conteformat',
+    caption: ExportCaption.format,
+    image: spec.image,
+    pictured: pictured,
+    onImageChanged: _isExporting
+        ? null
+        : (image) => _updateSpec(
+            spec.copyWith(format: ExportConteFormat.pageImage, image: image),
+          ),
+    before: [
+      _pill(
+        keyValue: 'export-conteformat-pdf',
+        label: 'PDF',
+        selected: !pictured,
+        onPick: () => _updateSpec(spec.copyWith(format: ExportConteFormat.pdf)),
+      ),
+    ],
+  );
+
+  /// The files of [family] this device can read — none for the app's own.
+  List<LetterFaceFile> _filesOf(String? family) => family == null
+      ? const []
+      : widget.fonts?.filesSetWith(family) ?? const [];
+
+  /// The conte's PDF's word on the work's family where it is left out
+  /// (`leftOutOfPrint`, I-215-Q1) — in the format module, whichever form
+  /// is picked, for as long as the window is open: the family does not
+  /// change under it.
+  Widget? _contePdfFontWord() =>
+      leftOutOfPrint(_filesOf(_session.timesheetInfo.conteFontFamily))
+      ? Text(
+          AppText.strings.contePdfFontLeftOut,
+          key: const ValueKey<String>('export-conte-pdf-font-left-out'),
+          style: TextStyle(fontSize: 11, color: AppColors.danger),
+        )
+      : null;
+
   /// The conte sheet: one vector PDF, or its pages as pictures — PNG or JPG
   /// (유저 2026-10-05: 「콘티용지도 pdf면 단일파일, 그 외 사진파일이면
   /// 폴더피커. 시트 그리고 png말고 jpg도 추가」).
@@ -5485,27 +5538,13 @@ class ExportDialogState extends State<ExportDialog> {
             ? ExportPaperFormatModule.summarize(spec.image)
             : AppText.strings.exVectorPdf,
         expansion: _expansion('format'),
-        child: ExportPaperFormatModule(
-          keyPrefix: 'export-conteformat',
-          caption: ExportCaption.format,
-          image: spec.image,
-          pictured: pictured,
-          onImageChanged: _isExporting
-              ? null
-              : (image) => _updateSpec(
-                  spec.copyWith(
-                    format: ExportConteFormat.pageImage,
-                    image: image,
-                  ),
-                ),
-          before: [
-            _pill(
-              keyValue: 'export-conteformat-pdf',
-              label: 'PDF',
-              selected: !pictured,
-              onPick: () =>
-                  _updateSpec(spec.copyWith(format: ExportConteFormat.pdf)),
-            ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            _conteFormatModule(spec, pictured: pictured),
+            ?_contePdfFontWord(),
           ],
         ),
       ),

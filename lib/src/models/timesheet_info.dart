@@ -44,6 +44,7 @@ class TimesheetInfo {
     this.conteFixedText = true,
     this.conteCameraRoom = ConteCameraRoom.standard,
     this.conteWordsSize = conteCellTextSize,
+    this.conteFontFamily,
     this.sheetFixedText = true,
     this.sheetBookNamesShortened = true,
   });
@@ -148,6 +149,12 @@ class TimesheetInfo {
   /// 「글자 크기는 내용이랑 대사만 적용하는 동작이도록」).
   final double conteWordsSize;
 
+  /// The family every word on the conte paper is set in — null for the
+  /// app's own faces — picked in the format window from the list the text
+  /// tool picks from (🗣️I-215, 유저 2026-12-10: 「폰트는 그냥 모든 텍스트에
+  /// 적용되고」).
+  final String? conteFontFamily;
+
   /// Whether a timesheet page writes its fixed lines in its memo band, for
   /// every cut that does not say (`CutMetadata.sheetFixedText`) — the format
   /// window's, as [conteFixedText] is the conte's (유저 2026-11-02, F-542).
@@ -187,6 +194,7 @@ class TimesheetInfo {
     bool? conteFixedText,
     ConteCameraRoom? conteCameraRoom,
     double? conteWordsSize,
+    String? Function()? conteFontFamily,
     bool? sheetFixedText,
     bool? sheetBookNamesShortened,
   }) {
@@ -215,6 +223,9 @@ class TimesheetInfo {
       conteFixedText: conteFixedText ?? this.conteFixedText,
       conteCameraRoom: conteCameraRoom ?? this.conteCameraRoom,
       conteWordsSize: conteWordsSize ?? this.conteWordsSize,
+      conteFontFamily: conteFontFamily == null
+          ? this.conteFontFamily
+          : conteFontFamily(),
       sheetFixedText: sheetFixedText ?? this.sheetFixedText,
       sheetBookNamesShortened:
           sheetBookNamesShortened ?? this.sheetBookNamesShortened,
@@ -250,6 +261,7 @@ class TimesheetInfo {
     if (conteCameraRoom != ConteCameraRoom.standard)
       'conteCameraRoom': conteCameraRoom.name,
     if (conteWordsSize != conteCellTextSize) 'conteWordsSize': conteWordsSize,
+    if (conteFontFamily != null) 'conteFontFamily': conteFontFamily,
     if (!sheetFixedText) 'sheetFixedText': false,
     if (!sheetBookNamesShortened) 'sheetBookNamesShortened': false,
   };
@@ -287,6 +299,7 @@ class TimesheetInfo {
           ConteCameraRoom.standard,
       conteWordsSize:
           (json['conteWordsSize'] as num?)?.toDouble() ?? conteCellTextSize,
+      conteFontFamily: json['conteFontFamily'] as String?,
     );
   }
 
@@ -308,6 +321,7 @@ class TimesheetInfo {
           other.conteFixedText == conteFixedText &&
           other.conteCameraRoom == conteCameraRoom &&
           other.conteWordsSize == conteWordsSize &&
+          other.conteFontFamily == conteFontFamily &&
           other.sheetFixedText == sheetFixedText &&
           other.sheetBookNamesShortened == sheetBookNamesShortened &&
           mapEquals(other.staff, staff) &&
@@ -330,6 +344,7 @@ class TimesheetInfo {
     conteFixedText,
     conteCameraRoom,
     conteWordsSize,
+    conteFontFamily,
     sheetFixedText,
     sheetBookNamesShortened,
     Object.hashAllUnordered(
