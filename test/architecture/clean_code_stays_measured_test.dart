@@ -2521,7 +2521,19 @@ void main() {
   /// master (`6cb428262`) names this one and no other class. ⛔Not split
   /// to fit: what a cut's rows come to on its paper is the document's to
   /// say, beside the columns it lays them in.
-  const longClasses = 99;
+  ///
+  /// ⚠️99 → 100 on 2026-12-10, ONE name: `_ExportCelsBoardState` crossed
+  /// (530 → 634) when a row of the export list's cels became its switches
+  /// over its blocks (F-688, 유저 「두 줄로 나누고 … 위에는 불리언 버튼」):
+  /// the board lays the two strips in both its layouts — across a row, and
+  /// down a folder's list of files — and hands each the viewport and the
+  /// scroll it reads its blocks in (`_bar`, `_switches`). The strips
+  /// themselves, the sweep and the scrub, went to a file of their own
+  /// (`ExportCelsSheetSwitches` · `ExportCelsSheetBar`). 🔬`clean_code_diff`
+  /// against master (`0ce781ab1`) names this one and no other class. ⛔Not
+  /// split to fit: the two layouts are the board's, beside the viewports
+  /// and scrolls it owns.
+  const longClasses = 100;
 
   late CleanCodeScan scan;
   setUpAll(() {

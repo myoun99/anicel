@@ -12,15 +12,9 @@ import '../text/app_strings.dart';
 import '../theme/app_theme.dart' show AppColors, AppCursors, AppShapes;
 import '../timeline/layer_label_controls.dart';
 import '../timeline/layer_rail_columns.dart';
-import '../timeline/rail_column_swipe.dart'
-    show RailColumnSwipe, railRowsAlong;
 import '../timeline/timeline_block_look.dart';
 import '../timeline/timeline_block_word.dart';
 import '../timeline/timeline_cell_style.dart';
-import '../timeline/timeline_frame_scrub.dart'
-    show TimelineFrameScrub, TimelineFrameScrubArea;
-import '../timeline/timeline_row_edges.dart' show TimelineRowEdges;
-import '../timeline/timeline_visible_range.dart' show TimelineVisibleRange;
 import '../timeline/timeline_grid_metrics.dart'
     show timelineLayerRowHeightIn;
 import '../widgets/app_icon_button.dart';
@@ -30,6 +24,7 @@ import '../widgets/boolean_dot.dart';
 import '../widgets/ellipsis_text.dart';
 import '../widgets/pill_strip.dart';
 import 'export_cel_group_plan.dart';
+import 'export_cels_sheet_strips.dart';
 
 /// ONE ROW of the Cels tab's list — a series of FILES: what its switch says
 /// and the files that stand on it, a block each — a stack of the cut the
@@ -332,10 +327,6 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
   final GlobalKey _acrossViewport = GlobalKey();
   final GlobalKey _downViewport = GlobalKey();
 
-  /// Each row's blocks' scrub ([_bar]), by its row and the way its blocks
-  /// run.
-  final Map<(String, Axis), TimelineFrameScrub> _scrubs = {};
-
   @override
   void dispose() {
     _down.dispose();
@@ -343,9 +334,6 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
     _layerFolders.dispose();
     for (final scroll in _folderScrolls.values) {
       scroll.dispose();
-    }
-    for (final scrub in _scrubs.values) {
-      scrub.dispose();
     }
     super.dispose();
   }
@@ -652,17 +640,12 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sheetSwitches(
-          row,
-          axis: Axis.vertical,
-          cellExtent: rowHeight,
-          // As tall as its file's line: the hairline stands under the switch.
-          cellOf: (sheet) => Container(
-            height: rowHeight,
-            decoration: BoxDecoration(border: hairline),
-            child: _sheetSwitch(row, sheet, height: rowHeight - 1),
-          ),
-        ),
+        // As tall as its file's line: the hairline stands under the switch.
+        _switches(row, Axis.vertical, (
+          width: ExportCelsBoard.blockWidth,
+          height: rowHeight,
+          hairline: hairline,
+        )),
         Expanded(
           child: _bar(
             row,
@@ -894,12 +877,11 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sheetSwitches(
-            row,
-            axis: Axis.horizontal,
-            cellExtent: ExportCelsBoard.blockWidth,
-            cellOf: (sheet) => _sheetSwitch(row, sheet, height: switchHeight),
-          ),
+          _switches(row, Axis.horizontal, (
+            width: ExportCelsBoard.blockWidth,
+            height: switchHeight,
+            hairline: null,
+          )),
           Expanded(
             child: _bar(
               row,
@@ -931,153 +913,40 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
         shown: row.idValue == widget.standing && sheet.idValue == widget.shown,
       );
 
-  /// [row]'s switches along [axis], a cell of [cellExtent] each
-  /// ([cellOf]): a press turns its file off or back on at once, and a drag
-  /// from it paints the files it crosses to match — the layer rail's sweep
-  /// ([RailColumnSwipe]), the import window's switches' too.
-  ///
-  /// 🗣️F-688 (유저 2026-12-10): 「윗줄의 출력 전환버튼은누르고 드래그로
-  /// 레이어 버튼 일괄조작처럼 통일해서 일괄로 비출력전환같은거 가능하게」.
-  /// A row's files are its rows: one sweep runs along one row's blocks.
-  Widget _sheetSwitches(
-    ExportCelsBoardRow row, {
-    required Axis axis,
-    required double cellExtent,
-    required Widget Function(ExportListSheet sheet) cellOf,
-  }) {
-    final rowId = row.idValue;
-    final ids = [for (final sheet in row.sheets) sheet.idValue];
-    return RailColumnSwipe<String>(
-      axis: axis,
-      columns: [
-        if (widget.enabled)
-          (
-            column: _switchColumn,
-            // Read off the file as it stands: the press has written by the
-            // time the sweep latches what to paint.
-            valueOf: (id) => switch (widget.sheetNow(rowId, id)) {
-              final sheet? when sheet.planned => sheet.written,
-              _ => null,
-            },
-            toggle: (id) {
-              if (widget.sheetNow(rowId, id) case final sheet?) {
-                widget.onSheetSwitched(sheet);
-              }
-            },
-          ),
-      ],
-      rowsIn: (from, to) => railRowsAlong<String>(
-        from: from,
-        to: to,
-        edges: TimelineRowEdges.uniform(ids.length, cellExtent),
-        built: TimelineVisibleRange(
-          startIndex: 0,
-          endIndexExclusive: ids.length,
-        ),
-        rowAt: (index) => (row: ids[index], id: ids[index]),
-      ),
-      // 「레이어 쪽 버튼은 탭다운」: a switch a sweep starts from acts on the
-      // press, so the press has written what the sweep spreads.
-      child: PressFireScope(
-        fireOn: PressFire.down,
-        child: Flex(
-          direction: axis,
-          mainAxisSize: MainAxisSize.min,
-          children: [for (final sheet in row.sheets) cellOf(sheet)],
-        ),
-      ),
-    );
-  }
-
-  /// [sheet]'s switch: the app's boolean over whether its file is written
-  /// — a file that can be none says why, as its block did when it was the
-  /// press.
-  Widget _sheetSwitch(
-    ExportCelsBoardRow row,
-    ExportListSheet sheet, {
-    required double height,
-  }) => RailSwipeColumnPointer(
-        column: _switchColumn,
-        child: BooleanDotButton(
-          keyValue: 'export-cels-output-${row.idValue}-${sheet.idValue}',
-          tooltip: AppText.strings.exExport,
-          value: sheet.written,
-          size: AppIconButtonBox(
-            width: ExportCelsBoard.blockWidth,
-            height: height,
-            iconSize: 12,
-          ),
-          onChanged: widget.enabled
-              ? (_) => widget.onSheetSwitched(sheet)
-              : null,
-        ),
-      );
-
-  /// [blocks] — [row]'s, along [axis] — pressed and dragged as a ruler is
-  /// ([TimelineFrameScrubArea]): the press shows the block under it at
-  /// once, and a drag shows each block it comes to.
-  ///
-  /// 🗣️F-688 (유저 2026-12-10): 「아래는 기존블럭이랑 같은디자인에,
-  /// 누르면 해당 블럭위치 이동같은것 … 아랫줄 블럭 추가기능으로 룰러
-  /// 드래그하듯이 드래그하면 여러블럭 이동하는느낌」.
+  /// [blocks] — [row]'s, along [axis] — on their strip
+  /// ([ExportCelsSheetBar]): a press shows the block under it, a drag each
+  /// block it comes to, read in the viewport the blocks scroll in.
   Widget _bar(ExportCelsBoardRow row, Axis axis, Widget blocks) {
-    if (!widget.enabled) {
-      return blocks;
-    }
-    return MouseRegion(
-      cursor: AppCursors.press,
-      child: TimelineFrameScrubArea(scrub: _scrubOf(row, axis), child: blocks),
-    );
-  }
-
-  /// [row]'s blocks' scrub along [axis] — the ruler's
-  /// ([TimelineFrameScrub]), its frames the row's files: read in the
-  /// viewport they scroll in, a block a cell. Its strip's end does not grow
-  /// (no runway): an edge pan holds to the files there are.
-  TimelineFrameScrub _scrubOf(ExportCelsBoardRow row, Axis axis) {
-    final rowId = row.idValue;
     final across = axis == Axis.horizontal;
-    final scroll = across ? _across : _down;
-    return _scrubs.putIfAbsent(
-      (rowId, axis),
-      () => TimelineFrameScrub(
-        axis: axis,
-        viewportKey: across ? _acrossViewport : _downViewport,
-        controller: scroll,
-        sinks: () => (
-          selected: (index) => _show(rowId, index),
-          scrubbed: (index) => _show(rowId, index),
-          ended: null,
-          pressed: null,
-        ),
-        frameCellExtent: () => across
-            ? ExportCelsBoard.blockWidth
-            : timelineLayerRowHeightIn(context),
-        renderedFrameCount: () => _rowNamed(rowId)?.sheets.length ?? 0,
-        scrolledFrameOffset: () => scroll.hasClients ? scroll.offset : 0,
-        runway: null,
-        // What moves the blocks under a still pointer: their scroll.
-        hoverMoves: scroll,
-      ),
+    return ExportCelsSheetBar(
+      axis: axis,
+      viewportKey: across ? _acrossViewport : _downViewport,
+      scroll: across ? _across : _down,
+      cellExtent: across
+          ? ExportCelsBoard.blockWidth
+          : timelineLayerRowHeightIn(context),
+      count: row.sheets.length,
+      onShown: widget.enabled
+          ? (index) => widget.onSheetShown(row, row.sheets[index])
+          : null,
+      child: blocks,
     );
   }
 
-  /// [rowId]'s file at [index], shown — an index the scrub holds to the
-  /// row's files ([TimelineFrameScrub.renderedFrameCount]), from a strip
-  /// laid only while the board takes a press ([_bar]).
-  void _show(String rowId, int index) {
-    final row = _rowNamed(rowId);
-    if (row != null) {
-      widget.onSheetShown(row, row.sheets[index]);
-    }
-  }
-
-  ExportCelsBoardRow? _rowNamed(String rowId) =>
-      widget.rows.where((row) => row.idValue == rowId).firstOrNull;
+  /// [row]'s switches along [axis], each in a [cell] ([ExportCelsSheetSwitches]).
+  Widget _switches(
+    ExportCelsBoardRow row,
+    Axis axis,
+    ExportCelsSwitchCell cell,
+  ) => ExportCelsSheetSwitches(
+    rowId: row.idValue,
+    sheets: row.sheets,
+    axis: axis,
+    cell: cell,
+    sheetNow: (id) => widget.sheetNow(row.idValue, id),
+    onSwitched: widget.enabled ? widget.onSheetSwitched : null,
+  );
 }
-
-/// The column a block's switch stands in — what a drag from one sweeps.
-const Object _switchColumn = #exportCelsOutput;
 
 /// The icon of one of the cut's documents: its own panel's, as the
 /// workspace's tab wears it.
