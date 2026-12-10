@@ -9,6 +9,7 @@ import 'axis_turn.dart' show extentAlong, partAlong;
 import 'timeline_grid_screen.dart' show TimelineGridScreenHost;
 import 'timeline_grid_tile_store.dart';
 import 'timeline_row_edges.dart';
+import 'timeline_row_freeze.dart' show edgeAutoPanLeadOf;
 
 /// How far a drag at [pos] has pushed past either end of a [extent]-long
 /// axis, once it enters the [edge]-wide band at either end: negative near
@@ -153,20 +154,26 @@ double nextPageScrollOffset(
 /// walk or a page stopped at the cut's end while the folded row, which
 /// keeps its window as a value, went on. A ROW axis has no cells to grow:
 /// [endless] false keeps it inside its range.
+///
+/// [lead] is how far into the view its leading edge stands — past rows a
+/// freeze holds there (F-689): what the view shows of the rest starts there.
 void _jumpUsing(
   ScrollController controller,
   RevealedItem item,
   double Function(ScrollWindow window, RevealedItem item) law, {
   required bool endless,
+  double lead = 0,
 }) {
   final position = controller.position;
   if (!scrollableIsShown(position)) {
     return;
   }
-  final wanted = law((
-    offset: position.pixels,
-    viewport: position.viewportDimension,
-  ), item);
+  final wanted =
+      law((
+        offset: position.pixels + lead,
+        viewport: position.viewportDimension - lead,
+      ), item) -
+      lead;
   final target = endless
       ? math.max(position.minScrollExtent, wanted)
       : wanted.clamp(position.minScrollExtent, position.maxScrollExtent);
@@ -387,17 +394,21 @@ double edgeAutoPanDelta(double pos, double extent, {double edge = 24.0}) {
 /// move ([DragUpdateDetails.delta]), reaches nowhere: the travel and the
 /// pan read the one count, and a pan with no travel is the frames flowing
 /// under a still hand.
+///
+/// [lead] is how far into the view its leading edge stands — past rows a
+/// freeze holds there ([edgeAutoPanLeadOf]).
 double edgeAutoPanReach(
   DragUpdateDetails update,
   RenderBox viewport,
-  Axis axis,
-) {
+  Axis axis, {
+  double lead = 0,
+}) {
   if (update.delta == Offset.zero) {
     return 0;
   }
   return edgeAutoPanDelta(
-    partAlong(axis, viewport.globalToLocal(update.globalPosition)),
-    extentAlong(axis, viewport.size),
+    partAlong(axis, viewport.globalToLocal(update.globalPosition)) - lead,
+    extentAlong(axis, viewport.size) - lead,
   );
 }
 
@@ -432,7 +443,12 @@ double edgeAutoPanApply({
   if (scrollable == null || viewport is! RenderBox || !viewport.hasSize) {
     return 0;
   }
-  final delta = edgeAutoPanReach(update, viewport, axis);
+  final delta = edgeAutoPanReach(
+    update,
+    viewport,
+    axis,
+    lead: edgeAutoPanLeadOf(context, axis, scrollable.position.pixels),
+  );
   if (delta == 0) {
     return 0;
   }
@@ -581,8 +597,14 @@ typedef RevealedStep = ({ScrollController controller, double extent, int at});
 /// The ROW axis of a grid's reveal: the scrollable that runs it, and the row
 /// the selection stands on — null when it is not drawn — at its own place
 /// along the rail (I-89 ③: the rows are not all one height, so a row is no
-/// longer step `at` of one [RevealedStep.extent]).
-typedef RevealedRow = ({ScrollController controller, RevealedItem? item});
+/// longer step `at` of one [RevealedStep.extent]); and how far the rows a
+/// section pin freezes reach into the view from its leading edge, [lead]
+/// (F-689) — a row is revealed past them.
+typedef RevealedRow = ({
+  ScrollController controller,
+  RevealedItem? item,
+  double lead,
+});
 
 /// Row [at] of [edges] as a reveal brings it into view, with [margin] of
 /// neighbour kept in sight around it — null for a row that is not drawn.
@@ -619,7 +641,13 @@ void revealSelectionOnBothAxes({
   }
   final row = rows.item;
   if (row != null && row.extent > 0 && rows.controller.hasClients) {
-    _jumpUsing(rows.controller, row, revealScrollOffset, endless: false);
+    _jumpUsing(
+      rows.controller,
+      row,
+      revealScrollOffset,
+      endless: false,
+      lead: rows.lead,
+    );
   }
 }
 

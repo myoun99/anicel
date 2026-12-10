@@ -84,6 +84,40 @@ List<RailSwipeRow<TRow>> railRowsAlong<TRow>({
   ];
 }
 
+/// [RailColumnSwipe.rowsIn] where a section pin freezes the first [lead]
+/// of the rows at the view's leading edge, the view scrolled to [pixels]
+/// (F-689): the rows SHOWN along the segment from [from] to [to] — counted
+/// along the rail as the swipe counts it, the rows as the scroll stands
+/// them. Where it crosses the band they are the frozen rows, at the places
+/// they show ([frozen]); past it, the rows the scroll carries ([carried]).
+/// A row the band covers is shown nowhere, so no swipe reaches it.
+List<RailSwipeRow<TRow>> railRowsShownAlong<TRow>({
+  required double from,
+  required double to,
+  required double lead,
+  required double pixels,
+  required List<RailSwipeRow<TRow>> Function(double from, double to) frozen,
+  required List<RailSwipeRow<TRow>> Function(double from, double to) carried,
+}) {
+  if (pixels <= 0 || lead <= 0) {
+    return carried(from, to);
+  }
+  final low = math.min(from, to);
+  final high = math.max(from, to);
+  final bandEnd = pixels + lead;
+  return [
+    if (low < bandEnd)
+      for (final row in frozen(low - pixels, math.min(high, bandEnd) - pixels))
+        (
+          row: row.row,
+          id: row.id,
+          start: row.start + pixels,
+          end: row.end + pixels,
+        ),
+    if (high >= bandEnd) ...carried(math.max(low, bandEnd), high),
+  ];
+}
+
 /// The history a sweep writes into, provided by the hosts that wire rails
 /// to a session.
 ///

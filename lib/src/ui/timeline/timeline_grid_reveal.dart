@@ -25,6 +25,10 @@ abstract interface class TimelineRevealHost {
   /// The rows the latest pass drew, and where each stands across.
   List<TimelineDisplayRow> get drawnRows;
   TimelineRowEdges get rowEdges;
+
+  /// How many of [drawnRows] a section pin freezes in view, from the first,
+  /// and how far they reach (F-689) — none where nothing is pinned.
+  ({int count, double extent}) get frozenRows;
 }
 
 /// SCROLLING A GRID TO ITS CURSOR — bringing a selection back on screen,
@@ -91,6 +95,12 @@ final class TimelineGridReveal {
   void _reveal() {
     final hooks = _grid.hooks;
     final metrics = _grid.metrics;
+    final frozen = _grid.frozenRows;
+    final at = indexOfDisplayRow(
+      _grid.drawnRows,
+      current: hooks.currentRowHooks?.currentRow.value,
+      activeLayerId: hooks.activeLayerId,
+    );
     revealSelectionOnBothAxes(
       frames: (
         controller: _grid.frameScroll,
@@ -99,15 +109,11 @@ final class TimelineGridReveal {
       ),
       rows: (
         controller: _grid.rowScroll,
-        item: revealedRowOf(
-          _grid.rowEdges,
-          indexOfDisplayRow(
-            _grid.drawnRows,
-            current: hooks.currentRowHooks?.currentRow.value,
-            activeLayerId: hooks.activeLayerId,
-          ),
-          metrics.layerRowHeight,
-        ),
+        // A frozen row is always in view: nothing scrolls to it.
+        item: at < frozen.count
+            ? null
+            : revealedRowOf(_grid.rowEdges, at, metrics.layerRowHeight),
+        lead: frozen.extent,
       ),
     );
   }

@@ -53,6 +53,7 @@ import 'timeline_grid_shell.dart';
 import 'laid_zoom.dart';
 import 'timeline_layer_controls_row.dart';
 import 'timeline_section_policy.dart';
+import 'timeline_row_freeze.dart';
 import 'timeline_section_runs.dart';
 import 'timeline_row_edges.dart';
 import 'timeline_row_window_walk.dart';
@@ -325,6 +326,11 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
   /// the scroll's crossing cuts the window against ([_drawnEdges]).
   double _rowViewportExtent = 0;
 
+  /// The rows a section pin keeps at the top of the view in the pass that
+  /// drew them, and how far they reach ([timelineFrozenRowCount], F-689) —
+  /// none where nothing is pinned.
+  ({int count, double extent}) _freeze = (count: 0, extent: 0.0);
+
   /// The host's record of the layer axis ([LayerTimelineGrid.layerAxisOffset])
   /// followed — the place's the grid shows now, as the frame axis's is.
   late final KeptAxisFollow _keptRows;
@@ -423,6 +429,13 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
 
   @override
   TimelineRowEdges get rowEdges => _dragEdges;
+
+  @override
+  ({int count, double extent}) get frozenRows => _freeze;
+
+  /// The freeze as a drag under the rows reads it ([RowFreezeScope]).
+  RowFreeze get _rowFreeze =>
+      RowFreeze(axis: Axis.vertical, lead: _freeze.extent);
 
   @override
   void didUpdateWidget(covariant LayerTimelineGrid oldWidget) {
@@ -671,9 +684,18 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     List<TimelineDisplayRow> rows,
     TimelineRowEdges edges,
   ) {
-    final rowWindow =
+    final laid =
         _rowWalk.laid() ??
         TimelineVisibleRange(startIndex: 0, endIndexExclusive: rows.length);
+    // F-689: the frozen rows are the band's ([_frozenWindow]) — the body
+    // under it builds none of them.
+    final frozen = math.min(_freeze.count, rows.length);
+    final rowWindow = frozen == 0
+        ? laid
+        : TimelineVisibleRange(
+            startIndex: math.max(laid.startIndex, frozen),
+            endIndexExclusive: math.max(laid.endIndexExclusive, frozen),
+          );
     final windowRows = rows.sublist(
       rowWindow.startIndex,
       rowWindow.endIndexExclusive,
@@ -692,9 +714,10 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     var pinnedIndex = -1;
     if (heldRow != null) {
       pinnedIndex = rows.indexWhere((row) => row.address == heldRow);
-      if (pinnedIndex >= rowWindow.startIndex &&
-          pinnedIndex < rowWindow.endIndexExclusive) {
-        // Already built by the window.
+      if (pinnedIndex < frozen ||
+          pinnedIndex >= rowWindow.startIndex &&
+              pinnedIndex < rowWindow.endIndexExclusive) {
+        // Already built — by the window, or frozen, by the band.
         pinnedIndex = -1;
       }
     }
@@ -714,6 +737,77 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
         world: widget.hooks.substrateGeneration,
       ),
       pass: (_pass, edges),
+    );
+  }
+
+  /// The frozen rows' window (F-689): every one of them, built wherever the
+  /// scroll stands — the band holds them in view.
+  _RowWindow _frozenWindow(
+    List<TimelineDisplayRow> rows,
+    TimelineRowEdges edges,
+  ) {
+    final count = math.min(_freeze.count, rows.length);
+    return _RowWindow(
+      range: TimelineVisibleRange(startIndex: 0, endIndexExclusive: count),
+      rows: rows.sublist(0, count),
+      edges: edges,
+      leadingSpacerHeight: 0,
+      trailingSpacerHeight: edges.total - edges.startOf(count),
+      pinnedIndex: -1,
+      pinnedBefore: false,
+      pinnedAfter: false,
+      berths: _rowBerths.berthsFor(
+        rows,
+        world: widget.hooks.substrateGeneration,
+      ),
+      pass: (_pass, edges),
+    );
+  }
+
+  /// THE FROZEN ROWS' BAND over a pane of the body [extent] long (F-689):
+  /// [pane] — the pane's own layers, laid as the body lays them — cut to
+  /// the frozen rows and held at the view's top once the scroll has brought
+  /// them there ([ScrollStillHold.atLeadingEdge]), on the grid's ground and
+  /// taking every press inside it, so nothing of the rows scrolled under it
+  /// shows or is pressed. A scroll moves its layer and builds nothing. Null
+  /// where nothing is frozen.
+  Widget? _frozenBand({
+    required double extent,
+    required Widget Function() pane,
+  }) {
+    final frozen = _freeze.extent;
+    if (_freeze.count == 0 || frozen <= 0) {
+      return null;
+    }
+    return ScrollStill(
+      controller: _verticalScrollController,
+      axisDirection: AxisDirection.down,
+      hold: ScrollStillHold.atLeadingEdge,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: double.infinity,
+          height: frozen,
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.topLeft,
+                minHeight: extent,
+                maxHeight: extent,
+                child: ColoredBox(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  child: RowFreezeScope(
+                    freeze: _rowFreeze,
+                    onTheBand: true,
+                    child: pane(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1043,7 +1137,55 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
   ) {
     // Where on the frames the pointer hovers over the rows (I-211-Q1): the
     // grid's one hover, the ruler's too.
-    final rowsBody = HeldHoverRegion<TimelineFrameHover>(
+    final rowsBody = RowFreezeScope(
+      freeze: _rowFreeze,
+      child: _rowsBodyHovered(rows, window, rangeGesture, laneRange),
+    );
+    // F-689: the frozen rows' own body, on no screen of the engine — the
+    // band holds them still, and a screen moves its tiles with the scroll
+    // it hears. Its hover is the frozen rows': the band does not scroll
+    // down the rows.
+    final frozenRowsBody = _freeze.count == 0
+        ? null
+        : HeldHoverRegion<TimelineFrameHover>(
+            hover: _rulerScrub.frameHover,
+            scrolled: () => Offset(_frameAxis.paintedOffset, 0),
+            at: (local) => timelineFrameHoverAt(
+              local,
+              axis: Axis.horizontal,
+              frames: _frameGeometry.value,
+              rows: (
+                edges: window.edges,
+                addressOf: timelineDisplayRowAddressOf(rows),
+              ),
+            ),
+            child: _rowBerths.counting(
+              _buildFrameRowsBody(
+                rows,
+                _frozenWindow(rows, window.edges),
+                rangeGesture,
+                laneRange,
+              ),
+            ),
+          );
+    return _frameGridAreaOf(
+      rowsBody,
+      frozenRowsBody,
+      rows,
+      window,
+      verticalContentHeight,
+    );
+  }
+
+  /// The rows the scroll carries, where the pointer hovers over them on the
+  /// frames (I-211-Q1): the grid's one hover, the ruler's too.
+  Widget _rowsBodyHovered(
+    List<TimelineDisplayRow> rows,
+    _RowWindowCut window,
+    TimelineRangeGestureCallbacks? rangeGesture,
+    TimelineLaneRangeCallbacks? laneRange,
+  ) {
+    return HeldHoverRegion<TimelineFrameHover>(
       hover: _rulerScrub.frameHover,
       scrolled: () => Offset(
         _frameAxis.paintedOffset,
@@ -1065,6 +1207,17 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
         ),
       ),
     );
+  }
+
+  /// The frame area around [rowsBody] — the rows the scroll carries — and,
+  /// held over them, [frozenRowsBody]'s band where rows are frozen (F-689).
+  Widget _frameGridAreaOf(
+    Widget rowsBody,
+    Widget? frozenRowsBody,
+    List<TimelineDisplayRow> rows,
+    _RowWindowCut window,
+    double verticalContentHeight,
+  ) {
     return Expanded(
       child: KeyedSubtree(
         key: const ValueKey<String>('timeline-frame-grid-area'),
@@ -1104,12 +1257,12 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
                 _renderedFrameCount,
                 _metrics.frameCellWidth,
               );
-              return TimelineFrameScrollViewport(
-                controller: _horizontalScrollController,
-                contentWidth: totalFrameContentWidth,
-                contentHeight: verticalContentHeight,
-                child: TimelineFrameGridStack(
-                  rowsBody: rowsBody,
+              TimelineFrameGridStack stackOf(
+                Widget body, {
+                bool onTheEngine = true,
+              }) => TimelineFrameGridStack(
+                  onTheEngine: onTheEngine,
+                  rowsBody: body,
                   // UI-R13 #7 → I-44:
                   // one sheet under EVERY
                   // row — grounds, lines
@@ -1141,6 +1294,29 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
                     verticalContentHeight,
                     viewportWidth,
                   ),
+                );
+              final band = frozenRowsBody == null
+                  ? null
+                  : _frozenBand(
+                      extent: verticalContentHeight,
+                      pane: () => stackOf(frozenRowsBody, onTheEngine: false),
+                    );
+              // One stack whether a band is held or not, so a pin builds
+              // nothing of the rows' again.
+              return TimelineFrameScrollViewport(
+                controller: _horizontalScrollController,
+                contentWidth: totalFrameContentWidth,
+                contentHeight: verticalContentHeight,
+                child: Stack(
+                  fit: StackFit.passthrough,
+                  children: [
+                    stackOf(rowsBody),
+                    if (band != null)
+                      Positioned.fill(
+                        key: const ValueKey<String>('timeline-frozen-band'),
+                        child: band,
+                      ),
+                  ],
                 ),
               );
             }),
@@ -1262,6 +1438,14 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
                                   rows,
                                   drawnRows,
                                   bodyViewportHeight,
+                                );
+                                final frozenRows = timelineFrozenRowCount(
+                                  timelineSectionRuns(drawnRows),
+                                  widget.hooks.pinnedSections,
+                                );
+                                _freeze = (
+                                  count: frozenRows,
+                                  extent: drawnEdges.startOf(frozenRows),
                                 );
                                 // The rows reach where their edges end — an
                                 // open graph's room included (I-89 ③).

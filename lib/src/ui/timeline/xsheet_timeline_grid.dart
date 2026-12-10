@@ -492,6 +492,9 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
   TimelineRowEdges get rowEdges => _dragEdges;
 
   @override
+  ({int count, double extent}) get frozenRows => (count: 0, extent: 0.0);
+
+  @override
   void didUpdateWidget(covariant XSheetTimelineGrid oldWidget) {
     super.didUpdateWidget(oldWidget);
     _reveal.follow(oldWidget.hooks, widget.hooks);

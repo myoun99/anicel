@@ -36,7 +36,14 @@ class TimelineFrameGridStack extends StatelessWidget {
     required this.frameCellExtent,
     required this.playbackFrameCount,
     this.noriShiro,
+    this.onTheEngine = true,
   });
+
+  /// Whether [rowsBody] lays its tiles on the engine's screen
+  /// ([TimelineGridScreenHost]) — not the frozen rows' band (F-689), which
+  /// a scroll does not move while the screen moves its tiles by every
+  /// scroll it hears: there each row draws its own cells.
+  final bool onTheEngine;
 
   /// The FRAME axis: horizontal in the timeline, vertical in the x-sheet.
   final Axis axis;
@@ -132,7 +139,7 @@ class TimelineFrameGridStack extends StatelessWidget {
           ),
         // Over the sheet, under the rows: their tiles on the GPU's screen
         // (grid-on-the-engine ④).
-        TimelineGridScreenHost(child: rowsBody),
+        if (onTheEngine) TimelineGridScreenHost(child: rowsBody) else rowsBody,
         _playheadSlot(),
         _whereTheFilmStops(DeviceGrid.of(context)),
       ],
