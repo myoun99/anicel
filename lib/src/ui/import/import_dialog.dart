@@ -464,6 +464,18 @@ typedef _Shown = ({
 class _ImportDialogState extends State<ImportDialog> {
   final List<String> _files = [];
 
+  /// The pictures of the numbered runs set apart ([_setApart]), each by
+  /// its pool key, to the row its run stood as.
+  final Map<String, String> _apartFrom = {};
+
+  /// The pictures set apart that were not handed in: listed for their run,
+  /// and gone from the list again with it ([_setTogether]).
+  final Set<String> _listedForApart = {};
+
+  /// What a run's row answered when its run was set apart — its span, its
+  /// fit, its label — answered again when it is set together.
+  final Map<String, ImportFileSettings?> _answeredTogether = {};
+
   /// Whether [path]'s row only REGISTERS — its 넣을 곳 is 「미디어」 — as
   /// its row answers ([ImportFileSettings.intoPool]), unless the context
   /// answered: a pool's door registers every row ([ImportDialog.poolOnly],
@@ -698,8 +710,9 @@ class _ImportDialogState extends State<ImportDialog> {
       mark: labelOfPickedPicture(
         mediaFileName(path),
         folderName: _personsFolderOf(path),
-        // By its names: whether it is placed is the seed's own answer.
-        inARun: _namedRunOf(path) != null,
+        // By its names: whether it is placed is the seed's own answer. A
+        // picture set apart from its run is a picture of its own.
+        inARun: _namedRunOf(path) != null && !_isApart(path),
       ),
     );
     final preset = _poolEntryFor(path)?.preset;
@@ -826,7 +839,7 @@ class _ImportDialogState extends State<ImportDialog> {
   /// stood twice — standing as its names say from the first, it stands once
   /// unless a size cuts the run.
   PictureRun? _runOf(String path) {
-    if (!_placing(path)) {
+    if (!_placing(path) || _isApart(path)) {
       return null;
     }
     final key = normalizedMediaPath(path);
@@ -2974,6 +2987,8 @@ class _ImportDialogState extends State<ImportDialog> {
         // 존재하도록」 for new ones).
         if (any((path) => _keepingEntryFor(path) == null)) _fileColumn(),
         if (placementAsked) _fitColumn(),
+        // A run's row's, or a picture's set apart from one (I-216).
+        if (any(_bundleAsked)) _bundleColumn(),
         // A Photoshop document's, a movie-with-sound's, a picture's own
         // question — one column, each row its own (F-282) — in every
         // window, a pool's door's too (I-171-Q2).
@@ -3153,6 +3168,111 @@ class _ImportDialogState extends State<ImportDialog> {
       },
     ),
   );
+
+  /// THE 「묶음」 COLUMN — whether a numbered run comes in as its run's one
+  /// row, or as a row each of its pictures: set apart ([_setApart]), each
+  /// picture is a row of its own — its own answers, its own switch, a
+  /// picture of its own (the 「옵션」 column asks its kind) — and any of
+  /// them set together again stands as the run's row ([_setTogether]).
+  ///
+  /// 🗣️I-216 (유저 2026-12-10): 「묶음된 항목에서 묶음말고 단일파일만
+  /// 임포트하고싶을때가있음」 — -Q1 = 3 「둘 다」 (this, and the source
+  /// line's 「선택한 파일만」, [_onlyPicked]) · -Q2 = 1: a column of its
+  /// own, asked only of a run's row or a picture set apart from one; a
+  /// window with neither has none, as it has no 「파일」 column where no row
+  /// asks it. ↩️-Q1 drew it in the run row's 「옵션」 cell, which a picture
+  /// set apart already answers its kind in.
+  ImportColumn<Object?> _bundleColumn() => ImportColumn<Object?>(
+    id: 'bundle',
+    label: AppText.strings.imBundle,
+    style: ImportColumnStyle.toggle,
+    values: const [false, true],
+    labelOf: (value) => importOnOffLabel(value == true),
+    valueOf: (path) => !_isApart(path),
+    appliesTo: _bundleAsked,
+    enabledFor: (path, value) => true,
+    onPick: (paths, value) => setState(() {
+      for (final path in paths.toList()) {
+        value == true ? _setTogether(path) : _setApart(path);
+      }
+    }),
+  );
+
+  /// Whether the 「묶음」 column is [path]'s row's: a run's, or a picture's
+  /// set apart from one.
+  bool _bundleAsked(String path) => _isApart(path) || _runOf(path) != null;
+
+  /// Whether [path] is a picture of a run set apart.
+  bool _isApart(String path) =>
+      _apartFrom.containsKey(normalizedMediaPath(path));
+
+  /// [row]'s run, set apart: each of its pictures listed as a row of its
+  /// own in the run's order where the run's row stood — the ones handed in
+  /// already where they are — and the row's answers kept for when it is
+  /// set together.
+  void _setApart(String row) {
+    final run = _runOf(row);
+    if (run == null) {
+      return;
+    }
+    final pictures = [
+      for (final picture in run.pictures) _runPicturePath(row, picture),
+    ];
+    final listed = {for (final path in _files) normalizedMediaPath(path)};
+    final mine = pictures.indexWhere(
+      (picture) => normalizedMediaPath(picture) == normalizedMediaPath(row),
+    );
+    final added = <({String path, bool before})>[
+      for (final (index, picture) in pictures.indexed)
+        if (!listed.contains(normalizedMediaPath(picture)))
+          (path: picture, before: index < mine),
+    ];
+    _answeredTogether[row] = _settings.remove(row);
+    for (final picture in pictures) {
+      _apartFrom[normalizedMediaPath(picture)] = row;
+    }
+    final at = _files.indexOf(row);
+    _files.insertAll(at + 1, [
+      for (final each in added)
+        if (!each.before) each.path,
+    ]);
+    _files.insertAll(at, [
+      for (final each in added)
+        if (each.before) each.path,
+    ]);
+    for (final each in added) {
+      _listedForApart.add(each.path);
+      _probe(each.path);
+    }
+  }
+
+  /// The run [picture] was set apart from, together again as the row it
+  /// stood as — the pictures listed for it gone from the list, their
+  /// answers with them, and the row's own answered again.
+  void _setTogether(String picture) {
+    final row = _apartFrom[normalizedMediaPath(picture)];
+    if (row == null) {
+      return;
+    }
+    final run = {
+      for (final MapEntry(key: each, value: from) in _apartFrom.entries)
+        if (from == row) each,
+    };
+    _apartFrom.removeWhere((_, from) => from == row);
+    final gone = {
+      for (final listed in _listedForApart)
+        if (run.contains(normalizedMediaPath(listed))) listed,
+    };
+    _listedForApart.removeAll(gone);
+    _files.removeWhere(gone.contains);
+    _settings.removeWhere((path, _) => run.contains(normalizedMediaPath(path)));
+    if (_answeredTogether.remove(row) case final answered?) {
+      _settings[row] = answered;
+    }
+    if (gone.contains(_standing)) {
+      _standing = row;
+    }
+  }
 
   /// What [path]'s row may answer in the 「옵션」 column: its own kind's.
   List<Object?> _optionAnswers(String path) => switch (_optionAsked(path)) {

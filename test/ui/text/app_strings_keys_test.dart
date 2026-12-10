@@ -885,6 +885,7 @@ void main() {
     'imKeepExplain': (s) => s.imKeepExplain,
     'imReferenceExplain': (s) => s.imReferenceExplain,
     'imOptions': (s) => s.imOptions,
+    'imBundle': (s) => s.imBundle,
     'imPictureAndSound': (s) => s.imPictureAndSound,
     'imPictureOnly': (s) => s.imPictureOnly,
     'imSoundOnly': (s) => s.imSoundOnly,

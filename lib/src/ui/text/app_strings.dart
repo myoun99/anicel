@@ -1958,6 +1958,9 @@ enum AppStrings {
   String get imModeReference => _s('imModeReference');
   String get imBake => _s('imBake');
   String get imOptions => _s('imOptions');
+
+  /// The import table's column a numbered run is set apart in (I-216).
+  String get imBundle => _s('imBundle');
   String get imPictureAndSound => _s('imPictureAndSound');
   String get imPictureOnly => _s('imPictureOnly');
   String get imSoundOnly => _s('imSoundOnly');
@@ -3715,6 +3718,7 @@ enum AppStrings {
     'imModeReference': 'Link',
     'imBake': 'Rasterize',
     'imOptions': 'Options',
+    'imBundle': 'Bundle',
     'imPictureAndSound': 'Picture + sound',
     'imPictureOnly': 'Picture only',
     'imSoundOnly': 'Sound only',
@@ -5699,6 +5703,7 @@ enum AppStrings {
     'imModeReference': 'リンク',
     'imBake': 'ラスタライズ',
     'imOptions': 'オプション',
+    'imBundle': 'まとめ',
     'imPictureAndSound': '絵 + 音',
     'imPictureOnly': '絵のみ',
     'imSoundOnly': '音のみ',
@@ -7811,6 +7816,7 @@ enum AppStrings {
     'imModeReference': '참조',
     'imBake': '래스터라이즈',
     'imOptions': '옵션',
+    'imBundle': '묶음',
     'imPictureAndSound': '그림 + 소리',
     'imPictureOnly': '그림만',
     'imSoundOnly': '소리만',
@@ -10064,6 +10070,7 @@ enum AppStrings {
     'imModeReference': 'Lier',
     'imBake': 'Pixelliser',
     'imOptions': 'Options',
+    'imBundle': 'Groupe',
     'imPictureAndSound': 'Image + son',
     'imPictureOnly': 'Image seule',
     'imSoundOnly': 'Son seul',
@@ -12139,6 +12146,7 @@ enum AppStrings {
     'imModeReference': '链接',
     'imBake': '栅格化',
     'imOptions': '选项',
+    'imBundle': '成组',
     'imPictureAndSound': '画面 + 声音',
     'imPictureOnly': '仅画面',
     'imSoundOnly': '仅声音',
