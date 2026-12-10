@@ -350,14 +350,17 @@ void main() {
       reason: '⛔전제: the drawing is selected',
     );
 
-    // … carried on along the frames, and up over the band.
+    // … carried on along the frames, and up deep into the band: as far
+    // over the rows under it as the hand can be.
     final carry = await tester.startGesture(
       onCells(tester, pressed, 1),
       kind: PointerDeviceKind.mouse,
     );
     await carry.moveTo(onCells(tester, pressed, 7));
     await tester.pump();
-    await carry.moveTo(Offset(onCells(tester, pressed, 7).dx, band - 4));
+    await carry.moveTo(
+      Offset(onCells(tester, pressed, 7).dx, tester.getTopLeft(viewport).dy + 5),
+    );
     await tester.pump();
     await carry.up();
     await tester.pumpAndSettle();
