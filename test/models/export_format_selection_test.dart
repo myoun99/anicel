@@ -354,7 +354,20 @@ void main() {
         pngLevel: 9,
         alphaKind: ExportAlphaKind.premultiplied,
       );
-      expect(ExportFormatSelection.fromJson(asked.toJson()), asked);
+      final back = ExportFormatSelection.fromJson(asked.toJson());
+      expect(
+        (back.tgaRunLength, back.tiffCompression, back.pngLevel, back.alphaKind),
+        (false, ExportTiffCompression.lzw, 9, ExportAlphaKind.premultiplied),
+      );
+      expect(back, asked);
+      for (final (field, other) in [
+        ('TGA', before.copyWith(tgaRunLength: false)),
+        ('TIFF', before.copyWith(tiffCompression: ExportTiffCompression.none)),
+        ('PNG', before.copyWith(pngLevel: 1)),
+        ('alpha', before.copyWith(alphaKind: ExportAlphaKind.premultiplied)),
+      ]) {
+        expect(other, isNot(before), reason: '$field tells two apart');
+      }
       expect(before.copyWith(pngLevel: 0).pngLevel, 1);
       expect(before.copyWith(pngLevel: 12).pngLevel, 9);
     });
