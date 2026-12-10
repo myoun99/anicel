@@ -259,12 +259,10 @@ class CanvasPlaybackController extends ChangeNotifier
   /// Frames not shown to keep real time this pass ([PlayheadWayCount]).
   int get droppedFrames => _way.dropped;
 
-  /// The frames a second the run showed over the last second
-  /// ([PlayheadWayCount.pace]) — null while nothing plays.
+  /// The frames a second the run showed this last second ([ShownPace]).
   double? get shownPerSecond => _run == null ? null : _way.pace.perSecond();
 
-  /// Whether the run kept its clock over the last second
-  /// ([ShownPace.keepsTime]) — false while nothing plays.
+  /// Whether the run kept its clock this last second ([ShownPace]).
   bool get keepsItsClock => _run != null && _way.pace.keepsTime();
 
   /// 🚨★★★ T28 — PLAYING, OR NOT. There is no third state.
