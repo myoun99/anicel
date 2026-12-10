@@ -25,7 +25,8 @@ import '../../helpers/pdf_content.dart';
 /// its maker forbids the cutting — and one its maker keeps out of documents
 /// in the app's faces. Read back out of the file it writes.
 void main() {
-  ConteSheetSource sourceNamed(String name) => ConteSheetSource(
+  ConteSheetSource sourceNamed(String name, {String action = 'BA'}) =>
+      ConteSheetSource(
     cuts: [
       ConteCutSource(
         cutId: const CutId('a'),
@@ -33,11 +34,11 @@ void main() {
         durationFrames: 24,
         cumulativeEndFrames: 24,
         cells: [
-          const ConteCellSource(
+          ConteCellSource(
             startFrame: 0,
             endFrameExclusive: 24,
             pictureFrame: 0,
-            action: 'BA',
+            action: action,
           ),
         ],
       ),
@@ -203,5 +204,27 @@ void main() {
     );
     expect(fonts.family, 'Probe Gothic');
     expect(pdfFontsSetIn(pdf), contains(nameOf(nanum)));
+  });
+
+  testWidgets('the words are broken into lines by the face they print in',
+      (tester) async {
+    await tester.runAsync(loadTheAppFaces);
+    // Letters the work's face sets a fifth narrower than the app's first.
+    final sheet = sourceNamed('1', action: List.filled(30, 'xyz').join(' '));
+    final page = layoutConteSheet(sheet).single;
+    final column = page.cells.single.actionRect;
+    int linesIn(Uint8List pdf) => pdfTextOrigins(pdf)
+        .where(
+          (at) =>
+              at.dx >= column.left &&
+              at.dx <= column.right &&
+              at.dy >= page.metrics.pageHeight - column.bottom &&
+              at.dy <= page.metrics.pageHeight - column.top,
+        )
+        .length;
+    final app = await written(tester, of: sheet);
+    final own = await written(tester, family: 'Nanum Gothic', of: sheet);
+    expect(linesIn(app.pdf), greaterThan(2), reason: '⛔전제: the words wrap');
+    expect(linesIn(own.pdf), lessThan(linesIn(app.pdf)));
   });
 }
