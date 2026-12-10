@@ -167,6 +167,11 @@ const _ringsOfTheirOwn = <String, String>{
       'a row of the export window\'s Cels list: a press on its name STANDS '
       'the list on it (what the preview shows), so the ring that says '
       'whether the row is written leads the row as the rail\'s first cell',
+  'lib/src/ui/export/export_cels_sheet_strips.dart':
+      'a file of a row of the export window\'s Cels list (F-688): a press on '
+      'its block SHOWS that drawing in the preview, so the ring that says '
+      'whether the file is written stands over the block, a strip of its '
+      'own',
   'lib/src/ui/import/import_file_table.dart':
       'a row of the import window (F-595 ②): a press on its name SELECTS '
       'the row, so the ring that says whether it comes in leads the row in '

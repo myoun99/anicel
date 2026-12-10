@@ -218,7 +218,6 @@ class TimelineFrameScrub {
     if (viewport == null) {
       return;
     }
-    runway?.hold();
     _autoPanEdge(viewport, update);
     _selectFrameAt(viewport, update.globalPosition);
   }
@@ -261,12 +260,17 @@ class TimelineFrameScrub {
   /// materializes the frames the overshot view needs, while the scrollbar
   /// and scroll physics stay clamped at the built cells. With the endless
   /// growth feeding cells ahead, the strip drag alone reaches ANY frame.
+  ///
+  /// A strip that grows none ([runway] null) pans within its extent: the
+  /// drag holds the axis only where a runway is what the overshoot reaches.
   void _autoPanEdge(RenderBox viewport, DragUpdateDetails update) {
+    final grows = runway;
+    grows?.hold();
     if (!viewport.hasSize) {
       return;
     }
     final reach = edgeAutoPanReach(update, viewport, axis);
-    if (runway == null) {
+    if (grows == null) {
       edgeAutoPanWithin(controller, reach);
     } else {
       edgeAutoPanOvershoot(controller, reach);

@@ -915,8 +915,12 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
 
   /// [blocks] — [row]'s, along [axis] — on their strip
   /// ([ExportCelsSheetBar]): a press shows the block under it, a drag each
-  /// block it comes to, read in the viewport the blocks scroll in.
+  /// block it comes to, read in the viewport the blocks scroll in. None
+  /// while an export runs: the board takes no press then.
   Widget _bar(ExportCelsBoardRow row, Axis axis, Widget blocks) {
+    if (!widget.enabled) {
+      return blocks;
+    }
     final across = axis == Axis.horizontal;
     return ExportCelsSheetBar(
       axis: axis,
@@ -926,9 +930,7 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
           ? ExportCelsBoard.blockWidth
           : timelineLayerRowHeightIn(context),
       count: row.sheets.length,
-      onShown: widget.enabled
-          ? (index) => widget.onSheetShown(row, row.sheets[index])
-          : null,
+      onShown: (index) => widget.onSheetShown(row, row.sheets[index]),
       child: blocks,
     );
   }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../input/control_press_claim.dart' show PressFire, PressFireScope;
 import '../text/app_strings.dart';
 import '../theme/app_theme.dart' show AppCursors;
+import '../timeline/axis_turn.dart' show extentAlong;
 import '../timeline/layer_label_controls.dart' show RailSwipeColumnPointer;
 import '../timeline/rail_column_swipe.dart'
     show RailColumnSwipe, railRowsAlong;
@@ -84,7 +85,7 @@ class ExportCelsSheetSwitches extends StatelessWidget {
         to: to,
         edges: TimelineRowEdges.uniform(
           ids.length,
-          axis == Axis.horizontal ? cell.width : cell.height,
+          extentAlong(axis, Size(cell.width, cell.height)),
         ),
         built: TimelineVisibleRange(
           startIndex: 0,
@@ -163,8 +164,7 @@ class ExportCelsSheetBar extends StatefulWidget {
   final int count;
 
   /// The block at an index shown — an index the scrub holds to [count].
-  /// Null while an export runs: the strip takes no press.
-  final ValueChanged<int>? onShown;
+  final ValueChanged<int> onShown;
 
   final Widget child;
 
@@ -187,7 +187,7 @@ class _ExportCelsSheetBarState extends State<ExportCelsSheetBar> {
     hoverMoves: widget.scroll,
   );
 
-  void _show(int index) => widget.onShown?.call(index);
+  void _show(int index) => widget.onShown(index);
 
   @override
   void dispose() {
@@ -197,9 +197,6 @@ class _ExportCelsSheetBarState extends State<ExportCelsSheetBar> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.onShown == null) {
-      return widget.child;
-    }
     return MouseRegion(
       cursor: AppCursors.press,
       child: TimelineFrameScrubArea(scrub: _scrub, child: widget.child),
