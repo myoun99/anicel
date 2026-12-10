@@ -943,12 +943,15 @@ void main() {
     expect(deltaOf(session), isNull, reason: 'a block turns nothing');
 
     await switchBlock(tester, 'a', 'f1');
+    await standOn(tester, 'c');
     await tapKey(tester, 'export-cels-block-a-f1');
     expect(
       tester.exportPreviewLine,
-      'A2.png · 1 / 1',
-      reason: 'the preview shows what is written (유저 2026-10-06)',
+      'C1.png · 1 / 1',
+      reason: 'the preview shows what is written (유저 2026-10-06), and '
+          'stays where it stood',
     );
+    expect('${tester.celsBoard.standing}', 'c');
   });
 
   testWidgets('🗣️F-688: a drag from a switch turns every block it crosses '
@@ -960,10 +963,17 @@ void main() {
     final session = celsSession();
     await pumpCels(tester, session);
 
-    await tester.dragInCelsBoard(
-      tester.celsBoardOutput('a', 'f1'),
-      tester.celsBoardOutput('a', 'f2'),
+    // A quick hand: the press and its first step come in one frame, so the
+    // sweep latches before the board is built again — what the press wrote
+    // is read off the files as they stand, not off the board.
+    await tester.ensureVisible(tester.celsBoardOutput('a', 'f1'));
+    await tester.pump();
+    final gesture = await tester.startGesture(
+      tester.getCenter(tester.celsBoardOutput('a', 'f1')),
     );
+    await gesture.moveTo(tester.getCenter(tester.celsBoardOutput('a', 'f2')));
+    await gesture.up();
+    await tester.pump();
     expect(deltaOf(session)?.skippedCels, {ref('a', 'f1'), ref('a', 'f2')});
     expect(tester.celsBoardOutputOn('a', 'f2'), isFalse);
 
