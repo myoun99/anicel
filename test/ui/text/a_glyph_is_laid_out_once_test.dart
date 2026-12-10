@@ -88,6 +88,30 @@ void main() {
     );
   });
 
+  // 🔬the-sheet-lays-its-own-words-every-paint (12-11): the key is the
+  // words, their style AND how they are set — a printed sheet sets one
+  // memo broken at its band and another time stopped at its lines.
+  test('the same words in the same style, set two ways, are two entries — '
+      'each set as it was asked, and held as such', () {
+    const words = 'one two three four five six seven eight';
+    final unbroken = laidOutWords(words, style);
+    final broken = laidOutWords(words, style, wrapAt: 60);
+    final stopped = laidOutWords(words, style, wrapAt: 60, maxLines: 1);
+
+    expect(
+      broken.height,
+      greaterThan(unbroken.height),
+      reason: 'broken into lines at 60',
+    );
+    expect(
+      stopped.height,
+      lessThan(broken.height),
+      reason: 'stopped at its one line',
+    );
+    expect(laidOutWords(words, style, wrapAt: 60), same(broken));
+    expect(laidOutWords(words, style), same(unbroken));
+  });
+
   test('down a column, the dialogue draws the glyphs the one cache '
       'holds', () {
     final drawn = _drawnBy(
