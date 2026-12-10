@@ -16,9 +16,10 @@ import '../../helpers/wait_window.dart';
 /// 🗣️F-690 (유저 2026-12-10): 「묶어진 psd파일 … 4장정도 임포트시 … 다른장
 /// 아예 임포트 안되는게 맞는듯」. A numbered run of Photoshop files to EXPAND
 /// — a PSD's option by default — brings every sheet its span keeps, each
-/// expanded as one picked alone is, until F-690-Q1 says how a run of stacks
-/// lands. ↩️Only the picked sheet came in; the others went missing without
-/// a word.
+/// expanded as one picked alone is (🗣️F-690-Q1 = 3 「장마다 따로 펼친다」).
+/// ↩️Only the picked sheet came in; the others went missing without a
+/// word. A sheet late from the cloud:
+/// `a_sheet_late_from_the_cloud_is_waited_for_test`.
 void main() {
   late Directory tempDir;
 

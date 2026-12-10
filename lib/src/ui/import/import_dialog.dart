@@ -2510,8 +2510,9 @@ class _ImportDialogState extends State<ImportDialog> {
   /// 컷 하나 만들어지고 … 다른장 아예 임포트 안되는게 맞는듯」. ↩️The expand
   /// door stood before the run's (I-76 put the run's after it and said
   /// nothing of a run of stacks), so only the picked sheet came in and the
-  /// others went missing without a word. ⚠️Each sheet a stack of its own
-  /// until F-690-Q1 says how a run of stacks lands.
+  /// others went missing without a word. 🗣️F-690-Q1 = 3 (유저 2026-12-10
+  /// 「장마다 따로 펼친다」): each sheet a stack of its own, a folder named by
+  /// its file — not one layer's frames, nor merged into one row.
   Future<bool> _expandSheets(
     _Landing into,
     String path,
