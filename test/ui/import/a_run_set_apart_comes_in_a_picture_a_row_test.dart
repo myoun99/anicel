@@ -2,13 +2,16 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
-    show layerKindDisplayName;
-import 'package:anicel/src/ui/widgets/boolean_dot.dart';
+    show LayerMarkChip, layerKindDisplayName;
 
 import '../../helpers/an_import_window.dart';
+import '../../helpers/named_finders.dart';
+import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
 import '../../helpers/temp_dir.dart';
 
@@ -49,6 +52,23 @@ void main() {
 
   Finder named(String path) =>
       find.byKey(ValueKey<String>('import-name-$path'));
+
+  /// The colour label [path]'s row wears.
+  LayerMark markOf(WidgetTester tester, String path) => tester
+      .widget<LayerMarkChip>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is LayerMarkChip && widget.layerId == LayerId(path),
+        ),
+      )
+      .mark;
+
+  /// A flyout's open or close, played out: the preview beside the table
+  /// keeps drawing, so the window never settles.
+  Future<void> flyout(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
 
   final whole = AppText.strings.imRunSpan('A1', 'A3', 3);
 
@@ -108,29 +128,99 @@ void main() {
     expect([for (final layer in added) layer.frames.length], [1, 1]);
   });
 
-  testWidgets('set together again, the run row answers as it did before it '
-      'was set apart', (tester) async {
+  testWidgets('a picture set apart wears no run\'s label, and the run row '
+      'set together again answers as it did before', (tester) async {
     await writeFolder(tester);
     await openImportWindow(tester, [at['A1']!], size: wide);
     await importRowStandsAs(tester, at['A1']!, whole);
-    bool baked() => tester
-        .widget<BooleanDot>(
-          find.descendant(
-            of: cell('bake', at['A1']!),
-            matching: find.byType(BooleanDot),
-          ),
-        )
-        .value;
-    await tester.tap(cell('bake', at['A1']!));
-    await tester.pump();
-    expect(baked(), isTrue);
+    final aRun = LayerMark.bornOfKind(LayerKind.animation);
+    expect(markOf(tester, at['A1']!), aRun);
+    await tester.tap(find.named('import-layer-mark-${at['A1']}'));
+    await flyout(tester);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('layer-mark-option-none')),
+    );
+    await flyout(tester);
+    expect(markOf(tester, at['A1']!), LayerMark.none);
 
     await tester.tap(cell('bundle', at['A1']!));
-    await importRowStandsAs(tester, at['A1']!, 'A1');
-    expect(baked(), isFalse, reason: 'a picture of its own starts afresh');
+    await importRowStandsAs(tester, beside('A3'), 'A3');
+    for (final path in [at['A1']!, beside('A2'), beside('A3')]) {
+      expect(markOf(tester, path), LayerMark.none, reason: path);
+    }
     await tester.tap(cell('bundle', at['A1']!));
     await importRowStandsAs(tester, at['A1']!, whole);
-    expect(baked(), isTrue);
+    expect(markOf(tester, at['A1']!), LayerMark.none);
+  });
+
+  testWidgets('a picture handed from the middle of its run is set apart in '
+      'the run\'s order, each picture beside it read', (tester) async {
+    await writeFolder(tester);
+    await openImportWindow(tester, [at['A2']!], size: wide);
+    await importRowStandsAs(tester, at['A2']!, whole);
+    await tester.tap(cell('bundle', at['A2']!));
+    await importRowStandsAs(tester, beside('A1'), 'A1');
+    await importRowStandsAs(tester, beside('A3'), 'A3');
+    final tops = [
+      for (final path in [beside('A1'), at['A2']!, beside('A3')])
+        tester.getTopLeft(named(path)).dy,
+    ];
+    expect(tops, orderedEquals([...tops]..sort()));
+    expect(tops.toSet(), hasLength(3));
+    for (final path in [beside('A1'), beside('A3')]) {
+      final size = find.byKey(ValueKey<String>('import-resolution-$path'));
+      expect(
+        await settleAsync(
+          tester,
+          () =>
+              size.evaluate().isNotEmpty &&
+              tester.widget<Text>(size).data == '8×8',
+          step: const Duration(milliseconds: 50),
+        ),
+        isTrue,
+        reason: '$path is read as it is listed',
+      );
+    }
+  });
+
+  testWidgets('set together again, the pictures listed for the run are gone '
+      'from the window, their answers with them', (tester) async {
+    await writeFolder(tester);
+    final session = await openImportWindow(
+      tester,
+      [at['A1']!],
+      size: wide,
+    );
+    await importRowStandsAs(tester, at['A1']!, whole);
+    await tester.tap(cell('bundle', at['A1']!));
+    await importRowStandsAs(tester, beside('A2'), 'A2');
+    await tester.tap(
+      find.byKey(ValueKey<String>('import-switch-${beside('A2')}')),
+    );
+    await tester.pump();
+    await tester.tap(cell('bundle', at['A1']!));
+    await importRowStandsAs(tester, at['A1']!, whole);
+
+    await tester.tap(cell('bundle', at['A1']!));
+    await importRowStandsAs(tester, beside('A3'), 'A3');
+    final added = await pressImport(tester, session);
+    expect([for (final layer in added) layer.name], ['A1', 'A2', 'A3']);
+  });
+
+  testWidgets('set together again, a run of the picked alone is the picked '
+      'picture alone', (tester) async {
+    await writeFolder(tester);
+    await openImportWindow(tester, [at['A1']!], size: wide);
+    await importRowStandsAs(tester, at['A1']!, whole);
+    await tester.tap(cell('bundle', at['A1']!));
+    await importRowStandsAs(tester, beside('A2'), 'A2');
+    await tester.tap(cell('bundle', beside('A2')));
+    await importRowStandsAs(tester, at['A1']!, whole);
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('import-only-picked')),
+    );
+    await importRowStandsAs(tester, at['A1']!, 'A1');
   });
 
   testWidgets('a window with no run asks nothing of one', (tester) async {
