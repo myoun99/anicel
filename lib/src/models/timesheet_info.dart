@@ -1,6 +1,7 @@
 import '../core/collection_equality.dart';
 import 'conte/conte_camera_room.dart';
 import 'conte/conte_sheet_form.dart';
+import 'conte/conte_words_size.dart';
 import 'envelope/cut_envelope_presets.dart';
 import 'layer_mark.dart';
 
@@ -42,6 +43,7 @@ class TimesheetInfo {
     this.conteOutlined = true,
     this.conteFixedText = true,
     this.conteCameraRoom = ConteCameraRoom.standard,
+    this.conteWordsSize = conteCellTextSize,
     this.sheetFixedText = true,
     this.sheetBookNamesShortened = true,
   });
@@ -141,6 +143,11 @@ class TimesheetInfo {
   /// the format window's (I-82-Q1 「서식 전체 + 컷마다 덮어쓰기」).
   final ConteCameraRoom conteCameraRoom;
 
+  /// The size every conte cell writes its ACTION and DIALOGUE words at, in
+  /// points on its paper — the format window's (🗣️I-215, 유저 2026-12-10:
+  /// 「글자 크기는 내용이랑 대사만 적용하는 동작이도록」).
+  final double conteWordsSize;
+
   /// Whether a timesheet page writes its fixed lines in its memo band, for
   /// every cut that does not say (`CutMetadata.sheetFixedText`) — the format
   /// window's, as [conteFixedText] is the conte's (유저 2026-11-02, F-542).
@@ -179,6 +186,7 @@ class TimesheetInfo {
     bool? conteOutlined,
     bool? conteFixedText,
     ConteCameraRoom? conteCameraRoom,
+    double? conteWordsSize,
     bool? sheetFixedText,
     bool? sheetBookNamesShortened,
   }) {
@@ -206,6 +214,7 @@ class TimesheetInfo {
       conteOutlined: conteOutlined ?? this.conteOutlined,
       conteFixedText: conteFixedText ?? this.conteFixedText,
       conteCameraRoom: conteCameraRoom ?? this.conteCameraRoom,
+      conteWordsSize: conteWordsSize ?? this.conteWordsSize,
       sheetFixedText: sheetFixedText ?? this.sheetFixedText,
       sheetBookNamesShortened:
           sheetBookNamesShortened ?? this.sheetBookNamesShortened,
@@ -240,6 +249,7 @@ class TimesheetInfo {
     if (!conteFixedText) 'conteFixedText': false,
     if (conteCameraRoom != ConteCameraRoom.standard)
       'conteCameraRoom': conteCameraRoom.name,
+    if (conteWordsSize != conteCellTextSize) 'conteWordsSize': conteWordsSize,
     if (!sheetFixedText) 'sheetFixedText': false,
     if (!sheetBookNamesShortened) 'sheetBookNamesShortened': false,
   };
@@ -275,6 +285,8 @@ class TimesheetInfo {
       conteCameraRoom:
           ConteCameraRoom.named(json['conteCameraRoom']) ??
           ConteCameraRoom.standard,
+      conteWordsSize:
+          (json['conteWordsSize'] as num?)?.toDouble() ?? conteCellTextSize,
     );
   }
 
@@ -295,6 +307,7 @@ class TimesheetInfo {
           other.conteOutlined == conteOutlined &&
           other.conteFixedText == conteFixedText &&
           other.conteCameraRoom == conteCameraRoom &&
+          other.conteWordsSize == conteWordsSize &&
           other.sheetFixedText == sheetFixedText &&
           other.sheetBookNamesShortened == sheetBookNamesShortened &&
           mapEquals(other.staff, staff) &&
@@ -316,6 +329,7 @@ class TimesheetInfo {
     conteOutlined,
     conteFixedText,
     conteCameraRoom,
+    conteWordsSize,
     sheetFixedText,
     sheetBookNamesShortened,
     Object.hashAllUnordered(

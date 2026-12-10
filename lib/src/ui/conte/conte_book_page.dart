@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
 import '../../models/conte/conte_page_marks.dart'
-    show conteActionWordsDrop, conteCellTextSize, conteInkArgb;
+    show conteActionWordsDrop, conteInkArgb;
 import '../../models/conte/conte_sheet_layout.dart';
 import '../../models/conte/conte_sheet_source.dart';
 import '../../models/conte/conte_words.dart';
@@ -245,7 +245,7 @@ class ConteBookPage extends StatelessWidget {
       ),
       text: cell.source.action,
       style: conteTextStyle(
-        conteCellTextSize,
+        source.wordsSize,
         color: const Color(conteInkArgb),
       ),
       onCommitted: (text) => session.storyboardCursor.setStoryboardCellAction(

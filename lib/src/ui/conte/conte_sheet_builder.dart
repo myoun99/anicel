@@ -121,6 +121,7 @@ ConteSheetSource buildConteSheetSource(Project project, {PaperWords? words}) {
     framesPerSecond: project.frameRate.countingBase,
     cover: info.conteCover,
     blankPage: info.conteBlankPage,
+    wordsSize: info.conteWordsSize,
   );
 }
 

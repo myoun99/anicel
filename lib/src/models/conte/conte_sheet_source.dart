@@ -16,6 +16,7 @@ import '../se_line_type.dart';
 import '../sheet_fixed_lines.dart';
 import '../transition_geometry.dart' show CutTransitionHandles;
 import 'conte_camera_room.dart';
+import 'conte_words_size.dart';
 
 /// One panel of a cut, as the sheet reads it.
 ///
@@ -219,6 +220,7 @@ class ConteSheetSource {
     this.framesPerSecond = 24,
     this.cover = true,
     this.blankPage = true,
+    this.wordsSize = conteCellTextSize,
   });
 
   final List<ConteCutSource> cuts;
@@ -248,6 +250,11 @@ class ConteSheetSource {
   /// the same front.
   final bool cover;
   final bool blankPage;
+
+  /// The size every cell writes its ACTION and DIALOGUE words at — the
+  /// work's (`TimesheetInfo.conteWordsSize`, I-215), read here as the front
+  /// is.
+  final double wordsSize;
 
   /// The cut [cutId] names. Every cut a layout placed is here.
   ConteCutSource cutById(String cutId) =>

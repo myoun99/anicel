@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/conte/conte_sheet_layout.dart';
+import 'package:anicel/src/models/conte/conte_words_size.dart';
 import 'package:anicel/src/models/sheet_fixed_lines.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
@@ -11,6 +12,7 @@ import 'package:anicel/src/ui/conte/conte_ink.dart';
 import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/widgets/field_slider.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 import 'package:anicel/src/ui/widgets/pill_strip.dart';
 
@@ -275,5 +277,40 @@ void main() {
     session.undo();
     await tester.pumpAndSettle();
     expect(rooms(), everyElement(ConteCameraRoom.inCell));
+  });
+
+  testWidgets('the cells\' action and dialogue size is set in the same window: '
+      'the sheet prints at it on save, the work keeps it, and one undo puts '
+      'it back', (tester) async {
+    // 🗣️I-215 (유저 2026-12-10): 「콘티용지패널의 용지서식설정쪽에서
+    // 내용/대사의 글자 크기 … 변경가능하게」.
+    await pumpHost(tester);
+    double printedAt() => tester
+        .widget<ConteBookPage>(find.byType(ConteBookPage).first)
+        .source
+        .wordsSize;
+    FieldSlider bar() => tester.widget<FieldSlider>(
+      find.byKey(const ValueKey<String>('conte-format-words-size')),
+    );
+    expect(printedAt(), conteCellTextSize);
+
+    await tap(tester, 'conte-format-button');
+    expect(bar().value, conteCellTextSize);
+    bar().onChanged!(12);
+    await tester.pump();
+    expect(printedAt(), conteCellTextSize, reason: 'nothing before save');
+    await tap(tester, 'conte-format-save-button');
+
+    expect(session.timesheetInfo.conteWordsSize, 12);
+    expect(printedAt(), 12);
+
+    // The window says what the sheet is now.
+    await tap(tester, 'conte-format-button');
+    expect(bar().value, 12);
+    await tap(tester, 'conte-format-cancel-button');
+
+    session.undo();
+    await tester.pumpAndSettle();
+    expect(printedAt(), conteCellTextSize);
   });
 }

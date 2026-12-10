@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../models/conte/conte_camera_room.dart';
 import '../../models/conte/conte_sheet_form.dart';
+import '../../models/conte/conte_words_size.dart';
 import '../text/app_strings.dart';
 import '../widgets/app_window.dart';
+import '../widgets/field_slider.dart';
 import '../widgets/panel_flyout.dart';
 import '../widgets/pill_strip.dart';
 import 'dialog_verb.dart';
@@ -12,8 +14,9 @@ import 'work_and_cut_setting_field.dart';
 /// What the 「콘티 용지 서식」 window answers: the form the sheet is printed
 /// in and whether its pictures stand in the black, the front the conte
 /// book is printed with — its cover, and the blank page behind it —
-/// whether a cell writes what its camera does (I-93), and how much of the
-/// sheet a cell whose camera moves takes (I-82).
+/// whether a cell writes what its camera does (I-93), how much of the
+/// sheet a cell whose camera moves takes (I-82), and the size a cell writes
+/// its ACTION and DIALOGUE words at (I-215).
 typedef ConteFormat = ({
   ConteSheetForm form,
   bool outlined,
@@ -21,6 +24,7 @@ typedef ConteFormat = ({
   bool blankPage,
   bool fixedText,
   ConteCameraRoom cameraRoom,
+  double wordsSize,
 });
 
 /// The cuts the window's 컷 설정 rows are about: the [words] that say which,
@@ -93,6 +97,7 @@ class _ConteFormatWindowState extends State<ConteFormatWindow> {
   late bool _blankPage = widget.initial.blankPage;
   late bool _fixedText = widget.initial.fixedText;
   late ConteCameraRoom _cameraRoom = widget.initial.cameraRoom;
+  late double _wordsSize = widget.initial.wordsSize;
 
   /// The room picked for the cuts — null until one is, so a range whose
   /// cuts differ keeps each one's own until then.
@@ -183,6 +188,19 @@ class _ConteFormatWindowState extends State<ConteFormatWindow> {
     onPicked: (on) => setState(() => _cutFixedText = (to: on)),
   );
 
+  /// The size a cell writes its ACTION and DIALOGUE words at — a half point
+  /// a step (🗣️I-215, 유저 2026-12-10: 「내용/대사의 글자 크기 … 변경가능하게」).
+  Widget _wordsSizeField() => FieldSlider(
+    key: const ValueKey<String>('conte-format-words-size'),
+    label: AppText.strings.conteWordsSize,
+    value: _wordsSize.clamp(conteWordsSizeMin, conteWordsSizeMax),
+    min: conteWordsSizeMin,
+    max: conteWordsSizeMax,
+    divisions: ((conteWordsSizeMax - conteWordsSizeMin) * 2).round(),
+    unit: ' pt',
+    onChanged: (size) => setState(() => _wordsSize = size),
+  );
+
   @override
   Widget build(BuildContext context) {
     final strings = AppText.strings;
@@ -234,6 +252,7 @@ class _ConteFormatWindowState extends State<ConteFormatWindow> {
             ),
             _fixedTextField(),
             _cameraRoomField(),
+            _wordsSizeField(),
           ],
         ),
       ),
@@ -254,5 +273,6 @@ class _ConteFormatWindowState extends State<ConteFormatWindow> {
     blankPage: _blankPage,
     fixedText: _fixedText,
     cameraRoom: _cameraRoom,
+    wordsSize: _wordsSize,
   );
 }

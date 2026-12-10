@@ -1055,6 +1055,7 @@ enum AppStrings {
   String get conteOutlineOff => _s('conteOutlineOff');
   String get conteFixedText => _s('conteFixedText');
   String get conteCameraRoom => _s('conteCameraRoom');
+  String get conteWordsSize => _s('conteWordsSize');
   String get conteCameraRoomGrows => _s('conteCameraRoomGrows');
   String get conteCameraRoomInCell => _s('conteCameraRoomInCell');
   String get conteCameraRoomAsSheet => _s('conteCameraRoomAsSheet');
@@ -3241,6 +3242,7 @@ enum AppStrings {
     'conteOutlineOff': 'Off',
     'conteFixedText': 'Fixed text',
     'conteCameraRoom': 'Camera moves',
+    'conteWordsSize': 'Action and dialogue size',
     'conteCameraRoomGrows': 'Grow the cell',
     'conteCameraRoomInCell': 'Keep in the cell',
     'conteCameraRoomAsSheet': 'As the format',
@@ -4904,6 +4906,7 @@ enum AppStrings {
     'conteOutlineOff': 'なし',
     'conteFixedText': '固定テキスト',
     'conteCameraRoom': 'カメラワーク',
+    'conteWordsSize': '内容・セリフの文字サイズ',
     'conteCameraRoomGrows': 'コマを広げる',
     'conteCameraRoomInCell': 'コマ内に収める',
     'conteCameraRoomAsSheet': '様式どおり',
@@ -7012,6 +7015,7 @@ enum AppStrings {
     'conteOutlineOff': '미적용',
     'conteFixedText': '고정 텍스트',
     'conteCameraRoom': '카메라 움직임',
+    'conteWordsSize': '내용 · 대사 글자 크기',
     'conteCameraRoomGrows': '칸을 키운다',
     'conteCameraRoomInCell': '칸 안에',
     'conteCameraRoomAsSheet': '서식 따름',
@@ -9163,6 +9167,7 @@ enum AppStrings {
     'conteOutlineOff': 'Non',
     'conteFixedText': 'Texte fixe',
     'conteCameraRoom': 'Mouvements de caméra',
+    'conteWordsSize': "Taille de l'action et du dialogue",
     'conteCameraRoomGrows': 'Agrandir la case',
     'conteCameraRoomInCell': 'Dans la case',
     'conteCameraRoomAsSheet': 'Selon le modèle',
@@ -11348,6 +11353,7 @@ enum AppStrings {
     'conteOutlineOff': '无',
     'conteFixedText': '固定文本',
     'conteCameraRoom': '镜头运动',
+    'conteWordsSize': '内容・台词字号',
     'conteCameraRoomGrows': '扩大格子',
     'conteCameraRoomInCell': '收在格内',
     'conteCameraRoomAsSheet': '按样式',
