@@ -1429,7 +1429,16 @@ void main() {
   /// 🔬`clean_code_diff` over master (`bdf9d2d5f`), the lane rebased on it,
   /// names that one added and nothing gone. ⛔Not bundled to fit: the
   /// quality is the export's to ask, as the JPG's is.
-  const wideSignatures = 480;
+  ///
+  /// 480 → 481 on 2026-12-11, one named (the-sheet-lays-its-own-words-
+  /// every-paint): `laidOutWords` (five) sets a sheet's words from the one
+  /// glyph cache — the words, their style, and the three a `TextPainter`
+  /// asks of words that are not one line: the width they break at, the
+  /// lines they stop at and how the lines align. Each sheet that laid its
+  /// own painter named those to it. 🔬`clean_code_diff` over master
+  /// (`7f07c3d1f`) names that one added and nothing gone. ⛔The cache's own
+  /// step under it takes the three bundled — they are the key's tail.
+  const wideSignatures = 481;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took

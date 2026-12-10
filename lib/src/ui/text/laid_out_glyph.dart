@@ -33,13 +33,18 @@ final Lru<_GlyphKey, TextPainter> _cache = Lru(limit: () => _cacheCap);
 /// What a glyph is cached by — hashed once a lookup ([HashedOnce]): a
 /// style's hash walks every field it has, and the cache is asked for nearly
 /// every glyph a reopen paints. Its style by the style's own key
-/// ([_styleKeys]); then a glyph's tightening, the width its words wrap at,
-/// the lines it stops at — ellipsized — and how its lines align
-/// ([_laidOut]).
-typedef _GlyphKey =
-    HashedOnce<
-      (String, HashedOnce<TextStyle>, double, double?, int?, TextAlign)
-    >;
+/// ([_styleKeys]); then how it is set ([_Setting]).
+typedef _GlyphKey = HashedOnce<(String, HashedOnce<TextStyle>, _Setting)>;
+
+/// How a glyph or words are set past their style: what each letter gap
+/// gives way ([laidOutGlyph]'s tightening), the width the lines break at,
+/// the lines it stops at — ellipsized — and how its lines align.
+typedef _Setting = ({
+  double tightening,
+  double? wrapAt,
+  int? maxLines,
+  TextAlign align,
+});
 
 /// Each style's key, made and hashed once for as long as the style lives —
 /// as a span's is for the baked words (`word_bake.dart`'s `_inklessOf`).
@@ -121,14 +126,12 @@ TextPainter laidOutGlyph(
   TextStyle style, {
   double? maxWidth,
   double tightening = 0,
-}) => _laidOut(
-  text,
-  style,
+}) => _laidOut(text, style, (
   tightening: tightening,
   wrapAt: maxWidth,
   maxLines: maxWidth == null ? null : 1,
   align: TextAlign.start,
-);
+));
 
 /// [text] in [style] as a sheet sets its words (`SheetCanvasPrinter`):
 /// broken into lines at [wrapAt] — or at none but its own where that is
@@ -149,46 +152,32 @@ TextPainter laidOutWords(
   double? wrapAt,
   int? maxLines,
   TextAlign align = TextAlign.start,
-}) => _laidOut(
-  text,
-  style,
+}) => _laidOut(text, style, (
   tightening: 0,
   wrapAt: wrapAt,
   maxLines: maxLines,
   align: align,
-);
+));
 
 /// [laidOutGlyph] and [laidOutWords]: what the cache holds of [text] in
-/// [style] so set, or lays it out.
-TextPainter _laidOut(
-  String text,
-  TextStyle style, {
-  required double tightening,
-  required double? wrapAt,
-  required int? maxLines,
-  required TextAlign align,
-}) => _cache.resolve(
-  _GlyphKey((
-    text,
-    _styleKeys[style] ?? _keyOf(style),
-    tightening,
-    wrapAt,
-    maxLines,
-    align,
-  )),
-  () {
-    debugGlyphsLaidOut += 1;
-    return TextPainter(
-      text: tightening == 0
-          ? TextSpan(text: text, style: style)
-          : _tightSpan(text, style, tightening),
-      textAlign: align,
-      textDirection: TextDirection.ltr,
-      maxLines: maxLines,
-      ellipsis: maxLines == null ? null : '…',
-    )..layout(maxWidth: wrapAt ?? double.infinity);
-  },
-);
+/// [style] set as [setting] says, or lays it out.
+TextPainter _laidOut(String text, TextStyle style, _Setting setting) =>
+    _cache.resolve(
+      _GlyphKey((text, _styleKeys[style] ?? _keyOf(style), setting)),
+      () {
+        debugGlyphsLaidOut += 1;
+        final (:tightening, :wrapAt, :maxLines, :align) = setting;
+        return TextPainter(
+          text: tightening == 0
+              ? TextSpan(text: text, style: style)
+              : _tightSpan(text, style, tightening),
+          textAlign: align,
+          textDirection: TextDirection.ltr,
+          maxLines: maxLines,
+          ellipsis: maxLines == null ? null : '…',
+        )..layout(maxWidth: wrapAt ?? double.infinity);
+      },
+    );
 
 /// How many glyphs and words [laidOutGlyph] and [laidOutWords] have laid
 /// out — the ones the cache did not hold: what a test counts a paint's
