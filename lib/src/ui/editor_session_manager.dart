@@ -13,7 +13,12 @@ import '../services/persistence/media_staging_store.dart';
 import '../services/persistence/open_project_file.dart';
 import '../services/media/sheet_photo_edits.dart';
 import '../services/project_lookup.dart'
-    show brushFrameKeyIn, cutPositionOf, cutWritingRow, rowPoseSpace;
+    show
+        brushFrameKeyIn,
+        cutPositionOf,
+        cutWritingRow,
+        firstTrackRead,
+        rowPoseSpace;
 import '../models/attached_layer_resolve.dart' show layerBlocksMove;
 import '../models/attached_placement.dart';
 import '../models/app_language.dart';
@@ -1431,7 +1436,7 @@ class EditorSessionManager extends ChangeNotifier
     final stored = editingSession.selectedTrackId;
     if (stored != null) {
       for (final track in project.tracks) {
-        if (track.id == stored) {
+        if (track.id == stored && track.unread == null) {
           return stored;
         }
       }
@@ -1442,7 +1447,9 @@ class EditorSessionManager extends ChangeNotifier
         'Cannot resolve the selected track in an empty project.',
       );
     }
-    return project.tracks.first.id;
+    // A project whose every track is of a kind this build has no word for
+    // stands on its first: nothing lands in it ([Track.unread]).
+    return (firstTrackRead(project) ?? project.tracks.first).id;
   }
 
   // ── the storyboard rows: their own object, in their own file ────────

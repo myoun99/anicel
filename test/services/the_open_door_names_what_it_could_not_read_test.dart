@@ -5,10 +5,12 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/storyboard_video_row_name.dart';
 import 'package:anicel/src/services/unread_parts.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../helpers/a_row_of_a_kind_unread.dart';
+import '../helpers/a_track_of_a_kind_unread.dart';
 
 /// 🗣️유저 12-10 (card files-open-across-versions-from-the-public-release
 /// -Q3): 「열 때 알림 한 번」 — what a project holds of kinds this build has
@@ -132,6 +134,22 @@ void main() {
       AppStrings.of(AppLanguage.en).unreadParts(unreadPartsOf(project)),
       'Kept as warnings — this version cannot read them: '
       'cells of layer “${drawn.name}”, layer “Hologram 1”',
+    );
+  });
+
+  test('🎯a track of a kind this build has no word for by its V row\'s name '
+      '— the track\'s own is never shown', () {
+    final read = createDefaultProject();
+    final project = read.withTracksOfEveryTimeline(
+      (tracks) => [...tracks, aTrackOfAKindUnread(name: 'Hologram track')],
+    );
+
+    expect(unreadPartsOf(project), [
+      (family: UnreadFamily.track, name: storyboardVideoRowName(1)),
+    ]);
+    expect(
+      AppStrings.of(AppLanguage.en).unreadParts(unreadPartsOf(project)),
+      'Kept as warnings — this version cannot read them: track “Cut 2”',
     );
   });
 

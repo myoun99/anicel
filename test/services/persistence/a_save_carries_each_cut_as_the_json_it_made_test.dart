@@ -21,6 +21,7 @@ import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:anicel/src/services/persistence/save_stretch.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_track_of_a_kind_unread.dart';
 import '../../helpers/cel_text_fixture.dart';
 import '../../helpers/project_scratch_folder.dart';
 
@@ -120,6 +121,27 @@ void main() {
     );
 
     expect(bytes, wholeJson(project, resume: resume));
+  });
+
+  test('🚨a track of a kind this build has no word for goes into the '
+      'manifest as its file wrote it, its cuts with it', () {
+    final project = aProject('unread').withTracksOfEveryTimeline(
+      (tracks) => [
+        ...tracks,
+        aTrackOfAKindUnread(
+          wrote: {
+            'cuts': [
+              {'beam': 3},
+            ],
+          },
+        ),
+      ],
+    );
+
+    final bytes = AnicelProjectPieces.of(project).jsonBytes();
+
+    expect(bytes, wholeJson(project));
+    expect(utf8.decode(bytes), contains('"cuts":[{"beam":3}]'));
   });
 
   test('🚨a cut that changed is made again; every other cut is carried as '

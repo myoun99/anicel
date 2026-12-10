@@ -1305,10 +1305,16 @@ class _StoryboardRowsAndLabels {
     ];
     Widget split(Widget row) =>
         _state._railRows._withTrackLaneSplitter(trackId, row);
-    if (hooks == null || hooks.onTrackUpdate == null || trackCount < 2) {
+    if (hooks == null ||
+        hooks.onTrackUpdate == null ||
+        trackCount < 2 ||
+        track.unread != null) {
       // One track cannot be re-ordered, and a rail with no hooks is
       // display-only — and the row SELECTS all the same (F-322; 08-29:
       // 「v행트랙이든 뭐든 선택범위는 작동하게」). ↩️It stayed a plain label.
+      // A track of a kind this build has no word for stands where it stood
+      // (🗣️files-open-across-versions-from-the-public-release-Q4 「제자리에
+      // 고정」).
       return _keptRow(
         ('v', trackId),
         (piece: label, wears: null),

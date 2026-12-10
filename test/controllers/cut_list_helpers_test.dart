@@ -8,6 +8,8 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 
+import '../helpers/a_track_of_a_kind_unread.dart';
+
 void main() {
   group('cutListEntriesFor', () {
     test('returns an empty list for a project with no tracks', () {
@@ -19,11 +21,10 @@ void main() {
     test('returns an empty list for tracks with no cuts', () {
       final project = _projectWithTracks([
         _track(id: 'video-track', name: 'Video Track', cuts: []),
-        _track(
-          id: 'audio-track',
-          name: 'Audio Track',
-          type: TrackType.audio,
-          cuts: [],
+        aTrackOfAKindUnread(
+          wrote: {
+            'cuts': [_cut(id: 'holo-cut').toJson()],
+          },
         ),
       ]);
 
@@ -74,7 +75,6 @@ void main() {
       expect(entry.trackId, const TrackId('track-1'));
       expect(entry.trackName, 'Video Track');
       expect(entry.trackIndex, 0);
-      expect(entry.trackType, TrackType.video);
       expect(entry.cutId, const CutId('cut-1'));
       expect(entry.cutName, 'Cut One');
       expect(entry.cutIndex, 0);
@@ -176,29 +176,6 @@ void main() {
       expect(entries.map((entry) => entry.cutIndex).toList(), [0, 1, 0, 1, 0]);
     });
 
-    test('preserves audio/video track type in entries', () {
-      final project = _projectWithTracks([
-        _track(
-          id: 'video-track',
-          name: 'Video Track',
-          type: TrackType.video,
-          cuts: [_cut(id: 'video-cut')],
-        ),
-        _track(
-          id: 'audio-track',
-          name: 'Audio Track',
-          type: TrackType.audio,
-          cuts: [_cut(id: 'audio-cut')],
-        ),
-      ]);
-
-      final entries = cutListEntriesFor(project);
-
-      expect(entries.map((entry) => entry.trackType).toList(), [
-        TrackType.video,
-        TrackType.audio,
-      ]);
-    });
   });
 }
 
@@ -215,9 +192,8 @@ Track _track({
   required String id,
   required String name,
   required List<Cut> cuts,
-  TrackType type = TrackType.video,
 }) {
-  return Track(id: TrackId(id), name: name, cuts: cuts, type: type);
+  return Track(id: TrackId(id), name: name, cuts: cuts);
 }
 
 Cut _cut({required String id, String? name}) {

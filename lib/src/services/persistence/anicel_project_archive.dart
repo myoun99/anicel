@@ -1445,7 +1445,7 @@ final _jsonAsUtf8 = JsonUtf8Encoder();
 final class AnicelProjectPieces {
   AnicelProjectPieces._({
     required Project shell,
-    required List<List<List<Object>>> cuts,
+    required List<List<List<Object>?>> cuts,
     required Set<String> mediaPaths,
   }) : _shell = shell,
        _cuts = cuts,
@@ -1473,7 +1473,10 @@ final class AnicelProjectPieces {
         for (final timeline in project.timelines)
           [
             for (final track in timeline.tracks)
-              [for (final cut in track.cuts) pieceOf(cut)],
+              if (track.unread == null)
+                [for (final cut in track.cuts) pieceOf(cut)]
+              else
+                null,
           ],
       ],
       // Asked of the whole project: a cut's rows name media too.
@@ -1486,15 +1489,19 @@ final class AnicelProjectPieces {
   final Project _shell;
 
   /// Timeline by timeline, track by track, each cut: its JSON as made
-  /// ([Uint8List]) or the [Cut] still to make.
-  final List<List<List<Object>>> _cuts;
+  /// ([Uint8List]) or the [Cut] still to make. Null for a track of a kind
+  /// this build has no word for (`Track.unread`): its cuts are in what its
+  /// file wrote, which its shell's JSON holds as it came — ↩️they were laid
+  /// over with the none this build read, and a save lost them (저장
+  /// 2026-12-11).
+  final List<List<List<Object>?>> _cuts;
 
   /// The cuts [_cuts] holds still to make, in the order they stand there —
   /// what would cross as cuts.
   List<Cut> get _toMake => [
     for (final tracks in _cuts)
       for (final cuts in tracks)
-        for (final piece in cuts)
+        for (final piece in cuts ?? const <Object>[])
           if (piece is Cut) piece,
   ];
 
@@ -1607,8 +1614,12 @@ final class AnicelProjectPieces {
       for (final (k, track) in tracks.indexed) {
         final trackJson = track! as Map<String, Object?>;
         opened.add(trackJson);
+        final pieces = _cuts[t][k];
+        if (pieces == null) {
+          continue;
+        }
         trackJson['cuts'] = _MadeCuts([
-          for (final piece in _cuts[t][k])
+          for (final piece in pieces)
             switch (piece) {
               final Uint8List made => made,
               final Cut cut => _cutJsonOf(cut),
@@ -1647,13 +1658,16 @@ final class AnicelProjectPieces {
         for (final tracks in _cuts)
           [
             for (final cuts in tracks)
-              [
-                for (final piece in cuts)
-                  switch (piece) {
-                    final Cut cut => _cutJsonOf(cut),
-                    _ => piece,
-                  },
-              ],
+              if (cuts == null)
+                null
+              else
+                [
+                  for (final piece in cuts)
+                    switch (piece) {
+                      final Cut cut => _cutJsonOf(cut),
+                      _ => piece,
+                    },
+                ],
           ],
       ],
       mediaPaths: _mediaPaths,

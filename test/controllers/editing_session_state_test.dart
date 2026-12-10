@@ -8,6 +8,8 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 
+import '../helpers/a_track_of_a_kind_unread.dart';
+
 void main() {
   group('EditingSessionState', () {
     test('owns the active cut id supplied at construction', () {
@@ -33,10 +35,10 @@ void main() {
 
     test('initializes from the default active cut for a project', () {
       final project = _projectWithTracks([
-        _track(
-          id: 'audio-track',
-          type: TrackType.audio,
-          cuts: [_cut('audio-cut')],
+        aTrackOfAKindUnread(
+          wrote: {
+            'cuts': [_cut('holo-cut').toJson()],
+          },
         ),
         _track(id: 'video-track', cuts: [_cut('video-cut')]),
       ]);
@@ -80,12 +82,8 @@ Project _projectWithTracks(List<Track> tracks) {
   );
 }
 
-Track _track({
-  required String id,
-  required List<Cut> cuts,
-  TrackType type = TrackType.video,
-}) {
-  return Track(id: TrackId(id), name: id, cuts: cuts, type: type);
+Track _track({required String id, required List<Cut> cuts}) {
+  return Track(id: TrackId(id), name: id, cuts: cuts);
 }
 
 Cut _cut(String id) {

@@ -1,6 +1,5 @@
 import '../../models/cut_id.dart';
 import '../../models/project.dart';
-import '../../models/track.dart';
 import '../../models/track_id.dart';
 
 class CutListEntry {
@@ -8,7 +7,6 @@ class CutListEntry {
     required this.trackId,
     required this.trackName,
     required this.trackIndex,
-    required this.trackType,
     required this.cutId,
     required this.cutName,
     required this.cutIndex,
@@ -18,7 +16,6 @@ class CutListEntry {
   final TrackId trackId;
   final String trackName;
   final int trackIndex;
-  final TrackType trackType;
   final CutId cutId;
   final String cutName;
   final int cutIndex;
@@ -31,7 +28,6 @@ class CutListEntry {
           other.trackId == trackId &&
           other.trackName == trackName &&
           other.trackIndex == trackIndex &&
-          other.trackType == trackType &&
           other.cutId == cutId &&
           other.cutName == cutName &&
           other.cutIndex == cutIndex &&
@@ -42,7 +38,6 @@ class CutListEntry {
     trackId,
     trackName,
     trackIndex,
-    trackType,
     cutId,
     cutName,
     cutIndex,
@@ -55,7 +50,6 @@ class CutListEntry {
         'trackId: $trackId, '
         'trackName: $trackName, '
         'trackIndex: $trackIndex, '
-        'trackType: $trackType, '
         'cutId: $cutId, '
         'cutName: $cutName, '
         'cutIndex: $cutIndex, '
@@ -78,7 +72,6 @@ List<CutListEntry> cutListEntriesFor(Project project, {CutId? activeCutId}) {
           trackId: track.id,
           trackName: track.name,
           trackIndex: trackIndex,
-          trackType: track.type,
           cutId: cut.id,
           cutName: cut.name,
           cutIndex: cutIndex,

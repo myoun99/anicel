@@ -408,7 +408,12 @@ class _StoryboardRailRows {
   /// ⚠️ONE question for the three places that lay the row out — the row
   /// table, the rail's labels and the strips — or a hidden row would part a
   /// label from its strip by a row, the filter's lesson below.
+  ///
+  /// A track of a kind this build has no word for shows its V row alone, a
+  /// warning ([Track.unread]): its rows are in what its file wrote, and one
+  /// edited here would not reach the file.
   bool _showsTransitionRow(Track track) =>
+      track.unread == null &&
       _sectionShown(timelineSectionForLayerKind(track.transitionLayer.kind)) &&
       _filterAllowsProjectionRow(
         LayerRowAddress(track.transitionLayer.id),
@@ -422,8 +427,10 @@ class _StoryboardRailRows {
   /// ([_filterAllowsCameraRow]).
   ///
   /// ⚠️ONE question for the three places that lay the row out — the row
-  /// table, the rail's labels and the strips — as [_showsTransitionRow] is.
+  /// table, the rail's labels and the strips — as [_showsTransitionRow] is,
+  /// and none on a track of a kind this build has no word for, as it is.
   bool _showsCameraRow(Track track) =>
+      track.unread == null &&
       _sectionShown(timelineSectionForLayerKind(LayerKind.camera)) &&
       _filterAllowsCameraRow(track);
 
@@ -1421,6 +1428,7 @@ class _StoryboardRailRows {
           onToggleTrackFx: _state.widget.onToggleTrackFx == null
               ? null
               : () => _actOnTrack(track.id, _state.widget.onToggleTrackFx),
+          unread: track.unread != null,
         ),
       ),
       if (track.lanesExpanded) ...[

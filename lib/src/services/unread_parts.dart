@@ -1,13 +1,16 @@
 import '../models/project.dart';
+import '../models/storyboard_video_row_name.dart';
 import 'project_lookup.dart';
 
 /// Which kind of element an [UnreadPart] is.
-enum UnreadFamily { layer, cells, effect, guide }
+enum UnreadFamily { track, layer, cells, effect, guide }
 
 /// One element of a kind this build has no word for, as a project holds it
-/// (`Layer.unread`, `LayerEffect.unread`, `UnreadGuideShape`) — what the
-/// open door names it by: an effect by the word its file named its kind by,
-/// a layer, the cells of one and a guide by its own name.
+/// (`Track.unread`, `Layer.unread`, `LayerEffect.unread`,
+/// `UnreadGuideShape`) — what the open door names it by: an effect by the
+/// word its file named its kind by, a track by its V row's name
+/// ([storyboardVideoRowName] — the track's own is never shown), a layer,
+/// the cells of one and a guide by its own name.
 typedef UnreadPart = ({UnreadFamily family, String name});
 
 /// The elements of [project] of kinds this build has no word for — each
@@ -17,6 +20,10 @@ typedef UnreadPart = ({UnreadFamily family, String name});
 /// files-open-across-versions-from-the-public-release -Q3: 「신 파일이어도
 /// 열 수는 있고 못 불러온 항목만 빨간색/경고 아이콘」).
 List<UnreadPart> unreadPartsOf(Project project) => List.unmodifiable({
+  for (final timeline in project.timelines)
+    for (final (index, track) in timeline.tracks.indexed)
+      if (track.unread != null)
+        (family: UnreadFamily.track, name: storyboardVideoRowName(index)),
   for (final row in projectLayersAnywhere(project))
     if (row.unread != null)
       (family: UnreadFamily.layer, name: row.name)

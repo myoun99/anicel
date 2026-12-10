@@ -71,6 +71,8 @@ import 'storyboard_cut_blocks_painter.dart';
 import 'storyboard_cut_thumbnail_store.dart' show StoryboardThumbnails;
 import 'storyboard_layer_policy.dart';
 import '../models/storyboard_timeline_layout.dart';
+import '../models/storyboard_video_row_name.dart';
+export '../models/storyboard_video_row_name.dart' show storyboardVideoRowName;
 import 'theme/app_theme.dart';
 import 'timeline/timeline_frame_axis_follower.dart';
 import 'timeline/layer_label_controls.dart';
@@ -108,6 +110,7 @@ import 'timeline/timeline_swipe_columns.dart'
 import 'widgets/dock_edge_splitter.dart';
 import 'widgets/drag_chip.dart' show DragChipItem;
 import 'widgets/ellipsis_text.dart';
+import 'widgets/warning_glyph.dart';
 import 'widgets/tick_layer.dart';
 import 'timeline/property_lane_model.dart'
     show
@@ -5562,15 +5565,6 @@ class _StoryboardLaneStripRow extends StatelessWidget {
   }
 }
 
-/// The name of a track's V row — its label, the chip it shows picked up
-/// (I-39), the sheet's group — by its place among the tracks: the first is
-/// Cut, and a film has one track (전제 8); one past it is numbered.
-/// 🗣️F-491 (유저 2026-10-27): 「콘티패널의 비디오행, 이름 Cut으로 변경」.
-/// ↩️Video from F-322 (유저 2026-10-09: 「V행 이제 이름 V1행이아니라
-/// Video나 Cut으로 하고싶음. Video로하자」), and V1, V2, … before that.
-String storyboardVideoRowName(int index) =>
-    index == 0 ? 'Cut' : 'Cut ${index + 1}';
-
 /// Rail rows share the timeline label rail's row language — bordered
 /// surface rows, a kind icon leading the name — so the storyboard's left
 /// edge reads near-identically to the timeline's layers/sections rail
@@ -5596,7 +5590,16 @@ class StoryboardTrackLabelRow extends KeptPiece {
     this.trackFxState = LayerFxState.on,
     this.onToggleTrackFx,
     this.chromeless = false,
+    this.unread = false,
   });
+
+  /// The row of a track of a kind this build has no word for
+  /// (`Track.unread`): its type slot and the end of its name wear the
+  /// warning, its name reads as a hidden row's does, and nothing on it is
+  /// pressed — as a row of such a kind's are (🗣️유저 12-10, card
+  /// files-open-across-versions-from-the-public-release -Q3 「이름 + 경고
+  /// 아이콘 행」 · -Q4 「제자리에 고정」, [WarningGlyph]).
+  final bool unread;
 
   /// The rail's own width — what a host windows this row against.
   static double railWidthIn(BuildContext context) =>
@@ -5669,7 +5672,37 @@ class StoryboardTrackLabelRow extends KeptPiece {
     trackFxState,
     onToggleTrackFx != null,
     chromeless,
+    unread,
   );
+
+  /// The row's name — and on a track of a kind this build has no word for,
+  /// read as a hidden row's with the warning after it, as the timeline's
+  /// row of such a kind wears it (`TimelineLayerControlsRow`).
+  Widget _nameText(BuildContext context) {
+    final name = EllipsisText(
+      trackLabel,
+      key: ValueKey<String>('storyboard-track-label-${trackId.value}'),
+      maxLines: 1,
+      softWrap: false,
+      // F-26: 「지금 우선 V1라는 글자만 볼드체인거 굉장히 통일감면에서
+      // 이상함」 — a row's name is a row's name on every surface, so the
+      // bold is gone and this points at the one style with the rest.
+      style: layerRowNameStyleFor(layerRowNameStyle(context), shown: !unread),
+    );
+    if (!unread) {
+      return name;
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(child: name),
+        WarningGlyph(
+          Theme.of(context).colorScheme,
+          key: ValueKey<String>('storyboard-track-unread-${trackId.value}'),
+        ),
+      ],
+    );
+  }
 
   @override
   Widget buildKept(BuildContext context) {
@@ -5679,10 +5712,10 @@ class StoryboardTrackLabelRow extends KeptPiece {
     return _StoryboardLabelShell(
       selectKey: ValueKey<String>('storyboard-track-select-${trackId.value}'),
       rowKey: ValueKey<String>('storyboard-track-label-row-${trackId.value}'),
-      onTap: onSelectTrack,
+      onTap: unread ? null : onSelectTrack,
       onSettledPress: onSettledPress,
       // I-188: the V row's head is the track's row.
-      pressMenuRow: TrackRowAddress(trackId),
+      pressMenuRow: unread ? null : TrackRowAddress(trackId),
       height: laneHeight,
       active: active,
       chromeless: chromeless,
@@ -5701,7 +5734,7 @@ class StoryboardTrackLabelRow extends KeptPiece {
                 // The timeline rows' lane chevron: twirls down the track's
                 // own lanes, its effect chain — none on a track with none
                 // ([onToggleLane] null).
-                laneToggle: onToggleLane == null
+                laneToggle: onToggleLane == null || unread
                     ? null
                     : RailSwipeColumnPointer(
                         column: RailSwipeColumn.laneToggle,
@@ -5716,13 +5749,17 @@ class StoryboardTrackLabelRow extends KeptPiece {
                         ),
                       ),
                 // A track is not a layer, so the type slot takes the film
-                // strip by override rather than a kind.
+                // strip by override rather than a kind — and a track of a
+                // kind this build has no word for the glyph a row of one
+                // wears there.
                 typeButton: LayerTypeButton(
                   keyPrefix: 'storyboard',
                   idValue: 'v-${trackId.value}',
-                  icon: _vRowGlyph,
+                  icon: unread
+                      ? layerKindIcon(LayerKind.unread)
+                      : _vRowGlyph,
                   semanticLabel: AppText.strings.sbVideoTrack,
-                  onTap: onSelectTrack,
+                  onTap: unread ? null : onSelectTrack,
                 ),
               ),
               Expanded(
@@ -5730,19 +5767,7 @@ class StoryboardTrackLabelRow extends KeptPiece {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    EllipsisText(
-                      trackLabel,
-                      key: ValueKey<String>(
-                        'storyboard-track-label-${trackId.value}',
-                      ),
-                      maxLines: 1,
-                      softWrap: false,
-                      // F-26: 「지금 우선 V1라는 글자만 볼드체인거 굉장히
-                      // 통일감면에서 이상함」 — a row's name is a row's name
-                      // on every surface, so the bold is gone and this
-                      // points at the one style with the rest.
-                      style: layerRowNameStyle(context),
-                    ),
+                    _nameText(context),
                     // ⛔NO SECOND LINE (⑭ 유저 2026-08-12: 「v행에 있는
                     // Track 1 이거 삭제. 그냥 V1이라고만 존재하도록. **다시는
                     // 안 쓸 텍스트임.**」)
@@ -5774,7 +5799,7 @@ class StoryboardTrackLabelRow extends KeptPiece {
                 // per-cut bypass that used to hang off this button's
                 // context menu is gone — a switch nobody could reach on
                 // touch, over a state that never left the session.
-                fx: onToggleTrackFx == null
+                fx: onToggleTrackFx == null || unread
                     ? null
                     : RailSwipeColumnPointer(
                         column: RailSwipeColumn.fx,

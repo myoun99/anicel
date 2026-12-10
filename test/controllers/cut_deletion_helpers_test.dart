@@ -8,6 +8,8 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 
+import '../helpers/a_track_of_a_kind_unread.dart';
+
 void main() {
   group('cutDeletionFallbackFor', () {
     test('uses the previous cut when deleting a middle cut', () {
@@ -103,7 +105,7 @@ void main() {
       final project = _projectWithTracks([
         _track(id: 'empty-track-1', cuts: []),
         _track(id: 'track-1', cuts: [_cut('cut-1')]),
-        _track(id: 'empty-track-2', type: TrackType.audio, cuts: []),
+        aTrackOfAKindUnread(id: 'unread-track'),
         _track(id: 'track-2', cuts: [_cut('cut-2')]),
       ]);
 
@@ -118,24 +120,20 @@ void main() {
       );
     });
 
-    test('handles cuts on audio and video tracks in project order', () {
+    test('falls back across tracks in project order', () {
       final project = _projectWithTracks([
-        _track(id: 'video-track', cuts: [_cut('video-cut')]),
-        _track(
-          id: 'audio-track',
-          type: TrackType.audio,
-          cuts: [_cut('audio-cut')],
-        ),
+        _track(id: 'track-1', cuts: [_cut('cut-1')]),
+        _track(id: 'track-2', cuts: [_cut('cut-2')]),
       ]);
 
       final decision = cutDeletionFallbackFor(
         project,
-        deletingCutId: const CutId('audio-cut'),
+        deletingCutId: const CutId('cut-2'),
       );
 
       expect(
         decision,
-        const CutDeletionFallbackDecision.useExistingCut(CutId('video-cut')),
+        const CutDeletionFallbackDecision.useExistingCut(CutId('cut-1')),
       );
     });
 
@@ -178,12 +176,8 @@ Project _projectWithTracks(List<Track> tracks) {
   );
 }
 
-Track _track({
-  required String id,
-  required List<Cut> cuts,
-  TrackType type = TrackType.video,
-}) {
-  return Track(id: TrackId(id), name: id, cuts: cuts, type: type);
+Track _track({required String id, required List<Cut> cuts}) {
+  return Track(id: TrackId(id), name: id, cuts: cuts);
 }
 
 Cut _cut(String id) {

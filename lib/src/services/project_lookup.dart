@@ -26,9 +26,21 @@ import '../models/track_row_twirls.dart';
 /// lookups are looked up.
 export '../models/cut_position.dart' show CutPosition, cutPositionOf;
 
+/// The tracks of [project] this build reads, in its order: a track of a
+/// kind it has no word for ([Track.unread]) shows nothing and takes
+/// nothing — it stands where it stood, a warning on the conte's rail
+/// (🗣️files-open-across-versions-from-the-public-release-Q4, 「제자리에
+/// 고정 — 지우기만 된다」).
+Iterable<Track> tracksRead(Project project) =>
+    project.tracks.where((track) => track.unread == null);
+
+/// The track a fallback to 「the」 track takes: the first of [tracksRead],
+/// or null where this build reads none.
+Track? firstTrackRead(Project project) => tracksRead(project).firstOrNull;
+
 /// The key the brush stores keep [cut]'s cel [frameId] on row [layerId]
-/// under, in [project]: on the track holding the cut — the first track for
-/// a cut no track holds.
+/// under, in [project]: on the track holding the cut — the first track read
+/// ([firstTrackRead]) for a cut no track holds.
 ///
 /// A project as it WILL stand keys a cut not made yet where it will be
 /// made: the conte's next cut is drawn into before it exists (H44).
@@ -50,7 +62,8 @@ BrushFrameKey brushFrameKeyIn(
   projectId: project.id,
   trackId:
       cutPositionOf(project, cut.id)?.trackId ??
-      (project.tracks.isEmpty ? const TrackId('') : project.tracks.first.id),
+      firstTrackRead(project)?.id ??
+      const TrackId(''),
   cutId: cut.id,
   layerId: layerId,
   frameId: frameId,

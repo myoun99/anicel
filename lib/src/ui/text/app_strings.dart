@@ -2202,6 +2202,7 @@ enum AppStrings {
         [
           for (final (:family, :name) in parts)
             switch (family) {
+              UnreadFamily.track => _s('unreadTrackTemplate'),
               UnreadFamily.layer => _s('unreadLayerTemplate'),
               UnreadFamily.cells => _s('unreadCellsTemplate'),
               UnreadFamily.effect => _s('unreadEffectTemplate'),
@@ -4079,6 +4080,7 @@ enum AppStrings {
     'fxPluginsNotOnDeviceTemplate': 'Plugins not on this device: {names}',
     'unreadPartsTemplate':
         'Kept as warnings — this version cannot read them: {parts}',
+    'unreadTrackTemplate': 'track “{name}”',
     'unreadLayerTemplate': 'layer “{name}”',
     'unreadCellsTemplate': 'cells of layer “{name}”',
     'unreadEffectTemplate': 'effect “{name}”',
@@ -6164,6 +6166,7 @@ enum AppStrings {
     'fxPluginDelete': 'プラグインを削除',
     'fxPluginsNotOnDeviceTemplate': 'このデバイスにないプラグイン: {names}',
     'unreadPartsTemplate': 'このバージョンでは読めないため、警告として残したもの: {parts}',
+    'unreadTrackTemplate': 'トラック「{name}」',
     'unreadLayerTemplate': 'レイヤー「{name}」',
     'unreadCellsTemplate': 'レイヤー「{name}」のコマ',
     'unreadEffectTemplate': 'エフェクト「{name}」',
@@ -8286,6 +8289,7 @@ enum AppStrings {
     'fxPluginDelete': '플러그인 삭제',
     'fxPluginsNotOnDeviceTemplate': '없는 플러그인: {names}',
     'unreadPartsTemplate': '이 버전이 읽지 못해 경고로 남겨 둔 것: {parts}',
+    'unreadTrackTemplate': '트랙 「{name}」',
     'unreadLayerTemplate': '레이어 「{name}」',
     'unreadCellsTemplate': '레이어 「{name}」의 칸',
     'unreadEffectTemplate': '이펙트 「{name}」',
@@ -10589,6 +10593,7 @@ enum AppStrings {
         'Plug-ins absents de cet appareil : {names}',
     'unreadPartsTemplate':
         'Conservés comme avertissements — cette version ne sait pas les lire : {parts}',
+    'unreadTrackTemplate': 'piste « {name} »',
     'unreadLayerTemplate': 'calque « {name} »',
     'unreadCellsTemplate': 'cases du calque « {name} »',
     'unreadEffectTemplate': 'effet « {name} »',
@@ -12633,6 +12638,7 @@ enum AppStrings {
     'fxPluginDelete': '删除插件',
     'fxPluginsNotOnDeviceTemplate': '此设备上没有的插件：{names}',
     'unreadPartsTemplate': '此版本无法读取、以警告保留的内容：{parts}',
+    'unreadTrackTemplate': '轨道“{name}”',
     'unreadLayerTemplate': '图层“{name}”',
     'unreadCellsTemplate': '图层“{name}”的格',
     'unreadEffectTemplate': '效果“{name}”',

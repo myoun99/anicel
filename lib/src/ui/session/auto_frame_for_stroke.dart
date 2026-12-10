@@ -18,6 +18,7 @@ import '../../services/editing/default_layer_helpers.dart'
 import '../../services/editing/run_id_mint.dart' show mintCutId;
 import '../../services/command.dart';
 import '../../services/commands/update_layer_timeline_command.dart';
+import '../../services/project_lookup.dart' show firstTrackRead;
 import '../../services/project_repository.dart'
     show cutWithLayerInserted;
 import '../../models/frame_id.dart';
@@ -196,7 +197,7 @@ class AutoFrameForStroke {
     final project = _project.repository.requireProject();
     final trackId =
         buildStoryboardTimelineLayout(project).lastOrNull?.trackId ??
-        project.tracks.firstOrNull?.id;
+        firstTrackRead(project)?.id;
     final track = trackId == null ? null : _project.trackById(trackId);
     if (track == null) {
       return null;

@@ -99,7 +99,6 @@ void main() {
             id: const TrackId('track'),
             name: 'Track',
             cuts: const [],
-            type: TrackType.video,
           ),
         ],
         createdAt: DateTime.utc(2026),
