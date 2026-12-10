@@ -233,9 +233,9 @@ class _ColourRow extends StatelessWidget {
               SizedBox.square(
                 dimension: _swatch,
                 child: DecoratedBox(
-                  decoration: ShapeDecoration(
+                  decoration: SuperellipseFace(
                     color: Color(0xFF000000 | colour),
-                    shape: AppShapes.container(
+                    edge: AppShapes.container(
                       AppShapes.wellRadius,
                       side: BorderSide(color: AppColors.hairline),
                     ),
