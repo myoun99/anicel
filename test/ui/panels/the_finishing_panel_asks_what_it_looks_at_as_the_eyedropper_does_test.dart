@@ -11,6 +11,8 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/pill_strip.dart';
 
+import '../../helpers/a_canvas_standing_on_a_frame.dart'
+    show theFramesPicture;
 import '../../helpers/rail_group_button.dart';
 
 /// 🗣️I-213 (유저 2026-12-10, 「시아게 기능용 패널」): a panel of its own in
@@ -109,5 +111,17 @@ void main() {
     await pressFound(tester, key('shiage-one-colour-ring'));
 
     expect(session.shiageView.value, const ShiageView(paper: true));
+  });
+
+  testWidgets('the canvas asks its frame again as a view switches', (
+    tester,
+  ) async {
+    await pumpTheApp(tester);
+    await openThePanel(tester);
+    final before = tester.widget(theFramesPicture());
+
+    await pressFound(tester, key('shiage-paper-ring'));
+
+    expect(identical(tester.widget(theFramesPicture()), before), isFalse);
   });
 }
