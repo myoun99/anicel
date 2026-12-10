@@ -777,7 +777,6 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     freeze: _rowFreeze,
     controller: _verticalScrollController,
     extent: extent,
-    ground: Theme.of(context).colorScheme.surfaceContainerHighest,
     pane: pane,
   );
 
@@ -1139,8 +1138,7 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
             ),
           );
     return _frameGridAreaOf(
-      rowsBody,
-      frozenRowsBody,
+      (carried: rowsBody, frozen: frozenRowsBody),
       rows,
       window,
       verticalContentHeight,
@@ -1179,11 +1177,10 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     );
   }
 
-  /// The frame area around [rowsBody] — the rows the scroll carries — and,
-  /// held over them, [frozenRowsBody]'s band where rows are frozen (F-689).
+  /// The frame area around [bodies]' rows the scroll carries and, held over
+  /// them, the band of its frozen ones where rows are frozen (F-689).
   Widget _frameGridAreaOf(
-    Widget rowsBody,
-    Widget? frozenRowsBody,
+    ({Widget carried, Widget? frozen}) bodies,
     List<TimelineDisplayRow> rows,
     _RowWindowCut window,
     double verticalContentHeight,
@@ -1265,12 +1262,13 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
                     viewportWidth,
                   ),
                 );
-              final band = frozenRowsBody == null
-                  ? null
-                  : _frozenBand(
-                      extent: verticalContentHeight,
-                      pane: () => stackOf(frozenRowsBody, onTheEngine: false),
-                    );
+              final band = switch (bodies.frozen) {
+                null => null,
+                final frozen => _frozenBand(
+                  extent: verticalContentHeight,
+                  pane: () => stackOf(frozen, onTheEngine: false),
+                ),
+              };
               // One stack whether a band is held or not, so a pin builds
               // nothing of the rows' again.
               return TimelineFrameScrollViewport(
@@ -1280,7 +1278,7 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
                 child: Stack(
                   fit: StackFit.passthrough,
                   children: [
-                    stackOf(rowsBody),
+                    stackOf(bodies.carried),
                     if (band != null)
                       Positioned.fill(
                         key: const ValueKey<String>('timeline-frozen-band'),

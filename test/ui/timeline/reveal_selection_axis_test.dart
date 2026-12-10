@@ -1,6 +1,8 @@
 import 'package:anicel/src/ui/timeline/axis_turn.dart' show sizedAlong;
 import 'package:anicel/src/ui/timeline/timeline_edge_auto_pan.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_edges.dart';
+import 'package:anicel/src/ui/timeline/timeline_row_freeze.dart'
+    show noFrozenInsets;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -31,8 +33,7 @@ void main() {
   }) => (
     controller: controller,
     item: revealedRowOf(TimelineRowEdges.uniform(200, extent), at, extent),
-    lead: 0,
-    trail: 0,
+    insets: noFrozenInsets,
   );
 
   Future<Map<Axis, ScrollController>> pumpScrollables(

@@ -85,22 +85,25 @@ List<RailSwipeRow<TRow>> railRowsAlong<TRow>({
   ];
 }
 
+/// The rows a swipe covers along a segment from [from] to [to] of the rail
+/// ([RailColumnSwipe.rowsIn]).
+typedef RailRowsIn<TRow> =
+    List<RailSwipeRow<TRow>> Function(double from, double to);
+
 /// [RailColumnSwipe.rowsIn] where a section pin [freeze]s rows at an edge
-/// of the view, scrolled as [view] says (F-689): the rows SHOWN along the
-/// segment from [from] to [to] — counted along the rail as the swipe
-/// counts it, the rows as the scroll stands them. Where it crosses a band
-/// they are the frozen rows, at the places they show ([frozen]); between
-/// the bands, the rows the scroll carries ([carried]). A row a band covers
-/// is shown nowhere, so no swipe reaches it. A [view] not laid out yet is
-/// the rows as they stand.
-List<RailSwipeRow<TRow>> railRowsShownAlong<TRow>({
-  required double from,
-  required double to,
+/// of the view, scrolled as [view] says (F-689): the rows SHOWN along a
+/// segment — counted along the rail as the swipe counts it, the rows as
+/// the scroll stands them. Where it crosses a band they are the frozen
+/// rows, at the places they show ([frozen]); between the bands, the rows
+/// the scroll carries ([carried]). A row a band covers is shown nowhere,
+/// so no swipe reaches it. A [view] not laid out yet is the rows as they
+/// stand.
+RailRowsIn<TRow> railRowsShownAlong<TRow>({
   required RowFreeze freeze,
   required ScrollMetrics? view,
-  required List<RailSwipeRow<TRow>> Function(double from, double to) frozen,
-  required List<RailSwipeRow<TRow>> Function(double from, double to) carried,
-}) {
+  required RailRowsIn<TRow> frozen,
+  required RailRowsIn<TRow> carried,
+}) => (from, to) {
   if (view == null ||
       !view.hasPixels ||
       !view.hasContentDimensions ||
@@ -139,7 +142,7 @@ List<RailSwipeRow<TRow>> railRowsShownAlong<TRow>({
         trailShift,
       ),
   ];
-}
+};
 
 /// The history a sweep writes into, provided by the hosts that wire rails
 /// to a session.
@@ -267,7 +270,7 @@ class RailColumnSwipe<TRow> extends StatefulWidget {
   /// A sampler needs a step, a step needs to be shorter than the shortest
   /// row, and the storyboard rail alone stacks three row heights — the host
   /// is the only one that knows its own layout, and it walks it exactly.
-  final List<RailSwipeRow<TRow>> Function(double from, double to) rowsIn;
+  final RailRowsIn<TRow> rowsIn;
 
   final Widget child;
 

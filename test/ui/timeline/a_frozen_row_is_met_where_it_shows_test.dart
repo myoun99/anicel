@@ -78,14 +78,12 @@ void main() {
       double to, {
       double pixels = 300,
     }) => railRowsShownAlong<int>(
-      from: from,
-      to: to,
       freeze: freeze,
       view: at(pixels),
       frozen: (from, to) =>
           rowsIn(from, to, frozen: (index) => index < 2 || index >= 38),
       carried: rowsIn,
-    );
+    )(from, to);
 
     test('across the leading band: the frozen rows where they show, then '
         'the rows the scroll carries past it — none it covers', () {

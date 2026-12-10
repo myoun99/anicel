@@ -68,8 +68,6 @@ class _LayerGridRailRows {
     );
     // F-689: the frozen rows stand where the band holds them.
     return railRowsShownAlong(
-      from: fromY,
-      to: toY,
       freeze: _state._rowFreeze,
       view: _state._verticalPosition,
       frozen: (from, to) => along(
@@ -81,7 +79,7 @@ class _LayerGridRailRows {
         ),
       ),
       carried: (from, to) => along(from, to, window.range),
-    );
+    )(fromY, toY);
   }
 
   /// A row as the shared swipe wants it. The identity is what the sweep

@@ -11,6 +11,7 @@ import '../text/model_vocabulary.dart' show LayerBlendModeWords;
 import '../widgets/panel_flyout.dart';
 import 'layer_label_controls.dart'
     show layerKindDisplayName, layerKindIcon, layerMarkDisplayName;
+import 'memo_token.dart' show BySet;
 import 'timeline_row_filter.dart';
 import 'timeline_section_policy.dart';
 
@@ -105,6 +106,35 @@ typedef LegendFlyout = List<PanelFlyoutEntry> Function();
 /// has no word for stands there too, and no list offers its kind.
 final Set<LayerKind> timelineRailKinds = Set.unmodifiable(LayerKind.known);
 
+/// The two switches the sections flyout gives each section — its SHOW and
+/// its PIN (F-689) — as the rail holds them, and their presses: one value
+/// the header that opens the flyout and the menus it makes carry.
+@immutable
+final class TimelineSectionSwitches {
+  const TimelineSectionSwitches({
+    this.hidden = const {},
+    this.pinned = const {},
+    this.onToggleShow,
+    this.onTogglePin,
+  });
+
+  final Set<TimelineSection> hidden;
+
+  /// Lit as pinned while hidden too: hiding keeps a pin (F-689-Q1).
+  final Set<TimelineSection> pinned;
+  final ValueChanged<TimelineSection>? onToggleShow;
+  final ValueChanged<TimelineSection>? onTogglePin;
+
+  /// What a keep compares: the sets by their members, each press by
+  /// whether it is wired.
+  Object get facts => (
+    BySet(hidden),
+    BySet(pinned),
+    onToggleShow != null,
+    onTogglePin != null,
+  );
+}
+
 /// The rail legend's menus as they open, for ONE panel's header: each
 /// column's flyout, and with [rows] every row of them at once.
 ///
@@ -122,10 +152,7 @@ final Set<LayerKind> timelineRailKinds = Set.unmodifiable(LayerKind.known);
 class TimelineLegendMenus {
   const TimelineLegendMenus({
     required this.legend,
-    this.hiddenSections = const {},
-    this.onToggleSection,
-    this.pinnedSections = const {},
-    this.onTogglePin,
+    this.sections = const TimelineSectionSwitches(),
     this.rowFilter = TimelineRowFilter.none,
     this.marksInUse = noMarks,
     this.kinds = const {},
@@ -140,13 +167,8 @@ class TimelineLegendMenus {
   /// Null for a display-only legend: no column but the sections opens.
   final LayerLegendCallbacks? legend;
 
-  final Set<TimelineSection> hiddenSections;
-  final ValueChanged<TimelineSection>? onToggleSection;
-
-  /// The sections pinned to the top of the rows, and the pin's press
-  /// (F-689) — lit as pinned while hidden too: hiding keeps a pin (F-689-Q1).
-  final Set<TimelineSection> pinnedSections;
-  final ValueChanged<TimelineSection>? onTogglePin;
+  /// The sections flyout's switches.
+  final TimelineSectionSwitches sections;
 
   /// The active row filter (for the flyouts' check marks).
   final TimelineRowFilter rowFilter;
@@ -186,7 +208,7 @@ class TimelineLegendMenus {
   /// — what a key presses one of.
   List<PanelFlyoutItem> rows() => flyoutRowsOf([
     for (final flyout in [
-      sections,
+      sectionsFlyout,
       sheet,
       mark,
       take,
@@ -208,11 +230,10 @@ class TimelineLegendMenus {
   ///
   /// Each section's PIN stands over its show (F-689: 「각 버튼 위에 섹션
   /// 고정 버튼 넣음. se행표시 위에 se행고정 이런식」).
-  LegendFlyout get sections => () => [
+  LegendFlyout get sectionsFlyout => () => [
     PanelFlyoutHeader(AppText.strings.tlSections),
     ..._sectionRows(
       TimelineSection.camera,
-      key: 'legend-section-camera',
       pin: (AppText.strings.tlPinCameraRows, RailLegendActionIds.pinCamera),
       show: (
         AppText.strings.tlShowCameraRows,
@@ -222,7 +243,6 @@ class TimelineLegendMenus {
     ),
     ..._sectionRows(
       TimelineSection.se,
-      key: 'legend-section-se',
       pin: (AppText.strings.tlPinSeRows, RailLegendActionIds.pinSe),
       show: (AppText.strings.tlShowSeRows, RailLegendActionIds.sectionSe),
       icon: Icons.music_note_outlined,
@@ -233,30 +253,32 @@ class TimelineLegendMenus {
   /// (F-689-Q1) — over its show.
   List<PanelFlyoutItem> _sectionRows(
     TimelineSection section, {
-    required String key,
     required (String, String) pin,
     required (String, String) show,
     required IconData icon,
-  }) => [
-    PanelFlyoutItem(
-      keyValue: '$key-pin',
-      label: pin.$1,
-      shortcuts: [pin.$2],
-      icon: Icons.push_pin_outlined,
-      enabled: onTogglePin != null,
-      checked: pinnedSections.contains(section),
-      onSelected: () => onTogglePin?.call(section),
-    ),
-    PanelFlyoutItem(
-      keyValue: key,
-      label: show.$1,
-      shortcuts: [show.$2],
-      icon: icon,
-      enabled: onToggleSection != null,
-      checked: !hiddenSections.contains(section),
-      onSelected: () => onToggleSection?.call(section),
-    ),
-  ];
+  }) {
+    final key = 'legend-section-${section.name}';
+    return [
+      PanelFlyoutItem(
+        keyValue: '$key-pin',
+        label: pin.$1,
+        shortcuts: [pin.$2],
+        icon: Icons.push_pin_outlined,
+        enabled: sections.onTogglePin != null,
+        checked: sections.pinned.contains(section),
+        onSelected: () => sections.onTogglePin?.call(section),
+      ),
+      PanelFlyoutItem(
+        keyValue: key,
+        label: show.$1,
+        shortcuts: [show.$2],
+        icon: icon,
+        enabled: sections.onToggleShow != null,
+        checked: !sections.hidden.contains(section),
+        onSelected: () => sections.onToggleShow?.call(section),
+      ),
+    ];
+  }
 
   /// One column's flyout: its BULK OPS, then a divider and the SOLO
   /// entries. A solo half that comes back EMPTY takes its divider with it,

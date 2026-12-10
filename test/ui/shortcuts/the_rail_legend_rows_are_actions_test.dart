@@ -64,8 +64,10 @@ LayerLegendCallbacks everyVerb() => LayerLegendCallbacks(
 /// on the rows.
 TimelineLegendMenus fullest() => TimelineLegendMenus(
   legend: everyVerb(),
-  onToggleSection: (_) {},
-  onTogglePin: (_) {},
+  sections: TimelineSectionSwitches(
+    onToggleShow: (_) {},
+    onTogglePin: (_) {},
+  ),
   marksInUse: () => {
     ...everyLayerMark(),
     for (final take in LayerMark.takeChoices) LayerMark.none.withTake(take),
@@ -164,7 +166,7 @@ void main() {
     test('🗣️F-689: the sections stand as the rows do — the camera\'s over '
         'the SE\'s, in the flyout and on the shortcut list', () {
       final sections = [
-        for (final row in flyoutRowsOf(fullest().sections()))
+        for (final row in flyoutRowsOf(fullest().sectionsFlyout()))
           row.keyValue,
       ];
       // Each section's pin over its show (F-689 ②).

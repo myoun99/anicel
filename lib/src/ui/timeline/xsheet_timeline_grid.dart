@@ -640,25 +640,8 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
     List<TimelineDisplayRow> entries,
     _SheetGeometry geometry,
   ) {
-    final bodyViewportHeight = geometry.bodyViewportHeight;
-    TimelineFrameGridStack stackOf(Widget body, {bool onTheEngine = true}) =>
-        TimelineFrameGridStack(
-          axis: Axis.vertical,
-          onTheEngine: onTheEngine,
-          rowsBody: body,
-          gridSheet: _buildGridSheet(entries, geometry.columnEdges),
-          playheadExtent: _frameScroll._totalFrameContentHeight,
-          playhead: _buildCursorLayer(
-            entries,
-            geometry.columnEdges,
-            bodyViewportHeight,
-          ),
-          cutEndDrag: widget.hooks.cutEndDrag,
-          dragPreview: widget.hooks.dragPreview,
-          frameCellExtent: _metrics.frameCellWidth,
-          playbackFrameCount: widget.hooks.playbackFrameCount,
-          noriShiro: widget.hooks.noriShiro,
-        );
+    Widget stackOf(Widget body, {bool onTheEngine = true}) =>
+        _frameStackOf(body, entries, geometry, onTheEngine: onTheEngine);
     return SingleChildScrollView(
       key: const ValueKey<String>('xsheet-frame-vertical-viewport'),
       controller: _frameScrollController,
@@ -703,6 +686,31 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
       ),
     );
   }
+
+  /// The timeline's frame stack turned on its side over [body], a pane of
+  /// the columns — on the engine's screen where [onTheEngine].
+  TimelineFrameGridStack _frameStackOf(
+    Widget body,
+    List<TimelineDisplayRow> entries,
+    _SheetGeometry geometry, {
+    bool onTheEngine = true,
+  }) => TimelineFrameGridStack(
+    axis: Axis.vertical,
+    onTheEngine: onTheEngine,
+    rowsBody: body,
+    gridSheet: _buildGridSheet(entries, geometry.columnEdges),
+    playheadExtent: _frameScroll._totalFrameContentHeight,
+    playhead: _buildCursorLayer(
+      entries,
+      geometry.columnEdges,
+      geometry.bodyViewportHeight,
+    ),
+    cutEndDrag: widget.hooks.cutEndDrag,
+    dragPreview: widget.hooks.dragPreview,
+    frameCellExtent: _metrics.frameCellWidth,
+    playbackFrameCount: widget.hooks.playbackFrameCount,
+    noriShiro: widget.hooks.noriShiro,
+  );
 
   /// The cursor layer carries the playhead + selection visuals; ticks
   /// repaint it alone. Over the full frames, windowed off the bucket — the
@@ -1046,7 +1054,6 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
     freeze: _rowFreeze,
     controller: _layerScrollController,
     extent: extent,
-    ground: Theme.of(context).colorScheme.surfaceContainerHighest,
     pane: pane,
   );
 

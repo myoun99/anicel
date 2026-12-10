@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/layout/device_grid_scroll_controller.dart';
+import 'package:anicel/src/ui/timeline/axis_turn.dart' show sizedAlong;
 
 /// What the pinned sections stand in (F-689): content at an end of a
 /// scrolled body that stays in view once the scroll has brought it to that
@@ -35,9 +36,10 @@ void main() {
               // A body pulled past its start, as a touch pulls one.
               physics: const BouncingScrollPhysics(),
               scrollDirection: axis,
-              child: SizedBox(
-                width: along ? viewExtent : contentExtent,
-                height: along ? contentExtent : viewExtent,
+              child: sizedAlong(
+                axis,
+                along: contentExtent,
+                across: viewExtent,
                 child: Stack(
                   children: [
                     // Over the whole content, the band at its end inside:
@@ -58,9 +60,10 @@ void main() {
                               : (atEnd
                                     ? Alignment.topRight
                                     : Alignment.topLeft),
-                          child: SizedBox(
-                            width: along ? viewExtent : band,
-                            height: along ? band : viewExtent,
+                          child: sizedAlong(
+                            axis,
+                            along: band,
+                            across: viewExtent,
                             child: GestureDetector(
                               key: bandKey,
                               onTap: onPressed,

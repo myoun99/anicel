@@ -21,7 +21,6 @@ import 'axis_turn.dart' show sizeAlong;
 import 'timeline_grid_metrics.dart';
 import 'timeline_legend_menus.dart';
 import 'timeline_row_filter.dart';
-import 'timeline_section_policy.dart';
 import '../text/app_strings.dart';
 import '../text/vertical_writing_text.dart';
 
@@ -153,10 +152,7 @@ class TimelineLayerControlsHeader extends KeptPiece {
     this.railExtent,
     required this.optionalColumns,
     this.legend,
-    this.hiddenSections = const {},
-    this.onToggleSection,
-    this.pinnedSections = const {},
-    this.onTogglePin,
+    this.sections = const TimelineSectionSwitches(),
     this.onCollapseAllLanes,
     this.onExpandAllLanes,
     this.rowFilter = TimelineRowFilter.none,
@@ -203,13 +199,8 @@ class TimelineLayerControlsHeader extends KeptPiece {
   /// Null renders a display-only legend (no flyouts) — passive hosts.
   final LayerLegendCallbacks? legend;
 
-  final Set<TimelineSection> hiddenSections;
-  final ValueChanged<TimelineSection>? onToggleSection;
-
-  /// The sections pinned to the top of the rows, and the pin's press
-  /// (F-689) — the sections flyout's pins.
-  final Set<TimelineSection> pinnedSections;
-  final ValueChanged<TimelineSection>? onTogglePin;
+  /// The sections flyout's switches.
+  final TimelineSectionSwitches sections;
 
   /// The active row filter (for the legend flyouts' check marks).
   final TimelineRowFilter rowFilter;
@@ -275,10 +266,7 @@ class TimelineLayerControlsHeader extends KeptPiece {
     railExtent,
     optionalColumns,
     legend?.shape,
-    BySet(hiddenSections),
-    onToggleSection != null,
-    BySet(pinnedSections),
-    onTogglePin != null,
+    sections.facts,
     rowFilter,
     marksInUse,
     BySet(kinds),
@@ -299,10 +287,7 @@ class TimelineLayerControlsHeader extends KeptPiece {
   /// are the rows this header shows.
   TimelineLegendMenus get menus => TimelineLegendMenus(
     legend: legend,
-    hiddenSections: hiddenSections,
-    onToggleSection: onToggleSection,
-    pinnedSections: pinnedSections,
-    onTogglePin: onTogglePin,
+    sections: sections,
     rowFilter: rowFilter,
     marksInUse: marksInUse,
     kinds: kinds,
@@ -355,7 +340,7 @@ class TimelineLayerControlsHeader extends KeptPiece {
     return _cell(
       keyValue: 'legend-sections',
       tooltip: AppText.strings.tlSections,
-      entriesBuilder: menus.sections,
+      entriesBuilder: menus.sectionsFlyout,
       child: Icon(
         Icons.view_agenda_outlined,
         size: 13,

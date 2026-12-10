@@ -9,7 +9,8 @@ import 'axis_turn.dart' show extentAlong, partAlong;
 import 'timeline_grid_screen.dart' show TimelineGridScreenHost;
 import 'timeline_grid_tile_store.dart';
 import 'timeline_row_edges.dart';
-import 'timeline_row_freeze.dart' show edgeAutoPanInsetsOf;
+import 'timeline_row_freeze.dart'
+    show FrozenInsets, edgeAutoPanInsetsOf, noFrozenInsets;
 
 /// How far a drag at [pos] has pushed past either end of a [extent]-long
 /// axis, once it enters the [edge]-wide band at either end: negative near
@@ -154,28 +155,20 @@ double nextPageScrollOffset(
 /// walk or a page stopped at the cut's end while the folded row, which
 /// keeps its window as a value, went on. A ROW axis has no cells to grow:
 /// [endless] false keeps it inside its range.
-///
-/// [lead] and [trail] are how far in from the view's two edges they stand
-/// — past rows a freeze holds there (F-689): what the view shows of the
-/// rest lies between.
 void _jumpUsing(
   ScrollController controller,
   RevealedItem item,
   double Function(ScrollWindow window, RevealedItem item) law, {
   required bool endless,
-  double lead = 0,
-  double trail = 0,
 }) {
   final position = controller.position;
   if (!scrollableIsShown(position)) {
     return;
   }
-  final wanted =
-      law((
-        offset: position.pixels + lead,
-        viewport: position.viewportDimension - lead - trail,
-      ), item) -
-      lead;
+  final wanted = law((
+    offset: position.pixels,
+    viewport: position.viewportDimension,
+  ), item);
   final target = endless
       ? math.max(position.minScrollExtent, wanted)
       : wanted.clamp(position.minScrollExtent, position.maxScrollExtent);
@@ -183,6 +176,18 @@ void _jumpUsing(
     controller.jumpTo(target);
   }
 }
+
+/// [law] asked of what a view shows between the rows a freeze holds at its
+/// two edges, [insets] (F-689): an item is brought between them.
+double Function(ScrollWindow window, RevealedItem item) _betweenFrozen(
+  double Function(ScrollWindow window, RevealedItem item) law,
+  FrozenInsets insets,
+) => (window, item) =>
+    law((
+      offset: window.offset + insets.lead,
+      viewport: window.viewport - insets.lead - insets.trail,
+    ), item) -
+    insets.lead;
 
 /// Jumps a FRAME axis [controller] the least it can ([revealScrollOffset])
 /// so [item] is on screen with its margin of the neighbour — past the built
@@ -403,7 +408,7 @@ double edgeAutoPanReach(
   DragUpdateDetails update,
   RenderBox viewport,
   Axis axis, {
-  ({double lead, double trail}) insets = (lead: 0, trail: 0),
+  FrozenInsets insets = noFrozenInsets,
 }) {
   if (update.delta == Offset.zero) {
     return 0;
@@ -601,14 +606,12 @@ typedef RevealedStep = ({ScrollController controller, double extent, int at});
 /// the selection stands on — null when it is not drawn — at its own place
 /// along the rail (I-89 ③: the rows are not all one height, so a row is no
 /// longer step `at` of one [RevealedStep.extent]); and how far the rows a
-/// section pin freezes reach into the view from its leading edge, [lead],
-/// and from its trailing one, [trail] (F-689) — a row is revealed between
-/// them.
+/// section pin freezes reach into the view from its two edges, [insets]
+/// (F-689) — a row is revealed between them.
 typedef RevealedRow = ({
   ScrollController controller,
   RevealedItem? item,
-  double lead,
-  double trail,
+  FrozenInsets insets,
 });
 
 /// Row [at] of [edges] as a reveal brings it into view, with [margin] of
@@ -649,10 +652,8 @@ void revealSelectionOnBothAxes({
     _jumpUsing(
       rows.controller,
       row,
-      revealScrollOffset,
+      _betweenFrozen(revealScrollOffset, rows.insets),
       endless: false,
-      lead: rows.lead,
-      trail: rows.trail,
     );
   }
 }

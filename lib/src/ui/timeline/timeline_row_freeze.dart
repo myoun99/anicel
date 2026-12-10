@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/widgets.dart';
 
 import '../../models/layer_sections.dart' show TimelineSection;
@@ -47,6 +48,14 @@ int timelineFrozenRowCount(
   return frozen;
 }
 
+/// How far in from a view's two edges along its rows the rows a freeze
+/// holds there reach ([RowFreeze]) — what the view shows of the rest lies
+/// between.
+typedef FrozenInsets = ({double lead, double trail});
+
+/// No rows held at either edge.
+const FrozenInsets noFrozenInsets = (lead: 0, trail: 0);
+
 /// THE ROWS A SECTION PIN FREEZES, as one grid's view holds them (F-689):
 /// the first [lead] of its rows along [axis] stand at the view's leading
 /// edge once the scroll has carried the rows past their start, and the
@@ -62,6 +71,9 @@ final class RowFreeze {
 
   /// How far along [axis] the rows frozen at the view's leading edge reach.
   final double lead;
+
+  /// [lead] and [trail], as the rows they hold reach into a view.
+  FrozenInsets get insets => (lead: lead, trail: trail);
 
   /// How far along [axis] the rows frozen at its trailing edge reach.
   final double trail;
@@ -109,8 +121,8 @@ final class RowFreeze {
 /// [pane] — a grid pane's own layers, laid over all [extent] of its rows
 /// as the pane lays them — cut to the rows [freeze] holds and held at the
 /// view's edge they stand at once the scroll ([controller]) brings them
-/// there ([ScrollStillHold]): THE FROZEN ROWS' BAND (F-689). On [ground],
-/// and taking every press inside it, so nothing of the rows scrolled under
+/// there ([ScrollStillHold]): THE FROZEN ROWS' BAND (F-689). On the
+/// grids' ground, and taking every press inside it, so nothing of the rows scrolled under
 /// it shows or is pressed; every drag pressed in it is told it was
 /// ([RowFreezeScope.onTheBand]). A scroll moves its layer and builds
 /// nothing.
@@ -122,14 +134,12 @@ class FrozenRowsBand extends StatelessWidget {
     required this.freeze,
     required this.controller,
     required this.extent,
-    required this.ground,
     required this.pane,
   });
 
   final RowFreeze freeze;
   final ScrollController controller;
   final double extent;
-  final Color ground;
   final Widget pane;
 
   @override
@@ -164,7 +174,7 @@ class FrozenRowsBand extends StatelessWidget {
                 minHeight: down ? extent : null,
                 maxHeight: down ? extent : null,
                 child: ColoredBox(
-                  color: ground,
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
                   child: RowFreezeScope(
                     freeze: freeze,
                     onTheBand: true,
@@ -207,7 +217,6 @@ Widget? frozenRowsBandOf({
   required RowFreeze freeze,
   required ScrollController controller,
   required double extent,
-  required Color ground,
   required Widget Function() pane,
 }) => freeze.lead <= 0 && freeze.trail <= 0
     ? null
@@ -215,7 +224,6 @@ Widget? frozenRowsBandOf({
         freeze: freeze,
         controller: controller,
         extent: extent,
-        ground: ground,
         pane: pane(),
       );
 
@@ -276,14 +284,14 @@ double frozenRowsShownAt(BuildContext context, double along) {
 /// frozen rows for one pressed on the rows the scroll carries under them,
 /// so its reach into the band pans the view ([RowFreeze.rowsAt]); none
 /// otherwise.
-({double lead, double trail}) edgeAutoPanInsetsOf(
+FrozenInsets edgeAutoPanInsetsOf(
   BuildContext context,
   Axis axis,
   ScrollMetrics view,
 ) {
   final scope = RowFreezeScope._of(context);
   if (scope == null || scope.onTheBand || scope.freeze.axis != axis) {
-    return (lead: 0, trail: 0);
+    return noFrozenInsets;
   }
   final freeze = scope.freeze;
   return (

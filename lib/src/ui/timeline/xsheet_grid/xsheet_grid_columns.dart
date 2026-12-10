@@ -48,13 +48,11 @@ class _XSheetGridColumns {
     );
     final positions = _state._layerScrollController.positions;
     return railRowsShownAlong(
-      from: fromX,
-      to: toX,
       freeze: _state._rowFreeze,
       view: positions.length == 1 ? positions.single : null,
       frozen: (from, to) => along(from, to, carriedEnd, entries.length),
       carried: (from, to) => along(from, to, 0, carriedEnd),
-    );
+    )(fromX, toX);
   }
 
   /// The sweepable columns — ONE list for both grids ([timelineSwipeColumns]).

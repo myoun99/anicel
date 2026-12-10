@@ -293,6 +293,7 @@ import 'timeline/timeline_instruction_row_visual.dart'
 import 'timeline/ruler_marker_layer.dart' show RulerMarkerHooks;
 import 'timeline/timeline_frame_ruler.dart';
 import 'timeline/timeline_edge_auto_pan.dart';
+import 'timeline/timeline_row_freeze.dart' show noFrozenInsets;
 import 'timeline/timeline_frame_scrub.dart'
     show TimelineFrameScrub, TimelineFrameScrubArea;
 import 'timeline/timeline_row_run_labels_painter.dart'
@@ -2104,8 +2105,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
         rows: (
           controller: _verticalController,
           item: _standing.standingRowItem(_rowHeights.se),
-          lead: 0,
-          trail: 0,
+          insets: noFrozenInsets,
         ),
       );
     });
@@ -3072,10 +3072,12 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
             heading: widget.legendHeading,
             optionalColumns: StoryboardPanel.optionalRailColumns,
             rowFilter: widget.rowFilter,
-            hiddenSections: widget.hiddenSections,
-            onToggleSection: widget.onToggleSection,
-            pinnedSections: widget.pinnedSections,
-            onTogglePin: widget.onTogglePin,
+            sections: TimelineSectionSwitches(
+              hidden: widget.hiddenSections,
+              pinned: widget.pinnedSections,
+              onToggleShow: widget.onToggleSection,
+              onTogglePin: widget.onTogglePin,
+            ),
             marksInUse: _legendMarksInUse,
             kinds: StoryboardPanel.railKinds,
             visibilitySoloEnabled: widget.visibilitySoloEnabled,

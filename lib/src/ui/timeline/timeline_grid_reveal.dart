@@ -117,8 +117,7 @@ final class TimelineGridReveal {
         item: _grid.isFrozenRow(at)
             ? null
             : revealedRowOf(_grid.rowEdges, at, metrics.layerRowHeight),
-        lead: freeze.lead,
-        trail: freeze.trail,
+        insets: freeze.insets,
       ),
     );
   }
