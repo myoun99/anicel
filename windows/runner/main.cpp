@@ -118,6 +118,10 @@ bool HandToTheRunningWindow(const std::vector<std::string>& files) {
 // (`the_runner_reads_the_gpu_setting_test` holds the spelling on both
 // sides). A missing, unreadable or unknown file is no preference: the OS
 // picks, as it did before there was a choice.
+// The room is this version's (`appSettingsVersion`, -Q7 12-10), the pin
+// holding the two spellings together; a raised version's first launch has
+// no file here yet — Dart copies the room before it after this has read —
+// so that one launch takes no preference.
 flutter::GpuPreference GpuPreferenceOfTheSettings() {
   wchar_t app_data[MAX_PATH];
   const DWORD length =
@@ -126,7 +130,7 @@ flutter::GpuPreference GpuPreferenceOfTheSettings() {
     return flutter::GpuPreference::NoPreference;
   }
   std::ifstream file(std::wstring(app_data, length) +
-                         L"\\anicel\\Settings\\gpu_settings.json",
+                         L"\\anicel\\0.1\\Settings\\gpu_settings.json",
                      std::ios::binary);
   const std::string text((std::istreambuf_iterator<char>(file)),
                          std::istreambuf_iterator<char>());
