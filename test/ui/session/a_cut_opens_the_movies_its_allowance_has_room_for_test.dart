@@ -149,11 +149,37 @@ void main() {
       reason: 'the picture decoded while it had room goes with it',
     );
     await letGoOfAll(tester, session, top);
-    expect(
-      [for (final path in top) session.movieCels.isPastAllowance(path)],
-      [false, false, false],
-      reason: 'a keeper let go refuses nothing, and is held by nothing',
+  });
+
+  testWidgets('a keeper let go — an export of another cut — leaves no movie '
+      'past the room behind, nor itself held', (tester) async {
+    final (session, top) = await threeMovies(tester);
+    final one = session.requireActiveCut.id;
+    session.cutVerbs.createCut();
+    final d = await tester.runAsync(() async {
+      final path = await aMovie('d.mp4');
+      await session.importDoors.importVideoFile(
+        path: path,
+        settings: const ImportFileSettings(
+          mode: ImportFileMode.reference,
+          movieParts: MovieParts.picture,
+        ),
+      );
+      return path;
+    });
+    final two = session.requireActiveCut;
+    session.selectCut(one);
+    await tester.runAsync(() => pollUntil(() => openNow(d!) == 0));
+    roomFor(session, 3);
+
+    final export = Object();
+    await tester.runAsync(
+      () => session.movieCels.hydrate(two, 0, keeps: export),
     );
+    expect(session.movieCels.isPastAllowance(d!), isTrue);
+    session.movieCels.letGo(export);
+    expect(session.movieCels.isPastAllowance(d), isFalse);
+    await letGoOfAll(tester, session, top);
   });
 
   testWidgets('room come back, the movie past it opens and its warning goes '
