@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
@@ -52,11 +54,12 @@ void main() {
     return (shown.label, shown.selected);
   }
 
-  /// The import window over [picked].
+  /// The import window over [picked], taking more through [inbox].
   Future<EditorSessionManager> open(
     WidgetTester tester,
-    List<String> picked,
-  ) async {
+    List<String> picked, {
+    ImportWindowInbox? inbox,
+  }) async {
     tester.view.physicalSize = const Size(1400, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -65,7 +68,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: ImportDialog(session: s, initialPaths: picked),
+          body: ImportDialog(session: s, initialPaths: picked, inbox: inbox),
         ),
       ),
     );
@@ -151,5 +154,38 @@ void main() {
     await standsAs(tester, at['A1']!, 'A1');
     await tester.tap(pill());
     await standsAs(tester, at['A1']!, whole);
+  });
+
+  testWidgets('a picture added while the pill is on, its run is measured '
+      'once it is off', (tester) async {
+    await writeFolder(tester);
+    final b = (await tester.runAsync(() async {
+      final folder = await Directory(
+        '${tempDir.path}${Platform.pathSeparator}b',
+      ).create();
+      return [
+        for (final name in ['B1', 'B2', 'B3'])
+          await writeSolidPng(folder, '$name.png', rgba: 0x223344FF),
+      ];
+    }))!;
+    final inbox = ImportWindowInbox();
+    await open(tester, [at['A1']!], inbox: inbox);
+    await standsAs(tester, at['A1']!, whole);
+    await tester.tap(pill());
+    await standsAs(tester, at['A1']!, 'A1');
+
+    // Handed in while alone: B2 and B3 were never asked their sizes.
+    unawaited(
+      inbox.takeIn([
+        FolderGrant(
+          status: FolderPickStatus.granted,
+          path: b.first,
+          kind: GrantKind.file,
+        ),
+      ]),
+    );
+    await standsAs(tester, b.first, 'B1');
+    await tester.tap(pill());
+    await standsAs(tester, b.first, AppText.strings.imRunSpan('B1', 'B3', 3));
   });
 }
