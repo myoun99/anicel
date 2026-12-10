@@ -1,5 +1,5 @@
-# Delivery for a team that owns no Mac: TestFlight for the iPad, and a
-# signed, notarized Mac app handed over as a file.
+# Delivery for a team that owns no Mac: TestFlight for the iPad, the Mac App
+# Store, and a signed, notarized Mac app handed over as a file.
 #
 # The signing identity lives in a private repository, encrypted, because a
 # CI runner is thrown away after every run. An earlier version asked Apple
@@ -261,9 +261,11 @@ platform :mac do
     end
   end
 
-  # Direct distribution, as decided for the Mac: the Mac App Store was left
-  # out of the app's registration, so the app is signed with Developer ID,
-  # notarized by Apple, and handed over as a file.
+  # Direct distribution: the app signed with Developer ID, notarized by Apple,
+  # and handed over as a file. ↩️It was the Mac's only road while the Mac App
+  # Store was left out of the app's registration; 🗣️유저 2026-12-11
+  # (release-readiness-Q3 「첫날 같이」) opened the store beside it — the
+  # `app_store` lane below. The build both sign is the same sandboxed one.
   desc "Sign, notarize and zip the Mac app for direct distribution"
   lane :developer_id do
     # ⚠️ABSOLUTE PATHS, BECAUSE THIS FILE RUNS IN TWO DIRECTORIES. fastlane
@@ -319,5 +321,92 @@ platform :mac do
     # and an app that lost them no longer matches its own signature.
     sh("ditto", "-c", "-k", "--keepParent", app,
        File.join(output, "Anicel-macOS.zip"))
+  end
+
+  # 🗣️유저 2026-12-11 (release-readiness-Q3 「첫날 같이」): the Mac App Store
+  # opens the same day as the other stores. Its build goes up as the iPad's
+  # does — to App Store Connect, where it waits for a person to choose it
+  # for review.
+  #
+  # The store asks for the sandbox, and the app has been sandboxed from its
+  # first commit (Release.entitlements), so the build is the one Developer
+  # ID signs; only the signature and the wrapping differ — Apple
+  # Distribution and the store's profile on the app, Mac Installer
+  # Distribution on the .pkg around it.
+  desc "Sign the Mac app for the Mac App Store and upload its .pkg"
+  lane :app_store do
+    # Absolute, for the reason `developer_id` gives.
+    repo = File.expand_path("../..")
+    output = File.join(repo, "ios", "build", "mac-app-store")
+
+    key = asc_key
+    setup_ci
+
+    # The Apple Distribution certificate is the one the iPad's builds
+    # already use — match keeps certificates by type, not by platform — and
+    # beside it the store's Mac profile and the installer certificate the
+    # .pkg is signed with. match asks Apple for the two that are not in the
+    # signing repository yet through the key, as it did for the iPad's; if
+    # Apple answers as it did for Developer ID (Account Holder only), the
+    # Account Holder makes the certificate once on developer.apple.com.
+    signing_identity(
+      key,
+      type: "appstore",
+      platform: "macos",
+      additional_cert_types: ["mac_installer_distribution"],
+    )
+
+    # The profile's name and the team from what match installed, for the
+    # reasons the iPad's lane gives. A Mac profile's variables carry the
+    # platform; the iPad's keep the old names without it.
+    profile_name =
+      ENV.fetch("sigh_#{APP_IDENTIFIER}_appstore_macos_profile-name")
+    team_id = (
+      ENV["sigh_#{APP_IDENTIFIER}_appstore_macos_team-id"] ||
+      ENV.fetch("FASTLANE_TEAM_ID")
+    ).strip
+
+    update_code_signing_settings(
+      use_automatic_signing: false,
+      path: File.join(repo, "macos", "Runner.xcodeproj"),
+      team_id: team_id,
+      code_sign_identity: "Apple Distribution",
+      profile_name: profile_name,
+      targets: ["Runner"],
+    )
+
+    # No hardened runtime or timestamp here: they are what the notary asks
+    # for (`developer_id`), and a store build is not notarized — review is
+    # its check.
+    build_mac_app(
+      workspace: File.join(repo, "macos", "Runner.xcworkspace"),
+      scheme: "Runner",
+      configuration: "Release",
+      export_method: "app-store",
+      output_directory: output,
+      export_options: {
+        signingStyle: "manual",
+        signingCertificate: "Apple Distribution",
+        installerSigningCertificate: "Mac Installer Distribution",
+        teamID: team_id,
+        provisioningProfiles: { APP_IDENTIFIER => profile_name },
+      },
+    )
+    # Read from the folder rather than from what build_mac_app returns: what
+    # it returns follows the export method — `developer_id` above gets the
+    # .app — and this lane wants the package, wherever gym's version puts
+    # the answer.
+    pkg = Dir[File.join(output, "*.pkg")].max_by { |path| File.mtime(path) }
+    unless pkg
+      there = Dir.exist?(output) ? Dir.children(output) : []
+      UI.user_error!("the export wrote no .pkg in #{output}: #{there.inspect}")
+    end
+
+    upload_to_testflight(
+      api_key: key,
+      pkg: pkg,
+      app_platform: "osx",
+      skip_waiting_for_build_processing: true,
+    )
   end
 end

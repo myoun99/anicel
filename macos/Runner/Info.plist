@@ -26,6 +26,15 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<!-- The Mac App Store refuses an upload without a category (유저
+	     2026-12-11, release-readiness-Q3: the Mac store the first day). The
+	     same primary category the App Store record names, Graphics &
+	     Design, and the same encryption answer the iOS plist gives, so no
+	     build stops to ask it. -->
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.graphics-design</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSHumanReadableCopyright</key>
 	<string>$(PRODUCT_COPYRIGHT)</string>
 	<key>NSMainNibFile</key>

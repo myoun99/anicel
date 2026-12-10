@@ -1,10 +1,12 @@
 # 🚨THE MAC BUILD ANYONE ELSE CAN OPEN — signed, notarized, stapled, zipped.
 #
-# The Mac App Store was left out of the app's registration (sandboxing would
-# constrain the path-based `.qap` sidecar and the file-backed cold tier), so
-# macOS ships by direct distribution: Developer ID, Apple's notary service,
-# and a file handed over. That decision and its reasoning live in the
-# Fastfile's `developer_id` lane; this file only calls it.
+# Direct distribution: Developer ID, Apple's notary service, and a file handed
+# over. The Fastfile's `developer_id` lane is the law; this file only calls
+# it. ↩️It was the Mac's only road while the Mac App Store was left out of the
+# app's registration (sandboxing was feared for the path-based `.qap` sidecar
+# and the file-backed cold tier — the app was sandboxed all along); 🗣️유저
+# 2026-12-11 (release-readiness-Q3) opened the store beside it:
+# `mac-app-store.yml`.
 #
 # ⛔NO SCHEDULE AND NO PUSH TRIGGER. 2026-08-31 landed 132 workflow runs in a
 # day and the account was suspended the next morning — abuse detection, per

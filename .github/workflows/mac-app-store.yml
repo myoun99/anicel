@@ -1,0 +1,99 @@
+# 🚨THE MAC BUILD FOR THE MAC APP STORE — signed for the store, wrapped in a
+# signed .pkg, uploaded to App Store Connect.
+#
+# 🗣️유저 2026-12-11 (release-readiness-Q3 「첫날 같이」): the Mac App Store
+# opens the same day as the other stores, so the public day waits on its
+# review too. The Developer ID file (`macos-developer-id.yml`) stays beside
+# it. How to sign lives in the Fastfile's `app_store` lane; this file only
+# calls it.
+#
+# ⛔NO SCHEDULE AND NO PUSH TRIGGER, for the reason `macos-developer-id.yml`
+# gives: a release round asks for it, with the round's number.
+name: Mac App Store
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: >-
+          The build number to stamp: the release round's TestFlight number.
+          Empty falls back to this workflow's own run number + 1000.
+        required: false
+        type: string
+
+# An upload in flight must not be cancelled: App Store Connect may already
+# hold the build, and the next run's number would then be one it has seen.
+concurrency:
+  group: mac-app-store
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: '3.47.4'
+
+jobs:
+  app-store:
+    name: Mac App Store build -> App Store Connect
+    runs-on: macos-latest
+    # The same build and the same tests as `macos-developer-id.yml` (90
+    # there); the upload replaces the notary's wait.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - uses: ./.github/actions/rust-engine
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+          working-directory: ios
+
+      # The Apple-side correctness check before anything expensive — the
+      # step `testflight.yml` and `macos-developer-id.yml` run, for their
+      # reason.
+      - name: Tests on the Apple-built engine
+        uses: ./.github/actions/engine-tests
+
+      # 🔢One number per round on every platform (유저 2026-10-02, see
+      # macos-developer-id.yml): the round's comes in as `build_number`,
+      # read through env, never pasted into the script.
+      - name: Build Flutter macOS
+        env:
+          BUILD_NUMBER_INPUT: ${{ inputs.build_number }}
+        run: |
+          bash tool/release_build.sh macos \
+            "${BUILD_NUMBER_INPUT:-$(( ${{ github.run_number }} + 1000 ))}"
+
+      - name: Sign, package, upload
+        working-directory: ios
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_KEY_CONTENT: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          FASTLANE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          MATCH_GIT_TOKEN: ${{ secrets.MATCH_GIT_TOKEN }}
+          MATCH_GIT_USER: ${{ secrets.MATCH_GIT_USER }}
+          FASTLANE_SKIP_UPDATE_CHECK: '1'
+          FASTLANE_HIDE_CHANGELOG: '1'
+        run: bundle exec fastlane mac app_store
+
+      # Where a signing, export or upload failure explains itself — and the
+      # package, for a look at what was sent.
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: mac-app-store-logs
+          path: |
+            ios/build/mac-app-store/*.pkg
+            /Users/runner/Library/Logs/gym/*.log
+          if-no-files-found: ignore
+          retention-days: 7
