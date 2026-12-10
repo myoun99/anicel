@@ -1,7 +1,9 @@
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/drawing_guide.dart';
+import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/services/unread_parts.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
@@ -82,6 +84,57 @@ void main() {
       AppStrings.of(AppLanguage.en).unreadParts(unreadPartsOf(project)),
       'Kept as warnings — this version cannot read them: '
       'effect “glow2”, guide “Fish-eye 1”',
+    );
+  });
+
+  test('🎯a row of a kind it has no word for, and the cells of a type it '
+      'has none for, each by its row\'s name', () {
+    final base = createDefaultProject();
+    final cut = base.tracks.single.cuts.single;
+    final drawn = cut.layers.firstWhere(
+      (row) => row.kind == LayerKind.animation,
+    );
+    final rowJson = drawn.toJson();
+    final project = base.withTracksOfEveryTimeline(
+      (tracks) => [
+        tracks.single.copyWith(
+          cuts: [
+            cut.copyWith(
+              layers: [
+                for (final row in cut.layers)
+                  if (row.id == drawn.id)
+                    Layer.fromJson({
+                      ...rowJson,
+                      'timeline': [
+                        ...rowJson['timeline'] as List<dynamic>,
+                        {
+                          'index': 90,
+                          'exposure': {'type': 'cue'},
+                        },
+                      ],
+                    })
+                  else
+                    row,
+                Layer.fromJson({
+                  'id': {'value': 'holo'},
+                  'name': 'Hologram 1',
+                  'kind': 'hologram',
+                }),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+
+    expect(unreadPartsOf(project), [
+      (family: UnreadFamily.cells, name: drawn.name),
+      (family: UnreadFamily.layer, name: 'Hologram 1'),
+    ]);
+    expect(
+      AppStrings.of(AppLanguage.en).unreadParts(unreadPartsOf(project)),
+      'Kept as warnings — this version cannot read them: '
+      'cells of layer “${drawn.name}”, layer “Hologram 1”',
     );
   });
 

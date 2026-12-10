@@ -83,6 +83,7 @@ class TimelineBarMenus {
     LayerKind.folder => 'folder',
     LayerKind.camera => 'camera',
     LayerKind.transition => 'transition',
+    LayerKind.unread => 'unread',
   };
 
   /// The band over the layer pill's ＋ — every kind it can add.
@@ -254,15 +255,15 @@ class TimelineBarMenus {
   }
 
   /// A track's fixture row takes no row verb from here
-  /// ([LayerKind.isTrackFixture]) — selecting the transition row must not
-  /// light up rename (↩️it said duplicate, which F-455 moved to the shared
-  /// pill).
+  /// ([LayerKind.takesANewName]), nor an unread row — selecting the
+  /// transition row must not light up rename (↩️it said duplicate, which
+  /// F-455 moved to the shared pill).
   ///
   /// The rename row's gate (I-154). ↩️A getter since ① moved rename onto
   /// the pill, whose button and this menu had to answer the same question.
   bool get canEditActiveLayer {
     final active = session.activeLayer;
-    return active != null && !active.kind.isTrackFixture;
+    return active != null && active.kind.takesANewName;
   }
 
   /// The layer pill's menu. [context] is where a row's window opens

@@ -113,9 +113,10 @@ Future<void> activateCellEditor(
       break;
     case LayerKind.folder:
     case LayerKind.adjustment:
-      // A folder's band is the members' aggregate and an adjustment's is
-      // empty: neither has a cell of its own to edit. Their work lives in
-      // the twirl-down.
+    case LayerKind.unread:
+      // A folder's band is the members' aggregate, an adjustment's and an
+      // unread row's empty: none has a cell of its own to edit. A folder's
+      // and an adjustment's work lives in the twirl-down.
       break;
     case LayerKind.transition:
       // 🚨The cut view OPENS the span its mark shows (유저 2026-09-25,

@@ -1162,6 +1162,8 @@ enum AppStrings {
   String get tlKindStoryboard => _s('tlKindStoryboard');
   String get tlKindImage => _s('tlKindImage');
   String get tlKindAdjustment => _s('tlKindAdjustment');
+  String get tlKindUnread => _s('tlKindUnread');
+  String get unreadRowsMakeNoCopy => _s('unreadRowsMakeNoCopy');
   String get tlKindFolder => _s('tlKindFolder');
   String get tlKindSe => _s('tlKindSe');
   String get tlKindTransition => _s('tlKindTransition');
@@ -2163,6 +2165,8 @@ enum AppStrings {
         [
           for (final (:family, :name) in parts)
             switch (family) {
+              UnreadFamily.layer => _s('unreadLayerTemplate'),
+              UnreadFamily.cells => _s('unreadCellsTemplate'),
               UnreadFamily.effect => _s('unreadEffectTemplate'),
               UnreadFamily.guide => _s('unreadGuideTemplate'),
             }.replaceAll('{name}', name),
@@ -4010,6 +4014,8 @@ enum AppStrings {
     'fxPluginsNotOnDeviceTemplate': 'Plugins not on this device: {names}',
     'unreadPartsTemplate':
         'Kept as warnings — this version cannot read them: {parts}',
+    'unreadLayerTemplate': 'layer “{name}”',
+    'unreadCellsTemplate': 'cells of layer “{name}”',
     'unreadEffectTemplate': 'effect “{name}”',
     'unreadGuideTemplate': 'guide “{name}”',
     'brImportedOneTemplate': 'Imported 1 brush from "{file}".',
@@ -4169,6 +4175,10 @@ enum AppStrings {
     'tlKindStoryboard': 'Storyboard',
     'tlKindImage': 'Image',
     'tlKindAdjustment': 'Adjustment',
+    'tlKindUnread': 'Unread kind',
+    'unreadRowsMakeNoCopy':
+        'A cut holding layers this version cannot read is linked, copied or '
+        'duplicated only in a newer version.',
     'tlKindFolder': 'Folder',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
@@ -6059,6 +6069,8 @@ enum AppStrings {
     'fxPluginDelete': 'プラグインを削除',
     'fxPluginsNotOnDeviceTemplate': 'このデバイスにないプラグイン: {names}',
     'unreadPartsTemplate': 'このバージョンでは読めないため、警告として残したもの: {parts}',
+    'unreadLayerTemplate': 'レイヤー「{name}」',
+    'unreadCellsTemplate': 'レイヤー「{name}」のコマ',
     'unreadEffectTemplate': 'エフェクト「{name}」',
     'unreadGuideTemplate': 'ガイド「{name}」',
     'brImportedOneTemplate': '「{file}」からブラシを1個読み込みました。',
@@ -6252,6 +6264,10 @@ enum AppStrings {
     'tlKindStoryboard': '絵コンテ',
     'tlKindImage': '画像',
     'tlKindAdjustment': '調整レイヤー',
+    'tlKindUnread': '読めない種類',
+    'unreadRowsMakeNoCopy':
+        'このバージョンで読めないレイヤーがあるカットの兼用・コピー・複製は、'
+        '新しいバージョンでのみできます。',
     'tlKindFolder': 'フォルダー',
     'tlKindSe': 'SE',
     'tlKindTransition': 'トランジション',
@@ -8145,6 +8161,8 @@ enum AppStrings {
     'fxPluginDelete': '플러그인 삭제',
     'fxPluginsNotOnDeviceTemplate': '없는 플러그인: {names}',
     'unreadPartsTemplate': '이 버전이 읽지 못해 경고로 남겨 둔 것: {parts}',
+    'unreadLayerTemplate': '레이어 「{name}」',
+    'unreadCellsTemplate': '레이어 「{name}」의 칸',
     'unreadEffectTemplate': '이펙트 「{name}」',
     'unreadGuideTemplate': '가이드 「{name}」',
     'brImportedOneTemplate': '「{file}」에서 브러시 1개를 가져왔습니다.',
@@ -8339,6 +8357,10 @@ enum AppStrings {
     'tlKindStoryboard': '콘티',
     'tlKindImage': '이미지',
     'tlKindAdjustment': '조정 레이어',
+    'tlKindUnread': '읽지 못한 종류',
+    'unreadRowsMakeNoCopy':
+        '이 버전이 읽지 못한 레이어가 있는 컷은 새 버전에서만 겸용 · 복사 · '
+        '복제할 수 있습니다.',
     'tlKindFolder': '폴더',
     'tlKindSe': 'SE',
     'tlKindTransition': '트랜지션',
@@ -10410,6 +10432,8 @@ enum AppStrings {
         'Plug-ins absents de cet appareil : {names}',
     'unreadPartsTemplate':
         'Conservés comme avertissements — cette version ne sait pas les lire : {parts}',
+    'unreadLayerTemplate': 'calque « {name} »',
+    'unreadCellsTemplate': 'cases du calque « {name} »',
     'unreadEffectTemplate': 'effet « {name} »',
     'unreadGuideTemplate': 'repère « {name} »',
     'brImportedOneTemplate': '1 pinceau importé depuis « {file} ».',
@@ -10577,6 +10601,10 @@ enum AppStrings {
     'tlKindStoryboard': 'Storyboard',
     'tlKindImage': 'Image',
     'tlKindAdjustment': 'Calque de réglage',
+    'tlKindUnread': 'Type illisible',
+    'unreadRowsMakeNoCopy':
+        'Un plan contenant des calques que cette version ne sait pas lire ne '
+        'peut être lié, copié ou dupliqué que dans une version plus récente.',
     'tlKindFolder': 'Dossier',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
@@ -12418,6 +12446,8 @@ enum AppStrings {
     'fxPluginDelete': '删除插件',
     'fxPluginsNotOnDeviceTemplate': '此设备上没有的插件：{names}',
     'unreadPartsTemplate': '此版本无法读取、以警告保留的内容：{parts}',
+    'unreadLayerTemplate': '图层“{name}”',
+    'unreadCellsTemplate': '图层“{name}”的格',
     'unreadEffectTemplate': '效果“{name}”',
     'unreadGuideTemplate': '参考线“{name}”',
     'brImportedOneTemplate': '已从“{file}”导入 1 个画笔。',
@@ -12572,6 +12602,8 @@ enum AppStrings {
     'tlKindStoryboard': '分镜',
     'tlKindImage': '图像',
     'tlKindAdjustment': '调整图层',
+    'tlKindUnread': '无法读取的类型',
+    'unreadRowsMakeNoCopy': '含有此版本无法读取的图层的镜头，只能在新版本中链接、复制或创建副本。',
     'tlKindFolder': '文件夹',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',

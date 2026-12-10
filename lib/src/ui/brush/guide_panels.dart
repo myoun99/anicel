@@ -25,6 +25,7 @@ import '../theme/app_theme.dart';
 import '../widgets/field_slider.dart';
 import '../widgets/empty_state_text.dart';
 import '../widgets/pill_strip.dart';
+import '../widgets/warning_glyph.dart';
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../shortcuts/panel_keys.dart';
@@ -455,13 +456,11 @@ class _GuideRow extends StatelessWidget {
             // warning lit after the name — the fx header's warning, as the
             // law has it (🗣️-Q3 12-10, card
             // files-open-across-versions-from-the-public-release: 「fx 경고
-            // UI 와 법 통일」; `timeline_lane_rows.dart` `_headerName`).
+            // UI 와 법 통일」 — [WarningGlyph]).
             if (unread)
-              Icon(
-                Icons.warning_rounded,
+              WarningGlyph(
+                colorScheme,
                 key: ValueKey<String>('guide-unread-${guide.id.value}'),
-                size: 12,
-                color: colorScheme.error,
               ),
             // 🗣️F-544 (유저 2026-11-02): 「공용 색 동그란 아이콘」.
             _GuideColorButton(

@@ -271,10 +271,10 @@ final class MediaPreset {
       inFrame: json['in'] as int? ?? 0,
       outFrame: json['out'] as int?,
       fit: MediaFitMode.values.asNameMap()[json['fit']] ?? MediaFitMode.born,
-      pictureKind: switch (json['kind']) {
-        final Object kind => LayerKind.fromJson(kind),
-        null => LayerKind.bornOfOnePicture,
-      },
+      // A kind this build has no word for is the default's (the field law,
+      // 12-10).
+      pictureKind:
+          LayerKind.fromJson(json['kind']) ?? LayerKind.bornOfOnePicture,
       seName: json['seName'] as String?,
       dialogue: json['dialogue'] as String?,
     );

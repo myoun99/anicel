@@ -18,10 +18,18 @@ void main() {
       expect(LayerKind.fromJson('camera'), LayerKind.camera);
     });
 
-    test('throws for invalid JSON values', () {
-      expect(() => LayerKind.fromJson('panel'), throwsArgumentError);
-      expect(() => LayerKind.fromJson(0), throwsArgumentError);
-      expect(() => LayerKind.fromJson(null), throwsArgumentError);
+    test('a word no kind owns is none of them — the unread kind\'s own '
+        'empty word among them, for a file never names that one', () {
+      // ↩️🗣️It was refused, and the whole file with it, till a row of a
+      // kind this build has no word for stayed as a warning row (유저 12-10,
+      // card files-open-across-versions-from-the-public-release -Q3 ·
+      // a_row_of_a_kind_unread_stays_as_written_test.dart).
+      expect(LayerKind.fromJson('panel'), isNull);
+      expect(LayerKind.fromJson(0), isNull);
+      expect(LayerKind.fromJson(null), isNull);
+      expect(LayerKind.fromJson(LayerKind.unread.jsonValue), isNull);
+      expect(LayerKind.known, isNot(contains(LayerKind.unread)));
+      expect(LayerKind.known.length, LayerKind.values.length - 1);
     });
 
     test('the COVERING kinds (storyboard, image) are the gapless ones, and '
@@ -265,10 +273,23 @@ void _theCapabilityTable() {
     LayerKind.folder,
     LayerKind.camera,
     LayerKind.adjustment,
+    LayerKind.unread,
   });
   column('acceptsRepeatRegions', (kind) => kind.acceptsRepeatRegions, {
     LayerKind.animation,
     LayerKind.se,
+  });
+  // 🗣️-Q4 (12-10): an unread row is only deleted; a track's fixture has no
+  // row verbs of its own.
+  column('takesANewName', (kind) => kind.takesANewName, {
+    LayerKind.animation,
+    LayerKind.storyboard,
+    LayerKind.image,
+    LayerKind.se,
+    LayerKind.instruction,
+    LayerKind.camera,
+    LayerKind.folder,
+    LayerKind.adjustment,
   });
   column('unnamedCelIsTheLayer', (kind) => kind.unnamedCelIsTheLayer, {
     LayerKind.image,

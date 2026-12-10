@@ -101,8 +101,9 @@ typedef LegendFlyout = List<PanelFlyoutEntry> Function();
 
 /// The kinds the TIMELINE's rows can be ([TimelineLegendMenus.kinds]):
 /// every kind — a cut's layers, its track's S rows, transition row and
-/// camera row all stand on its rail (F-408).
-final Set<LayerKind> timelineRailKinds = Set.unmodifiable(LayerKind.values);
+/// camera row all stand on its rail (F-408). A row of a kind this build
+/// has no word for stands there too, and no list offers its kind.
+final Set<LayerKind> timelineRailKinds = Set.unmodifiable(LayerKind.known);
 
 /// The rail legend's menus as they open, for ONE panel's header: each
 /// column's flyout, and with [rows] every row of them at once.

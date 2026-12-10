@@ -104,6 +104,7 @@ extension LayerKindWords on LayerKind {
       LayerKind.camera => strings.tlKindCamera,
       LayerKind.folder => strings.tlKindFolder,
       LayerKind.adjustment => strings.tlKindAdjustment,
+      LayerKind.unread => strings.tlKindUnread,
     };
   }
 }

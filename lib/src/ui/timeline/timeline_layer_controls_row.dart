@@ -35,6 +35,7 @@ import 'row_picture.dart';
 import '../widgets/rail_glyph_button.dart';
 import '../widgets/row_plate.dart';
 import '../widgets/tick_layer.dart';
+import '../widgets/warning_glyph.dart';
 import 'timeline_double_tap.dart'
     show TimelineLabelDoubleClick, timelineLabelDoubleTapDetector;
 import '../text/app_strings.dart' show AppText;
@@ -120,7 +121,8 @@ final class ControlsRowFace {
             a.clipsToBelow == b.clipsToBelow &&
             isAttachedLayer(a) == isAttachedLayer(b) &&
             a.attachedPlacement == b.attachedPlacement &&
-            _isReference(a) == _isReference(b));
+            _isReference(a) == _isReference(b) &&
+            a.unreadEntries.isEmpty == b.unreadEntries.isEmpty);
   }
 
   /// Whether the row stands on a file — what its reference button is
@@ -146,6 +148,7 @@ final class ControlsRowFace {
     isAttachedLayer(layer),
     layer.attachedPlacement,
     _isReference(layer),
+    layer.unreadEntries.isEmpty,
   );
 }
 
@@ -921,13 +924,40 @@ class TimelineLayerControlsRow extends StatelessWidget {
   /// It dims with the eye, as the colour label beside it does (I-62) — so it
   /// reads the eye the way that label does ([_markChip]), and a flip
   /// rebuilds the name and not the row.
+  ///
+  /// A row of a kind this build has no word for reads as a hidden row's
+  /// does, its warning lit after it (🗣️유저 12-10, card
+  /// files-open-across-versions-from-the-public-release -Q3: 「이름 + 경고
+  /// 아이콘 행」 — [WarningGlyph]); a row holding timeline entries of types
+  /// it has no word for wears the warning alone ([Layer.unreadEntries],
+  /// -Q6).
   Widget _nameText(BuildContext context) => RailEyeBuilder(
     layer: layer,
-    builder: (context, eye) => readableText(
-      axis,
-      layer.name,
-      style: layerRowNameStyleFor(layerRowNameStyle(context), shown: eye.shown),
-    ),
+    builder: (context, eye) {
+      final unread = layer.kind == LayerKind.unread;
+      final name = readableText(
+        axis,
+        layer.name,
+        style: layerRowNameStyleFor(
+          layerRowNameStyle(context),
+          shown: eye.shown && !unread,
+        ),
+      );
+      if (!unread && layer.unreadEntries.isEmpty) {
+        return name;
+      }
+      return Flex(
+        direction: axis,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(child: name),
+          WarningGlyph(
+            Theme.of(context).colorScheme,
+            key: ValueKey<String>('layer-unread-${layer.id.value}'),
+          ),
+        ],
+      );
+    },
   );
 
   /// The box every glyph button of a row's own stands in — at the end of

@@ -148,9 +148,9 @@ class LayerVerbs {
 
   /// The selected rows whose NAME may be edited (⑨).
   ///
-  /// A track's fixture row is the exception ([LayerKind.isTrackFixture]),
-  /// and it is the one [canDeleteLayer] refuses for the same reason: it has
-  /// no row verbs of its own on any surface.
+  /// The kinds that take none are the exception ([LayerKind.takesANewName]):
+  /// a track's fixture row — the one [canDeleteLayer] refuses for the same
+  /// reason, no row verbs of its own on any surface — and an unread row.
   List<LayerId> renameableSelectedLayerIds() =>
       selectedLayerIdsWhere(_nameIsEditable);
 
@@ -169,7 +169,7 @@ class LayerVerbs {
     among: projectLayersAnywhere(_project.repository.requireProject()),
   );
 
-  static bool _nameIsEditable(Layer layer) => !layer.kind.isTrackFixture;
+  static bool _nameIsEditable(Layer layer) => layer.kind.takesANewName;
 
   /// The selected LAYER rows whose layer passes [keep], in selection order,
   /// once each — the one walk behind [deletableSelectedLayerIds] and
@@ -252,6 +252,9 @@ class LayerVerbs {
       LayerKind.image ||
       LayerKind.folder ||
       LayerKind.adjustment => true,
+      // 🗣️-Q4 (12-10): 「지우기만 된다」 — a row of a kind this build has no
+      // word for is deleted, and nothing else.
+      LayerKind.unread => true,
     };
   }
 

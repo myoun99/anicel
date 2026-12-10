@@ -578,7 +578,7 @@ List<EditorActionDefinition> _railLegendActions() {
         railSoloTakeActionId(take),
         (l) => '${s(l).tlSoloTake}: ${s(l).tlLayerTakeNumber(take)}',
       ),
-    for (final kind in LayerKind.values)
+    for (final kind in LayerKind.known)
       _railLegendAction(
         railSoloKindActionId(kind),
         (l) => '${s(l).tlSoloKind}: ${kind.labelFor(l)}',

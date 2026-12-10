@@ -92,6 +92,12 @@ class CutClipboard implements BringsMedia {
 
   bool get canCopy => _cutsInHand.isNotEmpty;
 
+  /// Whether a cut in hand holds a row of a kind this build has no word
+  /// for — the board takes none of them, by a copy or a 잘라내기
+  /// ([Cut.holdsUnreadRows]).
+  bool get handHoldsUnreadRows =>
+      _cutsInHand.any((cut) => cut.holdsUnreadRows);
+
   /// The drawings a copy — or a 잘라내기, which lifts all of them or none —
   /// takes: every row's of each cut in hand, the wait window's measure
   /// (`reachesManyBlocks`).
@@ -110,7 +116,7 @@ class CutClipboard implements BringsMedia {
 
   void copy() {
     final cuts = _cutsInHand;
-    if (cuts.isEmpty) {
+    if (cuts.isEmpty || handHoldsUnreadRows) {
       return;
     }
     _bank([for (final cut in cuts) _copyOf(cut)]);
@@ -127,7 +133,7 @@ class CutClipboard implements BringsMedia {
   /// no cut ([canCut]). What they showed is read BEFORE the lift, while the
   /// stores hold it.
   void cut() {
-    if (!canCut) {
+    if (!canCut || handHoldsUnreadRows) {
       return;
     }
     final taken = [for (final cut in _cutsInHand) _copyOf(cut)];

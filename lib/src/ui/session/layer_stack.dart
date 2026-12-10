@@ -204,6 +204,9 @@ class LayerStack {
         // one (canAddLayerOfKind refuses first; this keeps the switch
         // exhaustive and the intent stated).
         return;
+      case LayerKind.unread:
+        // A row of a kind this build has no word for is read, never made.
+        return;
       case LayerKind.se:
         _addSeLane(layerId);
       case LayerKind.instruction:

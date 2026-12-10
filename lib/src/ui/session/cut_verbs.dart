@@ -253,6 +253,9 @@ class CutVerbs {
   /// goes the same way (CLAUDE.md 절대명령 2: no law split by how much is
   /// selected). ↩️It copied the active cut alone, onto the track's end.
   void duplicateActiveCut() => _activeCut.onActiveCut((_) {
+    if (cutsHoldUnreadRows(cutsInHand)) {
+      return;
+    }
     final block = cutsInHand;
     final last = cutPositionOf(
       _project.repository.requireProject(),
@@ -588,11 +591,23 @@ class CutVerbs {
   /// 겸용컷 생성: a new cut whose drawing layers are all LINKED to the
   /// active cut's (empty timelines — same pictures, own timing), named
   /// [name] — what the new cut window confirms.
-  void createLinkedCutFromActiveCut({String? name}) => _activeCut.onActiveCut(
-    (cutId) => _project.cutCommandCoordinator.createLinkedCut(
-      sourceCutId: cutId,
-      name: name,
-    ),
+  void createLinkedCutFromActiveCut({String? name}) =>
+      _activeCut.onActiveCut((cutId) {
+        if (cutsHoldUnreadRows([cutId])) {
+          return;
+        }
+        _project.cutCommandCoordinator.createLinkedCut(
+          sourceCutId: cutId,
+          name: name,
+        );
+      });
+
+  /// Whether any of [cutIds] holds a row of a kind this build has no word
+  /// for ([Cut.holdsUnreadRows]): none of them is made again by a 겸용, a
+  /// copy or a duplicate — each such verb stands down, and the window
+  /// that pressed it tells why (`refuseForUnreadRows`).
+  bool cutsHoldUnreadRows(Iterable<CutId> cutIds) => cutIds.any(
+    (cutId) => _project.cutById(cutId)?.holdsUnreadRows ?? false,
   );
 
   /// 겸용 변경 preview: what linking the active cut with [targetCutId]
@@ -672,7 +687,9 @@ class CutVerbs {
   /// [targetCutId]. Callers confirm through the preview dialog first.
   void convertActiveCutToLinked(CutId targetCutId) {
     final originCutId = _timeline.editingSession.activeCutId;
-    if (originCutId == null || originCutId == targetCutId) {
+    if (originCutId == null ||
+        originCutId == targetCutId ||
+        cutsHoldUnreadRows([originCutId, targetCutId])) {
       return;
     }
     _project.cutCommandCoordinator.convertCutToLinked(

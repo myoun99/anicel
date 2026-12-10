@@ -334,6 +334,10 @@ List<PropertyLaneRow> propertyLanesForRow({
       // authoring of its own inside a cut. A lane here would be a second
       // place to edit what the global axis owns.
       return const [];
+    case LayerKind.unread:
+      // A row of a kind this build has no word for has nothing here to
+      // set: it is only deleted (🗣️-Q4 12-10).
+      return const [];
     case LayerKind.animation:
     case LayerKind.image:
     case LayerKind.storyboard:

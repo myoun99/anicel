@@ -249,7 +249,7 @@ class CellInstances {
         _transitions.transitionSpanCreationInCutOrNull != null,
       LayerKind.instruction =>
         _instructionVerbs.canCreateDefaultInstructionEventAtCurrentFrame,
-      LayerKind.folder || LayerKind.adjustment => false,
+      LayerKind.folder || LayerKind.adjustment || LayerKind.unread => false,
       LayerKind.camera => true,
     };
   }
@@ -288,7 +288,7 @@ class CellInstances {
       // ⛔Nothing to author on a row that holds no cel of its own: reporting
       // FULL keeps the fork from offering a creation their own verbs
       // already refuse.
-      LayerKind.folder || LayerKind.adjustment => true,
+      LayerKind.folder || LayerKind.adjustment || LayerKind.unread => true,
       LayerKind.se ||
       LayerKind.animation ||
       LayerKind.storyboard ||

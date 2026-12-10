@@ -622,6 +622,9 @@ class CutCommandCoordinator {
         LayerKind.image ||
         LayerKind.folder ||
         LayerKind.adjustment => false,
+        // 🗣️-Q4 (12-10): a row of a kind this build has no word for is only
+        // deleted — freely, its attaches with it.
+        LayerKind.unread => false,
       };
       if (refused) {
         return;
