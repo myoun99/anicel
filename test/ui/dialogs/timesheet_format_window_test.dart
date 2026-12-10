@@ -453,44 +453,50 @@ void main() {
       expect(format!.kind, three);
     });
 
-    testWidgets('a cut whose cel columns outgrow the 6-second strip prints on '
-        'the 3-second sheet — 6초 keeps its row, off, and says why '
-        '(I-162-Q3)', (tester) async {
-      TimesheetFormat? format;
-      await _openWindow(
-        tester,
-        TimesheetInfo.empty,
-        (_) {},
-        sheet: (
-          kind: six,
-          celRows: (action: 9, cel: 0),
-          fps: 24,
-          words: 'c1',
-          fixedText: null,
-        ),
-        onFormat: (saved) => format = saved,
-      );
-      expect(sheetPaperRow(tester, three).selected, isTrue);
-      expect(sheetPaperRow(tester, six).selected, isFalse);
-      expect(sheetPaperRow(tester, six).enabled, isFalse);
-      expect(sheetPaperRow(tester, three).enabled, isTrue);
-      expect(
-        sheetPaperRow(tester, six).warning,
-        'A 6 sec block holds 8 columns — this cut has 9',
-      );
-      for (final kind in TimesheetSheetKind.values) {
-        if (kind != six) {
-          expect(sheetPaperRow(tester, kind).warning, isNull, reason: '$kind');
+    // Its wider block's columns, whichever block that is.
+    for (final (block, rows) in [
+      ('ACTION', (action: 9, cel: 2)),
+      ('CELL', (action: 2, cel: 9)),
+    ]) {
+      testWidgets('a cut whose $block block outgrows the 6-second strip prints '
+          'on the 3-second sheet — 6초 keeps its row, off, and says why '
+          '(I-162-Q3)', (tester) async {
+        TimesheetFormat? format;
+        await _openWindow(
+          tester,
+          TimesheetInfo.empty,
+          (_) {},
+          sheet: (
+            kind: six,
+            celRows: rows,
+            fps: 24,
+            words: 'c1',
+            fixedText: null,
+          ),
+          onFormat: (saved) => format = saved,
+        );
+        expect(sheetPaperRow(tester, three).selected, isTrue);
+        expect(sheetPaperRow(tester, six).selected, isFalse);
+        expect(sheetPaperRow(tester, six).enabled, isFalse);
+        expect(sheetPaperRow(tester, three).enabled, isTrue);
+        expect(
+          sheetPaperRow(tester, six).warning,
+          'A 6 sec block holds 8 columns — this cut has 9',
+        );
+        for (final kind in TimesheetSheetKind.values) {
+          if (kind != six) {
+            expect(sheetPaperRow(tester, kind).warning, isNull, reason: '$kind');
+          }
         }
-      }
 
-      await _press(tester, _save);
-      expect(
-        format!.kind,
-        six,
-        reason: 'what the cut chose, for when its cel layers fit again',
-      );
-    });
+        await _press(tester, _save);
+        expect(
+          format!.kind,
+          six,
+          reason: 'what the cut chose, for when its cel layers fit again',
+        );
+      });
+    }
 
     testWidgets('in the gap there is no cut to set: the list keeps its place '
         'and does not open', (tester) async {
