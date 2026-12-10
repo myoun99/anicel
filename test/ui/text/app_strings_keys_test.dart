@@ -475,6 +475,7 @@ void main() {
     'conteOutlineOff': (s) => s.conteOutlineOff,
     'conteFixedText': (s) => s.conteFixedText,
     'conteCameraRoom': (s) => s.conteCameraRoom,
+    'conteWordsSize': (s) => s.conteWordsSize,
     'conteCameraRoomGrows': (s) => s.conteCameraRoomGrows,
     'conteCameraRoomInCell': (s) => s.conteCameraRoomInCell,
     'conteCameraRoomAsSheet': (s) => s.conteCameraRoomAsSheet,
