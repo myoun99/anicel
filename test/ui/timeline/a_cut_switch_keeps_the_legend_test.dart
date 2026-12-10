@@ -12,7 +12,7 @@ import 'package:anicel/src/ui/canvas/view_hand.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/session/rail_legends.dart';
-import 'package:anicel/src/ui/storyboard_panel.dart';
+import 'package:anicel/src/ui/timeline/berth_row.dart';
 import 'package:anicel/src/ui/timeline/layer_timeline_grid.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_exposure_state.dart';
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_header.dart';
@@ -215,9 +215,15 @@ void main() {
     final built = await _legendBuildsWhile(() async {
       session.selectCut(cuts.first.id);
       await tester.pumpAndSettle();
-    }, around: StoryboardPanel);
+    }, around: BerthRow);
 
-    expect(built.grids, greaterThan(0), reason: 'LIVENESS: the board built');
+    // F-657: a crossing builds no board — only what shows the cut stood
+    // in, the heads standing for its rows among it.
+    expect(
+      built.grids,
+      greaterThan(0),
+      reason: 'LIVENESS: the heads of the cut come to built',
+    );
     expect(built.inLegend, isEmpty);
   });
 
