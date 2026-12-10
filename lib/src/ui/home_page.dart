@@ -113,7 +113,7 @@ import 'shortcuts/panel_keys.dart';
 import 'shortcuts/shortcut_settings_store.dart';
 import 'timeline/frame_panel_transport.dart' show panelTransportFor;
 import 'timeline/instance_editor_commands.dart'
-    show autoNameWithWindow, editOnPanel, stripLeadingZerosOn;
+    show autoNameWithWindow, editOnPanel;
 import 'timeline/layer_name_commands.dart' show deleteRowSelectionWithDialog;
 import 'timeline/marker_commands.dart' show editRulerMarkerAtPlayhead;
 import 'timeline/merge_layer_rows.dart';
@@ -1616,12 +1616,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         final panel = _workingPanel;
         if (panel.canToggleMarker) {
           panel.toggleMarker();
-        }
-      // I-206: 앞자리 0 제거 — its button's press, a join asked first.
-      case EditorActionIds.frameStripLeadingZeros:
-        final panel = _workingPanel;
-        if (panel.canStripLeadingZeros) {
-          unawaited(stripLeadingZerosOn(context, _session, panel: panel));
         }
       // I-40: the frame pill's standing switch, by key — its button's press.
       case EditorActionIds.frameAutoCreate:
