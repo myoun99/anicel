@@ -7,6 +7,7 @@ import 'timeline_edge_auto_pan.dart'
 import 'timeline_grid_hooks.dart';
 import 'timeline_grid_metrics.dart';
 import 'timeline_row_edges.dart';
+import 'timeline_row_freeze.dart' show RowFreeze;
 
 /// A timeline grid as its reveal reads it ([TimelineGridReveal]) — the
 /// timeline's and the x-sheet's alike: its scroll along the frames and its
@@ -26,9 +27,12 @@ abstract interface class TimelineRevealHost {
   List<TimelineDisplayRow> get drawnRows;
   TimelineRowEdges get rowEdges;
 
-  /// How many of [drawnRows] a section pin freezes in view, from the first,
-  /// and how far they reach (F-689) — none where nothing is pinned.
-  ({int count, double extent}) get frozenRows;
+  /// The rows a section pin freezes in view, and where (F-689) — none
+  /// where nothing is pinned.
+  RowFreeze get rowFreeze;
+
+  /// Whether row [index] of [drawnRows] is one [rowFreeze] holds.
+  bool isFrozenRow(int index);
 }
 
 /// SCROLLING A GRID TO ITS CURSOR — bringing a selection back on screen,
@@ -95,7 +99,7 @@ final class TimelineGridReveal {
   void _reveal() {
     final hooks = _grid.hooks;
     final metrics = _grid.metrics;
-    final frozen = _grid.frozenRows;
+    final freeze = _grid.rowFreeze;
     final at = indexOfDisplayRow(
       _grid.drawnRows,
       current: hooks.currentRowHooks?.currentRow.value,
@@ -110,10 +114,11 @@ final class TimelineGridReveal {
       rows: (
         controller: _grid.rowScroll,
         // A frozen row is always in view: nothing scrolls to it.
-        item: at < frozen.count
+        item: _grid.isFrozenRow(at)
             ? null
             : revealedRowOf(_grid.rowEdges, at, metrics.layerRowHeight),
-        lead: frozen.extent,
+        lead: freeze.lead,
+        trail: freeze.trail,
       ),
     );
   }

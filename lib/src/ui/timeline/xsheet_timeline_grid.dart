@@ -60,6 +60,7 @@ import 'timeline_horizontal_scrollbar_rail.dart';
 import 'timeline_ruler_cut_end_boundary.dart';
 import 'timeline_ruler_norishiro_boundary.dart';
 import 'timeline_section_policy.dart';
+import 'timeline_row_freeze.dart';
 import 'timeline_section_runs.dart';
 import 'timeline_vertical_scrollbar_rail.dart';
 import 'timeline_visible_range.dart';
@@ -492,7 +493,20 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
   TimelineRowEdges get rowEdges => _dragEdges;
 
   @override
-  ({int count, double extent}) get frozenRows => (count: 0, extent: 0.0);
+  RowFreeze get rowFreeze => _rowFreeze;
+
+  @override
+  bool isFrozenRow(int index) =>
+      _freeze.count > 0 && index >= _dragRows.length - _freeze.count;
+
+  /// The columns a section pin freezes at the sheet's right end in the
+  /// pass that drew them, and how far they reach (F-689-Q3) — none where
+  /// nothing is pinned.
+  ({int count, double extent}) _freeze = (count: 0, extent: 0.0);
+
+  /// The freeze as a drag over the columns reads it ([RowFreezeScope]).
+  RowFreeze get _rowFreeze =>
+      RowFreeze(axis: Axis.horizontal, trail: _freeze.extent);
 
   @override
   void didUpdateWidget(covariant XSheetTimelineGrid oldWidget) {
@@ -622,10 +636,29 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
 
   Widget _buildFrameVerticalViewport(
     Widget columns,
+    Widget? frozenColumns,
     List<TimelineDisplayRow> entries,
     _SheetGeometry geometry,
   ) {
     final bodyViewportHeight = geometry.bodyViewportHeight;
+    TimelineFrameGridStack stackOf(Widget body, {bool onTheEngine = true}) =>
+        TimelineFrameGridStack(
+          axis: Axis.vertical,
+          onTheEngine: onTheEngine,
+          rowsBody: body,
+          gridSheet: _buildGridSheet(entries, geometry.columnEdges),
+          playheadExtent: _frameScroll._totalFrameContentHeight,
+          playhead: _buildCursorLayer(
+            entries,
+            geometry.columnEdges,
+            bodyViewportHeight,
+          ),
+          cutEndDrag: widget.hooks.cutEndDrag,
+          dragPreview: widget.hooks.dragPreview,
+          frameCellExtent: _metrics.frameCellWidth,
+          playbackFrameCount: widget.hooks.playbackFrameCount,
+          noriShiro: widget.hooks.noriShiro,
+        );
     return SingleChildScrollView(
       key: const ValueKey<String>('xsheet-frame-vertical-viewport'),
       controller: _frameScrollController,
@@ -644,21 +677,27 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
           // bucket and handed the lanes and the cursor its window, so every
           // crossing built the whole frame body again
           // (xsheet-bucket-crossing-rebuilds-the-frame-body, 10-30).
-          child: TimelineFrameGridStack(
-            axis: Axis.vertical,
-            rowsBody: columns,
-            gridSheet: _buildGridSheet(entries, geometry.columnEdges),
-            playheadExtent: _frameScroll._totalFrameContentHeight,
-            playhead: _buildCursorLayer(
-              entries,
-              geometry.columnEdges,
-              bodyViewportHeight,
-            ),
-            cutEndDrag: widget.hooks.cutEndDrag,
-            dragPreview: widget.hooks.dragPreview,
-            frameCellExtent: _metrics.frameCellWidth,
-            playbackFrameCount: widget.hooks.playbackFrameCount,
-            noriShiro: widget.hooks.noriShiro,
+          //
+          // F-689-Q3: and the frozen columns' band held over it at the
+          // right end — one stack whether a band is held or not, so a pin
+          // builds nothing of the columns again.
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [
+              stackOf(columns),
+              if (frozenColumns == null
+                      ? null
+                      : _frozenBand(
+                          extent: geometry.columnsContentWidth,
+                          pane: () =>
+                              stackOf(frozenColumns, onTheEngine: false),
+                        )
+                  case final band?)
+                Positioned.fill(
+                  key: const ValueKey<String>('xsheet-frozen-band'),
+                  child: band,
+                ),
+            ],
           ),
         ),
       ),
@@ -706,6 +745,9 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
     final naturalHeaderBlockExtent = geometry.naturalHeaderBlockExtent;
     final splitterSlotExtent = geometry.splitterSlotExtent;
     final columnsContentWidth = geometry.columnsContentWidth;
+    // The columns the scroll carries: those a pin freezes stand in its
+    // band (F-689-Q3).
+    final carriedEnd = entries.length - _freeze.count;
     // 🚨A ZOOM STEP BUILDS NO COLUMN (F-658 ③, the conte's law): built
     // here, with the sheet, and handed whole to the frames' viewport a step
     // builds again — the step finds the same widget and goes no further
@@ -731,164 +773,282 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
         ),
       ),
       child: _rowBerths.counting(
-        _columns.buildColumns(entries, geometry.columnEdges),
+        _columns.buildColumns(entries, geometry.columnEdges, to: carriedEnd),
       ),
     );
-    return SingleChildScrollView(
-      key: const ValueKey<String>('xsheet-layer-horizontal-viewport'),
-      controller: _layerScrollController,
-      scrollDirection: Axis.horizontal,
-      child: DeviceGridScrollBody(
+    // F-689-Q3: the frozen columns' own body, on no screen of the engine —
+    // the band holds them still, and a screen moves its tiles with the
+    // scroll it hears. Its hover is the frozen columns': the band does not
+    // scroll across the columns.
+    final frozenColumns = _freeze.count == 0
+        ? null
+        : HeldHoverRegion<TimelineFrameHover>(
+            hover: _railScrub.frameHover,
+            scrolled: () => Offset(0, _frameAxis.paintedOffset),
+            at: (local) => timelineFrameHoverAt(
+              local,
+              axis: Axis.vertical,
+              frames: _frameGeometry.value,
+              rows: (
+                edges: geometry.columnEdges,
+                addressOf: timelineDisplayRowAddressOf(entries),
+              ),
+            ),
+            child: _rowBerths.counting(
+              _columns.buildColumns(
+                entries,
+                geometry.columnEdges,
+                from: carriedEnd,
+              ),
+            ),
+          );
+    // Every drag over the columns, and a file let go over them, told where
+    // the frozen columns stand (F-689-Q3).
+    return RowFreezeScope(
+      freeze: _rowFreeze,
+      child: SingleChildScrollView(
+        key: const ValueKey<String>('xsheet-layer-horizontal-viewport'),
         controller: _layerScrollController,
-        axisDirection: AxisDirection.right,
-        child: SizedBox(
-          width: columnsContentWidth,
-          child: Column(
-            children: [
-              // The header's wheel is its window's, as its pan is: a notch
-              // pushes the window down the headers, and with Shift the
-              // layers across, as a notch over the cells does (F-447-Q1,
-              // [PanSlideRegion]).
-              // ↩️F-159 (유저 2026-09-18: 「x시트에서 레이어 영역의 휠을
-              // 통한 스크롤이 작동안함. 타임라인이랑 법 통일」) took every
-              // notch here for the layers. F-447 (유저 10-23: 「x시트의
-              // 레이어영역의 휠조작이 작동안함 … 프레임 영역이랑 법
-              // 통일」) asked again, and its Q1 chose the area's own law —
-              // the pan's.
-              LayerRailWindow(
-                axis: Axis.vertical,
-                rail: _railExtent,
-                naturalExtent: naturalHeaderBlockExtent,
-                availableExtent: availableHeaderExtent,
-                child: Column(
-                  children: [
-                    // The paper sheet's group headings: one
-                    // bracket cell per section run, wrapping
-                    // its columns.
-                    Row(
-                      // Named so a probe can
-                      // measure where the band
-                      // sits against the headers
-                      // it caps (F-32).
-                      key: const ValueKey<String>('xsheet-section-band-row'),
-                      children: [
-                        for (final run in sectionRuns)
-                          _XSheetSectionBandCell(
-                            run: run,
-                            height: XSheetTimelineGrid._sectionBandHeight,
-                            extent: timelineSectionRunExtent(
-                              run,
-                              geometry.columnEdges,
-                            ),
-                          ),
-                      ],
-                    ),
-                    // 🆕F-26 (유저 2026-08-24):
-                    // 「선택범위ui도 예전모습 그대로
-                    // **하나하나 실루엣 선택**되고
-                    // 있음」 — the sheet ringed each
-                    // selected column on its own
-                    // while the rail drew ONE band
-                    // per contiguous run. Same
-                    // widget, turned on its side.
-                    //
-                    // The lines a carry draws over ALL of the strip
-                    // ([RailRowLines]): a line's word is wider than a
-                    // column, and the columns after it painted over it
-                    // (F-393 ②).
-                    RailRowLines(
-                      drag: widget.hooks.rowDragHooks?.drag,
-                      child: Stack(
+        scrollDirection: Axis.horizontal,
+        child: DeviceGridScrollBody(
+          controller: _layerScrollController,
+          axisDirection: AxisDirection.right,
+          child: SizedBox(
+            width: columnsContentWidth,
+            child: Column(
+              children: [
+                // The header's wheel is its window's, as its pan is: a notch
+                // pushes the window down the headers, and with Shift the
+                // layers across, as a notch over the cells does (F-447-Q1,
+                // [PanSlideRegion]).
+                // ↩️F-159 (유저 2026-09-18: 「x시트에서 레이어 영역의 휠을
+                // 통한 스크롤이 작동안함. 타임라인이랑 법 통일」) took every
+                // notch here for the layers. F-447 (유저 10-23: 「x시트의
+                // 레이어영역의 휠조작이 작동안함 … 프레임 영역이랑 법
+                // 통일」) asked again, and its Q1 chose the area's own law —
+                // the pan's.
+                LayerRailWindow(
+                  axis: Axis.vertical,
+                  rail: _railExtent,
+                  naturalExtent: naturalHeaderBlockExtent,
+                  availableExtent: availableHeaderExtent,
+                  child: Column(
+                    children: [
+                      // The paper sheet's group headings: one
+                      // bracket cell per section run, wrapping
+                      // its columns.
+                      // The frozen sections' brackets held with their
+                      // columns (F-689-Q3).
+                      Stack(
                         children: [
-                          // 🚨The rail's bulk-drag, TURNED ON ITS SIDE. Same
-                          // widget, same columns; the x-sheet is the rail
-                          // transposed, so the sweep runs ACROSS the layer
-                          // columns instead of down the rows.
-                          RailColumnSwipe<TimelineDisplayRow>(
-                            axis: Axis.horizontal,
-                            columns: _columns.swipeColumns(),
-                            rowsIn: (from, to) => _columns.columnsIn(
-                              from,
-                              to,
-                              entries,
-                              geometry.columnEdges,
-                            ),
-                            child: _rowBerths.counting(
-                              Row(
-                                children: _headers.headers(
-                                  entries,
-                                  geometry.columnEdges,
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (widget.hooks.rowSelection case final selection?)
+                          _sectionBandRow(sectionRuns, geometry, named: true),
+                          if (_frozenBand(
+                                extent: columnsContentWidth,
+                                pane: () =>
+                                    _sectionBandRow(sectionRuns, geometry),
+                              )
+                              case final band?)
                             Positioned.fill(
-                              child: TimelineRowSelectionBands(
-                                axis: Axis.vertical,
-                                selection: selection,
-                                rows: [
-                                  for (final entry in entries) entry.address,
-                                ],
-                                edges: geometry.columnEdges,
-                                crossExtent: _headers.naturalHeaderExtent,
+                              key: const ValueKey<String>(
+                                'xsheet-frozen-band-sections',
                               ),
-                            ),
-                          // The sheet's header strip is the rail turned on its
-                          // side, so it is the same place entrance, along x.
-                          if (widget.hooks.onDropMediaAssetBetweenLayers
-                              case final onDrop?)
-                            Positioned.fill(
-                              child: LayerPlacementEntrance(
-                                key: const ValueKey<String>(
-                                  'xsheet-layer-placement-entrance',
-                                ),
-                                rowAxis: Axis.horizontal,
-                                rows: () =>
-                                    (rows: _dragRows, edges: _dragEdges),
-                                onHover:
-                                    widget.hooks.rowDragHooks?.onPlacementHover,
-                                onLeave:
-                                    widget.hooks.rowDragHooks?.onPlacementLeave,
-                                accepts:
-                                    widget.hooks.rowDragHooks?.acceptsPlacement,
-                                onDrop: onDrop,
-                              ),
+                              child: band,
                             ),
                         ],
                       ),
-                    ),
-                  ],
+                      // 🆕F-26 (유저 2026-08-24):
+                      // 「선택범위ui도 예전모습 그대로
+                      // **하나하나 실루엣 선택**되고
+                      // 있음」 — the sheet ringed each
+                      // selected column on its own
+                      // while the rail drew ONE band
+                      // per contiguous run. Same
+                      // widget, turned on its side.
+                      //
+                      // The lines a carry draws over ALL of the strip
+                      // ([RailRowLines]): a line's word is wider than a
+                      // column, and the columns after it painted over it
+                      // (F-393 ②).
+                      RailRowLines(
+                        drag: widget.hooks.rowDragHooks?.drag,
+                        child: Stack(
+                          children: [
+                            // 🚨The rail's bulk-drag, TURNED ON ITS SIDE. Same
+                            // widget, same columns; the x-sheet is the rail
+                            // transposed, so the sweep runs ACROSS the layer
+                            // columns instead of down the rows.
+                            RailColumnSwipe<TimelineDisplayRow>(
+                              axis: Axis.horizontal,
+                              columns: _columns.swipeColumns(),
+                              rowsIn: (from, to) => _columns.columnsIn(
+                                from,
+                                to,
+                                entries,
+                                geometry.columnEdges,
+                              ),
+                              child: _rowBerths.counting(
+                                Row(
+                                  children: _headers.headers(
+                                    entries,
+                                    geometry.columnEdges,
+                                    to: carriedEnd,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (widget.hooks.rowSelection case final selection?)
+                              Positioned.fill(
+                                child: TimelineRowSelectionBands(
+                                  axis: Axis.vertical,
+                                  selection: selection,
+                                  rows: [
+                                    for (final entry in entries) entry.address,
+                                  ],
+                                  edges: geometry.columnEdges,
+                                  crossExtent: _headers.naturalHeaderExtent,
+                                ),
+                              ),
+                            // F-689-Q3: the frozen columns' headers, held at the
+                            // right end over the headers scrolled under them.
+                            if (_frozenBand(
+                                  extent: columnsContentWidth,
+                                  pane: () => _frozenHeaders(
+                                    entries,
+                                    geometry,
+                                    from: carriedEnd,
+                                  ),
+                                )
+                                case final band?)
+                              Positioned.fill(
+                                key: const ValueKey<String>(
+                                  'xsheet-frozen-band-headers',
+                                ),
+                                child: band,
+                              ),
+                            // The sheet's header strip is the rail turned on its
+                            // side, so it is the same place entrance, along x.
+                            if (widget.hooks.onDropMediaAssetBetweenLayers
+                                case final onDrop?)
+                              Positioned.fill(
+                                child: LayerPlacementEntrance(
+                                  key: const ValueKey<String>(
+                                    'xsheet-layer-placement-entrance',
+                                  ),
+                                  rowAxis: Axis.horizontal,
+                                  rows: () =>
+                                      (rows: _dragRows, edges: _dragEdges),
+                                  onHover:
+                                      widget.hooks.rowDragHooks?.onPlacementHover,
+                                  onLeave:
+                                      widget.hooks.rowDragHooks?.onPlacementLeave,
+                                  accepts:
+                                      widget.hooks.rowDragHooks?.acceptsPlacement,
+                                  onDrop: onDrop,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              // Reserves the gap the splitter
-              // floats over.
-              SizedBox(height: splitterSlotExtent),
-              Expanded(
-                child: ScrollConfiguration(
-                  // The rail between the frame numbers
-                  // and the cells is THE scrollbar; the
-                  // desktop auto-overlay was the
-                  // duplicate (UI-R10 #22).
-                  behavior: ScrollConfiguration.of(
-                    context,
-                  ).copyWith(scrollbars: false),
-                  child: _laidZoom.onTheZoom(() {
-                    _followTheFrameAxis(geometry.bodyViewportHeight);
-                    return _buildFrameVerticalViewport(
-                      columns,
-                      entries,
-                      geometry,
-                    );
-                  }),
+                // Reserves the gap the splitter
+                // floats over.
+                SizedBox(height: splitterSlotExtent),
+                Expanded(
+                  child: ScrollConfiguration(
+                    // The rail between the frame numbers
+                    // and the cells is THE scrollbar; the
+                    // desktop auto-overlay was the
+                    // duplicate (UI-R10 #22).
+                    behavior: ScrollConfiguration.of(
+                      context,
+                    ).copyWith(scrollbars: false),
+                    child: _laidZoom.onTheZoom(() {
+                      _followTheFrameAxis(geometry.bodyViewportHeight);
+                      return _buildFrameVerticalViewport(
+                        columns,
+                        frozenColumns,
+                        entries,
+                        geometry,
+                      );
+                    }),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+
+  /// The paper sheet's group headings: one bracket cell per section run,
+  /// wrapping its columns — [named] where a probe measures where the band
+  /// sits against the headers it caps (F-32); the frozen band's copy is not.
+  Widget _sectionBandRow(
+    List<TimelineSectionRun> sectionRuns,
+    _SheetGeometry geometry, {
+    bool named = false,
+  }) => Row(
+    key: named ? const ValueKey<String>('xsheet-section-band-row') : null,
+    children: [
+      for (final run in sectionRuns)
+        _XSheetSectionBandCell(
+          run: run,
+          height: XSheetTimelineGrid._sectionBandHeight,
+          extent: timelineSectionRunExtent(run, geometry.columnEdges),
+        ),
+    ],
+  );
+
+  /// The frozen columns' headers as the strip lays them (F-689-Q3): their
+  /// headers from [from] on, the selection's bands over them and the lines
+  /// a carry draws at their edges.
+  Widget _frozenHeaders(
+    List<TimelineDisplayRow> entries,
+    _SheetGeometry geometry, {
+    required int from,
+  }) => RailRowLines(
+    drag: widget.hooks.rowDragHooks?.drag,
+    child: Stack(
+      children: [
+        _rowBerths.counting(
+          Row(
+            children: _headers.headers(
+              entries,
+              geometry.columnEdges,
+              from: from,
+            ),
+          ),
+        ),
+        if (widget.hooks.rowSelection case final selection?)
+          Positioned.fill(
+            child: TimelineRowSelectionBands(
+              axis: Axis.vertical,
+              selection: selection,
+              rows: [for (final entry in entries) entry.address],
+              edges: geometry.columnEdges,
+              crossExtent: _headers.naturalHeaderExtent,
+            ),
+          ),
+      ],
+    ),
+  );
+
+  /// The frozen columns' band over a strip of the sheet [extent] across,
+  /// [pane] its layers as the strip lays them ([FrozenRowsBand], F-689-Q3)
+  /// — null where nothing is frozen.
+  Widget? _frozenBand({
+    required double extent,
+    required Widget Function() pane,
+  }) => frozenRowsBandOf(
+    freeze: _rowFreeze,
+    controller: _layerScrollController,
+    extent: extent,
+    ground: Theme.of(context).colorScheme.surfaceContainerHighest,
+    pane: pane,
+  );
 
   Widget _buildVerticalScrollbar(_SheetGeometry geometry) {
     final bodyViewportHeight = geometry.bodyViewportHeight;
@@ -1205,6 +1365,18 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
             // silhouette column standing in the drawing section belongs
             // inside that bracket.
             final sectionRuns = timelineSectionRuns(drawnEntries);
+            // F-689-Q3: the columns a section pin freezes, from the right
+            // end the sections stand at.
+            final frozenColumns = timelineFrozenRowCount(
+              sectionRuns.reversed,
+              widget.hooks.pinnedSections,
+            );
+            _freeze = (
+              count: frozenColumns,
+              extent:
+                  columnEdges.total -
+                  columnEdges.startOf(drawnEntries.length - frozenColumns),
+            );
 
             // ONE value for the seven numbers above — see [_SheetGeometry].
             final geometry = _SheetGeometry(

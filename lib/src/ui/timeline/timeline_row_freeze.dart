@@ -98,6 +98,12 @@ final class RowFreeze {
     }
     return inView + pixels;
   }
+
+  /// Where along the rows the band of these rows ([FrozenRowsBand]) lays
+  /// what shows [inView] from the view's leading edge while it is held —
+  /// the band is laid over all of the rows and held at its edge.
+  double bandAt(double inView, ScrollMetrics view) =>
+      trail > 0 ? view.maxScrollExtent + inView : inView;
 }
 
 /// [pane] — a grid pane's own layers, laid over all [extent] of its rows
@@ -195,13 +201,32 @@ class RowFreezeScope extends InheritedWidget {
   bool updateShouldNotify(RowFreezeScope oldWidget) => false;
 }
 
+/// [FrozenRowsBand] over a pane [extent] long — [pane] — where [freeze]
+/// holds rows; null where it holds none.
+Widget? frozenRowsBandOf({
+  required RowFreeze freeze,
+  required ScrollController controller,
+  required double extent,
+  required Color ground,
+  required Widget Function() pane,
+}) => freeze.lead <= 0 && freeze.trail <= 0
+    ? null
+    : FrozenRowsBand(
+        freeze: freeze,
+        controller: controller,
+        extent: extent,
+        ground: ground,
+        pane: pane(),
+      );
+
 /// How far a drag pressed under [context] has to move its travel across
 /// the rows — its pointer's, now at [global], with what the edge pan
 /// scrolled under it since the press, [scrolled], folded in — to stand on
 /// the row a freeze SHOWS there ([RowFreeze.rowsAt]); 0 under none.
 ///
 /// A drag counts as though the row it was pressed on goes with the scroll.
-/// A row of the band does not: what it is pressed on stands where it was.
+/// A row of the band does not: it counts where the band lays the pointer
+/// ([RowFreeze.bandAt]).
 double frozenRowsTravelFix(
   BuildContext context, {
   required Offset global,
@@ -224,7 +249,7 @@ double frozenRowsTravelFix(
   final inView = partAlong(freeze.axis, view.globalToLocal(global));
   final at = freeze.rowsAt(inView, position, fromUnder: !scope.onTheBand);
   return scope.onTheBand
-      ? at - inView - scrolled
+      ? at - freeze.bandAt(inView, position) - scrolled
       : at - inView - position.pixels;
 }
 

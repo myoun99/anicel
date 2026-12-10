@@ -155,14 +155,16 @@ double nextPageScrollOffset(
 /// keeps its window as a value, went on. A ROW axis has no cells to grow:
 /// [endless] false keeps it inside its range.
 ///
-/// [lead] is how far into the view its leading edge stands — past rows a
-/// freeze holds there (F-689): what the view shows of the rest starts there.
+/// [lead] and [trail] are how far in from the view's two edges they stand
+/// — past rows a freeze holds there (F-689): what the view shows of the
+/// rest lies between.
 void _jumpUsing(
   ScrollController controller,
   RevealedItem item,
   double Function(ScrollWindow window, RevealedItem item) law, {
   required bool endless,
   double lead = 0,
+  double trail = 0,
 }) {
   final position = controller.position;
   if (!scrollableIsShown(position)) {
@@ -171,7 +173,7 @@ void _jumpUsing(
   final wanted =
       law((
         offset: position.pixels + lead,
-        viewport: position.viewportDimension - lead,
+        viewport: position.viewportDimension - lead - trail,
       ), item) -
       lead;
   final target = endless
@@ -599,12 +601,14 @@ typedef RevealedStep = ({ScrollController controller, double extent, int at});
 /// the selection stands on — null when it is not drawn — at its own place
 /// along the rail (I-89 ③: the rows are not all one height, so a row is no
 /// longer step `at` of one [RevealedStep.extent]); and how far the rows a
-/// section pin freezes reach into the view from its leading edge, [lead]
-/// (F-689) — a row is revealed past them.
+/// section pin freezes reach into the view from its leading edge, [lead],
+/// and from its trailing one, [trail] (F-689) — a row is revealed between
+/// them.
 typedef RevealedRow = ({
   ScrollController controller,
   RevealedItem? item,
   double lead,
+  double trail,
 });
 
 /// Row [at] of [edges] as a reveal brings it into view, with [margin] of
@@ -648,6 +652,7 @@ void revealSelectionOnBothAxes({
       revealScrollOffset,
       endless: false,
       lead: rows.lead,
+      trail: rows.trail,
     );
   }
 }

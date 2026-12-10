@@ -2105,6 +2105,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
           controller: _verticalController,
           item: _standing.standingRowItem(_rowHeights.se),
           lead: 0,
+          trail: 0,
         ),
       );
     });

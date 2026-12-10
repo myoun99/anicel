@@ -31,6 +31,8 @@ void main() {
   }) => (
     controller: controller,
     item: revealedRowOf(TimelineRowEdges.uniform(200, extent), at, extent),
+    lead: 0,
+    trail: 0,
   );
 
   Future<Map<Axis, ScrollController>> pumpScrollables(

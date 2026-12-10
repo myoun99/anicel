@@ -24,21 +24,38 @@ class _XSheetGridColumns {
   /// A LANE column is still IN the list — it carries none of these toggles,
   /// so the column itself reads null and the sweep steps over it, exactly
   /// as it does for the rail's lane rows.
+  ///
+  /// The columns a pin freezes stand where its band holds them (F-689,
+  /// [railRowsShownAlong]).
   List<RailSwipeRow<TimelineDisplayRow>> columnsIn(
     double fromX,
     double toX,
     List<TimelineDisplayRow> entries,
     TimelineRowEdges edges,
-  ) => railRowsAlong<TimelineDisplayRow>(
-    from: fromX,
-    to: toX,
-    edges: edges,
-    built: TimelineVisibleRange(
-      startIndex: 0,
-      endIndexExclusive: entries.length,
-    ),
-    rowAt: (index) => (row: entries[index], id: entries[index].address),
-  );
+  ) {
+    final carriedEnd = entries.length - _state._freeze.count;
+    List<RailSwipeRow<TimelineDisplayRow>> along(
+      double from,
+      double to,
+      int first,
+      int end,
+    ) => railRowsAlong<TimelineDisplayRow>(
+      from: from,
+      to: to,
+      edges: edges,
+      built: TimelineVisibleRange(startIndex: first, endIndexExclusive: end),
+      rowAt: (index) => (row: entries[index], id: entries[index].address),
+    );
+    final positions = _state._layerScrollController.positions;
+    return railRowsShownAlong(
+      from: fromX,
+      to: toX,
+      freeze: _state._rowFreeze,
+      view: positions.length == 1 ? positions.single : null,
+      frozen: (from, to) => along(from, to, carriedEnd, entries.length),
+      carried: (from, to) => along(from, to, 0, carriedEnd),
+    );
+  }
 
   /// The sweepable columns — ONE list for both grids ([timelineSwipeColumns]).
   List<RailToggleColumn<TimelineDisplayRow>> swipeColumns() =>
@@ -146,19 +163,32 @@ class _XSheetGridColumns {
   ///
   /// An open graph's lanes are ONE graph, the timeline's way
   /// ([timelineFrameSide]).
+  ///
+  /// Only those [from] up to [to] — the rest stand elsewhere (F-689, the
+  /// columns a pin freezes) — the room before [from] kept.
   Widget buildColumns(
     List<TimelineDisplayRow> entries,
-    TimelineRowEdges edges,
-  ) {
+    TimelineRowEdges edges, {
+    int from = 0,
+    int? to,
+  }) {
     final grid = _cellsRowGrid();
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: timelineFrameSide(
-        (rows: entries, first: 0, edges: edges, kept: timelineRowBuiltNow),
-        grid,
-        cells: (entry) => _gatedColumn(entry, grid),
-        laneRange: _state._laneRange,
-      ),
+      children: [
+        if (from > 0) SizedBox(width: edges.startOf(from)),
+        ...timelineFrameSide(
+          (
+            rows: entries.sublist(from, to ?? entries.length),
+            first: from,
+            edges: edges,
+            kept: timelineRowBuiltNow,
+          ),
+          grid,
+          cells: (entry) => _gatedColumn(entry, grid),
+          laneRange: _state._laneRange,
+        ),
+      ],
     );
   }
 }

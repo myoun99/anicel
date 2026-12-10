@@ -431,7 +431,10 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
   TimelineRowEdges get rowEdges => _dragEdges;
 
   @override
-  ({int count, double extent}) get frozenRows => _freeze;
+  RowFreeze get rowFreeze => _rowFreeze;
+
+  @override
+  bool isFrozenRow(int index) => index < _freeze.count;
 
   /// The freeze as a drag under the rows reads it ([RowFreezeScope]).
   RowFreeze get _rowFreeze =>
@@ -770,18 +773,13 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
   Widget? _frozenBand({
     required double extent,
     required Widget Function() pane,
-  }) {
-    if (_freeze.count == 0 || _freeze.extent <= 0) {
-      return null;
-    }
-    return FrozenRowsBand(
-      freeze: _rowFreeze,
-      controller: _verticalScrollController,
-      extent: extent,
-      ground: Theme.of(context).colorScheme.surfaceContainerHighest,
-      pane: pane(),
-    );
-  }
+  }) => frozenRowsBandOf(
+    freeze: _rowFreeze,
+    controller: _verticalScrollController,
+    extent: extent,
+    ground: Theme.of(context).colorScheme.surfaceContainerHighest,
+    pane: pane,
+  );
 
   /// Which elements each row is built in — the rail's and the cells' alike.
   final RowBerths _rowBerths = RowBerths();
