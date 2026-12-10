@@ -14,6 +14,8 @@ import 'package:anicel/src/services/editing/default_cut_helpers.dart'
     show createBareCut;
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/a_row_of_a_kind_unread.dart';
+
 /// 🗣️keep-every-save-light-and-every-file-small-Q3 (유저 2026-12-03,
 /// 「행 · 그림도 같은 법으로」 — 「지우고 저장한건 사라져야 정상임」): a
 /// drawing is held while the row its key names, in its cut, lists it
@@ -153,6 +155,27 @@ void main() {
     expect(owners.stillHold(keyOf(project, transition.id.value, 't1')), isTrue);
     expect(
       owners.stillHold(keyOf(project, transition.id.value, 't2')),
+      isFalse,
+    );
+  });
+
+  test('🎯a row of a kind this build has no word for holds every picture '
+      'under its name — which it lists is in what the file wrote, and the '
+      'row goes back as it came', () {
+    final project = projectOf(
+      [aRowOfAKindUnread(id: 'holo'), row('a', ['f1'])],
+      seRows: [aRowOfAKindUnread(id: 'holo-s')],
+    );
+    final owners = CelOwners(project);
+
+    expect(owners.stillHold(keyOf(project, 'holo', 'h1')), isTrue);
+    expect(owners.stillHold(keyOf(project, 'holo', 'h2')), isTrue);
+    expect(owners.stillHold(keyOf(project, 'holo-s', 's1')), isTrue);
+    expect(owners.stillHold(keyOf(project, 'a', 'h1')), isFalse);
+    expect(
+      owners.stillHold(
+        keyOf(project, 'holo', 'h1', cut: const CutId('other')),
+      ),
       isFalse,
     );
   });
