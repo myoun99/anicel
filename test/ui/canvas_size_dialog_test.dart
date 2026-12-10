@@ -85,8 +85,8 @@ void main() {
     );
   });
 
-  // F-683-Q1 b: the size is typed on the pad, so the window opens with the
-  // keyboard on its confirm, as the count windows do (F-479).
+  // F-683-Q1 b: the size is typed on the pad, so no field takes the
+  // keyboard and the window opens on its yes, as every window does (F-638).
   testWidgets('the window opens on its confirm — a size typed on the pad, '
       'Enter resizes to it', (tester) async {
     await pumpOpenDialog(tester);

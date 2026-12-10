@@ -32,7 +32,7 @@ void main() {
   group('the size fields row', () {
     // 🗣️F-683-Q1 b (유저 2026-12-10): 「상자 칸은 그대로, 칸을 누르면 그
     // 아래 넘버패드」. ↩️The width took the keyboard as its window opened;
-    // its windows open on their submit now, as the count windows do (F-479).
+    // its windows open on their yes now, as every window does (F-638).
     testWidgets('a size is typed on the number pad under its box — digits '
         'alone — and no box takes the keyboard as it opens', (tester) async {
       final width = TextEditingController(text: '1920');

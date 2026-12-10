@@ -172,8 +172,8 @@ void main() {
     expect(results, [const CanvasSize(width: 1280, height: 1080)]);
   });
 
-  // F-683-Q1 b: the size is typed on the pad, so the window opens with the
-  // keyboard on its apply, as the count windows do (F-479).
+  // F-683-Q1 b: the size is typed on the pad, so no field takes the
+  // keyboard and the window opens on its yes, as every window does (F-638).
   testWidgets('the window opens on its apply — Enter applies the size it '
       'holds', (tester) async {
     final results = await open(tester);

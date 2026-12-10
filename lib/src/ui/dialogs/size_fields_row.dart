@@ -43,8 +43,9 @@ class SizeFieldsRow extends StatelessWidget {
             label: strings.canvasWidthLabel,
             emphasized: true,
             // Typed on the number pad under the box (F-683-Q1 b). ↩️The
-            // width took the keyboard as the window opened; its windows
-            // open on their submit now, as the count windows do (F-479).
+            // width took the keyboard as the window opened; with no field
+            // to take it, its windows open on their yes, as every window
+            // does (F-638).
             child: NumberPadField(
               keyValue: '$keyPrefix-width-field',
               controller: widthController,
