@@ -10,6 +10,7 @@ library;
 import 'dart:io' show ZLibEncoder;
 import 'dart:typed_data';
 
+import '../../models/export_format_selection.dart' show defaultExportPngLevel;
 import '../persistence/anicel_incremental_writer.dart'
     show anicelCrc32Finish, anicelCrc32Start, anicelCrc32Update;
 
@@ -108,12 +109,13 @@ Uint8List pngUnfiltered(Uint8List pixels, int rowBytes) {
   return rows;
 }
 
-/// [rows] deflated: the body of a PNG's IDAT, or of an animation frame's
-/// fdAT.
-Uint8List pngDeflated(Uint8List rows) => switch (ZLibEncoder().convert(rows)) {
-  final Uint8List bytes => bytes,
-  final bytes => Uint8List.fromList(bytes),
-};
+/// [rows] deflated at zlib's [level]: the body of a PNG's IDAT, or of an
+/// animation frame's fdAT.
+Uint8List pngDeflated(Uint8List rows, {int level = defaultExportPngLevel}) =>
+    switch (ZLibEncoder(level: level).convert(rows)) {
+      final Uint8List bytes => bytes,
+      final bytes => Uint8List.fromList(bytes),
+    };
 
 /// The Paeth predictor: of [a] (left), [b] (up) and [c] (up-left), the one
 /// nearest to a + b − c, ties to the earlier — what the engine filters a

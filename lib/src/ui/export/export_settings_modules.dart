@@ -193,7 +193,9 @@ enum ExportCaption {
   codec,
   bitrate,
   quality,
+  compression,
   channels,
+  alpha,
   background,
   gifPalette,
   gifColors,
@@ -216,7 +218,9 @@ enum ExportCaption {
     codec => strings.exCodec,
     bitrate => strings.exBitrate,
     quality => strings.exQuality,
+    compression => strings.exCompression,
     channels => strings.exChannels,
+    alpha => strings.exAlpha,
     background => strings.exBackground,
     gifPalette => strings.exGifPalette,
     gifColors => strings.exGifColors,
@@ -858,14 +862,6 @@ class ExportFormatModule extends StatelessWidget {
     ),
   );
 
-  Widget _qualityRow() => ExportJpgQualityRow(
-    keyValue: '$keyPrefix-quality',
-    quality: selection.jpgQuality,
-    onChanged: enabled
-        ? (quality) => _change(selection.copyWith(jpgQuality: quality))
-        : null,
-  );
-
   Widget _channelsRow() => ExportChoiceRow<ExportChannels>(
     caption: ExportCaption.channels,
     keyPrefix: '$keyPrefix-channels',
@@ -874,6 +870,23 @@ class ExportFormatModule extends StatelessWidget {
     keyOf: (channels) => channels.jsonValue,
     labelOf: (channels) => channels.name.toUpperCase(),
     onSelect: (channels) => _change(selection.copyWith(channels: channels)),
+    enabledFor: (_) => enabled,
+  );
+
+  /// Whether a still that keeps alpha keeps its colour straight or
+  /// multiplied by it (I-214-Q1 = 1, 유저 2026-12-10 「알파 형식 공통 곧은/미리
+  /// 곱한 알파」).
+  Widget _alphaRow() => ExportChoiceRow<ExportAlphaKind>(
+    caption: ExportCaption.alpha,
+    keyPrefix: '$keyPrefix-alpha',
+    values: ExportAlphaKind.values,
+    selected: selection.alphaKind,
+    keyOf: (kind) => kind.jsonValue,
+    labelOf: (kind) => switch (kind) {
+      ExportAlphaKind.straight => AppText.strings.exAlphaStraight,
+      ExportAlphaKind.premultiplied => AppText.strings.exAlphaPremultiplied,
+    },
+    onSelect: (kind) => _change(selection.copyWith(alphaKind: kind)),
     enabledFor: (_) => enabled,
   );
 
@@ -912,8 +925,6 @@ class ExportFormatModule extends StatelessWidget {
     final showBitrate = selection.isVideo && selection.videoCodec.takesBitrate;
     final showGif =
         selection.isVideo && selection.container == ExportVideoContainer.gif;
-    final showQuality =
-        selection.isStill && selection.stillFormat == ExportStillFormat.jpg;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -921,11 +932,97 @@ class ExportFormatModule extends StatelessWidget {
         if (selection.isVideo && codecs.length > 1) _codecRow(codecs),
         if (showBitrate) _bitrateRow(),
         if (showGif) ..._gifRows(),
-        if (showQuality) _qualityRow(),
+        if (selection.isStill)
+          ExportStillFormatRows(
+            keyPrefix: keyPrefix,
+            image: selection,
+            onChanged: enabled ? _change : null,
+          ),
         if (showChannels) _channelsRow(),
+        if (selection.offersAlphaKind) _alphaRow(),
         if (showBackground) _backgroundRow(),
       ],
     );
+  }
+}
+
+/// A still format's own rows — what its file is packed by: a JPG's quality,
+/// a PNG's deflate level, a TGA's run-length switch, a TIFF's compression —
+/// ONE set wherever a still is written, a cel or a paper document, as the
+/// JPG's quality was alone ([ExportJpgQualityRow]).
+///
+/// 🗣️I-214-Q1 = 1 (유저 2026-12-10 「업계에 흔한 것만」): TGA compressed or not,
+/// TIFF none / LZW / Deflate, PNG fast ↔ small. Every one loses nothing.
+class ExportStillFormatRows extends StatelessWidget {
+  const ExportStillFormatRows({
+    super.key,
+    required this.keyPrefix,
+    required this.image,
+    required this.onChanged,
+  });
+
+  /// Leads each row's key: `-quality`, `-png-level`, `-tga-rle-…`,
+  /// `-tiff-…`.
+  final String keyPrefix;
+  final ExportFormatSelection image;
+
+  /// Null while the window is busy.
+  final ValueChanged<ExportFormatSelection>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final changed = onChanged;
+    return switch (image.stillFormat) {
+      ExportStillFormat.jpg => ExportJpgQualityRow(
+        keyValue: '$keyPrefix-quality',
+        quality: image.jpgQuality,
+        onChanged: changed == null
+            ? null
+            : (quality) => changed(image.copyWith(jpgQuality: quality)),
+      ),
+      ExportStillFormat.png => ExportModuleRow(
+        caption: ExportCaption.compression,
+        child: FieldSlider(
+          key: ValueKey<String>('$keyPrefix-png-level'),
+          value: image.pngLevel.toDouble(),
+          min: exportPngFastest.toDouble(),
+          max: exportPngSmallest.toDouble(),
+          divisions: exportPngSmallest - exportPngFastest,
+          onChanged: changed == null
+              ? null
+              : (next) => changed(image.copyWith(pngLevel: next.round())),
+        ),
+      ),
+      ExportStillFormat.tga => ExportChoiceRow<bool>(
+        caption: ExportCaption.compression,
+        keyPrefix: '$keyPrefix-tga-rle',
+        values: const [true, false],
+        selected: image.tgaRunLength,
+        keyOf: (on) => on ? 'on' : 'off',
+        labelOf: (on) =>
+            on ? AppText.strings.commonOn : AppText.strings.commonOff,
+        onSelect: (on) => changed?.call(image.copyWith(tgaRunLength: on)),
+        enabledFor: (_) => changed != null,
+      ),
+      ExportStillFormat.tiff => ExportChoiceRow<ExportTiffCompression>(
+        caption: ExportCaption.compression,
+        keyPrefix: '$keyPrefix-tiff',
+        values: ExportTiffCompression.values,
+        selected: image.tiffCompression,
+        keyOf: (compression) => compression.jsonValue,
+        labelOf: (compression) => switch (compression) {
+          ExportTiffCompression.none => AppText.strings.commonNone,
+          ExportTiffCompression.lzw => 'LZW',
+          ExportTiffCompression.deflate => 'Deflate',
+        },
+        onSelect: (compression) =>
+            changed?.call(image.copyWith(tiffCompression: compression)),
+        enabledFor: (_) => changed != null,
+      ),
+      ExportStillFormat.psd ||
+      ExportStillFormat.bmp ||
+      ExportStillFormat.webp => const SizedBox.shrink(),
+    };
   }
 }
 
@@ -1077,13 +1174,11 @@ class ExportPaperFormatModule extends StatelessWidget {
             ),
           ],
         ),
-        if (pictured && image.stillFormat == ExportStillFormat.jpg)
-          ExportJpgQualityRow(
-            keyValue: '$keyPrefix-quality',
-            quality: image.jpgQuality,
-            onChanged: changed == null
-                ? null
-                : (quality) => changed(image.copyWith(jpgQuality: quality)),
+        if (pictured)
+          ExportStillFormatRows(
+            keyPrefix: keyPrefix,
+            image: image,
+            onChanged: changed,
           ),
       ],
     );

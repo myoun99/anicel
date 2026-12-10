@@ -1702,6 +1702,10 @@ enum AppStrings {
   String get exCodec => _s('exCodec');
   String get exBitrate => _s('exBitrate');
   String get exChannels => _s('exChannels');
+  String get exCompression => _s('exCompression');
+  String get exAlpha => _s('exAlpha');
+  String get exAlphaStraight => _s('exAlphaStraight');
+  String get exAlphaPremultiplied => _s('exAlphaPremultiplied');
   String get exAudio => _s('exAudio');
   String get exHandOverDeclined => _s('exHandOverDeclined');
   String get exHandOverPending => _s('exHandOverPending');
@@ -3522,6 +3526,10 @@ enum AppStrings {
     'exCodec': 'Codec',
     'exBitrate': 'Bitrate',
     'exChannels': 'Channels',
+    'exCompression': 'Compression',
+    'exAlpha': 'Alpha',
+    'exAlphaStraight': 'Straight',
+    'exAlphaPremultiplied': 'Premultiplied',
     'exAudio': 'Audio',
     'exHandOverDeclined': 'Not handed over — the outputs were let go.',
     'exHandOverPending': 'The outputs have not been handed over yet.',
@@ -5407,6 +5415,10 @@ enum AppStrings {
     'exCodec': 'コーデック',
     'exBitrate': 'ビットレート',
     'exChannels': 'チャンネル',
+    'exCompression': '圧縮',
+    'exAlpha': 'アルファ',
+    'exAlphaStraight': 'ストレート',
+    'exAlphaPremultiplied': 'プリマルチプライ',
     'exAudio': '音声',
     'exHandOverDeclined': '渡さなかったため、書き出した結果は破棄しました。',
     'exHandOverPending': '書き出した結果をまだ渡していません。',
@@ -7505,6 +7517,10 @@ enum AppStrings {
     'exCodec': '코덱',
     'exBitrate': '비트레이트',
     'exChannels': '채널',
+    'exCompression': '압축',
+    'exAlpha': '알파',
+    'exAlphaStraight': '곧은',
+    'exAlphaPremultiplied': '미리 곱한',
     'exAudio': '오디오',
     'exHandOverDeclined': '넘기지 않아 내보낸 결과물을 버렸습니다.',
     'exHandOverPending': '결과물을 아직 넘기지 않았습니다.',
@@ -9672,6 +9688,10 @@ enum AppStrings {
     'exCodec': 'Codec',
     'exBitrate': 'Débit',
     'exChannels': 'Canaux',
+    'exCompression': 'Compression',
+    'exAlpha': 'Alpha',
+    'exAlphaStraight': 'Directe',
+    'exAlphaPremultiplied': 'Prémultipliée',
     'exAudio': 'Audio',
     'exHandOverDeclined': 'Non transmis — les fichiers exportés ont été abandonnés.',
     'exHandOverPending': 'Les fichiers exportés n’ont pas encore été transmis.',
@@ -11813,6 +11833,10 @@ enum AppStrings {
     'exCodec': '编解码器',
     'exBitrate': '码率',
     'exChannels': '通道',
+    'exCompression': '压缩',
+    'exAlpha': 'Alpha',
+    'exAlphaStraight': '直接',
+    'exAlphaPremultiplied': '预乘',
     'exAudio': '音频',
     'exHandOverDeclined': '未交出，导出的结果已丢弃。',
     'exHandOverPending': '导出的结果尚未交出。',

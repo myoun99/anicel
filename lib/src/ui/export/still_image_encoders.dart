@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
 
 import '../../core/on_a_worker.dart';
+import '../../core/rgba_premultiply.dart' show premultipliedRgbaCopy;
 import '../../models/export_format_selection.dart';
 import '../../models/layer_blend_mode.dart';
 import '../../native/qa_image_encoder.dart';
@@ -31,16 +32,35 @@ ExportImageEncoder? stillEncoderFor(ExportFormatSelection format) =>
     switch (format.stillFormat) {
       ExportStillFormat.jpg =>
         (frame) => _encodeStill(frame, format, _jpgAt(format.jpgQuality)),
-      ExportStillFormat.png =>
-        format.wantsAlpha
-            ? null
-            : (frame) => rgbPngOf(frame, format.backgroundArgb),
+      ExportStillFormat.png => switch ((
+        format.wantsAlpha,
+        format.pngLevel,
+        format.premultipliesAlpha,
+      )) {
+        // The default's own: what null keeps.
+        (true, defaultExportPngLevel, false) => null,
+        (true, final level, final premultiplied) =>
+          (frame) =>
+              rgbaPngOf(frame, level: level, premultiplied: premultiplied),
+        (false, final level, _) =>
+          (frame) => rgbPngOf(frame, format.backgroundArgb, level: level),
+      },
       ExportStillFormat.bmp =>
         (frame) => _encodeStill(frame, format, encodeBmp),
-      ExportStillFormat.tga =>
-        (frame) => _encodeStill(frame, format, encodeTga),
-      ExportStillFormat.tiff =>
-        (frame) => _encodeStill(frame, format, encodeTiff),
+      ExportStillFormat.tga => (frame) => _encodeStill(
+        frame,
+        format,
+        (picture) => encodeTga(picture, runLength: format.tgaRunLength),
+      ),
+      ExportStillFormat.tiff => (frame) => _encodeStill(
+        frame,
+        format,
+        (picture) => encodeTiff(
+          picture,
+          compression: format.tiffCompression,
+          associatedAlpha: format.premultipliesAlpha,
+        ),
+      ),
       ExportStillFormat.webp =>
         (frame) => _encodeStill(frame, format, encodeWebp),
       ExportStillFormat.psd => throw ArgumentError.value(
@@ -52,9 +72,11 @@ ExportImageEncoder? stillEncoderFor(ExportFormatSelection format) =>
 
 /// [frame] through a writer of its file's bytes — one of
 /// `still_file_writing.dart`'s, or the engine's JPEG encoder ([_jpgAt]):
-/// its colour straight where the file keeps alpha ([straightOf]), and laid
-/// over the format's background where it does not ([rgbOverGroundOf]).
-/// Null where [write] refused the picture.
+/// its colour straight where the file keeps alpha ([straightOf]) — or
+/// multiplied by it, where the format is asked to (I-214-Q1 = 1,
+/// [ExportFormatSelection.premultipliesAlpha]) — and laid over the
+/// format's background where it does not ([rgbOverGroundOf]). Null where
+/// [write] refused the picture.
 ///
 /// On a worker ([onAWorker]): a writer walks every byte, and a run of
 /// frames would stall the window's cancel.
@@ -79,7 +101,19 @@ Future<List<int>?> _encodeStill(
           height: height,
           channels: 3,
         );
-  return onAWorker(() => write(picture));
+  final premultiplied = format.premultipliesAlpha;
+  return onAWorker(
+    () => write(
+      premultiplied
+          ? (
+              pixels: premultipliedRgbaCopy(picture.pixels),
+              width: width,
+              height: height,
+              channels: 4,
+            )
+          : picture,
+    ),
+  );
 }
 
 /// What a layered still file (PSD — I-117) is laid up of, bottom-up: rows
