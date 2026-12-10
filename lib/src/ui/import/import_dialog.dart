@@ -2200,7 +2200,7 @@ class _ImportDialogState extends State<ImportDialog> {
       return _placeMovie(into, path, fileReport, sourcePath: sourcePath);
     }
     if (importPathIsPsd(path) && settings.psd == PsdPlaceMode.expand) {
-      return _expandPsd(into, path, tally, fileReport);
+      return _expandSheets(into, path, tally, fileReport);
     }
     if (_runKeptOf(path) != null) {
       return _placeRun(into, path, tally, fileReport);
@@ -2498,6 +2498,43 @@ class _ImportDialogState extends State<ImportDialog> {
     } finally {
       _step.value = '';
     }
+  }
+
+  /// [path] EXPANDED, and every other sheet of its numbered run its span
+  /// keeps ([_runKeptOf]) — each through the door it takes alone
+  /// ([_expandPsd]), as Photoshop files of other names picked together come
+  /// in. Every sheet is waited for as the picked one is; one that never
+  /// arrives is named and left out.
+  ///
+  /// 🗣️F-690 (유저 2026-12-10): 「묶어진 psd파일 새 컷으로 4장정도 임포트시
+  /// 컷 하나 만들어지고 … 다른장 아예 임포트 안되는게 맞는듯」. ↩️The expand
+  /// door stood before the run's (I-76 put the run's after it and said
+  /// nothing of a run of stacks), so only the picked sheet came in and the
+  /// others went missing without a word. ⚠️Each sheet a stack of its own
+  /// until F-690-Q1 says how a run of stacks lands.
+  Future<bool> _expandSheets(
+    _Landing into,
+    String path,
+    _ImportTally tally,
+    _FileReport fileReport,
+  ) async {
+    final kept = _runKeptOf(path);
+    if (kept == null) {
+      return _expandPsd(into, path, tally, fileReport);
+    }
+    var landed = false;
+    for (final picture in kept) {
+      final sheet = _runPicturePath(path, picture);
+      if (!mounted) {
+        return landed;
+      }
+      if (mediaFileName(sheet) != mediaFileName(path) &&
+          !await _readsForPlacement(sheet, tally)) {
+        continue;
+      }
+      landed = await _expandPsd(into, sheet, tally, fileReport) || landed;
+    }
+    return landed;
   }
 
   /// EXPAND, which reports its outcome as warnings-or-null rather than a
