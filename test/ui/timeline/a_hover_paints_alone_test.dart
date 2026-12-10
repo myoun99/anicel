@@ -71,14 +71,13 @@ void main() {
       '${painter.runtimeType}' == '_TimelineHoverWashPainter';
 
   group('over the timeline\'s frames', () {
+    late EditorSessionManager session;
     late Layer row;
     late Rect rowRect;
     late double cell;
 
     Future<void> open(WidgetTester tester) async {
-      final session = EditorSessionManager(
-        initialProject: createDefaultProject(),
-      );
+      session = EditorSessionManager(initialProject: createDefaultProject());
       addTearDown(session.dispose);
       // A row born with its first cel — a block over frame 0 — and stood on
       // elsewhere: the playhead at frame 5, on an empty cell of it.
@@ -199,6 +198,31 @@ void main() {
       await tester.pump();
       expect(rulerHover(tester), 5, reason: 'two frames slid under it');
       expect(hoverWash(tester).hover.value?.frame, 5);
+    });
+
+    testWidgets('🚨the rows laid anew under a still pointer: the hover asks '
+        'again which row it stands on', (tester) async {
+      await open(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: rowRect.bottomRight + const Offset(0, 400));
+      await mouse.moveTo(on(3));
+      await tester.pump();
+      expect(hoverWash(tester).hover.value?.row, LayerRowAddress(row.id));
+
+      session.layerStack.addLayerOfKind(LayerKind.animation);
+      await tester.pump();
+      final under = find
+          .byType(TimelineFrameCellsRow)
+          .evaluate()
+          .where((element) {
+            final box = element.renderObject! as RenderBox;
+            return (box.localToGlobal(Offset.zero) & box.size).contains(on(3));
+          })
+          .map((element) => (element.widget as TimelineFrameCellsRow).layer.id)
+          .single;
+      expect(under, isNot(row.id), reason: '⛔전제: another row there now');
+      expect(hoverWash(tester).hover.value?.row, LayerRowAddress(under));
     });
 
     testWidgets('🚨crossing a frame builds nothing, and paints its wash and '

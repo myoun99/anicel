@@ -14,15 +14,29 @@ import 'package:flutter/widgets.dart';
 /// 강조색칠하는건 어떻지? … 컷블록에 호버하면 썸네일의 배경의 검정부분
 /// 호버색되는게 있으니 그런거 법 통일하면서?」 — so every hover of the
 /// frames is this one: a grid's frame under the pointer, over its ruler or
-/// its frame area (`TimelineFrameScrub.frameHover`, I-211-Q1), and the cut
-/// row's cut, each written by its region ([HeldHoverRegion]) or by a strip
-/// that maps its own pointer (the scrub).
+/// its frame area (`TimelineFrameScrub.frameHover`, I-211-Q1), written by
+/// the area's region ([HeldHoverRegion]) or by the strip that maps its own
+/// pointer (the scrub); the cut row's hovered cut is read off it.
 ///
 /// ⛔Its listeners are painters, never a build: a hover moves no row and no
 /// panel. 🔬I-211's census: a ruler hover crossing a frame built nothing
 /// and painted its writing alone; a cut block's, heard by a builder, built
 /// the block's buttons again and painted 26 render objects of its row.
 final class HeldHover<T extends Object> {
+  /// [moves] is what moves what it stands over under a still pointer — a
+  /// grid's scrolls and zoom: heard here, once for every writer, it asks
+  /// again where the pointer stands ([moved]).
+  ///
+  /// 🔬↩️The ruler's strip and the frame area's region each heard the
+  /// grid's moves and asked the one hover again, so either asking was
+  /// never missed: a mutant that turned one off went unnoticed (I-211,
+  /// 2026-12-10).
+  HeldHover({Listenable? moves}) : _moves = moves {
+    _moves?.addListener(moved);
+  }
+
+  final Listenable? _moves;
+
   /// What the pointer stands on; null with no hovering pointer there.
   ValueListenable<T?> get at => _at;
   final ValueNotifier<T?> _at = ValueNotifier<T?>(null);
@@ -94,17 +108,20 @@ final class HeldHover<T extends Object> {
     }
   }
 
-  void dispose() => _at.dispose();
+  void dispose() {
+    _moves?.removeListener(moved);
+    _at.dispose();
+  }
 }
 
 /// Where a [HeldHover] is written from: [hover] is what [at] names where
 /// the pointer hovers — region-local, null where there is nothing — and a
 /// press anywhere in the region holds it (down, to up or cancel).
 ///
-/// What moves the region's content under a still pointer — its scrolls,
-/// its frames' laying — is [moves], heard, and [scrolled] is how far it is
-/// scrolled now: the hover asks again where the pointer stands
-/// ([HeldHover.moved]), and so it does when the region is built again.
+/// [scrolled] is how far its content is scrolled now, so the hover asks
+/// again where a still pointer stands as its moves come ([HeldHover]'s
+/// `moves`) — and here, when the region is built again: the rows laid anew
+/// under the pointer.
 ///
 /// It decides nothing of where a press lands: it hears its whole box — the
 /// hover and the press alike — and tells the render objects above it just
@@ -128,7 +145,6 @@ class HeldHoverRegion<K extends Object> extends StatefulWidget {
     super.key,
     required this.hover,
     required this.at,
-    this.moves,
     this.scrolled,
     required this.child,
   });
@@ -138,9 +154,6 @@ class HeldHoverRegion<K extends Object> extends StatefulWidget {
   /// What stands at a point of the region, region-local — null where
   /// nothing does.
   final K? Function(Offset local) at;
-
-  /// What moves the region's content under a still pointer.
-  final Listenable? moves;
 
   /// How far the region's content is scrolled under its viewport, now — a
   /// still pointer's region-local point moves by just this. None on a
@@ -156,30 +169,12 @@ class HeldHoverRegion<K extends Object> extends StatefulWidget {
 class _HeldHoverRegionState<K extends Object>
     extends State<HeldHoverRegion<K>> {
   @override
-  void initState() {
-    super.initState();
-    widget.moves?.addListener(_moved);
-  }
-
-  @override
   void didUpdateWidget(HeldHoverRegion<K> old) {
     super.didUpdateWidget(old);
-    if (old.moves != widget.moves) {
-      old.moves?.removeListener(_moved);
-      widget.moves?.addListener(_moved);
-    }
     // Built again — the rows, the frames it reads may stand elsewhere
     // under the pointer.
-    _moved();
+    widget.hover.moved();
   }
-
-  @override
-  void dispose() {
-    widget.moves?.removeListener(_moved);
-    super.dispose();
-  }
-
-  void _moved() => widget.hover.moved();
 
   Offset _scrolled() => widget.scrolled?.call() ?? Offset.zero;
 

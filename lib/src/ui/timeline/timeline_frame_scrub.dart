@@ -78,7 +78,8 @@ class TimelineFrameScrub {
     required this.scrolledFrameOffset,
     required this.hold,
     required this.letGo,
-  });
+    required Listenable hoverMoves,
+  }) : frameHover = HeldHover<TimelineFrameHover>(moves: hoverMoves);
 
   /// The axis the FRAMES run along: horizontal on the timeline's ruler,
   /// vertical on the X-sheet's rail.
@@ -115,9 +116,10 @@ class TimelineFrameScrub {
   /// WHERE ON THE FRAMES THE POINTER HOVERS — over this strip or over the
   /// frame area under it: the grid's one hover (I-211-Q1), written here and
   /// by the frame area's region (`HeldHoverRegion`), a press holding it
-  /// where it stood (I-209, [HeldHover]).
-  final HeldHover<TimelineFrameHover> frameHover =
-      HeldHover<TimelineFrameHover>();
+  /// where it stood (I-209, [HeldHover]). It hears the grid's moves itself
+  /// — the scrolls and the zoom that move the frames under a still pointer
+  /// — once for the strip and the area alike.
+  final HeldHover<TimelineFrameHover> frameHover;
 
   /// The frame [frameHover] stands on — where the strip writes its second
   /// and number as it writes the playhead's
@@ -145,10 +147,6 @@ class TimelineFrameScrub {
 
   /// The hovering pointer left the strip.
   void hoverLeft() => frameHover.left();
-
-  /// The frames moved under a still pointer — a scroll, a zoom step: the
-  /// hover asks again where the pointer stands ([HeldHover.moved]).
-  void hoverMoved() => frameHover.moved();
 
   void dispose() {
     hover.dispose();
@@ -297,85 +295,49 @@ class TimelineFrameScrub {
 /// ↩️Each grid carried this body of its own, once with horizontal drags and
 /// once with vertical ones; the clone scan saw the pair when the ruler left
 /// the grid's build (card an-eye-toggle-holds-the-ui-thread, 11-18).
-class TimelineFrameScrubArea extends StatefulWidget {
+class TimelineFrameScrubArea extends StatelessWidget {
   const TimelineFrameScrubArea({
     super.key,
     required this.scrub,
-    required this.moves,
     required this.child,
   });
 
   final TimelineFrameScrub scrub;
-
-  /// What moves the frames under a still pointer — the strip's scroll and
-  /// its zoom: the hover asks again by it ([TimelineFrameScrub.hoverMoved]).
-  final Listenable moves;
   final Widget child;
 
   @override
-  State<TimelineFrameScrubArea> createState() => _TimelineFrameScrubAreaState();
-}
-
-class _TimelineFrameScrubAreaState extends State<TimelineFrameScrubArea> {
-  @override
-  void initState() {
-    super.initState();
-    widget.moves.addListener(_moved);
-  }
-
-  @override
-  void didUpdateWidget(TimelineFrameScrubArea old) {
-    super.didUpdateWidget(old);
-    if (old.moves != widget.moves) {
-      old.moves.removeListener(_moved);
-      widget.moves.addListener(_moved);
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.moves.removeListener(_moved);
-    super.dispose();
-  }
-
-  void _moved() => widget.scrub.hoverMoved();
-
-  @override
-  Widget build(BuildContext context) {
-    final scrub = widget.scrub;
-    return _ScrubDrag(
-      firstStepAt: (down, now) {
-        final box = context.findRenderObject()! as RenderBox;
-        return scrub.steppedBetween(
-          box.localToGlobal(down),
-          box.localToGlobal(now),
-        );
+  Widget build(BuildContext context) => _ScrubDrag(
+    firstStepAt: (down, now) {
+      final box = context.findRenderObject()! as RenderBox;
+      return scrub.steppedBetween(
+        box.localToGlobal(down),
+        box.localToGlobal(now),
+      );
+    },
+    onStart: (details) => scrub.pressAt(details.globalPosition),
+    onUpdate: scrub.dragTo,
+    child: Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (event) {
+        if (!rulerPressScrubs(event)) {
+          return;
+        }
+        scrub.pressDown(event.position);
       },
-      onStart: (details) => scrub.pressAt(details.globalPosition),
-      onUpdate: scrub.dragTo,
-      child: Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: (event) {
-          if (!rulerPressScrubs(event)) {
-            return;
-          }
-          scrub.pressDown(event.position);
-        },
-        onPointerUp: (_) => scrub.endScrub(),
-        onPointerCancel: (_) => scrub.endScrub(),
-        // I-209: the frame a hovering pointer stands on. ⛔Not opaque: a
-        // marker's own hover text (I-169) is heard beside it.
-        child: MouseRegion(
-          opaque: false,
-          hitTestBehavior: HitTestBehavior.translucent,
-          onEnter: (event) => scrub.hoverAt(event.position),
-          onHover: (event) => scrub.hoverAt(event.position),
-          onExit: (_) => scrub.hoverLeft(),
-          child: widget.child,
-        ),
+      onPointerUp: (_) => scrub.endScrub(),
+      onPointerCancel: (_) => scrub.endScrub(),
+      // I-209: the frame a hovering pointer stands on. ⛔Not opaque: a
+      // marker's own hover text (I-169) is heard beside it.
+      child: MouseRegion(
+        opaque: false,
+        hitTestBehavior: HitTestBehavior.translucent,
+        onEnter: (event) => scrub.hoverAt(event.position),
+        onHover: (event) => scrub.hoverAt(event.position),
+        onExit: (_) => scrub.hoverLeft(),
+        child: child,
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// The scrub's drag: the frame cells' eager pan

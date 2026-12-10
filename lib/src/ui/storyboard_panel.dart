@@ -1914,6 +1914,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     scrolledFrameOffset: () => _frameAxis.paintedOffset,
     hold: () => _frameAxis.hold(),
     letGo: () => _frameAxis.letGo(),
+    hoverMoves: _hoversMove,
   );
 
   // ── the rows' window: its own object ────────────────────────────────
@@ -1997,7 +1998,8 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   }
 
   /// What moves the frames under a still pointer — the two scrolls and a
-  /// zoom step: every hover over them asks again by it ([HeldHover.moved]).
+  /// zoom step: the panel's one hover hears it and asks again
+  /// ([TimelineFrameScrub.frameHover]).
   late final Listenable _hoversMove = Listenable.merge([
     _horizontalController,
     _verticalController,
@@ -2207,7 +2209,6 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   Widget _framesHover(Widget strips) =>
       HeldHoverRegion<TimelineFrameHover>(
         hover: _rulerScrub.frameHover,
-        moves: _hoversMove,
         scrolled: () => Offset(
           _frameAxis.paintedOffset,
           singleScrollPixelsOf(_verticalController) ?? 0,
@@ -3090,7 +3091,6 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
             final viewportWidth = constraints.maxWidth;
             _frameAxis.rereadAfterLayout();
             return TimelineFrameScrubArea(
-              moves: _hoversMove,
               scrub: _rulerScrub,
               child: ClipRect(
                 key: _rulerViewportKey,

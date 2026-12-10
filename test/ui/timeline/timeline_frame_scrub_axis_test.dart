@@ -99,6 +99,7 @@ void main() {
             scrolledFrameOffset: () => 0,
             hold: () {},
             letGo: () {},
+            hoverMoves: controllers[axis]!,
           ),
       };
     }

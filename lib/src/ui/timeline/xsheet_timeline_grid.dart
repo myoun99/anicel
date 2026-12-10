@@ -258,7 +258,8 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
       TimelineRangeMoveRowResolver();
 
   /// What moves the frames under a still pointer — the two scrolls and a
-  /// zoom step: every hover over them asks again by it ([HeldHover.moved]).
+  /// zoom step: the grid's one hover hears it and asks again
+  /// ([TimelineFrameScrub.frameHover]).
   late final Listenable _hoversMove = Listenable.merge([
     _frameScrollController,
     _layerScrollController,
@@ -317,6 +318,7 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
     scrolledFrameOffset: () => _frameAxis.paintedOffset,
     hold: () => _frameAxis.hold(),
     letGo: () => _frameAxis.letGo(),
+    hoverMoves: _hoversMove,
   );
 
   /// The fallback rail extent for hosts that keep none of their own — the
@@ -713,7 +715,6 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
     // its side.
     final columns = HeldHoverRegion<TimelineFrameHover>(
       hover: _railScrub.frameHover,
-      moves: _hoversMove,
       scrolled: () => Offset(
         singleScrollPixelsOf(_layerScrollController) ?? 0,
         _frameAxis.paintedOffset,
@@ -918,7 +919,6 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
     return TimelineFrameScrubArea(
       key: const ValueKey<String>('xsheet-frame-rail-scrub-area'),
       scrub: _railScrub,
-      moves: _hoversMove,
       child: ClipRect(
         key: _railScrubViewportKey,
         child: OverflowBox(

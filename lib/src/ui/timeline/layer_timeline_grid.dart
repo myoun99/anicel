@@ -519,7 +519,8 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
   int get _renderedFrameCount => _frameAxis.renderedFrameCount;
 
   /// What moves the frames under a still pointer — the two scrolls and a
-  /// zoom step: every hover over them asks again by it ([HeldHover.moved]).
+  /// zoom step: the grid's one hover hears it and asks again
+  /// ([TimelineFrameScrub.frameHover]).
   late final Listenable _hoversMove = Listenable.merge([
     _horizontalScrollController,
     _verticalScrollController,
@@ -540,6 +541,7 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     scrolledFrameOffset: () => _frameAxis.paintedOffset,
     hold: () => _frameAxis.hold(),
     letGo: () => _frameAxis.letGo(),
+    hoverMoves: _hoversMove,
   );
 
   /// The legend over the rail, the x-sheet's hand ([TimelineGridLegendRail]).
@@ -810,7 +812,6 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     return TimelineFrameScrubArea(
       key: const ValueKey<String>('timeline-frame-ruler-scrub-area'),
       scrub: _rulerScrub,
-      moves: _hoversMove,
       child: SizedBox(
         key: _rulerScrubViewportKey,
         width: viewportWidth,
@@ -1045,7 +1046,6 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     // grid's one hover, the ruler's too.
     final rowsBody = HeldHoverRegion<TimelineFrameHover>(
       hover: _rulerScrub.frameHover,
-      moves: _hoversMove,
       scrolled: () => Offset(
         _frameAxis.paintedOffset,
         _verticalPosition?.pixels ?? 0,
