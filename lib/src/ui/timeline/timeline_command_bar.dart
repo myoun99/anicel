@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../theme/app_scroll_behavior.dart' show UnbarredScrollable;
 import '../widgets/command_pill.dart';
 import '../widgets/kept_tail_row.dart';
 import '../widgets/live_sheet.dart';
@@ -197,11 +198,14 @@ class _BarFrame extends StatelessWidget {
             (false, true) => const _PillStrip(after: 0),
             (false, false) => null,
           },
-          // Reversed: it stands at its end, and hides from its start.
-          tail: const SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            reverse: true,
-            child: _Seat(_Piece.cluster),
+          // Reversed: it stands at its end, and hides from its start. No
+          // bar, as the pills' ([_PillStrip], F-685).
+          tail: const UnbarredScrollable(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              reverse: true,
+              child: _Seat(_Piece.cluster),
+            ),
           ),
         ),
       ),
@@ -223,9 +227,13 @@ class _PillStrip extends StatelessWidget {
       left: after + TimelineCommandBar.leadingInset,
       right: TimelineCommandBar.leadingInset,
     ),
-    // BARRED (유저, 2026-08-10: 「버튼 사라지기 시작하면 생기는 스크롤바」):
-    // the app's bar exists only while the row overflows and costs no layout
-    // when it does not.
+    // 🗣️F-685 (유저 2026-12-10): 「타임라인/콘티패널 의 레이어나 프레임버튼
+    // 있는 알약쪽, 좌우 길이 좁으면 스크롤바 생기는데 그냥 삭제 … 빈공간
+    // 드래그해서 스크롤가능하니까」 — no bar on the bar's scrollers, the
+    // pills' and the zoom's alike: a drag on the empty space between the
+    // pills scrolls them. ↩️They wore the app's bar while they overflowed
+    // (유저 2026-08-10: 「버튼 사라지기 시작하면 생기는 스크롤바」; F-502,
+    // 10-29: 「알약이든 뭐든 줄어들어서 잘리면. 그 옆 줌쪽버튼이든」).
     // ↩️The host's controls stood on a layer of their own here (I-57,
     // 10-14): the counter and the cut name beside the zoom changed their
     // widths, moved the row, and the scroller laid out at its new width
@@ -234,9 +242,11 @@ class _PillStrip extends StatelessWidget {
     // width with playback since F-463: the counter is gone, and the cut's
     // name stands in a place of its own width — the cut pill's until F-491,
     // the head of the right group's since.
-    child: const SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: _Seat(_Piece.leading),
+    child: const UnbarredScrollable(
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: _Seat(_Piece.leading),
+      ),
     ),
   );
 }
