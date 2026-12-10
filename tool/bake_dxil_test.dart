@@ -50,17 +50,21 @@ void main() {
           .toList();
       expect(baked, isNotEmpty, reason: 'DXC made what the app asks');
       // For the model said — or less, where the device goes less: what was
-      // asked of DXC is in each file, its profile with it.
-      final asked = 'cs_6_${model % 10}';
+      // asked of DXC is in each file, its profile with it. The model is the
+      // profile's last digit, whatever its stage: a kernel says cs_6_x, and
+      // since the grid screen's one render pass (aafd1eeb2, F-658-Q3) its
+      // draws say vs_6_x and ps_6_x — 1108's Windows build stopped here on
+      // a ps_6_0 that read as no profile at all (관제 12-10).
+      final asked = model % 10;
       for (final file in baked) {
         final profile = RegExp(
-          r'cs_6_\d',
-        ).firstMatch(latin1.decode(file.readAsBytesSync()))?.group(0);
+          r'[a-z]s_6_(\d)',
+        ).firstMatch(latin1.decode(file.readAsBytesSync()));
         expect(profile, isNotNull, reason: file.path);
         expect(
-          profile!.compareTo(asked),
-          lessThanOrEqualTo(0),
-          reason: '${file.path}: $profile for $asked',
+          int.parse(profile!.group(1)!),
+          lessThanOrEqualTo(asked),
+          reason: '${file.path}: ${profile.group(0)} for 6.$asked',
         );
       }
     },
