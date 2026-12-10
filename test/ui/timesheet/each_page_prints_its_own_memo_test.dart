@@ -8,9 +8,12 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/cut_metadata.dart';
+import 'package:anicel/src/models/sheet_memo_side.dart';
 import 'package:anicel/src/models/timesheet_document.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_words_in.dart';
+
+import '../../helpers/canvas_on_its_pixels.dart';
 
 /// 🗣️F-301 (유저 2026-10-05): 「타임시트의 메모란은 페이지별로 다름. 지금
 /// 1페이지에 적은게 2,3페이지 등등 적용되있는데, 페이지별로 독립」 — each
@@ -84,4 +87,36 @@ void main() {
     );
     expect(await band(second, 1), isNot(blank[1]));
   });
+
+  test('a memo longer than its band holds stops at the band, its end '
+      'cut', () {
+    const face = TextStyle(fontFamily: 'BIZ UDPGothic');
+    final layout = layoutWith([
+      List.filled(80, 'a memo written past its band').join(' '),
+    ]);
+    final canvas = _Paragraphs();
+    TimesheetDocumentPainter(
+      words: timesheetWordsIn(AppLanguage.en),
+      document: layout.document,
+      layout: layout,
+      face: face,
+    ).paint(canvas, layout.documentSize);
+    final room = layout.memoWordsRect(0, SheetMemoSide.left, face: face);
+    final memo = canvas.drawn[room.topLeft];
+    expect(memo, isNotNull, reason: '⛔premise: the memo printed');
+    expect(memo!.didExceedMaxLines, isTrue, reason: 'cut at its band');
+    expect(memo.height, lessThanOrEqualTo(room.height));
+  });
+}
+
+/// Every paragraph painted, by where it was put.
+class _Paragraphs with CanvasOnItsPixels implements Canvas {
+  final drawn = <Offset, ui.Paragraph>{};
+
+  @override
+  void drawParagraph(ui.Paragraph paragraph, Offset offset) =>
+      drawn[offset] = paragraph;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
 }
