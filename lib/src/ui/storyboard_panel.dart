@@ -102,7 +102,7 @@ import 'timeline/lane_graph_seats.dart'
 import 'timeline/timeline_lane_graph.dart'
     show LaneGraphGrid, laneGraphFrameSide, laneGraphLines, timelineRowBuiltNow;
 import 'timeline/timeline_section_runs.dart'
-    show timelineDisplayRowExtent, timelineRowEdgesOf;
+    show timelineDisplayRowExtent, timelineRowEdgesOf, timelineSectionRunsBy;
 import 'timeline/timeline_swipe_columns.dart'
     show RailSwipeHooks, timelineSwipeColumns;
 import 'widgets/dock_edge_splitter.dart';
@@ -293,7 +293,13 @@ import 'timeline/timeline_instruction_row_visual.dart'
 import 'timeline/ruler_marker_layer.dart' show RulerMarkerHooks;
 import 'timeline/timeline_frame_ruler.dart';
 import 'timeline/timeline_edge_auto_pan.dart';
-import 'timeline/timeline_row_freeze.dart' show noFrozenInsets;
+import 'timeline/timeline_row_freeze.dart'
+    show
+        RowFreeze,
+        RowFreezeScope,
+        frozenRowsBandOf,
+        onTheFrozenBand,
+        timelineFrozenRowCount;
 import 'timeline/timeline_frame_scrub.dart'
     show TimelineFrameScrub, TimelineFrameScrubArea;
 import 'timeline/timeline_row_run_labels_painter.dart'
@@ -1931,6 +1937,15 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   // library): the rows built where the view stands.
   late final _StoryboardRowsWindow _rowsWindow = _StoryboardRowsWindow(this);
 
+  /// The rows a section pin freezes at the top of the rail in the pass
+  /// that drew them, and how far they reach (F-689) — none where nothing
+  /// is pinned ([_StoryboardRailRows.frozenRows]).
+  ({int count, double extent}) _freeze = (count: 0, extent: 0.0);
+
+  /// [_freeze] as the rows' view holds it.
+  RowFreeze get _rowFreeze =>
+      RowFreeze(axis: Axis.vertical, lead: _freeze.extent);
+
   /// The door a collaborator rebuilds through - setState is protected,
   /// and a collaborator is not a subclass.
   void _rebuild(VoidCallback fn) => setState(fn);
@@ -2104,8 +2119,12 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
         ),
         rows: (
           controller: _verticalController,
-          item: _standing.standingRowItem(_rowHeights.se),
-          insets: noFrozenInsets,
+          // A frozen row is always in view: nothing scrolls to it (F-689).
+          item: switch (_standing.standingRowItem(_rowHeights.se)) {
+            final row? when row.start < _freeze.extent => null,
+            final row => row,
+          },
+          insets: _rowFreeze.insets,
         ),
       );
     });
@@ -2225,7 +2244,14 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
         at: (local) {
           final table = _railRows.windowTable;
           return timelineFrameHoverAt(
-            local,
+            // Over the frozen rows' band, a frozen row (F-689).
+            Offset(
+              local.dx,
+              _rowFreeze.shownAt(
+                local.dy,
+                singleScrollPositionOf(_verticalController),
+              ),
+            ),
             axis: Axis.horizontal,
             frames: _frameGeometry.value,
             rows: (
@@ -2470,6 +2496,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
               .toDouble()
         : 0.0;
     _railRows.forgetLaneSeating();
+    _freeze = _railRows.frozenRows(widget.pinnedSections);
     _layFrames();
     // SE rows are built OUTSIDE the drag-preview builder from the RAW
     // project (R10-③): their content is track-global, so a cut trim
@@ -2675,7 +2702,6 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   }
 
   Expanded _scrollArea(_StoryboardBodyFrame frame) {
-    final playheadListenable = frame.playheadListenable;
     return Expanded(
       // Laid out alone: every notify runs it again (I-57).
       child: LaidOutAlone(
@@ -2721,238 +2747,23 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
                   child: DeviceGridScrollBody(
                     controller: _verticalController,
                     axisDirection: AxisDirection.down,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Sections live INSIDE the rows now (UI-R5): the
-                        // first S row and the V row carry inline tags — no
-                        // bracket gutter beside the rail.
-                        LayerRailWindow(
-                          axis: Axis.horizontal,
-                          rail: _railRows._railExtent,
-                          naturalExtent: _naturalRailWidth,
-                          availableExtent: frame.availableRailWidth,
-                          child: SizedBox(
-                            key: const ValueKey<String>(
-                              'storyboard-track-label-rail',
-                            ),
-                            width: _naturalRailWidth,
-                            // 🚨The rail's Krita-style column
-                            // swipe, the SAME one the timeline
-                            // rail wears (유저 2026-08-29: 「타임
-                            // 라인이랑 왜 통일안한거지?」). It was
-                            // the timeline's private state until
-                            // the reason for that was measured and
-                            // found invented — see
-                            // [RailSwipeColumnPointer].
-                            //
-                            // The lines a carry draws over ALL of the
-                            // rail, the selection's bands too
-                            // ([RailRowLines]).
-                            child: RailRowLines(
-                              drag: widget.rowDragHooks?.drag,
-                              child: Stack(
-                                children: [
-                                  RailColumnSwipe<TimelineDisplayRow>(
-                                    axis: Axis.vertical,
-                                    columns: _sweep.columns(),
-                                    rowsIn: _sweep.rowsIn,
-                                    // Laid by the rows' window, as the
-                                    // strips.
-                                    child: _rowsWindow.laidColumn(
-                                      _rowsWindow.railKeep,
-                                      (rowsOf) => [
-                                        // Track groups in TIMELINE order
-                                        // (R6 B3): the S rows sit ABOVE
-                                        // their V track, slots bottom-up
-                                        // like the timeline (top-down S2,
-                                        // S1, V — R7-④).
-                                        for (
-                                          var index = 0;
-                                          index < frame.project.tracks.length;
-                                          index++
-                                        )
-                                          ..._railRows.railRowsForTrack(
-                                            frame.project.tracks[index],
-                                            index,
-                                            rowsOf(index),
-                                          ),
-                                      ],
-                                      // One pass of the rail's keep: a row
-                                      // it stops drawing is let go of.
-                                      newPass: _rows.railPass,
-                                    ),
-                                  ),
-                                  // The row selection, over the LAYER area
-                                  // as the timeline's rail lays it (A2) —
-                                  // heard by the bands, since a span grows
-                                  // per pointer move inside a gesture.
-                                  if (widget.rowSelection case final selection?)
-                                    Positioned(
-                                      left: layerSectionLabelSlotWidth,
-                                      top: 0,
-                                      right: 0,
-                                      bottom: 0,
-                                      child: _railRows.rowSelectionBands(
-                                        selection,
-                                      ),
-                                    ),
-                                  // A pool file let go on the rail: the
-                                  // layer area's law — a sound by the SE
-                                  // rows' rule, a picture nowhere (no row
-                                  // of the cut's stack is on this rail).
-                                  // Last, a permanent slot that takes no
-                                  // pointer until a drag is in flight.
-                                  if (widget.onDropMediaAssetOnRail
-                                      case final onDrop?)
-                                    Positioned.fill(
-                                      child: MediaAssetDropTarget(
-                                        key: const ValueKey<String>(
-                                          'storyboard-rail-placement-entrance',
-                                        ),
-                                        accepts: (data, _) =>
-                                            widget.acceptsMediaAssetOnRail
-                                                ?.call(data.path) ??
-                                            true,
-                                        onDrop: (data, _) => onDrop(data.path),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
+                    // F-689: every drag pressed on the rows told where the
+                    // frozen rows stand.
+                    child: RowFreezeScope(
+                      freeze: _rowFreeze,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Sections live INSIDE the rows now (UI-R5): the
+                          // first S row and the V row carry inline tags — no
+                          // bracket gutter beside the rail.
+                          _railWindow(frame),
+                          const TimelineGridRailGap(
+                            barWidth: StoryboardPanel._scrollbarLaneWidth,
                           ),
-                        ),
-                        const TimelineGridRailGap(
-                          barWidth: StoryboardPanel._scrollbarLaneWidth,
-                        ),
-                        Expanded(
-                          child: ScrollConfiguration(
-                            behavior: ScrollConfiguration.of(
-                              context,
-                            ).copyWith(scrollbars: false),
-                            child: SingleChildScrollView(
-                              key: const ValueKey<String>(
-                                'storyboard-timeline-horizontal-viewport',
-                              ),
-                              controller: _horizontalController,
-                              scrollDirection: Axis.horizontal,
-                              child: DeviceGridScrollBody(
-                                controller: _horizontalController,
-                                axisDirection: AxisDirection.right,
-                                // F-495-Q1: the movie's end handle lies
-                                // over every row, and a block's warning
-                                // under it still hears the hover
-                                // ([HoverGoesUnder]).
-                                child: _framesHover(HoverUnderScope(child: Stack(
-                                  children: [
-                                    // THE grid sheet under the rows (D8/D38
-                                    // — the storyboard's own copy of the
-                                    // lines had drifted: pre-split beat
-                                    // color, base+beat double ink at 6f, a
-                                    // line at x=0, no snap; deleted, never
-                                    // reconciled). I-44: the lanes' ground
-                                    // and every row seam are the sheet's
-                                    // too, off the rail's own row table.
-                                    // 🚨F-446 (10-24): on a tick layer — a
-                                    // cut move's step moves the dashes of
-                                    // the cuts' starts, and rebuilt in the
-                                    // scroll area's layout scope it laid
-                                    // the area out and repainted it whole.
-                                    Positioned.fill(
-                                      child: IgnorePointer(
-                                        child: TickLayer(
-                                          child: Builder(
-                                            builder: (context) =>
-                                                _gridSheet(context, frame),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    // RepaintBoundary (R12-⑥): the playhead
-                                    // overlay above moves every playback tick;
-                                    // without the boundary each move re-
-                                    // rasterizes every strip, thumbnail and
-                                    // waveform in this column.
-                                    RepaintBoundary(
-                                      child: TimelineGridScreenHost(child: Column(
-                                        key: const ValueKey<String>(
-                                          'storyboard-timeline-scroll-content',
-                                        ),
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          // Width driver: the scroll content spans
-                                          // the full frame runway even when every
-                                          // row is narrower (the pinned ruler used
-                                          // to do this from inside the content).
-                                          _asWideAsTheFrames(),
-                                          // Track groups in TIMELINE order (R6
-                                          // B3), mirroring the rail exactly —
-                                          // row for row, height for height.
-                                          for (
-                                            var index = 0;
-                                            index <
-                                                frame.project.tracks.length;
-                                            index++
-                                          )
-                                            _railRows.trackGroupSection(
-                                              frame.project.tracks[index],
-                                              index,
-                                              frame.layoutEntries
-                                                  .where(
-                                                    (entry) =>
-                                                        entry
-                                                            .trackIndex ==
-                                                        index,
-                                                  )
-                                                  .toList(
-                                                    growable: false,
-                                                  ),
-                                              index <
-                                                      frame.trackGlobalStripRowsByTrack
-                                                          .length
-                                                  ? frame.trackGlobalStripRowsByTrack[index]
-                                                  : const [],
-                                            ),
-                                        ],
-                                      )),
-                                    ),
-                                    if (playheadListenable != null)
-                                      Positioned.fill(
-                                        child: _onTheZoom(
-                                          (scale) => StoryboardPlayheadTint(
-                                            playhead: playheadListenable,
-                                            pixelsPerFrame:
-                                                scale.pixelsPerFrame,
-                                          ),
-                                        ),
-                                      ),
-                                    // The MOVIE-END line through the
-                                    // STRIPS (UI-R20 #3): the ruler's
-                                    // red line extended vertically, and
-                                    // draggable — it edits the movie's
-                                    // FINAL LENGTH (the project's
-                                    // trailing gap), never the cuts;
-                                    // the panel's internal preview
-                                    // substitution makes it follow
-                                    // live.
-                                    // 🚨F-18: the line and its grip
-                                    // follow the DRAG, not the
-                                    // committed project. The body
-                                    // around them still builds
-                                    // committed-once on purpose —
-                                    // only these two read the
-                                    // preview, so nothing else
-                                    // rebuilds per step.
-                                    if (frame.totalFrames > 0)
-                                      _movieEndMarks(frame),
-                                  ],
-                                ))),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+                          Expanded(child: _framesViewport(context, frame)),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -2963,6 +2774,254 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
       ),
     );
   }
+
+  /// The rail beside the strips: its rows as the rows' window lays them,
+  /// the row selection over its layer area, a file let go on it and — held
+  /// at the top over the rows scrolled under them — the rows a section pin
+  /// freezes (F-689).
+  Widget _railWindow(_StoryboardBodyFrame frame) {
+    return LayerRailWindow(
+      axis: Axis.horizontal,
+      rail: _railRows._railExtent,
+      naturalExtent: _naturalRailWidth,
+      availableExtent: frame.availableRailWidth,
+      child: SizedBox(
+        key: const ValueKey<String>('storyboard-track-label-rail'),
+        width: _naturalRailWidth,
+        // 🚨The rail's Krita-style column swipe, the SAME one the timeline
+        // rail wears (유저 2026-08-29: 「타임라인이랑 왜 통일안한거지?」). It
+        // was the timeline's private state until the reason for that was
+        // measured and found invented — see [RailSwipeColumnPointer]. Over
+        // all of the rail, as the timeline's: a swipe pressed on the frozen
+        // rows' band sweeps them too (F-689).
+        child: RailColumnSwipe<TimelineDisplayRow>(
+          axis: Axis.vertical,
+          columns: _sweep.columns(),
+          rowsIn: _sweep.rowsIn,
+          // The lines a carry draws over ALL of the rail, the selection's
+          // bands too ([RailRowLines]).
+          child: RailRowLines(
+            drag: widget.rowDragHooks?.drag,
+            child: Stack(
+              children: [
+                // Laid by the rows' window, as the strips.
+                _railColumn(frame),
+                if (widget.rowSelection case final selection?)
+                  _railSelection(selection),
+                // F-689: the frozen rows, held at the top of the view over
+                // the rows scrolled under them.
+                if (_frozenBand(pane: () => _frozenRail(frame))
+                    case final band?)
+                  Positioned.fill(
+                    key: const ValueKey<String>('storyboard-frozen-band'),
+                    child: band,
+                  ),
+                // A pool file let go on the rail: the layer area's law — a
+                // sound by the SE rows' rule, a picture nowhere (no row of
+                // the cut's stack is on this rail). Last, a permanent slot
+                // that takes no pointer until a drag is in flight.
+                if (widget.onDropMediaAssetOnRail case final onDrop?)
+                  Positioned.fill(
+                    child: MediaAssetDropTarget(
+                      key: const ValueKey<String>(
+                        'storyboard-rail-placement-entrance',
+                      ),
+                      accepts: (data, _) =>
+                          widget.acceptsMediaAssetOnRail?.call(data.path) ??
+                          true,
+                      onDrop: (data, _) => onDrop(data.path),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The rail's rows, every track's, as the rows' window lays them — on the
+  /// frozen rows' band, the frozen ones alone
+  /// ([_StoryboardRowsWindow.laidColumn]).
+  Widget _railColumn(_StoryboardBodyFrame frame) => _rowsWindow.laidColumn(
+    _rowsWindow.railKeep,
+    (rowsOf) => [
+      // Track groups in TIMELINE order (R6 B3): the S rows sit ABOVE their
+      // V track, slots bottom-up like the timeline (top-down S2, S1, V —
+      // R7-④).
+      for (var index = 0; index < frame.project.tracks.length; index++)
+        ..._railRows.railRowsForTrack(
+          frame.project.tracks[index],
+          index,
+          rowsOf(index),
+        ),
+    ],
+    // One pass of the rail's keep: a row it stops drawing is let go of.
+    newPass: _rows.railPass,
+  );
+
+  /// The row selection, over the LAYER area as the timeline's rail lays it
+  /// (A2) — heard by the bands, since a span grows per pointer move inside
+  /// a gesture.
+  Widget _railSelection(
+    ValueListenable<List<TimelineRowAddress>> selection,
+  ) => Positioned(
+    left: layerSectionLabelSlotWidth,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    child: _railRows.rowSelectionBands(selection),
+  );
+
+  /// The rail's frozen rows on their band (F-689) — its rows, the frozen
+  /// ones alone, the selection over them and the lines a carry draws at
+  /// their edges, as [_railWindow] lays the rail.
+  Widget _frozenRail(_StoryboardBodyFrame frame) => RailRowLines(
+    drag: widget.rowDragHooks?.drag,
+    child: Stack(
+      children: [
+        _railColumn(frame),
+        if (widget.rowSelection case final selection?)
+          _railSelection(selection),
+      ],
+    ),
+  );
+
+  /// The frozen rows' band over a pane of all the rows, [pane] its layers
+  /// as the pane lays them ([FrozenRowsBand], F-689) — null where nothing
+  /// is frozen.
+  Widget? _frozenBand({required Widget Function() pane}) => frozenRowsBandOf(
+    freeze: _rowFreeze,
+    controller: _verticalController,
+    extent: _railRows.windowTable.edges.total,
+    pane: pane,
+  );
+
+  /// The strips beside the rail, scrolled across the frames.
+  Widget _framesViewport(BuildContext context, _StoryboardBodyFrame frame) {
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      child: SingleChildScrollView(
+        key: const ValueKey<String>('storyboard-timeline-horizontal-viewport'),
+        controller: _horizontalController,
+        scrollDirection: Axis.horizontal,
+        child: DeviceGridScrollBody(
+          controller: _horizontalController,
+          axisDirection: AxisDirection.right,
+          // F-495-Q1: the movie's end handle lies over every row, and a
+          // block's warning under it still hears the hover
+          // ([HoverGoesUnder]).
+          child: _framesHover(
+            HoverUnderScope(
+              child: _framesStack(
+                frame,
+                TimelineGridScreenHost(
+                  child: _trackGroups(
+                    frame,
+                    key: const ValueKey<String>(
+                      'storyboard-timeline-scroll-content',
+                    ),
+                  ),
+                ),
+                // F-689: the frozen rows, held at the top of the view over
+                // the rows scrolled under them — on no screen of the
+                // engine: the band holds them still, and a screen moves its
+                // tiles with the scroll it hears.
+                band: _frozenBand(
+                  pane: () => _framesStack(frame, _trackGroups(frame)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The strips' layers over [rows] — the grid sheet under them, the
+  /// playhead's tint and the movie's end over them — and [band], the frozen
+  /// rows' band, held over all of it: one stack whether a band is held or
+  /// not, so a pin builds nothing of the rows again.
+  Widget _framesStack(
+    _StoryboardBodyFrame frame,
+    Widget rows, {
+    Widget? band,
+  }) {
+    final playheadListenable = frame.playheadListenable;
+    return Stack(
+      children: [
+        // THE grid sheet under the rows (D8/D38 — the storyboard's own copy
+        // of the lines had drifted: pre-split beat color, base+beat double
+        // ink at 6f, a line at x=0, no snap; deleted, never reconciled).
+        // I-44: the lanes' ground and every row seam are the sheet's too,
+        // off the rail's own row table.
+        // 🚨F-446 (10-24): on a tick layer — a cut move's step moves the
+        // dashes of the cuts' starts, and rebuilt in the scroll area's
+        // layout scope it laid the area out and repainted it whole.
+        Positioned.fill(
+          child: IgnorePointer(
+            child: TickLayer(
+              child: Builder(
+                builder: (context) => _gridSheet(context, frame),
+              ),
+            ),
+          ),
+        ),
+        // RepaintBoundary (R12-⑥): the playhead overlay above moves every
+        // playback tick; without the boundary each move re-rasterizes every
+        // strip, thumbnail and waveform in this column.
+        RepaintBoundary(child: rows),
+        if (playheadListenable != null)
+          Positioned.fill(
+            child: _onTheZoom(
+              (scale) => StoryboardPlayheadTint(
+                playhead: playheadListenable,
+                pixelsPerFrame: scale.pixelsPerFrame,
+              ),
+            ),
+          ),
+        // The MOVIE-END line through the STRIPS (UI-R20 #3): the ruler's
+        // red line extended vertically, and draggable — it edits the
+        // movie's FINAL LENGTH (the project's trailing gap), never the
+        // cuts; the panel's internal preview substitution makes it follow
+        // live.
+        // 🚨F-18: the line and its grip follow the DRAG, not the committed
+        // project. The body around them still builds committed-once on
+        // purpose — only these two read the preview, so nothing else
+        // rebuilds per step.
+        if (frame.totalFrames > 0) _movieEndMarks(frame),
+        if (band != null)
+          Positioned.fill(
+            key: const ValueKey<String>('storyboard-frozen-band'),
+            child: band,
+          ),
+      ],
+    );
+  }
+
+  /// The track groups in TIMELINE order (R6 B3), mirroring the rail exactly
+  /// — row for row, height for height.
+  Widget _trackGroups(_StoryboardBodyFrame frame, {Key? key}) => Column(
+    key: key,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      // Width driver: the scroll content spans the full frame runway even
+      // when every row is narrower (the pinned ruler used to do this from
+      // inside the content).
+      _asWideAsTheFrames(),
+      for (var index = 0; index < frame.project.tracks.length; index++)
+        _railRows.trackGroupSection(
+          frame.project.tracks[index],
+          index,
+          frame.layoutEntries
+              .where((entry) => entry.trackIndex == index)
+              .toList(growable: false),
+          index < frame.trackGlobalStripRowsByTrack.length
+              ? frame.trackGlobalStripRowsByTrack[index]
+              : const [],
+        ),
+    ],
+  );
 
   /// The movie-end line through the strips and its grip, following the
   /// drag (F-18) — on a tick layer filling the strips ([TickOverlay]), as

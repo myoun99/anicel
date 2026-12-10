@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../layout/device_grid_scroll_controller.dart'
+    show singleScrollPositionOf;
 import '../timeline/axis_turn.dart' show stripAcross;
 import '../widgets/app_scrollbar.dart';
 
@@ -63,10 +65,7 @@ class _PanelScrollbarState extends State<PanelScrollbar> {
   /// which of several viewports it is over — so it stands down. That is
   /// also the right answer before the first attach, and the metrics
   /// notification below brings us back.
-  ScrollPosition? get _position {
-    final positions = widget.controller.positions;
-    return positions.length == 1 ? positions.first : null;
-  }
+  ScrollPosition? get _position => singleScrollPositionOf(widget.controller);
 
   /// Whether there is anything to scroll — the bar's entire visibility
   /// rule.

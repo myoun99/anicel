@@ -20,6 +20,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/session/tab_rail_wiring.dart';
+import 'package:anicel/src/ui/timeline/timeline_frame_cursor_layer.dart';
 
 import '../../helpers/named_finders.dart';
 
@@ -422,5 +423,26 @@ void main() {
       isEmpty,
       reason: 'the band covers them: no sweep reaches them',
     );
+  });
+
+  testWidgets('the hover over the band stands on the frozen row it shows',
+      (tester) async {
+    await pump(tester);
+    TabRailWiring.of(session).togglePin(TimelineSection.camera);
+    await tester.pumpAndSettle();
+    rows(tester).jumpTo(200);
+    await tester.pumpAndSettle();
+    final at = onCells(tester, 'cam', 4);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: at - const Offset(4, 0));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(at);
+    await tester.pump();
+
+    final hover = tester
+        .widget<TimelineCursorLayer>(find.byType(TimelineCursorLayer).first)
+        .hover
+        ?.value;
+    expect(hover?.row, const LayerRowAddress(LayerId('cam')));
   });
 }

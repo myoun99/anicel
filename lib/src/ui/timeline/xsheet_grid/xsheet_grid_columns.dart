@@ -46,10 +46,9 @@ class _XSheetGridColumns {
       built: TimelineVisibleRange(startIndex: first, endIndexExclusive: end),
       rowAt: (index) => (row: entries[index], id: entries[index].address),
     );
-    final positions = _state._layerScrollController.positions;
     return railRowsShownAlong(
       freeze: _state._rowFreeze,
-      view: positions.length == 1 ? positions.single : null,
+      view: singleScrollPositionOf(_state._layerScrollController),
       frozen: (from, to) => along(from, to, carriedEnd, entries.length),
       carried: (from, to) => along(from, to, 0, carriedEnd),
     )(fromX, toX);

@@ -116,6 +116,12 @@ final class RowFreeze {
   /// the band is laid over all of the rows and held at its edge.
   double bandAt(double inView, ScrollMetrics view) =>
       trail > 0 ? view.maxScrollExtent + inView : inView;
+
+  /// Where along the rows a position [along] them — as the scroll stands
+  /// them — SHOWS one, the view scrolled as [view] says ([rowsAt]): itself
+  /// in a view not laid out yet.
+  double shownAt(double along, ScrollMetrics? view) =>
+      view == null || !_laid(view) ? along : rowsAt(along - view.pixels, view);
 }
 
 /// [pane] — a grid pane's own layers, laid over all [extent] of its rows
@@ -266,18 +272,18 @@ double frozenRowsTravelFix(
 /// frozen row; itself under no freeze.
 double frozenRowsShownAt(BuildContext context, double along) {
   final scope = RowFreezeScope._of(context);
-  if (scope == null) {
-    return along;
-  }
-  final position = Scrollable.maybeOf(
-    context,
-    axis: scope.freeze.axis,
-  )?.position;
-  if (position == null || !_laid(position)) {
-    return along;
-  }
-  return scope.freeze.rowsAt(along - position.pixels, position);
+  return scope == null
+      ? along
+      : scope.freeze.shownAt(
+          along,
+          Scrollable.maybeOf(context, axis: scope.freeze.axis)?.position,
+        );
 }
+
+/// Whether [context] stands on a frozen rows' band ([FrozenRowsBand]): a
+/// pane laid there lays the frozen rows alone.
+bool onTheFrozenBand(BuildContext context) =>
+    RowFreezeScope._of(context)?.onTheBand ?? false;
 
 /// How far in from the view's two edges along [axis], scrolled as [view]
 /// says, a drag pressed under [context] takes them to stand: past the

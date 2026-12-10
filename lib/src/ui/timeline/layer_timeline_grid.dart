@@ -492,10 +492,8 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
   /// The layer-axis position, or null when the controller is attached to
   /// anything other than exactly one view: `hasClients` only rules out
   /// zero, and `.offset` asserts on two as well.
-  ScrollPosition? get _verticalPosition {
-    final positions = _verticalScrollController.positions;
-    return positions.length == 1 ? positions.first : null;
-  }
+  ScrollPosition? get _verticalPosition =>
+      singleScrollPositionOf(_verticalScrollController);
 
   // ── the scroll: its own object, in its own file ─────────────────────
   //

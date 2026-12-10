@@ -58,10 +58,21 @@ List<TimelineSectionRun> timelineSectionRuns(List<TimelineDisplayRow> rows) =>
 List<TimelineSectionRun> timelineSectionRunsOf<T>(
   List<T> rows,
   LayerKind Function(T row) kindOf,
+) => timelineSectionRunsBy(
+  rows,
+  (row) => timelineSectionForLayerKind(kindOf(row)),
+);
+
+/// Groups [rows] into consecutive runs of one section, each row's its
+/// [sectionOf] — a rail whose rows stand in a section no kind of theirs
+/// says (the conte rail's empty S slots and its rooms, F-689).
+List<TimelineSectionRun> timelineSectionRunsBy<T>(
+  List<T> rows,
+  TimelineSection Function(T row) sectionOf,
 ) {
   final runs = <TimelineSectionRun>[];
   for (var index = 0; index < rows.length; index += 1) {
-    final section = timelineSectionForLayerKind(kindOf(rows[index]));
+    final section = sectionOf(rows[index]);
     if (runs.isNotEmpty &&
         runs.last.section == section &&
         runs.last.startRowIndex + runs.last.rowCount == index) {

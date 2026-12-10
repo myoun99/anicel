@@ -50,6 +50,11 @@ class _StoryboardRowsWindow {
   WindowMoveKeep stripKeepOf(int trackIndex) =>
       _stripKeeps.putIfAbsent(trackIndex, WindowMoveKeep.new);
 
+  /// What the frozen rows' band keeps of the rows each keep keeps where
+  /// the scroll carries them (F-689) — its own, so neither column lets go
+  /// of the other's rows.
+  final Map<WindowMoveKeep, WindowMoveKeep> _bandKeeps = Map.identity();
+
   void dispose() {
     _walk.dispose();
     bucket.dispose();
@@ -58,6 +63,10 @@ class _StoryboardRowsWindow {
   /// [rows] in a column the window lays again when it moves — this call's
   /// pass, kept by [keep] across the moves ([WindowMoveKeep]); [newPass]
   /// wraps the first lay of a pass.
+  ///
+  /// On the frozen rows' band ([onTheFrozenBand]) it lays the frozen rows
+  /// alone, kept by a keep of the band's own; elsewhere it lays none of
+  /// them (F-689).
   Widget laidColumn(
     WindowMoveKeep keep,
     _LaidRows rows, {
@@ -67,11 +76,18 @@ class _StoryboardRowsWindow {
     return ValueListenableBuilder<int>(
       valueListenable: bucket,
       builder: (context, _, _) {
-        List<Widget> laid() => rows((trackIndex) => rowsOf(trackIndex, keep));
-        final fresh = keep.lay(pass);
+        final band = onTheFrozenBand(context);
+        final kept = band
+            ? _bandKeeps.putIfAbsent(keep, WindowMoveKeep.new)
+            : keep;
+        List<Widget> laid() =>
+            rows((trackIndex) => rowsOf(trackIndex, kept, band: band));
+        final fresh = kept.lay(pass);
+        List<Widget> lay() =>
+            fresh && newPass != null ? newPass(laid) : laid();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: fresh && newPass != null ? newPass(laid) : laid(),
+          children: band ? _state._rows.onTheBand(lay) : lay(),
         );
       },
     );
@@ -90,12 +106,17 @@ class _StoryboardRowsWindow {
     }
   }
 
-  /// Track [trackIndex]'s rows as this lay lays them, kept by [keep].
-  _WindowedRows rowsOf(int trackIndex, WindowMoveKeep keep) {
+  /// Track [trackIndex]'s rows as this lay lays them, kept by [keep] — on
+  /// the frozen rows' [band], the frozen ones alone.
+  _WindowedRows rowsOf(
+    int trackIndex,
+    WindowMoveKeep keep, {
+    bool band = false,
+  }) {
     final table = _state._railRows.windowTable;
     return _WindowedRows(
       table,
-      _walk.laid(),
+      (window: _walk.laid(), frozen: _state._freeze.count, band: band),
       held,
       keep,
       table.firstSlots[trackIndex],
@@ -161,6 +182,11 @@ typedef _RowsWindowTable = ({
   List<int> firstSlots,
 });
 
+/// Which of the table's rows a lay builds: the ones [window] reaches —
+/// every one while the view has no extent — less the first [frozen],
+/// which the frozen rows' band holds; on the [band], those alone (F-689).
+typedef _RowsCut = ({TimelineVisibleRange? window, int frozen, bool band});
+
 /// What one unit of rows builds — a head row and the lanes twirled under
 /// it — called only when the window builds it.
 typedef _RowUnit = List<Widget> Function();
@@ -172,17 +198,17 @@ typedef _LaidRows =
 /// One track's rows as the window lays them, section after section in the
 /// order the table lays them.
 final class _WindowedRows {
-  _WindowedRows(this._table, this._window, this._held, this._keep, this._slot);
+  _WindowedRows(this._table, this._cut, this._held, this._keep, this._slot);
 
   final _RowsWindowTable _table;
-  final TimelineVisibleRange? _window;
+  final _RowsCut _cut;
   final HeldRowPin _held;
   final WindowMoveKeep _keep;
   int _slot;
 
   /// [units] where they stand: each built while a row of it stands in the
-  /// window or a pointer holds it, and a run of the others one spacer as
-  /// tall as they lie.
+  /// window or a pointer holds it — as [_cut] cuts the frozen rows — and a
+  /// run of the others one spacer as tall as they lie.
   List<Widget> lay(List<_RowUnit> units) {
     final laid = <Widget>[];
     var gap = 0.0;
@@ -191,7 +217,7 @@ final class _WindowedRows {
       final last = _table.edges.unitOf(first).last;
       _slot = last + 1;
       final head = _headOf(first);
-      if (_builds(first, last) || (head != null && _held.held == head)) {
+      if (_builds(first, last) || _holds(first, head)) {
         if (gap > 0) {
           laid.add(SizedBox(height: gap));
           gap = 0;
@@ -235,11 +261,25 @@ final class _WindowedRows {
     Widget Function(KeptPiece piece)? wrap,
   }) => _keep.keptPiece(key, piece, inputs, wrap ?? (piece) => piece);
 
-  bool _builds(int first, int last) => switch (_window) {
-    null => true,
-    final window =>
-      first < window.endIndexExclusive && last >= window.startIndex,
-  };
+  bool _builds(int first, int last) {
+    final cut = _cut;
+    if (cut.band || first < cut.frozen) {
+      return cut.band && first < cut.frozen;
+    }
+    return switch (cut.window) {
+      null => true,
+      final window =>
+        first < window.endIndexExclusive && last >= window.startIndex,
+    };
+  }
+
+  /// Whether a pointer holds the unit at [first], stood on as [head],
+  /// where the scroll carries it — the band builds every row it holds.
+  bool _holds(int first, TimelineRowAddress? head) =>
+      head != null &&
+      _held.held == head &&
+      !_cut.band &&
+      first >= _cut.frozen;
 
   /// The address a unit's head row is stood on by, or null for a row nobody
   /// stands on (an S slot with no layer).

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../layout/device_grid_scroll_controller.dart'
+    show singleScrollPositionOf;
 import '../theme/app_theme.dart';
 import '../listenable_rebind.dart';
 import '../theme/text_on_ground.dart' show textOnColor;
@@ -455,10 +457,7 @@ class _AppControllerScrollbarState extends State<AppControllerScrollbar> {
   /// controller (synchronised panes) would have thrown, which stopped
   /// mattering the moment this bar became something the app hands out
   /// automatically rather than something a caller chose.
-  ScrollPosition? get _position {
-    final positions = widget.controller.positions;
-    return positions.length == 1 ? positions.first : null;
-  }
+  ScrollPosition? get _position => singleScrollPositionOf(widget.controller);
 
   bool get _hasDimensions => _position?.hasContentDimensions ?? false;
 

@@ -2351,6 +2351,62 @@ class _StoryboardRailRows {
   _RowsWindowTable get windowTable => _windowTable ??= _windowTableNow();
   _RowsWindowTable? _windowTable;
 
+  /// The rows a section pin keeps at the top of the rail ([pinned], F-689)
+  /// — how many of [windowTable]'s slots, and how far they reach: the
+  /// first track's leading sections, counted as the timeline counts its
+  /// own ([timelineFrozenRowCount]).
+  ///
+  /// 🗣️F-689-Q5 (유저 12-10, 관제 전달): 「콘티패널은 왜 타임라인처럼 고정이
+  /// 안된다는지 이해가안가는데 그냥 고정하면되는거아닌가?」 — the app makes one
+  /// track, so the conte freezes on one: 「콘티 패널 고정은 트랙 하나 기준으로
+  /// 지금 만들어라」. How a pin stands over several tracks is the user's to
+  /// say once a second can be made.
+  ({int count, double extent}) frozenRows(Set<TimelineSection> pinned) {
+    final table = windowTable;
+    final tracks = _in.project.tracks;
+    if (tracks.isEmpty) {
+      return (count: 0, extent: 0.0);
+    }
+    final end = tracks.length > 1 ? table.firstSlots[1] : table.slots.length;
+    final count = timelineFrozenRowCount(
+      timelineSectionRunsBy(
+        _slotSections(tracks.first, table.slots.sublist(0, end)),
+        (section) => section,
+      ),
+      pinned,
+    );
+    return (count: count, extent: table.edges.startOf(count));
+  }
+
+  /// The section each of [track]'s [slots] stands in, as [_trackGroupSlots]
+  /// lays them: an S row the SE's, the camera and transition rows the
+  /// camera's — the sections that hide them ([_shownSeSlots],
+  /// [_showsCameraRow], [_showsTransitionRow]) — a lane or a room its row's,
+  /// and every other row, the V row and the conte rows, the drawing rows',
+  /// which end the sections.
+  List<TimelineSection> _slotSections(
+    Track track,
+    List<_StoryboardRailSlot> slots,
+  ) {
+    final camera = LayerRowAddress(trackCameraRowId(track.id));
+    final transition = LayerRowAddress(track.transitionLayer.id);
+    final sections = <TimelineSection>[];
+    for (final slot in slots) {
+      sections.add(
+        slot.lane && sections.isNotEmpty
+            ? sections.last
+            : slot.seSlot != null
+            ? timelineSectionForLayerKind(LayerKind.se)
+            : slot.standRow == camera
+            ? timelineSectionForLayerKind(LayerKind.camera)
+            : slot.row == transition
+            ? timelineSectionForLayerKind(track.transitionLayer.kind)
+            : TimelineSection.drawing,
+      );
+    }
+    return sections;
+  }
+
   _RowsWindowTable _windowTableNow() {
     final slots = <_StoryboardRailSlot>[];
     final firstSlots = <int>[];

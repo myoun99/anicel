@@ -28,7 +28,26 @@ class _StoryboardRowsAndLabels {
   /// of every cut it had shown). Every pass is another, so a row is kept
   /// while its facts hold and no longer — the windowed rows' keep, laid
   /// so (`_KeptRailRows` was a keep of its own until 11-19).
-  final WindowMoveKeep _kept = WindowMoveKeep();
+  final WindowMoveKeep _carriedKept = WindowMoveKeep();
+
+  /// What the frozen rows' band keeps of its rows, as [_carriedKept] the
+  /// rows the scroll carries: its own, so neither column's pass lets go of
+  /// the other's rows (F-689). The band lays its rows inside [onTheBand].
+  final WindowMoveKeep _bandKept = WindowMoveKeep();
+  bool _laysTheBand = false;
+
+  /// The keep of the rows being laid: the band's inside [onTheBand].
+  WindowMoveKeep get _kept => _laysTheBand ? _bandKept : _carriedKept;
+
+  /// [lay]'s rows, laid on the frozen rows' band ([_bandKept]).
+  List<Widget> onTheBand(List<Widget> Function() lay) {
+    _laysTheBand = true;
+    try {
+      return lay();
+    } finally {
+      _laysTheBand = false;
+    }
+  }
 
   /// A lane list's labels — [rowId]'s lanes, row for row with [lanes] —
   /// laid as the table lays the lanes ([_laidLanes]), each made to select

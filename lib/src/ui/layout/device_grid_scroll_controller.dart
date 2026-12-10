@@ -136,6 +136,22 @@ double deviceGridScrollCorrection(double pixels, DeviceGrid grid) {
   return (device - device.roundToDouble()) / grid.ratio;
 }
 
+/// The ONE scroll position [controller] drives — null when it drives none
+/// or several.
+///
+/// 🚨`ScrollController.position` asserts `_positions.length == 1` and
+/// then returns `_positions.single`, so it fails on TWO as well as on
+/// zero — and `hasClients` only rules out zero. On the mobile platforms
+/// every controller-less vertical scroll view inherits the ROUTE's
+/// `PrimaryScrollController`, so two open panels are enough to give one
+/// controller two positions and take the frame down (the panel and app
+/// scrollbars met it first; each asked it of its own until F-689 asked it
+/// a third and fourth time).
+ScrollPosition? singleScrollPositionOf(ScrollController controller) {
+  final positions = controller.positions;
+  return positions.length == 1 ? positions.single : null;
+}
+
 /// The pixels of the ONE scroll position [controller] drives — null when it
 /// drives none or several, or holds no finite pixels yet.
 ///
@@ -144,12 +160,10 @@ double deviceGridScrollCorrection(double pixels, DeviceGrid grid) {
 /// route inherits that route's PrimaryScrollController, so two open panels
 /// is enough to bring the frame down.
 double? singleScrollPixelsOf(ScrollController controller) {
-  final positions = controller.positions;
-  if (positions.length != 1) {
-    return null;
-  }
-  final position = positions.single;
-  if (!position.hasPixels || !position.pixels.isFinite) {
+  final position = singleScrollPositionOf(controller);
+  if (position == null ||
+      !position.hasPixels ||
+      !position.pixels.isFinite) {
     return null;
   }
   return position.pixels;
