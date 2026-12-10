@@ -30,6 +30,7 @@
 // (see [carriesInstructions] and [bandIsInstructionsOnly]).
 // ---------------------------------------------------------------------------
 
+import '../core/frozen_collections.dart';
 import 'canvas_size.dart';
 
 enum LayerKind {
@@ -1034,7 +1035,7 @@ enum LayerKind {
 
   /// Every kind but [unread] — the kinds this build has a word for, which
   /// a row can be made as and a list of kinds offers.
-  static final List<LayerKind> known = List.unmodifiable([
+  static final List<LayerKind> known = frozenList([
     for (final kind in values)
       if (kind != unread) kind,
   ]);

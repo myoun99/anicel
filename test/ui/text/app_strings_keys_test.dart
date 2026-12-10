@@ -1263,6 +1263,8 @@ void main() {
     'tlKindCamera': (s) => s.tlKindCamera,
     'tlKindSemanticTemplate': (s) => s.tlKindSemanticTemplate,
     'tlKindInstruction': (s) => s.tlKindInstruction,
+    'tlKindUnread': (s) => s.tlKindUnread,
+    'unreadRowsMakeNoCopy': (s) => s.unreadRowsMakeNoCopy,
     'tlNoriShiro': (s) => s.tlNoriShiro,
     'tlLayerCommands': (s) => s.tlLayerCommands,
     'tlFrameCommands': (s) => s.tlFrameCommands,

@@ -33,6 +33,7 @@ import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/editing/layer_merge_plan.dart';
 
 import '../../helpers/run_edge_fixtures.dart';
+import '../../helpers/a_row_of_a_kind_unread.dart';
 
 /// 🗣️I-78 (유저 2026-10-06 · 10-07 · 10-28): MERGE makes the rows it takes
 /// one row — a picture wherever what they show changes (Q3 · Q6), named by
@@ -374,12 +375,11 @@ void main() {
     test('🎯holding a row of a kind this build has no word for, it is '
         'passed over — that row goes by its own delete alone (🗣️-Q4 12-10, '
         'card files-open-across-versions-from-the-public-release)', () {
-      final hologram = Layer.fromJson({
-        'id': {'value': 'holo'},
-        'name': 'Hologram',
-        'kind': 'hologram',
-        'folderId': {'value': 'F'},
-      });
+      final hologram = aRowOfAKindUnread(
+        told: {
+          'folderId': {'value': 'F'},
+        },
+      );
       final folder = createFolderLayer(id: const LayerId('F'), name: 'F');
 
       expect(

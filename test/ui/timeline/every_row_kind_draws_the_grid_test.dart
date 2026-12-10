@@ -25,6 +25,7 @@ import 'package:anicel/src/ui/timeline/timeline_grid_sheet.dart';
 import '../../helpers/grid_shapes_drawn.dart';
 import '../../helpers/named_finders.dart';
 import 'timeline_cell_probe.dart';
+import '../../helpers/a_row_of_a_kind_unread.dart';
 
 /// F-3, second half — **the frame grid is the sheet's ruling, and every row
 /// stands on the same frames.**
@@ -42,7 +43,9 @@ void main() {
 
   /// One row per kind, each carrying a block over frames [1,5) so the
   /// INTERIOR boundaries (2, 3, 4) exist to be ruled.
-  Layer layerOfKind(LayerKind kind) => Layer(
+  Layer layerOfKind(LayerKind kind) => kind == LayerKind.unread
+      ? aRowOfAKindUnread(id: 'grid-unread', name: 'unread')
+      : Layer(
     id: LayerId('grid-${kind.name}'),
     name: kind.name,
     kind: kind,

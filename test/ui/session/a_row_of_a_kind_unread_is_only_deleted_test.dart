@@ -1,4 +1,5 @@
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -10,6 +11,7 @@ import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/session_row_button_presses.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../../helpers/a_row_of_a_kind_unread.dart';
 
 /// 🗣️유저 12-10 (card files-open-across-versions-from-the-public-release):
 /// -Q4 「제자리에 고정 — 지우기만 된다」 — a row of a kind this build has no
@@ -19,15 +21,11 @@ import 'package:flutter_test/flutter_test.dart';
 /// no copy, 잘라내기 or duplicate either.
 void main() {
   const holoId = LayerId('holo');
-  Layer hologram() => Layer.fromJson({
-    'id': {'value': 'holo'},
-    'name': 'Hologram 1',
-    'kind': 'hologram',
-    'isVisible': true,
-  });
+  Layer hologram() => aRowOfAKindUnread(told: {'isVisible': true});
 
   /// A project of two cuts: the first as it is born, the second as born
-  /// with [second]'s rows laid over it — standing on the second.
+  /// with [second]'s rows laid over it, on a wider canvas so a convert of
+  /// the two has work to do ahead — standing on the second.
   EditorSessionManager sessionWith(List<Layer> second) {
     final track = createDefaultTrack();
     final born = track.cuts.single;
@@ -35,6 +33,10 @@ void main() {
       id: const CutId('other'),
       name: 'Other',
       layers: [...born.layers, ...second],
+      canvasSize: CanvasSize(
+        width: born.canvasSize.width + 64,
+        height: born.canvasSize.height,
+      ),
     );
     final session = EditorSessionManager(
       initialProject: createDefaultProject().copyWith(
@@ -63,6 +65,11 @@ void main() {
       expect(cutsOf(session), before);
 
       session.selectCut(before.first.id);
+      expect(
+        session.cutVerbs.convertActiveCutToLinkedAhead(const CutId('other')),
+        isNull,
+        reason: 'nothing is worked out ahead for a convert that stands down',
+      );
       session.cutVerbs.convertActiveCutToLinked(const CutId('other'));
       expect(cutsOf(session), before);
       expect(projectOf(session).linkRegistry.groups, isEmpty);
@@ -86,6 +93,13 @@ void main() {
       final session = sessionWith(const []);
 
       expect(session.cutClipboard.handHoldsUnreadRows, isFalse);
+      session.selectCut(cutsOf(session).first.id);
+      expect(
+        session.cutVerbs.convertActiveCutToLinkedAhead(const CutId('other')),
+        isNotNull,
+        reason: '⛔fixture: a convert of known rows works out ahead',
+      );
+      session.selectCut(const CutId('other'));
       session.cutVerbs.duplicateActiveCut();
       expect(cutsOf(session), hasLength(3));
       session.cutClipboard.copy();

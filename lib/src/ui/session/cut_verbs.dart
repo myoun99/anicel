@@ -705,7 +705,9 @@ class CutVerbs {
   /// ([CutCommandCoordinator.convertCutToLinkedAhead]); null when nothing.
   WorkAhead? convertActiveCutToLinkedAhead(CutId targetCutId) {
     final originCutId = _timeline.editingSession.activeCutId;
-    if (originCutId == null || originCutId == targetCutId) {
+    if (originCutId == null ||
+        originCutId == targetCutId ||
+        cutsHoldUnreadRows([originCutId, targetCutId])) {
       return null;
     }
     return _project.cutCommandCoordinator.convertCutToLinkedAhead(

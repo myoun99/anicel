@@ -58,10 +58,17 @@ void main() {
       expect(restoredLayer.kind, LayerKind.animation);
     });
 
-    test('fromJson throws for invalid kind JSON', () {
+    // ↩️A kind it had no word for was refused, and the file with it, till
+    // 🗣️-Q3 (12-10, files-open-across-versions-from-the-public-release):
+    // 「남긴다」.
+    test('a kind it has no word for is kept, and written back as it was '
+        'read', () {
       final json = _layer().toJson()..['kind'] = 'panel';
 
-      expect(() => Layer.fromJson(json), throwsArgumentError);
+      final kept = Layer.fromJson(json);
+
+      expect(kept.kind, LayerKind.unread);
+      expect(kept.toJson(), json);
     });
   });
 

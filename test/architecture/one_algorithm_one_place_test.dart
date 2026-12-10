@@ -1385,8 +1385,17 @@ final _bodies = cloneBodies('lib');
 /// — `_StoryboardConteRow._blockAt | TimelineFrameCellsRow._blockAt` (80%):
 /// each big row asked which of its blocks the pointer was over for a hover
 /// of its own; the frame area's one hover answers both rows now.
+///
+/// 206 → 205 (2026-12-10, unknown-rows: a row of a kind this build has no
+/// word for kept as a warning row — card
+/// files-open-across-versions-from-the-public-release -Q5). 🔬
+/// `near_clones.dart --top 1000` on the lane over its base (`67ac487d6`):
+/// one gone, none added — `CutVerbs.convertToLinkedCutPreview |
+/// CutVerbs.convertActiveCutToLinked`: the convert and its work ahead
+/// refuse a cut holding such a row before they link; the preview asks
+/// nothing of the rows, its window refusing before it opens.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 206;
+  const ceiling = 205;
 
   test(
     'near-miss copies across bodies do not grow past their count',

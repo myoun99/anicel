@@ -95,7 +95,8 @@ void main() {
     }
   }
 
-  testWidgets('the timeline lists every kind, a row of it there or not', (
+  testWidgets('the timeline lists every kind it has a word for, a row of it '
+      'there or not', (
     tester,
   ) async {
     final session = await open(tester, 'timeline');
@@ -108,7 +109,7 @@ void main() {
     final kinds = (await listed(tester, 'legend-kind')).keys;
 
     expect(kinds, [
-      for (final kind in LayerKind.values) 'legend-filter-kind-${kind.name}',
+      for (final kind in LayerKind.known) 'legend-filter-kind-${kind.name}',
     ]);
   });
 

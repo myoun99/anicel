@@ -397,8 +397,15 @@ void main() {
     test('a row authors an effect chain unless it has no picture to filter', () {
       // The camera is the frame rather than a thing inside it, and the
       // TRANSITION row is read-only notation on the track's axis — a grade
-      // on a boundary annotation would have nothing to grade.
-      const chainless = {LayerKind.camera, LayerKind.transition};
+      // on a boundary annotation would have nothing to grade. A row of a
+      // kind this build has no word for draws nothing here, and is only
+      // deleted (🗣️-Q4 12-10, files-open-across-versions-from-the-public-
+      // release).
+      const chainless = {
+        LayerKind.camera,
+        LayerKind.transition,
+        LayerKind.unread,
+      };
       for (final kind in LayerKind.values) {
         expect(
           kind.hasLayerEffects,

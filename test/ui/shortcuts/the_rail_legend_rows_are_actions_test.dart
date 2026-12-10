@@ -68,7 +68,7 @@ TimelineLegendMenus fullest() => TimelineLegendMenus(
     ...everyLayerMark(),
     for (final take in LayerMark.takeChoices) LayerMark.none.withTake(take),
   },
-  kinds: LayerKind.values.toSet(),
+  kinds: LayerKind.known.toSet(),
   displayedLayerIds: () => const {},
 );
 

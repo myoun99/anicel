@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/timeline_host.dart';
+import '../../helpers/a_row_of_a_kind_unread.dart';
 
 /// 🗣️유저 12-10 (card files-open-across-versions-from-the-public-release):
 /// -Q3 「이름 + 경고 아이콘 행」 — a row of a kind this build has no word for
@@ -24,11 +25,7 @@ void main() {
   final drawn = cut.layers.firstWhere(
     (row) => row.kind == LayerKind.animation,
   );
-  final hologram = Layer.fromJson({
-    'id': {'value': 'holo'},
-    'name': 'Hologram 1',
-    'kind': 'hologram',
-  });
+  final hologram = aRowOfAKindUnread();
   final drawnJson = drawn.toJson();
   final cued = Layer.fromJson({
     ...drawnJson,

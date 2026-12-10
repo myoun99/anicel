@@ -8,6 +8,7 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/services/unread_parts.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../helpers/a_row_of_a_kind_unread.dart';
 
 /// 🗣️유저 12-10 (card files-open-across-versions-from-the-public-release
 /// -Q3): 「열 때 알림 한 번」 — what a project holds of kinds this build has
@@ -115,11 +116,7 @@ void main() {
                     })
                   else
                     row,
-                Layer.fromJson({
-                  'id': {'value': 'holo'},
-                  'name': 'Hologram 1',
-                  'kind': 'hologram',
-                }),
+                aRowOfAKindUnread(),
               ],
             ),
           ],
