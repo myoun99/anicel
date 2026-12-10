@@ -6,6 +6,8 @@ import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/working_panel.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/tab_rail_wiring.dart';
+import 'package:anicel/src/ui/timeline/timeline_lane_rows.dart'
+    show TimelineLaneControlsRow;
 import 'package:anicel/src/ui/timeline/timeline_frame_hover.dart';
 
 import '../../helpers/conte_track_fixture.dart';
@@ -25,8 +27,24 @@ void main() {
   late LayerRowAddress transitionRow;
   const sRow = LayerRowAddress(conteSeId);
 
-  Future<void> pump(WidgetTester tester) async {
-    session = EditorSessionManager(initialProject: conteTrackProject());
+  /// [conteTrackProject] — with S1's lanes open where [lanes] says.
+  Future<void> pump(WidgetTester tester, {bool lanes = false}) async {
+    final project = conteTrackProject();
+    final track = project.tracks.single;
+    session = EditorSessionManager(
+      initialProject: !lanes
+          ? project
+          : project.copyWith(
+              tracks: [
+                track.copyWith(
+                  seLayers: [
+                    for (final se in track.seLayers)
+                      se.copyWith(lanesExpanded: true),
+                  ],
+                ),
+              ],
+            ),
+    );
     addTearDown(session.dispose);
     transitionRow = LayerRowAddress(
       session.repository.requireProject().tracks.single.transitionLayer.id,
@@ -189,6 +207,94 @@ void main() {
 
     expect(transitionShows(), isFalse, reason: 'the frozen row pressed');
     expect(sShows(), isTrue, reason: 'the band covers it: no sweep reaches it');
+  });
+
+  testWidgets('a sweep of eyes carried up into the band paints the frozen '
+      'row it reaches there — none the band covers', (tester) async {
+    await pump(tester);
+    await pin(tester, TimelineSection.camera);
+    await scrollToTheEnd(tester);
+    const conteId = 'cut-1-conte';
+    Finder eye(String id) => find.named('storyboard-layer-visibility-$id');
+    expect(eye(conteId), findsOneWidget, reason: "⛔전제: the conte row's eye");
+    bool conteShows() => session.activeTrack.cuts.first.layers
+        .firstWhere((layer) => layer.id.value == conteId)
+        .isVisible;
+    final from = tester.getCenter(eye(conteId));
+    final to = tester.getCenter(eye(transitionRow.layerId.value));
+
+    final finger = await tester.startGesture(
+      from,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump(const Duration(milliseconds: 16));
+    for (var step = 1; step <= 8; step += 1) {
+      await finger.moveTo(Offset.lerp(from, to, step / 8)!);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await finger.up();
+    await tester.pumpAndSettle();
+
+    expect(conteShows(), isFalse, reason: '⛔전제: the press hid it');
+    expect(
+      session.activeTrack.transitionLayer.isVisible,
+      isFalse,
+      reason: 'the frozen row the sweep reached in the band',
+    );
+    expect(
+      session.activeTrack.seLayers.single.isVisible,
+      isTrue,
+      reason: 'the band covers it: no sweep reaches it',
+    );
+  });
+
+  testWidgets('a row a pointer holds is built once wherever the rows scroll '
+      '— by the band if it is frozen, by the body if not', (tester) async {
+    await pump(tester);
+    await pin(tester, TimelineSection.camera);
+    await scrollToTheEnd(tester);
+    final end = rows(tester).pixels;
+
+    final frozen = await tester.startGesture(
+      tester.getCenter(transitionLabel),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    rows(tester).jumpTo(end / 2);
+    await tester.pump();
+    rows(tester).jumpTo(end);
+    await tester.pump();
+    expect(transitionLabel, findsOneWidget, reason: "the band's alone");
+    await frozen.up();
+    await tester.pumpAndSettle();
+
+    final vLabel = key('storyboard-track-label-t');
+    expect(vLabel, findsOneWidget, reason: "⛔전제: the V row's label");
+    final carried = await tester.startGesture(
+      tester.getCenter(vLabel),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    rows(tester).jumpTo(0);
+    await tester.pump();
+    expect(vLabel, findsOneWidget, reason: "the body's alone");
+    await carried.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets("an S row's open lanes are held with it in the SE's band — "
+      "a lane stands in its row's section", (tester) async {
+    await pump(tester, lanes: true);
+    Finder sLanes() => find.byWidgetPredicate(
+      (widget) =>
+          widget is TimelineLaneControlsRow && widget.layer.id == conteSeId,
+    );
+    expect(sLanes(), findsWidgets, reason: "⛔전제: S1's lanes are open");
+    final laneAt = tester.getTopLeft(sLanes().last).dy;
+
+    await pin(tester, TimelineSection.se);
+    await scrollToTheEnd(tester);
+    expect(tester.getTopLeft(sLanes().last).dy, laneAt, reason: 'held');
   });
 
   testWidgets('the hover over the band stands on the frozen row it shows',
