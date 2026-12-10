@@ -14,6 +14,7 @@ import '../../native/screen_turns.dart' show ScreenWaitsRead;
 import '../widgets/static_raster.dart';
 import '../widgets/still_raster.dart';
 import 'engine_behind.dart';
+import 'film_frames.dart';
 import 'measurement_mode.dart';
 import 'pen_into_the_line.dart';
 import 'pointer_clock.dart';
@@ -79,6 +80,7 @@ class FrameStatsSnapshot {
     required this.screenTotals,
     required this.windowSeconds,
     required this.displayHertz,
+    this.film,
     required this.rasterP50,
     required this.rasterP95,
     required this.rasterWorst,
@@ -202,6 +204,10 @@ class FrameStatsSnapshot {
   /// 「화면 갱신률(120/94)」 — the photographs of 1101 read 94, and no line
   /// said what the display was asked to run at.
   final double displayHertz;
+
+  /// What the frames that showed a playing run's next film frame cost
+  /// beside the refresh period ([FilmFrames.over]) — null where none did.
+  final FilmFrameTimes? film;
 
   final double rasterP50;
   final double rasterP95;
@@ -658,6 +664,7 @@ abstract final class FrameStats {
   /// by it too.
   static void reset() {
     _window.clear();
+    FilmFrames.reset();
     _lastPublishedVsync = null;
     // The slope's previous reading has to go too. Leaving it behind
     // makes the next publish subtract a total from another session (or
@@ -942,6 +949,11 @@ abstract final class FrameStats {
       ],
       windowSeconds: spanSeconds,
       displayHertz: _displayHertz(),
+      film: FilmFrames.over(
+        window,
+        seconds: spanSeconds,
+        hertz: _displayHertz(),
+      ),
       rasterP50: _percentileMillis(raster, 0.50),
       rasterP95: _percentileMillis(raster, 0.95),
       rasterWorst: _percentileMillis(raster, 1.0),

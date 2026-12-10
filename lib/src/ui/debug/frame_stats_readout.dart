@@ -142,6 +142,12 @@ abstract final class FrameStatsLines {
         '${_px(stats.windowPhysicalHeight)} px  '
         '${_px(stats.windowPhysicalWidth / _safeDpr(stats.devicePixelRatio))}x'
         '${_px(stats.windowPhysicalHeight / _safeDpr(stats.devicePixelRatio))} logical',
+    if (stats.film case final film?)
+      'FILM    ${film.filmPerSecond.toStringAsFixed(1)}/s  '
+          'others ${film.othersPerSecond.toStringAsFixed(1)}/s  '
+          'b+r p50${_ms(film.buildRasterP50)}  '
+          'p95${_ms(film.buildRasterP95)}  '
+          'over a scan ${(film.overPeriod * 100).round()}%',
     'RASTER  p50${_ms(stats.rasterP50)}  '
         'p95${_ms(stats.rasterP95)}  '
         'max${_ms(stats.rasterWorst)}',

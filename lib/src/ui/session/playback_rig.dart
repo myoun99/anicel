@@ -23,6 +23,8 @@ import '../../native/app_gpu_engine.dart' show StandsOnTheAppsEngine;
 import '../../native/qa_audio_device.dart'
     show QaAudioDevice, audioDeviceUnlessTesting;
 import '../audio/audio_conform_store.dart';
+import '../debug/film_frames.dart';
+import '../debug/measurement_mode.dart';
 import '../audio/sound_cannot_play.dart';
 import '../playback/audio_device_transport.dart';
 import '../playback/audio_scrubber.dart';
@@ -430,11 +432,21 @@ class PlaybackRig implements PlaybackRun {
         _appSettings.audioSyncSettings.value.outputDeviceName,
   );
 
+  /// The run went to its next film frame: marked for the debug window's
+  /// FILM line ([FilmFrames]) while that window is up.
+  void _markAFilmFrame() {
+    if (MeasurementMode.debugWindow.value &&
+        playback.globalFrameIndexListenable.value != null) {
+      FilmFrames.changed();
+    }
+  }
+
   void attach() {
     audioDeviceTransport.attach();
     // The warmer rests once what is wanted is made, or no more fits; a
     // playhead that moves on is what it looks again for.
     playback.globalFrameIndexListenable.addListener(prerenderScheduler.wake);
+    playback.globalFrameIndexListenable.addListener(_markAFilmFrame);
     playback.isActiveListenable.addListener(_onRunToggled);
     // A run that waits looks again whenever the warmer says the answer
     // may have changed: a picture landed, one was given up on, or it has
@@ -482,6 +494,7 @@ class PlaybackRig implements PlaybackRun {
     );
     prerenderScheduler.changes.removeListener(playback.lookAgain);
     playback.isActiveListenable.removeListener(_onRunToggled);
+    playback.globalFrameIndexListenable.removeListener(_markAFilmFrame);
     playback.globalFrameIndexListenable.removeListener(
       prerenderScheduler.wake,
     );
