@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../input/control_press_claim.dart';
 import '../text/app_strings.dart';
 import '../text/full_width_numerals.dart';
+import '../theme/app_theme.dart' show AppCursors;
+import '../theme/disabled_ink.dart';
 import 'anchored_popup.dart';
 import 'app_icon_button.dart';
 import 'inline_edit_field.dart';
@@ -60,6 +64,177 @@ Future<void> showNumberPad(
     inputFormatters: inputFormatters,
   ),
 );
+
+/// A number a press types on the number pad, anchored under it ([showNumberPad])
+/// — its face as its host draws it: a colour channel's bare digits, a
+/// window's field box ([NumberPadField]). `keyValue` is the face,
+/// `<keyValue>-input` the field its pad types in.
+///
+/// 🗣️F-683 (유저 2026-12-10): 「컬러패널의 RGB 숫자로 입력하는것도 넘버패드
+/// 띄우도록. 아무튼 숫자는 기본적으로 띄우는게 목표」 · F-683-Q1 b: 「상자
+/// 칸은 그대로, 칸을 누르면 그 아래 넘버패드」 — the channels' cell, made
+/// the one every such number is typed in.
+class NumberPadCell extends StatelessWidget {
+  const NumberPadCell({
+    super.key,
+    required this.keyValue,
+    required this.text,
+    required this.keys,
+    required this.onSubmit,
+    required this.child,
+    this.enabled = true,
+    this.onOpened,
+    this.onClosed,
+  });
+
+  final String keyValue;
+
+  /// The number the pad opens on.
+  final String text;
+  final NumberPadKeys keys;
+
+  /// The text typed, its numerals half-width; the host parses and clamps.
+  final ValueChanged<String> onSubmit;
+  final Widget child;
+
+  /// Whether a press opens the pad.
+  final bool enabled;
+
+  /// Told as the pad opens, and as it closes.
+  final VoidCallback? onOpened;
+  final VoidCallback? onClosed;
+
+  /// A number with neither a sign nor a point takes digits alone, on the
+  /// number keyboard (`DragValueLabel`'s pencil asks so too).
+  bool get _digitsOnly => !keys.minus && !keys.point;
+
+  Future<void> _open(BuildContext anchor) async {
+    onOpened?.call();
+    await showNumberPad(
+      anchor,
+      keyValue: keyValue,
+      initialText: text,
+      keys: keys,
+      fieldKey: ValueKey<String>('$keyValue-input'),
+      keyboardType: _digitsOnly ? TextInputType.number : null,
+      inputFormatters: _digitsOnly ? halfWidthDigitsOnly : null,
+      onSubmit: onSubmit,
+    );
+    onClosed?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) => Builder(
+    builder: (anchor) {
+      void open() => unawaited(_open(anchor));
+      return MouseRegion(
+        cursor: AppCursors.pressWhen(live: enabled),
+        child: ControlPressClaim(
+          onPressed: enabled ? open : null,
+          child: GestureDetector(
+            key: ValueKey<String>(keyValue),
+            behavior: HitTestBehavior.opaque,
+            onTap: silentPress(enabled ? open : null),
+            child: child,
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// A window's number in the field box it stood in, typed on the number pad
+/// under it ([NumberPadCell], F-683-Q1 b). [controller] holds the number as
+/// the field's text did: what is typed is written into it, then
+/// [onChanged] hears it. The box is the theme's, as a text field draws it,
+/// lit as focused while its pad is open; `<keyValue>-text` is its number.
+class NumberPadField extends StatefulWidget {
+  const NumberPadField({
+    super.key,
+    required this.keyValue,
+    required this.controller,
+    this.keys = (minus: false, point: false),
+    this.enabled = true,
+    this.decoration,
+    this.style,
+    this.textAlign = TextAlign.start,
+    this.onChanged,
+  });
+
+  final String keyValue;
+  final TextEditingController controller;
+  final NumberPadKeys keys;
+  final bool enabled;
+
+  /// What the box wears besides the theme's — a prefix, a hint.
+  final InputDecoration? decoration;
+
+  /// What the text wears over the theme's, and where it stands — as the
+  /// field it replaced set them.
+  final TextStyle? style;
+  final TextAlign textAlign;
+  final ValueChanged<String>? onChanged;
+
+  @override
+  State<NumberPadField> createState() => _NumberPadFieldState();
+}
+
+class _NumberPadFieldState extends State<NumberPadField> {
+  bool _padOpen = false;
+
+  void _typed(String text) {
+    widget.controller.text = text;
+    widget.onChanged?.call(text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    // A text field's own face: its theme's box, its text in the style it
+    // types in.
+    final style =
+        ((theme.useMaterial3
+                    ? theme.textTheme.bodyLarge
+                    : theme.textTheme.titleMedium) ??
+                const TextStyle())
+            .merge(widget.style);
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) => NumberPadCell(
+        keyValue: widget.keyValue,
+        text: widget.controller.text,
+        keys: widget.keys,
+        enabled: widget.enabled,
+        onSubmit: _typed,
+        onOpened: () => setState(() => _padOpen = true),
+        onClosed: () {
+          if (mounted) {
+            setState(() => _padOpen = false);
+          }
+        },
+        child: InputDecorator(
+          decoration: (widget.decoration ?? const InputDecoration())
+              .applyDefaults(theme.inputDecorationTheme)
+              .copyWith(enabled: widget.enabled),
+          isFocused: _padOpen,
+          isEmpty: widget.controller.text.isEmpty,
+          child: Text(
+            widget.controller.text,
+            key: ValueKey<String>('${widget.keyValue}-text'),
+            maxLines: 1,
+            textAlign: widget.textAlign,
+            style: style.copyWith(
+              color: dimmedIfDisabled(
+                style.color ?? theme.colorScheme.onSurface,
+                enabled: widget.enabled,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// What a press of a key makes of [value]: [text] typed into its
 /// selection — the whole number while the pad has just opened.

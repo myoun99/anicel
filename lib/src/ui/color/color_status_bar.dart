@@ -1,12 +1,10 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import '../text/full_width_numerals.dart' show halfWidthDigitsOnly;
 import '../text/text_measure.dart';
 import '../theme/app_theme.dart';
 import '../widgets/inline_edit_field.dart';
-import '../widgets/number_pad.dart' show showNumberPad;
+import '../widgets/number_pad.dart' show NumberPadCell;
 import 'color_hex.dart';
 import '../input/control_press_claim.dart';
 
@@ -24,7 +22,7 @@ import '../input/control_press_claim.dart';
 ///
 /// HEX and each channel take a single TAP to type into — the app rule
 /// (tap = pick or edit, double-tap = open): HEX in its place, its digits
-/// running A–F; a channel on the number pad ([showNumberPad], F-683).
+/// running A–F; a channel on the number pad ([NumberPadCell], F-683).
 class ColorStatusBar extends StatefulWidget {
   const ColorStatusBar({
     super.key,
@@ -134,30 +132,7 @@ class _ColorStatusBarState extends State<ColorStatusBar> {
     );
   }
 
-  /// [which]'s number on the number pad, anchored under its readout, as
-  /// every number the app types is ([showNumberPad]) — 🗣️F-683 (유저
-  /// 2026-12-10): 「컬러패널의 RGB 숫자로 입력하는것도 넘버패드 띄우도록.
-  /// 아무튼 숫자는 기본적으로 띄우는게 목표」. Digits alone: a channel takes
-  /// no sign and no point. ↩️The readout turned into a field in its place,
-  /// the keyboard up at once.
-  Future<void> _typeOnThePad(
-    BuildContext anchor,
-    String keyValue,
-    _Channel which,
-    int value,
-  ) => showNumberPad(
-    anchor,
-    keyValue: keyValue,
-    initialText: '$value',
-    keys: (minus: false, point: false),
-    fieldKey: ValueKey<String>('$keyValue-input'),
-    keyboardType: TextInputType.number,
-    inputFormatters: halfWidthDigitsOnly,
-    onSubmit: (text) => _commitChannel(which, text),
-  );
-
   Widget _channel(String label, _Channel which, int value, double width) {
-    final keyValue = 'color-status-${label.toLowerCase()}';
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -166,27 +141,16 @@ class _ColorStatusBarState extends State<ColorStatusBar> {
           // Three digits, always — the cell holds its width at 5 and at
           // 255 so the next label never shifts.
           width: width,
-          child: Builder(
-            builder: (anchor) {
-              void type() =>
-                  unawaited(_typeOnThePad(anchor, keyValue, which, value));
-              return MouseRegion(
-                cursor: AppCursors.pressWhen(live: true),
-                child: ControlPressClaim(
-                  onPressed: type,
-                  child: GestureDetector(
-                    key: ValueKey<String>(keyValue),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: silentPress(type),
-                    child: Text(
-                      '$value',
-                      textAlign: TextAlign.right,
-                      style: _readout,
-                    ),
-                  ),
-                ),
-              );
-            },
+          // Typed on the number pad under it, as every number is
+          // ([NumberPadCell]) — 🗣️F-683 (유저 2026-12-10): 「컬러패널의 RGB
+          // 숫자로 입력하는것도 넘버패드 띄우도록」. ↩️The readout turned into
+          // a field in its place, the keyboard up at once.
+          child: NumberPadCell(
+            keyValue: 'color-status-${label.toLowerCase()}',
+            text: '$value',
+            keys: (minus: false, point: false),
+            onSubmit: (text) => _commitChannel(which, text),
+            child: Text('$value', textAlign: TextAlign.right, style: _readout),
           ),
         ),
       ],

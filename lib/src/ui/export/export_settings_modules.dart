@@ -14,6 +14,7 @@ import '../theme/app_theme.dart';
 import '../timeline/layer_label_controls.dart'
     show layerMarkChipText, layerStepLabel;
 import '../widgets/app_window.dart';
+import '../widgets/number_pad.dart' show NumberPadField;
 import '../text/app_strings.dart';
 import '../text/pixel_size_label.dart';
 import '../text/text_measure.dart';
@@ -1322,7 +1323,7 @@ class ExportSequenceNamingModule extends StatelessWidget {
         SizedBox(
           width: 64,
           child: _DigitsField(
-            widgetKey: const ValueKey<String>('export-naming-digits-field'),
+            keyValue: 'export-naming-digits-field',
             digits: naming.digits,
             enabled: enabled,
             onChanged: (digits) => onChanged(naming.copyWith(digits: digits)),
@@ -1338,13 +1339,13 @@ class _DigitsField extends StatefulWidget {
     required this.digits,
     required this.enabled,
     required this.onChanged,
-    this.widgetKey,
+    required this.keyValue,
   });
 
   final int digits;
   final bool enabled;
   final ValueChanged<int> onChanged;
-  final Key? widgetKey;
+  final String keyValue;
 
   @override
   State<_DigitsField> createState() => _DigitsFieldState();
@@ -1365,12 +1366,11 @@ class _DigitsFieldState extends State<_DigitsField> {
   Widget build(BuildContext context) {
     return AppWindowField(
       label: AppText.strings.exDigits,
-      child: TextField(
-        key: widget.widgetKey,
+      // Typed on the number pad under the box (F-683-Q1 b).
+      child: NumberPadField(
+        keyValue: widget.keyValue,
         controller: _controller,
         enabled: widget.enabled,
-        keyboardType: TextInputType.number,
-        inputFormatters: typedText(halfWidthDigitsOnly),
         onChanged: (value) {
           final parsed = halfWidthInt(value);
           if (parsed != null) {
@@ -1649,7 +1649,7 @@ class ExportCelNamingModule extends StatelessWidget {
             SizedBox(
               width: 64,
               child: _DigitsField(
-                widgetKey: const ValueKey<String>('export-cel-digits-field'),
+                keyValue: 'export-cel-digits-field',
                 digits: naming.frameDigits,
                 enabled: enabled,
                 onChanged: (digits) =>

@@ -22,7 +22,7 @@ import 'package:anicel/src/ui/menu/project_settings_menu.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
-import '../../helpers/ime_draft.dart';
+import '../../helpers/number_pad_keyboard.dart';
 
 void main() {
   late EditorSessionManager session;
@@ -244,14 +244,8 @@ void main() {
     await pumpMenu(tester, of: manager);
     await openRow(tester, 'project-settings-camera-size');
 
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('camera-size-width-field')),
-      '960',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('camera-size-height-field')),
-      '430',
-    );
+    await typeInTheCell(tester, 'camera-size-width-field', '960');
+    await typeInTheCell(tester, 'camera-size-height-field', '430');
     await tester.pump();
     await tester.tap(
       find.byKey(const ValueKey<String>('camera-size-apply-button')),
@@ -293,11 +287,7 @@ void main() {
     await pumpMenu(tester);
     await openRow(tester, 'project-settings-fps');
 
-    await composeDraft(
-      tester,
-      find.byKey(const ValueKey<String>('project-fps-field')),
-      '２５',
-    );
+    await draftInTheCell(tester, 'project-fps-field', '２５');
     await tester.tap(find.byKey(const ValueKey<String>('project-fps-apply')));
     await tester.pumpAndSettle();
 

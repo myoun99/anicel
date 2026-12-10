@@ -11,6 +11,7 @@ import 'package:anicel/src/ui/widgets/pill_strip.dart';
 
 import '../../helpers/the_sheet_paper_list.dart';
 import '../../helpers/ime_draft.dart';
+import '../../helpers/number_pad_keyboard.dart';
 
 const _bar = ValueKey<String>('timesheet-format-stretch-line-action');
 const _threshold = ValueKey<String>(
@@ -152,7 +153,7 @@ void main() {
     await _press(tester, _bar);
     expect(_pill(tester, _bar).selected, isTrue);
     expect(_pill(tester, _bar).label, strings.sheetStretchLineOn);
-    await tester.enterText(find.byKey(_threshold), '4');
+    await typeInTheCell(tester, _threshold.value, '4');
 
     await _press(tester, _save);
     expect(result!.exposureBarThreshold, 4);
@@ -165,7 +166,7 @@ void main() {
     await _openWindow(tester, TimesheetInfo.empty, (r) => result = r);
     await _press(tester, _bar);
 
-    await composeDraft(tester, find.byKey(_threshold), '６');
+    await draftInTheCell(tester, _threshold.value, '６');
     await _press(tester, _save);
 
     expect(result!.exposureBarThreshold, 6);
@@ -177,11 +178,17 @@ void main() {
     await _openWindow(tester, TimesheetInfo.empty, (_) {});
     await _press(tester, _bar);
 
-    await composeDraft(tester, find.byKey(_threshold), '６ａ');
+    await openTheCellsKeyboard(tester, _threshold.value);
+    await composeDraft(
+      tester,
+      find.byKey(ValueKey<String>('${_threshold.value}-input')),
+      '６ａ',
+    );
     await commitDraft(tester, '６ａ');
+    await pressThePadsKey(tester, 'enter');
 
     expect(
-      tester.widget<TextField>(find.byKey(_threshold)).controller!.text,
+      theBoxsNumber(tester, _threshold.value),
       '6',
     );
   });
@@ -193,10 +200,13 @@ void main() {
     // 「없다가 생기는 UI 금지」: the field used to appear only with the bar.
     await _openWindow(tester, TimesheetInfo.empty, (_) {});
     final spot = tester.getRect(find.byKey(_threshold));
-    expect(tester.widget<TextField>(find.byKey(_threshold)).enabled, isFalse);
+    expect(theCellIsLive(tester, _threshold.value), isFalse);
+    await tester.tap(find.byKey(_threshold), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(theNumberPadsNumber, findsNothing, reason: 'an N off opens no pad');
 
     await _press(tester, _bar);
-    expect(tester.widget<TextField>(find.byKey(_threshold)).enabled, isTrue);
+    expect(theCellIsLive(tester, _threshold.value), isTrue);
     expect(
       tester.getRect(find.byKey(_threshold)),
       spot,
@@ -216,7 +226,7 @@ void main() {
     // Pre-filled from the initial info.
     expect(_pill(tester, _bar).selected, isTrue);
     expect(
-      tester.widget<TextField>(find.byKey(_threshold)).controller!.text,
+      theBoxsNumber(tester, _threshold.value),
       '4',
     );
     await _press(tester, _bar);
@@ -227,7 +237,7 @@ void main() {
     TimesheetInfo? second;
     await _openWindow(tester, TimesheetInfo.empty, (r) => second = r);
     await _press(tester, _bar);
-    await tester.enterText(find.byKey(_threshold), 'abc');
+    await typeInTheCell(tester, _threshold.value, 'abc');
     await _press(tester, _save);
     expect(
       second!.exposureBarThreshold,
@@ -248,15 +258,15 @@ void main() {
     expect(_pill(tester, _cellBar).selected, isTrue);
     expect(_pill(tester, _cellBar).label, strings.sheetStretchLineOn);
     expect(
-      tester.widget<TextField>(find.byKey(_cellThreshold)).controller!.text,
+      theBoxsNumber(tester, _cellThreshold.value),
       '1',
     );
 
     await _press(tester, _bar);
     expect(_pill(tester, _cellBar).selected, isTrue);
-    await tester.enterText(find.byKey(_cellThreshold), '2');
+    await typeInTheCell(tester, _cellThreshold.value, '2');
     expect(
-      tester.widget<TextField>(find.byKey(_threshold)).controller!.text,
+      theBoxsNumber(tester, _threshold.value),
       '${TimesheetInfo.defaultExposureBarThreshold}',
     );
     await _press(tester, _save);
@@ -274,7 +284,7 @@ void main() {
 
     TimesheetInfo? third;
     await _openWindow(tester, TimesheetInfo.empty, (r) => third = r);
-    await tester.enterText(find.byKey(_cellThreshold), 'abc');
+    await typeInTheCell(tester, _cellThreshold.value, 'abc');
     await _press(tester, _save);
     expect(
       third!.cellExposureBarThreshold,

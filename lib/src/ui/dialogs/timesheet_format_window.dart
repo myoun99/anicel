@@ -8,6 +8,7 @@ import '../../models/timesheet_sheet_kind.dart';
 import '../../models/user_sheet_form.dart';
 import '../../services/sheet_form_library.dart';
 import '../widgets/app_tooltip.dart';
+import '../widgets/number_pad.dart' show NumberPadField;
 import '../widgets/app_window.dart';
 import '../widgets/panel_flyout.dart';
 import 'dialog_verb.dart';
@@ -17,7 +18,6 @@ import '../widgets/pill_strip.dart';
 import 'sheet_form_doors.dart';
 import 'sheet_form_fitting_window.dart' show SheetFormFitting;
 import 'work_and_cut_setting_field.dart';
-import '../text/typed_text.dart';
 
 /// What the 「타임시트 서식」 window answers: the work's sheet format and the
 /// paper of the cut the sheet shows — null in the gap, where there is no
@@ -335,12 +335,11 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
               message: strings.sheetStretchLineHelp,
               child: SizedBox(
                 width: 72,
-                child: TextField(
-                  key: ValueKey<String>('$keyValue-threshold'),
+                // Typed on the number pad under the box (F-683-Q1 b).
+                child: NumberPadField(
+                  keyValue: '$keyValue-threshold',
                   controller: line.n,
                   enabled: line.on,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: typedText(halfWidthDigitsOnly),
                   decoration: const InputDecoration(prefixText: 'N  '),
                 ),
               ),

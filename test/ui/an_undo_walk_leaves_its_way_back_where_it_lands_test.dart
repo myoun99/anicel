@@ -11,6 +11,7 @@ import 'package:anicel/src/ui/menu/editor_top_strip.dart';
 import '../helpers/a_move_lands.dart';
 import '../helpers/draw_on_current_frame.dart';
 import '../helpers/key_chords.dart';
+import '../helpers/number_pad_keyboard.dart';
 import 'flyout_test_helpers.dart' show tapCommandButton;
 
 /// Card F-624 ② (검증 11-20 02:37 · 03:08): 「크기 변경 뒤 Ctrl+Z → 눈금자
@@ -73,10 +74,7 @@ void main() {
       tester,
       const ValueKey<String>('resize-cut-canvas-button'),
     );
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('canvas-size-width-field')),
-      '${wider.width}',
-    );
+    await typeInTheCell(tester, 'canvas-size-width-field', '${wider.width}');
     await tester.pump();
     await tester.tap(
       find.byKey(const ValueKey<String>('canvas-size-confirm-button')),

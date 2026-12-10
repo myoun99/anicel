@@ -179,6 +179,7 @@ class _CanvasSizeDialogState extends State<CanvasSizeDialog> {
       actions: submitActions(
         context,
         label: strings.commonResize,
+        submitFocused: true,
         keys: (cancel: keys.decline, submit: keys.accept),
         onSubmit: enteredRequest == null
             ? null

@@ -14,6 +14,7 @@ import 'package:anicel/src/models/audio_sync_settings.dart';
 
 import '../../helpers/boolean_dot_probe.dart';
 import '../../helpers/ime_draft.dart';
+import '../../helpers/number_pad_keyboard.dart';
 
 /// SAVE-1: the unified Preferences dialog — sections switch in place and
 /// the Autosave section drives the live save policy.
@@ -296,44 +297,40 @@ void main() {
       'the fallback while no device is open', (tester) async {
     await pumpPreferences(tester, initialSection: PreferencesSection.audio);
 
-    final offset = find.byKey(
-      const ValueKey<String>('settings-av-offset-value'),
-    );
-    await tester.enterText(offset, '120');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
+    // Typed on the number pad under its box (F-683-Q1 b).
+    const offset = 'settings-av-offset-field';
+    final typing = find.byKey(const ValueKey<String>('$offset-input'));
+    await typeInTheCell(tester, offset, '120');
     expect(session.appSettings.audioSyncSettings.value.offset, 120);
     expect(session.appSettings.audioSyncSettings.value.unit, AvOffsetUnit.milliseconds);
 
     // 🐛F-355: a 全角 IME's draft is not changed under it — the offset reads
     // its numerals half-width, its minus too; what the IME commits shows
     // half-width.
-    await composeDraft(tester, offset, '－３０');
+    await openTheCellsKeyboard(tester, offset);
+    expect(thePadsLitKeys(tester), (minus: true, point: false));
+    await composeDraft(tester, typing, '－３０');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(session.appSettings.audioSyncSettings.value.offset, -30);
-    await composeDraft(tester, offset, '－２０');
+    await openTheCellsKeyboard(tester, offset);
+    await composeDraft(tester, typing, '－２０');
     await commitDraft(tester, '－２０');
-    expect(
-      tester
-          .widget<TextField>(
-            find.descendant(of: offset, matching: find.byType(TextField)),
-          )
-          .controller!
-          .text,
-      '-20',
-    );
+    expect(tester.widget<TextField>(typing).controller!.text, '-20');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
 
     // A typo-sized value clamps instead of being accepted as a "setup"
     // (5000 ms of shift would just look like a sync bug).
-    await tester.enterText(offset, '5000');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
+    await typeInTheCell(tester, offset, '5000');
     expect(
       session.appSettings.audioSyncSettings.value.offset,
       AudioSyncSettings.maxMilliseconds,
+    );
+    expect(
+      theBoxsNumber(tester, offset),
+      '${AudioSyncSettings.maxMilliseconds}',
+      reason: 'the box shows the value it clamped to',
     );
 
     // Switching units keeps the typed number, re-clamped for the unit.

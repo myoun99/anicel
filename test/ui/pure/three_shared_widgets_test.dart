@@ -8,6 +8,7 @@ import 'package:anicel/src/ui/panels/editor_panel_header.dart';
 import 'package:anicel/src/ui/timeline/layer_opacity_field.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 
+import '../../helpers/number_pad_keyboard.dart';
 import '../../helpers/text_finders.dart';
 
 /// Three shared widgets the audit pulled out of copies, none named by a
@@ -29,9 +30,11 @@ void main() {
   );
 
   group('the size fields row', () {
-    testWidgets('🚨the WIDTH is focused first — a size window is typed into '
-        'immediately, and the caret landing in the wrong box costs a '
-        'retype', (tester) async {
+    // 🗣️F-683-Q1 b (유저 2026-12-10): 「상자 칸은 그대로, 칸을 누르면 그
+    // 아래 넘버패드」. ↩️The width took the keyboard as its window opened;
+    // its windows open on their submit now, as the count windows do (F-479).
+    testWidgets('a size is typed on the number pad under its box — digits '
+        'alone — and no box takes the keyboard as it opens', (tester) async {
       final width = TextEditingController(text: '1920');
       final height = TextEditingController(text: '1080');
       addTearDown(width.dispose);
@@ -47,10 +50,24 @@ void main() {
         ),
       );
 
-      final focused = tester.widget<TextField>(
-        find.byKey(const ValueKey<String>('canvas-width-field')),
-      );
-      expect(focused.autofocus, isTrue);
+      // The box it stood in: the theme's, lit while its pad is open.
+      bool boxLit() => tester
+          .widget<InputDecorator>(
+            find.descendant(
+              of: find.byKey(const ValueKey<String>('canvas-width-field')),
+              matching: find.byType(InputDecorator),
+            ),
+          )
+          .isFocused;
+      expect(find.byType(EditableText), findsNothing, reason: 'no field');
+      expect(boxLit(), isFalse);
+      await tester.tap(find.byKey(const ValueKey<String>('canvas-width-field')));
+      await tester.pumpAndSettle();
+      expect(theNumberPadsNumber, findsOneWidget, reason: 'its pad');
+      expect(thePadsLitKeys(tester), (minus: false, point: false));
+      expect(boxLit(), isTrue);
+      await pressThePadsKey(tester, 'enter');
+      expect(boxLit(), isFalse);
     });
 
     testWidgets('the key prefix names BOTH fields, so two windows on screen '
@@ -97,10 +114,7 @@ void main() {
         ),
       );
 
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('canvas-width-field')),
-        '-12.5a',
-      );
+      await typeInTheCell(tester, 'canvas-width-field', '-12.5a');
 
       expect(width.text, '125');
     });
@@ -122,14 +136,8 @@ void main() {
         ),
       );
 
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('canvas-width-field')),
-        '8',
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('canvas-height-field')),
-        '9',
-      );
+      await typeInTheCell(tester, 'canvas-width-field', '8');
+      await typeInTheCell(tester, 'canvas-height-field', '9');
 
       expect(changes, 2);
     });

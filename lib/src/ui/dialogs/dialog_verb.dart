@@ -132,6 +132,7 @@ List<AppWindowAction> submitActions(
   required String label,
   required VoidCallback? onSubmit,
   SubmitKeys keys = (cancel: null, submit: null),
+  bool submitFocused = false,
 }) => [
   AppWindowAction(
     label: AppText.strings.commonCancel,
@@ -143,6 +144,9 @@ List<AppWindowAction> submitActions(
     actionKey: keys.submit,
     emphasis: AppWindowActionEmphasis.primary,
     onPressed: onSubmit,
+    // The window opens with the keyboard on its submit, so Enter submits —
+    // where a number it asks is typed on the number pad (F-479, F-683).
+    autofocus: submitFocused,
   ),
 ];
 

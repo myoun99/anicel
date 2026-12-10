@@ -116,6 +116,7 @@ class _CameraSizeDialogState extends State<_CameraSizeDialog> {
       actions: submitActions(
         context,
         label: strings.commonApply,
+        submitFocused: true,
         keys: (
           cancel: const ValueKey<String>('camera-size-cancel-button'),
           submit: const ValueKey<String>('camera-size-apply-button'),
