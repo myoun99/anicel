@@ -1172,14 +1172,19 @@ SplayTreeMap<int, _RawTimelineItem> _rawTimelineItems(Object? json) {
     if (items.containsKey(index)) {
       throw FormatException('Duplicate timeline index: $index');
     }
-    // An entry of a kind this build has no word for, or the ghost of an
-    // edge it has none for, is left out — as a section nobody knows is.
-    // ↩️🗣️Refused till a newer Anicel's file opened in an older one (card
-    // files-open-across-versions-from-the-public-release ⓒ2, 유저 12-09).
+    final type = exposureJson['type'];
+    if (type != 'drawing') {
+      throw FormatException('Unknown timeline exposure type: $type');
+    }
+    // The ghost of an edge this build has no word for is left out: a ghost
+    // is derived, never authored (`rederiveRunBehaviors` strips and lays
+    // them again from the marks), and the mark it came of reads as none
+    // ([TimelineRunEdgeMark.fromJson]) — so none is what the next rederive
+    // lays there too (card files-open-across-versions-from-the-public-
+    // release ⓒ2, 유저 12-09).
     final ghostOfJson = exposureJson['ghostOf'];
     final ghostOf = TimelineRunEdgeGhost.fromJsonOrNull(ghostOfJson);
-    if (exposureJson['type'] != 'drawing' ||
-        (ghostOfJson != null && ghostOf == null)) {
+    if (ghostOfJson != null && ghostOf == null) {
       return;
     }
     final frameIdJson = exposureJson['frameId'];

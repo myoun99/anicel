@@ -11,10 +11,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// 🗣️Card files-open-across-versions-from-the-public-release ⓒ2 (유저
 /// 12-09: a newer Anicel's file opens in an older one, what it does not
-/// know left out): ONE law for what a reader meets and has no word for —
-/// a field's unknown value reads as that field's default, the value none
-/// written gives; an element of an unknown kind is left out of its list.
-/// What is known and written wrong is still refused.
+/// know left out): a field's unknown value reads as that field's default,
+/// the value none written gives. What is known and written wrong is still
+/// refused. (An element of an unknown kind stays as a warning row, 유저
+/// -Q3 12-10 — its own pins.)
 void main() {
   double number(Object? value) => (value! as num).toDouble();
 
@@ -70,7 +70,8 @@ void main() {
     });
   });
 
-  group('🎯an element of an unknown kind is left out of its list', () {
+  group('🎯a ghost of an edge read as none is none — as the rederive lays '
+      'none of it', () {
     Map<String, dynamic> withEntries(List<Map<String, dynamic>> extra) {
       final json = Layer(
         id: const LayerId('l'),
@@ -90,19 +91,6 @@ void main() {
             };
       return json;
     }
-
-    test('a timeline entry of a kind this build has no word for', () {
-      final layer = Layer.fromJson(
-        withEntries([
-          {
-            'index': 4,
-            'exposure': {'type': 'sound', 'length': 2},
-          },
-        ]),
-      );
-
-      expect(layer.timeline.keys, [0]);
-    });
 
     test('the ghost of an edge this build has no word for', () {
       final layer = Layer.fromJson(

@@ -57,21 +57,25 @@ void main() {
     );
   });
 
-  test('an entry of a type it has no word for is left out, not guessed at — '
-      'a `blank` too, which only formats refused by their number wrote', () {
-    // ↩️🗣️It was refused, till a newer Anicel's file opened in an older one
-    // (card files-open-across-versions-from-the-public-release ⓒ2, 유저
-    // 12-09): an element of a kind the reader does not know is left out of
-    // its list, as a section nobody knows is.
+  test('⛔an unknown exposure type is refused rather than guessed at — a '
+      '`blank` too, which only formats refused by their number wrote', () {
     for (final type in ['somethingelse', 'blank']) {
-      final layer = readWith([
-        {
-          'index': 0,
-          'exposure': {...drawing('a'), 'type': type},
-        },
-        {'index': 3, 'exposure': drawing('b')},
-      ]);
-      expect(layer.timeline.keys, [3], reason: type);
+      expect(
+        () => readWith([
+          {
+            'index': 0,
+            'exposure': {...drawing('a'), 'type': type},
+          },
+        ]),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('type'),
+          ),
+        ),
+        reason: type,
+      );
     }
   });
 
