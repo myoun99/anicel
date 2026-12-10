@@ -146,7 +146,14 @@ const _addLayerMenu = 'timeline-toolbar-add-layer-menu';
 /// label, the paper is laid under the cels of the stage it is the paper of,
 /// the conte is made from the Conte row's ＋ on the storyboard (the layer
 /// pill's kinds are the timeline's alone), and a cut's camera is moved on
-/// the canvas with the storyboard's Camera row stood on.
+/// the canvas with the storyboard's Camera row stood on. Checked again on
+/// the 12-10 lists (I-196 12-10 23시): 공통 — the paper a cel export
+/// applies follows its filter's stage (`paperOfLabel`), so Paper › Layout
+/// pairs with the Layout filter, which takes the book's Art rows along
+/// (`artLabelPickedBy`), and one picture comes in as an image layer with no
+/// label to change; 타임라인/콘티 — the storyboard bar's ＋ adds an SE row
+/// alone, a Conte cell stood on picks that cut's conte layer for the brush,
+/// and the conte sheet's ACTION cell takes text with its brush off.
 final guideWorkflows = [
   GuideWorkflow('workflow-key', [
     GuideStep(
