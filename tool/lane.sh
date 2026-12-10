@@ -1016,6 +1016,31 @@ keep_crate_green() {
     >>"$(crate_greens)"
 }
 
+# The Android NDK's clang for the target $2 at the app's minSdk, then its
+# llvm-ar, a line each — or nothing when this machine has no NDK. The SDK
+# is the one Android Studio and Flutter name (ANDROID_HOME, or the trunk's
+# android/local.properties — a lane has none of its own), its newest NDK:
+# no version is named, each machine has its own (관제 12-10: the main PC
+# 28.2, the Surface 30.0).
+ndk_tools() {
+  local p="$1" target="$2" sdk ndk bin api cc ar
+  sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+  [ -n "$sdk" ] || sdk="$(sed -n 's/^sdk\.dir=//p' "$ROOT/android/local.properties" \
+    2>/dev/null | sed 's/\\:/:/g; s/\\\\/\//g; s/\\/\//g' | tr -d '\r')"
+  ndk="$(ls -d "$sdk"/ndk/*/ 2>/dev/null | sort -V | tail -n 1)"
+  bin="$(ls -d "$ndk"toolchains/llvm/prebuilt/*/bin 2>/dev/null | head -n 1)"
+  api="$(sed -n 's/^ *minSdk = \([0-9][0-9]*\).*/\1/p' \
+    "$p/android/app/build.gradle.kts" | head -n 1)"
+  for cc in "$bin/$target$api-clang.cmd" "$bin/$target$api-clang"; do
+    [ -f "$cc" ] && break
+  done
+  for ar in "$bin/llvm-ar.exe" "$bin/llvm-ar"; do
+    [ -f "$ar" ] && break
+  done
+  [ -n "$bin" ] && [ -f "$cc" ] && [ -f "$ar" ] || return 0
+  printf '%s\n%s\n' "$cc" "$ar"
+}
+
 # Whether the crate's library and tests compile for the target $4 — run in
 # the lane $1, green kept by the input $2, written to the log $3.
 # 🗣️ONE LAW, EACH TARGET ITS WAY OF KEEPING IT (공통 · 보드/인프라
@@ -1028,22 +1053,36 @@ keep_crate_green() {
 # device is asked. Linux and Apple are a CI runner of their own OS (the
 # card's (A) and (B)); the reason then was that the NDK's clang has Bionic's
 # headers, not glibc's or the SDK's.
-# ↩️THE NDK'S CLANG AND llvm-ar WERE HANDED OVER, and a machine without the
-# NDK refused (🔬공통 07:2x: NDK 29, exit 0), while wasmtime's build script
-# compiled C for the target. No crate compiles C since the spec 1 fx host
-# went (fx-plugin-sdk-publish, 2026-12-02 — no `cc` in the lock), and the
-# check passed with no compiler handed over (31 s, 83 crates, the Surface).
+# THE NDK'S CLANG AND llvm-ar ARE HANDED OVER, and a machine without the
+# NDK refuses: a check builds the build scripts, and image_encode's compiles
+# libwebp for the target (유저 12-10, I-214-Q2 = 1 「libwebp 를 엔진에
+# 넣는다」 — `cc` comes back into the lock with it). ↩️So they were while
+# wasmtime's build script compiled C (🔬공통 07:2x: NDK 29, exit 0), and
+# 9344cedb2 let them go when no crate compiled C (fx-plugin-sdk-publish,
+# 2026-12-02): the reason it gave goes, and this is what it took away (관제
+# 12-10 18:3x). Landed before libwebp: the land's check is the trunk's
+# lane.sh, which a lane bringing both could not pass.
 crate_compiles_for() {
-  local p="$1" input="$2" log="$3" target="$4" green from kept
+  local p="$1" input="$2" log="$3" target="$4" green tools cc ar var from kept
   green="$(crate_green "$input" "compile-$target")"
   if [ -n "$green" ]; then
     echo "lane: crate — the tests compiled for $target here with the same input ($green) — not asked again"
     return 0
   fi
+  tools="$(ndk_tools "$p" "$target")"
+  cc="$(echo "$tools" | sed -n 1p)"
+  ar="$(echo "$tools" | sed -n 2p)"
+  if [ -z "$cc" ]; then
+    echo "lane: crate — no Android NDK here to compile the tests for $target with" \
+      "(ANDROID_HOME, or sdk.dir in $ROOT/android/local.properties, and its ndk/ —" \
+      "Android Studio's SDK Manager installs one)" >&2
+    return 1
+  fi
+  var="$(echo "$target" | tr '-' '_')"
   echo "lane: crate — the tests compile for $target"
   from=$(wc -l <"$log")
   (cd "$p/packages/gpu_engine/rust" \
-    && bash "$ROOT/tool/cargo_turn.sh" \
+    && env "CC_$var=$cc" "AR_$var=$ar" bash "$ROOT/tool/cargo_turn.sh" \
       check --locked --offline --target "$target" --lib --tests) >>"$log" 2>&1 || {
     tail -n +$((from + 1)) "$log" | grep -aqE 'offline mode|--offline was specified' \
       && echo "lane: crate — this machine has not downloaded every crate $target takes" \
