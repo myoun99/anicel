@@ -119,11 +119,11 @@ void main() {
     StoryboardPanel panel() =>
         tester.widget<StoryboardPanel>(find.byType(StoryboardPanel));
 
-    expect(panel().activeCutId, CutId(second));
+    expect(panel().stoodCut!.value, CutId(second));
 
     await switchToCut(tester, 'default-cut-1');
 
-    expect(panel().activeCutId, const CutId('default-cut-1'));
+    expect(panel().stoodCut!.value, const CutId('default-cut-1'));
     expect(requireCutBlock(tester, 'default-cut-1').title, '1');
   });
 

@@ -184,7 +184,7 @@ void main() {
         ...find
             .ancestor(
               of: row,
-              matching: find.byType(ValueListenableBuilder<int>),
+              matching: find.byType(ListenableBuilder),
             )
             .evaluate(),
     };

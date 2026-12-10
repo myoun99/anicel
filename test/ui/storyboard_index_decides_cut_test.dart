@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
 
@@ -26,6 +27,10 @@ Future<void> _openStoryboard(WidgetTester tester) => pumpStoryboardHost(
 
 StoryboardPanel _panel(WidgetTester tester) =>
     tester.widget<StoryboardPanel>(find.byType(StoryboardPanel));
+
+/// The cut the panel reads as stood in — its host hands it the session's,
+/// to hear rather than to be built with (F-657).
+CutId? _stoodIn(WidgetTester tester) => _panel(tester).stoodCut!.value;
 
 TrackRowAddress _cutRow(WidgetTester tester) =>
     TrackRowAddress(_panel(tester).project.tracks.single.id);
@@ -57,13 +62,13 @@ void main() {
     // rather than something it merely failed to disturb.
     _pressRow(tester, _seRow(tester), _pastTheEnd(tester));
     await tester.pumpAndSettle();
-    expect(_panel(tester).activeCutId, isNull, reason: 'parked in the gap');
+    expect(_stoodIn(tester), isNull, reason: 'parked in the gap');
 
     _pressRow(tester, _seRow(tester), 10);
     await tester.pumpAndSettle();
 
     expect(
-      _panel(tester).activeCutId,
+      _stoodIn(tester),
       isNotNull,
       reason: 'a cut covers frame 10, so pressing ANY row there takes it',
     );
@@ -76,14 +81,14 @@ void main() {
 
     _pressRow(tester, _cutRow(tester), 10);
     await tester.pumpAndSettle();
-    expect(_panel(tester).activeCutId, isNotNull);
+    expect(_stoodIn(tester), isNotNull);
 
     final gapFrame = _pastTheEnd(tester);
     _pressRow(tester, _seRow(tester), gapFrame);
     await tester.pumpAndSettle();
 
     expect(
-      _panel(tester).activeCutId,
+      _stoodIn(tester),
       isNull,
       reason: 'no cut covers that frame, so none is taken',
     );
@@ -96,12 +101,12 @@ void main() {
 
     _pressRow(tester, _seRow(tester), _pastTheEnd(tester));
     await tester.pumpAndSettle();
-    expect(_panel(tester).activeCutId, isNull);
+    expect(_stoodIn(tester), isNull);
 
     _pressRow(tester, _cutRow(tester), 6);
     await tester.pumpAndSettle();
 
-    expect(_panel(tester).activeCutId, isNotNull);
+    expect(_stoodIn(tester), isNotNull);
     expect(_panel(tester).playheadFrame?.value, 6);
   });
 
@@ -116,7 +121,7 @@ void main() {
       _seRow(tester),
       reason: 'the press activated a cut; the V row must not steal the row',
     );
-    expect(_panel(tester).activeCutId, isNotNull);
+    expect(_stoodIn(tester), isNotNull);
 
     _pressRow(tester, _cutRow(tester), 12);
     await tester.pumpAndSettle();
