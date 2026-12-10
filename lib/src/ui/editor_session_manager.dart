@@ -534,6 +534,14 @@ class EditorSessionManager extends ChangeNotifier
     // The engine's slots of the same tiles (screen-on-the-engine c4) ride
     // the same line: they are what the pictures become.
     EngineTileLedger.appByteBudget = budgets.tileImages;
+    // The movies open for reading are this project's ([movieCels]): a line
+    // that moved asks the cut looked at again, so a movie it now has room
+    // for opens, and one it has not is let go.
+    final moviesMoved = own.movies != _movieAllowance;
+    _movieAllowance = own.movies;
+    if (enforce && moviesMoved) {
+      _hydrateShownMovieCels();
+    }
     if (enforce) {
       final line = playbackRig.playbackCache;
       line.enforcePlaybackCacheBudget();
@@ -672,6 +680,13 @@ class EditorSessionManager extends ChangeNotifier
     holdBytes: projectFile.holdMediaBytes,
     carryFor: projectFile.mediaCarryFor,
     readsAgain: _mediaReadAgain.stream,
+    allowance: () => _movieAllowance,
+  );
+
+  /// What the open movies may cost together — the allowance's movie line,
+  /// as [_applyCacheBudgets] set it last.
+  int _movieAllowance = CacheBudgetLine.movies.lawFor(
+    physicalMemoryBytes: null,
   );
 
   /// The files a press reads again (`MediaPool.readAgain`), told to every

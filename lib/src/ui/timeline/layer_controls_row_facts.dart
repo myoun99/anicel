@@ -72,6 +72,7 @@ typedef LayerControlsRowFacts = ({
   // against its base), so the Layer comparison cannot see it change.
   AttachedPlacement? attachArrow,
   bool isReferenceSourceShort,
+  bool isMoviePastAllowance,
   bool wearsBaseComposite,
   // I-89 ③: whether the row heads a header graph — the camera row, the
   // row being its own Transform group (㉙) — and whether it stands open:
@@ -142,6 +143,8 @@ LayerControlsRowFacts layerControlsRowFacts(
     syncPartners: ByList(hooks.layerSyncPartnersOf?.call(id) ?? const []),
     attachArrow: hooks.attachArrowPlacementOf?.call(id),
     isReferenceSourceShort: hooks.layerSourceIsShortOf?.call(id) ?? false,
+    isMoviePastAllowance:
+        hooks.layerMovieIsPastAllowance?.call(id) ?? false,
     wearsBaseComposite: attachRowWearsBaseComposite(row.layer, grid.layers),
     headsGraph: graphKey != null,
     graphOpen:
@@ -194,6 +197,7 @@ Widget layerControlsRowFrom(
     onOpenLayerLinks: hooks.onOpenLayerLinks,
     onOpenCameraPath: hooks.onOpenCameraPath,
     isReferenceSourceShort: facts.isReferenceSourceShort,
+    isMoviePastAllowance: facts.isMoviePastAllowance,
     attachArrowPlacement: facts.attachArrow,
     hasLanes: facts.hasLanes,
     lanesExpanded: facts.lanesExpanded,

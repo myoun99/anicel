@@ -7,6 +7,7 @@ import '../../services/memory_allowance.dart';
 import '../canvas/tile_picture_budget.dart';
 import '../media/viewer_raster_budget.dart';
 import '../playback/playback_cache_budget.dart';
+import 'movie_allowance.dart';
 
 /// One line of the memory tab's allowance: a holder the session can set a
 /// ceiling on — its law for the device, the floor it keeps under a memory
@@ -88,7 +89,15 @@ enum CacheBudgetLine {
   /// stand-ins. Ceilinged since 2026-09-16 (render round): the ones no
   /// canvas is showing go, the ones on screen never do
   /// ([TilePictureBudget]).
-  tileImages({'tileImages'});
+  tileImages({'tileImages'}),
+
+  /// The movies open for reading — each the decoder's own buffers
+  /// ([movieOpenBytesOf]), which the session's movie reader keeps within
+  /// this line: the cut looked at opens the movies that fit, and the rest
+  /// stand blank, warned, till they are rasterized (유저 12-10,
+  /// a-session-opens-at-most-eight-movies-Q2 = 1). The decoders' bytes are
+  /// no census row's — they are the census's 「other」.
+  movies({});
 
   const CacheBudgetLine(this.censusIds);
 
@@ -128,6 +137,9 @@ enum CacheBudgetLine {
     CacheBudgetLine.tileImages => TilePictureBudget.deviceScaledByteBudget(
       physicalMemoryBytes: physicalMemoryBytes,
     ),
+    CacheBudgetLine.movies => movieOpenBytesFor(
+      physicalMemoryBytes: physicalMemoryBytes,
+    ),
   };
 
   /// The least this line may be scaled to: what it already keeps under a
@@ -144,6 +156,8 @@ enum CacheBudgetLine {
     CacheBudgetLine.brushTips ||
     CacheBudgetLine.imageCache ||
     CacheBudgetLine.tileImages => 0,
+    // One movie of the size measured, however small the allowance.
+    CacheBudgetLine.movies => movieOpenBytes,
   };
 }
 
@@ -198,6 +212,7 @@ class CacheBudgets {
   int get brushTips => this[CacheBudgetLine.brushTips];
   int get imageCache => this[CacheBudgetLine.imageCache];
   int get tileImages => this[CacheBudgetLine.tileImages];
+  int get movies => this[CacheBudgetLine.movies];
 
   int get total => _bytes.values.fold(0, (sum, bytes) => sum + bytes);
 

@@ -22,6 +22,7 @@ import '../../services/media/media_byte_source.dart'
     show HeldBytesMove, HeldMediaBytes, HoldMediaBytes;
 import '../../services/media/movie_bytes.dart';
 import '../../services/media/video_decode_worker.dart';
+import 'movie_allowance.dart';
 import 'render_caches.dart';
 import 'session_roles.dart';
 
@@ -83,14 +84,21 @@ class MovieCelHydrator {
     required HoldMediaBytes holdBytes,
     required MediaCarry? Function(String path) carryFor,
     required Stream<Set<String>> readsAgain,
+    required int Function() allowance,
   }) : _project = project,
        _changes = changes,
        _renderCaches = renderCaches,
        _frameRate = frameRate,
        _holdBytes = holdBytes,
-       _carryFor = carryFor {
+       _carryFor = carryFor,
+       _allowance = allowance {
     _readingAgain = readsAgain.listen(readAgain);
   }
+
+  /// What the open movies may cost together: the allowance's movie line
+  /// (`CacheBudgetLine.movies`), as the session sets it — asked at every
+  /// [hydrate].
+  final int Function() _allowance;
 
   /// The pool telling which files are read again ([readAgain]).
   late final StreamSubscription<Set<String>> _readingAgain;
@@ -188,20 +196,19 @@ class MovieCelHydrator {
       return;
     }
     final store = _renderCaches.brushFrameStore;
-    // EVERY movie row of the cut is OPENED, not only the ones composing at
-    // this frame. What the file turns out to be is what the rail's reference
-    // button says about the row, and a row whose block the playhead has not
-    // reached yet is exactly the row someone is looking at when they wonder.
-    final movies = {
-      for (final layer in cut.layers)
-        if (isMovieReference(layer))
-          _movieAt(layer.mediaReference!.assetPath),
-    };
+    // EVERY movie row of the cut is OPENED that the allowance has room for,
+    // not only the ones composing at this frame. What the file turns out to
+    // be is what the rail's reference button says about the row, and a row
+    // whose block the playhead has not reached yet is exactly the row
+    // someone is looking at when they wonder.
+    final asked = _inAllowanceOrder(cut);
+    final movies = _fitting(asked, keeps);
     if (keeps != null) {
       _keptBy[keeps] = movies;
+      _refuse(keeps, asked.difference(movies));
     }
     for (final movie in movies) {
-      _asking[movie] = (_asking[movie] ?? 0) + 1;
+      (_asking[movie] ??= []).add(keeps);
     }
     final jobs = <Future<void>>[for (final movie in movies) _movieFor(movie)];
     for (final entry in resolveCutFrameCompositeEntries(
@@ -218,6 +225,13 @@ class MovieCelHydrator {
         entry.layer.id,
         entry.frame.id,
       );
+      // A movie past the allowance stands as blank paper — its pictures
+      // decoded while it fitted too, or it would show some frames and not
+      // others.
+      if (!movies.contains(_movieAt(reference.assetPath))) {
+        _forget(key);
+        continue;
+      }
       if (store.hasMovieCel(key, cut.canvasSize) &&
           _shown[key] == (_movieAt(reference.assetPath), reference.laid)) {
         continue;
@@ -228,11 +242,9 @@ class MovieCelHydrator {
       await Future.wait(jobs);
     } finally {
       for (final movie in movies) {
-        final left = _asking[movie]! - 1;
-        if (left == 0) {
+        final asks = _asking[movie]!..remove(keeps);
+        if (asks.isEmpty) {
           _asking.remove(movie);
-        } else {
-          _asking[movie] = left;
         }
       }
       _letGoOfUnkept();
@@ -242,18 +254,117 @@ class MovieCelHydrator {
   /// [keeper] keeps no movie open any more — an export run over, a session
   /// standing on no cut ([hydrate]).
   void letGo(Object keeper) {
+    _refuse(keeper, const {});
     if (_keptBy.remove(keeper) != null) {
       _letGoOfUnkept();
     }
+  }
+
+  /// Whether the movie [path]'s rows show is one a keeper asked for and the
+  /// allowance had no room for ([hydrate]) — its rows stand blank, warned,
+  /// till it fits or they are rasterized.
+  bool isPastAllowance(String path) => _pastAllowance(_movieAt(path));
+
+  bool _pastAllowance(_Movie movie) =>
+      _refusedBy.values.any((movies) => movies.contains(movie)) &&
+      !_keptBy.values.any((movies) => movies.contains(movie));
+
+  /// The movies each keeper asked for last that the allowance had no room
+  /// for ([isPastAllowance]).
+  final Map<Object, Set<_Movie>> _refusedBy = {};
+
+  /// [keeper]'s movies past the allowance are [movies] now — told to
+  /// whoever draws the warning when that changes it.
+  void _refuse(Object keeper, Set<_Movie> movies) {
+    final before = _refusedBy[keeper] ?? const <_Movie>{};
+    if (before.length == movies.length && before.containsAll(movies)) {
+      return;
+    }
+    if (movies.isEmpty) {
+      _refusedBy.remove(keeper);
+    } else {
+      _refusedBy[keeper] = movies;
+    }
+    _changes.notifyChanged();
+  }
+
+  /// [cut]'s movies in the order they take the allowance: the rows shown,
+  /// top of the rail first — the last of the cut's list — then the hidden
+  /// ones, the same way.
+  ///
+  /// ⚖️저장 2026-12-10 (-Q2 = 1): a hidden row shows nothing, so it takes
+  /// the room last — a movie being looked at is never the one left blank
+  /// for one that is not. The top first, as the picture stacks it: what is
+  /// on top is what is seen.
+  Set<_Movie> _inAllowanceOrder(Cut cut) {
+    final rows = [
+      for (final layer in cut.layers.reversed)
+        if (isMovieReference(layer)) layer,
+    ];
+    return {
+      for (final shown in [true, false])
+        for (final layer in rows)
+          if (layer.isVisible == shown)
+            _movieAt(layer.mediaReference!.assetPath),
+    };
+  }
+
+  /// Of [asked], in its order, the movies the allowance has room for beside
+  /// what the other keepers keep and their asks being answered use — those
+  /// are open already, and a movie of theirs this ask shares costs it
+  /// nothing more. A movie that would not open costs nothing: it holds no
+  /// decoder.
+  ///
+  /// ⛔An ask of [keeps]' own still being answered is not another's: what
+  /// it opened that this ask has no room for is let go when it is
+  /// answered. Counted as another's, it kept every movie it had opened
+  /// from the allowance that had just moved (measured: a row hidden and
+  /// the allowance lowered while its ask still decoded).
+  Set<_Movie> _fitting(Set<_Movie> asked, Object? keeps) {
+    final others = {
+      for (final MapEntry(key: keeper, value: movies) in _keptBy.entries)
+        if (keeper != keeps) ...movies,
+      for (final MapEntry(key: movie, value: asks) in _asking.entries)
+        if (asks.any((keeper) => keeper == null || keeper != keeps)) movie,
+    };
+    var spent = 0;
+    for (final movie in others) {
+      spent += _costOf(movie);
+    }
+    final room = _allowance();
+    final fitting = <_Movie>{};
+    for (final movie in asked) {
+      if (others.contains(movie)) {
+        fitting.add(movie);
+        continue;
+      }
+      final cost = _costOf(movie);
+      if (spent + cost <= room) {
+        spent += cost;
+        fitting.add(movie);
+      }
+    }
+    return fitting;
+  }
+
+  /// What [movie] costs open ([movieOpenBytesOf]) — by its size once an
+  /// open has said it.
+  int _costOf(_Movie movie) {
+    if (_wouldNotOpen.contains(movie)) {
+      return 0;
+    }
+    final facts = _facts[movie];
+    return movieOpenBytesOf(width: facts?.width, height: facts?.height);
   }
 
   /// The movies each keeper of [hydrate] keeps open: those of the cut it
   /// asked for last.
   final Map<Object, Set<_Movie>> _keptBy = {};
 
-  /// The movies an ask still being answered is using, and by how many asks.
-  /// An open still on its way is always one's: only an ask opens.
-  final Map<_Movie, int> _asking = {};
+  /// The movies an ask still being answered is using, and the keeper of
+  /// each such ask (null for an ask for none). An open still on its way is
+  /// always one's: only an ask opens.
+  final Map<_Movie, List<Object?>> _asking = {};
 
   /// The movies whose last open answered nothing — remembered as such, so
   /// no look asks the file again ([_letGoOfUnkept] leaves them be) until it
@@ -308,7 +419,9 @@ class MovieCelHydrator {
     if (_disposed) {
       return;
     }
-    if (picture == null) {
+    // Past the allowance while it decoded — an ask after this one had no
+    // room for it — it stands blank as that ask left it.
+    if (picture == null || _pastAllowance(at)) {
       _forget(key);
       return;
     }

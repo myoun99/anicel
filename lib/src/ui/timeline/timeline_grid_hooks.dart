@@ -118,6 +118,7 @@ class TimelineGridHooks {
     this.onOpenLayerLinks,
     this.onOpenCameraPath,
     this.layerSourceIsShortOf,
+    this.layerMovieIsPastAllowance,
     this.attachArrowPlacementOf,
     this.attachGroups = const {},
     required this.onToggleLayerVisibility,
@@ -419,6 +420,11 @@ class TimelineGridHooks {
   /// Whether that row asks its file for more than the file can show — the
   /// button goes red and the popover says by how much (유저 2026-09-12).
   final bool Function(LayerId layerId)? layerSourceIsShortOf;
+
+  /// Whether that row's movie is one the memory allowance had no room to
+  /// open — the row stands blank and its name wears the warning (유저
+  /// 12-10, a-session-opens-at-most-eight-movies-Q2 = 1).
+  final bool Function(LayerId layerId)? layerMovieIsPastAllowance;
 
   /// Which way a row's attach ARROW points in its sheet slot (R10 R3), or
   /// null off an attach group. A RESOLVER, not a list: the answer depends

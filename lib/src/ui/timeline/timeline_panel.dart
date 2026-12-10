@@ -109,6 +109,7 @@ class TimelinePanel extends StatefulWidget {
     this.onOpenLayerLinks,
     this.onOpenCameraPath,
     this.layerSourceIsShortOf,
+    this.layerMovieIsPastAllowance,
     required this.onAddLayer,
     required this.onToggleLayerVisibility,
     required this.onLayerOpacityChanged,
@@ -367,6 +368,9 @@ class TimelinePanel extends StatefulWidget {
 
   /// Whether that row asks its file for more than the file can show.
   final bool Function(LayerId layerId)? layerSourceIsShortOf;
+
+  /// Whether that row's movie is past the memory allowance.
+  final bool Function(LayerId layerId)? layerMovieIsPastAllowance;
 
   final VoidCallback onAddLayer;
   final ValueChanged<LayerId> onToggleLayerVisibility;
@@ -811,6 +815,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
       onOpenLayerLinks: widget.onOpenLayerLinks,
       onOpenCameraPath: widget.onOpenCameraPath,
       layerSourceIsShortOf: widget.layerSourceIsShortOf,
+      layerMovieIsPastAllowance: widget.layerMovieIsPastAllowance,
       attachArrowPlacementOf: (layerId) => attachArrows[layerId],
       attachGroups: attachGroups,
       onToggleLayerClip: widget.onToggleLayerClip,

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../models/camera_instruction.dart' show CameraInstructionDef;
 import '../models/layer.dart';
 import '../models/layer_id.dart';
+import '../models/movie_cel.dart' show isMovieReference;
 import '../models/sheet_sources.dart' show sheetPageFramesOf;
 import '../models/timeline_row_address.dart';
 import '../models/ruler_marker.dart' show RulerMarkerHolder;
@@ -736,6 +737,14 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
             layerSourceIsShortOf: (layerId) {
               final layer = _session.layerById(layerId);
               return layer != null && movieSourceShortfall(_session, layer) > 0;
+            },
+            layerMovieIsPastAllowance: (layerId) {
+              final layer = _session.layerById(layerId);
+              return layer != null &&
+                  isMovieReference(layer) &&
+                  _session.movieCels.isPastAllowance(
+                    layer.mediaReference!.assetPath,
+                  );
             },
             onToggleLayerVisibility: _rowPresses.toggleVisibility,
             onLayerOpacityChanged: _rowPresses.previewOpacity,
