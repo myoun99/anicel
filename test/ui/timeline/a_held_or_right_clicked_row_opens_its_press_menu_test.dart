@@ -65,14 +65,19 @@ void main() {
     final rows = _menuRows(tester);
     final keys = [for (final item in rows) item.keyValue];
     expect(keys.take(shared.length), shared);
-    expect(keys.sublist(shared.length, keys.length - 10), [
+    expect(keys.sublist(shared.length, keys.length - 9), [
       for (final item in nameList) item.keyValue,
     ]);
+    expect(
+      nameList.map((item) => item.keyValue),
+      contains('strip-leading-zeros-button'),
+      reason: 'I-206: 이름 앞자리 0 제거, a row of the 「프레임」 list (12-10)',
+    );
     // 🗣️I-188-Q5 (유저 2026-12-03): 「셋 다 넣는다」 — push and pull end
     // it, two rows at the bottom. 🗣️I-188 ① (유저 2026-12-03): 「프레임
     // 자동생성 … 세션설정에 해당하잖아? 이런건 없애고싶음」 — the pill's
     // 프레임 자동 생성 is a setting, and stays on the pill alone.
-    expect(keys.skip(keys.length - 10), [
+    expect(keys.skip(keys.length - 9), [
       'new-frame-button',
       'blank-exposure-button',
       'toggle-mark-one-button',
@@ -80,8 +85,6 @@ void main() {
       'mark-every-button',
       // I-186: the pill's marker button, its colours one level down.
       'block-marker-button',
-      // I-206: 앞자리 0 제거, the pill's newest.
-      'strip-leading-zeros-button',
       'press-menu-commas',
       'push-blocks-button',
       'pull-blocks-button',

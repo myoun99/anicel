@@ -1052,7 +1052,7 @@ Future<void> _renameSelectedFrame(
   );
 }
 
-/// 🗣️I-206 — 앞자리 0 제거, pressed on [panel]: the names of its drawings
+/// 🗣️I-206 — 이름 앞자리 0 제거, pressed on [panel]: the names of its drawings
 /// without the zeros before their numbers
 /// ([ToolbarPanelContext.leadingZerosPlan]), as ONE undo step.
 ///
@@ -1065,7 +1065,7 @@ Future<void> stripLeadingZerosOn(
   EditorSessionManager session, {
   required ToolbarPanelContext panel,
 }) async {
-  const step = 'Strip leading zeros';
+  const step = 'Strip leading zeros from names';
   final naming = session.blockNaming;
   final plan = panel.leadingZerosPlan;
   if (!plan.hasJoins) {

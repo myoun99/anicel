@@ -85,8 +85,9 @@ class AutoNamePlan {
 }
 
 /// 자동 이름 지정 (I-18) — which blocks a press numbers, the plan it will
-/// write, and writing it — and 앞자리 0 제거 (I-206), the frame pill's press
-/// that names drawings too, by the same plan and the same writing.
+/// write, and writing it — and 이름 앞자리 0 제거 (I-206), the 「프레임」
+/// list's row that names drawings too, by the same plan and the same
+/// writing.
 ///
 /// 🗣️I-18 (유저): 「타임라인 공용 알약에 새 버튼 신설. 내용은 블록 이름
 /// 자동편집으로, 첫번째는 블록의 이름(프레임이름, 컷이름) 을 순서대로 지정.

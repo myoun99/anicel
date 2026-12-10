@@ -365,7 +365,8 @@ void main() {
   /// 147 (I-206, 앞자리 0 제거, 2026-12-09): the English row of one new
   /// registry action, 「Strip Leading Zeros」 — answered in the other four
   /// languages by id (`shortcutAction.frame-strip-leading-zeros`). The
-  /// ceiling stood at the count (146) when it came.
+  /// ceiling stood at the count (146) when it came. Renamed 「Strip Leading
+  /// Zeros from Names」 (이름 앞자리 0 제거, 12-10), the same one row.
   const untranslatedElsewhere = 147;
 
   test('🚨F-37: the rest of lib/src/ui only ever gets more translated', () {

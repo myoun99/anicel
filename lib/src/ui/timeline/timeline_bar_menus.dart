@@ -17,6 +17,7 @@ import '../text/app_strings.dart';
 import '../text/model_vocabulary.dart' show SoundPresetWords;
 import '../widgets/panel_flyout.dart';
 import 'colour_edit_rows.dart';
+import 'instance_editor_commands.dart' show stripLeadingZerosOn;
 import 'layer_label_controls.dart' show layerKindDisplayName, layerKindIcon;
 import 'layer_name_commands.dart' show renameActiveLayerWithDialog;
 import 'toolbar_panel_context.dart';
@@ -65,7 +66,7 @@ class TimelineBarMenus {
     ...cutMenuEntries(context, session),
     ...layer(context),
     ...addLayer(),
-    ...frame(),
+    ...frame(context),
     ...colourEdit(context),
     ...effects(),
   ]).toList();
@@ -359,8 +360,9 @@ class TimelineBarMenus {
     ];
   }
 
-  /// The frame pill's menu.
-  List<PanelFlyoutEntry> frame() {
+  /// The frame pill's menu — the 「프레임」 button's list. [context] is where
+  /// a window a row opens opens.
+  List<PanelFlyoutEntry> frame(BuildContext context) {
     return [
       // ⛔EDIT INSTANCE IS NOT HERE — ① moved it onto the frame pill (유저
       // 확정: 「프레임 알약 밖으로: 딜리트 · Edit Instance」). The delete half
@@ -408,6 +410,24 @@ class TimelineBarMenus {
         icon: Icons.select_all,
         enabled: panel.canSelectRowSpan,
         onSelected: panel.selectRowSpan,
+      ),
+      // 🗣️I-206 (유저 2026-12-09): 「타임라인쪽 프레임 버튼에 들어가는 새
+      // 버튼. 0 제거 버튼. 대상 선택같은건 다른거랑 똑같음」 — the frame
+      // pill's verbs' targets: the selection's drawings, else the one under
+      // the cursor. A join it would make asks first ([stripLeadingZerosOn]),
+      // there at [context].
+      // 🗣️(유저 2026-12-10): 「프레임 알약이 아니라 프레임이라는 이름의 버튼
+      // 안에 리스트로 넣으란얘기임. 이름은 이름 앞자리 0 제거가 정확해보이고」
+      // — a row of this list, named for what it changes. ↩️It stood at the
+      // end of the pill's first group as 앞자리 0 제거 (12-09).
+      PanelFlyoutItem(
+        keyValue: 'strip-leading-zeros-button',
+        label: editorActionLabel(EditorActionIds.frameStripLeadingZeros),
+        shortcuts: const [EditorActionIds.frameStripLeadingZeros],
+        icon: Icons.exposure_zero,
+        enabled: panel.canStripLeadingZeros,
+        onSelected: () =>
+            unawaited(stripLeadingZerosOn(context, session, panel: panel)),
       ),
     ];
   }

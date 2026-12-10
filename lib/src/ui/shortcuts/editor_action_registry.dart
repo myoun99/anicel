@@ -1970,7 +1970,7 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   // said for it.
   const EditorActionDefinition(
     id: EditorActionIds.frameStripLeadingZeros,
-    label: 'Strip Leading Zeros',
+    label: 'Strip Leading Zeros from Names',
     shelf: ShortcutShelf.framePill,
     defaultActivators: [],
   ),

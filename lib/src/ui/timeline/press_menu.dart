@@ -213,7 +213,7 @@ class PanelPressMenus implements PressMenus {
         <PanelFlyoutEntry>[buttons.addLayerButton().row],
       ),
       PressMenuNoun.frame => (
-        menus.frame(),
+        menus.frame(context),
         <PanelFlyoutEntry>[
           ..._withoutTheSetting([
             for (final button in buttons.frameMakeButtons(context))
