@@ -71,7 +71,6 @@ void main() {
       'tanaka yoshiyuki tanaka yoshiyuki',
       const TextStyle(fontSize: 20, color: Color(0xFF000000)),
     );
-    addTearDown(line.dispose);
     expect(line.didExceedMaxLines, isFalse);
 
     final recorder = ui.PictureRecorder();
