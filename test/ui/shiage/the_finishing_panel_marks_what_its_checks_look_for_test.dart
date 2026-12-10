@@ -139,12 +139,17 @@ void main() {
     expect(shown(ghost, look), shown(ghost, null));
   });
 
-  test('a check on is a look; the paper alone is none', () {
+  // A look is part of the page a picture is keyed by: a check switched
+  // beside another is another picture.
+  test('each check switched is another look', () {
     expect(const ShiageView(semiTransparent: true).lookOver(null), isNotNull);
     expect(const ShiageView(traceColours: true).lookOver(null), isNotNull);
-    expect(
-      const ShiageView(semiTransparent: true).lookOver(null),
-      isNot(const ShiageView(traceColours: true).lookOver(null)),
-    );
+    const both = ShiageView(semiTransparent: true, traceColours: true);
+    for (final one in [
+      const ShiageView(semiTransparent: true),
+      const ShiageView(traceColours: true),
+    ]) {
+      expect(one.lookOver(null), isNot(both.lookOver(null)));
+    }
   });
 }
