@@ -393,3 +393,39 @@ fn a_prores_movie_is_read_through_the_one_door() {
     assert!(frame_of(handle, 2, 32 * 16 * 4).chunks_exact(4).all(|pixel| pixel == by_hand(y, cb, cr, BT709[0])));
     qa_video_decode_close(handle);
 }
+
+// Where the edit list says the media starts is frame 0, as every reader
+// reads it (`movie_box::media_start`): the first picture is passed over
+// and the movie is one frame shorter.
+#[test]
+fn a_movie_starts_where_its_edit_list_says() {
+    use super::super::{qa_video_decode_close, qa_video_decode_info, qa_video_decode_open, tests::one_at_a_time};
+    use crate::colour::BT601;
+    use crate::colour::tests::by_hand;
+    use std::ffi::CString;
+
+    library();
+    let _one = one_at_a_time();
+    let built = movie(&shown_frames(), &Layout { starts: Some(1001), ..Layout::default() });
+    let file = oracle::TempFile::new("prores-later.mov", &built);
+    let path = CString::new(file.path().to_str().expect("a path")).expect("no NUL");
+    // SAFETY (each): a path of this test's, and out-parameters it holds.
+    let handle = unsafe { qa_video_decode_open(path.as_ptr()) };
+    assert_ne!(handle, 0, "{}", super::super::tests::last_error());
+    let mut count = 0i64;
+    let none = std::ptr::null_mut();
+    assert_eq!(unsafe { qa_video_decode_info(handle, none, none, &mut count, none, none) }, 1);
+    assert_eq!(count, 2);
+    let [y, cb, cr] = SHOWN[1];
+    assert!(frame_of(handle, 0, 32 * 16 * 4).chunks_exact(4).all(|pixel| pixel == by_hand(y, cb, cr, BT601[0])));
+    qa_video_decode_close(handle);
+}
+
+// A table that counts more entries than it holds is not read past.
+#[test]
+fn a_table_that_counts_past_its_box_is_not_read() {
+    let mut built = movie(&[vec![0; 40], vec![1; 40]], &Layout::default());
+    let stsz = built.windows(4).position(|kind| kind == b"stsz").expect("a size table");
+    built[stsz + 12..stsz + 16].copy_from_slice(&1000u32.to_be_bytes());
+    assert_eq!(Movie::of(moov(&built)), None);
+}
