@@ -9,7 +9,7 @@ import 'axis_turn.dart' show extentAlong, partAlong;
 import 'timeline_grid_screen.dart' show TimelineGridScreenHost;
 import 'timeline_grid_tile_store.dart';
 import 'timeline_row_edges.dart';
-import 'timeline_row_freeze.dart' show edgeAutoPanLeadOf;
+import 'timeline_row_freeze.dart' show edgeAutoPanInsetsOf;
 
 /// How far a drag at [pos] has pushed past either end of a [extent]-long
 /// axis, once it enters the [edge]-wide band at either end: negative near
@@ -395,20 +395,21 @@ double edgeAutoPanDelta(double pos, double extent, {double edge = 24.0}) {
 /// pan read the one count, and a pan with no travel is the frames flowing
 /// under a still hand.
 ///
-/// [lead] is how far into the view its leading edge stands — past rows a
-/// freeze holds there ([edgeAutoPanLeadOf]).
+/// [insets] is how far in from the view's two edges they stand — past
+/// rows a freeze holds there ([edgeAutoPanInsetsOf]).
 double edgeAutoPanReach(
   DragUpdateDetails update,
   RenderBox viewport,
   Axis axis, {
-  double lead = 0,
+  ({double lead, double trail}) insets = (lead: 0, trail: 0),
 }) {
   if (update.delta == Offset.zero) {
     return 0;
   }
   return edgeAutoPanDelta(
-    partAlong(axis, viewport.globalToLocal(update.globalPosition)) - lead,
-    extentAlong(axis, viewport.size) - lead,
+    partAlong(axis, viewport.globalToLocal(update.globalPosition)) -
+        insets.lead,
+    extentAlong(axis, viewport.size) - insets.lead - insets.trail,
   );
 }
 
@@ -447,7 +448,7 @@ double edgeAutoPanApply({
     update,
     viewport,
     axis,
-    lead: edgeAutoPanLeadOf(context, axis, scrollable.position.pixels),
+    insets: edgeAutoPanInsetsOf(context, axis, scrollable.position),
   );
   if (delta == 0) {
     return 0;

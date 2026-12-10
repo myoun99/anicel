@@ -764,50 +764,22 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     );
   }
 
-  /// THE FROZEN ROWS' BAND over a pane of the body [extent] long (F-689):
-  /// [pane] — the pane's own layers, laid as the body lays them — cut to
-  /// the frozen rows and held at the view's top once the scroll has brought
-  /// them there ([ScrollStillHold.atLeadingEdge]), on the grid's ground and
-  /// taking every press inside it, so nothing of the rows scrolled under it
-  /// shows or is pressed. A scroll moves its layer and builds nothing. Null
+  /// The frozen rows' band over a pane of the body [extent] long, [pane]
+  /// its layers as the body lays them ([FrozenRowsBand], F-689) — null
   /// where nothing is frozen.
   Widget? _frozenBand({
     required double extent,
     required Widget Function() pane,
   }) {
-    final frozen = _freeze.extent;
-    if (_freeze.count == 0 || frozen <= 0) {
+    if (_freeze.count == 0 || _freeze.extent <= 0) {
       return null;
     }
-    return ScrollStill(
+    return FrozenRowsBand(
+      freeze: _rowFreeze,
       controller: _verticalScrollController,
-      axisDirection: AxisDirection.down,
-      hold: ScrollStillHold.atLeadingEdge,
-      child: Align(
-        alignment: Alignment.topLeft,
-        child: SizedBox(
-          width: double.infinity,
-          height: frozen,
-          child: Listener(
-            behavior: HitTestBehavior.opaque,
-            child: ClipRect(
-              child: OverflowBox(
-                alignment: Alignment.topLeft,
-                minHeight: extent,
-                maxHeight: extent,
-                child: ColoredBox(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  child: RowFreezeScope(
-                    freeze: _rowFreeze,
-                    onTheBand: true,
-                    child: pane(),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+      extent: extent,
+      ground: Theme.of(context).colorScheme.surfaceContainerHighest,
+      pane: pane(),
     );
   }
 

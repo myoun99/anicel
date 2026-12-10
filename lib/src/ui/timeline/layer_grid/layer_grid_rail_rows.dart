@@ -70,8 +70,8 @@ class _LayerGridRailRows {
     return railRowsShownAlong(
       from: fromY,
       to: toY,
-      lead: _state._freeze.extent,
-      pixels: _state._verticalPosition?.pixels ?? 0,
+      freeze: _state._rowFreeze,
+      view: _state._verticalPosition,
       frozen: (from, to) => along(
         from,
         to,

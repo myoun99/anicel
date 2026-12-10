@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 
 import '../../models/layer_sections.dart' show TimelineSection;
+import '../layout/device_grid_scroll_controller.dart'
+    show ScrollStill, ScrollStillHold;
 import 'axis_turn.dart' show partAlong;
 import 'timeline_section_runs.dart';
 
@@ -47,32 +49,128 @@ int timelineFrozenRowCount(
 
 /// THE ROWS A SECTION PIN FREEZES, as one grid's view holds them (F-689):
 /// the first [lead] of its rows along [axis] stand at the view's leading
-/// edge once the scroll has brought them there, and the rest are carried
-/// under them.
+/// edge once the scroll has carried the rows past their start, and the
+/// last [trail] at its trailing edge while the rows run on past it — the
+/// timeline's top, the X-sheet's right end (F-689-Q3 「X시트도 같은 법으로
+/// 열을 고정」) — and the rest are carried between them.
 @immutable
 final class RowFreeze {
-  const RowFreeze({required this.axis, required this.lead});
+  const RowFreeze({required this.axis, this.lead = 0, this.trail = 0});
 
-  /// The axis the rows run along: down the timeline.
+  /// The axis the rows run along: down the timeline, across the X-sheet.
   final Axis axis;
 
-  /// How far along [axis] the frozen rows reach.
+  /// How far along [axis] the rows frozen at the view's leading edge reach.
   final double lead;
 
+  /// How far along [axis] the rows frozen at its trailing edge reach.
+  final double trail;
+
+  /// Whether, scrolled as [view] says, the leading rows stand still: the
+  /// rows are carried past their start.
+  bool holdsLead(ScrollMetrics view) => lead > 0 && view.pixels > 0;
+
+  /// Whether, scrolled as [view] says, the trailing rows stand still: the
+  /// rows run on past the view's trailing edge.
+  bool holdsTrail(ScrollMetrics view) =>
+      trail > 0 && view.pixels < view.maxScrollExtent;
+
   /// Where along the rows a pointer [inView] from the view's leading edge
-  /// stands, the view scrolled to [pixels]: on a frozen row where it is
-  /// over one, on the rows the scroll carries past them.
+  /// stands, the view scrolled as [view] says: on a frozen row where it is
+  /// over one, on the rows the scroll carries between them elsewhere.
   ///
   /// [fromUnder] is a drag pressed on the carried rows: over the frozen
-  /// ones it stands on the first row they leave in sight — the view pans
-  /// back as it reaches in ([edgeAutoPanLeadOf]) — until the scroll is back
-  /// at the top: 🗣️「드래그할땐 제일 위까지 이동해서 그 다음이 해당섹션
-  /// 선택범위 작동」 (F-689).
-  double rowsAt(double inView, double pixels, {bool fromUnder = false}) {
-    if (pixels <= 0 || inView >= lead) {
-      return inView + pixels;
+  /// ones it stands on the nearest carried row they leave in sight — the
+  /// view pans as it reaches in ([edgeAutoPanInsetsOf]) — until the scroll
+  /// has brought them home: 🗣️「드래그할땐 제일 위까지 이동해서 그 다음이
+  /// 해당섹션 선택범위 작동」 (F-689).
+  double rowsAt(double inView, ScrollMetrics view, {bool fromUnder = false}) {
+    final pixels = view.pixels;
+    if (holdsLead(view) && inView < lead) {
+      return fromUnder ? pixels + lead : inView;
     }
-    return fromUnder ? lead + pixels : inView;
+    final trailFrom = view.viewportDimension - trail;
+    if (holdsTrail(view) && inView >= trailFrom) {
+      // Half a pixel short of the band: the last carried row in sight.
+      return fromUnder
+          ? pixels + trailFrom - 0.5
+          : view.maxScrollExtent + inView;
+    }
+    return inView + pixels;
+  }
+}
+
+/// [pane] — a grid pane's own layers, laid over all [extent] of its rows
+/// as the pane lays them — cut to the rows [freeze] holds and held at the
+/// view's edge they stand at once the scroll ([controller]) brings them
+/// there ([ScrollStillHold]): THE FROZEN ROWS' BAND (F-689). On [ground],
+/// and taking every press inside it, so nothing of the rows scrolled under
+/// it shows or is pressed; every drag pressed in it is told it was
+/// ([RowFreezeScope.onTheBand]). A scroll moves its layer and builds
+/// nothing.
+///
+/// [freeze] holds its rows at one edge, its [RowFreeze.trail] if any.
+class FrozenRowsBand extends StatelessWidget {
+  const FrozenRowsBand({
+    super.key,
+    required this.freeze,
+    required this.controller,
+    required this.extent,
+    required this.ground,
+    required this.pane,
+  });
+
+  final RowFreeze freeze;
+  final ScrollController controller;
+  final double extent;
+  final Color ground;
+  final Widget pane;
+
+  @override
+  Widget build(BuildContext context) {
+    final atEnd = freeze.trail > 0;
+    final reach = atEnd ? freeze.trail : freeze.lead;
+    final down = freeze.axis == Axis.vertical;
+    final edge = switch ((down, atEnd)) {
+      (true, false) => Alignment.topLeft,
+      (true, true) => Alignment.bottomLeft,
+      (false, false) => Alignment.topLeft,
+      (false, true) => Alignment.topRight,
+    };
+    return ScrollStill(
+      controller: controller,
+      axisDirection: down ? AxisDirection.down : AxisDirection.right,
+      hold: atEnd
+          ? ScrollStillHold.atTrailingEdge
+          : ScrollStillHold.atLeadingEdge,
+      child: Align(
+        alignment: edge,
+        child: SizedBox(
+          width: down ? double.infinity : reach,
+          height: down ? reach : double.infinity,
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: edge,
+                minWidth: down ? null : extent,
+                maxWidth: down ? null : extent,
+                minHeight: down ? extent : null,
+                maxHeight: down ? extent : null,
+                child: ColoredBox(
+                  color: ground,
+                  child: RowFreezeScope(
+                    freeze: freeze,
+                    onTheBand: true,
+                    child: pane,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -116,13 +214,18 @@ double frozenRowsTravelFix(
   final freeze = scope.freeze;
   final scrollable = Scrollable.maybeOf(context, axis: freeze.axis);
   final view = scrollable?.context.findRenderObject();
-  if (scrollable == null || view is! RenderBox || !view.hasSize) {
+  final position = scrollable?.position;
+  if (position == null ||
+      !_laid(position) ||
+      view is! RenderBox ||
+      !view.hasSize) {
     return 0;
   }
   final inView = partAlong(freeze.axis, view.globalToLocal(global));
-  final pixels = scrollable.position.pixels;
-  final at = freeze.rowsAt(inView, pixels, fromUnder: !scope.onTheBand);
-  return scope.onTheBand ? at - inView - scrolled : at - inView - pixels;
+  final at = freeze.rowsAt(inView, position, fromUnder: !scope.onTheBand);
+  return scope.onTheBand
+      ? at - inView - scrolled
+      : at - inView - position.pixels;
 }
 
 /// Where along the rows a position [along] them — as the scroll stands
@@ -133,25 +236,39 @@ double frozenRowsShownAt(BuildContext context, double along) {
   if (scope == null) {
     return along;
   }
-  final scrollable = Scrollable.maybeOf(context, axis: scope.freeze.axis);
-  if (scrollable == null) {
+  final position = Scrollable.maybeOf(
+    context,
+    axis: scope.freeze.axis,
+  )?.position;
+  if (position == null || !_laid(position)) {
     return along;
   }
-  final pixels = scrollable.position.pixels;
-  return scope.freeze.rowsAt(along - pixels, pixels);
+  return scope.freeze.rowsAt(along - position.pixels, position);
 }
 
-/// How far into the view along [axis] a drag pressed under [context]
-/// takes its leading edge to be: past the frozen rows for one pressed on
-/// the rows the scroll carries while they are scrolled under them, so its
-/// reach into the band pans the view back ([RowFreeze.rowsAt]); 0
+/// How far in from the view's two edges along [axis], scrolled as [view]
+/// says, a drag pressed under [context] takes them to stand: past the
+/// frozen rows for one pressed on the rows the scroll carries under them,
+/// so its reach into the band pans the view ([RowFreeze.rowsAt]); none
 /// otherwise.
-double edgeAutoPanLeadOf(BuildContext context, Axis axis, double pixels) {
+({double lead, double trail}) edgeAutoPanInsetsOf(
+  BuildContext context,
+  Axis axis,
+  ScrollMetrics view,
+) {
   final scope = RowFreezeScope._of(context);
-  return scope == null ||
-          scope.onTheBand ||
-          scope.freeze.axis != axis ||
-          pixels <= 0
-      ? 0
-      : scope.freeze.lead;
+  if (scope == null || scope.onTheBand || scope.freeze.axis != axis) {
+    return (lead: 0, trail: 0);
+  }
+  final freeze = scope.freeze;
+  return (
+    lead: freeze.holdsLead(view) ? freeze.lead : 0.0,
+    trail: freeze.holdsTrail(view) ? freeze.trail : 0.0,
+  );
 }
+
+/// Whether [position] is laid out: it has its pixels and its extents.
+bool _laid(ScrollMetrics position) =>
+    position.hasPixels &&
+    position.hasContentDimensions &&
+    position.hasViewportDimension;
