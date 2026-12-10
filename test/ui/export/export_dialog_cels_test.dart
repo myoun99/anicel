@@ -1190,6 +1190,19 @@ void main() {
     expect(deltaOf(session), isNull);
   });
 
+  testWidgets('a drawing turned off and shown is the one the band lays over '
+      '(F-688-Q1)', (tester) async {
+    final session = celsSession(camera: aCameraThatMoves());
+    await pumpCels(tester, session);
+    const cam = 'export-cels-cam';
+
+    await switchBlock(tester, 'a', 'f1');
+    await tapKey(tester, 'export-cels-block-a-f1');
+    await tapKey(tester, cam);
+    expect(deltaOf(session)?.cameraOver, {ref('a', 'f1')});
+    expect(pill(tester, cam).selected, isTrue);
+  });
+
   testWidgets('CAM has nothing to lay where the camera moves nothing — the '
       'canvas draws it no path — and keeps its place', (tester) async {
     final session = celsSession();
