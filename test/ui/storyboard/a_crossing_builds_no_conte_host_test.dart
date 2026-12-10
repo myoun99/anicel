@@ -50,7 +50,6 @@ Layer _row(
   String name, {
   AttachedPlacement? placement,
   bool visible = true,
-  bool lanes = false,
 }) => Layer(
   id: LayerId('$cut-$id'),
   name: name,
@@ -59,7 +58,6 @@ Layer _row(
   attachedPlacement: placement ?? AttachedPlacement.below,
   attachedMode: AttachedMode.free,
   isVisible: visible,
-  lanesExpanded: lanes,
   frames: [Frame(id: FrameId('$cut-$id-0'), duration: 1)],
   timeline: {0: TimelineExposure.drawing(FrameId('$cut-$id-0'), length: 12)},
 );
@@ -67,8 +65,9 @@ Layer _row(
 /// Four cuts of twelve frames whose rows each show the cut they are in: a
 /// camera named for it, framing elsewhere; a conte row named for it — the
 /// second's eye shut, the third holding none (its rows stand for the first
-/// cut's), the fourth's lanes twirled open on a canvas twice the size, and
-/// a row riding below it there alone.
+/// cut's), the fourth's on a canvas twice the size with a row riding below
+/// it there alone. (No cut's lanes open alone: the conte row's twirl is the
+/// track's, every cut's at once.)
 Project _film() => Project(
   id: const ProjectId('p'),
   name: 'P',
@@ -118,7 +117,6 @@ Project _film() => Project(
                   'conte',
                   'Conte ${'ABCD'[i]}',
                   visible: i != 1,
-                  lanes: i == 3,
                 ),
                 _row(
                   'c$i',
@@ -214,8 +212,9 @@ void main() {
   }
 
   testWidgets('a crossing shows what a build would — whether the rows stand '
-      'where they stood, or another row stands big in the cut come to, or '
-      'its lanes are open', (tester) async {
+      'where they stood, or another row stands big in the cut come to', (
+    tester,
+  ) async {
     final session = EditorSessionManager(initialProject: _film());
     addTearDown(session.dispose);
     // The fourth cut's conte row stands big, and no other's.
