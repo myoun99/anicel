@@ -622,7 +622,7 @@ class ExportDialogState extends State<ExportDialog> {
 
   /// The Cels list as it stands now: the plan, the cut the list shows, its
   /// rows, and where the list stands on them — settled, so a row that left
-  /// the list or a drawing that was turned off is not what is stood on.
+  /// the list or a drawing that can be no file is not what is stood on.
   ///
   /// ONE reading for the board, the preview and the line under it: each
   /// working the standing out for itself is three places to disagree about
@@ -1945,7 +1945,7 @@ class ExportDialogState extends State<ExportDialog> {
     final row = standing.rowIn(rows);
     final pages = row == null
         ? const <ExportListSheet>[]
-        : exportCelsPages(row);
+        : exportCelsPagesShowing(row, standing.shown);
     return (
       cut: cut,
       pages: pages,
@@ -2136,9 +2136,10 @@ class ExportDialogState extends State<ExportDialog> {
   }
 
   /// Settles where the window stands after a change: a row that left the
-  /// Cels list, or a drawing that was turned off, is not kept stood on
+  /// Cels list, or a drawing that can be no file, is not kept stood on
   /// behind the board's back — the nearest one left is, and it STAYS stood
-  /// on (유저 2026-10-06: 「서있는 상태나 마찬가지지」).
+  /// on (유저 2026-10-06: 「서있는 상태나 마찬가지지」). A drawing turned off
+  /// stays shown (F-688-Q1, [exportCelsPagesShowing]).
   void _settleStanding() {
     if (_picksCels) {
       _celStanding = _celsList().standing;

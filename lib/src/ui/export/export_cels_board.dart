@@ -1003,8 +1003,10 @@ class ExportCelBlock extends StatelessWidget {
         width: ExportCelsBoard.blockWidth,
         clipBehavior: Clip.antiAlias,
         decoration: _paper(written),
-        // The drawing the preview shows wears the accent over its paper.
-        foregroundDecoration: shown && written
+        // The drawing the preview shows wears the accent — over its paper,
+        // or within its outline where it is not written (F-688-Q1: one
+        // turned off is shown too).
+        foregroundDecoration: shown
             ? BoxDecoration(color: AppColors.accent.withValues(alpha: 0.26))
             : null,
         child: Stack(

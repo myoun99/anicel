@@ -929,9 +929,10 @@ void main() {
     );
   });
 
-  testWidgets('🗣️F-688: a block pressed is shown, and nothing is turned — '
-      'a block that is not written is not shown', (tester) async {
-    // 유저 2026-12-10: 「블럭 클릭=해당 블럭 그림 표시가 직관적」.
+  testWidgets('🗣️F-688: a block pressed is shown — written or not — and '
+      'nothing is turned; ◀ ▶ step what is written', (tester) async {
+    // 유저 2026-12-10: 「블럭 클릭=해당 블럭 그림 표시가 직관적」 · F-688-Q1:
+    // 「꺼진 블록도 누르면 띄운다 (아랫줄은 무엇이든 띄움)」.
     final session = celsSession();
     await pumpCels(tester, session);
     await standOn(tester, 'c');
@@ -945,13 +946,45 @@ void main() {
     await switchBlock(tester, 'a', 'f1');
     await standOn(tester, 'c');
     await tapKey(tester, 'export-cels-block-a-f1');
+    expect('${tester.celsBoard.standing}', 'a', reason: 'its row stood on');
     expect(
       tester.exportPreviewLine,
-      'C1.png · 1 / 1',
-      reason: 'the preview shows what is written (유저 2026-10-06), and '
-          'stays where it stood',
+      'A1.png · 1 / 2',
+      reason: 'turned off, and shown all the same — among what is written',
     );
-    expect('${tester.celsBoard.standing}', 'c');
+    expect(tester.celsBoardBlockOf('a', 'f1').shown, isTrue);
+    expect(
+      tester
+          .widget<Container>(
+            find
+                .descendant(
+                  of: tester.celsBoardBlock('a', 'f1'),
+                  matching: find.byType(Container),
+                )
+                .first,
+          )
+          .foregroundDecoration,
+      isNotNull,
+      reason: 'hollow, and wearing the accent of the drawing shown',
+    );
+    expect(
+      deltaOf(session)?.skippedCels,
+      {ref('a', 'f1')},
+      reason: 'shown, not turned back on',
+    );
+
+    await tapKey(tester, 'export-cels-prev');
+    expect(
+      tester.exportPreviewLine,
+      'A1.png · 1 / 2',
+      reason: 'nothing written before it',
+    );
+    await tapKey(tester, 'export-cels-next');
+    expect(
+      tester.exportPreviewLine,
+      'A2.png · 1 / 1',
+      reason: '◀ ▶ step what is written (유저 2026-10-06)',
+    );
   });
 
   testWidgets('🗣️F-688: a drag from a switch turns every block it crosses '
@@ -1025,6 +1058,13 @@ void main() {
     // The notice goes by itself.
     await tester.pump(const Duration(seconds: 2));
     expect(find.text(AppText.strings.noticeExportNotPlaced), findsNothing);
+
+    // Its block pressed shows nothing: it has no file to show (F-688-Q1
+    // shows a drawing turned off, not one that can be none).
+    await standOn(tester, 'a');
+    await tapKey(tester, 'export-cels-block-d-y2');
+    expect('${tester.celsBoard.standing}', 'a');
+    expect(tester.exportPreviewLine, 'A1.png · 1 / 2');
   });
 
   testWidgets('the row stood on is what the preview turns through — the '
@@ -1050,13 +1090,17 @@ void main() {
     expect(tester.exportPreviewLine, 'A1.png · 1 / 2');
   });
 
-  testWidgets('the drawing shown is turned off: the nearest one left is '
-      'shown — and on a row that holds no file, nothing is', (tester) async {
+  testWidgets('the drawing shown is turned off: it stays shown, among what '
+      'is written, and turned back on it still is (F-688-Q1) — and on a row '
+      'that holds no file, nothing is', (tester) async {
     await pumpCels(tester, celsSession());
 
     await standOn(tester, 'a');
     await switchBlock(tester, 'a', 'f1');
-    expect(tester.exportPreviewLine, 'A2.png · 1 / 1');
+    expect(tester.exportPreviewLine, 'A1.png · 1 / 2');
+    expect(tester.celsBoardBlockOf('a', 'f1').shown, isTrue);
+    await switchBlock(tester, 'a', 'f1');
+    expect(tester.exportPreviewLine, 'A1.png · 1 / 2');
 
     // B's stack holds no picture: stood on, the preview has nothing to show
     // — its attach column is where a picture is put back.
@@ -1250,27 +1294,6 @@ void main() {
     expect(live(), isTrue, reason: 'a row answers by hand');
     await tapKey(tester, 'export-cels-reset');
     expect(live(), isFalse);
-  });
-
-  testWidgets('a drawing turned off hands the preview to the nearest one '
-      'left — and that one is STOOD ON: turned back on, the first does not '
-      'take the preview back (유저 2026-10-06: 「서있는 상태나 마찬가지지」)', (
-    tester,
-  ) async {
-    await pumpCels(tester, celsSession());
-    await standOn(tester, 'a');
-    String shown() => '${tester.celsBoard.shown}';
-    expect(shown(), contains('f1'));
-
-    await switchBlock(tester, 'a', 'f1');
-    expect(shown(), contains('f2'));
-
-    await switchBlock(tester, 'a', 'f1');
-    expect(
-      shown(),
-      contains('f2'),
-      reason: 'the list stood on the second drawing when the first went',
-    );
   });
 
   testWidgets('the first file the window names is the first one WRITTEN — a '
