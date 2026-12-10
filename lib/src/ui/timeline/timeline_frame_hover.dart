@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../models/timeline_row_address.dart';
+import 'axis_turn.dart' show partAcross, partAlong;
 import 'property_lane_model.dart' show TimelineDisplayRow;
 import 'timeline_frame_geometry.dart';
 import 'timeline_row_edges.dart';
@@ -29,8 +30,8 @@ TimelineFrameHover? timelineFrameHoverAt(
   required TimelineRowEdges edges,
   required TimelineRowAddress? Function(int index) addressOf,
 }) {
-  final along = axis == Axis.horizontal ? local.dx : local.dy;
-  final across = axis == Axis.horizontal ? local.dy : local.dx;
+  final along = partAlong(axis, local);
+  final across = partAcross(axis, local);
   if (along < 0) {
     return null;
   }
@@ -61,7 +62,7 @@ typedef TimelineWash = ({Rect rect, BoxDecoration decoration});
 /// hover is all that moves it (`HeldHover`). 🔬The rulers' hover, the same
 /// way: a frame crossed built nothing and painted its writing alone (I-211
 /// census).
-class TimelineHoverWash extends StatelessWidget {
+class TimelineHoverWash extends StatefulWidget {
   const TimelineHoverWash({
     super.key,
     required this.hover,
@@ -75,21 +76,43 @@ class TimelineHoverWash extends StatelessWidget {
   final TimelineWash? Function(TimelineFrameHover hover) washOf;
 
   @override
+  State<TimelineHoverWash> createState() => _TimelineHoverWashState();
+}
+
+class _TimelineHoverWashState extends State<TimelineHoverWash> {
+  /// What its layer shows — one for every painter it is built with.
+  final _ShownWash _shown = _ShownWash();
+
+  @override
   Widget build(BuildContext context) => IgnorePointer(
     child: RepaintBoundary(
       child: CustomPaint(
-        painter: _TimelineHoverWashPainter(hover: hover, washOf: washOf),
+        painter: _TimelineHoverWashPainter(
+          hover: widget.hover,
+          washOf: widget.washOf,
+          shown: _shown,
+        ),
       ),
     ),
   );
 }
 
+/// The wash a [TimelineHoverWash]'s layer shows, as its last paint left it.
+final class _ShownWash {
+  TimelineWash? wash;
+  bool painted = false;
+}
+
 class _TimelineHoverWashPainter extends CustomPainter {
-  _TimelineHoverWashPainter({required this.hover, required this.washOf})
-    : super(repaint: hover);
+  _TimelineHoverWashPainter({
+    required this.hover,
+    required this.washOf,
+    required this.shown,
+  }) : super(repaint: hover);
 
   final ValueListenable<TimelineFrameHover?> hover;
   final TimelineWash? Function(TimelineFrameHover hover) washOf;
+  final _ShownWash shown;
 
   TimelineWash? get _wash {
     final at = hover.value;
@@ -99,6 +122,9 @@ class _TimelineHoverWashPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final wash = _wash;
+    shown
+      ..wash = wash
+      ..painted = true;
     if (wash == null) {
       return;
     }
@@ -113,7 +139,13 @@ class _TimelineHoverWashPainter extends CustomPainter {
 
   /// 🚨Built again with its host at every playhead move — a playing tick
   /// among them — it repaints only where the wash it draws changed.
+  ///
+  /// ⛔Never asks [old] for its wash: [old]'s [washOf] answers off the
+  /// host as it was built then. 🔬The conte's held its track's old copy,
+  /// and asked again after a drag laid the cuts anew it looked that track
+  /// up in the new project and found none (I-211, 2026-12-10). The wash
+  /// the layer shows ([shown]) is what is compared.
   @override
   bool shouldRepaint(_TimelineHoverWashPainter old) =>
-      old.hover != hover || old._wash != _wash;
+      old.hover != hover || !old.shown.painted || old.shown.wash != _wash;
 }

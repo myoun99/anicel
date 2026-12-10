@@ -1379,8 +1379,14 @@ final _bodies = cloneBodies('lib');
 /// added — the entry above's `SheetFormFitHandle._onScreen | _onPaper`:
 /// the grips' mapping onto the screen and the lines painter's are one
 /// (`_shownAt`), which left the grip's too short to count.
+///
+/// 207 → 206 (2026-12-10, frame-cells-hover — I-211-Q1). 🔬`near_clones.dart
+/// --top 1000` on the lane over master (`34665ef1f`): one gone, none added
+/// — `_StoryboardConteRow._blockAt | TimelineFrameCellsRow._blockAt` (80%):
+/// each big row asked which of its blocks the pointer was over for a hover
+/// of its own; the frame area's one hover answers both rows now.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 207;
+  const ceiling = 206;
 
   test(
     'near-miss copies across bodies do not grow past their count',
