@@ -200,6 +200,25 @@ void main() {
       expect(hoverWash(tester).hover.value?.frame, 5);
     });
 
+    testWidgets('🚨the playhead moving under a still hover — a playing tick '
+        '— paints no hover wash again', (tester) async {
+      await open(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: rowRect.bottomRight + const Offset(0, 400));
+      await mouse.moveTo(on(3));
+      await tester.pump();
+      expect(washed(tester), isNotNull, reason: '⛔전제: a wash shown');
+
+      final tick = await census(tester, () async => session.selectFrameIndex(7));
+      expect(
+        tick.painted,
+        isNotEmpty,
+        reason: '⛔전제: the playhead\'s frame painted',
+      );
+      expect(paintersOf(tick.painted).where(isHoverWash), isEmpty);
+    });
+
     testWidgets('🚨the rows laid anew under a still pointer: the hover asks '
         'again which row it stands on', (tester) async {
       await open(tester);
