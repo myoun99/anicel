@@ -1,14 +1,22 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_language.dart';
+import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/conte/conte_sheet_layout.dart';
 import 'package:anicel/src/models/conte/conte_sheet_source.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/ui/brush/brush_tool_state.dart';
+import 'package:anicel/src/ui/conte/conte_ink.dart';
 import 'package:anicel/src/ui/conte/conte_page_painter.dart';
+import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/conte/conte_words_in.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/text/canvas_letter_faces.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppTypography;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderCustomPaint;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app_faces.dart';
@@ -99,5 +107,45 @@ void main() {
       isFalse,
       reason: '⛔전제: one alike is not',
     );
+  });
+
+  testWidgets('the paper is painted again when a face arrives in the engine',
+      (tester) async {
+    final session = EditorSessionManager(
+      initialProject: createDefaultProject(),
+    );
+    addTearDown(session.dispose);
+    final view = ValueNotifier<CanvasViewport?>(null);
+    addTearDown(view.dispose);
+    final ink = ConteInkController();
+    addTearDown(ink.dispose);
+    final tool = ValueNotifier<BrushToolState>(BrushToolState.defaults);
+    addTearDown(tool.dispose);
+    await tester.binding.setSurfaceSize(const Size(900, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConteTabHost(
+            session: session,
+            thumbnails: null,
+            viewportController: view,
+            inkController: ink,
+            brushToolState: tool,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Iterable<RenderCustomPaint> pages() => tester.allRenderObjects
+        .whereType<RenderCustomPaint>()
+        .where((paint) => paint.painter is ContePagePainter);
+    expect(pages(), isNotEmpty, reason: '⛔전제: the paper is up');
+    expect(pages().any((paint) => paint.debugNeedsPaint), isFalse);
+
+    final before = CanvasLetterFaces.current;
+    addTearDown(() => CanvasLetterFaces.current = before);
+    CanvasLetterFaces.current = CanvasLetterFaces();
+    expect(pages().every((paint) => paint.debugNeedsPaint), isTrue);
   });
 }

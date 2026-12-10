@@ -10,9 +10,11 @@ import 'package:anicel/src/models/font_face_facts.dart';
 import 'package:anicel/src/ui/conte/conte_words_in.dart';
 import 'package:anicel/src/ui/export/conte_pdf_writer.dart';
 import 'package:anicel/src/ui/text/imported_fonts.dart' show LetterFaceFile;
+import 'package:anicel/src/ui/theme/app_theme.dart' show AppTypography;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdf/pdf.dart' show TtfParser;
 
+import '../../helpers/app_faces.dart';
 import '../../helpers/cff_font_fixture.dart';
 import '../../helpers/pdf_content.dart';
 
@@ -23,11 +25,11 @@ import '../../helpers/pdf_content.dart';
 /// its maker forbids the cutting — and one its maker keeps out of documents
 /// in the app's faces. Read back out of the file it writes.
 void main() {
-  final source = ConteSheetSource(
+  ConteSheetSource sourceNamed(String name) => ConteSheetSource(
     cuts: [
       ConteCutSource(
         cutId: const CutId('a'),
-        name: 'AB',
+        name: name,
         durationFrames: 24,
         cumulativeEndFrames: 24,
         cells: [
@@ -41,6 +43,7 @@ void main() {
       ),
     ],
   );
+  final source = sourceNamed('AB');
   final nanum = File('assets/fonts/NanumGothic-Regular.ttf').readAsBytesSync();
   final mincho = cffFontFileSaying(
     glyphs: const [
@@ -64,13 +67,15 @@ void main() {
     WidgetTester tester, {
     String? family,
     List<LetterFaceFile> files = const [],
+    ConteSheetSource? of,
   }) async => (await tester.runAsync(() async {
     final fonts = await ContePdfFonts.load(family: family, files: files);
+    final sheet = of ?? source;
     return (
       fonts: fonts,
       pdf: await writeContePdf(
-        source: source,
-        pages: [layoutConteSheet(source).single],
+        source: sheet,
+        pages: [layoutConteSheet(sheet).single],
         fonts: fonts,
         words: conteWordsIn(AppLanguage.ja),
       ),
@@ -150,5 +155,53 @@ void main() {
     final (:fonts, :pdf) = await written(tester, family: 'Probe Gothic');
     expect(fonts.family, isNull);
     expect(pdfFontsSetIn(pdf), pdfFontsSetIn(app.pdf));
+  });
+
+  testWidgets('the words are measured in the face they print in — a centred '
+      'name stands centred by its own width', (tester) async {
+    await tester.runAsync(loadTheAppFaces);
+    // Letters the two faces set 13.1 and 16.6 pt wide at 9 pt.
+    const name = 'xyz';
+    const other = 'Nanum Gothic';
+    final sheet = sourceNamed(name);
+    final page = layoutConteSheet(sheet).single;
+    final slot = page.cutBands.single.cutRect;
+    // A cut's name: 9 pt, bold ([conteSheetMarks]).
+    double widthIn(String file) {
+      final font = TtfParser(ByteData.sublistView(File(file).readAsBytesSync()));
+      return 9 *
+          name.runes.fold<double>(
+            0,
+            (sum, letter) =>
+                sum +
+                font.glyphInfoMap[font.charToGlyphIndexMap[letter]!]!.advanceWidth,
+          );
+    }
+
+    final own = widthIn(AppTypography.bundledFallbackFiles.bold);
+    final app = widthIn(AppTypography.bundledFiles.bold);
+    expect((own - app).abs(), greaterThan(1), reason: '⛔전제: the faces differ');
+    final (:fonts, :pdf) = await written(tester, family: other, of: sheet);
+    expect(fonts.family, other, reason: "⛔전제: the app's face is the work's");
+    final origin = pdfTextOrigins(pdf).singleWhere(
+      (at) =>
+          at.dx >= slot.left &&
+          at.dx <= slot.right &&
+          at.dy >= page.metrics.pageHeight - slot.bottom &&
+          at.dy <= page.metrics.pageHeight - slot.top,
+    );
+    expect(origin.dx, closeTo(slot.center.dx - own / 2, 0.3));
+  });
+
+  testWidgets("a face read as a part of a larger file — a project's — rides "
+      'all the same', (tester) async {
+    final larger = Uint8List(nanum.length + 16)..setAll(16, nanum);
+    final (:fonts, :pdf) = await written(
+      tester,
+      family: 'Probe Gothic',
+      files: [fileOf(Uint8List.sublistView(larger, 16))],
+    );
+    expect(fonts.family, 'Probe Gothic');
+    expect(pdfFontsSetIn(pdf), contains(nameOf(nanum)));
   });
 }

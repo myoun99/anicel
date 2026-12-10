@@ -5,6 +5,7 @@ import 'package:anicel/src/ui/conte/conte_ink.dart';
 import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/sheet/sheet_text_edit_layer.dart';
 import 'package:anicel/src/ui/text/imported_fonts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -130,5 +131,43 @@ void main() {
     );
     expect(warned('Probe Locked'), findsOneWidget);
     expect(warned('Probe Gothic'), findsNothing);
+  });
+
+  testWidgets('the window opens on the family the work has', (tester) async {
+    await pumpHost(tester);
+    await tap(tester, 'conte-format-button');
+    await tap(tester, 'conte-format-font');
+    await tap(tester, 'conte-format-font-Probe Gothic');
+    await tap(tester, 'conte-format-save-button');
+    expect(session.timesheetInfo.conteFontFamily, 'Probe Gothic', reason: '⛔전제');
+
+    await tap(tester, 'conte-format-button');
+    expect(
+      find.descendant(
+        of: key('conte-format-font'),
+        matching: find.text('Probe Gothic'),
+      ),
+      findsOneWidget,
+    );
+    await tap(tester, 'conte-format-save-button');
+    expect(session.timesheetInfo.conteFontFamily, 'Probe Gothic');
+  });
+
+  testWidgets("the paper's own fields type in the work's face", (tester) async {
+    await pumpHost(tester);
+    const other = 'Nanum Gothic';
+    session.cutVerbs.saveConteFormat(
+      session.timesheetInfo.copyWith(conteFontFamily: () => other),
+    );
+    await tester.pumpAndSettle();
+    final targets = [
+      for (final layer in tester.widgetList<SheetTextEditLayer>(
+        find.byType(SheetTextEditLayer),
+      ))
+        for (final target in layer.targets)
+          if (target.keyValue.startsWith('conte-action-edit-')) target,
+    ];
+    expect(targets, isNotEmpty, reason: '⛔전제: a cell to type in');
+    expect({for (final target in targets) target.style.fontFamily}, {other});
   });
 }

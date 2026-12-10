@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_plugin_that_shifts.dart';
+import '../../helpers/app_faces.dart';
 import '../../helpers/cel_photo_fixture.dart';
 import '../../helpers/conte_book.dart';
 import '../../helpers/device_viewport.dart';
@@ -1700,6 +1701,48 @@ void main() {
         reason: 'the live picture covers the print, and the camera\'s work '
             'is printed again over it',
       );
+    });
+
+    testWidgets("the camera's names over the live picture are set in the "
+        "work's face, as the page sets them (I-215)", (tester) async {
+      await tester.runAsync(loadTheAppFaces);
+      final panning = framed(
+        zoom: 2,
+        last: CameraPose(center: CanvasPoint(x: 400, y: 180), zoom: 2),
+      );
+      Future<({_Screen screen, Rect slot})> liveIn(String? family) async {
+        final slot = await pumpPanel(
+          tester,
+          panning.copyWith(
+            timesheetInfo: panning.timesheetInfo.copyWith(
+              conteFontFamily: () => family,
+            ),
+          ),
+        );
+        brushOn.value = true;
+        return (screen: await shoot(tester), slot: slot);
+      }
+
+      final app = await liveIn(null);
+      final own = await liveIn('Nanum Gothic');
+      expect(
+        find.byKey(const ValueKey<String>('conte-picture-live-picture-39-0')),
+        findsOneWidget,
+        reason: '⛔전제: the live picture is up',
+      );
+      // Inside the picture alone: the page around it sets its names in the
+      // work's face whatever the live picture does.
+      var unlike = 0;
+      for (var y = own.slot.top.ceil(); y < own.slot.bottom.floor(); y += 1) {
+        for (var x = own.slot.left.ceil(); x < own.slot.right.floor(); x += 1) {
+          final at = Offset(x.toDouble(), y.toDouble());
+          if (own.screen.colorAt(at) != app.screen.colorAt(at)) {
+            unlike += 1;
+          }
+        }
+      }
+      expect(own.slot, app.slot, reason: '⛔전제: one slot');
+      expect(unlike, greaterThan(0));
     });
 
     testWidgets('a row posed off the canvas is cropped at the canvas, as the '
