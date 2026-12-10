@@ -47,6 +47,28 @@ class _CostlyBox extends RenderBox {
   }
 }
 
+/// A widget whose state takes [cost] to let go of — in the tree finalized,
+/// the scene's part of a frame.
+class _Leaving extends StatefulWidget {
+  const _Leaving(this.cost);
+
+  final int cost;
+
+  @override
+  State<_Leaving> createState() => _LeavingState();
+}
+
+class _LeavingState extends State<_Leaving> {
+  @override
+  void dispose() {
+    _now += widget.cost;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+
 /// 🔬A frame of the UI's thread is timed part by part — the callbacks it
 /// begins with, its build, layout, paint, the scene handed on and what ran
 /// after it — and the longest is kept, for the debug window to say under
@@ -81,6 +103,17 @@ void main() {
       after: 2000,
     ));
     expect(kept.micros, 16000, reason: 'the build Flutter times: no after');
+  });
+
+  testWidgets('what the tree let go of as it was finalized is the scene\'s',
+      (tester) async {
+    await tester.pumpWidget(const _Leaving(4000));
+    UiFrameClock.longest.forget();
+    await tester.pumpWidget(const SizedBox());
+
+    final kept = UiFrameClock.longest.all.single;
+    expect(kept.what.parts.scene, 4000);
+    expect(kept.micros, 4000, reason: 'the scene is in the build Flutter times');
   });
 
   testWidgets('the longest frame is the one kept', (tester) async {
