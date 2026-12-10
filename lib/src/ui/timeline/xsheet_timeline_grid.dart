@@ -723,8 +723,10 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
         local,
         axis: Axis.vertical,
         frames: _frameGeometry.value,
-        edges: geometry.columnEdges,
-        addressOf: timelineDisplayRowAddressOf(entries),
+        rows: (
+          edges: geometry.columnEdges,
+          addressOf: timelineDisplayRowAddressOf(entries),
+        ),
       ),
       child: _rowBerths.counting(
         _columns.buildColumns(entries, geometry.columnEdges),

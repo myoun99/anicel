@@ -18,17 +18,23 @@ import 'timeline_row_edges.dart';
 /// ruler reads its frame.
 typedef TimelineFrameHover = ({int frame, TimelineRowAddress? row});
 
-/// Where a pointer at [local] hovers over a grid's rows — [local] in the
+/// A grid's rows as a hover reads them across the frames: where each
+/// stands ([edges]) and the address of the one at an index ([addressOf]) —
+/// one question between them, which row stands at a point across.
+typedef TimelineHoverRows = ({
+  TimelineRowEdges edges,
+  TimelineRowAddress? Function(int index) addressOf,
+});
+
+/// Where a pointer at [local] hovers over a grid's [rows] — [local] in the
 /// rows' own coordinates, the frames running along [axis]: the frame
-/// [frames] lays there and the row [edges] holds there, by [addressOf] its
-/// index — none in a row's room. None past the frames: no frame stands
-/// there.
+/// [frames] lays there and the row there — none in a row's room. None past
+/// the frames: no frame stands there.
 TimelineFrameHover? timelineFrameHoverAt(
   Offset local, {
   required Axis axis,
   required TimelineFrameGeometry frames,
-  required TimelineRowEdges edges,
-  required TimelineRowAddress? Function(int index) addressOf,
+  required TimelineHoverRows rows,
 }) {
   final along = partAlong(axis, local);
   final across = partAcross(axis, local);
@@ -39,12 +45,12 @@ TimelineFrameHover? timelineFrameHoverAt(
   if (!frames.contains(frame)) {
     return null;
   }
-  final index = edges.rowAt(across);
-  return (frame: frame, row: index == null ? null : addressOf(index));
+  final index = rows.edges.rowAt(across);
+  return (frame: frame, row: index == null ? null : rows.addressOf(index));
 }
 
-/// [rows]' address at [index] — none past them: [timelineFrameHoverAt]'s
-/// [addressOf] over a grid's display rows.
+/// [rows]' address at [index] — none past them: a [TimelineHoverRows]'
+/// `addressOf` over a grid's display rows.
 TimelineRowAddress? Function(int index) timelineDisplayRowAddressOf(
   List<TimelineDisplayRow> rows,
 ) => (index) => index < rows.length ? rows[index].address : null;

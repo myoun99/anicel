@@ -2219,8 +2219,10 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
             local,
             axis: Axis.horizontal,
             frames: _frameGeometry.value,
-            edges: table.edges,
-            addressOf: (index) => _standingAddressOf(table.slots[index]),
+            rows: (
+              edges: table.edges,
+              addressOf: (index) => _standingAddressOf(table.slots[index]),
+            ),
           );
         },
         child: strips,

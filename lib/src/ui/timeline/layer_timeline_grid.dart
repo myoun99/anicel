@@ -1054,8 +1054,10 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
         local,
         axis: Axis.horizontal,
         frames: _frameGeometry.value,
-        edges: window.edges,
-        addressOf: timelineDisplayRowAddressOf(rows),
+        rows: (
+          edges: window.edges,
+          addressOf: timelineDisplayRowAddressOf(rows),
+        ),
       ),
       child: _rowBerths.counting(
         window.laid(
