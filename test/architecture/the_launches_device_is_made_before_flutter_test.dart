@@ -47,9 +47,9 @@ void main() {
       'void GpuEnginePluginCApiRegisterWithRegistrar(',
     );
     final named = registers.indexOf(
-      'g_launches_device.flutters_luid = LuidOf(g_adapter.Get());',
+      'g_launches_device.flutters_luid = LuidOf(FluttersAdapter().Get());',
     );
-    expect(named, greaterThan(registers.indexOf('g_adapter.Attach(')));
+    expect(named, greaterThan(registers.indexOf('AskFluttersAdapter();')));
     expect(
       registers.indexOf('going = TakeTheDeviceOfNoUse();'),
       greaterThan(named),
