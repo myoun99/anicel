@@ -57,6 +57,10 @@ void main() {
       Theme.of(tester.element(find.byType(GuideLibraryList))).colorScheme.error,
     );
     expect(find.byKey(const ValueKey('guide-unread-g-sym')), findsNothing);
+    Color? inkOf(String name) =>
+        tester.widget<Text>(find.text(name)).style?.color;
+    expect(inkOf('Fish-eye 1')?.a, closeTo(0.35, 0.01), reason: 'greyed');
+    expect(inkOf('Symmetry 1'), isNull, reason: 'the list\'s own ink');
   });
 
   testWidgets('its ring turns nothing: it acts on no stroke', (tester) async {
