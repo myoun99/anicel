@@ -7,6 +7,7 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/ui/timeline/property_lanes_for_row.dart';
 
+import '../../helpers/a_row_of_a_kind_unread.dart';
 import '../../helpers/reference_to.dart';
 
 /// 🚨Card a-cut-change-rebuilds-the-conte-seats-looking-up-every-layer
@@ -70,6 +71,10 @@ void main() {
     ),
     'an adjustment row with none': (row(LayerKind.adjustment), false),
     'the transition row': (row(LayerKind.transition), false),
+    'a row of a kind this build has no word for': (
+      aRowOfAKindUnread(),
+      false,
+    ),
     'an attach row wearing its base': (
       row(LayerKind.animation, attached: true),
       false,

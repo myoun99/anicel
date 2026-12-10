@@ -42,8 +42,10 @@ bool rowTwirlsLanes(Layer layer, List<Layer> rows) => switch (layer.kind) {
   // the header of where its file stands alone, where it shows one.
   _ when attachRowWearsBaseComposite(layer, rows) =>
     referenceRedrawFor(layer) != null && layer.mediaReference != null,
-  // Spans of the global axis, no authoring inside a cut.
-  LayerKind.transition => false,
+  // Spans of the global axis, no authoring inside a cut; and a row of a
+  // kind this build has no word for, which is only deleted (🗣️ files-open-
+  // across-versions-from-the-public-release-Q4, 12-10).
+  LayerKind.transition || LayerKind.unread => false,
   // An adjustment row's twirl is its effects alone.
   LayerKind.adjustment => layer.effects.isNotEmpty,
   LayerKind.animation ||
@@ -368,7 +370,8 @@ List<PropertyLaneRow> propertyLanesForRow({
       return const [];
     case LayerKind.unread:
       // A row of a kind this build has no word for has nothing here to
-      // set: it is only deleted (🗣️-Q4 12-10).
+      // set ([rowTwirlsLanes] said so before here): it is only deleted
+      // (🗣️-Q4 12-10).
       return const [];
     case LayerKind.animation:
     case LayerKind.image:
