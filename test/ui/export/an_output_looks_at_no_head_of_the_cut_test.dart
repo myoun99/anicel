@@ -10,7 +10,8 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/export_format_selection.dart';
-import 'package:anicel/src/models/export_spec.dart' show ExportLayerFx;
+import 'package:anicel/src/models/export_spec.dart'
+    show ExportLayerFx, cameraLookUnsaid;
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/import/import_warning.dart';
@@ -380,6 +381,7 @@ void main() {
         session: session,
         format: format,
         layerFx: fx,
+        cameraLook: cameraLookUnsaid,
       );
       final session = sessionOf(trackEffects: [brightness]);
       final task = ExportFrameTask(

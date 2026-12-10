@@ -35,6 +35,7 @@ class TimelineFrameRuler extends StatelessWidget {
     this.noriShiro,
     this.axis = Axis.horizontal,
     this.playhead,
+    this.hover,
     this.markers,
   });
 
@@ -89,6 +90,11 @@ class TimelineFrameRuler extends StatelessWidget {
   /// header row; null mounts no writing.
   final ValueListenable<int?>? playhead;
 
+  /// The frame a pointer hovers over on the ruler (I-209), written as the
+  /// playhead's pair is — its scrub's (`TimelineFrameScrub.hover`); null
+  /// writes none.
+  final ValueListenable<int?>? hover;
+
   /// The ruler's markers and their verbs (I-169), handed to the header row;
   /// null mounts none.
   final RulerMarkerHooks? markers;
@@ -116,6 +122,7 @@ class TimelineFrameRuler extends StatelessWidget {
           viewportMainExtent: viewportMainExtent,
           geometry: geometry,
           playhead: playhead,
+          hover: hover,
           markers: markers,
         ),
         // 🚨F-244: the two marks a drag moves are asked on EVERY step of every

@@ -22,7 +22,7 @@ use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
 use crate::kernels::chain::{ChainRead, Chained, MapTiles, Op, tiles_of};
 use crate::kernels::pool::Pictures;
 use crate::kernels::shared::ResampleMap;
-use crate::testing::{a_device_of_its_own, first_engine};
+use crate::testing::{an_engine_of_its_own, first_engine};
 
 // A spare is its holders' — handed to no other while one of them lives, a
 // clone being one more — and, let go of by the last, taken again where it
@@ -207,8 +207,7 @@ fn what_is_let_go_of_unwaited_is_dropped_on_the_thread_the_spares_were_made_with
 // the engine's thread).
 #[test]
 fn an_engines_spares_drop_on_its_thread_for_pages() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let (tell, told) = std::sync::mpsc::channel();
     engine.spares.unwaited(move || {
         let _ = tell.send(std::thread::current().id());
@@ -224,8 +223,7 @@ fn an_engines_spares_drop_on_its_thread_for_pages() {
 // there through the rest.
 #[test]
 fn a_rest_is_taken_behind_the_composes_handed_over_before_it() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let handed = Sent(&raw const engine);
     // The engine's thread stands still: what is handed over now runs once
     // it goes on, in the order handed.
@@ -301,8 +299,7 @@ impl Own<'_> {
 // into buffers made new: nothing of what the walk before left there.
 #[test]
 fn a_plans_buffers_are_taken_again_and_show_as_ones_made_new() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     let own = Own { engine: &engine, composite: &composite };
     let mut laying = Laying::on(&engine, &two_held_over());
@@ -352,8 +349,7 @@ fn two_chains(held: Option<&HeldChains>) -> Vec<Chained<'_>> {
 // a hold keeps each one's.
 #[test]
 fn two_buffers_at_a_mix_are_each_crossfaded_with_their_own_tiles() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     let own = Own { engine: &engine, composite: &composite };
     let laying = Laying::on(&engine, &[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
@@ -386,8 +382,7 @@ fn two_buffers_at_a_mix_are_each_crossfaded_with_their_own_tiles() {
 // size, writes nothing over the pixels the read gives.
 #[test]
 fn a_read_holds_the_buffer_it_keeps_from_the_walks_after_it() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     let own = Own { engine: &engine, composite: &composite };
     let laying = Laying::on(&engine, &[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
@@ -419,8 +414,7 @@ fn a_read_holds_the_buffer_it_keeps_from_the_walks_after_it() {
 // read is gone, taken by no walk after it, and laid as it was.
 #[test]
 fn a_hold_keeps_the_buffer_a_read_handed_on_once_the_read_is_gone() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     let own = Own { engine: &engine, composite: &composite };
     let laying = Laying::on(&engine, &[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
@@ -454,8 +448,7 @@ fn a_hold_keeps_the_buffer_a_read_handed_on_once_the_read_is_gone() {
 // is laid as that is.
 #[test]
 fn a_chain_that_puts_makes_none_of_what_its_put_lays_over() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     let own = Own { engine: &engine, composite: &composite };
     let laying = Laying::on(&engine, &[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
@@ -478,8 +471,7 @@ fn a_chain_that_puts_makes_none_of_what_its_put_lays_over() {
 // buffer.
 #[test]
 fn a_screens_next_compose_takes_the_buffers_its_last_made() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     let laying = Laying::on(&engine, &two_held_over());
     let base = row(0, (0, 0), WHOLE, NORMAL);
@@ -519,8 +511,7 @@ fn a_screens_next_compose_takes_the_buffers_its_last_made() {
 // picture made again, of other pixels, makes none.
 #[test]
 fn a_picture_made_in_several_walks_keeps_the_buffers_of_each() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     let laying = Laying::on(&engine, &[((0, 0), (2, 2)), ((0, 0), (1, 2))]);
     let base = row(0, (0, 0), WHOLE, NORMAL);
@@ -548,8 +539,7 @@ fn a_picture_made_in_several_walks_keeps_the_buffers_of_each() {
 // spare again as the walk ends: the next walk's.
 #[test]
 fn a_hold_at_the_whole_mix_keeps_what_its_chain_put_alone() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     let own = Own { engine: &engine, composite: &composite };
     let laying = Laying::on(&engine, &[((0, 0), (2, 2)), ((0, 0), (2, 1))]);
@@ -579,8 +569,7 @@ fn a_plan_of_chains_walked_again_makes_no_buffer_and_shows_the_same() {
             Chained { ops: across(), rect: RECT, held: None },
         ]
     }
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     let own = Own { engine: &engine, composite: &composite };
     let laying = Laying::on(&engine, &[((0, 0), (2, 2)), ((-1, 0), (3, 1)), ((-1, 0), (3, 2))]);
@@ -611,8 +600,7 @@ fn a_plan_of_chains_walked_again_makes_no_buffer_and_shows_the_same() {
 // hold lets go.
 #[test]
 fn a_hold_keeps_the_buffer_its_chain_ran_under_from_the_spares() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("its executor");
     let own = Own { engine: &engine, composite: &composite };
     let laying = Laying::on(&engine, &[((0, 0), (2, 2)), ((0, 0), (2, 1))]);

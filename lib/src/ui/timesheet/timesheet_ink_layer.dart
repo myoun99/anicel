@@ -9,6 +9,7 @@ import '../../models/timesheet_ink_keys.dart';
 import '../../services/cache_invalidation_executor.dart';
 import '../../services/history_manager.dart';
 import '../brush/brush_tool_state.dart';
+import '../canvas/picture_up_view.dart' show PaperViews;
 import '../canvas/viewport_canvas_transform.dart' show canvasRectShown;
 import '../session/sheet_photo_hold.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
@@ -64,7 +65,7 @@ class TimesheetInkScreens extends StatelessWidget {
     required this.controller,
     required this.layout,
     required this.cutId,
-    required this.viewport,
+    required this.views,
     required this.surfaceOf,
     required this.strokes,
     this.imageFor,
@@ -75,7 +76,9 @@ class TimesheetInkScreens extends StatelessWidget {
   final TimesheetInkController controller;
   final TimesheetDocumentLayout layout;
   final CutId cutId;
-  final CanvasViewport viewport;
+
+  /// The paper's views ([SheetInkScreens.views]).
+  final PaperViews views;
 
   /// Forwarded to [SheetInkScreens.surfaceOf].
   final BitmapSurface? Function(SheetWindow window) surfaceOf;
@@ -91,11 +94,11 @@ class TimesheetInkScreens extends StatelessWidget {
       windows: timesheetInkWindowsOn(
         layout: layout,
         cutId: cutId,
-        viewport: viewport,
+        viewport: views.live,
         box: box.biggest,
       ),
       keyPrefix: 'timesheet',
-      viewport: viewport,
+      views: views,
       surfaceOf: surfaceOf,
       strokes: strokes,
       inkChanges: controller,

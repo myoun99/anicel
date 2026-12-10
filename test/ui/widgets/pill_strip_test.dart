@@ -135,6 +135,80 @@ void main() {
     );
   });
 
+  // 🗣️I-202 (유저 2026-12-08): 「이름편집창 색, 다른 환경설정같은데서도
+  // 여러번 말한거같은데 흰색 오른쪽 비어있잖아. 알약 테두리 딱 맞추게
+  // 하라니까」 — a window's field stretches what it holds.
+  testWidgets('🚨across, a strip made wider than its pills is filled by '
+      'them to its outline — each its own width and an even share of the '
+      'rest, its word in the middle', (tester) async {
+    const labels = ['a', 'b', 'a long word'];
+    final own = await widthsIn(tester, 2000, labels);
+    final natural = tester.getSize(find.byType(PillStrip)).width;
+    const more = 60.0;
+
+    await pump(tester, natural + more, PillStrip(items: items(labels)));
+    expect(tester.takeException(), isNull);
+    final strip = tester.getRect(find.byType(PillStrip));
+    expect(strip.width, natural + more, reason: '⛔premise: stretched');
+    Rect at(String label) =>
+        tester.getRect(find.byKey(ValueKey<String>(label)));
+    for (final label in labels) {
+      expect(
+        at(label).width,
+        closeTo(own[label]! + more / labels.length, 0.01),
+        reason: label,
+      );
+      final word = tester.renderObject<RenderParagraph>(find.text(label));
+      expect(
+        word.size.width,
+        closeTo(word.getMaxIntrinsicWidth(double.infinity), 0.5),
+        reason: '「$label」 as wide as its word, not its pill',
+      );
+      expect(
+        tester.getCenter(find.text(label)).dx,
+        closeTo(at(label).center.dx, 0.5),
+        reason: '「$label」 in the middle of its pill',
+      );
+    }
+    expect(at('b').left, at('a').right);
+    expect(
+      strip.right - at('a long word').right,
+      closeTo(at('a').left - strip.left, 0.01),
+      reason: 'the last pill ends where the outline does — 「딱 맞추게」',
+    );
+  });
+
+  testWidgets('🚨across, a strip in a tall room stands one line tall — its '
+      'words in the middles of their pills all the same', (tester) async {
+    // A header graph's tools: a pill set its word in its middle by an
+    // alignment that took the room's height as well, and the graph's
+    // buttons stood over its keys (a_graph_key_is_picked_and_carried_test,
+    // 2026-12-09).
+    Future<double> heightIn(double room) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 300,
+                height: room,
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: PillStrip(items: items(['Value', 'Speed'])),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      return tester.getSize(find.byType(PillStrip)).height;
+    }
+
+    final inAShortRoom = await heightIn(40);
+    expect(await heightIn(400), inAShortRoom);
+  });
+
   testWidgets('across, a strip that does NOT fit: the short words keep '
       'their width and the long ones share what is left, evenly — and the '
       'strip is as wide as its room', (tester) async {

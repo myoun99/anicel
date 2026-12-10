@@ -60,9 +60,16 @@ class QaPenRawState {
     required this.sequence,
     this.tilt,
     this.twistDegrees,
+    this.heardAgo = Duration.zero,
   });
 
   final int flags;
+
+  /// How long before it was asked for the observer heard it — null when it
+  /// heard none since it started. The native side stamps it as HID delivers
+  /// it, so whether it still speaks for the pen is read at the ask, with no
+  /// tick of the app's (the-pen-poll-ticks-while-the-app-idles).
+  final Duration? heardAgo;
 
   /// Monotonic report counter — tells "no new report" apart from "a new
   /// report that repeats the previous flags".
@@ -180,8 +187,9 @@ class QaTabletBridge {
   static const int abiVersion = 4;
 
   /// The Raw Input observer's own ABI: v2 (desktop-pen-tilt) hands over the
-  /// report's tilt as well, v3 (F-176-Q9) its twist.
-  static const int rawAbiVersion = 3;
+  /// report's tilt as well, v3 (F-176-Q9) its twist, v4 its age
+  /// (the-pen-poll-ticks-while-the-app-idles).
+  static const int rawAbiVersion = 4;
 
   static bool _instantiated = false;
   static QaTabletBridge? _instance;
@@ -206,9 +214,11 @@ class QaTabletBridge {
   );
 
   /// A report's floats: flags and counter, then the tilt and whether the
-  /// report carried one, then the twist and whether.
-  static const int _rawFloats = 7;
-  final Pointer<Float> _rawBuffer = malloc<Float>(_rawFloats);
+  /// report carried one, then the twist and whether, then how long ago it
+  /// was heard.
+  @visibleForTesting
+  static const int rawFloats = 8;
+  final Pointer<Float> _rawBuffer = malloc<Float>(rawFloats);
 
   final Pointer<Int32> _gapBuffer = malloc<Int32>();
 
@@ -284,19 +294,23 @@ class QaTabletBridge {
 
   /// The newest decoded HID report; null when the observer is not live.
   QaPenRawState? pollRawInput() {
-    if (_rawPoll(_rawBuffer, _rawFloats) == 0) {
+    if (_rawPoll(_rawBuffer, rawFloats) == 0) {
       return null;
     }
-    return rawStateFrom(_rawBuffer.asTypedList(_rawFloats));
+    return rawStateFrom(_rawBuffer.asTypedList(rawFloats));
   }
 
   /// The report `qpr_poll` wrote as [floats]: flags, counter and, where the
-  /// report carried them, its tilt and its twist.
+  /// report carried them, its tilt and its twist, and how long ago it was
+  /// heard — none heard is infinitely long ago.
   @visibleForTesting
   static QaPenRawState rawStateFrom(Float32List floats) => QaPenRawState(
     flags: floats[0].toInt(),
     sequence: floats[1].toInt(),
     tilt: floats[4] != 0 ? (x: floats[2], y: floats[3]) : null,
     twistDegrees: floats[6] != 0 ? floats[5] : null,
+    heardAgo: floats[7].isFinite
+        ? Duration(microseconds: (floats[7] * 1000).round())
+        : null,
   );
 }

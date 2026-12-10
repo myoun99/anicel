@@ -75,10 +75,10 @@ void main() {
     HistoryManager history,
   ) {
     history.execute(
-      BrushStrokeHistoryCommand(
+      BrushStrokeHistoryCommand.of(
         coordinator: coordinator,
         strokeData: BrushStrokeCommitData(sourceDabs: strokeDabs()),
-      ),
+      )!,
     );
   }
 

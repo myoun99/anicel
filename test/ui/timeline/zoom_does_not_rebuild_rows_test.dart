@@ -12,6 +12,7 @@ import 'package:anicel/src/ui/timeline/frame_ruler_view.dart';
 import 'package:anicel/src/ui/timeline/property_lane_model.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_exposure_state.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_cells_row.dart';
+import 'package:anicel/src/ui/timeline/timeline_frame_geometry.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_rows_scroll_body.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_hooks.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart';
@@ -23,6 +24,7 @@ import 'package:anicel/src/ui/timeline/timeline_row_run_labels_painter.dart';
 
 import '../../helpers/row_berths_in_order.dart';
 import 'timeline_cell_probe.dart';
+import 'timeline_frame_geometry_probe.dart';
 import '../../helpers/named_finders.dart';
 
 /// R28 #4: a ZOOM STEP MUST NOT REBUILD A PAINTED ROW.
@@ -63,6 +65,16 @@ void main() {
     return TimelineCellExposureState.uncovered;
   }
 
+  // The host's frames — the rows' and their window both, one handle a
+  // test keeps ([TimelineFrameRowsScrollBody.frames]).
+  late ValueNotifier<TimelineFrameGeometry> frames;
+  setUp(
+    () => frames = testFrameGeometry(
+      frameCellExtent: 24,
+      frameEndIndexExclusive: 12,
+    ),
+  );
+
   Widget harness(
     List<Layer> layers,
     double cellWidth, {
@@ -76,6 +88,13 @@ void main() {
     final metrics = TimelineGridMetrics(
       frameCellWidth: cellWidth,
       layerRowHeight: 28,
+    );
+    // Published as a host publishes where it lays its frames: the rows
+    // follow it, and nothing here builds them.
+    frames.value = TimelineFrameGeometry(
+      frameCellExtent: cellWidth,
+      frameStartIndex: 0,
+      frameEndIndexExclusive: 12,
     );
     return MaterialApp(
       home: Scaffold(
@@ -101,11 +120,8 @@ void main() {
                 rulerView: rulerView,
                 unionLaneForLayer: unionLaneForLayer,
               ),
-              frameStartIndex: 0,
-              frameEndIndexExclusive: 12,
-              leadingFrameSpacerWidth: 0,
-              trailingFrameSpacerWidth: 0,
-              totalFrameContentWidth: 12 * cellWidth,
+              frames: frames,
+              geometry: frames,
               metrics: metrics,
             ),
           ),

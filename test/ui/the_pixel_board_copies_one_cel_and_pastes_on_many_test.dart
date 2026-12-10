@@ -1,7 +1,9 @@
+import 'dart:async' show unawaited;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show debugWaitsHere;
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_cache_invalidation.dart';
@@ -24,6 +26,7 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 
 import '../helpers/a_move_lands.dart';
+import '../helpers/settle_async.dart';
 
 /// 🗣️I-55 (유저 2026-10-01): 픽셀 복사 · 픽셀 위 붙여넣기 · 픽셀 아래
 /// 붙여넣기 in the 색 편집 list — 「픽셀복사는 화면 전체(현재 셀의 그림
@@ -195,6 +198,46 @@ void main() {
       reason: 'a copy leaves the cel as it was — 잘라내기 is the row above',
     );
     expect(session.historyManager.canUndo, isFalse, reason: 'and writes none');
+  });
+
+  // 🚨card whole-canvas-pixel-verbs-are-slow-on-a-5000-canvas ③ (브러시/
+  // 렌더링 2026-12-10): the press waited for the lift to say whether it
+  // took anything. One block's step now, as a confirm is (a-single-cel-
+  // confirm-still-waits-for-the-gpu-in-its-step-Q1 = a).
+  testWidgets('🚨a copy reads its piece ahead with no wait for the GPU here, '
+      'and its step holds what was told — the piece it reads where it '
+      'stands, waited for', (tester) async {
+    final session = await pump(tester);
+    paint(session, 'c0', left: 10, top: 10, right: 20, bottom: 20, rgba: red);
+    await tester.pump();
+    await theMoveLands(tester, session);
+    final press = session.pixelVerbs.pixelClipboardVerbStep(
+      PixelClipboardVerb.copy,
+    );
+    // Counted where the copy is the only one at work — the press, and its
+    // step: the app's own frames meanwhile wait for theirs.
+    var waits = debugWaitsHere;
+    var told = false;
+    unawaited(press.ahead!((_) {}).then((_) => told = true));
+    expect(debugWaitsHere, waits, reason: 'a wait for the GPU at the press');
+    expect(await settleAsync(tester, () => told), isTrue);
+    expect(
+      session.appClipboard.pixels.piece,
+      isNull,
+      reason: 'held by its step',
+    );
+    waits = debugWaitsHere;
+    press.step();
+    final piece = session.appClipboard.pixels.piece!;
+    expect(debugWaitsHere, waits, reason: 'the step read it again, waited');
+    session.pixelVerbs.pixelClipboardVerbStep(PixelClipboardVerb.copy).step();
+    final waited = session.appClipboard.pixels.piece!;
+    expect(
+      (piece.originLeft, piece.originTop, piece.image.width),
+      (waited.originLeft, waited.originTop, waited.image.width),
+    );
+    expect(piece.image.rgba, waited.image.rgba);
+    expect(piece.image.rgba.sublist(0, 4), red, reason: 'LIVENESS');
   });
 
   // 🗣️I-90 (유저 2026-10-10): 「픽셀 잘라내기 버튼 신설. 복사버튼 위. 내용은

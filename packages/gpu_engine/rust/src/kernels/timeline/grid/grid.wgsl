@@ -1,9 +1,11 @@
 // A frame grid's tile (gpu-int-spec-timeline ①): the op stream the grids
 // write (timeline_grid_tile_ops.dart) drawn one thread a pixel, each
-// walking the ops in order and laying every one that reaches its pixel
-// over the last by the blend family's normal composite. Laid in the
-// shader, never by the hardware's blending, which a device may round its
-// own way.
+// walking the ops its bin lists in order (mod.rs `binned` — every op whose
+// reach meets the bin) and laying every one that reaches its pixel over
+// the last by the blend family's normal composite. Laid in the shader,
+// never by the hardware's blending, which a device may round its own way.
+// ↩️Every pixel walked the whole stream (F-658-Q3, 12-08: `binned` has
+// why).
 //
 // ↩️The C rasterizer's own byte-rounded premultiplied source-over was
 // carried here first; it answers the question blend_composite(normal)
@@ -38,11 +40,12 @@ struct Params {
   // The tile's pixel before any op, as an RGBA word: r | g<<8 | b<<16 |
   // a<<24.
   background: u32,
-  words: u32,
+  // A bin's side in pixels, and how many bins a row of them holds.
+  bin: u32,
+  bins_across: u32,
   atlas_width: u32,
   atlas_height: u32,
   pad0: u32,
-  pad1: u32,
 }
 
 // A part of the batch's one plane, as the stream is (mod.rs, `GridTile::encode`).
@@ -50,6 +53,9 @@ struct Params {
 @group(0) @binding(1) var<storage, read> ops: array<i32>;
 @group(0) @binding(2) var atlas: texture_2d<u32>;
 @group(0) @binding(3) var tile: texture_storage_2d<__FORMAT__, write>;
+// A word a bin and one past, where its list starts here; then the lists,
+// each op's first word in `ops` (mod.rs `binned`).
+@group(0) @binding(4) var<storage, read> bins: array<u32>;
 
 const OP_FILL_RECT: i32 = 1;
 const OP_HLINE: i32 = 2;
@@ -273,17 +279,18 @@ fn grid(@builtin(global_invocation_id) id: vec3<u32>) {
   }
   let p = vec2<i32>(id.xy);
   var pixel = blend_unpack8(params.background);
-  var at = 0u;
+  let bin = (id.y / params.bin) * params.bins_across + id.x / params.bin;
+  let end = bins[bin + 1u];
   // The stream is whole and every op known (mod.rs checks it before a
-  // pass), so each case moves `at` on by its own words.
-  while (at < params.words) {
+  // pass); the list holds where each op the bin meets starts, in order.
+  for (var next = bins[bin]; next < end; next += 1u) {
+    let at = bins[next];
     switch (ops[at]) {
       case OP_FILL_RECT, OP_HLINE: {
         let rgba = bitcast<u32>(ops[at + 5u]);
         if (inside(p, ops[at + 1u], ops[at + 2u], ops[at + 3u], ops[at + 4u])) {
           pixel = laid(pixel, rgba, (rgba >> 24u) * 257u);
         }
-        at += 6u;
       }
       case OP_VLINE: {
         // x, y, length, thickness: the length runs down.
@@ -291,7 +298,6 @@ fn grid(@builtin(global_invocation_id) id: vec3<u32>) {
         if (inside(p, ops[at + 1u], ops[at + 2u], ops[at + 4u], ops[at + 3u])) {
           pixel = laid(pixel, rgba, (rgba >> 24u) * 257u);
         }
-        at += 6u;
       }
       case OP_GLYPH: {
         // dest x, y, atlas x, y, w, h: the atlas window laid at the
@@ -307,7 +313,6 @@ fn grid(@builtin(global_invocation_id) id: vec3<u32>) {
           let c = textureLoad(atlas, source, 0).r;
           pixel = laid(pixel, rgba, blend_mul((rgba >> 24u) * 257u, c * 257u));
         }
-        at += 8u;
       }
       case OP_RRECT_FILL: {
         let rgba = bitcast<u32>(ops[at + 7u]);
@@ -317,7 +322,6 @@ fn grid(@builtin(global_invocation_id) id: vec3<u32>) {
             pixel = laid(pixel, rgba, covered(rgba, c));
           }
         }
-        at += 8u;
       }
       case OP_RRECT_RING: {
         // The box's coverage less its hole's: x, y, w, h, radius, corner
@@ -337,7 +341,6 @@ fn grid(@builtin(global_invocation_id) id: vec3<u32>) {
             pixel = laid(pixel, rgba, covered(rgba, c));
           }
         }
-        at += 10u;
       }
       case OP_GRIP: {
         // x, y, w, h, the paper's corner, its bleed, the corner (one mask
@@ -349,7 +352,6 @@ fn grid(@builtin(global_invocation_id) id: vec3<u32>) {
             pixel = laid(pixel, rgba, covered(rgba, c));
           }
         }
-        at += 9u;
       }
       case OP_TRIANGLE_RING: {
         // x, y, w, h, line, rgba.
@@ -360,11 +362,8 @@ fn grid(@builtin(global_invocation_id) id: vec3<u32>) {
             pixel = laid(pixel, rgba, covered(rgba, c));
           }
         }
-        at += 7u;
       }
-      default: {
-        at = params.words;
-      }
+      default: {}
     }
   }
   let packed = blend_pack8(pixel);

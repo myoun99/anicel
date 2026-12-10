@@ -31,6 +31,7 @@ import 'berth_row.dart';
 import 'memo_token.dart' show KeptPiece;
 import '../widgets/named.dart';
 import '../widgets/rail_glyph_button.dart';
+import '../widgets/value_box_row.dart';
 import '../text/text_line.dart' show textLineTypeIn;
 import 'layer_plate_words.dart';
 import 'row_control_surface.dart';
@@ -272,6 +273,10 @@ const double layerTakeSlotWidth = layerMarkSlotWidth;
 /// **테이크가 없는 행도 똑같이 예약한다** — ⛔없다가 생기는 UI 금지.
 const double layerLabelSlotWidth = layerMarkSlotWidth + layerTakeSlotWidth;
 const double layerLaneToggleSlotWidth = 16;
+
+/// The blend's steps (🗣️I-203): a split slot ([railSlotHalves]) in the
+/// twirl's box, right of the opacity bar.
+const double layerBlendStepSlotWidth = layerLaneToggleSlotWidth;
 const double layerClipSlotWidth = 22;
 const double layerFxSlotWidth = 22;
 const double layerVisibilitySlotWidth = 22;
@@ -370,9 +375,7 @@ LayerRailColumnWidths layerRailColumnWidthsIn(BuildContext context) {
     // bar (F-606, 2026-11-16 → I-177, 11-17).
     blend: layerBlendSlotWidth + layerBlendColumnGrowthIn(context),
     // Two boxes, each as much wider as its name and its widest number.
-    laneValue:
-        layerLaneValueSlotWidth +
-        2 * FieldSlider.widthGrowthIn(context, const [_laneValueWidest]),
+    laneValue: ValueBoxRow.pairExtentIn(context),
   );
   _railColumnsMemo = (key: key, columns: columns);
   return columns;
@@ -401,8 +404,10 @@ LayerRailColumnWidths layerRailColumnWidthsIn(BuildContext context) {
 /// the rail pays the column's growth: 「값 칸이 188에서 약 260px로 넓어지고,
 /// 레일도 그만큼 넓어집니다」 (asked 2026-10-10, 「문제없는데」). ↩️80px, the
 /// value written in blue and shrunk to fit it; then 188, two bare boxes.
-const double layerLaneValueSlotWidth =
-    2 * _laneValueBoxWidth + layerLaneValueBoxGap + layerLaneValueHandsWidth;
+///
+/// The pair's own room ([ValueBoxRow.pairExtent]): a tool's X and Y stand
+/// side by side where they have it (F-668).
+const double layerLaneValueSlotWidth = ValueBoxRow.pairExtent;
 
 /// What a pair's HANDS take of the column — each box's ± and pencil
 /// ([FieldSlider.handsReach]) — the room the rail pays along its length for
@@ -410,16 +415,6 @@ const double layerLaneValueSlotWidth =
 /// none of: there a lane's value row, turned, fits in the lane's own column
 /// under its name (`XSheetTimelineGrid.naturalHeaderBlockExtent`).
 const double layerLaneValueHandsWidth = 2 * FieldSlider.handsReach;
-
-/// One of the column's boxes at 1×, before its hands.
-const double _laneValueBoxWidth = 91;
-
-/// Between a pair's two boxes: the tool settings' gap between two cells.
-const double layerLaneValueBoxGap = 6;
-
-/// What one of the column's boxes says at its widest: its name and a
-/// four-digit coordinate with its sign.
-const String _laneValueWidest = 'X -0000.00';
 
 /// The per-layer onion-skin toggle column (UI-R17 #5, TVPaint style).
 const double layerOnionSlotWidth = 22;
@@ -1024,6 +1019,18 @@ String layerKindDisplayName(LayerKind kind) =>
 Color layerMarkColor(LayerMark mark) =>
     resolveLayerMarkColor(mark, noneColor: timelineDrawingHeldColor);
 
+/// What [mark]'s own swatch paints — its plate on the rail, its dot in a
+/// list, the export window's label picker: [layerMarkColor], and for
+/// 「라벨 없음」 nothing (null) — the place kept, nothing drawn in it.
+///
+/// 🗣️F-665 (유저 2026-12-07): 「색라벨 라벨없음은 그냥 빈공간으로(바탕색으로
+/// 칠한다기보다 버튼은 있지만 그림 없게 투명하게? 가능한가? 패널
+/// 래스터라이즈나 뭐 그런 가벼운것도 생각해서.) … 다크모드에선 뒤 바탕색만
+/// 보이는 빈공간」. ⚖️A block is not a swatch: an unlabelled row's blocks
+/// keep the paper ([layerMarkColor], F-64).
+Color? layerMarkSwatch(LayerMark mark) =>
+    mark.isNone ? null : layerMarkColor(mark);
+
 /// The unabbreviated reading — 「축약어 쓰지 않을때는 축약하지마」. The chip
 /// writes the abbreviations through [layerMarkChipText] instead.
 ///
@@ -1336,7 +1343,7 @@ List<PanelFlyoutEntry> layerMarkFlyoutEntries({
   PanelFlyoutItem(
     keyValue: 'layer-mark-option-none',
     label: AppText.strings.tlLayerMarkNone,
-    swatch: layerMarkColor(LayerMark.none),
+    swatch: PanelFlyoutSwatch(layerMarkSwatch(LayerMark.none)),
     onSelected: () => onSelected(LayerMark.none),
   ),
   for (final process in LayerProcess.values)
@@ -1347,7 +1354,7 @@ List<PanelFlyoutEntry> layerMarkFlyoutEntries({
       // widgets, one key, and every finder that touched either one broke.
       keyValue: 'layer-mark-stage-${process.jsonValue}',
       label: layerStepLabel(process),
-      swatch: layerMarkColor(labelsOf(process).first),
+      swatch: PanelFlyoutSwatch(layerMarkSwatch(labelsOf(process).first)),
       // 소재(上がり) first — 그 공정의 작업본이다. 이것이 「수정 없음」 자리를
       // 대신한다. 용지는 소재 대신 용지-LO 가 그 자리에 선다([labelsOf]).
       // ↩️용지는 하위 없이 고르는 항목 하나였다(F-578 까지).
@@ -1361,7 +1368,7 @@ List<PanelFlyoutEntry> layerMarkFlyoutEntries({
               null => AppText.strings.tlLayerMarkSource,
               final step => layerStepLabel(step),
             },
-            swatch: layerMarkColor(option),
+            swatch: PanelFlyoutSwatch(layerMarkSwatch(option)),
             onSelected: () => onSelected(option),
           ),
       ],
@@ -1447,15 +1454,16 @@ class LayerMarkPlate extends LeafRenderObjectWidget {
   /// `AppAccentSettings`, beside the weight that used to be a setting too.
   static const FontWeight _fontWeight = FontWeight.w400;
 
-  /// ⑳ every plate is FILLED, `none` included — it is the paper colour
-  /// rather than a hole in the rail.
+  /// The label's swatch ([layerMarkSwatch]): 「라벨 없음」 fills nothing,
+  /// the row's own ground showing through the plate (F-665).
+  /// ↩️⑳ filled every plate, `none` included, with the paper colour.
   ///
   /// ⚠️0.45 is the rail's own 「off」 alpha — the same one the onion and
   /// fx icons wear — so a hidden layer reads as off in one language
   /// rather than in three.
-  Color get _fill => !isVisible
-      ? layerMarkColor(mark).withValues(alpha: AppColors.offAlpha)
-      : layerMarkColor(mark);
+  Color? get _fill => !isVisible
+      ? layerMarkSwatch(mark)?.withValues(alpha: AppColors.offAlpha)
+      : layerMarkSwatch(mark);
 
   /// The words the plate writes, in its reading order, inked by the frame
   /// blocks' own luminance law ([timelineTextOnColor], #1109) — 유저:
@@ -1491,7 +1499,10 @@ class LayerMarkPlate extends LeafRenderObjectWidget {
       fontSize: _fontSize,
       fontWeight: _fontWeight,
       height: SectionBandZone.lineHeight,
-      color: timelineTextOnColor(_fill),
+      color: switch (_fill) {
+        final fill? => timelineTextOnColor(fill),
+        null => null,
+      },
     );
     final (:process, :step) = layerMarkChipText(mark, writtenOut: writtenOut);
     return [

@@ -695,6 +695,26 @@ class Standing {
     );
   }
 
+  /// Standing reached by a WALK — the layer keys and the flip's rows
+  /// (`EditorActionIds.layerUp` · `layerDown`), on either panel: it lets the
+  /// timeline's selections go wherever it lands, inside them too, as the
+  /// frame flip and the one-frame step do at their own entrances
+  /// (`FrameVerbs`), and stands there.
+  ///
+  /// 🗣️F-664 (유저 2026-12-07): 「프레임 선택범위하고 플립하면 풀리게하는거
+  /// 레이어에도 똑같이 적용하라하지않았나? … 레이어 선택범위 내에서 이동해도
+  /// 풀리게 하라하지않았나?」. ↩️The walk stood through [standOnRow] alone
+  /// (60db8ef2e, 08-27), and so took on T10's guard — a PRESS inside the
+  /// selection keeps it, being the start of a move (79b5b6fe8) — though a
+  /// walk starts none: a step inside a layer range kept the range.
+  void walkToRow(
+    TimelineRowAddress row, {
+    WorkingPanel panel = WorkingPanel.timeline,
+  }) {
+    _selection.clearTimelineSelections();
+    standOnRow(row, panel: panel);
+  }
+
   /// The frame a stand names, and [then] once it lands: a press on another
   /// cut's frame waits with its cut (the-standing-canvas-composes-a-frame-
   /// twice-before-its-picture-Q3 = stand), and what follows it is done in

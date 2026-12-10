@@ -160,7 +160,7 @@ void main() {
   /// [paper] on page [pageIndex], where the screen shows it.
   Offset onScreen(WidgetTester tester, int pageIndex, Offset paper) {
     final page = find.byKey(ValueKey<String>('conte-page-$pageIndex'));
-    final view = tester.widget<ConteBookPage>(page).viewport;
+    final view = tester.widget<ConteBookPage>(page).views.shown;
     final at = view.canvasToViewport(CanvasPoint(x: paper.dx, y: paper.dy));
     return tester.getTopLeft(page) + Offset(at.x, at.y);
   }

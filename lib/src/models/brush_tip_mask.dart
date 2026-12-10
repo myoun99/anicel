@@ -92,7 +92,8 @@ BrushTipMask brushTipMaskWithCachedLevels(
   // A slider DRAG is a fresh value every frame and every one of them is a
   // real bake, so the only thing to bound here is what the drag leaves
   // behind afterwards.
-  return (_levelCache[mask] ??= BoundedMemo(_levelsPerMaskLimit)).resolve(
+  return _levelCache.resolve(
+    mask,
     (invert: invert, brightness: brightness, contrast: contrast),
     () => brushTipMaskWithLevels(
       mask,
@@ -107,8 +108,9 @@ const int _levelsPerMaskLimit = 4;
 
 typedef _MaskLevels = ({bool invert, double brightness, double contrast});
 
-final Expando<BoundedMemo<_MaskLevels, BrushTipMask>> _levelCache = Expando(
+final BoundedMemoOn<_MaskLevels, BrushTipMask> _levelCache = BoundedMemoOn(
   'brushTipMaskLevels',
+  _levelsPerMaskLimit,
 );
 
 /// [mask] smoothed by a box [across] texels wide along its rows and [down]
@@ -230,15 +232,15 @@ BrushTipMask brushTipMaskSmoothedCached(
   double widthOf(int eighths) =>
       eighths == _noWidth ? 0.0 : math.pow(2.0, eighths / 8).toDouble();
   final key = (eighths(across), eighths(down));
-  return (_smoothedCache[mask] ??= BoundedMemo(_smoothingsPerMaskLimit))
-      .resolve(
-        key,
-        () => brushTipMaskSmoothed(
-          mask,
-          across: widthOf(key.$1),
-          down: widthOf(key.$2),
-        ),
-      );
+  return _smoothedCache.resolve(
+    mask,
+    key,
+    () => brushTipMaskSmoothed(
+      mask,
+      across: widthOf(key.$1),
+      down: widthOf(key.$2),
+    ),
+  );
 }
 
 const int _smoothingsPerMaskLimit = 16;
@@ -246,8 +248,10 @@ const int _smoothingsPerMaskLimit = 16;
 /// An eighth-octave count no width rounds to: a width of 0.
 const int _noWidth = -1 << 30;
 
-final Expando<BoundedMemo<(int, int), BrushTipMask>> _smoothedCache =
-    Expando('brushTipMaskSmoothed');
+final BoundedMemoOn<(int, int), BrushTipMask> _smoothedCache = BoundedMemoOn(
+  'brushTipMaskSmoothed',
+  _smoothingsPerMaskLimit,
+);
 
 
 /// A sampled (bitmap) brush tip: a square grayscale alpha mask.

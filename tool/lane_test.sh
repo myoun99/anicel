@@ -236,6 +236,7 @@ echo "$(basename "$(dirname "$(dirname "$(dirname "$PWD")")")") cargo $*" >> "$L
 if [ "$1" = metadata ]; then
   printf '%s\n' '{"packages":[{"name":"gpu_engine","version":"0.1.0","dependencies":[' \
     '{"name":"cpal","kind":null,"target":null},{"name":"have","kind":null,"target":null},' \
+    '{"name":"fx_wgsl","kind":null,"target":null},{"name":"have-git","kind":null,"target":null},' \
     '{"name":"android-only","kind":null,"target":"cfg(target_os = \"android\")"},' \
     '{"name":"windows-only","kind":null,"target":"cfg(windows)"}]}]}'
   exit 0
@@ -723,16 +724,27 @@ check "and pays for them, debug and release — one list says what they answer t
 # host-only, which that entry declares for this machine's triple — and two
 # for others': android-only, which the member declares for Android, and
 # alsa, which cpal's index entry declares for Linux.
+# 🆕And two crates from git (2026-12-09, the-fx-sdk-zip-has-no-public-path):
+# fx_wgsl, whose commit no database in the cargo home holds, is named by
+# the lock's source; have-git, whose commit one does, is not.
 quiet "$E/home" open absent; mkdir -p "$HW/lane-absent/packages/gpu_engine/rust"
 REGISTRY='source = "registry+https://github.com/rust-lang/crates.io-index"'
+SDK='git+https://example.invalid/anicel-fx-sdk?tag=v2.1.0#bd1f7fbd8719e28c4a2a6532472f45de055e3792'
+git init -q "$E/have-sdk" && git -C "$E/have-sdk" commit -q --allow-empty -m "held"
+HAVE_GIT="git+https://example.invalid/have-sdk.git?tag=v1#$(git -C "$E/have-sdk" rev-parse HEAD)"
+mkdir -p "$E/cargo-home/git/db"
+git clone -q --bare "$E/have-sdk" "$E/cargo-home/git/db/have-sdk-0123456789abcdef"
 printf '%s\n' '[[package]]' 'name = "alsa"' 'version = "0.11.0"' "$REGISTRY" '' \
   '[[package]]' 'name = "android-only"' 'version = "1.0.0"' "$REGISTRY" '' \
   '[[package]]' 'name = "cpal"' 'version = "0.18.2"' "$REGISTRY" \
   'dependencies = [' ' "alsa",' ' "dasp_sample",' ' "host-only",' ']' '' \
   '[[package]]' 'name = "dasp_sample"' 'version = "0.11.0"' "$REGISTRY" '' \
+  '[[package]]' 'name = "fx_wgsl"' 'version = "2.1.0"' "source = \"$SDK\"" '' \
   '[[package]]' 'name = "gpu_engine"' 'version = "0.1.0"' \
-  'dependencies = [' ' "android-only",' ' "cpal",' ' "have",' ' "windows-only",' ']' '' \
+  'dependencies = [' ' "android-only",' ' "cpal",' ' "fx_wgsl",' ' "have",' ' "have-git",' \
+  ' "windows-only",' ']' '' \
   '[[package]]' 'name = "have"' 'version = "1.0.0"' "$REGISTRY" '' \
+  '[[package]]' 'name = "have-git"' 'version = "1.0.0"' "source = \"$HAVE_GIT\"" '' \
   '[[package]]' 'name = "host-only"' 'version = "1.0.0"' "$REGISTRY" '' \
   '[[package]]' 'name = "windows-only"' 'version = "1.0.0"' "$REGISTRY" \
   > "$HW/lane-absent/packages/gpu_engine/rust/Cargo.lock"
@@ -758,14 +770,16 @@ O=$(CARGO_HOME="$HOME_SPELT" LANE_TEST_CARGO=absent out "$E/home" land absent)
 has "a crate lane whose build takes a crate not downloaded here is refused" \
   "$O" "has not downloaded every crate its build takes — this is refusal 8"
 has "and it names the crates this machine's build takes, for its cfg, its triple and through a crate" \
-  "$O" "Not here: cpal-0.18.2 dasp_sample-0.11.0 host-only-1.0.0 windows-only-1.0.0 "
+  "$O" "Not here: cpal-0.18.2 dasp_sample-0.11.0 $SDK host-only-1.0.0 windows-only-1.0.0 "
 lacks "and not the one that is here" "$O" "have-1.0.0"
+lacks "nor the git source whose commit the cargo home holds" "$O" "have-sdk"
 lacks "nor the workspace's own" "$O" "gpu_engine-0.1.0"
 lacks "nor one a member takes for another platform" "$O" "android-only"
 lacks "nor one a crate takes for another platform" "$O" "alsa"
 has "and the command that would download this platform's alone" "$O" \
   "cargo fetch --locked --target x86_64-lane-test)"
-has "and the cargo home it looked in" "$O" "Looked in: $HOME_SPELT/registry/cache "
+has "and the cargo home it looked in" "$O" \
+  "Looked in: $HOME_SPELT/registry/cache · $HOME_SPELT/git/db "
 check "master did not move" "$(git -C "$E/home" rev-parse master)" "$BEFORE"
 
 say "U NOBODY IS ASKED FOR A LOGIN: every call that reached the mirror in this whole run"

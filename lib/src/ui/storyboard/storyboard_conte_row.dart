@@ -56,7 +56,6 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     this.pointerRowsAt,
     required this.layoutEntries,
     required this.height,
-    required this.timelineScale,
     required this.frameGeometry,
     required this.windowBucket,
     required this.showSeconds,
@@ -112,11 +111,16 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   /// Its label's height ([_StoryboardRowHeights.conte]) — one row.
   @override
   final double height;
-  final TimelineScale timelineScale;
 
   /// The panel's live frame-axis geometry: what the blocks are painted on,
   /// and what the shared gesture reads to turn a pointer position into a
   /// track-global frame.
+  ///
+  /// ⛔The ZOOM rides here alone, read where it is drawn — no scale beside
+  /// it in [facts]: as one, every zoom step built the row again, its
+  /// cells, its labels and its pictures' painter (R28 #4's law, the
+  /// timeline row's; F-658, 유저 2026-12-08: 「콘티패널 줌 조작할때 …
+  /// 느리고」).
   @override
   final TimelineFrameGeometryHandle frameGeometry;
 
@@ -441,8 +445,6 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     pointerRowsAt != null,
     ByList(layoutEntries),
     height,
-    timelineScale.pixelsPerFrame,
-    timelineScale.minBlockWidth,
     ByIdentity(frameGeometry),
     ByIdentity(windowBucket),
     showSeconds,
@@ -463,13 +465,17 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
 
   @override
   Widget buildKept(BuildContext context) =>
-      TimelineRowGripStateHolder(builder: (grips) => _row(context, grips));
+      TimelineRowPointerStateHolder(
+        builder: (grips, hoveredBlock) => _row(context, grips, hoveredBlock),
+      );
 
   /// The row, its [grips]' state held for its edges to tell and its cells
-  /// to draw by (F-604, [TimelineRowPaperGrips]).
+  /// to draw by (F-604, [TimelineRowPaperGrips]), and the block it hovers
+  /// held for its block pictures' plates ([hoveredBlock], F-667).
   Widget _row(
     BuildContext context,
     ValueNotifier<TimelineRowGripState> grips,
+    ValueNotifier<int?> hoveredBlock,
   ) {
     final shown = trackConteRowShown(trackId, layoutEntries, seat: seat);
     final headShown = _headShown();
@@ -485,64 +491,97 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
       geometry: frameGeometry,
       height: height,
       windowIsStill: windowIsStill,
-      child: Stack(
-        children: [
-          _cells(
-            context,
-            shown,
-            headShown: headShown,
-            paperGrips: edges?.paperGrips,
-          ),
-          // Each panel's length at its end — the timeline row's own print
-          // (F-228), over the paper and under everything that answers.
-          _runLabels(
-            context,
-            shown,
-            shown: headShown,
-            celContent: _celContent(shown),
-          ),
-          ?_blockPictures(context, shown),
-          // Where each cut begins — the projection rows' dashed line, the
-          // camera row's own ([StoryboardCutStartsPainter]).
-          _StoryboardCutStarts(
-            paintKey: ValueKey<String>('storyboard-conte-cut-starts-$_scope'),
-            starts: [for (final entry in layoutEntries) entry.startFrame],
-            geometry: frameGeometry,
-            windowBucket: windowBucket,
-          ),
-          if (seat == 0) _createButtons(context),
-          // The cells' press — the S rows' and the transition row's own
-          // layer, addressed to this row ([trackConteRowId], the id the
-          // row's shown layer wears). Translucent and mounted BEFORE the
-          // gesture and the grips, so they keep their priority.
-          if (onRowFramePress != null ||
-              onCreateStoryboardLayer != null ||
-              edit != null)
-            _storyboardRowPressLayer(
-              key: ValueKey<String>('storyboard-conte-press-$_scope'),
-              row: LayerRowAddress(shown.id),
-              cellExtent: timelineScale.pixelsPerFrame,
-              frameAt: (local) => _frameAtX(local.dx),
-              onRowFramePress: _pressed,
-              onStand: onRowFramePress,
-              onEdit: edit,
-              onShiftTap:
-                  (seSelect?.shiftFrom ?? stripSelect?.shiftFrom) == null
-                  ? null
-                  : standDownForTheRange,
+      // A block in thumbnail mode follows the pointer as a cut block does,
+      // the timeline row's way (F-667) — hit where the row's own layers are
+      // hit ([BlockHoverRegion] says why not `opaque: false`).
+      child: BlockHoverRegion<int>(
+        hovered: hoveredBlock,
+        blockAt: pictures == null ? null : (local) => _blockAt(shown, local),
+        hitTestBehavior: HitTestBehavior.deferToChild,
+        child: Stack(
+          children: [
+            _cells(
+              context,
+              shown,
+              headShown: headShown,
+              paperGrips: edges?.paperGrips,
             ),
-          // Mounted UNDER the grips so the edges keep priority.
-          if (stripGesture != null) _gestureSlot(shown, stripGesture),
-          // THE EDGES ride ABOVE the range gesture so an edge keeps its
-          // priority over it; the middles keep the rest.
-          if (edges != null)
-            Positioned.fill(
-              key: ValueKey<String>('storyboard-edit-chrome-slot-$_scope'),
-              child: edges,
+            // Each panel's length at its end — the timeline row's own print
+            // (F-228), over the paper and under everything that answers.
+            _runLabels(
+              context,
+              shown,
+              shown: headShown,
+              celContent: _celContent(shown),
             ),
-        ],
+            ?_blockPictures(context, shown, hoveredBlock),
+            // Where each cut begins — the projection rows' dashed line, the
+            // camera row's own ([StoryboardCutStartsPainter]).
+            _StoryboardCutStarts(
+              paintKey: ValueKey<String>('storyboard-conte-cut-starts-$_scope'),
+              starts: [for (final entry in layoutEntries) entry.startFrame],
+              geometry: frameGeometry,
+              windowBucket: windowBucket,
+            ),
+            if (seat == 0) _createButtons(context),
+            // The cells' press — the S rows' and the transition row's own
+            // layer, addressed to this row ([trackConteRowId], the id the
+            // row's shown layer wears). Translucent and mounted BEFORE the
+            // gesture and the grips, so they keep their priority.
+            if (onRowFramePress != null ||
+                onCreateStoryboardLayer != null ||
+                edit != null)
+              _storyboardRowPressLayer(
+                key: ValueKey<String>('storyboard-conte-press-$_scope'),
+                row: LayerRowAddress(shown.id),
+                geometry: frameGeometry,
+                frameAt: (local) => _frameAtX(local.dx),
+                onRowFramePress: _pressed,
+                onStand: onRowFramePress,
+                onEdit: edit,
+                onShiftTap:
+                    (seSelect?.shiftFrom ?? stripSelect?.shiftFrom) == null
+                    ? null
+                    : standDownForTheRange,
+              ),
+            // Mounted UNDER the grips so the edges keep priority.
+            if (stripGesture != null) _gestureSlot(shown, stripGesture),
+            // Its blocks' markers, each cut's row's: over the range gesture,
+            // under the edges — the timeline row's order.
+            _StoryboardBlockMarkers(
+              layer: shown,
+              geometry: frameGeometry,
+              height: height,
+              big: pictures != null,
+            ),
+            // THE EDGES ride ABOVE the range gesture so an edge keeps its
+            // priority over it; the middles keep the rest.
+            if (edges != null)
+              Positioned.fill(
+                key: ValueKey<String>('storyboard-edit-chrome-slot-$_scope'),
+                child: edges,
+              ),
+          ],
+        ),
       ),
     );
+  }
+
+  /// The block of [shown] whose frames hold [local], by its start
+  /// ([BlockHoverRegion]).
+  ///
+  /// ⛔SECOND — the timeline row's `TimelineFrameCellsRow._blockAt` asks
+  /// the same of its layer (F-667). Two, so not merged (3의 규칙); a third
+  /// asker of a row's block at a frame merges the three beside
+  /// [timelineRowBlocks].
+  int? _blockAt(Layer shown, Offset local) {
+    final frame = _frameAtX(local.dx);
+    for (final (start, length) in timelineRowBlocks(shown)) {
+      if (frame >= start && frame < start + length) {
+        return start;
+      }
+    }
+    return null;
   }
 
   /// The row [shown] as its cells draw its blocks: the head's eye
@@ -576,6 +615,9 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     frameGeometry: frameGeometry,
     windowBucket: windowBucket,
     paperGripState: grips,
+    // F-667: in thumbnail mode the triangles keep to the bands, as the
+    // timeline's big row's and a cut block's do.
+    gripBand: pictures == null ? null : panelBandHeight,
   );
 
   /// THE blocks — the timeline's own row painter, on the cuts' conte layers
@@ -657,7 +699,11 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   /// painter is the one law and both hand it the cut block's plate; what
   /// differs is what they hand it — the track's pictures here, the row as
   /// it shows there. Two spellings, so 3의 규칙: a third merges them.
-  Widget? _blockPictures(BuildContext context, Layer shown) {
+  Widget? _blockPictures(
+    BuildContext context,
+    Layer shown,
+    ValueListenable<int?> hovered,
+  ) {
     final pictures = this.pictures;
     if (pictures == null) {
       return null;
@@ -670,10 +716,8 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
           crossAxisExtent: height,
           axis: Axis.horizontal,
           pictures: _picturesOnTheTrack(pictures),
-          plate: storyboardCutBlockBackgroundColor(
-            Theme.of(context).colorScheme,
-            hovered: false,
-          ),
+          colorScheme: Theme.of(context).colorScheme,
+          hovered: hovered,
           devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
           windowBucket: windowBucket,
         ),
@@ -881,7 +925,9 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
 /// ↩️They stood in the conte blocks' two bands inside the cut block, a
 /// triangle taking one band whole and never a picture (I-52, 유저
 /// 2026-09-28: 「썸네일이 존재하는 블록은 엣지를 썸네일 안가리도록 …
-/// 띠에만」); a block of this row has no picture to keep clear of.
+/// 띠에만」). A block of this row has a picture of its own where the row
+/// stands big (I-187), and there they keep to its bands again ([gripBand],
+/// F-667).
 class _StoryboardPanelEdges extends StatelessWidget {
   const _StoryboardPanelEdges({
     required this.trackId,
@@ -894,6 +940,7 @@ class _StoryboardPanelEdges extends StatelessWidget {
     required this.frameGeometry,
     required this.windowBucket,
     required this.paperGripState,
+    required this.gripBand,
   });
 
   final TrackId trackId;
@@ -920,6 +967,11 @@ class _StoryboardPanelEdges extends StatelessWidget {
   /// What the pointer does to the edges, told for the row's cells to draw
   /// them by ([TimelineRowEditChromeLayer.paperGrips]).
   final ValueNotifier<TimelineRowGripState> paperGripState;
+
+  /// The bands the triangles keep to where the blocks show their pictures
+  /// ([TimelineRowChromeResolver.gripBand]) — null where they take half the
+  /// paper.
+  final double? gripBand;
 
   /// The edges as the row's cells draw them with their paper (F-604):
   /// where this layer stands them, in the inks it tells.
@@ -955,6 +1007,7 @@ class _StoryboardPanelEdges extends StatelessWidget {
         crossAxisExtent: timelineRowPaperExtent(height),
         axis: Axis.horizontal,
         includeRunEdges: false,
+        gripBand: gripBand,
       );
 
   /// One entry per block of the row, in track order — what the edit chrome

@@ -25,7 +25,7 @@ import 'timeline/timeline_frame_range_policy.dart' show timelineDurationLabel;
 import 'widgets/command_pill.dart';
 import 'widgets/panel_flyout.dart';
 import 'timeline/layer_label_controls.dart'
-    show layerMarkColor, layerMarkFlyoutEntries;
+    show layerMarkFlyoutEntries, layerMarkSwatch;
 
 /// The CUT pill, mounted IDENTICALLY on the timeline and storyboard bars.
 ///
@@ -253,7 +253,9 @@ List<PanelFlyoutEntry> cutMenuEntries(
     PanelFlyoutItem(
       keyValue: 'cut-mark-button',
       label: AppText.strings.tlLayerMark,
-      swatch: layerMarkColor(session.cutVerbs.addressedCutMark),
+      swatch: PanelFlyoutSwatch(
+        layerMarkSwatch(session.cutVerbs.addressedCutMark),
+      ),
       submenuBuilder: () => layerMarkFlyoutEntries(
         onSelected: session.cutVerbs.setAddressedCutMark,
       ),

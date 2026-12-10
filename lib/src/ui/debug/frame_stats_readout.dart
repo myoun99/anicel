@@ -26,19 +26,22 @@ abstract final class FrameStatsLines {
   /// figure, not a zero.
   static String _orNone(Object? value) => value?.toString() ?? '—';
 
-  /// A finish's parts as the readout says them: queue, GPU, heard,
-  /// together, each `p50/p95` in milliseconds — `—` where no frame said
-  /// them.
+  /// A finish's parts as the readout says them ([finishPartsNamed]),
+  /// each `p50/p95` in milliseconds — `—` where no frame said them.
   static String _wentWords(FinishWentMillis? went) {
     if (went == null) {
       return '—';
     }
-    String part(double p50, double p95) =>
-        '${p50.toStringAsFixed(1)}/${p95.toStringAsFixed(1)}';
-    return 'queue ${part(went.queuedP50, went.queuedP95)}  '
-        'gpu ${part(went.polledP50, went.polledP95)}  '
-        'heard ${part(went.heardP50, went.heardP95)}  '
-        'together ${part(went.togetherP50, went.togetherP95)}';
+    final parts = finishPartsNamed(
+      queued: (went.queuedP50, went.queuedP95),
+      polled: (went.polledP50, went.polledP95),
+      heard: (went.heardP50, went.heardP95),
+      together: (went.togetherP50, went.togetherP95),
+    );
+    return [
+      for (final (name, (p50, p95)) in parts)
+        '$name ${p50.toStringAsFixed(1)}/${p95.toStringAsFixed(1)}',
+    ].join('  ');
   }
 
   /// What the engine's compiler made as the readout says it: how many,

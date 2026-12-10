@@ -3,7 +3,12 @@ import 'dart:math' as math;
 
 import '../core/mapped_or_same.dart';
 import '../core/sparse_map.dart';
-import '../models/attached_layer_resolve.dart' show isSyncedAttachedLayer;
+import '../models/attached_layer_resolve.dart'
+    show
+        attachedBaseOf,
+        attachedRowAsShown,
+        baseWithMirrorMarkersOf,
+        isSyncedAttachedLayer;
 import '../models/audio_clip.dart';
 import '../models/block_marker.dart';
 import '../models/block_run_lead_edge.dart';
@@ -18,6 +23,7 @@ import '../models/layer.dart';
 import '../models/layer_id.dart';
 import '../models/media_reference.dart';
 import '../models/movie_cel.dart';
+import '../models/row_block_markers.dart';
 import '../models/ruler_marker.dart' show RulerMarkerColor;
 import '../models/se_line_type.dart';
 import '../models/timeline_coverage.dart';
@@ -33,7 +39,7 @@ import '../services/commands/update_layer_timeline_command.dart';
 import '../services/commands/update_project_trailing_frames_command.dart';
 import '../services/history_manager.dart';
 import '../services/project_lookup.dart'
-    show celBankLanesOf, cutWritingRow, layerAnywhereOrNull;
+    show celBankLanesOf, cutWritingRow, layerAnywhereOrNull, stackWritingRow;
 import '../services/project_repository.dart';
 
 part 'timeline/timeline_marks.dart';
@@ -258,27 +264,33 @@ class TimelineController {
     required InbetweenMark? mark,
   }) => _marks.setMarksForFrames(framesByLayer, mark: mark);
   bool canHoldMarkerAt({required Layer layer, required int frameIndex}) =>
-      _marks.canHoldMarkerAt(layer: layer, frameIndex: frameIndex);
+      _marks.canHoldMarkerAt(layer: _marks.shown(layer), frameIndex: frameIndex);
   BlockMarker? markerAt({required Layer layer, required int frameIndex}) =>
-      _marks.markerAt(layer: layer, frameIndex: frameIndex);
+      _marks.markerAt(layer: _marks.shown(layer), frameIndex: frameIndex);
+  bool canHoldMarkerOnRowAt(LayerId layerId, int frameIndex) => _marks
+      .canHoldMarkerAt(layer: _marks._rowOf(layerId), frameIndex: frameIndex);
   void toggleMarkerForLayer({
     required LayerId layerId,
+    required int frameIndex,
     required RulerMarkerColor color,
-  }) => _marks.toggleMarkerForLayer(layerId: layerId, color: color);
+  }) => _marks.toggleMarkerForLayer(
+    layerId: layerId,
+    frameIndex: frameIndex,
+    color: color,
+  );
   BlockMarker? markerOnRowAt(LayerId layerId, int frameIndex) =>
       _marks.markerOnRowAt(layerId, frameIndex);
   void replaceMarkerOnRowAt(
     LayerId layerId,
     int frameIndex, {
-    required BlockMarker marker,
+    required BlockMarker? marker,
   }) => _marks.replaceMarkerOnRowAt(layerId, frameIndex, marker: marker);
-  Layer? layerWithMarkerMoved(
-    LayerId layerId, {
-    required int from,
-    required int to,
-  }) => _marks.layerWithMarkerMoved(layerId, from: from, to: to);
-  void moveMarker(LayerId layerId, {required int from, required int to}) =>
-      _marks.moveMarker(layerId, from: from, to: to);
+  Map<LayerId, Layer>? rowsWithMarkerMoved({
+    required RowCell from,
+    required RowCell to,
+  }) => _marks.rowsWithMarkerMoved(from: from, to: to);
+  void moveMarker({required RowCell from, required RowCell to}) =>
+      _marks.moveMarker(from: from, to: to);
   Map<LayerId, List<int>> markerFramesInBand({
     required Iterable<LayerId> layerIds,
     required int startIndex,

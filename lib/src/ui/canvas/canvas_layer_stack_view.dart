@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:gpu_engine/gpu_engine.dart'
     show
         GpuComposite,
+        GpuCorners,
         GpuEngine,
         GpuFloodPicture,
         GpuMask,
@@ -9,7 +10,14 @@ import 'package:gpu_engine/gpu_engine.dart'
         GpuPool,
         GpuSampling,
         GpuScreen,
+        GpuShowClose,
+        GpuShowOpen,
+        GpuShowQuad,
+        GpuShowScreen,
+        GpuShowStep,
+        GpuShowWithin,
         GpuSurface,
+        gpuColourOf,
         gpuTileBytes,
         gpuTileSide;
 
@@ -53,7 +61,8 @@ import '../../services/playback/cut_frame_composite_signature.dart'
         SeNameTagRowSignature;
 import '../../services/tile_origin.dart';
 import '../text/se_name_tag_paint.dart' show seNameTagExtent;
-import '../../core/display_filter.dart' show filterQualityForDisplayScale;
+import '../../core/display_filter.dart'
+    show PictureLanding, filterQualityLanded;
 import '../../models/dirty_region.dart';
 import '../../native/app_gpu_engine.dart' show FrameKernelsToCome;
 import '../../native/composite_tree_plan.dart';

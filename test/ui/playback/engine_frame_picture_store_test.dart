@@ -5,6 +5,7 @@ import 'dart:ui' show Rect;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -120,11 +121,12 @@ void main() {
   int shownBy(EngineFramePicture shown) {
     final target = shownSurfaceOf(256, 128);
     addTearDown(target.free);
-    shown.show(
+    shown.screen.show(
       target,
       (256, 128),
       viewport: CanvasViewport(),
       devicePixelRatio: 1,
+      landing: PictureLanding.fitted,
     );
     return target.fingerprint();
   }

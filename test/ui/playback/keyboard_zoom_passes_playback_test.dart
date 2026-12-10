@@ -417,6 +417,12 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
     await tester.pumpAndSettle();
     await playCanvas(tester, session);
+    // The hand on the canvas, where Alt is the eyedropper (F-658-Q2).
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: visibleCanvasPoint(tester));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(visibleCanvasPoint(tester, offset: const Offset(4, 4)));
+    await tester.pump();
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
     await tester.pump();

@@ -29,16 +29,17 @@ use crate::kernels::effects::blur::lens::{BlurMap, Lens, Light, MapChannel};
 use crate::kernels::effects::blur::line::LinePass;
 use crate::kernels::effects::{KEYS_PER_RUN, KeyRun, MATRIX_WORDS, matrix_words};
 use crate::kernels::mask::{Mask, MaskBox};
+use crate::kernels::plugin::Pace;
 use crate::kernels::pool::{Lying, Pool, Stamps, Taken, Weighs, told_by};
 use crate::kernels::shared::{Counted, ResampleMap, ResampleMode, words_buffer};
 use crate::platform::surface_format;
 
 use super::held::{HeldChains, held_bytes};
 use super::kept::Kept;
-use super::screen::{Camera, Screen};
+use super::screen::{Camera, Screen, ShowStep, show_screens};
 use super::{
-    BufferChain, Composite, Composited, KeyChain, Named, Nesting, Over, Plan, Step, TILE_BYTES,
-    TileSet,
+    BufferChain, Composite, Composited, KeyChain, Named, Nesting, Outline, Over, Paint, Plan, Step,
+    TILE_BYTES, TileSet, WHOLE,
 };
 
 /// A plan as the app builds it: what [`Plan`] borrows, owned. It names
@@ -1254,10 +1255,24 @@ pub unsafe extern "C" fn gpu_engine_composite_showing(engine: *const Engine, bgr
     })
 }
 
-/// Compiles the effect chains' blurs on the calling thread if they are not
-/// compiled, and waits where another thread is at it
-/// ([`Composite::chains`]): an app asks off the thread its frames are built
-/// on, and runs no plan that names a chain before this has returned.
+/// Makes the effect chains ready for their first run, on the calling
+/// thread: their blurs compiled if they are not — waited for where another
+/// thread is at it ([`Composite::chains`]) — and the engine's pace, which
+/// their lens blur and plug-ins cut their work by, measured if it is not
+/// ([`Pace::of`]). An app asks off the thread its frames are built on, and
+/// runs no plan that names a chain before this has returned.
+///
+/// 🚨THE PACE IS MEASURED HERE, NOT UNDER A CHAIN'S FIRST RUN (브러시/렌더링
+/// 2026-12-09, card a-frame-picture-compose-holds-the-engine-thread-300-ms):
+/// its probe waits for the GPU some thirty times, and a body handed over
+/// unwaited keeps the engine's thread through a wait, every body behind it
+/// waiting (`EngineThread::stands_aside`) — this one stands aside.
+/// 🔬Surface Pro 11, 12-09: a frame picture's compose held the engine's
+/// thread 230–524 ms at a session's first lens blur, 139–355 ms of it the
+/// probe's 32–40 waits, where a lens blur's own run took 35 ms. ⚠️The app's
+/// wait window stands as much longer: what a first use would pay is paid
+/// behind it (🗣️유저 2026-11-25, the-galaxy-tab-canvas-went-slow-on-build-
+/// 1095-Q17 「전부 끝낸 뒤 연다」).
 ///
 /// # Safety
 /// `composite` and `engine` are live.
@@ -1267,6 +1282,9 @@ pub unsafe extern "C" fn gpu_engine_composite_chains(composite: *const Composite
     let (composite, engine) = unsafe { (&*composite, &*engine) };
     engine.on_thread(|| {
         composite.chains(engine);
+        // None where the device refused the probe: a chain's run asks again
+        // and says why, as it compiles what was left uncompiled.
+        let _ = Pace::of(engine);
     })
 }
 
@@ -1792,49 +1810,150 @@ pub unsafe extern "C" fn gpu_engine_screen_compose_over(
     });
 }
 
-/// Shows `screen`'s canvas through the camera onto the pixels `rect` of
-/// `target` — [left, top, right, bottom) — leaving the rest of it as it
-/// was, and submits the work, as [`gpu_engine_screen_compose`] does. The
-/// camera is `inverse` — a screen pixel to the canvas's, the affine
-/// `[a, b, c, d, e, f]` — sampled by `sampling` (0 blend, 1 pick, 3
-/// nearest, 4 bilinear). `target` is a surface's texture or the one a window is drawn
-/// on, as `gpu_engine_composite_show`'s is. `ground` is the colour the
-/// canvas is laid over across `rect` — straight RGBA8, A<<24|B<<16|G<<8|R,
-/// its alpha its strength — and 0 lays none ([`Screen::show_over`]).
-///
-/// ↩️It took the display's scale too till 2026-11-19: which halving stage
-/// the screen read under 1/16 ([`Screen::show`]).
+/// `count` items at `items`, copied — none for a count of none, wherever
+/// `items` points.
 ///
 /// # Safety
-/// Every pointer is live, made on `engine`; `inverse` holds six doubles
-/// and `rect` four words. What is handed is let go of on the engine's
-/// thread ([`let_go`]), behind this in turn.
+/// `items` holds `count` items where `count` is not 0.
+unsafe fn copied<T: Copy>(items: *const T, count: usize) -> Vec<T> {
+    match count {
+        0 => Vec::new(),
+        // SAFETY: see the function's contract.
+        _ => unsafe { std::slice::from_raw_parts(items, count) }.to_vec(),
+    }
+}
+
+/// The words of each show step's kind ([`gpu_engine_screen_show_stack`]),
+/// its kind's own among them; none for a word of no kind.
+///
+/// ↩️3 was a solid — a colour over an upright box of whole texels — till
+/// 2026-12-09: nothing laid one once a screen was shown over no ground,
+/// and a quadrilateral of that box lays its bytes (4).
+fn show_step_words(kind: u32) -> Option<usize> {
+    match kind {
+        0 => Some(4),
+        1 => Some(1),
+        2 => Some(2),
+        4 => Some(10),
+        5 => Some(14),
+        6 => Some(9),
+        _ => None,
+    }
+}
+
+/// The show steps `words` spell ([`gpu_engine_screen_show_stack`]), each
+/// screen's row through the next of `cameras`. None where a step is of no
+/// kind or cut short, lays past whole, names a sampling there is none of or
+/// a quadrilateral that is not convex, or a camera is wanting or left over,
+/// saying so.
+fn show_steps(words: &[u32], cameras: &[[f64; 6]]) -> Option<Vec<ShowStep>> {
+    let (mut steps, mut at, mut rows) = (Vec::new(), 0, 0);
+    while let Some(&kind) = words.get(at) {
+        let Some(length) = show_step_words(kind) else {
+            return fail(format!("the show's word {at} is step kind {kind}, of none"));
+        };
+        let Some(step) = words.get(at..at + length) else {
+            return fail(format!("the show's step at word {at} is cut short"));
+        };
+        let opacity = |opacity: u32| match opacity {
+            0..=WHOLE => Some(opacity),
+            _ => fail(format!("the show's step at word {at} lays at {opacity}, past whole")),
+        };
+        let outline = |corners: &[u32]| {
+            let corner = |k: usize| [corners[2 * k] as i32, corners[2 * k + 1] as i32];
+            Outline::new([corner(0), corner(1), corner(2), corner(3)])
+        };
+        steps.push(match *step {
+            [0, screen, sampling_id, alpha] => {
+                let Some(&inverse) = cameras.get(rows) else {
+                    return fail(format!("{} cameras for the show's screens' rows", cameras.len()));
+                };
+                rows += 1;
+                let camera = Camera { inverse, mode: sampling(sampling_id)? };
+                ShowStep::Screen { screen: screen as usize, camera, opacity: opacity(alpha)? }
+            }
+            [1] => ShowStep::Open,
+            [2, alpha] => ShowStep::Close { opacity: opacity(alpha)? },
+            [4, colour, ref corners @ ..] => {
+                ShowStep::Quad { paint: Paint::Colour(colour), outline: outline(corners)? }
+            }
+            [5, light, dark, cell, x, y, ref corners @ ..] => {
+                let paint = Paint::Checker { light, dark, cell: cell as i32, origin: [x as i32, y as i32] };
+                ShowStep::Quad { paint, outline: outline(corners)? }
+            }
+            [6, ref corners @ ..] => ShowStep::Within { outline: outline(corners)? },
+            _ => unreachable!("a step is its kind's words long (show_step_words)"),
+        });
+        at += length;
+    }
+    if rows != cameras.len() {
+        return fail(format!("{} cameras for the show's {rows} screens' rows", cameras.len()));
+    }
+    Some(steps)
+}
+
+/// Shows the canvases of the `screen_count` screens at `screens` onto the
+/// pixels `rect` of `target` — [left, top, right, bottom) — by the show
+/// steps the `word_count` words at `steps` spell, bottom to top, as one
+/// plan ([`show_screens`]), leaving the rest of it as it was; submits the
+/// work, as [`gpu_engine_screen_compose`] does. Its failure is the calling
+/// thread's next done's, by name: a step malformed, a screen named twice
+/// or not at all, or one nothing is composed on.
+///
+/// Each step is its kind's word and its own — an opacity on the 16-bit
+/// scale, a colour straight RGBA8, A<<24|B<<16|G<<8|R, a quadrilateral four
+/// corners (x, y) in order, either way round, and a checker's cell and
+/// origin, all three on Q.8 of the target's texels, as i32s ([`Outline`],
+/// [`Paint`]):
+/// 0 a screen's row — screen (its place in `screens`), sampling (0 blend,
+/// 1 pick, 3 nearest, 4 bilinear), opacity —, 1 open, 2 close — opacity —,
+/// 4 a quadrilateral of a colour — colour, corners —, 5 of a checker —
+/// light, dark, cell, origin x, y, corners —, 6 a cut to a quadrilateral —
+/// corners. `cameras` holds
+/// `camera_count` cameras of six doubles, one for each screen's row in
+/// order: a texel to the canvas's pixel, the affine `[a, b, c, d, e, f]`.
+///
+/// # Safety
+/// Every pointer is live, made on `engine`; `screens` holds `screen_count`
+/// screens, `steps` `word_count` words and `cameras` `camera_count` × 6
+/// doubles — none read for a count of none —, and `rect` four words. What
+/// is handed is let go of on the engine's thread ([`let_go`]), behind this
+/// in turn.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn gpu_engine_screen_show(
-    screen: *const Arc<ScreenAndBytes>,
+pub unsafe extern "C" fn gpu_engine_screen_show_stack(
+    screens: *const *const Arc<ScreenAndBytes>,
+    screen_count: usize,
     composite: *const Composite,
     engine: *const Engine,
-    inverse: *const f64,
-    sampling_id: u32,
+    steps: *const u32,
+    word_count: usize,
+    cameras: *const f64,
+    camera_count: usize,
     target: *const wgpu::Texture,
     rect: *const u32,
-    ground: u32,
 ) {
     // SAFETY: see the function's contract.
-    let (inverse, rect) = unsafe { (*inverse.cast::<[f64; 6]>(), *rect.cast::<[u32; 4]>()) };
-    let handed = Sent((screen, composite, engine, target));
+    let (screens, words, cameras, rect) = unsafe {
+        let cameras = copied(cameras.cast::<[f64; 6]>(), camera_count);
+        (copied(screens, screen_count), copied(steps, word_count), cameras, *rect.cast::<[u32; 4]>())
+    };
+    let handed = Sent((screens, composite, engine, target));
     // SAFETY: see the function's contract.
     unsafe { &*engine }.posted(move || {
-        let (screen, composite, engine, target) = handed.taken();
+        let (screens, composite, engine, target) = handed.taken();
+        let steps = show_steps(&words, &cameras)?;
+        // Each is locked once: a screen named twice would wait on itself.
+        if let Some(twice) = (1..screens.len()).find(|&k| screens[..k].contains(&screens[k])) {
+            return fail(format!("the show names screen {twice} before"));
+        }
         // SAFETY: live till let go of, behind this (the function's
         // contract).
-        let (screen, composite, engine, target) = unsafe { (&*screen, &*composite, &*engine, &*target) };
-        let camera = Camera { inverse, mode: sampling(sampling_id)? };
-        let shown = screen.with(|screen| {
-            screen.show_over(ground, engine, composite, camera, target, rect, composite.widest())
-        });
-        shown.map(drop)
+        let (composite, engine, target) = unsafe { (&*composite, &*engine, &*target) };
+        // SAFETY: as above.
+        let held: Vec<MutexGuard<'_, Screen>> = screens.iter().map(|&screen| unsafe { &*screen }.kept()).collect();
+        let shown: Vec<&Screen> = held.iter().map(|screen| &**screen).collect();
+        show_screens(&shown, &steps, engine, composite, target, rect, composite.widest()).map(drop)
     });
 }
 
@@ -1842,7 +1961,8 @@ pub unsafe extern "C" fn gpu_engine_screen_show(
 /// one at (x, y) at (x + dx, y + dy) — leaving those of `target` the move
 /// does not reach as they were, and submits the work
 /// ([`Composite::moved`]): what a screen panned by whole pixels still
-/// holds of its frame, before [`gpu_engine_screen_show`] draws the rest.
+/// holds of its frame, before [`gpu_engine_screen_show_stack`] draws the
+/// rest.
 /// `from` is `target` itself, or the texture the frame before was drawn
 /// on, as large and stored alike. Each is a surface's texture or the one
 /// a window is drawn on, as that verb's is.

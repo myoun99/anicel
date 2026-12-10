@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -360,6 +361,7 @@ void main() {
                 picture: shown,
                 nodes: standing,
                 viewport: viewport,
+                landing: PictureLanding.fitted,
                 laysWhatItMisses: true,
               )
             : standingOn(

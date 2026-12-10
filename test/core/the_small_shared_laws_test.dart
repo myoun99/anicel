@@ -15,6 +15,7 @@ import 'package:anicel/src/core/mapped_or_same.dart';
 import 'package:anicel/src/core/rgba_premultiply.dart';
 import 'package:anicel/src/core/set_toggle.dart';
 import 'package:anicel/src/core/signed_memo.dart';
+import 'package:anicel/src/core/the_last_at_or_before.dart';
 import 'package:anicel/src/core/unit_direction.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/rgba_image_bytes.dart';
@@ -114,6 +115,43 @@ void main() {
       expect(builds, 3, reason: 'the value it started over with is held');
       memo.resolve(2, build);
       expect(builds, 4, reason: 'the newest it held went with the rest');
+    });
+  });
+
+  group('BoundedMemoOn — a bounded memo of its own for each source', () {
+    test('a source asked again under a key answers the SAME value; another '
+        'source builds its own', () {
+      final memo = BoundedMemoOn<int, List<int>>('test', 4);
+      final one = Object();
+      final other = Object();
+      var builds = 0;
+      List<int> build() => [++builds];
+
+      final first = memo.resolve(one, 1, build);
+      expect(memo.resolve(one, 1, build), same(first));
+      expect(memo.resolve(other, 1, build), isNot(same(first)));
+      expect(memo.resolve(one, 2, build), isNot(same(first)));
+      expect(builds, 3);
+    });
+
+    test('a source past its bound starts ITS memo over, and no other '
+        'source\'s', () {
+      final memo = BoundedMemoOn<int, List<int>>('test', 2);
+      final one = Object();
+      final other = Object();
+      var builds = 0;
+      List<int> build() => [++builds];
+
+      final kept = memo.resolve(other, 1, build);
+      memo
+        ..resolve(one, 1, build)
+        ..resolve(one, 2, build)
+        ..resolve(one, 3, build);
+      expect(builds, 4);
+      memo.resolve(one, 1, build);
+      expect(builds, 5, reason: 'its own memo started over');
+      expect(memo.resolve(other, 1, build), same(kept));
+      expect(builds, 5, reason: 'the other source kept what it had');
     });
   });
 
@@ -318,6 +356,34 @@ void main() {
     });
   });
 
+  group('lastAtOrBefore — where a value falls in ascending ints', () {
+    test('the last at or before it; the first where every one is past it',
+        () {
+      const heads = [0, 100, 130];
+      expect(
+        [
+          for (final at in [-5, 0, 99, 100, 129, 130, 9999])
+            lastAtOrBefore(heads, at),
+        ],
+        [0, 0, 0, 1, 1, 2, 2],
+        reason: 'a page is the last head at or before its frame',
+      );
+    });
+
+    test("a row's cell edges, which begin before its first frame: every "
+        'frame finds the edge its stretch starts on', () {
+      const edges = [-1, 0, 1, 23, 24, 25];
+      expect(
+        [
+          for (final frame in [0, 1, 2, 22, 23, 24, 25, 400])
+            edges[lastAtOrBefore(edges, frame)],
+        ],
+        [0, 1, 1, 1, 23, 24, 25, 25],
+      );
+      expect(lastAtOrBefore(const [7], 3), 0, reason: 'one alone');
+    });
+  });
+
   group('unitDirection', () {
     test('an axis direction is exactly the axis', () {
       expect(unitDirection(5, 0), (dx: 1.0, dy: 0.0));
@@ -423,6 +489,21 @@ void main() {
       );
       expect(down.height, 115);
       expect(down.top, 0);
+    });
+
+    test('content of the slot\'s own shape takes the whole slot — the side '
+        'it does not fill comes back a rounding short, and is the slot\'s '
+        'own measure too (F-654 ②)', () {
+      const content = Size(3, 25);
+      const slot = Rect.fromLTWH(10, 20, 131, 25 * (131 / 3));
+      expect(
+        3 * (slot.height / 25),
+        isNot(131),
+        reason: 'fixture: the product misses',
+      );
+
+      expect(containRect(content, slot), slot);
+      expect(containRect(content, slot, leadDown: 0), slot);
     });
   });
 

@@ -10,6 +10,7 @@ import '../brush/brush_tool_state.dart';
 import '../brush/temporary_tool.dart';
 import '../canvas/canvas_drag_in_flight.dart';
 import '../canvas/canvas_line_hold.dart';
+import '../canvas/canvas_under_the_hand.dart';
 import '../canvas/canvas_view_hold.dart';
 import 'editor_action_registry.dart';
 import 'editor_shortcut_bindings.dart';
@@ -46,8 +47,11 @@ final class EditorKeyHolds {
     HardwareKeyboard.instance.addHandler(_onKey);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
     CanvasViewHold.reask = _reaskTheView;
-    strokeLive.addListener(_onPressInFlight);
-    CanvasDragInFlight.live.addListener(_onPressInFlight);
+    strokeLive.addListener(_onTheEyedroppersGround);
+    CanvasDragInFlight.live.addListener(_onTheEyedroppersGround);
+    CanvasUnderTheHand.live.addListener(_onTheEyedroppersGround);
+    CanvasUnderTheHand.awaitsTheHand = _awaitsTheHand;
+    CanvasUnderTheHand.takeAtThePress = _takeAtThePress;
   }
 
   final EditorShortcutBindings bindings;
@@ -71,6 +75,22 @@ final class EditorKeyHolds {
   bool get _pressInFlight =>
       strokeLive.value || CanvasDragInFlight.live.value;
 
+  /// Whether a held eyedropper waits rather than takes the tool: a press in
+  /// flight would have the tool taken from under it ([_pressInFlight]), or
+  /// the hand is on no canvas ([CanvasUnderTheHand]).
+  ///
+  /// 🗣️F-658-Q2 (유저 2026-12-08, 「Alt 는 손이 있는 곳의 것」): Alt held with
+  /// the pointer on a canvas is the eyedropper; over a timeline's or a
+  /// conte's cells it is their zoom alone, the tool as it was — and Alt
+  /// held as the pointer comes onto a canvas is the eyedropper then. Where
+  /// F-299 (「Alt 를 누르는 동안 스포이트, 어떤 도구를 들었든」) and I-155
+  /// (Alt+wheel zooms the timeline and the conte) met at one Alt.
+  /// ↩️It took the tool wherever the pointer was, till then: a zoom put the
+  /// eyedropper in hand, and landed a box carried on the canvas
+  /// (F-615-Q2's landing before a tool changes).
+  bool get _eyedropperWaits =>
+      _pressInFlight || !CanvasUnderTheHand.live.value;
+
   /// Hears [next] instead — the stroke of the project that came on screen.
   ///
   /// 🚨The holds are the WINDOW's and outlive a project tab switch (I-7):
@@ -80,10 +100,10 @@ final class EditorKeyHolds {
     if (identical(next, _strokeLive)) {
       return;
     }
-    _strokeLive.removeListener(_onPressInFlight);
+    _strokeLive.removeListener(_onTheEyedroppersGround);
     _strokeLive = next;
-    next.addListener(_onPressInFlight);
-    _onPressInFlight();
+    next.addListener(_onTheEyedroppersGround);
+    _onTheEyedroppersGround();
   }
 
   final Map<LogicalKeyboardKey, _KeyHold> _held = {};
@@ -96,8 +116,8 @@ final class EditorKeyHolds {
   /// the law did not move with it.
   final Map<LogicalKeyboardKey, KeyEvent> _viewPresses = {};
 
-  /// Eyedropper keys that came down mid-stroke: held, and in force the
-  /// moment the stroke ends.
+  /// Eyedropper keys held while the eyedropper may not take the tool
+  /// ([_eyedropperWaits]): held, and in force the moment it may.
   final Set<LogicalKeyboardKey> _waiting = {};
 
   /// A key event on the shortcut road. HANDLED when its key holds anything
@@ -122,7 +142,7 @@ final class EditorKeyHolds {
       _held[key] = _KeyHold.line;
       CanvasLineHold.held.value = true;
     } else if (bindings.presses(EditorActionIds.eyedropperHold, event)) {
-      if (_pressInFlight) {
+      if (_eyedropperWaits) {
         _waiting.add(key);
       } else {
         _holdEyedropper(key);
@@ -150,7 +170,8 @@ final class EditorKeyHolds {
   ///
   /// 🗣️F-299-Q1 (유저 2026-10-06), the answer picked: 「Alt 가 그 도구의 자기
   /// 수정자가 아닌 곳 전부에서 스포이드」 — the selection's subtract and the
-  /// transform's scale keep their Alt. ↩️Asked of the eyedropper alone till
+  /// transform's scale keep their Alt — 🗣️F-672-Q1 (유저 2026-12-09)
+  /// 「지금대로」, asked again. ↩️Asked of the eyedropper alone till
   /// F-603 (2026-11-16) put the pan on Alt under TVPaint's keys: the answer
   /// is Alt's, so it stands for whatever Alt holds.
   /// ⚠️Alt is the one modifier a tool's drag reads that has an answer. No
@@ -181,24 +202,63 @@ final class EditorKeyHolds {
     temporaryTool.hold(CanvasTool.eyedropper);
   }
 
-  void _onPressInFlight() {
-    if (_pressInFlight || _waiting.isEmpty) {
-      return;
-    }
-    // ⚠️Not now: a stroke or a drag also ends inside a TEARDOWN (a panel
-    // unmounting mid-stroke lets go of it), and switching the tool there
-    // would rebuild a tree that is being taken down.
-    scheduleMicrotask(_takeWaiting);
-  }
+  /// A press came or went ([_pressInFlight]), or the hand came onto a canvas
+  /// or left every one ([CanvasUnderTheHand]): the held eyedropper settles
+  /// ([_settleTheEyedropper]).
+  ///
+  /// ⚠️Not now: a stroke or a drag also ends inside a TEARDOWN (a panel
+  /// unmounting mid-stroke lets go of it), and a canvas tells its aim as it
+  /// goes; switching the tool there would rebuild a tree that is being
+  /// taken down.
+  void _onTheEyedroppersGround() => scheduleMicrotask(_settleTheEyedropper);
 
-  void _takeWaiting() {
-    // A new stroke may have begun before the wait resolved.
+  /// A held eyedropper follows the hand, but never under a press — a press
+  /// in flight keeps the tool it began with: taken where the hand is on a
+  /// canvas, given back — waiting again — where it is on none.
+  void _settleTheEyedropper() {
     if (_pressInFlight) {
       return;
     }
+    if (CanvasUnderTheHand.live.value) {
+      _takeTheWaiting();
+      return;
+    }
+    final held = [
+      for (final MapEntry(:key, :value) in _held.entries)
+        if (value == _KeyHold.eyedropper) key,
+    ];
+    if (held.isEmpty) {
+      return;
+    }
+    for (final key in held) {
+      _held.remove(key);
+      _waiting.add(key);
+    }
+    _end(_KeyHold.eyedropper);
+  }
+
+  /// Every eyedropper key that waits takes the tool.
+  void _takeTheWaiting() {
     final waiting = [..._waiting];
     _waiting.clear();
     waiting.forEach(_holdEyedropper);
+  }
+
+  /// Whether a held eyedropper waits for the hand rather than for a press
+  /// in flight ([CanvasUnderTheHand.awaitsTheHand]) — asked at a press's hit
+  /// test, so it changes nothing.
+  bool _awaitsTheHand() => _waiting.isNotEmpty && !_pressInFlight;
+
+  /// A press came onto a canvas: the hand is there, and an eyedropper that
+  /// waited for it takes the tool now — not on the settle's turn, which
+  /// comes after the press has gone to the tool in hand
+  /// ([CanvasUnderTheHand.takeAtThePress]).
+  bool _takeAtThePress() {
+    if (!_awaitsTheHand()) {
+      return false;
+    }
+    _takeTheWaiting();
+    return true;
   }
 
   /// Every key let go, app-wide — and every modifier that goes down or up
@@ -310,8 +370,13 @@ final class EditorKeyHolds {
     if (CanvasViewHold.reask == _reaskTheView) {
       CanvasViewHold.reask = null;
     }
-    _strokeLive.removeListener(_onPressInFlight);
-    CanvasDragInFlight.live.removeListener(_onPressInFlight);
+    _strokeLive.removeListener(_onTheEyedroppersGround);
+    CanvasDragInFlight.live.removeListener(_onTheEyedroppersGround);
+    CanvasUnderTheHand.live.removeListener(_onTheEyedroppersGround);
+    if (CanvasUnderTheHand.awaitsTheHand == _awaitsTheHand) {
+      CanvasUnderTheHand.awaitsTheHand = () => false;
+      CanvasUnderTheHand.takeAtThePress = () => false;
+    }
     _waiting.clear();
     _viewPresses.clear();
     _held.clear();

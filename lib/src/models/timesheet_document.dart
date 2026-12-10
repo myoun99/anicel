@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../core/frozen_collections.dart';
 import 'camera_instruction.dart';
 import 'camera_moves.dart';
@@ -438,6 +440,7 @@ class TimesheetDocument {
     required this.sheetKind,
     required this.xdtsForm,
     required this.xdtsColumns,
+    this.unprintedCelRows = 0,
     required this.pageFrameCount,
     required this.columns,
     required this.books,
@@ -580,7 +583,7 @@ class TimesheetDocument {
           actionLayers,
           rowCount,
           playbackFrameCount,
-          dataSheet || xdtsForm != null,
+          dataSheet || (xdtsForm?.writesAsTheViewer ?? false),
           unnamedMark,
         ),
       for (var slot = 0; slot < seColumnSlots; slot += 1)
@@ -633,6 +636,9 @@ class TimesheetDocument {
       sheetKind: sheetKind,
       xdtsForm: xdtsForm,
       xdtsColumns: xdtsColumns,
+      unprintedCelRows:
+          math.max(0, actionLayers.length - celBlocks.action) +
+          math.max(0, cellLayers.length - celBlocks.cel),
       pageFrameCount: pageFrameCount,
       columns: frozenList(columns),
       books: frozenList(
@@ -816,17 +822,23 @@ class TimesheetDocument {
 
   /// The paper the sheet prints on — the cut's, or the 3-second sheet
   /// when the cut's cel layers outgrow the 6-second one ([sheetKindFor]).
-  final TimesheetSheetKind sheetKind;
+  final TimesheetSheet sheetKind;
 
   /// The XDTS Viewer's sheet the cut prints on, laid out for its columns —
-  /// null on one of our own ([TimesheetSheetKind.xdts]).
+  /// null on one of our own ([TimesheetSheet.xdtsFormFor]).
   final XdtsSheetForm? xdtsForm;
 
   /// The wider block's cel rows ([SheetSources.celColumnsAcross]): what the
   /// viewer widens both blocks to, under the sheet and its ink.
   final int xdtsColumns;
 
-  /// Rows per paper page ([TimesheetSheetKind.pageFramesAt]).
+  /// The cel rows the paper has no column for: on a company's paper, which
+  /// does not widen, those past its blocks' columns — printed nowhere and
+  /// warned of. 🗣️I-197-Q6 (유저 2026-12-09): 「넘친 행은 안 찍고 경고」.
+  /// None on any other paper: its blocks grow for its rows.
+  final int unprintedCelRows;
+
+  /// Rows per paper page ([TimesheetSheet.pageFramesAt]).
   final int pageFrameCount;
 
   final List<TimesheetColumn> columns;
@@ -838,7 +850,7 @@ class TimesheetDocument {
 
   final List<TimesheetPage> pages;
 
-  /// Rows per strip: a page lays [TimesheetSheetKind.strips] side-by-side
+  /// Rows per strip: a page lays [TimesheetSheet.strips] side-by-side
   /// strips of this many rows — two HALVES on the 6-second sheet, the last
   /// taking any odd remainder, and one on the 3-second sheet.
   int get halfFrameCount => pageFrameCount ~/ sheetKind.strips;

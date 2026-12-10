@@ -37,7 +37,14 @@ class _XdtsPage {
 
   XdtsSheetForm get form => sheet.form;
 
-  late final _XdtsFormPass formPass = _XdtsFormPass(this);
+  /// The form under the page's values: the viewer's lines and words on one
+  /// of its sheets, a company's picture on its paper (🗣️I-197: 「불러온
+  /// 서식은 우리 레이어 층에 맞게 용지 서식쪽 층 바꿔치기」).
+  late final _PageForm? formPass = switch (form.template) {
+    final XdtsViewerSheet sheet => _XdtsFormPass(this, sheet),
+    final UserSheetForm paper => _PaperPicturePass(this, paper),
+    _ => null,
+  };
   late final _XdtsCountsPass counts = _XdtsCountsPass(this);
   late final _XdtsOverlapPass overlaps = _XdtsOverlapPass(this);
   late final _XdtsLogoPass logo = _XdtsLogoPass(this);

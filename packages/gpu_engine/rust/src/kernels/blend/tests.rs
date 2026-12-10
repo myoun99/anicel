@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 use super::BLEND_WGSL;
 use super::mode::NORMAL;
 use crate::device::Engine;
-use crate::kernels::shared::{Encoded, ISQRT_WGSL, encode, flat, pipeline, whole};
+use crate::kernels::shared::{Encoded, ISQRT_WGSL, encode, flat, pipeline, pipeline_with, whole};
 use crate::testing::{assert_pinned, first_engine, read_buffer};
 
 // cases.wgsl's ids for one function each.
@@ -21,6 +21,7 @@ const ATOP: u32 = 105;
 const PACK: u32 = 106;
 const UNPACK: u32 = 107;
 const PLUS: u32 = 108;
+const OVER_ALPHA: u32 = 109;
 
 /// Every mode of blend.wgsl's table, with the name its ledger row carries.
 const MODES: [(u32, &str); 29] = [
@@ -82,9 +83,26 @@ fn rig() -> &'static Rig {
     })
 }
 
+/// The cases compiled again with blend.wgsl's float division thrown
+/// (`blend_divides_by_float`, the composite's variant 6).
+fn float_rig() -> &'static Rig {
+    static RIG: OnceLock<Rig> = OnceLock::new();
+    RIG.get_or_init(|| {
+        let engine = first_engine();
+        let sources = [ISQRT_WGSL, BLEND_WGSL, include_str!("cases.wgsl")];
+        let pipeline = pipeline_with(engine, &sources, "run_cases", &[("blend_divides_by_float", 1.0)]);
+        Rig { engine, pipeline }
+    })
+}
+
 /// Runs each `(run, src, dst)` on the GPU and returns what came out.
 fn run(cases: &[(u32, Rgba, Rgba)]) -> Vec<Rgba> {
-    let Rig { engine, pipeline } = rig();
+    run_on(rig(), cases)
+}
+
+/// [`run`] on `rig`'s compile of the cases.
+fn run_on(rig: &Rig, cases: &[(u32, Rgba, Rgba)]) -> Vec<Rgba> {
+    let Rig { engine, pipeline } = rig;
     let words: Vec<u8> = cases
         .iter()
         .flat_map(|(run, src, dst)| std::iter::once(run).chain(src).chain(dst))
@@ -112,11 +130,16 @@ fn run(cases: &[(u32, Rgba, Rgba)]) -> Vec<Rgba> {
 
 /// One function of two words — cases.wgsl's 101 onwards — on each pair.
 fn each(function: u32, pairs: &[(u32, u32)]) -> Vec<u32> {
+    each_on(rig(), function, pairs)
+}
+
+/// [`each`] on `rig`'s compile of the cases.
+fn each_on(rig: &Rig, function: u32, pairs: &[(u32, u32)]) -> Vec<u32> {
     let cases: Vec<_> = pairs
         .iter()
         .map(|&(a, b)| (function, [a, 0, 0, 0], [b, 0, 0, 0]))
         .collect();
-    run(&cases).into_iter().map(|out| out[0]).collect()
+    run_on(rig, &cases).into_iter().map(|out| out[0]).collect()
 }
 
 fn composite(mode: u32, src: Rgba, dst: Rgba) -> Rgba {
@@ -208,6 +231,67 @@ fn a_ratio_is_a_channel() {
         each(DIV, &pairs),
         [65535, 65535, 65535, 65535, 0, 32768, 21845]
     );
+}
+
+// 🔬The float division is the integer one (blend.wgsl's blend_quotient —
+// the composite's variant 6, card a-transform-drag-over-folder-rows-draws-
+// a-frame-in-a-third-of-a-second): blend_over_alpha gives through either
+// the quotient the formula gives by hand, min(⌊(n + a/2) / a⌋, 65535) —
+// at every rounding step of every alpha tried, the words either side of
+// it, the sums an alpha out can carry and past them up to the u32's top,
+// and a spread of pairs between.
+#[test]
+fn the_float_division_gives_the_integer_ones_quotient() {
+    let pairs = over_alpha_pairs();
+    let by_hand: Vec<u32> =
+        pairs.iter().map(|&(n, a)| ((u64::from(n) + u64::from(a / 2)) / u64::from(a)).min(65535) as u32).collect();
+    let first_off = |got: Vec<u32>| {
+        got.iter().zip(&by_hand).zip(&pairs).find(|((got, want), _)| got != want).map(|((got, want), pair)| {
+            format!("(n, a) = {pair:?}: {got}, by hand {want}")
+        })
+    };
+    assert_eq!(first_off(each(OVER_ALPHA, &pairs)), None, "premise: the integer division is the formula");
+    assert_eq!(first_off(each_on(float_rig(), OVER_ALPHA, &pairs)), None, "of {} pairs", pairs.len());
+}
+
+/// [`the_float_division_gives_the_integer_ones_quotient`]'s `(n, a)`:
+/// every n + a/2 inside the u32.
+fn over_alpha_pairs() -> Vec<(u32, u32)> {
+    const ONE: i64 = 65535;
+    let mut alphas: Vec<i64> = (1..=300).chain((1..=ONE).step_by(997)).collect();
+    for shift in 9..=16 {
+        alphas.extend([(1 << shift) - 1, 1 << shift, (1 << shift) + 1]);
+    }
+    alphas.retain(|&a| (1..=ONE).contains(&a));
+    let quotients = [0, 1, 2, 3, 7, 8, 127, 128, 129, 255, 256, 257, 1000, 4095, 4096, 32767, 32768, 32769];
+    let quotients = quotients.into_iter().chain([65533, 65534, 65535, 65536, 65537, 1 << 22, 1 << 24]);
+    let fits = |n: i64, a: i64| n >= 0 && n + a / 2 <= i64::from(u32::MAX);
+    let mut pairs = Vec::new();
+    for &a in &alphas {
+        for k in quotients.clone() {
+            for delta in -2..=2 {
+                let n = k * a - a / 2 + delta;
+                if fits(n, a) {
+                    pairs.push((n as u32, a as u32));
+                }
+            }
+        }
+        for n in [a * ONE, a * ONE - 1, i64::from(u32::MAX) - a / 2] {
+            if fits(n, a) {
+                pairs.push((n as u32, a as u32));
+            }
+        }
+    }
+    // A spread between, the same each run: an alpha and a sum it carries.
+    let mut seed = 0x9e37_79b9_u64;
+    for _ in 0..50_000 {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        let a = (seed >> 33) as i64 % ONE + 1;
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        let n = (seed >> 16) as i64 % (a * ONE + 1);
+        pairs.push((n as u32, a as u32));
+    }
+    pairs
 }
 
 // round(w / 257) has no tie, so every byte widened comes back as itself;

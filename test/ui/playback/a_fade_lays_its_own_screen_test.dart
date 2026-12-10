@@ -47,7 +47,6 @@ void main() {
     cameraFrameSize: size,
     paintPaper: false,
     pasteboardColor: const Color(0xFF00FF00),
-    paintLetterbox: false,
     veils: veils,
   );
 

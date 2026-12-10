@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/services/playback/frame_demand.dart' show FrameGhosts;
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -26,12 +27,15 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/playback/playback_frame_mapping.dart';
+import 'package:anicel/src/ui/canvas/paper_background.dart' show paintAbsentPlane;
 import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
 import 'package:anicel/src/ui/playback/canvas_track_stack_view.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
+import 'package:anicel/src/ui/playback/stage_plane_parts.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/canvas_transforms.dart';
 
 /// 🚨AN ABSENT PLANE IS ONE CHECKERBOARD ON THE SCREEN, and it lies where
 /// the stack lies (F-114 — 유저 2026-09-15: 「없음버튼 누르면 없는상태. 즉 해당
@@ -162,18 +166,60 @@ void main() {
     );
   }
 
+  /// The editing canvas standing on a frame of no row — its page alone —
+  /// as the canvas area lays it: on the floor the panel lays, the stage's
+  /// planes laid on the picture's screen with it ([laidOnItsStage]).
+  Widget theCanvas(
+    CanvasViewport view,
+    double ratio, {
+    bool backdropNone = false,
+    bool pasteboardNone = false,
+    bool paperNone = false,
+  }) => CustomPaint(
+    painter: StageFloorPainter(
+      backdrop: (color: backdrop, none: backdropNone),
+    ),
+    child: FramePictureView(
+      key: ValueKey<(bool, bool, bool)>(
+        (backdropNone, pasteboardNone, paperNone),
+      ),
+      run: picturesOn(paperNone ? absentPaper : paper),
+      picture: (
+        cut: cut,
+        frameIndex: 0,
+        paintPaper: true,
+        ghosts: FrameGhosts.none,
+      ),
+      nodes: const [],
+      viewport: view,
+      landing: PictureLanding.fitted,
+      laysWhatItMisses: true,
+      wholeFrames: false,
+      around: (picture) => laidOnItsStage(
+        picture,
+        (
+          pasteboard: (color: pasteboard, none: pasteboardNone),
+          reach: reach,
+          paperNone: paperNone,
+        ),
+        (
+          canvasSize: canvasSize,
+          shot: null,
+          view: view,
+          devicePixelRatio: ratio,
+        ),
+      ),
+    ),
+  );
+
   /// The editing canvas's planes, every one of them absent: the
   /// checkerboard the canvas shows, over the whole box.
-  Widget theCanvasChecker(CanvasViewport view, double ratio) => CustomPaint(
-    painter: StagePlanesPainter(
-      backdrop: (color: backdrop, none: true),
-      pasteboard: (color: pasteboard, none: true),
-      pasteboardReach: reach,
-      paperNone: true,
-      canvasSize: canvasSize,
-      viewport: view,
-      devicePixelRatio: ratio,
-    ),
+  Widget theCanvasChecker(CanvasViewport view, double ratio) => theCanvas(
+    view,
+    ratio,
+    backdropNone: true,
+    pasteboardNone: true,
+    paperNone: true,
   );
 
   /// The film at its one frame through the camera at [pose], nothing drawn:
@@ -195,6 +241,7 @@ void main() {
     pictures: picturesOn(background),
     cameraFrameSize: canvasSize,
     cameraViewEnabled: true,
+    cameraLanding: PictureLanding.smooth,
     cameraPoseOf: (_, _) => pose,
     viewport: view,
     background: background,
@@ -298,32 +345,8 @@ void main() {
           tester.view.devicePixelRatio = ratio;
           addTearDown(tester.view.resetDevicePixelRatio);
           final view = CanvasViewport(zoom: zoom, panX: pan.x, panY: pan.y);
-          Widget still({required bool paperNone}) => CustomPaint(
-            painter: StagePlanesPainter(
-              backdrop: (color: backdrop, none: false),
-              pasteboard: (color: pasteboard, none: false),
-              pasteboardReach: reach,
-              paperNone: paperNone,
-              canvasSize: canvasSize,
-              viewport: view,
-              devicePixelRatio: ratio,
-            ),
-            // The canvas standing on a frame of no row: its page alone.
-            child: FramePictureView(
-              key: ValueKey<bool>(paperNone),
-              run: picturesOn(paperNone ? absentPaper : paper),
-              picture: (
-                cut: cut,
-                frameIndex: 0,
-                paintPaper: true,
-                ghosts: FrameGhosts.none,
-              ),
-              nodes: const [],
-              viewport: view,
-              laysWhatItMisses: true,
-              wholeFrames: false,
-            ),
-          );
+          Widget still({required bool paperNone}) =>
+              theCanvas(view, ratio, paperNone: paperNone);
 
           await pump(tester, still(paperNone: false));
           final present = await onScreen(tester);
@@ -373,17 +396,8 @@ void main() {
           'edge', (tester) async {
         tester.view.devicePixelRatio = ratio;
         addTearDown(tester.view.resetDevicePixelRatio);
-        Widget planes({required bool none}) => CustomPaint(
-          painter: StagePlanesPainter(
-            backdrop: (color: backdrop, none: false),
-            pasteboard: (color: pasteboard, none: none),
-            pasteboardReach: reach,
-            paperNone: false,
-            canvasSize: canvasSize,
-            viewport: view,
-            devicePixelRatio: ratio,
-          ),
-        );
+        Widget planes({required bool none}) =>
+            theCanvas(view, ratio, pasteboardNone: none);
 
         await pump(tester, planes(none: false));
         final present = await onScreen(tester);
@@ -426,7 +440,77 @@ void main() {
       });
     }
   });
+
+  // 🔬F-658 (2026-12-09): a row's frame blocks each lay a plane where their
+  // canvas stands as the screen does, and each undid it all the same.
+  group('where the canvas stands as the screen does', () {
+    for (final antiAlias in [true, false]) {
+      test('the plane is its region cut and filled — nothing undone '
+          '(its edge ${antiAlias ? '' : 'not '}anti-aliased)', () {
+        final canvas = _Calls();
+        const region = Rect.fromLTWH(3.25, 4.5, 40, 30);
+        paintAbsentPlane(
+          canvas,
+          region,
+          screen: canvas.getTransform(),
+          antiAlias: antiAlias,
+        );
+        expect(canvas.calls, [
+          'save',
+          'clipRect $region${antiAlias ? ' aa' : ''}',
+          'fill',
+          'restore',
+        ]);
+      });
+    }
+
+    test('moved since — a camera, a view — the screen is undone first', () {
+      final canvas = _Calls();
+      final screen = Float64List.fromList(canvas.getTransform());
+      canvas.scale(2);
+      paintAbsentPlane(
+        canvas,
+        const Rect.fromLTWH(0, 0, 10, 10),
+        screen: screen,
+        antiAlias: false,
+      );
+      expect(canvas.calls, contains('transform'));
+    });
+  });
 }
 
 /// A screen shot in device pixels.
 typedef Shot = ({Uint8List rgba, int width, int height});
+
+/// The calls a plane makes of its canvas, as words.
+final class _Calls extends CanvasTransforms {
+  final calls = <String>[];
+
+  @override
+  void save() {
+    calls.add('save');
+    super.save();
+  }
+
+  @override
+  void restore() {
+    calls.add('restore');
+    super.restore();
+  }
+
+  @override
+  void transform(Float64List matrix4) {
+    calls.add('transform');
+    super.transform(matrix4);
+  }
+
+  @override
+  void clipRect(
+    Rect rect, {
+    ui.ClipOp clipOp = ui.ClipOp.intersect,
+    bool doAntiAlias = true,
+  }) => calls.add('clipRect $rect${doAntiAlias ? ' aa' : ''}');
+
+  @override
+  void drawPaint(Paint paint) => calls.add('fill');
+}

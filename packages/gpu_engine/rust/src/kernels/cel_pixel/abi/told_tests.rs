@@ -1,35 +1,33 @@
 //! 색 편집's pass asked with no wait ([`gpu_engine_cel_pixels_run_unwaited`],
 //! card the-ui-isolate-still-waits-for-the-gpu-in-places W3) beside the
 //! waited pass it is the unwaited road of ([`gpu_engine_cel_pixels_run`]),
-//! through the C ABI — on a device of the test's own, whose thread a test
+//! through the C ABI — on an engine of the test's own, whose thread a test
 //! can make stand still.
 
 use std::time::Duration;
 
 use super::*;
-use crate::device::{gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_hold, gpu_engine_stand_let};
+use crate::device::{gpu_engine_close, gpu_engine_stand_hold, gpu_engine_stand_let};
 use crate::kernels::composite::abi::{gpu_engine_mask_free, gpu_engine_mask_new};
 use crate::kernels::composite::{NO_TILE, TILE_TEXELS};
 use crate::kernels::pool::folded_tests::{numbered, told, told_within};
 use crate::kernels::pool::{gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_read};
-use crate::testing::{DeviceTurn, a_device_of_its_own, last_error};
+use crate::testing::{an_abi_engine_of_its_own, last_error};
 
 /// As long as a telling is waited for before its test fails.
 const LONG: Duration = Duration::from_secs(120);
 
-/// An engine of the test's own, under the tests' turn for one, and the
+/// An engine of the test's own, beside the one the tests share, and the
 /// pool and kernels a pass runs with on it.
 struct Own {
     engine: *mut Engine,
     pool: *mut Pool,
     cel: u32,
     kernels: *mut CelKernels,
-    _turn: DeviceTurn,
 }
 
 fn open() -> Own {
-    let turn = a_device_of_its_own();
-    let engine = gpu_engine_open_first();
+    let engine = an_abi_engine_of_its_own();
     assert!(!engine.is_null(), "{}", last_error());
     // SAFETY: the engine is live.
     unsafe {
@@ -37,7 +35,7 @@ fn open() -> Own {
         let cel = gpu_engine_pool_cel(pool);
         let kernels = gpu_engine_cel_pixels_new(engine);
         assert!(!kernels.is_null(), "{}", last_error());
-        Own { engine, pool, cel, kernels, _turn: turn }
+        Own { engine, pool, cel, kernels }
     }
 }
 

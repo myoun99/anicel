@@ -30,8 +30,7 @@ import 'package:anicel/src/services/composite_effect_paint.dart'
         paintedEffectsOf,
         resolveCompositeEffectPlan;
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart' show effectGroupLaneId;
-import 'package:anicel/src/ui/timeline/lane_group_reset.dart'
-    show resetTrackEffectGroupOf;
+import 'package:anicel/src/models/track_transform_lane_carrier.dart';
 import 'package:anicel/src/ui/track_effect_paint_policy.dart';
 
 /// The V row's EFFECT CHAIN: a layer's fx one level up, filtering the whole
@@ -82,7 +81,10 @@ LayerEffect _deleteWhite() => LayerEffect(
   },
 );
 
-Project _project({List<LayerEffect> effects = const []}) => Project(
+Project _project({
+  List<LayerEffect> effects = const [],
+  List<Cut> laterCuts = const [],
+}) => Project(
   id: const ProjectId('project-1'),
   name: 'Project',
   createdAt: DateTime.utc(2024),
@@ -99,6 +101,7 @@ Project _project({List<LayerEffect> effects = const []}) => Project(
           canvasSize: const CanvasSize(width: 1280, height: 720),
           layers: [Layer(id: const LayerId('layer-1'), name: 'A', frames: const [])],
         ),
+        ...laterCuts,
       ],
     ),
   ],
@@ -313,11 +316,21 @@ void main() {
     // 2026-09-12: 「fx버튼에 있는 해당 fx 삭제버튼은 필요없으니 삭제하고 관련로직
     // 싹 제거」) — no UI called it; a range over the fx header and the one
     // Delete remove an effect now.
+    // The V row's group headers press the lane verbs on its lane carrier,
+    // as an S row's press them on its layer (I-199 ②).
+    final carrier = trackTransformLaneCarrierId(_track);
+    void toggle(EditorSessionManager s, LayerId row, EffectId id) =>
+        s.laneVerbs.toggleLaneGroupEnabled(
+          row,
+          effectGroupLaneId(id),
+          description: 'Toggle effect',
+        );
+
     test('the per-effect bypass', () {
       final s = session(effects: [_brightness()]);
       const id = EffectId('fx-1');
 
-      s.effectsAndFx.toggleTrackEffectEnabled(_track, id);
+      toggle(s, carrier, id);
       expect(chain(s).single.enabled, isFalse);
       // Bypassed, so the cut's picture is unfiltered — the keys stay.
       expect(
@@ -328,7 +341,7 @@ void main() {
         isEmpty,
       );
 
-      s.effectsAndFx.toggleTrackEffectEnabled(_track, id);
+      toggle(s, carrier, id);
       expect(chain(s).single.enabled, isTrue);
     });
 
@@ -336,19 +349,18 @@ void main() {
       final s = session(effects: [_brightness(value: 0.5)]);
       final laneId = effectGroupLaneId(const EffectId('fx-1'));
 
-      expect(s.effectsAndFx.resetsTrackEffectGroup(_track, laneId), isTrue);
-      expect(resetTrackEffectGroupOf(s, _track, laneId).press, isNotNull);
-      expect(s.effectsAndFx.resetTrackEffectGroup(_track, laneId), isTrue);
+      expect(s.laneVerbs.resetsLaneGroup(carrier, laneId), isTrue);
+      expect(s.laneVerbs.resetLaneGroup(carrier, laneId), isTrue);
       expect(chain(s).single.parameterOf('brightness').value, 0);
       expect(
-        s.effectsAndFx.resetTrackEffectGroup(_track, laneId),
+        s.laneVerbs.resetLaneGroup(carrier, laneId),
         isFalse,
         reason: 'a chain already at its defaults changes nothing, so there '
             'is nothing to bank',
       );
       expect(
-        resetTrackEffectGroupOf(s, _track, laneId).press,
-        isNull,
+        s.laneVerbs.resetsLaneGroup(carrier, laneId),
+        isFalse,
         reason: 'and its button is out (F-583)',
       );
 
@@ -356,14 +368,57 @@ void main() {
       expect(chain(s).single.parameterOf('brightness').value, 0.5);
     });
 
+    test('🐛the group RESET keys the playhead on the TRACK\'s axis — in a '
+        'cut that starts later too (I-199 ②: the V row\'s own reset read '
+        'the cut\'s frame)', () {
+      final s = EditorSessionManager(
+        initialProject: _project(
+          effects: [
+            _brightness(keys: {0: 0.5, 30: 0.5}),
+          ],
+          laterCuts: [
+            Cut(
+              id: const CutId('cut-2'),
+              name: '2',
+              duration: 12,
+              canvasSize: const CanvasSize(width: 1280, height: 720),
+              layers: [
+                Layer(
+                  id: const LayerId('layer-2'),
+                  name: 'A',
+                  frames: const [],
+                ),
+              ],
+            ),
+          ],
+        ),
+      )..selectCut(const CutId('cut-2'));
+      s.selectFrameIndex(2);
+
+      expect(
+        s.laneVerbs.resetLaneGroup(
+          carrier,
+          effectGroupLaneId(const EffectId('fx-1')),
+        ),
+        isTrue,
+      );
+      final keys = chain(s).single.parameterOf('brightness').track.keys;
+      expect(
+        keys[14]?.value,
+        0,
+        reason: 'the second cut\'s frame 2 is the track\'s 14',
+      );
+      expect(keys.containsKey(2), isFalse);
+    });
+
     test('an unknown track is a no-op, not a crash', () {
       final s = session();
       const missing = TrackId('nope');
       s.effectsAndFx.addEffectToTrack(missing, EffectKind.blur);
-      s.effectsAndFx.toggleTrackEffectEnabled(missing, const EffectId('fx-1'));
+      toggle(s, trackTransformLaneCarrierId(missing), const EffectId('fx-1'));
       expect(
-        s.effectsAndFx.resetTrackEffectGroup(
-          missing,
+        s.laneVerbs.resetLaneGroup(
+          trackTransformLaneCarrierId(missing),
           effectGroupLaneId(const EffectId('fx-1')),
         ),
         isFalse,

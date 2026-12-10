@@ -19,9 +19,7 @@ import 'layer_row_drag.dart';
 import 'timeline_edge_auto_pan.dart';
 import 'timeline_frame_range_gesture.dart';
 import 'timeline_ruler_cursor_overlay.dart';
-import 'lane_row_slice.dart';
 import 'memo_token.dart' show ByIdentity, Kept, keptWhileSame;
-import 'timeline_drag_preview.dart';
 import 'timeline_frame_scrub.dart';
 import 'timeline_frame_cursor_layer.dart';
 import 'timeline_frame_grid_stack.dart';
@@ -40,6 +38,7 @@ import 'timeline_grid_metrics.dart';
 import 'timeline_horizontal_offset_policy.dart';
 import 'timeline_horizontal_scrollbar_rail.dart';
 import 'property_lane_model.dart';
+import 'timeline_lane_label.dart';
 import 'timeline_lane_rows.dart';
 import 'timeline_layer_controls_header.dart';
 import 'timeline_grid_legend_rail.dart';
@@ -49,7 +48,7 @@ import '../widgets/empty_state_text.dart';
 import '../widgets/named.dart';
 import '../input/two_axis_drag.dart';
 import 'timeline_grid_shell.dart';
-import 'timeline_zoom_anchor_policy.dart';
+import 'laid_zoom.dart';
 import 'timeline_layer_controls_row.dart';
 import 'timeline_section_policy.dart';
 import 'timeline_section_runs.dart';
@@ -125,7 +124,39 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
   /// [ProjectFrameRate.countingBase]).
   int get _countingFps => widget.hooks.projectFrameRate.countingBase;
 
-  TimelineGridMetrics get _metrics => widget.metrics;
+  /// The grid's zoom as it is laid — its place's, heard here: a step lays
+  /// the frames and builds no grid, nor the panel and host around it
+  /// ([LaidZoom], F-658 ③). What reads the zoom as it builds — the ruler,
+  /// the frame area, the frames' scrollbar — is built on it
+  /// ([LaidZoom.onTheZoom]); the rail and the rows' model are not.
+  late final LaidZoom _laidZoom = LaidZoom(
+    asItStands: () =>
+        widget.hooks.pixelsPerFrameListenable?.value ??
+        widget.metrics.frameCellWidth,
+    axis: () => _horizontalScrollController,
+    anchorFrame: () => widget.hooks.frameCursor.value,
+    lay: _layFrames,
+  );
+
+  /// The host's metrics at the zoom the grid is laid at.
+  late TimelineGridMetrics _metrics = widget.metrics.atCell(_laidZoom.value);
+
+  /// The frames laid at the zoom shown, where no build reaches them: the
+  /// metrics, the cells that paper the view ([_viewportFillFrameCells]), the
+  /// frames the rows and the ruler lay out by ([_publishFrames]).
+  /// What is built on the zoom reads the rest.
+  void _layFrames() {
+    _metrics = widget.metrics.atCell(_laidZoom.value);
+    _viewportFillFrameCells = endlessViewportFillFrames(
+      viewportExtent: _frameViewExtent,
+      frameCellExtent: _metrics.frameCellWidth,
+    );
+    _publishFrames();
+  }
+
+  /// How far along the frames the cells' view reaches, as the grid's last
+  /// layout measured it — what the cells that paper it are counted for.
+  double _frameViewExtent = 0;
 
   /// Identity-gated RAIL row memo (UI-R7 #1, the frame rows' memo idiom):
   /// a zoom step re-lays-out the frame grid, but the rail's Material-heavy
@@ -166,14 +197,34 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
   late final _LayerGridRailRows _railRows = _LayerGridRailRows(this);
 
   /// The quantized frame-window token: the leading visible CELL index.
-  /// Changes only on cell-boundary crossings — the rows body and the
-  /// ruler content re-window from it (sub-cell movement rebuilds nothing).
+  /// Changes only on cell-boundary crossings — the grid re-windows the rows
+  /// and the ruler from it ([_rewindowFrames]; sub-cell movement rebuilds
+  /// nothing).
   final ValueNotifier<int> _frameWindowBucket = ValueNotifier<int>(0);
 
-  /// The window the cells' rows are laid in, which their body publishes
-  /// ([TimelineFrameRowsScrollBody.geometry]) — held here so the grid sheet
-  /// under them is laid by the same, as the X-sheet's and the conte's are
-  /// by theirs (Q8 「타임라인 · X시트 · 콘티 한 법」).
+  /// The frames the cells' rows are laid along, the content's whole — what
+  /// each row's box is as long as and a lane row's frames
+  /// ([TimelineFrameRowsScrollBody.frames]). Published here, with its
+  /// window ([_publishFrames]): where the grid lays out, where a zoom step
+  /// lays the frames, and at every bucket crossing — none of which builds
+  /// the rows' body (F-658 ③), as the X-sheet's and the conte's frames are
+  /// published above their rows.
+  final TimelineFrameGeometryHandle _frameGeometry =
+      TimelineFrameGeometryHandle(
+        const TimelineFrameGeometry(
+          frameCellExtent: 1,
+          frameStartIndex: 0,
+          frameEndIndexExclusive: 0,
+        ),
+      );
+
+  /// [_frameGeometry] through the frame axis' window — what the cells' rows
+  /// are laid in ([TimelineFrameRowsScrollBody.geometry]), the grid sheet
+  /// under them and the ruler over them: ONE handle, published above all
+  /// three, as the X-sheet's and the conte's are (Q8 「타임라인 · X시트 · 콘티
+  /// 한 법」). ↩️The ruler kept a window of its own (11-16): the rows' body
+  /// published the rows' while it was laid out, and the ruler beside it may
+  /// not be marked from there (Flutter asserts it).
   final TimelineFrameGeometryHandle _windowedFrameGeometry =
       TimelineFrameGeometryHandle(
         const TimelineFrameGeometry(
@@ -183,27 +234,26 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
         ),
       );
 
-  /// The window the ruler is laid in — the rows' ([_windowedFrameGeometry]),
-  /// the same frames through the same [TimelineFrameGeometry.windowedAt],
-  /// published where the ruler is laid out and at every bucket crossing.
-  ///
-  /// ⚠️A handle of its own, not the rows': their body publishes theirs
-  /// while it is laid out, and a render object outside it — the ruler, in
-  /// the header beside it — may not be marked from there (Flutter asserts
-  /// it; 🧪card conte-sideways-scroll-build-spikes, 11-16). The X-sheet and
-  /// the conte publish one handle above both and share it.
-  final TimelineFrameGeometryHandle _rulerFrameGeometry =
-      TimelineFrameGeometryHandle(
-        const TimelineFrameGeometry(
-          frameCellExtent: 1,
-          frameStartIndex: 0,
-          frameEndIndexExclusive: 0,
-        ),
-      );
+  /// The frames as laid — the zoom the grid is laid at, the frames it
+  /// renders and the view it lays them in — published, and their window.
+  void _publishFrames() {
+    final frames = TimelineFrameGeometry(
+      frameCellExtent: _metrics.frameCellWidth,
+      frameStartIndex: 0,
+      frameEndIndexExclusive: _renderedFrameCount,
+      viewExtentPx: _frameViewExtent,
+    );
+    _frameGeometry.value = frames;
+    _windowedFrameGeometry.value = frames.windowedAt(_frameWindowBucket.value);
+  }
 
-  /// How far along the frames the ruler's view reaches, as its last layout
-  /// measured it — what a bucket crossing windows the ruler by.
-  double _rulerViewExtent = 0;
+  /// The window the rows and the ruler are laid in, where the bucket stands
+  /// now.
+  void _rewindowFrames() {
+    _windowedFrameGeometry.value = _frameGeometry.value.windowedAt(
+      _frameWindowBucket.value,
+    );
+  }
 
   /// The ruler as built, and from what ([keptWhileSame]): the grid is
   /// built again for every announcement but a stand, and the ruler's
@@ -219,13 +269,6 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
   late final ValueNotifier<ReadyRunsIn?> _readyRunsIn = ValueNotifier(
     widget.hooks.readyRunsIn,
   );
-
-  void _rewindowRuler() => _rulerFrameGeometry.value = TimelineFrameGeometry(
-    frameCellExtent: _metrics.frameCellWidth,
-    frameStartIndex: 0,
-    frameEndIndexExclusive: _renderedFrameCount,
-    viewExtentPx: _rulerViewExtent,
-  ).windowedAt(_frameWindowBucket.value);
 
   /// The LAYER-axis twin of [_frameWindowBucket]: moves when the scroll
   /// carries the rows into another window ([_LayerGridScroll.standAt]). Only
@@ -356,10 +399,12 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     );
     _horizontalScrollController.addListener(_frameAxis.handleScroll);
     _verticalScrollController.addListener(_scroll.handleVerticalScroll);
+    _laidZoom.hear(widget.hooks.pixelsPerFrameListenable);
     _reveal.follow(null, widget.hooks);
     // Last: the frame axis stands its bucket where the scroll was kept as
-    // it is first read above, and the ruler's window reads that axis.
-    _frameWindowBucket.addListener(_rewindowRuler);
+    // it is first read above, and the rows' and the ruler's window reads
+    // that axis.
+    _frameWindowBucket.addListener(_rewindowFrames);
   }
 
   /// Scrolling to the cursor, by the hand both grids share.
@@ -389,26 +434,20 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     // switch, which I-57 had taken away.
     _frameAxis.standOn(widget.frameAxisOffset ?? _ownedFrameAxisOffset);
     _keptRows.standOn(widget.layerAxisOffset);
-    // Zoom-around-playhead: the playhead stays put on screen through zoom
-    // when visible; otherwise the leading-edge frame anchors — unless a
-    // notch or a pinch held its own point.
-    applyZoomAnchoredScroll(
-      _horizontalScrollController,
-      pixelsPerFrame: (
-        from: oldWidget.metrics.frameCellWidth,
-        to: widget.metrics.frameCellWidth,
-      ),
-      anchorFrame: widget.hooks.frameCursor.value,
-      anotherPlace: !identical(
-        widget.frameAxisOffset,
-        oldWidget.frameAxisOffset,
-      ),
+    _laidZoom.hear(widget.hooks.pixelsPerFrameListenable);
+    // The host's metrics, at the zoom the grid is laid at — and then the
+    // zoom as it stands: a step where no place's zoom is heard, none where
+    // the grid was handed another place's axis (H78).
+    _metrics = widget.metrics.atCell(_laidZoom.value);
+    _laidZoom.show(
+      anchored: identical(widget.frameAxisOffset, oldWidget.frameAxisOffset),
     );
   }
 
   @override
   void dispose() {
     _reveal.follow(widget.hooks, null);
+    _laidZoom.dispose();
     _frameAxis.dispose();
     _horizontalScrollController
       ..removeListener(_frameAxis.handleScroll)
@@ -421,9 +460,10 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     // whole reason it is the host's.
     _ownedFrameAxisOffset.dispose();
     _frameWindowBucket.dispose();
-    _frameWindowBucket.removeListener(_rewindowRuler);
-    _rulerFrameGeometry.dispose();
+    _frameWindowBucket.removeListener(_rewindowFrames);
+    _rulerScrub.dispose();
     _readyRunsIn.dispose();
+    _frameGeometry.dispose();
     _windowedFrameGeometry.dispose();
     _rowWalk.dispose();
     _rowWindowBucket.dispose();
@@ -680,8 +720,6 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     _RowWindow window,
     TimelineRangeGestureCallbacks? rangeGesture,
     TimelineLaneRangeCallbacks? laneRange,
-    double totalFrameContentWidth,
-    double viewportWidth,
   ) {
     final rowWindow = window.range;
     final windowRows = window.rows;
@@ -715,16 +753,12 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
                 edges.startOf(rowWindow.endIndexExclusive)
           : 0,
       hooks: widget.hooks,
-      frameStartIndex: 0,
-      frameEndIndexExclusive: _renderedFrameCount,
-      leadingFrameSpacerWidth: 0,
-      trailingFrameSpacerWidth: 0,
-      totalFrameContentWidth: totalFrameContentWidth,
       windowBucket: _frameWindowBucket,
-      viewportMainExtent: viewportWidth,
       frameAxisController: _horizontalScrollController,
       nextPage: _nextPage,
+      frames: _frameGeometry,
       geometry: _windowedFrameGeometry,
+      zoom: _laidZoom.shown,
       metrics: _metrics,
       rangeGesture: rangeGesture,
       laneRange: laneRange,
@@ -763,8 +797,6 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
       _renderedFrameCount,
       _metrics.frameCellWidth,
     );
-    _rulerViewExtent = viewportWidth;
-    _rewindowRuler();
     return TimelineFrameScrubArea(
       key: const ValueKey<String>('timeline-frame-ruler-scrub-area'),
       scrub: _rulerScrub,
@@ -809,6 +841,7 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
               frameStartIndex: 0,
               frameEndIndexExclusive: _renderedFrameCount,
               playhead: hooks.frameCursor,
+              hover: _rulerScrub.hover,
               playbackFrameCount: hooks.playbackFrameCount,
               noriShiro: hooks.noriShiro,
               leadingFrameSpacerWidth: 0,
@@ -819,7 +852,7 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
               pages: hooks.sheetPages,
               windowBucket: _frameWindowBucket,
               viewportMainExtent: viewportWidth,
-              geometry: _rulerFrameGeometry,
+              geometry: _windowedFrameGeometry,
               dragPreview: hooks.dragPreview,
               markers: hooks.rulerMarkers,
               previewCutId: hooks.cutEndDrag?.cutId,
@@ -884,7 +917,7 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
           repaintSignal: widget.hooks.frameReadySignal,
           windowBucket: _frameWindowBucket,
           viewportMainExtent: viewportWidth,
-          geometry: _rulerFrameGeometry,
+          geometry: _windowedFrameGeometry,
           renderedFrames: _renderedFrameCount,
           cellWidth: _metrics.frameCellWidth,
           readyRunsIn: readyRunsIn,
@@ -980,6 +1013,15 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
   /// playhead to `TimelineFrameGridStack`. ⚠️Five parameters, and every
   /// one is passed straight through to a slot below — this method owns
   /// no logic of its own, which is why it may carry that many.
+  ///
+  /// 🚨A ZOOM STEP BUILDS NO ROWS BODY (F-658 ③, the conte's law): the
+  /// body is built here, with the grid, and handed whole to what a step
+  /// builds again — the area's viewport, its sheet, its playhead and its
+  /// end line, which read the zoom as they build — so a step finds the
+  /// same widget and goes no further into it. Its rows read the frames as
+  /// laid ([_frameGeometry]), and its lane rows hear the step themselves.
+  /// ↩️The whole area was built on the zoom, the body and every row's box
+  /// with it.
   Widget _buildFrameGridArea(
     List<TimelineDisplayRow> rows,
     _RowWindowCut window,
@@ -987,6 +1029,12 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     TimelineLaneRangeCallbacks? laneRange,
     double verticalContentHeight,
   ) {
+    final rowsBody = _rowBerths.counting(
+      window.laid(
+        (window) =>
+            _buildFrameRowsBody(rows, window, rangeGesture, laneRange),
+      ),
+    );
     return Expanded(
       child: KeyedSubtree(
         key: const ValueKey<String>('timeline-frame-grid-area'),
@@ -996,8 +1044,8 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
         // the SAME widget above
         // — one line, two areas.
         child: TimelineFrameAreaEdge(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
+          child: _laidZoom.onTheZoom(
+            () => LayoutBuilder(builder: (context, constraints) {
               final viewportWidth = constraints.hasBoundedWidth
                   ? constraints.maxWidth
                   : 0.0;
@@ -1031,18 +1079,7 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
                 contentWidth: totalFrameContentWidth,
                 contentHeight: verticalContentHeight,
                 child: TimelineFrameGridStack(
-                  rowsBody: _rowBerths.counting(
-                    window.laid(
-                      (window) => _buildFrameRowsBody(
-                        rows,
-                        window,
-                        rangeGesture,
-                        laneRange,
-                        totalFrameContentWidth,
-                        viewportWidth,
-                      ),
-                    ),
-                  ),
+                  rowsBody: rowsBody,
                   // UI-R13 #7 → I-44:
                   // one sheet under EVERY
                   // row — grounds, lines
@@ -1076,7 +1113,7 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
                   ),
                 ),
               );
-            },
+            }),
           ),
         ),
       ),
@@ -1148,18 +1185,24 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
               // Viewport paper fill (UI-R12 #16): however wide the cell
               // area is, cells run to its edge — recorded here so every
               // consumer of [_renderedFrameCount] below sees it
-              // (build-recorded like the effective offsets).
+              // (build-recorded like the effective offsets) — and by a zoom
+              // step, which builds none of this ([_layFrames]).
+              _frameViewExtent = constraints.hasBoundedWidth
+                  ? timelineGridFrameViewIn(
+                      context,
+                      width: constraints.maxWidth,
+                      railWindowExtent: railWindowExtent,
+                      barWidth: _metrics.verticalScrollbarWidth,
+                    )
+                  : 0.0;
               _viewportFillFrameCells = endlessViewportFillFrames(
-                viewportExtent: constraints.hasBoundedWidth
-                    ? (constraints.maxWidth -
-                              _metrics.verticalScrollbarWidth -
-                              railWindowExtent -
-                              LayerRailSplitter.thickness)
-                          .clamp(0.0, double.infinity)
-                          .toDouble()
-                    : 0.0,
+                viewportExtent: _frameViewExtent,
                 frameCellExtent: _metrics.frameCellWidth,
               );
+              // And the frames the rows lay out by, published from here —
+              // above the rows and the ruler both, so the rows' body is
+              // built by no publishing of its own.
+              _publishFrames();
 
               return KeyedSubtree(
                 key: const ValueKey<String>('timeline-scrollbar-area'),
@@ -1301,7 +1344,9 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
                                         // 바뀌면 룰러랑 통일임」. Same widget
                                         // as the body's, so this cannot fall
                                         // behind the rows again.
-                                        ruler: _ruler(headerHeight),
+                                        ruler: _laidZoom.onTheZoom(
+                                          () => _ruler(headerHeight),
+                                        ),
                                       ),
                                     ),
                                     Expanded(
@@ -1333,7 +1378,6 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
                                                   _horizontalScrollController,
                                                 ],
                                                 zoom: widget.hooks.zoomAt(
-                                                  _metrics.frameCellWidth,
                                                   _horizontalScrollController,
                                                 ),
                                                 child: TimelineScrollViewport(
@@ -1422,29 +1466,24 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
                             laneExtent: bottomScrollbarRailHeight,
                             keyPrefix: 'timeline',
                           ),
-                          frameBar: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final viewportWidth =
-                                  constraints.hasBoundedWidth
-                                  ? constraints.maxWidth
-                                  : 0.0;
-                              final effectiveFrameCount =
-                                  _renderedFrameCount;
-                              final contentWidth = timelineFrameEdge(
-                                effectiveFrameCount,
-                                _metrics.frameCellWidth,
-                              );
-
-                              return TimelineHorizontalScrollbarRail(
-                                key: const ValueKey<String>(
-                                  'timeline-horizontal-scrollbar',
-                                ),
-                                controller: _horizontalScrollController,
-                                viewportWidth: viewportWidth,
-                                contentWidth: contentWidth,
-                                height: bottomScrollbarRailHeight,
-                              );
-                            },
+                          frameBar: _laidZoom.onTheZoom(
+                            () => LayoutBuilder(
+                              builder: (context, constraints) =>
+                                  TimelineHorizontalScrollbarRail(
+                                    key: const ValueKey<String>(
+                                      'timeline-horizontal-scrollbar',
+                                    ),
+                                    controller: _horizontalScrollController,
+                                    viewportWidth: constraints.hasBoundedWidth
+                                        ? constraints.maxWidth
+                                        : 0.0,
+                                    contentWidth: timelineFrameEdge(
+                                      _renderedFrameCount,
+                                      _metrics.frameCellWidth,
+                                    ),
+                                    height: bottomScrollbarRailHeight,
+                                  ),
+                            ),
                           ),
                         ),
                       ],

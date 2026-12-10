@@ -336,8 +336,12 @@ void main() {
         'another colour takes this one and keeps its note; the same colour '
         'takes it off', () {
       final fixture = _fixture(layerWith({1: noted}));
-      void press(RulerMarkerColor color) => fixture.controller
-          .toggleMarkerForLayer(layerId: const LayerId('layer'), color: color);
+      void press(RulerMarkerColor color) =>
+          fixture.controller.toggleMarkerForLayer(
+            layerId: const LayerId('layer'),
+            frameIndex: fixture.controller.currentFrameIndex,
+            color: color,
+          );
 
       fixture.controller.selectFrameIndex(0);
       press(RulerMarkerColor.yellow);
@@ -351,6 +355,26 @@ void main() {
       ));
       press(RulerMarkerColor.pink);
       expect(markers(fixture.repository), {0: const BlockMarker()});
+    });
+
+    test('a block window writes the note of the marker its cell holds — and '
+        'none where its cell holds none', () {
+      final fixture = _fixture(layerWith({1: noted}));
+      const renamed = BlockMarker(text: 'あそこ', color: RulerMarkerColor.pink);
+
+      fixture.controller.replaceMarkerOnRowAt(
+        const LayerId('layer'),
+        1,
+        marker: renamed,
+      );
+      expect(markers(fixture.repository), {1: renamed});
+
+      fixture.controller.replaceMarkerOnRowAt(
+        const LayerId('layer'),
+        0,
+        marker: renamed,
+      );
+      expect(markers(fixture.repository), {1: renamed});
     });
 
     test('a band SETS its cells one way, as ONE undo step: all in the colour '
@@ -424,13 +448,17 @@ void main() {
             in layer.timeline.entries)
           if (block.markers.isNotEmpty) start: block.markers,
       };
-      Layer? moved(int from, int to) =>
-          controller.layerWithMarkerMoved(id, from: from, to: to);
+      Map<LayerId, Layer>? rows(int from, int to) => controller
+          .rowsWithMarkerMoved(
+            from: (row: id, frame: from),
+            to: (row: id, frame: to),
+          );
+      Layer? moved(int from, int to) => rows(from, to)?[id];
 
       expect(moved(1, 3), isNull, reason: 'an empty cell');
       expect(moved(1, 2), isNull, reason: 'a cell with a marker of its own');
       expect(moved(0, 6), isNull, reason: 'no marker to move');
-      expect(held(moved(1, 1)!), held(fixture.layer), reason: 'where it was');
+      expect(rows(1, 1), isEmpty, reason: 'where it was: nothing moves');
       expect(held(moved(1, 0)!), {
         0: {0: noted, 2: const BlockMarker()},
       }, reason: 'the head');
@@ -439,7 +467,7 @@ void main() {
         5: {1: noted},
       });
 
-      controller.moveMarker(id, from: 1, to: 6);
+      controller.moveMarker(from: (row: id, frame: 1), to: (row: id, frame: 6));
       expect(held(_latestLayer(fixture.repository)), {
         0: {2: const BlockMarker()},
         5: {1: noted},

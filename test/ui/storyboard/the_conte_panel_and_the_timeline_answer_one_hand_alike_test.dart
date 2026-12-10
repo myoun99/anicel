@@ -60,8 +60,9 @@ Layer _row(
   },
 );
 
-/// A cut whose conte holds two rows riding over it: the top one a block of
-/// one cell at frame 0, the one under it free there.
+/// A cut whose conte holds two rows riding over it: the top one blocks of
+/// one cell at frames 0 and 1, the one under it one of a cell at frame 0 —
+/// each tiling the cut, as a row riding the conte does (F-650).
 Project _project() => Project(
   id: const ProjectId('p'),
   name: 'P',
@@ -84,8 +85,12 @@ Project _project() => Project(
               timeline: const {},
             ),
             _row('conte', {0: 24}),
-            _row('over1', {5: 1}, placement: AttachedPlacement.above),
-            _row('over2', {0: 1}, placement: AttachedPlacement.above),
+            _row('over1', {0: 1, 1: 23}, placement: AttachedPlacement.above),
+            _row(
+              'over2',
+              {0: 1, 1: 1, 2: 22},
+              placement: AttachedPlacement.above,
+            ),
           ],
         ),
       ],
@@ -158,18 +163,21 @@ final List<_Panel> _panels = [
   return null;
 }
 
-List<int> _blocksOf(EditorSessionManager s, String id) => [
-  ...s.repository
-      .requireProject()
-      .tracks
-      .single
-      .cuts
-      .single
-      .layers
-      .firstWhere((layer) => layer.id == LayerId(id))
-      .timeline
-      .keys,
-];
+/// [id]'s blocks, each start with the cel it shows.
+Map<int, FrameId?> _blocksOf(EditorSessionManager s, String id) => {
+  for (final MapEntry(key: start, value: block)
+      in s.repository
+          .requireProject()
+          .tracks
+          .single
+          .cuts
+          .single
+          .layers
+          .firstWhere((layer) => layer.id == LayerId(id))
+          .timeline
+          .entries)
+    start: block.frameId,
+};
 
 /// A mouse drag from [from] by [by], in [steps] even steps, let go.
 Future<void> _drag(
@@ -232,7 +240,11 @@ void main() {
         Offset(0, below.center.dy - top.center.dy),
       );
 
-      expect(_blocksOf(s, 'over1'), [0, 5], reason: '⛔premise: it moved');
+      expect(
+        (_blocksOf(s, 'over1')[0], _blocksOf(s, 'over2')[0]),
+        (const FrameId('over2-0'), const FrameId('over1-0')),
+        reason: '⛔premise: it moved, and traded with the block it landed on',
+      );
       expect(s.activeLayerId, const LayerId('over1'));
       expect(panel.standing(s), panel.row(1));
     });
@@ -256,7 +268,15 @@ void main() {
       s.undo();
       await tester.pumpAndSettle();
 
-      expect(_blocksOf(s, 'over2'), [0], reason: '⛔premise: it came home');
+      expect(
+        _blocksOf(s, 'over2'),
+        {
+          0: const FrameId('over2-0'),
+          1: const FrameId('over2-1'),
+          2: const FrameId('over2-2'),
+        },
+        reason: '⛔premise: it came home',
+      );
       expect(_band(s), isNull);
     });
   }

@@ -289,9 +289,22 @@ class _FileReport {
   /// the cloud comes down inside this read (F-608-Q2) — or read by its
   /// decoder: a sound's or a movie's by its conform's
   /// ([AudioConformStore.ensurePeaksFor], decoder-reads-skip-the-percent-Q2),
-  /// a PDF by PDFium as it opens ([PdfOpeningReads]).
-  void reading(double fraction) =>
-      _in(_Stretch.read, AppText.strings.imStepReading, fraction);
+  /// a PDF by PDFium as it opens ([PdfOpeningReads]). What reads after
+  /// [readAgain] fills what is left of the stretch.
+  void reading(double fraction) => _in(
+    _Stretch.read,
+    AppText.strings.imStepReading,
+    runShare(fraction, from: _readFrom, to: 1),
+  );
+
+  /// Where in the reading stretch a read begins — past what an earlier
+  /// read of the same file took ([readAgain]).
+  double _readFrom = 0;
+
+  /// The file is read again, from [from] of the reading stretch on: a
+  /// run's pictures are waited for, then read for its fold, or by a
+  /// picture's door where one stands alone ([_ImportDialogState._placeRun]).
+  void readAgain(double from) => _readFrom = from;
 
   /// [fraction] of the file's bytes held ([MediaPool.holdCarriedBytes]).
   void carrying(double fraction) =>
@@ -684,6 +697,8 @@ class _ImportDialogState extends State<ImportDialog> {
       mark: labelOfPickedPicture(
         mediaFileName(path),
         folderName: _personsFolderOf(path),
+        // By its names: whether it is placed is the seed's own answer.
+        inARun: _namedRunOf(path) != null,
       ),
     );
     final preset = _poolEntryFor(path)?.preset;
@@ -793,12 +808,21 @@ class _ImportDialogState extends State<ImportDialog> {
   }
 
   /// The numbered run [path] is part of, when its row is placed — null for
-  /// a file in none, and for one whose pictures are still being measured
-  /// ([_probeRun]): the run stops where the size changes ([sameSizeRunOf]).
+  /// a file in none: the run stops where the size changes
+  /// ([sameSizeRunOf]). While its pictures are still being measured
+  /// ([_probeRun]) it is the run their names say ([_namedRunOf]), and the
+  /// row says it is being read ([_rowReading]).
   ///
   /// 🗣️I-76 (유저 2026-10-06): 「A1 임포트하면 A2,A3같은 파일들 인식해서」 ·
   /// F-392 (10-17): 「그냥 A면 이라는거 없이 숫자면 연속되도록」 · 「중간에
   /// 해상도 다른거만나면 항목으로서 독립시키도록」.
+  ///
+  /// 🗣️F-678 (유저 2026-12-09): 「묶음이 아직 들어오기 전이면 그 줄에
+  /// 로딩창 표시하는게 투명한듯. 지금은 다 들어오기 전까지 항목 비어잇고
+  /// 미리보기창만 로딩창돌아감」. ↩️Null while measured, and its row stood
+  /// as none (F-637): a row that stood as one picture and again as its run
+  /// stood twice — standing as its names say from the first, it stands once
+  /// unless a size cuts the run.
   PictureRun? _runOf(String path) {
     if (!_placing(path)) {
       return null;
@@ -816,7 +840,7 @@ class _ImportDialogState extends State<ImportDialog> {
         picture.file: normalizedMediaPath(_runPicturePath(path, picture)),
     };
     if (!sizeKeys.values.every(_pictureSizeRead)) {
-      return null;
+      return named;
     }
     return _measuredRuns[key] = sameSizeRunOf(
       named,
@@ -889,7 +913,7 @@ class _ImportDialogState extends State<ImportDialog> {
   /// [path]'s size read in its turn in the line of reads, while [wanted].
   void _readRunSize(String path, {required bool Function() wanted}) {
     final key = normalizedMediaPath(path);
-    _factReads = _factReads.then((_) async {
+    _inLine(() async {
       if (!mounted || _pictureSizeRead(key) || !wanted()) {
         return;
       }
@@ -942,11 +966,33 @@ class _ImportDialogState extends State<ImportDialog> {
   /// at once would hold every file of it together.
   Future<void> _factReads = Future<void>.value();
 
+  /// How many reads the line was handed ([_inLine]), and how many of them
+  /// are over — what a press that waits for the line counts
+  /// ([_placeFiles]).
+  int _readsHanded = 0;
+  int _readsOver = 0;
+
+  /// Told as each read of the line is over, while a press waits for it.
+  VoidCallback? _readEnded;
+
+  /// [read] in its turn in the line of reads ([_factReads]), counted.
+  void _inLine(Future<void> Function() read) {
+    _readsHanded += 1;
+    _factReads = _factReads.then((_) async {
+      try {
+        await read();
+      } finally {
+        _readsOver += 1;
+        _readEnded?.call();
+      }
+    });
+  }
+
   /// [path]'s facts read in its turn, while [wanted] — while it is listed,
   /// unless a caller says otherwise.
   void _readFacts(String path, {bool Function()? wanted}) {
     final key = normalizedMediaPath(path);
-    _factReads = _factReads.then((_) async {
+    _inLine(() async {
       if (!mounted ||
           _facts.containsKey(key) ||
           !(wanted?.call() ?? _files.contains(path))) {
@@ -1024,10 +1070,11 @@ class _ImportDialogState extends State<ImportDialog> {
   /// 🗣️F-637 (유저 2026-12-02: 「사진1장 임포트시 일단 임포트되고 등록되고
   /// 연결된거 찾고 다시 그에따라 갱신되는데, 등록되는것 자체가 두번일어남.
   /// 그래서 마지막으로 연결된거 찾고 등록되도록. 전플랫폼.」) — a picture its
-  /// folder names a run for stands as no row while that run's pictures are
-  /// measured ([_runPending]): its row stands ONCE, as the run its sizes
-  /// say. ↩️It stood at once as its names said, and stood again as the
-  /// sizes did — A1 alone, then 「A1–A5」 a dozen frames on.
+  /// folder names a run for stands ONCE, as its run: as the run its names
+  /// say while that run's pictures are measured ([_runOf]), the row saying
+  /// it is being read (🗣️F-678 — [_rowReading]). ↩️It stood at once as
+  /// one picture, and stood again as the sizes said — A1 alone, then
+  /// 「A1–A5」 a dozen frames on; ↩️then as no row until they were measured.
   Map<String, List<String>> get _fileRows {
     final rows = <String, List<String>>{};
     final bringer = <String, String>{};
@@ -1038,9 +1085,6 @@ class _ImportDialogState extends State<ImportDialog> {
         continue;
       }
       final run = _runOf(path);
-      if (run == null && _runPending(path)) {
-        continue;
-      }
       rows[path] = [];
       for (final picture in run?.pictures ?? const <RunPicture>[]) {
         bringer.putIfAbsent(
@@ -1793,20 +1837,25 @@ class _ImportDialogState extends State<ImportDialog> {
     // A run is what its measured pictures say ([_runOf]), so the press
     // waits out the reads the rows asked for ([_probeRun]) — and places the
     // rows those runs make: a picture another row brings is that row's
-    // ([_fileRows]).
-    await _factReads;
+    // ([_fileRows]). The wait is a piece of the bar, as each row is.
+    final waitShare = 1 / (1 + _rowsPlaced(placing).length);
+    final waited = await _waitForTheReads(
+      (fraction) => report(runShare(fraction, from: 0, to: waitShare)),
+    );
     if (!mounted) {
       return false;
     }
-    final rows = _fileRows;
-    final paths = [
-      for (final path in placing)
-        if (rows.containsKey(path) && _fileComesIn(path)) path,
-    ];
+    final paths = _rowsPlaced(placing);
     final count = paths.length;
+    final from = waited ? waitShare : 0.0;
     for (final (index, path) in paths.indexed) {
-      void within(double fraction) =>
-          report(pieceShare(fraction, index: index, count: count));
+      void within(double fraction) => report(
+        runShare(
+          pieceShare(fraction, index: index, count: count),
+          from: from,
+          to: 1,
+        ),
+      );
       within(0);
       final kind = mediaAssetKindForPath(path);
       if (!await _readsForPlacement(path, tally)) {
@@ -1819,6 +1868,41 @@ class _ImportDialogState extends State<ImportDialog> {
     }
     report(1);
     return true;
+  }
+
+  /// The line of reads waited out ([_factReads]) — each read still in it
+  /// counted to [report] as it ends, the window's line saying the files are
+  /// being read until the first row names its own. Answers whether there
+  /// was anything to wait for.
+  ///
+  /// 🗣️F-679 (유저 2026-12-09): 「처음 임포트하는중의 0%가 김 … 그런
+  /// 바이트갱신도 퍼센테이지 오를수있으면 좋고」 — ↩️the press stood at 0%
+  /// through it, a run's pictures read one by one for their sizes.
+  Future<bool> _waitForTheReads(void Function(double) report) async {
+    final from = _readsOver;
+    final waiting = _readsHanded - from;
+    if (waiting == 0) {
+      return false;
+    }
+    _step.value = AppText.strings.imStepReading;
+    _readEnded = () => report(doneShare(_readsOver - from, waiting));
+    try {
+      await _factReads;
+    } finally {
+      _readEnded = null;
+    }
+    return true;
+  }
+
+  /// The rows of [placing] the press places, as they stand ([_fileRows]) —
+  /// a numbered run's one row, as its names say it while its pictures are
+  /// measured — and each switched on ([_fileComesIn]).
+  List<String> _rowsPlaced(List<String> placing) {
+    final rows = _fileRows;
+    return [
+      for (final path in placing)
+        if (rows.containsKey(path) && _fileComesIn(path)) path,
+    ];
   }
 
   /// One file through its door, telling [within] how far it is. ⛔A file
@@ -2175,6 +2259,11 @@ class _ImportDialogState extends State<ImportDialog> {
   /// came in, whichever picture IN and OUT stood on. Every picture is
   /// waited for as the picked one is: one that never arrives is named and
   /// left out.
+  ///
+  /// Each picture is read twice before it is baked — waited for, then read
+  /// for the fold, or by a picture's door where it stands alone — and both
+  /// count in the reading stretch, a half each (🗣️F-679: 「처음
+  /// 임포트하는중의 0%가 김」).
   Future<bool> _placeRun(
     _Landing into,
     String path,
@@ -2182,19 +2271,23 @@ class _ImportDialogState extends State<ImportDialog> {
     _FileReport fileReport,
   ) async {
     final files = <({String path, String label})>[];
-    for (final picture in _runKeptOf(path)!) {
+    final kept = _runKeptOf(path)!;
+    for (final (index, picture) in kept.indexed) {
       final file = _runPicturePath(path, picture);
       // Every picture of the run reads before it is placed, the law the
       // picked one already went through ([_readsForPlacement]).
       if (!mounted) {
         return false;
       }
-      if (mediaFileName(file) != mediaFileName(path) &&
-          !await _readsForPlacement(file, tally)) {
-        continue;
+      final reads =
+          mediaFileName(file) == mediaFileName(path) ||
+          await _readsForPlacement(file, tally);
+      fileReport.reading(doneShare(index + 1, kept.length) / 2);
+      if (reads) {
+        files.add((path: file, label: picture.number));
       }
-      files.add((path: file, label: picture.number));
     }
+    fileReport.readAgain(1 / 2);
     if (files.length == 1) {
       return _placePicture(into, files.single.path, fileReport);
     }
@@ -2203,6 +2296,8 @@ class _ImportDialogState extends State<ImportDialog> {
       name: _runOf(path)!.name,
       settings: into.settings,
       spot: into.spot,
+      onReadProgress: (done, total) =>
+          fileReport.reading(doneShare(done, total)),
       onRenderProgress: fileReport.rendered,
       onCelFailed: fileReport.failed.add,
     );
@@ -2767,8 +2862,9 @@ class _ImportDialogState extends State<ImportDialog> {
           mediaAssetNameFor(_poolEntryFor(path), path),
       extension: mediaFileNameParts(path).extension,
       modified: _modifiedOf(path),
-      size: byteSizeLabel(_sizeOf(path)),
+      size: byteSizeLabel(_bytesOf(path)),
       resolution: _resolutionOf(path),
+      reading: _rowReading(path),
     );
   }
 
@@ -3067,7 +3163,7 @@ class _ImportDialogState extends State<ImportDialog> {
   /// nothing here: its name says its span (🗣️H95, [_tableRow]).
   _OptionAsked? _optionAsked(String path) {
     // A row its run brings is asked nothing of one picture: the row is the
-    // run's ([_fileRows] stands it once its pictures are measured).
+    // run's, as its names say it while they are measured ([_runOf]).
     if (_runOf(path) != null) {
       return null;
     }
@@ -3080,12 +3176,13 @@ class _ImportDialogState extends State<ImportDialog> {
     return _asksPictureKind(path) ? _OptionAsked.kind : null;
   }
 
-  /// Whether [path] is placed and its folder names a run for it whose
-  /// pictures are not all measured yet — asked after [_runOf], which
-  /// measures the run the moment the last of its sizes is read.
-  bool _runPending(String path) =>
-      _placing(path) &&
-      _namedRunOf(path) != null &&
+  /// Whether [path]'s row is still being read: it stands as the run its
+  /// folder's names say, whose pictures are not all measured yet — asked
+  /// of [_runOf], which measures the run the moment the last of its sizes
+  /// is read. Its resolution cell turns the app's spinner meanwhile
+  /// (🗣️F-678: 「그 줄에 로딩창 표시」).
+  bool _rowReading(String path) =>
+      _runOf(path) != null &&
       !_measuredRuns.containsKey(normalizedMediaPath(path));
 
   /// Whether [path]'s row is asked what kind of layer its pictures come in
@@ -3324,4 +3421,18 @@ class _ImportDialogState extends State<ImportDialog> {
       return 0; // Unreadable: the import degrades.
     }
   });
+
+  /// How many bytes [path]'s row brings: a numbered run's row the pictures
+  /// its span keeps, together ([_runKeptOf]) — the span its name says
+  /// (🗣️H95) — and any other row its file.
+  ///
+  /// 🗣️F-678 (유저 2026-12-09): 「크기는 지금 여러장 묶여도 한 장 크기만
+  /// 보이는데 묶음시엔 전체 크기로 하도록」.
+  int _bytesOf(String path) => switch (_runKeptOf(path)) {
+    final kept? => kept.fold(
+      0,
+      (bytes, picture) => bytes + _sizeOf(_runPicturePath(path, picture)),
+    ),
+    null => _sizeOf(path),
+  };
 }

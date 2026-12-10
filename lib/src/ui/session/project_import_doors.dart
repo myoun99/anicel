@@ -8,8 +8,14 @@
 // [ImportLanding] rather than a copy each.
 
 import 'dart:collection';
+import 'dart:io' show File, Platform;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
+import '../../core/each_as_it_lands.dart';
+import '../../core/turns.dart';
+import '../../core/worker_count.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/kept_span.dart';
@@ -92,6 +98,15 @@ typedef _MoviePlacement = ({
 /// is rendered at the size it will stand at, so its pixels are not its
 /// size.
 typedef _BakePicture = ({CelPicture picture, bool owned, CanvasSize size});
+
+/// Why a bake's picture was not made — said where it lands
+/// ([ProjectImportDoors._madeOrThrown]).
+final class _Unmade {
+  const _Unmade(this.error, this.stack);
+
+  final Object error;
+  final StackTrace stack;
+}
 
 /// What making a reference row's pictures from its file again came to
 /// ([ProjectImportDoors]): the pictures, or why there are none.
@@ -444,13 +459,16 @@ class ProjectImportDoors {
   /// no 겸용 copy of it is born showing one: nothing is left to give a panel
   /// ([ImportLanded]).
   ///
-  /// One file is decoded at a time — to fold, then again to bake — so a run
-  /// of full-page scans never sits in memory whole.
+  /// Its files are decoded [picturesAtOnce] at a time — to fold, told to
+  /// [onReadProgress], then again to bake, told to [onRenderProgress] — so
+  /// a run of full-page scans never sits in memory whole: no more of it
+  /// than there are turns. ↩️One file at a time (F-679).
   Future<bool> importPictureRun({
     required List<({String path, String label})> files,
     required String name,
     required ImportFileSettings settings,
     ImportLayerSpot? spot,
+    void Function(int done, int total)? onReadProgress,
     void Function(int done, int total)? onRenderProgress,
     void Function(int position)? onCelFailed,
   }) async {
@@ -467,7 +485,7 @@ class ProjectImportDoors {
       return false;
     }
     final sources = [for (final file in files) normalizedMediaPath(file.path)];
-    final fold = await _foldRun(sources);
+    final fold = await _foldRun(sources, onRead: onReadProgress);
     if (fold == null) {
       return false;
     }
@@ -499,6 +517,7 @@ class ProjectImportDoors {
       rowId: _rowOf(spot),
       standing: _atTheFit(settings.fit),
       pictureOf: (bake, _) => _ownedStillOf(bake.sourceFile),
+      atOnce: picturesAtOnce,
       onProgress: onRenderProgress,
       onFailed: onCelFailed == null
           ? null
@@ -508,35 +527,60 @@ class ProjectImportDoors {
   }
 
   /// What the fold reads of each of [sources]' pictures ([_foldBytes]), and
-  /// the first one's size — one file decoded at a time; null when one does
-  /// not read.
+  /// the first one's size — [picturesAtOnce] read at a time, each told to
+  /// [onRead] as `done` of `total` once it is; null when one does not read.
+  ///
+  /// ↩️One file was decoded at a time (🗣️F-679: the import's 「임포트하는
+  /// 중」 stood at 0% through it).
   ///
   /// ↩️Each one's bytes were fingerprinted on the way, for the pool entry
   /// each file was — the run registers nothing now (F-282-Q6), and a
   /// fingerprint is how a REGISTERED file is found again.
   Future<({List<Object?> fingerprints, CanvasSize firstSize})?> _foldRun(
-    List<String> sources,
-  ) async {
-    final fingerprints = <Object?>[];
+    List<String> sources, {
+    void Function(int done, int total)? onRead,
+  }) async {
+    final fingerprints = List<Object?>.filled(sources.length, null);
     CanvasSize? firstSize;
-    for (final source in sources) {
-      final still = await _stillOf(source);
-      if (still == null) {
-        return null;
-      }
-      firstSize ??= still.size;
-      final Uint8List pixels;
-      try {
-        // A picture held off the engine is read here, not at its decode.
-        pixels = await still.straightRgba();
-      } on Object {
-        return null;
-      } finally {
-        still.dispose();
-      }
-      fingerprints.add(_foldBytes(pixels));
+    var read = 0;
+    final unread = await Turns(picturesAtOnce)
+        .eachAsItLands<int, ({CanvasSize size, Object fingerprint})?>(
+          [for (var index = 0; index < sources.length; index += 1) index],
+          decoded: (index) => _foldOf(sources[index]),
+          landed: (index, fold) async {
+            if (fold == null) {
+              return true;
+            }
+            if (index == 0) {
+              firstSize = fold.size;
+            }
+            fingerprints[index] = fold.fingerprint;
+            read += 1;
+            onRead?.call(read, sources.length);
+            return false;
+          },
+        );
+    return unread ? null : (fingerprints: fingerprints, firstSize: firstSize!);
+  }
+
+  /// The size of [source]'s picture and what the fold reads of it — null
+  /// when it does not read.
+  Future<({CanvasSize size, Object fingerprint})?> _foldOf(
+    String source,
+  ) async {
+    final still = await _stillOf(source);
+    if (still == null) {
+      return null;
     }
-    return (fingerprints: fingerprints, firstSize: firstSize!);
+    try {
+      // A picture held off the engine is read here, not at its decode.
+      final pixels = await still.straightRgba();
+      return (size: still.size, fingerprint: _foldBytes(pixels));
+    } on Object {
+      return null;
+    } finally {
+      still.dispose();
+    }
   }
 
   /// A cel's picture to bake, read again: the fold let go of it.
@@ -1402,7 +1446,8 @@ class ProjectImportDoors {
   /// Every reference row that shows one of [paths] — in any cut of any
   /// timeline — drawn from its file again ([referenceRedrawFor]), each as
   /// ONE undo step: the files were just carried anew ([MediaPool.carryAnew])
-  /// and a row shows what its file is now. Answers, by path, why a row of
+  /// or read again ([readAgainFrom]), and a row shows what its file is now.
+  /// Answers, by path, why a row of
   /// it was not drawn — the first one, in the project's order — and nothing
   /// for a path whose every row was.
   ///
@@ -1438,6 +1483,28 @@ class ProjectImportDoors {
     }
     return undrawn;
   }
+
+  /// [paths] read from their files as they are now, and every reference row
+  /// that shows one drawn from it again ([drawAgainFrom]): a file the pool
+  /// carries carried anew first ([MediaPool.carryAnew]), then every reader
+  /// that kept what it read of them told to let it go
+  /// ([MediaPool.readAgain]). A path whose file is not there is left as it
+  /// is ([readsAgain]). Answers, by path, why a row of it was not drawn.
+  ///
+  /// 🗣️I-205 (유저 2026-12-09 「레이어의 참조버튼에 … 추가로 갱신버튼」, the
+  /// pool's file menu the same code) and its Q1 (「품기에선 「원본에서 다시
+  /// 품기」」): the import window's taking anew (F-550-Q3) on a press of its
+  /// own, and a file pointed at read as the import window reads it.
+  Future<Map<String, ReferenceRedraw>> readAgainFrom(Set<String> paths) async {
+    final there = {...paths.where(readsAgain)};
+    await _pool.carryAnew(there);
+    _pool.readAgain(there);
+    return drawAgainFrom(there);
+  }
+
+  /// Whether [path]'s file is there to be read again ([readAgainFrom]) —
+  /// the original a carry was taken from, for a file the pool carries.
+  static bool readsAgain(String path) => File(path).existsSync();
 
   /// [layer] — a reference row of [cut] — pointed at [next] and its pictures
   /// made from that file again ([referenceRedrawFor]), as ONE undo step.
@@ -1891,6 +1958,17 @@ class ProjectImportDoors {
   /// ⛔ONE TAIL, FOUR DOORS. The still/GIF door and the PDF door each wrote
   /// it out — the cut, the loop, the row to stand on — the movie door was
   /// the third, and rasterizing a movie in place is the fourth.
+  ///
+  /// The pictures are made [atOnce] at a time and each laid as it is made
+  /// — the walk every door that fans out takes ([eachAsItLands]): a run's
+  /// files, each read on its own, [picturesAtOnce]; one where the pictures
+  /// come off one reader (a movie's frames, a PDF's pages), not measured
+  /// made together. 🗣️F-679 (유저 2026-12-09): 「셀로 래스터라이즈하는게
+  /// 너무 오래걸리는데 빠르게 가능한가?」 — 🔬a run of 84 TGAs (1920×1080,
+  /// test VM, Surface Pro 11) spent 7.7 s of its 9.2 s bake reading and
+  /// decoding its pictures one after another. ↩️One picture at a time for
+  /// every door. Without [onFailed] the first throw stops it, as the
+  /// loop's did, after the pictures in hand.
   Future<void> _bakeLandedCels(
     CutId cutId,
     Layer layer,
@@ -1905,42 +1983,101 @@ class ProjectImportDoors {
     pictureOf,
     void Function(int done, int total)? onProgress,
     void Function(PlannedCelBake bake)? onFailed,
+    int atOnce = 1,
   }) async {
+    // 🚨THE SEAT FIRST, in the run that landed the step. An edit that seats
+    // the user is looked at from the seat it gave, and its place settles a
+    // microtask after it lands (`HistoryPlaces.stamp`): seated after the
+    // bake's first wait, the step was made on the row before, and the first
+    // undo walked there and took nothing back (12-10: a movie placed with
+    // its sound, baked or not — the walk waits even with no cel to bake).
+    _changes.refreshAfterCutCommand(preferredActiveLayerId: rowId ?? layer.id);
     // Pixels bake AFTER the structure exists: the keys resolve the owner
     // track through the inserted cut.
     final cut = _project.cutById(cutId);
     if (cut != null) {
       var done = 0;
-      for (final bake in bakes) {
-        try {
-          final picture = await pictureOf(bake, cut.canvasSize);
-          final surface = await _celLaid(
-            picture,
-            standing(bake, picture.size, cut.canvasSize),
-            cut.canvasSize,
-          );
-          landImportedCel(
-            _renderCaches.brushFrameStore,
-            _project.brushFrameKeyForCut(
-              cut,
-              rowId ?? bake.layerId,
-              bake.frameId,
-            ),
-            surface,
-          );
-        } on Object {
-          if (onFailed == null) {
-            rethrow;
+      ({Object error, StackTrace stack})? thrown;
+      await Turns(atOnce).eachAsItLands<PlannedCelBake, Object>(
+        bakes,
+        decoded: (bake) => _bakePictureOrWhy(pictureOf(bake, cut.canvasSize)),
+        landed: (bake, made) async {
+          try {
+            final picture = _madeOrThrown(made);
+            final surface = await _celLaid(
+              picture,
+              standing(bake, picture.size, cut.canvasSize),
+              cut.canvasSize,
+            );
+            landImportedCel(
+              _renderCaches.brushFrameStore,
+              _project.brushFrameKeyForCut(
+                cut,
+                rowId ?? bake.layerId,
+                bake.frameId,
+              ),
+              surface,
+            );
+          } on Object catch (error, stack) {
+            if (onFailed == null) {
+              thrown ??= (error: error, stack: stack);
+              return true;
+            }
+            onFailed(bake);
           }
-          onFailed(bake);
-        }
-        done += 1;
-        onProgress?.call(done, bakes.length);
+          done += 1;
+          onProgress?.call(done, bakes.length);
+          return false;
+        },
+        giveBack: _letGoOfUnlaid,
+      );
+      if (thrown case (:final error, :final stack)) {
+        Error.throwWithStackTrace(error, stack);
       }
       _givePanelsTheirPictures(cut, picturedPanels);
     }
-    _changes.refreshAfterCutCommand(preferredActiveLayerId: rowId ?? layer.id);
     _changes.notifyChanged();
+  }
+
+  /// How many pictures of a run are read at once — to fold ([_foldRun]) and
+  /// to bake ([_bakeLandedCels]) — the machine's workers, at most
+  /// [_picturesCeiling]. Settable for a measurement.
+  ///
+  /// 🔬F-679 (84 TGAs of 1920×1080, test VM on real workers, Surface Pro
+  /// 11): the import took 7.1 s one at a time, 4.9 s two, 4.0 s four and
+  /// 3.5 s eight. Each turn holds a decoded picture, so the ceiling is four:
+  /// eight bought a tenth more for twice the pictures held.
+  @visibleForTesting
+  static int picturesAtOnce = workersFor(
+    Platform.numberOfProcessors,
+    ceiling: _picturesCeiling,
+  );
+
+  static const _picturesCeiling = 4;
+
+  /// [making]'s picture, or why it was not made — answered rather than
+  /// thrown, so it is said where the picture lands, in its turn.
+  static Future<Object> _bakePictureOrWhy(Future<_BakePicture> making) async {
+    try {
+      return await making;
+    } on Object catch (error, stack) {
+      return _Unmade(error, stack);
+    }
+  }
+
+  /// The picture a bake [made] — or what kept it from being made, thrown.
+  static _BakePicture _madeOrThrown(Object made) {
+    if (made is _Unmade) {
+      Error.throwWithStackTrace(made.error, made.stack);
+    }
+    return made as _BakePicture;
+  }
+
+  /// A picture made after a bake stopped, let go of unlaid.
+  static void _letGoOfUnlaid(Object made) {
+    if (made case (picture: final CelPicture picture, owned: true, size: _)) {
+      picture.dispose();
+    }
   }
 
   /// The panels the landed rows' 겸용 copies were born showing their

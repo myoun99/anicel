@@ -523,26 +523,33 @@ class _SoundFacePainter extends CustomPainter with RepaintOnProps {
       ),
       ink: ink.band,
     );
-    if (band.layOn(lanes, [(peaks: peaks, views: views)], devicePixelRatio)) {
-      return;
-    }
-    canvas.save();
-    canvas.clipRect(lanes);
-    canvas.translate(_xOf(row, 0), lanes.top);
-    WaveformPainter(
-      peaks: peaks,
-      frameRate: frameRate,
-      pixelsPerFrame: row.perFrame,
-      color: ink.band,
-      devicePixelRatio: devicePixelRatio,
-    ).paint(
+    TimelineGridScreenSlot.drawItselfWhere(
+      band.layOn(lanes, [(peaks: peaks, views: views)], devicePixelRatio),
       canvas,
-      Size(
-        peaks.durationSeconds * frameRate.approximateFps * row.perFrame,
-        lanes.height,
-      ),
+      // Its lanes cut it, and lie within its row — the cut the face's paint
+      // draws it in, which holds nowhere it is drawn where the scene shows
+      // it.
+      (canvas) {
+        canvas
+          ..save()
+          ..clipRect(lanes)
+          ..translate(_xOf(row, 0), lanes.top);
+        WaveformPainter(
+          peaks: peaks,
+          frameRate: frameRate,
+          pixelsPerFrame: row.perFrame,
+          color: ink.band,
+          devicePixelRatio: devicePixelRatio,
+        ).paint(
+          canvas,
+          Size(
+            peaks.durationSeconds * frameRate.approximateFps * row.perFrame,
+            lanes.height,
+          ),
+        );
+        canvas.restore();
+      },
     );
-    canvas.restore();
   }
 
   /// What of [row] stands over its bands: the span IN/OUT keep, the ruler,

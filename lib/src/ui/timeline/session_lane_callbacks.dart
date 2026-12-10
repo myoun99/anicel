@@ -1,13 +1,17 @@
-import 'package:flutter/foundation.dart' show ValueNotifier;
+import 'package:flutter/widgets.dart'
+    show BuildContext, ValueChanged, ValueNotifier;
 
+import '../../models/fx_basis.dart' show FxBasis;
 import '../../models/key_side.dart' show KeySidesEdit;
 import '../../models/layer.dart' show Layer;
 import '../../models/layer_id.dart' show LayerId;
 import '../../models/timeline_row_address.dart' show LaneRowAddress;
 import '../brush/transform_tool_options.dart';
 import '../editor_session_manager.dart';
+import 'lane_group_reset.dart' show resetLaneGroupOf;
+import 'rasterize_fx_group.dart' show rasterizeLaneGroupOf;
 import 'property_lane_model.dart'
-    show PropertyLaneEditCallbacks, PropertyLaneRow;
+    show LaneGroupPress, PropertyLaneEditCallbacks, PropertyLaneRow;
 
 /// A rail's lane edits wired to [session] — the one wiring behind the
 /// timeline's lanes and the storyboard's S rows (F-101). [frameIsGlobal] is
@@ -93,6 +97,57 @@ PropertyLaneEditCallbacks sessionLaneEditCallbacks(
     ),
   );
 }
+
+/// A press that lands on a CUT's frame [session] — the timeline's ruler and
+/// its lanes' key steps, and the effects panel's (I-199). Ruler presses
+/// during playback SEEK the playback clock instead of moving the (hidden)
+/// editing playhead.
+ValueChanged<int> sessionCutFramePress(EditorSessionManager session) =>
+    (frameIndex) {
+      if (session.playbackRig.playback.isActive) {
+        session.playbackRig.playback.seekToLocalFrame(frameIndex);
+      } else {
+        session.selectFrameIndex(frameIndex);
+      }
+    };
+
+/// The buttons of a lane GROUP's header — its switch, its basis chip, its
+/// rasterize and its reset.
+typedef LaneGroupVerbs = ({
+  void Function(Layer layer, PropertyLaneRow lane) toggleEnabled,
+  void Function(Layer layer, PropertyLaneRow lane, FxBasis basis) setBasis,
+  LaneGroupPress rasterize,
+  LaneGroupPress reset,
+});
+
+/// A lane group header's buttons wired to [session] — the timeline's, the
+/// storyboard's S rows' (F-101) and the effects panel's (I-199). ↩️The two
+/// hosts each wrote these four; the panel made it three.
+LaneGroupVerbs sessionLaneGroupVerbs(
+  BuildContext context,
+  EditorSessionManager session,
+) => (
+  // R6: the per-effect eyeball on an effect's header row. One undo step
+  // through the ordinary effect-chain commit.
+  // ↩️R8's transform switch and this eyeball are one verb since F-101.
+  toggleEnabled: (layer, lane) => session.laneVerbs.toggleLaneGroupEnabled(
+    layer.id,
+    lane.laneId,
+    description: 'Toggle ${lane.label}',
+  ),
+  // I-120-Q10: the header's basis chip, dispatched as its switch.
+  setBasis: (layer, lane, basis) => session.laneVerbs.setLaneGroupBasis(
+    layer.id,
+    lane.laneId,
+    basis,
+    description: 'Set ${lane.label} basis',
+  ),
+  rasterize: (layer, lane) =>
+      rasterizeLaneGroupOf(context, session, layer, lane),
+  // R5: AE's group Reset. The session owns the scope rule (the playhead, or
+  // a live lane range's keys) so every panel asks the same question.
+  reset: (layer, lane) => resetLaneGroupOf(session, layer, lane),
+);
 
 /// [verb] of a key's sides, handed the key as a lane edit names it — its
 /// row's layer, its lane and its frame on [frameIsGlobal]'s axis.

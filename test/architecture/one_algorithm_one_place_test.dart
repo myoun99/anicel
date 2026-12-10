@@ -985,6 +985,28 @@ import '../../tool/refactor/clone_scan.dart';
 /// built — 🔜one object for the band a row takes part in (card
 /// the-track-band-a-row-takes-part-in-is-one-object), which takes this
 /// pair with it.
+/// 79 → 80 (2026-12-08, I-186-Q4 a synced row's own block markers).
+/// 🔬`clones.dart` on the lane over master (`97cc3fc7c`, at 79): this one
+/// added, none gone —
+///
+///     47 tokens
+///       lib/src/controllers/timeline/timeline_marks.dart
+///         _TimelineMarks._editRowsAsOneStep
+///       lib/src/services/import/tvp_typed_names.dart
+///         TvpPicturesOfTypedNames._namesTypedAgainOf
+///
+/// a candidate and not a clone: the scaffold — a map of records opened,
+/// then a walk over another map's entries — is all they share. One gathers
+/// each row's edit under the row its markers are written on (a synced
+/// row's base) for one undo step; the other names the cels whose TVPaint
+/// name was typed again.
+/// 80 → 79 (2026-12-08, I-186-Q2 the transition row's spans take block
+/// markers). 🔬`clones.dart` on the lane over master (`d906c9a12`, at 80):
+/// one gone, none added — `_TimelineMarks.toggleMarkForLayer |
+/// _TimelineMarks.toggleMarkerForLayer`: the marker's press takes the
+/// row's own cell and writes through the one marker write
+/// (`layerWithMarkersEdited`), which every row with blocks shares. Still
+/// the same press as the mark's — its ⛔SECOND stands.
 void main() {
   const ceiling = 79;
 
@@ -1234,8 +1256,116 @@ final _bodies = cloneBodies('lib');
 /// the band's write over the one cell (the mark's since I-185, the
 /// marker's with it): two, so not merged (3의 규칙) — each carries a
 /// ⛔SECOND comment where it stands.
+///
+/// 213 → 214 (2026-12-08, F-655 the debug window's caught errors). 🔬
+/// `near_clones.dart --top 1000` on the lane over master (`334802372`):
+/// none gone, one added —
+///
+///       CaughtErrors.install  EngineRefusals.install            (90%)
+///
+/// read: one algorithm — the two doors an error comes through
+/// (`FlutterError.onError`, `PlatformDispatcher.instance.onError`) each
+/// wrapped, what it held still told — written for a second listener. Two,
+//// so not merged (3의 규칙): each carries a ⛔SECOND comment where it
+/// stands, and a third merges the three.
+///
+/// 214 → 215 (2026-12-08, F-667 a big row's blocks wear the cut block's
+/// hover). 🔬`near_clones.dart --top 1000` on the lane over master
+/// (`fd3e70917`), the lane rebased on it: none gone, one added —
+///
+///       _StoryboardConteRow._blockAt  TimelineFrameCellsRow._blockAt (80%)
+///
+/// read: one algorithm — the row's block whose frames hold the pointer's
+/// frame, by its start, over `timelineRowBlocks` — each row reading the
+/// frame its own way (the timeline's geometry cell, the conte's x). Two,
+/// so not merged (3의 규칙): each carries a ⛔SECOND comment where it
+/// stands, and a third asker merges the three beside `timelineRowBlocks`.
+///
+/// 215 → 216 (2026-12-08, I-186-Q4 a synced row's own block markers). 🔬
+/// `near_clones.dart --top 1000` on the lane over master (`97cc3fc7c`),
+/// the lane rebased on it: none gone, one added —
+///
+///       TimelineExposure.markersFromJson
+///                           TimelineExposure.mirrorMarkersFromJson
+///
+/// read: the JSON idiom — a list under a key folded into a map by a field
+/// of each entry, as `breakdownMarksFromJson` beside them — and not an
+/// algorithm: the one keys a block's markers by their frame, the other
+/// keys the synced rows by the cel each shows, and its value IS the first
+/// reader, called. Nothing is left to share but the fold's two braces.
+///
+/// 216 → 212 (2026-12-08, I-186-Q2 the transition row's spans take block
+/// markers). 🔬`near_clones.dart --top 1000` on the lane over master
+/// (`d906c9a12`): four gone, none added — the mark's and the marker's
+/// presses (`toggleMarkForLayer | toggleMarkerForLayer`, as at 80 → 79
+/// above); the block's two marker readers (`markersFromJson |
+/// mirrorMarkersFromJson`, 215 → 216's idiom), the first now the marker's
+/// one reader called (`BlockMarker.cellsFromJson`); and the marker window's
+/// cell beside the frame verbs' two gates (`markerCellAtCurrentFrame |
+/// canCreateDrawingAtCurrentFrame`, `| canRenameFrameAtCurrentFrame`), the
+/// cell read on the row's own axis now (`LayerMarks._onRowOwnAxis`).
+///
+/// 212 → 211 (2026-12-09, alt-press-where-the-hand-is: a held key's
+/// eyedropper taken at a press). 🔬`near_clones.dart --top 1000` on the
+/// lane over master (`040781131`): none added, one gone —
+///
+///       _CanvasPanelMappedButtons.move  _CanvasPanelMappedButtons.up (71%)
+///
+/// read: no algorithm between them — the one samples a held pick along a
+/// drag, the other lets it go —, alike by the guard each opened with (the
+/// contact pick of this pointer); each now asks it of the key's press too,
+/// in its own pattern.
+///
+/// 211 → 212 (2026-12-09, I-202 a marker's own window and menu). 🔬
+/// `near_clones.dart --top 1000` on the lane over master (`4bcf88fde`):
+/// none gone, one added —
+///
+///       Instructions.removeInstructionEventAt
+///                           LayerMarks.setMarkerAt
+///
+/// read: a session verb's idiom — find the cell or stop, one controller
+/// write, one notify — and not an algorithm: the one deletes the direction
+/// block covering the frame (`_directionBlockAt`), the other puts a marker,
+/// or none, on the row's own axis (`_onRowOwnAxis`). Nothing is left to
+/// share but the guard and the notify.
+///
+/// 212 → 210 (2026-12-09, the-pen-poll-ticks-while-the-app-idles: the HID
+/// report comes with its own age). 🔬`near_clones.dart --top 1000` on the
+/// lane over master (`d53977f1c`): two gone, none added — the raw pen's
+/// `_freshState` beside the Wintab service's `freshPacket` and the channel
+/// service's `freshContactPressure`: each judged a report by the app's
+/// clock against when the app first saw it. The raw pen's is judged by how
+/// long ago the native side heard it now; the other two stamp what reaches
+/// the app as it does — Wintab's on the tick that drains its queue, the
+/// channel's as its stream delivers.
+///
+/// 210 → 209 (2026-12-09, a-cut-change-remounts-every-timeline-row ②b,
+/// an absent plane's checker laid on a screen shown as a stack — 214 → 213
+/// on its own base 2026-12-08, rebased over the entries above). 🔬
+/// `near_clones.dart --top 1000` on the lane over its base: one gone, none
+/// added —
+///
+///       _checkerTile  _checkerTile  (fill_range_mark · paper_background, 73%)
+///
+/// read: one algorithm, the tile Flutter repeats for a checker; the stack's
+/// checker (`StackChecker`) made it three, and the two tiles are one
+/// (`checkerTile`, raster_picture.dart). The shaders over them stay two
+/// (⛔SECOND at each).
+///
+/// 209 → 208 (2026-12-09, block-markers-5: the conte panel's rows wear
+/// their block markers — 210 → 209 on its own base, rebased over the entry
+/// above). 🔬`near_clones.dart --top 1000` on the lane over master
+/// (`2ed14f2a9`): one gone, none added — 211 → 212's pair
+/// (`Instructions.removeInstructionEventAt | LayerMarks.setMarkerAt`): a
+/// panel's marker write left `LayerMarks` for `PanelBlockMarkers`, which
+/// asks the panel where its press stands before it writes.
+///
+/// 208 → 207 (2026-12-09, lru-moves-a-hit-in-place): 🔬`near_clones.dart
+/// --top 1000` on the lane over master (`4d735106c`): one gone, none added
+/// — `Lru.use | Lru.take`: a use took its entry out of the map as a take
+/// does, and now moves it along the entries' own chain.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 213;
+  const ceiling = 207;
 
   test(
     'near-miss copies across bodies do not grow past their count',

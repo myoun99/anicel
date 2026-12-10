@@ -424,9 +424,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
 
   bool get _horizontal => axis == Axis.horizontal;
 
-  double get _mainExtent =>
-      mainExtent ??
-      metrics.layerControlsWidth - metrics.sectionLabelGutterWidth;
+  double get _mainExtent => mainExtent ?? metrics.railRowExtent;
 
   /// The row's cross extent is the layer row's on both surfaces — a column
   /// is as wide as a row is tall (`xsheet_transposed_metrics_test`) — a big
@@ -1131,7 +1129,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
     Widget half(AttachedPlacement side, bool? expanded) => switch (expanded) {
       null => const SizedBox(
         width: layerLaneToggleSlotWidth,
-        height: _attachHalfAcross,
+        height: railHalfAcross,
       ),
       final expanded => _FoldTwirl(
         name: '$keyPrefix-attach-twirl-${side.name}-${layer.id}',
@@ -1141,16 +1139,11 @@ class TimelineLayerControlsRow extends StatelessWidget {
         onToggle: (id) => onToggle(id, side),
       ),
     };
-    final halves = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        half(AttachedPlacement.above, groupFold.above),
-        half(AttachedPlacement.below, groupFold.below),
-      ],
+    return railSlotHalves(
+      axis,
+      upper: half(AttachedPlacement.above, groupFold.above),
+      lower: half(AttachedPlacement.below, groupFold.below),
     );
-    return axis == Axis.horizontal
-        ? halves
-        : RotatedBox(quarterTurns: 1, child: halves);
   }
 
   // ── the trailing run ──────────────────────────────────────────────────
@@ -1170,6 +1163,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
     onion: _onionToggle(context, colorScheme),
     visibility: _visibilityToggle(),
     opacity: _opacitySlot(),
+    blendStep: _blendSteps(context),
     blend: _blendCell(context),
   );
 
@@ -1356,6 +1350,59 @@ class TimelineLayerControlsRow extends StatelessWidget {
     );
   }
 
+  /// The blend's STEPS, right of the opacity bar — 🗣️I-203 (유저
+  /// 2026-12-09): 「불투명도 막대, 오른쪽에 위아래 버튼 추가. 위아래버튼은
+  /// 같은 칸 안에 위 아래 공간 나눠서. 어태치 버튼 위아래처럼. 내용은 레이어
+  /// 현재 블렌드 모드 변경. 블렌드 리스트 순서기준 위/아래로 누를때마다
+  /// 변경」 — the attach fold's split slot ([railSlotHalves]), ▲ a mode up
+  /// the chip's list ([LayerBlendMode.steppedFrom]) and ▼ one down, picked
+  /// as the chip picks. Where the chip is, so the conte panel's rows — the
+  /// timeline's own row — wear it too; a half past an end is dark.
+  Widget? _blendSteps(BuildContext context) {
+    final onSelected = onLayerBlendModeSelected;
+    if (onSelected == null || !layerKindShowsBlendControl(layer.kind)) {
+      return null;
+    }
+    final isGroup = layer.kind.groupsLayers;
+    Widget step(String way, IconData glyph, String tooltip, int by) {
+      final next = LayerBlendMode.steppedFrom(
+        layer.blendMode,
+        isGroup: isGroup,
+        by: by,
+      );
+      return RailGlyphButton(
+        name: '$keyPrefix-layer-blend-step-$way-${layer.id}',
+        tooltip: tooltip,
+        glyph: RailIconGlyph(glyph),
+        onPressed: next == null
+            ? null
+            : () => onSelected(layerIdNow(context, layer.id), next),
+        size: railSlotBox(
+          Axis.horizontal,
+          slot: layerBlendStepSlotWidth,
+          across: railHalfAcross,
+          iconSize: railHalfIcon,
+        ),
+      );
+    }
+
+    return railSlotHalves(
+      axis,
+      upper: step(
+        'up',
+        Icons.arrow_drop_up,
+        AppText.strings.railBlendModeUp,
+        -1,
+      ),
+      lower: step(
+        'down',
+        Icons.arrow_drop_down,
+        AppText.strings.railBlendModeDown,
+        1,
+      ),
+    );
+  }
+
   /// The row's opacity slider, live-following the session's drag preview
   /// when it targets this layer (the master bar sweep, UI-R6 #2). Stood up
   /// like every other control in a column: the fader fills upward and its
@@ -1371,12 +1418,6 @@ class TimelineLayerControlsRow extends StatelessWidget {
     onChangeEnd: onLayerOpacityChangeEnd,
   );
 }
-
-/// The box across the rail a half of a base's attach fold stands in — half
-/// the folder twirl's 24 — and the glyph it draws: smaller than the
-/// twirl's 16, as the half is (I-175-Q4).
-const double _attachHalfAcross = 12;
-const double _attachHalfIcon = 12;
 
 /// ONE fold twirl as the row shows it ([GroupFoldFace]): open or shut,
 /// pressed for the layer the row stands for at the press, and in the colour
@@ -1419,8 +1460,8 @@ class _FoldTwirl extends StatelessWidget {
       axis: axis,
       expanded: expanded,
       side: half,
-      across: half == null ? 24 : _attachHalfAcross,
-      iconSize: half == null ? 16 : _attachHalfIcon,
+      across: half == null ? 24 : railHalfAcross,
+      iconSize: half == null ? 16 : railHalfIcon,
       lit: lit,
       onToggle: () => onToggle(layerIdNow(context, layer.id)),
     );

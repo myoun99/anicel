@@ -103,7 +103,7 @@ void main() {
           ),
         ],
         keyPrefix: 'sheet',
-        viewport: CanvasViewport(),
+        views: (live: CanvasViewport(), shown: CanvasViewport()),
         surfaceOf: (window) => ink.surfaceFor(null, window.key),
         strokes: strokes,
         inkChanges: ink,

@@ -68,13 +68,14 @@ void main() {
   }
 
   test('the rows that take marks today: the drawing rows whose blocks are '
-      'cels — not the S row, nor the direction row, which wears none', () {
+      'cels — not the S row, nor the direction row, which wears none, nor '
+      'an image row, whose one cel has nothing in between (F-662)', () {
     expect(
       {
         for (final kind in LayerKind.values)
           if (kind.takesInbetweenMarks) kind,
       },
-      {LayerKind.animation, LayerKind.storyboard, LayerKind.image},
+      {LayerKind.animation, LayerKind.storyboard},
     );
   });
 

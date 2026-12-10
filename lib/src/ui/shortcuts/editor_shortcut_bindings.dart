@@ -473,6 +473,37 @@ class EditorShortcutBindings extends ChangeNotifier {
     ).any((activator) => activatorKey(activator) == at);
   }
 
+  /// [key] recorded on [actionId]: in [replacing]'s place where that names
+  /// one of its keys, after its keys where it is null — and each key held
+  /// once ([activatorKey]), so a key it already holds adds nothing.
+  ///
+  /// 🗣️I-204 (유저 2026-12-09): 「단축키 설정 두개이상 가능하게. 기존
+  /// 단축키 버튼은 새롭게 추가하는거고, 기존 단축키 변경은 해당 키 알약
+  /// 눌러서 바꿀수있게」. ↩️A recorded key replaced every key the action
+  /// held.
+  void recordKey(
+    String actionId,
+    SingleActivator key, {
+    SingleActivator? replacing,
+  }) {
+    if (replacing == null && holds(actionId, key)) {
+      return;
+    }
+    final at = activatorKey(key);
+    final out = replacing == null ? null : activatorKey(replacing);
+    final keys = [
+      for (final held in activatorsFor(actionId))
+        if (activatorKey(held) == out)
+          key
+        else if (activatorKey(held) != at)
+          held,
+    ];
+    setActivators(actionId, [
+      ...keys,
+      if (!keys.any((held) => activatorKey(held) == at)) key,
+    ]);
+  }
+
   /// [key] on [actionId] alone: taken off every other action that holds it,
   /// and put on [actionId] where it was not. Persists and notifies once.
   ///
@@ -979,7 +1010,7 @@ class EditorShortcutManager extends ShortcutManager {
       return KeyEventResult.ignored;
     }
     HeldKeyRepeats.heard(event);
-    final result = _run(context, event);
+    final result = _run(event);
     if (event is KeyDownEvent && result == KeyEventResult.handled) {
       HeldKeyRepeats.hold(
         event,
@@ -992,22 +1023,17 @@ class EditorShortcutManager extends ShortcutManager {
   }
 
   /// Runs the shortcut [event] presses, if any, and tells the inspector.
-  KeyEventResult _run(BuildContext context, KeyEvent event) {
+  KeyEventResult _run(KeyEvent event) {
+    final intent = _intentFor(event);
     final before = _actingFor;
     _actingFor = event;
     final KeyEventResult result;
     try {
-      result = super.handleKeypress(context, event);
+      result = _invoke(intent);
     } finally {
       _actingFor = before;
     }
     if (event is! KeyUpEvent) {
-      // ⚠️The engine's record, not the held keys: this says what the
-      // manager above just ran, and it reads the record itself.
-      final intent = shortcuts.entries
-          .where((entry) => entry.key.accepts(event, HardwareKeyboard.instance))
-          .firstOrNull
-          ?.value;
       KeyTrace.answered(
         event,
         '${intent is EditorActionIntent ? intent.actionId : 'no binding'}'
@@ -1015,6 +1041,56 @@ class EditorShortcutManager extends ShortcutManager {
       );
     }
     return result;
+  }
+
+  /// The intent [event] presses: Flutter's own search
+  /// (`ShortcutManager._find`) — the bindings whose triggers hold its key,
+  /// then those that read any key, each in order — with the modifiers AS
+  /// HELD ([ModifierKeys.keyboard]), as [EditorShortcutBindings.presses]
+  /// asks.
+  ///
+  /// 🚨🗣️F-661 (유저 2026-12-07): 「스트로크중 어떨때는 컨트롤z 꾹눌러서 여러
+  /// 언두 가능한데, 어떤때는 안되서 한번한번씩 눌러야함 … 원인불명」. ↩️This
+  /// was Flutter's manager, which reads the engine's record — and on
+  /// Windows a pen in range lets go of Ctrl there at each move it makes
+  /// ([ModifierKeys]). A key the engine sends comes after the record is put
+  /// back in step with Windows, so it matched; a repeat of the app's own
+  /// ([HeldKeyRepeats]) comes with nothing, was read as a bare Z, pressed
+  /// nothing and stopped. ⛔Not the repeat's alone: every key this manager
+  /// hears is matched the one way.
+  Intent? _intentFor(KeyEvent event) {
+    final keyboard = ModifierKeys.keyboard;
+    final key = event.logicalKey;
+    final bindings = shortcuts.entries;
+    final ofItsKey = bindings.where(
+      (binding) => binding.key.triggers?.contains(key) ?? false,
+    );
+    final ofAnyKey = bindings.where((binding) => binding.key.triggers == null);
+    return ofItsKey
+        .followedBy(ofAnyKey)
+        .where((binding) => binding.key.accepts(event, keyboard))
+        .firstOrNull
+        ?.value;
+  }
+
+  /// Runs [intent] where the focus is, as Flutter's own manager runs what
+  /// it finds (`ShortcutManager.handleKeypress`).
+  KeyEventResult _invoke(Intent? intent) {
+    final focus = primaryFocus?.context;
+    if (intent != null && focus != null) {
+      final action = Actions.maybeFind<Intent>(focus, intent: intent);
+      if (action != null) {
+        final (enabled, result) = Actions.of(
+          focus,
+        ).invokeActionIfEnabled(action, intent, focus);
+        if (enabled) {
+          return action.toKeyEventResult(intent, result);
+        }
+      }
+    }
+    return modal
+        ? KeyEventResult.skipRemainingHandlers
+        : KeyEventResult.ignored;
   }
 
   /// Whether the text field that has focus keeps [event] for itself.
@@ -1033,8 +1109,13 @@ class EditorShortcutManager extends ShortcutManager {
   /// system's, in each platform's own modifier — and stands down here. The
   /// premise is made true rather than assumed.
   ///
-  /// ⚠️Asked of the engine's record, not of the held keys: those tables are
-  /// run by managers that read the record, and this says what they will do.
+  /// ⚠️With the modifiers as held, as every match here ([_intentFor]):
+  /// those tables are run by managers that read the engine's record, and
+  /// at a key the engine sends it has just put that record in step with
+  /// Windows — the two say the same. A repeat of the app's own reaches no
+  /// table but this manager, and under a pen the record calls its Ctrl+S a
+  /// bare S (F-661). ↩️It read the record till then, to say what those
+  /// tables will do.
   ///
   /// 🚨IN EITHER COMMAND KEY (H65-Q1 「both」, `_pressedBy`): the app's
   /// ⌘C is pressed by Ctrl+C too, so a Ctrl+C typed into a rename box on an
@@ -1046,7 +1127,7 @@ class EditorShortcutManager extends ShortcutManager {
     if (focusContext == null) {
       return false;
     }
-    final keyboard = HardwareKeyboard.instance;
+    final keyboard = ModifierKeys.keyboard;
     if (!keyboard.isControlPressed && !keyboard.isMetaPressed) {
       return true;
     }

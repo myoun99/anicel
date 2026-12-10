@@ -2,12 +2,12 @@
 //! on answers worked out here: only a digitizer's report reaches them in
 //! the observer.
 
-use crate::report::{flags, pose, snapshot};
+use crate::report::{age, flags, pose, snapshot};
 
 /// What a snapshot of seven floats reads.
 fn seven(flags: i32, sequence: i32, pose: i64) -> [f32; 7] {
     let mut out = [f32::NAN; 7];
-    snapshot(flags, sequence, pose, &mut out);
+    snapshot(flags, sequence, pose, 0.0, &mut out);
     out
 }
 
@@ -61,11 +61,22 @@ fn the_counter_is_whole_in_a_float() {
 #[test]
 fn a_snapshot_writes_what_its_abi_reads() {
     let posed = pose(Some((10.0, 20.0)), Some(30.0));
-    for (length, written) in [(2, 2), (3, 2), (4, 2), (5, 5), (6, 5), (7, 7)] {
-        let mut out = [f32::NAN; 7];
-        snapshot(3, 4, posed, &mut out[..length]);
+    for (length, written) in [(2, 2), (3, 2), (4, 2), (5, 5), (6, 5), (7, 7), (8, 8)] {
+        let mut out = [f32::NAN; 8];
+        snapshot(3, 4, posed, 5.0, &mut out[..length]);
         let wrote = out.iter().take_while(|value| !value.is_nan()).count();
         assert_eq!(wrote, written, "a snapshot of {length}");
         assert!(out[written..].iter().all(|value| value.is_nan()), "a snapshot of {length}");
     }
+}
+
+#[test]
+fn a_report_is_as_old_as_the_time_since_it_was_heard() {
+    assert_eq!(age(1, 1), 0.0, "heard now");
+    assert_eq!(age(100, 251), 151.0);
+    assert_eq!(age(300, 200), 0.0, "never younger than heard");
+    assert_eq!(age(0, 5_000), f32::INFINITY, "none heard: older than any");
+    let mut out = [f32::NAN; 8];
+    snapshot(0, 0, 0, 151.0, &mut out);
+    assert_eq!(out[7], 151.0, "the last float");
 }

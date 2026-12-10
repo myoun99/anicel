@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/widgets.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import '../../core/display_filter.dart' show PictureLanding;
 import '../../core/one_pass_at_a_time.dart';
 import '../../core/tree_nodes.dart';
 import '../../models/brush_frame_key.dart';
@@ -13,8 +14,7 @@ import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/composite_tree.dart';
 import '../../models/cut_id.dart';
-import '../../models/pasteboard_bounds.dart'
-    show PasteboardBounds, PasteboardReach;
+import '../../models/pasteboard_bounds.dart' show PasteboardReach;
 import '../../models/project_background.dart' show ProjectBackground;
 import '../../native/app_gpu_engine.dart' show FrameKernelsToCome;
 import '../../native/app_kernels_ahead.dart' show appEngineGetsReady;
@@ -31,19 +31,20 @@ import '../canvas/canvas_layer_stack_view.dart'
         LiftedRowPainters,
         LiveRows,
         LiveSurfaceTokens,
+        ScreenStackPart,
         StackedFrame,
+        StackedScreen,
         pluginStepsOf,
         waitsForItsPlugins;
 import '../canvas/picture_up_view.dart';
 import '../canvas/shown_cels.dart' show ShownCels;
-import '../canvas/stage_planes_painter.dart' show StagePlanesPainter;
-import '../canvas/viewport_canvas_transform.dart' show renderSnappedViewport;
+import '../canvas/viewport_canvas_transform.dart' show landedViewport;
 import '../debug/picture_writes.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../engine_screen_texture.dart';
 import '../picture_seen_through.dart';
 import '../told_outside_the_build.dart';
-import 'camera_shot.dart' show canvasCutOnScreen, regionOnScreen;
+import 'camera_shot.dart' show canvasCutOnScreen;
 import 'engine_frame_picture_store.dart';
 import 'frame_pictures.dart';
 import 'frame_wait_mark.dart';
@@ -112,6 +113,7 @@ class FramePictureView extends StatefulWidget {
     required this.nodes,
     required this.viewport,
     this.panelsView,
+    required this.landing,
     this.live,
     this.standsAs,
     this.laysWhatItMisses = false,
@@ -120,8 +122,10 @@ class FramePictureView extends StatefulWidget {
     this.drawnLive = const {},
     this.ground,
     this.cutAtCanvas,
-    this.planesUnder,
     this.carriesTheOverlays = false,
+    this.placedOnPanel,
+    this.over = const [],
+    this.around,
   });
 
   final StackRun run;
@@ -140,6 +144,10 @@ class FramePictureView extends StatefulWidget {
   /// panel's. What a frame of another cut left up stands moved by
   /// (`_RenderFrameScreen._panStood`).
   final CanvasViewport? panelsView;
+  /// How its picture lands on the screen through [viewport] — the camera's
+  /// look where it is seen through the camera (`CameraShotAt.landing`),
+  /// fitted where through none: the canvas ([landedViewport]).
+  final PictureLanding landing;
 
   /// The rows a canvas that stands draws live ([LiveRows]) — what a stroke,
   /// a float or a lift moves with no new frame. Null for a screen that
@@ -222,32 +230,6 @@ class FramePictureView extends StatefulWidget {
   /// switch pin, 10-31). Null: nothing is cut.
   final CanvasSize? cutAtCanvas;
 
-  /// 🚨THE STAGE'S PLANES THIS VIEW LAYS UNDER ITS PICTURE, where the unit
-  /// it is of is thinned as one — a cut of the film's inside an O.L
-  /// (`CanvasTrackStackView`): its pasteboard, a colour that hides what
-  /// lies under it, and nothing else of the stage. Each frame is asked of
-  /// the engine over that colour ([EngineStackScreen.show]'s ground): once
-  /// such a frame is up the texture is the pasteboard and the picture as
-  /// ONE image, cut where the pasteboard ends, and what thins the unit
-  /// thins a texture. Till one is — nothing up, or a frame laid over no
-  /// ground: this view's last, or one left up for it — this view paints
-  /// the planes under it by their painter, as the unit did.
-  ///
-  /// 🗣️유저 2026-12-01 (card a-conte-scrub-over-a-cut-ol-reset-the-gpu-
-  /// driver-on-the-main-pc): 「이 ol부분 자주 무겁거나 튕기는거같은데」.
-  /// ↩️The planes were a painter beside this view in its unit, whatever
-  /// its weight: thinned as one, the two overlap, so Flutter laid both on
-  /// a layer the size of the panel at every frame of an O.L (🔬검증/서피스
-  /// 12-01, a cut's view, no screen opened or freed meanwhile: the raster
-  /// thread's p95 21.5–23.9 ms a frame inside an O.L, 4.0 outside; a fade
-  /// — a veil over a unit not thinned — 4.3–4.7).
-  ///
-  /// ⚠️A colour that hides what is under it, so a frame holding it shows
-  /// the same over whatever the box that shows it lies on: one left up
-  /// for the editing canvas's box (`PicturesLeftUp`) stands on that
-  /// panel's own pasteboard, and a see-through colour would lie twice
-  /// there.
-  final StagePlanesPainter? planesUnder;
 
   /// Whether what is drawn over the canvas stands on this view's frame up
   /// ([PictureUpView]): the canvas's frame, seen through the panel's view.
@@ -257,7 +239,29 @@ class FramePictureView extends StatefulWidget {
   /// the track stack's cuts: one clock is one picture's, and whether
   /// pictures on textures of their own are put up together is asked
   /// (a-pan-moves-the-overlays-before-the-canvas, 11-16 (ㄱ)).
+  /// A picture laid on a panel's paper ([placedOnPanel]) carries the
+  /// paper's clock through the paper's view, whatever camera it is seen
+  /// through, with every other picture laid there: they go up together
+  /// (관제 11-16 (ㄱ) 「덮는 어니언 = 묶는다」, F-673).
   final bool carriesTheOverlays;
+
+  /// Where the view of a panel's paper — [panelsView] — lays this view's
+  /// box: its corner on the panel (a conte's picture drawing live, F-673).
+  /// Its frame up stands where it was drawn there through a zoom, as a
+  /// sheet's ink window's does (`LiveCelScreen`). Null where the box is
+  /// the panel's own.
+  final Offset? placedOnPanel;
+
+  /// What is shown over the frame on this view's screen, bottom to top: as
+  /// one picture with it, on its texture ([ShownOver]).
+  final List<ShownOver> over;
+
+  /// What this view's own picture is laid with on its screen, under what is
+  /// [over] it — as a guest's is ([ShownGuest.around]): cut where a run
+  /// seen through the camera cuts it (`shotOutlines`), the film's cut with
+  /// the planes, veils and fade of its unit (`CanvasTrackStackView`). The
+  /// picture alone where null.
+  final List<ScreenStackPart> Function(StackedScreen picture)? around;
 
   @override
   State<FramePictureView> createState() => _FramePictureViewState();
@@ -283,15 +287,14 @@ final class _DrawnAsItStands {
 /// alone (`EngineStackScreen.show`'s `holding`) —, and the target the
 /// frame before was drawn on, if any ([ScreenTexture.drawnOnLast]): what
 /// this one takes from, where its own holds nothing of it
-/// (`EngineStackScreen.show`'s `last`) — over `ground`, 0 where over
-/// none (`EngineStackScreen.show`'s `ground`).
+/// (`EngineStackScreen.show`'s `last`).
 typedef _OnTheTexture = ({
   CanvasViewport viewport,
   double devicePixelRatio,
+  PictureLanding landing,
   (int, int) corner,
   (int, int, int, int) holding,
   GpuSurface? last,
-  int ground,
 });
 
 /// What a frame screen's box ([_RenderFrameScreen]) asks, in its paint, of
@@ -311,14 +314,11 @@ abstract interface class _FrameFeed {
   /// the engine's tools open to show it with.
   bool _hasAFrame(StackedFrame? asItStands);
 
-  /// The frame as it is drawn now — [frame] where no picture is shown —
-  /// onto [target] of [size] texels, laid [on] it.
-  void _show(
-    StackedFrame? frame,
-    GpuSurface target,
-    (int, int) size,
-    _OnTheTexture on,
-  );
+  /// The screen the frame as it is drawn now is shown from — [frame]'s
+  /// where no picture is shown —, laid where it is behind: what the box
+  /// shows onto its texture, with what is shown over it
+  /// ([FramePictureView.over]).
+  EngineStackScreen _screenToShow(StackedFrame? frame);
 
   /// Tells the place the frame is shown in whether the engine keeps it
   /// from the screen at this paint — [refused] where the paint's lay met
@@ -1321,52 +1321,26 @@ class _FramePictureViewState extends State<FramePictureView>
     _held = null;
   }
 
-  /// What [_RenderFrameScreen] asks of this view in its paint.
+  /// What [_RenderFrameScreen] asks of this view in its paint — of a guest
+  /// on another's screen, that screen's box ([ShownGuest]).
   ///
-  /// The frame as it is drawn now — what [frame] stands for where no
-  /// picture is shown — onto [target] of [size] texels, laid [on] it.
+  /// The screen of the frame as it is drawn now — what [frame] stands for
+  /// where no picture is shown.
   @override
-  void _show(
-    StackedFrame? frame,
-    GpuSurface target,
-    (int, int) size,
-    _OnTheTexture on,
-  ) {
+  EngineStackScreen _screenToShow(StackedFrame? frame) {
     _cutOnScreen = _showing?.cutId ?? _cutOnScreen;
     _pictures.putOnScreen();
-    final (:viewport, :devicePixelRatio, :corner, :holding, :last, :ground) =
-        on;
     // Before the picture is read: a step that cannot go in draws the frame
     // as it stands from here ([_writeIn]).
     _writeTheStepOfItsFrame();
     final shown = _drawnPicture;
     if (shown != null) {
-      shown.show(
-        target,
-        size,
-        viewport: viewport,
-        devicePixelRatio: devicePixelRatio,
-        corner: corner,
-        holding: holding,
-        last: last,
-        ground: ground,
-      );
       _standingOn?.free();
       _standingOn = null;
       _composedOn = null;
-      return;
+      return shown.screen;
     }
-    final screen = _screenStoodOn(frame!);
-    screen.show(
-      target,
-      size,
-      viewport: viewport,
-      devicePixelRatio: devicePixelRatio,
-      corner: corner,
-      holding: holding,
-      last: last,
-      ground: ground,
-    );
+    return _screenStoodOn(frame!);
   }
 
   /// Where the live rows moved that is still to go through a frame's
@@ -1518,23 +1492,90 @@ class _FramePictureViewState extends State<FramePictureView>
   /// each block moved, though nothing in it had (F-244: 🔬1920×1080 a
   /// commit, +25ms in profile, Surface Pro 11, 저장 2026-10-27).
   @override
-  Widget build(BuildContext context) => _FrameScreen(
-    view: this,
-    shown: _shown,
+  Widget build(BuildContext context) {
     // ⛔Not the stored cels where the view draws rows live: a frame of no
     // row is a page the pen may be drawing on — nor the live rows of a
     // frame that waits for its plugins, nor of one it stands bare for
     // ([_standsBare]).
-    asItStands: _waits || _standsBare ? _asItStands : _live ?? _asItStands,
+    final asItStands = _waits || _standsBare
+        ? _asItStands
+        : _live ?? _asItStands;
+    final repaint = Listenable.merge([_repaint, _liveChanges]);
+    if (_GuestScope.of(context) case final slot?) {
+      return _GuestFrame(
+        slot: slot,
+        view: this,
+        asItStands: asItStands,
+        viewport: widget.viewport,
+        landing: widget.landing,
+        repaint: repaint,
+      );
+    }
+    final guests = [
+      for (final over in widget.over)
+        if (over case final ShownGuest guest) guest,
+    ];
+    // Each guest keeps its slot by its view's key: another coming or going
+    // before it moves it onto no other slot.
+    final left = [..._slots];
+    _slots = [
+      for (final guest in guests)
+        switch (left.indexWhere((slot) => slot.key == guest.view.key)) {
+          -1 => _GuestSlot(guest.view.key),
+          final i => left.removeAt(i),
+        },
+    ];
+    var slot = 0;
+    // ⛔Laid in a stack whether or not anything is over the frame: a box
+    // that came and went with what is over it would open its texture
+    // again — what showing a partner on a screen of its own cost.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        _screenOf(context, asItStands, repaint, [
+          for (final over in widget.over)
+            switch (over) {
+              ShownParts(:final parts) => _OverParts(parts),
+              ShownGuest(:final around) => _OverGuest(_slots[slot++], around),
+            },
+        ]),
+        for (final (i, guest) in guests.indexed)
+          _GuestScope(
+            key: switch (guest.view.key) {
+              final key? => ValueKey<Object>((#guest, key)),
+              null => null,
+            },
+            slot: _slots[i],
+            child: guest.view,
+          ),
+      ],
+    );
+  }
+
+  /// The guests' slots, one for each [ShownGuest] of [FramePictureView.over]
+  /// in order.
+  List<_GuestSlot> _slots = const [];
+
+  _FrameScreen _screenOf(
+    BuildContext context,
+    StackedFrame? asItStands,
+    Listenable repaint,
+    List<_Over> over,
+  ) => _FrameScreen(
+    view: this,
+    shown: _shown,
+    asItStands: asItStands,
+    over: over,
+    around: widget.around,
     ground: widget.ground,
     cutAtCanvas: widget.cutAtCanvas,
-    planesUnder: widget.planesUnder,
     cut: widget.picture.cut.id,
     viewport: widget.viewport,
     panelsView: widget.panelsView ?? widget.viewport,
+    landing: widget.landing,
     devicePixelRatio: EffectiveDevicePixelRatio.of(context),
     panel: null,
-    repaint: Listenable.merge([_repaint, _liveChanges]),
+    repaint: repaint,
     overlays: widget.carriesTheOverlays
         ? PictureUpViewScope.maybeOf(context)
         : null,
@@ -1546,6 +1587,7 @@ class _FramePictureViewState extends State<FramePictureView>
     leftUp: widget.picture.paintPaper
         ? PictureUpViewScope.picturesLeftUpOf(context)
         : null,
+    placedOnPanel: widget.placedOnPanel,
   );
 }
 
@@ -1627,36 +1669,16 @@ _ScreenHolds _holdsOver((int, int) sides, Rect panel) {
 /// is, the view it was drawn through and the panel's own
 /// ([_FrameScreen.panelsView]), as every painter under them snaps them
 /// ([renderSnappedViewport]), the texel of the screen the view's corner
-/// stood on, and the ground it holds under its picture ([_LaidOver]) —
-/// null where it was laid over none.
+/// stood on, and where the box lay on the panel, where the panel's view
+/// lays it ([_RenderFrameScreen._laidAt]) — null where the box is the
+/// panel's.
 typedef _DrawnFor = ({
   CutId cut,
   CanvasViewport viewport,
   CanvasViewport panel,
   (int, int) corner,
-  _LaidOver? over,
+  Rect? laidAt,
 });
-
-/// The ground a frame holds under its picture
-/// ([FramePictureView.planesUnder]): the colour, as the engine takes one
-/// ([gpuColourOf]), and the region of the canvas it is the plane of —
-/// the frame holds it across every texel, and is cut there by whichever
-/// box shows it.
-typedef _LaidOver = ({int ground, Rect region});
-
-/// The ground [planes] are, laid by the engine under a frame: their
-/// pasteboard's colour over the region it is the plane of
-/// (`StagePlanesPainter._layOnTheCanvas`) — null where they lay none.
-_LaidOver? _laidOverBy(StagePlanesPainter? planes) {
-  final pasteboard = planes?.pasteboard;
-  if (planes == null || pasteboard == null) {
-    return null;
-  }
-  return (
-    ground: gpuColourOf(pasteboard.color.toARGB32()),
-    region: planes.canvasSize.pasteboardAt(planes.pasteboardReach).rect,
-  );
-}
 
 /// The box a [FramePictureView] shows its frame in.
 class _FrameScreen extends LeafRenderObjectWidget {
@@ -1666,26 +1688,33 @@ class _FrameScreen extends LeafRenderObjectWidget {
     required this.asItStands,
     required this.ground,
     required this.cutAtCanvas,
-    required this.planesUnder,
     required this.cut,
     required this.viewport,
     required this.panelsView,
+    required this.landing,
     required this.devicePixelRatio,
     required this.panel,
     required this.repaint,
     required this.overlays,
     required this.together,
     required this.leftUp,
+    required this.placedOnPanel,
+    this.over = const [],
+    this.around,
   });
 
   final _FrameFeed view;
+
+  /// What is shown over the frame, bottom to top
+  /// ([FramePictureView.over]).
+  final List<_Over> over;
+
+  /// [FramePictureView.around].
+  final List<ScreenStackPart> Function(StackedScreen picture)? around;
   final EngineFramePicture? shown;
   final StackedFrame? asItStands;
   final Color? ground;
   final CanvasSize? cutAtCanvas;
-
-  /// [FramePictureView.planesUnder].
-  final StagePlanesPainter? planesUnder;
 
   /// The cut whose canvas the box shows.
   final CutId cut;
@@ -1693,6 +1722,8 @@ class _FrameScreen extends LeafRenderObjectWidget {
 
   /// [FramePictureView.panelsView] — [viewport] where it is the panel's.
   final CanvasViewport panelsView;
+  /// [FramePictureView.landing].
+  final PictureLanding landing;
   final double devicePixelRatio;
   final Listenable repaint;
 
@@ -1713,6 +1744,11 @@ class _FrameScreen extends LeafRenderObjectWidget {
   /// screen's picture is the canvas's own, on its paper ([PicturesLeftUp]).
   final PicturesLeftUp? leftUp;
 
+  /// Where the view of a panel's paper — [panelsView] — lays this box: its
+  /// corner on the panel. Null where the box is the panel's own
+  /// ([_RenderFrameScreen._standsMovedBy]).
+  final Offset? placedOnPanel;
+
   @override
   RenderObject createRenderObject(BuildContext context) =>
       _RenderFrameScreen(view, windowed: panel != null)..takeFrom(this);
@@ -1730,15 +1766,7 @@ class _FrameScreen extends LeafRenderObjectWidget {
 /// to the box, and to [_FrameScreen.cutAtCanvas] where one is named, and
 /// not the ground.
 ///
-/// 🚨THE PLANES UNDER IT ARE LAID BY WHAT THE FRAME UP HOLDS, ASKED AT
-/// EACH PAINT ([_FrameScreen.planesUnder]): a frame laid over its ground
-/// ([_DrawnFor]'s `over`) is the planes and the picture as one image, cut
-/// at that ground's region — whichever box shows it, this one or one that
-/// took it over; one laid over none, and no frame at all, have this box's
-/// planes painted under them. A frame goes up a frame of the app's or
-/// more after it is asked, and a box takes over what another left up: the
-/// planes are never missing under a picture, and never twice.
-///
+
 /// 🚨★★★THE FRAME UP STANDS WHERE IT WAS DRAWN FOR, AND A PAN MOVES IT WITH
 /// THE VIEW ([_standingFrom]) — the frame grid's law on the canvas
 /// (`timeline_grid_screen.dart`: a screen wider than what the view shows,
@@ -1841,7 +1869,8 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// it. ⛔Not at each frame up: a stroke puts one up a frame, all of one
   /// view, and its overlays would be built again with nothing moved.
   void _tellTheOverlays() {
-    final up = _shownFor()?.viewport;
+    final shownFor = _shownFor();
+    final up = shownFor == null ? null : _upThrough(shownFor);
     if (up == _toldUp) {
       return;
     }
@@ -1860,19 +1889,28 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
 
   /// The view the frame up stands at, the view being [now] — the view it
   /// was drawn through, moved by the pan it stands at ([_panStood]) — or
-  /// the view as it is where this box shows none.
+  /// the view as it is where this box shows none. A window's, the panel's
+  /// own view it stands at: [now] is that ([_standsMovedBy]).
   @override
-  CanvasViewport standingFor(CanvasViewport now) {
-    final shownFor = _drawsAnything || _seen.standsIn ? _shownFor() : null;
-    if (shownFor == null) {
-      return now;
-    }
-    return viewMovedBy(
-      shownFor.viewport,
+  CanvasViewport standingFor(CanvasViewport now) => switch (_frameStanding) {
+    final shownFor? => viewMovedBy(
+      _upThrough(shownFor),
       _panStood(shownFor, now),
       _devicePixelRatio,
-    );
-  }
+    ),
+    null => now,
+  };
+
+  /// What the frame this box stands was drawn for — null where it stands
+  /// none: it draws nothing, and stands in for none.
+  _DrawnFor? get _frameStanding =>
+      _drawsAnything || _seen.standsIn ? _shownFor() : null;
+
+  /// The view a frame drawn for [shownFor] stands for to what is drawn
+  /// with it: the view it was drawn through — or, a window's, the panel's
+  /// own ([_standsMovedBy]).
+  static CanvasViewport _upThrough(_DrawnFor shownFor) =>
+      shownFor.laidAt == null ? shownFor.viewport : shownFor.panel;
 
   /// The frame up and the pan it stood at last ([_panStood]).
   ({_DrawnFor frame, (double, double) pan})? _stoodLast;
@@ -1901,10 +1939,41 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// cuts' cameras, it stood off the screen at the first paint of a cut
   /// whose camera stands far from the last one's (🔬test, 12-05: the
   /// apron showed, not the picture left up).
+  ///
+  /// A window's frame — its box laid by the panel's view — stands moved by
+  /// the pan of the panel's own view, [now] being that ([_standsMovedBy]).
   (double, double) _panStood(_DrawnFor shownFor, CanvasViewport now) {
+    if (shownFor.laidAt != null) {
+      return _stoodAt(
+        shownFor,
+        panSince(
+          shownFor.panel,
+          now,
+          _devicePixelRatio,
+          landing: PictureLanding.fitted,
+        ),
+      );
+    }
     final pan = shownFor.cut == _cut
-        ? panSince(shownFor.viewport, now, _devicePixelRatio)
-        : panSince(shownFor.panel, _panelsView, _devicePixelRatio);
+        ? panSince(
+            shownFor.viewport,
+            now,
+            _devicePixelRatio,
+            landing: _landing,
+          )
+        // The panel's own view is the canvas seen through no camera.
+        : panSince(
+            shownFor.panel,
+            _panelsView,
+            _devicePixelRatio,
+            landing: PictureLanding.fitted,
+          );
+    return _stoodAt(shownFor, pan);
+  }
+
+  /// [pan], where the frame up drawn for [shownFor] stands at one — or,
+  /// through a zoom, a turn or a flip since, the one it stood at last.
+  (double, double) _stoodAt(_DrawnFor shownFor, (double, double)? pan) {
     if (pan != null) {
       _stoodLast = (frame: shownFor, pan: pan);
       return pan;
@@ -1977,39 +2046,49 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   StackedFrame? _asItStands;
   Color? _ground;
   CanvasSize? _cutAtCanvas;
-  StagePlanesPainter? _planesUnder;
   late CutId _cut;
   late CanvasViewport _viewport;
   late CanvasViewport _panelsView;
+  PictureLanding _landing = PictureLanding.fitted;
   double _devicePixelRatio = 1;
   Listenable? _repaint;
 
+  /// What is shown over the frame ([FramePictureView.over]), bottom to top.
+  List<_Over> _overs = const [];
+
+  /// What the frame is laid with ([FramePictureView.around]).
+  List<ScreenStackPart> Function(StackedScreen picture)? _around;
+
   void takeFrom(_FrameScreen screen) {
     final changed =
+        _takeTheOvers(screen.over) ||
+        !identical(screen.around, _around) ||
         !identical(screen.shown, _shown) ||
         !identical(screen.asItStands, _asItStands) ||
         screen.ground != _ground ||
         screen.cutAtCanvas != _cutAtCanvas ||
-        // The planes' colour and place: where the view lays them is the
-        // view's, which moves below.
-        _laidOverBy(screen.planesUnder) != _over ||
         screen.devicePixelRatio != _devicePixelRatio;
-    final moved = !identical(screen.viewport, _viewportOrNull);
+    final moved =
+        !identical(screen.viewport, _viewportOrNull) ||
+        screen.landing != _landing;
     final shifted = screen.panel != _panel;
+    final placed = screen.placedOnPanel != _placedOnPanel;
     if (screen.devicePixelRatio != _devicePixelRatio) {
       markNeedsLayout();
     }
     _shown = screen.shown;
+    _around = screen.around;
     _asItStands = screen.asItStands;
     _ground = screen.ground;
     _cutAtCanvas = screen.cutAtCanvas;
-    _planesUnder = screen.planesUnder;
     _viewportOrNull = screen.viewport;
     _cut = screen.cut;
     _viewport = screen.viewport;
     _panelsView = screen.panelsView;
+    _landing = screen.landing;
     _devicePixelRatio = screen.devicePixelRatio;
     _panel = screen.panel;
+    _placedOnPanel = screen.placedOnPanel;
     if (!identical(screen.overlays, _overlays)) {
       if (attached) {
         _overlays?.letGoOf(this);
@@ -2027,9 +2106,10 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     }
     if (changed || ((moved || shifted) && !_servedByTheFrameDrawnLast)) {
       markNeedsPaint();
-    } else if (moved) {
-      // The view alone, and the frame drawn last serves it yet: painted to
-      // move what is up with it, nothing drawn.
+    } else if (moved || placed) {
+      // The view alone, and the frame drawn last serves it yet — or the box
+      // laid elsewhere on the paper: painted to move what is up with it,
+      // nothing drawn ([_standsMovedBy]).
       super.markNeedsPaint();
     }
     if (attached) {
@@ -2056,9 +2136,37 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   @override
   Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
 
+  /// Takes [overs] for what is shown over the frame: whether they are
+  /// others — asked anew at each build, a show drawing only what changed
+  /// of them ([EngineStackScreen.showStack]).
+  bool _takeTheOvers(List<_Over> overs) {
+    if (identical(overs, _overs) || (overs.isEmpty && _overs.isEmpty)) {
+      return false;
+    }
+    _hearTheGuests(of: _overs, hear: false);
+    _overs = overs;
+    _hearTheGuests(of: _overs, hear: attached);
+    return true;
+  }
+
+  /// Whether the guests of [of] ask this box to paint as their pictures
+  /// change ([_GuestSlot.host]): while it is attached.
+  void _hearTheGuests({required List<_Over> of, required bool hear}) {
+    for (final over in of) {
+      if (over case _OverGuest(:final slot)) {
+        if (hear) {
+          slot.host = markNeedsPaint;
+        } else if (slot.host == markNeedsPaint) {
+          slot.host = null;
+        }
+      }
+    }
+  }
+
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
+    _hearTheGuests(of: _overs, hear: true);
     _repaint?.addListener(markNeedsPaint);
     appEngineGetsReady.addListener(markNeedsPaint);
     _overlays?.carriedBy(this);
@@ -2076,6 +2184,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
 
   @override
   void detach() {
+    _hearTheGuests(of: _overs, hear: false);
     _repaint?.removeListener(markNeedsPaint);
     appEngineGetsReady.removeListener(markNeedsPaint);
     _overlays?.letGoOf(this);
@@ -2191,10 +2300,10 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       corner: (cornerX, cornerY),
       cut: _,
       panel: _,
-      over: _,
+      laidAt: _,
     ) = drawnFor;
     final ratio = _devicePixelRatio;
-    final now = renderSnappedViewport(_viewport, ratio);
+    final now = landedViewport(_viewport, ratio, _landing);
     if (viewport.copyWith(panX: now.panX, panY: now.panY) != now) {
       return false;
     }
@@ -2220,15 +2329,67 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// drawn for.
   _DrawnFor _drawnFor((int, int) corner) => (
     cut: _cut,
-    viewport: renderSnappedViewport(_viewport, _devicePixelRatio),
-    panel: renderSnappedViewport(_panelsView, _devicePixelRatio),
+    viewport: landedViewport(_viewport, _devicePixelRatio, _landing),
+    panel: landedViewport(
+      _panelsView,
+      _devicePixelRatio,
+      PictureLanding.fitted,
+    ),
     corner: corner,
-    over: _over,
+    laidAt: _laidAt,
   );
 
-  /// The ground a frame drawn now is laid over: this box's planes'
-  /// ([_laidOverBy]) — null where it lays none.
-  _LaidOver? get _over => _laidOverBy(_planesUnder);
+  /// Where the view of a panel's paper lays this box
+  /// ([_FrameScreen.placedOnPanel]).
+  Offset? _placedOnPanel;
+
+  /// Where this box lies on the panel, where the view of the panel's paper
+  /// lays it ([_placedOnPanel]) — null where the box is the panel's.
+  Rect? get _laidAt {
+    final placed = _placedOnPanel;
+    return placed == null ? null : placed & size;
+  }
+
+  /// The whole device pixels the frame up, drawn for [shownFor], stands
+  /// moved by in this box: the pan it stands at ([_panStood]) — and where
+  /// the box is a cel's window, the way the box has moved on the panel
+  /// since, back.
+  ///
+  /// 🚨★★★A WINDOW'S FRAME UP STANDS WHERE IT WAS DRAWN ON THE PANEL (F-673,
+  /// 유저 2026-12-09: 「캔버스 베이스패널에 그린 잉크가 패널 줌 조작할때마다
+  /// 위치가 크게 흔들림」): a window's box is laid where the panel's view
+  /// puts it, so a zoom moves and sizes the box at once, and the frame up
+  /// — drawn for the view before, till the zoom's is up — moves back by as
+  /// much: it stands with what was drawn with it, the page and the other
+  /// windows, as the canvas's does ([_standingFrom]). A pan moves the box
+  /// and the frame up with it, by the pan the panel's view moved.
+  /// ↩️It stood at the box's corner: through a zoom, its window's ink shrank
+  /// and grew about the window's top left for a frame or more — furthest
+  /// off at the far corner of a window the whole paper's size.
+  (double, double) _standsMovedBy(_DrawnFor shownFor) {
+    final laidAt = shownFor.laidAt;
+    final here = _laidAt;
+    if (laidAt == null || here == null) {
+      return _panStood(shownFor, _viewport);
+    }
+    final (panX, panY) = _panStood(shownFor, _panelsView);
+    final ratio = _devicePixelRatio;
+    return (
+      panX + ((laidAt.left - here.left) * ratio).roundToDouble(),
+      panY + ((laidAt.top - here.top) * ratio).roundToDouble(),
+    );
+  }
+
+  /// The view of this box the frame up stands at ([_standsMovedBy]) — the
+  /// view as it is where it shows none.
+  CanvasViewport get _standingHere => switch (_frameStanding) {
+    final shownFor? => viewMovedBy(
+      shownFor.viewport,
+      _standsMovedBy(shownFor),
+      _devicePixelRatio,
+    ),
+    null => _viewport,
+  };
 
   /// Where the frame up on the screen stands, this box painting from
   /// [offset]: where it was drawn for ([_DrawnFor]) — its view's corner on
@@ -2242,7 +2403,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       return offset;
     }
     final (cornerX, cornerY) = shownFor.corner;
-    final (movedX, movedY) = _panStood(shownFor, _viewport);
+    final (movedX, movedY) = _standsMovedBy(shownFor);
     return offset +
         Offset(movedX - cornerX, movedY - cornerY) / _devicePixelRatio;
   }
@@ -2266,13 +2427,13 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     final last = texture.drawnOnLast;
     try {
       final layer = _shownThrough.presented(
-        (next, size) => _view._show(_asItStands, next, size, (
+        (next, size) => _showOn(next, size, (
           viewport: _viewport,
           devicePixelRatio: _devicePixelRatio,
+          landing: _landing,
           corner: corner,
           holding: _holdingOn(corner),
           last: last,
-          ground: _over?.ground ?? 0,
         )),
         drawnFor: _drawnFor(corner),
         place: _placeAt(offset),
@@ -2285,6 +2446,44 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       _paintOnceCompiled(wait.compiled);
       return (layer: _shownThrough.standing(_placeAt(offset)), refused: true);
     }
+  }
+
+  /// The frame as it is drawn now onto [target] of [size] texels, laid [on]
+  /// it, with what is shown over it ([FramePictureView.over]) — each
+  /// guest's picture as its view draws it now ([ShownGuest]) — as one
+  /// picture ([EngineStackScreen.showStack]).
+  void _showOn(GpuSurface target, (int, int) size, _OnTheTexture on) {
+    final guests = [
+      for (final over in _overs)
+        if (over case _OverGuest(:final slot)) ?slot.guest,
+    ];
+    for (final guest in guests) {
+      guest._view._catchUp();
+    }
+    final picture = StackedScreen(
+      _view._screenToShow(_asItStands),
+      viewport: on.viewport,
+      landing: on.landing,
+    );
+    final parts = <ScreenStackPart>[
+      ...(_around?.call(picture) ?? [picture]),
+      for (final over in _overs)
+        ...switch (over) {
+          _OverParts(:final parts) => parts,
+          _OverGuest(:final slot, :final around) => around(
+            slot.guest?._picture(),
+          ),
+        },
+    ];
+    EngineStackScreen.showStack(
+      parts,
+      target,
+      size,
+      devicePixelRatio: on.devicePixelRatio,
+      corner: on.corner,
+      holding: on.holding,
+      last: on.last,
+    );
   }
 
   /// Where this box, painted at [offset], lays the frame up on its texture.
@@ -2306,19 +2505,15 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
         ? _layerNow(offset)
         : (layer: _shownThrough.standing(_placeAt(offset)), refused: false);
     _view._waitsAtPaint(refused: refused);
+    for (final over in _overs) {
+      if (over case _OverGuest(slot: _GuestSlot(:final guest?))) {
+        guest._view._waitsAtPaint(refused: refused);
+      }
+    }
     if (_seen.ownUp) {
       _letGoOfTheStandIn();
     }
     final shown = _seen.ownUp ? layer : _standingIn(offset) ?? layer;
-    // What the frame up holds under its picture, where one is up.
-    final held = shown == null ? null : _shownFor()?.over;
-    if (_planesUnder case final planes? when held == null) {
-      context.canvas
-        ..save()
-        ..translate(offset.dx, offset.dy);
-      planes.paint(context.canvas, size);
-      context.canvas.restore();
-    }
     if (shown == null) {
       return;
     }
@@ -2331,8 +2526,8 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       context,
       offset,
     ) {
-      context.pushClipRect(true, offset, Offset.zero & size, (context, offset) {
-        final cut = _cutOf(held);
+      context.pushClipRect(true, offset, _boxShown, (context, offset) {
+        final cut = _cutOnScreen();
         if (cut == null) {
           context.addLayer(shown);
           return;
@@ -2349,25 +2544,213 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     }, offset);
   }
 
-  /// Where what is shown is cut, the frame up holding [held] under its
-  /// picture — where the picture stands: through a zoom, as it was drawn
-  /// ([standingFor]). At the canvas where one is named
-  /// ([_FrameScreen.cutAtCanvas]); else, a frame that holds its ground,
-  /// where that ground's plane ends — every texel of it holds the ground,
-  /// and the plane is a place on the canvas —, its edge anti-aliased as
-  /// the plane's own is where it is painted (`paintStagePlane`). Null:
-  /// nowhere.
-  ({List<Offset> corners, Clip behavior})? _cutOf(_LaidOver? held) {
-    final standing = standingFor(_viewport);
-    if (_cutAtCanvas case final canvasSize?) {
-      return canvasCutOnScreen(canvasSize, standing, _devicePixelRatio);
+  /// What the frame shown is cut to: the box — or, where a window's frame up
+  /// stands where it was drawn ([_standsMovedBy]), the box it was drawn in,
+  /// there: through a zoom out, all of it shows, past the box laid for the
+  /// view since.
+  Rect get _boxShown {
+    final shownFor = _shownFor();
+    final laidAt = shownFor?.laidAt;
+    if (shownFor == null || laidAt == null) {
+      return Offset.zero & size;
     }
-    if (held == null) {
-      return null;
+    final (x, y) = _standsMovedBy(shownFor);
+    return Offset(x, y) / _devicePixelRatio & laidAt.size;
+  }
+
+  /// Where what is shown is cut — where the picture stands: through a
+  /// zoom, as it was drawn ([standingFor]) — at the canvas where one is
+  /// named ([_FrameScreen.cutAtCanvas]). Null: nowhere.
+  ({List<Offset> corners, Clip behavior})? _cutOnScreen() =>
+      switch (_cutAtCanvas) {
+        final canvasSize? => canvasCutOnScreen(
+          canvasSize,
+          _standingHere,
+          _devicePixelRatio,
+          _landing,
+        ),
+        null => null,
+      };
+}
+
+/// What a view shows over its own frame on its screen
+/// ([FramePictureView.over]), bottom to top.
+///
+/// 🗣️유저 (card a-cut-change-remounts-every-timeline-row-Q2): 「한 화면에
+/// 섞어 그린다(근본)」 — what lies over a frame is mixed into the one picture
+/// its texture shows ([EngineStackScreen.showStack]), each cut from its one
+/// kept picture, as an export mixes them. ↩️The editing canvas's O.L
+/// partner was a view of its own over it, opening a texture a panel's size
+/// as the playhead came into the O.L and freeing it as it left (🔬198 MB at
+/// 4608 × 3584 — the step the Surface measured heavy).
+sealed class ShownOver {
+  const ShownOver();
+}
+
+/// [parts] laid over what is under them — on the canvases their cameras
+/// show.
+final class ShownParts extends ShownOver {
+  const ShownParts(this.parts);
+
+  final List<ScreenStackPart> parts;
+}
+
+/// Another frame's picture, followed by [view] — a frame's picture view as
+/// any, the picture it shows held, made and let go of by the one law every
+/// view's is ([FramePictureView]) — and laid [around] what is laid with it.
+/// [view] keeps no screen: its box paints nothing and opens no texture, and
+/// its picture is shown on this view's.
+final class ShownGuest extends ShownOver {
+  const ShownGuest(this.view, {required this.around});
+
+  final FramePictureView view;
+
+  /// What is laid with the guest's picture — that picture where its view
+  /// has a frame to show ([StackedScreen]), null where it has none yet.
+  final List<ScreenStackPart> Function(StackedScreen? picture) around;
+}
+
+/// What a frame box shows over its frame ([_RenderFrameScreen._overs]).
+sealed class _Over {
+  const _Over();
+}
+
+final class _OverParts extends _Over {
+  const _OverParts(this.parts);
+
+  final List<ScreenStackPart> parts;
+}
+
+final class _OverGuest extends _Over {
+  const _OverGuest(this.slot, this.around);
+
+  final _GuestSlot slot;
+  final List<ScreenStackPart> Function(StackedScreen? picture) around;
+}
+
+/// Where a guest's box stands for the screen it is shown on
+/// ([ShownGuest]): the box, while one is attached, and what tells that
+/// screen's box to paint.
+final class _GuestSlot {
+  _GuestSlot(this.key);
+
+  /// The key of the view the slot is for ([ShownGuest.view]).
+  final Key? key;
+
+  _RenderGuestFrame? guest;
+
+  /// The host box's paint, while it is attached.
+  VoidCallback? host;
+
+  /// The guest's picture, or what it stands for, changed.
+  void changed() => host?.call();
+}
+
+/// The guests of a view's screen, each in its slot
+/// ([FramePictureView.over]): what a [FramePictureView] under it reads to
+/// stand as a guest.
+class _GuestScope extends InheritedWidget {
+  const _GuestScope({super.key, required this.slot, required super.child});
+
+  final _GuestSlot slot;
+
+  static _GuestSlot? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_GuestScope>()?.slot;
+
+  @override
+  bool updateShouldNotify(_GuestScope old) => !identical(old.slot, slot);
+}
+
+/// A guest's box ([ShownGuest]): it paints nothing and holds no texture —
+/// what its view draws is shown on the host's screen.
+class _GuestFrame extends LeafRenderObjectWidget {
+  const _GuestFrame({
+    required this.slot,
+    required this.view,
+    required this.asItStands,
+    required this.viewport,
+    required this.landing,
+    required this.repaint,
+  });
+
+  final _GuestSlot slot;
+  final _FrameFeed view;
+  final StackedFrame? asItStands;
+  final CanvasViewport viewport;
+  final PictureLanding landing;
+  final Listenable repaint;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderGuestFrame(slot, view)..takeFrom(this);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderGuestFrame).takeFrom(this);
+}
+
+class _RenderGuestFrame extends RenderBox {
+  _RenderGuestFrame(this._slot, this._view);
+
+  _GuestSlot _slot;
+  final _FrameFeed _view;
+  StackedFrame? _asItStands;
+  late CanvasViewport _viewport;
+  late PictureLanding _landing;
+  Listenable? _repaint;
+
+  void takeFrom(_GuestFrame frame) {
+    if (!identical(frame.slot, _slot) && attached) {
+      _repaint?.removeListener(_slot.changed);
+      if (identical(_slot.guest, this)) {
+        _slot.guest = null;
+      }
+      _slot.changed();
+      frame.slot.guest = this;
+      _repaint?.addListener(frame.slot.changed);
     }
-    return (
-      corners: regionOnScreen(held.region, standing, _devicePixelRatio),
-      behavior: Clip.antiAlias,
-    );
+    _slot = frame.slot;
+    _asItStands = frame.asItStands;
+    _viewport = frame.viewport;
+    _landing = frame.landing;
+    if (attached) {
+      rebindListener(_repaint, frame.repaint, _slot.changed);
+      _slot.changed();
+    }
+    _repaint = frame.repaint;
+  }
+
+  /// The picture the guest's view draws now, through its camera — null
+  /// where it has no frame to show.
+  StackedScreen? _picture() => _view._hasAFrame(_asItStands)
+      ? StackedScreen(
+          _view._screenToShow(_asItStands),
+          viewport: _viewport,
+          landing: _landing,
+        )
+      : null;
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _slot.guest = this;
+    _repaint?.addListener(_slot.changed);
+    _slot.changed();
+  }
+
+  @override
+  void detach() {
+    _repaint?.removeListener(_slot.changed);
+    if (identical(_slot.guest, this)) {
+      _slot.guest = null;
+    }
+    _slot.changed();
+    super.detach();
   }
 }

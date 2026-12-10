@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kDoubleTapTimeout;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/attached_mode.dart';
@@ -50,6 +51,7 @@ import 'package:anicel/src/ui/timeline/timeline_double_tap.dart'
 import 'package:anicel/src/ui/theme/app_scroll_behavior.dart';
 import 'package:anicel/src/models/storyboard_timeline_layout.dart';
 import '../helpers/fixed_thumbnails.dart';
+import '../helpers/storyboard_host.dart' show conteZoomShown;
 import 'storyboard_conte_row_probe.dart';
 import 'storyboard_cut_block_probe.dart';
 import 'timeline/timeline_row_chrome_probe.dart';
@@ -1359,6 +1361,44 @@ void main() {
       expect(tester.getRect(playhead).center.dx, centerBefore);
     });
 
+    testWidgets('a step heard through the place\'s own zoom keeps a visible '
+        'playhead at the same screen spot, and builds the panel no more '
+        '(F-658)', (tester) async {
+      final zoom = ValueNotifier<double>(8);
+      addTearDown(zoom.dispose);
+      await _pumpStoryboardPanel(
+        tester,
+        _singleTrackProject([
+          _cut('cut-a', name: 'Cut A', duration: 60),
+          _cut('cut-b', name: 'Cut B', duration: 60),
+        ]),
+        activeCutId: const CutId('cut-a'),
+        onCutSelected: (_) {},
+        playheadGlobalFrame: 30,
+        pixelsPerFrameListenable: zoom,
+      );
+      final playhead = find.byKey(
+        const ValueKey<String>('storyboard-playhead'),
+      );
+      final centerBefore = tester.getRect(playhead).center.dx;
+      final panel = tester.widget(find.byType(StoryboardPanel));
+
+      zoom.value = 16;
+      await tester.pumpAndSettle();
+
+      expect(tester.getRect(playhead).center.dx, centerBefore);
+      expect(
+        conteZoomShown(tester),
+        16,
+        reason: 'not vacuous: the panel shows the zoom it heard',
+      );
+      expect(
+        tester.widget(find.byType(StoryboardPanel)),
+        same(panel),
+        reason: 'the panel heard the step itself',
+      );
+    });
+
     testWidgets('zooming with the playhead off screen keeps the leading '
         'edge anchored', (tester) async {
       Future<void> pumpAtZoom(double pixelsPerFrame) {
@@ -2242,6 +2282,7 @@ Future<void> _pumpStoryboardPanel(
   VoidCallback? onScrubEnd,
   StoryboardThumbnailResolver? thumbnailFor,
   double pixelsPerFrame = 8,
+  ValueListenable<double>? pixelsPerFrameListenable,
   FrameRulerView rulerView = FrameRulerView.frames,
   ProjectFrameRate projectFrameRate = ProjectFrameRate.fps24,
   ScrollBehavior? scrollBehavior,
@@ -2298,6 +2339,7 @@ Future<void> _pumpStoryboardPanel(
               ? null
               : fixedThumbnails(thumbnailFor),
           pixelsPerFrame: pixelsPerFrame,
+          pixelsPerFrameListenable: pixelsPerFrameListenable,
           rulerView: rulerView,
           projectFrameRate: projectFrameRate,
           onEditCutBlock: onEditCutBlock,

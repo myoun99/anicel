@@ -11,6 +11,8 @@ import '../../services/playback/playback_frame_mapping.dart';
 import '../../services/playback/playback_lap.dart';
 import '../../services/playback/playback_scope.dart';
 import '../../services/playback/playhead_way.dart';
+import '../../services/playback/playhead_way_count.dart';
+import '../../services/playback/shown_pace.dart';
 import '../../models/storyboard_timeline_layout.dart';
 import 'playback_transport.dart';
 import 'looking_ticker.dart';
@@ -67,7 +69,8 @@ class CanvasPlaybackController extends ChangeNotifier
     this.onStopped,
     this.onStoppedInGap,
     this.onPlaylistWarmRequested,
-  });
+    ShownPace? shownPace,
+  }) : _way = PlayheadWayCount(pace: shownPace);
 
   final Project Function() resolveProject;
 
@@ -249,15 +252,16 @@ class CanvasPlaybackController extends ChangeNotifier
     () => showsEveryPicture?.call() ?? false,
   );
   int _currentGlobalFrame = 0;
-  int _droppedFrames = 0;
 
-  /// Frames not shown to keep real time during the CURRENT loop pass
-  /// (DaVinci-style dropped frame indicator): those the playhead went over,
-  /// and those it stood on whose picture never came ([frameIsThere]).
-  /// Resets on every wrap-around and on play/seek. Counted where the
-  /// playhead moves ([_countTheWay]): a frame the run WAITS before is not
-  /// one it skipped.
-  int get droppedFrames => _droppedFrames;
+  /// What the run counts off the way its playhead goes ([_countTheWay]).
+  final PlayheadWayCount _way;
+
+  /// Frames not shown to keep real time this pass ([PlayheadWayCount]).
+  int get droppedFrames => _way.dropped;
+
+  /// The frames a second the run showed over the last second
+  /// ([PlayheadWayCount.pace]) — null while nothing plays.
+  double? get shownPerSecond => _run == null ? null : _way.pace.perSecond();
 
   /// 🚨★★★ T28 — PLAYING, OR NOT. There is no third state.
   ///
@@ -362,7 +366,7 @@ class CanvasPlaybackController extends ChangeNotifier
     final lap = onlyThese ?? PlaybackLap.whole(found.window.frames);
     _scope = scope;
     _run = (playlist: found.playlist, window: found.window, lap: lap);
-    _droppedFrames = 0;
+    _way.startAfresh();
     _currentGlobalFrame = onlyThese?.start ?? lap.clamp(startGlobalFrame ?? 0);
     onPlaylistWarmRequested?.call(found.playlist, scope, _currentGlobalFrame);
     onStartsAt?.call(_currentGlobalFrame);
@@ -436,7 +440,7 @@ class CanvasPlaybackController extends ChangeNotifier
       return;
     }
     _currentGlobalFrame = run.lap.clamp(globalFrameIndex);
-    _droppedFrames = 0;
+    _way.startAfresh();
     if (isPlaying) {
       _standHere();
     }
@@ -606,24 +610,19 @@ class CanvasPlaybackController extends ChangeNotifier
     onSeeked?.call(frame);
   }
 
-  /// 🚨[droppedFrames] IS COUNTED HERE, OFF THE WAY THE PLAYHEAD WENT —
-  /// from where it stands [to] where it goes, its clock's way ([_goTo]) or
-  /// onto the frame it waited for ([lookAgain]): the [passed] frames gone
-  /// over without standing on them, and the frame it leaves if that one's
-  /// picture never came ([frameIsThere]). A move that wraps starts the new
-  /// pass's count, and counts nothing. ↩️Each clock kept its own count off
-  /// its own raw readings — the wall clock by lap, the device by a step
-  /// back — and with a run that can wait both were wrong the same way: they
-  /// counted the frames a run then WAITED before, which it went on to show.
-  /// Each also left a last reading behind, which a run going on from a wait
-  /// had to remember to forget.
+  /// The playhead goes from where it stands [to] where its clock's way
+  /// ([_goTo]) or its wait ([lookAgain]) took it, over [passed] frames:
+  /// counted as [PlayheadWayCount.went] has it, the frame it leaves shown
+  /// where its picture was there ([frameIsThere]).
   void _countTheWay({required int to, required int passed}) {
-    if (to < _currentGlobalFrame) {
-      _droppedFrames = 0;
-    } else if (to > _currentGlobalFrame) {
-      final shown = frameIsThere?.call(_currentGlobalFrame) ?? true;
-      _droppedFrames += passed + (shown ? 0 : 1);
+    if (to == _currentGlobalFrame) {
+      return;
     }
+    _way.went(
+      back: to < _currentGlobalFrame,
+      passed: passed,
+      shown: frameIsThere?.call(_currentGlobalFrame) ?? true,
+    );
   }
 
   /// The run stands on [standing], where its way stopped, and its clock

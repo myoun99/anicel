@@ -169,10 +169,10 @@ String? resolveEnvelopeText(String binding, CutEnvelopeSource source) {
         }
         final cel = source.cels[index];
         return switch (field) {
-          'name' => cel.name,
-          'genga' => '${cel.genga}',
-          'douga' => '${cel.douga}',
-          'shiage' => '${cel.shiage}',
+          'name' => cel.nameInColumn,
+          'genga' => cel.countText(cel.genga),
+          'douga' => cel.countText(cel.douga),
+          'shiage' => cel.countText(cel.shiage),
           _ => null,
         };
       default:
@@ -191,9 +191,9 @@ String? resolveEnvelopeText(String binding, CutEnvelopeSource source) {
   }
   if (parts.length == 2) {
     return switch (parts) {
-      ['total', 'genga'] => '${source.total.genga}',
-      ['total', 'douga'] => '${source.total.douga}',
-      ['total', 'shiage'] => '${source.total.shiage}',
+      ['total', 'genga'] => source.total.genga?.toString(),
+      ['total', 'douga'] => source.total.douga?.toString(),
+      ['total', 'shiage'] => source.total.shiage?.toString(),
       ['canvas', 'width'] => _size(source.canvasWidth),
       ['canvas', 'height'] => _size(source.canvasHeight),
       ['camera', 'width'] => _size(source.cameraWidth),

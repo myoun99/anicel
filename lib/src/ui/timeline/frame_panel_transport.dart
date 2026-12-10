@@ -6,6 +6,7 @@ import '../camera/camera_view_toggle_button.dart';
 import '../editor_session_manager.dart';
 import '../playback/canvas_playback_controller.dart';
 import '../playback/playback_transport_controls.dart';
+import '../playback/shown_pace_readout.dart' show PaceRun;
 import '../storyboard_playhead_mapping.dart'
     show seekStoryboardPlayheadToTrackStart;
 
@@ -39,6 +40,13 @@ PanelTransport panelTransportFor(
     skipToStart: () => seekStoryboardPlayheadToTrackStart(session),
   ),
 };
+
+/// The run whose pace [panel]'s bar writes (I-208): the run its transport
+/// plays ([panelTransportFor]).
+PaceRun paceRunFor(WorkingPanel panel, EditorSessionManager session) => (
+  controller: session.playbackRig.playback,
+  scope: panelTransportFor(panel, session).scope,
+);
 
 /// A frame panel's transport, at the start of its command bar's left group
 /// ([TimelineCommandBar.transport]): its playback buttons and the camera

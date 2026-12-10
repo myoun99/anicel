@@ -135,8 +135,21 @@ class PaintToolStateNotifier extends ValueNotifier<BrushToolState> {
     land(() {
       final pressed = _waiting;
       _waiting = null;
+      // A landing told once the hand is let go of brings nothing: a project
+      // closed with its step under way lands that first (StepUnderWay).
+      if (_letGo) {
+        return;
+      }
       pressed?.call();
     });
+  }
+
+  bool _letGo = false;
+
+  @override
+  void dispose() {
+    _letGo = true;
+    super.dispose();
   }
 
   /// [bring] for a press that brings [tool] and nothing else — a held key

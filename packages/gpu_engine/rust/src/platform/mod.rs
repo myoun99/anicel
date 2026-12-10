@@ -319,6 +319,18 @@ pub(crate) fn surface_format(bgra: bool) -> wgpu::TextureFormat {
     }
 }
 
+/// What a surface the kernels write is made to be, wherever it is made —
+/// each platform's shared texture and the engine's own
+/// (`device::storage_texture`): stored to by the kernels, drawn on by the
+/// grid screen's pass (`kernels/timeline/grid/lay.rs`), copied from.
+///
+/// ⚠️Each platform makes its memory for these in its own words besides —
+/// D3D12's resource flags, Metal's texture usage, Vulkan's image usage and
+/// an AHardwareBuffer's — beside where it names this.
+pub(crate) const SURFACE_USES: wgpu::TextureUsages = wgpu::TextureUsages::STORAGE_BINDING
+    .union(wgpu::TextureUsages::COPY_SRC)
+    .union(wgpu::TextureUsages::RENDER_ATTACHMENT);
+
 /// Whether a compute pass on `engine` stores to a surface of `format`:
 /// BGRA only where the adapter has the feature (`Engine::on` asks for it
 /// wherever it is). Asked before a surface is made, and before a pass that
@@ -346,18 +358,24 @@ pub enum Laid {
 const AHB_USAGE_GPU_SAMPLED_IMAGE: u64 = 1 << 8;
 /// AHARDWAREBUFFER_USAGE_CPU_READ_RARELY (hardware_buffer.h).
 const AHB_USAGE_CPU_READ_RARELY: u64 = 2;
+/// AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER (hardware_buffer.h): what an image
+/// drawn on — COLOR_ATTACHMENT, the grid screen's pass's — is imported from
+/// (the Vulkan spec's table of AHardwareBuffer usage equivalence).
+const AHB_USAGE_GPU_FRAMEBUFFER: u64 = 1 << 9;
 
 /// The AHardwareBuffer usage a surface laid `laid` is allocated with on
-/// Android (android.rs, `allocated`): Flutter samples it, and the CPU may
+/// Android (android.rs, `allocated`): Flutter samples it, the grid's screen
+/// draws on it (`kernels/timeline/grid/lay.rs`), and the CPU may
 /// read it now and then where [`Laid::ForTheCpuToo`]. Written here rather
 /// than there because a host test reads it — no test machine compiles the
 /// Android file (관제 2026-11-24 02:36: the check's two layouts must be
 /// two in fact, card the-galaxy-tab-canvas-went-slow-on-build-1095).
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 pub(crate) const fn ahb_usage(laid: Laid) -> u64 {
+    let gpu = AHB_USAGE_GPU_SAMPLED_IMAGE | AHB_USAGE_GPU_FRAMEBUFFER;
     match laid {
-        Laid::ForTheCpuToo => AHB_USAGE_GPU_SAMPLED_IMAGE | AHB_USAGE_CPU_READ_RARELY,
-        Laid::AsTheDriverChooses => AHB_USAGE_GPU_SAMPLED_IMAGE,
+        Laid::ForTheCpuToo => gpu | AHB_USAGE_CPU_READ_RARELY,
+        Laid::AsTheDriverChooses => gpu,
     }
 }
 
@@ -375,6 +393,7 @@ mod laid_tests {
         assert_eq!(ahb_usage(Laid::AsTheDriverChooses) & CPU, 0);
         for laid in [Laid::ForTheCpuToo, Laid::AsTheDriverChooses] {
             assert_ne!(ahb_usage(laid) & AHB_USAGE_GPU_SAMPLED_IMAGE, 0, "Flutter samples both");
+            assert_ne!(ahb_usage(laid) & AHB_USAGE_GPU_FRAMEBUFFER, 0, "the grid's screen draws on both");
         }
     }
 }

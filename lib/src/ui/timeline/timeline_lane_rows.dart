@@ -1,8 +1,10 @@
 import '../widgets/angle_dial.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/boolean_dot.dart';
+import '../widgets/value_box_row.dart';
 import '../widgets/drag_value_label.dart';
 import '../widgets/field_slider.dart' show FieldSlider;
+import 'layer_opacity_field.dart' show layerRailBarHeightIn;
 import '../widgets/instant_tap_region.dart';
 import '../widgets/press_menu_region.dart';
 import 'press_menu_scope.dart';
@@ -37,7 +39,6 @@ import 'layer_label_controls.dart'
         fxGlyphStyle,
         layerLaneChipsSlotWidth,
         layerLanePinSlotWidth,
-        layerLaneValueBoxGap,
         layerMarkColor,
         layerRailColumnWidthsIn,
         railSelectedRowColor;
@@ -674,7 +675,47 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
         ),
       );
     }
+    if (lane.bar case final bar?) {
+      return _valueBar(bar, valueLabel);
+    }
     return _valueBoxes(valueLabel);
+  }
+
+  /// The value as a BAR ([LaneValueBar]): the settings bar where its cell
+  /// has the room for one — its ± and its pencil after it, its name in the
+  /// row's name cell, not again inside it — and the micro bar, its number
+  /// alone, where it has not ([FieldSlider.narrowestIn]). One bar, its form
+  /// the room's (🗣️I-199-Q1, 유저 2026-12-08: 「자리가 넓어지면 보이는것도
+  /// 바뀌게」). A drag, a step and a typed number are each one operation,
+  /// as a scrub is: shown as it goes, written once when it ends.
+  Widget _valueBar(LaneValueBar bar, String valueLabel) {
+    final editable = widget.laneEdit?.onSetValue != null;
+    final words = bar.words;
+    // The key the value's box wore: it IS that value.
+    FieldSlider slider(BuildContext context, {String? label}) => FieldSlider(
+      key: ValueKey<String>(_valueKey(0)),
+      value: (bar.read(valueLabel) ?? bar.min)
+          .clamp(bar.min, bar.max)
+          .toDouble(),
+      min: bar.min,
+      max: bar.max,
+      unit: bar.unit,
+      fillOrigin: bar.origin,
+      valueTextBuilder: words == null ? null : (value, _) => words(value),
+      label: label,
+      nameInside: false,
+      height: layerRailBarHeightIn(context),
+      onChanged: editable ? (value) => _show(bar.write(value)) : null,
+      onChangeEnd: editable ? (_) => _endScrub() : null,
+    );
+    return LayoutBuilder(
+      builder: (context, room) {
+        final settings = slider(context, label: lane.label);
+        return room.maxWidth >= settings.narrowestIn(context)
+            ? settings
+            : slider(context);
+      },
+    );
   }
 
   /// The value as the tool settings' NUMBER BOXES ([DragValueLabel.box]),
@@ -715,16 +756,13 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
       onOperationEnd: _endScrub,
       onEditSubmit: (typed) => _typePart(parts, index, typed),
     );
-    return Row(
-      children: [
-        for (final (index, part) in parts.indexed) ...[
-          if (index > 0) const SizedBox(width: layerLaneValueBoxGap),
-          Flexible(
-            child: turns && index == 0
-                ? _withDial(box(index, part), valueLabel)
-                : box(index, part),
-          ),
-        ],
+    return ValueBoxRow(
+      boxes: [
+        for (final (index, part) in parts.indexed)
+          if (turns && index == 0)
+            _withDial(box(index, part), valueLabel)
+          else
+            box(index, part),
       ],
     );
   }
@@ -752,7 +790,7 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
             onTurnEnd: _endScrub,
           ),
         ),
-        const SizedBox(width: layerLaneValueBoxGap),
+        const SizedBox(width: ValueBoxRow.gap),
         Expanded(child: turns),
       ],
     );
@@ -953,10 +991,15 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
   /// width (the sheet's column) and the row height. Horizontal: the section
   /// bracket occupies the leading gutter beside the rail, and lane labels
   /// indent past the twirl-down chevron slot.
-  double get _cellWidth =>
-      widget.width ??
-      (widget.metrics.layerControlsWidth -
-          widget.metrics.sectionLabelGutterWidth);
+  double get _cellWidth => widget.width ?? widget.metrics.railRowExtent;
+
+  /// What this row has beyond its rail's own row: the room a wider place
+  /// gives it — the effects panel's (I-199) — which its VALUE column takes,
+  /// the name keeping the rail's. None on a rail, which lays its rows at
+  /// its own width. 🗣️I-199-Q1 (유저 2026-12-08), the answer's 「패널만
+  /// 가진 것은 「자리」뿐: 값 칸이 넓다」.
+  double get _spareRoom =>
+      math.max(0, _cellWidth - widget.metrics.railRowExtent);
   double get _cellHeight => widget.height ?? widget.metrics.layerRowHeight;
 
   /// The cell's box, the same for a header and a member: the plate and its
@@ -1428,7 +1471,7 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
           // As wide as its boxes' widest number where the rail is shown: a
           // truncated coordinate is a WRONG coordinate. ↩️The readout shrank
           // into a fixed 80 instead.
-          width: layerRailColumnWidthsIn(context).laneValue,
+          width: layerRailColumnWidthsIn(context).laneValue + _spareRoom,
           // Reserved even with nothing to show, so the column survives the
           // rows that carry no readout (the Excel-grid rule the control
           // slots already follow).

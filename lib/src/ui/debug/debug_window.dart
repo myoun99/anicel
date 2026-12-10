@@ -7,13 +7,16 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:gpu_engine/gpu_engine.dart'
     show GpuAllocatorBlocks, GpuCompositeVariant, GpuHeldChains, GpuScreen;
 
+import '../../core/caught_errors.dart';
 import '../../core/press_aftermath.dart';
 import '../../core/stroke_by_the_span.dart';
+import '../../core/the_longest.dart';
 import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../../native/engine_tile_ledger.dart';
 import '../../native/out_of_flutters_hands.dart' show surfacesGoing;
 import '../../native/qa_memory.dart';
-import '../../native/screen_texture.dart' show ScreenTexture;
+import '../../native/screen_texture.dart'
+    show ScreenFinish, ScreenLong, ScreenTexture;
 import '../../services/memory_allowance.dart';
 import '../../services/runtime_path_report.dart';
 import '../diagnostics/memory_census.dart';
@@ -29,6 +32,7 @@ import 'frame_stats.dart';
 import 'frame_stats_readout.dart';
 import 'input_inspector.dart';
 import 'measurement_mode.dart';
+import 'pointer_clock.dart';
 import 'repaint_cause.dart';
 import 'screen_asked.dart';
 import 'screen_check.dart';
@@ -124,6 +128,7 @@ class _DebugWindowState extends State<DebugWindow> {
       budgets: budgetLines(sessions),
       stroke: StrokeByTheSpan.lines(),
       press: PressAftermath.lines(),
+      caught: CaughtErrors.lines(),
       stages: EngineStages.summary,
       clocked: appGpuEngineOpen.value?.clocked ?? false,
       paths: collectRuntimePathReport(),
@@ -217,6 +222,7 @@ typedef DebugReading = ({
   List<String> budgets,
   List<String> stroke,
   List<String> press,
+  List<String> caught,
 });
 
 /// The window's type and colours: white on near-black, theme-independent,
@@ -405,11 +411,14 @@ List<DebugPart> finishPartsOf(FrameStatsSnapshot stats) {
   }
   final named =
       finish.queued + finish.polled + finish.heard + finish.together;
+  final parts = finishPartsNamed(
+    queued: finish.queued,
+    polled: finish.polled,
+    heard: finish.heard,
+    together: finish.together,
+  );
   return [
-    (name: 'engine queue', value: finish.queued),
-    (name: 'GPU', value: finish.polled),
-    (name: 'heard', value: finish.heard),
-    (name: 'together', value: finish.together),
+    for (final (name, value) in parts) (name: name, value: value),
     (name: 'rest', value: math.max(0, finish.whole - named)),
   ];
 }
@@ -597,12 +606,18 @@ const int placesShown = 2;
 const int placeShown = 24;
 
 /// The lines of the longest frames since the window's reset
-/// ([FrameStats.forgetTheLongest]) — five, each there whatever was told,
+/// ([FrameStats.forgetTheLongest]) — eight, each there whatever was told,
 /// `—` where nothing was:
-/// - Flutter's longest rasters, milliseconds each and when it began;
+/// - the pointer's longest waits to be dealt with, milliseconds each and
+///   when it was stamped ([PointerClock.longestWaits]);
+/// - Flutter's longest builds, as much, and when each began — what its
+///   frames held the UI's thread ([FrameStats.longestBuilds]);
+/// - Flutter's longest rasters, as much;
 /// - the screens' longest finishes, as much;
 /// - of the longest of those, the submits its engine had heard finished,
 ///   the longest out first, each its place and milliseconds out;
+/// - its finish part by part, and its engine's submits not finished then
+///   ([longestFinishIn]);
 /// - the most submits the engine was behind, and when;
 /// - how many of those were made at each place.
 ///
@@ -612,27 +627,54 @@ const int placeShown = 24;
 /// from one the GPU was at the engine's work through — a raster as long
 /// with no screen's frame as long beside it is Flutter's own.
 List<String> longestLines() {
-  String each(Iterable<({int micros, int atMicros})> longest) =>
-      longest.isEmpty
+  String each<T>(TheLongest<T> longest, int Function(T one) at) =>
+      longest.all.isEmpty
       ? '—'
-      : longest
+      : longest.all
             .take(longestShown)
-            .map((one) => '${_ms(one.micros)}@${_clock(one.atMicros)}')
+            .map((one) => '${_ms(one.micros)}@${_clock(at(one.what))}')
             .join('  ');
   final ups = ScreenTexture.longestUps.all;
-  final rasters = [
-    for (final one in FrameStats.longestRasters.all)
-      (micros: one.micros, atMicros: one.what.atMicros),
-  ];
-  final screens = [
-    for (final one in ups) (micros: one.micros, atMicros: one.what.atMicros),
-  ];
   return [
-    ' long   raster ${each(rasters)}',
-    ' long   screen ${each(screens)}',
+    ' long   input  ${each(PointerClock.longestWaits, (one) => one.atMicros)}',
+    ' long   build  ${each(FrameStats.longestBuilds, (one) => one.atMicros)}',
+    ' long   raster ${each(FrameStats.longestRasters, (one) => one.atMicros)}',
+    ' long   screen ${each(ScreenTexture.longestUps, (one) => one.atMicros)}',
     '        ${longestOutIn(ups.firstOrNull?.what.submits ?? '')}',
+    '        ${longestFinishIn(ups.firstOrNull?.what)}',
     ..._behindMostTold(),
   ];
+}
+
+/// What the screens' longest frame ([longest]) took to finish, part by
+/// part as its finish said them ([ScreenFinish]) — the engine's queue,
+/// the GPU, hearing so, the canvas's other pictures —, then how many of
+/// its engine's submits were not finished as it went up: `—` where no
+/// frame was told, and its parts `—` where its finish said none.
+///
+/// 🔬브러시/렌더링 2026-12-08 (card a-conte-scrub-over-a-cut-ol-reset-
+/// the-gpu-driver-on-the-main-pc): a conte scrub's longest frame had a
+/// submit out 41 ms whose GPU work took 6 — and what the rest was, its
+/// queue on the engine's thread, the driver's wait or the hearing, the
+/// finish already kept and this window did not say.
+@visibleForTesting
+String longestFinishIn(ScreenLong? longest) {
+  if (longest == null) {
+    return '—';
+  }
+  final parts = switch (longest.up.went) {
+    null => 'finish —',
+    final went => [
+      for (final (name, micros) in finishPartsNamed(
+        queued: went.queued,
+        polled: went.polled,
+        heard: went.heard,
+        together: went.together,
+      ))
+        '$name ${_ms(micros)}',
+    ].join('  '),
+  };
+  return '$parts  unfinished ${unfinishedIn(longest.submits)}';
 }
 
 /// The submits [told] says the engine heard finished, the longest out
@@ -759,6 +801,7 @@ List<String> everyLine(DebugReading reading) => [
   ...systemLines(reading.paths),
   ...InputInspectorPanel.textLines(),
   ...reading.press,
+  ...reading.caught,
   ...cacheLines(reading),
 ];
 
@@ -969,6 +1012,9 @@ class _SystemColumn extends StatelessWidget {
         // always there — over the caches, which come with the first
         // frame's figures, so they do not move when those do.
         IgnorePointer(child: _Lines(reading.press)),
+        // The errors caught and gone on past ([CaughtErrors], F-655-Q1),
+        // their rows always there, under the press's for the same reason.
+        IgnorePointer(child: _Lines(reading.caught)),
         IgnorePointer(child: _Lines(cacheLines(reading))),
       ],
     );

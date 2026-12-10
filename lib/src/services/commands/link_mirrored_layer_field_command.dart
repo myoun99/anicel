@@ -81,15 +81,10 @@ class LinkMirroredLayerFieldCommand<T>
   List<T> valuesOf(
     Project project,
     List<({CutId cutId, LayerId layerId})> members,
-  ) {
-    final rows = layersAnywhereById(project, {
-      for (final member in members) member.layerId,
-    });
-    return [
-      for (final (:layerId, cutId: _) in members)
-        _read(rows[layerId] ?? requireLayerAnywhere(project, layerId)),
-    ];
-  }
+  ) => [
+    for (final (:layerId, cutId: _) in members)
+      _read(requireLayerAnywhere(project, layerId)),
+  ];
 
   @override
   void writeAll(

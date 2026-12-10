@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_letters.dart';
@@ -45,12 +46,33 @@ final class EngineScreenPins {
   late final NativeCallWatch _watch;
 
   /// What a screen of [composite]'s shows of [frame] through [viewport] —
-  /// at rest where none —, [size] texels, one a device pixel: its
+  /// at rest where none —, landed as [landing] says — as the canvas lands
+  /// where nothing says —, [size] texels, one a device pixel: its
   /// fingerprint. The screen and its target are freed at the test's end.
   int shown(
     StackedFrame frame, {
     required (int, int) size,
     CanvasViewport? viewport,
+    PictureLanding landing = PictureLanding.fitted,
+  }) => shownStack(
+    frame,
+    size: size,
+    parts: (screen) => [
+      StackedScreen(
+        screen,
+        viewport: viewport ?? CanvasViewport(),
+        landing: landing,
+      ),
+    ],
+  );
+
+  /// What a screen of [composite]'s shows of [frame] laid in the stack
+  /// [parts] lays it in, [size] texels, one a device pixel: its
+  /// fingerprint. The screen and its target are freed at the test's end.
+  int shownStack(
+    StackedFrame frame, {
+    required (int, int) size,
+    required List<ScreenStackPart> Function(EngineStackScreen screen) parts,
   }) {
     _watch.step('composing a frame on a screen');
     final screen = EngineStackScreen(composite, letters);
@@ -60,10 +82,10 @@ final class EngineScreenPins {
     final target = shownSurfaceOf(columns, rows);
     addTearDown(target.free);
     _watch.step('showing the screen');
-    screen.show(
+    EngineStackScreen.showStack(
+      parts(screen),
       target,
       size,
-      viewport: viewport ?? CanvasViewport(),
       devicePixelRatio: 1,
     );
     _watch.step('taking what it shows');

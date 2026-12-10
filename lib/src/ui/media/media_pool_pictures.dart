@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 
+import '../../core/lru.dart';
 import '../../models/canvas_size.dart';
 import '../../models/media_asset.dart';
 import '../../native/qa_memory.dart';
@@ -78,8 +79,13 @@ class MediaPoolPictures extends ChangeNotifier {
     physicalMemoryBytes: QaMemory.physicalMemoryBytes,
   );
 
-  /// The files open now, the one drawn from last at the end.
-  final Map<_PoolFile, ViewerDocument> _documents = {};
+  /// The files open now, the one drawn from last the newest — the bounded
+  /// cache's one order ([Lru]), a file let go of closed. ↩️A map written
+  /// out as one, taken out and put back (F-658, 2026-12-09).
+  final Lru<_PoolFile, ViewerDocument> _documents = Lru(
+    entryCap: () => openFiles,
+    letGo: (_, document) => unawaited(document.dispose()),
+  );
 
   final Set<_PoolFile> _unreadable = {};
 
@@ -129,9 +135,48 @@ class MediaPoolPictures extends ChangeNotifier {
         );
   }
 
+  /// Lets go of what is held of [paths] — their pictures, their refusals and
+  /// the files kept open to draw them — their files read again
+  /// (`MediaPool.readAgain`, I-205): the boxes showing one draw it anew.
+  ///
+  /// ⚠️A file is closed once the render out now is over ([_rendering]),
+  /// never under it — the law [_documentOf] keeps by closing only inside a
+  /// render. The page a box last drew ([_lastPage]) stays: it names a
+  /// picture only while one of that page is held, and none of [paths] is.
+  void readAgain(Set<String> paths) {
+    if (_disposed) {
+      return;
+    }
+    _pictures.forgetWhere((key) => paths.contains(key.path));
+    _unreadable.removeWhere((file) => paths.contains(file.path));
+    final stale = [
+      for (final file in _documents.keys)
+        if (paths.contains(file.path)) ?_documents.take(file),
+    ];
+    unawaited(
+      _rendering.whenComplete(() async {
+        for (final document in stale) {
+          await document.dispose();
+        }
+      }),
+    );
+    notifyListeners();
+  }
+
+  /// The render out now, done when it is over — however it ends.
+  Future<void> _rendering = Future<void>.value();
+
+  /// [key]'s picture ([_drawn]), the render out until it lands
+  /// ([_rendering]).
+  Future<ui.Image> _render(MediaAsset asset, _PoolPicture key) {
+    final drawn = _drawn(asset, key);
+    _rendering = drawn.then((_) {}, onError: (Object _) {});
+    return drawn;
+  }
+
   /// [key]'s picture, contained in its box and never past the page's own
   /// pixels where the page is made of them ([ViewerDocument.drawnAtAnySize]).
-  Future<ui.Image> _render(MediaAsset asset, _PoolPicture key) async {
+  Future<ui.Image> _drawn(MediaAsset asset, _PoolPicture key) async {
     final document = await _documentOf(asset);
     if (document == null || document.pageCount <= 0) {
       throw StateError('${key.path} has no picture to draw');
@@ -157,9 +202,7 @@ class MediaPoolPictures extends ChangeNotifier {
   /// ([ShownRasters.want]): a file is never closed under a render.
   Future<ViewerDocument?> _documentOf(MediaAsset asset) async {
     final file = (path: asset.path, carry: asset.carry);
-    final kept = _documents.remove(file);
-    if (kept != null) {
-      _documents[file] = kept;
+    if (_documents.use(file) case final kept?) {
       return kept;
     }
     ViewerDocument? opened;
@@ -176,11 +219,7 @@ class MediaPoolPictures extends ChangeNotifier {
       unawaited(opened.dispose());
       return null;
     }
-    _documents[file] = opened;
-    while (_documents.length > openFiles) {
-      final oldest = _documents.keys.first;
-      unawaited(_documents.remove(oldest)!.dispose());
-    }
+    _documents.keep(file, opened);
     return opened;
   }
 

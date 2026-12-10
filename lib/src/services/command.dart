@@ -135,6 +135,25 @@ void dropPayloadsOf(Iterable<Command> commands) {
   }
 }
 
+/// A command a band's move writes that leaves the document as it found it
+/// — pictures traded among cels (F-330): the band went where they went, so
+/// a step that holds one lets the band go when it is undone or redone, as
+/// a step that moved blocks does (`EditorSessionManager._stepHistory`).
+///
+/// 🗣️F-660 (유저 2026-12-08): 「언두하고 동일한 동작 다시하면 … 언두에 따라
+/// 매번 바뀌는거같은데」 — ↩️undone, such a step put the pictures back and
+/// left the band on the cels they had gone to, and the same hand again
+/// grabbed outside it or carried two rows of three (검증/서피스 12-08, both
+/// panels alike). The history's tidy-up let the band go only where the
+/// document moved, which keeps it past a brush stroke's undo (F-152).
+abstract interface class CarriedByTheBand {}
+
+/// Whether [step] holds a [CarriedByTheBand] — itself, or a command folded
+/// into it ([oneStepOf]).
+bool carriesTheBand(Command step) =>
+    step is CarriedByTheBand ||
+    (step is CompositeCommand && step.commands.any(carriesTheBand));
+
 /// [commands] as ONE undo step — THE answer to 「these writes are one
 /// step」: nothing when there are none, the command itself when there is
 /// one, a [CompositeCommand] when there are several. A caller that runs

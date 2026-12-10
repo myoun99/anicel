@@ -8,6 +8,7 @@ import '../input/held_press.dart';
 import '../input/hit_path.dart';
 import '../shortcuts/editor_shortcut_bindings.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
+import '../text/text_measure.dart';
 import '../text/vertical_writing_text.dart';
 import '../timeline/axis_turn.dart' show alongBox;
 import '../theme/app_theme.dart';
@@ -224,6 +225,15 @@ class PanelFlyoutKnob {
   final double width;
 }
 
+/// A colour row's leading dot ([PanelFlyoutItem.swatch]): its [color], or
+/// — null — the dot's place kept with nothing drawn in it (a colour label's
+/// 「라벨 없음」, F-665: 「버튼은 있지만 그림 없게」).
+final class PanelFlyoutSwatch {
+  const PanelFlyoutSwatch(this.color);
+
+  final Color? color;
+}
+
 /// A selectable command.
 class PanelFlyoutItem extends PanelFlyoutEntry {
   const PanelFlyoutItem({
@@ -232,6 +242,7 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
     this.icon,
     this.iconFlipY = false,
     this.glyph,
+    this.ink,
     this.swatch,
     this.checked,
     this.selected = false,
@@ -306,6 +317,18 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
   /// [IconTheme] carries [_inkFor]'s ink and the glyph's size.
   final Widget? glyph;
 
+  /// The colour of [icon] or [glyph] where it is the row's own — the block
+  /// marker's, the colour its caret picked (I-186) — on the pill that draws
+  /// the row as its button and in a menu that lists it alike. A dark row
+  /// greys it as its peers ([_inkFor]).
+  ///
+  /// 🗣️I-186 (유저 2026-12-08, on the latest code): 「블록 우클릭시 있는
+  /// 블록마커버튼의 아이콘 색이 없는데 이건 어쩔수없는 한계인지? 프레임알약의
+  /// 마커랑 통일한거맞나? 정해진 색 보이도록」 — ↩️the colour rode beside the
+  /// row, on the pill's button alone, and a press menu listing the same row
+  /// drew the glyph as its peers.
+  final Color? ink;
+
   /// A filled circle in the leading slot, in ITS OWN colour — for rows whose
   /// subject IS a colour (the layer mark picker).
   ///
@@ -313,7 +336,7 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
   /// is how a flyout says enabled / destructive / current, and a swatch that
   /// obeyed that would stop being the colour it is naming. So the leading
   /// slot takes either a glyph the list may tint or a colour it may not.
-  final Color? swatch;
+  final PanelFlyoutSwatch? swatch;
 
   /// A SECOND level, anchored to this row and opened by hovering it.
   ///
@@ -324,8 +347,21 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
   /// there are two.
   ///
   /// ⚠️A row that has one takes no tap of its own: choosing happens in the
-  /// child. Built lazily, like the top-level list.
+  /// child — unless it has a press of its own as well ([splits]). Built
+  /// lazily, like the top-level list.
   final List<PanelFlyoutEntry> Function()? submenuBuilder;
+
+  /// Whether the row is SPLIT: a press of its own ([onSelected]) and a
+  /// second level ([submenuBuilder]) both — a pill's button with its caret
+  /// (`StrapIconButton`), listed in a menu. Its body runs the press as any
+  /// row does; its ▸ end opens the level, as the caret opens the pill's.
+  ///
+  /// 🗣️F-670-Q1 (유저 2026-12-09): 「최종적으로 우클릭에서 칸 나누자. 마커
+  /// 버튼 왼쪽이 마커 찎는거고 오른쪽 누르면 리스트열려서 찍을 색 고르게?
+  /// 프레임알약이랑 완전통일이란느낌」 — the block marker's row in a press
+  /// menu opened its list wherever it was pressed, so the menu could pick
+  /// the colour and never lay the marker.
+  bool get splits => onSelected != null && submenuBuilder != null;
 
   /// Told when the level [submenuBuilder] opened closes with nothing chosen
   /// in it — the pointer gone to another row, or the list closed — as
@@ -909,7 +945,12 @@ Future<bool?> _showFlyout(
             // a finger has no hover, so if the tap picked 소재 the child
             // would be unreachable on a tablet. 소재 lives inside the child,
             // where a finger can get to it.
-            enabled: entry.enabled && entry.submenuBuilder == null,
+            //
+            // A SPLIT row ([PanelFlyoutItem.splits]) takes it on its body
+            // as a plain row does; its ▸ end is the opener ([_HoverReporter]).
+            enabled:
+                entry.enabled &&
+                (entry.submenuBuilder == null || entry.splits),
             height: flyoutRowHeight,
             // ⛔The row pads itself, from the INSIDE. `PopupMenuItem`'s own
             // padding would sit outside the ink, so a lit row would stop
@@ -1207,7 +1248,7 @@ Widget _rowFace(
     _itemBody(
       entry,
       bindings: bindings,
-      hasSubmenu: entry.submenuBuilder != null,
+      hasSubmenu: entry.submenuBuilder != null && !entry.splits,
       onAction: onAction,
     ),
   ),
@@ -1280,7 +1321,7 @@ class _HoverReporter extends StatelessWidget {
   final Widget child;
 
   void _report(BuildContext context) {
-    final builder = entry.submenuBuilder;
+    final builder = _levelOpened;
     if (builder == null) {
       open.value = _levelsAbove;
       return;
@@ -1334,6 +1375,12 @@ class _HoverReporter extends StatelessWidget {
     ];
   }
 
+  /// The level pointing at this row opens — none for a dark split row, whose
+  /// ▸ end goes dark with its body as the pill's caret does with its button
+  /// (`StrapIconButton`).
+  List<PanelFlyoutEntry> Function()? get _levelOpened =>
+      entry.splits && !entry.enabled ? null : entry.submenuBuilder;
+
   /// The levels this row's own list hangs under — they stay open while it is
   /// pointed at; everything deeper is this row's to replace or clear.
   List<_OpenSubmenu> get _levelsAbove => open.value.take(depth).toList();
@@ -1355,9 +1402,19 @@ class _HoverReporter extends StatelessWidget {
         key: entry.keyValue,
         point: () => _report(context),
       ),
-      child: entry.submenuBuilder == null
-          ? _litWhileHeldOver(child)
-          : _opening(context),
+      child: switch (entry) {
+        PanelFlyoutItem(submenuBuilder: null) => _litWhileHeldOver(child),
+        PanelFlyoutItem(splits: true) => Row(
+          children: [
+            Expanded(child: _litWhileHeldOver(child)),
+            if (entry.enabled)
+              _opening(context, _opener(entry))
+            else
+              _opener(entry),
+          ],
+        ),
+        _ => _opening(context, child),
+      },
     ),
   );
 
@@ -1377,9 +1434,9 @@ class _HoverReporter extends StatelessWidget {
     child: row,
   );
 
-  /// A row that opens a level of its own — lit while that level is up,
-  /// however it came to be pointed at.
-  Widget _opening(BuildContext context) {
+  /// A row that opens a level of its own — or a split row's ▸ end — lit
+  /// while that level is up, however it came to be pointed at.
+  Widget _opening(BuildContext context, Widget row) {
     // 🚨★★★THE SAME LIT ROW THE OTHERS GET. 유저 2026-08-28: 「콘티나 미술
     // 이런 겹이 있는곳에 호버해도 **동일하게 바탕 흰색으로 하는거** 있잖아.
     // **통일**해서 적용하고」.
@@ -1392,7 +1449,7 @@ class _HoverReporter extends StatelessWidget {
     // PopupMenuItem still hit-tests its child first (the note further up
     // this file says so, for the knob rows).
     //
-    // ⚠️[child] is already the WHOLE row ([flyoutRowSurface]) — the ink and
+    // ⚠️[row] is already the WHOLE row ([flyoutRowSurface]) — the ink and
     // the hit area are the row, not the text inside it.
     //
     // A finger has no hover, so a tap does the same thing. ⛔Not a second
@@ -1419,12 +1476,21 @@ class _HoverReporter extends StatelessWidget {
                 : const Color(0x00000000),
             child: row,
           ),
-          child: child,
+          child: row,
         ),
       ),
     );
   }
 }
+
+/// A split row's ▸ end ([PanelFlyoutItem.splits]) — the pill's caret, in a
+/// menu: the glyph a row with a level wears ([_itemBody]), standing in a
+/// square of the row's own height.
+Widget _opener(PanelFlyoutItem entry) => SizedBox.square(
+  key: ValueKey<String>('${entry.keyValue}-opener'),
+  dimension: flyoutRowHeight,
+  child: Icon(Icons.chevron_right, size: 14, color: _inkFor(entry)),
+);
 
 /// The child popover — ONE overlay the hover moves, not a route per stage.
 class _SubmenuLayer extends StatelessWidget {
@@ -1559,7 +1625,7 @@ class _SubmenuLayer extends StatelessWidget {
                     open: open,
                     pointing: pointing,
                     depth: depth,
-                    child: item.submenuBuilder != null
+                    child: item.submenuBuilder != null && !item.splits
                         ? KeyedSubtree(
                             key: ValueKey<String>(item.keyValue),
                             child: _rowFace(item, bindings: bindings),
@@ -1761,26 +1827,34 @@ List<Widget> _leadingMark(PanelFlyoutItem entry) => [
     // 14 rather than the glyph's 16: the same circle the rail draws for
     // the same mark, so the list and the row it was opened from show one
     // size of dot.
-    Container(
-      width: 14,
-      height: 14,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: swatch),
-    ),
+    switch (swatch.color) {
+      final color? => Container(
+        width: 14,
+        height: 14,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+      ),
+      null => const SizedBox.square(dimension: 14),
+    },
     const SizedBox(width: 8),
   ] else if (entry.glyph case final glyph?) ...[
     IconTheme.merge(
-      data: IconThemeData(size: 16, color: _inkFor(entry)),
+      data: IconThemeData(size: 16, color: _glyphInkFor(entry)),
       child: glyph,
     ),
     const SizedBox(width: 8),
   ] else if (entry.icon != null) ...[
     Transform.flip(
       flipY: entry.iconFlipY,
-      child: Icon(entry.icon, size: 16, color: _inkFor(entry)),
+      child: Icon(entry.icon, size: 16, color: _glyphInkFor(entry)),
     ),
     const SizedBox(width: 8),
   ],
 ];
+
+/// The ink of [entry]'s glyph: its own colour while it is live
+/// ([PanelFlyoutItem.ink]), else the row's.
+Color _glyphInkFor(PanelFlyoutItem entry) =>
+    entry.enabled ? entry.ink ?? _inkFor(entry) : _inkFor(entry);
 
 /// One row's ink. Disabled dims, destructive reddens, CURRENT accents —
 /// and that is the whole way a flyout says "this one", because selection
@@ -1987,6 +2061,26 @@ class PanelFlyoutButton extends StatefulWidget {
   /// how a fixed-width rail column keeps its button centered in the slot.
   final bool expand;
 
+  /// How wide this button stands holding [label] where [context] lays text
+  /// out — what a row keeps for the widest of its choices, so a pick moves
+  /// nothing beside it (`ExportModuleRow.buttons`).
+  double widthHolding(BuildContext context, String label) =>
+      _chipHolding(label).widthIn(context);
+
+  /// What this button shows holding [label].
+  PanelFlyoutChip _chipHolding(String label) => PanelFlyoutChip(
+    label: label,
+    icon: icon,
+    fontSize: fontSize,
+    labelColor: labelColor,
+    fill: fill,
+    fontWeight: fontWeight,
+    padding: padding,
+    expand: expand,
+    axis: axis,
+    enabled: enabled,
+  );
+
   @override
   State<PanelFlyoutButton> createState() => _PanelFlyoutButtonState();
 }
@@ -2018,18 +2112,7 @@ class _PanelFlyoutButtonState extends State<PanelFlyoutButton>
         fill: widget.fill,
         enabled: widget.enabled,
       ),
-      child: PanelFlyoutChip(
-        label: widget.label,
-        icon: widget.icon,
-        fontSize: widget.fontSize,
-        labelColor: widget.labelColor,
-        fill: widget.fill,
-        fontWeight: widget.fontWeight,
-        padding: widget.padding,
-        expand: widget.expand,
-        axis: widget.axis,
-        enabled: widget.enabled,
-      ),
+      child: widget._chipHolding(widget.label),
     ),
   );
 }
@@ -2101,15 +2184,40 @@ class PanelFlyoutChip extends StatelessWidget {
   /// [PanelFlyoutButton.enabled].
   final bool enabled;
 
-  @override
-  Widget build(BuildContext context) {
-    final vertical = axis == Axis.vertical;
+  /// A glyph's side, and the room between it and the words.
+  static const double _glyphSide = 16;
+  static const double _glyphGap = 6;
+
+  TextStyle get _labelStyle {
     final ink = labelColor ?? AppColors.text;
-    final labelStyle = TextStyle(
+    return TextStyle(
       fontSize: fontSize,
       color: enabled ? ink : ink.withValues(alpha: 0.4),
       fontWeight: fontWeight,
     );
+  }
+
+  /// How wide the chip stands where [context] lays text out: its padding,
+  /// its glyph and its words, whole — a chip written across, as a row lays
+  /// one.
+  double widthIn(BuildContext context) {
+    assert(axis == Axis.horizontal, 'a chip written down is its column');
+    final words = TextMeasure(
+      context,
+      DefaultTextStyle.of(context).style.merge(_labelStyle),
+    ).size(label).width;
+    final glyph = icon == null
+        ? 0.0
+        : _glyphSide + (label.isEmpty ? 0 : _glyphGap);
+    return padding.resolve(Directionality.of(context)).horizontal +
+        glyph +
+        words;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final vertical = axis == Axis.vertical;
+    final labelStyle = _labelStyle;
     final text = vertical
         ? VerticalWritingText(text: label, style: labelStyle)
         : EllipsisText(
@@ -2131,9 +2239,9 @@ class PanelFlyoutChip extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (glyph != null) ...[
-                Icon(glyph, size: 16, color: labelStyle.color),
+                Icon(glyph, size: _glyphSide, color: labelStyle.color),
                 // A glyph with no words stands where they would (F-497).
-                if (label.isNotEmpty) alongBox(axis, 6),
+                if (label.isNotEmpty) alongBox(axis, _glyphGap),
               ],
               if (expand) Flexible(child: text) else text,
             ],

@@ -37,8 +37,10 @@ import 'engine_tile_ledger.dart';
 /// on the canvas would else compile at its first press — a pen's stroke, a
 /// colour verb and a selection's lift, a paste and a float carried by a
 /// map or a mesh, the bucket's fill, a blur brush's stroke —, then the
-/// grids' (their rows draw themselves meanwhile), the effect chains' (a
-/// frame that names one waits, [FrameKernelsToCome]), the kernels a blur
+/// grids' (their rows draw themselves meanwhile), the effect chains' — and
+/// the engine's pace, which their lens blur and plug-ins cut their work by
+/// (`GpuComposite.compileChains`) — (a frame that names one waits,
+/// [FrameKernelsToCome]), the kernels a blur
 /// stroke goes by strips with (it goes a pass a dispatch meanwhile), the
 /// export's (a file written meanwhile compiles what it asks, where it
 /// asks) and the fold's (the ledger folds no tile till they are there,

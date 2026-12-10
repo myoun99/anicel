@@ -32,6 +32,7 @@ import 'package:anicel/src/services/canvas_selection.dart'
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/services/history_manager.dart';
+import 'package:anicel/src/services/wait_window.dart' show StepUnderWay;
 import 'package:anicel/src/services/stamp_carry.dart' show applyHomography;
 import 'package:anicel/src/services/layer_pose_matrix.dart'
     show LayerPoseSample;
@@ -594,6 +595,48 @@ void main() {
     }
     return (left: left, right: right, width: right - left);
   }
+
+  /// 🗣️F-671 (유저 2026-12-09, through 관제): 「선택 → 다른 브러시 → 선택
+  /// 도구로 돌아오면 개미행렬이 멈춘다」 — 「성능 때문이 아니면 조건 없이
+  /// 움직이게」. A painting tool unmounts the layer and the region outlives
+  /// it (R28-S), so coming back MOUNTS a layer holding a selection.
+  ///
+  /// Read off the ants as mounted: how often their painter is told to
+  /// repaint over a few frames — the march, and nothing else ticks it.
+  testWidgets('F-671 the ants march again when the selection tool comes '
+      'back from a painting tool', (tester) async {
+    Future<int> antsStepsOver(WidgetTester tester) async {
+      final ants = antsOnScreen(tester)!;
+      var steps = 0;
+      void step() => steps += 1;
+      ants.addListener(step);
+      for (var frame = 0; frame < 3; frame += 1) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      ants.removeListener(step);
+      return steps;
+    }
+
+    final env = await pumpSelectionPanel(tester);
+    await dragOnLayer(tester, const Offset(20, 20), const Offset(120, 120));
+    expect(
+      await antsStepsOver(tester),
+      greaterThan(0),
+      reason: '⛔premise: a fresh marquee marches',
+    );
+
+    await env.setTool(CanvasTool.brush);
+    expect(antsOnScreen(tester), isNull, reason: '⛔premise: no layer here');
+
+    await env.setTool(CanvasTool.select);
+    expect(antsOnScreen(tester), isNotNull, reason: 'the region came back');
+    expect(
+      await antsStepsOver(tester),
+      greaterThan(0),
+      reason: 'the ants march as soon as the layer is back, not at the '
+          'next write',
+    );
+  });
 
   testWidgets('㉝ 삭제 pulls the move box in with it — the chrome frames '
       'what is selected NOW, not what was selected first', (tester) async {
@@ -2071,9 +2114,17 @@ void main() {
       expect(inkAt(env.coordinator, 55, 50), isNonZero, reason: 'it moved');
     });
 
-    testWidgets('over one cel the door lands at once, and the deselect '
-        'follows in the same call', (tester) async {
-      final env = await pumpSelectionPanel(tester, tool: CanvasTool.move);
+    /// One cel's box moved and left open, its landing kept count of.
+    Future<
+      ({CanvasSelectionCommands commands, StepsKept history})
+    >
+    movedOnOneCel(WidgetTester tester) async {
+      final history = StepsKept();
+      final env = await pumpSelectionPanel(
+        tester,
+        tool: CanvasTool.move,
+        withHistory: history,
+      );
       env.commands.setRegion(selection);
       await tester.pump();
       env.commands.beginTransform();
@@ -2082,16 +2133,50 @@ void main() {
         (now) => now.copyWith(tx: 10, ty: 5),
       );
       await tester.pump();
+      addTearDown(StepUnderWay.instance.settle);
+      return (commands: env.commands, history: history);
+    }
+
+    // 🗣️a-single-cel-confirm-still-waits-for-the-gpu-in-its-step-Q1 (유저
+    // 2026-12-09: 「상자는 착지가 다 될 때까지 그대로, 그다음 한 번에 닫힘」).
+    testWidgets('over one cel the door stands behind no window: the box '
+        'stays till its landing is worked out, the step makes none of it, '
+        'and the deselect follows', (tester) async {
+      final env = await movedOnOneCel(tester);
 
       env.commands.deselect();
 
       expect(
         env.commands.region,
-        isNull,
-        reason: 'no window to wait for, so nothing waited',
+        isNotNull,
+        reason: 'the box as it was, its landing worked out meanwhile',
       );
+      expect(StepUnderWay.instance.isUnderWay, isTrue);
+      expect(
+        await settleAsync(tester, () {
+          expect(find.byType(AppProgressDialog), findsNothing);
+          return env.commands.region == null;
+        }),
+        isTrue,
+        reason: 'landed, then deselected',
+      );
+      expect(env.history.derivesAtTheStep, [1], reason: 'worked out ahead');
+      expect(env.history.derivesAfterIt, [1], reason: 'the step made none');
+    });
+
+    testWidgets('over one cel a key as its landing is worked out takes the '
+        'step first, where it stands', (tester) async {
+      final env = await movedOnOneCel(tester);
+
+      env.commands.deselect();
+      expect(StepUnderWay.instance.isUnderWay, isTrue);
+      await simulateKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+
+      expect(StepUnderWay.instance.isUnderWay, isFalse);
+      expect(env.history.derivesAfterIt, hasLength(1), reason: 'it landed');
       await tester.pump();
-      expect(find.byType(AppProgressDialog), findsNothing);
+      expect(env.commands.region, isNull, reason: 'and the deselect came');
+      await simulateKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     });
 
     testWidgets('a session that holds no change lands on nothing — a '

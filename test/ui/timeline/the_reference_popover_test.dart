@@ -1,9 +1,11 @@
 // THE REFERENCE POPOVER (유저 2026-09-11, 미디어 배치 라운드 3~6): the file
 // button does not bake — it opens this. Its first line is the file beside
-// its POOL state, or 「선택한 레이어」 when the press acts on several rows.
-// And the rasterize of reference rows its one button ran — the reference
-// header's RASTERIZE's now (I-120-Q11 「하나만 남기도록」): a movie decoded
-// behind the wait window, one bar for the batch, as ONE undo.
+// its POOL state, or 「선택한 레이어」 when the press acts on several rows;
+// its one button bakes 「래스터라이즈 · N장」 — the whole selection when the
+// pressed row is in it, that row alone when it is not — as ONE undo, the
+// reference header's RASTERIZE the other door to the same rasterize
+// (I-205, 유저 2026-12-09 「전처럼 래스터라이즈버튼 되돌리고」): a movie
+// decoded behind the wait window, one bar for the batch.
 import 'dart:async';
 import 'dart:io';
 
@@ -28,6 +30,7 @@ import 'package:anicel/src/ui/import/import_file_settings.dart';
 import 'package:anicel/src/ui/media/media_asset_pool_state.dart';
 import 'package:anicel/src/ui/timeline/layer_reference_popover.dart';
 import 'package:anicel/src/ui/timeline/rasterize_reference_rows.dart';
+import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 
 import '../../helpers/fake_video_backend.dart';
 import '../../helpers/placed_sound_conform.dart';
@@ -36,6 +39,7 @@ import '../../helpers/solid_png_fixture.dart';
 import '../../helpers/stand_in_movie.dart';
 import '../../helpers/temp_dir.dart';
 import '../../helpers/wait_window.dart';
+import '../../helpers/text_finders.dart';
 
 void main() {
   late Directory tempDir;
@@ -106,6 +110,18 @@ void main() {
       .widget<Text>(find.byKey(const ValueKey<String>('layer-reference-source')))
       .data!;
 
+  final rasterize = find.byKey(
+    const ValueKey<String>('layer-reference-rasterize'),
+  );
+
+  final readAgain = find.byKey(
+    const ValueKey<String>('layer-reference-read-again'),
+  );
+
+  String buttonLabel(WidgetTester tester) => tester
+      .widget<Text>(find.descendant(of: rasterize, matching: find.anyText()))
+      .data!;
+
   /// A session with a [frameCount]-frame take placed as a reference from
   /// [inFrame] — its block is what is left of the file — and the playback
   /// warmer held, so the only decoding is the bake's own.
@@ -156,6 +172,11 @@ void main() {
     await openOn(tester, s, rowId);
     expect(shortLine, findsNothing);
     expect(tester.takeException(), isNull);
+    expect(
+      tester.getSize(popover).height + 12,
+      layerReferencePopoverHeight,
+      reason: 'the window placed for the body it lays, the 12 around it',
+    );
   });
 
   testWidgets('🚨a row dragged PAST the end of its file says by how much, as '
@@ -189,6 +210,16 @@ void main() {
       isNull,
       reason: '자리는 예약하고 내용만 바꾼다 — the window made room for it',
     );
+    expect(
+      tester.getSize(popover).height + 12,
+      layerReferencePopoverShortHeight,
+      reason: 'placed for the body with its line',
+    );
+    expect(
+      buttonLabel(tester),
+      startsWith('Rasterize Reference'),
+      reason: 'the bake is still the popover\'s own action',
+    );
   });
 
   /// The decode runs in `runAsync`; its answers land on the pumps after —
@@ -196,8 +227,8 @@ void main() {
   Future<void> settle(WidgetTester tester, bool Function() done) =>
       settleAsync(tester, done, step: const Duration(milliseconds: 20));
 
-  testWidgets('one row: its file beside its POOL state '
-      '(「bg_street.png · 참조」)', (tester) async {
+  testWidgets('one row: its file beside its POOL state, and the one cel it '
+      'bakes (「bg_street.png · 참조」 · 「래스터라이즈 · 1장」)', (tester) async {
     final (s, rows) = await sessionWith(tester, ['bg_street.png']);
     await openOn(tester, s, rows['bg_street.png']!);
 
@@ -208,10 +239,15 @@ void main() {
       '${asset.name} · Linked',
       reason: 'linked, not carried — the file stayed where it was',
     );
+    expect(
+      buttonLabel(tester),
+      'Rasterize Reference · 1 cel',
+      reason: 'the reference header\'s word for the same verb',
+    );
   });
 
-  testWidgets('pressed INSIDE the selection it speaks of every selected '
-      'reference row — 「선택한 레이어」', (tester) async {
+  testWidgets('pressed INSIDE the selection it bakes every selected '
+      'reference row — and one undo puts them all back', (tester) async {
     final (s, rows) = await sessionWith(tester, [
       'bg_street.png',
       'bg_night.png',
@@ -222,6 +258,25 @@ void main() {
     await openOn(tester, s, street);
 
     expect(sourceLine(tester), 'Selected layers');
+    expect(buttonLabel(tester), 'Rasterize Reference · 2 cels');
+
+    await tester.tap(rasterize);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('layer-reference-dismiss-field')),
+      findsNothing,
+      reason: 'the bake closes the popover',
+    );
+    expect(current(s, street).mediaReference, isNull);
+    expect(current(s, night).mediaReference, isNull);
+
+    s.undo();
+    expect(current(s, street).mediaReference, isNotNull);
+    expect(
+      current(s, night).mediaReference,
+      isNotNull,
+      reason: 'one gesture, one undo',
+    );
   });
 
   testWidgets('a selected row that points at NO file is not one of them — '
@@ -235,11 +290,11 @@ void main() {
     await openOn(tester, s, street);
 
     expect(sourceLine(tester), endsWith(' · Linked'));
+    expect(buttonLabel(tester), 'Rasterize Reference · 1 cel');
   });
 
-  testWidgets('pressed OUTSIDE the selection it names that row alone', (
-    tester,
-  ) async {
+  testWidgets('pressed OUTSIDE the selection it bakes that row alone, and '
+      'the selection is left as it was', (tester) async {
     final (s, rows) = await sessionWith(tester, [
       'bg_street.png',
       'bg_night.png',
@@ -250,6 +305,109 @@ void main() {
     await openOn(tester, s, street);
 
     expect(sourceLine(tester), contains('bg_street'));
+    expect(buttonLabel(tester), 'Rasterize Reference · 1 cel');
+
+    await tester.tap(rasterize);
+    await tester.pumpAndSettle();
+    expect(current(s, street).mediaReference, isNull);
+    expect(
+      current(s, night).mediaReference,
+      isNotNull,
+      reason: 'the selection was not what was pressed',
+    );
+    expect(
+      [
+        for (final row in s.rowSelection.value)
+          if (row is LayerRowAddress) row.layerId,
+      ],
+      [night],
+      reason:
+          'what a press does to the selection itself is not the rule\'s to '
+          'say (the user did not), so the bake leaves it alone',
+    );
+  });
+
+  testWidgets('🗣️I-205 the refresh beside the rasterize reads the rows\' '
+      'files again — the pool\'s own press: behind the wait window, every '
+      'row drawn from its file as it is now, ONE undo step', (tester) async {
+    final (s, rows) = await sessionWith(tester, [
+      'bg_street.png',
+      'bg_night.png',
+    ]);
+    final street = rows['bg_street.png']!;
+    final night = rows['bg_night.png']!;
+    s.rowSelection.value = [LayerRowAddress(street), LayerRowAddress(night)];
+    await tester.runAsync(() async {
+      for (final name in ['bg_street.png', 'bg_night.png']) {
+        await writeSolidPng(tempDir, name, width: 16, height: 16);
+      }
+    });
+    await openOn(tester, s, street);
+    final steps = s.historyManager.undoCount;
+
+    await tester.tap(readAgain);
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('layer-reference-dismiss-field')),
+      findsNothing,
+      reason: 'the press closes the popover',
+    );
+    expect(
+      find.byKey(const ValueKey<String>('media-read-again-progress')),
+      findsOneWidget,
+    );
+    int widthOf(LayerId row) =>
+        current(s, row).mediaReference!.pictureSize.width;
+    await settleAsync(
+      tester,
+      () =>
+          find
+              .byKey(const ValueKey<String>('media-read-again-progress'))
+              .evaluate()
+              .isEmpty &&
+          widthOf(street) == 16 &&
+          widthOf(night) == 16,
+    );
+
+    expect((widthOf(street), widthOf(night)), (16, 16));
+    expect(s.historyManager.undoCount, steps + 1);
+    s.historyManager.undo();
+    expect((widthOf(street), widthOf(night)), (8, 8));
+    await tester.pump(const Duration(minutes: 1));
+  });
+
+  testWidgets('the refresh is dark where no row\'s file is there to be read', (
+    tester,
+  ) async {
+    final (s, rows) = await sessionWith(tester, ['bg_street.png']);
+    await tester.runAsync(
+      () => File(s.mediaPool.mediaAssets.single.path).delete(),
+    );
+    await openOn(tester, s, rows['bg_street.png']!);
+
+    expect(
+      tester
+          .widget<AppIconButton>(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is AppIconButton &&
+                  widget.keyValue == 'layer-reference-read-again',
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+  });
+
+  testWidgets('a MOVIE row counts what the bake would LEAVE — a cel per '
+      'position of its block, not the one held cel it shows them with', (
+    tester,
+  ) async {
+    final (s, movie) = await movieSession(tester);
+    await openOn(tester, s, movie);
+
+    expect(current(s, movie).frames, hasLength(1), reason: 'the premise');
+    expect(buttonLabel(tester), 'Rasterize Reference · 20 cels');
   });
 
   /// A context under an app, for a verb that puts a window up.
@@ -292,6 +450,32 @@ void main() {
           current(s, movie).mediaReference == null,
     );
     expect(current(s, movie).frames, hasLength(6));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('🚨a press whose rows go behind the wait window closes the '
+      'popover first — none is left standing under the window, nor after '
+      'it (I-205: the navigator forgot a pop the window came up inside)', (
+    tester,
+  ) async {
+    final (s, movie) = await movieSession(tester, frameCount: 6, inFrame: 0);
+    await openOn(tester, s, movie);
+
+    await tester.tap(rasterize);
+    await tester.pump();
+    expect(waitWindow, findsOneWidget, reason: 'the premise: it bakes');
+    final dismissField = find.byKey(
+      const ValueKey<String>('layer-reference-dismiss-field'),
+    );
+    expect(dismissField, findsNothing);
+
+    await settle(
+      tester,
+      () =>
+          waitWindow.evaluate().isEmpty &&
+          current(s, movie).mediaReference == null,
+    );
+    expect(dismissField, findsNothing);
     await tester.pumpAndSettle();
   });
 
@@ -379,6 +563,24 @@ void main() {
     expect(current(s, street).mediaReference, isNull);
     expect(current(s, street).frames.single.id, cel, reason: 'in place');
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('a still its fx MOVES counts what its bake leaves: a cel a '
+      'position of its block, as a movie\'s', (tester) async {
+    final (s, rows) = await sessionWith(tester, ['bg_street.png']);
+    final street = rows['bg_street.png']!;
+    sheared(
+      s,
+      street,
+      PropertyTrack<double>().withKey(0, 30).withKey(12, 60),
+    );
+    final positions = drawingBlocks(
+      current(s, street).timeline,
+    ).fold(0, (sum, block) => sum + block.length);
+    await openOn(tester, s, street);
+
+    expect(current(s, street).frames, hasLength(1), reason: 'the premise');
+    expect(buttonLabel(tester), 'Rasterize Reference · $positions cels');
   });
 
   testWidgets('🎯a still its fx MOVES where its transform cannot carry it '

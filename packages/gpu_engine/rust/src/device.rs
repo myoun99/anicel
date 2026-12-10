@@ -745,14 +745,17 @@ impl Queue {
 /// of the engine's thread (S5_BA cut 352, 메인 PC 테스트 VM, the GPU's clock
 /// off: a submit 0.28 ms, a finish 0.16). Such a body never stands aside
 /// for a compile ([`EngineThread::stands_aside`]), so they run one after
-/// another on one thread in the order they were handed, and each encodes
-/// on what the one before left open ([`Queue::open`]) — submitted once no
-/// such body is handed behind it ([`Engine::posted`]), or ahead of
-/// whatever asks the GPU some other way first ([`Queue::flush_open`]: a
-/// submit takes it at its head, a write, a map and a wait submit it
-/// before). The order the GPU sees is the order they were handed, as it
-/// was. The spares are no less safe for it: a body after takes one let go
-/// and writes it on the same encoder, after the parts that read it —
+/// another on one thread in the order they were handed — and a lent body
+/// that stood aside goes on only with its turn back, so none records
+/// beside them (↩️it did till 2026-12-09, and took this encoder out of
+/// turn) —, and each encodes on what the one before left open
+/// ([`Queue::open`]) — submitted once no such body is handed behind it
+/// ([`Engine::posted`]), or ahead of whatever asks the GPU some other way
+/// first ([`Queue::flush_open`]: a submit takes it at its head, a write,
+/// a map and a wait submit it before). The order the GPU sees is the
+/// order they were handed, as it was. The spares are no less safe for it:
+/// a body after takes one let go and writes it on the same encoder,
+/// after the parts that read it —
 /// ⛔except by a write of the queue's, which runs at a submit's head: no
 /// body writes so while it holds the shared encoder ([`SHARED_HELD`]).
 /// Not while the engine is timed: its submits are stamped each by where
@@ -1000,71 +1003,89 @@ impl Engine {
         match opened {
             Ok((device, queue)) => {
                 platform::keep_shaders(&device);
-                let refusals = Refusals::default();
-                let thread = EngineThread::start()?;
-                let polls = EngineThread::start()?;
-                let tells = EngineThread::start()?;
-                let compiling = EngineThread::start_many(compiling_threads())?;
-                let pages = EngineThread::start()?;
-                let thread = thread.losing(&refusals, &[&pages, &polls, &compiling]);
-                let pages = pages.losing(&refusals, &[&thread, &polls, &compiling]);
-                let no_page = device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("no page"),
-                    size: NO_PAGE_BYTES,
-                    usage: wgpu::BufferUsages::STORAGE,
-                    mapped_at_creation: false,
-                });
-                if let Some(driver) = platform::asking_the_driver_of(&device) {
-                    refusals.asks(driver);
-                }
-                let (lost, noting) = (refusals.clone(), refusals.clone());
-                device.set_device_lost_callback(move |reason, message| {
+                let engine = Self::on_device(adapter, device, queue)?;
+                let (lost, noting) = (engine.refusals.clone(), engine.refusals.clone());
+                engine.device.set_device_lost_callback(move |reason, message| {
                     lost.lose(format!("{reason:?} {message}").trim_end().to_owned());
                 });
-                device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
+                engine.device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
                     noting.note(error.to_string());
                 }));
-                // What the spares let go of with no one waiting for it is
-                // dropped on the thread for pages (kernels/composite/
-                // spares.rs has why).
-                let spares = {
-                    let pages = pages.clone();
-                    crate::kernels::composite::Spares::dropping_on(move |work| pages.post(work))
-                };
-                Some(Self {
-                    queue: Queue {
-                        clock: Clock::of(&device, &queue).map(Arc::new),
-                        queue,
-                        thread: thread.clone(),
-                        submits: Arc::default(),
-                        device: device.clone(),
-                        last: Arc::default(),
-                        open: Arc::default(),
-                    },
-                    thread,
-                    polls,
-                    tells,
-                    compiling,
-                    pages,
-                    no_page,
-                    kernels: Kernels::default(),
-                    compiles: Arc::new(Compiles::of(&device)),
-                    apart: Apart::default(),
-                    plugin_pace: Arc::default(),
-                    pictures: Default::default(),
-                    work: Default::default(),
-                    spares,
-                    refusals,
-                    ended: Ended::default(),
-                    waits_went: WaitsWent::default(),
-                    posted_refused: PostedRefused::default(),
-                    blocks: Blocks::default(),
-                    adapter,
-                    device,
-                })
+                Some(engine)
             }
             Err(error) => fail(format!("request_device: {error}")),
         }
+    }
+
+    /// An engine on `device` — its threads, its kernels and compiles, its
+    /// spares, its pictures, its refusals: all an engine counts is its own.
+    /// What the device says of itself — its loss, an error no scope caught
+    /// — is told to the engine that opened it ([`Self::within`]): a device
+    /// has one of each to say it to.
+    fn on_device(adapter: wgpu::Adapter, device: wgpu::Device, queue: wgpu::Queue) -> Option<Self> {
+        let refusals = Refusals::default();
+        let thread = EngineThread::start()?;
+        let polls = EngineThread::start()?;
+        let tells = EngineThread::start()?;
+        let compiling = EngineThread::start_many(compiling_threads())?;
+        let pages = EngineThread::start()?;
+        let thread = thread.losing(&refusals, &[&pages, &polls, &compiling]);
+        let pages = pages.losing(&refusals, &[&thread, &polls, &compiling]);
+        let no_page = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("no page"),
+            size: NO_PAGE_BYTES,
+            usage: wgpu::BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
+        if let Some(driver) = platform::asking_the_driver_of(&device) {
+            refusals.asks(driver);
+        }
+        // What the spares let go of with no one waiting for it is dropped on
+        // the thread for pages (kernels/composite/spares.rs has why).
+        let spares = {
+            let pages = pages.clone();
+            crate::kernels::composite::Spares::dropping_on(move |work| pages.post(work))
+        };
+        Some(Self {
+            queue: Queue {
+                clock: Clock::of(&device, &queue).map(Arc::new),
+                queue,
+                thread: thread.clone(),
+                submits: Arc::default(),
+                device: device.clone(),
+                last: Arc::default(),
+                open: Arc::default(),
+            },
+            thread,
+            polls,
+            tells,
+            compiling,
+            pages,
+            no_page,
+            kernels: Kernels::default(),
+            compiles: Arc::new(Compiles::of(&device)),
+            apart: Apart::default(),
+            plugin_pace: Arc::default(),
+            pictures: Default::default(),
+            work: Default::default(),
+            spares,
+            refusals,
+            ended: Ended::default(),
+            waits_went: WaitsWent::default(),
+            posted_refused: PostedRefused::default(),
+            blocks: Blocks::default(),
+            adapter,
+            device,
+        })
+    }
+
+    /// An engine of its own on this one's device ([`Self::on_device`]) — a
+    /// test's, for what an engine counts, beside the engine the tests share
+    /// (`testing::an_engine_of_its_own`). Its device's loss and its errors
+    /// are told to this one, which opened it.
+    #[cfg(test)]
+    pub(crate) fn beside(&self) -> Option<Self> {
+        Self::on_device(self.adapter.clone(), self.device.clone(), self.queue.queue.clone())
     }
 
     /// Blocks until the GPU has finished everything submitted, or fails by
@@ -1083,8 +1104,7 @@ impl Engine {
     /// compile ([`Self::compiling`]).
     fn wait_within(&self, limit: Duration) -> Option<()> {
         WAITED_HERE.with(|waited| waited.set(waited.get() + 1));
-        self.thread.stands_aside();
-        self.poll().within(limit, &self.refusals)
+        self.thread.stands_aside(|| self.poll().within(limit, &self.refusals))
     }
 
     /// Asks the engine's thread for polls to stay in the driver till the
@@ -1306,10 +1326,11 @@ impl Engine {
         &self,
         works: impl IntoIterator<Item = impl FnOnce() -> T + Send>,
     ) -> Vec<T> {
-        self.thread.stands_aside();
-        std::thread::scope(|scope| {
-            let working: Vec<_> = works.into_iter().map(|work| scope.spawn(work)).collect();
-            working.into_iter().map(|one| one.join().unwrap_or_else(|panic| resume_unwind(panic))).collect()
+        self.thread.stands_aside(|| {
+            std::thread::scope(|scope| {
+                let working: Vec<_> = works.into_iter().map(|work| scope.spawn(work)).collect();
+                working.into_iter().map(|one| one.join().unwrap_or_else(|panic| resume_unwind(panic))).collect()
+            })
         })
     }
 
@@ -1355,9 +1376,10 @@ impl Engine {
         &self,
         work: impl FnOnce(&CompilerTurn) -> T + Send + 'static,
     ) -> T {
-        self.thread.stands_aside();
         let compiles = Arc::clone(&self.compiles);
-        self.compiling.run(move || work(&CompilerTurn(compiles))).expect("the engine's thread")
+        self.thread.stands_aside(|| {
+            self.compiling.run(move || work(&CompilerTurn(compiles))).expect("the engine's thread")
+        })
     }
 
     /// The texture's bytes, rows top to bottom with no padding — for
@@ -1570,6 +1592,7 @@ impl Engine {
             &self.tells,
             self.poll(),
             WAIT_LIMIT,
+            None,
         );
     }
 
@@ -1597,7 +1620,8 @@ impl Engine {
     /// may not have submitted yet as its caller asks, and a poll asked
     /// before that submit answers without it — a screen's frame put up
     /// before the GPU had drawn it. There, too, it takes what such a body
-    /// of the caller's refused ([`PostedRefused`]), and fails by it.
+    /// of the caller's refused ([`PostedRefused`]), and fails by it once
+    /// the poll does not: a device gone is told so by name first.
     ///
     /// 🚨WHAT WAS SUBMITTED BY THEN, IN TURN, AND NOTHING AFTER IT
     /// (브러시/렌더링 2026-12-02, read on the card the-first-stroke-on-a-
@@ -1641,16 +1665,23 @@ impl Engine {
         let (asker, refused) = (std::thread::current().id(), self.posted_refused.clone());
         let (polls, device, tells) = (self.polls.clone(), self.device.clone(), self.tells.clone());
         let queue = self.queue.clone();
-        self.thread.posts(move || match refused.taken(asker) {
-            Some(why) => told.tell(Err(format!("a body handed over unwaited failed: {why}"))),
-            None => {
-                let _ = polled.set((asked.elapsed(), Instant::now()));
-                // What was submitted by now, in turn — and nothing after:
-                // what the bodies before it left encoded among it.
-                queue.flush_open();
-                let till = queue.submitted_last();
-                told.once_polled(&tells, Poll::asked_till(&polls, &device, till), limit);
-            }
+        self.thread.posts(move || {
+            // 🚨WHAT A BODY REFUSED IS TOLD BEHIND THE POLL, AS A WAIT TELLS
+            // A REFUSAL (board flaky-tests, 브러시/렌더링 2026-12-09): on a
+            // device destroyed before anything heard it, a body fails on
+            // what the device no longer makes — a frame shot's staging
+            // buffer, invalid —, and only a poll hears the loss
+            // ([`Refusals`]). ↩️Told at once, the failure reached the app as
+            // a refusal of an engine that stands, and a shot to be shot
+            // again on the next engine (lib/src/ui/frame_shots.dart) was
+            // thrown instead, by turns.
+            let refused = refused.taken(asker);
+            let _ = polled.set((asked.elapsed(), Instant::now()));
+            // What was submitted by now, in turn — and nothing after: what
+            // the bodies before it left encoded among it.
+            queue.flush_open();
+            let till = queue.submitted_last();
+            told.once_polled(&tells, Poll::asked_till(&polls, &device, till), limit, refused);
         });
     }
 
@@ -1694,11 +1725,53 @@ thread_local! {
     /// unwaited ([`EngineThread::posts`]): it keeps its turn through a
     /// compile ([`EngineThread::stands_aside`]).
     static POSTED: Cell<bool> = const { Cell::new(false) };
+    /// How long this thread, an engine's, has waited for its turn back
+    /// once what it stood aside for was done
+    /// ([`EngineThread::stands_aside`]) — the jobs on the turn meanwhile
+    /// ([`OwnClock`]).
+    static TURN_AWAITED: Cell<Duration> = const { Cell::new(Duration::ZERO) };
     /// What the bodies this thread handed over unwaited counted as they
     /// ran ([`Engine::posted`]), added as each ends — its own counts' share
     /// of theirs, which [`gpu_engine_waits_here`] and
     /// `gpu_engine_kernels_built_here` answer with.
     static POSTED_HERE: Arc<PostedCounts> = Arc::default();
+}
+
+/// A body's own clock: the time since it was started, less what its
+/// thread waited meanwhile for its turn back once what it stood aside for
+/// was done ([`EngineThread::stands_aside`]) — the jobs on the turn then
+/// are not the body's. Started outside a job of the engine's, or in one
+/// that keeps its turn, it is the wall's. Read on the thread it was started
+/// on, where that wait is counted ([`TURN_AWAITED`]): it is not `Send`.
+///
+/// 🚨THE DEVICE'S PACE IS MEASURED BY IT (🗣️브러시/렌더링 2026-12-09 08:00,
+/// ⓒ on the card gpu-engine-done-and-screen-tests-flicker-under-load): a
+/// body goes on only with its turn back from that day, and the pace's
+/// probe (kernels/plugin/pace.rs) waits for the GPU thirty-odd times a
+/// measure, in a body that stands aside where the effect chains are made
+/// ready — under load the wall around its runs held the jobs on the turn
+/// at each wait. The pace is measured
+/// once an engine and kept, so a probe taken slow left the session's
+/// plug-in and lens-blur chunks small to its end.
+pub(crate) struct OwnClock {
+    started: Instant,
+    awaited: Duration,
+    here: std::marker::PhantomData<*const ()>,
+}
+
+impl OwnClock {
+    /// Started now, on the calling thread.
+    pub(crate) fn start() -> Self {
+        let (started, awaited) = (Instant::now(), TURN_AWAITED.get());
+        Self { started, awaited, here: std::marker::PhantomData }
+    }
+
+    /// The time since it was started, less what this thread waited for its
+    /// turn back meanwhile.
+    pub(crate) fn elapsed(&self) -> Duration {
+        let awaited = TURN_AWAITED.get() - self.awaited;
+        self.started.elapsed().saturating_sub(awaited)
+    }
 }
 
 /// What a caller's bodies handed over unwaited counted on the engine's
@@ -1984,14 +2057,18 @@ impl<Then: FnOnce(Result<(), String>)> Told<Then> {
 
     /// Told on `tells` — an engine's thread for waits no caller stays for
     /// — once `poll` ends, as a wait fails by it, at `limit` among them
-    /// ([`Poll::within`]).
-    fn once_polled(self, tells: &EngineThread, poll: Poll, limit: Duration)
+    /// ([`Poll::within`]); where the wait does not, by `refused`, what a
+    /// body handed over unwaited refused ([`Engine::done_waited`]).
+    fn once_polled(self, tells: &EngineThread, poll: Poll, limit: Duration, refused: Option<String>)
     where
         Then: Send + 'static,
     {
         tells.post(move || {
-            let done = poll.within(limit, &self.refusals);
-            self.tell(done.ok_or_else(last_error));
+            let done = poll.within(limit, &self.refusals).ok_or_else(last_error);
+            self.tell(done.and_then(|()| match refused {
+                Some(why) => Err(format!("a body handed over unwaited failed: {why}")),
+                None => Ok(()),
+            }));
         });
     }
 }
@@ -2097,7 +2174,8 @@ fn used(rest: wgpu::Limits) -> wgpu::Limits {
     }
 }
 
-/// A texture of the engine's own that a compute pass stores to and a copy
+/// A texture of the engine's own that a compute pass stores to, the grid
+/// screen's pass draws on ([`crate::platform::SURFACE_USES`]) and a copy
 /// reads — shared with nothing.
 #[cfg(any(test, target_os = "android"))]
 pub(crate) fn storage_texture(
@@ -2117,7 +2195,7 @@ pub(crate) fn storage_texture(
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format,
-        usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC,
+        usage: crate::platform::SURFACE_USES,
         view_formats: &[],
     })
 }
@@ -2293,10 +2371,12 @@ unanswered_in_a_test!(u64, std::thread::ThreadId);
 /// a body waits for a compile on leaves its turn at the jobs for one
 /// handed behind it — taken by another of the engine's threads, made
 /// where none is there ([`Turns`]; ↩️it ended with its body, and one was
-/// made each time, till 2026-11-15) — and takes none till that body is
-/// done: two bodies are under way at once only where one of them waits —
+/// made each time, till 2026-11-15) — and has it back once that wait is
+/// done: two bodies are under way at once only while one of them waits —
 /// for a compile, or, lent, for the GPU (🚨NOR BEHIND A BODY'S OWN WAIT,
-/// below) — as two callers' were on their own threads.
+/// below) — and the one that waits records nothing meanwhile
+/// ([`Self::stands_aside`] has the red of 12-09: ↩️till then it went on
+/// beside, as two callers' did on their own threads).
 ///
 /// ⏳⛔Not the verbs that compile named one by one, each run on a thread
 /// made for it (↩️weighed 2026-11-14, 브러시/렌더링 — the user's to
@@ -2448,8 +2528,10 @@ pub(crate) struct EngineThread {
 /// not yet taken. A thread takes jobs by the turn it holds. Where its job
 /// is to wait it leaves the turn ([`EngineThread::stands_aside`]) for a
 /// job handed behind it: a thread that holds none takes the turn once
-/// there is such a job ([`Self::taken`]), and where none came the thread
-/// that left it has it again as its job ends ([`Self::back`]). So bodies
+/// there is such a job ([`Self::taken`]), and the thread that left it
+/// has it again once its wait is done — at once where none came, else
+/// from the thread that took it, as that one's job ends
+/// ([`Self::gives_way`]; ↩️as its own job ended, till 2026-12-09). So bodies
 /// that wait with none behind them run on one thread, woken by nothing
 /// more than they were; a thread is made where a turn is left and none is
 /// there to take it, and for no wait after — an engine has as many
@@ -2496,6 +2578,12 @@ struct Turns {
     spare: usize,
     /// The jobs handed and not yet taken ([`EngineThread::hands`]).
     queued: usize,
+    /// The threads whose job stood aside and, its wait done, waits for a
+    /// turn to go on with ([`EngineThread::stands_aside`]): a turn left
+    /// is theirs before a job's handed behind ([`Self::taken`]), and the
+    /// thread that holds one gives it them as its job ends
+    /// ([`Self::gives_way`]).
+    coming_back: usize,
     /// The jobs taken in all: whether its threads go on
     /// ([`EngineThread::run_lent_within`]).
     taken: u64,
@@ -2538,7 +2626,7 @@ impl Turns {
     fn taken(shared: &(Mutex<Self>, Condvar)) -> bool {
         let (turns, left) = shared;
         let mut turns = turns.lock().unwrap_or_else(PoisonError::into_inner);
-        while (turns.free == 0 || turns.queued == 0) && !turns.over {
+        while (turns.free <= turns.coming_back || turns.queued == 0) && !turns.over {
             turns = left.wait(turns).unwrap_or_else(PoisonError::into_inner);
         }
         if turns.over {
@@ -2577,13 +2665,33 @@ impl Turns {
             return;
         }
         let mut turns = shared.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if turns.free > 0 {
+        if turns.free > turns.coming_back {
             turns.free -= 1;
             TURN.set(Turn::Held);
         } else {
             turns.spare += 1;
             TURN.set(Turn::Waits);
         }
+    }
+
+    /// The calling thread, through with its job and holding a turn, gives
+    /// it to a job that stood aside and comes back for one, where such a
+    /// job has none left free for it ([`EngineThread::stands_aside`]): it
+    /// is one more that waits for a turn from here on, as a thread that
+    /// came back to none is ([`Self::back`]).
+    fn gives_way(shared: &(Mutex<Self>, Condvar)) {
+        if TURN.get() != Turn::Held {
+            return;
+        }
+        let (turns, left) = shared;
+        let mut turns = turns.lock().unwrap_or_else(PoisonError::into_inner);
+        if turns.coming_back <= turns.free {
+            return;
+        }
+        turns.free += 1;
+        turns.spare += 1;
+        TURN.set(Turn::Waits);
+        left.notify_all();
     }
 
     /// No job is handed again: the threads that wait for a turn end.
@@ -2684,9 +2792,10 @@ impl EngineThread {
     /// One more thread for this one's jobs, `turn` its own from the first
     /// — held, or to be waited for ([`Turns`]): it takes the jobs by the
     /// turn it holds, each the next once it is through with its own, till
-    /// none is left to hand it any — and where another took the turn it
-    /// left in a job ([`Self::stands_aside`]) it waits, that job done,
-    /// for the next left.
+    /// none is left to hand it any — and where it gave its turn to a job
+    /// that stood aside and came back for it ([`Turns::gives_way`]), or
+    /// another took the turn it left in a job that ended with it left
+    /// ([`Turns::back`]), it waits for the next left.
     fn works(&self, turn: Turn) -> std::io::Result<()> {
         let (asked, turns) = (Arc::clone(&self.asked), Arc::clone(&self.turns));
         let number = self.number;
@@ -2703,26 +2812,55 @@ impl EngineThread {
                 // Where the job did not say so itself: no caller waited
                 // for it.
                 Turns::back(&turns);
+                Turns::gives_way(&turns);
             }
         };
         std::thread::Builder::new().name("gpu_engine".into()).spawn(working).map(drop)
     }
 
-    /// Leaves this thread's turn at the jobs for one handed behind the
-    /// job it is in, where the calling thread is this one — to be taken by
-    /// a thread that left its own before and waits, or by one made here
-    /// where none does ([`Turns`]): what its job waits for from here on,
-    /// no job behind it waits for ([`EngineThread`] has why — a compile,
-    /// the GPU). The calling thread goes on with its job, this thread to
-    /// itself still ([`Self::is_here`]) — what the job hands here runs
-    /// where it is, as it did — and, the job done, has its turn again
-    /// where no job came for it, and else waits for one left
-    /// ([`Turns::back`]). Once in a job: it has no turn left to leave.
+    /// What `wait` answers — what the job it is in waits for: a compile, the
+    /// GPU, works side by side —, run with this thread's turn at the jobs
+    /// left for one handed behind that job, where the calling thread is this
+    /// one — to be taken by a thread that left its own before and waits, or
+    /// by one made here where none does ([`Turns`]): what its job waits for,
+    /// no job behind it waits for ([`EngineThread`] has why). `wait` done,
+    /// the job has its turn again before it goes on: at once where no job
+    /// took it, else once the job that holds it is through — one handed it
+    /// where it holds it for its next ([`Turns::gives_way`]). Once in a job:
+    /// it has no turn left to leave while it waits for one. A `wait` that
+    /// panics leaves it left; the job's end says so ([`Turns::back`]).
     ///
-    /// With no thread to be had the job goes on where it is and those
-    /// behind it wait, as they did: nothing fails that worked.
+    /// With no thread to be had the job waits where it is and those behind
+    /// it wait, as they did: nothing fails that worked.
     ///
-    /// ⚠️Under way beside the jobs after it, not before them — so ⛔NOT IN
+    /// 🚨IT GOES ON ONLY WITH ITS TURN BACK (🗣️브러시/렌더링, the engine
+    /// thread's owner, 2026-12-09 07:07 on the card
+    /// gpu-engine-done-and-screen-tests-flicker-under-load: 「비킨 몸통은
+    /// 대기가 끝나면 자리를 되찾은 뒤에만 잇는다」). ↩️From 2026-11-14 to
+    /// 12-09 the job went on beside the jobs after it till it was done — two
+    /// of the engine's threads recording and submitting at once, where the
+    /// bodies' shared encoder ([`Queue::open`]), the spares
+    /// (`composite/spares.rs`) and a write of the queue's ([`SHARED_HELD`])
+    /// each count on one thread recording in turn. ⏳Read, not measured
+    /// (브러시/렌더링): this thread `is_here` still, so its submit ran out of
+    /// turn and took the shared encoder at its head — a compose handed over
+    /// unwaited went to the GPU ahead of what it encoded, the show handed
+    /// after it behind that, and a spare it let go was written between them.
+    /// 🔬A screen composed and shown unwaited beside four lent bodies that
+    /// stood aside (a compile slept) and then composed and showed a screen of
+    /// their own (local branch work/gpu-stand-aside-repro, 12-09): 2–14 of
+    /// 400–600 shows read a tile in the colours of a picture the slot held
+    /// before, the canvas right when shown again; with the stand-aside off 0
+    /// of 300, with nothing recorded beside 0 of 400 — and going on only with
+    /// its turn back 0 of 600, in 12.6 s where it took 23–46. The crate's
+    /// tests had shown it at the land gates as test 2 of the card, the screen
+    /// read back empty. ⚠️Coming back waits for the turn, so a lock this job
+    /// held through `wait` that the job holding the turn asks for would stand
+    /// both: none is ([`EngineThread`]'s 「No lock of the engine's is held
+    /// through a wait」; read again 12-09 at every wait a kernel makes, and
+    /// `kept_or_made` fills a cell outside its lock).
+    ///
+    /// ⚠️Left beside the jobs after it, not before them — so ⛔NOT IN
     /// A JOB HANDED HERE UNWAITED ([`Self::posts`]): no caller waits there
     /// for the job's end, and the jobs behind it are what its caller handed
     /// after — a done of the job's own work among them
@@ -2732,23 +2870,50 @@ impl EngineThread {
     /// 2026-11-15); what it compiles is counted on its caller's thread
     /// ([`Engine::posted`]), where the app's pin holds it at none — the
     /// app compiles ahead what such a body runs.
-    fn stands_aside(&self) {
+    fn stands_aside<T>(&self, wait: impl FnOnce() -> T) -> T {
         if !self.is_here() || TURN.get() != Turn::Held || POSTED.get() {
-            return;
+            return wait();
         }
-        let (turns, left) = &*self.turns;
-        let mut turns = turns.lock().unwrap_or_else(PoisonError::into_inner);
-        if turns.spare == 0 {
-            if self.works(Turn::Waits).is_err() {
-                return;
+        let (book, left) = &*self.turns;
+        {
+            let mut turns = book.lock().unwrap_or_else(PoisonError::into_inner);
+            if turns.spare == 0 {
+                if self.works(Turn::Waits).is_err() {
+                    drop(turns);
+                    return wait();
+                }
+                turns.spare += 1;
             }
-            turns.spare += 1;
+            turns.free += 1;
+            left.notify_all();
+            TURN.set(Turn::Left);
         }
-        turns.free += 1;
-        if turns.queued > 0 {
-            left.notify_one();
+        let waited = wait();
+        let back = Instant::now();
+        let mut turns = book.lock().unwrap_or_else(PoisonError::into_inner);
+        turns.coming_back += 1;
+        if turns.free == 0 && !turns.over {
+            // ⚠️The thread that holds the turn may keep it for its next job
+            // and wait for one holding it: it gives way as a job ends, and
+            // this one, of nothing, is that next. 🔬Without it (12-09) the
+            // card's stress stood past 60 s where it took 23–46 s, and
+            // `a_body_back_from_its_wait_has_the_turn_a_thread_kept_for_its_next_job`
+            // turns red at its 20 s.
+            drop(turns);
+            self.hands(Box::new(|| {}));
+            turns = book.lock().unwrap_or_else(PoisonError::into_inner);
         }
-        TURN.set(Turn::Left);
+        while turns.free == 0 && !turns.over {
+            turns = left.wait(turns).unwrap_or_else(PoisonError::into_inner);
+        }
+        turns.coming_back -= 1;
+        if turns.free > 0 {
+            turns.free -= 1;
+            TURN.set(Turn::Held);
+        }
+        drop(turns);
+        TURN_AWAITED.set(TURN_AWAITED.get() + back.elapsed());
+        waited
     }
 
     /// Hands `job` to this one's threads, behind every one handed before
@@ -3729,6 +3894,15 @@ pub extern "C" fn gpu_engine_device_entered_here() -> u64 {
 pub unsafe extern "C" fn gpu_engine_lose(engine: *const Engine, for_memory: bool) {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
+    // 🚨Never the device the crate's tests share, nor one beside it shares
+    // (`testing::an_engine_of_its_own`): destroyed, every test after it is
+    // red. Refused by name and nothing destroyed — no panic crosses the C
+    // ABI. A test that loses its device has one of its own.
+    #[cfg(test)]
+    if crate::testing::is_on_the_shared_device(engine.submits_as()) {
+        let _: Option<()> = fail("the tests' shared device is lost for none — lose a device of the test's own");
+        return;
+    }
     engine.on_thread(|| {
         if for_memory {
             // As the lost callback keeps it ([`Engine::on`]).
@@ -4475,6 +4649,19 @@ mod tests {
         assert_eq!(done_here(&engine), Err("the graphics device is gone: Destroyed".to_owned()));
     }
 
+    // 🚨A done behind a body handed over unwaited that failed on a device
+    // destroyed before anything heard it is told the device is gone, by
+    // name — not that the body failed (`done_waited`'s 🚨): the app shoots
+    // a shot again on the next engine by those words.
+    #[test]
+    fn a_done_behind_a_body_a_gone_device_failed_is_told_it_is_gone() {
+        let turn = a_device_of_its_own();
+        let engine = turn.engine();
+        engine.device.destroy();
+        engine.posted(|| fail("its buffer is invalid"));
+        assert_eq!(done_here(&engine), Err("the graphics device is gone: Destroyed".to_owned()));
+    }
+
     // 🚨An error no scope catches is the next wait's failure, by name, told
     // once — the engine stands, and its thread with it.
     #[test]
@@ -5010,6 +5197,83 @@ mod tests {
         assert!(got_through, "a body handed before a wait stood behind it");
     }
 
+    // 🚨And a body that stood aside goes on only with its turn back: its
+    // wait done while the body that took the turn is under way, it waits
+    // for that one's end (🗣️브러시/렌더링 2026-12-09 07:07,
+    // gpu-engine-done-and-screen-tests-flicker-under-load; ↩️it went on
+    // beside till then — `EngineThread::stands_aside` has what that cost).
+    #[test]
+    fn a_body_that_stood_aside_goes_on_only_once_the_body_on_its_turn_is_through() {
+        let turn = a_device_of_its_own();
+        let engine = &turn.engine();
+        let long = std::time::Duration::from_secs(60);
+        let (compiled, compile_ends) = std::sync::mpsc::channel::<()>();
+        let (aside, stood) = std::sync::mpsc::channel();
+        let (let_go, released) = std::sync::mpsc::channel::<()>();
+        let (began, begun) = std::sync::mpsc::channel();
+        let (went_on, gone_on) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                engine.on_thread(|| {
+                    engine.compiling(move |_| {
+                        let _ = aside.send(());
+                        let _ = compile_ends.recv_timeout(long);
+                    });
+                    let _ = went_on.send(());
+                })
+            });
+            stood.recv_timeout(IN_TIME).expect("the body stood aside for its compile");
+            scope.spawn(move || {
+                engine.on_thread(|| {
+                    let _ = began.send(());
+                    let _ = released.recv_timeout(long);
+                })
+            });
+            begun.recv_timeout(IN_TIME).expect("a body took the turn left");
+            let _ = compiled.send(());
+            let beside = gone_on.recv_timeout(std::time::Duration::from_millis(300)).is_ok();
+            let _ = let_go.send(());
+            let back = beside || gone_on.recv_timeout(IN_TIME).is_ok();
+            assert!(!beside, "a body went on beside the body on its turn");
+            assert!(back, "a body that stood aside never had its turn back");
+        });
+    }
+
+    // 🚨And it has its turn back from a thread that kept the turn with no
+    // job behind: that thread waits for its next job holding it, and the
+    // body back from its wait hands it one (`EngineThread::stands_aside`).
+    #[test]
+    fn a_body_back_from_its_wait_has_the_turn_a_thread_kept_for_its_next_job() {
+        let turn = a_device_of_its_own();
+        let engine = &turn.engine();
+        let (compiled, compile_ends) = std::sync::mpsc::channel::<()>();
+        let (aside, stood) = std::sync::mpsc::channel();
+        let (went_on, gone_on) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                engine.on_thread(|| {
+                    engine.compiling(move |_| {
+                        let _ = aside.send(());
+                        let _ = compile_ends.recv_timeout(std::time::Duration::from_secs(60));
+                    });
+                    let _ = went_on.send(());
+                })
+            });
+            stood.recv_timeout(IN_TIME).expect("the body stood aside for its compile");
+            // A body through on the turn left, and its thread past its end:
+            // it keeps the turn for its next job.
+            engine.on_thread(|| ());
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let _ = compiled.send(());
+            let back = gone_on.recv_timeout(IN_TIME).is_ok();
+            if !back {
+                // The job that thread waits for, so the test ends.
+                engine.on_thread(|| ());
+            }
+            assert!(back, "a body back from its wait waited for a job behind it");
+        });
+    }
+
     // 🗣️유저 2026-11-13 (the-wait-window-stands-seven-seconds-on-the-surface-Q1,
     // 「나란히 컴파일」): works side by side are under way at once and answer
     // in their order — and the body that waits for them leaves the engine's
@@ -5230,43 +5494,66 @@ mod tests {
     // nothing submitted after it (`Engine::done_then`'s 🚨): one whose poll
     // stood behind another while more work went to the GPU is told before
     // that work is done — the GPU still at it as the poll comes.
+    //
+    // ⚖️ONCE IN FIVE TRIES, NOT EVERY TIME (브러시/렌더링, the crate's owner,
+    // 2026-12-08 — card gpu-engine-done-and-screen-tests-flicker-under-load):
+    // a done that waits for no later work shows it only while that work
+    // still runs, and the test cannot choose that. A poll's thread kept off
+    // the CPU longer than the copies take finds the GPU through with both,
+    // and the poll that waits for the first alone tells the second's
+    // callback too, as wgpu's polls tell every callback finished — so a
+    // right done went red in a busy machine's whole run (the main PC's land
+    // gate, 2026-12-08 09:17, at 64 laps). More laps are no way out: a
+    // submit the GPU takes past 2 s is the driver's reset (TDR). A done
+    // that waits for all is red every try — its poll tells the later
+    // work's callback before it tells the done —, so the tries keep the two
+    // apart, and a red names each try's two times to tell a broken done
+    // from a starved one.
+    // ↩️64 laps — 8 GiB copied — where 8 were (lane page-apart-vulkan's land
+    // gate, 2026-12-03 20:00): the first answer to the same starving.
     #[test]
     fn a_done_waits_for_no_work_submitted_after_it() {
-        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::atomic::{AtomicU64, Ordering};
         use std::sync::{Arc, mpsc};
+        const TRIES: usize = 5;
         let turn = a_device_of_its_own();
         let engine = &turn.engine();
-        engine.queue.submit([encoder(engine).finish()]);
-        let held = engine.polls_held();
-        let after = Arc::new(AtomicBool::new(false));
-        let (tell, told) = mpsc::channel();
-        let read = Arc::clone(&after);
-        engine.done_then(move |done| {
-            let _ = tell.send((done, read.load(Ordering::SeqCst)));
-        });
-        // Its poll asked, in turn, before what comes next is submitted.
-        engine.on_thread(|| ());
         let size = 128 << 20;
         let buffer = |usage| {
             engine.device().create_buffer(&wgpu::BufferDescriptor { label: None, size, usage, mapped_at_creation: false })
         };
         let (from, onto) = (buffer(wgpu::BufferUsages::COPY_SRC), buffer(wgpu::BufferUsages::COPY_DST));
-        // ⚖️64 laps — 8 GiB copied — where 8 were: the GPU has to be still at
-        // it when the poll's thread gets to run, and in a whole debug run of
-        // the crate a busy machine kept that thread off longer than 8 laps
-        // took (lane page-apart-vulkan's land gate, 2026-12-03 20:00 —
-        // refused here; the test alone passed six of six).
-        let mut copies = encoder(engine);
-        for _ in 0..64 {
-            copies.copy_buffer_to_buffer(&from, 0, &onto, 0, size);
+        let start = std::time::Instant::now();
+        // Microseconds since the start, 1 at least: 0 is "not yet".
+        let now = move || u64::try_from(start.elapsed().as_micros()).unwrap_or(u64::MAX).max(1);
+        let mut tries = Vec::new();
+        for _ in 0..TRIES {
+            engine.queue.submit([encoder(engine).finish()]);
+            let held = engine.polls_held();
+            let after = Arc::new(AtomicU64::new(0));
+            let (tell, told) = mpsc::channel();
+            let read = Arc::clone(&after);
+            engine.done_then(move |done| {
+                let _ = tell.send((done, now(), read.load(Ordering::SeqCst)));
+            });
+            // Its poll asked, in turn, before what comes next is submitted.
+            engine.on_thread(|| ());
+            let mut copies = encoder(engine);
+            for _ in 0..64 {
+                copies.copy_buffer_to_buffer(&from, 0, &onto, 0, size);
+            }
+            engine.queue.submit([copies.finish()]);
+            let flag = Arc::clone(&after);
+            engine.queue.on_submitted_work_done(move || flag.store(now(), Ordering::SeqCst));
+            drop(held);
+            let (done, told_at, after_at) = told.recv_timeout(IN_TIME).expect("told");
+            assert_eq!(done, Ok(()));
+            if after_at == 0 {
+                return;
+            }
+            tries.push(format!("told at {told_at} µs, that work done at {after_at}"));
         }
-        engine.queue.submit([copies.finish()]);
-        let flag = Arc::clone(&after);
-        engine.queue.on_submitted_work_done(move || flag.store(true, Ordering::SeqCst));
-        drop(held);
-        let (done, after_was_done) = told.recv_timeout(IN_TIME).expect("told");
-        assert_eq!(done, Ok(()));
-        assert!(!after_was_done, "told once the work submitted after it was done");
+        panic!("told once the work submitted after it was done, all {TRIES} tries: {}", tries.join("; "));
     }
 
     // A body handed over unwaited that panics has no caller to take the

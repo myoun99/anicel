@@ -2,6 +2,7 @@ import 'dart:ui' show Offset, Rect;
 
 import 'package:flutter/painting.dart' show MatrixUtils;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -33,6 +34,7 @@ void main() {
   final camera = (
     pose: CameraPose(center: CanvasPoint(x: 80, y: 45)),
     frameSize: const CanvasSize(width: 160, height: 90),
+    landing: PictureLanding.fitted,
   );
 
   SheetPicture pictureOver(Rect? region) => SheetPicture(

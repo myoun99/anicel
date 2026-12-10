@@ -62,7 +62,9 @@ void main() {
   );
   final wall = canvasSize.pasteboardAt(PasteboardReach.whole);
 
-  /// Inked; the eraser takes a bare part of it: told the same as it was.
+  /// Inked, its ink's box not known yet — a stroke's not told; the eraser
+  /// takes a bare part of it: told the same as it was. ⚠️Known, it would
+  /// not be handed over (🗣️F-666 ③: the eraser meets none of its ink).
   final bare = TileCoord(x: 0, y: 0);
 
   /// Inked; the eraser takes part of the ink: ink of its own.
@@ -71,7 +73,10 @@ void main() {
   /// One dot; the eraser takes all of it: no ink left.
   final wiped = TileCoord(x: 2, y: 0);
 
-  /// Nothing under; the eraser takes nothing: the same as none.
+  /// Nothing under; the eraser crosses it and hands nothing over there —
+  /// an eraser adds no ink, so where the cel holds no tile it leaves the
+  /// cel as it was (🗣️F-666). ↩️It was handed over and told the same as
+  /// none.
   final paper = TileCoord(x: 1, y: 1);
 
   BrushDab dab(
@@ -93,15 +98,22 @@ void main() {
     sequence: sequence,
   );
 
-  /// A band of ink across [bare] and [cut], and a dot on [wiped].
-  BitmapSurface painted() => materializeBrushDabSequenceOnBitmapSurface(
-    surface: BitmapSurface(canvasSize: canvasSize, tileSize: tileSize),
-    sequence: BrushDabSequence([
-      for (var i = 0; i < 9; i += 1)
-        dab(18.5 + i * 22.0, 40.5, size: 34, hardness: 0.45, sequence: i),
-      dab(300.5, 60.5, size: 10, sequence: 9),
-    ]),
-  ).surface;
+  /// A band of ink across [bare] and [cut], and a dot on [wiped] — [bare]'s
+  /// box not said.
+  BitmapSurface painted() {
+    final surface = materializeBrushDabSequenceOnBitmapSurface(
+      surface: BitmapSurface(canvasSize: canvasSize, tileSize: tileSize),
+      sequence: BrushDabSequence([
+        for (var i = 0; i < 9; i += 1)
+          dab(18.5 + i * 22.0, 40.5, size: 34, hardness: 0.45, sequence: i),
+        dab(300.5, 60.5, size: 10, sequence: 9),
+      ]),
+    ).surface;
+    final pixels = surface.tileAt(bare)!.pixels;
+    return surface.putTiles([
+      (coord: bare, tile: BitmapTile(size: tileSize, pixels: pixels)),
+    ]);
+  }
 
   /// Whole strength: an eraser takes as much as its colour's alpha says.
   List<BrushDab> eraser() => [
@@ -174,7 +186,7 @@ void main() {
     final laid = (dabs ?? eraser)();
     final promoted = erased(base, laid);
     final invalidated = _Invalidations();
-    final stroke = BrushStrokeHistoryCommand(
+    final stroke = BrushStrokeHistoryCommand.of(
       coordinator: coordinator,
       cacheInvalidationSink: invalidated,
       strokeData: BrushStrokeCommitData(
@@ -185,7 +197,7 @@ void main() {
           for (final one in promoted) (coord: one.coord, tile: one.tile),
         ],
       ),
-    );
+    )!;
     return (
       coordinator: coordinator,
       store: store,
@@ -254,9 +266,10 @@ void main() {
       ) = scene();
       expect(
         handed.keys.toSet(),
-        {bare, cut, wiped, paper},
+        {bare, cut, wiped},
         reason: '⛔premise: each answer is asked of a tile handed over',
       );
+      expect(handed, isNot(contains(paper)), reason: 'F-666: none there');
       if (inOneStep) {
         history.executeAsOneStep('Draw on a new frame', [_Mark(), stroke]);
       } else {
@@ -271,7 +284,7 @@ void main() {
         );
       }
       final billed = history.retainedBytes;
-      for (final at in [bare, wiped, paper]) {
+      for (final at in [bare, wiped]) {
         expect(
           holdersOf(
             handed[at]!,
@@ -292,7 +305,7 @@ void main() {
       // handed tiles would be seeded again and hide them ([holdersOf]).
       final kept = coordinator.sessionStore.sessionOrNull(key)?.canvasState;
       final heldStill = {
-        for (final at in [bare, wiped, paper])
+        for (final at in [bare, wiped])
           at: holdersOf(
             handed[at]!,
             at,
@@ -315,7 +328,7 @@ void main() {
         reason: 'told the same as the tile it landed on: that tile',
       );
       expect(now.tileAt(wiped), isNull, reason: 'told no ink is left: none');
-      expect(now.tileAt(paper), isNull, reason: 'told the same as none: none');
+      expect(now.tileAt(paper), isNull, reason: 'handed nothing: none');
       expect(
         identical(now.tileAt(cut), handed[cut]),
         isTrue,
@@ -345,7 +358,7 @@ void main() {
       );
       expect(
         door.dirtyTiles?.coords,
-        {bare, wiped, paper},
+        {bare, wiped},
         reason: 'the tiles it put and no others',
       );
       expect(history.undoCount, 1, reason: '㉠ no step is made of it');
@@ -370,7 +383,7 @@ void main() {
       // ④ What it let go of is held by nobody, and the bill says so.
       expect(
         heldStill,
-        {bare: 0, wiped: 0, paper: 0},
+        {bare: 0, wiped: 0},
         reason: 'each handed tile is held by nobody',
       );
       expect(

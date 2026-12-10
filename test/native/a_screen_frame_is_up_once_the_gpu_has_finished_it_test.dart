@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ClipPathLayer, TextureLayer;
+import 'package:flutter/rendering.dart'
+    show ClipPathLayer, ClipRectLayer, TextureLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -304,10 +307,10 @@ void main() {
       expect(reported.map((details) => details.exception), [failure]);
     });
 
-    // A show is handed to the engine unwaited (`GpuScreen.show`), and what
-    // refused it is told to the first done its thread asks after it: the
-    // screen asks its own in the turn it drew (the-ui-thread-never-enters-
-    // the-driver B1-a, 2026-11-15).
+    // A show is handed to the engine unwaited (`GpuScreen.showStack`), and
+    // what refused it is told to the first done its thread asks after it:
+    // the screen asks its own in the turn it drew (the-ui-thread-never-
+    // enters-the-driver B1-a, 2026-11-15).
     test('🚨a frame whose show the engine refused is reported by the '
         'screen that drew it — not by who asks the engine next', () async {
       final screen = ScreenTexture.debugOnSurface(
@@ -320,12 +323,13 @@ void main() {
       Future<void>? next;
 
       screen.present((target) {
-        shown.show(
-          target,
-          inverse: const [1, 0, 0, 1, 0, 0],
-          sampling: GpuSampling.nearest,
-          rect: (0, 0, 4, 4),
-        );
+        GpuScreen.showStack(appGpuComposite, target, [
+          GpuShowScreen(
+            shown,
+            inverse: const [1, 0, 0, 1, 0, 0],
+            sampling: GpuSampling.nearest,
+          ),
+        ], rect: (0, 0, 4, 4));
         // Who asks the engine next: in this turn, once the screen's is.
         scheduleMicrotask(() => next = appGpuEngine.done());
       });
@@ -539,6 +543,7 @@ void main() {
                         picture: picture,
                         nodes: nodes,
                         viewport: view,
+                        landing: PictureLanding.fitted,
                         laysWhatItMisses: true,
                         wholeFrames: false,
                       ),
@@ -1162,6 +1167,218 @@ void main() {
       gates.last.complete();
       await tester.pump();
       expect(canvas.view.standing(zoomed), zoomed, reason: 'up, the zoom\'s');
+    });
+
+    // 🗣️F-673 (유저 2026-12-09): 「타임시트용지패널이나 콘티용지패널이나
+    // 컷봉투패널등 캔버스 베이스패널에 그린 잉크가 패널 줌 조작할때마다
+    // 위치가 크게 흔들림」.
+    group('a cel\'s window on a panel\'s paper', () {
+      /// The box of a window at [corner] on the paper, seen through [view].
+      Rect boxAt(CanvasViewport view, Offset corner) => Rect.fromLTWH(
+        view.panX + corner.dx * view.zoom,
+        view.panY + corner.dy * view.zoom,
+        canvasSize.width * view.zoom,
+        canvasSize.height * view.zoom,
+      );
+
+      /// The [index]th window, its screen in [box] of the paper seen
+      /// through [view].
+      Widget window(
+        int index,
+        Rect box,
+        CanvasViewport view,
+        BitmapSurfacePainter painter,
+      ) => Positioned.fromRect(
+        key: ValueKey<int>(index),
+        rect: box,
+        child: LiveCelScreen(
+          cel: key,
+          painter: painter,
+          viewport: view.translated(dx: -box.left, dy: -box.top),
+          panel: (-box.topLeft) & viewSize,
+        ),
+      );
+
+      /// The cel's windows on a paper seen through [view] — at each of [at]
+      /// on the paper, the cel's pixels at the view's zoom, its corner
+      /// where the view puts it, shown by [painter] — and the views the
+      /// paper hands what is drawn on it, in [seen].
+      Widget paperOver(
+        CanvasViewport view,
+        BitmapSurfacePainter painter,
+        List<PaperViews> seen, {
+        List<Offset> at = const [Offset.zero],
+      }) => onAScreen(
+        screen,
+        size: viewSize,
+        under: const Color(0xFF00FF00),
+        view: PaperWithItsPictures(
+          view: view,
+          builder: (context, views) {
+            seen.add(views);
+            return Stack(
+              children: [
+                for (final (index, corner) in at.indexed)
+                  window(index, boxAt(view, corner), view, painter),
+              ],
+            );
+          },
+        ),
+      );
+
+      /// The window over [drawn], its frame up: where it was laid.
+      Future<Rect> upOver(
+        WidgetTester tester,
+        CanvasViewport drawn,
+        BitmapSurfacePainter painter,
+        List<PaperViews> seen,
+        List<Rect> laid,
+      ) async {
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(paperOver(drawn, painter, seen));
+        expect(
+          await settleAsync(tester, () => laid.isNotEmpty),
+          isTrue,
+          reason: 'LIVENESS: the window\'s frame is up',
+        );
+        await tester.pump();
+        return laid.last;
+      }
+
+      testWidgets('🚨through a zoom its frame up stands where it was drawn on '
+          'the paper — and what is drawn on the paper stands with it — '
+          'till the zoom\'s is up', (tester) async {
+        final (:gates, :hold) = aGpuHeld();
+        final painter = painterOf(solid(blue));
+        final laid = layersLaid();
+        final seen = <PaperViews>[];
+        final drawn = CanvasViewport(zoom: 0.5, panX: 40, panY: 20);
+        final home = await upOver(tester, drawn, painter, seen, laid);
+        hold();
+
+        // The window's corner from (40, 20) to (60, 40), its box halved.
+        final zoomed = CanvasViewport(zoom: 0.25, panX: 60, panY: 40);
+        await tester.pumpWidget(paperOver(zoomed, painter, seen));
+        expect(gates, hasLength(1), reason: '⛔premise: the zoom is on the GPU');
+        expect(
+          laid.last,
+          home.shift(const Offset(-20, -20)),
+          reason: 'the frame up went with its box — its ink shrunk about '
+              'the window\'s corner, off the paper drawn with it',
+        );
+        await tester.pump();
+        expect(
+          seen.last.shown,
+          drawn,
+          reason: 'what is drawn on the paper went before the ink',
+        );
+        expect(
+          tester.layers.whereType<ClipRectLayer>().map(
+            (layer) => layer.clipRect,
+          ),
+          contains(
+            Rect.fromLTWH(
+              -20,
+              -20,
+              canvasSize.width * drawn.zoom,
+              canvasSize.height * drawn.zoom,
+            ),
+          ),
+          reason: 'cut at the box it was drawn in, where it stands — not at '
+              'the box laid since, which cuts a frame of a zoom out',
+        );
+
+        gates.last.complete();
+        await tester.pump();
+        await tester.pump();
+        expect(seen.last.shown, zoomed, reason: 'up, the zoom\'s');
+        expect(
+          laid.last,
+          isNot(home.shift(const Offset(-20, -20))),
+          reason: 'the zoom\'s frame stands at its box\'s corner',
+        );
+      });
+
+      testWidgets('a pan moves its frame up with its box, drawing nothing — '
+          'and what is drawn on the paper with them', (tester) async {
+        final (:gates, :hold) = aGpuHeld();
+        final painter = painterOf(solid(blue));
+        final laid = layersLaid();
+        final seen = <PaperViews>[];
+        final drawn = CanvasViewport(zoom: 0.5, panX: 40, panY: 20);
+        final home = await upOver(tester, drawn, painter, seen, laid);
+        hold();
+
+        final panned = CanvasViewport(zoom: 0.5, panX: 48, panY: 24);
+        await tester.pumpWidget(paperOver(panned, painter, seen));
+        await tester.pump();
+
+        expect(gates, isEmpty, reason: '⛔premise: the frame up serves it');
+        expect(laid.last, home, reason: 'in its box, the box moved');
+        expect(seen.last.shown, panned);
+      });
+
+      testWidgets('🚨the windows of a paper go up together: one finished '
+          'stands where it was drawn till the other is up too', (
+        tester,
+      ) async {
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final (:gates, :hold) = aGpuHeld();
+        final painter = painterOf(solid(blue));
+        // Where each screen's layer was laid last, by its texture.
+        final laid = <int, Rect>{};
+        final shows = debugLayerOfScreen;
+        addTearDown(() => debugLayerOfScreen = shows);
+        debugLayerOfScreen =
+            ({required rect, required textureId, required filterQuality}) {
+              laid[textureId] = rect;
+              return TextureLayer(
+                rect: rect,
+                textureId: textureId,
+                filterQuality: filterQuality,
+              );
+            };
+        final seen = <PaperViews>[];
+        // Two windows, the second a cel's width on.
+        final at = [Offset.zero, Offset(canvasSize.width * 1.0, 0)];
+        final drawn = CanvasViewport(zoom: 0.5);
+        await tester.pumpWidget(paperOver(drawn, painter, seen, at: at));
+        expect(
+          await settleAsync(tester, () => laid.length == 2),
+          isTrue,
+          reason: 'LIVENESS: both windows\' frames are up',
+        );
+        await tester.pump();
+        // The first window's screen: opened first, its texture named first.
+        final first = laid.keys.reduce(math.min);
+        final home = laid[first]!;
+        hold();
+
+        final zoomed = CanvasViewport(zoom: 0.25, panX: 20, panY: 20);
+        await tester.pumpWidget(paperOver(zoomed, painter, seen, at: at));
+        expect(gates, hasLength(2), reason: '⛔premise: both are on the GPU');
+        // Its corner from (0, 0) to (20, 20).
+        final stood = home.shift(const Offset(-20, -20));
+        expect(laid[first], stood, reason: '⛔premise: it stands back');
+
+        gates.first.complete();
+        await tester.pump();
+        await tester.pump();
+        expect(
+          laid[first],
+          stood,
+          reason: 'the first went up alone, a frame before the other',
+        );
+        expect(seen.last.shown, drawn);
+
+        gates.last.complete();
+        await tester.pump();
+        await tester.pump();
+        expect(laid[first], isNot(stood), reason: 'both up');
+        expect(seen.last.shown, zoomed);
+      });
     });
 
     testWidgets('a frame that comes up through a zoom stands as it was drawn '

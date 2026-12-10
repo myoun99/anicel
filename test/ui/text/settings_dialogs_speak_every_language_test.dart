@@ -361,7 +361,12 @@ void main() {
   /// registry action, 「Block Marker」 — answered in the other four
   /// languages by id (`shortcutAction.frame-block-marker`). The ceiling
   /// stood at the count (145) when it came.
-  const untranslatedElsewhere = 146;
+  ///
+  /// 147 (I-206, 앞자리 0 제거, 2026-12-09): the English row of one new
+  /// registry action, 「Strip Leading Zeros」 — answered in the other four
+  /// languages by id (`shortcutAction.frame-strip-leading-zeros`). The
+  /// ceiling stood at the count (146) when it came.
+  const untranslatedElsewhere = 147;
 
   test('🚨F-37: the rest of lib/src/ui only ever gets more translated', () {
     final hasLetter = RegExp('[A-Za-z]');

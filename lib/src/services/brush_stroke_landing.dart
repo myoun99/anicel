@@ -25,11 +25,18 @@ import 'selection_clip.dart';
 /// blur had this to itself and the engine's run a copy with no ceiling and
 /// no selection; the import's would have been the third.
 ///
+/// And every stroke of brush dabs re-derived at its commit, laid in its
+/// [mode] — the blend a pen-up lays it in (card a-rederived-stroke-reads-
+/// back-each-tile-and-uploads-a-stamp, 2026-12-09). ↩️Those were piled on an
+/// empty surface, read back to the CPU a tile at a time, capped there and
+/// handed up again to be laid a second time: 2.5–3.4 times this one door.
+///
 /// The tiles that differ from [surface]; none when the stroke moved nothing.
 List<PlacedTile> strokeLandedOn(
   BitmapSurface surface,
   BrushDabSequence stroke, {
   SelectionClip? selection,
+  BrushBlendMode mode = BrushBlendMode.color,
 }) {
   final rasterizer =
       BrushLiveStrokeRasterizer(
@@ -48,7 +55,7 @@ List<PlacedTile> strokeLandedOn(
       for (final promoted in rasterizer.promoteStrokeTiles(
         base: surface,
         // Neither is read by a blur: it lays no colour to blend or erase.
-        mode: BrushBlendMode.color,
+        mode: mode,
         // A stroke is homogeneous: every dab shares the tool's erase mode.
         erase: first?.erase ?? false,
         dabs: stroke.dabs,

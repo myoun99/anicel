@@ -894,7 +894,13 @@ enum LayerKind {
   /// ⛔DERIVED, as the two above are: one answer for the mark's doors and
   /// for the write that puts down a mark any other row was given
   /// (`inbetween_marks_normalize.dart`).
-  bool get takesInbetweenMarks => holdsDrawings && isDrawingCel;
+  ///
+  /// 🗣️F-662 (유저 2026-12-06): 「애초에 이미지행에 중간나누기 마크 버튼
+  /// 활성화되서 눌러지는데 버그맞지?」 — an image row holds ONE cel over its
+  /// cut ([holdsSingleCel]): no drawing follows it, so nothing stands in
+  /// between. ↩️It took them, its block being a cel.
+  bool get takesInbetweenMarks =>
+      holdsDrawings && isDrawingCel && !holdsSingleCel;
 
   /// Whether a row of this kind carries the button that opens how the canvas
   /// shows the camera's path (I-89 ④, 유저 2026-10-12: 「카메라 경로표시

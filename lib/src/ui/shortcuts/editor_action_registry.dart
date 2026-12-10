@@ -730,6 +730,13 @@ abstract final class EditorActionIds {
   static const selectionDeselect = 'selection-deselect';
   static const selectionInvert = 'selection-invert';
   static const selectionInvertInCanvas = 'selection-invert-in-canvas';
+
+  /// The selection pill's ▲▼◀▶ (I-200): the picture inside the marquee slid
+  /// a pixel.
+  static const selectionNudgeUp = 'selection-nudge-up';
+  static const selectionNudgeDown = 'selection-nudge-down';
+  static const selectionNudgeLeft = 'selection-nudge-left';
+  static const selectionNudgeRight = 'selection-nudge-right';
   static const layerUp = 'layer-up';
   static const layerDown = 'layer-down';
   static const selectionTransformCancel = 'selection-transform-cancel';
@@ -786,6 +793,7 @@ abstract final class EditorActionIds {
   static const frameToggleMarkTwo = 'frame-toggle-mark';
   static const frameMarkEvery = 'frame-mark-every';
   static const frameBlockMarker = 'frame-block-marker';
+  static const frameStripLeadingZeros = 'frame-strip-leading-zeros';
   static const timelinePushBlocks = 'timeline-push-blocks';
   static const timelinePullBlocks = 'timeline-pull-blocks';
 
@@ -1236,8 +1244,9 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     defaultActivators: [],
   ),
   // 🗣️I-78 — a button, so a row a key can be put on; unbound, as nobody
-  // named a key. ⚠️Neither program's table names it: neither program's
-  // command for it is in hand from its own references (I-88).
+  // named a key. ⚠️Clip Studio's table names it with no key: its commands
+  // came from the user's own shortcut set (brushes-for-release, 2026-12-09),
+  // and the program's references (I-88) give it none. TVPaint's names none.
   const EditorActionDefinition(
     id: EditorActionIds.editMerge,
     label: 'Merge',
@@ -1714,6 +1723,32 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     shelf: ShortcutShelf.selection,
     defaultActivators: const [],
   ),
+  // I-40: the selection pill's ▲▼◀▶ (I-200), a key each and none given —
+  // the arrows already walk the frames and the rows.
+  EditorActionDefinition.composed(
+    id: EditorActionIds.selectionNudgeUp,
+    name: (language) => AppStrings.of(language).selNudgeUp,
+    shelf: ShortcutShelf.selection,
+    defaultActivators: const [],
+  ),
+  EditorActionDefinition.composed(
+    id: EditorActionIds.selectionNudgeDown,
+    name: (language) => AppStrings.of(language).selNudgeDown,
+    shelf: ShortcutShelf.selection,
+    defaultActivators: const [],
+  ),
+  EditorActionDefinition.composed(
+    id: EditorActionIds.selectionNudgeLeft,
+    name: (language) => AppStrings.of(language).selNudgeLeft,
+    shelf: ShortcutShelf.selection,
+    defaultActivators: const [],
+  ),
+  EditorActionDefinition.composed(
+    id: EditorActionIds.selectionNudgeRight,
+    name: (language) => AppStrings.of(language).selNudgeRight,
+    shelf: ShortcutShelf.selection,
+    defaultActivators: const [],
+  ),
   const EditorActionDefinition(
     id: EditorActionIds.transformFlipHorizontal,
     label: 'Flip Transform Horizontal',
@@ -1930,6 +1965,15 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     shelf: ShortcutShelf.framePill,
     defaultActivators: [],
   ),
+  // 🗣️I-206 (유저 2026-12-09): 「타임라인쪽 프레임 버튼에 들어가는 새 버튼.
+  // 0 제거 버튼」 — the selection's drawings, else the cursor's. No key was
+  // said for it.
+  const EditorActionDefinition(
+    id: EditorActionIds.frameStripLeadingZeros,
+    label: 'Strip Leading Zeros',
+    shelf: ShortcutShelf.framePill,
+    defaultActivators: [],
+  ),
   const EditorActionDefinition(
     id: EditorActionIds.timelinePushBlocks,
     label: 'Push Blocks',
@@ -1968,10 +2012,9 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     defaultActivators: [],
   ),
   // 🗣️I-169 (유저 2026-11-12): 「타임라인 룰러에 북마크? 메모 넣는기능」 —
-  // made by the ruler's double click (I-169-Q1) and by this, at the
-  // playhead of the panel worked in: the two ways the question offered and
-  // the answer took. No key was said for it, and it has no button — the
-  // ruler's cell is its button.
+  // made from the ruler's press menu (F-670 — ↩️by its double click, I-169-Q1)
+  // and by this, at the playhead of the panel worked in. No key was said for
+  // it, and it has no button — the ruler is where it is pressed.
   const EditorActionDefinition(
     id: EditorActionIds.rulerMarkerEdit,
     label: 'Add / Edit Marker',

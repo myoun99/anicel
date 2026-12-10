@@ -5,16 +5,16 @@
 // reads a surface (premultiply.wgsl): the tile is stored straight, as R1
 // reads a word (grid.wgsl).
 //
+// DRAWN, in one render pass (lay.rs `GridLay::lay` has why): each draw
+// covers the whole screen and the scissor keeps the pixels it makes — the
+// pixels whose centres lie in it, exactly those of the scissor's rectangle.
+// What a fragment returns is what a store put, byte for byte: the screen
+// is a unorm target and nothing blends, and n/255 comes back as n.
+//
 // Needs shared/wide.wgsl, shared/resample.wgsl and shared/premultiply.wgsl
 // before it.
 
 struct Laid {
-  // The screen's pixels this dispatch makes: from (left, top), so many
-  // across and down.
-  left: u32,
-  top: u32,
-  columns: u32,
-  rows: u32,
   // The tile's pixels across and down.
   width: u32,
   height: u32,
@@ -25,7 +25,6 @@ struct Laid {
 
 @group(0) @binding(0) var<storage, read> laid: Laid;
 @group(0) @binding(1) var tile: texture_2d<f32>;
-@group(0) @binding(2) var screen: texture_storage_2d<__FORMAT__, write>;
 
 // 🚨THE TILE'S OWN TEXEL, NOT resample.wgsl's "0 OUTSIDE IT" (card
 // the-grid-screen-lets-a-frame-line-through-a-white-block): this pass lays
@@ -42,21 +41,23 @@ fn resample_texel(source: u32, x: i32, y: i32) -> u32 {
   return pack4x8unorm(textureLoad(tile, clamp(vec2<i32>(x, y), vec2<i32>(0), last), 0));
 }
 
-@compute @workgroup_size(8, 8, 1)
-fn lay_clear(@builtin(global_invocation_id) id: vec3<u32>) {
-  if (id.x >= laid.columns || id.y >= laid.rows) {
-    return;
-  }
-  textureStore(screen, vec2<u32>(laid.left + id.x, laid.top + id.y), vec4<f32>(0.0));
+// One triangle over the whole screen, (−1, −1) (3, −1) (−1, 3): the
+// scissor says which of its pixels a draw makes.
+@vertex
+fn lay_cover(@builtin(vertex_index) corner: u32) -> @builtin(position) vec4<f32> {
+  let at = vec2<f32>(f32((corner << 1u) & 2u), f32(corner & 2u));
+  return vec4<f32>(at * 2.0 - 1.0, 0.0, 1.0);
 }
 
-@compute @workgroup_size(8, 8, 1)
-fn lay_tile(@builtin(global_invocation_id) id: vec3<u32>) {
-  if (id.x >= laid.columns || id.y >= laid.rows) {
-    return;
-  }
-  let x = laid.left + id.x;
-  let y = laid.top + id.y;
-  let word = resample(resample_map(laid.map), 0u, i32(x), i32(y));
-  textureStore(screen, vec2<u32>(x, y), unpack4x8unorm(premultiply8(word)));
+@fragment
+fn lay_clear() -> @location(0) vec4<f32> {
+  return vec4<f32>(0.0);
+}
+
+// A fragment's position is its pixel's centre, p + ½: the pixel is its
+// floor.
+@fragment
+fn lay_tile(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
+  let word = resample(resample_map(laid.map), 0u, i32(centre.x), i32(centre.y));
+  return unpack4x8unorm(premultiply8(word));
 }

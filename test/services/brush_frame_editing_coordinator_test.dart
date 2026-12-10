@@ -80,12 +80,17 @@ void main() {
     expect(alphaAt(c, 2, 2), greaterThan(0));
   });
 
-  test('a no-pixel stroke returns null and retains nothing', () {
+  test('a no-pixel stroke returns null, retains nothing and tells the sink '
+      'nothing', () {
     final c = coordinator();
+    final sink = _RecordingSink();
     final outcome = c.commitSourceStroke(
       sourceDabs: [_dab(0).copyWith(opacity: 0)],
+      cacheInvalidationSink: sink,
     );
     expect(outcome, isNull);
+    expect(sink.layerTiles, isEmpty);
+    expect(sink.brushFrames, isEmpty);
   });
 
   test('commit donates: valid display cache at the new revision, baked '
@@ -95,6 +100,11 @@ void main() {
 
     c.commitSourceStroke(sourceDabs: [_dab(0)], cacheInvalidationSink: sink);
 
+    expect(
+      sink.layerTiles,
+      isNotEmpty,
+      reason: 'the layer tiles its plan moves',
+    );
     expect(sink.brushFrames, hasLength(1));
     expect(sink.brushFrames.single.frameKey, c.activeFrameKey);
     expect(sink.brushFrames.single.hasDirtyTiles, isTrue);
@@ -279,6 +289,7 @@ BrushDab _dab(int sequence) => BrushDab(
 
 class _RecordingSink implements CacheInvalidationSink {
   final List<BrushFrameCacheInvalidation> brushFrames = [];
+  final List<LayerTileCacheKey> layerTiles = [];
 
   @override
   void invalidateBrushFrame(BrushFrameCacheInvalidation invalidation) {
@@ -286,5 +297,5 @@ class _RecordingSink implements CacheInvalidationSink {
   }
 
   @override
-  void invalidateLayerTile(LayerTileCacheKey key) {}
+  void invalidateLayerTile(LayerTileCacheKey key) => layerTiles.add(key);
 }

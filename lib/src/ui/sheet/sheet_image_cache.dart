@@ -232,6 +232,18 @@ class SheetImageCache extends ChangeNotifier {
     return image;
   }
 
+  /// Lets go of what is held of [paths] and of their refusals — their files
+  /// read again (`MediaPool.readAgain`, I-205): a sheet showing one reads
+  /// it anew.
+  void readAgain(Set<String> paths) {
+    if (_disposed) {
+      return;
+    }
+    _images.forgetWhere((key) => paths.contains(key.path));
+    _unreadable.removeWhere((file) => paths.contains(file.path));
+    notifyListeners();
+  }
+
   /// The OS says memory is tight: halve, never below one viewer page, and
   /// give back what no longer fits — see [ViewerRasterBudget].
   void respondToMemoryPressure() {

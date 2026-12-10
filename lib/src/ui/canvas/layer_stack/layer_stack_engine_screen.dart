@@ -165,11 +165,13 @@ final class EngineStackScreen {
 
   /// The kept frame through [viewport] at [devicePixelRatio] onto [target]
   /// of [size] texels, columns by rows, one a device pixel — the camera a
-  /// view's content stands under ([applyViewportTransform]), its pan snapped
-  /// to whole device pixels — the view's corner on the texel [corner] of
+  /// view's content stands under ([applyViewportTransform]), landed as
+  /// [landing] says ([landedViewport]: its pan snapped to whole device
+  /// pixels, or where it falls: fitted for the canvas seen through no
+  /// camera) — the view's corner on the texel [corner] of
   /// it, columns by rows: a target that holds room around its view stands
   /// the view inside (`_RenderFrameScreen`). Its work is handed to the
-  /// engine, waited for by none ([GpuScreen.show]).
+  /// engine, waited for by none ([GpuScreen.showStack]).
   ///
   /// 🚨DRAWN WHERE IT DIFFERS ALONE, where [target] still holds this
   /// screen's frame through this very camera ([GpuSurface.kept]): the texels
@@ -242,177 +244,109 @@ final class EngineStackScreen {
   /// rust/src/kernels/composite/moved.rs has the measure). ⛔Not frames
   /// drawn on the two at rest, ahead of a hand: a stroke begun as a pinch
   /// ends would wait behind them all the same.
-  ///
-  /// 🚨OVER [ground], THE FRAME AND THAT COLOUR ARE ONE PICTURE ON
-  /// [target] ([GpuScreen.show]'s — 0 lays none): a frame over another
-  /// ground is another frame at every texel, so one a target holds over
-  /// another serves this show with nothing ([_movedBy]) and is drawn
-  /// again.
   void show(
     GpuSurface target,
     (int, int) size, {
     required CanvasViewport viewport,
     required double devicePixelRatio,
+    required PictureLanding landing,
     (int, int) corner = (0, 0),
     (int, int, int, int)? holding,
     GpuSurface? last,
-    int ground = 0,
+  }) => showStack(
+    [StackedScreen(this, viewport: viewport, landing: landing)],
+    target,
+    size,
+    devicePixelRatio: devicePixelRatio,
+    corner: corner,
+    holding: holding,
+    last: last,
+  );
+
+  /// [parts] — screens' frames, each through its own camera, and what is
+  /// laid with them — shown onto [target] bottom to top, as one picture by
+  /// one plan of the engine's ([GpuScreen.showStack]): [show]
+  /// is this with one frame, and everything it says of a target held,
+  /// moved and drawn where it differs is said here of the stack. A stack's
+  /// screens are of one engine's pictures (`kept::laid` refuses two
+  /// pools).
+  ///
+  /// 🗣️유저 (card a-cut-change-remounts-every-timeline-row-Q2): 「한 화면에
+  /// 섞어 그린다(근본)」 — the two cuts of an O.L are mixed on one target,
+  /// each from its one kept picture, as an export mixes them. ↩️Each was
+  /// shown on a texture of its own, a panel's size, and Flutter laid the
+  /// two (🔬198 MB at 4608 × 3584, opened as the playhead came into the
+  /// O.L and freed as it left — the step the Surface measured heavy).
+  ///
+  /// 🚨HELD, MOVED AND DRAWN WHERE IT DIFFERS AS ONE FRAME IS ([_toShow]):
+  /// a target holds the stack where it holds every one of its parts —
+  /// each screen's frame as of a lay, each through a camera, the stack of
+  /// the same shape — and serves a show whose every
+  /// camera is its own moved by the same whole texels; the texels drawn
+  /// again are those that read a tile any of its screens made again since.
+  /// A stroke on a frame an O.L shows draws its dabs' tiles, not the
+  /// screen. ⚠️A checker lies in the target's own cells ([StackChecker]):
+  /// a stack that lays one is moved by nothing — what a pan moves of it
+  /// would be the cells moved.
+  ///
+  /// Each part lands as it says, through its own view ([landedViewport]):
+  /// a picture as the view it is shot through lands, what is laid at its
+  /// edge as that picture, and what stands for the painters' planes fitted
+  /// as they paint them.
+  static void showStack(
+    List<ScreenStackPart> parts,
+    GpuSurface target,
+    (int, int) size, {
+    required double devicePixelRatio,
+    (int, int) corner = (0, 0),
+    (int, int, int, int)? holding,
+    GpuSurface? last,
   }) {
-    final screen =
-        _screen ??
-        (throw StateError('a screen is shown before a frame is laid on it'));
-    final scale = displayScaleOf(viewport.zoom, devicePixelRatio);
-    final through = _throughOf(
-      viewport,
-      devicePixelRatio,
-      corner,
-      size,
-      ground,
-    );
-    final (:inverse, :mode, size: _, at: _, ground: _) = through;
+    final stack = _Stacked(size, devicePixelRatio, corner)..lay(parts);
+    // Asked of the whole stack, not of a group in it: a unit's planes are
+    // laid before its picture (`CanvasTrackStackView`).
+    if (stack._screens.isEmpty) {
+      throw ArgumentError('a stack shown shows no frame');
+    }
     final (columns, rows) = size;
     final asked = _within(
       holding ?? (0, 0, columns, rows),
       (0, 0, columns, rows),
     );
     // Read before the draw, which forgets it.
-    final (:moved, :lent, :drawn, :held) = _toShow(
+    final (:moved, :lent, :drawn, :held) = stack.toShow(
       target.kept,
       last?.kept,
-      through,
       asked,
     );
+    final composite = stack.composite;
     if (moved != null) {
-      _composite.move(target, moved, from: lent ? last : null);
+      composite.move(target, moved, from: lent ? last : null);
     }
     // The debug window's switches, told each show as a timed engine is told
     // each frame (`ScreenTexture`): the composite and the engine are made
     // again, which forgets them.
-    _composite.readsThroughAWindow(MeasurementMode.tentWindow.value);
-    _composite.engine.makesPicturesUnder(
+    composite.readsThroughAWindow(MeasurementMode.tentWindow.value);
+    composite.engine.makesPicturesUnder(
       MeasurementMode.compositeVariant.value,
     );
     for (final rect in drawn) {
-      screen.show(
-        target,
-        inverse: inverse,
-        sampling: mode,
-        rect: rect,
-        ground: ground,
-      );
+      GpuScreen.showStack(composite, target, stack._steps, rect: rect);
     }
     // A move of its own uncovers texels it draws: a show that drew none
     // moved none, or took the frame before as it is.
     if (drawn.isNotEmpty) {
       // For the frame statistics ([ScreenAsked]).
-      ScreenAsked.shown(_asked(moved, drawn, scale, mode));
+      ScreenAsked.shown(_asked(moved, drawn, stack.scale, stack.mode));
     }
-    target.kept = (of: this, lay: _lays.last, through: through, held: held);
+    target.kept = stack.keptAs(held);
   }
 
-  /// The texels a target [kept] says it holds of a screen's frame
+  /// The texels a target [kept] says it holds of a stack's frames
   /// ([GpuSurface.kept]), [left, top, right, bottom) — null where it says
   /// none: never shown on, or a frame given up on it.
   static (int, int, int, int)? heldIn(Object? kept) =>
       kept is _ShownOn ? kept.held : null;
-
-  /// What a show onto a target holding what [kept] says does through the
-  /// camera [through], [holding] the texels its view holds, [last] what the
-  /// target the frame before was drawn on says it holds: the move of what
-  /// the target holds — or, where it holds nothing of this screen's that
-  /// moves to this camera ([_serving]), of what the frame before's does
-  /// ([lent]), by nothing too; none where neither does —, the texels it
-  /// draws then, [left, top, right, bottom) each, and those it holds
-  /// after. [holding] alone, unless one of the two holds this screen's
-  /// frame through this camera or its own panned. Through this camera,
-  /// the texels that read a tile made again since, within what that one
-  /// holds — no more held then. Panned, what it does not hold once moved
-  /// ([_outside]) — what a pan uncovers, and what a show through another
-  /// camera left of it — and those that read a tile made again since: all
-  /// of it held then. Nothing drawn where none of these is.
-  ({
-    (int, int)? moved,
-    bool lent,
-    List<(int, int, int, int)> drawn,
-    (int, int, int, int) held,
-  })
-  _toShow(
-    Object? kept,
-    Object? last,
-    _Through through,
-    (int, int, int, int) holding,
-  ) {
-    final (columns, rows) = through.size;
-    final (fromX, _, toX, _) = holding;
-    final own = _serving(kept, through);
-    final serving = own ?? _serving(last, through);
-    if (serving == null) {
-      return (
-        moved: null,
-        lent: false,
-        drawn: [if (fromX < toX) holding],
-        held: holding,
-      );
-    }
-    final (:by, :again, held: (left, top, right, bottom)) = serving;
-    final (dx, dy) = by;
-    final changed = again.isEmpty
-        ? null
-        : _texelsReading(_tilesMet(again), through);
-    final lent = own == null;
-    // Its own, where they lie: nothing to move.
-    final still = !lent && dx == 0 && dy == 0;
-    final stillHeld = _within(
-      (left + dx, top + dy, right + dx, bottom + dy),
-      (0, 0, columns, rows),
-    );
-    if (dx == 0 && dy == 0) {
-      // Through the camera as it stands: what changed, where it is held.
-      final within = changed == null ? null : _within(changed, stillHeld);
-      return (
-        moved: still ? null : by,
-        lent: lent,
-        drawn: [
-          if (within case (final fromX, _, final toX, _) when fromX < toX)
-            within,
-        ],
-        held: stillHeld,
-      );
-    }
-    return (
-      moved: by,
-      lent: lent,
-      drawn: [..._outside(stillHeld, through.size), ?changed],
-      held: (0, 0, columns, rows),
-    );
-  }
-
-  /// What a target that says it holds [kept] ([GpuSurface.kept]) serves a
-  /// show through [through] with: the whole texels its frame moves by to
-  /// that camera ([_movedBy]), the world pixels made again since it was
-  /// drawn ([_Lays.since]) and the texels it holds of it — null where it
-  /// serves none: nothing known of it, another screen's frame, a frame
-  /// through a camera that is not this one panned by whole texels, one
-  /// panned off the target, or one behind by more lays than are kept apart.
-  ({(int, int) by, Rect again, (int, int, int, int) held})? _serving(
-    Object? kept,
-    _Through through,
-  ) {
-    if (kept is! _ShownOn || !identical(kept.of, this)) {
-      return null;
-    }
-    final by = _movedBy(kept.through, through);
-    final again = by == null ? null : _lays.since(kept.lay);
-    if (by == null || again == null) {
-      return null;
-    }
-    final (columns, rows) = through.size;
-    final (dx, dy) = by;
-    if (dx.abs() >= columns || dy.abs() >= rows) {
-      return null;
-    }
-    return (by: by, again: again, held: kept.held);
-  }
 
   /// The ask of a show that moved what its target held by [moved], if at
   /// all, and drew [drawn], none empty, at the display's [scale] in [mode]
@@ -505,29 +439,534 @@ final class EngineStackScreen {
 );
 
 /// The camera a frame is shown through, as the engine is handed it
-/// ([GpuScreen.show]): a texel to the canvas's pixel, the mode it is read
+/// ([GpuShowScreen]): a texel to the canvas's pixel, the mode it is read
 /// in, and the target's texels, columns by rows — and [at], the texel the
 /// view's corner stands on less the pan's whole device pixels
-/// ([_throughOf]) — and the [ground] the frame is laid over there, 0
-/// where over none: what a texel shown through it holds.
+/// ([_throughOf]).
 typedef _Through = ({
   List<double> inverse,
   GpuSampling mode,
   (int, int) size,
   (int, int) at,
-  int ground,
 });
 
-/// What a target keeps of a screen's frame ([GpuSurface.kept]): whose, as of
-/// which lay of its ([_Lays.last]), through which camera, and over which of
-/// its texels, [left, top, right, bottom) — what a show through another
-/// camera drew ([EngineStackScreen.show]'s `holding`), or all of them.
+/// What a target keeps of a stack of frames ([GpuSurface.kept]): each
+/// screen's whose, as of which lay of its, through which camera, the
+/// cameras of what is laid on a canvas with them, the stack's shape
+/// ([_Stacked]), and over which of its texels, [left, top,
+/// right, bottom) — what a show through another camera drew
+/// ([EngineStackScreen.showStack]'s `holding`), or all of them.
 typedef _ShownOn = ({
-  EngineStackScreen of,
-  int lay,
-  _Through through,
+  List<_ScreenAt> screens,
+  List<_Through> carried,
+  Object shape,
   (int, int, int, int) held,
 });
+
+/// What a target shows of frames laid one over another
+/// ([EngineStackScreen.showStack]), bottom to top.
+sealed class ScreenStackPart {
+  const ScreenStackPart();
+}
+
+/// [screen]'s frame through [viewport] — the camera a view's content
+/// stands under, as [EngineStackScreen.show] takes it —, landed as
+/// [landing] says, laid whole.
+final class StackedScreen extends ScreenStackPart {
+  const StackedScreen(
+    this.screen, {
+    required this.viewport,
+    required this.landing,
+  });
+
+  final EngineStackScreen screen;
+  final CanvasViewport viewport;
+  final PictureLanding landing;
+}
+
+/// [paint] over the quadrilateral [corners] of the canvas [viewport]
+/// shows, landed as [landing] says, its edges anti-aliased by what they
+/// cover of each texel ([GpuShowQuad]) — or, [onTheGrid], an upright
+/// rect's edges cut where the texels' middles decide, as the display cuts
+/// the canvas's own edge where it samples nearest (`cutOnThePixelGrid`).
+final class StackedQuad extends ScreenStackPart {
+  const StackedQuad(
+    this.corners,
+    this.paint, {
+    required this.viewport,
+    required this.landing,
+    this.onTheGrid = false,
+  });
+
+  final StackCorners corners;
+  final StackPaint paint;
+  final CanvasViewport viewport;
+  final PictureLanding landing;
+  final bool onTheGrid;
+}
+
+/// [parts] laid together and then over what is under them at [opacity],
+/// 65535 whole — a cut's share of an O.L —, cut to each of [within].
+final class StackedGroup extends ScreenStackPart {
+  const StackedGroup(
+    this.parts, {
+    this.opacity = 65535,
+    this.within = const [],
+  });
+
+  final List<ScreenStackPart> parts;
+  final int opacity;
+  final List<StackedOutline> within;
+}
+
+/// A quadrilateral's four corners in order, either way round, on a canvas:
+/// a convex one.
+typedef StackCorners = (Offset, Offset, Offset, Offset);
+
+/// [rect]'s corners, clockwise from its top left.
+StackCorners stackCornersOf(Rect rect) =>
+    (rect.topLeft, rect.topRight, rect.bottomRight, rect.bottomLeft);
+
+/// The quadrilateral [corners] of the canvas [viewport] shows, landed as
+/// [landing] says — cut on the screen by [cut] where one is named: the
+/// outline on the view's logical pixels, the device's ratio to them, and
+/// the outline it cuts at (a shot's, `shotClipOnScreen`).
+final class StackedOutline {
+  const StackedOutline(
+    this.corners, {
+    required this.viewport,
+    required this.landing,
+    this.cut,
+  });
+
+  final StackCorners corners;
+  final CanvasViewport viewport;
+  final PictureLanding landing;
+  final List<Offset> Function(List<Offset> outline, double devicePixelRatio)?
+  cut;
+}
+
+/// What a [StackedQuad] lays.
+sealed class StackPaint {
+  const StackPaint();
+}
+
+/// A colour, its alpha its strength: straight `0xAARRGGBB`.
+final class StackColour extends StackPaint {
+  const StackColour(this.argb);
+
+  final int argb;
+}
+
+/// A checker of [light] and [dark] (`0xAARRGGBB`): [dark] in the cells
+/// whose column + row is odd, cells [cell] logical pixels a side from the
+/// view's corner — the target's own grid, not the canvas's
+/// (`paintAbsentPlane`'s: one cell grid for every absent plane on screen).
+final class StackChecker extends StackPaint {
+  const StackChecker({
+    required this.light,
+    required this.dark,
+    required this.cell,
+  });
+
+  final int light;
+  final int dark;
+  final double cell;
+}
+
+/// A stack laid for a show ([EngineStackScreen.showStack]): the engine's
+/// steps, each part's camera, and what a target is told it holds.
+final class _Stacked {
+  _Stacked(this.size, this.devicePixelRatio, this.corner);
+
+  final (int, int) size;
+  final double devicePixelRatio;
+  final (int, int) corner;
+
+  final List<GpuShowStep> _steps = [];
+  final List<_ScreenAt> _screens = [];
+
+  /// The cameras of what is laid on a canvas but is no screen's frame — a
+  /// quadrilateral, an outline —, in the order they are laid.
+  final List<_Through> _carried = [];
+
+  /// The stack as it lies on its cameras, whatever whole texels they are
+  /// panned by: a part's kind and strength, and a quadrilateral's corners
+  /// and paint off its camera's corner texel ([_Through.at]).
+  final List<Object> _shape = [];
+
+  /// Whether a part lies in the target's own cells ([StackChecker]).
+  bool _anchored = false;
+
+  /// The composite the show runs on: its first screen's — every screen of
+  /// a stack is of one engine's pictures.
+  GpuComposite get composite => _screens.first.of._composite;
+
+  /// The display's scale and the mode of the first screen's camera: the
+  /// show's for the frame statistics ([ScreenAsked]).
+  double get scale => _scale!;
+  double? _scale;
+  GpuSampling get mode => _screens.first.through.mode;
+
+  /// Lays [parts], bottom to top.
+  void lay(List<ScreenStackPart> parts) {
+    for (final part in parts) {
+      switch (part) {
+        case StackedScreen(:final screen, :final viewport, :final landing):
+          _layScreen(screen, viewport, landing);
+        case StackedQuad(
+          :final corners,
+          :final paint,
+          :final viewport,
+          :final landing,
+          :final onTheGrid,
+        ):
+          _layQuad(
+            _cornersOn(corners, viewport, landing, onTheGrid: onTheGrid),
+            paint,
+          );
+        case StackedGroup(:final parts, :final opacity, :final within):
+          _steps.add(const GpuShowOpen());
+          _shape.add(#open);
+          lay(parts);
+          for (final outline in within) {
+            final at = _outlineOn(outline);
+            _steps.add(GpuShowWithin(at.corners));
+            _shape.add((#within, at.shape));
+          }
+          _steps.add(GpuShowClose(opacity: opacity));
+          _shape.add((#close, opacity));
+      }
+    }
+  }
+
+  void _layScreen(
+    EngineStackScreen screen,
+    CanvasViewport viewport,
+    PictureLanding landing,
+  ) {
+    final shown =
+        screen._screen ??
+        (throw StateError('a screen is shown before a frame is laid on it'));
+    final through = _throughOf(
+      viewport,
+      devicePixelRatio,
+      landing,
+      corner,
+      size,
+    );
+    _scale ??= displayScaleOf(viewport.zoom, devicePixelRatio);
+    _screens.add((of: screen, lay: screen._lays.last, through: through));
+    _steps.add(
+      GpuShowScreen(
+        shown,
+        inverse: through.inverse,
+        sampling: through.mode,
+      ),
+    );
+    _shape.add(#screen);
+  }
+
+  void _layQuad(_Landed at, StackPaint paint) {
+    switch (paint) {
+      case StackColour(:final argb):
+        _steps.add(GpuShowQuad.colour(at.corners, gpuColourOf(argb)));
+        _shape.add((#colour, at.shape, argb));
+      case StackChecker(:final light, :final dark, :final cell):
+        _anchored = true;
+        final (x, y) = corner;
+        _steps.add(
+          GpuShowQuad.checker(
+            at.corners,
+            light: gpuColourOf(light),
+            dark: gpuColourOf(dark),
+            cell: cell * devicePixelRatio,
+            origin: (x.toDouble(), y.toDouble()),
+          ),
+        );
+        _shape.add((#checker, at.shape, light, dark, cell));
+    }
+  }
+
+  /// [outline] on the target ([_cornersOn]) — cut on the screen where it
+  /// names how: on the view's logical pixels, and back on the texels off
+  /// the camera's corner texel, so a cut that lands on whole device pixels
+  /// lands on whole texels of it.
+  _Landed _outlineOn(StackedOutline outline) {
+    final landed = _cornersOn(
+      outline.corners,
+      outline.viewport,
+      outline.landing,
+    );
+    final cut = outline.cut;
+    if (cut == null) {
+      return landed;
+    }
+    final (x, y) = corner;
+    final (a, b, c, d) = landed.corners;
+    final cutAt = cut([
+      for (final (cx, cy) in [a, b, c, d])
+        Offset((cx - x) / devicePixelRatio, (cy - y) / devicePixelRatio),
+    ], devicePixelRatio);
+    // An outline cut to fewer corners holds its last twice: two corners in
+    // one place make no edge (`Outline`, mod.rs).
+    final four = [
+      for (var i = 0; i < 4; i += 1)
+        cutAt[i < cutAt.length ? i : cutAt.length - 1],
+    ];
+    final (atX, atY) = landed.at;
+    (int, int) off(Offset p) => (
+      ((p.dx * devicePixelRatio + x - atX) * 256).round(),
+      ((p.dy * devicePixelRatio + y - atY) * 256).round(),
+    );
+    return _landedOff(
+      (off(four[0]), off(four[1]), off(four[2]), off(four[3])),
+      landed.at,
+    );
+  }
+
+  /// [corners] of the canvas [viewport] shows, on the target: each where
+  /// the camera through it, landed as [landing] says, lands it, on the
+  /// engine's Q.8 off the camera's corner texel and that texel added whole
+  /// — so a camera panned by whole texels lands each the same Q.8 off its
+  /// own corner ([_Landed.shape]), and the quadrilateral moved by them is
+  /// the one laid through it. [onTheGrid], each edge on the texel boundary
+  /// the texels' middles decide, `ceil(e − ½)` ([StackedQuad.onTheGrid]).
+  _Landed _cornersOn(
+    StackCorners corners,
+    CanvasViewport viewport,
+    PictureLanding landing, {
+    bool onTheGrid = false,
+  }) {
+    final through = _throughOf(
+      viewport,
+      devicePixelRatio,
+      landing,
+      corner,
+      size,
+    );
+    _carried.add(through);
+    final [a, b, c, d, e, f] = through.inverse;
+    final (atX, atY) = through.at;
+    // The camera's own move, as [_movedBy] reads it.
+    final ownX = c + a * atX + b * atY;
+    final ownY = f + d * atX + e * atY;
+    final turned = a * e - b * d;
+    int q8(double texels) =>
+        onTheGrid ? (texels - 0.5).ceil() * 256 : (texels * 256).round();
+    (int, int) offTheCorner(Offset point) {
+      final (x, y) = (point.dx - ownX, point.dy - ownY);
+      return (q8((e * x - b * y) / turned), q8((a * y - d * x) / turned));
+    }
+
+    final (p, q, r, s) = corners;
+    return _landedOff((
+      offTheCorner(p),
+      offTheCorner(q),
+      offTheCorner(r),
+      offTheCorner(s),
+    ), through.at);
+  }
+
+  /// Corners [off] a camera's corner texel [at], on Q.8, on the target.
+  static _Landed _landedOff(
+    ((int, int), (int, int), (int, int), (int, int)) off,
+    (int, int) at,
+  ) {
+    final (atX, atY) = at;
+    (double, double) onTarget((int, int) q8) =>
+        (q8.$1 / 256 + atX, q8.$2 / 256 + atY);
+    return (
+      corners: (
+        onTarget(off.$1),
+        onTarget(off.$2),
+        onTarget(off.$3),
+        onTarget(off.$4),
+      ),
+      shape: off,
+      at: at,
+    );
+  }
+
+
+  /// What a target holding the stack over its texels [held] is told
+  /// ([GpuSurface.kept]).
+  _ShownOn keptAs((int, int, int, int) held) =>
+      (screens: _screens, carried: _carried, shape: _told, held: held);
+
+  /// The stack's shape ([_shape]), laid.
+  late final _ShapeOf _told = _ShapeOf([_anchored, ..._shape]);
+
+  /// What a show onto a target holding what [kept] says does, [holding]
+  /// the texels its view holds, [last] what the target the frame before
+  /// was drawn on says it holds: the move of what the target holds — or,
+  /// where it holds nothing of this stack's that moves to these cameras
+  /// ([_serving]), of what the frame before's does ([lent]), by nothing
+  /// too; none where neither does —, the texels it draws then, [left, top,
+  /// right, bottom) each, and those it holds after. [holding] alone,
+  /// unless one of the two holds this stack through these cameras or
+  /// their own panned. Through these cameras, the texels that read a tile
+  /// made again since, within what that one holds — no more held then.
+  /// Panned, what it does not hold once moved ([_outside]) — what a pan
+  /// uncovers, and what a show through another camera left of it — and
+  /// those that read a tile made again since: all of it held then.
+  /// Nothing drawn where none of these is.
+  ({
+    (int, int)? moved,
+    bool lent,
+    List<(int, int, int, int)> drawn,
+    (int, int, int, int) held,
+  })
+  toShow(Object? kept, Object? last, (int, int, int, int) holding) {
+    final (columns, rows) = size;
+    final (fromX, _, toX, _) = holding;
+    final own = _serving(kept);
+    final serving = own ?? _serving(last);
+    if (serving == null) {
+      return (
+        moved: null,
+        lent: false,
+        drawn: [if (fromX < toX) holding],
+        held: holding,
+      );
+    }
+    final (:by, :changed, held: (left, top, right, bottom)) = serving;
+    final (dx, dy) = by;
+    final lent = own == null;
+    // Its own, where they lie: nothing to move.
+    final still = !lent && dx == 0 && dy == 0;
+    final stillHeld = _within(
+      (left + dx, top + dy, right + dx, bottom + dy),
+      (0, 0, columns, rows),
+    );
+    if (dx == 0 && dy == 0) {
+      // Through the cameras as they stand: what changed, where it is held.
+      final within = changed == null ? null : _within(changed, stillHeld);
+      return (
+        moved: still ? null : by,
+        lent: lent,
+        drawn: [
+          if (within case (final fromX, _, final toX, _) when fromX < toX)
+            within,
+        ],
+        held: stillHeld,
+      );
+    }
+    return (
+      moved: by,
+      lent: lent,
+      drawn: [..._outside(stillHeld, size), ?changed],
+      held: (0, 0, columns, rows),
+    );
+  }
+
+  /// What a target that says it holds [kept] ([GpuSurface.kept]) serves
+  /// this stack's show with: the whole texels every camera of it moves by
+  /// to this one's ([_movedBy]) — one for them all —, the texels that read
+  /// a tile any of its screens made again since that one was laid
+  /// ([_Lays.since]), null where none did, and the texels it holds — null
+  /// where it serves none: nothing known of it, another stack, a camera
+  /// that is not its own panned by those texels, one panned off the
+  /// target, a screen behind by more lays than are kept apart, or a pan
+  /// of what lies in the target's own cells.
+  ({
+    (int, int) by,
+    (int, int, int, int)? changed,
+    (int, int, int, int) held,
+  })?
+  _serving(Object? kept) {
+    if (kept is! _ShownOn ||
+        kept.shape != _told ||
+        kept.screens.length != _screens.length ||
+        kept.carried.length != _carried.length) {
+      return null;
+    }
+    (int, int)? by;
+    bool movedAlike(_Through from, _Through to) {
+      final moved = _movedBy(from, to);
+      if (moved == null || (by != null && moved != by)) {
+        return false;
+      }
+      by = moved;
+      return true;
+    }
+
+    for (final (i, now) in _screens.indexed) {
+      final was = kept.screens[i];
+      if (!identical(was.of, now.of) ||
+          !movedAlike(was.through, now.through)) {
+        return null;
+      }
+    }
+    for (final (i, now) in _carried.indexed) {
+      if (!movedAlike(kept.carried[i], now)) {
+        return null;
+      }
+    }
+    final (dx, dy) = by!;
+    final (columns, rows) = size;
+    if (dx.abs() >= columns ||
+        dy.abs() >= rows ||
+        (_anchored && (dx != 0 || dy != 0))) {
+      return null;
+    }
+    (int, int, int, int)? changed;
+    for (final (i, now) in _screens.indexed) {
+      final again = now.of._lays.since(kept.screens[i].lay);
+      if (again == null) {
+        return null;
+      }
+      if (again.isEmpty) {
+        continue;
+      }
+      final texels = _texelsReading(_tilesMet(again), now.through);
+      if (texels == null) {
+        continue;
+      }
+      changed = changed == null ? texels : _round(changed, texels);
+    }
+    return (by: by!, changed: changed, held: kept.held);
+  }
+}
+
+/// The box round [a] and [b], [left, top, right, bottom) each.
+(int, int, int, int) _round(
+  (int, int, int, int) a,
+  (int, int, int, int) b,
+) => (
+  a.$1 < b.$1 ? a.$1 : b.$1,
+  a.$2 < b.$2 ? a.$2 : b.$2,
+  a.$3 > b.$3 ? a.$3 : b.$3,
+  a.$4 > b.$4 ? a.$4 : b.$4,
+);
+
+/// A stack's parts as it lies ([_Stacked._shape]), equal to another's by
+/// what each holds.
+final class _ShapeOf {
+  const _ShapeOf(this.parts);
+
+  final List<Object> parts;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ShapeOf && listEquals(other.parts, parts);
+
+  @override
+  int get hashCode => Object.hashAll(parts);
+}
+
+/// A quadrilateral landed on a target ([_Stacked._cornersOn]): its corners
+/// there, the same off its camera's corner texel on Q.8 — what a stack's
+/// shape holds of it —, and that texel.
+typedef _Landed = ({
+  GpuCorners corners,
+  ((int, int), (int, int), (int, int), (int, int)) shape,
+  (int, int) at,
+});
+
+/// A screen of a stack as a target is told it holds it: whose frame, as of
+/// which lay of its ([_Lays.last]), through which camera.
+typedef _ScreenAt = ({EngineStackScreen of, int lay, _Through through});
 
 /// The steps of a pixel the engine reads a camera's entries in: Q.20, each
 /// rounded to the nearest, halves away from zero
@@ -539,9 +978,10 @@ const double _cameraSteps = 1048576;
 double _onTheGrid(double value) =>
     (value * _cameraSteps).roundToDouble() / _cameraSteps;
 
-/// The camera through [viewport] at [devicePixelRatio] onto a target of
-/// [size] texels, the view's corner on its texel [corner], the frame
-/// laid over [ground] ([EngineStackScreen.show]).
+/// The camera through [viewport] at [devicePixelRatio], landed as [landing]
+/// says ([landedViewport]) and read in the mode its scale's law gives it
+/// ([filterQualityLanded]), onto a target of [size] texels, the view's
+/// corner on its texel [corner] ([EngineStackScreen.showStack]).
 ///
 /// 🚨ON THE ENGINE'S GRID, ITS PAN WHOLE TEXELS OF IT: every entry is one
 /// the engine reads as it is ([_onTheGrid]), and what moves with the pan
@@ -562,11 +1002,13 @@ double _onTheGrid(double value) =>
 _Through _throughOf(
   CanvasViewport viewport,
   double devicePixelRatio,
+  PictureLanding landing,
   (int, int) corner,
   (int, int) size,
-  int ground,
 ) {
-  final snapped = renderSnappedViewport(viewport, devicePixelRatio);
+  // Landed smooth, the pan keeps its part of a texel: what is left of it
+  // once its whole texels are taken off is the camera's own move below.
+  final snapped = landedViewport(viewport, devicePixelRatio, landing);
   final camera = viewportInverseTransformMatrix(snapped).storage;
   // A texel is a device pixel, the camera's unit a logical one.
   final per = 1 / devicePixelRatio;
@@ -593,10 +1035,9 @@ _Through _throughOf(
       gridD,
       ownY - gridC * atX - gridD * atY,
     ],
-    mode: gpuSamplingOf(filterQualityForDisplayScale(scale)),
+    mode: gpuSamplingOf(filterQualityLanded(scale, landing)),
     size: size,
     at: (atX, atY),
-    ground: ground,
   );
 }
 
@@ -604,12 +1045,12 @@ _Through _throughOf(
 /// texel of [b] reads what the one of [a] that many back did
 /// ([_throughOf]) — (0, 0) where they are one camera, and null where some
 /// texel of [b] reads what none of [a] does, a part of a texel off it or
-/// turned or scaled, or laid over another ground. The mode is not asked
-/// — it is the scale's, which the inverse holds.
+/// turned or scaled. The mode is not asked — it is the scale's, which the
+/// inverse holds.
 (int, int)? _movedBy(_Through a, _Through b) {
   final [aa, ab, ac, ad, ae, af] = a.inverse;
   final [ba, bb, bc, bd, be, bf] = b.inverse;
-  if (a.size != b.size || a.ground != b.ground) {
+  if (a.size != b.size) {
     return null;
   }
   if (aa != ba || ab != bb || ad != bd || ae != be) {

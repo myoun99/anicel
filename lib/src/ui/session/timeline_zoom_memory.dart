@@ -1,4 +1,8 @@
+import 'package:flutter/foundation.dart';
+
+import '../../core/telling.dart';
 import '../../models/cut_id.dart';
+import '../timeline/timeline_zoom_limits.dart' show TimelineZoomLimits;
 
 /// THE TIMELINE ZOOM EACH CUT WAS LEFT AT (F-253, 유저 2026-10-01:
 /// 「타임라인패널의 줌 상태는 컷마다 기억하도록. 지금 한번 바꾸면 컷마다
@@ -17,19 +21,47 @@ import '../../models/cut_id.dart';
 ///
 /// A cut nobody zoomed has no entry: it opens at the default, not at the
 /// zoom another cut was left at — that following was the report.
+///
+/// 🚨EACH CUT'S ZOOM IS ITS OWN NOTIFIER ([of]), as each timeline's conte
+/// zoom is (`PanelViewMemory.storyboardPixelsPerFrame`, H78) — so what
+/// listens to one hears that cut's zoom steps, never the zoom of another
+/// opened. ↩️The workspace held one notifier for every cut, set to the open
+/// cut's on every change of the session's: since the grids hear their zoom
+/// themselves (`LaidZoom`, F-658), a cut opened was a zoom step of the cut
+/// they stood on — anchored on that cut's scroll, which came back doubled
+/// from a cut at twice the zoom (12-10, master red on H78's pin).
 class TimelineZoomMemory {
-  final Map<CutId, double> _byCut = {};
+  final Map<CutId?, ValueNotifier<double>> _byCut = {};
 
-  /// The zoom [cut] was left at, or null when it never was zoomed.
-  double? zoomOf(CutId? cut) => cut == null ? null : _byCut[cut];
+  /// Told whenever any cut's zoom moves ([changes]).
+  final Telling _changes = Telling();
 
-  /// [cut] is now shown at [zoom]. Nothing to remember without a cut.
-  void remember(CutId? cut, double zoom) {
-    if (cut != null) {
-      _byCut[cut] = zoom;
+  /// [cut]'s zoom, in pixels a frame — born at the zoom to work at where
+  /// nobody zoomed it (F-403; 200% on the bar since F-491). With no cut,
+  /// one of no cut's, which no save writes.
+  ValueNotifier<double> of(CutId? cut) => _byCut.putIfAbsent(
+    cut,
+    () => ValueNotifier<double>(TimelineZoomLimits.referencePixelsPerFrame)
+      ..addListener(_changes.tell),
+  );
+
+  /// Any cut's zoom moving — for what binds once and reads the open cut's
+  /// afresh.
+  Listenable get changes => _changes;
+
+  /// Every cut's zoom away from the default, as a save writes it — one at
+  /// the default has nothing to say.
+  Map<CutId, double> get byCut => {
+    for (final MapEntry(key: cut, value: zoom) in _byCut.entries)
+      if (cut != null &&
+          zoom.value != TimelineZoomLimits.referencePixelsPerFrame)
+        cut: zoom.value,
+  };
+
+  void dispose() {
+    for (final zoom in _byCut.values) {
+      zoom.dispose();
     }
+    _changes.dispose();
   }
-
-  /// Every cut's zoom, as a save writes it.
-  Map<CutId, double> get byCut => Map.unmodifiable(_byCut);
 }

@@ -76,9 +76,13 @@ void main() {
     );
   });
 
+  // 🗣️F-676 (유저 2026-12-09): 「우클릭 시 앱이 만든 선택범위만
+  // 지우도록」 — the cuts the hand selected are not the press's.
   testWidgets('🗣️I-188-Q7 「모든 우클릭 메뉴에 같은 규칙으로 하자」: the cut '
-      'block\'s menu, closed with nothing chosen, lets the cuts selected go '
-      '— and the cut stood on stays', (tester) async {
+      'block\'s menu, opened inside the cuts selected and closed with '
+      'nothing chosen, leaves them — and the cut stood on stays', (
+    tester,
+  ) async {
     final session = await pumpTwoCuts(tester);
     final first = trackOf(session).cuts.first;
     session.updateStoryboardCutSelectionByFrame(
@@ -96,7 +100,7 @@ void main() {
     final stoodOn = session.activeCutId;
 
     await _dismiss(tester);
-    expect(session.storyboardRows.storyboardSelectedCutIds, isEmpty);
+    expect(session.storyboardRows.storyboardSelectedCutIds, [first.id]);
     expect(session.activeCutId, stoodOn);
   });
 

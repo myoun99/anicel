@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use super::{
     Batch, Budget, BufferChain, Compiled, Composite, DEPTH, KeyChain, Laid, NO_EDGE, Plan, Step,
-    TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet, WHOLE, check_depth, cut,
+    TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet, WHOLE, check_depth, compile, cut,
 };
 use crate::device::{Encoding, Engine};
 use crate::kernels::blend::mode::{
@@ -25,7 +25,7 @@ use crate::kernels::mask::{Mask, MaskBox};
 use crate::kernels::shared::tests::{Picture, premultiplied, window};
 use crate::kernels::shared::{ResampleMap, ResampleMode, ResampleModes, words_buffer};
 use crate::kernels::warp::Boxed;
-use crate::testing::{a_device_of_its_own, assert_pinned, first_engine, read_buffer};
+use crate::testing::{an_engine_of_its_own, assert_pinned, first_engine, read_buffer};
 
 pub(crate) struct Rig {
     pub(crate) engine: &'static Engine,
@@ -300,16 +300,34 @@ pub(crate) fn pixel_at(bytes: &[u8], tiles: &[(i32, i32)], x: i32, y: i32) -> [u
 /// more than its name (engine-pictures-keep-to-pool-pages, 11-14).
 #[track_caller]
 fn assert_same(got: &[u8], want: &[u8], tiles: &[(i32, i32)], what: impl std::fmt::Display) {
+    let side = TILE as i32;
+    let at = |texel: usize| {
+        let (tile, within) = (texel / TILE_TEXELS as usize, (texel % TILE_TEXELS as usize) as i32);
+        let (column, row) = tiles[tile];
+        (column * side + within % side, row * side + within / side)
+    };
+    assert_same_at(got, want, at, what);
+}
+
+/// [`assert_same`] of two pictures whose pixels lie where `at` says —
+/// a surface's, row after row: its texel's (x, y). A screen shown call
+/// by call against the one in Rust said no more than its extent, red in
+/// busy whole runs alone (card
+/// gpu-engine-done-and-screen-tests-flicker-under-load, 2026-12-08).
+#[track_caller]
+pub(crate) fn assert_same_at(
+    got: &[u8],
+    want: &[u8],
+    at: impl Fn(usize) -> (i32, i32),
+    what: impl std::fmt::Display,
+) {
     assert_eq!(got.len(), want.len(), "{what}: the bytes of the pictures");
     let pixel = |bytes: &[u8], texel: usize| -> [u8; 4] { bytes[texel * 4..texel * 4 + 4].try_into().unwrap() };
     let parted: Vec<usize> = (0..want.len() / 4).filter(|&texel| pixel(got, texel) != pixel(want, texel)).collect();
     let Some(&first) = parted.first() else {
         return;
     };
-    let side = TILE as i32;
-    let (tile, within) = (first / TILE_TEXELS as usize, (first % TILE_TEXELS as usize) as i32);
-    let (column, row) = tiles[tile];
-    let (x, y) = (column * side + within % side, row * side + within / side);
+    let (x, y) = at(first);
     let (holds, should) = (pixel(got, first), pixel(want, first));
     panic!("{what}: {} pixels part, the first at ({x}, {y}): {holds:?}, not {should:?}", parted.len());
 }
@@ -1941,8 +1959,7 @@ fn walks_told(engine: &Engine) -> Vec<String> {
 // clock, of no walk at all.
 #[test]
 fn a_timed_walk_s_submit_is_told_of_the_door_that_asked() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("compile the composite");
     let (scene, chained) = (canvas_scene(), chained_rows());
     let (pages, chained_pages) = (scene.pool.upload(&engine), chained.pool.upload(&engine));
@@ -2204,6 +2221,8 @@ fn a_pass_is_compiled_once_for_its_output_and_modes() {
         levels: 1,
         masked: false,
         windowed: false,
+        // A screen's one row, laid in normal.
+        normal: true,
         variant: 0,
     };
     let composite = &apart().composite;
@@ -2220,10 +2239,17 @@ fn a_pass_is_compiled_once_for_its_output_and_modes() {
 // device of its own: a hold stops every composite's passes on its engine.
 #[test]
 fn a_pass_asked_for_while_what_is_compiled_apart_is_held_comes_once_it_is_let_go() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("compile the composite");
-    let own = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false, windowed: false, variant: 0 };
+    let own = Compiled {
+        surface: None,
+        modes: ResampleModes::default(),
+        levels: 1,
+        masked: false,
+        windowed: false,
+        normal: false,
+        variant: 0,
+    };
     let made = || composite.passes.made(own);
     engine.apart.hold();
     let any = composite.pass(&engine, own);
@@ -2247,10 +2273,17 @@ fn a_pass_asked_for_while_what_is_compiled_apart_is_held_comes_once_it_is_let_go
 // build-1095: 「앱 키고 초기에 스트로크 초기렉」 — the readout said none).
 #[test]
 fn a_pass_that_stands_in_for_its_own_is_counted_and_its_own_compile_too() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let composite = Composite::new(&engine).expect("compile the composite");
-    let own = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false, windowed: false, variant: 0 };
+    let own = Compiled {
+        surface: None,
+        modes: ResampleModes::default(),
+        levels: 1,
+        masked: false,
+        windowed: false,
+        normal: false,
+        variant: 0,
+    };
     let compiles = || {
         let mut into = [0u64; 6];
         // SAFETY: `engine` is live and `into` holds six words.
@@ -2322,13 +2355,65 @@ fn a_pass_compiled_for_a_plan_composites_as_the_full_one() {
     assert!(under_the_mask() == by_the_full);
     // The rows scene's maps are all copies and it opens no group and lays
     // nothing under a mask: a pass compiled for no mode, holding one level,
-    // with no mask. The masked turn is one level, Blend's, with the mask.
-    let copies = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false, windowed: false, variant: 0 };
+    // with no mask, every blend (a multiply and a screen row). The masked
+    // turn is one level, Blend's, with the mask, laid in normal alone.
+    let copies = Compiled {
+        surface: None,
+        modes: ResampleModes::default(),
+        levels: 1,
+        masked: false,
+        windowed: false,
+        normal: false,
+        variant: 0,
+    };
     let turned = ResampleModes::default().with(&pose("turn").words());
-    let masked_turn = Compiled { modes: turned, masked: true, ..copies };
+    let masked_turn = Compiled { modes: turned, masked: true, normal: true, ..copies };
     let passes = &apart().composite.passes;
     assert!(passes.made(copies).is_some());
     assert!(passes.made(masked_turn).is_some());
+}
+
+// A plan whose every step lays in normal — a folder opened, its rows and its
+// close — takes a pass compiled for normal alone, the same bytes as the pass
+// of every mode; one with a step in another mode takes the pass of every
+// mode (card a-transform-drag-over-folder-rows-draws-a-frame-in-a-third-of-
+// a-second, 2026-12-09: 🔬the Surface's GPU took 42–44% less over the same
+// rows with the modes left out). The pass compiled so lays every step in
+// normal, whatever its mode: a plan of other modes put through it comes out
+// as the plan of normal ones. On a composite asked for nothing yet, the
+// first plan is the full pass's.
+#[test]
+fn a_plan_laid_in_normal_alone_takes_a_pass_without_the_modes() {
+    let rig = Rig::new();
+    let in_normal = |step: Step| match step {
+        Step::Row { set, keys, chain, map, matrix, opacity, mode: _, masked } => {
+            Step::Row { set, keys, chain, map, matrix, opacity, mode: NORMAL, masked }
+        }
+        Step::Close { opacity, mode: _, matrix, chain } => Step::Close { opacity, mode: NORMAL, matrix, chain },
+        other => other,
+    };
+    let mut normal = folders();
+    normal.steps = normal.steps.into_iter().map(in_normal).collect();
+    let by_the_full = widest_on(&rig, &normal);
+    rig.composite.settle();
+    let asked = rig.composite.passes.asked_for();
+    let [own] = asked[..] else { panic!("one pass asked for: {asked:?}") };
+    assert!(own.normal, "a folder of normal rows closed in normal asks for normal alone: {own:?}");
+    assert!(widest_on(&rig, &normal) == by_the_full, "the same bytes by its own pass");
+    let _ = widest_on(&rig, &folders());
+    rig.composite.settle();
+    let asked = rig.composite.passes.asked_for();
+    let every_mode = asked.iter().copied().find(|each| !each.normal);
+    assert!(
+        every_mode.is_some_and(|each| Compiled { normal: true, ..each } == own),
+        "an overlay row and a multiply close ask for every mode: {asked:?}",
+    );
+    assert_pinned("composite/folders", &widest_on(&rig, &folders()));
+    let every_mode = every_mode.expect("asked for above");
+    let composite = &rig.composite;
+    let normal_alone = Compiled { normal: true, ..every_mode };
+    composite.passes.put(every_mode, compile(rig.engine, &composite.sources(), composite.surface_binding(), normal_alone));
+    assert!(widest_on(&rig, &folders()) == by_the_full, "the pass for normal alone lays every mode in normal");
 }
 
 // A keyed row in every pose comes out the same from the full pass and from
@@ -3219,13 +3304,15 @@ fn code_of(source: &str) -> String {
 /// `step_sampled`): the shader compiler writes each call out whole, and
 /// the pass every plan takes held R1 three times and the blend four, which
 /// DXC took twice as long over on a Surface Pro 11 (2026-11-13). The calls
-/// are counted in the code, its comments left out.
+/// are counted in the code, its comments left out — and so is the one of
+/// an outline's coverage, which a quadrilateral and a cut to one read.
 #[test]
 fn the_pass_calls_r1_once_and_the_blend_once() {
     let code = code_of(include_str!("composite.wgsl"));
     let calls = |name: &str| code.matches(name).count();
     assert_eq!(calls("resample("), 1);
     assert_eq!(calls("blend_laid("), 1);
+    assert_eq!(calls("outline_cover(") - calls("fn outline_cover("), 1);
 }
 
 /// 🚨THE WINDOW IS BEHIND A BARRIER BOTH WAYS (composite.wgsl's

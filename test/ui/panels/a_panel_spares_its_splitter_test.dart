@@ -221,8 +221,9 @@ void main() {
     });
 
     testWidgets('the timeline and the conte keep the whole region, their '
-        'floor\'s lane up and down the thick one; the region names the edges '
-        'its grips are on, the folded one too', (
+        'floor\'s lane — in a window too short for the floor — up and down '
+        'the thick one; the region names the edges its grips are on, the '
+        'folded one too', (
       tester,
     ) async {
       await pumpHome(tester);
@@ -249,7 +250,12 @@ void main() {
         expect(content.top, height.top, reason: tab);
         // F-440: what moves them up and down is the thick bar — their
         // floor's lane too, so the grip lying over it leaves its middle
-        // to the thumb (a_pointer_on_a_scrollbar_takes_no_image_test).
+        // to the thumb (a_pointer_on_a_scrollbar_takes_no_image_test). It
+        // stands only while the room is short of the floor (floor-lanes-
+        // show-only-when-the-panel-overflows, 유저 2026-12-08): a window
+        // too short to give it.
+        await tester.binding.setSurfaceSize(const Size(1600, 300));
+        await tester.pumpAndSettle();
         final floorBar = tester.getRect(
           find
               .descendant(
@@ -268,6 +274,8 @@ void main() {
         expect(floorBar.right, right.right, reason: tab);
         expect(floorBar.width, AppScrollbarLane.thick, reason: tab);
         expect(floorBar.center.dx, lessThan(right.left), reason: tab);
+        await tester.binding.setSurfaceSize(const Size(1600, 1000));
+        await tester.pumpAndSettle();
       }
 
       EdgeInsets edges() => tester

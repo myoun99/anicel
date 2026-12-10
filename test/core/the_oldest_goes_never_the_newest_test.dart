@@ -49,6 +49,33 @@ void main() {
     expect(lru.keys, ['c', 'a']);
   });
 
+  // 🔬F-658 (2026-12-09): a hit took its entry out and put it back — its
+  // key asked twice, and the map grown by a slot — on every glyph a row's
+  // words asked for, at every step of a zoom.
+  test('a use asks its key once and moves its entry in place — never taken '
+      'out and put back', () {
+    final lru = Lru<_Counted, int>(limit: () => 8);
+    final keys = [for (var id = 0; id < 4; id += 1) _Counted(id)];
+    for (final key in keys) {
+      lru.keep(key, key.id);
+    }
+    _keyHashes = 0;
+
+    expect(lru.use(keys.first), 0);
+    expect(lru.use(keys[2]), 2);
+    expect(_keyHashes, 2, reason: 'one lookup a use');
+    expect([for (final key in lru.keys) key.id], [1, 3, 0, 2]);
+    expect(lru.use(keys[2]), 2, reason: 'the newest used again');
+    expect([for (final key in lru.keys) key.id], [1, 3, 0, 2]);
+    expect(lru.take(keys[2]), 2, reason: 'the newest taken');
+    lru.keep(_Counted(9), 9);
+    expect(
+      [for (final key in lru.keys) key.id],
+      [1, 3, 0, 9],
+      reason: 'the one before it was the newest, and the next kept follows it',
+    );
+  });
+
   test('resolving builds what is not held — once, kept as the newest — and '
       'uses what is', () {
     final (:lru, :gone, :limitTo) = holding({'a': 10, 'b': 10});
@@ -212,6 +239,7 @@ void main() {
     expect(lru.keep('a', 30), 10, reason: 'the value it replaced');
     expect(lru.held, 50, reason: 'its cost went with it');
     expect(lru.take('b'), 20);
+    expect(lru.keys, ['a'], reason: 'what is taken leaves the order');
     expect(lru.take('nothing'), isNull);
     expect(lru.held, 30);
     lru.clear();
@@ -219,6 +247,9 @@ void main() {
     expect(gone, isEmpty);
     expect(lru.held, 0);
     expect(lru.length, 0);
+    expect(lru.keys, isEmpty);
+    lru.keep('c', 1);
+    expect(lru.keys, ['c'], reason: 'the order starts again from nothing');
   });
 
   test('a null kept is a value, not a miss', () {
@@ -230,4 +261,22 @@ void main() {
     expect(lru.containsKey('nothing'), isTrue);
     expect(lru.keys, ['one', 'nothing'], reason: 'the use moved it');
   });
+}
+
+var _keyHashes = 0;
+
+/// A key that counts the times it is hashed.
+final class _Counted {
+  _Counted(this.id);
+
+  final int id;
+
+  @override
+  int get hashCode {
+    _keyHashes += 1;
+    return id.hashCode;
+  }
+
+  @override
+  bool operator ==(Object other) => other is _Counted && other.id == id;
 }

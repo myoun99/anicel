@@ -102,6 +102,7 @@ Set<String> _askedFor(RegExp pattern) => {
 const _builtOnlyOutsideTests = <String, String>{
   'accent_settings.json': 'HomePage, _unlessTesting',
   'audio_sync_settings.json': 'HomePage, _unlessTesting',
+  'camera_look_settings.json': 'HomePage, _unlessTesting',
   'camera_path_settings.json': 'HomePage, _unlessTesting',
   'color_palette.json': 'HomePage, _unlessTesting',
   'frame_count_settings.json': 'HomePage, _unlessTesting',

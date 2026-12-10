@@ -417,7 +417,10 @@ void main() {
       await tester.pump();
     }
 
-    expect(shownBrightness(), 40, reason: 'the PICTURE follows the scrub');
+    // A bar (I-199 ③): the drag sets the number where it is, the press
+    // first — ↩️a box's scrub moved it 5 for each 10px, from 20 to 40.
+    final shown = shownBrightness();
+    expect(shown, isNot(20), reason: 'the PICTURE follows the drag');
     expect(
       committedRow(session).effects.single.parameterOf('brightness').track.isEmpty,
       isTrue,
@@ -428,7 +431,11 @@ void main() {
     await tester.pump();
 
     expect(session.dragPreview.value, isNull);
-    expect(shownBrightness(), 40, reason: 'and the release keeps it');
+    expect(
+      shownBrightness(),
+      closeTo(shown, 0.01),
+      reason: 'and the release keeps it',
+    );
   });
 
   testWidgets('🚨FX × the lane\'s colour wheel: every colour it passes shows '

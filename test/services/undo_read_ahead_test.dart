@@ -165,7 +165,7 @@ void main() {
       int color,
       List<CanvasPoint> centres,
       double size,
-    ) => BrushStrokeHistoryCommand(
+    ) => BrushStrokeHistoryCommand.of(
       coordinator: coordinator,
       strokeData: BrushStrokeCommitData(
         sourceDabs: [
@@ -183,7 +183,7 @@ void main() {
             ),
         ],
       ),
-    );
+    )!;
 
     BrushStrokeHistoryCommand fill(BrushFrameEditingCoordinator c, int color) =>
         stroke(c, color, [CanvasPoint(x: 128, y: 128)], 252);

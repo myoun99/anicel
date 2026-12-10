@@ -199,12 +199,15 @@ void main() {
     StoryboardTabHost host(WidgetTester tester) =>
         tester.widget<StoryboardTabHost>(find.byType(StoryboardTabHost));
 
+    // Handed as a listenable (UI-R6 #4, F-658): a zoom step builds the host
+    // no more, so what it was handed is the listenable's value.
     testWidgets('the zoom', (tester) async {
       await openStoryboard(tester);
-      final before = host(tester).pixelsPerFrame;
+      final zoom = host(tester).pixelsPerFrameListenable!;
+      final before = zoom.value;
       await dragTimelineZoom(tester, 20);
-      expect(host(tester).pixelsPerFrame, isNot(before), reason: 'premise');
-      expect(cluster(tester).pixelsPerFrame, host(tester).pixelsPerFrame);
+      expect(zoom.value, isNot(before), reason: 'premise');
+      expect(cluster(tester).pixelsPerFrame, zoom.value);
     });
 
     testWidgets('the rate', (tester) async {

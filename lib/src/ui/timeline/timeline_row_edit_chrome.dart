@@ -27,10 +27,10 @@ import 'timeline_cell_style.dart'
 import 'timeline_block_look.dart'
     show
         TimelineBlockFace,
+        TimelineBlockFaces,
         TimelineBlockRow,
         TimelineBlockState,
-        timelineBlockRowFacts,
-        timelineFrameBlockFace;
+        timelineBlockRowFacts;
 import 'timeline_exposure_comma_drag_handle.dart';
 import 'timeline_exposure_comma_drag_policy.dart';
 import 'timeline_frame_geometry.dart';
@@ -41,6 +41,7 @@ import 'timeline_tile_raster_source.dart' show TimelineRowGrip;
 import '../effective_device_pixel_ratio.dart';
 import '../text/app_face.dart';
 import '../text/app_strings.dart';
+import '../text/laid_out_glyph.dart' show styleInked, styleSized;
 import '../repaint_props.dart';
 import 'memo_token.dart';
 import '../theme/app_theme.dart' show AppCursors;
@@ -547,27 +548,29 @@ class TimelineRowChromeResolver {
 typedef TimelineRowGripState = ({String? hovered, String? dragging});
 
 /// The ink [target] takes in [state], and the face of the block it stands
-/// on as its row draws that block — however the grip is drawn: by the
-/// row's chrome, or by the painter of its paper ([TimelineRowPaperGrips]).
+/// on as its row draws that block ([gripFaces]) — however the grip is
+/// drawn: by the row's chrome, or by the painter of its paper
+/// ([TimelineRowPaperGrips]).
 ({BlockEdgeGripInk ink, TimelineBlockFace on}) timelineRowGripLook(
   TimelineRowGripTarget target, {
   required TimelineRowGripState state,
   required Color gripGround,
-  required TimelineBlockRow? gripRow,
+  required TimelineBlockFaces? gripFaces,
 }) => (
   ink: target.id == state.dragging
       ? BlockEdgeGripInk.dragging
       : target.id == state.hovered
       ? BlockEdgeGripInk.hovered
       : BlockEdgeGripInk.rest,
-  on: gripRow == null
-      ? (state: TimelineBlockState.shown, paper: gripGround, ground: null)
-      : timelineFrameBlockFace(
-          gripRow,
-          target.blockStartIndex,
-          paper: gripGround,
-        ),
+  on:
+      gripFaces?.at(target.blockStartIndex, paper: gripGround) ??
+      (state: TimelineBlockState.shown, paper: gripGround, ground: null),
 );
+
+/// What each block of [row] is, where there is a row — what its grips are
+/// drawn on ([timelineRowGripLook]), kept for as long as their drawer is.
+TimelineBlockFaces? _gripFacesOf(TimelineBlockRow? row) =>
+    row == null ? null : TimelineBlockFaces(row);
 
 /// A row's grips as the painter of its PAPER draws them
 /// ([TimelineTileRasterSource.gripsIn]): where [resolver] stands them, in
@@ -575,7 +578,7 @@ typedef TimelineRowGripState = ({String? hovered, String? dragging});
 /// pointer and draws none of them ([TimelineRowEditChromeLayer.paperGrips]).
 @immutable
 class TimelineRowPaperGrips {
-  const TimelineRowPaperGrips({
+  TimelineRowPaperGrips({
     required this.resolver,
     required this.state,
     required this.gripGround,
@@ -592,6 +595,10 @@ class TimelineRowPaperGrips {
 
   /// As [TimelineRowEditChromeLayer.gripRow].
   final TimelineBlockRow? gripRow;
+
+  /// What [gripRow]'s blocks are, for as long as the painter of the paper
+  /// holds these grips — a zoom step asks them again.
+  late final TimelineBlockFaces? _faces = _gripFacesOf(gripRow);
 
   /// The grips of [span]'s blocks on [frames] whose boxes reach [along] on
   /// [axis], each in the ink [state] gives it now.
@@ -620,7 +627,7 @@ class TimelineRowPaperGrips {
       target,
       state: now,
       gripGround: gripGround,
-      gripRow: gripRow,
+      gripFaces: _faces,
     );
     return (
       box: target.rect,
@@ -647,35 +654,46 @@ class TimelineRowPaperGrips {
       Object.hash(state, gripGround, timelineBlockRowFacts(gripRow));
 }
 
-/// Holds a row's [TimelineRowGripState] for as long as the row stands: its
-/// chrome tells it ([TimelineRowEditChromeLayer.paperGrips]) and the
-/// painter of its paper draws by it ([TimelineRowPaperGrips.state]) — two
-/// pieces of one row's stack, neither the other's.
-class TimelineRowGripStateHolder extends StatefulWidget {
-  const TimelineRowGripStateHolder({super.key, required this.builder});
+/// Holds what the pointer does to a row for as long as the row stands —
+/// each told by one piece of the row's stack and read by another, neither
+/// the other's:
+///
+///  * its grips' [TimelineRowGripState]: its chrome tells it
+///    ([TimelineRowEditChromeLayer.paperGrips]) and the painter of its paper
+///    draws by it ([TimelineRowPaperGrips.state]);
+///  * the block it hovers, by its start (`BlockHoverRegion`): told over the
+///    row, read by its block pictures' plates (F-667).
+class TimelineRowPointerStateHolder extends StatefulWidget {
+  const TimelineRowPointerStateHolder({super.key, required this.builder});
 
-  final Widget Function(ValueNotifier<TimelineRowGripState> state) builder;
+  final Widget Function(
+    ValueNotifier<TimelineRowGripState> grips,
+    ValueNotifier<int?> hoveredBlock,
+  )
+  builder;
 
   @override
-  State<TimelineRowGripStateHolder> createState() =>
-      _TimelineRowGripStateHolderState();
+  State<TimelineRowPointerStateHolder> createState() =>
+      _TimelineRowPointerStateHolderState();
 }
 
-class _TimelineRowGripStateHolderState
-    extends State<TimelineRowGripStateHolder> {
-  final _state = ValueNotifier<TimelineRowGripState>((
+class _TimelineRowPointerStateHolderState
+    extends State<TimelineRowPointerStateHolder> {
+  final _grips = ValueNotifier<TimelineRowGripState>((
     hovered: null,
     dragging: null,
   ));
+  final _hoveredBlock = ValueNotifier<int?>(null);
 
   @override
   void dispose() {
-    _state.dispose();
+    _grips.dispose();
+    _hoveredBlock.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(_state);
+  Widget build(BuildContext context) => widget.builder(_grips, _hoveredBlock);
 }
 
 /// Draws a dense row's whole edit chrome in one pass.
@@ -768,6 +786,10 @@ class TimelineRowEditChromePainter extends CustomPainter with RepaintOnProps {
   /// ([TimelineRowEditChromeLayer.gripRow]).
   final TimelineBlockRow? gripRow;
 
+  /// What [gripRow]'s blocks are, for as long as this painter draws its
+  /// grips — a zoom step repaints it and asks them again.
+  late final TimelineBlockFaces? _gripFaces = _gripFacesOf(gripRow);
+
   /// Whether the painter of the row's paper draws its grips
   /// ([TimelineRowEditChromeLayer.paperGrips]) — this one then draws none.
   final bool gripsOnPaper;
@@ -843,13 +865,9 @@ class TimelineRowEditChromePainter extends CustomPainter with RepaintOnProps {
             canvas,
             text: '+',
             slot: target.rect,
-            type: face.copyWith(
-              fontSize: (glyphSize + 2) * _glyphFitIn(target.rect),
-              color: timelineRunGlyphColor(
-                colorScheme,
-                hovered: target.id == hoveredId,
-                operating: target.id == operatingId,
-              ),
+            type: _glyphType(
+              (glyphSize + 2) * _glyphFitIn(target.rect),
+              target.id,
             ),
           );
         case TimelineRowRunTagTarget():
@@ -857,18 +875,23 @@ class TimelineRowEditChromePainter extends CustomPainter with RepaintOnProps {
             canvas,
             text: target.letter,
             slot: target.rect,
-            type: face.copyWith(
-              fontSize: glyphSize * _glyphFitIn(target.rect),
-              color: timelineRunGlyphColor(
-                colorScheme,
-                hovered: target.id == hoveredId,
-                operating: target.id == operatingId,
-              ),
-            ),
+            type: _glyphType(glyphSize * _glyphFitIn(target.rect), target.id),
           );
       }
     }
   }
+
+  /// A run button's glyph type at [fontSize], in the ink its button [id]
+  /// wears — one style object a look ([styleSized], [styleInked]), as every
+  /// word a paint sets is.
+  TextStyle _glyphType(double fontSize, String id) => styleInked(
+    styleSized(face, fontSize),
+    timelineRunGlyphColor(
+      colorScheme,
+      hovered: id == hoveredId,
+      operating: id == operatingId,
+    ),
+  );
 
   /// A run button's glyph keeps to its box ([timelineRunClusterGlyphFit]).
   double _glyphFitIn(Rect slot) => timelineRunClusterGlyphFit(
@@ -894,7 +917,7 @@ class TimelineRowEditChromePainter extends CustomPainter with RepaintOnProps {
       target,
       state: (hovered: hoveredId, dragging: draggingGripId),
       gripGround: gripGround,
-      gripRow: gripRow,
+      gripFaces: _gripFaces,
     );
     final pixels = timelineGridPixelsFrom(target.rect, devicePixelRatio);
     void triangle(TimelineBlockFace on) => paintBlockEdgeGrip(

@@ -14,6 +14,7 @@ import 'package:anicel/src/models/timeline_repeat.dart';
 import 'package:anicel/src/models/timesheet_document.dart';
 import 'package:anicel/src/models/timesheet_sheet_kind.dart';
 
+import '../helpers/a_company_paper.dart';
 import '../helpers/run_edge_fixtures.dart';
 
 /// UI-R24 #1: the DATA sheet — the timesheet's export-source view. Ghost
@@ -278,7 +279,7 @@ void main() {
   // writes its own リピート from the values.
   test('an XDTS sheet prints the ACTION block\'s data on a NOTATION sheet '
       'too — its notation is the viewer\'s', () {
-    TimesheetDocument on(TimesheetSheetKind kind) => TimesheetDocument.fromCut(
+    TimesheetDocument on(TimesheetSheet kind) => TimesheetDocument.fromCut(
       cut: Cut(
         id: const CutId('cut-1'),
         name: 'Cut 1',
@@ -301,6 +302,11 @@ void main() {
       on(TimesheetSheetKind.sixSeconds).columns.first.cells[4].kind,
       TimesheetCellKind.repeatStart,
       reason: 'our own sheet keeps its words',
+    );
+    expect(
+      on(aCompanyPaper).columns.first.cells[4].kind,
+      TimesheetCellKind.repeatStart,
+      reason: "a company's paper is no XDTS sheet: it writes ours (I-197)",
     );
   });
 }

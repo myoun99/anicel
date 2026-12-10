@@ -43,6 +43,7 @@
 library;
 
 import 'dart:collection';
+import 'dart:math' as math;
 
 import 'frame_id.dart';
 import 'timeline_exposure.dart';
@@ -272,3 +273,36 @@ int storyboardCellPictureFrame(
   StoryboardCoverageCell cell, {
   required int conteStart,
 }) => conteStart + cell.startIndex;
+
+/// [timeline] — a row riding a cut's conte, its ghosts let go — as the cut
+/// keeps it when a lead edge moves the cut's front [by] frames and its end
+/// holds (a growth is positive): every block keeps its place on the track.
+/// A shrink takes the frames off the front from [conteStart] on — a block
+/// it cuts into keeps the rest, its memo, dots and markers to its end, as the
+/// conte's own first panel does; one it passes whole is gone — and a growth
+/// moves every block on, the first reaching back over the frames it adds.
+///
+/// ⚖️Mine (F-650, 2026-12-05): the row keeps the conte's law, and the
+/// conte's panels behind a lead edge keep their place on the track — so do
+/// the blocks drawn over them (Q4 of I-73-cross-cut-sweep: 「패널 위 제자리
+/// 그대로」).
+SplayTreeMap<int, TimelineExposure> timelineKeptByItsEnd(
+  Map<int, TimelineExposure> timeline, {
+  required int conteStart,
+  required int by,
+}) {
+  final kept = SplayTreeMap<int, TimelineExposure>();
+  for (final MapEntry(key: key, value: entry) in timeline.entries) {
+    final length = entry.length ?? 1;
+    final start = math.max(conteStart, key + by);
+    final end = key + length + by;
+    if (key < conteStart) {
+      kept[key] = entry;
+    } else if (end > start) {
+      kept[start] = end - start == length
+          ? entry
+          : entry.atLengthKeepingCellsToItsEnd(end - start);
+    }
+  }
+  return kept;
+}

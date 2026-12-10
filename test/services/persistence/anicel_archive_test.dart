@@ -413,9 +413,10 @@ void main() {
   // drawing named after another is a record of what it is named after. A
   // v40 file's mirrors and ink are strings that joined it, which are not
   // read — its rows would make their mirrors anew and lose their ink — so a
-  // v40 file is refused by its number, to be carried over
-  // (tool/carry_to_v41.dart); and a file this build writes says a number a
-  // v40 build refuses as newer.
+  // v40 file is refused by its number; and a file this build writes says a
+  // number a v40 build refuses as newer. ↩️The files of the round were
+  // carried over by a one-off tool outside the app (tool/carry_to_v41.dart),
+  // deleted once they were (-Q3, 유저 2026-12-08 「더 없다 — 도구를 지운다」).
   test('🚨a v40 file is refused by its number — a drawing id may join what '
       'it is named after', () {
     expect(

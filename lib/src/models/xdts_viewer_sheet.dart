@@ -5,6 +5,8 @@
 library;
 
 import 'sheet_paper.dart' show SheetPaperFormat;
+import 'sheet_template.dart'
+    show SheetDataField, SheetInfoBox, SheetTemplate;
 import 'timesheet_info.dart' show TimesheetHeaderField;
 import 'transition_geometry.dart' show CutTransitionHandles;
 
@@ -32,29 +34,6 @@ bool xdtsViewerReads(int fps) => fps == xdtsViewerFps;
 ({int start, int end}) xdtsViewerOverlaps(CutTransitionHandles handles) =>
     (start: handles.head * 2, end: handles.tail * 2);
 
-/// A box of an XDTS sheet's info header: the label the viewer prints over
-/// it — its template's (`EPISODE`, `SEQ.` …) as the viewer's Japanese says
-/// it (`第　　話`, `シーン` …) — its width, and which of our header's values
-/// it holds (I-162-Q2: 「채운다」).
-///
-/// The viewer writes only the length and the sheet count in its boxes
-/// (`InfoFormats\i\infoType`) and leaves the rest to the pen; its `SCENE`
-/// box is the cut's, as a Japanese sheet's カット is.
-typedef XdtsInfoBox = ({
-  String label,
-  double widthMm,
-  TimesheetHeaderField field,
-});
-
-/// A place an XDTS sheet's template sets out from the margin's corner
-/// (`DataFields\<name>`) — the viewer draws no edge round it.
-typedef XdtsDataField = ({
-  double leftMm,
-  double topMm,
-  double widthMm,
-  double heightMm,
-});
-
 /// A sheet of the viewer's — one of the `xsheettemplates/*.ini` its release
 /// carries: its template's label, the name its `config.ini` picks it by,
 /// the paper it is printed on, and the numbers the file lays it out by.
@@ -78,7 +57,7 @@ typedef XdtsDataField = ({
 /// writes only into its own export. The memo's line count and the extra
 /// cel columns of a sheet that does not widen are the viewer's own
 /// business.
-enum XdtsViewerSheet {
+enum XdtsViewerSheet implements SheetTemplate {
   a3SixSeconds(
     'a3-6s',
     label: 'A3 size, 6 seconds sheet',
@@ -295,23 +274,27 @@ enum XdtsViewerSheet {
   /// JIS B4 like the B4 ones.
   final String paper;
 
-  /// Its paper (`PageSize`), standing upright.
+  /// Its `PageSize`.
+  @override
   final SheetPaperFormat paperFormat;
 
-  /// The corner the sheet is drawn from (`Margin`'s left and top — the
-  /// right and the bottom move nothing).
+  /// Its `Margin`'s left and top — the right and the bottom move nothing.
+  @override
   final double marginLeftMm;
+  @override
   final double marginTopMm;
 
-  /// The 3-second bodies a page lays side by side, 72 frames each.
+  @override
   final int bodyAmount;
 
-  /// The ACTION block's columns, the CELL block's and the camera block's.
+  @override
   final int keyColAmount;
+  @override
   final int cellsColAmount;
+  @override
   final int cameraColAmount;
 
-  /// The frames a page holds.
+  @override
   final int frameLength;
 
   /// Whether the camera block's head is split as the ACTION and CELL
@@ -327,53 +310,60 @@ enum XdtsViewerSheet {
   /// Whether the dialogue column's head is closed by a line.
   final bool drawDialogHeaderLine;
 
+  @override
   final double bodyWidthMm;
+  @override
   final double bodyHeightMm;
-
-  /// The gap between two bodies.
+  @override
   final double bodyHMarginMm;
-
-  /// How far below the margin's corner the bodies stand.
+  @override
   final double bodyTopMm;
-
-  /// The block heads' height, over the rows.
+  @override
   final double headerHeightMm;
-
-  /// An ACTION column's width, and the frame-number column's after them —
-  /// none, and the numbers stand outside the body.
+  @override
   final double keyColWidthMm;
+  @override
   final double lastKeyColWidthMm;
-
+  @override
   final double dialogColWidthMm;
+  @override
   final double cellsColWidthMm;
+  @override
   final double cameraColWidthMm;
-
-  /// A frame row's height, and a second's — its 24 rows and the gap of
-  /// its closing double rule.
+  @override
   final double rowHeightMm;
+  @override
   final double secondHeightMm;
-
-  /// Where the info header stands from the margin's corner, and its two
-  /// rows' heights: the labels' and the values'.
+  @override
   final double infoOriginLeftMm;
+  @override
   final double infoOriginTopMm;
+  @override
   final double infoTitleHeightMm;
+  @override
   final double infoBodyHeightMm;
 
-  /// The info header's boxes, left to right.
-  final List<XdtsInfoBox> info;
+  /// Each box's label is its template's (`EPISODE`, `SEQ.` …) as the
+  /// viewer's Japanese says it (`第　　話`, `シーン` …). The viewer writes
+  /// only the length and the sheet count in its boxes
+  /// (`InfoFormats\i\infoType`) and leaves the rest to the pen; its
+  /// `SCENE` box is the cut's, as a Japanese sheet's カット is.
+  @override
+  final List<SheetInfoBox> info;
 
-  /// Whether the sheet box writes the sheets the cut fills over the one
-  /// it is on (`SheetInv`), or the one over them all (`Sheet`).
+  /// `SheetInv` when true, `Sheet` when not.
+  @override
   final bool totalOverCurrent;
 
-  /// The places for the memo and for the logo.
-  final XdtsDataField memo;
-  final XdtsDataField logo;
+  /// Its `DataFields\<name>` — the viewer draws no edge round them.
+  @override
+  final SheetDataField memo;
+  @override
+  final SheetDataField logo;
 
-  /// The place the sheet writes a cut's O.L lengths in (`OverlapLength`) —
-  /// the Ponoc sheet's alone.
-  final XdtsDataField? overlapLength;
+  /// Its `OverlapLength` — the Ponoc sheet's alone.
+  @override
+  final SheetDataField? overlapLength;
 
   /// The seconds a page holds, at the viewer's rate.
   int get pageSeconds => frameLength ~/ xdtsViewerFps;

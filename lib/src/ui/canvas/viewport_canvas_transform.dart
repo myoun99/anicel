@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../core/bounded_memo.dart';
+import '../../core/display_filter.dart' show PictureLanding;
 import '../../models/canvas_viewport.dart';
 import 'display_resample.dart';
 
@@ -78,6 +79,23 @@ CanvasViewport renderSnappedViewport(
   }
   return viewport.copyWith(panX: panX, panY: panY);
 }
+
+/// [viewport] as a picture that lands as [landing] is drawn through it — and
+/// so where everything cut or laid at that picture's edge is: snapped
+/// ([renderSnappedViewport]) where it lands [PictureLanding.fitted], and
+/// [viewport] itself where it lands [PictureLanding.smooth] (F-652-Q1).
+///
+/// 🚨ONE ANSWER FOR THE PICTURE AND ITS EDGES: a cut or a frame's check
+/// that snapped a view its picture was drawn through unsnapped would stand
+/// half a pixel off that picture.
+CanvasViewport landedViewport(
+  CanvasViewport viewport,
+  double devicePixelRatio,
+  PictureLanding landing,
+) => switch (landing) {
+  PictureLanding.fitted => renderSnappedViewport(viewport, devicePixelRatio),
+  PictureLanding.smooth => viewport,
+};
 
 /// The fraction of a device pixel the render translation is snapped TO at
 /// display scale [scale] (zoom × device pixel ratio).

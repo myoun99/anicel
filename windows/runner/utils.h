@@ -70,6 +70,11 @@ void KeepFromActivation(HWND window);
 // foreground: SetFocus activates.
 void FocusWithin(HWND content);
 
+// Keeps a press posted to |view| held where the person's pointer is not on
+// it — in a run that stays behind, which is driven by posted input
+// (tool/qa/drive.ps1 act) while the person's pointer is wherever they are.
+void KeepPostedPresses(HWND view);
+
 // Gets the command line arguments passed in as a std::vector<std::string>,
 // encoded in UTF-8. Returns an empty std::vector<std::string> on failure.
 std::vector<std::string> GetCommandLineArguments();

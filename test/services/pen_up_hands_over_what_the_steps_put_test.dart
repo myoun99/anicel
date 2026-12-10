@@ -228,6 +228,137 @@ void main() {
     }
   });
 
+  // 🗣️F-666: an eraser adds no ink, so where the cel holds no tile it
+  // leaves the cel as it was — neither shown nor handed over there, and the
+  // engine not asked.
+  test('an eraser shows and hands over nothing where the cel holds no '
+      'tile', () {
+    final bare = TileCoord(x: 2, y: 0);
+    final painted = paintedBase();
+    expect(painted.tileAt(bare), isNull, reason: '⛔premise: bare on the right');
+    final (:handed, :shown) = liftedBothWays(
+      loopBack(),
+      base: painted,
+      mode: BrushBlendMode.erase,
+    );
+    expect(shown.keys, isNot(contains(bare)));
+    expect({for (final one in handed) one.coord}, isNot(contains(bare)));
+    expect(handed, isNotEmpty, reason: 'it erases where there is ink');
+
+    final (handed: none, shown: nothingShown) = liftedBothWays(
+      loopBack(),
+      base: emptyBase(),
+      mode: BrushBlendMode.erase,
+    );
+    expect(nothingShown, isEmpty);
+    expect(none, isEmpty);
+
+    // Not laid again either: nothing is asked of the engine at pen-up.
+    final empty = emptyBase();
+    final (:stroke, shown: _) = drawn(
+      loopBack(),
+      base: empty,
+      mode: BrushBlendMode.erase,
+    );
+    final waits = debugWaitsHere;
+    final promoted = stroke.promoteStrokeTiles(
+      base: empty,
+      mode: BrushBlendMode.erase,
+      erase: true,
+      dabs: loopBack(),
+    );
+    stroke.clear();
+    expect(promoted, isEmpty);
+    expect(debugWaitsHere, waits, reason: 'the engine is not asked');
+  });
+
+  /// The tile [inkedInTheMiddle] inks — off the canvas's corner both ways,
+  /// so what it reaches is counted from its own corner.
+  final inked = TileCoord(x: 1, y: 1);
+
+  /// A cel whose [inked] tile holds ink in its middle alone, 16 pixels
+  /// square from (56, 56) of its own, its box not said.
+  BitmapSurface inkedInTheMiddle() {
+    final pixels = Uint8List(tileSize * tileSize * 4);
+    for (var y = 56; y < 72; y += 1) {
+      pixels.fillRange((y * tileSize + 56) * 4, (y * tileSize + 72) * 4, 0xC0);
+    }
+    return emptyBase().putTiles([
+      (coord: inked, tile: BitmapTile(size: tileSize, pixels: pixels)),
+    ]);
+  }
+
+  /// Small eraser dabs at [xs] × [ys] on the canvas, one after another.
+  List<BrushDab> path(List<double> xs, List<double> ys) {
+    var sequence = 0;
+    return [
+      for (final x in xs)
+        for (final y in ys) dab(x: x, y: y, size: 10, sequence: ++sequence),
+    ];
+  }
+
+  // The ink's middle on the canvas, and paths beside it each way, in its
+  // tile.
+  const middle = 192.5;
+  final besideTheInk = {
+    'left': path([140, 146, 152], [middle]),
+    'right': path([216, 222, 228], [middle]),
+    'above': path([middle], [140, 146, 152]),
+    'below': path([middle], [228, 234, 240]),
+  };
+
+  // 🗣️F-666 ③: where the cel's tile is known to hold its ink in its middle
+  // alone, an eraser that reaches none of it leaves the cel as it was. One
+  // whose box is not known yet lands as before, its box not asked for —
+  // asking would wait for the GPU.
+  test('an eraser shows and hands over nothing where it misses the ink a '
+      'tile is known to hold', () {
+    final known = inkedInTheMiddle();
+    final ink = known.tileAt(inked)!.inkBounds;
+    expect(
+      ink,
+      (left: 56, top: 56, rightExclusive: 72, bottomExclusive: 72),
+      reason: '⛔premise: ink in the middle, its box known',
+    );
+    for (final MapEntry(key: side, value: dabs) in besideTheInk.entries) {
+      final (:handed, :shown) = liftedBothWays(
+        dabs,
+        base: known,
+        mode: BrushBlendMode.erase,
+        reason: side,
+      );
+      expect(shown, isEmpty, reason: side);
+      expect(handed, isEmpty, reason: side);
+    }
+    // ⚠️Over the ink and off it: what it reached all along meets the ink.
+    final (handed: crossing, shown: _) = liftedBothWays(
+      path([middle, 204.5, 216.5, 228.5], [middle]),
+      base: known,
+      mode: BrushBlendMode.erase,
+    );
+    expect({for (final one in crossing) one.coord}, {inked});
+
+    final unknown = inkedInTheMiddle();
+    final (:stroke, shown: shownOver) = drawn(
+      besideTheInk['right']!,
+      base: unknown,
+      mode: BrushBlendMode.erase,
+    );
+    stroke.clear();
+    expect(shownOver.keys, {inked}, reason: 'shown as before');
+    expect(
+      unknown.tileAt(inked)!.inkBoundsKnown,
+      isFalse,
+      reason: 'its box is not asked for',
+    );
+    final (handed: landed, shown: _) = liftedBothWays(
+      besideTheInk['right']!,
+      base: unknown,
+      mode: BrushBlendMode.erase,
+    );
+    expect({for (final one in landed) one.coord}, {inked});
+  });
+
   test('the ceiling and a selection: handed over as laid again', () {
     final base = paintedBase();
     liftedBothWays(

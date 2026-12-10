@@ -161,11 +161,11 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   /// The call's paper and second tip, which every dab of a stroke shares.
   BrushDabPlan? _engineDabsOf;
 
-  /// Tile coordinate per linear key — the promotion pass walks the
-  /// touched tiles and needs their coordinates back. Its keys ARE the
-  /// touched set, a paint stroke's (a tile made) and a blur's ([_touch])
-  /// alike.
-  final Map<int, TileCoord> _tileCoords = <int, TileCoord>{};
+  /// Each tile the stroke reached, per linear key — the promotion pass
+  /// walks the touched tiles and needs their coordinates back. Its keys ARE
+  /// the touched set, a paint stroke's (a tile made) and a blur's
+  /// ([_touch]) alike ([_reach]).
+  final Map<int, _Reached> _reached = <int, _Reached>{};
 
   /// R28 selection: strokes land only inside this region. Set before the
   /// first dab and never changed mid-stroke — the selection layer is not
@@ -325,7 +325,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   DirtyRegion? get strokeBounds => _strokeBounds;
 
   /// Number of allocated stroke tiles (test/debug oracle for sparseness).
-  int get allocatedTileCount => _tileCoords.length;
+  int get allocatedTileCount => _reached.length;
 
   /// Drops the stroke's tiles so the rasterizer can host the next stroke
   /// (the engine's stroke goes back to be piled on again).
@@ -340,7 +340,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     _engineDabsOf = null;
     _viewsAt = null;
     _tiles.clear();
-    _tileCoords.clear();
+    _reached.clear();
     _tileRevisions.clear();
     _blurBase = null;
     _mixBase = null;
@@ -375,7 +375,8 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   /// pointer move touches a whole neighbourhood of tiles.
   ///
   /// Entries are null where the tile has nothing to show: untouched by
-  /// the stroke, or one the selection takes none of ([_lands]).
+  /// the stroke, one the selection takes none of, or one an eraser crosses
+  /// where [base] holds no ink it meets ([_lands]).
   List<PreBlendedOverlayTile?> preBlendedOverlayTiles({
     required List<TileCoord> coords,
     required BitmapSurface base,
@@ -388,8 +389,8 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     return _landedOnEngine(coords, base, mode, erase);
   }
 
-  /// The results at [coords] on the engine: a coordinate the stroke has not
-  /// reached, or the selection takes none of, has none.
+  /// The results at [coords] on the engine: a coordinate the stroke lays
+  /// nothing at ([_lands]) has none.
   List<PreBlendedOverlayTile?> _landedOnEngine(
     List<TileCoord> coords,
     BitmapSurface base,
@@ -397,13 +398,14 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     bool erase,
   ) {
     final results = List<PreBlendedOverlayTile?>.filled(coords.length, null);
+    final laid = engineBlendModeOf(mode, erase: erase);
     final slots = [
       for (var slot = 0; slot < coords.length; slot += 1)
-        if (_lands(coords[slot])) slot,
+        if (_lands(coords[slot], base, laid)) slot,
     ];
     final landed = _landOnEngine(
       _asksOf([for (final slot in slots) coords[slot]], base),
-      engineBlendModeOf(mode, erase: erase),
+      laid,
       compared: false,
     );
     for (var at = 0; at < slots.length; at += 1) {
@@ -418,9 +420,24 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     return results;
   }
 
-  /// Whether [coord] is one the stroke reached and the selection may take.
-  bool _lands(TileCoord coord) {
-    if (!_tileCoords.containsKey(_tileKey(coord.x, coord.y))) {
+  /// Whether the stroke, [laid] over [base], lays anything at [coord]: a
+  /// coordinate it reached and the selection may take — and, of an eraser,
+  /// one where it meets ink [base] may hold ([_Reached.meetsInkOf]).
+  ///
+  /// 🗣️F-666 (유저 2026-12-08 「지우개로 아무것도 없는곳 지워도 초록띠
+  /// 사라졋다 다시차는거보니 다시 굽는거같은데 바뀐게 없으면?」, 관제 the
+  /// same day ①): an eraser adds no ink (🗣️F-482), so where the cel holds
+  /// no ink it reaches it leaves the cel as it was — answered here, before
+  /// the engine is asked, for the screen under the pen and for pen-up
+  /// alike. ↩️Till then pen-up handed the engine's tile there over as a
+  /// change, and a stroke that erased nothing marked the cel edited: the
+  /// active cut baked again, an undo step stood, the redo line went.
+  bool _lands(TileCoord coord, BitmapSurface base, int laid) {
+    final reached = _reached[_tileKey(coord.x, coord.y)];
+    if (reached == null) {
+      return false;
+    }
+    if (laid == GpuBlend.erase && !reached.meetsInkOf(base.tileAt(coord))) {
       return false;
     }
     final clip = selectionClip;
@@ -728,7 +745,8 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   /// The finished tiles on the engine: each the one [shown] holds where it
   /// shows the stroke's newest revision there, the rest laid as the steps
   /// were (유저 09-17) and compared with the tile under it. A coordinate
-  /// laid with no ink left is a blank tile, which the commit drops.
+  /// laid with no ink left is a blank tile, which the commit drops; one the
+  /// stroke lays nothing at ([_lands]) is none of them.
   List<PromotedStrokeTile> _promotedFromEngine(
     BitmapSurface base,
     int laid,
@@ -742,7 +760,10 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     final again = dabs == null ? null : StrokeLandsAgain._(this, dabs, laid);
     final handed = <TileCoord, PromotedStrokeTile>{};
     final unlaid = <TileCoord>[];
-    for (final coord in _tileCoords.values.where(_lands)) {
+    final lands = _reached.values
+        .map((reached) => reached.coord)
+        .where((coord) => _lands(coord, base, laid));
+    for (final coord in lands) {
       final revision = _tileRevisions[_tileKey(coord.x, coord.y)] ?? 0;
       final step = shown[coord];
       if (step != null && step.revision == revision) {
@@ -801,16 +822,22 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     );
   }
 
-  /// A blur dab rewrote [region]: every tile it reaches is touched, at a
-  /// revision past what it showed — what a paint dab's tiles get
-  /// ([_blendDab]).
-  void _touch(DirtyRegion region) {
-    final range = region.tileRange(tileSize: tileSize);
-    for (var tileY = range.firstY; tileY <= range.lastY; tileY += 1) {
-      for (var tileX = range.firstX; tileX <= range.lastX; tileX += 1) {
+  /// [plan]'s dab reached every tile its clip covers: each touched, at a
+  /// revision past what it showed, its reach there grown by the clip — a
+  /// paint dab's ([_blendDab]) and a blur's ([_rubbedOnEngine]) alike.
+  void _touch(BrushDabPlan plan) {
+    for (var tileY = plan.tileYStart; tileY <= plan.tileYEnd; tileY += 1) {
+      final top = tileY * tileSize;
+      for (var tileX = plan.tileXStart; tileX <= plan.tileXEnd; tileX += 1) {
         final key = _tileKey(tileX, tileY);
         _tileRevisions[key] = (_tileRevisions[key] ?? 0) + 1;
-        _tileCoords[key] ??= TileCoord(x: tileX, y: tileY);
+        final left = tileX * tileSize;
+        (_reached[key] ??= _Reached(TileCoord(x: tileX, y: tileY))).grow(
+          left: plan.left - left,
+          top: plan.top - top,
+          rightExclusive: plan.rightExclusive - left,
+          bottomExclusive: plan.bottomExclusive - top,
+        );
       }
     }
   }
@@ -856,7 +883,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
       return;
     }
     _viewsAt = _blendedDabCount;
-    final coords = _tileCoords.values.toList();
+    final coords = [for (final reached in _reached.values) reached.coord];
     final landed = EngineTileLedger.instance.land(
       [
         for (final coord in coords)
@@ -940,7 +967,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
       radius: BrushBlurPicture.blurRadiusOf(dab),
     ));
     _engineDabsOf ??= plan;
-    _touch(plan.clip);
+    _touch(plan);
     return plan.clip;
   }
 
@@ -994,14 +1021,63 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     }
     _engineDabs.add(_gpuDabOf(plan, mixStep: dab.mix?.step));
     _engineDabsOf ??= plan;
-    for (var tileY = plan.tileYStart; tileY <= plan.tileYEnd; tileY += 1) {
-      for (var tileX = plan.tileXStart; tileX <= plan.tileXEnd; tileX += 1) {
-        final key = _tileKey(tileX, tileY);
-        _tileRevisions[key] = (_tileRevisions[key] ?? 0) + 1;
-        _tileCoords[key] ??= TileCoord(x: tileX, y: tileY);
-      }
-    }
+    _touch(plan);
     return plan.clip;
+  }
+}
+
+/// A tile a stroke reached ([BrushLiveStrokeRasterizer._reached]): where,
+/// and the box its dabs' clips reached, in the tile's own pixels — past its
+/// edges where a dab reaches on.
+final class _Reached {
+  _Reached(this.coord);
+
+  final TileCoord coord;
+
+  int _left = _nowhere;
+  int _top = _nowhere;
+  int _rightExclusive = -_nowhere;
+  int _bottomExclusive = -_nowhere;
+
+  /// Past every pixel a box of the reach can name, either way.
+  static const int _nowhere = 1 << 30;
+
+  void grow({
+    required int left,
+    required int top,
+    required int rightExclusive,
+    required int bottomExclusive,
+  }) {
+    _left = math.min(_left, left);
+    _top = math.min(_top, top);
+    _rightExclusive = math.max(_rightExclusive, rightExclusive);
+    _bottomExclusive = math.max(_bottomExclusive, bottomExclusive);
+  }
+
+  /// Whether the reach meets ink [under] holds, as far as is known with no
+  /// wait: none where there is no tile; where [under]'s box is not known
+  /// yet ([BitmapTile.inkBoundsKnown]) it may — the box is not asked for.
+  ///
+  /// 🗣️F-666 ③ (유저 2026-12-08, by 관제: 「빈곳 지우개는 그거때문에
+  /// 성능이 안좋아지면 안된다는 얘기야. gpu가 기다리게된다하면 오히려
+  /// 안좋아지잖아. 그런거만 고려하고싶단거. 성능은 구조적으로든 이득있으면
+  /// 해볼만하고」): a tile's box is known once its stroke is told — the test
+  /// that tells what each tile is tells its box too
+  /// (`EngineTileLedger.toldOf`). Asking one not told yet would wait for the
+  /// GPU, so that one lands as before.
+  bool meetsInkOf(BitmapTile? under) {
+    if (under == null) {
+      return false;
+    }
+    if (!under.inkBoundsKnown) {
+      return true;
+    }
+    final ink = under.inkBounds;
+    return ink != null &&
+        ink.left < _rightExclusive &&
+        _left < ink.rightExclusive &&
+        ink.top < _bottomExclusive &&
+        _top < ink.bottomExclusive;
   }
 }
 

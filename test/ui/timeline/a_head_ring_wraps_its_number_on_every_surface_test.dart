@@ -10,7 +10,6 @@
 // window, the folded strip and the sheet. What the drawing's head IS is
 // pinned in `cel_number_of_test`, the sheet's cells in
 // `timesheet_document_test`, the XDTS file in `xdts_builder_test`.
-import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -91,7 +90,8 @@ void main() {
   };
 
   // The ring's own law, the cheapest place to say it: what each surface
-  // lays it by is pinned below.
+  // lays it by is pinned below. None of it asks which mark the ring is
+  // (F-669): mark 2's triangle stands in mark 1's box.
   group('the ring keeps its word clear of its line, however long', () {
     const ringLine = inbetweenMarkRingWidth;
     final words = [
@@ -101,12 +101,12 @@ void main() {
       const Size(120, 10),
     ];
 
-    test('mark 1: the word stands 0.15 of its line in from the ring\'s '
-        'line — over and under it, and along it from each corner into the '
-        'round ends', () {
+    test('the word stands 0.15 of its line in from the stadium\'s line — '
+        'over and under it, and along it from each corner into the round '
+        'ends', () {
       for (final word in words) {
-        final box = headRingBoxSize(InbetweenMark.one, word);
-        final at = headRingWordAt(InbetweenMark.one, box, word);
+        final box = headRingBoxSize(word);
+        final at = headRingWordAt(box, word);
         final laid = at & word;
         final gap = word.height * 0.15;
         // The stadium's spine — its straight run — and how far round it
@@ -138,54 +138,22 @@ void main() {
       }
     });
 
-    test('mark 2: the word\'s top corners a line in from the slanted sides, '
-        'its foot over the triangle\'s', () {
-      for (final word in words) {
-        final box = headRingBoxSize(InbetweenMark.two, word);
-        final at = headRingWordAt(InbetweenMark.two, box, word);
-        final laid = at & word;
-        final half = box.width / 2;
-        // A side runs through the foot's corner and the tip: how far in
-        // from it a point stands.
-        double inFromSide(Offset point) {
-          final x = (point.dx - half).abs();
-          final y = box.height - point.dy;
-          return (1 - x / half - y / box.height) /
-              math.sqrt(1 / (half * half) + 1 / (box.height * box.height));
-        }
-
-        for (final corner in [laid.topLeft, laid.topRight]) {
-          expect(
-            inFromSide(corner),
-            greaterThanOrEqualTo(ringLine - 1e-9),
-            reason: '$word: its corner $corner',
-          );
-        }
-        expect(
-          box.height - laid.bottom,
-          greaterThan(ringLine),
-          reason: '$word: over the foot\'s line',
-        );
-      }
-    });
-
     test('the word a box makes room for rings to that box', () {
-      for (final ring in InbetweenMark.values) {
-        for (final room in [60.0, 100.0, 300.0]) {
-          final word = headRingWordRoom(ring, room, 14);
-          expect(
-            headRingBoxSize(ring, Size(word, 14)).width,
-            closeTo(room, 1e-6),
-            reason: '$ring in $room',
-          );
-        }
+      for (final room in [60.0, 100.0, 300.0]) {
+        final word = headRingWordRoom(room, 14);
+        expect(
+          headRingBoxSize(Size(word, 14)).width,
+          closeTo(room, 1e-6),
+          reason: 'in $room',
+        );
       }
     });
   });
 
   test('a tile rings its head\'s number in the cell\'s ink — round for mark '
-      '1, a triangle for mark 2 — round the whole word, however long, and '
-      'nothing round an unringed one', () async {
+      '1, a triangle for mark 2 in the same box, the word where it stands '
+      'in either (F-669) — round the whole word, however long, and nothing '
+      'round an unringed one', () async {
     for (final axis in Axis.values) {
       for (final dpr in [1.0, 1.5, 2.0]) {
         Future<({List<DrawnGridShape> rings, Rect word})> tile(
@@ -235,10 +203,15 @@ void main() {
           isEmpty,
           reason: '$axis at $dpr: a number no hand ringed',
         );
+        final laid = <InbetweenMark, List<({Rect ring, Rect word})>>{};
         for (final ring in InbetweenMark.values) {
           final where = '$axis, $ring at $dpr';
           final short = await tile('A1', ring);
           final long = await tile('A1234567', ring);
+          laid[ring] = [
+            for (final (:rings, :word) in [short, long])
+              (ring: rings.single.rect, word: word),
+          ];
           for (final (:rings, :word) in [short, long]) {
             expect(rings, hasLength(1), reason: where);
             final drawn = rings.single;
@@ -264,10 +237,8 @@ void main() {
             );
             expect(
               word.center.dy - drawn.rect.center.dy,
-              ring == InbetweenMark.one ? closeTo(0, 1) : greaterThan(1),
-              reason: ring == InbetweenMark.one
-                  ? '$where: in the ring\'s middle'
-                  : '$where: standing on the triangle\'s foot',
+              closeTo(0, 1),
+              reason: '$where: in the ring\'s middle',
             );
           }
           // Along a row the block takes the longer word on; across a
@@ -280,6 +251,13 @@ void main() {
             );
           }
         }
+        expect(
+          laid[InbetweenMark.two],
+          laid[InbetweenMark.one],
+          reason:
+              '$axis at $dpr: 「동그라미 넣었을때랑 같은위치」 — the word as '
+              'it stands in mark 1\'s ring, and the triangle in that box',
+        );
       }
     }
   });
@@ -334,6 +312,53 @@ void main() {
             reason: '$where: the ops its tile bakes of span [$start, $end)',
           );
         }
+      }
+    }
+  });
+
+  test('🚨a row lays its word over its ring where its tile is not up, as '
+      'its tile lays its words over its marks (F-669: 「글자가 우선이니까 '
+      '도형은 아래」)', () {
+    const blocks = {
+      0: TimelineExposure.drawing(FrameId('key'), length: 4),
+      6: TimelineExposure.drawing(FrameId('key'), length: 2),
+    };
+    for (final axis in Axis.values) {
+      for (final ring in InbetweenMark.values) {
+        final drawn = listenToGridShapes();
+        List<Rect> ringsSoFar() => [
+          for (var at = 0; at < drawn.streams.length; at += 1)
+            if (drawn.shapesOf(at) case [final only]
+                when only.op == opOf(ring))
+              only.rect,
+        ];
+        final canvas = _WordsOverRings(ringsSoFar);
+        rowPainter(
+          axis,
+          name: 'A1',
+          ring: ring,
+          blocks: blocks,
+          cell: 200,
+          devicePixelRatio: 1.5,
+        ).paint(
+          canvas,
+          sizeAlong(axis, along: 200.0 * frames, across: rowExtent),
+        );
+        final rings = ringsSoFar();
+        expect(rings, hasLength(2), reason: '⛔전제: $axis, $ring — 「그림마다」');
+        // Each block's word, the one its ring stands round — and the rings
+        // drawn by the time it was.
+        final ringed = [
+          for (final (:word, :under) in canvas.words)
+            if (rings.indexWhere((ring) => ring.contains(word.center))
+                case final at when at >= 0)
+              (ring: at, under: under),
+        ];
+        expect(
+          ringed,
+          [(ring: 0, under: 1), (ring: 1, under: 2)],
+          reason: '$axis, $ring: each block\'s ring drawn before its word',
+        );
       }
     }
   });
@@ -396,6 +421,40 @@ void main() {
       closeTo(words.single.center.dx, _single),
       reason: '$where: centred on its word',
     );
+    expect(
+      ringed.drawn.indexOf(box) < ringed.drawn.indexOf(words.single),
+      isTrue,
+      reason: '$where: the ring under its word (F-669)',
+    );
+    if (ring == InbetweenMark.two) {
+      final round = _Rings();
+      paint(round, InbetweenMark.one);
+      final (_, roundBox) = [
+        for (final shape in round.rings)
+          if (!plain.rings.contains(shape)) shape,
+      ].single;
+      expect(
+        ringed.words,
+        round.words,
+        reason:
+            '$where: 「동그라미 넣었을때랑 같은위치」 — every word where '
+            'it stands with mark 1',
+      );
+      // A path's bounds are read back in single precision ([_single]).
+      expect(
+        [box.left, box.top, box.right, box.bottom],
+        [
+          for (final edge in [
+            roundBox.left,
+            roundBox.top,
+            roundBox.right,
+            roundBox.bottom,
+          ])
+            closeTo(edge, _single),
+        ],
+        reason: '$where: the triangle in mark 1\'s box',
+      );
+    }
   }
 
   test('the flip window rings the head\'s number in its slot', () {
@@ -420,7 +479,7 @@ void main() {
     for (final ring in InbetweenMark.values) {
       final painters = <InbetweenMark?, CustomPainter>{};
       late Size size;
-      for (final drawn in [null, ring]) {
+      for (final drawn in [null, ...InbetweenMark.values]) {
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
@@ -549,26 +608,54 @@ class _Rings extends CanvasTransforms {
   final rings = <(InbetweenMark, Rect)>[];
   final words = <Rect>[];
 
+  /// Every ring's box and word's box, in the order they were drawn.
+  final drawn = <Rect>[];
+
   @override
   void saveLayer(Rect? bounds, Paint paint) => save();
 
   @override
-  void drawDRRect(RRect outer, RRect inner, Paint paint) => rings.add((
-    InbetweenMark.one,
-    MatrixUtils.transformRect(current, outer.outerRect),
-  ));
+  void drawDRRect(RRect outer, RRect inner, Paint paint) =>
+      _ring(InbetweenMark.one, outer.outerRect);
 
   @override
-  void drawPath(Path path, Paint paint) => rings.add((
-    InbetweenMark.two,
-    MatrixUtils.transformRect(current, path.getBounds()),
-  ));
+  void drawPath(Path path, Paint paint) =>
+      _ring(InbetweenMark.two, path.getBounds());
+
+  void _ring(InbetweenMark ring, Rect bounds) {
+    final box = MatrixUtils.transformRect(current, bounds);
+    rings.add((ring, box));
+    drawn.add(box);
+  }
 
   @override
-  void drawParagraph(ui.Paragraph paragraph, Offset offset) => words.add(
-    MatrixUtils.transformRect(
+  void drawParagraph(ui.Paragraph paragraph, Offset offset) {
+    final box = MatrixUtils.transformRect(
+      current,
+      offset & Size(paragraph.maxIntrinsicWidth, paragraph.height),
+    );
+    words.add(box);
+    drawn.add(box);
+  }
+}
+
+/// Each word painted, and how many rings the grid's raster had drawn
+/// ([ringsSoFar]) by then.
+class _WordsOverRings extends CanvasTransforms {
+  _WordsOverRings(this.ringsSoFar);
+
+  final List<Rect> Function() ringsSoFar;
+  final words = <({Rect word, int under})>[];
+
+  @override
+  void saveLayer(Rect? bounds, Paint paint) => save();
+
+  @override
+  void drawParagraph(ui.Paragraph paragraph, Offset offset) => words.add((
+    word: MatrixUtils.transformRect(
       current,
       offset & Size(paragraph.maxIntrinsicWidth, paragraph.height),
     ),
-  );
+    under: ringsSoFar().length,
+  ));
 }

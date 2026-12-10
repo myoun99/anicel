@@ -106,16 +106,17 @@ void main() {
   }, skip: windowsOnly);
 
   test('a Raw Input record says the tilt and the twist only when the '
-      'report carried them', () {
-    final posed = Float32List.fromList([1, 7, 12.5, -30, 1, 135, 1]);
+      'report carried them, and how long ago it was heard', () {
+    final posed = Float32List.fromList([1, 7, 12.5, -30, 1, 135, 1, 42]);
     final state = QaTabletBridge.rawStateFrom(posed);
     expect(state.flags, 1);
     expect(state.sequence, 7);
     expect(state.tilt, (x: 12.5, y: -30.0));
     expect(state.twistDegrees, 135);
+    expect(state.heardAgo, const Duration(milliseconds: 42));
 
     final bare = QaTabletBridge.rawStateFrom(
-      Float32List.fromList([1, 8, 0, 0, 0, 0, 0]),
+      Float32List.fromList([1, 8, 0, 0, 0, 0, 0, double.infinity]),
     );
     expect(
       bare.tilt,
@@ -126,6 +127,14 @@ void main() {
       bare.twistDegrees,
       isNull,
       reason: 'a report with no twist is not a pen turned to 0°',
+    );
+    expect(bare.heardAgo, isNull, reason: 'none heard since the start');
+
+    // The room the bridge hands the observer holds all a record says.
+    expect(
+      QaTabletBridge.rawStateFrom(Float32List(QaTabletBridge.rawFloats))
+          .heardAgo,
+      Duration.zero,
     );
   });
 }

@@ -487,6 +487,7 @@ void main() {
           session: session,
           format: const ExportFormatSelection(kind: ExportMediaKind.still),
           layerFx: ExportLayerFx.on,
+          cameraLook: cameraLookUnsaid,
         ).leftOutOfRows(frameOf(session)),
         isEmpty,
       );

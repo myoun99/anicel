@@ -26,7 +26,9 @@ void main() {
     return (
       drag: BlockMarkerDrag(
         from: 2,
-        movedTo: (to) => holding.contains(to) ? rowWithMarkerOn(to) : null,
+        movedTo: (to) => holding.contains(to)
+            ? {const LayerId('A'): rowWithMarkerOn(to)}
+            : null,
         formsOf: (row) => (shown: row, global: null),
         preview: preview,
         commit: committed.add,
@@ -37,7 +39,9 @@ void main() {
   }
 
   String? shownRow(ValueNotifier<TimelineDragPreview?> preview) =>
-      (preview.value as ExposureEdgeDragPreview?)?.previewLayer.name;
+      (preview.value as BlockMoveDragPreview?)
+          ?.previewLayers[const LayerId('A')]
+          ?.name;
 
   test('a step onto a cell that takes it shows the row with the marker '
       'there, and lands nothing', () {

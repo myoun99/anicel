@@ -904,17 +904,11 @@ void main() {
           row: row,
           linked: sibling,
         );
-        // I-41: the file was placed from the row stood on, and the landing
-        // stands on the row it made — so the first press walks back there.
-        s.undo();
-        expect(
-          layerAnywhereOrNull(
-            s.cutCommandCoordinator.repository.requireProject(),
-            row.id,
-          ),
-          isNotNull,
-          reason: 'a walk, not a step',
-        );
+        // The landing seats the user on the row it made, and an edit that
+        // seats the user is looked at from that seat (`HistoryPlaces.stamp`)
+        // — one undo takes it out, as the paste's and the duplicate's below.
+        // ↩️It pinned a walk first (11-08): the landing seated the user only
+        // after its bake's first wait, so the step was made on the row before.
         expectOneUndoTakesItOut(s, before, row: row);
       });
 

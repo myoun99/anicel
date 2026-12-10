@@ -3,6 +3,7 @@ import 'dart:ui' show Offset, Rect;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:vector_math/vector_math_64.dart' show Vector3;
 
+import '../core/display_filter.dart' show PictureLanding;
 import '../core/point_bounds.dart';
 import '../models/camera_pose.dart';
 import '../models/canvas_point.dart';
@@ -125,12 +126,22 @@ Rect cameraFramesBounds(Iterable<List<Offset>> frames) =>
 
 /// What a render looks through: a camera [pose] over a frame of
 /// [frameSize] canvas pixels at zoom 1 — the camera's own, or one standing
-/// over a region of the canvas ([cameraViewOver]).
-typedef CameraView = ({CameraPose pose, CanvasSize frameSize});
+/// over a region of the canvas ([cameraViewOver]) — and how what it shoots
+/// lands on the pixels it is shot onto ([PictureLanding]): the camera's
+/// look where it is the camera's own (`Camera.shotLanding`, F-652-Q1).
+typedef CameraView = ({
+  CameraPose pose,
+  CanvasSize frameSize,
+  PictureLanding landing,
+});
 
 /// A camera that shows exactly [region] of the canvas: square to it over
 /// its centre, its frame the region's size. [region] is in whole canvas
 /// pixels — a render has no half pixels to give.
+///
+/// Landed [PictureLanding.fitted]: it is no camera of the film's but the
+/// canvas itself, and lands as the canvas does (F-652-Q1 — 「카메라를 탄
+/// 그림만」).
 CameraView cameraViewOver(Rect region) => (
   pose: CameraPose(
     center: CanvasPoint(x: region.center.dx, y: region.center.dy),
@@ -139,6 +150,7 @@ CameraView cameraViewOver(Rect region) => (
     width: region.width.round(),
     height: region.height.round(),
   ),
+  landing: PictureLanding.fitted,
 );
 
 /// What a panel's picture shows: the canvas [region] its cell's moving

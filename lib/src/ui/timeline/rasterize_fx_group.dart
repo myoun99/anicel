@@ -6,6 +6,8 @@ import '../../models/layer.dart';
 import '../../models/layer_effect.dart'
     show EffectId, resolveLayerEffectsAt;
 import '../../models/layer_id.dart';
+import '../../models/track_transform_lane_carrier.dart'
+    show trackIdOfTransformLaneCarrier;
 import '../../services/editing/fx_bake_plan.dart';
 import '../dialogs/app_confirm_dialog.dart' show showAppNotice;
 import '../editor_session_manager.dart';
@@ -22,12 +24,20 @@ import 'transform_lane_policy.dart' show transformGroupHeaderLane;
 /// draws it: none where the header is neither an fx's, the transform's nor
 /// the reference's; its press null where it bakes nothing now —
 /// 🗣️I-120-Q8 「폴더 · 조정 레이어 둘 다 버튼이 꺼진다」, the slot kept.
+///
+/// None on a V row's lane carrier: its chain is the track's, with no row's
+/// pictures to bake into — as the conte's V row has worn none since I-120
+/// gave the S rows theirs (ff4dc6588), so a V row in the effects panel
+/// (I-199 ②) is the conte's row.
 ({VoidCallback? press})? rasterizeLaneGroupOf(
   BuildContext context,
   EditorSessionManager session,
   Layer layer,
   PropertyLaneRow lane,
 ) {
+  if (trackIdOfTransformLaneCarrier(layer.id) != null) {
+    return null;
+  }
   if (lane.laneId == referenceGroupLaneId) {
     return _referenceRasterize(context, session, layer);
   }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/bounded_memo.dart';
+import '../../core/signed_memo.dart';
 import '../text/word_condensation.dart';
 import '../theme/app_theme.dart';
 import '../theme/conte_ink.dart';
@@ -202,26 +204,52 @@ Color timelineInBlockInk({bool dimmed = false}) => dimmed
 /// draws the test face, whose metrics are symmetric — the difference
 /// measures 0 there. What a test CAN pin is that the box is the size asked
 /// for.
+///
+/// 🚨ONE STYLE OBJECT A LOOK, for as long as [base] lives
+/// ([BoundedMemoOn], F-658 2026-12-09): a row's words are set in it at
+/// every word of every paint, and the glyph cache finds a word by its
+/// style's object (`laid_out_glyph.dart`'s `_styleKeys`). ↩️Two copies a
+/// word, each hashed whole by the cache at every lookup.
 TextStyle timelineBlockWordStyle(
   TextStyle base, {
   required Color ink,
   required double fontSize,
   required bool bold,
-}) => timelineWordInkCentred(
-  base.copyWith(
-    color: ink,
-    fontSize: fontSize,
-    fontWeight: bold ? FontWeight.bold : base.fontWeight,
+}) => _blockWordLooks.resolve(
+  base,
+  (ink, fontSize, bold),
+  () => timelineWordInkCentred(
+    base.copyWith(
+      color: ink,
+      fontSize: fontSize,
+      fontWeight: bold ? FontWeight.bold : base.fontWeight,
+    ),
   ),
 );
+
+final BoundedMemoOn<(Color, double, bool), TextStyle> _blockWordLooks =
+    BoundedMemoOn("a base's block word looks", _blockWordLooksABaseKeeps);
+
+/// The looks [timelineBlockWordStyle] keeps of one base before it starts
+/// over — a few inks at a few sizes, bold or not.
+const int _blockWordLooksABaseKeeps = 64;
 
 /// [style] set so a word's box stands symmetric about its ink — `height: 1`,
 /// the leading spread evenly ([timelineBlockWordStyle]'s why) — what a word
 /// centred by its box, or closed round by a ring (`head_ring.dart`), is set
-/// in.
-TextStyle timelineWordInkCentred(TextStyle style) => style.copyWith(
-  height: 1,
-  leadingDistribution: TextLeadingDistribution.even,
+/// in. One object a style for as long as [style] lives, as the block word's
+/// type is.
+TextStyle timelineWordInkCentred(TextStyle style) => _inkCentred.resolve(
+  style,
+  null,
+  () => style.copyWith(
+    height: 1,
+    leadingDistribution: TextLeadingDistribution.even,
+  ),
+);
+
+final SignedMemo<Null, TextStyle> _inkCentred = SignedMemo(
+  'a style centred on its ink',
 );
 
 /// The type a block's NAME is set in under [base]: the ambient type, at
@@ -342,7 +370,7 @@ typedef TimelineBlockWordSlot = ({
 ///
 /// ⚠️Whole, not derived from the row's paper: it is no state of the drawing
 /// but a fault, and the colour labels are pastels it must not be taken for.
-/// Its block is never an empty one (`timelineFrameBlockLook`).
+/// Its block is never an empty one (`TimelineBlockFaces`).
 Color get timelineUnreadableCelPaperColor => AppColors.danger;
 
 /// The PLAIN (non-block) frame grid's border alpha (UI-R14 #4): ONE

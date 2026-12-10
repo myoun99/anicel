@@ -61,3 +61,36 @@ ui.FilterQuality filterQualityForDisplayScale(double scale) => scale <= 0.5
     : scale < 1
     ? ui.FilterQuality.low
     : ui.FilterQuality.none;
+
+/// How a picture lands on the device pixels it is shown on.
+///
+/// 🗣️F-652-Q1 (유저 2026-12-05: 「둘 다 — 설정으로 고른다」 · 「기본값은
+/// 프로방식」): a picture shot through the camera — a run seen through the
+/// camera view, a film, a still, a conte panel — lands as the camera's look
+/// says (`Camera.shotLanding`); the canvas seen through no camera lands
+/// [fitted] always (T21 above, F-67/F-83 at `renderSnappedViewport`).
+/// ↩️Every picture landed fitted: a camera moving slowly (TU · TB) moved
+/// the picture less in a frame than the snap's half a pixel, so it stood
+/// still for frames and hopped a pixel — After Effects' Draft quality, not
+/// its final render (F-652: 「카메라가 떨리는데 … 이거 프로…」).
+enum PictureLanding {
+  /// On the pixel grid: the pan snapped to whole device pixels and their
+  /// sampling phase (`renderSnappedViewport`), read by
+  /// [filterQualityForDisplayScale] — a magnified view's pixels as they are.
+  fitted,
+
+  /// Where the view puts it, to a part of a pixel, read filtered at every
+  /// scale ([filterQualityLanded]) — After Effects' Best quality, which its
+  /// render queue renders by: a camera moving slowly moves it smoothly.
+  smooth,
+}
+
+/// [filterQualityForDisplayScale] for a picture that lands as [landing]:
+/// the same, but a [PictureLanding.smooth] one is never read `none` — it is
+/// read bilinear where the display's law shows pixels, or a part of a pixel
+/// off them would show as no move at all.
+ui.FilterQuality filterQualityLanded(double scale, PictureLanding landing) =>
+    switch ((landing, filterQualityForDisplayScale(scale))) {
+      (PictureLanding.smooth, ui.FilterQuality.none) => ui.FilterQuality.low,
+      (_, final quality) => quality,
+    };

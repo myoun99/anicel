@@ -58,50 +58,26 @@ class _XSheetGridHeaders {
   Widget _laneHeader(TimelineDisplayRow entry) {
     // The header subscribes to the cursor itself, on a layer of its own
     // ([TimelineLaneControlsRow]).
-    return TimelineDragPreviewRowGate(
-      dragPreview: _state.widget.hooks.dragPreview,
-      layer: entry.layer,
-      slice: (layer) => laneRowSlice(layer, entry.lane!.laneId),
-      rowBuilder: (context, layer) => _laneControls(entry, layer),
+    return timelineLaneLabel(
+      _state.widget.hooks.laneLabels,
+      entry,
+      _lanePlace(entry),
     );
   }
 
-  /// [entry]'s header as [layer] shows it: the committed layer's is what
-  /// the header is kept by, a preview's what the gate builds mid-drag.
-  TimelineLaneControlsRow _laneControls(
-    TimelineDisplayRow entry,
-    Layer layer,
-  ) => TimelineLaneControlsRow(
-    axis: Axis.vertical,
-    keyPrefix: 'xsheet',
-    layer: layer,
-    lane: previewedLaneRow(
-      row: entry,
-      previewLayer: layer,
-      lanesForLayer: _state.widget.hooks.lanesOf,
-    ),
+  /// Where the sheet lays [entry]'s lane header: turned, across its
+  /// column, at the natural extent like every other header — the rail
+  /// window above is what cuts it.
+  TimelineLaneLabelPlace _lanePlace(TimelineDisplayRow entry) => (
     metrics: _state._metrics,
     width: timelineDisplayRowExtent(entry, _state._metrics),
-    // Laid out at the natural extent like every other header; the
-    // rail window above is what cuts it.
     height: naturalHeaderExtent,
-    frameCursor: _state.widget.hooks.frameCursor,
-    onSelectFrame: _state.widget.hooks.onSelectFrame,
-    laneEdit: _state.widget.hooks.laneEdit,
-    onToggleLaneGroup: _state.widget.hooks.onToggleLaneGroup,
-    onToggleLaneGroupEnabled: _state.widget.hooks.onToggleLaneGroupEnabled,
-    onSetLaneGroupBasis: _state.widget.hooks.onSetLaneGroupBasis,
-    onRasterizeLaneGroup: _state.widget.hooks.onRasterizeLaneGroup,
-    onResetLaneGroup: _state.widget.hooks.onResetLaneGroup,
-    laneSpan: _state.widget.hooks.laneRange?.selection,
-    currentRowHooks: _state.widget.hooks.currentRowHooks,
-    // The SAME answer the layer's own column header reads, so a
-    // group header's fx lands in the sheet's fx row (R5 #7).
+    axis: Axis.vertical,
+    keyPrefix: 'xsheet',
+    leadingInset: 0,
+    // The SAME answer the layer's own column header reads, so a group
+    // header's fx lands in the sheet's fx row (R5 #7).
     optionalColumns: _state.widget.hooks.optionalRailColumns,
-    laneGraphs: _state.widget.hooks.laneGraphs,
-    laneGraphVerbs: _state.widget.hooks.laneGraphVerbs,
-    seat: entry.graph,
-    folded: entry.folded,
   );
 
   /// [entry]'s column header, draggable — kept while nothing it is built
@@ -122,7 +98,12 @@ class _XSheetGridHeaders {
         _state._berths,
         entry,
         (
-          committed: _laneControls(entry, entry.layer),
+          committed: timelineLaneControls(
+            grid.hooks.laneLabels,
+            entry,
+            entry.layer,
+            _lanePlace(entry),
+          ),
           dragPreview: grid.hooks.dragPreview,
           drag: drag,
         ),

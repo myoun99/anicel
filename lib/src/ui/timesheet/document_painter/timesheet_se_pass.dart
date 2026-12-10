@@ -274,9 +274,9 @@ class _TimesheetSePass {
       spacing: start.seSpacing ?? SeDialogueSpacing.standard,
       shownFrom: top - spanTop,
       shownTo: bottom - spanTop,
-      style: _painter.face.copyWith(
-        color: TimesheetDocumentPainter._ink,
-        fontSize: 9,
+      style: styleInked(
+        styleSized(_painter.face, 9),
+        TimesheetDocumentPainter._ink,
       ),
       setWord: paintScaledText,
     );

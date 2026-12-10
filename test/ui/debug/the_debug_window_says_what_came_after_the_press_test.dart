@@ -78,6 +78,7 @@ void main() {
       budgets: [],
       stroke: [],
       press: rows,
+      caught: [],
     );
     expect(everyLine(reading), containsAllInOrder(rows));
   });

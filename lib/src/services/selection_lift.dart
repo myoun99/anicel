@@ -7,6 +7,7 @@ import 'package:gpu_engine/gpu_engine.dart'
         GpuColour,
         GpuMask,
         GpuPool,
+        GpuRefused,
         GpuSampling,
         GpuStampPicture,
         GpuTile,
@@ -373,6 +374,55 @@ SelectionPixels? liftSelectionPixels({
       : _lifted(surface, read, (clip: () => read.clip, box: read.box), stampId);
 }
 
+/// [liftSelectionPixels] with no wait for the GPU here: on the engine's
+/// grid its gather handed to the engine's thread
+/// (`GpuCelPixels.lifted`), and what it took once the GPU has said whether
+/// it took any — the same pixels, kept on the engine as they are
+/// ([EngineStampPictures.lifted]), null where it took none. A gather the
+/// engine refused is taken the waited way, which says why; off the grid
+/// the pixels' road answers at once.
+///
+/// 🗣️card whole-canvas-pixel-verbs-are-slow-on-a-5000-canvas ③
+/// (브러시/렌더링 2026-12-10): 픽셀 복사 waited at the press for the lift
+/// to say whether it took anything — 🔬24–43 ms of a copy on the
+/// desktop's VM, its bytes read ahead already.
+Future<SelectionPixels?> liftSelectionPixelsAhead({
+  required CanvasSelectionRegion region,
+  required BitmapSurface surface,
+  required SelectionMaskOptions options,
+  required String stampId,
+}) async {
+  final read = _readOf(region, surface, options);
+  if (read == null) {
+    return null;
+  }
+  final gather = (clip: () => read.clip, box: read.box);
+  if (!_gathersOnTheEngine(surface)) {
+    return _lifted(surface, read, gather, stampId);
+  }
+  final lifted = _gatherOnEngine(
+    surface: surface,
+    clip: read.clip,
+    takeWholePixels: read.takeWholePixels,
+    by: EngineCelPixels.pass.lifted,
+  );
+  if (lifted == null) {
+    return null;
+  }
+  final bool took;
+  try {
+    took = await lifted.took;
+  } on GpuRefused {
+    return _lifted(surface, read, gather, stampId);
+  }
+  if (!took) {
+    return null;
+  }
+  final lift = _liftWaitedFor(surface, gather.clip, read.takeWholePixels);
+  final stamp = _keptOnEngine(lifted.picture, read.box, lift, stampId);
+  return _taken(read, gather, stamp);
+}
+
 /// What [read] takes off [surface] through [gather], as the stamp named
 /// [id] — the surface pixels under the mask, straight alpha, byte copies:
 /// null where it takes nothing.
@@ -382,22 +432,23 @@ SelectionPixels? _lifted(
   _Gather gather,
   String id,
 ) {
-  final (:clip, box: _, :takeWholePixels) = read;
   final stamp = _liftedStamp(
     surface: surface,
     gather: gather,
-    takeWholePixels: takeWholePixels,
+    takeWholePixels: read.takeWholePixels,
     id: id,
   );
-  return stamp == null
-      ? null
-      : (
-          clip: clip,
-          box: gather.box,
-          stamp: stamp,
-          takeWholePixels: takeWholePixels,
-        );
+  return stamp == null ? null : _taken(read, gather, stamp);
 }
+
+/// [stamp] — what [read] took through [gather] — as what a selection takes
+/// off a cel.
+SelectionPixels _taken(_Read read, _Gather gather, BrushStampImage stamp) => (
+  clip: read.clip,
+  box: gather.box,
+  stamp: stamp,
+  takeWholePixels: read.takeWholePixels,
+);
 
 /// What a lift gathers through — asked at each take ([_liftWaitedFor]) —
 /// and the box it gathers over, its stamp's.

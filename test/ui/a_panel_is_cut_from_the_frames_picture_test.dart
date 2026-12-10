@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
+import 'package:anicel/src/models/app_camera_look_settings.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -146,6 +148,50 @@ void main() {
           reason: 'none made, none let go',
         );
       }
+    });
+  });
+
+  // 🗣️F-652-Q3 (유저 2026-12-05): 「따로로 하자」 — a panel lands as its
+  // door says: a conte PDF's cell as the conte tab's row, a panel on screen
+  // as the screen's.
+  testWidgets('a panel lands as its door says, the screen\'s row where none '
+      'does: 최고 blends the ink\'s edge where it is magnified, 초안 lays '
+      'it on the pixels', (tester) async {
+    addTearDown(
+      () => AppCameraLookSettings.settings.value =
+          const AppCameraLookSettings(),
+    );
+    await tester.runAsync(() async {
+      final session = halfInked();
+      addTearDown(session.dispose);
+      final cut = session.requireActiveCut;
+      Future<int> blended(PanelPictures pictures) async {
+        const width = 128;
+        final image = await pictures.render(cut, 0, width: width);
+        final bytes = (await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!;
+        image.dispose();
+        expect(bytes.getUint8((width ~/ 2 * width) * 4), 0, reason: 'ink');
+        var between = 0;
+        for (var x = 0; x < width; x += 1) {
+          final red = bytes.getUint8((width ~/ 2 * width + x) * 4);
+          if (red != 0 && red != 255) {
+            between += 1;
+          }
+        }
+        return between;
+      }
+
+      PanelPictures saying(PictureLanding look) =>
+          PanelPictures(session: session, landing: () => look);
+      expect(await blended(saying(PictureLanding.fitted)), 0);
+      expect(await blended(saying(PictureLanding.smooth)), greaterThan(0));
+      expect(await blended(PanelPictures(session: session)), greaterThan(0));
+      AppCameraLookSettings.settings.value = const AppCameraLookSettings(
+        landing: PictureLanding.fitted,
+      );
+      expect(await blended(PanelPictures(session: session)), 0);
     });
   });
 

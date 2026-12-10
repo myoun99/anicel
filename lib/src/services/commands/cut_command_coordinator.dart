@@ -278,7 +278,7 @@ class CutCommandCoordinator {
   void setTimesheetFormat({
     required TimesheetInfo info,
     CutId? cutId,
-    TimesheetSheetKind? kind,
+    TimesheetSheet? kind,
     ({bool? to})? fixedText,
   }) => _projectSettings.setTimesheetFormat(
     info: info,

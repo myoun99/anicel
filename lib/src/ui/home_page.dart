@@ -21,7 +21,6 @@ import '../services/flutter_test_run.dart';
 import '../controllers/default_project_helpers.dart';
 import '../models/frame.dart' show InbetweenMark;
 import '../models/project.dart';
-import '../models/working_panel.dart';
 import '../native/app_kernels_ahead.dart';
 import '../native/device_battery.dart';
 import '../native/drawing_engines.dart';
@@ -45,6 +44,7 @@ import '../services/persistence/photo_picker.dart' show PhotoPicker;
 import '../services/persistence/app_accent_settings_store.dart';
 import '../services/persistence/app_camera_path_settings_store.dart';
 import '../services/persistence/app_frame_count_settings_store.dart';
+import '../services/persistence/app_camera_look_settings_store.dart';
 import '../services/persistence/app_frame_grid_settings_store.dart';
 import '../services/persistence/app_onion_skin_settings_store.dart';
 import '../services/persistence/app_pixel_verb_settings_store.dart';
@@ -84,6 +84,8 @@ import 'input/warmer_hand.dart';
 import '../services/input/pencil_interaction_service.dart';
 import 'shortcuts/touch_shortcuts.dart';
 import 'brush/canvas_selection_commands.dart';
+import 'canvas/canvas_selection_layer.dart' show SelectionNudgeWay;
+import 'selection_nudge_press.dart';
 import 'brush/canvas_traces.dart';
 import 'brush/cel_text_commands.dart';
 import 'brush/canvas_view_commands.dart';
@@ -110,9 +112,9 @@ import 'shortcuts/panel_keys.dart';
 import 'shortcuts/shortcut_settings_store.dart';
 import 'timeline/frame_panel_transport.dart' show panelTransportFor;
 import 'timeline/instance_editor_commands.dart'
-    show autoNameWithWindow, editOnPanel;
+    show autoNameWithWindow, editOnPanel, stripLeadingZerosOn;
 import 'timeline/layer_name_commands.dart' show deleteRowSelectionWithDialog;
-import 'timeline/ruler_marker_commands.dart' show editRulerMarkerAtPlayhead;
+import 'timeline/marker_commands.dart' show editRulerMarkerAtPlayhead;
 import 'timeline/merge_layer_rows.dart';
 import 'timeline/frame_pill_windows.dart'
     show showMarkEveryDialog, showTimelineCommaCountDialog;
@@ -306,6 +308,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     uiScaleStore: _unlessTesting(AppUiScaleStore.new),
     onionSkinSettingsStore: _unlessTesting(AppOnionSkinSettingsStore.new),
     frameGridSettingsStore: _unlessTesting(AppFrameGridSettingsStore.new),
+    cameraLookSettingsStore: _unlessTesting(AppCameraLookSettingsStore.new),
     frameCountSettingsStore: _unlessTesting(AppFrameCountSettingsStore.new),
     cameraPathSettingsStore: _unlessTesting(AppCameraPathSettingsStore.new),
     pixelVerbSettingsStore: _unlessTesting(AppPixelVerbSettingsStore.new),
@@ -1597,6 +1600,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (panel.canToggleMarker) {
           panel.toggleMarker();
         }
+      // I-206: 앞자리 0 제거 — its button's press, a join asked first.
+      case EditorActionIds.frameStripLeadingZeros:
+        final panel = _workingPanel;
+        if (panel.canStripLeadingZeros) {
+          unawaited(stripLeadingZerosOn(context, _session, panel: panel));
+        }
       // I-40: the frame pill's standing switch, by key — its button's press.
       case EditorActionIds.frameAutoCreate:
         toggleAutoCreateFrameOnDraw(_session);
@@ -1645,6 +1654,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _invertSelection(InvertReach.canvas);
       case EditorActionIds.selectionInvert:
         _invertSelection(InvertReach.pasteboard);
+      // I-200: the selection pill's ▲▼◀▶, by key — the press's one door.
+      case EditorActionIds.selectionNudgeUp:
+        unawaited(pressSelectionNudge(context, _session, SelectionNudgeWay.up));
+      case EditorActionIds.selectionNudgeDown:
+        unawaited(
+          pressSelectionNudge(context, _session, SelectionNudgeWay.down),
+        );
+      case EditorActionIds.selectionNudgeLeft:
+        unawaited(
+          pressSelectionNudge(context, _session, SelectionNudgeWay.left),
+        );
+      case EditorActionIds.selectionNudgeRight:
+        unawaited(
+          pressSelectionNudge(context, _session, SelectionNudgeWay.right),
+        );
       case EditorActionIds.layerUp:
         _timelineLayerNav.step(-1);
         _session.revealSelection();
@@ -1760,16 +1784,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// context every bound film verb spoke to then — a session's pick, not a
   /// ruling: the order was 「여러 단축키 기존 버튼에 연결」), so the
   /// storyboard's own pill and its keys answered differently.
-  ToolbarPanelContext get _workingPanel => switch (_session.workingPanel) {
-    WorkingPanel.timeline => TimelineToolbarPanelContext(
-      _session,
-      waitIn: context,
-    ),
-    WorkingPanel.storyboard => StoryboardToolbarPanelContext(
-      _session,
-      waitIn: context,
-    ),
-  };
+  ToolbarPanelContext get _workingPanel =>
+      workingPanelContextOf(_session, waitIn: context);
 
   /// A 1/2/3/4 key: that button, on the panel being worked in.
   void _setCommaByKey(int comma) {

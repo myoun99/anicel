@@ -125,6 +125,43 @@ void main() {
       expect(files.values.every((file) => file.disposed), isTrue);
     });
 
+    testWidgets('🗣️I-205 a file read again is let go of — its pictures, its '
+        'refusal and its open file — and opened anew; the others stay', (
+      tester,
+    ) async {
+      final files = <String, FakePdfDocument?>{
+        movie.path: pages(1),
+        still.path: pages(1),
+      };
+      final pictures = poolOf(files);
+      addTearDown(pictures.dispose);
+      for (final asset in [movie, still, book]) {
+        pictures.pictureOf(asset, page: 0, width: 160);
+        await settle(tester);
+      }
+      final first = files[movie.path]!;
+      final kept = pictures.pictureOf(still, page: 0, width: 160);
+      expect(pictures.pictureOf(movie, page: 0, width: 160), isNotNull);
+      expect(kept, isNotNull, reason: 'premise');
+      files[movie.path] = pages(1);
+      files[book.path] = pages(1);
+      opened.clear();
+      var told = 0;
+      pictures.addListener(() => told += 1);
+
+      pictures.readAgain({movie.path, book.path});
+
+      expect(told, 1);
+      expect(pictures.pictureOf(movie, page: 0, width: 160), isNull);
+      await settle(tester);
+      expect(first.disposed, isTrue);
+      expect(pictures.pictureOf(movie, page: 0, width: 160), isNotNull);
+      pictures.pictureOf(book, page: 0, width: 160);
+      await settle(tester);
+      expect(opened, [movie.path, book.path], reason: 'the refusal went too');
+      expect(pictures.pictureOf(still, page: 0, width: 160), same(kept));
+    });
+
     testWidgets('while the frame under the cursor renders, the box keeps the '
         'frame it drew last', (tester) async {
       final walk = pages(10);

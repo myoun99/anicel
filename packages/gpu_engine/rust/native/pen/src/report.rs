@@ -67,12 +67,23 @@ fn rounded(value: f64) -> i32 {
     (value + if value < 0.0 { -0.5 } else { 0.5 }) as i32
 }
 
+/// How long ago, in milliseconds, a report heard at `heard_at` was at
+/// `now` — both on the observer's millisecond clock, where 0 is never: no
+/// report heard is infinitely old.
+pub(crate) fn age(heard_at: u64, now: u64) -> f32 {
+    if heard_at == 0 {
+        return f32::INFINITY;
+    }
+    now.saturating_sub(heard_at) as f32
+}
+
 /// What `qpr_poll` writes of the newest report into `out`, which is as long
 /// as the caller's ABI reads: the flag word and the report counter; with
 /// five, its lean — X Tilt and Y Tilt in degrees, then 1 when the report
 /// carried both and 0 when it carried none; with seven, its twist — in
-/// degrees 0..360, clockwise as HID declares it, then 1 when it carried one.
-pub(crate) fn snapshot(flags: i32, sequence: i32, pose: i64, out: &mut [f32]) {
+/// degrees 0..360, clockwise as HID declares it, then 1 when it carried one;
+/// with eight, its [`age`] in milliseconds.
+pub(crate) fn snapshot(flags: i32, sequence: i32, pose: i64, age: f32, out: &mut [f32]) {
     out[0] = flags as f32;
     // Masked to 24 bits because the transport is float: past 2^24 adjacent
     // integers stop being representable and the counter would silently
@@ -87,5 +98,8 @@ pub(crate) fn snapshot(flags: i32, sequence: i32, pose: i64, out: &mut [f32]) {
     if out.len() >= 7 {
         out[5] = f32::from((pose >> 48) as u16) / 100.0;
         out[6] = if (pose >> 33) & 1 != 0 { 1.0 } else { 0.0 };
+    }
+    if out.len() >= 8 {
+        out[7] = age;
     }
 }

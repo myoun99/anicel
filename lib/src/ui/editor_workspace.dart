@@ -10,14 +10,15 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/material.dart';
 
+import '../core/stopwatch_clock.dart';
 import '../services/flutter_test_run.dart';
+import '../models/app_camera_look_settings.dart' show AppCameraLookSettings;
 import '../models/attached_layer_resolve.dart' show attachGroupRowsBySide;
 import '../models/brush_group.dart';
 import '../models/brush_group_id.dart';
 import '../models/brush_preset.dart';
 import '../models/brush_preset_id.dart';
 import '../models/canvas_shape_kind.dart';
-import '../models/cut_id.dart';
 import '../models/media_viewer_bookmark.dart' show MediaViewerBookmark;
 import '../models/project.dart'
     show Project, defaultProjectBackdropArgb, defaultProjectPasteboardArgb;
@@ -37,6 +38,7 @@ import '../models/app_language.dart' show AppLanguage;
 import '../models/brush_tip_entry.dart';
 import '../models/canvas_size.dart';
 import '../models/pasteboard_bounds.dart';
+import '../models/pixel_clipboard_verb.dart' show PixelClipboardVerb;
 import '../models/drawing_guide.dart' show CutGuides, DrawingGuide, GuideId;
 import '../services/cut_piece_slot.dart';
 import '../services/last_stroke_slot.dart';
@@ -88,6 +90,7 @@ import 'shortcuts/shortcut_file_import.dart';
 import 'panel_pictures.dart';
 import 'import/import_dialog.dart';
 import 'open_projects.dart';
+import 'import/read_media_again.dart';
 import 'import/reference_swap_words.dart';
 import 'import/settings_rows.dart';
 import 'menu/opened_files_door.dart';
@@ -206,8 +209,12 @@ import 'timeline/timeline_cells_row_facts.dart' show timelineBlockPicturesOf;
 import 'timeline/timeline_lane_provider.dart';
 import 'timeline/timeline_layer_nav.dart';
 import '../models/onion_skin_settings.dart';
+import 'panels/effects_panel.dart';
 import 'panels/onion_skin_panel.dart';
+import 'panels/stopwatch_panel.dart';
 import 'panels/tool_size_preset_panel.dart';
+import 'timeline/toolbar_panel_context.dart'
+    show toolbarGateNews, workingPanelContextOf;
 import 'storyboard_tab_host.dart';
 import 'storyboard/storyboard_rows_channel.dart';
 import '../models/canvas_viewport.dart';
@@ -609,6 +616,14 @@ class EditorWorkspace extends StatefulWidget {
   /// has to be visible at the same time as the canvas, which is the one
   /// thing the settings panel cannot be.
   static const String toolSizeTabId = 'tool-size';
+
+  /// 🗣️I-195 (유저 2026-12-05): 「스톱워치 패널? 콘티작업용?」 — timing a
+  /// conte by acting it out ([StopwatchPanel]).
+  static const String stopwatchTabId = 'stopwatch';
+
+  /// 🗣️I-199 (유저 2026-12-09): an AE-like effects panel — the held row's
+  /// fx rows at the panel's width ([EffectsPanel]).
+  static const String effectsTabId = 'effects';
   static const String cameraTabId = 'camera';
   static const String mediaTabId = 'media';
   static const String timelineTabId = 'timeline';
@@ -647,6 +662,8 @@ class EditorWorkspace extends StatefulWidget {
     colorPaletteTabId,
     onionSkinTabId,
     toolSizeTabId,
+    stopwatchTabId,
+    effectsTabId,
     mediaTabId,
     mediaViewerTabId,
     mediaViewerSubTabId,
@@ -688,6 +705,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// shows what it showed.
   final ValueNotifier<MediaPoolView> _mediaPoolView =
       ValueNotifier<MediaPoolView>(const MediaPoolView());
+
+  /// The stopwatch's run (I-195) — kept with the window, as the pool's view
+  /// is, so the panel docked elsewhere or opened again shows the same run.
+  final StopwatchClock _stopwatch = StopwatchClock();
 
   // 🪦The memory warning and the resume used to be heard HERE — 「the
   // workspace hosts the observer because its lifetime IS the session being
@@ -775,7 +796,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // rather than pushing the canvas out"). The rail has no room for another
     // button there, so the tab shares one.
     EditorWorkspace.railGroupId(right: true, slot: 4): DockGroup(
-      tabs: [EditorWorkspace.onionSkinTabId, EditorWorkspace.toolSizeTabId],
+      // I-195's stopwatch shares it too, for the same 14px — and I-199's
+      // effects panel.
+      tabs: [
+        EditorWorkspace.onionSkinTabId,
+        EditorWorkspace.toolSizeTabId,
+        EditorWorkspace.stopwatchTabId,
+        EditorWorkspace.effectsTabId,
+      ],
     ),
     // 서브 뷰어 (유저 확정 ⑥): right under the media pool it is opened
     // from, and its group ships CLOSED — a reference panel earns its
@@ -984,11 +1012,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     TimelineOrientation.horizontal,
   );
 
-  // One shared zoom readout drives whichever view is shown; the values are
-  // kept per view so each keeps a sensible default scale.
-  final ValueNotifier<double> _timelinePixelsPerFrame = ValueNotifier(
-    TimelineZoomLimits.referencePixelsPerFrame,
-  );
+  /// The timeline's zoom — the open cut's, each cut's its own notifier
+  /// held by the session and saved beside its file (`TimelineZoomMemory`,
+  /// F-253 → H78), which the timeline and the X-sheet both show.
+  ValueNotifier<double> get _timelinePixelsPerFrame =>
+      widget.session.timelineZoom.of(widget.session.activeCutId);
 
   /// The conte's zoom — the PROJECT's, held by the session and saved beside
   /// its file (`PanelViewMemory`, F-267). ↩️It was the window's, one for
@@ -996,31 +1024,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   ValueNotifier<double> get _storyboardPixelsPerFrame =>
       widget.session.panelViews.storyboardPixelsPerFrame;
 
-  /// The cut [_timelinePixelsPerFrame] was last set for (F-253) — a notify
-  /// that leaves the active cut where it was leaves the zoom alone.
-  CutId? _timelineZoomCut;
-
-  /// The timeline's zoom follows the active cut: each cut shows at the zoom
-  /// it was left at ([TimelineZoomMemory]), and a cut nobody zoomed at the
-  /// zoom to work at (F-403; 200% on the bar since F-491) — not at the zoom
-  /// the last cut was left at.
-  void _followTimelineZoomToCut() {
-    final session = widget.session;
-    final cut = session.activeCutId;
-    if (cut == _timelineZoomCut) {
-      return;
-    }
-    _timelineZoomCut = cut;
-    _timelinePixelsPerFrame.value =
-        session.timelineZoom.zoomOf(cut) ??
-        TimelineZoomLimits.referencePixelsPerFrame;
-  }
-
-  /// The zoom readout's one writer: the timeline shows [value], and the
-  /// active cut remembers it.
+  /// The zoom readout's one writer: the open cut's zoom is [value].
   void _setTimelineZoom(double value) {
     _timelinePixelsPerFrame.value = value;
-    widget.session.timelineZoom.remember(widget.session.activeCutId, value);
   }
 
   /// The storyboard's zoom readout's one writer — a method like the
@@ -1521,10 +1527,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // whenever a different one is opened under us.
     _viewersSeededFrom = null;
     _syncViewersWithProject();
-    // F-253: the zoom is the cut's — this project's active cut's, from now.
-    _timelineZoomCut = null;
-    _followTimelineZoomToCut();
-    session.addListener(_followTimelineZoomToCut);
     session.addListener(_syncViewersWithProject);
     _showFontsOf(session);
   }
@@ -1673,6 +1675,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       // The paper a frame's page is laid with (`PlaybackRig`), as the
       // canvas shows it (I-187-Q12).
       paper: () => session.projectSettings.shownPlanes.paper,
+      // The look its panels land in, as [pictures] reads it
+      // ([PanelPictures.landing]).
+      look: AppCameraLookSettings.settings,
       invalidationHub: session.renderCaches.cacheInvalidationHub,
       // The census cannot reach a widget State; the session can be
       // reached.
@@ -1700,7 +1705,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _foldedStoryboard.unbindSession();
     session.workingPanelListenable.removeListener(_flipHud.syncFlipAxis);
     session.removeListener(_syncViewersWithProject);
-    session.removeListener(_followTimelineZoomToCut);
     session.removeListener(_followProjectFonts);
   }
 
@@ -1792,7 +1796,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         current: session.currentRow,
       );
       if (target != null) {
-        session.standOnRow(target, panel: WorkingPanel.storyboard);
+        session.walkToRow(target, panel: WorkingPanel.storyboard);
       }
       return;
     }
@@ -1818,8 +1822,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     //
     // ⛔The fix is not another `clearTimelineSelections()` here. The law has a
     // house, and the way to obey it is to walk through the door rather than
-    // to copy the sentence written on it.
-    session.standOnRow(target);
+    // to copy the sentence written on it. A walk's door is
+    // [EditorSessionManager.walkToRow]: it lets go inside the selection too
+    // (F-664), which a press's does not.
+    session.walkToRow(target);
   }
 
   /// Every known panel in default-dock order, with its live visibility.
@@ -2000,6 +2006,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _foldedStoryboard.dispose();
     _mediaDropVerdict.dispose();
     _mediaPoolView.dispose();
+    _stopwatch.dispose();
     _brushTool.removeListener(_brushPresets.followBrushTool);
     // A pending debounce would write after the tree is gone; the values are
     // in memory, so writing them NOW is both safe and the last chance.
@@ -2023,7 +2030,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _disposeLocalToolNotifiers();
     _views.dispose();
     _timelineOrientation.dispose();
-    _timelinePixelsPerFrame.dispose();
     _storyboardTrackLaneHeight.dispose();
     _bottomInsetOverride.dispose();
     _brushPresetView.dispose();

@@ -34,20 +34,43 @@ import 'dart:ui';
 ///
 /// The result is centred in [slot] on both axes, or held [lead] of the way
 /// along the room it leaves: 0 holds it to the slot's top left — a big
-/// row's picture (I-187-Q7 「왼쪽에 한 장」). A slot with no area is the
-/// caller's question, not this one's: it answers with an empty rect at
-/// the slot's own origin.
-Rect containRect(Size content, Rect slot, {double lead = 0.5}) {
+/// row's picture (I-187-Q7 「왼쪽에 한 장」). [leadDown] holds it down the
+/// room where that differs from across: 0 lays a moving camera's sweep from
+/// the top of its window, across its middle (F-654 ②). A slot with no area
+/// is the caller's question, not this one's: it answers with an empty rect
+/// at the slot's own origin.
+///
+/// The side the content does not fill is the slot's own measure too where
+/// it comes back within a rounding of it ([_sideIn]): content of the slot's
+/// own shape takes the whole slot. ↩️Its scales then differ by a rounding,
+/// the side [containFit] did not pick came back a hair short, and a lead
+/// set it a hair in — a moving camera's sweep in the window grown to it
+/// stood off the window's left once it was centred (F-654 ②).
+Rect containRect(
+  Size content,
+  Rect slot, {
+  double lead = 0.5,
+  double? leadDown,
+}) {
   if (content.width <= 0 || content.height <= 0) {
     return Rect.fromLTWH(slot.left, slot.top, 0, 0);
   }
   final (:scale, :fillsWidth) = containFit(content, slot.size);
-  final width = fillsWidth ? slot.width : content.width * scale;
-  final height = fillsWidth ? content.height * scale : slot.height;
+  final width = fillsWidth
+      ? slot.width
+      : _sideIn(content.width * scale, slot.width);
+  final height = fillsWidth
+      ? _sideIn(content.height * scale, slot.height)
+      : slot.height;
   return Rect.fromLTWH(
     slot.left + (slot.width - width) * lead,
-    slot.top + (slot.height - height) * lead,
+    slot.top + (slot.height - height) * (leadDown ?? lead),
     width,
     height,
   );
 }
+
+/// [laid] — or [side] itself where [laid] misses it by no more than a
+/// rounding.
+double _sideIn(double laid, double side) =>
+    (side - laid).abs() <= side * 1e-9 ? side : laid;

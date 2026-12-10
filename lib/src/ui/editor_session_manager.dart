@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show StreamController, unawaited;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -92,7 +92,7 @@ import 'text/word_bake.dart' show RepaintOnWordBakes;
 import 'told_outside_the_build.dart';
 import '../models/track_frame_axis.dart';
 import '../models/storyboard_timeline_layout.dart';
-import '../services/wait_window.dart' show StepBehind;
+import '../services/wait_window.dart' show StepBehind, StepUnderWay;
 import '../services/commands/cut_command_coordinator.dart';
 import '../services/commands/link_mirror.dart' show headMirrorRows;
 import '../services/audio/audio_conform_runner.dart'
@@ -319,10 +319,6 @@ class EditorSessionManager extends ChangeNotifier
     addListener(cameraViewMode.read);
     opacityVerbs.dragPreview.addListener(cameraViewMode.read);
     cameraViewMode.read();
-    // H78: the conte's zoom is the open timeline's — read again on every
-    // change, which is what opens another (a pick, an undo).
-    addListener(panelViews.followTimeline);
-    panelViews.followTimeline();
     layerStack.attach();
     // Every cache's budget, from this device's laws and the allowance a
     // person chose — set now, and again whenever the allowance moves.
@@ -662,7 +658,14 @@ class EditorSessionManager extends ChangeNotifier
     frameRate: () => projectSettings.projectFrameRate,
     holdBytes: projectFile.holdMediaBytes,
     carryFor: projectFile.mediaCarryFor,
+    readsAgain: _mediaReadAgain.stream,
   );
+
+  /// The files a press reads again (`MediaPool.readAgain`), told to every
+  /// reader of them — on its own, so the readers built before the pool
+  /// ([movieCels]) reach it without building the pool.
+  final StreamController<Set<String>> _mediaReadAgain =
+      StreamController<Set<String>>.broadcast(sync: true);
 
   late final PlaybackRig playbackRig = PlaybackRig(
     project: this,
@@ -1341,6 +1344,16 @@ class EditorSessionManager extends ChangeNotifier
     );
   }
 
+  /// [Standing.walkToRow], leaving the place an undo walks to as
+  /// [standOnRow] does.
+  void walkToRow(
+    TimelineRowAddress row, {
+    WorkingPanel panel = WorkingPanel.timeline,
+  }) {
+    historyManager.places.leave();
+    standing.walkToRow(row, panel: panel);
+  }
+
   void selectLayer(LayerId layerId) {
     historyManager.places.leave();
     standing.selectLayer(layerId);
@@ -1966,6 +1979,10 @@ class EditorSessionManager extends ChangeNotifier
 
   @override
   void dispose() {
+    // A step under way lands first, on the session it was pressed on: taken
+    // after, it wrote a history let go of (StepUnderWay — one for the app,
+    // which outlives a session).
+    StepUnderWay.instance.settle();
     // First: a bake sweep suspended across an engine await must find the
     // flag set when it resumes — it stops touching the stores and never
     // notifies a disposed ChangeNotifier.
@@ -2089,7 +2106,6 @@ class EditorSessionManager extends ChangeNotifier
     // F-363's two listeners come off before the slider's notifier goes.
     () => opacityVerbs.dragPreview.removeListener(cameraViewMode.read),
     () => removeListener(cameraViewMode.read),
-    () => removeListener(panelViews.followTimeline),
     cameraViewMode.dispose,
     opacityVerbs.dispose,
     onionSkin.dispose,
@@ -2099,6 +2115,7 @@ class EditorSessionManager extends ChangeNotifier
     canvasViewport.dispose,
     playbackViewport.dispose,
     panelViews.dispose,
+    timelineZoom.dispose,
     historyPictures.dispose,
     () => unawaited(movieCels.dispose()),
     standing.dispose,
@@ -2563,8 +2580,13 @@ class EditorSessionManager extends ChangeNotifier
   ///
   /// [found] is where the step's edit found the user, for an undo: a row
   /// the undo takes away from under them hands them back there (F-350,
-  /// [HistoryPlaces.foundAt]).
-  void _stepHistory(void Function() move, {StandingPlace? found}) {
+  /// [HistoryPlaces.foundAt]). [carriedTheBand] says the step is one a
+  /// band's move wrote ([HistoryManager.nextCarriesTheBand]).
+  void _stepHistory(
+    void Function() move, {
+    StandingPlace? found,
+    required bool carriedTheBand,
+  }) {
     final documentBefore = repository.currentProject;
     final beforeLayers = List<Layer>.of(
       activeCutOrNull?.layers ?? const <Layer>[],
@@ -2618,6 +2640,12 @@ class EditorSessionManager extends ChangeNotifier
     // paints 2011 render objects against 877 — unchanged to the object.
     // H30 has its own card and its own benchmark.
     if (identical(documentBefore, repository.currentProject)) {
+      // A band's trade moved no row, and the band went where its pictures
+      // went: put back, they leave it as a move's blocks do
+      // ([CarriedByTheBand]).
+      if (carriedTheBand) {
+        _letTheBandGo();
+      }
       return;
     }
     final preferredLayerId = preferredLayerAfterLayerListChange(
@@ -2634,13 +2662,7 @@ class EditorSessionManager extends ChangeNotifier
     final broughtBack =
         preferredLayerId != null &&
         beforeLayers.every((layer) => layer.id != preferredLayerId);
-    // 🐞검증/서피스 12-03 (card
-    // the-conte-panel-and-the-timeline-answer-one-hand-two-ways ③): the
-    // refresh lets the cut's band go, and the track's — the band the
-    // storyboard's rows sweep — stood on over the frames the step had taken
-    // its blocks from (Ctrl+Z after a move: the block home, the band where
-    // it went). One band is live at a time, and a step lets it go alike.
-    clearStoryboardCutSelection();
+    _letTheBandGo();
     refreshAfterCutCommand(
       preferredActiveLayerId: preferredLayerId,
       preferredFrameIndex: previousFrameIndex,
@@ -2649,6 +2671,20 @@ class EditorSessionManager extends ChangeNotifier
           broughtBack || preferredLayerId == previousActiveLayerId,
     );
     notifyListeners();
+  }
+
+  /// Lets the live band go — the cut's and the track's — as a history step
+  /// does.
+  ///
+  /// 🐞검증/서피스 12-03 (card
+  /// the-conte-panel-and-the-timeline-answer-one-hand-two-ways ③): the
+  /// refresh let the cut's band go, and the track's — the band the
+  /// storyboard's rows sweep — stood on over the frames the step had taken
+  /// its blocks from (Ctrl+Z after a move: the block home, the band where
+  /// it went). One band is live at a time, and a step lets it go alike.
+  void _letTheBandGo() {
+    clearStoryboardCutSelection();
+    clearFrameRangeSelection();
   }
 
   /// Where the user stands — the cut, the row and the frame; null in the
@@ -2699,6 +2735,7 @@ class EditorSessionManager extends ChangeNotifier
       apply: () => _stepHistory(
         historyManager.undo,
         found: historyManager.undoFound,
+        carriedTheBand: historyManager.nextCarriesTheBand(undo: true),
       ),
     );
   }
@@ -2713,7 +2750,10 @@ class EditorSessionManager extends ChangeNotifier
     }
     historyPictures.step(
       undo: false,
-      apply: () => _stepHistory(historyManager.redo),
+      apply: () => _stepHistory(
+        historyManager.redo,
+        carriedTheBand: historyManager.nextCarriesTheBand(undo: false),
+      ),
     );
   }
 
@@ -2923,7 +2963,7 @@ class EditorSessionManager extends ChangeNotifier
   void updateTimesheetFormat({
     required TimesheetInfo info,
     CutId? cutId,
-    TimesheetSheetKind? kind,
+    TimesheetSheet? kind,
     ({bool? to})? fixedText,
   }) {
     cutCommandCoordinator.setTimesheetFormat(
@@ -2947,7 +2987,14 @@ class EditorSessionManager extends ChangeNotifier
     activeCut: _activeCutEdits,
     rangeSelections: rangeSelections,
     dragPreview: dragPreview,
-    previewFormsOf: (row) => trackSe.previewFormsOf(row),
+    // The transition row previews as its own drags do: projected onto the
+    // cut, and itself for the storyboard (`Transitions.previewFormsOf`).
+    previewFormsOf: (row) => isTrackTransitionLayerId(row.id)
+        ? transitions.previewFormsOf(row)
+        : trackSe.previewFormsOf(row),
+    transitionCellInCutAt: (frame) =>
+        transitions.transitionCellEditableInCutAt(frame),
+    projectSettings: projectSettings,
   );
 
   // ── the instructions: their own object, in their own file ───────────
@@ -4317,6 +4364,7 @@ class EditorSessionManager extends ChangeNotifier
     fingerprints: mediaFingerprints,
     sheetPhotos: sheetPhotoEdits,
     followTheBand: rangeSelections.followTheBandThrough,
+    readAgain: _mediaReadAgain,
   );
 
   // ── the fonts registered with the project: their own object ─────────

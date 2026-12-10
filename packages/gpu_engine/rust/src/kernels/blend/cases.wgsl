@@ -16,6 +16,7 @@ const RUN_ATOP: u32 = 105u;
 const RUN_PACK: u32 = 106u;
 const RUN_UNPACK: u32 = 107u;
 const RUN_PLUS: u32 = 108u;
+const RUN_OVER_ALPHA: u32 = 109u;
 
 @compute @workgroup_size(64)
 fn run_cases(@builtin(global_invocation_id) id: vec3<u32>) {
@@ -52,6 +53,9 @@ fn run_cases(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     case RUN_UNPACK: {
       out = blend_unpack8(src.x);
+    }
+    case RUN_OVER_ALPHA: {
+      out.x = blend_over_alpha(src.x, dst.x);
     }
     case RUN_PLUS: {
       out = blend_plus(src, dst);

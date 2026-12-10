@@ -29,6 +29,7 @@ import '../timeline/timeline_visible_range.dart';
 import '../widgets/anchored_popup.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/app_scrollbar.dart';
+import '../widgets/app_spinner.dart';
 import '../widgets/boolean_dot.dart';
 import '../widgets/ellipsis_text.dart';
 import '../widgets/instant_tap_region.dart';
@@ -169,6 +170,7 @@ class ImportFileRow {
     required this.modified,
     required this.size,
     required this.resolution,
+    this.reading = false,
   });
 
   final String path;
@@ -185,6 +187,16 @@ class ImportFileRow {
 
   /// The file's size in pixels (F-375) — empty while it is being read.
   final String resolution;
+
+  /// Whether the row is still being read — a numbered run's pictures being
+  /// measured: the app's spinner turns in its resolution cell, the cell
+  /// every row keeps for what is read of it.
+  ///
+  /// 🗣️F-678 (유저 2026-12-09): 「임포트시 로딩창, 묶음이 아직 들어오기
+  /// 전이면 그 줄에 로딩창 표시하는게 투명한듯」 · 「드래그앤드롭으로
+  /// 임포트시 로딩같은게 없어서 임포트중인건지 모르겟음. 항목에 로딩표시하면
+  /// 같이 해결될듯」.
+  final bool reading;
 }
 
 /// What a row's switch says: whether the row comes in when Import is
@@ -288,6 +300,10 @@ class ImportFileTable extends StatefulWidget {
   static const double laneWidth = AppScrollbarLane.thin;
 
   static const double _sidePadding = 8;
+
+  /// How wide the spinner a row being read turns is ([ImportFileRow.reading])
+  /// — a line's text, so the cell it turns in stands as it always does.
+  static const double _readingSpinner = 12;
 
   /// The narrowest this table may be laid out: every column at its measured
   /// width and the name still readable.
@@ -810,13 +826,24 @@ class _ImportFileTableState extends State<ImportFileTable> {
           maxLines: 1,
           textAlign: TextAlign.right,
         ),
-        resolution: Text(
-          row.resolution,
-          key: ValueKey<String>('import-resolution-${row.path}'),
-          style: dim,
-          maxLines: 1,
-          textAlign: TextAlign.right,
-        ),
+        resolution: row.reading
+            ? Align(
+                alignment: Alignment.centerRight,
+                child: RepaintBoundary(
+                  child: SizedBox.square(
+                    key: ValueKey<String>('import-reading-${row.path}'),
+                    dimension: ImportFileTable._readingSpinner,
+                    child: const AppSpinner(),
+                  ),
+                ),
+              )
+            : Text(
+                row.resolution,
+                key: ValueKey<String>('import-resolution-${row.path}'),
+                style: dim,
+                maxLines: 1,
+                textAlign: TextAlign.right,
+              ),
         cell: (column, width) => _OptionCell(
           column: column,
           path: row.path,

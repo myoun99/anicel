@@ -78,8 +78,8 @@ void main() {
     now = 200000000;
     PressAftermath.pressed();
     now += PressAftermath.withinMicros;
-    PressAftermath.heard(PressHeard.standIn);
-    expect(PressAftermath.lines()[1], startsWith(' +3000 stand-in'));
+    PressAftermath.heard(PressHeard.previewGone);
+    expect(PressAftermath.lines()[1], startsWith(' +3000 no preview'));
   });
 }
 

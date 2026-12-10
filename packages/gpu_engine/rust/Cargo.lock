@@ -42,6 +42,7 @@ dependencies = [
 [[package]]
 name = "anicel-fx"
 version = "0.0.1"
+source = "git+https://github.com/myoun99/anicel-fx-sdk?tag=v2.1.0#bd1f7fbd8719e28c4a2a6532472f45de055e3792"
 dependencies = [
  "crc32fast",
  "fx_wgsl",
@@ -480,6 +481,7 @@ dependencies = [
 [[package]]
 name = "fx_wgsl"
 version = "0.0.1"
+source = "git+https://github.com/myoun99/anicel-fx-sdk?tag=v2.1.0#bd1f7fbd8719e28c4a2a6532472f45de055e3792"
 dependencies = [
  "naga",
 ]
@@ -512,6 +514,7 @@ dependencies = [
 name = "gpu_engine"
 version = "0.0.1"
 dependencies = [
+ "anicel-fx",
  "ash",
  "audio",
  "audio_device",

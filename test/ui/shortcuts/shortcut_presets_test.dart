@@ -758,10 +758,10 @@ void main() {
         matching: find.byType(Row),
       );
       return [
-        for (final chip in tester.widgetList<Chip>(
-          find.descendant(of: row.first, matching: find.byType(Chip)),
+        for (final chip in tester.widgetList<ActionChip>(
+          find.descendant(of: row.first, matching: find.byType(ActionChip)),
         ))
-          if (chip.avatar == null) (chip.label as Text).data!,
+          (chip.label as Text).data!,
       ];
     }
 

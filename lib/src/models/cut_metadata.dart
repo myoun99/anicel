@@ -7,6 +7,7 @@ import 'layer_process.dart';
 import 'ruler_marker.dart';
 import 'sheet_memo_side.dart';
 import 'timesheet_sheet_kind.dart';
+import 'user_sheet_form.dart';
 
 class CutMetadata {
   const CutMetadata({
@@ -103,8 +104,9 @@ class CutMetadata {
   /// The paper this cut's timesheet prints on — the cut's own
   /// (timesheet-sheet-kind-scope-Q1: 「컷마다 따로」). A cut with more cel
   /// layers than the 6-second sheet holds prints on the 3-second one
-  /// whatever this says ([sheetKindFor]).
-  final TimesheetSheetKind sheetKind;
+  /// whatever this says ([sheetKindFor]). A company's paper is its own
+  /// copy (I-197-Q1, [CompanySheet]).
+  final TimesheetSheet sheetKind;
 
   /// The scene this cut is in, as the timesheet's SCENE box prints it —
   /// empty where none is written.
@@ -157,7 +159,7 @@ class CutMetadata {
     List<String>? rightPageNotes,
     LayerMark? mark,
     Map<String, String>? staff,
-    TimesheetSheetKind? sheetKind,
+    TimesheetSheet? sheetKind,
     String? scene,
     Set<LayerProcess>? openStaffFolds,
     Object? conteCameraRoom = copyWithSentinel,
@@ -191,8 +193,11 @@ class CutMetadata {
     if (rightPageNotes.isNotEmpty) 'rightPageNotes': [...rightPageNotes],
     if (!mark.isNone) 'mark': mark.toJson(),
     if (staff.isNotEmpty) 'staff': {...staff},
-    if (sheetKind != TimesheetSheetKind.sixSeconds)
-      'sheetKind': sheetKind.jsonValue,
+    ...switch (sheetKind) {
+      TimesheetSheetKind.sixSeconds => const {},
+      final TimesheetSheetKind kind => {'sheetKind': kind.jsonValue},
+      CompanySheet(:final form) => {'sheetForm': form.toJson()},
+    },
     if (scene.isNotEmpty) 'scene': scene,
     if (!setEquals(openStaffFolds, staffFoldsOpenAtFirst))
       'openStaffFolds': [
@@ -222,7 +227,10 @@ class CutMetadata {
       ]),
       mark: LayerMark.fromJson(json['mark']),
       staff: staffFromJson(json['staff']),
-      sheetKind: TimesheetSheetKind.fromJson(json['sheetKind']),
+      sheetKind: switch (UserSheetForm.fromJson(json['sheetForm'])) {
+        final form? => CompanySheet(form),
+        null => TimesheetSheetKind.fromJson(json['sheetKind']),
+      },
       scene: '${json['scene'] ?? ''}',
       openStaffFolds: switch (json['openStaffFolds']) {
         final List<dynamic> open => frozenSet({

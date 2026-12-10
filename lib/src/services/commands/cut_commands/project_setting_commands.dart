@@ -34,7 +34,7 @@ class _ProjectSettingCommands {
   void setTimesheetFormat({
     required TimesheetInfo info,
     CutId? cutId,
-    TimesheetSheetKind? kind,
+    TimesheetSheet? kind,
     ({bool? to})? fixedText,
   }) {
     final repository = _coordinator.repository;

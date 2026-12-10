@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -39,15 +38,12 @@ class RawPenInputService {
 
   static final RawPenInputService instance = RawPenInputService._();
 
-  /// Poll cadence — matches the Wintab sidecar; the native side keeps a
-  /// snapshot, so a poll is two atomic reads.
-  static const Duration pollInterval = Duration(milliseconds: 8);
-
   /// A report older than this stops speaking for the pen (it left
   /// proximity, or the stream hiccuped).
   static const Duration freshWindow = Duration(milliseconds: 150);
 
-  /// The newest decoded report — the input inspector renders this.
+  /// The newest decoded report the app asked for — the input inspector
+  /// renders this.
   final ValueNotifier<QaPenRawState?> latest = ValueNotifier<QaPenRawState?>(
     null,
   );
@@ -55,20 +51,11 @@ class RawPenInputService {
   /// Test hook: replaces the native poll.
   QaPenRawState? Function()? debugPollOverride;
 
-  /// Test hook: the clock the freshness window reads (see the Wintab
-  /// service for why a frozen clock matters in widget tests).
-  @visibleForTesting
-  static DateTime Function()? debugClockOverride;
-
-  static DateTime _now() => debugClockOverride?.call() ?? DateTime.now();
-
   QaTabletBridge? _bridge;
-  Timer? _timer;
+  bool _running = false;
   bool _observing = false;
-  int _lastSequence = -1;
-  DateTime _lastReportAt = DateTime.fromMillisecondsSinceEpoch(0);
 
-  bool get running => _timer != null;
+  bool get running => _running;
 
   /// One-time wiring from the sidecar facade. Windows-only and
   /// unconditional: this path only ever ADDS information the layers above
@@ -81,7 +68,7 @@ class RawPenInputService {
   }
 
   void start() {
-    if (_timer != null) {
+    if (_running) {
       return;
     }
     if (debugPollOverride == null) {
@@ -95,56 +82,50 @@ class RawPenInputService {
         return; // No digitizer answered the registration.
       }
     }
-    _timer = Timer.periodic(pollInterval, (_) => _pump());
+    _running = true;
   }
 
   void stop() {
-    _timer?.cancel();
-    _timer = null;
+    _running = false;
     if (_observing) {
       _bridge?.stopRawInput();
       _observing = false;
     }
     latest.value = null;
-    _lastSequence = -1;
-  }
-
-  void _pump() {
-    final state = debugPollOverride != null
-        ? debugPollOverride!()
-        : _bridge?.pollRawInput();
-    if (state == null) {
-      return;
-    }
-    // Freshness follows the REPORT counter, not the poll: a pen resting
-    // in proximity repeats its last flags forever, and that is not news.
-    if (state.sequence != _lastSequence) {
-      _lastSequence = state.sequence;
-      _lastReportAt = _now();
-    }
-    latest.value = state;
   }
 
   /// The newest report as of THIS call, or null when none is fresh.
   ///
   /// 🚨READ AT THE ASK, not at the last tick (H43, 2026-09-26). The native
-  /// side holds the newest report the moment HID delivers it; the timer's
-  /// copy can be a whole [pollInterval] older. At a pen's down that older
-  /// copy is the pen still hovering — tip up — and the canvas, reading the
-  /// press's buttons off it, would not have drawn.
-  QaPenRawState? _freshState(DateTime? now) {
-    if (_timer == null) {
+  /// side holds the newest report the moment HID delivers it; a timer's
+  /// copy could be a whole tick older. At a pen's down that older copy is
+  /// the pen still hovering — tip up — and the canvas, reading the press's
+  /// buttons off it, would not have drawn.
+  ///
+  /// 🚨★AND NO TICK AT ALL (the-pen-poll-ticks-while-the-app-idles,
+  /// 관제 2026-12-09: 「구형 기기 · 배터리」): the report comes with how
+  /// long ago HID delivered it, so a pen resting in proximity — its last
+  /// report repeated forever — ages out on its own. ↩️An 8 ms
+  /// `Timer.periodic` stamped when the app first saw each report: three
+  /// quarters of an idle app's CPU on every Windows machine with a
+  /// digitizer (🔬F-658, 30 s still: 3.1 · 4.1% with it, 0.7 · 1.3%
+  /// without).
+  QaPenRawState? _freshState() {
+    if (!_running) {
       return null;
     }
-    _pump();
-    final state = latest.value;
-    if (state == null) {
+    final state = debugPollOverride != null
+        ? debugPollOverride!()
+        : _bridge?.pollRawInput();
+    if (state != null) {
+      latest.value = state;
+    }
+    final heard = latest.value;
+    final ago = heard?.heardAgo;
+    if (ago == null || ago > freshWindow) {
       return null;
     }
-    if ((now ?? _now()).difference(_lastReportAt) > freshWindow) {
-      return null;
-    }
-    return state;
+    return heard;
   }
 
   /// The pen's buttons as FLUTTER button bits, or null when no fresh
@@ -152,8 +133,8 @@ class RawPenInputService {
   ///
   /// Either end touching is a PRIMARY (drawing) contact — the tail draws
   /// too, it just draws as the eraser. Which end it was is [freshInverted].
-  int? freshButtons({DateTime? now}) {
-    final state = _freshState(now);
+  int? freshButtons() {
+    final state = _freshState();
     if (state == null) {
       return null;
     }
@@ -172,21 +153,20 @@ class RawPenInputService {
 
   /// The pen's plane tilts in degrees as the newest fresh report declares
   /// them — null when no report is fresh or the report carries none.
-  ({double x, double y})? freshTilt({DateTime? now}) =>
-      _freshState(now)?.tilt;
+  ({double x, double y})? freshTilt() => _freshState()?.tilt;
 
   /// How far the pen is turned about its barrel as the newest fresh report
   /// declares it, in degrees clockwise — null when no report is fresh or
   /// the report carries none (F-176-Q9).
-  double? freshTwist({DateTime? now}) => _freshState(now)?.twistDegrees;
+  double? freshTwist() => _freshState()?.twistDegrees;
 
   /// Whether the pen is turned TAIL-DOWN right now; null = no fresh
   /// report.
   ///
   /// HID Invert reports while merely HOVERING, which is what lets the tail
   /// mapping engage before the eraser ever touches the surface.
-  bool? freshInverted({DateTime? now}) {
-    final state = _freshState(now);
+  bool? freshInverted() {
+    final state = _freshState();
     if (state == null) {
       return null;
     }
@@ -197,10 +177,6 @@ class RawPenInputService {
 
   @visibleForTesting
   void debugInjectState(QaPenRawState state) {
-    if (state.sequence != _lastSequence) {
-      _lastSequence = state.sequence;
-      _lastReportAt = _now();
-    }
     latest.value = state;
   }
 
@@ -208,8 +184,6 @@ class RawPenInputService {
   void debugReset() {
     stop();
     debugPollOverride = null;
-    debugClockOverride = null;
     _bridge = null;
-    _lastReportAt = DateTime.fromMillisecondsSinceEpoch(0);
   }
 }

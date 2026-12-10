@@ -36,6 +36,8 @@ const STEP_CLOSE_ATOP: u32 = 4u;
 const STEP_SOLID: u32 = 5u;
 const STEP_MARK: u32 = 6u;
 const STEP_CLOSE_IN_PLACE: u32 = 7u;
+const STEP_QUAD: u32 = 8u;
+const STEP_WITHIN: u32 = 9u;
 
 // One pass: the steps it runs, the stack depth it takes, the output tiles
 // it covers and the words each takes in the plan, where in the plan its
@@ -200,6 +202,17 @@ override composite_with_mask: bool = true;
 // (mod.rs's `Composite::window`; 유저 2026-11-25 Q15).
 override composite_with_window: bool = false;
 
+// Whether every step the pass meets lays in normal — a row, a close and a
+// close in place, the steps that lay in a mode of their own (mod.rs's
+// `laid_in_normal`): the pass is then compiled with the one mode where it
+// held thirty, as R1's modes are. No byte changes — a pass meets only the
+// plans it was compiled for — but time: 🔬the Surface's Arc 140V took 42–44%
+// less of the GPU over the same rows with the modes left out, the RTX 4080
+// 11–13% (picture_cost's variant 5, card a-transform-drag-over-folder-rows-
+// draws-a-frame-in-a-third-of-a-second, 2026-12-09) — the blend's modes, not
+// its sums, held most of what a row cost a Surface.
+override composite_normal_only: bool = false;
+
 // 🔬The composite variant a picture's pass is made under (mod.rs's
 // `Plan::variant`; 🗣️유저 2026-11-26, card
 // a-warm-picture-composites-six-times-slower-on-the-galaxy-tab-Q1): 0,
@@ -209,12 +222,21 @@ override composite_with_window: bool = false;
 // what a step lays is put on the stack's top as it is. One row: of a
 // tile's rows the first alone is sampled. No read: no step is walked and
 // nothing loaded, each pixel put as nothing. The stored word: a row's
-// pixel is its stored tile's word under it, read with no R1.
+// pixel is its stored tile's word under it, read with no R1. Normal only:
+// every step laid in normal, whatever its mode — the pass the compiler
+// writes with one mode where it wrote thirty (its pixels right where every
+// row is normal). Float division: the blend's divisions taken through the
+// float unit (blend.wgsl's blend_divides_by_float, which mod.rs throws for
+// it) — its pixels right, the same quotients (card a-transform-drag-over-
+// folder-rows-draws-a-frame-in-a-third-of-a-second, 2026-12-09: which of
+// the blend's parts a Surface takes its time on).
 override composite_variant: u32 = 0u;
 const VARIANT_NO_BLEND: u32 = 1u;
 const VARIANT_ONE_ROW: u32 = 2u;
 const VARIANT_NO_READ: u32 = 3u;
 const VARIANT_STORED_WORD: u32 = 4u;
+const VARIANT_NORMAL_ONLY: u32 = 5u;
+const VARIANT_FLOAT_DIVISION: u32 = 6u;
 
 // What step `at` lays at canvas pixel (x, y): what its row shows — nothing
 // where it is no row sampled here (`rowed`) — and the coverage it is laid
@@ -322,6 +344,70 @@ fn mark_colour(at: u32, x: i32, y: i32) -> vec4<u32> {
   let column = mark_cell(whole.x, rest.x, bitcast<i32>(plan[at + 1u]));
   let row = mark_cell(whole.y, rest.y, bitcast<i32>(plan[at + 2u]));
   return blend_unpack8(select(MARK_BLACK, MARK_WHITE, ((column + row) & 1) == 0));
+}
+
+// Half a pixel on the scale an outline's distance comes out on, Q.38 — a
+// Q.8 offset times a Q.30 normal (mod.rs's Outline) —, and less half.
+const OUTLINE_HALF: Wide = Wide(0u, 32u);
+const OUTLINE_LESS_HALF: Wide = Wide(0u, 0xffffffe0u);
+
+// What an edge at distance `d` inside its line covers of a pixel:
+// clamp(½ + d, 0, 1) as a byte, rounded — whole from half a pixel in,
+// nothing from half a pixel out.
+fn edge_cover(d: Wide) -> u32 {
+  if (!wide_less(d, OUTLINE_HALF)) {
+    return 255u;
+  }
+  if (!wide_less(OUTLINE_LESS_HALF, d)) {
+    return 0u;
+  }
+  // Under 2^24: 255 times it stays a u32.
+  let share = wide_shr(wide_add(d, OUTLINE_HALF), 14u).x;
+  return (share * 255u + 0x800000u) >> 24u;
+}
+
+// The coverage the outline at plan word `at` leaves pixel (x, y) (mod.rs's
+// Outline): nothing past the pixels it may cover, and inside them the
+// least its four edges leave — each its anchor and its normal into the
+// shape, the pixel's centre measured from the one along the other.
+fn outline_cover(at: u32, x: i32, y: i32) -> u32 {
+  let left = bitcast<i32>(plan[at]);
+  let top = bitcast<i32>(plan[at + 1u]);
+  if (x < left || y < top || x >= bitcast<i32>(plan[at + 2u]) || y >= bitcast<i32>(plan[at + 3u])) {
+    return 0u;
+  }
+  let centre = vec2<i32>(x, y) * 256 + 128;
+  var cover = 255u;
+  for (var edge = at + 4u; edge < at + 20u && cover != 0u; edge += 4u) {
+    let apart = centre - vec2<i32>(bitcast<i32>(plan[edge]), bitcast<i32>(plan[edge + 1u]));
+    let d = wide_add(
+      wide_mul_i32(bitcast<i32>(plan[edge + 2u]), apart.x),
+      wide_mul_i32(bitcast<i32>(plan[edge + 3u]), apart.y),
+    );
+    cover = min(cover, edge_cover(d));
+  }
+  return cover;
+}
+
+// floor(n / d) for d > 0.
+fn floor_over(n: i32, d: i32) -> i32 {
+  return n / d - select(0, 1, n % d < 0);
+}
+
+// What the quadrilateral of step `at` lays at pixel (x, y) (mod.rs's
+// Paint): its light colour, or its dark one where the checker's cell the
+// pixel's centre falls in has an odd column + row — a colour being a
+// checker of no cell.
+fn quad_colour(at: u32, x: i32, y: i32) -> vec4<u32> {
+  let cell = bitcast<i32>(plan[at + 3u]);
+  var colour = plan[at + 1u];
+  if (cell > 0) {
+    let centre = vec2<i32>(x, y) * 256 + 128;
+    let column = floor_over(centre.x - bitcast<i32>(plan[at + 4u]), cell);
+    let row = floor_over(centre.y - bitcast<i32>(plan[at + 5u]), cell);
+    colour = select(colour, plan[at + 2u], ((column + row) & 1) != 0);
+  }
+  return blend_unpack8(colour);
 }
 
 // 🚨WHAT A WORKGROUP'S BLEND READS OF A ROW IT READS ONCE, INTO A WINDOW
@@ -534,6 +620,13 @@ fn composite(
     var opacity = W_ONE;
     var cover = 255u;
     var laid = vec4<u32>(0u);
+    // What an outline leaves the pixel, for the two steps cut to one — by
+    // one call, as blend_laid's (⚠️ above step_sampled: the compiler writes
+    // each call out whole).
+    var outlined = 0u;
+    if (kind == STEP_QUAD || kind == STEP_WITHIN) {
+      outlined = outline_cover(plan[at + 6u], x, y);
+    }
     switch (kind) {
       case STEP_ROW: {
         if (sampled.shown.w != 0u) {
@@ -604,12 +697,32 @@ fn composite(
           lays = true;
         }
       }
+      // A colour or a checker over an outline, laid as a row is at the
+      // coverage the outline leaves (mod.rs's Step::Quad).
+      case STEP_QUAD: {
+        cover = outlined;
+        if (cover != 0u) {
+          laid = quad_colour(at, x, y);
+          lays = true;
+        }
+      }
+      // The buffer on top cut to an outline, its alpha at the coverage
+      // left — straight on the stack, so the colour stays where any alpha
+      // does (mod.rs's Step::Within).
+      case STEP_WITHIN: {
+        let alpha = blend_cover(stack[top].w, outlined);
+        stack[top] = blend_settled(stack[top].xyz, alpha);
+      }
       default: {}
     }
+    // Normal only by the mode handed in, not by a call of its own: one
+    // call of blend_laid here (⚠️ above step_sampled).
+    let normal = composite_normal_only || composite_variant == VARIANT_NORMAL_ONLY;
+    let laid_in = select(mode, BLEND_NORMAL, normal);
     if (lays && composite_variant == VARIANT_NO_BLEND) {
       stack[top] = laid;
     } else if (lays) {
-      stack[top] = blend_laid(mode, opacity, cover, laid, stack[top]);
+      stack[top] = blend_laid(laid_in, opacity, cover, laid, stack[top]);
     }
   }
   if (pass_.last == 1u) {

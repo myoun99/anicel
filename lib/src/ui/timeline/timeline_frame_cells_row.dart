@@ -8,13 +8,13 @@ import '../../models/cut_id.dart';
 import '../../models/layer.dart';
 import '../../services/audio/audio_peaks_extractor.dart';
 import '../audio/sound_cannot_play.dart';
+import '../panel_picture_paint.dart' show panelBandHeight;
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/project_frame_rate.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/transition_geometry.dart'
     show transitionEditableInCut, transitionMarkOf;
-import '../effective_device_pixel_ratio.dart';
 import '../input/shift_press.dart' show standDownForTheRange;
 import '../media/media_asset_drop_target.dart';
 import '../widgets/named.dart';
@@ -36,8 +36,7 @@ import 'timeline_frame_span_layout.dart';
 import 'property_lane_model.dart' show PropertyLaneRow;
 import 'row_picture.dart' show RowPictures;
 import 'timeline_block_markers.dart';
-import 'timeline_cell_style.dart'
-    show storyboardCutBlockBackgroundColor, timelineBlockNameFontSize;
+import 'block_hover_region.dart';
 import 'timeline_row_block_pictures.dart';
 import 'timeline_lane_rows.dart' show timelineUnionKeyMarkerSpans;
 import 'timeline_row_cells_painter.dart';
@@ -316,39 +315,27 @@ class TimelineFrameCellsRow extends StatelessWidget {
   /// the largest share of a crossing frame once the waveform stopped
   /// drawing what nobody sees.
   @override
-  Widget build(BuildContext context) => TimelineRowGripStateHolder(
-    builder: (grips) => _row(context, grips),
+  Widget build(BuildContext context) => TimelineRowPointerStateHolder(
+    builder: (grips, hoveredBlock) => _row(context, grips, hoveredBlock),
   );
 
   /// The row, its [grips]' state held for its chrome to tell and its cells
-  /// to draw by (F-604, [TimelineRowPaperGrips]).
+  /// to draw by (F-604, [TimelineRowPaperGrips]), and the block it hovers
+  /// held for its block pictures' plates ([hoveredBlock], F-667).
   Widget _row(
     BuildContext context,
     ValueNotifier<TimelineRowGripState> grips,
+    ValueNotifier<int?> hoveredBlock,
   ) {
-    final stack = Stack(
-      // The frame-axis box below sizes this row, so the cell strip (the one
-      // non-positioned child) takes the box outright instead of sizing it.
-      fit: StackFit.expand,
-      children: [
-        _cellsPaintArea(context, grips),
-        ?_blockPictures(),
-        _shownSpans(_silhouetteSpans),
-        // NO extra section-divider overlay (R3 feedback #6): section
-        // boundaries share the same single hairline as every row boundary;
-        // the rail's gutter bracket carries the section identity.
-        // NO empty-stretch furniture here (R5-②): uncovered timeline cells
-        // are already dark — the gray wash is print-sheet-only.
-        if (_mountsOverlays) _shownSpans(_spanOverlays),
-        ?_rangeGestureLayer(),
-        ?_editChromeLayer(grips),
-        // Grips ride ABOVE the chrome so the edges keep comma-drag priority.
-        if (_mountsSpanGrips) _shownSpans(_spanGrips),
-        ?_assetDropTarget(),
-        // The block warnings over all of it: a hover anywhere on a block
-        // reaches them, a press goes through (F-495).
-        if (_mountsWarnings) _shownSpans(_blockWarnings),
-      ],
+    // A block in thumbnail mode follows the pointer as a cut block does,
+    // over the whole row (F-667) — hit where the row's strata are hit, as
+    // the row was before it ([BlockHoverRegion] says why not
+    // `opaque: false`).
+    final hovers = BlockHoverRegion<int>(
+      hovered: hoveredBlock,
+      blockAt: pictures == null ? null : _blockAt,
+      hitTestBehavior: HitTestBehavior.deferToChild,
+      child: _strata(context, grips, hoveredBlock),
     );
     // THE row's box (zoom round): it reports the row's content extent, as it
     // always did, but lays its child out at the geometry's window — a
@@ -365,7 +352,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
       // row shows one layer and then another in the same elements.
       child: Named(
         '$keyPrefix-frame-$_axisWord-area-${layer.id}',
-        child: windowIsStill ? stillRow(stack) : stack,
+        child: windowIsStill ? stillRow(hovers) : hovers,
       ),
     );
     // The X-sheet column is cross-axis sized to the layer's row height (its
@@ -374,6 +361,40 @@ class TimelineFrameCellsRow extends StatelessWidget {
         ? SizedBox(width: crossAxisExtent, child: body)
         : body;
   }
+
+  /// What the row stacks, bottom to top: its cells, its blocks' pictures,
+  /// its spans, and the layers that take its presses.
+  Stack _strata(
+    BuildContext context,
+    ValueNotifier<TimelineRowGripState> grips,
+    ValueNotifier<int?> hoveredBlock,
+  ) => Stack(
+    // The frame-axis box sizes this row, so the cell strip (the one
+    // non-positioned child) takes the box outright instead of sizing it.
+    fit: StackFit.expand,
+    children: [
+      _cellsPaintArea(context, grips),
+      ?_blockPictures(hoveredBlock),
+      _shownSpans(_silhouetteSpans),
+      // NO extra section-divider overlay (R3 feedback #6): section
+      // boundaries share the same single hairline as every row boundary;
+      // the rail's gutter bracket carries the section identity.
+      // NO empty-stretch furniture here (R5-②): uncovered timeline cells
+      // are already dark — the gray wash is print-sheet-only.
+      if (_mountsOverlays) _shownSpans(_spanOverlays),
+      ?_rangeGestureLayer(),
+      // Over the range layer, as the edge grips are, so a press on a
+      // marker reaches it; under the chrome, whose grips keep the edges.
+      if (layer.kind.hasBlocks) _shownSpans(_blockMarkers),
+      ?_editChromeLayer(grips),
+      // Grips ride ABOVE the chrome so the edges keep comma-drag priority.
+      if (_mountsSpanGrips) _shownSpans(_spanGrips),
+      ?_assetDropTarget(),
+      // The block warnings over all of it: a hover anywhere on a block
+      // reaches them, a press goes through (F-495).
+      if (_mountsWarnings) _shownSpans(_blockWarnings),
+    ],
+  );
 
   String get _axisWord => axis == Axis.vertical ? 'column' : 'row';
 
@@ -418,7 +439,28 @@ class TimelineFrameCellsRow extends StatelessWidget {
       crossAxisExtent: timelineRowPaperExtent(crossAxisExtent),
       axis: axis,
       includeRunEdges: _wantsRunEdges,
+      // F-667: in thumbnail mode the triangles keep to the bands, as a cut
+      // block's do (I-52: 「썸네일이 존재하는 블록은 엣지를 썸네일
+      // 안가리도록 … 띠에만」).
+      gripBand: pictures == null ? null : panelBandHeight,
     );
+  }
+
+  /// The block whose frames hold [local], by its start — on the row's
+  /// committed layer, as its press reads a frame ([BlockHoverRegion]).
+  ///
+  /// ⛔SECOND — the conte row's `_StoryboardConteRow._blockAt` asks the
+  /// same of its shown row (F-667). Two, so not merged (3의 규칙); a third
+  /// asker of a row's block at a frame merges the three beside
+  /// [timelineRowBlocks].
+  int? _blockAt(Offset local) {
+    final frame = geometry.value.cellAt(partAlong(axis, local));
+    for (final (start, length) in timelineRowBlocks(layer)) {
+      if (frame >= start && frame < start + length) {
+        return start;
+      }
+    }
+    return null;
   }
 
   List<TimelineChromeGripBlock> _gripBlocks(
@@ -485,7 +527,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
   /// gesture. Down an X-sheet's column as across a timeline's row
   /// (I-187-Q14 X1). ⚖️Spelled beside the conte row's
   /// (`_StoryboardConteRow._blockPictures`, which says why it stays two).
-  Widget? _blockPictures() {
+  Widget? _blockPictures(ValueListenable<int?> hovered) {
     final pictures = this.pictures;
     if (pictures == null) {
       return null;
@@ -500,10 +542,8 @@ class TimelineFrameCellsRow extends StatelessWidget {
             crossAxisExtent: crossAxisExtent,
             axis: axis,
             pictures: pictures,
-            plate: storyboardCutBlockBackgroundColor(
-              Theme.of(context).colorScheme,
-              hovered: false,
-            ),
+            colorScheme: Theme.of(context).colorScheme,
+            hovered: hovered,
             devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
             windowBucket: windowBucket,
           ),
@@ -652,33 +692,22 @@ class TimelineFrameCellsRow extends StatelessWidget {
     );
   }
 
-  /// The markers the blocks of [shown] hold (I-186) — on every row with
-  /// blocks (I-186-Q2: 「블록이 있는 모든 행」), under the words its cells
-  /// write ([timelineBlockMarkerAcross]).
-  Widget _blockMarkers(BuildContext context, Layer shown) {
-    return TimelineFrameSpanLayout(
-      geometry: geometry,
-      crossAxisExtent: crossAxisExtent,
-      axis: axis,
-      children: timelineRowBlockMarkers(
-        layer: shown,
+  /// The markers the blocks of what the row shows hold (I-186) — on every
+  /// row with blocks (I-186-Q2: 「블록이 있는 모든 행」), hung over the words
+  /// its cells write ([timelineBlockMarkerAcross]).
+  List<Widget> _blockMarkers(BuildContext context, _Shows shows) =>
+      timelineRowBlockMarkers(
+        layer: shows.shown,
         geometry: geometry,
         crossAxisExtent: crossAxisExtent,
-        across: timelineBlockMarkerAcross(
-          timelineRowWritingAcross(
-            crossAxisExtent,
-            blockPictures: pictures != null,
-            devicePixelRatio: EffectiveDevicePixelRatio.of(context),
-          ),
-          wordExtent: timelineBlockNameFontSize(
-            DefaultTextStyle.of(context).style,
-          ),
+        across: timelineBlockMarkerAcrossOn(
+          context,
+          crossAxisExtent: crossAxisExtent,
+          big: pictures != null,
         ),
         axis: axis,
         keyPrefix: keyPrefix,
-      ),
-    );
-  }
+      );
 
   /// The CAMERA row's union key markers (B4): THE shared lane key marker
   /// drawing at THE union size, placed by the span layout so the row's memo
@@ -760,7 +789,6 @@ class TimelineFrameCellsRow extends StatelessWidget {
     stepsUntilShown: stepsUntilShown,
     substrateGeneration: substrateGeneration,
     foregroundPainterFor: layer.kind.hasBlocks ? _runLabelsPainter : null,
-    onBlocksFor: layer.kind.hasBlocks ? _blockMarkers : null,
     soundsFor: layerKindUsesSeSheetCells(layer.kind) && audioPeaksFor != null
         ? _soundsOf
         : null,

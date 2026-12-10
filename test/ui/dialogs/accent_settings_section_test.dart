@@ -11,7 +11,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/ui/dialogs/accent_settings_dialog.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
-import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
+import 'package:anicel/src/models/app_accents.dart';
+import 'package:anicel/src/ui/theme/app_theme.dart'
+    show AppColors, buildAppTheme;
 import 'package:anicel/src/ui/widgets/face_ink_well.dart';
 
 void main() {
@@ -54,5 +56,53 @@ void main() {
     await tester.tap(presetOf(before.accent));
     await tester.pumpAndSettle();
     expect(edgeOf(before.accent), marked);
+  });
+
+  /// 🗣️I-198 (유저 2026-12-07): 「앱 강조색, 흰색, 검정색도 추가」 — and
+  /// what is written on the accent reads on every swatch, in either
+  /// palette. ↩️The ink went by the palette alone: black on a black accent.
+  testWidgets('white and black are swatches, and the accent\'s ink reads on '
+      'every swatch in either palette', (tester) async {
+    final session = EditorSessionManager(
+      initialProject: createDefaultProject(),
+    );
+    addTearDown(session.dispose);
+    final before = AppColors.accentSettings.value;
+    addTearDown(() => session.setAccentSettings(before));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: AccentSettingsRow(session: session)),
+      ),
+    );
+    final swatches = tester
+        .widgetList<FaceInkWell>(find.byType(FaceInkWell))
+        .toList();
+    final fills = [for (final swatch in swatches) swatch.fill!];
+    expect(fills, containsAll(const [Color(0xFFFFFFFF), Color(0xFF000000)]));
+
+    double contrast(Color a, Color b) {
+      final (light, dark) = a.computeLuminance() > b.computeLuminance()
+          ? (a, b)
+          : (b, a);
+      return (light.computeLuminance() + 0.05) /
+          (dark.computeLuminance() + 0.05);
+    }
+
+    for (final mode in AppColorMode.values) {
+      session.setAccentSettings(
+        AppColors.accentSettings.value.copyWith(mode: mode),
+      );
+      for (final swatch in swatches) {
+        await tester.tap(find.byKey(swatch.key!));
+        await tester.pumpAndSettle();
+        final scheme = buildAppTheme().colorScheme;
+        expect(
+          contrast(scheme.onPrimary, scheme.primary),
+          greaterThanOrEqualTo(3),
+          reason: '${swatch.fill} in $mode',
+        );
+      }
+    }
   });
 }

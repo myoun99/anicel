@@ -3,7 +3,7 @@
 //! ([`gpu_engine_stamp_finish_unwaited`], its mask's), the landing of what
 //! it finished ([`gpu_engine_finished_land_unwaited`]) and the lift
 //! (`gpu_engine_cel_pixels_lift_picture_unwaited`) through the C ABI, each
-//! beside the waited verb it is the unwaited road of — on a device of the
+//! beside the waited verb it is the unwaited road of — on an engine of the
 //! test's own, whose thread a test can make stand still. And what a
 //! stroke's tiles put already are told to be
 //! ([`gpu_engine_stroke_tiles_told_unwaited`]): the answer a compared
@@ -20,7 +20,7 @@ use super::{
     gpu_engine_stamp_picture_meshed, gpu_engine_stamp_picture_new, gpu_engine_stamp_picture_read,
     gpu_engine_stroke_free, gpu_engine_stroke_new, gpu_engine_stroke_tiles_told_unwaited,
 };
-use crate::device::{Engine, gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_hold, gpu_engine_stand_let};
+use crate::device::{Engine, gpu_engine_close, gpu_engine_stand_hold, gpu_engine_stand_let};
 use crate::kernels::blend::mode::{ERASE, NORMAL};
 use crate::kernels::cel_pixel::abi::{
     CelKernels, gpu_engine_cel_pixels_free, gpu_engine_cel_pixels_lift_picture,
@@ -38,7 +38,7 @@ use crate::kernels::pool::{
     Cel, Pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_read,
     gpu_engine_pool_store,
 };
-use crate::testing::{DeviceTurn, a_device_of_its_own, done_here, last_error};
+use crate::testing::{an_abi_engine_of_its_own, done_here, last_error};
 
 const WHOLE: u32 = 65535;
 const INK: [u8; 4] = [200, 100, 50, 255];
@@ -49,7 +49,7 @@ const SIDE: u32 = 128;
 /// As long as a telling is waited for before its test fails.
 const LONG: Duration = Duration::from_secs(120);
 
-/// An engine of the test's own, under the tests' turn for one, and what a
+/// An engine of the test's own, beside the one the tests share, and what a
 /// stamp lands with on it.
 struct Own {
     engine: *mut Engine,
@@ -57,12 +57,10 @@ struct Own {
     pool: *mut Pool,
     cel: u32,
     landing: *mut StampLanding,
-    _turn: DeviceTurn,
 }
 
 fn open() -> Own {
-    let turn = a_device_of_its_own();
-    let engine = gpu_engine_open_first();
+    let engine = an_abi_engine_of_its_own();
     assert!(!engine.is_null(), "{}", last_error());
     // SAFETY: the engine is live.
     unsafe {
@@ -72,7 +70,7 @@ fn open() -> Own {
         let cel = gpu_engine_pool_cel(pool);
         let landing = gpu_engine_stamp_landing_new(engine);
         assert!(!landing.is_null(), "{}", last_error());
-        Own { engine, composite, pool, cel, landing, _turn: turn }
+        Own { engine, composite, pool, cel, landing }
     }
 }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/brush_blend_mode.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -34,8 +35,13 @@ TimesheetDocument _document({int duration = 150}) {
   );
 }
 
-BrushStrokeCommitData _oneDabStroke({double x = 20, double y = 20}) {
+BrushStrokeCommitData _oneDabStroke({
+  double x = 20,
+  double y = 20,
+  BrushBlendMode blendMode = BrushBlendMode.color,
+}) {
   return BrushStrokeCommitData(
+    blendMode: blendMode,
     sourceDabs: [
       BrushDab(
         center: CanvasPoint(x: x, y: y),
@@ -170,6 +176,27 @@ void main() {
 
       historyManager.redo();
       expect(controller.hasInkFor(null, page0), isTrue);
+    });
+
+    test('a stroke that lands nothing makes no step (F-666) — one that '
+        'lands, one', () {
+      final layout = TimesheetDocumentLayout(document: _document());
+      final controller = TimesheetInkController();
+      controller.syncGeometry(layout);
+      final historyManager = HistoryManager();
+      final page = timesheetInkPageKey(_cutId, 0);
+      void commit(BrushBlendMode blendMode) => controller.commitStroke(
+        plane: null,
+        key: page,
+        strokeData: _oneDabStroke(blendMode: blendMode),
+        historyManager: historyManager,
+      );
+
+      commit(BrushBlendMode.erase);
+      expect(historyManager.undoCount, 0, reason: 'nothing to erase');
+      commit(BrushBlendMode.color);
+      commit(BrushBlendMode.erase);
+      expect(historyManager.undoCount, 2, reason: 'the dab, then erased');
     });
   });
 

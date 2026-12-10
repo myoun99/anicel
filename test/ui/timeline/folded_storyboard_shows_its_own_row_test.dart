@@ -9,11 +9,11 @@ import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/dialogs/link_window.dart' show LinkKind;
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/session/panel_view_memory.dart';
 import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/timeline/collapsed_row_overlay.dart';
 import 'package:anicel/src/ui/timeline/frame_ruler_view.dart';
-import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_row.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 
@@ -75,8 +75,6 @@ Future<void> _pumpFolded(
     find.byKey(const ValueKey<String>('floating-bottom-collapse')),
   );
   await tester.pumpAndSettle();
-  // The rows the fold laid out anew stand at a new extent on the engine.
-  await tester.pump(TimelineGridTileStore.zoomSettles);
 }
 
 Finder _cutBlocks() => find.descendant(
@@ -303,5 +301,30 @@ void main() {
           .height,
       CollapsedRowOverlay.defaultHeight,
     );
+  });
+
+  testWidgets('the folded storyboard draws at the conte zoom of a timeline '
+      'opened after it folded — each timeline keeps its own (H78)', (
+    tester,
+  ) async {
+    await _pumpFolded(tester, storyboard: true);
+    final session = tester
+        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+        .session;
+    double shown() => tester
+        .widget<CollapsedRowOverlay>(find.byType(CollapsedRowOverlay))
+        .pixelsPerFrame;
+    session.timelineVerbs.addTimeline();
+    await tester.pumpAndSettle();
+    expect(
+      shown(),
+      PanelViewMemory.defaultStoryboardPixelsPerFrame,
+      reason: '⛔전제: the new timeline, at the default',
+    );
+
+    session.panelViews.storyboardPixelsPerFrame.value = 3;
+    await tester.pump();
+
+    expect(shown(), 3);
   });
 }

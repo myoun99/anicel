@@ -17,17 +17,17 @@ use crate::kernels::shared::{le_bytes, le_words};
 use crate::kernels::shared::{Encoded, encode, pipeline_or_why, whole};
 use crate::testing::{a_device_of_its_own, first_engine};
 
-const INVERT: &str = include_str!("../../../native/anicel_fx/examples/invert/plugin.wgsl");
-const BLUR: &str = include_str!("../../../native/anicel_fx/examples/blur/plugin.wgsl");
-const LAYER: &str = include_str!("../../../native/anicel_fx/examples/layer/plugin.wgsl");
-const SHADOW: &str = include_str!("../../../native/anicel_fx/examples/shadow/plugin.wgsl");
-const ENDLESS: &str = include_str!("../../../native/fx_wgsl/fixtures/endless.wgsl");
-const ROW_BLUR: &str = include_str!("../../../native/fx_wgsl/fixtures/row_blur.wgsl");
-const HISTOGRAM: &str = include_str!("../../../native/fx_wgsl/fixtures/histogram.wgsl");
-const GROUP_SUM: &str = include_str!("../../../native/fx_wgsl/fixtures/group_sum.wgsl");
-const MIRROR: &str = include_str!("../../../native/fx_wgsl/fixtures/mirror.wgsl");
-const DISPLACE: &str = include_str!("../../../native/fx_wgsl/fixtures/displace.wgsl");
-const BESIDE: &str = include_str!("../../../native/fx_wgsl/fixtures/beside.wgsl");
+const INVERT: &str = fx_wgsl::sources::INVERT.wgsl;
+const BLUR: &str = fx_wgsl::sources::BLUR.wgsl;
+const LAYER: &str = fx_wgsl::sources::LAYER.wgsl;
+const SHADOW: &str = fx_wgsl::sources::SHADOW.wgsl;
+const ENDLESS: &str = fx_wgsl::sources::ENDLESS;
+const ROW_BLUR: &str = fx_wgsl::sources::ROW_BLUR;
+const HISTOGRAM: &str = fx_wgsl::sources::HISTOGRAM;
+const GROUP_SUM: &str = fx_wgsl::sources::GROUP_SUM;
+const MIRROR: &str = fx_wgsl::sources::MIRROR;
+const DISPLACE: &str = fx_wgsl::sources::DISPLACE;
+const BESIDE: &str = fx_wgsl::sources::BESIDE;
 
 /// `count` words, each its place hashed — every channel and every bit
 /// varied.
@@ -534,6 +534,46 @@ fn a_probe_whose_turns_never_add_enough_is_paced_at_the_most_turns() {
     assert_eq!(paced, 0.012 / f64::from(MOST_TURNS), "the whole run over its turns: slower, never quicker");
     let failed = turn_time_of(|_| None, 1 << 12);
     assert_eq!(failed, None, "a run the device did not make measures nothing");
+}
+
+// 🚨A probe's run is timed by the body's own clock (`OwnClock`; 🗣️브러시/
+// 렌더링 2026-12-09, ⓒ on the card gpu-engine-done-and-screen-tests-
+// flicker-under-load): back from each wait for the GPU, the body waits for
+// the job on the engine's turn to end — no time of the device's, and the
+// pace is kept on the engine for the session.
+#[test]
+fn a_probe_run_leaves_out_the_jobs_on_the_turn_it_waited_to_have_back() {
+    use super::pace::{PROBE, runs};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let turn = a_device_of_its_own();
+    let engine = &turn.engine();
+    let plugin = Plugin::open(engine, open(PROBE).expect("the probe"))
+        .unwrap_or_else(|why| panic!("the device refused the probe: {why}"));
+    let held = Duration::from_millis(200);
+    let over = AtomicBool::new(false);
+    let (own, wall) = std::thread::scope(|scope| {
+        // A job behind the run at each of its waits: one handed as the
+        // last is through, each on the turn `held` long.
+        scope.spawn(|| {
+            while !over.load(Ordering::Relaxed) {
+                engine.on_thread(|| std::thread::sleep(held));
+            }
+        });
+        let timed = engine.on_thread(|| {
+            let mut run = runs(engine, &plugin, 16);
+            let wall = std::time::Instant::now();
+            Some((run(256)?, wall.elapsed()))
+        });
+        over.store(true, Ordering::Relaxed);
+        timed.expect("the device ran the probe")
+    });
+    assert!(wall >= held, "⛔premise: the run waited behind no job, {wall:?}");
+    // Two waits at the least — its batch's and its output's —, each a job
+    // of `held` behind it: a GPU done within half of that at one of them
+    // leaves half of it out.
+    let left_out = wall.as_secs_f64() - own;
+    let half = held.as_secs_f64() / 2.0;
+    assert!(left_out >= half, "{own} s its own of {wall:?}, behind jobs of {held:?}");
 }
 
 /// `words`, a picture over `whole` — (left, top, right, bottom) — at

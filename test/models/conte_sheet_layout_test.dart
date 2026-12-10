@@ -522,6 +522,8 @@ void main() {
 
     // 🗣️F-631-Q1 (유저 2026-12-03 → b): 「위쪽에 붙인다 — 기본 설정과 같은
     // 법」 — where the sweep that grows its cell starts. ↩️In the middle.
+    // 🗣️F-654 ② (유저 2026-12-05): 「위쪽정렬은 맞지만 중앙정렬해서
+    // 좌우적으로 중앙으로 오도록」 — across, in the middle. ↩️At its left.
     test('I-82: kept in its box, the whole sweep is laid in the window, as '
         'large as the window holds it, where a growing cell lays it', () {
       for (final work in sweeps) {
@@ -540,7 +542,11 @@ void main() {
           reason: 'it reaches the window on one side and no further: $where',
         );
         expect(frame.top, closeTo(slot.top, 1e-9), reason: where);
-        expect(frame.left, closeTo(slot.left, 1e-9), reason: where);
+        expect(
+          frame.center.dx,
+          closeTo(slot.center.dx, 1e-9),
+          reason: 'across, in the middle of the window: $where',
+        );
         expect(
           frame.width / work.field.width,
           closeTo(

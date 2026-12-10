@@ -23,6 +23,7 @@ import 'timeline_current_row.dart';
 import 'timeline_double_tap.dart' show TimelineLabelDoubleClick;
 import 'timeline_frame_range_gesture.dart';
 import 'timeline_grid_legend.dart';
+import 'timeline_lane_label.dart' show TimelineLaneLabelHooks;
 import 'timeline_run_end_handles.dart';
 import 'timeline_cel_content_source.dart';
 import 'timeline_cell_exposure_state.dart';
@@ -104,6 +105,7 @@ class TimelineGridHooks {
     this.sheetPages,
     this.onRulerViewChanged,
     this.onPixelsPerFrameChanged,
+    this.pixelsPerFrameListenable,
     this.onDropMediaAssetOnSeBlock,
     this.onDropMediaAssetOnLayer,
     this.acceptsMediaAssetOnLayer,
@@ -344,13 +346,14 @@ class TimelineGridHooks {
   /// no zoom, and fingers only move the grid.
   final ValueChanged<double>? onPixelsPerFrameChanged;
 
-  /// What a pinch on a grid laid out at [pixelsPerFrame] along [frames]
-  /// zooms.
-  SheetZoom? zoomAt(
-    double pixelsPerFrame,
-    TwoAxisScrollController frames,
-  ) => sheetZoom(
-    pixelsPerFrame,
+  /// The panel's zoom as it stands, which [onPixelsPerFrameChanged] writes
+  /// — what a notch and a pinch on the grid step from ([SheetZoom]). Null
+  /// names no zoom, as a null writer does.
+  final ValueListenable<double>? pixelsPerFrameListenable;
+
+  /// What a notch and a pinch on a grid zoom along [frames].
+  SheetZoom? zoomAt(TwoAxisScrollController frames) => sheetZoom(
+    pixelsPerFrameListenable,
     projectFrameRate,
     onPixelsPerFrameChanged,
     frames,
@@ -726,6 +729,25 @@ class TimelineGridHooks {
   /// where the host gives no provider.
   List<PropertyLaneRow> lanesOf(Layer layer) =>
       lanesForLayer?.call(layer) ?? const [];
+
+  /// What its lanes' labels hear ([timelineLaneLabel]) — the rail's and the
+  /// sheet's alike.
+  TimelineLaneLabelHooks get laneLabels => (
+    lanesOf: lanesOf,
+    dragPreview: dragPreview,
+    frameCursor: frameCursor,
+    onSelectFrame: onSelectFrame,
+    laneEdit: laneEdit,
+    onToggleLaneGroup: onToggleLaneGroup,
+    onToggleLaneGroupEnabled: onToggleLaneGroupEnabled,
+    onSetLaneGroupBasis: onSetLaneGroupBasis,
+    onRasterizeLaneGroup: onRasterizeLaneGroup,
+    onResetLaneGroup: onResetLaneGroup,
+    laneSpan: laneRange?.selection,
+    currentRowHooks: currentRowHooks,
+    laneGraphs: laneGraphs,
+    laneGraphVerbs: laneGraphVerbs,
+  );
 
   /// The optional columns this host's rail carries — each one as far as the
   /// host handed over its verb. Read here once for the rows, the legend,

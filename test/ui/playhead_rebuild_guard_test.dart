@@ -22,6 +22,7 @@ import 'package:anicel/src/ui/widgets/command_pill.dart' show PillNameCell;
 import '../helpers/home_page_probes.dart' show isActionButtonEnabled;
 import '../helpers/pill_row_clipboard.dart';
 import '../helpers/timeline_host.dart';
+import '../helpers/timeline_zoom.dart' show timelineZoomShown;
 
 /// R13-2 playhead rebuild guards: committed seeks and cursor moves must
 /// not rebuild what they don't change — measured on device as the
@@ -492,7 +493,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('a zoom step through the listenable reaches the panel but the '
+  testWidgets('a zoom step through the listenable reaches the grid but the '
       'toolbar instance SURVIVES it (UI-R6 #4 zoom scoping)', (tester) async {
     final session = EditorSessionManager(
       initialProject: createDefaultProject(),
@@ -504,10 +505,11 @@ void main() {
     await pumpZoomableTimeline(tester, session, zoom);
 
     expect(
-      tester.widget<TimelinePanel>(find.byType(TimelinePanel)).pixelsPerFrame,
+      timelineZoomShown(tester),
       24,
     );
     final toolbarBefore = tester.widget(find.byType(TimelineActionToolbar));
+    final panelBefore = tester.widget(find.byType(TimelinePanel));
     expect(
       find.byType(TimelineLayerControlsHeader),
       findsOneWidget,
@@ -537,9 +539,14 @@ void main() {
     }
 
     expect(
-      tester.widget<TimelinePanel>(find.byType(TimelinePanel)).pixelsPerFrame,
+      timelineZoomShown(tester),
       48,
-      reason: 'the panel follows the zoom listenable',
+      reason: 'the grid follows the zoom listenable',
+    );
+    expect(
+      tester.widget(find.byType(TimelinePanel)),
+      same(panelBefore),
+      reason: 'a step builds no panel (F-658 ③)',
     );
     // …and the hoisted toolbar widget is the IDENTICAL instance, so its
     // transport + ~25 buttons skip rebuilding on every zoom step.

@@ -34,7 +34,7 @@ pub fn first_engine() -> &'static Engine {
         let engine = an_engine(Engine::open_first());
         let alarm = |error: wgpu::Error| panic!("wgpu error: {error}");
         engine.device().on_uncaptured_error(std::sync::Arc::new(alarm));
-        SHARED_SUBMITS.store(engine.submits_as(), Ordering::Release);
+        on_the_shared_device(&engine);
         engine
     })
 }
@@ -42,9 +42,49 @@ pub fn first_engine() -> &'static Engine {
 /// [`first_engine`]'s, once it is opened.
 static FIRST: OnceLock<Engine> = OnceLock::new();
 
-/// The number [`first_engine`]'s submits go by (`Engine::submits_as`) —
-/// none till it is opened: an engine's threads are numbered from one.
-static SHARED_SUBMITS: AtomicU64 = AtomicU64::new(0);
+/// An engine of the calling test's own on [`first_engine`]'s device
+/// (`Engine::beside`): its threads, kernels, compiles, spares and pictures
+/// its own, and what it counts of them — for a test of what an engine
+/// counts or holds, not of what its device does. Its submits wait for a
+/// test's own device as the shared engine's do ([`THE_GPU`]); its device's
+/// loss and its errors are the shared engine's, which panic where raised.
+///
+/// 🚨WHERE A TEST NEEDS ONLY ITS OWN COUNTS, NOT A DEVICE OF ITS OWN
+/// (🔬브러시/렌더링 2026-12-09 17:32, card
+/// the-engine-crate-debug-tests-take-24-minutes-at-land): a device of a
+/// test's own is up alone ([`THE_GPU`]), and compiles every pass it runs
+/// afresh, so the crate's debug run was the sum of those turns — 483 s of
+/// its 523, 184 turns, 20 s the longest. One device worked from many threads
+/// is the case [`THE_GPU`]'s 🔬 found sound (384 compiles and binds from
+/// sixteen threads; some 78,000 rounds from two).
+pub(crate) fn an_engine_of_its_own() -> Engine {
+    let engine = an_engine(first_engine().beside());
+    on_the_shared_device(&engine);
+    engine
+}
+
+/// [`an_engine_of_its_own`], handed as the C ABI hands one
+/// (`gpu_engine_open_first`) and let go of as any (`gpu_engine_close`).
+pub(crate) fn an_abi_engine_of_its_own() -> *mut Engine {
+    an_engine_of_its_own().boxed()
+}
+
+/// The numbers the submits of the engines on [`first_engine`]'s device go
+/// by (`Engine::submits_as`) — its own, and those beside it
+/// ([`an_engine_of_its_own`]): an engine's threads are numbered from one.
+static ON_THE_SHARED_DEVICE: RwLock<Vec<u64>> = RwLock::new(Vec::new());
+
+/// `engine`'s submits go by a number of [`ON_THE_SHARED_DEVICE`]'s.
+fn on_the_shared_device(engine: &Engine) {
+    let mut numbers = ON_THE_SHARED_DEVICE.write().unwrap_or_else(PoisonError::into_inner);
+    numbers.push(engine.submits_as());
+}
+
+/// Whether the engine whose submits go by `by` is on [`first_engine`]'s
+/// device ([`ON_THE_SHARED_DEVICE`]).
+pub(crate) fn is_on_the_shared_device(by: u64) -> bool {
+    by != 0 && ON_THE_SHARED_DEVICE.read().unwrap_or_else(PoisonError::into_inner).contains(&by)
+}
 
 /// The turn a test holds for as long as a device of its own is up
 /// ([`a_device_of_its_own`]): one test's at a time, beside
@@ -136,15 +176,14 @@ pub(crate) fn a_device_of_its_own() -> DeviceTurn {
     turn
 }
 
-/// Whether the engine whose submits go by `by` is [`first_engine`]'s and a
-/// test has a device of its own up ([`THE_GPU`] held) — or a submit of its
-/// that waited for one is not through yet ([`WAITED_SUBMITS`]): that
-/// engine's submits wait for the test ([`submitting`]), not for the GPU
-/// (`EngineThread::run_lent_within`). Never for a device of a test's own.
+/// Whether the engine whose submits go by `by` is on [`first_engine`]'s
+/// device and a test has a device of its own up ([`THE_GPU`] held) — or a
+/// submit of the shared device's that waited for one is not through yet
+/// ([`WAITED_SUBMITS`]): that engine's submits wait for the test
+/// ([`submitting`]), not for the GPU (`EngineThread::run_lent_within`).
+/// Never for a device of a test's own.
 pub(crate) fn held_for_its_own_device(by: u64) -> bool {
-    let shared = SHARED_SUBMITS.load(Ordering::Acquire);
-    shared != 0
-        && shared == by
+    is_on_the_shared_device(by)
         && (matches!(THE_GPU.try_read(), Err(TryLockError::WouldBlock))
             || WAITED_SUBMITS.load(Ordering::Acquire) > 0)
 }
@@ -181,9 +220,9 @@ pub(crate) fn holds_its_bodies(by: u64) -> bool {
     by != 0 && BODIES_HELD.load(Ordering::Acquire) == by
 }
 
-/// [`first_engine`]'s submits that found a test's own device up and waited
-/// for it ([`submitting`]), till each is through: what the test held of
-/// the shared engine's thread outlasts its turn by the submit it held.
+/// The shared device's submits that found a test's own device up and
+/// waited for it ([`submitting`]), till each is through: what the test held
+/// of an engine's thread there outlasts its turn by the submit it held.
 ///
 /// 🚨A SUBMIT THAT WAITED FOR A TEST STANDS FOR IT TILL IT IS THROUGH: let
 /// go, the turn leaves that submit still to make — and on a heavy machine
@@ -227,12 +266,11 @@ pub(crate) fn turn_of(turn: &'static RwLock<()>) -> DeviceTurn {
 }
 
 /// A submit's hold on [`THE_GPU`] where the engine whose submits go by
-/// `by` is [`first_engine`]'s — none for a device of a test's own. One
-/// that finds a test's device up waits for it, counted as it waits
-/// ([`WAITED_SUBMITS`]).
+/// `by` is on [`first_engine`]'s device — none for a device of a test's
+/// own. One that finds a test's device up waits for it, counted as it
+/// waits ([`WAITED_SUBMITS`]).
 pub(crate) fn submitting(by: u64) -> Option<SubmitTurn> {
-    let shared = SHARED_SUBMITS.load(Ordering::Acquire);
-    if shared == 0 || shared != by {
+    if !is_on_the_shared_device(by) {
         return None;
     }
     let turn = match THE_GPU.try_read() {

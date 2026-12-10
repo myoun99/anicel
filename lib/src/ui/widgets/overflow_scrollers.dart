@@ -19,16 +19,26 @@ import 'app_scrollbar.dart';
 /// back scrolled to the top. With nothing to scroll they take no drag and
 /// no wheel (the platform physics accept no user offset at zero extent).
 ///
-/// 🗣️the-brush-preset-row-runs-over-on-a-portrait-phone-Q1 (유저 2026-12-04
-/// 「최소 크기가 있는 방향에만 레인」): an axis with a floor keeps a lane of
-/// its own — the bottom for a [minWidth], the right for a [minHeight] —
-/// always, its bar in it whether or not there is anything to scroll (the
-/// thumb fills the lane then), as `ContentScrollbar`'s lane stays. An axis
-/// with none can never scroll and has no lane. ↩️They drew no bar of their
-/// own and switched none off: the bar the app's behaviour lays over a
-/// scroller stood only where a panel's strip had not switched it off, and
-/// on a tablet never down the right — a sideways scroll a narrow screen put
-/// the brush library into said nothing (검증/서피스 12-04).
+/// 🗣️floor-lanes-show-only-when-the-panel-overflows (유저 2026-12-08, the
+/// timeline's lane in view: 「필요없는 상황에선 안보이게 할수있나. 없다가
+/// 생기는거 허용할테니」): an axis keeps a lane of its own while the room is
+/// short of its floor — the bottom for a [minWidth], the right for a
+/// [minHeight] — and none while the room holds it. An axis with no floor
+/// can never scroll and never has one. ⚠️The user's exception to 「없다가
+/// 생기는 UI 금지」 is THIS lane alone: a list's bar inside a panel stays,
+/// as every other bar does. 🗣️Its Q1 (12-08: 「지금처럼 멈춘다 — 막대는
+/// 필요할 때만」): the timeline's and the conte's floors stay, the dock's
+/// splitter stopping on them, so their lane comes only in a window too
+/// short to give them — the card's other half, those two floors taken
+/// away, is not done.
+///
+/// ↩️the-brush-preset-row-runs-over-on-a-portrait-phone-Q1 (유저 2026-12-04
+/// 「최소 크기가 있는 방향에만 레인」) kept it always, its thumb filling the
+/// lane while nothing scrolled. ↩️Before that they drew no bar of their own
+/// and switched none off: the bar the app's behaviour lays over a scroller
+/// stood only where a panel's strip had not switched it off, and on a
+/// tablet never down the right — a sideways scroll a narrow screen put the
+/// brush library into said nothing (검증/서피스 12-04).
 ///
 /// ⛔The overlay bar is off for THESE TWO scrollers alone: the body gets the
 /// behaviour it was given back, so a list inside it keeps its own bar
@@ -111,15 +121,46 @@ class _OverflowScrollersState extends State<OverflowScrollers> {
     maxHeight: math.max(room.maxHeight, widget.minHeight),
   );
 
+  /// The lanes [room] needs: [across] thick along the bottom where it is
+  /// narrower than the width's floor, [down] wide down the right where it
+  /// is shorter than the height's — each counted with the other's taken out
+  /// of it, so a lane that takes the room the other axis had leaves that
+  /// one short too.
+  ({double right, double bottom}) _lanesFor(
+    BoxConstraints room, {
+    required double across,
+    required double down,
+  }) {
+    var right = 0.0;
+    var bottom = 0.0;
+    // Twice: a lane only ever comes, so the second pass is the last.
+    for (var pass = 0; pass < 2; pass++) {
+      bottom = room.maxWidth - right < widget.minWidth ? across : 0.0;
+      right = room.maxHeight - bottom < widget.minHeight ? down : 0.0;
+    }
+    return (right: right, bottom: bottom);
+  }
+
   @override
   Widget build(BuildContext context) {
     final lane = AppScrollbarLaneScope.of(context);
-    final bottom = widget.minWidth > 0 ? lane : 0.0;
-    final right = widget.minHeight > 0 ? widget.verticalLane ?? lane : 0.0;
     final behavior = ScrollConfiguration.of(context);
+    return LayoutBuilder(
+      builder: (context, room) => _laid(
+        behavior,
+        _lanesFor(room, across: lane, down: widget.verticalLane ?? lane),
+      ),
+    );
+  }
+
+  Widget _laid(
+    ScrollBehavior behavior,
+    ({double right, double bottom}) lanes,
+  ) {
+    final (:right, :bottom) = lanes;
     // A STACK whose first child is always the body's, so a lane coming or
-    // going (a dock tab folded to no floor) changes a padding and not the
-    // body's parent chain (F-103).
+    // going — the room crossing the floor, a dock tab folded to no floor —
+    // changes a padding and not the body's parent chain (F-103).
     return Stack(
       fit: StackFit.passthrough,
       children: [

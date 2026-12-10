@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
+import '../../core/bounded_memo.dart';
 import '../../core/color_matrix.dart'
     show luminanceB, luminanceG, luminanceR;
 import '../../core/contain_rect.dart' show containFit;
@@ -27,10 +28,13 @@ import '../../models/timesheet_sheet_kind.dart';
 import '../../models/timesheet_words.dart';
 import '../../models/transition_geometry.dart'
     show TransitionSides, transitionSidesOf;
+import '../../models/user_sheet_form.dart';
 import '../../models/xdts_sheet_form.dart';
 import '../../models/xdts_viewer_notation.dart';
-import '../../models/xdts_viewer_sheet.dart' show xdtsViewerOverlaps;
+import '../../models/xdts_viewer_sheet.dart'
+    show XdtsViewerSheet, xdtsViewerOverlaps;
 import '../text/dialogue_fit_paint.dart';
+import '../text/laid_out_glyph.dart' show styleInked, styleSized;
 import '../text/vertical_writing.dart'
     show verticalTextCells, verticalTextSpanCount;
 import '../canvas/display_resample.dart' show displayScaleOf;
@@ -76,6 +80,7 @@ part 'document_painter/timesheet_xdts_counts_pass.dart';
 part 'document_painter/timesheet_xdts_overlap_pass.dart';
 part 'document_painter/timesheet_xdts_logo_pass.dart';
 part 'document_painter/timesheet_xdts_notation_pass.dart';
+part 'document_painter/timesheet_paper_picture_pass.dart';
 
 /// Geometry of the rendered sheet document in canvas (document) space,
 /// modeled on the Japanese paper form (A-1/IG style): a portrait page
@@ -414,7 +419,9 @@ class TimesheetDocumentLayout {
         ...sheetRunOnLines(line, width: width, style: style),
     ];
     final height = memoSideRect(pageIndex, side).height;
-    final room = height ~/ TimesheetDocumentPainter.memoLine - 1;
+    // A company's paper may have no memo place (I-197): its room is none,
+    // not less.
+    final room = math.max(0, height ~/ TimesheetDocumentPainter.memoLine - 1);
     return switch (side) {
       SheetMemoSide.left => lines.take(room).toList(),
       SheetMemoSide.right => lines.skip(room).take(room).toList(),
@@ -837,6 +844,11 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
   /// Whether this paint draws OUR form — the stratum, on one of our sheets.
   bool get _drawsOurForm => _drawForm && _xdts == null;
 
+  /// Whether the page is one of the viewer's own, which writes its rows,
+  /// its O.L and its ends as the viewer does
+  /// ([XdtsSheetForm.writesAsTheViewer]).
+  bool get _writesAsTheViewer => _xdts?.form.writesAsTheViewer ?? false;
+
   /// Whether this paint prints [part]'s values: the content stratum's, as
   /// [contentParts] names them.
   bool _drawsPart(TimesheetContentPart part) =>
@@ -954,7 +966,7 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
     for (final page in _pagesShown(document, layout, _cull)) {
       _bands.paintPaper(canvas, page.index);
       if (_drawForm) {
-        _xdts?.formPass.paintPage(canvas, page.index);
+        _xdts?.formPass?.paintPage(canvas, page.index);
       }
       _bands.paintHeaderBand(canvas, page.index);
       if (_drawsPart(TimesheetContentPart.logo)) {
@@ -975,13 +987,13 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
           _books.paintHalf(canvas, pageIndex: page.index, half: strip.half);
         }
       }
-      if (_drawsPart(TimesheetContentPart.overlaps)) {
+      if (_drawsPart(TimesheetContentPart.overlaps) && _writesAsTheViewer) {
         _xdts?.overlaps.paintPage(canvas, page.index);
       }
     }
     // I-162-Q1: an XDTS sheet ends each column the viewer writes with its
     // end mark ([_XdtsNotationPass]); the viewer draws no line across.
-    if (_drawsPart(TimesheetContentPart.cutEnd) && _xdts == null) {
+    if (_drawsPart(TimesheetContentPart.cutEnd) && !_writesAsTheViewer) {
       _bands.paintCutEndLine(canvas);
     }
     if (_drawsPart(TimesheetContentPart.se)) {
@@ -1077,7 +1089,7 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
     paintVerticalText(
       canvas,
       word,
-      style: face.copyWith(color: _ink, fontSize: 10),
+      style: styleInked(styleSized(face, 10), _ink),
       centerX: centerX,
       top: top,
       mainExtent: bottom - top,
@@ -1094,15 +1106,22 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
   /// 2026-09-26: 「최대한 안움직이게」): the editor types a box's words in
   /// the style they were printed in, so opening it moves no glyph. ↩️The
   /// editor had its own copy, and named no face — it typed in another font.
+  ///
+  /// One style object a look for as long as [face] lives ([BoundedMemoOn]),
+  /// as every word a paint sets is (`styleInked`).
   static TextStyle wordsStyle(
     TextStyle face, {
     required double fontSize,
     Color color = _ink,
     bool bold = false,
-  }) => face.copyWith(
-    color: color,
-    fontSize: fontSize,
-    fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+  }) => _wordsStyles.resolve(
+    face,
+    (fontSize, color, bold),
+    () => face.copyWith(
+      color: color,
+      fontSize: fontSize,
+      fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+    ),
   );
 
   /// A header box's value: set this size, bold, centred on the box, in
@@ -1368,3 +1387,8 @@ class TimesheetPlayheadPainter extends CustomPainter with RepaintOnProps {
 /// 제안이고 숫자는 바꿔도 된다」), answered as it was put. Only a column's
 /// title stops there: a block's word narrows on and is never cut.
 const double columnTitleNarrowest = 0.5;
+
+/// The sheet's word styles ([TimesheetDocumentPainter.wordsStyle]), one
+/// object a look a face.
+final BoundedMemoOn<(double, Color, bool), TextStyle> _wordsStyles =
+    BoundedMemoOn("a face's sheet word styles", 32);

@@ -52,17 +52,6 @@ BrushCommitResult brushCommitResultForBrushDabSequenceOnBitmapSurface({
       frameId: frameId,
     );
   }
-  // I-75: a BLUR stroke re-derived from its dabs is laid again over this
-  // surface by the rasterizer that showed it (`strokeLandedOn`) — it
-  // has no stroke buffer for the routes below to composite.
-  if (sequence.firstOrNull?.blurs ?? false) {
-    return _installed(
-      strokeLandedOn(surface, sequence, selection: selection),
-      on: surface,
-      layerId: layerId,
-      frameId: frameId,
-    );
-  }
   // Pen-up fast path: when the interactive view already rasterized the
   // stroke incrementally while drawing, commit is a single composite pass
   // of that buffer. A stroke is homogeneous: every dab shares the tool's
@@ -91,13 +80,37 @@ BrushCommitResult brushCommitResultForBrushDabSequenceOnBitmapSurface({
   // nothing, and a lift's landing is not a stroke but a PROGRAM (cut the
   // hole, then lay the piece) that means what it says only dab by dab.
   final brushDabs = sequence.firstOrNull?.stamp == null;
+  // ...and it piles them up and lays them once by the rasterizer that
+  // showed them (`strokeLandedOn` — its ceiling, its selection and its
+  // blend, the promotion's own): what a pen-up lays, with nothing read back
+  // (card a-rederived-stroke-reads-back-each-tile-and-uploads-a-stamp,
+  // 2026-12-09). ↩️Piled on an empty surface by the engine, read back to the
+  // CPU a tile at a time, capped there and handed up to be laid again:
+  // 🔬7.7 ms for a 300 px stroke this door lays in 2.8 (11-12, the VM).
+  //
+  // I-75: a BLUR stroke takes this door whatever it carries — it has no
+  // stroke buffer for the routes below to composite.
+  final blurs = sequence.firstOrNull?.blurs ?? false;
+  final rederived = strokePixels == null || strokeBounds == null;
+  if (blurs || brushDabs && rederived) {
+    return _installed(
+      strokeLandedOn(
+        surface,
+        sequence,
+        selection: selection,
+        mode: blendMode,
+      ),
+      on: surface,
+      layerId: layerId,
+      frameId: frameId,
+    );
+  }
   // 🚨F-12: a stroke OPACITY needs the whole stroke as one buffer for
   // exactly the reason a brush blend does — it is a ceiling on what the
   // accumulated stroke may reach, and dab-by-dab it is not a ceiling at all
   // (dabs pile up source-over and converge on 1). So it takes the same
   // route BB-1 built, and the two conditions are one condition.
   final needsWholeStroke =
-      brushDabs ||
       blendMode.blendsTheWholeStroke ||
       strokeOpacityCoverage(sequence.opacity) < 255;
   // 🚨★★★A RUN OF STAMPS IN SUCH A BLEND LANDS EACH BY ITSELF
@@ -143,9 +156,10 @@ BrushCommitResult brushCommitResultForBrushDabSequenceOnBitmapSurface({
       (strokePixels == null || strokeBounds == null);
   if (needsWholeStroke && !oneStamp) {
     // BB-1: a brush blend needs the WHOLE stroke as one buffer (the mode
-    // must never apply dab-by-dab). Without a live raster (a stroke
-    // re-derived from its dabs, stamps under a stroke opacity), materialize
-    // the dabs onto an EMPTY surface first — same kernels, same pixels.
+    // must never apply dab-by-dab). Without a live raster (a run of stamps
+    // under a stroke opacity — a stroke re-derived from its brush dabs left
+    // above), materialize the dabs onto an EMPTY surface first — same
+    // kernels, same pixels.
     if (strokePixels == null || strokeBounds == null) {
       // 🚨★★★**THE SAME RASTERIZER THE CLIP PATH USED, and it had to be:
       // this was a second copy of it that had lost the one rule that

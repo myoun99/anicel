@@ -23,6 +23,7 @@ import 'package:anicel/src/ui/canvas/canvas_view_hold.dart';
 import 'package:anicel/src/ui/session/panel_view_memory.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/theme/app_scroll_behavior.dart';
+import 'package:anicel/src/ui/timeline_tab_host.dart';
 import 'package:anicel/src/ui/timeline/axis_turn.dart';
 import 'package:anicel/src/ui/timeline/layer_rail_window.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_exposure_state.dart';
@@ -35,6 +36,7 @@ import 'package:anicel/src/ui/widgets/overflow_scrollers.dart';
 
 import '../../helpers/named_finders.dart';
 import '../../helpers/storyboard_host.dart';
+import '../../helpers/timeline_host.dart';
 
 /// 🗣️F-351 (유저 2026-10-12): 「스페이스바로 타임라인쪽 조작하면 가로/세로
 /// 스크롤 통합해서 캔버스 조작하듯이 팬 되는데, 법 통일해서 터치로 해당영역
@@ -128,6 +130,7 @@ void main() {
       onOrientationChanged: (_) {},
       pixelsPerFrame: zoom.value,
       onPixelsPerFrameChanged: (value) => zoom.value = value,
+      pixelsPerFrameListenable: zoom,
     );
   }
 
@@ -143,6 +146,7 @@ void main() {
     railExtent: rail,
     pixelsPerFrame: zoom.value,
     onPixelsPerFrameChanged: (value) => zoom.value = value,
+    pixelsPerFrameListenable: zoom,
     project: Project(
       id: const ProjectId('a-drag-moves-a-sheet'),
       name: 'a drag moves a sheet',
@@ -975,6 +979,28 @@ void main() {
         );
       });
 
+      testWidgets('🚨two notches that land before the sheet is built again '
+          'zoom it two steps — each from the zoom as it stands, as the keys '
+          'step (F-658 measure: a notch was lost in a ~185 ms frame)', (
+        tester,
+      ) async {
+        await pumpSheet(tester);
+        final found = zoom.value;
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+        final pointer = TestPointer(1, PointerDeviceKind.mouse);
+        await tester.sendEventToBinding(pointer.hover(onTheCells(tester)));
+
+        await tester.sendEventToBinding(pointer.scroll(const Offset(0, 120)));
+        await tester.sendEventToBinding(pointer.scroll(const Offset(0, 120)));
+        await tester.pumpAndSettle();
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+
+        expect(
+          zoom.value,
+          keyStep(keyStep(found, zoomIn: false), zoomIn: false),
+        );
+      });
+
       testWidgets('🚨two fingers zoom its frames holding the frame between '
           'them between them, as far across — as a notch holds the one '
           'under the cursor (F-565: 「휠로 줌하는거랑 똑같이 '
@@ -1452,6 +1478,34 @@ void main() {
     expect(
       written.lastOrNull,
       greaterThan(PanelViewMemory.defaultStoryboardPixelsPerFrame),
+    );
+  });
+
+  testWidgets("the timeline tab hands its grid's notch the zoom the "
+      'workspace keeps, to step from and to write (I-155 · F-658)', (
+    tester,
+  ) async {
+    final session = await pumpTimelineHost(tester, createDefaultProject());
+    final cells = tester.getCenter(
+      find.byKey(const ValueKey<String>('timeline-frame-grid-area')),
+    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    final pointer = TestPointer(1, PointerDeviceKind.mouse);
+    await tester.sendEventToBinding(pointer.hover(cells));
+    await tester.sendEventToBinding(pointer.scroll(const Offset(0, -120)));
+    await tester.pumpAndSettle();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+
+    expect(
+      tester
+          .widget<TimelineTabHost>(find.byType(TimelineTabHost))
+          .pixelsPerFrameListenable
+          ?.value,
+      TimelineZoomLimits.stepped(
+        TimelineZoomLimits.referencePixelsPerFrame,
+        zoomIn: true,
+        framesPerSecond: session.projectSettings.projectFrameRate.countingBase,
+      ),
     );
   });
 }

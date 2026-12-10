@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../core/keyed_notices.dart';
 import '../core/once_a_microtask.dart';
 import '../core/signed_memo.dart';
+import '../models/app_camera_look_settings.dart';
 import '../models/brush_frame_cache_invalidation.dart';
 import '../models/brush_frame_key.dart';
 import '../models/cut.dart';
@@ -194,6 +195,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
     renderCel,
     Cut Function(Cut cut)? asPictured,
     ProjectBackground Function()? paper,
+    ValueListenable<AppCameraLookSettings>? look,
     EditorCacheInvalidationHub? invalidationHub,
     this.onHeldBytesChanged,
   }) : _render = render,
@@ -201,8 +203,10 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
        _originalSize = originalSize,
        _asPictured = asPictured ?? _asItIs,
        _paper = paper ?? _defaultPaper,
+       _look = look,
        _hub = invalidationHub {
     _hub?.addBrushFrameListener(_onBrushFrameInvalidated);
+    _look?.addListener(_lookChanged);
   }
 
   /// [cel] of [cut], as [CelPictureKey] says, [width] pixels wide — seen
@@ -244,6 +248,21 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
 
   static ProjectBackground _defaultPaper() =>
       ProjectBackground.defaultBackground;
+
+  /// The screen's camera look — the session's: how a panel's picture lands
+  /// ([AppCameraLookSettings.settings], read by [_render] through
+  /// `Camera.shotLanding`; 🗣️F-652-Q3, 유저 2026-12-05: 「따로로 하자」).
+  /// A panel's picture is made of it ([_madeOf]), and every painter showing
+  /// one is told when it changes ([_lookChanged]), so a panel drawn in the
+  /// old look is drawn again. A cel's picture shoots through no camera
+  /// (`PanelPictures.cel`) and is not made of it. The look nothing changes
+  /// for a store no session stands behind: a test's.
+  final ValueListenable<AppCameraLookSettings>? _look;
+
+  void _lookChanged() {
+    _shown.noticeAll();
+    notifyListeners();
+  }
 
   /// ↩️It could answer null — a panel with nothing to draw, remembered
   /// apart from a picture. A panel's render always answers a picture
@@ -527,8 +546,13 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   int _spelled = 0;
 
   /// What every panel's picture of [pictured] is made of: the cut
-  /// ([_signatureFor]) on the paper it is drawn on ([_paper]).
-  Object _madeOf(Cut pictured) => (_signatureFor(pictured), _paper());
+  /// ([_signatureFor]) on the paper it is drawn on ([_paper]), landing as
+  /// the screen's look says ([_look]).
+  Object _madeOf(Cut pictured) => (
+    _signatureFor(pictured),
+    _paper(),
+    _look?.value.landing,
+  );
 
   String _signatureFor(Cut cut) {
     final generation = _editGenerations[cut.id] ?? 0;
@@ -603,6 +627,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _hub?.removeBrushFrameListener(_onBrushFrameInvalidated);
+    _look?.removeListener(_lookChanged);
     // Tells the census nothing is held.
     _pictures.clear();
     _shown.clear();

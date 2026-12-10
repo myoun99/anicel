@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../services/straight_rgba_image.dart';
 import '../../models/brush_blend_mode.dart';
 import '../../models/cut_piece.dart';
+import '../../native/engine_stamp_pictures.dart' show EngineStampPictures;
 import '../repaint_props.dart';
 import '../timeline/memo_token.dart';
 import '../widgets/drawn_again_when_the_screen_stands.dart';
@@ -89,9 +90,15 @@ class _CutPieceImageHostState extends State<CutPieceImageHost>
     // above waiting on the picture. 🪦Until 2026-09-08 a refusal could not be
     // observed at all: `decodeStraightRgbaImage` was a callback the SDK
     // simply never invoked on failure.
+    // Its bytes once told, not read back here at the press that cut it
+    // (`EngineStampPictures.readAhead` has why).
+    final rgba = await EngineStampPictures.rgbaOnceTold(piece.image);
+    if (!mounted || request != _request) {
+      return;
+    }
     final image = await decodedImageStillWanted(
       decodeStraightRgbaImageOnAWorker(
-        rgba: piece.image.rgba,
+        rgba: rgba,
         width: piece.image.width,
         height: piece.image.height,
       ),

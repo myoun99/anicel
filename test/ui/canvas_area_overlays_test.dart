@@ -19,6 +19,7 @@ import 'package:anicel/src/ui/editor_canvas_area.dart' show backdropShareUnder;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 
 EditorSessionManager _sessionOf(WidgetTester tester) =>
     tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).session;
@@ -36,10 +37,12 @@ Finder _guideOverlays() => find.byWidgetPredicate(
   (widget) => widget is CustomPaint && widget.painter is GuideOverlayPainter,
 );
 
+/// The canvas's pictures the cut's fade lays its wash over, on their screen
+/// ([FramePictureView.over]).
 Finder _fadeWashes() => find.byWidgetPredicate(
   (widget) =>
-      widget is CustomPaint &&
-      widget.painter.runtimeType.toString() == '_CutFadeWashPainter',
+      widget is FramePictureView &&
+      widget.over.any((over) => over is ShownParts),
 );
 
 void main() {

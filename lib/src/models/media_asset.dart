@@ -611,6 +611,29 @@ String normalizedMediaPath(String path) => path.replaceAll('\\', '/');
 
 /// Raster formats the tip/image decoders accept.
 ///
+/// 🗣️유저 2026-12-06 (F-663): 「avif파일 임포트안되는데 임포트되는파일 최대한
+/// 확장」. The engine's codec hands what its own decoders do not read to
+/// the platform's — Windows Imaging Component, Apple's ImageIO, Android's
+/// ImageDecoder (`engine/src/flutter/lib/ui/painting/
+/// image_generator_registry.cc`, `android_shell_holder.cc`) — so `avif` to
+/// `tiff` below decode where the device's platform reads them, and a device
+/// whose platform does not refuses the file as it refuses any it cannot
+/// decode. 🔬Surface Pro 11 (Windows 11), 12-08, through the engine: an
+/// AVIF (200×200), a HEIC and a TIFF decode, and import. ↩️The list held
+/// the formats every platform's engine reads alone until then, and an AVIF
+/// was refused on a machine that reads it.
+///
+/// ⛔NOT `jxl` (유저 F-663-Q2, 2026-12-08 「jxl 을 뺀다」). Windows registers
+/// a JPEG XL decoder that fails to start without the Store's extension
+/// (🔬0x88982F8B, the Surface), Android reads none, Apple from iOS 17 and
+/// macOS 14 — no platform opens one as it comes, and Q1 took only what
+/// every platform opens or the app reads. ↩️It was listed that morning on
+/// the decoder's registration alone.
+///
+/// `tga` is the app's to read where the platform's decoders do not
+/// (`services/media/package_picture.dart`) — on Windows and Android — as a
+/// `tif` is on Android and the Netpbm four are everywhere.
+///
 /// `psd`/`psb` are in here because the decoders read them THEMSELVES now
 /// (`services/photoshop`), not because a platform codec grew a new format.
 /// ⚠️`psd` reaches the Apple pickers through the `public.image` umbrella —
@@ -627,8 +650,21 @@ const List<String> imageFileExtensions = [
   'webp',
   'bmp',
   'gif',
+  'apng',
+  'ico',
+  'wbmp',
   'psd',
   'psb',
+  'avif',
+  'heic',
+  'heif',
+  'tif',
+  'tiff',
+  'tga',
+  'pbm',
+  'pgm',
+  'ppm',
+  'pnm',
 ];
 
 /// Sound formats the audio conform can decode.

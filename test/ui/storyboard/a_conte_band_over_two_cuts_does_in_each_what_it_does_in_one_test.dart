@@ -65,9 +65,9 @@ Cut _cut(String id, Map<int, int> rider) => Cut(
 );
 
 /// Two cuts of eight frames, each two panels of four; the free row over
-/// the conte holds [1,3) [4,7) in cut one and [0,4) in cut two — no block
-/// starts where a sweep presses (a press on a block's first frame takes its
-/// lead edge).
+/// the conte holds [0,3) [3,8) in each, tiling its cut as a row riding the
+/// conte does (F-650) — no block starts where a sweep presses (a press on a
+/// block's first frame takes its lead edge).
 Project _project() => Project(
   id: const ProjectId('pair-project'),
   name: 'Pair',
@@ -77,8 +77,8 @@ Project _project() => Project(
       id: _track,
       name: 'Video',
       cuts: [
-        _cut('one', {1: 2, 4: 3}),
-        _cut('two', {0: 4}),
+        _cut('one', {0: 3, 3: 5}),
+        _cut('two', {0: 3, 3: 5}),
       ],
     ),
   ],
@@ -160,8 +160,9 @@ void main() {
   };
 
   // Each press as the storyboard's toolbar makes it, and the rows a band
-  // of it does something on: an X makes an empty cell, which the conte —
-  // a covering row — has none of (F-107).
+  // of it does something on. An X makes an empty cell, and a band's ＋
+  // fills the gaps it holds (UI-R25 #3): the conte and every row riding it
+  // cover their cut and have none (F-107, F-650), so neither is here.
   final verbs =
       <String, (void Function(EditorSessionManager), List<_Rows>)>{
         'a comma of six': (
@@ -169,10 +170,6 @@ void main() {
           _Rows.values,
         ),
         'delete': ((s) => s.cells.deleteCellAtCurrentFrame(), _Rows.values),
-        'an X': (
-          (s) => StoryboardToolbarPanelContext(s).blankExposure(),
-          const [_Rows.rider, _Rows.both],
-        ),
         'the ○': (
           (s) => StoryboardToolbarPanelContext(
             s,
@@ -188,12 +185,6 @@ void main() {
         '잘라내기': (
           (s) => StoryboardToolbarPanelContext(s).cutRun(),
           _Rows.values,
-        ),
-        // A band's ＋ fills the gaps it holds (UI-R25 #3), which the conte —
-        // a covering row — has none of.
-        '＋': (
-          (s) => StoryboardToolbarPanelContext(s).createInstance(),
-          const [_Rows.rider, _Rows.both],
         ),
       };
 
@@ -329,9 +320,9 @@ void main() {
     }
   });
 
-  testWidgets('a comma running a block on past its cut\'s end leaves the band '
-      'over the line as far as the cut shows it — not over the next cut\'s '
-      'blocks', (tester) async {
+  testWidgets('a comma running a block of the row riding the conte on past '
+      'its cut\'s end runs the cut on with it, and the band stays over that '
+      'cut — not over the next cut\'s blocks', (tester) async {
     final session = await pumpStoryboardHost(
       tester,
       _project(),
@@ -348,11 +339,15 @@ void main() {
     await tester.pumpAndSettle();
 
     final cutOne = session.repository.requireProject().tracks.single.cuts.first;
-    expect(cutOne.duration, 8, reason: '⛔전제: a free row moves no cut end');
     expect(
-      cutOne.layers.last.timeline[4]?.length,
+      cutOne.layers.last.timeline[3]?.length,
       6,
-      reason: '⛔전제: the block runs on past the cut\'s end',
+      reason: '⛔전제: the comma is the block\'s length',
+    );
+    expect(
+      cutOne.duration,
+      9,
+      reason: '⛔전제: the cut rides the row\'s end, as the conte\'s (F-650)',
     );
     final band = session.trackFrameRangeSelection.value!;
     expect(band.endFrameExclusive, startOf(session, 'two'));

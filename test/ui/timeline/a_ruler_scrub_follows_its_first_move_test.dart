@@ -373,7 +373,17 @@ void main() {
           'press — two of them on one cell open the marker window', (
         tester,
       ) async {
-        await pumpTimelineHost(tester, project());
+        // ↩️F-670 (유저 2026-12-09): 「룰러 더블클릭으로 열리는거 없애고」
+        // — a double click opens the marker standing over the cell and makes
+        // none where none stands, so the window it opens is that marker's.
+        final session = await pumpTimelineHost(tester, project());
+        session.rulerMarkers.setMarkers(
+          RulerMarkerHolder.cut(session.activeCutId!),
+          RulerMarkers.settled(const [
+            RulerMarker(start: 5, length: 1, text: 'ab'),
+          ]),
+        );
+        await tester.pump();
         final cell = timelineHeaderGlobalRect(tester, 5);
         final at = Offset(cell.center.dx, cell.bottom - 4);
         for (var press = 0; press < 2; press += 1) {
@@ -386,7 +396,7 @@ void main() {
         }
         await tester.pumpAndSettle();
         expect(
-          find.text(AppText.strings.rulerMarkerNewTitle),
+          find.text(AppText.strings.rulerMarkerEditTitle),
           findsOneWidget,
         );
       });

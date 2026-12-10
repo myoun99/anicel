@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show FlutterError;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -278,6 +279,7 @@ void main() {
         view.size,
         viewport: view.viewport,
         devicePixelRatio: view.devicePixelRatio,
+        landing: PictureLanding.fitted,
       );
       final want = expected(target, view.size, view.canvasAt, pixel);
 
@@ -430,6 +432,7 @@ void main() {
       (64, 48),
       viewport: CanvasViewport(zoom: 1 / 32),
       devicePixelRatio: 1,
+      landing: PictureLanding.fitted,
     );
     // Told by the show once it has run on the engine's thread.
     await engine.composite.engine.done();
@@ -466,6 +469,7 @@ void main() {
         size,
         viewport: CanvasViewport(zoom: zoom),
         devicePixelRatio: ratio,
+        landing: PictureLanding.fitted,
       );
 
       expect(ScreenAsked.last, (
@@ -499,6 +503,7 @@ void main() {
         (96, 40),
         viewport: CanvasViewport(zoom: 0.75),
         devicePixelRatio: 1,
+        landing: PictureLanding.fitted,
       );
       return target.fingerprint();
     }
@@ -546,6 +551,7 @@ void main() {
         (96, 40),
         viewport: CanvasViewport(zoom: 1),
         devicePixelRatio: 1,
+        landing: PictureLanding.fitted,
       );
       return target.fingerprint();
     }
@@ -632,6 +638,7 @@ void main() {
           camera.size,
           viewport: camera.viewport,
           devicePixelRatio: camera.devicePixelRatio,
+          landing: PictureLanding.fitted,
         );
         return read(target);
       } finally {
@@ -671,6 +678,7 @@ void main() {
         camera.size,
         viewport: camera.viewport,
         devicePixelRatio: camera.devicePixelRatio,
+        landing: PictureLanding.fitted,
         last: last,
       );
       return ScreenAsked.last;
@@ -1151,6 +1159,7 @@ void main() {
           camera.size,
           viewport: camera.viewport,
           devicePixelRatio: camera.devicePixelRatio,
+          landing: PictureLanding.fitted,
           holding: holding,
         );
         return ScreenAsked.last;
@@ -1286,6 +1295,7 @@ void main() {
           roomy,
           viewport: CanvasViewport(zoom: 0.5, panX: 10, panY: 4),
           devicePixelRatio: ratio,
+          landing: PictureLanding.fitted,
           corner: corner,
         );
         expect(
@@ -1378,12 +1388,13 @@ void main() {
           final raw = GpuScreen(engine.composite, page);
           try {
             unawaited(raw.compose(pool, plan, page));
-            raw.show(
-              target,
-              inverse: const [1, 0, 0, 1, 0, 0],
-              sampling: GpuSampling.nearest,
-              rect: all,
-            );
+            GpuScreen.showStack(engine.composite, target, [
+              GpuShowScreen(
+                raw,
+                inverse: const [1, 0, 0, 1, 0, 0],
+                sampling: GpuSampling.nearest,
+              ),
+            ], rect: all);
           } finally {
             raw.free();
           }
@@ -1626,6 +1637,7 @@ void main() {
           camera.size,
           viewport: camera.viewport,
           devicePixelRatio: camera.devicePixelRatio,
+          landing: PictureLanding.fitted,
           holding: holding,
           last: last,
         );

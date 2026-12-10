@@ -27,6 +27,8 @@ import 'package:anicel/src/ui/timeline/colour_edit_rows.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
 import '../../helpers/app_icon_button_probe.dart';
+import '../../helpers/wait_window.dart' show theStepUnderWayLands;
+import '../../helpers/cel_text_tool_harness.dart' show pumpFrames;
 import '../../helpers/surface_rgba_in_place.dart';
 
 /// 🗣️I-191 (유저 2026-12-03): 「선택도구로 캔버스에서 선택해서 생기는 알약,
@@ -130,6 +132,13 @@ void main() {
 
   /// The app on the fixture, standing on the inked cel with the Select
   /// tool up and the tile's left half selected.
+  ///
+  /// ⛔Not `pumpAndSettle` once the region is set, here or in a test after
+  /// it: the selection layer mounts holding the region and its ants march
+  /// from then on (🗣️F-671), so the wait dies on its own timeout — and a
+  /// test that fails there skips the tree's teardown, which reads as
+  /// engine screens left unfreed. ↩️Settled till F-671: the ants stood
+  /// still at the mount, the bug itself.
   Future<EditorSessionManager> selectOnTheCanvas(WidgetTester tester) async {
     addTearDown(
       () => PixelVerbSettings.settings.value = const PixelVerbSettings(),
@@ -158,7 +167,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(find.byKey(selectionPill), findsOneWidget, reason: '⛔premise');
     return session;
   }
@@ -222,7 +231,8 @@ void main() {
     expect(alphaAt(session, outside.x, outside.y), 100, reason: '⛔premise');
 
     await tester.tap(inThePill('shared-clear-pixels-button'));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
+    await theStepUnderWayLands(tester);
 
     expect(alphaAt(session, inside.x, inside.y), 0, reason: '픽셀 비우기');
     expect(
@@ -246,7 +256,7 @@ void main() {
     );
 
     await tester.tap(inThePill('shared-delete-colour-button'));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
 
     expect(
       find.byKey(const ValueKey<String>('shared-delete-colour-tolerance')),
@@ -265,11 +275,11 @@ void main() {
     }
 
     await tester.tap(find.byKey(ring));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(preview.verb, CelPixelVerb.deleteColour, reason: '⛔premise');
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(find.byKey(ring), findsNothing, reason: 'the window closed');
     expect(preview.verb, isNull, reason: '「즉 체크해제됨」 — as the menu\'s');
   });
@@ -286,7 +296,8 @@ void main() {
     expect(tester.appIconButton(inThePill(paste)).onPressed, isNull);
 
     await tester.tap(inThePill('shared-copy-pixels-button'));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
+    await theStepUnderWayLands(tester);
 
     expect(session.appClipboard.pixels.piece, isNotNull, reason: '⛔premise');
     expect(tester.appIconButton(inThePill(paste)).onPressed, isNotNull);

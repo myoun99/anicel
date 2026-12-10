@@ -77,6 +77,39 @@ impl Racer {
     }
 }
 
+/// A run of [`FRAMES`] pulled through [`heard_unless`] `silent`: what the
+/// device was handed, and the transport that mixed it.
+fn pulled_heard_unless(silent: bool) -> (Vec<f32>, Transport) {
+    let transport = Transport::new();
+    transport.open(48_000, 1);
+    transport.play(0, 0, false, 0);
+    let mixer = |_: &Slot, _: i64, _: usize, bus: &mut [f64]| bus.fill(MIXED);
+    let mut bus = vec![0.0; MAX_BLOCK];
+    let mut out = vec![1.0f32; FRAMES];
+    {
+        let mut heard = heard_unless(silent, |out: &mut [f32]| transport.render(out, 1, &mut bus, &mixer));
+        heard(&mut out);
+    }
+    (out, transport)
+}
+
+#[test]
+fn a_silent_run_hands_the_device_silence_mixed_metered_and_counted() {
+    // 🗣️a-measured-app-makes-no-sound: the output alone is silent — the
+    // work a measurement weighs is the person's run's.
+    let (out, transport) = pulled_heard_unless(true);
+    assert!(out.iter().all(|&sample| sample == 0.0), "the device is handed silence");
+    assert_eq!(transport.peak(0), MIXED, "…what was mixed is metered");
+    assert_eq!(transport.position(), FRAMES as i64, "…and counted on the clock");
+}
+
+#[test]
+fn a_run_not_silent_hands_the_device_what_it_mixed() {
+    let (out, transport) = pulled_heard_unless(false);
+    assert!(out.iter().all(|&sample| sample == MIXED as f32));
+    assert_eq!(transport.position(), FRAMES as i64);
+}
+
 #[test]
 fn a_seek_that_lands_mid_block_stands() {
     // 🚨THE ONE A TEST MET UNDER LOAD: moved while a block mixed, the

@@ -149,11 +149,20 @@ class _WorkspaceDocumentViews {
     session.memoryPressureTicks.addListener(
       _poolPictures.respondToMemoryPressure,
     );
+    _readingAgain = session.mediaPool.readAgainPaths.listen((paths) {
+      _sheetImages.readAgain(paths);
+      _poolPictures.readAgain(paths);
+    });
   }
+
+  /// The pool telling which files are read again (I-205): the sheets' and
+  /// the pool's pictures of them read anew.
+  late StreamSubscription<Set<String>> _readingAgain;
 
   /// Lets the ink controllers and [session]'s images go — the stores stay
   /// with their project.
   void unbindSession(EditorSessionManager session) {
+    unawaited(_readingAgain.cancel());
     _timesheetInk.dispose();
     _conteInk.dispose();
     _contePictures.dispose();

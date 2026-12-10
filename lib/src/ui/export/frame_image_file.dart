@@ -120,6 +120,7 @@ Future<({int width, int height, Uint8List rgba})?> shownFramePicture(
     session: session,
     format: spec.format,
     layerFx: spec.layerFx,
+    cameraLook: spec.cameraLook,
     film: () => shown,
   );
   try {
@@ -169,6 +170,7 @@ Future<bool> writeFrameImage(
     session: session,
     format: spec.format,
     layerFx: spec.layerFx,
+    cameraLook: spec.cameraLook,
   );
   // The run's pictures and rows are let go when the file is out, as every
   // run of the export window's lets go of its own.

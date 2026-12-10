@@ -12,8 +12,7 @@ import '../../services/command.dart';
 import '../../services/commands/update_layer_se_sound_command.dart';
 import '../../services/commands/update_layer_transform_enabled_command.dart';
 import '../../services/commands/update_track_effects_command.dart';
-import '../timeline/effect_lane_editing.dart'
-    show effectsWithAdded, effectsWithEnabledToggled, effectsWithGroupReset;
+import '../timeline/effect_lane_editing.dart' show effectsWithAdded;
 import '../timeline/effect_lane_policy.dart' show effectGroupLaneId;
 import 'active_cut_edits.dart';
 import 'row_written_by_id.dart';
@@ -501,61 +500,6 @@ class EffectsAndFx {
     _changes.refreshAfterCutCommand();
     _changes.notifyChanged();
   }
-
-  /// Runs one `effectsWith*` transform over [trackId]'s chain and banks it
-  /// as one undo step; false when there is no such track, or the transform
-  /// declines (null = nothing would change). The envelope the track verbs
-  /// each wrote out around effect_lane_editing.dart's transforms.
-  bool _editTrackEffects(
-    TrackId trackId, {
-    required String description,
-    required List<LayerEffect>? Function(List<LayerEffect> fx) edit,
-  }) {
-    final track = _project.trackById(trackId);
-    final next = track == null ? null : edit(track.effects);
-    if (next == null) {
-      return false;
-    }
-    updateTrackEffects(trackId, next, description: description);
-    return true;
-  }
-
-  /// A V-track effect group's RESET (R5) — the track twin of
-  /// `LaneVerbs.resetLaneGroup`. Track effects have no lane-range
-  /// selection of their own, so the scope is always the playhead.
-  bool resetTrackEffectGroup(TrackId trackId, String headerLaneId) =>
-      _editTrackEffects(
-        trackId,
-        description: 'Reset group',
-        edit: (fx) => _trackGroupReset(fx, headerLaneId),
-      );
-
-  /// Whether [resetTrackEffectGroup] would change anything now — what
-  /// lights its button, as `LaneVerbs.resetsLaneGroup` lights a layer's
-  /// (F-583).
-  bool resetsTrackEffectGroup(TrackId trackId, String headerLaneId) {
-    final track = _project.trackById(trackId);
-    return track != null &&
-        _trackGroupReset(track.effects, headerLaneId) != null;
-  }
-
-  List<LayerEffect>? _trackGroupReset(
-    List<LayerEffect> effects,
-    String headerLaneId,
-  ) => effectsWithGroupReset(
-    effects,
-    laneId: headerLaneId,
-    frameIndexes: [_selection.currentFrameIndex],
-  );
-
-  /// One effect's own bypass on the V row — the switch on its group header,
-  /// the twin of a layer effect's.
-  void toggleTrackEffectEnabled(TrackId trackId, EffectId effectId) =>
-      _editTrackEffects(
-        trackId,
-        description: 'Toggle effect',
-        edit: (effects) => effectsWithEnabledToggled(effects, effectId),
-      );
 
   /// The V row's fx toggle, one undoable write.
   void toggleTrackFx(TrackId trackId) {

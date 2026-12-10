@@ -19,15 +19,16 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart';
 
-import '../../helpers/run_edge_fixtures.dart';
 
 /// 🗣️I-73 — the drawn proposal 유저 took on 2026-10-08, of a row riding
 /// the conte on the storyboard: 「엣지 — 블록의 양 끝」.
 ///
 /// The strip shows every cut's rows at once, so a grip on one names its
 /// cut: the block is re-timed as its grip on the timeline re-times it —
-/// alone, the cut's length left where it is — whichever cut the session
-/// stands in, and nothing the session stands on moves.
+/// the cut riding the row's end, as it rides the conte's (F-650) —
+/// whichever cut the session stands in, and nothing the session stands on
+/// moves. ↩️I-73 had the cut keep its length: the row was timed like a
+/// drawing row then, and its blocks ran on past the cut's end.
 void main() {
   const a = CutId('a');
   const b = CutId('b');
@@ -62,9 +63,9 @@ void main() {
     timeline: timeline,
   );
 
-  /// Cut `a` (12 frames) holds a rider of two glued blocks; cut `b` (20
-  /// frames) one whose block holds to the cut's end — a ghost, derived to
-  /// the cut it is in.
+  /// Cut `a` (12 frames) and cut `b` (20) each hold a rider of two blocks
+  /// tiling its cut, the last holding to the cut's end — a row riding the
+  /// conte keeps its law (F-650).
   EditorSessionManager sessionOf({AttachedMode modeInB = AttachedMode.free}) {
     final session = EditorSessionManager(
       initialProject: Project(
@@ -87,7 +88,7 @@ void main() {
                     'a',
                     timeline: const {
                       0: TimelineExposure.drawing(FrameId('a-1'), length: 4),
-                      4: TimelineExposure.drawing(FrameId('a-2'), length: 4),
+                      4: TimelineExposure.drawing(FrameId('a-2'), length: 8),
                     },
                   ),
                 ],
@@ -103,11 +104,8 @@ void main() {
                     'b',
                     mode: modeInB,
                     timeline: const {
-                      2: TimelineExposure.drawing(
-                        FrameId('b-1'),
-                        length: 4,
-                        endEdge: holdMark,
-                      ),
+                      0: TimelineExposure.drawing(FrameId('b-0'), length: 2),
+                      2: TimelineExposure.drawing(FrameId('b-1'), length: 18),
                     },
                   ),
                 ],
@@ -145,16 +143,16 @@ void main() {
       .firstWhere((candidate) => candidate.id == cut)
       .duration;
 
-  test('the fixture: the session stands in cut a, and cut b\'s block holds '
-      'to its own cut\'s end', () {
+  test('the fixture: the session stands in cut a, and each row tiles its '
+      'own cut', () {
     final session = sessionOf();
     expect(session.activeCutOrNull?.id, a);
-    expect(blocksOf(rowOf(session, a, 'a-over')), ['0+4', '4+4']);
-    expect(blocksOf(rowOf(session, b, 'b-over')), ['2+4', '6+14~']);
+    expect(blocksOf(rowOf(session, a, 'a-over')), ['0+4', '4+8']);
+    expect(blocksOf(rowOf(session, b, 'b-over')), ['0+2', '2+18']);
   });
 
   test('🚨either edge re-times the block as its grip on the timeline does, '
-      'and the cut keeps its length', () {
+      'and the cut rides the row\'s end alike', () {
     for (final (:start, :edge, :delta) in const [
       (start: 0, edge: TimelineBlockEdge.end, delta: 2),
       (start: 4, edge: TimelineBlockEdge.end, delta: -2),
@@ -189,10 +187,17 @@ void main() {
       onTimeline.edgeDrag.updateExposureEdgeDrag(delta);
       onTimeline.edgeDrag.endExposureEdgeDrag();
 
-      final moved = blocksOf(rowOf(onStrip, a, 'a-over'));
+      final row = rowOf(onStrip, a, 'a-over');
+      final moved = blocksOf(row);
       expect(moved, blocksOf(rowOf(onTimeline, a, 'a-over')), reason: why);
-      expect(moved, isNot(['0+4', '4+4']), reason: 'LIVENESS — $why');
-      expect(durationOf(onStrip, a), 12, reason: why);
+      expect(moved, isNot(['0+4', '4+8']), reason: 'LIVENESS — $why');
+      expect(durationOf(onStrip, a), durationOf(onTimeline, a), reason: why);
+      final last = row.timeline.entries.last;
+      expect(
+        last.key + last.value.length!,
+        durationOf(onStrip, a),
+        reason: 'the row ends where its cut does — $why',
+      );
     }
   });
 
@@ -216,25 +221,32 @@ void main() {
     );
     session.edgeDrag.updateCutEdgeDrag(3);
 
+    // Its last edge is its cut's end, as the conte's is: the hand shows
+    // the cut and the row it ends together.
     final preview = session.dragPreview.value;
-    expect(preview, isA<ExposureEdgeDragPreview>());
+    expect(preview, isA<CutTrimDragPreview>());
+    final trim = preview! as CutTrimDragPreview;
+    expect(trim.previewDurations, {b: 23});
     expect(
-      blocksOf((preview! as ExposureEdgeDragPreview).previewLayer),
-      ['2+7', '9+11~'],
-      reason: 'the hold runs to the end of the cut the ROW is in (20), '
-          'not of the cut the session stands in (12)',
+      blocksOf(trim.previewLayers[const LayerId('b-over')]!),
+      ['0+2', '2+21'],
     );
     expect(
       blocksOf(rowOf(session, b, 'b-over')),
-      ['2+4', '6+14~'],
+      ['0+2', '2+18'],
       reason: 'a preview writes nothing',
     );
 
     session.edgeDrag.endCutEdgeDrag();
 
     expect(session.dragPreview.value, isNull);
-    expect(blocksOf(rowOf(session, b, 'b-over')), ['2+7', '9+11~']);
-    expect(durationOf(session, b), 20, reason: 'the cut is the conte\'s');
+    expect(blocksOf(rowOf(session, b, 'b-over')), ['0+2', '2+21']);
+    expect(
+      (durationOf(session, b), durationOf(session, a)),
+      (23, 12),
+      reason: 'the cut the ROW is in rides its end, not the cut the session '
+          'stands in',
+    );
     expect(
       (
         cut: session.activeCutOrNull?.id,
@@ -246,7 +258,8 @@ void main() {
     );
 
     session.historyManager.undo();
-    expect(blocksOf(rowOf(session, b, 'b-over')), ['2+4', '6+14~']);
+    expect(blocksOf(rowOf(session, b, 'b-over')), ['0+2', '2+18']);
+    expect(durationOf(session, b), 20);
   });
 
   test('a row that owns no timing refuses, and so does a block that is not '
@@ -275,7 +288,6 @@ void main() {
       reason: 'fixture: a drag in flight',
     );
     for (final (:cut, :layer, :start) in const [
-      (cut: b, layer: 'b-over', start: 6), // the derived ghost
       (cut: b, layer: 'b-over', start: 3), // inside a block, not its key
       (cut: b, layer: 'a-over', start: 0), // not a row of that cut
       (cut: CutId('none'), layer: 'a-over', start: 0),
@@ -295,7 +307,7 @@ void main() {
     session.edgeDrag.endCutEdgeDrag();
     expect(
       blocksOf(rowOf(session, a, 'a-over')),
-      ['0+6', '6+4'],
+      ['0+6', '6+8'],
       reason: 'the refused grips voided nothing',
     );
   });

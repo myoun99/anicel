@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/core/tree_nodes.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/camera_instruction.dart' show InstructionEvent;
@@ -12,14 +13,14 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart'
     show PasteboardBounds, PasteboardReach;
 import 'package:anicel/src/models/playback_mode.dart';
+import 'package:anicel/src/native/composite_tree_plan.dart' show strengthOf;
+import 'package:anicel/src/native/engine_frame_tools.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/main_canvas_brush_host.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/canvas/guide_overlay.dart';
 import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
-import 'package:anicel/src/ui/canvas/outline_clipper.dart';
 import 'package:anicel/src/ui/editor_canvas_area.dart';
-import 'package:anicel/src/ui/effective_device_pixel_ratio.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/playback/canvas_playback_controller.dart'
     show PlaybackScope;
@@ -27,7 +28,6 @@ import 'package:anicel/src/ui/playback/camera_shot.dart';
 import 'package:anicel/src/ui/playback/canvas_track_stack_view.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/playback/playback_run_layer.dart';
-import 'package:anicel/src/ui/repaint_props.dart';
 import 'package:anicel/src/ui/session/frame_scrub.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/name_tags_laid.dart';
@@ -264,40 +264,34 @@ void main() {
     await drain(tester);
   });
 
-  /// What one of the overlay's private painters paints with, read through
-  /// the one face they show ([RepaintOnProps.props]) — the order is theirs.
-  Object propsOf(WidgetTester tester, String painter) =>
-      (tester
-                  .widget<CustomPaint>(
-                    find.byWidgetPredicate(
-                      (widget) =>
-                          widget is CustomPaint &&
-                          widget.painter.runtimeType.toString() == painter,
-                    ),
-                  )
-                  .painter!
-              as RepaintOnProps)
-          .props;
-
   /// The first of two cuts run alone and stood three frames before the end
-  /// of it, inside an O.L into the second — with a name tag on its SE row:
+  /// of it, inside [transition] — an O.L into the second, unless a fade out
+  /// over its last six frames is named — with a name tag on its SE row:
   /// everything a run lays over its picture.
   Future<EditorSessionManager> runningIntoAnOl(
     WidgetTester tester, {
     required bool cameraView,
+    String transition = 'ol',
+    bool alone = false,
   }) async {
     late int boundary;
     final (s, _) = await pumpArea(
       tester,
       cameraView: cameraView,
       prepare: (s) {
-        s.cutVerbs.createCut();
+        // [alone]: no cut after it — the O.L dissolves it into nothing.
+        if (!alone) {
+          s.cutVerbs.createCut();
+        }
         final cuts = s.repository.requireProject().tracks.first.cuts;
         s.selectCut(cuts[0].id);
         boundary = cuts[0].duration;
         // An O.L across the boundary, six frames each side.
         s.transitions.updateTransitionInstructions({
-          boundary - 6: const InstructionEvent(instructionId: 'ol', length: 12),
+          boundary - 6: InstructionEvent(
+            instructionId: transition,
+            length: transition == 'ol' ? 12 : 6,
+          ),
         });
         // A name tag on the SE row, from the first frame on.
         s.selectLayer(
@@ -315,46 +309,76 @@ void main() {
     return s;
   }
 
-  /// The clip over what lies over the picture: the one around the fade's
-  /// wash.
-  ClipPath clipOverThePicture(WidgetTester tester) => tester.widget<ClipPath>(
-    find
-        .ancestor(
-          of: find.byWidgetPredicate(
-            (widget) =>
-                widget is CustomPaint &&
-                widget.painter.runtimeType.toString() == '_CutFadeWashPainter',
-          ),
-          matching: find.byType(ClipPath),
-        )
-        .first,
+  /// The canvas's own picture a run plays on.
+  FramePictureView theRunsPicture(WidgetTester tester) =>
+      tester.widget<FramePictureView>(theCanvasOwnPictures().first);
+
+  /// The quads the cut's fade lays over the run's picture on its screen
+  /// ([FramePictureView.over]), its groups opened.
+  List<StackedQuad> theFadesQuads(WidgetTester tester) {
+    List<StackedQuad> quadsOf(List<ScreenStackPart> parts) => [
+      for (final part in parts)
+        ...switch (part) {
+          final StackedQuad quad => [quad],
+          StackedGroup(:final parts) => quadsOf(parts),
+          _ => const <StackedQuad>[],
+        },
+    ];
+    return [
+      for (final over in theRunsPicture(tester).over)
+        if (over case ShownParts(:final parts)) ...quadsOf(parts),
+    ];
+  }
+
+  /// The O.L's other cut, laid on the run's screen.
+  FramePictureView thePartner(WidgetTester tester) =>
+      tester.widget<FramePictureView>(theTrackStacksPictures());
+
+  /// A screen standing in for the run's, to ask what the run lays its
+  /// picture with on it ([FramePictureView.around]).
+  StackedScreen aPicture() {
+    final EngineFrameTools(:composite, :letters) = appEngineFrameToolsOpen!;
+    final standIn = EngineStackScreen(composite, letters);
+    addTearDown(standIn.free);
+    return StackedScreen(
+      standIn,
+      viewport: CanvasViewport(),
+      landing: PictureLanding.fitted,
+    );
+  }
+
+  /// Whether the run's picture sits in a clip of Flutter's — which would
+  /// cut what its screen lays over it with it.
+  Finder aClipAroundThePicture() => find.ancestor(
+    of: theCanvasOwnPictures().first,
+    matching: find.byType(ShotClip),
   );
 
-  testWidgets('🚨seen through no camera, nothing over the picture is cut, '
-      'and the fade thins the cut\'s unit as far as its pasteboard — as the '
-      'film thins it (conte-playback-hides-the-pasteboard)', (tester) async {
+  testWidgets('🚨seen through no camera, nothing the run lays is cut — its '
+      'picture nor what its screen lays over it — and the O.L\'s other cut '
+      'is seen as the canvas sees it (conte-playback-hides-the-pasteboard)', (
+    tester,
+  ) async {
     final s = await runningIntoAnOl(tester, cameraView: false);
 
-    final (_, unit, _, _, _, _) =
-        propsOf(tester, '_CutFadeWashPainter')
-            as (CanvasViewport, Rect, Object, Object, double, double);
+    final picture = aPicture();
+    final laid = theRunsPicture(tester).around!(picture);
     expect(
-      unit,
-      s.activeCutOrNull!.canvasSize.pasteboardAt(PasteboardReach.whole).rect,
-      reason: 'the pasteboard and what is drawn on it thin with the paper',
+      laid.last,
+      same(picture),
+      reason: 'a cut played whole is cut nowhere: its picture laid as it '
+          'is, over the stage\'s planes laid with it',
     );
     expect(
-      clipOverThePicture(tester).clipBehavior,
-      Clip.none,
-      reason: 'a cut played whole is cut nowhere, over its picture either',
+      laid.whereType<StackedGroup>().where(
+        (group) => group.parts.contains(picture),
+      ),
+      isEmpty,
     );
+    expect(aClipAroundThePicture(), findsNothing);
     expect(
-      tester
-          .widget<CanvasTrackStackView>(
-            find.byKey(const ValueKey<String>('canvas-ol-partner')),
-          )
-          .cameraViewEnabled,
-      isFalse,
+      thePartner(tester).panelsView,
+      isNull,
       reason: 'the O.L\'s other cut is seen as the canvas sees it',
     );
 
@@ -363,59 +387,115 @@ void main() {
   });
 
   testWidgets('🚨seen through the camera, what is over the picture is in the '
-      'camera\'s frame with it: the SE tags ride the camera, the fade\'s unit '
-      'is the frame, the O.L\'s other cut is seen through the camera too, and '
-      'nothing of them shows past the frame', (tester) async {
+      'camera\'s frame with it: the SE tags ride the camera, the O.L\'s other '
+      'cut is seen through the camera too, and the picture is cut on its '
+      'screen as the camera cuts it — not what is laid over it there', (
+    tester,
+  ) async {
     final s = await runningIntoAnOl(tester, cameraView: true);
     final playback = s.playbackRig.playback;
 
     final shotWidget = tester.widget<CameraShot>(find.byType(CameraShot));
     final shot = shotWidget.shot!;
-    final (washView, unit, _, _, _, _) =
-        propsOf(tester, '_CutFadeWashPainter')
-            as (CanvasViewport, Rect, Object, Object, double, double);
     expect(
       nameTagsLaidBy(tester, theCanvasOwnPictures()),
       isNotEmpty,
       reason: 'LIVENESS: the tags are rows of the canvas\'s picture',
     );
     expect(
-      tester.widget<FramePictureView>(theCanvasOwnPictures().first).viewport,
+      theRunsPicture(tester).viewport,
       shot.frameView,
       reason: 'the tags ride the camera, as the picture they are rows of',
     );
-    expect(washView, shotWidget.view);
     expect(
-      unit,
-      s.camera.cameraFrameSize.canvasRect,
-      reason: 'the fade thins the camera\'s frame — apron, paper and picture',
-    );
-    expect(
-      tester
-          .widget<CanvasTrackStackView>(
-            find.byKey(const ValueKey<String>('canvas-ol-partner')),
-          )
-          .cameraViewEnabled,
-      isTrue,
+      thePartner(tester).panelsView,
+      shotWidget.view,
       reason: 'the O.L\'s other cut is seen through the camera too',
     );
-    final over = clipOverThePicture(tester);
-    final ratio = EffectiveDevicePixelRatio.of(
-      tester.element(find.byType(CameraShot)),
-    );
-    final frame = shotClipOnScreen(
-      cameraFrameOnScreen(shotWidget.view, shot.frameSize, ratio),
-      ratio,
-    );
-    expect(over.clipBehavior, frame.behavior);
+    (StackCorners, CanvasViewport, bool) seen(StackedOutline outline) =>
+        (outline.corners, outline.viewport, outline.cut != null);
+    final picture = aPicture();
+    // The stage's planes before it, cut at the camera's frame on their own
+    // (`stagePlaneParts`).
+    final laid = theRunsPicture(tester).around!(picture).last;
     expect(
-      (over.clipper! as OutlineClipper).corners,
-      frame.corners,
-      reason: 'nothing over the picture shows past the camera\'s frame — '
-          'cut as the picture under it is',
+      laid,
+      isA<StackedGroup>().having((group) => group.parts, 'parts', [picture]),
+      reason: 'the picture alone is cut',
+    );
+    expect(
+      (laid as StackedGroup).within.map(seen),
+      shotOutlines(shotWidget.view, shot, s.requireActiveCut.canvasSize)
+          .map(seen),
+      reason: 'the picture is cut at its canvas in the camera\'s frame, out '
+          'to the whole pixels around each',
+    );
+    expect(
+      aClipAroundThePicture(),
+      findsNothing,
+      reason: 'what its screen lays over it — the fade, the other cut — is '
+          'not cut with it',
     );
 
     playback.stop();
+    await drain(tester);
+  });
+
+  // The fade's unit, read where the fade lays something: an O.L's two
+  // halves leave the backdrop nothing.
+  for (final cameraView in [false, true]) {
+    final seen = cameraView ? 'through the camera' : 'through none';
+    testWidgets('🚨a run fading out thins the cut\'s unit — seen $seen, '
+        '${cameraView ? 'the camera\'s frame' : 'as far as its pasteboard'}: '
+        'as the film thins it', (tester) async {
+      final s = await runningIntoAnOl(
+        tester,
+        cameraView: cameraView,
+        transition: 'fo',
+      );
+
+      final quads = theFadesQuads(tester);
+      expect(quads, isNotEmpty, reason: 'LIVENESS: the fade lays its wash');
+      final view = cameraView
+          ? tester.widget<CameraShot>(find.byType(CameraShot)).view
+          : theRunsPicture(tester).viewport;
+      final unit = cameraView
+          ? s.camera.cameraFrameSize.canvasRect
+          : s.requireActiveCut.canvasSize
+                .pasteboardAt(PasteboardReach.whole)
+                .rect;
+      expect(
+        [for (final quad in quads) (quad.corners, quad.viewport)],
+        everyElement((stackCornersOf(unit), view)),
+        reason: cameraView
+            ? 'the fade thins the camera\'s frame — apron, paper and picture'
+            : 'the pasteboard and what is drawn on it thin with the paper',
+      );
+
+      s.playbackRig.playback.stop();
+      await drain(tester);
+    });
+  }
+
+  testWidgets('🚨a cut an O.L dissolves into nothing washes the backdrop '
+      'over what it gives up (F-227)', (tester) async {
+    final s = await runningIntoAnOl(tester, cameraView: false, alone: true);
+
+    final fade = s.opacityVerbs.activeCutEditingFadeOpacity();
+    expect(fade, inExclusiveRange(0, 1), reason: '⛔전제: the cut thins');
+    expect(
+      [
+        for (final over in theRunsPicture(tester).over)
+          if (over case ShownParts(:final parts))
+            for (final part in parts)
+              if (part case StackedGroup(:final opacity)) opacity,
+      ],
+      [strengthOf(1 - fade)],
+      reason: 'no other cut takes a share: the backdrop holds what the cut '
+          'gives up',
+    );
+
+    s.playbackRig.playback.stop();
     await drain(tester);
   });
 

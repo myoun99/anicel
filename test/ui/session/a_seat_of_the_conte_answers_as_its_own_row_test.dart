@@ -67,8 +67,9 @@ void main() {
   );
 
   /// Cuts `a` and `b`, twelve frames each: a conte of two six-frame panels,
-  /// a row over it holding two four-frame blocks, a row under it holding
-  /// one. Cut `c` has no conte yet.
+  /// a row over it holding two blocks divided at 4, a row under it holding
+  /// one — each tiling its cut, as a row riding the conte does (F-650).
+  /// Cut `c` has no conte yet.
   Cut conteCut(String id) => Cut(
     id: CutId(id),
     name: id,
@@ -83,7 +84,7 @@ void main() {
         placement: AttachedPlacement.below,
       ),
       drawn('$id-conte', blocks: const {0: 6, 6: 6}),
-      drawn('$id-over', blocks: const {0: 4, 4: 4}, ridesOn: '$id-conte'),
+      drawn('$id-over', blocks: const {0: 4, 4: 8}, ridesOn: '$id-conte'),
     ],
   );
 
@@ -145,18 +146,19 @@ void main() {
   }
 
   test('🚨the block under the cursor is that row\'s: a comma is ITS '
-      'block\'s length, and the conte\'s panel and the cut keep theirs', () {
+      'block\'s length — the cut riding the row\'s end, as it rides the '
+      'conte\'s', () {
     final session = sessionOf();
-    // Frame 17 is cut b's sixth: its row over the conte holds [4,8) there,
-    // and the conte its first panel.
+    // Frame 17 is cut b's sixth: its row over the conte holds [4,12)
+    // there, and the conte its first panel.
     standAt(session, over, 17);
     expect(session.activeLayerId, const LayerId('b-over'), reason: 'fixture');
 
-    session.edgeDrag.setCommaForStoryboardCursor(2);
+    session.edgeDrag.setCommaForStoryboardCursor(5);
 
-    expect(blocksOf(session, 'b', 'b-over'), ['0+4', '4+2']);
-    expect(blocksOf(session, 'b', 'b-conte'), ['0+6', '6+6']);
-    expect(cutOf(session, 'b').duration, 12);
+    expect(blocksOf(session, 'b', 'b-over'), ['0+4', '4+5']);
+    expect(blocksOf(session, 'b', 'b-conte'), ['0+6', '6+3']);
+    expect(cutOf(session, 'b').duration, 9);
 
     // LIVENESS: on the conte row the same press is the panel's, and the
     // cut's length rides it.

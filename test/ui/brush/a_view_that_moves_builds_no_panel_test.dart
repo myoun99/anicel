@@ -16,7 +16,6 @@ import 'package:anicel/src/ui/brush/canvas_stage.dart';
 import 'package:anicel/src/ui/brush/tool_cursor_sprite.dart';
 import 'package:anicel/src/ui/canvas/canvas_selection_layer.dart';
 import 'package:anicel/src/ui/canvas/selection_ants_painter.dart';
-import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
 import 'package:anicel/src/ui/canvas/text/cel_text_tool_layer.dart';
 
 /// a-view-change-rebuilds-the-whole-canvas-panel (2026-11-20): every write
@@ -319,7 +318,6 @@ void main() {
       final standing = <String, CanvasViewport>{
         'overlay': laid['overlay']!,
         'controls': laid['controls']!,
-        'stage planes': paintedBy<StagePlanesPainter>(tester).viewport,
         'line ants': paintedBy<SelectionAntsPainter>(
           tester,
           (ants) => ants.committedRegion == null,

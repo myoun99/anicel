@@ -186,6 +186,14 @@ const int _knownSettingsWidgets = 10;
 ///    colour is not a tool's setting; it belongs to all of them (R26 #11
 ///    took the swatches OUT of the brush settings for exactly this).
 ///  * `onion-skin` — a viewing aid's own knobs. Not a tool.
+///  * `stopwatch` — a timing aid: a run measured against the clock and
+///    put on a block as frames (🗣️I-195, 유저 2026-12-05: 「스톱워치 패널?
+///    콘티작업용? 최대한 심플하면서 프로툴 방식 참고해서.」). No tool's
+///    knob — it holds no setting of any tool.
+///  * `effects` — the held row's fx rows, the timeline's own at the panel's
+///    width (🗣️I-199, 유저 2026-12-09: AE 같은 이펙트 패널; I-199-Q1 「같은
+///    행을 세로로 넓게 — 패널은 「다른 자리」일 뿐」). A row's effects are the
+///    row's, not a tool's.
 ///  * `media`, `media-viewer`, `media-viewer-sub` — the pool and the two
 ///    reference viewers.
 ///  * `timeline`, `storyboard`, `conte`, `envelope`, `timesheet` — the
@@ -203,6 +211,8 @@ const Set<String> _thePanelsStandingToday = <String>{
   'color-palette',
   'onion-skin',
   'tool-size',
+  'stopwatch',
+  'effects',
   'media',
   'media-viewer',
   'media-viewer-sub',

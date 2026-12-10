@@ -2,14 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../../core/display_filter.dart' show PictureLanding;
 import '../../models/canvas_viewport.dart';
 import '../engine_screen_texture.dart' show PicturesLeftUp;
 import '../told_outside_the_build.dart';
 import 'viewport_canvas_transform.dart';
 
 /// The whole device pixels a picture drawn through [drawnFor] is moved by
-/// to stand where the view [now] lays it, on a screen of [devicePixelRatio]
-/// — null where the view has zoomed, turned or flipped since: the picture
+/// to stand where the view [now] lays it, on a screen of [devicePixelRatio],
+/// a picture landed as [landing] says ([landedViewport]) — null where the
+/// view has zoomed, turned or flipped since: the picture
 /// stands as drawn till the next is up. Moved with the view there, it would
 /// be shown stretched or turned by Flutter meanwhile.
 ///
@@ -17,9 +19,10 @@ import 'viewport_canvas_transform.dart';
 (double, double)? panSince(
   CanvasViewport drawnFor,
   CanvasViewport now,
-  double devicePixelRatio,
-) {
-  final snapped = renderSnappedViewport(now, devicePixelRatio);
+  double devicePixelRatio, {
+  required PictureLanding landing,
+}) {
+  final snapped = landedViewport(now, devicePixelRatio, landing);
   if (drawnFor.copyWith(panX: snapped.panX, panY: snapped.panY) != snapped) {
     return null;
   }
@@ -64,30 +67,44 @@ abstract interface class StandingPicture {
 /// mapping, a box carried by the pen: 11-12 「어긋나는거 ok」).
 ///
 /// The picture is the one that carries the overlays
-/// ([FramePictureView.carriesTheOverlays]); with none carrying them, the
-/// view as it is.
+/// ([FramePictureView.carriesTheOverlays]) — on a panel's paper, every
+/// picture laid on it, which go up together ([PaperWithItsPictures]); with
+/// none carrying them, the view as it is.
 final class PictureUpView extends ChangeNotifier {
-  StandingPicture? _picture;
+  /// The pictures that carry the overlays, the one that came last last.
+  final List<StandingPicture> _pictures = [];
 
-  /// The picture that carries the overlays, if one does.
+  /// The picture that carries the overlays, if one does — the one that
+  /// came last.
   @visibleForTesting
-  StandingPicture? get debugCarrier => _picture;
+  StandingPicture? get debugCarrier => _pictures.lastOrNull;
 
   /// The view what is drawn over the canvas is drawn through, the view
-  /// being [now].
-  CanvasViewport standing(CanvasViewport now) =>
-      _picture?.standingFor(now) ?? now;
+  /// being [now]: where the carrier that came last stands — or, where it
+  /// stands at [now], one that came before it stands. Pictures that go up
+  /// together stand at one view ([PicturesUpTogether]); one that shows no
+  /// frame yet, a window just come on the paper, stands at [now].
+  CanvasViewport standing(CanvasViewport now) {
+    for (final picture in _pictures.reversed) {
+      final standing = picture.standingFor(now);
+      if (standing != now) {
+        return standing;
+      }
+    }
+    return now;
+  }
 
   /// [picture] carries the overlays from now on ([_told]).
   void carriedBy(StandingPicture picture) {
-    _picture = picture;
+    _pictures
+      ..remove(picture)
+      ..add(picture);
     _told();
   }
 
   /// [picture] carries them no more ([_told]).
   void letGoOf(StandingPicture picture) {
-    if (identical(_picture, picture)) {
-      _picture = null;
+    if (_pictures.remove(picture)) {
       _told();
     }
   }
@@ -207,6 +224,7 @@ class PictureUpViewScope extends InheritedWidget {
     required this.view,
     required this.together,
     this.picturesLeftUp,
+    this.panelsView,
     required super.child,
   });
 
@@ -216,6 +234,13 @@ class PictureUpViewScope extends InheritedWidget {
   /// Where the canvas's picture is left up for the screen that takes its
   /// place ([PicturesLeftUp]) — none where null.
   final PicturesLeftUp? picturesLeftUp;
+
+  /// The view of a panel's paper as it is, as [view] is asked with it —
+  /// what lays the pictures laid on the paper where they lie, each on a box
+  /// of its own (a sheet's ink window, `LiveCelScreen`), and what each
+  /// stands for to what is drawn with it ([PaperWithItsPictures]). Null
+  /// where the canvas's pictures are boxes the panel's own.
+  final CanvasViewport? panelsView;
 
   static PictureUpViewScope? _of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<PictureUpViewScope>();
@@ -228,9 +253,86 @@ class PictureUpViewScope extends InheritedWidget {
   static PicturesLeftUp? picturesLeftUpOf(BuildContext context) =>
       _of(context)?.picturesLeftUp;
 
+  /// The paper's view and its clock, where the pictures are laid on a
+  /// panel's paper ([panelsView]) — null where they are not.
+  static ({CanvasViewport view, PictureUpView clock})? paperOf(
+    BuildContext context,
+  ) {
+    final scope = _of(context);
+    final view = scope?.panelsView;
+    return scope == null || view == null
+        ? null
+        : (view: view, clock: scope.view);
+  }
+
   @override
   bool updateShouldNotify(PictureUpViewScope oldWidget) =>
       !identical(view, oldWidget.view) ||
       !identical(together, oldWidget.together) ||
-      !identical(picturesLeftUp, oldWidget.picturesLeftUp);
+      !identical(picturesLeftUp, oldWidget.picturesLeftUp) ||
+      panelsView != oldWidget.panelsView;
+}
+
+/// The views a panel's paper is seen through: the view as it is, which a
+/// pen and the next frame of each picture laid on the paper go by, and the
+/// one those pictures stand at ([PictureUpView]).
+typedef PaperViews = ({CanvasViewport live, CanvasViewport shown});
+
+/// 🚨★★★A PANEL'S PAPER AND THE PICTURES LAID ON IT ARE ONE BODY (F-673,
+/// 유저 2026-12-09: 「타임시트용지패널이나 콘티용지패널이나 컷봉투패널등
+/// 캔버스 베이스패널에 그린 잉크가 패널 줌 조작할때마다 위치가 크게
+/// 흔들림」) — the canvas's law ([PictureUpView], 🗣️a-pan-moves-the-overlays-
+/// before-the-canvas-Q1 「(다) 오버레이를 그림에 맞춰 늦춘다」) on the paper
+/// panels: the timesheet's sheet and gap, the conte, the cut envelope, the
+/// viewers.
+///
+/// What [builder] lays on the paper of [view] — its view as it is, as the
+/// paper's units read it — finds here the clock its pictures carry, each a
+/// box of its own laid where the view puts it, all of them going up
+/// together with the panel's others (`LiveCelScreen`), and is built again
+/// as they stand at another view.
+class PaperWithItsPictures extends StatefulWidget {
+  const PaperWithItsPictures({
+    super.key,
+    required this.view,
+    required this.builder,
+  });
+
+  final CanvasViewport view;
+  final Widget Function(BuildContext context, PaperViews views) builder;
+
+  @override
+  State<PaperWithItsPictures> createState() => _PaperWithItsPicturesState();
+}
+
+class _PaperWithItsPicturesState extends State<PaperWithItsPictures> {
+  final PictureUpView _clock = PictureUpView();
+
+  /// What the paper's pictures go up together by where the panel names
+  /// none.
+  final PicturesUpTogether _together = PicturesUpTogether();
+
+  @override
+  void dispose() {
+    _clock.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final panel = PictureUpViewScope._of(context);
+    return PictureUpViewScope(
+      view: _clock,
+      together: panel?.together ?? _together,
+      picturesLeftUp: panel?.picturesLeftUp,
+      panelsView: widget.view,
+      child: ListenableBuilder(
+        listenable: _clock,
+        builder: (context, _) => widget.builder(context, (
+          live: widget.view,
+          shown: _clock.standing(widget.view),
+        )),
+      ),
+    );
+  }
 }

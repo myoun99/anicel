@@ -34,6 +34,7 @@ import 'layer_label_controls.dart'
         layerLaneValueSlotWidth,
         layerOpacitySlotWidth,
         layerRailColumnWidthsAtOne,
+        layerRailColumnWidthsIn,
         layerRowNameStyle;
 
 /// Width of one frame cell on the frame axis.
@@ -149,6 +150,19 @@ double timelineLayerControlsWidthFor(LayerRailColumnWidths columns) =>
     (columns.opacity - layerOpacitySlotWidth) +
     (columns.blend - layerBlendSlotWidth) +
     (columns.laneValue - layerLaneValueSlotWidth);
+
+/// The timeline rail's metrics where [context] shows it: its row as tall
+/// and its word-holding columns as wide as their words need there, and the
+/// rail paying for them (text-scale-rail-rows, text-scale-rail-columns) —
+/// the timeline's grid, and the effects panel's rows (I-199).
+TimelineGridMetrics timelineRailMetricsIn(BuildContext context) {
+  final railColumns = layerRailColumnWidthsIn(context);
+  return TimelineGridMetrics.defaults.copyWith(
+    layerRowHeight: timelineLayerRowHeightIn(context),
+    layerControlsWidth: timelineLayerControlsWidthFor(railColumns),
+    railColumns: railColumns,
+  );
+}
 
 /// How thick the frame RULER is across the layer axis — exactly one row
 /// (`headerHeight = _metrics.layerRowHeight` in the grid), which is why the
@@ -283,6 +297,12 @@ class TimelineGridMetrics {
     );
   }
 
+  /// These metrics at the zoom [cell] — these, where they stand at it: what
+  /// a frame panel laid at a zoom its host built no part of reads
+  /// (`LaidZoom`), the grids' and their rows' alike.
+  TimelineGridMetrics atCell(double cell) =>
+      frameCellWidth == cell ? this : copyWith(frameCellWidth: cell);
+
   /// Minimum frame cells kept visible even when the cut has fewer frames.
   final int minimumVisibleFrameCells;
 
@@ -309,6 +329,11 @@ class TimelineGridMetrics {
   /// ACTION/SE/CAMERA group headings wrapping their rows); included in
   /// [layerControlsWidth].
   final double sectionLabelGutterWidth;
+
+  /// A row's extent along the rail: [layerControlsWidth] past the
+  /// [sectionLabelGutterWidth] — a layer row's, a lane label's, the empty
+  /// rail's, and the effects panel's floor (I-199).
+  double get railRowExtent => layerControlsWidth - sectionLabelGutterWidth;
 
   /// The rail's word-holding columns where the grid is shown
   /// ([layerRailColumnWidthsIn], text-scale-rail-columns). Every rail

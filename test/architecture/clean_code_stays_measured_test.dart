@@ -2473,7 +2473,30 @@ void main() {
   /// this one and no other class. ⛔Not split to fit: a leaf hears the view
   /// where it is laid, and a seam cut for the count would put the hearing
   /// apart from the leaf.
-  const longClasses = 97;
+  ///
+  /// ⚠️97 → 98 on 2026-12-08, ONE name: `ConteLineRide` crossed
+  /// (525 → 617) when a band over the conte and the rows riding it came to
+  /// go across rows together on the conte panel, as the timeline's does
+  /// (F-660, 유저 「사본같은건 프로들방식대로 잡고」): the hop hands a band of
+  /// several rows to the timeline's own planner (`_carriedTogether`, the
+  /// range each row lends it, `_rangeOn`), and the floor every shortened
+  /// cut keeps is read by its one law (`cutFloorIn`). 🔬`clean_code_diff`
+  /// against master (`d906c9a12`) names this one and no other class.
+  /// ⛔Not split to fit: the hop across rows reads the very line, seats and
+  /// grab the step along it reads, and no other drag maps the conte's line
+  /// onto the track.
+  ///
+  /// ⚠️98 → 99 on 2026-12-10, ONE name: `TimesheetDocument` crossed
+  /// (under 600 → 606) when a cut came to print on a company's paper
+  /// (I-197): the paper does not widen for the rows it has no column for,
+  /// so the document counts them for the warning the panel shows
+  /// (`unprintedCelRows`, I-197-Q6 「넘친 행은 안 찍고 경고」), and its
+  /// ACTION block writes the viewer's data on the viewer's own sheets alone
+  /// (`XdtsSheetForm.writesAsTheViewer`). 🔬`clean_code_diff` against
+  /// master (`6cb428262`) names this one and no other class. ⛔Not split
+  /// to fit: what a cut's rows come to on its paper is the document's to
+  /// say, beside the columns it lays them in.
+  const longClasses = 99;
 
   late CleanCodeScan scan;
   setUpAll(() {

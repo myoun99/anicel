@@ -49,6 +49,7 @@ import 'media_pool_words.dart';
 import '../timeline/se_name_tag_lane_preview.dart';
 import '../input/control_press_claim.dart';
 import '../input/held_press.dart';
+import '../session/project_import_doors.dart' show ProjectImportDoors;
 
 /// The dockable MEDIA POOL: every file the project knows, importable
 /// ahead of use, draggable onto SE blocks to link (footsteps reuse),
@@ -85,6 +86,7 @@ class MediaPoolPanel extends StatelessWidget {
     this.onPlaceAsset,
     this.onEditPreset,
     this.onSync,
+    this.onReadAssetAgain,
     this.mediaFilePicker,
     this.missingPaths = const <String>{},
     this.modifiedTimes = const <String, DateTime>{},
@@ -158,6 +160,10 @@ class MediaPoolPanel extends StatelessWidget {
   /// Opens the file's sync window — the 「동기화」 of the window the in-use
   /// mark opens ([_showUses]). Null leaves it off that window.
   final void Function(MediaAsset asset)? onSync;
+
+  /// Reads the file again as it is now (`readMediaAgain`). Null leaves it
+  /// off the menu.
+  final void Function(MediaAsset asset)? onReadAssetAgain;
 
   /// Injectable file dialog for a relink; defaults to the platform picker
   /// over every kind the pool registers.
@@ -848,6 +854,17 @@ class MediaPoolPanel extends StatelessWidget {
       label: AppText.strings.mediaRelink,
       onSelected: () => _relink(context, asset.path),
     ),
+    // 🗣️I-205 (유저 2026-12-09 「참조버튼에 … 추가로 갱신버튼」, the pool's
+    // the same code): the file read as it is now — carried anew where the
+    // pool carries it (Q1 「원본에서 다시 품기」) — and every row showing it
+    // drawn again. Dark where the file is not there to be read.
+    if (onReadAssetAgain != null)
+      PanelFlyoutItem(
+        keyValue: 'media-asset-menu-read-again',
+        label: AppText.strings.mediaReadAgain,
+        enabled: ProjectImportDoors.readsAgain(asset.path),
+        onSelected: () => onReadAssetAgain?.call(asset),
+      ),
     // The other half of importing by reference: the moment the user
     // decides the project should own this file after all.
     //

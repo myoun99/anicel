@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/services/canvas_selection_region.dart';
@@ -13,7 +14,6 @@ import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/canvas/canvas_selection_layer.dart';
 import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/canvas/selection_ants_painter.dart';
-import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
 import 'package:anicel/src/ui/canvas/text/cel_text_tool_layer.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
@@ -38,9 +38,10 @@ final class _APicture implements StandingPicture {
 ///
 /// 🗣️a-pan-moves-the-overlays-before-the-canvas-Q1 (유저 2026-11-15): 「(다)
 /// 오버레이를 그림에 맞춰 늦춘다」 — every one of the family that stands on
-/// the canvas's coordinates (관제 11-16): the stage's planes under it, the
-/// host's overlay and controls over it, the selection's layer and its ants,
-/// the text's.
+/// the canvas's coordinates (관제 11-16): the host's overlay and controls
+/// over it, the selection's layer and its ants, the text's. The stage's
+/// planes under it are laid on its own screen with it (`stagePlaneParts`),
+/// so they stand where it stands, drawn in the same frame.
 void main() {
   final drawnFor = CanvasViewport(zoom: 1, panX: 4, panY: 2);
   final zoomed = CanvasViewport(zoom: 3, panX: 40, panY: 20);
@@ -111,28 +112,20 @@ void main() {
     );
   }
 
-  T paintedBy<T extends CustomPainter>(WidgetTester tester) => tester
-      .widgetList<CustomPaint>(find.byType(CustomPaint))
-      .map((paint) => paint.painter)
-      .whereType<T>()
-      .single;
-
-  testWidgets("🚨the host's overlay and controls and the stage's planes are "
-      'laid through the view the picture stands at — and again, with no '
-      'move of the view, once it stands at another', (tester) async {
+  testWidgets("🚨the host's overlay and controls are laid through the view "
+      'the picture stands at — and again, with no move of the view, once it '
+      'stands at another', (tester) async {
     final picture = _APicture();
     final (:laid, :clock) = await standOn(tester, picture);
 
     expect(laid['overlay'], drawnFor);
     expect(laid['controls'], drawnFor);
-    expect(paintedBy<StagePlanesPainter>(tester).viewport, drawnFor);
 
     stand(picture, clock);
     await tester.pump();
 
     expect(laid['overlay'], picture.asked, reason: 'laid again');
     expect(laid['controls'], picture.asked);
-    expect(paintedBy<StagePlanesPainter>(tester).viewport, picture.asked);
   });
 
   testWidgets("the selection's layer is laid through the view the picture "
@@ -426,14 +419,21 @@ void main() {
   });
 
   group('a picture stands', () {
+    // A picture of the canvas, landed as the canvas lands.
+    (double, double)? fittedPanSince(
+      CanvasViewport drawn,
+      CanvasViewport now,
+      double ratio,
+    ) => panSince(drawn, now, ratio, landing: PictureLanding.fitted);
+
     test('a pan away, by the whole device pixels nearest', () {
       final drawn = CanvasViewport();
       final now = CanvasViewport(panX: 10.4, panY: -6.6);
       expect(
-        viewMovedBy(drawn, panSince(drawn, now, 1)!, 1),
+        viewMovedBy(drawn, fittedPanSince(drawn, now, 1)!, 1),
         CanvasViewport(panX: 10, panY: -7),
       );
-      expect(panSince(drawn, now, 2), (21.0, -13.0));
+      expect(fittedPanSince(drawn, now, 2), (21.0, -13.0));
     });
 
     test('a turned view panned away, by the whole device pixels nearest: '
@@ -441,7 +441,7 @@ void main() {
       final drawn = CanvasViewport(rotationDegrees: 30);
       final now = CanvasViewport(rotationDegrees: 30, panX: 10.4, panY: -6.6);
       expect(
-        viewMovedBy(drawn, panSince(drawn, now, 1)!, 1),
+        viewMovedBy(drawn, fittedPanSince(drawn, now, 1)!, 1),
         CanvasViewport(rotationDegrees: 30, panX: 10, panY: -7),
       );
     });
@@ -454,8 +454,29 @@ void main() {
         CanvasViewport(rotationDegrees: 15, panX: 3, panY: 5),
         drawn.copyWith(flipHorizontal: true),
       ]) {
-        expect(panSince(drawn, now, 1), isNull, reason: '$now');
+        expect(fittedPanSince(drawn, now, 1), isNull, reason: '$now');
       }
     });
+  });
+
+  // 🗣️F-673 (유저 2026-12-09): on a panel's paper every window carries the
+  // clock, and they go up together ([PaperWithItsPictures]).
+  testWidgets('🚨a clock several pictures carry stands where one of them '
+      'stands — one that shows no frame yet, a window just come on the '
+      'paper, stands at the view as it is', (tester) async {
+    final clock = PictureUpView();
+    addTearDown(clock.dispose);
+    final standing = _APicture()..at = drawnFor;
+    final come = _APicture();
+
+    clock
+      ..carriedBy(standing)
+      ..carriedBy(come);
+
+    expect(clock.standing(zoomed), drawnFor);
+    expect(come.asked, zoomed, reason: '⛔premise: asked first, the last come');
+
+    clock.letGoOf(standing);
+    expect(clock.standing(zoomed), zoomed, reason: 'it alone carries it now');
   });
 }

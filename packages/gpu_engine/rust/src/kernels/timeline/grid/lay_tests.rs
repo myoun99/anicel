@@ -33,7 +33,7 @@ fn picture(engine: &Engine, (width, height): (u32, u32), fills: &[(i32, i32, i32
         .iter()
         .flat_map(|&(x, y, w, h, colour)| [FILL_RECT, x, y, w, h, word(colour)])
         .collect();
-    GridTile::new(engine).run(engine, &picture.texture, 0, &ops).expect("the tile pass draws");
+    GridTile::new(engine).run(engine, picture.texture().expect("made"), 0, &ops).expect("the tile pass draws");
     picture
 }
 
@@ -104,6 +104,25 @@ fn a_stand_in_is_stretched_by_the_texel_each_centre_lands_on() {
     let bytes = laid_on(engine, &screen, [0, 0, 6, 1], &laid);
     let pixels: Vec<[u8; 4]> = (0..6).map(|x| at(&bytes, 6, x, 0)).collect();
     assert_eq!(pixels, [RED, RED, GREEN, GREEN, GREEN, GREEN]);
+}
+
+// The records of one lay share one buffer (lay.rs `drawn`): each tile
+// reads its own size and map there — a tile of one colour reads the same
+// whatever map it is handed, so these carry a texel each.
+#[test]
+fn each_tile_of_a_lay_reads_its_own_record() {
+    let engine = first_engine();
+    let rgb = picture(engine, (4, 1), &[(0, 0, 1, 1, RED), (1, 0, 1, 1, GREEN), (2, 0, 1, 1, BLUE)]);
+    let br = picture(engine, (2, 1), &[(0, 0, 1, 1, BLUE), (1, 0, 1, 1, RED)]);
+    let screen = storage_texture(engine.device(), 8, 1, RGBA);
+    let laid = [
+        Laid { picture: &rgb, from: [0.0, 0.0, 4.0, 1.0], onto: [0.0, 0.0, 4.0, 1.0] },
+        Laid { picture: &rgb, from: [1.0, 0.0, 3.0, 1.0], onto: [4.0, 0.0, 6.0, 1.0] },
+        Laid { picture: &br, from: [0.0, 0.0, 2.0, 1.0], onto: [6.0, 0.0, 8.0, 1.0] },
+    ];
+    let bytes = laid_on(engine, &screen, [0, 0, 8, 1], &laid);
+    let pixels: Vec<[u8; 4]> = (0..8).map(|x| at(&bytes, 8, x, 0)).collect();
+    assert_eq!(pixels, [RED, GREEN, BLUE, CLEAR, GREEN, BLUE, BLUE, RED]);
 }
 
 // A tile laid a third of a pixel off whole pixels joins the next one with
@@ -204,17 +223,34 @@ fn a_bgra_screen_holds_the_same_pixels_in_its_order() {
 }
 
 // ⚠️By their text, for what no pixel here shows: a lay has one clear to
-// lose and lost it about once in forty thousand under load, and two passes
-// held on this GPU with or without the barrier (`land_storage_writes`).
+// lose — it lost it about once in forty thousand under load while the
+// clear and the tiles were dispatches storing to one texture (11-09) —
+// and draws of one render pass land in their order on the pixels they
+// share.
 #[test]
-fn a_lay_lands_its_clear_before_it_lays_a_tile() {
-    let block = "let (clear, tiles) = encoded.split_at(1);\n        \
-                 encode_on(engine, &mut encoder, clear);\n        \
-                 land_storage_writes(&mut encoder, target);\n        \
-                 encode_on(engine, &mut encoder, tiles);";
-    assert!(include_str!("lay.rs").replace("\r\n", "\n").contains(block));
-    let barrier = "state: wgpu::TextureUses::STORAGE_READ_WRITE,";
-    assert!(include_str!("../../shared/dispatch.rs").contains(barrier));
+fn a_lay_draws_its_clear_and_then_its_tiles_in_one_pass() {
+    let lay = include_str!("lay.rs").replace("\r\n", "\n");
+    let clear = lay.find("pass.set_pipeline(&clear);").expect("the clear is drawn");
+    let tiles = lay.find("pass.set_pipeline(&tile);").expect("the tiles are drawn");
+    assert!(clear < tiles, "the clear first");
+    assert_eq!(lay.matches("begin_render_pass(").count(), 1, "one pass");
+}
+
+#[test]
+fn a_screen_made_to_be_no_render_target_is_refused_with_why() {
+    let engine = first_engine();
+    let screen = engine.device().create_texture(&wgpu::TextureDescriptor {
+        label: Some("stored to alone"),
+        size: wgpu::Extent3d { width: 4, height: 4, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: RGBA,
+        usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    assert!(GridLay::new().lay(engine, &screen, [0, 0, 4, 4], &[]).is_none());
+    assert!(last_error().contains("made to be no render target"), "{}", last_error());
 }
 
 #[test]

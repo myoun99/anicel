@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../core/display_filter.dart' show PictureLanding;
 import '../../models/app_accents.dart';
+import '../../models/app_camera_look_settings.dart';
 import '../../models/app_frame_grid_settings.dart';
 import '../../models/app_input_settings.dart';
 import '../../models/inbetween_mark.dart';
@@ -17,9 +19,9 @@ import 'accent_settings_dialog.dart';
 
 /// Preferences ▸ Display: the interface scale (R11), the palette (I-143),
 /// the accent colour, the cursor the drawing tools wear (I-54), whether the
-/// frame lines cross a block's paper (유저 2026-09-24), and which mark a
-/// block with no name wears (F-489) — each a row of the one shape
-/// ([SettingsRow]).
+/// frame lines cross a block's paper (유저 2026-09-24), which mark a block
+/// with no name wears (F-489), and how a picture shot through the camera
+/// lands (F-652-Q2) — each a row of the one shape ([SettingsRow]).
 ///
 /// A LADDER, not a slider (유저 확정 2026-08-21: "배율을 사다리로"). The
 /// stops are [AppUiScale.ladder]'s — a continuous control would multiply
@@ -53,6 +55,7 @@ class DisplaySettingsSection extends StatelessWidget {
           valueListenable: AppFrameGridSettings.settings,
           builder: (context, grid, _) => _frameGridRows(grid),
         ),
+        CameraLookRow(session: session),
       ],
     );
   }
@@ -86,6 +89,40 @@ class DisplaySettingsSection extends StatelessWidget {
     );
   }
 
+}
+
+/// How a picture shot through the camera lands ([AppCameraLookSettings]):
+/// smooth, or on the pixels.
+///
+/// 🗣️F-652-Q2 (유저 2026-12-05): 「환경설정 → 화면」 — 「프로젝트적인
+/// 설정이 아니고 앱 전체에 걸친 설정이란 인식이라 여기로」.
+class CameraLookRow extends StatelessWidget {
+  const CameraLookRow({super.key, required this.session});
+
+  final EditorSessionManager session;
+
+  @override
+  Widget build(BuildContext context) =>
+      ValueListenableBuilder<AppCameraLookSettings>(
+        valueListenable: AppCameraLookSettings.settings,
+        builder: (context, look, _) => settingsEnumPickerRow(
+          keyValue: 'settings-camera-look',
+          label: AppText.strings.cameraLookLabel,
+          value: look.landing,
+          values: PictureLanding.values,
+          labelOf: labelOf,
+          onPicked: (landing) => session.appSettings.setCameraLookSettings(
+            look.copyWith(landing: landing),
+          ),
+        ),
+      );
+
+  /// [landing]'s words — this row's, and every export tab's
+  /// 「카메라 품질」 (F-652-Q3).
+  static String labelOf(PictureLanding landing) => switch (landing) {
+    PictureLanding.fitted => AppText.strings.cameraLookFitted,
+    PictureLanding.smooth => AppText.strings.cameraLookSmooth,
+  };
 }
 
 /// The interface scale's row (R11): [AppUiScale.ladder] as a list. Here

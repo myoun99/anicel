@@ -362,11 +362,10 @@ fn a_box_covered(faces: *const Faces) -> (*mut Lettering, [i32; 4]) {
 // picture is told put — and its pixels are there — once the thread goes on.
 #[test]
 fn a_plate_tells_its_slots_while_the_engines_thread_stands_still() {
-    use crate::device::{gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_hold, gpu_engine_stand_let};
+    use crate::device::{gpu_engine_close, gpu_engine_stand_hold, gpu_engine_stand_let};
     use crate::kernels::composite::abi::{gpu_engine_composite_free, gpu_engine_composite_new};
     use crate::kernels::pool::{gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_read};
-    use crate::testing::a_device_of_its_own;
-    let _turn = a_device_of_its_own();
+    use crate::testing::an_abi_engine_of_its_own;
     let faces = handed();
     let (letters, rect) = a_box_covered(faces);
     let tile = TILE_BYTES as usize;
@@ -374,7 +373,7 @@ fn a_plate_tells_its_slots_while_the_engines_thread_stands_still() {
     // SAFETY: the engine is this test's own, live till its close; every
     // other pointer is live, and `first` and `second` hold six tiles each.
     unsafe {
-        let engine = gpu_engine_open_first();
+        let engine = an_abi_engine_of_its_own();
         assert!(!engine.is_null(), "{}", last_error());
         let composite = gpu_engine_composite_new(engine);
         assert!(!composite.is_null(), "{}", last_error());

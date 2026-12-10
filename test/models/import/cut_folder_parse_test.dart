@@ -107,6 +107,35 @@ void main() {
     );
   });
 
+  test('F-663: which file is a picture or a movie is the media pool\'s to '
+      'say — a TIFF or TGA cel, an AVIF picture, a WebM movie; a PSB is a '
+      'work file as a PSD is', () {
+    final result = parseCutFolder(
+      folderName: 'upn_02_063_lo',
+      entries: files([
+        'A1.tif',
+        'B1.GIF',
+        'C1.tga',
+        '_BG.avif',
+        '_TS_e.heic',
+        '_lo.psb',
+        '_mov.webm',
+      ]),
+    );
+
+    expect(layersOf(result), [('A', null), ('B', null), ('C', null)]);
+    expect(result.pictures.map((p) => p.name), ['BG']);
+    expect(
+      [for (final r in result.references) (r.file, r.kind)],
+      unorderedEquals([
+        ('_TS_e.heic', ParsedReferenceKind.timesheetScan),
+        ('_lo.psb', ParsedReferenceKind.workFile),
+        ('_mov.webm', ParsedReferenceKind.movie),
+      ]),
+    );
+    expect(result.excluded, isEmpty);
+  });
+
   test('F-429-Q3: csm_13_069_077_086_loeks is ONE cut, named by its first '
       'number — the rest are not read; process decomposes longest-first',
       () {

@@ -1,6 +1,7 @@
-// The registry crates ONE PLATFORM's build of a cargo workspace takes,
-// worked out from what this machine already holds — for refusal 8's list of
-// what is not downloaded here (tool/lane.sh, crates_not_here).
+// The registry crates and the git sources ONE PLATFORM's build of a cargo
+// workspace takes, worked out from what this machine already holds — for
+// refusal 8's list of what is not downloaded here (tool/lane.sh,
+// crates_not_here).
 //
 //   dart tool/crates_for_host.dart <Cargo.lock> <members.json> <cfg> \
 //       <triple> <index folder>
@@ -11,7 +12,13 @@
 //   <index folder>   $CARGO_HOME/registry/index
 //
 // Prints one `name-version` a line, the way the registry cache names its
-// files.
+// files, and one git source a line as the lock names it,
+// `git+<url>#<commit>` — what crates_not_here looks for in the cargo
+// home's git databases.
+// 🗣️the-fx-sdk-zip-has-no-public-path (유저 2026-12-09: the SDK's home is
+// its own repository, the app takes it pinned): the engine takes the fx SDK
+// from git, and refusal 8 named registry crates alone — a build offline
+// without the SDK's checkout said 「Not here:」 and nothing after it.
 //
 // 관제 2026-11-07 (native-memory-safety): the lock names every platform's
 // crates, and the Surface was told to fetch them all — 29 crates for Linux,
@@ -38,6 +45,7 @@ typedef LockPackage = ({
   String name,
   String version,
   bool fromRegistry,
+  String? source,
   List<String> dependencies,
 });
 
@@ -62,6 +70,7 @@ List<LockPackage> lockPackages(String lock) {
       name: field('name')!,
       version: field('version')!,
       fromRegistry: field('source')?.startsWith('registry+') ?? false,
+      source: field('source'),
       dependencies: [
         for (final entry in RegExp('"([^"]*)"').allMatches(list ?? ''))
           entry.group(1)!,
@@ -196,6 +205,13 @@ enum Walk {
   /// copy ([copiedCrates]): the library carries it, and its notice with it,
   /// but no build downloads it.
   bool get carriesCopies => this == Walk.binary;
+
+  /// Whether the walk's list names a git source the build reached: a build
+  /// downloads it as it does a registry crate. The notices' list leaves it:
+  /// tool/crate_notices.dart reads the registry's crates' licences, and the
+  /// git source the engine takes is the fx SDK, ours under the app's MIT
+  /// (캔버스 베이스 패널 2026-12-09, the-fx-sdk-zip-has-no-public-path).
+  bool get fetchesGitSources => this == Walk.build;
 }
 
 /// The registry crates, `name-version`, that [walk] reaches from every
@@ -205,7 +221,9 @@ enum Walk {
 /// platform and of a kind [walk] follows, the crate it reaches. Where a
 /// declaration cannot be read — a crate this machine's index never saw, a
 /// path crate that is not a member — every edge is walked: what cannot be
-/// ruled out is listed.
+/// ruled out is listed. A crate from git is one too: no index holds its
+/// entry. What [walk] lists of it is its source ([Walk.fetchesGitSources]),
+/// once for every crate that source holds.
 Set<String> cratesFor(
   List<LockPackage> lock,
   Map<String, List<Declared>> members,
@@ -251,7 +269,10 @@ Set<String> cratesFor(
       if (package.fromRegistry ||
           (walk.carriesCopies &&
               copies.contains('${package.name} ${package.version}')))
-        '${package.name}-${package.version}',
+        '${package.name}-${package.version}'
+      else if (walk.fetchesGitSources &&
+          (package.source?.startsWith('git+') ?? false))
+        package.source!,
   };
 }
 

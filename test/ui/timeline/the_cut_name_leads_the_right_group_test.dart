@@ -11,6 +11,7 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/cut_command_group.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/playback/shown_pace_readout.dart';
 import 'package:anicel/src/ui/timeline/timeline_view_cluster.dart';
 import 'package:anicel/src/ui/timeline/timeline_command_bar.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
@@ -83,6 +84,9 @@ void main() {
   /// The bar's right group: the cut's name, the zoom and its fit.
   final rightGroup = find.byType(TimelineViewCluster);
 
+  /// The place the run's pace is written in (I-208).
+  final place = find.byType(ShownPaceReadout);
+
   // ↩️Both tabs until I-154 (유저 2026-11-04: 「현재컷 이름을 여기로
   // 옮겨서」) — the timeline panel names its cut in its legend's heading
   // now (the_timeline_legend_heads_the_cut_list_test).
@@ -137,8 +141,11 @@ void main() {
     expect(shown(tester), 'c002', reason: 'the name follows the cut');
   });
 
+  // 🗣️I-208-Q1 b (유저 2026-12-09): the run's pace stands between the name
+  // and the zoom (「컷 이름과 줌 % 사이」). ↩️The name stood against the zoom
+  // from F-491 till then.
   testWidgets('on the $tab, the name stands at its place\'s right, against '
-      'the zoom — a short one and the widest alike', (tester) async {
+      'the pace — a short one and the widest alike', (tester) async {
     final session = await open(
       tester,
       storyboard: storyboard,
@@ -148,6 +155,7 @@ void main() {
     await tester.pumpAndSettle();
     final short = tester.getRect(find.byKey(name));
     final readout = tester.getRect(find.byKey(zoom));
+    final paced = tester.getRect(place);
     expect(shown(tester), 'c1');
 
     session.selectCut(const CutId('cut-b'));
@@ -158,11 +166,11 @@ void main() {
     expect(widest.width, greaterThan(short.width), reason: '⛔전제');
     expect(short.right, widest.right, reason: '「오른쪽정렬」');
     expect(
-      tester.getRect(find.byKey(zoom)),
-      readout,
+      [tester.getRect(place), tester.getRect(find.byKey(zoom))],
+      [paced, readout],
       reason: 'the place stays; only its words change',
     );
-    expect(readout.left - widest.right, inInclusiveRange(0, 4));
+    expect(paced.left - widest.right, inInclusiveRange(0, 4));
   });
 
   testWidgets('on the $tab, five characters stand whole and a sixth is cut '

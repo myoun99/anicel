@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../models/app_input_settings.dart' show AppInput, AppInputSettings;
+import '../../models/app_frame_count_settings.dart';
+import '../../models/app_input_settings.dart' show AppInput;
 import '../cut_command_group.dart';
 import '../editor_session_manager.dart';
 import '../playback/playback_stillness.dart';
@@ -8,6 +9,7 @@ import '../sliced_value_listenable_builder.dart';
 import '../widgets/app_icon_button.dart';
 import 'colour_edit_rows.dart';
 import 'comma_button.dart';
+import 'fx_command_pill.dart';
 import 'timeline_shift_buttons.dart';
 import '../widgets/command_pill.dart';
 import '../widgets/kept_tail_row.dart' show FoldFloor;
@@ -665,6 +667,7 @@ class TimelineActionToolbar extends StatelessWidget {
           panelContext.canToggleMark,
           panelContext.canMarkEvery,
           panelContext.canToggleMarker,
+          panelContext.canStripLeadingZeros,
           session.languageSettings.value,
         ),
         // ★The group HEARS THE SETTINGS, for 프레임 자동 생성's state —
@@ -677,14 +680,20 @@ class TimelineActionToolbar extends StatelessWidget {
         // captures on. ⛔What must never go in is another repaint BOUNDARY; a
         // `ValueListenableBuilder` is not one. ↩️It wrapped the toggle
         // alone; the group's buttons are one list now (I-188), so a settings
-        // move builds the group's six again — a settings move, not a tick.
-        builder: (context) => ValueListenableBuilder<AppInputSettings>(
-          valueListenable: AppInput.settings,
-          builder: (context, _, _) => Row(
+        // move builds the group's seven again — a settings move, not a tick.
+        // The marker's glyph wears the colour its caret picked (I-186), so
+        // the frame count settings that keep it are heard the same way.
+        builder: (context) => ListenableBuilder(
+          listenable: Listenable.merge([
+            AppInput.settings,
+            AppFrameCountSettings.settings,
+          ]),
+          builder: (context, _) => Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // ＋ · × · 프레임 자동 생성 · ○ · ● · ● n코마마다 — their
-              // decisions at their rows
+              // ＋ · × · 프레임 자동 생성 · ○ · ● · ● n코마마다 · 블록 마커 ·
+              // 앞자리 0 제거 —
+              // their decisions at their rows
               // ([TimelinePillButtons.frameMakeButtons]).
               for (final button in _buttons.frameMakeButtons(context))
                 // The marker's caret (I-186) is the ＋'s strap.
@@ -771,8 +780,7 @@ class TimelineActionToolbar extends StatelessWidget {
     ],
   );
 
-  /// The FX pill — a noun with no verbs outside its menu yet, which the
-  /// grammar allows: same shape, empty list.
+  /// The FX pill ([fxCommandPill]).
   ///
   /// Safe inside the cached group for the R13-2 reason: the builder closes
   /// over the stable session and reads the active layer's chain when the
@@ -781,25 +789,8 @@ class TimelineActionToolbar extends StatelessWidget {
     news: _news,
     gates: () => AppText.settings.value.programLanguage,
     zoned: true,
-    builder: (context) => CommandPill.bakedWhole(
-      head: PillNameCell(
-        keyValue: 'timeline-effects-button',
-        // T15 (유저 2026-08-13): 「fx버튼, 지금 아이콘인데 다른거랑 통일해서
-        // fx라고 텍스트로 바꾸자. 레이어나 컷도 그렇잖아」 — a pill's head is
-        // its NOUN and the other three print theirs; this was the only
-        // wordless name on the bar.
-        //
-        // ⚠️NOT the rail's `fx` glyph: that italic accent lettering means
-        // "these effects are ON", and a name that also reported a state would
-        // be answering two questions with one word.
-        //
-        // Untranslated on purpose — 현장 용어 stays in the original, which is
-        // the same reason it needs no AppStrings key.
-        label: 'Fx',
-        tooltip: AppText.strings.tlEffects,
-        entriesBuilder: _menus.effects,
-      ),
-    ),
+    builder: (context) =>
+        fxCommandPill(_menus, keyValue: 'timeline-effects-button'),
   );
 
   @override

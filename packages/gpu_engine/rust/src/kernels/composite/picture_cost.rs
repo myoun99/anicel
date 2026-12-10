@@ -66,7 +66,14 @@ const WARM: Duration = Duration::from_millis(1500);
 /// a-transform-drag-over-folder-rows-draws-a-frame-in-a-third-of-a-second,
 /// 2026-12-05: the Surface's Arc 140V took 12–14 times the RTX 4080's over
 /// the same rows, each row a canvas's 3.6 ms there and 0.13 here.
-const VARIANTS: [(u32, &str); 4] = [(1, "no blend"), (2, "one row"), (3, "no read"), (4, "stored word")];
+const VARIANTS: [(u32, &str); 6] = [
+    (1, "no blend"),
+    (2, "one row"),
+    (3, "no read"),
+    (4, "stored word"),
+    (5, "normal only"),
+    (6, "float division"),
+];
 const BY_VARIANT: [&str; 3] = ["five rows as they are", "cut 346 as planned, one walk", "68 rows of a sixth each"];
 
 fn canvas_tiles() -> (u32, u32) {

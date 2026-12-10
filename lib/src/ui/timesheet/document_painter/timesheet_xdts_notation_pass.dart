@@ -1,8 +1,10 @@
 part of '../timesheet_document_painter.dart';
 
-/// Whether an XDTS sheet writes [column] in the viewer's notation: a row of
-/// the ACTION or the CELL block — a track the viewer reads.
-bool _xdtsViewerWrites(TimesheetColumn column) =>
+/// Whether a sheet laid by [form] writes [column] in the viewer's notation:
+/// a row of the ACTION or the CELL block — a track the viewer reads — on
+/// one of the viewer's own sheets ([XdtsSheetForm.writesAsTheViewer]).
+bool _xdtsViewerWrites(XdtsSheetForm form, TimesheetColumn column) =>
+    form.writesAsTheViewer &&
     column.layerId != null &&
     (column.kind == TimesheetColumnKind.action ||
         column.kind == TimesheetColumnKind.cel);
@@ -244,22 +246,9 @@ class _XdtsNotationPass {
     }
   }
 
-  /// The wave a null cell lasts down: from the row's top to its bottom on
-  /// its middle, bowed a quarter of the row left then right.
-  Path _waveIn(Rect cell) {
-    final bow = _at(_form.rowHeight ~/ 4);
-    final x = cell.center.dx;
-    return Path()
-      ..moveTo(x, cell.top)
-      ..cubicTo(
-        x - bow,
-        cell.top + bow,
-        x + bow,
-        cell.bottom - bow,
-        x,
-        cell.bottom,
-      );
-  }
+  /// The wave a null cell lasts down, bowed a quarter of the row
+  /// ([_waveDown]).
+  Path _waveIn(Rect cell) => _waveDown(cell, bow: _at(_form.rowHeight ~/ 4));
 
   /// A repeat's line down [cell], in blue dashes four pens long with two
   /// between — from the row's top, each row anew.

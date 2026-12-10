@@ -215,15 +215,16 @@ mixin _HoldsPlateWords on RenderBox {
   }
 }
 
-/// The label plate's one box: the slot filled edge to edge with [fill], its
-/// words split evenly along [axis], each stretched over its share — what a
+/// The label plate's one box: the slot filled edge to edge with [fill] —
+/// no fill, nothing (「라벨 없음」, F-665) — its words split evenly along
+/// [axis], each stretched over its share — what a
 /// `SizedBox.expand` › `ColoredBox` › `ClipRect` › `Flex` of `Expanded` ›
 /// `FittedBox(fill)` laid and painted.
 ///
 /// It says its words on the node above, as each word's own box did.
 class RenderLabelPlate extends RenderBox with _HoldsPlateWords {
   RenderLabelPlate({
-    required Color fill,
+    required Color? fill,
     required List<PlateWords> words,
     required Axis axis,
     required TextDirection? textDirection,
@@ -232,9 +233,9 @@ class RenderLabelPlate extends RenderBox with _HoldsPlateWords {
        _axis = axis,
        _textDirection = textDirection;
 
-  Color _fill;
-  Color get fill => _fill;
-  set fill(Color value) {
+  Color? _fill;
+  Color? get fill => _fill;
+  set fill(Color? value) {
     if (value == _fill) {
       return;
     }
@@ -310,8 +311,8 @@ class RenderLabelPlate extends RenderBox with _HoldsPlateWords {
   @override
   void paint(PaintingContext context, Offset offset) {
     final canvas = context.canvas;
-    if (size > Size.zero) {
-      canvas.drawRect(offset & size, Paint()..color = _fill);
+    if (_fill case final fill? when size > Size.zero) {
+      canvas.drawRect(offset & size, Paint()..color = fill);
     }
     if (_words.isEmpty) {
       return;

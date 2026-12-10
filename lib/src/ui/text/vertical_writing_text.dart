@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../core/bounded_memo.dart';
 import 'laid_out_glyph.dart';
 import 'vertical_writing.dart';
 import 'word_bake.dart' show RepaintOnWordBakes;
@@ -56,6 +57,13 @@ enum VerticalTextOverflow {
   /// anywhere anymore.
   ellipsis,
 }
+
+/// The type a column is set in at each size it fits ([paintVerticalText]),
+/// one object a size for as long as the style it is made of lives.
+final BoundedMemoOn<double, TextStyle> _columnTypes = BoundedMemoOn(
+  "a style's column types",
+  32,
+);
 
 double paintVerticalText(
   Canvas canvas,
@@ -118,11 +126,13 @@ double paintVerticalText(
   }
   // Letter spacing is a HORIZONTAL notion; in a vertical column it would
   // only pad each glyph's box sideways and pull it off centre, so it is
-  // dropped here and the leading comes from the cell extent instead.
-  final glyphStyle = style.copyWith(
-    fontSize: fontSize,
-    letterSpacing: 0,
-    height: 1.0,
+  // dropped here and the leading comes from the cell extent instead. One
+  // style object a size ([BoundedMemoOn]), as every word a paint sets is
+  // (`styleInked`).
+  final glyphStyle = _columnTypes.resolve(
+    style,
+    fontSize,
+    () => style.copyWith(fontSize: fontSize, letterSpacing: 0, height: 1.0),
   );
   final start = top + (mainExtent - fit.totalExtent) * mainAlignment;
   final widthLimit = maxCellWidth ?? double.infinity;
@@ -640,7 +650,7 @@ class _VerticalWritingPainter extends CustomPainter
             run.end * size.height,
           ),
         );
-      _paintColumn(canvas, size, style.copyWith(color: run.ink));
+      _paintColumn(canvas, size, styleInked(style, run.ink));
       canvas.restore();
       start = run.end;
     }

@@ -98,6 +98,20 @@ const _knownToPaintThrough = <String, String>{
   'panel:color-palette': 'yields to the body inside, the panel:brushes shape',
   'panel:onion-skin': 'yields to the body inside — the panel scrolls',
   'panel:tool-size': 'yields to the body inside — the panel scrolls',
+  // 🆕2026-12-08 — I-195. Not a yield: the counter is the one thing on a
+  // panel that changes every frame (while its clock runs), so it is its own
+  // boundary by design (panels-are-light-by-default: 「진짜로 매 프레임
+  // 변하는 것은 명시적으로 옵트아웃」), and its laps are a list — a viewport.
+  'panel:stopwatch':
+      'the live counter is a boundary by design and the laps a viewport; '
+      'stopped, nothing in it repaints',
+  // 🆕2026-12-09 — I-199. Not a yield: its rows are the timeline rail's own
+  // lane rows, each showing its value at the frame stood on — the live
+  // surface panel:timeline exempts — in a list, a viewport. Its Fx pill
+  // bakes whole (`CommandPill.bakedWhole`).
+  'panel:effects':
+      "the timeline rail's own lane rows: each shows its value at the frame "
+      'stood on, so they repaint with the playhead, in a list — a viewport',
   'panel:media-viewer-sub':
       'the same widget as panel:media-viewer, in the rail instead of the '
       'floor: an InteractiveViewer, nothing static to bake',

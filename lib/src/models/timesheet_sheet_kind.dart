@@ -1,8 +1,44 @@
 import 'dart:math' as math;
 
 import 'sheet_paper.dart';
+import 'user_sheet_form.dart';
 import 'xdts_sheet_form.dart';
 import 'xdts_viewer_sheet.dart';
+
+/// What a cut's timesheet prints on: a paper the app knows
+/// ([TimesheetSheetKind]) or a company's own ([CompanySheet], 🗣️I-197) —
+/// each cut its own (timesheet-sheet-kind-scope-Q1: 「컷마다 따로」).
+sealed class TimesheetSheet {
+  /// The viewer's sheet a cut printed on this one lays its ink on unless
+  /// the export picks another.
+  XdtsViewerSheet get viewerSheet;
+
+  /// The paper it prints on.
+  SheetPaper get paper;
+
+  /// The 3-second strips a page lays side by side.
+  int get strips;
+
+  /// The frames a page holds at [fps].
+  int pageFramesAt(int fps);
+
+  /// The SE columns a strip prints with no SE row behind them, and the
+  /// camera block's.
+  int get seColumns;
+  int get cameraColumns;
+
+  /// The sheet laid out for [columns] rows in the wider of its blocks, on
+  /// a sheet laid out by its numbers ([SheetTemplate]) — null on one of
+  /// our own.
+  XdtsSheetForm? xdtsFormFor({required int columns});
+
+  /// The ACTION block's columns and the CELL block's, for [actions] and
+  /// [cells] rows on them.
+  ({int action, int cel}) celBlockColumns({
+    required int actions,
+    required int cells,
+  });
+}
 
 /// Which paper a cut's timesheet prints on (유저 2026-09-25, 사진 TOEI_3sec ·
 /// TOEI_book): the 6-second sheet lays two 3-second strips side by side, 8
@@ -20,7 +56,7 @@ import 'xdts_viewer_sheet.dart';
 ///
 /// Each CUT keeps its own (timesheet-sheet-kind-scope-Q1: 「컷마다 따로」);
 /// the 6-second sheet unless the cut says otherwise.
-enum TimesheetSheetKind {
+enum TimesheetSheetKind implements TimesheetSheet {
   sixSeconds('6s', strips: 2, celColumns: 8),
   threeSeconds('3s', strips: 1, celColumns: 19),
   xdtsA3SixSeconds('xdts-a3-6s', xdts: XdtsViewerSheet.a3SixSeconds),
@@ -50,11 +86,13 @@ enum TimesheetSheetKind {
   /// 6-second sheet on ours. 🗣️I-161-Q8 (유저 2026-11-05): 「기본값은 현재
   /// 타임시트용지패널에서 선택된 서식을 기본으로하고 그게 애니셀서식이면 A3
   /// 6초를 기본값으로」.
+  @override
   XdtsViewerSheet get viewerSheet => xdts ?? XdtsViewerSheet.a3SixSeconds;
 
   /// The paper it prints on: ours the timesheet's ([SheetPaper.timesheet]),
   /// a viewer's sheet its own format at the same dpi — its form, laid out
   /// at the viewer's dpi, is brought down to the timesheet's.
+  @override
   SheetPaper get paper => switch (xdts) {
     null => SheetPaper.timesheet,
     final sheet => SheetPaper(
@@ -72,6 +110,7 @@ enum TimesheetSheetKind {
 
   /// The 3-second strips a page lays side by side — an XDTS sheet's
   /// bodies.
+  @override
   int get strips => xdts?.bodyAmount ?? _strips;
 
   /// Seconds of rows a strip holds, on our own sheets.
@@ -79,16 +118,20 @@ enum TimesheetSheetKind {
 
   /// The frames a page holds at [fps]: seconds of rows on our own sheets,
   /// and an XDTS sheet's own count — the viewer counts 24 a second.
+  @override
   int pageFramesAt(int fps) =>
       xdts?.frameLength ?? strips * stripSeconds * fps;
 
   /// The SE columns a strip prints with no SE row behind them — an XDTS
   /// sheet's one dialogue column — and the camera block's.
+  @override
   int get seColumns => xdts == null ? 2 : 1;
+  @override
   int get cameraColumns => xdts?.cameraColAmount ?? 2;
 
   /// The viewer's sheet laid out for [columns] rows in the wider of its
   /// blocks, or null on one of our own.
+  @override
   XdtsSheetForm? xdtsFormFor({required int columns}) => switch (xdts) {
     null => null,
     final template => XdtsSheetForm(template, columns: columns),
@@ -98,6 +141,7 @@ enum TimesheetSheetKind {
   /// [cells] rows on them: each block its own rows past [blockColumns] on
   /// our own sheets, and both the wider's on an XDTS sheet, as the viewer
   /// widens them ([xdtsFormFor]).
+  @override
   ({int action, int cel}) celBlockColumns({
     required int actions,
     required int cells,
@@ -117,6 +161,62 @@ enum TimesheetSheetKind {
     }
     return sixSeconds;
   }
+}
+
+/// A company's own paper as the cut that prints on it carries it — the
+/// copy its project keeps (🗣️I-197-Q1: 「앱 설정 라이브러리 + 쓰는 프로젝트에
+/// 사본」), so no cut names a paper its project lacks. It is laid out by the
+/// numbers fitted on its picture, as an XDTS sheet is by its template's.
+final class CompanySheet implements TimesheetSheet {
+  const CompanySheet(this.form);
+
+  final UserSheetForm form;
+
+  /// The A3 6-second sheet, as on our own papers (I-161-Q8: 「애니셀서식이면
+  /// A3 6초를 기본값으로」) — a company's paper is not the viewer's.
+  @override
+  XdtsViewerSheet get viewerSheet => XdtsViewerSheet.a3SixSeconds;
+
+  /// Its own format at the timesheet's dpi.
+  @override
+  SheetPaper get paper =>
+      SheetPaper(form.paperFormat, dpi: SheetPaper.timesheet.dpi);
+
+  @override
+  int get strips => form.bodyAmount;
+
+  /// Its rows, a frame each whatever the rate. 🗣️I-197-Q7 (유저 2026-12-09):
+  /// 「그래도 고를 수 있게」 — off 24 a second its seconds' rules stand off
+  /// the cut's seconds, and the one who picked it knows.
+  @override
+  int pageFramesAt(int fps) => form.frameLength;
+
+  /// Its one dialogue column, as an XDTS sheet's.
+  @override
+  int get seColumns => 1;
+
+  @override
+  int get cameraColumns => form.cameraColAmount;
+
+  /// Its columns as printed, whatever [columns] it is asked for: a picture
+  /// does not widen. 🗣️I-197-Q6 (유저 2026-12-09): 「넘친 행은 안 찍고
+  /// 경고」 + 「그렇게 하고 유저가 회사 3초시트 만든 용지로 바꿔치기하게
+  /// 하면됨」 — no paper is put in its place.
+  @override
+  XdtsSheetForm xdtsFormFor({required int columns}) =>
+      XdtsSheetForm(form, columns: 0);
+
+  @override
+  ({int action, int cel}) celBlockColumns({
+    required int actions,
+    required int cells,
+  }) => (action: form.keyColAmount, cel: form.cellsColAmount);
+
+  @override
+  bool operator ==(Object other) => other is CompanySheet && other.form == form;
+
+  @override
+  int get hashCode => form.hashCode;
 }
 
 /// Why a cut cannot print on a sheet — and the sheet it prints on instead.
@@ -143,14 +243,15 @@ enum TimesheetSheetRefusal {
 /// window greys a refused paper and says this of it (I-162-Q3, 유저
 /// 2026-11-05: 「회색일때 툴팁으로 이유 표시」).
 TimesheetSheetRefusal? sheetKindRefusal(
-  TimesheetSheetKind kind, {
+  TimesheetSheet kind, {
   required int celColumns,
   required int fps,
 }) {
-  if (kind.xdts != null && !xdtsViewerReads(fps)) {
+  if (kind case TimesheetSheetKind(xdts: _?) when !xdtsViewerReads(fps)) {
     return TimesheetSheetRefusal.viewerRate;
   }
-  if (kind == TimesheetSheetKind.sixSeconds && celColumns > kind.blockColumns) {
+  const six = TimesheetSheetKind.sixSeconds;
+  if (kind == six && celColumns > six.blockColumns) {
     return TimesheetSheetRefusal.celColumns;
   }
   return null;
@@ -159,8 +260,8 @@ TimesheetSheetRefusal? sheetKindRefusal(
 /// The sheet a cut that chose [chosen] prints on: [chosen] while it can,
 /// and the sheet each refusal names instead until one can
 /// ([sheetKindRefusal]).
-TimesheetSheetKind sheetKindFor(
-  TimesheetSheetKind chosen, {
+TimesheetSheet sheetKindFor(
+  TimesheetSheet chosen, {
   required int celColumns,
   required int fps,
 }) => switch (sheetKindRefusal(chosen, celColumns: celColumns, fps: fps)) {

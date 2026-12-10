@@ -11,6 +11,8 @@ import '../../helpers/conte_book.dart';
 import '../../helpers/device_viewport.dart';
 import '../../helpers/fixed_thumbnails.dart';
 import '../../helpers/settle_async.dart';
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
+import 'package:anicel/src/models/app_camera_look_settings.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -45,10 +47,13 @@ import 'package:anicel/src/services/fx_plugins/installed_fx_plugins.dart';
 import 'package:anicel/src/services/history_manager.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
+import 'package:anicel/src/ui/canvas/outline_clipper.dart';
+import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart'
     show CanvasActiveLayerRow, CanvasStackRow, waitsForItsPlugins;
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/canvas/viewport_canvas_transform.dart';
+import 'package:anicel/src/ui/conte/conte_book_page.dart';
 import 'package:anicel/src/ui/conte/conte_ink.dart';
 import 'package:anicel/src/ui/conte/conte_page_painter.dart';
 import 'package:anicel/src/ui/conte/conte_picture_ink.dart';
@@ -203,8 +208,11 @@ void main() {
       picture = contePictures(page, (
         cutOf: (id) => id == cutId ? drawn : null,
         celKeyOf: celKeyOf,
-        cameraPoseOf: (cut, frame) => pose,
-        cameraFrameSize: canvas,
+        cameraViewOf: (cut, frame) => (
+          pose: pose,
+          frameSize: canvas,
+          landing: PictureLanding.fitted,
+        ),
         // The cut has its conte row.
         conteCelOf: (cut) => null,
         refusalOf: (_) => null,
@@ -685,6 +693,48 @@ void main() {
     );
   });
 
+  // 🗣️F-673 (유저 2026-12-09): 「…콘티용지패널 … 그린 잉크가 패널 줌
+  // 조작할때마다 위치가 크게 흔들림」 — a picture drawn live on the paper
+  // stands where it was drawn there through a zoom, as its windows do.
+  testWidgets("🚨the live picture is laid on the conte's paper and carries "
+      "its clock, and its shot stands where the paper's pictures stand", (
+    tester,
+  ) async {
+    final session = EditorSessionManager(initialProject: project());
+    addTearDown(session.dispose);
+    await itsToolsOpen(tester, session.renderCaches.framePictureStore);
+    await pumpTheTab(tester, session);
+    final live = find.byKey(
+      const ValueKey<String>('conte-picture-live-picture-39-0'),
+    );
+    final page = find.ancestor(of: live, matching: find.byType(ConteBookPage));
+    final paper = PictureUpViewScope.paperOf(tester.element(live))!;
+    final shown = tester.widget<FramePictureView>(live);
+
+    expect(shown.panelsView, paper.view);
+    expect(shown.carriesTheOverlays, isTrue);
+    expect(
+      shown.placedOnPanel,
+      offsetMoreOrLessEquals(tester.getTopLeft(live) - tester.getTopLeft(page)),
+    );
+
+    List<Offset> shot() => (tester
+            .widget<ClipPath>(
+              find.ancestor(of: live, matching: find.byType(ClipPath)).first,
+            )
+            .clipper! as OutlineClipper)
+        .corners;
+    final asItIs = shot();
+    paper.clock
+      ..carriedBy(_APictureLeftBehind())
+      ..moved();
+    await tester.pump();
+
+    expect(shot(), [
+      for (final corner in asItIs) corner + const Offset(30, 20),
+    ], reason: "cut where the paper's pictures stand");
+  });
+
   // ↩️It told the pen's overlay the keys, while a plugin at the head of a
   // chain ran over what the overlay showed (float-warp-resamples-in-the-c-
   // engine (2), 2026-11-11): the engine keys what the pen holds with the
@@ -725,6 +775,31 @@ void main() {
 
     expect(keys.map((key) => key.kind), [EffectKind.colorKey]);
     expect(keys.single.values, [0, 0xFF40C060, 10, 100]);
+  });
+
+  // 🗣️F-652-Q3 (유저 2026-12-05): 「따로로 하자」 — the live picture lands
+  // as its print does: as the screen's row says, and again when it changes.
+  testWidgets('the live picture lands as the screen\'s camera look says, '
+      'and anew when the look changes', (tester) async {
+    addTearDown(
+      () => AppCameraLookSettings.settings.value =
+          const AppCameraLookSettings(),
+    );
+    final session = EditorSessionManager(initialProject: project());
+    addTearDown(session.dispose);
+    await pumpTheTab(tester, session);
+    PictureLanding lands() => tester
+        .widget<FramePictureView>(
+          find.byKey(const ValueKey<String>('conte-picture-live-picture-39-0')),
+        )
+        .landing;
+    expect(lands(), PictureLanding.smooth);
+
+    AppCameraLookSettings.settings.value = const AppCameraLookSettings(
+      landing: PictureLanding.fitted,
+    );
+    await tester.pump();
+    expect(lands(), PictureLanding.fitted);
   });
 
   // 🚨The shown is the result: while the brush is on, the picture on screen
@@ -1147,6 +1222,15 @@ void main() {
         'draw them (유저 2026-10-01: 「허용 on하면 칸 잉크는 선명해지고 '
         '살짝오른쪽이동, 픽쳐칸 그림은 왼쪽위 0.5픽셀?1픽셀? 이동. 대체 '
         '왜?」)', (tester) async {
+      // The print here is drawn on the pixel grid — 초안's: the live one
+      // lands as the screen's look says (F-652-Q3), 초안 here too.
+      AppCameraLookSettings.settings.value = const AppCameraLookSettings(
+        landing: PictureLanding.fitted,
+      );
+      addTearDown(
+        () => AppCameraLookSettings.settings.value =
+            const AppCameraLookSettings(),
+      );
       // A ratio that leaves edges inside device pixels, so the print's snap
       // and the live views' each have something to round.
       tester.view.devicePixelRatio = 1.25;
@@ -1809,4 +1893,12 @@ class _Screen {
     }
     return count;
   }
+}
+
+/// A picture up on the paper that stands 30 px right and 20 px down of
+/// the view as it is — a frame drawn for a view the paper has left.
+final class _APictureLeftBehind implements StandingPicture {
+  @override
+  CanvasViewport standingFor(CanvasViewport now) =>
+      now.translated(dx: 30, dy: 20);
 }

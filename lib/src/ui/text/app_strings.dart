@@ -460,7 +460,6 @@ enum AppStrings {
   String get rulerMarkerColorSky => _s('rulerMarkerColorSky');
   String get rulerMarkerColorViolet => _s('rulerMarkerColorViolet');
   String get rulerMarkerColorWhite => _s('rulerMarkerColorWhite');
-  String get blockMarkerLabel => _s('blockMarkerLabel');
   String get seInstanceNewTitle => _s('seInstanceNewTitle');
   String get seInstanceEditTitle => _s('seInstanceEditTitle');
   String get seNameLabel => _s('seNameLabel');
@@ -588,6 +587,11 @@ enum AppStrings {
       _s('openOlderFormatTemplate')
           .replaceAll('{saved}', '$saved')
           .replaceAll('{oldest}', '$oldest');
+
+  /// A project a newer Anicel saved, opened with what this one knows — and
+  /// with no place to save back to (card
+  /// files-open-across-versions-from-the-public-release).
+  String get openedNewerFormat => _s('openedNewerFormat');
   String get closeProjectBody => _s('closeProjectBody');
   String get closeProjectVanishedBody => _s('closeProjectVanishedBody');
   String get commonSaveAs => _s('commonSaveAs');
@@ -607,10 +611,13 @@ enum AppStrings {
   String get savePrepareRunning => _s('savePrepareRunning');
 
   /// The stretch of a save the wait window's line names while it runs
-  /// (F-494, [SaveStretch]): the media taken out set aside, the cels, the
+  /// (F-494, [SaveStretch]): the media taken out set aside, the changed cels
+  /// pressed (F-680), the project's own entry, the cels, the
   /// carried files checked, the media, the sounds converted for playback,
   /// the fonts, the file's gaps closed, the file handed back to its document.
   String get saveStepKeepingLeftBehind => _s('saveStepKeepingLeftBehind');
+  String get saveStepPressing => _s('saveStepPressing');
+  String get saveStepProject => _s('saveStepProject');
   String get saveStepCels => _s('saveStepCels');
   String get saveStepChecking => _s('saveStepChecking');
   String get saveStepMedia => _s('saveStepMedia');
@@ -622,6 +629,8 @@ enum AppStrings {
   /// What a save's window says while it is in [stretch].
   String saveStep(SaveStretch stretch) => switch (stretch) {
     SaveStretch.keepingLeftBehind => saveStepKeepingLeftBehind,
+    SaveStretch.pressing => saveStepPressing,
+    SaveStretch.project => saveStepProject,
     SaveStretch.cels => saveStepCels,
     SaveStretch.checking => saveStepChecking,
     SaveStretch.media => saveStepMedia,
@@ -889,6 +898,20 @@ enum AppStrings {
   String get cursorHandRight => _s('cursorHandRight');
   String get cursorHandLeft => _s('cursorHandLeft');
 
+  /// Preferences ▸ Display: how a picture shot through the camera lands
+  /// (F-652-Q1 · Q2) — smooth, or on the pixels.
+  ///
+  /// 🗣️F-652-Q4 (유저 2026-12-05): 「이름은 프로 툴 용어로 하자는것」 —
+  /// After Effects' layer Quality switch, in each language edition's
+  /// words: Best calculates a pixel's location to the subpixel level,
+  /// Draft to the nearest integer (helpx.adobe.com, "Managing layers" ·
+  /// "Distort effects"): Best/Draft · 最高/ドラフト (画質) · 최고/초안
+  /// (품질) · Optimale/Ébauche (Qualité) · 最佳/草图 (品质). The camera's
+  /// name is the app's own in each table (摄影机, as `cameraPath`).
+  String get cameraLookLabel => _s('cameraLookLabel');
+  String get cameraLookSmooth => _s('cameraLookSmooth');
+  String get cameraLookFitted => _s('cameraLookFitted');
+
   // --- Accent colours ---
   String get accent1Help => _s('accent1Help');
 
@@ -927,8 +950,10 @@ enum AppStrings {
   /// What the paper a timesheet prints on is called — ours by the app's
   /// name (🗣️F-647 ②: 「우리앱은 Anicel 3초 Anicel 6초 이런식?」), the XDTS
   /// Viewer's sheets as the export names them ([xdtsViewerSheetName]), in
-  /// one list ([sheetPaper]).
-  String sheetKindName(TimesheetSheetKind kind) => switch (kind) {
+  /// one list ([sheetPaper]) — and a company's paper by the name it was
+  /// given (I-197).
+  String sheetKindName(TimesheetSheet kind) => switch (kind) {
+    CompanySheet(:final form) => form.name,
     TimesheetSheetKind.threeSeconds => sheetThreeSeconds,
     TimesheetSheetKind.sixSeconds => sheetSixSeconds,
     TimesheetSheetKind.xdtsA3SixSeconds ||
@@ -1266,6 +1291,7 @@ enum AppStrings {
   String get mediaPlace => _s('mediaPlace');
 
   String get mediaRelink => _s('mediaRelink');
+  String get mediaReadAgain => _s('mediaReadAgain');
 
   /// RELINK-2: the loss banner. `{n}` is replaced with the count rather
   /// than concatenated at the call site, because the number sits in a
@@ -1450,6 +1476,13 @@ enum AppStrings {
   String get panelMediaViewer => _s('panelMediaViewer');
   String get panelMediaViewerSub => _s('panelMediaViewerSub');
   String get panelOnionSkin => _s('panelOnionSkin');
+  String get panelStopwatch => _s('panelStopwatch');
+  String get panelEffects => _s('panelEffects');
+  String get stopwatchStart => _s('stopwatchStart');
+  String get stopwatchStop => _s('stopwatchStop');
+  String get stopwatchLap => _s('stopwatchLap');
+  String get stopwatchReset => _s('stopwatchReset');
+  String get stopwatchApply => _s('stopwatchApply');
   String get panelToolSize => _s('panelToolSize');
 
   /// What the tool size panel's ＋ is refused with (I-170, 유저 2026-11-13:
@@ -1519,6 +1552,7 @@ enum AppStrings {
   String get shortcutResetToDefault => _s('shortcutResetToDefault');
   String get shortcutUnassign => _s('shortcutUnassign');
   String get shortcutRecordNew => _s('shortcutRecordNew');
+  String get shortcutRecordOver => _s('shortcutRecordOver');
   String get shortcutTouch => _s('shortcutTouch');
   String get shortcutSearch => _s('shortcutSearch');
   String get shortcutSearchByKey => _s('shortcutSearchByKey');
@@ -1641,7 +1675,12 @@ enum AppStrings {
   String get exXdtsInk => _s('exXdtsInk');
 
   /// A sheet of the XDTS Viewer's, as the export and the timesheet's paper
-  /// name it — its paper and the seconds a page holds (「A3 6초」, I-161-Q8).
+  /// name it — the viewer's name, its paper and the seconds a page holds
+  /// (「XDTS Viewer A3 6초」).
+  ///
+  /// 🗣️I-201 (유저 2026-12-08): 「타임시트의 서식, B4 3초 이런거, XDTS 뷰어
+  /// 기준이니까 XDTS Viewer B4 3초 이게 정확할듯. 길어지는거 문제없음」.
+  /// ↩️「A3 6초」 alone (I-161-Q8), beside our own 「Anicel 6초」.
   String xdtsViewerSheetName(XdtsViewerSheet sheet) =>
       _s('xdtsViewerSheetTemplate')
           .replaceAll('{paper}', sheet.paper)
@@ -2229,6 +2268,10 @@ enum AppStrings {
   String get brGapClose => _s('brGapClose');
   String get brGrowShrink => _s('brGrowShrink');
   String get brAntiAlias => _s('brAntiAlias');
+  String get selNudgeUp => _s('selNudgeUp');
+  String get selNudgeDown => _s('selNudgeDown');
+  String get selNudgeLeft => _s('selNudgeLeft');
+  String get selNudgeRight => _s('selNudgeRight');
   String get brFillBeyondCanvas => _s('brFillBeyondCanvas');
   String get brFillContinuous => _s('brFillContinuous');
   String get brFillGradient => _s('brFillGradient');
@@ -2395,6 +2438,8 @@ enum AppStrings {
   // Japanese hangs a particle on it, so no one template reads right in all
   // five languages.
   String get railLayerBlendMode => _s('railLayerBlendMode');
+  String get railBlendModeUp => _s('railBlendModeUp');
+  String get railBlendModeDown => _s('railBlendModeDown');
   String get railFolderBlendMode => _s('railFolderBlendMode');
   String get tlFxBasisTemplate => _s('tlFxBasisTemplate');
   String get tlRasterizeFxTemplate => _s('tlRasterizeFxTemplate');
@@ -2633,7 +2678,6 @@ enum AppStrings {
     'rulerMarkerColorSky': 'Sky',
     'rulerMarkerColorViolet': 'Violet',
     'rulerMarkerColorWhite': 'White',
-    'blockMarkerLabel': 'Marker',
     'seInstanceNewTitle': 'New SE',
     'seInstanceEditTitle': 'Edit SE',
     'seNameLabel': 'Name (speaker — blank hides the box)',
@@ -2722,6 +2766,10 @@ enum AppStrings {
     'openOlderFormatTemplate':
         'This project is in format {saved}, older than this Anicel '
         'reads ({oldest}).',
+    'openedNewerFormat':
+        'This project was saved by a newer Anicel. What this version does '
+        'not know may not be shown. To keep the file as it is, Save asks '
+        'for a new place — what is not shown here is not saved there.',
     'closeProjectBody': 'Your changes are not saved. Close anyway?',
     'closeProjectVanishedBody':
         "This project's file is gone. Closing now takes the drawings that "
@@ -2732,6 +2780,8 @@ enum AppStrings {
     'saveProgressRunning': 'Saving…',
     'savePrepareRunning': 'Preparing…',
     'saveStepKeepingLeftBehind': 'Setting aside the media taken out…',
+    'saveStepPressing': 'Compressing changed cels…',
+    'saveStepProject': 'Writing the project…',
     'saveStepCels': 'Writing cels…',
     'saveStepChecking': 'Checking the files to carry…',
     'saveStepMedia': 'Writing media…',
@@ -3007,6 +3057,9 @@ enum AppStrings {
     'cursorHandLabel': 'Cursor hand',
     'cursorHandRight': 'Right-handed',
     'cursorHandLeft': 'Left-handed',
+    'cameraLookLabel': 'Camera quality',
+    'cameraLookSmooth': 'Best',
+    'cameraLookFitted': 'Draft',
     'accent1Help': 'Selection, playhead, active toggles.',
     'sheetFormatTitle': 'Sheet format',
     'sheetFieldTitle': 'Title',
@@ -3113,6 +3166,7 @@ enum AppStrings {
     'mediaRename': 'Rename media',
     'mediaPlace': 'Place',
     'mediaRelink': 'Relink',
+    'mediaReadAgain': 'Refresh from file',
     'mediaMissingCount': '{n} media files not found',
     'mediaFindInFolder': 'Find in folder',
     'mediaRelinkFound': 'Found {m} of {n}. Relink them?',
@@ -3218,6 +3272,13 @@ enum AppStrings {
     'panelColorPalette': 'Palette',
     'panelMedia': 'Media',
     'panelOnionSkin': 'Onion skin',
+    'panelStopwatch': 'Stopwatch',
+    'panelEffects': 'Effects',
+    'stopwatchStart': 'Start',
+    'stopwatchStop': 'Stop',
+    'stopwatchLap': 'Lap',
+    'stopwatchReset': 'Reset',
+    'stopwatchApply': 'Apply to the block',
     'panelToolSize': 'Tool size',
     'toolSizeAlreadyThere': 'That size is already there.',
     'panelStoryboard': 'Conte',
@@ -3279,6 +3340,7 @@ enum AppStrings {
     'shortcutResetToDefault': 'Reset to default',
     'shortcutUnassign': 'Remove shortcut',
     'shortcutRecordNew': 'Record new shortcut',
+    'shortcutRecordOver': 'Change this shortcut',
     'shortcutTouch': 'Touch shortcut',
     'shortcutSearch': 'Search actions',
     'shortcutSearchByKey': 'Search shortcuts',
@@ -3358,7 +3420,7 @@ enum AppStrings {
     'exApplyLayerFx': 'Layer FX',
     'exMuxSeMix': 'Mux the SE mix into the video',
     'exXdtsInk': 'Ink output',
-    'xdtsViewerSheetTemplate': '{paper} {seconds} sec',
+    'xdtsViewerSheetTemplate': 'XDTS Viewer {paper} {seconds} sec',
     'exLabel': 'Label',
     'exApply': 'Apply',
     'exKinds': 'Kinds to export',
@@ -3753,6 +3815,10 @@ enum AppStrings {
     'brGapClose': 'Gap Close',
     'brGrowShrink': 'Grow/Shrink',
     'brAntiAlias': 'Anti-alias',
+    'selNudgeUp': 'Nudge up',
+    'selNudgeDown': 'Nudge down',
+    'selNudgeLeft': 'Nudge left',
+    'selNudgeRight': 'Nudge right',
     'brFillBeyondCanvas': 'Fill Beyond Canvas',
     'brFillContinuous': 'Continuous Fill',
     'brFillGradient': 'Gradient',
@@ -3895,6 +3961,8 @@ enum AppStrings {
     'tlCollapseAllLayers': 'Collapse all layers',
     'tlExpandAllLayers': 'Expand all layers',
     'railLayerBlendMode': 'Layer blend mode',
+    'railBlendModeUp': 'Previous blend mode',
+    'railBlendModeDown': 'Next blend mode',
     'railFolderBlendMode': 'Folder blend mode',
     'tlFxBasisTemplate': '{name} applies per',
     'tlRasterizeFxTemplate': 'Rasterize {name}',
@@ -4218,7 +4286,6 @@ enum AppStrings {
     'rulerMarkerColorSky': '水色',
     'rulerMarkerColorViolet': '紫',
     'rulerMarkerColorWhite': '白',
-    'blockMarkerLabel': 'マーカー',
     'seInstanceNewTitle': 'SEの新規作成',
     'seInstanceEditTitle': 'SEの編集',
     'seNameLabel': '名前（話者 — 空欄でボックス非表示）',
@@ -4313,6 +4380,8 @@ enum AppStrings {
     'openNewerFormat': '新しいバージョンの Anicel で保存されたプロジェクトのため開けません。',
     'openOlderFormatTemplate':
         '形式 {saved} のプロジェクトのため開けません（この Anicel が開けるのは形式 {oldest} からです）。',
+    'openedNewerFormat':
+        '新しいバージョンの Anicel で保存されたプロジェクトです。このバージョンが知らない部分は表示されないことがあります。元のファイルを守るため、保存先は新しく選びます（表示されない部分はそこに保存されません）。',
     'closeProjectBody': '変更は保存されていません。閉じますか？',
     'closeProjectVanishedBody':
         'このプロジェクトのファイルがなくなっています。このまま閉じると、その中にしか'
@@ -4323,6 +4392,8 @@ enum AppStrings {
     'saveProgressRunning': '保存中…',
     'savePrepareRunning': '準備中…',
     'saveStepKeepingLeftBehind': '外したメディアを退避中…',
+    'saveStepPressing': '変更したセルを圧縮中…',
+    'saveStepProject': 'プロジェクトを書き込み中…',
     'saveStepCels': 'セルを書き込み中…',
     'saveStepChecking': '格納するファイルを確認中…',
     'saveStepMedia': 'メディアを書き込み中…',
@@ -4584,6 +4655,9 @@ enum AppStrings {
     'cursorHandLabel': 'カーソルの向き',
     'cursorHandRight': '右利き',
     'cursorHandLeft': '左利き',
+    'cameraLookLabel': 'カメラ画質',
+    'cameraLookSmooth': '最高',
+    'cameraLookFitted': 'ドラフト',
     'accent1Help': '選択・再生ヘッド・オンの状態に使われます。',
     'sheetFormatTitle': 'シート書式',
     'sheetFieldTitle': 'タイトル',
@@ -4766,6 +4840,7 @@ enum AppStrings {
     'shortcutAction.frame-toggle-mark': '中割りマーク2',
     'shortcutAction.frame-mark-every': '中割りマークを自動追加',
     'shortcutAction.frame-block-marker': 'ブロックマーカー',
+    'shortcutAction.frame-strip-leading-zeros': '先頭の0を削除',
     'shortcutAction.timeline-push-blocks': '押し出し（コマを開ける）',
     'shortcutAction.timeline-pull-blocks': '詰め（コマを詰める）',
     'shortcutAction.timeline-zoom-in': 'タイムラインを拡大',
@@ -4925,6 +5000,7 @@ enum AppStrings {
     'mediaRename': 'メディア名を変更',
     'mediaPlace': '配置',
     'mediaRelink': '再リンク',
+    'mediaReadAgain': 'ファイルから更新',
     'mediaMissingCount': '見つからないファイル {n} 個',
     'mediaFindInFolder': 'フォルダーから探す',
     'mediaRelinkFound': '{n} 件中 {m} 件が見つかりました。再リンクしますか？',
@@ -5024,6 +5100,13 @@ enum AppStrings {
     'panelColorPalette': 'パレット',
     'panelMedia': 'メディア',
     'panelOnionSkin': 'オニオンスキン',
+    'panelStopwatch': 'ストップウォッチ',
+    'panelEffects': 'エフェクト',
+    'stopwatchStart': 'スタート',
+    'stopwatchStop': 'ストップ',
+    'stopwatchLap': 'ラップ',
+    'stopwatchReset': 'リセット',
+    'stopwatchApply': 'ブロックに適用',
     'panelToolSize': 'ツールサイズ',
     'toolSizeAlreadyThere': '同じサイズが既にあります。',
     'panelStoryboard': 'コンテ',
@@ -5083,6 +5166,7 @@ enum AppStrings {
     'shortcutResetToDefault': '既定に戻す',
     'shortcutUnassign': 'ショートカットを解除',
     'shortcutRecordNew': '新しいショートカットを記録',
+    'shortcutRecordOver': 'このショートカットを変更',
     'shortcutTouch': 'タッチショートカット',
     'shortcutSearch': 'アクションを検索',
     'shortcutSearchByKey': 'ショートカットを検索',
@@ -5160,7 +5244,7 @@ enum AppStrings {
     'exApplyLayerFx': 'レイヤーFX',
     'exMuxSeMix': 'SEミックスを動画に多重化',
     'exXdtsInk': 'インク出力',
-    'xdtsViewerSheetTemplate': '{paper} {seconds}秒',
+    'xdtsViewerSheetTemplate': 'XDTS Viewer {paper} {seconds}秒',
     'exLabel': 'ラベル',
     'exApply': '適用',
     'exKinds': '書き出す種類',
@@ -5628,6 +5712,10 @@ enum AppStrings {
     'brGapClose': '隙間閉じ',
     'brGrowShrink': '拡張 / 収縮',
     'brAntiAlias': 'アンチエイリアス',
+    'selNudgeUp': '上へずらす',
+    'selNudgeDown': '下へずらす',
+    'selNudgeLeft': '左へずらす',
+    'selNudgeRight': '右へずらす',
     'brFillBeyondCanvas': 'カンバス外も塗る',
     'brFillContinuous': '連続塗り',
     'brFillGradient': 'グラデーション',
@@ -5865,6 +5953,8 @@ enum AppStrings {
     'tlCollapseAllLayers': 'すべてのレイヤーを折りたたむ',
     'tlExpandAllLayers': 'すべてのレイヤーを展開',
     'railLayerBlendMode': 'レイヤーの合成モード',
+    'railBlendModeUp': '前の合成モード',
+    'railBlendModeDown': '次の合成モード',
     'railFolderBlendMode': 'フォルダーの合成モード',
     'tlFxBasisTemplate': '{name}の適用対象',
     'tlRasterizeFxTemplate': '{name}をラスタライズ',
@@ -6225,7 +6315,6 @@ enum AppStrings {
     'rulerMarkerColorSky': '하늘',
     'rulerMarkerColorViolet': '보라',
     'rulerMarkerColorWhite': '흰색',
-    'blockMarkerLabel': '마커',
     'seInstanceNewTitle': '새 SE',
     'seInstanceEditTitle': 'SE 편집',
     'seNameLabel': '이름 (화자 — 비우면 박스 숨김)',
@@ -6320,6 +6409,8 @@ enum AppStrings {
     'openNewerFormat': '더 새 버전의 Anicel 로 저장된 프로젝트라서 열 수 없습니다.',
     'openOlderFormatTemplate':
         '형식 {saved}의 프로젝트라서 열 수 없습니다(이 Anicel 은 형식 {oldest}부터 엽니다).',
+    'openedNewerFormat':
+        '더 새 버전의 Anicel 로 저장된 프로젝트입니다. 이 버전이 모르는 부분은 보이지 않을 수 있습니다. 원래 파일을 지키려고 저장할 곳을 새로 묻습니다(보이지 않는 부분은 거기 저장되지 않습니다).',
     'closeProjectBody': '변경 사항이 저장되지 않았습니다. 그래도 닫을까요?',
     'closeProjectVanishedBody':
         '이 프로젝트의 파일이 사라졌습니다. 지금 닫으면 그 안에만 있던 그림도 함께 '
@@ -6330,6 +6421,8 @@ enum AppStrings {
     'saveProgressRunning': '저장 중…',
     'savePrepareRunning': '준비 중…',
     'saveStepKeepingLeftBehind': '빠진 미디어를 옮겨 두는 중…',
+    'saveStepPressing': '바뀐 셀을 압축하는 중…',
+    'saveStepProject': '프로젝트를 쓰는 중…',
     'saveStepCels': '셀을 쓰는 중…',
     'saveStepChecking': '품을 파일을 확인하는 중…',
     'saveStepMedia': '미디어를 쓰는 중…',
@@ -6598,6 +6691,9 @@ enum AppStrings {
     'cursorHandLabel': '커서 방향',
     'cursorHandRight': '오른손잡이',
     'cursorHandLeft': '왼손잡이',
+    'cameraLookLabel': '카메라 품질',
+    'cameraLookSmooth': '최고',
+    'cameraLookFitted': '초안',
     'accent1Help': '선택·플레이헤드·켜진 토글에 쓰입니다.',
     'sheetFormatTitle': '타임시트 서식',
     'sheetFieldTitle': '제목',
@@ -6780,6 +6876,7 @@ enum AppStrings {
     'shortcutAction.frame-toggle-mark': '중간나누기 마크2',
     'shortcutAction.frame-mark-every': '중간나누기 마크 자동 추가',
     'shortcutAction.frame-block-marker': '블록 마커',
+    'shortcutAction.frame-strip-leading-zeros': '앞자리 0 제거',
     'shortcutAction.timeline-push-blocks': '밀기(칸 열기)',
     'shortcutAction.timeline-pull-blocks': '당기기(칸 닫기)',
     'shortcutAction.timeline-zoom-in': '타임라인 확대',
@@ -6941,6 +7038,7 @@ enum AppStrings {
     'mediaRename': '미디어 이름 변경',
     'mediaPlace': '배치',
     'mediaRelink': '다시 연결',
+    'mediaReadAgain': '파일에서 갱신',
     'mediaMissingCount': '못 찾은 파일 {n}개',
     'mediaFindInFolder': '폴더에서 찾기',
     'mediaRelinkFound': '{n}개 중 {m}개를 찾았습니다. 다시 연결할까요?',
@@ -7039,6 +7137,13 @@ enum AppStrings {
     'panelColorPalette': '팔레트',
     'panelMedia': '미디어',
     'panelOnionSkin': '어니언 스킨',
+    'panelStopwatch': '스톱워치',
+    'panelEffects': '이펙트',
+    'stopwatchStart': '시작',
+    'stopwatchStop': '정지',
+    'stopwatchLap': '랩',
+    'stopwatchReset': '리셋',
+    'stopwatchApply': '블록에 적용',
     'panelToolSize': '툴 사이즈',
     'toolSizeAlreadyThere': '같은 크기가 이미 있습니다.',
     'panelStoryboard': '콘티',
@@ -7098,6 +7203,7 @@ enum AppStrings {
     'shortcutResetToDefault': '기본값으로',
     'shortcutUnassign': '단축키 해제',
     'shortcutRecordNew': '새 단축키 기록',
+    'shortcutRecordOver': '이 단축키 바꾸기',
     'shortcutTouch': '터치 단축키',
     'shortcutSearch': '동작 검색',
     'shortcutSearchByKey': '단축키 검색',
@@ -7173,7 +7279,7 @@ enum AppStrings {
     'exApplyLayerFx': '레이어 FX',
     'exMuxSeMix': 'SE 믹스를 영상에 먹싱',
     'exXdtsInk': '잉크 출력',
-    'xdtsViewerSheetTemplate': '{paper} {seconds}초',
+    'xdtsViewerSheetTemplate': 'XDTS Viewer {paper} {seconds}초',
     'exLabel': '라벨',
     'exApply': '적용',
     'exKinds': '내보낼 종류',
@@ -7635,6 +7741,10 @@ enum AppStrings {
     'brGapClose': '틈 메우기',
     'brGrowShrink': '확장 / 축소',
     'brAntiAlias': '안티앨리어스',
+    'selNudgeUp': '위로 밀기',
+    'selNudgeDown': '아래로 밀기',
+    'selNudgeLeft': '왼쪽으로 밀기',
+    'selNudgeRight': '오른쪽으로 밀기',
     'brFillBeyondCanvas': '캔버스 밖도 채우기',
     'brFillContinuous': '연속 채우기',
     'brFillGradient': '그라데이션',
@@ -7872,6 +7982,8 @@ enum AppStrings {
     'tlCollapseAllLayers': '모든 레이어 접기',
     'tlExpandAllLayers': '모든 레이어 펼치기',
     'railLayerBlendMode': '레이어 블렌드 모드',
+    'railBlendModeUp': '이전 블렌드 모드',
+    'railBlendModeDown': '다음 블렌드 모드',
     'railFolderBlendMode': '폴더 블렌드 모드',
     'tlFxBasisTemplate': '{name} 적용 대상',
     'tlRasterizeFxTemplate': '{name} 래스터라이즈',
@@ -8250,7 +8362,6 @@ enum AppStrings {
     'rulerMarkerColorSky': 'Ciel',
     'rulerMarkerColorViolet': 'Violet',
     'rulerMarkerColorWhite': 'Blanc',
-    'blockMarkerLabel': 'Marqueur',
     'seInstanceNewTitle': 'Nouveau SE',
     'seInstanceEditTitle': 'Modifier le SE',
     'seNameLabel': 'Nom (locuteur — vide masque le cadre)',
@@ -8352,6 +8463,8 @@ enum AppStrings {
         'Ce projet a été enregistré par une version plus récente d’Anicel et ne peut pas être ouvert.',
     'openOlderFormatTemplate':
         'Ce projet est au format {saved} et ne peut pas être ouvert (cet Anicel ouvre à partir du format {oldest}).',
+    'openedNewerFormat':
+        'Ce projet a été enregistré par une version plus récente d’Anicel. Ce que cette version ne connaît pas peut ne pas s’afficher. Pour préserver le fichier, Enregistrer demande un nouvel emplacement — ce qui n’est pas affiché ici n’y sera pas enregistré.',
     'closeProjectBody':
         'Vos modifications ne sont pas enregistrées. Fermer quand même ?',
     'closeProjectVanishedBody':
@@ -8363,6 +8476,8 @@ enum AppStrings {
     'saveProgressRunning': 'Enregistrement…',
     'savePrepareRunning': 'Préparation…',
     'saveStepKeepingLeftBehind': 'Mise de côté des médias retirés…',
+    'saveStepPressing': 'Compression des cellulos modifiés…',
+    'saveStepProject': 'Écriture du projet…',
     'saveStepCels': 'Écriture des cellulos…',
     'saveStepChecking': 'Vérification des fichiers à intégrer…',
     'saveStepMedia': 'Écriture des médias…',
@@ -8847,6 +8962,7 @@ enum AppStrings {
     'shortcutAction.frame-toggle-mark': "Repère d'intervalle 2",
     'shortcutAction.frame-mark-every': "Ajout auto de repères d'intervalle",
     'shortcutAction.frame-block-marker': 'Marqueur de bloc',
+    'shortcutAction.frame-strip-leading-zeros': 'Supprimer les zéros initiaux',
     'shortcutAction.timeline-push-blocks': 'Pousser (ouvrir des images)',
     'shortcutAction.timeline-pull-blocks': 'Tirer (fermer des images)',
     'shortcutAction.timeline-zoom-in': 'Zoom avant de la timeline',
@@ -9007,6 +9123,7 @@ enum AppStrings {
     'mediaRename': 'Renommer le média',
     'mediaPlace': 'Placer',
     'mediaRelink': 'Relier',
+    'mediaReadAgain': 'Actualiser depuis le fichier',
     'mediaMissingCount': '{n} fichiers multimédias introuvables',
     'mediaFindInFolder': 'Chercher dans un dossier',
     'mediaRelinkFound': '{m} sur {n} trouvés. Les relier ?',
@@ -9115,6 +9232,13 @@ enum AppStrings {
     'panelColorPalette': 'Palette',
     'panelMedia': 'Médias',
     'panelOnionSkin': "Pelure d'oignon",
+    'panelStopwatch': 'Chronomètre',
+    'panelEffects': 'Effets',
+    'stopwatchStart': 'Démarrer',
+    'stopwatchStop': 'Arrêter',
+    'stopwatchLap': 'Tour',
+    'stopwatchReset': 'Remettre à zéro',
+    'stopwatchApply': 'Appliquer au bloc',
     'panelToolSize': 'Taille de l\'outil',
     'toolSizeAlreadyThere': 'Cette taille existe déjà.',
     'panelStoryboard': 'Conte',
@@ -9176,6 +9300,7 @@ enum AppStrings {
     'shortcutResetToDefault': 'Rétablir le défaut',
     'shortcutUnassign': 'Retirer le raccourci',
     'shortcutRecordNew': 'Enregistrer un nouveau raccourci',
+    'shortcutRecordOver': 'Modifier ce raccourci',
     'shortcutTouch': 'Raccourci tactile',
     'shortcutSearch': 'Rechercher une action',
     'shortcutSearchByKey': 'Rechercher un raccourci',
@@ -9258,7 +9383,7 @@ enum AppStrings {
     'exApplyLayerFx': 'FX de calque',
     'exMuxSeMix': 'Intégrer le mixage SE dans la vidéo',
     'exXdtsInk': "Sortie de l'encre",
-    'xdtsViewerSheetTemplate': '{paper} {seconds} s',
+    'xdtsViewerSheetTemplate': 'XDTS Viewer {paper} {seconds} s',
     'exLabel': 'Étiquette',
     'exApply': 'Appliquer',
     'exKinds': 'Types à exporter',
@@ -9799,6 +9924,10 @@ enum AppStrings {
     'brGapClose': 'Colmatage',
     'brGrowShrink': 'Étendre / Réduire',
     'brAntiAlias': 'Anticrénelage',
+    'selNudgeUp': 'Décaler vers le haut',
+    'selNudgeDown': 'Décaler vers le bas',
+    'selNudgeLeft': 'Décaler vers la gauche',
+    'selNudgeRight': 'Décaler vers la droite',
     'trFlipHorizontal': 'Miroir horizontal',
     'trFlipVertical': 'Miroir vertical',
     'trPosition': 'Position',
@@ -10049,6 +10178,8 @@ enum AppStrings {
     'tlCollapseAllLayers': 'Replier tous les calques',
     'tlExpandAllLayers': 'Déplier tous les calques',
     'railLayerBlendMode': 'Mode de fusion du calque',
+    'railBlendModeUp': 'Mode de fusion précédent',
+    'railBlendModeDown': 'Mode de fusion suivant',
     'railFolderBlendMode': 'Mode de fusion du dossier',
     'tlFxBasisTemplate': '{name} s’applique par',
     'tlRasterizeFxTemplate': 'Pixelliser {name}',
@@ -10227,6 +10358,9 @@ enum AppStrings {
     'cursorHandLabel': 'Sens du curseur',
     'cursorHandRight': 'Droitier',
     'cursorHandLeft': 'Gaucher',
+    'cameraLookLabel': 'Qualité caméra',
+    'cameraLookSmooth': 'Optimale',
+    'cameraLookFitted': 'Ébauche',
     'mediaRelinkScanning': 'Lecture du dossier…',
     'openProgressRunning': 'Ouverture…',
     'openWaitingCloudTemplate': 'Téléchargement depuis le cloud · {sec} s',
@@ -10435,7 +10569,6 @@ enum AppStrings {
     'rulerMarkerColorSky': '天蓝',
     'rulerMarkerColorViolet': '紫',
     'rulerMarkerColorWhite': '白',
-    'blockMarkerLabel': '标记',
     'seInstanceNewTitle': '新建 SE',
     'seInstanceEditTitle': '编辑 SE',
     'seNameLabel': '名称（说话者 — 留空则隐藏名条）',
@@ -10527,6 +10660,8 @@ enum AppStrings {
     'openNewerFormat': '此项目由更新版本的 Anicel 保存，无法打开。',
     'openOlderFormatTemplate':
         '此项目为格式 {saved}，无法打开（此 Anicel 从格式 {oldest} 起才能打开）。',
+    'openedNewerFormat':
+        '此项目由更新版本的 Anicel 保存。此版本不认识的部分可能不会显示。为保护原文件，保存时会询问新的位置（此处未显示的部分不会保存到那里）。',
     'closeProjectBody': '你的更改尚未保存。仍要关闭吗？',
     'closeProjectVanishedBody':
         '此项目的文件已不在。现在关闭会一并失去只存在于该文件中的画稿。'
@@ -10536,6 +10671,8 @@ enum AppStrings {
     'saveProgressRunning': '正在保存…',
     'savePrepareRunning': '正在准备…',
     'saveStepKeepingLeftBehind': '正在暂存移除的媒体…',
+    'saveStepPressing': '正在压缩更改的赛璐珞…',
+    'saveStepProject': '正在写入项目…',
     'saveStepCels': '正在写入赛璐珞…',
     'saveStepChecking': '正在校验要内嵌的文件…',
     'saveStepMedia': '正在写入媒体…',
@@ -10925,6 +11062,7 @@ enum AppStrings {
     'shortcutAction.frame-toggle-mark': '中间画标记2',
     'shortcutAction.frame-mark-every': '自动添加中间画标记',
     'shortcutAction.frame-block-marker': '块标记',
+    'shortcutAction.frame-strip-leading-zeros': '删除前导零',
     'shortcutAction.timeline-push-blocks': '推出（空出帧）',
     'shortcutAction.timeline-pull-blocks': '拉回（收拢帧）',
     'shortcutAction.timeline-zoom-in': '放大时间轴',
@@ -11084,6 +11222,7 @@ enum AppStrings {
     'mediaRename': '重命名媒体',
     'mediaPlace': '放置',
     'mediaRelink': '重新链接',
+    'mediaReadAgain': '从文件刷新',
     'mediaMissingCount': '找不到 {n} 个媒体文件',
     'mediaFindInFolder': '在文件夹中查找',
     'mediaRelinkFound': '在 {n} 个中找到 {m} 个。要重新链接吗？',
@@ -11180,6 +11319,13 @@ enum AppStrings {
     'panelColorPalette': '色板',
     'panelMedia': '媒体',
     'panelOnionSkin': '洋葱皮',
+    'panelStopwatch': '秒表',
+    'panelEffects': '效果',
+    'stopwatchStart': '开始',
+    'stopwatchStop': '停止',
+    'stopwatchLap': '计次',
+    'stopwatchReset': '重置',
+    'stopwatchApply': '应用到块',
     'panelToolSize': '工具大小',
     'toolSizeAlreadyThere': '该大小已存在。',
     'panelStoryboard': '分镜',
@@ -11237,6 +11383,7 @@ enum AppStrings {
     'shortcutResetToDefault': '恢复默认',
     'shortcutUnassign': '移除快捷键',
     'shortcutRecordNew': '录制新快捷键',
+    'shortcutRecordOver': '更改此快捷键',
     'shortcutTouch': '触摸快捷方式',
     'shortcutSearch': '搜索动作',
     'shortcutSearchByKey': '搜索快捷键',
@@ -11310,7 +11457,7 @@ enum AppStrings {
     'exApplyLayerFx': '图层 FX',
     'exMuxSeMix': '将 SE 混音封装进视频',
     'exXdtsInk': '墨迹输出',
-    'xdtsViewerSheetTemplate': '{paper} {seconds}秒',
+    'xdtsViewerSheetTemplate': 'XDTS Viewer {paper} {seconds}秒',
     'exLabel': '标签',
     'exApply': '应用',
     'exKinds': '导出种类',
@@ -11753,6 +11900,10 @@ enum AppStrings {
     'brGapClose': '闭合缝隙',
     'brGrowShrink': '扩展 / 收缩',
     'brAntiAlias': '抗锯齿',
+    'selNudgeUp': '向上微移',
+    'selNudgeDown': '向下微移',
+    'selNudgeLeft': '向左微移',
+    'selNudgeRight': '向右微移',
     'brFillBeyondCanvas': '填充到画布之外',
     'brFillContinuous': '连续填充',
     'brFillGradient': '渐变',
@@ -11988,6 +12139,8 @@ enum AppStrings {
     'tlCollapseAllLayers': '折叠所有图层',
     'tlExpandAllLayers': '展开所有图层',
     'railLayerBlendMode': '图层混合模式',
+    'railBlendModeUp': '上一个混合模式',
+    'railBlendModeDown': '下一个混合模式',
     'railFolderBlendMode': '文件夹混合模式',
     'tlFxBasisTemplate': '{name}的应用对象',
     'tlRasterizeFxTemplate': '栅格化{name}',
@@ -12139,6 +12292,9 @@ enum AppStrings {
     'cursorHandLabel': '光标方向',
     'cursorHandRight': '右手',
     'cursorHandLeft': '左手',
+    'cameraLookLabel': '摄影机品质',
+    'cameraLookSmooth': '最佳',
+    'cameraLookFitted': '草图',
     'mediaRelinkScanning': '正在读取该文件夹…',
     'openProgressRunning': '正在打开…',
     'openWaitingCloudTemplate': '正在从云端下载 · {sec} 秒',

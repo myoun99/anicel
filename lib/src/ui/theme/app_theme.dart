@@ -5,7 +5,8 @@ import '../../models/app_language.dart';
 import '../text/app_strings.dart';
 
 import '../../models/app_accents.dart';
-import 'text_on_ground.dart' show textOnLightGroundColor;
+import 'text_on_ground.dart'
+    show groundIsLight, textOnDarkGroundColor, textOnLightGroundColor;
 
 /// The app-wide dark palette (TVPaint/OpenToonz-style flat charcoal).
 ///
@@ -73,6 +74,20 @@ abstract final class AppColors {
     }
     return hsl.toColor();
   }
+
+  /// What is written on the accent — a badge's count, a filled button's
+  /// label: the dark floor where the chrome is dark and black where it is
+  /// light (I-143-Q3, the mockup's), and white where the accent itself is
+  /// dark, by the text-on-ground law's own crossover ([groundIsLight]).
+  ///
+  /// 🗣️I-198 (유저 2026-12-07, 「흰색, 검정색도 추가」): a black accent wore
+  /// black on black. ↩️The ink went by the palette alone.
+  static Color get onAccent => !groundIsLight(accent)
+      ? textOnDarkGroundColor
+      : switch (mode) {
+          AppColorMode.dark => backdrop,
+          AppColorMode.light => textOnLightGroundColor,
+        };
 
   /// The colour of a `＋` glyph, wherever one appears.
   ///
@@ -567,12 +582,7 @@ Color _accentWash(double alpha) => Color.alphaBlend(
 ColorScheme _buildColorScheme() {
   // Non-const: the accent is LIVE now (UI-R22 #5) — the app root
   // rebuilds the theme when the accent settings change.
-  // On the accent, the dark floor where the chrome is dark, and black where
-  // it is light — the mockup's (I-143-Q3).
-  final onAccent = switch (AppColors.mode) {
-    AppColorMode.dark => AppColors.backdrop,
-    AppColorMode.light => textOnLightGroundColor,
-  };
+  final onAccent = AppColors.onAccent;
   return ColorScheme(
     brightness: switch (AppColors.mode) {
       AppColorMode.dark => Brightness.dark,

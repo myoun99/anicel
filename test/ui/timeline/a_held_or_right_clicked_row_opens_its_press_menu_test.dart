@@ -3,19 +3,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/app_frame_count_settings.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/ruler_marker.dart' show RulerMarkerColor;
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/dialogs/rename_layer_dialog.dart';
 import 'package:anicel/src/services/cel_pixel_overwrite.dart'
     show CelPixelVerb;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
+import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart'
+    show editorActionLabel;
 import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/theme/ruler_marker_palette.dart'
+    show rulerMarkerRibbon;
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
 import '../../helpers/a_row_by_its_name.dart';
+import '../../helpers/wait_window.dart' show theStepUnderWayLands;
 import '../../helpers/a_session_of_painted_rows.dart'
     show paint, standUpTheCanvasOn;
 import '../../helpers/named_finders.dart';
@@ -58,14 +65,14 @@ void main() {
     final rows = _menuRows(tester);
     final keys = [for (final item in rows) item.keyValue];
     expect(keys.take(shared.length), shared);
-    expect(keys.sublist(shared.length, keys.length - 9), [
+    expect(keys.sublist(shared.length, keys.length - 10), [
       for (final item in nameList) item.keyValue,
     ]);
     // 🗣️I-188-Q5 (유저 2026-12-03): 「셋 다 넣는다」 — push and pull end
     // it, two rows at the bottom. 🗣️I-188 ① (유저 2026-12-03): 「프레임
     // 자동생성 … 세션설정에 해당하잖아? 이런건 없애고싶음」 — the pill's
     // 프레임 자동 생성 is a setting, and stays on the pill alone.
-    expect(keys.skip(keys.length - 9), [
+    expect(keys.skip(keys.length - 10), [
       'new-frame-button',
       'blank-exposure-button',
       'toggle-mark-one-button',
@@ -73,6 +80,8 @@ void main() {
       'mark-every-button',
       // I-186: the pill's marker button, its colours one level down.
       'block-marker-button',
+      // I-206: 앞자리 0 제거, the pill's newest.
+      'strip-leading-zeros-button',
       'press-menu-commas',
       'push-blocks-button',
       'pull-blocks-button',
@@ -200,9 +209,12 @@ void main() {
 
   // 🗣️I-188 (유저 2026-12-03): 「우클릭하고 작업이 끝나면 선택범위
   // 돌릴수있나? … 아무것도 안하고 창 끝내도 풀리도록 … 규칙은 최대한
-  // 단순하면좋음」 — and Q7 「모든 우클릭 메뉴에 같은 규칙으로 하자」.
-  group('🗣️I-188: a menu closed lets the selection go, and the row stood '
-      'on stays', () {
+  // 단순하면좋음」 — and Q7 「모든 우클릭 메뉴에 같은 규칙으로 하자」. 🗣️F-676
+  // (유저 2026-12-09): 「우클릭 시 앱이 만든 선택범위만 지우도록. 즉 유저가
+  // 레이어 여러개 선택하고 우클릭하고 끝나면 선택범위 안사라지게」.
+  group('🗣️I-188 · F-676: a menu closed lets go the selection its press '
+      'made, keeps the one it was opened inside, and the row stood on '
+      'stays', () {
     // A drawing row the hand does not stand on — one a copy and a delete
     // take (the camera row is neither's).
     Future<Layer> rightClickAnotherDrawingRow(
@@ -239,24 +251,52 @@ void main() {
       expect(session.activeLayerId, other.id);
     });
 
-    testWidgets('🎯a frame band\'s menu, closed with nothing chosen', (
-      tester,
-    ) async {
+    testWidgets('🎯a frame band\'s menu, opened inside the band and closed '
+        'with nothing chosen, leaves the band', (tester) async {
       final session = await pumpTwoRows(tester);
       final row = session.activeLayerId!.value;
       await _sweep(tester, row, from: 1, to: 4);
+      final band = session.frameRangeSelection.value;
       await _rightClick(tester, timelineCellCenter(tester, row, 2));
       expect(
         session.frameRangeSelection.value,
-        isNotNull,
+        allOf(isNotNull, band),
         reason: '⛔premise: a press inside the band keeps it',
       );
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(_menuRows(tester), isEmpty, reason: '⛔premise: it closed');
-      expect(session.frameRangeSelection.value, isNull);
+      expect(session.frameRangeSelection.value, band);
       expect(session.activeLayerId!.value, row);
+    });
+
+    testWidgets('🎯rows the hand selected, one of them right-clicked — the '
+        'menu closed leaves them all', (tester) async {
+      final session = await pumpTwoRows(tester);
+      final drawn = [
+        for (final layer in session.requireActiveCut.layers)
+          if (layer.kind == LayerKind.animation) LayerRowAddress(layer.id),
+      ];
+      session.rowSelectionVerbs
+        ..beginRowSelection(drawn.first)
+        ..updateRowSelectionOver(drawn, 1)
+        ..endRowSelection();
+      await tester.pumpAndSettle();
+      expect(session.rowSelection.value, drawn, reason: '⛔premise');
+
+      await _rightClick(
+        tester,
+        tester.getCenter(
+          theNameOf(find.named('timeline-layer-row-${drawn.last.layerId}')),
+        ),
+      );
+      expect(_menuRows(tester), isNotEmpty, reason: '⛔premise: it opened');
+      expect(session.rowSelection.value, drawn, reason: '⛔premise: kept');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(_menuRows(tester), isEmpty, reason: '⛔premise: it closed');
+      expect(session.rowSelection.value, drawn);
     });
 
     testWidgets('🎯a delete that asks first takes the rows it asked about — '
@@ -387,6 +427,118 @@ void main() {
     expect(blocks(session), isNot(blocks(session..undo())), reason: 'moved');
   });
 
+  // 🗣️I-186 (유저 2026-12-08, on the latest code): 「블록 우클릭시 있는
+  // 블록마커버튼의 아이콘 색이 없는데 이건 어쩔수없는 한계인지? 프레임알약의
+  // 마커랑 통일한거맞나? 정해진 색 보이도록」.
+  testWidgets('🎯the marker row of the frame\'s menu wears the colour its '
+      'caret picked, as the pill\'s button does', (tester) async {
+    final session = await pumpTwoRows(tester);
+    final row = session.activeLayerId!.value;
+    session.selectFrameIndex(2);
+    session.createDrawingAtCurrentFrame();
+    await tester.pumpAndSettle();
+    final picked = AppFrameCountSettings.settings.value.blockMarkerColor;
+
+    await _rightClick(tester, timelineCellCenter(tester, row, 2));
+    final marker = _menuRows(tester).singleWhere(
+      (item) => item.keyValue == 'block-marker-button',
+    );
+    expect(marker.enabled, isTrue, reason: '⛔premise: a written cell');
+
+    Color? glyph() => tester
+        .widget<Icon>(
+          find.descendant(
+            of: _menuRow('block-marker-button'),
+            matching: find.byIcon(Icons.bookmark),
+          ),
+        )
+        .color;
+    expect(glyph(), rulerMarkerRibbon(picked));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    // Dark, it greys as its peers do — the pill button's law.
+    await _rightClick(tester, timelineCellCenter(tester, row, 6));
+    expect(
+      _menuRows(tester)
+          .singleWhere((item) => item.keyValue == 'block-marker-button')
+          .enabled,
+      isFalse,
+      reason: '⛔premise: an empty cell',
+    );
+    expect(glyph(), isNot(rulerMarkerRibbon(picked)));
+  });
+
+  // 🗣️F-670-Q1 (유저 2026-12-09): 「최종적으로 우클릭에서 칸 나누자. 마커
+  // 버튼 왼쪽이 마커 찎는거고 오른쪽 누르면 리스트열려서 찍을 색 고르게?
+  // 프레임알약이랑 완전통일이란느낌」.
+  testWidgets('🎯the marker row of the frame\'s menu is split as the pill\'s '
+      'button and caret are: its body lays the marker, its end opens the '
+      'colours to pick from', (tester) async {
+    final session = await pumpTwoRows(tester);
+    final row = session.activeLayerId!;
+    session.selectFrameIndex(2);
+    session.createDrawingAtCurrentFrame();
+    await tester.pumpAndSettle();
+    final settings = AppFrameCountSettings.settings.value;
+    addTearDown(() => AppFrameCountSettings.settings.value = settings);
+    final picked = settings.blockMarkerColor;
+    final other = RulerMarkerColor.values.firstWhere((c) => c != picked);
+    final opener = find.byKey(
+      const ValueKey<String>('block-marker-button-opener'),
+    );
+    final colours = find.byKey(
+      ValueKey<String>('block-marker-color-${other.name}'),
+    );
+
+    // Its end: the colours open, and the one picked lays no marker.
+    await _rightClick(tester, timelineCellCenter(tester, row.value, 2));
+    await tester.tap(opener);
+    await tester.pumpAndSettle();
+    expect(colours, findsOneWidget, reason: 'the end opened the colours');
+    await tester.tap(colours);
+    await tester.pumpAndSettle();
+    expect(_menuRows(tester), isEmpty, reason: '⛔premise: the pick closed it');
+    expect(
+      AppFrameCountSettings.settings.value.blockMarkerColor,
+      other,
+      reason: 'the colour the button lays, picked as on the pill',
+    );
+    expect(
+      session.layerMarks.timelinePanel.markerAt(row, 2),
+      isNull,
+      reason: 'picking a colour lays nothing',
+    );
+
+    // Its body: the marker, in the colour picked, and the menu gone.
+    await _rightClick(tester, timelineCellCenter(tester, row.value, 2));
+    await tester.tap(
+      find.descendant(
+        of: _menuRow('block-marker-button'),
+        matching: find.text(
+          editorActionLabel(EditorActionIds.frameBlockMarker),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_menuRows(tester), isEmpty, reason: 'the press closed the menu');
+    expect(session.layerMarks.timelinePanel.markerAt(row, 2)?.color, other);
+    expect(colours, findsNothing, reason: 'and opened no colours');
+
+    // Dark, its end goes dark with it, as the pill's caret does.
+    await _rightClick(tester, timelineCellCenter(tester, row.value, 6));
+    expect(
+      _menuRows(tester)
+          .singleWhere((item) => item.keyValue == 'block-marker-button')
+          .enabled,
+      isFalse,
+      reason: '⛔premise: an empty cell',
+    );
+    await tester.tap(opener);
+    await tester.pumpAndSettle();
+    expect(colours, findsNothing);
+  });
+
   /// A row whose cel at 0 holds a drawing, under the editing stack the
   /// canvas hands the pixel verbs — what lights 색 편집 ▸ — with the cel's
   /// press menu open and the colour edit list one level down.
@@ -483,6 +635,7 @@ void main() {
       find.byKey(const ValueKey<String>('shared-binarize-button')),
     );
     await tester.pumpAndSettle();
+    await theStepUnderWayLands(tester);
 
     expect(_menuRows(tester), isEmpty, reason: '⛔premise: the pick closed it');
     expect(

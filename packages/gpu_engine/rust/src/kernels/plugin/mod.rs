@@ -21,6 +21,8 @@ pub(crate) mod abi;
 mod abi_tests;
 mod pace;
 #[cfg(test)]
+mod sdk_copy_tests;
+#[cfg(test)]
 mod tests;
 mod tiles;
 

@@ -76,7 +76,8 @@ class ExposureVerbs {
   /// the timing), SINGLE-CEL image rows (the covering normalization would
   /// revert the X) and a MOVIE kept as a reference (a gap would restart the
   /// movie). Free attach rows cut exposures like any drawing layer
-  /// (UI-R21 #3).
+  /// (UI-R21 #3) — but a row riding the conte, which keeps the conte's law
+  /// below (F-650).
   ///
   /// 🚨F-107 (유저 2026-09-12): 「콘티레이어에선 불가능한 버튼 비활성화.
   /// 우선 프레임의 x버튼. 그 외도 있나 확인」. An X makes an EMPTY cell, and a

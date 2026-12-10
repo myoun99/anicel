@@ -98,13 +98,15 @@ void main() {
 
   /// [surface] as the sheet's ink shows it through a window over the whole
   /// paper — or through [window] — one surface pixel to a screen pixel, or
-  /// [zoom] of them, over nothing.
+  /// [zoom] of them, over nothing — the paper's pictures standing at
+  /// [standing], or at that view.
   Future<Uint8List> shown(
     WidgetTester tester,
     BitmapSurface surface,
     SheetImageLookup? imageFor, {
     double zoom = 1,
     Rect window = const Rect.fromLTWH(0, 0, 16, 16),
+    CanvasViewport? standing,
   }) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -124,7 +126,10 @@ void main() {
             ),
           ],
           keyPrefix: 'envelope',
-          viewport: CanvasViewport(zoom: zoom),
+          views: (
+            live: CanvasViewport(zoom: zoom),
+            shown: standing ?? CanvasViewport(zoom: zoom),
+          ),
           surfaceOf: (_) => surface,
           strokes: strokes,
           inkChanges: Listenable.merge(const []),
@@ -190,6 +195,33 @@ void main() {
     expect(at(bytes, 8, 3), nothing, reason: 'above it');
     expect(at(bytes, 8, 8), nothing, reason: 'below it');
     expect(at(bytes, 5, 5), red, reason: 'the ink over it');
+  });
+
+  // 🗣️F-673 (유저 2026-12-09): 「…캔버스 베이스패널에 그린 잉크가 패널 줌
+  // 조작할때마다 위치가 크게 흔들림」 — a window's ink is a picture that
+  // stands where it was drawn; its photos and its cut stand with it.
+  testWidgets("a window's photos stand, and it is cut, where the paper's "
+      'pictures stand', (tester) async {
+    final file = await cyanFile(tester, 4, 2);
+    // x 4–12, y 4–8 at the view as it is; 6 to the right where they stand.
+    final surface = ink().withPhotos([
+      photo(
+        TransformPose(center: CanvasPoint(x: 8, y: 6), scaleX: 2, scaleY: 2),
+        const CanvasSize(width: 4, height: 2),
+      ),
+    ]);
+
+    final bytes = await shown(
+      tester,
+      surface,
+      (asked, {width}) => file,
+      standing: CanvasViewport(panX: 6),
+    );
+
+    expect(at(bytes, 10, 4), cyan, reason: 'its top-left pixel, standing');
+    expect(at(bytes, 9, 4), nothing, reason: 'left of it');
+    expect(at(bytes, 4, 4), nothing, reason: 'not at the view as it is');
+    expect(at(bytes, 5, 5), nothing, reason: 'the window cut where it stands');
   });
 
   testWidgets('a turned photo turns about its centre', (tester) async {

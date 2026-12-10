@@ -12,16 +12,13 @@ mod tests;
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::shared::{
-    Encoded, PREMULTIPLY_WGSL, RESAMPLE_WGSL, ResampleMap, ResampleMode, WIDE_WGSL, encode_on,
-    fits, flat, land_storage_writes, pipeline, storage_format, whole, words_buffer,
+    PREMULTIPLY_WGSL, RESAMPLE_WGSL, ResampleMap, ResampleMode, WIDE_WGSL, land_storage_writes,
+    render_pipeline, storage_format, words_buffer,
 };
 
 use crate::platform::stores;
 
 use super::GridPicture;
-
-/// lay.wgsl's workgroup side.
-const GROUP: u32 = 8;
 
 /// A tile laid on a screen: the part `from` of its picture, [left, top,
 /// right, bottom) in the picture's pixels, onto the part `onto` of the
@@ -32,10 +29,10 @@ pub(crate) struct Laid<'a> {
     pub(crate) onto: [f64; 4],
 }
 
-/// The screen pass, its two entries compiled once per format: where it
+/// The screen pass, its two draws compiled once per format: where it
 /// first lays onto one, or ahead of it ([`GridLay::ready`]).
 pub(crate) struct GridLay {
-    pipelines: Vec<(wgpu::TextureFormat, [wgpu::ComputePipeline; 2])>,
+    pipelines: Vec<(wgpu::TextureFormat, [wgpu::RenderPipeline; 2])>,
 }
 
 impl GridLay {
@@ -56,17 +53,21 @@ impl GridLay {
         }
     }
 
-    /// The clear and the tile entries for `format`.
-    fn pipelines(&mut self, engine: &Engine, format: wgpu::TextureFormat) -> Option<[wgpu::ComputePipeline; 2]> {
+    /// The clear and the tile draws for `format`.
+    ///
+    /// ⚠️A unorm format, and not its sRGB twin: what a draw returns is
+    /// written as it is there, n/255 as n — what a store wrote —, where an
+    /// sRGB target would encode it. BGRA8 and RGBA8 unorm are what a surface
+    /// is made of (`platform::Surface`), and nothing else is laid on.
+    fn pipelines(&mut self, engine: &Engine, format: wgpu::TextureFormat) -> Option<[wgpu::RenderPipeline; 2]> {
         if let Some((_, made)) = self.pipelines.iter().find(|(of, _)| *of == format) {
             return Some(made.clone());
         }
-        let Some(token) = storage_format(format) else {
-            return fail(format!("a grid screen cannot store to {format:?}"));
-        };
-        let body = include_str!("lay.wgsl").replace("__FORMAT__", token);
-        let sources = [WIDE_WGSL, RESAMPLE_WGSL, PREMULTIPLY_WGSL, body.as_str()];
-        let made = ["lay_clear", "lay_tile"].map(|entry| pipeline(engine, &sources, entry));
+        if storage_format(format).is_none() {
+            return fail(format!("a grid screen cannot be laid on {format:?}"));
+        }
+        let sources = [WIDE_WGSL, RESAMPLE_WGSL, PREMULTIPLY_WGSL, include_str!("lay.wgsl")];
+        let made = ["lay_clear", "lay_tile"].map(|entry| render_pipeline(engine, &sources, "lay_cover", entry, format));
         self.pipelines.push((format, made.clone()));
         Some(made)
     }
@@ -76,8 +77,20 @@ impl GridLay {
     /// from its `from` ([`laid_by`]) — where two hold one pixel either may land,
     /// which no row lays —, premultiplied as Flutter reads a surface. The rest of `target` is left
     /// as it was. Submits the work and returns. None, with the last error, for a rect
-    /// not in the target, a format a screen cannot store, or a tile laid from
-    /// past its picture, from no box or onto none.
+    /// not in the target, a target made to be no render target or of a format
+    /// none is laid on, or a tile laid from past its picture, from no box or
+    /// onto none.
+    ///
+    /// DRAWN, the clear and then each tile, in ONE render pass: a draw lands
+    /// before the next on the pixels both make, and nothing stands between
+    /// them. 🔬F-658-Q3 (유저 2026-12-08, 「칸마다 진짜 그림을 빠르게 —
+    /// 구조로」), the Surface Pro 11: the tiles were a compute dispatch each
+    /// onto the one storage screen, and DX12 puts a barrier between two
+    /// dispatches that store to one texture (wgpu-hal 30.0.1) — one
+    /// dispatch over a tile's pixels took 564 µs of the GPU, the same
+    /// pixels as 36 dispatches 1794 µs. Agreed with 브러시/렌더링 (F-658,
+    /// 12-08 23:45): the bytes are a store's where the target is unorm,
+    /// nothing blends and a fragment returns the word a store put.
     ///
     /// 🚨IT DOES NOT WAIT, as the screen's composite does not
     /// ([`Composite::show`](crate::kernels::composite::Composite::show) has
@@ -96,54 +109,116 @@ impl GridLay {
                 target.height()
             ));
         }
+        if !target.usage().contains(wgpu::TextureUsages::RENDER_ATTACHMENT) {
+            return fail(format!(
+                "a {:?} screen made to be no render target is not laid on",
+                target.format()
+            ));
+        }
         let [clear, tile] = self.pipelines(engine, target.format())?;
-        let screen = target.create_view(&wgpu::TextureViewDescriptor::default());
-        let mut made = vec![(rect, None)];
+        let mut made = Vec::with_capacity(laid.len());
         for one in laid {
-            let map = mapped(one, target)?;
+            let (picture, map) = mapped(one, target)?;
             if let Some(pixels) = covered(one.onto, rect) {
-                made.push((pixels, Some((one.picture, map))));
+                made.push((pixels, picture, map));
             }
         }
-        let groups = |[left, top, right, bottom]: [u32; 4]| ((right - left).div_ceil(GROUP), (bottom - top).div_ceil(GROUP));
-        fits(engine, &[], made.iter().map(|(pixels, _)| groups(*pixels)))?;
-        let mut held = Vec::with_capacity(made.len());
-        for (pixels, from) in &made {
-            let [left, top, right, bottom] = *pixels;
-            let (width, height, map) = from.map_or((0, 0, [0; ResampleMap::WORDS]), |(picture, map)| {
-                (picture.texture.width(), picture.texture.height(), map.words())
-            });
-            let words: Vec<u32> = [left, top, right - left, bottom - top, width, height].into_iter().chain(map).collect();
-            let record = words_buffer(engine, "grid laid", &words, wgpu::BufferUsages::STORAGE);
-            let picture = from.map(|(picture, _)| picture.texture.create_view(&wgpu::TextureViewDescriptor::default()));
-            held.push((record, picture, groups(*pixels)));
-        }
-        let encoded: Vec<Encoded> = held
-            .iter()
-            .map(|(record, picture, groups)| {
-                let mut bound = whole(&[(0, record)]);
-                if let Some(picture) = picture {
-                    bound.push(wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(picture) });
-                }
-                bound.push(wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&screen) });
-                Encoded { pipeline: if picture.is_some() { &tile } else { &clear }, bound, groups: flat(*groups) }
-            })
-            .collect();
+        let drawn = drawn(engine, &tile, &made);
+        let screen = target.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let (clear, tiles) = encoded.split_at(1);
-        encode_on(engine, &mut encoder, clear);
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("grid lay"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &screen,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(&clear);
+            scissored(&mut pass, rect);
+            pass.set_pipeline(&tile);
+            for (pixels, group) in &drawn {
+                pass.set_bind_group(0, group, &[]);
+                scissored(&mut pass, *pixels);
+            }
+        }
+        // ⚠️Mine (12-09): the screen goes on to Flutter as the stores left
+        // it till now — a storage image, not a render target, whose memory
+        // a driver may keep in a layout of its own. One barrier.
         land_storage_writes(&mut encoder, target);
-        encode_on(engine, &mut encoder, tiles);
         engine.queue.submit([encoder.finish()]);
         Some(())
     }
 }
 
-/// R1's map from `target`'s pixels to the part of `laid`'s picture it lays
-/// — None, with the last error, where its boxes cannot be laid.
-fn mapped(laid: &Laid, target: &wgpu::Texture) -> Option<ResampleMap> {
+/// The bytes of a tile's record (lay.wgsl `Laid`): its size, and R1's
+/// words.
+const RECORD_BYTES: u64 = (2 + ResampleMap::WORDS as u64) * 4;
+
+/// Each of `made` — the pixels it makes, its picture and R1's map — with
+/// the group `tile` draws it by: its picture, and its record in the ONE
+/// buffer of the lay's records, at an offset the device binds.
+///
+/// 🔬F-658-Q3 (the Surface Pro 11, 12-09, the q3 hand on AMMI OP): the
+/// lay's body on the engine's thread took 1.4–3.6 ms of a zoom step's
+/// first present, past the GPU's own 3.5 ms at the median — and the step
+/// waits 4 ms for both. ↩️It made a buffer for each tile's record, each
+/// one mapped, filled and unmapped.
+fn drawn(
+    engine: &Engine,
+    tile: &wgpu::RenderPipeline,
+    made: &[([u32; 4], &wgpu::Texture, ResampleMap)],
+) -> Vec<([u32; 4], wgpu::BindGroup)> {
+    if made.is_empty() {
+        return Vec::new();
+    }
+    let align = u64::from(engine.device().limits().min_storage_buffer_offset_alignment);
+    let stride = RECORD_BYTES.next_multiple_of(align);
+    let mut words = vec![0u32; made.len() * (stride / 4) as usize];
+    for (record, (_, picture, map)) in words.chunks_exact_mut((stride / 4) as usize).zip(made) {
+        record[0] = picture.width();
+        record[1] = picture.height();
+        record[2..2 + ResampleMap::WORDS].copy_from_slice(&map.words());
+    }
+    let records = words_buffer(engine, "grid laid", &words, wgpu::BufferUsages::STORAGE);
+    let layout = tile.get_bind_group_layout(0);
+    let size = std::num::NonZeroU64::new(RECORD_BYTES);
+    (0..)
+        .zip(made)
+        .map(|(at, (pixels, picture, _))| {
+            let view = picture.create_view(&wgpu::TextureViewDescriptor::default());
+            let record = wgpu::BufferBinding { buffer: &records, offset: at * stride, size };
+            let group = engine.device().create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &layout,
+                entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(record) },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) },
+                ],
+            });
+            (*pixels, group)
+        })
+        .collect()
+}
+
+/// The cover triangle (lay.wgsl `lay_cover`) drawn with what `pass` has
+/// set onto the pixels [left, top, right, bottom) alone — those whose
+/// centres lie in the scissor's rectangle, which are exactly its pixels.
+fn scissored(pass: &mut wgpu::RenderPass, [left, top, right, bottom]: [u32; 4]) {
+    pass.set_scissor_rect(left, top, right - left, bottom - top);
+    pass.draw(0..3, 0..1);
+}
+
+/// `laid`'s picture, and R1's map from `target`'s pixels to the part of it laid
+/// — None, with the last error, where its boxes cannot be laid or its
+/// picture was not made ([`GridPicture::texture`]).
+fn mapped<'a>(laid: &Laid<'a>, target: &wgpu::Texture) -> Option<(&'a wgpu::Texture, ResampleMap)> {
     let Laid { picture, from, onto } = laid;
-    let (width, height) = (f64::from(picture.texture.width()), f64::from(picture.texture.height()));
+    let texture = picture.texture()?;
+    let (width, height) = (f64::from(texture.width()), f64::from(texture.height()));
     let [x0, y0, x1, y1] = *from;
     let inside = 0.0 <= x0 && x0 < x1 && x1 <= width && 0.0 <= y0 && y0 < y1 && y1 <= height;
     if !inside {
@@ -157,6 +232,7 @@ fn mapped(laid: &Laid, target: &wgpu::Texture) -> Option<ResampleMap> {
     let inverse = [along, 0.0, x0 - u0 * along, 0.0, down, y0 - v0 * down, 0.0, 0.0, 1.0];
     ResampleMap::new(inverse, 1.0, laid_by(), target.width(), target.height())
         .or_else(|| fail(format!("a tile laid from {from:?} onto {onto:?} lands nothing")))
+        .map(|map| (texture, map))
 }
 
 /// The pixels of `rect` whose centres `onto` holds, [left, top, right,

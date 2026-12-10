@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart' show VoidCallback;
 
 import '../../models/layer.dart';
-import '../../models/track_id.dart';
 import '../editor_session_manager.dart';
 import 'property_lane_model.dart' show LaneGroupPress, PropertyLaneRow;
 
@@ -16,17 +15,5 @@ import 'property_lane_model.dart' show LaneGroupPress, PropertyLaneRow;
 ) => (
   press: session.laneVerbs.resetsLaneGroup(layer.id, lane.laneId)
       ? () => session.laneVerbs.resetLaneGroup(layer.id, lane.laneId)
-      : null,
-);
-
-/// RESET in a V track's effect group header [headerLaneId], as
-/// [resetLaneGroupOf] is a layer's.
-({VoidCallback? press}) resetTrackEffectGroupOf(
-  EditorSessionManager session,
-  TrackId trackId,
-  String headerLaneId,
-) => (
-  press: session.effectsAndFx.resetsTrackEffectGroup(trackId, headerLaneId)
-      ? () => session.effectsAndFx.resetTrackEffectGroup(trackId, headerLaneId)
       : null,
 );

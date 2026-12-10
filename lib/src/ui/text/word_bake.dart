@@ -9,6 +9,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuWord;
 
 import '../../core/bake_once_lru.dart';
+import '../../core/bounded_memo.dart';
 import '../../core/hashed_once.dart';
 import '../../core/lru.dart';
 import '../../models/rgba_image_bytes.dart';
@@ -604,16 +605,35 @@ bool paintBakedWord(
       painter.width * fit.x + 2 / dpr,
       painter.height * fit.y + 2 / dpr,
     ),
-    // Made opaque: a colour's own alpha is in the bake ([bakeWordCoverage]).
-    Paint()
-      ..filterQuality = FilterQuality.low
-      ..colorFilter = ColorFilter.mode(
-        color.withValues(alpha: 1),
-        BlendMode.srcIn,
-      ),
+    _bakedWordPaints.resolve(
+      color,
+      () => Paint()
+        ..filterQuality = FilterQuality.low
+        // Made opaque: a colour's own alpha is in the bake
+        // ([bakeWordCoverage]).
+        ..colorFilter = ColorFilter.mode(
+          color.withValues(alpha: 1),
+          BlendMode.srcIn,
+        ),
+    ),
   );
   return true;
 }
+
+/// The paint a baked word is drawn with, one an ink ([paintBakedWord]).
+///
+/// 🔬ONE AN INK, NOT ONE A WORD (F-658, 2026-12-09 — Surface Pro 11, the
+/// user's OP, the conte zoomed a notch at a time, profile): every word drew
+/// with a paint of its own, and its colour filter made a native filter at
+/// each — 0.4% of the UI thread across a step. ⛔Never changed once made:
+/// every word in its ink draws with it.
+final BoundedMemo<Color, Paint> _bakedWordPaints = BoundedMemo(
+  _bakedWordInksKept,
+);
+
+/// The inks [_bakedWordPaints] keeps before it starts over — the ground
+/// law's two, and the blocks' few.
+const int _bakedWordInksKept = 32;
 
 /// What draws a narrowed word from a stand-in — another narrowing's bake,
 /// or the word as the rasteriser sets it — and is to be painted again when
@@ -736,9 +756,9 @@ mixin RepaintOnWordBakes on CustomPainter implements WordBakeWaiter {
 /// laid short, ellipsis and all, is not the word laid whole).
 ///
 /// Hashed once ([HashedOnce]): a paint looks its word up several times —
-/// its bake taken out and put back, the word's latest bake, its waiters —
-/// and a span's hash walks its style and every child's. The span is too,
-/// once for as long as it lives ([_inklessOf]).
+/// its bake, the word's latest bake, its waiters — and a span's hash walks
+/// its style and every child's. The span is too, once for as long as it
+/// lives ([_inklessOf]).
 typedef _Word =
     HashedOnce<
       ({

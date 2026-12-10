@@ -449,7 +449,7 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
             // No cut, no paper: nothing for the view to stop at.
             viewLimit: null,
             // F-179: the backdrop shows through — no fill of the sheet's own.
-            content: (context, viewport) => SizedBox.expand(
+            content: (context, _) => SizedBox.expand(
               key: const ValueKey<String>('timesheet-empty-no-cut'),
               child: EmptyStateText(
                 strings.noCutSelected,
@@ -515,7 +515,7 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
                     drawingOn: ink != null,
                     brushToolState: widget.brushToolState,
                     strokeHold: _strokeHold,
-                    content: (context, viewport) {
+                    content: (context, views) {
                       return Stack(
                         children: [
                           Positioned.fill(
@@ -523,7 +523,7 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
                               session: session,
                               layout: layout,
                               cutId: _documentCut!.id,
-                              viewport: viewport,
+                              views: views,
                               strokeHold: _strokeHold,
                               cacheInvalidationSink: _cacheInvalidationSink,
                               inkController: inkController,
@@ -569,7 +569,7 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
                                         EffectiveDevicePixelRatio.of(context),
                                     document: document,
                                     layout: layout,
-                                    viewport: viewport,
+                                    viewport: views.shown,
                                     resolvePlayheadFrame: () =>
                                         _resolvePlayheadFrame(session),
                                     repaint: Listenable.merge([

@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../helpers/source_body.dart';
 
 /// 🔬a-touch-held-after-a-travel-opens-the-press-menu-seconds-later
-/// (검증/서피스 12-04 22:1x, ANICEL_INPUT_TRACE): while a finger is held, a
+/// (검증/서피스 12-04 22:1x, an input trace): while a finger is held, a
 /// window appearing on the desktop makes Windows send the view mouse moves
 /// with the finger's button down and no pointer mark — the engine took them
 /// for a mouse pressing, and the press menu opened. The runner hands such a

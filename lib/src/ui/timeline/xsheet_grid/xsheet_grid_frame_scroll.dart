@@ -27,15 +27,19 @@ class _XSheetGridFrameScroll {
     _state._windowedFrameGeometry.value = _windowedFrameGeometryValue();
   }
 
-  /// The handle every column follows (see [_state._windowedFrameGeometry]).
+  /// The frames as laid, and their window — what every column follows (see
+  /// [_state._windowedFrameGeometry]) and every column's box is as long as
+  /// ([_state._frameGeometry]). Published by the sheet where it lays out
+  /// and where a zoom step lays the frames — above the columns and the
+  /// frame-number rail both, so a step builds no column (F-658 ③).
+  /// ↩️The columns published it as they were built.
   ///
   /// EVERY kind takes the windowed one now: the sparse columns' span
   /// overlays are placed by [TimelineFrameSpanLayout] at layout time, so a
   /// window sliding under them carries them along.
-  ValueNotifier<TimelineFrameGeometry> publishFrameGeometry() {
+  void publishFrameGeometry() {
     _state._frameGeometry.value = _baseFrameGeometry();
     _state._windowedFrameGeometry.value = _windowedFrameGeometryValue();
-    return _state._windowedFrameGeometry;
   }
 
   /// Render extent (UI-R12 #16 contract) — the follower's

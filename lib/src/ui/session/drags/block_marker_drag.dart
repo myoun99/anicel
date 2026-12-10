@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../models/layer.dart';
+import '../../../models/layer_id.dart';
 import '../../timeline/timeline_drag_preview.dart';
 import 'editor_drag_session.dart';
 
@@ -14,7 +15,7 @@ class BlockMarkerDrag implements EditorDragSession {
   /// Always begins: a press on a marker is a drag of it.
   BlockMarkerDrag({
     required this.from,
-    required Layer? Function(int to) movedTo,
+    required Map<LayerId, Layer>? Function(int to) movedTo,
     required ({Layer shown, Layer? global}) Function(Layer row) formsOf,
     required ValueNotifier<TimelineDragPreview?> preview,
     required void Function(int to) commit,
@@ -31,11 +32,12 @@ class BlockMarkerDrag implements EditorDragSession {
   /// The commit reads THIS, never [_preview].
   int _at;
 
-  /// The row with the marker moved to a cell — null where that cell cannot
+  /// The rows with the marker moved to a cell — one, or the two of a move
+  /// to another cut's row (block-markers-5) — null where that cell cannot
   /// take it.
-  final Layer? Function(int to) _movedTo;
+  final Map<LayerId, Layer>? Function(int to) _movedTo;
 
-  /// The row's two preview forms: what its timeline row shows, and its
+  /// A row's two preview forms: what its timeline row shows, and its
   /// track's own where it has one (`TrackSeDisplay.previewFormsOf`).
   final ({Layer shown, Layer? global}) Function(Layer row) _formsOf;
 
@@ -54,10 +56,21 @@ class BlockMarkerDrag implements EditorDragSession {
       _preview.value = null;
       return;
     }
-    final forms = _formsOf(moved);
-    _preview.value = ExposureEdgeDragPreview(
-      previewLayer: forms.shown,
-      globalPreviewLayer: forms.global,
+    // The rows as the preview every multi-row edit shows — one row is a map
+    // of one (`RunFramesAddDrag`).
+    final forms = {
+      for (final MapEntry(key: id, value: row) in moved.entries)
+        id: _formsOf(row),
+    };
+    _preview.value = BlockMoveDragPreview(
+      previewLayers: {
+        for (final MapEntry(key: id, value: form) in forms.entries)
+          id: form.shown,
+      },
+      previewGlobalLayers: {
+        for (final MapEntry(key: id, value: form) in forms.entries)
+          id: ?form.global,
+      },
     );
   }
 

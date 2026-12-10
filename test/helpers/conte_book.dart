@@ -74,7 +74,7 @@ Finder _conteBodyPage() => find
 /// page shorter than the panel at the paper's end.
 Offset conteBodyTopLeft(WidgetTester tester) {
   final page = _conteBodyPage();
-  final view = tester.widget<ConteBookPage>(page).viewport;
+  final view = tester.widget<ConteBookPage>(page).views.live;
   return tester.getTopLeft(page) + Offset(view.panX, view.panY);
 }
 

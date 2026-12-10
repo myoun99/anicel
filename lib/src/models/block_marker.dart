@@ -1,3 +1,4 @@
+import 'block_cells.dart';
 import 'ruler_marker.dart' show RulerMarkerColor;
 
 /// One MARKER on a cell of a frame block: a note in a colour (I-186).
@@ -29,6 +30,44 @@ final class BlockMarker {
     text: '${json['text'] ?? ''}',
     color: RulerMarkerColor.named(json['color']),
   );
+
+  /// The first cell a marker may stand on: the block's head, its drawing's
+  /// own.
+  static const _firstCell = 0;
+
+  /// [markers] — a block's, each by its offset from its head — on a block
+  /// [length] long ([cellsOnBlock]): what every holder of markers keeps of
+  /// them when its length is written, a drawing block or a stored span.
+  static Map<int, BlockMarker> onBlock(
+    Map<int, BlockMarker> markers,
+    int length,
+  ) => cellsOnBlock(markers, length, firstCell: _firstCell);
+
+  /// [markers] on a block that starts [cut] cells into it ([cellsPastCut]):
+  /// one the head passes is gone, one it lands on stays, on the head.
+  static Map<int, BlockMarker> pastCut(
+    Map<int, BlockMarker> markers,
+    int cut,
+  ) => cellsPastCut(markers, cut, firstCell: _firstCell);
+
+  /// [markers] as a file writes them, each beside its cell — the ONE
+  /// writer, for every holder of them.
+  static List<Map<String, Object>> cellsToJson(
+    Map<int, BlockMarker> markers,
+  ) => [
+    for (final MapEntry(key: offset, value: marker) in markers.entries)
+      {'at': offset, ...marker.toJson()},
+  ];
+
+  /// The markers [json] — what [cellsToJson] wrote, or nothing — holds, by
+  /// their cells: the ONE reader. What a length cuts off is [onBlock]'s to
+  /// drop.
+  static Map<int, BlockMarker> cellsFromJson(Object? json) => {
+    for (final marker in json as List<dynamic>? ?? const [])
+      (marker as Map<String, dynamic>)['at'] as int: BlockMarker.fromJson(
+        marker,
+      ),
+  };
 
   @override
   bool operator ==(Object other) =>

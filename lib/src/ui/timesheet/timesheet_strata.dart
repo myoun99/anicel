@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/canvas_viewport.dart';
 import '../../models/cut_id.dart';
+import '../../models/timesheet_sheet_kind.dart' show CompanySheet;
 import '../../models/timesheet_words.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
@@ -62,6 +63,11 @@ class TimesheetStrata extends StatelessWidget {
   /// it prints none, nothing — the values stay baked.
   Listenable? get _valuesHear =>
       layout.document.printedLogo == null ? null : imageRepaint;
+
+  /// What says the form's picture has landed: on a company's paper, the
+  /// pictures' (I-197); on any other, nothing — the form stays baked.
+  Listenable? get _formHears =>
+      layout.document.sheetKind is CompanySheet ? imageRepaint : null;
 
   /// What the content stratum PRINTS of a drag over the view of [shown]
   /// ([timesheetDragPrint]).
@@ -135,7 +141,10 @@ class TimesheetStrata extends StatelessWidget {
       imageRepaint: imageRepaint,
     );
     return {
-      SheetStratum.form: painterOf(SheetStratum.form),
+      SheetStratum.form: painterOf(
+        SheetStratum.form,
+        imageRepaint: _formHears,
+      ),
       // The values print a picture too, where the sheet prints a logo.
       SheetStratum.content: painterOf(
         SheetStratum.content,

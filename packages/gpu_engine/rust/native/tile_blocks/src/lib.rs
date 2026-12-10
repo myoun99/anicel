@@ -49,7 +49,9 @@
 //! same park (one run before, two after): its collections 70.5–115.7 ms,
 //! 461 ms in all → 12.2–32.0 ms, 81 · 95 ms; the longest stop 256 → 108 ·
 //! 208 ms, and in that 208 ms no collection ran nor anything the VM
-//! records on the UI isolate (⚠️not found what).
+//! records on the UI isolate — by the measurements of 2026-12-08, the
+//! freeing thread's turn, given back in one breath, held the allocator in
+//! most such stops ([`in_bites`]).
 //! ↩️Till then the collector's thread gave each block back itself.
 //!
 //! The allocator is asked from any thread, and the books are behind one
@@ -148,11 +150,7 @@ fn start_the_freer() -> bool {
 }
 
 /// THE FREEING THREAD: gives back to the allocator, in turns, every block
-/// freed since its last turn — by address, so that blocks next to each
-/// other are given back one after the other. 🔬Surface Pro 11, 20,000
-/// blocks of a tile's size, a page of each written, given back in a
-/// shuffled order 713 · 891 ms, sorted by address first 142 · 258 ms (a
-/// collection frees its tiles in no order of theirs).
+/// freed since its last turn ([`in_bites`]).
 fn free_given_back() {
     let mut taken = Vec::new();
     loop {
@@ -164,11 +162,54 @@ fn free_given_back() {
             // Its room goes back to the hands that free, for the next turn.
             std::mem::swap(&mut *given, &mut taken);
         }
-        taken.sort_unstable();
-        for head in taken.drain(..) {
+        in_bites(
+            &mut taken,
             // SAFETY: a head `qa_tile_free` was handed, which nothing holds.
-            unsafe { give_back(head as *mut Head) };
+            |head| unsafe { give_back(head as *mut Head) },
+            || thread::sleep(REST),
+        );
+    }
+}
+
+/// How many blocks the freeing thread gives back before it rests
+/// ([`in_bites`]).
+const BITE: usize = 64;
+
+/// How long it rests between two bites.
+const REST: std::time::Duration = std::time::Duration::from_micros(500);
+
+/// Gives every block `taken` holds to `give` — by address, so that blocks
+/// next to each other are given back one after the other — [`BITE`] at a
+/// time, with a `rest` between two bites.
+///
+/// 🔬By address: Surface Pro 11, 20,000 blocks of a tile's size, a page of
+/// each written, given back in a shuffled order 713 · 891 ms, sorted by
+/// address first 142 · 258 ms (a collection frees its tiles in no order of
+/// theirs).
+///
+/// 🚨IN BITES, because a turn given back in one breath held the allocator
+/// from every other thread (card keep-every-save-light-and-every-file-
+/// small, 저장 2026-12-08). A collection hands over thousands of blocks at
+/// once, and while they went back the UI isolate stood: 🔬Surface Pro 11,
+/// あるふぁYOU c28 parked behind (393 cels, `flutter test`, two lanes,
+/// four runs each), its longest stops 57 · 57 · 178 · 94 ms with seven
+/// over 50 ms, no collection nor anything the VM records in them, and its
+/// few samples there waiting in the kernel (`ZwWaitForAlertByThreadId`).
+/// Given back 64 at a time with half a millisecond between, seven runs:
+/// 36 · 28 · 49 · 78 · 105 · 32 · 30 ms with three over 50 ms, and the
+/// cels parked sooner (19.6–22.6 s after the open against 21.0–23.1 s) —
+/// the lanes ask the allocator too. ⚠️FEWER, NOT NONE: what stands the UI
+/// isolate in the stops left — of the same look, few samples, nothing
+/// recorded — is not read. Nor which lock this was: the process heap's is
+/// what the samples suggest. ↩️It gave back a turn in one breath from
+/// 2026-12-05, when the blocks left the collector's thread.
+fn in_bites(taken: &mut Vec<usize>, mut give: impl FnMut(usize), mut rest: impl FnMut()) {
+    taken.sort_unstable();
+    for (at, head) in taken.drain(..).enumerate() {
+        if at > 0 && at % BITE == 0 {
+            rest();
         }
+        give(head);
     }
 }
 

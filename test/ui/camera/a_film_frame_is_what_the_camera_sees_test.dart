@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/camera_pose.dart';
@@ -75,8 +76,9 @@ void main() {
   );
 
   /// The premultiplied pixels of the film frame [pose] sees of a row on
-  /// [cel], [output] pixels where named and the camera's size where not;
-  /// and a reader of them.
+  /// [cel], [output] pixels where named and the camera's size where not,
+  /// landing as [cameraLook] says where named and as a tab nobody touched
+  /// does where not; and a reader of them.
   Future<List<int> Function(int x, int y)> filmed(
     WidgetTester tester, {
     required BitmapSurface cel,
@@ -85,6 +87,7 @@ void main() {
     double opacity = 1,
     List<LayerEffect> effects = const [],
     CanvasSize? output,
+    PictureLanding? cameraLook,
   }) async {
     final session = EditorSessionManager(
       initialProject: Project(
@@ -128,7 +131,9 @@ void main() {
     parkCold(session.renderCaches.brushFrameStore, {
       session.brushFrameKeyForCut(cut, layerId, drawing.id): cel,
     });
-    final renderer = ExportFrameRenderer(session: session);
+    final renderer = cameraLook == null
+        ? ExportFrameRenderer(session: session)
+        : ExportFrameRenderer(session: session, cameraLook: cameraLook);
     addTearDown(renderer.dispose);
     final (Uint8List bytes, int width) = (await tester.runAsync(() async {
       final image = await renderer.renderVideoFrame(
@@ -204,16 +209,38 @@ void main() {
     expect(pixel(1, 2), white);
   });
 
-  testWidgets('a camera zoomed 2 magnifies around its centre', (tester) async {
-    final pixel = await filmed(
+  testWidgets('a camera zoomed 2 magnifies around its centre, landing as '
+      "the tab's camera quality says", (tester) async {
+    Future<List<int> Function(int x, int y)> zoomed([
+      PictureLanding? cameraLook,
+    ]) => filmed(
       tester,
       cel: inkAt(3, 3),
       pose: CameraPose(center: CanvasPoint(x: 4, y: 4), zoom: 2),
+      cameraLook: cameraLook,
     );
     // Canvas (3,3)..(4,4) maps to the film's 4 + 2 * (3 - 4) = 2..4.
-    expect(pixel(2, 2), red);
-    expect(pixel(3, 3), red);
-    expect(pixel(4, 4), isNot(red));
+    //
+    // 최고, a tab nobody touched (F-652-Q3: 「둘다 기본값은 프로방식으로」):
+    // read bilinear where it is magnified, the two film pixels it covers
+    // each way read the red most, the ones beside them hardly — the red
+    // blended with the white around it, never the red alone.
+    bool mostlyRed(List<int> rgba) =>
+        rgba[0] == 255 && rgba[1] < 128 && rgba[2] < 128;
+    for (final pixel in [await zoomed(), await zoomed(PictureLanding.smooth)]) {
+      for (final (x, y) in [(2, 2), (3, 3), (2, 3), (3, 2)]) {
+        expect(mostlyRed(pixel(x, y)), isTrue, reason: '($x, $y)');
+        expect(pixel(x, y), isNot(red), reason: '($x, $y) blended');
+      }
+      for (final (x, y) in [(1, 1), (4, 4), (1, 3), (4, 2)]) {
+        expect(mostlyRed(pixel(x, y)), isFalse, reason: '($x, $y)');
+      }
+    }
+    // 초안: on the pixel grid, read nearest — the red whole at 2..4.
+    final drafted = await zoomed(PictureLanding.fitted);
+    expect(drafted(2, 2), red);
+    expect(drafted(3, 3), red);
+    expect(drafted(4, 4), isNot(red));
   });
 
   testWidgets('a camera turned clockwise turns the world the other way', (

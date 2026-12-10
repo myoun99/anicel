@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../models/brush_blend_mode.dart';
 import '../../models/canvas_shape_kind.dart';
+import '../../models/layer_effect.dart' show EffectKind;
 import '../../models/layer_kind.dart';
 import '../../services/shortcuts/program_keymap.dart';
 import '../brush/brush_tool_state.dart' show CanvasTool;
@@ -610,8 +611,9 @@ final Map<String, ProgramRow> _clipStudioRows = {
   // Enable onion skin; New animation cel — a similar command: a drawing
   // at the current frame; New animation folder — a similar one: an
   // animation layer; New cut.
+  // Light table on/off — a similar command too (brushes-for-release-Q1).
   EditorActionIds.onionSkinToggle: const ProgramRow(
-    ['animationenableonionskin'],
+    ['animationenableonionskin', 'togglelighttabletoolwithchangelayer'],
     [],
   ),
   EditorActionIds.frameNewDrawing: const ProgramRow(['animationcelnew'], []),
@@ -625,6 +627,19 @@ final Map<String, ProgramRow> _clipStudioRows = {
   // with the layer menu's entry (I-120-Q11 「하나만 남기도록」): the rail's
   // group header is its one door, and no action presses it.
   EditorActionIds.editDuplicate: const ProgramRow(['layercopy'], []),
+  // Layer > Merge selected layers, the merge itself; > Merge with layer
+  // below — a similar command: the merge takes the rows chosen. Filter >
+  // Hue/Saturation/Luminosity — a similar one: the effect, added.
+  // 🗣️brushes-for-release-Q1 (유저 2026-12-09): 「가까운 것도 잇는다」. The
+  // commands' names are read off the user's own shortcut set.
+  EditorActionIds.editMerge: const ProgramRow(
+    ['layermergeselectedlayer', 'layermergelowerlayer'],
+    [],
+  ),
+  addEffectActionId(EffectKind.hueSaturation): const ProgramRow(
+    ['filterhsv'],
+    [],
+  ),
   // Transform > Mesh transformation · Flip horizontal · Flip vertical ·
   // Confirm transformation — the confirm here — · Cancel transformation.
   EditorActionIds.toolTransformMesh: const ProgramRow(['transformmesh'], []),
@@ -832,8 +847,10 @@ final Map<String, ProgramRow> _tvpaintRows = {
   ),
   // 選択範囲をカット (アダプティブ) and (設定で定義した); 選択範囲をコピー;
   // ペースト — the ordinary paste, the independent one here (F-156).
+  // 選択範囲をカット · を削除 (姿勢を崩さない) — similar commands, the same
+  // family's (brushes-for-release-Q1); ⚠️MY READING, as `Del`'s above.
   EditorActionIds.editCut: const ProgramRow(
-    ['Cut', 'SelectDel'],
+    ['Cut', 'SelectDel', 'CutStayPut', 'SelectDelStayPut'],
     [
       SingleActivator(LogicalKeyboardKey.keyX, control: true),
       SingleActivator(LogicalKeyboardKey.delete),
@@ -852,6 +869,9 @@ final Map<String, ProgramRow> _tvpaintRows = {
     ['DeleteImageProject'],
     [SingleActivator(LogicalKeyboardKey.f5, shift: true)],
   ),
+  // レイヤー: レイヤーの複製 — a similar command: the shared pill's 복제
+  // (brushes-for-release-Q1).
+  EditorActionIds.editDuplicate: const ProgramRow(['LayerDuplicate'], []),
   // レイヤー: クリア, on two keys.
   EditorActionIds.editClearPixels: const ProgramRow(
     ['Clear'],
@@ -922,9 +942,41 @@ final Map<String, ProgramRow> _tvpaintRows = {
     [SingleActivator(LogicalKeyboardKey.keyK, control: true)],
   ),
   // 形状: フリーハンド — a similar command: drawing freehand is the brush.
+  // ツール オプション: ペン · エアブラシ · 色鉛筆 · カスタムブラシ — similar
+  // ones: the brush tool, as Clip Studio's pen, pencil and airbrush are
+  // (brushes-for-release-Q1).
   EditorActionIds.toolBrush: const ProgramRow(
-    ['ShapeFreeHandLine'],
+    [
+      'ShapeFreeHandLine',
+      'ToolPen',
+      'ToolAirBrush',
+      'ToolPencil',
+      'ToolCustom',
+    ],
     [SingleActivator(LogicalKeyboardKey.keyD)],
+  ),
+  // ツール オプション: 消しゴム · 形状選択: 反転 · TVPaint Animation: フル
+  // スクリーン · レイヤー: 名前の変更 · プロジェクト: クリップ: 名前を変える,
+  // and the lasso, rectangle and polygon tiles: 形状: 塗りつぶしフリーハンド ·
+  // 形状選択: なげなわ · 長方形 · 多角形 · ブラシ: なげなわで切り取り・カット.
+  // TVPaint 12's default gives them no key; the user's own config.ini and the
+  // program's Fauxtoshop keymap do (brushes-for-release, 2026-12-09).
+  EditorActionIds.toolEraser: const ProgramRow(['ToolEraser'], []),
+  EditorActionIds.selectionInvert: const ProgramRow(['SelectInvert'], []),
+  EditorActionIds.fullScreen: const ProgramRow(['FullScreen'], []),
+  EditorActionIds.layerRename: const ProgramRow(['LayerRename'], []),
+  EditorActionIds.cutRename: const ProgramRow(['RenameClip'], []),
+  shapeTileActionId(CanvasTool.fillShape, CanvasShapeKind.lasso):
+      const ProgramRow(['ShapeFreeHandFill'], []),
+  shapeTileActionId(CanvasTool.select, CanvasShapeKind.lasso):
+      const ProgramRow(['SelectShapeFreeHand'], []),
+  shapeTileActionId(CanvasTool.select, CanvasShapeKind.rect):
+      const ProgramRow(['SelectShapeRect'], []),
+  shapeTileActionId(CanvasTool.select, CanvasShapeKind.polygon):
+      const ProgramRow(['SelectShapePolygone'], []),
+  shapeTileActionId(CanvasTool.cut, CanvasShapeKind.lasso): const ProgramRow(
+    ['CutBrushFreeHand'],
+    [],
   ),
   // 形状: ペイント缶.
   EditorActionIds.toolFillBucket: const ProgramRow(
@@ -990,9 +1042,10 @@ final Map<String, ProgramRow> _tvpaintRows = {
   // at the current frame too. レイヤープリセット: Anim Layer — a similar
   // command: the layer pill's ＋, a preset the program names by a number of
   // its own. 🗣️I-63-Q4 (유저 2026-10-09): 「알아서 클튜/tvp기반으로 해당
-  // 프리셋에 넣어주고」.
+  // 프리셋에 넣어주고」. プロジェクト: 次のフレームに画像を挿入 — a similar
+  // command too (brushes-for-release-Q1).
   EditorActionIds.frameNewDrawing: const ProgramRow(
-    ['UserAppendImageProject'],
+    ['UserAppendImageProject', 'UserInsertImageProject'],
     [SingleActivator(LogicalKeyboardKey.keyI)],
   ),
   EditorActionIds.layerAdd: const ProgramRow(

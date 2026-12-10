@@ -41,7 +41,7 @@ void main() {
   });
 
   testWidgets('a room that holds the floor reaches the body as it was given, '
-      'less its lanes — tight stays tight, loose stays loose', (tester) async {
+      'with no lane — tight stays tight, loose stays loose', (tester) async {
     await tester.pumpWidget(
       roomOf(
         const Size(300, 200),
@@ -52,10 +52,7 @@ void main() {
         ),
       ),
     );
-    expect(
-      tester.getSize(find.byKey(probe)),
-      const Size(300 - AppScrollbarLane.thin, 200 - AppScrollbarLane.thin),
-    );
+    expect(tester.getSize(find.byKey(probe)), const Size(300, 200));
 
     await tester.pumpWidget(
       roomOf(
@@ -78,15 +75,15 @@ void main() {
     (widget) => widget is AppControllerScrollbar && widget.axis == axis,
   );
 
-  group('🗣️a lane where a floor is (the-brush-preset-row-runs-over-on-a-'
-      'portrait-phone-Q1, 유저 2026-12-04 「최소 크기가 있는 방향에만 '
-      '레인」)', () {
-    testWidgets('a floor across keeps a lane along the bottom and none down '
-        'the right — there while the body fits, at the lane its scope '
-        'gives', (tester) async {
+  group('🗣️a lane while the room is short of its floor (floor-lanes-show-'
+      'only-when-the-panel-overflows, 유저 2026-12-08 「필요없는 상황에선 '
+      '안보이게 … 없다가 생기는거 허용할테니」)', () {
+    testWidgets('a floor across keeps a lane along the bottom while the room '
+        'is narrower than it, at the lane its scope gives — and none down the '
+        'right', (tester) async {
       await tester.pumpWidget(
         roomOf(
-          const Size(300, 200),
+          const Size(150, 200),
           child: const AppScrollbarLaneScope(
             lane: AppScrollbarLane.thick,
             child: OverflowScrollers(
@@ -97,29 +94,44 @@ void main() {
         ),
       );
       expect(barsOn(Axis.vertical), findsNothing);
-      expect(barsOn(Axis.horizontal), findsOneWidget);
       expect(
         tester.getRect(barsOn(Axis.horizontal)),
         const Rect.fromLTWH(
           0,
           200 - AppScrollbarLane.thick,
-          300,
+          150,
           AppScrollbarLane.thick,
         ),
       );
       expect(
         tester.getSize(find.byKey(probe)),
-        const Size(300, 200 - AppScrollbarLane.thick),
-        reason: 'nothing drawn under the lane',
+        const Size(200, 200 - AppScrollbarLane.thick),
+        reason: 'the floor across, and nothing drawn under the lane',
       );
     });
 
-    testWidgets('a floor down keeps a lane down the right and none along '
-        'the bottom; both floors keep both, the bottom one short of the '
-        'right one', (tester) async {
+    testWidgets('🎯a room that holds the floor keeps no lane, on either axis', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         roomOf(
           const Size(300, 200),
+          child: const OverflowScrollers(
+            minWidth: 200,
+            minHeight: 150,
+            child: SizedBox(key: probe, width: 10, height: 10),
+          ),
+        ),
+      );
+      expect(find.byType(AppControllerScrollbar), findsNothing);
+    });
+
+    testWidgets('a floor down keeps a lane down the right while the room is '
+        'shorter than it; short of both, both, the bottom one short of the '
+        'right one', (tester) async {
+      await tester.pumpWidget(
+        roomOf(
+          const Size(300, 100),
           child: const OverflowScrollers(
             minHeight: 150,
             child: SizedBox(key: probe, width: 10, height: 10),
@@ -133,13 +145,13 @@ void main() {
           300 - AppScrollbarLane.thin,
           0,
           AppScrollbarLane.thin,
-          200,
+          100,
         ),
       );
 
       await tester.pumpWidget(
         roomOf(
-          const Size(300, 200),
+          const Size(150, 100),
           child: const OverflowScrollers(
             minWidth: 200,
             minHeight: 150,
@@ -150,21 +162,75 @@ void main() {
       expect(
         tester.getRect(barsOn(Axis.vertical)),
         const Rect.fromLTWH(
-          300 - AppScrollbarLane.thin,
+          150 - AppScrollbarLane.thin,
           0,
           AppScrollbarLane.thin,
-          200 - AppScrollbarLane.thin,
+          100 - AppScrollbarLane.thin,
         ),
       );
       expect(
         tester.getRect(barsOn(Axis.horizontal)),
         const Rect.fromLTWH(
           0,
-          200 - AppScrollbarLane.thin,
-          300 - AppScrollbarLane.thin,
+          100 - AppScrollbarLane.thin,
+          150 - AppScrollbarLane.thin,
           AppScrollbarLane.thin,
         ),
       );
+    });
+
+    testWidgets('a lane that takes the room the other axis had leaves that '
+        'one short too — its lane comes with it', (tester) async {
+      // Holds the width's floor by less than the right lane takes.
+      await tester.pumpWidget(
+        roomOf(
+          const Size(200 + AppScrollbarLane.thin / 2, 100),
+          child: const OverflowScrollers(
+            minWidth: 200,
+            minHeight: 150,
+            child: SizedBox(key: probe, width: 10, height: 10),
+          ),
+        ),
+      );
+      expect(barsOn(Axis.vertical), findsOneWidget);
+      expect(barsOn(Axis.horizontal), findsOneWidget);
+
+      // Holds the height's floor by less than the bottom lane takes.
+      await tester.pumpWidget(
+        roomOf(
+          const Size(100, 150 + AppScrollbarLane.thin / 2),
+          child: const OverflowScrollers(
+            minWidth: 200,
+            minHeight: 150,
+            child: SizedBox(key: probe, width: 10, height: 10),
+          ),
+        ),
+      );
+      expect(barsOn(Axis.horizontal), findsOneWidget);
+      expect(barsOn(Axis.vertical), findsOneWidget);
+    });
+
+    testWidgets('🎯the room crossing the floor and back keeps the body\'s '
+        'state — a lane coming is a padding, not a new parent (F-103)', (
+      tester,
+    ) async {
+      Widget at(Size room) => roomOf(
+        room,
+        child: const OverflowScrollers(
+          minWidth: 200,
+          child: _Remembers(key: probe),
+        ),
+      );
+      await tester.pumpWidget(at(const Size(300, 200)));
+      final state = tester.state(find.byKey(probe));
+      expect(barsOn(Axis.horizontal), findsNothing, reason: 'premise');
+
+      await tester.pumpWidget(at(const Size(150, 200)));
+      expect(barsOn(Axis.horizontal), findsOneWidget, reason: 'premise');
+      expect(identical(tester.state(find.byKey(probe)), state), isTrue);
+
+      await tester.pumpWidget(at(const Size(300, 200)));
+      expect(identical(tester.state(find.byKey(probe)), state), isTrue);
     });
 
     testWidgets('no floor, no lane: the body has the whole room', (
@@ -187,7 +253,7 @@ void main() {
         'the timeline\'s and the conte\'s)', (tester) async {
       await tester.pumpWidget(
         roomOf(
-          const Size(300, 200),
+          const Size(150, 100),
           child: const OverflowScrollers(
             minWidth: 200,
             minHeight: 150,
@@ -199,18 +265,18 @@ void main() {
       expect(
         tester.getRect(barsOn(Axis.vertical)),
         const Rect.fromLTWH(
-          300 - AppScrollbarLane.thick,
+          150 - AppScrollbarLane.thick,
           0,
           AppScrollbarLane.thick,
-          200 - AppScrollbarLane.thin,
+          100 - AppScrollbarLane.thin,
         ),
       );
       expect(
         tester.getRect(barsOn(Axis.horizontal)),
         const Rect.fromLTWH(
           0,
-          200 - AppScrollbarLane.thin,
-          300 - AppScrollbarLane.thick,
+          100 - AppScrollbarLane.thin,
+          150 - AppScrollbarLane.thick,
           AppScrollbarLane.thin,
         ),
       );
@@ -281,4 +347,17 @@ void main() {
       );
     }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
   });
+}
+
+/// A body that is a State of its own, for its identity to be asked.
+class _Remembers extends StatefulWidget {
+  const _Remembers({super.key});
+
+  @override
+  State<_Remembers> createState() => _RemembersState();
+}
+
+class _RemembersState extends State<_Remembers> {
+  @override
+  Widget build(BuildContext context) => const SizedBox.expand();
 }

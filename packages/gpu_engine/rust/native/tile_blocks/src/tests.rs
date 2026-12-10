@@ -6,13 +6,15 @@
 //! and by size.
 
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::{Head, qa_tile_alloc, qa_tile_blocks_held, qa_tile_blocks_laid, qa_tile_free};
+use super::{
+    BITE, Head, in_bites, qa_tile_alloc, qa_tile_blocks_held, qa_tile_blocks_laid, qa_tile_free,
+};
 
 /// This test binary's allocator: the system's, counting the bytes each
 /// thread holds of it at a block's alignment — what the blocks' doors ask
@@ -102,6 +104,29 @@ fn held_at_watched_settled(expected: i64) -> i64 {
         thread::sleep(Duration::from_millis(1));
     }
     HELD_AT_WATCHED.load(Ordering::SeqCst)
+}
+
+// A turn given back in one breath held the allocator from every other
+// thread, the UI isolate's among them (the crate's `in_bites`, 저장
+// 2026-12-08).
+#[test]
+fn the_freeing_thread_gives_back_by_address_a_bite_at_a_time_resting_between() {
+    let mut taken: Vec<usize> = (0..2 * BITE + 3).rev().collect();
+    let seen = RefCell::new(Vec::new());
+
+    in_bites(
+        &mut taken,
+        |head| seen.borrow_mut().push(Some(head)),
+        || seen.borrow_mut().push(None),
+    );
+
+    let mut expected: Vec<Option<usize>> = (0..BITE).map(Some).collect();
+    expected.push(None);
+    expected.extend((BITE..2 * BITE).map(Some));
+    expected.push(None);
+    expected.extend((2 * BITE..2 * BITE + 3).map(Some));
+    assert_eq!(seen.into_inner(), expected);
+    assert!(taken.is_empty(), "its room is left for the next turn");
 }
 
 // 유저 2026-11-21 (cel-originals Q7): 「타일풀은 아예 없애는걸로 가자」.

@@ -18,7 +18,7 @@ import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/ui/text/vertical_writing_text.dart'
     show VerticalWritingText;
 import 'package:anicel/src/ui/timeline/property_lane_model.dart'
-    show LaneGroupPress, PropertyLaneEditCallbacks;
+    show LaneGroupPress, PropertyLaneEditCallbacks, PropertyLaneRow;
 import 'package:anicel/src/ui/timeline/timeline_exposure_comma_drag_policy.dart'
     show TimelineCommaDragCallbacks;
 import 'package:anicel/src/models/project.dart';
@@ -27,6 +27,9 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/track_transform_lane_carrier.dart';
+import 'package:anicel/src/ui/timeline/effect_lane_policy.dart'
+    show effectGroupLaneId;
 import 'package:anicel/src/services/audio/audio_peaks_extractor.dart';
 import 'package:anicel/src/ui/audio/waveform_painter.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -116,6 +119,7 @@ Future<void> _pumpPanel(
   TimelineRowDragHooks? rowDragHooks,
   LaneGroupPress? onResetLaneGroup,
   LaneGroupPress? onRasterizeLaneGroup,
+  void Function(Layer layer, PropertyLaneRow lane)? onToggleLaneGroupEnabled,
 }) async {
   final session = EditorSessionManager(initialProject: project);
   addTearDown(session.dispose);
@@ -152,6 +156,7 @@ Future<void> _pumpPanel(
             onToggleTrackFx: onToggleTrackFx,
             onResetLaneGroup: onResetLaneGroup,
             onRasterizeLaneGroup: onRasterizeLaneGroup,
+            onToggleLaneGroupEnabled: onToggleLaneGroupEnabled,
           ),
         ),
       ),
@@ -272,6 +277,44 @@ void main() {
       find.named('storyboard-lane-group-rasterize-lane-se-sound-group'),
       findsNothing,
     );
+  });
+
+  // I-199 ②: the V row's group headers press the S rows' own Reset, on
+  // the row's lane carrier — which the lane verbs take to its track.
+  // ↩️They pressed a reset of the track's own, which read the cut's local
+  // playhead on the track's global chain.
+  testWidgets('the V row\'s fx header Reset and switch are the S rows\', '
+      'pressed on its lane carrier', (tester) async {
+    final pressed = <(LayerId, String)>[];
+    final switched = <(LayerId, String)>[];
+    await _pumpPanel(
+      tester,
+      project: _projectWithAChain(),
+      onResetLaneGroup: (layer, lane) =>
+          (press: () => pressed.add((layer.id, lane.laneId))),
+      onToggleLaneGroupEnabled: (layer, lane) =>
+          switched.add((layer.id, lane.laneId)),
+    );
+    await tester.tap(
+      find.named('storyboard-track-lane-toggle-lane-track'),
+    );
+    await tester.pumpAndSettle();
+    final carrier = trackTransformLaneCarrierId(const TrackId('lane-track'));
+    final header = effectGroupLaneId(const EffectId('lane-blur'));
+
+    await tester.tap(
+      find.named('storyboard-lane-group-reset-${carrier.value}-$header'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(pressed, [(carrier, header)]);
+
+    await tester.tap(
+      find.named('storyboard-lane-group-fx-${carrier.value}-$header'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(switched, [(carrier, header)]);
   });
 
   testWidgets('one open row makes the legend button the CLOSING verb, and '

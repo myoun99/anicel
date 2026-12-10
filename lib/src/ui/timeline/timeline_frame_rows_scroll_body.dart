@@ -16,7 +16,6 @@ import 'timeline_row_edges.dart';
 import 'timeline_section_runs.dart' show timelineDisplayRowExtent;
 import 'window_move_keep.dart';
 
-import '../listenable_rebind.dart';
 import '../widgets/named.dart';
 
 class TimelineFrameRowsScrollBody extends StatefulWidget {
@@ -28,11 +27,9 @@ class TimelineFrameRowsScrollBody extends StatefulWidget {
     required this.pass,
     this.firstRowIndex = 0,
     required this.hooks,
-    required this.frameStartIndex,
-    required this.frameEndIndexExclusive,
-    required this.leadingFrameSpacerWidth,
-    required this.trailingFrameSpacerWidth,
-    required this.totalFrameContentWidth,
+    required this.frames,
+    required this.geometry,
+    this.zoom,
     this.leadingLayerSpacerHeight = 0,
     this.trailingLayerSpacerHeight = 0,
     this.pinnedLeadingRow,
@@ -43,17 +40,27 @@ class TimelineFrameRowsScrollBody extends StatefulWidget {
     this.rangeGesture,
     this.laneRange,
     this.windowBucket,
-    this.viewportMainExtent = 0,
     this.frameAxisController,
     this.nextPage,
-    this.geometry,
   });
 
-  /// The handle this body publishes its rows' window into — the host's, so
-  /// the grid sheet under the rows is laid by the same window
-  /// ([TimelineGridSheet.geometry]). Null keeps one of the body's own; a
-  /// handed one is the host's to let go of, as a scroll controller is.
-  final TimelineFrameGeometryHandle? geometry;
+  /// The frames the rows are laid along, the content's whole — what a
+  /// row's box is as long as, and a lane row's frames. The host's, which
+  /// it publishes where it lays its frames: a zoom step builds no part of
+  /// this body (F-658 ③), and the boxes follow it as they lay out.
+  final TimelineFrameGeometryHandle frames;
+
+  /// [frames] seen through the frame axis' window — what every row follows
+  /// (R28 #4). The host's, so the grid sheet under the rows is laid by the
+  /// same window ([TimelineGridSheet.geometry]).
+  final TimelineFrameGeometryHandle geometry;
+
+  /// The zoom the host's frames are laid at, as it steps
+  /// (`LaidZoom.shown`) — what builds a lane row again, the rows' one part
+  /// that reads the zoom as it builds (its marks' sizes and its press's
+  /// cell): the conte's lanes' way. None, and a lane row is built with the
+  /// body alone.
+  final ValueListenable<double>? zoom;
 
   /// What the session answers to the rows — the grid's ONE bundle, which
   /// the x-sheet's columns read too ([timelineCellsRowFacts]). The body
@@ -67,7 +74,6 @@ class TimelineFrameRowsScrollBody extends StatefulWidget {
   /// between) and the sparse rows re-window under the same bucket — a
   /// scroll rebuilds nothing here.
   final ValueListenable<int>? windowBucket;
-  final double viewportMainExtent;
 
   /// The frame axis' scrollable, which the rows' header graphs keep their
   /// guest tags in the view by ([TimelineCellsRowGrid.frameAxisController]).
@@ -94,11 +100,6 @@ class TimelineFrameRowsScrollBody extends StatefulWidget {
   final Object pass;
 
   final int firstRowIndex;
-  final int frameStartIndex;
-  final int frameEndIndexExclusive;
-  final double leadingFrameSpacerWidth;
-  final double trailingFrameSpacerWidth;
-  final double totalFrameContentWidth;
 
   /// Layer-axis spacers standing in for the rows above/below the built
   /// window (the vertical counterpart of the frame-axis spacers).
@@ -145,75 +146,12 @@ class _TimelineFrameRowsScrollBodyState
   /// rows and an open graph's lanes alike.
   final WindowMoveKeep _keep = WindowMoveKeep();
 
-  /// The LIVE frame-axis geometry every row follows (R28 #4), seen through
-  /// the frame-axis WINDOW (zoom round): the rows' boxes stop being
-  /// `frames * cellWidth`, and a zoom step re-lays-out one box per row
-  /// instead of everything in it.
-  ///
-  /// It lives here, in State, so its IDENTITY survives the rebuilds this
-  /// body does on every zoom step — that identity is what lets the memo hand
-  /// a painted row's cached widget back while the geometry underneath it has
-  /// moved. Republished from `build`, which is safe because every listener is
-  /// a render object (the row painters' `repaint`, the axis box's relayout):
-  /// both marks are honoured later in the same frame. Never attach a
-  /// `ValueListenableBuilder` or a `setState` listener to it.
-  ///
-  /// It follows the window bucket DIRECTLY (not through build) because a
-  /// scroll must not rebuild this body — the same render-object-only
-  /// listener contract. ↩️The sparse kinds kept a handle of their own, the
-  /// whole cut's, until their spans were placed at layout time (07-26).
-  late final TimelineFrameGeometryHandle _windowedGeometry =
-      widget.geometry ??
-      TimelineFrameGeometryHandle(_windowedGeometryFromWidget());
-
-  /// Whether [_windowedGeometry] is this body's own to let go of.
-  late final bool _ownsGeometry = widget.geometry == null;
-
-  TimelineFrameGeometry _geometryFromWidget() => TimelineFrameGeometry(
-    frameCellExtent: widget.metrics.frameCellWidth,
-    frameStartIndex: widget.frameStartIndex,
-    frameEndIndexExclusive: widget.frameEndIndexExclusive,
-    leadingFrameSpacerWidth: widget.leadingFrameSpacerWidth,
-    trailingFrameSpacerWidth: widget.trailingFrameSpacerWidth,
-    viewExtentPx: widget.viewportMainExtent,
-  );
-
-  /// The window for the CURRENT bucket ([TimelineFrameGeometry.windowedAt]);
-  /// without a bucket there is no window at all and every row keeps the
-  /// content-sized box.
-  TimelineFrameGeometry _windowedGeometryFromWidget() {
-    final base = _geometryFromWidget();
-    final bucket = widget.windowBucket;
-    return bucket == null ? base : base.windowedAt(bucket.value);
-  }
-
-  void _handleWindowBucket() {
-    _windowedGeometry.value = _windowedGeometryFromWidget();
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    if (!_ownsGeometry) {
-      _windowedGeometry.value = _windowedGeometryFromWidget();
-    }
-    widget.windowBucket?.addListener(_handleWindowBucket);
-  }
-
-  @override
-  void didUpdateWidget(covariant TimelineFrameRowsScrollBody oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    rebindListener(oldWidget.windowBucket, widget.windowBucket, _handleWindowBucket);
-  }
-
-  @override
-  void dispose() {
-    widget.windowBucket?.removeListener(_handleWindowBucket);
-    if (_ownsGeometry) {
-      _windowedGeometry.dispose();
-    }
-    super.dispose();
-  }
+  // ⛔No frames of its own: the host lays them and publishes them
+  // ([TimelineFrameRowsScrollBody.frames] and its window), where a zoom
+  // step and a scroll reach them without building this body. ↩️The body
+  // made its window from its fields and republished it from its build and
+  // at every bucket crossing, so a zoom step had to build it — and with
+  // it every row's box (F-658 ③).
 
   /// Every row is named for its own id; a lane row adds which lane it is.
   /// R10 dropped the folder prefix with the folder's private band — a
@@ -222,10 +160,10 @@ class _TimelineFrameRowsScrollBodyState
       row.lane?.laneId ?? 'cells';
 
   /// The frames this body lays its lane rows over, and their selection
-  /// domain ([timelineLaneRowFrom]).
+  /// domain ([timelineLaneRowFrom]) — as the host laid them last.
   TimelineLaneRowSpan get _laneRowSpan => (
-    startIndex: widget.frameStartIndex,
-    endIndexExclusive: widget.frameEndIndexExclusive,
+    startIndex: widget.frames.value.frameStartIndex,
+    endIndexExclusive: widget.frames.value.frameEndIndexExclusive,
     laneRange: widget.laneRange,
   );
 
@@ -237,14 +175,6 @@ class _TimelineFrameRowsScrollBodyState
       key,
       () => (
         name: 'timeline-row-${row.layer.id}-${_rowNameSuffix(row)}',
-        // 🚨F-244: the row's own size, laid FRESH on every build. It is
-        // what makes the tick layer's constraints tight — and a zoom step
-        // keeps the memo entry below while it moves the content extent, so
-        // a box inside the memo would hold the old width: the row cut short
-        // of its cells. A window move keeps it (③): a zoom step is a build
-        // of the grid, a pass of its own — and the box is a fact of the
-        // row the keep hands back (11-19), so a step builds it again.
-        width: widget.totalFrameContentWidth,
         height: timelineDisplayRowExtent(row, widget.metrics),
         row: ByIdentity(_layeredRow(row)),
       ),
@@ -255,22 +185,31 @@ class _TimelineFrameRowsScrollBodyState
   /// The row built in its berth [key] and named for its layer — a key
   /// spelled from the layer remade every row's cells on a cut switch
   /// (I-57).
+  ///
+  /// 🚨F-244: in a box of the row's own size — what makes the tick layer's
+  /// constraints tight. Its length is the frames' ([TimelineFrameRowsScroll
+  /// Body.frames]), read as the box lays out: a zoom step moves it and
+  /// builds no box (F-658 ③), and a box the keep hands back is never a
+  /// length behind. ↩️The box was as long as the content at the build — a
+  /// fact of the row, so a step had to build the body to move it, and a
+  /// box held over a step would have cut the row short of its cells.
   Widget _rowOf(RowBerthKey key, _RowFacts facts) => Named(
     facts.name,
     key: key,
-    child: SizedBox(
-      width: facts.width,
-      height: facts.height,
+    child: TimelineFrameAxisBox(
+      geometry: widget.frames,
+      crossAxisExtent: facts.height,
+      axis: Axis.horizontal,
       child: facts.row.value,
     ),
   );
 
-  /// The rows as their cells see them — the x-sheet's columns read the same
-  /// record turned on its side.
-  TimelineCellsRowGrid get _cellsRowGrid => (
+  /// The rows as their cells see them, at [metrics] — the x-sheet's columns
+  /// read the same record turned on its side.
+  TimelineCellsRowGrid _gridAt(TimelineGridMetrics metrics) => (
     hooks: widget.hooks,
-    metrics: widget.metrics,
-    geometry: _windowedGeometry,
+    metrics: metrics,
+    geometry: widget.geometry,
     windowBucket: widget.windowBucket,
     frameAxisController: widget.frameAxisController,
     nextPage: widget.nextPage,
@@ -279,13 +218,40 @@ class _TimelineFrameRowsScrollBodyState
     keyPrefix: 'timeline',
   );
 
+  /// The rows as their cells see them: a cells row reads the zoom as it
+  /// lays out and paints (R28 #4), so the metrics it is handed are the
+  /// host's at whatever zoom the body was built.
+  TimelineCellsRowGrid get _cellsRowGrid => _gridAt(widget.metrics);
+
+  /// [build] built again by every zoom step ([TimelineFrameRowsScrollBody.
+  /// zoom]) — a lane row, which reads the zoom as it builds.
+  Widget _onTheZoom(Widget Function() build) => switch (widget.zoom) {
+    final zoom? => ValueListenableBuilder<double>(
+      valueListenable: zoom,
+      builder: (_, _, _) => build(),
+    ),
+    null => build(),
+  };
+
+  /// A lane row at the frames as they are laid — built on the zoom
+  /// ([_onTheZoom]), as the conte's lanes are; its marks' sizes and its
+  /// press's cell read the zoom as it builds
+  /// (`TimelineLaneFrameRow._markerSizeAt`).
+  Widget _laneRow(TimelineDisplayRow row) => _onTheZoom(
+    () => timelineGatedRow(
+      row,
+      widget.hooks.dragPreview,
+      (context, layer) => timelineLaneRowFrom(
+        row,
+        layer,
+        _gridAt(widget.metrics.atCell(widget.frames.value.frameCellExtent)),
+        _laneRowSpan,
+      ),
+    ),
+  );
+
   Widget _layeredRow(TimelineDisplayRow row) => row.isLane
-      ? timelineGatedRow(
-          row,
-          widget.hooks.dragPreview,
-          (context, layer) =>
-              timelineLaneRowFrom(row, layer, _cellsRowGrid, _laneRowSpan),
-        )
+      ? _laneRow(row)
       : keptTimelineCellsRow(_rowMemo, widget.berths, row, _cellsRowGrid);
 
   /// The window's rows as this body lays them ([timelineFrameSide]). The
@@ -307,11 +273,8 @@ class _TimelineFrameRowsScrollBodyState
     // ↩️The view's breadth made a pass of its own, for the rows read it as
     // they were built: every pixel the rail splitter or the dock moved built
     // every row of cells again (row-extent-drag-rebuilds-every-visible-row).
-    // It rides the geometry published below now, which the rows follow.
+    // It rides the geometry the host publishes, which the rows follow.
     _keep.lay(widget.pass);
-    // Republish BEFORE the rows read it: the painted rows' render objects
-    // take the mark now and settle it during this frame's layout/paint.
-    _windowedGeometry.value = _windowedGeometryFromWidget();
     final pinnedLeading = widget.pinnedLeadingRow;
     final pinnedTrailing = widget.pinnedTrailingRow;
     final leadingPinExtent = pinnedLeading == null
@@ -363,9 +326,11 @@ class _TimelineFrameRowsScrollBodyState
           height: widget.trailingLayerSpacerHeight,
         ),
       if (widget.rows.isEmpty)
-        SizedBox(
-          width: widget.totalFrameContentWidth,
-          height: widget.metrics.layerRowHeight,
+        TimelineFrameAxisBox(
+          geometry: widget.frames,
+          crossAxisExtent: widget.metrics.layerRowHeight,
+          axis: Axis.horizontal,
+          child: null,
         ),
     ];
 
@@ -379,12 +344,11 @@ class _TimelineFrameRowsScrollBodyState
   }
 }
 
-/// What a row of cells is built from: the name it is found by, its box,
-/// and the row in it — its memo's, the same widget while the memo hands
-/// it back.
+/// What a row of cells is built from: the name it is found by, its box's
+/// breadth, and the row in it — its memo's, the same widget while the memo
+/// hands it back.
 typedef _RowFacts = ({
   String name,
-  double width,
   double height,
   ByIdentity<Widget> row,
 });

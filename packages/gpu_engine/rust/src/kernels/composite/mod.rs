@@ -67,7 +67,9 @@
 //! canvas's composite tiles posed by the camera, at every scale
 //! ([`screen`]). The canvas is composited on its own grid first, so a
 //! magnified screen shows the canvas's pixels — the result's — and a pan
-//! or a zoom runs the screen alone (gpu-canonical-store ④⑤).
+//! or a zoom runs the screen alone (gpu-canonical-store ④⑤). Screens
+//! shown as a stack are the second with a row for each, mixed with the
+//! buffers, quadrilaterals and cuts between them in the same walk.
 
 pub(crate) mod abi;
 #[cfg(test)]
@@ -549,6 +551,187 @@ pub(crate) enum Step {
     /// `shift`, Q.16 of the row's pixels, pushes the cells the way the
     /// press moved (F-568-Q1 a).
     Mark { map: ResampleMap, shift: [i32; 2] },
+    /// Lays `paint` over the convex quadrilateral `outline` of the plan's
+    /// own pixels — a show's, its target's texels — in normal, at the
+    /// coverage the outline leaves each pixel, as a row is laid at its
+    /// cover: a cut's ground on a screen two cuts are shown on, and the
+    /// checker of a plane that shows nothing.
+    ///
+    /// 🗣️유저 (card a-cut-change-remounts-every-timeline-row-Q2): 「한 화면에
+    /// 섞어 그린다(근본)」 — inside a cut's O.L both cuts are mixed into one
+    /// screen, each from its one kept picture, as an export shows each
+    /// cut's picture and mixes them (export/lay.wgsl). ↩️Each cut was
+    /// shown on a texture of its own, a panel's size: 🔬198 MB at 4608 ×
+    /// 3584, opened as the playhead came into the O.L and freed as it left
+    /// (the Surface).
+    Quad { paint: Paint, outline: Outline },
+    /// Cuts the buffer on top to the convex quadrilateral `outline`: each
+    /// of its pixels at the coverage the outline leaves it, as a clip path
+    /// cuts a layer — a cut's picture inside its box on a screen two cuts
+    /// are shown on ([`Step::Quad`]).
+    Within { outline: Outline },
+}
+
+/// What a quadrilateral lays ([`Step::Quad`]): a colour — straight RGBA8,
+/// A<<24|B<<16|G<<8|R, its alpha its strength, as a solid's — or a checker
+/// of two: `dark` where the cell a pixel's centre falls in has an odd
+/// column + row, `light` where even, its cells `cell` a side and their grid
+/// through `origin`, both on Q.8 (1/256 of a pixel). The app shows a plane
+/// that shows nothing by such a checker (paper_background.dart
+/// `paintAbsentPlane`: cells of 8 logical pixels from the box's corner,
+/// white, and 0xFFCCCCCC where row + column is odd).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Paint {
+    Colour(u32),
+    Checker {
+        light: u32,
+        dark: u32,
+        cell: i32,
+        origin: [i32; 2],
+    },
+}
+
+impl Paint {
+    /// Its words where a quadrilateral's step keeps them
+    /// (composite.wgsl's quad_colour): light, dark, the cell and the
+    /// origin's two — a colour a checker of no cell.
+    fn words(self) -> [u32; 5] {
+        match self {
+            Paint::Colour(colour) => [colour, colour, 0, 0, 0],
+            Paint::Checker { light, dark, cell, origin: [x, y] } => {
+                [light, dark, cell as u32, x as u32, y as u32]
+            }
+        }
+    }
+}
+
+/// A convex quadrilateral of a plan's pixels: its four corners in order,
+/// either way round, on Q.8 (1/256 of a pixel), none past [`Outline::REACH`]
+/// — made by [`Outline::new`] alone, which refuses one that is not convex.
+///
+/// What it covers of a pixel is the least of what its four edges do, each
+/// clamp(½ + d, 0, 1) of the distance d, in pixels, of the pixel's centre
+/// inside the edge's line, as a byte (composite.wgsl's outline_cover) — an
+/// edge function's anti-aliasing: an upright box of whole pixels covers its
+/// pixels whole and none past them, as a solid's rect does. Two corners in
+/// one place make no edge, and a quadrilateral of no area covers nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Outline {
+    corners: [[i32; 2]; 4],
+}
+
+/// The words an outline is read by (composite.wgsl's outline_cover): the
+/// pixels it may cover, [left, top, right, bottom), then each edge's
+/// anchor on Q.8 and its unit normal into the shape on Q.30.
+const OUTLINE_WORDS: usize = 4 + 4 * 4;
+
+/// A unit normal's whole on Q.30: a distance comes out on Q.38, a Q.8
+/// offset times it — exact to 2^-23 of a pixel 2^23 pixels from its anchor.
+const NORMAL_ONE: f64 = (1u32 << 30) as f64;
+
+impl Outline {
+    /// How far a corner lies from the origin at most, on Q.8: 2^22 pixels.
+    /// A pixel's offset from it stays an i32 on Q.8 (composite.wgsl).
+    pub(crate) const REACH: u32 = 1 << 30;
+
+    /// The quadrilateral of `corners`, in order, either way round, on Q.8.
+    /// None where a corner lies past [`Self::REACH`] or it is not convex,
+    /// saying so.
+    pub(crate) fn new(corners: [[i32; 2]; 4]) -> Option<Self> {
+        if let Some(far) = corners.iter().flatten().find(|q| q.unsigned_abs() > Self::REACH) {
+            return fail(format!("a quadrilateral's corner at {far}/256 px lies past 2^22 px"));
+        }
+        let outline = Self { corners };
+        let turns: Vec<i128> = (0..4).map(|k| cross(outline.edge(k), outline.edge(k + 1))).collect();
+        if turns.iter().any(|&turn| turn > 0) && turns.iter().any(|&turn| turn < 0) {
+            return fail(format!("the quadrilateral {corners:?} is not convex"));
+        }
+        Some(outline)
+    }
+
+    /// Edge `k` (of four, round again past the last): corner `k` to the
+    /// next, on Q.8.
+    fn edge(&self, k: usize) -> [i64; 2] {
+        let [ax, ay] = self.corners[k % 4];
+        let [bx, by] = self.corners[(k + 1) % 4];
+        [i64::from(bx) - i64::from(ax), i64::from(by) - i64::from(ay)]
+    }
+
+    /// Twice its area, signed by which way round its corners go.
+    fn area(&self) -> i128 {
+        (0..4)
+            .map(|k| {
+                let [ax, ay] = self.corners[k].map(i128::from);
+                let [bx, by] = self.corners[(k + 1) % 4].map(i128::from);
+                ax * by - bx * ay
+            })
+            .sum()
+    }
+
+    /// Edge `k`'s unit normal into the shape — none for an edge of no
+    /// length.
+    fn normal(&self, k: usize) -> Option<[f64; 2]> {
+        let [ex, ey] = self.edge(k).map(|q| q as f64);
+        let length = (ex * ex + ey * ey).sqrt();
+        let inward = self.area().signum() as f64;
+        (length > 0.0).then(|| [-ey * inward / length, ex * inward / length])
+    }
+
+    /// The pixels it may cover, [left, top, right, bottom): round the
+    /// shape grown by half a pixel — where every edge's line moved half a
+    /// pixel out meets the next, its corners' mitres too —, a pixel more
+    /// each way for the normals' rounding. None where it has no area.
+    fn reach(&self) -> [i32; 4] {
+        if self.area() == 0 {
+            return [0; 4];
+        }
+        // Each edge of length: its first corner in pixels, and its normal.
+        let lines: Vec<([f64; 2], [f64; 2])> = (0..4)
+            .filter_map(|k| Some((self.corners[k].map(|q| f64::from(q) / 256.0), self.normal(k)?)))
+            .collect();
+        let [mut left, mut top, mut right, mut bottom] = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+        for (k, &([ax, ay], [nx, ny])) in lines.iter().enumerate() {
+            let ([bx, by], [mx, my]) = lines[(k + 1) % lines.len()];
+            let det = nx * my - ny * mx;
+            // Edges along one line: their corner is no corner of the shape.
+            if det.abs() < 1e-12 {
+                continue;
+            }
+            let (c, d) = (nx * ax + ny * ay - 0.5, mx * bx + my * by - 0.5);
+            let (x, y) = ((c * my - d * ny) / det, (nx * d - mx * c) / det);
+            [left, top, right, bottom] = [left.min(x), top.min(y), right.max(x), bottom.max(y)];
+        }
+        // `as` holds a far mitre at an i32's ends.
+        [left.floor() as i32 - 1, top.floor() as i32 - 1, right.ceil() as i32 + 1, bottom.ceil() as i32 + 1]
+    }
+
+    /// Its words ([`OUTLINE_WORDS`]). An edge of no length is one every
+    /// pixel lies inside, and every edge of a quadrilateral of no area one
+    /// none does: a line [`Self::REACH`] off, past every pixel a plan has.
+    fn words(&self) -> [u32; OUTLINE_WORDS] {
+        let (reach, one) = (Self::REACH as i32, NORMAL_ONE as i32);
+        let area = self.area();
+        let mut words = [0u32; OUTLINE_WORDS];
+        words[..4].copy_from_slice(&self.reach().map(|edge| edge as u32));
+        for k in 0..4 {
+            let [ax, ay] = self.corners[k];
+            let edge = match (area, self.normal(k)) {
+                (0, _) => [reach, 0, one, 0],
+                (_, None) => [-reach, 0, one, 0],
+                (_, Some(normal)) => {
+                    let [nx, ny] = normal.map(|along| (along * NORMAL_ONE).round() as i32);
+                    [ax, ay, nx, ny]
+                }
+            };
+            words[4 + k * 4..8 + k * 4].copy_from_slice(&edge.map(|word| word as u32));
+        }
+        words
+    }
+}
+
+/// The cross product of two vectors on Q.8.
+fn cross([ax, ay]: [i64; 2], [bx, by]: [i64; 2]) -> i128 {
+    i128::from(ax) * i128::from(by) - i128::from(ay) * i128::from(bx)
 }
 
 /// What a step does to the buffers open: opens one over the one on top,
@@ -570,7 +753,11 @@ impl Step {
             | Step::CloseAtop
             | Step::CloseRow { .. }
             | Step::CloseInPlace { .. } => Nesting::Closes,
-            Step::Row { .. } | Step::Solid { .. } | Step::Mark { .. } => Nesting::Draws,
+            Step::Row { .. }
+            | Step::Solid { .. }
+            | Step::Mark { .. }
+            | Step::Quad { .. }
+            | Step::Within { .. } => Nesting::Draws,
         }
     }
 }
@@ -637,7 +824,8 @@ pub(crate) struct Plan<'a> {
     /// 🔬The composite variant a picture of it is made under
     /// (kernels/pool's `Pictures::made_under`): 0 but for the debug window's
     /// measurement — composite.wgsl's `composite_variant`, its pixels
-    /// wrong. The pass is chosen by it and every telling names it
+    /// wrong (but the float division's, and normal only's where every row
+    /// is normal). The pass is chosen by it and every telling names it
     /// ([`Plan::made_of`]), read once a picture: a switch thrown as one is
     /// made is either's alone.
     pub(crate) variant: u32,
@@ -772,6 +960,9 @@ impl Telling<'_> {
                 self.words.extend([TOLD_CLOSE, opacity, mode]);
                 self.matrix(plan, matrix)?;
             }
+            // A show's own (screen.rs's `show_screens`), whose plan no
+            // picture keeps: told by nothing, a tile of it is made.
+            Step::Quad { .. } | Step::Within { .. } => return None,
             _ => self.put(plan, step)?,
         }
         Some(())
@@ -899,14 +1090,18 @@ impl Plan<'_> {
     /// want of telling where, everywhere a step may put what it read
     /// elsewhere or nothing at all: a chain, a buffer closed as a row or
     /// through a matrix, a buffer opened on the one under it made whole, a
-    /// range mark. A tile it lays nothing on composites to nothing.
+    /// range mark. A quadrilateral lays where its outline may cover, and a
+    /// cut to one nowhere of its own. A tile it lays nothing on composites
+    /// to nothing.
     pub(crate) fn lays_on(&self, tile: (i32, i32)) -> bool {
         self.steps.iter().any(|step| match *step {
             Step::Row {
                 set, chain: None, map, ..
             } => self.sets.get(set).is_none_or(|set| set.read_for(map, tile).next().is_some()),
             Step::Solid { rect, .. } => meets(tile, rect),
-            Step::Open
+            Step::Quad { outline, .. } => meets(tile, outline.reach()),
+            Step::Within { .. }
+            | Step::Open
             | Step::CloseAtop
             | Step::Close {
                 matrix: None,
@@ -1409,7 +1604,8 @@ impl Composite {
     /// leaves the rest of it as it was, the other panels of an atlas;
     /// submits the work and returns how many passes it took. The screen is
     /// this with one row: the canvas's composite posed by the camera
-    /// (gpu-canonical-store ④⑤).
+    /// (gpu-canonical-store ④⑤); screens shown as a stack are this with a
+    /// row for each, cut into passes under the one `budget`.
     ///
     /// 🚨IT DOES NOT WAIT — what hands the surface to Flutter does, off the
     /// thread that asked ([`Engine::done_then`], the app's screen texture):
@@ -1984,7 +2180,9 @@ impl Composite {
         let levels = batches.iter().fold(1, |most, batch| most.max(batch.levels()));
         let masked = laid.iter().any(|each| masked_map(&each.step).is_some());
         let windowed = self.windowed.load(Ordering::Relaxed);
-        let wanted = Compiled { surface, modes: written.modes, levels, masked, windowed, variant: plan.variant };
+        let normal = laid.iter().all(|each| laid_in_normal(&each.step));
+        let wanted =
+            Compiled { surface, modes: written.modes, levels, masked, windowed, normal, variant: plan.variant };
         let pipeline = &self.pass(engine, wanted);
         // The stack is kept between passes only; one pass keeps none.
         let kept = batches[..batches.len() - 1]
@@ -2166,8 +2364,9 @@ fn places_of(target: &Target, runs: &[(Range<usize>, Vec<u16>)]) -> Vec<u32> {
 /// stack levels its plan's passes reach, whether it lays a step under the
 /// plan's mask (composite.wgsl's `composite_with_mask`), whether its
 /// tents read through a workgroup's window (`composite_with_window`,
-/// [`Composite::window`]), and the variant it is made under
-/// (`composite_variant`, [`Plan::variant`]).
+/// [`Composite::window`]), whether every step it lays lays in normal
+/// (`composite_normal_only`, [`laid_in_normal`]), and the variant it is
+/// made under (`composite_variant`, [`Plan::variant`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Compiled {
     surface: Option<&'static str>,
@@ -2175,16 +2374,25 @@ struct Compiled {
     levels: usize,
     masked: bool,
     windowed: bool,
+    normal: bool,
     /// Its plan's composite variant ([`Plan::variant`]).
     variant: u32,
 }
 
 impl Compiled {
     /// The pass for `surface`'s output that takes any plan: every mode,
-    /// every level, masked steps, no window — what stands in for a plan's
-    /// own while it compiles, the window's too.
+    /// every level, masked steps, every blend, no window — what stands in
+    /// for a plan's own while it compiles, the window's too.
     fn full(surface: Option<&'static str>) -> Self {
-        Self { surface, modes: ResampleModes::ALL, levels: DEPTH, masked: true, windowed: false, variant: 0 }
+        Self {
+            surface,
+            modes: ResampleModes::ALL,
+            levels: DEPTH,
+            masked: true,
+            windowed: false,
+            normal: false,
+            variant: 0,
+        }
     }
 }
 
@@ -2226,11 +2434,33 @@ fn compile(
     let [blend, pick, nearest] = compiled.modes.constants();
     let masked = ("composite_with_mask", f64::from(u8::from(compiled.masked)));
     let windowed = ("composite_with_window", f64::from(u8::from(compiled.windowed)));
+    let normal = ("composite_normal_only", f64::from(u8::from(compiled.normal)));
     let variant = ("composite_variant", f64::from(compiled.variant));
+    // The float division is the blend's switch, which the composite's
+    // variant 6 throws (composite.wgsl's VARIANT_FLOAT_DIVISION).
+    let by_float = ("blend_divides_by_float", f64::from(u8::from(compiled.variant == FLOAT_DIVISION)));
     // Its window is written before it is read (composite.wgsl's
     // stage_row).
-    pipeline_unzeroed(engine, &sources, "composite", &[blend, pick, nearest, masked, windowed, variant])
+    pipeline_unzeroed(engine, &sources, "composite", &[blend, pick, nearest, masked, windowed, normal, variant, by_float])
 }
+
+/// Whether `step` lays in no mode but normal (composite.wgsl's
+/// `composite_normal_only`): a row, a close and a close in place laid in
+/// normal, and every step that lays in no mode of its own — the eraser's
+/// and plus are modes as any other.
+fn laid_in_normal(step: &Step) -> bool {
+    match *step {
+        Step::Row { mode, .. }
+        | Step::Close { mode, .. }
+        | Step::CloseRow { mode, .. }
+        | Step::CloseInPlace { mode, .. } => mode == NORMAL,
+        _ => true,
+    }
+}
+
+/// composite.wgsl's VARIANT_FLOAT_DIVISION: the variant that takes the
+/// blend's divisions through the float unit, its pixels right.
+const FLOAT_DIVISION: u32 = 6;
 
 /// Fails where a step is masked and the plan has no mask, or where the
 /// mask's plane holds less than its box.
@@ -2462,8 +2692,9 @@ fn read_band(mask: &Mask, maps: &[ResampleMap], tiles: &[(i32, i32)]) -> Range<u
 
 /// Fails unless every buffer the steps open is closed, none is closed that
 /// was not opened, every step names a tile set, a key chain, a matrix and an
-/// effect chain there are, no row names both keys and an effect chain, and
-/// no buffer mixes its chain past whole.
+/// effect chain there are, no row names both keys and an effect chain, no
+/// buffer mixes its chain past whole, and every checker has cells and a
+/// grid within an outline's reach ([`Outline::REACH`]).
 fn check_depth(
     steps: &[Step],
     sets: usize,
@@ -2514,6 +2745,12 @@ fn check_depth(
                 ..
             } if mix > WHOLE => {
                 return fail(format!("step {index} mixes its chain at {mix}, past whole"));
+            }
+            Step::Quad {
+                paint: Paint::Checker { cell, origin, .. },
+                ..
+            } if cell <= 0 || origin.iter().any(|q| q.unsigned_abs() > Outline::REACH) => {
+                return fail(format!("step {index} lays a checker of cells {cell}/256 px from {origin:?}"));
             }
             // Both run on the stored pixels before the pose, so neither
             // order would be the plan's: a chain's key runs are its ops.
@@ -2610,12 +2847,12 @@ fn holds(rect: TileRect, (column, row): (i32, i32)) -> bool {
 /// tile where the close lays nothing: a tile its row does not hold, or one
 /// where nothing in it makes a pixel — every row in it dead there
 /// ([`lay`]), and no step in it that makes one of none: a solid, a mark, a
-/// clip's base, a close through a colour matrix, its own too. A buffer
-/// opened on nothing is nothing still through any other step (an open, a
-/// close with no matrix, an atop: blend.wgsl lays nothing of nothing on
-/// nothing), and a close where it is lays what shows something
-/// (composite.wgsl). The tile's pixels then walk none of it
-/// (composite.wgsl's next_walked).
+/// quadrilateral, a clip's base, a close through a colour matrix, its own
+/// too. A buffer opened on nothing is nothing still through any other step
+/// (an open, a close with no matrix, an atop: blend.wgsl lays nothing of
+/// nothing on nothing; a cut to an outline), and a close where it is lays
+/// what shows something (composite.wgsl). The tile's pixels then walk none
+/// of it (composite.wgsl's next_walked).
 ///
 /// 🚨WHAT A TILE DOES NOT HOLD ITS PIXELS DO NOT WALK (card
 /// a-transform-drag-over-folder-rows-draws-a-frame-in-a-third-of-a-second,
@@ -2647,7 +2884,7 @@ fn spared(laid: &[Laid], batches: &[Batch], tiles: &[(i32, i32)]) -> Vec<Laid> {
                 // but a row.
                 let still = matrix.is_none()
                     && laid[opened + 1..close].iter().all(|each| match each.step {
-                        Step::Row { .. } | Step::Open | Step::CloseAtop => true,
+                        Step::Row { .. } | Step::Open | Step::CloseAtop | Step::Within { .. } => true,
                         Step::Close { matrix, .. } => matrix.is_none(),
                         _ => false,
                     });
@@ -2824,12 +3061,37 @@ struct PlanWords {
     modes: ResampleModes,
 }
 
+/// What the steps read past their own words, put after the colour matrices
+/// from the plan's word `at` on — each row's and range mark's R1 map, each
+/// quadrilateral's outline — and the R1 modes the maps hold.
+struct Poses {
+    at: u32,
+    words: Vec<u32>,
+    modes: ResampleModes,
+}
+
+impl Poses {
+    /// `words` put among the poses: where they start in the plan.
+    fn put(&mut self, words: &[u32]) -> u32 {
+        let at = self.at + self.words.len() as u32;
+        self.words.extend_from_slice(words);
+        at
+    }
+
+    /// A step's map put among the poses, the modes it holds kept.
+    fn posed(&mut self, map: &ResampleMap) -> u32 {
+        let pose = map.words();
+        self.modes = self.modes.with(&pose);
+        self.put(&pose)
+    }
+}
+
 /// The steps, then each tile set's map, the key chains — an empty list,
 /// then each chain's list (how many runs, where each is) and its runs —
-/// the colour matrices, each row's R1 map, each pass's table of pages — for every page of the
-/// pool the binding holding it, or NO_PAGE — and the output tiles: each its
-/// column and row, then a bit a step, step k bit k % 32 of word k / 32,
-/// set where the step is live there.
+/// the colour matrices, each step's pose ([`Poses`]), each pass's table of
+/// pages — for every page of the pool the binding holding it, or NO_PAGE —
+/// and the output tiles: each its column and row, then a bit a step, step k
+/// bit k % 32 of word k / 32, set where the step is live there.
 fn plan_words(
     laid: &[Laid],
     batches: &[Batch],
@@ -2870,16 +3132,7 @@ fn plan_words(
     let matrix_at = |matrix: Option<usize>| {
         matrix.map_or(NO_MATRIX, |at| matrices_at + (at * MATRIX_WORDS) as u32)
     };
-    let mut poses: Vec<u32> = Vec::new();
-    let mut modes = ResampleModes::default();
-    // A step's map put among the poses: where it starts there.
-    let mut posed = |map: &ResampleMap| {
-        let at = poses_at + poses.len() as u32;
-        let pose = map.words();
-        modes = modes.with(&pose);
-        poses.extend(pose);
-        at
-    };
+    let mut poses = Poses { at: poses_at, words: Vec::new(), modes: ResampleModes::default() };
     for each in laid {
         let step = match each.step {
             Step::Row {
@@ -2893,7 +3146,7 @@ fn plan_words(
                 mode,
                 masked,
             } => {
-                let pose_at = posed(&map);
+                let pose_at = poses.posed(&map);
                 let pages = || each.pages.iter().copied().map(u32::from);
                 let tiles = &sets[set];
                 [
@@ -2946,7 +3199,17 @@ fn plan_words(
             // Its map and its mask where a row keeps them (composite.wgsl's
             // mark_colour and step_sampled read both).
             Step::Mark { map, shift: [x, y] } => {
-                [6, x as u32, y as u32, 0, 0, 0, 0, 0, 0, 0, posed(&map), 0, 1, 0]
+                [6, x as u32, y as u32, 0, 0, 0, 0, 0, 0, 0, poses.posed(&map), 0, 1, 0]
+            }
+            // Its paint, then where its outline is among the poses
+            // (composite.wgsl's quad_colour and outline_cover).
+            Step::Quad { paint, outline } => {
+                let [light, dark, cell, x, y] = paint.words();
+                let outline = poses.put(&outline.words());
+                [8, light, dark, cell, x, y, outline, 0, 0, 0, 0, 0, 0, 0]
+            }
+            Step::Within { outline } => {
+                [9, 0, 0, 0, 0, 0, poses.put(&outline.words()), 0, 0, 0, 0, 0, 0, 0]
             }
         };
         words.extend(step);
@@ -2954,7 +3217,7 @@ fn plan_words(
     words.extend(maps);
     words.extend(chains);
     words.extend(matrices.iter().flatten());
-    words.extend(poses);
+    words.extend(poses.words);
     let tables_at = words.len() as u32;
     for batch in batches {
         words.extend(page_table(&batch.pages, page_count));
@@ -2974,6 +3237,6 @@ fn plan_words(
         tiles_at,
         tile_words: 2 + masks as u32,
         tables_at,
-        modes,
+        modes: poses.modes,
     }
 }

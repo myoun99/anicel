@@ -1,9 +1,11 @@
+import 'dart:developer' show Timeline;
 import 'dart:ui' as ui show PointerChange, PointerData, PointerDataPacket;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/ui/debug/frame_stats.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/debug/pointer_clock.dart';
 import 'package:anicel/src/ui/ui_scale.dart';
@@ -202,6 +204,46 @@ void main() {
             'the 40x40 box painted at those device pixels must be the '
             'one the press reaches — divide by the raw ratio instead and '
             'the press lands 25% away and misses',
+      );
+    });
+
+    // 🔬The debug window's longest waits ([PointerClock.longestWaits]):
+    // read here, where a packet comes in, before any of its handlers.
+    testWidgets('a packet tells how long it waited since its first point '
+        'was stamped, the window shut', (tester) async {
+      FrameStats.forgetTheLongest();
+      addTearDown(FrameStats.forgetTheLongest);
+      await tester.pumpWidget(const SizedBox.expand());
+      expect(
+        MeasurementMode.debugWindow.value,
+        isFalse,
+        reason: '⛔premise: the window is shut',
+      );
+      final stamped = Duration(microseconds: Timeline.now - 52000);
+      ui.PointerData at(ui.PointerChange change, Duration timeStamp) =>
+          ui.PointerData(
+            viewId: tester.view.viewId,
+            timeStamp: timeStamp,
+            change: change,
+            kind: PointerDeviceKind.touch,
+            physicalX: 600,
+            physicalY: 400,
+          );
+
+      binding.pumpPointerPacket(
+        ui.PointerDataPacket(
+          data: <ui.PointerData>[
+            at(ui.PointerChange.down, stamped),
+            at(ui.PointerChange.up, stamped + const Duration(seconds: 1)),
+          ],
+        ),
+      );
+      await tester.pump();
+
+      expect(
+        PointerClock.longestWaits.all.single.micros,
+        inInclusiveRange(52000, 552000),
+        reason: 'from its first point, not its last',
       );
     });
 

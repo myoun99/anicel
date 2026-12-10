@@ -193,7 +193,7 @@ void main() {
       'tinted — a list may ink a symbol, never a colour it is naming', (
     tester,
   ) async {
-    const swatch = Color(0xFFCC3344);
+    const swatch = PanelFlyoutSwatch(Color(0xFFCC3344));
     await tester.pumpWidget(
       harness(
         PanelFlyoutTrigger(
@@ -238,12 +238,12 @@ void main() {
         .style
         ?.color;
 
-    expect(swatchOf('swatch-live'), swatch);
+    expect(swatchOf('swatch-live'), swatch.color);
     // The disabled row DIMS — and the dimming reaches the label and stops
     // there. A swatch drawn through the row's ink would name a colour the
     // layer will not get.
     expect(labelOf('swatch-dimmed'), isNot(labelOf('swatch-live')));
-    expect(swatchOf('swatch-dimmed'), swatch);
+    expect(swatchOf('swatch-dimmed'), swatch.color);
   });
 
   testWidgets('PanelFlyoutTrigger opens the shared list from an arbitrary '

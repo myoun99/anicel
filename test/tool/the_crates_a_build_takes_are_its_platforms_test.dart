@@ -167,6 +167,42 @@ void main() {
       expect(walked(Walk.build), {'plain-1.0.0'});
     });
 
+    // 🗣️the-fx-sdk-zip-has-no-public-path (유저 2026-12-09): the engine
+    // takes the fx SDK's two crates from its own repository, pinned to a
+    // tag — and a build offline without them was refused naming none.
+    test('a git source a build reaches is listed by the lock\'s source, once '
+        'for its crates — the binary\'s list leaves it', () {
+      const sdk = 'git+https://github.com/myoun99/anicel-fx-sdk?tag=v2.1.0'
+          '#bd1f7fbd8719e28c4a2a6532472f45de055e3792';
+      final withGit = lockPackages(
+        lockOf([
+          'name = "engine"\nversion = "0.1.0"\ndependencies = [\n'
+              ' "anicel-fx",\n "fx_wgsl",\n]\n',
+          'name = "anicel-fx"\nversion = "2.1.0"\nsource = "$sdk"\n'
+              'dependencies = [\n "fx_wgsl",\n]\n',
+          'name = "fx_wgsl"\nversion = "2.1.0"\nsource = "$sdk"\n'
+              'dependencies = [\n "plain",\n]\n',
+          'name = "plain"\nversion = "1.0.0"\n$registry\n',
+          'name = "unreached"\nversion = "1.0.0"\n'
+              'source = "git+https://example.invalid/unreached#0123456"\n',
+        ]),
+      );
+      final engine = {
+        'engine 0.1.0': <Declared>[
+          (crate: 'anicel-fx', kind: 'dev', target: null),
+          (crate: 'fx_wgsl', kind: 'normal', target: null),
+        ],
+      };
+      Set<String> walked(Walk walk) =>
+          cratesFor(withGit, engine, (_) => const [], windows, walk: walk);
+      expect(
+        walked(Walk.build),
+        {sdk, 'plain-1.0.0'},
+        reason: 'plain through a git crate, whose declarations are not here',
+      );
+      expect(walked(Walk.binary), {'plain-1.0.0'});
+    });
+
     test('the copies are the vendor folder\'s, by their manifests\' package',
         () {
       final workspace = Directory.systemTemp.createTempSync('copies');

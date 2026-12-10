@@ -406,4 +406,35 @@ void main() {
     expect(mediaAssetKindForPath('C:/m/notes.txt'), isNull);
     expect(mediaAssetKindForPath('C:/m/no-extension'), isNull);
   });
+
+  test('F-663: a picture some decoder reads — the engine\'s, its '
+      'platform\'s or the app\'s own — is a picture, refused only where the '
+      'device reads none', () {
+    for (final extension in const [
+      'avif',
+      'heic',
+      'heif',
+      'tif',
+      'tiff',
+      'ico',
+      'apng',
+      'wbmp',
+      'tga',
+      'pbm',
+      'pgm',
+      'ppm',
+      'pnm',
+    ]) {
+      expect(
+        mediaAssetKindForPath('C:/m/a.$extension'),
+        MediaAssetKind.image,
+        reason: '.$extension',
+      );
+    }
+  });
+
+  test('⛔F-663-Q2: a JPEG XL is no picture the pool takes — no platform '
+      'opens one as it comes', () {
+    expect(mediaAssetKindForPath('C:/m/a.jxl'), isNull);
+  });
 }

@@ -1,4 +1,6 @@
 import '../../models/cut_id.dart';
+import '../../models/frame.dart';
+import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/project.dart';
@@ -56,23 +58,26 @@ class UpdateLayerKindCommand
         kind: value,
       );
 
-  /// Each member's lane as it stood before the first execute. The write a
-  /// kind lands in reshapes the lane of a covering kind — an image's row is
-  /// one cell held over its cut (`covering_image_normalize.dart`) — and the
-  /// kind put back alone would leave the lane that shape: an animation's
-  /// row of twelve frames came back from an image as one held over the
-  /// whole cut (card 「파일마다 배치 기본값」-Q8, the sync's kind).
-  Map<LayerId, Map<int, TimelineExposure>>? _lanes;
+  /// Each member's lane and drawings as they stood before the first
+  /// execute. The write a kind lands in reshapes the lane of a covering
+  /// kind — an image's row is one cell held over its cut
+  /// (`covering_image_normalize.dart`) — and the kind put back alone would
+  /// leave the lane that shape: an animation's row of twelve frames came
+  /// back from an image as one held over the whole cut (card 「파일마다 배치
+  /// 기본값」-Q8, the sync's kind). The same write puts down the marks the
+  /// kind takes none of — the dots on the lane, the heads' on the drawings
+  /// (`inbetween_marks_normalize.dart`, F-662) — so the drawings are kept
+  /// too, or an undo gave the dots back and not the heads.
+  Map<LayerId, _RowBefore>? _rows;
 
   @override
   void execute() {
     final project = repository.requireProject();
-    _lanes ??= {
+    _rows ??= {
       for (final member in membersOf(project))
-        member.layerId: requireLayerAnywhere(
-          project,
-          member.layerId,
-        ).timeline,
+        member.layerId: _rowBefore(
+          requireLayerAnywhere(project, member.layerId),
+        ),
     };
     super.execute();
   }
@@ -80,11 +85,17 @@ class UpdateLayerKindCommand
   @override
   void undo() {
     super.undo();
-    for (final MapEntry(key: layerId, value: lane) in _lanes!.entries) {
+    for (final MapEntry(key: layerId, value: row) in _rows!.entries) {
       repository.updateLayer(
         layerId: layerId,
-        update: (layer) => layer.copyWith(timeline: lane),
+        update: (layer) =>
+            layer.copyWith(timeline: row.lane, frames: row.drawings),
       );
     }
   }
 }
+
+/// What [UpdateLayerKindCommand] puts back of a row besides its kind.
+typedef _RowBefore = ({Map<int, TimelineExposure> lane, List<Frame> drawings});
+
+_RowBefore _rowBefore(Layer row) => (lane: row.timeline, drawings: row.frames);

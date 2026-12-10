@@ -116,12 +116,13 @@ void main() {
       'composeOver': () => freed.composeOver(live, pool, plan, page),
       'composeOver, as the film': () =>
           live.composeOver(freed, pool, plan, page),
-      'show': () => freed.show(
-        target,
-        inverse: const [1, 0, 0, 1, 0, 0],
-        sampling: GpuSampling.nearest,
-        rect: (0, 0, 4, 4),
-      ),
+      'show': () => GpuScreen.showStack(composite, target, [
+        GpuShowScreen(
+          freed,
+          inverse: const [1, 0, 0, 1, 0, 0],
+          sampling: GpuSampling.nearest,
+        ),
+      ], rect: (0, 0, 4, 4)),
       'free': freed.free,
     };
     for (final MapEntry(key: verb, value: ask) in asks.entries) {

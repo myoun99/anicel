@@ -13,6 +13,7 @@ import '../widgets/field_slider.dart' show FieldSlider;
 import '../widgets/flip_glyph.dart';
 import '../widgets/icon_button_box.dart' show resetWearsAccent;
 import '../widgets/pill_strip.dart';
+import '../widgets/value_box_row.dart';
 import 'tool_settings_section.dart' show ToolSettingsSection;
 
 /// 🚨★★THE GRID every tool's settings stand in.
@@ -173,9 +174,8 @@ class ToolSettingRow extends StatelessWidget {
        _lay = _Lay.bar;
 
   /// TWO cells side by side, half the control column each — the flips, a
-  /// vanishing point's reading and its buttons. A value with hands takes a
-  /// line of its own instead ([ToolSettingRow.bar]): two of them and their
-  /// hands do not fit one control column.
+  /// vanishing point's reading and its buttons. Two values with hands stand
+  /// so only where they have the fx rail's room ([ToolSettingValuePair]).
   ToolSettingRow.pair({
     super.key,
     required this.label,
@@ -268,6 +268,78 @@ class ToolSettingRow extends StatelessWidget {
       ),
     ],
   };
+}
+
+/// A setting of TWO NUMBERS — an X and a Y, a mesh's columns and rows —
+/// side by side on its name's line where the panel gives the pair the fx
+/// rail's room ([ValueBoxRow.pairExtentIn]), by the rail's own row
+/// ([ValueBoxRow]); [first] on its name's line and [second] under it where
+/// it does not.
+///
+/// 🗣️F-668 (유저 2026-12-08): 「x랑 y값 조절하는곳 fx같은거 그대로 법
+/// 통일해서 사용 — 예를들어 변형도구의 x랑 y 바꾸는거, 해당 영역에서
+/// 좌우공간 있으면 fx처럼 X Y 같은열에 표시한다던가. 없으면 지금처럼
+/// 한줄마다」. ↩️Every pair stood a line a box, its second line nameless.
+class ToolSettingValuePair extends StatelessWidget {
+  const ToolSettingValuePair({
+    super.key,
+    required this.label,
+    required this.first,
+    required this.second,
+    this.labelEnd,
+    this.labelLit = false,
+  });
+
+  /// The setting's name, on [first]'s line.
+  final String label;
+
+  /// Each a number box with its hands (`DragValueLabel.box`).
+  final Widget first;
+  final Widget second;
+
+  /// [ToolSettingRow.labelEnd].
+  final Widget? labelEnd;
+
+  /// [ToolSettingRow.labelLit].
+  final bool labelLit;
+
+  /// What a value row gives its value across a row [rowWidth] wide, with
+  /// an end column [end] wide: the control column and the end's first
+  /// reach, where its hands stand ([ToolSettingRow.bar]).
+  static double valueIn(double rowWidth, {required double end}) =>
+      rowWidth -
+      ToolSettingColumns.nameIn(rowWidth) -
+      ToolSettingColumns.gap -
+      end +
+      FieldSlider.handsReach;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final room = valueIn(box.maxWidth, end: ToolSettingEnd.of(context));
+      if (room >= ValueBoxRow.pairExtentIn(context)) {
+        return ToolSettingRow.bar(
+          label: label,
+          labelEnd: labelEnd,
+          labelLit: labelLit,
+          bar: ValueBoxRow(boxes: [first, second]),
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ToolSettingRow.bar(
+            label: label,
+            labelEnd: labelEnd,
+            labelLit: labelLit,
+            bar: first,
+          ),
+          ToolSettingRow.bar(label: '', bar: second),
+        ],
+      );
+    },
+  );
 }
 
 /// A setting that is ONE OF A FEW ANSWERS: the app's one grouped choice

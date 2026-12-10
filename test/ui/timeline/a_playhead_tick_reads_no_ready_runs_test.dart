@@ -32,7 +32,9 @@ void main() {
               repaintSignal: signal,
               windowBucket: bucket,
               viewportMainExtent: 40,
-              renderedFrames: 100,
+              // Past the window a bucket five on shows: ↩️100 frames left it
+              // none, and the read it made was of no frames.
+              renderedFrames: 1000,
               cellWidth: 8,
               readyRunsIn: (start, end) {
                 reads += 1;

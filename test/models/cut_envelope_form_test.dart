@@ -68,6 +68,32 @@ void main() {
       expect(resolveEnvelopeText('{total.shiage}', source), '9');
     });
 
+    test('🗣️F-674: a stage with no row prints nothing, and a row the ACTION '
+        'block does not name carries its name beside its count', () {
+      // 유저 2026-12-09: 「해당 공정의 셀이 존재해야만 채워지도록 …
+      // 같은이름(액션란 왼쪽의 레이어 이름에 맞춰서 같은이름의 열에 숫자
+      // 배치)끼리 묶고, 안되면 해당 칸 내에서 (레이어이름) 장수 이런식으로
+      // 표시. (A) 5 이런식」.
+      const cels = CutEnvelopeSource(
+        cels: [
+          CutEnvelopeCelCount(name: 'A', genga: 3, douga: 0),
+          CutEnvelopeCelCount(name: 'C', douga: 5),
+        ],
+      );
+      String? printed(String binding) => resolveEnvelopeText(binding, cels);
+
+      expect(printed('{cel[0].name}'), 'A');
+      expect(printed('{cel[0].genga}'), '3');
+      expect(printed('{cel[0].douga}'), '0', reason: 'a row, no drawings yet');
+      expect(printed('{cel[0].shiage}'), isNull, reason: 'no 仕上げ row');
+      expect(printed('{cel[1].name}'), isNull, reason: 'no ACTION row of C');
+      expect(printed('{cel[1].genga}'), isNull);
+      expect(printed('{cel[1].douga}'), '(C) 5');
+      expect(printed('{total.genga}'), '3');
+      expect(printed('{total.douga}'), '5');
+      expect(printed('{total.shiage}'), isNull);
+    });
+
     test('🗣️F-498: each 担当 column prints its own stage\'s count', () {
       final analog = CutEnvelopePresets.analog;
       String? bound(String id) => analog.boxById(id)!.binding;

@@ -1,4 +1,5 @@
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/wait_window.dart' show theStepUnderWayLands;
 import 'dart:ui' show ImageByteFormat;
 
 import 'package:flutter/gestures.dart';
@@ -262,6 +263,8 @@ void main() {
 
     await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
     await pumpFrames(tester);
+    // Its landing, a step on one block, comes once worked out (Q1 = a).
+    await theStepUnderWayLands(tester);
 
     expect(
       overlay.value,

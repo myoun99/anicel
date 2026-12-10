@@ -17,7 +17,7 @@ use crate::device::Engine;
 use crate::kernels::effects::tests::rgba;
 use crate::kernels::plugin::{CHUNK_BUDGET, Pace};
 use crate::kernels::shared::room;
-use crate::testing::{a_device_of_its_own, assert_pinned, first_engine};
+use crate::testing::{an_engine_of_its_own, assert_pinned, first_engine};
 
 struct Rig {
     engine: &'static Engine,
@@ -549,8 +549,7 @@ fn a_gather_in_chunks_puts_what_it_puts_in_one() {
 /// trip (lens-blur-sends-every-band-in-one-submit, 2026-11-22).
 #[test]
 fn a_gather_goes_in_submits_the_budget_holds() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
+    let engine = an_engine_of_its_own();
     let blur = LensBlur::new(&engine);
     let lens = lens(3.0);
     let picture = LEDGER_TILES.pixels();

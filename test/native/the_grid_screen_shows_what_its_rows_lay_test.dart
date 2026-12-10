@@ -735,6 +735,14 @@ void main() {
         [red, green],
         reason: 'the frame up — not what the row drew itself',
       );
+      // 🗣️F-658 (유저 2026-12-08, 「콘티패널 줌 … 극한으로 성능 좋게」): a
+      // zoom step lays every span anew, and its lay is up within the bound
+      // nearly always.
+      expect(
+        row.drawnItself,
+        0,
+        reason: '🚨what no scene shows is never drawn',
+      );
 
       final (paints, lays) = (row.paints, bounds.length);
       await tester.pump();
@@ -768,6 +776,11 @@ void main() {
         await shownAtTheRow(tester, view),
         [blue, blue],
         reason: 'what the row drew itself',
+      );
+      expect(
+        row.drawnItself,
+        1,
+        reason: 'drawn once, as the scene first showed it, and kept',
       );
       final (paints, lays) = (row.paints, bounds.length);
 
@@ -1308,6 +1321,109 @@ void main() {
     row.layFrom(null);
     await tester.pump();
     expect(letGoOf.debugHolds, 0, reason: 'freed once no row lays it');
+  });
+
+  // 🚨A flush waits for no turn of the engine's thread, and one that draws
+  // nothing is told after its rows laid what it was to draw (card
+  // a-grid-screen-present-blocks-the-ui-thread; 브러시/렌더링 2026-12-08
+  // 19:02 ⓒ): a row that laid one of its pictures paints again, to lay
+  // what is baked anew — and no other row does.
+  testWidgets('a row that laid a picture its flush drew nothing of paints '
+      'again, and no other row does', (tester) async {
+    aSmallView(tester);
+    final batch = appGpuGridKernels.kept.batch;
+    final lost = TimelineGridTilePicture(batch.picture(120, 20)!);
+    final refused = batch.picture(1, 1)!;
+    batch
+      ..draw(
+        lost.picture,
+        (TimelineGridTileOpWriter()..fillRect(
+              0,
+              0,
+              120,
+              20,
+              timelineGridPackRgba(const Color(0xFFFF0000)),
+            ))
+            .build(),
+      )
+      ..draw(refused, Int32List.fromList([99]));
+    final row = _Row(() => lost, changed: ValueNotifier(0));
+    final other = _Row(() => tile, changed: ValueNotifier(0));
+    await tester.pumpWidget(aGrid(row, second: other));
+    await tester.pump();
+    expect(row.laidLast, isTrue, reason: '⛔premise: it laid the lost one');
+    final (rowPaints, otherPaints) = (row.paints, other.paints);
+
+    expect(await settleAsync(tester, () => lost.picture.isLost), isTrue);
+    await tester.pump();
+
+    expect(row.paints, greaterThan(rowPaints), reason: 'it laid one');
+    expect(other.paints, otherPaints, reason: 'it laid none');
+    await tester.runAsync(
+      () => expectLater(appGpuEngine.done(), throwsA(isA<GpuRefused>())),
+    );
+    row.layFrom(null);
+    await tester.pump();
+    lost.letGo();
+    refused.free();
+  });
+
+  // 🗣️F-658-Q3 (유저 2026-12-08, 「칸마다 진짜 그림을 빠르게 — 구조로」):
+  // what a row asks the grid's batch in its paint goes to the engine as the
+  // row has painted, baked while the frame paints on — not with the lay,
+  // as the scene is built, where the bake and the lay ran one after the
+  // other within the lay's bound.
+  testWidgets('🚨what a row asks the engine in its paint is handed over as '
+      'the row has painted — before what paints after it', (tester) async {
+    aSmallView(tester);
+    final batch = appGpuGridKernels.kept.batch;
+    final asked = <TimelineGridTilePicture>[];
+    var asks = false;
+    final changed = ValueNotifier(0);
+    final row = _Row(() {
+      if (!asks) {
+        return tile;
+      }
+      final picture = batch.picture(120, 20)!;
+      batch.draw(
+        picture,
+        (TimelineGridTileOpWriter()..fillRect(
+              0,
+              0,
+              120,
+              20,
+              timelineGridPackRgba(const Color(0xFFFF0000)),
+            ))
+            .build(),
+      );
+      return (asked..add(TimelineGridTilePicture(picture))).last;
+    }, changed: changed);
+    final after = _Sees(() => batch.debugFlushes, changed);
+    await tester.pumpWidget(
+      CustomPaint(foregroundPainter: after, child: aGrid(row)),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(row.laidLast, isTrue, reason: '⛔premise: the row lays here');
+
+    asks = true;
+    final flushed = batch.debugFlushes;
+    changed.value += 1;
+    await tester.pump();
+
+    expect(asked, hasLength(1), reason: '⛔premise: it asked one in its paint');
+    expect(
+      after.seen.last,
+      flushed + 1,
+      reason: 'handed over as the row painted, not as the scene is built',
+    );
+    expect(batch.debugFlushes, flushed + 1, reason: 'and not again at the lay');
+    asks = false;
+    row.layFrom(null);
+    await tester.pump();
+    for (final picture in asked) {
+      picture.letGo();
+    }
   });
 
   testWidgets('a row that lays nothing leaves nothing shown', (tester) async {
@@ -2755,11 +2871,12 @@ class _Row extends CustomPainter {
   /// What each lay answered: whether the frame up showed it.
   final answers = <bool>[];
 
-  /// How many times it was painted — not counting a paint as the frame up
-  /// shows it once it is up ([TimelineGridScreenSlot.debugPaintsAsUp]),
-  /// whose lays answer apart ([answersAsUp]).
+  /// How many times it was painted.
   int paints = 0;
-  final answersAsUp = <bool>[];
+
+  /// How many times what it drew itself was drawn
+  /// ([TimelineGridScreenLaying.drawItself]).
+  int drawnItself = 0;
 
   /// What it says it lays where the next page's turn stands it
   /// ([TimelineGridScreenLaying.laysAhead]) — nothing, where null.
@@ -2767,10 +2884,7 @@ class _Row extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final asUp = TimelineGridScreenSlot.debugPaintsAsUp;
-    if (!asUp) {
-      paints += 1;
-    }
+    paints += 1;
     final laying = TimelineGridScreenSlot.laying;
     laidLast = laying != null;
     if (_from case final from?) {
@@ -2781,12 +2895,15 @@ class _Row extends CustomPainter {
               onto: Rect.fromLTRB(inset, 0, size.width, size.height),
             ))
             case final up?) {
-          (asUp ? answersAsUp : answers).add(up);
-          if (drawsItself && !up) {
-            canvas.drawRect(
-              Offset.zero & size,
-              Paint()..color = const Color(0xFF0000FF),
-            );
+          answers.add(up);
+          if (drawsItself) {
+            TimelineGridScreenSlot.drawItselfWhere(up, canvas, (canvas) {
+              drawnItself += 1;
+              canvas.drawRect(
+                Offset.zero & size,
+                Paint()..color = const Color(0xFF0000FF),
+              );
+            });
           }
         }
       }
@@ -2798,6 +2915,20 @@ class _Row extends CustomPainter {
 
   @override
   bool shouldRepaint(_Row oldDelegate) => false;
+}
+
+/// What [read] answered each time it was painted — painted with [repaint].
+class _Sees extends CustomPainter {
+  _Sees(this.read, Listenable repaint) : super(repaint: repaint);
+
+  final int Function() read;
+  final seen = <int>[];
+
+  @override
+  void paint(Canvas canvas, Size size) => seen.add(read());
+
+  @override
+  bool shouldRepaint(_Sees oldDelegate) => false;
 }
 
 /// A clip of the rects [at] holds, which clips again as they move.

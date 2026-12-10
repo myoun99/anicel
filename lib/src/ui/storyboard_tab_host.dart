@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../core/identity_memo.dart';
@@ -17,17 +18,17 @@ import 'conte/conte_sheet_builder.dart' show contePageHeadsOf;
 import 'storyboard/cut_link_window.dart';
 import 'timeline/frame_ruler_view.dart';
 import 'timeline/instance_editor_commands.dart';
-import 'timeline/ruler_marker_commands.dart' show rulerMarkerHooksOf;
-import 'timeline/lane_group_reset.dart'
-    show resetLaneGroupOf, resetTrackEffectGroupOf;
-import 'timeline/rasterize_fx_group.dart' show rasterizeLaneGroupOf;
+import 'timeline/marker_commands.dart'
+    show blockMarkerVerbsOf, rulerMarkerHooksOf;
 import 'timeline/layer_name_commands.dart';
 import 'timeline/rail_column_swipe.dart' show RailSweepHistory;
 import 'timeline/timeline_action_toolbar.dart';
-import 'timeline/frame_panel_transport.dart' show FramePanelTransport;
+import 'timeline/frame_panel_transport.dart'
+    show FramePanelTransport, paceRunFor;
 import 'timeline/toolbar_panel_context.dart';
 import 'timeline/press_menu.dart' show PanelPressMenus;
 import 'timeline/press_menu_scope.dart';
+import 'timeline/timeline_block_markers.dart' show BlockMarkerScope;
 import 'timeline/timeline_grid_metrics.dart'
     show timelineLayerRowGrowthIn;
 import 'brush/transform_tool_options.dart';
@@ -70,6 +71,7 @@ class StoryboardTabHost extends StatefulWidget {
     required this.session,
     this.onPlaceMediaAsset,
     required this.pixelsPerFrame,
+    this.pixelsPerFrameListenable,
     required this.onPixelsPerFrameChanged,
     this.onZoomFit,
     required this.rulerView,
@@ -130,6 +132,16 @@ class StoryboardTabHost extends StatefulWidget {
 
   final EditorSessionManager session;
   final double pixelsPerFrame;
+
+  /// Zoom scoping (UI-R6 #4, [TimelineTabHost.pixelsPerFrameListenable]'s
+  /// law): where it is handed, a zoom step builds the bar's readout again,
+  /// the panel hears it itself, and this host builds nothing —
+  /// [pixelsPerFrame] stands for hosts without it. 🗣️F-658 (유저
+  /// 2026-12-08): 「콘티패널 줌 조작할때 … 느리고」 — the workspace built the
+  /// whole tab at every step. And it is the zoom as it stands that a notch
+  /// and a pinch on the sheet step from (`SheetZoom`) — none, and they zoom
+  /// nothing.
+  final ValueListenable<double>? pixelsPerFrameListenable;
   final ValueChanged<double> onPixelsPerFrameChanged;
 
   /// The zoom fit (I-111) — the workspace's, which keeps the zoom.
@@ -656,27 +668,41 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
         ],
       ),
       // The facts typed at the call, as the timeline panel's are.
-      cluster: keptWhileSame<Type, TimelineViewClusterFacts>(
-        _kept,
-        TimelineViewCluster,
-        (
-          projectFrameRate: _session.projectSettings.projectFrameRate,
-          pixelsPerFrame: widget.pixelsPerFrame,
-          onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
-          onZoomFit: widget.onZoomFit,
-          cutName: _session.cutUnderPlayhead.cutName,
-          trailing: null,
-        ),
-        () => TimelineViewCluster(
-          projectFrameRate: _session.projectSettings.projectFrameRate,
-          pixelsPerFrame: widget.pixelsPerFrame,
-          onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
-          onZoomFit: widget.onZoomFit,
-          cutName: _session.cutUnderPlayhead.cutName,
-        ),
+      // What a zoom step builds again: the bar's readout — not this host
+      // (UI-R6 #4), nor the panel, which hears the zoom itself (F-658).
+      cluster: atTheZoom(
+        widget.pixelsPerFrameListenable,
+        fallback: widget.pixelsPerFrame,
+        build: (pixelsPerFrame) =>
+            keptWhileSame<Type, TimelineViewClusterFacts>(
+              _kept,
+              TimelineViewCluster,
+              (
+                projectFrameRate: _session.projectSettings.projectFrameRate,
+                pixelsPerFrame: pixelsPerFrame,
+                onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
+                onZoomFit: widget.onZoomFit,
+                cutName: _session.cutUnderPlayhead.cutName,
+                run: paceRunFor(WorkingPanel.storyboard, _session),
+                trailing: null,
+              ),
+              () => TimelineViewCluster(
+                projectFrameRate: _session.projectSettings.projectFrameRate,
+                pixelsPerFrame: pixelsPerFrame,
+                onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
+                onZoomFit: widget.onZoomFit,
+                cutName: _session.cutUnderPlayhead.cutName,
+                run: paceRunFor(WorkingPanel.storyboard, _session),
+              ),
+            ),
       ),
     );
   }
+
+  /// The zoom as it stands — [StoryboardTabHost.pixelsPerFrameListenable]'s
+  /// where one is handed, else [StoryboardTabHost.pixelsPerFrame].
+  double get _pixelsPerFrame =>
+      widget.pixelsPerFrameListenable?.value ?? widget.pixelsPerFrame;
 
   /// What the panel's rail lays its rows from, as the session holds them
   /// through [rail] — what the panel is handed, and what its folded row
@@ -703,8 +729,16 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
   Widget build(BuildContext context) => RailSweepHistory(
     history: _session.historyManager.gestures,
     changed: _session.notifyChanged,
-    // The rows' press menus (I-188) over all this panel builds.
-    child: PressMenuScope(menus: _pressMenus, child: _panel(context)),
+    // The rows' press menus (I-188) over all this panel builds, and what
+    // their blocks' markers do (block-markers-5) — the timeline's verbs,
+    // the press read on the track's axis.
+    child: PressMenuScope(
+      menus: _pressMenus,
+      child: BlockMarkerScope(
+        verbs: blockMarkerVerbsOf(context, _session.layerMarks.contePanel),
+        child: _panel(context),
+      ),
+    ),
   );
 
   Widget _panel(BuildContext context) {
@@ -755,10 +789,14 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
               // at most once per FRAME while recording — this panel-scoped
               // rebuild is the notify-free channel (R12-B: ticks never
               // notify the session), same as the timeline host's merge.
+              // ⛔No zoom here (F-658): the panel hears its place's zoom
+              // itself, and a step builds nothing here
+              // ([StoryboardPanel.pixelsPerFrameListenable]).
               child: ListenableBuilder(
                 listenable: _session.voiceRecording.voiceRecordPreviewLane,
                 builder: (context, _) {
                   final rail = _railInputs(widget.rail);
+                  final laneGroups = sessionLaneGroupVerbs(context, _session);
                   return StoryboardPanel(
                     project: rail.project,
                     rowFilter: rail.rowFilter,
@@ -859,8 +897,9 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     labelDoubleClick: _renameOnLabelDoubleClick,
                     onSelectTrack: (trackId) =>
                         _session.standOnRow(TrackRowAddress(trackId)),
-                    pixelsPerFrame: widget.pixelsPerFrame,
+                    pixelsPerFrame: _pixelsPerFrame,
                     onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
+                    pixelsPerFrameListenable: widget.pixelsPerFrameListenable,
                     trackLaneHeight: rail.trackLaneHeight,
                     onResizeTrackLanes: widget.onResizeTrackLanes,
                     rulerView: widget.rulerView,
@@ -1132,23 +1171,10 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     cutLaneEdit: _cutLaneEdit,
                     // An S row's group headers: the timeline's own switch and
                     // reset (F-101).
-                    onToggleLaneGroupEnabled: (layer, lane) =>
-                        _session.laneVerbs.toggleLaneGroupEnabled(
-                          layer.id,
-                          lane.laneId,
-                          description: 'Toggle ${lane.label}',
-                        ),
-                    onSetLaneGroupBasis: (layer, lane, basis) =>
-                        _session.laneVerbs.setLaneGroupBasis(
-                          layer.id,
-                          lane.laneId,
-                          basis,
-                          description: 'Set ${lane.label} basis',
-                        ),
-                    onRasterizeLaneGroup: (layer, lane) =>
-                        rasterizeLaneGroupOf(context, _session, layer, lane),
-                    onResetLaneGroup: (layer, lane) =>
-                        resetLaneGroupOf(_session, layer, lane),
+                    onToggleLaneGroupEnabled: laneGroups.toggleEnabled,
+                    onSetLaneGroupBasis: laneGroups.setBasis,
+                    onRasterizeLaneGroup: laneGroups.rasterize,
+                    onResetLaneGroup: laneGroups.reset,
                     laneGroupOnOf: _session.laneVerbs.isLaneGroupOn,
                     poseDisplaySize: rail.poseDisplaySize,
                     hasFxPlugin: _session.fxPlugins.has,
@@ -1229,13 +1255,6 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     trackFxStateOf: rail.trackFxStateOf,
                     onToggleTrackFx: (track) =>
                         _session.effectsAndFx.toggleTrackFx(track.id),
-                    // The V row's chain: one effect's own bypass, from its lane
-                    // group header.
-                    onToggleTrackEffectEnabled: (track, effectId) =>
-                        _session.effectsAndFx.toggleTrackEffectEnabled(track.id, effectId),
-                    // R5: AE's group Reset on the V row's chain.
-                    onResetTrackEffectGroup: (trackId, laneId) =>
-                        resetTrackEffectGroupOf(_session, trackId, laneId),
                     // S-row range selection: the SAME track-axis selection the
                     // cut row paints, one row up. The timeline mounts its range
                     // gesture on every layer row (UI-R20 #2) and these rows had

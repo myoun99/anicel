@@ -1,5 +1,6 @@
 import 'dart:ffi';
-import 'dart:io' show Platform;
+
+import 'windows_user32.dart';
 
 /// Whether Windows says the key [virtualKey] is down: `GetKeyState`, the
 /// state as of the last message this thread read — the record the engine
@@ -25,17 +26,5 @@ const int vkRightWindows = 0x5C;
 
 /// `GetKeyState`, looked up once — null where there is no `user32`. A key
 /// that is down sets the high bit of the SHORT it answers.
-final int Function(int)? _getKeyState = _lookUpGetKeyState();
-
-int Function(int)? _lookUpGetKeyState() {
-  if (!Platform.isWindows) {
-    return null;
-  }
-  try {
-    return DynamicLibrary.open(
-      'user32.dll',
-    ).lookupFunction<Int16 Function(Int32), int Function(int)>('GetKeyState');
-  } on Object {
-    return null;
-  }
-}
+final int Function(int)? _getKeyState = windowsUser32
+    ?.lookupFunction<Int16 Function(Int32), int Function(int)>('GetKeyState');

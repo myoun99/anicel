@@ -4,11 +4,13 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/app_frame_count_settings.dart';
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_stamp_image.dart';
 import 'package:anicel/src/models/cut_piece.dart';
+import 'package:anicel/src/models/ruler_marker.dart' show RulerMarkerColor;
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -18,6 +20,7 @@ import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart';
 import 'package:anicel/src/ui/storyboard_tab_host.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/theme/ruler_marker_palette.dart';
 import 'package:anicel/src/ui/timeline/comma_button.dart';
 import 'package:anicel/src/ui/timeline/timeline_action_toolbar.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
@@ -325,6 +328,8 @@ void main() {
         'mark-every-button',
         // I-186: the marker button asks the cell the playhead stands on.
         'block-marker-button',
+        // I-206: so does 앞자리 0 제거.
+        'strip-leading-zeros-button',
       }),
       isEmpty,
       reason: "the seek moved the frame icons' gates alone",
@@ -378,5 +383,68 @@ void main() {
       );
       expect(tooltipOf(key), words(), reason: key);
     }
+  });
+
+  // 🗣️I-186 (유저 2026-12-06): 「블록 마커 아이콘, 색을 골라진 색으로
+  // 바꿀수있나? 외곽라인없이 바탕색만 존재하는 실제 마커 아이콘처럼」 — the
+  // colour lives in the frame count settings, which no gate carries, so the
+  // group hears them as it hears 프레임 자동 생성's.
+  testWidgets('a picked marker colour re-inks the filled marker glyph and '
+      'builds the frame group alone', (tester) async {
+    final s = await openOnAnEmptyCel(tester);
+    final bar = find.descendant(
+      of: find.byType(TimelineTabHost),
+      matching: find.byType(TimelineActionToolbar),
+    );
+    AppIconButton marker() => tester.widget<AppIconButton>(
+      find.descendant(
+        of: bar,
+        matching: find.byWidgetPredicate(
+          (w) => w is AppIconButton && w.keyValue == 'block-marker-button',
+        ),
+      ),
+    );
+    Icon glyph() => marker().icon as Icon;
+    final settings = AppFrameCountSettings.settings.value;
+    addTearDown(() => AppFrameCountSettings.settings.value = settings);
+    final picked = settings.blockMarkerColor;
+    expect(marker().onPressed, isNotNull, reason: 'premise: a written cell');
+    expect(glyph().icon, Icons.bookmark, reason: 'filled, with no outline');
+    expect(glyph().color, rulerMarkerRibbon(picked));
+
+    final toolbar = tester.widget(bar);
+    final before = _controls(tester, bar);
+    final other = RulerMarkerColor.values.firstWhere(
+      (color) => rulerMarkerRibbon(color) != rulerMarkerRibbon(picked),
+    );
+    AppFrameCountSettings.settings.value = settings.copyWith(
+      blockMarkerColor: other,
+    );
+    await tester.pump();
+
+    expect(glyph().color, rulerMarkerRibbon(other), reason: 'it followed');
+    final moved = _builtAgain(tester, bar, before);
+    expect(moved, contains('block-marker-button'));
+    expect(
+      moved.difference({
+        'new-frame-button',
+        'blank-exposure-button',
+        'auto-frame-toggle-button',
+        'toggle-mark-one-button',
+        'toggle-mark-button',
+        'mark-every-button',
+        'block-marker-button',
+        'strip-leading-zeros-button',
+      }),
+      isEmpty,
+      reason: 'the colour moved the frame group alone',
+    );
+    expect(identical(tester.widget(bar), toolbar), isTrue);
+
+    // Dark, it greys as its peers do: the picked colour is the lit glyph's.
+    s.selectFrameIndex(1);
+    await tester.pump();
+    expect(marker().onPressed, isNull, reason: 'premise: an empty cell');
+    expect(glyph().color, isNull);
   });
 }

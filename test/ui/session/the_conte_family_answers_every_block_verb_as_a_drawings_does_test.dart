@@ -57,8 +57,9 @@ void main() {
   const roles = ['plain', 'base', 'synced', 'free'];
 
   /// A family on the row [base] makes (cels on 0, 4 and 8), with a row
-  /// synced on it and one riding it free (cels on 0 and 4), beside a plain
-  /// drawing row (cels on 0 and 4) — every block's memo naming it.
+  /// synced on it and one riding it free (cels on 0, 4 and 8 too, held to
+  /// cover the cut), beside a plain drawing row (cels on 0 and 4) — every
+  /// block's memo naming it.
   ({EditorSessionManager s, Map<String, LayerId> rows}) familyOn(
     LayerId Function(EditorSessionManager s, List<int> frames) base,
   ) {
@@ -72,10 +73,15 @@ void main() {
         mode: AttachedMode.free,
       );
       final free = s.activeLayer!.id;
-      for (final frame in [0, 4]) {
+      for (final frame in [0, 4, 8]) {
         s.selectFrameIndex(frame);
         s.createDrawingAtCurrentFrame();
       }
+      // As a row riding the conte holds them by its law (F-650) — so the
+      // two families' free rows start alike, as their bases do.
+      s.exposureVerbs.retimeKeepingTheCutOnItsRow({
+        free: {0: 4, 4: 4, 8: s.requireActiveCut.duration - 8},
+      });
       s.selectLayer(head);
       final plain = drawingRow(s, [4]);
       rows = {'plain': plain, 'base': head, 'synced': synced, 'free': free};
@@ -127,17 +133,32 @@ void main() {
         redAt(s, rows[role]!, start): '$role@$start',
   };
 
+  /// Where each row of the family on its base ends, by role.
+  Map<String, int> endsOf(
+    EditorSessionManager s,
+    Map<String, LayerId> rows,
+  ) => {
+    for (final role in roles.skip(1))
+      role: shownRow(s, rows[role]!).timeline.entries.fold(
+        0,
+        (end, entry) => math.max(end, entry.key + (entry.value.length ?? 0)),
+      ),
+  };
+
   /// What [s] shows, said by role: each row's blocks — start, length, whose
   /// picture, which drawing (by first sight), its memo — the band, and the
   /// row stood on.
   ///
-  /// The base and its synced row are read as a base of [kind] holds them:
-  /// a kind that covers the cut without gaps ([LayerKind.coversWithoutGaps]
+  /// The base, its synced row and its free row are read as a base of
+  /// [kind] holds them — the free row by the law it keeps riding the conte
+  /// (🗣️F-650: 「일반 콘티 레이어랑 법 통일」): a kind that covers the cut
+  /// without gaps ([LayerKind.coversWithoutGaps]
   /// — the conte's, design E: 「its blocks TILE the cut … deleting a block
   /// hands its frames to the one before it」) fills what a verb left open,
-  /// as its store does ([storyboardTimelineFilledToCover]) — to the row's
-  /// end where that runs past the cut, as the conte's cut rides its row's
-  /// end (🗣️F-91: 「컷길이 바뀌는걸 원하는게 맞으니까 법 나누지말고」).
+  /// as its store does ([storyboardTimelineFilledToCover]) — each to the
+  /// family's furthest end where that runs past the cut, as the conte's cut
+  /// rides its rows' end (🗣️F-91: 「컷길이 바뀌는걸 원하는게 맞으니까 법
+  /// 나누지말고」) and every row riding it holds to the cut.
   /// Those are the conte's own, not a verb's: the verbs answer alike before
   /// them.
   String answerOf(
@@ -151,18 +172,17 @@ void main() {
     };
     final drawings = <Object, int>{};
     final out = StringBuffer();
+    final end = [
+      s.requireActiveCut.duration,
+      ...endsOf(s, rows).values,
+    ].reduce(math.max);
     for (final role in roles) {
       final row = rows[role]!;
       final shown = shownRow(s, row).timeline;
-      final onTheBase = role == 'base' || role == 'synced';
-      final timeline = onTheBase && (kind?.coversWithoutGaps ?? false)
+      final timeline = role != 'plain' && (kind?.coversWithoutGaps ?? false)
           ? storyboardTimelineFilledToCover(
                   timeline: SplayTreeMap.of(shown),
-                  cutDuration: [
-                    s.requireActiveCut.duration,
-                    for (final MapEntry(:key, :value) in shown.entries)
-                      key + (value.length ?? 0),
-                  ].reduce(math.max),
+                  cutDuration: end,
                   conteStart: 0,
                 ) ??
                 shown
@@ -569,8 +589,8 @@ void main() {
   /// 🗣️F-107 (유저 2026-09-12): 「콘티레이어에선 불가능한 버튼 비활성화.
   /// 우선 프레임의 x버튼」 — an X makes an empty cell, which a covering row
   /// has none of: on the conte the X is dark and nothing moves, by either
-  /// panel's pill. (Its free row is no covering row, and its synced row
-  /// answers as a drawing's.)
+  /// panel's pill — and on its free row, which keeps its law (F-650). (Its
+  /// synced row answers as a drawing's.)
   final kept = <(String, String), String Function(
     EditorSessionManager s,
     LayerId it,
@@ -579,10 +599,11 @@ void main() {
   )>{
     for (final verb in verbs.keys)
       if (verb.startsWith('its second block selected, X'))
-        (verb, 'base'): (s, it, _, _) {
-          select(s, it, 4, 7);
-          return 'x false';
-        },
+        for (final role in const ['base', 'free'])
+          (verb, role): (s, it, _, _) {
+            select(s, it, 4, 7);
+            return 'x false';
+          },
   };
 
   /// [verb] pressed on the row of [role] of the family on [base]: what was

@@ -744,7 +744,7 @@ class GpuEngine {
   /// [GpuRefused] naming why where it did not finish — past the engine's
   /// limit, or the device gone — as a wait does; and where a body handed
   /// over unwaited from this isolate's thread since its last done failed,
-  /// by the first of those ([GpuScreen.compose], [GpuScreen.show]) —
+  /// by the first of those ([GpuScreen.compose], [GpuScreen.showStack]) —
   /// asked of the GPU behind each of them (rust/src/device.rs,
   /// `Engine::done_then`). One asked in the turn a body is handed over is
   /// told of that body.
@@ -2544,6 +2544,55 @@ final class GpuStampPicture implements Finalizable, _OfAnEngine {
   Uint8List pixels() =>
       _stampPixels(_engine._engine, _picture, _count, _readWhole);
 
+  /// [pixels] with no wait for the GPU: read on the engine's thread, and
+  /// told once they are — kept where the list keeps them, as [pixels]'
+  /// ([_readWhole]). Fails as [GpuRefused] where the read does. The picture
+  /// is kept till then.
+  ///
+  /// 🚨card whole-canvas-pixel-verbs-are-slow-on-a-5000-canvas ③
+  /// (브러시/렌더링 2026-12-10): what 픽셀 복사 holds is read back for the
+  /// next engine alone, and the copy stood for it.
+  Future<Uint8List> toldPixels() {
+    final told = Completer<Uint8List>();
+    final into = malloc<Uint8>(_held(_count));
+    _toldPixels.handing((told: told, picture: this, into: into), (number) {
+      rust.stampPictureReadUnwaited(
+        _engine._engine,
+        _picture,
+        into,
+        _toldPixels.told,
+        number,
+      );
+      return 1;
+    });
+    return told.future;
+  }
+
+  /// The reads on their way ([toldPixels]), each told by its number once
+  /// it is written — or that it failed —, the picture kept till then.
+  static final _toldPixels =
+      _Told<
+        ({
+          Completer<Uint8List> told,
+          GpuStampPicture picture,
+          Pointer<Uint8> into,
+        })
+      >((_, asked, ok) {
+        if (!ok) {
+          malloc.free(asked.into);
+          asked.told.completeError(
+            _toldRefused(asked.picture._engine, 'a picture\'s read failed'),
+          );
+          return;
+        }
+        asked.told.complete(
+          asked.into.asTypedList(
+            asked.picture._count,
+            finalizer: malloc.nativeFree,
+          ),
+        );
+      });
+
   int get _count => width * height * 4;
 }
 
@@ -3810,7 +3859,8 @@ class GpuMask implements _OfAnEngine, Finalizable {
 /// The composite variant an engine's pictures are made under
 /// ([GpuEngine.makesPicturesUnder]), in the order composite.wgsl numbers
 /// them (`composite_variant`): [none] as their plans lay them, and each
-/// other a part of the pass left out for a measurement, its pixels wrong.
+/// other a part of the pass left out or done otherwise for a measurement,
+/// its pixels wrong but where it says.
 enum GpuCompositeVariant {
   /// Every pixel as its plan lays it.
   none,
@@ -3827,6 +3877,14 @@ enum GpuCompositeVariant {
   /// A row's pixel is its stored tile's word under it, read with no
   /// resampling.
   storedWord,
+
+  /// Every row laid in normal, whatever its blend mode — its pixels right
+  /// where every row is normal.
+  normalOnly,
+
+  /// The blend's divisions taken through the float unit — the same
+  /// quotients, its pixels right.
+  floatDivision,
 }
 
 /// The executor: plans of the pool's tiles composited on the GPU.
@@ -3888,9 +3946,11 @@ class GpuComposite implements _OfAnEngine {
   /// says so — with the engine's word turned off no pin moved.
   bool get chainsAreToCome => !_chainsThrough;
 
-  /// The chains' kernels compiled off this isolate, which goes on
-  /// meanwhile: one compile, however many ask. ⚠️The executor is freed only
-  /// once it is done.
+  /// The chains made ready off this isolate, which goes on meanwhile —
+  /// their kernels compiled, and the engine's pace measured, which their
+  /// lens blur and plug-ins cut their work by (rust/src/kernels/composite/
+  /// abi.rs `gpu_engine_composite_chains` has why): one compile, however
+  /// many ask. ⚠️The executor is freed only once it is done.
   Future<void> compileChains() => _chains ??=
       (debugChainsCompile?.call() ??
               _chainsOff(_composite.address, _engine._engine.address))
@@ -4006,7 +4066,7 @@ class GpuComposite implements _OfAnEngine {
   /// (x + dx, y + dy) — leaving those the move uncovers as they were, and
   /// submits the work, waiting for none of it ([GpuEngine.done]): what a
   /// screen panned by whole pixels still holds of its frame, put where the
-  /// pan takes it before [GpuScreen.show] draws the rest (the app's
+  /// pan takes it before [GpuScreen.showStack] draws the rest (the app's
   /// `EngineStackScreen.show`). It copies through a buffer the engine
   /// keeps while a hand is at work, as a compose's ([GpuEngine.restsAfter]).
   ///
@@ -4185,47 +4245,106 @@ class GpuScreen implements _OfAnEngine {
     return _engine.done();
   }
 
-  /// Shows the kept canvas through the camera onto the pixels [rect] of
-  /// [target] — [left, top, right, bottom) — leaving the rest of it as it
-  /// was, and submits the work as [compose] does. The camera is [inverse]
-  /// — a screen pixel to the canvas's, the affine `[a, b, c, d, e, f]` —
-  /// sampled by [sampling]: the one composite at every scale (F-610-Q4,
-  /// 유저 2026-11-19 — the engine's `Screen::show` has what a far
-  /// reduction costs). ↩️It took the display's scale too till then, for
+  /// Shows [steps] — screens' canvases, each through its own camera, and
+  /// what is laid with them — onto the pixels [rect] of [target] — [left,
+  /// top, right, bottom) —, bottom to top, as one picture, by [composite],
+  /// leaving the rest of it as it was, and submits the work as [compose]
+  /// does. Each camera is a screen pixel to its canvas's, sampled by its
+  /// step's sampling: the one composite at every scale (F-610-Q4, 유저
+  /// 2026-11-19 — the engine's `show_screens` has what a far reduction
+  /// costs). ↩️A screen's show took the display's scale too till then, for
   /// the halving stage it read under 1/16.
-  ///
-  /// [ground] is a colour the canvas is laid over across [rect] —
-  /// straight, `A<<24 | B<<16 | G<<8 | R`, its alpha its strength — so
-  /// the surface holds the two as one picture, laid by the law the
-  /// composite lays a row by; 0 lays none (the engine's
-  /// `Screen::show_over` has why).
   ///
   /// 🚨WHY IT DID NOT SHOW IS THE NEXT [GpuEngine.done]'S of this isolate
   /// — the one its frame is put up by (`ScreenTexture.present`), asked in
   /// the turn the frame is drawn: a done asked after another body handed
   /// over in between would answer for that one's too.
-  void show(
-    GpuSurface target, {
-    required List<double> inverse,
-    required GpuSampling sampling,
+  ///
+  /// 🗣️유저 (card a-cut-change-remounts-every-timeline-row-Q2): 「한 화면에
+  /// 섞어 그린다(근본)」 — the two cuts of an O.L are mixed on one target,
+  /// each from its one kept picture, as an export mixes them (the engine's
+  /// `show_screens` has what showing each on a texture of its own cost).
+  static void showStack(
+    GpuComposite composite,
+    GpuSurface target,
+    List<GpuShowStep> steps, {
     required (int, int, int, int) rect,
-    int ground = 0,
   }) {
-    if (inverse.length != 6) {
-      throw ArgumentError('an inverse of ${inverse.length}, not 6');
+    final engine = composite._engine;
+    final screens = <GpuScreen>[];
+    final words = <int>[];
+    final cameras = <double>[];
+    for (final step in steps) {
+      if (step case GpuShowScreen(:final inverse) when inverse.length != 6) {
+        throw ArgumentError('an inverse of ${inverse.length}, not 6');
+      }
+      words.addAll(switch (step) {
+        GpuShowScreen(:final screen, :final sampling, :final opacity) => [
+          0,
+          _placeIn(screens, screen),
+          sampling.id,
+          opacity,
+        ],
+        GpuShowOpen() => const [1],
+        GpuShowClose(:final opacity) => [2, opacity],
+        GpuShowQuad(:final corners, :final light, cell: null) => [
+          4,
+          light,
+          ..._cornerWords(corners),
+        ],
+        GpuShowQuad(
+          :final corners,
+          :final light,
+          :final dark,
+          :final cell?,
+          origin: (final x, final y),
+        ) =>
+          [
+            5,
+            light,
+            dark,
+            _q8(cell),
+            _q8(x),
+            _q8(y),
+            ..._cornerWords(corners),
+          ],
+        GpuShowWithin(:final corners) => [6, ..._cornerWords(corners)],
+      });
+      if (step is GpuShowScreen) {
+        cameras.addAll(step.inverse);
+      }
     }
-    using(
-      (arena) => rust.screenShow(
-        _screen,
-        _engine._its(_composite)._composite,
-        _engine._engine,
-        _doubles(arena, inverse),
-        sampling.id,
-        _engine._toDrawOn(target, rect),
+    using((arena) {
+      final pointers = arena<Pointer<rust.Screen>>(_held(screens.length));
+      for (final (at, screen) in screens.indexed) {
+        pointers[at] = engine._its(screen)._screen;
+      }
+      rust.screenShowStack(
+        pointers,
+        screens.length,
+        engine._its(composite)._composite,
+        engine._engine,
+        arena<Uint32>(_held(words.length))
+          ..asTypedList(words.length).setAll(0, words),
+        words.length,
+        _doubles(arena, cameras),
+        cameras.length ~/ 6,
+        engine._toDrawOn(target, rect),
         _edges(arena, rect),
-        ground,
-      ),
-    );
+      );
+    });
+  }
+
+  /// Where [screen] is among [screens], the C ABI's place of it — put
+  /// after the others where it is none of them yet: a screen is named
+  /// once, however many rows show it.
+  static int _placeIn(List<GpuScreen> screens, GpuScreen screen) {
+    final at = screens.indexOf(screen);
+    if (at >= 0) {
+      return at;
+    }
+    screens.add(screen);
+    return screens.length - 1;
   }
 
   /// The bytes the screen keeps on the GPU — its canvas's: what a budget
@@ -4294,6 +4413,114 @@ class GpuScreen implements _OfAnEngine {
     for (final MapEntry(:key, :value) in _unfreed.entries)
       if (key >= serial) value,
   ];
+}
+
+/// A quadrilateral's four corners in order, either way round, each (x, y)
+/// in a target's texels: a convex one, as the engine takes it
+/// (rust/src/kernels/composite/mod.rs, `Outline`).
+typedef GpuCorners = (
+  (double, double),
+  (double, double),
+  (double, double),
+  (double, double),
+);
+
+/// [pixels] on Q.8 — 1/256 of a texel —, as the engine takes a corner, a
+/// cell and an origin; refused past what an i32 holds.
+int _q8(double pixels) {
+  final q8 = (pixels * 256).round();
+  if (q8 < -(1 << 31) || q8 >= 1 << 31) {
+    throw ArgumentError('$pixels px is past what Q.8 holds');
+  }
+  return q8;
+}
+
+/// [corners] as the C ABI's eight words: x then y of each, on Q.8.
+List<int> _cornerWords(GpuCorners corners) {
+  final (a, b, c, d) = corners;
+  return [
+    for (final (x, y) in [a, b, c, d]) ...[_q8(x), _q8(y)],
+  ];
+}
+
+/// One step of a show of screens onto one target ([GpuScreen.showStack]),
+/// bottom to top, on the target's texels — the engine's `ShowStep`
+/// (rust/src/kernels/composite/screen.rs).
+sealed class GpuShowStep {
+  const GpuShowStep();
+}
+
+/// [screen]'s canvas through the camera [inverse] — a target texel to the
+/// canvas's pixel, the affine `[a, b, c, d, e, f]` — sampled by
+/// [sampling], laid in normal at [opacity] (65535 whole).
+final class GpuShowScreen extends GpuShowStep {
+  const GpuShowScreen(
+    this.screen, {
+    required this.inverse,
+    required this.sampling,
+    this.opacity = 65535,
+  });
+
+  final GpuScreen screen;
+  final List<double> inverse;
+  final GpuSampling sampling;
+  final int opacity;
+}
+
+/// Opens a transparent buffer over the one on top.
+final class GpuShowOpen extends GpuShowStep {
+  const GpuShowOpen();
+}
+
+/// Closes the buffer on top onto the one under it, in normal at [opacity]
+/// (65535 whole): a cut's picture at its strength in an O.L.
+final class GpuShowClose extends GpuShowStep {
+  const GpuShowClose({this.opacity = 65535});
+
+  final int opacity;
+}
+
+
+/// Lays a colour, or a checker of two, over the quadrilateral [corners] in
+/// normal, at the coverage its edges leave each texel — whole inside and
+/// none past an upright box of whole texels, a solid's bytes there.
+final class GpuShowQuad extends GpuShowStep {
+  /// [colour] — straight, `A<<24 | B<<16 | G<<8 | R`, its alpha its
+  /// strength.
+  const GpuShowQuad.colour(this.corners, int colour)
+    : light = colour,
+      dark = colour,
+      cell = null,
+      origin = (0, 0);
+
+  /// [dark] where the cell a texel's centre falls in has an odd column +
+  /// row, [light] where even — cells [cell] texels a side, their grid
+  /// through [origin]: the app's checker of a plane that shows nothing,
+  /// 8 logical pixels a cell from the box's corner
+  /// (paper_background.dart `paintAbsentPlane`).
+  const GpuShowQuad.checker(
+    this.corners, {
+    required this.light,
+    required this.dark,
+    required double this.cell,
+    required this.origin,
+  });
+
+  final GpuCorners corners;
+  final int light;
+  final int dark;
+
+  /// Null for a colour.
+  final double? cell;
+  final (double, double) origin;
+}
+
+/// Cuts the buffer on top to the quadrilateral [corners]: each texel of it
+/// at the coverage [GpuShowQuad] lays at, as a clip path cuts a layer.
+final class GpuShowWithin extends GpuShowStep {
+  const GpuShowWithin(this.corners);
+
+  final GpuCorners corners;
 }
 
 /// What a run put: its output tiles' pixels, on the GPU.
@@ -6346,10 +6573,15 @@ final int gpuGridAtlasSide = rust.gridAtlasSide();
 
 /// A frame grid's [ops] drawn on the CPU, on this thread with no engine —
 /// the [width] × [height] pixels of the stream's from ([x], [y]), over
-/// clear, straight RGBA8 row by row: the bytes the grid's pass draws there
-/// (held to them over 600 random tiles,
-/// rust/src/kernels/timeline/grid/cpu_tests.rs). What a frame must show
-/// before its tile is up, the stand-in and the grips.
+/// clear, straight RGBA8 row by row, with [rim] clear pixels round them:
+/// the bytes the grid's pass draws there (held to them over 600 random
+/// tiles, rust/src/kernels/timeline/grid/cpu_tests.rs). What a frame must
+/// show before its tile is up, the stand-in and the grips.
+///
+/// [read] is handed the bytes as the engine drew them, and they are gone
+/// once it returns: what it makes of them is what this answers — a
+/// picture made from them where they lie (the app's
+/// `paintTimelineGridShapes`), or a copy.
 ///
 /// 🗣️Only that (card a-fast-vertical-timeline-scroll-paints-row-pictures-
 /// a-notch-behind-their-labels Q3, 유저 2026-11-26 「타일은 GPU 셰이더로
@@ -6358,15 +6590,19 @@ final int gpuGridAtlasSide = rust.gridAtlasSide();
 ///
 /// Throws [GpuRefused] for a stream the pass refuses — the writer's fault,
 /// which refuses one first — or a letter: the CPU holds no atlas.
-Uint8List gpuGridDrawnOnCpu(
+T gpuGridDrawnOnCpu<T>(
   Int32List ops, {
   int x = 0,
   int y = 0,
   required int width,
   required int height,
+  int rim = 0,
+  required T Function(Uint8List rgba) read,
 }) => using((arena) {
-  final count = width * height * 4;
-  final bytes = arena<Uint8>(_held(count));
+  final count = (width + 2 * rim) * (height + 2 * rim) * 4;
+  // Written whole, the rim too, so never zeroed first ([_readWhole] has
+  // why): 1.1% of a zoom step's main isolate zeroed them (F-658, 12-09).
+  final bytes = arena.using(malloc<Uint8>(_held(count)), malloc.free);
   final words = arena<Int32>(_held(ops.length));
   words.asTypedList(ops.length).setAll(0, ops);
   final drew = rust.gridCpuDraw(
@@ -6374,6 +6610,7 @@ Uint8List gpuGridDrawnOnCpu(
     y,
     width,
     height,
+    rim,
     words,
     ops.length,
     bytes,
@@ -6382,7 +6619,7 @@ Uint8List gpuGridDrawnOnCpu(
   if (!drew) {
     throw GpuRefused(_lastError());
   }
-  return Uint8List.fromList(bytes.asTypedList(count));
+  return read(bytes.asTypedList(count));
 });
 
 /// WHERE A FRAME GRID'S LETTERS LIE on its batch's atlas: each word once,
@@ -6466,17 +6703,22 @@ final class GpuGridShelves {
 /// tile's 3.3 ms on the main PC, of which the GPU's was 6–10 µs
 /// (measure-cold-tiles, 11-15).
 class GpuGridBatch {
-  /// The passes on [engine], compiled for the pictures it draws.
-  GpuGridBatch(GpuEngine engine)
-    : this._(engine, _grid(engine._engine), _wave(engine._engine));
+  /// The passes on [engine], compiled for the pictures it draws — [lost]
+  /// called, where given, each time a flush tells it drew nothing
+  /// ([GpuGridPicture.isLost]).
+  GpuGridBatch(GpuEngine engine, {void Function()? lost})
+    : this._(engine, _grid(engine._engine), _wave(engine._engine), lost);
 
   /// Compiled on [engine] off this isolate, which goes on meanwhile.
-  static Future<GpuGridBatch> opening(GpuEngine engine) async =>
-      GpuGridBatch._(
-        engine,
-        await _compiledOff(engine, _grid),
-        await _compiledOff(engine, _wave),
-      );
+  static Future<GpuGridBatch> opening(
+    GpuEngine engine, {
+    void Function()? lost,
+  }) async => GpuGridBatch._(
+    engine,
+    await _compiledOff(engine, _grid),
+    await _compiledOff(engine, _wave),
+    lost,
+  );
 
   static Pointer<rust.Grid> _grid(Pointer<rust.Engine> on) =>
       rust.gridNew(on);
@@ -6488,10 +6730,14 @@ class GpuGridBatch {
     this._engine,
     Pointer<rust.Grid> tiles,
     Pointer<rust.Wave> sounds,
+    this._lost,
   ) : _givenTiles = _Held(tiles, 'a grid batch'),
       _givenSounds = _Held(sounds, 'a grid batch');
 
   final GpuEngine _engine;
+
+  /// Told each time a flush tells it drew nothing.
+  final void Function()? _lost;
 
   /// The engine's two passes, the tiles' and the sounds', each freed: one
   /// holder each, refused by name once the batch is [free]d ([_Held]).
@@ -6500,6 +6746,20 @@ class GpuGridBatch {
   Pointer<rust.Wave> get _sounds => _givenSounds.ofIt;
   final _Held<rust.Wave> _givenSounds;
   final _shelves = GpuGridShelves();
+
+  /// How many times its atlas was started over, counted from 1: what each
+  /// flush hands the engine, its words placed under it
+  /// ([_startTheAtlasOver]).
+  var _letters = 1;
+
+  /// Nothing on the shelves, under a count of its own: what a flush puts
+  /// after is put again, and a flush the engine still holds from before —
+  /// placed on shelves a failed one was to fill — draws nothing
+  /// (rust/src/kernels/timeline/grid/abi.rs, `gpu_engine_grid_flush`'s 🚨).
+  void _startTheAtlasOver() {
+    _shelves.clear();
+    _letters += 1;
+  }
 
   /// The longest side of a picture the device makes.
   late final int mostSide = rust.gridMostSide(_tiles);
@@ -6557,7 +6817,7 @@ class GpuGridBatch {
         return null;
       }
       flush();
-      _shelves.clear();
+      _startTheAtlasOver();
       fresh = [...words.keys];
       placed = _shelves.place(words)!;
     }
@@ -6579,12 +6839,27 @@ class GpuGridBatch {
   void wave(GpuGridPicture picture, GpuWavePeaks peaks, GpuWaveView view) =>
       _waved.add((_engine._its(picture), _engine._its(peaks), view));
 
-  /// Makes, puts, draws and lays what it holds: one trip to the engine for
-  /// the pictures, one for the rest, and one submit — not waited for: what
-  /// reads a picture after comes after it on the GPU. Throws for a stream
-  /// or a view the passes refuse, or a picture the device fails to make:
-  /// nothing of the batch is drawn then, it holds nothing after, and the
-  /// words it is asked for next are put again.
+  /// Makes, puts, draws and lays what it holds, handed to the engine's
+  /// thread — its pictures handed back at once and made there, the rest
+  /// one body and one submit —, this isolate waiting for none of it: what
+  /// reads a picture after comes after it there and on the GPU. Told once
+  /// that body has run whether it drew: where it did not — a stream, a view
+  /// or letters the passes refuse, a picture the device would not make, or
+  /// a flush before it that failed under the same letters — every picture
+  /// it made, drew or laid a sound over is lost ([GpuGridPicture.isLost]),
+  /// its atlas is started over ([_startTheAtlasOver]) and [_lost] is told:
+  /// what holds them draws them again. Throws, nothing handed over, for
+  /// streams that end before they begin — its pictures lost all the same,
+  /// as where it drew nothing — and it holds nothing after.
+  ///
+  /// 🚨TOLD BY A WORD OF ITS OWN (card a-grid-screen-present-blocks-the-ui-
+  /// thread, 2026-12-08 — the law `Pool::lands_unwaited` keeps): a done is
+  /// told of the first body handed over that failed since the last,
+  /// whoever asks it — a screen's present, the canvas's, a frame
+  /// picture's —, so no batch could tell from one which of its flushes drew
+  /// nothing. ↩️A trip this isolate waited for, that threw where it drew
+  /// nothing, till then: 🔬it stood 168–214 ms behind a frame's compose on
+  /// the Surface Pro 11, in a grid screen's present.
   void flush() {
     if (_pending.isEmpty &&
         _puts.isEmpty &&
@@ -6601,98 +6876,162 @@ class GpuGridBatch {
     _drawn.clear();
     _waved.clear();
     _flushes += 1;
+    final itsPictures = <GpuGridPicture>{
+      ...pending,
+      for (final (picture, _) in drawn) picture,
+      for (final (picture, _, _) in waved) picture,
+    }.toList();
+    final told = Completer<bool>();
+    for (final picture in itsPictures) {
+      picture._drawn = told.future;
+    }
     try {
-      using((arena) {
-        final made = arena<Pointer<rust.GridPicture>>(_held(pending.length));
-        final sizes = arena<Uint32>(_held(2 * pending.length));
-        for (final (index, picture) in pending.indexed) {
-          sizes[2 * index] = picture.width;
-          sizes[2 * index + 1] = picture.height;
-        }
-        _done(
-          rust.gridPicturesNew(_engine._engine, sizes, pending.length, made),
-        );
-        for (final (index, picture) in pending.indexed) {
-          _engine._its(picture)._given = _Held(made[index], 'a grid picture');
-        }
-        final boxes = arena<Uint32>(_held(4 * puts.length));
-        final length = puts.fold(
-          0,
-          (sum, put) => sum + put.letters.alpha.length,
-        );
-        final bytes = arena<Uint8>(_held(length));
-        var end = 0;
-        for (final (index, (:x, :y, :letters)) in puts.indexed) {
-          boxes
-              .asTypedList(4 * puts.length)
-              .setAll(4 * index, [x, y, letters.width, letters.height]);
-          bytes.asTypedList(length).setAll(end, letters.alpha);
-          end += letters.alpha.length;
-        }
-        final tiles = arena<Pointer<rust.GridPicture>>(_held(drawn.length));
-        final ends = arena<Uint32>(_held(drawn.length));
-        final words = drawn.fold(0, (sum, tile) => sum + tile.$2.length);
-        final stream = arena<Int32>(_held(words));
-        end = 0;
-        for (final (index, (picture, ops)) in drawn.indexed) {
-          tiles[index] = _engine._its(picture)._picture;
-          stream.asTypedList(words).setAll(end, ops);
-          end += ops.length;
-          ends[index] = end;
-        }
-        final under = arena<Pointer<rust.GridPicture>>(_held(waved.length));
-        final peaks = arena<Pointer<rust.WavePeaks>>(_held(waved.length));
-        final views = arena<Int32>(_held(11 * waved.length));
-        for (final (index, (picture, sound, view)) in waved.indexed) {
-          under[index] = _engine._its(picture)._picture;
-          peaks[index] = _engine._its(sound)._peaks;
-          views.asTypedList(11 * waved.length).setAll(11 * index, [
-            view.along0,
-            view.length,
-            if (view.vertical) 1 else 0,
-            view.frameQ8,
-            view.fpsNumerator,
-            view.fpsDenominator,
-            view.bucketsPerSecond,
-            view.leadingFrames,
-            view.acrossQ8,
-            view.gainQ16,
-            view.rgba,
-          ]);
-        }
-        final flushed = rust.gridFlush(
-          _tiles,
-          _sounds,
-          _engine._engine,
-          boxes,
-          puts.length,
-          bytes,
-          tiles,
-          ends,
-          drawn.length,
-          stream,
-          under,
-          peaks,
-          views,
-          waved.length,
-        );
-        // Their peaks were read on the engine's thread: none is let go of
-        // before (a list on the stack keeps nothing alive — [Finalizable]
-        // holds a variable).
-        for (final (_, sound, _) in waved) {
-          _reachable(sound);
-        }
-        _done(flushed);
-      });
+      final handed = _toldFlushes.handing(
+        (batch: this, pictures: itsPictures, told: told),
+        (number) => using((arena) {
+          final made = arena<Pointer<rust.GridPicture>>(
+            _held(pending.length),
+          );
+          final sizes = arena<Uint32>(_held(2 * pending.length));
+          for (final (index, picture) in pending.indexed) {
+            sizes[2 * index] = picture.width;
+            sizes[2 * index + 1] = picture.height;
+          }
+          rust.gridPicturesNew(_engine._engine, sizes, pending.length, made);
+          for (final (index, picture) in pending.indexed) {
+            _engine._its(picture)._given = _Held(
+              made[index],
+              'a grid picture',
+            );
+          }
+          final boxes = arena<Uint32>(_held(4 * puts.length));
+          final length = puts.fold(
+            0,
+            (sum, put) => sum + put.letters.alpha.length,
+          );
+          final bytes = arena<Uint8>(_held(length));
+          var end = 0;
+          for (final (index, (:x, :y, :letters)) in puts.indexed) {
+            boxes
+                .asTypedList(4 * puts.length)
+                .setAll(4 * index, [x, y, letters.width, letters.height]);
+            bytes.asTypedList(length).setAll(end, letters.alpha);
+            end += letters.alpha.length;
+          }
+          final tiles = arena<Pointer<rust.GridPicture>>(
+            _held(drawn.length),
+          );
+          final ends = arena<Uint32>(_held(drawn.length));
+          final words = drawn.fold(0, (sum, tile) => sum + tile.$2.length);
+          final stream = arena<Int32>(_held(words));
+          end = 0;
+          for (final (index, (picture, ops)) in drawn.indexed) {
+            tiles[index] = _engine._its(picture)._picture;
+            stream.asTypedList(words).setAll(end, ops);
+            end += ops.length;
+            ends[index] = end;
+          }
+          final under = arena<Pointer<rust.GridPicture>>(
+            _held(waved.length),
+          );
+          final peaks = arena<Pointer<rust.WavePeaks>>(_held(waved.length));
+          final views = arena<Int32>(_held(11 * waved.length));
+          for (final (index, (picture, sound, view)) in waved.indexed) {
+            under[index] = _engine._its(picture)._picture;
+            peaks[index] = _engine._its(sound)._peaks;
+            views.asTypedList(11 * waved.length).setAll(11 * index, [
+              view.along0,
+              view.length,
+              if (view.vertical) 1 else 0,
+              view.frameQ8,
+              view.fpsNumerator,
+              view.fpsDenominator,
+              view.bucketsPerSecond,
+              view.leadingFrames,
+              view.acrossQ8,
+              view.gainQ16,
+              view.rgba,
+            ]);
+          }
+          final flushed = rust.gridFlush(
+            _tiles,
+            _sounds,
+            _engine._engine,
+            boxes,
+            puts.length,
+            bytes,
+            tiles,
+            ends,
+            drawn.length,
+            stream,
+            under,
+            peaks,
+            views,
+            waved.length,
+            _letters,
+            _toldFlushes.told,
+            number,
+          );
+          // Their peaks are read on the engine's thread: none is let go of
+          // before it is handed over — one let go of after goes behind it
+          // there (`gpu_engine_wave_peaks_free`) — and a list on the stack
+          // keeps nothing alive ([Finalizable] holds a variable).
+          for (final (_, sound, _) in waved) {
+            _reachable(sound);
+          }
+          return flushed ? 1 : 0;
+        }),
+      );
+      _done(handed > 0);
     } on Object {
-      // Its letters may not be on the atlas: every word is put again.
-      _shelves.clear();
+      // Nothing handed over, or not all of it: drawn as a flush that drew
+      // nothing is — one road with the one told so (브러시/렌더링 20:4x ⓐ).
+      if (!told.isCompleted) {
+        _drewNothing(itsPictures);
+        told.complete(false);
+      }
       rethrow;
     }
   }
 
+  /// The flushes handed over, and what each one tells: where it drew
+  /// nothing, its pictures are lost ([_drewNothing]).
+  static final _toldFlushes =
+      _Told<
+        ({
+          GpuGridBatch batch,
+          List<GpuGridPicture> pictures,
+          Completer<bool> told,
+        })
+      >((
+        _,
+        flushed,
+        drew,
+      ) {
+        if (!drew) {
+          flushed.batch._drewNothing(flushed.pictures);
+        }
+        flushed.told.complete(drew);
+      });
+
+  /// A flush of [pictures] drew nothing: they are lost, and every word is
+  /// put again — and whoever holds them is told ([_lost]), after the turn
+  /// it is learnt in: a flush that throws does so where it was asked, a
+  /// screen's paint among them, and what holds them paints again.
+  void _drewNothing(List<GpuGridPicture> pictures) {
+    for (final picture in pictures) {
+      picture._isLost = true;
+    }
+    _startTheAtlasOver();
+    if (_lost case final lost?) {
+      scheduleMicrotask(lost);
+    }
+  }
+
   /// The bytes it keeps between its flushes — its letters' atlas, its
-  /// planes, the waves' unders — for the memory census.
+  /// planes, the waves' unders — for the memory census: as the last body
+  /// on the engine's thread that held them told them, no hand on a pass a
+  /// body may hold.
   int get keptBytes => rust.gridKeptBytes(_tiles, _sounds);
 
   /// What it keeps between its flushes, let go of once what it holds is
@@ -6700,7 +7039,7 @@ class GpuGridBatch {
   void letGoKept() {
     flush();
     rust.gridLetGoKept(_tiles, _sounds, _engine._engine);
-    _shelves.clear();
+    _startTheAtlasOver();
   }
 
   /// [picture] freed: nothing of it is made, drawn or laid after.
@@ -6730,6 +7069,28 @@ class GpuGridPicture implements _OfAnEngine {
   /// in a holder of its own — refused by name once it is [free]d, made or
   /// not ([_Held]).
   _Held<rust.GridPicture> _given = _Held(nullptr, 'a grid picture');
+
+  /// Whether a flush that made, drew or laid a sound over it drew nothing
+  /// ([GpuGridBatch.flush]): what it holds is no picture of what it was
+  /// asked, and what holds it draws it again — told so by its batch's
+  /// `lost`. Once lost, lost: a later flush that drew it well does not take
+  /// it back — it is drawn anew all the same, the side that draws more.
+  /// ⛔Never kept as drawn: a picture baked wrong and kept, where nothing
+  /// tells it, is what the engine's unwaited bodies are not to leave
+  /// (브러시/렌더링 2026-12-08 19:02 ⓒ).
+  bool get isLost => _isLost;
+  var _isLost = false;
+
+  /// Whether the flush that last made, drew or laid a sound over it drew,
+  /// once the engine tells it — its batch flushed first where it is unmade:
+  /// what a caller that reads it once, not kept to be told it is lost
+  /// ([isLost]), waits for before it trusts what it reads.
+  Future<bool> get drawn {
+    _picture;
+    return _drawn;
+  }
+
+  late Future<bool> _drawn;
 
   @override
   GpuEngine get _engine => _batch._engine;
@@ -6815,9 +7176,16 @@ class GpuGridLay {
 
   /// The pixels [rect] of [target] — (left, top, right, bottom) — clear,
   /// and each of [laid] over the pixels whose centres its `onto` holds, a
-  /// later one over an earlier; submits the work, waiting for none of it
-  /// ([GpuEngine.done]). Throws for a rect past the target and a tile laid
-  /// from past its picture or onto no box.
+  /// later one over an earlier: handed to the engine's thread, this isolate
+  /// waiting for none of it. Its failure — a rect past the target, a tile
+  /// laid from past its picture or onto no box, a picture not made — is
+  /// this isolate's next done's ([GpuEngine.done]): the one its screen
+  /// puts its frame up by.
+  ///
+  /// 🚨WAITS FOR NO TURN (card a-grid-screen-present-blocks-the-ui-thread,
+  /// 2026-12-08 — rust/src/kernels/timeline/grid/abi.rs,
+  /// `gpu_engine_grid_lay`). ↩️It waited for its turn of the engine's
+  /// thread, and threw where it failed, till then.
   void lay(
     GpuSurface target,
     (int, int, int, int) rect,
@@ -6836,16 +7204,14 @@ class GpuGridLay {
           .asTypedList(8 * laid.length)
           .setAll(8 * index, [x0, y0, x1, y1, u0, v0, u1, v1]);
     }
-    _done(
-      rust.gridLay(
-        _lay,
-        _engine._engine,
-        _engine._toDrawOn(target, rect),
-        edges,
-        pictures,
-        boxes,
-        laid.length,
-      ),
+    rust.gridLay(
+      _lay,
+      _engine._engine,
+      _engine._toDrawOn(target, rect),
+      edges,
+      pictures,
+      boxes,
+      laid.length,
     );
   });
 

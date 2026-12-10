@@ -99,6 +99,12 @@ ProgramKeymap? readShortcutFile(String name, List<int> bytes) {
 /// `config.ini`, key by key. Only the commands a preset row names are here
 /// (a test holds the two together); another language comes in when a file
 /// saved in it does.
+/// ⚠️The names below `DisplayAllLayer` came with no saved text that shows
+/// them (brushes-for-release, 2026-12-09): each is the program's
+/// own Japanese string (`Resources/data/japanese.tvpaint.loc`) whose
+/// English one (`english.tvpaint.loc`, the same number) names the command —
+/// MY READING of which command each is, as each name above is a string of
+/// that file.
 @visibleForTesting
 const Map<String, String> tvpaintShownNames = {
   'LayerLeft': 'レイヤー: 左に移動',
@@ -159,6 +165,24 @@ const Map<String, String> tvpaintShownNames = {
   'UserAppendImageProject': 'プロジェクト: 今のフレームに画像を挿入',
   'ca31b5da-336f-5f4b-9b04-cd9003c43868': 'レイヤープリセット: Anim Layer',
   'DisplayAllLayer': 'レイヤー: 現在のレイヤーを見る / すべて',
+  'CutStayPut': 'TVPaint Animation: 選択範囲をカット (姿勢を崩さない)',
+  'SelectDelStayPut': 'TVPaint Animation: 選択範囲を削除 (姿勢を崩さない)',
+  'LayerDuplicate': 'レイヤー: レイヤーの複製',
+  'ToolPen': 'ツール オプション: ペン',
+  'ToolAirBrush': 'ツール オプション: エアブラシ',
+  'ToolPencil': 'ツール オプション: 色鉛筆',
+  'ToolCustom': 'ツール オプション: カスタムブラシ',
+  'ToolEraser': 'ツール オプション: 消しゴム',
+  'SelectInvert': '形状選択: 反転',
+  'FullScreen': 'TVPaint Animation: フルスクリーン',
+  'LayerRename': 'レイヤー: 名前の変更',
+  'RenameClip': 'プロジェクト: クリップ: 名前を変える',
+  'ShapeFreeHandFill': '形状: 塗りつぶしフリーハンド',
+  'SelectShapeFreeHand': '形状選択: なげなわ',
+  'SelectShapeRect': '形状選択: 長方形',
+  'SelectShapePolygone': '形状選択: 多角形',
+  'CutBrushFreeHand': 'ブラシ: なげなわで切り取り・カット',
+  'UserInsertImageProject': 'プロジェクト: 次のフレームに画像を挿入',
 };
 
 final Map<String, String> _tvpaintCommandsByShownName = {
@@ -317,6 +341,18 @@ const Map<String, LogicalKeyboardKey> _tvpaintNamedKeys = {
 /// its name is not); a menu command by its own name.
 String clipStudioTool(int identifier) => 'tool:$identifier';
 
+/// The command of the CLIP STUDIO sub tool on the palette's row [node] — one
+/// of the user's own brushes or tools there, which no row of any table
+/// names: the app holds no brush of the program's to take its key.
+///
+/// 🗣️brushes-for-release (유저 2026-12-09): 「그룹에 없는 걸 이을 때도
+/// 문제없지? … 다른 것처럼 무시하게 되면 문제없는데. 이상한 거로 연결 안
+/// 되고」 — a key whose target the app does not have is counted as one with
+/// no action and left there, never put on something like it.
+/// ↩️Until then the reader dropped a sub tool's key unsaid, and the import
+/// said fewer keys than the file holds.
+String clipStudioSubTool(int node) => 'subtool:$node';
+
 /// Reads CLIP STUDIO PAINT's keys out of [bytes]: a shortcut set (`.khc` —
 /// `shortcutmenu`, its menus' keys) or a tool palette (`.todb` — `Node`, a
 /// key per tool). Null for bytes that are neither.
@@ -384,16 +420,20 @@ ProgramChord? _clipStudioChord(String name, int modifiers) {
 }
 
 /// Each kind of tool the palette holds, with the keys of its nodes. A node
-/// of no kind of its own (`0`) is no command here.
+/// of no kind of its own (`0`) is a sub tool, its own command
+/// ([clipStudioSubTool]).
 ProgramKeymap _clipStudioTools(Database database) =>
     _keymapOf(KeymapProgram.clipStudio, [
       for (final row in database.select(
-        'SELECT NodeDefaultIdentifier, NodeShortCutKey FROM Node '
-        'WHERE NodeDefaultIdentifier > 0 AND NodeShortCutKey > 0 '
+        'SELECT _PW_ID, NodeDefaultIdentifier, NodeShortCutKey FROM Node '
+        'WHERE NodeShortCutKey > 0 '
         'ORDER BY _PW_ID',
       ))
         (
-          clipStudioTool(row['NodeDefaultIdentifier'] as int),
+          switch (row['NodeDefaultIdentifier']) {
+            final int kind when kind > 0 => clipStudioTool(kind),
+            _ => clipStudioSubTool(row['_PW_ID'] as int),
+          },
           switch (_clipStudioToolKey(row['NodeShortCutKey'] as int)) {
             final key? => ProgramChord(key),
             null => null,

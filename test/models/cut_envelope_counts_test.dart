@@ -138,7 +138,12 @@ void main() {
 
     expect(
       [for (final row in rows) (row.name, row.genga, row.douga, row.shiage)],
-      [('A', 3, 0, 0), ('STILL', 1, 0, 0), ('EMPTY', 0, 0, 0), ('PAINT', 0, 0, 1)],
+      [
+        ('A', 3, null, null),
+        ('STILL', 1, null, null),
+        ('EMPTY', 0, null, null),
+        ('PAINT', null, null, 1),
+      ],
     );
   });
 
@@ -170,7 +175,11 @@ void main() {
         reason: 'the 動画 row is the CELL block\'s, not 原画',
       );
       expect(rows.first.douga, 7);
-      expect(rows.last.douga, 0, reason: 'B has no 動画 row yet');
+      expect(
+        rows.last.douga,
+        isNull,
+        reason: 'B has no 動画 row yet — none, not 0 (F-674)',
+      );
     });
 
     test('a 動画 label counts as 動画 whatever its revise', () {
@@ -187,7 +196,7 @@ void main() {
         ]),
       );
 
-      expect(rows.single.genga, 0);
+      expect(rows.single.genga, isNull);
       expect(rows.single.douga, 4);
     });
 
@@ -200,7 +209,7 @@ void main() {
       );
 
       expect(rows.single.genga, 3);
-      expect(rows.single.douga, 0);
+      expect(rows.single.douga, isNull);
       expect(rows.single.shiage, 5);
     });
 
@@ -222,7 +231,7 @@ void main() {
       );
 
       expect(rows.single.genga, 2);
-      expect(rows.single.douga, 0, reason: '動画 is no longer estimated');
+      expect(rows.single.douga, isNull, reason: '動画 is no longer estimated');
     });
 
     test('🗣️F-578 · H103: a row counts where the sheet prints it — 原画 for '
@@ -233,13 +242,13 @@ void main() {
       // 이건 애니메이션레이어도 마찬가지임」 · Q5 「라벨없음도 액션란 취급 …
       // 컷봉투의 원화 갯수 샌다던가 그런거도 다 법 통일」 · 2026-11-30
       // (H103): 「이미지레이어 … 애니메이션레이어이랑 동일 규칙 적용」.
-      const counted = <LayerProcess?, (int, int, int)?>{
-        null: (1, 0, 0),
-        LayerProcess.layout: (1, 0, 0),
-        LayerProcess.roughKey: (1, 0, 0),
-        LayerProcess.key: (1, 0, 0),
-        LayerProcess.inbetween: (0, 1, 0),
-        LayerProcess.finish: (0, 0, 1),
+      const counted = <LayerProcess?, (int?, int?, int?)?>{
+        null: (1, null, null),
+        LayerProcess.layout: (1, null, null),
+        LayerProcess.roughKey: (1, null, null),
+        LayerProcess.key: (1, null, null),
+        LayerProcess.inbetween: (null, 1, null),
+        LayerProcess.finish: (null, null, 1),
         LayerProcess.conte: null,
         LayerProcess.paper: null,
         LayerProcess.art: null,
@@ -320,10 +329,31 @@ void main() {
     expect(cutEnvelopeCelTotal(rows).genga, 5);
   });
 
-  test('a cut with no cels totals to zero rather than throwing', () {
+  test('a cut with no cels totals to nothing rather than throwing', () {
     final rows = cutEnvelopeCelCounts(_cut(const []));
 
     expect(rows, isEmpty);
-    expect(cutEnvelopeCelTotal(rows).genga, 0);
+    expect(cutEnvelopeCelTotal(rows).genga, isNull);
+  });
+
+  test('🗣️F-674: a stage counts only where the cel has a row in it — a '
+      'row with no drawings yet is 0, no row is none', () {
+    // 유저 2026-12-09: 「동화란이나 트레스/페인트란, 액션란에 셀 생기면
+    // 거기도 숫자 0으로 채워지는데 안채워지도록. 해당 공정의 셀이
+    // 존재해야만 채워지도록」.
+    final rows = cutEnvelopeCelCounts(
+      _cut([
+        _layer('A', id: 'A-key', frames: 3),
+        _layer('A', id: 'A-douga', mark: _inbetween),
+        _layer('B', frames: 2),
+      ]),
+    );
+
+    expect(
+      [for (final row in rows) (row.name, row.genga, row.douga, row.shiage)],
+      [('A', 3, 0, null), ('B', 2, null, null)],
+    );
+    final total = cutEnvelopeCelTotal(rows);
+    expect((total.genga, total.douga, total.shiage), (5, 0, null));
   });
 }

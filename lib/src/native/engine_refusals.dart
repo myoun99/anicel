@@ -137,6 +137,10 @@ abstract final class EngineRefusals {
   /// Watches both doors, for the app's lifetime: `main`, once — each still
   /// hears what it heard. [openAnother] is how the app opens another
   /// engine: the launch's own path, but for a test that stands in for it.
+  ///
+  /// ⛔SECOND: `CaughtErrors.install` wraps the same two doors (F-655).
+  /// Two, so not merged (3의 규칙, CLAUDE.md 절대명령 1); a third merges the
+  /// three.
   static void install({
     Future<void> Function() openAnother = openTheAppsEngineAgain,
   }) {

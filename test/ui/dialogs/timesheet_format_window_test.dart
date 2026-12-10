@@ -412,10 +412,10 @@ void main() {
         [
           'Anicel 3 sec (A3 150dpi)',
           'Anicel 6 sec (A3 150dpi)',
-          'A3 6 sec (A3 150dpi)',
-          'B4 3 sec (B4 150dpi)',
-          'B4 6 sec (B4 150dpi)',
-          'Ponoc 6 sec (B4 150dpi)',
+          'XDTS Viewer A3 6 sec (A3 150dpi)',
+          'XDTS Viewer B4 3 sec (B4 150dpi)',
+          'XDTS Viewer B4 6 sec (B4 150dpi)',
+          'XDTS Viewer Ponoc 6 sec (B4 150dpi)',
         ],
       );
       expect(sheetPaperList(tester).label, 'Anicel 6 sec (A3 150dpi)');

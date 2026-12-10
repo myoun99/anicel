@@ -234,6 +234,35 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('BAKED with its sound, ONE undo takes both too — the step is '
+      'made on the row it seats the user on, so the first undo does not walk '
+      'to the row before', (tester) async {
+    debugVideoDecodeBackend = FakeVideoBackend(frameCount: 24);
+    final s = session();
+    final start = s.activeCutGlobalStartFrame;
+    final layersBefore = s.requireActiveCut.layers.length;
+
+    expect(
+      await place(
+        tester,
+        s,
+        rasterize: true,
+        parts: MovieParts.pictureAndSound,
+      ),
+      isTrue,
+    );
+    expect(s.activeLayerId, movieRow(s).id, reason: 'premise: seated on it');
+
+    s.undo();
+
+    expect(s.requireActiveCut.layers, hasLength(layersBefore));
+    expect(
+      s.activeTrack.seLayers.every((layer) => layer.timeline[start] == null),
+      isTrue,
+    );
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('its sound ALONE goes through a sound\'s own door — let go on '
       'an SE row\'s cell, that row from that cell — and the pool keeps ONE '
       'entry, the movie, not a sound', (tester) async {

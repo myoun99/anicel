@@ -163,40 +163,74 @@ TimelineBlockLook timelineBlockLookOn(
   ground: face.ground,
 );
 
-/// What [row]'s FRAME block over [frameIndex] is, made of [paper] — the ONE
-/// answer its paper, its cel name, its 코마 number and its grips are drawn
-/// from.
+/// What each FRAME block of [row] is — the ONE answer its paper, its cel
+/// name, its 코마 number and its grips are drawn from.
 ///
 /// A cel whose picture could not be read is a fault: its block is red
 /// ([timelineUnreadableCelPaperColor], frame-picture-indicator-Q1 b) and
 /// never taken for empty.
-TimelineBlockFace timelineFrameBlockFace(
-  TimelineBlockRow row,
-  int frameIndex, {
-  required Color paper,
-}) {
-  final content = row.content;
-  final unreadable = content?.cannotRead(row.layer, frameIndex) ?? false;
-  final drawn =
-      unreadable || (content?.hasContent(row.layer, frameIndex) ?? true);
-  return (
-    state: timelineBlockStateOf(shown: row.shown, drawn: drawn),
-    paper: _paperOf(paper, unreadable: unreadable),
-    ground: row.ground,
-  );
-}
+///
+/// 🗣️F-658-Q3 (유저 2026-12-08 「칸마다 진짜 그림을 빠르게 — 구조로」): what a
+/// block's cel holds is asked once while the row's content's revision
+/// stands, which moves whenever an answer can have
+/// ([TimelineCelContentSource.revision]). ↩️Every painter of a row asked it
+/// again at every zoom step, a lookup of the cel in its cut each time
+/// (🔬the conte view on this Surface, 12-09: the cells' 2.9% of the main
+/// isolate's step, the 코마 numbers' 0.7%, the grips' 0.5%). Its readers ask
+/// at a block's first frame or a stretch's, so it keeps a few answers a
+/// block — never one a frame.
+final class TimelineBlockFaces {
+  TimelineBlockFaces(this.row);
 
-/// The look of [row]'s FRAME block over [frameIndex], made of [paper] with
-/// words in [ink] ([timelineFrameBlockFace]).
-TimelineBlockLook timelineFrameBlockLook(
-  TimelineBlockRow row,
-  int frameIndex, {
-  required Color paper,
-  required Color ink,
-}) => timelineBlockLookOn(
-  timelineFrameBlockFace(row, frameIndex, paper: paper),
-  ink: ink,
-);
+  final TimelineBlockRow row;
+
+  /// What [_holdsAt] read, at the revision [_heldAt].
+  final Map<int, ({bool unreadable, bool drawn})> _holds = {};
+  int? _heldAt;
+
+  /// What the block over [frameIndex] is, made of [paper].
+  TimelineBlockFace at(int frameIndex, {required Color paper}) {
+    final (:unreadable, :drawn) = _holdsAt(frameIndex);
+    return (
+      state: timelineBlockStateOf(shown: row.shown, drawn: drawn),
+      paper: _paperOf(paper, unreadable: unreadable),
+      ground: row.ground,
+    );
+  }
+
+  /// The look of the block over [frameIndex], made of [paper] with words in
+  /// [ink] ([at]).
+  TimelineBlockLook lookAt(
+    int frameIndex, {
+    required Color paper,
+    required Color ink,
+  }) => timelineBlockLookOn(at(frameIndex, paper: paper), ink: ink);
+
+  /// Whether the cel of the block over [frameIndex] could not be read, and
+  /// whether it is drawn — what it holds, or that fault; every block drawn
+  /// where the row tells nothing. Read at the revision standing now: what
+  /// was read at another is let go of first.
+  ({bool unreadable, bool drawn}) _holdsAt(int frameIndex) {
+    final content = row.content;
+    final now = content?.revision.value;
+    if (_heldAt != now) {
+      _holds.clear();
+      _heldAt = now;
+    }
+    return _holds[frameIndex] ??= _readAt(content, frameIndex);
+  }
+
+  ({bool unreadable, bool drawn}) _readAt(
+    TimelineCelContentSource? content,
+    int frameIndex,
+  ) {
+    final unreadable = content?.cannotRead(row.layer, frameIndex) ?? false;
+    return (
+      unreadable: unreadable,
+      drawn: unreadable || (content?.hasContent(row.layer, frameIndex) ?? true),
+    );
+  }
+}
 
 /// A block's [paper] — red where what it holds cannot be read or played.
 Color _paperOf(Color paper, {required bool unreadable}) =>
@@ -214,7 +248,7 @@ TimelineBlockState timelineRowStateOf(BuildContext context, Layer layer) =>
 /// the grips on them — in [timelineRowStateOf], onto the host's ground
 /// ([TimelineGridLaw]): 🗣️I-129 「이 비지블시 비활성화색은 키던
 /// 프레임블록이던 동일하게 법통일해서」. One that is [unreadable] is red, as
-/// [timelineFrameBlockFace]'s is.
+/// a frame block's is ([TimelineBlockFaces]).
 TimelineBlockFace timelineRowFaceOf(
   BuildContext context,
   Layer layer, {

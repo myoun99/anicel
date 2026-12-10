@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart' show ValueKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/services/wait_window.dart' show StepUnderWay;
 import 'package:anicel/src/ui/dialogs/app_progress_dialog.dart';
 
 import 'settle_async.dart';
@@ -95,7 +96,8 @@ void expectOneBar(List<double> told, List<double> stops) {
 }
 
 /// The wait window [press] stood behind — read while it was up, and gone
-/// now — or null when the press stood behind none.
+/// now — or null when the press stood behind none: a step on one block,
+/// which works out ahead with no window ([StepUnderWay]), taken here.
 ///
 /// For a step that runs on the frame clock alone (F-551's doors: a step
 /// taken whole on the UI thread once the window is drawn); work that hops
@@ -136,6 +138,13 @@ Future<AppProgressDialog?> stepBehind(
 ) async {
   final seen = _WindowSeen(tester);
   await press();
+  // Taken where it stands, as anything that comes next would take it: the
+  // frames after it are the ones it landed in, as when it was taken at the
+  // press. ⛔Not waited out on the machine's clock: a frame picture made
+  // ahead meanwhile was left unfreed as the test ended. What it works out
+  // ahead is pinned where that is the question
+  // (a_step_on_one_block_takes_no_window_test, brush_canvas_selection_test).
+  StepUnderWay.instance.settle();
   final window = find.byType(AppProgressDialog);
   bool over() => seen.window != null && window.evaluate().isEmpty;
   // Frames counted, not settled: the spinner turns until the step is over,
@@ -246,3 +255,18 @@ Future<void> settleBehindTheWaitWindow(
 /// and 1ms alike. ⛔Not the shared beat: a window that waits for something
 /// NOT to happen (`lendBothClocks`) is as long as its beats.
 const _hop = Duration(milliseconds: 1);
+
+/// Waits out the step on one block a press took, as the app works it out
+/// ahead ([StepUnderWay]) — once it has landed, frames drawn after it: what
+/// a press shows once its step is taken, by the law it is taken by
+/// (a-single-cel-confirm-still-waits-for-the-gpu-in-its-step-Q1 = a, 유저
+/// 2026-12-09: 「상자는 착지가 다 될 때까지 그대로, 그다음 한 번에 닫힘」).
+Future<void> theStepUnderWayLands(WidgetTester tester) async {
+  await settleAsync(tester, () => !StepUnderWay.instance.isUnderWay);
+  expect(
+    StepUnderWay.instance.isUnderWay,
+    isFalse,
+    reason: 'the step on one block landed',
+  );
+  await tester.pump();
+}

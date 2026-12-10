@@ -148,6 +148,14 @@ class HistoryManager extends ChangeNotifier {
   StandingPlace? get redoPlace =>
       _redoStack.isEmpty ? null : places.of(_redoStack.last);
 
+  /// Whether the next undo — or, with [undo] false, the next redo — is a
+  /// step a band's move wrote ([carriesTheBand]).
+  bool nextCarriesTheBand({required bool undo}) =>
+      switch ((undo ? _undoStack : _redoStack).lastOrNull) {
+        final step? => carriesTheBand(step),
+        null => false,
+      };
+
   /// Leaves the way back on the redo side — the undo that walked to an edit
   /// calls this, so the redo that answers it walks back (「리두대칭」).
   ///

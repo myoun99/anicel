@@ -33,10 +33,10 @@ void main() {
     final history = HistoryManager();
 
     history.execute(
-      BrushStrokeHistoryCommand(
+      BrushStrokeHistoryCommand.of(
         coordinator: coordinator,
         strokeData: BrushStrokeCommitData(sourceDabs: [_dab(0), _dab(1)]),
-      ),
+      )!,
     );
 
     final afterStroke = coordinator.currentSurfaceOf(
@@ -61,35 +61,61 @@ void main() {
     );
   });
 
-  test('a no-pixel stroke stays inert: undo/redo never disturb an '
-      'unrelated state and nothing is retained', () {
+  // 🗣️F-666: a no-op stroke must create no undo entry — known before the
+  // step is made, so none is. ↩️It stood on the stack inert: one Ctrl+Z
+  // that did nothing, and the redo line thrown away for it.
+  test('a no-pixel stroke makes no step', () {
     final coordinator = _coordinator();
     final history = HistoryManager();
     history.execute(
-      BrushStrokeHistoryCommand(
+      BrushStrokeHistoryCommand.of(
         coordinator: coordinator,
         strokeData: BrushStrokeCommitData(sourceDabs: [_dab(0)]),
-      ),
+      )!,
     );
     final afterFirst = coordinator.currentSurfaceOf(coordinator.activeFrameKey);
 
-    final inert = BrushStrokeHistoryCommand(
+    final none = BrushStrokeHistoryCommand.of(
       coordinator: coordinator,
       strokeData: BrushStrokeCommitData(
         sourceDabs: [_dab(0).copyWith(opacity: 0)],
       ),
     );
-    history.execute(inert);
-    expect(inert.estimatedRetainedBytes(undone: false), 0);
 
-    history.undo(); // the inert command: must not touch pixels
+    expect(none, isNull);
     expect(
       identical(
         coordinator.currentSurfaceOf(coordinator.activeFrameKey),
         afterFirst,
       ),
       isTrue,
+      reason: 'working out what it lands writes nothing',
     );
+  });
+
+  // Worked out as it is made, a step lands what it worked out — unless the
+  // cel was written in between (a step folded before it), and then it
+  // lands on the cel as it is.
+  test('a step made before another wrote the cel lands on what the cel is '
+      'when it runs', () {
+    final coordinator = _coordinator();
+    final history = HistoryManager();
+    final left = BrushStrokeHistoryCommand.of(
+      coordinator: coordinator,
+      strokeData: BrushStrokeCommitData(sourceDabs: [_dab(0)]),
+    )!;
+    final right = BrushStrokeHistoryCommand.of(
+      coordinator: coordinator,
+      strokeData: BrushStrokeCommitData(sourceDabs: [_dab(1)]),
+    )!;
+
+    history.execute(left);
+    history.execute(right);
+
+    // ⛔Mutation: install what [right] worked out whatever the cel is → the
+    // cel before [left], with [right]'s dab alone: [left]'s pixel is gone.
+    expect(pixelAt(coordinator, 0, 0), isNot(0));
+    expect(pixelAt(coordinator, 1, 1), isNot(0));
   });
 
   test('the command drops its one-shot payload after the first execute '
@@ -99,10 +125,10 @@ void main() {
     // ⚠️The FIRST stroke on an empty surface owes nothing: it CREATED the
     // tile, so the pre-image has none and undoing restores their absence.
     // Materialise the tile first, or this measures the wrong thing.
-    final seeding = BrushStrokeHistoryCommand(
+    final seeding = BrushStrokeHistoryCommand.of(
       coordinator: coordinator,
       strokeData: BrushStrokeCommitData(sourceDabs: [_dab(0)]),
-    )..execute();
+    )!..execute();
     expect(seeding.estimatedRetainedBytes(undone: false), 0);
 
     final before = coordinator.currentSurfaceOf(coordinator.activeFrameKey);
@@ -110,10 +136,10 @@ void main() {
     // copy comes, and weighs nothing here till then
     // (`BitmapTile.ownBytes`).
     theCopiesComeOf([before]);
-    final command = BrushStrokeHistoryCommand(
+    final command = BrushStrokeHistoryCommand.of(
       coordinator: coordinator,
       strokeData: BrushStrokeCommitData(sourceDabs: [_dab(1)]),
-    );
+    )!;
     expect(command.retainsCommitPayload, isTrue);
 
     command.execute();
@@ -135,7 +161,7 @@ void main() {
   // lands — so the command hands it on, whichever road the stroke takes.
   test('a stroke carried in with its selection lands cut by it', () {
     final coordinator = _coordinator();
-    BrushStrokeHistoryCommand(
+    BrushStrokeHistoryCommand.of(
       coordinator: coordinator,
       strokeData: BrushStrokeCommitData(
         sourceDabs: [_dab(0), _dab(1)],
@@ -145,7 +171,7 @@ void main() {
           ),
         ),
       ),
-    ).execute();
+    )!.execute();
 
     expect(pixelAt(coordinator, 0, 0), isNot(0), reason: 'inside it');
     expect(pixelAt(coordinator, 1, 1), 0, reason: 'outside it');
@@ -160,10 +186,10 @@ void main() {
     // whose reported bytes sum under the budget all stay.
     for (var i = 0; i < 3; i += 1) {
       history.execute(
-        BrushStrokeHistoryCommand(
+        BrushStrokeHistoryCommand.of(
           coordinator: coordinator,
           strokeData: BrushStrokeCommitData(sourceDabs: [_dab(i)]),
-        ),
+        )!,
       );
       // What it landed weighs once its copy is here
       // (`BitmapTile.ownBytes`): the next stroke's entry holds it.

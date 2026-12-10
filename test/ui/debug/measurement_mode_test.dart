@@ -84,6 +84,8 @@ void main() {
       GpuCompositeVariant.oneRow,
       GpuCompositeVariant.noRead,
       GpuCompositeVariant.storedWord,
+      GpuCompositeVariant.normalOnly,
+      GpuCompositeVariant.floatDivision,
       GpuCompositeVariant.none,
     ]);
     MeasurementMode.compositeVariant.value = GpuCompositeVariant.noRead;

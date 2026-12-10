@@ -31,10 +31,8 @@ class _StoryboardCameraRow extends KeptPiece
     required this.trackId,
     required this.reaches,
     required this.height,
-    required this.timelineScale,
     required this.frameGeometry,
     required this.windowBucket,
-    required this.viewportWidth,
     required this.instructionDefById,
     this.windowIsStill = false,
     this.onRowFramePress,
@@ -52,13 +50,9 @@ class _StoryboardCameraRow extends KeptPiece
   @override
   final double height;
   @override
-  final TimelineScale timelineScale;
-  @override
   final TimelineFrameGeometryHandle frameGeometry;
   @override
   final ValueListenable<int> windowBucket;
-  @override
-  final double viewportWidth;
   @override
   final bool windowIsStill;
 
@@ -114,16 +108,12 @@ class _StoryboardCameraRow extends KeptPiece
     trackId,
     ByList(reaches),
     height,
-    timelineScale.pixelsPerFrame,
-    timelineScale.minBlockWidth,
     ByIdentity(frameGeometry),
     ByIdentity(windowBucket),
-    // By the window its keys are built for, not the breadth — the S rows'
-    // own reason ([_StoryboardSeRow.facts]).
-    timelineFrameWindowReachFor(
-      viewportExtent: viewportWidth,
-      cellExtent: timelineScale.pixelsPerFrame,
-    ),
+    // ⛔No zoom, and no breadth: its keys are made for the window the live
+    // geometry reaches ([_keys]), and its band reads the cell where it
+    // builds on the geometry's word — a zoom step keeps the row (F-658), as
+    // it keeps an S row ([_StoryboardSeRow.facts]).
     instructionDefById,
     windowIsStill,
     onRowFramePress != null,
@@ -176,19 +166,23 @@ class _StoryboardCameraRow extends KeptPiece
   /// selected frames of the cut whose camera layer it names, on the line
   /// that cut is drawn on there: the whole row where it runs alone, its
   /// half where it shares its own frames with a neighbour. One listener
-  /// for the row, pointer-transparent like every band.
+  /// for the row — and the frames as drawn, whose cell its corners round
+  /// by — pointer-transparent like every band.
   Widget _selectionBand(StoryboardStripSelectCallbacks select) =>
       Positioned.fill(
         child: IgnorePointer(
-          child: ValueListenableBuilder<TimelineFrameRangeSelection?>(
-            valueListenable: select.selection,
-            builder: (context, selection, _) => _rangeBand(selection),
+          child: ListenableBuilder(
+            listenable: Listenable.merge([
+              select.selection,
+              timelineFrameDrawing(frameGeometry),
+            ]),
+            builder: (context, _) => _rangeBand(select.selection.value),
           ),
         ),
       );
 
   Widget _rangeBand(TimelineFrameRangeSelection? selection) {
-    if (selection == null || timelineScale.pixelsPerFrame <= 0) {
+    if (selection == null || frameGeometry.value.frameCellExtent <= 0) {
       return const SizedBox.shrink();
     }
     for (final reach in reaches) {
@@ -230,7 +224,7 @@ class _StoryboardCameraRow extends KeptPiece
         container: true,
         child: DecoratedBox(
           decoration: timelineRangeSelectionBandDecorationAt(
-            cellExtent: timelineScale.pixelsPerFrame,
+            cellExtent: frameGeometry.value.frameCellExtent,
             crossExtent: across,
           ),
         ),

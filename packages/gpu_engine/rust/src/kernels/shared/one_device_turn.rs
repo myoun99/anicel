@@ -12,7 +12,10 @@ use std::sync::{RwLock, mpsc};
 use std::time::Duration;
 
 use super::source_scan::files_where;
-use crate::testing::{a_device_of_its_own, first_engine, turn_of};
+use crate::device::{gpu_engine_close, gpu_engine_lose};
+use crate::testing::{
+    a_device_of_its_own, an_abi_engine_of_its_own, an_engine_of_its_own, done_here, first_engine, last_error, turn_of,
+};
 
 /// How a function's body names the opening of a device: the engine's own
 /// ways (`open`, `open_sole`, `open_first`, `on`) and the C ABI's.
@@ -121,6 +124,43 @@ fn the_shared_device_submits_nothing_while_a_tests_own_is_up() {
     });
 }
 
+// An engine beside the shared one works its device
+// (`testing::an_engine_of_its_own`): it submits nothing while a test's own
+// is up either, and goes in once the turn is let go.
+#[test]
+fn an_engine_beside_the_shared_one_submits_nothing_while_a_tests_own_is_up() {
+    let engine = an_engine_of_its_own();
+    let turn = a_device_of_its_own();
+    let (went, gone) = mpsc::channel();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            engine.queue.submit([]);
+            let _ = went.send(());
+        });
+        let early = gone.recv_timeout(Duration::from_millis(300));
+        assert!(early.is_err(), "an engine beside the shared one submitted while a test's own was up");
+        drop(turn);
+        let late = gone.recv_timeout(Duration::from_secs(60));
+        assert!(late.is_ok(), "LIVENESS — it submits once the turn is let go");
+    });
+}
+
+// An engine beside the shared one loses nothing of the device it shares:
+// the seam that destroys a device refuses it by name, and the shared one
+// stands.
+#[test]
+fn an_engine_beside_the_shared_one_cannot_lose_the_device_it_shares() {
+    let engine = an_abi_engine_of_its_own();
+    // SAFETY: the engine is live till its close, and closed once.
+    unsafe {
+        gpu_engine_lose(engine, false);
+        assert!(last_error().contains("shared device is lost for none"), "{}", last_error());
+        assert_eq!(done_here(&*engine), Ok(()), "its device stands");
+        gpu_engine_close(engine);
+    }
+    assert!(!first_engine().gone(), "the shared device stands");
+}
+
 // A test's own device comes up once the shared one is through with what it
 // was handed: none of that work runs beside it. Its queue is empty as the
 // turn is given — and no submit of its goes in under the turn, so a poll
@@ -181,7 +221,8 @@ fn a_tests_own_device_is_opened_under_the_turn_or_is_on_the_ledger() {
     assert!(
         off.is_empty(),
         "a device opened out of turn — take `testing::a_device_of_its_own()` first, and open \
-         it by the turn's `engine()` where an engine is all it needs: {off:?}"
+         it by the turn's `engine()` where an engine is all it needs; where only its own counts \
+         are, `testing::an_engine_of_its_own()` takes no turn: {off:?}"
     );
     for (name, why) in OUT_OF_TURN {
         // One function by the name: a second would pass under the first's why.

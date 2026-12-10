@@ -109,6 +109,6 @@ void main() {
     final plate = tester.renderObject<RenderLabelPlate>(
       find.byType(LayerMarkPlate),
     );
-    expect(plate.fill.a, closeTo(0.45, 0.001));
+    expect(plate.fill!.a, closeTo(0.45, 0.001));
   });
 }

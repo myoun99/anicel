@@ -219,7 +219,7 @@ class PillStrip extends StatelessWidget {
                 children: [for (final pill in pills) Expanded(child: pill)],
               )
             : axis == Axis.horizontal
-            ? _PillRow(children: pills)
+            ? _PillRow(fills: true, children: pills)
             : Column(mainAxisSize: MainAxisSize.min, children: pills),
       ),
     );
@@ -280,16 +280,31 @@ class PillStrips extends StatelessWidget {
 /// cut for a long one. A strip never overflows its row — nor do strips
 /// side by side ([PillStrips]).
 ///
+/// Where it [fills] — a strip's own pills — and is made wider than they
+/// are, they take the rest in even shares: its outline holds pills to its
+/// edge. 🗣️I-202 (유저 2026-12-08): 「이름편집창 색, 다른 환경설정같은데서도
+/// 여러번 말한거같은데 흰색 오른쪽 비어있잖아. 알약 테두리 딱 맞추게
+/// 하라니까」 — a window's field stretches what it holds, and the outline ran
+/// on past the last pill, empty. ⛔Not strips side by side: the gaps between
+/// them are not theirs to grow.
+///
 /// ↩️A `Flex` of loose `Flexible`s stood here. It capped every pill at an
 /// EQUAL share of the room whether or not the strip fit, so in a strip of
 /// one long word and three short ones the long one was cut while room stood
 /// empty beside it (found fitting 「디렉션」 beside 「셀」 into the export
 /// window's rules column, 2026-10-06).
 class _PillRow extends MultiChildRenderObjectWidget {
-  const _PillRow({required super.children});
+  const _PillRow({this.fills = false, required super.children});
+
+  final bool fills;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderPillRow();
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderPillRow(fills: fills);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderPillRow renderObject) =>
+      renderObject.fills = fills;
 }
 
 class _PillRowParentData extends ContainerBoxParentData<RenderBox> {}
@@ -298,6 +313,17 @@ class _RenderPillRow extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _PillRowParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _PillRowParentData> {
+  _RenderPillRow({required bool fills}) : _fills = fills;
+
+  bool _fills;
+  bool get fills => _fills;
+  set fills(bool fills) {
+    if (fills != _fills) {
+      _fills = fills;
+      markNeedsLayout();
+    }
+  }
+
   @override
   void setupParentData(RenderBox child) {
     if (child.parentData is! _PillRowParentData) {
@@ -306,13 +332,19 @@ class _RenderPillRow extends RenderBox
   }
 
   /// What each pill of [natural] widths is given of [room]: its own while
-  /// they all fit — else the narrowest keep theirs and the rest share what
-  /// is left evenly.
-  static List<double> _sharesOf(List<double> natural, double room) {
+  /// they all fit, and an even share of what [least] asks past them — else
+  /// the narrowest keep theirs and the rest share what is left evenly.
+  static List<double> _sharesOf(
+    List<double> natural,
+    double room, {
+    double least = 0,
+  }) {
+    final own = natural.fold(0.0, (sum, width) => sum + width);
     // A strip that fits to the hair is a strip that fits: a pill short of
     // its own width by a rounding would wear an ellipsis for it.
-    if (natural.fold(0.0, (sum, width) => sum + width) <= room + 0.01) {
-      return natural;
+    if (own <= room + 0.01) {
+      final rest = natural.isEmpty ? 0.0 : (least - own) / natural.length;
+      return rest <= 0 ? natural : [for (final width in natural) width + rest];
     }
     final narrowestFirst = [for (var i = 0; i < natural.length; i += 1) i]
       ..sort((a, b) => natural[a].compareTo(natural[b]));
@@ -337,10 +369,14 @@ class _RenderPillRow extends RenderBox
   /// read 「美…」 beside two words that were being cut anyway).
   static const double _hair = 1;
 
-  List<double> _sharesIn(BoxConstraints constraints) => _sharesOf([
-    for (var child = firstChild; child != null; child = childAfter(child))
-      child.getMaxIntrinsicWidth(double.infinity),
-  ], constraints.maxWidth);
+  List<double> _sharesIn(BoxConstraints constraints) => _sharesOf(
+    [
+      for (var child = firstChild; child != null; child = childAfter(child))
+        child.getMaxIntrinsicWidth(double.infinity),
+    ],
+    constraints.maxWidth,
+    least: _fills ? constraints.minWidth : 0,
+  );
 
   /// The strip's size for [constraints], each pill measured by [layOut] at
   /// the width it is given.
@@ -508,13 +544,6 @@ class Pill extends StatelessWidget {
         child: ClipRect(
           child: Container(
             padding: fills ? _sharePadding : _pillPadding,
-            // Down, a pill takes the whole width the strip is given and
-            // sets its word in the middle, as it sits in a pill only as wide
-            // as its word — one alignment does both; and so does a pill
-            // that is a share of an even strip.
-            alignment: axis == Axis.vertical || fills
-                ? Alignment.center
-                : null,
             decoration: BoxDecoration(
               border: !leadingHairline
                   ? null
@@ -522,7 +551,14 @@ class Pill extends StatelessWidget {
                   ? Border(left: hairline)
                   : Border(top: hairline),
             ),
-            child: _face(theme, accent),
+            // Down, a pill takes the whole width the strip is given and
+            // sets its word in the middle, as it sits in a pill only as wide
+            // as its word — one alignment does both; and so does a pill
+            // that is a share of an even strip, or of a strip it fills
+            // ([_PillRow]). 🚨One line tall all the same (`heightFactor`):
+            // a strip in a tall room — a header graph's tools — stood as
+            // tall as the room and laid its buttons over the graph's keys.
+            child: Align(heightFactor: 1, child: _face(theme, accent)),
           ),
         ),
       ),

@@ -174,13 +174,20 @@ void main() {
     );
   });
 
-  testWidgets('the opacity bar and the blend chip stand a chip gap apart, '
-      'and the bar half of one off the column before it', (tester) async {
+  // 🗣️I-203 (유저 2026-12-09): 「불투명도 막대, 오른쪽에 위아래 버튼 추가」 —
+  // the blend's steps stand between the bar and the chip, each plate half a
+  // chip gap off them as off the eye. ↩️The bar and the chip stood a chip
+  // gap apart.
+  testWidgets('the opacity bar and the blend chip stand half a chip gap off '
+      'the blend steps between them, and the bar half of one off the column '
+      'before it', (tester) async {
     await pumpRail(tester);
     final eye = part(tester, 'visibility', picture);
     final bar = part(tester, 'opacity', picture);
+    final steps = part(tester, 'blend-step-up', picture);
     final blend = part(tester, 'blend', picture);
-    expect(blend.left - bar.right, closeTo(layerControlChipGap, 0.01));
+    expect(steps.left - bar.right, closeTo(layerControlChipGap / 2, 0.01));
+    expect(blend.left - steps.right, closeTo(layerControlChipGap / 2, 0.01));
     expect(bar.left - eye.right, closeTo(layerControlChipGap / 2, 0.01));
     expect(
       legend(tester, 'opacity').left,
@@ -197,9 +204,14 @@ void main() {
     await pumpRail(tester);
     final row = part(tester, 'row', picture);
     final bar = part(tester, 'opacity', picture);
+    final steps = part(tester, 'blend-step-up', picture);
     final blend = part(tester, 'blend', picture);
-    // Inside the row's 1px border.
-    expect(row.right - 1 - blend.right, closeTo(blend.left - bar.right, 0.01));
+    // Inside the row's 1px border; the bar's space to the chip less the
+    // blend steps that stand in it (I-203).
+    expect(
+      row.right - 1 - blend.right,
+      closeTo(blend.left - bar.right - steps.width, 0.01),
+    );
     expect(legend(tester, 'blend').right, closeTo(blend.right, 0.01));
   });
 
@@ -266,10 +278,14 @@ void main() {
   // apart by and 8 of the name — a row's own buttons take their room out
   // of its name (I-89 Q1), and the name may be shorter yet (I-177: 「더
   // 줄일 가능성조차있음」).
+  //
+  // ↩️135 until I-203 (유저 2026-12-09): the blend steps' 16 came out of the
+  // name, as the big-row button's had.
   testWidgets('a row\'s name keeps the room it had when the Total went back '
-      'to the bar\'s length, less the big-row button\'s 8', (tester) async {
+      'to the bar\'s length, less the big-row button\'s 8 and the blend '
+      'steps\' 16', (tester) async {
     await pumpRail(tester);
-    expect(part(tester, 'name', picture).width, 135);
+    expect(part(tester, 'name', picture).width, 119);
   });
 
   testWidgets('a member lane stands its navigator right after the section '

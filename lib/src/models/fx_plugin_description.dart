@@ -3,7 +3,8 @@ import 'dart:convert';
 import '../core/frozen_collections.dart';
 import 'effect_parameter_spec.dart';
 
-/// What an fx plugin says of itself — its description (sdk/fx/README.md),
+/// What an fx plugin says of itself — its description (the fx SDK's README,
+/// github.com/myoun99/anicel-fx-sdk),
 /// read STRICTLY: a description that is not whole is no plugin, because
 /// what it declares is a lane, a key and a value of the project for good.
 ///

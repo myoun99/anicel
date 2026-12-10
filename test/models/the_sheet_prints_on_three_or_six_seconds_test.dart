@@ -25,12 +25,14 @@ import 'package:anicel/src/models/xdts_sheet_form.dart';
 import 'package:anicel/src/models/xdts_viewer_sheet.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
 
+import '../helpers/a_company_paper.dart';
+
 /// A cut of [cels] ACTION rows and [inbetweens] 動画 ones, the CELL
 /// block's (F-406).
 Cut _cut({
   required int cels,
   int inbetweens = 0,
-  TimesheetSheetKind kind = TimesheetSheetKind.sixSeconds,
+  TimesheetSheet kind = TimesheetSheetKind.sixSeconds,
 }) => Cut(
   id: const CutId('cut'),
   name: '1',
@@ -325,7 +327,10 @@ void main() {
         'sheet too (I-161-Q2 · I-162-Q6)', () {
       // Ten ACTION rows and four 動画 rows: the 原画 file's ten tracks.
       final ours = _sheet(_cut(cels: 10, inbetweens: 4));
-      expect(ours.sheetKind.xdts, isNull);
+      expect(
+        ours.sheetKind,
+        isA<TimesheetSheetKind>().having((kind) => kind.xdts, 'xdts', isNull),
+      );
       expect(ours.xdtsForm, isNull);
       expect(ours.xdtsColumns, 10);
       final onA3 = XdtsSheetForm(
@@ -398,6 +403,67 @@ void main() {
         TimesheetSheetKind.threeSeconds,
       ]) {
         expect(sheetKindRefusal(ours, celColumns: 3, fps: 30), isNull);
+      }
+    });
+  });
+
+  group("a company's paper (I-197)", () {
+    test('a cut keeps the copy it chose, under its own key', () {
+      const metadata = CutMetadata(sheetKind: aCompanyPaper);
+      final json = metadata.toJson();
+      expect(json, contains('sheetForm'));
+      expect(json, isNot(contains('sheetKind')));
+      expect(CutMetadata.fromJson(json), metadata);
+      expect(
+        CutMetadata.fromJson({'sheetKind': '3s'}).sheetKind,
+        TimesheetSheetKind.threeSeconds,
+        reason: 'CONTROL: a paper the app knows is read by its key',
+      );
+    });
+
+    test('its blocks are its columns: a row past them is printed nowhere and '
+        'counted, not widened for (I-197-Q6)', () {
+      // More ACTION rows than the 6-second sheet holds, and still this paper.
+      final sheet = _sheet(_cut(cels: 25, inbetweens: 5, kind: aCompanyPaper));
+      expect(
+        sheet.sheetKind,
+        aCompanyPaper,
+        reason: 'no paper is put in its place',
+      );
+      expect(_count(sheet, TimesheetColumnKind.action), 4);
+      expect(_count(sheet, TimesheetColumnKind.cel), 3);
+      expect(sheet.unprintedCelRows, (25 - 4) + (5 - 3));
+      expect(sheet.xdtsForm!.keyColumns, 4);
+      expect(sheet.xdtsForm!.cellsColumns, 3);
+      expect(
+        _sheet(
+          _cut(cels: 4, inbetweens: 3, kind: aCompanyPaper),
+        ).unprintedCelRows,
+        0,
+        reason: 'CONTROL: rows its columns hold',
+      );
+      for (final kind in TimesheetSheetKind.values) {
+        expect(
+          _sheet(_cut(cels: 30, inbetweens: 30, kind: kind)).unprintedCelRows,
+          0,
+          reason: '$kind grows its blocks for its rows',
+        );
+      }
+    });
+
+    test('a cut keeps it at any rate, a row a frame (I-197-Q7)', () {
+      for (final fps in [24, 25, 30]) {
+        final sheet = TimesheetDocument.fromCut(
+          cut: _cut(cels: 3, kind: aCompanyPaper),
+          projectName: 'P',
+          fps: fps,
+        );
+        expect(sheet.sheetKind, aCompanyPaper, reason: '$fps');
+        expect(sheet.pageFrameCount, 144, reason: '$fps');
+        expect(
+          sheetKindRefusal(aCompanyPaper, celColumns: 9, fps: fps),
+          isNull,
+        );
       }
     });
   });

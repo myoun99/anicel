@@ -1,6 +1,7 @@
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/a_move_lands.dart';
+import '../../helpers/name_tags_laid.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -188,7 +189,7 @@ void main() {
     addTearDown(s.dispose);
     await pumpArea(tester, s);
     expect(
-      find.byKey(const ValueKey<String>('canvas-ol-partner')),
+      theTrackStacksPictures(),
       findsOneWidget,
     );
     expect(
@@ -252,7 +253,7 @@ void main() {
     addTearDown(s.dispose);
     await pumpArea(tester, s);
     expect(
-      find.byKey(const ValueKey<String>('canvas-ol-partner')),
+      theTrackStacksPictures(),
       findsNothing,
     );
     expect(
@@ -283,7 +284,7 @@ void main() {
       reason: 'its own frame: the のりしろ the O.L asks puts its frame 0 at 18',
     );
     expect(
-      find.byKey(const ValueKey<String>('canvas-ol-partner')),
+      theTrackStacksPictures(),
       findsOneWidget,
       reason: 'the cut it left is the dissolve\'s other half',
     );
@@ -363,14 +364,14 @@ void main() {
       expect(s.editingGlobalFrame, 20, reason: 'before b\'s place at 24');
       await pumpArea(tester, s);
       expect(
-        find.byKey(const ValueKey<String>('canvas-ol-partner')),
+        theTrackStacksPictures(),
         findsOneWidget,
         reason: 'CONTROL: open, the cut before it is the O.L\'s other half',
       );
       shutTheEye(s);
       await tester.pumpAndSettle();
       expect(
-        find.byKey(const ValueKey<String>('canvas-ol-partner')),
+        theTrackStacksPictures(),
         findsNothing,
       );
       expect(

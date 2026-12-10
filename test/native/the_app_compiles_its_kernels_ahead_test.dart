@@ -11,6 +11,7 @@ import 'dart:ui' show Color;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -178,7 +179,13 @@ void main() {
     );
     final before = debugKernelsCompiledHere;
     final composed = screen.compose(frame);
-    screen.show(target, view, viewport: CanvasViewport(), devicePixelRatio: 1);
+    screen.show(
+      target,
+      view,
+      viewport: CanvasViewport(),
+      devicePixelRatio: 1,
+      landing: PictureLanding.fitted,
+    );
     final shown = appGpuEngine.done();
     await composed;
     await shown;
@@ -339,68 +346,71 @@ void main() {
     expect(builtHereBy(() => EngineSelectionMasks.kernels), 0);
   });
 
-  test('a grid tile drawn and laid on a screen builds none', () {
+  // 🚨The batch's trips wait for no turn of the engine's thread (card
+  // a-grid-screen-present-blocks-the-ui-thread), and a body handed over
+  // unwaited keeps that thread through a compile: what its bodies compiled
+  // is counted here once they have run — after the done (브러시/렌더링
+  // 2026-12-08 19:02 ⓐ).
+  test('a grid tile drawn and laid on a screen builds none', () async {
     final screen = ScreenTexture.surfaceOf(appGpuEngine, 1, 1);
     addTearDown(screen.free);
     final bare = screen.fingerprint();
+    final before = debugKernelsCompiledHere;
 
-    expect(
-      builtHereBy(() {
-        final (:batch, :lay) = appGpuGridKernels.kept;
-        final picture = batch.picture(1, 1)!;
-        addTearDown(picture.free);
-        batch.draw(
-          picture,
-          (TimelineGridTileOpWriter()..fillRect(
-                0,
-                0,
-                1,
-                1,
-                timelineGridPackRgba(const Color(0xFFFF0000)),
-              ))
-              .build(),
-        );
-        lay.lay(screen, (0, 0, 1, 1), [
-          (picture: picture, from: (0, 0, 1, 1), onto: (0, 0, 1, 1)),
-        ]);
-      }),
-      0,
+    final (:batch, :lay) = appGpuGridKernels.kept;
+    final picture = batch.picture(1, 1)!;
+    addTearDown(picture.free);
+    batch.draw(
+      picture,
+      (TimelineGridTileOpWriter()..fillRect(
+            0,
+            0,
+            1,
+            1,
+            timelineGridPackRgba(const Color(0xFFFF0000)),
+          ))
+          .build(),
     );
+    lay.lay(screen, (0, 0, 1, 1), [
+      (picture: picture, from: (0, 0, 1, 1), onto: (0, 0, 1, 1)),
+    ]);
+    await appGpuEngine.done();
+
+    expect(debugKernelsCompiledHere - before, 0);
     expect(screen.fingerprint(), isNot(bare), reason: 'the tile is laid');
   });
 
-  test("a sound's wave drawn and laid on a screen builds none", () {
+  test("a sound's wave drawn and laid on a screen builds none", () async {
     final peaks = GpuWavePeaks(appGpuEngine, [
       Uint16List.fromList([65535, 65535]),
     ]);
     final screen = ScreenTexture.surfaceOf(appGpuEngine, 4, 8);
     addTearDown(screen.free);
     final bare = screen.fingerprint();
+    final before = debugKernelsCompiledHere;
 
-    expect(
-      builtHereBy(() {
-        final (:batch, :lay) = appGpuGridKernels.kept;
-        final picture = batch.picture(4, 8)!;
-        addTearDown(picture.free);
-        batch.wave(picture, peaks, (
-          along0: 0,
-          length: 4,
-          vertical: false,
-          frameQ8: 256,
-          fpsNumerator: 1,
-          fpsDenominator: 1,
-          bucketsPerSecond: 1,
-          leadingFrames: 0,
-          acrossQ8: 8 * 256,
-          gainQ16: 65536,
-          rgba: 0xFFFFFFFF,
-        ));
-        lay.lay(screen, (0, 0, 4, 8), [
-          (picture: picture, from: (0, 0, 4, 8), onto: (0, 0, 4, 8)),
-        ]);
-      }),
-      0,
-    );
+    final (:batch, :lay) = appGpuGridKernels.kept;
+    final picture = batch.picture(4, 8)!;
+    addTearDown(picture.free);
+    batch.wave(picture, peaks, (
+      along0: 0,
+      length: 4,
+      vertical: false,
+      frameQ8: 256,
+      fpsNumerator: 1,
+      fpsDenominator: 1,
+      bucketsPerSecond: 1,
+      leadingFrames: 0,
+      acrossQ8: 8 * 256,
+      gainQ16: 65536,
+      rgba: 0xFFFFFFFF,
+    ));
+    lay.lay(screen, (0, 0, 4, 8), [
+      (picture: picture, from: (0, 0, 4, 8), onto: (0, 0, 4, 8)),
+    ]);
+    await appGpuEngine.done();
+
+    expect(debugKernelsCompiledHere - before, 0);
     expect(screen.fingerprint(), isNot(bare), reason: 'the wave is laid');
   });
 

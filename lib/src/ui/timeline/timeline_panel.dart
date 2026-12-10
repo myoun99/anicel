@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../panels/panel_collapsed_scope.dart';
+import '../playback/shown_pace_readout.dart' show PaceRun;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../text/app_strings.dart';
 import '../../models/camera_instruction.dart';
@@ -41,7 +42,7 @@ import 'timeline_drag_preview.dart';
 import 'timeline_exposure_comma_drag_policy.dart';
 import 'timeline_frame_range_gesture.dart';
 import 'timeline_grid_metrics.dart';
-import 'layer_label_controls.dart' show LayerMarkEdit, layerRailColumnWidthsIn;
+import 'layer_label_controls.dart' show LayerMarkEdit;
 import 'layer_rail_columns.dart' show LayerKindMenu;
 import '../widgets/app_icon_button.dart';
 import 'timeline_command_bar.dart';
@@ -136,10 +137,12 @@ class TimelinePanel extends StatefulWidget {
     required this.orientation,
     required this.onOrientationChanged,
     this.transport,
+    this.paceRun,
     this.legendHeading,
     this.timelineActionToolbar,
     this.pixelsPerFrame = TimelinePanel.defaultPixelsPerFrame,
     this.onPixelsPerFrameChanged,
+    this.pixelsPerFrameListenable,
     this.onZoomFit,
     this.rulerView = FrameRulerView.frames,
     this.sheetPages,
@@ -457,6 +460,9 @@ class TimelinePanel extends StatefulWidget {
   /// ([TimelineCommandBar.transport]).
   final Widget? transport;
 
+  /// The run whose pace its bar writes ([TimelineViewCluster.run]).
+  final PaceRun? paceRun;
+
   /// The button the legend's heading is — the cut list, which names the
   /// cut the panel's playhead stands in (I-154: 「현재컷 이름을 여기로
   /// 옮겨서」); null keeps the rows' heading words.
@@ -541,6 +547,16 @@ class TimelinePanel extends StatefulWidget {
   /// storyboard value depending on the shown mode).
   final double pixelsPerFrame;
   final ValueChanged<double>? onPixelsPerFrameChanged;
+
+  /// The zoom as it stands, which [onPixelsPerFrameChanged] writes — what a
+  /// notch and a pinch on the grid step from (`SheetZoom`); none, and they
+  /// zoom nothing.
+  ///
+  /// 🚨A STEP BUILDS NO PANEL (F-658 ③, the conte's law): the grids hear it
+  /// themselves and lay their frames again, and the bar's readout hears it
+  /// ([atTheZoom]) — [pixelsPerFrame] is where a grid built stands until a
+  /// step.
+  final ValueListenable<double>? pixelsPerFrameListenable;
 
   /// The zoom fit beside the zoom (I-111) — the host's
   /// ([TimelineViewCluster.onZoomFit]).
@@ -727,14 +743,11 @@ class _TimelinePanelState extends State<TimelinePanel> {
     final attachGroups = attachGroupRowsBySide(widget.layers);
     final showToolbar = widget.timelineActionToolbar != null;
 
-    // text-scale-rail-rows: the row is as tall as its words need where it
-    // is shown — and a sheet column is a row stood up, so it widens by the
-    // same, as does the sheet's frame-number rail (the ruler's thickness).
-    final rowHeight = timelineLayerRowHeightIn(context);
-    // text-scale-rail-columns: the rail's word-holding columns are as wide
-    // as their words need where they are shown, and the rail pays for it —
-    // stood up on the sheet, the header block grows by the same.
-    final railColumns = layerRailColumnWidthsIn(context);
+    // text-scale-rail-rows / -columns ([timelineRailMetricsIn]): a sheet
+    // column is a row stood up, so it widens by the row's growth, as does
+    // the sheet's frame-number rail (the ruler's thickness); stood up on
+    // the sheet, the header block grows by the columns'.
+    final rail = timelineRailMetricsIn(context);
 
     // The slider value is the frame-axis extent for BOTH orientations.
     //
@@ -742,17 +755,14 @@ class _TimelinePanelState extends State<TimelinePanel> {
     // frame row was its own hand-typed number. A frame row is a frame cell
     // turned on its side now, so the ratio is 1 and the zoom means the same
     // thing on both surfaces — one slider position, one frame extent.
-    final horizontalMetrics = TimelineGridMetrics.defaults.copyWith(
+    final horizontalMetrics = rail.copyWith(
       frameCellWidth: widget.pixelsPerFrame,
-      layerRowHeight: rowHeight,
-      layerControlsWidth: timelineLayerControlsWidthFor(railColumns),
-      railColumns: railColumns,
     );
     final xsheetMetrics = XSheetTimelineGrid.defaultMetrics.copyWith(
       frameCellWidth: widget.pixelsPerFrame,
-      layerRowHeight: rowHeight,
-      layerControlsWidth: rowHeight,
-      railColumns: railColumns,
+      layerRowHeight: rail.layerRowHeight,
+      layerControlsWidth: rail.layerRowHeight,
+      railColumns: rail.railColumns,
     );
     final collapsed = PanelCollapsedScope.of(context);
 
@@ -788,6 +798,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
       sheetPages: widget.sheetPages,
       onRulerViewChanged: widget.onRulerViewChanged,
       onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
+      pixelsPerFrameListenable: widget.pixelsPerFrameListenable,
       onDropMediaAssetOnSeBlock: widget.onDropMediaAssetOnSeBlock,
       onDropMediaAssetOnLayer: widget.onDropMediaAssetOnLayer,
       acceptsMediaAssetOnLayer: widget.acceptsMediaAssetOnLayer,
@@ -887,32 +898,39 @@ class _TimelinePanelState extends State<TimelinePanel> {
             leading: showToolbar ? widget.timelineActionToolbar : null,
             // The facts typed at the call: inferred, a field missing from
             // them compiles and throws at the first build instead.
-            cluster: keptWhileSame<Type, TimelineViewClusterFacts>(
-              _kept,
-              TimelineViewCluster,
-              (
-                projectFrameRate: widget.projectFrameRate,
-                pixelsPerFrame: widget.pixelsPerFrame,
-                onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
-                onZoomFit: widget.onZoomFit,
-                // Its cut's name is the legend's heading (I-154).
-                cutName: null,
-                // The orientation toggle below: what it shows, and where its
-                // press goes.
-                trailing: widget.orientation,
-              ),
-              () => TimelineViewCluster(
-                projectFrameRate: widget.projectFrameRate,
-                pixelsPerFrame: widget.pixelsPerFrame,
-                onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
-                onZoomFit: widget.onZoomFit,
-                trailing: [
-                  TimelineOrientationToggle(
-                    orientation: widget.orientation,
-                    onChanged: widget.onOrientationChanged,
+            cluster: atTheZoom(
+              widget.pixelsPerFrameListenable,
+              fallback: widget.pixelsPerFrame,
+              build: (pixelsPerFrame) =>
+                  keptWhileSame<Type, TimelineViewClusterFacts>(
+                    _kept,
+                    TimelineViewCluster,
+                    (
+                      projectFrameRate: widget.projectFrameRate,
+                      pixelsPerFrame: pixelsPerFrame,
+                      onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
+                      onZoomFit: widget.onZoomFit,
+                      // Its cut's name is the legend's heading (I-154).
+                      cutName: null,
+                      run: widget.paceRun,
+                      // The orientation toggle below: what it shows, and
+                      // where its press goes.
+                      trailing: widget.orientation,
+                    ),
+                    () => TimelineViewCluster(
+                      projectFrameRate: widget.projectFrameRate,
+                      pixelsPerFrame: pixelsPerFrame,
+                      onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
+                      onZoomFit: widget.onZoomFit,
+                      run: widget.paceRun,
+                      trailing: [
+                        TimelineOrientationToggle(
+                          orientation: widget.orientation,
+                          onChanged: widget.onOrientationChanged,
+                        ),
+                      ],
+                    ),
                   ),
-                ],
-              ),
             ),
           ),
           // ★COLLAPSED = the command bar and nothing else (유저 확정,

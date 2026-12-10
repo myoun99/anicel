@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
@@ -16,6 +17,7 @@ import 'package:anicel/src/services/canvas_read_source.dart';
 import 'package:anicel/src/services/canvas_selection.dart';
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/cut_piece_slot.dart';
+import 'package:anicel/src/services/wait_window.dart' show StepUnderWay;
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/paint_tool_state_notifier.dart';
 import 'package:anicel/src/ui/brush/tool_library_panel.dart';
@@ -29,6 +31,7 @@ import 'package:anicel/src/ui/widgets/cursor_notice.dart';
 
 import '../../helpers/panel_finders.dart';
 import '../../helpers/rail_group_button.dart';
+import '../../helpers/wait_window.dart' show theStepUnderWayLands;
 
 /// 🗣️I-28 (유저 2026-09-30): 「잘라내기 툴의 도구 라이브러리에 전체 잘라내기
 /// 신설. 내용은 화면의 전체 그림을 잘라냄」 — I-28-Q1 「지금 서 있는 셀의 그림
@@ -36,15 +39,26 @@ import '../../helpers/rail_group_button.dart';
 /// 순간 실행」 until I-163 (유저 2026-11-05): the tile arms, and 「실행」 in
 /// the tool settings runs it with the options above it.
 void main() {
-  /// 전체 잘라내기 under 「레이어」: the cel's own read, with no work ahead
-  /// of it — the step is the press.
-  void cutWhole(EditorSessionManager session, {required bool takeWhatItCuts}) {
+  /// 전체 잘라내기 under 「레이어」, landed: the piece read off the cel ahead
+  /// of the step, and the step taken once it is told — one block's
+  /// (a-single-cel-confirm-still-waits-for-the-gpu-in-its-step-Q1 = a). A
+  /// cel with no drawing has nothing to read, and its step is the press.
+  Future<void> cutWhole(
+    WidgetTester tester,
+    EditorSessionManager session, {
+    required bool takeWhatItCuts,
+  }) async {
     final cut = session.pixelVerbs.cutWhole(
       source: CanvasReadSource.layer,
       takeWhatItCuts: takeWhatItCuts,
     );
-    expect(cut.ahead, isNull, reason: 'the cel\'s own read needs none');
-    cut.step();
+    final ahead = cut.ahead;
+    if (ahead == null) {
+      cut.step();
+      return;
+    }
+    unawaited(StepUnderWay.instance.take(cut.step, ahead));
+    await theStepUnderWayLands(tester);
   }
 
   Project fixture() {
@@ -249,8 +263,9 @@ void main() {
     expect(
       find.byKey(const ValueKey<String>('work-progress-dialog')),
       findsNothing,
-      reason: 'the cel\'s own read is one block, with no work ahead',
+      reason: 'the cel\'s own read is one block (F-566)',
     );
+    await theStepUnderWayLands(tester);
 
     expect(
       session.renderCaches.brushFrameStore.celHasRenderableContent(key),
@@ -281,11 +296,11 @@ void main() {
     final store = session.renderCaches.brushFrameStore;
 
     // CONTROL: off, the cel keeps its picture.
-    cutWhole(session, takeWhatItCuts: false);
+    await cutWhole(tester, session, takeWhatItCuts: false);
     expect(slot.piece, isNotNull);
     expect(store.celHasRenderableContent(key), isTrue, reason: 'a copy');
 
-    cutWhole(session, takeWhatItCuts: true);
+    await cutWhole(tester, session, takeWhatItCuts: true);
     await tester.pump();
     final piece = slot.piece!;
     expect(
@@ -324,7 +339,7 @@ void main() {
     expect(published, isNotNull, reason: 'the workspace hands its slot in');
     session.pixelVerbs.cutToolHand = slot.hold;
 
-    cutWhole(session, takeWhatItCuts: false);
+    await cutWhole(tester, session, takeWhatItCuts: false);
 
     final piece = slot.piece!;
     expect((piece.originLeft, piece.originTop), (10, 10));
@@ -336,7 +351,7 @@ void main() {
 
     // The real hand: the window's slot, which arms the stamp.
     session.pixelVerbs.cutToolHand = published;
-    cutWhole(session, takeWhatItCuts: false);
+    await cutWhole(tester, session, takeWhatItCuts: false);
     await tester.pump();
     final workspace = tester.widget<EditorWorkspace>(
       find.byType(EditorWorkspace),
@@ -355,7 +370,7 @@ void main() {
     final slot = CutPieceSlot();
     addTearDown(slot.dispose);
     session.pixelVerbs.cutToolHand = slot.hold;
-    cutWhole(session, takeWhatItCuts: false);
+    await cutWhole(tester, session, takeWhatItCuts: false);
     final held = slot.piece;
     expect(held, isNotNull);
     expect(
@@ -366,7 +381,7 @@ void main() {
 
     session.selectFrameIndex(1);
     await tester.pump();
-    cutWhole(session, takeWhatItCuts: false);
+    await cutWhole(tester, session, takeWhatItCuts: false);
 
     expect(
       slot.piece,

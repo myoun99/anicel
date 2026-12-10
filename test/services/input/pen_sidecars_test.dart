@@ -163,7 +163,6 @@ void main() {
       'nothing when neither has one (desktop-pen-tilt)', () {
     final hid = RawPenInputService.instance;
     addTearDown(hid.debugReset);
-    RawPenInputService.debugClockOverride = () => DateTime(2024);
     QaPenRawState? report;
     hid.debugPollOverride = () => report;
     hid.start();
@@ -211,7 +210,6 @@ void main() {
       'nothing when neither has one (F-176-Q9)', () {
     final hid = RawPenInputService.instance;
     addTearDown(hid.debugReset);
-    RawPenInputService.debugClockOverride = () => DateTime(2024);
     QaPenRawState? report;
     hid.debugPollOverride = () => report;
     hid.start();
@@ -256,7 +254,6 @@ void main() {
       'HID still first (pen-points-are-taken-off-the-ui-thread)', () {
     final hid = RawPenInputService.instance;
     addTearDown(hid.debugReset);
-    RawPenInputService.debugClockOverride = () => DateTime(2024);
     QaPenRawState? report;
     hid.debugPollOverride = () => report;
     hid.start();
@@ -357,7 +354,6 @@ void main() {
     // Raw Input's tip switch says the same, on its own.
     final hid = RawPenInputService.instance;
     addTearDown(hid.debugReset);
-    RawPenInputService.debugClockOverride = () => DateTime(2024);
     QaPenRawState? report;
     hid.debugPollOverride = () => report;
     hid.start();

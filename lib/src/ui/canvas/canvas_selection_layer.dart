@@ -175,6 +175,35 @@ typedef SelectionPillRows = ({
   Object Function() gates,
 });
 
+/// The pill's four slides of the picture inside the marquee (I-200), in
+/// its order — 「상 · 하 · 좌 · 우 (TVP 와 같게)」: a canvas pixel each way,
+/// each an action of its own (I-40).
+enum SelectionNudgeWay {
+  up(0, -1, 0, EditorActionIds.selectionNudgeUp),
+  down(0, 1, 2, EditorActionIds.selectionNudgeDown),
+  left(-1, 0, 3, EditorActionIds.selectionNudgeLeft),
+  right(1, 0, 1, EditorActionIds.selectionNudgeRight);
+
+  const SelectionNudgeWay(this.dx, this.dy, this.quarterTurns, this.actionId);
+
+  final int dx;
+  final int dy;
+
+  /// How far its ▲ is turned clockwise — ONE triangle four ways.
+  /// ⛔Not the shut-twirl glyph for ▶: that glyph is the one twirl's
+  /// (`one_twirl_test`).
+  final int quarterTurns;
+
+  final String actionId;
+
+  /// The button's name, and the wait window's while its slide lands.
+  String get label => editorActionLabel(actionId);
+}
+
+/// The picture inside the marquee slid [way], the marquee staying where it
+/// is ([CanvasSelectionLayer.nudge]).
+typedef SelectionNudge = void Function(SelectionNudgeWay way);
+
 /// The P9 selection interaction layer, mounted over the canvas while a
 /// selection tool is active (Photoshop/CSP language):
 ///
@@ -225,6 +254,7 @@ class CanvasSelectionLayer extends StatefulWidget {
     this.onMaskOptionsChanged,
     this.combineMode,
     this.pillRows,
+    this.nudge,
     this.oneFingerAction,
     required this.antsTold,
   });
@@ -271,6 +301,10 @@ class CanvasSelectionLayer extends StatefulWidget {
   /// own four — the 색 편집 list's, where the host has one (I-191). Null:
   /// the pill wears its four alone.
   final SelectionPillRows? pillRows;
+
+  /// What the pill's ▲▼◀▶ press (I-200) — the host's slide of the picture
+  /// inside the marquee. Null: refused.
+  final SelectionNudge? nudge;
 
   ResampleMode get _resampleMode => transformOptions.resampleMode;
 
@@ -1324,6 +1358,11 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     _shape = widget.selectionCommands?.liveShape;
     _bindCommands();
     widget.selectionCommands?.addListener(_adoptChannelRegion);
+    // 🗣️F-671 (유저 2026-12-09, through 관제): 「선택 → 다른 브러시 → 선택
+    // 도구로 돌아오면 개미행렬이 멈춘다」 — the region came back with the
+    // layer and the ants stood still: nothing started them until the next
+    // write reached [_syncAnts]. Adopting the region is that write.
+    _syncAnts();
   }
 
   /// The channel is the region's OWNER (R28-S), so a write that did not
@@ -4376,6 +4415,28 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// ([CanvasSelectionCommands.invertSelection]), and the settings'
   /// 안티앨리어스 switch ([CanvasSelectionLayer.maskOptions]). Right of them,
   /// the rows the host hands in ([_pillRowButtons]).
+  ///
+  /// 🗣️I-200 (유저 2026-12-08, through 관제): the four that slide the
+  /// picture inside the marquee a pixel, LEFTMOST ([_nudgeButtons]).
+  /// The pill's ▲▼◀▶ — 「상 · 하 · 좌 · 우 (TVP 와 같게)」 (I-200) — each
+  /// press one undo ([CanvasSelectionLayer.nudge]), each an action (I-40).
+  List<Widget> _nudgeButtons() => [
+    for (final way in SelectionNudgeWay.values)
+      AppIconButton(
+        keyValue: 'selection-pill-nudge-${way.name}',
+        shortcuts: [way.actionId],
+        tooltip: way.label,
+        icon: RotatedBox(
+          quarterTurns: way.quarterTurns,
+          child: const Icon(Icons.arrow_drop_up),
+        ),
+        onPressed: switch (widget.nudge) {
+          final nudge? => () => nudge(way),
+          null => null,
+        },
+      ),
+  ];
+
   Widget _selectionPill(CanvasSelectionRegion displayShape) {
     final commands = widget.selectionCommands;
     VoidCallback? invert(InvertReach reach) => commands == null
@@ -4389,6 +4450,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       keyValue: 'selection-pill',
       target: _pillTarget(displayShape),
       children: [
+        ..._nudgeButtons(),
         AppIconButton(
           keyValue: 'selection-pill-deselect',
           shortcuts: const [EditorActionIds.selectionDeselect],

@@ -25,9 +25,12 @@ import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart'
     show effectGroupLaneId, effectLaneId;
+import 'package:anicel/src/ui/timeline/timeline_lane_rows.dart'
+    show TimelineLaneKeyMarker;
 
 import '../../helpers/named_finders.dart';
 import '../../helpers/storyboard_host.dart';
+import '../../helpers/timeline_zoom.dart' show zoomTimelineTo;
 
 /// 🚨H20 on the conte (유저 2026-08-23): 「fx랑 블록이랑 같이 움직이게할거면
 /// 둘다 유저가 선택하게 할거니까 … 선택한 곳만 움직이게하라고」 — and the
@@ -503,6 +506,48 @@ void main() {
       rows,
       reason: 'over the rows it held — no S row joins it',
     );
+  });
+
+  // 🚨F-658 (12-09): a zoom step builds no body of the panel — what reads
+  // the zoom as it builds hears it alone (a_zoom_step_builds_no_conte_body_
+  // test): here the band, the lanes' marks and the cell stood on.
+  testWidgets('a zoom step lays the band, both lanes\' marks and the cell '
+      'stood on at the new zoom', (tester) async {
+    final session = await _openVLanes(tester);
+    session.layerSwitches.toggleLayerLanes(_s1);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.named('storyboard-lane-group-toggle-S1-name-tag-group'),
+    );
+    await tester.pumpAndSettle();
+    await _sweep(tester, _s1Row, _position);
+    final band = find.byKey(
+      const ValueKey<String>('storyboard-frame-range-selection'),
+    );
+    final standing = find.byKey(
+      const ValueKey<String>('storyboard-standing-cell'),
+    );
+    double markWidth(String layer, String lane) => tester
+        .widget<TimelineLaneKeyMarker>(
+          find.byKey(ValueKey<String>('storyboard-lane-key-$layer-$lane-5')),
+        )
+        .markerSize
+        .width;
+    final vLane = effectLaneId(_fx, _brightness);
+    expect(tester.getSize(band).width, 4 * _cell, reason: '⛔전제: [4, 8)');
+    expect(tester.getSize(standing).width, _cell, reason: '⛔전제');
+    expect(markWidth('S1', 'position'), greaterThan(6), reason: '⛔전제');
+    expect(markWidth('v-track:t', vLane), greaterThan(6), reason: '⛔전제');
+
+    await zoomTimelineTo(tester, 6);
+
+    final px = conteZoomShown(tester);
+    expect(px, closeTo(6, 0.1), reason: '⛔전제: the step landed');
+    expect(tester.getSize(band).width, closeTo(4 * px, 1), reason: 'band');
+    expect(tester.getSize(standing).width, closeTo(px, 1), reason: 'stood on');
+    final cell = px.ceilToDouble();
+    expect(markWidth('S1', 'position'), lessThanOrEqualTo(cell), reason: 'S1');
+    expect(markWidth('v-track:t', vLane), lessThanOrEqualTo(cell), reason: 'V');
   });
 }
 

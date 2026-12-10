@@ -91,9 +91,18 @@ final class HeldKeyRepeats {
   /// [event] — any key's — reached the shortcuts: a key pressed is held in
   /// the place of the one held ([hold] says whether it is), and the one
   /// held let go stops repeating.
+  ///
+  /// 🚨A KEY-DOWN THE ENGINE MADE UP ([KeyEvent.synthesized]) IS ITS RECORD
+  /// PUT IN STEP, NOT A KEY PRESSED. 🗣️F-661 (유저 2026-12-07, 「컨트롤z
+  /// 꾹눌러서 여러 언두 가능한데, 어떤때는 안되서 한번한번씩 눌러야함」):
+  /// Windows' engine lets go of Ctrl at a pen's move ([ModifierKeys]) and
+  /// puts it back before the next key it sends — the OS's repeat of the key
+  /// held (`SynchronizeCriticalPressedStates`). ↩️Heard as a press, that
+  /// held Ctrl in Z's place: a Ctrl+Z held under a pen undid once.
   static void heard(KeyEvent event) {
-    if (event is KeyDownEvent ||
-        (event is KeyUpEvent && event.physicalKey == _held?.down.physicalKey)) {
+    final held = _held?.down.physicalKey;
+    if ((event is KeyDownEvent && !event.synthesized) ||
+        (event is KeyUpEvent && event.physicalKey == held)) {
       letGo();
     }
   }

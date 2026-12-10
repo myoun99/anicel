@@ -17,24 +17,31 @@ import '../repaint_props.dart';
 import '../timeline/memo_token.dart';
 import 'transition_veil_paint.dart';
 
-/// Paints what a frame lays around its picture inside the canvas panel
-/// viewport — the paper, the stage's apron, the letterbox past a camera's
-/// frame, and the veils over it. The picture is never this
-/// painter's: on screen it is the canvas's own rows (`CameraShot`,
-/// `CanvasTrackStackView`), and in a film the cut drawn through its camera
-/// (`ExportFrameRenderer._stackUnit`) — each laid between a painter of what
-/// goes under it and a painter of what goes over it.
+/// Paints what a film's frame lays around its picture — the stage's apron
+/// under it, the veils over it — as an export lays the cut drawn through
+/// its camera (`ExportFrameRenderer._stackUnit`) between a painter of what
+/// goes under it and a painter of what goes over it; and the blank
+/// canvas's paper on screen. The picture is never this painter's.
 ///
 /// Canvas mode ([cameraPose] null) draws in canvas space under the
 /// interactive [viewport] transform — the exact framing the editing canvas
-/// uses, so panel zoom/pan keep working during playback. The blank-canvas
-/// placeholder paints its paper with it.
+/// uses. The blank-canvas placeholder paints its paper with it.
 ///
 /// Camera mode looks through the pose instead: the camera's output frame
-/// takes the canvas's place under the SAME viewport transform (zoom/pan keep
-/// working here too), everything outside it letterboxed dark, and what is
+/// takes the canvas's place under the SAME viewport transform, and what is
 /// laid in canvas space is projected with the transform the export renderer
 /// uses.
+///
+/// It lays no letterbox: an export's output IS the camera frame — there is
+/// no outside to letterbox, and an alpha master needs the ground
+/// transparent. On screen the letterbox is the floor's.
+///
+/// ↩️It laid the screen's planes too — the apron, an absent plane's
+/// checkerboard and the letterbox under a run on the canvas and the film's
+/// first cut — till the screen laid them with the picture
+/// (`stagePlaneParts`) and the floor (`StageFloorPainter`): two
+/// rasterisers, a guest's planes and the screen's own a few levels apart
+/// on a turned edge (card the-stage-planes-on-one-rasteriser).
 ///
 /// ↩️It drew the cut's composite too — the playback cache's picture, and a
 /// film's — until the screen played the canvas's rows
@@ -53,11 +60,8 @@ class PlaybackFramePainter extends CustomPainter with RepaintOnProps {
     this.paperColor = const Color(ProjectBackground.defaultPaperArgb),
     this.paperBackground,
     this.pasteboardColor,
-    this.pasteboardNone = false,
     this.pasteboardReach = PasteboardReach.whole,
-    this.checkersAbsentPlanes = false,
     this.paintPaper = true,
-    this.paintLetterbox = true,
     this.devicePixelRatio = 1.0,
   }) : assert(
          cameraPose == null || cameraFrameSize != null,
@@ -97,8 +101,6 @@ class PlaybackFramePainter extends CustomPainter with RepaintOnProps {
   /// around the whole unit by its caller. 1 costs nothing.
   final double imageOpacity;
 
-  /// What a camera view shows past its frame — the stage's floor there.
-  static const Color letterboxColor = Color(0xFF15191C);
   final Color paperColor;
 
   /// The project PAPER (R10-⑥); when set it wins over [paperColor] —
@@ -109,35 +111,19 @@ class PlaybackFramePainter extends CustomPainter with RepaintOnProps {
   /// The PASTEBOARD fill behind the paper (R3b, camera mode only): the
   /// bottom covered track's stage fills its whole output frame with this
   /// before the paper lands — the cut unit the fade thins is
-  /// pasteboard + paper + picture. Null = no stage fill (upper tracks, and
-  /// canvas mode — where the stage's planes are the editing canvas's,
-  /// `StagePlanesPainter`, laid under this).
+  /// pasteboard + paper + picture. Null = no stage fill (upper tracks, an
+  /// alpha master, and an ABSENT pasteboard, which prints nothing — its
+  /// checkerboard is the screen's alone, `stagePlaneParts`).
   final Color? pasteboardColor;
-
-  /// Whether the pasteboard is ABSENT (F-114) — [pasteboardColor] is then
-  /// the kept colour, and nothing of it is painted.
-  final bool pasteboardNone;
 
   /// How far the pasteboard reaches past the paper (I-109): the unit seen
   /// through no camera, and where the camera sees the apron.
   final PasteboardReach pasteboardReach;
 
-  /// Whether an absent plane — the paper ([ProjectBackground.none]) or the
-  /// pasteboard ([pasteboardNone]) — shows the checkerboard where it would
-  /// be, the way the editing canvas shows it (유저 2026-09-15: 「없음버튼 누르면
-  /// 없는상태. 즉 해당 용지부분이 체크무늬되도록」). ON SCREEN ONLY: the export
-  /// leaves it false, and an absent plane prints nothing.
-  final bool checkersAbsentPlanes;
-
   /// False = no paper at all (playlist GAPS, UI-R9 #2): the panel's own
   /// background shows through — the same void the gap-parked scrub
   /// preview shows. There is no cut in a gap, so there is no paper.
   final bool paintPaper;
-
-  /// False = camera mode fills nothing outside the frame (stays
-  /// transparent). The multitrack stack paints one frame per track: only
-  /// the bottom one letterboxes, the ones above composite over it.
-  final bool paintLetterbox;
 
   /// The view's DPR, for [applyViewportTransform]'s pan-phase snap. The
   /// canvas panel wires it so playback frames land on the SAME device
@@ -157,12 +143,6 @@ class PlaybackFramePainter extends CustomPainter with RepaintOnProps {
     }
     final background = paperBackground;
     if (background != null) {
-      if (background.none && checkersAbsentPlanes) {
-        // On screen only through the camera, where an absent paper's
-        // checkerboard has no edge of the canvas's to cut (see [paint]).
-        paintAbsentPlane(canvas, rect, screen: screen, antiAlias: true);
-        return;
-      }
       paintProjectPaper(
         canvas,
         rect,
@@ -198,9 +178,6 @@ class PlaybackFramePainter extends CustomPainter with RepaintOnProps {
     // canvas viewport into neighboring panels.
     canvas.clipRect(Offset.zero & size);
 
-    if (pose != null && paintLetterbox) {
-      canvas.drawRect(Offset.zero & size, Paint()..color = letterboxColor);
-    }
     final resolvedViewport = viewport;
     final frameRect = _viewThrough(canvas);
     final canvasRect = canvasSize.canvasRect;
@@ -214,8 +191,7 @@ class PlaybackFramePainter extends CustomPainter with RepaintOnProps {
     if (pose != null && pasteboardColor != null) {
       // The stage's apron: the camera sees the pasteboard wherever it
       // reaches past the paper — part of the cut unit, so it fades with
-      // it. An ABSENT pasteboard (F-114) is the checkerboard on screen and
-      // nothing at all anywhere else.
+      // it.
       //
       // Only as far as it reaches (I-109): past its wall the camera sees
       // what lies under the cut, as the canvas shows the backdrop there —
@@ -226,14 +202,12 @@ class PlaybackFramePainter extends CustomPainter with RepaintOnProps {
         (Path()..addRect(canvasSize.pasteboardAt(pasteboardReach).rect))
             .transform(cameraProjectionMatrix(pose, cameraFrameSize!).storage),
       );
-      if (!pasteboardNone || checkersAbsentPlanes) {
-        paintStagePlane(
-          canvas,
-          frameRect!,
-          (color: pasteboardColor!, none: pasteboardNone),
-          screen: screen,
-        );
-      }
+      paintStagePlane(
+        canvas,
+        frameRect!,
+        (color: pasteboardColor!, none: false),
+        screen: screen,
+      );
       canvas.restore();
     }
     // The canvas seen whole stands in for the editing stack's paper — the
@@ -313,11 +287,8 @@ class PlaybackFramePainter extends CustomPainter with RepaintOnProps {
     paperColor,
     paperBackground,
     pasteboardColor,
-    pasteboardNone,
     pasteboardReach,
-    checkersAbsentPlanes,
     paintPaper,
-    paintLetterbox,
     // The pan-phase snap reads it — a monitor move must repaint, not
     // keep the old phase.
     devicePixelRatio,

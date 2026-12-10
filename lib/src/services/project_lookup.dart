@@ -60,6 +60,58 @@ BrushFrameKey brushFrameKeyIn(
 final Expando<Map<(CutId, LayerId, FrameId), BrushFrameKey>> _celKeys =
     Expando('cel keys');
 
+/// The cut of [project]'s current timeline ([Project.tracks]) holding row
+/// [layerId], with the row: the cut [standingIn] names where it is one of
+/// them, else the first the walk meets — null where no cut holds it.
+///
+/// 🔬Walked once a project, and read off what it found from then on
+/// ([_rowHolders]) — [cutPositionOf]'s law: a project is never changed,
+/// only made anew, so what one walk found of it stays true for as long as
+/// it lives. ↩️Each ask walked every row of every cut, and a big row's
+/// picture painter asks it of every block in its window at every paint —
+/// at every zoom step, and at a low zoom every block of the film (F-658,
+/// 유저 2026-12-08: 「낮은줌에서 특히 느리고」).
+({Cut cut, Layer row})? rowInHandIn(
+  Project project,
+  LayerId layerId, {
+  required CutId? standingIn,
+}) {
+  final holders = (_rowHolders[project] ??= _rowHoldersIn(
+    project.tracks,
+  ))[layerId];
+  return holders == null ? null : holders.byId[standingIn] ?? holders.head;
+}
+
+/// The cuts holding a row: the first of them ([head]), and the first under
+/// each id ([byId]) — each with the row as that cut holds it.
+typedef _RowHolders = ({
+  ({Cut cut, Layer row}) head,
+  Map<CutId, ({Cut cut, Layer row})> byId,
+});
+
+/// [rowInHandIn]'s walk of each project instance, by row — held weakly: it
+/// goes when the project does.
+final Expando<Map<LayerId, _RowHolders>> _rowHolders = Expando(
+  'row holders',
+);
+
+/// Every row of every cut of [tracks], walked in order: a row's head is the
+/// first cut holding it, and a cut id held twice is the first cut of it that
+/// holds the row.
+Map<LayerId, _RowHolders> _rowHoldersIn(List<Track> tracks) {
+  final found = <LayerId, _RowHolders>{};
+  for (final track in tracks) {
+    for (final cut in track.cuts) {
+      for (final row in cut.layers) {
+        final held = (cut: cut, row: row);
+        final holders = found[row.id] ??= (head: held, byId: {});
+        holders.byId.putIfAbsent(cut.id, () => held);
+      }
+    }
+  }
+  return found;
+}
+
 /// [cutPositionOf], throwing a [StateError] when no cut matches.
 CutPosition requireCutPosition(Project project, CutId cutId) =>
     cutPositionOf(project, cutId) ??
@@ -277,13 +329,32 @@ AttachedMirrorGroup? attachedMirrorGroupOf(
 /// [requireLayerAnywhere] that answers null instead of throwing — for the
 /// read paths (the storyboard's row-addressed editors) where a stale id is
 /// a no-op, not a crash.
-Layer? layerAnywhereOrNull(Project project, LayerId layerId) {
+Layer? layerAnywhereOrNull(Project project, LayerId layerId) =>
+    (_layersAnywhere[project] ??= _layersAnywhereIn(project))[layerId];
+
+/// [layerAnywhereOrNull]'s walk of each project instance, by id — held
+/// weakly: it goes when the project does.
+///
+/// 🔬Walked once a project — [cutPositionOf]'s law: a project is never
+/// changed, only made anew, so what one walk found of it stays true for as
+/// long as it lives. ↩️Each ask walked every row of every track: the conte
+/// rail asks it of each conte seat's head (its fx state,
+/// `RowWrittenById.rowWrittenById`) several times a build, and builds at
+/// every zoom step. 🔬Surface Pro 11, the user's OP (300 seats, 360 rows),
+/// profile (검증 12-08): this walk under `_conteSeatShown`, 19–27% of a
+/// zoom frame's layout (F-658, 유저 2026-12-08: 「콘티패널 줌 … 느리고」).
+final Expando<Map<LayerId, Layer>> _layersAnywhere = Expando(
+  'layers anywhere',
+);
+
+/// Every layer of [project] by id, each the first of that id the walk
+/// meets ([projectLayersAnywhere]).
+Map<LayerId, Layer> _layersAnywhereIn(Project project) {
+  final found = <LayerId, Layer>{};
   for (final layer in projectLayersAnywhere(project)) {
-    if (layer.id == layerId) {
-      return layer;
-    }
+    found.putIfAbsent(layer.id, () => layer);
   }
-  return null;
+  return found;
 }
 
 /// Every layer [project] holds, wherever it lives: each track's own SE
@@ -322,22 +393,6 @@ Iterable<({Track track, Cut? cut, Layer layer})> projectLayersWithOwners(
       }
     }
   }
-}
-
-/// The layers [layerIds] name, wherever they live, found in ONE walk
-/// ([projectLayersAnywhere]) — each by the first row of that id, as
-/// [layerAnywhereOrNull] finds it; an id no row answers to is absent.
-Map<LayerId, Layer> layersAnywhereById(
-  Project project,
-  Set<LayerId> layerIds,
-) {
-  final found = <LayerId, Layer>{};
-  for (final layer in projectLayersAnywhere(project)) {
-    if (layerIds.contains(layer.id)) {
-      found.putIfAbsent(layer.id, () => layer);
-    }
-  }
-  return found;
 }
 
 Layer requireLayerAnywhere(Project project, LayerId layerId) {

@@ -115,6 +115,46 @@ class RailEyes extends InheritedModel<LayerId> {
       !setEquals(sidesShown[id], oldWidget.sidesShown[id]);
 }
 
+/// THE EYES HANDED TO ONE ROW — what a row a rail wears alone shows of the
+/// layer it stands for: its [eye], and the sides of its attach group that
+/// show anything ([sidesShown]). Heard by what they show, never by which
+/// layer they were asked of.
+///
+/// 🔬Card a-cut-change-rebuilds-the-conte-seats-looking-up-every-layer
+/// (12-09): the conte rail's heads stand for the layer of the cut stood in
+/// — a conte seat's, the camera row's — another layer at every cut a scrub
+/// crosses, and each eye and fold half in them asked the eyes by that
+/// layer ([RailEyes] under the head's [BerthRow]). Every one was built
+/// again at every crossing, to show the eye it showed, and built inside
+/// the row's tick layer, which lays the row out and paints it again whole
+/// — its names, its plate and its chips: three eyes and two halves a conte
+/// seat, the test VM. A row a grid holds asks the grid's eyes by the layer
+/// it stands for ([RailEyes]): one eye toggled there builds that eye alone.
+class RowEyes extends InheritedWidget {
+  const RowEyes({
+    super.key,
+    required this.eye,
+    this.sidesShown,
+    required super.child,
+  });
+
+  /// What the row's eye shows.
+  final RailEye eye;
+
+  /// The sides of the row's attach group that show anything — null where
+  /// the row is no base ([RailEyes.sidesShown]).
+  final Set<AttachedPlacement>? sidesShown;
+
+  /// The eyes handed to the row at [context] — [context] rebuilt when what
+  /// they show changes; null where the row is handed none.
+  static RowEyes? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<RowEyes>();
+
+  @override
+  bool updateShouldNotify(RowEyes oldWidget) =>
+      oldWidget.eye != eye || !setEquals(oldWidget.sidesShown, sidesShown);
+}
+
 /// The eye of each of [layers] over [stack] — see [RailEye].
 Map<LayerId, RailEye> railEyesOf(
   Iterable<Layer> layers, {
@@ -172,6 +212,9 @@ abstract class RailEyesReader<T extends Object> extends StatefulWidget {
   /// What this reads of [standsFor] off [RailEyes].
   T readOf(BuildContext context, Layer standsFor);
 
+  /// What this reads off the eyes handed to its row ([RowEyes]).
+  T readOwn(RowEyes eyes);
+
   /// What it shows of [reading].
   Widget buildOf(BuildContext context, T reading);
 
@@ -201,12 +244,16 @@ class _RailEyesReaderState<T extends Object>
   /// its own, so what else it reads (the theme) rebuilds it there, never
   /// through this; the words are every keep's fact. ↩️They were said to
   /// rebuild it there too, which a static read never does.
+  ///
+  /// The eyes handed to the row are read as they are, and the berth is not
+  /// asked: which layer they were asked of is the row's, and a crossing
+  /// that changes it alone builds nothing here ([RowEyes]).
   @override
   Widget build(BuildContext context) {
-    final reading = widget.readOf(
-      context,
-      BerthRow.of(context) ?? widget.layer,
-    );
+    final reading = switch (RowEyes.of(context)) {
+      final eyes? => widget.readOwn(eyes),
+      null => widget.readOf(context, BerthRow.of(context) ?? widget.layer),
+    };
     return keptWhileSame(
       _held,
       RailEyesReader,
@@ -231,6 +278,9 @@ class RailEyeBuilder extends RailEyesReader<RailEye> {
       RailEyes.of(context, standsFor);
 
   @override
+  RailEye readOwn(RowEyes eyes) => eyes.eye;
+
+  @override
   Widget buildOf(BuildContext context, RailEye reading) =>
       builder(context, reading);
 }
@@ -251,6 +301,9 @@ class RailSideBuilder extends RailEyesReader<bool> {
   @override
   bool readOf(BuildContext context, Layer standsFor) =>
       RailEyes.sideShown(context, standsFor, side);
+
+  @override
+  bool readOwn(RowEyes eyes) => eyes.sidesShown?.contains(side) ?? true;
 
   @override
   Widget buildOf(BuildContext context, bool reading) =>

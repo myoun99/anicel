@@ -271,6 +271,12 @@ void main() {
         reason: 'premise: on the frame up, the cells are the screen\'s',
       );
       expect(
+        up,
+        0,
+        reason: 'and their ink with them: a laid span\'s tile carries it (T3), '
+            'and the row inks none of it again',
+      );
+      expect(
         notUp,
         closeTo(classic, 0.01),
         reason: '🚨not on it yet: the row stopped drawing a span the frame '

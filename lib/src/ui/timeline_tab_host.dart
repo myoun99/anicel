@@ -14,8 +14,6 @@ import '../models/working_panel.dart';
 import 'panels/working_panel_surface.dart';
 import 'camera/camera_path_settings_rows.dart' show showCameraPathSettings;
 import 'timeline/cut_list.dart' show cutListButton;
-import 'timeline/lane_group_reset.dart' show resetLaneGroupOf;
-import 'timeline/rasterize_fx_group.dart' show rasterizeLaneGroupOf;
 import 'timeline/frame_ruler_view.dart';
 import 'timeline/layer_link_window.dart';
 import 'timeline/layer_reference_popover.dart';
@@ -40,22 +38,23 @@ import 'timeline/timeline_lane_provider.dart';
 import 'timeline/layer_row_drag.dart'
     show TimelineRowDragHooks, timelineRowAddressOfDragSubject;
 import 'timeline/timeline_cel_content_source.dart';
-import 'timeline/timeline_current_row.dart';
 import 'timeline/timeline_ruler_cursor_overlay.dart'
     show ReadyRunsOfTheDocument;
-import 'timeline/ruler_marker_commands.dart' show rulerMarkerHooksOf;
+import 'timeline/marker_commands.dart'
+    show blockMarkerVerbsOf, rulerMarkerHooksOf;
 import 'timeline/ruler_marker_layer.dart' show RulerMarkerHooks;
 import 'timeline/timeline_cut_end_handle.dart';
 import 'timeline/timeline_grid_hooks.dart' show TimelineRowMemoAux;
 import 'timeline/instance_editor_commands.dart';
 import 'timeline/layer_name_commands.dart';
 import 'timeline/timeline_action_toolbar.dart';
-import 'timeline/frame_panel_transport.dart' show FramePanelTransport;
+import 'timeline/frame_panel_transport.dart'
+    show FramePanelTransport, paceRunFor;
 import 'timeline/timeline_command_bar.dart' show TimelineCommandBar;
 import 'timeline/toolbar_panel_context.dart';
 import 'timeline/press_menu.dart' show PanelPressMenus;
 import 'timeline/press_menu_scope.dart';
-import 'timeline/timeline_block_markers.dart' show BlockMarkerDragScope;
+import 'timeline/timeline_block_markers.dart' show BlockMarkerScope;
 import 'timeline/timeline_frame_range_gesture.dart';
 import 'timeline/timeline_run_end_handles.dart';
 import 'timeline/timeline_exposure_comma_drag_policy.dart';
@@ -110,10 +109,12 @@ class TimelineTabHost extends StatefulWidget {
   final ValueChanged<TimelineOrientation> onOrientationChanged;
   final double pixelsPerFrame;
 
-  /// Zoom scoping (UI-R6 #4): when provided, ONLY the panel subtree
-  /// rebuilds per zoom step (the workspace shell and this host's build
-  /// stay out of the loop). [pixelsPerFrame] is the fallback for hosts
-  /// without the notifier.
+  /// Zoom scoping (UI-R6 #4): when provided, a zoom step builds neither the
+  /// workspace shell nor this host — the panel hears it itself
+  /// ([TimelinePanel.pixelsPerFrameListenable], F-658 ③). [pixelsPerFrame]
+  /// is the fallback for hosts without the notifier. And it is the zoom as
+  /// it stands that a notch and a pinch on the grid step from (`SheetZoom`,
+  /// F-658) — none, and they zoom nothing.
   final ValueListenable<double>? pixelsPerFrameListenable;
   final ValueChanged<double> onPixelsPerFrameChanged;
 
@@ -289,13 +290,6 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
     );
   }
 
-  /// The LABEL half of the same rule: pressing a lane's name stands on it,
-  /// exactly as the layer row's name selects its layer. No seek — a label
-  /// names a ROW, and the frame stays where it was.
-  void _standOnLaneRow(LayerId layerId, String laneId) {
-    _session.standOnRow(LaneRowAddress(layerId, laneId));
-  }
-
   /// Where a Shift press on the timeline's frames selects from (🗣️I-182):
   /// the cel it stands on — the standing row, at the playhead.
   RangeShiftFrom _shiftFrom() => (
@@ -352,12 +346,9 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
   // one path.
 
   // ↩️The callbacks' body is [sessionLaneEditCallbacks] (F-101): the
-  // storyboard's S rows take the same one, on their own axis.
-  PropertyLaneEditCallbacks get _laneEdit => sessionLaneEditCallbacks(
-    _session,
-    frameIsGlobal: false,
-    transformOptions: widget.transformOptions,
-  );
+  // storyboard's S rows take the same one, on their own axis — and the
+  // lane labels' every verb is the rail's [TabRailWiring.laneLabels],
+  // which the effects panel takes too (I-199).
 
   // ⛔The two LAYER dialogs left this host (2026-08-10): the layer pill is
   // mounted on the storyboard's bar too now, and nothing in either flow was
@@ -499,18 +490,14 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
     ),
   };
 
-  /// The rows' press menus (I-188) over all this panel builds, and the
-  /// drag of their blocks' markers (I-186-Q3).
+  /// The rows' press menus (I-188) over all this panel builds, and what
+  /// their blocks' markers do: the drag (I-186-Q3), their own window and
+  /// their removal (I-202).
   @override
   Widget build(BuildContext context) => PressMenuScope(
     menus: _pressMenus,
-    child: BlockMarkerDragScope(
-      verbs: (
-        onBegin: _session.layerMarks.beginMarkerDrag,
-        onUpdate: _session.layerMarks.updateMarkerDrag,
-        onEnd: _session.layerMarks.endMarkerDrag,
-        onCancel: _session.layerMarks.cancelMarkerDrag,
-      ),
+    child: BlockMarkerScope(
+      verbs: blockMarkerVerbsOf(context, _session.layerMarks.timelinePanel),
       child: _sweptPanel(context),
     ),
   );
@@ -576,18 +563,20 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
           _session.renderCaches.brushFrameStore.celContentRevision,
         ]),
         builder: (context, _) {
-          // Zoom scoping (UI-R6 #4): the toolbar widget is built ONCE per
-          // host rebuild and reused across zoom steps — the identical
-          // instance lets its ~25 buttons skip rebuilding while the
-          // ValueListenableBuilder below re-lays-out just the panel. The
-          // transport beside it, likewise.
+          // ↩️Zoom scoping (UI-R6 #4) built the toolbar and the transport
+          // here, outside the zoom's builder that built the panel again on
+          // every step, so their ~25 buttons were handed back whole; a step
+          // builds none of it now (F-658 ③).
           final timelineToolbar = _buildTimelineToolbar();
           final timelineTransport = _buildTimelineTransport();
-          Widget buildPanel(
-            BuildContext context,
-            double pixelsPerFrame,
-            Widget? child,
-          ) => TimelinePanel(
+          final labels = widget.rail.laneLabels(
+            context,
+            frameIsGlobal: false,
+            standIn: WorkingPanel.timeline,
+            lanesOf: _lanesForLayer,
+            transformOptions: widget.transformOptions,
+          );
+          Widget panelAt(double pixelsPerFrame) => TimelinePanel(
             layers: _displayLayers(),
             activeLayer: _session.standing.activeLayerListenable,
             // #29: the (project, cut) world the rows' resolvers answer
@@ -647,15 +636,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
             onSelectLayer: (layerId) =>
                 _session.standOnRow(LayerRowAddress(layerId)),
             labelDoubleClick: _renameOnLabelDoubleClick,
-            // Ruler scrubs during playback SEEK the playback clock instead of
-            // moving the (hidden) editing playhead.
-            onSelectFrame: (frameIndex) {
-              if (_session.playbackRig.playback.isActive) {
-                _session.playbackRig.playback.seekToLocalFrame(frameIndex);
-              } else {
-                _session.selectFrameIndex(frameIndex);
-              }
-            },
+            onSelectFrame: sessionCutFramePress(_session),
             // 🚨T10's second half (유저: 「클릭하고 떼면 뭐든 비우게」). The
             // press picks and may deliberately hold the selection — it could
             // be the start of a move — so something has to clear when the
@@ -877,13 +858,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
               onMoveEnd: _session.laneMove.endLaneRangeMoveDrag,
               onMoveCancel: _session.laneMove.cancelLaneRangeMoveDrag,
             ),
-            // R10 #19's rail half: the row you are standing on is DRAWN,
-            // and a lane's label is a place you can stand.
-            currentRowHooks: TimelineCurrentRowHooks(
-              currentRow: _session.standing.currentRowListenable,
-              onStandOnLane: _standOnLaneRow,
-              onSettledPress: _session.clearTimelineSelections,
-            ),
+            currentRowHooks: labels.currentRowHooks,
             rowDragHooks: _rowDragHooks,
             onRowSelectionSpan: _session.rowSelectionVerbs.updateRowSelection,
             // The TVP run-edge cluster (UI-R9 #10): [+] drags new one-frame
@@ -926,6 +901,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
             onOrientationChanged: widget.onOrientationChanged,
             pixelsPerFrame: pixelsPerFrame,
             onPixelsPerFrameChanged: widget.onPixelsPerFrameChanged,
+            pixelsPerFrameListenable: widget.pixelsPerFrameListenable,
             onZoomFit: widget.onZoomFit,
             rulerView: widget.rulerView,
             sheetPages: _sheetPages,
@@ -999,38 +975,14 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
             ),
             lanesForLayer: _lanesForLayer,
             unionLaneForLayer: _cameraUnionLane,
-            laneEdit: _laneEdit,
-            // A group header's twirl (AE collapse) — Transform or one of the
-            // row's effects, told apart by the lane the tap carries.
-            onToggleLaneGroup: (layer, lane) => widget.rail.toggleLaneGroup(
-              laneGroupKey(layer.id, lane.laneId),
-            ),
-            // R6: the per-effect eyeball on an effect's header row. One undo
-            // step through the ordinary effect-chain commit.
-            // ↩️R8's transform switch and this eyeball are one verb since
-            // F-101 — the storyboard's S rows press it too.
-            onToggleLaneGroupEnabled: (layer, lane) =>
-                _session.laneVerbs.toggleLaneGroupEnabled(
-                  layer.id,
-                  lane.laneId,
-                  description: 'Toggle ${lane.label}',
-                ),
-            // I-120-Q10: the header's basis chip, dispatched as its switch.
-            onSetLaneGroupBasis: (layer, lane, basis) =>
-                _session.laneVerbs.setLaneGroupBasis(
-                  layer.id,
-                  lane.laneId,
-                  basis,
-                  description: 'Set ${lane.label} basis',
-                ),
-            onRasterizeLaneGroup: (layer, lane) =>
-                rasterizeLaneGroupOf(context, _session, layer, lane),
-            // R5: AE's group Reset. The session owns the scope rule (the
-            // playhead, or a live lane range's keys) so both grids and the
-            // storyboard ask the same question.
-            onResetLaneGroup: (layer, lane) =>
-                resetLaneGroupOf(_session, layer, lane),
+            laneEdit: labels.laneEdit,
+            onToggleLaneGroup: labels.onToggleLaneGroup,
+            onToggleLaneGroupEnabled: labels.onToggleLaneGroupEnabled,
+            onSetLaneGroupBasis: labels.onSetLaneGroupBasis,
+            onRasterizeLaneGroup: labels.onRasterizeLaneGroup,
+            onResetLaneGroup: labels.onResetLaneGroup,
             transport: timelineTransport,
+            paceRun: paceRunFor(WorkingPanel.timeline, _session),
             // The legend's heading is the cut list (I-154).
             legendHeading: cutListButton(context, _session),
             timelineActionToolbar: timelineToolbar,
@@ -1069,13 +1021,11 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
               ],
             );
           }
-          final zoom = widget.pixelsPerFrameListenable;
-          if (zoom == null) {
-            return buildPanel(context, widget.pixelsPerFrame, null);
-          }
-          return ValueListenableBuilder<double>(
-            valueListenable: zoom,
-            builder: buildPanel,
+          // ⛔No zoom here (F-658 ③): the panel hears its place's zoom
+          // itself, and a step builds nothing here
+          // ([TimelinePanel.pixelsPerFrameListenable]), as on the conte.
+          return panelAt(
+            widget.pixelsPerFrameListenable?.value ?? widget.pixelsPerFrame,
           );
         },
       ),
@@ -1141,27 +1091,22 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
   /// stands where it stands with a cut — ⛔없다가 생기는 UI. ↩️The gap's bar
   /// ended in nothing while the transport led it (F-111-Q1), and the
   /// transport stood beside this cluster from F-463 to F-491.
-  Widget _gapCluster() {
-    Widget cluster(double pixelsPerFrame) => TimelineViewCluster(
+  Widget _gapCluster() => atTheZoom(
+    widget.pixelsPerFrameListenable,
+    fallback: widget.pixelsPerFrame,
+    build: (pixelsPerFrame) => TimelineViewCluster(
       projectFrameRate: _session.projectSettings.projectFrameRate,
       pixelsPerFrame: pixelsPerFrame,
       onPixelsPerFrameChanged: null,
+      run: paceRunFor(WorkingPanel.timeline, _session),
       trailing: [
         TimelineOrientationToggle(
           orientation: widget.orientation,
           onChanged: widget.onOrientationChanged,
         ),
       ],
-    );
-    final zoom = widget.pixelsPerFrameListenable;
-    if (zoom == null) {
-      return cluster(widget.pixelsPerFrame);
-    }
-    return ValueListenableBuilder<double>(
-      valueListenable: zoom,
-      builder: (context, pixelsPerFrame, _) => cluster(pixelsPerFrame),
-    );
-  }
+    ),
+  );
 }
 
 /// What the timeline's bar is built for ([_TimelineTabHostState._keptToolbar]).

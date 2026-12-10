@@ -37,15 +37,16 @@ void main() {
     );
   });
 
-  testWidgets('R2 #3: the three stage colours are three PLACES — the '
-      'pasteboard stops, and the backdrop is what lies beyond it', (
-    tester,
-  ) async {
-    // Both planes used to fill the whole panel, one over the other. That
-    // is a stack for ALPHA and says nothing about WHERE either one is, so
-    // an opaque pasteboard hid the backdrop everywhere and forever: three
-    // colours in the settings, two of them ever visible, and changing the
-    // pasteboard repainted what the user meant by "the background".
+  testWidgets('🚨the panel lays the FLOOR alone — the backdrop, all the way '
+      'under where the pasteboard is: the canvas\'s planes are laid with '
+      'its picture on its screen', (tester) async {
+    // R2 #3, the three stage colours three PLACES, and their pixels on the
+    // editing canvas: the_editing_canvas_lays_its_stage_on_its_screen_test.
+    // ↩️The panel laid the pasteboard and an absent paper's checkerboard
+    // by Flutter's rasteriser (`StagePlanesPainter`), and an O.L's other
+    // cut had the same planes laid by the engine on the canvas's screen —
+    // a turned edge and a corner up to 26 levels apart (card the-stage-
+    // planes-on-one-rasteriser).
     await tester.binding.setSurfaceSize(const Size(900, 600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -96,8 +97,7 @@ void main() {
     }
 
     // The corners of a 900×600 panel at 5% zoom are far outside the
-    // apron — that is the BACKDROP, and it used to be unreachable because
-    // the pasteboard was painted over the whole box.
+    // apron.
     expect(rgbAt(2, 2), backdrop & 0xFFFFFF, reason: 'top-left corner');
     // The bottom-right corner of what the lanes leave: a docked panel's
     // scrollbars stand in lanes of their own on those edges (F-209).
@@ -107,36 +107,24 @@ void main() {
       backdrop & 0xFFFFFF,
       reason: 'bottom-right',
     );
-    // Just outside the paper, still inside the apron: the PASTEBOARD.
+    // Just outside the paper, inside the apron: the floor still — the
+    // pasteboard there is the screen's.
     expect(
       rgbAt(450 - 12, 300 - 12),
-      pasteboard & 0xFFFFFF,
-      reason: 'the apron around the paper',
-    );
-    // 🚨F-114 (유저 2026-09-12: 「3x에서만 그려지는데 배경 색 설정하면
-    // 페이스트보드가 5x크기로 보이고 … 법 나뉘어져있는거같으니 통일」): the
-    // apron stops at the DRAWING bound. The 2340-wide cut canvas at 5% is 117
-    // px, the page's left edge sits at 450, so one canvas out is x = 333 —
-    // a showing margin of two canvases put the edge at 216 instead.
-    expect(
-      rgbAt(336, 300),
-      pasteboard & 0xFFFFFF,
-      reason: 'just inside the drawing bound is still pasteboard',
-    );
-    expect(
-      rgbAt(329, 300),
       backdrop & 0xFFFFFF,
-      reason: 'just past the drawing bound is backdrop — the pasteboard '
-          'shows exactly where ink can go, not two canvases wider',
+      reason: 'no pasteboard laid by the panel',
     );
   });
 
-  testWidgets('🚨F-114: an ABSENT backdrop, pasteboard or paper is the '
-      'checkerboard exactly where that plane would be', (tester) async {
+  testWidgets('🚨F-114: an ABSENT backdrop is the checkerboard where the '
+      'floor is — and an absent pasteboard\'s or paper\'s is not the '
+      'panel\'s to lay', (tester) async {
     // 유저 2026-09-15: 「없음버튼 누르면 없는상태. 즉 해당 용지부분이
     // 체크무늬되도록. 페이스트보드도 백그라운드도 동일하게」. The same stage
     // as the test above: the corner is backdrop, (438, 288) is apron, and
-    // the paper begins at (450, 300).
+    // the paper begins at (450, 300). An absent pasteboard's and paper's
+    // checkerboard, laid with the canvas's picture on its screen:
+    // the_editing_canvas_lays_its_stage_on_its_screen_test.
     await tester.binding.setSurfaceSize(const Size(900, 600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final frameKeys = BrushCanvasFixture.createFrameKeys();
@@ -210,30 +198,20 @@ void main() {
       isTrue,
       reason: 'beyond the pasteboard, the absent backdrop is the checkerboard',
     );
-    expect(
-      noBackdrop(438, 288),
-      pasteboard & 0xFFFFFF,
-      reason: 'a pasteboard that is there still covers its own place',
-    );
 
     final noPasteboard = await capture(
       backdropNone: false,
       pasteboardNone: true,
     );
     expect(
-      checker(noPasteboard(438, 288)),
-      isTrue,
-      reason: 'the apron of an absent pasteboard is the checkerboard',
-    );
-    expect(
       noPasteboard(2, 2),
       backdrop & 0xFFFFFF,
-      reason: 'and the backdrop that is there lies beyond it, as before',
+      reason: 'the backdrop that is there lies beyond the pasteboard',
     );
     expect(
-      paperPlace(noBackdrop),
-      hasLength(1),
-      reason: 'LIVENESS: a paper that is there is one colour',
+      noPasteboard(438, 288),
+      backdrop & 0xFFFFFF,
+      reason: 'no checkerboard laid by the panel where the pasteboard is',
     );
 
     final noPaper = await capture(
@@ -243,13 +221,8 @@ void main() {
     );
     expect(
       paperPlace(noPaper),
-      {0xFFFFFF, 0xCCCCCC},
-      reason: 'the absent paper is the checkerboard in its place',
-    );
-    expect(
-      noPaper(438, 288),
-      pasteboard & 0xFFFFFF,
-      reason: 'and the pasteboard that is there lies around it',
+      {backdrop & 0xFFFFFF},
+      reason: 'no checkerboard laid by the panel where the paper is',
     );
   });
 
@@ -318,12 +291,9 @@ void main() {
       return (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2];
     }
 
+    // The pasteboard the scope says is the panel's swatch's: the canvas's
+    // screen lays the one the session shows, the scope's own source.
     expect(rgbAt(2, 2), backdrop & 0xFFFFFF, reason: 'backdrop from the scope');
-    expect(
-      rgbAt(450 - 12, 300 - 12),
-      pasteboard & 0xFFFFFF,
-      reason: 'the pasteboard from the scope',
-    );
   });
 
   testWidgets('유저 R4 #2: a panel\'s own colours still win over the shell — '
@@ -447,7 +417,6 @@ void main() {
     // the panel that turns canvas-base next is the same State, re-reading.
     final floor = await capture(canvasBase: false);
     expect(floor(2, 2), 0x102030, reason: 'the floor: the room\'s backdrop');
-    expect(floor(438, 288), 0x00A0FF, reason: 'the floor: its pasteboard');
 
     for (final (said, rgbAt) in [
       ('the room\'s colours', await capture()),

@@ -34,8 +34,17 @@ audio_mix = { path = "native/audio_mix" }
 compress = { path = "native/compress" }
 display = { path = "native/display" }
 # A GPU fx plugin (fx spec 2): checked and counted there, run here on the
-# engine's device (kernels/plugin).
-fx_wgsl = { path = "native/fx_wgsl" }
+# engine's device (kernels/plugin). From the SDK's own repository, at the tag
+# this app speaks (유저 2026-12-09 the-fx-sdk-zip-has-no-public-path-Q1 「C」:
+# the SDK's repository is the source's owner, the app takes it pinned). A new
+# tag goes on every line that names one — this and the two in
+# [dev-dependencies] — and the lock's rev moves, and the crate gate with it.
+# Built from git, it is named by its URL and rev, the same in every checkout
+# — not the crate outside the root that tool/cargo_turn.sh refuses (a path
+# names the engine anew in each).
+# ↩️It lived in native/fx_wgsl, and the SDK was cut from it by
+# tool/make_fx_sdk.dart.
+fx_wgsl = { git = "https://github.com/myoun99/anicel-fx-sdk", tag = "v2.1.0" }
 # A still JPEG's pixels, decoded on the worker that lays them (board
 # a-raster-import-goes-gpu-cpu-gpu-cpu-Q2, 2026-11-15) — zune-jpeg, pure Rust.
 image_decode = { path = "native/image_decode" }
@@ -168,6 +177,12 @@ sha2 = "0.10"
 ledger = { path = "native/ledger" }
 oracle = { path = "native/oracle" }
 serde_json = "1"
+# The SDK's plugins as source, from the tag above (src/sources.rs there):
+# the engine's tests open the plugins the SDK opens, and hold the app's
+# Dart fixtures and its packed Shadow to them (kernels/plugin/fixtures_tests.rs).
+fx_wgsl = { git = "https://github.com/myoun99/anicel-fx-sdk", tag = "v2.1.0", features = ["test-sources"] }
+# The command's pack, for the Shadow the app's test opens.
+anicel-fx = { git = "https://github.com/myoun99/anicel-fx-sdk", tag = "v2.1.0" }
 
 # THE APP'S NATIVE C MOVES HERE, A MODULE TO A CRATE (native-to-rust, 유저
 # 2026-11-06 via 관제: no C left — what we wrote, third_party, .m, .cpp).

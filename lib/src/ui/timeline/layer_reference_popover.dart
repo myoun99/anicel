@@ -1,63 +1,95 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../editor_session_manager.dart';
+import '../import/read_media_again.dart';
+import '../input/control_press_claim.dart';
 import '../media/media_asset_pool_state.dart';
+import '../session/project_import_doors.dart' show ProjectImportDoors;
 import '../text/app_strings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/anchored_popup.dart';
+import '../widgets/app_icon_button.dart';
 import '../widgets/ellipsis_text.dart';
 import 'movie_source_shortfall.dart';
+import 'rasterize_reference_rows.dart';
 
 /// The reference button's popover (유저 2026-09-11, 미디어 배치 라운드 3~6):
-/// the button does not bake — it opens this. ↩️The bake was the one button
-/// inside it, 「래스터라이즈 · N장」, until 🗣️I-120-Q11 (유저 2026-11-04:
-/// 「참조 버튼의 래스터라이즈 버튼은 삭제 … 그래서 하나만 남기도록」) left
-/// the reference header's RASTERIZE the one door.
+/// the button does not bake — it opens this, and the bake is the one button
+/// inside it, 「래스터라이즈 · N장」 — the reference header's RASTERIZE, the
+/// same rows the one way ([rasterizeReferenceRows]).
+///
+/// 🗣️I-205 (유저 2026-12-09): 「레이어의 참조버튼에 전처럼 래스터라이즈버튼
+/// 되돌리고」. ↩️It left from 2026-11-05 by I-120-Q11's note (「참조 버튼의
+/// 래스터라이즈 버튼은 삭제 … 그래서 하나만 남기도록」), the header the one
+/// door; the header keeps its own.
 ///
 /// The first line names the file beside its POOL state (`bg_street.png ·
 /// 품음`), because 「참조」 means two things and the popover says which one
 /// the file is (round 5). When the press acts on several rows it says so
 /// instead — the mockup's 「선택한 레이어」.
 const double layerReferencePopoverWidth = 236;
-const double layerReferencePopoverHeight = 46;
+const double layerReferencePopoverHeight = 72;
 
 /// One caption line taller — the window when it has to say the row runs
 /// past its source (유저 2026-09-12: 「팝오버 항목중 하나로 내용 띄우도록」).
 ///
-/// ⚠️MEASURED, not guessed: the body is 34 without the line and 50 with it
-/// (2026-11-05, once the rasterize button left it), and the window carries
-/// 12 around the body — so this is 62 exactly, the same way
-/// [layerReferencePopoverHeight] is 46. A window with slack in it would
-/// hide the day the line stops fitting.
-const double layerReferencePopoverShortHeight = 62;
+/// ⚠️MEASURED, not guessed: the body is 60 without the line and 76 with it,
+/// and the window carries 12 around the body — so this is 88 exactly, the
+/// same way [layerReferencePopoverHeight] is 72. A window with slack in it
+/// would hide the day the line stops fitting.
+const double layerReferencePopoverShortHeight = 88;
 
 Future<void> showLayerReferencePopover(
   BuildContext anchorContext, {
   required EditorSessionManager session,
   required LayerId layerId,
-}) {
+}) async {
   // 🚨MEASURED ONCE, HERE, AND CARRIED IN. The window's height is settled
   // before it opens, so the line it makes room for has to be the same line
   // the body draws — 「자리는 항상 예약하고 내용만 바꾼다」. Were the body to
   // ask again as it built, a fact landing mid-life would add a line to a
   // window already sized without it.
   final shortfall = layerReferenceShortfall(session, layerId);
-  return showAnchoredPopup<void>(
+  // 🚨A PRESS RUNS ONCE THE WINDOW IS GONE, from the navigator's own
+  // context. Closing is `maybePop`, which waits a microtask before it pops
+  // — and a press that put its wait window up in that microtask made the
+  // navigator forget the pop (`NavigatorState.maybePop`: 「something
+  // happened to our history in the meantime」): the popover stood under the
+  // wait window and stayed, empty, after it (I-205, measured on the read
+  // again's press). The popover's own context goes with it, and the
+  // anchor's with the row a rasterize takes, so neither could say what a
+  // press left after its window.
+  final host = Navigator.of(anchorContext).context;
+  _Press? pressed;
+  await showAnchoredPopup<void>(
     anchorContext,
     label: 'layer-reference',
     width: layerReferencePopoverWidth,
     height: shortfall > 0
         ? layerReferencePopoverShortHeight
         : layerReferencePopoverHeight,
-    builder: (context, _) => _LayerReferencePopover(
+    builder: (context, close) => _LayerReferencePopover(
       session: session,
       layerId: layerId,
       shortfall: shortfall,
+      press: (work) {
+        pressed = work;
+        close();
+      },
     ),
   );
+  if (pressed case final work? when host.mounted) {
+    await work(host);
+  }
 }
+
+/// What a button of the popover does once it has closed
+/// ([showLayerReferencePopover]), from a context that outlives it.
+typedef _Press = Future<void> Function(BuildContext host);
 
 /// The WORST shortfall among the rows a press on [pressedId] acts on, in
 /// project frames, or 0 when every one of them fits its file.
@@ -97,6 +129,7 @@ class _LayerReferencePopover extends StatelessWidget {
     required this.session,
     required this.layerId,
     required this.shortfall,
+    required this.press,
   });
 
   final EditorSessionManager session;
@@ -107,10 +140,13 @@ class _LayerReferencePopover extends StatelessWidget {
   /// was reserved from this very number.
   final int shortfall;
 
+  /// Closes the window, and [work] runs once it is gone.
+  final void Function(_Press work) press;
+
   @override
   Widget build(BuildContext context) {
     // Listening keeps the window honest while it is open: an undo, or the
-    // header's rasterize, can change what it speaks of.
+    // header's rasterize, can change what it would bake.
     return AnimatedBuilder(
       animation: session,
       builder: (context, _) {
@@ -118,12 +154,13 @@ class _LayerReferencePopover extends StatelessWidget {
         if (targets.isEmpty) {
           return const SizedBox.shrink();
         }
-        return _body(targets);
+        return _body(context, targets);
       },
     );
   }
 
-  Widget _body(List<Layer> targets) {
+  Widget _body(BuildContext context, List<Layer> targets) {
+    final strings = AppText.strings;
     // ⛔No `Material` of its own — the anchored popup carries the window.
     return Padding(
       key: const ValueKey<String>('layer-reference-popover'),
@@ -152,8 +189,55 @@ class _LayerReferencePopover extends StatelessWidget {
               ),
             ),
           ],
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: _RasterizeButton(
+                  // The header's word for the same verb, and what the bake
+                  // would LEAVE ([rasterizeCelCount]).
+                  label:
+                      '${strings.tlRasterizeFxTemplate.replaceAll('{name}', strings.tlReferenceGroup)}'
+                      ' · ${strings.exCelCount(rasterizeCelCount(session, targets))}',
+                  // A movie is decoded frame by frame behind the wait window;
+                  // rows whose pixels are already cels land at once.
+                  onPressed: () => press(
+                    (host) => rasterizeReferenceRows(host, session, targets),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              _readAgainButton(targets),
+            ],
+          ),
         ],
       ),
+    );
+  }
+
+  /// The rows' files read again as they are now ([readMediaAgain]) — the
+  /// pool's file menu's own press. Dark where none of them is there to be
+  /// read.
+  ///
+  /// 🗣️I-205 (유저 2026-12-09 「거기에 추가로 갱신버튼」) and its Q1
+  /// (「품기에선 「원본에서 다시 품기」」): beside the rasterize, the window
+  /// as high as it was.
+  Widget _readAgainButton(List<Layer> targets) {
+    final paths = {
+      for (final layer in targets) layer.mediaReference!.assetPath,
+    };
+    return AppIconButton(
+      keyValue: 'layer-reference-read-again',
+      tooltip: AppText.strings.mediaReadAgain,
+      icon: const Icon(Icons.refresh),
+      outlined: true,
+      // MEASURED: a 20 box stands 28 high in the row — the rasterize's own
+      // height ([_RasterizeButton]) — so the window measured round the row
+      // stays as tall as it was (24 stood 32, and the window grew by 4).
+      size: const AppIconButtonBox(width: 20, height: 20, iconSize: 16),
+      onPressed: paths.any(ProjectImportDoors.readsAgain)
+          ? () => press((host) => readMediaAgain(host, session, paths))
+          : null,
     );
   }
 
@@ -169,5 +253,36 @@ class _LayerReferencePopover extends StatelessWidget {
     return asset == null
         ? layer.name
         : '${asset.name} · ${mediaAssetPoolState(asset)}';
+  }
+}
+
+/// The popover's one action, as the mockup drew it: the window's accent
+/// fill. Pressed inside and released inside — a popover is not a rail row.
+class _RasterizeButton extends StatelessWidget {
+  const _RasterizeButton({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return ControlPressClaim(
+      onPressed: onPressed,
+      child: FilledButton(
+        key: const ValueKey<String>('layer-reference-rasterize'),
+        onPressed: silentPress(onPressed),
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 28),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.compact,
+          textStyle: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        child: EllipsisText(label, maxLines: 1),
+      ),
+    );
   }
 }

@@ -13,6 +13,7 @@ import 'package:anicel/src/ui/debug/engine_behind.dart';
 import 'package:anicel/src/ui/debug/engine_stages.dart';
 import 'package:anicel/src/ui/debug/frame_stats.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
+import 'package:anicel/src/ui/debug/pointer_clock.dart';
 
 import '../../helpers/app_faces.dart';
 import '../../helpers/text_finders.dart';
@@ -134,27 +135,69 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
   FrameStats.debugRecord([
     for (var at = 0; at < ScreenTexture.longestKept; at += 1)
       FrameTiming(
-        vsyncStart: now - 3000,
-        buildStart: now - 2500,
-        buildFinish: now - 500,
+        vsyncStart: now - 300000,
+        buildStart: now - 299000,
+        buildFinish: now - 299000 + 234567 + at,
         rasterStart: now,
         rasterFinish: now + 234567 + at,
         rasterFinishWallTime: now + 234567 + at,
       ),
   ]);
+  for (var at = 0; at < ScreenTexture.longestKept; at += 1) {
+    PointerClock.cameIn(Timeline.now - 234567 - at);
+  }
   String submit(int at, String ended) =>
       'submit #${1000 + at} at ${123456789 + at} '
       'packages/gpu_engine/rust/src/kernels/composite/a_place_$at.rs:'
       '${1000 + at} dispatches=123 groups=123 $ended';
+  // Each finish told part by part, the parts adding up to it as a
+  // finish's do, two of them as wide as three figures — the FINISH bar's
+  // and the `went` row's at their widest.
   for (var at = 0; at < ScreenTexture.longestKept; at += 1) {
     ScreenTexture.debugWentUp(
-      (draw: 12345, finish: 234567 + at, show: 3456, went: null),
+      (
+        draw: 12345,
+        finish: 234567 + at,
+        show: 3456,
+        went: (
+          queued: 123456 + at,
+          polled: 100000,
+          heard: 10000,
+          together: 1111,
+        ),
+      ),
       submits: [
         for (var one = 0; one < 8; one += 1)
           submit(one, 'heard=+${234567 + one} done'),
       ].join('\n'),
     );
   }
+  // The longest of them with its finish told part by part, each part as
+  // wide as the finish, and as many submits not finished as the engine is
+  // behind at the most below.
+  const longest = 234567 + ScreenTexture.longestKept;
+  ScreenTexture.longestUps.tell(
+    longest,
+    () => (
+      up: (
+        draw: 12345,
+        finish: longest,
+        show: 3456,
+        went: (
+          queued: longest,
+          polled: longest,
+          heard: longest,
+          together: longest,
+        ),
+      ),
+      atMicros: DateTime.now().microsecondsSinceEpoch,
+      submits: [
+        for (var one = 0; one < 8; one += 1)
+          submit(one, 'heard=+${234567 + one} done'),
+        for (var one = 0; one < 64; one += 1) submit(one, 'unfinished'),
+      ].join('\n'),
+    ),
+  );
   EngineBehind.debugNow = () => 64;
   EngineBehind.debugSubmits = () => [
     for (var one = 0; one < 64; one += 1) submit(one % 5, 'unfinished'),
@@ -182,11 +225,36 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
   FrameStats.publish();
   await tester.pump();
   expect(_window, findsOneWidget);
+  expect(
+    find.textContaining(RegExp(r'^FINISH  234\.\d ms = queue 123\.\d ')),
+    findsOneWidget,
+    reason: '⛔premise: the FINISH bar says the finish part by part',
+  );
+  expect(
+    find.textContaining(RegExp(r'went  queue 123\.\d/123\.\d ')),
+    findsOneWidget,
+    reason: '⛔premise: the went row says the finish part by part',
+  );
   const premise = '⛔premise: a row of the longest holds all it shows';
-  final [rasters, screens, itsSubmits, behindMost, madeAt] = longestLines();
+  final [
+    waits,
+    builds,
+    rasters,
+    screens,
+    itsSubmits,
+    itsFinish,
+    behindMost,
+    madeAt,
+  ] = longestLines();
+  expect('@'.allMatches(waits), hasLength(longestShown), reason: premise);
+  expect(waits, contains(' 23'), reason: premise);
+  expect('@'.allMatches(builds), hasLength(longestShown), reason: premise);
+  expect(builds, contains(' 235@'), reason: premise);
   expect('@'.allMatches(rasters), hasLength(longestShown), reason: premise);
   expect('@'.allMatches(screens), hasLength(longestShown), reason: premise);
   expect(' +'.allMatches(itsSubmits), hasLength(placesShown), reason: premise);
+  expect(' 235'.allMatches(itsFinish), hasLength(4), reason: premise);
+  expect(itsFinish, endsWith(' unfinished 64'), reason: premise);
   expect('@'.allMatches(behindMost), hasLength(1), reason: premise);
   expect('×'.allMatches(madeAt), hasLength(placesShown), reason: premise);
   // Each place as long as a row shows one: cut to its tail.

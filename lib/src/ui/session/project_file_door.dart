@@ -985,8 +985,8 @@ class ProjectFileDoor {
     playbackMode: _playback.playbackMode,
     timelineZoom: _timelineZoom.byCut,
     conteZooms: _panelViews.conteZooms,
-    frameAxisOffsets: _panelViews.frameAxisOffsets.awayFromTheStart,
-    layerAxisOffsets: _panelViews.layerAxisOffsets.awayFromTheStart,
+    frameAxisOffsets: _panelViews.frameAxisOffsets.awayFromRest,
+    layerAxisOffsets: _panelViews.layerAxisOffsets.awayFromRest,
     rulerView: _panelViews.rulerView.value,
     laneGraphs: _laneGraphs.value,
     bigRows: _bigRows.value,
@@ -1203,7 +1203,11 @@ class ProjectFileDoor {
       // carry a name of its own, whose bytes the next save takes (F-550-Q2).
       unsaved: read.bindTo != null || healed || result.carriesNamedAnew,
     );
-    if (placeless) {
+    // 🗣️유저 2026-12-09 (files-open-across-versions-from-the-public-release):
+    // a newer Anicel's file opens — as a CSP file with data an older one
+    // cannot use opens read-only — with no place to save back to: Save asks
+    // where, so what this build passed over is never written over.
+    if (placeless || result.savedByANewerAnicel) {
       _file.holdNoPlace();
     }
     warmAudioConforms();
@@ -1286,7 +1290,7 @@ class ProjectFileDoor {
     for (final MapEntry(key: cut, value: zoom)
         in resume.timelineZoom.entries) {
       if (cutPositionOf(project, cut) != null) {
-        _timelineZoom.remember(cut, zoom);
+        _timelineZoom.of(cut).value = zoom;
       }
     }
     // The conte at the zoom each timeline was left at, and each panel
@@ -1365,6 +1369,10 @@ class ProjectFileRead {
   /// The file's project, with every reference a bookmark followed
   /// elsewhere moved with it — what the session is born with.
   final Project project;
+
+  /// Whether a newer Anicel wrote the file — said to the person once it is
+  /// open; [ProjectFileDoor.settle] gives it no place to save back to.
+  bool get savedByANewerAnicel => _result.savedByANewerAnicel;
 
   final AnicelOpenResult _result;
   final ResolvedGrants _grants;

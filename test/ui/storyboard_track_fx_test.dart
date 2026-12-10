@@ -81,8 +81,12 @@ Future<EditorSessionManager> _pumpPanel(
             onToggleLaneGroupKey: twirls.onToggleLaneGroupKey,
             layerLanesOpenOf: twirls.layerLanesOpenOf,
             poseDisplaySize: const CanvasSize(width: 640, height: 360),
-            onToggleTrackEffectEnabled: (track, effectId) =>
-                session.effectsAndFx.toggleTrackEffectEnabled(track.id, effectId),
+            onToggleLaneGroupEnabled: (layer, lane) =>
+                session.laneVerbs.toggleLaneGroupEnabled(
+                  layer.id,
+                  lane.laneId,
+                  description: 'Toggle effect',
+                ),
             rowDragHooks: TimelineRowDragHooks(
               drag: session.layerRowDragVerbs.inFlight,
               onBegin: session.layerRowDragVerbs.beginLayerRowDrag,

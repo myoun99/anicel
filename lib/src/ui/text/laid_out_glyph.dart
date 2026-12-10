@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/painting.dart';
 
+import '../../core/bounded_memo.dart';
 import '../../core/hashed_once.dart';
 import '../../core/lru.dart';
 
@@ -31,8 +32,65 @@ final Lru<_GlyphKey, TextPainter> _cache = Lru(limit: () => _cacheCap);
 
 /// What a glyph is cached by — hashed once a lookup ([HashedOnce]): a
 /// style's hash walks every field it has, and the cache is asked for nearly
-/// every glyph a reopen paints.
-typedef _GlyphKey = HashedOnce<(String, TextStyle, double?, double)>;
+/// every glyph a reopen paints. Its style by the style's own key
+/// ([_styleKeys]).
+typedef _GlyphKey =
+    HashedOnce<(String, HashedOnce<TextStyle>, double?, double)>;
+
+/// Each style's key, made and hashed once for as long as the style lives —
+/// as a span's is for the baked words (`word_bake.dart`'s `_inklessOf`).
+///
+/// 🔬WHY (F-658, 2026-12-09 — Surface Pro 11, the user's OP, the conte
+/// zoomed a notch at a time, profile): the glyph key hashed its style whole
+/// at every lookup, its colour's channels too — 1.3% of the UI thread
+/// across a step, and its compare on a hit 0.8% more: the most the rows'
+/// numbers spent on anything but drawing, every block of the window asked
+/// at every step. A word set in the same style object every paint
+/// ([styleInked], `timelineBlockWordStyle`) is found here by that object.
+final Expando<HashedOnce<TextStyle>> _styleKeys = Expando("a style's key");
+
+HashedOnce<TextStyle> _keyOf(TextStyle style) {
+  debugStyleKeysMade += 1;
+  return _styleKeys[style] = HashedOnce(style);
+}
+
+/// How many style keys [laidOutGlyph] has made ([_styleKeys]) — one a style
+/// object a word was set in: what a test counts a paint's styles by.
+/// ⚠️TEST ONLY.
+@visibleForTesting
+int debugStyleKeysMade = 0;
+
+/// [style] in [ink] — the same object for the same ink, for as long as
+/// [style] lives ([BoundedMemoOn]): a word recoloured where it is painted
+/// (the ground it stands on, its block's own ink) is set in one style a
+/// look, never one a word a paint, and found in the glyph cache by it
+/// ([_styleKeys]).
+TextStyle styleInked(TextStyle style, Color ink) =>
+    _inked.resolve(style, ink, () => style.copyWith(color: ink));
+
+final BoundedMemoOn<Color, TextStyle> _inked = BoundedMemoOn(
+  'a style in an ink',
+  _inksAStyleKeeps,
+);
+
+/// The inks [styleInked] keeps of one style before it starts over — the
+/// ground law's two, and a row's few block inks.
+const int _inksAStyleKeeps = 32;
+
+/// [style] at [fontSize] — the same object for the same size, as
+/// [styleInked] is for an ink: a ruler's numbers fitted to the cells of a
+/// zoom.
+TextStyle styleSized(TextStyle style, double fontSize) =>
+    _sized.resolve(style, fontSize, () => style.copyWith(fontSize: fontSize));
+
+final BoundedMemoOn<double, TextStyle> _sized = BoundedMemoOn(
+  'a style at a size',
+  _sizesAStyleKeeps,
+);
+
+/// The sizes [styleSized] keeps of one style before it starts over — a
+/// ruler's fitted size at each zoom it passes through.
+const int _sizesAStyleKeeps = 32;
 
 /// Roomy enough for the widest live set (a storyboard-zoom ruler shows
 /// hundreds of headers × two styles) while bounding memory.
@@ -59,17 +117,25 @@ TextPainter laidOutGlyph(
   TextStyle style, {
   double? maxWidth,
   double tightening = 0,
-}) => _cache.resolve(_GlyphKey((text, style, maxWidth, tightening)), () {
-  debugGlyphsLaidOut += 1;
-  return TextPainter(
-    text: tightening == 0
-        ? TextSpan(text: text, style: style)
-        : _tightSpan(text, style, tightening),
-    textDirection: TextDirection.ltr,
-    maxLines: maxWidth == null ? null : 1,
-    ellipsis: maxWidth == null ? null : '…',
-  )..layout(maxWidth: maxWidth ?? double.infinity);
-});
+}) => _cache.resolve(
+  _GlyphKey((
+    text,
+    _styleKeys[style] ?? _keyOf(style),
+    maxWidth,
+    tightening,
+  )),
+  () {
+    debugGlyphsLaidOut += 1;
+    return TextPainter(
+      text: tightening == 0
+          ? TextSpan(text: text, style: style)
+          : _tightSpan(text, style, tightening),
+      textDirection: TextDirection.ltr,
+      maxLines: maxWidth == null ? null : 1,
+      ellipsis: maxWidth == null ? null : '…',
+    )..layout(maxWidth: maxWidth ?? double.infinity);
+  },
+);
 
 /// How many glyphs [laidOutGlyph] has laid out — the ones its cache did
 /// not hold: what a test counts a paint's layouts by. ⚠️TEST ONLY.

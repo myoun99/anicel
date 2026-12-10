@@ -16,7 +16,8 @@ import '../../models/project_background.dart';
 import '../../models/cut_id.dart';
 import '../../models/drawing_guide.dart' show DrawingGuide;
 import '../../models/export_format_selection.dart';
-import '../../models/export_spec.dart' show ExportLayerFx;
+import '../../core/display_filter.dart' show PictureLanding;
+import '../../models/export_spec.dart' show ExportLayerFx, cameraLookUnsaid;
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
 import '../../models/fx_plugin_binding.dart';
@@ -150,6 +151,7 @@ class ExportFrameRenderer {
   ExportFrameRenderer({
     required this.session,
     this.layerFx,
+    this.cameraLook = cameraLookUnsaid,
     this.keepsRowsApart = false,
     this.ground = exportFrameGround,
     Project Function()? film,
@@ -167,11 +169,13 @@ class ExportFrameRenderer {
     required EditorSessionManager session,
     required ExportFormatSelection format,
     required ExportLayerFx layerFx,
+    required PictureLanding cameraLook,
     bool alphaVideo = false,
     Project Function()? film,
   }) : this(
          session: session,
          layerFx: layerFx,
+         cameraLook: cameraLook,
          keepsRowsApart: format.keepsRowsApart,
          ground: groundFor(format, alphaVideo: alphaVideo),
          film: film,
@@ -219,6 +223,11 @@ class ExportFrameRenderer {
   /// and 기본만 켬, and neither under 끔 (I-65-Q11, [layerAsOutput] ·
   /// [_trackFxLaid]).
   final ExportLayerFx? layerFx;
+
+  /// How the camera's picture lands in what this renderer shoots through
+  /// it ([_viewFor]) — the 「카메라 품질」 of the export tab that asked
+  /// (`SequenceExportSpec.cameraLook` and its kin), not the screen's.
+  final PictureLanding cameraLook;
 
   /// Whether the frames drawn here go into a file that keeps the cut's rows
   /// apart — a PSD ([frameRows]). Its picture is then the one those rows
@@ -1205,12 +1214,10 @@ class ExportFrameRenderer {
   /// I-65-Q11).
   CameraView _viewFor(Cut cut, int frameIndex, ExportSizeMode mode) =>
       switch (mode) {
-        ExportSizeMode.camera => (
-          pose: session.camera.cameraPoseForCut(
-            _cutForRender(cut),
-            frameIndex,
-          ),
-          frameSize: session.camera.cameraFrameSize,
+        ExportSizeMode.camera => session.camera.cameraViewForCut(
+          _cutForRender(cut),
+          frameIndex,
+          cameraLook,
         ),
         ExportSizeMode.canvas => cameraViewOver(cut.canvasSize.canvasRect),
       };
@@ -1850,9 +1857,6 @@ class ExportFrameRenderer {
       // The paper is the picture's; an absent one prints nothing.
       paintPaper: false,
       pasteboardColor: under ? apron : null,
-      // The output IS the camera frame — there is no outside to
-      // letterbox, and an alpha master needs the ground transparent.
-      paintLetterbox: false,
       // An upper track thins its veils with its picture, its names in it.
       imageOpacity: isStage ? 1 : weight,
       veils: under ? const [] : position.veils,

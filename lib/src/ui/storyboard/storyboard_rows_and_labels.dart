@@ -406,9 +406,11 @@ class _StoryboardRowsAndLabels {
     Object? closesOver,
   }) {
     final laneHeight = _state._rowHeights.lane;
+    // The rail's own width as its rows', so a lane's value column takes no
+    // room a wider place would give it (`_spareRoom`).
     final metrics = TimelineGridMetrics(
-      frameCellWidth: _state.widget.pixelsPerFrame,
       layerRowHeight: laneHeight - 2,
+      layerControlsWidth: _state._naturalRailWidth,
       railColumns: layerRailColumnWidthsIn(_state.context),
     );
     final toggleGroup = _state.widget.onToggleLaneGroupKey;
@@ -1013,16 +1015,14 @@ class _StoryboardRowsAndLabels {
   /// The row — a head's, alone or in the wrapper its rail row puts on it —
   /// wearing its layer: the one its row has in hand NOW, which a kept head
   /// may have been built for another of ([BerthRow]). Its eye shows that
-  /// layer's, as the folders of its stack gate it ([RailEyes]) — the
-  /// timeline rail's own answer for the layer (F-185) — and the sides of
-  /// its attach group that show anything, which the halves of its fold say
-  /// in colour (I-175).
-  Widget _wearing(_Wearing wearing) => RailEyes(
-    eyes: wearing.eyes.value,
-    sidesShown: {
-      for (final MapEntry(:key, :value) in wearing.sides.value.entries)
-        key: value.value,
-    },
+  /// layer's, as the folders of its stack gate it — the timeline rail's
+  /// own answer for the layer (F-185) — and the sides of its attach group
+  /// that show anything, which the halves of its fold say in colour
+  /// (I-175): handed to the row itself ([RowEyes]), so a crossing that
+  /// hands it another layer with the same eye builds no eye in it.
+  Widget _wearing(_Wearing wearing) => RowEyes(
+    eye: wearing.eye,
+    sidesShown: wearing.sides?.value,
     child: BerthRow(layer: wearing.layer.value, child: wearing.row.value),
   );
 
@@ -1032,25 +1032,24 @@ class _StoryboardRowsAndLabels {
   /// holds — and [row] itself.
   ///
   /// ⚠️The two answers [RailEyes.forLayers] gives, asked as it asks them:
-  /// a third it comes to hand down is a third field here, or a kept head
-  /// wears the old one.
+  /// a third it comes to hand down is a third field here and in [RowEyes],
+  /// or a kept head wears the old one.
   ///
   /// ↩️The wrapper was built at every pass, a new [RailEyes] around every
   /// head, so the head's unit could not be handed back whole (card
   /// the-conte-rail-row-holders-are-new-each-pass, 11-19).
   _Wearing _wearingOf(({Layer layer, List<Layer> stack}) wears, Widget row) {
     final layers = [wears.layer];
+    final id = wears.layer.id;
+    final sides = railSidesShownOf(
+      layers,
+      stack: wears.stack,
+      groups: attachGroupRowsBySide(wears.stack),
+    )[id];
     return (
       layer: ByIdentity(wears.layer),
-      eyes: ByMap(railEyesOf(layers, stack: wears.stack)),
-      sides: ByMap({
-        for (final MapEntry(:key, :value) in railSidesShownOf(
-          layers,
-          stack: wears.stack,
-          groups: attachGroupRowsBySide(wears.stack),
-        ).entries)
-          key: BySet(value),
-      }),
+      eye: railEyesOf(layers, stack: wears.stack)[id]!,
+      sides: sides == null ? null : BySet(sides),
       row: ByIdentity(row),
     );
   }
@@ -1138,13 +1137,12 @@ class _StoryboardRowsAndLabels {
 
   /// The transition row's strip: the track's spans on the GLOBAL axis, live
   /// through the session's edge-drag form while a grip is held.
-  Widget transitionStripRow(Track track, TimelineScale scale) {
+  Widget transitionStripRow(Track track) {
     final height = _state._railRows._transitionExtent(track);
     KeptPiece row(Layer layer) => _StoryboardTransitionRow(
       trackId: track.id,
       layer: _state.widget.transitionRowShown?.call(track, layer) ?? layer,
       height: height,
-      timelineScale: scale,
       frameGeometry: _state._windowedFrameGeometry,
       windowIsStill: true,
       windowBucket: _state._horizontalWindowBucket,
@@ -1340,8 +1338,8 @@ class _StoryboardRowsAndLabels {
 /// keep needs.
 typedef _Wearing = ({
   ByIdentity<Layer> layer,
-  ByMap<LayerId, RailEye> eyes,
-  ByMap<LayerId, BySet<AttachedPlacement>> sides,
+  RailEye eye,
+  BySet<AttachedPlacement>? sides,
   ByIdentity<Widget> row,
 });
 

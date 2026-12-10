@@ -1,6 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../text/laid_out_glyph.dart' show styleInked;
 import '../text/vertical_writing.dart' show verticalTextCells;
 import '../text/vertical_writing_text.dart';
 import '../text/word_bake.dart' show BakedWords, WordBakeWaiter;
@@ -231,7 +232,7 @@ abstract class RenderTimelineBuiltWord extends RenderBox
     final ink = _ink?.call();
     return ink == null || ink == _style.color
         ? _style
-        : _style.copyWith(color: ink);
+        : styleInked(_style, ink);
   }
 
   /// The word as it is set, before the law narrows it.

@@ -14,24 +14,26 @@ mod tests;
 use crate::device::{Engine, let_go, let_go_unwaited};
 
 use super::{WavePeaks, WaveTile};
+use crate::kernels::timeline::grid::abi::Held;
 
 /// The waveform pass, compiled here for the pictures it draws
-/// ([`WaveTile::for_pictures`]): an app asks off the thread its frames are
+/// ([`WaveTile::for_pictures`]) and handed out as a batch's pass is
+/// ([`Held`]): an app asks off the thread its frames are
 /// built on.
 ///
 /// # Safety
 /// `engine` is live; the pass is freed before it.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_wave_new(engine: *const Engine) -> *mut WaveTile {
+pub unsafe extern "C" fn gpu_engine_wave_new(engine: *const Engine) -> *mut Held<WaveTile> {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
-    engine.on_thread(|| engine.hands(WaveTile::for_pictures(engine)))
+    engine.on_thread(|| engine.hands(Held::new(WaveTile::for_pictures(engine))))
 }
 
 /// # Safety
 /// `wave` came from `gpu_engine_wave_new`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_wave_free(wave: *mut WaveTile) {
+pub unsafe extern "C" fn gpu_engine_wave_free(wave: *mut Held<WaveTile>) {
     // SAFETY: see the function's contract.
     unsafe { let_go(wave) };
 }

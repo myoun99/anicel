@@ -29,14 +29,7 @@ pub(crate) struct Atlas<'a> {
     pub(crate) height: u32,
 }
 
-const FILL_RECT: i32 = 1;
-const HLINE: i32 = 2;
-const VLINE: i32 = 3;
-const GLYPH: i32 = 4;
-const RRECT_FILL: i32 = 5;
-const RRECT_RING: i32 = 6;
-const GRIP: i32 = 7;
-const TRIANGLE_RING: i32 = 8;
+use super::{FILL_RECT, GLYPH, GRIP, HLINE, RRECT_FILL, RRECT_RING, VLINE};
 
 const ONE: i32 = 512;
 const HALF: i32 = 256;
@@ -50,24 +43,48 @@ const W_ONE: u32 = 65535;
 /// own place's. The stream is one the pass takes (`GridTile`'s checks): an
 /// op it does not know ends the stream here as there.
 ///
-/// Op by op over the pixels each can reach, where the pass takes the
-/// stream pixel by pixel: every pixel is still laid its ops in the
-/// stream's order, and one past an op's reach is one it covers none of —
-/// so the same bytes, without walking the whole stream at every pixel.
+/// Op by op over the pixels each can reach ([`super::reach_of`]), where the
+/// pass takes each pixel through its bin's ops: every pixel is still laid
+/// its ops in the stream's order, and one past an op's reach is one it
+/// covers none of — so the same bytes, without walking the whole stream at
+/// every pixel.
 pub(crate) fn raster(
-    (left, top): (i32, i32),
+    at: (i32, i32),
     width: u32,
     height: u32,
     background: u32,
     ops: &[i32],
     atlas: Atlas,
 ) -> Vec<u8> {
+    let mut bytes = vec![0; (width * height * 4) as usize];
+    raster_into(at, width, height, background, ops, atlas, &mut bytes, width as usize * 4);
+    bytes
+}
+
+/// [`raster`]'s pixels written into `out`, a row every `stride` bytes from
+/// its start — for a caller that holds the picture with room round it (the
+/// stand-in's clear rim, [`super::drawn_on_cpu`]), so it is drawn where it
+/// goes and not copied there. `out` holds the last row's pixels.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn raster_into(
+    (left, top): (i32, i32),
+    width: u32,
+    height: u32,
+    background: u32,
+    ops: &[i32],
+    atlas: Atlas,
+    out: &mut [u8],
+    stride: usize,
+) {
+    if width == 0 || height == 0 {
+        return;
+    }
     let (w, h) = (width as i32, height as i32);
     let (right, bottom) = (left.saturating_add(w), top.saturating_add(h));
     let mut plane = vec![unpack8(background); (width * height) as usize];
     let mut at = 0usize;
     while at < ops.len() {
-        let Some((words, [x0, y0, x1, y1])) = reach_of(ops, at) else {
+        let Some((words, [x0, y0, x1, y1])) = super::reach_of(ops, at) else {
             break;
         };
         at += words;
@@ -106,34 +123,33 @@ pub(crate) fn raster(
             }
         }
     }
-    let mut bytes = Vec::with_capacity(plane.len() * 4);
-    for pixel in plane {
-        bytes.extend_from_slice(&pack8(pixel).to_le_bytes());
+    for (y, row) in plane.chunks_exact(width as usize).enumerate() {
+        let line = &mut out[y * stride..y * stride + width as usize * 4];
+        for (bytes, pixel) in line.chunks_exact_mut(4).zip(row) {
+            bytes.copy_from_slice(&pack8(*pixel).to_le_bytes());
+        }
     }
-    bytes
 }
 
-/// The op at `at`'s length in words and the pixels it may cover — [x0, y0,
-/// x1, y1), a pixel wider each way than a q8 box's own for its half-pixel
-/// edge — or None for an op the pass does not know.
-fn reach_of(ops: &[i32], at: usize) -> Option<(usize, [i32; 4])> {
-    let boxed = |x: i32, y: i32, w: i32, h: i32| [x, y, x.saturating_add(w), y.saturating_add(h)];
-    let q8 = |x: i32, y: i32, w: i32, h: i32| {
-        let (x, y, w, h) = (i64::from(x), i64::from(y), i64::from(w), i64::from(h));
-        let pixel = |q: i64| q.div_euclid(256).clamp(i64::from(i32::MIN / 2), i64::from(i32::MAX / 2)) as i32;
-        [pixel(x) - 1, pixel(y) - 1, pixel(x + w) + 2, pixel(y + h) + 2]
-    };
-    let (o1, o2, o3, o4) = (ops[at + 1], ops[at + 2], ops[at + 3], ops[at + 4]);
-    match ops[at] {
-        FILL_RECT | HLINE => Some((6, boxed(o1, o2, o3, o4))),
-        VLINE => Some((6, boxed(o1, o2, o4, o3))),
-        GLYPH => Some((8, boxed(o1, o2, ops[at + 5], ops[at + 6]))),
-        RRECT_FILL => Some((8, q8(o1, o2, o3, o4))),
-        RRECT_RING => Some((10, q8(o1, o2, o3, o4))),
-        GRIP => Some((9, q8(o1, o2, o3, o4))),
-        TRIANGLE_RING => Some((7, q8(o1, o2, o3, o4))),
-        _ => None,
+/// [`raster`]'s tile at (0, 0) with every pixel walked through the whole
+/// stream, no reach asked — what the pass did till it took its pixels by
+/// bins (F-658-Q3): what holds a reach to every pixel its op covers, the
+/// pass and the CPU asking the one reach now.
+#[cfg(test)]
+pub(super) fn walked_whole(width: u32, height: u32, background: u32, ops: &[i32], atlas: Atlas) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity((width * height * 4) as usize);
+    for y in 0..height as i32 {
+        for x in 0..width as i32 {
+            let mut pixel = unpack8(background);
+            let mut at = 0;
+            while let Some((words, _)) = (at < ops.len()).then(|| super::reach_of(ops, at)).flatten() {
+                pixel = Op::at(ops, at).laid_over(pixel, (x, y), atlas);
+                at += words;
+            }
+            bytes.extend_from_slice(&pack8(pixel).to_le_bytes());
+        }
     }
+    bytes
 }
 
 /// An op as its pixels read it: what `grid.wgsl` works out of its words at

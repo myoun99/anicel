@@ -1,0 +1,127 @@
+// The workflow pages' writer (guide_workflow_steps.dart), on a guide folder
+// of its own: what it writes between a step's markers, and what it refuses.
+// The guide run itself is skipped in the suite (guide_shots.dart); this is
+// the part of it a broken writer shows in.
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/app_language.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
+
+import '../helpers/project_scratch_folder.dart' show deleteAfterSessionEnds;
+import 'guide_workflow_steps.dart';
+
+void main() {
+  late Directory guide;
+
+  /// `ko/<name>.md` holding [text].
+  void page(String name, String text) =>
+      File('${guide.path}/ko/$name.md').writeAsStringSync(text);
+
+  /// The workflow page [name], with a marker for each of [steps] and a word
+  /// already where each step's line goes.
+  void workflowPage(List<String> steps, {String name = 'workflow-key'}) =>
+      page(name, [
+        '# $name',
+        for (final step in steps) ...[
+          '## $step',
+          '<!-- step:$step -->',
+          'stale',
+          '<!-- /step -->',
+        ],
+        'kept',
+      ].join('\n'));
+
+  const keySteps = ['cel-layer', 'book-layer', 'paper-layer', 'cel-export'];
+  const conteSteps = [
+    'conte-layer',
+    'cut-camera',
+    'conte-paper',
+    'conte-export',
+  ];
+
+  setUp(() {
+    guide = Directory.systemTemp.createTempSync('anicel-guide-steps');
+    deleteAfterSessionEnds(guide);
+    Directory('${guide.path}/ko').createSync();
+    for (final linked in [
+      'animation-layers',
+      'image-layers',
+      'layer-labels',
+      'export',
+      'conte-layer',
+      'camera-section',
+      'sheets',
+    ]) {
+      page(linked, '# $linked title\n\nbody');
+    }
+    workflowPage(conteSteps, name: 'workflow-conte');
+    final before = AppText.settings.value;
+    AppText.settings.value = const AppLanguageSettings(
+      programLanguage: AppLanguage.en,
+      notationLanguage: AppLanguage.en,
+    );
+    addTearDown(() => AppText.settings.value = before);
+  });
+
+  String written([String name = 'workflow-key']) =>
+      File('${guide.path}/ko/$name.md').readAsStringSync();
+
+  void write() => writeWorkflowSteps(guide.path, AppLanguage.ko);
+
+  test('a step is its button face, its clicks in the page language and its '
+      'page by that page\'s title, between its markers', () {
+    workflowPage(keySteps);
+    write();
+    final ko = AppStrings.of(AppLanguage.ko);
+    final text = written();
+    expect(text, isNot(contains('stale')));
+    expect(text, endsWith('<!-- /step -->\nkept'));
+    expect(
+      text,
+      contains(
+        '<!-- step:cel-export -->\n'
+        "![](img/icon-top-strip-project-button.png ':class=icon :no-zoom') "
+        '**${ko.topStripProject}** › ',
+      ),
+    );
+    expect(text, contains('**${ko.tlLayerMark}** › '));
+    expect(
+      text,
+      contains(' → [export title](/ko/export)\n<!-- /step -->'),
+    );
+    expect(written('workflow-conte'), isNot(contains('stale')));
+    // The program language is put back as it was.
+    expect(AppText.settings.value.programLanguage, AppLanguage.en);
+  });
+
+  test('written twice, the page is the same', () {
+    workflowPage(keySteps);
+    write();
+    final once = written();
+    write();
+    expect(written(), once);
+  });
+
+  test('a step with no markers in its page is an error', () {
+    workflowPage(keySteps.skip(1).toList());
+    expect(write, throwsA(isA<StateError>()));
+  });
+
+  test('a marker no step answers is an error', () {
+    workflowPage([...keySteps, 'no-such-step']);
+    expect(write, throwsA(isA<StateError>()));
+  });
+
+  test('a workflow page that is not there is an error', () {
+    workflowPage(keySteps);
+    File('${guide.path}/ko/workflow-conte.md').deleteSync();
+    expect(write, throwsA(isA<StateError>()));
+  });
+
+  test('a step linking to a page that is not there is an error', () {
+    workflowPage(keySteps);
+    File('${guide.path}/ko/export.md').deleteSync();
+    expect(write, throwsA(isA<StateError>()));
+  });
+}

@@ -22,9 +22,9 @@ import 'timeline_cell_probe.dart';
 /// 작동하는데. 사본인가?」 — no copy: the press menu's 행 전체 선택 is the
 /// frame pill's row, the same press. The menu's close (I-188-Q7) let go the
 /// band that row had just selected — on every row, not the synced one
-/// alone. A band a row of the menu began is that row's work and stays; the
-/// one the menu was opened over goes
-/// (a_held_or_right_clicked_row_opens_its_press_menu_test).
+/// alone. A band a row of the menu began is that row's work and stays; of
+/// the one the menu was opened over, only one its press made goes
+/// (🗣️F-676, a_held_or_right_clicked_row_opens_its_press_menu_test).
 void main() {
   /// A drawing row with cels at frames 0 and 3, and a rider beside it in
   /// [mode] — a free one given cels of its own at the same frames.

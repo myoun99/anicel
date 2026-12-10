@@ -19,11 +19,13 @@ import '../models/storyboard_timeline_layout.dart';
 import '../models/timeline_exposure.dart';
 import '../models/timeline_row_address.dart';
 import '../models/timeline_splice.dart' show captureTimelineRun;
+import '../models/project.dart';
 import '../models/track_camera_head.dart' show cameraHeadOf;
 import '../models/track_camera_row.dart';
 import '../models/track_conte_row.dart';
 import '../models/track_id.dart';
 import '../models/track_projection_row.dart';
+import '../models/track_transitions.dart' show cutDrawnFrameCount;
 import '../services/editing/default_cut_helpers.dart' show cameraRowBornName;
 import '../services/editing/default_layer_helpers.dart' show conteRowBornName;
 import 'timeline/property_lane_model.dart' show folderBandOf;
@@ -450,13 +452,31 @@ List<ConteRowPiece> conteRowPieces(
 /// the keys it meets in, and stops where they have no frames left
 /// ([cameraDrawnFrameFloor]) — counted in the frames the cut is drawn for,
 /// [drawnFrameCount], so the のりしろ it owes is no length to trim.
-int minimumCutDurationFor(Cut cut, {required int drawnFrameCount}) {
-  final layer = storyboardLayerForCut(cut);
-  final conte = layer == null ? 1 : minimumCutDurationForStoryboardRow(layer);
-  return math.max(
-    conte,
-    minimumCutDurationForCamera(cut, drawnFrameCount: drawnFrameCount),
+int minimumCutDurationFor(Cut cut, {required int drawnFrameCount}) =>
+    math.max(
+      minimumCutDurationForStoryboardRows(cut.layers),
+      minimumCutDurationForCamera(cut, drawnFrameCount: drawnFrameCount),
+    );
+
+/// The storyboard half of [minimumCutDurationFor], read off a cut's
+/// [layers] — its conte and every row riding it, each a row that lives
+/// inside its cut ([layerCoversWithoutGaps], F-650): the furthest of their
+/// floors ([minimumCutDurationForStoryboardRow]), 1 where it holds none —
+/// each counted from where the CONTE begins: a row riding it may be in
+/// hand with its first blocks lifted, and its own first block is no start.
+///
+/// ↩️It read the conte alone, and the conte's last comma drew the cut in
+/// past a division of a row riding it.
+int minimumCutDurationForStoryboardRows(Iterable<Layer> layers) {
+  final conteStart = storyboardConteStart(
+    layers.where(isConteBase).firstOrNull?.timeline,
   );
+  return [
+    1,
+    for (final layer in layers)
+      if (layer.kind == LayerKind.storyboard)
+        minimumCutDurationForStoryboardRow(layer, conteStart: conteStart),
+  ].reduce(math.max);
 }
 
 /// The camera's half of [minimumCutDurationFor] alone — what a FRONT edge
@@ -465,6 +485,19 @@ int minimumCutDurationFor(Cut cut, {required int drawnFrameCount}) {
 int minimumCutDurationForCamera(Cut cut, {required int drawnFrameCount}) =>
     cameraDrawnFrameFloor(cut.camera, drawnFrameCount: drawnFrameCount) -
     (drawnFrameCount - cut.duration);
+
+/// A cut's floor read in the frames it is drawn for — the whole of
+/// [minimumCutDurationFor] or its camera's half alone.
+typedef CutFloor = int Function(Cut cut, {required int drawnFrameCount});
+
+/// [floorOf] of [cut] as [project] draws it — the frames its transitions
+/// ask with it ([cutDrawnFrameCount]), its own length where no track holds
+/// it. What a trim, a conte edit's end and a band that changes the cuts'
+/// lengths each stop at.
+int cutFloorIn(Project project, Cut cut, CutFloor floorOf) => floorOf(
+  cut,
+  drawnFrameCount: cutDrawnFrameCount(project, cut.id) ?? cut.duration,
+);
 
 /// The same floor, read off the ROW rather than off the cut.
 ///
@@ -477,9 +510,12 @@ int minimumCutDurationForCamera(Cut cut, {required int drawnFrameCount}) =>
 ///
 /// Counted in the CONTE's frames: a cut an O.L arrives into keeps its
 /// panels after the のりしろ it owes ([storyboardConteStart], F-227), and
-/// those frames are its first panel held back, not length to trim.
-int minimumCutDurationForStoryboardRow(Layer row) {
-  final conteStart = storyboardConteStart(row.timeline);
+/// those frames are its first panel held back, not length to trim — from
+/// [conteStart], where the cut's conte begins.
+int minimumCutDurationForStoryboardRow(
+  Layer row, {
+  required int conteStart,
+}) {
   var lastDivision = conteStart;
   for (final entry in row.timeline.entries) {
     if (entry.value.isDrawing && !entry.value.ghost) {

@@ -167,7 +167,7 @@ void _writeGroups(
     if (shipped) {
       (groups[definition.shelf] ??= []).add(
         '| ${_cell(editorActionLabel(definition.id))} '
-        '| <span data-k="${_html(definition.id)}"></span> |',
+        '| <span data-k="${guideHtml(definition.id)}"></span> |',
       );
     }
   }
@@ -182,7 +182,7 @@ void _writeGroups(
     ].join(' › ');
     out
       ..writeln()
-      ..writeln('### ${_html(heading)}')
+      ..writeln('### ${guideHtml(heading)}')
       ..writeln()
       ..writeln('| ${words.action} | ${words.key} |')
       ..writeln('|---|---|');
@@ -195,9 +195,9 @@ void _writeGroups(
 String _spelling(SingleActivator activator, TargetPlatform platform) =>
     singleActivatorLabel(platformActivator(activator, platform), platform);
 
-String _html(String text) => text
+String guideHtml(String text) => text
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;');
 
-String _cell(String text) => _html(text).replaceAll('|', r'\|');
+String _cell(String text) => guideHtml(text).replaceAll('|', r'\|');

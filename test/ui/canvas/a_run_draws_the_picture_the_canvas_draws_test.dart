@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/services/playback/frame_demand.dart' show FrameGhosts;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
@@ -43,7 +44,8 @@ import 'package:anicel/src/ui/playback/canvas_track_stack_view.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
-import 'package:anicel/src/ui/playback/playback_frame_painter.dart';
+import 'package:anicel/src/ui/effective_device_pixel_ratio.dart';
+import 'package:anicel/src/ui/playback/stage_plane_parts.dart';
 import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
@@ -98,9 +100,16 @@ void main() {
   // (one-picture-per-frame ②-5b-3).
   const hole = Rect.fromLTRB(85, 45, 155, 115);
   // Past the canvas every road shows this one colour — the editing
-  // canvas's pasteboard, the camera's apron and letterbox, the film's
-  // floor — so a pixel that differs is the picture's own.
-  const past = PlaybackFramePainter.letterboxColor;
+  // canvas's floor, the camera's letterbox, the film's floor — so a pixel
+  // that differs is the picture's own.
+  const past = stageLetterbox;
+  // The stage as the canvas area lays it, laid on the canvas's screen with
+  // its picture as on the film's: the pasteboard [past] too.
+  const stage = (
+    pasteboard: (color: past, none: false),
+    reach: PasteboardReach.whole,
+    paperNone: false,
+  );
 
   const key = BrushFrameKey(
     projectId: ProjectId('p'),
@@ -224,47 +233,52 @@ void main() {
   /// The editing canvas, as the canvas area mounts it: the frame's one
   /// picture — the cel [live] in it standing still, made by the view itself;
   /// a run's, the warmer's ([warm]) — inside the camera's shot, which cuts
-  /// nothing without a [shot], on the stage's [planes], where the canvas
-  /// panel lays them under all of it.
+  /// nothing without a [shot], on the stage's [planes] laid on its screen
+  /// with it ([laidOnItsStage]), over the floor the panel lays — and the
+  /// shot, through the camera — under all of it.
   Widget canvas(
     Road road, {
     required CanvasViewport view,
     BitmapSurfacePainter? live,
     CameraShotAt? shot,
-    StagePlanesPainter? planes,
-    Color pasteboard = past,
-    ProjectBackground paper = ProjectBackground.defaultBackground,
+    StagePlanesUnder planes = stage,
   }) => CustomPaint(
-    painter: planes,
+    painter: const StageFloorPainter(backdrop: (color: past, none: false)),
     child: CameraShot(
       view: view,
       shot: shot,
       canvasSize: canvasSize,
-      background: paper,
-      pasteboardColor: pasteboard,
-      pasteboardNone: false,
-      pasteboardReach: PasteboardReach.whole,
-      child: FramePictureView(
-        key: ValueKey<(bool, bool)>((live != null, shot != null)),
-        run: road,
-        picture: frame,
-        nodes: live != null
-            ? [
-                const CompositeLeaf<CanvasStackRow>(
-                  CanvasActiveLayerRow(opacity: 1, frameKey: key),
+      backdrop: (color: past, none: false),
+      builder: (_) => Builder(
+        builder: (context) => FramePictureView(
+          key: ValueKey<(bool, bool)>((live != null, shot != null)),
+          run: road,
+          picture: frame,
+          nodes: live != null
+              ? [
+                  const CompositeLeaf<CanvasStackRow>(
+                    CanvasActiveLayerRow(opacity: 1, frameKey: key),
+                  ),
+                ]
+              : rows,
+          viewport: shot?.frameView ?? view,
+          landing: shot?.landing ?? PictureLanding.fitted,
+          live: live == null
+              ? null
+              : (
+                  activeSurfacePainter: live,
+                  floatOverlay: null,
+                  liftedRows: const {},
                 ),
-              ]
-            : rows,
-        viewport: shot?.frameView ?? view,
-        live: live == null
-            ? null
-            : (
-                activeSurfacePainter: live,
-                floatOverlay: null,
-                liftedRows: const {},
-              ),
-        laysWhatItMisses: live != null,
-        wholeFrames: live == null,
+          laysWhatItMisses: live != null,
+          wholeFrames: live == null,
+          around: (picture) => laidOnItsStage(picture, planes, (
+            canvasSize: canvasSize,
+            shot: shot,
+            view: view,
+            devicePixelRatio: EffectiveDevicePixelRatio.of(context),
+          )),
+        ),
       ),
     ),
   );
@@ -289,6 +303,7 @@ void main() {
     pictures: road,
     cameraFrameSize: canvasSize,
     cameraViewEnabled: throughTheCamera,
+    cameraLanding: PictureLanding.fitted,
     cameraPoseOf: (_, _) => atRest,
     viewport: view,
     background: paper,
@@ -390,7 +405,7 @@ void main() {
     required String lineage,
     required Widget Function(Road road, CanvasViewport view) road,
     int reach = 0,
-    StagePlanesPainter Function(CanvasViewport view)? planes,
+    StagePlanesUnder planes = stage,
     ProjectBackground paper = ProjectBackground.defaultBackground,
   }) async {
     final store = storeWithTheCel(reach: reach);
@@ -409,8 +424,7 @@ void main() {
           showTransparentBackground: false,
           lineage: lineage,
         ),
-        planes: planes?.call(view),
-        paper: paper,
+        planes: planes,
       ),
       standing,
     );
@@ -428,6 +442,11 @@ void main() {
 
   /// The camera at rest seen through [view]: what a cut's run through it
   /// draws.
+  ///
+  /// Landed fitted, as the canvas standing still is: under the one law the
+  /// run is the canvas's picture to the pixel. A camera whose look is
+  /// smooth lands it apart by design (F-652-Q1 — `a_camera_shot_lands_where_
+  /// the_camera_puts_it_test.dart`).
   CameraShotAt shotAtRest(CanvasViewport view) => (
     pose: atRest,
     frameSize: canvasSize,
@@ -435,6 +454,7 @@ void main() {
       view,
       cameraProjectionMatrix(atRest, canvasSize),
     ),
+    landing: PictureLanding.fitted,
   );
 
   const ratios = [1.0, 1.25, 1.5];
@@ -531,15 +551,11 @@ void main() {
               zoom: zoom,
               reach: reach,
               lineage: 'past-the-canvas-$stage-$where',
-              // The stage's planes as the canvas panel lays them.
-              planes: (view) => StagePlanesPainter(
-                backdrop: (color: past, none: false),
+              // The stage's planes as the canvas area lays them.
+              planes: (
                 pasteboard: (color: pasteboard, none: pasteboardNone),
-                pasteboardReach: PasteboardReach.whole,
+                reach: PasteboardReach.whole,
                 paperNone: paperNone,
-                canvasSize: canvasSize,
-                viewport: view,
-                devicePixelRatio: ratio,
               ),
               paper: paper,
               road: (road, view) => film(
@@ -592,13 +608,19 @@ void main() {
 
   /// The device pixels a run seen through the camera at rest on [view]
   /// shows the canvas in — inside the cut both roads make
-  /// ([pictureOutlineOnScreen], [shotClipOnScreen]).
+  /// ([shotOutlines], [cutToOnScreen]).
   Rect cutOnScreen(CanvasViewport view, double ratio) {
-    final corners = shotClipOnScreen(
-      pictureOutlineOnScreen(view, shotAtRest(view), canvasSize, ratio)!,
+    final corners = cutToOnScreen(
+      shotOutlines(view, shotAtRest(view), canvasSize),
       ratio,
-    ).corners;
-    final cut = Rect.fromPoints(corners[0], corners[2]);
+    )!.corners;
+    final cut = corners
+        .skip(1)
+        .fold(
+          Rect.fromPoints(corners.first, corners.first),
+          (bounds, corner) =>
+              bounds.expandToInclude(Rect.fromPoints(corner, corner)),
+        );
     return Rect.fromLTRB(
       cut.left * ratio,
       cut.top * ratio,
@@ -626,6 +648,28 @@ void main() {
       for (final zoom in zooms) {
         final where = at(zoom, ratio);
 
+        // ⚠️On the cut's own edge pixels, a level apart at the most: the
+        // run lays its picture in the camera's cut — a buffer of the
+        // screen's — over the apron on that screen, the canvas standing
+        // still lays it straight over its plane, and where the page's
+        // level texel is cut part-way the buffer rounds it once more
+        // (🔬12-09: 1 at most, on the canvas's last column or row inside
+        // the cut, below 100% alone). Zoomed out is the view D7-2-Q2 asks
+        // no exactness of (「축소해서 볼때는 정확도는 기대안해서 심각하게
+        // 맞출필요는없어」). ↩️Exact while the apron was Flutter's under the
+        // screen: the buffer met nothing there.
+        bool alike(Rect cut, int x, int y, List<int> one, List<int> two) {
+          final onItsEdge =
+              x == cut.left.floor() ||
+              x == cut.right.ceil() - 1 ||
+              y == cut.top.floor() ||
+              y == cut.bottom.ceil() - 1;
+          final apart = [
+            for (var at = 0; at < 4; at += 1) (one[at] - two[at]).abs(),
+          ].reduce((a, b) => a > b ? a : b);
+          return apart == 0 || (onItsEdge && zoom < 1 && apart <= 1);
+        }
+
         void expectCutsNothing(Shot still, Shot running) {
           final cut = cutOnScreen(CanvasViewport(zoom: zoom), ratio);
           final inside = <String>[];
@@ -633,7 +677,13 @@ void main() {
           for (var y = 0; y < still.height; y += 1) {
             for (var x = 0; x < still.width; x += 1) {
               if (cut.contains(Offset(x + 0.5, y + 0.5))) {
-                if (!listEquals(pixelAt(still, x, y), pixelAt(running, x, y))) {
+                if (!alike(
+                  cut,
+                  x,
+                  y,
+                  pixelAt(still, x, y),
+                  pixelAt(running, x, y),
+                )) {
                   inside.add(
                     '($x, $y): ${pixelAt(still, x, y)} → '
                     '${pixelAt(running, x, y)}',
@@ -732,8 +782,11 @@ void main() {
               played,
               view: view,
               shot: shotAtRest(view),
-              pasteboard: apron,
-              paper: paper,
+              planes: (
+                pasteboard: (color: apron, none: false),
+                reach: PasteboardReach.whole,
+                paperNone: true,
+              ),
             ),
             played,
           );

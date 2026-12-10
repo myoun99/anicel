@@ -32,32 +32,39 @@ class _WorkspaceTabs {
   /// 전체 잘라내기's 「실행」 (I-163), with the 대상 and the 「원본 삭제」 the
   /// tool holds at the press.
   ///
-  /// 🗣️F-53 · F-551: a step with work ahead of it — 「표시」's picture —
-  /// stands behind the app's wait window while the work runs, on one cel
-  /// too ([workAheadBehindTheWaitWindow]). The cel's own read has none and
-  /// is taken at once, as it was before (one block — F-566 「대상이 한
-  /// 블록이면 안띄움」).
+  /// 🗣️F-53 · F-551: 「표시」's picture — a bake of what the canvas shows —
+  /// stands behind the app's wait window while it is worked out, on one cel
+  /// too ([workAheadBehindTheWaitWindow]). The cel's own read takes the
+  /// door of the steps that land on cels, as 픽셀 복사 · 잘라내기 do
+  /// (`pixelClipboardVerbCels`): one block, no window (F-566 「대상이 한
+  /// 블록이면 안띄움」), its piece read ahead of the step and taken as it
+  /// comes (a-single-cel-confirm-still-waits-for-the-gpu-in-its-step-Q1 =
+  /// a). ↩️This door was its own — 「work ahead, a window」 — and stood the
+  /// window up on one cel once the cel's read came to work ahead too.
   void _runCutWhole(BuildContext context) {
     final tool = _state._brushTool.value;
-    final cut = _state.widget.session.pixelVerbs.cutWhole(
+    final pixels = _state.widget.session.pixelVerbs;
+    final cut = pixels.cutWhole(
       source: tool.cutSource,
       takeWhatItCuts: tool.cutDeletesSource,
     );
-    final ahead = cut.ahead;
-    if (ahead == null) {
-      cut.step();
-      return;
-    }
-    unawaited(
-      workAheadBehindTheWaitWindow(
+    final window = AppWaitWindow.working(
+      editorActionLabel(EditorActionIds.toolCutWhole),
+    );
+    unawaited(switch ((tool.cutSource, cut.ahead)) {
+      (CanvasReadSource.display, final bake?) => workAheadBehindTheWaitWindow(
         context,
         cut.step,
-        window: AppWaitWindow.working(
-          editorActionLabel(EditorActionIds.toolCutWhole),
-        ),
-        ahead: ahead,
+        window: window,
+        ahead: bake,
       ),
-    );
+      _ => takeBehindTheWaitWindow(
+        context,
+        cut,
+        window: window,
+        blocks: pixels.pixelClipboardVerbCels(PixelClipboardVerb.copy),
+      ),
+    });
   }
 
   /// 래스터라이즈 (vanishing-point-types-Q5 · Q6): the picked guide's lines baked
@@ -804,6 +811,63 @@ class _WorkspaceTabs {
             ),
           ),
         );
+      // I-195: a conte timed by acting it out. 「블록에 적용」 is the
+      // working panel's own 「N코마」 (Q3 — 유저 2026-12-08: 「N코마와
+      // 똑같이 (컷 블록도 적용)」), so it hears what that button hears, and
+      // which panel is being worked in besides, as what it reads.
+      // ⛔MUTANT SURVIVES (2026-12-08): every touch the suites make on the
+      // other panel moves the row stood on as well, which the gates hear;
+      // it stays for the read, the [toolbarGateNews] way.
+      // I-199: the timeline's own fx rows, at the panel's width — built
+      // again when the rail's view moves, as the timeline's tab is.
+      case EditorWorkspace.effectsTabId:
+        final session = _state.widget.session;
+        return EditorPanelTab(
+          id: tabId,
+          label: AppText.strings.panelEffects,
+          icon: Icons.auto_fix_high_outlined,
+          locked: locked,
+          minContentWidth: EffectsPanel.minContentWidthIn(_state.context),
+          builder: (context) => _panelHost(
+            // What it shows is the chain the panel worked in holds: which
+            // panel, the row stood on there and the cut's active row move
+            // it without a session notify.
+            listenable: Listenable.merge([
+              session.railView.drawn,
+              session.workingPanelListenable,
+              session.standing.currentRowListenable,
+              session.standing.activeLayerListenable,
+            ]),
+            printed: () => TimelineTabHost.printedBy(session),
+            host: (context) => EffectsPanel(
+              session: session,
+              rail: TabRailWiring.of(session),
+              transformOptions: _state._transformOptions,
+            ),
+          ),
+        );
+      case EditorWorkspace.stopwatchTabId:
+        final session = _state.widget.session;
+        return EditorPanelTab(
+          id: tabId,
+          label: AppText.strings.panelStopwatch,
+          icon: Icons.timer_outlined,
+          locked: locked,
+          minContentHeight: StopwatchPanel.minContentHeight,
+          builder: (context) => StopwatchPanel(
+            clock: _state._stopwatch,
+            rate: () => session.projectSettings.projectFrameRate,
+            gates: Listenable.merge([
+              toolbarGateNews(session),
+              session.standing.workingPanelListenable,
+            ]),
+            canApply: () => workingPanelContextOf(session).canSetComma,
+            onApply: (frames) => workingPanelContextOf(
+              session,
+              waitIn: context,
+            ).setComma(frames),
+          ),
+        );
       // I-2: the tool's sizes as buttons — its own preset rack now, not the
       // snap list (유저 2026-08-29 threw out the "one list" premise; a snap
       // is where a drag catches, a preset is what you point at). See
@@ -920,6 +984,9 @@ class _WorkspaceTabs {
               ),
               onSync: (asset) => unawaited(
                 syncMediaPlaces(context, _state.widget.session, asset),
+              ),
+              onReadAssetAgain: (asset) => unawaited(
+                readMediaAgain(context, _state.widget.session, {asset.path}),
               ),
               view: _state._mediaPoolView.value,
               onViewChanged: (view) => _state._mediaPoolView.value = view,
@@ -1110,7 +1177,11 @@ class _WorkspaceTabs {
             // now ([StoryboardThumbnails]).
             listenable: Listenable.merge([
               _state.widget.session,
-              _state._storyboardPixelsPerFrame,
+              // Zoom (_storyboardPixelsPerFrame) is NOT merged here — the
+              // timeline tab's UI-R6 #4: the host scopes it to the panel and
+              // the bar's readout, so a zoom step skips this whole tab
+              // rebuild. ↩️It sat in this merge till F-658 (유저 2026-12-08:
+              // 「콘티패널 줌 조작할때 … 느리고」).
               // The rail's view is no session notify: a section toggle
               // (F-199), a fold (I-73), a twirl — the camera row's lanes, a
               // conte row's and their groups (I-73 ④ⓔ), an S row's, a V
@@ -1144,6 +1215,7 @@ class _WorkspaceTabs {
               onRevealOnionSkinPanel: () =>
                   _state._revealPanel(EditorWorkspace.onionSkinTabId),
               pixelsPerFrame: _state._storyboardPixelsPerFrame.value,
+              pixelsPerFrameListenable: _state._storyboardPixelsPerFrame,
               onPixelsPerFrameChanged: _state._setStoryboardZoom,
               onZoomFit: _state._fitStoryboardZoom,
               rulerView: _state._rulerView.value,

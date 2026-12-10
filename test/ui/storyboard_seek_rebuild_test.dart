@@ -12,11 +12,11 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/storyboard_playhead_mapping.dart';
 import 'package:anicel/src/ui/timeline/timeline_shift_buttons.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
+import 'package:anicel/src/ui/widgets/field_slider.dart' show FieldSlider;
 import 'storyboard_cut_block_probe.dart';
 import '../helpers/app_icon_button_probe.dart';
 import '../helpers/named_finders.dart';
 import '../helpers/storyboard_host.dart';
-import '../helpers/text_finders.dart';
 
 /// A COMMITTED SEEK — an arrow-key flip, a ruler release, a `.`/`,` step —
 /// must not rebuild the storyboard panel. It reaches exactly the places
@@ -138,16 +138,14 @@ void main() {
       effectGroupLane: effectGroupLaneId(effectId),
     );
 
-    final valueCell = find.descendant(
-      of: find.byKey(
-        ValueKey<String>(
-          'storyboard-lane-value-v-track:${trackId.value}-'
-          '${effectLaneId(effectId, 'brightness')}',
-        ),
+    // A range's number is a bar (I-199 ③): what it holds is its value.
+    final valueCell = find.byKey(
+      ValueKey<String>(
+        'storyboard-lane-value-v-track:${trackId.value}-'
+        '${effectLaneId(effectId, 'brightness')}',
       ),
-      matching: find.anyText(),
     );
-    String valueText() => tester.widget<Text>(valueCell).data!;
+    double valueText() => tester.widget<FieldSlider>(valueCell).value;
 
     seekStoryboardGlobalFrame(manager, 0);
     await tester.pumpAndSettle();

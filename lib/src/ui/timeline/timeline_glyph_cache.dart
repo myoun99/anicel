@@ -1,5 +1,6 @@
 import 'package:flutter/painting.dart';
 
+import '../../core/bounded_memo.dart';
 import '../text/laid_out_glyph.dart';
 import '../text/word_condensation.dart';
 import 'timeline_cell_style.dart' show timelineTextOnColor;
@@ -52,7 +53,7 @@ void paintTimelineGlyphOnGround(
     canvas,
     laidOutGlyph(
       text,
-      style.copyWith(color: timelineTextOnColor(ground)),
+      styleInked(style, timelineTextOnColor(ground)),
       tightening: tightening,
     ),
     offset,
@@ -92,7 +93,7 @@ extension TimelineGlyphPlacementPaint on TimelineGlyphPlacement {
       return this;
     }
     return (
-      painter: laidOutGlyph(text, style.copyWith(color: ink)),
+      painter: laidOutGlyph(text, styleInked(style, ink)),
       offset: offset,
       fit: fit,
     );
@@ -121,10 +122,10 @@ TimelineGlyphPlacement? secondsCornerGlyph(
   return (
     painter: laidOutGlyph(
       seconds.text,
-      timelineSecondsType(
-        seconds.face,
-        seconds.fontSize,
-      ).copyWith(color: seconds.color),
+      styleInked(
+        timelineSecondsType(seconds.face, seconds.fontSize),
+        seconds.color,
+      ),
     ),
     offset: Offset(rect.left + 2, rect.top + 1),
     fit: wordFitsAsItIs,
@@ -134,5 +135,21 @@ TimelineGlyphPlacement? secondsCornerGlyph(
 /// The type a seconds index is set in — bold, in a strip's [face] at the
 /// strip's own [fontSize] — for the corner that writes it
 /// ([secondsCornerGlyph]) and the cadence that measures it.
+///
+/// One object a size for as long as [face] lives ([BoundedMemoOn]), as the
+/// block word's type is (`timelineBlockWordStyle`): what the corner inks
+/// ([styleInked]) and the glyph cache finds by it.
 TextStyle timelineSecondsType(TextStyle face, double fontSize) =>
-    face.copyWith(fontSize: fontSize, fontWeight: FontWeight.w700);
+    _secondsTypes.resolve(
+      face,
+      fontSize,
+      () => face.copyWith(fontSize: fontSize, fontWeight: FontWeight.w700),
+    );
+
+final BoundedMemoOn<double, TextStyle> _secondsTypes = BoundedMemoOn(
+  "a face's seconds types",
+  _secondsTypesAFaceKeeps,
+);
+
+/// The sizes [timelineSecondsType] keeps of one face — a strip's one or two.
+const int _secondsTypesAFaceKeeps = 8;

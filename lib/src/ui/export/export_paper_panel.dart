@@ -169,12 +169,12 @@ class _ExportPaperPanelState extends State<ExportPaperPanel> {
       drawingOn: drawing,
       brushToolState: editing.tool,
       strokeHold: _strokeHold,
-      content: (context, viewport) => _takesPresses(
+      content: (context, views) => _takesPresses(
         TimesheetPaper(
           session: widget.session,
           layout: layout,
           cutId: page.cutId,
-          viewport: viewport,
+          views: views,
           strokeHold: _strokeHold,
           cacheInvalidationSink: _cacheInvalidationSink,
           inkController: editing.timesheetInk,
@@ -214,13 +214,13 @@ class _ExportPaperPanelState extends State<ExportPaperPanel> {
       drawingOn: drawing,
       brushToolState: editing.tool,
       strokeHold: _strokeHold,
-      content: (context, viewport) => _takesPresses(
+      content: (context, views) => _takesPresses(
         CutEnvelopePaper(
           session: widget.session,
           layout: layout,
           source: page.source,
           owner: page.owner,
-          viewport: viewport,
+          views: views,
           strokeHold: _strokeHold,
           cacheInvalidationSink: _cacheInvalidationSink,
           inkController: editing.envelopeInk,

@@ -434,9 +434,13 @@ class _WorkspaceCollapsedRows {
     _collapsedRowStructure = Listenable.merge([
       session,
       session.railView.drawn,
-      _state._timelinePixelsPerFrame,
+      // Any cut's timeline zoom, as each keeps its own (H78), for the
+      // conte's reason below.
+      session.timelineZoom.changes,
       _state._railExtents[LayerRailId.timeline],
-      _state._storyboardPixelsPerFrame,
+      // Any timeline's conte zoom, as each keeps its own (H78): the one
+      // open when the pair was made is not the one open later.
+      session.panelViews.storyboardZoomChanges,
       _state._storyboardTrackLaneHeight,
       _state._rulerView,
       _state._railExtents[LayerRailId.storyboard],

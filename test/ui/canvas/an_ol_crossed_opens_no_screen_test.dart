@@ -1,5 +1,6 @@
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_move_lands.dart';
+import '../../helpers/name_tags_laid.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,14 +31,15 @@ import 'package:anicel/src/ui/engine_screen_texture.dart';
 /// 진단가능하다고 생각하니 그런부분 알아서 해줘」.
 ///
 /// An O.L lays its two cuts on the editing canvas: the one stood on, and
-/// its partner over it on a screen of its own, keyed by its cut. Where the
-/// frame passes the cut's end inside the O.L the two change places — the
-/// partner's unit is another cut's, made anew. 🔬It opened a screen the
-/// size of the canvas there and let one go, at every crossing (this file as
-/// a probe, and 공통's whole-app run, 12-01: three surfaces of 4608×3584,
-/// 198 MB each way): a scrub going back and forth over the cut's end opened
-/// and freed that at every pass. The unit that comes takes the texture the
-/// one that went left up (`EngineScreenTexture.took`).
+/// its partner over it on the same screen (a-cut-change-remounts-every-
+/// timeline-row-Q2, 유저 「한 화면에 섞어 그린다(근본)」), its picture a guest
+/// of that screen keyed by its cut. Where the frame passes the cut's end
+/// inside the O.L the two change places. ↩️The partner was a screen of its
+/// own: 🔬it opened one the size of the canvas there and let one go, at
+/// every crossing (this file as a probe, and 공통's whole-app run, 12-01:
+/// three surfaces of 4608×3584, 198 MB each way), until the unit that came
+/// took the texture the one that went left up (`EngineScreenTexture.took`)
+/// — and entering the O.L still opened it.
 void main() {
   opensTheEnginesScreens();
 
@@ -120,10 +122,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    int partners() => find
-        .byKey(const ValueKey<String>('canvas-ol-partner'))
-        .evaluate()
-        .length;
+    int partners() => theTrackStacksPictures().evaluate().length;
 
     /// Scrubs to [global] and lets its frames go by: the frame the move
     /// lands in, and the ones a screen let go of is freed after.
@@ -142,9 +141,9 @@ void main() {
     expect(partners(), 1, reason: '⛔premise: in the O.L, the partner is on');
     expect(
       opened - outside,
-      1,
-      reason: '⛔premise: the partner is a screen of its own, opened as the '
-          'O.L is entered',
+      0,
+      reason: 'the partner is laid on the screen of the cut stood on: '
+          'entering the O.L opens none',
     );
 
     var (openedBefore, freedBefore) = (opened, freedInAll());
@@ -158,8 +157,8 @@ void main() {
     expect(
       (opened - openedBefore, freedInAll() - freedBefore),
       (0, 0),
-      reason: 'the partner\'s unit of the other cut takes the texture the '
-          'one before it left up: (opened, freed)',
+      reason: 'the cut stood on and its partner change places on the one '
+          'screen: (opened, freed)',
     );
 
     (openedBefore, freedBefore) = (opened, freedInAll());

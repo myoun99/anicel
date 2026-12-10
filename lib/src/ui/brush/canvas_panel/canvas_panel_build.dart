@@ -208,6 +208,13 @@ class _PanelBuild {
   /// deck, and heard a control's press after it had claimed its own
   /// (pointer-down is dispatched deepest-first); under the tool's entrance
   /// a control's press never reaches them (F-377).
+  ///
+  /// While a held eyedropper waits for the hand the tool's layers take no
+  /// pointer: a press that comes onto the canvas then is the eyedropper's
+  /// pick, which the buttons read ([_CanvasPanelMappedButtons.down]) — the
+  /// layers stand for the tool still in hand, and would draw with it.
+  /// ⚠️Asked AT THE HIT TEST, as the controls' gate is ([_toolDeck]): the
+  /// eyedropper's own layers come a frame after the press takes it.
   Widget _toolsHeard(BuildContext context) => Listener(
     behavior: HitTestBehavior.translucent,
     onPointerHover: _state._mappedButtons.hover,
@@ -215,7 +222,10 @@ class _PanelBuild {
     onPointerMove: _state._mappedButtons.move,
     onPointerUp: _state._mappedButtons.up,
     onPointerCancel: _state._mappedButtons.up,
-    child: _toolLayers(context),
+    child: HitGate(
+      admits: (_) => !CanvasUnderTheHand.awaitsTheHand(),
+      child: _toolLayers(context),
+    ),
   );
 
   /// The deck: two ENTRANCES, one over the other — the CONTROLS on top
@@ -559,30 +569,18 @@ class _PanelBuild {
               // this paragraph is about.
               RepaintBoundary(
                 key: const ValueKey<String>('canvas-content-boundary'),
-                // The stage's outer planes (R3b): the BACKDROP
-                // fills the panel and the PASTEBOARD lies on it
-                // where the pasteboard actually is, RGBA and
-                // project data (R28 #9 reversed) — thinning it
-                // reveals the floor, on screen exactly as in an
-                // export. An ABSENT plane is the checkerboard where
-                // it would be (F-114). ↩️An alpha-preview toggle
-                // swapped both for it, and went (F-146).
-                child: ListenableBuilder(
-                  listenable: _state._viewShownMoves,
-                  builder: (context, deck) => _StagePlanes(
-                    backdropArgb: _state._stageBackdropArgb,
-                    pasteboardArgb: _state._stagePasteboardArgb,
-                    // F-114: an absent plane shows the checkerboard where
-                    // it would be.
-                    backdropNone: _state._stageBackdropNone,
-                    pasteboardNone: _state._stagePasteboardNone,
-                    pasteboardReach: _state._stagePasteboardReach,
-                    hasPasteboard: !_state.widget.canvasBase,
-                    paperNone: _state.widget.paperNone,
-                    canvasSize: _state.widget.canvasSize,
-                    viewport: _state._viewShown,
-                    child: deck!,
-                  ),
+                // The stage's floor (R3b): the BACKDROP fills the
+                // panel, RGBA and project data (R28 #9 reversed) —
+                // what a thinned cut reveals, on screen exactly as in
+                // an export. An ABSENT backdrop is the checkerboard
+                // (F-114). ↩️An alpha-preview toggle swapped every
+                // plane for it, and went (F-146). The PASTEBOARD lies
+                // on it where the pasteboard actually is, laid on the
+                // picture's screen with the picture
+                // (`stagePlaneParts`).
+                child: _StageFloor(
+                  backdropArgb: _state._stageBackdropArgb,
+                  backdropNone: _state._stageBackdropNone,
                   child: _cursorDeck(context),
                 ),
               ),

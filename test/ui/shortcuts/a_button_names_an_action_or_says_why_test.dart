@@ -105,8 +105,18 @@ const ledger = <String, Why>{
   'timeline/timeline_lane_rows.dart | '
           "'\$_keyPrefix-lane-group-rasterize-\${layer.id}-\${lane.laneId}'":
       Why.aRow,
+  // The reference popover's refresh (I-205 ②): it reads again the files of
+  // the rows the popover was opened on, as the rasterize beside it bakes
+  // them.
+  "timeline/layer_reference_popover.dart | 'layer-reference-read-again'":
+      Why.aRow,
   'timeline/timeline_layer_controls_row.dart | '
           "'\$keyPrefix-layer-onion-\${layer.id}'":
+      Why.aRow,
+  // The blend mode's ▲▼ by the opacity bar (I-203): a step of the blend
+  // mode of the row they stand on.
+  'timeline/timeline_layer_controls_row.dart | '
+          "'\$keyPrefix-layer-blend-step-\$way-\${layer.id}'":
       Why.aRow,
   // The buttons at the end of a name (F-409: one button since): the link
   // badge, a reference row's file and a camera's path — one line, as the
@@ -151,8 +161,8 @@ const ledger = <String, Why>{
       Why.aSecondLevel,
   // The strip's popover buttons, made by one widget.
   'menu/editor_top_strip.dart | keyValue': Why.aSecondLevel,
-  "timeline/timeline_action_toolbar.dart | 'timeline-effects-button'":
-      Why.aSecondLevel,
+  // The Fx pill: the timeline bar's and the effects panel's, one widget.
+  'timeline/fx_command_pill.dart | keyValue': Why.aSecondLevel,
   // The layer and frame pills, read alone since their buttons are the rows
   // a press menu lists too (I-188 — `TimelinePillButtons`, each an action,
   // read there): what stays in the pill's call is its name cell, the door
@@ -282,6 +292,12 @@ const ledger = <String, Why>{
   // The tool size rack's delete (I-170, 2026-11-14): a button inside a
   // panel, as the pool's import above is — F-580's 「패널 안 항목」.
   'panels/tool_size_preset_panel.dart | deleteKey': Why.declined,
+  // The stopwatch's four (I-195, 2026-12-08): buttons inside a panel of no
+  // tool, as the rack's delete is — F-580's 「패널 안 항목」.
+  "panels/stopwatch_panel.dart | 'stopwatch-run-button'": Why.declined,
+  "panels/stopwatch_panel.dart | 'stopwatch-lap-button'": Why.declined,
+  "panels/stopwatch_panel.dart | 'stopwatch-reset-button'": Why.declined,
+  "panels/stopwatch_panel.dart | 'stopwatch-apply-button'": Why.declined,
 };
 
 void main() {

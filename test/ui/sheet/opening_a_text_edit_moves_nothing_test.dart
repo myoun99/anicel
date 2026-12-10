@@ -453,7 +453,7 @@ void main() {
                 ),
                 source: CutEnvelopeSource(staff: {key.keySlug: name}),
                 owner: session.activeCutId,
-                viewport: CanvasViewport(),
+                views: (live: CanvasViewport(), shown: CanvasViewport()),
                 strokeHold: hold,
                 cacheInvalidationSink:
                     session.renderCaches.cacheInvalidationHub,

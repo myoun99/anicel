@@ -13,6 +13,8 @@ import '../../models/layer_kind.dart';
 import '../../models/timeline_coverage.dart' show coveringDrawingBlockAt;
 import '../../models/timeline_row_address.dart';
 import '../../models/track_projection_row.dart' show trackIdOfProjectionRow;
+import '../../models/track_transform_lane_carrier.dart'
+    show trackIdOfTransformLaneCarrier;
 import '../../models/track_id.dart';
 import '../../models/working_panel.dart';
 import '../../services/command.dart' show WorkAhead;
@@ -21,7 +23,8 @@ import '../dialogs/behind_the_wait_window.dart';
 import '../editor_command_actions.dart' show createActiveInstance;
 import '../editor_session_manager.dart';
 import '../paste_linked_asking_first.dart';
-import '../session/block_naming.dart' show AutoNameCuts, AutoNameTargets;
+import '../session/block_naming.dart'
+    show AutoNameCuts, AutoNamePlan, AutoNameTargets;
 import '../session/effects_and_fx.dart'
     show ActiveRowChain, EffectChainHolder, TrackChain;
 import '../session/frame_clipboard.dart' show ClipboardPlace;
@@ -122,6 +125,12 @@ abstract class ToolbarPanelContext {
   /// cells, else on the cell under this panel's cursor.
   bool get canToggleMarker;
   void toggleMarker();
+
+  /// The 앞자리 0 제거 press (I-206) — the selection's drawings, else the
+  /// one under this panel's cursor: whether it has any, and what it writes
+  /// ([BlockNaming.leadingZerosPlan]).
+  bool get canStripLeadingZeros;
+  AutoNamePlan get leadingZerosPlan;
 
   /// The 1/2/3/4/N comma press: the selection's blocks, else THE BLOCK
   /// UNDER THIS PANEL'S CURSOR — on the storyboard that is the standing
@@ -815,6 +824,21 @@ Listenable toolbarGateNews(EditorSessionManager session) => Listenable.merge([
   session.railView.drawn,
 ]);
 
+/// The panel being worked in ([EditorSessionManager.workingPanel]) as its
+/// pill's context: what a key presses the buttons of, and a panel with no
+/// frames of its own — the stopwatch's 「블록에 적용」 (I-195) — likewise.
+/// [waitIn] is where a press that asks opens its window.
+ToolbarPanelContext workingPanelContextOf(
+  EditorSessionManager session, {
+  BuildContext? waitIn,
+}) => switch (session.workingPanel) {
+  WorkingPanel.timeline => TimelineToolbarPanelContext(session, waitIn: waitIn),
+  WorkingPanel.storyboard => StoryboardToolbarPanelContext(
+    session,
+    waitIn: waitIn,
+  ),
+};
+
 /// The cut timeline's context: the session's own verbs, verbatim. Every
 /// member is a one-line delegation on purpose — this panel's dispatch is
 /// the baseline B8 pins, so the wrapper must add nothing to it.
@@ -898,6 +922,12 @@ class TimelineToolbarPanelContext
   void toggleMarker() => session.layerMarks.toggleMarkerAtCurrentFrame(
     AppFrameCountSettings.settings.value.blockMarkerColor,
   );
+
+  @override
+  bool get canStripLeadingZeros => session.blockNaming.canStripLeadingZeros;
+
+  @override
+  AutoNamePlan get leadingZerosPlan => session.blockNaming.leadingZerosPlan();
 
   @override
   CommaTarget? get commaTarget =>
@@ -1120,17 +1150,30 @@ class StoryboardToolbarPanelContext
   @override
   bool get servesActiveLayerVerbs => false;
 
-  /// The V row stood on holds its own chain ([TrackChain]). A projection row
-  /// stood on holds the timeline's own row ([_projectedCell]), so its fx
-  /// list is the timeline's there — the conte row's and each row riding it
-  /// (I-99), every cut of the track wearing the chain's shape (I-73); the
-  /// camera takes none, as there.
+  /// The V row stood on holds its own chain ([TrackChain]) — and so does a
+  /// lane of it: standing on one of a row's lanes answers with the row
+  /// ([LaneRowAddress]'s law), and a V row's lanes ride its lane carrier.
+  /// A projection row stood on holds the timeline's own row
+  /// ([_projectedCell]), so its fx list is the timeline's there — the conte
+  /// row's and each row riding it (I-99), every cut of the track wearing
+  /// the chain's shape (I-73); the camera takes none, as there.
+  ///
+  /// ↩️A V row's lane stood on held no chain (I-199 ②): its Fx added to
+  /// nothing.
   @override
-  EffectChainHolder? get effectChainHolder =>
-      switch (session.storyboardStandingRow) {
-        TrackRowAddress(:final trackId) => TrackChain(trackId),
-        _ => _projectedCell?.effectChainHolder,
-      };
+  EffectChainHolder? get effectChainHolder {
+    final row = session.storyboardStandingRow;
+    final trackId = switch (row) {
+      TrackRowAddress(:final trackId) => trackId,
+      _ => switch (row.owningLayerId) {
+        final layerId? => trackIdOfTransformLaneCarrier(layerId),
+        null => null,
+      },
+    };
+    return trackId == null
+        ? _projectedCell?.effectChainHolder
+        : TrackChain(trackId);
+  }
 
   /// 🗣️F-186 (유저 2026-09-26): 「타임라인 버튼은 기본적으로 선택안한상태에선
   /// 컷블록을 대상으로 하고, 콘티블록 선택하면 지금 편집버튼같은거
@@ -1285,6 +1328,14 @@ class StoryboardToolbarPanelContext
 
   @override
   void toggleMarker() => _timelinesCells?.toggleMarker();
+
+  @override
+  bool get canStripLeadingZeros =>
+      _timelinesCells?.canStripLeadingZeros ?? false;
+
+  @override
+  AutoNamePlan get leadingZerosPlan =>
+      _timelinesCells?.leadingZerosPlan ?? const AutoNamePlan();
 
   @override
   CommaTarget? get commaTarget =>

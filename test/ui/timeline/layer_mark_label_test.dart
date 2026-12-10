@@ -24,6 +24,7 @@ import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
     show timelineTextOnColor;
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
 import 'package:anicel/src/ui/timeline/timeline_panel.dart';
+import 'package:anicel/src/ui/widgets/ellipsis_text.dart';
 
 import '../../helpers/named_finders.dart';
 
@@ -172,11 +173,21 @@ void main() {
     );
   });
 
-  testWidgets('the none plate stays bare — paper colour, no name', (
-    tester,
-  ) async {
+  testWidgets('🚨the none plate stays bare — it fills nothing and writes no '
+      'name (F-665)', (tester) async {
     await tester.pumpWidget(_panel());
 
+    expect(
+      _plateOf(tester, 'timeline-layer-mark-plain').fill,
+      isNull,
+      reason: '🗣️유저 2026-12-07: 「색라벨 라벨없음은 그냥 빈공간으로 … 버튼은 '
+          '있지만 그림 없게」',
+    );
+    expect(
+      _plateOf(tester, 'timeline-layer-mark-a').fill,
+      isNotNull,
+      reason: '⚠️대조군 — a labelled plate fills its colour',
+    );
     expect(
       _plateOf(tester, 'timeline-layer-mark-plain').words,
       isEmpty,
@@ -282,7 +293,7 @@ void _takeLabelPlate() {
     );
     expect(_takeOf(tester, 'timeline-layer-take-a').word.text, isNotEmpty);
     expect(
-      _plateOf(tester, 'timeline-layer-mark-a').fill.a,
+      _plateOf(tester, 'timeline-layer-mark-a').fill!.a,
       greaterThan(0),
       reason: '⚠️대조군 — 색 라벨은 여전히 칠해진다. 이 단언이 없으면 위의 '
           '단언은 「둘 다 안 칠해진다」로도 통과한다',
@@ -679,6 +690,38 @@ void _submenuRowsLightUpToo() {
         ),
       )
       .any((ink) => ink.onTap != null);
+
+  testWidgets('🚨「라벨 없음」 keeps its dot\'s place and draws nothing in it '
+      '(F-665)', (tester) async {
+    await openFlyout(tester);
+    Rect labelOf(String key) => tester.getRect(
+      find.descendant(
+        of: find.byKey(ValueKey<String>(key)),
+        matching: find.byType(EllipsisText),
+      ),
+    );
+    bool drawsADot(String key) => tester
+        .widgetList<Container>(
+          find.descendant(
+            of: find.byKey(ValueKey<String>(key)),
+            matching: find.byType(Container),
+          ),
+        )
+        .any(
+          (box) => switch (box.decoration) {
+            BoxDecoration(:final shape) => shape == BoxShape.circle,
+            _ => false,
+          },
+        );
+
+    expect(drawsADot('layer-mark-option-none'), isFalse);
+    expect(drawsADot('layer-mark-stage-layout'), isTrue, reason: '⚠️대조군');
+    expect(
+      labelOf('layer-mark-option-none').left,
+      labelOf('layer-mark-stage-layout').left,
+      reason: '⛔없다가 생기는 UI — the dot\'s place is kept',
+    );
+  });
 
   testWidgets('겹이 달린 행에도 잉크가 있고, 살아 있다', (tester) async {
     await openFlyout(tester);

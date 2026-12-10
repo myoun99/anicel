@@ -1,3 +1,4 @@
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/bitmap_surface.dart';
 
 import 'package:flutter/foundation.dart';
@@ -36,7 +37,7 @@ import 'package:anicel/src/ui/playback/canvas_track_stack_view.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
-import 'package:anicel/src/ui/playback/playback_frame_painter.dart';
+import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
 import 'package:anicel/src/models/storyboard_timeline_layout.dart';
 import 'package:anicel/src/models/composite_tree.dart';
 
@@ -219,6 +220,7 @@ void main() {
                 picture: picture,
                 nodes: nodes,
                 viewport: viewport,
+                landing: PictureLanding.fitted,
                 laysWhatItMisses: true,
               ),
             ),
@@ -313,6 +315,7 @@ void main() {
               pictures: picturesOf(BrushFrameStore()),
               cameraFrameSize: canvasSize,
               cameraViewEnabled: false,
+              cameraLanding: PictureLanding.smooth,
               cameraPoseOf: (cut, frameIndex) =>
                   CameraPose(center: CanvasPoint(x: 4, y: 4)),
               pasteboardArgb: 0xFF123456,
@@ -321,7 +324,7 @@ void main() {
         ),
       );
 
-      final painters = [
+      final ratios = [
         for (final paint in tester.widgetList<CustomPaint>(
           find.descendant(
             of: find.byKey(
@@ -330,15 +333,16 @@ void main() {
             matching: find.byType(CustomPaint),
           ),
         ))
-          // The cut's picture is painted at the ratio it reads from the
-          // view ([FramePictureView]); these are its stage and what lies
-          // over it.
-          if (paint.painter case final PlaybackFramePainter painter) painter,
+          // The cut's picture and the planes on its screen are laid at
+          // the ratio the screen reads from the view ([FramePictureView]);
+          // this is the stage's floor under it.
+          if (paint.painter case StageFloorPainter(:final devicePixelRatio))
+            devicePixelRatio,
       ];
-      expect(painters, isNotEmpty);
-      for (final painter in painters) {
+      expect(ratios, isNotEmpty);
+      for (final ratio in ratios) {
         expect(
-          painter.devicePixelRatio,
+          ratio,
           1.5,
           reason: 'the track stack must hand the painter the view\'s DPR — '
               'a 1.0 default snaps the pan to a different grid than the '
@@ -348,9 +352,9 @@ void main() {
     });
 
     /// ↩️This was the composite view's — the picture a run seen through the
-    /// camera played on, until it moved onto the canvas (10-10). The frame,
-    /// the letterbox and the apron around the canvas's picture are what
-    /// that view's painter still draws there.
+    /// camera played on, until it moved onto the canvas (10-10). The floor
+    /// seen through the camera — the letterbox, the backdrop in its frame —
+    /// is what the shot still lays around the canvas's picture.
     testWidgets('the camera\'s shot around a run on the canvas', (
       tester,
     ) async {
@@ -366,13 +370,11 @@ void main() {
                 pose: CameraPose(center: CanvasPoint(x: 4, y: 4)),
                 frameSize: canvasSize,
                 frameView: CanvasViewport(),
+                landing: PictureLanding.smooth,
               ),
               canvasSize: canvasSize,
-              background: ProjectBackground.defaultBackground,
-              pasteboardColor: const Color(0xFF123456),
-              pasteboardNone: false,
-              pasteboardReach: PasteboardReach.whole,
-              child: const SizedBox.expand(),
+              backdrop: (color: const Color(0xFF123456), none: false),
+              builder: (_) => const SizedBox.expand(),
             ),
           ),
         ),
@@ -383,12 +385,12 @@ void main() {
           of: find.byType(CameraShot),
           matching: find.byWidgetPredicate(
             (widget) =>
-                widget is CustomPaint && widget.painter is PlaybackFramePainter,
+                widget is CustomPaint && widget.painter is StageFloorPainter,
           ),
         ),
       );
       expect(
-        (ground.painter! as PlaybackFramePainter).devicePixelRatio,
+        (ground.painter! as StageFloorPainter).devicePixelRatio,
         1.25,
       );
     });

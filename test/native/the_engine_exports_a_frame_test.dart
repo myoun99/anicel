@@ -60,12 +60,13 @@ void main() {
     unawaited(screen.compose(pool, plan, whole));
     final surface = ScreenTexture.surfaceOf(appGpuEngine, width, height);
     addTearDown(surface.free);
-    screen.show(
-      surface,
-      inverse: const [1, 0, 0, 0, 1, 0],
-      sampling: GpuSampling.nearest,
-      rect: whole,
-    );
+    GpuScreen.showStack(composite, surface, [
+      GpuShowScreen(
+        screen,
+        inverse: const [1, 0, 0, 0, 1, 0],
+        sampling: GpuSampling.nearest,
+      ),
+    ], rect: whole);
     return surface;
   }
 

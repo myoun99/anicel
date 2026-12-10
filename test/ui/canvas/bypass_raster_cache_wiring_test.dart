@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -22,7 +23,7 @@ import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
-import 'package:anicel/src/ui/playback/playback_frame_painter.dart';
+import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
 import 'package:anicel/src/models/storyboard_timeline_layout.dart';
 import 'package:anicel/src/services/playback/playback_frame_mapping.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
@@ -190,6 +191,7 @@ void main() {
               pictures: pictures(),
               cameraFrameSize: canvasSize,
               cameraViewEnabled: false,
+              cameraLanding: PictureLanding.smooth,
               cameraPoseOf: (cut, frameIndex) =>
                   CameraPose(center: CanvasPoint(x: 4, y: 4)),
               pasteboardArgb: 0xFF123456,
@@ -207,7 +209,12 @@ void main() {
               matching: find.byType(CustomPaint),
             ),
           )
-          .where((paint) => paint.painter is PlaybackFramePainter)
+          .where(
+            (paint) => switch (paint.painter) {
+              StageFloorPainter() => true,
+              _ => false,
+            },
+          )
           .toList();
       expect(paints, isNotEmpty);
       for (final paint in paints) {

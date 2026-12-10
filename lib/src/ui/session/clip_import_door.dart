@@ -11,6 +11,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../../core/each_as_it_lands.dart';
 import '../../core/on_a_worker.dart';
 import '../../core/turns.dart';
 import '../../core/worker_count.dart';
@@ -462,17 +463,9 @@ final class ClipImportDoor {
   }
 
   /// Every picture of [work] [decoded], [atOnce] at a time, and handed to
-  /// [landed] as it is: a worker free takes the next. [stopped] is asked
-  /// as a picture lands — a stop is honoured after the picture in hand —
-  /// and once it says so nothing more is decoded, and what is still being
-  /// decoded is given back unlaid.
-  ///
-  /// 🚨A PICTURE LANDS AS IT IS DECODED (F-608 ④, 2026-11-17). ↩️Till then
-  /// the work went in WAVES the size of the pool, and a wave landed when
-  /// its slowest picture was done — the .tvpp door's old shape, which it
-  /// left in F-608 ③ for this one ([TvppImportDoor.decodeEach]). The two are
-  /// the same walk over different work; a third door that fans out makes
-  /// them one.
+  /// [landed] as it is — the walk every door that fans out takes
+  /// ([EachAsItLands]), [stopped] asked as each lands; a picture that comes
+  /// back after a stop gives its blocks back.
   @visibleForTesting
   static Future<void> decodeEach<W>(
     List<W> work, {
@@ -480,25 +473,15 @@ final class ClipImportDoor {
     required Future<Object?> Function(W item) decoded,
     required Future<void> Function(W item, Object? decoded) landed,
     required bool Function() stopped,
-  }) async {
-    final turns = Turns(atOnce);
-    var halted = false;
-    await Future.wait([
-      for (final item in work)
-        turns.run(() async {
-          if (halted) {
-            return;
-          }
-          final picture = await decoded(item);
-          if (halted) {
-            _giveBack(picture);
-            return;
-          }
-          await landed(item, picture);
-          halted = stopped();
-        }),
-    ]);
-  }
+  }) => Turns(atOnce).eachAsItLands(
+    work,
+    decoded: decoded,
+    landed: (item, picture) async {
+      await landed(item, picture);
+      return stopped();
+    },
+    giveBack: _giveBack,
+  );
 
   /// The blocks of a picture decoded and never laid, given back — a stored
   /// picture's, or a text layer's pictures'.

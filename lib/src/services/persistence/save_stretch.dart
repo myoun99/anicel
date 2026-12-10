@@ -10,6 +10,22 @@ enum SaveStretch {
   /// before the file moves over them (`MediaStagingStore.keepLeftBehind`).
   keepingLeftBehind,
 
+  /// The cels drawn since the last save that the save takes from RAM, each
+  /// read off the engine and pressed on a worker before the writer starts
+  /// (`AnicelFileService._workForDirtyKey`).
+  ///
+  /// 🗣️F-680 (유저 2026-12-09): 「셀같은거 뭔가 큰 변경? 있고 저장하면
+  /// 준비중이 오래걸리는데 이 항목 뭔지? 투명하게해서 퍼센테이지
+  /// 표시가능한가?」 — this was that 「준비 중」: a cel at a time, before the
+  /// writer's port opened, so neither named nor counted.
+  pressing,
+
+  /// The project's own entry — its cuts, rows and settings — made by the
+  /// writer before its cels; an append reads the file it extends first.
+  /// Named as the writer starts, so the line leaves [pressing] when the
+  /// cels are ready rather than at the writer's first cel.
+  project,
+
   /// The cels, each written or carried across.
   cels,
 

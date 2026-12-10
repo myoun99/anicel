@@ -17,7 +17,8 @@
 //! - Made here, not by wgpu: wgpu-hal 30 imports no AHardwareBuffer. The
 //!   extension is turned on by Anicel's edit of the vendored wgpu-hal
 //!   (vulkan/adapter.rs, `ANICEL`), where the device has it.
-//! - The buffer's usage is GPU_SAMPLED_IMAGE, and CPU_READ_RARELY for a
+//! - The buffer's usage is GPU_SAMPLED_IMAGE and GPU_FRAMEBUFFER (the grid
+//!   screen draws on it), and CPU_READ_RARELY for a
 //!   screen's ([`allocated`]): Flutter samples it, and
 //!   no AHardwareBuffer usage stands for a Vulkan storage image — whether
 //!   the kernels may store into one is the device's own answer
@@ -162,10 +163,15 @@ enum Way {
     Copied(String),
 }
 
-/// What the kernels do with an image they store into: store into it, and
-/// copy from it (a view moved, `kernels/composite/moved.rs`; a readback).
+/// What the kernels do with an image they store into: store into it, draw
+/// on it (the grid's screen, `kernels/timeline/grid/lay.rs`), and copy from
+/// it (a view moved, `kernels/composite/moved.rs`; a readback) — what
+/// [`super::SURFACE_USES`] names. The draw is the buffer's GPU_FRAMEBUFFER
+/// ([`super::ahb_usage`]).
 const STORED: vk::ImageUsageFlags = vk::ImageUsageFlags::from_raw(
-    vk::ImageUsageFlags::STORAGE.as_raw() | vk::ImageUsageFlags::TRANSFER_SRC.as_raw(),
+    vk::ImageUsageFlags::STORAGE.as_raw()
+        | vk::ImageUsageFlags::TRANSFER_SRC.as_raw()
+        | vk::ImageUsageFlags::COLOR_ATTACHMENT.as_raw(),
 );
 /// What the engine does with an image it copies onto ([`Way::Copied`]).
 const COPIED_ONTO: vk::ImageUsageFlags = vk::ImageUsageFlags::TRANSFER_DST;
@@ -378,8 +384,11 @@ pub fn create(
     let way = way(&hal_device)?;
     let ((vk_usage, hal_usage), usage) = match way {
         Way::Direct => (
-            (STORED, wgpu::TextureUses::STORAGE_WRITE_ONLY | wgpu::TextureUses::COPY_SRC),
-            wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC,
+            (
+                STORED,
+                wgpu::TextureUses::STORAGE_WRITE_ONLY | wgpu::TextureUses::COPY_SRC | wgpu::TextureUses::COLOR_TARGET,
+            ),
+            super::SURFACE_USES,
         ),
         Way::Copied(_) => ((COPIED_ONTO, wgpu::TextureUses::COPY_DST), wgpu::TextureUsages::COPY_DST),
     };

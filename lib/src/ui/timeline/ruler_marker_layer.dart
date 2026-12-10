@@ -7,9 +7,11 @@ import '../repaint_props.dart';
 import '../theme/app_theme.dart' show AppCursors;
 import '../theme/ruler_marker_palette.dart';
 import '../widgets/app_tooltip.dart';
+import '../widgets/press_menu_region.dart';
 import '../widgets/tick_layer.dart';
 import 'axis_turn.dart';
 import 'dialogue_fit_text.dart';
+import 'press_menu_scope.dart' show MarkerPressMenu, PressMenuScope;
 import 'timeline_cut_end_handle.dart' show WholeFramesGrip;
 import 'timeline_double_tap.dart';
 import 'timeline_drag_preview.dart';
@@ -34,6 +36,7 @@ class RulerMarkerHooks {
     required this.onEndDrag,
     required this.onCancelDrag,
     required this.onOpen,
+    required this.onDelete,
   });
 
   final RulerMarkerHolder holder;
@@ -48,9 +51,14 @@ class RulerMarkerHooks {
   final VoidCallback onEndDrag;
   final VoidCallback onCancelDrag;
 
-  /// A double click on the ruler's cell of this frame: the marker standing
-  /// over it opens, or a new one is made there.
+  /// The marker standing over this frame opens, or a new one is made
+  /// there: a double click on a marker and its menu's Edit (I-202), on its
+  /// first frame; the ruler's menu's add, where none stands (F-670).
   final ValueChanged<int> onOpen;
+
+  /// A marker's menu's Delete (I-202): the marker at this place of
+  /// [markers] taken off.
+  final ValueChanged<int> onDelete;
 }
 
 /// How much of a ruler's breadth its markers stand in: the half the seconds
@@ -103,7 +111,8 @@ int _frameAt(TimelineRulerScale scale, Offset local) => frameAtVisibleX(
 
 /// A ruler's MARKERS, over its strip and under the playhead's writing
 /// (I-169): each a ribbon over its frames wearing its text, dragged by the
-/// whole-frames grip, and the ruler's double click that opens one.
+/// whole-frames grip and opened by a double click on it — and the ruler's
+/// press menu, which makes one (F-670).
 ///
 /// 🗣️I-169-Q1 (유저 2026-11-13): 「룰러는 따로 움직일상황 많으니 층 나눠서
 /// 효율적으로 하는건 알아서 맡김」 — on a layer of their own ([TickLayer]): a
@@ -137,50 +146,70 @@ class RulerMarkerLayer extends StatelessWidget {
     // stands OUTSIDE the activation half: a press reaches the deepest
     // handler first, so the first press is read before the second one's
     // record replaces it (the cells' order).
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: (event) => TimelineDoubleTapGate.recordTapDown(
-        _cellAt(event.localPosition),
-      ),
-      child: GestureDetector(
+    //
+    // ↩️F-670 (유저 2026-12-09): 「룰러 더블클릭으로 열리는거 없애고,
+    // 우클릭통해서 마커 추가하는 버튼 두도록」 — a double click opens the
+    // marker standing over the cell and makes none where none stands; the
+    // ruler's press menu makes one. 🗣️I-202 keeps the marker's: 「마커
+    // 이름변경 입구는 우클릭/마커에 대한 더블클릭 만 남김」.
+    return PressMenuRegion(
+      onMenu: (menuContext, held) =>
+          PressMenuScope.maybeOf(menuContext)?.ruler(
+            menuContext,
+            held,
+            add: () => hooks.onOpen(_frameAt(scale, held.at)),
+          ) ??
+          false,
+      child: Listener(
         behavior: HitTestBehavior.translucent,
-        onDoubleTapDown: (details) {
-          final cell = _cellAt(details.localPosition);
-          if (TimelineDoubleTapGate.acceptsActivation(cell)) {
-            hooks.onOpen(cell.frame);
-          }
-        },
-        onDoubleTap: () {},
-        child: TickLayer(
-          child: ValueListenableBuilder<TimelineDragPreview?>(
-            valueListenable: hooks.dragPreview,
-            builder: (context, preview, _) => Stack(
-              children: [
-                for (final (index, marker) in rulerMarkersUnder(
-                  preview,
-                  hooks.holder,
-                  hooks.markers,
-                ).inOrder.indexed)
-                  Positioned.fromRect(
-                    key: ValueKey<String>('ruler-marker-$index'),
-                    rect: rulerMarkerRect(scale, marker),
-                    child: _RulerMarkerRibbon(
-                      marker: marker,
-                      axis: scale.axis,
-                      cellExtent: scale.metrics.frameCellWidth,
-                      onBegin: () => hooks.onBeginDrag(index),
-                      onUpdate: hooks.onUpdateDrag,
-                      onEnd: hooks.onEndDrag,
-                      onCancel: hooks.onCancelDrag,
-                    ),
-                  ),
-              ],
-            ),
-          ),
+        onPointerDown: (event) => TimelineDoubleTapGate.recordTapDown(
+          _cellAt(event.localPosition),
+        ),
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onDoubleTapDown: (details) {
+            final cell = _cellAt(details.localPosition);
+            if (TimelineDoubleTapGate.acceptsActivation(cell) &&
+                hooks.markers.indexAt(cell.frame) != null) {
+              hooks.onOpen(cell.frame);
+            }
+          },
+          onDoubleTap: () {},
+          child: _ribbons(),
         ),
       ),
     );
   }
+
+  Widget _ribbons() => TickLayer(
+    child: ValueListenableBuilder<TimelineDragPreview?>(
+      valueListenable: hooks.dragPreview,
+      builder: (context, preview, _) => Stack(
+        children: [
+          for (final (index, marker) in rulerMarkersUnder(
+            preview,
+            hooks.holder,
+            hooks.markers,
+          ).inOrder.indexed)
+            Positioned.fromRect(
+              key: ValueKey<String>('ruler-marker-$index'),
+              rect: rulerMarkerRect(scale, marker),
+              child: _RulerMarkerRibbon(
+                marker: marker,
+                axis: scale.axis,
+                cellExtent: scale.metrics.frameCellWidth,
+                onBegin: () => hooks.onBeginDrag(index),
+                onUpdate: hooks.onUpdateDrag,
+                onEnd: hooks.onEndDrag,
+                onCancel: hooks.onCancelDrag,
+                onEdit: () => hooks.onOpen(marker.start),
+                onDelete: () => hooks.onDelete(index),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// One marker as its ruler shows it: the ribbon, its text along it, and the
@@ -194,6 +223,8 @@ class _RulerMarkerRibbon extends StatelessWidget {
     required this.onUpdate,
     required this.onEnd,
     required this.onCancel,
+    required this.onEdit,
+    required this.onDelete,
   });
 
   final RulerMarker marker;
@@ -204,11 +235,18 @@ class _RulerMarkerRibbon extends StatelessWidget {
   final VoidCallback onEnd;
   final VoidCallback onCancel;
 
+  /// Its menu's two rows (I-202).
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
   @override
   Widget build(BuildContext context) {
     // The whole text on a hover: a ribbon a frame wide shows a sliver of it.
+    // 🚨The hover alone, as a block marker's: a long press on a marker is
+    // its menu's (I-202), which a tooltip's own long press would take.
     return AppTooltip(
       message: marker.text,
+      triggerMode: TooltipTriggerMode.manual,
       // 🚨A PRESS ON A MARKER IS THE MARKER'S (the control law): the strong
       // claim, so the ruler's scrub under it stands down and no scroller
       // takes a pull across it.
@@ -220,46 +258,50 @@ class _RulerMarkerRibbon extends StatelessWidget {
         onUpdate: onUpdate,
         onEnd: onEnd,
         onCancel: onCancel,
-        child: CustomPaint(
-          painter: RulerMarkerRibbonPainter(
-            axis: axis,
-            color: rulerMarkerRibbon(marker.color),
-          ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final size = constraints.biggest;
-              return Stack(
-                children: [
-                  // Clear of the notch: the letters stand on the ribbon's
-                  // whole part.
-                  Positioned.fromRect(
-                    rect: rectAlong(
-                      axis,
-                      along: (from: 0, to: extentAlong(axis, size)),
-                      across: (
-                        from: _ribbonInset,
-                        to:
-                            extentAcross(axis, size) *
-                            (1 - rulerMarkerNotchShare),
-                      ),
-                    ),
-                    child: DialogueFitText(
-                      text: marker.text,
-                      axis: axis,
-                      color: rulerMarkerInk,
-                      frames: marker.length,
-                      spacing: _letterSpacing,
-                      fontSize: _letterSize,
-                    ),
-                  ),
-                ],
-              );
-            },
+        child: MarkerPressMenu(
+          edit: onEdit,
+          delete: onDelete,
+          child: CustomPaint(
+            painter: RulerMarkerRibbonPainter(
+              axis: axis,
+              color: rulerMarkerRibbon(marker.color),
+            ),
+            child: _writing(),
           ),
         ),
       ),
     );
   }
+
+  /// Its text along it, clear of the notch: the letters stand on the
+  /// ribbon's whole part.
+  Widget _writing() => LayoutBuilder(
+    builder: (context, constraints) {
+      final size = constraints.biggest;
+      return Stack(
+        children: [
+          Positioned.fromRect(
+            rect: rectAlong(
+              axis,
+              along: (from: 0, to: extentAlong(axis, size)),
+              across: (
+                from: _ribbonInset,
+                to: extentAcross(axis, size) * (1 - rulerMarkerNotchShare),
+              ),
+            ),
+            child: DialogueFitText(
+              text: marker.text,
+              axis: axis,
+              color: rulerMarkerInk,
+              frames: marker.length,
+              spacing: _letterSpacing,
+              fontSize: _letterSize,
+            ),
+          ),
+        ],
+      );
+    },
+  );
 }
 
 /// What a ribbon keeps clear of its box's edges: the ruler's own top line
@@ -275,7 +317,16 @@ const double _ribbonEndInset = 0.5;
 /// What paints the ribbon and what writes over it read this one outline
 /// ([RulerMarkerRibbonPainter], the ruler's writing layer), so the strip's
 /// writing shown on a ribbon ends exactly where the ribbon does.
-Path rulerMarkerOutline(Axis axis, Rect box) {
+///
+/// [hangsFrom] is how far below the box's top edge the ribbon starts: on a
+/// ruler, clear of the ruler's own top line. A block's marker hangs from
+/// its block's very edge (0 — 🗣️I-186, 유저 2026-12-08: 「블록마커 위에
+/// 블록의 빈공간 보이는데, 그런거 없이 딱 붙여서 빈공간없게」).
+Path rulerMarkerOutline(
+  Axis axis,
+  Rect box, {
+  double hangsFrom = _ribbonInset,
+}) {
   final along = extentAlong(axis, box.size);
   final across = extentAcross(axis, box.size);
   Offset at(double along, double across) =>
@@ -283,8 +334,8 @@ Path rulerMarkerOutline(Axis axis, Rect box) {
   const from = _ribbonEndInset;
   final to = along - _ribbonEndInset;
   return Path()..addPolygon([
-    at(from, _ribbonInset),
-    at(to, _ribbonInset),
+    at(from, hangsFrom),
+    at(to, hangsFrom),
     at(to, across),
     at(along / 2, across * (1 - rulerMarkerNotchShare)),
     at(from, across),

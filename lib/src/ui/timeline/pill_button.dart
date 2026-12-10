@@ -36,6 +36,7 @@ class PillButton {
     menuKey: menuKey,
     icon: row.icon!,
     accent: accent,
+    ink: row.ink,
     tooltip: row.label,
     shortcuts: row.shortcuts,
     onPressed: press,

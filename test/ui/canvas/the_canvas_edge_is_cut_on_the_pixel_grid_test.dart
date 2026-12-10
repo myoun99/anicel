@@ -22,7 +22,6 @@ import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/canvas/display_resample.dart';
 import 'package:anicel/src/ui/canvas/landing_preview.dart';
 import 'package:anicel/src/ui/canvas/selection_float_overlay.dart';
-import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
 import 'package:anicel/src/ui/canvas/text/cel_text_float.dart';
 import 'package:anicel/src/ui/canvas/viewport_canvas_transform.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
@@ -391,21 +390,10 @@ void main() {
       }
     }
 
-    testWidgets('the canvas\'s absent paper', (tester) async {
-      // Its checkerboard covers the pixels the paper covers, so turning
-      // the paper off and on moves no edge.
-      final planes = StagePlanesPainter(
-        pasteboardReach: PasteboardReach.whole,
-        paperNone: true,
-        canvasSize: canvasSize,
-        viewport: viewport,
-        devicePixelRatio: 1.0,
-      );
-      final bytes = (await tester.runAsync(
-        () => rasterize(planes, everyEdgeBlended: true),
-      ))!;
-      expectWhollyInside(bytes, 'absent paper');
-    });
+    // The canvas's absent paper is laid on its screen with its picture
+    // (`stagePlaneParts`), cut on the grid the paper is cut on there: its
+    // checkerboard covers the pixels the paper covers
+    // (`an_absent_plane_lays_the_screens_cells_test`).
 
     testWidgets('the blank canvas — a paper of the default colour', (
       tester,

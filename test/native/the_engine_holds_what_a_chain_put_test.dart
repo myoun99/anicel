@@ -5,6 +5,7 @@ import 'dart:ui' show Rect;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -252,6 +253,7 @@ void main() {
         (size.width, size.height),
         viewport: CanvasViewport(),
         devicePixelRatio: 1,
+        landing: PictureLanding.fitted,
       ),
       size,
     );
@@ -420,11 +422,12 @@ void main() {
     final holds = holdsIn(1 << 30);
     final store = aStore();
     int shownOf(EngineFramePicture picture) => shownBy(
-      (target) => picture.show(
+      (target) => picture.screen.show(
         target,
         (canvas.width, canvas.height),
         viewport: CanvasViewport(),
         devicePixelRatio: 1,
+        landing: PictureLanding.fitted,
       ),
       canvas,
     );

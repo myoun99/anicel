@@ -14,7 +14,6 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/menu/editor_top_strip.dart';
 import 'package:anicel/src/ui/open_projects.dart';
 import 'package:anicel/src/ui/session/panel_view_memory.dart';
-import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/layer_rail_window.dart'
     show TimelineRulerViewCorner;
@@ -23,6 +22,7 @@ import 'package:anicel/src/ui/timeline/timeline_zoom_limits.dart'
     show TimelineZoomLimits;
 
 import '../../helpers/scrollable_of.dart';
+import '../../helpers/storyboard_host.dart' show conteZoomShown;
 import '../timeline/timeline_ruler_probe.dart' show timelineRulerPainter;
 
 /// F-267 (유저 2026-10-01): 「콘티패널,타임라인패널 스크롤상태, 콘티패널,
@@ -94,9 +94,7 @@ void main() {
       find.byKey(const ValueKey<String>('timeline-mode-storyboard-button')),
     );
     await tester.pumpAndSettle();
-    double conteZoom() => tester
-        .widget<StoryboardPanel>(find.byType(StoryboardPanel))
-        .pixelsPerFrame;
+    double conteZoom() => conteZoomShown(tester);
 
     final first = projects.active;
     first.panelViews.storyboardPixelsPerFrame.value = 4;
@@ -284,10 +282,8 @@ void main() {
       final session = projects.active;
       final firstCut = session.activeCutId!;
       const secondCut = CutId('c2');
-      session.timelineZoom.remember(
-        secondCut,
-        TimelineZoomLimits.referencePixelsPerFrame * 2,
-      );
+      session.timelineZoom.of(secondCut).value =
+          TimelineZoomLimits.referencePixelsPerFrame * 2;
       ScrollController along(String key) =>
           scrollableOf(tester, find.byKey(ValueKey<String>(key))).controller!;
       ScrollController rows() => along(layersKey);
@@ -350,9 +346,7 @@ void main() {
     await tester.pumpAndSettle();
     final session = projects.active;
     final first = session.timelineVerbs.currentTimelineId;
-    double conteZoom() => tester
-        .widget<StoryboardPanel>(find.byType(StoryboardPanel))
-        .pixelsPerFrame;
+    double conteZoom() => conteZoomShown(tester);
     ScrollController frames() => scrollableOf(
       tester,
       find.byKey(

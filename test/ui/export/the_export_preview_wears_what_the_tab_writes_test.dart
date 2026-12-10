@@ -4,11 +4,13 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/export_spec.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -226,6 +228,42 @@ void main() {
     await tester.settleExportPreview();
     expect(tester.exportPreviewImage, isNotNull);
     await tester.untilTheExportPreviewLands();
+  });
+
+  // 🗣️F-652-Q3 (유저 2026-12-05): 「따로로 하자. 둘다 기본값은
+  // 프로방식으로」.
+  testWidgets('each tab that shoots through the camera says its 카메라 '
+      '품질, 최고 till picked: a pick is the tab\'s last value, and the '
+      'picture is asked again in it', (tester) async {
+    final session = film();
+    addTearDown(session.dispose);
+    draw(session);
+    await pumpWindow(tester, session);
+    PictureLanding lookOf(ExportTab tab) =>
+        switch (AppExport.settings.value.lastSpecs.specFor(tab)) {
+          SequenceExportSpec(:final cameraLook) => cameraLook,
+          ImageExportSpec(:final cameraLook) => cameraLook,
+          CelsExportSpec(:final cameraLook) => cameraLook,
+          ConteExportSpec(:final cameraLook) => cameraLook,
+          final spec => throw StateError('$spec shoots through no camera'),
+        };
+    for (final tab in [
+      ExportTab.sequence,
+      ExportTab.image,
+      ExportTab.cels,
+      ExportTab.conte,
+    ]) {
+      await openTab(tester, tab.name);
+      await tester.settleExportPreview();
+      final shown = tester.exportPreviewDocument!;
+      expect(lookOf(tab), PictureLanding.smooth, reason: '${tab.name} unsaid');
+      await press(tester, 'export-${tab.name}-camera-look-fitted');
+      expect(lookOf(tab), PictureLanding.fitted, reason: tab.name);
+      final asked = tester.exportPreviewDocument!;
+      expect(asked.subject, shown.subject, reason: tab.name);
+      expect(asked.look, isNot(shown.look), reason: tab.name);
+      await tester.untilTheExportPreviewLands();
+    }
   });
 
   testWidgets('a setting of the tab stood on asks the picture again, in its '

@@ -181,6 +181,31 @@ Map<BrushFrameKey, PieceLanding> pieceLandings({
   };
 }
 
+/// THE LADDER WALKED BY THE PHYSICAL CEL: each of [keys] in order, with the
+/// cel it is ([celOf]) — save one whose cel has [landed] already. Linked
+/// rows are windows onto one bank, so a ladder can name one cel under two
+/// row keys, and a cel lands once.
+///
+/// ⚠️LAZY: [landed] is asked as the walk reaches each key, so its caller
+/// lands each before it asks for the next — a cel that landed nothing is
+/// asked again by its next key.
+///
+/// ⛔ONE WALK for every road a range lands by: the paste's ([pieceDabs]),
+/// the transform's confirm (`_ConfirmRange._rangeRows`) and the nudge's
+/// (`selectionNudgeLandings`, I-200) — the third asker merged the three.
+Iterable<({int index, BrushFrameKey key, BrushFrameKey cel})> keysByTheirCel(
+  Iterable<BrushFrameKey> keys, {
+  required BrushFrameKey Function(BrushFrameKey key) celOf,
+  required bool Function(BrushFrameKey cel) landed,
+}) sync* {
+  for (final (index, key) in keys.indexed) {
+    final cel = celOf(key);
+    if (!landed(cel)) {
+      yield (index: index, key: key, cel: cel);
+    }
+  }
+}
+
 /// The door's answer, cel by cel, before anything lands — the law above
 /// ([pieceLandings]) and the one loop that keeps it: what a landing lands,
 /// and what the cut tool's stamp shows of the cel on screen before a click
@@ -199,20 +224,19 @@ Map<BrushFrameKey, PieceDab> pieceDabs({
     coordinator.sessionStore.pasteboard,
   );
   final answered = <BrushFrameKey, PieceDab>{};
-  for (final key in ground.cels) {
-    final cel = store.canonicalKeyOf(key);
-    // 🚨ONE LANDING PER PHYSICAL CEL, AND THE MAP IS WHAT SAYS SO — the
-    // form a transform's landings keep (`landingsPerCel`); 유저's word for
-    // this door is 「변형도구처럼」.
-    //
-    // ↩️A set of the cels ASKED stood beside the map (the paste's older
-    // form: the first key answered for its cel whether or not it landed
-    // anything). Two mechanisms for one invariant: a mutant deleted the
-    // set's skip with every pin green, the map folding the cel anyway
-    // (2026-10-06).
-    if (answered.containsKey(cel)) {
-      continue;
-    }
+  // 🚨ONE LANDING PER PHYSICAL CEL, AND THE MAP IS WHAT SAYS SO — the form a
+  // transform's landings keep (`landingsPerCel`); 유저's word for this door
+  // is 「변형도구처럼」.
+  //
+  // ↩️A set of the cels ASKED stood beside the map (the paste's older form:
+  // the first key answered for its cel whether or not it landed anything).
+  // Two mechanisms for one invariant: a mutant deleted the set's skip with
+  // every pin green, the map folding the cel anyway (2026-10-06).
+  for (final (:key, :cel, index: _) in keysByTheirCel(
+    ground.cels,
+    celOf: store.canonicalKeyOf,
+    landed: answered.containsKey,
+  )) {
     final placement = ground.placementOf(key);
     final dabs = <BrushDab>[];
     SelectionClip? within;

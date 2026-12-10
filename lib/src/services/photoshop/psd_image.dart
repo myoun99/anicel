@@ -19,7 +19,7 @@ Future<CelPicture> decodePsdCompositePicture(Uint8List bytes) async {
 /// document's own size: what an image entry point that asks
 /// [looksLikePsdBytes] first reads a Photoshop document as — the cel bake
 /// ([decodePsdCompositePicture]), the brush tip, the media viewer
-/// ([PsdCompositeDocument]) — rather than a PSD branch in each.
+/// ([StraightRgbaDocument.readPsd]) — rather than a PSD branch in each.
 ///
 /// The parse runs OFF the UI isolate. A layout PSD is routinely a hundred
 /// megabytes and the walk over its channels is not fast; on the main isolate

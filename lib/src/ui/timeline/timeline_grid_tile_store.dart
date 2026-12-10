@@ -78,6 +78,7 @@ class TimelineGridTileStore {
   // For as long as the store is: the app's lifetime.
   TimelineGridTileStore._() {
     StandsOnTheAppsEngine(letGo: clear).start();
+    AppGpuGridBatch.picturesLost.addListener(_letTheLostGo);
   }
 
   static final TimelineGridTileStore instance = TimelineGridTileStore._();
@@ -155,12 +156,6 @@ class TimelineGridTileStore {
   /// warm-up from starting ([_startWarming]).
   final Map<String, _Kept> _entries = <String, _Kept>{};
 
-  /// [_entries] by row, each row's by the frame its spans start on — what
-  /// [_standInFor] walks over a span's frames. Kept beside [_entries] where
-  /// a tile is kept and where it is let go, and nowhere else.
-  final Map<String, SplayTreeMap<int, _Kept>> _keptByRow =
-      <String, SplayTreeMap<int, _Kept>>{};
-
   /// What [_entries]' pictures weigh together.
   int _heldBytes = 0;
 
@@ -178,50 +173,6 @@ class TimelineGridTileStore {
     limit: () => 32,
     letGo: (_, turnedAway) => _starved[turnedAway.row] = turnedAway,
   );
-
-  /// 🗣️THE SPANS A ZOOM LEFT STRETCHED WAIT FOR IT TO STOP (유저 2026-10-30,
-  /// zoom-step-lays-out-five-times-the-07-25-count-Q1: 「줌이 멈출 때까지
-  /// 늘린 옛 타일만 보여 준다」): shown, each its old tile scaled, and rastered
-  /// at the new cell extent once the zoom has stood still for
-  /// [zoomSettles] — once, however many steps it took within the
-  /// band a tile stretches across ([_standInFor]); a step past it rasters
-  /// then, as before.
-  ///
-  /// ↩️Each step queued every shown span at its own extent, and the drain
-  /// rastered them in the frames after it: 🔬~145 tiles a step on S5_BA's
-  /// cut 352 (64 rows, profile, 10-30), ~41ms of UI thread a step, so a
-  /// held zoom key stuttered — and the next step threw them away.
-  /// 🔬Held key, steps 33ms apart (3 rounds of 4 in · 8 out · 4 in, same
-  /// cut, 10-30): tiles landed 5,085 → 3,178, frames past 33ms 37 → 28,
-  /// p99 84 → 53ms; on a loaded machine 2,190 → 1,436, p99 509 → 198ms.
-  final LinkedHashMap<String, _TileRequest> _stretched =
-      LinkedHashMap<String, _TileRequest>();
-
-  /// The rows a zoom is under way in, each with the cell extent its latest
-  /// stretched span was asked at — a row's own, as the timeline's and the
-  /// storyboard's run along one axis at two zooms.
-  final Map<String, double> _zooming = <String, double>{};
-
-  /// What ends the zoom [zoomSettles] after its latest step.
-  Timer? _zoomStops;
-
-  /// The cell extent each row last stood still at. A stretched span asked
-  /// for at it is no step of a zoom — a row asking again after the zoom
-  /// stopped, before its tile landed — and is queued as any other.
-  final Map<String, double> _stoodAt = <String, double>{};
-
-  /// How long a zoom stands still before what it stretched is rastered —
-  /// the user's example, 「예: 0.15초」.
-  static const Duration zoomSettles = Duration(milliseconds: 150);
-
-  /// How the stop is timed, [zoomSettles] after the zoom's latest step:
-  /// [Timer.new], or a timer a test fires by hand. ⚠️TEST ONLY.
-  ///
-  /// ↩️A test stretched the wait instead (`debugZoomSettles`, two seconds
-  /// or an hour) and stepped on a real clock, 0.2–1 s short of the stop — a
-  /// margin a loaded machine could outlast (타임라인/콘티 리뷰 2026-11-09 C).
-  @visibleForTesting
-  Timer Function(Duration, void Function()) debugZoomTimer = Timer.new;
 
   /// The latest painter each row's paint asked through, with the device
   /// pixel ratio it asked at — whom a warm-up asks for its next page
@@ -286,13 +237,13 @@ class TimelineGridTileStore {
   bool get debugBusy =>
       _drainsRunning > 0 ||
       _pending.isNotEmpty ||
-      _warmAsked.asked ||
-      _stretched.isNotEmpty;
+      _warmAsked.asked;
 
-  /// How many rows [_keptByRow] holds tiles of — not one whose every tile
+  /// How many rows [_entries] holds tiles of — not one whose every tile
   /// was let go. ⚠️TEST ONLY.
   @visibleForTesting
-  int get debugRowsKept => _keptByRow.length;
+  int get debugRowsKept =>
+      {for (final kept in _entries.values) kept.row}.length;
 
   /// The substrate generation the LIVE paints carry — the newest
   /// [TimelineTileRasterSource.substrateGeneration] a [tileFor] call has
@@ -321,7 +272,6 @@ class TimelineGridTileStore {
       kept.entry.picture.letGo();
     }
     _entries.clear();
-    _keptByRow.clear();
     _heldBytes = 0;
     _pending.clear();
     _starved.clear();
@@ -333,9 +283,6 @@ class TimelineGridTileStore {
     _askedWhileWarm.clear();
     _warmSpan.micros = 0;
     _drainsRunning = 0;
-    _stretched.clear();
-    _zooming.clear();
-    _stoodAt.clear();
     _epoch += 1;
   }
 
@@ -353,12 +300,11 @@ class TimelineGridTileStore {
 
   /// The substrate tile for [painter]'s span starting at [spanStartIndex]:
   /// the one it holds where that shows the span, one baked in this call
-  /// where the span's look or content moved or nothing stands in for it —
-  /// or a stand-in while a word it sets is waited for ([_glyphNow]), scaled
-  /// while a zoom is under way and until its raster lands, and null where
-  /// nothing stands in and the engine cannot answer this frame (the
-  /// classic paint covers it). What is not baked here is scheduled off the
-  /// paint phase — what a zoom stretched, once it stops.
+  /// otherwise — a zoom's step too — or, while a word it sets is waited for
+  /// ([_glyphNow]), the one it holds of the span's geometry in another
+  /// look, and null where it holds none and the engine cannot answer this
+  /// frame (the classic paint covers it). What is not baked here is
+  /// scheduled off the paint phase.
   TimelineGridTilePicture? tileFor({
     required TimelineTileRasterSource painter,
     required int spanStartIndex,
@@ -424,13 +370,24 @@ class TimelineGridTileStore {
     // the bake read it back, which a paint cannot wait for. What is waited
     // for now is the engine's faces, read once a process, and a word that is
     // not the engine's to set ([bakeWordOnEngine]).
+    // 🗣️F-658-Q3 (유저 2026-12-08 「칸마다 진짜 그림을 빠르게 — 구조로」): A
+    // ZOOM'S STEP IS BAKED THERE TOO, at the cell extent it stands at — no
+    // tile of another extent stands in, scaled. ↩️zoom-step-lays-out-five-
+    // times-the-07-25-count-Q1 (유저 2026-10-30 「줌이 멈출 때까지 늘린 옛
+    // 타일만 보여 준다」) had the row's kept tiles over the span's frames
+    // stand in, scaled, within twice the extent they were baked at (R27
+    // #10's band), and rastered the span once the zoom had stood still
+    // 0.15 s: 🔬then a step queued ~145 tiles and took ~41 ms of the UI
+    // thread (S5_BA's cut 352, 10-30). Q3 took it as a stand-by till the
+    // true cells came fast, and they came faster than it: 🔬Surface Pro 11,
+    // the user's OP, conte, profile (12-09, two runs each, a notch 1.2 s
+    // apart): notch to the first frame up p50 38.1 · 35.7 ms baked, 62.3 ·
+    // 63.6 stretched; notches 40 ms apart: raster frames past 33 ms 1 · 2
+    // baked, 6 · 9 stretched, raster p99 32.7 · 35.7 against 53.8 · 55.5.
     final stale = entry != null && entry.hasTheGeometryOf(asked) ? entry : null;
-    final standIn = stale == null ? _standInFor(asked) : null;
-    if (standIn == null) {
-      final baked = _landNow(read);
-      if (baked != null) {
-        return baked;
-      }
+    final baked = _landNow(read);
+    if (baked != null) {
+      return baked;
     }
     // Cold or stale: schedule ONE raster per key (the newest look wins —
     // a stale in-flight request re-checks at drain time). The queue is
@@ -447,16 +404,11 @@ class TimelineGridTileStore {
     // drains beside each other. Its landing repaints the row, which asks
     // then if the look moved meanwhile.
     // A span a warm-up still holds becomes a shown one's to raster first; one
-    // a warm-up has in flight tells this row when it lands. One a zoom under
-    // way stretched waits for it to stop ([_stretched]).
+    // a warm-up has in flight tells this row when it lands.
     if (!_inFlight.contains(key)) {
       _warming.remove(key);
       _ahead.remove(key);
-      if (standIn != null && _stoodAt[row] != painter.frameCellExtent) {
-        _waitForTheZoom(key, asked);
-      } else {
-        _enqueue(key, asked);
-      }
+      _enqueue(key, asked);
     } else if (_warmInFlight.contains(key)) {
       _askedWhileWarm.add(key);
     }
@@ -487,59 +439,8 @@ class TimelineGridTileStore {
       PressAftermath.heard(PressHeard.stale);
       return stale.picture;
     }
-    return switch (standIn) {
-      [final only]
-          when only.spanStartIndex == spanStartIndex &&
-              only.entry.spanEndIndexExclusive == spanEndIndexExclusive =>
-        _shownStandingIn(only.entry.picture),
-      _ => null,
-    };
+    return null;
   }
-
-  /// [picture], another span's, shown standing in for the one asked —
-  /// heard after a press ([PressAftermath]).
-  static TimelineGridTilePicture _shownStandingIn(
-    TimelineGridTilePicture picture,
-  ) {
-    PressAftermath.heard(PressHeard.standIn);
-    return picture;
-  }
-
-  /// The tiles [painter]'s row keeps over its span's frames, edge to edge,
-  /// which stand in for the span, scaled, while it is rastered
-  /// ([_standInFor]) — each with the frames it holds — or null where they
-  /// leave a frame of it bare. Asks for nothing: what [tileFor] answered
-  /// null for, the paint lays from these — heard after a press
-  /// ([PressAftermath]).
-  List<TileStandIn>? standInFor({
-    required TimelineTileRasterSource painter,
-    required int spanStartIndex,
-    required int spanEndIndexExclusive,
-    required double devicePixelRatio,
-  }) {
-    final parts = _standInFor(
-      _TileRequest(
-        row: _rowKey(painter.substrateGeneration, painter.layer.id, painter.axis),
-        painter: painter,
-        spanStartIndex: spanStartIndex,
-        spanEndIndexExclusive: spanEndIndexExclusive,
-        devicePixelRatio: devicePixelRatio,
-      ),
-    );
-    if (parts == null) {
-      return null;
-    }
-    PressAftermath.heard(PressHeard.standIn);
-    return [
-      for (final kept in parts)
-        (
-          picture: kept.entry.picture,
-          spanStartIndex: kept.spanStartIndex,
-          spanEndIndexExclusive: kept.entry.spanEndIndexExclusive,
-        ),
-    ];
-  }
-
   /// The tile [painter]'s row keeps for the span from [spanStartIndex] to
   /// [spanEndIndexExclusive], where it shows that span as it is now — what
   /// the row lays where a turn will stand it, laid ahead
@@ -565,101 +466,6 @@ class TimelineGridTileStore {
     return entry != null && entry.showsNow(_SpanRead(this, asked))
         ? entry.picture
         : null;
-  }
-
-  /// What may stand in for [asked], scaled: the tiles its row keeps over
-  /// its frames, edge to edge, each baked as [asked] but for the cell
-  /// extent, which a zoom moved by no more than twice — null where they
-  /// leave a frame of it bare.
-  ///
-  /// R27 #10: a ZOOM step changes the geometry of every visible tile at
-  /// once, and dropping all of them to the classic Dart pass is what
-  /// made zooming crawl. A tile holds the SAME frames either way and
-  /// the painter draws it into a `dst` rect built from the CURRENT
-  /// geometry — so the stale raster simply scales, the way every pro
-  /// timeline shows a stretched last frame while the real one renders.
-  /// Bounded so an extreme jump (a 10× slider throw) still takes the
-  /// crisp path rather than showing mush.
-  ///
-  /// ↩️2026-11-08: THE TILES OVER ITS FRAMES, not the one at its key. A
-  /// span is 512 px of cells ([timelineFrameWindowMinSpanPx]), so under
-  /// cells narrower than 128 px every step cuts the row into other spans
-  /// than it kept, and the one tile asked for by the span's own start and
-  /// end was never there: 🔬on S5's cut 352 the steps went crisp at once
-  /// and the old picture was not seen (검증/서피스 11-08 02:04, card
-  /// zoom-step-lays-out-five-times-the-07-25-count) — and 24 px to 20 px
-  /// laid neither of the two tiles kept
-  /// (`a_zoom_bakes_its_tiles_once_it_stops_test`).
-  List<_Kept>? _standInFor(_TileRequest asked) {
-    final kept = _keptByRow[asked.row];
-    if (kept == null) {
-      return null;
-    }
-    final parts = <_Kept>[];
-    var frame = asked.spanStartIndex;
-    while (frame < asked.spanEndIndexExclusive) {
-      final from = kept.lastKeyBefore(frame + 1);
-      final part = from == null ? null : kept[from]!;
-      if (part == null ||
-          part.entry.spanEndIndexExclusive <= frame ||
-          !_stretchesTo(part.entry, asked)) {
-        return null;
-      }
-      parts.add(part);
-      frame = part.entry.spanEndIndexExclusive;
-    }
-    return parts;
-  }
-
-  /// Whether [entry] was baked as [asked] is asked but for the cell extent,
-  /// which moved by no more than twice.
-  static bool _stretchesTo(_TileEntry entry, _TileRequest asked) {
-    final painter = asked.painter;
-    return entry.substrateGeneration == painter.substrateGeneration &&
-        entry.devicePixelRatio == asked.devicePixelRatio &&
-        entry.crossAxisExtent == painter.crossAxisExtent &&
-        _withinRescaleBand(entry.frameCellExtent, painter.frameCellExtent);
-  }
-
-  /// Holds [asked] — a span the zoom stretched — until the zoom stops; a
-  /// step at a new extent of its row puts the stop off again.
-  void _waitForTheZoom(String key, _TileRequest asked) {
-    _pending.take(key);
-    _stretched[key] = asked;
-    final extent = asked.painter.frameCellExtent;
-    if (_zooming[asked.row] == extent) {
-      return;
-    }
-    _zooming[asked.row] = extent;
-    _zoomStops?.cancel();
-    _zoomStops = debugZoomTimer(zoomSettles, _zoomStopped);
-  }
-
-  /// The zoom stood still: each row it ran in stands at the extent its
-  /// paint last asked at — a step back to a tile's own extent asks a tile
-  /// it shows — and what it stretched is rastered there. What a step asked
-  /// at another extent is let go, a raster for nothing: of the stretched,
-  /// and of the spans past the windows' edges ([warmAhead]).
-  /// ⛔Not of the next pages' ([_warming]): a run's warm-up is playback's
-  /// to order (card playback-draws-frames-the-film-did-not-change-in,
-  /// 브러시/렌더링 10-24), and this card did not take it up.
-  void _zoomStopped() {
-    for (final MapEntry(key: row, value: extent) in _zooming.entries) {
-      _stoodAt[row] = _askedBy[row]?.painter.frameCellExtent ?? extent;
-    }
-    bool passed(_TileRequest request) =>
-        _zooming.containsKey(request.row) &&
-        request.painter.frameCellExtent != _stoodAt[request.row];
-    _ahead.removeWhere((_, request) => passed(request));
-    final waited = [..._stretched.entries];
-    _stretched.clear();
-    for (final MapEntry(:key, value: request) in waited) {
-      if (!passed(request)) {
-        _enqueue(key, request);
-      }
-    }
-    _zooming.clear();
-    _startWarming();
   }
 
   /// Bakes [asked]'s span in this call and keeps it — the picture the paint
@@ -712,8 +518,6 @@ class TimelineGridTileStore {
       lastUsed: ++_clock,
     );
     _entries[key] = kept;
-    final row = _keptByRow.putIfAbsent(request.row, SplayTreeMap.new);
-    row[request.spanStartIndex] = kept;
     _heldBytes += kept.bytes;
     _letGoWantedLatest();
   }
@@ -743,17 +547,33 @@ class TimelineGridTileStore {
       wantedAt: (entry) => _wantedAt(entry.value, shownBy),
       lastUsed: (entry) => entry.value.lastUsed,
       bytesOf: (_) => 1,
-      letGo: (entry) {
-        _entries.remove(entry.key);
-        final row = _keptByRow[entry.value.row];
-        row?.remove(entry.value.spanStartIndex);
-        if (row != null && row.isEmpty) {
-          _keptByRow.remove(entry.value.row);
-        }
-        _heldBytes -= entry.value.bytes;
-        entry.value.entry.picture.letGo();
-      },
+      letGo: _forget,
     );
+  }
+
+  /// Lets go of the tiles whose pictures a flush drew nothing into
+  /// ([AppGpuGridBatch.picturesLost]): a row that laid one paints again
+  /// (`_GridScreen._picturesLost`), and bakes it anew.
+  ///
+  /// 🚨A TILE DRAWN WRONG IS NEVER KEPT AS BAKED (브러시/렌더링 2026-12-08
+  /// 19:02 ⓒ): the batch's trips wait for no turn of the engine's thread
+  /// (card a-grid-screen-present-blocks-the-ui-thread), and a flush that
+  /// fails is told after its tiles are kept — kept, a tile drawn wrong is
+  /// handed again, and stands in for its neighbours, till it is baked
+  /// again for another reason.
+  void _letTheLostGo() {
+    final lost = [
+      for (final kept in _entries.entries)
+        if (kept.value.entry.picture.picture.isLost) kept,
+    ];
+    lost.forEach(_forget);
+  }
+
+  /// Lets go of [kept].
+  void _forget(MapEntry<String, _Kept> kept) {
+    _entries.remove(kept.key);
+    _heldBytes -= kept.value.bytes;
+    kept.value.entry.picture.letGo();
   }
 
   /// How many steps on [kept] is next shown: none while a row on screen
@@ -793,15 +613,6 @@ class TimelineGridTileStore {
   /// can land within a frame or two.
   late final _drainAsked = OnceAMicrotask(() => unawaited(_drain()));
 
-  /// How far a stale tile may be stretched before the classic pass is the
-  /// better answer.
-  static bool _withinRescaleBand(double from, double to) {
-    if (from <= 0 || to <= 0) {
-      return false;
-    }
-    final ratio = to / from;
-    return ratio >= 0.5 && ratio <= 2.0;
-  }
 
   Future<void> _drain() async {
     final engine = appGpuEngineOpen.value;
@@ -1039,7 +850,6 @@ class TimelineGridTileStore {
     final key = request.key;
     if (_inFlight.contains(key) ||
         _pending.containsKey(key) ||
-        _stretched.containsKey(key) ||
         _ahead.containsKey(key) ||
         queue.containsKey(key)) {
       return;
@@ -1065,10 +875,10 @@ class TimelineGridTileStore {
 
   /// Where a warm-up takes its next span from: past the windows' edges
   /// while any is left there, then the next pages' while it has [pageTiles]
-  /// of them left to take — and nowhere while a shown span waits, for its
-  /// raster or for the zoom that stretched it to stop ([_stretched]).
+  /// of them left to take — and nowhere while a shown span waits for its
+  /// raster.
   LinkedHashMap<String, _TileRequest>? _warmQueue(int pageTiles) {
-    if (_pending.isNotEmpty || _stretched.isNotEmpty) {
+    if (_pending.isNotEmpty) {
       return null;
     }
     if (_ahead.isNotEmpty) {
@@ -1229,7 +1039,7 @@ class TimelineGridTileStore {
   /// whole.
   static TextPainter _laidOut(_TileGlyph cell) => laidOutGlyph(
     cell.text,
-    cell.style.copyWith(color: const Color(0xFFFFFFFF)),
+    styleInked(cell.style, const Color(0xFFFFFFFF)),
     tightening: cell.bake.tightening,
   );
 
@@ -1412,11 +1222,7 @@ class TimelineGridTileStore {
     // and nothing can bump the revision inside one block. This value is
     // what the pixels actually describe; the drain stamps it verbatim.
     final sampledCelContentRevision = painter.celContentRevision;
-    // ONE pass over the span's cells for the paper and the ink both — every
-    // cell the two ask for is resolved once, as in a paint.
-    final (:substrate, :ink) = painter.readInOnePass(
-      () => (substrate: read.substrate, ink: read.ink),
-    );
+    final (substrate, ink) = (read.substrate, read.ink);
     timelineGridEmitSubstrate(
       writer,
       substrate,
@@ -1524,18 +1330,15 @@ class TimelineGridTileStore {
   /// it holds is asked against ([_TileEntry.showsNow]).
   _TileInk _inkOf(_TileRequest request) {
     debugInksWritten += 1;
-    final painter = request.painter;
-    return painter.readInOnePass(() {
-      final writer = TimelineGridTileOpWriter();
-      final glyphs = _emitForeground(
-        writer,
-        painter: painter,
-        spanStartIndex: request.spanStartIndex,
-        spanEndIndexExclusive: request.spanEndIndexExclusive,
-        devicePixelRatio: request.devicePixelRatio,
-      );
-      return (ops: writer.build(), glyphs: glyphs);
-    });
+    final writer = TimelineGridTileOpWriter();
+    final glyphs = _emitForeground(
+      writer,
+      painter: request.painter,
+      spanStartIndex: request.spanStartIndex,
+      spanEndIndexExclusive: request.spanEndIndexExclusive,
+      devicePixelRatio: request.devicePixelRatio,
+    );
+    return (ops: writer.build(), glyphs: glyphs);
   }
 
   /// How many times a span's ink was written ([_inkOf]) — once an ask, a
@@ -1578,9 +1381,11 @@ class TimelineGridTileStore {
   /// [_setWords] to set through the A8 atlas: geometry and ink probed from
   /// the painter (the substrate's fidelity rule).
   ///
-  /// ⛔SYNCHRONOUS, so it can run inside the painter's one pass
-  /// ([TimelineTileRasterSource.readInOnePass]) — every answer it reads is
-  /// the session's, and a word's first bake after it awaits.
+  /// ⛔SYNCHRONOUS: a tile is stamped with the cels' revision sampled
+  /// before its reads ([_emit]), and every answer it reads is the
+  /// session's — a word's first bake awaits after it. ↩️It ran inside the
+  /// painter's one pass, which went when a painter came to keep its cells
+  /// (F-658-Q3).
   List<_TileGlyph> _emitForeground(
     TimelineGridTileOpWriter writer, {
     required TimelineTileRasterSource painter,
@@ -1789,13 +1594,6 @@ final class _SpanRead {
 /// A word a tile writes: its text and type, its ink, its bake key, how far it
 /// is narrowed, and where it lands in the tile (logical px from the span's
 /// start).
-/// A kept tile that stands in for part of a span while the span is rastered
-/// ([TimelineGridTileStore.standInFor]), with the frames it holds.
-typedef TileStandIn = ({
-  TimelineGridTilePicture picture,
-  int spanStartIndex,
-  int spanEndIndexExclusive,
-});
 
 typedef _TileGlyph = ({
   String text,

@@ -1,13 +1,13 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
-import '../../models/canvas_viewport.dart';
 import '../../models/cut_id.dart';
 import '../../models/timesheet_document.dart' show sheetArtistMark;
 import '../../models/timesheet_info.dart';
 import '../../services/cache_invalidation_executor.dart';
 import '../brush/brush_tool_state.dart';
 import '../brush/sheet_canvas_panel.dart' show SheetStrokeHold;
+import '../canvas/picture_up_view.dart' show PaperViews;
 import '../editor_session_manager.dart';
 import '../sheet/paper_writes.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
@@ -35,7 +35,7 @@ class TimesheetPaper extends StatelessWidget {
     required this.session,
     required this.layout,
     required this.cutId,
-    required this.viewport,
+    required this.views,
     required this.strokeHold,
     required this.cacheInvalidationSink,
     this.inkController,
@@ -50,8 +50,10 @@ class TimesheetPaper extends StatelessWidget {
   /// The cut the sheet prints — where its ink and its typed words land.
   final CutId cutId;
 
-  /// The view as the sheet's units read it ([SheetCanvasPanel.content]).
-  final CanvasViewport viewport;
+  /// The views as the sheet's units read them ([SheetCanvasPanel.content]):
+  /// the pen goes by the one as it is, and what is drawn on the paper by the
+  /// one its ink stands at.
+  final PaperViews views;
 
   /// The sheet's live-stroke hold ([SheetCanvasPanel.strokeHold]).
   final SheetStrokeHold strokeHold;
@@ -90,7 +92,7 @@ class TimesheetPaper extends StatelessWidget {
           Positioned.fill(
             child: TimesheetStrata(
               layout: layout,
-              viewport: viewport,
+              viewport: views.shown,
               words: timesheetWordsIn(
                 session.languageSettings.value.notationLanguage,
               ),
@@ -109,7 +111,7 @@ class TimesheetPaper extends StatelessWidget {
                 controller: inkController,
                 layout: layout,
                 cutId: cutId,
-                viewport: viewport,
+                views: views,
                 surfaceOf: (window) => inkController.shownSurfaceFor(
                   null,
                   window.key,
@@ -127,7 +129,7 @@ class TimesheetPaper extends StatelessWidget {
             child: TimesheetHeaderEditLayer(
               key: const ValueKey<String>('timesheet-header-edit-layer'),
               layout: layout,
-              viewport: viewport,
+              viewport: views.shown,
               onMemoCommitted: (page, side, memo) =>
                   session.cutVerbs.updateCutNote(
                     cutId: cutId,
@@ -151,7 +153,7 @@ class TimesheetPaper extends StatelessWidget {
                 cutId: cutId,
                 brushToolState: inkTool,
                 historyManager: session.historyManager,
-                viewport: viewport,
+                viewport: views.live,
                 strokeActive: strokeHold,
                 cacheInvalidationSink: cacheInvalidationSink,
                 imageFor: imageFor,
@@ -168,7 +170,7 @@ class TimesheetPaper extends StatelessWidget {
                 ink: inkController,
                 windows: () =>
                     timesheetInkWindows(layout: layout, cutId: cutId),
-                viewport: viewport,
+                viewport: views.live,
                 cacheInvalidationSink: cacheInvalidationSink,
               ),
             ),

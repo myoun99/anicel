@@ -18,7 +18,7 @@ import '../text/typed_text.dart';
 /// — null where none was picked, its `to` null for the format's; F-542).
 typedef TimesheetFormat = ({
   TimesheetInfo info,
-  TimesheetSheetKind? kind,
+  TimesheetSheet? kind,
   ({bool? to})? cutFixedText,
 });
 
@@ -53,7 +53,7 @@ class TimesheetFormatWindow extends StatefulWidget {
   /// cut, and the fixed text it keeps (null for the format's). Null in the
   /// gap.
   final ({
-    TimesheetSheetKind kind,
+    TimesheetSheet kind,
     int celColumns,
     int fps,
     String words,
@@ -77,7 +77,7 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
     widget.initialInfo.cellExposureBarThreshold,
     suggested: TimesheetInfo.defaultCellExposureBarThreshold,
   );
-  late TimesheetSheetKind? _kind = widget.sheet?.kind;
+  late TimesheetSheet? _kind = widget.sheet?.kind;
   late bool _fixedText = widget.initialInfo.sheetFixedText;
   late bool _shortBooks = widget.initialInfo.sheetBookNamesShortened;
 
@@ -149,9 +149,9 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
         ? TimesheetSheetKind.sixSeconds
         : sheetKindFor(chosen, celColumns: sheet.celColumns, fps: sheet.fps);
     final strings = AppText.strings;
-    String nameOf(TimesheetSheetKind kind) =>
+    String nameOf(TimesheetSheet kind) =>
         '${strings.sheetKindName(kind)} (${kind.paper.name})';
-    PanelFlyoutChoice choiceOf(TimesheetSheetKind kind) {
+    PanelFlyoutChoice choiceOf(TimesheetSheet kind) {
       final refusal = sheet == null
           ? null
           : sheetKindRefusal(
@@ -160,7 +160,10 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
               fps: sheet.fps,
             );
       return PanelFlyoutChoice(
-        key: 'timesheet-format-paper-${kind.jsonValue}',
+        key: 'timesheet-format-paper-${switch (kind) {
+          TimesheetSheetKind(:final jsonValue) => jsonValue,
+          CompanySheet(:final form) => 'form-${form.id}',
+        }}',
         label: nameOf(kind),
         enabled: refusal == null,
         warning: sheet == null || refusal == null
@@ -182,7 +185,7 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
   }
 
   /// Ours first, the shorter sheet before the longer, then the viewer's.
-  static final _paperOrder = [
+  static final List<TimesheetSheet> _paperOrder = [
     TimesheetSheetKind.threeSeconds,
     TimesheetSheetKind.sixSeconds,
     for (final kind in TimesheetSheetKind.values)

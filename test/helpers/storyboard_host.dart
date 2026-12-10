@@ -9,13 +9,16 @@ import 'package:anicel/src/ui/storyboard/storyboard_rows_channel.dart';
 import 'package:anicel/src/ui/storyboard_tab_host.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/row_picture.dart' show RowPictures;
+import 'package:anicel/src/ui/timeline/timeline_frame_ruler.dart'
+    show TimelineFrameRuler;
 
 /// THE STORYBOARD TAB AS THE WORKSPACE HOSTS IT (`workspace_tabs.dart`),
 /// with nothing of the app around it: [project] opened in a session, the
 /// rail wired to it as the workspace wires it (`TabRailWiring`) and built
 /// again when its view moves, the conte at the zoom it opens at unless
-/// [pixelsPerFrame] names another — the zooms it writes heard by
-/// [onPixelsPerFrameChanged], when the test asks.
+/// [pixelsPerFrame] names another — kept as the workspace keeps it, which
+/// the zooms it writes move, and heard by [onPixelsPerFrameChanged] when
+/// the test asks.
 ///
 /// 📏heavy-tests-timeline (2026-10-20): opening the app and turning to the
 /// conte was two of a storyboard test's three seconds — 2.1s, against 0.45s
@@ -67,6 +70,13 @@ Future<void> pumpStoryboardHostOn(
 }) async {
   await tester.binding.setSurfaceSize(surface);
   addTearDown(() => tester.binding.setSurfaceSize(null));
+  final zoom = ValueNotifier(pixelsPerFrame);
+  addTearDown(zoom.dispose);
+  void write(double next) {
+    zoom.value = next;
+    onPixelsPerFrameChanged(next);
+  }
+
   await tester.pumpWidget(
     MaterialApp(
       // A tab is built for one session, as the workspace builds every panel
@@ -83,8 +93,9 @@ Future<void> pumpStoryboardHostOn(
           builder: (context, _) => StoryboardTabHost(
             session: session,
             rail: TabRailWiring.of(session, pictures: pictures),
-            pixelsPerFrame: pixelsPerFrame,
-            onPixelsPerFrameChanged: onPixelsPerFrameChanged,
+            pixelsPerFrame: zoom.value,
+            pixelsPerFrameListenable: zoom,
+            onPixelsPerFrameChanged: write,
             rulerView: rulerView,
             onRulerViewChanged: (_) {},
             thumbnails: null,
@@ -99,3 +110,14 @@ Future<void> pumpStoryboardHostOn(
 
 /// A zoom no one asked about.
 void _unheard(double _) {}
+
+/// The zoom the conte panel shows — its ruler's frame cells, as the panel
+/// lays them ([TimelineFrameRuler.geometry]). ⛔Not the panel's widget: it
+/// hears its place's zoom itself, and a step builds it no more (F-658).
+double conteZoomShown(WidgetTester tester) => tester
+    .widget<TimelineFrameRuler>(
+      find.byKey(const ValueKey<String>('storyboard-frame-ruler')),
+    )
+    .geometry!
+    .value
+    .frameCellExtent;

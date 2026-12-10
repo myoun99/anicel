@@ -251,12 +251,12 @@ class ExportCelSheet extends ExportListSheet {
 /// picture back for the second (유저 2026-09-09: 「LO로 고르고 나니까
 /// 미리보기화면이 갱신안되서 여전히 작감수정그림있던데」). The members and
 /// the frame each contributes ARE the picture, so they are the key — with
-/// the size, the background and the FX the renderer reads.
+/// what the renderer reads off the tab's row [spec] (the size, the FX and
+/// the camera's look) and the background.
 String celGroupPreviewKey(
-  ExportCelGroupTask task, {
-  required String sizeMode,
+  ExportCelGroupTask task,
+  CelsExportSpec spec, {
   required int backgroundKey,
-  required ExportLayerFx layerFx,
 }) {
   final members = [
     for (var i = 0; i < task.members.length; i += 1)
@@ -271,7 +271,8 @@ String celGroupPreviewKey(
   final guides = task.guidesLaid ? task.listedCut.id.value : '-';
   return 'celgroup:${task.cut.id.value}:${task.baseLayer.id.value}:'
       '${task.baseFrame.id.value}:$members:$overlays:$camera:$guides:'
-      '$sizeMode:$backgroundKey:${layerFx.jsonValue}';
+      '${spec.sizeMode.jsonValue}:$backgroundKey:${spec.layerFx.jsonValue}:'
+      '${spec.cameraLook.name}';
 }
 
 class ExportCelGroupPlan {

@@ -89,7 +89,34 @@ fn playback_render(channels: i32) -> Option<impl FnMut(&mut [f32]) + Send + 'sta
     let mut bus = Vec::new();
     bus.try_reserve_exact(MAX_BLOCK * lanes).ok()?;
     bus.resize(MAX_BLOCK * lanes, 0.0);
-    Some(move |out: &mut [f32]| PLAYBACK.render(out, lanes, &mut bus, &transport::mix_slot))
+    let render = move |out: &mut [f32]| PLAYBACK.render(out, lanes, &mut bus, &transport::mix_slot);
+    Some(heard_unless(runs_silent(), render))
+}
+
+/// 🚨A RUN STARTED WITH `ANICEL_SILENT` SET MAKES NO SOUND: its output is
+/// mixed, metered and handed to the device as any run's, and what it hands
+/// is silence ([`heard_unless`]). 🗣️a-measured-app-makes-no-sound (유저
+/// 2026-12-08: 「앞으로 앱 켜서 뭐 확인할때 se행은 뮤트해줘. 컴 쓰는데
+/// 그거때문에 소리나네」): `tool/qa/drive.ps1 launch` sets it — the one way
+/// a session starts the app on a machine somebody uses — so the tool keeps
+/// it, not a session's memory. ⛔Not a muted row: a row muted leaves the
+/// schedule and is never mixed, and a run measured so weighs less than the
+/// person's. ⛔Not `ANICEL_STAY_BEHIND`: whether a run may take the focus
+/// and whether it may sound are two questions. Read at each open — a
+/// person's start never sets it.
+fn runs_silent() -> bool {
+    std::env::var_os("ANICEL_SILENT").is_some()
+}
+
+/// `render`, what it fills handed on as it is — or, `silent`, as silence
+/// once it has filled it: mixed, metered and counted all the same.
+fn heard_unless<R: FnMut(&mut [f32])>(silent: bool, mut render: R) -> impl FnMut(&mut [f32]) {
+    move |out: &mut [f32]| {
+        render(out);
+        if silent {
+            out.fill(0.0);
+        }
+    }
 }
 
 /// A device made and not yet started, and the open it is — the one its

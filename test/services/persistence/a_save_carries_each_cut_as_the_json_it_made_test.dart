@@ -80,6 +80,7 @@ void main() {
       utf8.encode(
         jsonEncode({
           'formatVersion': anicelFormatVersion,
+          'readableFrom': anicelReadableFromFormatVersion,
           'project': project.toJson(),
           'resume': ?resume,
         }),

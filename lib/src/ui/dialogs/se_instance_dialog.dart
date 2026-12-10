@@ -16,7 +16,6 @@ import '../widgets/panel_flyout.dart';
 import '../widgets/pill_strip.dart';
 import 'instance_edit_dialog.dart';
 import 'instance_edit_preview.dart';
-import 'marker_note_fields.dart' show BlockMarkerEdit;
 import 'se_offset_strip.dart';
 import '../input/control_press_claim.dart';
 import '../text/typed_text.dart';
@@ -92,13 +91,7 @@ class SeInstanceDialog extends StatefulWidget {
     this.blockFrames,
     this.frameRate = ProjectFrameRate.fps24,
     this.onCountEntryChanged,
-    this.marker,
   });
-
-  /// The marker on the block's cell, edited here with the block (I-186) —
-  /// null where the cell holds none. Its holder hands back
-  /// [BlockMarkerEdit.edited] on OK.
-  final BlockMarkerEdit? marker;
 
   final String initialSeName;
   final String initialDialogue;
@@ -431,7 +424,6 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
           _spacingField(strings),
           const SizedBox(height: 12),
           _linkedAudioField(strings),
-          ?widget.marker?.fields(setState),
         ],
       ),
       preview: InstanceEditPreview.se(

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
 import '../../models/project_background.dart';
@@ -88,13 +89,14 @@ void paintAlphaCheckerboard(Canvas canvas, Rect rect) =>
 /// laid its planes in its box, so its cells sat eight logical pixels from
 /// the box's corner at every zoom; laid under the view and the camera, the
 /// same checker took the canvas's cells — measured four pixels at 50% —
-/// and pressing play with the camera view on changed the pattern. The
-/// playback flag's own law is 「the way the editing canvas shows it」
-/// (`PlaybackFramePainter.checkersAbsentPlanes`, F-114), and 유저 09-17:
-/// 「보이는 중이랑 결과랑 절대로 다르면 안 되」. So every absent plane on
-/// screen — the canvas's stage, the film's floor and apron, a paper seen
-/// through the camera, the fade's wash — lays its cells here, and planes
-/// that meet are one pattern. ↩️Each called [paintAlphaCheckerboard] in
+/// and pressing play with the camera view on changed the pattern. An
+/// absent plane shows on screen 「the way the editing canvas shows it」
+/// (F-114), and 유저 09-17: 「보이는 중이랑 결과랑 절대로 다르면 안 되」. So
+/// every absent plane on screen lays its cells here — the floor's by this
+/// painter, every plane laid on a screen with a picture (the apron, a
+/// paper, the fade's wash) by the same cells as a stack lays them
+/// ([absentPlaneCell], `absentPlaneChecker`) — and planes that meet are
+/// one pattern. ↩️Each called [paintAlphaCheckerboard] in
 /// the space it happened to be in.
 void paintAbsentPlane(
   Canvas canvas,
@@ -102,11 +104,31 @@ void paintAbsentPlane(
   required Float64List screen,
   required bool antiAlias,
 }) {
+  final now = canvas.getTransform();
+  // Where the canvas stands as the screen does — its painter has only cut
+  // it since it read [screen] — the screen's cells are the canvas's own:
+  // nothing to undo, and the region's clip alone cuts the checker's edge,
+  // as the wider rect below leaves it to. The same pixels.
+  //
+  // 🔬F-658 (2026-12-09, Surface Pro 11, the user's OP, the conte zoomed a
+  // notch at a time): a row's frame blocks each lay their picture's plane
+  // so, and the undoing — two inversions, a transform, a clip inside the
+  // clip — was 0.8% of the UI thread across a step, beside the fill's 2.0%.
+  if (listEquals(now, screen)) {
+    drawShadedRect(
+      canvas,
+      region,
+      Paint()
+        ..shader = _checkerShader
+        ..isAntiAlias = antiAlias,
+    );
+    return;
+  }
   final onScreen = Matrix4.tryInvert(Matrix4.fromFloat64List(screen));
   if (onScreen == null) {
     return;
   }
-  onScreen.multiply(Matrix4.fromFloat64List(canvas.getTransform()));
+  onScreen.multiply(Matrix4.fromFloat64List(now));
   final back = Matrix4.tryInvert(onScreen);
   if (back == null) {
     return;
@@ -143,7 +165,11 @@ ui.ImageShader get _checkerShader {
   }
   _checker?.dispose();
   return _checker = ui.ImageShader(
-    _checkerTile(),
+    checkerTile(
+      light: const Color(absentPlaneLight),
+      dark: const Color(absentPlaneDark),
+      cell: absentPlaneCell,
+    ),
     TileMode.repeated,
     TileMode.repeated,
     Float64List(16)
@@ -158,17 +184,38 @@ ui.ImageShader get _checkerShader {
 ui.ImageShader? _checker;
 final _checkerStands = ScreenStandsSeen();
 
-/// One period of the checker, drawn once for the process: two cells of
-/// eight by two, white, the two where row + column is odd grey.
-ui.Image _checkerTile() {
-  final grey = Paint()..color = const Color(0xFFCCCCCC);
+/// An absent plane's checker (F-114): a cell's side in the screen's
+/// logical pixels, white, and grey where row + column is odd — ONE
+/// spelling for the tile Flutter repeats ([checkerTile]) and the one the
+/// engine lays on a screen shown as a stack (`StackChecker`).
+const double absentPlaneCell = 8;
+const int absentPlaneLight = 0xFFFFFFFF;
+const int absentPlaneDark = 0xFFCCCCCC;
+
+/// One period of a checker of [cell]-pixel cells, two by two: [light]
+/// where row + column is even, [dark] where it is odd — four cells, none
+/// over another: a translucent cell drawn over another would blend the two.
+/// ONE tile for every checker Flutter repeats — an absent plane's
+/// ([paintAbsentPlane]) and the fill range's mark —; the engine lays an
+/// absent plane's on a screen shown as a stack by the same cells
+/// (`StackChecker`).
+///
+/// ↩️Each repeated a tile of its own, the one algorithm drawn twice
+/// (near-miss-copies-with-no-single-owner), until the stack's checker made
+/// it three.
+ui.Image checkerTile({
+  required Color light,
+  required Color dark,
+  required double cell,
+}) {
   final recorder = ui.PictureRecorder();
+  final lit = Paint()..color = light;
+  final shade = Paint()..color = dark;
   Canvas(recorder)
-    ..drawRect(
-      const Rect.fromLTWH(0, 0, 16, 16),
-      Paint()..color = const Color(0xFFFFFFFF),
-    )
-    ..drawRect(const Rect.fromLTWH(8, 0, 8, 8), grey)
-    ..drawRect(const Rect.fromLTWH(0, 8, 8, 8), grey);
-  return rasterPicture(recorder, 16, 16);
+    ..drawRect(Rect.fromLTWH(0, 0, cell, cell), lit)
+    ..drawRect(Rect.fromLTWH(cell, cell, cell, cell), lit)
+    ..drawRect(Rect.fromLTWH(cell, 0, cell, cell), shade)
+    ..drawRect(Rect.fromLTWH(0, cell, cell, cell), shade);
+  final side = (2 * cell).round();
+  return rasterPicture(recorder, side, side);
 }

@@ -1,4 +1,8 @@
+import 'dart:ui' show Rect;
+
 import 'package:flutter/foundation.dart' show ValueNotifier;
+import '../../core/display_filter.dart' show PictureLanding;
+import '../../models/app_camera_look_settings.dart';
 import '../../models/camera_instruction.dart';
 import '../../models/camera_pose.dart';
 import '../../models/canvas_point.dart';
@@ -9,6 +13,7 @@ import '../../models/transform_track.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../services/camera_frame_corners.dart' show CameraView, pictureView;
 import '../../services/camera_path.dart';
 import '../../services/camera_pose_resolver.dart';
 import '../../services/commands/update_project_camera_size_command.dart';
@@ -103,6 +108,43 @@ class Camera {
       frameIndex: frameIndex,
     );
   }
+
+  /// How a run seen through the camera view lands on the screen
+  /// (`CameraShotAt.landing`) — as this machine's preference says
+  /// ([AppCameraLookSettings], Preferences ▸ Display; F-652-Q1 · Q2).
+  PictureLanding get shotLanding =>
+      AppCameraLookSettings.settings.value.landing;
+
+  /// The camera [cut]'s frame [frameIndex] is rendered through — the render
+  /// route's pose ([cameraPoseForCut]) and the project's frame —, landing
+  /// as the door that asks says.
+  ///
+  /// 🗣️F-652-Q3 (유저 2026-12-05): 「따로로 하자. 둘다 기본값은
+  /// 프로방식으로」 — what is on the screen lands as the screen's row says
+  /// ([shotLanding]): a run seen through the camera view, and a panel — a
+  /// storyboard block's, a conte cell's, its print and its live one alike.
+  /// What an export tab writes lands as that tab's 「카메라 품질」 says
+  /// (`SequenceExportSpec.cameraLook` and its kin), kept with the tab and
+  /// its presets: a film, a still, a cel, a conte PDF's cell.
+  CameraView cameraViewForCut(
+    Cut cut,
+    int frameIndex,
+    PictureLanding landing,
+  ) => (
+    pose: cameraPoseForCut(cut, frameIndex),
+    frameSize: cameraFrameSize,
+    landing: landing,
+  );
+
+  /// What a panel of [cut] at [frameIndex] shows ([pictureView]): its camera
+  /// at the frame, or the canvas [region] a conte cell's moving camera
+  /// sweeps — landing as [landing] says (`PanelPictures.landing`).
+  CameraView panelViewForCut(
+    Cut cut,
+    int frameIndex,
+    Rect? region,
+    PictureLanding landing,
+  ) => pictureView(cameraViewForCut(cut, frameIndex, landing), region);
 
   /// The camera pose [cut]'s frame [frameIndex] is SHOWN through — the
   /// render route's ([cameraPoseForCut], the camera row's fx switch

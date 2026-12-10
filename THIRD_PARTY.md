@@ -142,6 +142,30 @@ NuGet package of it, and the Microsoft terms as the closed-source
 notice and no agreement to the terms is asked (유저 2026-11-07,
 gpu-engine-feasibility-Q6).
 
+## Sheet layouts read from other applications
+
+### The XDTS Viewer's timesheets
+
+`lib/src/models/xdts_viewer_sheet.dart` holds the numbers the XDTS Viewer
+lays its four timesheets out by — A3 6 seconds, B4 6 seconds, B4 3 seconds
+and Ponoc 6 seconds — read off its **v1.3.0** release's
+`xdts_viewer_resources/xsheettemplates/*.ini`
+(`github.com/opentoonz/xdts_viewer`). The A3 and the B4 3-second sheets'
+info boxes are OpenToonz's presets of the same sheets
+(`github.com/opentoonz/opentoonz`, `stuff/library/xsheetpdfpresets/`). No
+file and no code of either is copied or bundled: the numbers are kept, and
+the sheets are drawn by our own code. Both projects are under the **BSD
+3-Clause License**:
+
+- XDTS Viewer — Copyright (c) 2023-2026 Shun Iwasawa; Copyright (c) 2026
+  the respective contributors.
+- OpenToonz — Copyright (c) 2016 - 2026, DWANGO Co., Ltd.; Copyright (c)
+  2016 - 2026, the respective contributors.
+
+The sheets are named after the viewer they lay out as (「XDTS Viewer B4
+3초」, I-201) to say which sheet each one is. Neither project endorses,
+certifies or is affiliated with Anicel.
+
 ## Assets
 
 ### Bundled fonts (`assets/fonts/`)

@@ -9,9 +9,10 @@ import '../../helpers/fx_plugin_file.dart';
 /// The fx SDK's examples as the app reads them (fx-plugin-sdk-publish ㉢):
 /// each one says a whole description of the spec the app speaks, and the
 /// Shadow the SDK's `anicel-fx pack` made — held to the example byte for
-/// byte by the command's own test (native/anicel_fx, src/tests.rs) — opens
-/// as that example. The command reads no description itself: the app's
-/// law is the one law (anicel_fx's lib.rs says why).
+/// byte by the engine's test, at the tag it takes (kernels/plugin/
+/// sdk_copy_tests.rs) — opens as that example. The command reads no
+/// description itself: the app's law is the one law (anicel_fx's lib.rs,
+/// in the SDK, says why).
 void main() {
   test('every example says a whole description of the spec the app '
       'speaks', () {

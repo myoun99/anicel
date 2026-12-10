@@ -35,6 +35,8 @@ import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
     show timelineGridLineSnap;
 import 'package:anicel/src/ui/timeline/timeline_block_word.dart'
     show TimelineBlockText;
+import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
+    show timelineRangeSelectionBandDecorationAt;
 import 'package:anicel/src/ui/timeline/timeline_double_tap.dart';
 import 'package:anicel/src/ui/timeline/timeline_lane_rows.dart'
     show TimelineLaneKeysLine, timelineKeysLineGaps;
@@ -46,6 +48,7 @@ import 'package:anicel/src/ui/timeline/transform_lane_editing.dart'
     show transformTrackWithLaneKeysWritten;
 
 import '../../helpers/storyboard_host.dart';
+import '../../helpers/timeline_zoom.dart' show zoomTimelineTo;
 
 /// 🗣️I-73 ④ (유저 2026-10-08): 「그리고 카메라는 로컬이랑 똑같이 최상단행.
 /// cam섹션의 제일 위」 · 「카메라 행 범위는 키표시/이동/레인 등 모든거
@@ -390,8 +393,9 @@ void main() {
       expect(marksOf(tester, 'a-cam'), [0, 12, 20], reason: 'its marks stay');
     });
 
-    testWidgets('scrolled past a run, the panel still draws the runs after '
-        'it in view', (tester) async {
+    /// One 600-frame cut, its camera a pan to 10, a stop to 20, a pan on to
+    /// 500 — laid at 12 a frame.
+    Future<void> pumpLongPan(WidgetTester tester) async {
       CameraPose at(double x) => CameraPose(center: CanvasPoint(x: x, y: 0));
       final session = EditorSessionManager(
         initialProject: Project(
@@ -408,7 +412,6 @@ void main() {
                   name: 'long',
                   duration: 600,
                   canvasSize: const CanvasSize(width: 640, height: 360),
-                  // A pan to 10, a stop to 20, a pan on to 500.
                   camera: CutCamera(
                     keyframes: {0: at(0), 10: at(9), 20: at(9), 500: at(99)},
                   ),
@@ -433,6 +436,35 @@ void main() {
         surface: const Size(1600, 760),
         pixelsPerFrame: 12,
       );
+    }
+
+    // 🚨F-658 (12-09): a zoom step builds no body of the panel, and the row
+    // is kept across it — its keys are made again for the frames the window
+    // reaches at the new zoom.
+    testWidgets('zoomed out, the key the window comes to reach is drawn', (
+      tester,
+    ) async {
+      await pumpLongPan(tester);
+      final last = key(
+        'storyboard-camera-lane-key-span-long-cam-transform-group-500',
+      );
+      expect(last, findsNothing, reason: '⛔전제: 500 is out of the window');
+
+      await zoomTimelineTo(tester, 2);
+
+      final px = conteZoomShown(tester);
+      expect(px, closeTo(2, 0.1), reason: '⛔전제: the step landed');
+      expect(last, findsOneWidget);
+      expect(
+        tester.getRect(last).center.dx - tester.getRect(cameraStrip).left,
+        closeTo(500.5 * px, 1),
+        reason: 'in its cell at the new zoom',
+      );
+    });
+
+    testWidgets('scrolled past a run, the panel still draws the runs after '
+        'it in view', (tester) async {
+      await pumpLongPan(tester);
       expect(key('storyboard-camera-line-long-cam-0'), findsOneWidget);
 
       for (final state in tester.stateList<ScrollableState>(
@@ -984,6 +1016,51 @@ void main() {
       expect(band.left, closeTo(26 * ppf(tester), 0.01));
       expect(band.right, closeTo(48 * ppf(tester), 0.01));
       expect((band.top, band.height), (0, row.height));
+    });
+
+    // 🚨F-658 (12-09): a zoom step builds no body of the panel — the band
+    // hears the zoom itself, and rounds its corners by the cell it is at.
+    testWidgets('zoomed, the band stands on the frames it holds, its '
+        'corners rounded by the new cell', (tester) async {
+      await pumpPanel(tester);
+      await sweep(tester, at(tester, 26), at(tester, 58));
+      expect(bandOf(tester).single.left, closeTo(26 * 12, 0.01));
+      final across = tester.getRect(cameraStrip).height;
+      Decoration drawn() => tester
+          .widget<DecoratedBox>(
+            find.descendant(
+              of: find.byWidgetPredicate(
+                (widget) =>
+                    widget.key is ValueKey<String> &&
+                    (widget.key! as ValueKey<String>).value.startsWith(
+                      'storyboard-camera-range-selection-',
+                    ),
+              ),
+              matching: find.byType(DecoratedBox),
+            ),
+          )
+          .decoration;
+
+      await zoomTimelineTo(tester, 2);
+
+      final px = conteZoomShown(tester);
+      expect(px, closeTo(2, 0.1), reason: '⛔전제: the step landed');
+      final band = bandOf(tester).single;
+      expect(band.left, closeTo(26 * px, 1));
+      expect(band.right, closeTo(48 * px, 1));
+      final atTheCell = timelineRangeSelectionBandDecorationAt(
+        cellExtent: px,
+        crossExtent: across,
+      );
+      expect(
+        timelineRangeSelectionBandDecorationAt(
+          cellExtent: 12,
+          crossExtent: across,
+        ),
+        isNot(atTheCell),
+        reason: '⛔전제: a cell this narrow rounds the corners less',
+      );
+      expect(drawn(), atTheCell);
     });
 
     testWidgets('🚨over an O.L the line it begins on names the cut, and the '

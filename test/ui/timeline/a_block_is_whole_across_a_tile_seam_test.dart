@@ -15,8 +15,6 @@ import 'package:anicel/src/ui/timeline/timeline_grid_tile_picture.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
 
-import 'dart:async';
-
 import '../../helpers/a_shown_surface.dart';
 import '../../helpers/poll_until.dart';
 import '../../helpers/tiles_laid.dart';
@@ -36,8 +34,6 @@ void main() {
   // A drain reads the engine's faces from the asset bundle (`EngineFaces`).
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(openAppGpuEngine);
-  // The zoom's stop is what bakes a tile here.
-  setUpAll(() => TimelineGridTileStore.instance.debugZoomTimer = Timer.new);
   setUp(TimelineGridTileStore.instance.clear);
   tearDown(TimelineGridTileStore.instance.clear);
 

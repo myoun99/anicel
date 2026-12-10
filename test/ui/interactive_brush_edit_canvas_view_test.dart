@@ -1435,7 +1435,6 @@ void main() {
         (tester) async {
           final raw = RawPenInputService.instance;
           addTearDown(raw.debugReset);
-          RawPenInputService.debugClockOverride = () => DateTime(2024);
           raw.debugPollOverride = () => null; // reports are injected below
           raw.start();
 

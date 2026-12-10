@@ -62,6 +62,7 @@ const ledger = <String, Why>{
   "media/media_pool_panel.dart | 'media-asset-menu-place'": Why.declined,
   "media/media_pool_panel.dart | 'media-asset-menu-preset'": Why.declined,
   "media/media_pool_panel.dart | 'media-asset-menu-promote'": Why.declined,
+  "media/media_pool_panel.dart | 'media-asset-menu-read-again'": Why.declined,
   "media/media_pool_panel.dart | 'media-asset-menu-relink'": Why.declined,
   "media/media_pool_panel.dart | 'media-asset-menu-remove'": Why.declined,
   "media/media_pool_panel.dart | 'media-asset-menu-rename'": Why.declined,
@@ -117,6 +118,15 @@ const ledger = <String, Why>{
   // I-188: a frame's press menu lists the comma pill's five one level down —
   // each of them an action; the row over them only opens them.
   "timeline/press_menu.dart | 'press-menu-commas'": Why.aSecondLevel,
+  // ⚠️MY READING of I-40-Q2's answer, as the palettes' above: a marker's
+  // menu (I-202) is a thing's own menu as a file's ⋮ is — which marker
+  // would a key take?
+  "timeline/press_menu.dart | 'press-menu-marker-edit'": Why.declined,
+  "timeline/press_menu.dart | 'press-menu-marker-delete'": Why.declined,
+  // …and a ruler's (F-670), pressed where no marker stands: it makes one
+  // there, as the marker's rows act on the one pressed. Its words are
+  // `rulerMarkerEdit`'s, whose key opens the marker at the playhead.
+  "timeline/press_menu.dart | 'press-menu-ruler-add-marker'": Why.declined,
   // I-188-Q5 (「셋 다 넣는다」): the shared pill's 색 편집 ▸ in a press menu
   // — it opens the colour edit list one level down and runs nothing (I-8-Q3
   // · Q4), as the bar's own head does.

@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:collection' show Queue;
 import 'dart:ui' as ui show PointerData, PointerDataPacket;
 
@@ -8,10 +9,12 @@ import 'package:flutter/widgets.dart';
 
 import '../models/app_input_settings.dart';
 import '../services/input/pen_path.dart';
+import '../services/wait_window.dart' show StepUnderWay;
 import 'debug/input_inspector.dart';
 import 'debug/measurement_mode.dart';
 import 'debug/pointer_clock.dart';
 import 'input/ignored_fingers.dart';
+import 'input/merged_notches.dart';
 import 'input/pen_echoes.dart';
 import 'look_only_frames.dart';
 import 'lost_screen_frames.dart';
@@ -172,11 +175,13 @@ mixin UiScaleViewConfiguration on RendererBinding {
   ].where(_letIn);
 
   /// The events [datum] makes, each paired with the points the OS saw of
-  /// its message (H56, [PenPath]) — every datum, ahead of every gate.
+  /// its message (H56, [PenPath]) — every datum, ahead of every gate — and
+  /// a wheel message Windows made of several notches one event a notch
+  /// ([MergedNotches]).
   Iterable<PointerEvent> _madeOf(ui.PointerData datum) {
-    final events = PointerEventConverter.expand([
-      datum,
-    ], _effectiveRatioOfView).toList();
+    final events = PointerEventConverter.expand([datum], _effectiveRatioOfView)
+        .expand((event) => MergedNotches.apart(event, datum))
+        .toList();
     final ratio = _effectiveRatioOfView(datum.viewId);
     if (ratio != null) {
       for (final event in events) {
@@ -187,6 +192,11 @@ mixin UiScaleViewConfiguration on RendererBinding {
   }
 
   void _handleScaledPointerDataPacket(ui.PointerDataPacket packet) {
+    // 🔬What it waited to be dealt with, told whatever the window says
+    // ([PointerClock.longestWaits]).
+    if (packet.data.firstOrNull case final first?) {
+      PointerClock.cameIn(first.timeStamp.inMicroseconds);
+    }
     // 🔬Timed while the frame statistics are up, and not otherwise
     // ([PointerClock]).
     final dealtWith = MeasurementMode.debugWindow.value
@@ -196,6 +206,7 @@ mixin UiScaleViewConfiguration on RendererBinding {
       _pendingScaledPointerEvents.addAll(
         packet.data.expand(_madeOf).expand(_comesInWith),
       );
+      _takeTheStepUnderWayFirst();
       if (!locked) {
         _flushScaledPointerEvents();
       }
@@ -216,6 +227,33 @@ mixin UiScaleViewConfiguration on RendererBinding {
       );
     }
   }
+
+  /// 🗣️a-single-cel-confirm-still-waits-for-the-gpu-in-its-step-Q1 (유저
+  /// 2026-12-09: 「상자는 착지가 다 될 때까지 그대로, 그다음 한 번에 닫힘」 —
+  /// what comes in between finishes the step first, and is taken after it):
+  /// a press that comes as a step on one block works out what it lands as
+  /// ([StepUnderWay]) takes that step first, where it stands, and goes on —
+  /// with everything that came after it — once the frame that shows the
+  /// step is drawn: to what the step left on screen. A press on the box's
+  /// handle as 확정 lands is the canvas's once the box is gone, as it was
+  /// while the step stood the UI thread still.
+  ///
+  /// HELD AS A REASSEMBLE HOLDS THEM ([lockEvents]): no event goes into a
+  /// tree half built again. A hover is no press: it goes as it came, and
+  /// the step goes on being worked out under it.
+  void _takeTheStepUnderWayFirst() {
+    if (!StepUnderWay.instance.isUnderWay ||
+        !_pendingScaledPointerEvents.any(_presses)) {
+      return;
+    }
+    StepUnderWay.instance.settle();
+    unawaited(lockEvents(() => endOfFrame));
+  }
+
+  static bool _presses(PointerEvent event) =>
+      event is PointerDownEvent ||
+      event is PointerSignalEvent ||
+      event is PointerPanZoomStartEvent;
 
   @override
   void unlocked() {

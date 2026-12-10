@@ -117,9 +117,12 @@ void main() {
     );
   });
 
-  testWidgets('🗣️F-304: the save\'s window says it is PREPARING until the '
-      'write first counts — then that it is saving (「저장준비중 이라는 창을 '
-      '띄우는게 좋을듯」)', (tester) async {
+  testWidgets('🗣️F-304 · F-680: the save\'s window says it is PREPARING '
+      'until the save names what it does — the changed cels pressed first, '
+      'and every count inside a named stretch (「저장준비중 이라는 창을 '
+      '띄우는게 좋을듯」 · 「준비중이 오래걸리는데 이 항목 뭔지?」)', (
+    tester,
+  ) async {
     final s = session();
     // Cels for the save to write, so it has something to count.
     for (var i = 0; i < 3; i += 1) {
@@ -128,8 +131,6 @@ void main() {
     }
     final path = '${directory.path.replaceAll('\\', '/')}/scene.anicel';
     final labels = <String>[];
-    final lines = <String>[];
-    var listening = false;
     var done = false;
     await tester.pumpWidget(
       MaterialApp(
@@ -148,16 +149,11 @@ void main() {
     );
 
     await tester.tap(find.text('go'));
+    final lines = watchTheLine(tester);
     await tester.pump();
     await settleBehindTheWaitWindow(tester, () {
       final window = find.byType(AppProgressDialog);
       if (window.evaluate().isNotEmpty) {
-        if (!listening) {
-          // Every change of the window's line, frames or none.
-          listening = true;
-          final line = tester.widget<AppProgressDialog>(window).runningStatus!;
-          line.addListener(() => lines.add(line.value));
-        }
         final label = tester
             .widget<Text>(
               find.byKey(const ValueKey<String>('app-progress-label')),
@@ -179,9 +175,14 @@ void main() {
       reason: 'what the window says the moment it is up',
     );
     expect(
+      lines.firstWhere((line) => line != AppText.strings.savePrepareRunning),
+      AppText.strings.saveStepPressing,
+      reason: 'the cels drawn are pressed before the writer starts: $lines',
+    );
+    expect(
       lines,
-      contains(''),
-      reason: 'the first count hands the line back to the running label',
+      isNot(contains('')),
+      reason: 'no count hands the line back to the running label: $lines',
     );
     s.dispose();
     await tester.pump();
@@ -248,6 +249,8 @@ void main() {
       lines.where((line) => line.isNotEmpty),
       [
         AppText.strings.savePrepareRunning,
+        AppText.strings.saveStepPressing,
+        AppText.strings.saveStepProject,
         AppText.strings.saveStepCels,
         AppText.strings.saveStepMedia,
       ],
@@ -279,6 +282,7 @@ void main() {
       [
         AppText.strings.savePrepareRunning,
         AppText.strings.saveStepKeepingLeftBehind,
+        AppText.strings.saveStepProject,
         AppText.strings.saveStepCompacting,
       ],
       reason: 'the copy into the room, then the push-down: $lines',

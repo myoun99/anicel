@@ -1,10 +1,10 @@
 import 'dart:math' as math;
 
-import 'package:collection/collection.dart' show lowerBound;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'frame_window_semantics.dart';
 
+import '../../core/the_last_at_or_before.dart';
 import '../../models/frame.dart'
     show InbetweenMark, defaultUnnamedDrawingMark, drawingHeadOf;
 import '../../models/folder_band_rows.dart';
@@ -64,11 +64,12 @@ import '../text/laid_out_glyph.dart';
 import 'timeline_glyph_cache.dart';
 import 'timeline_grid_metrics.dart' show timelineFirstOnStride;
 import 'timeline_grid_screen.dart';
+import 'timeline_grid_tile_picture.dart' show TimelineGridTilePicture;
 import 'timeline_grid_tile_store.dart';
 import 'timeline_se_row_visual.dart' show TimelineRowSounds;
 import '../effective_device_pixel_ratio.dart';
 import '../repaint_props.dart';
-import '../text/word_bake.dart' show RepaintOnWordBakes;
+import '../text/word_bake.dart' show BakedWords, RepaintOnWordBakes;
 import 'memo_token.dart';
 import 'timeline_tile_raster_source.dart';
 import 'timeline_exposure_comma_drag_handle.dart' show paintBlockEdgeGrip;
@@ -143,8 +144,9 @@ List<int> timelineRowCellEdges(Layer layer) {
 /// its words and its marks: its paper, or the band above the strip where
 /// its blocks show their pictures ([panelStripBandOf]), on the device grid
 /// of [devicePixelRatio]. The cells' words ([TimelineRowCellsPainter
-/// .writingAcross]) and the markers under them
-/// ([timelineBlockMarkerAcross]) read this one band.
+/// .writingAcross]) and the markers hung over them
+/// ([timelineBlockMarkerAcross]) read this one band — the markers the
+/// band of the row at its own height ([timelineBlockMarkerRowExtent]).
 ({double from, double to}) timelineRowWritingAcross(
   double crossAxisExtent, {
   required bool blockPictures,
@@ -448,23 +450,13 @@ class TimelineRowCellsPainter extends CustomPainter
   /// in — so a row could DRAW a block it would not outline the day the two
   /// drifted ([[no-copy-to-share]]). The outline went with F-212.
   ///
-  /// Read once a pass ([readInOnePass]): a cell's model asks its own state
-  /// and both its neighbours', the models beside it ask them again, and a
-  /// word's room walks them once more.
-  TimelineCellExposureState _stateAt(int frameIndex) {
-    final pass = _passStates;
-    final read = pass?[frameIndex];
-    if (read != null) {
-      return read;
-    }
-    final state = bandExposureState(
-      layer,
-      frameIndex,
-      ownCels: exposureStateForLayer,
-    );
-    pass?[frameIndex] = state;
-    return state;
-  }
+  /// Read once ([_states]): a cell's model asks its own state and both its
+  /// neighbours', the models beside it ask them again, and a word's room
+  /// walks them once more.
+  TimelineCellExposureState _stateAt(int frameIndex) => _states.at(
+    frameIndex,
+    (frame) => bandExposureState(layer, frame, ownCels: exposureStateForLayer),
+  );
 
   /// The cell's rect in the ROW's local coordinates — the probe geometry
   /// tests and the row's hit-testing share (single source of truth).
@@ -527,36 +519,42 @@ class TimelineRowCellsPainter extends CustomPainter
       ? TimelineCellExposureState.uncovered
       : _stateAt(frameIndex);
 
-  /// Resolved models for the cells of the CURRENT paint pass; null outside
-  /// one. Every cell is asked for twice per pass — once by the substrate
-  /// (through [resolvedCellStyleFor]) and once by the ink — and each
-  /// resolution is five exposure lookups plus a name lookup. The pass is the
-  /// exact lifetime this may live for: the layer and the cel revision cannot
-  /// move inside one paint, and holding it longer would serve stale cells.
-  Map<int, TimelineRowCellModel>? _passModels;
-
-  /// The exposure states of the CURRENT pass's cells ([_stateAt]) — the same
-  /// lifetime as [_passModels], for the same reason.
-  Map<int, TimelineCellExposureState>? _passStates;
-
-  /// Runs [reads] as ONE pass: however often they ask for a cell, it is
-  /// resolved once. A paint is one; so is what a tile bakes of a span.
+  /// Each cell's resolved model. A cell is asked for more than once — by
+  /// the substrate (through [resolvedCellStyleFor]), by the ink, by a word's
+  /// room — and each resolution is five exposure lookups plus a name lookup.
   ///
-  /// ⛔Never across an `await`: the resolvers answer from the live session,
-  /// which may move between two turns of the event loop.
-  @override
-  T readInOnePass<T>(T Function() reads) {
-    if (_passModels != null) {
-      return reads();
-    }
-    _passModels = {};
-    _passStates = {};
-    try {
-      return reads();
-    } finally {
-      _passModels = null;
-      _passStates = null;
-    }
+  /// Kept for this painter's life, as [_cellEdges] is: every answer in it is
+  /// read off what the painter was built with — its layer, its resolvers,
+  /// its mark — never off the geometry or the cels' pixels, and a row whose
+  /// facts move is built a new painter ([timelineCellsRowFacts]); the tiles
+  /// it bakes are kept by that same identity ([TimelineTileRasterSource]).
+  ///
+  /// 🗣️F-658-Q3 (유저 2026-12-08 「칸마다 진짜 그림을 빠르게 — 구조로」):
+  /// ↩️it lived one paint pass (07-25: 「holding it longer would serve stale
+  /// cells」 — the cels' pixels, which a model never reads). A zoom step
+  /// repaints a kept painter (R28 #4), so every step read every cell of
+  /// every row again for the tiles it bakes at the new size — 🔬this
+  /// Surface, the user's OP, the conte view with four big rows (12-09,
+  /// the same build with and without): 3.6% of the main isolate's zoom
+  /// step, on answers no zoom moves.
+  final _CellsRead<TimelineRowCellModel> _models = _CellsRead();
+
+  /// The exposure states [_stateAt] read — kept as [_models] are, for the
+  /// same reason.
+  final _CellsRead<TimelineCellExposureState> _states = _CellsRead();
+
+  /// What each of this row's blocks is, as its cel holds it — asked at a
+  /// stretch's first cell, which every cell of the stretch paints as, so it
+  /// keeps an answer a stretch, while the cels' revision stands.
+  late final TimelineBlockFaces _faces = TimelineBlockFaces(
+    (layer: layer, shown: shown, content: celContent, ground: paperGround),
+  );
+
+  /// Lets go of the cells read farther from [window] than its own width
+  /// ([_CellsRead.keepNear]).
+  void _keepNear(({int startIndex, int endIndexExclusive}) window) {
+    _models.keepNear(window);
+    _states.keepNear(window);
   }
 
   /// [timelineRowCellEdges] of this painter's layer — found once: a layer
@@ -574,7 +572,7 @@ class TimelineRowCellsPainter extends CustomPainter
   Iterable<({int start, int end})> _stretchesIn(int from, int to) sync* {
     var start = from;
     for (
-      var edge = lowerBound(_cellEdges, from + 1);
+      var edge = lastAtOrBefore(_cellEdges, from) + 1;
       start < to;
       edge += 1
     ) {
@@ -586,20 +584,17 @@ class TimelineRowCellsPainter extends CustomPainter
     }
   }
 
-  /// The first cell of the stretch that holds [frameIndex].
+  /// The first cell of the stretch that holds [frameIndex] — every frame
+  /// has an edge at or before it: the edges begin a cell before the first
+  /// ([timelineRowCellEdges]).
   int _stretchStartOf(int frameIndex) =>
-      _cellEdges[lowerBound(_cellEdges, frameIndex + 1) - 1];
+      _cellEdges[lastAtOrBefore(_cellEdges, frameIndex)];
 
   /// The resolved per-cell model — THE probe surface for tests (glyphs,
   /// dim/ghost flags, exposure states live here, not in widget trees).
   @override
-  TimelineRowCellModel cellModelAt(int frameIndex) {
-    final pass = _passModels;
-    if (pass == null) {
-      return _resolveCellModelAt(frameIndex);
-    }
-    return pass[frameIndex] ??= _resolveCellModelAt(frameIndex);
-  }
+  TimelineRowCellModel cellModelAt(int frameIndex) =>
+      _models.at(frameIndex, _resolveCellModelAt);
 
   TimelineRowCellModel _resolveCellModelAt(int frameIndex) {
     final exposureState = _stateAt(frameIndex);
@@ -727,14 +722,13 @@ class TimelineRowCellsPainter extends CustomPainter
 
   /// The look of the block over [frameIndex], made of [paper] with words in
   /// [ink] — as its row ([shown]) and its cel ([celContent]) show it, onto
-  /// [paperGround] ([timelineFrameBlockLook]).
+  /// [paperGround] ([TimelineBlockFaces]).
   TimelineBlockLook blockLookAt(
     int frameIndex, {
     required Color paper,
     Color? ink,
-  }) => timelineFrameBlockLook(
-    (layer: layer, shown: shown, content: celContent, ground: paperGround),
-    frameIndex,
+  }) => _faces.lookAt(
+    _stretchStartOf(frameIndex),
     paper: paper,
     ink: ink ?? timelineInBlockInk(),
   );
@@ -758,12 +752,7 @@ class TimelineRowCellsPainter extends CustomPainter
   /// classic pass paints and the tile emitter bakes (the probe-the-painter
   /// rule): the paper, one piece per run, and the frame lines across it.
   @override
-  TimelineRowSubstrate substrateIn(int from, int to) =>
-      // One resolution per cell for the whole answer — every cell is asked
-      // for its style, its segment and its line.
-      readInOnePass(() => _substrateIn(from, to));
-
-  TimelineRowSubstrate _substrateIn(int from, int to) {
+  TimelineRowSubstrate substrateIn(int from, int to) {
     final paper = <({Rect rect, Color color, BorderRadius? radius})>[];
     final rings = <TimelineRowRing>[];
     var runStart = from;
@@ -903,20 +892,15 @@ class TimelineRowCellsPainter extends CustomPainter
   }
 
   @override
-  void paintWords(Canvas canvas, Size size) =>
-      readInOnePass(() => _paint(canvas, size));
-
-  void _paint(Canvas canvas, Size size) {
+  void paintWords(Canvas canvas, Size size) {
     // Self-windowing (UI-R15): only the cells under the live viewport
     // record — a scroll is a repaint of this thin pass, never a rebuild.
     final window = visibleFrameWindow();
+    _keepNear(window);
     final store = tileStore;
     // Where the row's grid has no screen open to lay on, its store is not
     // asked: a tile is nowhere to be shown.
     final laying = TimelineGridScreenSlot.laying;
-    // Spans whose FRESH tile already carries the foreground ink (T3):
-    // the Dart glyph/dash pass skips them.
-    final tiledSpans = <(int, int)>[];
     if (store == null || laying == null || frameCellExtent <= 0) {
       // No tile to be: the window is one stretch, its substrate asked once
       // (I-22 — a frame line inside a block asks no cell of its own).
@@ -925,11 +909,27 @@ class TimelineRowCellsPainter extends CustomPainter
         window,
         (window.startIndex, window.endIndexExclusive),
       );
+      _paintForegrounds(canvas, window, const []);
     } else {
-      tiledSpans.addAll(_paintTiledSubstrate(canvas, window, store, laying));
+      final (:laid, :notUp) = _paintTiledSubstrate(
+        canvas,
+        window,
+        store,
+        laying,
+      );
+      // A laid span's tile carries its foreground ink (T3): the Dart
+      // glyph/dash pass skips it, and the row draws itself the spans the
+      // frame up does not show yet — their substrate and ink — where the
+      // scene shows them ([TimelineGridScreenLaying.drawItself], F-658).
+      _paintForegrounds(canvas, window, laid);
+      if (notUp.isNotEmpty) {
+        laying.drawItself(
+          canvas,
+          (canvas) => _drawItself(canvas, window, notUp),
+        );
+      }
       laying.laysAhead(_laidOnTheNextPage);
     }
-    _paintForegrounds(canvas, window, tiledSpans);
     _paintGhostInk(canvas, window);
 
     // No line is drawn here: the 6f/24f beats went to ONE grid-wide
@@ -941,25 +941,28 @@ class TimelineRowCellsPainter extends CustomPainter
   }
 
   /// The substrate through the tile store: a tile is one lay on [laying] —
-  /// baked in this paint where an edit moved the span or nothing stands in
-  /// for it ([TimelineGridTileStore.tileFor]) — a span the tiles kept over
-  /// its frames stand in for, scaled, while it is rastered
-  /// ([TimelineGridTileStore.standInFor]), and one the engine cannot answer
-  /// this frame keeps the classic paint underneath while its raster lands
-  /// off-frame; the two spans past the window are asked for so a scroll
-  /// finds them warm.
-  /// Answers the spans whose tiles already carry the foreground ink.
-  List<(int, int)> _paintTiledSubstrate(
+  /// baked in this paint where it is not kept as the span shows now
+  /// ([TimelineGridTileStore.tileFor]) — and a span the engine cannot
+  /// answer this frame keeps the classic paint underneath while its raster
+  /// lands off-frame; the two spans past the window are asked for so a
+  /// scroll finds them warm.
+  /// Answers the spans it laid — their tiles carry the foreground ink — and
+  /// of them, those the frame up does not show yet.
+  ({List<(int, int)> laid, List<(int, int)> notUp}) _paintTiledSubstrate(
     Canvas canvas,
     ({int startIndex, int endIndexExclusive}) window,
     TimelineGridTileStore store,
     TimelineGridScreenLaying laying,
   ) {
-    final tiledSpans = <(int, int)>[];
+    final laid = <(int, int)>[];
+    final notUp = <(int, int)>[];
     final grid = _tileGridIn(window, frameEndIndexExclusive);
     for (final (spanStart, spanEnd) in grid.shown) {
-      if (_laysUp(store, laying, spanStart, spanEnd)) {
-        tiledSpans.add((spanStart, spanEnd));
+      if (_laysUp(store, laying, spanStart, spanEnd) case final up?) {
+        laid.add((spanStart, spanEnd));
+        if (!up) {
+          notUp.add((spanStart, spanEnd));
+        }
         continue;
       }
       // ⛔This call was lost once, silently: `a055c51a`(2026-09-04) — a
@@ -983,15 +986,15 @@ class TimelineRowCellsPainter extends CustomPainter
         devicePixelRatio: devicePixelRatio,
       );
     }
-    return tiledSpans;
+    return (laid: laid, notUp: notUp);
   }
 
-  /// The span from [spanStart] to [spanEnd] laid on [laying] — its tile, or
-  /// what the tiles kept stand in for it with — answering whether the frame
-  /// up shows it. Where the store has nothing for it, or the frame up was
-  /// laid before it ([TimelineGridScreenLaying.lay]), the row paints it
-  /// itself, glyphs and all.
-  bool _laysUp(
+  /// The span from [spanStart] to [spanEnd] laid on [laying] — its tile —
+  /// answering whether the frame up shows it, and null where the store has
+  /// nothing for it: the row paints that itself, glyphs and all, and one
+  /// the frame up was laid before ([TimelineGridScreenLaying.lay]) where
+  /// the scene shows it ([_drawItself]).
+  bool? _laysUp(
     TimelineGridTileStore store,
     TimelineGridScreenLaying laying,
     int spanStart,
@@ -1003,70 +1006,65 @@ class TimelineRowCellsPainter extends CustomPainter
       spanEndIndexExclusive: spanEnd,
       devicePixelRatio: devicePixelRatio,
     );
-    final tiles = picture != null
-        ? [
-            (
-              picture: picture,
-              spanStartIndex: spanStart,
-              spanEndIndexExclusive: spanEnd,
-            ),
-          ]
-        : store.standInFor(
-            painter: this,
-            spanStartIndex: spanStart,
-            spanEndIndexExclusive: spanEnd,
-            devicePixelRatio: devicePixelRatio,
-          );
-    if (tiles == null) {
-      return false;
-    }
-    var up = true;
-    for (final tile in tiles) {
-      up = _layTile(laying, tile, spanStart, spanEnd) && up;
-    }
-    return up;
+    return picture == null
+        ? null
+        : laying.lay(_tileOnto(picture, spanStart, spanEnd));
   }
 
-  /// [tile] laid over the cells of the frames it holds from [from] to [to]
-  /// — the whole of it for its own span, or the part of it a span cut
-  /// otherwise stands on ([TimelineGridTileStore.standInFor]) — answering
-  /// whether the frame up shows it ([TimelineGridScreenLaying.lay]).
-  bool _layTile(
-    TimelineGridScreenLaying laying,
-    TileStandIn tile,
-    int from,
-    int to,
-  ) => laying.lay(_tileOnto(tile, from, to));
+  /// What the row draws itself of the spans [notUp] it laid and the frame
+  /// up does not show ([TimelineGridScreenLaying.drawItself]) — as a span
+  /// nothing was laid for is painted: its substrate, then its words and
+  /// what else its tile inks, the spans side by side one stretch of them
+  /// ([_paintForegrounds]). Drawn as the scene is built, it waits for words
+  /// and reads its cells as a paint does.
+  void _drawItself(
+    Canvas canvas,
+    ({int startIndex, int endIndexExclusive}) window,
+    List<(int, int)> notUp,
+  ) => BakedWords.instance.paintAs(
+    this,
+    () {
+      for (final span in notUp) {
+        _paintSubstrate(canvas, window, span);
+      }
+      var (from, to) = notUp.first;
+      for (final (start, end) in [...notUp.skip(1), (-1, -1)]) {
+        if (start == to) {
+          to = end;
+          continue;
+        }
+        final (first, past) = (
+          math.max(from, window.startIndex),
+          math.min(to, window.endIndexExclusive),
+        );
+        if (past > first) {
+          _paintUntiledForegrounds(canvas, first, past);
+        }
+        (from, to) = (start, end);
+      }
+    },
+  );
 
-  /// [tile] over the cells of the frames it holds from [from] to [to], as
-  /// the row lays it ([_layTile]) — in this frame, or where a turn will
+  /// [picture], the span from [spanStart] to [spanEnd]'s, over its cells as
+  /// the row lays it ([_laysUp]) — in this frame, or where a turn will
   /// stand it ([_laidOnTheNextPage]): a cell stands where it stood on the
   /// screen's box whichever window the row is cut by.
-  TimelineGridScreenTile _tileOnto(TileStandIn tile, int from, int to) {
-    final first = math.max(from, tile.spanStartIndex);
-    final last = math.min(to, tile.spanEndIndexExclusive);
-    final frames = tile.spanEndIndexExclusive - tile.spanStartIndex;
+  TimelineGridScreenTile _tileOnto(
+    TimelineGridTilePicture picture,
+    int spanStart,
+    int spanEnd,
+  ) {
     // What its cells were drawn on, not the whole pixels around them: one
     // of its pixels to a device pixel (F-604, [TimelineGridTilePicture]).
-    final drawn = tile.picture.drawn;
-    final main = extentAlong(axis, drawn);
-    final src = rectAlong(
-      axis,
-      along: (
-        from: main * (first - tile.spanStartIndex) / frames,
-        to: main * (last - tile.spanStartIndex) / frames,
-      ),
-      across: (from: 0, to: extentAcross(axis, drawn)),
-    );
     final dst = rectAlong(
       axis,
       along: (
-        from: startAlong(axis, cellRectFor(first)),
-        to: endAlong(axis, cellRectFor(last - 1)),
+        from: startAlong(axis, cellRectFor(spanStart)),
+        to: endAlong(axis, cellRectFor(spanEnd - 1)),
       ),
       across: (from: 0, to: crossAxisExtent),
     );
-    return (picture: tile.picture, from: src, onto: dst);
+    return (picture: picture, from: Offset.zero & picture.drawn, onto: dst);
   }
 
   /// 🚨WHAT THIS ROW LAYS WHERE THE NEXT PAGE'S TURN STANDS IT — the tile
@@ -1098,12 +1096,7 @@ class TimelineRowCellsPainter extends CustomPainter
       if (picture == null) {
         return null;
       }
-      final tile = (
-        picture: picture,
-        spanStartIndex: start,
-        spanEndIndexExclusive: end,
-      );
-      tiles.add(_tileOnto(tile, start, end));
+      tiles.add(_tileOnto(picture, start, end));
     }
     return (axis: axis, along: page.along, tiles: tiles);
   }
@@ -1610,13 +1603,13 @@ class TimelineRowCellsPainter extends CustomPainter
         ring: null,
       );
     }
-    final slot = _wordSlotFor(frameIndex, headRingBoxSize(ring, word));
+    final slot = _wordSlotFor(frameIndex, headRingBoxSize(word));
     final set = timelineWordSetOnto(
       text,
       style,
-      headRingWordRoom(ring, slot.room.width, word.height),
+      headRingWordRoom(slot.room.width, word.height),
     );
-    final laid = headRingLaid(ring, set.glyph.size, slot);
+    final laid = headRingLaid(set.glyph.size, slot);
     return (
       tightening: set.tightening,
       origin: laid.word,
@@ -1754,10 +1747,7 @@ class TimelineRowCellsPainter extends CustomPainter
     final model = cellModelAt(cell);
     final word = _glyphPainter(model.glyph, glyphStyleFor(model)).size;
     // A word in its head ring reaches as far as its ring (I-185).
-    final box = switch (model.ring) {
-      final ring? => headRingBoxSize(ring, word),
-      null => word,
-    };
+    final box = model.ring == null ? word : headRingBoxSize(word);
     final roomEnd = _wordRoomEnd(cell, extentAlong(axis, box));
     return roomEnd >= startAlong(axis, cellRectFor(frameIndex)) ? cell : null;
   }
@@ -1807,18 +1797,11 @@ class TimelineRowCellsPainter extends CustomPainter
     // narrowed past the block ([cellWordSetFor]).
     final style = glyphStyleFor(model);
     final layout = cellWordSetFor(frameIndex, model.glyph, style);
-    final raw = layout.origin;
-    final grid = DeviceGrid(devicePixelRatio <= 0 ? 1.0 : devicePixelRatio);
-    paintFittedText(
-      canvas,
-      _glyphPainter(model.glyph, style, tightening: layout.tightening),
-      Offset(grid.nearest(raw.dx), grid.nearest(raw.dy)),
-      layout.fit,
-    );
     final (ring, box) = (model.ring, layout.ring);
     if (ring != null && box != null) {
       // The ring its tile bakes, from its span's start
-      // ([HeadRingOps.headRing]).
+      // ([HeadRingOps.headRing]) — under the word, as its tile lays its
+      // words over its marks (F-669: 「글자가 우선이니까 도형은 아래」).
       final pixels = _spanPixelsAt(frameIndex);
       paintTimelineGridShapes(
         canvas,
@@ -1832,6 +1815,14 @@ class TimelineRowCellsPainter extends CustomPainter
         ),
       );
     }
+    final raw = layout.origin;
+    final grid = DeviceGrid(devicePixelRatio <= 0 ? 1.0 : devicePixelRatio);
+    paintFittedText(
+      canvas,
+      _glyphPainter(model.glyph, style, tightening: layout.tightening),
+      Offset(grid.nearest(raw.dx), grid.nearest(raw.dy)),
+      layout.fit,
+    );
   }
 
   /// The pixels the tile of the span from [spanStart] is written in — what
@@ -1983,11 +1974,6 @@ Widget timelineRowCellsPaintArea({
   CustomPainter? Function(BuildContext context, Layer shown)?
   foregroundPainterFor,
 
-  /// What lies on the strip's blocks, for the layer the row shows: over its
-  /// cells and under what [foregroundPainterFor] draws, and inside the
-  /// strip's presses — a tap on it is the cell's, a double tap opens the
-  /// cell, a hold its menu (the block markers, I-186).
-  Widget Function(BuildContext context, Layer shown)? onBlocksFor,
 
   /// The sounds the strip draws on its paper, for the layer the row shows
   /// ([TimelineRowCellsPainter.sounds]).
@@ -2146,7 +2132,6 @@ Widget timelineRowCellsPaintArea({
               crossAxisExtent: crossAxisExtent,
               axis: axis,
               foregroundPainterFor: foregroundPainterFor,
-              onBlocksFor: onBlocksFor,
               soundsFor: soundsFor,
               paperGripsFor: paperGripsFor,
               exposureStateForLayer: exposureStateForLayer,
@@ -2178,7 +2163,6 @@ class _RowCellsPicture extends StatelessWidget {
     required this.crossAxisExtent,
     required this.axis,
     required this.foregroundPainterFor,
-    required this.onBlocksFor,
     required this.soundsFor,
     required this.paperGripsFor,
     required this.exposureStateForLayer,
@@ -2199,7 +2183,6 @@ class _RowCellsPicture extends StatelessWidget {
   final Axis axis;
   final CustomPainter? Function(BuildContext context, Layer shown)?
   foregroundPainterFor;
-  final Widget Function(BuildContext context, Layer shown)? onBlocksFor;
   final TimelineRowSounds? Function(BuildContext context, Layer shown)?
   soundsFor;
   final TimelineRowPaperGrips? Function(BuildContext context)? paperGripsFor;
@@ -2278,14 +2261,33 @@ class _RowCellsPicture extends StatelessWidget {
           // absorbs a pointer, which is what the IgnorePointer around it
           // used to guarantee.
           foregroundPainter: foregroundPainterFor?.call(context, layer),
-          // Between the two: what lies on the blocks hides no length the
-          // block prints (I-186 — a marker on a block's last cell sat over
-          // its koma on the main PC, 12-05).
-          child: onBlocksFor == null
-              ? null
-              : SizedBox.expand(child: onBlocksFor!(context, layer)),
         ),
       ),
+    );
+  }
+}
+
+/// What a row painter has read of its cells, by frame — each read once, and
+/// let go of once the frames the row shows have moved farther from it than
+/// their own width ([keepNear]).
+///
+/// ⚠️The reach is what bounds it: kept for the painter's life alone, it
+/// would grow to every frame a long look around a cut scrolled past — rows
+/// times frames of answers no window shows, on a tablet as on this PC.
+final class _CellsRead<T> {
+  final Map<int, T> _read = {};
+
+  /// The answer at [frame]: the one read before, or [read]'s now.
+  T at(int frame, T Function(int frame) read) => _read[frame] ??= read(frame);
+
+  /// Lets go of every frame farther from [window] than its width — a
+  /// window that comes back reads them again, once.
+  void keepNear(({int startIndex, int endIndexExclusive}) window) {
+    final reach = window.endIndexExclusive - window.startIndex;
+    _read.removeWhere(
+      (frame, _) =>
+          frame < window.startIndex - reach ||
+          frame >= window.endIndexExclusive + reach,
     );
   }
 }

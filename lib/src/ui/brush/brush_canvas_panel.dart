@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 
 import '../canvas/canvas_drag_in_flight.dart';
+import '../canvas/canvas_under_the_hand.dart';
 import '../canvas/shown_cels.dart';
 import '../canvas/stroke_in_flight.dart';
 import '../canvas/view_hand.dart';
@@ -109,7 +110,6 @@ import '../../models/project.dart'
     show defaultProjectBackdropArgb, defaultProjectPasteboardArgb;
 import '../../models/project_background.dart';
 import '../canvas/stage_planes_painter.dart';
-import '../effective_device_pixel_ratio.dart';
 import '../playback/frame_wait_mark.dart';
 import '../sliced_value_listenable_builder.dart';
 import '../theme/app_theme.dart';
@@ -386,6 +386,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.runsAskedAhead,
     this.onSelectionMaskOptionsChanged,
     this.selectionPillRows,
+    this.selectionNudge,
     this.transformOptions,
     this.selectionCommands,
     this.textCommands,
@@ -1040,6 +1041,10 @@ class BrushCanvasPanel extends StatefulWidget {
   /// four ([CanvasSelectionLayer.pillRows]) — the 색 편집 list's on the
   /// main canvas (I-191). Null: the pill wears its four alone.
   final SelectionPillRows? selectionPillRows;
+
+  /// What the pill's ▲▼◀▶ press ([CanvasSelectionLayer.nudge], I-200).
+  /// Null: refused.
+  final SelectionNudge? selectionNudge;
 
   /// The transform tool's settings — mode, scale anchor, resampler, mesh
   /// grid — turned by the box's pill too (I-165). Null keeps the defaults,
@@ -1951,7 +1956,29 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// tool's entrance takes none ([_ControlHolds]).
   final _ControlHolds _controlHolds = _ControlHolds();
 
-  /// The census records a pointer only if that pointer could DRIVE a tool.
+  /// Whether [event]'s pointer is the hand on this canvas — one that could
+  /// drive a tool: what the census writes the aim for
+  /// ([_noteCanvasPointer]), and what a press must be to take the held
+  /// eyedropper that waits for the hand ([_CanvasPanelMappedButtons.down]).
+  bool _isTheHand(PointerEvent event) {
+    final kind = event.kind;
+    // I-15 · I-88: nor while a view hold has the pointer — it drives no tool.
+    if (!AppInput.toolAcceptsPointer(kind) ||
+        CanvasViewHold.held.value != null) {
+      return false;
+    }
+    // 🚨D34: and a MOUSE that a finger produced does not aim either — a
+    // pen the OS calls a mouse is the pen while its driver says it is
+    // down ([PenSidecars.kindOf]), and writes under a resting palm.
+    return !aimIsPromotedTouch(
+      kind: PenSidecars.kindOf(kind),
+      touchContacts: CanvasTouchContacts.appWideCount,
+      touchDraws: AppInput.touchDraws,
+    );
+  }
+
+  /// The census records a pointer only if that pointer could DRIVE a tool
+  /// ([_isTheHand]).
   ///
   /// 🚨★★유저 (2026-08-15 #2): 「브러시툴인채로 터치하면 브러시의 커서가
   /// 움직이는데 … 1핑거 터치 none으로해도 커서가 움직임. 커서 안움직이도록.
@@ -1975,22 +2002,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// slot on flip/none, no brush outline ever appears. There is nothing being
   /// aimed. Lift a pen and it follows the pen.
   void _noteCanvasPointer(PointerEvent event) {
+    if (!_isTheHand(event)) {
+      return;
+    }
     final kind = event.kind;
-    // I-15 · I-88: nor while a view hold has the pointer — it drives no tool.
-    if (!AppInput.toolAcceptsPointer(kind) ||
-        CanvasViewHold.held.value != null) {
-      return;
-    }
-    // 🚨D34: and a MOUSE that a finger produced does not aim either — a
-    // pen the OS calls a mouse is the pen while its driver says it is
-    // down ([PenSidecars.kindOf]), and writes under a resting palm.
-    if (aimIsPromotedTouch(
-      kind: PenSidecars.kindOf(kind),
-      touchContacts: CanvasTouchContacts.appWideCount,
-      touchDraws: AppInput.touchDraws,
-    )) {
-      return;
-    }
     // The brush outline rides the same census — including the moves of a
     // stroke already in flight, which is most of what it has to follow.
     //
@@ -2385,6 +2400,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
               onMaskOptionsChanged: widget.onSelectionMaskOptionsChanged,
               combineMode: () => _brush.selectionCombineMode,
               pillRows: widget.selectionPillRows,
+              nudge: widget.selectionNudge,
               antsTold: _antsTold,
             ),
         ),
@@ -2913,17 +2929,25 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   );
 
   /// The hand as the app hears it beyond this canvas, for the panel's life:
-  /// a finger landing anywhere.
+  /// a finger landing anywhere — and this canvas's aim, told the app
+  /// ([CanvasUnderTheHand]): where the held eyedropper takes the tool.
   void _hearTheHand() {
     // 🚨D34 최종: a finger ANYWHERE drops the tool aim — see
     // [CanvasTouchContacts.addAppWideTouchListener] and [_handleAppWideTouch].
     CanvasTouchContacts.addAppWideTouchListener(_handleAppWideTouch);
+    _toolCursorHover.addListener(_tellTheHand);
   }
 
   void _stopHearingTheHand() {
     CanvasTouchContacts.removeAppWideTouchListener(_handleAppWideTouch);
+    _toolCursorHover.removeListener(_tellTheHand);
+    CanvasUnderTheHand.report(this, aimed: false);
     _shiftLine.letGo();
   }
+
+  /// Whether this canvas has an aim, told the app ([CanvasUnderTheHand]).
+  void _tellTheHand() =>
+      CanvasUnderTheHand.report(this, aimed: _toolCursorHover.value != null);
 
   /// What a save lands first (R9-rest): the stroke the view's pen is in
   /// AND the text in hand — nothing while no view is up. Held up for the
@@ -3710,7 +3734,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         );
         return;
       }
-      final stroke = BrushStrokeHistoryCommand(
+      // Null for a stroke that lands nothing — it makes no step (F-666);
+      // a frame its pen-down made still does.
+      final stroke = BrushStrokeHistoryCommand.of(
         coordinator: coordinator,
         strokeData: strokeData,
         cacheInvalidationSink: widget.cacheInvalidationSink,
@@ -3722,7 +3748,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       // made.
       historyManager.executeAsOneStep('Draw on a new frame', [
         ?widget.takeStrokePrefixCommand?.call(),
-        stroke,
+        ?stroke,
       ]);
     });
   }
@@ -5155,65 +5181,40 @@ class _CanvasViewportPanbarState extends State<_CanvasViewportPanbar> {
   }
 }
 
-/// The stage's outer planes behind the artwork (R3b): the backdrop with
-/// the pasteboard over it, both RGBA (F-114), and the checkerboard
-/// wherever one of them is ABSENT — laid as every cut seen through no
-/// camera lays them ([StagePlanesPainter], where the laws of where each
-/// plane lies live). The backdrop goes down as the screen shows it, over
-/// the panel's ground ([backdropOnScreen]), as the film's floor does.
+/// The stage's floor behind the artwork (R3b): the backdrop, RGBA, or the
+/// checkerboard where it is ABSENT (F-114) — the floor the film lays under
+/// its tracks ([StageFloorPainter]). It goes down as the screen shows it,
+/// over the panel's ground ([backdropOnScreen]), as the film's does. The
+/// planes over it — the pasteboard where it is, an absent paper's
+/// checkerboard — are the picture's screen's to lay, with the picture
+/// (`stagePlaneParts`); a canvas-base panel lays the floor alone.
 ///
 /// 🪦It used to subscribe to an ALPHA-PREVIEW toggle in the settings menu,
 /// which replaced BOTH planes with the checkerboard. 유저 2026-09-16: 「설정의
 /// 알파 미리보기 필요없어졌으니 잔재 싹 삭제」 — an absent plane already says
-/// the same thing in the place it means it ([StagePlanesPainter], F-114).
-class _StagePlanes extends StatelessWidget {
-  const _StagePlanes({
+/// the same thing in the place it means it (F-114).
+class _StageFloor extends StatelessWidget {
+  const _StageFloor({
     required this.backdropArgb,
-    required this.pasteboardArgb,
     required this.backdropNone,
-    required this.pasteboardNone,
-    required this.pasteboardReach,
-    required this.hasPasteboard,
-    required this.paperNone,
-    required this.canvasSize,
-    required this.viewport,
     required this.child,
   });
 
   final int backdropArgb;
-  final int pasteboardArgb;
 
-  /// Which planes are ABSENT (F-114) — each shows the checkerboard where it
-  /// would be.
+  /// Whether the backdrop is ABSENT (F-114) — the checkerboard in its
+  /// place.
   final bool backdropNone;
-  final bool pasteboardNone;
-
-  /// How far the pasteboard plane reaches past the paper (I-109).
-  final PasteboardReach pasteboardReach;
-
-  /// False on a [BrushCanvasPanel.canvasBase] panel.
-  final bool hasPasteboard;
-  final bool paperNone;
-  final CanvasSize canvasSize;
-  final CanvasViewport viewport;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      painter: StagePlanesPainter(
+      painter: StageFloorPainter(
         backdrop: backdropOnScreen((
           color: stageColorOnScreen(backdropArgb),
           none: backdropNone,
         ), stageGround),
-        pasteboard: hasPasteboard
-            ? (color: stageColorOnScreen(pasteboardArgb), none: pasteboardNone)
-            : null,
-        pasteboardReach: pasteboardReach,
-        paperNone: paperNone,
-        canvasSize: canvasSize,
-        viewport: viewport,
-        devicePixelRatio: EffectiveDevicePixelRatio.of(context),
       ),
       child: child,
     );

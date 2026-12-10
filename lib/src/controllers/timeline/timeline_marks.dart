@@ -1,5 +1,9 @@
 part of '../timeline_controller.dart';
 
+/// A cell of a row, counted on the row's own axis — where a panel's press
+/// on a row stands, once that panel has said where.
+typedef RowCell = ({LayerId row, int frame});
+
 /// THE MARKS — the inbetween marks a layer carries and its blocks' markers
 /// (I-186): whether a frame has one, toggling one, the frames a band can
 /// mark and setting them all — as their own object.
@@ -133,7 +137,7 @@ class _TimelineMarks {
   }) {
     final byLayer = <LayerId, List<int>>{};
     for (final layerId in layerIds) {
-      final layer = _controller._requireLayer(layerId);
+      final layer = _rowOf(layerId);
       final offset = _axisOffset(layerId);
       final frames = <int>[
         for (var index = startIndex; index < endIndexExclusive; index += 1)
@@ -163,7 +167,7 @@ class _TimelineMarks {
     bool Function(Layer layer, int frameIndex) holds,
   ) {
     for (final entry in framesByLayer.entries) {
-      final layer = _controller._requireLayer(entry.key);
+      final layer = _rowOf(entry.key);
       final offset = _axisOffset(entry.key);
       for (final frameIndex in entry.value) {
         if (!holds(layer, frameIndex + offset)) {
@@ -206,11 +210,11 @@ class _TimelineMarks {
     required TimelineExposure? Function(TimelineExposure entry, int offset)
     edit,
     Frame Function(Frame frame)? headDrawing,
-  }) => _controller._editLayersAsOneStep(
+  }) => _editRowsAsOneStep(
     framesByLayer,
     edit: (before, frames) => _framesEditedLayer(
       before,
-      [for (final frame in frames) frame + _axisOffset(before.id)],
+      _onOwnAxis(before, frames),
       edit,
       headDrawing: headDrawing,
     ),
@@ -221,6 +225,81 @@ class _TimelineMarks {
   /// cut start, 0 for a cut's own rows ([TimelineController._editFrameIndexFor]).
   int _axisOffset(LayerId layerId) =>
       _controller._frameOffsetForLayer?.call(layerId) ?? 0;
+
+  /// [frames] — the panel's, as a band names them — on [row]'s own axis.
+  List<int> _onOwnAxis(Layer row, List<int> frames) => [
+    for (final frame in frames) frame + _axisOffset(row.id),
+  ];
+
+  /// [layerId]'s row as its marks are read: a SYNCED attach row as it
+  /// shows its base's blocks, its own markers on them ([shown]).
+  Layer _rowOf(LayerId layerId) => shown(_controller._requireLayer(layerId));
+
+  /// [layer] as its marks are read — a SYNCED attach row as it shows its
+  /// base's blocks ([attachedRowAsShown]: its own timeline is empty), and
+  /// on them the markers it put there (I-186-Q4) — every other row as it
+  /// is.
+  ///
+  /// Its base is asked of the stack the row stands in ([_stackOf]): the
+  /// conte panel's conte rows are each cut's own (block-markers-5).
+  /// ↩️The open cut's stack was asked, so a synced row of another cut
+  /// showed no block to hold a marker.
+  Layer shown(Layer layer) => switch (_stackOf(layer.id)) {
+    final stack? => attachedRowAsShown(layer, stack),
+    null => layer,
+  };
+
+  List<Layer>? _stackOf(LayerId layerId) => switch (_controller
+      ._repository
+      .currentProject) {
+    final project? => stackWritingRow(
+      project,
+      layerId,
+      standing: _controller._cutId,
+    ),
+    null => null,
+  };
+
+  /// [edit] of each row of [byLayer], read as [_rowOf] reads it — null
+  /// where it changes nothing — as ONE undo step. A SYNCED row's edit is
+  /// written where its markers live, on its base's blocks
+  /// ([baseWithMirrorMarkersOf]); a base edited with rows of its own in
+  /// one press is one write, whichever came first. THE write of the dots
+  /// and of the markers.
+  void _editRowsAsOneStep<V>(
+    Map<LayerId, V> byLayer, {
+    required Layer? Function(Layer before, V value) edit,
+    required String description,
+  }) {
+    final written = <LayerId, ({Layer before, Layer after})>{};
+    for (final MapEntry(key: layerId, value: value) in byLayer.entries) {
+      final row = _rowOf(layerId);
+      final base = switch (_stackOf(layerId)) {
+        final stack? when isSyncedAttachedLayer(row) => attachedBaseOf(
+          row,
+          stack,
+        ),
+        _ => null,
+      };
+      final at = base?.id ?? layerId;
+      final held = written[at];
+      final after = base == null
+          ? edit(held?.after ?? row, value)
+          : switch (edit(row, value)) {
+              final edited? => baseWithMirrorMarkersOf(
+                held?.after ?? base,
+                edited,
+              ),
+              null => null,
+            };
+      if (after != null) {
+        written[at] = (before: held?.before ?? base ?? row, after: after);
+      }
+    }
+    _controller.commitLayerTimelineDrags([
+      ...written.values,
+    ], description: description);
+  }
 
   static Layer? _framesEditedLayer(
     Layer before,
@@ -271,21 +350,21 @@ class _TimelineMarks {
 
   /// Whether [frameIndex] can hold a marker: any cell of a block a person
   /// wrote — its head too (유저 「양끝에선 실루엣에 맞춰서」), where a dot
-  /// cannot stand. A ghost's cells are its source's.
+  /// cannot stand — on its exposures or its stored spans ([markedBlockAt]).
+  /// A ghost's cells are its source's.
   bool canHoldMarkerAt({required Layer layer, required int frameIndex}) =>
-      frameIndex >= 0 &&
-      authoredDrawingBlockAt(layer.timeline, frameIndex) != null;
+      markedBlockAt(layer, frameIndex) != null;
 
   /// The marker on [frameIndex], or null where none stands.
-  BlockMarker? markerAt({required Layer layer, required int frameIndex}) {
-    final block = frameIndex < 0
-        ? null
-        : authoredDrawingBlockAt(layer.timeline, frameIndex);
-    return block?.entry.markers[frameIndex - block.startIndex];
-  }
+  BlockMarker? markerAt({required Layer layer, required int frameIndex}) =>
+      switch (markedBlockAt(layer, frameIndex)) {
+        final block? => block.markers[frameIndex - block.start],
+        null => null,
+      };
 
-  /// A marker in [color] at the edit frame — or none, where the cell
-  /// already holds one in it. A marker in another colour takes this one and
+  /// A marker in [color] on [layerId]'s cell at [frameIndex] (its own axis,
+  /// as [markerOnRowAt]'s) — or none, where the cell already holds one in
+  /// it. A marker in another colour takes this one and
   /// keeps its note: one marker to a cell, as one mark is
   /// ([toggleMarkForLayer]) — and, as its, the band's law over the one cell
   /// ([setMarkersForFrames]).
@@ -294,107 +373,102 @@ class _TimelineMarks {
   /// (3의 규칙, CLAUDE.md 절대명령 1); a third such press merges the three.
   void toggleMarkerForLayer({
     required LayerId layerId,
+    required int frameIndex,
     required RulerMarkerColor color,
   }) {
-    final layer = _controller._requireLayer(layerId);
-    final frameIndex = _controller._editFrameIndexFor(layerId);
+    final layer = _rowOf(layerId);
     if (!canHoldMarkerAt(layer: layer, frameIndex: frameIndex)) {
       return;
     }
     final holds = markerAt(layer: layer, frameIndex: frameIndex)?.color;
-    setMarkersForFrames({
-      layerId: [_controller.currentFrameIndex],
-    }, color: holds == color ? null : color);
+    _editRowsAsOneStep(
+      {layerId: frameIndex},
+      edit: (before, frame) => layerWithMarkersEdited(
+        before,
+        [frame],
+        (held) => _wearing(held, holds == color ? null : color),
+      ),
+      description: 'Mark selected cells with a marker',
+    );
   }
 
   /// The marker on [layerId]'s cell at [frameIndex] — counted on the row's
   /// own axis (a track SE row's is the track's) — or null.
   BlockMarker? markerOnRowAt(LayerId layerId, int frameIndex) =>
-      markerAt(layer: _controller._requireLayer(layerId), frameIndex: frameIndex);
+      markerAt(layer: _rowOf(layerId), frameIndex: frameIndex);
 
   /// [marker] in place of the one on [layerId]'s cell at [frameIndex] (its
-  /// own axis, as [markerOnRowAt]'s) — a block window's write of a marker's
-  /// note. ONE undo step; nothing where the cell holds none.
+  /// own axis, as [markerOnRowAt]'s), or that one taken off where [marker]
+  /// is null — the marker window's write of its note, and its removal
+  /// (I-202). ONE undo step; nothing where the cell holds none.
   void replaceMarkerOnRowAt(
     LayerId layerId,
     int frameIndex, {
-    required BlockMarker marker,
-  }) => _controller._editLayersAsOneStep(
+    required BlockMarker? marker,
+  }) => _editRowsAsOneStep(
     {layerId: frameIndex},
-    edit: (before, frame) => _framesEditedLayer(
+    edit: (before, frame) => layerWithMarkersEdited(
       before,
       [frame],
-      (entry, offset) => switch (entry.markers[offset]) {
-        null => null,
-        final held when held == marker => null,
-        _ => _withMarker(entry, offset, marker),
-      },
+      (held) => held == null ? null : marker,
     ),
-    description: 'Edit block marker',
+    description: marker == null ? 'Delete block marker' : 'Edit block marker',
   );
 
-  /// [layerId]'s row with the marker on its cell at [from] moved to [to] —
-  /// both counted on the panel's axis, as a press finds them — or null
-  /// where [to] cannot take it: a cell of no block a person wrote
-  /// ([canHoldMarkerAt]), or one holding a marker of its own. [from] itself
-  /// is where it stood: the row as it is.
+  /// The rows with the marker on [from] moved to [to] — each cell counted
+  /// on its row's own axis, as [markerOnRowAt]'s — or null where [to]
+  /// cannot take it: a cell of no block a person wrote ([canHoldMarkerAt]),
+  /// or one holding a marker of its own. A move along one row is a map of
+  /// one; [from] itself is where it stood, and moves none.
   ///
   /// 🗣️I-186-Q3 (유저 2026-12-04): 「다른 블록으로도」 — so any block of
-  /// the row.
-  Layer? layerWithMarkerMoved(
-    LayerId layerId, {
-    required int from,
-    required int to,
+  /// the row the hand sees: the conte panel's conte row lays each cut's own
+  /// layer, so a marker there goes to another cut's (block-markers-5).
+  ///
+  /// ↩️One row, counted on the panel's axis, till block-markers-5: the
+  /// conte panel's axis is the track's, and each panel now says where its
+  /// press stands on a row (`LayerMarks`).
+  Map<LayerId, Layer>? rowsWithMarkerMoved({
+    required RowCell from,
+    required RowCell to,
   }) {
-    final offset = _axisOffset(layerId);
-    return _withMarkerMoved(
-      _controller._requireLayer(layerId),
-      from + offset,
-      to + offset,
-    );
-  }
-
-  /// The move [layerWithMarkerMoved] answers, as ONE undo step — nothing
-  /// where it answers null or the row as it is.
-  void moveMarker(LayerId layerId, {required int from, required int to}) {
-    final offset = _axisOffset(layerId);
-    _controller._editLayersAsOneStep(
-      {layerId: from + offset},
-      edit: (before, at) {
-        final after = _withMarkerMoved(before, at, to + offset);
-        return identical(after, before) ? null : after;
-      },
-      description: 'Move block marker',
-    );
-  }
-
-  /// [layer] with the marker on [from] on [to] instead (its own axis) —
-  /// [layer] itself where they are one cell, null where there is no marker
-  /// to move or [to] cannot take it.
-  Layer? _withMarkerMoved(Layer layer, int from, int to) {
-    final marker = markerAt(layer: layer, frameIndex: from);
+    final source = _rowOf(from.row);
+    final marker = markerAt(layer: source, frameIndex: from.frame);
     if (marker == null) {
       return null;
     }
     if (to == from) {
-      return layer;
+      return const {};
     }
-    if (!canHoldMarkerAt(layer: layer, frameIndex: to) ||
-        markerAt(layer: layer, frameIndex: to) != null) {
+    final alongItsRow = to.row == from.row;
+    final target = alongItsRow ? source : _rowOf(to.row);
+    if (!canHoldMarkerAt(layer: target, frameIndex: to.frame) ||
+        markerAt(layer: target, frameIndex: to.frame) != null) {
       return null;
     }
-    final next = SplayTreeMap<int, TimelineExposure>.from(layer.timeline);
-    // ⚠️The target read back out of `next`: the two cells may be one
-    // block's, which has to keep the marker it just let go of gone.
-    for (final (frame, held) in [(from, null), (to, marker)]) {
-      final block = authoredDrawingBlockAt(next, frame)!;
-      next[block.startIndex] = _withMarker(
-        block.entry,
-        frame - block.startIndex,
-        held,
-      );
+    final letGo = layerWithMarkersEdited(source, [from.frame], (_) => null)!;
+    // ⚠️Along its row it lands on what the letting go left: the two cells
+    // may be one block's, which has to keep the marker it let go of gone.
+    final landed = layerWithMarkersEdited(
+      alongItsRow ? letGo : target,
+      [to.frame],
+      (_) => marker,
+    )!;
+    return {if (!alongItsRow) from.row: letGo, to.row: landed};
+  }
+
+  /// The move [rowsWithMarkerMoved] answers, as ONE undo step — nothing
+  /// where it answers null or none.
+  void moveMarker({required RowCell from, required RowCell to}) {
+    final moved = rowsWithMarkerMoved(from: from, to: to);
+    if (moved == null || moved.isEmpty) {
+      return;
     }
-    return layer.copyWith(timeline: next);
+    _editRowsAsOneStep(
+      moved,
+      edit: (_, after) => after,
+      description: 'Move block marker',
+    );
   }
 
   /// The frames of the band that can hold a marker ([canHoldMarkerAt]).
@@ -427,15 +501,14 @@ class _TimelineMarks {
   void setMarkersForFrames(
     Map<LayerId, List<int>> framesByLayer, {
     required RulerMarkerColor? color,
-  }) => _editFramesAsOneStep(
+  }) => _editRowsAsOneStep(
     framesByLayer,
+    edit: (before, frames) => layerWithMarkersEdited(
+      before,
+      _onOwnAxis(before, frames),
+      (held) => _wearing(held, color),
+    ),
     description: 'Mark selected cells with a marker',
-    edit: (entry, offset) {
-      final next = _wearing(entry.markers[offset], color);
-      return entry.markers[offset] == next
-          ? null
-          : _withMarker(entry, offset, next);
-    },
   );
 
   /// The marker [held] becomes in [color]: its note kept, in that colour —
@@ -444,11 +517,4 @@ class _TimelineMarks {
       color == null
       ? null
       : (held ?? const BlockMarker()).copyWith(color: color);
-
-  /// [entry] with [marker] on the cell at [offset] — none there when null.
-  static TimelineExposure _withMarker(
-    TimelineExposure entry,
-    int offset,
-    BlockMarker? marker,
-  ) => entry.copyWith(markers: sparseMapWith(entry.markers, offset, marker));
 }

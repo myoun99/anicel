@@ -62,7 +62,8 @@ void main() {
     },
   );
 
-  /// An attach row riding [cut]'s conte — free, with one block of its own.
+  /// An attach row riding [cut]'s conte — free, with two blocks of its own
+  /// tiling the cut, as a row riding the conte does (F-650).
   Layer rider(
     String cut,
     String suffix, {
@@ -76,9 +77,11 @@ void main() {
     attachedMode: AttachedMode.free,
     frames: [
       Frame(id: FrameId('$cut-$suffix-1'), duration: 6),
+      Frame(id: FrameId('$cut-$suffix-2'), duration: 6),
     ],
     timeline: {
       0: TimelineExposure.drawing(FrameId('$cut-$suffix-1'), length: 6),
+      6: TimelineExposure.drawing(FrameId('$cut-$suffix-2'), length: 6),
     },
   );
 
@@ -583,16 +586,16 @@ void main() {
         [for (final index in at) hud[index].name],
         ['Conte+1', 'Conte', 'Conte-1'],
       );
-      // A rider holds six frames a cut, the conte its cut's twelve.
+      // A rider holds two blocks of six a cut, the conte its cut's twelve.
       expect(
         [
           for (final index in at)
             [for (final run in hud[index].runs) run.length],
         ],
         [
-          [6, 6],
+          [6, 6, 6, 6],
           [12, 12],
-          [6, 6],
+          [6, 6, 6, 6],
         ],
       );
     });

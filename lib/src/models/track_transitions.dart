@@ -188,8 +188,10 @@ Layer transitionRowFollowingItsCuts({
     }
     changed = true;
     final movedStart = start + delta;
+    // Carried past the axis's start, it loses its head there — its
+    // markers kept to its end, as a block's head cut off keeps them.
     carried[movedStart < 0 ? 0 : movedStart] = movedStart < 0
-        ? event.copyWith(length: end + delta)
+        ? event.atLengthKeepingCellsToItsEnd(end + delta)
         : event;
   }
   return changed ? row.copyWith(instructions: carried) : row;

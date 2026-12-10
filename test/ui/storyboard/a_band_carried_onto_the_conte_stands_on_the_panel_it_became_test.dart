@@ -58,8 +58,9 @@ Layer _row(
   },
 );
 
-/// One cut of 24: the conte one panel, two free rows above it, the top one
-/// holding a one-cell block at [at].
+/// One cut of 24: the conte one panel, two free rows above it — the top
+/// one holding a one-cell block at [at] among blocks tiling the rest of the
+/// cut, as a row riding the conte does (F-650), the one under it empty.
 Project _project({int at = 0}) => Project(
   id: const ProjectId('hop-project'),
   name: 'Hop',
@@ -83,7 +84,11 @@ Project _project({int at = 0}) => Project(
             ),
             _row('conte', {0: 24}),
             _row('over1', {}, placement: AttachedPlacement.above),
-            _row('over2', {at: 1}, placement: AttachedPlacement.above),
+            _row('over2', {
+              if (at > 0) 0: at,
+              at: 1,
+              at + 1: 23 - at,
+            }, placement: AttachedPlacement.above),
           ],
         ),
       ],

@@ -6,7 +6,7 @@ import '../../models/app_frame_count_settings.dart';
 import '../../models/app_input_settings.dart' show AppInput;
 import '../../models/frame.dart' show InbetweenMark;
 import '../../models/ruler_marker.dart' show RulerMarkerColor;
-import '../dialogs/marker_note_fields.dart' show markerColorName;
+import '../dialogs/marker_dialog.dart' show markerColorName;
 import '../editor_session_manager.dart';
 import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
@@ -16,7 +16,8 @@ import '../widgets/panel_flyout.dart';
 import 'colour_edit_rows.dart';
 import 'frame_pill_windows.dart';
 import 'inbetween_mark_icon.dart';
-import 'instance_editor_commands.dart' show autoNameWithWindow;
+import 'instance_editor_commands.dart'
+    show autoNameWithWindow, stripLeadingZerosOn;
 import 'merge_layer_rows.dart' show mergeSelectionSubject;
 import 'pill_button.dart';
 import 'timeline_bar_menus.dart';
@@ -287,8 +288,9 @@ class TimelinePillButtons {
     accent: true,
   );
 
-  /// The frame pill's first group: ＋ · × · 프레임 자동 생성 · ○ · ● · ● n코마마다.
-  /// [context] is where the last one's window opens.
+  /// The frame pill's first group: ＋ · × · 프레임 자동 생성 · ○ · ● · ● n코마마다
+  /// · 블록 마커 · 앞자리 0 제거. [context] is where a window they open
+  /// opens.
   List<PillButton> frameMakeButtons(BuildContext context) => [
     newFrameButton(),
     blankButton(),
@@ -296,7 +298,23 @@ class TimelinePillButtons {
     ...markButtons(),
     markEveryButton(context),
     markerButton(),
+    leadingZerosButton(context),
   ];
+
+  /// 🗣️I-206 (유저 2026-12-09): 「타임라인쪽 프레임 버튼에 들어가는 새 버튼.
+  /// 0 제거 버튼. 대상 선택같은건 다른거랑 똑같음」 — the frame pill's verbs'
+  /// targets: the selection's drawings, else the one under the cursor. The
+  /// pill's newest, at its end, as the marker stood at the end before it
+  /// (I-186). A join it would make asks first ([stripLeadingZerosOn]),
+  /// there at [context].
+  PillButton leadingZerosButton(BuildContext context) => _action(
+    'strip-leading-zeros-button',
+    EditorActionIds.frameStripLeadingZeros,
+    Icons.exposure_zero,
+    panel.canStripLeadingZeros
+        ? () => unawaited(stripLeadingZerosOn(context, session, panel: panel))
+        : null,
+  );
 
   /// ⛔NO band on this `＋`: it makes ONE thing, in the place you are
   /// standing. A band means there is something to choose, so its absence
@@ -391,15 +409,19 @@ class TimelinePillButtons {
   /// and 「마커버튼오른쪽에 펼치는 버튼 있어서 마커의 색 바꿀수있게하도록.
   /// 기본값은 룰러랑 동일하게 노랑」 — the caret the ＋ wears beside it
   /// (`StrapIconButton`, 유저 확정 08-14), listing the ruler markers' six.
+  ///
+  /// 🗣️I-186 (유저 2026-12-06, on the build): 「블록 마커 아이콘, 색을 골라진
+  /// 색으로 바꿀수있나? 외곽라인없이 바탕색만 존재하는 실제 마커 아이콘처럼」 —
+  /// the filled bookmark, in the colour the caret picked.
   PillButton markerButton() {
-    // The ruler marker window's glyph (`RulerMarkerDialog`): one family.
     final picked = AppFrameCountSettings.settings.value.blockMarkerColor;
     return PillButton(
       PanelFlyoutItem(
         keyValue: 'block-marker-button',
         label: editorActionLabel(EditorActionIds.frameBlockMarker),
         shortcuts: const [EditorActionIds.frameBlockMarker],
-        icon: Icons.bookmark_outline,
+        icon: Icons.bookmark,
+        ink: rulerMarkerRibbon(picked),
         enabled: panel.canToggleMarker,
         onSelected: panel.toggleMarker,
         submenuBuilder: () => [
@@ -407,7 +429,7 @@ class TimelinePillButtons {
             PanelFlyoutItem(
               keyValue: 'block-marker-color-${color.name}',
               label: markerColorName(AppText.strings, color),
-              swatch: rulerMarkerRibbon(color),
+              swatch: PanelFlyoutSwatch(rulerMarkerRibbon(color)),
               selected: color == picked,
               onSelected: () => session.appSettings.setFrameCountSettings(
                 AppFrameCountSettings.settings.value.copyWith(

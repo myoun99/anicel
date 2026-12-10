@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/painting.dart';
 import 'package:gpu_engine/gpu_engine.dart' show gpuGridDrawnOnCpu;
 
+import '../../core/lru.dart';
 import '../../core/sync_image_upload.dart';
 import '../../native/lost_screen.dart' show ScreenStandsSeen;
 import '../layout/device_grid.dart';
@@ -140,7 +141,12 @@ final _drawn = _CpuPictures();
 /// for the memory census.
 abstract final class TimelineGridShapes {
   /// The bytes of the pictures kept to be laid again.
-  static int get keptShapeBytes => _drawn._bytes;
+  static int get keptShapeBytes => _drawn.bytes;
+
+  /// How many pictures have been drawn on the CPU — the work [_drawn]
+  /// saves, read by the test that pins it.
+  @visibleForTesting
+  static int get debugPicturesDrawn => _CpuPictures._drawnCount;
 }
 
 /// What a picture was drawn of: its window of the stream's pixels and the
@@ -192,18 +198,27 @@ final class _Asked {
 final class _CpuPictures {
   static const _mostBytes = 1 << 20;
 
-  final _kept = <_Asked, ui.Image>{};
-  var _bytes = 0;
+  /// The bounded cache's one order ([Lru]), by the bytes of what it keeps.
+  /// ↩️A map written out as one, taken out and put back on every lay
+  /// (F-658, 2026-12-09).
+  final _kept = Lru<_Asked, ui.Image>(
+    limit: () => _mostBytes,
+    costOf: (image) => image.width * image.height * 4,
+    letGo: (_, image) => image.dispose(),
+  );
   final _stands = ScreenStandsSeen();
+
+  /// The bytes of the pictures kept.
+  int get bytes => _kept.held;
 
   void lay(Canvas canvas, _Asked asked, {required Rect onto}) {
     if (_stands.stoodSince) {
-      _letGoOf(_kept.length);
+      for (final image in _kept.values) {
+        image.dispose();
+      }
+      _kept.clear();
     }
-    final kept = _kept.remove(asked);
-    if (kept != null) {
-      _bytes -= asked.size;
-    }
+    final kept = _kept.use(asked);
     final image = kept ?? _pictureOf(asked);
     canvas.drawImageRect(
       image,
@@ -212,41 +227,36 @@ final class _CpuPictures {
       // A 1:1 blit: a picture's pixel is a device pixel where it is laid.
       Paint()..filterQuality = FilterQuality.none,
     );
+    if (kept != null) {
+      return;
+    }
     if (asked.size > _mostBytes) {
       image.dispose();
       return;
     }
-    _kept[asked] = image;
-    _bytes += asked.size;
-    while (_bytes > _mostBytes) {
-      _letGoOf(1);
-    }
+    _kept.keep(asked, image);
   }
 
-  /// The raster's pixels of [asked], with its clear rim round them.
+  static int _drawnCount = 0;
+
+  /// The raster's pixels of [asked], with its clear rim round them — made a
+  /// picture from the bytes the engine drew them in, rim and all.
   static ui.Image _pictureOf(_Asked asked) {
-    final (width, height) = (asked.width, asked.height);
-    final drawn = gpuGridDrawnOnCpu(
+    _drawnCount += 1;
+    return gpuGridDrawnOnCpu(
       asked.ops,
       x: asked.x,
       y: asked.y,
-      width: width,
-      height: height,
+      width: asked.width,
+      height: asked.height,
+      rim: _rim,
+      read: (rimmed) => pictureOf(
+        StraightRgbaRows.given(
+          rimmed,
+          asked.width + 2 * _rim,
+          asked.height + 2 * _rim,
+        ),
+      ),
     );
-    final rimmedWidth = width + 2 * _rim;
-    final rimmed = Uint8List(rimmedWidth * (height + 2 * _rim) * 4);
-    for (var row = 0; row < height; row += 1) {
-      final at = ((row + _rim) * rimmedWidth + _rim) * 4;
-      rimmed.setRange(at, at + width * 4, drawn, row * width * 4);
-    }
-    return pictureOf(StraightRgbaRows(rimmed, rimmedWidth, height + 2 * _rim));
-  }
-
-  /// The [count] kept longest unasked, let go of.
-  void _letGoOf(int count) {
-    for (final asked in _kept.keys.take(count).toList()) {
-      _kept.remove(asked)!.dispose();
-      _bytes -= asked.size;
-    }
   }
 }

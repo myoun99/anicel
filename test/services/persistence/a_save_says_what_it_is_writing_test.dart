@@ -166,6 +166,8 @@ void main() {
       );
 
       expect(stretchesIn(told), [
+        SaveStretch.pressing,
+        SaveStretch.project,
         SaveStretch.cels,
         SaveStretch.media,
         SaveStretch.conforms,
@@ -201,6 +203,8 @@ void main() {
       // Last, what it wrote packed down over what it superseded — every
       // append does that (H110).
       expect(stretchesIn(told), [
+        SaveStretch.pressing,
+        SaveStretch.project,
         SaveStretch.cels,
         SaveStretch.checking,
         SaveStretch.media,
@@ -231,6 +235,7 @@ void main() {
       );
 
       expect(stretchesIn(told), [
+        SaveStretch.project,
         SaveStretch.checking,
         SaveStretch.media,
         SaveStretch.compacting,
@@ -258,7 +263,10 @@ void main() {
         onStretch: told.add,
       );
 
-      expect(stretchesIn(told), [SaveStretch.compacting]);
+      expect(stretchesIn(told), [
+        SaveStretch.project,
+        SaveStretch.compacting,
+      ]);
       expectEachStretchCounted(told);
     });
 
@@ -283,12 +291,171 @@ void main() {
         onStretch: appended.add,
       );
 
-      expect(whole, [SaveStretch.cels], reason: 'the whole write');
+      expect(
+        whole,
+        [SaveStretch.pressing, SaveStretch.project, SaveStretch.cels],
+        reason: 'the whole write',
+      );
       expect(
         appended,
-        [SaveStretch.cels, SaveStretch.compacting],
+        [
+          SaveStretch.pressing,
+          SaveStretch.project,
+          SaveStretch.cels,
+          SaveStretch.compacting,
+        ],
         reason: 'the append',
       );
+    });
+  });
+
+  /// 🗣️F-680 (유저 2026-12-09): 「셀같은거 뭔가 큰 변경? 있고 저장하면
+  /// 준비중이 오래걸리는데 이 항목 뭔지? 투명하게해서 퍼센테이지
+  /// 표시가능한가?」 — the cels a save takes from RAM are made ready before
+  /// its writer starts, and that stretch is named and counted on the bar.
+  group('the cels taken from RAM are counted before the writer', () {
+    List<BrushFrameKey> keys(int count) => [
+      for (var i = 0; i < count; i += 1) key('n$i'),
+    ];
+
+    /// The fractions told while the save was in [stretch].
+    List<double> countedIn(Told told, SaveStretch stretch) {
+      final from = told.indexOf(stretch);
+      final next = told.indexWhere((said) => said is SaveStretch, from + 1);
+      return told
+          .sublist(from + 1, next < 0 ? told.length : next)
+          .whereType<double>()
+          .toList();
+    }
+
+    test('🎯an append: a cel at a time, each its unit as the writer counts '
+        'its entries — then the writer, on the same bar', () async {
+      final drawn = keys(4);
+      final project = showingCels(createDefaultProject(), [
+        key('f1'),
+        ...drawn,
+      ]);
+      final store = BrushFrameStore()..storeBakedSurface(key('f1'), inked(3));
+      final path = inTemp('ready.anicel');
+      const service = AnicelFileService();
+      await service.save(
+        project: project,
+        brushFrameStore: store,
+        filePath: path,
+      );
+      for (final (index, cel) in drawn.indexed) {
+        store.storeBakedSurface(cel, inked(5 + index));
+      }
+      final told = <Object>[];
+
+      await service.save(
+        project: project,
+        brushFrameStore: store,
+        filePath: path,
+        onProgress: told.add,
+        onStretch: told.add,
+      );
+
+      expect(told.first, SaveStretch.pressing, reason: '$told');
+      // The writer's entries: the manifest, the four cels, the push-down.
+      const share = 4 / (4 + 1 + 4 + 1);
+      expect(countedIn(told, SaveStretch.pressing), [
+        for (var done = 1; done <= 4; done += 1)
+          closeTo(done / 4 * share, 1e-9),
+      ]);
+      expectOneBar(told.whereType<double>().toList(), [share, 1]);
+    });
+
+    test('🎯a whole write counts the cels from RAM and streams the clean '
+        'ones from their file uncounted', () async {
+      final drawn = keys(3);
+      final project = showingCels(createDefaultProject(), drawn);
+      final store = BrushFrameStore();
+      for (final (index, cel) in drawn.indexed) {
+        store.storeBakedSurface(cel, inked(3 + index));
+      }
+      final told = <Object>[];
+
+      await const AnicelFileService().save(
+        project: project,
+        brushFrameStore: store,
+        filePath: inTemp('whole-ready.anicel'),
+        onProgress: told.add,
+        onStretch: told.add,
+      );
+
+      // The writer's entries: the manifest and the three cels.
+      const share = 3 / (3 + 1 + 3);
+      expect(countedIn(told, SaveStretch.pressing), hasLength(3));
+      expectOneBar(told.whereType<double>().toList(), [share, 1]);
+    });
+
+    test('an unchanged save takes nothing from RAM and names no such '
+        'stretch', () async {
+      final store = BrushFrameStore()..storeBakedSurface(key('f1'), inked(3));
+      final path = inTemp('unchanged.anicel');
+      const service = AnicelFileService();
+      await service.save(
+        project: showingItsCels(),
+        brushFrameStore: store,
+        filePath: path,
+      );
+      final told = <Object>[];
+
+      await service.save(
+        project: showingItsCels(),
+        brushFrameStore: store,
+        filePath: path,
+        onProgress: told.add,
+        onStretch: told.add,
+      );
+
+      expect(stretchesIn(told), isNot(contains(SaveStretch.pressing)));
+      expectOneBar(told.whereType<double>().toList(), [1]);
+    });
+
+    test('🚨an append that turns out unsound goes on along the bar it '
+        'started — the whole write after it never runs it back', () async {
+      // Three saved cels and one drawn: the whole write's own share of its
+      // one cel is smaller than the append's was, so a bar begun again
+      // would run back.
+      final clean = keys(3);
+      final project = showingCels(createDefaultProject(), [
+        ...clean,
+        key('f2'),
+      ]);
+      final store = BrushFrameStore();
+      for (final (index, cel) in clean.indexed) {
+        store.storeBakedSurface(cel, inked(3 + index));
+      }
+      final path = inTemp('torn.anicel');
+      const service = AnicelFileService();
+      await service.save(
+        project: project,
+        brushFrameStore: store,
+        filePath: path,
+      );
+      // The directory's end torn off: nothing can be appended onto it.
+      final file = File(path);
+      final whole = file.readAsBytesSync();
+      file.writeAsBytesSync(whole.sublist(0, whole.length - 8), flush: true);
+      store.storeBakedSurface(key('f2'), inked(9));
+      final told = <Object>[];
+
+      await service.save(
+        project: project,
+        brushFrameStore: store,
+        filePath: path,
+        onProgress: told.add,
+        onStretch: told.add,
+      );
+
+      expect(
+        stretchesIn(told).where((said) => said == SaveStretch.pressing),
+        hasLength(2),
+        reason: 'the append made its cel ready, then the whole write: $told',
+      );
+      expectOneBar(told.whereType<double>().toList(), [1]);
     });
   });
 
@@ -319,7 +486,11 @@ void main() {
 
       expect(
         stretchesIn(told),
-        [SaveStretch.keepingLeftBehind, SaveStretch.compacting],
+        [
+          SaveStretch.keepingLeftBehind,
+          SaveStretch.project,
+          SaveStretch.compacting,
+        ],
       );
       expectEachStretchCounted(told);
       // The copy its share of the bar, the write the rest — one bar.
@@ -338,7 +509,11 @@ void main() {
         onStretch: stretches.add,
       );
 
-      expect(stretches, [SaveStretch.cels]);
+      expect(stretches, [
+        SaveStretch.pressing,
+        SaveStretch.project,
+        SaveStretch.cels,
+      ]);
     });
   });
 
@@ -356,6 +531,8 @@ void main() {
         stretch: strings.saveStep(stretch),
     }, {
       SaveStretch.keepingLeftBehind: strings.saveStepKeepingLeftBehind,
+      SaveStretch.pressing: strings.saveStepPressing,
+      SaveStretch.project: strings.saveStepProject,
       SaveStretch.cels: strings.saveStepCels,
       SaveStretch.checking: strings.saveStepChecking,
       SaveStretch.media: strings.saveStepMedia,

@@ -1,6 +1,6 @@
-// THE SHORTCUTS EDITOR: THE SEARCH NARROWS THE LIST, RECORD CAPTURES THE
-// NEXT KEY AS THE ACTION'S ONLY BINDING, AND THE PRESET'S RESET PUTS ITS KEYS
-// BACK.
+// THE SHORTCUTS EDITOR: THE SEARCH NARROWS THE LIST, THE ⌨ RECORDS ONE KEY
+// MORE AND A KEY'S PILL ONE IN ITS PLACE (I-204), AND THE PRESET'S RESET PUTS
+// ITS KEYS BACK.
 //
 // No test named this dialog (audit 2026-09-03). These pins drive it as a
 // user does, on bindings with no store behind them.
@@ -723,7 +723,8 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.f9);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
-    final recorded = bindings.activatorsFor(id).single;
+    // The ⌨ records one key more, after the row's own (I-204).
+    final recorded = bindings.activatorsFor(id).last;
     expect(recorded.trigger, LogicalKeyboardKey.f9);
     expect(recorded.control, isTrue);
   });
@@ -740,6 +741,10 @@ void main() {
     ) async {
       final bindings = await pump(tester);
       await openShelvesOf(tester, bindings, id);
+      // A row with no key, so the key recorded is its one — the ⌨ records
+      // one MORE (I-204).
+      await tester.tap(find.byKey(ValueKey<String>('shortcut-unassign-$id')));
+      await tester.pump();
       await tester.tap(find.byKey(ValueKey<String>('shortcut-record-$id')));
       await tester.pump();
       return bindings;
@@ -833,14 +838,15 @@ void main() {
 
       // A chord recorded, its Ctrl let go once the row has its key — and the
       // row recorded again: Ctrl alone is a press of its own all the same.
-      Future<void> record() async {
+      // Recorded over the row's key, its pill pressed (I-204).
+      Future<void> recordOver(String key) async {
         await tester.tap(
-          find.byKey(const ValueKey<String>('shortcut-record-$undo')),
+          find.byKey(ValueKey<String>('shortcut-key-$undo-$key')),
         );
         await tester.pump();
       }
 
-      await record();
+      await recordOver('Ctrl');
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.f9);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
@@ -848,7 +854,7 @@ void main() {
       expect(bindings.activatorsFor(undo).map(singleActivatorLabel), [
         'Ctrl+F9',
       ]);
-      await record();
+      await recordOver('Ctrl+F9');
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pump();
@@ -857,7 +863,7 @@ void main() {
       ]);
     });
   });
-  testWidgets('record captures the next key, and the reset restores', (
+  testWidgets('the ⌨ records one key more, and the reset restores', (
     tester,
   ) async {
     final bindings = await pump(tester);
@@ -870,7 +876,12 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.f9);
     await tester.pump();
     // SingleActivator has no `==`: compare the trigger and the modifiers.
-    final recorded = bindings.activatorsFor(id).single;
+    expect(
+      bindings.activatorsFor(id).map((a) => a.trigger),
+      [...defaults.map((a) => a.trigger), LogicalKeyboardKey.f9],
+      reason: 'its own keys kept (I-204)',
+    );
+    final recorded = bindings.activatorsFor(id).last;
     expect(recorded.trigger, LogicalKeyboardKey.f9);
     expect(recorded.control || recorded.shift || recorded.alt, isFalse);
 
@@ -888,6 +899,41 @@ void main() {
       bindings.activatorsFor(id).map((a) => a.trigger),
       defaults.map((a) => a.trigger),
     );
+  });
+
+  // 🗣️I-204 (유저 2026-12-09): 「단축키 설정 두개이상 가능하게. 기존 단축키
+  // 버튼은 새롭게 추가하는거고, 기존 단축키 변경은 해당 키 알약 눌러서
+  // 바꿀수있게」.
+  testWidgets('🗣️I-204: a key pill records a key in its own place, the ⌨ one '
+      'more, and the row holds each key once', (tester) async {
+    final bindings = await pump(tester);
+    final id = bindings.definitions.first.id;
+    await openShelvesOf(tester, bindings, id);
+    bindings.setActivators(id, const [
+      SingleActivator(LogicalKeyboardKey.f7),
+      SingleActivator(LogicalKeyboardKey.f8),
+    ]);
+    await tester.pump();
+    List<String> keys() =>
+        bindings.activatorsFor(id).map(singleActivatorLabel).toList();
+    Future<void> press(String keyValue, LogicalKeyboardKey key) async {
+      await tester.tap(find.byKey(ValueKey<String>(keyValue)));
+      await tester.pump();
+      await tester.sendKeyEvent(key);
+      await tester.pump();
+    }
+
+    await press('shortcut-key-$id-F7', LogicalKeyboardKey.f9);
+    expect(keys(), ['F9', 'F8'], reason: 'in its place');
+
+    await press('shortcut-record-$id', LogicalKeyboardKey.f10);
+    expect(keys(), ['F9', 'F8', 'F10'], reason: 'one more, after them');
+
+    await press('shortcut-record-$id', LogicalKeyboardKey.f8);
+    expect(keys(), ['F9', 'F8', 'F10'], reason: 'a key it holds adds none');
+
+    await press('shortcut-key-$id-F10', LogicalKeyboardKey.f9);
+    expect(keys(), ['F8', 'F9'], reason: 'the pill takes it, held once');
   });
 
   // 🗣️F-522 (유저 2026-11-01): 「키보드 단축키 모두초기화버튼, 현재 프리셋
@@ -1234,7 +1280,7 @@ void main() {
       await openShelvesOf(tester, bindings, id);
       final row = find.byKey(ValueKey<String>('shortcut-row-$id'));
       expect(
-        find.descendant(of: row, matching: find.byType(Chip)),
+        find.descendant(of: row, matching: find.byType(ActionChip)),
         findsWidgets,
         reason: '⛔premise: the row shows its key',
       );
@@ -1249,7 +1295,7 @@ void main() {
         reason: '「no key」 is an answer the bindings keep',
       );
       expect(
-        find.descendant(of: row, matching: find.byType(Chip)),
+        find.descendant(of: row, matching: find.byType(ActionChip)),
         findsNothing,
       );
       expect(
