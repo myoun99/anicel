@@ -233,10 +233,12 @@ class _ColourRow extends StatelessWidget {
               SizedBox.square(
                 dimension: _swatch,
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
+                  decoration: ShapeDecoration(
                     color: Color(0xFF000000 | colour),
-                    borderRadius: BorderRadius.circular(AppShapes.wellRadius),
-                    border: Border.all(color: AppColors.hairline),
+                    shape: AppShapes.container(
+                      AppShapes.wellRadius,
+                      side: BorderSide(color: AppColors.hairline),
+                    ),
                   ),
                 ),
               ),

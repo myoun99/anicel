@@ -21,6 +21,7 @@ import '../../helpers/a_canvas_standing_on_a_frame.dart'
 import '../../helpers/a_fill_on_a_session.dart';
 import '../../helpers/a_fill_on_the_engine.dart' show celOfPixels;
 import '../../helpers/rail_group_button.dart';
+import '../../helpers/text_finders.dart';
 
 /// 🗣️I-213 ⑤ (유저 2026-12-10, 「쓰인 색 목록」): the finishing panel lists
 /// the colours of the cels its checks look at — the layer stood on, or all
@@ -64,7 +65,7 @@ void main() {
 
   String? countOn(WidgetTester tester, String row) => tester
       .widget<Text>(
-        find.descendant(of: key(row), matching: find.byType(Text)).last,
+        find.descendant(of: key(row), matching: find.anyText()).last,
       )
       .data;
 
