@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show debugWaitsHere;
+import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_blend_mode.dart';
@@ -549,6 +550,37 @@ void main() {
       env.overlay.tileImages.keys.toSet(),
       {TileCoord(x: 4, y: 2)},
       reason: 'told: the new one, where the pointer rests',
+    );
+  });
+
+  testWidgets('a ghost the engine refuses as it is told leaves what was up, '
+      'and the next is laid on the engine opened again', (tester) async {
+    final env = await pumpPanel(tester);
+    env.slot.hold(twoTonePiece());
+    await tester.pump();
+    final gesture = await restAt(tester, aim);
+    await pumpUntil(tester, () => env.overlay.hasStrokeContent);
+    final first = Map.of(env.overlay.tileImages);
+    expect(first, isNotEmpty, reason: '⛔premise: a ghost up');
+
+    appGpuEngine.debugLose();
+    addTearDown(letTheGoneAppGpuEngineGo);
+    await gesture.moveTo(onPanel(tester, elsewhere));
+    await lendBothClocks(tester, rounds: 10);
+    expect(stillShows(env.overlay, first), isTrue, reason: 'refused: kept');
+
+    letTheGoneAppGpuEngineGo();
+    await gesture.moveTo(onPanel(tester, const Offset(300, 556)));
+    // ⚠️Not 「the old one gone」: the engine opened again takes what stood
+    // on the one that went off the screen.
+    expect(
+      await settleAsync(
+        tester,
+        () =>
+            env.overlay.hasStrokeContent && !stillShows(env.overlay, first),
+      ),
+      isTrue,
+      reason: 'given up, it is no laying that stands in the next one\'s way',
     );
   });
 
