@@ -119,35 +119,41 @@ Future<BrushSurfaceMaterialization> materializeStampsOnceTold({
   drawnByTheEngineAlone(surface.tileSize);
   final landed = _LandedSoFar(surface);
   for (final dab in dabs) {
-    landed.put(await _stampOnceTold(landed.surface, dab, selection, unput));
+    final stamp = dab.stamp;
+    if (stamp == null) {
+      throw ArgumentError.value(dab, 'dab', 'is no stamp');
+    }
+    landed.put(
+      await _stampOnceTold(
+        landed.surface,
+        _layingOf(dab, stamp),
+        selection,
+        unput,
+      ),
+    );
   }
   return landed.materialized;
 }
 
-/// The tiles [dab]'s stamp leaves of [surface] with no wait for the GPU
-/// ([materializeStampOnceTold]).
+/// [_stampOnEngine] with no wait for the GPU: the tiles a stamp laid as
+/// [laying] says leaves of [surface] ([materializeStampOnceTold]).
 Future<List<PlacedTile>> _stampOnceTold(
   BitmapSurface surface,
-  BrushDab dab,
+  _Laying laying,
   SelectionClip? selection,
   void Function() unput,
 ) async {
-  final stamp = dab.stamp;
-  if (stamp == null) {
-    throw ArgumentError.value(dab, 'dab', 'is no stamp');
-  }
-  final (:landing, :lays, :laid) = _layingOf(dab, stamp);
-  final asked = _stampAsks(surface, landing, selection);
+  final asked = _stampAsks(surface, laying.landing, selection);
   if (asked == null) {
     return const [];
   }
-  // A box at rest cutting ahead, a confirm worked out ahead: no hand's
-  // landing.
+  // A box at rest cutting ahead, a confirm worked out ahead, a ghost on
+  // its way up: no hand's landing.
   final landed = await StampLandsAgain._(
-    lays,
+    laying.lays,
     asked.clip,
     selection,
-    laid: laid,
+    laid: laying.laid,
     ofTheHand: false,
   )._landOnceTold(asked.asks, unput: unput);
   return _placedOf(asked.coords, landed, surface.tileSize);
@@ -255,19 +261,49 @@ BrushSurfaceMaterialization stampInItsModeOnBitmapSurface({
   required BrushBlendMode blendMode,
   SelectionClip? selection,
 }) {
-  final dab = stroke.dabs.single;
   drawnByTheEngineAlone(surface.tileSize);
   final tiles = _stampOnEngine(
     surface,
-    _layingOf(
-      dab,
-      dab.stamp!,
-      blendMode: blendMode,
-      ceiling: strokeOpacityCoverage(stroke.opacity),
-    ),
+    _inItsMode(stroke, blendMode),
     selection,
   );
   return _materialized(surface, tiles);
+}
+
+/// [stampInItsModeOnBitmapSurface] with no wait for the GPU, as
+/// [materializeStampOnceTold] is the materialize's: asked now, answered
+/// once the GPU has said what each tile became. [unput] as there.
+///
+/// 🗣️the-stamp-cursor-rebuilds-on-every-hover-move-Q1 = a (유저
+/// 2026-12-10): 「한 프레임 늦게 따라가도 된다 — 앱이 안 멈춤」 — the stamp's
+/// ghost, laid in its mode, waits for no GPU.
+Future<BrushSurfaceMaterialization> stampInItsModeOnceTold({
+  required BitmapSurface surface,
+  required BrushDabSequence stroke,
+  required BrushBlendMode blendMode,
+  SelectionClip? selection,
+  required void Function() unput,
+}) async {
+  drawnByTheEngineAlone(surface.tileSize);
+  final tiles = await _stampOnceTold(
+    surface,
+    _inItsMode(stroke, blendMode),
+    selection,
+    unput,
+  );
+  return _materialized(surface, tiles);
+}
+
+/// How [stroke]'s one stamp is laid in [blendMode], under the ceiling its
+/// opacity puts on it ([stampInItsModeOnBitmapSurface]).
+_Laying _inItsMode(BrushDabSequence stroke, BrushBlendMode blendMode) {
+  final dab = stroke.dabs.single;
+  return _layingOf(
+    dab,
+    dab.stamp!,
+    blendMode: blendMode,
+    ceiling: strokeOpacityCoverage(stroke.opacity),
+  );
 }
 
 /// Where a stamp lands, how the engine lays it over the `clip` of that it
