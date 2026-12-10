@@ -20,7 +20,8 @@ pub mod decode;
 // every Apple piece of the engine (connection round, H).
 pub mod export;
 pub mod hardware_law;
-// What Windows' writer and reader ask of a movie box — read on every
+// What Windows' writer and reader, and ProRes's reader on Windows and
+// Android (decode/prores.rs), ask of a movie box — read on every
 // machine that runs the tests.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "android", test))]
 mod movie_box;

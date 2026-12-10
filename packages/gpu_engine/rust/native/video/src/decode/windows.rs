@@ -38,12 +38,6 @@ const TAIL_READS: usize = 100_000;
 /// How many samples a read walks toward its frame before it gives up.
 const WALK: usize = 600;
 
-/// The largest movie box read whole to find where the pictures start
-/// ([`pictures_start`]). A box that says it is larger is not read: it is
-/// the memory, not the movie, that it would cost. ⚠️Estimated, not
-/// measured: three hours at 60 a second keep their tables in tens of MiB.
-const MOVIE_BOX_READ: u64 = 256 << 20;
-
 const VIDEO: u32 = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
 
 /// The platform's own state for one movie: the reader, the size it stores, and
@@ -351,22 +345,7 @@ fn presentation(reader: &IMFSourceReader) -> i64 {
 /// where it starts is the file's to say there as here.
 fn pictures_start(path: &CStr, span: Option<(i64, i64, bool)>) -> i64 {
     let said = || -> Option<i64> {
-        let mut movie = match span {
-            Some((offset, length, framed)) => Span::open(path, offset, length, framed)?,
-            None => {
-                let length = std::fs::metadata(media::path::file(path)?).ok()?.len();
-                Span::open(path, 0, i64::try_from(length).ok()?, false)?
-            }
-        };
-        let read_at = |movie: &mut Span, at: u64, out: &mut [u8]| movie.read(at as i64, out) == Some(out.len());
-        let (at, size) = movie_box::moov_in(movie.size() as u64, |at, head| read_at(&mut movie, at, head))?;
-        if size > MOVIE_BOX_READ {
-            return None;
-        }
-        let mut moov = vec![0u8; size as usize];
-        if !read_at(&mut movie, at, &mut moov) {
-            return None;
-        }
+        let moov = movie_box::moov_read(&mut movie_box::movie_at(path, span)?)?;
         let whole = iso_box::atom(&moov, 0, moov.len())?;
         let trak = movie_box::track(&moov, &whole, b"vide")?;
         let scale = movie_box::scale(&moov, &iso_box::find(&moov, trak.body, trak.end, &[b"mdia", b"mdhd"])?)?;

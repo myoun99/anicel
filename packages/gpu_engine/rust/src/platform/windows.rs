@@ -16,8 +16,7 @@
 //!   platform keeps the law of a screen's buffer (platform/mod.rs).
 //! - ALLOW_UNORDERED_ACCESS: the compute pass stores into it.
 
-use std::ffi::{OsString, c_void};
-use std::os::windows::ffi::OsStringExt;
+use std::ffi::c_void;
 use std::path::PathBuf;
 
 use windows::Win32::Foundation::{
@@ -39,10 +38,7 @@ use windows::Win32::Graphics::Dxgi::{
     DXGI_ERROR_DRIVER_INTERNAL_ERROR, DXGI_ERROR_INVALID_CALL, DXGI_MEMORY_SEGMENT_GROUP_LOCAL,
     DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL,
 };
-use windows::Win32::System::LibraryLoader::{
-    GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-    GetModuleFileNameW, GetModuleHandleExW, LoadLibraryW,
-};
+use windows::Win32::System::LibraryLoader::LoadLibraryW;
 use windows::core::{HRESULT, PCWSTR, w};
 use wgpu::hal::api::Dx12;
 
@@ -479,7 +475,7 @@ fn dxcompiler() -> PathBuf {
 /// NATIVE_ASSETS_DIR), and the build hook ships dxcompiler.dll as one.
 /// Empty if the module cannot be named — a path that loads nothing.
 fn beside_engine() -> PathBuf {
-    named_beside_engine("dxcompiler.dll").unwrap_or_default()
+    media::beside::named("dxcompiler.dll").unwrap_or_default()
 }
 
 /// The folder of what DXC made of the app's shaders as its Windows build
@@ -495,40 +491,7 @@ fn beside_engine() -> PathBuf {
 /// and where that edge lies is each vendor's. Baked for each model, a
 /// device reads what it compiles today.
 pub(crate) fn baked_beside_engine() -> Option<PathBuf> {
-    named_beside_engine("dxil")
-}
-
-/// `name` beside the module this code is in — none where the module
-/// cannot be named.
-fn named_beside_engine(name: &str) -> Option<PathBuf> {
-    let module = engine_module();
-    (!module.as_os_str().is_empty()).then(|| module.with_file_name(name))
-}
-
-/// The module this code is in, by its whole path — empty if it cannot be
-/// named.
-fn engine_module() -> PathBuf {
-    let mut module = HMODULE::default();
-    let here = PCWSTR(beside_engine as fn() -> PathBuf as *const u16);
-    // SAFETY: `here` is an address inside this module; the handle is not
-    // counted, so there is nothing to release.
-    let found = unsafe {
-        GetModuleHandleExW(
-            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-            here,
-            &mut module,
-        )
-    };
-    if found.is_err() {
-        return PathBuf::new();
-    }
-    let mut name = vec![0u16; 32_768];
-    // SAFETY: writes at most `name.len()` units.
-    let length = unsafe { GetModuleFileNameW(Some(module), &mut name) } as usize;
-    if length == 0 || length == name.len() {
-        return PathBuf::new();
-    }
-    PathBuf::from(OsString::from_wide(&name[..length]))
+    media::beside::named("dxil")
 }
 
 #[cfg(test)]

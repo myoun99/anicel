@@ -11,9 +11,11 @@
 //! crate's are one reader with two callers. A third reader is the time to
 //! make them one.
 
+use std::ffi::CStr;
 use std::ops::Range;
 
 use media::iso_box::{self, Atom};
+use media::span::Span;
 
 /// Where the movie box of a file of `length` bytes is — its first byte and
 /// its size — its boxes' heads read through `read` (exactly as many bytes
@@ -34,6 +36,38 @@ pub(crate) fn moov_in(length: u64, mut read: impl FnMut(u64, &mut [u8]) -> bool)
         }
         at += size;
     }
+}
+
+/// The largest movie box read whole ([`moov_read`]). A box that says it is
+/// larger is not read: it is the memory, not the movie, that it would
+/// cost. ⚠️Estimated, not measured: three hours at 60 a second keep their
+/// tables in tens of MiB.
+const MOVIE_BOX_READ: u64 = 256 << 20;
+
+/// The movie at `path` — or in `span` of it, plain or framed — to be read
+/// box by box.
+pub(crate) fn movie_at(path: &CStr, span: Option<(i64, i64, bool)>) -> Option<Span> {
+    match span {
+        Some((offset, length, framed)) => Span::open(path, offset, length, framed),
+        None => {
+            let length = std::fs::metadata(media::path::file(path)?).ok()?.len();
+            Span::open(path, 0, i64::try_from(length).ok()?, false)
+        }
+    }
+}
+
+/// `movie`'s movie box, whole — None where it has none, or one larger than
+/// [`MOVIE_BOX_READ`]. Read by Windows' reader to find where the pictures
+/// start (`decode/windows.rs`) and by ProRes's for all it says of them
+/// (`decode/prores/movie.rs`).
+pub(crate) fn moov_read(movie: &mut Span) -> Option<Vec<u8>> {
+    let read_at = |movie: &mut Span, at: u64, out: &mut [u8]| movie.read(at as i64, out) == Some(out.len());
+    let (at, size) = moov_in(movie.size() as u64, |at, head| read_at(movie, at, head))?;
+    if size > MOVIE_BOX_READ {
+        return None;
+    }
+    let mut moov = vec![0u8; size as usize];
+    read_at(movie, at, &mut moov).then_some(moov)
 }
 
 /// The first track of `movie` whose media says it is `handler` — its
@@ -74,6 +108,9 @@ pub(crate) fn scale(bytes: &[u8], header: &Atom) -> Option<u32> {
     (scale > 0).then_some(scale)
 }
 
+// Windows' edit list reads it (export/edit_list.rs); ProRes's reader on
+// Android does not.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
 pub(crate) fn length(bytes: &[u8], header: &Atom) -> Option<u64> {
     let field = &bytes[length_field(bytes, header)?];
     let mut wide = [0u8; 8];

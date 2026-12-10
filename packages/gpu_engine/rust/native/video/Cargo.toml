@@ -18,6 +18,12 @@ windows = { version = "0.62", features = [
   "Win32_System_Variant",
 ] }
 
+# FFmpeg's ProRes decoder, opened at run time where the app bundles it
+# (decode/prores/library.rs); the crate is already in the lock as ash's and
+# wgpu-hal's.
+[target.'cfg(any(windows, target_os = "android"))'.dependencies]
+libloading = "0.8"
+
 # The NDK's MediaCodec and MediaMuxer, through ndk-sys — bindings made from
 # the NDK's own headers, never a table by hand (media's served_span.rs says
 # why; this crate's own hand copy, ndk.rs, went 2026-11-07) — and libc for

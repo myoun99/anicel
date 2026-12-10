@@ -41,6 +41,8 @@ use reading::{Reading, Wanted};
 
 use crate::colour::{self, Colours};
 
+#[cfg(any(windows, target_os = "android"))]
+mod prores;
 mod reading;
 
 #[cfg(target_os = "android")]
@@ -172,14 +174,42 @@ struct Doc {
     next: Option<i64>,
 }
 
-/// The backend's reader, as the reading thread asks it.
-impl reading::Pull for os::Reader {
+/// A movie's reader: its OS's — or, for ProRes on Windows and Android,
+/// FFmpeg's (`prores.rs`), where neither OS has a decoder.
+enum Reader {
+    Os(os::Reader),
+    #[cfg(any(windows, target_os = "android"))]
+    ProRes(prores::Reader),
+}
+
+impl Reader {
+    /// The reader of the movie at `path` (or in `span` of it): FFmpeg's,
+    /// where the movie is ProRes and it is here, else the OS's.
+    fn open(path: &CStr, span: Option<(i64, i64, bool)>, pixels: Pixels) -> Result<(Reader, Opened), Why> {
+        #[cfg(any(windows, target_os = "android"))]
+        if let Some((reader, opened)) = prores::Reader::open(path, span, pixels)? {
+            return Ok((Reader::ProRes(reader), opened));
+        }
+        os::Reader::open(path, span, pixels).map(|(reader, opened)| (Reader::Os(reader), opened))
+    }
+}
+
+/// The reader, as the reading thread asks it.
+impl reading::Pull for Reader {
     fn reposition(&mut self, index: i64, rate: (i32, i32)) -> Result<(), Why> {
-        os::Reader::reposition(self, index, rate)
+        match self {
+            Reader::Os(reader) => reader.reposition(index, rate),
+            #[cfg(any(windows, target_os = "android"))]
+            Reader::ProRes(reader) => reader.reposition(index, rate),
+        }
     }
 
     fn read(&mut self, index: i64, rate: (i32, i32), rgba: &mut [u8], alive: &dyn Fn()) -> Result<(), Why> {
-        os::Reader::read(self, index, rate, rgba, alive)
+        match self {
+            Reader::Os(reader) => reader.read(index, rate, rgba, alive),
+            #[cfg(any(windows, target_os = "android"))]
+            Reader::ProRes(reader) => reader.read(index, rate, rgba, alive),
+        }
     }
 }
 
@@ -399,7 +429,7 @@ unsafe fn open(path: *const c_char, span: Option<(i64, i64, bool)>, pixels: Pixe
         return 0;
     }
     let (index, slot) = take();
-    let opened = os::Reader::open(path, span, pixels).and_then(|(reader, opened)| {
+    let opened = Reader::open(path, span, pixels).and_then(|(reader, opened)| {
         let shape = settle(opened, pixels)?;
         let reading = Reading::spawn(reader, shape)?;
         let source = Source { path: path.to_owned(), span, pixels };
@@ -580,7 +610,7 @@ fn frame(doc: &mut Doc, index: i64, out: &mut [u8]) -> Result<(), Why> {
     let wanted = Wanted { index, reposition: !positioned, inside: index < doc.shape.frame_count };
     let (source, shape) = (&doc.source, doc.shape);
     reading::read(&mut doc.reading, &wanted, out, reading::STALL, || {
-        let (reader, _) = os::Reader::open(&source.path, source.span, source.pixels)?;
+        let (reader, _) = Reader::open(&source.path, source.span, source.pixels)?;
         Reading::spawn(reader, shape)
     })?;
     // Positioned on the frame AFTER this one: asking for it next needs no

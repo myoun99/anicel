@@ -12,12 +12,12 @@ use crate::colour::{BT601, BT709, UNSPECIFIED};
 
 /// The error buffer and the slots are the process's: a test that reads
 /// either holds this, so another's failure does not answer for its own.
-fn one_at_a_time() -> MutexGuard<'static, ()> {
+pub(super) fn one_at_a_time() -> MutexGuard<'static, ()> {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn last_error() -> String {
+pub(super) fn last_error() -> String {
     // SAFETY: the buffer is NUL-terminated, and this test's own lock keeps
     // the next failure from rewriting it under the read.
     unsafe { CStr::from_ptr(qa_video_decode_last_error()) }.to_string_lossy().into_owned()

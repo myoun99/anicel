@@ -1770,6 +1770,7 @@ dependencies = [
  "block2",
  "dispatch2",
  "libc",
+ "libloading",
  "media",
  "ndk-sys",
  "objc2",
