@@ -10,9 +10,9 @@ import 'editor_panel_frame.dart';
 
 /// THE FINISHING PANEL — 🗣️I-213 (유저 2026-12-10, 「시아게 기능용 패널」):
 /// what the canvas is shown as while a cut is finished ([ShiageView]) — the
-/// drawing in one colour, the paper in another. Q1 a 「일곱 전부 · 보기
-/// 먼저」: these views first; the marks of the semi-transparent pixels and
-/// the trace colours, the colour list and the gaps after them.
+/// drawing in one colour, the paper in another, the semi-transparent pixels
+/// and the trace colours left marked. Q1 a 「일곱 전부 · 보기 먼저」: these
+/// views first, the gaps and the colour list after them.
 ///
 /// Its rows are the tool settings panel's own — the switches, the swatches
 /// and the 「참조: 표시 | 레이어」 row the eyedropper asks with
@@ -39,10 +39,9 @@ class ShiagePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final strings = AppText.strings;
     final view = this.view;
     return EditorPanelFrame(
-      title: strings.panelShiage,
+      title: AppText.strings.panelShiage,
       bodyLane: true,
       child: ToolSettingSurface(
         child: Column(
@@ -56,41 +55,70 @@ class ShiagePanel extends StatelessWidget {
               onChanged: (source) => onChanged(view.copyWith(source: source)),
               readLayerNames: readLayerNames,
             ),
-            SettingsSectionHeading(label: strings.shiageView),
-            SettingsSwitchRow(
-              tileKey: const ValueKey<String>('shiage-one-colour'),
-              label: strings.shiageOneColour,
-              value: view.oneColour,
-              onChanged: (on) => onChanged(view.copyWith(oneColour: on)),
-            ),
-            ToolSettingRow.atEnd(
-              label: strings.shiageOneColourSwatch,
-              child: ColorSwatchButton(
-                keyValue: 'shiage-one-colour-swatch',
-                color: view.oneColourArgb,
-                currentColorOf: currentColorOf,
-                onChanged: (argb) =>
-                    onChanged(view.copyWith(oneColourArgb: argb)),
-              ),
-            ),
-            SettingsSwitchRow(
-              tileKey: const ValueKey<String>('shiage-paper'),
-              label: strings.shiagePaper,
-              value: view.paper,
-              onChanged: (on) => onChanged(view.copyWith(paper: on)),
-            ),
-            ToolSettingRow.atEnd(
-              label: strings.shiagePaperSwatch,
-              child: ColorSwatchButton(
-                keyValue: 'shiage-paper-swatch',
-                color: view.paperArgb,
-                currentColorOf: currentColorOf,
-                onChanged: (argb) => onChanged(view.copyWith(paperArgb: argb)),
-              ),
-            ),
+            ..._views(view),
+            ..._checks(view),
           ],
         ),
       ),
     );
+  }
+
+  /// What the canvas is shown as: the drawing in one colour, the paper in
+  /// another.
+  List<Widget> _views(ShiageView view) {
+    final strings = AppText.strings;
+    return [
+      SettingsSectionHeading(label: strings.shiageView),
+      SettingsSwitchRow(
+        tileKey: const ValueKey<String>('shiage-one-colour'),
+        label: strings.shiageOneColour,
+        value: view.oneColour,
+        onChanged: (on) => onChanged(view.copyWith(oneColour: on)),
+      ),
+      ToolSettingRow.atEnd(
+        label: strings.shiageOneColourSwatch,
+        child: ColorSwatchButton(
+          keyValue: 'shiage-one-colour-swatch',
+          color: view.oneColourArgb,
+          currentColorOf: currentColorOf,
+          onChanged: (argb) => onChanged(view.copyWith(oneColourArgb: argb)),
+        ),
+      ),
+      SettingsSwitchRow(
+        tileKey: const ValueKey<String>('shiage-paper'),
+        label: strings.shiagePaper,
+        value: view.paper,
+        onChanged: (on) => onChanged(view.copyWith(paper: on)),
+      ),
+      ToolSettingRow.atEnd(
+        label: strings.shiagePaperSwatch,
+        child: ColorSwatchButton(
+          keyValue: 'shiage-paper-swatch',
+          color: view.paperArgb,
+          currentColorOf: currentColorOf,
+          onChanged: (argb) => onChanged(view.copyWith(paperArgb: argb)),
+        ),
+      ),
+    ];
+  }
+
+  /// The pixels its checks mark.
+  List<Widget> _checks(ShiageView view) {
+    final strings = AppText.strings;
+    return [
+      SettingsSectionHeading(label: strings.shiageCheck),
+      SettingsSwitchRow(
+        tileKey: const ValueKey<String>('shiage-semi-transparent'),
+        label: strings.shiageSemiTransparent,
+        value: view.semiTransparent,
+        onChanged: (on) => onChanged(view.copyWith(semiTransparent: on)),
+      ),
+      SettingsSwitchRow(
+        tileKey: const ValueKey<String>('shiage-trace-colours'),
+        label: strings.shiageTraceColours,
+        value: view.traceColours,
+        onChanged: (on) => onChanged(view.copyWith(traceColours: on)),
+      ),
+    ];
   }
 }

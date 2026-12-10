@@ -3,10 +3,11 @@ import 'package:flutter/foundation.dart';
 import '../../models/layer_id.dart';
 import '../../models/project_background.dart';
 import '../../services/canvas_read_source.dart';
+import '../../services/pixel_marks.dart';
 
 /// What the finishing panel shows the canvas as — 🗣️I-213 (유저
 /// 2026-12-10, 「시아게 기능용 패널」): the drawing in one colour, the paper
-/// in another.
+/// in another, and the pixels its checks look for marked ([PixelMark]).
 ///
 /// 🚨SHOWN, NEVER WRITTEN. No pixel of a cel changes, nothing of it is
 /// saved with the project, and what reads the picture — the eyedropper, a
@@ -23,6 +24,8 @@ final class ShiageView {
     this.oneColourArgb = defaultOneColour,
     this.paper = false,
     this.paperArgb = defaultPaper,
+    this.semiTransparent = false,
+    this.traceColours = false,
     this.source = CanvasReadSource.layer,
   });
 
@@ -43,6 +46,12 @@ final class ShiageView {
   final bool paper;
   final int paperArgb;
 
+  /// Every semi-transparent pixel marked ([semiTransparentMark]).
+  final bool semiTransparent;
+
+  /// Every pixel of a pure trace colour marked ([traceColourMark]).
+  final bool traceColours;
+
   /// What the checks look at: the layer drawn on, or all that shows.
   final CanvasReadSource source;
 
@@ -53,7 +62,8 @@ final class ShiageView {
   /// How a screen shows its rows under this view, with [activeLayerId] the
   /// row stood on — null where no view of the rows is on, so a page shows
   /// them as it always has (and keys the picture it always has).
-  ShiageLook? lookOver(LayerId? activeLayerId) => oneColour
+  ShiageLook? lookOver(LayerId? activeLayerId) =>
+      oneColour || semiTransparent || traceColours
       ? ShiageLook._(
           this,
           activeLayerId: source == CanvasReadSource.layer
@@ -67,12 +77,16 @@ final class ShiageView {
     int? oneColourArgb,
     bool? paper,
     int? paperArgb,
+    bool? semiTransparent,
+    bool? traceColours,
     CanvasReadSource? source,
   }) => ShiageView(
     oneColour: oneColour ?? this.oneColour,
     oneColourArgb: oneColourArgb ?? this.oneColourArgb,
     paper: paper ?? this.paper,
     paperArgb: paperArgb ?? this.paperArgb,
+    semiTransparent: semiTransparent ?? this.semiTransparent,
+    traceColours: traceColours ?? this.traceColours,
     source: source ?? this.source,
   );
 
@@ -83,11 +97,20 @@ final class ShiageView {
       other.oneColourArgb == oneColourArgb &&
       other.paper == paper &&
       other.paperArgb == paperArgb &&
+      other.semiTransparent == semiTransparent &&
+      other.traceColours == traceColours &&
       other.source == source;
 
   @override
-  int get hashCode =>
-      Object.hash(oneColour, oneColourArgb, paper, paperArgb, source);
+  int get hashCode => Object.hash(
+    oneColour,
+    oneColourArgb,
+    paper,
+    paperArgb,
+    semiTransparent,
+    traceColours,
+    source,
+  );
 }
 
 /// How a screen shows the rows of a frame under a [ShiageView] — part of
@@ -103,27 +126,34 @@ final class ShiageLook {
   /// looks at all that shows — a row stood on elsewhere is the same look.
   final LayerId? activeLayerId;
 
-  /// The tint a row of [layer] is shown in — the view's one colour, where
-  /// the view looks at that row ([layersReadBy], the eyedropper's law) —
-  /// or null, as it is.
-  int? tintOf(LayerId? layer) {
-    final reads = layersReadBy(_view.source, activeLayerId);
-    final looked = reads == null || reads.contains(layer);
-    return _view.oneColour && looked ? _view.oneColourArgb : null;
-  }
+  /// Whether the view looks at a row of [layer] ([layersReadBy], the
+  /// eyedropper's law).
+  bool looks(LayerId? layer) =>
+      layersReadBy(_view.source, activeLayerId)?.contains(layer) ?? true;
+
+  /// The colour a row it looks at is shown in — null, its own.
+  int? get oneColour => _view.oneColour ? _view.oneColourArgb : null;
+
+  /// The marks laid over each row it looks at, in this order.
+  List<PixelMark> get marks => [
+    if (_view.semiTransparent) semiTransparentMark,
+    if (_view.traceColours) traceColourMark,
+  ];
 
   @override
   bool operator ==(Object other) =>
       other is ShiageLook &&
-      other._view.oneColour == _view.oneColour &&
-      other._view.oneColourArgb == _view.oneColourArgb &&
+      other.oneColour == oneColour &&
+      other._view.semiTransparent == _view.semiTransparent &&
+      other._view.traceColours == _view.traceColours &&
       other._view.source == _view.source &&
       other.activeLayerId == activeLayerId;
 
   @override
   int get hashCode => Object.hash(
-    _view.oneColour,
-    _view.oneColourArgb,
+    oneColour,
+    _view.semiTransparent,
+    _view.traceColours,
     _view.source,
     activeLayerId,
   );

@@ -43,6 +43,7 @@ import '../../models/tile_coord.dart';
 import 'active_stroke_overlay.dart' show OverlayMoveMark;
 import 'bitmap_surface_painter.dart';
 import '../../services/layer_pose_paint.dart';
+import '../../services/pixel_marks.dart' show PixelMark;
 import '../../services/composite_effect_paint.dart';
 import 'display_resample.dart';
 import 'landing_preview.dart';

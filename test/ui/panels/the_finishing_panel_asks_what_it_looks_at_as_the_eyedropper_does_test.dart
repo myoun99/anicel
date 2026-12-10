@@ -113,6 +113,19 @@ void main() {
     expect(session.shiageView.value, const ShiageView(paper: true));
   });
 
+  testWidgets("its checks are the session's too", (tester) async {
+    final session = await pumpTheApp(tester);
+    await openThePanel(tester);
+
+    await pressFound(tester, key('shiage-semi-transparent-ring'));
+    await pressFound(tester, key('shiage-trace-colours-ring'));
+
+    expect(
+      session.shiageView.value,
+      const ShiageView(semiTransparent: true, traceColours: true),
+    );
+  });
+
   testWidgets('the canvas asks its frame again as a view switches', (
     tester,
   ) async {

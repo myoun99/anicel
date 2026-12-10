@@ -17,7 +17,7 @@ import '../models/tile_coord.dart';
 import '../services/brush_stroke_blend.dart'
     show nonSeparableBlendModeNativeId, separableBlendModeNativeId;
 import '../services/cel_source_effect_pass.dart'
-    show CelColorKey, keyRgbaTablesOf;
+    show CelColorKey, KeyRgbaTables, keyRgbaTablesOf;
 import '../services/composite_effect_paint.dart'
     show
         CompositeEffectStep,
@@ -69,7 +69,8 @@ sealed class EngineRow {
 
 /// A row of [surface]'s tiles, kept in the engine's pool as [lineage]'s
 /// ([TileHold.slotsOf]): laid where [placement] carries them, at [opacity]
-/// in [blendMode], through [effects] and then [tint] — the onion skin's.
+/// in [blendMode], through [effects] — or [keyedBy] — and then [tint], the
+/// onion skin's.
 final class EngineTiles extends EngineRow {
   const EngineTiles({
     required this.lineage,
@@ -78,10 +79,11 @@ final class EngineTiles extends EngineRow {
     this.opacity = 1,
     this.blendMode = LayerBlendMode.normal,
     this.effects = const [],
+    this.keyedBy = const [],
     this.tint,
     this.held = const [],
     this.mark,
-  });
+  }) : assert(keyedBy.length == 0 || effects.length == 0);
 
   /// What the row's tiles are kept under, one cel a lineage — the row and
   /// the frame it shows: the pages a cel's tiles share outlive its edits.
@@ -92,6 +94,12 @@ final class EngineTiles extends EngineRow {
   final double opacity;
   final LayerBlendMode blendMode;
   final List<ResolvedLayerEffect> effects;
+
+  /// The key run its stored pixels are walked by in place of a chain — a
+  /// pixel check's mark (🗣️I-213 ④⑥, `PixelMark`): tables made whole, no
+  /// colour key's.
+  final List<KeyRgbaTables> keyedBy;
+
   final int? tint;
 
   /// What a hand holds over the row, bottom to top: laid over its tiles in
@@ -459,16 +467,18 @@ class _TreePlan {
     // undone. ↩️As the Flutter chain ran it (`steppedForChain`,
     // `rowsUnderPlacement`) till it went
     // (the-flutter-fx-chain-is-a-second-chain).
-    final (:chain, :keys, :colour) = _chainOf(
-      row.effects,
-      over: (_) => picture,
-      space: pose.space,
-      reads: reads,
-      keysOnTheRow: row.held.isEmpty,
-      // The range a fill holds is laid after the row, never into its
-      // picture ([_row]): only what a hand holds goes in with the cel.
-      source: row.held.isEmpty ? row.surface : null,
-    );
+    final (:chain, :keys, :colour) = row.keyedBy.isEmpty
+        ? _chainOf(
+            row.effects,
+            over: (_) => picture,
+            space: pose.space,
+            reads: reads,
+            keysOnTheRow: row.held.isEmpty,
+            // The range a fill holds is laid after the row, never into its
+            // picture ([_row]): only what a hand holds goes in with the cel.
+            source: row.held.isEmpty ? row.surface : null,
+          )
+        : (chain: null, keys: _keyRunOf(row.keyedBy), colour: null);
     final matrix = _matrixOf(_tinted(colour, row.tint));
     final opacity = strengthOf(row.opacity);
     if (row.held.isEmpty) {
@@ -795,10 +805,12 @@ class _TreePlan {
 
   /// A key chain of [keys], one run of them: the tables the CPU walks
   /// them by, a set at a time ([keyRgbaTablesOf]).
-  int _keysOf(List<CelColorKey> keys) {
+  int _keysOf(List<CelColorKey> keys) => _keyRunOf(keyRgbaTablesOf(keys));
+
+  /// One run of [tables], walked a set at a time in their order.
+  int _keyRunOf(List<KeyRgbaTables> tables) {
     final run = plan.keys();
-    for (final (:red, :green, :blue, :restores, :alphaMaps)
-        in keyRgbaTablesOf(keys)) {
+    for (final (:red, :green, :blue, :restores, :alphaMaps) in tables) {
       plan.keyRun(
         run,
         red: red,

@@ -1544,6 +1544,9 @@ enum AppStrings {
   String get shiageOneColourSwatch => _s('shiageOneColourSwatch');
   String get shiagePaper => _s('shiagePaper');
   String get shiagePaperSwatch => _s('shiagePaperSwatch');
+  String get shiageCheck => _s('shiageCheck');
+  String get shiageSemiTransparent => _s('shiageSemiTransparent');
+  String get shiageTraceColours => _s('shiageTraceColours');
   String get panelEffects => _s('panelEffects');
   String get stopwatchStart => _s('stopwatchStart');
   String get stopwatchStop => _s('stopwatchStop');
@@ -3423,6 +3426,9 @@ enum AppStrings {
     'shiageOneColourSwatch': 'Shown in',
     'shiagePaper': 'Paper colour',
     'shiagePaperSwatch': 'Paper in',
+    'shiageCheck': 'Check',
+    'shiageSemiTransparent': 'Semi-transparent pixels',
+    'shiageTraceColours': 'Trace colours left',
     'panelEffects': 'Effects',
     'stopwatchStart': 'Start',
     'stopwatchStop': 'Stop',
@@ -5323,6 +5329,9 @@ enum AppStrings {
     'shiageOneColourSwatch': '表示色',
     'shiagePaper': '用紙色を替える',
     'shiagePaperSwatch': '替える用紙色',
+    'shiageCheck': 'チェック',
+    'shiageSemiTransparent': '半透明ピクセル',
+    'shiageTraceColours': '色トレス原色',
     'panelEffects': 'エフェクト',
     'stopwatchStart': 'スタート',
     'stopwatchStop': 'ストップ',
@@ -7435,6 +7444,9 @@ enum AppStrings {
     'shiageOneColourSwatch': '표시 색',
     'shiagePaper': '용지색 바꾸기',
     'shiagePaperSwatch': '바꿀 용지색',
+    'shiageCheck': '검사',
+    'shiageSemiTransparent': '반투명 픽셀 표시',
+    'shiageTraceColours': '색트레스 원색 표시',
     'panelEffects': '이펙트',
     'stopwatchStart': '시작',
     'stopwatchStop': '정지',
@@ -9606,6 +9618,9 @@ enum AppStrings {
     'shiageOneColourSwatch': 'Affiché en',
     'shiagePaper': 'Couleur du papier',
     'shiagePaperSwatch': 'Papier en',
+    'shiageCheck': 'Contrôle',
+    'shiageSemiTransparent': 'Pixels semi-transparents',
+    'shiageTraceColours': 'Couleurs de trait restées',
     'panelEffects': 'Effets',
     'stopwatchStart': 'Démarrer',
     'stopwatchStop': 'Arrêter',
@@ -11771,6 +11786,9 @@ enum AppStrings {
     'shiageOneColourSwatch': '显示色',
     'shiagePaper': '替换纸张颜色',
     'shiagePaperSwatch': '替换的纸张颜色',
+    'shiageCheck': '检查',
+    'shiageSemiTransparent': '半透明像素',
+    'shiageTraceColours': '残留的描线原色',
     'panelEffects': '效果',
     'stopwatchStart': '开始',
     'stopwatchStop': '停止',
