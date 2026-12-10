@@ -959,7 +959,11 @@ void main() {
       );
       await tester.pump();
       expect(changes, hasLength(1));
-      expect(changes.single.antiAlias, isFalse);
+      expect(
+        changes.single.antiAlias,
+        isTrue,
+        reason: 'turned on from F-687\'s 「기본값 없음」',
+      );
       expect(changes.single.tolerance, 32, reason: 'other knobs untouched');
 
       // I-160 「연속 채우기」.
@@ -972,7 +976,7 @@ void main() {
       await tester.pump();
       expect(changes, hasLength(2));
       expect(changes.last.continuous, isTrue);
-      expect(changes.last.antiAlias, isTrue, reason: 'other knobs untouched');
+      expect(changes.last.antiAlias, isFalse, reason: 'other knobs untouched');
     });
 
     testWidgets('I-160: the gradient\'s knobs stand under it while it is on, '
