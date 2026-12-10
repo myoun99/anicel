@@ -6,6 +6,8 @@ import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/working_panel.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/tab_rail_wiring.dart';
+import 'package:anicel/src/ui/timeline/timeline_row_freeze.dart'
+    show RowFreezeScope;
 import 'package:anicel/src/ui/timeline/timeline_lane_rows.dart'
     show TimelineLaneControlsRow;
 import 'package:anicel/src/ui/timeline/timeline_frame_hover.dart';
@@ -295,6 +297,17 @@ void main() {
     await pin(tester, TimelineSection.se);
     await scrollToTheEnd(tester);
     expect(tester.getTopLeft(sLanes().last).dy, laneAt, reason: 'held');
+    // The band reaches past them, and shows them: one built in the S row's
+    // unit and cut off by a band that ends with the row would show none.
+    final reach = tester
+        .widget<RowFreezeScope>(find.byType(RowFreezeScope).first)
+        .freeze
+        .lead;
+    expect(
+      tester.getBottomLeft(sLanes().last).dy - tester.getTopLeft(viewport).dy,
+      lessThanOrEqualTo(reach + 0.5),
+      reason: 'the band holds the lanes',
+    );
   });
 
   testWidgets('the hover over the band stands on the frozen row it shows',
