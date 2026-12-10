@@ -201,15 +201,7 @@ class MovieCelHydrator {
     // be is what the rail's reference button says about the row, and a row
     // whose block the playhead has not reached yet is exactly the row
     // someone is looking at when they wonder.
-    final asked = _inAllowanceOrder(cut);
-    final movies = _fitting(asked, keeps);
-    if (keeps != null) {
-      _keptBy[keeps] = movies;
-      _refuse(keeps, asked.difference(movies));
-    }
-    for (final movie in movies) {
-      (_asking[movie] ??= []).add(keeps);
-    }
+    final movies = _room.ask(_inAllowanceOrder(cut), keeps);
     final jobs = <Future<void>>[for (final movie in movies) _movieFor(movie)];
     for (final entry in resolveCutFrameCompositeEntries(
       cut: cut,
@@ -241,12 +233,7 @@ class MovieCelHydrator {
     try {
       await Future.wait(jobs);
     } finally {
-      for (final movie in movies) {
-        final asks = _asking[movie]!..remove(keeps);
-        if (asks.isEmpty) {
-          _asking.remove(movie);
-        }
-      }
+      _room.answered(movies, keeps);
       _letGoOfUnkept();
     }
   }
@@ -254,8 +241,7 @@ class MovieCelHydrator {
   /// [keeper] keeps no movie open any more — an export run over, a session
   /// standing on no cut ([hydrate]).
   void letGo(Object keeper) {
-    _refuse(keeper, const {});
-    if (_keptBy.remove(keeper) != null) {
+    if (_room.letGo(keeper)) {
       _letGoOfUnkept();
     }
   }
@@ -263,30 +249,24 @@ class MovieCelHydrator {
   /// Whether the movie [path]'s rows show is one a keeper asked for and the
   /// allowance had no room for ([hydrate]) — its rows stand blank, warned,
   /// till it fits or they are rasterized.
-  bool isPastAllowance(String path) => _pastAllowance(_movieAt(path));
+  bool isPastAllowance(String path) => _room.isPast(_movieAt(path));
 
-  bool _pastAllowance(_Movie movie) =>
-      _refusedBy.values.any((movies) => movies.contains(movie)) &&
-      !_keptBy.values.any((movies) => movies.contains(movie));
-
-  /// The movies each keeper asked for last that the allowance had no room
-  /// for ([isPastAllowance]).
-  final Map<Object, Set<_Movie>> _refusedBy = {};
-
-  /// [keeper]'s movies past the allowance are [movies] now — told to
-  /// whoever draws the warning when that changes it.
-  void _refuse(Object keeper, Set<_Movie> movies) {
-    final before = _refusedBy[keeper] ?? const <_Movie>{};
-    if (before.length == movies.length && before.containsAll(movies)) {
-      return;
+  /// What the movies open now cost, as the allowance counts them
+  /// ([movieOpenBytesOf]) — the memory census's row of their decoders.
+  int get openBytes {
+    var bytes = 0;
+    for (final movie in _opened.keys) {
+      bytes += _costOf(movie);
     }
-    if (movies.isEmpty) {
-      _refusedBy.remove(keeper);
-    } else {
-      _refusedBy[keeper] = movies;
-    }
-    _changes.notifyChanged();
+    return bytes;
   }
+
+  /// Who holds which movie, and what the allowance has room for.
+  late final _Room _room = _Room(
+    allowance: _allowance,
+    costOf: _costOf,
+    changes: _changes,
+  );
 
   /// [cut]'s movies in the order they take the allowance: the rows shown,
   /// top of the rail first — the last of the cut's list — then the hidden
@@ -309,46 +289,9 @@ class MovieCelHydrator {
     };
   }
 
-  /// Of [asked], in its order, the movies the allowance has room for beside
-  /// what the other keepers keep and their asks being answered use — those
-  /// are open already, and a movie of theirs this ask shares costs it
-  /// nothing more. A movie that would not open costs nothing: it holds no
-  /// decoder.
-  ///
-  /// ⛔An ask of [keeps]' own still being answered is not another's: what
-  /// it opened that this ask has no room for is let go when it is
-  /// answered. Counted as another's, it kept every movie it had opened
-  /// from the allowance that had just moved (measured: a row hidden and
-  /// the allowance lowered while its ask still decoded).
-  Set<_Movie> _fitting(Set<_Movie> asked, Object? keeps) {
-    final others = {
-      for (final MapEntry(key: keeper, value: movies) in _keptBy.entries)
-        if (keeper != keeps) ...movies,
-      for (final MapEntry(key: movie, value: asks) in _asking.entries)
-        if (asks.any((keeper) => keeper == null || keeper != keeps)) movie,
-    };
-    var spent = 0;
-    for (final movie in others) {
-      spent += _costOf(movie);
-    }
-    final room = _allowance();
-    final fitting = <_Movie>{};
-    for (final movie in asked) {
-      if (others.contains(movie)) {
-        fitting.add(movie);
-        continue;
-      }
-      final cost = _costOf(movie);
-      if (spent + cost <= room) {
-        spent += cost;
-        fitting.add(movie);
-      }
-    }
-    return fitting;
-  }
-
   /// What [movie] costs open ([movieOpenBytesOf]) — by its size once an
-  /// open has said it.
+  /// open has said it. A movie that would not open costs nothing: it holds
+  /// no decoder.
   int _costOf(_Movie movie) {
     if (_wouldNotOpen.contains(movie)) {
       return 0;
@@ -356,15 +299,6 @@ class MovieCelHydrator {
     final facts = _facts[movie];
     return movieOpenBytesOf(width: facts?.width, height: facts?.height);
   }
-
-  /// The movies each keeper of [hydrate] keeps open: those of the cut it
-  /// asked for last.
-  final Map<Object, Set<_Movie>> _keptBy = {};
-
-  /// The movies an ask still being answered is using, and the keeper of
-  /// each such ask (null for an ask for none). An open still on its way is
-  /// always one's: only an ask opens.
-  final Map<_Movie, List<Object?>> _asking = {};
 
   /// The movies whose last open answered nothing — remembered as such, so
   /// no look asks the file again ([_letGoOfUnkept] leaves them be) until it
@@ -379,11 +313,8 @@ class MovieCelHydrator {
     if (_disposed) {
       return;
     }
-    final kept = {for (final movies in _keptBy.values) ...movies};
     for (final movie in [..._opened.keys]) {
-      if (kept.contains(movie) ||
-          _asking.containsKey(movie) ||
-          _wouldNotOpen.contains(movie)) {
+      if (_room.holds(movie) || _wouldNotOpen.contains(movie)) {
         continue;
       }
       unawaited(_close(_opened.remove(movie)!));
@@ -421,7 +352,7 @@ class MovieCelHydrator {
     }
     // Past the allowance while it decoded — an ask after this one had no
     // room for it — it stands blank as that ask left it.
-    if (picture == null || _pastAllowance(at)) {
+    if (picture == null || _room.isPast(at)) {
       _forget(key);
       return;
     }
@@ -693,5 +624,136 @@ class MovieCelHydrator {
     } on Object {
       // Nothing further to put back for that one.
     }
+  }
+}
+
+/// Who holds which movie, and what the allowance has room for: the movies
+/// each keeper of [MovieCelHydrator.hydrate] keeps, those each ask still
+/// being answered uses, and those each keeper asked for and the allowance
+/// had no room for.
+///
+/// 🗣️유저 12-10 (a-session-opens-at-most-eight-movies-Q2 = 1 「넘는 것은
+/// 비표시 + 경고, 래스터라이즈는 유저가」): only the movies the allowance has
+/// room for open; a row of one past it stands blank, warned.
+class _Room {
+  _Room({
+    required int Function() allowance,
+    required int Function(_Movie movie) costOf,
+    required ChangeSink changes,
+  }) : _allowance = allowance,
+       _costOf = costOf,
+       _changes = changes;
+
+  /// What the open movies may cost together ([MovieCelHydrator]'s).
+  final int Function() _allowance;
+  final int Function(_Movie movie) _costOf;
+
+  /// Told when the movies past the allowance change — the rail's warning.
+  final ChangeSink _changes;
+
+  /// The movies each keeper keeps open: those of the cut it asked for last.
+  final Map<Object, Set<_Movie>> _keptBy = {};
+
+  /// The movies an ask still being answered is using, and the keeper of
+  /// each such ask (null for an ask for none). An open still on its way is
+  /// always one's: only an ask opens.
+  final Map<_Movie, List<Object?>> _asking = {};
+
+  /// The movies each keeper asked for last that the allowance had no room
+  /// for ([isPast]).
+  final Map<Object, Set<_Movie>> _refusedBy = {};
+
+  /// Of [asked], in its order, the movies the allowance has room for —
+  /// [keeps]' to keep, the rest refused it — each used by this ask till it
+  /// is [answered].
+  Set<_Movie> ask(Set<_Movie> asked, Object? keeps) {
+    final movies = _fitting(asked, keeps);
+    if (keeps != null) {
+      _keptBy[keeps] = movies;
+      _refuse(keeps, asked.difference(movies));
+    }
+    for (final movie in movies) {
+      (_asking[movie] ??= []).add(keeps);
+    }
+    return movies;
+  }
+
+  /// [keeps]' ask for [movies] is answered: it uses them no more.
+  void answered(Set<_Movie> movies, Object? keeps) {
+    for (final movie in movies) {
+      final asks = _asking[movie]!..remove(keeps);
+      if (asks.isEmpty) {
+        _asking.remove(movie);
+      }
+    }
+  }
+
+  /// [keeper] keeps and is refused nothing any more; whether it kept any.
+  bool letGo(Object keeper) {
+    _refuse(keeper, const {});
+    return _keptBy.remove(keeper) != null;
+  }
+
+  /// Whether a keeper asked for [movie] and had no room for it, and no
+  /// keeper keeps it.
+  bool isPast(_Movie movie) =>
+      _refusedBy.values.any((movies) => movies.contains(movie)) &&
+      !_keptBy.values.any((movies) => movies.contains(movie));
+
+  /// Whether a keeper keeps [movie] or an ask being answered uses it.
+  bool holds(_Movie movie) =>
+      _asking.containsKey(movie) ||
+      _keptBy.values.any((movies) => movies.contains(movie));
+
+  /// [keeper]'s movies past the allowance are [movies] now — told to
+  /// whoever draws the warning when that changes it.
+  void _refuse(Object keeper, Set<_Movie> movies) {
+    final before = _refusedBy[keeper] ?? const <_Movie>{};
+    if (before.length == movies.length && before.containsAll(movies)) {
+      return;
+    }
+    if (movies.isEmpty) {
+      _refusedBy.remove(keeper);
+    } else {
+      _refusedBy[keeper] = movies;
+    }
+    _changes.notifyChanged();
+  }
+
+  /// Of [asked], in its order, the movies the allowance has room for beside
+  /// what the other keepers keep and their asks being answered use — those
+  /// are open already, and a movie of theirs this ask shares costs it
+  /// nothing more.
+  ///
+  /// ⛔An ask of [keeps]' own still being answered is not another's: what
+  /// it opened that this ask has no room for is let go when it is
+  /// answered. Counted as another's, it kept every movie it had opened
+  /// from the allowance that had just moved (measured: a row hidden and
+  /// the allowance lowered while its ask still decoded).
+  Set<_Movie> _fitting(Set<_Movie> asked, Object? keeps) {
+    final others = {
+      for (final MapEntry(key: keeper, value: movies) in _keptBy.entries)
+        if (keeper != keeps) ...movies,
+      for (final MapEntry(key: movie, value: asks) in _asking.entries)
+        if (asks.any((keeper) => keeper == null || keeper != keeps)) movie,
+    };
+    var spent = 0;
+    for (final movie in others) {
+      spent += _costOf(movie);
+    }
+    final room = _allowance();
+    final fitting = <_Movie>{};
+    for (final movie in asked) {
+      if (others.contains(movie)) {
+        fitting.add(movie);
+        continue;
+      }
+      final cost = _costOf(movie);
+      if (spent + cost <= room) {
+        spent += cost;
+        fitting.add(movie);
+      }
+    }
+    return fitting;
   }
 }

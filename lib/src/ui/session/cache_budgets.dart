@@ -95,9 +95,9 @@ enum CacheBudgetLine {
   /// ([movieOpenBytesOf]), which the session's movie reader keeps within
   /// this line: the cut looked at opens the movies that fit, and the rest
   /// stand blank, warned, till they are rasterized (유저 12-10,
-  /// a-session-opens-at-most-eight-movies-Q2 = 1). The decoders' bytes are
-  /// no census row's — they are the census's 「other」.
-  movies({});
+  /// a-session-opens-at-most-eight-movies-Q2 = 1). The census counts them
+  /// as this line does (`movieDecoders`).
+  movies({'movieDecoders'});
 
   const CacheBudgetLine(this.censusIds);
 

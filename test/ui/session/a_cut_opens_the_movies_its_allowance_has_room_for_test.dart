@@ -11,8 +11,10 @@ import 'package:anicel/src/models/movie_cel.dart';
 import 'package:anicel/src/services/cut_frame_composite_plan.dart';
 import 'package:anicel/src/services/media/video_decode_worker.dart';
 import 'package:anicel/src/services/persistence/app_memory_settings.dart';
+import 'package:anicel/src/ui/diagnostics/memory_census.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_file_settings.dart';
+import 'package:anicel/src/ui/session/cache_budgets.dart';
 import 'package:anicel/src/ui/session/movie_allowance.dart';
 
 import '../../helpers/carried_media_fixture.dart';
@@ -180,6 +182,22 @@ void main() {
     session.movieCels.letGo(export);
     expect(session.movieCels.isPastAllowance(d), isFalse);
     await letGoOfAll(tester, session, top);
+  });
+
+  testWidgets('the memory census counts the open movies as the allowance '
+      'does — the line a ceiling it shows', (tester) async {
+    final (session, top) = await threeMovies(tester);
+    int decoders() => collectMemoryCensus([session]).items
+        .singleWhere((item) => item.id == 'movieDecoders')
+        .bytes;
+    expect(CacheBudgetLine.movies.censusIds, {'movieDecoders'});
+    expect(decoders(), 3 * movieOpenBytes);
+
+    roomFor(session, 2);
+    await tester.runAsync(() => pollUntil(() => openNow(top[2]) == 0));
+    expect(decoders(), 2 * movieOpenBytes);
+    await letGoOfAll(tester, session, top);
+    expect(decoders(), 0);
   });
 
   testWidgets('room come back, the movie past it opens and its warning goes '

@@ -810,6 +810,7 @@ enum AppStrings {
   String get memoryItemStrokePreviews => _s('memoryItemStrokePreviews');
   String get memoryItemTimelineTiles => _s('memoryItemTimelineTiles');
   String get memoryItemMoviePictures => _s('memoryItemMoviePictures');
+  String get memoryItemMovieDecoders => _s('memoryItemMovieDecoders');
   String get memoryItemTileImages => _s('memoryItemTileImages');
   String get memoryItemEngineScratch => _s('memoryItemEngineScratch');
   String get memoryItemGpuInSystem => _s('memoryItemGpuInSystem');
@@ -3043,6 +3044,7 @@ enum AppStrings {
     'memoryItemStrokePreviews': 'Stroke previews',
     'memoryItemTimelineTiles': 'Timeline tile images',
     'memoryItemMoviePictures': 'Reference movie frames',
+    'memoryItemMovieDecoders': 'Reference movie decoders',
     'memoryItemTileImages': 'Canvas tile images',
     'memoryItemEngineScratch': 'Drawing engine scratch',
     'memoryItemGpuInSystem': 'GPU memory in RAM',
@@ -4764,6 +4766,7 @@ enum AppStrings {
     'memoryItemStrokePreviews': 'ストロークのプレビュー',
     'memoryItemTimelineTiles': 'タイムラインのタイル画像',
     'memoryItemMoviePictures': '参照動画のフレーム',
+    'memoryItemMovieDecoders': '参照動画のデコーダー',
     'memoryItemTileImages': 'キャンバスのタイル画像',
     'memoryItemEngineScratch': '描画エンジンの作業バッファ',
     'memoryItemGpuInSystem': 'RAM上のGPUメモリ',
@@ -6875,6 +6878,7 @@ enum AppStrings {
     'memoryItemStrokePreviews': '스트로크 미리보기',
     'memoryItemTimelineTiles': '타임라인 타일 이미지',
     'memoryItemMoviePictures': '참조 동영상 프레임',
+    'memoryItemMovieDecoders': '참조 동영상 디코더',
     'memoryItemTileImages': '캔버스 타일 이미지',
     'memoryItemEngineScratch': '그리기 엔진 작업 버퍼',
     'memoryItemGpuInSystem': 'RAM에 있는 GPU 메모리',
@@ -9022,6 +9026,7 @@ enum AppStrings {
     'memoryItemStrokePreviews': 'Aperçus du tracé',
     'memoryItemTimelineTiles': 'Images des tuiles de la timeline',
     'memoryItemMoviePictures': 'Images des vidéos de référence',
+    'memoryItemMovieDecoders': 'Décodeurs des vidéos de référence',
     'memoryItemTileImages': 'Images des tuiles du canevas',
     'memoryItemEngineScratch': 'Tampons de travail du moteur de dessin',
     'memoryItemGpuInSystem': 'Mémoire GPU en RAM',
@@ -11283,6 +11288,7 @@ enum AppStrings {
     'memoryItemStrokePreviews': '笔画预览',
     'memoryItemTimelineTiles': '时间轴图块图像',
     'memoryItemMoviePictures': '引用视频帧',
+    'memoryItemMovieDecoders': '引用视频解码器',
     'memoryItemTileImages': '画布图块图像',
     'memoryItemEngineScratch': '绘图引擎工作缓冲区',
     'memoryItemGpuInSystem': '位于内存的显存',
