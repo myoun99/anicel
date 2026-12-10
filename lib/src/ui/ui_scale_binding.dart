@@ -13,6 +13,7 @@ import '../services/wait_window.dart' show StepUnderWay;
 import 'debug/input_inspector.dart';
 import 'debug/measurement_mode.dart';
 import 'debug/pointer_clock.dart';
+import 'debug/ui_frame_parts.dart';
 import 'input/ignored_fingers.dart';
 import 'input/merged_notches.dart';
 import 'input/pen_echoes.dart';
@@ -281,7 +282,8 @@ class AnicelBinding extends WidgetsFlutterBinding
         LookOnlyFrames,
         PresentPacing,
         PlatformSemanticsGate,
-        LostScreenFrames {
+        LostScreenFrames,
+        UiFrameTimed {
   /// Initializes the binding (creating it on the first call, as
   /// `WidgetsFlutterBinding.ensureInitialized` does) and starts following
   /// the UI scale.

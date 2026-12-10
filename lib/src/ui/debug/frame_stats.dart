@@ -21,6 +21,7 @@ import 'pointer_clock.dart';
 import 'row_picture_steps.dart';
 import 'screen_asked.dart';
 import 'stroke_steps.dart';
+import 'ui_frame_parts.dart';
 import 'warm_steps.dart';
 
 /// A screen's finish's parts (`ScreenFinish`) in the order the debug
@@ -812,6 +813,7 @@ abstract final class FrameStats {
   static void forgetTheLongest() {
     PointerClock.longestWaits.forget();
     longestBuilds.forget();
+    UiFrameClock.longest.forget();
     longestRasters.forget();
     ScreenTexture.longestUps.forget();
     behindMost.forget();

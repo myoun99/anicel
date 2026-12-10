@@ -1136,7 +1136,7 @@ void main() {
         ('SCREEN', 'behind'),
         (' draw', '1.1'),
         (' finish', '22.2'),
-        (' show', '3.3'),
+        (' finish', 'show p50   3.3'),
         ('  went', 'queue 5.0/5.0  gpu 12.0/12.0  heard 3.0/3.0  together '
             r'2\.2/2\.2$'),
         ('POINTER', '4.4'),

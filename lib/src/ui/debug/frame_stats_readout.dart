@@ -6,6 +6,7 @@ import 'row_picture_steps.dart' show RowPicturesSinceBig;
 import 'screen_asked.dart' show screenAskWords;
 import 'screen_check.dart';
 import 'stroke_steps.dart' show FirstStep, FrameDid, Landing;
+import 'ui_frame_parts.dart';
 
 /// The frame statistics' lines, in the groups the debug window shows them
 /// in (`DebugWindow`): the frame clock, the engine's screens, the pointer
@@ -154,6 +155,9 @@ abstract final class FrameStatsLines {
     'UI      p50${_ms(stats.uiP50)}  '
         'p95${_ms(stats.uiP95)}  '
         'max${_ms(stats.uiWorst)}',
+    // The longest of them part by part, by the app's own clock
+    // ([UiFrameClock]) — its row always there.
+    uiLongestRow(UiFrameClock.longest.all.firstOrNull),
     'LATENCY p50${_ms(stats.latencyP50)}  '
         'p95${_ms(stats.latencyP95)}',
     // What of the latency is neither build nor raster
@@ -186,13 +190,16 @@ abstract final class FrameStatsLines {
           null => '',
           final asked => '  ${screenAskWords(asked)}',
         }}',
+    // The show beside the finish: two short rows were one row more than
+    // the Galaxy Tab's screen holds once the UI's longest frame was told
+    // part by part (`uiLongestRow`, 2026-12-11).
     ' finish p50${_ms(stats.screenFinishP50)}  '
-        'p95${_ms(stats.screenFinishP95)}',
+        'p95${_ms(stats.screenFinishP95)}   '
+        'show p50${_ms(stats.screenShowP50)}  '
+        'p95${_ms(stats.screenShowP95)}',
     // What the finish went to, part by part (`ScreenFinish`), each its
     // p50/p95 — its row always there.
     '  went  ${_wentWords(stats.screenFinishWent)}',
-    ' show   p50${_ms(stats.screenShowP50)}  '
-        'p95${_ms(stats.screenShowP95)}',
     // The waits for a buffer Flutter can no longer read
     // ([FrameStatsSnapshot.surfaceWaits]): none where nothing tells the
     // reads, as on Windows.
