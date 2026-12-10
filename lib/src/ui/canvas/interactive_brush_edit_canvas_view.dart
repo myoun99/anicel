@@ -735,10 +735,13 @@ class _InteractiveBrushEditCanvasViewState
       }
       _toolHolds.handOver = _door;
     }
-    // The fill tool put down: what the fill held goes with it.
-    if (widget.fillRangeAt == null && oldWidget.fillRangeAt != null) {
-      _fill.letGo();
-    }
+    // ⛔Not the fill tool put down: that is the panel's to say
+    // (`_BrushCanvasPanelState._followStructure`, through
+    // [InteractiveBrushEditCanvasView.gradientRangeHold]). ↩️This view let
+    // its fill go whenever the bucket left the hand — a second copy of that
+    // law, which took a tool held only while a key was down (Alt's
+    // eyedropper) for the bucket put down
+    // (a-lone-alt-tap-leaves-the-held-range-deaf-Q1, 유저 2026-12-11).
     if (oldWidget.layerId != widget.layerId ||
         oldWidget.frameId != widget.frameId) {
       _letGoOfWhatIsInFlight();

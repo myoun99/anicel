@@ -134,6 +134,7 @@ import '../../services/layer_pose_paint.dart';
 import '../../services/layer_pose_matrix.dart' show placedRectBounds;
 import 'brush_canvas_defaults.dart';
 import 'brush_tool_state.dart';
+import 'temporary_tool.dart' show ToolHoldMemory;
 import '../../core/dev_profile.dart';
 import '../../core/laid_whole.dart';
 import '../../core/progress_share.dart';
@@ -372,6 +373,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.onStagePlanesSettled,
     this.onTemporaryToolHold,
     this.onTemporaryToolRelease,
+    this.toolHold,
     this.onInvokeAction,
     this.onBrushSizeDragStart,
     this.onBrushSizeDragUpdate,
@@ -979,6 +981,13 @@ class BrushCanvasPanel extends StatefulWidget {
   final void Function(CanvasTool tool)? onTemporaryToolHold;
   final void Function({required bool keep})? onTemporaryToolRelease;
 
+  /// The app's one memory of a tool held — by a key, a mapped button, the
+  /// pen's tail — and of what it sprang from ([ToolHoldMemory]): a tool in
+  /// hand only while it is held is not a tool put down, so the trace and
+  /// the range held for a gradient stay through it. Null = no hold reaches
+  /// this host, and every tool that comes is put down.
+  final ToolHoldMemory? toolHold;
+
   /// PEN-7b: control-mode touch slots — the flip action funnel and the
   /// brush-size drag protocol.
   final void Function(String actionId)? onInvokeAction;
@@ -1585,6 +1594,21 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// the first CHANGE, and a lazy one would take the new brush as the old.
   late (CanvasTool, CanvasShapeKind?) _builtFor;
 
+  /// The tool and shape last PUT DOWN in hand — what the open trace and a
+  /// range held for a gradient belong to. A tool in hand only while it is
+  /// held ([BrushCanvasPanel.toolHold]) puts nothing down: under a live
+  /// hold this stays as it was ([_followStructure]) — ⛔not read off the
+  /// brush then, which a sheet hands as none under a tool it does not run —
+  /// and a panel that mounts under one takes the tool the hold sprang from.
+  /// ⚠️Taken in [initState], as [_builtFor] is.
+  ///
+  /// 🗣️a-lone-alt-tap-leaves-the-held-range-deaf-Q1 (유저 2026-12-11):
+  /// 「누르는 동안만 바뀌는 도구는 내려놓기가 아니다 — 범위 · 다각형이 남는다」.
+  /// Alt tapped alone over a held range brought the eyedropper and took it
+  /// back, and the range went with that switch: the next drag picked a new
+  /// range instead of laying the gradient.
+  late (CanvasTool, CanvasShapeKind?) _putDown;
+
   /// A brush change reaches the tree only when the tool or its shape moved.
   void _handleBrushChanged() {
     // The line from the last stroke is the painting tools' (I-119): it goes
@@ -1595,9 +1619,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     }
   }
 
-  /// Whether the tool or its shape moved since the last build — and if so,
-  /// cancels the open trace (the polygon being traced, the shape waiting
-  /// for its angle — I-190-Q5), and lets go of an outline held for
+  /// Whether the tool or its shape moved since the last build. And where
+  /// the tool or shape PUT DOWN moved ([_putDown]) — a hold moves the hand
+  /// only — cancels the open trace (the polygon being traced, the shape
+  /// waiting for its angle — I-190-Q5), and lets go of an outline held for
   /// its gradient (I-160) by the same law.
   ///
   /// 유저 확정: an open polygon trace survives a frame change and a CUT
@@ -1609,13 +1634,27 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// rather than updated and a check inside it never runs.
   bool _followStructure() {
     final structure = BrushCanvasPanel.structureOf(_brush);
+    if (widget.toolHold?.sprangFrom == null && structure != _putDown) {
+      _putDown = structure;
+      widget.selectionCommands?.abandonTrace();
+      _rangeHold.now?.letGo();
+    }
     if (structure == _builtFor) {
       return false;
     }
     _builtFor = structure;
-    widget.selectionCommands?.abandonTrace();
-    _rangeHold.now?.letGo();
     return true;
+  }
+
+  /// [BrushCanvasPanel.onTemporaryToolRelease] for everything under this
+  /// panel that holds a tool. A hold let go with its tool KEPT (the
+  /// mapping's 「keep」) is a switch, the tool it held put down — and no
+  /// brush change says so, the tool being in hand already.
+  void _releaseHeldTool({required bool keep}) {
+    widget.onTemporaryToolRelease?.call(keep: keep);
+    if (keep) {
+      _followStructure();
+    }
   }
 
   @override
@@ -1636,6 +1675,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     widget.selectionCommands?.addListener(_selectionSeat.handleSelectionChannelChanged);
     _text.bind();
     _builtFor = BrushCanvasPanel.structureOf(_brush);
+    final sprangFrom = widget.toolHold?.sprangFrom;
+    _putDown = sprangFrom == null
+        ? _builtFor
+        : BrushCanvasPanel.structureOf(_brush.copyWith(tool: sprangFrom));
     widget.brushToolState?.addListener(_handleBrushChanged);
     _selectionSeat.bindSelectionHistoryRecorder();
     _bindCutPasteHandler();
@@ -2451,7 +2494,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       // The pen's tail and a button mapped to the eraser — the holds that
       // DRAW. A held pick and the history verbs are [_mappedButtons]'.
       onTemporaryToolHold: widget.onTemporaryToolHold,
-      onTemporaryToolRelease: widget.onTemporaryToolRelease,
+      onTemporaryToolRelease: widget.onTemporaryToolRelease == null
+          ? null
+          : _releaseHeldTool,
       toolHolds: _toolHolds,
       onSourceStrokeCommitted: _handleSourceStrokeCommitted,
       // R22-A: the FILL tool runs through the view's stroke pipeline

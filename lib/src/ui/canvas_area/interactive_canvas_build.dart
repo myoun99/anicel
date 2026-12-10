@@ -572,6 +572,7 @@ class _InteractiveCanvasBuild {
       // the same [TemporaryTool] from the shell.
       onTemporaryToolHold: _temporaryTool.hold,
       onTemporaryToolRelease: _temporaryTool.release,
+      toolHold: _state._toolHold,
       // PEN-7b: the control-mode touch slots — the flip funnel
       // comes from the shell; the brush-size drag lands here
       // (this widget owns the tool state channel).

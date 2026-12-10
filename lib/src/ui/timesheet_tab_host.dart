@@ -20,6 +20,7 @@ import 'canvas/picture_up_view.dart' show PaperViews;
 import 'text/app_strings.dart';
 import 'brush/brush_edit_cache_invalidation_sink.dart';
 import 'brush/brush_tool_state.dart';
+import 'brush/temporary_tool.dart' show ToolHoldMemory;
 import 'brush/canvas_book.dart';
 import 'dialogs/dialog_verb.dart';
 import 'dialogs/timesheet_format_window.dart';
@@ -51,6 +52,7 @@ class TimesheetTabHost extends StatefulWidget {
     this.onViewportChanged,
     this.inkController,
     this.brushToolState,
+    this.toolHold,
     this.brushAllowed = false,
     this.onBrushAllowedChanged,
     this.dataSheet = false,
@@ -85,6 +87,9 @@ class TimesheetTabHost extends StatefulWidget {
   /// depends on the tool state, so only the ink overlay subscribes —
   /// tool switches and setting tweaks must not rebuild the whole document.
   final ValueListenable<BrushToolState>? brushToolState;
+
+  /// Pass-through — see [SheetCanvasPanel.toolHold].
+  final ToolHoldMemory? toolHold;
 
   /// The sheet's brush switch (브러시 허용, owned above the tab group): off
   /// protects the sheet from stray pen marks AND turns taps into
@@ -663,6 +668,7 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
                     book: book,
                     drawingOn: ink != null,
                     brushToolState: widget.brushToolState,
+                    toolHold: widget.toolHold,
                     strokeHold: _strokeHold,
                     content: (context, views) => ListenableBuilder(
                       listenable: _printedNews,

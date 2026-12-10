@@ -14,6 +14,7 @@ import '../widgets/app_icon_button.dart';
 import '../widgets/panel_flyout.dart' show PanelFlyoutEntry;
 import 'brush_canvas_panel.dart';
 import 'brush_tool_state.dart';
+import 'temporary_tool.dart' show ToolHoldMemory;
 import 'canvas_book.dart';
 import 'tool_glyph.dart' show HeldToolGlyph;
 
@@ -94,6 +95,7 @@ class SheetCanvasPanel extends StatefulWidget {
     this.brushSwitch,
     required this.drawingOn,
     this.brushToolState,
+    this.toolHold,
     required this.content,
   });
 
@@ -175,6 +177,10 @@ class SheetCanvasPanel extends StatefulWidget {
   /// handed no tool at all and ran the brush's defaults, and the windows
   /// laid the brush's stroke under whatever was in hand.
   final ValueListenable<BrushToolState>? brushToolState;
+
+  /// Pass-through — see [BrushCanvasPanel.toolHold]: a tool held over the
+  /// tool in hand is no tool put down on the sheet either.
+  final ToolHoldMemory? toolHold;
 
   /// THE SHEET'S BRUSH SWITCH — 「브러시 허용」, at the head of the bar: whether
   /// the brush draws on this sheet (유저 2026-09-25: 「잉크 허용이아니라
@@ -342,6 +348,7 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
       // viewer's: a tip over what it cannot draw on is a false
       // affordance).
       brushToolState: runs ? widget.brushToolState : null,
+      toolHold: widget.toolHold,
       oneFingerAction: runs ? null : CanvasTouchDragAction.navigate,
       runsTheSelectedTool: runs,
       toolCursorsEnabled: runs,

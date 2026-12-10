@@ -33,6 +33,7 @@ import '../brush/brush_canvas_panel.dart';
 import '../brush/canvas_book.dart';
 import '../brush/canvas_selection_commands.dart';
 import '../brush/brush_tool_state.dart';
+import '../brush/temporary_tool.dart' show ToolHoldMemory;
 import '../brush/brush_edit_cache_invalidation_sink.dart';
 import '../brush/cut_into_the_hand.dart';
 import '../brush/sheet_canvas_panel.dart'
@@ -271,6 +272,7 @@ class MediaViewerTabHost extends StatefulWidget {
     this.filePicker,
     this.sound,
     this.brushTool,
+    this.toolHold,
     this.cutPieceSlot,
     this.inkController,
     this.brushAllowed = false,
@@ -394,6 +396,10 @@ class MediaViewerTabHost extends StatefulWidget {
   /// ↩️I-114 gave it one — [brushAllowed], on a file the project carries —
   /// and while it is on the brush reaches the page's ink as on a sheet.
   final ValueListenable<BrushToolState>? brushTool;
+
+  /// Pass-through — see [BrushCanvasPanel.toolHold]: the hold over
+  /// [brushTool].
+  final ToolHoldMemory? toolHold;
 
   /// Where a cut from this viewer lands — the cut tool's one held piece,
   /// the slot the canvas's cuts fill too. Null offers no cut.
@@ -1594,6 +1600,8 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
       // so a press moves the page (F-80). ↩️While it took ink the panel ran
       // no tool and the windows laid the brush under whatever was in hand.
       brushToolState: tool,
+      // The hold is over the workspace's tool only — not the armed cut's.
+      toolHold: identical(tool, widget.brushTool) ? widget.toolHold : null,
       runsTheSelectedTool: tool != null,
       // ⚠️THE SECOND OF ITS KIND: [SheetCanvasPanel] answers its drawingOn
       // with these same answers — the finger, the press, the tool in hand,

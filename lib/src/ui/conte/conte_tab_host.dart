@@ -31,6 +31,7 @@ import '../sheet/sheet_ink_layer.dart'
 import '../sheet/sheet_photo_drop.dart';
 import '../brush/brush_edit_cache_invalidation_sink.dart';
 import '../brush/brush_tool_state.dart';
+import '../brush/temporary_tool.dart' show ToolHoldMemory;
 import '../brush/canvas_book.dart';
 import '../canvas/active_stroke_overlay.dart';
 import '../canvas/picture_up_view.dart' show PaperViews;
@@ -75,6 +76,7 @@ class ConteTabHost extends StatefulWidget {
     this.inkController,
     this.pictures,
     this.brushToolState,
+    this.toolHold,
     this.brushAllowed = false,
     this.onBrushAllowedChanged,
     this.imageFor,
@@ -122,6 +124,9 @@ class ConteTabHost extends StatefulWidget {
   /// The editor's current brush/eraser LISTENABLE (R18 UI-3): only the
   /// ink overlay subscribes — tool switches never rebuild the document.
   final ValueListenable<BrushToolState>? brushToolState;
+
+  /// Pass-through — see [SheetCanvasPanel.toolHold].
+  final ToolHoldMemory? toolHold;
 
   /// The sheet's brush switch (브러시 허용): off protects the page from
   /// stray pen marks AND turns taps back into cell selection (the tap layer
@@ -643,6 +648,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
       book: pages.isEmpty ? null : book,
       drawingOn: _drawing && pages.isNotEmpty,
       brushToolState: widget.brushToolState,
+      toolHold: widget.toolHold,
       strokeHold: _strokeHold,
       content: (context, views) => LayoutBuilder(
         builder: (context, box) => _book(context, views, box.biggest),

@@ -1447,7 +1447,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       openHanded: (handed) => unawaited(_door.open(context, handed)),
       paperEditing: () {
         final tool = widget.brushTool;
-        return tool == null ? null : _views.paperEditingWith(tool);
+        return tool == null
+            ? null
+            : _views.paperEditingWith(tool, widget.toolHold);
       },
       fonts: () => _fonts,
     );
