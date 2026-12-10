@@ -1327,6 +1327,8 @@ void main() {
     'tlProjectAudioRate': (s) => s.tlProjectAudioRate,
     'tlShowSeRows': (s) => s.tlShowSeRows,
     'tlShowCameraRows': (s) => s.tlShowCameraRows,
+    'tlPinSeRows': (s) => s.tlPinSeRows,
+    'tlPinCameraRows': (s) => s.tlPinCameraRows,
     'tlPush': (s) => s.tlPush,
     'tlPull': (s) => s.tlPull,
     'cnHeadCut': (s) => s.cnHeadCut,
