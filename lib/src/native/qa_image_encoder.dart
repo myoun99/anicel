@@ -30,6 +30,27 @@ external int _encodeJpg(
   Pointer<Int32> outSize,
 );
 
+@Native<
+  Int32 Function(
+    Pointer<Uint8>,
+    Int32,
+    Int32,
+    Int32,
+    Int32,
+    Pointer<Pointer<Uint8>>,
+    Pointer<Int32>,
+  )
+>(symbol: 'qa_image_encode_webp')
+external int _encodeWebp(
+  Pointer<Uint8> pixels,
+  int width,
+  int height,
+  int channels,
+  int quality,
+  Pointer<Pointer<Uint8>> outData,
+  Pointer<Int32> outSize,
+);
+
 @Native<Void Function(Pointer<Uint8>)>(symbol: 'qa_image_encode_free')
 external void _free(Pointer<Uint8> data);
 
@@ -60,13 +81,57 @@ abstract final class QaImageEncoder {
         height <= 0) {
       return null;
     }
+    return _handedOver(
+      (outData, outSize) => withNativeBytes(
+        rgb,
+        (input) => _encodeJpg(input, width, height, quality, outData, outSize),
+      ),
+    );
+  }
+
+  /// Encodes top-down straight RGB ([channels] 3) or RGBA (4) into lossy
+  /// WebP bytes at [quality] (1–100) through libwebp; null on refusal (a
+  /// degenerate size, a side past libwebp's 16383).
+  static Uint8List? encodeWebp({
+    required Uint8List pixels,
+    required int width,
+    required int height,
+    required int channels,
+    required int quality,
+  }) {
+    if (debugForceRefusal ||
+        (channels != 3 && channels != 4) ||
+        width <= 0 ||
+        height <= 0 ||
+        pixels.length < width * height * channels) {
+      return null;
+    }
+    return _handedOver(
+      (outData, outSize) => withNativeBytes(
+        pixels,
+        (input) => _encodeWebp(
+          input,
+          width,
+          height,
+          channels,
+          quality,
+          outData,
+          outSize,
+        ),
+      ),
+    );
+  }
+
+  /// The bytes an export hands over through its two outs — copied out and
+  /// the buffer given back; null where it answered 0 or nothing.
+  static Uint8List? _handedOver(
+    int Function(Pointer<Pointer<Uint8>> outData, Pointer<Int32> outSize)
+    encode,
+  ) {
     final outData = calloc<Pointer<Uint8>>();
     final outSize = calloc<Int32>();
     try {
-      final ok = withNativeBytes(
-        rgb,
-        (input) => _encodeJpg(input, width, height, quality, outData, outSize),
-      );
+      final ok = encode(outData, outSize);
       if (ok == 0 || outSize.value <= 0) {
         return null;
       }

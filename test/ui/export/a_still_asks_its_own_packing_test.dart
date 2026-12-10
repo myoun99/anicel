@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/export_format_selection.dart';
 import 'package:anicel/src/ui/export/export_settings_modules.dart';
+import 'package:anicel/src/ui/widgets/field_slider.dart';
 
 /// 🗣️I-214 (유저 2026-12-10): 「출력의 형식쪽, 형식에 맞게 좀 더 옵션 추가. TGA로
 /// 예를들면 압축/비압축같은게 있을거고」 → -Q1 = 1 「업계에 흔한 것만」: a TGA
@@ -24,6 +25,8 @@ void main() {
     'export-format-png-level',
     'export-format-tga-rle-on',
     'export-format-tiff-lzw',
+    'export-format-webp-lossy',
+    'export-format-webp-quality',
   ];
   const alpha = 'export-format-alpha-premultiplied';
 
@@ -73,7 +76,11 @@ void main() {
       'BMP': [alpha],
       'TGA': ['export-format-tga-rle-on', alpha],
       'TIFF': ['export-format-tiff-lzw', alpha],
-      'WEBP': [alpha],
+      'WEBP': [
+        'export-format-webp-lossy',
+        'export-format-webp-quality',
+        alpha,
+      ],
     });
 
     await pump(
@@ -102,6 +109,31 @@ void main() {
       still(
         ExportStillFormat.tiff,
       ).copyWith(alphaKind: ExportAlphaKind.premultiplied),
+    ]);
+  });
+
+  // 🗣️-Q2 = 1 (유저 2026-12-10 「libwebp 를 엔진에 넣는다」): a WebP lossless
+  // or lossy, and the lossy one's quality — whose row stands for both, asked
+  // only of the lossy (no UI that pops into existence).
+  testWidgets('a WebP asks lossless or lossy, and its quality only while '
+      'lossy — the row there all the same', (tester) async {
+    final webp = still(ExportStillFormat.webp);
+    FieldSlider quality() =>
+        tester.widget<FieldSlider>(keyed('export-format-webp-quality'));
+
+    var changed = await pump(tester, webp);
+    expect(quality().onChanged, isNull, reason: 'lossless asks no quality');
+    expect(quality().value, 75);
+    await tester.tap(keyed('export-format-webp-lossy'));
+    expect(changed.single, webp.copyWith(webpLossy: true));
+
+    final lossy = webp.copyWith(webpLossy: true);
+    changed = await pump(tester, lossy);
+    quality().onChanged!(40);
+    await tester.tap(keyed('export-format-webp-lossless'));
+    expect(changed, [
+      lossy.copyWith(webpQuality: 40),
+      lossy.copyWith(webpLossy: false),
     ]);
   });
 

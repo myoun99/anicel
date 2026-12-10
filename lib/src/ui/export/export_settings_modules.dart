@@ -947,12 +947,16 @@ class ExportFormatModule extends StatelessWidget {
 }
 
 /// A still format's own rows — what its file is packed by: a JPG's quality,
-/// a PNG's deflate level, a TGA's run-length switch, a TIFF's compression —
-/// ONE set wherever a still is written, a cel or a paper document, as the
-/// JPG's quality was alone ([ExportJpgQualityRow]).
+/// a PNG's deflate level, a TGA's run-length switch, a TIFF's compression,
+/// a WebP lossless or lossy and its quality — ONE set wherever a still is
+/// written, a cel or a paper document, as the JPG's quality was alone
+/// ([ExportQualityRow]).
 ///
 /// 🗣️I-214-Q1 = 1 (유저 2026-12-10 「업계에 흔한 것만」): TGA compressed or not,
-/// TIFF none / LZW / Deflate, PNG fast ↔ small. Every one loses nothing.
+/// TIFF none / LZW / Deflate, PNG fast ↔ small — every one loses nothing —
+/// and WebP lossless / lossy + quality (-Q2 = 1, libwebp). A lossless
+/// WebP's quality row stays, unasked, where the lossy one asks it: the row
+/// is there for both, as every row is (no UI that pops into existence).
 class ExportStillFormatRows extends StatelessWidget {
   const ExportStillFormatRows({
     super.key,
@@ -962,7 +966,7 @@ class ExportStillFormatRows extends StatelessWidget {
   });
 
   /// Leads each row's key: `-quality`, `-png-level`, `-tga-rle-…`,
-  /// `-tiff-…`.
+  /// `-tiff-…`, `-webp-…` and `-webp-quality`.
   final String keyPrefix;
   final ExportFormatSelection image;
 
@@ -973,7 +977,7 @@ class ExportStillFormatRows extends StatelessWidget {
   Widget build(BuildContext context) {
     final changed = onChanged;
     return switch (image.stillFormat) {
-      ExportStillFormat.jpg => ExportJpgQualityRow(
+      ExportStillFormat.jpg => ExportQualityRow(
         keyValue: '$keyPrefix-quality',
         quality: image.jpgQuality,
         onChanged: changed == null
@@ -1019,17 +1023,41 @@ class ExportStillFormatRows extends StatelessWidget {
             changed?.call(image.copyWith(tiffCompression: compression)),
         enabledFor: (_) => changed != null,
       ),
+      ExportStillFormat.webp => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ExportChoiceRow<bool>(
+            caption: ExportCaption.compression,
+            keyPrefix: '$keyPrefix-webp',
+            values: const [false, true],
+            selected: image.webpLossy,
+            keyOf: (lossy) => lossy ? 'lossy' : 'lossless',
+            labelOf: (lossy) => lossy
+                ? AppText.strings.exWebpLossy
+                : AppText.strings.exWebpLossless,
+            onSelect: (lossy) =>
+                changed?.call(image.copyWith(webpLossy: lossy)),
+            enabledFor: (_) => changed != null,
+          ),
+          ExportQualityRow(
+            keyValue: '$keyPrefix-webp-quality',
+            quality: image.webpQuality,
+            onChanged: changed == null || !image.webpLossy
+                ? null
+                : (quality) => changed(image.copyWith(webpQuality: quality)),
+          ),
+        ],
+      ),
       ExportStillFormat.psd ||
-      ExportStillFormat.bmp ||
-      ExportStillFormat.webp => const SizedBox.shrink(),
+      ExportStillFormat.bmp => const SizedBox.shrink(),
     };
   }
 }
 
-/// 품질: a JPG's quality, 1–100 — ONE row wherever a JPG is written, a cel
-/// or a paper document.
-class ExportJpgQualityRow extends StatelessWidget {
-  const ExportJpgQualityRow({
+/// 품질: a lossy file's quality, 1–100 — ONE row wherever a JPG or a lossy
+/// WebP is written, a cel or a paper document.
+class ExportQualityRow extends StatelessWidget {
+  const ExportQualityRow({
     super.key,
     required this.keyValue,
     required this.quality,

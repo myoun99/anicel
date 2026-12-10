@@ -3,8 +3,16 @@ name = "image_encode"
 version = "0.0.1"
 edition = "2024"
 publish = false
+# libwebp, compiled here (build.rs).
+links = "webp_anicel"
 
 # The app's ledger (native/ledger), which keeps the bytes the C engine's
 # qa_image_encode_jpg wrote before it was deleted.
 [dev-dependencies]
 ledger = { path = "../ledger" }
+
+# libwebp's encoder, compiled from libwebp/ (build.rs) for the lossy WebP
+# the export writes (I-214-Q2 = 1). Pinned to the version the machines'
+# caches hold (관제 12-10: 「=1.11.0 고정으로 가라」).
+[build-dependencies]
+cc = "=1.11.0"

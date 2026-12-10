@@ -350,6 +350,11 @@ const int exportPngFastest = 1;
 const int exportPngSmallest = 9;
 const int defaultExportPngLevel = 6;
 
+/// A lossy WebP's quality, 1–100 — libwebp's own scale. 75 is cwebp's own
+/// default (`-q 75`): 저장 12-10, I-214-Q2 = 1, as the JPG's 90 stands apart
+/// — the two encoders' scales are not one.
+const int defaultExportWebpQuality = 75;
+
 class ExportFormatSelection {
   /// The const form stores the fields verbatim — the defaults are a legal
   /// combination by construction. Every mutating path ([copyWith],
@@ -369,6 +374,8 @@ class ExportFormatSelection {
     this.tiffCompression = ExportTiffCompression.deflate,
     this.pngLevel = defaultExportPngLevel,
     this.alphaKind = ExportAlphaKind.straight,
+    this.webpLossy = false,
+    this.webpQuality = defaultExportWebpQuality,
   });
 
   final ExportMediaKind kind;
@@ -408,6 +415,14 @@ class ExportFormatSelection {
   /// How a still that keeps alpha keeps its colour — asked only of those
   /// ([offersAlphaKind]).
   final ExportAlphaKind alphaKind;
+
+  /// Whether a WebP is lossy (I-214-Q2 = 1, 유저 2026-12-10: 「libwebp 를
+  /// 엔진에 넣는다」). ↩️Lossless always, with no option — the default still.
+  final bool webpLossy;
+
+  /// A lossy WebP's quality, 1–100 (clamped on write) — kept whatever is
+  /// chosen, as the JPG's quality is.
+  final int webpQuality;
 
   bool get isVideo => kind == ExportMediaKind.video;
   bool get isStill => kind == ExportMediaKind.still;
@@ -464,6 +479,8 @@ class ExportFormatSelection {
     ExportTiffCompression? tiffCompression,
     int? pngLevel,
     ExportAlphaKind? alphaKind,
+    bool? webpLossy,
+    int? webpQuality,
   }) => normalized(
     kind: kind ?? this.kind,
     container: container ?? this.container,
@@ -478,6 +495,8 @@ class ExportFormatSelection {
     tiffCompression: tiffCompression ?? this.tiffCompression,
     pngLevel: pngLevel ?? this.pngLevel,
     alphaKind: alphaKind ?? this.alphaKind,
+    webpLossy: webpLossy ?? this.webpLossy,
+    webpQuality: webpQuality ?? this.webpQuality,
   );
 
   /// Legalizes a combination: a codec outside its container snaps to that
@@ -499,6 +518,8 @@ class ExportFormatSelection {
     ExportTiffCompression tiffCompression = ExportTiffCompression.deflate,
     int pngLevel = defaultExportPngLevel,
     ExportAlphaKind alphaKind = ExportAlphaKind.straight,
+    bool webpLossy = false,
+    int webpQuality = defaultExportWebpQuality,
   }) => ExportFormatSelection(
     kind: kind,
     container: container,
@@ -515,6 +536,8 @@ class ExportFormatSelection {
     tiffCompression: tiffCompression,
     pngLevel: pngLevel.clamp(exportPngFastest, exportPngSmallest),
     alphaKind: alphaKind,
+    webpLossy: webpLossy,
+    webpQuality: webpQuality.clamp(1, 100),
   );
 
   Map<String, dynamic> toJson() => {
@@ -536,6 +559,8 @@ class ExportFormatSelection {
       'tiffCompression': tiffCompression.jsonValue,
     if (pngLevel != defaultExportPngLevel) 'pngLevel': pngLevel,
     if (alphaKind != ExportAlphaKind.straight) 'alphaKind': alphaKind.jsonValue,
+    if (webpLossy) 'webpLossy': true,
+    if (webpQuality != defaultExportWebpQuality) 'webpQuality': webpQuality,
   };
 
   static ExportFormatSelection fromJson(Map<String, dynamic> json) =>
@@ -559,6 +584,9 @@ class ExportFormatSelection {
         pngLevel:
             (json['pngLevel'] as num?)?.round() ?? defaultExportPngLevel,
         alphaKind: ExportAlphaKind.fromJson(json['alphaKind']),
+        webpLossy: json['webpLossy'] == true,
+        webpQuality:
+            (json['webpQuality'] as num?)?.round() ?? defaultExportWebpQuality,
       );
 
   @override
@@ -577,7 +605,9 @@ class ExportFormatSelection {
           other.tgaRunLength == tgaRunLength &&
           other.tiffCompression == tiffCompression &&
           other.pngLevel == pngLevel &&
-          other.alphaKind == alphaKind;
+          other.alphaKind == alphaKind &&
+          other.webpLossy == webpLossy &&
+          other.webpQuality == webpQuality;
 
   @override
   int get hashCode => Object.hash(
@@ -594,6 +624,8 @@ class ExportFormatSelection {
     tiffCompression,
     pngLevel,
     alphaKind,
+    webpLossy,
+    webpQuality,
   );
 
   @override

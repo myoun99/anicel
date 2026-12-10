@@ -372,6 +372,27 @@ void main() {
       expect(before.copyWith(pngLevel: 12).pngLevel, 9);
     });
 
+    test('🗣️I-214-Q2 = 1: a WebP is lossless till lossy is asked, its '
+        'quality 75 till moved — both round-trip, both tell two apart, and '
+        'the quality clamps on write', () {
+      const before = ExportFormatSelection(kind: ExportMediaKind.still);
+      expect((before.webpLossy, before.webpQuality), (false, 75));
+      expect(before.toJson().keys, ['kind'], reason: 'defaults say nothing');
+
+      final asked = before.copyWith(webpLossy: true, webpQuality: 40);
+      final back = ExportFormatSelection.fromJson(asked.toJson());
+      expect((back.webpLossy, back.webpQuality), (true, 40));
+      expect(back, asked);
+      expect(before.copyWith(webpLossy: true), isNot(before));
+      expect(before.copyWith(webpQuality: 74), isNot(before));
+      expect(
+        before.copyWith(webpLossy: true).hashCode,
+        isNot(before.hashCode),
+      );
+      expect(before.copyWith(webpQuality: 0).webpQuality, 1);
+      expect(before.copyWith(webpQuality: 140).webpQuality, 100);
+    });
+
     test('🗣️I-214-Q1 = 1: the alpha\'s kind is asked of a still that keeps '
         'alpha — not of an opaque one, a PSD or a movie — and only there '
         'does it premultiply', () {

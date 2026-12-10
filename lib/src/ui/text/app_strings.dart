@@ -1722,6 +1722,8 @@ enum AppStrings {
   String get exAlpha => _s('exAlpha');
   String get exAlphaStraight => _s('exAlphaStraight');
   String get exAlphaPremultiplied => _s('exAlphaPremultiplied');
+  String get exWebpLossless => _s('exWebpLossless');
+  String get exWebpLossy => _s('exWebpLossy');
   String get exAudio => _s('exAudio');
   String get exHandOverDeclined => _s('exHandOverDeclined');
   String get exHandOverPending => _s('exHandOverPending');
@@ -3568,6 +3570,8 @@ enum AppStrings {
     'exAlpha': 'Alpha',
     'exAlphaStraight': 'Straight',
     'exAlphaPremultiplied': 'Premultiplied',
+    'exWebpLossless': 'Lossless',
+    'exWebpLossy': 'Lossy',
     'exAudio': 'Audio',
     'exHandOverDeclined': 'Not handed over — the outputs were let go.',
     'exHandOverPending': 'The outputs have not been handed over yet.',
@@ -5474,6 +5478,8 @@ enum AppStrings {
     'exAlpha': 'アルファ',
     'exAlphaStraight': 'ストレート',
     'exAlphaPremultiplied': 'プリマルチプライ',
+    'exWebpLossless': '可逆',
+    'exWebpLossy': '非可逆',
     'exAudio': '音声',
     'exHandOverDeclined': '渡さなかったため、書き出した結果は破棄しました。',
     'exHandOverPending': '書き出した結果をまだ渡していません。',
@@ -7593,6 +7599,8 @@ enum AppStrings {
     'exAlpha': '알파',
     'exAlphaStraight': '곧은',
     'exAlphaPremultiplied': '미리 곱한',
+    'exWebpLossless': '무손실',
+    'exWebpLossy': '손실',
     'exAudio': '오디오',
     'exHandOverDeclined': '넘기지 않아 내보낸 결과물을 버렸습니다.',
     'exHandOverPending': '결과물을 아직 넘기지 않았습니다.',
@@ -9781,6 +9789,8 @@ enum AppStrings {
     'exAlpha': 'Alpha',
     'exAlphaStraight': 'Directe',
     'exAlphaPremultiplied': 'Prémultipliée',
+    'exWebpLossless': 'Sans perte',
+    'exWebpLossy': 'Avec perte',
     'exAudio': 'Audio',
     'exHandOverDeclined': 'Non transmis — les fichiers exportés ont été abandonnés.',
     'exHandOverPending': 'Les fichiers exportés n’ont pas encore été transmis.',
@@ -11943,6 +11953,8 @@ enum AppStrings {
     'exAlpha': 'Alpha',
     'exAlphaStraight': '直接',
     'exAlphaPremultiplied': '预乘',
+    'exWebpLossless': '无损',
+    'exWebpLossy': '有损',
     'exAudio': '音频',
     'exHandOverDeclined': '未交出，导出的结果已丢弃。',
     'exHandOverPending': '导出的结果尚未交出。',

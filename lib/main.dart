@@ -178,6 +178,14 @@ Future<void> main(List<String> handedAtLaunch) async {
     yield licenceEntry(const [
       'fdlibm',
     ], await rootBundle.loadString('assets/licenses/LICENSE-fdlibm.txt'));
+    // libwebp's encoder, compiled into the GPU engine from its own C for
+    // the lossy WebP the export writes (packages/gpu_engine/rust/native/
+    // image_encode/libwebp, I-214-Q2 = 1): its BSD-3 asks a binary to
+    // reproduce the notice, and Google's patent grant comes with it.
+    yield licenceEntry(const ['libwebp'], [
+      await rootBundle.loadString('assets/licenses/LICENSE-libwebp.txt'),
+      await rootBundle.loadString('assets/licenses/PATENTS-libwebp.txt'),
+    ].join('\n\n'));
     // The dxcompiler.dll the GPU engine compiles its DX12 shaders with ships
     // beside it on Windows: one entry for the three licence texts its zip
     // carries, since the zip does not say which file each covers

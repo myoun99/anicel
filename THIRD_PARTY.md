@@ -81,6 +81,23 @@ the connection round (2026-11-08) the C amalgamation it was ported from
 was vendored at `packages/qa_native/src/third_party/zstd/`, with the same
 `LICENSE`; the crate's `lib.rs` keeps how it was made.
 
+### libwebp (compiled from C)
+
+The lossy WebP encoder of the engine's `image_encode` crate
+(`packages/gpu_engine/rust/native/image_encode/libwebp`): libwebp
+**1.6.0** (`chromium.googlesource.com/webm/libwebp`), from the release
+tarball `libwebp-1.6.0.tar.gz`, SHA-256
+`e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564` —
+the encoder half unchanged (`src/enc`, `src/dsp` without its MIPS files,
+`src/utils`, `src/webp`, `sharpyuv` and the decoder's headers the encoder
+includes; `README.anicel.md` beside it says so). The crate's `build.rs`
+compiles it with each target's C compiler — the one C the engine compiles
+(I-214-Q2 = 1, 유저 2026-12-10). **BSD-3-Clause** (Google) with Google's
+**Additional IP Rights Grant (Patents)** — the texts are the folder's
+`COPYING` and `PATENTS`, bundled at `assets/licenses/LICENSE-libwebp.txt`
+and `assets/licenses/PATENTS-libwebp.txt` and shown in the app's About ▸
+licenses screen (a binary must reproduce the notice).
+
 ### fdlibm (ported to Dart)
 
 `lib/src/core/alike_maths.dart` is a port of FreeBSD msun's `k_sin.c`,
