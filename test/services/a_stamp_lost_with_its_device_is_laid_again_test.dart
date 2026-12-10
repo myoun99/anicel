@@ -265,6 +265,7 @@ void main() {
             ),
             color: 0xFF3366CC,
             opacity: 0.7,
+            antiAlias: true,
           ),
         ),
       );

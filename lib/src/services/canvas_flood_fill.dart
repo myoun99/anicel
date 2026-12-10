@@ -32,7 +32,7 @@ class FloodFillOptions {
   const FloodFillOptions({
     this.tolerance = 32,
     this.expandPx = 1,
-    this.antiAlias = true,
+    this.antiAlias = false,
     this.gapClosePx = 0,
     this.extendBeyondCanvas = false,
     this.source = CanvasReadSource.display,
@@ -68,7 +68,13 @@ class FloodFillOptions {
   /// gap between the fill and anti-aliased ink edges.
   final int expandPx;
 
-  /// One soft pass over the mask edge.
+  /// One soft pass over the mask edge — off till it is turned on.
+  ///
+  /// 🗣️F-687 (유저 2026-12-10): 「채우기 도구들이나 선택도구의 안티앨리어스
+  /// 기본값 없음으로」 — every fill tile starts aliased, as the selection
+  /// tool's edge does (`SelectionMaskOptions.antiAlias`). ⛔The region fill's
+  /// own ways ([buildRegionFillDabs]) keep no default of their own: each is
+  /// told the tile's.
   final bool antiAlias;
 
   /// Close-gap fill (R20-C1, the CSP "틈 닫기"): barriers act as if
@@ -235,7 +241,7 @@ List<BrushDab> buildRegionFillDabs({
   required CanvasSelectionRegion region,
   required int color,
   double opacity = 1.0,
-  bool antiAlias = true,
+  required bool antiAlias,
 }) => regionFillPieces(
   region: region,
   color: color,
@@ -252,7 +258,7 @@ Iterable<BrushDab> regionFillPieces({
   required CanvasSelectionRegion region,
   required int color,
   double opacity = 1.0,
-  bool antiAlias = true,
+  required bool antiAlias,
 }) sync* {
   final area = _areaOf(region, antiAlias: antiAlias);
   if (area == null) {
@@ -288,7 +294,7 @@ Iterable<BrushDab> regionFillPieces({
 FillRange? regionFillRange({
   required CanvasSelectionRegion region,
   double opacity = 1.0,
-  bool antiAlias = true,
+  required bool antiAlias,
 }) {
   final area = _areaOf(region, antiAlias: antiAlias);
   // Nothing the finish pass can grow: it only ever spreads coverage.

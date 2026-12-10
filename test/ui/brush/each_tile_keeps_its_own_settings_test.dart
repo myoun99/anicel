@@ -269,7 +269,7 @@ void main() {
       tool: CanvasTool.fill,
     );
     const reaching = FloodFillOptions(tolerance: 80);
-    const hard = FloodFillOptions(antiAlias: false);
+    const softEdged = FloodFillOptions(antiAlias: true);
 
     test('what is set on the bucket stays there — each shape fill starts '
         'fresh, and keeps its own', () {
@@ -280,7 +280,7 @@ void main() {
       expect(rect.fillOptions, const FloodFillOptions());
 
       final ellipse = rect
-          .copyWith(fillOptions: hard)
+          .copyWith(fillOptions: softEdged)
           .withShapeKind(
             CanvasShapeKind.ellipse,
             forTool: CanvasTool.fillShape,
@@ -288,7 +288,7 @@ void main() {
       expect(ellipse.fillOptions, const FloodFillOptions());
       expect(
         ellipse.copyWith(fillShape: CanvasShapeKind.rect).fillOptions,
-        hard,
+        softEdged,
         reason: 'the rectangle fill, its own',
       );
       expect(
@@ -312,7 +312,7 @@ void main() {
       expect(bucket.activeBlendMode, BrushBlendMode.color);
       expect(
         onTheBucket
-            .copyWith(tool: CanvasTool.fillShape, fillOptions: hard)
+            .copyWith(tool: CanvasTool.fillShape, fillOptions: softEdged)
             .copyWith(tool: CanvasTool.fill)
             .fillOptions,
         const FloodFillOptions(),
@@ -432,5 +432,25 @@ void main() {
       expect(set, isNot(untouched));
       expect(set.hashCode, isNot(untouched.hashCode));
     });
+  });
+  // 🗣️F-687 (유저 2026-12-10): 「채우기 도구들이나 선택도구의 안티앨리어스
+  // 기본값 없음으로」 — every tile of both, the bucket's too.
+  test('every fill tile and every selection tile starts aliased', () {
+    const fresh = BrushToolState.defaults;
+    expect(
+      fresh.copyWith(tool: CanvasTool.fill).fillOptions.antiAlias,
+      isFalse,
+      reason: 'the bucket',
+    );
+    for (final kind in CanvasShapeKind.values) {
+      final fill = fresh.copyWith(tool: CanvasTool.fillShape, fillShape: kind);
+      expect(fill.fillOptions.antiAlias, isFalse, reason: 'fill ${kind.name}');
+      final select = fresh.copyWith(tool: CanvasTool.select, selectShape: kind);
+      expect(
+        select.selectionMaskOptions.antiAlias,
+        isFalse,
+        reason: 'select ${kind.name}',
+      );
+    }
   });
 }
