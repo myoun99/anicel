@@ -194,17 +194,12 @@ class TimelineLegendMenus {
   ]).toList();
 
   /// The section band's flyout — opens with or without a legend.
+  ///
+  /// 🗣️F-689 (유저 2026-12-10): 「위를 카메라 행 표시, 아래를 SE 행 표시로
+  /// 순서바꿈. 이유는 타임라인이 그런순서니까」 — the sections as the rows
+  /// stand, the camera's over the SE's. ↩️The SE's stood first.
   LegendFlyout get sections => () => [
     PanelFlyoutHeader(AppText.strings.tlSections),
-    PanelFlyoutItem(
-      keyValue: 'legend-section-se',
-      label: AppText.strings.tlShowSeRows,
-      shortcuts: const [RailLegendActionIds.sectionSe],
-      icon: Icons.music_note_outlined,
-      enabled: onToggleSection != null,
-      checked: !hiddenSections.contains(TimelineSection.se),
-      onSelected: () => onToggleSection?.call(TimelineSection.se),
-    ),
     PanelFlyoutItem(
       keyValue: 'legend-section-camera',
       label: AppText.strings.tlShowCameraRows,
@@ -213,6 +208,15 @@ class TimelineLegendMenus {
       enabled: onToggleSection != null,
       checked: !hiddenSections.contains(TimelineSection.camera),
       onSelected: () => onToggleSection?.call(TimelineSection.camera),
+    ),
+    PanelFlyoutItem(
+      keyValue: 'legend-section-se',
+      label: AppText.strings.tlShowSeRows,
+      shortcuts: const [RailLegendActionIds.sectionSe],
+      icon: Icons.music_note_outlined,
+      enabled: onToggleSection != null,
+      checked: !hiddenSections.contains(TimelineSection.se),
+      onSelected: () => onToggleSection?.call(TimelineSection.se),
     ),
   ];
 

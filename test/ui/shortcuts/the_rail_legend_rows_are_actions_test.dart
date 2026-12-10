@@ -27,6 +27,7 @@ import 'package:anicel/src/ui/shortcuts/shortcut_shelf.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart';
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_header.dart';
+import 'package:anicel/src/ui/widgets/panel_flyout.dart' show flyoutRowsOf;
 import 'package:anicel/src/ui/timeline/timeline_legend_menus.dart';
 import 'package:anicel/src/ui/timeline/xsheet_timeline_grid.dart';
 
@@ -156,6 +157,22 @@ void main() {
       expect(
         AppStrings.of(AppLanguage.ko).shortcutShelfName('layerHeader', ''),
         '레이어 머리',
+      );
+    });
+
+    test('🗣️F-689: the sections stand as the rows do — the camera\'s over '
+        'the SE\'s, in the flyout and on the shortcut list', () {
+      final sections = [
+        for (final row in flyoutRowsOf(fullest().sections()))
+          row.keyValue,
+      ];
+      expect(sections, ['legend-section-camera', 'legend-section-se']);
+      final ids = [
+        for (final definition in editorActionDefinitions) definition.id,
+      ];
+      expect(
+        ids.indexOf(RailLegendActionIds.sectionCamera),
+        ids.indexOf(RailLegendActionIds.sectionSe) - 1,
       );
     });
 

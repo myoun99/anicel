@@ -506,13 +506,14 @@ EditorActionDefinition _railLegendAction(
 List<EditorActionDefinition> _railLegendActions() {
   AppStrings s(AppLanguage language) => AppStrings.of(language);
   return [
-    _railLegendAction(
-      RailLegendActionIds.sectionSe,
-      (l) => s(l).tlShowSeRows,
-    ),
+    // F-689: the sections as their flyout lists them, the camera's first.
     _railLegendAction(
       RailLegendActionIds.sectionCamera,
       (l) => s(l).tlShowCameraRows,
+    ),
+    _railLegendAction(
+      RailLegendActionIds.sectionSe,
+      (l) => s(l).tlShowSeRows,
     ),
     _railLegendAction(
       RailLegendActionIds.sheetAllOn,
