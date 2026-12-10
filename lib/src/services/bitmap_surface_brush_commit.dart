@@ -314,24 +314,41 @@ BrushSurfaceMaterialization stampInItsModeOnBitmapSurface({
   return _materialized(surface, tiles);
 }
 
-/// [stampInItsModeOnBitmapSurface] with no wait for the GPU, as
-/// [materializeStampOnceTold] is the materialize's: asked now, answered
-/// once the GPU has said what each tile became. [unput] as there.
+/// One stamp at full strength a road with no wait lays: [dab] on [surface]
+/// in [blendMode], within [selection] ([stampPieceOnceTold]).
+typedef StampPiece = ({
+  BitmapSurface surface,
+  BrushDab dab,
+  BrushBlendMode blendMode,
+  SelectionClip? selection,
+});
+
+/// [piece] laid with no wait for the GPU on the road the commit lays it by
+/// — in its mode where its blend takes the whole stroke
+/// ([stampInItsModeOnBitmapSurface]), the materialize where it does not
+/// ([materializeStampOnceTold]): asked now, answered once the GPU has said
+/// what each tile became. [unput] as there.
 ///
 /// 🗣️the-stamp-cursor-rebuilds-on-every-hover-move-Q1 = a (유저
 /// 2026-12-10): 「한 프레임 늦게 따라가도 된다 — 앱이 안 멈춤」 — the stamp's
-/// ghost, laid in its mode, waits for no GPU.
-Future<BrushSurfaceMaterialization> stampInItsModeOnceTold({
-  required BitmapSurface surface,
-  required BrushDabSequence stroke,
-  required BrushBlendMode blendMode,
-  SelectionClip? selection,
+/// ghost waits for no GPU, laid in its mode or not.
+Future<BrushSurfaceMaterialization> stampPieceOnceTold(
+  StampPiece piece, {
   required void Function() unput,
 }) async {
+  final (:surface, :dab, :blendMode, :selection) = piece;
+  if (!blendMode.blendsTheWholeStroke) {
+    return materializeStampOnceTold(
+      surface: surface,
+      dab: dab,
+      selection: selection,
+      unput: unput,
+    );
+  }
   drawnByTheEngineAlone(surface.tileSize);
   final tiles = await _stampOnceTold(
     surface,
-    _inItsMode(stroke, blendMode),
+    _inItsMode(BrushDabSequence([dab]), blendMode),
     selection,
     unput,
   );

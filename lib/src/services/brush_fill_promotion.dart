@@ -79,32 +79,15 @@ List<PromotedStrokeTile> promoteFillDabs({
 /// ⚠️NOT A SECOND WAY TO THE PIXELS: one stamp at full strength reaches the
 /// commit's own function
 /// ([brushCommitResultForBrushDabSequenceOnBitmapSurface]) on one of two
-/// roads — in its mode where [blendMode] takes the whole stroke, the
-/// materialize where it does not — and each has its door with no wait
-/// ([stampInItsModeOnceTold], [materializeStampOnceTold]), held to the
-/// waited one tile for tile
+/// roads — in its mode where its blend takes the whole stroke, the
+/// materialize where it does not — and both have one door with no wait
+/// ([stampPieceOnceTold]), held to the waited one tile for tile
 /// (a_piece_promoted_once_told_is_the_piece_promoted_waited_test.dart).
-Future<List<PromotedStrokeTile>> promoteFillDabOnceTold({
-  required BitmapSurface surface,
-  required BrushDab dab,
-  required BrushBlendMode blendMode,
-  required SelectionClip? selection,
+Future<List<PromotedStrokeTile>> promoteFillDabOnceTold(
+  StampPiece piece, {
   required void Function() unput,
 }) async {
-  final made = blendMode.blendsTheWholeStroke
-      ? await stampInItsModeOnceTold(
-          surface: surface,
-          stroke: BrushDabSequence([dab]),
-          blendMode: blendMode,
-          selection: selection,
-          unput: unput,
-        )
-      : await materializeStampOnceTold(
-          surface: surface,
-          dab: dab,
-          selection: selection,
-          unput: unput,
-        );
+  final made = await stampPieceOnceTold(piece, unput: unput);
   if (!made.hasChanges) {
     return const [];
   }

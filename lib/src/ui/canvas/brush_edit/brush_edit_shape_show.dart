@@ -524,10 +524,12 @@ class _ShapeLaying {
       final dab = _nextDab();
       _put(
         await promoteFillDabOnceTold(
-          surface: _laidOn,
-          dab: dab,
-          blendMode: area.blend,
-          selection: area.selection(),
+          (
+            surface: _laidOn,
+            dab: dab,
+            blendMode: area.blend,
+            selection: area.selection(),
+          ),
           unput: () {
             failed = true;
             unput(this);

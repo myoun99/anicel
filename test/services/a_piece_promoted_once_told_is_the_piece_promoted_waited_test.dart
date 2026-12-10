@@ -144,10 +144,12 @@ void main() {
     );
     final told = await patiently(
       promoteFillDabOnceTold(
-        surface: surface,
-        dab: dab,
-        blendMode: blend,
-        selection: selection,
+        (
+          surface: surface,
+          dab: dab,
+          blendMode: blend,
+          selection: selection,
+        ),
         unput: () => unput += 1,
       ),
     );
@@ -215,10 +217,12 @@ void main() {
       expect(
         await patiently(
           promoteFillDabOnceTold(
-            surface: surface,
-            dab: dab,
-            blendMode: blend,
-            selection: within,
+            (
+              surface: surface,
+              dab: dab,
+              blendMode: blend,
+              selection: within,
+            ),
             unput: () => unput += 1,
           ),
         ),
