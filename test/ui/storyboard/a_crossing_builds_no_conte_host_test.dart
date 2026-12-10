@@ -30,6 +30,7 @@ import 'package:anicel/src/ui/storyboard_tab_host.dart';
 import 'package:anicel/src/ui/timeline/berth_row.dart';
 
 import '../../helpers/storyboard_host.dart';
+import '../../helpers/until_the_words_land.dart';
 
 /// 🗣️F-657 (유저 12-10: 「컷 경계 넘어가는건 여전히 조금 무겁긴」): A CUT A
 /// SCRUB CROSSES BUILDS NO CONTE HOST, and the panel shows what a build of
@@ -63,10 +64,11 @@ Layer _row(
   timeline: {0: TimelineExposure.drawing(FrameId('$cut-$id-0'), length: 12)},
 );
 
-/// Four cuts of twelve frames whose conte rows each show the cut they are
-/// in: named for it, the second's eye shut, the third holding none (its
-/// rows stand for the first cut's), the fourth's lanes twirled open on a
-/// canvas twice the size — and each camera framing elsewhere.
+/// Four cuts of twelve frames whose rows each show the cut they are in: a
+/// camera named for it, framing elsewhere; a conte row named for it — the
+/// second's eye shut, the third holding none (its rows stand for the first
+/// cut's), the fourth's lanes twirled open on a canvas twice the size, and
+/// a row riding below it there alone.
 Project _film() => Project(
   id: const ProjectId('p'),
   name: 'P',
@@ -92,11 +94,24 @@ Project _film() => Project(
             ),
             layers: [
               Layer(
+                id: LayerId('c$i-camera'),
+                name: 'Cam ${'ABCD'[i]}',
+                kind: LayerKind.camera,
+                frames: const [],
+              ),
+              Layer(
                 id: LayerId('c$i-cel'),
                 name: 'A',
                 frames: const [],
                 timeline: const {},
               ),
+              if (i == 3)
+                _row(
+                  'c$i',
+                  'under',
+                  'Under D',
+                  placement: AttachedPlacement.below,
+                ),
               if (i != 2) ...[
                 _row(
                   'c$i',
@@ -119,9 +134,11 @@ Project _film() => Project(
   ],
 );
 
-/// The screen as it is now.
+/// The screen as it is now — its words landed, so a name baked on one side
+/// of a comparison is not a stand-in on the other.
 Future<Uint8List> _shot(WidgetTester tester) async {
   await tester.pumpAndSettle();
+  await untilTheWordsLand(tester);
   final boundary = tester.renderObject<RenderRepaintBoundary>(
     find
         .ancestor(
@@ -176,8 +193,14 @@ void main() {
       const LayerId('c1-conte'),
       reason: 'not vacuous: the head stands for the cut crossed into',
     );
-    expect(identical(tester.widget(find.byType(StoryboardTabHost)), host), isTrue);
-    expect(identical(tester.widget(find.byType(StoryboardPanel)), panel), isTrue);
+    expect(
+      identical(tester.widget(find.byType(StoryboardTabHost)), host),
+      isTrue,
+    );
+    expect(
+      identical(tester.widget(find.byType(StoryboardPanel)), panel),
+      isTrue,
+    );
   });
 
   /// [session]'s conte as a build of it shows it: the tab put up anew.
@@ -200,8 +223,21 @@ void main() {
     await pumpStoryboardHostOn(tester, session);
     session.frameScrub.scrubGlobalFrame(2);
     await tester.pumpAndSettle();
+    // What the rows show of the cut stood in, read where it shows: the
+    // camera row's name.
+    final camera = find.byKey(const ValueKey('storyboard-camera-label-t'));
     for (final frame in [14, 26, 38, 2, 38, 14]) {
       session.frameScrub.scrubGlobalFrame(frame);
+      await tester.pumpAndSettle();
+      final cut = session.activeCutId!.value;
+      expect(
+        find.descendant(
+          of: camera,
+          matching: find.text('Cam ${'ABCD'[int.parse(cut[1])]}'),
+        ),
+        findsOneWidget,
+        reason: 'the camera row is named for $cut',
+      );
       final crossed = await _shot(tester);
       final built = await builtAnew(tester, session);
       expect(
@@ -213,7 +249,7 @@ void main() {
   });
 
   testWidgets('a crossing with the solo on shows what a build would — the '
-      'eyes go back in the cut left and solo the one come to (F-635)', (
+      'solo stays up (F-635)', (
     tester,
   ) async {
     final session = EditorSessionManager(initialProject: _film());
@@ -226,8 +262,19 @@ void main() {
     );
     session.visibilitySolo.toggleLayerVisibilitySolo();
     await tester.pumpAndSettle();
-    for (final frame in [38, 2]) {
-      session.frameScrub.scrubGlobalFrame(frame);
+    expect(
+      session.visibilitySolo.layerVisibilitySoloEnabled,
+      isTrue,
+      reason: '⛔premise',
+    );
+    for (final cut in ['c1', 'c3', 'c0']) {
+      session.standing.selectCut(CutId(cut));
+      await tester.pumpAndSettle();
+      expect(
+        session.visibilitySolo.layerVisibilitySoloEnabled,
+        isTrue,
+        reason: '⛔premise: the solo stays up (F-635)',
+      );
       final crossed = await _shot(tester);
       final built = await builtAnew(tester, session);
       expect(
@@ -235,6 +282,42 @@ void main() {
         0,
         reason: 'crossed into ${session.activeCutId}',
       );
+    }
+  });
+
+  testWidgets('a crossing onto another track shows what a build would — '
+      'the rail\'s row goes with the track', (tester) async {
+    Track track(String id) => Track(
+      id: TrackId(id),
+      name: id.toUpperCase(),
+      cuts: [
+        for (var i = 0; i < 2; i += 1)
+          Cut(
+            id: CutId('$id$i'),
+            name: '$id$i',
+            duration: 12,
+            canvasSize: const CanvasSize(width: 64, height: 36),
+            layers: [_row('$id$i', 'conte', 'Conte $id$i')],
+          ),
+      ],
+    );
+    final session = EditorSessionManager(
+      initialProject: Project(
+        id: const ProjectId('p'),
+        name: 'P',
+        createdAt: DateTime.utc(2026, 12, 11),
+        tracks: [track('t'), track('u')],
+      ),
+    );
+    addTearDown(session.dispose);
+    await pumpStoryboardHostOn(tester, session);
+    for (final cut in [const CutId('u1'), const CutId('t0')]) {
+      final row = session.selectedRow;
+      session.standing.selectCut(cut);
+      expect(session.selectedRow, isNot(row), reason: '⛔premise');
+      final crossed = await _shot(tester);
+      final built = await builtAnew(tester, session);
+      expect(_unlike(crossed, built), 0, reason: 'crossed into $cut');
     }
   });
 

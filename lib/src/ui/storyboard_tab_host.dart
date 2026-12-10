@@ -179,13 +179,12 @@ class StoryboardTabHost extends StatefulWidget {
   /// it stands in, which what shows them hears itself
   /// ([StoryboardPanel.stoodCut], [StoryboardPanel.currentRowHooks],
   /// [EditorSessionManager.newsBesideTheCutRevision]) — and what a crossing
-  /// moves with them that the panel is handed: the rail's row, the project
-  /// (a solo's eyes go with the cut — F-635) and the camera's frame.
+  /// moves with them that the panel is handed: the rail's row (the track
+  /// goes with the cut) and the project (a solo's eyes go with it, F-635).
   static Object printedBy(EditorSessionManager session) => (
     news: session.newsBesideTheCutRevision,
     row: session.selectedRow,
     project: ByIdentity(session.repository.requireProject()),
-    pose: session.camera.cameraFrameSize,
   );
 
   @override
