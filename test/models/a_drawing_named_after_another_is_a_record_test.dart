@@ -123,9 +123,13 @@ void main() {
     }
   });
 
-  test('a spelling missing a field, or of no family letter, is refused', () {
+  test('a spelling missing a field or its field mark, or of no family '
+      'letter, is refused', () {
     for (final broken in [
       '\u0001m\u001fa-row',
+      // No field mark after the family's letter — of a family known or not.
+      '\u0001m-a-row\u001f1',
+      '\u0001zx',
       '\u0001s\u001fa-row\u001f3',
       '\u0001p\u001fnot-a-page',
       '\u0001',
