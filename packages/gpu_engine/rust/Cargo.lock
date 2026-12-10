@@ -1782,6 +1782,7 @@ dependencies = [
  "objc2-core-video",
  "objc2-foundation",
  "oracle",
+ "sha2",
  "windows",
 ]
 

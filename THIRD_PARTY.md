@@ -142,6 +142,26 @@ NuGet package of it, and the Microsoft terms as the closed-source
 notice and no agreement to the terms is asked (유저 2026-11-07,
 gpu-engine-feasibility-Q6).
 
+### FFmpeg (ProRes decoder)
+
+FFmpeg 9.1's libavcodec and libavutil, built for the app with the ProRes
+decoder alone — `avcodec_anicel-63.dll` and `avutil_anicel-61.dll` on
+Windows x64, `libavcodec_anicel.so` and `libavutil_anicel.so` on Android
+arm64 — which the GPU engine loads while the app runs to read Apple ProRes
+movies, and which ship beside it. **GNU Lesser General Public License
+version 2.1 or later**; no GPL or nonfree part is enabled. Not vendored:
+`packages/gpu_engine/rust/native/video/build.rs` downloads
+`anicel-ffmpeg-9.1-prores-r1.zip` from the app's own GitHub release
+`ffmpeg-9.1-r1` — the zip's and each library's SHA-256 pinned there — and
+the build hook bundles the target's two. The same release carries the
+unmodified upstream source (`ffmpeg-9.1.tar.xz` with its signature) and the
+scripts they were built with. FFmpeg's `COPYING.LGPLv2.1` from the zip is
+bundled at `assets/licenses/LICENSE-FFmpeg-LGPL-2.1.txt` (its digest pinned
+in `build.rs`) and shown in the app's About ▸ licenses screen after
+`assets/licenses/NOTICE-FFmpeg.txt`, which names the release and gives the
+Independent JPEG Group's credit for the libjpeg IDCT (`jrevdct.c`) the
+decoder is built with.
+
 ## Sheet layouts read from other applications
 
 ### The XDTS Viewer's timesheets

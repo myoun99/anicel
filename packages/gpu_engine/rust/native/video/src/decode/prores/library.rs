@@ -151,10 +151,11 @@ fn path_of(file: &str) -> PathBuf {
 }
 
 /// Where `file` is for cargo's tests, whose engine is the test binary,
-/// beside which nothing installs it: in the folder `VIDEO_FFMPEG` names.
+/// beside which nothing installs it: where build.rs put the pinned copy —
+/// nowhere for a target it has none for.
 #[cfg(test)]
 fn path_of(file: &str) -> PathBuf {
-    std::env::var_os("VIDEO_FFMPEG").map_or_else(|| PathBuf::from(file), |folder| PathBuf::from(folder).join(file))
+    option_env!("VIDEO_FFMPEG").map_or_else(|| PathBuf::from(file), |folder| PathBuf::from(folder).join(file))
 }
 
 /// Where `file` is on Android: by its name alone, which the loader looks

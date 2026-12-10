@@ -5,7 +5,8 @@
 //! anybody's work: what each frame holds is what the test wrote.
 //!
 //! ⚠️The decoder is FFmpeg's libraries as the app bundles them; cargo's
-//! tests find them in the folder `VIDEO_FFMPEG` names (`library.rs`).
+//! tests load the copy build.rs fetched (`library.rs`), and a target it
+//! pins none for marks the tests that decode ignored.
 
 use super::library::{Decoder, Library, format_of};
 use super::movie::{Movie, PRORES, Sample};
@@ -302,7 +303,7 @@ fn a_movie_that_names_nothing_is_studio_and_upright() {
 
 /// FFmpeg's decoder, which these tests need.
 fn library() -> &'static Library {
-    Library::get().expect("FFmpeg's libraries: VIDEO_FFMPEG names their folder")
+    Library::get().expect("FFmpeg's libraries, which build.rs fetched")
 }
 
 
@@ -338,6 +339,7 @@ fn flat(decoder: &mut Decoder, frame: &[u8]) -> ((u32, u32, bool), (usize, usize
 // halved chroma, 4444 at twelve with whole chroma — every sample what its
 // DC makes, over every slice.
 #[test]
+#[cfg_attr(not(ffmpeg), ignore = "no FFmpeg is pinned for this target (build.rs)")]
 fn a_prores_frame_decodes_as_its_kind_says() {
     let mut half = Decoder::new(library(), *b"apcn").expect("a 422 decoder");
     let made = flat(&mut half, &frame(64, 32, [dc_of(720, 10), dc_of(400, 10), dc_of(800, 10)], false, None));
@@ -369,6 +371,7 @@ fn frame_of(handle: i32, index: i64, bytes: usize) -> Vec<u8> {
 // box says, each frame its own picture whatever order they are asked in,
 // made RGB by the colours it names — and as NV12, and out of a span.
 #[test]
+#[cfg_attr(not(ffmpeg), ignore = "no FFmpeg is pinned for this target (build.rs)")]
 fn a_prores_movie_is_read_through_the_one_door() {
     use super::super::{qa_video_decode_close, qa_video_decode_info, qa_video_decode_open, qa_video_decode_open_nv12};
     use super::super::{qa_video_decode_open_span, tests::one_at_a_time};
@@ -416,6 +419,7 @@ fn a_prores_movie_is_read_through_the_one_door() {
 // reads it (`movie_box::media_start`): the first picture is passed over
 // and the movie is one frame shorter.
 #[test]
+#[cfg_attr(not(ffmpeg), ignore = "no FFmpeg is pinned for this target (build.rs)")]
 fn a_movie_starts_where_its_edit_list_says() {
     use super::super::{qa_video_decode_close, qa_video_decode_info, qa_video_decode_open, tests::one_at_a_time};
     use crate::colour::BT601;
@@ -452,6 +456,7 @@ fn a_table_that_counts_past_its_box_is_not_read() {
 // twelve (0x80 → 0x808) and the document's RGBA carries it at eight
 // again — straight, its colour untouched.
 #[test]
+#[cfg_attr(not(ffmpeg), ignore = "no FFmpeg is pinned for this target (build.rs)")]
 fn a_4444_movie_keeps_its_alpha() {
     use super::super::{qa_video_decode_close, qa_video_decode_open, tests::one_at_a_time};
     use crate::colour::BT601;

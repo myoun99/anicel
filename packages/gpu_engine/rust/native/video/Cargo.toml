@@ -3,6 +3,9 @@ name = "video"
 version = "0.0.1"
 edition = "2024"
 publish = false
+# FFmpeg's libraries' folder, which the engine's build hands its hook
+# (build.rs; the engine's reads DEP_ANICEL_FFMPEG_DIR). No library is linked.
+links = "anicel_ffmpeg"
 
 [dependencies]
 media = { path = "../media" }
@@ -96,6 +99,11 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
   "NSValue",
   "objc2-core-foundation",
 ] }
+
+# FFmpeg's zip and each file of it checked against its pin (build.rs), as
+# the engine's build checks DXC's — the crate is already in the lock as its.
+[build-dependencies]
+sha2 = "0.10"
 
 # A medium framed as the save frames it (native/oracle's `framed`), for the
 # decoder's span test. ↩️And the C answer key, the engine's qa_video_*, until

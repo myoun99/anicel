@@ -189,6 +189,20 @@ Future<void> main(List<String> handedAtLaunch) async {
       await rootBundle.loadString('assets/licenses/LICENSE-DXC-MIT.txt'),
       await rootBundle.loadString('assets/licenses/LICENSE-DXC-MS.txt'),
     ].join('\n\n'));
+    // FFmpeg's libavcodec and libavutil, the ProRes decoder the engine loads
+    // on Windows and Android (packages/gpu_engine/rust/native/video/
+    // build.rs): the LGPL asks for its text and the way to the source, which
+    // the notice names — the release the build fetches them from — and the
+    // IJG's credit, for the libjpeg IDCT the decoder is built with (card
+    // a-prores-mov-does-not-open-on-windows).
+    yield licenceEntry(const [
+      'FFmpeg',
+    ], [
+      await rootBundle.loadString('assets/licenses/NOTICE-FFmpeg.txt'),
+      await rootBundle.loadString(
+        'assets/licenses/LICENSE-FFmpeg-LGPL-2.1.txt',
+      ),
+    ].join('\n\n'));
     // The registry crates the GPU engine's library carries, on every target
     // it is built for: one entry a licence text, naming each crate under it
     // (tool/crate_notices.dart writes the file from the engine's lock, and
