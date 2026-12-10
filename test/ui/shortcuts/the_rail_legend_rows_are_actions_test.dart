@@ -65,6 +65,7 @@ LayerLegendCallbacks everyVerb() => LayerLegendCallbacks(
 TimelineLegendMenus fullest() => TimelineLegendMenus(
   legend: everyVerb(),
   onToggleSection: (_) {},
+  onTogglePin: (_) {},
   marksInUse: () => {
     ...everyLayerMark(),
     for (final take in LayerMark.takeChoices) LayerMark.none.withTake(take),
@@ -166,14 +167,23 @@ void main() {
         for (final row in flyoutRowsOf(fullest().sections()))
           row.keyValue,
       ];
-      expect(sections, ['legend-section-camera', 'legend-section-se']);
+      // Each section's pin over its show (F-689 ②).
+      expect(sections, [
+        'legend-section-camera-pin',
+        'legend-section-camera',
+        'legend-section-se-pin',
+        'legend-section-se',
+      ]);
       final ids = [
         for (final definition in editorActionDefinitions) definition.id,
       ];
-      expect(
-        ids.indexOf(RailLegendActionIds.sectionCamera),
-        ids.indexOf(RailLegendActionIds.sectionSe) - 1,
-      );
+      final first = ids.indexOf(RailLegendActionIds.pinCamera);
+      expect(ids.sublist(first, first + 4), [
+        RailLegendActionIds.pinCamera,
+        RailLegendActionIds.sectionCamera,
+        RailLegendActionIds.pinSe,
+        RailLegendActionIds.sectionSe,
+      ]);
     });
 
     test('a row is named by its own words where they say what it does, and '

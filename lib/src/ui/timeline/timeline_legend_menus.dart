@@ -205,25 +205,56 @@ class TimelineLegendMenus {
   /// 🗣️F-689 (유저 2026-12-10): 「위를 카메라 행 표시, 아래를 SE 행 표시로
   /// 순서바꿈. 이유는 타임라인이 그런순서니까」 — the sections as the rows
   /// stand, the camera's over the SE's. ↩️The SE's stood first.
+  ///
+  /// Each section's PIN stands over its show (F-689: 「각 버튼 위에 섹션
+  /// 고정 버튼 넣음. se행표시 위에 se행고정 이런식」).
   LegendFlyout get sections => () => [
     PanelFlyoutHeader(AppText.strings.tlSections),
-    PanelFlyoutItem(
-      keyValue: 'legend-section-camera',
-      label: AppText.strings.tlShowCameraRows,
-      shortcuts: const [RailLegendActionIds.sectionCamera],
+    ..._sectionRows(
+      TimelineSection.camera,
+      key: 'legend-section-camera',
+      pin: (AppText.strings.tlPinCameraRows, RailLegendActionIds.pinCamera),
+      show: (
+        AppText.strings.tlShowCameraRows,
+        RailLegendActionIds.sectionCamera,
+      ),
       icon: Icons.videocam_outlined,
-      enabled: onToggleSection != null,
-      checked: !hiddenSections.contains(TimelineSection.camera),
-      onSelected: () => onToggleSection?.call(TimelineSection.camera),
+    ),
+    ..._sectionRows(
+      TimelineSection.se,
+      key: 'legend-section-se',
+      pin: (AppText.strings.tlPinSeRows, RailLegendActionIds.pinSe),
+      show: (AppText.strings.tlShowSeRows, RailLegendActionIds.sectionSe),
+      icon: Icons.music_note_outlined,
+    ),
+  ];
+
+  /// [section]'s two rows: its pin — lit while pinned, hidden or not
+  /// (F-689-Q1) — over its show.
+  List<PanelFlyoutItem> _sectionRows(
+    TimelineSection section, {
+    required String key,
+    required (String, String) pin,
+    required (String, String) show,
+    required IconData icon,
+  }) => [
+    PanelFlyoutItem(
+      keyValue: '$key-pin',
+      label: pin.$1,
+      shortcuts: [pin.$2],
+      icon: Icons.push_pin_outlined,
+      enabled: onTogglePin != null,
+      checked: pinnedSections.contains(section),
+      onSelected: () => onTogglePin?.call(section),
     ),
     PanelFlyoutItem(
-      keyValue: 'legend-section-se',
-      label: AppText.strings.tlShowSeRows,
-      shortcuts: const [RailLegendActionIds.sectionSe],
-      icon: Icons.music_note_outlined,
+      keyValue: key,
+      label: show.$1,
+      shortcuts: [show.$2],
+      icon: icon,
       enabled: onToggleSection != null,
-      checked: !hiddenSections.contains(TimelineSection.se),
-      onSelected: () => onToggleSection?.call(TimelineSection.se),
+      checked: !hiddenSections.contains(section),
+      onSelected: () => onToggleSection?.call(section),
     ),
   ];
 

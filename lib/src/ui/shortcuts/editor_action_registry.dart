@@ -453,6 +453,8 @@ String soundPresetActionLabel(SoundPreset preset, AppLanguage language) =>
 abstract final class RailLegendActionIds {
   static const sectionSe = 'rail-section-se';
   static const sectionCamera = 'rail-section-camera';
+  static const pinSe = 'rail-pin-se';
+  static const pinCamera = 'rail-pin-camera';
   static const sheetAllOn = 'rail-sheet-all-on';
   static const sheetAllOff = 'rail-sheet-all-off';
   static const soloSheet = 'rail-solo-sheet';
@@ -508,8 +510,16 @@ List<EditorActionDefinition> _railLegendActions() {
   return [
     // F-689: the sections as their flyout lists them, the camera's first.
     _railLegendAction(
+      RailLegendActionIds.pinCamera,
+      (l) => s(l).tlPinCameraRows,
+    ),
+    _railLegendAction(
       RailLegendActionIds.sectionCamera,
       (l) => s(l).tlShowCameraRows,
+    ),
+    _railLegendAction(
+      RailLegendActionIds.pinSe,
+      (l) => s(l).tlPinSeRows,
     ),
     _railLegendAction(
       RailLegendActionIds.sectionSe,
