@@ -6,7 +6,7 @@ import 'package:anicel/src/ui/timeline/timeline_section_runs.dart';
 /// 🗣️F-689 (유저 2026-12-10): 「동작은 엑셀이나 구글스프레드시트 행/열
 /// 고정이랑 똑같음」 — the rows a pin keeps in view, counted from the end
 /// the sections stand at: one freeze line, under the last leading section
-/// pinned (F-689-Q4's recommendation).
+/// pinned (F-689-Q4, 유저 12-10: 「엑셀 틀 고정처럼」).
 void main() {
   const camera = TimelineSection.camera;
   const se = TimelineSection.se;
