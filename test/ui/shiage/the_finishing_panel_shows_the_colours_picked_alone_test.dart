@@ -50,6 +50,7 @@ void main() {
       (2, 1): green,
       (3, 1): blue,
       (4, 1): const [255, 0, 0, 100],
+      (6, 1): const [254, 0, 0, 255],
     }),
     over: celOfPixels(canvas, {(5, 1): green}),
   };
@@ -95,6 +96,7 @@ void main() {
     }
     expect(at(pixels, 2), none);
     expect(at(pixels, 5), none);
+    expect(at(pixels, 6), none, reason: 'a red one off is another colour');
   });
 
   test('looking at the layer stood on, the rest show as they are', () {

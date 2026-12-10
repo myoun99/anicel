@@ -73,6 +73,7 @@ void main() {
     required ValueNotifier<List<BitmapSurface>> cels,
     ValueNotifier<bool>? playing,
     ValueNotifier<ShiageView>? view,
+    bool settle = true,
   }) async {
     final shown = view ?? ValueNotifier(const ShiageView());
     Widget list = ValueListenableBuilder(
@@ -94,7 +95,9 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) {
+      await tester.pumpAndSettle();
+    }
   }
 
   BitmapSurface aCel(Map<(int, int), List<int>> pixels) =>
@@ -187,6 +190,26 @@ void main() {
     await countedAgain(tester);
 
     expect(countOn(tester, 'shiage-colour-#FF0000'), '2');
+  });
+
+  testWidgets('a count asked before the last lands for nothing, however '
+      'late it ends', (tester) async {
+    const wide = CanvasSize(width: 128 * 40, height: 8);
+    final cels = ValueNotifier([
+      celOfPixels(wide, {
+        for (var tile = 0; tile < 40; tile += 1)
+          (tile * 128, 0): const [255, 0, 0, 255],
+      }),
+    ]);
+    await pumpTheList(tester, cels: cels, settle: false);
+
+    cels.value = [
+      aCel({(0, 0): const [0, 0, 255, 255]}),
+    ];
+    await countedAgain(tester);
+
+    expect(key('shiage-colour-#0000FF'), findsOneWidget);
+    expect(key('shiage-colour-#FF0000'), findsNothing);
   });
 
   testWidgets('while a run plays the list holds what it counted, and counts '

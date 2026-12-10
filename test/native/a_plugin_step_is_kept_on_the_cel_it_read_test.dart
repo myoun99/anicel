@@ -14,6 +14,7 @@ import 'package:anicel/src/native/engine_letters.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/native/gpu_fx_plugin.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/services/pixel_marks.dart' show keysKeeping;
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../helpers/a_plugin_that_shifts.dart';
@@ -107,6 +108,32 @@ void main() {
       runner.lastInput.sublist((9 * side + 9) * 4, (9 * side + 9) * 4 + 4),
       [10, 200, 10, 255],
       reason: 'what the hand holds, read',
+    );
+  });
+
+  // 🗣️I-213 ⑦: the colours a screen keeps of the cel are keyed before the
+  // step reads it (`EngineTiles.keyedBy`) — another input than the cel's.
+  test('what a screen keys the cel by first is read too: the step runs '
+      'again over it', () async {
+    final cel = oneTile((3, 3), const [200, 10, 10, 255]);
+    final runner = ShiftingFxPlugin(by: 0);
+    final effects = [through(runner)];
+    await aRowLaidOnTheEngine(composite, letters, cel, effects);
+    expect(runner.renders, 1, reason: '⛔premise: run over the cel');
+
+    await aRowLaidOnTheEngine(
+      composite,
+      letters,
+      cel,
+      effects,
+      keyedBy: keysKeeping(const [0x00FF00]),
+    );
+
+    expect(runner.renders, 2);
+    expect(
+      runner.lastInput[(3 * side + 3) * 4 + 3],
+      0,
+      reason: 'the red the screen keeps none of, read emptied',
     );
   });
 
