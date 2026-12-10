@@ -140,8 +140,10 @@ String appSettingsFilePath(String fileName) =>
 /// a settings room of its own, so a newer build's settings never reach an
 /// older one that cannot read them, and a room is new only when this is
 /// raised — its first launch copies the room of the version before it
-/// ([copyThePreviousVersionsSettings]).
-const String appSettingsVersion = '0.1';
+/// ([copyThePreviousVersionsSettings]). 🗣️유저 12-11 (release-readiness-Q1
+/// 「1.0.0」): the public release is `1.0`, whose first launch starts from
+/// the `0.1` room the builds before it kept.
+const String appSettingsVersion = '1.0';
 
 /// Where this version's settings room is in the container
 /// ([appSettingsFilePath]).

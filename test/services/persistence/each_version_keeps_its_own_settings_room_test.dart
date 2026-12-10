@@ -6,10 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/temp_dir.dart';
 
 /// 🗣️유저 12-10 (card files-open-across-versions-from-the-public-release
-/// -Q7 「스토어 판 이름의 큰 · 작은 판(블렌더 방식)」 — `anicel/0.1/Settings`,
-/// a new room only when the version name is raised, the version name one
-/// line held to `pubspec.yaml`, and the first launch copying the room
-/// before it).
+/// -Q7 「스토어 판 이름의 큰 · 작은 판(블렌더 방식)」 — `anicel/<major>.<minor>/
+/// Settings`, a new room only when the version name is raised, the version
+/// name one line held to `pubspec.yaml`, and the first launch copying the
+/// room before it).
 ///
 /// ⛔Every case runs against an injected root: the container is not
 /// redirected under `FLUTTER_TEST`, and these would copy the developer's
@@ -61,6 +61,22 @@ void main() {
         Directory('${root()}/$settingsRoom.copying').existsSync(),
         isFalse,
       );
+      expect(settingsRoomIsEmpty(containerRoot: root()), isFalse);
+    });
+
+    // 🗣️유저 12-11 (release-readiness-Q1 「1.0.0」): the public release's
+    // first launch on a machine that ran the builds before it.
+    test('this version starts from the 0.1 room the builds before the '
+        'public release kept — and it stays', () {
+      lay('Settings/window.json', 'before versions');
+      lay('0.1/Settings/window.json', '0.1');
+      lay('0.1/Settings/brush_tips/tip.png', 'T');
+
+      expect(copy(), isTrue);
+
+      expect(mine('window.json').readAsStringSync(), '0.1');
+      expect(mine('brush_tips/tip.png').readAsStringSync(), 'T');
+      expect(at('0.1/Settings/window.json').readAsStringSync(), '0.1');
       expect(settingsRoomIsEmpty(containerRoot: root()), isFalse);
     });
 
