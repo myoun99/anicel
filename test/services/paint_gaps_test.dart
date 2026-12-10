@@ -163,17 +163,42 @@ void main() {
   test('two holes that touch at a corner alone are two, as a fill spreads',
       () async {
     const canvas = CanvasSize(width: 6, height: 6);
-    final cel = drawn(canvas, [
+    final falling = drawn(canvas, [
       '####',
       '#.##',
       '##.#',
       '####',
     ], left: 1, top: 1);
+    final rising = drawn(canvas, [
+      '####',
+      '##.#',
+      '#.##',
+      '####',
+    ], left: 1, top: 1);
 
-    expect(await gapsOf([cel], canvas), [
+    expect(await gapsOf([falling], canvas), [
       (left: 2, top: 2, right: 3, bottom: 3),
       (left: 3, top: 3, right: 4, bottom: 4),
     ]);
+    expect(await gapsOf([rising], canvas), [
+      (left: 3, top: 2, right: 4, bottom: 3),
+      (left: 2, top: 3, right: 3, bottom: 4),
+    ]);
+  });
+
+  test('a place stays thick past the square it holds, however thin what '
+      'joins it after', () async {
+    const canvas = CanvasSize(width: 7, height: 8);
+    final cel = drawn(canvas, [
+      '#####',
+      '#...#',
+      '#...#',
+      '#...#',
+      '##.##',
+      '#####',
+    ], left: 1, top: 1);
+
+    expect(await gapsOf([cel], canvas), isEmpty);
   });
 
   test('what two cels paint together closes what neither does alone',
