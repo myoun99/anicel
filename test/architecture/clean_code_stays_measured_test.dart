@@ -1420,7 +1420,16 @@ void main() {
   /// template does — its id, name, picture and paper. 🔬`clean_code_diff`
   /// over the lane's base (`2f01114ae`) names those three added and nothing
   /// gone.
-  const wideSignatures = 479;
+  ///
+  /// 479 → 480 on 2026-12-10, one named (I-214-Q2 = 1, libwebp in the
+  /// engine): `QaImageEncoder.encodeWebp` (five) takes a still's picture —
+  /// its pixels, two sides and channels, the record the still writers hand
+  /// on whole (`StillPixels`) — and the quality the lossy file is written
+  /// at. The JPG's takes four only because a JPG is always three channels.
+  /// 🔬`clean_code_diff` over master (`bdf9d2d5f`), the lane rebased on it,
+  /// names that one added and nothing gone. ⛔Not bundled to fit: the
+  /// quality is the export's to ask, as the JPG's is.
+  const wideSignatures = 480;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took

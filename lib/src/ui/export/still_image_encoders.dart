@@ -286,10 +286,4 @@ Uint8List? Function(StillPixels picture) _jpgAt(int quality) =>
 /// ⚠️Made out here, as [_jpgAt] is: the writer that crosses to the worker
 /// carries [quality] and nothing of its caller's scope.
 Uint8List? Function(StillPixels picture) _webpAt(int quality) =>
-    (picture) => QaImageEncoder.encodeWebp(
-      pixels: picture.pixels,
-      width: picture.width,
-      height: picture.height,
-      channels: picture.channels,
-      quality: quality,
-    );
+    (picture) => QaImageEncoder.encodeWebp(picture, quality: quality);

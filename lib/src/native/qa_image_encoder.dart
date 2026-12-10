@@ -89,16 +89,14 @@ abstract final class QaImageEncoder {
     );
   }
 
-  /// Encodes top-down straight RGB ([channels] 3) or RGBA (4) into lossy
-  /// WebP bytes at [quality] (1–100) through libwebp; null on refusal (a
-  /// degenerate size, a side past libwebp's 16383).
-  static Uint8List? encodeWebp({
-    required Uint8List pixels,
-    required int width,
-    required int height,
-    required int channels,
+  /// Encodes [picture], top-down straight RGB (3 channels) or RGBA (4),
+  /// into lossy WebP bytes at [quality] (1–100) through libwebp; null on
+  /// refusal (a degenerate size, a side past libwebp's 16383).
+  static Uint8List? encodeWebp(
+    ({Uint8List pixels, int width, int height, int channels}) picture, {
     required int quality,
   }) {
+    final (:pixels, :width, :height, :channels) = picture;
     if (debugForceRefusal ||
         (channels != 3 && channels != 4) ||
         width <= 0 ||

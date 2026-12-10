@@ -1023,35 +1023,38 @@ class ExportStillFormatRows extends StatelessWidget {
             changed?.call(image.copyWith(tiffCompression: compression)),
         enabledFor: (_) => changed != null,
       ),
-      ExportStillFormat.webp => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ExportChoiceRow<bool>(
-            caption: ExportCaption.compression,
-            keyPrefix: '$keyPrefix-webp',
-            values: const [false, true],
-            selected: image.webpLossy,
-            keyOf: (lossy) => lossy ? 'lossy' : 'lossless',
-            labelOf: (lossy) => lossy
-                ? AppText.strings.exWebpLossy
-                : AppText.strings.exWebpLossless,
-            onSelect: (lossy) =>
-                changed?.call(image.copyWith(webpLossy: lossy)),
-            enabledFor: (_) => changed != null,
-          ),
-          ExportQualityRow(
-            keyValue: '$keyPrefix-webp-quality',
-            quality: image.webpQuality,
-            onChanged: changed == null || !image.webpLossy
-                ? null
-                : (quality) => changed(image.copyWith(webpQuality: quality)),
-          ),
-        ],
-      ),
+      ExportStillFormat.webp => _webpRows(changed),
       ExportStillFormat.psd ||
       ExportStillFormat.bmp => const SizedBox.shrink(),
     };
   }
+
+  /// A WebP's two rows: lossless or lossy, and the lossy one's quality —
+  /// the row there for both, asked only of the lossy.
+  Widget _webpRows(ValueChanged<ExportFormatSelection>? changed) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      ExportChoiceRow<bool>(
+        caption: ExportCaption.compression,
+        keyPrefix: '$keyPrefix-webp',
+        values: const [false, true],
+        selected: image.webpLossy,
+        keyOf: (lossy) => lossy ? 'lossy' : 'lossless',
+        labelOf: (lossy) => lossy
+            ? AppText.strings.exWebpLossy
+            : AppText.strings.exWebpLossless,
+        onSelect: (lossy) => changed?.call(image.copyWith(webpLossy: lossy)),
+        enabledFor: (_) => changed != null,
+      ),
+      ExportQualityRow(
+        keyValue: '$keyPrefix-webp-quality',
+        quality: image.webpQuality,
+        onChanged: changed == null || !image.webpLossy
+            ? null
+            : (quality) => changed(image.copyWith(webpQuality: quality)),
+      ),
+    ],
+  );
 }
 
 /// 품질: a lossy file's quality, 1–100 — ONE row wherever a JPG or a lossy

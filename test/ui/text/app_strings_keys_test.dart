@@ -740,6 +740,8 @@ void main() {
     'exAlpha': (s) => s.exAlpha,
     'exAlphaStraight': (s) => s.exAlphaStraight,
     'exAlphaPremultiplied': (s) => s.exAlphaPremultiplied,
+    'exWebpLossless': (s) => s.exWebpLossless,
+    'exWebpLossy': (s) => s.exWebpLossy,
     'exCodec': (s) => s.exCodec,
     'exBitrate': (s) => s.exBitrate,
     'exChannels': (s) => s.exChannels,
