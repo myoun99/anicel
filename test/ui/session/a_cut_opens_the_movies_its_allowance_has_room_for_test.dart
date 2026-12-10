@@ -149,6 +149,11 @@ void main() {
       reason: 'the picture decoded while it had room goes with it',
     );
     await letGoOfAll(tester, session, top);
+    expect(
+      [for (final path in top) session.movieCels.isPastAllowance(path)],
+      [false, false, false],
+      reason: 'a keeper let go refuses nothing, and is held by nothing',
+    );
   });
 
   testWidgets('room come back, the movie past it opens and its warning goes '
