@@ -307,7 +307,8 @@ fn a_movie_that_names_nothing_is_studio_and_upright() {
 // added here.
 #[test]
 fn a_target_with_a_pinned_ffmpeg_decodes_with_it() {
-    let pinned = cfg!(all(windows, target_arch = "x86_64")) || cfg!(all(target_os = "android", target_arch = "aarch64"));
+    let pinned = cfg!(all(windows, any(target_arch = "x86_64", target_arch = "aarch64")))
+        || cfg!(all(target_os = "android", target_arch = "aarch64"));
     assert_eq!(cfg!(ffmpeg), pinned);
 }
 

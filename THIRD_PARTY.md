@@ -163,13 +163,13 @@ gpu-engine-feasibility-Q6).
 
 FFmpeg 9.1's libavcodec and libavutil, built for the app with the ProRes
 decoder alone — `avcodec_anicel-63.dll` and `avutil_anicel-61.dll` on
-Windows x64, `libavcodec_anicel.so` and `libavutil_anicel.so` on Android
+Windows x64 and arm64, `libavcodec_anicel.so` and `libavutil_anicel.so` on Android
 arm64 — which the GPU engine loads while the app runs to read Apple ProRes
 movies, and which ship beside it. **GNU Lesser General Public License
 version 2.1 or later**; no GPL or nonfree part is enabled. Not vendored:
 `packages/gpu_engine/rust/native/video/build.rs` downloads
-`anicel-ffmpeg-9.1-prores-r1.zip` from the app's own GitHub release
-`ffmpeg-9.1-r1` — the zip's and each library's SHA-256 pinned there — and
+`anicel-ffmpeg-9.1-prores-r2.zip` from the app's own GitHub release
+`ffmpeg-9.1-r2` — the zip's and each library's SHA-256 pinned there — and
 the build hook bundles the target's two. The same release carries the
 unmodified upstream source (`ffmpeg-9.1.tar.xz` with its signature) and the
 scripts they were built with. FFmpeg's `COPYING.LGPLv2.1` from the zip is

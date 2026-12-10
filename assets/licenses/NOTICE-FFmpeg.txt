@@ -4,6 +4,6 @@ alone and loaded while the app runs. They are licensed under the GNU Lesser
 General Public License version 2.1 or later, whose text follows. Their
 unmodified source, the scripts they were built with and the libraries
 themselves are published at
-https://github.com/myoun99/anicel/releases/tag/ffmpeg-9.1-r1
+https://github.com/myoun99/anicel/releases/tag/ffmpeg-9.1-r2
 
 This software is based in part on the work of the Independent JPEG Group.

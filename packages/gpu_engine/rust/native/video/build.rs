@@ -1,14 +1,16 @@
 //! Fetches FFmpeg's ProRes decoder as the app bundles it — libavutil and
 //! libavcodec built for the app with that one decoder, LGPL 2.1+ (관제
 //! 2026-12-10, card a-prores-mov-does-not-open-on-windows), published with
-//! their source on the app's GitHub release `ffmpeg-9.1-r1` (-Q4 = app-tag)
+//! their source on the app's GitHub release `ffmpeg-9.1-r2` (-Q4 = app-tag)
 //! — checks each file against its pin, and puts the target's two where this
 //! crate's tests load them (`decode/prores/library.rs`) and where the
 //! engine's build takes them for the build hook (`links`: the engine's
 //! build.rs reads `DEP_ANICEL_FFMPEG_DIR` and `DEP_ANICEL_FFMPEG_LIBRARIES`).
 //!
 //! A target they were not built for gets none, and its reader leaves every
-//! ProRes movie to the OS: Windows on x64 and Android on arm64 have them.
+//! ProRes movie to the OS: Windows on x64 and on arm64, and Android on arm64,
+//! have them. ↩️r1 had no Windows on arm64 (r2, 관제 2026-12-10: MSVC's x64 →
+//! arm64 cross build, with no assembly — FFmpeg has no arm64 ProRes DSP).
 //!
 //! ⚠️The engine's build.rs fetches DXC the same way. Two fetchers — a third
 //! is the time to make them one.
@@ -20,13 +22,13 @@ use std::process::Command;
 
 use sha2::{Digest, Sha256};
 
-const ZIP_URL: &str = "https://github.com/myoun99/anicel/releases/download/ffmpeg-9.1-r1/anicel-ffmpeg-9.1-prores-r1.zip";
-/// The zip's digest (1,247,793 bytes).
-const ZIP_SHA256: &str = "ac95c7d9a1407fa9007ebb652e2ec9df2f73a8ef7868efb4fa36cce19be4aed6";
+const ZIP_URL: &str = "https://github.com/myoun99/anicel/releases/download/ffmpeg-9.1-r2/anicel-ffmpeg-9.1-prores-r2.zip";
+/// The zip's digest (1,834,406 bytes).
+const ZIP_SHA256: &str = "224a7c454ace97b605b642beeefa6cc7c0ac9b13281324f78afd2ac6fa93850e";
 
 /// Each target's two libraries in the zip, by the folder they lie in, each
 /// with its digest — libavutil first, which libavcodec needs.
-const LIBRARIES: [(&str, &str, &str, [(&str, &str); 2]); 2] = [
+const LIBRARIES: [(&str, &str, &str, [(&str, &str); 2]); 3] = [
     (
         "windows",
         "x86_64",
@@ -34,6 +36,15 @@ const LIBRARIES: [(&str, &str, &str, [(&str, &str); 2]); 2] = [
         [
             ("avutil_anicel-61.dll", "596d3e22828222801c0db4e9116d8d3f6e5dd145276aedd3fb6f43abc8e78248"),
             ("avcodec_anicel-63.dll", "ccef79e93d9fd3342fb791eb3d645ab8d305e900de0a2886212e4ba211d69ea4"),
+        ],
+    ),
+    (
+        "windows",
+        "aarch64",
+        "windows-arm64",
+        [
+            ("avutil_anicel-61.dll", "bb06a18a6fe33a09a03265a002b0867444e8f66586bf42ca0ade9c0f2ae5db8b"),
+            ("avcodec_anicel-63.dll", "6345c2be4a2a5325e41b66930882afc87ac02c760adcdfbae014674260c80d1f"),
         ],
     ),
     (
