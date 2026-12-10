@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/canvas_viewport.dart';
 import '../../models/cut.dart';
+import '../../models/cut_id.dart';
 import '../../models/envelope/cut_envelope_layout.dart';
 import '../../models/envelope/cut_envelope_presets.dart';
 import '../../models/envelope/cut_envelope_source.dart';
@@ -10,11 +11,13 @@ import '../../models/pasteboard_bounds.dart';
 import '../../models/sheet_paper.dart';
 import '../brush/brush_canvas_panel.dart' show BrushCanvasPanel;
 import '../brush/sheet_canvas_panel.dart';
+import '../canvas/picture_up_view.dart' show PaperViews;
 import '../brush/brush_edit_cache_invalidation_sink.dart';
 import '../brush/brush_tool_state.dart';
 import '../dialogs/dialog_verb.dart';
 import '../dialogs/envelope_format_window.dart';
 import '../editor_session_manager.dart';
+import '../sliced_value_listenable_builder.dart' show SlicedListenable;
 import '../text/app_strings.dart';
 import '../widgets/app_icon_button.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageLookup;
@@ -88,19 +91,39 @@ class CutEnvelopeTabHost extends StatefulWidget {
   // a larger number here would only raise the bottom dock's minimum for
   // every tab beside it.
 
-  /// What the envelope prints of [session], to the panel host that hears
-  /// the session through it: the envelope itself — what it reads of the
-  /// cut under the playhead (F-90) — and the work's form it is printed on.
-  /// Which cut that is turns it over through the host's own listenable.
+  /// What the panel round the envelope shows of [session], to the panel
+  /// host that hears the session through it: the work's form it is printed
+  /// on. What the paper reads of the cut under the playhead (F-90) the
+  /// paper hears itself ([printedBy]).
+  ///
+  /// 🔬↩️It was the envelope itself as well, and the cut under the playhead
+  /// turned the whole host over: a scrub over the conte built the panel —
+  /// its pill, its view, its tools — again at every cut it crossed, round a
+  /// paper that kept its form (F-657, the timesheet's case beside it).
+  static Object shownBy(EditorSessionManager session) =>
+      session.timesheetInfo.envelopeFormId;
+
+  /// What the envelope's paper prints of [session] — what it reads of the
+  /// cut under the playhead (F-90) and whose ink it is — the news the paper
+  /// hears ([_CutEnvelopeTabHostState._paper]).
   ///
   /// 🔬↩️It was the PROJECT, by identity: every edit anywhere in the work
   /// — an eye toggled, a stroke on another cut — built the envelope again
   /// for nothing it prints (card an-eye-toggle-holds-the-ui-thread, 11-18;
   /// the sheets' law, session-news-rebuilds-unsliced 10-20).
-  static Object printedBy(EditorSessionManager session) => (
-    source: _sourceOf(session, session.cutUnderPlayhead.resolve()?.cut),
-    form: session.timesheetInfo.envelopeFormId,
-  );
+  static Object printedBy(EditorSessionManager session) {
+    final cut = session.cutUnderPlayhead.resolve()?.cut;
+    return (
+      source: _sourceOf(session, cut),
+      owner: _ownerOf(session, cut),
+    );
+  }
+
+  /// Whose ink the envelope of [cut] shows — none with no cut there.
+  static CutId? _ownerOf(EditorSessionManager session, Cut? cut) =>
+      cut == null
+      ? null
+      : cutEnvelopeInkOwner(session.repository.requireProject(), cut.id);
 
   /// What the envelope of [cut] reads — none with no cut there.
   static CutEnvelopeSource _sourceOf(EditorSessionManager session, Cut? cut) =>
@@ -125,8 +148,20 @@ class _CutEnvelopeTabHostState extends State<CutEnvelopeTabHost> {
   final BrushEditCacheInvalidationSink _cacheInvalidationSink =
       BrushEditCacheInvalidationSink();
 
+  /// What the paper prints changing ([CutEnvelopeTabHost.printedBy]) — the
+  /// work's news, and the cut under the playhead, which a scrub tells the
+  /// session nothing of (F-90).
+  late final SlicedListenable<Object> _printedNews = SlicedListenable(
+    Listenable.merge([
+      widget.session,
+      widget.session.cutUnderPlayhead.listenable,
+    ]),
+    () => CutEnvelopeTabHost.printedBy(widget.session),
+  );
+
   @override
   void dispose() {
+    _printedNews.dispose();
     _strokeHold.dispose();
     super.dispose();
   }
@@ -136,10 +171,32 @@ class _CutEnvelopeTabHostState extends State<CutEnvelopeTabHost> {
   @override
   Widget build(BuildContext context) => _sheet();
 
-  Widget _sheet() {
+  /// The envelope of the cut under the playhead (F-90), like the sheet
+  /// beside it, laid out by [layout] and seen through [views] — built again
+  /// as what it prints changes, the panel round it left as it stood.
+  Widget _paper(CutEnvelopeLayout layout, PaperViews views) {
     final session = widget.session;
-    // F-90: the cut under the playhead, like the sheet beside it.
     final cut = session.cutUnderPlayhead.resolve()?.cut;
+    final inkController = widget.inkController;
+    final brushToolState = widget.brushToolState;
+    final inking =
+        inkController != null && brushToolState != null && widget.brushAllowed;
+    return CutEnvelopePaper(
+      session: session,
+      layout: layout,
+      source: CutEnvelopeTabHost._sourceOf(session, cut),
+      owner: CutEnvelopeTabHost._ownerOf(session, cut),
+      views: views,
+      strokeHold: _strokeHold,
+      cacheInvalidationSink: _cacheInvalidationSink,
+      inkController: inkController,
+      inkTool: inking ? brushToolState : null,
+      imageFor: widget.imageFor,
+      imageRepaint: widget.imageRepaint,
+    );
+  }
+
+  Widget _sheet() {
     final form = CutEnvelopePresets.byId(widget.formId);
 
     // The panel shows the envelope's OWN paper — A4 on its side at 300dpi
@@ -158,13 +215,8 @@ class _CutEnvelopeTabHostState extends State<CutEnvelopeTabHost> {
       paperWidth: paper.width.toDouble(),
       paperHeight: paper.height.toDouble(),
     );
-    final source = CutEnvelopeTabHost._sourceOf(session, cut);
-
     final inkController = widget.inkController;
     inkController?.syncGeometry(aspectRatio: form.aspectRatio);
-    final owner = cut == null
-        ? null
-        : cutEnvelopeInkOwner(session.repository.requireProject(), cut.id);
     final brushToolState = widget.brushToolState;
     final inking =
         inkController != null && brushToolState != null && widget.brushAllowed;
@@ -191,18 +243,9 @@ class _CutEnvelopeTabHostState extends State<CutEnvelopeTabHost> {
       drawingOn: inking,
       brushToolState: brushToolState,
       strokeHold: _strokeHold,
-      content: (context, views) => CutEnvelopePaper(
-        session: session,
-        layout: layout,
-        source: source,
-        owner: owner,
-        views: views,
-        strokeHold: _strokeHold,
-        cacheInvalidationSink: _cacheInvalidationSink,
-        inkController: inkController,
-        inkTool: inking ? brushToolState : null,
-        imageFor: widget.imageFor,
-        imageRepaint: widget.imageRepaint,
+      content: (context, views) => ListenableBuilder(
+        listenable: _printedNews,
+        builder: (context, _) => _paper(layout, views),
       ),
     );
   }

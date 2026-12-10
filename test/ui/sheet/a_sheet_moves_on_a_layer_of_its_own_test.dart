@@ -12,11 +12,14 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/ui/brush/brush_canvas_panel.dart' show BrushCanvasPanel;
 import 'package:anicel/src/ui/brush/sheet_canvas_panel.dart';
 import 'package:anicel/src/ui/conte/conte_tab_host.dart';
+import 'package:anicel/src/ui/envelope/cut_envelope_paper.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_tab_host.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/timesheet/timesheet_paper.dart';
 import 'package:anicel/src/ui/timesheet_tab_host.dart';
 import 'package:anicel/src/ui/widgets/still_raster.dart';
 import 'package:anicel/src/ui/widgets/tick_layer.dart';
@@ -236,6 +239,39 @@ void main() {
       );
       await tester.pump();
 
+      // 🚨A crossing turns the PAPER over and builds none of the panel round
+      // it — its pill, its view, its tools — while the paper keeps its
+      // shape: every cut here is one page. 🔬The workspace built the whole
+      // host again for the cut under the playhead, 94 elements at every cut
+      // a conte scrub crossed (F-657, test VM 2026-12-11).
+      final hostElement = tester.element(host);
+      final paperType = tab == 'envelope' ? CutEnvelopePaper : TimesheetPaper;
+      final shellBuilds = <String>[];
+      var paperBuilds = 0;
+      debugOnRebuildDirtyWidget = (element, _) {
+        final type = element.widget.runtimeType;
+        if (type == paperType) {
+          paperBuilds += 1;
+          return;
+        }
+        if (element != hostElement &&
+            type != SheetCanvasPanel &&
+            type != BrushCanvasPanel) {
+          return;
+        }
+        // The sheet's own — the drawing's canvas beside it steps with
+        // every frame.
+        var under = element == hostElement;
+        element.visitAncestorElements((ancestor) {
+          under = under || ancestor == hostElement;
+          return !under;
+        });
+        if (under) {
+          shellBuilds.add('$type');
+        }
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = null);
+
       final moves = await movesOf(
         tester,
         host,
@@ -244,12 +280,23 @@ void main() {
         afterEach: () =>
             crossed.add(session.cutUnderPlayhead.listenable.value),
       );
+      debugOnRebuildDirtyWidget = null;
       expect(
         crossed.length,
         greaterThan(5),
         reason: 'fixture: the scrub crossed cut after cut',
       );
       expect(moves, isEmpty, reason: moves.join('\n\n'));
+      expect(
+        paperBuilds,
+        greaterThanOrEqualTo(crossed.length - 1),
+        reason: 'the $tab turns its paper over to the cut under the playhead',
+      );
+      expect(
+        shellBuilds,
+        isEmpty,
+        reason: 'a crossing built the panel round the $tab\'s paper',
+      );
     });
   }
 }

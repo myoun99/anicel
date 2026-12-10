@@ -171,6 +171,11 @@ class _WorkspaceTabs {
   /// (F-244), but for a stand, which the timeline's rows do not print
   /// ([EditorSessionManager.newsRevision]).
   ///
+  /// ⛔Nor is the cut under the playhead (F-90): the two sheets it turns
+  /// over hear it themselves and turn their paper over alone. 🔬Heard here,
+  /// each built its whole host again — the panel round the paper, 94
+  /// elements — at every cut a scrub crossed (F-657, 2026-12-11).
+  ///
   /// ⛔A sheet's VIEW is not in [listenable]: its panel hears the view
   /// itself ([BrushCanvasPanel.viewportController], 08-21) and prints the
   /// sheet over it. 🔬Heard here as well — from when the view was handed
@@ -1440,13 +1445,12 @@ class _WorkspaceTabs {
           // _brushTool is deliberately NOT merged (R18 UI-3): only the ink
           // overlay consumes it, through its own boundary builder.
           builder: (context) => _panelHost(
-            listenable: Listenable.merge([
-              _state._views._envelopeBrushAllowed,
-              // F-90: the envelope of the cut under the playhead, turning
-              // over at a crossing like the sheet beside it.
-              _state.widget.session.cutUnderPlayhead.listenable,
-            ]),
-            printed: () => CutEnvelopeTabHost.printedBy(_state.widget.session),
+            // ↩️F-90's crossing, which turns the envelope over to the cut
+            // under the playhead, stood here and built the whole host again
+            // at every cut a scrub crossed; its paper hears it itself
+            // (F-657, the sheet beside it).
+            listenable: _state._views._envelopeBrushAllowed,
+            printed: () => CutEnvelopeTabHost.shownBy(_state.widget.session),
             host: (context) => CutEnvelopeTabHost(
               session: _state.widget.session,
               // The work's choice, written back to the work — one undo.
@@ -1494,12 +1498,13 @@ class _WorkspaceTabs {
             // measurably half the tool-switch jank. Only the ink overlay
             // consumes the tool state, through its own boundary builder
             // inside the host.
+            // ↩️F-90's crossing, which turns the sheet over to the cut under
+            // the playhead, stood here and built the whole host again at
+            // every cut a scrub crossed; the host hears it itself and turns
+            // the paper over alone (F-657).
             listenable: Listenable.merge([
               _state._views._timesheetBrushAllowed,
               _state._views._timesheetDataSheet,
-              // F-90: a crossing, played or dragged over, turns the sheet
-              // over to the cut under the playhead.
-              _state.widget.session.cutUnderPlayhead.listenable,
             ]),
             host: (context) => TimesheetTabHost(
               session: _state.widget.session,

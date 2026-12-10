@@ -32,6 +32,7 @@ import 'package:anicel/src/models/track_transform_lane_carrier.dart';
 import 'package:anicel/src/services/project_lookup.dart';
 import 'package:anicel/src/ui/conte/conte_tab_host.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/envelope/cut_envelope_paper.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_tab_host.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_strata.dart';
@@ -389,16 +390,20 @@ void main() {
     // 🔬The conte prints the eye — a cell's picture is the cut as it shows
     // — and the envelope does not (card an-eye-toggle-holds-the-ui-thread,
     // 11-18): it was rebuilt for one, heard by the project's identity.
+    //
+    // What is built again is what prints: the conte's host, the envelope's
+    // PAPER — its panel stands round it (F-657, the cut under the playhead
+    // turning it over).
     for (final (tab, host, printsTheEye) in [
       ('timeline-mode-conte-button', find.byType(ConteTabHost), true),
-      ('timeline-mode-envelope-button', find.byType(CutEnvelopeTabHost), false),
+      ('timeline-mode-envelope-button', find.byType(CutEnvelopePaper), false),
     ]) {
       await tester.tap(find.byKey(ValueKey<String>(tab)));
       await tester.pumpAndSettle();
       var before = tester.widget(host);
       final session = switch (before) {
         ConteTabHost(:final session) => session,
-        CutEnvelopeTabHost(:final session) => session,
+        CutEnvelopePaper(:final session) => session,
         _ => fail('⛔premise: $tab shows its sheet'),
       };
 
