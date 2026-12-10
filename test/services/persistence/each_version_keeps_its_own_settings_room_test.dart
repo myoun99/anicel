@@ -6,10 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../helpers/temp_dir.dart';
 
 /// 🗣️유저 12-10 (card files-open-across-versions-from-the-public-release
-/// -Q7 「스토어 판 이름의 큰 · 작은 판(블렌더 방식)」 — `anicel/<major>.<minor>/
-/// Settings`, a new room only when the version name is raised, the version
-/// name one line held to `pubspec.yaml`, and the first launch copying the
-/// room before it).
+/// -Q7 「스토어 판 이름의 큰 · 작은 판(블렌더 방식)」 —
+/// `anicel/<major>.<minor>/Settings`, a new room only when the version name
+/// is raised, the version name one line held to `pubspec.yaml`, and the
+/// first launch copying the room before it).
 ///
 /// ⛔Every case runs against an injected root: the container is not
 /// redirected under `FLUTTER_TEST`, and these would copy the developer's
