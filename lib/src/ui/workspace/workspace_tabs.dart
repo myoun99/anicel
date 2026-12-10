@@ -1293,8 +1293,9 @@ class _WorkspaceTabs {
           sparesSplitters: false,
           collapsedExtent: TimelineCommandBar.heightIn(_state.context),
           builder: (context) => _panelHost(
-            // Session subscription — the timeline tab's list exactly, and
-            // for the same reason: seeks are NOT session notifies, so this
+            // What it hears beside the session it prints — the timeline
+            // tab's list exactly, and for the same reason: seeks are NOT
+            // session notifies, so this
             // panel never rebuilds for one. Scrub moves, playback ticks and
             // committed seeks all ride the host's own channels (playhead
             // overlay + ruler, the rail's lane-label cursor, the command
@@ -1307,7 +1308,6 @@ class _WorkspaceTabs {
             // one per cut on the film. The blocks that ask repaint on it
             // now ([StoryboardThumbnails]).
             listenable: Listenable.merge([
-              _state.widget.session,
               // Zoom (_storyboardPixelsPerFrame) is NOT merged here — the
               // timeline tab's UI-R6 #4: the host scopes it to the panel and
               // the bar's readout, so a zoom step skips this whole tab
@@ -1321,6 +1321,9 @@ class _WorkspaceTabs {
               _state._storyboardTrackLaneHeight,
               _state._rulerView,
             ]),
+            // The session, as it prints on the conte: a crossing and a stand
+            // build no host (F-657, as the timeline's — I-22-rest).
+            printed: () => StoryboardTabHost.printedBy(_state.widget.session),
             host: (context) => StoryboardTabHost(
               session: _state.widget.session,
               transformOptions: _state._transformOptions,

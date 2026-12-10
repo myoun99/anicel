@@ -3717,6 +3717,18 @@ class EditorSessionManager extends ChangeNotifier
   int get newsRevision => _newsRevision;
   int _newsRevision = 0;
 
+  /// How many announcements have said more than where the stand went and
+  /// which cut it stands in. A host that prints by this hears every other
+  /// announcement, and shows the cut stood in through what hears it itself
+  /// ([Standing.stoodCutListenable]).
+  ///
+  /// 🗣️F-657 (유저 12-10: 「컷 경계 넘어가는건 여전히 조금 무겁긴」) · 🔬검증/메인PC
+  /// (12-11, a847a132e, the user's OP, 42 cut steps of a conte ruler drag):
+  /// a crossing built the whole conte host — 367 elements to a step inside
+  /// a cut's 11 — for the few pieces that show the cut stood in.
+  int get newsBesideTheCutRevision => _newsBesideTheCutRevision;
+  int _newsBesideTheCutRevision = 0;
+
   /// Every listener hears a stand; only [newsRevision] does not move.
   @override
   void notifyStood() {
@@ -3725,23 +3737,35 @@ class EditorSessionManager extends ChangeNotifier
     super.notifyListeners();
   }
 
-  /// Every announcement first lets the verbs' row follow an active layer the
-  /// program moved ([Standing.followActiveLayer], F-183 ③) — the one point
-  /// every door that moves it passes, collaborators' and this class's own.
-  /// The conte rows the selection and the rail's stand hold follow their
-  /// rows' seats there too ([Standing.followConteSeats], F-322).
+  /// Every announcement says at least what a crossing does
+  /// ([notifyCrossed]).
   @override
   void notifyListeners() {
+    _newsBesideTheCutRevision += 1;
+    notifyCrossed();
+  }
+
+  /// Every listener hears a crossing; only [newsBesideTheCutRevision] does
+  /// not move.
+  @override
+  void notifyCrossed() {
     PressAftermath.heard(PressHeard.changed);
     _newsRevision += 1;
     _followTheAnnouncement();
     super.notifyListeners();
   }
 
+  /// Every announcement first lets the verbs' row follow an active layer the
+  /// program moved ([Standing.followActiveLayer], F-183 ③) — the one point
+  /// every door that moves it passes, collaborators' and this class's own.
+  /// The conte rows the selection and the rail's stand hold follow their
+  /// rows' seats there too ([Standing.followConteSeats], F-322), and the cut
+  /// stood in is told ([Standing.followStoodCut]).
   void _followTheAnnouncement() {
     rowSelectionVerbs.followConteSeats();
     standing.followConteSeats();
     standing.followActiveLayer();
+    standing.followStoodCut();
   }
 
   // --- Run-edge NEW FRAMES drag (UI-R8 [+] handle) --------------------------

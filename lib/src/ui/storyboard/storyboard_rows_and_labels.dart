@@ -817,7 +817,7 @@ class _StoryboardRowsAndLabels {
     final head = projectionRowInHandOn(
       track.cuts,
       LayerRowAddress(rowId),
-      standingIn: _state.widget.activeCutId,
+      standingIn: _state._stoodIn,
     );
     if (head == null || !_headVerbsWired) {
       return (
@@ -876,7 +876,7 @@ class _StoryboardRowsAndLabels {
             icon: layerKindIcon(LayerKind.camera),
             label: trackCameraRowName(
               now.cuts,
-              standingIn: _state.widget.activeCutId,
+              standingIn: _state._stoodIn,
             ),
           ),
       ],
@@ -955,7 +955,7 @@ class _StoryboardRowsAndLabels {
       keyName: 'camera',
       name: trackCameraRowName(
         track.cuts,
-        standingIn: _state.widget.activeCutId,
+        standingIn: _state._stoodIn,
       ),
       height: _state._railRows._cameraExtent(track),
     ),

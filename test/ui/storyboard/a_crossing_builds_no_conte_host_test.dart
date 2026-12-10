@@ -1,0 +1,257 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/attached_mode.dart';
+import 'package:anicel/src/models/attached_placement.dart';
+import 'package:anicel/src/models/camera_pose.dart';
+import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_camera.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_conte_row.dart';
+import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/working_panel.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/storyboard_panel.dart';
+import 'package:anicel/src/ui/storyboard_tab_host.dart';
+import 'package:anicel/src/ui/timeline/berth_row.dart';
+
+import '../../helpers/storyboard_host.dart';
+
+/// 🗣️F-657 (유저 12-10: 「컷 경계 넘어가는건 여전히 조금 무겁긴」): A CUT A
+/// SCRUB CROSSES BUILDS NO CONTE HOST, and the panel shows what a build of
+/// it would.
+///
+/// 🔬검증/메인PC (12-11, a847a132e, the user's OP, 42 cut steps of a conte
+/// ruler drag): a crossing still built the whole host — 367 elements to a
+/// step inside a cut's 11 on a 30-cut test film — for the few pieces that
+/// show the cut stood in: a conte seat's and the camera row's head, which
+/// stand for the layer of the cut stood in, its lanes valued there alone,
+/// and the cut's name.
+const _track = TrackId('t');
+
+Layer _row(
+  String cut,
+  String id,
+  String name, {
+  AttachedPlacement? placement,
+  bool visible = true,
+  bool lanes = false,
+}) => Layer(
+  id: LayerId('$cut-$id'),
+  name: name,
+  kind: LayerKind.storyboard,
+  attachedToLayerId: placement == null ? null : LayerId('$cut-conte'),
+  attachedPlacement: placement ?? AttachedPlacement.below,
+  attachedMode: AttachedMode.free,
+  isVisible: visible,
+  lanesExpanded: lanes,
+  frames: [Frame(id: FrameId('$cut-$id-0'), duration: 1)],
+  timeline: {0: TimelineExposure.drawing(FrameId('$cut-$id-0'), length: 12)},
+);
+
+/// Four cuts of twelve frames whose conte rows each show the cut they are
+/// in: named for it, the second's eye shut, the third holding none (its
+/// rows stand for the first cut's), the fourth's lanes twirled open on a
+/// canvas twice the size — and each camera framing elsewhere.
+Project _film() => Project(
+  id: const ProjectId('p'),
+  name: 'P',
+  createdAt: DateTime.utc(2026, 12, 11),
+  tracks: [
+    Track(
+      id: _track,
+      name: 'V',
+      cuts: [
+        for (var i = 0; i < 4; i += 1)
+          Cut(
+            id: CutId('c$i'),
+            name: '$i',
+            duration: 12,
+            canvasSize: i == 3
+                ? const CanvasSize(width: 128, height: 72)
+                : const CanvasSize(width: 64, height: 36),
+            camera: CutCamera(
+              keyframes: {
+                0: CameraPose(center: CanvasPoint(x: 32, y: 18)),
+                4 + i: CameraPose(center: CanvasPoint(x: 20.0 + 6 * i, y: 18)),
+              },
+            ),
+            layers: [
+              Layer(
+                id: LayerId('c$i-cel'),
+                name: 'A',
+                frames: const [],
+                timeline: const {},
+              ),
+              if (i != 2) ...[
+                _row(
+                  'c$i',
+                  'conte',
+                  'Conte ${'ABCD'[i]}',
+                  visible: i != 1,
+                  lanes: i == 3,
+                ),
+                _row(
+                  'c$i',
+                  'over',
+                  'Over ${'ABCD'[i]}',
+                  placement: AttachedPlacement.above,
+                ),
+              ],
+            ],
+          ),
+      ],
+    ),
+  ],
+);
+
+/// The screen as it is now.
+Future<Uint8List> _shot(WidgetTester tester) async {
+  await tester.pumpAndSettle();
+  final boundary = tester.renderObject<RenderRepaintBoundary>(
+    find
+        .ancestor(
+          of: find.byType(StoryboardTabHost),
+          matching: find.byType(RepaintBoundary),
+        )
+        .first,
+  );
+  return (await tester.runAsync(() async {
+    final image = await boundary.toImage();
+    final bytes = await image.toByteData();
+    image.dispose();
+    return bytes!.buffer.asUint8List();
+  }))!;
+}
+
+/// How many pixels [a] and [b] differ in.
+int _unlike(Uint8List a, Uint8List b) {
+  var count = 0;
+  for (var i = 0; i < a.length; i += 4) {
+    if (a[i] != b[i] ||
+        a[i + 1] != b[i + 1] ||
+        a[i + 2] != b[i + 2] ||
+        a[i + 3] != b[i + 3]) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+void main() {
+  testWidgets('a cut a scrub crosses builds no conte host, nor its panel — '
+      'only what shows the cut stood in hears it', (tester) async {
+    final session = await pumpStoryboardHost(tester, _film());
+    session.frameScrub.scrubGlobalFrame(2);
+    await tester.pumpAndSettle();
+    final host = tester.widget(find.byType(StoryboardTabHost));
+    final panel = tester.widget(find.byType(StoryboardPanel));
+    final head = find.byKey(const ValueKey('storyboard-conte-label-t'));
+    expect(
+      BerthRow.at(tester.element(head))?.id,
+      const LayerId('c0-conte'),
+      reason: '⛔premise: the conte head stands for the cut stood in',
+    );
+
+    session.frameScrub.scrubGlobalFrame(14);
+    await tester.pumpAndSettle();
+
+    expect(session.activeCutId, const CutId('c1'), reason: '⛔premise');
+    expect(
+      BerthRow.at(tester.element(head))?.id,
+      const LayerId('c1-conte'),
+      reason: 'not vacuous: the head stands for the cut crossed into',
+    );
+    expect(identical(tester.widget(find.byType(StoryboardTabHost)), host), isTrue);
+    expect(identical(tester.widget(find.byType(StoryboardPanel)), panel), isTrue);
+  });
+
+  /// [session]'s conte as a build of it shows it: the tab put up anew.
+  Future<Uint8List> builtAnew(
+    WidgetTester tester,
+    EditorSessionManager session,
+  ) async {
+    await tester.pumpWidget(const SizedBox());
+    await pumpStoryboardHostOn(tester, session);
+    return _shot(tester);
+  }
+
+  testWidgets('a crossing shows what a build would — whether the rows stand '
+      'where they stood, or another row stands big in the cut come to, or '
+      'its lanes are open', (tester) async {
+    final session = EditorSessionManager(initialProject: _film());
+    addTearDown(session.dispose);
+    // The fourth cut's conte row stands big, and no other's.
+    session.railView.bigRowIds.value = {const LayerId('c3-conte')};
+    await pumpStoryboardHostOn(tester, session);
+    session.frameScrub.scrubGlobalFrame(2);
+    await tester.pumpAndSettle();
+    for (final frame in [14, 26, 38, 2, 38, 14]) {
+      session.frameScrub.scrubGlobalFrame(frame);
+      final crossed = await _shot(tester);
+      final built = await builtAnew(tester, session);
+      expect(
+        _unlike(crossed, built),
+        0,
+        reason: 'crossed into ${session.activeCutId}',
+      );
+    }
+  });
+
+  testWidgets('a crossing with the solo on shows what a build would — the '
+      'eyes go back in the cut left and solo the one come to (F-635)', (
+    tester,
+  ) async {
+    final session = EditorSessionManager(initialProject: _film());
+    addTearDown(session.dispose);
+    await pumpStoryboardHostOn(tester, session);
+    session.frameScrub.scrubGlobalFrame(2);
+    session.standOnRow(
+      LayerRowAddress(trackConteRowId(_track)),
+      panel: WorkingPanel.storyboard,
+    );
+    session.visibilitySolo.toggleLayerVisibilitySolo();
+    await tester.pumpAndSettle();
+    for (final frame in [38, 2]) {
+      session.frameScrub.scrubGlobalFrame(frame);
+      final crossed = await _shot(tester);
+      final built = await builtAnew(tester, session);
+      expect(
+        _unlike(crossed, built),
+        0,
+        reason: 'crossed into ${session.activeCutId}',
+      );
+    }
+  });
+
+  testWidgets('a stand shows what a build would', (tester) async {
+    final session = EditorSessionManager(initialProject: _film());
+    addTearDown(session.dispose);
+    await pumpStoryboardHostOn(tester, session);
+    session.frameScrub.scrubGlobalFrame(40);
+    await tester.pumpAndSettle();
+    for (final row in [
+      LayerRowAddress(trackConteRowId(_track)),
+      const TrackRowAddress(_track),
+    ]) {
+      session.standOnRow(row, panel: WorkingPanel.storyboard);
+      final stood = await _shot(tester);
+      final built = await builtAnew(tester, session);
+      expect(_unlike(stood, built), 0, reason: 'stood on $row');
+    }
+  });
+}

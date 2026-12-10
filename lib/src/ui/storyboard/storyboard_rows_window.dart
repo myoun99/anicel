@@ -73,16 +73,19 @@ class _StoryboardRowsWindow {
     List<Widget> Function(List<Widget> Function() laid)? newPass,
   }) {
     final pass = Object();
-    return ValueListenableBuilder<int>(
-      valueListenable: bucket,
-      builder: (context, _, _) {
+    return ListenableBuilder(
+      // The cut stood in lays the rows anew, as another pass: each row is
+      // handed back while what it shows holds, and a projection row stands
+      // for the layer of the cut come to (F-657).
+      listenable: Listenable.merge([bucket, _state._stoodCut]),
+      builder: (context, _) {
         final band = onTheFrozenBand(context);
         final kept = band
             ? _bandKeeps.putIfAbsent(keep, WindowMoveKeep.new)
             : keep;
         List<Widget> laid() =>
             rows((trackIndex) => rowsOf(trackIndex, kept, band: band));
-        final fresh = kept.lay(pass);
+        final fresh = kept.lay((pass, _state._stoodIn));
         List<Widget> lay() =>
             fresh && newPass != null ? newPass(laid) : laid();
         return Column(

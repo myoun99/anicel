@@ -455,7 +455,7 @@ class _StoryboardRailRows {
     Track track,
     TimelineRowAddress row,
   ) {
-    final activeCutId = _in.activeCutId;
+    final activeCutId = _state._stoodIn;
     final inHand = projectionRowInHandOn(
       track.cuts,
       row,
@@ -1247,7 +1247,7 @@ class _StoryboardRailRows {
     final own = _state.widget.cutFrameCursor;
     if (own != null) {
       for (final reach in reaches) {
-        if (reach.entry.cutId == _in.activeCutId) {
+        if (reach.entry.cutId == _state._stoodIn) {
           return (
             cursor: own,
             offset: reach.mediaStart,
@@ -1290,7 +1290,7 @@ class _StoryboardRailRows {
       _reachesNow(track),
       (cut) => keys.ownKeysOf(cut, laneId),
       trackFrame,
-      stoodIn: _in.activeCutId,
+      stoodIn: _state._stoodIn,
     );
     if (holder != null) {
       seek(holder.cutId, holder.ownFrame);
@@ -2358,6 +2358,39 @@ class _StoryboardRailRows {
   /// ([_cameraStripRow]). Read once a build ([forgetLaneSeating]).
   _RowsWindowTable get windowTable => _windowTable ??= _windowTableNow();
   _RowsWindowTable? _windowTable;
+
+  /// The [windowTable] the rows were laid as — none since it was let go of
+  /// ([forgetLaneSeating]).
+  _RowsWindowTable? get laidTable => _windowTable;
+
+  /// Whether the rows stand as [laid] stood them: each slot the same row,
+  /// lane or room at the same height — whatever layer a projection row
+  /// wears in it ([_StoryboardRailSlot.display]), which its row shows of
+  /// its own.
+  bool laysAs(_RowsWindowTable laid) {
+    final now = windowTable;
+    if (!listEquals(now.firstSlots, laid.firstSlots) ||
+        now.slots.length != laid.slots.length) {
+      return false;
+    }
+    for (final (index, slot) in now.slots.indexed) {
+      if (_placeOf(slot) != _placeOf(laid.slots[index])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static Object _placeOf(_StoryboardRailSlot slot) => (
+    slot.row,
+    slot.laneRow,
+    slot.standRow,
+    slot.bandRow,
+    slot.lane,
+    slot.seSlot,
+    slot.height,
+    slot.graph,
+  );
 
   /// The rows a section pin keeps at the top of the rail ([pinned], F-689)
   /// — how many of [windowTable]'s slots, and how far they reach: the

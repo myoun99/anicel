@@ -759,7 +759,6 @@ typedef ConteCelContent = ({
 /// a-folded-conte-row-keeps-its-height-through-a-graph).
 typedef StoryboardRailInputs = ({
   Project project,
-  CutId? activeCutId,
   TimelineRowAddress? selectedRow,
   ValueListenable<List<TimelineRowAddress>>? rowSelection,
   Set<LayerId> expandedLaneLayerIds,
@@ -779,13 +778,13 @@ class StoryboardPanel extends StatefulWidget {
   const StoryboardPanel({
     super.key,
     required this.project,
-    required this.activeCutId,
+    this.activeCutId,
+    this.stoodCut,
     this.onRowFramePress,
     this.onDropMediaAsset,
     this.acceptsMediaAsset,
     this.onDropMediaAssetOnRail,
     this.acceptsMediaAssetOnRail,
-    this.activeLayerId,
     this.selectedRow,
     this.onSelectLayer,
     this.onSettledPress,
@@ -1165,9 +1164,17 @@ class StoryboardPanel extends StatefulWidget {
   /// subtrees. Null renders [project] as-is.
   final ValueListenable<TimelineDragPreview?>? dragPreview;
 
-  /// Null = no cut selected (gap state, UI-R9 #3): no highlight,
+  /// The cut stood in, as this widget was handed it — where no [stoodCut]
+  /// is. Null = no cut selected (gap state, UI-R9 #3): no highlight,
   /// cut-scoped rail controls stand down.
   final CutId? activeCutId;
+
+  /// The cut stood in, heard: a host hands the session's
+  /// (`Standing.stoodCutListenable`), and a crossing builds no panel — the
+  /// pieces that show the cut stood in hear it themselves, and the body is
+  /// laid again only where the rows stand elsewhere for it (F-657). Null
+  /// reads [activeCutId].
+  final ValueListenable<CutId?>? stoodCut;
 
   /// The cells' press — see [StoryboardRowFramePress]. It replaced a
   /// cut-selected callback on the V row and a per-BLOCK tap zone on the S
@@ -1191,11 +1198,6 @@ class StoryboardPanel extends StatefulWidget {
   /// Whether that file can land on the rail — the chip's answer; null is
   /// yes.
   final bool Function(String path)? acceptsMediaAssetOnRail;
-
-  /// The session's active layer — the drawing target, and what the S rows'
-  /// cut-scoped controls act on. It no longer decides the HIGHLIGHT: see
-  /// [selectedRow].
-  final LayerId? activeLayerId;
 
   /// THE selected row, track rows and layer rows in one address space
   /// (`EditorSessionManager.selectedRow`). Exactly one row highlights, the
@@ -1631,7 +1633,6 @@ class StoryboardPanel extends StatefulWidget {
   /// What the rail lays its rows from, as this widget was handed it.
   StoryboardRailInputs get railInputs => (
     project: project,
-    activeCutId: activeCutId,
     selectedRow: selectedRow,
     rowSelection: rowSelection,
     expandedLaneLayerIds: expandedLaneLayerIds,
@@ -2083,8 +2084,34 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     );
     widget.revealSelectionTick?.addListener(_handleRevealSelection);
     widget.playheadFrame?.addListener(_handlePlaybackPage);
+    _stoodCut.addListener(_heardTheStoodCut);
     _laidZoom.hear(widget.pixelsPerFrameListenable);
     _bindSheet(widget.rowsChannel);
+  }
+
+  /// The cut stood in, as this panel hears it: its host's
+  /// ([StoryboardPanel.stoodCut]), or the one it was handed
+  /// ([StoryboardPanel.activeCutId]).
+  ValueListenable<CutId?> get _stoodCut => widget.stoodCut ?? _handedCut;
+  late final ValueNotifier<CutId?> _handedCut = ValueNotifier(
+    widget.activeCutId,
+  );
+
+  /// The cut stood in now.
+  CutId? get _stoodIn => _stoodCut.value;
+
+  /// The cut stood in moved, and nothing built this panel again (F-657):
+  /// what was read for the cut left is let go of, and where the rows stand
+  /// elsewhere for the cut come to — a row stood big in one and not in the
+  /// other, lanes another number — the body is laid again. Else the rows'
+  /// windows lay their rows anew, each handed back while what it shows
+  /// holds ([_StoryboardRowsWindow.laidColumn]).
+  void _heardTheStoodCut() {
+    final laid = _railRows.laidTable;
+    _railRows.forgetLaneSeating();
+    if (laid == null || !_railRows.laysAs(laid)) {
+      setState(() {});
+    }
   }
 
   /// THE STORYBOARD AS A SHEET, handed to the shell's walkers.
@@ -2170,6 +2197,12 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
       widget.playheadFrame,
       _handlePlaybackPage,
     );
+    rebindListener(
+      oldWidget.stoodCut ?? _handedCut,
+      _stoodCut,
+      _heardTheStoodCut,
+    );
+    _handedCut.value = widget.activeCutId;
     if (!identical(oldWidget.rowsChannel, widget.rowsChannel)) {
       oldWidget.rowsChannel?.unbind(this);
       _bindSheet(widget.rowsChannel);
@@ -2302,6 +2335,8 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     widget.rowsChannel?.unbind(this);
     widget.revealSelectionTick?.removeListener(_handleRevealSelection);
     widget.playheadFrame?.removeListener(_handlePlaybackPage);
+    _stoodCut.removeListener(_heardTheStoodCut);
+    _handedCut.dispose();
     _laidZoom.dispose();
     _horizontalController.removeListener(_frameAxis.handleScroll);
     _horizontalWindowBucket.removeListener(_rewindowRows);
@@ -2374,7 +2409,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   /// layers plus its track's SE rows (the same set the timeline legend
   /// sweeps through the session).
   List<Layer> _legendLayers() {
-    final cutId = widget.activeCutId;
+    final cutId = _stoodIn;
     final position = cutId == null
         ? null
         : cutPositionOnCurrentTimeline(widget.project, cutId);

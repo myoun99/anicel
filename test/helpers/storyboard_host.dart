@@ -5,6 +5,8 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/panel_view_memory.dart';
 import 'package:anicel/src/ui/session/tab_rail_wiring.dart';
+import 'package:anicel/src/ui/sliced_value_listenable_builder.dart'
+    show SlicedListenableBuilder;
 import 'package:anicel/src/ui/storyboard/storyboard_rows_channel.dart';
 import 'package:anicel/src/ui/storyboard_tab_host.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
@@ -88,18 +90,23 @@ Future<void> pumpStoryboardHostOn(
       theme: buildAppTheme(),
       home: Scaffold(
         body: ListenableBuilder(
-          // The workspace's merge for this tab, less what it owns itself.
-          listenable: Listenable.merge([session, session.railView.drawn]),
-          builder: (context, _) => StoryboardTabHost(
-            session: session,
-            rail: TabRailWiring.of(session, pictures: pictures),
-            pixelsPerFrame: zoom.value,
-            pixelsPerFrameListenable: zoom,
-            onPixelsPerFrameChanged: write,
-            rulerView: rulerView,
-            onRulerViewChanged: (_) {},
-            thumbnails: null,
-            rowsChannel: rowsChannel,
+          // The workspace's merge for this tab, less what it owns itself,
+          // and the session as the tab prints it.
+          listenable: session.railView.drawn,
+          builder: (context, _) => SlicedListenableBuilder<Object?>(
+            listenable: session,
+            slice: () => StoryboardTabHost.printedBy(session),
+            builder: (context, _) => StoryboardTabHost(
+              session: session,
+              rail: TabRailWiring.of(session, pictures: pictures),
+              pixelsPerFrame: zoom.value,
+              pixelsPerFrameListenable: zoom,
+              onPixelsPerFrameChanged: write,
+              rulerView: rulerView,
+              onRulerViewChanged: (_) {},
+              thumbnails: null,
+              rowsChannel: rowsChannel,
+            ),
           ),
         ),
       ),
