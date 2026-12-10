@@ -64,8 +64,6 @@ abstract final class UiFrameClock {
       parts.begin + parts.build + parts.layout + parts.paint + parts.scene,
       () => (atMicros: stamps.wallMicros, parts: parts),
     );
-    // A draw no frame began is a frame of its own.
-    _stamps = UiFrameStamps();
   }
 }
 
@@ -100,12 +98,13 @@ final class UiFrameStamps {
   int? drawTo;
   int? laidFrom;
   int? laidTo;
-  int? paintFrom;
   int? paintTo;
 
   /// The frame's parts: built from its draw's start to its layout's, laid
-  /// out to its paint's, painted to the paint's end, and handed on to the
-  /// draw's end — a draw it was not let to make, none of them.
+  /// out to the layout's end, painted from there — its compositing bits,
+  /// which come next with nothing between, then its paint — to the
+  /// paint's end, and handed on to the draw's end — a draw it was not let
+  /// to make, none of them.
   UiFrameParts get parts {
     final begin = beginTo - beginFrom;
     final handled = handleTo - handleFrom;
@@ -122,13 +121,12 @@ final class UiFrameStamps {
     }
     final laidFrom = this.laidFrom ?? drawTo;
     final laidTo = this.laidTo ?? laidFrom;
-    final paintFrom = this.paintFrom ?? laidTo;
-    final paintTo = this.paintTo ?? paintFrom;
+    final paintTo = this.paintTo ?? laidTo;
     return (
       begin: begin,
       build: laidFrom - drawFrom,
       layout: laidTo - laidFrom,
-      paint: paintTo - paintFrom,
+      paint: paintTo - laidTo,
       scene: drawTo - paintTo,
       after: handled - (drawTo - drawFrom),
     );
@@ -180,12 +178,6 @@ final class _TimedRootPipelineOwner extends PipelineOwner {
     UiFrameClock._stamps.laidFrom = UiFrameClock._now();
     super.flushLayout();
     UiFrameClock._stamps.laidTo = UiFrameClock._now();
-  }
-
-  @override
-  void flushCompositingBits() {
-    UiFrameClock._stamps.paintFrom = UiFrameClock._now();
-    super.flushCompositingBits();
   }
 
   @override
