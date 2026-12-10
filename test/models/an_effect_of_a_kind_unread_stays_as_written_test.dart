@@ -26,6 +26,19 @@ void main() {
     expect(effect.label, 'glow2');
     expect(effect.id, const EffectId('fx-glow'));
     expect(effect.enabled, isTrue);
+    expect(
+      LayerEffect.fromJson({...glow(), 'enabled': false}).enabled,
+      isFalse,
+      reason: 'what every effect holds, it reads as any kind\'s',
+    );
+  });
+
+  test('a word no kind is — the empty one among them — is one it has no '
+      'word for, never the unread kind\'s own', () {
+    final effect = LayerEffect.fromJson({...glow(), 'kind': ''});
+
+    expect(effect.kind, EffectKind.unread);
+    expect(effect.toJson(), {...glow(), 'kind': ''});
   });
 
   test('🎯it goes back into a file as the file wrote it', () {

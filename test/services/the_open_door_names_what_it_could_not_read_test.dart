@@ -48,12 +48,13 @@ void main() {
   test('🎯each kind once, the track\'s and a row\'s alike', () {
     final project = wearing(
       onTrack: [unread('a', 'glow2'), unread('b', 'haze')],
-      onRow: [unread('c', 'glow2')],
+      onRow: [unread('c', 'glow2'), unread('d', 'mist')],
     );
 
     expect(unreadPartsOf(project), [
       (family: UnreadFamily.effect, kindWord: 'glow2'),
       (family: UnreadFamily.effect, kindWord: 'haze'),
+      (family: UnreadFamily.effect, kindWord: 'mist'),
     ]);
   });
 
