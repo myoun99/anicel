@@ -550,23 +550,38 @@ fn a_probe_run_leaves_out_the_jobs_on_the_turn_it_waited_to_have_back() {
     let plugin = Plugin::open(engine, open(PROBE).expect("the probe"))
         .unwrap_or_else(|why| panic!("the device refused the probe: {why}"));
     let held = Duration::from_millis(200);
-    let over = AtomicBool::new(false);
-    let (own, wall) = std::thread::scope(|scope| {
-        // A job behind the run at each of its waits: one handed as the
-        // last is through, each on the turn `held` long.
-        scope.spawn(|| {
-            while !over.load(Ordering::Relaxed) {
-                engine.on_thread(|| std::thread::sleep(held));
-            }
-        });
-        let timed = engine.on_thread(|| {
-            let mut run = runs(engine, &plugin, 16);
-            let wall = std::time::Instant::now();
-            Some((run(256)?, wall.elapsed()))
-        });
-        over.store(true, Ordering::Relaxed);
-        timed.expect("the device ran the probe")
-    });
+    let once = || {
+        let over = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            // A job behind the run at each of its waits: one handed as the
+            // last is through, each on the turn `held` long.
+            scope.spawn(|| {
+                while !over.load(Ordering::Relaxed) {
+                    engine.on_thread(|| std::thread::sleep(held));
+                }
+            });
+            let timed = engine.on_thread(|| {
+                let mut run = runs(engine, &plugin, 16);
+                let wall = std::time::Instant::now();
+                Some((run(256)?, wall.elapsed()))
+            });
+            over.store(true, Ordering::Relaxed);
+            timed.expect("the device ran the probe")
+        })
+    };
+    // ⛔THE PREMISE IS THE MACHINE'S TO GIVE: a side thread a loaded machine
+    // does not run in time hands no job behind the run's waits (저장, the
+    // crate's release gate beside another lane's tests, 12-10: 10.8 ms,
+    // none behind it; alone 3 of 3 green). A run it gave none is run again
+    // — three in all at the most — and the law is asked of the one it gave.
+    let mut timed = once();
+    for _ in 1..3 {
+        if timed.1 >= held {
+            break;
+        }
+        timed = once();
+    }
+    let (own, wall) = timed;
     assert!(wall >= held, "⛔premise: the run waited behind no job, {wall:?}");
     // Two waits at the least — its batch's and its output's —, each a job
     // of `held` behind it: a GPU done within half of that at one of them
