@@ -712,8 +712,26 @@ class ExportDialogState extends State<ExportDialog> {
       onStoodOn: (row) => _standCels(
         (standing, rows) => standing.standingOn(row.idValue, rows),
       ),
-      onSheetPressed: _pressCelSheet,
+      onSheetSwitched: _switchCelSheet,
+      onSheetShown: (row, sheet) => _standCels(
+        (standing, rows) => standing.showing(row.idValue, sheet.idValue, rows),
+      ),
+      sheetNow: _celSheetNow,
     );
+  }
+
+  /// [rowId]'s file [sheetId] as the list stands now — read again after a
+  /// switch wrote, where the board's rows are still the ones it was built
+  /// with ([ExportCelsBoard.sheetNow]).
+  ExportListSheet? _celSheetNow(String rowId, String sheetId) {
+    for (final row in _celsList().rows) {
+      if (row.idValue == rowId) {
+        return row.sheets
+            .where((sheet) => sheet.idValue == sheetId)
+            .firstOrNull;
+      }
+    }
+    return null;
   }
 
   /// The attach column of [row] — the row the list stands on
@@ -896,10 +914,12 @@ class ExportDialogState extends State<ExportDialog> {
     }
   }
 
-  /// A block, pressed: a file the export would write is turned off, or
-  /// back on — and one it would not says why, where the pointer is
-  /// (유저 2026-10-06: 「나갈 수 없는 그림은 작동하려하면 이유 띄우자」).
-  void _pressCelSheet(ExportListSheet sheet) {
+  /// A block's switch, pressed or swept: a file the export would write is
+  /// turned off, or back on — and one it would not says why, where the
+  /// pointer is (유저 2026-10-06: 「나갈 수 없는 그림은 작동하려하면 이유
+  /// 띄우자」). ↩️The block's own press, till F-688 gave it the switch over
+  /// it.
+  void _switchCelSheet(ExportListSheet sheet) {
     final refused = sheet.refused;
     if (refused != null) {
       final strings = AppText.strings;

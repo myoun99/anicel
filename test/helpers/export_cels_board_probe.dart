@@ -69,6 +69,42 @@ extension ExportCelsBoardProbe on WidgetTester {
         ),
       );
 
+  /// The switch over a block — whether its file is written (F-688).
+  Finder celsBoardOutput(String rowId, String frameId) =>
+      find.byKey(ValueKey<String>('export-cels-output-$rowId-$frameId'));
+
+  /// What the switch over a block DRAWS.
+  bool celsBoardOutputOn(String rowId, String frameId) => widget<BooleanDot>(
+    find.descendant(
+      of: celsBoardOutput(rowId, frameId),
+      matching: find.byType(BooleanDot),
+    ),
+  ).value;
+
+  /// A drag on the list from the middle of [from] to the middle of [to], a
+  /// pixel at a time — [onStep] heard after the press and after each step.
+  Future<void> dragInCelsBoard(
+    Finder from,
+    Finder to, {
+    VoidCallback? onStep,
+  }) async {
+    await ensureVisible(from);
+    await pump();
+    final start = getCenter(from);
+    final end = getCenter(to);
+    final gesture = await startGesture(start);
+    await pump();
+    onStep?.call();
+    final steps = (end - start).distance.ceil();
+    for (var step = 1; step <= steps; step++) {
+      await gesture.moveTo(Offset.lerp(start, end, step / steps)!);
+      await pump();
+      onStep?.call();
+    }
+    await gesture.up();
+    await pump();
+  }
+
   /// The blocks of [rowId], left to right, each as the word DRAWN on it and
   /// whether it is bright (its file is written).
   List<(String, bool)> celsBoardBlocksOf(String rowId) => [

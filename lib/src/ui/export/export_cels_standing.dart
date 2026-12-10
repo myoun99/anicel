@@ -233,6 +233,34 @@ class ExportCelsStanding {
     return ExportCelsStanding(row: rowId, shown: show?.idValue, place: place);
   }
 
+  /// Standing on [rowId] and showing its file [sheetId] — a block pressed,
+  /// or come to by a drag along its row (F-688: 「블럭 클릭=해당 블럭 그림
+  /// 표시」) — and that place is the one remembered. A file the row does not
+  /// show is not shown, and its row not stood on: the preview shows what is
+  /// written (유저 2026-10-06: 「미리보기는 활성화된 것만 보여줌」, which
+  /// F-688-Q1 asks the block's own press to keep or to pass by).
+  ExportCelsStanding showing(
+    String rowId,
+    String sheetId,
+    List<ExportCelsBoardRow> rows,
+  ) {
+    final target = ExportCelsStanding(row: rowId, place: place).rowIn(rows);
+    if (target == null || target.idValue != rowId) {
+      return this;
+    }
+    final shows = exportCelsPages(
+      target,
+    ).any((sheet) => sheet.idValue == sheetId);
+    if (!shows) {
+      return this;
+    }
+    return ExportCelsStanding(
+      row: rowId,
+      shown: sheetId,
+      place: target.sheets.indexWhere((sheet) => sheet.idValue == sheetId),
+    );
+  }
+
   /// [steps] drawings on from the one shown, held to what the row shows —
   /// and that place is the one remembered.
   ExportCelsStanding stepped(int steps, List<ExportCelsBoardRow> rows) {

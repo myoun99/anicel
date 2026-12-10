@@ -301,7 +301,7 @@ void main() {
   // document's row had an off of its own — a row exception that refused
   // every page and made the label read 「커스텀」.
   testWidgets('a document\'s row switched off turns its files off — its '
-      'blocks hollow, no label left its rule — a block pressed turns its '
+      'blocks hollow, no label left its rule — a block\'s switch turns its '
       'file back, and 초기화 puts it all back', (tester) async {
     final session = film();
     addTearDown(session.dispose);
@@ -329,7 +329,7 @@ void main() {
     );
 
     await tester.pressInCelsBoard(
-      tester.celsBoardBlock('document-timesheet', 'timesheet-cut-0'),
+      tester.celsBoardOutput('document-timesheet', 'timesheet-cut-0'),
     );
     expect(tester.celsBoardSwitchState('document-timesheet'), BooleanMix.on);
     expect(count(tester), '4 files');
@@ -342,7 +342,7 @@ void main() {
     expect(count(tester), '4 files');
   });
 
-  testWidgets('a document\'s block is its file\'s switch: off it is hollow '
+  testWidgets('a document\'s block wears its file\'s switch: off it is hollow '
       'and out of the count — no row exception — and a document of ONE file '
       'turned off IS its row switched off', (tester) async {
     final session = film();
@@ -350,7 +350,7 @@ void main() {
     await pumpCels(tester, session, spec: everything);
 
     await tester.pressInCelsBoard(
-      tester.celsBoardBlock('document-envelope', 'envelope-cut-0'),
+      tester.celsBoardOutput('document-envelope', 'envelope-cut-0'),
     );
     expect(tester.celsBoardBlocksOf('document-envelope'), [('301', false)]);
     // export-four-tabs ③ (유저 2026-10-09): 「한 장만 있을때 그 블록
@@ -372,7 +372,7 @@ void main() {
     );
 
     await tester.pressInCelsBoard(
-      tester.celsBoardBlock('document-envelope', 'envelope-cut-0'),
+      tester.celsBoardOutput('document-envelope', 'envelope-cut-0'),
     );
     expect(count(tester), '4 files');
   });
@@ -610,7 +610,7 @@ void main() {
 
     // The second page alone goes — its row says its files disagree.
     await tester.pressInCelsBoard(
-      tester.celsBoardBlock('document-timesheet', 'timesheet-cut-1'),
+      tester.celsBoardOutput('document-timesheet', 'timesheet-cut-1'),
     );
     expect(tester.celsBoardBlocksOf('document-timesheet'), [
       ('1', true),
@@ -684,7 +684,7 @@ void main() {
       tester.celsBoardSwitch('document-timesheet'),
     );
     await tester.pressInCelsBoard(
-      tester.celsBoardBlock('document-envelope', 'envelope-cut-0'),
+      tester.celsBoardOutput('document-envelope', 'envelope-cut-0'),
     );
 
     await tester.runAsync(state.export);
