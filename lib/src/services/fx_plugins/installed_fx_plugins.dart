@@ -11,7 +11,7 @@ import '../../models/project.dart';
 import '../../native/app_gpu_engine.dart'
     show StandsOnTheAppsEngine, compiledHereOrOff;
 import '../../native/gpu_fx_plugin.dart';
-import '../project_lookup.dart' show projectLayersAnywhere;
+import '../project_lookup.dart' show projectEffectsAnywhere;
 import 'fx_plugin_bundle.dart';
 import 'fx_plugin_library_service.dart';
 import 'fx_plugin_outcomes.dart';
@@ -230,10 +230,7 @@ class InstalledFxPlugins extends ChangeNotifier {
   Future<List<FxPluginDescription>> missingFrom(Project project) async {
     await load();
     final missing = <String, FxPluginDescription>{};
-    for (final effect in [
-      for (final track in project.tracksOfEveryTimeline) ...track.effects,
-      for (final row in projectLayersAnywhere(project)) ...row.effects,
-    ]) {
+    for (final effect in projectEffectsAnywhere(project)) {
       if (effect.plugin case final plugin? when !has(plugin)) {
         missing.putIfAbsent(plugin.id, () => plugin);
       }

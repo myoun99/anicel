@@ -8,6 +8,7 @@ import '../models/track_id.dart';
 import '../models/cut_id.dart';
 import '../models/frame_id.dart';
 import '../models/layer.dart';
+import '../models/layer_effect.dart';
 import '../models/layer_id.dart';
 import '../models/media_asset.dart';
 import '../models/project.dart';
@@ -376,6 +377,19 @@ Map<LayerId, Layer> _layersAnywhereIn(Project project) {
 /// what holds each layer reads that, rather than walking a fourth time.
 Iterable<Layer> projectLayersAnywhere(Project project) =>
     projectLayersWithOwners(project).map((owned) => owned.layer);
+
+/// Every effect [project] holds — each track's own chain and every row's
+/// ([projectLayersAnywhere]): what the open door asks of the plugins this
+/// device has not (`InstalledFxPlugins.missingFrom`) and of the kinds this
+/// build has no word for (`unreadPartsOf`).
+Iterable<LayerEffect> projectEffectsAnywhere(Project project) sync* {
+  for (final track in project.tracksOfEveryTimeline) {
+    yield* track.effects;
+  }
+  for (final row in projectLayersAnywhere(project)) {
+    yield* row.effects;
+  }
+}
 
 /// [projectLayersAnywhere] with what holds each layer: its track, and its
 /// cut — null for the track's own SE and transition rows.

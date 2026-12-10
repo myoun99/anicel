@@ -13,6 +13,7 @@ import 'fx_plugin_run.dart';
 import 'layer_id.dart';
 import 'property_track.dart';
 import 'string_id.dart';
+import 'unread_json.dart';
 import 'transform_track.dart'
     show
         TransformNamedChanges,
@@ -692,6 +693,30 @@ enum EffectKind {
     // pixel at its first value.
     changesNothingAtItsDefaults: false,
     filtersSound: false,
+  ),
+
+  /// An effect of a kind this build has no word for — one a newer Anicel
+  /// wrote, kept as the file wrote it ([LayerEffect.unread]). It declares
+  /// no parameter and changes nothing, so every sample of it is a no-op the
+  /// resolver drops ([ResolvedLayerEffect.isNoOp]): it draws nothing, and
+  /// its lane stands greyed with its warning lit, as a plugin's this device
+  /// has not does (🗣️유저 12-10, card
+  /// files-open-across-versions-from-the-public-release -Q3).
+  ///
+  /// ⛔Never read from a file nor written to one by this word: [fromJson]
+  /// passes over it, and [LayerEffect.toJson] writes what the file said.
+  unread(
+    '',
+    label: 'Unread',
+    parameters: [],
+    spreadsPixels: false,
+    runsOnSourcePixels: false,
+    drawsItsOwnPicture: false,
+    isBasic: false,
+    staysOnItsRow: false,
+    addedByItsKind: false,
+    changesNothingAtItsDefaults: true,
+    filtersSound: false,
   );
 
   const EffectKind(
@@ -821,18 +846,17 @@ enum EffectKind {
 
   String toJson() => jsonValue;
 
-  static EffectKind fromJson(Object? json) {
+  /// [toJson] read back — null for a word this build has none for, an
+  /// effect [LayerEffect.fromJson] keeps as [unread]. ↩️🗣️It was refused,
+  /// and with it the whole file (유저 12-10, card
+  /// files-open-across-versions-from-the-public-release -Q3).
+  static EffectKind? fromJson(Object? json) {
     for (final kind in EffectKind.values) {
-      if (json == kind.jsonValue) {
+      if (kind != unread && json == kind.jsonValue) {
         return kind;
       }
     }
-    throw ArgumentError.value(
-      json,
-      'kind',
-      'Effect kind must be one of '
-          '${EffectKind.values.map((kind) => '"${kind.jsonValue}"').join(', ')}.',
-    );
+    return null;
   }
 }
 
@@ -1037,8 +1061,12 @@ class LayerEffect {
     Map<String, TransformTrack>? points,
     Map<String, LayerId?>? layers,
     TransformTrack? stand,
+    UnreadJson? unread,
   }) : plugin = kind == EffectKind.plugin
            ? ArgumentError.checkNotNull(plugin, 'plugin')
+           : null,
+       unread = kind == EffectKind.unread
+           ? ArgumentError.checkNotNull(unread, 'unread')
            : null,
        parameters = frozenMapOrSame(parameters, {
          for (final spec in _specsOf(kind, plugin))
@@ -1088,6 +1116,13 @@ class LayerEffect {
   /// 둔다」). Null for every other kind.
   final FxPluginDescription? plugin;
 
+  /// What the file wrote of an effect of a kind this build has no word for
+  /// ([EffectKind.unread]) — all but what every effect holds and this one
+  /// may be told, which stand in its own fields: its [id], whether it is
+  /// [enabled], its [basis]. Written back as it came, with those ([toJson]).
+  /// Null for every other kind.
+  final UnreadJson? unread;
+
   /// Every parameter of this effect, in its order — the [plugin]'s, or the
   /// kind's own. ⛔Ask here, never [EffectKind.parameters]: a plugin's kind
   /// declares none.
@@ -1097,9 +1132,9 @@ class LayerEffect {
   /// not declare.
   EffectParameterSpec? specOf(String id) => _specOf(specs, id);
 
-  /// Its English name ([labelOf]); the program's language reads
-  /// `LayerEffectWords`.
-  String get label => labelOf(kind, plugin);
+  /// Its English name ([labelOf]) — or, [unread], the word the file named
+  /// its kind by; the program's language reads `LayerEffectWords`.
+  String get label => unread?.kindWord ?? labelOf(kind, plugin);
 
   /// The English name of an effect of [kind] — of [plugin], for a plugin's:
   /// the plugin's own ([FxPluginDescription.name]).
@@ -1191,6 +1226,7 @@ class LayerEffect {
       points: points ?? this.points,
       layers: layers ?? this.layers,
       stand: stand ?? this.stand,
+      unread: unread,
     );
   }
 
@@ -1261,12 +1297,30 @@ class LayerEffect {
     for (final spec in specs) spec.id,
   ];
 
-  Map<String, dynamic> toJson() => {
+  /// What every effect writes of itself, whatever its kind — all an
+  /// [unread] one may be told here.
+  Map<String, dynamic> get _toldOfAny => {
     'id': id.toJson(),
-    'kind': kind.toJson(),
-    if (plugin case final plugin?) 'plugin': plugin.toJson(),
     if (!enabled) 'enabled': false,
     if (basis != FxBasis.frame) 'basis': basis.toJson(),
+  };
+
+  /// The effect as a file holds it — an [unread] one as the file wrote it,
+  /// with what it may be told here ([_toldOfAny]).
+  Map<String, dynamic> toJson() => switch (unread) {
+    final unread? => {...unread.json, ..._toldOfAny},
+    null => _ownJson(),
+  };
+
+  /// Every key [_toldOfAny] may write: kept on the effect's own fields, so
+  /// [unread] holds none of them — a file's `enabled: false` the user turns
+  /// on is gone from what is written, as a known kind's would be.
+  static const _toldKeys = {'id', 'enabled', 'basis'};
+
+  Map<String, dynamic> _ownJson() => {
+    ..._toldOfAny,
+    'kind': kind.toJson(),
+    if (plugin case final plugin?) 'plugin': plugin.toJson(),
     'parameters': {
       for (final entry in parameters.entries)
         // A parameter sitting at its default with no keys says nothing.
@@ -1295,6 +1349,18 @@ class LayerEffect {
 
   factory LayerEffect.fromJson(Map<String, dynamic> json) {
     final kind = EffectKind.fromJson(json['kind']);
+    if (kind == null) {
+      return LayerEffect(
+        id: EffectId.fromJson(json['id'] as Map<String, dynamic>),
+        kind: EffectKind.unread,
+        unread: UnreadJson({
+          for (final MapEntry(:key, :value) in json.entries)
+            if (!_toldKeys.contains(key)) key: value,
+        }, kind: json['kind']),
+        enabled: json['enabled'] as bool? ?? true,
+        basis: FxBasis.fromJson(json['basis']),
+      );
+    }
     final rawParameters = json['parameters'] as Map<String, dynamic>? ?? {};
     final rawColors = json['colors'] as Map<String, dynamic>? ?? {};
     final rawPoints = json['points'] as Map<String, dynamic>? ?? {};
@@ -1344,6 +1410,7 @@ class LayerEffect {
           other.id == id &&
           other.kind == kind &&
           other.plugin == plugin &&
+          other.unread == unread &&
           other.enabled == enabled &&
           other.basis == basis &&
           mapEquals(other.parameters, parameters) &&
@@ -1357,6 +1424,7 @@ class LayerEffect {
     id,
     kind,
     plugin,
+    unread,
     enabled,
     basis,
     Object.hashAll([

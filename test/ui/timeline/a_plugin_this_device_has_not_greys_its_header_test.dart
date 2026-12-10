@@ -80,7 +80,7 @@ void main() {
     expect(
       [
         for (final row in rows)
-          if (row.isGroupHeader) row.pluginNotOnDevice,
+          if (row.isGroupHeader) row.notOnDevice,
       ],
       [true, false],
     );
@@ -90,14 +90,14 @@ void main() {
         [effect],
         isExpanded: (_) => false,
         hasPlugin: (_) => true,
-      ).single.pluginNotOnDevice,
+      ).single.notOnDevice,
       isFalse,
     );
     expect(
       effectPropertyLanes(
         [effect],
         isExpanded: (_) => false,
-      ).single.pluginNotOnDevice,
+      ).single.notOnDevice,
       isFalse,
     );
   });
@@ -149,7 +149,7 @@ void main() {
       );
       return lanes
           .singleWhere((lane) => lane.laneId == effectGroupLaneId(id))
-          .pluginNotOnDevice;
+          .notOnDevice;
     }
     var heard = 0;
     session.addListener(() => heard += 1);
@@ -200,7 +200,7 @@ void main() {
                   keyMarks: const {},
                   isGroupHeader: true,
                   groupEnabled: true,
-                  pluginNotOnDevice: notOnDevice,
+                  notOnDevice: notOnDevice,
                 ),
                 metrics: TimelineGridMetrics.defaults,
               ),

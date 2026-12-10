@@ -77,7 +77,8 @@ void main() {
     expect(effectKindsAddedAlone, isNot(contains(EffectKind.plugin)));
     expect(effectKindsAddedAlone, [
       for (final kind in EffectKind.values)
-        if (kind != EffectKind.plugin) kind,
+        // Nor one of a kind this build has no word for: it comes of a file.
+        if (kind != EffectKind.plugin && kind != EffectKind.unread) kind,
     ]);
     expect(
       () => LayerEffect(id: const EffectId('e'), kind: EffectKind.plugin),

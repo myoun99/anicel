@@ -123,8 +123,8 @@ class PropertyLaneRow {
     this.groupExpanded = false,
     this.groupEnabled,
     this.groupBasis,
-    this.pluginNotOnDevice = false,
-    this.pluginFailures,
+    this.notOnDevice = false,
+    this.failures,
     this.headsAGraph = false,
     this.previewText,
     this.stretchWords = const [],
@@ -281,21 +281,26 @@ class PropertyLaneRow {
   /// to step on, a folder's, an adjustment's, a track's (I-120-Q9).
   final FxBasis? groupBasis;
 
-  /// Group headers only: the effect is of a plugin this device has not —
-  /// 🗣️I-132-Q28 a 「Fx 목록에 그 fx 가 회색으로 남고 값 · 키도 그대로」:
-  /// the header greys, its lanes stay as they were, and it draws nothing
-  /// until a plugin of its id is installed.
-  final bool pluginNotOnDevice;
+  /// Group headers only: what draws the effect is not on this device — a
+  /// plugin it has not, or a kind this build has no word for
+  /// (`EffectKind.unread`). 🗣️I-132-Q28 a 「Fx 목록에 그 fx 가 회색으로 남고
+  /// 값 · 키도 그대로」: the header greys, its lanes stay as they were, and it
+  /// draws nothing until a plugin of its id is installed — or a build that
+  /// knows the kind opens the file (🗣️-Q3 12-10, card
+  /// files-open-across-versions-from-the-public-release: 「fx 경고 UI 와 법
+  /// 통일」).
+  final bool notOnDevice;
 
-  /// Group headers of a PLUGIN's effect only — null on every other row,
-  /// which keeps no ⚠ slot: where the header reads whether its plugin
-  /// failed to draw at the frame it stands on.
+  /// Group headers of an effect that may fail to draw here only — a
+  /// plugin's, or one of a kind this build has no word for, which fails at
+  /// every frame — null on every other row, which keeps no ⚠ slot: where
+  /// the header reads whether it failed to draw at the frame it stands on.
   /// 🗣️a-failed-plugin-shows-the-cel-silently-Q1 (유저 2026-11-08):
   /// 「원래 셀 + 머리를 회색으로, 이름 뒤 ⚠ 칸은 늘 잡아 둔다」 — the slot
   /// stands whether or not a run failed, so the name never narrows and
   /// widens with it; a failure fills it and greys the name as
-  /// [pluginNotOnDevice] does.
-  final PluginRunFailures? pluginFailures;
+  /// [notOnDevice] does.
+  final PluginRunFailures? failures;
 }
 
 /// Whether a plugin effect's run failed at a rail frame, and what tells a

@@ -60,7 +60,7 @@ void main() {
     isExpanded: (_) => false,
     hasPlugin: plugins.has,
     pluginOutcomes: (outcomes: plugins.outcomes, owner: owner),
-  ).first.pluginFailures!.failedAt(at);
+  ).first.failures!.failedAt(at);
 
   /// The plugin's effect as the project holds it, on the row [on].
   LayerEffect effectNow(
