@@ -201,4 +201,24 @@ void main() {
     );
     await settle(tester, session);
   });
+
+  // A run's crossing tells the session nothing: the envelope hears the cut
+  // under the playhead itself (F-657 took it off the workspace's ears).
+  testWidgets('playing across a cut boundary turns the envelope over too', (
+    tester,
+  ) async {
+    final session = await pumpApp(tester, tabId: EditorWorkspace.envelopeTabId);
+    final [first, second] = _cutsOf(session);
+    expect(_envelopeCuts(tester), [first.name], reason: 'fixture');
+
+    session.playbackRig.playback.play(scope: PlaybackScope.allCuts);
+    await tester.pump();
+    session.playbackRig.playback.seekToGlobalFrame(first.duration + 2);
+    await tester.pump();
+
+    expect(_envelopeCuts(tester), [second.name]);
+
+    session.playbackRig.playback.stop();
+    await settle(tester, session);
+  });
 }
