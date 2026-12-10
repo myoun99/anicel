@@ -1,4 +1,4 @@
-import 'dart:math' as math;
+import '../../services/memory_pressure_budget.dart' show deviceScaledBudget;
 
 /// What one open movie costs: 🔬95MB, a 1080p H.264 movie opened on the
 /// Surface (저장 2026-12-10, card a-session-opens-at-most-eight-movies) —
@@ -32,17 +32,19 @@ int movieOpenBytesOf({int? width, int? height}) {
 /// 「넘는 것은 비표시 + 경고, 래스터라이즈는 유저가」 — what the limit is
 /// counted by was left to 저장, to suit the old-device policy): a sixteenth
 /// of the RAM, as every line here is a share of it, no fewer than two movies
-/// and no more than eight — the decoder's eight places, the ceiling no one
-/// had asked past but the ninth movie of one cut. Unknown RAM (no engine:
-/// tests, host runs) takes the eight, as every line takes its desktop
-/// ceiling there. The memory tab's allowance scales it with the rest, so
-/// the limit IS the app's: a device that gives the app less opens fewer.
-int movieOpenBytesFor({required int? physicalMemoryBytes}) {
-  if (physicalMemoryBytes == null) {
-    return 8 * movieOpenBytes;
-  }
-  return math.max(
-    2 * movieOpenBytes,
-    math.min(physicalMemoryBytes ~/ 16, 8 * movieOpenBytes),
-  );
-}
+/// and no more than eight — every line's law ([deviceScaledBudget]), whose
+/// ceiling is what every machine got before the line scaled: eight, the
+/// decoder's places till -Q1 took them away the same day. Unknown RAM (no
+/// engine: tests, host runs) takes the eight, as every line takes its
+/// desktop ceiling there. The memory tab's allowance scales it with the
+/// rest, so the limit IS the app's: a device that gives the app less opens
+/// fewer. ↩️It said the ceiling was the decoder's places, after they were
+/// gone; the decoder is not what bounds it — 🔬32 1080p movies opened and
+/// read at once on the Surface, ~107MB each (저장 2026-12-11).
+int movieOpenBytesFor({required int? physicalMemoryBytes}) =>
+    deviceScaledBudget(
+      physicalMemoryBytes: physicalMemoryBytes,
+      divisor: 16,
+      floor: 2 * movieOpenBytes,
+      ceiling: 8 * movieOpenBytes,
+    );
