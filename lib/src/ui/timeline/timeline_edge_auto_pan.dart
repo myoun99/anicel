@@ -436,7 +436,17 @@ double edgeAutoPanApply({
   if (delta == 0) {
     return 0;
   }
-  final position = scrollable.position;
+  return _pannedWithin(scrollable.position, delta, follow);
+}
+
+/// The CLAMPED tail ([edgeAutoPanApply]'s): [position] panned by [delta]
+/// held to its extent — [follow] folding it into a travel first — and how
+/// far it went.
+double _pannedWithin(
+  ScrollPosition position,
+  double delta,
+  double Function(double pan)? follow,
+) {
   final target = (position.pixels + delta).clamp(
     position.minScrollExtent,
     position.maxScrollExtent,
@@ -448,6 +458,18 @@ double edgeAutoPanApply({
   }
   position.jumpTo(position.pixels + applied);
   return applied;
+}
+
+/// A scrub's edge pan over a strip whose end does not grow — no axis behind
+/// it builds cells past its last (the export list's blocks, F-688): panned
+/// within its extent, as every other drag's edge pan is
+/// ([edgeAutoPanApply]). ↩️The scrubs all overshot ([edgeAutoPanOvershoot])
+/// while every strip they scrubbed grew a runway.
+void edgeAutoPanWithin(ScrollController controller, double delta) {
+  if (delta == 0 || !controller.hasClients) {
+    return;
+  }
+  _pannedWithin(controller.position, delta, null);
 }
 
 /// The OVERSHOOTING twin of [edgeAutoPanApply]'s tail: pans [controller]

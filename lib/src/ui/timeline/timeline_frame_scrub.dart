@@ -76,8 +76,7 @@ class TimelineFrameScrub {
     required this.frameCellExtent,
     required this.renderedFrameCount,
     required this.scrolledFrameOffset,
-    required this.hold,
-    required this.letGo,
+    required this.runway,
     required Listenable hoverMoves,
   }) : frameHover = HeldHover<TimelineFrameHover>(moves: hoverMoves);
 
@@ -100,14 +99,16 @@ class TimelineFrameScrub {
   /// The effective frame-axis offset the last layout resolved.
   final double Function() scrolledFrameOffset;
 
-  /// The axis's own [TimelineFrameAxisFollower.hold]: a drag holds the axis
-  /// by this strip, and pushed past the end it grows a runway ahead.
-  final VoidCallback hold;
-
-  /// The axis's own [TimelineFrameAxisFollower.letGo]: a scrub that let go
-  /// has carried the axis as far as it goes, and a runway it grew past the
-  /// end shrinks as a settled scroll's does.
-  final VoidCallback letGo;
+  /// The axis's own runway — its [TimelineFrameAxisFollower.hold] and
+  /// [TimelineFrameAxisFollower.letGo]: a drag holds the axis by this
+  /// strip, and pushed past the end it grows a runway ahead; let go, it has
+  /// carried the axis as far as it goes, and a runway it grew past the end
+  /// shrinks as a settled scroll's does.
+  ///
+  /// None on a strip whose end does not grow — the export list's blocks
+  /// (F-688): its edge pan holds to its extent ([edgeAutoPanWithin]), where
+  /// an overshoot would only spring back.
+  final ({VoidCallback hold, VoidCallback letGo})? runway;
 
   /// A scrub's per-gesture frame dedupe — see [FrameScrubDedupe] for why a
   /// scrub cannot report the same frame twice.
@@ -175,7 +176,7 @@ class TimelineFrameScrub {
   /// so a strip's trailing onTap stays deduplicated.
   void endScrub() {
     frameHover.letGo();
-    letGo();
+    runway?.letGo();
     sinks().ended?.call();
   }
 
@@ -217,7 +218,7 @@ class TimelineFrameScrub {
     if (viewport == null) {
       return;
     }
-    hold();
+    runway?.hold();
     _autoPanEdge(viewport, update);
     _selectFrameAt(viewport, update.globalPosition);
   }
@@ -264,7 +265,12 @@ class TimelineFrameScrub {
     if (!viewport.hasSize) {
       return;
     }
-    edgeAutoPanOvershoot(controller, edgeAutoPanReach(update, viewport, axis));
+    final reach = edgeAutoPanReach(update, viewport, axis);
+    if (runway == null) {
+      edgeAutoPanWithin(controller, reach);
+    } else {
+      edgeAutoPanOvershoot(controller, reach);
+    }
   }
 }
 

@@ -1912,8 +1912,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     frameCellExtent: () => _scale.pixelsPerFrame,
     renderedFrameCount: () => _renderedFrames,
     scrolledFrameOffset: () => _frameAxis.paintedOffset,
-    hold: () => _frameAxis.hold(),
-    letGo: () => _frameAxis.letGo(),
+    runway: (hold: () => _frameAxis.hold(), letGo: () => _frameAxis.letGo()),
     hoverMoves: _hoversMove,
   );
 

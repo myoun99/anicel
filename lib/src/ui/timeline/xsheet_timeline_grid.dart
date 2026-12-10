@@ -316,8 +316,7 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
     frameCellExtent: () => _metrics.frameCellWidth,
     renderedFrameCount: () => _frameScroll.renderedFrameCount,
     scrolledFrameOffset: () => _frameAxis.paintedOffset,
-    hold: () => _frameAxis.hold(),
-    letGo: () => _frameAxis.letGo(),
+    runway: (hold: () => _frameAxis.hold(), letGo: () => _frameAxis.letGo()),
     hoverMoves: _hoversMove,
   );
 

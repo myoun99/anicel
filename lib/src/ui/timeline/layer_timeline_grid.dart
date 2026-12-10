@@ -539,8 +539,7 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     frameCellExtent: () => _metrics.frameCellWidth,
     renderedFrameCount: () => _renderedFrameCount,
     scrolledFrameOffset: () => _frameAxis.paintedOffset,
-    hold: () => _frameAxis.hold(),
-    letGo: () => _frameAxis.letGo(),
+    runway: (hold: () => _frameAxis.hold(), letGo: () => _frameAxis.letGo()),
     hoverMoves: _hoversMove,
   );
 
