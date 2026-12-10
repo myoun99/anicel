@@ -4459,6 +4459,7 @@ class EditorSessionManager extends ChangeNotifier
     laneGraphs: railView.laneGraphs,
     bigRows: railView.bigRowIds,
     hiddenSections: railView.hiddenSections,
+    pinnedSections: railView.pinnedSections,
     mediaFileViews: mediaFileViews,
   );
 

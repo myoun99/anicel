@@ -44,6 +44,7 @@ class TabRailWiring {
       laneGraphs = _session.railView.laneGraphs.value,
       bigRowIds = _session.railView.bigRowIds.value,
       hiddenSections = _session.railView.hiddenSections.value,
+      pinnedSections = _session.railView.pinnedSections.value,
       rowFilter = _session.railView.rowFilter.value,
       attachFoldedRowIds =
           _session.railView.attachFoldedRowIds.value;
@@ -150,6 +151,24 @@ class TabRailWiring {
     hidden.value = toggledSet(hidden.value, section);
     // F-169: hiding the section you stand in hands the standing on.
     _session.standing.keepStandingShown();
+  }
+
+  /// The SE / camera sections pinned to the top of the rows (F-689).
+  final Set<TimelineSection> pinnedSections;
+
+  /// The pin's press: a shown section pinned lets go, and any other is
+  /// pinned AND shown — 🗣️F-689 (유저 2026-12-10): 「그냥 표시off일때도
+  /// 고정누르면 표시on되면서 고정도 on되는식」. Hiding a section leaves its
+  /// pin as it was ([toggleSection], F-689-Q1 「고정은 기억된다」).
+  void togglePin(TimelineSection section) {
+    final hidden = _session.railView.hiddenSections;
+    final pinned = _session.railView.pinnedSections;
+    if (hidden.value.contains(section)) {
+      hidden.value = {...hidden.value}..remove(section);
+      pinned.value = {...pinned.value, section};
+      return;
+    }
+    pinned.value = toggledSet(pinned.value, section);
   }
 
   /// The legend's row filter.

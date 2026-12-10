@@ -48,6 +48,7 @@ class ProjectResume {
     this.laneGraphs = LaneGraphsView.none,
     this.bigRows = const {},
     this.hiddenSections = const {},
+    this.pinnedSections = const {},
     this.mediaFileViews = const {},
   });
 
@@ -119,6 +120,12 @@ class ProjectResume {
   /// still keeps it; a file that says nothing shows every section.
   final Set<TimelineSection> hiddenSections;
 
+  /// The SE and camera sections pinned to the top of the rows
+  /// (`RailView.pinnedSections`, F-689) — a view setting kept here as
+  /// [hiddenSections] is: pinning one is no edit, and the file still keeps
+  /// it; a file that says nothing pins none.
+  final Set<TimelineSection> pinnedSections;
+
   /// The page and the framing each file was left at in the viewers, by the
   /// file's path (F-382, `MediaFileViews`) — a view kept here as the zooms
   /// are: looking at a reference is no edit, and the file still keeps it. A
@@ -156,6 +163,8 @@ class ProjectResume {
     if (bigRows.isNotEmpty) 'bigRows': [for (final row in bigRows) row.value],
     if (hiddenSections.isNotEmpty)
       'hiddenSections': [for (final section in hiddenSections) section.name],
+    if (pinnedSections.isNotEmpty)
+      'pinnedSections': [for (final section in pinnedSections) section.name],
     if (mediaFileViews.isNotEmpty)
       'mediaFileViews': {
         for (final MapEntry(key: path, value: view) in mediaFileViews.entries)
@@ -208,6 +217,11 @@ class ProjectResume {
       },
       hiddenSections: {
         if (json['hiddenSections'] case final List<Object?> names)
+          for (final section in TimelineSection.values)
+            if (names.contains(section.name)) section,
+      },
+      pinnedSections: {
+        if (json['pinnedSections'] case final List<Object?> names)
           for (final section in TimelineSection.values)
             if (names.contains(section.name)) section,
       },

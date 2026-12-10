@@ -57,6 +57,16 @@ class RailView {
     const <TimelineSection>{},
   );
 
+  /// The SE and camera sections PINNED: kept at the top of the rows while
+  /// the rest scroll under them (🗣️F-689, 유저 2026-12-10: 「각 버튼 위에
+  /// 섹션 고정 버튼 넣음 … 동작은 엑셀이나 구글스프레드시트 행/열 고정이랑
+  /// 똑같음」). A pin outlives its section's hiding: shown again, the
+  /// section comes back pinned (F-689-Q1 「고정은 기억된다」 — 「다시
+  /// 표시켜면 고정된상태로 켜짐」).
+  final ValueNotifier<Set<TimelineSection>> pinnedSections = ValueNotifier(
+    const <TimelineSection>{},
+  );
+
   /// The row FILTER (R2): hides layer rows failing its facets. One filter
   /// across the surfaces (R5 #9) — the timeline, the sheet and the
   /// storyboard read this same value.
@@ -282,6 +292,7 @@ class RailView {
   /// filter it was built with, set the same solo again at the next press.
   late final Listenable drawn = Listenable.merge([
     hiddenSections,
+    pinnedSections,
     rowFilter,
     _attachFoldedRowIds,
     _expandedLaneLayerIds,
@@ -293,6 +304,7 @@ class RailView {
 
   void dispose() {
     hiddenSections.dispose();
+    pinnedSections.dispose();
     rowFilter.dispose();
     _attachFoldedRowIds.dispose();
     _expandedLaneLayerIds.dispose();
