@@ -901,6 +901,44 @@ BrushSettings _ownToolSettingsOf(
   final words = read.words;
   double number(String key, double otherwise) =>
       double.tryParse(words[key] ?? '') ?? otherwise;
+  _warnOfWhatTheToolSetsBeyondTheApp(read, name: name, warnings: warnings);
+  final mode = words['mode'] ?? 'color';
+  return BrushSettings(
+    size: read.kind == 'tv_propelling'
+        ? 1
+        : math.max(number('size', 0.5) * 2, 1).toDouble(),
+    opacity: (number('opacity', 100) / 100).clamp(0.0, 1.0),
+    flow: (number('power', 100) / 100).clamp(0.0, 1.0),
+    spacing: BrushShape.generalSpacing,
+    antiAlias: words['aaliasing'] == '0'
+        ? BrushAntiAlias.none
+        : BrushAntiAlias.high,
+    blendMode: mode == 'erase' ? BrushBlendMode.erase : BrushBlendMode.color,
+    mixesGroundColor: read.kind == 'tv_wetbrush',
+    sizePressureCurve: _pressureCurveOf(
+      words['csize'],
+      key: 'csize',
+      name: name,
+      warnings: warnings,
+    ),
+    flowPressureCurve: _pressureCurveOf(
+      words['cpower'],
+      key: 'cpower',
+      name: name,
+      warnings: warnings,
+    ),
+  );
+}
+
+/// Says what [read]'s command sets that [_ownToolSettingsOf] does not lay.
+void _warnOfWhatTheToolSetsBeyondTheApp(
+  _OwnToolRead read, {
+  required String name,
+  required List<String> warnings,
+}) {
+  final words = read.words;
+  double number(String key, double otherwise) =>
+      double.tryParse(words[key] ?? '') ?? otherwise;
   for (final key in _ownToolNotCarried) {
     if (number(key, 0) != 0) {
       warnings.add('Brush "$name": $key ${words[key]} is not carried.');
@@ -936,31 +974,6 @@ BrushSettings _ownToolSettingsOf(
   if (mode != 'color' && mode != 'erase') {
     warnings.add('Brush "$name": mode $mode is not carried.');
   }
-  return BrushSettings(
-    size: read.kind == 'tv_propelling'
-        ? 1
-        : math.max(number('size', 0.5) * 2, 1).toDouble(),
-    opacity: (number('opacity', 100) / 100).clamp(0.0, 1.0),
-    flow: (number('power', 100) / 100).clamp(0.0, 1.0),
-    spacing: BrushShape.generalSpacing,
-    antiAlias: words['aaliasing'] == '0'
-        ? BrushAntiAlias.none
-        : BrushAntiAlias.high,
-    blendMode: mode == 'erase' ? BrushBlendMode.erase : BrushBlendMode.color,
-    mixesGroundColor: read.kind == 'tv_wetbrush',
-    sizePressureCurve: _pressureCurveOf(
-      words['csize'],
-      key: 'csize',
-      name: name,
-      warnings: warnings,
-    ),
-    flowPressureCurve: _pressureCurveOf(
-      words['cpower'],
-      key: 'cpower',
-      name: name,
-      warnings: warnings,
-    ),
-  );
 }
 
 /// Whether [profile] — `<points> <current> <kind> x0 y0 …` — stands at the
