@@ -1314,7 +1314,9 @@ class _StoryboardRowsAndLabels {
       // 「v행트랙이든 뭐든 선택범위는 작동하게」). ↩️It stayed a plain label.
       // A track of a kind this build has no word for stands where it stood
       // (🗣️files-open-across-versions-from-the-public-release-Q4 「제자리에
-      // 고정」).
+      // 고정」) — and, unlike such a layer row, is not deleted either: this
+      // build has no hand that deletes a track (-Q9 「지우기 없이 고정」,
+      // 유저 12-11).
       return _keptRow(
         ('v', trackId),
         (piece: label, wears: null),

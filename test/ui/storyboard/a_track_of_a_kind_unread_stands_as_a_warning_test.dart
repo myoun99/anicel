@@ -15,7 +15,8 @@ import '../../helpers/storyboard_host.dart';
 /// -Q3 「이름 + 경고 아이콘 행」 · -Q4 「제자리에 고정 — 지우기만 된다」): a
 /// track of a kind this build has no word for stands on the conte's rail
 /// as its V row alone, a warning — as a row of such a kind stands on the
-/// timeline's.
+/// timeline's. Unlike that row it is not deleted either (-Q9 「지우기 없이
+/// 고정」, 유저 12-11): nothing in this build deletes a track.
 void main() {
   const holo = TrackId('holo-track');
 

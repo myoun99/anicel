@@ -5633,7 +5633,8 @@ class StoryboardTrackLabelRow extends KeptPiece {
   /// warning, its name reads as a hidden row's does, and nothing on it is
   /// pressed — as a row of such a kind's are (🗣️유저 12-10, card
   /// files-open-across-versions-from-the-public-release -Q3 「이름 + 경고
-  /// 아이콘 행」 · -Q4 「제자리에 고정」, [WarningGlyph]).
+  /// 아이콘 행」 · -Q4 「제자리에 고정」, [WarningGlyph]). Not deleted
+  /// either, as such a layer row is: -Q9 「지우기 없이 고정」(유저 12-11).
   final bool unread;
 
   /// The rail's own width — what a host windows this row against.
