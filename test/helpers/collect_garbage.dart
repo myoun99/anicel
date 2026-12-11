@@ -29,6 +29,16 @@ import 'dart:typed_data' show Uint8List;
 /// is wall-clock, not turns, and it is two orders of magnitude over the
 /// idle cost.
 ///
+/// 🚨★★★TWO COLLECTIONS DO NOT TAKE WHAT A MAP LET GO OF (berth-gc-flake,
+/// 2026-12-11), though they take a fresh object nothing ever held. An
+/// object a live map held and removed still read alive after the barrier
+/// had moved by two in 125 of 200 rounds on this machine, and was gone
+/// after the next wait every time — the berth pin's row, let go by its
+/// keep's `removeWhere`, read so twice in a master check. So the wait lets
+/// go of one such object itself ([_LetGoOf]), after all its caller let go
+/// of, and churns till that one is gone too: in 200 rounds of the berth's
+/// row it was held in exactly the rounds the row was, and in no other.
+///
 /// ⚠️Giving up is not passing: nothing here asserts. The caller's own
 /// `expect` reads the real number afterwards, so a release that never came
 /// is still red — it just says so in seconds instead of taking the file
@@ -37,9 +47,10 @@ Future<void> collectGarbage({
   Duration atMost = const Duration(seconds: 30),
 }) async {
   final target = reachabilityBarrier + 2;
+  final letGo = _LetGoOf();
   final clock = Stopwatch()..start();
   await churnUntil(
-    happened: () => reachabilityBarrier >= target,
+    happened: () => reachabilityBarrier >= target && letGo.isGone,
     elapsed: () => clock.elapsed,
     atMost: atMost,
     churn: () async {
@@ -81,11 +92,29 @@ void _churn() {
 /// space and never promoted.
 const churnBytes = 1 << 20;
 
+/// An object a live map held and let go of, the way a holder lets go —
+/// made when a wait begins, so after all its caller let go of. It reads
+/// gone once a collection has taken what a map let go of before it
+/// ([collectGarbage] has why two collections are not that).
+final class _LetGoOf {
+  _LetGoOf() {
+    _held[0] = Object();
+    _gone = WeakReference(_held[0]!);
+    _held.remove(0);
+  }
+
+  final _held = <int, Object>{};
+  late final WeakReference<Object> _gone;
+
+  bool get isGone => _gone.target == null;
+}
+
 /// Runs full collections until two have completed INSIDE this turn of the
 /// event loop — for a test that reads what a holder does after a
 /// collection and before any finalizer's message can land: the VM hands
 /// those to the isolate as messages, and none runs till the turn ends. A
-/// [WeakReference] to what nothing reaches reads null after.
+/// [WeakReference] to what nothing reaches reads null after — what a map
+/// let go of too ([_LetGoOf], as [collectGarbage] waits).
 ///
 /// ⚠️It gives up after [atMost], as [collectGarbage] does, and asserts
 /// nothing: the caller's own `expect` reads the real value.
@@ -93,8 +122,10 @@ void collectGarbageInThisTurn({
   Duration atMost = const Duration(seconds: 30),
 }) {
   final target = reachabilityBarrier + 2;
+  final letGo = _LetGoOf();
   final clock = Stopwatch()..start();
-  while (reachabilityBarrier < target && clock.elapsed < atMost) {
+  while ((reachabilityBarrier < target || !letGo.isGone) &&
+      clock.elapsed < atMost) {
     _churn();
   }
 }
