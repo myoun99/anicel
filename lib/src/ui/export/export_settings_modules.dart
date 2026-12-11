@@ -1033,6 +1033,11 @@ class ExportStillFormatRows extends StatelessWidget {
   /// the row there for both, asked only of the lossy.
   Widget _webpRows(ValueChanged<ExportFormatSelection>? changed) => Column(
     mainAxisSize: MainAxisSize.min,
+    // At the module's own edge, as every row of it stands. ↩️Centred till
+    // 12-12: the compression row, a strip as wide as its words, stood in
+    // from the others (card the-webp-compression-row-sits-indented,
+    // 검증/서피스's I-214 판정).
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       ExportChoiceRow<bool>(
         caption: ExportCaption.compression,
