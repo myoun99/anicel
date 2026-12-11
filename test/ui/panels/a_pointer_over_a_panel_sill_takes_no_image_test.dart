@@ -78,10 +78,11 @@ void main() {
     return null;
   }
 
-  /// Onto the dock first, by its strip just left of its sill: what coming
-  /// onto a panel takes is its own (its scrollbar, the band on its tabs —
-  /// card a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again,
-  /// 2026-11-24 16:xx), and this reads what the sill's controls take.
+  /// The way a pointer comes to a sill's controls: onto the dock by its
+  /// strip, just left of the sill — counted with them, from off the dock.
+  /// ⚠️Counted from there on purpose: with the sill lit in place on a tick
+  /// of its own that is not drawn live, the dock took its image again as
+  /// the pointer came here and none on the controls after it (12-11).
   Offset besideThe(RenderBox sill) =>
       sill.localToGlobal(Offset(-8, sill.size.height / 2));
 
@@ -195,10 +196,12 @@ void main() {
     var hovered = 0;
     final read = await eachSill(tester, (dock, sill) async {
       final label = dock.debugLabel;
+      await mouse.moveTo(_away);
+      await frames(tester, 30);
       expect(dock.debugDrawnFrom, isNotNull, reason: '$label, at rest');
+      final before = dock.debugCaptureCount;
       await mouse.moveTo(besideThe(sill.box));
       await frames(tester, 30);
-      final before = dock.debugCaptureCount;
       for (final face in sill.faces) {
         await mouse.moveTo(face.localToGlobal(face.size.center(Offset.zero)));
         await frames(tester, 2);
@@ -242,9 +245,11 @@ void main() {
           continue;
         }
         doors += 1;
-        await mouse.moveTo(besideThe(sill.box));
+        await mouse.moveTo(_away);
         await frames(tester, 30);
         final before = dock.debugCaptureCount;
+        await mouse.moveTo(besideThe(sill.box));
+        await frames(tester, 30);
         await mouse.moveTo(box.localToGlobal(box.size.center(Offset.zero)));
         await frames(tester, 3);
         expect(dock.debugDrawnFrom, isNotNull, reason: 'on the ⋮');
