@@ -27,6 +27,9 @@ import '../../helpers/temp_dir.dart';
 /// reference row rasterizes it — behind the wait window, the reference
 /// header's one press, one undo step — and draws nothing; the next stroke
 /// draws.
+///
+/// 🗣️F-699 (유저 2026-12-12): 「참조된 상태입니다. 래스터라이즈하겠습니까?
+/// 라고 띄우고」 — asked first, and a yes alone rasterizes. ↩️At once.
 void main() {
   late Directory tempDir;
 
@@ -39,6 +42,9 @@ void main() {
   });
 
   const window = ValueKey<String>('reference-rasterize-progress');
+  const ask = ValueKey<String>('reference-stroke-rasterize-ask');
+  const yes = ValueKey<String>('reference-stroke-rasterize-yes');
+  const no = ValueKey<String>('reference-stroke-rasterize-no');
 
   /// The app open on a cut whose active row is a reference to a picture as
   /// large as the canvas, so a press on the canvas is a press on it.
@@ -93,17 +99,35 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('a stroke on a reference row rasterizes it behind the wait '
-      'window and draws nothing — ONE undo step — and the next one draws', (
-    tester,
-  ) async {
+  testWidgets('🗣️a stroke on a reference row asks, and on a yes rasterizes '
+      'it behind the wait window and draws nothing — ONE undo step — and '
+      'the next one draws', (tester) async {
     final (session, row) = await openOnAReference(tester);
     final steps = session.historyManager.undoCount;
+
+    await stroke(tester);
+    await tester.pump();
+    expect(find.byKey(ask), findsOneWidget, reason: 'F-699: it asks first');
+    expect(
+      find.text(AppText.strings.referenceStrokeRasterizeAsk),
+      findsOneWidget,
+    );
+    expect(
+      (
+        rowOf(session, row).mediaReference != null,
+        session.historyManager.undoCount,
+      ),
+      (true, steps),
+      reason: 'nothing rasterized while it asks',
+    );
 
     // A still's rasterize is a step on the frame clock: the window is up
     // for its one frame and goes with it ([windowBehind] reads it there).
     final name = rowOf(session, row).name;
-    final stood = await windowBehind(tester, () => stroke(tester));
+    final stood = await windowBehind(
+      tester,
+      () => tester.tap(find.byKey(yes)),
+    );
     expect(stood?.windowKey, window, reason: '「한번 대기창」');
     expect(stood?.title, name, reason: 'the row it rasterizes, by name');
 
@@ -130,6 +154,26 @@ void main() {
     session.historyManager.undo();
     session.historyManager.undo();
     expect(rowOf(session, row).mediaReference, isNotNull);
+  });
+
+  testWidgets('🗣️a no leaves the row a reference, and no step taken '
+      '(F-699)', (tester) async {
+    final (session, row) = await openOnAReference(tester);
+    final steps = session.historyManager.undoCount;
+
+    await stroke(tester);
+    await tester.pump();
+    await tester.tap(find.byKey(no));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(ask), findsNothing);
+    expect(
+      (
+        rowOf(session, row).mediaReference != null,
+        session.historyManager.undoCount,
+      ),
+      (true, steps),
+    );
   });
 
   testWidgets('⛔a stroke on a PROPERTY LANE of a reference row rasterizes '

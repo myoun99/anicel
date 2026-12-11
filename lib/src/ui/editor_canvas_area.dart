@@ -101,7 +101,8 @@ import 'debug/device_grid_probe.dart';
 import 'debug/input_inspector.dart';
 import 'text/app_face.dart';
 import 'text/app_strings.dart';
-import 'dialogs/app_confirm_dialog.dart' show showAppNotice;
+import 'dialogs/app_confirm_dialog.dart'
+    show ConfirmChoice, ConfirmQuestion, askConfirm, showAppNotice;
 import 'text/se_name_tag_paint.dart';
 import 'timeline/colour_edit_rows.dart';
 import 'timeline/layer_label_controls.dart';
@@ -996,7 +997,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       return true;
     }
     if (_standingRowRasterizesFirst(session) case final reference?) {
-      unawaited(rasterizeReferenceRows(context, session, [reference]));
+      unawaited(_askThenRasterize(session, reference));
       return false;
     }
     cursorNotices.show(_drawRefusalFor(session));
@@ -1004,21 +1005,51 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   }
 
   /// The REFERENCE row you stand on when a stroke rasterizes it first
-  /// ([StrokeRefusal.rasterizesFirst]) — its press the reference header's
-  /// own (`rasterizeReferenceRows`), behind the wait window, one undo step,
-  /// and the stroke drawn by the next press. Null on any other row, and on
-  /// a property lane of it.
+  /// ([StrokeRefusal.rasterizesFirst]) — asked first ([_askThenRasterize]),
+  /// then its press the reference header's own (`rasterizeReferenceRows`),
+  /// behind the wait window, one undo step, and the stroke drawn by the next
+  /// press. Null on any other row, and on a property lane of it.
   ///
   /// 🗣️I-205 ④ (유저 2026-12-09 「참조레이어도 브러시같은거 사용시 자동
   /// 래스터라이즈? 클튜처럼」) and its Q2 (「애초에 펜 댈때 바로
   /// 안그려져도됨」): the press ends at the rasterize, as a press on an
   /// empty cell ends at its block where nothing makes one.
+  /// ↩️🗣️F-699 (유저 2026-12-12): 「바로 래스터라이즈하는데 참조된
+  /// 상태입니다. 래스터라이즈하겠습니까? 라고 띄우고」 — the press rasterized
+  /// at once (853eb094c); it asks now, and only a yes rasterizes.
   static Layer? _standingRowRasterizesFirst(EditorSessionManager session) =>
       _rowAcceptsStrokes(session.standing.currentRowListenable.value) &&
           session.editingCanvas.activeRowStrokeRefusal ==
               StrokeRefusal.rasterizesFirst
       ? session.activeLayer
       : null;
+
+  /// Asks whether [reference] — the row a stroke was pressed on — is to be
+  /// rasterized, and rasterizes it on a yes alone (🗣️F-699). Any other
+  /// answer leaves the row a reference and the press ends where it is.
+  Future<void> _askThenRasterize(
+    EditorSessionManager session,
+    Layer reference,
+  ) async {
+    final strings = AppText.strings;
+    final yes = await askConfirm(
+      context,
+      ConfirmQuestion(
+        keys: (
+          window: const ValueKey<String>('reference-stroke-rasterize-ask'),
+          decline: const ValueKey<String>('reference-stroke-rasterize-no'),
+          accept: const ValueKey<String>('reference-stroke-rasterize-yes'),
+        ),
+        title: reference.name,
+        message: strings.referenceStrokeRasterizeAsk,
+      ),
+      accept: ConfirmChoice(strings.guideRasterize),
+    );
+    if (yes != true || !mounted) {
+      return;
+    }
+    await rasterizeReferenceRows(context, session, [reference]);
+  }
 
   /// Where a value of [layer]'s OWN pose shows on the canvas, and back —
   /// through the placement of the folders above it

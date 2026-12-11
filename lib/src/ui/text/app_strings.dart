@@ -572,6 +572,8 @@ enum AppStrings {
   String get guideParallelAngle => _s('guideParallelAngle');
   String get guideLineDensity => _s('guideLineDensity');
   String get guideRasterize => _s('guideRasterize');
+  String get referenceStrokeRasterizeAsk =>
+      _s('referenceStrokeRasterizeAsk');
 
   // --- Project lifecycle confirmations ---
   String get closeProjectTitle => _s('closeProjectTitle');
@@ -2877,6 +2879,7 @@ enum AppStrings {
     'guideParallelAngle': 'Angle',
     'guideLineDensity': 'Line density',
     'guideRasterize': 'Rasterize',
+    'referenceStrokeRasterizeAsk': 'This layer is a reference. Rasterize it?',
     'closeProjectTitle': 'Close project?',
     'untitledProjectTab': 'Untitled {n}',
     'fileOpenInAnotherTab': 'That file is already open in another tab.',
@@ -4587,6 +4590,7 @@ enum AppStrings {
     'guideParallelAngle': '角度',
     'guideLineDensity': '線の密度',
     'guideRasterize': 'ラスタライズ',
+    'referenceStrokeRasterizeAsk': '参照された状態です。ラスタライズしますか？',
     'closeProjectTitle': 'プロジェクトを閉じますか？',
     'shortcutAction.file-new': '新規プロジェクト',
     'untitledProjectTab': '無題 {n}',
@@ -6714,6 +6718,7 @@ enum AppStrings {
     'guideParallelAngle': '각도',
     'guideLineDensity': '선 밀도',
     'guideRasterize': '래스터라이즈',
+    'referenceStrokeRasterizeAsk': '참조된 상태입니다. 래스터라이즈하겠습니까?',
     'closeProjectTitle': '프로젝트를 닫을까요?',
     'shortcutAction.file-new': '새 프로젝트',
     'untitledProjectTab': '제목 없음 {n}',
@@ -8865,6 +8870,7 @@ enum AppStrings {
     'guideParallelAngle': 'Angle',
     'guideLineDensity': 'Densité',
     'guideRasterize': 'Pixelliser',
+    'referenceStrokeRasterizeAsk': 'Ce calque est une référence. Le pixelliser ?',
     'closeProjectTitle': 'Fermer le projet ?',
     'shortcutAction.file-new': 'Nouveau projet',
     'untitledProjectTab': 'Sans titre {n}',
@@ -11166,6 +11172,7 @@ enum AppStrings {
     'guideParallelAngle': '角度',
     'guideLineDensity': '线条密度',
     'guideRasterize': '栅格化',
+    'referenceStrokeRasterizeAsk': '该图层处于参照状态。要栅格化吗？',
     'closeProjectTitle': '关闭项目？',
     'shortcutAction.file-new': '新建项目',
     'untitledProjectTab': '未命名 {n}',
