@@ -140,11 +140,17 @@ class TimelineFrameScrub {
 
   /// A pointer hovering at [globalPosition], over the strip: a frame, on
   /// no row.
-  void hoverAt(Offset globalPosition) => frameHover.hoverAt(() {
+  void hoverAt(Offset globalPosition) =>
+      frameHover.hoverAt(_standingAt, globalPosition);
+
+  /// What stands under a pointer at [globalPosition] on the strip, asked
+  /// when asked ([HoverStanding]) — so a drag begun on the frame area
+  /// follows along the ruler too (F-701).
+  TimelineFrameHover? Function() _standingAt(Offset globalPosition) => () {
     final viewport = _viewport();
     final frame = viewport == null ? null : _frameAt(viewport, globalPosition);
     return frame == null ? null : (frame: frame, row: null);
-  });
+  };
 
   /// The hovering pointer left the strip.
   void hoverLeft() => frameHover.left();

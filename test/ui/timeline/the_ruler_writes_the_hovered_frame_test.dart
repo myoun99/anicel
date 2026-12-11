@@ -360,6 +360,76 @@ void main() {
         expect(hovered(tester), isNull, reason: 'it left the frames');
       });
 
+      // 🗣️F-701 (유저 2026-12-12): 「규칙 나눠서 룰러 드래그중엔 지금처럼
+      // 강조텍스트 누른자리 멈추고, 프레임쪽 드래그(선택범위 작동)이면
+      // 호버색이랑 강조텍스트 움직이도록」.
+      testWidgets('$panel: a drag begun on the frame area takes the hover '
+          'along with the hand — over the area, along the ruler, and off '
+          'the frames; a finger\'s writes none', (tester) async {
+        await open(tester);
+        final mouse = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await mouse.addPointer(location: const Offset(-10, -10));
+        addTearDown(mouse.removePointer);
+        final rect = tester.getRect(area);
+        Offset over(double along) => offsetAlong(
+          axis,
+          along: partAlong(axis, rect.center) + along,
+          across: startAcross(axis, rect) + 8,
+        );
+        await mouse.moveTo(over(-100));
+        await tester.pump();
+        final pressedAt = hovered(tester);
+        expect(pressedAt, isNotNull, reason: '⛔premise');
+
+        await mouse.down(over(-100));
+        await tester.pump();
+        await mouse.moveTo(over(100));
+        await tester.pump();
+        final dragged = hovered(tester);
+        expect(
+          dragged,
+          allOf(isNotNull, greaterThan(pressedAt!)),
+          reason: '「호버색이랑 강조텍스트 움직이도록」',
+        );
+        expect(painter(tester).writtenHover(), dragged);
+
+        await mouse.moveTo(at(tester, -100));
+        await tester.pump();
+        final onTheRuler = hovered(tester);
+        expect(onTheRuler, isNotNull, reason: 'the hand is on the ruler');
+        await mouse.moveTo(at(tester, 100));
+        await tester.pump();
+        expect(
+          hovered(tester),
+          allOf(isNotNull, greaterThan(onTheRuler!)),
+          reason: 'the hand is followed, wherever the drag takes it',
+        );
+
+        await mouse.moveTo(off(tester));
+        await tester.pump();
+        expect(hovered(tester), isNull, reason: 'off the frames, none');
+        await mouse.moveTo(off(tester) + const Offset(4, 4));
+        await tester.pump();
+        expect(
+          hovered(tester),
+          isNull,
+          reason: 'and none while the hand moves on off them',
+        );
+        await mouse.up();
+        await tester.pump();
+        expect(hovered(tester), isNull);
+
+        await outlastTheDoubleClick(tester);
+        final finger = await tester.startGesture(over(-100));
+        await finger.moveTo(over(100));
+        await tester.pump();
+        expect(hovered(tester), isNull, reason: 'a finger does not hover');
+        await finger.up();
+        await outlastTheDoubleClick(tester);
+      });
+
       testWidgets('$panel: the frames scrolled under a still pointer on it, '
           'the frame it writes follows — with no move of the mouse', (
         tester,
