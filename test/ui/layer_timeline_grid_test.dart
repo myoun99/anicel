@@ -322,6 +322,16 @@ void main() {
       find.descendant(of: railScrollbar, matching: horizontalScrollbarThumb),
       findsNothing,
     );
+    // The rail's names fit its window, and its bar stands a thumb all the
+    // same, as the two rails beside it do (🗣️F-697, 유저 2026-12-12).
+    expect(
+      tester
+          .getSize(
+            find.byKey(const ValueKey<String>('timeline-rail-scrollbar-thumb')),
+          )
+          .width,
+      tester.getSize(railScrollbar).width,
+    );
     expect(
       find.descendant(of: frameGridArea, matching: content),
       findsOneWidget,
