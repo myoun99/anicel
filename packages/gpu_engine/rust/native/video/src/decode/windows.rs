@@ -104,6 +104,17 @@ impl Reader {
         unsafe { MFCreateAttributes(&mut attributes, 1) }.map_err(|_| "MFCreateAttributes failed")?;
         let attributes = attributes.ok_or("MFCreateAttributes failed")?;
         let _ = unsafe { attributes.SetUINT32(&MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, 1) };
+        // ⛔NO D3D MANAGER, ON PURPOSE (유저 12-12, -Q1 「이 길은 접는다」 —
+        // card a-windows-movie-decodes-on-the-cpu-holding-100mb-each): Media
+        // Foundation decodes here in software, holding ~100 MB of frames a
+        // movie in the process. Handing the reader a D3D11 device
+        // (MF_SOURCE_READER_D3D_MANAGER) was measured on an integrated GPU
+        // (Surface, 12-11): three movies held 415 MB against software's
+        // 313, and 381 MB stayed after they closed — that GPU's memory IS
+        // the RAM, so the frames have nowhere else to go. Fewer decoder
+        // threads (CODECAPI_AVDecNumWorkerThreads) were refused
+        // (E_INVALIDARG), and MF_LOW_LATENCY held 31 MB but showed frames
+        // two early from the 36th.
         // ⛔The URL form is not a shortcut kept for its own sake: Media
         // Foundation opening a file itself is faster and better tested than
         // anything wrapped around one. The stream exists where there is no
