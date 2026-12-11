@@ -1490,7 +1490,7 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
     _drawnCarry = carry?.carriedAs?.token;
 
     // Document space: the page/frame being shown. ONE answer now — the
-    // document knows its own page size, whether that is PDF points, image
+    // document knows its own page size, whether that is a PDF page's, image
     // pixels or a video frame.
     final document = _document;
     final docSize = document != null && pageCount > 0
