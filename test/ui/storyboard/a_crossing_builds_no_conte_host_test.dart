@@ -28,6 +28,8 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/storyboard_tab_host.dart';
 import 'package:anicel/src/ui/timeline/berth_row.dart';
+import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
+    show SectionBandZone;
 
 import '../../helpers/storyboard_host.dart';
 import '../../helpers/until_the_words_land.dart';
@@ -199,6 +201,33 @@ void main() {
       identical(tester.widget(find.byType(StoryboardPanel)), panel),
       isTrue,
     );
+  });
+
+  testWidgets('a crossing is no pass of its own: what the rows lay off the '
+      'pass — the section zones — is handed back as it stood, and the rows '
+      'that stand for the cut stood in are laid again', (tester) async {
+    final session = await pumpStoryboardHost(tester, _film());
+    session.frameScrub.scrubGlobalFrame(2);
+    await tester.pumpAndSettle();
+    final camera = find.byKey(const ValueKey('storyboard-camera-label-t'));
+    final head = tester.widget(camera);
+    final zones = tester.widgetList(find.byType(SectionBandZone)).toList();
+    expect(zones, isNotEmpty, reason: '⛔premise');
+
+    session.frameScrub.scrubGlobalFrame(14);
+    await tester.pumpAndSettle();
+
+    expect(session.activeCutId, const CutId('c1'), reason: '⛔premise');
+    expect(
+      identical(tester.widget(camera), head),
+      isFalse,
+      reason: 'not vacuous: the camera row stands for the cut crossed into',
+    );
+    final crossed = tester.widgetList(find.byType(SectionBandZone)).toList();
+    expect(crossed, hasLength(zones.length));
+    for (var index = 0; index < zones.length; index += 1) {
+      expect(identical(crossed[index], zones[index]), isTrue, reason: '$index');
+    }
   });
 
   /// [session]'s conte as a build of it shows it: the tab put up anew.

@@ -65,6 +65,20 @@ final class WindowMoveKeep {
     return keptWhileSame<Object, Object?>(_held, key, now, () => build(now));
   }
 
+  /// [lay]'s rows asked what they are built from as another pass's are,
+  /// though the pass is the last lay's — for rows that read what moves
+  /// under a pass with no pass of its own: the storyboard's projection rows
+  /// stand for the cut stood in, which a scrub moves (F-657).
+  T askedAgain<T>(T Function() lay) {
+    final fresh = _fresh;
+    _fresh = true;
+    try {
+      return lay();
+    } finally {
+      _fresh = fresh;
+    }
+  }
+
   /// [build]'s widget for [key], built from the pass alone: kept while
   /// only the window moves, built again in another pass.
   Widget ofThePass(Object key, Widget Function() build) =>

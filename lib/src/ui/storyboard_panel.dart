@@ -51,6 +51,7 @@ import '../models/track_projection_row.dart'
         projectionRowIdOf,
         projectionRowInHandOn,
         projectionRowUnder,
+        isTrackProjectionRow,
         trackIdOfProjectionRow;
 import '../models/track_transform_lane_carrier.dart';
 import '../models/transform_track.dart' show TransformTrack;
