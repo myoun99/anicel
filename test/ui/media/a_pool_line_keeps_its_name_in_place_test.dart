@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/media_asset.dart';
+import 'package:anicel/src/ui/media/media_asset_drag_chip.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
 import 'package:anicel/src/ui/media/media_pool_view.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
@@ -10,6 +11,7 @@ import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
     show layerKindDisplayName;
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart'
     show timelineLayerRowHeight;
+import 'package:anicel/src/ui/widgets/content_scrollbar.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 
 /// 🗣️asset-placement-presets Q4 · Q6 (유저 2026-11-17): the pool is a list
@@ -32,6 +34,7 @@ void main() {
   Future<void> pump(
     WidgetTester tester, {
     MediaPoolView view = const MediaPoolView(),
+    List<MediaAsset>? files,
     double width = 260,
   }) async {
     await tester.pumpWidget(
@@ -41,7 +44,7 @@ void main() {
             width: width,
             height: 300,
             child: MediaPoolPanel(
-              assets: assets,
+              assets: files ?? assets,
               usesOf: (_) => const [],
               onRenameAsset: (_, _) {},
               onRelinkAsset: (_, _, _) {},
@@ -141,5 +144,92 @@ void main() {
       tester.widget<Text>(cell('kind', cloud)).data,
       layerKindDisplayName(LayerKind.image),
     );
+  });
+
+  /// A point on [path]'s line over its first column, just past its name.
+  Offset onTheColumns(WidgetTester tester, String path, String name) =>
+      Offset(
+        tester.getTopRight(line(path)).dx + 12,
+        tester.getCenter(find.text(name)).dy,
+      );
+
+  testWidgets('🗣️F-693: a drag on the columns scrolls them and carries '
+      'nothing off — the name is the grip', (tester) async {
+    await pump(tester);
+    final nameAt = tester.getTopLeft(find.text('cloud'));
+    final sizeAt = tester.getTopLeft(cell('size', cloud));
+
+    final hand = await tester.startGesture(
+      onTheColumns(tester, cloud, 'cloud'),
+    );
+    for (var step = 0; step < 6; step += 1) {
+      await hand.moveBy(const Offset(-20, 0));
+      await tester.pump();
+    }
+    expect(find.byType(MediaAssetDragChip), findsNothing, reason: 'no grip');
+    await hand.up();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('cloud')), nameAt, reason: 'pinned');
+    expect(
+      tester.getTopLeft(cell('size', cloud)).dx,
+      lessThan(sizeAt.dx),
+      reason: 'the columns scrolled',
+    );
+
+    final grip = await tester.startGesture(
+      tester.getCenter(find.text('cloud')),
+    );
+    await grip.moveBy(const Offset(0, 20));
+    await tester.pump();
+    expect(find.byType(MediaAssetDragChip), findsOneWidget, reason: 'grip');
+    await grip.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('🗣️F-693: …and up and down — the lines scroll by hand on '
+      'their columns', (tester) async {
+    final many = [
+      for (var index = 0; index < 30; index += 1)
+        MediaAsset(
+          path: 'C:/pic/p$index.png',
+          name: 'p$index',
+          kind: MediaAssetKind.image,
+        ),
+    ];
+    await pump(tester, files: many);
+    final eighthAt = tester.getTopLeft(find.text('p8')).dy;
+
+    await tester.dragFrom(
+      onTheColumns(tester, 'C:/pic/p3.png', 'p3'),
+      const Offset(0, -100),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.getTopLeft(find.text('p8')).dy, lessThan(eighthAt));
+  });
+
+  testWidgets("🗣️F-693: the columns' sideways bar stands at the foot, under "
+      "them alone, as thick as the lines' own — and scrolls them", (
+    tester,
+  ) async {
+    await pump(tester);
+    final lane = find.byKey(
+      const ValueKey<String>('media-pool-list-across-lane'),
+    );
+    final panel = tester.getRect(find.byType(MediaPoolPanel));
+    final thickness = ContentScrollbar.laneIn(tester.element(lane));
+    final rect = tester.getRect(lane);
+    expect(rect.bottom, panel.bottom);
+    expect(rect.height, thickness);
+    expect(rect.left, tester.getTopRight(line(cloud)).dx, reason: 'not names');
+    expect(rect.right, panel.right - thickness, reason: 'not the corner');
+
+    final sizeAt = tester.getTopLeft(cell('size', cloud)).dx;
+    await tester.drag(
+      find.byKey(const ValueKey<String>('media-pool-list-across-thumb')),
+      const Offset(30, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(cell('size', cloud)).dx, lessThan(sizeAt));
   });
 }

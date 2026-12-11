@@ -635,7 +635,7 @@ class MediaPoolPanel extends StatelessWidget {
               padding: const EdgeInsets.only(left: 2),
               child: _captionOf(context, asset),
             ),
-            tileOf: _lineOf,
+            tileOf: _tileOf,
             soundOf: soundOf,
             frameRate: clock.rate,
           )
@@ -661,18 +661,22 @@ class MediaPoolPanel extends StatelessWidget {
   );
 
   /// The pinned part of [asset]'s line: what it is, its name — or what its
-  /// preset places, in the preset face — and the two buttons on it.
-  Widget _nameOf(BuildContext context, MediaAsset asset) => Row(
-    children: [
-      const SizedBox(width: 8),
-      _markOf(asset, Theme.of(context).colorScheme),
-      const SizedBox(width: 6),
-      Expanded(child: _captionOf(context, asset)),
-    ],
+  /// preset places, in the preset face — and the button on it; the grip
+  /// that carries the file off ([MediaPoolList.nameOf]).
+  Widget _nameOf(BuildContext context, MediaAsset asset) => _gripOf(
+    asset,
+    Row(
+      children: [
+        const SizedBox(width: 8),
+        _markOf(asset, Theme.of(context).colorScheme),
+        const SizedBox(width: 6),
+        Expanded(child: _captionOf(context, asset)),
+      ],
+    ),
   );
 
-  /// The line's name — or what its preset places — and the two buttons on
-  /// it: the list's name cell after its mark, and an icon box's caption.
+  /// The line's name — or what its preset places — and the button on it:
+  /// the list's name cell after its mark, and an icon box's caption.
   Widget _captionOf(BuildContext context, MediaAsset asset) {
     final colorScheme = Theme.of(context).colorScheme;
     return Row(
@@ -689,22 +693,20 @@ class MediaPoolPanel extends StatelessWidget {
                 : _placeOnHover(asset, _fileNameOf(asset, colorScheme)),
           ),
         ),
-        // F-118 — the mark is a way to WHERE: 「해당 버튼 누르면 공용창
-        // 띄워서 어디서 쓰는지 리스트로 표시하도록」. On a line nothing uses
-        // it stays in its place, dimmed with nothing to open (「없다가
-        // 생기는 UI 금지」), so the name does not move when the last use
-        // goes — and its tooltip names what it opens, which is true of both.
-        flyoutRowButton(
-          _usesRow(context, asset),
-          size: AppIconButtonSize.micro,
-        ),
         _menuOf(context, asset),
       ],
     );
   }
 
-  /// Where [asset] is used ([_showUses]), as the ROW it is: the line's mark
-  /// draws it ([flyoutRowButton]) and the line's press menu lists it.
+  /// Where [asset] is used ([_showUses]): the last row of the line's menus,
+  /// after a rule ([_assetRows]) — dark on a file nothing uses.
+  ///
+  /// 🗣️F-693 (유저 2026-12-10): 「미디어풀패널 쓰는곳 버튼 역시
+  /// 설정버튼(해당 항목 점 3개)에 넣고」. ↩️It was a mark of its own beside
+  /// the ⋯ — F-118's 「해당 버튼 누르면 공용창 띄워서 어디서 쓰는지
+  /// 리스트로 표시하도록」, dimmed in its place where nothing used the file
+  /// (「없다가 생기는 UI 금지」) — and the press menu listed it under the ⋯'s
+  /// rows. The window it opens is F-118's still.
   PanelFlyoutItem _usesRow(BuildContext context, MediaAsset asset) =>
       PanelFlyoutItem(
         keyValue: 'media-asset-in-use-${asset.path}',
@@ -793,23 +795,17 @@ class MediaPoolPanel extends StatelessWidget {
   /// every row acts on the file pressed, and the import, which does not,
   /// stays on the toolbar. Q3: 「메뉴가 열린 패널의 선택범위만 푼다」 — the
   /// pool has no selection, so its menu lets nothing go when it closes.
+  /// Since F-693 the ⋯ lists the same rows ([_assetRows]).
   bool _openPressMenu(BuildContext region, HeldPress held, MediaAsset asset) {
     unawaited(
-      showPressMenu(
-        region,
-        entries: [
-          ..._assetRows(region, asset),
-          const PanelFlyoutDivider(),
-          _usesRow(region, asset),
-        ],
-        held: held,
-      ),
+      showPressMenu(region, entries: _assetRows(region, asset), held: held),
     );
     return true;
   }
 
-  /// What can be done to [asset]: the line's ⋯ list, and the top of its
-  /// press menu ([_openPressMenu]). [context] is where a row's window opens.
+  /// What can be done to [asset], then where it is used ([_usesRow]): the
+  /// line's ⋯ list and its press menu ([_openPressMenu]) alike. [context]
+  /// is where a row's window opens.
   List<PanelFlyoutEntry> _assetRows(BuildContext context, MediaAsset asset) => [
     if (onOpenAsset != null)
       PanelFlyoutItem(
@@ -900,36 +896,47 @@ class MediaPoolPanel extends StatelessWidget {
       label: AppText.strings.mediaRemove,
       onSelected: () => _remove(context, asset),
     ),
+    const PanelFlyoutDivider(),
+    _usesRow(context, asset),
   ];
 
-  /// [line] as a drag source: dropping it on an SE block links the sound to
-  /// that block's frame, and on a row places the file there. It lifts on the
-  /// first move for every device (F-126, [OwningDraggable]).
+  /// [line] opening the line's press menu ([_openPressMenu]) wherever it is
+  /// pressed — a list's line whole, its name the grip ([_nameOf]).
   Widget _lineOf(MediaAsset asset, Widget line) => PressMenuRegion(
     onMenu: (region, held) => _openPressMenu(region, held, asset),
-    child: Builder(
-      builder: (context) => OwningDraggable<MediaAssetDragData>(
-        key: ValueKey<String>('media-asset-row-${asset.path}'),
-        data: MediaAssetDragData(path: asset.path, name: asset.name),
-        // 🚨The chip hangs at the POINTER, and a drop target depends on it:
-        // the only position a target is given is `details.offset`, which is
-        // the pointer minus this anchor. Anchored to the child instead — the
-        // default — that offset is short by however far into this line the
-        // grab happened, and the timeline's layer row would name a frame up
-        // to a line's width off. It also reads better: a small chip that
-        // follows the finger rather than one hanging off to the left.
-        dragAnchorStrategy: pointerDragAnchorStrategy,
-        // The chip is built in the drag overlay, which the verdict's scope
-        // does not reach — so the line hands it the channel from here.
-        feedback: MediaAssetDragChip(
-          kind: asset.kind,
-          name: asset.name,
-          path: asset.path,
-          verdict: MediaDropVerdictScope.maybeOf(context),
-        ),
-        childWhenDragging: Opacity(opacity: 0.4, child: line),
-        child: line,
+    child: line,
+  );
+
+  /// An icon box: its press menu ([_lineOf]), and all of it the grip — it
+  /// has no columns to scroll ([_gripOf]).
+  Widget _tileOf(MediaAsset asset, Widget tile) =>
+      _lineOf(asset, _gripOf(asset, tile));
+
+  /// [child] as a drag source: dropping it on an SE block links the sound to
+  /// that block's frame, and on a row places the file there. It lifts on the
+  /// first move for every device (F-126, [OwningDraggable]).
+  Widget _gripOf(MediaAsset asset, Widget child) => Builder(
+    builder: (context) => OwningDraggable<MediaAssetDragData>(
+      key: ValueKey<String>('media-asset-row-${asset.path}'),
+      data: MediaAssetDragData(path: asset.path, name: asset.name),
+      // 🚨The chip hangs at the POINTER, and a drop target depends on it:
+      // the only position a target is given is `details.offset`, which is
+      // the pointer minus this anchor. Anchored to the child instead — the
+      // default — that offset is short by however far into this line the
+      // grab happened, and the timeline's layer row would name a frame up
+      // to a line's width off. It also reads better: a small chip that
+      // follows the finger rather than one hanging off to the left.
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      // The chip is built in the drag overlay, which the verdict's scope
+      // does not reach — so the line hands it the channel from here.
+      feedback: MediaAssetDragChip(
+        kind: asset.kind,
+        name: asset.name,
+        path: asset.path,
+        verdict: MediaDropVerdictScope.maybeOf(context),
       ),
+      childWhenDragging: Opacity(opacity: 0.4, child: child),
+      child: child,
     ),
   );
 }
