@@ -326,13 +326,14 @@ impl ResampleModes {
     }
 
     /// resample.wgsl's overrides for these modes: Bilinear is Blend's tent,
-    /// compiled in with it.
-    pub(crate) fn constants(self) -> [(&'static str, f64); 3] {
+    /// compiled in with it, and its walk in words besides.
+    pub(crate) fn constants(self) -> [(&'static str, f64); 4] {
         let has = |mode: ResampleMode| f64::from(self.0 >> mode as u32 & 1);
         [
             ("resample_with_blend", has(ResampleMode::Blend).max(has(ResampleMode::Bilinear))),
             ("resample_with_pick", has(ResampleMode::Pick)),
             ("resample_with_nearest", has(ResampleMode::Nearest)),
+            ("resample_with_bilinear", has(ResampleMode::Bilinear)),
         ]
     }
 }
@@ -535,14 +536,14 @@ mod tests {
             assert_eq!(none.with(&moved(mode).words()), none, "{mode:?}");
         }
         let of = |mode| none.with(&turned(mode).words()).constants().map(|(_, on)| on);
-        assert_eq!(of(ResampleMode::Blend), [1.0, 0.0, 0.0]);
-        assert_eq!(of(ResampleMode::Pick), [0.0, 1.0, 0.0]);
-        assert_eq!(of(ResampleMode::Nearest), [0.0, 0.0, 1.0]);
-        assert_eq!(of(ResampleMode::Bilinear), [1.0, 0.0, 0.0]);
+        assert_eq!(of(ResampleMode::Blend), [1.0, 0.0, 0.0, 0.0]);
+        assert_eq!(of(ResampleMode::Pick), [0.0, 1.0, 0.0, 0.0]);
+        assert_eq!(of(ResampleMode::Nearest), [0.0, 0.0, 1.0, 0.0]);
+        assert_eq!(of(ResampleMode::Bilinear), [1.0, 0.0, 0.0, 1.0]);
         let every = modes
             .into_iter()
             .fold(none, |modes, mode| modes.with(&turned(mode).words()));
         assert_eq!(every, ResampleModes::ALL);
-        assert_eq!(ResampleModes::ALL.constants().map(|(_, on)| on), [1.0; 3]);
+        assert_eq!(ResampleModes::ALL.constants().map(|(_, on)| on), [1.0; 4]);
     }
 }

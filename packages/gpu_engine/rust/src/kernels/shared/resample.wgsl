@@ -183,6 +183,11 @@ const RESAMPLE_REFINE: u32 = 16u;
 override resample_with_blend: bool = true;
 override resample_with_pick: bool = true;
 override resample_with_nearest: bool = true;
+// Bilinear's own walk in words (resample_bilinear), in a pass that meets a
+// Bilinear map — Blend's tent stays in it too, for a floor past a pixel.
+// 🔬Compiled in where it never ran, it held a pass of the tent alone at
+// 76.8 ms where it takes 64.1 (Galaxy Tab S9, x0.63, 2026-12-11).
+override resample_with_bilinear: bool = true;
 
 // Whether a pass meets a map other than the copy, so locates a point: a
 // host's own call of resample_locate under it is dropped with R1's.
@@ -505,14 +510,18 @@ fn resample_blend(map: ResampleMap, source: u32, point: ResamplePoint) -> u32 {
 // 255²·257² < 2^32 — each sum one word.
 //
 // 🔬IN WORDS (card the-galaxy-tab-canvas-went-slow-on-build-1095,
-// 2026-12-11): a Galaxy Tab S9's GPU (Adreno 740) took 49.7 ms to show a
-// painted page whole at x0.8, and 39.4 summed in words — 36.2 and 30.6
-// on a pass binding that one page —, its wide sums being made of word
-// steps. The two taps walked with the sums still wide took no less: the
-// word is the gain. ⚠️resample_blend's twin at a word's width: what one
-// does with a tap the other must.
+// 2026-12-11): a Galaxy Tab S9's GPU (Adreno 740) took 36.2 ms to show a
+// painted page whole at x0.8 on a pass binding that one page, and 31.9 so
+// (49.7 and 39.4 on one binding sixteen) — its wide sums being made of
+// word steps. The two taps walked with the sums still wide took no less:
+// the word is the gain. ⚠️resample_blend's twin at a word's width: what
+// one does with a tap the other must.
 fn resample_bilinear(map: ResampleMap, source: u32, point: ResamplePoint) -> u32 {
   let radius = resample_blend_radius(map, point);
+  // Taken before the walk though read only after it, where nothing weighed
+  // alpha: so it ran 31.9 ms against 32.6 (the Galaxy Tab's, as below).
+  let reach = resample_reach(radius);
+  let centre = resample_centre(point);
   let first = vec2<i32>(point.u >> 16u, point.v >> 16u);
   var red = 0u;
   var green = 0u;
@@ -561,8 +570,7 @@ fn resample_bilinear(map: ResampleMap, source: u32, point: ResamplePoint) -> u32
   }
   if (alpha == 0u) {
     var word = 0u;
-    let reach = resample_reach(radius);
-    if ((seen != 0u || weight == 0u) && resample_flat(source, resample_centre(point), reach, &word)) {
+    if ((seen != 0u || weight == 0u) && resample_flat(source, centre, reach, &word)) {
       return word;
     }
     return 0u;
@@ -1027,7 +1035,7 @@ fn resample(map: ResampleMap, source: u32, x: i32, y: i32) -> u32 {
     return 0u;
   }
   if (resample_with_blend && resample_tented(map)) {
-    if (map.mode == RESAMPLE_BILINEAR && map.floor <= 65536u) {
+    if (resample_with_bilinear && map.mode == RESAMPLE_BILINEAR && map.floor <= 65536u) {
       return resample_bilinear(map, source, point);
     }
     return resample_blend(map, source, point);

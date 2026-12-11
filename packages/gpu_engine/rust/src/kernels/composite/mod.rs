@@ -2478,7 +2478,7 @@ fn compile(engine: &Engine, (reads, onto): (&Pages, &Pages), compiled: Compiled)
         &pages,
         &body,
     ];
-    let [blend, pick, nearest] = compiled.modes.constants();
+    let [blend, pick, nearest, bilinear] = compiled.modes.constants();
     let masked = ("composite_with_mask", f64::from(u8::from(compiled.masked)));
     let windowed = ("composite_with_window", f64::from(u8::from(compiled.windowed)));
     let normal = ("composite_normal_only", f64::from(u8::from(compiled.normal)));
@@ -2488,7 +2488,7 @@ fn compile(engine: &Engine, (reads, onto): (&Pages, &Pages), compiled: Compiled)
     let by_float = ("blend_divides_by_float", f64::from(u8::from(compiled.variant == FLOAT_DIVISION)));
     // Its window is written before it is read (composite.wgsl's
     // stage_row).
-    pipeline_unzeroed(engine, &sources, "composite", &[blend, pick, nearest, masked, windowed, normal, variant, by_float])
+    pipeline_unzeroed(engine, &sources, "composite", &[blend, pick, nearest, bilinear, masked, windowed, normal, variant, by_float])
 }
 
 /// Whether `step` lays in no mode but normal (composite.wgsl's
