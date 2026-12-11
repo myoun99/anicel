@@ -901,7 +901,12 @@ void main() {
     for (var i = 0; i < 24 && !bothTaken(); i += 1) {
       await _frame(tester);
     }
-    expect(bothTaken(), isTrue, reason: '⛔premise: both took an image');
+    expect(
+      bothTaken(),
+      isTrue,
+      reason: 'each is drawn from an image of its own: the outer holds none '
+          'of the inner\'s pixels',
+    );
     final outerTaken = outer.debugCaptureCount;
     final innerTaken = inner.debugCaptureCount;
 
