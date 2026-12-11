@@ -104,20 +104,28 @@ void main() {
   });
 
   testWidgets('a camera that pans where it is printed hands back the path as '
-      'drawn: of its pose the marks read its zoom alone', (tester) async {
+      'drawn: of its pose the marks read its zoom alone — and one that '
+      'zooms draws it again', (tester) async {
     final before = await drawnAt(
       tester,
       3,
       printedAt: CameraPose(center: CanvasPoint(x: 100, y: 60)),
     );
 
+    final panned = await drawnAt(
+      tester,
+      4,
+      printedAt: CameraPose(center: CanvasPoint(x: 140, y: 80)),
+    );
+    expect(panned, same(before));
+
     expect(
       await drawnAt(
         tester,
-        4,
-        printedAt: CameraPose(center: CanvasPoint(x: 140, y: 80)),
+        5,
+        printedAt: CameraPose(center: CanvasPoint(x: 140, y: 80), zoom: 2),
       ),
-      same(before),
+      isNot(same(panned)),
     );
   });
 
