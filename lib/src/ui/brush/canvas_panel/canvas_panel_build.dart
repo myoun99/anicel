@@ -139,33 +139,122 @@ class _PanelBuild {
       // the panel's lane ([_BrushCanvasPanelState._lane], F-440).
       child: AppScrollbarLaneScope(
         lane: _state._lane,
-        child: _CanvasEditorPanelShell(
-          // The view the picture stands at (H108): the panbars built again
-          // as it stands at another, the pill told by its own signal.
-          rightStripBar: _onThePicture(
-            (_, _) => _state._shellBars.memoizedRightStripBar(),
-          ),
-          horizontalStripBar: _onThePicture(
-            (_, _) => _state._shellBars.memoizedHorizontalStripBar(),
-          ),
-          bottomBar: _state._shellBars.memoizedBottomBar(),
-          transport: _state.widget.transport,
-          leftPill: _state._floor?.leftPill,
-          onLeftPillLaidOut: _state._rememberLeftPillBeside,
-          documentName: _state.widget.documentName,
-          documentAbsent: _state.widget.documentAbsent,
-          // The capsules float INSIDE what the panels left over.
-          cover: _state._floorCover,
-          onFloor: _state._onFloor,
-          lane: _state._panbarLane,
-          leftRailBand: _state._floor?.leftRailBand,
-          rightRailBand: _state._floor?.rightRailBand,
-          bottomOverlaySpan: _state._floor?.bottomOverlaySpan ?? 0,
-          child: LayoutBuilder(builder: _viewport),
+        child: Stack(
+          key: const ValueKey<String>('canvas-editor-panel-shell'),
+          children: [
+            // Nothing shows through — the canvas lays its backdrop over the
+            // whole box as the screen shows it, over THIS ground
+            // ([backdropOnScreen], F-114) — but the floor is the one surface
+            // with no panel behind it, so it states its own floor colour
+            // rather than borrowing whatever the route happens to be sitting
+            // on. One answer for it ([stageGround]): the film and the fade's
+            // wash lay the backdrop over the same ground.
+            const Positioned.fill(child: ColoredBox(color: stageGround)),
+            // ★THE CANVAS IS ITS OWN LAYER, and the shell's furniture is
+            // another. This is where a cursor move's repaint stops.
+            //
+            // The deck round put the artwork behind a boundary so the
+            // cursor could not re-record IT, and that held — but paint still
+            // climbed out of the viewport once per move and re-recorded the
+            // floor, the two panbar capsules and the pill. A boundary INSIDE
+            // the viewport (between the ClipRect and the deck) was tried
+            // first and appeared to do nothing, so it was removed and the
+            // remainder written off as unexplained.
+            //
+            // 🚨It appeared to do nothing because the metric saturates: a
+            // counting painter rises at most once per frame no matter how
+            // many descendants dirtied, so with two sources above it, muting
+            // one changes nothing that can be seen. Bisecting with a second
+            // boundary OUTSIDE the panel located the real stopping point —
+            // here, one level above everything the viewport owns. With this,
+            // the inner one is genuinely redundant and stays gone.
+            //
+            // What it costs: the canvas composites into its own layer. That
+            // is what it is FOR — the shell above and the artwork below now
+            // change independently, which is the honest description of
+            // their relationship.
+            Positioned.fill(
+              child: RepaintBoundary(
+                child: KeyedSubtree(
+                  key: const ValueKey<String>('canvas-editor-panel-content'),
+                  child: LayoutBuilder(builder: _viewport),
+                ),
+              ),
+            ),
+            _furniture(),
+          ],
         ),
       ),
     ),
   );
+
+  /// The shell's furniture over the canvas — the panbars, the left edge,
+  /// the pill ([_CanvasEditorPanelShell]) — handed back while what it is
+  /// laid from is the same ([keptWhileSame]).
+  ///
+  /// 🔬F-657 (12-11, a census of twenty steps inside a cut): a step built
+  /// the panel again for the picture it shows, and the furniture with it —
+  /// its seats, the three capsules and the sheets they stand on, 32 of the
+  /// 117 widgets a step built — for bars that had not moved. Only the deck
+  /// under the view hears the panel built again ([_viewport]).
+  ///
+  /// Laid from its FACTS and nothing else, so nothing it shows can be left
+  /// out of them: the bars as their own keep hands them back
+  /// ([_CanvasPanelShellBars] — what makes a bar again makes this again),
+  /// what the floor says, what the panel is told. The view the picture
+  /// stands at builds the panbars again by itself (H108); the pill hears it
+  /// by its own signal.
+  Widget _furniture() {
+    final state = _state;
+    final bars = state._shellBars;
+    final shown = bars.memoizedBars();
+    final floor = state._floor;
+    final facts = (
+      bars: (
+        ByIdentity(shown.right),
+        ByIdentity(shown.horizontal),
+        ByIdentity(shown.bottom),
+      ),
+      transport: state.widget.transport,
+      leftPill: floor?.leftPill,
+      documentName: state.widget.documentName,
+      documentAbsent: state.widget.documentAbsent,
+      // The capsules float INSIDE what the panels left over.
+      cover: state._floorCover,
+      onFloor: state._onFloor,
+      lane: state._panbarLane,
+      leftRailBand: floor?.leftRailBand,
+      rightRailBand: floor?.rightRailBand,
+      bottomOverlaySpan: floor?.bottomOverlaySpan ?? 0,
+    );
+    return keptWhileSame(
+      bars._kept,
+      #furniture,
+      facts,
+      () => Positioned.fill(
+        child: _CanvasEditorPanelShell(
+          rightStripBar: state._onThePicture(
+            (_, _) => bars.memoizedRightStripBar(),
+          ),
+          horizontalStripBar: state._onThePicture(
+            (_, _) => bars.memoizedHorizontalStripBar(),
+          ),
+          bottomBar: shown.bottom,
+          transport: facts.transport,
+          leftPill: facts.leftPill,
+          onLeftPillLaidOut: state._rememberLeftPillBeside,
+          documentName: facts.documentName,
+          documentAbsent: facts.documentAbsent,
+          cover: facts.cover,
+          onFloor: facts.onFloor,
+          lane: facts.lane,
+          leftRailBand: facts.leftRailBand,
+          rightRailBand: facts.rightRailBand,
+          bottomOverlaySpan: facts.bottomOverlaySpan,
+        ),
+      ),
+    );
+  }
 
 
   /// What [build] gives for the view as it is, built again as it moves
@@ -284,7 +373,7 @@ class _PanelBuild {
               Listener(
                 behavior: HitTestBehavior.deferToChild,
                 onPointerDown: _state._controlHolds.hold,
-                child: _onThePicture(controlsBuilder),
+                child: _state._onThePicture(controlsBuilder),
               ),
             ),
           ),
@@ -395,7 +484,7 @@ class _PanelBuild {
           ),
         Positioned.fill(child: _canvasView),
         if (overlayBuilder != null)
-          Positioned.fill(child: _onThePicture(overlayBuilder)),
+          Positioned.fill(child: _state._onThePicture(overlayBuilder)),
         // Non-painting tools (P5 eyedropper / P6
         // fill): one tap layer ABOVE the canvas
         // absorbs the pointer so no stroke starts.
@@ -432,16 +521,6 @@ class _PanelBuild {
       ],
     );
   }
-
-  /// What [build] gives for the view the canvas's picture stands at, built
-  /// again as it stands at another ([PictureUpView]) — the controls and the
-  /// overlay a host lays on the canvas.
-  Widget _onThePicture(
-    Widget Function(BuildContext context, CanvasViewport viewport) build,
-  ) => ListenableBuilder(
-    listenable: _state._viewShownMoves,
-    builder: (context, _) => build(context, _state._viewShown),
-  );
 
   Widget _gestureLayer(BuildContext context) {
     final hud = _state.widget.flipHud;

@@ -6,9 +6,12 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
 import 'package:anicel/src/ui/brush/canvas_floor_insets.dart';
+import 'package:anicel/src/ui/canvas/canvas_capsule.dart';
+import 'package:anicel/src/ui/canvas/canvas_viewport_gesture_layer.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/widgets/live_sheet.dart';
 
 import '../../helpers/frame_census.dart';
 
@@ -144,6 +147,34 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(panbars(), laidUnder);
+  });
+
+  /// 🔬F-657 (12-11): a step inside a cut builds the panel again for the
+  /// picture it shows, and built the furniture with it — its seats, the
+  /// three capsules and the sheets under them, 32 of the 117 widgets a step
+  /// built — for bars that had not moved.
+  testWidgets('a step inside a cut builds the deck under the view again '
+      'and none of the furniture', (tester) async {
+    await pumpApp(tester);
+    final session = sessionOf(tester);
+    session.frameScrub.scrubGlobalFrame(1);
+    await tester.pumpAndSettle();
+    final cut = session.activeCutOrNull;
+
+    final frame = await frameCensus(
+      tester,
+      () => session.frameScrub.scrubGlobalFrame(2),
+    );
+
+    expect(session.currentFrameIndex, 2, reason: 'premise: it stepped');
+    expect(session.activeCutOrNull, same(cut), reason: 'premise: in a cut');
+    expect(
+      frame.rebuilt,
+      containsAll([BrushCanvasPanel, CanvasViewportGestureLayer]),
+      reason: 'premise: the step built the panel and the deck again',
+    );
+    expect(frame.rebuilt, isNot(contains(CanvasCapsule)));
+    expect(frame.rebuilt, isNot(contains(LiveSheet)));
   });
 
   testWidgets('nor does crossing to another cut', (tester) async {

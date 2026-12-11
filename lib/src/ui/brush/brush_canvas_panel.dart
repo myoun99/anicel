@@ -1262,6 +1262,16 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     _viewportState.moved,
   ]);
 
+  /// What [build] gives for [_viewShown], built again as it moves
+  /// ([_viewShownMoves]) — the panbars, and the controls and the overlay a
+  /// host lays on the canvas.
+  Widget _onThePicture(
+    Widget Function(BuildContext context, CanvasViewport viewport) build,
+  ) => ListenableBuilder(
+    listenable: _viewShownMoves,
+    builder: (context, _) => build(context, _viewShown),
+  );
+
 
   // The book (F-201): the page its reader is on, kept true to the view.
   late final _CanvasPanelBook _bookState = _CanvasPanelBook(this);
@@ -3890,7 +3900,6 @@ class _CanvasEditorPanelShell extends StatelessWidget {
       pill == null ? 0 : _capsuleBand(pill.width);
 
   const _CanvasEditorPanelShell({
-    required this.child,
     required this.bottomBar,
     required this.rightStripBar,
     required this.horizontalStripBar,
@@ -3907,7 +3916,6 @@ class _CanvasEditorPanelShell extends StatelessWidget {
     required this.onLeftPillLaidOut,
   });
 
-  final Widget child;
   final Widget bottomBar;
   final Widget rightStripBar;
 
@@ -4007,51 +4015,16 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   /// three strips that reserved their own thickness; they are capsules that
   /// lie on the drawing now, pinned to the edges of the part of it you can
   /// still see, and pushed in when a panel opens.
+  ///
+  /// The furniture alone: the panel lays it over the ground and the canvas
+  /// (`_PanelBuild._panelBox`), kept while what it is laid from is the same
+  /// (`_PanelBuild._furniture`).
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return Stack(
-      key: const ValueKey<String>('canvas-editor-panel-shell'),
+      key: const ValueKey<String>('canvas-editor-panel-furniture'),
       children: [
-        // Nothing shows through — the canvas lays its backdrop over the
-        // whole box as the screen shows it, over THIS ground
-        // ([backdropOnScreen], F-114) — but the floor is the one surface
-        // with no panel behind it, so it states its own floor colour rather
-        // than borrowing whatever the route happens to be sitting on. One
-        // answer for it ([stageGround]): the film and the fade's wash lay
-        // the backdrop over the same ground.
-        const Positioned.fill(child: ColoredBox(color: stageGround)),
-        // ★THE CANVAS IS ITS OWN LAYER, and the shell's furniture is
-        // another. This is where a cursor move's repaint stops.
-        //
-        // The deck round put the artwork behind a boundary so the cursor
-        // could not re-record IT, and that held — but paint still climbed
-        // out of the viewport once per move and re-recorded the floor, the
-        // two panbar capsules and the pill. A boundary INSIDE the viewport
-        // (between the ClipRect and the deck) was tried first and appeared
-        // to do nothing, so it was removed and the remainder written off as
-        // unexplained.
-        //
-        // 🚨It appeared to do nothing because the metric saturates: a
-        // counting painter rises at most once per frame no matter how many
-        // descendants dirtied, so with two sources above it, muting one
-        // changes nothing that can be seen. Bisecting with a second
-        // boundary OUTSIDE the panel located the real stopping point —
-        // here, one level above everything the viewport owns. With this,
-        // the inner one is genuinely redundant and stays gone.
-        //
-        // What it costs: the canvas composites into its own layer. That is
-        // what it is FOR — the shell above and the artwork below now change
-        // independently, which is the honest description of their
-        // relationship.
-        Positioned.fill(
-          child: RepaintBoundary(
-            child: KeyedSubtree(
-              key: const ValueKey<String>('canvas-editor-panel-content'),
-              child: child,
-            ),
-          ),
-        ),
         if (!onFloor)
           ..._dockedLanes(colorScheme)
         // No lane, no panbars ([BrushCanvasPanel.panbars]).
