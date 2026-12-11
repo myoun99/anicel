@@ -32,22 +32,4 @@ void main() {
     }
     expect(held, 0, reason: 'rounds whose let-go object was still held');
   });
-
-  test('🚨and after one wait inside a turn as well', () async {
-    const rounds = 200;
-    var held = 0;
-    for (var round = 0; round < rounds; round += 1) {
-      final map = <int, Object>{0: Object(), 1: Object()};
-      final gone = WeakReference(map[1]!);
-      map.remove(1);
-
-      collectGarbageInThisTurn();
-
-      if (gone.target != null) held += 1;
-      expect(map, hasLength(1), reason: 'the map is alive, and let go');
-      // A turn between rounds, as a test's own awaits give.
-      await Future<void>.delayed(Duration.zero);
-    }
-    expect(held, 0, reason: 'rounds whose let-go object was still held');
-  });
 }

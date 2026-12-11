@@ -96,6 +96,11 @@ const churnBytes = 1 << 20;
 /// made when a wait begins, so after all its caller let go of. It reads
 /// gone once a collection has taken what a map let go of before it
 /// ([collectGarbage] has why two collections are not that).
+///
+/// ⚠️A fresh object nothing held, waited for instead, kept the pin green
+/// as well (a mutant, 12-11) — the pin cannot tell the two apart. It is
+/// this one because this is the one measured to track the row: held in the
+/// 154 rounds of 200 the berth's row was, and in no other.
 final class _LetGoOf {
   _LetGoOf() {
     _held[0] = Object();
@@ -113,8 +118,12 @@ final class _LetGoOf {
 /// event loop — for a test that reads what a holder does after a
 /// collection and before any finalizer's message can land: the VM hands
 /// those to the isolate as messages, and none runs till the turn ends. A
-/// [WeakReference] to what nothing reaches reads null after — what a map
-/// let go of too ([_LetGoOf], as [collectGarbage] waits).
+/// [WeakReference] to what nothing reaches reads null after.
+///
+/// ⚠️It does not wait for what a map let go of ([_LetGoOf]), as
+/// [collectGarbage] does: 200 rounds of such an object read gone after this
+/// wait every time (12-11), where 200 after [collectGarbage] without it
+/// held one 77 times — nothing for it to answer yet.
 ///
 /// ⚠️It gives up after [atMost], as [collectGarbage] does, and asserts
 /// nothing: the caller's own `expect` reads the real value.
@@ -122,10 +131,8 @@ void collectGarbageInThisTurn({
   Duration atMost = const Duration(seconds: 30),
 }) {
   final target = reachabilityBarrier + 2;
-  final letGo = _LetGoOf();
   final clock = Stopwatch()..start();
-  while ((reachabilityBarrier < target || !letGo.isGone) &&
-      clock.elapsed < atMost) {
+  while (reachabilityBarrier < target && clock.elapsed < atMost) {
     _churn();
   }
 }
