@@ -70,6 +70,7 @@ Future<void> _pump(
 
 const _red = Color(0xFFE53935);
 const _blue = Color(0xFF1E88E5);
+const _green = Color(0xFF43A047);
 
 /// An `outer` region holding an `inner` one, and a region `beside` them,
 /// all still at once — the outer one first in the order they paint, the
@@ -868,6 +869,64 @@ void main() {
       capturePixelAt(tester, bytes, const Offset(_left + 100, _top + 100)),
       _blue,
       reason: 'a region kept showing its old image',
+    );
+  });
+
+  testWidgets('a region inside a region that changes is taken again alone: '
+      'the outer keeps its image and draws the inner live (F-656)', (
+    tester,
+  ) async {
+    final color = ValueNotifier<Color>(_red);
+    addTearDown(color.dispose);
+    await _pump(
+      tester,
+      Column(
+        // Stretched: a box with no child of its own is as narrow as it may.
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: _box(color: _blue)),
+          Expanded(
+            child: StillRaster(
+              debugLabel: 'inner',
+              child: CustomPaint(painter: _Fill(color), size: Size.infinite),
+            ),
+          ),
+        ],
+      ),
+    );
+    final regions = _regionsByLabel(tester);
+    final outer = regions['test']!;
+    final inner = regions['inner']!;
+    bool bothTaken() => outer.debugDrawnFromImage && inner.debugDrawnFromImage;
+    for (var i = 0; i < 24 && !bothTaken(); i += 1) {
+      await _frame(tester);
+    }
+    expect(bothTaken(), isTrue, reason: '⛔premise: both took an image');
+    final outerTaken = outer.debugCaptureCount;
+    final innerTaken = inner.debugCaptureCount;
+
+    color.value = _green;
+    for (var i = 0; i < 24; i += 1) {
+      await _frame(tester);
+    }
+
+    expect(
+      inner.debugCaptureCount,
+      greaterThan(innerTaken),
+      reason: '⛔premise: the inner took its own again',
+    );
+    expect(outer.debugCaptureCount, outerTaken, reason: 'the outer took none');
+    expect(outer.debugDrawnFromImage, isTrue);
+    final bytes = await captureBytes(tester);
+    expect(
+      capturePixelAt(tester, bytes, const Offset(_left + 100, _top + 150)),
+      _green,
+      reason: 'the inner shows what it holds now',
+    );
+    expect(
+      capturePixelAt(tester, bytes, const Offset(_left + 100, _top + 50)),
+      _blue,
+      reason: 'the outer shows its own',
     );
   });
 

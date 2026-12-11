@@ -70,7 +70,8 @@ import 'static_raster.dart';
 /// backdrop filter reading what is behind the region, a layer type this
 /// file does not know — makes the region stand down for as long as it
 /// holds one, unless it stands under a tick that is always live
-/// ([TickSceneLayer.alwaysLive]).
+/// ([TickSceneLayer.alwaysLive]). A region inside it is one such tick
+/// ([_StillLayer]).
 ///
 /// ## Where it is, and where not
 ///
@@ -432,8 +433,18 @@ typedef _Leaf = ({
 /// they stay the same, its STRATA — what it paints between one moving tick
 /// and the next, each a part of one image — with the moving ticks drawn
 /// live between them ([TickSceneLayer]).
-class _StillLayer extends OffsetLayer {
-  _StillLayer(this._owner);
+///
+/// 🚨TO A REGION AROUND IT, IT IS A TICK ALWAYS DRAWN LIVE: what it shows
+/// is its own image to keep, never the outer region's. Read as the outer's
+/// own pictures, every change of a capsule — and every image it took of
+/// itself — moved the tick it stood in, and the outer took its whole image
+/// again once that stood still (F-656, 유저 2026-12-06: 「언두하고 다음
+/// 스트로크가 멈칫」). 🔬The conte laid on the floor, a tool switched: the
+/// brush pill in it took the centre dock's 2736×1742 again — 5.18 Mpx of
+/// images a switch, 0.41 drawn live (the test VM's census, 12-12); on the
+/// Surface an image of 3.0–3.7 M px took 18–31 ms ([_lastCaptureFrame]).
+class _StillLayer extends TickSceneLayer {
+  _StillLayer(this._owner) : super(alwaysLive: true);
 
   final RenderStillRaster _owner;
 
@@ -1944,7 +1955,8 @@ class TickSceneLayer extends OffsetLayer {
   /// says nothing of what it shows. A texture is this — the frame grid's
   /// screen (`timeline_grid_screen.dart`) drew a dock live for as long as it
   /// showed one, 🔬the raster's p50 0.80 → 2.45 ms under a stroke on a dock
-  /// that did not change (S5_BA's cut 352, the main PC, 11-09).
+  /// that did not change (S5_BA's cut 352, the main PC, 11-09). So is a
+  /// region inside a region, which keeps an image of its own ([_StillLayer]).
   final bool alwaysLive;
 
   /// The box the tick paints in, at [offset] — for the region's
