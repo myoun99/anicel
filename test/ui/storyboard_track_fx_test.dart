@@ -71,7 +71,7 @@ Future<EditorSessionManager> _pumpPanel(
           session,
           (twirls) => StoryboardPanel(
             project: session.repository.requireProject(),
-            activeCutId: _cut,
+            stoodCut: ValueNotifier<CutId?>(_cut),
             pixelsPerFrame: 12,
             projectFrameRate: ProjectFrameRate.fps24,
             audioPeaksFor: (_) => null,

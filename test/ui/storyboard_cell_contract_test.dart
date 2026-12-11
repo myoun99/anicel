@@ -78,7 +78,7 @@ double _pixelsPerFrame(WidgetTester tester) =>
 /// it (F-212).
 CutId? _activeCut(WidgetTester tester) => tester
     .widget<StoryboardPanel>(find.byType(StoryboardPanel))
-    .stoodCut!
+    .stoodCut
     .value;
 
 /// A point on the V row over [globalFrame] — the cut row spans the whole

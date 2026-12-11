@@ -144,7 +144,7 @@ void main() {
           valueListenable: host.notify,
           builder: (_, _, _) => StoryboardPanel(
             project: host.project.value,
-            activeCutId: host.active.value,
+            stoodCut: ValueNotifier<CutId?>(host.active.value),
             cutUnderPlayhead: under ?? host.under,
             currentRowHooks: TimelineCurrentRowHooks(currentRow: host.standing),
             pixelsPerFrame: 8,

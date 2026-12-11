@@ -182,7 +182,7 @@ void main() {
               valueListenable: session.railView.laneGraphs,
               builder: (context, graphs, _) => StoryboardPanel(
                 project: session.repository.requireProject(),
-                activeCutId: const CutId('cut'),
+                stoodCut: ValueNotifier<CutId?>(const CutId('cut')),
                 pixelsPerFrame: pixelsPerFrame,
                 projectFrameRate: ProjectFrameRate.fps24,
                 expandedLaneLayerIds: twirls.expandedLaneLayerIds,

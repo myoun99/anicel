@@ -372,7 +372,7 @@ void main() {
         home: Scaffold(
           body: StoryboardPanel(
             project: _project(clipped: true),
-            activeCutId: const CutId('twin-cut'),
+            stoodCut: ValueNotifier<CutId?>(const CutId('twin-cut')),
             pixelsPerFrame: 12,
             projectFrameRate: ProjectFrameRate.fps24,
             seClipMarkerTooltip: 'clipped',

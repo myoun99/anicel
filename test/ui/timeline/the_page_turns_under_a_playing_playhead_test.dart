@@ -448,7 +448,7 @@ void main() {
         home: Scaffold(
           body: StoryboardPanel(
             project: project,
-            activeCutId: const CutId('page-cut'),
+            stoodCut: ValueNotifier<CutId?>(const CutId('page-cut')),
             pixelsPerFrame: cell,
             playheadFrame: playhead,
             playbackFrame: playing,

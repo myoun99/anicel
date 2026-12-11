@@ -30,7 +30,7 @@ StoryboardPanel _panel(WidgetTester tester) =>
 
 /// The cut the panel reads as stood in — its host hands it the session's,
 /// to hear rather than to be built with (F-657).
-CutId? _stoodIn(WidgetTester tester) => _panel(tester).stoodCut!.value;
+CutId? _stoodIn(WidgetTester tester) => _panel(tester).stoodCut.value;
 
 TrackRowAddress _cutRow(WidgetTester tester) =>
     TrackRowAddress(_panel(tester).project.tracks.single.id);

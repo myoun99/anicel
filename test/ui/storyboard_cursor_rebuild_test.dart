@@ -57,7 +57,7 @@ void main() {
         home: Scaffold(
           body: StoryboardPanel(
             project: project,
-            activeCutId: const CutId('cut-a'),
+            stoodCut: ValueNotifier<CutId?>(const CutId('cut-a')),
             playheadFrame: playhead,
             pixelsPerFrame: pixelsPerFrame,
           ),
@@ -92,7 +92,7 @@ void main() {
         home: Scaffold(
           body: StoryboardPanel(
             project: project,
-            activeCutId: const CutId('cut-a'),
+            stoodCut: ValueNotifier<CutId?>(const CutId('cut-a')),
             playheadFrame: playhead,
             pixelsPerFrame: 8,
           ),
@@ -132,7 +132,7 @@ void main() {
         home: Scaffold(
           body: StoryboardPanel(
             project: project,
-            activeCutId: const CutId('cut-a'),
+            stoodCut: ValueNotifier<CutId?>(const CutId('cut-a')),
             playheadFrame: playhead,
           ),
         ),

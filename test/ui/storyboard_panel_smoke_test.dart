@@ -104,7 +104,8 @@ void main() {
       expect(
         tester
             .widget<StoryboardPanel>(find.byType(StoryboardPanel))
-            .activeCutId,
+            .stoodCut
+            .value,
         const CutId('cut-a'),
       );
     });
@@ -310,7 +311,7 @@ Future<void> _pumpStoryboardPanel(
       home: Scaffold(
         body: StoryboardPanel(
           project: project,
-          activeCutId: activeCutId,
+          stoodCut: ValueNotifier<CutId?>(activeCutId),
           onRowFramePress: onCutSelected == null
               ? null
               : (row, globalFrame) {

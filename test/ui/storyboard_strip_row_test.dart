@@ -153,7 +153,7 @@ double _pixelsPerFrame(WidgetTester tester) => _panel(tester).pixelsPerFrame;
 /// The cut the panel reads as stood in — its host hands it the session's,
 /// to hear rather than to be built with (F-657); a cut block no longer
 /// wears it (F-212).
-CutId? _activeCut(WidgetTester tester) => _panel(tester).stoodCut!.value;
+CutId? _activeCut(WidgetTester tester) => _panel(tester).stoodCut.value;
 
 EditorSessionManager _session(WidgetTester tester) =>
     tester.widget<StoryboardTabHost>(find.byType(StoryboardTabHost)).session;

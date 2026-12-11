@@ -120,7 +120,7 @@ void main() {
             valueListenable: zoom,
             builder: (_, pixelsPerFrame, _) => StoryboardPanel(
               project: project,
-              activeCutId: const CutId('cut-1'),
+              stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
               rulerView: FrameRulerView.frames,
               pixelsPerFrame: pixelsPerFrame,
             ),
@@ -178,7 +178,7 @@ void main() {
             valueListenable: zoom,
             builder: (_, pixelsPerFrame, _) => StoryboardPanel(
               project: project,
-              activeCutId: const CutId('cut-1'),
+              stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
               rulerView: FrameRulerView.frames,
               pixelsPerFrame: pixelsPerFrame,
             ),
@@ -263,7 +263,7 @@ void main() {
             valueListenable: zoom,
             builder: (_, pixelsPerFrame, _) => StoryboardPanel(
               project: project,
-              activeCutId: const CutId('C1'),
+              stoodCut: ValueNotifier<CutId?>(const CutId('C1')),
               pixelsPerFrame: pixelsPerFrame,
               thumbnails: null,
               onEditConteBlock: (_, _, frame) => edits.add(frame),

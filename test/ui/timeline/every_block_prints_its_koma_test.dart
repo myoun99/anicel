@@ -204,7 +204,7 @@ void main() {
           home: Scaffold(
             body: StoryboardPanel(
               project: shown,
-              activeCutId: const CutId('cut-1'),
+              stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
               pixelsPerFrame: 12,
               rulerView: view,
             ),

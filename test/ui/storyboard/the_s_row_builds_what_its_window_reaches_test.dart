@@ -300,7 +300,7 @@ void main() {
                   AudioClip(filePath: 'voice.wav', frameId: FrameId(sound)),
               ],
             ),
-            activeCutId: const CutId('cut-1'),
+            stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
             pixelsPerFrame: 2,
             projectFrameRate: ProjectFrameRate.fps24,
             audioPeaksFor: (path) => path == 'voice.wav' ? peaks : null,
@@ -339,7 +339,7 @@ void main() {
             valueListenable: zoom,
             builder: (_, pixelsPerFrame, _) => StoryboardPanel(
               project: project,
-              activeCutId: const CutId('cut-1'),
+              stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
               pixelsPerFrame: pixelsPerFrame,
             ),
           ),
@@ -402,7 +402,7 @@ void main() {
             valueListenable: words,
             builder: (_, near, _) => StoryboardPanel(
               project: _project(far: 3000, nearWords: near),
-              activeCutId: const CutId('cut-1'),
+              stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
               pixelsPerFrame: 2,
             ),
           ),
@@ -438,7 +438,7 @@ void main() {
             valueListenable: zoom,
             builder: (_, pixelsPerFrame, _) => StoryboardPanel(
               project: project,
-              activeCutId: const CutId('cut-1'),
+              stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
               pixelsPerFrame: pixelsPerFrame,
               onDropMediaAsset: (_, _, _) {},
             ),

@@ -153,7 +153,7 @@ Future<void> _pump(
       home: Scaffold(
         body: StoryboardPanel(
           project: _project(storyboardLayer: storyboardLayer, cutMark: cutMark),
-          activeCutId: activeCutId,
+          stoodCut: ValueNotifier<CutId?>(activeCutId),
           cutUnderPlayhead: cutUnderPlayhead,
           selectedRow: selectedRow,
           pixelsPerFrame: pixelsPerFrame,
@@ -604,7 +604,7 @@ void main() {
         home: Scaffold(
           body: StoryboardPanel(
             project: project,
-            activeCutId: const CutId('cut-1'),
+            stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
             cutUnderPlayhead: under,
             selectedRow: on,
             currentRowHooks: current == null
@@ -1047,7 +1047,7 @@ void main() {
               project: _project(
                 storyboardLayer: _dividedStoryboardLayer('cut-1'),
               ),
-              activeCutId: const CutId('cut-1'),
+              stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
               pixelsPerFrame: 12,
               trackLaneHeight: laneHeight,
               thumbnails: fixedThumbnails((
@@ -1258,7 +1258,7 @@ void main() {
                 ),
               ],
             ),
-            activeCutId: const CutId('cut-1'),
+            stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
             pixelsPerFrame: 12,
           ),
         ),

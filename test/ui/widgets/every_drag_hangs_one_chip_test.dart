@@ -509,7 +509,7 @@ void main() {
             session,
             (twirls) => StoryboardPanel(
               project: session.repository.requireProject(),
-              activeCutId: const CutId('cut-a'),
+              stoodCut: ValueNotifier<CutId?>(const CutId('cut-a')),
               pixelsPerFrame: 12,
               projectFrameRate: ProjectFrameRate.fps24,
               audioPeaksFor: (_) => null,

@@ -168,7 +168,7 @@ void main() {
           ),
       ],
     ),
-    activeCutId: const CutId('cut-0'),
+    stoodCut: ValueNotifier<CutId?>(const CutId('cut-0')),
   );
 
   /// Every sheet the app scrolls two ways.

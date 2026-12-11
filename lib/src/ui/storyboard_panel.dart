@@ -778,8 +778,7 @@ class StoryboardPanel extends StatefulWidget {
   const StoryboardPanel({
     super.key,
     required this.project,
-    this.activeCutId,
-    this.stoodCut,
+    required this.stoodCut,
     this.onRowFramePress,
     this.onDropMediaAsset,
     this.acceptsMediaAsset,
@@ -1164,17 +1163,14 @@ class StoryboardPanel extends StatefulWidget {
   /// subtrees. Null renders [project] as-is.
   final ValueListenable<TimelineDragPreview?>? dragPreview;
 
-  /// The cut stood in, as this widget was handed it — where no [stoodCut]
-  /// is. Null = no cut selected (gap state, UI-R9 #3): no highlight,
-  /// cut-scoped rail controls stand down.
-  final CutId? activeCutId;
-
   /// The cut stood in, heard: a host hands the session's
   /// (`Standing.stoodCutListenable`), and a crossing builds no panel — the
   /// pieces that show the cut stood in hear it themselves, and the body is
-  /// laid again only where the rows stand elsewhere for it (F-657). Null
-  /// reads [activeCutId].
-  final ValueListenable<CutId?>? stoodCut;
+  /// laid again only where the rows stand elsewhere for it (F-657). The one
+  /// way the panel is told the cut: a widget value beside it was a second
+  /// answer to the same question, read only by tests. Its null = no cut
+  /// stood in (gap state, UI-R9 #3): cut-scoped rail controls stand down.
+  final ValueListenable<CutId?> stoodCut;
 
   /// The cells' press — see [StoryboardRowFramePress]. It replaced a
   /// cut-selected callback on the V row and a per-BLOCK tap zone on the S
@@ -2089,13 +2085,8 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     _bindSheet(widget.rowsChannel);
   }
 
-  /// The cut stood in, as this panel hears it: its host's
-  /// ([StoryboardPanel.stoodCut]), or the one it was handed
-  /// ([StoryboardPanel.activeCutId]).
-  ValueListenable<CutId?> get _stoodCut => widget.stoodCut ?? _handedCut;
-  late final ValueNotifier<CutId?> _handedCut = ValueNotifier(
-    widget.activeCutId,
-  );
+  /// The cut stood in, as this panel hears it ([StoryboardPanel.stoodCut]).
+  ValueListenable<CutId?> get _stoodCut => widget.stoodCut;
 
   /// The cut stood in now.
   CutId? get _stoodIn => _stoodCut.value;
@@ -2197,12 +2188,11 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
       widget.playheadFrame,
       _handlePlaybackPage,
     );
-    rebindListener(
-      oldWidget.stoodCut ?? _handedCut,
-      _stoodCut,
-      _heardTheStoodCut,
-    );
-    _handedCut.value = widget.activeCutId;
+    final told = oldWidget.stoodCut.value;
+    if (rebindListener(oldWidget.stoodCut, _stoodCut, _heardTheStoodCut) &&
+        _stoodIn != told) {
+      _heardTheStoodCut();
+    }
     if (!identical(oldWidget.rowsChannel, widget.rowsChannel)) {
       oldWidget.rowsChannel?.unbind(this);
       _bindSheet(widget.rowsChannel);
@@ -2336,7 +2326,6 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     widget.revealSelectionTick?.removeListener(_handleRevealSelection);
     widget.playheadFrame?.removeListener(_handlePlaybackPage);
     _stoodCut.removeListener(_heardTheStoodCut);
-    _handedCut.dispose();
     _laidZoom.dispose();
     _horizontalController.removeListener(_frameAxis.handleScroll);
     _horizontalWindowBucket.removeListener(_rewindowRows);

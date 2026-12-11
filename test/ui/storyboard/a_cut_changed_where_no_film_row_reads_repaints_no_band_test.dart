@@ -95,7 +95,7 @@ Future<ValueNotifier<Project>> _film(
           valueListenable: film,
           builder: (_, project, _) => StoryboardPanel(
             project: project,
-            activeCutId: _cut1,
+            stoodCut: ValueNotifier<CutId?>(_cut1),
             thumbnails: pictures,
           ),
         ),

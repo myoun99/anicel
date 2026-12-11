@@ -983,7 +983,7 @@ void main() {
             valueListenable: host,
             builder: (context, now, _) => StoryboardPanel(
               project: now.film,
-              activeCutId: const CutId('a'),
+              stoodCut: ValueNotifier<CutId?>(const CutId('a')),
               pixelsPerFrame: 12,
               projectFrameRate: ProjectFrameRate.fps24,
               poseDisplaySize: const CanvasSize(width: 640, height: 360),
