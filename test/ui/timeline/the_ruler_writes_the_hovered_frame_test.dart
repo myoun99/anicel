@@ -430,6 +430,42 @@ void main() {
         await outlastTheDoubleClick(tester);
       });
 
+      testWidgets('$panel: over frames scrolled before the pointer came, the '
+          'frame area names the frame the ruler names at the same place', (
+        tester,
+      ) async {
+        await open(tester);
+        final scroll = tester.state<ScrollableState>(
+          find.descendant(of: frames, matching: find.byType(Scrollable)).first,
+        );
+        scroll.position.jumpTo(scroll.position.pixels + 120);
+        await tester.pump();
+        final mouse = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await mouse.addPointer(location: const Offset(-10, -10));
+        addTearDown(mouse.removePointer);
+        final along = partAlong(axis, tester.getRect(area).center);
+        await mouse.moveTo(
+          offsetAlong(
+            axis,
+            along: along,
+            across: startAcross(axis, tester.getRect(area)) + 8,
+          ),
+        );
+        await tester.pump();
+        final onTheArea = hovered(tester);
+        await mouse.moveTo(
+          offsetAlong(
+            axis,
+            along: along,
+            across: partAcross(axis, tester.getRect(strip).center),
+          ),
+        );
+        await tester.pump();
+        expect(onTheArea, allOf(isNotNull, hovered(tester)));
+      });
+
       testWidgets('$panel: the frames scrolled under a still pointer on it, '
           'the frame it writes follows — with no move of the mouse', (
         tester,
