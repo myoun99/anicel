@@ -4,13 +4,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
+import 'package:anicel/src/ui/brush/brush_cursor_geometry.dart';
 import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
 import 'package:anicel/src/ui/brush/canvas_floor_insets.dart';
 import 'package:anicel/src/ui/canvas/canvas_capsule.dart';
 import 'package:anicel/src/ui/canvas/canvas_viewport_gesture_layer.dart';
+import 'package:anicel/src/ui/canvas/flip_hud_overlay.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/sliced_value_listenable_builder.dart';
 import 'package:anicel/src/ui/widgets/live_sheet.dart';
 
 import '../../helpers/frame_census.dart';
@@ -175,6 +178,13 @@ void main() {
     );
     expect(frame.rebuilt, isNot(contains(CanvasCapsule)));
     expect(frame.rebuilt, isNot(contains(LiveSheet)));
+    // …nor what lies on the view and shows no frame: the flip's HUD, the
+    // brush's cursor.
+    expect(frame.rebuilt, isNot(contains(FlipHudOverlay)));
+    expect(
+      frame.rebuilt,
+      isNot(contains(SlicedListenableBuilder<BrushCursorShape?>)),
+    );
   });
 
   testWidgets('nor does crossing to another cut', (tester) async {

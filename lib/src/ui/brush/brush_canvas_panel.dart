@@ -1559,6 +1559,11 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   // The State keeps the entry points its build tree calls.
   late final _CanvasPanelShellBars _shellBars = _CanvasPanelShellBars(this);
 
+  /// What the deck over the canvas keeps as built, and from what
+  /// ([keptWhileSame]) — what lies on the view and shows no frame
+  /// (`_PanelBuild._gestureLayer`).
+  final Map<Symbol, Kept<Object?>> _deckKept = {};
+
   /// The door a collaborator rebuilds through - setState is protected,
   /// and a collaborator is not a subclass.
   void _rebuild(VoidCallback fn) => setState(fn);

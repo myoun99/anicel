@@ -673,12 +673,19 @@ class _PanelBuild {
       return layer;
     }
     // Above the gesture layer, in the same box: the anchor
-    // the gesture reports is already in these coordinates.
+    // the gesture reports is already in these coordinates. It hears its
+    // controller, so it is made again only for another (🔬F-657: a step
+    // inside a cut made it again for none).
     return Stack(
       fit: StackFit.expand,
       children: [
         layer,
-        FlipHudOverlay(controller: hud),
+        keptWhileSame(
+          _state._deckKept,
+          #flipHud,
+          ByIdentity(hud),
+          () => FlipHudOverlay(controller: hud),
+        ),
       ],
     );
   }
