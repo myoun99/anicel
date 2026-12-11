@@ -380,6 +380,9 @@ void main() {
         // go of, by their finalizer alone, and only the collector runs it.
         // The let-go's own pins stay in the crowd.
         'test/ui/canvas/a_confirmed_box_lets_go_of_its_pictures_test.dart',
+        // berth-gc-flake (12-11): the wait itself takes what a live map let
+        // go of, round after round, and only the collector can say it did.
+        'test/helpers/what_a_map_let_go_of_is_gone_after_one_wait_test.dart',
       ],
       unledgered:
           'Adding the tag takes a file OUT of the main run — cheap to do by '
