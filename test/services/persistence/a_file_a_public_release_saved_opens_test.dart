@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:anicel/src/services/brush_preset_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_brush_library_a_public_release_saved.dart';
 import '../../helpers/a_file_a_public_release_saved.dart';
 import '../../helpers/project_scratch_folder.dart';
 
@@ -27,14 +29,21 @@ const publicFilesFolder = 'test/fixtures/public_files';
 ///       test/services/persistence/a_file_a_public_release_saved_opens_test.dart
 ///
 /// with `<format>` the [anicelFormatVersion] it writes, and commits the
-/// `.anicel` and the `.facts.json` that run leaves in the folder. A format
+/// files and their `.facts.json` that run leaves in the folder. A format
 /// a release before it already sampled is left as it is.
+///
+/// The brush library a release saved is kept the same way, by its own
+/// version ([BrushPresetFileService.libraryVersion]): a new version's first
+/// launch copies the last one's settings room and reads it (-Q1 「판마다
+/// 폴더」, 유저 12-09), and the library is the one file of the room read
+/// as the defaults when its version is not this build's — the brushes
+/// someone made, gone at their first update.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const release = int.fromEnvironment('ANICEL_PUBLIC_RELEASE');
   if (release != 0) {
-    test('a public release leaves the sample of its format', () async {
+    test('a public release leaves the samples of its formats', () async {
       expect(
         release,
         anicelFormatVersion,
@@ -43,6 +52,12 @@ void main() {
       final held = publicSamplesIn(publicFilesFolder).map(formatSavedIn);
       if (!held.contains(release)) {
         await writePublicSample(publicFilesFolder);
+      }
+      final libraries = publicBrushLibrariesIn(
+        publicFilesFolder,
+      ).map(brushLibraryVersionSavedIn);
+      if (!libraries.contains(BrushPresetFileService.libraryVersion)) {
+        await writePublicBrushLibrary(publicFilesFolder);
       }
     });
     return;
@@ -77,7 +92,49 @@ void main() {
       jsonDecode(factsBeside(sample).readAsStringSync()),
     );
   });
+
+  // ⚠️This is also what keeps a public library from being read as the
+  // defaults: a version bump with nothing to carry the last one forward
+  // loads it as the built-ins, here.
+  for (final sample in publicBrushLibrariesIn(publicFilesFolder)) {
+    test('a brush library saved in version '
+        '${brushLibraryVersionSavedIn(sample)} by a public release loads '
+        'holding the brushes it held', () async {
+      expect(
+        await _libraryFactsRead(sample),
+        jsonDecode(brushLibraryFactsBeside(sample).readAsStringSync()),
+      );
+    });
+  }
+
+  test('a brush library this build writes loads holding what its save '
+      'was handed', () async {
+    final folder = await Directory.systemTemp.createTemp('qa-public-brush');
+    deleteAfterSessionEnds(folder);
+
+    final sample = await writePublicBrushLibrary(folder.path);
+
+    expect(
+      publicBrushLibrariesIn(
+        folder.path,
+      ).map((file) => file.uri.pathSegments.last),
+      ['brush_presets_v${BrushPresetFileService.libraryVersion}.json'],
+    );
+    expect(
+      brushLibraryVersionSavedIn(sample),
+      BrushPresetFileService.libraryVersion,
+    );
+    expect(
+      await _libraryFactsRead(sample),
+      jsonDecode(brushLibraryFactsBeside(sample).readAsStringSync()),
+    );
+  });
 }
+
+/// [sample]'s brush library facts as the app reads them, in the JSON's own
+/// types.
+Future<Object?> _libraryFactsRead(File sample) async =>
+    jsonDecode(jsonEncode(await brushLibraryFactsOfFile(sample.path)));
 
 /// [sample]'s facts as the app reads them, in the JSON's own types.
 Future<Object?> _factsRead(File sample) async =>
