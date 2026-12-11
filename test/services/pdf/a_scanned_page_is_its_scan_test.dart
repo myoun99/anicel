@@ -14,6 +14,8 @@ import 'package:pdf/src/priv.dart' show PdfArray;
 import 'package:pdfium_dart/pdfium_dart.dart' as pdfium;
 import 'package:pdfrx/pdfrx.dart' as pdfrx;
 
+import '../../helpers/temp_dir.dart';
+
 /// F-694 (유저 2026-12-11): a scanned A4 page read at 595×842 where
 /// Photoshop reads 2480×3507. A PDF written the way a scanner writes one —
 /// a picture over the page, the page named from it at 300 dpi — is read
@@ -24,7 +26,7 @@ void main() {
 
   setUpAll(() => pdf = pdfium.getPdfium()..FPDF_InitLibrary());
   setUp(() => folder = Directory.systemTemp.createTempSync('scanned_pdf'));
-  tearDown(() => folder.deleteSync(recursive: true));
+  tearDown(() => deleteTempQuietly(folder));
 
   /// Each page's size in its own pixels, out of [document] as written —
   /// read by PDFium on this thread, or by [read].
@@ -96,7 +98,11 @@ void main() {
     page(document, 72, 96).getGraphics()
       ..drawImage(picture(document, 150, 200), 0, 0, 72, 96)
       ..drawImage(picture(document, 300, 400), 0, 0, 72, 96);
-    expect(await pixelsOf(document), [(300, 400)]);
+    // The finer laid first and the coarser over it: still the finer.
+    page(document, 72, 96).getGraphics()
+      ..drawImage(picture(document, 300, 400), 0, 0, 72, 96)
+      ..drawImage(picture(document, 150, 200), 0, 0, 72, 96);
+    expect(await pixelsOf(document), [(300, 400), (300, 400)]);
   });
 
   test('a scan inside a form is placed where the form stands', () async {
