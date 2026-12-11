@@ -28,6 +28,9 @@
 - **No scrollbar on the bars** — When the timeline or the conte panel is too narrow for the pills on its bar, no scrollbar comes up; drag the empty space between the pills to slide them sideways (on the pills' side and the zoom's alike).
 - **A fill starts with its anti-alias off** — The Fill Tool starts with its anti-alias off, as the selection tools do.
 - **The GPU choice survives a new version** — The GPU choice of Preferences › System (Windows) is kept in one file, not in each version's settings, so a later version uses it from its first launch. Moving it there sets it back to "Automatic" once, on 1109's first launch: if you had changed it, pick it again (it applies from the next launch).
+- **A panel's scrollbar shows when there is something to scroll** — The scrollbars of the panels, the timeline and the conte panel show their bar only while the content runs over. When it fits, the bar's place stays, empty, so nothing moves as the bar comes and goes.
+- **The media pool's list view** — A file's "Where it is used" is now the last row of its line's ⋮ menu, under a rule (dimmed when nothing uses it), and the mark beside the ⋮ is gone. When the columns run wider than the panel, a sideways scrollbar stands under them at the panel's foot, and a drag on the columns scrolls the lines either way. To carry a file off, take it by its name (in the icon view, anywhere still).
+- **Drawing the canvas on Android tablets** — On a Galaxy Tab S9 the GPU takes less time to draw the canvas at 50–100% zoom, and the moment of weight just after the zoom changes is lighter too.
 
 ## Fixed
 
@@ -35,3 +38,4 @@
 - More than eight reference movies now open: only the movies of the cuts you are looking at are held open, and the rest are closed. Past eight, an import was refused and the movies placed drew as blank paper. How many are held open at once follows the app allowance of Preferences › Memory (at 1080p, 2 on a 4 GB device and 5 to 8 from 8 GB), and a movie of the cut you look at past that count stays blank paper with a ⚠ beside its name on the rail — the rows you see open first, it opens again once the allowance comes back, and rasterized it shows as pictures. Memory gains a "Reference movie decoders" row.
 - On an iPhone or iPad, a finger drawing with a brush that reads pressure now lays its stroke as it moves. Only the dot where it pressed showed until the finger lifted.
 - A "Gradient" range held with "Fill" is no longer let go by a tool that stands in only while pressed, as Alt's eyedropper does: back from it, the range is still there to drag. A polygon being traced with "Select" stays too. After Alt was pressed and let go, the next gradient drag did nothing.
+- A scanned PDF now imports at the resolution of the scan over its page (2480×3507 for an A4 scanned at 300 dpi). It came in at the page's size in points (595×842) and looked coarse.
