@@ -6,6 +6,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:anicel/src/models/brush_anti_alias.dart';
+import 'package:anicel/src/models/brush_blend_mode.dart';
 import 'package:anicel/src/models/brush_pressure_curve.dart';
 import 'package:anicel/src/models/brush_shape.dart';
 import 'package:anicel/src/models/brush_texture_mode.dart';
@@ -225,7 +227,7 @@ void main() {
         heading: 'H',
         buttons: [
           _button('8', 'pencil', paper: _paper(name: '/Rough')),
-          '1_cmd0=Tool:tv_wetbrush mode "color" size 20.000000',
+          '1_cmd0=Tool:tv_setactiveshape rectfill mode "sharp"',
           _button('origin', 'origin'),
           _button('smear', 'smear'),
           _button('source', 'source'),
@@ -275,6 +277,85 @@ void main() {
           'imported without it.',
       'Brush "H 8": angle 10.000000 is not carried.',
       'Brush "H 8": curve c_size2 is not carried.',
+    ]);
+  });
+
+  test('🗣️a button that picks one of TVPaint\'s own drawing tools comes in '
+      'as the app\'s round tip — its size a radius, its power the flow, the '
+      'pressure on the two their curves, the eraser erasing, the wet brush '
+      'mixing, the 1px pen one hard pixel — and what the app has not got is '
+      'said (brushes-for-release-Q2)', () async {
+    const noPaper = '1_cmd1=cmd: tv_paper Active 0';
+    final result = await decodeTvpxBrushFile(
+      _panelFile(
+        heading: 'H',
+        buttons: [
+          '1_cmd0=Tool:tv_penbrush mode "color" size 0.500000 power 100 '
+              'opacity 100 dry 0 aaliasing 1 gradient 0 '
+              'csize "10;3 1 0 0 0.25 0.5 0.75 1 1 " cpower "0;2 1 0 0 0 1 1 "'
+              '\n$noPaper\n1_text=pen',
+          '1_cmd0=Tool:tv_eraserbrush mode "erase" size 15.000000 power 100 '
+              'opacity 80 aspect 100 angle 0 step 0.000000 dry 0 '
+              'profile "2 0 1 0 1 1 1 " csize "10;2 0 1 0 0 1 1 " '
+              'caspect "0;2 0 1 0 0 1 1 " cangle "0;2 0 1 0 0 1 1 " '
+              'cpower "0;2 0 1 0 0 1 1 " smoothing activated 0 smoothing '
+              'override 0 show hud 0 catch up 0 smoothing value 2.00 '
+              '\n$noPaper\n1_text=eraser',
+          '1_cmd0=Tool:tv_wetbrush mode "color" size 20.000000 power 50 '
+              'opacity 30 aspect 100 angle 0 step 0.000000 dry 0 gradient 0 '
+              'cpower "10;2 0 1 0 0.625 1 1 " profile "2 0 1 0 0 1 1 "'
+              '\n$noPaper\n1_text=wet',
+          '1_cmd0=Tool:tv_propelling mode "color" power 100 opacity 100 '
+              'dry 0 aaliasing 0 gradient 0 cpower "0;2 0 1 0 0 1 1 "'
+              '\n1_text=1px',
+          '1_cmd0=Tool:tv_pencil mode "color" size 4.500000 power 100 '
+              'opacity 100 aspect 100 angle 0 step 12.500000 dry 0 '
+              'gradient 0 grain 0 profile "2 0 1 0 1 1 1 "\n1_text=pencil',
+          '1_cmd0=Tool:tv_setactiveshape flood mode "color"\n1_text=fill',
+        ],
+        tools: const {},
+      ),
+      sourceName: 'BRUSH',
+    );
+
+    expect(
+      [for (final preset in result.presets) preset.name],
+      ['H pen', 'H eraser', 'H wet', 'H 1px', 'H pencil'],
+    );
+    final [pen, eraser, wet, pixel, pencil] = [
+      for (final preset in result.presets) preset.settings,
+    ];
+    for (final settings in [pen, eraser, wet, pixel, pencil]) {
+      expect(settings.tips, isEmpty, reason: 'the app\'s round tip');
+    }
+    expect([pen.size, eraser.size, wet.size, pixel.size, pencil.size], [
+      1,
+      30,
+      40,
+      1,
+      9,
+    ]);
+    expect([pen.opacity, eraser.opacity, wet.opacity], [1, 0.8, 0.3]);
+    expect([pen.flow, wet.flow], [1, 0.5]);
+    expect(pen.sizePressureCurve!.minimum, 0.25);
+    expect(pen.flowPressureCurve, isNull, reason: 'cpower on no input');
+    expect(eraser.sizePressureCurve, BrushPressureCurve.linearFrom(0));
+    expect(wet.flowPressureCurve!.minimum, 0.625);
+    expect(
+      [pen.blendMode, eraser.blendMode, wet.blendMode],
+      [BrushBlendMode.color, BrushBlendMode.erase, BrushBlendMode.color],
+    );
+    expect([pen.mixesGroundColor, wet.mixesGroundColor], [false, true]);
+    expect(
+      [pen.antiAlias, pixel.antiAlias],
+      [BrushAntiAlias.high, BrushAntiAlias.none],
+    );
+    expect(result.warnings, [
+      'Button "H fill" is not a custom brush; not imported.',
+      'Brush "H wet": profile is not carried; laid as the app\'s round tip.',
+      'Brush "H pencil": step 12.500000 is not carried.',
+      'Brush "H pencil": TVPaint\'s pencil edge is not carried; laid as the '
+          'app\'s round tip.',
     ]);
   });
 
@@ -476,7 +557,7 @@ void main() {
       'every brush reader says it in', () async {
     final panel = _panelFile(
       heading: 'H',
-      buttons: ['1_cmd0=Tool:tv_wetbrush mode "color"'],
+      buttons: ['1_cmd0=Tool:tv_setactiveshape flood mode "color"'],
       tools: const {},
     );
 
