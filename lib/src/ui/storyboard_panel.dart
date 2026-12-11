@@ -2188,11 +2188,11 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
       widget.playheadFrame,
       _handlePlaybackPage,
     );
-    final told = oldWidget.stoodCut.value;
-    if (rebindListener(oldWidget.stoodCut, _stoodCut, _heardTheStoodCut) &&
-        _stoodIn != told) {
-      _heardTheStoodCut();
-    }
+    // A teller swapped for one with another answer is not heard as the cut
+    // moving: the build the swap comes with lets go of what was read for
+    // the cut and lays the one handed — hearing it too changed nothing
+    // (its mutants lived, 12-11).
+    rebindListener(oldWidget.stoodCut, _stoodCut, _heardTheStoodCut);
     if (!identical(oldWidget.rowsChannel, widget.rowsChannel)) {
       oldWidget.rowsChannel?.unbind(this);
       _bindSheet(widget.rowsChannel);
