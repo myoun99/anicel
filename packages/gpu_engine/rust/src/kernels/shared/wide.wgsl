@@ -286,6 +286,14 @@ fn wide_divr(n: Wide, d: Wide, bits: u32) -> u32 {
   return wide128_divr(Wide128(n, 0u, 0u), d, bits).x;
 }
 
+// divr(n, d) of a word, 0 < d: the quotient, up by one where the rest is
+// half of d or more — 2n + d would pass a word.
+fn word_divr(n: u32, d: u32) -> u32 {
+  let q = n / d;
+  let rest = n - q * d;
+  return q + select(0u, 1u, rest >= d - rest);
+}
+
 // ⌊√n⌋ for 0 <= n < 2^62, digit by digit from 2^60, the top digit such an
 // n has — a digit above n only halves a root of nothing, so there is no
 // walk down to it first. ⚠️isqrt.wgsl's isqrt_round is the same walk on

@@ -497,6 +497,86 @@ fn resample_blend(map: ResampleMap, source: u32, point: ResamplePoint) -> u32 {
   return (a << 24u) | (b << 16u) | (g << 8u) | r;
 }
 
+// Bilinear's tent at a floor of a pixel or less: resample_blend's mean,
+// walked and summed narrower. A tap a pixel or more from `point` weighs
+// nothing, so its taps are the two either side of it a side; and a side's
+// weights sum to 257 at the most (2^8, and its two taps' roundings), so
+// the weight is under 257², the alpha under 255·257² and a colour under
+// 255²·257² < 2^32 — each sum one word.
+//
+// 🔬IN WORDS (card the-galaxy-tab-canvas-went-slow-on-build-1095,
+// 2026-12-11): a Galaxy Tab S9's GPU (Adreno 740) took 49.7 ms to show a
+// painted page whole at x0.8, and 39.4 summed in words — 36.2 and 30.6
+// on a pass binding that one page —, its wide sums being made of word
+// steps. The two taps walked with the sums still wide took no less: the
+// word is the gain. ⚠️resample_blend's twin at a word's width: what one
+// does with a tap the other must.
+fn resample_bilinear(map: ResampleMap, source: u32, point: ResamplePoint) -> u32 {
+  let radius = resample_blend_radius(map, point);
+  let first = vec2<i32>(point.u >> 16u, point.v >> 16u);
+  var red = 0u;
+  var green = 0u;
+  var blue = 0u;
+  var alpha = 0u;
+  var weight = 0u;
+  var seen = 0u;
+  var same = 0u;
+  var alike = true;
+  for (var j = 0; j < 2; j = j + 1) {
+    let sy = first.y + j;
+    let near_y = i32(radius.y) - abs(resample_offset(sy, 16u, point.v, false));
+    let wy = u32(max(near_y, 0) + 128) >> 8u;
+    for (var i = 0; i < 2; i = i + 1) {
+      let sx = first.x + i;
+      let near_x = i32(radius.x) - abs(resample_offset(sx, 16u, point.u, false));
+      let w = (u32(max(near_x, 0) + 128) >> 8u) * wy;
+      if (w == 0u) {
+        continue;
+      }
+      let texel = resample_texel(source, sx, sy);
+      seen = seen | texel;
+      if (alike) {
+        if (weight == 0u) {
+          same = texel;
+        } else if (texel != same) {
+          alike = false;
+          alpha = weight * (same >> 24u);
+          red = alpha * (same & 0xffu);
+          green = alpha * ((same >> 8u) & 0xffu);
+          blue = alpha * ((same >> 16u) & 0xffu);
+        }
+      }
+      if (!alike) {
+        let held = (texel >> 24u) * w;
+        red = red + (texel & 0xffu) * held;
+        green = green + ((texel >> 8u) & 0xffu) * held;
+        blue = blue + ((texel >> 16u) & 0xffu) * held;
+        alpha = alpha + held;
+      }
+      weight = weight + w;
+    }
+  }
+  if (alike && (same >> 24u) != 0u) {
+    return same;
+  }
+  if (alpha == 0u) {
+    var word = 0u;
+    let reach = resample_reach(radius);
+    if ((seen != 0u || weight == 0u) && resample_flat(source, resample_centre(point), reach, &word)) {
+      return word;
+    }
+    return 0u;
+  }
+  let a = word_divr(alpha, weight);
+  if (a == 0u) {
+    return 0u;
+  }
+  let r = word_divr(red, alpha);
+  let g = word_divr(green, alpha);
+  let b = word_divr(blue, alpha);
+  return (a << 24u) | (b << 16u) | (g << 8u) | r;
+}
+
 // Pick's vote table, the invocation's own. At module scope rather than a
 // struct handed down by pointer, for the speed: subsampled Pick ran
 // 7.4 ms with the struct where this runs 5.0, exact Pick and Blend the
@@ -947,6 +1027,9 @@ fn resample(map: ResampleMap, source: u32, x: i32, y: i32) -> u32 {
     return 0u;
   }
   if (resample_with_blend && resample_tented(map)) {
+    if (map.mode == RESAMPLE_BILINEAR && map.floor <= 65536u) {
+      return resample_bilinear(map, source, point);
+    }
     return resample_blend(map, source, point);
   }
   // Nearest: the word under the spec's point p, floor(p) a side. u is p
