@@ -40,6 +40,19 @@ sealed class TimesheetSheet {
   });
 }
 
+/// The cel rows a sheet has no column for, of [rows] in its blocks
+/// ([SheetSources.celRows]): on a company's paper, which does not widen,
+/// those past its blocks' columns — printed nowhere and warned of
+/// (🗣️I-197-Q6 「넘친 행은 안 찍고 경고」 · Q8 「서식 버튼이 빨개지고
+/// 툴팁으로」). None on any other paper: its blocks grow for its rows.
+extension TimesheetSheetRowsLeftOff on TimesheetSheet {
+  int celRowsLeftOff(({int action, int cel}) rows) {
+    final blocks = celBlockColumns(actions: rows.action, cells: rows.cel);
+    return math.max(0, rows.action - blocks.action) +
+        math.max(0, rows.cel - blocks.cel);
+  }
+}
+
 /// Which paper a cut's timesheet prints on (유저 2026-09-25, 사진 TOEI_3sec ·
 /// TOEI_book): the 6-second sheet lays two 3-second strips side by side, 8
 /// cel columns a strip; the 3-second sheet is one strip across the same

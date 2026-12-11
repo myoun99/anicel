@@ -74,6 +74,10 @@ Future<void> main(List<String> handedAtLaunch) async {
   // here can do is leave an entry at the old address for the next launch
   // to try again. See [migrateSettingsIntoTheirRoom].
   migrateSettingsIntoTheirRoom();
+  // Each version has a room of its own (-Q7, 12-10): a raised one starts on
+  // a copy of the room before it — and so, after the copy, is no first
+  // launch. See [copyThePreviousVersionsSettings].
+  copyThePreviousVersionsSettings();
   // Asked before this launch writes a setting of its own (I-144-Q4).
   final firstLaunch = settingsRoomIsEmpty();
   // The language, AWAITED here and not left to the session's restore: the
@@ -174,6 +178,14 @@ Future<void> main(List<String> handedAtLaunch) async {
     yield licenceEntry(const [
       'fdlibm',
     ], await rootBundle.loadString('assets/licenses/LICENSE-fdlibm.txt'));
+    // libwebp's encoder, compiled into the GPU engine from its own C for
+    // the lossy WebP the export writes (packages/gpu_engine/rust/native/
+    // image_encode/libwebp, I-214-Q2 = 1): its BSD-3 asks a binary to
+    // reproduce the notice, and Google's patent grant comes with it.
+    yield licenceEntry(const ['libwebp'], [
+      await rootBundle.loadString('assets/licenses/LICENSE-libwebp.txt'),
+      await rootBundle.loadString('assets/licenses/PATENTS-libwebp.txt'),
+    ].join('\n\n'));
     // The dxcompiler.dll the GPU engine compiles its DX12 shaders with ships
     // beside it on Windows: one entry for the three licence texts its zip
     // carries, since the zip does not say which file each covers
@@ -184,6 +196,20 @@ Future<void> main(List<String> handedAtLaunch) async {
       await rootBundle.loadString('assets/licenses/LICENSE-DXC-LLVM.txt'),
       await rootBundle.loadString('assets/licenses/LICENSE-DXC-MIT.txt'),
       await rootBundle.loadString('assets/licenses/LICENSE-DXC-MS.txt'),
+    ].join('\n\n'));
+    // FFmpeg's libavcodec and libavutil, the ProRes decoder the engine loads
+    // on Windows and Android (packages/gpu_engine/rust/native/video/
+    // build.rs): the LGPL asks for its text and the way to the source, which
+    // the notice names — the release the build fetches them from — and the
+    // IJG's credit, for the libjpeg IDCT the decoder is built with (card
+    // a-prores-mov-does-not-open-on-windows).
+    yield licenceEntry(const [
+      'FFmpeg',
+    ], [
+      await rootBundle.loadString('assets/licenses/NOTICE-FFmpeg.txt'),
+      await rootBundle.loadString(
+        'assets/licenses/LICENSE-FFmpeg-LGPL-2.1.txt',
+      ),
     ].join('\n\n'));
     // The registry crates the GPU engine's library carries, on every target
     // it is built for: one entry a licence text, naming each crate under it

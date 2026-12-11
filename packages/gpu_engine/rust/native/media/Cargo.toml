@@ -10,7 +10,8 @@ compress = { path = "../compress" }
 
 # Media Foundation's one start (media_foundation.rs) and its one byte stream
 # over a span (media_foundation/span_stream.rs), and the one UTF-8 → UTF-16
-# call a path is widened by (path.rs); the crate is already in the lock as
+# call a path is widened by (path.rs), and the name of the module this code
+# is in (beside.rs); the crate is already in the lock as
 # wgpu-hal's major. windows-core is in the lock as its own: the stream's
 # `#[implement]` names it.
 [target.'cfg(windows)'.dependencies]
@@ -18,6 +19,7 @@ windows = { version = "0.62", features = [
   "Win32_Foundation",
   "Win32_Globalization",
   "Win32_Media_MediaFoundation",
+  "Win32_System_LibraryLoader",
 ] }
 windows-core = "0.62"
 

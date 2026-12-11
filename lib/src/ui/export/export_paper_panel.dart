@@ -168,6 +168,7 @@ class _ExportPaperPanelState extends State<ExportPaperPanel> {
       oneToOneOnPill: true,
       drawingOn: drawing,
       brushToolState: editing.tool,
+      toolHold: editing.toolHold,
       strokeHold: _strokeHold,
       content: (context, views) => _takesPresses(
         TimesheetPaper(
@@ -213,6 +214,7 @@ class _ExportPaperPanelState extends State<ExportPaperPanel> {
       oneToOneOnPill: true,
       drawingOn: drawing,
       brushToolState: editing.tool,
+      toolHold: editing.toolHold,
       strokeHold: _strokeHold,
       content: (context, views) => _takesPresses(
         CutEnvelopePaper(

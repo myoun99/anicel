@@ -6,6 +6,7 @@ import '../core/read_each_once.dart';
 import '../core/unit_direction.dart';
 import 'canvas_point.dart';
 import 'string_id.dart';
+import 'unread_json.dart';
 
 /// Stable identity of one guide instance on a cut. The active-symmetry
 /// pointer and the undo commands both name guides by this, so reordering
@@ -22,24 +23,29 @@ final class GuideId extends StringId {
 /// CONSTRAINS one. Everything else about them is shared.
 enum GuideKind {
   symmetry('symmetry'),
-  perspective('perspective');
+  perspective('perspective'),
+
+  /// A guide of a family this build has no word for — one a newer Anicel
+  /// wrote ([UnreadGuideShape]): it acts on no stroke and draws nothing,
+  /// its row in the library greyed with its warning lit (🗣️유저 12-10, card
+  /// files-open-across-versions-from-the-public-release -Q3). ⛔Never read
+  /// from a file nor written to one by this word ([fromJson]).
+  unread('');
 
   const GuideKind(this.jsonValue);
 
   final String jsonValue;
 
-  static GuideKind fromJson(Object? json) {
+  /// [jsonValue] read back — null for a word this build has none for, a
+  /// guide [GuideShape.fromJson] keeps as [unread]. ↩️🗣️It was refused,
+  /// and with it the whole file (-Q3 12-10).
+  static GuideKind? fromJson(Object? json) {
     for (final kind in GuideKind.values) {
-      if (json == kind.jsonValue) {
+      if (kind != unread && json == kind.jsonValue) {
         return kind;
       }
     }
-    throw ArgumentError.value(
-      json,
-      'kind',
-      'Guide kind must be one of '
-          '${GuideKind.values.map((kind) => '"${kind.jsonValue}"').join(', ')}.',
-    );
+    return null;
   }
 }
 
@@ -423,8 +429,37 @@ sealed class GuideShape {
     return switch (GuideKind.fromJson(json['kind'])) {
       GuideKind.symmetry => SymmetryShape.fromJson(json),
       GuideKind.perspective => PerspectiveShape.fromJson(json),
+      GuideKind.unread || null => UnreadGuideShape(
+        UnreadJson(json, kind: json['kind']),
+      ),
     };
   }
+}
+
+/// The shape of a guide of a family this build has no word for
+/// ([GuideKind.unread]) — what the file wrote of it, written back as it
+/// came. It acts on no stroke and draws nothing.
+final class UnreadGuideShape extends GuideShape {
+  const UnreadGuideShape(this.unread);
+
+  final UnreadJson unread;
+
+  @override
+  GuideKind get kind => GuideKind.unread;
+
+  @override
+  Map<String, dynamic> toJson() => unread.json;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UnreadGuideShape && other.unread == unread;
+
+  @override
+  int get hashCode => unread.hashCode;
+
+  @override
+  String toString() => 'UnreadGuideShape(${unread.kindWord})';
 }
 
 /// Symmetry: the stroke is COPIED [lineCount] times around [axis].
@@ -807,6 +842,11 @@ class CutGuides {
 
   Iterable<DrawingGuide> get perspectiveGuides =>
       guides.where((guide) => guide.kind == GuideKind.perspective);
+
+  /// The guides of a family this build has no word for
+  /// ([GuideKind.unread]).
+  Iterable<DrawingGuide> get unreadGuides =>
+      guides.where((guide) => guide.kind == GuideKind.unread);
 
   DrawingGuide? guideFor(GuideId id) {
     for (final guide in guides) {

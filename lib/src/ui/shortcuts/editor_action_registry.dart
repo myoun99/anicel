@@ -453,6 +453,8 @@ String soundPresetActionLabel(SoundPreset preset, AppLanguage language) =>
 abstract final class RailLegendActionIds {
   static const sectionSe = 'rail-section-se';
   static const sectionCamera = 'rail-section-camera';
+  static const pinSe = 'rail-pin-se';
+  static const pinCamera = 'rail-pin-camera';
   static const sheetAllOn = 'rail-sheet-all-on';
   static const sheetAllOff = 'rail-sheet-all-off';
   static const soloSheet = 'rail-solo-sheet';
@@ -506,13 +508,22 @@ EditorActionDefinition _railLegendAction(
 List<EditorActionDefinition> _railLegendActions() {
   AppStrings s(AppLanguage language) => AppStrings.of(language);
   return [
+    // F-689: the sections as their flyout lists them, the camera's first.
     _railLegendAction(
-      RailLegendActionIds.sectionSe,
-      (l) => s(l).tlShowSeRows,
+      RailLegendActionIds.pinCamera,
+      (l) => s(l).tlPinCameraRows,
     ),
     _railLegendAction(
       RailLegendActionIds.sectionCamera,
       (l) => s(l).tlShowCameraRows,
+    ),
+    _railLegendAction(
+      RailLegendActionIds.pinSe,
+      (l) => s(l).tlPinSeRows,
+    ),
+    _railLegendAction(
+      RailLegendActionIds.sectionSe,
+      (l) => s(l).tlShowSeRows,
     ),
     _railLegendAction(
       RailLegendActionIds.sheetAllOn,
@@ -578,7 +589,7 @@ List<EditorActionDefinition> _railLegendActions() {
         railSoloTakeActionId(take),
         (l) => '${s(l).tlSoloTake}: ${s(l).tlLayerTakeNumber(take)}',
       ),
-    for (final kind in LayerKind.values)
+    for (final kind in LayerKind.known)
       _railLegendAction(
         railSoloKindActionId(kind),
         (l) => '${s(l).tlSoloKind}: ${kind.labelFor(l)}',
@@ -1965,15 +1976,6 @@ final List<EditorActionDefinition> editorActionDefinitions = [
     shelf: ShortcutShelf.framePill,
     defaultActivators: [],
   ),
-  // 🗣️I-206 (유저 2026-12-09): 「타임라인쪽 프레임 버튼에 들어가는 새 버튼.
-  // 0 제거 버튼」 — the selection's drawings, else the cursor's. No key was
-  // said for it.
-  const EditorActionDefinition(
-    id: EditorActionIds.frameStripLeadingZeros,
-    label: 'Strip Leading Zeros',
-    shelf: ShortcutShelf.framePill,
-    defaultActivators: [],
-  ),
   const EditorActionDefinition(
     id: EditorActionIds.timelinePushBlocks,
     label: 'Push Blocks',
@@ -2163,6 +2165,18 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   const EditorActionDefinition(
     id: EditorActionIds.frameSelectRowSpan,
     label: 'Select whole row',
+    shelf: ShortcutShelf.framePill,
+    defaultActivators: [],
+    menuRow: true,
+  ),
+  // 🗣️I-206 (유저 2026-12-09): 「타임라인쪽 프레임 버튼에 들어가는 새 버튼.
+  // 0 제거 버튼」, and 12-10: 「프레임이라는 이름의 버튼 안에 리스트로
+  // 넣으란얘기임」 — a row of the frame list, after the whole-row select as
+  // the list shows it. The selection's drawings, else the cursor's. No key
+  // was said for it.
+  const EditorActionDefinition(
+    id: EditorActionIds.frameStripLeadingZeros,
+    label: 'Strip Leading Zeros from Names',
     shelf: ShortcutShelf.framePill,
     defaultActivators: [],
     menuRow: true,

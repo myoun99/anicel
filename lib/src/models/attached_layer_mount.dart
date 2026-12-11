@@ -153,6 +153,21 @@ class LayerAttachment {
     baseFrameLinks: layer.baseFrameLinks,
   );
 
+  /// This ride moved onto [base], a copy of the base it rides: its side of
+  /// the links names the cels [baseMinted] gave that copy — a group copied
+  /// together, as the board pastes it and a duplicate takes it (F-681).
+  LayerAttachment onCopyOf(LayerId base, Map<FrameId, FrameId> baseMinted) =>
+      LayerAttachment(
+        attachedToLayerId: base,
+        placement: placement,
+        mode: mode,
+        timeline: timeline,
+        baseFrameLinks: {
+          for (final link in baseFrameLinks.entries)
+            ?baseMinted[link.key]: link.value,
+        },
+      );
+
   Layer applyTo(Layer layer) => layer.copyWith(
     attachedToLayerId: attachedToLayerId,
     attachedPlacement: placement,

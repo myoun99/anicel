@@ -254,7 +254,9 @@ void main() {
     expect(horizontalScrollbarThumb, findsOneWidget);
     expect(verticalScrollbar, findsOneWidget);
     expect(verticalScrollbarTrack, findsOneWidget);
-    expect(verticalScrollbarThumb, findsOneWidget);
+    // Two layers fit: the lane stands, and holds no thumb till there is
+    // something to scroll (F-692, 유저 2026-12-10). ↩️The thumb filled it.
+    expect(verticalScrollbarThumb, findsNothing);
     expect(verticalScrollbarBottomSpacer, findsOneWidget);
     expect(verticalScrollViewport, findsOneWidget);
     expect(find.text('Layer 1'), findsOneWidget);

@@ -38,7 +38,8 @@ if [ -z "$store_name" ] || [ -z "$store_publisher" ] \
 fi
 
 # The Store refuses a first part of 0 and a fourth that is not 0, so the
-# app's 0.1.0+<N> cannot pass as it is. 🗣️유저 2026-10-30
+# app's <version>+<N> cannot pass as it is (↩️it was 0.1.0+<N>; 1.0.0+<N>
+# from 12-11 still puts the round in the fourth). 🗣️유저 2026-10-30
 # (store-distribution-plan-Q3): 1.0.<N>.0 — the round's number, the one the
 # About box and the feedback forms show.
 if [ "$number" -gt 65535 ]; then

@@ -43,6 +43,6 @@ void main() {
 
   test('laid in the folder the engine reads beside itself', () {
     expect(bake, contains(r'"$release/dxil/"'));
-    expect(engine, contains('named_beside_engine("dxil")'));
+    expect(engine, contains('media::beside::named("dxil")'));
   });
 }

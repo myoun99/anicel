@@ -23,6 +23,8 @@ import 'package:anicel/src/models/track_conte.dart';
 import 'package:anicel/src/models/track_conte_laying.dart';
 import 'package:anicel/src/models/track_id.dart';
 
+import '../helpers/a_row_of_a_kind_unread.dart';
+
 /// 🗣️F-343 (유저 2026-10-14): 「콘티행을 확실하게 글로벌행으로 해버리는거.
 /// 즉 어느정도 컷마다 프레임 독립? 하면서 구조 자체는 글로벌기준으로 해서
 /// 컷마다 구조 동일하게 되는거」 — and of how (10-12): 「비슷한 버튼의
@@ -858,5 +860,31 @@ void main() {
 
       expect(putBy(before, written), isEmpty);
     });
+  });
+
+  test('🎯a rider of a kind this build has no word for keeps its place in '
+      'its cut, and no cut lacking it is given one (🗣️-Q3 12-10, card '
+      'files-open-across-versions-from-the-public-release)', () {
+    final hologram = aRowOfAKindUnread(
+      id: 'a-holo',
+      name: 'Hologram',
+      told: {
+        'attachedTo': {'value': 'a-conte'},
+        'attachedPlacement': 'above',
+      },
+    );
+    final laid = write(
+      trackOf([
+        cutOf('a', [cel('a'), conte('a'), hologram]),
+        cutOf('b', [cel('b'), conte('b')]),
+      ]),
+    );
+
+    expect(conteOf(laid, 'a'), ['Conte', 'Hologram']);
+    expect(rowOf(laid, 'a', 'Hologram').kind, LayerKind.unread);
+    expect(conteOf(laid, 'b'), ['Conte'], reason: 'a row of it is never made');
+    final entry = laid.conte.above.single;
+    expect(entry.kind, LayerKind.unread);
+    expect(entry.unreadKind, 'hologram');
   });
 }

@@ -117,7 +117,8 @@ final class ConteEntry {
     this.parent,
     this.kind = LayerKind.storyboard,
     this.attachedMode = AttachedMode.synced,
-  });
+    this.unreadKind,
+  }) : assert((kind == LayerKind.unread) == (unreadKind != null));
 
   final ConteKey key;
   final ConteHead head;
@@ -135,6 +136,10 @@ final class ConteEntry {
   /// either: whether a row follows the conte's timing is its content's.
   final AttachedMode attachedMode;
 
+  /// The word the file named [kind] by, for a kind this build has no word
+  /// for ([LayerKind.unread]) — written back so. Null on every other entry.
+  final Object? unreadKind;
+
   bool get isFolder => kind.groupsLayers;
 
   ConteEntry copyWith({
@@ -148,26 +153,32 @@ final class ConteEntry {
         : parent as ConteKey?,
     kind: kind,
     attachedMode: attachedMode,
+    unreadKind: unreadKind,
   );
 
   Map<String, dynamic> toJson() => {
     'key': key.value,
     'head': head.toJson(),
     if (parent case final parent?) 'parent': parent.value,
-    if (kind != LayerKind.storyboard) 'kind': kind.toJson(),
+    if (kind != LayerKind.storyboard) 'kind': unreadKind ?? kind.toJson(),
     if (attachedMode != AttachedMode.synced)
       'attachedMode': attachedMode.toJson(),
   };
 
   factory ConteEntry.fromJson(Map<String, dynamic> json) {
     final parent = json['parent'] as String?;
+    final kind = switch (json['kind']) {
+      null => LayerKind.storyboard,
+      final word => LayerKind.fromJson(word),
+    };
     return ConteEntry(
       key: ConteKey(json['key'] as String),
       head: ConteHead.fromJson(json['head'] as Map<String, dynamic>),
       parent: parent == null ? null : ConteKey(parent),
-      kind: json.containsKey('kind')
-          ? LayerKind.fromJson(json['kind'])
-          : LayerKind.storyboard,
+      // A kind this build has no word for is kept by its word, as the rows
+      // of it are (`Layer.unread`, 🗣️-Q3 12-10).
+      kind: kind ?? LayerKind.unread,
+      unreadKind: kind == null ? json['kind'] : null,
       attachedMode: AttachedMode.fromJson(json['attachedMode']),
     );
   }
@@ -180,10 +191,12 @@ final class ConteEntry {
           other.head == head &&
           other.parent == parent &&
           other.kind == kind &&
+          other.unreadKind == unreadKind &&
           other.attachedMode == attachedMode;
 
   @override
-  int get hashCode => Object.hash(key, head, parent, kind, attachedMode);
+  int get hashCode =>
+      Object.hash(key, head, parent, kind, unreadKind, attachedMode);
 
   @override
   String toString() => 'ConteEntry($key, ${head.name}, parent: $parent)';

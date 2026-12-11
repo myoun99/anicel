@@ -194,6 +194,16 @@ Future<void> _askNewCut(BuildContext context, EditorSessionManager session) {
 Future<void> _askLinkedCut(
   BuildContext context,
   EditorSessionManager session,
+) => switch (session.activeCutOrNull) {
+  final activeCut? when activeCut.holdsUnreadRows => refuseForUnreadRows(
+    context,
+  ),
+  _ => _askNamedLinkedCut(context, session),
+};
+
+Future<void> _askNamedLinkedCut(
+  BuildContext context,
+  EditorSessionManager session,
 ) => askAboutThenCommit<({String name, CanvasSize canvasSize}), String>(
   context,
   session.cutVerbs.plannedLinkedCut,

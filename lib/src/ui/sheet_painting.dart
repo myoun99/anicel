@@ -18,6 +18,7 @@ import 'layout/device_grid.dart';
 import 'media/viewer_render_tier.dart' show pictureRenderWidthFor;
 import 'sheet/sheet_image_cache.dart' show SheetImageLookup;
 import 'sheet/sheet_photos.dart' show paintSheetPhotos;
+import 'text/laid_out_glyph.dart' show laidOutGlyph, laidOutWords;
 
 /// Draws one baked ink window, for an export, which has no view to draw it
 /// through: the [photos] laid on its surface (I-97), each from its file
@@ -566,16 +567,10 @@ double sheetWordsSize(SheetWords words, SheetTextStyle style) {
 }
 
 /// How wide [text] sets in [style] — what [sheetWordsSize] shrinks a line
-/// to its slot by and [sheetRunOnLines] breaks one at.
-double _wordsWidth(String text, TextStyle style) {
-  final painter = TextPainter(
-    text: TextSpan(text: text, style: style),
-    textDirection: TextDirection.ltr,
-  )..layout();
-  final width = painter.width;
-  painter.dispose();
-  return width;
-}
+/// to its slot by and [sheetRunOnLines] breaks one at: measured once, in
+/// the one glyph cache (the-sheet-lays-its-own-words-every-paint).
+double _wordsWidth(String text, TextStyle style) =>
+    laidOutGlyph(text, style).width;
 
 /// [line]'s pieces run on ([sheetRunOn] between them), as lines no wider
 /// than [width] set in [style]: each broken before the first piece that
@@ -850,29 +845,23 @@ class _SheetCanvas {
   /// told. The layout is [TextPainter]'s — the conte's PDF prints the lines
   /// this very layout breaks (`conteWrappedLines`), and aligns EACH line the
   /// way [TextAlign] does here, so a wrapped title centres line by line on
-  /// both.
+  /// both. Set once, in the one glyph cache ([laidOutWords]).
   void _words(SheetWords words) {
     if (words.printsNothing) {
       return;
     }
     final slot = words.slot;
     final size = sheetWordsSize(words, printer.style);
-    final painter = TextPainter(
-      text: TextSpan(
-        text: words.text,
-        style: printer.style(size, bold: words.bold, color: Color(words.argb)),
-      ),
-      textAlign: switch (words.h) {
-        SheetAlign.start => TextAlign.left,
+    final painter = laidOutWords(
+      words.text,
+      printer.style(size, bold: words.bold, color: Color(words.argb)),
+      wrapAt: words.fit == SheetWordsFit.wrap ? slot.width : null,
+      align: switch (words.h) {
+        SheetAlign.start => TextAlign.start,
         SheetAlign.center => TextAlign.center,
         SheetAlign.end => TextAlign.right,
       },
-      textDirection: TextDirection.ltr,
-    )..layout(
-        maxWidth: words.fit == SheetWordsFit.wrap
-            ? slot.width
-            : double.infinity,
-      );
+    );
     canvas.save();
     if (words.turn != 0) {
       canvas.translate(slot.left, slot.top);
@@ -888,6 +877,5 @@ class _SheetCanvas {
       ),
     );
     canvas.restore();
-    painter.dispose();
   }
 }

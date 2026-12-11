@@ -138,11 +138,17 @@ class _XSheetGridHeaders {
   /// for its row as the rail's rows are ([Named]): kept while its name and
   /// its header as the memo hands it back hold, as the rail's rows are
   /// (11-19).
+  ///
+  /// Only those [from] up to [to] — the rest stand elsewhere (F-689, the
+  /// columns a pin freezes) — the room before [from] kept.
   List<Widget> headers(
     List<TimelineDisplayRow> entries,
-    TimelineRowEdges edges,
-  ) => [
-    for (var index = 0; index < entries.length; index += 1) ...[
+    TimelineRowEdges edges, {
+    int from = 0,
+    int? to,
+  }) => [
+    if (from > 0) SizedBox(width: edges.startOf(from)),
+    for (var index = from; index < (to ?? entries.length); index += 1) ...[
       if (edges.extentOf(index) > 0) _named(entries[index]),
       if (edges.roomOf(index) > 0) SizedBox(width: edges.roomOf(index)),
     ],

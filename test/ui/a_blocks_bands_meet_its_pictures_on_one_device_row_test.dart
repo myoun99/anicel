@@ -165,7 +165,7 @@ void main() {
                       ),
                     ],
                   ),
-                  activeCutId: const CutId('cut-1'),
+                  stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
                   pixelsPerFrame: 6,
                   // Pictures still to come: the slot is the wash it waits
                   // on, the strip's whole height.

@@ -161,6 +161,21 @@ class _WorkspaceBrushGroups {
       if (canvasToolPaints(tool)) tool: (preset) => takeUp(tool, preset),
   };
 
+  /// Each paint tool's library's ⋮ list, which that tool's panel hands over
+  /// while it stands — one a tool, since the panels of the tools not held
+  /// are kept, and the sill asks the held tool's (I-212).
+  late final Map<CanvasTool, PanelSettingsMenu> librarySettingsOf =
+      _aMenuEachPaintTool();
+
+  /// Each paint tool's settings panel's ⋮ list, as [librarySettingsOf].
+  late final Map<CanvasTool, PanelSettingsMenu> toolSettingsOf =
+      _aMenuEachPaintTool();
+
+  static Map<CanvasTool, PanelSettingsMenu> _aMenuEachPaintTool() => {
+    for (final tool in CanvasTool.values)
+      if (canvasToolPaints(tool)) tool: PanelSettingsMenu(),
+  };
+
   /// A tab's press in each paint tool's library, for that tool's panel to
   /// call with the tab — [openGroup] with the tool said.
   late final Map<CanvasTool, ValueChanged<BrushGroupId?>> tabPressOf = {

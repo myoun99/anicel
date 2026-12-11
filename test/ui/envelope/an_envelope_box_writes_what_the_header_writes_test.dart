@@ -69,11 +69,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          // Built again when what it prints moves, as the workspace builds it
-          // (`CutEnvelopeTabHost.printedBy`).
+          // Built again when what its panel shows moves, as the workspace
+          // builds it (`CutEnvelopeTabHost.shownBy`) — its paper hears the rest.
           body: SlicedListenableBuilder<Object?>(
             listenable: session,
-            slice: () => CutEnvelopeTabHost.printedBy(session),
+            slice: () => CutEnvelopeTabHost.shownBy(session),
             builder: (context, _) => CutEnvelopeTabHost(
               session: session,
               inkController: ink,

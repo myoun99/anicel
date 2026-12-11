@@ -324,14 +324,10 @@ class _WorkspaceCollapsedRows {
       onionSkinEnabled: session.onionSkin.isLayerOnionSkinEnabled(layer.id),
       linkPartners: session.layerVerbs.linkPartnersOf(layer.id),
       syncPartners: session.layerVerbs.syncPartnersOf(layer.id),
-      // A row HAS lanes when its lanes are not empty — the same question the
-      // panel asks. Hardcoding `true` gave a twirl to rows that have nothing
-      // to twirl.
-      hasLanes: timelineLanesForLayer(
-        layer: layer,
-        session: session,
-        expandedGroupKeys: session.railView.expandedLaneGroupKeys.value,
-      ).isNotEmpty,
+      // A row HAS lanes when it has any to twirl down ([rowTwirlsLanes]),
+      // among the rows its lanes are read among. Hardcoding `true` gave a
+      // twirl to rows that have nothing to twirl.
+      hasLanes: rowTwirlsLanes(layer, session.layers),
       lanesExpanded: session.railView.expandedLaneLayerIds.value.contains(
         layer.id,
       ),

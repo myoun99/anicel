@@ -272,9 +272,6 @@ class Standing {
     }
   }
 
-  /// The active layer the session last saw in [followActiveLayer].
-  LayerId? _activeSeen;
-
   /// The verbs' row FOLLOWS the active layer wherever the program moves it
   /// — a duplicate, a paste, an import, a block landing on another row, a
   /// hand-off after a delete, an undo that brings a row back. The session
@@ -305,12 +302,10 @@ class Standing {
   /// straight on the controller. Only when the layer MOVED: re-applying it
   /// on every announcement would fight an eye clicked by hand.
   void followActiveLayer() {
-    final active = _selection.activeLayerId;
-    if (active == _activeSeen) {
+    if (!_activeLayerNews.follow()) {
       return;
     }
-    _activeSeen = active;
-    _activeLayerNews.moved();
+    final active = _selection.activeLayerId;
     _solo.syncVisibilitySolo();
     final row = _timelineRow;
     if (active == null || row == null || row.owningLayerId == active) {
@@ -384,14 +379,31 @@ class Standing {
   /// ([followActiveLayer]). ⚠️Not [currentRowListenable]: that is the row of
   /// the panel being worked in, the rail's while it is the storyboard.
   ValueListenable<LayerId?> get activeLayerListenable => _activeLayerNews;
-  late final _ActiveLayerNews _activeLayerNews = _ActiveLayerNews(
+  late final _StandNews<LayerId?> _activeLayerNews = _StandNews(
     () => _selection.activeLayerId,
   );
+
+  /// The cut stood in as news, as [activeLayerListenable] is the active
+  /// layer: for what shows it without hearing the whole session — told at
+  /// the announcement every door passes ([followStoodCut]).
+  ///
+  /// 🗣️F-657 (유저 12-10: 「컷 경계 넘어가는건 여전히 조금 무겁긴」): a crossing
+  /// is news to the conte's few pieces that show the cut stood in, not to
+  /// its host ([EditorSessionManager.newsBesideTheCutRevision]).
+  ValueListenable<CutId?> get stoodCutListenable => _stoodCutNews;
+  late final _StandNews<CutId?> _stoodCutNews = _StandNews(
+    () => _timeline.editingSession.activeCutId,
+  );
+
+  /// Tells [stoodCutListenable] the cut stood in, where it moved since it
+  /// last told.
+  void followStoodCut() => _stoodCutNews.follow();
 
   void dispose() {
     _working.dispose();
     currentRowListenable.dispose();
     _activeLayerNews.dispose();
+    _stoodCutNews.dispose();
   }
 
   /// The TIMELINE's own row, the way [_storyboardRow] is the rail's: the
@@ -1299,7 +1311,7 @@ class Standing {
     // on work it was about to invalidate anyway.
     _playbackRig.prerenderScheduler.notifyEditActivity();
     _changes.warmActiveCut();
-    _changes.notifyChanged();
+    _changes.notifyCrossed();
   }
 
   /// Selects the CUT's row — the active layer, which is the drawing target
@@ -1735,17 +1747,29 @@ class Standing {
   }
 }
 
-/// [Standing.activeLayerListenable]. It holds no layer of its own: [value] is
-/// the selection's answer, so the two cannot come apart, and its listeners
-/// hear when [Standing.followActiveLayer] saw that answer move.
-class _ActiveLayerNews with ChangeNotifier
-    implements ValueListenable<LayerId?> {
-  _ActiveLayerNews(this._read);
+/// What of the stand is news ([Standing.activeLayerListenable],
+/// [Standing.stoodCutListenable]). It holds no answer of its own: [value] is
+/// the session's, so the two cannot come apart, and its listeners hear when
+/// an announcement saw that answer move ([follow]).
+class _StandNews<T> with ChangeNotifier implements ValueListenable<T> {
+  _StandNews(this._read);
 
-  final LayerId? Function() _read;
+  final T Function() _read;
+
+  /// The answer last told — none till the first announcement.
+  Object? _told;
 
   @override
-  LayerId? get value => _read();
+  T get value => _read();
 
-  void moved() => notifyListeners();
+  /// Whether the answer moved since it was last told — told now if it did.
+  bool follow() {
+    final now = _read();
+    if (now == _told) {
+      return false;
+    }
+    _told = now;
+    notifyListeners();
+    return true;
+  }
 }

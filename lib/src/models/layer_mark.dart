@@ -92,7 +92,8 @@ class LayerMark {
     LayerKind.instruction ||
     LayerKind.transition ||
     LayerKind.camera ||
-    LayerKind.adjustment => none,
+    LayerKind.adjustment ||
+    LayerKind.unread => none,
   };
 
   /// Which stage this layer is. Null only for [none].

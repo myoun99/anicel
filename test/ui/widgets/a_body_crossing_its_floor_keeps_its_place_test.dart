@@ -32,7 +32,6 @@ void main() {
           MediaAsset(path: 'C:/pool/clip_$i.wav', name: 'clip_$i'),
       ],
       usesOf: (_) => const [],
-      onImportRequested: () {},
       onRenameAsset: (_, _) {},
       onRelinkAsset: (_, _, _) {},
       onRemoveAsset: (_) {},

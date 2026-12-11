@@ -96,7 +96,7 @@ void main() {
                 ),
               ],
             ),
-            activeCutId: const CutId('C1'),
+            stoodCut: ValueNotifier<CutId?>(const CutId('C1')),
             pixelsPerFrame: ppf,
             thumbnails: fixedThumbnails(
               (cut, frame, {required shownHeight, region}) => picture,

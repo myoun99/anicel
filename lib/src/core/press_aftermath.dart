@@ -81,6 +81,7 @@ abstract final class PressAftermath {
     'notifyListeners',
     'notifyChanged',
     'notifyStood',
+    'notifyCrossed',
     'value=',
     '_heardThePreview',
     'tileFor',

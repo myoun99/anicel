@@ -144,6 +144,7 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
       'strokePreviews' => strings.memoryItemStrokePreviews,
       'timelineTiles' => strings.memoryItemTimelineTiles,
       'moviePictures' => strings.memoryItemMoviePictures,
+      'movieDecoders' => strings.memoryItemMovieDecoders,
       'tileImages' => strings.memoryItemTileImages,
       'engineScratch' => strings.memoryItemEngineScratch,
       'gpuInSystem' => strings.memoryItemGpuInSystem,

@@ -17,10 +17,7 @@
 
 set -uo pipefail
 
-die() {
-  echo "::error::$*" >&2
-  exit 1
-}
+. "$(dirname "$0")/play_api.sh"
 
 bundle=${1:-}
 number=${2:-}
@@ -37,58 +34,12 @@ case "$mode" in
   *) die "unknown option '$mode'" ;;
 esac
 
-package=com.myoun.anicel
 # The API's name for the closed test: 1084 stood there, read 2026-10-31.
 track=alpha
-api_root=${PLAY_API_ROOT:-https://androidpublisher.googleapis.com}
-token_url=${PLAY_TOKEN_URL:-https://oauth2.googleapis.com/token}
 version=$(tr -d '\r' < "$(dirname "$0")/../pubspec.yaml" |
   sed -n 's/^version: *\([^+]*\).*/\1/p')
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-
-# Google writes the key one field a line.
-field() {
-  tr -d '\r' < "$key" | sed -n "s/^ *\"$1\": *\"\(.*\)\",\{0,1\}\$/\1/p"
-}
-
-value() {
-  sed -n "s/.*\"$1\" *: *\"\([^\"]*\)\".*/\1/p" | head -n 1
-}
-
-b64url() {
-  openssl base64 -A | tr '+/' '-_' | tr -d '='
-}
-
-email=$(field client_email)
-[ -n "$email" ] || die "no client_email in the key"
-printf '%b' "$(field private_key)" > "$work/key.pem"
-
-now=$(date +%s)
-header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
-claim=$(printf '{"iss":"%s","scope":"%s","aud":"%s","iat":%d,"exp":%d}' \
-  "$email" \
-  'https://www.googleapis.com/auth/androidpublisher' \
-  'https://oauth2.googleapis.com/token' \
-  "$now" "$((now + 3600))" | b64url)
-signature=$(printf '%s.%s' "$header" "$claim" |
-  openssl dgst -sha256 -sign "$work/key.pem" -binary | b64url)
-[ -n "$signature" ] || die "the key would not sign"
-
-token=$(curl -sS --max-time 60 "$token_url" \
-  --data-urlencode 'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer' \
-  --data-urlencode "assertion=$header.$claim.$signature" | value access_token)
-[ -n "$token" ] || die "Google gave no token"
-
-# The response, or Play's own words and a failure.
-call() {
-  local what=$1 body
-  shift
-  body=$(curl -sS --fail-with-body --max-time 1800 \
-    -H "authorization: Bearer $token" "$@" 2>&1) || die "$what: $body"
-  printf '%s' "$body"
-}
+token=$(play_token "$key") || exit 1
 
 app="$api_root/androidpublisher/v3/applications/$package"
 

@@ -16,6 +16,7 @@ import '../../services/persistence/app_ui_scale_store.dart';
 import '../../services/persistence/app_workspace_colors_store.dart';
 import '../../services/persistence/audio_sync_settings_store.dart';
 import '../../services/persistence/settings_file.dart';
+import '../../services/sheet_form_library_service.dart';
 import '../brush/brush_hand_settings_store.dart';
 import '../panels/workspace_layout_store.dart';
 import '../shortcuts/shortcut_settings_store.dart';
@@ -45,6 +46,9 @@ enum SettingsReader {
   /// The export window, which reads its settings each time it opens, and
   /// opens on `AppExport.settings` where the file holds none.
   exportWindow,
+
+  /// The company papers this device keeps (I-197, `SheetFormLibrary`).
+  sheetForms,
 }
 
 /// One row a settings file brings to the import window (🗣️I-142-Q6:
@@ -255,5 +259,17 @@ final List<SettingsRow> settingsRows = List.unmodifiable([
           'brush_hand_settings.json',
           BrushHandSettingsStore.version,
         ),
+  ),
+  // 🗣️I-197 (유저 2026-12-07): 「전체 내보내기에도 들어가고」.
+  SettingsRow(
+    'sheet_forms',
+    const ['sheet_forms'],
+    SettingsReader.sheetForms,
+    (s) => s.sheetFormsTitle,
+    (file) => _upTo(
+      file,
+      'sheet_forms/index.json',
+      SheetFormLibraryService.indexVersion,
+    ),
   ),
 ]);

@@ -17,6 +17,10 @@ class _LayerGridRailRows {
   /// What the rail keeps of its rows while only the window moves.
   final WindowMoveKeep _keep = WindowMoveKeep();
 
+  /// What the frozen rows' band keeps of its rows (F-689) — a lay of its
+  /// own, since the window's lays leave its rows out.
+  final WindowMoveKeep _frozenKeep = WindowMoveKeep();
+
   LayerRailExtent get _railExtent =>
       _state.widget.railExtent ??
       (_state._ownedRailExtent ??= LayerRailExtent());
@@ -50,13 +54,33 @@ class _LayerGridRailRows {
     double toY,
     List<TimelineDisplayRow> rows,
     _RowWindow window,
-  ) => railRowsAlong<TimelineDisplayRow>(
-    from: fromY,
-    to: toY,
-    edges: window.edges,
-    built: window.range,
-    rowAt: (index) => _railSwipeRow(rows[index]),
-  );
+  ) {
+    List<RailSwipeRow<TimelineDisplayRow>> along(
+      double from,
+      double to,
+      TimelineVisibleRange built,
+    ) => railRowsAlong<TimelineDisplayRow>(
+      from: from,
+      to: to,
+      edges: window.edges,
+      built: built,
+      rowAt: (index) => _railSwipeRow(rows[index]),
+    );
+    // F-689: the frozen rows stand where the band holds them.
+    return railRowsShownAlong(
+      freeze: _state._rowFreeze,
+      view: _state._verticalPosition,
+      frozen: (from, to) => along(
+        from,
+        to,
+        TimelineVisibleRange(
+          startIndex: 0,
+          endIndexExclusive: _state._freeze.count,
+        ),
+      ),
+      carried: (from, to) => along(from, to, window.range),
+    )(fromY, toY);
+  }
 
   /// A row as the shared swipe wants it. The identity is what the sweep
   /// dedupes by, and a lane row and its owner share a layer — so it is
@@ -144,12 +168,13 @@ class _LayerGridRailRows {
   Widget? _railRowAt(
     List<TimelineDisplayRow> rows,
     _RowWindow window,
-    int index,
-  ) {
+    int index, {
+    WindowMoveKeep? keep,
+  }) {
     if (window.edges.extentOf(index) <= 0) return null;
     final row = rows[index];
     final key = window.berths.keyOf(row);
-    return _keep.row(
+    return (keep ?? _keep).row(
       key,
       () => (
         name: _railRowName(row),
@@ -248,70 +273,146 @@ class _LayerGridRailRows {
             // bands too ([RailRowLines]).
             child: RailRowLines(
               drag: _state.widget.hooks.rowDragHooks?.drag,
-              child: Stack(
-                children: [
-                  window.laid((window) => _windowedRailRows(rows, window)),
-                  // The section ZONES over the
-                  // rows' reserved band slots
-                  // (UI-R7 #2): the old gutter
-                  // bracket inside the rows.
-                  // Full rows, not the window
-                  // (A3) — labels anchor to the
-                  // section's true extent.
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    child: _state._sectionBandOverlay(rows, window.edges),
-                  ),
-                  // T1's one band
-                  // per contiguous
-                  // run — but only
-                  // over the LAYER
-                  // area (A2
-                  // 2026-08-17
-                  // reversed T1's
-                  // full-width
-                  // call): the
-                  // section zone
-                  // is the
-                  // sections' own
-                  // plate, not
-                  // part of the
-                  // selection.
-                  if (_state.widget.hooks.rowSelection case final selection?)
+              // Every drag pressed on the rail's rows, and a file let go over
+              // them, told where the frozen rows stand (F-689).
+              child: RowFreezeScope(
+                freeze: _state._rowFreeze,
+                child: Stack(
+                  children: [
+                    window.laid((window) => _windowedRailRows(rows, window)),
+                    // The section ZONES over the
+                    // rows' reserved band slots
+                    // (UI-R7 #2): the old gutter
+                    // bracket inside the rows.
+                    // Full rows, not the window
+                    // (A3) — labels anchor to the
+                    // section's true extent.
                     Positioned(
-                      left: layerSectionLabelSlotWidth,
+                      left: 0,
                       top: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: window.laid(
-                        (window) => TimelineRowSelectionBands(
-                          selection: selection,
-                          rows: [for (final row in window.rows) row.address],
-                          edges: window.edges,
-                          firstRow: window.range.startIndex,
-                          crossExtent:
-                              _state._metrics.layerControlsWidth -
-                              layerSectionLabelSlotWidth,
+                      child: _state._sectionBandOverlay(rows, window.edges),
+                    ),
+                    // T1's one band
+                    // per contiguous
+                    // run — but only
+                    // over the LAYER
+                    // area (A2
+                    // 2026-08-17
+                    // reversed T1's
+                    // full-width
+                    // call): the
+                    // section zone
+                    // is the
+                    // sections' own
+                    // plate, not
+                    // part of the
+                    // selection.
+                    if (_state.widget.hooks.rowSelection case final selection?)
+                      Positioned(
+                        left: layerSectionLabelSlotWidth,
+                        top: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: window.laid(
+                          (window) => TimelineRowSelectionBands(
+                            selection: selection,
+                            rows: [for (final row in window.rows) row.address],
+                            edges: window.edges,
+                            firstRow: window.range.startIndex,
+                            crossExtent:
+                                _state._metrics.layerControlsWidth -
+                                layerSectionLabelSlotWidth,
+                          ),
                         ),
                       ),
-                    ),
-                  // The layer area as a place entrance, on top so a file let
-                  // go anywhere on the rail finds it — an empty box the rest
-                  // of the time, so every row keeps its own pointer.
-                  if (placementEntrance(
-                        key: const ValueKey<String>(
-                          'timeline-layer-placement-entrance',
-                        ),
-                      )
-                      case final entrance?)
-                    Positioned.fill(child: entrance),
-                ],
+                    // F-689: the frozen rows, held at the top of the view
+                    // over the rows scrolled under them.
+                    if (_state._frozenBand(
+                          extent: window.edges.total,
+                          pane: () => _frozenRows(rows, window.edges),
+                        )
+                        case final band?)
+                      Positioned.fill(
+                        key: const ValueKey<String>('timeline-frozen-band'),
+                        child: band,
+                      ),
+                    // The layer area as a place entrance, on top so a file let
+                    // go anywhere on the rail finds it — an empty box the rest
+                    // of the time, so every row keeps its own pointer.
+                    if (placementEntrance(
+                          key: const ValueKey<String>(
+                            'timeline-layer-placement-entrance',
+                          ),
+                        )
+                        case final entrance?)
+                      Positioned.fill(child: entrance),
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  /// The frozen rows' rail (F-689) — their rows as the window lays rows,
+  /// their section zones and their selection bands — laid over all of the
+  /// rows, as the band cuts it ([_LayerTimelineGridState._frozenBand]).
+  Widget _frozenRows(List<TimelineDisplayRow> rows, TimelineRowEdges edges) {
+    final window = _state._frozenWindow(rows, edges);
+    _frozenKeep.lay(window.pass);
+    // The lines a carry draws at their edges, over them inside the band.
+    return RailRowLines(
+      drag: _state.widget.hooks.rowDragHooks?.drag,
+      child: _frozenRowsStack(rows, edges, window),
+    );
+  }
+
+  /// [_frozenRows]' rows, section zones and selection bands.
+  Widget _frozenRowsStack(
+    List<TimelineDisplayRow> rows,
+    TimelineRowEdges edges,
+    _RowWindow window,
+  ) {
+    return Stack(
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (
+              var index = 0;
+              index < window.range.endIndexExclusive;
+              index += 1
+            ) ...[
+              ?_railRowAt(rows, window, index, keep: _frozenKeep),
+              if (edges.roomOf(index) > 0)
+                SizedBox(height: edges.roomOf(index)),
+            ],
+          ],
+        ),
+        Positioned(
+          left: 0,
+          top: 0,
+          child: _state._sectionBandOverlay(rows, edges),
+        ),
+        if (_state.widget.hooks.rowSelection case final selection?)
+          Positioned(
+            left: layerSectionLabelSlotWidth,
+            top: 0,
+            right: 0,
+            bottom: 0,
+            child: TimelineRowSelectionBands(
+              selection: selection,
+              rows: [for (final row in window.rows) row.address],
+              edges: edges,
+              firstRow: 0,
+              crossExtent:
+                  _state._metrics.layerControlsWidth -
+                  layerSectionLabelSlotWidth,
+            ),
+          ),
+      ],
     );
   }
 

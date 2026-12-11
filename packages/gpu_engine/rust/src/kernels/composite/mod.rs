@@ -1357,10 +1357,10 @@ impl Composite {
         let shown = format.filter(|&format| stores(engine, format)).and_then(storage_format);
         // The tiles' output, and the surface's where there is one.
         let outputs = [Some(None), shown.map(Some)];
-        let (source, binding) = (&composite.sources(), composite.surface_binding());
+        let (pages, onto, widest) = (&composite.pages, &composite.onto, composite.pages.per_pass());
         let fulls = outputs.into_iter().flatten().map(|output| {
             let cell = composite.fulls.cell(output);
-            Box::new(move || (cell, compile(engine, source, binding, Compiled::full(output)))) as Compiling<'_>
+            Box::new(move || (cell, compile(engine, (pages, onto), Compiled::full(output, widest)))) as Compiling<'_>
         });
         let moves = shown.map(|token| {
             let cell = composite.moves.cell(Some(token));
@@ -1380,8 +1380,10 @@ impl Composite {
 
     /// Its passes from here on read through a workgroup's window, or no
     /// longer ([`Composite::windowed`]'s why): a plan's pass with it is
-    /// compiled apart the first time one is asked for, the full one standing
-    /// in meanwhile, as any plan's own is. Asks nothing of the device.
+    /// compiled apart the first time one is asked for, a pass made that
+    /// takes the plan standing in meanwhile, as for any plan's own — its
+    /// own without the window where that is made, the window changing no
+    /// byte ([`Self::pass`]). Asks nothing of the device.
     pub(crate) fn window(&self, windowed: bool) {
         self.windowed.store(windowed, Ordering::Relaxed);
     }
@@ -1656,31 +1658,56 @@ impl Composite {
         self.onto.end()
     }
 
-    /// The WGSL of the pages a pass reads and of those it puts on.
-    fn sources(&self) -> String {
-        self.pages.stored() + "\n" + &self.onto.source()
-    }
-
-    /// The pass for `wanted`'s output that reads maps of `wanted`'s modes
-    /// and holds `wanted`'s levels: the one compiled for those once a thread
-    /// has made it, and until then the full one, for every mode and level,
-    /// which composites the same bytes, slower. A compile takes seconds
-    /// where a frame takes milliseconds (1.7 s to 6 s cold on this PC,
-    /// 11-06), so no plan waits on one but an output's first: the full one
-    /// ([`Self::full`]), as before passes came apart.
-    fn pass(&self, engine: &Engine, wanted: Compiled) -> wgpu::ComputePipeline {
-        let for_full = self.full(engine, wanted.surface);
-        if wanted == Compiled::full(wanted.surface) {
-            return for_full;
+    /// The pass for `wanted`'s output that reads maps of `wanted`'s modes,
+    /// holds `wanted`'s levels and binds `wanted`'s pages: the one compiled
+    /// for those once a thread has made it, and until then one made that
+    /// takes its plans ([`Passes::taking`]), or failing one the full one,
+    /// for every mode and level, binding as many pages as the device lets
+    /// — each the same bytes, slower — with how many pages the one it gives
+    /// binds. A compile takes seconds where a frame takes milliseconds (1.7
+    /// s to 6 s cold on this PC, 11-06), so no plan waits on one but an
+    /// output's first: the full one ([`Self::full`]), as before passes came
+    /// apart.
+    ///
+    /// 🔬NOT THE FULL ONE WHERE A PASS MADE TAKES THE PLAN (card
+    /// the-galaxy-tab-canvas-went-slow-on-build-1095, 2026-12-11): the
+    /// Galaxy Tab S9's GPU took 133 · 130 · 167 ms on the full pass where
+    /// the pass of the plan's own took 10.9 · 36.2 · 64.0 (a screen read
+    /// nearest at ×1.25, bilinear at ×0.8, the tent at ×0.63 off one page,
+    /// `show_cost.rs`), and the full one stood in through each of its
+    /// compiles, up to 510 ms there — at every plan binding another count
+    /// of pages since each count is its own pass. ↩️The full one stood in
+    /// for every pass not yet made.
+    ///
+    /// A pass a surface is shown by asks too, behind every pass asked for,
+    /// for the one like it that reads in every mode a camera does
+    /// ([`ResampleModes::CAMERA`]): a pinch that takes the camera past
+    /// 100% or 50% asks for a pass of another mode, and finds that one
+    /// made to stand in. 🗣️유저 2026-12-11 on a Galaxy Tab (the card
+    /// above): 「터치로 줌 조작이 아이패드보다 1초늦게 따라오는듯」 — a
+    /// session's first pinch into a mode found no pass made that reads it,
+    /// and the full one stood in, 130 to 167 ms a frame there, through its
+    /// own pass's compile.
+    fn pass(&self, engine: &Engine, wanted: Compiled) -> (wgpu::ComputePipeline, usize) {
+        let widest = self.pages.per_pass();
+        let full = Compiled::full(wanted.surface, widest);
+        if wanted == full {
+            return (self.full(engine, wanted.surface), widest);
         }
         let (made, begins) = self.passes.asked(wanted);
-        if begins {
+        let camera = Compiled { modes: wanted.modes.and(ResampleModes::CAMERA), ..wanted };
+        let readies = wanted.surface.is_some() && camera != full && self.passes.asked_behind(camera);
+        if begins || readies {
             self.compile_apart(engine);
         }
-        if made.is_none() {
-            engine.compiles.stood_in();
+        if let Some(made) = made {
+            return (made, wanted.pages);
         }
-        made.unwrap_or(for_full)
+        if let Some((taking, made)) = self.passes.taking(wanted) {
+            return (made, taking.pages);
+        }
+        engine.compiles.stood_in();
+        (self.full(engine, wanted.surface), widest)
     }
 
     /// The pass for `surface`'s output that takes any plan
@@ -1690,8 +1717,8 @@ impl Composite {
     /// for an output it was not made with. ⛔Under no lock (`passes.rs`
     /// has why): made, then put in its output's cell.
     fn full(&self, engine: &Engine, surface: Option<&'static str>) -> wgpu::ComputePipeline {
-        let (cell, full) = (self.fulls.cell(surface), Compiled::full(surface));
-        kept_or_made(&cell, || compile(engine, &self.sources(), self.surface_binding(), full)).clone()
+        let (cell, full) = (self.fulls.cell(surface), Compiled::full(surface, self.pages.per_pass()));
+        kept_or_made(&cell, || compile(engine, (&self.pages, &self.onto), full)).clone()
     }
 
     /// Compiles the passes asked for and not made, the latest asked first,
@@ -1705,13 +1732,13 @@ impl Composite {
     /// (`Apart`, in `device.rs`): no one waits for a pass of a plan's own.
     fn compile_apart(&self, engine: &Engine) {
         let (engine, passes) = (engine.clone(), Arc::clone(&self.passes));
-        let (pages, surface_binding) = (self.sources(), self.surface_binding());
+        let (pages, onto) = (self.pages.clone(), self.onto.clone());
         std::thread::spawn(move || loop {
             engine.apart.wait();
             let Some(wanted) = passes.next() else {
                 return;
             };
-            let pipeline = compile(&engine, &pages, surface_binding, wanted);
+            let pipeline = compile(&engine, (&pages, &onto), wanted);
             passes.put(wanted, pipeline);
         });
     }
@@ -2181,9 +2208,12 @@ impl Composite {
         let masked = laid.iter().any(|each| masked_map(&each.step).is_some());
         let windowed = self.windowed.load(Ordering::Relaxed);
         let normal = laid.iter().all(|each| laid_in_normal(&each.step));
-        let wanted =
-            Compiled { surface, modes: written.modes, levels, masked, windowed, normal, variant: plan.variant };
-        let pipeline = &self.pass(engine, wanted);
+        // One page at least: a walk binds the pages of one batch or more.
+        let pages = batches.iter().fold(1, |most, batch| most.max(batch.pages.len()));
+        let variant = plan.variant;
+        let wanted = Compiled { surface, modes: written.modes, levels, masked, windowed, normal, pages, variant };
+        let (pipeline, binds) = self.pass(engine, wanted);
+        let pipeline = &pipeline;
         // The stack is kept between passes only; one pass keeps none.
         let kept = batches[..batches.len() - 1]
             .iter()
@@ -2315,7 +2345,7 @@ impl Composite {
                     let mut bound = whole(&[(1, &steps), (2, &work)]);
                     bound.push(wgpu::BindGroupEntry { binding: 0, resource: own });
                     let pages = batch.pages.iter().map(|&page| &plan.pages[usize::from(page)]);
-                    bound.extend(self.pages.entries(pages));
+                    bound.extend(self.pages.entries(pages).into_iter().take(binds));
                     match target {
                         Target::Placed(onto) => {
                             let on = bound_onto.iter().map(|&page| &onto.pages[usize::from(page)]);
@@ -2365,8 +2395,9 @@ fn places_of(target: &Target, runs: &[(Range<usize>, Vec<u16>)]) -> Vec<u32> {
 /// plan's mask (composite.wgsl's `composite_with_mask`), whether its
 /// tents read through a workgroup's window (`composite_with_window`,
 /// [`Composite::window`]), whether every step it lays lays in normal
-/// (`composite_normal_only`, [`laid_in_normal`]), and the variant it is
-/// made under (`composite_variant`, [`Plan::variant`]).
+/// (`composite_normal_only`, [`laid_in_normal`]), the most pages a pass of
+/// its plan binds ([`Pages::fewer`]), and the variant it is made under
+/// (`composite_variant`, [`Plan::variant`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Compiled {
     surface: Option<&'static str>,
@@ -2375,15 +2406,29 @@ struct Compiled {
     masked: bool,
     windowed: bool,
     normal: bool,
+    /// 🔬THE PAGES A PASS BINDS ARE COMPILED IN (card
+    /// the-galaxy-tab-canvas-went-slow-on-build-1095, 2026-12-11): each is
+    /// a case of every word the pass reads, and the Galaxy Tab S9's Adreno
+    /// 740 pays for the cases, not for the pages — a screen read bilinear
+    /// at ×0.8 off a row on one page or on two took 36.2 and 36.6 ms of its
+    /// GPU compiled for one and for two, 50.0 compiled for the 16 it binds;
+    /// the tent at ×0.63 64.2 and 64.0 against 89.2 (`show_cost.rs`'s
+    /// scenes, the picture over the whole screen). ↩️Every pass bound as
+    /// many as the device lets. ⚠️Not the dab's one page or the widest
+    /// (dab/mod.rs's `Dabs`): those are compiled before a stroke runs on
+    /// them, these apart with the full one standing in, as the levels are —
+    /// so each count is its own, as each level count is.
+    pages: usize,
     /// Its plan's composite variant ([`Plan::variant`]).
     variant: u32,
 }
 
 impl Compiled {
     /// The pass for `surface`'s output that takes any plan: every mode,
-    /// every level, masked steps, every blend, no window — what stands in
-    /// for a plan's own while it compiles, the window's too.
-    fn full(surface: Option<&'static str>) -> Self {
+    /// every level, masked steps, every blend, no window, the `widest`
+    /// pages the device lets a pass bind — what stands in for a plan's own
+    /// while it compiles, the window's too.
+    fn full(surface: Option<&'static str>, widest: usize) -> Self {
         Self {
             surface,
             modes: ResampleModes::ALL,
@@ -2391,27 +2436,42 @@ impl Compiled {
             masked: true,
             windowed: false,
             normal: false,
+            pages: widest,
             variant: 0,
         }
     }
+
+    /// Whether this pass composites `wanted`'s plans, the same bytes as
+    /// their own pass does, as the full one does any plan's: of the same
+    /// output and variant, reading every mode `wanted` reads, holding as
+    /// many levels or more, laying under the mask where `wanted` does or
+    /// more, through a window only where `wanted` does, in normal alone
+    /// only where `wanted` does, binding as many pages or more.
+    fn takes(&self, wanted: &Self) -> bool {
+        self.surface == wanted.surface
+            && self.variant == wanted.variant
+            && self.modes.reads(wanted.modes)
+            && self.levels >= wanted.levels
+            && (self.masked || !wanted.masked)
+            && (!self.windowed || wanted.windowed)
+            && (!self.normal || wanted.normal)
+            && self.pages >= wanted.pages
+    }
 }
 
-/// The composite pass binding the pages `pages` declares, reading maps of
+/// The composite pass binding `compiled`'s count of the pages it reads
+/// ([`Pages::fewer`]) and the pages it puts on, reading maps of
 /// `compiled`'s modes alone, holding its levels and putting each pixel by
 /// its output's `put`: to_tiles.wgsl's, or to_surface.wgsl's for its
-/// surface's format, the surface bound at `surface_binding`.
-fn compile(
-    engine: &Engine,
-    pages: &str,
-    surface_binding: u32,
-    compiled: Compiled,
-) -> wgpu::ComputePipeline {
+/// surface's format, the surface bound past the pages it puts on.
+fn compile(engine: &Engine, (reads, onto): (&Pages, &Pages), compiled: Compiled) -> wgpu::ComputePipeline {
     let output = match compiled.surface {
         None => include_str!("to_tiles.wgsl").to_string(),
         Some(token) => include_str!("to_surface.wgsl")
-            .replace("__BINDING__", &surface_binding.to_string())
+            .replace("__BINDING__", &onto.end().to_string())
             .replace("__FORMAT__", token),
     };
+    let pages = reads.fewer(compiled.pages).stored() + "\n" + &onto.source();
     let body = include_str!("composite.wgsl")
         .replace("//__OUTPUT__", &output)
         // Time, not bytes: a walk never reaches past the levels its batches
@@ -2428,10 +2488,10 @@ fn compile(
         MATRIX_WGSL,
         PREMULTIPLY_WGSL,
         BYTE_WGSL,
-        pages,
+        &pages,
         &body,
     ];
-    let [blend, pick, nearest] = compiled.modes.constants();
+    let [blend, pick, nearest, bilinear] = compiled.modes.constants();
     let masked = ("composite_with_mask", f64::from(u8::from(compiled.masked)));
     let windowed = ("composite_with_window", f64::from(u8::from(compiled.windowed)));
     let normal = ("composite_normal_only", f64::from(u8::from(compiled.normal)));
@@ -2441,7 +2501,7 @@ fn compile(
     let by_float = ("blend_divides_by_float", f64::from(u8::from(compiled.variant == FLOAT_DIVISION)));
     // Its window is written before it is read (composite.wgsl's
     // stage_row).
-    pipeline_unzeroed(engine, &sources, "composite", &[blend, pick, nearest, masked, windowed, normal, variant, by_float])
+    pipeline_unzeroed(engine, &sources, "composite", &[blend, pick, nearest, bilinear, masked, windowed, normal, variant, by_float])
 }
 
 /// Whether `step` lays in no mode but normal (composite.wgsl's

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -134,6 +136,22 @@ double deviceGridScrollCorrection(double pixels, DeviceGrid grid) {
   return (device - device.roundToDouble()) / grid.ratio;
 }
 
+/// The ONE scroll position [controller] drives — null when it drives none
+/// or several.
+///
+/// 🚨`ScrollController.position` asserts `_positions.length == 1` and
+/// then returns `_positions.single`, so it fails on TWO as well as on
+/// zero — and `hasClients` only rules out zero. On the mobile platforms
+/// every controller-less vertical scroll view inherits the ROUTE's
+/// `PrimaryScrollController`, so two open panels are enough to give one
+/// controller two positions and take the frame down (the panel and app
+/// scrollbars met it first; each asked it of its own until F-689 asked it
+/// a third and fourth time).
+ScrollPosition? singleScrollPositionOf(ScrollController controller) {
+  final positions = controller.positions;
+  return positions.length == 1 ? positions.single : null;
+}
+
 /// The pixels of the ONE scroll position [controller] drives — null when it
 /// drives none or several, or holds no finite pixels yet.
 ///
@@ -142,15 +160,23 @@ double deviceGridScrollCorrection(double pixels, DeviceGrid grid) {
 /// route inherits that route's PrimaryScrollController, so two open panels
 /// is enough to bring the frame down.
 double? singleScrollPixelsOf(ScrollController controller) {
-  final positions = controller.positions;
-  if (positions.length != 1) {
-    return null;
-  }
-  final position = positions.single;
-  if (!position.hasPixels || !position.pixels.isFinite) {
+  final position = singleScrollPositionOf(controller);
+  if (position == null ||
+      !position.hasPixels ||
+      !position.pixels.isFinite) {
     return null;
   }
   return position.pixels;
+}
+
+/// How far [controller]'s one position can scroll — null where
+/// [singleScrollPixelsOf] would answer none.
+double? singleScrollMaxOf(ScrollController controller) {
+  if (singleScrollPixelsOf(controller) == null) {
+    return null;
+  }
+  final position = controller.positions.single;
+  return position.hasContentDimensions ? position.maxScrollExtent : null;
 }
 
 /// Content that stands OUTSIDE a scrollable and moves with it — a ruler
@@ -262,6 +288,7 @@ class ScrollStill extends StatelessWidget {
     super.key,
     required this.controller,
     required this.axisDirection,
+    this.hold = ScrollStillHold.always,
     required this.child,
   }) : assert(
          axisDirection == AxisDirection.down ||
@@ -275,6 +302,10 @@ class ScrollStill extends StatelessWidget {
   /// See [DeviceGridScrollBody.axisDirection].
   final AxisDirection axisDirection;
 
+  /// When it stands still — always, or once the scroll has brought it to
+  /// an edge of the view.
+  final ScrollStillHold hold;
+
   final Widget child;
 
   @override
@@ -283,8 +314,30 @@ class ScrollStill extends StatelessWidget {
     axis: axisDirectionToAxis(axisDirection),
     grid: DeviceGrid.of(context),
     landing: _Landing.standsStill,
+    hold: hold,
     child: child,
   );
+}
+
+/// When a [ScrollStill] stands still in its view.
+///
+/// ⚠️A press is asked of the [ScrollStill]'s box where it was LAID before
+/// it is asked where the box is held — so what is to be pressed where an
+/// edge holds it is laid over the whole content, itself at that end inside.
+enum ScrollStillHold {
+  /// Wherever the scroll stands — a tool in the view's corner (I-89 ③).
+  always,
+
+  /// Once the scroll has carried it to the view's LEADING edge, and
+  /// carried along with the content before that — what stands at the start
+  /// of the content and is to stay in view as the rest scrolls under it:
+  /// the timeline's pinned sections at its top (F-689).
+  atLeadingEdge,
+
+  /// While the content runs on past the view's TRAILING edge, and carried
+  /// along with it once its end is in view — what stands at the end of the
+  /// content: the X-sheet's pinned sections at its right (F-689-Q3).
+  atTrailingEdge,
 }
 
 /// Where what a [_LandedOnTheGrid] holds stands against its scroll.
@@ -311,6 +364,7 @@ class _LandedOnTheGrid extends SingleChildRenderObjectWidget {
     required this.axis,
     required this.grid,
     required this.landing,
+    this.hold = ScrollStillHold.always,
     required Widget super.child,
   });
 
@@ -318,6 +372,7 @@ class _LandedOnTheGrid extends SingleChildRenderObjectWidget {
   final Axis axis;
   final DeviceGrid grid;
   final _Landing landing;
+  final ScrollStillHold hold;
 
   @override
   RenderObject createRenderObject(BuildContext context) => switch (landing) {
@@ -335,6 +390,7 @@ class _LandedOnTheGrid extends SingleChildRenderObjectWidget {
       controller: controller,
       axis: axis,
       grid: grid,
+      hold: hold,
     ),
   };
 
@@ -347,6 +403,9 @@ class _LandedOnTheGrid extends SingleChildRenderObjectWidget {
       ..controller = controller
       ..axis = axis
       ..grid = grid;
+    if (renderObject is _RenderStandingStill) {
+      renderObject.hold = hold;
+    }
   }
 }
 
@@ -450,10 +509,28 @@ class _RenderStandingStill extends _RenderFollowingTheScroll {
     required super.controller,
     required super.axis,
     required super.grid,
+    required this.hold,
   });
 
+  /// Read as the frame is composited, as the position is — a change needs
+  /// no marking.
+  ScrollStillHold hold;
+
   @override
-  double movedAt(double pixels) => -super.movedAt(pixels);
+  double movedAt(double pixels) {
+    final still = -super.movedAt(pixels);
+    return switch (hold) {
+      ScrollStillHold.always => still,
+      // Before the leading edge — the content pulled past its start — it
+      // goes with the content.
+      ScrollStillHold.atLeadingEdge => math.max(0, still),
+      // Moved back by as far as the content runs on past the view's end.
+      ScrollStillHold.atTrailingEdge => math.min(
+        0,
+        still - (singleScrollMaxOf(controller) ?? pixels),
+      ),
+    };
+  }
 }
 
 /// The layer of a [_RenderFollowingTheScroll]: where the framework put it,

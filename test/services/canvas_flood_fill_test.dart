@@ -579,6 +579,7 @@ void main() {
           CanvasSelectionShape.rect(left: 0, top: 0.6, right: 10, bottom: 1.4),
         ),
         color: 0xFF000000,
+        antiAlias: true,
       );
       expect(dabs, isEmpty);
     });

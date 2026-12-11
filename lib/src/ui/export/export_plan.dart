@@ -12,7 +12,8 @@ import '../../models/se_audio_spans.dart';
 import '../../models/layer.dart';
 import '../../models/storyboard_timeline_layout.dart';
 import '../../models/track.dart';
-import '../../services/project_lookup.dart' show cutPositionOf;
+import '../../services/project_lookup.dart'
+    show cutPositionOf, firstTrackRead;
 import '../playback/audio_playback_schedule.dart' show ScheduledAudioClip;
 
 // The size/naming values moved to the model layer (EX1 — the export spec
@@ -59,14 +60,15 @@ String padFrameNumber(String name, int digits) {
 /// The cuts the chosen range covers, in play order. [ExportRange.frameRange]
 /// is a subrange of the active cut, so it resolves to the active cut alone;
 /// [ExportRange.allCuts] follows the playback all-cuts scope (every cut of
-/// the track containing the active cut, first track as fallback).
+/// the track containing the active cut, the first track read
+/// ([firstTrackRead]) as fallback).
 List<Cut> resolveExportCuts({
   required Project project,
   required CutId activeCutId,
   required ExportRange range,
 }) {
   final location = cutPositionOf(project, activeCutId);
-  final activeTrack = location?.track ?? project.tracks.firstOrNull;
+  final activeTrack = location?.track ?? firstTrackRead(project);
   if (activeTrack == null) {
     return const [];
   }

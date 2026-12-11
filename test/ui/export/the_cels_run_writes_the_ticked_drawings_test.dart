@@ -221,7 +221,7 @@ void main() {
     draw(session);
 
     final state = await pumpCels(tester, session, temp);
-    await tapKey(tester, 'export-cels-block-a-a1');
+    await tapKey(tester, 'export-cels-output-a-a1');
     await tester.runAsync(state.export);
     await tester.pump();
 
@@ -410,14 +410,14 @@ void main() {
       throughTheSystemsWindows: true,
     );
     // A's two drawings off: B 1 is the one file the run writes.
-    await tapKey(tester, 'export-cels-block-a-a1');
-    await tapKey(tester, 'export-cels-block-a-a2');
+    await tapKey(tester, 'export-cels-output-a-a1');
+    await tapKey(tester, 'export-cels-output-a-a2');
     await tapKey(tester, 'export-queue-add-button');
     expect(saves, ['B1.png'], reason: 'asked as it is queued: ONE file');
     expect(folders, isEmpty);
     // One of them back on. The ticks are the project's, not the job's: the
     // queued job writes two files now.
-    await tapKey(tester, 'export-cels-block-a-a1');
+    await tapKey(tester, 'export-cels-output-a-a1');
 
     await tester.runAsync(state.runQueue);
     await tester.pump();
@@ -464,10 +464,10 @@ void main() {
       first,
       askedWhere: () => answers[asked++],
     );
-    await tapKey(tester, 'export-cels-block-a-a1');
-    await tapKey(tester, 'export-cels-block-a-a2');
+    await tapKey(tester, 'export-cels-output-a-a1');
+    await tapKey(tester, 'export-cels-output-a-a2');
     await tapKey(tester, 'export-queue-add-button');
-    await tapKey(tester, 'export-cels-block-a-a1');
+    await tapKey(tester, 'export-cels-output-a-a1');
 
     await tester.runAsync(state.runQueue);
     await tester.pump();
@@ -502,8 +502,8 @@ void main() {
         return temp;
       },
     );
-    await tapKey(tester, 'export-cels-block-a-a1');
-    await tapKey(tester, 'export-cels-block-a-a2');
+    await tapKey(tester, 'export-cels-output-a-a1');
+    await tapKey(tester, 'export-cels-output-a-a2');
     await tapKey(tester, 'export-queue-add-button');
 
     await tester.runAsync(state.runQueue);
@@ -534,11 +534,11 @@ void main() {
         return temp;
       },
     );
-    await tapKey(tester, 'export-cels-block-a-a1');
-    await tapKey(tester, 'export-cels-block-a-a2');
+    await tapKey(tester, 'export-cels-output-a-a1');
+    await tapKey(tester, 'export-cels-output-a-a2');
     await tapKey(tester, 'export-queue-add-button');
     // The last drawing off as well: the queued job writes nothing now.
-    await tapKey(tester, 'export-cels-block-b-b1');
+    await tapKey(tester, 'export-cels-output-b-b1');
 
     await tester.runAsync(state.runQueue);
     await tester.pump();
@@ -590,8 +590,8 @@ void main() {
       temp,
       throughTheSystemsWindows: true,
     );
-    await tapKey(tester, 'export-cels-block-a-a1');
-    await tapKey(tester, 'export-cels-block-a-a2');
+    await tapKey(tester, 'export-cels-output-a-a1');
+    await tapKey(tester, 'export-cels-output-a-a2');
     await tester.runAsync(state.export);
     await tester.pump();
 
@@ -622,8 +622,8 @@ void main() {
         return temp;
       },
     );
-    await tapKey(tester, 'export-cels-block-a-a1');
-    await tapKey(tester, 'export-cels-block-a-a2');
+    await tapKey(tester, 'export-cels-output-a-a1');
+    await tapKey(tester, 'export-cels-output-a-a2');
     await tester.runAsync(state.export);
     await tester.pump();
 

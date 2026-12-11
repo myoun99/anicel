@@ -14,6 +14,7 @@ import 'package:anicel/src/ui/debug/engine_stages.dart';
 import 'package:anicel/src/ui/debug/frame_stats.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/debug/pointer_clock.dart';
+import 'package:anicel/src/ui/debug/ui_frame_parts.dart';
 
 import '../../helpers/app_faces.dart';
 import '../../helpers/text_finders.dart';
@@ -198,6 +199,21 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
       ].join('\n'),
     ),
   );
+  // The longest UI frame told, each part as wide as three figures.
+  UiFrameClock.longest.tell(
+    longest,
+    () => (
+      atMicros: DateTime.now().microsecondsSinceEpoch,
+      parts: (
+        begin: longest,
+        build: longest,
+        layout: longest,
+        paint: longest,
+        scene: longest,
+        after: longest,
+      ),
+    ),
+  );
   EngineBehind.debugNow = () => 64;
   EngineBehind.debugSubmits = () => [
     for (var one = 0; one < 64; one += 1) submit(one % 5, 'unfinished'),
@@ -250,6 +266,9 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
   expect(waits, contains(' 23'), reason: premise);
   expect('@'.allMatches(builds), hasLength(longestShown), reason: premise);
   expect(builds, contains(' 235@'), reason: premise);
+  final uiFrame = uiLongestRow(UiFrameClock.longest.all.first);
+  expect(' 235'.allMatches(uiFrame), hasLength(7), reason: premise);
+  expect(find.text(uiFrame), findsOneWidget, reason: premise);
   expect('@'.allMatches(rasters), hasLength(longestShown), reason: premise);
   expect('@'.allMatches(screens), hasLength(longestShown), reason: premise);
   expect(' +'.allMatches(itsSubmits), hasLength(placesShown), reason: premise);

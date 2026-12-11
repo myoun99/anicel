@@ -3,6 +3,7 @@ import 'dart:async' show unawaited;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../services/project_lookup.dart' show tracksRead;
 import '../editor_session_manager.dart';
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
@@ -38,7 +39,8 @@ List<PanelFlyoutEntry> _entries(
   BuildContext context,
   EditorSessionManager session,
 ) {
-  final tracks = session.repository.requireProject().tracks;
+  // A track of a kind this build has no word for lists no cut of its own.
+  final tracks = tracksRead(session.repository.requireProject()).toList();
   final standing = session.cutUnderPlayhead.listenable.value;
   return [
     PanelFlyoutHeader(AppText.strings.cuts),

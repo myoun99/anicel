@@ -19,8 +19,10 @@ void main() {
       expect(BrushTipShape.fromJson('square'), BrushTipShape.square);
     });
 
-    test('fromJson throws FormatException for unknown value', () {
-      expect(() => BrushTipShape.fromJson('triangle'), throwsFormatException);
+    test('🎯a shape this build has no word for, or none, reads as round — '
+        'a newer file opens (files-open-across-versions ⓒ2)', () {
+      expect(BrushTipShape.fromJson('triangle'), BrushTipShape.round);
+      expect(BrushTipShape.fromJson(null), BrushTipShape.round);
     });
   });
 }

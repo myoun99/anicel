@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart' show TextStyle;
@@ -8,11 +7,11 @@ import '../../models/canvas_size.dart';
 import '../../models/cel_photo.dart';
 import '../../models/cut.dart';
 import '../../models/sheet_marks.dart';
-import '../../models/sheet_paint_layer.dart';
 import '../../models/timesheet_document.dart';
 import '../../models/timesheet_words.dart';
 import '../sheet/sheet_image_cache.dart'
     show SheetImageRun, paintWithSheetImages;
+import '../timesheet/paint_timesheet_page.dart';
 import '../timesheet/timesheet_document_painter.dart';
 import 'offscreen_raster.dart';
 
@@ -80,49 +79,32 @@ Future<ui.Image> renderTimesheetPageImage({
   Set<SheetPaintLayer>? layers,
   Set<TimesheetContentPart>? contentParts,
 }) {
-  final page = layout.pageRect(pageIndex);
   final paper = layout.paperPixelSize;
   final (:width, :height) = offscreenRasterSize(
     naturalWidth: paper.width.toDouble(),
     naturalHeight: paper.height.toDouble(),
     outputSize: outputSize,
   );
-  // The panel's strata, in the panel's order ([SheetStratum]), which
-  // differ in nothing but the strata.
-  TimesheetDocumentPainter painterOf(Set<SheetPaintLayer> drawn) =>
-      TimesheetDocumentPainter(
-        document: document,
-        layout: layout,
-        face: face,
-        layers: drawn,
-        contentParts: contentParts,
-        words: words,
-        ink: ink?.windows ?? const [],
-        inkImageFor: ink?.rasterFor,
-        inkPhotosFor: ink?.photosFor,
-        imageFor: images?.imageFor,
-        // The image's pixels to a unit of the sheet, as it lays the page
-        // below — what the photos are sampled for.
-        effectiveRatio: math.min(width / page.width, height / page.height),
-      );
-  void paintPage(ui.Canvas canvas) {
-    canvas.scale(width / page.width, height / page.height);
-    canvas.translate(-page.left, -page.top);
-    canvas.clipRect(page);
-    for (final stratum in SheetStratum.values) {
-      final drawn = {
-        for (final layer in stratum.layers)
-          if (drawsSheetLayer(layers, layer)) layer,
-      };
-      if (drawn.isNotEmpty) {
-        painterOf(drawn).paint(canvas, layout.documentSize);
-      }
-    }
-  }
-
   return rasterizeOffscreen(
     width: width,
     height: height,
-    paint: (canvas) => paintWithSheetImages(canvas, images, paintPage),
+    paint: (canvas) => paintWithSheetImages(
+      canvas,
+      images,
+      (canvas) => paintTimesheetPage(
+        canvas,
+        document: document,
+        layout: layout,
+        pageIndex: pageIndex,
+        words: words,
+        face: face,
+        width: width.toDouble(),
+        height: height.toDouble(),
+        ink: ink,
+        images: images,
+        layers: layers,
+        contentParts: contentParts,
+      ),
+    ),
   );
 }

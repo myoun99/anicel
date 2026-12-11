@@ -18,6 +18,7 @@ final class TimelineGridLegend {
     this.heading,
     this.onMenus,
     this.onToggleSection,
+    this.onTogglePin,
     this.visibilitySoloEnabled = false,
     this.displayedOpacity = 1.0,
     this.displayedOnionSkinOn = false,
@@ -36,6 +37,10 @@ final class TimelineGridLegend {
 
   /// Folds/unfolds a hideable section (the legend corner's sections cell).
   final ValueChanged<TimelineSection>? onToggleSection;
+
+  /// Pins or lets go of a section, showing it where it was hidden
+  /// (`TabRailWiring.togglePin`, F-689).
+  final ValueChanged<TimelineSection>? onTogglePin;
 
   /// Whether the visibility solo mode is engaged (legend eye state color).
   final bool visibilitySoloEnabled;

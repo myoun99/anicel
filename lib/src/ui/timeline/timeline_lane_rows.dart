@@ -13,6 +13,7 @@ import '../widgets/panel_flyout.dart'
 import '../widgets/rail_glyph_button.dart';
 import '../widgets/scale_chain_button.dart';
 import '../widgets/tick_layer.dart';
+import '../widgets/warning_glyph.dart';
 import '../sliced_value_listenable_builder.dart' show SlicedListenableBuilder;
 import '../playback/playback_stillness.dart';
 import '../input/control_press_claim.dart';
@@ -1119,7 +1120,7 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
         style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: lane.pluginNotOnDevice || failed
+          color: lane.notOnDevice || failed
               ? colorScheme.onSurface.withValues(alpha: 0.35)
               : colorScheme.onSurface,
         ),
@@ -1139,7 +1140,7 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
   /// ([_onTheFrame]): a warning lights the moment a plugin fails under the
   /// run (🗣️유저 11-14 F-587-Q1, [PlaybackStillness]).
   Widget _headerName(ColorScheme colorScheme) {
-    final failures = lane.pluginFailures;
+    final failures = lane.failures;
     if (failures == null) {
       return _headerLabel(colorScheme, failed: false);
     }
@@ -1153,14 +1154,13 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
         direction: widget.axis,
         children: [
           Expanded(child: _headerLabel(colorScheme, failed: failed)),
-          Icon(
-            Icons.warning_rounded,
+          WarningGlyph(
+            colorScheme,
             key: ValueKey<String>(
               '$_keyPrefix-lane-group-plugin-failed-'
               '${layer.id}-${lane.laneId}',
             ),
-            size: 12,
-            color: failed ? colorScheme.error : Colors.transparent,
+            lit: failed,
           ),
         ],
       ),

@@ -41,6 +41,8 @@ use reading::{Reading, Wanted};
 
 use crate::colour::{self, Colours};
 
+#[cfg(any(windows, target_os = "android"))]
+mod prores;
 mod reading;
 
 #[cfg(target_os = "android")]
@@ -120,16 +122,22 @@ struct Opened {
     length: (i64, i64),
 }
 
-/// How many movies may be open at once: the canvas shows one, the warmer
-/// fills ahead on it, export walks a cut's rows, and the media viewer and
-/// the placement window hold their own. A slot costs the backend's handle —
-/// the PICTURES are the caller's, copied out on every read.
-const DOCS: usize = 8;
-
 /// What a backend says when its stream has no more pictures. ⚠️One
 /// sentence for every backend that can tell: the reading thread asks a fresh
 /// reader again when it is said of a frame the movie holds.
 const PAST_THE_END: &str = "past the end of the stream";
+
+/// What a backend says when no decoder on the device takes the movie's
+/// codec — the viewer shows it (`video_viewer_document.dart`). One sentence
+/// for every backend; one that can name the codec adds it in brackets
+/// ([`no_decoder_for`]).
+const NO_DECODER: &str = "no decoder on this device for this codec";
+
+/// [`NO_DECODER`], the codec named.
+#[cfg_attr(not(any(windows, target_os = "android")), allow(dead_code))]
+fn no_decoder_for(codec: &str) -> Why {
+    format!("{NO_DECODER} ({codec})").into()
+}
 
 /// What the law makes of a backend's [`Opened`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -166,14 +174,42 @@ struct Doc {
     next: Option<i64>,
 }
 
-/// The backend's reader, as the reading thread asks it.
-impl reading::Pull for os::Reader {
+/// A movie's reader: its OS's — or, for ProRes on Windows and Android,
+/// FFmpeg's (`prores.rs`), where neither OS has a decoder.
+enum Reader {
+    Os(os::Reader),
+    #[cfg(any(windows, target_os = "android"))]
+    ProRes(prores::Reader),
+}
+
+impl Reader {
+    /// The reader of the movie at `path` (or in `span` of it): FFmpeg's,
+    /// where the movie is ProRes and it is here, else the OS's.
+    fn open(path: &CStr, span: Option<(i64, i64, bool)>, pixels: Pixels) -> Result<(Reader, Opened), Why> {
+        #[cfg(any(windows, target_os = "android"))]
+        if let Some((reader, opened)) = prores::Reader::open(path, span, pixels)? {
+            return Ok((Reader::ProRes(reader), opened));
+        }
+        os::Reader::open(path, span, pixels).map(|(reader, opened)| (Reader::Os(reader), opened))
+    }
+}
+
+/// The reader, as the reading thread asks it.
+impl reading::Pull for Reader {
     fn reposition(&mut self, index: i64, rate: (i32, i32)) -> Result<(), Why> {
-        os::Reader::reposition(self, index, rate)
+        match self {
+            Reader::Os(reader) => reader.reposition(index, rate),
+            #[cfg(any(windows, target_os = "android"))]
+            Reader::ProRes(reader) => reader.reposition(index, rate),
+        }
     }
 
     fn read(&mut self, index: i64, rate: (i32, i32), rgba: &mut [u8], alive: &dyn Fn()) -> Result<(), Why> {
-        os::Reader::read(self, index, rate, rgba, alive)
+        match self {
+            Reader::Os(reader) => reader.read(index, rate, rgba, alive),
+            #[cfg(any(windows, target_os = "android"))]
+            Reader::ProRes(reader) => reader.read(index, rate, rgba, alive),
+        }
     }
 }
 
@@ -184,11 +220,24 @@ impl reading::Pull for os::Reader {
 /// preview) and a trimmed import's `writeMovieSpan` on a worker of its own.
 /// A read holds only its own movie, so one movie's slow seek does not stall
 /// another's play. What a caller sees is the C's.
-static SLOTS: [Mutex<Option<Doc>>; DOCS] = [const { Mutex::new(None) }; DOCS];
+///
+/// 🗣️유저 12-10 (a-session-opens-at-most-eight-movies-Q1 = 2, and its note
+/// 「칸 늘리는게 근본해결」): as many movies open as the app asks — the
+/// session holds the movies of the cuts being looked at, no more, so the
+/// count is what they show. A slot let go is the first taken again, so
+/// there are as many as were ever open at once; each one's lock is leaked,
+/// so a read's guard on it lives as long as it must. ↩️Eight, the C's
+/// number, till then: the session held every movie it ever opened, and the
+/// ninth was refused.
+static SLOTS: Mutex<Vec<Slot>> = Mutex::new(Vec::new());
 
-/// Which slots are spoken for — an open still in progress included — so two
-/// opens never pick the same one. Held only while choosing.
-static TAKEN: Mutex<[bool; DOCS]> = Mutex::new([false; DOCS]);
+/// One movie's place: its lock, and whether an open has spoken for it — an
+/// open still in progress included — so two opens never pick the same one.
+/// [`SLOTS`] is held only while choosing or looking one up.
+struct Slot {
+    doc: &'static Mutex<Option<Doc>>,
+    taken: bool,
+}
 
 /// The last failure, as the C kept it: one buffer for every document, 255
 /// bytes and the terminator. ⚠️One, not one a thread — an isolate is not
@@ -332,23 +381,37 @@ fn settle(opened: Opened, pixels: Pixels) -> Result<Shape, Why> {
 /// failure.
 fn slot_of(handle: i32) -> Option<std::sync::MutexGuard<'static, Option<Doc>>> {
     let index = usize::try_from(handle).ok()?.checked_sub(1)?;
-    let slot = SLOTS.get(index)?.lock().unwrap_or_else(PoisonError::into_inner);
+    let slot = doc_at(index)?.lock().unwrap_or_else(PoisonError::into_inner);
     slot.is_some().then_some(slot)
 }
 
-/// The first slot holding nothing, spoken for — or none when all are.
-fn take() -> Option<usize> {
-    let mut taken = TAKEN.lock().unwrap_or_else(PoisonError::into_inner);
-    let free = taken.iter().position(|held| !held)?;
-    taken[free] = true;
-    Some(free)
+/// Slot `index`'s lock, or none past the last slot made. ⚠️[`SLOTS`] is
+/// let go before the caller locks the movie: a close holds a movie's lock
+/// and then [`release`]s, so the two are never taken the other way round.
+fn doc_at(index: usize) -> Option<&'static Mutex<Option<Doc>>> {
+    SLOTS.lock().unwrap_or_else(PoisonError::into_inner).get(index).map(|slot| slot.doc)
+}
+
+/// The first slot holding nothing, spoken for — a new one when all are —
+/// and its lock.
+fn take() -> (usize, &'static Mutex<Option<Doc>>) {
+    let mut slots = SLOTS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(free) = slots.iter().position(|slot| !slot.taken) {
+        slots[free].taken = true;
+        return (free, slots[free].doc);
+    }
+    let doc = Box::leak(Box::new(Mutex::new(None)));
+    slots.push(Slot { doc, taken: true });
+    (slots.len() - 1, doc)
 }
 
 /// Slot `index` is no longer spoken for. ⚠️Only once it holds nothing: a
 /// slot is emptied under its own lock first, so no open can take it while a
 /// close is still letting go.
 fn release(index: usize) {
-    TAKEN.lock().unwrap_or_else(PoisonError::into_inner)[index] = false;
+    if let Some(slot) = SLOTS.lock().unwrap_or_else(PoisonError::into_inner).get_mut(index) {
+        slot.taken = false;
+    }
 }
 
 /// # Safety
@@ -365,11 +428,8 @@ unsafe fn open(path: *const c_char, span: Option<(i64, i64, bool)>, pixels: Pixe
         set_error("that span is not inside the file");
         return 0;
     }
-    let Some(index) = take() else {
-        set_error("too many movies are open at once");
-        return 0;
-    };
-    let opened = os::Reader::open(path, span, pixels).and_then(|(reader, opened)| {
+    let (index, slot) = take();
+    let opened = Reader::open(path, span, pixels).and_then(|(reader, opened)| {
         let shape = settle(opened, pixels)?;
         let reading = Reading::spawn(reader, shape)?;
         let source = Source { path: path.to_owned(), span, pixels };
@@ -377,7 +437,7 @@ unsafe fn open(path: *const c_char, span: Option<(i64, i64, bool)>, pixels: Pixe
     });
     match opened {
         Ok(doc) => {
-            *SLOTS[index].lock().unwrap_or_else(PoisonError::into_inner) = Some(doc);
+            *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(doc);
             index as i32 + 1
         }
         Err(why) => {
@@ -550,7 +610,7 @@ fn frame(doc: &mut Doc, index: i64, out: &mut [u8]) -> Result<(), Why> {
     let wanted = Wanted { index, reposition: !positioned, inside: index < doc.shape.frame_count };
     let (source, shape) = (&doc.source, doc.shape);
     reading::read(&mut doc.reading, &wanted, out, reading::STALL, || {
-        let (reader, _) = os::Reader::open(&source.path, source.span, source.pixels)?;
+        let (reader, _) = Reader::open(&source.path, source.span, source.pixels)?;
         Reading::spawn(reader, shape)
     })?;
     // Positioned on the frame AFTER this one: asking for it next needs no
@@ -633,7 +693,8 @@ pub extern "C" fn qa_video_decode_close(handle: i32) {
 /// holding no handle can make.
 #[unsafe(no_mangle)]
 pub extern "C" fn qa_video_decode_close_all() {
-    for handle in 1..=DOCS as i32 {
+    let made = SLOTS.lock().unwrap_or_else(PoisonError::into_inner).len();
+    for handle in 1..=made as i32 {
         qa_video_decode_close(handle);
     }
 }

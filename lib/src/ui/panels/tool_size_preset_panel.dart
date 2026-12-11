@@ -9,6 +9,7 @@ import '../text/readout_text.dart' show columnValueOf;
 import '../theme/app_theme.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/number_pad.dart';
+import '../widgets/panel_flyout.dart';
 import '../widgets/rail_glyph_button.dart' show RailPlateButton;
 import 'editor_panel_frame.dart';
 
@@ -55,10 +56,11 @@ import 'editor_panel_frame.dart';
 /// 브러시크기 프리셋패널, 슬슬 추가/삭제버튼 추가. 추가버튼 작동시 숫자입력
 /// 공용창? 열리고 입력한게 중복된거면 거부. 존재한다는 메시지창과함께.
 /// 정상적이면 프리셋에 추가. 삭제는 선택(강조색 되있는)되있는 크기를
-/// 삭제하는버튼」. The two stand in the panel's header whatever the rack
-/// holds; the delete is grey while no cell is lit. ↩️The rack was a const
-/// list here, the same for everyone — the one the app starts with now
-/// (`AppInputSettings.defaultToolSizes`).
+/// 삭제하는버튼」. The ＋ stands on the panel's sill and the delete in its ⋮
+/// (I-212-Q1, 유저 2026-12-10: 「표대로」), whatever the rack holds; the
+/// delete is dead while no cell is lit. ↩️The two stood in a header row.
+/// ↩️The rack was a const list here, the same for everyone — the one the
+/// app starts with now (`AppInputSettings.defaultToolSizes`).
 class ToolSizePresetPanel extends StatelessWidget {
   const ToolSizePresetPanel({
     super.key,
@@ -71,6 +73,56 @@ class ToolSizePresetPanel extends StatelessWidget {
   /// The tool's size right now — the cell matching it reads as selected.
   final double size;
   final ValueChanged<double> onSizeSelected;
+
+  /// The rack as it stands (`AppInputSettings.toolSizes`), smallest first.
+  final List<double> presets;
+
+  /// The rack after a size was put on it or taken off it ([ToolSizeRack]).
+  final ValueChanged<List<double>> onPresetsChanged;
+
+  static const String addKey = ToolSizeRack.addKey;
+  static const String deleteKey = ToolSizeRack.deleteKey;
+
+  static String label(double value) => ToolSizeRack.label(value);
+
+  @override
+  Widget build(BuildContext context) {
+    final lit = ToolSizeRack(
+      size: size,
+      presets: presets,
+      onPresetsChanged: onPresetsChanged,
+    ).lit;
+    return EditorPanelFrame(
+      title: AppText.strings.panelToolSize,
+      bodyPadding: const EdgeInsets.all(8),
+      child: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        children: [
+          for (final preset in presets)
+            _SizeCell(
+              key: ValueKey<String>('tool-size-preset-${label(preset)}'),
+              value: preset,
+              selected: preset == lit,
+              onTap: () => onSizeSelected(preset),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The rack and the tool's size, with what puts a size on the rack and
+/// takes one off — read by the panel's cells and by its sill (I-212).
+final class ToolSizeRack {
+  const ToolSizeRack({
+    required this.size,
+    required this.presets,
+    required this.onPresetsChanged,
+  });
+
+  /// The tool's size right now — the cell matching it reads as selected.
+  final double size;
 
   /// The rack as it stands (`AppInputSettings.toolSizes`), smallest first.
   final List<double> presets;
@@ -92,7 +144,7 @@ class ToolSizePresetPanel extends StatelessWidget {
   /// The preset [value] reads as — the cell that is lit for it, the one
   /// the delete takes off and the one a second ＋ of it would repeat. Null
   /// when the rack holds none.
-  double? _presetAt(double value) {
+  double? presetAt(double value) {
     for (final preset in presets) {
       if ((preset - value).abs() < _match) {
         return preset;
@@ -100,6 +152,9 @@ class ToolSizePresetPanel extends StatelessWidget {
     }
     return null;
   }
+
+  /// The lit cell's size — what the delete takes off; null while none is.
+  double? get lit => presetAt(size);
 
   /// The ＋: the number pad under it, opened on the tool's size, and what
   /// it comes back with put on the rack where its size stands — a size the
@@ -109,7 +164,7 @@ class ToolSizePresetPanel extends StatelessWidget {
   /// ⚠️AFTER THE PAD HAS CLOSED, not from its `onSubmit`: the pad hands
   /// its number over and then pops the route on top, which would be the
   /// notice.
-  Future<void> _add(BuildContext anchor) async {
+  Future<void> add(BuildContext anchor) async {
     String? typed;
     await showNumberPad(
       anchor,
@@ -124,7 +179,7 @@ class ToolSizePresetPanel extends StatelessWidget {
       return;
     }
     final added = BrushValueBars.heldSize(value);
-    if (_presetAt(added) != null) {
+    if (presetAt(added) != null) {
       await showAppNotice(
         anchor,
         title: AppText.strings.commonNotice,
@@ -135,56 +190,34 @@ class ToolSizePresetPanel extends StatelessWidget {
     onPresetsChanged([...presets, added]..sort());
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final lit = _presetAt(size);
-    return EditorPanelFrame(
-      title: AppText.strings.panelToolSize,
-      bodyPadding: const EdgeInsets.all(8),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Builder(
-            builder: (anchor) => AppIconButton(
-              keyValue: addKey,
-              tooltip: AppText.strings.commonAdd,
-              size: AppIconButtonSize.dense,
-              // 「＋가 있는 모든 곳, 공통적으로」 — the glyph, not the button.
-              icon: Icon(Icons.add, color: AppColors.addGlyph(enabled: true)),
-              onPressed: () => _add(anchor),
-            ),
-          ),
-          AppIconButton(
-            keyValue: deleteKey,
-            tooltip: AppText.strings.commonDelete,
-            size: AppIconButtonSize.dense,
-            icon: Icon(
-              Icons.delete_outline,
-              color: AppColors.deleteGlyph(enabled: lit != null),
-            ),
-            onPressed: lit == null
-                ? null
-                : () => onPresetsChanged([
-                    for (final preset in presets)
-                      if (preset != lit) preset,
-                  ]),
-          ),
-        ],
-      ),
-      child: Wrap(
-        spacing: 4,
-        runSpacing: 4,
-        children: [
+  /// The ＋, on the panel's sill.
+  Widget addButton() => Builder(
+    builder: (anchor) => AppIconButton(
+      keyValue: addKey,
+      tooltip: AppText.strings.commonAdd,
+      size: AppIconButtonSize.dense,
+      // 「＋가 있는 모든 곳, 공통적으로」 — the glyph, not the button.
+      icon: Icon(Icons.add, color: AppColors.addGlyph(enabled: true)),
+      onPressed: () => add(anchor),
+    ),
+  );
+
+  /// The panel's ⋮: the lit size's delete, dead while no cell is lit.
+  List<PanelFlyoutEntry> settingsEntries() {
+    final lit = this.lit;
+    return [
+      PanelFlyoutItem(
+        keyValue: deleteKey,
+        label: AppText.strings.commonDelete,
+        icon: Icons.delete_outline,
+        danger: true,
+        enabled: lit != null,
+        onSelected: () => onPresetsChanged([
           for (final preset in presets)
-            _SizeCell(
-              key: ValueKey<String>('tool-size-preset-${label(preset)}'),
-              value: preset,
-              selected: preset == lit,
-              onTap: () => onSizeSelected(preset),
-            ),
-        ],
+            if (preset != lit) preset,
+        ]),
       ),
-    );
+    ];
   }
 }
 

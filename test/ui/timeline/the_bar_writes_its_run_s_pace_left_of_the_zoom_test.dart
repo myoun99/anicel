@@ -46,6 +46,7 @@ void main() {
   );
 
   const pace = ValueKey<String>('playback-shown-pace');
+  const goal = ValueKey<String>('playback-shown-goal');
   const zoom = ValueKey<String>('timeline-zoom-readout');
   const name = ValueKey<String>('timeline-cut-name');
 
@@ -66,9 +67,11 @@ void main() {
       reason: '「줌 왼쪽」',
     );
     expect(
-      tester.widget<Text>(find.byKey(pace)).data,
-      '–/24 fps',
-      reason: 'nothing plays: 「–/24 fps」',
+      '${tester.widget<Text>(find.byKey(pace)).data}'
+      '${tester.widget<Text>(find.byKey(goal)).data}',
+      '–/23.976 fps',
+      reason: 'nothing plays: 「–/24 fps」, the project\'s own rate after it '
+          '(I-208-Q3 = 1)',
     );
   }
 

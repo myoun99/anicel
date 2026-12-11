@@ -3392,11 +3392,22 @@ class BrushFrameStore {
   /// —, and an edit that lands while a cel is pressed wins over its
   /// park ([_park]).
   void parkBehind() {
+    _landings += 1;
+    _beginParkingLanes(parksAtOnce);
+  }
+
+  /// How many cels have landed to be parked behind ([parkBehind]) — a
+  /// lane reads whether any came while it pressed one ([_parkALane]).
+  int _landings = 0;
+
+  /// Lanes of the parking behind begun, up to [lanes], for the cels that
+  /// wait.
+  void _beginParkingLanes(int lanes) {
     // ⛔Not passes one at a time ([OnePassAtATime]): cels come one by
     // one, and a pass's lanes that found none waiting as it began would
     // have ended — one lane left for all that came after. A lane is
     // begun for each cel that waits while one is free.
-    while (_parkingLanes.length < parksAtOnce &&
+    while (_parkingLanes.length < lanes &&
         !_coolingStoodDown &&
         _nextToPark() != null) {
       late final Future<void> lane;
@@ -3407,9 +3418,9 @@ class BrushFrameStore {
     }
   }
 
-  /// How many cels are parked behind at once ([parkBehind]): each is a
-  /// worker's, and the screen's isolate hands it its tiles a batch at a
-  /// time ([pressedBlobOnAWorker]).
+  /// How many cels are parked behind at once while an import lands them
+  /// ([parkBehind]): each is a worker's, and the screen's isolate hands it
+  /// its tiles a batch at a time ([pressedBlobOnAWorker]).
   ///
   /// 🔬TWO, measured 2026-11-21 (main PC, no window, nothing else in
   /// the machine's line; a line-art .tvpp of 220 cels on 7751×4396,
@@ -3428,8 +3439,33 @@ class BrushFrameStore {
     ceiling: 2,
   );
 
+  /// How many cels are parked behind at once once none lands while one
+  /// is pressed ([_parkALane]) — the import that handed them done, its
+  /// workers free, which [parksAtOnce]'s two were kept from.
+  ///
+  /// 🔬FOUR, measured 2026-12-10 (F-679, Surface Pro 11, `flutter test`,
+  /// real workers; 84 TGA pictures of 1920×1080 imported as one run four
+  /// at once): the parking left once the import ended took 2.25–2.34 s at
+  /// two lanes · 1.39–1.46 at four · 1.22 at six · 1.53 at seven, and the
+  /// import its 3.6–4.2 s at every count. A save the moment the import
+  /// ended waited 2.5 s at two, 1.56–1.88 at four. 🔬In the app (same
+  /// pictures, profile, bac7f60b9): import 3.8 s, a save at once 2.53 s,
+  /// one two seconds later 0.05 s — the parking's backlog: before the
+  /// import ran four at once (38d64a78e) it took 10.3 s and the parking
+  /// kept up, a save at once 0.05 s. Widened once none lands, as here:
+  /// import 3.57–3.59 s, what it left parked in 1.42–1.46 s, a save at once
+  /// 1.54–1.57 s (`flutter test`); in the app (78ace32af) import 3.70–3.95
+  /// s, a save at once 1.33–1.52 s where bac7f60b9's took 2.40–2.53.
+  /// ⚠️What is left is the presses: 84 for 84 cels whether the save waits
+  /// or comes at once (no cel pressed twice — [parkedForSave] joins), 66
+  /// of them after the import ended.
+  static int parksOnceNoneLands = workersFor(
+    Platform.numberOfProcessors,
+    ceiling: 4,
+  );
+
   /// The lanes of the parking behind under way, [parksAtOnce] at the
-  /// most.
+  /// most while cels land, [parksOnceNoneLands] once none does.
   final Set<Future<void>> _parkingLanes = {};
 
   /// Completes when no lane of the parking behind is under way — with
@@ -3447,8 +3483,16 @@ class BrushFrameStore {
     try {
       while (!_coolingStoodDown) {
         final key = _nextToPark();
+        final landings = _landings;
         if (key == null || !await _parkedBehind(key)) {
           return;
+        }
+        // While an import lands its cels, two lanes ([parksAtOnce]); once
+        // none came while this one pressed, its workers are the parking's
+        // ([parksOnceNoneLands]). ⚠️A lane begun so goes on while a cel
+        // waits — a next import's too, if it lands before they are done.
+        if (_landings == landings) {
+          _beginParkingLanes(parksOnceNoneLands);
         }
       }
     } on Object {

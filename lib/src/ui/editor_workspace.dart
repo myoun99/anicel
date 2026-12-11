@@ -52,7 +52,9 @@ import 'brush/brush_preset_library.dart';
 import 'brush/temporary_tool.dart' show ToolHoldMemory;
 import 'brush/canvas_floor_insets.dart';
 import 'brush/brush_value_group.dart' show BrushValuesPill;
-import 'color/color_panels.dart' show ColorPickerKind, ColorPickerPanel;
+import 'color/color_palettes.dart' show paletteSettingsEntries;
+import 'color/color_panels.dart'
+    show ColorPickerKind, ColorPickerPanel, ColorPickerView, colorViewEntries;
 import 'color/color_slot_pair.dart';
 import 'color/palette_file_import.dart';
 import 'theme/app_theme.dart';
@@ -119,6 +121,7 @@ import 'dialogs/app_prompt_dialog.dart';
 import 'dialogs/behind_the_wait_window.dart';
 import 'dialogs/folder_pick_flow.dart';
 import 'dialogs/fx_plugin_install_flow.dart';
+import 'dialogs/sheet_form_doors.dart' show bringSheetFormFile;
 import 'dialogs/app_confirm_dialog.dart'
     show
         ConfirmChoice,
@@ -206,11 +209,15 @@ import 'timeline/property_lane_model.dart'
         buildTimelineDisplayRows,
         indexOfDisplayRow;
 import 'timeline/timeline_cells_row_facts.dart' show timelineBlockPicturesOf;
+import 'timeline/property_lanes_for_row.dart' show rowTwirlsLanes;
 import 'timeline/timeline_lane_provider.dart';
 import 'timeline/timeline_layer_nav.dart';
 import '../models/onion_skin_settings.dart';
 import 'panels/effects_panel.dart';
+import 'panels/panel_sill.dart';
 import 'panels/onion_skin_panel.dart';
+import 'panels/shiage_panel.dart';
+import 'shiage/shiage_cels.dart';
 import 'panels/stopwatch_panel.dart';
 import 'panels/tool_size_preset_panel.dart';
 import 'timeline/toolbar_panel_context.dart'
@@ -602,11 +609,12 @@ class EditorWorkspace extends StatefulWidget {
   static const String brushesTabId = 'brushes';
   static const String brushSettingsTabId = 'brush-settings';
 
-  /// The three colour PANELS. They were the three tabs of one colour panel
-  /// until R2 #8 — a strip inside a strip, asking "which panel" and "how am
-  /// I picking" in the same place twice.
-  static const String colorWheelTabId = 'color-wheel';
-  static const String colorRgbTabId = 'color-rgb';
+  /// The two colour PANELS: the colour, picked the way its ⋮ says, and the
+  /// palettes. They were the three tabs of one colour panel until R2 #8 —
+  /// a strip inside a strip, asking "which panel" and "how am I picking" in
+  /// the same place twice — and three panels, the wheel and the RGB bars
+  /// apart, until F-684 (유저 2026-12-10) made those two views of one.
+  static const String colorTabId = 'color';
   static const String colorPaletteTabId = 'color-palette';
   static const String onionSkinTabId = 'onion-skin';
 
@@ -624,6 +632,10 @@ class EditorWorkspace extends StatefulWidget {
   /// 🗣️I-199 (유저 2026-12-09): an AE-like effects panel — the held row's
   /// fx rows at the panel's width ([EffectsPanel]).
   static const String effectsTabId = 'effects';
+
+  /// 🗣️I-213 (유저 2026-12-10): 「시아게 기능용 패널」 — what the canvas is
+  /// shown as while a cut is finished ([ShiagePanel]).
+  static const String shiageTabId = 'shiage';
   static const String cameraTabId = 'camera';
   static const String mediaTabId = 'media';
   static const String timelineTabId = 'timeline';
@@ -657,13 +669,13 @@ class EditorWorkspace extends StatefulWidget {
     canvasTabId,
     brushesTabId,
     brushSettingsTabId,
-    colorWheelTabId,
-    colorRgbTabId,
+    colorTabId,
     colorPaletteTabId,
     onionSkinTabId,
     toolSizeTabId,
     stopwatchTabId,
     effectsTabId,
+    shiageTabId,
     mediaTabId,
     mediaViewerTabId,
     mediaViewerSubTabId,
@@ -767,12 +779,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     ),
     // 오른쪽: 컬러(맨 위) (유저 확정). The picker is the top group of the
     // sub-strip, and its button is the swatch itself.
-    // The colour group: three ways of picking, three tabs of ONE group,
-    // and the group's own strip is the only strip.
+    // The colour group: the colour and the palettes, two tabs of ONE
+    // group, and the group's own strip is the only strip.
     EditorWorkspace.rightGroupId: DockGroup(
       tabs: [
-        EditorWorkspace.colorWheelTabId,
-        EditorWorkspace.colorRgbTabId,
+        EditorWorkspace.colorTabId,
         EditorWorkspace.colorPaletteTabId,
       ],
     ),
@@ -797,12 +808,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // button there, so the tab shares one.
     EditorWorkspace.railGroupId(right: true, slot: 4): DockGroup(
       // I-195's stopwatch shares it too, for the same 14px — and I-199's
-      // effects panel.
+      // effects panel, and I-213's finishing panel.
       tabs: [
         EditorWorkspace.onionSkinTabId,
         EditorWorkspace.toolSizeTabId,
         EditorWorkspace.stopwatchTabId,
         EditorWorkspace.effectsTabId,
+        EditorWorkspace.shiageTabId,
       ],
     ),
     // 서브 뷰어 (유저 확정 ⑥): right under the media pool it is opened
@@ -1435,8 +1447,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       openHanded: (handed) => unawaited(_door.open(context, handed)),
       paperEditing: () {
         final tool = widget.brushTool;
-        return tool == null ? null : _views.paperEditingWith(tool);
+        return tool == null
+            ? null
+            : _views.paperEditingWith(tool, widget.toolHold);
       },
+      fonts: () => _fonts,
     );
     widget.flipHud?.bind(this, _flipHud.flipHudSnapshot);
     for (final slot in _viewerSlots.values) {
@@ -2033,6 +2048,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _storyboardTrackLaneHeight.dispose();
     _bottomInsetOverride.dispose();
     _brushPresetView.dispose();
+    _colorView.dispose();
     _brushDetailAt
       ..removeListener(_layoutPersistence.scheduleLayoutSave)
       ..dispose();
@@ -2395,6 +2411,22 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// rest.
   bool _regionOnTop = false;
 
+  /// How the colour panel picks (F-684) — a view preference, kept where
+  /// the panel layout is, as the brush library's are ([_brushPresetView]).
+  final ValueNotifier<ColorPickerView> _colorView =
+      ValueNotifier<ColorPickerView>(ColorPickerView.wheel);
+
+  /// The colour panel's ⋮ picked [view]: the panel shows it, and its floor
+  /// is the view's ([ColorPickerPanel.contentExtentIn]) — the tab states it
+  /// as it is built, so the workspace is built again.
+  void _setColorView(ColorPickerView view) {
+    if (_colorView.value == view) {
+      return;
+    }
+    setState(() => _colorView.value = view);
+    _layoutPersistence.scheduleLayoutSave();
+  }
+
   /// Whether the brush's values stand in the top strip — false, the
   /// default, stands them in the floor's pill ([_floor])
   /// ([WorkspacePanelsMenuController.brushValuesOnStrip]).
@@ -2602,6 +2634,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     },
     bringFxPlugins: (name, bytes) =>
         installFxPluginFile(context, widget.session.fxPlugins, name, bytes),
+    bringSheetForms: (name, bytes) =>
+        bringSheetFormFile(widget.session.sheetForms, name, bytes),
   );
 
   /// The top strip's 「파일 열기」 — and the media panel's ＋, which
@@ -2795,6 +2829,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         // the file was put back at (I-142-Q3).
         AppExport.settings.value =
             await AppExportSettingsStore().load() ?? AppExportSettings();
+      case SettingsReader.sheetForms:
+        await widget.session.sheetForms.load();
     }
   }
 

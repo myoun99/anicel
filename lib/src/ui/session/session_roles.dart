@@ -131,6 +131,10 @@ abstract interface class ChangeSink {
   /// [notifyChanged] for a stand that moved nothing but the stand
   /// ([EditorSessionManager.newsRevision]).
   void notifyStood();
+
+  /// [notifyChanged] for a crossing: the cut stood in moved, with what
+  /// moving it moves ([EditorSessionManager.newsBesideTheCutRevision]).
+  void notifyCrossed();
   void refreshAfterCutCommand({
     LayerId? preferredActiveLayerId,
     int? preferredFrameIndex,

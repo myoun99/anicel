@@ -2,7 +2,11 @@ import '../../models/app_frame_grid_settings.dart';
 import '../../models/cut.dart';
 import '../../models/project.dart';
 import '../../models/sheet_sources.dart';
+import '../../models/camera_instruction.dart' show CameraInstructionSet;
+import '../../models/sheet_form_sample.dart';
 import '../../models/timesheet_document.dart';
+import '../../models/user_sheet_form.dart';
+import '../../models/xdts_viewer_sheet.dart' show xdtsViewerFps;
 import '../../models/xdts_sheet_half.dart';
 import '../../services/commands/link_mirror.dart';
 import '../../services/export/xdts_builder.dart';
@@ -79,6 +83,24 @@ TimesheetDocument cutSheetDocument(
       ];
     },
     linkedCuts: sheetLinkedCutNames(session.repository.requireProject(), cut),
+  );
+}
+
+/// THE sheet a company's paper is fitted under: its sample cut
+/// ([sheetFormSample], 🗣️I-197-Q4) — a cut of no project, so no track's
+/// rows, transitions or work words, headed by the paper's name at the
+/// viewer's frame rate, its camera writings the standard set's.
+TimesheetDocument sampleSheetDocument(
+  UserSheetForm form, {
+  required SheetSampleWords words,
+}) {
+  final sample = sheetFormSample(form, words: words);
+  return TimesheetDocument.fromCut(
+    cut: sample.cut,
+    projectName: form.name,
+    fps: xdtsViewerFps,
+    trackSeLayers: sample.seLayers,
+    instructionDefById: CameraInstructionSet.standard.defById,
   );
 }
 

@@ -77,4 +77,38 @@ void main() {
     expect(pace.perSecond(), lessThan(standing));
     expect(pace.perSecond(), lessThan(0.5));
   });
+  // 🗣️I-208-Q3 = 1 (유저 2026-12-10): 「목표는 프로젝트 값 그대로 · 따라가면
+  // 같은 값」 — whether the run keeps its clock, told by its clock.
+  test('a run keeps its clock till it falls behind it, and again a second '
+      'after — not before two frames are told', () {
+    showFrames(1, film24);
+    expect(pace.keepsTime(), isFalse, reason: 'one frame told');
+    showFrames(24, film24);
+    expect(pace.keepsTime(), isTrue);
+
+    pace.fellBehind();
+    showFrames(12, film24);
+    expect(pace.keepsTime(), isFalse, reason: 'behind within the second');
+    showFrames(15, film24);
+    expect(pace.keepsTime(), isTrue, reason: 'a second on');
+  });
+
+  test('🚨a 23.976 run keeps its clock as a 24 one does — no whole frame '
+      'rounds it off its rate', () {
+    showFrames(48, const Duration(microseconds: 41708));
+    expect(pace.perSecond(), closeTo(23.976, 0.001));
+    expect(pace.keepsTime(), isTrue);
+  });
+
+  test('a run that stands longer than any gap before it keeps no clock, '
+      'and one started afresh forgets it fell behind', () {
+    showFrames(24, film24);
+    now += film24 * 3;
+    expect(pace.keepsTime(), isFalse, reason: 'it stands');
+    pace
+      ..fellBehind()
+      ..clear();
+    showFrames(2, film24);
+    expect(pace.keepsTime(), isTrue, reason: 'counted afresh');
+  });
 }

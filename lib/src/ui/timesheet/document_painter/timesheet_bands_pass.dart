@@ -108,7 +108,6 @@ class _TimesheetBandsPass {
         _paintDrawnLength(canvas, value);
       }
     }
-    line.dispose();
     if (linked) {
       _paintLinkedCuts(canvas, place.rect, value);
     }
@@ -167,7 +166,6 @@ class _TimesheetBandsPass {
         Rect.fromLTRB(name.left, top, value.right, top + line.height),
         SheetTextForm.leftLine,
       )..paint(canvas, line);
-      line.dispose();
       top = place.rect.bottom;
     }
     _paintBinding(canvas, Rect.fromLTRB(name.left, name.top, name.left, top));
@@ -253,19 +251,15 @@ class _TimesheetBandsPass {
     if (text.isEmpty) {
       return;
     }
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TimesheetDocumentPainter.wordsStyle(
-          _painter.face,
-          fontSize: TimesheetDocumentPainter.memoSize,
-        ),
+    laidOutWords(
+      text,
+      TimesheetDocumentPainter.wordsStyle(
+        _painter.face,
+        fontSize: TimesheetDocumentPainter.memoSize,
       ),
-      textDirection: TextDirection.ltr,
+      wrapAt: memo.width,
       maxLines: memo.height ~/ TimesheetDocumentPainter.memoLine,
-      ellipsis: '…',
-    )..layout(maxWidth: memo.width);
-    painter.paint(canvas, memo.topLeft);
+    ).paint(canvas, memo.topLeft);
   }
 
   /// What the page writes of itself on [side], a line each down from the

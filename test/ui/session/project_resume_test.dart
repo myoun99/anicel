@@ -243,6 +243,35 @@ void main() {
     });
   });
 
+  group('the sections pinned to the top of the rows (F-689)', () {
+    test('round-trip through the JSON, apart from the hidden ones', () {
+      for (final pinned in [
+        {TimelineSection.se},
+        {TimelineSection.camera},
+        {TimelineSection.se, TimelineSection.camera},
+      ]) {
+        final resume = ProjectResume.fromJson(
+          ProjectResume(
+            pinnedSections: pinned,
+            hiddenSections: const {TimelineSection.se},
+          ).toJson(),
+        );
+        expect(resume.pinnedSections, pinned);
+        expect(resume.hiddenSections, {TimelineSection.se});
+      }
+      expect(
+        ProjectResume.none.toJson().containsKey('pinnedSections'),
+        isFalse,
+        reason: 'none pinned, as a new project pins none, is not written',
+      );
+      expect(
+        ProjectResume.fromJson({'pinnedSections': 'se'}).pinnedSections,
+        isEmpty,
+        reason: 'not a list: nothing was saved',
+      );
+    });
+  });
+
   group('the rows standing big (I-187)', () {
     test('round-trip through the JSON', () {
       final big = {const LayerId('a'), const LayerId('b')};

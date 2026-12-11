@@ -14,6 +14,7 @@ import 'property_lane_model.dart';
 import 'timeline_cell_style.dart';
 import 'timeline_drag_preview.dart';
 import 'timeline_frame_coordinate_policy.dart';
+import 'timeline_frame_hover.dart';
 import 'axis_turn.dart';
 import 'timeline_frame_window.dart';
 import 'timeline_grid_metrics.dart';
@@ -49,6 +50,7 @@ class TimelineCursorLayer extends StatelessWidget {
     this.frameRangeSelection,
     this.laneRangeSelection,
     this.dragPreview,
+    this.hover,
     this.windowBucket,
     this.viewportMainExtent = 0,
     this.selectedSemanticsKey = const ValueKey<String>(
@@ -75,6 +77,10 @@ class TimelineCursorLayer extends StatelessWidget {
   /// rides the drag (H12) instead of holding the block's old seat. Null where
   /// the rows show no preview.
   final ValueListenable<TimelineDragPreview?>? dragPreview;
+
+  /// Where on the frames the pointer hovers (I-211-Q1): the unit there
+  /// wears the hover's wash ([_hoverWash]).
+  final ValueListenable<TimelineFrameHover?>? hover;
 
   /// The grid's display rows (layer rows + expanded lanes), for the active
   /// layer's cross-axis position.
@@ -154,7 +160,7 @@ class TimelineCursorLayer extends StatelessWidget {
               ?dragPreview,
               ?windowBucket,
             ]),
-            builder: (context, _) => _overlay(),
+            builder: (context, _) => _overlay(Theme.of(context).colorScheme),
           ),
         ),
       ),
@@ -169,13 +175,15 @@ class TimelineCursorLayer extends StatelessWidget {
   /// use the bucket-derived window, while positioning stays in the widget's
   /// own coordinate space. This thin builder re-runs once per span
   /// crossing — never per scrolled pixel.
-  Widget _overlay() {
+  Widget _overlay(ColorScheme colorScheme) {
     final frame = frameCursor.value;
     final window = _visibleWindow();
     final cursorVisible = frameWindowContains(window, frame);
     final standing = _standingRow();
     final children = <Widget>[
       if (standing != null) ?_standingWash(standing, frame, window),
+      if (hover case final hover?)
+        _hoverWash(hover, standing, frame, colorScheme),
       ?_playhead(frame, cursorVisible: cursorVisible),
       ?_selectedBand(window),
       ..._blockMoveEnds(),
@@ -448,21 +456,81 @@ class TimelineCursorLayer extends StatelessWidget {
     )) {
       return null;
     }
-    final unitStart = _frameX(unit.startIndex);
-    final across = _acrossOf(standing.index, standing.index);
-    return placedAlong(
-      axis,
-      along: unitStart,
-      across: across.start,
-      alongExtent: _frameX(unit.endIndexExclusive) - unitStart,
-      acrossExtent: across.extent,
+    final wash = _washOn(standing.index, unit);
+    return Positioned.fromRect(
+      rect: wash.rect,
       child: DecoratedBox(
         key: const ValueKey<String>('timeline-standing-wash'),
-        decoration: timelineStandingWashDecorationAt(
-          cellExtent: metrics.frameCellWidth,
-          crossExtent: metrics.layerRowHeight,
-          block: unit.block,
-        ),
+        decoration: wash.decoration,
+      ),
+    );
+  }
+
+  /// The standing wash over [unit] on row [index] — where it stands
+  /// ([_unitRect]) and what it wears.
+  TimelineWash _washOn(int index, StandingUnit unit) => (
+    rect: _unitRect(index, unit),
+    decoration: timelineStandingWashDecorationAt(
+      cellExtent: metrics.frameCellWidth,
+      crossExtent: metrics.layerRowHeight,
+      block: unit.block,
+    ),
+  );
+
+  /// Where a wash over [unit] on row [index] stands — one answer for the
+  /// unit you stand on ([_washOn]) and the unit you hover ([_hoverWash]).
+  Rect _unitRect(int index, StandingUnit unit) {
+    final across = _acrossOf(index, index);
+    return rectAlong(
+      axis,
+      along: (
+        from: _frameX(unit.startIndex),
+        to: _frameX(unit.endIndexExclusive),
+      ),
+      across: (from: across.start, to: across.start + across.extent),
+    );
+  }
+
+  /// The unit the pointer hovers wears the hover's wash
+  /// ([timelineHoverWashDecorationAt] — a block, the standing wash; a cell
+  /// with none, the hover's lift): on any row, the unit a click there would
+  /// stand on ([_standingUnit]), where it is not the one [standing] is on —
+  /// 🗣️I-211-Q1 (유저 2026-12-10) 「호버하면서 서있는곳이면 색은 딱히
+  /// 안바뀜. 중첩안됨」.
+  Widget _hoverWash(
+    ValueListenable<TimelineFrameHover?> hover,
+    ({int index, bool lane})? standing,
+    int frame,
+    ColorScheme colorScheme,
+  ) {
+    final stood = standing == null
+        ? null
+        : (
+            index: standing.index,
+            unit: _standingUnit(rows[standing.index], frame),
+          );
+    return Positioned.fill(
+      child: TimelineHoverWash(
+        hover: hover,
+        washOf: (at) {
+          final index = rows.indexWhere((row) => row.address == at.row);
+          if (index < 0 || index >= edges.count) {
+            return null;
+          }
+          final unit = _standingUnit(rows[index], at.frame);
+          if (index == stood?.index && unit == stood?.unit) {
+            return null;
+          }
+          return (
+            rect: _unitRect(index, unit),
+            decoration: timelineHoverWashDecorationAt(
+              colorScheme: colorScheme,
+              cellExtent: metrics.frameCellWidth,
+              crossExtent: metrics.layerRowHeight,
+              block: unit.block,
+            ),
+          );
+        },
       ),
     );
   }

@@ -14,13 +14,16 @@ import 'package:anicel/src/ui/playback/shown_pace_readout.dart';
 
 /// 🗣️I-208 (유저 2026-12-09): the frames a second a run shows, on its
 /// panel's bar — Q1 b 「늘 보임」, 「22/24 fps」 (red short of the goal,
-/// 「–/24 fps」 stopped) · Q2 a 「최근 1초의 장 수를 1/4초마다」.
+/// 「–/24 fps」 stopped) · Q2 a 「최근 1초의 장 수를 1/4초마다」 · Q3 = 1
+/// (2026-12-10) 「목표는 프로젝트 값 그대로 · 따라가면 같은 값」, the pace at
+/// its place's left 「그래야 23.976에서 22가 됬을때 자리가 갑자기 안바뀌니까」.
 void main() {
-  const rate = ProjectFrameRate.integer(10);
+  const tenAFrame = ProjectFrameRate.integer(10);
   final theme = ThemeData();
   const words = ValueKey<String>('playback-shown-pace');
+  const goal = ValueKey<String>('playback-shown-goal');
 
-  Project project() => Project(
+  Project project([ProjectFrameRate rate = tenAFrame]) => Project(
     id: const ProjectId('project'),
     name: 'Project',
     frameRate: rate,
@@ -48,10 +51,13 @@ void main() {
 
   /// A run's controller, not playing yet, its pace read by the test's
   /// clock.
-  CanvasPlaybackController controller(WidgetTester tester) {
+  CanvasPlaybackController controller(
+    WidgetTester tester, [
+    ProjectFrameRate rate = tenAFrame,
+  ]) {
     final started = tester.binding.clock.now();
     final c = CanvasPlaybackController(
-      resolveProject: project,
+      resolveProject: () => project(rate),
       resolveActiveCutId: () => const CutId('cut'),
       resolveActiveTrackId: () => const TrackId('track'),
       resolveFrameRate: () => rate,
@@ -66,8 +72,11 @@ void main() {
     return c;
   }
 
-  Future<void> readout(WidgetTester tester, PaceRun? run) =>
-      tester.pumpWidget(
+  Future<void> readout(
+    WidgetTester tester,
+    PaceRun? run, [
+    ProjectFrameRate rate = tenAFrame,
+  ]) => tester.pumpWidget(
         MaterialApp(
           theme: theme,
           home: Material(
@@ -83,7 +92,8 @@ void main() {
       );
 
   String written(WidgetTester tester) =>
-      tester.widget<Text>(find.byKey(words)).data!;
+      '${tester.widget<Text>(find.byKey(words)).data}'
+      '${tester.widget<Text>(find.byKey(goal)).data}';
 
   Color? colour(WidgetTester tester) =>
       tester.widget<Text>(find.byKey(words)).style?.color;
@@ -108,15 +118,32 @@ void main() {
     c.detachTicker();
   }
 
-  test('the words are the pace over the goal, a dash where no run plays', () {
+  test('the words are the pace over the goal — the rate itself while the '
+      'run keeps its clock, its pace behind it, a dash where none plays', () {
     const ntsc = ProjectFrameRate.ntsc(24);
-    expect(shownPaceWords(null, ntsc), '–/24 fps');
-    expect(shownPaceWords(23.6, ntsc), '24/24 fps');
-    expect(shownPaceWords(22.4, ProjectFrameRate.fps24), '22/24 fps');
-    expect(shownPaceFallsShort(null, ntsc), isFalse, reason: 'stopped');
-    expect(shownPaceFallsShort(23.6, ntsc), isFalse,
-        reason: 'a 23.976 run that keeps time');
-    expect(shownPaceFallsShort(22.4, ntsc), isTrue);
+    String said(double? pace, ProjectFrameRate rate, {bool keeps = false}) =>
+        shownPaceFigure(pace, keepsItsClock: keeps, rate: rate) +
+        shownPaceGoal(rate);
+    expect(said(null, ntsc), '–/23.976 fps');
+    expect(said(23.6, ntsc, keeps: true), '23.976/23.976 fps');
+    expect(said(22.4, ntsc), '22/23.976 fps');
+    expect(said(24, ProjectFrameRate.fps24, keeps: true), '24/24 fps');
+    expect(said(22.4, ProjectFrameRate.fps24), '22/24 fps');
+    expect(
+      said(29.9, const ProjectFrameRate.ntsc(30), keeps: true),
+      '29.97/29.97 fps',
+    );
+    expect(
+      shownPaceFallsShort(null, keepsItsClock: false),
+      isFalse,
+      reason: 'stopped',
+    );
+    expect(shownPaceFallsShort(23.6, keepsItsClock: true), isFalse);
+    expect(
+      shownPaceFallsShort(23.97, keepsItsClock: false),
+      isTrue,
+      reason: 'behind its clock, however near its rate',
+    );
   });
 
   testWidgets('a run of its own is read a quarter second at a time',
@@ -170,6 +197,35 @@ void main() {
     await looks(tester, 20);
     expect(c.shownPerSecond, isNotNull, reason: '⛔premise: it plays');
     expect(written(tester), '–/10 fps');
+    await done(tester, c);
+  });
+
+  testWidgets('🚨a 23.976 run that keeps its clock reads its own rate, and '
+      'the pace stands at its place\'s left whatever it writes', (
+    tester,
+  ) async {
+    const ntsc = ProjectFrameRate.ntsc(24);
+    final c = controller(tester, ntsc);
+    await readout(
+      tester,
+      (controller: c, scope: PlaybackScope.activeCut),
+      ntsc,
+    );
+    final place = tester.getRect(find.byType(ShownPaceReadout));
+    final stood = tester.getRect(find.byKey(goal));
+    expect(written(tester), '–/23.976 fps', reason: 'nothing plays');
+    expect(tester.getRect(find.byKey(words)).left, place.left);
+    await play(tester, c);
+    // Looks a 60 Hz screen apart: none goes over a film frame.
+    for (var look = 0; look < 90; look += 1) {
+      await tester.pump(const Duration(microseconds: 16667));
+    }
+    expect(c.keepsItsClock, isTrue, reason: '⛔premise: on time');
+    expect(written(tester), '23.976/23.976 fps');
+    expect(colour(tester), isNot(theme.colorScheme.error));
+    expect(tester.getRect(find.byKey(words)).left, place.left);
+    expect(tester.getRect(find.byKey(goal)), stood, reason: 'the goal stays');
+    expect(tester.getRect(find.byType(ShownPaceReadout)), place);
     await done(tester, c);
   });
 

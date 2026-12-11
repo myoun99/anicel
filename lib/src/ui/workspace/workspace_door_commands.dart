@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../services/persistence/folder_grant.dart' show FolderGrant;
 import '../sheet/paper_editing.dart';
+import '../text/imported_fonts.dart' show ImportedFonts;
 
 /// The workspace's door as the top strip's 「파일 열기」 and 「폴더 열기」
 /// reach it (F-282): the WORKSPACE holds what the door hands files to —
@@ -10,7 +11,8 @@ import '../sheet/paper_editing.dart';
 /// hand or by key calls in. Unbound calls are no-ops.
 ///
 /// And what the export window edits its papers with ([paperEditing],
-/// I-127): the workspace holds the sheets' ink and switches too.
+/// I-127): the workspace holds the sheets' ink and switches too — and the
+/// faces the conte's PDF prints in ([fonts], I-215).
 class WorkspaceDoorCommands {
   VoidCallback? _openFiles;
   VoidCallback? _openPhotos;
@@ -18,6 +20,7 @@ class WorkspaceDoorCommands {
   VoidCallback? _openFolder;
   ValueSetter<List<FolderGrant>>? _openHanded;
   ValueGetter<PaperEditing?>? _paperEditing;
+  ValueGetter<ImportedFonts?>? _fonts;
   Object? _owner;
 
   /// ⚠️Owner-scoped — see `TimelineLayerNavCommands.bind` for the failure
@@ -30,6 +33,7 @@ class WorkspaceDoorCommands {
     required VoidCallback openFolder,
     required ValueSetter<List<FolderGrant>> openHanded,
     ValueGetter<PaperEditing?>? paperEditing,
+    ValueGetter<ImportedFonts?>? fonts,
   }) {
     _owner = owner;
     _openFiles = openFiles;
@@ -38,6 +42,7 @@ class WorkspaceDoorCommands {
     _openFolder = openFolder;
     _openHanded = openHanded;
     _paperEditing = paperEditing;
+    _fonts = fonts;
   }
 
   void unbind(Object owner) {
@@ -51,11 +56,16 @@ class WorkspaceDoorCommands {
     _openFolder = null;
     _openHanded = null;
     _paperEditing = null;
+    _fonts = null;
   }
 
   /// The papers' editing as the workspace on screen holds it, or null with
   /// none bound — a window then shows its papers without editing them.
   PaperEditing? get paperEditing => _paperEditing?.call();
+
+  /// The faces brought and carried, as the workspace on screen holds them
+  /// — null with none bound: a conte then prints in the app's own.
+  ImportedFonts? get fonts => _fonts?.call();
 
   /// 「파일 열기 ▸ 파일」: pick files of any kind, and take each where it
   /// goes.

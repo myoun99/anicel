@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/onion_skin_settings.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
+import '../../../tool/source_brackets.dart';
+import '../../helpers/dart_sources.dart';
+
 /// 🚨THE VALUE PICKER MARKS THE CURRENT VALUE BY COLOUR.
 ///
 /// Six flyouts used to spell this loop out, and all six marked the current
@@ -89,5 +92,66 @@ void main() {
     expect(picked, isNull);
     items.last.onSelected!();
     expect(picked, 'b');
+  });
+
+  // 🗣️F-691 (유저 2026-12-10): 「버튼 하나로 하고 누를때마다 바뀌게하고 이름
+  // 바뀌게하면 되잖아」 — the palettes' compact and cards, the pool's list
+  // and icons.
+  test('a way of looking that is one of two is ONE row: it reads the other '
+      'way, a press turns to it, and its key is the same either way', () {
+    final turned = <String>[];
+    PanelFlyoutItem row(String now) => ('list', 'icons').asFlyoutSwitch(
+      keyValue: 'probe-view',
+      now: now,
+      faceOf: (way) => (
+        label: 'label $way',
+        icon: way == 'icons' ? Icons.grid_view : Icons.view_list,
+      ),
+      onSwitched: turned.add,
+    );
+
+    for (final (now, other, icon) in [
+      ('list', 'icons', Icons.grid_view),
+      ('icons', 'list', Icons.view_list),
+    ]) {
+      final item = row(now);
+      expect(item.keyValue, 'probe-view', reason: now);
+      expect(item.label, 'label $other', reason: 'where a press goes');
+      expect(item.icon, icon, reason: now);
+      expect(item.checked, isNull, reason: 'it names a way, ticks none');
+      expect(item.selected, isFalse, reason: now);
+      item.onSelected!();
+    }
+    expect(turned, ['icons', 'list']);
+  });
+
+  // F-691: three ⋮ lists spelled the loop out again after it was one — the
+  // palettes' view, the pool's, the colour panel's — each ticking the way
+  // in force.
+  test("⛔no menu row ticks a value in force: `checked:` is a toggle's, "
+      'never a comparison', () {
+    final checks = <String>[];
+    for (final file in dartFilesUnder('lib/src/ui')) {
+      final code = codeOnly(file.readAsStringSync());
+      const call = 'PanelFlyoutItem(';
+      var at = code.indexOf(call);
+      while (at >= 0) {
+        final checked = namedArgument(code, at + call.length - 1, 'checked');
+        if (checked != null) checks.add('${libPath(file)} | $checked');
+        at = code.indexOf(call, at + 1);
+      }
+    }
+
+    expect(
+      checks,
+      contains('lib/src/ui/media/media_pool_panel.dart | now.presets'),
+      reason: "⛔premise: the scan reads the rows' ticks",
+    );
+    expect(
+      checks.where((check) => check.contains('==')),
+      isEmpty,
+      reason: 'the one in force is `selected` — asFlyoutChoices, or one row '
+          'of two (asFlyoutSwitch)',
+    );
   });
 }

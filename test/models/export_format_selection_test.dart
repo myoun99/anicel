@@ -327,5 +327,92 @@ void main() {
       }
       expect(ExportStillFormat.fromJson('gif'), ExportStillFormat.png);
     });
+
+    test('🗣️I-214-Q1 = 1: a still\'s packing — the defaults are each file '
+        'as it was written before it was asked, a choice round-trips, and '
+        'the PNG level clamps on write', () {
+      const before = ExportFormatSelection(kind: ExportMediaKind.still);
+      expect(
+        (
+          before.tgaRunLength,
+          before.tiffCompression,
+          before.pngLevel,
+          before.alphaKind,
+        ),
+        (
+          true,
+          ExportTiffCompression.deflate,
+          6,
+          ExportAlphaKind.straight,
+        ),
+      );
+      expect(before.toJson().keys, ['kind'], reason: 'defaults say nothing');
+
+      final asked = before.copyWith(
+        tgaRunLength: false,
+        tiffCompression: ExportTiffCompression.lzw,
+        pngLevel: 9,
+        alphaKind: ExportAlphaKind.premultiplied,
+      );
+      final back = ExportFormatSelection.fromJson(asked.toJson());
+      expect(
+        (back.tgaRunLength, back.tiffCompression, back.pngLevel, back.alphaKind),
+        (false, ExportTiffCompression.lzw, 9, ExportAlphaKind.premultiplied),
+      );
+      expect(back, asked);
+      for (final (field, other) in [
+        ('TGA', before.copyWith(tgaRunLength: false)),
+        ('TIFF', before.copyWith(tiffCompression: ExportTiffCompression.none)),
+        ('PNG', before.copyWith(pngLevel: 1)),
+        ('alpha', before.copyWith(alphaKind: ExportAlphaKind.premultiplied)),
+      ]) {
+        expect(other, isNot(before), reason: '$field tells two apart');
+      }
+      expect(before.copyWith(pngLevel: 0).pngLevel, 1);
+      expect(before.copyWith(pngLevel: 12).pngLevel, 9);
+    });
+
+    test('🗣️I-214-Q2 = 1: a WebP is lossless till lossy is asked, its '
+        'quality 75 till moved — both round-trip, both tell two apart, and '
+        'the quality clamps on write', () {
+      const before = ExportFormatSelection(kind: ExportMediaKind.still);
+      expect((before.webpLossy, before.webpQuality), (false, 75));
+      expect(before.toJson().keys, ['kind'], reason: 'defaults say nothing');
+
+      final asked = before.copyWith(webpLossy: true, webpQuality: 40);
+      final back = ExportFormatSelection.fromJson(asked.toJson());
+      expect((back.webpLossy, back.webpQuality), (true, 40));
+      expect(back, asked);
+      expect(before.copyWith(webpLossy: true), isNot(before));
+      expect(before.copyWith(webpQuality: 74), isNot(before));
+      expect(
+        before.copyWith(webpLossy: true).hashCode,
+        isNot(before.hashCode),
+      );
+      expect(before.copyWith(webpQuality: 0).webpQuality, 1);
+      expect(before.copyWith(webpQuality: 140).webpQuality, 100);
+    });
+
+    test('🗣️I-214-Q1 = 1: the alpha\'s kind is asked of a still that keeps '
+        'alpha — not of an opaque one, a PSD or a movie — and only there '
+        'does it premultiply', () {
+      const premultiplied = ExportFormatSelection(
+        kind: ExportMediaKind.still,
+        alphaKind: ExportAlphaKind.premultiplied,
+      );
+      expect(premultiplied.premultipliesAlpha, isTrue, reason: 'a PNG');
+      for (final (why, selection) in [
+        ('RGB', premultiplied.copyWith(channels: ExportChannels.rgb)),
+        ('a JPG', premultiplied.copyWith(stillFormat: ExportStillFormat.jpg)),
+        ('a PSD', premultiplied.copyWith(stillFormat: ExportStillFormat.psd)),
+        ('a movie', premultiplied.copyWith(kind: ExportMediaKind.video)),
+      ]) {
+        expect(
+          (selection.offersAlphaKind, selection.premultipliesAlpha),
+          (false, false),
+          reason: why,
+        );
+      }
+    });
   });
 }

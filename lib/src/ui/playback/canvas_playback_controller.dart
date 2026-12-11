@@ -259,9 +259,11 @@ class CanvasPlaybackController extends ChangeNotifier
   /// Frames not shown to keep real time this pass ([PlayheadWayCount]).
   int get droppedFrames => _way.dropped;
 
-  /// The frames a second the run showed over the last second
-  /// ([PlayheadWayCount.pace]) — null while nothing plays.
+  /// The frames a second the run showed this last second ([ShownPace]).
   double? get shownPerSecond => _run == null ? null : _way.pace.perSecond();
+
+  /// Whether the run kept its clock this last second ([ShownPace]).
+  bool get keepsItsClock => _run != null && _way.pace.keepsTime();
 
   /// 🚨★★★ T28 — PLAYING, OR NOT. There is no third state.
   ///
@@ -605,6 +607,7 @@ class CanvasPlaybackController extends ChangeNotifier
   /// ([onSeeked]) — the sound put back to the picture, as a run that waited
   /// for a picture goes on with it ([lookAgain]).
   void _putTheClockBackTo(int frame) {
+    _way.fellBehind();
     _setFrame(frame);
     _startTicker();
     onSeeked?.call(frame);
@@ -628,6 +631,7 @@ class CanvasPlaybackController extends ChangeNotifier
   /// The run stands on [standing], where its way stopped, and its clock
   /// with it until [frame]'s picture comes ([lookAgain]).
   void _waitFor(int frame, {required int standing}) {
+    _way.fellBehind();
     _waitingFor = frame;
     _stopTicker();
     _currentGlobalFrame = standing;

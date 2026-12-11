@@ -28,6 +28,12 @@ FLUTTER_PLUGIN_EXPORT void GpuEnginePluginCApiRegisterWithRegistrar(
 FLUTTER_PLUGIN_EXPORT void GpuEnginePluginCApiWarmTheDriver(
     FlutterDesktopGpuPreference preference);
 
+// Called by the runner on the platform thread once Flutter's screen stands
+// again after its context was lost (patch 0005): asks Flutter again which
+// adapter it draws with -- a driver reset gives the GPU a new LUID -- so
+// gpu_engine_flutter_adapter_luid names the one it stands on now.
+FLUTTER_PLUGIN_EXPORT void GpuEnginePluginCApiTheScreenStoodAgain(void);
+
 // Bound from Dart with dart:ffi (lib/src/texture_shim.dart).
 
 // The LUID of the adapter Flutter draws with, high part in the upper 32

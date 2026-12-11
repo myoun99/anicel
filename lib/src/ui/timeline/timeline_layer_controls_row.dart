@@ -14,6 +14,7 @@ import '../../models/layer_blend_mode.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_kind_choices.dart' show turnsBetweenKinds;
 import '../../models/layer_id.dart';
+import '../../models/movie_cel.dart' show isMovieReference;
 import '../../models/timeline_row_address.dart';
 import '../../models/app_input_settings.dart' show AppInput;
 import '../widgets/field_slider.dart';
@@ -35,6 +36,7 @@ import 'row_picture.dart';
 import '../widgets/rail_glyph_button.dart';
 import '../widgets/row_plate.dart';
 import '../widgets/tick_layer.dart';
+import '../widgets/warning_glyph.dart';
 import 'timeline_double_tap.dart'
     show TimelineLabelDoubleClick, timelineLabelDoubleTapDetector;
 import '../text/app_strings.dart' show AppText;
@@ -120,7 +122,8 @@ final class ControlsRowFace {
             a.clipsToBelow == b.clipsToBelow &&
             isAttachedLayer(a) == isAttachedLayer(b) &&
             a.attachedPlacement == b.attachedPlacement &&
-            _isReference(a) == _isReference(b));
+            _isReference(a) == _isReference(b) &&
+            a.unreadEntries.isEmpty == b.unreadEntries.isEmpty);
   }
 
   /// Whether the row stands on a file — what its reference button is
@@ -146,6 +149,7 @@ final class ControlsRowFace {
     isAttachedLayer(layer),
     layer.attachedPlacement,
     _isReference(layer),
+    layer.unreadEntries.isEmpty,
   );
 }
 
@@ -188,6 +192,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
     this.onOpenLayerLinks,
     this.onOpenCameraPath,
     this.isReferenceSourceShort = false,
+    this.isMoviePastAllowance = false,
     this.hasLanes = false,
     this.lanesExpanded = false,
     this.onToggleLanes,
@@ -318,6 +323,11 @@ class TimelineLayerControlsRow extends StatelessWidget {
   /// Whether this row asks its file for more film than the file has — the
   /// button turns red, and its popover says by how much.
   final bool isReferenceSourceShort;
+
+  /// Whether this row's movie is one the memory allowance had no room to
+  /// open — the row stands blank, and its name wears the warning
+  /// ([_nameText]).
+  final bool isMoviePastAllowance;
 
   /// AE-style property-lane twirl-down: layers with lanes get a chevron
   /// leading the row; rows without lanes keep an empty slot so labels stay
@@ -921,13 +931,56 @@ class TimelineLayerControlsRow extends StatelessWidget {
   /// It dims with the eye, as the colour label beside it does (I-62) — so it
   /// reads the eye the way that label does ([_markChip]), and a flip
   /// rebuilds the name and not the row.
+  ///
+  /// A row of a kind this build has no word for reads as a hidden row's
+  /// does, its warning lit after it (🗣️유저 12-10, card
+  /// files-open-across-versions-from-the-public-release -Q3: 「이름 + 경고
+  /// 아이콘 행」 — [WarningGlyph]); a row holding timeline entries of types
+  /// it has no word for wears the warning alone ([Layer.unreadEntries],
+  /// -Q6).
+  ///
+  /// A movie row keeps the same warning's place, lit while its movie is past
+  /// the memory allowance ([isMoviePastAllowance]): 🗣️유저 12-10
+  /// (a-session-opens-at-most-eight-movies-Q2 = 1): 「넘는 동영상 행은 빈
+  /// 종이 + ⚠ 경고(행 이름 옆, 다른 경고 행과 같은 모양)」 — what makes it
+  /// show is the row's 「래스터라이즈」. Kept unlit otherwise: the allowance
+  /// moves, and the name does not.
   Widget _nameText(BuildContext context) => RailEyeBuilder(
     layer: layer,
-    builder: (context, eye) => readableText(
-      axis,
-      layer.name,
-      style: layerRowNameStyleFor(layerRowNameStyle(context), shown: eye.shown),
-    ),
+    builder: (context, eye) {
+      final unread = layer.kind == LayerKind.unread;
+      final movie = isMovieReference(layer);
+      final name = readableText(
+        axis,
+        layer.name,
+        style: layerRowNameStyleFor(
+          layerRowNameStyle(context),
+          shown: eye.shown && !unread,
+        ),
+      );
+      if (!unread && layer.unreadEntries.isEmpty && !movie) {
+        return name;
+      }
+      final colours = Theme.of(context).colorScheme;
+      return Flex(
+        direction: axis,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(child: name),
+          if (unread || layer.unreadEntries.isNotEmpty)
+            WarningGlyph(
+              colours,
+              key: ValueKey<String>('layer-unread-${layer.id.value}'),
+            ),
+          if (movie)
+            WarningGlyph(
+              colours,
+              key: ValueKey<String>('layer-past-allowance-${layer.id.value}'),
+              lit: isMoviePastAllowance,
+            ),
+        ],
+      );
+    },
   );
 
   /// The box every glyph button of a row's own stands in — at the end of

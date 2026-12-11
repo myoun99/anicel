@@ -33,12 +33,22 @@ final class PlayheadWayCount {
   ///
   /// The frame it leaves, shown, is told to [pace] — as it wraps too: the
   /// pace runs on over the lap's end.
+  ///
+  /// A frame gone over, or left without its picture, is the run falling
+  /// behind its clock ([ShownPace.fellBehind]) — the wrap's too.
   void went({required bool back, required int passed, required bool shown}) {
     if (shown) {
       pace.shown();
     }
+    if (passed > 0 || !shown) {
+      pace.fellBehind();
+    }
     _dropped = back ? 0 : _dropped + passed + (shown ? 0 : 1);
   }
+
+  /// The run fell behind its clock with no frame dropped: its clock put
+  /// back to a picture, or a wait for one ([ShownPace.fellBehind]).
+  void fellBehind() => pace.fellBehind();
 
   /// The run starts again, or is put on a frame: nothing counted is its.
   void startAfresh() {

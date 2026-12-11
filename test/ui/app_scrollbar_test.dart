@@ -36,7 +36,9 @@ void main() {
       expect(geometry.thumbExtent, 32);
     });
 
-    test('thumb fills the lane when there is nothing to scroll', () {
+    // 🗣️F-692 (유저 2026-12-10): 「필요해지면 보이도록 … 공간은 지금처럼
+    // 항상 차지」. ↩️The thumb filled the lane.
+    test('there is no thumb when there is nothing to scroll', () {
       final geometry = AppScrollbarGeometry(
         trackExtent: 240,
         viewportExtent: 240,
@@ -46,7 +48,7 @@ void main() {
       );
 
       expect(geometry.canScroll, isFalse);
-      expect(geometry.thumbExtent, 240);
+      expect(geometry.thumbExtent, 0);
       expect(geometry.thumbStart, 0);
     });
 
@@ -358,30 +360,26 @@ void main() {
       expect(thumbColour(tester), AppColors.hairlineStrong);
     });
 
-    testWidgets('a press lights the thumb even with nothing to scroll', (
-      tester,
-    ) async {
-      // The timeline rails live in this state whenever the layer list is
-      // short: the thumb fills the lane and the drag recognisers bail out
-      // early, which is exactly why pressing them used to do nothing at
-      // all — no movement AND no colour (user-reported).
+    // 🗣️F-692 (유저 2026-12-10): 「역시 필요해지면 보이도록 … 공간은
+    // 지금처럼 항상 차지」 — the timeline rails stand so whenever the layer
+    // list is short, and a panel's list whenever it fits. ↩️A full-lane
+    // thumb stood there, lit by a press so it would not read as dead.
+    testWidgets('with nothing to scroll the lane stays and holds no thumb; '
+        'it comes when there is something to scroll', (tester) async {
       await pumpBar(
         tester,
         axis: Axis.vertical,
         viewportExtent: 300,
         contentExtent: 100,
       );
-      final bar = find.byKey(
-        const ValueKey<String>('app-scrollbar-under-test'),
-      );
+      final lane = find.byKey(const ValueKey<String>('app-scrollbar-lane'));
+      final thumb = find.byKey(const ValueKey<String>('app-scrollbar-thumb'));
+      expect(tester.getSize(lane), const Size(14, laneSize));
+      expect(thumb, findsNothing);
 
-      final gesture = await tester.startGesture(tester.getCenter(bar));
-      await tester.pump();
-      expect(thumbColour(tester), AppColors.accent);
-
-      await gesture.up();
-      await tester.pump();
-      expect(thumbColour(tester), AppColors.hairlineStrong);
+      await pumpBar(tester, axis: Axis.vertical);
+      expect(tester.getSize(lane), const Size(14, laneSize));
+      expect(thumb, findsOneWidget);
     });
 
     testWidgets('hovering brightens the thumb to white', (tester) async {

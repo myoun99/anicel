@@ -4,7 +4,7 @@
 // opens them (a .tvpp dropped on the window).
 //
 //   STORE_IN=<folder of the cuts' .tvpp> STORE_OUT=<folder> \
-//   STORE_DEVICES=desktop,ipad,tablet,iphone,phone \
+//   STORE_DEVICES=desktop,mac,ipad,tablet,iphone,phone \
 //     flutter test --run-skipped -j 1 test/store_shots
 //
 // writes `<device>/<lang>/<scene>.png` under STORE_OUT (default
@@ -948,12 +948,22 @@ typedef StoreDevice = ({
 /// 같이 찍을수있나」 · 「콘솔페이지든 뭐던 다양한 크기 요구될테니 그거에
 /// 맞게」 (유저 2026-12-01). The phones stand upright: 「폰용은 클튜
 /// 확인하니 세로로했거든? 그래서 세로로 한번 해줘」 (유저 2026-12-03).
+/// The Mac App Store takes 16:10 only — 1280 × 800, 1440 × 900, 2560 × 1600
+/// or 2880 × 1800 (2026-12-11, App Store Connect's screenshot
+/// specifications); the Mac joined the first day (release-readiness-Q3).
 const List<StoreDevice> storeDevices = [
   (
     name: 'desktop',
     size: Size(1920, 1080),
     ratio: 2,
     platform: TargetPlatform.windows,
+    scale: null,
+  ),
+  (
+    name: 'mac',
+    size: Size(1440, 900),
+    ratio: 2,
+    platform: TargetPlatform.macOS,
     scale: null,
   ),
   (

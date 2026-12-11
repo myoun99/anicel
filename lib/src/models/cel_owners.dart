@@ -6,8 +6,11 @@ import 'frame.dart';
 import 'frame_id.dart';
 import 'layer.dart';
 import 'layer_id.dart';
+import 'layer_kind.dart';
 import 'project.dart';
 import 'timesheet_ink_keys.dart';
+import 'track.dart';
+import 'track_id.dart';
 import 'viewer_ink_keys.dart';
 
 /// Whether a cel's owner is still in [Project] — each set gathered once, on
@@ -25,6 +28,18 @@ import 'viewer_ink_keys.dart';
 /// of them (`canonicalOf`), and a linked cut's survive it — the canonical's
 /// cels re-key onto the member that takes over (`linksWithoutCuts`). A
 /// picture a row lists and no block shows is the row's still.
+///
+/// A row of a kind this build has no word for ([LayerKind.unread]) holds
+/// every picture under its name: which it lists is in what the file wrote,
+/// which this build does not read, and the row goes back as it came —
+/// 🗣️files-open-across-versions-from-the-public-release-Q3 (유저
+/// 2026-12-10, 「메모대로 — 늘 열고, 못 불러온 것은 경고 행으로」), its
+/// pictures with it. ↩️It listed none, so an open let them go and its
+/// first save took them out of the file (저장 2026-12-11). A track of such a
+/// kind ([Track.unread]) holds every picture under its name the same way,
+/// and its cuts are in what its file wrote too: while there is one, a
+/// sheet's ink of a cut no track this build reads holds may be one of its
+/// cuts', and is held.
 ///
 /// A conte entry belongs to its storyboard block ("ink dies with the block"
 /// — the block its `ExposureMemo.inkId` names, in its cut); one that names
@@ -57,6 +72,18 @@ class CelOwners {
       for (final cut in track.cuts)
         cut.id: [...cut.layers, ...track.seLayers, track.transitionLayer],
   };
+  /// Each cut's rows of a kind this build has no word for.
+  late final Set<(CutId, LayerId)> _unreadRows = {
+    for (final MapEntry(key: cutId, value: rows) in _rowsOfCut.entries)
+      for (final row in rows)
+        if (row.kind == LayerKind.unread) (cutId, row.id),
+  };
+
+  /// The tracks of a kind this build has no word for.
+  late final Set<TrackId> _unreadTracks = {
+    for (final track in _project.tracksOfEveryTimeline)
+      if (track.unread != null) track.id,
+  };
   final Map<(CutId, LayerId), Set<FrameId>> _listed = {};
   late final Set<(CutId, String)> _blocks = writtenConteBlocks(_project);
   late final Set<String> _carries = {
@@ -64,6 +91,9 @@ class CelOwners {
   };
 
   bool stillHold(BrushFrameKey key) {
+    if (_mayBeOfATrackUnread(key)) {
+      return true;
+    }
     if (isConteInkKey(key)) {
       final inkId = conteInkRowIdOf(key);
       return inkId != null && _blocks.contains((key.cutId, inkId));
@@ -74,7 +104,22 @@ class CelOwners {
     if (isEnvelopeInkKey(key) || isTimesheetInkKey(key)) {
       return _rowsOfCut.containsKey(key.cutId);
     }
-    return _picturesListedAt(key.cutId, key.layerId).contains(key.frameId);
+    return _unreadRows.contains((key.cutId, key.layerId)) ||
+        _picturesListedAt(key.cutId, key.layerId).contains(key.frameId);
+  }
+
+  /// Whether [key] names a picture of a track of a kind this build has no
+  /// word for — a drawing under its name, or a sheet's ink of a cut no
+  /// track this build reads holds, while there is one.
+  bool _mayBeOfATrackUnread(BrushFrameKey key) {
+    if (_unreadTracks.isEmpty) {
+      return false;
+    }
+    if (isConteInkKey(key) || isEnvelopeInkKey(key) ||
+        isTimesheetInkKey(key)) {
+      return !_rowsOfCut.containsKey(key.cutId);
+    }
+    return _unreadTracks.contains(key.trackId);
   }
 
   /// The pictures the row [layerId] of [cutId] lists — none where the cut

@@ -43,7 +43,6 @@ import '../widgets/ellipsis_text.dart';
 import '../widgets/inline_edit_field.dart';
 import '../widgets/owning_draggable.dart';
 import '../widgets/panel_flyout.dart';
-import '../widgets/pill_strip.dart';
 import '../widgets/rail_glyph_button.dart' show RailPlateButton;
 import '../widgets/stand_on_reorder_list.dart';
 import 'color_hex.dart';
@@ -101,12 +100,14 @@ const double _compactGap = 4;
 /// narrower than this, so the 시안 stands as drawn.
 const double _compactMaxExtent = 24;
 
-/// The cards: three big places to a row, each over its colour's hex.
+/// The cards: three big places to a row, each over its colour's name and
+/// its hex.
 const int _cardColumns = 3;
 const double _cardExtent = 56;
 const double _cardRowGap = 10;
 const double _cardColumnGap = 8;
 const double _cardHexGap = 4;
+const double _cardNameHeight = 14;
 const double _cardHexHeight = 12;
 
 /// [count] cells, [columns] to a row, each as [cell] sizes it — the
@@ -178,12 +179,25 @@ class _CompactPlaces extends StatelessWidget {
   }
 }
 
-/// A palette's places as cards: three to a row, each over its hex.
+/// A palette's places as cards: three to a row, each over its name and its
+/// hex.
+///
+/// 🗣️I-210 (유저 2026-12-10): 「색 값만 나오는데 그 위 줄로 이름도 뜨도록.
+/// 이름은 항상 있어야 행/열이 안깨지니 항상있게」 — the name's line stands
+/// over every card, a place with no colour's too, so the cards of a row
+/// stand level.
 class _CardPlaces extends StatelessWidget {
-  const _CardPlaces({required this.colors, required this.place});
+  const _CardPlaces({
+    required this.colors,
+    required this.place,
+    required this.name,
+  });
 
   final List<int?> colors;
   final Widget Function(int index, double extent) place;
+
+  /// The name over card [index]'s hex.
+  final Widget Function(int index) name;
 
   @override
   Widget build(BuildContext context) {
@@ -212,6 +226,7 @@ class _CardPlaces extends StatelessWidget {
                     child: place(index, _cardExtent),
                   ),
                   const SizedBox(height: _cardHexGap),
+                  SizedBox(height: _cardNameHeight, child: name(index)),
                   SizedBox(
                     height: _cardHexHeight,
                     child: Text(
@@ -366,8 +381,109 @@ class _PalettePlaces extends StatelessWidget {
       PaletteView.cards => _CardPlaces(
         colors: [for (final index in shown) palette.slots[index]?.color],
         place: place,
+        name: (at) => _cardName(shown[at]),
       ),
     };
+  }
+
+  /// Place [index]'s name on its card — none for a place with no colour,
+  /// and read only in a locked palette, whose places do not change.
+  Widget _cardName(int index) {
+    final place = palette.slots[index];
+    if (place == null) {
+      return const SizedBox.shrink();
+    }
+    return _CardName(
+      keyValue: 'palette-${palette.id}-card-$index-name',
+      name: place.name,
+      onRenamed: palette.locked
+          ? null
+          : (name) => hands.put(palette.id, index, place.named(name)),
+    );
+  }
+}
+
+/// A palette place's name as it reads, in its window and on its card — or
+/// 「이름」 in the disabled ink while it has none (F-640's window, I-210's
+/// cards: 「이름 없을땐 이름변경하는창에서 뜨는것처럼 비활성화된 "이름"」).
+EllipsisText _placeNameText(
+  String name, {
+  Key? key,
+  required TextStyle style,
+  TextAlign? textAlign,
+}) {
+  final named = name.isNotEmpty;
+  return EllipsisText(
+    named ? name : AppText.strings.commonNameField,
+    key: key,
+    maxLines: 1,
+    textAlign: textAlign,
+    style: style.copyWith(
+      color: dimmedIfDisabled(style.color ?? AppColors.text, enabled: named),
+    ),
+  );
+}
+
+/// A card's name over its hex (I-210): a press types a new one where it
+/// stands — 🗣️I-210 (유저 2026-12-10): 「이름쪽 누르면 그자리에서
+/// 편집가능하게」 — in the field a palette's own name is typed into where it
+/// stands ([InlineEditField.name]), bare, so the line keeps its height.
+class _CardName extends StatefulWidget {
+  const _CardName({
+    required this.keyValue,
+    required this.name,
+    required this.onRenamed,
+  });
+
+  final String keyValue;
+  final String name;
+
+  /// The name typed — a blank one takes it off, as the window's rename
+  /// does. Null where the name is read only.
+  final ValueChanged<String>? onRenamed;
+
+  @override
+  State<_CardName> createState() => _CardNameState();
+}
+
+class _CardNameState extends State<_CardName> {
+  bool _typing = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = ColorStatusBar.readout.copyWith(color: AppColors.text);
+    final onRenamed = widget.onRenamed;
+    if (_typing && onRenamed != null) {
+      return InlineEditField.name(
+        fieldKey: ValueKey<String>('${widget.keyValue}-input'),
+        initialText: widget.name,
+        textStyle: style,
+        textAlign: TextAlign.center,
+        onSubmit: (name) {
+          setState(() => _typing = false);
+          onRenamed(name);
+        },
+        onCancel: () => setState(() => _typing = false),
+      );
+    }
+    final text = Center(
+      child: _placeNameText(
+        widget.name,
+        key: ValueKey<String>(widget.keyValue),
+        style: style,
+        textAlign: TextAlign.center,
+      ),
+    );
+    if (onRenamed == null) {
+      return text;
+    }
+    // A clear plate, as the palette's own name is ([RailPlateButton]).
+    return RailPlateButton(
+      tooltip: '',
+      onPressed: () => setState(() => _typing = true),
+      shape: AppShapes.container(AppShapes.wellRadius),
+      child: text,
+    );
   }
 }
 
@@ -407,18 +523,14 @@ class _PlaceName extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder<PaletteColor>(
     valueListenable: held,
     builder: (context, place, _) {
-      final named = place.name.isNotEmpty;
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Flexible(
-            child: EllipsisText(
-              named ? place.name : AppText.strings.commonNameField,
+            child: _placeNameText(
+              place.name,
               key: const ValueKey<String>('palette-place-name'),
-              maxLines: 1,
-              style: AnchoredPopupText.title.copyWith(
-                color: dimmedIfDisabled(AppColors.text, enabled: named),
-              ),
+              style: AnchoredPopupText.title.copyWith(color: AppColors.text),
             ),
           ),
           AppIconButton(
@@ -686,6 +798,55 @@ class PaletteUnderPicker extends StatelessWidget {
   }
 }
 
+/// 「팔레트 N」, one past the highest N among [palettes] so named
+/// (I-131-Q2).
+String newPaletteName(ColorPaletteState palettes) {
+  final strings = AppText.strings;
+  var highest = 0;
+  for (final palette in palettes.palettes) {
+    highest = math.max(highest, strings.paletteNumberOf(palette.name) ?? 0);
+  }
+  return strings.paletteNumbered(highest + 1);
+}
+
+/// The palette panel's ⋮: how every palette shows (I-131-Q2), and a new
+/// one. What each changes is [palettes] as it stands when it RUNS.
+///
+/// 🗣️I-212 (유저 2026-12-10): 「팔레트패널의 경우 작게/카드 전환을
+/// 설정버튼만들어서 넣고, 새 팔레트 추가도 거기 넣고」. ↩️A row over the
+/// recent colours held them. The view is one row since F-691
+/// ([PanelFlyoutSwitch]).
+List<PanelFlyoutEntry> paletteSettingsEntries(
+  ColorPaletteState Function() palettes,
+  ValueChanged<ColorPaletteState> onPalettesChanged,
+) {
+  final strings = AppText.strings;
+  void change(ColorPaletteState Function(ColorPaletteState now) edit) =>
+      onPalettesChanged(edit(palettes()));
+  return [
+    (PaletteView.compact, PaletteView.cards).asFlyoutSwitch(
+      keyValue: 'palette-view',
+      now: palettes().view,
+      faceOf: (view) => (
+        label: switch (view) {
+          PaletteView.compact => strings.paletteViewCompact,
+          PaletteView.cards => strings.paletteViewCards,
+        },
+        icon: null,
+      ),
+      onSwitched: (view) => change((now) => now.withView(view)),
+    ),
+    const PanelFlyoutDivider(),
+    PanelFlyoutItem(
+      keyValue: 'palette-new',
+      label: strings.paletteNew,
+      icon: Icons.add,
+      onSelected: () =>
+          change((now) => now.withNewPalette(newPaletteName(now))),
+    ),
+  ];
+}
+
 /// The palette panel: every palette, the recent colours over them.
 class ColorPalettesPanel extends StatefulWidget {
   const ColorPalettesPanel({
@@ -715,19 +876,6 @@ class _ColorPalettesPanelState extends State<ColorPalettesPanel> {
   void _change(
     ColorPaletteState Function(ColorPaletteState palettes) change,
   ) => widget.onPalettesChanged(change(widget.palettes));
-
-  /// 「팔레트 N」, one past the highest N among the palettes so named
-  /// (I-131-Q2).
-  String _newName() {
-    final strings = AppText.strings;
-    var highest = 0;
-    for (final palette in widget.palettes.palettes) {
-      highest = math.max(highest, strings.paletteNumberOf(palette.name) ?? 0);
-    }
-    return strings.paletteNumbered(highest + 1);
-  }
-
-  void _newPalette() => _change((now) => now.withNewPalette(_newName()));
 
   Future<void> _delete(NamedPalette palette) {
     final strings = AppText.strings;
@@ -801,43 +949,6 @@ class _ColorPalettesPanelState extends State<ColorPalettesPanel> {
         onSelected: () => unawaited(_delete(palette)),
       ),
     ];
-  }
-
-  Widget _top() {
-    final strings = AppText.strings;
-    final view = widget.palettes.view;
-    return Row(
-      children: [
-        // The view is every palette's at once (I-131-Q2).
-        Flexible(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: PillStrip(
-              items: [
-                for (final (choice, label) in [
-                  (PaletteView.compact, strings.paletteViewCompact),
-                  (PaletteView.cards, strings.paletteViewCards),
-                ])
-                  PillItem(
-                    keyValue: 'palette-view-${choice.name}',
-                    label: label,
-                    selected: view == choice,
-                    onTap: () => _change((now) => now.withView(choice)),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        AppIconButton(
-          keyValue: 'palette-new',
-          tooltip: AppText.strings.paletteNew,
-          // 「＋가 있는 모든 곳, 공통적으로」 — the glyph wears the accent,
-          // not the button around it.
-          icon: Icon(Icons.add, color: AppColors.addGlyph(enabled: true)),
-          onPressed: _newPalette,
-        ),
-      ],
-    );
   }
 
   /// The name: a press folds the palette or opens it, and a drag that
@@ -957,9 +1068,8 @@ class _ColorPalettesPanelState extends State<ColorPalettesPanel> {
   Widget _header(_Hands hands) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _top(),
       Padding(
-        padding: const EdgeInsets.only(top: 10, bottom: 4),
+        padding: const EdgeInsets.only(bottom: 4),
         child: Text(
           AppText.strings.colorRecent,
           style: Theme.of(context).textTheme.labelSmall,

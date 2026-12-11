@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import '../core/frozen_collections.dart';
 import 'camera_instruction.dart';
 import 'camera_moves.dart';
@@ -636,9 +634,7 @@ class TimesheetDocument {
       sheetKind: sheetKind,
       xdtsForm: xdtsForm,
       xdtsColumns: xdtsColumns,
-      unprintedCelRows:
-          math.max(0, actionLayers.length - celBlocks.action) +
-          math.max(0, cellLayers.length - celBlocks.cel),
+      unprintedCelRows: sheetKind.celRowsLeftOff(sources.celRows),
       pageFrameCount: pageFrameCount,
       columns: frozenList(columns),
       books: frozenList(
@@ -832,10 +828,11 @@ class TimesheetDocument {
   /// viewer widens both blocks to, under the sheet and its ink.
   final int xdtsColumns;
 
-  /// The cel rows the paper has no column for: on a company's paper, which
-  /// does not widen, those past its blocks' columns — printed nowhere and
-  /// warned of. 🗣️I-197-Q6 (유저 2026-12-09): 「넘친 행은 안 찍고 경고」.
-  /// None on any other paper: its blocks grow for its rows.
+  /// The cel rows the paper has no column for
+  /// ([TimesheetSheetRowsLeftOff.celRowsLeftOff]): on a company's paper,
+  /// which does not widen, those past its blocks' columns — printed nowhere
+  /// and warned of. 🗣️I-197-Q6 (유저 2026-12-09): 「넘친 행은 안 찍고
+  /// 경고」. None on any other paper: its blocks grow for its rows.
   final int unprintedCelRows;
 
   /// Rows per paper page ([TimesheetSheet.pageFramesAt]).

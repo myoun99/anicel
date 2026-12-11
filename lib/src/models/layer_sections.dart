@@ -34,6 +34,9 @@ TimelineSection timelineSectionForLayerKind(LayerKind kind) {
     LayerKind.image ||
     LayerKind.folder ||
     LayerKind.adjustment => TimelineSection.drawing,
+    // A row of a kind this build has no word for stands where its file put
+    // it, among the drawing rows, the section most rows stand in.
+    LayerKind.unread => TimelineSection.drawing,
     LayerKind.se => TimelineSection.se,
     // The TRANSITION row is a camera-section row like the direction row it
     // is made of — it just belongs to the track instead of the cut.

@@ -17,6 +17,7 @@ import '../text/app_strings.dart';
 import '../text/model_vocabulary.dart' show SoundPresetWords;
 import '../widgets/panel_flyout.dart';
 import 'colour_edit_rows.dart';
+import 'instance_editor_commands.dart' show stripLeadingZerosOn;
 import 'layer_label_controls.dart' show layerKindDisplayName, layerKindIcon;
 import 'layer_name_commands.dart' show renameActiveLayerWithDialog;
 import 'toolbar_panel_context.dart';
@@ -65,7 +66,7 @@ class TimelineBarMenus {
     ...cutMenuEntries(context, session),
     ...layer(context),
     ...addLayer(),
-    ...frame(),
+    ...frame(context),
     ...colourEdit(context),
     ...effects(),
   ]).toList();
@@ -83,6 +84,7 @@ class TimelineBarMenus {
     LayerKind.folder => 'folder',
     LayerKind.camera => 'camera',
     LayerKind.transition => 'transition',
+    LayerKind.unread => 'unread',
   };
 
   /// The band over the layer pill's ＋ — every kind it can add.
@@ -254,15 +256,15 @@ class TimelineBarMenus {
   }
 
   /// A track's fixture row takes no row verb from here
-  /// ([LayerKind.isTrackFixture]) — selecting the transition row must not
-  /// light up rename (↩️it said duplicate, which F-455 moved to the shared
-  /// pill).
+  /// ([LayerKind.takesANewName]), nor an unread row — selecting the
+  /// transition row must not light up rename (↩️it said duplicate, which
+  /// F-455 moved to the shared pill).
   ///
   /// The rename row's gate (I-154). ↩️A getter since ① moved rename onto
   /// the pill, whose button and this menu had to answer the same question.
   bool get canEditActiveLayer {
     final active = session.activeLayer;
-    return active != null && !active.kind.isTrackFixture;
+    return active != null && active.kind.takesANewName;
   }
 
   /// The layer pill's menu. [context] is where a row's window opens
@@ -358,45 +360,46 @@ class TimelineBarMenus {
     ];
   }
 
-  /// The frame pill's menu.
-  List<PanelFlyoutEntry> frame() {
+  // ⛔EDIT INSTANCE IS NOT HERE — ① moved it onto the frame pill (유저
+  // 확정: 「프레임 알약 밖으로: 딜리트 · Edit Instance」). The delete half
+  // of that sentence went further, to the shared pill, but ⑰ sent it
+  // there — 「밖으로」 on its own means out of the menu.
+  // ⛔COPY AND THE PASTES ARE NOT HERE — ㉕ put them on the SHARED pill
+  // (확정 #11), beside the one delete. They belong to no noun: what they
+  // act on is whatever is selected, which is exactly the sentence that
+  // pill exists to say.
+  // ⛔DELETE IS NOT HERE EITHER (T24, 유저 2026-08-13: 「프레임알약
+  // 삭제버튼 … 일단 삭제. 공통버튼에 존재하니까」). It was the last
+  // duplicate: the shared pill's one delete falls through to this exact
+  // verb when nothing else is selected, so the menu item reached
+  // `deleteCellAtCurrentFrame` by a second road under a second gate.
+  //
+  // ⚠️The ladder is the difference, and it is the confirmed law rather
+  // than a loss: with rows selected the one delete deletes ROWS
+  // (확정 D2, 컷 > 레이어 > 셀), so deleting just the cell now means
+  // clearing the row selection first. That is what "하나의 딜리트"
+  // means — the button asks what is selected instead of the reach
+  // deciding for it.
+  //
+  // ⛔THE FRAME'S DUPLICATE PAIR IS GONE (유저 2026-09-01, F-62):
+  // 「프레임 버튼 안에 있는 **복제/링크복제 버튼삭제. 쓸일없음.**
+  // 잔재도제거」.
+  //
+  // ⚠️This REVERSES 유저 확정 2026-08-13 (「복제는 현재 액티브인 대상을
+  // 상대로 적용하는 것 … 각각 독립복제 / 링크복제」, per noun) and T24's
+  // 「남기고 나중에 기능추가할거야」 — kept here rather than deleted
+  // silently, because the next reader would otherwise find the old
+  // decision and put the pair back.
+  //
+  // ⚠️`duplicateActiveBlock` STAYS. It is not the button's leftover: the
+  // splice tests drive it directly, and F-62's other half (「프레임
+  // 복사후 독립붙여넣기시 그림이 복제되지 않는다」) is about the same
+  // machinery. A verb with no button is not dead code here — it is the
+  // verb the paste path needs.
+  /// The frame pill's menu — the 「프레임」 button's list. [context] is where
+  /// a window a row opens opens.
+  List<PanelFlyoutEntry> frame(BuildContext context) {
     return [
-      // ⛔EDIT INSTANCE IS NOT HERE — ① moved it onto the frame pill (유저
-      // 확정: 「프레임 알약 밖으로: 딜리트 · Edit Instance」). The delete half
-      // of that sentence went further, to the shared pill, but ⑰ sent it
-      // there — 「밖으로」 on its own means out of the menu.
-      // ⛔COPY AND THE PASTES ARE NOT HERE — ㉕ put them on the SHARED pill
-      // (확정 #11), beside the one delete. They belong to no noun: what they
-      // act on is whatever is selected, which is exactly the sentence that
-      // pill exists to say.
-      // ⛔DELETE IS NOT HERE EITHER (T24, 유저 2026-08-13: 「프레임알약
-      // 삭제버튼 … 일단 삭제. 공통버튼에 존재하니까」). It was the last
-      // duplicate: the shared pill's one delete falls through to this exact
-      // verb when nothing else is selected, so the menu item reached
-      // `deleteCellAtCurrentFrame` by a second road under a second gate.
-      //
-      // ⚠️The ladder is the difference, and it is the confirmed law rather
-      // than a loss: with rows selected the one delete deletes ROWS
-      // (확정 D2, 컷 > 레이어 > 셀), so deleting just the cell now means
-      // clearing the row selection first. That is what "하나의 딜리트"
-      // means — the button asks what is selected instead of the reach
-      // deciding for it.
-      //
-      // ⛔THE FRAME'S DUPLICATE PAIR IS GONE (유저 2026-09-01, F-62):
-      // 「프레임 버튼 안에 있는 **복제/링크복제 버튼삭제. 쓸일없음.**
-      // 잔재도제거」.
-      //
-      // ⚠️This REVERSES 유저 확정 2026-08-13 (「복제는 현재 액티브인 대상을
-      // 상대로 적용하는 것 … 각각 독립복제 / 링크복제」, per noun) and T24's
-      // 「남기고 나중에 기능추가할거야」 — kept here rather than deleted
-      // silently, because the next reader would otherwise find the old
-      // decision and put the pair back.
-      //
-      // ⚠️`duplicateActiveBlock` STAYS. It is not the button's leftover: the
-      // splice tests drive it directly, and F-62's other half (「프레임
-      // 복사후 독립붙여넣기시 그림이 복제되지 않는다」) is about the same
-      // machinery. A verb with no button is not dead code here — it is the
-      // verb the paste path needs.
       // D40: the whole-row select. ⛔NOT gated on servesActiveLayerVerbs —
       // the storyboard half is the point (컷블록도 동일 작동): each panel
       // context resolves its OWN standing row, cut row included.
@@ -407,6 +410,24 @@ class TimelineBarMenus {
         icon: Icons.select_all,
         enabled: panel.canSelectRowSpan,
         onSelected: panel.selectRowSpan,
+      ),
+      // 🗣️I-206 (유저 2026-12-09): 「타임라인쪽 프레임 버튼에 들어가는 새
+      // 버튼. 0 제거 버튼. 대상 선택같은건 다른거랑 똑같음」 — the frame
+      // pill's verbs' targets: the selection's drawings, else the one under
+      // the cursor. A join it would make asks first ([stripLeadingZerosOn]),
+      // there at [context].
+      // 🗣️(유저 2026-12-10): 「프레임 알약이 아니라 프레임이라는 이름의 버튼
+      // 안에 리스트로 넣으란얘기임. 이름은 이름 앞자리 0 제거가 정확해보이고」
+      // — a row of this list, named for what it changes. ↩️It stood at the
+      // end of the pill's first group as 앞자리 0 제거 (12-09).
+      PanelFlyoutItem(
+        keyValue: 'strip-leading-zeros-button',
+        label: editorActionLabel(EditorActionIds.frameStripLeadingZeros),
+        shortcuts: const [EditorActionIds.frameStripLeadingZeros],
+        icon: Icons.exposure_zero,
+        enabled: panel.canStripLeadingZeros,
+        onSelected: () =>
+            unawaited(stripLeadingZerosOn(context, session, panel: panel)),
       ),
     ];
   }

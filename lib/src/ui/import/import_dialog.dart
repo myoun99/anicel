@@ -63,6 +63,7 @@ import '../text/pixel_size_label.dart';
 import '../widgets/app_window.dart';
 import '../widgets/dock_edge_splitter.dart';
 import '../widgets/panel_flyout.dart' show showPanelFlyout;
+import '../widgets/pill_strip.dart' show TogglePill;
 import '../menu/open_from_rows.dart';
 import '../text/model_vocabulary.dart';
 
@@ -463,6 +464,18 @@ typedef _Shown = ({
 class _ImportDialogState extends State<ImportDialog> {
   final List<String> _files = [];
 
+  /// The pictures of the numbered runs set apart ([_setApart]), each by
+  /// its pool key, to the row its run stood as.
+  final Map<String, String> _apartFrom = {};
+
+  /// The pictures set apart that were not handed in: listed for their run,
+  /// and gone from the list again with it ([_setTogether]).
+  final Set<String> _listedForApart = {};
+
+  /// What a run's row answered when its run was set apart — its span, its
+  /// fit, its label — answered again when it is set together.
+  final Map<String, ImportFileSettings?> _answeredTogether = {};
+
   /// Whether [path]'s row only REGISTERS — its 넣을 곳 is 「미디어」 — as
   /// its row answers ([ImportFileSettings.intoPool]), unless the context
   /// answered: a pool's door registers every row ([ImportDialog.poolOnly],
@@ -697,8 +710,9 @@ class _ImportDialogState extends State<ImportDialog> {
       mark: labelOfPickedPicture(
         mediaFileName(path),
         folderName: _personsFolderOf(path),
-        // By its names: whether it is placed is the seed's own answer.
-        inARun: _namedRunOf(path) != null,
+        // By its names: whether it is placed is the seed's own answer. A
+        // picture set apart from its run is a picture of its own.
+        inARun: _namedRunOf(path) != null && !_isApart(path),
       ),
     );
     final preset = _poolEntryFor(path)?.preset;
@@ -767,8 +781,9 @@ class _ImportDialogState extends State<ImportDialog> {
       SessionScratch.isOpenedCopy(path) ? null : mediaParentFolderName(path);
 
   /// The pictures [path] can run with, each at its path by its name: the
-  /// files of its folder, and the files handed in with it whose name its
-  /// folder has none of.
+  /// files of its folder — none while the files picked come in alone
+  /// ([_onlyPicked]) — and the files handed in with it whose name its folder
+  /// has none of.
   ///
   /// 🗣️H71 (유저 2026-11-24): 「안드 파일임포트시 a1만열리고 그 뒤
   /// a2부터 a18까지 연결임포트가 안됨 … 이는 전플랫폼 통일」 — a document
@@ -778,7 +793,7 @@ class _ImportDialogState extends State<ImportDialog> {
   /// as a folder's are.
   Map<String, String> _besideOf(String path) {
     final folder = File(path).parent.path;
-    final names = _folderNames.putIfAbsent(folder, () {
+    final names = _onlyPicked ? null : _folderNames.putIfAbsent(folder, () {
       try {
         return [
           for (final entry in Directory(folder).listSync())
@@ -824,7 +839,7 @@ class _ImportDialogState extends State<ImportDialog> {
   /// stood twice — standing as its names say from the first, it stands once
   /// unless a size cuts the run.
   PictureRun? _runOf(String path) {
-    if (!_placing(path)) {
+    if (!_placing(path) || _isApart(path)) {
       return null;
     }
     final key = normalizedMediaPath(path);
@@ -2200,7 +2215,7 @@ class _ImportDialogState extends State<ImportDialog> {
       return _placeMovie(into, path, fileReport, sourcePath: sourcePath);
     }
     if (importPathIsPsd(path) && settings.psd == PsdPlaceMode.expand) {
-      return _expandPsd(into, path, tally, fileReport);
+      return _expandSheets(into, path, tally, fileReport);
     }
     if (_runKeptOf(path) != null) {
       return _placeRun(into, path, tally, fileReport);
@@ -2498,6 +2513,44 @@ class _ImportDialogState extends State<ImportDialog> {
     } finally {
       _step.value = '';
     }
+  }
+
+  /// [path] EXPANDED, and every other sheet of its numbered run its span
+  /// keeps ([_runKeptOf]) — each through the door it takes alone
+  /// ([_expandPsd]), as Photoshop files of other names picked together come
+  /// in. Every sheet is waited for as the picked one is; one that never
+  /// arrives is named and left out.
+  ///
+  /// 🗣️F-690 (유저 2026-12-10): 「묶어진 psd파일 새 컷으로 4장정도 임포트시
+  /// 컷 하나 만들어지고 … 다른장 아예 임포트 안되는게 맞는듯」. ↩️The expand
+  /// door stood before the run's (I-76 put the run's after it and said
+  /// nothing of a run of stacks), so only the picked sheet came in and the
+  /// others went missing without a word. 🗣️F-690-Q1 = 3 (유저 2026-12-10
+  /// 「장마다 따로 펼친다」): each sheet a stack of its own, a folder named by
+  /// its file — not one layer's frames, nor merged into one row.
+  Future<bool> _expandSheets(
+    _Landing into,
+    String path,
+    _ImportTally tally,
+    _FileReport fileReport,
+  ) async {
+    final kept = _runKeptOf(path);
+    if (kept == null) {
+      return _expandPsd(into, path, tally, fileReport);
+    }
+    var landed = false;
+    for (final picture in kept) {
+      final sheet = _runPicturePath(path, picture);
+      if (!mounted) {
+        return landed;
+      }
+      if (mediaFileName(sheet) != mediaFileName(path) &&
+          !await _readsForPlacement(sheet, tally)) {
+        continue;
+      }
+      landed = await _expandPsd(into, sheet, tally, fileReport) || landed;
+    }
+    return landed;
   }
 
   /// EXPAND, which reports its outcome as warnings-or-null rather than a
@@ -2934,6 +2987,8 @@ class _ImportDialogState extends State<ImportDialog> {
         // 존재하도록」 for new ones).
         if (any((path) => _keepingEntryFor(path) == null)) _fileColumn(),
         if (placementAsked) _fitColumn(),
+        // A run's row's, or a picture's set apart from one (I-216).
+        if (any(_bundleAsked)) _bundleColumn(),
         // A Photoshop document's, a movie-with-sound's, a picture's own
         // question — one column, each row its own (F-282) — in every
         // window, a pool's door's too (I-171-Q2).
@@ -3113,6 +3168,111 @@ class _ImportDialogState extends State<ImportDialog> {
       },
     ),
   );
+
+  /// THE 「묶음」 COLUMN — whether a numbered run comes in as its run's one
+  /// row, or as a row each of its pictures: set apart ([_setApart]), each
+  /// picture is a row of its own — its own answers, its own switch, a
+  /// picture of its own (the 「옵션」 column asks its kind) — and any of
+  /// them set together again stands as the run's row ([_setTogether]).
+  ///
+  /// 🗣️I-216 (유저 2026-12-10): 「묶음된 항목에서 묶음말고 단일파일만
+  /// 임포트하고싶을때가있음」 — -Q1 = 3 「둘 다」 (this, and the source
+  /// line's 「선택한 파일만」, [_onlyPicked]) · -Q2 = 1: a column of its
+  /// own, asked only of a run's row or a picture set apart from one; a
+  /// window with neither has none, as it has no 「파일」 column where no row
+  /// asks it. ↩️-Q1 drew it in the run row's 「옵션」 cell, which a picture
+  /// set apart already answers its kind in.
+  ImportColumn<Object?> _bundleColumn() => ImportColumn<Object?>(
+    id: 'bundle',
+    label: AppText.strings.imBundle,
+    style: ImportColumnStyle.toggle,
+    values: const [false, true],
+    labelOf: (value) => importOnOffLabel(value == true),
+    valueOf: (path) => !_isApart(path),
+    appliesTo: _bundleAsked,
+    enabledFor: (path, value) => true,
+    onPick: (paths, value) => setState(() {
+      for (final path in paths.toList()) {
+        value == true ? _setTogether(path) : _setApart(path);
+      }
+    }),
+  );
+
+  /// Whether the 「묶음」 column is [path]'s row's: a run's, or a picture's
+  /// set apart from one.
+  bool _bundleAsked(String path) => _isApart(path) || _runOf(path) != null;
+
+  /// Whether [path] is a picture of a run set apart.
+  bool _isApart(String path) =>
+      _apartFrom.containsKey(normalizedMediaPath(path));
+
+  /// [row]'s run, set apart: each of its pictures listed as a row of its
+  /// own in the run's order where the run's row stood — the ones handed in
+  /// already where they are — and the row's answers kept for when it is
+  /// set together.
+  void _setApart(String row) {
+    final run = _runOf(row);
+    if (run == null) {
+      return;
+    }
+    final pictures = [
+      for (final picture in run.pictures) _runPicturePath(row, picture),
+    ];
+    final listed = {for (final path in _files) normalizedMediaPath(path)};
+    final mine = pictures.indexWhere(
+      (picture) => normalizedMediaPath(picture) == normalizedMediaPath(row),
+    );
+    final added = <({String path, bool before})>[
+      for (final (index, picture) in pictures.indexed)
+        if (!listed.contains(normalizedMediaPath(picture)))
+          (path: picture, before: index < mine),
+    ];
+    _answeredTogether[row] = _settings.remove(row);
+    for (final picture in pictures) {
+      _apartFrom[normalizedMediaPath(picture)] = row;
+    }
+    final at = _files.indexOf(row);
+    _files.insertAll(at + 1, [
+      for (final each in added)
+        if (!each.before) each.path,
+    ]);
+    _files.insertAll(at, [
+      for (final each in added)
+        if (each.before) each.path,
+    ]);
+    for (final each in added) {
+      _listedForApart.add(each.path);
+      _probe(each.path);
+    }
+  }
+
+  /// The run [picture] was set apart from, together again as the row it
+  /// stood as — the pictures listed for it gone from the list, their
+  /// answers with them, and the row's own answered again.
+  void _setTogether(String picture) {
+    final row = _apartFrom[normalizedMediaPath(picture)];
+    if (row == null) {
+      return;
+    }
+    final run = {
+      for (final MapEntry(key: each, value: from) in _apartFrom.entries)
+        if (from == row) each,
+    };
+    _apartFrom.removeWhere((_, from) => from == row);
+    final gone = {
+      for (final listed in _listedForApart)
+        if (run.contains(normalizedMediaPath(listed))) listed,
+    };
+    _listedForApart.removeAll(gone);
+    _files.removeWhere(gone.contains);
+    _settings.removeWhere((path, _) => run.contains(normalizedMediaPath(path)));
+    if (_answeredTogether.remove(row) case final answered?) {
+      _settings[row] = answered;
+    }
+    if (gone.contains(_standing)) {
+      _standing = row;
+    }
+  }
 
   /// What [path]'s row may answer in the 「옵션」 column: its own kind's.
   List<Object?> _optionAnswers(String path) => switch (_optionAsked(path)) {
@@ -3406,12 +3566,50 @@ class _ImportDialogState extends State<ImportDialog> {
         : AppText.strings.imFileCount(sources.length);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      child: EllipsisText(
-        label,
-        key: const ValueKey<String>('import-source-line'),
-        style: theme.textTheme.bodySmall,
+      child: Row(
+        children: [
+          Expanded(
+            child: EllipsisText(
+              label,
+              key: const ValueKey<String>('import-source-line'),
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+          const SizedBox(width: 8),
+          TogglePill(
+            keyValue: 'import-only-picked',
+            on: _onlyPicked,
+            words: (
+              on: AppText.strings.imOnlyPicked,
+              off: AppText.strings.imWithTheirRuns,
+            ),
+            onChanged: _busy ? null : _pickedAlone,
+          ),
+        ],
       ),
     );
+  }
+
+  /// Whether a picked picture comes in alone, or with the numbered run its
+  /// folder holds it in ([_besideOf]).
+  ///
+  /// 🗣️I-216-Q1 = 3 (유저 2026-12-10 「둘 다」 — 「추가로 선택한 파일만? 버튼있어서
+  /// 안묶고 내가 직접 선택해서 넣은거만 존재하게」): a pill of its own place on
+  /// the source line. On, a picture runs with the files picked with it and
+  /// no others — picked files that number together still run together.
+  /// Off — as the window opens — the folder's pictures come along (I-76).
+  bool _onlyPicked = false;
+
+  /// Every listed picture's run read again, as files handed in have theirs
+  /// ([_handIn]) — its sizes are already read, but for the ones a run
+  /// grown back takes in.
+  void _pickedAlone(bool alone) {
+    setState(() {
+      _onlyPicked = alone;
+      _namedRuns.clear();
+      _measuredRuns.clear();
+    });
+    _files.forEach(_probeRun);
   }
 
   int _sizeOf(String path) => _fileSizes.putIfAbsent(path, () {

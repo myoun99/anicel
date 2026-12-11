@@ -32,6 +32,7 @@ import '../services/brush_preset_file_service.dart';
 import '../services/brush_tip_library_service.dart';
 import '../services/font_library_service.dart';
 import '../services/fx_plugins/installed_fx_plugins.dart';
+import '../services/sheet_form_library.dart';
 import '../services/last_stroke_slot.dart';
 import '../services/launch_notice.dart';
 import '../services/memory_pressure_budget.dart';
@@ -112,7 +113,7 @@ import 'shortcuts/panel_keys.dart';
 import 'shortcuts/shortcut_settings_store.dart';
 import 'timeline/frame_panel_transport.dart' show panelTransportFor;
 import 'timeline/instance_editor_commands.dart'
-    show autoNameWithWindow, editOnPanel, stripLeadingZerosOn;
+    show autoNameWithWindow, editOnPanel;
 import 'timeline/layer_name_commands.dart' show deleteRowSelectionWithDialog;
 import 'timeline/marker_commands.dart' show editRulerMarkerAtPlayhead;
 import 'timeline/merge_layer_rows.dart';
@@ -165,6 +166,7 @@ class HomePage extends StatefulWidget {
     this.tipLibraryService,
     this.fontLibraryService,
     this.fxPlugins,
+    this.sheetForms,
     this.languageSettingsStore,
     this.launchNotice,
     this.usageStatsStore,
@@ -203,6 +205,10 @@ class HomePage extends StatefulWidget {
   /// a test that installs one hands in a list on its own directory, which
   /// stays its to let go of.
   final InstalledFxPlugins? fxPlugins;
+
+  /// The company papers this device keeps — null keeps the app's own, as
+  /// [fxPlugins] says.
+  final SheetFormLibrary? sheetForms;
 
   /// Where the program language is restored from, beside the two services
   /// above. Null reads the saved file outside tests and nothing inside them.
@@ -281,6 +287,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// every tab's Fx list.
   late final InstalledFxPlugins _fxPlugins =
       widget.fxPlugins ?? InstalledFxPlugins();
+
+  /// The company papers this device keeps (I-197) — ONE for every open
+  /// project, as [_fxPlugins] is: a paper fitted in one tab is in every
+  /// tab's list of papers.
+  late final SheetFormLibrary _sheetForms =
+      widget.sheetForms ?? SheetFormLibrary();
 
   /// The tool a temporary hold sprang from — the app's, beside the tool
   /// ([ToolHoldMemory]).
@@ -609,6 +621,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // Sync, because the menu reads this while BUILDING.
     AppRecent.projects.value = RecentProjectsStore().load();
     unawaited(_fxPlugins.load());
+    unawaited(_sheetForms.load());
     _projects = OpenProjects(
       first: widget.initialProject ?? newUntitledProject(),
       openSession: _openSession,
@@ -827,6 +840,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       failedSaveCopies: _failedSaveCopies,
       appClipboard: _clipboard,
       fxPlugins: _fxPlugins,
+      sheetForms: _sheetForms,
       // The library the workspace lists its fonts from, so a project is
       // saved with the files a person sees in that list.
       fontLibrary: widget.fontLibraryService,
@@ -1334,6 +1348,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (widget.fxPlugins == null) {
       _fxPlugins.dispose();
     }
+    if (widget.sheetForms == null) {
+      _sheetForms.dispose();
+    }
     _panelsMenu.removeListener(_showPanelsToShortcuts);
     _panelsMenu.dispose();
     _brushTool.dispose();
@@ -1599,12 +1616,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         final panel = _workingPanel;
         if (panel.canToggleMarker) {
           panel.toggleMarker();
-        }
-      // I-206: 앞자리 0 제거 — its button's press, a join asked first.
-      case EditorActionIds.frameStripLeadingZeros:
-        final panel = _workingPanel;
-        if (panel.canStripLeadingZeros) {
-          unawaited(stripLeadingZerosOn(context, _session, panel: panel));
         }
       // I-40: the frame pill's standing switch, by key — its button's press.
       case EditorActionIds.frameAutoCreate:

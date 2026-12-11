@@ -109,6 +109,7 @@ void main() {
       pasteboardReach: PasteboardReach.whole,
       paintPaper: true,
       paperBackground: paper,
+      look: null,
     ),
     surfaceOf: (_) => surface,
   );
@@ -286,6 +287,7 @@ void main() {
         pasteboardReach: PasteboardReach.whole,
         paintPaper: true,
         paperBackground: paper,
+        look: null,
       ),
       surfaceOf: (_) => cel(5),
     );
@@ -529,6 +531,7 @@ void main() {
         pasteboardReach: PasteboardReach.whole,
         paintPaper: true,
         paperBackground: paper,
+        look: null,
       ),
       surfaceOf: surfaceOf,
     );

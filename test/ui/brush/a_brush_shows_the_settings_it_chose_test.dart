@@ -19,11 +19,13 @@ import 'package:anicel/src/ui/brush/brush_settings_panel.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/tool_settings_section.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/panels/panel_sill.dart' show PanelSettingsMenu;
 import 'package:anicel/src/ui/panels/workspace_layout_store.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/group_tab.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/project_scratch_folder.dart';
+import '../../helpers/panel_sill.dart';
 import '../../helpers/rail_group_button.dart';
 import '../../helpers/settings_flyout.dart';
 import '../../helpers/settle_async.dart';
@@ -162,10 +164,13 @@ void main() {
   group('the panel and the brush detail window', () {
     const panelKey = ValueKey<String>('brush-settings-panel');
     final window = find.byKey(const ValueKey<String>('brush-detail-window'));
-    final wrench = find.byKey(const ValueKey<String>('brush-detail-button'));
+    /// The ⋮'s row that opens the window and closes it (I-212: ↩️a wrench
+    /// under the rows).
+    Future<void> pressWrench(WidgetTester tester) =>
+        pickPanelSetting(tester, 'tool-settings', 'brush-detail-button');
 
     /// [key] in the panel — while the window is closed: the window hangs
-    /// off the wrench in the element tree, so its rows would count too.
+    /// off the panel in the element tree, so its rows would count too.
     /// With it open, [panelRows] says what the panel stands.
     Finder inPanel(String key) => find.descendant(
       of: find.byKey(panelKey),
@@ -200,6 +205,7 @@ void main() {
       canvasDowns = 0;
       final notifier = ValueNotifier<BrushToolState>(start);
       addTearDown(notifier.dispose);
+      final settings = PanelSettingsMenu();
       await tester.pumpWidget(
         MaterialApp(
           theme: buildAppTheme(),
@@ -217,13 +223,19 @@ void main() {
                   alignment: Alignment.topLeft,
                   child: SizedBox(
                     width: 320,
-                    child: SingleChildScrollView(
-                      child: ValueListenableBuilder<BrushToolState>(
-                        valueListenable: notifier,
-                        builder: (context, state, _) => BrushSettingsPanel(
-                          state: state,
-                          onChanged: (next) => notifier.value = next,
-                          detailAt: at,
+                    height: 900,
+                    child: underItsSill(
+                      'tool-settings',
+                      settings: settings.entries,
+                      panel: SingleChildScrollView(
+                        child: ValueListenableBuilder<BrushToolState>(
+                          valueListenable: notifier,
+                          builder: (context, state, _) => BrushSettingsPanel(
+                            state: state,
+                            onChanged: (next) => notifier.value = next,
+                            detailAt: at,
+                            settings: settings,
+                          ),
                         ),
                       ),
                     ),
@@ -297,9 +309,20 @@ void main() {
       final notifier = await pumpPanel(tester, BrushToolState.defaults);
       expect(window, findsNothing);
 
-      await tester.tap(wrench);
+      expect(
+        (await readPanelSetting(tester, 'tool-settings', 'brush-detail-button'))
+            .checked,
+        isFalse,
+        reason: 'the ⋮ ticks the window while it is open, not before',
+      );
+      await pressWrench(tester);
       await tester.pump();
       expect(window, findsOneWidget);
+      expect(
+        (await readPanelSetting(tester, 'tool-settings', 'brush-detail-button'))
+            .checked,
+        isTrue,
+      );
       expect(
         find.descendant(of: window, matching: find.byType(GroupTab)),
         findsNWidgets(BrushSettingsGroup.values.length),
@@ -336,7 +359,7 @@ void main() {
     testWidgets('a row in the window is the panel\'s own: it sets the brush '
         'as the panel\'s does', (tester) async {
       final notifier = await pumpPanel(tester, BrushToolState.defaults);
-      await tester.tap(wrench);
+      await pressWrench(tester);
       await tester.pump();
       await tester.tap(inWindow('brush-detail-group-correction'));
       await tester.pump();
@@ -351,7 +374,7 @@ void main() {
     testWidgets('🚨the canvas under it keeps taking the pen while it is open '
         '— the window takes only its own presses', (tester) async {
       await pumpPanel(tester, BrushToolState.defaults);
-      await tester.tap(wrench);
+      await pressWrench(tester);
       await tester.pump();
       final box = tester.getRect(window);
 
@@ -370,7 +393,7 @@ void main() {
       final at = ValueNotifier<Offset?>(null);
       addTearDown(at.dispose);
       await pumpPanel(tester, BrushToolState.defaults, at: at);
-      await tester.tap(wrench);
+      await pressWrench(tester);
       await tester.pump();
       final opened = tester.getTopLeft(window);
       expect(
@@ -397,7 +420,7 @@ void main() {
       );
       await tester.pump();
       expect(window, findsNothing);
-      await tester.tap(wrench);
+      await pressWrench(tester);
       await tester.pump();
       expect(tester.getTopLeft(window), moved);
 
@@ -412,7 +435,7 @@ void main() {
         reason: 'held in by the screen, not let past it',
       );
 
-      await tester.tap(wrench);
+      await pressWrench(tester);
       await tester.pump();
       expect(window, findsNothing, reason: 'the wrench closes it too');
     });
@@ -432,8 +455,6 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1600, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final window = find.byKey(const ValueKey<String>('brush-detail-window'));
-    final wrench = find.byKey(const ValueKey<String>('brush-detail-button'));
-
     Future<void> pumpHome() async {
       await tester.pumpWidget(
         MaterialApp(theme: buildAppTheme(), home: HomePage(layoutStore: store)),
@@ -442,14 +463,11 @@ void main() {
     }
 
     Future<void> openWindow() async {
-      if (wrench.evaluate().isEmpty) {
+      if (find.byType(BrushSettingsPanel).evaluate().isEmpty) {
         await pressToolSettingsButton(tester);
         await tester.pumpAndSettle();
       }
-      await tester.ensureVisible(wrench);
-      await tester.pumpAndSettle();
-      await tester.tap(wrench);
-      await tester.pumpAndSettle();
+      await pickPanelSetting(tester, 'tool-settings', 'brush-detail-button');
     }
 
     await pumpHome();

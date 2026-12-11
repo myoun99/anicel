@@ -279,11 +279,27 @@ class _BrushEditOpening {
   /// not enough: past the last sample's correction nothing is worth waiting
   /// for. One that came late or never takes the nearest after it
   /// ([_takeRecordedPressures]).
-  bool get _awaitsACorrection =>
-      _reads(BrushInputSource.pressure) &&
-      _state._pressure.awaitsCorrection(
-        _waiting!.samples.lastWhere((sample) => sample.opens).at,
-      );
+  ///
+  /// 🚨AN OPENING NONE OF WHOSE SAMPLES WAITS IS OWED NOTHING (유저
+  /// 2026-12-11, build 1108 iPhone: 「손가락묘화할때 … 처음 펜다운한곳만 점
+  /// 찍히고 그릴때 스트로크 안보여. 펜업해야 생겨」). An iOS finger's press
+  /// that read all its brush draws with is painted as it comes, and its
+  /// first move then waits for the next ([_awaitsTheNextMove]) with no sample
+  /// of the opening among those held. ↩️This asked for the last of them
+  /// unconditionally, threw at every move of such a contact with a brush
+  /// that reads pressure, and the stroke stayed held till the lift.
+  bool get _awaitsACorrection {
+    if (!_reads(BrushInputSource.pressure)) {
+      return false;
+    }
+    final held = _waiting!.samples;
+    for (var at = held.length - 1; at >= 0; at -= 1) {
+      if (held[at].opens) {
+        return _state._pressure.awaitsCorrection(held[at].at);
+      }
+    }
+    return false;
+  }
 
   /// Whether the first segment still waits for the move after the first —
   /// the way the hand went next, which its arc arrives along.

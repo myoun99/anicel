@@ -118,6 +118,7 @@ class TimelineGridHooks {
     this.onOpenLayerLinks,
     this.onOpenCameraPath,
     this.layerSourceIsShortOf,
+    this.layerMovieIsPastAllowance,
     this.attachArrowPlacementOf,
     this.attachGroups = const {},
     required this.onToggleLayerVisibility,
@@ -169,6 +170,7 @@ class TimelineGridHooks {
     this.onRasterizeLaneGroup,
     this.onResetLaneGroup,
     this.hiddenSections = const {},
+    this.pinnedSections = const {},
     this.rowFilter = TimelineRowFilter.none,
     this.legend = const TimelineGridLegend(),
     this.attachFoldedRowIds = const {},
@@ -420,6 +422,11 @@ class TimelineGridHooks {
   /// button goes red and the popover says by how much (유저 2026-09-12).
   final bool Function(LayerId layerId)? layerSourceIsShortOf;
 
+  /// Whether that row's movie is one the memory allowance had no room to
+  /// open — the row stands blank and its name wears the warning (유저
+  /// 12-10, a-session-opens-at-most-eight-movies-Q2 = 1).
+  final bool Function(LayerId layerId)? layerMovieIsPastAllowance;
+
   /// Which way a row's attach ARROW points in its sheet slot (R10 R3), or
   /// null off an attach group. A RESOLVER, not a list: the answer depends
   /// on stack order against the base, and this grid holds the horizontal
@@ -654,6 +661,10 @@ class TimelineGridHooks {
   /// the gutter-label toggle.
   /// Sections hidden from the grid entirely (toolbar visibility toggles).
   final Set<TimelineSection> hiddenSections;
+
+  /// The sections pinned to the top of the rows (`RailView.pinnedSections`,
+  /// F-689).
+  final Set<TimelineSection> pinnedSections;
 
   /// The rail's row FILTER (R2): hides layer rows failing its predicate;
   /// the active layer is exempt.

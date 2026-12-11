@@ -15,9 +15,9 @@ import '../text/pixel_size_label.dart';
 import '../text/sample_rate_label.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_window.dart';
+import '../widgets/number_pad.dart' show NumberPadField;
 import '../widgets/panel_flyout.dart';
 import '../input/control_press_claim.dart';
-import '../text/typed_text.dart';
 
 /// The project's settings — its frame rate, its audio sample rate, its
 /// camera frame and how its playback waits for a picture — as rows of the
@@ -375,11 +375,10 @@ class _FpsWindowState extends State<_FpsWindow> {
           const SizedBox(height: 12),
           AppWindowField(
             label: strings.projectFpsField,
-            child: TextField(
-              key: const ValueKey<String>('project-fps-field'),
+            // Typed on the number pad under the box (F-683-Q1 b).
+            child: NumberPadField(
+              keyValue: 'project-fps-field',
               controller: _customController,
-              keyboardType: TextInputType.number,
-              inputFormatters: typedText(halfWidthDigitsOnly),
               onChanged: (_) => setState(() {}),
             ),
           ),

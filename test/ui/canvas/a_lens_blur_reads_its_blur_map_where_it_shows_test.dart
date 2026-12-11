@@ -64,6 +64,7 @@ void main() {
     pasteboardReach: PasteboardReach.whole,
     paintPaper: false,
     paperBackground: ProjectBackground.defaultBackground,
+    look: null,
   );
 
   BitmapSurface surfaceOf(List<int> Function(int x, int y) rgbaAt) {

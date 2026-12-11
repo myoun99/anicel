@@ -14,8 +14,9 @@ import '../flutter_test_run.dart';
 /// 🚨**IT IS NOT ONLY SETTINGS, and this doc used to claim「never project
 /// data」.** What actually lives here today:
 ///
-/// • `Settings/` — fifteen settings files, `brush_tips/`, the user's
-///   own tip images, and `fonts/`, the font files they brought. See
+/// • `<version>/Settings/` — the settings files, `brush_tips/`, the user's
+///   own tip images, `fonts/`, the font files they brought, and
+///   `sheet_forms/`, the company papers they fitted (I-197). See
 ///   [appSettingsFilePath].
 /// • `Sessions/<run>/` — **one room per RUN of the app**, holding staged
 ///   media and conforms on their way into the next save, and volatile
@@ -25,6 +26,10 @@ import '../flutter_test_run.dart';
 /// • `launch-labels.txt` — the launch splash's stage names in the app's
 ///   language, written by a run and read by the next one's runner, which
 ///   speaks before Dart does. See `LaunchSplash.labelsFileName`.
+/// • `gpu_settings.json` — the GPU choice, the one setting outside every
+///   version's room: the runner reads it before Dart runs, so a raised
+///   version's empty room would lose it at its first launch (-Q8 12-10).
+///   See `AppGpuSettingsStore.defaultFilePath`.
 /// • `ShaderCache/` — what the GPU engine's shader compiler made, for the
 ///   next launch to hand its driver instead of compiling it again
 ///   (🗣️유저 2026-11-13, the-wait-window-stands-seven-seconds-on-the-surface-Q1
@@ -111,7 +116,8 @@ String testContainerFolder() {
   return '$temp/qa_test_container_$pid';
 }
 
-/// The container's **유저설정** folder: `<container>/Settings/<fileName>`.
+/// The container's **유저설정** folder:
+/// `<container>/<version>/Settings/<fileName>` ([settingsRoom]).
 ///
 /// 🚨★★★**THE THIRD TENANT GETS A ROOM TOO** (유저 2026-09-07, naming the
 /// three: 이사대기 · 휘발성 · **유저설정**). Fifteen loose files and a
@@ -123,7 +129,25 @@ String testContainerFolder() {
 /// exactly what the other two rooms do not. Putting them under a name says
 /// so without a comment.
 String appSettingsFilePath(String fileName) =>
-    appSupportFilePath('Settings/$fileName');
+    appSupportFilePath('$settingsRoom/$fileName');
+
+/// The version of this build's settings: the major and minor of its store
+/// version name (`pubspec.yaml`'s `version:`, which
+/// `each_version_keeps_its_own_settings_room_test` holds it to).
+///
+/// 🗣️유저 12-10 (card files-open-across-versions-from-the-public-release
+/// -Q7 「스토어 판 이름의 큰 · 작은 판(블렌더 방식)」): each version keeps
+/// a settings room of its own, so a newer build's settings never reach an
+/// older one that cannot read them, and a room is new only when this is
+/// raised — its first launch copies the room of the version before it
+/// ([copyThePreviousVersionsSettings]). 🗣️유저 12-11 (release-readiness-Q1
+/// 「1.0.0」): the public release is `1.0`, whose first launch starts from
+/// the `0.1` room the builds before it kept.
+const String appSettingsVersion = '1.0';
+
+/// Where this version's settings room is in the container
+/// ([appSettingsFilePath]).
+const String settingsRoom = '$appSettingsVersion/Settings';
 
 /// Every entry [appSettingsFilePath] is asked for, so the migration below
 /// knows what to look for at the old address.
@@ -147,7 +171,6 @@ const List<String> appSettingsEntries = <String>[
   'frame_count_settings.json',
   'fx_plugins',
   'frame_grid_settings.json',
-  'gpu_settings.json',
   'input_settings.json',
   'language_settings.json',
   'launch_notice.json',
@@ -156,6 +179,7 @@ const List<String> appSettingsEntries = <String>[
   'pixel_verb_settings.json',
   'recent_projects.json',
   'save_settings.json',
+  'sheet_forms',
   'shortcut_overrides.json',
   'ui_scale.json',
   'usage_stats.json',
@@ -164,7 +188,9 @@ const List<String> appSettingsEntries = <String>[
   'workspace_layout.json',
 ];
 
-/// Moves any settings entry still at the container root into `Settings/`.
+/// Moves any settings entry still at the container root into `Settings/`,
+/// the room builds kept before each version had its own — which
+/// [copyThePreviousVersionsSettings] then copies into this version's.
 ///
 /// 🚨★★★**MOVE ONLY INTO AN EMPTY SPOT, AND NEVER DELETE.** 유저
 /// 2026-09-07 approved this on exactly that shape: these are not project
@@ -219,6 +245,109 @@ int migrateSettingsIntoTheirRoom({String? containerRoot}) {
   return moved;
 }
 
+/// Copies the settings room of the version before this one into this
+/// version's ([settingsRoom]) when this version has none yet: the first
+/// launch of a raised [appSettingsVersion] (🗣️유저 12-10, -Q7 「첫 실행에
+/// 지금 Settings 를 앞 판으로 복사」). The version before is the highest
+/// `<container>/<major>.<minor>/Settings/` below this one, else the room
+/// builds kept before versions had their own, `<container>/Settings/`.
+/// Answers whether a room was copied.
+///
+/// 🚨★★★**IT COPIES, AND IT NEVER DELETES.** The older build keeps opening
+/// with its own room, as Blender's does, and the copy is laid in a room of
+/// its own (`…/Settings.copying`) and renamed into place whole, so a launch
+/// never reads half of one: a copy a failure stopped is copied over again
+/// by the next launch, while this one starts on an empty room. ⛔A version
+/// above this one is never read — its settings may say what this build
+/// cannot.
+///
+/// ⚠️Called ONCE PER LAUNCH, after [migrateSettingsIntoTheirRoom] and before
+/// anything reads a setting; [containerRoot] as there, and [version] the
+/// one a test copies for — production passes neither.
+bool copyThePreviousVersionsSettings({
+  String? containerRoot,
+  String version = appSettingsVersion,
+}) {
+  String under(String name) =>
+      containerRoot == null ? appSupportFilePath(name) : '$containerRoot/$name';
+  final room = Directory(under('$version/Settings'));
+  if (room.existsSync()) {
+    return false;
+  }
+  final before = _roomBefore(under, below: _versionOf(version)!);
+  if (before == null) {
+    return false;
+  }
+  try {
+    final copying = Directory('${room.path}.copying');
+    _copyInto(before, copying);
+    copying.renameSync(room.path);
+    return true;
+  } on Object {
+    // A locked file (a sync client mid-upload), a permission, a full disk:
+    // nothing is renamed into place, and the next launch copies again.
+    return false;
+  }
+}
+
+/// The settings room of the highest version [below] in
+/// the container [under] spells, else the room before versions; null when
+/// there is none.
+Directory? _roomBefore(
+  String Function(String name) under, {
+  required (int, int) below,
+}) {
+  (int, int)? best;
+  try {
+    for (final entry in Directory(under('')).listSync(followLinks: false)) {
+      final version = _versionOf(_nameOf(entry));
+      if (entry is Directory &&
+          version != null &&
+          _isBelow(version, below) &&
+          (best == null || _isBelow(best, version)) &&
+          Directory('${entry.path}/Settings').existsSync()) {
+        best = version;
+      }
+    }
+  } on FileSystemException {
+    return null;
+  }
+  final room = Directory(
+    under(best == null ? 'Settings' : '${best.$1}.${best.$2}/Settings'),
+  );
+  return room.existsSync() ? room : null;
+}
+
+/// The (major, minor) [name] spells as a version room's name — `0.1` — or
+/// null when it spells none.
+(int, int)? _versionOf(String name) {
+  final match = RegExp(r'^(\d+)\.(\d+)$').firstMatch(name);
+  return match == null
+      ? null
+      : (int.parse(match.group(1)!), int.parse(match.group(2)!));
+}
+
+/// Whether the version [a] is below [b].
+bool _isBelow((int, int) a, (int, int) b) =>
+    a.$1 < b.$1 || (a.$1 == b.$1 && a.$2 < b.$2);
+
+/// [entry]'s own name, the last of its path.
+String _nameOf(FileSystemEntity entry) =>
+    entry.uri.pathSegments.lastWhere((segment) => segment.isNotEmpty);
+
+/// Copies every file and folder in [from] into [to], over what [to]
+/// holds already. A link is not followed.
+void _copyInto(Directory from, Directory to) {
+  to.createSync(recursive: true);
+  for (final entry in from.listSync(followLinks: false)) {
+    if (entry is Directory) {
+      _copyInto(entry, Directory('${to.path}/${_nameOf(entry)}'));
+    } else if (entry is File) {
+      entry.copySync('${to.path}/${_nameOf(entry)}');
+    }
+  }
+}
+
 /// Whether the app has never run on this machine: its settings room holds
 /// nothing yet.
 ///
@@ -235,7 +364,7 @@ bool settingsRoomIsEmpty({String? containerRoot}) {
   final room = Directory(
     containerRoot == null
         ? appSettingsFilePath('')
-        : '$containerRoot/Settings',
+        : '$containerRoot/$settingsRoom',
   );
   try {
     return !room.existsSync() || room.listSync().isEmpty;
@@ -250,4 +379,7 @@ bool settingsRoomIsEmpty({String? containerRoot}) {
 String testRedirectedAppSettingsPath(
   String fileName, {
   required String sandbox,
-}) => testRedirectedAppSupportPath('Settings/$fileName', sandbox: sandbox);
+}) => testRedirectedAppSupportPath(
+  '$settingsRoom/$fileName',
+  sandbox: sandbox,
+);

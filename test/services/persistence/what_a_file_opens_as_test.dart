@@ -5,6 +5,8 @@ import 'package:anicel/src/services/fx_plugins/fx_plugin_bundle.dart'
 import 'package:anicel/src/services/persistence/file_type_groups.dart';
 import 'package:anicel/src/services/persistence/provider_documents.dart';
 import 'package:anicel/src/services/persistence/settings_file.dart';
+import 'package:anicel/src/services/sheet_form_file.dart'
+    show anicelSheetFormExtension;
 import 'package:anicel/src/services/shortcuts/program_keymap.dart'
     show shortcutFileExtensions;
 
@@ -74,6 +76,15 @@ void main() {
     );
     expect(openedAs('/work/Invert.ANIFX'), OpenedAs.fxPlugin);
     expect(openableExtensions, contains(anicelFxPluginExtension));
+  });
+
+  test("I-197: a company paper's file goes into this device's papers", () {
+    expect(
+      openedAs('/work/OO 스튜디오.$anicelSheetFormExtension'),
+      OpenedAs.sheetForm,
+    );
+    expect(openedAs('/work/Studio.ANISHEET'), OpenedAs.sheetForm);
+    expect(openableExtensions, contains(anicelSheetFormExtension));
   });
 
   test('media is what the pool names a kind for — the same judgement, not a '

@@ -207,7 +207,6 @@ void main() {
                 child: MediaPoolPanel(
                   assets: [movie, still, book],
                   usesOf: (_) => const [],
-                  onImportRequested: () {},
                   onRenameAsset: (_, _) {},
                   onRelinkAsset: (_, _, _) {},
                   onRemoveAsset: (_) {},

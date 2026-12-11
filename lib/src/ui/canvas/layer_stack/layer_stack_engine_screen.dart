@@ -1318,7 +1318,7 @@ T _planned<T>(
   };
   final stages = FxPluginStages.recording;
   final ledger = EngineTileLedger.instance;
-  final paper = frame._painter.canvasSize.canvasRect;
+  final paper = frame._painter.page.canvasSize.canvasRect;
   final origins =
       Map<CompositeNode<EngineRow>, CompositeNode<_PaintRow>>.identity();
   return ledger.held((hold) {
@@ -1327,11 +1327,14 @@ T _planned<T>(
     try {
       planCompositeTree(
         plan,
-        mapCompositeLeaves<_PaintRow, EngineRow>(
-          pass._rootNodes,
-          (row) => pass._engineRowOf(row, maskOf, letters),
-          told: holds == null ? null : (node, to) => origins[to] = node,
-        ),
+        [
+          ...mapCompositeLeaves<_PaintRow, EngineRow>(
+            pass._rootNodes,
+            (row) => pass._engineRowOf(row, maskOf, letters),
+            told: holds == null ? null : (node, to) => origins[to] = node,
+          ),
+          ...pass._marks(),
+        ],
         hold: hold,
         paper: paper,
         letters: letters,
@@ -1403,12 +1406,12 @@ extension on _FrameReading {
     EngineLetters letters,
   ) => switch (row) {
     _PaintPaper() => EngineSolid(
-      argb: _painter.paperBackground.paintedArgb,
+      argb: _painter.page.paperBackground.paintedArgb,
       rect: DirtyRegion.fromLTBR(
-        left: _painter.canvasSize.canvasRect.left.floor(),
-        top: _painter.canvasSize.canvasRect.top.floor(),
-        rightExclusive: _painter.canvasSize.canvasRect.right.ceil(),
-        bottomExclusive: _painter.canvasSize.canvasRect.bottom.ceil(),
+        left: _painter.page.canvasSize.canvasRect.left.floor(),
+        top: _painter.page.canvasSize.canvasRect.top.floor(),
+        rightExclusive: _painter.page.canvasSize.canvasRect.right.ceil(),
+        bottomExclusive: _painter.page.canvasSize.canvasRect.bottom.ceil(),
       ),
     ),
     _PaintCelSurface(:final lineage) => _engineTilesOf(
@@ -1421,7 +1424,7 @@ extension on _FrameReading {
     // its folder's ([nameTagRows]).
     _PaintNameTag(:final tag) => switch (letters.seNameTagPlate(
       tag,
-      _painter.canvasSize,
+      _painter.page.canvasSize,
     )) {
       final plate => EngineTiles(
         lineage: plate,
@@ -1445,9 +1448,70 @@ extension on _FrameReading {
       opacity: row.opacity,
       blendMode: row.blendMode,
       effects: row.effects,
-      tint: row.tint,
+      keyedBy: _keptOf(row),
+      tint: _tintOf(row),
       held: _heldOver(slot),
       mark: _markOn(slot, maskOf),
+    );
+  }
+
+  /// [row]'s tint as its page shows it: the finishing panel's one colour
+  /// on a row it looks at (🗣️I-213, [ShiageLook]), else the row's own — an
+  /// onion ghost's, which keeps its peg's colour under the look too.
+  int? _tintOf(_SurfaceRow row) => switch (_painter.page.look) {
+    final look? when _looksAt(look, row) => look.oneColour ?? row.tint,
+    _ => row.tint,
+  };
+
+  /// The key run [row] is shown through: the colours the finishing panel
+  /// picked alone on a row it looks at (🗣️I-213 ⑦, [ShiageLook.kept]).
+  List<KeyRgbaTables> _keptOf(_SurfaceRow row) =>
+      switch (_painter.page.look) {
+        final look? when _looksAt(look, row) => look.kept,
+        _ => const [],
+      };
+
+  /// Whether [look] looks at [row] — an onion ghost no look's, a row of
+  /// the frame where the eyedropper's law names its layer.
+  static bool _looksAt(ShiageLook look, _SurfaceRow row) => switch (row) {
+    _PaintCelSurface(ghost: true) => false,
+    // The row the pen is on is the row stood on.
+    _PaintActiveSurface() => look.looks(look.activeLayerId),
+    _PaintCelSurface(:final frameKey) => look.looks(frameKey?.layerId),
+    _PaintLiftedSurface(:final frameKey) => look.looks(frameKey.layerId),
+  };
+
+  /// What the page's look marks over the frame (🗣️I-213 ④⑥, [PixelMark]):
+  /// each row it looks at, its pixels as it lays them keyed to what a check
+  /// looks for, where the row lies, in the check's colour — on top of every
+  /// row, as a check is read.
+  List<CompositeNode<EngineRow>> _marks() {
+    final look = _painter.page.look;
+    final marks = look?.marks ?? const <PixelMark>[];
+    if (look == null || marks.isEmpty) {
+      return const [];
+    }
+    return [
+      for (final node in preorderNodes(_painter.nodes))
+        if (node case CompositeLeaf(
+          payload: final _SurfaceRow row,
+        ) when _looksAt(look, row))
+          for (final mark in marks) CompositeLeaf(_markOf(row, mark)),
+    ];
+  }
+
+  /// [row]'s pixels keyed by [mark], laid where it lies, in its colour.
+  EngineTiles _markOf(_SurfaceRow row, PixelMark mark) {
+    final painter = _slotOf(row).painter;
+    return EngineTiles(
+      lineage: switch (row) {
+        _PaintCelSurface(:final lineage?) => lineage,
+        _ => painter.lineage ?? BrushFrameKey.noCel,
+      },
+      surface: painter.shownSurface,
+      placement: row.placement,
+      keyedBy: mark.keys,
+      tint: mark.argb,
     );
   }
 

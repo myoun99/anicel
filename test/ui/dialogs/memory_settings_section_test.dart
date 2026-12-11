@@ -169,6 +169,7 @@ void main() {
       'undo',
       'brushTips',
       'moviePictures',
+      'movieDecoders',
       'engineScratch',
       'gpuInSystem',
     });
@@ -300,6 +301,7 @@ void main() {
       'strokePreviews',
       'timelineTiles',
       'moviePictures',
+      'movieDecoders',
       'tileImages',
       'engineScratch',
       'gpuInSystem',

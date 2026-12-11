@@ -174,15 +174,21 @@ void main() {
     expect(frames.map((value) => value.single), [0, 10 * 1.17, 20 * 1.17]);
   });
 
-  test('a kind After Effects has none of is not carried', () {
-    expect(
-      aeEffectOf(
-        LayerEffect(id: const EffectId('e'), kind: EffectKind.celNumber),
-        frames: 1,
-        paper: paper,
-        blocks: null,
-      ),
-      isNull,
-    );
+  test('a kind After Effects has none of is not carried — nor one this '
+      'build has no word for (-Q3, card '
+      'files-open-across-versions-from-the-public-release)', () {
+    for (final effect in [
+      LayerEffect(id: const EffectId('e'), kind: EffectKind.celNumber),
+      LayerEffect.fromJson({
+        'id': {'value': 'e'},
+        'kind': 'glow2',
+      }),
+    ]) {
+      expect(
+        aeEffectOf(effect, frames: 1, paper: paper, blocks: null),
+        isNull,
+        reason: effect.label,
+      );
+    }
   });
 }

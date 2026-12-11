@@ -1175,6 +1175,14 @@ impl Engine {
         go
     }
 
+    /// Test seam: how many jobs are handed to the engine's thread and not
+    /// yet taken ([`Turns`]) — what a body about to wait has behind it, to
+    /// leave its turn to ([`EngineThread::stands_aside`]).
+    #[cfg(test)]
+    pub(crate) fn jobs_handed_not_taken(&self) -> usize {
+        self.thread.turns.0.lock().unwrap_or_else(PoisonError::into_inner).queued
+    }
+
     /// What `work` answers, run on the engine's thread while the caller
     /// waits ([`EngineThread::run_lent`]): where a verb's body runs,
     /// whatever thread called the verb — one body at a time, in the order

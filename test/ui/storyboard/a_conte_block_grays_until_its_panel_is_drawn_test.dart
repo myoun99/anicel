@@ -104,7 +104,7 @@ void main() {
               Expanded(
                 child: StoryboardPanel(
                   project: film(),
-                  activeCutId: const CutId('cut-1'),
+                  stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
                   rowsChannel: channel,
                   conteCelContent: content,
                 ),

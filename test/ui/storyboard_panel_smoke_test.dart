@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -104,7 +105,8 @@ void main() {
       expect(
         tester
             .widget<StoryboardPanel>(find.byType(StoryboardPanel))
-            .activeCutId,
+            .stoodCut
+            .value,
         const CutId('cut-a'),
       );
     });
@@ -125,6 +127,29 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(selectedCutId, const CutId('cut-b'));
+    });
+
+    testWidgets('a teller swapped for another is let go of: the panel hears '
+        'the one it is handed now, and none once it is gone', (tester) async {
+      final first = _CountingTeller(const CutId('cut-a'));
+      final second = _CountingTeller(const CutId('cut-b'));
+      addTearDown(first.dispose);
+      addTearDown(second.dispose);
+
+      await _pumpStoryboardPanel(tester, _twoCutProject(), stoodCut: first);
+      final heard = first.listeners;
+      expect(heard, isPositive);
+
+      await _pumpStoryboardPanel(tester, _twoCutProject(), stoodCut: second);
+      expect(first.listeners, 0, reason: 'the teller let go of is not heard');
+      expect(
+        second.listeners,
+        heard,
+        reason: 'the one handed now is heard as the first was',
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      expect(second.listeners, 0, reason: 'a panel gone hears nothing');
     });
 
     testWidgets('renders current empty layer state when no storyboard layer', (
@@ -303,6 +328,7 @@ Future<void> _pumpStoryboardPanel(
   WidgetTester tester,
   Project project, {
   CutId activeCutId = const CutId('cut-a'),
+  ValueListenable<CutId?>? stoodCut,
   ValueChanged<CutId>? onCutSelected,
 }) async {
   await tester.pumpWidget(
@@ -310,7 +336,7 @@ Future<void> _pumpStoryboardPanel(
       home: Scaffold(
         body: StoryboardPanel(
           project: project,
-          activeCutId: activeCutId,
+          stoodCut: stoodCut ?? ValueNotifier<CutId?>(activeCutId),
           onRowFramePress: onCutSelected == null
               ? null
               : (row, globalFrame) {
@@ -326,6 +352,29 @@ Future<void> _pumpStoryboardPanel(
       ),
     ),
   );
+}
+
+/// A teller that counts the listeners it HOLDS, so a swap can be seen to
+/// let the old one go — a stale one changes nothing on screen, it only
+/// leaks a listener a swap (as frame_axis_handle_subscription_test's).
+class _CountingTeller extends ValueNotifier<CutId?> {
+  _CountingTeller(super.value);
+
+  final List<VoidCallback> _held = [];
+
+  int get listeners => _held.length;
+
+  @override
+  void addListener(VoidCallback listener) {
+    _held.add(listener);
+    super.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    _held.remove(listener);
+    super.removeListener(listener);
+  }
 }
 
 Project _projectWithStoryboardLayer() {

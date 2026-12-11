@@ -1,16 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../models/sheet_sources.dart' show celColumnsAcrossOf;
 import '../../models/timesheet_info.dart';
 import '../../models/timesheet_sheet_kind.dart';
+import '../../models/user_sheet_form.dart';
+import '../../services/sheet_form_library.dart';
 import '../widgets/app_tooltip.dart';
+import '../widgets/number_pad.dart' show NumberPadField;
 import '../widgets/app_window.dart';
 import '../widgets/panel_flyout.dart';
 import 'dialog_verb.dart';
 import '../text/app_strings.dart';
 import '../text/full_width_numerals.dart';
 import '../widgets/pill_strip.dart';
+import 'sheet_form_doors.dart';
+import 'sheet_form_fitting_window.dart' show SheetFormFitting;
 import 'work_and_cut_setting_field.dart';
-import '../text/typed_text.dart';
 
 /// What the 「타임시트 서식」 window answers: the work's sheet format and the
 /// paper of the cut the sheet shows — null in the gap, where there is no
@@ -37,24 +44,37 @@ typedef TimesheetFormat = ({
 /// 이런 설정 토글은 기존 출력창의 토글같은거 버튼 재사용해서 알기쉽게」):
 /// the header boxes are one strip with several on at once, and each yes/no
 /// is one [TogglePill]. The paper alone is a list (🗣️F-647 ②, 2026-12-04:
-/// 「리스트팝오버로 뜨도록」) — six sheets, ours and the XDTS Viewer's.
+/// 「리스트팝오버로 뜨도록」) — six sheets, ours and the XDTS Viewer's, and
+/// under them the company papers this device keeps (I-197-Q4).
 class TimesheetFormatWindow extends StatefulWidget {
   const TimesheetFormatWindow({
     super.key,
     required this.initialInfo,
     this.sheet,
+    this.papers,
+    this.fitting,
   });
 
   final TimesheetInfo initialInfo;
 
-  /// The cut the sheet shows: the paper it chose, the cel columns its
-  /// sheet prints and the frames a second it counts — what decides which
-  /// papers it can print on ([sheetKindRefusal]) — the words that say which
-  /// cut, and the fixed text it keeps (null for the format's). Null in the
-  /// gap.
+  /// The company papers this device keeps (I-197) — listed under the app's
+  /// own, each picked, sent out or taken away from its row. Null keeps none
+  /// (a window built without the app's, a test's).
+  final SheetFormLibrary? papers;
+
+  /// How a picture or a PDF picked to make a paper of is read and its
+  /// sample written (I-197-Q2 · Q4). Null fits none.
+  final SheetFormFitting? fitting;
+
+  /// The cut the sheet shows: the paper it chose, the cel rows of each of
+  /// its blocks and the frames a second it counts — what decides which
+  /// papers it can print on ([sheetKindRefusal]) and which leave rows off
+  /// ([TimesheetSheetRowsLeftOff.celRowsLeftOff]) — the words that say
+  /// which cut, and the fixed text it keeps (null for the format's). Null
+  /// in the gap.
   final ({
     TimesheetSheet kind,
-    int celColumns,
+    ({int action, int cel}) celRows,
     int fps,
     String words,
     bool? fixedText,
@@ -84,19 +104,6 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
   /// The cut's own fixed text as picked — null until one is, so saving
   /// leaves it as it stands.
   ({bool? to})? _cutFixedText;
-
-  static String _fieldLabel(TimesheetHeaderField field) {
-    final strings = AppText.strings;
-    return switch (field) {
-      TimesheetHeaderField.title => strings.sheetFieldTitle,
-      TimesheetHeaderField.episode => strings.sheetFieldEpisode,
-      TimesheetHeaderField.scene => strings.sheetFieldScene,
-      TimesheetHeaderField.cut => strings.sheetFieldCut,
-      TimesheetHeaderField.time => strings.sheetFieldTime,
-      TimesheetHeaderField.name => strings.sheetFieldName,
-      TimesheetHeaderField.sheet => strings.sheetFieldSheet,
-    };
-  }
 
   @override
   void dispose() {
@@ -147,7 +154,7 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
     final chosen = _kind;
     final printed = sheet == null || chosen == null
         ? TimesheetSheetKind.sixSeconds
-        : sheetKindFor(chosen, celColumns: sheet.celColumns, fps: sheet.fps);
+        : sheetKindFor(chosen, celColumns: celColumnsAcrossOf(sheet.celRows), fps: sheet.fps);
     final strings = AppText.strings;
     String nameOf(TimesheetSheet kind) =>
         '${strings.sheetKindName(kind)} (${kind.paper.name})';
@@ -156,7 +163,7 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
           ? null
           : sheetKindRefusal(
               kind,
-              celColumns: sheet.celColumns,
+              celColumns: celColumnsAcrossOf(sheet.celRows),
               fps: sheet.fps,
             );
       return PanelFlyoutChoice(
@@ -168,7 +175,7 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
         enabled: refusal == null,
         warning: sheet == null || refusal == null
             ? null
-            : strings.sheetKindRefused(refusal, celColumns: sheet.celColumns),
+            : strings.sheetKindRefused(refusal, celColumns: celColumnsAcrossOf(sheet.celRows)),
       );
     }
 
@@ -176,12 +183,101 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
       key: const ValueKey<String>('timesheet-format-paper'),
       label: nameOf(printed),
       enabled: sheet != null,
-      entriesBuilder: () => _paperOrder.asFlyoutValueChoices(
-        current: printed,
-        choiceOf: choiceOf,
-        onPicked: (kind) => setState(() => _kind = kind),
-      ),
+      entriesBuilder: () => [
+        ..._paperOrder.asFlyoutValueChoices(
+          current: printed,
+          choiceOf: choiceOf,
+          onPicked: (kind) => setState(() => _kind = kind),
+        ),
+        ..._companyPapers(printed, nameOf),
+      ],
     );
+  }
+
+  /// What [paper]'s row warns of where the cut's rows overflow it — 「n행이
+  /// 용지에 안 들어감」, the 「타임시트 서식」 button's warning
+  /// (🗣️I-197-Q8, 유저 2026-12-10: 「서식 버튼이 빨개지고 툴팁으로」 — 「서식
+  /// 창 용지 목록의 그 회사 용지 행에도 같은 경고」).
+  String? _rowsLeftOffOn(TimesheetSheet paper) {
+    final rows = widget.sheet?.celRows;
+    final leftOff = rows == null ? 0 : paper.celRowsLeftOff(rows);
+    return leftOff == 0 ? null : AppText.strings.sheetRowsLeftOff(leftOff);
+  }
+
+  /// The company papers under the app's own (🗣️I-197-Q4 「그림대로」): their
+  /// heading, a row each — picked by its body, sent out or taken away from
+  /// its ▸ — and the row that brings one in. The paper the cut prints on
+  /// keeps a row of its own where this device keeps no paper of its id (a
+  /// project from another device, a paper taken away since): it is the
+  /// cut's own copy (I-197-Q1).
+  ///
+  /// ⚠️The heading and the bringing row stand with no paper kept too:
+  /// 「없다가 생기는 UI 금지」.
+  List<PanelFlyoutEntry> _companyPapers(
+    TimesheetSheet printed,
+    String Function(TimesheetSheet kind) nameOf,
+  ) {
+    final papers = widget.papers;
+    final fitting = widget.fitting;
+    final kept = papers?.forms ?? const <UserSheetForm>[];
+    final chosen = switch (printed) {
+      CompanySheet(:final form) => form,
+      _ => null,
+    };
+    final strings = AppText.strings;
+    PanelFlyoutItem row(CompanySheet paper, {required bool inLibrary}) {
+      final form = paper.form;
+      final key = 'timesheet-format-paper-form-${form.id}';
+      return PanelFlyoutItem(
+        keyValue: key,
+        label: nameOf(paper),
+        selected: form.id == chosen?.id,
+        warning: _rowsLeftOffOn(paper),
+        onSelected: () => setState(() => _kind = paper),
+        submenuBuilder: papers == null || fitting == null || !inLibrary
+            ? null
+            : () => [
+                PanelFlyoutItem(
+                  keyValue: '$key-refit',
+                  label: strings.sheetFormRefit,
+                  icon: Icons.grid_on,
+                  onSelected: () => unawaited(
+                    refitSheetForm(context, papers, form, fitting: fitting),
+                  ),
+                ),
+                PanelFlyoutItem(
+                  keyValue: '$key-export',
+                  label: strings.sheetFormExport,
+                  icon: Icons.upload_file_outlined,
+                  onSelected: () =>
+                      unawaited(exportSheetForm(context, papers, form)),
+                ),
+                PanelFlyoutItem(
+                  keyValue: '$key-delete',
+                  label: strings.commonDelete,
+                  icon: Icons.delete_outline,
+                  danger: true,
+                  onSelected: () => unawaited(papers.remove(form.id)),
+                ),
+              ],
+      );
+    }
+
+    return [
+      PanelFlyoutHeader(strings.sheetFormsMine),
+      if (chosen != null && !kept.any((form) => form.id == chosen.id))
+        row(CompanySheet(chosen), inLibrary: false),
+      for (final form in kept) row(papers!.paperOf(form), inLibrary: true),
+      const PanelFlyoutDivider(),
+      PanelFlyoutItem(
+        keyValue: 'timesheet-format-paper-import',
+        label: strings.sheetFormImport,
+        icon: Icons.file_open_outlined,
+        enabled: papers != null && fitting != null,
+        onSelected: () =>
+            unawaited(pickSheetFormFiles(context, papers!, fitting: fitting!)),
+      ),
+    ];
   }
 
   /// Ours first, the shorter sheet before the longer, then the viewer's.
@@ -203,7 +299,7 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
       for (final field in TimesheetHeaderField.values)
         PillItem(
           keyValue: 'timesheet-format-visible-${field.name}',
-          label: _fieldLabel(field),
+          label: AppText.strings.sheetField(field),
           selected: !_hiddenFields.contains(field),
           onTap: () => _toggleField(field),
         ),
@@ -239,12 +335,11 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
               message: strings.sheetStretchLineHelp,
               child: SizedBox(
                 width: 72,
-                child: TextField(
-                  key: ValueKey<String>('$keyValue-threshold'),
+                // Typed on the number pad under the box (F-683-Q1 b).
+                child: NumberPadField(
+                  keyValue: '$keyValue-threshold',
                   controller: line.n,
                   enabled: line.on,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: typedText(halfWidthDigitsOnly),
                   decoration: const InputDecoration(prefixText: 'N  '),
                 ),
               ),

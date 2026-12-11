@@ -298,8 +298,62 @@ enum ExportChannels {
   };
 }
 
+/// How a TIFF's strips are packed — every one loses nothing; they differ in
+/// size and in time only (I-214-Q1 = 1, 유저 2026-12-10 「업계에 흔한 것만」:
+/// After Effects' LZW, Harmony's None/LZW).
+enum ExportTiffCompression {
+  none,
+  lzw,
+  deflate;
+
+  String get jsonValue => name;
+
+  /// The TIFF Compression tag's value for it.
+  int get tag => switch (this) {
+    ExportTiffCompression.none => 1,
+    ExportTiffCompression.lzw => 5,
+    ExportTiffCompression.deflate => 8,
+  };
+
+  static ExportTiffCompression fromJson(Object? json) {
+    for (final compression in ExportTiffCompression.values) {
+      if (compression.jsonValue == json) {
+        return compression;
+      }
+    }
+    return ExportTiffCompression.deflate;
+  }
+}
+
+/// How a still file that keeps alpha keeps its colour: as it is (straight)
+/// or multiplied by its alpha (I-214-Q1 = 1 — After Effects' Straight /
+/// Premultiplied, TVPaint's NoPreMultiply / PreMultiply).
+enum ExportAlphaKind {
+  straight,
+  premultiplied;
+
+  String get jsonValue => name;
+
+  static ExportAlphaKind fromJson(Object? json) => switch (json) {
+    'premultiplied' => ExportAlphaKind.premultiplied,
+    _ => ExportAlphaKind.straight,
+  };
+}
+
 const int defaultExportBackgroundArgb = 0xFFFFFFFF;
 const int defaultExportJpgQuality = 90;
+
+/// How hard a PNG is deflated, zlib's own levels: 1 the fastest, 9 the
+/// smallest — the picture the same at every one (I-214-Q1 = 1). 6, zlib's
+/// default, is what every PNG was deflated at before it was asked.
+const int exportPngFastest = 1;
+const int exportPngSmallest = 9;
+const int defaultExportPngLevel = 6;
+
+/// A lossy WebP's quality, 1–100 — libwebp's own scale. 75 is cwebp's own
+/// default (`-q 75`): 저장 12-10, I-214-Q2 = 1, as the JPG's 90 stands apart
+/// — the two encoders' scales are not one.
+const int defaultExportWebpQuality = 75;
 
 class ExportFormatSelection {
   /// The const form stores the fields verbatim — the defaults are a legal
@@ -316,6 +370,12 @@ class ExportFormatSelection {
     this.jpgQuality = defaultExportJpgQuality,
     this.videoBitrateMbps = 0,
     this.gif = const ExportGifSettings(),
+    this.tgaRunLength = true,
+    this.tiffCompression = ExportTiffCompression.deflate,
+    this.pngLevel = defaultExportPngLevel,
+    this.alphaKind = ExportAlphaKind.straight,
+    this.webpLossy = false,
+    this.webpQuality = defaultExportWebpQuality,
   });
 
   final ExportMediaKind kind;
@@ -340,6 +400,30 @@ class ExportFormatSelection {
   /// chosen, as the JPG's quality is.
   final ExportGifSettings gif;
 
+  /// Whether a TGA is run-length compressed (I-214-Q1 = 1). ↩️Always, with
+  /// no option (I-117, 10-21) — the default still.
+  final bool tgaRunLength;
+
+  /// How a TIFF's strips are packed. ↩️Deflate always (I-117) — the
+  /// default still.
+  final ExportTiffCompression tiffCompression;
+
+  /// How hard a PNG is deflated, [exportPngFastest]–[exportPngSmallest]
+  /// (clamped on write).
+  final int pngLevel;
+
+  /// How a still that keeps alpha keeps its colour — asked only of those
+  /// ([offersAlphaKind]).
+  final ExportAlphaKind alphaKind;
+
+  /// Whether a WebP is lossy (I-214-Q2 = 1, 유저 2026-12-10: 「libwebp 를
+  /// 엔진에 넣는다」). ↩️Lossless always, with no option — the default still.
+  final bool webpLossy;
+
+  /// A lossy WebP's quality, 1–100 (clamped on write) — kept whatever is
+  /// chosen, as the JPG's quality is.
+  final int webpQuality;
+
   bool get isVideo => kind == ExportMediaKind.video;
   bool get isStill => kind == ExportMediaKind.still;
 
@@ -358,6 +442,16 @@ class ExportFormatSelection {
       offersAlpha ? channels : ExportChannels.rgb;
 
   bool get wantsAlpha => effectiveChannels == ExportChannels.rgba;
+
+  /// Whether [alphaKind] is asked of the choice: a still written with its
+  /// alpha — but a PSD, whose layers the format keeps straight.
+  bool get offersAlphaKind =>
+      isStill && wantsAlpha && stillFormat != ExportStillFormat.psd;
+
+  /// Whether the file's colour is multiplied by its alpha ([alphaKind],
+  /// where it is asked).
+  bool get premultipliesAlpha =>
+      offersAlphaKind && alphaKind == ExportAlphaKind.premultiplied;
 
   /// Whether the file this writes holds sound: a movie whose container has
   /// room for it ([ExportVideoContainer.carriesSound]).
@@ -381,6 +475,12 @@ class ExportFormatSelection {
     int? jpgQuality,
     int? videoBitrateMbps,
     ExportGifSettings? gif,
+    bool? tgaRunLength,
+    ExportTiffCompression? tiffCompression,
+    int? pngLevel,
+    ExportAlphaKind? alphaKind,
+    bool? webpLossy,
+    int? webpQuality,
   }) => normalized(
     kind: kind ?? this.kind,
     container: container ?? this.container,
@@ -391,6 +491,12 @@ class ExportFormatSelection {
     jpgQuality: jpgQuality ?? this.jpgQuality,
     videoBitrateMbps: videoBitrateMbps ?? this.videoBitrateMbps,
     gif: gif ?? this.gif,
+    tgaRunLength: tgaRunLength ?? this.tgaRunLength,
+    tiffCompression: tiffCompression ?? this.tiffCompression,
+    pngLevel: pngLevel ?? this.pngLevel,
+    alphaKind: alphaKind ?? this.alphaKind,
+    webpLossy: webpLossy ?? this.webpLossy,
+    webpQuality: webpQuality ?? this.webpQuality,
   );
 
   /// Legalizes a combination: a codec outside its container snaps to that
@@ -408,6 +514,12 @@ class ExportFormatSelection {
     int jpgQuality = defaultExportJpgQuality,
     int videoBitrateMbps = 0,
     ExportGifSettings gif = const ExportGifSettings(),
+    bool tgaRunLength = true,
+    ExportTiffCompression tiffCompression = ExportTiffCompression.deflate,
+    int pngLevel = defaultExportPngLevel,
+    ExportAlphaKind alphaKind = ExportAlphaKind.straight,
+    bool webpLossy = false,
+    int webpQuality = defaultExportWebpQuality,
   }) => ExportFormatSelection(
     kind: kind,
     container: container,
@@ -420,6 +532,12 @@ class ExportFormatSelection {
     jpgQuality: jpgQuality.clamp(1, 100),
     videoBitrateMbps: videoBitrateMbps < 0 ? 0 : videoBitrateMbps,
     gif: gif.copyWith(),
+    tgaRunLength: tgaRunLength,
+    tiffCompression: tiffCompression,
+    pngLevel: pngLevel.clamp(exportPngFastest, exportPngSmallest),
+    alphaKind: alphaKind,
+    webpLossy: webpLossy,
+    webpQuality: webpQuality.clamp(1, 100),
   );
 
   Map<String, dynamic> toJson() => {
@@ -436,6 +554,13 @@ class ExportFormatSelection {
     if (jpgQuality != defaultExportJpgQuality) 'jpgQuality': jpgQuality,
     if (videoBitrateMbps != 0) 'videoBitrateMbps': videoBitrateMbps,
     if (gif != const ExportGifSettings()) 'gif': gif.toJson(),
+    if (!tgaRunLength) 'tgaRunLength': false,
+    if (tiffCompression != ExportTiffCompression.deflate)
+      'tiffCompression': tiffCompression.jsonValue,
+    if (pngLevel != defaultExportPngLevel) 'pngLevel': pngLevel,
+    if (alphaKind != ExportAlphaKind.straight) 'alphaKind': alphaKind.jsonValue,
+    if (webpLossy) 'webpLossy': true,
+    if (webpQuality != defaultExportWebpQuality) 'webpQuality': webpQuality,
   };
 
   static ExportFormatSelection fromJson(Map<String, dynamic> json) =>
@@ -452,6 +577,16 @@ class ExportFormatSelection {
             (json['jpgQuality'] as num?)?.round() ?? defaultExportJpgQuality,
         videoBitrateMbps: (json['videoBitrateMbps'] as num?)?.round() ?? 0,
         gif: ExportGifSettings.fromJson(json['gif']),
+        tgaRunLength: json['tgaRunLength'] != false,
+        tiffCompression: ExportTiffCompression.fromJson(
+          json['tiffCompression'],
+        ),
+        pngLevel:
+            (json['pngLevel'] as num?)?.round() ?? defaultExportPngLevel,
+        alphaKind: ExportAlphaKind.fromJson(json['alphaKind']),
+        webpLossy: json['webpLossy'] == true,
+        webpQuality:
+            (json['webpQuality'] as num?)?.round() ?? defaultExportWebpQuality,
       );
 
   @override
@@ -466,7 +601,13 @@ class ExportFormatSelection {
           other.backgroundArgb == backgroundArgb &&
           other.jpgQuality == jpgQuality &&
           other.videoBitrateMbps == videoBitrateMbps &&
-          other.gif == gif;
+          other.gif == gif &&
+          other.tgaRunLength == tgaRunLength &&
+          other.tiffCompression == tiffCompression &&
+          other.pngLevel == pngLevel &&
+          other.alphaKind == alphaKind &&
+          other.webpLossy == webpLossy &&
+          other.webpQuality == webpQuality;
 
   @override
   int get hashCode => Object.hash(
@@ -479,6 +620,12 @@ class ExportFormatSelection {
     jpgQuality,
     videoBitrateMbps,
     gif,
+    tgaRunLength,
+    tiffCompression,
+    pngLevel,
+    alphaKind,
+    webpLossy,
+    webpQuality,
   );
 
   @override

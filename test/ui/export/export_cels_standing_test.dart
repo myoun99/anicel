@@ -415,9 +415,9 @@ void main() {
       expect(onA.stepped(9, rows).place, 3);
     });
 
-    test('the drawing shown is turned off: the nearest one left takes its '
-        'place — the next before the previous — and that place is '
-        'remembered', () {
+    test('🗣️F-688-Q1: the drawing shown is turned off and stays shown, '
+        'among what is written; ◀ ▶ from it go to the nearest written '
+        'either side', () {
       final before = board(film()).rows;
       final onSecond = const ExportCelsStanding()
           .standingOn('a', before)
@@ -428,18 +428,69 @@ void main() {
         film(),
         delta: ExportCelsCutDelta().withCelSkipped(ref('a', '2'), true),
       ).rows;
-      final settled = onSecond.settledOn(after);
-      expect((settled.shown, settled.place), ('a-3', 2));
+      expect(onSecond.settledOn(after), same(onSecond));
+      expect(
+        names(exportCelsPagesShowing(of(after, 'a'), 'a-2')),
+        ['1', '2', '3', '4'],
+      );
+      expect(names(exportCelsPagesShowing(of(after, 'a'), 'a-1')), [
+        '1',
+        '3',
+        '4',
+      ], reason: 'a written one shown: what is written, and no more');
+      expect(onSecond.stepped(1, after).shown, 'a-3');
+      expect(onSecond.stepped(-1, after).shown, 'a-1');
+      expect(
+        onSecond.stepped(1, after).stepped(-1, after).shown,
+        'a-1',
+        reason: 'stepped from, it is out of what ◀ ▶ step',
+      );
+    });
 
-      // …and with the next one off too, the previous.
-      final both = board(
-        film(),
-        delta: ExportCelsCutDelta()
-            .withCelSkipped(ref('a', '2'), true)
-            .withCelSkipped(ref('a', '3'), true)
-            .withCelSkipped(ref('a', '4'), true),
-      ).rows;
-      expect(onSecond.settledOn(both).shown, 'a-1');
+    test('the drawing shown is gone: the nearest one written takes its '
+        'place — the next before the previous — and that place is '
+        'remembered', () {
+      final before = board(film()).rows;
+      final onSecond = const ExportCelsStanding()
+          .standingOn('a', before)
+          .stepped(1, before);
+      Cut withA(List<String> cels) {
+        final cut = film();
+        return Cut(
+          id: cutId,
+          name: cut.name,
+          duration: cut.duration,
+          canvasSize: cut.canvasSize,
+          layers: [
+            for (final layer in cut.layers)
+              if (layer.id == const LayerId('a'))
+                row('a', 'A', cels)
+              else
+                layer,
+          ],
+        );
+      }
+
+      final settled = onSecond.settledOn(board(withA(['1', '3', '4'])).rows);
+      expect((settled.shown, settled.place), ('a-3', 1));
+      expect(
+        settled.settledOn(before).shown,
+        'a-3',
+        reason: 'the one that took its place is STOOD ON: back, the first '
+            'does not take it back (유저 2026-10-06: 「서있는 상태나 '
+            '마찬가지지」)',
+      );
+
+      // …and with no written one after it, the previous.
+      final previous = onSecond.settledOn(
+        board(
+          withA(['1', '3', '4']),
+          delta: ExportCelsCutDelta()
+              .withCelSkipped(ref('a', '3'), true)
+              .withCelSkipped(ref('a', '4'), true),
+        ).rows,
+      );
+      expect(previous.shown, 'a-1');
     });
 
     test('the row stood on leaves the list: the first row left with a '

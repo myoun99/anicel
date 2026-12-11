@@ -1,4 +1,5 @@
-//! The still-image encoder (EX4): baseline JPEG, memory to memory — the
+//! The still-image encoders: lossy WebP (libwebp, [`webp`]), and (EX4)
+//! baseline JPEG, memory to memory — the
 //! C engine's `qa_image_encode.c` over stb_image_write, in Rust
 //! (native-to-rust, 저장). The C was the answer key until the connection
 //! round deleted it (connection-round-checklist H, 2026-11-08): the tests
@@ -25,8 +26,11 @@
 const _CHECKOUT: Option<&str> = option_env!("QA_CHECKOUT");
 
 mod jpeg;
+pub mod webp;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod webp_tests;
 
 use std::alloc::{Layout, alloc, dealloc};
 use std::ptr::null_mut;
@@ -90,10 +94,63 @@ pub unsafe extern "C" fn qa_image_encode_jpg(
     // SAFETY: the caller's contract.
     let rgb = unsafe { std::slice::from_raw_parts(rgb, width * height * 3) };
     let bytes = encode(rgb, width, height, quality);
+    // SAFETY: the caller's contract.
+    unsafe { hand_over(&bytes, out_data, out_size) }
+}
+
+/// Encodes top-down straight RGB (`channels` 3) or RGBA (4) into a lossy
+/// WebP through libwebp ([`webp::encode`]). `quality` clamps to 1..=100.
+/// On success `*out_data` · `*out_size` carry the file's bytes (the caller
+/// frees them with [`qa_image_encode_free`]) and 1 returns; otherwise 0,
+/// with nothing handed out.
+///
+/// # Safety
+/// `pixels` points at `width` x `height` x `channels` bytes; `out_data`
+/// and `out_size` are writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_image_encode_webp(
+    pixels: *const u8,
+    width: i32,
+    height: i32,
+    channels: i32,
+    quality: i32,
+    out_data: *mut *mut u8,
+    out_size: *mut i32,
+) -> i32 {
+    if pixels.is_null()
+        || out_data.is_null()
+        || out_size.is_null()
+        || width <= 0
+        || height <= 0
+        || !(channels == 3 || channels == 4)
+    {
+        return 0;
+    }
+    // SAFETY: the caller's contract.
+    unsafe {
+        *out_data = null_mut();
+        *out_size = 0;
+    }
+    let (width, height, channels) = (width as usize, height as usize, channels as usize);
+    // SAFETY: the caller's contract.
+    let pixels = unsafe { std::slice::from_raw_parts(pixels, width * height * channels) };
+    let Some(bytes) = webp::encode(pixels, width, height, channels, quality) else {
+        return 0;
+    };
+    // SAFETY: the caller's contract.
+    unsafe { hand_over(&bytes, out_data, out_size) }
+}
+
+/// `bytes` handed to the caller through `out_data` · `out_size`: 1, or 0
+/// with nothing handed out where they do not fit.
+///
+/// # Safety
+/// `out_data` and `out_size` are writable.
+unsafe fn hand_over(bytes: &[u8], out_data: *mut *mut u8, out_size: *mut i32) -> i32 {
     let Ok(size) = i32::try_from(bytes.len()) else {
         return 0;
     };
-    let data = hand_out(&bytes);
+    let data = hand_out(bytes);
     if data.is_null() {
         return 0;
     }
@@ -105,10 +162,11 @@ pub unsafe extern "C" fn qa_image_encode_jpg(
     1
 }
 
-/// Gives back what [`qa_image_encode_jpg`] handed out; null is nothing.
+/// Gives back what [`qa_image_encode_jpg`] or [`qa_image_encode_webp`]
+/// handed out; null is nothing.
 ///
 /// # Safety
-/// `data` is null or a buffer [`qa_image_encode_jpg`] handed out, not yet
+/// `data` is null or a buffer one of them handed out, not yet
 /// given back.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn qa_image_encode_free(data: *mut u8) {

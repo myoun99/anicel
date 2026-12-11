@@ -9,6 +9,8 @@ import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/composite_tree_plan.dart';
 import 'package:anicel/src/native/engine_letters.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
+import 'package:anicel/src/services/cel_source_effect_pass.dart'
+    show KeyRgbaTables;
 import 'package:anicel/src/native/plan_plugins.dart' show PlanPlugins;
 import 'package:anicel/src/services/layer_pose_matrix.dart'
     show LayerPlacement;
@@ -39,6 +41,7 @@ Future<Uint8List> aRowLaidOnTheEngine(
   List<ResolvedLayerEffect> effects, {
   LayerPlacement? placement,
   List<EngineHeld> held = const [],
+  List<KeyRgbaTables> keyedBy = const [],
   void Function()? recorded,
   void Function(bool waits)? waitsForKernels,
   bool ofThePensFrame = true,
@@ -57,6 +60,7 @@ Future<Uint8List> aRowLaidOnTheEngine(
           effects,
           placement: placement,
           held: held,
+          keyedBy: keyedBy,
           plugins: (
             steps: FxPluginStages.recording!,
             engine: appGpuEngine,
@@ -87,6 +91,7 @@ Uint8List aRowLaidOnce(
   List<ResolvedLayerEffect> effects, {
   LayerPlacement? placement,
   List<EngineHeld> held = const [],
+  List<KeyRgbaTables> keyedBy = const [],
   PlanPlugins? plugins,
   EngineTileLedger? ledger,
   Rect? paper,
@@ -105,6 +110,7 @@ Uint8List aRowLaidOnce(
               surface: surface,
               placement: placement,
               effects: effects,
+              keyedBy: keyedBy,
               held: held,
             ),
           ),

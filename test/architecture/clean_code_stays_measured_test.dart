@@ -1407,7 +1407,38 @@ void main() {
   /// geometry they were taken from. 🔬The scan over the lane and over master
   /// (`31eae9bc3`), the lane rebased on it, names that one added and nothing
   /// gone.
-  const wideSignatures = 478;
+  ///
+  /// 478 → 479 on 2026-12-10, three named (I-197, a company's paper —
+  /// the base held 476): `paintTimesheetPage` (twelve) paints one page of a
+  /// sheet onto a canvas — the document, its layout, which page, the words
+  /// and face it prints in, the size it is painted at, the ink, the pictures
+  /// and which strata — what the export's rasterizer handed the painter by
+  /// hand before, and what the paper fitting window hands it now for its
+  /// sample. `showSheetFormFitting` (six) is the window's constructor, said
+  /// once more as the door to it, the dialogs' way. `paperStartingFrom`
+  /// (five) is a template and the four things a new paper has that no
+  /// template does — its id, name, picture and paper. 🔬`clean_code_diff`
+  /// over the lane's base (`2f01114ae`) names those three added and nothing
+  /// gone.
+  ///
+  /// 479 → 480 on 2026-12-10, one named (I-214-Q2 = 1, libwebp in the
+  /// engine): `QaImageEncoder.encodeWebp` (five) takes a still's picture —
+  /// its pixels, two sides and channels, the record the still writers hand
+  /// on whole (`StillPixels`) — and the quality the lossy file is written
+  /// at. The JPG's takes four only because a JPG is always three channels.
+  /// 🔬`clean_code_diff` over master (`bdf9d2d5f`), the lane rebased on it,
+  /// names that one added and nothing gone. ⛔Not bundled to fit: the
+  /// quality is the export's to ask, as the JPG's is.
+  ///
+  /// 480 → 481 on 2026-12-11, one named (the-sheet-lays-its-own-words-
+  /// every-paint): `laidOutWords` (five) sets a sheet's words from the one
+  /// glyph cache — the words, their style, and the three a `TextPainter`
+  /// asks of words that are not one line: the width they break at, the
+  /// lines they stop at and how the lines align. Each sheet that laid its
+  /// own painter named those to it. 🔬`clean_code_diff` over master
+  /// (`7f07c3d1f`) names that one added and nothing gone. ⛔The cache's own
+  /// step under it takes the three bundled — they are the key's tail.
+  const wideSignatures = 481;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -1886,7 +1917,19 @@ void main() {
   /// `clean_code_diff` against master (`edb06ef5a`) names those two added
   /// and nothing gone; `AnicelProjectPieces.jsonBytes` went back under when
   /// laying the cuts in became a step of its own (`_layCutsInto`).
-  const longBodies = 394;
+  ///
+  /// ⚠️394 → 398 on 2026-12-10, four named (I-197, a company's paper):
+  /// the paper fitting window's `_sheet` (83) stacks the picture, the
+  /// sample cut, our lines and a handle a grip over the viewer's panel, and
+  /// `_numbers` (63) lists the bars beside it group by group, the
+  /// drawing's order; the format window's `_companyPapers` (62) lays the
+  /// paper list's rows of this device's papers, each with its menu; and
+  /// `mediaAssetUsesOf` (62) yields a file's uses kind by kind, one kind
+  /// more — the papers the cuts print on. Each is a list read top to
+  /// bottom. `sheetFormSample` went under when each kind of its sample
+  /// columns became a builder of its own. 🔬`clean_code_diff` over the
+  /// lane's base (`2f01114ae`) names those four added and nothing gone.
+  const longBodies = 398;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///
@@ -2496,7 +2539,19 @@ void main() {
   /// master (`6cb428262`) names this one and no other class. ⛔Not split
   /// to fit: what a cut's rows come to on its paper is the document's to
   /// say, beside the columns it lays them in.
-  const longClasses = 99;
+  ///
+  /// ⚠️99 → 100 on 2026-12-10, ONE name: `_ExportCelsBoardState` crossed
+  /// (530 → 634) when a row of the export list's cels became its switches
+  /// over its blocks (F-688, 유저 「두 줄로 나누고 … 위에는 불리언 버튼」):
+  /// the board lays the two strips in both its layouts — across a row, and
+  /// down a folder's list of files — and hands each the viewport and the
+  /// scroll it reads its blocks in (`_bar`, `_switches`). The strips
+  /// themselves, the sweep and the scrub, went to a file of their own
+  /// (`ExportCelsSheetSwitches` · `ExportCelsSheetBar`). 🔬`clean_code_diff`
+  /// against master (`0ce781ab1`) names this one and no other class. ⛔Not
+  /// split to fit: the two layouts are the board's, beside the viewports
+  /// and scrolls it owns.
+  const longClasses = 100;
 
   late CleanCodeScan scan;
   setUpAll(() {

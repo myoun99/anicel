@@ -157,6 +157,7 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
       pasteboardReach: PasteboardReach.none,
       paintPaper: false,
       paperBackground: ProjectBackground.defaultBackground,
+      look: null,
     ),
     storedRowOf: (_) => null,
     bareRowOf: (_) => null,

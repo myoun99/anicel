@@ -113,6 +113,7 @@ void main() {
 
   String described(MediaAssetUse use) => switch (use) {
     WorkPictureMediaUse(:final picture) => 'work ${picture.name}',
+    CutPaperMediaUse(:final cutId) => 'paper ${cutId.value}',
     RowMediaUse(
       :final cutId,
       :final layerId,

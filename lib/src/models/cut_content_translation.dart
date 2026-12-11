@@ -290,6 +290,9 @@ GuideShape _carriedShape(GuideShape shape, ResizeWalk walk) =>
             ).drawing(point.lineDensity),
         ],
       ),
+      // What the file wrote of a guide this build has no word for goes as
+      // it came: where its geometry is, this build cannot say.
+      UnreadGuideShape() => shape,
     };
 
 /// Every guide's canvas-coordinate geometry goes with the content — the

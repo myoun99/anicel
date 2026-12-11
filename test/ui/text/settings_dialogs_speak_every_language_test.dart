@@ -58,6 +58,10 @@ void main() {
     'X',
     'Y', // the transform axes
     'V', // the storyboard's V column, a sheet letter
+    // The HSV bars' channels (F-684), as RGB is: hue and saturation (and V
+    // above) read the same in any language.
+    'H',
+    'S',
     // The export window's Cels list, in the user's own marks (2026-10-06):
     // 「거기에 CAM버튼도 넣자」 — the camera row, as a sheet writes it — and
     // 「블록에 디렉션적용시 빨간점말고 D라는 텍스트가 더 맞을듯」.
@@ -365,7 +369,8 @@ void main() {
   /// 147 (I-206, 앞자리 0 제거, 2026-12-09): the English row of one new
   /// registry action, 「Strip Leading Zeros」 — answered in the other four
   /// languages by id (`shortcutAction.frame-strip-leading-zeros`). The
-  /// ceiling stood at the count (146) when it came.
+  /// ceiling stood at the count (146) when it came. Renamed 「Strip Leading
+  /// Zeros from Names」 (이름 앞자리 0 제거, 12-10), the same one row.
   const untranslatedElsewhere = 147;
 
   test('🚨F-37: the rest of lib/src/ui only ever gets more translated', () {

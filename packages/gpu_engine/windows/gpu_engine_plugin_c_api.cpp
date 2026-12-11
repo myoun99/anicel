@@ -19,7 +19,43 @@ namespace {
 using Microsoft::WRL::ComPtr;
 
 FlutterDesktopTextureRegistrarRef g_textures = nullptr;
+
+// 🚨★★★F-653 — THE ADAPTER FLUTTER DRAWS WITH IS ASKED AGAIN ONCE ITS SCREEN
+// STANDS AGAIN. A driver reset gives the GPU a new LUID: the adapter object
+// Flutter named as it registered this plugin keeps the old one, whose devices
+// the driver refuses (DXGI_ERROR_DEVICE_RESET), while Flutter's display, made
+// anew (patch 0005), stands on the new. The engine reopened on the old LUID
+// nine times and never on the new (검증/서피스 12-10 10:4x, the Surface's
+// first real reset: 「no adapter has LUID 0x10869 … refused a device」, the
+// list naming the same Arc at 0xccb29) — the canvas alone stayed dark, the
+// user's 「드라이버 리셋되면 조용히 캔버스쪽만 안 살아남」. So the runner,
+// hearing the screen stand again on the platform thread, has the plugin ask
+// Flutter again (GpuEnginePluginCApiTheScreenStoodAgain) before Dart hears
+// it and opens the engine anew. ⛔Not asked from the getter: that runs on an
+// isolate's thread, and Flutter's display is remade on the platform thread.
+FlutterDesktopPluginRegistrarRef g_registrar = nullptr;
+std::mutex g_adapter_lock;
 ComPtr<IDXGIAdapter> g_adapter;
+
+// The adapter Flutter draws with, as last asked.
+ComPtr<IDXGIAdapter> FluttersAdapter() {
+  std::lock_guard<std::mutex> lock(g_adapter_lock);
+  return g_adapter;
+}
+
+// Asks Flutter which adapter it draws with, and keeps it.
+void AskFluttersAdapter() {
+  IDXGIAdapter* adapter = nullptr;
+  if (g_registrar == nullptr ||
+      !FlutterDesktopPluginRegistrarGetGraphicsAdapter(g_registrar,
+                                                       &adapter)) {
+    return;
+  }
+  ComPtr<IDXGIAdapter> asked;
+  asked.Attach(adapter);
+  std::lock_guard<std::mutex> lock(g_adapter_lock);
+  g_adapter = asked;
+}
 
 using ReadSignal = void (*)(int64_t, int32_t, uint64_t);
 
@@ -225,20 +261,22 @@ void GpuEnginePluginCApiWarmTheDriver(
 void GpuEnginePluginCApiRegisterWithRegistrar(
     FlutterDesktopPluginRegistrarRef registrar) {
   g_textures = FlutterDesktopRegistrarGetTextureRegistrar(registrar);
-  IDXGIAdapter* adapter = nullptr;
-  if (FlutterDesktopPluginRegistrarGetGraphicsAdapter(registrar, &adapter)) {
-    g_adapter.Attach(adapter);
-  }
+  g_registrar = registrar;
+  AskFluttersAdapter();
   ComPtr<ID3D12Device> going;
   {
     std::lock_guard<std::mutex> lock(g_launches_device.lock);
-    g_launches_device.flutters_luid = LuidOf(g_adapter.Get());
+    g_launches_device.flutters_luid = LuidOf(FluttersAdapter().Get());
     going = TakeTheDeviceOfNoUse();
   }
 }
 
+void GpuEnginePluginCApiTheScreenStoodAgain(void) {
+  AskFluttersAdapter();
+}
+
 uint64_t gpu_engine_flutter_adapter_luid(void) {
-  return LuidOf(g_adapter.Get());
+  return LuidOf(FluttersAdapter().Get());
 }
 
 void gpu_engine_let_the_launches_device_go(void) {
@@ -341,11 +379,12 @@ bool gpu_engine_inspect_shared(void* handle,
                                uint32_t* format,
                                uint32_t* bind_flags,
                                uint32_t* misc_flags) {
-  if (!g_adapter || handle == nullptr) {
+  const ComPtr<IDXGIAdapter> adapter = FluttersAdapter();
+  if (!adapter || handle == nullptr) {
     return false;
   }
   ComPtr<ID3D11Device> device;
-  if (FAILED(D3D11CreateDevice(g_adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN,
+  if (FAILED(D3D11CreateDevice(adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN,
                                nullptr, 0, nullptr, 0, D3D11_SDK_VERSION,
                                &device, nullptr, nullptr))) {
     return false;

@@ -81,6 +81,7 @@ StackRun runOver(
         pasteboardReach: PasteboardReach.whole,
         paintPaper: picture.paintPaper,
         paperBackground: paper,
+        look: null,
       ),
       quietTurns: quietTurns,
       line: line,

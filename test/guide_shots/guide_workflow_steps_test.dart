@@ -32,11 +32,21 @@ void main() {
         'kept',
       ].join('\n'));
 
-  const keySteps = ['cel-layer', 'book-layer', 'paper-layer', 'cel-export'];
+  const keySteps = [
+    'paper-layer',
+    'cut-length',
+    'se-line',
+    'cel-layer',
+    'book-layer',
+    'sheet-panel',
+    'cel-export',
+  ];
   const conteSteps = [
     'conte-layer',
+    'conte-draw',
     'cut-camera',
-    'conte-paper',
+    'conte-se',
+    'conte-sheet',
     'conte-export',
   ];
 
@@ -48,13 +58,19 @@ void main() {
       'animation-layers',
       'image-layers',
       'layer-labels',
+      'timeline',
+      'sound-layers',
+      'sheets',
       'export',
       'conte-layer',
-      'camera-section',
-      'sheets',
     ]) {
       page(linked, '# $linked title\n\nbody');
     }
+    page(
+      'camera-section',
+      '# camera-section title\n\n## the camera\n\n'
+          "## the storyboard's camera :id=storyboard-camera\n\nbody",
+    );
     workflowPage(conteSteps, name: 'workflow-conte');
     final before = AppText.settings.value;
     AppText.settings.value = const AppLanguageSettings(
@@ -116,6 +132,24 @@ void main() {
   test('a workflow page that is not there is an error', () {
     workflowPage(keySteps);
     File('${guide.path}/ko/workflow-conte.md').deleteSync();
+    expect(write, throwsA(isA<StateError>()));
+  });
+
+  test('a step with a section links to that heading by its own words', () {
+    workflowPage(keySteps);
+    write();
+    expect(
+      written('workflow-conte'),
+      contains(
+        " → [the storyboard's camera]"
+        '(/ko/camera-section?id=storyboard-camera)\n<!-- /step -->',
+      ),
+    );
+  });
+
+  test('a section no heading of its page carries is an error', () {
+    workflowPage(keySteps);
+    page('camera-section', '# camera-section title\n\n## the camera');
     expect(write, throwsA(isA<StateError>()));
   });
 

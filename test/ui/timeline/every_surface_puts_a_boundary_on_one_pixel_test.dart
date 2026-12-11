@@ -179,7 +179,7 @@ void main() {
                 ),
               ],
             ),
-            activeCutId: const CutId('cut-1'),
+            stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
             pixelsPerFrame: cell,
           ),
         ),

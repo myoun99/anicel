@@ -6,6 +6,7 @@ import 'cut_id.dart';
 import 'cut_metadata.dart';
 import 'drawing_guide.dart';
 import 'layer.dart';
+import 'layer_kind.dart';
 import 'layer_section_defaults.dart';
 import 'layer_sections.dart';
 
@@ -63,6 +64,15 @@ class Cut {
   /// physical cel in two places, so their guides are kept identical — see
   /// the guide command's fan-out over [Project.linkRegistry].
   final CutGuides guides;
+
+  /// Whether a row of a kind this build has no word for stands here
+  /// ([LayerKind.unread]) — such a cut is made again by no copy: no 겸용 of
+  /// it, no copy or duplicate of it. A row this build cannot make is copied
+  /// by none (🗣️유저 12-10, card
+  /// files-open-across-versions-from-the-public-release -Q4 「복사 안 됨」
+  /// · -Q5 「겸용 컷은 막고 이유를 알린다」).
+  bool get holdsUnreadRows =>
+      layers.any((row) => row.kind == LayerKind.unread);
 
   // The V-track transform/fade left the cut (R4): the effects live on
   // [Track.transformTrack], keys on the GLOBAL frame axis — moving a cut

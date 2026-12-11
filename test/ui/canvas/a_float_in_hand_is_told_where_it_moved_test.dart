@@ -45,6 +45,7 @@ void main() {
     pasteboardReach: PasteboardReach.whole,
     paintPaper: false,
     paperBackground: ProjectBackground.defaultBackground,
+    look: null,
   );
   const tile = Rect.fromLTWH(0, 0, tileSide * 1.0, tileSide * 1.0);
 

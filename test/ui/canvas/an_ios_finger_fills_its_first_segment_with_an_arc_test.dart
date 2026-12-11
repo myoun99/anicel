@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/brush_dab.dart';
+import 'package:anicel/src/models/brush_pressure_curve.dart';
 import 'package:anicel/src/models/brush_tip_rotation_mode.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/services/bezier_laying.dart';
@@ -99,6 +100,37 @@ void main() {
     }
     debugDefaultTargetPlatformOverride = null;
   });
+
+  testWidgets(
+    'a finger and a Pencil draw as the hand goes, whether the brush reads '
+    'pressure or not — the line is on screen before the lift',
+    (tester) async {
+      // 🗣️유저 2026-12-11 (build 1108, iPhone): 「손가락묘화할때 … 처음
+      // 펜다운한곳만 점 찍히고 그릴때 스트로크 안보여. 펜업해야 생겨」 — a
+      // brush that reads pressure, a finger's press painted as it came, and
+      // its first move waiting for the next with no sample of the opening.
+      for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.stylus]) {
+        for (final curve in [null, BrushPressureCurve.identity()]) {
+          final drawn = await drawWithPen(
+            tester,
+            _hand,
+            stabilization: null,
+            kind: kind,
+            times: _times,
+            pressures: _pressures,
+            sizePressureCurve: curve,
+          );
+
+          expect(
+            drawn.beforeLift.map((dab) => dab.center.x).reduce(math.max),
+            greaterThan(_hand[_hand.length - 2].dx),
+            reason: '$kind, ${curve == null ? 'no' : 'a'} pressure curve',
+          );
+        }
+      }
+    },
+    variant: ios,
+  );
 
   testWidgets(
     'the first segment waits for the move after it — and a finger that lifts '
@@ -242,6 +274,10 @@ final List<Duration> _times = [
 ];
 
 final List<Offset> _hand = [for (final at in _times) _onTheCircle(at)];
+
+/// What a Pencil reads along [_hand]: a press, then forces past it — on
+/// iOS the press's force repeated is its stand-in.
+const List<double> _pressures = [0.3, 0.4, 0.5, 0.6, 0.7];
 
 const Offset _centre = Offset(100, -70);
 const double _radius = 100;

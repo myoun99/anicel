@@ -34,7 +34,7 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/envelope/cut_envelope_ink_keys.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/services/commands/cel_photo_edit_command.dart';
-import 'package:anicel/src/ui/widgets/app_icon_button.dart';
+import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 import '../helpers/cel_photo_fixture.dart';
 import '../helpers/reference_to.dart';
 import '../helpers/named_finders.dart';
@@ -595,8 +595,8 @@ void main() {
       expect(pool.usesOf(still).toList(), ['${cut.name} · ${row.name}']);
     });
 
-    testWidgets('🚨I-97: the in-use mark follows a sheet\'s photo — the ink '
-        'is written without a word to the session, and the mark lights as '
+    testWidgets('🚨I-97: 쓰는 곳 follows a sheet\'s photo — the ink '
+        'is written without a word to the session, and it lights as '
         'the photo lands and goes dim on its undo', (tester) async {
       const still = 'C:/media/sky.png';
       final base = createDefaultProject();
@@ -614,17 +614,25 @@ void main() {
       final session = tester
           .widget<EditorWorkspace>(find.byType(EditorWorkspace))
           .session;
-      bool lit() => tester
-          .widget<AppIconButton>(
-            find.byWidgetPredicate(
-              (widget) =>
-                  widget is AppIconButton &&
-                  widget.keyValue == 'media-asset-in-use-$still',
-            ),
-          )
-          .onPressed !=
-          null;
-      expect(lit(), isFalse, reason: '⛔fixture: nothing uses it yet');
+      // 쓰는 곳 is a row of the line's ⋯ (F-693): opened, read, closed.
+      Future<bool> lit() async {
+        await tester.tap(
+          find.byKey(const ValueKey<String>('media-asset-menu-$still')),
+        );
+        await tester.pumpAndSettle();
+        final row = tester
+            .widgetList<PopupMenuItem<PanelFlyoutItem>>(
+              find.byType(PopupMenuItem<PanelFlyoutItem>),
+            )
+            .map((item) => item.value)
+            .nonNulls
+            .singleWhere((item) => item.keyValue == 'media-asset-in-use-$still');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        return row.enabled;
+      }
+
+      expect(await lit(), isFalse, reason: '⛔fixture: nothing uses it yet');
 
       // A photo on an envelope box, through the history as a drop puts it.
       final box = envelopeInkBoxKey(base.tracks.first.cuts.first.id, 'memo');
@@ -640,11 +648,11 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(lit(), isTrue);
+      expect(await lit(), isTrue);
 
       session.undo();
       await tester.pump();
-      expect(lit(), isFalse);
+      expect(await lit(), isFalse);
     });
   });
 

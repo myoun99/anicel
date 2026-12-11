@@ -51,6 +51,75 @@ void main() {
     );
   });
 
+  // 🗣️F-692 (유저 2026-12-10): 「패널 지금 스크롤바 항상 보이게 했는데,
+  // 역시 필요해지면 보이도록. 세로스크롤바같은거. 공간은 지금처럼 항상
+  // 차지」.
+  group('F-692 — the thumb comes when the content overflows, the lane '
+      'stays either way', () {
+    Finder thumb() => find.descendant(
+      of: find.byType(ContentScrollbar),
+      matching: find.byType(AppScrollbarThumbFace),
+    );
+
+    testWidgets('content that fits: the lane, and no thumb in it', (
+      tester,
+    ) async {
+      await tester.pumpWidget(host(rows: 2));
+      await tester.pumpAndSettle();
+      expect(laneOf(tester).width, AppScrollbarLane.thin);
+      expect(thumb(), findsNothing);
+
+      await tester.pumpWidget(host(rows: 40));
+      await tester.pumpAndSettle();
+      expect(laneOf(tester).width, AppScrollbarLane.thin);
+      expect(thumb(), findsOneWidget);
+    });
+
+    // ⚠️What the panels do: their lists change inside the builder, and
+    // nothing above them is built again.
+    testWidgets('content that grows past the view inside it, with nothing '
+        'around it built again, brings the thumb — and takes it back', (
+      tester,
+    ) async {
+      var rows = 2;
+      late StateSetter grow;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: SizedBox(
+              width: 200,
+              height: 300,
+              child: ContentScrollbar(
+                builder: (context, controller) => StatefulBuilder(
+                  builder: (context, setState) {
+                    grow = setState;
+                    return ListView(
+                      controller: controller,
+                      children: [
+                        for (var i = 0; i < rows; i += 1)
+                          const SizedBox(height: 40),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(thumb(), findsNothing);
+
+      grow(() => rows = 40);
+      await tester.pumpAndSettle();
+      expect(thumb(), findsOneWidget, reason: 'it overflows now');
+
+      grow(() => rows = 2);
+      await tester.pumpAndSettle();
+      expect(thumb(), findsNothing, reason: 'it fits again');
+    });
+  });
+
   // F-440 (user): 「뒷 배경에 깔리는 패널만 두꺼운 스크롤바 사용」 — the
   // floor's scope reaches the reserved lane as it does the overlay one.
   testWidgets('under a scope, the scope\'s lane', (tester) async {

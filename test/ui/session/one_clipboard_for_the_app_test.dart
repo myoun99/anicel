@@ -15,6 +15,8 @@ import 'package:anicel/src/models/se_dialogue_spacing.dart';
 import 'package:anicel/src/models/se_line_type.dart';
 import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/models/timesheet_sheet_kind.dart';
+import 'package:anicel/src/services/media/media_asset_uses.dart';
 import 'package:anicel/src/ui/dialogs/app_progress_dialog.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/app_clipboard.dart';
@@ -24,6 +26,7 @@ import 'package:anicel/src/ui/session/layer_clipboard.dart';
 import 'package:anicel/src/ui/session/project_file_door.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 
+import '../../helpers/a_company_paper.dart';
 import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/opened_session.dart';
 import '../../helpers/project_scratch_folder.dart';
@@ -562,6 +565,47 @@ void main() {
           for (final cell in row.timeline.values)
             ?cell.instruction?.instructionId,
       ], ['custom-2']);
+    });
+
+    // 🗣️I-197-Q1: 「쓰는 프로젝트에 사본」 — the paper a cut prints on is
+    // the cut's own copy, its picture carried by the project it lands in.
+    test("a CUT on a company's paper brings the paper's picture, its only "
+        'use of the file', () async {
+      final (:a, :path) = await aCarriedStill();
+      final cut = a.requireActiveCut;
+      final paper = CompanySheet(aCompanyPaper.form.withPicture(path));
+      a.cutCommandCoordinator.setTimesheetFormat(
+        info: a.timesheetInfo,
+        cutId: cut.id,
+        kind: paper,
+      );
+      a.cutCommandCoordinator.deleteLayer(
+        cutId: cut.id,
+        layerId: const LayerId('shows-the-still'),
+      );
+      expect(
+        a.mediaPool.mediaAssetUses(path).single,
+        isA<CutPaperMediaUse>(),
+        reason: '⛔premise: the paper is all that uses it',
+      );
+      a.selectGlobalFrame(0);
+      a.selectTrackRow(a.selectedTrackId);
+      StoryboardToolbarPanelContext(a).copyFrame();
+
+      final b = open();
+      await b.cutClipboard.holdWhatThePasteBrings();
+      final before = {
+        for (final cut in b.repository.requireProject().tracks.first.cuts)
+          cut.id,
+      };
+      b.selectGlobalFrame(0);
+      b.selectTrackRow(b.selectedTrackId);
+      StoryboardToolbarPanelContext(b).pasteIndependentFrame();
+
+      final pasted = b.repository.requireProject().tracks.first.cuts
+          .singleWhere((cut) => !before.contains(cut.id));
+      expect(pasted.metadata.sheetKind, paper);
+      expect(carryIn(b, path), isNotNull, reason: 'the pool lists it');
     });
 
     test('at home too a paste brings what the project LACKS — a term deleted '

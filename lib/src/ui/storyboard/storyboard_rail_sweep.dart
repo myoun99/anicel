@@ -37,29 +37,55 @@ class _StoryboardRailSweep {
   /// board.
   ///
   /// 🚨IT WALKS THE TABLE THE RAIL IS DRAWN FROM
-  /// ([_StoryboardRailRows._trackGroupRowGeometry]). It kept a sum of its
-  /// own and counted the S rows from slot 0, while the rail draws the TOP
-  /// slot first — so with two S rows a stroke that stopped on S2 hid S1 and
-  /// left S2 alone (found by text-scale-storyboard-rows).
+  /// ([_StoryboardRailRows.windowTable]). It kept a sum of its own and
+  /// counted the S rows from slot 0, while the rail draws the TOP slot
+  /// first — so with two S rows a stroke that stopped on S2 hid S1 and left
+  /// S2 alone (found by text-scale-storyboard-rows).
+  ///
+  /// The rows a section pin freezes stand where their band holds them
+  /// (F-689, [railRowsShownAlong]).
   List<RailSwipeRow<TimelineDisplayRow>> rowsIn(double fromY, double toY) {
+    final table = _rows.windowTable;
+    final frozen = _state._freeze.count;
+    return railRowsShownAlong<TimelineDisplayRow>(
+      freeze: _state._rowFreeze,
+      view: singleScrollPositionOf(_state._verticalController),
+      frozen: (from, to) =>
+          _rowsAlong(table, from, to, (first: 0, end: frozen)),
+      carried: (from, to) => _rowsAlong(
+        table,
+        from,
+        to,
+        (first: frozen, end: table.slots.length),
+      ),
+    )(fromY, toY);
+  }
+
+  /// The rows wearing a layer among [table]'s [slots] that a segment from
+  /// [fromY] to [toY] crosses, walked from the first of them down.
+  List<RailSwipeRow<TimelineDisplayRow>> _rowsAlong(
+    _RowsWindowTable table,
+    double fromY,
+    double toY,
+    ({int first, int end}) slots,
+  ) {
     final lo = fromY <= toY ? fromY : toY;
     final hi = fromY <= toY ? toY : fromY;
+    final edges = table.edges;
     final rows = <RailSwipeRow<TimelineDisplayRow>>[];
-    var top = 0.0;
-    for (final track in _widget.project.tracks) {
-      for (final slot in _rows._trackGroupRowGeometry(track)) {
-        if (top > hi) {
-          return rows;
-        }
-        if (slot.display case final row? when top + slot.height > lo) {
-          rows.add((
-            row: row,
-            id: row.address,
-            start: top,
-            end: top + slot.height,
-          ));
-        }
-        top += slot.height;
+    for (var index = slots.first; index < slots.end; index += 1) {
+      final top = edges.startOf(index);
+      if (top > hi) {
+        break;
+      }
+      if (table.slots[index].display case final row?
+          when edges.endOf(index) > lo) {
+        rows.add((
+          row: row,
+          id: row.address,
+          start: top,
+          end: edges.endOf(index),
+        ));
       }
     }
     return rows;

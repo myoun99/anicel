@@ -43,7 +43,6 @@ void main() {
               child: MediaPoolPanel(
                 assets: assets,
                 usesOf: (_) => const [],
-                onImportRequested: () {},
                 onRenameAsset: (_, _) {},
                 onRelinkAsset: (_, _, _) {},
                 onRemoveAsset: (_) {},

@@ -9,6 +9,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/layer_sections.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
@@ -519,6 +520,80 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
     expect(placed, 0, reason: 'impossible means nothing happens');
+  });
+
+  // 🗣️F-689: a pinned section's rows stand at the top of the view while
+  // the rest scroll under them — over them, a picture is among them.
+  testWidgets('a picture held over a pinned section\x27s band is at a gap of '
+      'the rows the band holds, not of the rows scrolled under it', (
+    tester,
+  ) async {
+    (List<LayerId>, int, String)? placed;
+    final session = EditorSessionManager(
+      initialProject: Project(
+        id: const ProjectId('pin-gap-project'),
+        name: 'Pin Gap Project',
+        createdAt: DateTime.utc(2026, 12, 10),
+        tracks: [
+          Track(
+            id: const TrackId('pin-gap-track'),
+            name: 'Video',
+            cuts: [
+              Cut(
+                id: const CutId('pin-gap-cut'),
+                name: 'Pin Gap Cut',
+                duration: 12,
+                canvasSize: const CanvasSize(width: 640, height: 360),
+                layers: [
+                  for (var index = 0; index < 30; index += 1) row('C$index'),
+                  row('S1', kind: LayerKind.se),
+                  row('Cam', kind: LayerKind.camera),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    addTearDown(session.dispose);
+    // Before the host is built: it hears the session alone.
+    TabRailWiring.of(session)
+      ..togglePin(TimelineSection.camera)
+      ..togglePin(TimelineSection.se);
+    await pumpUnderAPicture(
+      tester,
+      session,
+      onPlace: (layers, slot, path) =>
+          placed = ([for (final layer in layers) layer.id], slot, path),
+    );
+    tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byKey(
+                  const ValueKey<String>('timeline-vertical-scroll-viewport'),
+                ),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position
+        .jumpTo(200);
+    await tester.pumpAndSettle();
+
+    // Just inside the pinned SE row's foot: the gap under it.
+    final se = tester.getRect(find.named('timeline-rail-row-S1-row'));
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(dragSourceKey)),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    await gesture.moveTo(se.bottomLeft + const Offset(24, -3));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    final (layers, slot, _) = placed!;
+    expect(layers[slot - 1], const LayerId('S1'), reason: 'under the SE');
   });
 
   testWidgets('a body its rows overfill has no room under them — the rows '

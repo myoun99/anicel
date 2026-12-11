@@ -87,7 +87,9 @@ class _CanvasPanelMappedButtons {
   /// down with it — the moment the eraser arrives, under every tool.
   void _syncTail() => _state._toolHolds.syncPenTail(
     hold: _state.widget.onTemporaryToolHold,
-    release: _state.widget.onTemporaryToolRelease,
+    release: _state.widget.onTemporaryToolRelease == null
+        ? null
+        : _state._releaseHeldTool,
   );
 
   void hover(PointerHoverEvent event) {
@@ -299,7 +301,7 @@ class _CanvasPanelMappedButtons {
     final keep = pick.release == CanvasPointerRelease.keep;
     _pick = null;
     _state._toolHolds.pick = false;
-    _state.widget.onTemporaryToolRelease?.call(keep: keep);
+    _state._releaseHeldTool(keep: keep);
   }
 
   /// The eyedropper's pick at [event] — made with the eyedropper in hand.

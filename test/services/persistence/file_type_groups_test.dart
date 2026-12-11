@@ -8,6 +8,7 @@ import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:anicel/src/services/brush_pack_file.dart';
 import 'package:anicel/src/services/persistence/file_type_groups.dart';
 import 'package:anicel/src/services/persistence/settings_file.dart';
+import 'package:anicel/src/services/sheet_form_file.dart';
 
 /// PICK-1. Two of these assertions are unusual and deliberate: they read the
 /// Apple Info.plists off disk and compare them to the Dart constants.
@@ -199,6 +200,7 @@ void main() {
         (anicelPaletteUti, anicelPaletteExtension),
         (anicelShortcutUti, anicelShortcutExtension),
         (anicelSettingsUti, anicelSettingsExtension),
+        (anicelSheetFormUti, anicelSheetFormExtension),
       ]) {
         test('$platform exports $uti too — a type we own', () {
           final contents = plist('$platform/Runner/Info.plist');

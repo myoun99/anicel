@@ -3,6 +3,7 @@
 #include <gpu_engine/gpu_engine_plugin_c_api.h>
 #include <windows.h>
 
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -118,6 +119,14 @@ bool HandToTheRunningWindow(const std::vector<std::string>& files) {
 // (`the_runner_reads_the_gpu_setting_test` holds the spelling on both
 // sides). A missing, unreadable or unknown file is no preference: the OS
 // picks, as it did before there was a choice.
+// 🗣️files-open-across-versions-from-the-public-release-Q8 (유저 12-10 「GPU
+// 파일만 판 방 밖에」): the file is in the container, outside every
+// version's settings room, so a raised version's first launch reads the
+// choice too. ↩️It was in this version's room from -Q7, and that one launch
+// took no preference — Dart copies the room before it only after this has
+// read. Every version reads this one file, so a shape stamped later than
+// the one this build knows is no preference, as Dart reads it
+// (`liftVersionedSettingsDocument`).
 flutter::GpuPreference GpuPreferenceOfTheSettings() {
   wchar_t app_data[MAX_PATH];
   const DWORD length =
@@ -126,10 +135,19 @@ flutter::GpuPreference GpuPreferenceOfTheSettings() {
     return flutter::GpuPreference::NoPreference;
   }
   std::ifstream file(std::wstring(app_data, length) +
-                         L"\\anicel\\Settings\\gpu_settings.json",
+                         L"\\anicel\\gpu_settings.json",
                      std::ios::binary);
   const std::string text((std::istreambuf_iterator<char>(file)),
                          std::istreambuf_iterator<char>());
+  // The stamp is the number after the version key, where there is one.
+  const std::string stamp = "\"version\"";
+  const size_t stamped = text.find(stamp);
+  const size_t colon = stamped == std::string::npos
+                           ? stamped
+                           : text.find(':', stamped + stamp.size());
+  if (colon != std::string::npos && std::atoi(text.c_str() + colon + 1) > 1) {
+    return flutter::GpuPreference::NoPreference;
+  }
   // The key's value is the next quoted word after it.
   const std::string key = "\"preference\"";
   const size_t at = text.find(key);

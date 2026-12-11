@@ -475,9 +475,11 @@ class Project {
       pasteboardArgb:
           (json['pasteboardArgb'] as int?) ?? defaultProjectPasteboardArgb,
       pasteboardNone: json['pasteboardNone'] == true,
-      pasteboardSize: PasteboardSize.values.byName(
-        json['pasteboardSize'] as String? ?? PasteboardSize.three.name,
-      ),
+      // An unknown size reads as none written (ⓒ2 — an unknown value of a
+      // field is that field's default).
+      pasteboardSize:
+          PasteboardSize.values.asNameMap()[json['pasteboardSize']] ??
+          PasteboardSize.three,
       pasteboardInUse: json['pasteboardOff'] != true,
       timesheetInfo: json['timesheetInfo'] == null
           ? TimesheetInfo.empty

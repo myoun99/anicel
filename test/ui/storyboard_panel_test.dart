@@ -413,7 +413,7 @@ Future<void> _pumpPanel(
       home: Scaffold(
         body: StoryboardPanel(
           project: project,
-          activeCutId: activeCutId,
+          stoodCut: ValueNotifier<CutId?>(activeCutId),
           onRowFramePress: onCutSelected == null
               ? null
               : (row, globalFrame) {

@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:gpu_engine/gpu_engine.dart'
     show GpuReadout, GpuShown, gpuColourOf;
 
+import '../../core/rgba_premultiply.dart' show premultipliedRgbaCopy;
+import '../../models/export_format_selection.dart' show defaultExportPngLevel;
 import '../../services/media/png_writing.dart';
 import 'png_srgb.dart';
 
@@ -30,24 +32,36 @@ Uint8List straightOf(GpuShown frame) =>
 Uint8List rgbOverGroundOf(GpuShown frame, int groundArgb) =>
     _overGround(frame, groundArgb).take();
 
-/// [frame] as a PNG of four channels — its colour straight, its rows under
-/// the filters the engine picks — with the sRGB stamp every PNG this app
-/// hands out carries ([tagPngAsSrgb]).
+/// [frame] as a PNG of four channels — its colour straight, or multiplied
+/// by its alpha where [premultiplied] (I-214-Q1 = 1: 「알파 형식 공통」 — the
+/// PNG spec's alpha is straight, and the file is laid as asked), its rows
+/// under the filters the engine picks, deflated at zlib's [level] — with
+/// the sRGB stamp every PNG this app hands out carries ([tagPngAsSrgb]).
 ///
 /// Deflated in an isolate of its own: a run of frames would stall the
 /// window's cancel.
-Future<Uint8List> rgbaPngOf(GpuShown frame) async {
+Future<Uint8List> rgbaPngOf(
+  GpuShown frame, {
+  int level = defaultExportPngLevel,
+  bool premultiplied = false,
+}) async {
   final (width, height) = (frame.width, frame.height);
-  final rows = frame.export
-      .pngRgba(frame, width, height)
-      .takePngRows(width, height, 4);
+  final rows =
+      (premultiplied
+              ? frame.export.pngStraight(
+                  premultipliedRgbaCopy(straightOf(frame)),
+                  width,
+                  height,
+                )
+              : frame.export.pngRgba(frame, width, height))
+          .takePngRows(width, height, 4);
   return tagPngAsSrgb(
     await Isolate.run(
       () => encodeStillPng(
         width: width,
         height: height,
         colourType: pngRgba,
-        imageData: pngDeflated(rows),
+        imageData: pngDeflated(rows, level: level),
       ),
     ),
   );
@@ -68,7 +82,13 @@ Future<Uint8List> rgbaPngOf(GpuShown frame) async {
 /// size — 2,814,565 B · 2,456,257 B · 1,858,095 B; a picture of gradients
 /// 1920×1080 — engine 1,180,600 B, this 1,083,146 B). Kept to one, a cel or
 /// a gradient each pays for the other's.
-Future<Uint8List> rgbPngOf(GpuShown frame, int groundArgb) async {
+///
+/// Both deflated at zlib's [level] (I-214-Q1 = 1).
+Future<Uint8List> rgbPngOf(
+  GpuShown frame,
+  int groundArgb, {
+  int level = defaultExportPngLevel,
+}) async {
   final (width, height) = (frame.width, frame.height);
   final rgb = _overGround(frame, groundArgb);
   final Uint8List filtered;
@@ -83,8 +103,11 @@ Future<Uint8List> rgbPngOf(GpuShown frame, int groundArgb) async {
   }
   return tagPngAsSrgb(
     await Isolate.run(() {
-      final underFilters = pngDeflated(filtered);
-      final asTheyAre = pngDeflated(pngUnfiltered(pixels, width * 3));
+      final underFilters = pngDeflated(filtered, level: level);
+      final asTheyAre = pngDeflated(
+        pngUnfiltered(pixels, width * 3),
+        level: level,
+      );
       return encodeStillPng(
         width: width,
         height: height,

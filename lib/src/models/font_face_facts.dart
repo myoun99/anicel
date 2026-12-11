@@ -55,17 +55,41 @@ class FontFaceFacts {
   /// given none (measured 2026-10-06 on this machine's 414 font files: every
   /// one carried the table, so this is a rule for files nobody has shown
   /// yet — it errs towards the maker).
-  bool get ridesInEditedDocuments {
+  bool get ridesInEditedDocuments => _allows(_editable);
+
+  /// Whether the file may ride inside a document NOBODY EDITS — a PDF,
+  /// which is what the conte prints to.
+  ///
+  /// 🗣️I-215-Q1 (유저 2026-12-10, of four answers): 「①은 글꼴 파일을 통째로
+  /// 넣고, ②만 앱 글꼴 + 경고」 — a font whose maker forbids it is printed
+  /// in the app's faces, and says so, as professional tools leave it out.
+  ///
+  /// The same `fsType` [ridesInEditedDocuments] reads, by the same rule:
+  /// here preview and print (4) is enough, restricted (2) alone is not, a
+  /// file that allows bitmaps only (0x0200) gives a PDF no outlines, and a
+  /// file that says nothing — or only the reserved bit — gives none.
+  bool get ridesInPrintedDocuments => _allows(_editable | _printable);
+
+  /// Whether `fsType` lets the file ride in a document — its licence bits
+  /// none (installable), or one of [enough] set: the format's one rule
+  /// both kinds of document are read by, each with what is enough for it.
+  bool _allows(int enough) {
     final said = fsType;
     if (said == null || said & _bitmapsOnly != 0) {
       return false;
     }
     final licence = said & _licenceBits;
-    return licence == 0 || licence & _editable != 0;
+    return licence == 0 || licence & enough != 0;
   }
 
+  /// Whether the file may ride only WHOLE (0x0100, no subsetting): a
+  /// document that carries it carries every glyph of it.
+  bool get ridesOnlyWhole => (fsType ?? 0) & _noSubsetting != 0;
+
   static const int _licenceBits = 0x000F;
+  static const int _printable = 0x0004;
   static const int _editable = 0x0008;
+  static const int _noSubsetting = 0x0100;
   static const int _bitmapsOnly = 0x0200;
 
   /// Whether [other] is this face of this family — the same seat in it, so

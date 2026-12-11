@@ -60,8 +60,8 @@ pub(super) const STOPPED: &str = "the movie stopped answering";
 /// Pictures between reads, shared by every movie rather than kept one a
 /// movie: a read is in flight on at most one thread an isolate, and two
 /// isolates read movies at once (the decode worker and a trimmed import's
-/// own), so two pictures serve all [`super::DOCS`] slots — where one kept a
-/// movie would hold eight 4K frames, 265 MB, for nothing.
+/// own), so two pictures serve every movie open — where one kept a movie
+/// would hold a 4K frame, 33 MB, for each of them, for nothing.
 static SPARE: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
 const SPARES: usize = 2;
 

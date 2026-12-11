@@ -5,6 +5,7 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/panels/tool_size_preset_panel.dart';
 
+import '../../helpers/panel_sill.dart';
 import '../../helpers/rail_group_button.dart';
 
 /// 🗣️I-170 (유저 2026-11-13): 「도구 브러시크기 프리셋패널, 슬슬 추가/삭제버튼
@@ -65,8 +66,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tool.value.activeSize, 11);
 
-    await tester.tap(key(ToolSizePresetPanel.deleteKey));
-    await tester.pumpAndSettle();
+    // The delete in the panel's ⋮ on its sill (I-212).
+    await pickPanelSetting(tester, 'tool-size', ToolSizePresetPanel.deleteKey);
 
     expect(
       AppInput.settings.value.toolSizes,

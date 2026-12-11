@@ -30,6 +30,7 @@
 // (see [carriesInstructions] and [bandIsInstructionsOnly]).
 // ---------------------------------------------------------------------------
 
+import '../core/frozen_collections.dart';
 import 'canvas_size.dart';
 
 enum LayerKind {
@@ -410,6 +411,44 @@ enum LayerKind {
     posesInTheShot: false,
     takesClipping: false,
     playsSound: false,
+  ),
+
+  /// A row of a kind this build has no word for — a newer Anicel's: kept
+  /// where the file put it, as the file wrote it (`Layer.unread`), its name
+  /// greyed with its warning lit, drawing nothing (🗣️유저 12-10, card
+  /// files-open-across-versions-from-the-public-release -Q3). It answers
+  /// every column no, and stands fixed as the camera row does: 🗣️-Q4 「제자리에
+  /// 고정 — 지우기만 된다」 — not moved, copied, renamed, shown or hidden,
+  /// only deleted, its attaches with it. ⛔Never read from a file nor
+  /// written to one by this word ([fromJson]).
+  unread(
+    '',
+    holdsDrawings: false,
+    isDrawingCel: false,
+    acceptsBrushInput: false,
+    coversWithoutGaps: false,
+    holdsSingleCel: false,
+    groupsLayers: false,
+    filtersBelow: false,
+    composites: false,
+    hasPictureOpacity: false,
+    hasPictureEye: false,
+    hasLayerTransform: false,
+    hasTransformFxSwitch: false,
+    hasLayerEffects: false,
+    carriesInstructions: false,
+    exportsCels: false,
+    // 🗣️-Q5 「막고 이유를 알린다」: a cut that holds one makes no linked cut.
+    linksIntoLinkedCut: false,
+    isSingletonPerCut: false,
+    isClipboardCopyable: false,
+    isTrackFixture: false,
+    reordersInCut: false,
+    celNameIsIdentity: false,
+    numbersItsDrawings: false,
+    posesInTheShot: false,
+    takesClipping: false,
+    playsSound: false,
   );
 
   const LayerKind(
@@ -654,7 +693,8 @@ enum LayerKind {
   final bool isSingletonPerCut;
 
   /// Whether a copy of a row of this kind may land BESIDE it in its cut —
-  /// a duplicate, a linked paste ([layerTakesACopyBesideIt]). The camera is
+  /// a duplicate, a linked paste ([layerTakesACopyBesideIt],
+  /// [layerTakesALinkedCopyBesideIt]). The camera is
   /// a fixture (exactly one per cut) and SE rows are track-owned — a copy of
   /// either in the cut would recreate a shape the model retired. Folders
   /// stand down in v1: a folder copy has to carry its members, which the
@@ -909,10 +949,21 @@ enum LayerKind {
   bool get carriesCameraPath => this == LayerKind.camera;
 
   /// Whether this kind is a FIXED kind — one the user can neither convert a
-  /// layer into nor convert away from (the camera fixture, folders and
-  /// adjustments, whose kind IS their structure; instruction rows carry
-  /// their own guard alongside).
-  bool get isFixed => this == LayerKind.camera || groupsLayers || filtersBelow;
+  /// layer into nor convert away from (the camera fixture, a row of a kind
+  /// this build has no word for, folders and adjustments, whose kind IS
+  /// their structure; instruction rows carry their own guard alongside).
+  bool get isFixed =>
+      this == LayerKind.camera ||
+      this == LayerKind.unread ||
+      groupsLayers ||
+      filtersBelow;
+
+  /// Whether a row of this kind takes a new name: every kind but a track's
+  /// fixture, which has no row verbs of its own on any surface, and a row
+  /// of a kind this build has no word for, which is only deleted (🗣️유저
+  /// 12-10, card files-open-across-versions-from-the-public-release -Q4
+  /// 「제자리에 고정 — 지우기만 된다」).
+  bool get takesANewName => !isTrackFixture && this != LayerKind.unread;
 
   /// Whether this kind may carry REPEAT/hold regions (the `N/H/R` run edges).
   ///
@@ -967,23 +1018,27 @@ enum LayerKind {
 
   String toJson() => jsonValue;
 
-  static LayerKind fromJson(Object? json) {
+  /// [jsonValue] read back — null for a word this build has none for: a
+  /// row `Layer.fromJson` keeps as [unread], a preset's kind its default.
+  /// ↩️🗣️It was refused, and with it the whole file (-Q3 12-10).
+  static LayerKind? fromJson(Object? json) {
     // ↩️`art` and `text` read as animation here — the retired kinds of
     // older files, whose format is refused by its number now (the save law,
     // 유저 2026-10-06).
-    for (final kind in LayerKind.values) {
+    for (final kind in known) {
       if (json == kind.jsonValue) {
         return kind;
       }
     }
-
-    throw ArgumentError.value(
-      json,
-      'kind',
-      'Layer kind must be one of '
-          '${LayerKind.values.map((kind) => '"${kind.jsonValue}"').join(', ')}.',
-    );
+    return null;
   }
+
+  /// Every kind but [unread] — the kinds this build has a word for, which
+  /// a row can be made as and a list of kinds offers.
+  static final List<LayerKind> known = frozenList([
+    for (final kind in values)
+      if (kind != unread) kind,
+  ]);
 }
 
 /// The kinds of row a rail can show, for the ONE question "does this row own a

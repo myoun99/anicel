@@ -124,9 +124,11 @@ import '../dialogs/display_settings_section.dart' show CameraLookRow;
 import '../dialogs/folder_pick_flow.dart';
 import '../text/app_face.dart';
 import '../text/app_strings.dart';
+import '../text/imported_fonts.dart' show ImportedFonts, LetterFaceFile;
 import '../text/model_vocabulary.dart' show ImportWarningWords;
+import '../text/printed_letter_faces.dart' show leftOutOfPrint;
 import '../input/control_press_claim.dart';
-import '../theme/app_theme.dart' show AppCursors, AppShapes;
+import '../theme/app_theme.dart' show AppColors, AppCursors, AppShapes;
 import '../widgets/cursor_notice.dart';
 import '../widgets/pill_strip.dart';
 import '../widgets/transport_bar.dart' show TransportRange;
@@ -152,6 +154,7 @@ class ExportDialog extends StatefulWidget {
     this.formatAvailability,
     this.keys,
     this.paperEditing,
+    this.fonts,
   });
 
   final EditorSessionManager session;
@@ -164,6 +167,10 @@ class ExportDialog extends StatefulWidget {
   /// with — the panels' own ink and switches, and the tool in hand (I-127).
   /// Null shows them as the pictures their files are.
   final PaperEditing? paperEditing;
+
+  /// The faces brought and carried — the conte's PDF prints the work's
+  /// family from them (I-215). Null prints the app's own.
+  final ImportedFonts? fonts;
 
   /// Injectable for tests: stands in for whichever system window the door
   /// opens — the folder window, or the save window of a lone file.
@@ -622,7 +629,7 @@ class ExportDialogState extends State<ExportDialog> {
 
   /// The Cels list as it stands now: the plan, the cut the list shows, its
   /// rows, and where the list stands on them — settled, so a row that left
-  /// the list or a drawing that was turned off is not what is stood on.
+  /// the list or a drawing that can be no file is not what is stood on.
   ///
   /// ONE reading for the board, the preview and the line under it: each
   /// working the standing out for itself is three places to disagree about
@@ -712,8 +719,26 @@ class ExportDialogState extends State<ExportDialog> {
       onStoodOn: (row) => _standCels(
         (standing, rows) => standing.standingOn(row.idValue, rows),
       ),
-      onSheetPressed: _pressCelSheet,
+      onSheetSwitched: _switchCelSheet,
+      onSheetShown: (row, sheet) => _standCels(
+        (standing, rows) => standing.showing(row.idValue, sheet.idValue, rows),
+      ),
+      sheetNow: _celSheetNow,
     );
+  }
+
+  /// [rowId]'s file [sheetId] as the list stands now — read again after a
+  /// switch wrote, where the board's rows are still the ones it was built
+  /// with ([ExportCelsBoard.sheetNow]).
+  ExportListSheet? _celSheetNow(String rowId, String sheetId) {
+    for (final row in _celsList().rows) {
+      if (row.idValue == rowId) {
+        return row.sheets
+            .where((sheet) => sheet.idValue == sheetId)
+            .firstOrNull;
+      }
+    }
+    return null;
   }
 
   /// The attach column of [row] — the row the list stands on
@@ -896,10 +921,12 @@ class ExportDialogState extends State<ExportDialog> {
     }
   }
 
-  /// A block, pressed: a file the export would write is turned off, or
-  /// back on — and one it would not says why, where the pointer is
-  /// (유저 2026-10-06: 「나갈 수 없는 그림은 작동하려하면 이유 띄우자」).
-  void _pressCelSheet(ExportListSheet sheet) {
+  /// A block's switch, pressed or swept: a file the export would write is
+  /// turned off, or back on — and one it would not says why, where the
+  /// pointer is (유저 2026-10-06: 「나갈 수 없는 그림은 작동하려하면 이유
+  /// 띄우자」). ↩️The block's own press, till F-688 gave it the switch over
+  /// it.
+  void _switchCelSheet(ExportListSheet sheet) {
     final refused = sheet.refused;
     if (refused != null) {
       final strings = AppText.strings;
@@ -1925,7 +1952,7 @@ class ExportDialogState extends State<ExportDialog> {
     final row = standing.rowIn(rows);
     final pages = row == null
         ? const <ExportListSheet>[]
-        : exportCelsPages(row);
+        : exportCelsPagesShowing(row, standing.shown);
     return (
       cut: cut,
       pages: pages,
@@ -2116,9 +2143,10 @@ class ExportDialogState extends State<ExportDialog> {
   }
 
   /// Settles where the window stands after a change: a row that left the
-  /// Cels list, or a drawing that was turned off, is not kept stood on
+  /// Cels list, or a drawing that can be no file, is not kept stood on
   /// behind the board's back — the nearest one left is, and it STAYS stood
-  /// on (유저 2026-10-06: 「서있는 상태나 마찬가지지」).
+  /// on (유저 2026-10-06: 「서있는 상태나 마찬가지지」). A drawing turned off
+  /// stays shown (F-688-Q1, [exportCelsPagesShowing]).
   void _settleStanding() {
     if (_picksCels) {
       _celStanding = _celsList().standing;
@@ -3008,7 +3036,11 @@ class ExportDialogState extends State<ExportDialog> {
         image.dispose();
       }
     }
-    final fonts = await ContePdfFonts.load();
+    final family = source.fontFamily;
+    final fonts = await ContePdfFonts.load(
+      family: family,
+      files: _filesOf(family),
+    );
     _reportProgress(pages.length, pages.length + 1);
     final bytes = await writeContePdf(
       source: source,
@@ -5444,6 +5476,48 @@ class ExportDialogState extends State<ExportDialog> {
     ),
   );
 
+  /// The conte's two forms: one PDF, or its pages as pictures.
+  ExportPaperFormatModule _conteFormatModule(
+    ConteExportSpec spec, {
+    required bool pictured,
+  }) => ExportPaperFormatModule(
+    keyPrefix: 'export-conteformat',
+    caption: ExportCaption.format,
+    image: spec.image,
+    pictured: pictured,
+    onImageChanged: _isExporting
+        ? null
+        : (image) => _updateSpec(
+            spec.copyWith(format: ExportConteFormat.pageImage, image: image),
+          ),
+    before: [
+      _pill(
+        keyValue: 'export-conteformat-pdf',
+        label: 'PDF',
+        selected: !pictured,
+        onPick: () => _updateSpec(spec.copyWith(format: ExportConteFormat.pdf)),
+      ),
+    ],
+  );
+
+  /// The files of [family] this device can read — none for the app's own.
+  List<LetterFaceFile> _filesOf(String? family) => family == null
+      ? const []
+      : widget.fonts?.filesSetWith(family) ?? const [];
+
+  /// The conte's PDF's word on the work's family where it is left out
+  /// (`leftOutOfPrint`, I-215-Q1) — in the format module, whichever form
+  /// is picked, for as long as the window is open: the family does not
+  /// change under it.
+  Widget? _contePdfFontWord() =>
+      leftOutOfPrint(_filesOf(_session.timesheetInfo.conteFontFamily))
+      ? Text(
+          AppText.strings.contePdfFontLeftOut,
+          key: const ValueKey<String>('export-conte-pdf-font-left-out'),
+          style: TextStyle(fontSize: 11, color: AppColors.danger),
+        )
+      : null;
+
   /// The conte sheet: one vector PDF, or its pages as pictures — PNG or JPG
   /// (유저 2026-10-05: 「콘티용지도 pdf면 단일파일, 그 외 사진파일이면
   /// 폴더피커. 시트 그리고 png말고 jpg도 추가」).
@@ -5464,27 +5538,13 @@ class ExportDialogState extends State<ExportDialog> {
             ? ExportPaperFormatModule.summarize(spec.image)
             : AppText.strings.exVectorPdf,
         expansion: _expansion('format'),
-        child: ExportPaperFormatModule(
-          keyPrefix: 'export-conteformat',
-          caption: ExportCaption.format,
-          image: spec.image,
-          pictured: pictured,
-          onImageChanged: _isExporting
-              ? null
-              : (image) => _updateSpec(
-                  spec.copyWith(
-                    format: ExportConteFormat.pageImage,
-                    image: image,
-                  ),
-                ),
-          before: [
-            _pill(
-              keyValue: 'export-conteformat-pdf',
-              label: 'PDF',
-              selected: !pictured,
-              onPick: () =>
-                  _updateSpec(spec.copyWith(format: ExportConteFormat.pdf)),
-            ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            _conteFormatModule(spec, pictured: pictured),
+            ?_contePdfFontWord(),
           ],
         ),
       ),

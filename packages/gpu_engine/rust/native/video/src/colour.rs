@@ -344,6 +344,131 @@ fn channel(sum: i32) -> u32 {
     (sum >> 8).clamp(0, 255) as u32
 }
 
+/// A decoder's frame of more than eight bits, each plane its own: ProRes's
+/// as FFmpeg hands it (`decode/prores`) — Y, Cb and Cr, and the alpha
+/// where the movie has one, every sample `depth` bits in a `u16`, a
+/// plane's rows `strides` SAMPLES apart. Its chroma is a sample a row for
+/// `1 << chroma_shift` pixels across: 1 for 4:2:2, 0 for 4:4:4.
+pub struct Deep<'a> {
+    pub planes: [&'a [u16]; 3],
+    pub strides: [usize; 3],
+    pub alpha: Option<(&'a [u16], usize)>,
+    pub depth: u32,
+    pub chroma_shift: u32,
+}
+
+impl Deep<'_> {
+    /// Whether it holds a `width`×`height` frame: each plane's last sample
+    /// inside it, its alpha's too.
+    fn holds(&self, width: usize, height: usize) -> bool {
+        let last = |plane: &[u16], stride: usize, across: usize| plane.len() > (height - 1) * stride + across - 1;
+        let chroma = (width - 1) >> self.chroma_shift;
+        (8..=16).contains(&self.depth)
+            && self.chroma_shift <= 1
+            && last(self.planes[0], self.strides[0], width)
+            && last(self.planes[1], self.strides[1], chroma + 1)
+            && last(self.planes[2], self.strides[2], chroma + 1)
+            && self.alpha.is_none_or(|(plane, stride)| last(plane, stride, width))
+    }
+
+    /// The bits past eight.
+    fn extra(&self) -> u32 {
+        self.depth - 8
+    }
+
+    /// The Cb and Cr of pixel (`x`, `y`).
+    fn chroma_at(&self, x: usize, y: usize) -> (i32, i32) {
+        let x = x >> self.chroma_shift;
+        let [_, cb, cr] = [0, 1, 2].map(|plane| i32::from(self.planes[plane][y * self.strides[plane] + x]));
+        (cb, cr)
+    }
+}
+
+/// `frame`'s `width`×`height` as straight RGBA into `rgba`, by `sums` —
+/// [`rgba_of`]'s sums, at the frame's own depth: its luma less `black` and
+/// its chroma less 128, each at that depth, and the bits past eight
+/// dropped with the sum's fraction. A frame of eight-bit values shifted up
+/// comes out as [`rgba_of`] makes them (`colour/tests.rs`). Its alpha, if
+/// it has one, is scaled to eight bits; opaque where it has none.
+///
+/// ⚖️★★**PRORES IS READ AT ITS OWN DEPTH, ITS OWN CHROMA** (저장 12-10,
+/// card a-prores-mov-does-not-open-on-windows): its 10 and 12 bits and its
+/// 4:2:2 or 4:4:4 chroma are made RGB here, not cut to [`nv12_of`]'s eight
+/// bits and 4:2:0 first — a thin coloured line keeps the chroma of its own
+/// rows, and an alpha its own plane.
+///
+/// ⚠️Refused, `rgba` untouched, where a plane is short of the picture.
+#[must_use]
+pub fn rgba_of_deep(frame: &Deep, (width, height): (usize, usize), sums: Sums, rgba: &mut [u8]) -> bool {
+    if width == 0 || height == 0 {
+        return true;
+    }
+    if !frame.holds(width, height) || rgba.len() < width * height * 4 {
+        return false;
+    }
+    let extra = frame.extra();
+    let (black, middle, round) = (sums.black << extra, 128 << extra, 128 << extra);
+    let deep = |sum: i32| ((sum + round) >> (8 + extra)).clamp(0, 255) as u32;
+    let top = (1i64 << frame.depth) - 1;
+    for (y, out) in rgba.chunks_exact_mut(width * 4).take(height).enumerate() {
+        let luma = &frame.planes[0][y * frame.strides[0]..][..width];
+        for (x, (pixel, &l)) in out.chunks_exact_mut(4).zip(luma).enumerate() {
+            let (cb, cr) = frame.chroma_at(x, y);
+            let (l, cb, cr) = (sums.luma * (i32::from(l) - black), cb - middle, cr - middle);
+            let alpha = frame.alpha.map_or(255, |(plane, stride)| {
+                ((i64::from(plane[y * stride + x]).min(top) * 255 + top / 2) / top) as u32
+            });
+            let word = deep(l + sums.red_cr * cr)
+                | deep(l + sums.green_cb * cb + sums.green_cr * cr) << 8
+                | deep(l + sums.blue_cb * cb) << 16
+                | alpha << 24;
+            pixel.copy_from_slice(&word.to_le_bytes());
+        }
+    }
+    true
+}
+
+/// `frame`'s `width`×`height` as [`nv12_of`] lays a frame — padded even,
+/// the Y rows and then the CbCr pairs — at eight bits, each sample rounded
+/// and each pair the mean of the samples its 2×2 block holds: what a
+/// document opened for NV12 hands of a deep movie (a trimmed piece is
+/// written of it). No sum.
+///
+/// ⚠️Refused, `out` untouched, where a plane is short of the picture.
+#[must_use]
+pub fn nv12_of_deep(frame: &Deep, (width, height): (usize, usize), out: &mut [u8]) -> bool {
+    if width == 0 || height == 0 {
+        return true;
+    }
+    let (padded, rows) = (width + (width & 1), height + (height & 1));
+    if !frame.holds(width, height) || out.len() < nv12_bytes(width, height) {
+        return false;
+    }
+    let extra = frame.extra();
+    let eight = |sum: i32, samples: u32| {
+        let shift = extra + samples.trailing_zeros();
+        ((sum + ((1 << shift) >> 1)) >> shift).clamp(0, 255) as u8
+    };
+    let (luma, chroma) = out.split_at_mut(padded * rows);
+    for (y, row) in luma.chunks_exact_mut(padded).enumerate() {
+        let from = &frame.planes[0][y.min(height - 1) * frame.strides[0]..][..width];
+        for (byte, &sample) in row.iter_mut().zip(from) {
+            *byte = eight(i32::from(sample), 1);
+        }
+        let edge = row[width - 1];
+        row[width..].fill(edge);
+    }
+    for (y, row) in chroma.chunks_exact_mut(padded).take(rows / 2).enumerate() {
+        for (x, pair) in row.chunks_exact_mut(2).enumerate() {
+            let held = [(x * 2, y * 2), (x * 2 + 1, y * 2), (x * 2, y * 2 + 1), (x * 2 + 1, y * 2 + 1)]
+                .map(|(x, y)| frame.chroma_at(x.min(width - 1), y.min(height - 1)));
+            let [cb, cr] = [0, 1].map(|at| held.iter().map(|both| if at == 0 { both.0 } else { both.1 }).sum::<i32>());
+            pair.copy_from_slice(&[eight(cb, 4), eight(cr, 4)]);
+        }
+    }
+    true
+}
+
 #[cfg(windows)]
 pub mod media_foundation;
 

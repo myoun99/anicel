@@ -77,6 +77,16 @@ void main(List<String> args) async {
         dxc: dxc,
       );
     }
+    for (final library in _ffmpegLibraries(input.outputDirectory)) {
+      output.assets.code.add(
+        CodeAsset(
+          package: input.packageName,
+          name: library,
+          linkMode: DynamicLoadingBundled(),
+          file: input.outputDirectory.resolve(library),
+        ),
+      );
+    }
     if (!windows) return;
     final dll = dxc.resolve('dxcompiler.dll');
     // ⛔No FXC behind a missing file: the engine would open no adapter.
@@ -144,6 +154,9 @@ Future<void> _buildUnderTheTurn(
         extraCargoEnvironmentVariables: {
           'QA_CHECKOUT': input.packageRoot.resolve('rust/').toFilePath(),
           if (windows) 'GPU_ENGINE_DXC_OUT': dxc.toFilePath(),
+          'GPU_ENGINE_FFMPEG_OUT': input.outputDirectory
+              .resolve(_ffmpegFolder)
+              .toFilePath(),
         },
       ).run(input: input, output: built);
       final made = built.build();
@@ -229,7 +242,11 @@ void _keep(
         read: read,
         hook: input.packageRoot.resolve('hook/'),
         library: library,
-        made: [library, if (windows) 'dxc/dxcompiler.dll'],
+        made: [
+          library,
+          if (windows) 'dxc/dxcompiler.dll',
+          ..._ffmpegLibraries(input.outputDirectory),
+        ],
         started: started,
       );
     } on FileSystemException catch (error) {
@@ -266,6 +283,25 @@ Future<int?> _againWithThisMachinesRustHomes(List<String> args) async {
     mode: ProcessStartMode.inheritStdio,
   );
   return again.exitCode;
+}
+
+/// Where rust/build.rs copies FFmpeg's libraries for this hook, under its
+/// output: the ProRes decoder the engine loads at run time
+/// (native/video/build.rs pins them — card
+/// a-prores-mov-does-not-open-on-windows). Flutter installs them as it
+/// installs every bundled code asset: beside the engine on Windows, in the
+/// app's own libraries on Android.
+const _ffmpegFolder = 'ffmpeg/';
+
+/// FFmpeg's libraries the build left for this hook, each by its path under
+/// [outputDirectory] — none for a target the video crate pins none for.
+List<String> _ffmpegLibraries(Uri outputDirectory) {
+  final folder = Directory.fromUri(outputDirectory.resolve(_ffmpegFolder));
+  if (!folder.existsSync()) return const [];
+  return [
+    for (final file in folder.listSync())
+      if (file is File) '$_ffmpegFolder${file.uri.pathSegments.last}',
+  ]..sort();
 }
 
 /// The builder's library, copied beside the hook's output and shipped

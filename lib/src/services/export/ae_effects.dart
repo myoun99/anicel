@@ -50,7 +50,8 @@ AeEffect? aeEffectOf(
     EffectKind.plugin ||
     EffectKind.equalizer ||
     EffectKind.compressor ||
-    EffectKind.noiseRemoval => null,
+    EffectKind.noiseRemoval ||
+    EffectKind.unread => null,
   };
 }
 

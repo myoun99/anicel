@@ -5,7 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/axis_turn.dart'
-    show endAcross, extentAlong, offsetAlong, partAcross, partAlong;
+    show
+        endAcross,
+        extentAlong,
+        offsetAlong,
+        partAcross,
+        partAlong,
+        startAcross;
 import 'package:anicel/src/ui/timeline/timeline_frame_ruler_painter.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_scrub.dart'
     show TimelineFrameScrubArea;
@@ -129,14 +135,16 @@ void main() {
 
   group('on every ruler, a pointer hovering', () {
     // The press area each ruler stands in — the conte's carries no key of
-    // its own: the area around its ruler.
-    for (final (panel, host, strip, writingKey, axis) in [
+    // its own: the area around its ruler — and the frame area under it.
+    for (final (panel, host, strip, writingKey, axis, area, frames) in [
       (
         "the timeline's ruler",
         _Host.timeline,
         find.byKey(const ValueKey<String>('timeline-frame-ruler-scrub-area')),
         'timeline-ruler-playhead-writing',
         Axis.horizontal,
+        find.byKey(const ValueKey<String>('timeline-frame-grid-area')),
+        find.byKey(const ValueKey<String>('timeline-frame-scroll-viewport')),
       ),
       (
         "the x-sheet's rail",
@@ -144,6 +152,8 @@ void main() {
         find.byKey(const ValueKey<String>('xsheet-frame-rail-scrub-area')),
         'xsheet-rail-playhead-writing',
         Axis.vertical,
+        find.byKey(const ValueKey<String>('xsheet-frame-vertical-viewport')),
+        find.byKey(const ValueKey<String>('xsheet-frame-vertical-viewport')),
       ),
       (
         "the storyboard's ruler",
@@ -156,6 +166,12 @@ void main() {
             .first,
         'timeline-ruler-playhead-writing',
         Axis.horizontal,
+        find.byKey(
+          const ValueKey<String>('storyboard-timeline-horizontal-viewport'),
+        ),
+        find.byKey(
+          const ValueKey<String>('storyboard-timeline-horizontal-viewport'),
+        ),
       ),
     ]) {
 
@@ -221,12 +237,19 @@ void main() {
         );
       }
 
+      /// Off the frames: beside the strip, on the side away from the frame
+      /// area — which hovers the frames too (I-211-Q1).
       Offset off(WidgetTester tester) {
         final rect = tester.getRect(strip);
+        final framesAfter =
+            partAcross(axis, tester.getRect(area).center) >
+            partAcross(axis, rect.center);
         return offsetAlong(
           axis,
           along: partAlong(axis, rect.center),
-          across: endAcross(axis, rect) + 60,
+          across: framesAfter
+              ? startAcross(axis, rect) - 60
+              : endAcross(axis, rect) + 60,
         );
       }
 
@@ -298,12 +321,70 @@ void main() {
 
         await mouse.moveTo(off(tester));
         await tester.pump();
-        expect(hovered(tester), isNull, reason: 'it left the strip');
+        expect(hovered(tester), isNull, reason: 'it left the frames');
         expect(painter(tester).writtenHover(), isNull);
         await outlastTheDoubleClick(tester);
       });
 
-      testWidgets('$panel: a press let go off the strip takes the hover '
+      // 🗣️I-211-Q1 (유저 2026-12-10): 「프레임영역에 호버해도(빈칸이든
+      // 블록이든) 이번에 만든 룰러 호버 시각적피드백 적용하도록. 즉 프레임쪽
+      // 빈칸 호버해도 그 위치의 룰러쪽의 숫자 강조색됨. 법통일해서」.
+      testWidgets('$panel writes the frame a pointer hovers over the frame '
+          'area too — the ruler\'s and the area\'s one hover', (tester) async {
+        await open(tester);
+        final mouse = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await mouse.addPointer(location: const Offset(-10, -10));
+        addTearDown(mouse.removePointer);
+        // Over the first row, as far along the area as its middle.
+        final rect = tester.getRect(area);
+        Offset over(double along) => offsetAlong(
+          axis,
+          along: partAlong(axis, rect.center) + along,
+          across: startAcross(axis, rect) + 8,
+        );
+
+        await mouse.moveTo(over(-100));
+        await tester.pump();
+        final first = hovered(tester);
+        expect(first, isNotNull);
+        expect(painter(tester).writtenHover(), first);
+
+        await mouse.moveTo(over(100));
+        await tester.pump();
+        expect(hovered(tester), allOf(isNotNull, greaterThan(first!)));
+
+        await mouse.moveTo(const Offset(-10, -10));
+        await tester.pump();
+        expect(hovered(tester), isNull, reason: 'it left the frames');
+      });
+
+      testWidgets('$panel: the frames scrolled under a still pointer on it, '
+          'the frame it writes follows — with no move of the mouse', (
+        tester,
+      ) async {
+        await open(tester);
+        final mouse = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await mouse.addPointer(location: off(tester));
+        addTearDown(mouse.removePointer);
+        await mouse.moveTo(at(tester, -100));
+        await tester.pump();
+        final before = hovered(tester);
+        expect(before, isNotNull, reason: '⛔premise');
+
+        final scroll = tester.state<ScrollableState>(
+          find.descendant(of: frames, matching: find.byType(Scrollable)).first,
+        );
+        scroll.position.jumpTo(scroll.position.pixels + 120);
+        await tester.pump();
+        expect(hovered(tester), greaterThan(before!));
+        expect(painter(tester).writtenHover(), hovered(tester));
+      });
+
+      testWidgets('$panel: a press let go off the frames takes the hover '
           'with it; a finger writes none', (tester) async {
         await open(tester);
         final mouse = await tester.createGesture(

@@ -17,9 +17,11 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/timesheet_document.dart';
 import 'package:anicel/src/models/timesheet_sheet_kind.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
+import 'package:anicel/src/ui/brush/sheet_canvas_panel.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_ink_controller.dart';
+import 'package:anicel/src/ui/timesheet/timesheet_strata.dart';
 import 'package:anicel/src/ui/timesheet_tab_host.dart';
 
 import '../../helpers/the_sheet_paper_list.dart';
@@ -156,5 +158,32 @@ void main() {
     final six = sheetPaperRow(tester, TimesheetSheetKind.sixSeconds);
     expect(six.enabled, isTrue);
     expect(six.selected, isTrue);
+  });
+
+  // 🔬The panel round the sheet is built from the paper's shape alone
+  // (F-657): a paper of another size with the same frames a page — the
+  // viewer's A3 and B4 6-second sheets — has to reach it all the same.
+  testWidgets('the panel round the sheet takes the size of the paper picked, '
+      'one of the same frames a page included', (tester) async {
+    await pumpHost(tester, cels: 0);
+    SheetCanvasPanel panel() =>
+        tester.widget<SheetCanvasPanel>(find.byType(SheetCanvasPanel));
+    TimesheetDocumentLayout layout() =>
+        tester.widget<TimesheetStrata>(find.byType(TimesheetStrata)).layout;
+    final sizes = <Size>[];
+    for (final kind in [
+      TimesheetSheetKind.xdtsA3SixSeconds,
+      TimesheetSheetKind.xdtsB4SixSeconds,
+    ]) {
+      await tap(tester, const ValueKey<String>('timesheet-format-button'));
+      await pickSheetPaper(tester, kind);
+      await tap(tester, const ValueKey<String>('timesheet-format-save-button'));
+      expect(sheet(tester).sheetKind, kind, reason: 'fixture: $kind picked');
+      expect(panel().sheetSize, layout().documentSize, reason: '$kind');
+      expect(panel().paperScale, layout().paperScale, reason: '$kind');
+      expect(panel().viewLimit, layout().paper, reason: '$kind');
+      sizes.add(layout().documentSize);
+    }
+    expect(sizes.first, isNot(sizes.last), reason: 'fixture: two sizes');
   });
 }

@@ -86,7 +86,7 @@ void main() {
           : tester
                 .widget<TimelineLaneControlsRow>(headers.first)
                 .lane
-                .pluginNotOnDevice;
+                .notOnDevice;
     }
 
     expect(greyed(trackTransformLaneCarrierId(track.id), 'fx-v'), isTrue);

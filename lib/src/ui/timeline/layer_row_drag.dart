@@ -41,6 +41,7 @@ import 'held_row_pin.dart';
 import 'row_control_surface.dart';
 import 'still_row.dart';
 import 'timeline_edge_auto_pan.dart' show edgeAutoPanApply;
+import 'timeline_row_freeze.dart' show frozenRowsTravelFix;
 import 'timeline_row_edges.dart';
 import 'timeline_section_runs.dart'
     show timelineRowDeltaAt, timelineRowsAt;
@@ -760,6 +761,9 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
 
   double _travelled = 0;
 
+  /// What of [_travelled] the edge pan scrolled under the pointer.
+  double _panned = 0;
+
   /// I-39: the chips at the pointer while this row is picked up — null the
   /// rest of the time, and always while a drag SELECTS (nothing travels).
   DragChipOverlay? _chips;
@@ -822,6 +826,7 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
       return;
     }
     _travelled = 0;
+    _panned = 0;
     final extent = widget.rowExtent;
     final main = partAcross(widget.axis, localPosition);
     _pressOffset = main;
@@ -1010,10 +1015,22 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
     _chips?.moveTo(details.globalPosition);
     final delta = details.delta;
     _travelled += partAcross(widget.axis, delta);
-    _travelled += _autoPanEdge(details);
+    final panned = _autoPanEdge(details);
+    _travelled += panned;
+    _panned += panned;
     if (widget.rowExtent <= 0) {
       return;
     }
+    // Where the pointer stands from this row's top, on the row a section
+    // pin's freeze shows under it (F-689, [frozenRowsTravelFix]).
+    final reach =
+        _pressOffset +
+        _travelled +
+        frozenRowsTravelFix(
+          context,
+          global: details.globalPosition,
+          scrolled: _panned,
+        );
     // ④ (user, 2026-08-12): 「드롭은 커서 위치에 정확히 맞는다 — 아래 A / 위
     // B에서 B를 잡고 살짝 내리면 A 아래에 강조선이 떠서는 안 된다. 커서가 A
     // 아래에 가야 A 아래로 간다」.
@@ -1029,7 +1046,7 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
     // asymmetry [slotForSteps] documents; it is absorbed here instead of
     // being carried in the caller's arithmetic.
     final at =
-        widget.pointerRowsAt?.call(_pressOffset + _travelled) ??
+        widget.pointerRowsAt?.call(reach) ??
         _grabFraction + _travelled / widget.rowExtent;
     // ⑨: a SELECT counts whole rows the pointer has entered — its span ends
     // ON a row, where a move's caret ends BETWEEN two. Same travel, two
@@ -1037,7 +1054,7 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
     if (_selecting) {
       final rowAt = widget.selectRowDeltaAt;
       widget.onSelectCrossed?.call(
-        rowAt == null ? at.floor() : rowAt(_pressOffset + _travelled),
+        rowAt == null ? at.floor() : rowAt(reach),
       );
       return;
     }

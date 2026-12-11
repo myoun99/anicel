@@ -197,7 +197,7 @@ class _AppContainerBlockState extends State<_AppContainerBlock> {
       _ContainerArea.folder(
         'settings',
         strings.containerAreaSettings,
-        appSupportFilePath('Settings'),
+        appSupportFilePath(settingsRoom),
       ),
       // 🪦**NO `Recovery/` ROW.** Same reasoning as the conform row below,
       // and a round later: the autosave tick saves the project file, so

@@ -44,6 +44,8 @@ import 'package:anicel/src/ui/timeline/layer_rail_columns.dart'
     show LayerTypeButton;
 import 'package:anicel/src/ui/timeline/layer_timeline_display_adapter.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_style.dart';
+import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart'
+    show timelineLayerRowHeightIn;
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/app_window.dart' show AppWindowField;
 import 'package:anicel/src/ui/widgets/boolean_dot.dart';
@@ -312,8 +314,8 @@ void main() {
   Future<void> standOn(WidgetTester tester, String row) =>
       tapKey(tester, 'export-cels-stand-$row');
 
-  Future<void> pressBlock(WidgetTester tester, String row, String cel) =>
-      tapKey(tester, 'export-cels-block-$row-$cel');
+  Future<void> switchBlock(WidgetTester tester, String row, String cel) =>
+      tapKey(tester, 'export-cels-output-$row-$cel');
 
   /// The naming module, open as every module stands (F-618 ②).
   Future<Finder> namingModule(WidgetTester tester) async {
@@ -463,7 +465,7 @@ void main() {
     }
 
     await tapKey(tester, 'export-cels-switch-b');
-    await pressBlock(tester, 'd', 'y1');
+    await switchBlock(tester, 'd', 'y1');
     expect(
       shown(tester, 'export-cels-label-picker'),
       AppText.strings.exSelCustom,
@@ -510,7 +512,7 @@ void main() {
       '「커스텀」 — that is a row leaving its rule', (tester) async {
     final session = celsSession();
     await pumpCels(tester, session);
-    await pressBlock(tester, 'd', 'y1');
+    await switchBlock(tester, 'd', 'y1');
     expect(deltaOf(session)?.skippedCels, {ref('d', 'y1')});
     expect(shown(tester, 'export-cels-label-picker'), exportCelLabelText(key));
   });
@@ -666,7 +668,7 @@ void main() {
     expect(tester.exportPreviewLine, 'A1.png · 1 / 2');
 
     // One file back: mixed — and a press on a mixed switch turns all on.
-    await pressBlock(tester, 'a', 'f1');
+    await switchBlock(tester, 'a', 'f1');
     expect(tester.celsBoardSwitchState('a'), BooleanMix.mixed);
     await tapKey(tester, 'export-cels-switch-a');
     expect(deltaOf(session), isNull);
@@ -674,7 +676,7 @@ void main() {
     expect(celCount(tester), AppText.strings.exWrittenCount(4));
 
     // A row with one file: its block emptied IS the row switched off.
-    await pressBlock(tester, 'c', 'x1');
+    await switchBlock(tester, 'c', 'x1');
     expect(tester.celsBoardSwitchState('c'), BooleanMix.off);
   });
 
@@ -876,30 +878,163 @@ void main() {
     expect(celCount(tester), AppText.strings.exWrittenCount(4));
   });
 
-  testWidgets('🗣️a block is the drawing\'s switch: turned off it stays in '
-      'the list, hollow, and out of the count — and 초기화 puts the cut back '
-      'on its rules', (tester) async {
-    // 유저 2026-10-06: 「셀의 프레임버튼 누르면 내보내기 적용/미적용」.
+  testWidgets('🗣️a block wears the drawing\'s switch: turned off it stays '
+      'in the list, hollow, and out of the count — and 초기화 puts the cut '
+      'back on its rules', (tester) async {
+    // 유저 2026-10-06: 「셀의 프레임버튼 누르면 내보내기 적용/미적용」 — the
+    // switch over the block since F-688.
     final session = celsSession();
     await pumpCels(tester, session);
 
-    await pressBlock(tester, 'a', 'f1');
+    await switchBlock(tester, 'a', 'f1');
     expect(deltaOf(session)?.skippedCels, {ref('a', 'f1')});
     expect(celCount(tester), AppText.strings.exWrittenCount(3));
     expect(tester.celsBoardBlocksOf('a'), [('1', false), ('2', true)]);
     // The row says its files: some are off (export-four-tabs ③).
     expect(tester.celsBoardSwitchState('a'), BooleanMix.mixed);
 
-    await pressBlock(tester, 'a', 'f1');
+    await switchBlock(tester, 'a', 'f1');
     expect(deltaOf(session), isNull);
     expect(tester.celsBoardBlocksOf('a'), [('1', true), ('2', true)]);
 
-    await pressBlock(tester, 'a', 'f2');
+    await switchBlock(tester, 'a', 'f2');
     await tapKey(tester, 'export-cels-switch-b');
     await tapKey(tester, 'export-cels-reset');
     expect(deltaOf(session), isNull);
     expect(celCount(tester), AppText.strings.exWrittenCount(4));
     expect(tester.celsBoardSwitchState('b'), BooleanMix.off);
+  });
+
+  testWidgets('🗣️F-688: a row of blocks is two strips — its switches over '
+      'half a block\'s height, its blocks under them — and the row grows by '
+      'the switches\' strip', (tester) async {
+    // 유저 2026-12-10: 「새로로 두 줄로 나누고, 위에는 불리언 버튼 … 출력전환은
+    // 블럭 세로높이만큼말고 블럭의 세로높이의 절반정도만큼만 차지 … 줄이
+    // 생긴만큼 추가로 필요한 공간만큼 행 높이 늘림」.
+    await pumpCels(tester, celsSession());
+    final context = tester.element(find.byType(ExportCelsBoard));
+    final blockRow = timelineLayerRowHeightIn(context);
+
+    final output = tester.getRect(tester.celsBoardOutput('a', 'f1'));
+    final block = tester.getRect(tester.celsBoardBlock('a', 'f1'));
+    expect(output.height, (blockRow / 2).roundToDouble());
+    expect(block.height, blockRow - 1, reason: 'the row\'s hairline under it');
+    expect(output.bottom, block.top, reason: 'the switch stands over it');
+    expect(output.left, block.left);
+    expect(output.width, block.width);
+    expect(
+      tester.getSize(find.byKey(const ValueKey<String>('export-cels-row-a'))),
+      Size(ExportCelsBoard.railWidth, blockRow + output.height),
+      reason: 'the rail row stands as tall as its blocks\' two strips',
+    );
+  });
+
+  testWidgets('🗣️F-688: a block pressed is shown — written or not — and '
+      'nothing is turned; ◀ ▶ step what is written', (tester) async {
+    // 유저 2026-12-10: 「블럭 클릭=해당 블럭 그림 표시가 직관적」 · F-688-Q1:
+    // 「꺼진 블록도 누르면 띄운다 (아랫줄은 무엇이든 띄움)」.
+    final session = celsSession();
+    await pumpCels(tester, session);
+    await standOn(tester, 'c');
+
+    await tapKey(tester, 'export-cels-block-a-f2');
+    expect(tester.exportPreviewLine, 'A2.png · 2 / 2');
+    expect('${tester.celsBoard.standing}', 'a', reason: 'its row stood on');
+    expect(tester.celsBoardBlockOf('a', 'f2').shown, isTrue);
+    expect(deltaOf(session), isNull, reason: 'a block turns nothing');
+
+    await switchBlock(tester, 'a', 'f1');
+    await standOn(tester, 'c');
+    await tapKey(tester, 'export-cels-block-a-f1');
+    expect('${tester.celsBoard.standing}', 'a', reason: 'its row stood on');
+    expect(
+      tester.exportPreviewLine,
+      'A1.png · 1 / 2',
+      reason: 'turned off, and shown all the same — among what is written',
+    );
+    expect(tester.celsBoardBlockOf('a', 'f1').shown, isTrue);
+    expect(
+      tester
+          .widget<Container>(
+            find
+                .descendant(
+                  of: tester.celsBoardBlock('a', 'f1'),
+                  matching: find.byType(Container),
+                )
+                .first,
+          )
+          .foregroundDecoration,
+      isNotNull,
+      reason: 'hollow, and wearing the accent of the drawing shown',
+    );
+    expect(
+      deltaOf(session)?.skippedCels,
+      {ref('a', 'f1')},
+      reason: 'shown, not turned back on',
+    );
+
+    await tapKey(tester, 'export-cels-prev');
+    expect(
+      tester.exportPreviewLine,
+      'A1.png · 1 / 2',
+      reason: 'nothing written before it',
+    );
+    await tapKey(tester, 'export-cels-next');
+    expect(
+      tester.exportPreviewLine,
+      'A2.png · 1 / 1',
+      reason: '◀ ▶ step what is written (유저 2026-10-06)',
+    );
+  });
+
+  testWidgets('🗣️F-688: a drag from a switch turns every block it crosses '
+      'as its press turned the first — and drawn back, turns them back', (
+    tester,
+  ) async {
+    // 유저 2026-12-10: 「윗줄의 출력 전환버튼은누르고 드래그로 레이어 버튼
+    // 일괄조작처럼 통일해서 일괄로 비출력전환같은거 가능하게」.
+    final session = celsSession();
+    await pumpCels(tester, session);
+
+    // A quick hand: the press and its first step come in one frame, so the
+    // sweep latches before the board is built again — what the press wrote
+    // is read off the files as they stand, not off the board.
+    await tester.ensureVisible(tester.celsBoardOutput('a', 'f1'));
+    await tester.pump();
+    final gesture = await tester.startGesture(
+      tester.getCenter(tester.celsBoardOutput('a', 'f1')),
+    );
+    await gesture.moveTo(tester.getCenter(tester.celsBoardOutput('a', 'f2')));
+    await gesture.up();
+    await tester.pump();
+    expect(deltaOf(session)?.skippedCels, {ref('a', 'f1'), ref('a', 'f2')});
+    expect(tester.celsBoardOutputOn('a', 'f2'), isFalse);
+
+    await tester.dragInCelsBoard(
+      tester.celsBoardOutput('a', 'f2'),
+      tester.celsBoardOutput('a', 'f1'),
+    );
+    expect(deltaOf(session), isNull);
+    expect(tester.celsBoardOutputOn('a', 'f1'), isTrue);
+  });
+
+  testWidgets('🗣️F-688: a drag along the blocks shows each block it comes '
+      'to, as a ruler drag does, and turns none', (tester) async {
+    // 유저 2026-12-10: 「아랫줄 블럭 추가기능으로 룰러 드래그하듯이
+    // 드래그하면 여러블럭 이동하는느낌」.
+    final session = celsSession();
+    await pumpCels(tester, session);
+    await standOn(tester, 'c');
+
+    final shownOnTheWay = <String>[];
+    await tester.dragInCelsBoard(
+      tester.celsBoardBlock('a', 'f1'),
+      tester.celsBoardBlock('a', 'f2'),
+      onStep: () => shownOnTheWay.add(tester.exportPreviewLine),
+    );
+    expect(shownOnTheWay.first, 'A1.png · 1 / 2', reason: 'the press shows');
+    expect(tester.exportPreviewLine, 'A2.png · 2 / 2');
+    expect(deltaOf(session), isNull);
   });
 
   testWidgets('🗣️a drawing that cannot go out says why when it is pressed, '
@@ -915,7 +1050,7 @@ void main() {
     );
     await pumpCels(tester, session);
 
-    await pressBlock(tester, 'd', 'y2');
+    await switchBlock(tester, 'd', 'y2');
     expect(find.text(AppText.strings.noticeExportNotPlaced), findsOneWidget);
     expect(deltaOf(session), isNull, reason: 'a refusal writes nothing');
     expect(tester.celsBoardBlocksOf('d'), [('1', true), ('2', false)]);
@@ -923,6 +1058,13 @@ void main() {
     // The notice goes by itself.
     await tester.pump(const Duration(seconds: 2));
     expect(find.text(AppText.strings.noticeExportNotPlaced), findsNothing);
+
+    // Its block pressed shows nothing: it has no file to show (F-688-Q1
+    // shows a drawing turned off, not one that can be none).
+    await standOn(tester, 'a');
+    await tapKey(tester, 'export-cels-block-d-y2');
+    expect('${tester.celsBoard.standing}', 'a');
+    expect(tester.exportPreviewLine, 'A1.png · 1 / 2');
   });
 
   testWidgets('the row stood on is what the preview turns through — the '
@@ -948,13 +1090,17 @@ void main() {
     expect(tester.exportPreviewLine, 'A1.png · 1 / 2');
   });
 
-  testWidgets('the drawing shown is turned off: the nearest one left is '
-      'shown — and on a row that holds no file, nothing is', (tester) async {
+  testWidgets('the drawing shown is turned off: it stays shown, among what '
+      'is written, and turned back on it still is (F-688-Q1) — and on a row '
+      'that holds no file, nothing is', (tester) async {
     await pumpCels(tester, celsSession());
 
     await standOn(tester, 'a');
-    await pressBlock(tester, 'a', 'f1');
-    expect(tester.exportPreviewLine, 'A2.png · 1 / 1');
+    await switchBlock(tester, 'a', 'f1');
+    expect(tester.exportPreviewLine, 'A1.png · 1 / 2');
+    expect(tester.celsBoardBlockOf('a', 'f1').shown, isTrue);
+    await switchBlock(tester, 'a', 'f1');
+    expect(tester.exportPreviewLine, 'A1.png · 1 / 2');
 
     // B's stack holds no picture: stood on, the preview has nothing to show
     // — its attach column is where a picture is put back.
@@ -1042,6 +1188,19 @@ void main() {
     await tapKey(tester, 'export-cels-prev');
     await tapKey(tester, cam);
     expect(deltaOf(session), isNull);
+  });
+
+  testWidgets('a drawing turned off and shown is the one the band lays over '
+      '(F-688-Q1)', (tester) async {
+    final session = celsSession(camera: aCameraThatMoves());
+    await pumpCels(tester, session);
+    const cam = 'export-cels-cam';
+
+    await switchBlock(tester, 'a', 'f1');
+    await tapKey(tester, 'export-cels-block-a-f1');
+    await tapKey(tester, cam);
+    expect(deltaOf(session)?.cameraOver, {ref('a', 'f1')});
+    expect(pill(tester, cam).selected, isTrue);
   });
 
   testWidgets('CAM has nothing to lay where the camera moves nothing — the '
@@ -1139,7 +1298,7 @@ void main() {
         .enabled;
     expect(live(), isFalse);
 
-    await pressBlock(tester, 'a', 'f1');
+    await switchBlock(tester, 'a', 'f1');
     expect(live(), isTrue, reason: 'a drawing was turned off');
     await tapKey(tester, 'export-cels-reset');
     expect(live(), isFalse);
@@ -1150,38 +1309,17 @@ void main() {
     expect(live(), isFalse);
   });
 
-  testWidgets('a drawing turned off hands the preview to the nearest one '
-      'left — and that one is STOOD ON: turned back on, the first does not '
-      'take the preview back (유저 2026-10-06: 「서있는 상태나 마찬가지지」)', (
-    tester,
-  ) async {
-    await pumpCels(tester, celsSession());
-    await standOn(tester, 'a');
-    String shown() => '${tester.celsBoard.shown}';
-    expect(shown(), contains('f1'));
-
-    await pressBlock(tester, 'a', 'f1');
-    expect(shown(), contains('f2'));
-
-    await pressBlock(tester, 'a', 'f1');
-    expect(
-      shown(),
-      contains('f2'),
-      reason: 'the list stood on the second drawing when the first went',
-    );
-  });
-
   testWidgets('the first file the window names is the first one WRITTEN — a '
       'drawing turned off is not it', (tester) async {
     await pumpCels(tester, celsSession());
     expect(tester.exportFirstFileName, 'A1.png');
 
-    await pressBlock(tester, 'a', 'f1');
+    await switchBlock(tester, 'a', 'f1');
     expect(tester.exportFirstFileName, 'A2.png');
 
-    await pressBlock(tester, 'a', 'f2');
-    await pressBlock(tester, 'c', 'x1');
-    await pressBlock(tester, 'd', 'y1');
+    await switchBlock(tester, 'a', 'f2');
+    await switchBlock(tester, 'c', 'x1');
+    await switchBlock(tester, 'd', 'y1');
     expect(tester.exportFirstFileName, AppText.strings.exNoCels);
   });
 

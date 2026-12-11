@@ -1,6 +1,7 @@
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/cel_owners.dart';
+import 'package:anicel/src/models/conte/conte_ink_keys.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
@@ -10,9 +11,13 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/timesheet_ink_keys.dart';
 import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart'
     show createBareCut;
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/a_row_of_a_kind_unread.dart';
+import '../helpers/a_track_of_a_kind_unread.dart';
 
 /// 🗣️keep-every-save-light-and-every-file-small-Q3 (유저 2026-12-03,
 /// 「행 · 그림도 같은 법으로」 — 「지우고 저장한건 사라져야 정상임」): a
@@ -153,6 +158,72 @@ void main() {
     expect(owners.stillHold(keyOf(project, transition.id.value, 't1')), isTrue);
     expect(
       owners.stillHold(keyOf(project, transition.id.value, 't2')),
+      isFalse,
+    );
+  });
+
+  test('🎯a row of a kind this build has no word for holds every picture '
+      'under its name — which it lists is in what the file wrote, and the '
+      'row goes back as it came', () {
+    final project = projectOf(
+      [aRowOfAKindUnread(id: 'holo'), row('a', ['f1'])],
+      seRows: [aRowOfAKindUnread(id: 'holo-s')],
+    );
+    final owners = CelOwners(project);
+
+    expect(owners.stillHold(keyOf(project, 'holo', 'h1')), isTrue);
+    expect(owners.stillHold(keyOf(project, 'holo', 'h2')), isTrue);
+    expect(owners.stillHold(keyOf(project, 'holo-s', 's1')), isTrue);
+    expect(owners.stillHold(keyOf(project, 'a', 'h1')), isFalse);
+    expect(
+      owners.stillHold(
+        keyOf(project, 'holo', 'h1', cut: const CutId('other')),
+      ),
+      isFalse,
+    );
+  });
+
+  test('🎯a track of a kind this build has no word for holds every picture '
+      'under its name, and a sheet\'s ink of a cut no track read holds — its '
+      'cuts are in what its file wrote', () {
+    final read = projectOf([
+      row('a', ['f1']),
+    ]);
+    final project = read.copyWith(
+      tracks: [...read.tracks, aTrackOfAKindUnread(id: 'holo-track')],
+    );
+    final owners = CelOwners(project);
+
+    expect(
+      owners.stillHold(
+        BrushFrameKey(
+          projectId: project.id,
+          trackId: const TrackId('holo-track'),
+          cutId: const CutId('holo-cut'),
+          layerId: const LayerId('h'),
+          frameId: const FrameId('h1'),
+        ),
+      ),
+      isTrue,
+    );
+    expect(
+      owners.stillHold(timesheetInkPageKey(const CutId('holo-cut'), 0)),
+      isTrue,
+    );
+    expect(
+      owners.stillHold(conteInkRowKey(const CutId('holo-cut'), 'ink')),
+      isTrue,
+    );
+    // What the tracks this build reads hold is asked as ever.
+    expect(owners.stillHold(keyOf(project, 'a', 'f2')), isFalse);
+    expect(
+      owners.stillHold(conteInkRowKey(cutOf(project).id, 'no block')),
+      isFalse,
+    );
+    expect(
+      CelOwners(read).stillHold(
+        timesheetInkPageKey(const CutId('holo-cut'), 0),
+      ),
       isFalse,
     );
   });

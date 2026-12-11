@@ -62,7 +62,6 @@ void main() {
             '${bottom.toStringAsFixed(1)}',
           );
         }
-        line.dispose();
       }
     }
 

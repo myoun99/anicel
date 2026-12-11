@@ -119,38 +119,88 @@ Future<BrushSurfaceMaterialization> materializeStampsOnceTold({
   drawnByTheEngineAlone(surface.tileSize);
   final landed = _LandedSoFar(surface);
   for (final dab in dabs) {
-    landed.put(await _stampOnceTold(landed.surface, dab, selection, unput));
+    final stamp = dab.stamp;
+    if (stamp == null) {
+      throw ArgumentError.value(dab, 'dab', 'is no stamp');
+    }
+    landed.put(
+      await _stampOnceTold(
+        landed.surface,
+        _layingOf(dab, stamp),
+        selection,
+        unput,
+      ),
+    );
   }
   return landed.materialized;
 }
 
-/// The tiles [dab]'s stamp leaves of [surface] with no wait for the GPU
-/// ([materializeStampOnceTold]).
+/// [_stampOnEngine] with no wait for the GPU: the tiles a stamp laid as
+/// [laying] says leaves of [surface] ([materializeStampOnceTold]).
 Future<List<PlacedTile>> _stampOnceTold(
   BitmapSurface surface,
-  BrushDab dab,
+  _Laying laying,
   SelectionClip? selection,
   void Function() unput,
-) async {
-  final stamp = dab.stamp;
-  if (stamp == null) {
-    throw ArgumentError.value(dab, 'dab', 'is no stamp');
+) async =>
+    // A box at rest cutting ahead, a confirm worked out ahead, a ghost on
+    // its way up: no hand's landing.
+    await _StampLanding.of(
+      surface,
+      laying,
+      selection,
+      ofTheHand: false,
+    )?.laidOnceTold(unput) ??
+    const [];
+
+/// The landing a stamp laid on [surface] as [laying] says makes, under
+/// [within]'s mask where there is one, and the tiles it asks — laid by
+/// either door: waited ([laid], [_stampOnEngine]) or told
+/// ([laidOnceTold], [_stampOnceTold]).
+final class _StampLanding {
+  _StampLanding._(this._again, this._coords, this._asks, this._tileSize);
+
+  /// Null where nothing of the stamp can land ([_stampAsks]).
+  static _StampLanding? of(
+    BitmapSurface surface,
+    _Laying laying,
+    SelectionClip? within, {
+    required bool ofTheHand,
+  }) {
+    final asked = _stampAsks(surface, laying.landing, within);
+    if (asked == null) {
+      return null;
+    }
+    return _StampLanding._(
+      StampLandsAgain._(
+        laying.lays,
+        asked.clip,
+        within,
+        laid: laying.laid,
+        ofTheHand: ofTheHand,
+      ),
+      asked.coords,
+      asked.asks,
+      surface.tileSize,
+    );
   }
-  final (:landing, :lays, :laid) = _layingOf(dab, stamp);
-  final asked = _stampAsks(surface, landing, selection);
-  if (asked == null) {
-    return const [];
-  }
-  // A box at rest cutting ahead, a confirm worked out ahead: no hand's
-  // landing.
-  final landed = await StampLandsAgain._(
-    lays,
-    asked.clip,
-    selection,
-    laid: laid,
-    ofTheHand: false,
-  )._landOnceTold(asked.asks, unput: unput);
-  return _placedOf(asked.coords, landed, surface.tileSize);
+
+  final StampLandsAgain _again;
+  final List<TileCoord> _coords;
+  final List<TileAsk> _asks;
+  final int _tileSize;
+
+  /// The tiles it leaves, each tile's answer read in the call.
+  List<PlacedTile> laid() =>
+      _placedOf(_coords, _again._land(_asks, kept: true), _tileSize);
+
+  /// The tiles it leaves, with no wait for the GPU.
+  Future<List<PlacedTile>> laidOnceTold(void Function() unput) async =>
+      _placedOf(
+        _coords,
+        await _again._landOnceTold(_asks, unput: unput),
+        _tileSize,
+      );
 }
 
 /// [surface] with [tiles] put on it, and the tiles they change: what one
@@ -255,19 +305,66 @@ BrushSurfaceMaterialization stampInItsModeOnBitmapSurface({
   required BrushBlendMode blendMode,
   SelectionClip? selection,
 }) {
-  final dab = stroke.dabs.single;
   drawnByTheEngineAlone(surface.tileSize);
   final tiles = _stampOnEngine(
     surface,
-    _layingOf(
-      dab,
-      dab.stamp!,
-      blendMode: blendMode,
-      ceiling: strokeOpacityCoverage(stroke.opacity),
-    ),
+    _inItsMode(stroke, blendMode),
     selection,
   );
   return _materialized(surface, tiles);
+}
+
+/// One stamp at full strength a road with no wait lays: [dab] on [surface]
+/// in [blendMode], within [selection] ([stampPieceOnceTold]).
+typedef StampPiece = ({
+  BitmapSurface surface,
+  BrushDab dab,
+  BrushBlendMode blendMode,
+  SelectionClip? selection,
+});
+
+/// [piece] laid with no wait for the GPU on the road the commit lays it by
+/// — in its mode where its blend takes the whole stroke
+/// ([stampInItsModeOnBitmapSurface]), the materialize where it does not
+/// ([materializeStampOnceTold]): asked now, answered once the GPU has said
+/// what each tile became. [unput] as there.
+///
+/// 🗣️the-stamp-cursor-rebuilds-on-every-hover-move-Q1 = a (유저
+/// 2026-12-10): 「한 프레임 늦게 따라가도 된다 — 앱이 안 멈춤」 — the stamp's
+/// ghost waits for no GPU, laid in its mode or not.
+Future<BrushSurfaceMaterialization> stampPieceOnceTold(
+  StampPiece piece, {
+  required void Function() unput,
+}) async {
+  final (:surface, :dab, :blendMode, :selection) = piece;
+  if (!blendMode.blendsTheWholeStroke) {
+    return materializeStampOnceTold(
+      surface: surface,
+      dab: dab,
+      selection: selection,
+      unput: unput,
+    );
+  }
+  drawnByTheEngineAlone(surface.tileSize);
+  final tiles = await _stampOnceTold(
+    surface,
+    _inItsMode(BrushDabSequence([dab]), blendMode),
+    selection,
+    unput,
+  );
+  return _materialized(surface, tiles);
+}
+
+/// How [stroke]'s one stamp is laid in [blendMode], under the ceiling its
+/// opacity puts on it ([stampInItsModeOnBitmapSurface]).
+_Laying _inItsMode(BrushDabSequence stroke, BrushBlendMode blendMode) {
+  final dab = stroke.dabs.single;
+  return _layingOf(
+    dab,
+    dab.stamp!,
+    blendMode: blendMode,
+    ceiling: strokeOpacityCoverage(stroke.opacity),
+  );
 }
 
 /// Where a stamp lands, how the engine lays it over the `clip` of that it
@@ -336,20 +433,9 @@ List<PlacedTile> _stampOnEngine(
   BitmapSurface surface,
   _Laying laying,
   SelectionClip? within,
-) {
-  final asked = _stampAsks(surface, laying.landing, within);
-  if (asked == null) {
-    return const [];
-  }
-  final landed = StampLandsAgain._(
-    laying.lays,
-    asked.clip,
-    within,
-    laid: laying.laid,
-    ofTheHand: true,
-  )._land(asked.asks, kept: true);
-  return _placedOf(asked.coords, landed, surface.tileSize);
-}
+) =>
+    _StampLanding.of(surface, laying, within, ofTheHand: true)?.laid() ??
+    const [];
 
 /// A stamp's landing — [_lays]'s, over the [_clip] of it the pasteboard's
 /// wall leaves, under [_within]'s mask where there is one — and that very

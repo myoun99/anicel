@@ -15,17 +15,17 @@ import '../../helpers/temp_dir.dart';
 /// for the four bound to this machine (Q2: 「기계에 묶인 넷은 넣지
 /// 않는다」) and the two that are this device's own — the launch notice's
 /// dismissal and the usage statistics (I-70) — and the fx plugins, installed
-/// here as the fonts are (I-132), and the GPU choice, this machine's GPUs as
-/// the memory is its memory (connection-round-checklist-Q4).
+/// here as the fonts are (I-132). The GPU choice, this machine's GPUs
+/// (connection-round-checklist-Q4), is in no room at all (-Q8 12-10), so it
+/// never leaves either.
 void main() {
   test('what travels is the room but the recent projects, the window, the '
-      'memory, the GPU choice, the fonts, the fx plugins, the launch notice '
-      'and the usage statistics', () {
+      'memory, the fonts, the fx plugins, the launch notice and the usage '
+      'statistics', () {
     expect(settingsBoundToThisMachine, {
       'recent_projects.json',
       'window.json',
       'memory_settings.json',
-      'gpu_settings.json',
       'fonts',
       'fx_plugins',
       'launch_notice.json',
@@ -35,7 +35,7 @@ void main() {
       for (final entry in appSettingsEntries)
         if (!settingsBoundToThisMachine.contains(entry)) entry,
     ]);
-    expect(travellingSettingsEntries, hasLength(20));
+    expect(travellingSettingsEntries, hasLength(21));
     expect(
       appSettingsEntries.toSet().containsAll(settingsBoundToThisMachine),
       isTrue,

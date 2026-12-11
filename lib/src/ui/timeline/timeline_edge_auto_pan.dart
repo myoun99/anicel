@@ -9,6 +9,8 @@ import 'axis_turn.dart' show extentAlong, partAlong;
 import 'timeline_grid_screen.dart' show TimelineGridScreenHost;
 import 'timeline_grid_tile_store.dart';
 import 'timeline_row_edges.dart';
+import 'timeline_row_freeze.dart'
+    show FrozenInsets, edgeAutoPanInsetsOf, noFrozenInsets;
 
 /// How far a drag at [pos] has pushed past either end of a [extent]-long
 /// axis, once it enters the [edge]-wide band at either end: negative near
@@ -174,6 +176,18 @@ void _jumpUsing(
     controller.jumpTo(target);
   }
 }
+
+/// [law] asked of what a view shows between the rows a freeze holds at its
+/// two edges, [insets] (F-689): an item is brought between them.
+double Function(ScrollWindow window, RevealedItem item) _betweenFrozen(
+  double Function(ScrollWindow window, RevealedItem item) law,
+  FrozenInsets insets,
+) => (window, item) =>
+    law((
+      offset: window.offset + insets.lead,
+      viewport: window.viewport - insets.lead - insets.trail,
+    ), item) -
+    insets.lead;
 
 /// Jumps a FRAME axis [controller] the least it can ([revealScrollOffset])
 /// so [item] is on screen with its margin of the neighbour — past the built
@@ -387,17 +401,22 @@ double edgeAutoPanDelta(double pos, double extent, {double edge = 24.0}) {
 /// move ([DragUpdateDetails.delta]), reaches nowhere: the travel and the
 /// pan read the one count, and a pan with no travel is the frames flowing
 /// under a still hand.
+///
+/// [insets] is how far in from the view's two edges they stand — past
+/// rows a freeze holds there ([edgeAutoPanInsetsOf]).
 double edgeAutoPanReach(
   DragUpdateDetails update,
   RenderBox viewport,
-  Axis axis,
-) {
+  Axis axis, {
+  FrozenInsets insets = noFrozenInsets,
+}) {
   if (update.delta == Offset.zero) {
     return 0;
   }
   return edgeAutoPanDelta(
-    partAlong(axis, viewport.globalToLocal(update.globalPosition)),
-    extentAlong(axis, viewport.size),
+    partAlong(axis, viewport.globalToLocal(update.globalPosition)) -
+        insets.lead,
+    extentAlong(axis, viewport.size) - insets.lead - insets.trail,
   );
 }
 
@@ -432,11 +451,26 @@ double edgeAutoPanApply({
   if (scrollable == null || viewport is! RenderBox || !viewport.hasSize) {
     return 0;
   }
-  final delta = edgeAutoPanReach(update, viewport, axis);
+  final delta = edgeAutoPanReach(
+    update,
+    viewport,
+    axis,
+    insets: edgeAutoPanInsetsOf(context, axis, scrollable.position),
+  );
   if (delta == 0) {
     return 0;
   }
-  final position = scrollable.position;
+  return _pannedWithin(scrollable.position, delta, follow);
+}
+
+/// The CLAMPED tail ([edgeAutoPanApply]'s): [position] panned by [delta]
+/// held to its extent — [follow] folding it into a travel first — and how
+/// far it went.
+double _pannedWithin(
+  ScrollPosition position,
+  double delta,
+  double Function(double pan)? follow,
+) {
   final target = (position.pixels + delta).clamp(
     position.minScrollExtent,
     position.maxScrollExtent,
@@ -448,6 +482,18 @@ double edgeAutoPanApply({
   }
   position.jumpTo(position.pixels + applied);
   return applied;
+}
+
+/// A scrub's edge pan over a strip whose end does not grow — no axis behind
+/// it builds cells past its last (the export list's blocks, F-688): panned
+/// within its extent, as every other drag's edge pan is
+/// ([edgeAutoPanApply]). ↩️The scrubs all overshot ([edgeAutoPanOvershoot])
+/// while every strip they scrubbed grew a runway.
+void edgeAutoPanWithin(ScrollController controller, double delta) {
+  if (delta == 0 || !controller.hasClients) {
+    return;
+  }
+  _pannedWithin(controller.position, delta, null);
 }
 
 /// The OVERSHOOTING twin of [edgeAutoPanApply]'s tail: pans [controller]
@@ -559,8 +605,14 @@ typedef RevealedStep = ({ScrollController controller, double extent, int at});
 /// The ROW axis of a grid's reveal: the scrollable that runs it, and the row
 /// the selection stands on — null when it is not drawn — at its own place
 /// along the rail (I-89 ③: the rows are not all one height, so a row is no
-/// longer step `at` of one [RevealedStep.extent]).
-typedef RevealedRow = ({ScrollController controller, RevealedItem? item});
+/// longer step `at` of one [RevealedStep.extent]); and how far the rows a
+/// section pin freezes reach into the view from its two edges, [insets]
+/// (F-689) — a row is revealed between them.
+typedef RevealedRow = ({
+  ScrollController controller,
+  RevealedItem? item,
+  FrozenInsets insets,
+});
 
 /// Row [at] of [edges] as a reveal brings it into view, with [margin] of
 /// neighbour kept in sight around it — null for a row that is not drawn.
@@ -597,7 +649,12 @@ void revealSelectionOnBothAxes({
   }
   final row = rows.item;
   if (row != null && row.extent > 0 && rows.controller.hasClients) {
-    _jumpUsing(rows.controller, row, revealScrollOffset, endless: false);
+    _jumpUsing(
+      rows.controller,
+      row,
+      _betweenFrozen(revealScrollOffset, rows.insets),
+      endless: false,
+    );
   }
 }
 

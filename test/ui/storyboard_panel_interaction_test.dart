@@ -2304,7 +2304,7 @@ Future<void> _pumpStoryboardPanel(
       home: Scaffold(
         body: StoryboardPanel(
           project: project,
-          activeCutId: activeCutId,
+          stoodCut: ValueNotifier<CutId?>(activeCutId),
           // The HOST's landing verb, stood in for: a cells press states a
           // row and a frame, and the seek behind it is what picks the cut
           // (a frame in a gap picks none). These tests keep asserting on

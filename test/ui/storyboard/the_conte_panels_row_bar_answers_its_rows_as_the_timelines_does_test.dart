@@ -108,14 +108,20 @@ void main() {
             ),
           ),
         );
-        final thumb = tester.getRect(
-          find.descendant(
-            of: bar,
-            matching: find.byKey(
-              const ValueKey<String>('timeline-vertical-scrollbar-thumb'),
-            ),
+        final thumbFound = find.descendant(
+          of: bar,
+          matching: find.byKey(
+            const ValueKey<String>('timeline-vertical-scrollbar-thumb'),
           ),
         );
+        // Rows that fit: the lane stands, and holds no thumb (F-692, 유저
+        // 2026-12-10 「필요해지면 보이도록 … 공간은 지금처럼 항상 차지」).
+        if (position.maxScrollExtent == 0) {
+          expect(lane.height, greaterThan(0), reason: '$why: the lane');
+          expect(thumbFound, findsNothing, reason: '$why: nothing to scroll');
+          return;
+        }
+        final thumb = tester.getRect(thumbFound);
         final view = position.viewportDimension;
         final rows = view + position.maxScrollExtent;
         expect(

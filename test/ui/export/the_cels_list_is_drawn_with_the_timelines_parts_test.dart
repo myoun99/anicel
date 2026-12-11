@@ -197,8 +197,16 @@ void main() {
                 onRowSwitched: (row, on) =>
                     pressed.add('switch ${row.idValue} $on'),
                 onStoodOn: (row) => pressed.add('stand ${row.idValue}'),
-                onSheetPressed: (sheet) =>
-                    pressed.add('block ${sheet.idValue}'),
+                onSheetSwitched: (sheet) =>
+                    pressed.add('output ${sheet.idValue}'),
+                onSheetShown: (row, sheet) =>
+                    pressed.add('show ${row.idValue} ${sheet.idValue}'),
+                sheetNow: (rowId, sheetId) => rows
+                    .where((row) => row.idValue == rowId)
+                    .firstOrNull
+                    ?.sheets
+                    .where((sheet) => sheet.idValue == sheetId)
+                    .firstOrNull,
               ),
             ),
           ),
@@ -221,12 +229,11 @@ void main() {
           as BoxDecoration;
 
   testWidgets('the rows are the cut\'s STACKS, top to bottom as the timeline '
-      'draws them — no folder, no attach row — each one rail row tall', (
-    tester,
-  ) async {
+      'draws them — no folder, no attach row — each as tall as its blocks\' '
+      'two strips (F-688)', (tester) async {
     await pumpBoard(tester);
     expect(tester.celsBoardRowIds, ['b', 'a', 'l', 'n']);
-    final rowHeight = timelineLayerRowHeightIn(
+    final rowHeight = ExportCelsBoard.rowHeightIn(
       tester.element(find.byType(ExportCelsBoard)),
     );
     for (final id in tester.celsBoardRowIds) {
@@ -475,27 +482,73 @@ void main() {
     expect(face('b-2').foregroundDecoration, isNull);
   });
 
-  testWidgets('a press on a block is that drawing\'s; on a name, its row\'s '
-      '— a row with no file too — and nothing takes a press while an export '
-      'runs', (tester) async {
+  testWidgets('a press on a block shows that drawing, on its switch turns '
+      'it; on a name, its row\'s — a row with no file too — and nothing '
+      'takes a press while an export runs', (tester) async {
     await pumpBoard(tester);
     await tester.tap(tester.celsBoardBlock('b', 'b-3'));
-    await tester.tap(tester.celsBoardBlock('n', 'n-2'));
+    await tester.tap(tester.celsBoardOutput('n', 'n-2'));
     await tester.tap(keyed('export-cels-stand-a'));
     await tester.tap(keyed('export-cels-stand-l'));
     await tester.pump();
-    expect(pressed, ['block b-3', 'block n-2', 'stand a', 'stand l']);
+    expect(pressed, ['show b b-3', 'output n-2', 'stand a', 'stand l']);
 
-    await pumpBoard(tester, enabled: false);
+    // B's second drawing off: a sweep from its first would paint it.
+    await pumpBoard(
+      tester,
+      enabled: false,
+      delta: ExportCelsCutDelta().withCelSkipped((
+        row: const LayerId('b'),
+        cel: const FrameId('b-2'),
+      ), true),
+    );
     await tester.tap(tester.celsBoardBlock('b', 'b-3'), warnIfMissed: false);
+    await tester.tap(tester.celsBoardOutput('b', 'b-3'), warnIfMissed: false);
+    await tester.dragInCelsBoard(
+      tester.celsBoardOutput('b', 'b-1'),
+      tester.celsBoardOutput('b', 'b-3'),
+    );
+    await tester.dragInCelsBoard(
+      tester.celsBoardBlock('b', 'b-1'),
+      tester.celsBoardBlock('b', 'b-3'),
+    );
     await tester.tap(tester.celsBoardSwitch('a'), warnIfMissed: false);
     await tester.tap(keyed('export-cels-next'), warnIfMissed: false);
     await tester.pump();
     expect(pressed, isEmpty);
   });
 
-  testWidgets('eight rows tall under its band, with both bars standing in '
-      'lanes of their own — the vertical one at the far left', (tester) async {
+  testWidgets('a press on the blocks reads them where they are scrolled to: '
+      'scrolled a block across, the first block in view is the second', (
+    tester,
+  ) async {
+    await pumpBoard(tester);
+    final blocks = keyed('export-cels-board-blocks');
+    final roomy = tester.getSize(blocks).width;
+    // Room for a block and a half of B's three.
+    await pumpBoard(
+      tester,
+      width: 900 - roomy + ExportCelsBoard.blockWidth * 1.5,
+    );
+    tester
+        .widget<SingleChildScrollView>(blocks)
+        .controller!
+        .jumpTo(ExportCelsBoard.blockWidth);
+    await tester.pump();
+
+    await tester.tapAt(
+      Offset(
+        tester.getTopLeft(blocks).dx + 4,
+        tester.getCenter(tester.celsBoardBlock('b', 'b-2')).dy,
+      ),
+    );
+    await tester.pump();
+    expect(pressed, ['show b b-2']);
+  });
+
+  testWidgets('eight timeline rows tall under its band — F-688\'s taller '
+      'rows show fewer in it — with a lane of its own for each bar, the '
+      'vertical one at the far left', (tester) async {
     await pumpBoard(tester);
     final context = tester.element(find.byType(ExportCelsBoard));
     final board = tester.getRect(keyed('export-cels-board'));
@@ -524,9 +577,13 @@ void main() {
       reason: 'under the blocks it scrolls, not under the rail that stays',
     );
     expect(across.bottom, board.bottom - 1);
-    // Five rows scroll nothing: the bars stand all the same.
-    expect(keyed('export-cels-board-vertical-thumb'), findsOneWidget);
-    expect(keyed('export-cels-board-horizontal-thumb'), findsOneWidget);
+    // Five rows scroll nothing, and their blocks run past no edge: the
+    // lanes stand all the same (measured above), and hold no thumb till
+    // there is something to scroll (F-692, 유저 2026-12-10 — F-692-Q1 asks
+    // whether this window keeps F-552's always-there one). ↩️A thumb stood
+    // in each.
+    expect(keyed('export-cels-board-vertical-thumb'), findsNothing);
+    expect(keyed('export-cels-board-horizontal-thumb'), findsNothing);
   });
 
   testWidgets('it lays out at its minimum width without running over', (

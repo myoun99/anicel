@@ -29,7 +29,8 @@ import 'media_byte_source.dart';
 /// person dragged out to cut, billed to the viewer's budget before it is
 /// asked for ([ViewerDocument.readRegionRgba]).
 ///
-/// [pageSize] is the page's own size — PDF points, image pixels, video
+/// [pageSize] is the page's own size — a PDF page's points at the pixels a
+/// point its scan carries (`pdfPagePixelsPerPoint`), image pixels, video
 /// frame pixels. The viewer uses it for layout and for capping the render,
 /// never as the size to render at.
 /// What an open attempt meant. ⛔`null` used to mean two of these, and the
@@ -170,7 +171,7 @@ CanvasSize pagePixelSize(
 int pagePixels(double extent) => extent.round().clamp(1, 1 << 13).toInt();
 
 /// A page's own size in whole PIXELS — the size
-/// [ViewerDocument.readRegionRgba] reads at. PDF points round to the
+/// [ViewerDocument.readRegionRgba] reads at. A PDF page's size rounds to the
 /// nearest pixel; never below one.
 ({int width, int height}) viewerPagePixels(ui.Size pageSize) => (
   width: math.max(1, pageSize.width.round()),

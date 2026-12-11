@@ -24,6 +24,7 @@ import 'timeline_edge_auto_pan.dart' show edgeAutoPanApply;
 import '../input/timeline_edit_pan.dart';
 import 'timeline_frame_coordinate_policy.dart' show frameAtVisibleX;
 import 'timeline_frame_geometry.dart';
+import 'timeline_row_freeze.dart' show frozenRowsTravelFix;
 import 'timeline_row_span_resolver.dart' show resolveBlockMoveTargetLayer;
 import 'timeline_exposure_comma_drag_policy.dart';
 import 'transform_lane_policy.dart' show laneSelectionPicksKey;
@@ -415,6 +416,7 @@ class _TimelineFrameRangeGestureLayerState
   void _startDrag(Offset localPosition, {required PointerDeviceKind? kind}) {
     _scrolledMain = 0;
     _scrolledCross = 0;
+    _crossFix = 0;
     final row = _rowNow;
     if (kind != null && _takesShift(kind)) {
       _beginShiftSelect(row, localPosition);
@@ -980,6 +982,7 @@ class _TimelineLaneRangeGestureLayerState
   void _startDrag(Offset localPosition, {required PointerDeviceKind? kind}) {
     _scrolledMain = 0;
     _scrolledCross = 0;
+    _crossFix = 0;
     if (kind != null && _takesShift(kind)) {
       _beginShiftSelect(localPosition);
       return;
@@ -1234,6 +1237,11 @@ mixin _RangeDragFirstStep {
   double _scrolledMain = 0;
   double _scrolledCross = 0;
 
+  /// What the travel across the rows is moved by to stand on the row a
+  /// section pin's freeze shows under the pointer ([frozenRowsTravelFix]),
+  /// as of the drag's last step.
+  double _crossFix = 0;
+
   int _frameAt(Offset localPosition);
 
   bool _pressedInSelection(int frame);
@@ -1309,6 +1317,11 @@ mixin _RangeDragFirstStep {
       update: details,
       axis: flipAxis(_dragAxis),
     );
+    _crossFix = frozenRowsTravelFix(
+      context,
+      global: details.globalPosition,
+      scrolled: _scrolledCross,
+    );
     switch (_mode) {
       case _RangeDragMode.none:
         return;
@@ -1321,7 +1334,7 @@ mixin _RangeDragFirstStep {
               across: _scrolledCross,
             );
         final head = _frameAt(local);
-        final cross = _crossOffsetAt(local);
+        final cross = _crossOffsetAt(local) + _crossFix;
         if (_selectHeadStepped(
           _anchorIndex,
           head,
@@ -1467,7 +1480,7 @@ mixin _RangeDragFirstStep {
         ? timelineRowStepDelta(
             accumulatedDelta:
                 _pointerRowsAt(
-                  _movePressedCross + _crossDelta + _scrolledCross,
+                  _movePressedCross + _crossDelta + _scrolledCross + _crossFix,
                 ) -
                 _pointerRowsAt(_movePressedCross),
             rowExtent: 1,

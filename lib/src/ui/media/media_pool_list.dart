@@ -11,6 +11,7 @@ import '../layout/render_shifted_child.dart';
 import '../text/text_measure.dart';
 import '../theme/app_theme.dart';
 import '../timeline/timeline_grid_metrics.dart' show timelineLayerRowHeightIn;
+import '../widgets/app_scrollbar.dart';
 import '../widgets/content_scrollbar.dart';
 import '../widgets/ellipsis_text.dart';
 import '../listenable_rebind.dart';
@@ -78,10 +79,18 @@ class MediaPoolList extends StatefulWidget {
   final String nameLabel;
 
   /// The pinned part of a file's line: what it is, what it is called, and
-  /// what can be done to it.
+  /// what can be done to it — and the GRIP that carries it off.
+  ///
+  /// 🗣️F-693 (유저 2026-12-10): 「품음이나 크기 이런거 … 그냥
+  /// 읽기전용 위젯으로 둠. 그러니 그쪽 드래그하면 항목 그립이 아니라
+  /// 스크롤되게. 오른쪽 영역은 그게 기본이고 왼쪽이 그립이 되도록
+  /// 나누는것」. The columns are words to read, and a drag on them scrolls
+  /// the lines either way. ↩️The whole line was the grip: a drag that began
+  /// on a column carried the file off, and the columns had no way to be
+  /// scrolled by hand.
   final Widget Function(BuildContext context, MediaAsset asset) nameOf;
 
-  /// [line] as the pool hands it out — the drag that places the file.
+  /// [line] as the pool hands it out — the menu a press on any of it opens.
   final Widget Function(MediaAsset asset, Widget line) lineOf;
 
   /// How wide the names stand — all of the view where it is narrower.
@@ -158,6 +167,9 @@ class _MediaPoolListState extends State<MediaPoolList> {
           MediaPoolList.nameWidth,
           math.max(0.0, room.maxWidth - lane),
         );
+        // The sideways bar's lane is at the foot ([_acrossLane]), and the
+        // lines stand over it.
+        final height = math.max(0.0, room.maxHeight - lane);
         // 🚨THE COLUMNS SCROLL, THE VIEW DOES NOT: a window as wide as the
         // view rides the sideways scroll ([_RidesTheScroll]), and only the
         // columns in it move. So the lines' own scroll is as wide as the
@@ -166,29 +178,54 @@ class _MediaPoolListState extends State<MediaPoolList> {
         // scrolled sideways under a name translated back: the list's bar
         // went off-screen with the columns, and was hand-placed at the edge
         // to stay.
-        return SingleChildScrollView(
-          controller: _across,
-          scrollDirection: Axis.horizontal,
-          child: SizedBox(
-            width: math.max(room.maxWidth, nameWidth + columnsWidth + lane),
-            height: room.maxHeight,
-            child: _RidesTheScroll(
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SingleChildScrollView(
               controller: _across,
-              along: 1,
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: SizedBox(
-                  width: room.maxWidth,
-                  height: room.maxHeight,
-                  child: _window(context, nameWidth, widths),
+              scrollDirection: Axis.horizontal,
+              child: SizedBox(
+                width: math.max(room.maxWidth, nameWidth + columnsWidth + lane),
+                height: height,
+                child: _RidesTheScroll(
+                  controller: _across,
+                  along: 1,
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: SizedBox(
+                      width: room.maxWidth,
+                      height: height,
+                      child: _window(context, nameWidth, widths),
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
+            _acrossLane(nameWidth, lane),
+          ],
         );
       },
     );
   }
+
+  /// The columns' sideways bar, at the panel's foot under them — Premiere's
+  /// (🗣️F-693, 유저 2026-12-10: 「리스트보기시 오른쪽 스크롤영역인데
+  /// 스크롤바 없으니 패널아래에 좌우스크롤바 프리미어처럼 넣고」), in a lane
+  /// as thick as the lines' own and always there, as theirs is
+  /// ([ContentScrollbar]). ↩️The columns scrolled sideways with no bar to
+  /// say they could.
+  Widget _acrossLane(double nameWidth, double lane) => SizedBox(
+    height: lane,
+    child: Padding(
+      padding: EdgeInsets.only(left: nameWidth, right: lane),
+      child: AppControllerScrollbar(
+        controller: _across,
+        axis: Axis.horizontal,
+        laneKey: const ValueKey<String>('media-pool-list-across-lane'),
+        thumbKey: const ValueKey<String>('media-pool-list-across-thumb'),
+      ),
+    ),
+  );
 
   /// What the view shows: the heads, and every file's line under them, its
   /// bar in a lane of its own beside the lines — always there, as every
@@ -257,6 +294,9 @@ class _MediaPoolListState extends State<MediaPoolList> {
     required Widget name,
     required List<Widget> cells,
   }) => Row(
+    // The name stands the line's whole height: it is the grip, top to
+    // bottom ([MediaPoolList.nameOf]).
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       SizedBox(
         width: nameWidth,

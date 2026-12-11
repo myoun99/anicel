@@ -10,6 +10,7 @@ import 'layer_label_controls.dart'
 import '../widgets/axis_bar_gesture.dart' show OwningPanGestureRecognizer;
 import 'axis_turn.dart' show partAlong;
 import 'timeline_row_edges.dart';
+import 'timeline_row_freeze.dart' show RowFreeze;
 import 'timeline_visible_range.dart';
 
 /// A column a rail can SWIPE: which one it is, what value a row shows
@@ -83,6 +84,65 @@ List<RailSwipeRow<TRow>> railRowsAlong<TRow>({
         ),
   ];
 }
+
+/// The rows a swipe covers along a segment from [from] to [to] of the rail
+/// ([RailColumnSwipe.rowsIn]).
+typedef RailRowsIn<TRow> =
+    List<RailSwipeRow<TRow>> Function(double from, double to);
+
+/// [RailColumnSwipe.rowsIn] where a section pin [freeze]s rows at an edge
+/// of the view, scrolled as [view] says (F-689): the rows SHOWN along a
+/// segment — counted along the rail as the swipe counts it, the rows as
+/// the scroll stands them. Where it crosses a band they are the frozen
+/// rows, at the places they show ([frozen]); between the bands, the rows
+/// the scroll carries ([carried]). A row a band covers is shown nowhere,
+/// so no swipe reaches it. A [view] not laid out yet is the rows as they
+/// stand.
+RailRowsIn<TRow> railRowsShownAlong<TRow>({
+  required RowFreeze freeze,
+  required ScrollMetrics? view,
+  required RailRowsIn<TRow> frozen,
+  required RailRowsIn<TRow> carried,
+}) => (from, to) {
+  if (view == null ||
+      !view.hasPixels ||
+      !view.hasContentDimensions ||
+      !view.hasViewportDimension) {
+    return carried(from, to);
+  }
+  final pixels = view.pixels;
+  final low = math.min(from, to);
+  final high = math.max(from, to);
+  final leadEnd = freeze.holdsLead(view)
+      ? pixels + freeze.lead
+      : double.negativeInfinity;
+  final trailFrom = freeze.holdsTrail(view)
+      ? pixels + view.viewportDimension - freeze.trail
+      : double.infinity;
+  // Where a frozen row stands on the rail, from where it is in the rows.
+  final trailShift = pixels - view.maxScrollExtent;
+  List<RailSwipeRow<TRow>> shifted(List<RailSwipeRow<TRow>> rows, double by) =>
+      [
+        for (final row in rows)
+          (row: row.row, id: row.id, start: row.start + by, end: row.end + by),
+      ];
+  final carriedFrom = math.max(low, leadEnd);
+  // Half a pixel short of the trailing band: the last carried row in sight.
+  final carriedTo = math.min(high, trailFrom - 0.5);
+  return [
+    if (low < leadEnd)
+      ...shifted(
+        frozen(low - pixels, math.min(high, leadEnd) - pixels),
+        pixels,
+      ),
+    if (carriedFrom <= carriedTo) ...carried(carriedFrom, carriedTo),
+    if (high >= trailFrom)
+      ...shifted(
+        frozen(math.max(low, trailFrom) - trailShift, high - trailShift),
+        trailShift,
+      ),
+  ];
+};
 
 /// The history a sweep writes into, provided by the hosts that wire rails
 /// to a session.
@@ -210,7 +270,7 @@ class RailColumnSwipe<TRow> extends StatefulWidget {
   /// A sampler needs a step, a step needs to be shorter than the shortest
   /// row, and the storyboard rail alone stacks three row heights — the host
   /// is the only one that knows its own layout, and it walks it exactly.
-  final List<RailSwipeRow<TRow>> Function(double from, double to) rowsIn;
+  final RailRowsIn<TRow> rowsIn;
 
   final Widget child;
 

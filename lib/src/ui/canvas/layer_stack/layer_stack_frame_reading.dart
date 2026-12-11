@@ -108,9 +108,9 @@ class _FrameReading {
   /// The geometry of the world a frame's picture holds: the whole
   /// pasteboard in view and no viewport.
   void _standInTheWorld() {
-    _canvasRect = _painter.canvasSize.canvasRect;
-    _visibleCanvasRect = _painter.canvasSize
-        .pasteboardAt(_painter.pasteboardReach)
+    _canvasRect = _painter.page.canvasSize.canvasRect;
+    _visibleCanvasRect = _painter.page.canvasSize
+        .pasteboardAt(_painter.page.pasteboardReach)
         .rect;
     _contentExtent = _compositeExtent();
   }
@@ -290,7 +290,7 @@ class _FrameReading {
     // folder's ([nameTagRows]).
     _PaintNameTag(:final tag) => seNameTagExtent(
       tag,
-      canvasSize: _painter.canvasSize,
+      canvasSize: _painter.page.canvasSize,
     ),
   };
 
@@ -308,7 +308,8 @@ class _FrameReading {
   ///
   /// ↩️Each route laid the paper itself and the rows after it, until
   /// brush-fidelity-Q4 gave the stack rows that read their backdrop.
-  late final List<CompositeNode<_PaintRow>> _rootNodes = _painter.paintPaper
+  late final List<CompositeNode<_PaintRow>> _rootNodes =
+      _painter.page.paintPaper
       ? onUnderlay(_painter.nodes, const _PaintPaper())
       : _painter.nodes;
 
@@ -337,13 +338,13 @@ class _FrameReading {
       return null;
     }
     final paper = holdsRow(node, (row) => row is _PaintPaper)
-        ? (paper: _painter.paperBackground, on: _canvasRect)
+        ? (paper: _painter.page.paperBackground, on: _canvasRect)
         : null;
     return switch ((
       paper,
       CutFrameCompositeSignature.of(
         mapCompositeLeaves([node], _signatureOf),
-        canvasSize: _painter.canvasSize,
+        canvasSize: _painter.page.canvasSize,
       ).nodes,
     )) {
       (final paper?, []) => paper,

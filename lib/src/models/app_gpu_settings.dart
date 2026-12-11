@@ -72,8 +72,9 @@ enum FxPluginShare {
 /// two can never say different things. `the_runner_reads_the_gpu_setting_test`
 /// holds the spelling on both sides.
 ///
-/// App state of this machine — its GPUs — so it does not travel in the
-/// whole-settings file (`settingsBoundToThisMachine`).
+/// App state of this machine — its GPUs — and outside every version's
+/// settings room (-Q8, `AppGpuSettingsStore.defaultFilePath`), so it does
+/// not travel in the whole-settings file, which carries the room.
 @immutable
 class AppGpuSettings {
   const AppGpuSettings({

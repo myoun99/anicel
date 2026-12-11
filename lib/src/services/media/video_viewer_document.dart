@@ -94,8 +94,9 @@ final class VideoViewerDocument implements ViewerDocument {
         return null;
       case ViewerOpenOutcome.unreadable:
         // The decoders answer WITH A REASON — 「this file has no readable
-        // video stream」, 「no decoder for this codec」 — and [lastError] has
-        // been documented as saying why since it was written. Nobody read
+        // video stream」, 「no decoder on this device for this codec (ProRes
+        // 'apcs')」 — and [lastError] has been documented as saying why
+        // since it was written. Nobody read
         // it. The export path already surfaces the encoder's twin
         // (`video_export_service.dart`), so this is the same move.
         final reason = await backend.lastError();

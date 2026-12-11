@@ -378,6 +378,7 @@ void main() {
           CanvasSelectionShape.rect(left: 0, top: 0.6, right: 900, bottom: 1.4),
         ),
         color: color,
+        antiAlias: true,
       ),
       isEmpty,
     );
@@ -417,6 +418,7 @@ void main() {
         region: CanvasSelectionRegion.shape(
           CanvasSelectionShape.rect(left: 0, top: 0.6, right: 900, bottom: 1.4),
         ),
+        antiAlias: true,
       ),
       isNull,
     );
@@ -560,6 +562,7 @@ void main() {
           region: region,
           color: color,
           opacity: 0.5,
+          antiAlias: true,
         ))
           piece.underBlend(BrushBlendMode.color),
       ];

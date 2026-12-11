@@ -72,6 +72,9 @@ class ProjectFrameRate {
   /// `24 fps`, `23.976 fps` — trailing zeros trimmed.
   String get label => framesPerSecondLabel(approximateFps);
 
+  /// `24`, `23.976` — [label]'s number alone.
+  String get figure => framesPerSecondFigure(approximateFps);
+
   /// What ffmpeg wants for `-framerate` / `-r`: it takes the fraction
   /// directly, so an NTSC export is exact rather than 23.976-rounded.
   String get ffmpegRateArgument =>
@@ -241,13 +244,13 @@ String secondsPlusFramesLabel(int frames, int framesPerSecond) {
 /// trimmed: a project's ([ProjectFrameRate.label]) and a movie's own, which
 /// the decoder hands over as a number (the media pool's 비디오 정보,
 /// asset-placement-presets Q4).
-String framesPerSecondLabel(double fps) {
-  final trimmed = fps
-      .toStringAsFixed(3)
-      .replaceFirst(RegExp(r'0+$'), '')
-      .replaceFirst(RegExp(r'\.$'), '');
-  return '$trimmed fps';
-}
+String framesPerSecondLabel(double fps) => '${framesPerSecondFigure(fps)} fps';
+
+/// [framesPerSecondLabel]'s number alone: `24`, `23.976`.
+String framesPerSecondFigure(double fps) => fps
+    .toStringAsFixed(3)
+    .replaceFirst(RegExp(r'0+$'), '')
+    .replaceFirst(RegExp(r'\.$'), '');
 
 /// A running time the way a conte's cover prints it — minutes, seconds and
 /// frames: `20:52+12`.

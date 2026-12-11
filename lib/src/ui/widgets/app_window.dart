@@ -114,10 +114,10 @@ enum AppWindowActionEmphasis {
 
 /// The app's ONE window shell.
 ///
-/// Chrome, top to bottom: a title bar the same height and colour as
-/// [EditorPanelHeader] (a window is a floating panel, and should read as
-/// one), an optional tab strip with an accent underline, the body, and a
-/// footer whose actions split the full width evenly.
+/// Chrome, top to bottom: a title bar (a window is a floating panel, and
+/// should read as one — ↩️as tall and coloured as a panel's header row
+/// was, I-212), an optional tab strip with an accent underline, the body,
+/// and a footer whose actions split the full width evenly.
 ///
 /// Every dialog in the app is expected to be this widget with a different
 /// [body] — a redesign lands here and nowhere else. Call sites keep their

@@ -32,6 +32,7 @@ import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
 
 import '../helpers/a_shown_surface.dart';
 import '../helpers/engine_screen_pins.dart';
+import '../helpers/poll_until.dart';
 
 
 /// 🚨THE ENGINE'S SCREEN SHOWS THE FRAME IT KEEPS (screen-on-the-engine c6
@@ -154,6 +155,7 @@ void main() {
       pasteboardReach: PasteboardReach.whole,
       paintPaper: true,
       paperBackground: paper,
+      look: null,
     ),
     surfaceOf: (_) => surface,
   );
@@ -451,9 +453,9 @@ void main() {
       'display\'s scale and the mode by it', () async {
     final screen = EngineStackScreen(engine.composite, engine.letters);
     addTearDown(screen.free);
-    addTearDown(ScreenAsked.debugForget);
+    addTearDown(ScreenAsked.forget);
     await screen.compose(frameOf(cel(3)));
-    ScreenAsked.debugForget();
+    ScreenAsked.forget();
     expect(ScreenAsked.last, isNull, reason: 'none shown yet');
 
     for (final (zoom, ratio, size, mode) in const [
@@ -485,14 +487,17 @@ void main() {
 
   // The debug window's switch reaches the composite as the screen is shown
   // (유저 2026-11-25 Q15): thrown, the show's pass with the window is asked
-  // for — a pass of its own to come, so the full one stands in for it —,
-  // and once made it shows what the pass without it showed.
+  // for — a pass of its own to come, compiled apart, its own without the
+  // window standing in for it meanwhile: a pass made that takes the plan,
+  // not the full one (12-11) —, and once made it shows what the pass
+  // without it showed.
   test("a show tells its composite the debug window's switch", () async {
     final screen = EngineStackScreen(engine.composite, engine.letters);
     addTearDown(screen.free);
     addTearDown(MeasurementMode.reset);
     await screen.compose(frameOf(cel(3)));
-    int stoodIn() => engine.composite.engine.compiles.stoodIn;
+    GpuCompiles compiles() => engine.composite.engine.compiles;
+    int stoodIn() => compiles().stoodIn;
 
     // Three quarters: Bilinear, through the window where it is thrown.
     int shown() {
@@ -524,11 +529,16 @@ void main() {
     }
 
     final off = await shownByItsOwn();
+    expect(await pollUntil(() => compiles().underWay == 0), isTrue);
+    final made = compiles().made;
     MeasurementMode.tentWindow.value = true;
     final before = stoodIn();
-    expect(shown(), off, reason: 'the full pass, standing in');
-    expect(stoodIn(), greaterThan(before), reason: 'its own to come');
-    expect(await shownByItsOwn(), off, reason: 'the window changes no byte');
+    expect(shown(), off, reason: 'its own without the window, standing in');
+    expect(stoodIn(), before, reason: 'a pass made took it: not the full one');
+    // Its own with the window, compiled apart, comes.
+    bool came() => compiles().made > made && compiles().underWay == 0;
+    expect(await pollUntil(came), isTrue, reason: 'it came');
+    expect(shown(), off, reason: 'the window changes no byte');
   });
 
   // The debug window's composite variant reaches the engine as a screen is
@@ -586,8 +596,8 @@ void main() {
   // WAS MADE AGAIN ALONE ([EngineStackScreen.show]) — and what the target
   // shows then is, byte for byte, what one drawn whole shows.
   group('shown again on the target that holds it,', () {
-    setUp(ScreenAsked.debugForget);
-    tearDown(ScreenAsked.debugForget);
+    setUp(ScreenAsked.forget);
+    tearDown(ScreenAsked.forget);
 
     /// A cel whose tiles are [cel]'s of the seeds [seeds] name, column by
     /// column — those of the columns [over] alone: a tile of another seed
@@ -672,7 +682,7 @@ void main() {
       Camera camera, {
       GpuSurface? last,
     }) {
-      ScreenAsked.debugForget();
+      ScreenAsked.forget();
       screen.show(
         target,
         camera.size,
@@ -1153,7 +1163,7 @@ void main() {
         Camera camera,
         (int, int, int, int) holding,
       ) {
-        ScreenAsked.debugForget();
+        ScreenAsked.forget();
         screen.show(
           target,
           camera.size,
@@ -1631,7 +1641,7 @@ void main() {
         drawn: null,
       );
       ScreenAsk? heldOn(GpuSurface target, Camera camera, GpuSurface? last) {
-        ScreenAsked.debugForget();
+        ScreenAsked.forget();
         screen.show(
           target,
           camera.size,

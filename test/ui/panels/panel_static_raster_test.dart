@@ -112,6 +112,9 @@ const _knownToPaintThrough = <String, String>{
   'panel:effects':
       "the timeline rail's own lane rows: each shows its value at the frame "
       'stood on, so they repaint with the playhead, in a list — a viewport',
+  // 🆕2026-12-10 — I-213, in the brush settings panel's shell.
+  'panel:shiage': 'yields to the body inside EditorPanelBody — the panel '
+      'scrolls',
   'panel:media-viewer-sub':
       'the same widget as panel:media-viewer, in the rail instead of the '
       'floor: an InteractiveViewer, nothing static to bake',

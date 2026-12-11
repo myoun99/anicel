@@ -51,7 +51,7 @@ void main() {
               createdAt: DateTime.utc(2026, 9, 26),
               tracks: [Track(id: const TrackId('t'), name: 'V', cuts: cuts)],
             ),
-            activeCutId: cuts.first.id,
+            stoodCut: ValueNotifier<CutId?>(cuts.first.id),
             pixelsPerFrame: ppf,
             thumbnails: null,
           ),

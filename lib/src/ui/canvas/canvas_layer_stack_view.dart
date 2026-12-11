@@ -38,10 +38,12 @@ import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/project_background.dart';
+import '../shiage/shiage_view.dart';
 import '../../models/tile_coord.dart';
 import 'active_stroke_overlay.dart' show OverlayMoveMark;
 import 'bitmap_surface_painter.dart';
 import '../../services/layer_pose_paint.dart';
+import '../../services/pixel_marks.dart' show PixelMark;
 import '../../services/composite_effect_paint.dart';
 import 'display_resample.dart';
 import 'landing_preview.dart';
@@ -284,16 +286,21 @@ List<CompositeNode<CanvasStackRow>> nameTagRows(
       },
 ];
 
-/// What a frame is drawn ON — the four a [StackedFrame] draws its nodes on:
+/// What a frame is drawn ON — the five a [StackedFrame] draws its nodes on:
 /// the page's size, how far its pasteboard reaches, whether it
-/// paints paper and which paper. One value because a frame's one picture
+/// paints paper and which paper, and how a screen shows the rows on it
+/// ([look] — null as they are). One value because a frame's one picture
 /// is KEYED by them (`FramePictureKey`): a picture drawn on one page is
 /// not the picture of another.
+///
+/// 🚨[look] is a SCREEN's (🗣️I-213, the finishing panel): a page a file, an
+/// export or a fill reads on holds none.
 typedef FramePage = ({
   CanvasSize canvasSize,
   PasteboardReach pasteboardReach,
   bool paintPaper,
   ProjectBackground paperBackground,
+  ShiageLook? look,
 });
 
 /// What a canvas that stands draws LIVE in a frame: the row a pen is on, by
@@ -455,10 +462,7 @@ final class StackedFrame {
         activeSurfacePainter: live?.rows.activeSurfacePainter,
         floatOverlay: live?.rows.floatOverlay,
         liftedRows: liftedRows,
-        canvasSize: page.canvasSize,
-        pasteboardReach: page.pasteboardReach,
-        paintPaper: page.paintPaper,
-        paperBackground: page.paperBackground,
+        page: page,
       ),
     );
   }
@@ -777,10 +781,7 @@ final class _FrameRows {
     this.activeSurfacePainter,
     this.floatOverlay,
     this.liftedRows = const {},
-    required this.canvasSize,
-    required this.pasteboardReach,
-    required this.paintPaper,
-    required this.paperBackground,
+    required this.page,
   });
 
   /// What moves the live rows' pixels: the live row's surface and stroke,
@@ -813,10 +814,9 @@ final class _FrameRows {
 
   /// See [LiveRows], as this frame draws them.
   final Map<BrushFrameKey, _LiftedRowPaint> liftedRows;
-  final CanvasSize canvasSize;
-  final PasteboardReach pasteboardReach;
-  final bool paintPaper;
-  final ProjectBackground paperBackground;
+
+  /// The page the rows stand on, one value as it keys their picture.
+  final FramePage page;
 
   /// The coordinates whose token moved from [last] to [now]: one [now]
   /// holds under a different token (or newly), and one [now] no longer
@@ -978,7 +978,7 @@ final class _FrameRows {
         nodes,
         rect,
         isRow,
-        paper: canvasSize.canvasRect,
+        paper: page.canvasSize.canvasRect,
       );
       if (here == null) {
         return (located: false, dirty: null, now: now);
@@ -1129,7 +1129,7 @@ final class _FrameRows {
               nodes,
               moved,
               _isTheLiveRow,
-              paper: canvasSize.canvasRect,
+              paper: page.canvasSize.canvasRect,
             ) ==
             moved;
     return showsAsItself ? moved : tiles;
@@ -1358,7 +1358,7 @@ final class _FrameRows {
           nodes,
           ink,
           (row) => identical(row, ghost),
-          paper: canvasSize.canvasRect,
+          paper: page.canvasSize.canvasRect,
         );
         if (where == null) {
           return null;

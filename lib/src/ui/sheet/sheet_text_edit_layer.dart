@@ -8,6 +8,7 @@ import '../input/control_press_claim.dart';
 import '../theme/app_theme.dart' show AppColors;
 import '../widgets/cursor_notice.dart' show cursorNotices;
 import 'sheet_line.dart';
+import '../text/laid_out_glyph.dart' show laidOutWords;
 import '../text/typed_text.dart';
 
 /// The frame an open field stands in, on the screen ([SheetTextEditLayer]).
@@ -198,7 +199,7 @@ class _SheetTextEditLayerState extends State<SheetTextEditLayer> {
     return Stack(
       children: [
         if (target == null)
-          for (final each in widget.targets) _tapZone(each)
+          ..._tapZones()
         else ...[
           // Tap-away barrier: clicking anywhere else commits the edit. A
           // claimed press like the zones (H24): the canvas surface under the
@@ -220,9 +221,48 @@ class _SheetTextEditLayerState extends State<SheetTextEditLayer> {
     );
   }
 
-  Widget _tapZone(SheetTextTarget target) {
-    final rect = _onScreen(target.box);
+  /// The tap zones as they were last built, by their target's key, with
+  /// where each stood on the screen ([_tapZones]).
+  Map<String, ({Rect onScreen, Widget zone})> _zones = const {};
+
+  /// A zone for each of [SheetTextEditLayer.targets] — the one built before
+  /// where it stands where it stood, handed back as it was: a zone asks its
+  /// target what it says when it is tapped ([_tapZone]), so only a zone
+  /// that moved has news.
+  ///
+  /// 🔬F-657 (12-11, 타임라인/콘티's census, the app on a test film: 20 cuts
+  /// a conte scrub crossed): the envelope's paper, turned over to the cut
+  /// stood in, built every box's zone again — five a crossing, each a
+  /// press claim and two gesture detectors — for words they do not print.
+  Iterable<Widget> _tapZones() {
+    final zones = {
+      for (final target in widget.targets)
+        target.keyValue: switch ((
+          _zones[target.keyValue],
+          _onScreen(target.box),
+        )) {
+          (final kept?, final onScreen) when kept.onScreen == onScreen => kept,
+          (_, final onScreen) => (
+            onScreen: onScreen,
+            zone: _tapZone(target.keyValue, onScreen),
+          ),
+        },
+    };
+    _zones = zones;
+    return zones.values.map((each) => each.zone);
+  }
+
+  /// The target keyed [keyValue] as the layer holds it now.
+  SheetTextTarget? _targetKeyed(String keyValue) => widget.targets
+      .where((target) => target.keyValue == keyValue)
+      .firstOrNull;
+
+  Widget _tapZone(String keyValue, Rect rect) {
     void onTap() {
+      final target = _targetKeyed(keyValue);
+      if (target == null) {
+        return;
+      }
       if (target.refusal case final refusal?) {
         cursorNotices.show(refusal);
         return;
@@ -231,7 +271,7 @@ class _SheetTextEditLayerState extends State<SheetTextEditLayer> {
     }
 
     return Positioned(
-      key: ValueKey<String>(target.keyValue),
+      key: ValueKey<String>(keyValue),
       left: rect.left,
       top: rect.top,
       width: rect.width,
@@ -392,12 +432,8 @@ class _SheetTextEditLayerState extends State<SheetTextEditLayer> {
   static const double _caretRoom = 1 + _cursorWidth;
 
   /// How [typed] runs as a line in [target]'s style.
-  Size _lineOf(SheetTextTarget target, String typed) {
-    final line = sheetLine(typed, target.style);
-    final size = line.size;
-    line.dispose();
-    return size;
-  }
+  Size _lineOf(SheetTextTarget target, String typed) =>
+      sheetLine(typed, target.style).size;
 
   /// What the field is laid out in, in paper units. The field sets its words
   /// that much narrower than it is, for the caret after the last glyph; this
@@ -452,14 +488,11 @@ class _SheetTextEditLayerState extends State<SheetTextEditLayer> {
         .intersect(Rect.fromLTRB(room.left, slot.top, room.right, room.bottom));
   }
 
-  /// How [target]'s words run wrapped at its rect's width.
-  Size _paragraphOf(SheetTextTarget target) {
-    final painter = TextPainter(
-      text: TextSpan(text: target.text, style: target.style),
-      textDirection: TextDirection.ltr,
-    )..layout(maxWidth: target.textRect.width);
-    final size = painter.size;
-    painter.dispose();
-    return size;
-  }
+  /// How [target]'s words run wrapped at its rect's width — measured in the
+  /// one glyph cache, as the paper sets them.
+  Size _paragraphOf(SheetTextTarget target) => laidOutWords(
+    target.text,
+    target.style,
+    wrapAt: target.textRect.width,
+  ).size;
 }

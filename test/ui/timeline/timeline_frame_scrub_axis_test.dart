@@ -53,15 +53,19 @@ void main() {
     late Map<Axis, List<int>> picked;
     late Map<Axis, TimelineFrameScrub> scrubs;
 
-    Future<void> pumpStrips(WidgetTester tester) async {
+    /// Both strips, each grown a runway past its end by a drag where
+    /// [grows] (the timeline's axes), none where not (the export list's).
+    Future<void> pumpStrips(WidgetTester tester, {bool grows = true}) async {
       keys = {Axis.horizontal: GlobalKey(), Axis.vertical: GlobalKey()};
       controllers = {
         Axis.horizontal: ScrollController(),
         Axis.vertical: ScrollController(),
       };
       picked = {Axis.horizontal: <int>[], Axis.vertical: <int>[]};
+      // These controllers, not the ones a second pump makes.
+      final made = controllers;
       addTearDown(() {
-        for (final controller in controllers.values) {
+        for (final controller in made.values) {
           controller.dispose();
         }
       });
@@ -97,8 +101,8 @@ void main() {
             frameCellExtent: () => cellExtent,
             renderedFrameCount: () => 1000,
             scrolledFrameOffset: () => 0,
-            hold: () {},
-            letGo: () {},
+            runway: grows ? (hold: () {}, letGo: () {}) : null,
+            hoverMoves: controllers[axis]!,
           ),
       };
     }
@@ -159,6 +163,32 @@ void main() {
         controllers[Axis.horizontal]!.offset,
         reason: 'one edge band, one delta, both axes',
       );
+    });
+
+    testWidgets('a drag at the far edge of a strip that grows reaches past '
+        'its end (UI-R12 #16); of one that does not, it pans to its end and '
+        'no further (F-688)', (tester) async {
+      for (final grows in [true, false]) {
+        await pumpStrips(tester, grows: grows);
+        for (final axis in Axis.values) {
+          final controller = controllers[axis]!;
+          final end = controller.position.maxScrollExtent;
+          controller.jumpTo(end - 1);
+          await tester.pump();
+          final origin = alongPoint(tester, keys[axis]!, axis);
+          scrubs[axis]!.dragTo(
+            stepTo(
+              origin + offsetAlong(axis, along: stripExtent - 2, across: 8),
+              axis,
+            ),
+          );
+          if (grows) {
+            expect(controller.offset, greaterThan(end), reason: '$axis');
+          } else {
+            expect(controller.offset, end, reason: '$axis');
+          }
+        }
+      }
     });
 
     testWidgets('a scrub reports a frame once per gesture until it moves on', (

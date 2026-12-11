@@ -205,7 +205,7 @@ class ExportCelsStanding {
     if (stood == null) {
       return null;
     }
-    for (final sheet in exportCelsPages(stood)) {
+    for (final sheet in exportCelsPagesShowing(stood, shown)) {
       if (sheet.idValue == shown) {
         return sheet;
       }
@@ -233,14 +233,43 @@ class ExportCelsStanding {
     return ExportCelsStanding(row: rowId, shown: show?.idValue, place: place);
   }
 
+  /// Standing on [rowId] and showing its file [sheetId] — a block pressed,
+  /// or come to by a drag along its row (F-688: 「블럭 클릭=해당 블럭 그림
+  /// 표시」) — written or not ([exportCelsPagesShowing], F-688-Q1), and that
+  /// place is the one remembered. A drawing that can be no file is not
+  /// shown, and its row not stood on.
+  ExportCelsStanding showing(
+    String rowId,
+    String sheetId,
+    List<ExportCelsBoardRow> rows,
+  ) {
+    final target = ExportCelsStanding(row: rowId, place: place).rowIn(rows);
+    if (target == null || target.idValue != rowId) {
+      return this;
+    }
+    final shows = exportCelsPagesShowing(
+      target,
+      sheetId,
+    ).any((sheet) => sheet.idValue == sheetId);
+    if (!shows) {
+      return this;
+    }
+    return ExportCelsStanding(
+      row: rowId,
+      shown: sheetId,
+      place: target.sheets.indexWhere((sheet) => sheet.idValue == sheetId),
+    );
+  }
+
   /// [steps] drawings on from the one shown, held to what the row shows —
-  /// and that place is the one remembered.
+  /// and that place is the one remembered. From a file turned off, the
+  /// nearest written either side ([exportCelsPagesShowing]).
   ExportCelsStanding stepped(int steps, List<ExportCelsBoardRow> rows) {
     final stood = rowIn(rows);
     if (stood == null) {
       return this;
     }
-    final pages = exportCelsPages(stood);
+    final pages = exportCelsPagesShowing(stood, shown);
     final at = pages.indexWhere((sheet) => sheet.idValue == shown);
     if (pages.isEmpty || at < 0) {
       return this;
@@ -269,9 +298,11 @@ class ExportCelsStanding {
   /// and showing a drawing that row still shows.
   ///
   /// The row went (its kind was turned off) → the first row that holds a
-  /// drawing. The drawing went (it was turned off) →
-  /// the nearest one left in its row, the next before the previous — and
-  /// that is the place remembered from then on.
+  /// drawing. The drawing went (it is gone, or can be no file) → the
+  /// nearest one written in its row, the next before the previous — and
+  /// that is the place remembered from then on. A drawing turned off is
+  /// still shown ([exportCelsPagesShowing]). ↩️It went too, while the
+  /// preview showed only what is written (till F-688-Q1).
   ExportCelsStanding settledOn(List<ExportCelsBoardRow> rows) {
     final stood = rowIn(rows);
     if (stood == null) {
@@ -280,10 +311,14 @@ class ExportCelsStanding {
     if (stood.idValue != row) {
       return ExportCelsStanding(place: place).standingOn(stood.idValue, rows);
     }
-    final pages = exportCelsPages(stood);
-    if (pages.any((sheet) => sheet.idValue == shown)) {
+    final stillShown = exportCelsPagesShowing(
+      stood,
+      shown,
+    ).any((sheet) => sheet.idValue == shown);
+    if (stillShown) {
       return this;
     }
+    final pages = exportCelsPages(stood);
     if (pages.isEmpty) {
       return ExportCelsStanding(row: row, place: place);
     }
@@ -364,6 +399,9 @@ FlipHudSnapshot exportCelsFlipSnapshot(
 /// its own then, so a row switched off still had the drawings left on to
 /// show; it turns every file of the row now (export-four-tabs ③), and a
 /// row switched off shows them all — it is still stood on to be looked at.
+/// ↩️F-688-Q1: the preview showed these alone; a block pressed shows its
+/// file written or not ([exportCelsPagesShowing]), and this law stays with
+/// ◀ ▶, which step what is written.
 List<ExportListSheet> exportCelsPages(ExportCelsBoardRow row) {
   final files = [
     for (final sheet in row.sheets)
@@ -374,4 +412,30 @@ List<ExportListSheet> exportCelsPages(ExportCelsBoardRow row) {
       if (!sheet.skipped) sheet,
   ];
   return written.isEmpty ? files : written;
+}
+
+/// What the preview turns through on [row] while it shows [shownId]: what
+/// it writes ([exportCelsPages]) — and the file shown where its switch has
+/// turned it off, among them where it stands in the row. ◀ ▶ step from it
+/// to the nearest file written either side.
+///
+/// 🗣️F-688-Q1 (유저 2026-12-10): 「꺼진 블록도 누르면 띄운다 (아랫줄은
+/// 무엇이든 띄움)」 — a block pressed, or passed by a drag along its row,
+/// is shown written or not. A drawing that can be no file is still shown
+/// by none: it has no file to show.
+List<ExportListSheet> exportCelsPagesShowing(
+  ExportCelsBoardRow row,
+  String? shownId,
+) {
+  final pages = exportCelsPages(row);
+  final shown = row.sheets
+      .where((sheet) => sheet.idValue == shownId && sheet.planned)
+      .firstOrNull;
+  if (shown == null || pages.contains(shown)) {
+    return pages;
+  }
+  return [
+    for (final sheet in row.sheets)
+      if (sheet == shown || pages.contains(sheet)) sheet,
+  ];
 }

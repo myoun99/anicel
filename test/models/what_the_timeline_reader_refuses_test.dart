@@ -57,24 +57,24 @@ void main() {
     );
   });
 
-  test('⛔an unknown exposure type is refused rather than guessed at — a '
-      '`blank` too, which only formats refused by their number wrote', () {
+  // ↩️An unknown exposure type was refused here, and the file with it, till
+  // 🗣️-Q6 (12-10, files-open-across-versions-from-the-public-release):
+  // 「빈 프레임처럼 다룬다」 — it is not guessed at still, but kept apart.
+  test('an unknown exposure type is not guessed at: it is kept apart, as '
+      'written — a `blank` too, which only formats refused by their number '
+      'wrote', () {
     for (final type in ['somethingelse', 'blank']) {
+      final row = readWith([
+        {
+          'index': 0,
+          'exposure': {...drawing('a'), 'type': type},
+        },
+      ]);
+
+      expect(row.timeline, isEmpty, reason: type);
       expect(
-        () => readWith([
-          {
-            'index': 0,
-            'exposure': {...drawing('a'), 'type': type},
-          },
-        ]),
-        throwsA(
-          isA<FormatException>().having(
-            (error) => error.message,
-            'message',
-            contains('type'),
-          ),
-        ),
-        reason: type,
+        [for (final entry in row.unreadEntries) entry.exposure.json['type']],
+        [type],
       );
     }
   });

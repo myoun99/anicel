@@ -2,11 +2,13 @@ import 'sheet_paper.dart' show SheetPaperFormat;
 import 'timesheet_info.dart' show TimesheetHeaderField;
 
 /// A box of a sheet's info header: the label printed over it, its width,
-/// and which of our header's values it holds (I-162-Q2: 「채운다」).
+/// and which of our header's values it holds (I-162-Q2: 「채운다」) — none,
+/// on a company's paper whose box we write nothing in (🗣️I-197-Q9, 유저
+/// 2026-12-10: 「구성도 바꾼다」, its values 「…/이름/없음」).
 typedef SheetInfoBox = ({
   String label,
   double widthMm,
-  TimesheetHeaderField field,
+  TimesheetHeaderField? field,
 });
 
 /// A place a sheet sets out from the margin's corner, with no edge drawn

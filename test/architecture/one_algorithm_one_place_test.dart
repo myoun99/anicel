@@ -1364,8 +1364,45 @@ final _bodies = cloneBodies('lib');
 /// --top 1000` on the lane over master (`4d735106c`): one gone, none added
 /// — `Lru.use | Lru.take`: a use took its entry out of the map as a take
 /// does, and now moves it along the entries' own chain.
+///
+/// 207 → 208 (2026-12-10, I-197 the paper fitting window): 🔬`near_clones
+/// .dart --top 1000` on the lane over its base (`0ac933fc4`): none gone,
+/// one added — `SheetFormFitHandle._onScreen | _onPaper` (84%). Read: a
+/// mapping and its inverse through the view — millimetres on the paper to
+/// the screen (`canvasToViewport`) and back (`viewportToCanvas`) — as
+/// `viewportTransformMatrix` and its inverse are, counted among the 207; one
+/// body cannot be both, and what they share is the paper's pixels a
+/// millimetre.
+///
+/// 208 → 207 (2026-12-10, I-197 the paper's header): 🔬`near_clones.dart
+/// --top 1000` on the lane over its base (`04b6250b9`): one gone, none
+/// added — the entry above's `SheetFormFitHandle._onScreen | _onPaper`:
+/// the grips' mapping onto the screen and the lines painter's are one
+/// (`_shownAt`), which left the grip's too short to count.
+///
+/// 207 → 206 (2026-12-10, frame-cells-hover — I-211-Q1). 🔬`near_clones.dart
+/// --top 1000` on the lane over master (`34665ef1f`): one gone, none added
+/// — `_StoryboardConteRow._blockAt | TimelineFrameCellsRow._blockAt` (80%):
+/// each big row asked which of its blocks the pointer was over for a hover
+/// of its own; the frame area's one hover answers both rows now.
+///
+/// 206 → 205 (2026-12-10, unknown-rows: a row of a kind this build has no
+/// word for kept as a warning row — card
+/// files-open-across-versions-from-the-public-release -Q5). 🔬
+/// `near_clones.dart --top 1000` on the lane over its base (`67ac487d6`):
+/// one gone, none added — `CutVerbs.convertToLinkedCutPreview |
+/// CutVerbs.convertActiveCutToLinked`: the convert and its work ahead
+/// refuse a cut holding such a row before they link; the preview asks
+/// nothing of the rows, its window refusing before it opens.
+///
+/// 205 → 204 (2026-12-11, sheet-words-measured-once — card
+/// the-sheet-lays-its-own-words-every-paint). 🔬`near_clones.dart --top
+/// 1000` on the lane over master (`7f07c3d1f`): one gone, none added —
+/// `_SheetTextEditLayerState._paragraphOf | _wordsWidth` (76%): the field
+/// and the printer each laid a word out afresh to measure it; both ask the
+/// one glyph cache now.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 207;
+  const ceiling = 204;
 
   test(
     'near-miss copies across bodies do not grow past their count',

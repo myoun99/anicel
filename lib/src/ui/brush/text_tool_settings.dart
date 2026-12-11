@@ -1,18 +1,15 @@
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 
 import '../../models/text_cel_style.dart';
 import '../../services/cel_text_box_edits.dart' show celTextMinFontSize;
 import '../canvas/text/cel_text_tool.dart';
-import '../dialogs/app_confirm_dialog.dart' show showAppNotice;
-import '../dialogs/behind_the_wait_window.dart' show bringBehindTheWaitWindow;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/panel_keys.dart';
 import '../sliced_value_listenable_builder.dart' show SlicedListenableBuilder;
 import '../text/app_strings.dart';
-import '../text/canvas_letter_faces.dart';
 import '../text/imported_fonts.dart';
+import '../text/letter_face_list.dart';
 import '../text/readout_text.dart' show columnValueOf, columnValueText;
 import '../theme/app_theme.dart';
 import '../timeline/axis_turn.dart' show partAlong;
@@ -604,26 +601,12 @@ class _LetterRows extends StatelessWidget {
   }
 }
 
-/// THE FACE: the app's own two, in the order it reads them, and under them
-/// the ones this device was brought — picked, brought and taken away from
-/// one list (유저 2026-10-06, the drawing taken: 「글꼴 ＋」 over the faces,
-/// a delete on each one brought).
-///
-/// 🗣️유저 2026-10-06: 「유저가 알아서 자기가 가지고있는 글꼴 넣는게
-/// 아니야?」 — the ＋ picks a FILE.
+/// THE FACE: the one list every face is picked from ([LetterFaceList]).
 class _FaceRow extends StatelessWidget {
   const _FaceRow({required this.reading, required this.fonts});
 
   final _Reading reading;
   final ImportedFonts? fonts;
-
-  static const List<String?> _appFaces = [
-    null,
-    ...AppTypography.bundledFallback,
-  ];
-
-  static String _nameOf(String? family) =>
-      family ?? AppTypography.bundledFamily;
 
   static ShownTextSetting<String?> _faceOf(TextToolSettingsValues values) =>
       values.letter((style) => style.fontFamily);
@@ -633,176 +616,23 @@ class _FaceRow extends StatelessWidget {
     (values) => (face: _faceOf(values), writable: values.writable),
     (shown) => PanelFlyoutButton(
       key: const ValueKey<String>('text-tool-font'),
-      label: shown.face.mixed ? _mixed : _nameOf(shown.face.value),
+      label: shown.face.mixed
+          ? _mixed
+          : LetterFaceList.nameOf(shown.face.value),
       expand: true,
       enabled: shown.writable,
-      entriesBuilder: () => _faces(context, inUse: _faceOf(reading.now)),
+      entriesBuilder: () => LetterFaceList(
+        keyPrefix: 'text-tool',
+        fonts: fonts,
+        onPicked: _pick,
+      ).entries(context, inUse: _faceOf(reading.now)),
     ),
   );
 
-  /// The list, as it is when it OPENS.
-  List<PanelFlyoutEntry> _faces(
-    BuildContext context, {
-    required ({String? value, bool mixed}) inUse,
-  }) {
-    final strings = AppText.strings;
-    final fonts = this.fonts;
-    final brought = fonts?.families ?? const <ImportedFontFamily>[];
-    final carried = fonts?.carriedFamilies ?? const <String>[];
-    bool isInUse(String? family) => !inUse.mixed && family == inUse.value;
-    return [
-      PanelFlyoutHeader(
-        strings.textToolFont,
-        action: fonts == null
-            ? null
-            : PanelFlyoutRowAction(
-                keyValue: 'text-tool-font-import',
-                icon: Icons.add,
-                tooltip: strings.textToolFontImport,
-                does: PanelFlyoutActionDoes.adds,
-                onPressed: () => unawaited(_bring(context, fonts)),
-              ),
-      ),
-      for (final family in _appFaces)
-        PanelFlyoutItem(
-          keyValue: 'text-tool-font-${_nameOf(family)}',
-          label: _nameOf(family),
-          selected: isInUse(family),
-          onSelected: () => _pick(family),
-        ),
-      // The face in use is nobody's — not this device's, not the project's:
-      // it is named, as the one in use, and says what that means. There is
-      // nothing of it to pick.
-      if (!inUse.mixed &&
-          !CanvasLetterFaces.isAppFace(inUse.value) &&
-          !carried.contains(inUse.value) &&
-          !brought.any((family) => family.name == inUse.value))
-        PanelFlyoutItem(
-          keyValue: 'text-tool-font-${inUse.value}',
-          label: inUse.value!,
-          selected: true,
-          warning: strings.textToolFontNotOnThisDevice,
-        ),
-      if (fonts != null) ...[
-        ..._ofTheProject(fonts, carried, isInUse),
-        ..._ofTheDevice(fonts, brought, isInUse),
-      ],
-    ];
-  }
-
-  /// The fonts registered with THE PROJECT ON SCREEN, under their own
-  /// heading — none of either, for a project that carries none.
-  ///
-  /// 🗣️유저 2026-10-06: 「뺄때까지 두는게 맞지않나 싶은데. 글꼴을 사실상
-  /// 등록하는거잖아」 — so they are listed as the project's own, and each
-  /// row has the taking of it out.
-  List<PanelFlyoutEntry> _ofTheProject(
-    ImportedFonts fonts,
-    List<String> carried,
-    bool Function(String? family) isInUse,
-  ) => _group(AppText.strings.textToolFontsOfProject, [
-    for (final family in carried)
-      PanelFlyoutItem(
-        keyValue: 'text-tool-project-font-$family',
-        label: family,
-        selected: isInUse(family),
-        // Registered, and its bytes are nowhere this device can read: it is
-        // the project's all the same, and says why its letters show in
-        // another face.
-        warning: CanvasLetterFaces.current.holds(family)
-            ? null
-            : AppText.strings.textToolFontNotOnThisDevice,
-        onSelected: () => _pick(family),
-        actions: [
-          PanelFlyoutRowAction(
-            keyValue: 'text-tool-project-font-$family-take-out',
-            icon: Icons.remove,
-            tooltip: AppText.strings.textToolFontTakeOut,
-            does: PanelFlyoutActionDoes.deletes,
-            onPressed: () => fonts.takeOutOfProject(family),
-          ),
-        ],
-      ),
-  ]);
-
-  /// The fonts THIS DEVICE was brought, under their own heading — none of
-  /// either, on a device that was brought none.
-  List<PanelFlyoutEntry> _ofTheDevice(
-    ImportedFonts fonts,
-    List<ImportedFontFamily> brought,
-    bool Function(String? family) isInUse,
-  ) => _group(AppText.strings.textToolFontsOfDevice, [
-    for (final family in brought)
-      PanelFlyoutItem(
-        keyValue: 'text-tool-font-${family.name}',
-        label: family.name,
-        selected: isInUse(family.name),
-        warning: family.ridesInEditedDocuments
-            ? null
-            : AppText.strings.textToolFontStaysOnThisDevice,
-        onSelected: () => _pick(family.name),
-        actions: [
-          PanelFlyoutRowAction(
-            keyValue: 'text-tool-font-${family.name}-delete',
-            icon: Icons.delete_outline,
-            tooltip: AppText.strings.textToolFontDelete,
-            does: PanelFlyoutActionDoes.deletes,
-            onPressed: () => unawaited(fonts.delete(family.name)),
-          ),
-        ],
-      ),
-  ]);
-
-  /// A GROUP of the list: [rows] under their own [heading], a rule above
-  /// it — and nothing at all, heading and rule included, where there are
-  /// no rows to stand under them.
-  static List<PanelFlyoutEntry> _group(
-    String heading,
-    List<PanelFlyoutItem> rows,
-  ) => [
-    if (rows.isNotEmpty) ...[
-      const PanelFlyoutDivider(),
-      PanelFlyoutHeader(heading),
-    ],
-    ...rows,
-  ];
-
-  /// Sets the letters in [family] — and has it READ now, where it is one
-  /// this device holds and the engine has not been handed
-  /// ([CanvasLetterFaces.sendFor]).
-  ///
-  /// A face is read when letters are first asked for in it, and with no
-  /// text in hand nothing asks until a press begins one: the press would
-  /// find its caret measured in another face, and its first letters
-  /// waiting. Picked is when it is known to be wanted.
-  void _pick(String? family) {
-    CanvasLetterFaces.current.sendFor(family);
-    reading.now.setLetters((style) => style.copyWith(fontFamily: family));
-  }
-
-  /// The ＋: picks a file and brings it as a font — and the face brought is
-  /// the face picked, for the ＋ stands in the list a face is picked from.
-  ///
-  /// What it says is what every door a font comes in through says
-  /// ([ImportedFonts.noticeOf]) — and its row in the list says it from then
-  /// on.
-  Future<void> _bring(BuildContext context, ImportedFonts fonts) async {
-    final outcome = await fonts.importFromFile(
-      behind: <T>(bring) => bringBehindTheWaitWindow(context, bring),
-    );
-    final family = outcome.family;
-    if (family != null) {
-      _pick(family);
-    }
-    final notice = fonts.noticeOf(outcome);
-    if (notice != null && context.mounted) {
-      await showAppNotice(
-        context,
-        title: AppText.strings.commonNotice,
-        message: notice,
-      );
-    }
-  }
+  /// Sets the letters in [family] — the list has had it read
+  /// (`LetterFaceList`).
+  void _pick(String? family) =>
+      reading.now.setLetters((style) => style.copyWith(fontFamily: family));
 }
 
 /// The rows of the 상자 group — every one a setting of the WHOLE text.

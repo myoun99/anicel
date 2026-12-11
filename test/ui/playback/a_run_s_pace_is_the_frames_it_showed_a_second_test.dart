@@ -48,6 +48,7 @@ void main() {
     WidgetTester tester, {
     bool everyPicture = false,
     int from = 0,
+    Set<int> waits = const {},
   }) async {
     final started = tester.binding.clock.now();
     final c = CanvasPlaybackController(
@@ -59,7 +60,7 @@ void main() {
         now: () => tester.binding.clock.now().difference(started),
       ),
     )
-      ..waitsOn = ((frame, {required placed}) => false)
+      ..waitsOn = ((frame, {required placed}) => waits.contains(frame))
       ..frameIsThere = ((frame) => !missing.contains(frame))
       ..showsEveryPicture = (() => everyPicture)
       ..attachTicker(const TestVSync());
@@ -88,8 +89,10 @@ void main() {
     await looks(tester, 30, const Duration(milliseconds: 50));
     expect(c.shownPerSecond, closeTo(10, 0.01));
     expect(c.droppedFrames, 0);
+    expect(c.keepsItsClock, isTrue);
     await stop(c);
     expect(c.shownPerSecond, isNull, reason: 'nothing plays');
+    expect(c.keepsItsClock, isFalse, reason: 'nothing plays');
   });
 
   testWidgets('🚨a run that shows every picture and is too slow for its '
@@ -106,6 +109,11 @@ void main() {
     }
     expect(c.droppedFrames, 0, reason: '⛔premise: it skips nothing');
     expect(c.shownPerSecond, closeTo(1000 / 266, 0.01));
+    expect(
+      c.keepsItsClock,
+      isFalse,
+      reason: 'its clock put back to its picture is behind it (I-208-Q3)',
+    );
     await stop(c);
   });
 
@@ -116,6 +124,24 @@ void main() {
     await looks(tester, 30, const Duration(milliseconds: 50));
     expect(c.shownPerSecond, closeTo(5, 0.01));
     expect(c.droppedFrames, greaterThan(0), reason: '⛔premise');
+    expect(c.keepsItsClock, isFalse, reason: 'a frame dropped is behind');
+    await stop(c);
+  });
+
+  testWidgets('a run that waited for a picture is behind its clock for the '
+      'second after it goes on (I-208-Q3)', (tester) async {
+    final waits = {5};
+    final c = await played(tester, waits: waits);
+    for (var look = 0; look < 40 && !c.isWaiting; look += 1) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(c.isWaiting, isTrue, reason: '⛔premise: it waits on 5');
+    waits.clear();
+    c.lookAgain();
+    await looks(tester, 10, const Duration(milliseconds: 50));
+    expect(c.keepsItsClock, isFalse, reason: 'within the second after');
+    await looks(tester, 14, const Duration(milliseconds: 50));
+    expect(c.keepsItsClock, isTrue, reason: 'a second on');
     await stop(c);
   });
 

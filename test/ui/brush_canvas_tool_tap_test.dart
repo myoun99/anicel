@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/gestures.dart'
-    show kMiddleMouseButton, kPrimaryButton;
+    show kMiddleMouseButton, kPrimaryButton, kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,6 +26,7 @@ import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
+import 'package:anicel/src/ui/brush/temporary_tool.dart';
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
 import 'package:anicel/src/ui/canvas/bitmap_tile_image_cache.dart';
 import 'package:anicel/src/ui/canvas/canvas_view_hold.dart';
@@ -273,6 +274,9 @@ void main() {
       CanvasSize canvasSize = BrushCanvasFixture.canvasSize,
       bool rowAcceptsStrokes = true,
       Completer<void>? told,
+      // The app's one hold over [brush], as the shell wires it: a held key
+      // and a mapped button switch through it. Null = no hold reaches.
+      TemporaryTool? held,
     }) async {
       final frameKeys = BrushCanvasFixture.createFrameKeys();
       final coordinator = BrushCanvasFixture.createCoordinator(
@@ -327,6 +331,9 @@ void main() {
               region: area,
               antiAlias: false,
             ),
+            toolHold: held?.memory,
+            onTemporaryToolHold: held?.hold,
+            onTemporaryToolRelease: held?.release,
           ),
         ),
       );
@@ -529,6 +536,136 @@ void main() {
         await pen.up();
         await tester.pumpAndSettle();
         expect(inkWhere(coordinator, picked.at), 0, reason: 'held, not laid');
+      });
+
+      /// 🗣️a-lone-alt-tap-leaves-the-held-range-deaf-Q1 (유저 2026-12-11):
+      /// 「누르는 동안만 바뀌는 도구는 내려놓기가 아니다 — 범위 · 다각형이
+      /// 남는다」. Alt tapped alone over a held range took the range with the
+      /// eyedropper it brought: the next drag picked a range instead.
+      group('🚨a tool in hand only while it is held is not the fill put '
+          'down', () {
+        /// The fill in hand, held over by the app's one hold.
+        ({ValueNotifier<BrushToolState> brush, TemporaryTool held}) inHand() {
+          final brush = ValueNotifier(
+            BrushToolState.defaults.copyWith(tool: CanvasTool.fill),
+          );
+          addTearDown(brush.dispose);
+          return (
+            brush: brush,
+            held: TemporaryTool(
+              memory: ToolHoldMemory(),
+              current: () => brush.value,
+              bring: (tool) => brush.value = brush.value.copyWith(tool: tool),
+            ),
+          );
+        }
+
+        /// The mapped right button set to the eyedropper, let go as
+        /// [release] says, for this test.
+        void rightButtonPicks(CanvasPointerRelease release) {
+          final saved = AppInput.settings.value;
+          addTearDown(() => AppInput.settings.value = saved);
+          AppInput.settings.value = saved.copyWith(
+            canvasRightClick: CanvasPointerMapping(
+              action: CanvasPointerAction.eyedropper,
+              release: release,
+            ),
+          );
+        }
+
+        /// The right button pressed on the canvas beside the range, and
+        /// let go.
+        Future<void> rightClick(
+          WidgetTester tester,
+          ({CanvasPoint at, Offset origin}) picked,
+        ) async {
+          final right = await tester.startGesture(
+            picked.origin + Offset(picked.at.x + 60, picked.at.y),
+            kind: PointerDeviceKind.mouse,
+            buttons: kSecondaryMouseButton,
+          );
+          await tester.pump();
+          await right.up();
+          await tester.pumpAndSettle();
+        }
+
+        testWidgets('Alt tapped alone — the eyedropper held and let go, as '
+            'the window\'s held key does it — keeps the range: the next '
+            'drag lays its gradient', (tester) async {
+          final (:brush, :held) = inHand();
+          final (:coordinator, :overlay, :floods) = await pumpHeld(
+            tester,
+            gradient: gradient,
+            brush: brush,
+            held: held,
+          );
+          final picked = await pick(tester, floods);
+          held.hold(CanvasTool.eyedropper);
+          await tester.pumpAndSettle();
+          expect(brush.value.tool, CanvasTool.eyedropper, reason: 'premise');
+          held.release(keep: false);
+          await tester.pumpAndSettle();
+          expect(brush.value.tool, CanvasTool.fill, reason: 'premise: back');
+          expect(overlay.fillRange, isNotNull, reason: 'still marked');
+
+          final pen = await dragAcross(tester, picked);
+          expect(floods, hasLength(1), reason: 'the drag picks no range');
+          await pen.up();
+          await tester.pumpAndSettle();
+          expect(inkWhere(coordinator, picked.at), isNonZero, reason: 'laid');
+        });
+
+        testWidgets('a mapped button held and let go keeps it too', (
+          tester,
+        ) async {
+          rightButtonPicks(CanvasPointerRelease.returnToTool);
+          final (:brush, :held) = inHand();
+          final (:coordinator, :overlay, :floods) = await pumpHeld(
+            tester,
+            gradient: gradient,
+            brush: brush,
+            held: held,
+          );
+          final picked = await pick(tester, floods);
+          await rightClick(tester, picked);
+          expect(brush.value.tool, CanvasTool.fill, reason: 'premise: back');
+          expect(overlay.fillRange, isNotNull, reason: 'still marked');
+
+          final pen = await dragAcross(tester, picked);
+          expect(floods, hasLength(1), reason: 'the drag picks no range');
+          await pen.up();
+          await tester.pumpAndSettle();
+          expect(inkWhere(coordinator, picked.at), isNonZero, reason: 'laid');
+        });
+
+        testWidgets('its tool KEPT, the fill is put down: the range goes', (
+          tester,
+        ) async {
+          rightButtonPicks(CanvasPointerRelease.keep);
+          final (:brush, :held) = inHand();
+          final (:coordinator, :overlay, :floods) = await pumpHeld(
+            tester,
+            gradient: gradient,
+            brush: brush,
+            held: held,
+          );
+          final picked = await pick(tester, floods);
+          await rightClick(tester, picked);
+          expect(brush.value.tool, CanvasTool.eyedropper, reason: 'kept');
+          brush.value = brush.value.copyWith(tool: CanvasTool.fill);
+          await tester.pumpAndSettle();
+          expect(overlay.fillRange, isNull, reason: 'the mark went with it');
+
+          final pen = await tester.startGesture(
+            picked.origin + Offset(picked.at.x, picked.at.y),
+            kind: PointerDeviceKind.stylus,
+          );
+          await tester.pump();
+          expect(floods, hasLength(2), reason: 'a press picks anew');
+          await pen.up();
+          await tester.pumpAndSettle();
+          expect(inkWhere(coordinator, picked.at), 0, reason: 'held, not laid');
+        });
       });
 
       testWidgets('its cel gone, the held range goes with it', (tester) async {

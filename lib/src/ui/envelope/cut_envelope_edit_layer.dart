@@ -88,7 +88,6 @@ class CutEnvelopeEditLayer extends StatelessWidget {
       line.height,
       align: align,
     );
-    line.dispose();
     if (!textRect.isFinite) {
       return null;
     }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -14,6 +15,7 @@ import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/import/raster_cel_import.dart';
+import 'package:anicel/src/services/persistence/compress_in_worker.dart';
 
 import '../helpers/a_room_that_refuses.dart';
 import '../helpers/cels_kept_in_a_file.dart';
@@ -228,6 +230,74 @@ void main() {
     for (final frame in ['f', 'g', 'h', 'i']) {
       expect(store.isCelCold(key(frame)), isTrue, reason: frame);
     }
+  });
+
+  group('🔬F-679: the import\'s workers are the parking\'s once it lands no '
+      'more', () {
+    const frames = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    late int wide;
+    final underWayAtEachPress = <int>[];
+
+    setUp(() {
+      wide = BrushFrameStore.parksOnceNoneLands;
+      addTearDown(() => BrushFrameStore.parksOnceNoneLands = wide);
+      BrushFrameStore.parksAtOnce = 2;
+      BrushFrameStore.parksOnceNoneLands = 4;
+      underWayAtEachPress.clear();
+      addTearDown(() => debugPressing = null);
+    });
+
+    /// The cels under way as [pressed] begins to press — itself among
+    /// them, though its park is told of only once its press is begun.
+    int underWay(BrushFrameKey pressed) => {
+      for (final frame in frames)
+        if (store.isBeingParked(key(frame))) frame,
+      pressed.frameId.value,
+    }.length;
+
+    test('🎯none landing while one is parked, the rest are parked four at '
+        'once', () async {
+      debugPressing = (pressed) => underWayAtEachPress.add(underWay(pressed));
+      for (final (seed, frame) in frames.indexed) {
+        land(frame, seed + 1);
+      }
+
+      await store.drainTiering();
+
+      expect(underWayAtEachPress.take(2), everyElement(lessThanOrEqualTo(2)));
+      expect(underWayAtEachPress.reduce((a, b) => a > b ? a : b), 4);
+      for (final frame in frames) {
+        expect(store.isCelCold(key(frame)), isTrue, reason: frame);
+      }
+    });
+
+    test('🎯while cels land, two — however many wait', () async {
+      var landed = 1;
+      // Two more land as each is pressed — an import that lands faster
+      // than two lanes park. Not in the press's own call: it is begun
+      // inside a land's.
+      debugPressing = (pressed) {
+        if (landed == frames.length) {
+          return;
+        }
+        underWayAtEachPress.add(underWay(pressed));
+        for (final next in [landed, landed + 1]) {
+          if (next < frames.length) {
+            scheduleMicrotask(() => land(frames[next], next + 1));
+          }
+        }
+        landed = (landed + 2).clamp(0, frames.length);
+      };
+      land(frames.first, 1);
+
+      await store.drainTiering();
+
+      expect(landed, frames.length, reason: '⛔premise');
+      expect(underWayAtEachPress, everyElement(lessThanOrEqualTo(2)));
+      for (final frame in frames) {
+        expect(store.isCelCold(key(frame)), isTrue, reason: frame);
+      }
+    });
   });
 
   test('a picture stored over a cel while it was parked wins: what is '

@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import '../models/cut.dart';
 import '../models/cut_id.dart';
 import '../models/layer_kind.dart';
+import 'dialogs/app_confirm_dialog.dart';
 import 'dialogs/behind_the_wait_window.dart';
 import 'dialogs/convert_to_linked_cut_dialog.dart';
 import 'dialogs/dialog_verb.dart';
@@ -52,8 +53,10 @@ void createActiveInstance(EditorSessionManager session) {
       session.instructionVerbs.createDefaultInstructionEventAtCurrentFrame();
     case LayerKind.folder:
     case LayerKind.adjustment:
-      // Nothing to create on either row — a folder holds rows and an
-      // adjustment holds effects; neither holds cels.
+    case LayerKind.unread:
+      // Nothing to create on these rows — a folder holds rows, an
+      // adjustment holds effects and an unread row is only deleted; none
+      // holds cels.
       break;
     case LayerKind.transition:
       // F-180 (유저 2026-09-25): 「타임라인패널(로컬)에서도 가능하도록」 — the
@@ -71,6 +74,17 @@ void createActiveInstance(EditorSessionManager session) {
 // which the canvas gizmo drags. A window duplicating the rail is a second
 // place to change one thing.
 
+/// Tells why a 겸용, a copy or a duplicate of a cut stood down: a row of it
+/// is of a kind this build has no word for ([CutVerbs.cutsHoldUnreadRows]
+/// — 🗣️유저 12-10, card files-open-across-versions-from-the-public-release
+/// -Q5 「막고 이유를 알린다」).
+Future<void> refuseForUnreadRows(BuildContext context) => showAppNotice(
+  context,
+  windowKey: const ValueKey<String>('unread-rows-make-no-copy-notice'),
+  title: AppText.strings.commonNotice,
+  message: AppText.strings.unreadRowsMakeNoCopy,
+);
+
 /// Whether [showConvertActiveCutToLinked] has anywhere to go: a cut to
 /// convert and at least one cut to borrow the pictures from.
 bool canConvertActiveCutToLinked(EditorSessionManager session) =>
@@ -83,6 +97,16 @@ bool canConvertActiveCutToLinked(EditorSessionManager session) =>
 Future<void> showConvertActiveCutToLinked(
   BuildContext context,
   EditorSessionManager session,
+) => switch (session.activeCutOrNull) {
+  final activeCut? when activeCut.holdsUnreadRows => refuseForUnreadRows(
+    context,
+  ),
+  _ => _askConvertActiveCutToLinked(context, session),
+};
+
+Future<void> _askConvertActiveCutToLinked(
+  BuildContext context,
+  EditorSessionManager session,
 ) => askAboutThenCommit<Cut, CutId>(
   context,
   session.activeCutOrNull,
@@ -92,6 +116,9 @@ Future<void> showConvertActiveCutToLinked(
     previewOf: session.cutVerbs.convertToLinkedCutPreviewData,
   ),
   commit: (targetCutId) {
+    if (session.cutVerbs.cutsHoldUnreadRows([targetCutId])) {
+      return refuseForUnreadRows(context);
+    }
     void convert() => session.cutVerbs.convertActiveCutToLinked(targetCutId);
     final ahead = session.cutVerbs.convertActiveCutToLinkedAhead(targetCutId);
     if (ahead == null) {

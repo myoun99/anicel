@@ -174,6 +174,19 @@ class StoryboardTabHost extends StatefulWidget {
   /// window should do.
   final void Function(String path, ImportLayerSpot spot)? onPlaceMediaAsset;
 
+  /// What the conte prints of [session], to the panel host that hears the
+  /// session through it: all of it but where the stand went and which cut
+  /// it stands in, which what shows them hears itself
+  /// ([StoryboardPanel.stoodCut], [StoryboardPanel.currentRowHooks],
+  /// [EditorSessionManager.newsBesideTheCutRevision]) — and what a crossing
+  /// moves with them that the panel is handed: the rail's row (the track
+  /// goes with the cut) and the project (a solo's eyes go with it, F-635).
+  static Object printedBy(EditorSessionManager session) => (
+    news: session.newsBesideTheCutRevision,
+    row: session.selectedRow,
+    project: ByIdentity(session.repository.requireProject()),
+  );
+
   @override
   State<StoryboardTabHost> createState() => _StoryboardTabHostState();
 }
@@ -709,7 +722,6 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
   /// reads live ([StoryboardPanel.railNow]).
   StoryboardRailInputs _railInputs(TabRailWiring rail) => (
     project: _session.repository.requireProject(),
-    activeCutId: _session.activeCutId,
     selectedRow: _session.selectedRow,
     rowSelection: _session.rowSelection,
     expandedLaneLayerIds: rail.expandedLaneLayerIds,
@@ -802,6 +814,8 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     rowFilter: rail.rowFilter,
                     hiddenSections: rail.hiddenSections,
                     onToggleSection: widget.rail.toggleSection,
+                    pinnedSections: widget.rail.pinnedSections,
+                    onTogglePin: widget.rail.togglePin,
                     attachFoldedRowIds: rail.attachFoldedRowIds,
                     onToggleGroupFold: widget.rail.toggleGroupFold,
                     groupFoldOpenOf: _session.layerSwitches.isGroupFoldOpen,
@@ -827,7 +841,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     // ↩️While playing, this named the PLAYING cut and the
                     // stop caught the active cut up; a run's crossing lands
                     // the cut it reaches since I-57 ②, so they are one.
-                    activeCutId: rail.activeCutId,
+                    stoodCut: _session.standing.stoodCutListenable,
                     // A pool row let go on a row's frames (the row has already
                     // stood there through its press below): the place window
                     // opens on what the session names there — a NEW cut on a
@@ -864,7 +878,6 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     acceptsMediaAssetOnRail: (path) =>
                         _session.storyboardRailDropSpotFor(path) != null,
                     onRowFramePress: _pressRowFrameHere,
-                    activeLayerId: _session.activeLayerId,
                     // The rail speaks ROW ADDRESSES, and selecting one lands
                     // the editing focus on it (user 2026-07-29, superseding
                     // #741's "row picks never move the focus"): the row lands

@@ -20,6 +20,8 @@ import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 
+import '../../models/export_format_selection.dart' show ExportTiffCompression;
+
 /// A still picture as the writers take it: [pixels] row by row from the
 /// top, [channels] bytes a pixel — 3 (RGB) or 4 (RGBA, straight alpha).
 typedef StillPixels = ({
@@ -93,15 +95,18 @@ Uint8List encodeBmp(StillPixels picture) {
 /// The widest side a TGA can name — its header spells sizes in 16 bits.
 const int tgaMaxSide = 0xFFFF;
 
-/// [picture] as a run-length compressed TGA (image type 10), 24 bits a
-/// pixel or 32 with eight bits of alpha, rows bottom-up (the format's
-/// default origin), closed by the TGA 2.0 footer.
-///
-/// 🗣️유저 2026-10-21 (I-117): 「TGA는 압축을 기본? … 압축 기본하고 옵션안둬도
-/// 아무 영향없을거같긴한데」 — compressed, with no option: RLE loses
-/// nothing. A packet never runs past its row's end — the 2.0 spec asks
+/// [picture] as a TGA, run-length compressed (image type 10) or not
+/// ([runLength] false — type 2), 24 bits a pixel or 32 with eight bits of
+/// alpha, rows bottom-up (the format's default origin), closed by the TGA
+/// 2.0 footer. A packet never runs past its row's end — the 2.0 spec asks
 /// that of every writer, and readers count on it.
-Uint8List encodeTga(StillPixels picture) {
+///
+/// 🗣️I-214-Q1 = 1 (유저 2026-12-10 「업계에 흔한 것만」): compressed or not, as
+/// the file's reader asks — After Effects' RLE switch, Blender's Targa and
+/// Targa Raw. Compressed is the default still. ↩️유저 2026-10-21 (I-117):
+/// 「TGA는 압축을 기본? … 압축 기본하고 옵션안둬도 아무 영향없을거같긴한데」 —
+/// compressed, with no option, till I-214 asked for one by name.
+Uint8List encodeTga(StillPixels picture, {bool runLength = true}) {
   final (:pixels, :width, :height, :channels) = picture;
   if (width > tgaMaxSide || height > tgaMaxSide) {
     throw ArgumentError('A TGA side is at most $tgaMaxSide pixels');
@@ -115,7 +120,7 @@ Uint8List encodeTga(StillPixels picture) {
     ..add([
       0, // no image id
       0, // no colour map
-      10, // true colour, run-length encoded
+      if (runLength) 10 else 2, // true colour, run-length encoded or raw
       0, 0, 0, 0, 0, // colour map spec
       0, 0, 0, 0, // x and y origin
       width & 0xFF, width >> 8,
@@ -137,7 +142,11 @@ Uint8List encodeTga(StillPixels picture) {
       }
       from += channels;
     }
-    _tgaRowPackets(row, width, depth, out);
+    if (runLength) {
+      _tgaRowPackets(row, width, depth, out);
+    } else {
+      out.add(row);
+    }
   }
   out
     ..add(Uint8List(8)) // no extension area, no developer directory
@@ -194,14 +203,20 @@ const int _tiffStripBytes = 64 * 1024;
 
 /// [picture] as a TIFF: 8 bits a channel, RGB or RGBA with the fourth
 /// channel marked UNASSOCIATED alpha (ExtraSamples 2 — the colour is not
-/// premultiplied), in strips each deflated (Compression 8, Adobe Deflate).
+/// premultiplied) or, where [associatedAlpha] says the colour is,
+/// ASSOCIATED (ExtraSamples 1), in strips packed by [compression].
 ///
-/// Deflate loses nothing and every reader we hand pictures to reads it —
-/// the same call the TGA's compression made, and with no option either.
-Uint8List encodeTiff(StillPixels picture) {
+/// 🗣️I-214-Q1 = 1 (유저 2026-12-10 「업계에 흔한 것만」): none, LZW or Deflate —
+/// all lose nothing. Deflate is the default still. ↩️Deflate with no option
+/// (I-117, the same call the TGA's compression made).
+Uint8List encodeTiff(
+  StillPixels picture, {
+  ExportTiffCompression compression = ExportTiffCompression.deflate,
+  bool associatedAlpha = false,
+}) {
   final (pixels: _, :width, :height, :channels) = picture;
   final rowsPerStrip = (_tiffStripBytes ~/ (width * channels)).clamp(1, height);
-  final strips = _deflatedStrips(picture, rowsPerStrip);
+  final strips = _packedStrips(picture, rowsPerStrip, compression);
 
   final file = _TiffFile();
   // 'II', 42, and where the directory is — written last.
@@ -223,7 +238,7 @@ Uint8List encodeTiff(StillPixels picture) {
     (256, _tiffLong, 1, width),
     (257, _tiffLong, 1, height),
     (258, _tiffShort, channels, bitsAt),
-    (259, _tiffShort, 1, 8), // Adobe Deflate
+    (259, _tiffShort, 1, compression.tag),
     (262, _tiffShort, 1, 2), // RGB
     (273, _tiffLong, strips.length, offsets),
     (277, _tiffShort, 1, channels),
@@ -233,26 +248,129 @@ Uint8List encodeTiff(StillPixels picture) {
     (283, _tiffRational, 1, resolutionAt + 8),
     (284, _tiffShort, 1, 1), // chunky: RGBRGB…
     (296, _tiffShort, 1, 2), // the resolution is per inch
-    if (channels == 4) (338, _tiffShort, 1, 2), // unassociated alpha
+    // Associated or unassociated alpha.
+    if (channels == 4) (338, _tiffShort, 1, associatedAlpha ? 1 : 2),
   ]);
 }
 
-/// [picture]'s rows, [rowsPerStrip] at a time, each run deflated.
-List<Uint8List> _deflatedStrips(StillPixels picture, int rowsPerStrip) {
+/// [picture]'s rows, [rowsPerStrip] at a time, each run packed by
+/// [compression].
+List<Uint8List> _packedStrips(
+  StillPixels picture,
+  int rowsPerStrip,
+  ExportTiffCompression compression,
+) {
   final (:pixels, :width, :height, :channels) = picture;
   final rowBytes = width * channels;
+  final lzw = compression == ExportTiffCompression.lzw ? TiffLzw() : null;
+  Uint8List packed(Uint8List strip) => switch (compression) {
+    ExportTiffCompression.none => Uint8List.fromList(strip),
+    ExportTiffCompression.lzw => lzw!.pack(strip),
+    ExportTiffCompression.deflate => Uint8List.fromList(
+      ZLibEncoder().convert(strip),
+    ),
+  };
   return [
     for (var y = 0; y < height; y += rowsPerStrip)
-      Uint8List.fromList(
-        ZLibEncoder().convert(
-          Uint8List.sublistView(
-            pixels,
-            y * rowBytes,
-            (y + rowsPerStrip).clamp(0, height) * rowBytes,
-          ),
+      packed(
+        Uint8List.sublistView(
+          pixels,
+          y * rowBytes,
+          (y + rowsPerStrip).clamp(0, height) * rowBytes,
         ),
       ),
   ];
+}
+
+/// TIFF's LZW (TIFF 6.0 §13), as libtiff writes it: codes 9 bits wide to
+/// 12, most significant bit first; a Clear first, and whenever the table is
+/// full; End of Information last. A code widens as soon as the next entry
+/// would not fit — the one-early change every TIFF reader expects.
+///
+/// The table outlives a strip, so the next one does not allocate it again:
+/// an entry is (prefix << 8 | byte), stamped with the round it was made in.
+class TiffLzw {
+  static const int _clear = 256;
+  static const int _end = 257;
+  static const int _first = 258;
+
+  /// After the entry 4093 the table is full (libtiff's CODE_MAX - 1).
+  static const int _full = 4094;
+
+  final Int32List _codes = Int32List(1 << 20);
+  final Int32List _rounds = Int32List(1 << 20);
+  int _round = 0;
+
+  /// [bytes] packed.
+  Uint8List pack(Uint8List bytes) {
+    final out = _MsbFirst();
+    var next = _first;
+    var width = 9;
+    void clear() {
+      _round += 1;
+      next = _first;
+      width = 9;
+    }
+
+    /// The entry just made, and the code widened where the next would not
+    /// fit — or the table cleared where it is full.
+    void made() {
+      next += 1;
+      if (next == _full) {
+        out.put(_clear, width);
+        clear();
+      } else if (next > (1 << width) - 1) {
+        width += 1;
+      }
+    }
+
+    clear();
+    out.put(_clear, width);
+    if (bytes.isNotEmpty) {
+      var prefix = bytes[0];
+      for (var i = 1; i < bytes.length; i += 1) {
+        final key = prefix << 8 | bytes[i];
+        if (_rounds[key] == _round) {
+          prefix = _codes[key];
+          continue;
+        }
+        out.put(prefix, width);
+        _codes[key] = next;
+        _rounds[key] = _round;
+        made();
+        prefix = bytes[i];
+      }
+      out.put(prefix, width);
+      made();
+    }
+    out.put(_end, width);
+    return out.bytes();
+  }
+}
+
+/// Codes laid most significant bit first, the last byte padded with zeros.
+class _MsbFirst {
+  final BytesBuilder _out = BytesBuilder(copy: false);
+  int _bits = 0;
+  int _count = 0;
+
+  void put(int code, int width) {
+    _bits = _bits << width | code;
+    _count += width;
+    while (_count >= 8) {
+      _count -= 8;
+      _out.addByte(_bits >> _count & 0xFF);
+    }
+    _bits &= (1 << _count) - 1;
+  }
+
+  Uint8List bytes() {
+    if (_count > 0) {
+      _out.addByte(_bits << (8 - _count) & 0xFF);
+      _count = 0;
+    }
+    return _out.takeBytes();
+  }
 }
 
 /// The TIFF field types the directory writes.

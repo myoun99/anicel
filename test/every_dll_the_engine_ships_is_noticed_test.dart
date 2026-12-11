@@ -70,4 +70,52 @@ void main() {
     expect(pinned, isNotEmpty);
     expect(bundled, pinned);
   });
+
+  // FFmpeg's libraries, which native/video/build.rs pins and the hook ships
+  // from the folder rust/build.rs copies them to (card
+  // a-prores-mov-does-not-open-on-windows): each listed, and shown under
+  // the LGPL text the pinned zip ships, with the release their source is on
+  // — the one the build fetches them from.
+  final video = File(
+    'packages/gpu_engine/rust/native/video/build.rs',
+  ).readAsStringSync();
+
+  test('every FFmpeg library pinned is listed', () {
+    final pinned = {
+      for (final match in RegExp(
+        r'\("([\w-]+\.(?:dll|so))", "[0-9a-f]{64}"\)',
+      ).allMatches(video))
+        match[1]!,
+    };
+    final thirdParty = File('THIRD_PARTY.md').readAsStringSync();
+    expect(pinned, hasLength(4));
+    for (final library in pinned) {
+      expect(
+        thirdParty,
+        contains('`$library`'),
+        reason: '$library ships unlisted',
+      );
+    }
+  });
+
+  test('the app shows the LGPL text of the pinned zip, and the release its '
+      'source is on', () {
+    final licence = RegExp(
+      r'const LICENCE: \(&str, &str\) = \("[\w.]+", "([0-9a-f]{64})"\);',
+    ).firstMatch(video)![1]!;
+    final bundled = sha256.convert([
+      for (final byte in File(
+        'assets/licenses/LICENSE-FFmpeg-LGPL-2.1.txt',
+      ).readAsBytesSync())
+        if (byte != 13) byte,
+    ]).toString();
+    expect(bundled, licence);
+    final release = RegExp(
+      r'"(https://github\.com/[\w-]+/[\w-]+)/releases/download/([\w.-]+)/',
+    ).firstMatch(video)!;
+    expect(
+      File('assets/licenses/NOTICE-FFmpeg.txt').readAsStringSync(),
+      contains('${release[1]}/releases/tag/${release[2]}'),
+    );
+  });
 }

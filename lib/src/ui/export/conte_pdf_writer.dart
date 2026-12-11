@@ -14,16 +14,22 @@ import '../../models/conte/conte_sheet_layout.dart';
 import '../../models/conte/conte_sheet_source.dart';
 import '../../models/conte/conte_words.dart';
 import '../../models/sheet_marks.dart';
+import '../../services/font_file_reader.dart' show standaloneFontFace;
 import '../../services/layer_pose_matrix.dart'
     show picturePlacement, placementMatrix;
+import '../../services/pdf/pdf_whole_font.dart';
 import '../conte/conte_fonts.dart';
 import '../conte/conte_page_painter.dart' show conteWrappedLines;
 import '../sheet_painting.dart'
     show
         SheetPictureOverInk,
+        SheetTextStyle,
         pictureOutline,
         sheetInkPaperFromSurface,
         sheetWordsSize;
+import '../text/canvas_letter_faces.dart';
+import '../text/imported_fonts.dart' show LetterFaceFile;
+import '../text/printed_letter_faces.dart';
 import '../theme/app_theme.dart' show AppTypography;
 import 'still_frame_bytes.dart' show rgbOverGroundOf, straightOf;
 
@@ -49,40 +55,115 @@ import 'still_frame_bytes.dart' show rgbOverGroundOf, straightOf;
 /// neither has ([AppTypography.documentFallback] — the order the app's own
 /// text resolves in)), both weights, per-run selection by glyph coverage so
 /// mixed-script lines print whole. All are OFL (THIRD_PARTY.md).
+///
+/// 🗣️I-215 (유저 2026-12-10): 「폰트는 그냥 모든 텍스트에 적용되고」 — the
+/// work's own family stands before them where its files may ride in a PDF
+/// (I-215-Q1 「①은 글꼴 파일을 통째로 넣고, ②만 앱 글꼴 + 경고」): cut down to
+/// the glyphs a page uses where its outlines are TrueType and its maker
+/// allows it, carried whole where they are PostScript ([PdfWholeFont]) or
+/// its maker forbids the cutting. One its maker keeps out of documents is
+/// left out, and the words are set — measured and broken too — in the
+/// app's faces, as the export window says beforehand.
 class ContePdfFonts {
-  ContePdfFonts._({
-    required this.regular,
-    required this.bold,
-    required this.hangul,
-    required this.hangulBold,
-    required this.chinese,
-    required this.chineseBold,
-  });
+  ContePdfFonts._(this.faces, {this.family});
 
-  final ByteData regular;
-  final ByteData bold;
-  final ByteData hangul;
-  final ByteData hangulBold;
-  final ByteData chinese;
-  final ByteData chineseBold;
+  /// The faces, in the order a line is resolved in — the work's family
+  /// where it rides, then the app's own — each its regular and its bold,
+  /// and whether it rides whole.
+  final List<ContePdfFace> faces;
 
-  /// Loads the bundled OFL fonts for EMBEDDING (rootBundle) — the files
-  /// `pubspec.yaml` declares as the app's faces, which the engine measures
-  /// the wrap in.
-  static Future<ContePdfFonts> load() async {
-    const face = AppTypography.bundledFiles;
-    const behind = AppTypography.bundledFallbackFiles;
-    const last = AppTypography.chineseFiles;
-    return ContePdfFonts._(
-      regular: await rootBundle.load(face.regular),
-      bold: await rootBundle.load(face.bold),
-      hangul: await rootBundle.load(behind.regular),
-      hangulBold: await rootBundle.load(behind.bold),
-      chinese: await rootBundle.load(last.regular),
-      chineseBold: await rootBundle.load(last.bold),
+  /// The family the words are SET in — measured, broken and placed
+  /// ([conteTextStyle]): the work's where it rides, null for the app's.
+  final String? family;
+
+  /// Loads the faces for EMBEDDING: the bundled OFL files (rootBundle) —
+  /// the ones `pubspec.yaml` declares as the app's faces, which the engine
+  /// measures the wrap in — and before them [family]'s own, read from
+  /// [files], where they ride. The engine is waited for until it has the
+  /// family, since the words are measured in it.
+  static Future<ContePdfFonts> load({
+    String? family,
+    List<LetterFaceFile> files = const [],
+  }) async {
+    final app = await _appFaces();
+    final own = family == null ? null : app[family] ?? await _ownFace(files);
+    if (own == null) {
+      return ContePdfFonts._(app.values.toList());
+    }
+    final arriving = CanvasLetterFaces.current.whenHere([family]);
+    if (arriving != null) {
+      await arriving;
+    }
+    return ContePdfFonts._([
+      own,
+      for (final MapEntry(key: name, value: face) in app.entries)
+        if (name != family) face,
+    ], family: family);
+  }
+
+  /// The app's faces by family, in the order the app's words resolve in.
+  static Future<Map<String, ContePdfFace>> _appFaces() async {
+    Future<ContePdfFace> face(({String regular, String bold}) files) async =>
+        (
+          regular: await rootBundle.load(files.regular),
+          bold: await rootBundle.load(files.bold),
+          whole: false,
+        );
+    return {
+      AppTypography.bundledFamily: await face(AppTypography.bundledFiles),
+      AppTypography.documentFallback.first: await face(
+        AppTypography.bundledFallbackFiles,
+      ),
+      AppTypography.documentFallback.last: await face(
+        AppTypography.chineseFiles,
+      ),
+    };
+  }
+
+  /// The face of the family set with [files], where it rides in a PDF
+  /// ([ridesInPrint]) and each file it prints with can be read and carried
+  /// — null where not.
+  static Future<ContePdfFace?> _ownFace(List<LetterFaceFile> files) async {
+    final picked = printedFaceFilesOf(files);
+    if (picked == null || !ridesInPrint(files)) {
+      return null;
+    }
+    final regular = await _carried(picked.regular);
+    final bold = picked.bold.name == picked.regular.name
+        ? regular
+        : await _carried(picked.bold);
+    if (regular == null || bold == null) {
+      return null;
+    }
+    return (
+      regular: regular,
+      bold: bold,
+      whole:
+          picked.regular.facts.ridesOnlyWhole ||
+          picked.bold.facts.ridesOnlyWhole,
     );
   }
+
+  /// [file]'s face as a file of its own ([standaloneFontFace]), where a PDF
+  /// can carry it.
+  static Future<ByteData?> _carried(LetterFaceFile file) async {
+    final bytes = await file.read();
+    final face = bytes == null ? null : standaloneFontFace(bytes);
+    if (face == null) {
+      return null;
+    }
+    // ⚠️The package reads a font from the first byte of its buffer: a face
+    // that is a view into a larger one — a project file's — is copied out.
+    final data = ByteData.sublistView(
+      face.offsetInBytes == 0 ? face : Uint8List.fromList(face),
+    );
+    return PdfWholeFont.carries(data) ? data : null;
+  }
 }
+
+/// One face the PDF sets words in: its regular file and its bold — one
+/// file twice for a family with one face — and whether it rides whole.
+typedef ContePdfFace = ({ByteData regular, ByteData bold, bool whole});
 
 /// A picture for the PDF as its file keeps it ([PdfImage]): four bytes a
 /// pixel, its colour straight (premultiplied bytes would darken translucent
@@ -175,14 +256,22 @@ Future<Uint8List> writeContePdf({
     height: picture.height,
     alpha: picture.alpha,
   );
+  // One font a file: a family with one face sets its bold in its regular.
+  final made = Map<ByteData, PdfFont>.identity();
+  PdfFont fontOf(ByteData bytes, {required bool whole}) => made[bytes] ??=
+      whole || PdfWholeFont.outlinedInPostScript(bytes)
+      ? PdfWholeFont(document, bytes)
+      : PdfTtfFont(document, bytes);
   final writer = _ContePdfPageWriter(
     document: document,
-    regular: PdfTtfFont(document, fonts.regular),
-    bold: PdfTtfFont(document, fonts.bold),
-    hangul: PdfTtfFont(document, fonts.hangul),
-    hangulBold: PdfTtfFont(document, fonts.hangulBold),
-    chinese: PdfTtfFont(document, fonts.chinese),
-    chineseBold: PdfTtfFont(document, fonts.chineseBold),
+    faces: [
+      for (final face in fonts.faces)
+        (
+          regular: fontOf(face.regular, whole: face.whole),
+          bold: fontOf(face.bold, whole: face.whole),
+        ),
+    ],
+    style: conteTextStyleIn(fonts.family),
     pictures: {
       for (final entry in pictures.entries) entry.key: embed(entry.value),
     },
@@ -207,12 +296,8 @@ Future<Uint8List> writeContePdf({
 class _ContePdfPageWriter {
   _ContePdfPageWriter({
     required this.document,
-    required this.regular,
-    required this.bold,
-    required this.hangul,
-    required this.hangulBold,
-    required this.chinese,
-    required this.chineseBold,
+    required this.faces,
+    required this.style,
     required this.pictures,
     required this.images,
     required this.inkPictures,
@@ -220,12 +305,12 @@ class _ContePdfPageWriter {
   });
 
   final PdfDocument document;
-  final PdfTtfFont regular;
-  final PdfTtfFont bold;
-  final PdfTtfFont hangul;
-  final PdfTtfFont hangulBold;
-  final PdfTtfFont chinese;
-  final PdfTtfFont chineseBold;
+
+  /// The faces, in the order a line is resolved in ([ContePdfFonts.faces]).
+  final List<({PdfFont regular, PdfFont bold})> faces;
+
+  /// The face the words are measured and broken in ([ContePdfFonts.family]).
+  final SheetTextStyle style;
   final Map<SheetPictureKey, PdfImage> pictures;
   final Map<String, PdfImage> images;
   final Map<BrushFrameKey, PdfImage> inkPictures;
@@ -408,26 +493,23 @@ class _ContePdfPageWriter {
 
   // ---- text ------------------------------------------------------------
 
-  bool _covers(PdfTtfFont font, int rune) =>
-      font.font.charToGlyphIndexMap.containsKey(rune);
-
   /// Splits [text] into per-font runs, the order the engine resolves the
-  /// same line in: the app's face where it has the glyph, then 나눔고딕,
-  /// then Noto Sans SC; unknown-to-all stays on the app's face (its notdef
-  /// says honestly that the glyph is missing).
-  List<({PdfTtfFont font, String text})> _runsFor(
+  /// same line in: the work's face where it has the glyph, then the app's,
+  /// then 나눔고딕, then Noto Sans SC; unknown-to-all stays on the first
+  /// face (its notdef says honestly that the glyph is missing).
+  List<({PdfFont font, String text})> _runsFor(
     String text, {
     required bool isBold,
   }) {
-    final faces = isBold
-        ? [bold, hangulBold, chineseBold]
-        : [regular, hangul, chinese];
-    final runs = <({PdfTtfFont font, String text})>[];
+    final faces = this.faces
+        .map((face) => isBold ? face.bold : face.regular)
+        .toList();
+    final runs = <({PdfFont font, String text})>[];
     final buffer = StringBuffer();
-    PdfTtfFont? current;
+    PdfFont? current;
     for (final rune in text.runes) {
       final font = faces.firstWhere(
-        (face) => _covers(face, rune),
+        (face) => face.isRuneSupported(rune),
         orElse: () => faces.first,
       );
       if (current != null && font != current && buffer.isNotEmpty) {
@@ -443,7 +525,7 @@ class _ContePdfPageWriter {
     return runs;
   }
 
-  double _runsWidth(List<({PdfTtfFont font, String text})> runs, double size) {
+  double _runsWidth(List<({PdfFont font, String text})> runs, double size) {
     var width = 0.0;
     for (final run in runs) {
       width += run.font.stringMetrics(run.text).advanceWidth * size;
@@ -461,11 +543,11 @@ class _ContePdfPageWriter {
     final slot = words.slot;
     // The size and the breaks are the ENGINE's — the panel's measurement,
     // printed, never a second one from the embedded glyph runs.
-    final size = sheetWordsSize(words, conteTextStyle);
+    final size = sheetWordsSize(words, style);
     final lines = words.fit == SheetWordsFit.wrap
         ? conteWrappedLines(
             words.text,
-            conteTextStyle(size, bold: words.bold),
+            style(size, bold: words.bold, color: ui.Color(words.argb)),
             slot.width,
           )
         : [words.text];
@@ -473,7 +555,8 @@ class _ContePdfPageWriter {
     final lineHeight = size * conteLineHeight;
     final totalHeight = lines.length * lineHeight;
     final top = words.v.place(slot.top, slot.height, totalHeight);
-    final ascent = (words.bold ? bold : regular).ascent * size;
+    final first = faces.first;
+    final ascent = (words.bold ? first.bold : first.regular).ascent * size;
 
     _g.saveContext();
     if (words.turn != 0) {

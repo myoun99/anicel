@@ -973,6 +973,9 @@ IconData layerKindIcon(LayerKind kind) {
     LayerKind.folder => Icons.folder_outlined,
     // The sliders glyph: an adjustment row IS its parameters.
     LayerKind.adjustment => Icons.tune,
+    // A row of a kind this build has no word for: its own warning, as its
+    // name wears it.
+    LayerKind.unread => Icons.warning_rounded,
   };
 }
 

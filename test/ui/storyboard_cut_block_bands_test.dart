@@ -153,7 +153,7 @@ Future<void> _pump(
       home: Scaffold(
         body: StoryboardPanel(
           project: _project(storyboardLayer: storyboardLayer, cutMark: cutMark),
-          activeCutId: activeCutId,
+          stoodCut: ValueNotifier<CutId?>(activeCutId),
           cutUnderPlayhead: cutUnderPlayhead,
           selectedRow: selectedRow,
           pixelsPerFrame: pixelsPerFrame,
@@ -604,7 +604,7 @@ void main() {
         home: Scaffold(
           body: StoryboardPanel(
             project: project,
-            activeCutId: const CutId('cut-1'),
+            stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
             cutUnderPlayhead: under,
             selectedRow: on,
             currentRowHooks: current == null
@@ -776,11 +776,8 @@ void main() {
     expect(spy.fillOf(block.bottomBand), tint.toARGB32());
     expect(
       spy.plates.single.color.toARGB32(),
-      storyboardCutBlockBackgroundColor(
-        painter.colorScheme,
-        hovered: false,
-      ).toARGB32(),
-      reason: 'the block keeps its resting plate around the picture',
+      storyboardCutBlockBackgroundColor.toARGB32(),
+      reason: 'the block keeps its plate around the picture',
     );
   });
 
@@ -1050,7 +1047,7 @@ void main() {
               project: _project(
                 storyboardLayer: _dividedStoryboardLayer('cut-1'),
               ),
-              activeCutId: const CutId('cut-1'),
+              stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
               pixelsPerFrame: 12,
               trackLaneHeight: laneHeight,
               thumbnails: fixedThumbnails((
@@ -1261,7 +1258,7 @@ void main() {
                 ),
               ],
             ),
-            activeCutId: const CutId('cut-1'),
+            stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
             pixelsPerFrame: 12,
           ),
         ),

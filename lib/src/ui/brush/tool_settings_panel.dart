@@ -22,13 +22,14 @@ import '../../services/canvas_selection_region.dart';
 import '../../services/transform_box_law.dart';
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/panel_keys.dart' show PanelKeysBinding;
+import '../panels/panel_sill.dart' show PanelSettingsMenu;
 import '../widgets/drag_value_label.dart';
-import '../widgets/ellipsis_text.dart';
 import '../widgets/field_slider.dart';
 import '../widgets/settings_rows.dart';
 import 'brush_settings_panel.dart';
 import 'brush_tool_state.dart';
 import 'spacing_bar.dart';
+import 'read_source_row.dart';
 import 'tool_setting_rows.dart';
 import 'tool_settings_section.dart';
 import 'guide_panels.dart';
@@ -90,6 +91,7 @@ class ToolSettingsPanel extends StatelessWidget {
     this.onRegisterCutPieceAsTip,
     this.onCutWhole,
     this.brushDetailAt,
+    this.brushSettings,
     this.onResetBrush,
   });
 
@@ -99,6 +101,10 @@ class ToolSettingsPanel extends StatelessWidget {
   /// Where the brush detail window stands — see
   /// [BrushSettingsPanel.detailAt].
   final ValueNotifier<Offset?>? brushDetailAt;
+
+  /// Where the brush's panel hands its ⋮ list — see
+  /// [BrushSettingsPanel.settings].
+  final PanelSettingsMenu? brushSettings;
 
   /// The active cut's guides, and which one the tool is editing. Null
   /// handler = the panel shows but cannot change them (hosts with no cut).
@@ -317,6 +323,7 @@ class ToolSettingsPanel extends StatelessWidget {
       onDeleteTip: onDeleteTip,
       detailAt: brushDetailAt,
       onResetBrush: onResetBrush,
+      settings: brushSettings,
     ),
     CanvasTool.fill => _FillSettings(
       options: state.fillOptions,
@@ -788,7 +795,7 @@ class _ShapeToolSettings extends StatelessWidget {
 /// 도구설정으로서 원본 삭제 불리언버튼 추가」 — one switch for every outline
 /// the grab drags, and for 전체 잘라내기 ([BrushToolState.cutDeletesSource]).
 /// 🗣️I-163 (유저 2026-11-05): 「대상 표시/레이어」 — the eyedropper's and the
-/// fill's control ([_ReadSourceControl]), and 「전체 잘라내기는 … 옵션을 다
+/// fill's control ([ReadSourceRow]), and 「전체 잘라내기는 … 옵션을 다
 /// 두고 밑에 「실행」 버튼으로 실행」.
 ///
 /// ↩️「The two GRAB tiles have nothing to set」 stood here until then, and
@@ -823,7 +830,7 @@ class _CutGrabSettings extends StatelessWidget {
   /// See [ToolSettingsPanel.minPanelWidthIn].
   static double minWidthIn(BuildContext context) => ToolSettingColumns.panelFor(
     chrome: ToolSettingsSection.chromeIn(context, scrolls: _scrolls),
-    controls: [_ReadSourceControl.widthIn(context)],
+    controls: [ReadSourceRow.widthIn(context)],
   );
 
   @override
@@ -833,7 +840,7 @@ class _CutGrabSettings extends StatelessWidget {
       tool: 'cut-grab',
       scrolls: _scrolls,
       children: [
-        _ReadSourceControl(
+        ReadSourceRow(
           tool: 'cut',
           source: state.cutSource,
           onChanged: (source) => onChanged(state.copyWith(cutSource: source)),
@@ -2065,7 +2072,7 @@ class _EyedropperSettings extends StatelessWidget {
   /// See [ToolSettingsPanel.minPanelWidthIn].
   static double minWidthIn(BuildContext context) => ToolSettingColumns.panelFor(
     chrome: ToolSettingsSection.chromeIn(context),
-    controls: [_ReadSourceControl.widthIn(context)],
+    controls: [ReadSourceRow.widthIn(context)],
   );
 
   @override
@@ -2074,7 +2081,7 @@ class _EyedropperSettings extends StatelessWidget {
       tool: 'eyedropper',
       title: AppText.strings.toolEyedropper,
       children: [
-        _ReadSourceControl(
+        ReadSourceRow(
           tool: 'eyedropper',
           source: source,
           onChanged: onChanged,
@@ -2095,88 +2102,6 @@ class _EyedropperSettings extends StatelessWidget {
 /// ↩️The same answer put 「활성 레이어의 참조 버튼」 beside it, and the fill
 /// offered a third answer; both went with I-92 (see [_FillSettings]), so
 /// the two tools offer the same two.
-class _ReadSourceControl extends StatelessWidget {
-  const _ReadSourceControl({
-    required this.tool,
-    required this.source,
-    required this.onChanged,
-    required this.readLayerNames,
-  });
-
-  /// The section's name: `eyedropper` keys `eyedropper-source-segments`.
-  final String tool;
-  final CanvasReadSource source;
-  final ValueChanged<CanvasReadSource>? onChanged;
-
-  /// The layers [source] reads now; null = every visible layer.
-  final List<String>? readLayerNames;
-
-  static String _label(CanvasReadSource source) => switch (source) {
-    CanvasReadSource.display => AppText.strings.brDisplay,
-    CanvasReadSource.layer => AppText.strings.tlLayer,
-  };
-
-  /// What its answers need across ([PillStrip.evenWidthIn]).
-  static double widthIn(BuildContext context) => PillStrip.evenWidthIn(
-    context,
-    [for (final offer in CanvasReadSource.values) _label(offer)],
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final handler = onChanged;
-    final names = readLayerNames;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // Selection shows through COLOR only — no check glyphs (the
-        // program's selection style).
-        //
-        // ↩️It stood one answer per line under its name, because three
-        // answers side by side folded 「References」 onto four lines
-        // (measured, 2026-09-24). It is a choice row like every other now —
-        // its name in the name column, the answers sharing the control
-        // column, a long word ellipsising (tool-settings-panel-tidy, 유저
-        // 2026-10-10: 「채우기 참조는 왜 세로로 버튼이 있는건지도
-        // 모르겠고」).
-        ToolSettingRow(
-          label: AppText.strings.toolReadSource,
-          child: PillStrip.even(
-            key: ValueKey<String>('$tool-source-segments'),
-            items: [
-              for (final offer in CanvasReadSource.values)
-                PillItem(
-                  keyValue: '$tool-source-${offer.name}',
-                  label: _label(offer),
-                  selected: offer == source,
-                  onTap: handler == null ? null : () => handler(offer),
-                ),
-            ],
-          ),
-        ),
-        // What the answer reads right now, under the answers.
-        ToolSettingRow(
-          label: '',
-          child: EllipsisText(
-            names == null
-                ? AppText.strings.toolReadsEveryVisibleLayer
-                : names.isEmpty
-                ? '—'
-                : names.join(' · '),
-            key: ValueKey<String>('$tool-reads'),
-            maxLines: 1,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _FillSettings extends StatelessWidget {
   const _FillSettings({
     required this.options,
@@ -2192,7 +2117,7 @@ class _FillSettings extends StatelessWidget {
   static double minWidthIn(BuildContext context) => ToolSettingColumns.panelFor(
     chrome: ToolSettingsSection.chromeIn(context),
     controls: [
-      _ReadSourceControl.widthIn(context),
+      ReadSourceRow.widthIn(context),
       ..._gradientWidthsIn(context),
     ],
   );
@@ -2209,7 +2134,7 @@ class _FillSettings extends StatelessWidget {
         // 채색참조 기반으로 채우기 이런식으로 구현되있는데, 그런버튼 삭제하고」
         // — the flag is the rail's CLIPPING now, and the fill reads what you
         // see or the layer you are on.
-        _ReadSourceControl(
+        ReadSourceRow(
           tool: 'fill',
           source: options.source,
           onChanged: (source) => onChanged(options.copyWith(source: source)),

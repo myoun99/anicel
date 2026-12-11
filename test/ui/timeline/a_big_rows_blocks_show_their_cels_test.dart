@@ -1,8 +1,6 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/block_marker.dart';
@@ -19,7 +17,6 @@ import 'package:anicel/src/ui/panel_picture_paint.dart'
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 import 'package:anicel/src/ui/timeline/axis_turn.dart'
     show partAcross, partAlong, sizeAlong;
-import 'package:anicel/src/ui/timeline/block_hover_region.dart';
 import 'package:anicel/src/ui/timeline/row_picture.dart';
 import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
     show timelineRowPaperExtent;
@@ -56,14 +53,7 @@ void main() {
   const cell = 24.0;
   const row = 84.0;
   // The cut block's plate, by its one colour law (F-667).
-  const scheme = ColorScheme.dark();
-  final plate = storyboardCutBlockBackgroundColor(scheme, hovered: false);
-  final hoveredPlate = storyboardCutBlockBackgroundColor(
-    scheme,
-    hovered: true,
-  );
-  final noHover = ValueNotifier<int?>(null);
-  tearDownAll(noHover.dispose);
+  final plate = storyboardCutBlockBackgroundColor;
   const red = Color(0xFFFF0000);
 
   /// f1 over [0, 3), f2 over [3, 5), a gap over [5, 8), f3 over [8, 12).
@@ -136,7 +126,6 @@ void main() {
       Layer? of,
       double devicePixelRatio = 1,
       Axis axis = Axis.horizontal,
-      ValueListenable<int?>? hovered,
     }) async {
       await tester.pumpWidget(
         Center(
@@ -154,8 +143,6 @@ void main() {
                   crossAxisExtent: row,
                   axis: axis,
                   pictures: pictures,
-                  colorScheme: scheme,
-                  hovered: hovered ?? noHover,
                   devicePixelRatio: devicePixelRatio,
                 ),
               ),
@@ -237,8 +224,6 @@ void main() {
           noticesFor: (_) => const _Silent(),
           cursor: const _Silent(),
         ),
-        colorScheme: scheme,
-        hovered: noHover,
         devicePixelRatio: 1,
         windowBucket: window,
       );
@@ -295,8 +280,6 @@ void main() {
             crossAxisExtent: row,
             axis: axis,
             pictures: quiet,
-            colorScheme: scheme,
-            hovered: noHover,
             devicePixelRatio: 1,
           );
       expect(
@@ -406,48 +389,6 @@ void main() {
         isNot(anyOf(plate, red, AppColors.washUp)),
         reason: '「회색? … 안생기도록」 — the checker as before it was '
             'drawn, not the wash (F-639)',
-      );
-    });
-
-    testWidgets('🚨the block the pointer is over wears a hovered cut '
-        'block\'s plate, and every other block the resting one (F-667)', (
-      tester,
-    ) async {
-      final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
-      addTearDown(f1.dispose);
-      final hovered = ValueNotifier<int?>(null);
-      addTearDown(hovered.dispose);
-      // Down a column, where the plate shows past a 16:9 picture — as
-      // the device pixel holds it.
-      Future<int> underF1() async => (await pixel(
-        tester,
-        await shot(tester),
-        stripTop + 1,
-        3 * cell - 4,
-      )).toARGB32();
-      await painted(
-        tester,
-        cels(f1).pictures,
-        axis: Axis.vertical,
-        hovered: hovered,
-      );
-      expect(await underF1(), plate.toARGB32());
-
-      hovered.value = 0;
-      await tester.pump();
-      expect(
-        hoveredPlate.toARGB32(),
-        isNot(plate.toARGB32()),
-        reason: 'premise: two plates',
-      );
-      expect(await underF1(), hoveredPlate.toARGB32());
-
-      hovered.value = 8;
-      await tester.pump();
-      expect(
-        await underF1(),
-        plate.toARGB32(),
-        reason: 'another block is hovered',
       );
     });
 
@@ -744,45 +685,6 @@ void main() {
       expect(painter.axis, Axis.vertical);
       expect(painter.pictures, pictures);
       expect(cells(tester).blockPictures, isTrue);
-    });
-
-    testWidgets('🚨the pointer over a block hovers its plate, the cut '
-        'block\'s way — and a row handed no pictures follows nothing '
-        '(F-667)', (tester) async {
-      final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
-      addTearDown(f1.dispose);
-      await tester.pumpWidget(
-        host(pictures: cels(f1).pictures, onSelectFrame: (_) {}),
-      );
-      final hovered =
-          (tester.widget<CustomPaint>(blockPictures()).painter!
-                  as TimelineRowBlockPicturesPainter)
-              .hovered;
-      final rowRect = tester.getRect(find.byType(TimelineFrameCellsRow));
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      addTearDown(mouse.removePointer);
-      await mouse.addPointer(location: rowRect.bottomRight + const Offset(9, 9));
-      await mouse.moveTo(rowRect.topLeft + const Offset(cell * 9.5, row / 2));
-      await tester.pump();
-      expect(hovered.value, 8, reason: 'f3\'s block, from frame 8');
-      await mouse.moveTo(rowRect.topLeft + const Offset(cell * 4.5, 4));
-      await tester.pump();
-      expect(hovered.value, 3, reason: 'over its band too, as a cut\'s');
-      await mouse.moveTo(rowRect.topLeft + const Offset(cell * 6.5, row / 2));
-      await tester.pump();
-      expect(hovered.value, isNull, reason: 'a gap is no block');
-      await mouse.moveTo(rowRect.topLeft + const Offset(cell * 1.5, row / 2));
-      await tester.pump();
-      expect(hovered.value, 0);
-      await mouse.moveTo(rowRect.bottomRight + const Offset(9, 9));
-      await tester.pump();
-      expect(hovered.value, isNull, reason: 'gone off the row');
-
-      await tester.pumpWidget(host(pictures: null, onSelectFrame: (_) {}));
-      final region = tester.widget<BlockHoverRegion<int>>(
-        find.byType(BlockHoverRegion<int>),
-      );
-      expect(region.blockAt, isNull);
     });
 
     testWidgets('🚨its edges keep to its bands, as a cut block\'s do — a '

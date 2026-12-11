@@ -151,7 +151,7 @@ void main() {
         home: Scaffold(
           body: StoryboardPanel(
             project: project,
-            activeCutId: const CutId('wave-cut'),
+            stoodCut: ValueNotifier<CutId?>(const CutId('wave-cut')),
             pixelsPerFrame: 8,
             projectFrameRate: ProjectFrameRate.fps24,
             audioPeaksFor: (path) => path == 'voice.wav' ? _peaks : null,

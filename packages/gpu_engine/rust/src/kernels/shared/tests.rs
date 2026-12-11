@@ -833,17 +833,21 @@ fn an_enlargement_on_the_axes_picks_what_is_nearest() {
 
 #[test]
 fn a_reach_of_one_word_blends_to_that_word_whatever_the_taps_weigh() {
-    let clear = 0x00ab_cdef;
-    let mut picture = Picture::filled(4, 3, clear);
-    let quarter = one_map(affine(1.0, 0.0, 0.25, 0.0, 1.0, 0.0), ResampleMode::Blend, (4, 3));
-    assert_eq!(window(&quarter, &picture, (1, 1), (1, 1)), [clear]);
-    picture.put(0, 0, 0x0012_3456);
-    assert_eq!(window(&quarter, &picture, (1, 1), (1, 1)), [0]);
-    let word = 0xff40_8020;
-    let enlarge = affine(0.25, 0.0, 4.0, 0.0, 0.25, 4.0);
-    let thin = ResampleMap::new(enlarge, 0.25, ResampleMode::Blend, 8, 8).expect("a map");
-    let out = window(&thin, &Picture::filled(12, 12, word), (8, 8), (0, 0));
-    assert!(out.iter().all(|&w| w == word), "{out:x?}");
+    // Blend's tent, and Bilinear's: a floor of a pixel or less is summed in
+    // words of its own (resample.wgsl's resample_bilinear), the same rule.
+    for mode in [ResampleMode::Blend, ResampleMode::Bilinear] {
+        let clear = 0x00ab_cdef;
+        let mut picture = Picture::filled(4, 3, clear);
+        let quarter = one_map(affine(1.0, 0.0, 0.25, 0.0, 1.0, 0.0), mode, (4, 3));
+        assert_eq!(window(&quarter, &picture, (1, 1), (1, 1)), [clear], "{mode:?}");
+        picture.put(0, 0, 0x0012_3456);
+        assert_eq!(window(&quarter, &picture, (1, 1), (1, 1)), [0], "{mode:?}");
+        let word = 0xff40_8020;
+        let enlarge = affine(0.25, 0.0, 4.0, 0.0, 0.25, 4.0);
+        let thin = ResampleMap::new(enlarge, 0.25, mode, 8, 8).expect("a map");
+        let out = window(&thin, &Picture::filled(12, 12, word), (8, 8), (0, 0));
+        assert!(out.iter().all(|&w| w == word), "{mode:?} {out:x?}");
+    }
 }
 
 #[test]

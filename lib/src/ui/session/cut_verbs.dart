@@ -17,7 +17,7 @@ import '../../models/media_asset.dart' show MediaFitMode;
 import '../../models/track_id.dart';
 import '../../models/timesheet_document.dart' show sheetArtistMark;
 import '../../models/timesheet_info.dart';
-import '../../services/command.dart' show WorkAhead;
+import '../../services/command.dart' show Command, WorkAhead;
 import '../../services/commands/convert_to_linked_cut_plan.dart';
 import '../../services/commands/link_mirror.dart'
     show linkedCutsBeyondItsSync;
@@ -253,6 +253,9 @@ class CutVerbs {
   /// goes the same way (CLAUDE.md 절대명령 2: no law split by how much is
   /// selected). ↩️It copied the active cut alone, onto the track's end.
   void duplicateActiveCut() => _activeCut.onActiveCut((_) {
+    if (cutsHoldUnreadRows(cutsInHand)) {
+      return;
+    }
     final block = cutsInHand;
     final last = cutPositionOf(
       _project.repository.requireProject(),
@@ -461,17 +464,28 @@ class CutVerbs {
   /// The 콘티 용지 서식 window's save: the work's [info], and [cameraRoom]
   /// on every addressed cut — and on each one's 겸용 siblings — where one
   /// was picked, as ONE undo step. In the gap, the work's alone.
+  ///
+  /// [fontsJoining] — the files of the family the work's words are set in
+  /// joining the project (`ProjectFonts.joiningOf`, I-215) — is the same
+  /// step: the Ctrl+Z that takes the family back takes its files out.
   void saveConteFormat(
     TimesheetInfo info, {
     ({ConteCameraRoom? to})? cameraRoom,
     ({bool? to})? fixedText,
+    Command? fontsJoining,
   }) {
-    _project.cutCommandCoordinator.setConteFormat(
-      info: info,
-      cutIds: addressedCutIds,
-      cameraRoom: cameraRoom,
-      fixedText: fixedText,
-    );
+    final history = _project.historyManager;
+    history.runAsOneStep('Set conte format', () {
+      _project.cutCommandCoordinator.setConteFormat(
+        info: info,
+        cutIds: addressedCutIds,
+        cameraRoom: cameraRoom,
+        fixedText: fixedText,
+      );
+      if (fontsJoining != null) {
+        history.execute(fontsJoining);
+      }
+    });
     _changes.notifyChanged();
   }
 
@@ -588,11 +602,23 @@ class CutVerbs {
   /// 겸용컷 생성: a new cut whose drawing layers are all LINKED to the
   /// active cut's (empty timelines — same pictures, own timing), named
   /// [name] — what the new cut window confirms.
-  void createLinkedCutFromActiveCut({String? name}) => _activeCut.onActiveCut(
-    (cutId) => _project.cutCommandCoordinator.createLinkedCut(
-      sourceCutId: cutId,
-      name: name,
-    ),
+  void createLinkedCutFromActiveCut({String? name}) =>
+      _activeCut.onActiveCut((cutId) {
+        if (cutsHoldUnreadRows([cutId])) {
+          return;
+        }
+        _project.cutCommandCoordinator.createLinkedCut(
+          sourceCutId: cutId,
+          name: name,
+        );
+      });
+
+  /// Whether any of [cutIds] holds a row of a kind this build has no word
+  /// for ([Cut.holdsUnreadRows]): none of them is made again by a 겸용, a
+  /// copy or a duplicate — each such verb stands down, and the window
+  /// that pressed it tells why (`refuseForUnreadRows`).
+  bool cutsHoldUnreadRows(Iterable<CutId> cutIds) => cutIds.any(
+    (cutId) => _project.cutById(cutId)?.holdsUnreadRows ?? false,
   );
 
   /// 겸용 변경 preview: what linking the active cut with [targetCutId]
@@ -672,7 +698,9 @@ class CutVerbs {
   /// [targetCutId]. Callers confirm through the preview dialog first.
   void convertActiveCutToLinked(CutId targetCutId) {
     final originCutId = _timeline.editingSession.activeCutId;
-    if (originCutId == null || originCutId == targetCutId) {
+    if (originCutId == null ||
+        originCutId == targetCutId ||
+        cutsHoldUnreadRows([originCutId, targetCutId])) {
       return;
     }
     _project.cutCommandCoordinator.convertCutToLinked(
@@ -688,7 +716,9 @@ class CutVerbs {
   /// ([CutCommandCoordinator.convertCutToLinkedAhead]); null when nothing.
   WorkAhead? convertActiveCutToLinkedAhead(CutId targetCutId) {
     final originCutId = _timeline.editingSession.activeCutId;
-    if (originCutId == null || originCutId == targetCutId) {
+    if (originCutId == null ||
+        originCutId == targetCutId ||
+        cutsHoldUnreadRows([originCutId, targetCutId])) {
       return null;
     }
     return _project.cutCommandCoordinator.convertCutToLinkedAhead(

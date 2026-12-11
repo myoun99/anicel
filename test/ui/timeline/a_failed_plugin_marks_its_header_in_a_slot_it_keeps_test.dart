@@ -59,12 +59,12 @@ void main() {
           },
         ).single;
 
-    final failures = headerOf(effect, told: outcomes).pluginFailures!;
+    final failures = headerOf(effect, told: outcomes).failures!;
     tell(outcomes, 3, failed: true);
     expect(failures.failedAt(3), isTrue);
     expect(failures.failedAt(2), isFalse);
 
-    final untold = headerOf(effect).pluginFailures!;
+    final untold = headerOf(effect).failures!;
     expect(untold.failedAt(3), isFalse,
         reason: 'a rail not told keeps the slot, never filled');
 
@@ -72,7 +72,7 @@ void main() {
       id: const EffectId('fx-blur'),
       kind: EffectKind.blur,
     );
-    expect(headerOf(blur, told: outcomes).pluginFailures, isNull);
+    expect(headerOf(blur, told: outcomes).failures, isNull);
   });
 
   test('the slot of an effect that does not run is never filled — switched '
@@ -90,7 +90,7 @@ void main() {
       isExpanded: (_) => false,
       hasPlugin: (_) => onDevice,
       pluginOutcomes: (outcomes: outcomes, owner: owner),
-    ).single.pluginFailures!.failedAt(3);
+    ).single.failures!.failedAt(3);
 
     expect(failedAt3(effect), isTrue);
     expect(failedAt3(effect.copyWith(enabled: false)), isFalse,
@@ -120,7 +120,7 @@ void main() {
       poseCentre: null,
       hasPlugin: (_) => true,
       pluginOutcomes: outcomes,
-    ).firstWhere((lane) => lane.pluginFailures != null).pluginFailures!
+    ).firstWhere((lane) => lane.failures != null).failures!
         .failedAt(3);
 
     tell(outcomes, 3, failed: true);

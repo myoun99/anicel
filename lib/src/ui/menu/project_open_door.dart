@@ -14,6 +14,7 @@ import '../../services/persistence/folder_grant.dart';
 import '../../services/persistence/provider_documents.dart';
 import '../../services/persistence/recent_projects.dart';
 import '../../services/persistence/recent_projects_store.dart';
+import '../../services/unread_parts.dart';
 import '../dialogs/app_confirm_dialog.dart';
 import '../dialogs/app_progress_dialog.dart';
 import '../dialogs/cloud_wait.dart';
@@ -258,14 +259,25 @@ final class ProjectOpenDoor {
       return null;
     }
     projects.adopt(session);
-    if (opened.value.newer) {
-      // Said once it stands in its tab: what this build passed over is not
-      // shown, and Save asks where (ProjectFileDoor.settle).
+    // Said once it stands in its tab, in one notice: what this build passed
+    // over is not shown, and Save asks where (ProjectFileDoor.settle) — and
+    // the elements of kinds it has no word for stand as warnings, by name
+    // (🗣️-Q3 12-10, card files-open-across-versions-from-the-public-release:
+    // 「열 때 알림 한 번」).
+    final unread = unreadPartsOf(session.repository.requireProject());
+    if (opened.value.newer || unread.isNotEmpty) {
       await showAppNotice(
         context,
-        windowKey: const ValueKey<String>('opened-newer-format-notice'),
+        windowKey: ValueKey<String>(
+          opened.value.newer
+              ? 'opened-newer-format-notice'
+              : 'opened-unread-parts-notice',
+        ),
         title: AppText.strings.commonNotice,
-        message: AppText.strings.openedNewerFormat,
+        message: [
+          if (opened.value.newer) AppText.strings.openedNewerFormat,
+          if (unread.isNotEmpty) AppText.strings.unreadParts(unread),
+        ].join('\n\n'),
       );
     }
     return opened.value;

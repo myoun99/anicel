@@ -69,7 +69,7 @@ void main() {
           body: StoryboardPanel(
             project: project,
             dragPreview: preview,
-            activeCutId: const CutId('cut-1'),
+            stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
           ),
         ),
       ),

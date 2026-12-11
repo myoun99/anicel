@@ -740,6 +740,42 @@ void main() {
     shown.dispose();
   });
 
+  test('🚨the sections pinned come back pinned with the file — a hidden one '
+      'too — and pinning one is no edit (F-689)', () async {
+    final s = EditorSessionManager(initialProject: twoCuts());
+    await s.projectDoor.saveProjectToFile(
+      projectPath,
+      asked: SaveAsked.byAPerson,
+    );
+    final steps = s.historyManager.undoCount;
+    TabRailWiring.of(s).togglePin(TimelineSection.camera);
+    TabRailWiring.of(s).togglePin(TimelineSection.se);
+    TabRailWiring.of(s).toggleSection(TimelineSection.se);
+    expect(
+      s.historyManager.undoCount,
+      steps,
+      reason: 'no undo step takes a pin back',
+    );
+    expect(
+      s.projectFile.hasUnsavedChanges,
+      isFalse,
+      reason: 'and pinning one marks nothing unsaved',
+    );
+    await s.projectDoor.saveProjectToFile(
+      projectPath,
+      asked: SaveAsked.byAPerson,
+    );
+    s.dispose();
+
+    final reopened = await openedSession(projectPath);
+    expect(reopened.railView.pinnedSections.value, {
+      TimelineSection.camera,
+      TimelineSection.se,
+    }, reason: 'the hidden SE keeps its pin (F-689-Q1)');
+    expect(reopened.railView.hiddenSections.value, {TimelineSection.se});
+    reopened.dispose();
+  });
+
   test('🚨a saved row in a section the file hides opens standing on a shown '
       'row — the sections are hidden before the standing law asks (H77 · '
       'F-169)', () async {

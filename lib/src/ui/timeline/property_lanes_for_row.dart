@@ -27,6 +27,36 @@ import 'transform_lane_policy.dart'
         transformPropertyLanes,
         transformUnionHeader;
 
+/// Whether [layer], among [rows], has any lane to twirl down — the question
+/// a row's twirl asks, and the one [propertyLanesForRow] asks first: its
+/// list is empty exactly where this says no. A camera row's lanes are its
+/// cut's camera track, never none.
+///
+/// 🚨Card a-cut-change-rebuilds-the-conte-seats-looking-up-every-layer
+/// (검증/메인PC 12-10, the AMMI OP): a conte seat's head built its whole list
+/// of lanes, valued, at every cut a scrub crossed — the seat wears the new
+/// cut's row — to read whether the list was empty: half of what laying the
+/// head took.
+bool rowTwirlsLanes(Layer layer, List<Layer> rows) => switch (layer.kind) {
+  // An attach row riding its base's composite has no lanes of its own —
+  // the header of where its file stands alone, where it shows one.
+  _ when attachRowWearsBaseComposite(layer, rows) =>
+    referenceRedrawFor(layer) != null && layer.mediaReference != null,
+  // Spans of the global axis, no authoring inside a cut; and a row of a
+  // kind this build has no word for, which is only deleted (🗣️ files-open-
+  // across-versions-from-the-public-release-Q4, 12-10).
+  LayerKind.transition || LayerKind.unread => false,
+  // An adjustment row's twirl is its effects alone.
+  LayerKind.adjustment => layer.effects.isNotEmpty,
+  LayerKind.animation ||
+  LayerKind.image ||
+  LayerKind.storyboard ||
+  LayerKind.instruction ||
+  LayerKind.folder ||
+  LayerKind.se ||
+  LayerKind.camera => true,
+};
+
 /// THE property lanes a row contributes on the rail that asks, in display
 /// order.
 ///
@@ -73,6 +103,9 @@ List<PropertyLaneRow> propertyLanesForRow({
   required bool Function(FxPluginDescription plugin)? hasPlugin,
   required FxPluginOutcomes? pluginOutcomes,
 }) {
+  if (!rowTwirlsLanes(layer, rows)) {
+    return const [];
+  }
   final source = valueSourceAt;
 
   /// I-120-Q12: the rail frame whose value the canvas shows at rail
@@ -330,9 +363,15 @@ List<PropertyLaneRow> propertyLanesForRow({
       // the Effects groups alone — its whole content.
       return layerEffectLanes();
     case LayerKind.transition:
-      // Nothing to twirl down: the row carries transition spans and no
-      // authoring of its own inside a cut. A lane here would be a second
-      // place to edit what the global axis owns.
+      // Nothing to twirl down ([rowTwirlsLanes] said so before here): the
+      // row carries transition spans and no authoring of its own inside a
+      // cut. A lane here would be a second place to edit what the global
+      // axis owns.
+      return const [];
+    case LayerKind.unread:
+      // A row of a kind this build has no word for has nothing here to
+      // set ([rowTwirlsLanes] said so before here): it is only deleted
+      // (🗣️-Q4 12-10).
       return const [];
     case LayerKind.animation:
     case LayerKind.image:

@@ -21,6 +21,9 @@ const INVERT: &str = fx_wgsl::sources::INVERT.wgsl;
 const BLUR: &str = fx_wgsl::sources::BLUR.wgsl;
 const LAYER: &str = fx_wgsl::sources::LAYER.wgsl;
 const SHADOW: &str = fx_wgsl::sources::SHADOW.wgsl;
+const IRIS: &str = fx_wgsl::sources::IRIS.wgsl;
+const BLINK: &str = fx_wgsl::sources::BLINK.wgsl;
+const SHARED_BLUR: &str = fx_wgsl::sources::SHARED_BLUR.wgsl;
 const ENDLESS: &str = fx_wgsl::sources::ENDLESS;
 const ROW_BLUR: &str = fx_wgsl::sources::ROW_BLUR;
 const HISTOGRAM: &str = fx_wgsl::sources::HISTOGRAM;
@@ -287,13 +290,20 @@ fn a_big_plugin_compiles_whatever_thread_asks() {
 }
 
 /// The fixtures, each with what it is handed over `size`.
-fn fixtures(size: [i32; 2]) -> [(&'static str, &'static str, Given); 10] {
+fn fixtures(size: [i32; 2]) -> [(&'static str, &'static str, Given); 13] {
     [
         ("invert", INVERT, Given::new(size, 0, &[])),
         ("blur", BLUR, Given::new(size, 3, &[[3 << 16, 0, 0, 0]])),
         ("layer", LAYER, Given::new(size, 0, &[[1, 0, 0, 0]])),
         // Moved 3 across and 5 up, in a color at 0.6, over hashed alphas.
         ("shadow", SHADOW, Given::new(size, 5, &[[3 << 16, 0, 0, 0], [-5 << 16, 0, 0, 0], [13107, 26214, 39321, 39321]])),
+        // A square of radius 9 turned 30° about (28.5, 31) — half a pixel
+        // off the grid — the second layer laid outside over hashed alphas.
+        ("iris", IRIS, Given::new(size, 0, &[[57 << 15, 31 << 16, 0, 0], [9 << 16, 0, 0, 0], [1, 0, 0, 0], [30 << 16, 0, 0, 0], [13107, 26214, 39321, 39321], [1, 0, 0, 0], [0, 0, 0, 0]])),
+        // At frame 3 and 3 s: blinking from 3 s, a beat of 6 frames, 4 off —
+        // hidden, where a frame later or a second sooner would not be.
+        ("blink", BLINK, Given::new(size, 0, &[[3 << 16, 0, 0, 0], [1 << 14, 0, 0, 0], [4 << 16, 0, 0, 0]])),
+        ("shared blur", SHARED_BLUR, Given::new(size, 3, &[[3 << 16, 0, 0, 0]])),
         ("row blur", ROW_BLUR, Given::new(size, 0, &[])),
         ("histogram", HISTOGRAM, Given::new(size, 0, &[])),
         ("group sum", GROUP_SUM, Given::new(size, 0, &[])),
@@ -552,14 +562,24 @@ fn a_probe_run_leaves_out_the_jobs_on_the_turn_it_waited_to_have_back() {
     let held = Duration::from_millis(200);
     let over = AtomicBool::new(false);
     let (own, wall) = std::thread::scope(|scope| {
-        // A job behind the run at each of its waits: one handed as the
-        // last is through, each on the turn `held` long.
+        // Jobs on the turn `held` long, one handed as the last is through.
         scope.spawn(|| {
             while !over.load(Ordering::Relaxed) {
                 engine.on_thread(|| std::thread::sleep(held));
             }
         });
         let timed = engine.on_thread(|| {
+            // 🚨THE PREMISE IS THE TEST'S TO GIVE: the run goes on once a
+            // job is handed behind it, for its first wait to leave its turn
+            // to. ↩️Left to the side thread's pace, then run again where it
+            // gave none — three runs at the most (12-10) —, a loaded
+            // machine ran it in no time for any of the three (관제 12-11
+            // 01:2x, the crate's release gate beside other sessions' tests:
+            // 2.7 ms, no job behind it).
+            let asked = std::time::Instant::now();
+            while engine.jobs_handed_not_taken() == 0 && asked.elapsed() < Duration::from_secs(20) {
+                std::thread::yield_now();
+            }
             let mut run = runs(engine, &plugin, 16);
             let wall = std::time::Instant::now();
             Some((run(256)?, wall.elapsed()))
@@ -568,9 +588,8 @@ fn a_probe_run_leaves_out_the_jobs_on_the_turn_it_waited_to_have_back() {
         timed.expect("the device ran the probe")
     });
     assert!(wall >= held, "⛔premise: the run waited behind no job, {wall:?}");
-    // Two waits at the least — its batch's and its output's —, each a job
-    // of `held` behind it: a GPU done within half of that at one of them
-    // leaves half of it out.
+    // A job of `held` behind its first wait at the least: a GPU done within
+    // half of that leaves half of it out.
     let left_out = wall.as_secs_f64() - own;
     let half = held.as_secs_f64() / 2.0;
     assert!(left_out >= half, "{own} s its own of {wall:?}, behind jobs of {held:?}");

@@ -31,6 +31,7 @@ PaperEditing paperEditingKit(EditorSessionManager session) {
   });
   return (
     tool: tool,
+    toolHold: null,
     timesheetInk: timesheetInk,
     timesheetBrushAllowed: timesheetAllowed,
     envelopeInk: envelopeInk,

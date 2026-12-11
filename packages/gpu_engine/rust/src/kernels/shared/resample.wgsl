@@ -183,6 +183,11 @@ const RESAMPLE_REFINE: u32 = 16u;
 override resample_with_blend: bool = true;
 override resample_with_pick: bool = true;
 override resample_with_nearest: bool = true;
+// Bilinear's own walk in words (resample_bilinear), in a pass that meets a
+// Bilinear map — Blend's tent stays in it too, for a floor past a pixel.
+// 🔬Compiled in where it never ran, it held a pass of the tent alone at
+// 76.8 ms where it takes 64.1 (Galaxy Tab S9, x0.63, 2026-12-11).
+override resample_with_bilinear: bool = true;
 
 // Whether a pass meets a map other than the copy, so locates a point: a
 // host's own call of resample_locate under it is dropped with R1's.
@@ -494,6 +499,89 @@ fn resample_blend(map: ResampleMap, source: u32, point: ResamplePoint) -> u32 {
   let r = wide_divr(red, alpha, 8u);
   let g = wide_divr(green, alpha, 8u);
   let b = wide_divr(blue, alpha, 8u);
+  return (a << 24u) | (b << 16u) | (g << 8u) | r;
+}
+
+// Bilinear's tent at a floor of a pixel or less: resample_blend's mean,
+// walked and summed narrower. A tap a pixel or more from `point` weighs
+// nothing, so its taps are the two either side of it a side; and a side's
+// weights sum to 257 at the most (2^8, and its two taps' roundings), so
+// the weight is under 257², the alpha under 255·257² and a colour under
+// 255²·257² < 2^32 — each sum one word.
+//
+// 🔬IN WORDS (card the-galaxy-tab-canvas-went-slow-on-build-1095,
+// 2026-12-11): a Galaxy Tab S9's GPU (Adreno 740) took 36.2 ms to show a
+// painted page whole at x0.8 on a pass binding that one page, and 31.9 so
+// (49.7 and 39.4 on one binding sixteen) — its wide sums being made of
+// word steps. The two taps walked with the sums still wide took no less:
+// the word is the gain. ⚠️resample_blend's twin at a word's width: what
+// one does with a tap the other must.
+fn resample_bilinear(map: ResampleMap, source: u32, point: ResamplePoint) -> u32 {
+  let radius = resample_blend_radius(map, point);
+  // Taken before the walk though read only after it, where nothing weighed
+  // alpha: so it ran 31.9 ms against 32.6 (the Galaxy Tab's, as below).
+  let reach = resample_reach(radius);
+  let centre = resample_centre(point);
+  let first = vec2<i32>(point.u >> 16u, point.v >> 16u);
+  var red = 0u;
+  var green = 0u;
+  var blue = 0u;
+  var alpha = 0u;
+  var weight = 0u;
+  var seen = 0u;
+  var same = 0u;
+  var alike = true;
+  for (var j = 0; j < 2; j = j + 1) {
+    let sy = first.y + j;
+    let near_y = i32(radius.y) - abs(resample_offset(sy, 16u, point.v, false));
+    let wy = u32(max(near_y, 0) + 128) >> 8u;
+    for (var i = 0; i < 2; i = i + 1) {
+      let sx = first.x + i;
+      let near_x = i32(radius.x) - abs(resample_offset(sx, 16u, point.u, false));
+      let w = (u32(max(near_x, 0) + 128) >> 8u) * wy;
+      if (w == 0u) {
+        continue;
+      }
+      let texel = resample_texel(source, sx, sy);
+      seen = seen | texel;
+      if (alike) {
+        if (weight == 0u) {
+          same = texel;
+        } else if (texel != same) {
+          alike = false;
+          alpha = weight * (same >> 24u);
+          red = alpha * (same & 0xffu);
+          green = alpha * ((same >> 8u) & 0xffu);
+          blue = alpha * ((same >> 16u) & 0xffu);
+        }
+      }
+      if (!alike) {
+        let held = (texel >> 24u) * w;
+        red = red + (texel & 0xffu) * held;
+        green = green + ((texel >> 8u) & 0xffu) * held;
+        blue = blue + ((texel >> 16u) & 0xffu) * held;
+        alpha = alpha + held;
+      }
+      weight = weight + w;
+    }
+  }
+  if (alike && (same >> 24u) != 0u) {
+    return same;
+  }
+  if (alpha == 0u) {
+    var word = 0u;
+    if ((seen != 0u || weight == 0u) && resample_flat(source, centre, reach, &word)) {
+      return word;
+    }
+    return 0u;
+  }
+  let a = word_divr(alpha, weight);
+  if (a == 0u) {
+    return 0u;
+  }
+  let r = word_divr(red, alpha);
+  let g = word_divr(green, alpha);
+  let b = word_divr(blue, alpha);
   return (a << 24u) | (b << 16u) | (g << 8u) | r;
 }
 
@@ -947,6 +1035,9 @@ fn resample(map: ResampleMap, source: u32, x: i32, y: i32) -> u32 {
     return 0u;
   }
   if (resample_with_blend && resample_tented(map)) {
+    if (resample_with_bilinear && map.mode == RESAMPLE_BILINEAR && map.floor <= 65536u) {
+      return resample_bilinear(map, source, point);
+    }
     return resample_blend(map, source, point);
   }
   // Nearest: the word under the spec's point p, floor(p) a side. u is p

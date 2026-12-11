@@ -6,8 +6,7 @@ import 'layer_effect.dart';
 import 'layer_section_defaults.dart';
 import 'track_conte.dart';
 import 'track_id.dart';
-
-enum TrackType { video, audio }
+import 'unread_json.dart';
 
 class Track {
   Track({
@@ -17,12 +16,21 @@ class Track {
     List<Layer> seLayers = const [],
     Layer? transitionLayer,
     List<LayerEffect> effects = const [],
-    this.type = TrackType.video,
     this.fxEnabled = true,
     TrackConte? conte,
     this.lanesExpanded = false,
     Set<String> expandedLaneGroups = const {},
-  }) : cuts = frozenList(cuts),
+    this.unread,
+  }) : cuts = unread == null || cuts.isEmpty && seLayers.isEmpty
+           ? frozenList(cuts)
+           // What it holds is in what the file wrote, which this build does
+           // not read: a cut or row given it would be lost on the next save.
+           : throw ArgumentError.value(
+               id,
+               'id',
+               'a track of a kind this build has no word for takes no cut or '
+                   'row',
+             ),
        seLayers = frozenList(seLayers),
        // ⛔NOT NORMALIZED, the same as a row — order is free and it means
        // what it says.
@@ -87,7 +95,22 @@ class Track {
   /// baked, and bypassed by [fxEnabled].
   final List<LayerEffect> effects;
 
-  final TrackType type;
+  /// What the file wrote of a track of a kind this build has no word for
+  /// — all of it but what this build was told of the track, its id and
+  /// name ([_toldOfUnread]), written back as it came ([toJson]). Its cuts
+  /// and rows are in it, unread: the track shows nothing, plays nothing
+  /// and holds every picture under its name (`CelOwners`), and nothing
+  /// that picks a track to work on picks it. Null on every track of the
+  /// kind this build knows, the one a file names `video`.
+  ///
+  /// 🗣️files-open-across-versions-from-the-public-release-Q3 (유저
+  /// 2026-12-10, 「메모대로 — 늘 열고, 못 불러온 것은 경고 행으로」) — a
+  /// track as a row of a kind this build has no word for is kept
+  /// (`Layer.unread`). ↩️The kind was read by name and an unknown one
+  /// refused the whole file; and `audio` was a kind no code made a track
+  /// of, which a newer build's sound track would have been read as a
+  /// picture track by (저장 2026-12-11).
+  final UnreadJson? unread;
 
   // ↩️A track HAD a static opacity of its own (R9 #21) — the resting value
   // its fade lane multiplied, set by a bar on the V row's head. The fade
@@ -129,7 +152,6 @@ class Track {
     List<Layer>? seLayers,
     Layer? transitionLayer,
     List<LayerEffect>? effects,
-    TrackType? type,
     bool? fxEnabled,
     TrackConte? conte,
     bool? lanesExpanded,
@@ -142,16 +164,31 @@ class Track {
       seLayers: seLayers ?? this.seLayers,
       transitionLayer: transitionLayer ?? this.transitionLayer,
       effects: effects ?? this.effects,
-      type: type ?? this.type,
       fxEnabled: fxEnabled ?? this.fxEnabled,
       conte: conte ?? this.conte,
       lanesExpanded: lanesExpanded ?? this.lanesExpanded,
       expandedLaneGroups:
           expandedLaneGroups ?? this.expandedLaneGroups,
+      unread: unread,
     );
   }
 
-  Map<String, dynamic> toJson() => {
+  /// The one kind of track this build has a word for, as a file names it.
+  static const _video = 'video';
+
+  /// The fields [unread] leaves out: what this build was told of the
+  /// track.
+  static const _toldOfUnread = {'id', 'name'};
+
+  Map<String, dynamic> toJson() => switch (unread) {
+    // A track of a kind this build has no word for goes back as the file
+    // wrote it, with what this build was told of it — as a row of one does
+    // (`Layer.toJson`).
+    final unread? => {...unread.json, 'id': id.toJson(), 'name': name},
+    null => _ownJson(),
+  };
+
+  Map<String, dynamic> _ownJson() => {
     'id': id.toJson(),
     'name': name,
     'cuts': cuts.map((cut) => cut.toJson()).toList(),
@@ -163,7 +200,7 @@ class Track {
       'transition': transitionLayer.toJson(),
     if (effects.isNotEmpty)
       'effects': [for (final effect in effects) effect.toJson()],
-    'type': type.name,
+    'type': _video,
     // R8's rule: a default is silence — a switch that is on writes no key.
     if (!fxEnabled) 'fxEnabled': false,
     // R8's rule again: a track no conte stood on writes nothing.
@@ -176,6 +213,17 @@ class Track {
 
   factory Track.fromJson(Map<String, dynamic> json) {
     final id = TrackId.fromJson(json['id'] as Map<String, dynamic>);
+    if (json['type'] != _video) {
+      return Track(
+        id: id,
+        name: json['name'] as String? ?? '',
+        cuts: const [],
+        unread: UnreadJson({
+          for (final MapEntry(:key, :value) in json.entries)
+            if (!_toldOfUnread.contains(key)) key: value,
+        }, kind: json['type']),
+      );
+    }
     final cutsJson = (json['cuts'] as List<dynamic>).cast<Map<String, dynamic>>();
     final cuts = cutsJson.map(Cut.fromJson).toList();
     // No key = an untouched transition row, which the writer leaves out: a
@@ -200,7 +248,6 @@ class Track {
       ]),
       transitionLayer: transitionLayer,
       effects: effects,
-      type: TrackType.values.byName(json['type'] as String),
       fxEnabled: fxEnabled,
       // No key = a track no conte stood on, which the writer leaves out —
       // or one whose cuts' contes say their structure themselves, which
@@ -228,11 +275,11 @@ class Track {
           listEquals(other.seLayers, seLayers) &&
           other.transitionLayer == transitionLayer &&
           listEquals(other.effects, effects) &&
-          other.type == type &&
           other.fxEnabled == fxEnabled &&
           other.conte == conte &&
           other.lanesExpanded == lanesExpanded &&
-          setEquals(other.expandedLaneGroups, expandedLaneGroups);
+          setEquals(other.expandedLaneGroups, expandedLaneGroups) &&
+          other.unread == unread;
 
   @override
   int get hashCode => Object.hash(
@@ -242,16 +289,16 @@ class Track {
     Object.hashAll(seLayers),
     transitionLayer,
     Object.hashAll(effects),
-    type,
     fxEnabled,
     conte,
     lanesExpanded,
     Object.hashAllUnordered(expandedLaneGroups),
+    unread,
   );
 
   @override
   String toString() =>
       'Track(id: $id, name: $name, cuts: $cuts, seLayers: $seLayers, '
-      'transition: $transitionLayer, '
-      'type: $type)';
+      'transition: $transitionLayer'
+      '${unread == null ? '' : ', unread: $unread'})';
 }

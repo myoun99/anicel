@@ -184,7 +184,7 @@ void main() {
                         ),
                       ],
                     ),
-                    activeCutId: const CutId('cut-1'),
+                    stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
                     pixelsPerFrame: pixelsPerFrame,
                     // Pictures still to come: each panel's slot is the wash
                     // it waits on, edge to edge — where a parting meets it.

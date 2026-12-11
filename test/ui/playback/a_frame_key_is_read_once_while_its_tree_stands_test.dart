@@ -136,6 +136,7 @@ void main() {
         paintPaper: picture.paintPaper,
         paperBackground:
             paper?.call() ?? ProjectBackground.defaultBackground,
+        look: null,
       ),
       treeStamp: () => stamp() ?? Object(),
     );
@@ -506,6 +507,7 @@ void main() {
         pasteboardReach: PasteboardReach.whole,
         paintPaper: true,
         paperBackground: const ProjectBackground.color(0xFF102030),
+        look: null,
       );
 
       final asked = pictures.keyOfStack(trees.last, at(cut, 0), page: page);

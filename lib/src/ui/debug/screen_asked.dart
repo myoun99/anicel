@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart' show GpuSampling;
 
 /// What a show of a canvas's screen asked of the engine: the box round the
@@ -71,7 +70,11 @@ abstract final class ScreenAsked {
     _shows += 1;
   }
 
-  /// None shown, as before the first.
-  @visibleForTesting
-  static void debugForget() => _last = null;
+  /// None shown, as before the first: the debug window's reset, and test
+  /// hygiene.
+  ///
+  /// 🔬The reset forgets it with the rest (검증/서피스 12-11 07:34, card
+  /// F-656): a draw line that stood through it read as the window's own,
+  /// where no screen had drawn since — its stages said `no frame yet`.
+  static void forget() => _last = null;
 }

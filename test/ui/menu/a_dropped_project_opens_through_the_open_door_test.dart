@@ -6,7 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/fx_plugin_description.dart';
-import 'package:anicel/src/models/layer_effect.dart' show EffectKind;
+import 'package:anicel/src/models/layer_effect.dart' show EffectKind, LayerEffect;
+import 'package:anicel/src/services/unread_parts.dart';
 import 'package:anicel/src/services/persistence/recent_projects.dart';
 import 'package:anicel/src/services/persistence/recent_projects_store.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -188,6 +189,49 @@ void main() {
       find.descendant(
         of: notice,
         matching: find.text(AppText.strings.openedNewerFormat),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a project wearing an effect of a kind this build has no word '
+      'for opens, told so by the word its file gave (-Q3 「열 때 알림 한 '
+      '번」)', (tester) async {
+    final path = '${spelled(folder.path)}/Glow.anicel';
+    final session = EditorSessionManager(initialProject: createDefaultProject());
+    session.repository.updateTrackEffects(
+      trackId: session.repository.requireProject().tracks.first.id,
+      effects: [
+        LayerEffect.fromJson({
+          'id': {'value': 'fx-glow'},
+          'kind': 'glow2',
+        }),
+      ],
+    );
+    await tester.runAsync(
+      () => session.projectDoor.saveProjectToFile(
+        path,
+        asked: SaveAsked.byAPerson,
+      ),
+    );
+    session.dispose();
+    final projects = await pumpApp(tester);
+    final notice = find.byKey(
+      const ValueKey<String>('opened-unread-parts-notice'),
+    );
+
+    await drop(tester, [path]);
+    await until(tester, () => notice.evaluate().isNotEmpty);
+
+    expect(projects.sessions.length, 2, reason: 'it opened, beside the first');
+    expect(
+      find.descendant(
+        of: notice,
+        matching: find.text(
+          AppText.strings.unreadParts(const [
+            (family: UnreadFamily.effect, name: 'glow2'),
+          ]),
+        ),
       ),
       findsOneWidget,
     );

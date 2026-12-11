@@ -30,7 +30,7 @@ use ndk_sys::{
     AMediaFormat_getFloat, AMediaFormat_getInt32, AMediaFormat_getInt64, AMediaFormat_getString, SeekMode,
 };
 
-use super::{Opened, Pixels, Rate, Why, frame_ticks, sample_reaches, ticks_at};
+use super::{Opened, Pixels, Rate, Why, frame_ticks, no_decoder_for, sample_reaches, ticks_at};
 use crate::colour::{self, Decoded, media_format};
 
 pub const SUPPORTED: bool = true;
@@ -127,7 +127,9 @@ impl Reader {
                     .is_some()
                 && ok(AMediaCodec_start(codec.codec)).is_some();
             if !started {
-                return Err("no decoder for this codec".into());
+                // The codec named by the extractor's MIME, as the Windows
+                // reader names it by its four letters.
+                return Err(no_decoder_for(&CStr::from_ptr(mime).to_string_lossy()));
             }
             codec.started = true;
             AMediaExtractor_selectTrack(extractor.0, index);

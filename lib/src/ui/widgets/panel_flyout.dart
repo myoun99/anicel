@@ -437,6 +437,39 @@ extension PanelFlyoutChoices<T extends Enum> on Iterable<T> {
   );
 }
 
+/// ONE row for a way of looking that is one of two: it reads the other
+/// way, and a press turns to it — keyed [keyValue] whichever it reads.
+///
+/// 🗣️F-691 (유저 2026-12-10): 「팔레트패널이면 작게/카드 이런 전환, 이거
+/// 버튼 두개로 할 이유가 없잖아. 버튼 하나로 하고 누를때마다 바뀌게하고 이름
+/// 바뀌게하면 되잖아. 다른곳도 확인해서 적용」 — ↩️two rows, the way in force
+/// ticked. It reads where a press goes, as the timeline's ⇄ X-sheet button
+/// reads 「X시트로 보기」 on the timeline (`TimelineOrientationToggle`): a
+/// row that read the way in force would say one thing and do the other.
+///
+/// Of two, as the record says: with more, a row could name where a press
+/// goes and not what else there is — the colour panel's four views
+/// (F-684-Q1) are a list (F-691-Q1).
+extension PanelFlyoutSwitch<T> on (T, T) {
+  /// [faceOf] is what a way reads as: its words, and its glyph if it has
+  /// one.
+  PanelFlyoutItem asFlyoutSwitch({
+    required String keyValue,
+    required T now,
+    required ({String label, IconData? icon}) Function(T way) faceOf,
+    required ValueChanged<T> onSwitched,
+  }) {
+    final other = now == $1 ? $2 : $1;
+    final face = faceOf(other);
+    return PanelFlyoutItem(
+      keyValue: keyValue,
+      label: face.label,
+      icon: face.icon,
+      onSelected: () => onSwitched(other),
+    );
+  }
+}
+
 /// How a picker shows one value: the key its row is found by, the words it
 /// reads, and the glyph it wears when it has one.
 class PanelFlyoutChoice {
@@ -946,11 +979,13 @@ Future<bool?> _showFlyout(
             // would be unreachable on a tablet. 소재 lives inside the child,
             // where a finger can get to it.
             //
-            // A SPLIT row ([PanelFlyoutItem.splits]) takes it on its body
-            // as a plain row does; its ▸ end is the opener ([_HoverReporter]).
-            enabled:
-                entry.enabled &&
-                (entry.submenuBuilder == null || entry.splits),
+            // A SPLIT row ([PanelFlyoutItem.splits]) takes it on its body,
+            // on the body's own ink ([_pickedOnItsOwnInk]); its ▸ end is the
+            // opener ([_HoverReporter]). 🗣️F-682 (유저 2026-12-10): 「실행쪽
+            // 버튼에 호버해도 상세표시쪽 버튼도 호버색 바뀌는데, 호버한
+            // 버튼만 제대로 심플하게 호버색되도록」 — this item's ink lay
+            // over the whole row, its ▸ end with it.
+            enabled: entry.enabled && entry.submenuBuilder == null,
             height: flyoutRowHeight,
             // ⛔The row pads itself, from the INSIDE. `PopupMenuItem`'s own
             // padding would sit outside the ink, so a lit row would stop
@@ -961,14 +996,20 @@ Future<bool?> _showFlyout(
             // EVERY row reports where the pointer is, including the ones
             // with no child: entering a plain row is what CLOSES an open
             // submenu, which is the half that was missing.
-            child: _HoverReporter(
-              entry: entry,
-              open: open,
-              pointing: pointing,
-              depth: 0,
-              child: _warnedBelow(
-                entry,
-                _rowFace(entry, bindings: bindings, onAction: pressAction),
+            child: _undimmedIfSplit(
+              entry,
+              _HoverReporter(
+                entry: entry,
+                open: open,
+                pointing: pointing,
+                depth: 0,
+                child: _warnedBelow(
+                  entry,
+                  _topRowBody(
+                    entry,
+                    _rowFace(entry, bindings: bindings, onAction: pressAction),
+                  ),
+                ),
               ),
             ),
           ),
@@ -1320,8 +1361,11 @@ class _HoverReporter extends StatelessWidget {
   final int depth;
   final Widget child;
 
-  void _report(BuildContext context) {
-    final builder = _levelOpened;
+  /// What pointing at this row does — at a split row's body, [opens] is
+  /// false: the body is a press, and pointing at it closes the levels below
+  /// as a plain row does.
+  void _report(BuildContext context, {bool opens = true}) {
+    final builder = opens ? _levelOpened : null;
     if (builder == null) {
       open.value = _levelsAbove;
       return;
@@ -1387,34 +1431,68 @@ class _HoverReporter extends StatelessWidget {
 
 
   @override
-  Widget build(BuildContext context) => MouseRegion(
+  Widget build(BuildContext context) => switch (entry) {
+    PanelFlyoutItem(submenuBuilder: null) => _pointedAt(
+      context,
+      key: entry.keyValue,
+      child: _litWhileHeldOver(child),
+    ),
+    // 🗣️F-682 (유저 2026-12-10): 「호버한 버튼만 제대로 심플하게
+    // 호버색되도록」 — a SPLIT row is pointed at by halves, as the pill's
+    // button and its caret are hovered apart (`StrapIconButton`): its body
+    // lights itself and opens nothing, its ▸ end opens the level and is lit
+    // while it is up. ↩️The row was one region, so a hover on the body
+    // opened the level and lit the ▸ end with it.
+    PanelFlyoutItem(splits: true) => Row(
+      children: [
+        Expanded(
+          child: _pointedAt(
+            context,
+            key: entry.keyValue,
+            opens: false,
+            child: _litWhileHeldOver(child),
+          ),
+        ),
+        _pointedAt(
+          context,
+          key: '${entry.keyValue}-opener',
+          child: entry.enabled
+              ? _opening(context, _opener(entry))
+              : _opener(entry),
+        ),
+      ],
+    ),
+    _ => _pointedAt(
+      context,
+      key: entry.keyValue,
+      child: _opening(context, child),
+    ),
+  };
+
+  /// [child] as the hover and a held press find it, under [key]: entering
+  /// it reports it ([_report]) — and leaving it, if nothing else took the
+  /// hover meanwhile, clears it.
+  Widget _pointedAt(
+    BuildContext context, {
+    required String key,
+    bool opens = true,
+    required Widget child,
+  }) => MouseRegion(
     onEnter: (_) {
-      pointing.hovered.value = entry.keyValue;
-      _report(context);
+      pointing.hovered.value = key;
+      _report(context, opens: opens);
     },
     onExit: (_) {
-      if (pointing.hovered.value == entry.keyValue) {
+      if (pointing.hovered.value == key) {
         pointing.hovered.value = null;
       }
     },
     child: MetaData(
       metaData: _PointedRow(
-        key: entry.keyValue,
-        point: () => _report(context),
+        key: key,
+        point: () => _report(context, opens: opens),
       ),
-      child: switch (entry) {
-        PanelFlyoutItem(submenuBuilder: null) => _litWhileHeldOver(child),
-        PanelFlyoutItem(splits: true) => Row(
-          children: [
-            Expanded(child: _litWhileHeldOver(child)),
-            if (entry.enabled)
-              _opening(context, _opener(entry))
-            else
-              _opener(entry),
-          ],
-        ),
-        _ => _opening(context, child),
-      },
+      child: child,
     ),
   );
 
@@ -1482,6 +1560,44 @@ class _HoverReporter extends StatelessWidget {
     );
   }
 }
+
+/// [child], a row that picks [item] on its own ink: every row of a level,
+/// and a split row's body in the top list ([_topRowBody]) — whose ink must
+/// stop short of its ▸ end, as the list's own item's would not.
+Widget _pickedOnItsOwnInk(
+  PanelFlyoutItem item, {
+  Key? key,
+  required void Function(BuildContext row) onPicked,
+  required Widget child,
+}) => Builder(
+  builder: (row) => ControlPressClaim(
+    onPressed: item.enabled ? () => onPicked(row) : null,
+    child: InkWell(
+      mouseCursor: AppCursors.press,
+      key: key,
+      onTap: silentPress(item.enabled ? () => onPicked(row) : null),
+      child: child,
+    ),
+  ),
+);
+
+/// [face], a row of the top list: a split row's body picks it on its own
+/// ink and closes the list with it, as the list's item does for a plain
+/// row.
+Widget _topRowBody(PanelFlyoutItem entry, Widget face) => entry.splits
+    ? _pickedOnItsOwnInk(
+        entry,
+        onPicked: (row) => Navigator.of(row).pop(entry),
+        child: face,
+      )
+    : face;
+
+/// [row] at full strength where it is a split row's: the list's item is
+/// disabled under it ([_pickedOnItsOwnInk]), and a disabled item dims what
+/// it holds ([_ControlsAtFullStrength]) — its dark look is its ink's
+/// ([_inkFor]), not the item's.
+Widget _undimmedIfSplit(PanelFlyoutItem entry, Widget row) =>
+    entry.splits ? _ControlsAtFullStrength(child: row) : row;
 
 /// A split row's ▸ end ([PanelFlyoutItem.splits]) — the pill's caret, in a
 /// menu: the glyph a row with a level wears ([_itemBody]), standing in a
@@ -1630,22 +1746,15 @@ class _SubmenuLayer extends StatelessWidget {
                             key: ValueKey<String>(item.keyValue),
                             child: _rowFace(item, bindings: bindings),
                           )
-                        : ControlPressClaim(
-                            onPressed: item.enabled
-                                ? () => onPicked(item)
-                                : null,
-                            child: InkWell(
-                              mouseCursor: AppCursors.press,
-                              key: ValueKey<String>(item.keyValue),
-                              onTap: silentPress(
-                                item.enabled ? () => onPicked(item) : null,
-                              ),
-                              // ⛔The SAME row surface and the SAME body the
-                              // parent list draws — a submenu that laid
-                              // itself out would drift from the list it
-                              // belongs to.
-                              child: _rowFace(item, bindings: bindings),
-                            ),
+                        : _pickedOnItsOwnInk(
+                            item,
+                            key: ValueKey<String>(item.keyValue),
+                            onPicked: (_) => onPicked(item),
+                            // ⛔The SAME row surface and the SAME body the
+                            // parent list draws — a submenu that laid
+                            // itself out would drift from the list it
+                            // belongs to.
+                            child: _rowFace(item, bindings: bindings),
                           ),
                   ),
                 },

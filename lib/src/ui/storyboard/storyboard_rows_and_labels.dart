@@ -28,7 +28,26 @@ class _StoryboardRowsAndLabels {
   /// of every cut it had shown). Every pass is another, so a row is kept
   /// while its facts hold and no longer — the windowed rows' keep, laid
   /// so (`_KeptRailRows` was a keep of its own until 11-19).
-  final WindowMoveKeep _kept = WindowMoveKeep();
+  final WindowMoveKeep _carriedKept = WindowMoveKeep();
+
+  /// What the frozen rows' band keeps of its rows, as [_carriedKept] the
+  /// rows the scroll carries: its own, so neither column's pass lets go of
+  /// the other's rows (F-689). The band lays its rows inside [onTheBand].
+  final WindowMoveKeep _bandKept = WindowMoveKeep();
+  bool _laysTheBand = false;
+
+  /// The keep of the rows being laid: the band's inside [onTheBand].
+  WindowMoveKeep get _kept => _laysTheBand ? _bandKept : _carriedKept;
+
+  /// [lay]'s rows, laid on the frozen rows' band ([_bandKept]).
+  List<Widget> onTheBand(List<Widget> Function() lay) {
+    _laysTheBand = true;
+    try {
+      return lay();
+    } finally {
+      _laysTheBand = false;
+    }
+  }
 
   /// A lane list's labels — [rowId]'s lanes, row for row with [lanes] —
   /// laid as the table lays the lanes ([_laidLanes]), each made to select
@@ -798,7 +817,7 @@ class _StoryboardRowsAndLabels {
     final head = projectionRowInHandOn(
       track.cuts,
       LayerRowAddress(rowId),
-      standingIn: _state.widget.activeCutId,
+      standingIn: _state._stoodIn,
     );
     if (head == null || !_headVerbsWired) {
       return (
@@ -857,7 +876,7 @@ class _StoryboardRowsAndLabels {
             icon: layerKindIcon(LayerKind.camera),
             label: trackCameraRowName(
               now.cuts,
-              standingIn: _state.widget.activeCutId,
+              standingIn: _state._stoodIn,
             ),
           ),
       ],
@@ -936,7 +955,7 @@ class _StoryboardRowsAndLabels {
       keyName: 'camera',
       name: trackCameraRowName(
         track.cuts,
-        standingIn: _state.widget.activeCutId,
+        standingIn: _state._stoodIn,
       ),
       height: _state._railRows._cameraExtent(track),
     ),
@@ -1081,7 +1100,7 @@ class _StoryboardRowsAndLabels {
       // Its twirl — the timeline row's — opens the row's lanes under it
       // (I-73 ④ⓔ), the rows at its seat in every cut as one; a row riding
       // the conte opens its own (I-99), as on the timeline.
-      hasLanes: _state._railRows._conteLanes(track, seat).isNotEmpty,
+      hasLanes: rowTwirlsLanes(head.row, head.cut.layers),
       lanesExpanded: _state._railRows._conteLanesOpen(track, seat),
       onToggleLanes: _twirlTurning(
         () => switch (_state._railRows._trackNamed(trackId)) {
@@ -1246,7 +1265,7 @@ class _StoryboardRowsAndLabels {
         verbs: _headVerbs,
         // The twirl is the SE row's own (F-360), the timeline's — pressed
         // with the row the label stands for at the press ([BerthRow]).
-        hasLanes: _state._railRows._seLanes(track, slot).isNotEmpty,
+        hasLanes: rowTwirlsLanes(layer, track.seLayers),
         lanesExpanded: _state._railRows._seLanesOpen(track, slot),
         onToggleLanes: widget.onToggleLayerLanes,
         onLayerOpacityChanged: widget.onLayerOpacityChanged,
@@ -1286,10 +1305,18 @@ class _StoryboardRowsAndLabels {
     ];
     Widget split(Widget row) =>
         _state._railRows._withTrackLaneSplitter(trackId, row);
-    if (hooks == null || hooks.onTrackUpdate == null || trackCount < 2) {
+    if (hooks == null ||
+        hooks.onTrackUpdate == null ||
+        trackCount < 2 ||
+        track.unread != null) {
       // One track cannot be re-ordered, and a rail with no hooks is
       // display-only — and the row SELECTS all the same (F-322; 08-29:
       // 「v행트랙이든 뭐든 선택범위는 작동하게」). ↩️It stayed a plain label.
+      // A track of a kind this build has no word for stands where it stood
+      // (🗣️files-open-across-versions-from-the-public-release-Q4 「제자리에
+      // 고정」) — and, unlike such a layer row, is not deleted either: this
+      // build has no hand that deletes a track (-Q9 「지우기 없이 고정」,
+      // 유저 12-11).
       return _keptRow(
         ('v', trackId),
         (piece: label, wears: null),

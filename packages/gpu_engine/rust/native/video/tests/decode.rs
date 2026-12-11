@@ -570,20 +570,22 @@ fn a_movie_is_as_long_as_its_pictures_not_its_sound() {
     }
 }
 
+/// 🗣️유저 12-10 (a-session-opens-at-most-eight-movies-Q1 = 2): as many
+/// movies open as are asked for. ↩️The ninth was refused till then.
 #[test]
-fn eight_movies_open_at_once_and_a_ninth_is_refused() {
+fn every_movie_asked_for_opens_and_a_slot_let_go_is_taken_again() {
     let _turn = one_at_a_time();
     let Some((path, _)) = laid_movie() else { return };
     let path = path.path().to_str().expect("UTF-8");
-    let handles: Vec<i32> = (0..8).map(|_| open(path)).collect();
-    assert_eq!(handles, (1..=8).collect::<Vec<_>>(), "handles count from one");
-    assert_eq!(open(path), 0, "a ninth");
-    assert_eq!(error(), "too many movies are open at once");
+    let handles: Vec<i32> = (0..10).map(|_| open(path)).collect();
+    assert_eq!(handles, (1..=10).collect::<Vec<_>>(), "handles count from one, past eight");
     qa_video_decode_close(3);
     assert_eq!(open(path), 3, "the one let go is the first free again");
-    assert!(info(5).is_some(), "the others are untouched");
+    assert!(info(9).is_some(), "the others are untouched");
     qa_video_decode_close_all();
-    assert!(info(5).is_none(), "and close_all closes them all");
+    assert!(info(9).is_none(), "and close_all closes them all");
+    assert_eq!(open(path), 1, "every slot free again");
+    qa_video_decode_close_all();
 }
 
 fn open_nv12(path: &std::path::Path) -> i32 {

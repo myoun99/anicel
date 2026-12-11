@@ -6,6 +6,7 @@ import 'cut.dart';
 import 'cut_id.dart';
 import 'layer.dart';
 import 'layer_id.dart';
+import 'layer_kind.dart';
 import 'layer_link_registry.dart';
 import 'project.dart';
 import 'track.dart';
@@ -572,6 +573,7 @@ final class _Structure {
       key: key,
       head: ConteHead.of(member),
       kind: member.kind,
+      unreadKind: member.unread?.json['kind'],
       attachedMode: member.attachedMode,
     );
     final at = switch (after) {
@@ -813,10 +815,11 @@ Cut _laidCut(_GroupOf group, _Structure structure) {
     for (final (index, key) in structure.order.indexed)
       if (key == null)
         structure.baseHead!.wornBy(base)
-      else
+      else if (byId[mine[key]] ??
+              _fillFor(structure.entries[key]!, idOf[key]!, base)
+          case final row?)
         _worn(
-          byId[mine[key]] ??
-              _fillFor(structure.entries[key]!, idOf[key]!, base),
+          row,
           structure.entries[key]!,
           (
             base: base,
@@ -922,13 +925,20 @@ Layer _worn(Layer row, ConteEntry entry, _Stand stand) {
 /// which rows a cut's sheet prints was the cut's. The conte row's sheet
 /// switch is its head's since Q22 (유저: 「콘티행은 그런부분 글로벌이니까
 /// 아니면 글로벌시키고 넣고 머리로 하나」).
-Layer _fillFor(ConteEntry entry, LayerId id, Layer base) => Layer(
-  id: id,
-  name: entry.head.name,
-  frames: const [],
-  kind: entry.kind,
-  attachedToLayerId: entry.isFolder ? null : base.id,
-  attachedMode: entry.attachedMode,
-  folderId: base.folderId,
-  conteKey: entry.key,
-);
+///
+/// None for an entry of a kind this build has no word for: a row of it is
+/// read, never made (🗣️-Q3 12-10) — the cut stands without it till a
+/// build that knows the kind lays it.
+Layer? _fillFor(ConteEntry entry, LayerId id, Layer base) =>
+    entry.kind == LayerKind.unread
+    ? null
+    : Layer(
+        id: id,
+        name: entry.head.name,
+        frames: const [],
+        kind: entry.kind,
+        attachedToLayerId: entry.isFolder ? null : base.id,
+        attachedMode: entry.attachedMode,
+        folderId: base.folderId,
+        conteKey: entry.key,
+      );

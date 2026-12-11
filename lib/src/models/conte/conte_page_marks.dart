@@ -14,6 +14,7 @@ import '../sheet_paint_layer.dart';
 import 'conte_ink_windows.dart';
 import 'conte_sheet_layout.dart';
 import 'conte_sheet_source.dart';
+import 'conte_words_size.dart';
 import 'conte_words.dart';
 
 /// The conte's ink — what its words print in, and what the ACTION field
@@ -21,15 +22,11 @@ import 'conte_words.dart';
 const int conteInkArgb = 0xFF101010;
 const int _ink = conteInkArgb;
 
-/// A cell's ACTION and DIALOGUE size — the printed words and the field that
-/// edits them in place.
-const double conteCellTextSize = 8.5;
-
 /// The conte's line, as many times its words' size: the panel's text style
 /// (`conteTextStyle`), the PDF and the cover set every line so.
 const double conteLineHeight = 1.25;
 
-/// One line of a cell's words — a cell's fixed lines stand one apart.
+/// One line of a cell's fixed lines — they stand one apart.
 const double _cellLine = conteCellTextSize * conteLineHeight;
 
 const int _rule = 0xFF404040;
@@ -606,14 +603,14 @@ Iterable<SheetMark> _cell(
     SheetPaintLayer.content,
     text: cell.source.action,
     slot: _below(action, conteActionWordsDrop(cell, words: words)),
-    size: conteCellTextSize,
+    size: source.wordsSize,
     argb: _ink,
   );
   yield SheetWords(
     SheetPaintLayer.content,
     text: contePrintedDialogueFor(source, cell),
     slot: cell.dialogueRect.deflate(4),
-    size: conteCellTextSize,
+    size: source.wordsSize,
     argb: _ink,
   );
 }

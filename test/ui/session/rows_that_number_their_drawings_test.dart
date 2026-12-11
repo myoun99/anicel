@@ -4,6 +4,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/ui/session/block_naming.dart';
+import '../../helpers/a_row_of_a_kind_unread.dart';
 
 /// Which ROWS 자동 이름 지정 numbers (I-18). The kinds are the table's
 /// column ([LayerKind.numbersItsDrawings], pinned in `layer_kind_test`);
@@ -11,12 +12,14 @@ import 'package:anicel/src/ui/session/block_naming.dart';
 void main() {
   test('a row of its own answers as its kind does', () {
     for (final kind in LayerKind.values) {
-      final row = Layer(
-        id: const LayerId('row'),
-        name: 'R',
-        frames: const [],
-        kind: kind,
-      );
+      final row = kind == LayerKind.unread
+          ? aRowOfAKindUnread()
+          : Layer(
+              id: const LayerId('row'),
+              name: 'R',
+              frames: const [],
+              kind: kind,
+            );
       expect(
         rowNumbersItsDrawings(row),
         kind.numbersItsDrawings,

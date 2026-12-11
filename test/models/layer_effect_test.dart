@@ -358,14 +358,17 @@ void main() {
       expect(blurred.toJson().containsKey('stand'), isFalse);
     });
 
-    test('an unknown effect kind is a FormatException, not a silent drop', () {
-      expect(
-        () => LayerEffect.fromJson({
-          'id': const EffectId('e').toJson(),
-          'kind': 'timeWarp',
-        }),
-        throwsA(isA<ArgumentError>()),
-      );
+    test('an unknown effect kind is kept as written, not a silent drop', () {
+      // ↩️🗣️It was refused, and the whole file with it, till a newer
+      // Anicel's file opened in an older one with what it could not read
+      // left as warnings (유저 12-10, card
+      // files-open-across-versions-from-the-public-release -Q3;
+      // an_effect_of_a_kind_unread_stays_as_written_test.dart).
+      final json = {'id': const EffectId('e').toJson(), 'kind': 'timeWarp'};
+      final effect = LayerEffect.fromJson(json);
+
+      expect(effect.kind, EffectKind.unread);
+      expect(effect.toJson(), json);
     });
   });
 
@@ -394,8 +397,15 @@ void main() {
     test('a row authors an effect chain unless it has no picture to filter', () {
       // The camera is the frame rather than a thing inside it, and the
       // TRANSITION row is read-only notation on the track's axis — a grade
-      // on a boundary annotation would have nothing to grade.
-      const chainless = {LayerKind.camera, LayerKind.transition};
+      // on a boundary annotation would have nothing to grade. A row of a
+      // kind this build has no word for draws nothing here, and is only
+      // deleted (🗣️-Q4 12-10, files-open-across-versions-from-the-public-
+      // release).
+      const chainless = {
+        LayerKind.camera,
+        LayerKind.transition,
+        LayerKind.unread,
+      };
       for (final kind in LayerKind.values) {
         expect(
           kind.hasLayerEffects,

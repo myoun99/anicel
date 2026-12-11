@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/painting.dart';
 
+import '../text/laid_out_glyph.dart' show laidOutGlyph;
+
 /// How a sheet sets the words of a text box — the form the field types them
 /// in, so the editing happens on the printed glyphs.
 enum SheetTextForm {
@@ -31,12 +33,16 @@ enum SheetTextForm {
 }
 
 /// [text] laid out on one line, as wide as it runs — what [SheetLinePlace]
-/// stands in a box. The caller disposes it.
-TextPainter sheetLine(String text, TextStyle style) => TextPainter(
-  text: TextSpan(text: text, style: style),
-  textDirection: TextDirection.ltr,
-  maxLines: 1,
-)..layout();
+/// stands in a box. From the one glyph cache (UI-R16, [laidOutGlyph]), as
+/// every word a sheet sets on one line is: shared, so the caller never
+/// disposes it.
+///
+/// 🔬↩️It was laid out afresh at every paint and every keystroke measured,
+/// and a box's value the same at each — a sheet printed again (a cut
+/// crossed, a value typed) set every header word of it once more (card
+/// the-sheet-lays-its-own-words-every-paint, 12-11).
+TextPainter sheetLine(String text, TextStyle style) =>
+    laidOutGlyph(text, style, maxWidth: double.infinity);
 
 /// Where a [sheetLine] stands in the rect a sheet sets it in — one answer for
 /// the printer, for what the open field hides, and for the field itself.

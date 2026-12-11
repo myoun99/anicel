@@ -12,12 +12,12 @@ use crate::colour::{BT601, BT709, UNSPECIFIED};
 
 /// The error buffer and the slots are the process's: a test that reads
 /// either holds this, so another's failure does not answer for its own.
-fn one_at_a_time() -> MutexGuard<'static, ()> {
+pub(super) fn one_at_a_time() -> MutexGuard<'static, ()> {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn last_error() -> String {
+pub(super) fn last_error() -> String {
     // SAFETY: the buffer is NUL-terminated, and this test's own lock keeps
     // the next failure from rewriting it under the read.
     unsafe { CStr::from_ptr(qa_video_decode_last_error()) }.to_string_lossy().into_owned()
@@ -266,14 +266,15 @@ fn the_law_settles_size_rate_and_length_once() {
 }
 
 #[test]
-fn the_first_free_slot_is_taken_and_none_past_the_last() {
+fn the_first_free_slot_is_taken_and_a_new_one_past_the_last() {
+    // 🗣️-Q1 = 2 (12-10): no slot count refuses an open.
     let _turn = one_at_a_time();
-    let held: Vec<usize> = std::iter::from_fn(take).collect();
-    assert!(!held.is_empty(), "LIVENESS: a slot was free");
-    assert_eq!(take(), None, "all spoken for");
+    let held: Vec<usize> = (0..12).map(|_| take().0).collect();
+    let fresh: std::collections::HashSet<_> = held.iter().collect();
+    assert_eq!(fresh.len(), held.len(), "each open its own slot");
     let lent = held[held.len() / 2];
     release(lent);
-    assert_eq!(take(), Some(lent), "the one let go is the first free again");
+    assert_eq!(take().0, lent, "the one let go is the first free again");
     for index in held {
         release(index);
     }
@@ -306,7 +307,7 @@ fn a_span_is_checked_before_any_backend_sees_it() {
 #[test]
 fn a_handle_that_names_nothing_is_refused() {
     let _turn = one_at_a_time();
-    for handle in [0, -1, DOCS as i32 + 1, i32::MAX] {
+    for handle in [0, -1, 1_000_000, i32::MAX] {
         // SAFETY (each): null out-parameters and buffer, which are refused.
         assert_eq!(unsafe { qa_video_decode_info(handle, null(), null(), null(), null(), null()) }, 0);
         assert_eq!(last_error(), "no document is open", "info on {handle}");
@@ -318,4 +319,31 @@ fn a_handle_that_names_nothing_is_refused() {
 
 fn null<T>() -> *mut T {
     std::ptr::null_mut()
+}
+
+/// What the Windows reader says when no decoder takes a movie's codec: the
+/// codec by its four letters and its family, from either way Media
+/// Foundation spells them (card a-prores-mov-does-not-open-on-windows).
+#[cfg(windows)]
+#[test]
+fn a_codec_with_no_decoder_is_named_by_its_four_letters() {
+    use windows::Win32::Media::MediaFoundation::{MF_MT_SUBTYPE, MFCreateMediaType, MFVideoFormat_HEVC};
+    use windows::core::GUID;
+
+    let said = |subtype: GUID| {
+        // SAFETY: plain COM calls on a media type made here.
+        let stored = unsafe { MFCreateMediaType() }.unwrap();
+        unsafe { stored.SetGUID(&MF_MT_SUBTYPE, &subtype) }.unwrap();
+        os::no_decoder(Some(&stored)).into_owned()
+    };
+    // 🔬What the MPEG-4 source names a ProRes LT movie's stored type.
+    let prores = GUID::from_u128(0x6170_6373_767a_494d_b478_f29d_25dc_9037);
+    assert_eq!(said(prores), "no decoder on this device for this codec (ProRes 'apcs')");
+    assert_eq!(said(MFVideoFormat_HEVC), "no decoder on this device for this codec (HEVC 'HEVC')");
+    let unknown = GUID::from_u128(0x6463_6261_0000_0010_8000_00aa_0038_9b71);
+    assert_eq!(said(unknown), "no decoder on this device for this codec ('abcd')");
+    // A subtype of no letters — RGB32 is FourCC 22 — and none at all.
+    let rgb32 = GUID::from_u128(0x0000_0016_0000_0010_8000_00aa_0038_9b71);
+    assert_eq!(said(rgb32), "no decoder on this device for this codec");
+    assert_eq!(os::no_decoder(None), "no decoder on this device for this codec");
 }

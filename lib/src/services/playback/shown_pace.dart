@@ -44,10 +44,19 @@ final class ShownPace {
     }
   }
 
+  /// When the run last fell behind its clock ([fellBehind]) since it
+  /// started counting.
+  Duration? _behindAt;
+
+  /// The run fell behind its clock: a frame gone over or whose picture
+  /// never came, its clock put back to a picture, a wait for one.
+  void fellBehind() => _behindAt = _now();
+
   /// The run starts counting afresh: it began, or was put on a frame.
   void clear() {
     _left.clear();
     _told = 0;
+    _behindAt = null;
   }
 
   /// The frames a second the run showed over the last [window] — null till
@@ -60,6 +69,38 @@ final class ShownPace {
       return null;
     }
     final now = _now();
+    var (:gaps, :spanned, :standing) = _gapsOver(now);
+    spanned += standing;
+    if (spanned <= Duration.zero) {
+      return null;
+    }
+    return gaps * Duration.microsecondsPerSecond / spanned.inMicroseconds;
+  }
+
+  /// Whether the run kept its clock over the last [window]: nothing fell
+  /// behind it ([fellBehind]), and it stands no longer than any gap before
+  /// it ([perSecond]'s stand) — false till it has left two frames since it
+  /// started counting ([clear]).
+  ///
+  /// 🗣️I-208-Q3 = 1 (유저 2026-12-10): 「목표는 프로젝트 값 그대로 · 따라가면
+  /// 같은 값」 — a run that keeps its clock reads the project's own rate, and
+  /// one behind it its pace: a whole frame rounded against the rate's
+  /// whole number would part 23.976 from its own clock.
+  bool keepsTime() {
+    if (_told < 2) {
+      return false;
+    }
+    final now = _now();
+    if (_behindAt case final at? when at > now - window) {
+      return false;
+    }
+    return _gapsOver(now).standing == Duration.zero;
+  }
+
+  /// The gaps between the frames told over the last [window] at [now],
+  /// the time they span, and the time the run has stood since its last —
+  /// counted only once that is longer than any gap before it.
+  ({int gaps, Duration spanned, Duration standing}) _gapsOver(Duration now) {
     var gaps = 0;
     var spanned = Duration.zero;
     var longest = Duration.zero;
@@ -73,12 +114,10 @@ final class ShownPace {
       }
     }
     final standing = now - _left.last;
-    if (standing > longest) {
-      spanned += standing;
-    }
-    if (spanned <= Duration.zero) {
-      return null;
-    }
-    return gaps * Duration.microsecondsPerSecond / spanned.inMicroseconds;
+    return (
+      gaps: gaps,
+      spanned: spanned,
+      standing: standing > longest ? standing : Duration.zero,
+    );
   }
 }

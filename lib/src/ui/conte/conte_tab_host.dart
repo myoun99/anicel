@@ -18,6 +18,7 @@ import '../../models/rows_as_printed.dart';
 import '../../models/sheet_marks.dart' show SheetPicture;
 import '../../models/timeline_row_address.dart';
 import '../../models/track_id.dart';
+import '../../services/command.dart' show Command;
 import '../../services/project_lookup.dart'
     show brushFrameKeyIn, cutPositionOf;
 import '../brush/brush_canvas_panel.dart'
@@ -30,6 +31,7 @@ import '../sheet/sheet_ink_layer.dart'
 import '../sheet/sheet_photo_drop.dart';
 import '../brush/brush_edit_cache_invalidation_sink.dart';
 import '../brush/brush_tool_state.dart';
+import '../brush/temporary_tool.dart' show ToolHoldMemory;
 import '../brush/canvas_book.dart';
 import '../canvas/active_stroke_overlay.dart';
 import '../canvas/picture_up_view.dart' show PaperViews;
@@ -42,6 +44,7 @@ import '../timeline/memo_token.dart' show AsPrinted;
 import '../dialogs/conte_format_window.dart';
 import '../dialogs/dialog_verb.dart';
 import '../text/app_strings.dart';
+import '../text/imported_fonts.dart' show ImportedFonts;
 import '../timesheet/cut_sheet_document.dart' show paperWords;
 import '../widgets/app_icon_button.dart';
 import '../widgets/page_turn_bar.dart' show viewerPage;
@@ -73,13 +76,19 @@ class ConteTabHost extends StatefulWidget {
     this.inkController,
     this.pictures,
     this.brushToolState,
+    this.toolHold,
     this.brushAllowed = false,
     this.onBrushAllowedChanged,
     this.imageFor,
     this.imageRepaint,
+    this.fonts,
   });
 
   final EditorSessionManager session;
+
+  /// The faces brought and carried, which the format window's font row
+  /// lists (I-215).
+  final ImportedFonts? fonts;
 
   /// A media image by its asset path — the company logo each body page
   /// prints top-right, the cover's picture. The workspace's decode cache,
@@ -115,6 +124,9 @@ class ConteTabHost extends StatefulWidget {
   /// The editor's current brush/eraser LISTENABLE (R18 UI-3): only the
   /// ink overlay subscribes — tool switches never rebuild the document.
   final ValueListenable<BrushToolState>? brushToolState;
+
+  /// Pass-through — see [SheetCanvasPanel.toolHold].
+  final ToolHoldMemory? toolHold;
 
   /// The sheet's brush switch (브러시 허용): off protects the page from
   /// stray pen marks AND turns taps back into cell selection (the tap layer
@@ -530,8 +542,11 @@ class _ConteTabHostState extends State<ConteTabHost> {
           blankPage: info.conteBlankPage,
           fixedText: info.conteFixedText,
           cameraRoom: info.conteCameraRoom,
+          wordsSize: info.conteWordsSize,
+          fontFamily: info.conteFontFamily,
         ),
         cuts: _formatCuts(),
+        fonts: widget.fonts,
       ),
       commit: (save) => _session.cutVerbs.saveConteFormat(
         _session.timesheetInfo.copyWith(
@@ -541,12 +556,24 @@ class _ConteTabHostState extends State<ConteTabHost> {
           conteBlankPage: save.format.blankPage,
           conteFixedText: save.format.fixedText,
           conteCameraRoom: save.format.cameraRoom,
+          conteWordsSize: save.format.wordsSize,
+          conteFontFamily: () => save.format.fontFamily,
         ),
         cameraRoom: save.cutCameraRoom,
         fixedText: save.cutFixedText,
+        fontsJoining: _fontsJoining(save.format.fontFamily),
       ),
     );
   }
+
+  /// The files of [family] — the one the paper's words are now set in —
+  /// joining the project, as a text's do when it is set (I-215): another
+  /// machine opening the work sets the paper as this one does.
+  Command? _fontsJoining(String? family) => family == null
+      ? null
+      : _session.projectFonts.joiningOf(
+          widget.fonts?.filesSetWith(family) ?? const [],
+        );
 
   /// The cuts the format window's 컷 설정 row is about
   /// ([CutVerbs.addressedCutIds], as the cut button's picks are): the
@@ -621,6 +648,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
       book: pages.isEmpty ? null : book,
       drawingOn: _drawing && pages.isNotEmpty,
       brushToolState: widget.brushToolState,
+      toolHold: widget.toolHold,
       strokeHold: _strokeHold,
       content: (context, views) => LayoutBuilder(
         builder: (context, box) => _book(context, views, box.biggest),

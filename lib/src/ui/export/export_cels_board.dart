@@ -24,6 +24,7 @@ import '../widgets/boolean_dot.dart';
 import '../widgets/ellipsis_text.dart';
 import '../widgets/pill_strip.dart';
 import 'export_cel_group_plan.dart';
+import 'export_cels_sheet_strips.dart';
 
 /// ONE ROW of the Cels tab's list — a series of FILES: what its switch says
 /// and the files that stand on it, a block each — a stack of the cut the
@@ -165,7 +166,9 @@ class ExportCelsBoard extends StatefulWidget {
     required this.enabled,
     required this.onRowSwitched,
     required this.onStoodOn,
-    required this.onSheetPressed,
+    required this.onSheetSwitched,
+    required this.onSheetShown,
+    required this.sheetNow,
     this.rulesNeed = 0,
     this.folderColumns = const [],
     this.layerFolderOf,
@@ -203,7 +206,22 @@ class ExportCelsBoard extends StatefulWidget {
   /// A row's switch, pressed: what its files should become.
   final void Function(ExportCelsBoardRow row, bool on) onRowSwitched;
   final ValueChanged<ExportCelsBoardRow> onStoodOn;
-  final ValueChanged<ExportListSheet> onSheetPressed;
+
+  /// A block's switch, pressed — or painted by a drag from another
+  /// ([RailColumnSwipe]): its file turned off, or back on, or told why it
+  /// can be none.
+  final ValueChanged<ExportListSheet> onSheetSwitched;
+
+  /// A block pressed, or passed by a drag along its row: the row stood on,
+  /// and the preview shows it.
+  final void Function(ExportCelsBoardRow row, ExportListSheet sheet)
+  onSheetShown;
+
+  /// [rowId]'s file [sheetId] as things stand NOW — what a drag from a
+  /// switch reads as it paints: the press has written before the board is
+  /// built again, so [rows] can still hold what it was
+  /// (`RailColumnSwipe`'s live columns).
+  final ExportListSheet? Function(String rowId, String sheetId) sheetNow;
 
   /// The project's and the cut's folders, where the rule makes them —
   /// none, one or two columns.
@@ -235,17 +253,38 @@ class ExportCelsBoard extends StatefulWidget {
   /// The band's height.
   static const double bandHeight = 28;
 
-  /// How many rows the list shows at once.
+  /// How many timeline rows' room the list stands in.
+  ///
+  /// ⚖️F-688 GREW THE ROW, NOT THE BOARD (캔버스 베이스 패널, 2026-12-10):
+  /// a row of blocks stands taller by its switches' strip ([rowHeightIn]),
+  /// and the board keeps the room it had, so fewer of them show in it. Eight
+  /// of the taller rows would have stood the board 96px taller, taken from
+  /// the preview over it — in the window's least, the envelope's own 8px
+  /// shown at 4. ↩️Eight rows of the board, while a row was the timeline's.
   static const int rowsShown = 8;
 
-  /// What the board stands as tall as: the band, [rowsShown] rows, and the
-  /// horizontal bar's lane under its hairline, inside its outline.
+  /// What the board stands as tall as: the band, [rowsShown] timeline rows,
+  /// and the horizontal bar's lane under its hairline, inside its outline.
   static double heightIn(BuildContext context) =>
       bandHeight +
       rowsShown * timelineLayerRowHeightIn(context) +
       1 +
       AppScrollbarLane.thin +
       2;
+
+  /// The strip of a row's switches over its blocks: half a block's height.
+  ///
+  /// 🗣️F-688 (유저 2026-12-10): 「셀출력의 블럭, 해당 출력 행을 줄을 두
+  /// 줄로 나누고싶음 … 위에는 불리언 버튼 넣어서 그게 기존 블록
+  /// 출력/비출력을 전환하는버튼 … 출력전환은 블럭 세로높이만큼말고 블럭의
+  /// 세로높이의 절반정도만큼만 차지」.
+  static double switchHeightIn(BuildContext context) =>
+      (timelineLayerRowHeightIn(context) / 2).roundToDouble();
+
+  /// A row of blocks' height: the timeline row's, grown by its switches'
+  /// strip (F-688: 「줄이 생긴만큼 추가로 필요한 공간만큼 행 높이 늘림」).
+  static double rowHeightIn(BuildContext context) =>
+      timelineLayerRowHeightIn(context) + switchHeightIn(context);
 
   /// The attach column's width (export-four-tabs-Q1, 유저 2026-10-08: 「안 A —
   /// 규칙 칸과 행 사이에 어태치 칸(184px)」) — grown by the cells its lines
@@ -282,6 +321,11 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
 
   /// The layer folders' own scroll, where a folder is a layer ([_rows]).
   final ScrollController _layerFolders = ScrollController();
+
+  /// The viewports the blocks are read in by a press along them — the rows'
+  /// across ([_blockRows]), the files' down ([_fileLines]).
+  final GlobalKey _acrossViewport = GlobalKey();
+  final GlobalKey _downViewport = GlobalKey();
 
   @override
   void dispose() {
@@ -476,10 +520,8 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
   /// together, by the one lane left of the rail.
   Widget _rows(BuildContext context, BorderSide line) {
     final rowHeight = timelineLayerRowHeightIn(context);
-    final rails = [
-      for (final row in widget.rows) _rail(context, row, rowHeight),
-    ];
     if (widget.layerFolderOf == null) {
+      final blocksHeight = ExportCelsBoard.rowHeightIn(context);
       return _scrolledDown(
         context,
         Row(
@@ -487,13 +529,21 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
           children: [
             SizedBox(
               width: ExportCelsBoard.railWidth,
-              child: Column(children: rails),
+              child: Column(
+                children: [
+                  for (final row in widget.rows)
+                    _rail(context, row, blocksHeight),
+                ],
+              ),
             ),
-            Expanded(child: _blockRows(context, rowHeight)),
+            Expanded(child: _blockRows(context, blocksHeight)),
           ],
         ),
       );
     }
+    final rails = [
+      for (final row in widget.rows) _rail(context, row, rowHeight),
+    ];
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -531,10 +581,13 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
           // The lanes ARE the bars: the app's own scroll behaviour would lay
           // a second pair over the rows.
           behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-          child: SingleChildScrollView(
-            key: const ValueKey<String>('export-cels-board-rows'),
-            controller: _down,
-            child: content,
+          child: KeyedSubtree(
+            key: _downViewport,
+            child: SingleChildScrollView(
+              key: const ValueKey<String>('export-cels-board-rows'),
+              controller: _down,
+              child: content,
+            ),
           ),
         ),
       ),
@@ -548,17 +601,20 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
       0,
       (most, row) => row.sheets.length > most ? row.sheets.length : most,
     );
-    return SingleChildScrollView(
-      key: const ValueKey<String>('export-cels-board-blocks'),
-      controller: _across,
-      scrollDirection: Axis.horizontal,
-      child: SizedBox(
-        width: ExportCelsBoard.blockWidth * longest + 8,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final row in widget.rows) _blocks(context, row, rowHeight),
-          ],
+    return KeyedSubtree(
+      key: _acrossViewport,
+      child: SingleChildScrollView(
+        key: const ValueKey<String>('export-cels-board-blocks'),
+        controller: _across,
+        scrollDirection: Axis.horizontal,
+        child: SizedBox(
+          width: ExportCelsBoard.blockWidth * longest + 8,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final row in widget.rows) _blocks(context, row, rowHeight),
+            ],
+          ),
         ),
       ),
     );
@@ -575,6 +631,40 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
       return const SizedBox.shrink();
     }
     final scheme = Theme.of(context).colorScheme;
+    final hairline = Border(
+      bottom: BorderSide(color: scheme.outlineVariant),
+    );
+    // F-688 laid in a list of files: a file's switch beside its block, the
+    // switches swept down as a rail's column is, the blocks pressed and
+    // dragged down as the rows' are across.
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // As tall as its file's line: the hairline stands under the switch.
+        _switches(row, Axis.vertical, (
+          width: ExportCelsBoard.blockWidth,
+          height: rowHeight,
+          hairline: hairline,
+        )),
+        Expanded(
+          child: _bar(
+            row,
+            Axis.vertical,
+            _files(context, row, rowHeight, hairline),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The folder's files down its list, a line each: its block and the name
+  /// it is written under.
+  Widget _files(
+    BuildContext context,
+    ExportCelsBoardRow row,
+    double rowHeight,
+    Border hairline,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -584,9 +674,7 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
               'export-cels-file-${row.idValue}-${sheet.idValue}',
             ),
             height: rowHeight,
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
-            ),
+            decoration: BoxDecoration(border: hairline),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -771,9 +859,12 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
         : null,
   );
 
-  /// The row's drawings, a block each.
+  /// The row's drawings, a block each, and over them each one's switch
+  /// (F-688): [height] is the two strips' and the row's hairline.
   Widget _blocks(BuildContext context, ExportCelsBoardRow row, double height) {
     final colorScheme = Theme.of(context).colorScheme;
+    final switchHeight = ExportCelsBoard.switchHeightIn(context);
+    final blockHeight = height - switchHeight;
     return Container(
       height: height,
       // The wash the timeline lays under the cells of the row stood on.
@@ -783,17 +874,36 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
             : null,
         border: Border(bottom: BorderSide(color: colorScheme.outlineVariant)),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final sheet in row.sheets) _block(row, sheet, height),
+          _switches(row, Axis.horizontal, (
+            width: ExportCelsBoard.blockWidth,
+            height: switchHeight,
+            hairline: null,
+          )),
+          Expanded(
+            child: _bar(
+              row,
+              Axis.horizontal,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final sheet in row.sheets)
+                    _block(row, sheet, blockHeight),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 
   /// [sheet]'s block on [row], [height] tall with the row's hairline — one
-  /// law wherever the board lays a block.
+  /// law wherever the board lays a block. It takes no press of its own: the
+  /// press is its row's strip's ([_bar]), as a ruler's cell's is.
   Widget _block(ExportCelsBoardRow row, ExportListSheet sheet, double height) =>
       ExportCelBlock(
         sheet: sheet,
@@ -801,8 +911,43 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
         // The hairline under the row is the row's, not the block's.
         height: height - 1,
         shown: row.idValue == widget.standing && sheet.idValue == widget.shown,
-        onPressed: widget.enabled ? () => widget.onSheetPressed(sheet) : null,
       );
+
+  /// [blocks] — [row]'s, along [axis] — on their strip
+  /// ([ExportCelsSheetBar]): a press shows the block under it, a drag each
+  /// block it comes to, read in the viewport the blocks scroll in. None
+  /// while an export runs: the board takes no press then.
+  Widget _bar(ExportCelsBoardRow row, Axis axis, Widget blocks) {
+    if (!widget.enabled) {
+      return blocks;
+    }
+    final across = axis == Axis.horizontal;
+    return ExportCelsSheetBar(
+      axis: axis,
+      viewportKey: across ? _acrossViewport : _downViewport,
+      scroll: across ? _across : _down,
+      cellExtent: across
+          ? ExportCelsBoard.blockWidth
+          : timelineLayerRowHeightIn(context),
+      count: row.sheets.length,
+      onShown: (index) => widget.onSheetShown(row, row.sheets[index]),
+      child: blocks,
+    );
+  }
+
+  /// [row]'s switches along [axis], each in a [cell] ([ExportCelsSheetSwitches]).
+  Widget _switches(
+    ExportCelsBoardRow row,
+    Axis axis,
+    ExportCelsSwitchCell cell,
+  ) => ExportCelsSheetSwitches(
+    rowId: row.idValue,
+    sheets: row.sheets,
+    axis: axis,
+    cell: cell,
+    sheetNow: (id) => widget.sheetNow(row.idValue, id),
+    onSwitched: widget.enabled ? widget.onSheetSwitched : null,
+  );
 }
 
 /// The icon of one of the cut's documents: its own panel's, as the
@@ -829,7 +974,6 @@ class ExportCelBlock extends StatelessWidget {
     required this.rowId,
     required this.height,
     required this.shown,
-    required this.onPressed,
   });
 
   final ExportListSheet sheet;
@@ -844,41 +988,34 @@ class ExportCelBlock extends StatelessWidget {
   /// Whether the preview shows this drawing.
   final bool shown;
 
-  /// Null while an export runs.
-  final VoidCallback? onPressed;
-
+  /// ↩️It took a press of its own, and the press turned its file off or
+  /// back on — F-688 gave that to the switch over it, and the press to its
+  /// row's strip, which shows it (`_ExportCelsBoardState._bar`).
   @override
   Widget build(BuildContext context) {
     final written = sheet.written;
     final idValue = '$rowId-${sheet.idValue}';
     final file = sheet.fileName;
     return AppTooltip(
+      key: ValueKey<String>('export-cels-block-$idValue'),
       message: file.isEmpty ? sheet.fullName : file,
-      child: ControlPressClaim(
-        onPressed: onPressed,
-        child: InkWell(
-          mouseCursor: AppCursors.press,
-          key: ValueKey<String>('export-cels-block-$idValue'),
-          onTap: silentPress(onPressed),
-          child: Container(
-            width: ExportCelsBoard.blockWidth,
-            clipBehavior: Clip.antiAlias,
-            decoration: _paper(written),
-            // The drawing the preview shows wears the accent over its paper.
-            foregroundDecoration: shown && written
-                ? BoxDecoration(color: AppColors.accent.withValues(alpha: 0.26))
-                : null,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                _word(context, written),
-                if (sheet.cameraLaid ||
-                    sheet.directionLaid ||
-                    sheet.guidesLaid)
-                  _laidMarks(idValue, written, guideColorOf(context)),
-              ],
-            ),
-          ),
+      child: Container(
+        width: ExportCelsBoard.blockWidth,
+        clipBehavior: Clip.antiAlias,
+        decoration: _paper(written),
+        // The drawing the preview shows wears the accent — over its paper,
+        // or within its outline where it is not written (F-688-Q1: one
+        // turned off is shown too).
+        foregroundDecoration: shown
+            ? BoxDecoration(color: AppColors.accent.withValues(alpha: 0.26))
+            : null,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            _word(context, written),
+            if (sheet.cameraLaid || sheet.directionLaid || sheet.guidesLaid)
+              _laidMarks(idValue, written, guideColorOf(context)),
+          ],
         ),
       ),
     );

@@ -7,12 +7,18 @@ import '../services/flutter_test_run.dart';
 import '../services/font_library_service.dart';
 import '../services/fx_plugins/device_fx_plugin_binding.dart';
 import '../services/fx_plugins/installed_fx_plugins.dart';
+import '../services/sheet_form_library.dart';
 import '../services/persistence/failed_save_copies.dart';
 import '../services/persistence/media_staging_store.dart';
 import '../services/persistence/open_project_file.dart';
 import '../services/media/sheet_photo_edits.dart';
 import '../services/project_lookup.dart'
-    show brushFrameKeyIn, cutPositionOf, cutWritingRow, rowPoseSpace;
+    show
+        brushFrameKeyIn,
+        cutPositionOf,
+        cutWritingRow,
+        firstTrackRead,
+        rowPoseSpace;
 import '../models/attached_layer_resolve.dart' show layerBlocksMove;
 import '../models/attached_placement.dart';
 import '../models/app_language.dart';
@@ -161,6 +167,7 @@ import 'session/layer_row_drag.dart';
 import 'session/lane_range_move_drag.dart';
 import 'session/instructions.dart';
 import 'session/onion_skin.dart';
+import 'shiage/shiage_view.dart';
 import 'session/effects_and_fx.dart';
 import 'session/lane_verbs.dart';
 import 'session/auto_frame_for_stroke.dart';
@@ -234,6 +241,7 @@ class EditorSessionManager extends ChangeNotifier
     MediaStagingStore? mediaStagingStore,
     FontLibraryService? fontLibrary,
     InstalledFxPlugins? fxPlugins,
+    SheetFormLibrary? sheetForms,
     ImageCache? frameworkImageCache,
     FailedSaveCopies? failedSaveCopies,
     AppClipboard? appClipboard,
@@ -249,6 +257,8 @@ class EditorSessionManager extends ChangeNotifier
        _ownsAppSettings = appSettings == null,
        fxPlugins = fxPlugins ?? InstalledFxPlugins(),
        _ownsFxPlugins = fxPlugins == null,
+       sheetForms = sheetForms ?? SheetFormLibrary(),
+       _ownsSheetForms = sheetForms == null,
        appSettings = appSettings ?? (EditorAppSettings()..restore()),
        repository = ProjectRepository(initialProject: initialProject) {
     historyManager = HistoryManager()
@@ -410,6 +420,14 @@ class EditorSessionManager extends ChangeNotifier
   /// [_ownsAppSettings] says of [appSettings].
   final bool _ownsFxPlugins;
 
+  /// The company papers this device keeps (I-197) — the app's one, as
+  /// [fxPlugins] is, or this session's own, never read, where none was
+  /// handed it (a test's).
+  final SheetFormLibrary sheetForms;
+
+  /// Whether [sheetForms] is this session's own to let go of.
+  final bool _ownsSheetForms;
+
   /// The program + notation languages — a value-only channel (widgets
   /// subscribe where they read strings; no whole-session notify).
   ValueNotifier<AppLanguageSettings> get languageSettings =>
@@ -521,6 +539,14 @@ class EditorSessionManager extends ChangeNotifier
     // The engine's slots of the same tiles (screen-on-the-engine c4) ride
     // the same line: they are what the pictures become.
     EngineTileLedger.appByteBudget = budgets.tileImages;
+    // The movies open for reading are this project's ([movieCels]): a line
+    // that moved asks the cut looked at again, so a movie it now has room
+    // for opens, and one it has not is let go.
+    final moviesMoved = own.movies != _movieAllowance;
+    _movieAllowance = own.movies;
+    if (enforce && moviesMoved) {
+      _hydrateShownMovieCels();
+    }
     if (enforce) {
       final line = playbackRig.playbackCache;
       line.enforcePlaybackCacheBudget();
@@ -659,6 +685,13 @@ class EditorSessionManager extends ChangeNotifier
     holdBytes: projectFile.holdMediaBytes,
     carryFor: projectFile.mediaCarryFor,
     readsAgain: _mediaReadAgain.stream,
+    allowance: () => _movieAllowance,
+  );
+
+  /// What the open movies may cost together — the allowance's movie line,
+  /// as [_applyCacheBudgets] set it last.
+  int _movieAllowance = CacheBudgetLine.movies.lawFor(
+    physicalMemoryBytes: null,
   );
 
   /// The files a press reads again (`MediaPool.readAgain`), told to every
@@ -675,6 +708,7 @@ class EditorSessionManager extends ChangeNotifier
     appSettings: appSettings,
     renderCaches: renderCaches,
     settings: projectSettings,
+    shiage: shiageView,
     audioConformStore: audioConformStore,
     movieCels: movieCels,
     voiceRecording: voiceRecording,
@@ -736,6 +770,7 @@ class EditorSessionManager extends ChangeNotifier
       ByIdentity(dragPreview.value),
       ByIdentity(onionSkin.layerIds.value),
       onionSkin.settings.value,
+      shiageView.value,
     ),
     // The track's SE rows join the frames of the cut stood in alone, and
     // its camera follows a drag in flight ([EditingCanvas.playedStackAt],
@@ -1401,7 +1436,7 @@ class EditorSessionManager extends ChangeNotifier
     final stored = editingSession.selectedTrackId;
     if (stored != null) {
       for (final track in project.tracks) {
-        if (track.id == stored) {
+        if (track.id == stored && track.unread == null) {
           return stored;
         }
       }
@@ -1412,7 +1447,9 @@ class EditorSessionManager extends ChangeNotifier
         'Cannot resolve the selected track in an empty project.',
       );
     }
-    return project.tracks.first.id;
+    // A project whose every track is of a kind this build has no word for
+    // stands on its first: nothing lands in it ([Track.unread]).
+    return (firstTrackRead(project) ?? project.tracks.first).id;
   }
 
   // ── the storyboard rows: their own object, in their own file ────────
@@ -2091,6 +2128,9 @@ class EditorSessionManager extends ChangeNotifier
       if (_ownsFxPlugins) {
         fxPlugins.dispose();
       }
+      if (_ownsSheetForms) {
+        sheetForms.dispose();
+      }
     },
     editingFrameCursor.dispose,
     frameScrub.dispose,
@@ -2101,6 +2141,7 @@ class EditorSessionManager extends ChangeNotifier
     // The rulers' slice of the drag channel comes off before the channel.
     rulerMarkers.dispose,
     dragPreview.dispose,
+    shiageView.dispose,
     canvasAdjust.dispose,
     sheetPhotoHold.dispose,
     // F-363's two listeners come off before the slider's notifier goes.
@@ -2960,18 +3001,35 @@ class EditorSessionManager extends ChangeNotifier
   /// The 타임시트 서식 window's save — the work's sheet format and the paper
   /// of the cut [cutId] the sheet shows: one undo step, no-op when
   /// unchanged.
-  void updateTimesheetFormat({
+  ///
+  /// A company's paper comes with its picture, carried into the pool in the
+  /// same step (🗣️I-197-Q1: 「쓰는 프로젝트에 사본」, [MediaPool.carryPaper]);
+  /// where its file is gone, the rest is saved and the paper stays as it
+  /// was. Nothing is waited for on any other paper.
+  Future<void> updateTimesheetFormat({
     required TimesheetInfo info,
     CutId? cutId,
     TimesheetSheet? kind,
     ({bool? to})? fixedText,
-  }) {
-    cutCommandCoordinator.setTimesheetFormat(
-      info: info,
-      cutId: cutId,
-      kind: kind,
-      fixedText: fixedText,
-    );
+  }) async {
+    final carried = switch (kind) {
+      final CompanySheet paper => await mediaPool.carryPaper(paper),
+      _ => null,
+    };
+    historyManager.runAsOneStep('Set timesheet format', () {
+      if (carried?.record case final record?) {
+        cutCommandCoordinator.updateMediaAssets([
+          ...mediaPool.mediaAssets,
+          record,
+        ], description: 'Set timesheet format');
+      }
+      cutCommandCoordinator.setTimesheetFormat(
+        info: info,
+        cutId: cutId,
+        kind: kind is CompanySheet ? carried?.paper : kind,
+        fixedText: fixedText,
+      );
+    });
     notifyListeners();
   }
 
@@ -3228,6 +3286,12 @@ class EditorSessionManager extends ChangeNotifier
   /// Value-only: per-step updates never fire a session notify.
   final ValueNotifier<TimelineDragPreview?> dragPreview =
       ValueNotifier<TimelineDragPreview?>(null);
+
+  /// How the finishing panel shows the canvas (🗣️I-213) — the session's,
+  /// as a drag's preview is: shown, never saved ([ShiageView]).
+  final ValueNotifier<ShiageView> shiageView = ValueNotifier<ShiageView>(
+    const ShiageView(),
+  );
 
   void _heardThePreview() => PressAftermath.heard(
     dragPreview.value == null ? PressHeard.previewGone : PressHeard.previewed,
@@ -3536,9 +3600,10 @@ class EditorSessionManager extends ChangeNotifier
     }
     final cut = activeCutOrNull;
     if (cut == null) {
+      movieCels.letGo(this);
       return;
     }
-    unawaited(movieCels.hydrate(cut, editingFrameCursor.value));
+    unawaited(movieCels.hydrate(cut, editingFrameCursor.value, keeps: this));
   }
 
   void _publishCutLocalLaneRange() {
@@ -3652,6 +3717,18 @@ class EditorSessionManager extends ChangeNotifier
   int get newsRevision => _newsRevision;
   int _newsRevision = 0;
 
+  /// How many announcements have said more than where the stand went and
+  /// which cut it stands in. A host that prints by this hears every other
+  /// announcement, and shows the cut stood in through what hears it itself
+  /// ([Standing.stoodCutListenable]).
+  ///
+  /// 🗣️F-657 (유저 12-10: 「컷 경계 넘어가는건 여전히 조금 무겁긴」) · 🔬검증/메인PC
+  /// (12-11, a847a132e, the user's OP, 42 cut steps of a conte ruler drag):
+  /// a crossing built the whole conte host — 367 elements to a step inside
+  /// a cut's 11 — for the few pieces that show the cut stood in.
+  int get newsBesideTheCutRevision => _newsBesideTheCutRevision;
+  int _newsBesideTheCutRevision = 0;
+
   /// Every listener hears a stand; only [newsRevision] does not move.
   @override
   void notifyStood() {
@@ -3660,23 +3737,35 @@ class EditorSessionManager extends ChangeNotifier
     super.notifyListeners();
   }
 
-  /// Every announcement first lets the verbs' row follow an active layer the
-  /// program moved ([Standing.followActiveLayer], F-183 ③) — the one point
-  /// every door that moves it passes, collaborators' and this class's own.
-  /// The conte rows the selection and the rail's stand hold follow their
-  /// rows' seats there too ([Standing.followConteSeats], F-322).
+  /// Every announcement says at least what a crossing does
+  /// ([notifyCrossed]).
   @override
   void notifyListeners() {
+    _newsBesideTheCutRevision += 1;
+    notifyCrossed();
+  }
+
+  /// Every listener hears a crossing; only [newsBesideTheCutRevision] does
+  /// not move.
+  @override
+  void notifyCrossed() {
     PressAftermath.heard(PressHeard.changed);
     _newsRevision += 1;
     _followTheAnnouncement();
     super.notifyListeners();
   }
 
+  /// Every announcement first lets the verbs' row follow an active layer the
+  /// program moved ([Standing.followActiveLayer], F-183 ③) — the one point
+  /// every door that moves it passes, collaborators' and this class's own.
+  /// The conte rows the selection and the rail's stand hold follow their
+  /// rows' seats there too ([Standing.followConteSeats], F-322), and the cut
+  /// stood in is told ([Standing.followStoodCut]).
   void _followTheAnnouncement() {
     rowSelectionVerbs.followConteSeats();
     standing.followConteSeats();
     standing.followActiveLayer();
+    standing.followStoodCut();
   }
 
   // --- Run-edge NEW FRAMES drag (UI-R8 [+] handle) --------------------------
@@ -4401,6 +4490,7 @@ class EditorSessionManager extends ChangeNotifier
     laneGraphs: railView.laneGraphs,
     bigRows: railView.bigRowIds,
     hiddenSections: railView.hiddenSections,
+    pinnedSections: railView.pinnedSections,
     mediaFileViews: mediaFileViews,
   );
 

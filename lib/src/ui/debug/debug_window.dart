@@ -143,6 +143,7 @@ class _DebugWindowState extends State<DebugWindow> {
     FrameStats.reset();
     FrameStats.forgetTheLongest();
     EngineStages.forget();
+    ScreenAsked.forget();
     RepaintCause.forget();
     setState(() => _held = null);
   }

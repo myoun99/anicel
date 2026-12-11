@@ -230,10 +230,11 @@ void main() {
     // target's cargo compiles, and no gate asked any but Windows. Run by
     // hand: a lane's `crate` compiled them for Android green, and with an
     // Android test broken, red by name (2026-11-24).
-    // ↩️With the NDK's clang handed over, pinned here, till no crate
-    // compiled C (fx-plugin-sdk-publish, 2026-12-02 — lane.sh says how).
-    test('🚨the crate\'s tests compile for Android too, whatever the '
-        'profiles\' greens say', () {
+    // With the NDK's clang handed over (유저 12-10, I-214-Q2 = 1: libwebp
+    // compiles for the target — lane.sh says why). ↩️So it was till no
+    // crate compiled C (fx-plugin-sdk-publish, 2026-12-02).
+    test('🚨the crate\'s tests compile for Android too, with the NDK\'s '
+        'clang, whatever the profiles\' greens say', () {
       final crate = codeOf('cmd_crate');
       const asked =
           r'crate_compiles_for "$p" "$input" "$log" aarch64-linux-android \';
@@ -256,6 +257,26 @@ void main() {
         at(check, r'check --locked --offline --target "$target" --lib --tests)'),
         isNot(-1),
         reason: 'a check: no Android device is asked, and no download',
+      );
+      expect(
+        at(
+          check,
+          r'&& env "CC_$var=$cc" "AR_$var=$ar" bash "$ROOT/tool/cargo_turn.sh" \',
+        ),
+        isNot(-1),
+        reason: "image_encode's build script compiles libwebp for the target",
+      );
+      final tools = codeOf('ndk_tools');
+      expect(
+        at(tools, r'"$p/android/app/build.gradle.kts"'),
+        isNot(-1),
+        reason: "the clang of the app's own minSdk",
+      );
+      expect(
+        at(tools, r'ndk="$(ls -d "$sdk"/ndk/*/ 2>/dev/null | sort -V | tail -n 1)"'),
+        isNot(-1),
+        reason: 'the newest NDK the machine has, no version named — the main '
+            'PC and the Surface keep different ones',
       );
       expect(
         at(check, r'keep_crate_green "$input" "compile-$target" "compiled"'),

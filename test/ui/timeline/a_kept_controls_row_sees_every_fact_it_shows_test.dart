@@ -66,6 +66,7 @@ void main() {
     List<String> syncPartners = const ['elsewhere'],
     AttachedPlacement? attachArrow,
     bool sourceIsShort = false,
+    bool pastAllowance = false,
     bool memberAttached = false,
     ValueListenable<({Set<LayerId> layerIds, double opacity})?>?
     opacityDragPreview,
@@ -102,6 +103,7 @@ void main() {
         layerSyncPartnersOf: (_) => [...syncPartners],
         attachArrowPlacementOf: (_) => attachArrow,
         layerSourceIsShortOf: (_) => sourceIsShort,
+        layerMovieIsPastAllowance: (_) => pastAllowance,
         opacityDragPreview: opacityDragPreview,
       ),
       layers: [row, member(attached: memberAttached), base],
@@ -159,6 +161,7 @@ void main() {
     'syncPartners': () => facts(syncPartners: const ['another']),
     'attachArrow': () => facts(attachArrow: AttachedPlacement.below),
     'isReferenceSourceShort': () => facts(sourceIsShort: true),
+    'isMoviePastAllowance': () => facts(pastAllowance: true),
     'wearsBaseComposite': () => facts(memberAttached: true),
     'opacityDragPreview': () => facts(opacityDragPreview: previewB),
     'layerRowHeight': () => facts(

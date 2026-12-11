@@ -28,12 +28,21 @@ part of '../interactive_brush_edit_canvas_view.dart';
 /// screen changed. A shape the hand moved on from is finished first, on the
 /// spot.
 ///
-/// ⚠️A frame lays for [shapeShowFrameShare] at most, and always at least
-/// one step: the debug build is the bar for lag (유저 2026-09-26 「5배 느린
-/// 빌드가 기준」), and one shape laid whole costs more than a frame — a
+/// ⚠️A frame lays a stroke for [shapeShowFrameShare] at most, and always at
+/// least one step: the debug build is the bar for lag (유저 2026-09-26 「5배
+/// 느린 빌드가 기준」), and one shape laid whole costs more than a frame — a
 /// filled 2010×1510 ellipse is built and laid in 23–33 ms on the desktop's
 /// VM, a 100px square of a 4px brush in 45–110 ms in the debug app (I-69-Q4)
 /// — which in one go would take the outline the hand drags down with it.
+///
+/// 🚨AN AREA IS LAID WITH NO WAIT FOR THE GPU: its pieces are asked one on
+/// another and told ([_ShapeLaying.layOnceTold]), and the frame after the
+/// last is told puts it up; a landing alone lays them waited ([land]).
+/// 🗣️the-stamp-cursor-rebuilds-on-every-hover-move-Q1 = a (유저 2026-12-10):
+/// 「한 프레임 늦게 따라가도 된다 — 앱이 안 멈춤」 — 🔬the stamp's ghost, an
+/// area laid where the cursor rests, stood the UI's thread 3.5 ms a frame for
+/// the GPU on the Surface (검증/서피스 12-09 21:12). ↩️An area was laid as a
+/// stroke is, a piece at a time for the frame's share, each waited for.
 ///
 /// 🚨★★★A STROKE'S DABS GO TO THE ENGINE AS A HAND'S DO: the dabs a frame
 /// made, as ONE pile ([_pile]) — a hand stroke's step
@@ -115,9 +124,11 @@ class _BrushEditShapeShow implements ShapeShow {
     _dropTheStroke();
     final shown = _area.shown;
     final laying = _area.laying;
+    // A laying still on its way is let go of: the landing lays its own,
+    // waited.
     final landing = shown != null && _isOf(shown, area)
         ? shown
-        : laying != null && _isOf(laying, area)
+        : laying != null && laying.done && !laying.failed && _isOf(laying, area)
         ? laying
         : _begin(area);
     while (landing.layNext()) {}
@@ -246,12 +257,11 @@ class _BrushEditShapeShow implements ShapeShow {
   }
 
   void _layAFrame() {
-    final clock = Stopwatch()..start();
-    _layAreaFrame(clock);
-    _layStrokeFrame(clock);
+    _layAreaFrame();
+    _layStrokeFrame(Stopwatch()..start());
   }
 
-  void _layAreaFrame(Stopwatch clock) {
+  void _layAreaFrame() {
     final laying = _area.laying;
     if (laying == null) {
       return;
@@ -260,9 +270,8 @@ class _BrushEditShapeShow implements ShapeShow {
       _askFrame();
       return;
     }
-    while (laying.layNext() && clock.elapsed < shapeShowFrameShare) {}
     if (!laying.done) {
-      _askFrame();
+      laying.layOnceTold(_areaTold, unput: _areaUnput);
       return;
     }
     if (_area.laid() != null) {
@@ -274,6 +283,43 @@ class _BrushEditShapeShow implements ShapeShow {
     }
     // 「앞의 것을 다 그리면 지금 손 위치로 한 번 더」.
     if (_area.layTheNewest()) {
+      _askFrame();
+    }
+  }
+
+  /// [laying] told whole, or given up: put up the next frame — or, given
+  /// up, the newest asked meanwhile begun. One no longer being laid was let
+  /// go of meanwhile, and is nothing.
+  void _areaTold(_ShapeLaying laying) {
+    if (!_state.mounted || !identical(_area.laying, laying)) {
+      return;
+    }
+    if (laying.failed) {
+      if (_area.layingGivenUp() && _area.layTheNewest()) {
+        _askFrame();
+      }
+      return;
+    }
+    _askFrame();
+  }
+
+  /// Tiles [laying] answered were not put after all: up, it is laid again;
+  /// whole and not up yet, it is given up ([_areaTold]); still being laid,
+  /// it is given up as it ends. One landed or let go of is nothing.
+  void _areaUnput(_ShapeLaying laying) {
+    if (!_state.mounted) {
+      return;
+    }
+    if (identical(_area.laying, laying) && laying.done) {
+      _areaTold(laying);
+      return;
+    }
+    if (!identical(_area.shown, laying)) {
+      return;
+    }
+    final wanted = _area.wanted;
+    _dropTheArea();
+    if (wanted != null && _area.ask(wanted)) {
       _askFrame();
     }
   }
@@ -417,6 +463,13 @@ class _ShapeLaying {
   /// Whether every piece is laid.
   bool done = false;
 
+  /// Whether its pieces could not all be laid with no wait for the GPU — a
+  /// laying refused, or tiles it answered not put ([layOnceTold]).
+  bool failed = false;
+
+  /// Whether [layOnceTold] was asked.
+  bool _toldAsked = false;
+
   /// Lays the next piece and answers true, or answers false when every
   /// piece is laid.
   bool layNext() {
@@ -427,25 +480,86 @@ class _ShapeLaying {
       done = true;
       return false;
     }
+    final dab = _nextDab();
+    _put(
+      promoteFillDabs(
+        surface: _laidOn,
+        dabs: [dab],
+        blendMode: area.blend,
+        selection: area.selection(),
+        layerId: layerId,
+        frameId: frameId,
+      ),
+    );
+    return true;
+  }
+
+  /// Lays every piece as [layNext] does, with no wait for the GPU — each
+  /// asked once the one before it is told ([promoteFillDabOnceTold]) — and
+  /// tells [then] once [done], or [failed]; [unput] where tiles it answered
+  /// were not put after all. Asked once.
+  void layOnceTold(
+    void Function(_ShapeLaying laying) then, {
+    required void Function(_ShapeLaying laying) unput,
+  }) {
+    if (_toldAsked) {
+      return;
+    }
+    _toldAsked = true;
+    unawaited(
+      _layEveryPieceOnceTold(unput).then(
+        (_) => then(this),
+        onError: (Object _) {
+          failed = true;
+          then(this);
+        },
+      ),
+    );
+  }
+
+  Future<void> _layEveryPieceOnceTold(
+    void Function(_ShapeLaying laying) unput,
+  ) async {
+    while (!failed && _pieces.moveNext()) {
+      final dab = _nextDab();
+      _put(
+        await promoteFillDabOnceTold(
+          (
+            surface: _laidOn,
+            dab: dab,
+            blendMode: area.blend,
+            selection: area.selection(),
+          ),
+          unput: () {
+            failed = true;
+            unput(this);
+          },
+        ),
+      );
+    }
+    done = !failed;
+  }
+
+  /// The piece [_pieces] stands on, under the area's blend — kept with the
+  /// pieces laid.
+  BrushDab _nextDab() {
     final dab = _pieces.current.underBlend(area.blend);
     dabs.add(dab);
-    final laid = promoteFillDabs(
-      surface: _laidOn,
-      dabs: [dab],
-      blendMode: area.blend,
-      selection: area.selection(),
-      layerId: layerId,
-      frameId: frameId,
-    );
-    if (laid.isNotEmpty) {
-      for (final tile in laid) {
-        tiles[tile.coord] = tile;
-      }
-      _laidOn = _laidOn.putMaterializedTiles([
-        for (final tile in laid) (coord: tile.coord, tile: tile.tile),
-      ]);
+    return dab;
+  }
+
+  /// [laid], the next piece's tiles, put on the result and on the cel the
+  /// next piece is laid on.
+  void _put(List<PromotedStrokeTile> laid) {
+    if (laid.isEmpty) {
+      return;
     }
-    return true;
+    for (final tile in laid) {
+      tiles[tile.coord] = tile;
+    }
+    _laidOn = _laidOn.putMaterializedTiles([
+      for (final tile in laid) (coord: tile.coord, tile: tile.tile),
+    ]);
   }
 }
 

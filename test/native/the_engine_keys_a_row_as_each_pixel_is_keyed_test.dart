@@ -14,6 +14,8 @@ import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/composite_tree_plan.dart';
 import 'package:anicel/src/native/engine_letters.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
+import 'package:anicel/src/services/cel_source_effect_pass.dart'
+    show CelColorKey, KeyRgbaTables, keyRgbaTablesOf;
 import 'package:anicel/src/services/composite_effect_paint.dart'
     show pixelThroughChain;
 import 'package:anicel/src/services/cut_frame_composite_plan.dart';
@@ -193,6 +195,12 @@ void main() {
     );
   }
 
+  /// [keys] as the tables a screen keys a row by first.
+  List<KeyRgbaTables> tablesOf(List<ResolvedLayerEffect> keys) =>
+      keyRgbaTablesOf([
+        for (final key in keys) CelColorKey.fromResolved(key)!,
+      ]);
+
   ResolvedLayerEffect keyOut(List<double> values) => colorKey(0, values);
   ResolvedLayerEffect keep(List<double> values) => colorKey(1, values);
 
@@ -313,6 +321,17 @@ void main() {
       );
       expect(engine, reference);
       expect(
+        await aRowLaidOnTheEngine(
+          composite,
+          letters,
+          cel,
+          [through],
+          keyedBy: tablesOf(keys),
+        ),
+        reference,
+        reason: 'a screen\'s keys, a plug-in after',
+      );
+      expect(
         await aRowLaidOnTheEngine(composite, letters, cel, const []),
         isNot(reference),
         reason: '⛔liveness: the keys took some of what the row lays',
@@ -320,7 +339,9 @@ void main() {
     });
 
     // What a hand holds over the row is keyed with it, as it is once it
-    // lands: laid over the row's own tiles before its chain.
+    // lands: laid over the row's own tiles before its chain — as by the
+    // keys a screen keys the row by first (`EngineTiles.keyedBy`, 🗣️I-213
+    // ⑦), which a hand's row takes in its chain.
     test('$name, under what a hand holds: laid as each pixel is keyed', () {
       final cel = celOf(const [0]);
       final held = celOf(const [1]);
@@ -335,6 +356,18 @@ void main() {
       );
       final both = keyedByDefinition(celOf(const [0, 1]), keys);
       expect(engine, laid(EngineTiles(lineage: both, surface: both)));
+      expect(
+        laid(
+          EngineTiles(
+            lineage: row.lineage,
+            surface: row.surface,
+            keyedBy: tablesOf(keys),
+            held: [EngineHeld(lineage: held, tiles: held.tiles)],
+          ),
+        ),
+        engine,
+        reason: 'a screen\'s keys, under what a hand holds',
+      );
       expect(
         laid(EngineTiles(lineage: both, surface: celOf(const [0, 1]))),
         isNot(engine),

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/app_frame_grid_settings.dart';
 import '../models/app_language.dart';
 import '../models/canvas_viewport.dart';
+import '../models/canvas_size.dart';
 import '../models/cut.dart';
 import '../models/inbetween_mark.dart';
 import '../models/layer.dart';
@@ -15,9 +16,11 @@ import '../models/timesheet_document.dart';
 import 'brush/brush_canvas_panel.dart'
     show BrushCanvasPanel, CanvasTransportBand;
 import 'brush/sheet_canvas_panel.dart';
+import 'canvas/picture_up_view.dart' show PaperViews;
 import 'text/app_strings.dart';
 import 'brush/brush_edit_cache_invalidation_sink.dart';
 import 'brush/brush_tool_state.dart';
+import 'brush/temporary_tool.dart' show ToolHoldMemory;
 import 'brush/canvas_book.dart';
 import 'dialogs/dialog_verb.dart';
 import 'dialogs/timesheet_format_window.dart';
@@ -49,6 +52,7 @@ class TimesheetTabHost extends StatefulWidget {
     this.onViewportChanged,
     this.inkController,
     this.brushToolState,
+    this.toolHold,
     this.brushAllowed = false,
     this.onBrushAllowedChanged,
     this.dataSheet = false,
@@ -83,6 +87,9 @@ class TimesheetTabHost extends StatefulWidget {
   /// depends on the tool state, so only the ink overlay subscribes —
   /// tool switches and setting tweaks must not rebuild the whole document.
   final ValueListenable<BrushToolState>? brushToolState;
+
+  /// Pass-through — see [SheetCanvasPanel.toolHold].
+  final ToolHoldMemory? toolHold;
 
   /// The sheet's brush switch (브러시 허용, owned above the tab group): off
   /// protects the sheet from stray pen marks AND turns taps into
@@ -125,6 +132,20 @@ typedef _Printed = ({
   ByList<String> linkedCuts,
   int fps,
   InbetweenMark unnamedMark,
+});
+
+/// What the sheet's panel shows of its paper ([_TimesheetTabHostState
+/// ._shapeOf]): the pages and their size, the scale they are drawn at and
+/// the pixels the ink lays on them, the frames a page holds, and the rows
+/// it leaves off.
+typedef _Shape = ({
+  int pages,
+  int pageFrameCount,
+  Size size,
+  Rect paper,
+  double paperScale,
+  CanvasSize paperPixels,
+  int rowsLeftOff,
 });
 
 class _TimesheetTabHostState extends State<TimesheetTabHost> {
@@ -216,6 +237,31 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
     );
   }
 
+  /// What the panel round the paper is built from — null in the GAP state.
+  ///
+  /// 🔬A crossing built the whole panel again — its pill, its view, its
+  /// tools — round a paper that kept its shape: a scrub over the conte paid
+  /// it at every cut it crossed (F-657, test VM 2026-12-11: 94 elements
+  /// under the sheet's canvas, 55 of them the paper and what it holds). A
+  /// cut that prints on the same shape changes the paper alone, and the
+  /// layers that read the document hear it themselves ([_paper]) — the
+  /// conte's and the timeline's law: a host hears what it shows.
+  static _Shape? _shapeOf(TimesheetDocumentLayout? layout) {
+    if (layout == null) {
+      return null;
+    }
+    final document = layout.document;
+    return (
+      pages: document.pages.length,
+      pageFrameCount: document.pageFrameCount,
+      size: layout.documentSize,
+      paper: layout.paper,
+      paperScale: layout.paperScale,
+      paperPixels: layout.paperPixelSize,
+      rowsLeftOff: document.unprintedCelRows,
+    );
+  }
+
   TimesheetDocumentLayout? _resolveLayouts(EditorSessionManager session) {
     final printed = _printedBy(session);
     if (printed == null) {
@@ -244,13 +290,27 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
   /// panel's pill and layers round a document the memo then handed back
   /// unchanged — for a guide picked on the canvas or the onion switched on
   /// (session-news-rebuilds-unsliced, 2026-10-20).
+  ///
+  /// The cut under the playhead is heard here too — F-90: a crossing, played
+  /// or dragged over, turns the sheet over to it, and a scrub tells the
+  /// session nothing. ↩️The workspace built this whole host again for it
+  /// (F-657: the panel round the paper at every cut a conte scrub crossed).
   late final SlicedListenable<_Printed?> _printedNews = SlicedListenable(
     Listenable.merge([
       widget.session,
+      widget.session.cutUnderPlayhead.listenable,
       widget.session.languageSettings,
       AppFrameGridSettings.settings,
     ]),
     () => _printedBy(widget.session),
+  );
+
+  /// What the panel round the paper shows of it ([_shapeOf]) — the news
+  /// the panel hears; the paper and the playhead row hear [_printedNews]
+  /// themselves ([_paper]).
+  late final SlicedListenable<_Shape?> _shapeNews = SlicedListenable(
+    _printedNews,
+    () => _shapeOf(_resolveLayouts(widget.session)),
   );
 
   late final ValueNotifier<int> _ownReading = ValueNotifier(0);
@@ -269,6 +329,7 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
 
   @override
   void dispose() {
+    _shapeNews.dispose();
     _printedNews.dispose();
     _strokeHold.dispose();
     _ownReading.dispose();
@@ -311,11 +372,16 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
       context,
       dialog: (_) => TimesheetFormatWindow(
         initialInfo: session.timesheetInfo,
+        papers: session.sheetForms,
+        fitting: (
+          hold: session.projectFile.holdFileBytes,
+          notation: session.languageSettings.value.notationLanguage,
+        ),
         sheet: cut == null
             ? null
             : (
                 kind: cut.metadata.sheetKind,
-                celColumns: SheetSources.of(cut: cut).celColumnsAcross,
+                celRows: SheetSources.of(cut: cut).celRows,
                 fps: session.projectSettings.projectFps,
                 words: AppText.strings.conteCameraRoomCurrentCut(cut.name),
                 fixedText: cut.metadata.sheetFixedText,
@@ -337,13 +403,24 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
   /// took the strip (and the frame, and the bottom bar) away. A panel has
   /// one pill now and everything it offers is in it, each on the app's
   /// standard icon button (R26 #42) rather than a hand-rolled InkWell.
-  List<Widget> _panelActions() {
+  ///
+  /// The format's button wears the warning while the cut's paper leaves
+  /// [rowsLeftOff] rows off ([TimesheetDocument.unprintedCelRows]) and says
+  /// how many under its name — 🗣️I-197-Q8 (유저 2026-12-10): 「서식 버튼이
+  /// 빨개지고 툴팁으로」, 「n행이 용지에 안 들어감」 on the button that is
+  /// always there, no new place.
+  List<Widget> _panelActions(int rowsLeftOff) {
+    final strings = AppText.strings;
     return [
       AppIconButton(
         keyValue: 'timesheet-format-button',
-        tooltip: AppText.strings.sheetFormatTitle,
+        tooltip: rowsLeftOff == 0
+            ? strings.sheetFormatTitle
+            : '${strings.sheetFormatTitle}\n'
+                  '${strings.sheetRowsLeftOff(rowsLeftOff)}',
         icon: const Icon(Icons.edit_note),
         size: AppIconButtonSize.strip,
+        danger: rowsLeftOff > 0,
         onPressed: _editSheetFormat,
       ),
     ];
@@ -402,24 +479,98 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
     );
   }
 
+  /// The paper the sheet prints, seen through [views], and the playhead's
+  /// row over it — built again as what the sheet prints changes, the panel
+  /// round them left as it stood while the paper keeps its shape
+  /// ([_shapeOf]).
+  Widget _paper(BuildContext context, PaperViews views) {
+    final session = widget.session;
+    final layout = _resolveLayouts(session);
+    if (layout == null) {
+      // The GAP state's panel takes the place of this one as it builds.
+      return const SizedBox.shrink();
+    }
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: TimesheetPaper(
+            session: session,
+            layout: layout,
+            cutId: _documentCut!.id,
+            views: views,
+            strokeHold: _strokeHold,
+            cacheInvalidationSink: _cacheInvalidationSink,
+            inkController: widget.inkController,
+            inkTool: _inkMount()?.tool,
+            imageFor: widget.imageFor,
+            imageRepaint: widget.imageRepaint,
+          ),
+        ),
+        // The playhead row highlight repaints ALONE (R13-2): cursor moves,
+        // seeks and playback ticks drive this thin layer through its repaint
+        // listenable — the sheet painter above never rebuilds for them.
+        //
+        // 🚨OVER EVERYTHING, the live ink windows included (board:
+        // timesheet-playhead-row-over-ink). It lay over the printed ink and
+        // under the live windows, so writing on the playhead's row was tinted
+        // with the brush off and not with it on — and the brush switch
+        // changes nothing on a sheet (F-215, 유저 2026-09-28: 「on하든off하든
+        // 바뀌는게 없어야」). It takes no input, so the pen goes through it.
+        //
+        // 🚨ON A TICK LAYER, not a bare boundary (card
+        // a-playhead-move-lets-the-timesheets-dock-image-go, 11-21). ↩️To a
+        // still region ([StillRaster]) a boundary painted again is the region
+        // changed: every frame picked drew the sheet's dock live and every
+        // rest took its image again — 🔬14 picks, 14 images, none drawn twice
+        // (test VM, the engine open); the real app the same (검증 11-21
+        // 21:26). A tick is drawn live between what the region holds — the
+        // tool cursors' law on this panel (F-428).
+        Positioned.fill(
+          child: IgnorePointer(
+            child: TickLayer.heard(
+              child: CustomPaint(
+                key: const ValueKey<String>('timesheet-playhead-overlay'),
+                painter: TimesheetPlayheadPainter(
+                  effectiveRatio: EffectiveDevicePixelRatio.of(context),
+                  document: layout.document,
+                  layout: layout,
+                  viewport: views.shown,
+                  resolvePlayheadFrame: () => _resolvePlayheadFrame(session),
+                  repaint: Listenable.merge([
+                    session.editingFrameCursor,
+                    session.frameSeekCommitted,
+                    session.editingSession.gapParkingListenable,
+                    session.playbackRig.playback.globalFrameIndexListenable,
+                  ]),
+                ),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
     final inkController = widget.inkController;
     final ink = _inkMount();
 
-    // A change to what the sheet prints ([_printedNews]) rebuilds the sheet
-    // data and hands the windows fresh ink session surfaces. The ink — a
-    // stroke, an undo, a redo — is not heard here: its windows and its
-    // stratum hear it themselves ([SheetInkLayer.inkChanges]).
-    // The playhead deliberately does NOT
+    // A change to the paper's shape ([_shapeNews]) builds the panel round
+    // it again; a change to what the sheet prints on that shape reaches the
+    // paper alone ([_paper]), which hands the windows fresh ink session
+    // surfaces. The ink — a stroke, an undo, a redo — is not heard here:
+    // its windows and its stratum hear it themselves
+    // ([SheetInkLayer.inkChanges]). The playhead deliberately does NOT
     // live here (R13-2): cursor moves, committed seeks and playback ticks
     // repaint the thin playhead overlay only — repainting the whole B4
     // sheet per playhead move was the timesheet's share of the frame-flip
     // hitch. Page-granular playhead facts (auto page turn, Fit target,
     // the frame label) rebuild through the token-gated scope below.
     // And the page read, which the panel moves as the view scrolls.
-    final listenable = Listenable.merge([_printedNews, _reading]);
+    final listenable = Listenable.merge([_shapeNews, _reading]);
 
     final sheet = ListenableBuilder(
       listenable: listenable,
@@ -427,6 +578,8 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
         final strings = AppStrings.of(
           session.languageSettings.value.programLanguage,
         );
+        // What this build shows is the shape the news is held against.
+        _shapeNews.reread();
         final layout = _resolveLayouts(session);
         if (layout == null) {
           // The GAP state (UI-R9 #3 + UI-R10 #17): no cut selected, but
@@ -444,7 +597,7 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
             viewportController: widget.viewportController,
             onViewportChanged: widget.onViewportChanged,
             brushSwitch: _brushSwitch(),
-            bottomBarLeading: [..._panelActions(), ..._bottomBarLeading()],
+            bottomBarLeading: [..._panelActions(0), ..._bottomBarLeading()],
             bottomBarHostToken: (_dataSheet, 0, 0),
             // No cut, no paper: nothing for the view to stop at.
             viewLimit: null,
@@ -501,7 +654,7 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
                     onViewportChanged: widget.onViewportChanged,
                     brushSwitch: _brushSwitch(),
                     bottomBarLeading: [
-                      ..._panelActions(),
+                      ..._panelActions(document.unprintedCelRows),
                       ..._bottomBarLeading(),
                     ],
                     transport: _pageTurner(context, layout),
@@ -509,89 +662,18 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
                       _dataSheet,
                       visiblePage,
                       document.pages.length,
+                      document.unprintedCelRows,
                     ),
                     viewLimit: layout.paper,
                     book: book,
                     drawingOn: ink != null,
                     brushToolState: widget.brushToolState,
+                    toolHold: widget.toolHold,
                     strokeHold: _strokeHold,
-                    content: (context, views) {
-                      return Stack(
-                        children: [
-                          Positioned.fill(
-                            child: TimesheetPaper(
-                              session: session,
-                              layout: layout,
-                              cutId: _documentCut!.id,
-                              views: views,
-                              strokeHold: _strokeHold,
-                              cacheInvalidationSink: _cacheInvalidationSink,
-                              inkController: inkController,
-                              inkTool: ink?.tool,
-                              imageFor: widget.imageFor,
-                              imageRepaint: widget.imageRepaint,
-                            ),
-                          ),
-                          // The playhead row highlight repaints ALONE (R13-2):
-                          // cursor moves, seeks and playback ticks drive this
-                          // thin layer through its repaint listenable — the
-                          // sheet painter above never rebuilds for them.
-                          //
-                          // 🚨OVER EVERYTHING, the live ink windows included
-                          // (board: timesheet-playhead-row-over-ink). It lay
-                          // over the printed ink and under the live windows,
-                          // so writing on the playhead's row was tinted with
-                          // the brush off and not with it on — and the brush
-                          // switch changes nothing on a sheet (F-215, 유저
-                          // 2026-09-28: 「on하든off하든 바뀌는게 없어야」). It
-                          // takes no input, so the pen goes through it.
-                          //
-                          // 🚨ON A TICK LAYER, not a bare boundary (card
-                          // a-playhead-move-lets-the-timesheets-dock-image-go,
-                          // 11-21). ↩️To a still region ([StillRaster]) a
-                          // boundary painted again is the region changed:
-                          // every frame picked drew the sheet's dock live and
-                          // every rest took its image again — 🔬14 picks, 14
-                          // images, none drawn twice (test VM, the engine
-                          // open); the real app the same (검증 11-21 21:26).
-                          // A tick is drawn live between what the region
-                          // holds — the tool cursors' law on this panel
-                          // (F-428).
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: TickLayer.heard(
-                                child: CustomPaint(
-                                  key: const ValueKey<String>(
-                                    'timesheet-playhead-overlay',
-                                  ),
-                                  painter: TimesheetPlayheadPainter(
-                                    effectiveRatio:
-                                        EffectiveDevicePixelRatio.of(context),
-                                    document: document,
-                                    layout: layout,
-                                    viewport: views.shown,
-                                    resolvePlayheadFrame: () =>
-                                        _resolvePlayheadFrame(session),
-                                    repaint: Listenable.merge([
-                                      session.editingFrameCursor,
-                                      session.frameSeekCommitted,
-                                      session
-                                          .editingSession
-                                          .gapParkingListenable,
-                                      session
-                                          .playbackRig
-                                          .playback
-                                          .globalFrameIndexListenable,
-                                    ]),
-                                  ),
-                                  child: const SizedBox.expand(),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
+                    content: (context, views) => ListenableBuilder(
+                      listenable: _printedNews,
+                      builder: (context, _) => _paper(context, views),
+                    ),
                   );
                 },
               ),

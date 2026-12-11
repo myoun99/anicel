@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
-import 'package:flutter/material.dart' show ColorScheme;
 import 'package:flutter/widgets.dart';
 
 import '../../models/layer.dart';
@@ -56,8 +55,6 @@ class TimelineRowBlockPicturesPainter extends CustomPainter {
     required this.crossAxisExtent,
     required this.axis,
     required this.pictures,
-    required this.colorScheme,
-    required this.hovered,
     required this.devicePixelRatio,
     this.windowBucket,
   }) : super(
@@ -65,7 +62,6 @@ class TimelineRowBlockPicturesPainter extends CustomPainter {
            timelineFrameDrawing(geometry),
            ?windowBucket,
            pictures.noticesFor(layer.id),
-           hovered,
          ]),
        );
 
@@ -81,15 +77,6 @@ class TimelineRowBlockPicturesPainter extends CustomPainter {
   /// X-sheet's column.
   final Axis axis;
   final RowPictures pictures;
-
-  /// What the strip's plate is coloured from — a cut block's, by the one
-  /// colour law (`StoryboardCutBlocksPainter`,
-  /// [storyboardCutBlockBackgroundColor]).
-  final ColorScheme colorScheme;
-
-  /// The block the pointer is over, by its start (`BlockHoverRegion`): its
-  /// plate is a hovered cut block's (F-667).
-  final ValueListenable<int?> hovered;
 
   final double devicePixelRatio;
 
@@ -112,7 +99,6 @@ class TimelineRowBlockPicturesPainter extends CustomPainter {
     final frames = geometry.value;
     final window = frames.rowDrawnFrames(windowBucket);
     final shownHeight = band.height * devicePixelRatio;
-    final hoveredStart = hovered.value;
     for (final (start, length) in timelineRowBlocks(layer)) {
       final end = start + length;
       if (!frameRangesOverlap(
@@ -137,11 +123,10 @@ class TimelineRowBlockPicturesPainter extends CustomPainter {
       if (extentAlong(axis, slot.size) <= 0) {
         continue;
       }
-      final plate = Paint()
-        ..color = storyboardCutBlockBackgroundColor(
-          colorScheme,
-          hovered: start == hoveredStart,
-        );
+      // A cut block's plate, by the one colour law (F-667,
+      // [storyboardCutBlockBackgroundColor]) — in no state of the block's:
+      // a hovered block wears the standing wash over it (I-211-Q1).
+      final plate = Paint()..color = storyboardCutBlockBackgroundColor;
       canvas
         ..drawRect(slot, plate)
         ..save()
@@ -195,8 +180,7 @@ class TimelineRowBlockPicturesPainter extends CustomPainter {
   bool? hitTest(Offset position) => false;
 
   @override
-  // Geometry, the window, a landed picture and the hover are absent on
-  // purpose — they arrive through `repaint`. The layer by what this reads of it: which
+  // Geometry, the window and a landed picture are absent on purpose — they arrive through `repaint`. The layer by what this reads of it: which
   // blocks it holds and which cel each shows ([timelineRowBlocks]).
   bool shouldRepaint(TimelineRowBlockPicturesPainter old) =>
       old.layer.id != layer.id ||
@@ -204,8 +188,6 @@ class TimelineRowBlockPicturesPainter extends CustomPainter {
       old.crossAxisExtent != crossAxisExtent ||
       old.axis != axis ||
       old.pictures != pictures ||
-      old.colorScheme != colorScheme ||
-      old.hovered != hovered ||
       old.devicePixelRatio != devicePixelRatio ||
       old.windowBucket?.value != windowBucket?.value;
 }

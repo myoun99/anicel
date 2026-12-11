@@ -11,6 +11,7 @@ import 'package:anicel/src/ui/widgets/pill_strip.dart';
 
 import '../../helpers/the_sheet_paper_list.dart';
 import '../../helpers/ime_draft.dart';
+import '../../helpers/number_pad_keyboard.dart';
 
 const _bar = ValueKey<String>('timesheet-format-stretch-line-action');
 const _threshold = ValueKey<String>(
@@ -31,7 +32,7 @@ Future<void> _openWindow(
   void Function(TimesheetInfo? result) onResult, {
   ({
     TimesheetSheetKind kind,
-    int celColumns,
+    ({int action, int cel}) celRows,
     int fps,
     String words,
     bool? fixedText,
@@ -152,7 +153,7 @@ void main() {
     await _press(tester, _bar);
     expect(_pill(tester, _bar).selected, isTrue);
     expect(_pill(tester, _bar).label, strings.sheetStretchLineOn);
-    await tester.enterText(find.byKey(_threshold), '4');
+    await typeInTheCell(tester, _threshold.value, '4');
 
     await _press(tester, _save);
     expect(result!.exposureBarThreshold, 4);
@@ -165,7 +166,7 @@ void main() {
     await _openWindow(tester, TimesheetInfo.empty, (r) => result = r);
     await _press(tester, _bar);
 
-    await composeDraft(tester, find.byKey(_threshold), '６');
+    await draftInTheCell(tester, _threshold.value, '６');
     await _press(tester, _save);
 
     expect(result!.exposureBarThreshold, 6);
@@ -177,11 +178,17 @@ void main() {
     await _openWindow(tester, TimesheetInfo.empty, (_) {});
     await _press(tester, _bar);
 
-    await composeDraft(tester, find.byKey(_threshold), '６ａ');
+    await openTheCellsKeyboard(tester, _threshold.value);
+    await composeDraft(
+      tester,
+      find.byKey(ValueKey<String>('${_threshold.value}-input')),
+      '６ａ',
+    );
     await commitDraft(tester, '６ａ');
+    await pressThePadsKey(tester, 'enter');
 
     expect(
-      tester.widget<TextField>(find.byKey(_threshold)).controller!.text,
+      theBoxsNumber(tester, _threshold.value),
       '6',
     );
   });
@@ -193,10 +200,13 @@ void main() {
     // 「없다가 생기는 UI 금지」: the field used to appear only with the bar.
     await _openWindow(tester, TimesheetInfo.empty, (_) {});
     final spot = tester.getRect(find.byKey(_threshold));
-    expect(tester.widget<TextField>(find.byKey(_threshold)).enabled, isFalse);
+    expect(theCellIsLive(tester, _threshold.value), isFalse);
+    await tester.tap(find.byKey(_threshold), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(theNumberPadsNumber, findsNothing, reason: 'an N off opens no pad');
 
     await _press(tester, _bar);
-    expect(tester.widget<TextField>(find.byKey(_threshold)).enabled, isTrue);
+    expect(theCellIsLive(tester, _threshold.value), isTrue);
     expect(
       tester.getRect(find.byKey(_threshold)),
       spot,
@@ -216,7 +226,7 @@ void main() {
     // Pre-filled from the initial info.
     expect(_pill(tester, _bar).selected, isTrue);
     expect(
-      tester.widget<TextField>(find.byKey(_threshold)).controller!.text,
+      theBoxsNumber(tester, _threshold.value),
       '4',
     );
     await _press(tester, _bar);
@@ -227,7 +237,7 @@ void main() {
     TimesheetInfo? second;
     await _openWindow(tester, TimesheetInfo.empty, (r) => second = r);
     await _press(tester, _bar);
-    await tester.enterText(find.byKey(_threshold), 'abc');
+    await typeInTheCell(tester, _threshold.value, 'abc');
     await _press(tester, _save);
     expect(
       second!.exposureBarThreshold,
@@ -248,15 +258,15 @@ void main() {
     expect(_pill(tester, _cellBar).selected, isTrue);
     expect(_pill(tester, _cellBar).label, strings.sheetStretchLineOn);
     expect(
-      tester.widget<TextField>(find.byKey(_cellThreshold)).controller!.text,
+      theBoxsNumber(tester, _cellThreshold.value),
       '1',
     );
 
     await _press(tester, _bar);
     expect(_pill(tester, _cellBar).selected, isTrue);
-    await tester.enterText(find.byKey(_cellThreshold), '2');
+    await typeInTheCell(tester, _cellThreshold.value, '2');
     expect(
-      tester.widget<TextField>(find.byKey(_threshold)).controller!.text,
+      theBoxsNumber(tester, _threshold.value),
       '${TimesheetInfo.defaultExposureBarThreshold}',
     );
     await _press(tester, _save);
@@ -274,7 +284,7 @@ void main() {
 
     TimesheetInfo? third;
     await _openWindow(tester, TimesheetInfo.empty, (r) => third = r);
-    await tester.enterText(find.byKey(_cellThreshold), 'abc');
+    await typeInTheCell(tester, _cellThreshold.value, 'abc');
     await _press(tester, _save);
     expect(
       third!.cellExposureBarThreshold,
@@ -293,14 +303,14 @@ void main() {
 
     ({
       TimesheetSheetKind kind,
-      int celColumns,
+      ({int action, int cel}) celRows,
       int fps,
       String words,
       bool? fixedText,
     })
     keeping(bool? fixedText) => (
       kind: TimesheetSheetKind.sixSeconds,
-      celColumns: 3,
+      celRows: (action: 3, cel: 0),
       fps: 24,
       words: 'c1',
       fixedText: fixedText,
@@ -385,7 +395,7 @@ void main() {
         (_) {},
         sheet: (
           kind: six,
-          celColumns: 3,
+          celRows: (action: 3, cel: 0),
           fps: 24,
           words: 'c1',
           fixedText: null,
@@ -416,6 +426,9 @@ void main() {
           'XDTS Viewer B4 3 sec (B4 150dpi)',
           'XDTS Viewer B4 6 sec (B4 150dpi)',
           'XDTS Viewer Ponoc 6 sec (B4 150dpi)',
+          // I-197-Q4: under them the company papers — none kept here — and
+          // the row that brings one in.
+          'Load a paper…',
         ],
       );
       expect(sheetPaperList(tester).label, 'Anicel 6 sec (A3 150dpi)');
@@ -433,7 +446,7 @@ void main() {
         (_) {},
         sheet: (
           kind: six,
-          celColumns: 3,
+          celRows: (action: 3, cel: 0),
           fps: 24,
           words: 'c1',
           fixedText: null,
@@ -450,44 +463,50 @@ void main() {
       expect(format!.kind, three);
     });
 
-    testWidgets('a cut whose cel columns outgrow the 6-second strip prints on '
-        'the 3-second sheet — 6초 keeps its row, off, and says why '
-        '(I-162-Q3)', (tester) async {
-      TimesheetFormat? format;
-      await _openWindow(
-        tester,
-        TimesheetInfo.empty,
-        (_) {},
-        sheet: (
-          kind: six,
-          celColumns: 9,
-          fps: 24,
-          words: 'c1',
-          fixedText: null,
-        ),
-        onFormat: (saved) => format = saved,
-      );
-      expect(sheetPaperRow(tester, three).selected, isTrue);
-      expect(sheetPaperRow(tester, six).selected, isFalse);
-      expect(sheetPaperRow(tester, six).enabled, isFalse);
-      expect(sheetPaperRow(tester, three).enabled, isTrue);
-      expect(
-        sheetPaperRow(tester, six).warning,
-        'A 6 sec block holds 8 columns — this cut has 9',
-      );
-      for (final kind in TimesheetSheetKind.values) {
-        if (kind != six) {
-          expect(sheetPaperRow(tester, kind).warning, isNull, reason: '$kind');
+    // Its wider block's columns, whichever block that is.
+    for (final (block, rows) in [
+      ('ACTION', (action: 9, cel: 2)),
+      ('CELL', (action: 2, cel: 9)),
+    ]) {
+      testWidgets('a cut whose $block block outgrows the 6-second strip prints '
+          'on the 3-second sheet — 6초 keeps its row, off, and says why '
+          '(I-162-Q3)', (tester) async {
+        TimesheetFormat? format;
+        await _openWindow(
+          tester,
+          TimesheetInfo.empty,
+          (_) {},
+          sheet: (
+            kind: six,
+            celRows: rows,
+            fps: 24,
+            words: 'c1',
+            fixedText: null,
+          ),
+          onFormat: (saved) => format = saved,
+        );
+        expect(sheetPaperRow(tester, three).selected, isTrue);
+        expect(sheetPaperRow(tester, six).selected, isFalse);
+        expect(sheetPaperRow(tester, six).enabled, isFalse);
+        expect(sheetPaperRow(tester, three).enabled, isTrue);
+        expect(
+          sheetPaperRow(tester, six).warning,
+          'A 6 sec block holds 8 columns — this cut has 9',
+        );
+        for (final kind in TimesheetSheetKind.values) {
+          if (kind != six) {
+            expect(sheetPaperRow(tester, kind).warning, isNull, reason: '$kind');
+          }
         }
-      }
 
-      await _press(tester, _save);
-      expect(
-        format!.kind,
-        six,
-        reason: 'what the cut chose, for when its cel layers fit again',
-      );
-    });
+        await _press(tester, _save);
+        expect(
+          format!.kind,
+          six,
+          reason: 'what the cut chose, for when its cel layers fit again',
+        );
+      });
+    }
 
     testWidgets('in the gap there is no cut to set: the list keeps its place '
         'and does not open', (tester) async {
@@ -525,7 +544,7 @@ void main() {
         (_) {},
         sheet: (
           kind: six,
-          celColumns: 30,
+          celRows: (action: 30, cel: 0),
           fps: 24,
           words: 'c1',
           fixedText: null,
@@ -561,7 +580,7 @@ void main() {
         (_) {},
         sheet: (
           kind: TimesheetSheetKind.xdtsA3SixSeconds,
-          celColumns: 3,
+          celRows: (action: 3, cel: 0),
           fps: 30,
           words: 'c1',
           fixedText: null,

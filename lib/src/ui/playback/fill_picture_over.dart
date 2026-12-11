@@ -122,11 +122,26 @@ GpuFloodPicture? fillPictureOver(
         },
     ],
   };
+  final page = pictures.pageOf(shown);
   try {
     return fillPictureOf(
       // A cel that cannot be read is drawn without, as the canvas shows the
-      // frame — which said why when it drew it.
-      pictures.drawingNow(nodes, shown).frame,
+      // frame — which said why when it drew it. ⛔Not as a screen LOOKS at
+      // it (I-213 — 「표시」 of the finishing panel): a fill reads the rows'
+      // own colours.
+      pictures
+          .drawingNow(
+            nodes,
+            shown,
+            page: (
+              canvasSize: page.canvasSize,
+              pasteboardReach: page.pasteboardReach,
+              paintPaper: page.paintPaper,
+              paperBackground: page.paperBackground,
+              look: null,
+            ),
+          )
+          .frame,
       tools.composite,
       tools.letters,
       box,

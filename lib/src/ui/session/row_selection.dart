@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../models/cut_id.dart';
 import '../../models/layer_id.dart';
+import '../../models/layer_kind.dart';
 import '../../models/project.dart' show Project;
 import '../../models/timeline_selection_kind.dart';
 import '../../models/timeline_row_address.dart';
@@ -9,6 +10,7 @@ import '../../models/track_projection_row.dart' show projectionRowInHand;
 import '../../services/editing/layer_standing_after_change.dart'
     show conteRowAfterChange;
 import '../../services/history_manager.dart';
+import '../../services/project_lookup.dart' show layerAnywhereOrNull;
 import '../../services/project_repository.dart';
 import '../timeline/property_lane_model.dart' show TimelineDisplayRow;
 import 'session_roles.dart';
@@ -278,6 +280,9 @@ class RowSelection {
     required String description,
   }) {
     final pressed = layerActedOn(pressedId);
+    if (_takesNoPress(pressed)) {
+      return;
+    }
     final shown = valueOf(pressed);
     if (shown == null) {
       flip(pressed);
@@ -288,7 +293,7 @@ class RowSelection {
       // Read live, row by row — the pressed row too: a flip that mirrored
       // into a row later in the list has already set it.
       for (final id in rows) {
-        if (valueOf(id) == shown) {
+        if (!_takesNoPress(id) && valueOf(id) == shown) {
           flip(id);
         }
       }
@@ -306,8 +311,19 @@ class RowSelection {
     final rows = layersActedOnBy(pressedId);
     _history.runAsOneStep(description, () {
       for (final id in rows) {
-        pick(id);
+        if (!_takesNoPress(id)) {
+          pick(id);
+        }
       }
     });
   }
+
+  /// Whether [id] is a row of a kind this build has no word for, which
+  /// takes no button's press, nor any pick — only its delete (🗣️유저 12-10,
+  /// card files-open-across-versions-from-the-public-release -Q4 「제자리에
+  /// 고정 — 지우기만 된다」): pressed, it does nothing; under a press on
+  /// another row, it is passed by.
+  bool _takesNoPress(LayerId id) =>
+      layerAnywhereOrNull(_repository.requireProject(), id)?.kind ==
+      LayerKind.unread;
 }

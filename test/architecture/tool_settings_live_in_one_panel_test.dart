@@ -182,7 +182,7 @@ const int _knownSettingsWidgets = 10;
 ///  * `tools` — the tool PICKER, and `brushes` — the tool LIBRARY (the set
 ///    you pick one out of). Neither is a knob.
 ///  * `canvas` — the drawing surface itself.
-///  * `color-wheel`, `color-rgb`, `color-palette` — the colour pickers. The
+///  * `color`, `color-palette` — the colour pickers. The
 ///    colour is not a tool's setting; it belongs to all of them (R26 #11
 ///    took the swatches OUT of the brush settings for exactly this).
 ///  * `onion-skin` — a viewing aid's own knobs. Not a tool.
@@ -194,6 +194,9 @@ const int _knownSettingsWidgets = 10;
 ///    width (🗣️I-199, 유저 2026-12-09: AE 같은 이펙트 패널; I-199-Q1 「같은
 ///    행을 세로로 넓게 — 패널은 「다른 자리」일 뿐」). A row's effects are the
 ///    row's, not a tool's.
+///  * `shiage` — what the canvas is shown as while a cut is finished
+///    (🗣️I-213, 유저 2026-12-10: 「시아게 기능용 패널」). A view of the
+///    canvas, as the onion's is — no tool's knob.
 ///  * `media`, `media-viewer`, `media-viewer-sub` — the pool and the two
 ///    reference viewers.
 ///  * `timeline`, `storyboard`, `conte`, `envelope`, `timesheet` — the
@@ -206,13 +209,13 @@ const Set<String> _thePanelsStandingToday = <String>{
   'canvas',
   'brushes',
   'brush-settings',
-  'color-wheel',
-  'color-rgb',
+  'color',
   'color-palette',
   'onion-skin',
   'tool-size',
   'stopwatch',
   'effects',
+  'shiage',
   'media',
   'media-viewer',
   'media-viewer-sub',

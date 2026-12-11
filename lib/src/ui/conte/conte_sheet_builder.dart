@@ -106,8 +106,13 @@ ConteSheetSource buildConteSheetSource(Project project, {PaperWords? words}) {
       ),
     );
   }
-  // The work's own words, read where every paper form reads them — the
-  // envelope's rule: an unnamed work prints the project's name.
+  return _sheetOf(cuts, project);
+}
+
+/// The sheet of [cuts] in [project]'s own words, read where every paper
+/// form reads them — the envelope's rule: an unnamed work prints the
+/// project's name.
+ConteSheetSource _sheetOf(List<ConteCutSource> cuts, Project project) {
   final info = project.timesheetInfo;
   return ConteSheetSource(
     cuts: cuts,
@@ -121,6 +126,8 @@ ConteSheetSource buildConteSheetSource(Project project, {PaperWords? words}) {
     framesPerSecond: project.frameRate.countingBase,
     cover: info.conteCover,
     blankPage: info.conteBlankPage,
+    wordsSize: info.conteWordsSize,
+    fontFamily: info.conteFontFamily,
   );
 }
 

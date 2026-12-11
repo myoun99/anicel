@@ -5,6 +5,7 @@ import '../../models/layer_id.dart';
 import '../../models/media_asset.dart' show normalizedMediaPath;
 import '../../models/project.dart';
 import '../../models/timesheet_info.dart' show WorkPicture;
+import '../../models/timesheet_sheet_kind.dart' show CompanySheet;
 import '../../models/track_id.dart';
 import '../persistence/cel_places.dart'
     show
@@ -77,6 +78,18 @@ final class WorkPictureMediaUse extends MediaAssetUse {
   final WorkPicture picture;
 }
 
+/// A cut whose timesheet prints on a company's paper drawn from the file —
+/// the cut's own copy of the paper, its picture carried by the project
+/// (🗣️I-197-Q1: 「쓰는 프로젝트에 사본」).
+final class CutPaperMediaUse extends MediaAssetUse {
+  const CutPaperMediaUse({required this.cutId, required this.owner});
+
+  final CutId cutId;
+
+  /// The cut, by the names a person finds it by.
+  final PlaceOwner owner;
+}
+
 /// A sheet's ink whose picture carries the file as a photo (I-97) — a conte
 /// band, an envelope box, a timesheet page.
 final class SheetPhotoMediaUse extends MediaAssetUse {
@@ -90,9 +103,9 @@ final class SheetPhotoMediaUse extends MediaAssetUse {
 }
 
 /// Every use [project] has of the file at [asked] — the work's pictures,
-/// then its rows in the order the project holds them, then the sheets'
-/// photos of it — lazily, so asking whether there is one stops at the
-/// first.
+/// the papers its cuts print on, then its rows in the order the project
+/// holds them, then the sheets' photos of it — lazily, so asking whether
+/// there is one stops at the first.
 ///
 /// A sound counts on a frame its row still holds (REC1-A): a link to a frame
 /// that is gone plays nothing anywhere, so it must not hold the pool
@@ -117,6 +130,17 @@ Iterable<MediaAssetUse> mediaAssetUsesOf(
     if (picture.pathIn(project.timesheetInfo) case final used?
         when normalizedMediaPath(used) == path) {
       yield WorkPictureMediaUse(picture);
+    }
+  }
+  for (final track in project.tracksOfEveryTimeline) {
+    for (final cut in track.cuts) {
+      if (cut.metadata.sheetKind case CompanySheet(:final form)
+          when normalizedMediaPath(form.picture) == path) {
+        yield CutPaperMediaUse(
+          cutId: cut.id,
+          owner: placeOwnerOf(project, track: track, cut: cut),
+        );
+      }
     }
   }
   for (final owned in projectLayersWithOwners(project)) {

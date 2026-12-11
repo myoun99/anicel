@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_resize_anchor.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/media_asset.dart' show MediaFitMode;
 import 'package:anicel/src/ui/dialogs/canvas_size_dialog.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
+
+import '../helpers/number_pad_keyboard.dart';
 
 void main() {
   CanvasResizeRequest? dialogResult;
@@ -39,9 +42,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  TextField fieldByKey(WidgetTester tester, String key) =>
-      tester.widget<TextField>(find.byKey(ValueKey<String>(key)));
-
   // ButtonStyleButton, not a concrete kind: the window shell decides
   // whether the confirm action renders filled or quiet, and the test only
   // cares whether it is enabled.
@@ -54,11 +54,11 @@ void main() {
     await pumpOpenDialog(tester);
 
     expect(
-      fieldByKey(tester, 'canvas-size-width-field').controller!.text,
+      theBoxsNumber(tester, 'canvas-size-width-field'),
       '1920',
     );
     expect(
-      fieldByKey(tester, 'canvas-size-height-field').controller!.text,
+      theBoxsNumber(tester, 'canvas-size-height-field'),
       '1080',
     );
   });
@@ -68,14 +68,8 @@ void main() {
   ) async {
     await pumpOpenDialog(tester);
 
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('canvas-size-width-field')),
-      '640',
-    );
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('canvas-size-height-field')),
-      '480',
-    );
+    await typeInTheCell(tester, 'canvas-size-width-field', '640');
+    await typeInTheCell(tester, 'canvas-size-height-field', '480');
     await tester.pump();
     await tester.tap(
       find.byKey(const ValueKey<String>('canvas-size-confirm-button')),
@@ -89,6 +83,19 @@ void main() {
         anchor: CanvasResizeAnchor.center,
       ),
     );
+  });
+
+  // F-683-Q1 b: the size is typed on the pad, so no field takes the
+  // keyboard and the window opens on its yes, as every window does (F-638).
+  testWidgets('the window opens on its confirm — a size typed on the pad, '
+      'Enter resizes to it', (tester) async {
+    await pumpOpenDialog(tester);
+
+    await typeInTheCell(tester, 'canvas-size-width-field', '640');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(dialogResult?.size, const CanvasSize(width: 640, height: 1080));
   });
 
   Future<void> pickFit(WidgetTester tester, MediaFitMode fit) async {
@@ -166,24 +173,15 @@ void main() {
   ) async {
     await pumpOpenDialog(tester);
 
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('canvas-size-width-field')),
-      '',
-    );
+    await typeInTheCell(tester, 'canvas-size-width-field', '');
     await tester.pump();
     expect(confirmButton(tester).onPressed, isNull);
 
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('canvas-size-width-field')),
-      '99999',
-    );
+    await typeInTheCell(tester, 'canvas-size-width-field', '99999');
     await tester.pump();
     expect(confirmButton(tester).onPressed, isNull);
 
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('canvas-size-width-field')),
-      '800',
-    );
+    await typeInTheCell(tester, 'canvas-size-width-field', '800');
     await tester.pump();
     expect(confirmButton(tester).onPressed, isNotNull);
   });
@@ -202,7 +200,7 @@ void main() {
       'canvas-size-width-field',
       'canvas-size-height-field',
     ]) {
-      await tester.enterText(find.byKey(ValueKey<String>(field)), '16384');
+      await typeInTheCell(tester, field, '16384');
       await tester.pump();
       expect(
         confirmButton(tester).onPressed,
@@ -210,7 +208,7 @@ void main() {
         reason: '$field must accept the agreed ceiling 16384',
       );
 
-      await tester.enterText(find.byKey(ValueKey<String>(field)), '16385');
+      await typeInTheCell(tester, field, '16385');
       await tester.pump();
       expect(
         confirmButton(tester).onPressed,
@@ -218,7 +216,7 @@ void main() {
         reason: '$field must refuse 16385, one past the ceiling',
       );
 
-      await tester.enterText(find.byKey(ValueKey<String>(field)), '800');
+      await typeInTheCell(tester, field, '800');
       await tester.pump();
     }
   });
@@ -241,11 +239,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      fieldByKey(tester, 'canvas-size-width-field').controller!.text,
+      theBoxsNumber(tester, 'canvas-size-width-field'),
       '1280',
     );
     expect(
-      fieldByKey(tester, 'canvas-size-height-field').controller!.text,
+      theBoxsNumber(tester, 'canvas-size-height-field'),
       '720',
     );
 

@@ -5,13 +5,14 @@
 // No test named this dialog (audit 2026-09-03). These pins drive it as a
 // user does, through the fields and the list it keys.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/ui/dialogs/camera_size_dialog.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
-import '../../helpers/ime_draft.dart';
+import '../../helpers/number_pad_keyboard.dart';
 
 void main() {
   Future<List<CanvasSize?>> open(
@@ -73,12 +74,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      tester
-          .widget<TextField>(
-            find.byKey(const ValueKey<String>('camera-size-width-field')),
-          )
-          .controller!
-          .text,
+      theBoxsNumber(tester, 'camera-size-width-field'),
       '1280',
     );
     await tester.tap(
@@ -149,10 +145,7 @@ void main() {
 
   testWidgets('an out-of-range width leaves apply dead', (tester) async {
     final results = await open(tester);
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('camera-size-width-field')),
-      '0',
-    );
+    await typeInTheCell(tester, 'camera-size-width-field', '0');
     await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey<String>('camera-size-apply-button')),
@@ -167,20 +160,27 @@ void main() {
   });
 
   // 🐛F-355: a 全角 IME's draft is not changed under it — the size reads its
-  // numerals half-width, the apply pressed before the IME commits.
+  // numerals half-width, its pad's ✓ pressed before the IME commits.
   testWidgets('a width typed as a 全角 draft applies', (tester) async {
     final results = await open(tester);
-    await composeDraft(
-      tester,
-      find.byKey(const ValueKey<String>('camera-size-width-field')),
-      '１２８０',
-    );
+    await draftInTheCell(tester, 'camera-size-width-field', '１２８０');
     await tester.tap(
       find.byKey(const ValueKey<String>('camera-size-apply-button')),
     );
     await tester.pumpAndSettle();
 
     expect(results, [const CanvasSize(width: 1280, height: 1080)]);
+  });
+
+  // F-683-Q1 b: the size is typed on the pad, so no field takes the
+  // keyboard and the window opens on its yes, as every window does (F-638).
+  testWidgets('the window opens on its apply — Enter applies the size it '
+      'holds', (tester) async {
+    final results = await open(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    expect(results, [const CanvasSize(width: 1920, height: 1080)]);
   });
 
   testWidgets('cancel pops nothing', (tester) async {

@@ -368,6 +368,16 @@ MemoryCensus collectMemoryCensus(Iterable<EditorSessionManager> sessions) {
         (session) => session.renderCaches.brushFrameStore.movieCelBytes,
       ),
     ),
+    // The movies open for reading — their decoders' own buffers, as the
+    // allowance's movie line counts them (`MovieCelHydrator.openBytes`:
+    // measured for a full-HD movie, by its size past it). Counted, not read
+    // from the decoder, which tells no one; without the row they were the
+    // rest's, and the line a ceiling nobody could see (유저 12-10,
+    // a-session-opens-at-most-eight-movies-Q2 = 1).
+    MemoryCensusItem(
+      id: 'movieDecoders',
+      bytes: sum((session) => session.movieCels.openBytes),
+    ),
   ];
   // THE PICTURES — what the GPU holds for the app: the RAM's rows where its
   // memory is the RAM's ([texturesAreInTheRamFigure]), the VRAM's where it

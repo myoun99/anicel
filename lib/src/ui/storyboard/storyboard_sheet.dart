@@ -136,7 +136,7 @@ class _StoryboardSheet {
               ? trackCameraRowShown(
                   track.id,
                   track.cuts,
-                  standingIn: _state.widget.activeCutId,
+                  standingIn: _state._stoodIn,
                 )
               : slot == -1
               ? _state.widget.transitionRowShown?.call(

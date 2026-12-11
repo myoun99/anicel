@@ -61,6 +61,7 @@ final barRows = [
   EditorActionIds.layerAttachSyncedAbove,
   EditorActionIds.layerAttachSyncedBelow,
   EditorActionIds.frameSelectRowSpan,
+  EditorActionIds.frameStripLeadingZeros,
   for (final preset in SoundPreset.values) soundPresetActionId(preset),
   for (final kind in effectKindsAddedAlone) addEffectActionId(kind),
 ];
@@ -129,7 +130,7 @@ int layersOf(WidgetTester tester) =>
 void main() {
   group('the registry', () {
     test('holds the bar\'s menu rows on its pills, in the bar\'s order, '
-        'with the frame pill\'s switch between its row and the fx pill\'s '
+        'with the frame pill\'s switch between its rows and the fx pill\'s '
         'rows', () {
       const pills = {
         ShortcutShelf.cutPill,
@@ -150,7 +151,10 @@ void main() {
       );
       final ids = [for (final definition in timeline) definition.id];
       final theSwitch = ids.indexOf(EditorActionIds.frameAutoCreate);
-      expect(ids[theSwitch - 1], EditorActionIds.frameSelectRowSpan);
+      expect(ids.sublist(theSwitch - 2, theSwitch), [
+        EditorActionIds.frameSelectRowSpan,
+        EditorActionIds.frameStripLeadingZeros,
+      ]);
       expect(
         timeline[theSwitch].menuRow,
         isFalse,
@@ -268,6 +272,7 @@ void main() {
         'detachRows',
         'addAttachedLayer',
         'selectRowSpan',
+        'stripLeadingZerosOn(',
         'addLayerOfKind',
         'addEffectToActiveLayer',
       ]) {

@@ -2,6 +2,7 @@ import '../../models/bitmap_surface.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer.dart';
+import '../../models/timesheet_sheet_kind.dart' show CompanySheet;
 import '../../services/command.dart' show WorkAhead;
 import '../../services/commands/cut_insertion.dart' show CutLanding;
 import '../../services/media/media_byte_source.dart' show MediaByteSource;
@@ -91,6 +92,12 @@ class CutClipboard implements BringsMedia {
 
   bool get canCopy => _cutsInHand.isNotEmpty;
 
+  /// Whether a cut in hand holds a row of a kind this build has no word
+  /// for — the board takes none of them, by a copy or a 잘라내기
+  /// ([Cut.holdsUnreadRows]).
+  bool get handHoldsUnreadRows =>
+      _cutsInHand.any((cut) => cut.holdsUnreadRows);
+
   /// The drawings a copy — or a 잘라내기, which lifts all of them or none —
   /// takes: every row's of each cut in hand, the wait window's measure
   /// (`reachesManyBlocks`).
@@ -109,7 +116,7 @@ class CutClipboard implements BringsMedia {
 
   void copy() {
     final cuts = _cutsInHand;
-    if (cuts.isEmpty) {
+    if (cuts.isEmpty || handHoldsUnreadRows) {
       return;
     }
     _bank([for (final cut in cuts) _copyOf(cut)]);
@@ -126,7 +133,7 @@ class CutClipboard implements BringsMedia {
   /// no cut ([canCut]). What they showed is read BEFORE the lift, while the
   /// stores hold it.
   void cut() {
-    if (!canCut) {
+    if (!canCut || handHoldsUnreadRows) {
       return;
     }
     final taken = [for (final cut in _cutsInHand) _copyOf(cut)];
@@ -150,6 +157,10 @@ class CutClipboard implements BringsMedia {
               ?row.mediaReference?.assetPath,
               for (final sound in row.audioClips) sound.filePath,
             },
+            // The paper a cut prints on, carried with it (I-197-Q1).
+            for (final cut in copied)
+              if (cut.source.metadata.sheetKind case CompanySheet(:final form))
+                form.picture,
           },
           terms: {
             for (final row in rows)

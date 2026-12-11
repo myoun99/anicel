@@ -313,9 +313,9 @@ final class _XdtsSheetForm extends _SheetForm {
   List<TimesheetHeaderBox> headerBoxes(List<TimesheetHeaderField> shown) {
     return [
       for (final place in form.info)
-        if (shown.contains(place.box.field))
+        if (place.box.field case final field? when shown.contains(field))
           (
-            field: place.box.field,
+            field: field,
             rect: _rectAt(
               place.left,
               form.infoTop,

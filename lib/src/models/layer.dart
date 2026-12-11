@@ -32,6 +32,7 @@ import 'timeline_coverage.dart';
 import 'timeline_exposure.dart';
 import 'timeline_run_behavior.dart';
 import 'transform_track.dart';
+import 'unread_json.dart';
 
 /// A cel layer. Its single [timeline] map records everything authored on
 /// the frame axis: drawing block starts (frame + explicit hold length),
@@ -72,7 +73,12 @@ class Layer {
     Map<FrameId, FrameId> baseFrameLinks = const {},
     this.folderId,
     this.conteKey,
-  }) : frames = frozenList(
+    UnreadJson? unread,
+    List<UnreadTimelineEntry> unreadEntries = const [],
+  }) : unread = kind == LayerKind.unread
+           ? ArgumentError.checkNotNull(unread, 'unread')
+           : null,
+       frames = frozenList(
          _spansLaidAsBlocks(kind, id, frames, timeline, instructions).frames,
        ),
        timeline = _immutableTimeline(
@@ -90,7 +96,21 @@ class Layer {
        // (`resolveCompositeEffectPlan`) instead of reordering the list.
        effects = frozenList(effects),
        expandedLaneGroups = frozenSet(expandedLaneGroups),
-       baseFrameLinks = frozenMap(baseFrameLinks);
+       baseFrameLinks = frozenMap(baseFrameLinks),
+       unreadEntries = unreadEntries.isEmpty
+           ? const []
+           : frozenList(
+               _uncovered(
+                 unreadEntries,
+                 _spansLaidAsBlocks(
+                   kind,
+                   id,
+                   frames,
+                   timeline,
+                   instructions,
+                 ).timeline,
+               ),
+             );
 
   final LayerId id;
   final String name;
@@ -196,6 +216,18 @@ class Layer {
   /// ⛔Not an id: each cut's copy of the row has a layer id of its own, and
   /// they all carry this one.
   final ConteKey? conteKey;
+
+  /// What the file wrote of a row of a kind this build has no word for
+  /// ([LayerKind.unread]) — all of it but what this build was told of the
+  /// row, its id, name and where it stands ([_toldOfAny]),
+  /// written back as it came ([toJson]). Null on every other row.
+  final UnreadJson? unread;
+
+  /// The timeline entries of types this build has no word for, as the file
+  /// wrote them ([UnreadTimelineEntry]) — none its [timeline] covers a
+  /// frame of: those frames are empty to this build, and an entry laid over
+  /// one takes its place (🗣️-Q6 12-10, `_uncovered`).
+  final List<UnreadTimelineEntry> unreadEntries;
 
   /// CLIP TO LAYER BELOW (I-92, Photoshop's clipping mask): shown only where
   /// its base has pixels, at the base's strength and blend — the law is
@@ -415,16 +447,53 @@ class Layer {
       conteKey: identical(conteKey, copyWithSentinel)
           ? this.conteKey
           : conteKey as ConteKey?,
+      unread: unread,
+      unreadEntries: unreadEntries,
     );
   }
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => switch (unread) {
+    // A row of a kind this build has no word for goes back as the file
+    // wrote it, with what this build was told of it: its id, its name and
+    // where it stands — its folder, the conte it rides, the base it is
+    // attached to and on which side — which this build's laws of where a
+    // row stands read and lay.
+    final unread? => {...unread.json, ..._toldOfAny},
+    null => _ownJson(),
+  };
+
+  /// The fields [unread] leaves out: what this build was told of the row
+  /// ([_toldOfAny]).
+  static const _toldOfUnread = {
+    'id',
+    'name',
+    'folderId',
+    'conteKey',
+    'attachedTo',
+    'attachedPlacement',
+  };
+
+  Map<String, dynamic> get _toldOfAny => {
+    'id': id.toJson(),
+    'name': name,
+    if (folderId != null) 'folderId': folderId!.toJson(),
+    if (conteKey case final key?) 'conteKey': key.value,
+    if (attachedToLayerId != null) ...{
+      'attachedTo': attachedToLayerId!.toJson(),
+      'attachedPlacement': attachedPlacement.toJson(),
+    },
+  };
+
+  Map<String, dynamic> _ownJson() => {
     'id': id.toJson(),
     'name': name,
     'frames': frames.map((frame) => frame.toJson()).toList(),
-    'timeline': timeline.entries
-        .map((entry) => {'index': entry.key, 'exposure': entry.value.toJson()})
-        .toList(),
+    'timeline': [
+      for (final entry in timeline.entries)
+        {'index': entry.key, 'exposure': entry.value.toJson()},
+      for (final entry in unreadEntries)
+        {'index': entry.index, 'exposure': entry.exposure.json},
+    ],
     // A direction row's spans are written with its blocks.
     if (_storedInstructions.isNotEmpty)
       'instructions': instructionMapToJson(_storedInstructions),
@@ -474,7 +543,44 @@ class Layer {
     },
   };
 
+  static LayerId? _folderIdOf(Map<String, dynamic> json) =>
+      json['folderId'] == null
+      ? null
+      : LayerId.fromJson(json['folderId'] as Map<String, dynamic>);
+
+  static ConteKey? _conteKeyOf(Map<String, dynamic> json) =>
+      json['conteKey'] == null
+      ? null
+      : theOne(ConteKey(json['conteKey'] as String));
+
+  static LayerId? _attachedToOf(Map<String, dynamic> json) =>
+      json['attachedTo'] == null
+      ? null
+      : LayerId.fromJson(json['attachedTo'] as Map<String, dynamic>);
+
   factory Layer.fromJson(Map<String, dynamic> json) {
+    final kind = json.containsKey('kind')
+        ? LayerKind.fromJson(json['kind'])
+        : LayerKind.animation;
+    if (kind == null) {
+      return Layer(
+        id: LayerId.fromJson(json['id'] as Map<String, dynamic>),
+        name: theOne(json['name'] as String? ?? ''),
+        frames: const [],
+        kind: LayerKind.unread,
+        folderId: _folderIdOf(json),
+        conteKey: _conteKeyOf(json),
+        attachedToLayerId: _attachedToOf(json),
+        attachedPlacement: AttachedPlacement.fromJson(
+          json['attachedPlacement'],
+        ),
+        unread: UnreadJson({
+          for (final MapEntry(:key, :value) in json.entries)
+            if (!_toldOfUnread.contains(key)) key: value,
+        }, kind: json['kind']),
+      );
+    }
+    final timelineRead = _timelineFromJson(json['timeline']);
     return Layer(
       id: LayerId.fromJson(json['id'] as Map<String, dynamic>),
       // One string for each name the read meets ([Frame.fromJson] says why).
@@ -483,7 +589,8 @@ class Layer {
         for (final frame in json['frames'] as List<dynamic>)
           Frame.fromJson(frame as Map<String, dynamic>),
       ],
-      timeline: _timelineFromJson(json['timeline']),
+      timeline: timelineRead.timeline,
+      unreadEntries: timelineRead.unread,
       instructions: instructionMapFromJson(json['instructions']),
       audioClips: json['audioClips'] == null
           ? const []
@@ -511,9 +618,7 @@ class Layer {
           : const SeSound(),
       opacity: (json['opacity'] as num).toDouble(),
       blendMode: LayerBlendMode.fromJson(json['blendMode']),
-      kind: json.containsKey('kind')
-          ? LayerKind.fromJson(json['kind'])
-          : LayerKind.animation,
+      kind: kind,
       onTimesheet: !json.containsKey('onTimesheet') || json['onTimesheet'] as bool,
       mark: json.containsKey('mark')
           ? LayerMark.fromJson(json['mark'])
@@ -538,17 +643,11 @@ class Layer {
               for (final effect in json['effects'] as List<dynamic>)
                 LayerEffect.fromJson(effect as Map<String, dynamic>),
             ],
-      attachedToLayerId: json['attachedTo'] == null
-          ? null
-          : LayerId.fromJson(json['attachedTo'] as Map<String, dynamic>),
+      attachedToLayerId: _attachedToOf(json),
       attachedPlacement: AttachedPlacement.fromJson(json['attachedPlacement']),
       attachedMode: AttachedMode.fromJson(json['attachedMode']),
-      folderId: json['folderId'] == null
-          ? null
-          : LayerId.fromJson(json['folderId'] as Map<String, dynamic>),
-      conteKey: json['conteKey'] == null
-          ? null
-          : theOne(ConteKey(json['conteKey'] as String)),
+      folderId: _folderIdOf(json),
+      conteKey: _conteKeyOf(json),
       baseFrameLinks: json['baseFrameLinks'] == null
           ? const {}
           : {
@@ -609,7 +708,9 @@ class Layer {
           other.attachedMode == attachedMode &&
           mapEquals(other.baseFrameLinks, baseFrameLinks) &&
           other.folderId == folderId &&
-          other.conteKey == conteKey;
+          other.conteKey == conteKey &&
+          other.unread == unread &&
+          listEquals(other.unreadEntries, unreadEntries);
 
   /// Whether [other] folds and twirls as this layer does — [collapsed],
   /// [foldedAttaches], [lanesExpanded] and [expandedLaneGroups]: how the
@@ -669,7 +770,7 @@ class Layer {
       ),
     ),
     // Folded with folderId: Object.hash caps at 20 positional args.
-    Object.hash(folderId, conteKey),
+    Object.hash(folderId, conteKey, unread, Object.hashAll(unreadEntries)),
   );
 
   @override
@@ -746,26 +847,36 @@ bool holdsSingletonOfKind(Iterable<Layer> layers, LayerKind kind) =>
     layers.any((layer) => layer.kind == kind && !isAttachedLayer(layer));
 
 /// Whether a copy of [layer] may land in the cut [layer] stands in — a
-/// duplicate, a linked copy.
+/// duplicate.
 ///
 /// A track-owned SE row has no cut-layer shape to copy
-/// ([LayerKind.isClipboardCopyable]), an attach row's cel links point into
-/// its base's cels, so a copy of it would double-link them, and R9 #7: a
-/// per-cut singleton cannot have a second.
+/// ([LayerKind.isClipboardCopyable]), and R9 #7: a per-cut singleton
+/// cannot have a second. An attach row is copied riding (F-681, 유저
+/// 2026-12-09: 「어태치 레이어도 복제 가능하게」): its copy's side of the
+/// links names its own cels. ↩️W5's v1 stood it down here — the copy would
+/// have linked into the source's cels.
 ///
 /// ↩️The layer board asked the first two as well, until it took what a
 /// delete takes (F-535).
 bool layerTakesACopyBesideIt(Layer layer) =>
-    layer.kind.isClipboardCopyable &&
-    !isAttachedLayer(layer) &&
-    !layer.kind.isSingletonPerCut;
+    layer.kind.isClipboardCopyable && !layer.kind.isSingletonPerCut;
+
+/// Whether a LINKED copy of [layer] may land in the cut it stands in — the
+/// same cels, beside it.
+///
+/// An attach row's cel links point into its base's cels, so a linked copy
+/// of it alone would double-link them: it is linked with its base, in the
+/// group its base copies.
+bool layerTakesALinkedCopyBesideIt(Layer layer) =>
+    layerTakesACopyBesideIt(layer) && !isAttachedLayer(layer);
 
 /// Every layer kind that PRINTS carries the timesheet-output toggle — one
 /// entrance for every row (unified layer controls, user rule): cel/image/SE
 /// gate their sheet columns and the CAMERA layer gates the printed CAM
-/// column. A folder prints nothing of its own, so its slot stays reserved
-/// but empty.
-bool layerKindEligibleForTimesheetToggle(LayerKind kind) => !kind.groupsLayers;
+/// column. A folder prints nothing of its own, nor does a row of a kind
+/// this build has no word for, so its slot stays reserved but empty.
+bool layerKindEligibleForTimesheetToggle(LayerKind kind) =>
+    !kind.groupsLayers && kind != LayerKind.unread;
 
 /// 🚨THE ONE LAW OF THE SHEET SWITCH: whether [layer]'s row carries a live
 /// sheet toggle — its kind prints AND it is not an attach row (W5), which
@@ -1162,19 +1273,46 @@ class _RawTimelineItem {
 /// a hold, drawings with no length, standalone `mark` entries with the
 /// separate `marks` map, and ghosts written before F-134 — none of which a
 /// file of a format this build opens holds (`anicelOldestReadFormatVersion`).
-SplayTreeMap<int, _RawTimelineItem> _rawTimelineItems(Object? json) {
+///
+/// An entry of a type this build has no word for is kept apart, as its file
+/// wrote it ([UnreadTimelineEntry]). ↩️🗣️It was refused, and the whole file
+/// with it, till -Q6 (12-10).
+({
+  SplayTreeMap<int, _RawTimelineItem> items,
+  List<UnreadTimelineEntry> unread,
+})
+_rawTimelineItems(Object? json) {
   final items = SplayTreeMap<int, _RawTimelineItem>();
+  final unread = <UnreadTimelineEntry>[];
+  final taken = <int>{};
 
   void addItem(int index, Map<String, dynamic> exposureJson) {
     if (index < 0) {
       throw const FormatException('Timeline indexes must be non-negative.');
     }
-    if (items.containsKey(index)) {
+    if (!taken.add(index)) {
       throw FormatException('Duplicate timeline index: $index');
     }
     final type = exposureJson['type'];
     if (type != 'drawing') {
-      throw FormatException('Unknown timeline exposure type: $type');
+      final length = exposureJson['length'];
+      unread.add((
+        index: index,
+        length: length is int && length > 0 ? length : 1,
+        exposure: UnreadJson(exposureJson, kind: type),
+      ));
+      return;
+    }
+    // The ghost of an edge this build has no word for is left out: a ghost
+    // is derived, never authored (`rederiveRunBehaviors` strips and lays
+    // them again from the marks), and the mark it came of reads as none
+    // ([TimelineRunEdgeMark.fromJson]) — so none is what the next rederive
+    // lays there too (card files-open-across-versions-from-the-public-
+    // release ⓒ2, 유저 12-09).
+    final ghostOfJson = exposureJson['ghostOf'];
+    final ghostOf = TimelineRunEdgeGhost.fromJsonOrNull(ghostOfJson);
+    if (ghostOfJson != null && ghostOf == null) {
+      return;
     }
     final frameIdJson = exposureJson['frameId'];
     if (frameIdJson == null) {
@@ -1192,7 +1330,7 @@ SplayTreeMap<int, _RawTimelineItem> _rawTimelineItems(Object? json) {
       index: index,
       frameId: FrameId.fromJson(frameIdJson as Map<String, dynamic>),
       length: length,
-      ghostOf: TimelineRunEdgeGhost.fromJsonOrNull(exposureJson['ghostOf']),
+      ghostOf: ghostOf,
       startEdge: TimelineRunEdgeMark.fromJsonOrNone(exposureJson['startEdge']),
       endEdge: TimelineRunEdgeMark.fromJsonOrNone(exposureJson['endEdge']),
       breakdownMarks: TimelineExposure.breakdownMarksFromJson(exposureJson),
@@ -1227,7 +1365,7 @@ SplayTreeMap<int, _RawTimelineItem> _rawTimelineItems(Object? json) {
   } else {
     throw const FormatException('Layer timeline must be a list or object.');
   }
-  return items;
+  return (items: items, unread: unread);
 }
 
 /// The frames a drawing entry covers: its length, never past the start of
@@ -1293,13 +1431,44 @@ List<Frame>? framesNamed(Layer layer, Iterable<FrameId> ids) {
   return found;
 }
 
-SplayTreeMap<int, TimelineExposure> _timelineFromJson(Object? json) {
-  final rawItems = _rawTimelineItems(json).values.toList(growable: false);
-  return SplayTreeMap.of({
-    for (final (at, item) in rawItems.indexed)
-      item.index: _exposureFromRawItem(
-        item,
-        length: _drawingLength(rawItems, at),
-      ),
-  });
+({
+  SplayTreeMap<int, TimelineExposure> timeline,
+  List<UnreadTimelineEntry> unread,
+})
+_timelineFromJson(Object? json) {
+  final read = _rawTimelineItems(json);
+  final rawItems = read.items.values.toList(growable: false);
+  return (
+    timeline: SplayTreeMap.of({
+      for (final (at, item) in rawItems.indexed)
+        item.index: _exposureFromRawItem(
+          item,
+          length: _drawingLength(rawItems, at),
+        ),
+    }),
+    unread: read.unread,
+  );
 }
+
+/// A timeline entry of a type this build has no word for — a newer
+/// Anicel's: where it starts, the frames it says it covers (its `length`,
+/// one where it says none) and what its file wrote of it, written back as
+/// it came ([Layer.unreadEntries]).
+typedef UnreadTimelineEntry = ({int index, int length, UnreadJson exposure});
+
+/// [entries] but those [timeline] covers a frame of: 🗣️유저 12-10 (card
+/// files-open-across-versions-from-the-public-release -Q6) 「빈 프레임처럼
+/// 다룬다 — 덮으면 모르는 칸은 버린다」 — the frames are empty to every edit
+/// of this build's, and an entry laid over one takes its place.
+List<UnreadTimelineEntry> _uncovered(
+  List<UnreadTimelineEntry> entries,
+  Map<int, TimelineExposure> timeline,
+) => [
+  for (final entry in entries)
+    if (!timeline.entries.any(
+      (held) =>
+          held.key < entry.index + entry.length &&
+          entry.index < held.key + (held.value.length ?? 1),
+    ))
+      entry,
+];

@@ -572,6 +572,7 @@ class _InteractiveCanvasBuild {
       // the same [TemporaryTool] from the shell.
       onTemporaryToolHold: _temporaryTool.hold,
       onTemporaryToolRelease: _temporaryTool.release,
+      toolHold: _state._toolHold,
       // PEN-7b: the control-mode touch slots — the flip funnel
       // comes from the shell; the brush-size drag lands here
       // (this widget owns the tool state channel).
@@ -769,7 +770,12 @@ class _InteractiveCanvasBuild {
             builder: (context, _) => SlicedValueListenableBuilder<int, int?>(
               valueListenable: session.editingFrameCursor,
               slice: (frame) => _canvasPlays ? frame : null,
-              builder: (context, _) => build(context),
+              // I-213: what the finishing panel shows it as moves the
+              // picture, as a drag does.
+              builder: (context, _) => ValueListenableBuilder<ShiageView>(
+                valueListenable: session.shiageView,
+                builder: (context, _, _) => build(context),
+              ),
             ),
           ),
     ),
@@ -819,7 +825,7 @@ class _InteractiveCanvasBuild {
             none: planes.pasteboard.none,
           ),
           reach: project.pasteboardReach,
-          paperNone: planes.paper.none,
+          paperNone: session.playbackRig.paperShown.none,
         ),
       ),
     );
@@ -1112,6 +1118,18 @@ class _InteractiveCanvasBuild {
     );
   }
 
+  Widget _gapMarks(CanvasViewport viewport, _HostFrame frame) =>
+      Positioned.fill(
+        child: IgnorePointer(
+          child: ShiageGapMarks(
+            view: frame.session.shiageView.value,
+            cels: shiageCelsIn(frame.session),
+            canvas: _canvasSize,
+            viewport: viewport,
+          ),
+        ),
+      );
+
   Widget _overlayStack(
     BuildContext context,
     CanvasViewport viewport,
@@ -1139,6 +1157,11 @@ class _InteractiveCanvasBuild {
               (frame.session.cutVerbs.activeCutGuides.isNotEmpty ||
                   frame.tool == CanvasTool.guide))
             _guides(viewport, frame),
+          // I-213 ③: the holes left unpainted, boxed over the picture —
+          // scaffolding about finishing it, as the guides are about
+          // drawing it.
+          if (editing && session.shiageView.value.gaps)
+            _gapMarks(viewport, frame),
 
           if (frame.pathLane case final property? when editing)
             _state._rowPath(frame, property, viewport, _canvasSize),

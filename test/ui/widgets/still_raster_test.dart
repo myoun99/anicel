@@ -9,6 +9,7 @@ import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/tools_panel.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
+import 'package:anicel/src/ui/debug/repaint_cause.dart';
 import 'package:anicel/src/ui/panels/onion_skin_panel.dart';
 import 'package:anicel/src/ui/timeline/axis_turn.dart';
 import 'package:anicel/src/ui/widgets/raster_grid_fit.dart';
@@ -394,6 +395,31 @@ void main() {
     }
     expect(region.debugDrawnFromImage, isTrue);
     expect(region.debugCaptureCount, 1, reason: 'a still region is taken once');
+  });
+
+  testWidgets('its image taken is a bake the debug window counts', (
+    tester,
+  ) async {
+    addTearDown(RepaintCause.forget);
+    RepaintCause.forget();
+    int bakes() => RepaintCause.bakes.values.fold(0, (all, n) => all + n);
+    await _pump(tester, _box());
+    for (var still = 1; still <= StillRaster.stillFrames; still += 1) {
+      await _frame(tester);
+    }
+    expect(_region(tester).debugCaptureCount, 1, reason: '⛔premise: taken');
+    expect(bakes(), 0, reason: 'none counted while the window is down');
+    // Kept till it paid for itself: the next is waited for no longer.
+    for (var kept = 0; kept < StillRaster.framesToPay; kept += 1) {
+      await _frame(tester);
+    }
+    MeasurementMode.debugWindow.value = true;
+    await _pump(tester, _box(color: _blue));
+    for (var still = 1; still <= StillRaster.stillFrames; still += 1) {
+      await _frame(tester);
+    }
+    expect(_region(tester).debugCaptureCount, 2, reason: '⛔premise: again');
+    expect(bakes(), 1, reason: 'one counted with the window up');
   });
 
   testWidgets('taking an image asks for no frame of its own', (tester) async {

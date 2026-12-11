@@ -66,7 +66,6 @@ void main() {
       ),
     ],
     usesOf: (_) => const ['C1 · kick'],
-    onImportRequested: () {},
     onRenameAsset: (_, _) {},
     onRelinkAsset: (_, _, _) {},
     onRemoveAsset: (_) {},

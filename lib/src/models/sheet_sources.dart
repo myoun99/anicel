@@ -170,12 +170,15 @@ class SheetSources {
       if (layerTakesTheCelBlock(layer)) layer,
   ];
 
-  /// The cel columns a timesheet's paper must hold: its wider block's.
-  int get celColumnsAcross {
+  /// The cel rows of each block: the ACTION block's ([actionLayers]) and
+  /// the CELL block's ([cellLayers]).
+  ({int action, int cel}) get celRows {
     final cells = cellLayers.length;
-    final actions = celLayers.length - cells;
-    return actions > cells ? actions : cells;
+    return (action: celLayers.length - cells, cel: cells);
   }
+
+  /// The cel columns a timesheet's paper must hold: its wider block's.
+  int get celColumnsAcross => celColumnsAcrossOf(celRows);
 
   /// The books the ACTION block marks between its columns ([sheetBooksOf]).
   ///
@@ -283,6 +286,11 @@ String sheetBookTag(List<SheetBookName> books, {required bool shortened}) {
   }
   return words.join(',');
 }
+
+/// The cel columns a timesheet's paper must hold for [rows] in its blocks
+/// ([SheetSources.celRows]): its wider block's.
+int celColumnsAcrossOf(({int action, int cel}) rows) =>
+    rows.action > rows.cel ? rows.action : rows.cel;
 
 /// The paper [cut] prints its timesheet on at [fps]: the kind it chose,
 /// while that can print the cel columns its [sources] lay ([sheetKindFor]).

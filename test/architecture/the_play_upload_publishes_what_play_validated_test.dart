@@ -9,8 +9,16 @@ import 'package:flutter_test/flutter_test.dart';
 /// start it (`tests_do_not_race_the_code_test`): 📏it ran against a stand-in
 /// for Google when written, every step in this order and each refusal
 /// stopping there.
+///
+/// `tool/play_universal_apk.sh` (store-distribution-plan-Q8 · 유저
+/// 2026-12-11 「사이트에 apk랑 플레이스토어 테스터등록 이렇게 두개」) fetches
+/// the APK Play signed for the site, through the same token and call
+/// (`tool/play_api.sh`). 📏It ran against a stand-in for Google when written,
+/// and its listing call against Play itself (build 1108).
 void main() {
   final script = File('tool/play_upload.sh').readAsStringSync();
+  final api = File('tool/play_api.sh').readAsStringSync();
+  final apk = File('tool/play_universal_apk.sh').readAsStringSync();
 
   int at(String step) {
     final found = script.indexOf(step);
@@ -45,12 +53,39 @@ void main() {
     expect(script, contains(r'\"name\":\"$number ($version)\"'));
   });
 
+  test('both scripts sign with the one token, and keep no copy of it', () {
+    for (final s in [script, apk]) {
+      expect(s, contains(r'. "$(dirname "$0")/play_api.sh"'));
+      expect(s, contains(r'token=$(play_token "$key") || exit 1'));
+      expect(s, isNot(contains('openssl')));
+    }
+  });
+
   test('the key it writes out to sign with goes when the script does', () {
-    expect(script, contains(r'''trap 'rm -rf "$work"' EXIT'''));
+    expect(api, contains(r'''trap 'rm -rf "$work"' EXIT'''));
+    expect(api, contains(r'rm -f "$work/key.pem"'));
   });
 
   test("a refused step stops the script, in Play's own words", () {
-    expect(script, contains('--fail-with-body'));
-    expect(script, contains(r'|| die "$what: $body"'));
+    expect(api, contains('--fail-with-body'));
+    expect(api, contains(r'|| die "$what: $body"'));
+  });
+
+  test('the APK only reads: it opens no edit and sends nothing', () {
+    expect(apk, isNot(contains('/edits')));
+    expect(apk, isNot(contains('-X ')));
+    expect(apk, contains(r'"$app/generatedApks/$number"'));
+  });
+
+  test('the APK is the one universal APK, and names who signed it', () {
+    expect(apk, contains(r'[ "$universal" = 1 ]'));
+    expect(apk, contains(r'echo "certificate=$certificate"'));
+  });
+
+  test('a cut-off download leaves no APK behind under its name', () {
+    expect(apk, contains(r'-o "$out.part"'));
+    final download = apk.indexOf(r'-o "$out.part"');
+    final move = apk.indexOf(r'mv -f "$out.part" "$out"');
+    expect(move, greaterThan(download));
   });
 }

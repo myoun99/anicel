@@ -25,6 +25,7 @@ import '../theme/app_theme.dart';
 import '../widgets/field_slider.dart';
 import '../widgets/empty_state_text.dart';
 import '../widgets/pill_strip.dart';
+import '../widgets/warning_glyph.dart';
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../shortcuts/panel_keys.dart';
@@ -177,7 +178,7 @@ class GuideLibraryList extends StatelessWidget {
     DrawingGuide guide, {
     required bool acting,
     required bool inPickOneGroup,
-    required ValueChanged<bool> onActingChanged,
+    required ValueChanged<bool>? onActingChanged,
   }) => _GuideRow(
     guide: guide,
     selected: guide.id == selectedGuideId,
@@ -292,6 +293,19 @@ class GuideLibraryList extends StatelessWidget {
                 ),
               ),
             ),
+          // A guide of a family this build has no word for stands as the
+          // file put it, greyed with its warning lit and acting on nothing
+          // (🗣️-Q3 12-10, card
+          // files-open-across-versions-from-the-public-release) — under no
+          // family's header, for none of its family can be added here.
+          if (guides.unreadGuides.isNotEmpty) const Divider(height: 12),
+          for (final guide in guides.unreadGuides)
+            _row(
+              guide,
+              acting: false,
+              inPickOneGroup: false,
+              onActingChanged: null,
+            ),
           if (guides.isEmpty)
             Padding(
               padding: const EdgeInsets.all(12),
@@ -378,7 +392,9 @@ class _GuideRow extends StatelessWidget {
 
   final int Function()? currentColorOf;
   final VoidCallback onSelected;
-  final ValueChanged<bool> onActingChanged;
+  /// Null for a guide of a family this build has no word for: it acts on
+  /// no stroke, so there is nothing for its ring to turn.
+  final ValueChanged<bool>? onActingChanged;
   final ValueChanged<bool> onVisibleChanged;
   final ValueChanged<int> onColorPicking;
   final ValueChanged<int> onColorPicked;
@@ -391,6 +407,7 @@ class _GuideRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final strings = AppText.strings;
+    final unread = guide.kind == GuideKind.unread;
     return Material(
       type: MaterialType.transparency,
       child: ListTile(
@@ -425,8 +442,26 @@ class _GuideRow extends StatelessWidget {
           children: [
             Expanded(
               flex: 3,
-              child: EllipsisText(guide.name, maxLines: 1),
+              child: EllipsisText(
+                guide.name,
+                maxLines: 1,
+                style: unread
+                    ? TextStyle(
+                        color: colorScheme.onSurface.withValues(alpha: 0.35),
+                      )
+                    : null,
+              ),
             ),
+            // A guide of a family this build has no word for greys, its
+            // warning lit after the name — the fx header's warning, as the
+            // law has it (🗣️-Q3 12-10, card
+            // files-open-across-versions-from-the-public-release: 「fx 경고
+            // UI 와 법 통일」 — [WarningGlyph]).
+            if (unread)
+              WarningGlyph(
+                colorScheme,
+                key: ValueKey<String>('guide-unread-${guide.id.value}'),
+              ),
             // 🗣️F-544 (유저 2026-11-02): 「공용 색 동그란 아이콘」.
             _GuideColorButton(
               keyValue: 'guide-color-${guide.id.value}',
@@ -741,6 +776,8 @@ class GuideSettings extends StatelessWidget {
         children: switch (shape) {
           SymmetryShape() => _symmetryFields(guide, shape),
           PerspectiveShape() => _perspectiveFields(guide, shape, foldOf),
+          // A guide this build has no word for has nothing here to set.
+          UnreadGuideShape() => const [],
         },
       ),
     );
@@ -752,10 +789,12 @@ class GuideSettings extends StatelessWidget {
         EditorActionIds.guideAddVanishingPoint: switch (shape) {
           SymmetryShape() => null,
           PerspectiveShape() => _vanishingPointAdded(guide, shape),
+          UnreadGuideShape() => null,
         },
         EditorActionIds.guideRasterize: switch (shape) {
           SymmetryShape() => null,
           PerspectiveShape() => _rasterizing(guide),
+          UnreadGuideShape() => null,
         },
       },
       child: section,

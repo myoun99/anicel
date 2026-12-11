@@ -33,6 +33,7 @@ import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/editing/layer_merge_plan.dart';
 
 import '../../helpers/run_edge_fixtures.dart';
+import '../../helpers/a_row_of_a_kind_unread.dart';
 
 /// 🗣️I-78 (유저 2026-10-06 · 10-07 · 10-28): MERGE makes the rows it takes
 /// one row — a picture wherever what they show changes (Q3 · Q6), named by
@@ -369,6 +370,42 @@ void main() {
         [LayerKind.animation, 'Folder', null],
       );
       expect(blocksOf(plan.result), {0: (2, 'A1'), 2: (2, 'A1-2')});
+    });
+
+    test('🎯holding a row of a kind this build has no word for, it is '
+        'passed over — that row goes by its own delete alone (🗣️-Q4 12-10, '
+        'card files-open-across-versions-from-the-public-release)', () {
+      final hologram = aRowOfAKindUnread(
+        told: {
+          'folderId': {'value': 'F'},
+        },
+      );
+      final folder = createFolderLayer(id: const LayerId('F'), name: 'F');
+
+      expect(
+        merge(
+          cutOf([
+            row('b', {0: 'B1'}, inside: 'F'),
+            row('a', {0: 'A1'}, inside: 'F'),
+            folder,
+          ]),
+          ['F'],
+        ),
+        isNotNull,
+        reason: '⛔fixture: the folder merges without it',
+      );
+      expect(
+        merge(
+          cutOf([
+            row('b', {0: 'B1'}, inside: 'F'),
+            hologram,
+            row('a', {0: 'A1'}, inside: 'F'),
+            folder,
+          ]),
+          ['F'],
+        ),
+        isNull,
+      );
     });
 
     test('taken, it takes everything it holds — a folder inside it and that '

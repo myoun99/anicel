@@ -1065,6 +1065,11 @@ bool _isPicture(Layer row) => row.kind.isDrawingCel;
 ///   10-28), not a law of the verb — a row [staysFor] keeps: a 겸용 row a
 ///   band's blocks merge, and a row whose other selves cannot go with it
 ///   ([_toStay]),
+/// - a row of a kind this build has no word for, which nothing of a
+///   picture can be baked from and which goes by its own delete alone
+///   (🗣️유저 12-10, card files-open-across-versions-from-the-public-release
+///   -Q4 「지우기만 된다」) — and with it a folder that holds one, a base it
+///   rides,
 /// - a direction block, whose direction is no picture to bake (🗣️I-78-Q16,
 ///   유저 10-28: 「건너뛴다 (지금 동작 그대로)」),
 /// - and a row an attach row that stands down rides: the rider would ride
@@ -1084,6 +1089,7 @@ bool _standsDown(
   required bool? ofTheConte,
 }) =>
     staysFor(row) ||
+    row.kind == LayerKind.unread ||
     (ofTheConte != null && (row.conteKey != null) != ofTheConte) ||
     row.timeline.values.any((exposure) => exposure.instruction != null) ||
     attachedLayersOf(row.id, layers).any(

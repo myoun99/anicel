@@ -328,8 +328,6 @@ void main() {
         'mark-every-button',
         // I-186: the marker button asks the cell the playhead stands on.
         'block-marker-button',
-        // I-206: so does 앞자리 0 제거.
-        'strip-leading-zeros-button',
       }),
       isEmpty,
       reason: "the seek moved the frame icons' gates alone",
@@ -434,7 +432,6 @@ void main() {
         'toggle-mark-button',
         'mark-every-button',
         'block-marker-button',
-        'strip-leading-zeros-button',
       }),
       isEmpty,
       reason: 'the colour moved the frame group alone',

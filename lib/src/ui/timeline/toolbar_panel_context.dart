@@ -20,7 +20,8 @@ import '../../models/working_panel.dart';
 import '../../services/command.dart' show WorkAhead;
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';
-import '../editor_command_actions.dart' show createActiveInstance;
+import '../editor_command_actions.dart'
+    show createActiveInstance, refuseForUnreadRows;
 import '../editor_session_manager.dart';
 import '../paste_linked_asking_first.dart';
 import '../session/block_naming.dart'
@@ -226,7 +227,6 @@ abstract class ToolbarPanelContext {
   /// press came through. Without one (a test's context) the press is taken
   /// at once, and a paste records no carried medium it has not held.
   BuildContext? get waitIn;
-
   /// What an independent paste here holds ahead of it — the media a copy
   /// from another project brings that this project's pool lacks (I-7) —
   /// or null where it holds nothing.
@@ -391,6 +391,20 @@ enum _Board { text, rows, effects, keys, frames, cuts }
 mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
   EditorSessionManager get session;
 
+  /// Whether the cuts in hand hold a row of a kind this build has no word
+  /// for, which no copy, 잘라내기 or duplicate of them takes — told in
+  /// [waitIn] where there is one; the verb stands down either way
+  /// ([CutClipboard.handHoldsUnreadRows], 🗣️-Q5 12-10).
+  bool _cutsInHandRefuse() {
+    if (!session.cutClipboard.handHoldsUnreadRows) {
+      return false;
+    }
+    if (waitIn case final context?) {
+      unawaited(refuseForUnreadRows(context));
+    }
+    return true;
+  }
+
   /// Where this panel's clipboard press stands — null where it stands on
   /// nothing the board serves.
   ClipboardPlace? get clipboardPlace;
@@ -440,7 +454,9 @@ mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
       case _Board.rows:
         session.layerClipboard.cutSelectedRows();
       case _Board.cuts:
-        session.cutClipboard.cut();
+        if (!_cutsInHandRefuse()) {
+          session.cutClipboard.cut();
+        }
       case _Board.effects:
         session.effectClipboard.cut();
       case _Board.keys:
@@ -521,7 +537,9 @@ mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
       case _Board.rows:
         session.layerClipboard.copySelectedRows();
       case _Board.cuts:
-        session.cutClipboard.copy();
+        if (!_cutsInHandRefuse()) {
+          session.cutClipboard.copy();
+        }
       case _Board.effects:
         session.effectClipboard.copy();
       case _Board.keys:
@@ -805,8 +823,9 @@ Listenable toolbarGateNews(EditorSessionManager session) => Listenable.merge([
   // empties the cel you stand on (유저 2026-08-27: 「인덱스 이동해서 그림
   // 사라진거 확인하더라도 버튼 여전히 활성화되있고」), and a first stroke
   // lights the 색 편집 head at pen-down, as it turns the block white
-  // (pen-up-dock-tail-Q2). The content's own crossing is what the
-  // timeline's host was built again on (R27 #13), so its gates heard it.
+  // (pen-up-dock-tail-Q2). The bar hears the content's own crossing here:
+  // ↩️the timeline's host was built again on it (R27 #13), and its gates
+  // heard it so.
   // ⛔MUTANT SURVIVES (2026-10-24) for the content's line: every crossing
   // that moves an answer bumps the tint's beside it ([LayerStack]). It
   // stays as the head reads the store: what a gate reads is what it hears.
@@ -1679,9 +1698,13 @@ class StoryboardToolbarPanelContext
       session.activeCutOrNull != null || session.effectClipboard.namesEffects;
 
   @override
-  void duplicate() => _duplicatesEffects
-      ? session.effectClipboard.duplicate()
-      : session.cutVerbs.duplicateActiveCut();
+  void duplicate() {
+    if (_duplicatesEffects) {
+      session.effectClipboard.duplicate();
+    } else if (!_cutsInHandRefuse()) {
+      session.cutVerbs.duplicateActiveCut();
+    }
+  }
 
   @override
   Iterable<Object> get drawingsDuplicated =>

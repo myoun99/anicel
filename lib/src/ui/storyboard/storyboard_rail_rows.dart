@@ -408,7 +408,12 @@ class _StoryboardRailRows {
   /// ⚠️ONE question for the three places that lay the row out — the row
   /// table, the rail's labels and the strips — or a hidden row would part a
   /// label from its strip by a row, the filter's lesson below.
+  ///
+  /// A track of a kind this build has no word for shows its V row alone, a
+  /// warning ([Track.unread]): its rows are in what its file wrote, and one
+  /// edited here would not reach the file.
   bool _showsTransitionRow(Track track) =>
+      track.unread == null &&
       _sectionShown(timelineSectionForLayerKind(track.transitionLayer.kind)) &&
       _filterAllowsProjectionRow(
         LayerRowAddress(track.transitionLayer.id),
@@ -422,8 +427,10 @@ class _StoryboardRailRows {
   /// ([_filterAllowsCameraRow]).
   ///
   /// ⚠️ONE question for the three places that lay the row out — the row
-  /// table, the rail's labels and the strips — as [_showsTransitionRow] is.
+  /// table, the rail's labels and the strips — as [_showsTransitionRow] is,
+  /// and none on a track of a kind this build has no word for, as it is.
   bool _showsCameraRow(Track track) =>
+      track.unread == null &&
       _sectionShown(timelineSectionForLayerKind(LayerKind.camera)) &&
       _filterAllowsCameraRow(track);
 
@@ -448,7 +455,7 @@ class _StoryboardRailRows {
     Track track,
     TimelineRowAddress row,
   ) {
-    final activeCutId = _in.activeCutId;
+    final activeCutId = _state._stoodIn;
     final inHand = projectionRowInHandOn(
       track.cuts,
       row,
@@ -1240,7 +1247,7 @@ class _StoryboardRailRows {
     final own = _state.widget.cutFrameCursor;
     if (own != null) {
       for (final reach in reaches) {
-        if (reach.entry.cutId == _in.activeCutId) {
+        if (reach.entry.cutId == _state._stoodIn) {
           return (
             cursor: own,
             offset: reach.mediaStart,
@@ -1283,7 +1290,7 @@ class _StoryboardRailRows {
       _reachesNow(track),
       (cut) => keys.ownKeysOf(cut, laneId),
       trackFrame,
-      stoodIn: _in.activeCutId,
+      stoodIn: _state._stoodIn,
     );
     if (holder != null) {
       seek(holder.cutId, holder.ownFrame);
@@ -1421,6 +1428,7 @@ class _StoryboardRailRows {
           onToggleTrackFx: _state.widget.onToggleTrackFx == null
               ? null
               : () => _actOnTrack(track.id, _state.widget.onToggleTrackFx),
+          unread: track.unread != null,
         ),
       ),
       if (track.lanesExpanded) ...[
@@ -2350,6 +2358,95 @@ class _StoryboardRailRows {
   /// ([_cameraStripRow]). Read once a build ([forgetLaneSeating]).
   _RowsWindowTable get windowTable => _windowTable ??= _windowTableNow();
   _RowsWindowTable? _windowTable;
+
+  /// The [windowTable] the rows were laid as — none since it was let go of
+  /// ([forgetLaneSeating]).
+  _RowsWindowTable? get laidTable => _windowTable;
+
+  /// Whether the rows stand as [laid] stood them: each slot the same row,
+  /// lane or room at the same height — whatever layer a projection row
+  /// wears in it ([_StoryboardRailSlot.display]), which its row shows of
+  /// its own.
+  bool laysAs(_RowsWindowTable laid) {
+    final now = windowTable;
+    if (!listEquals(now.firstSlots, laid.firstSlots) ||
+        now.slots.length != laid.slots.length) {
+      return false;
+    }
+    for (final (index, slot) in now.slots.indexed) {
+      if (_placeOf(slot) != _placeOf(laid.slots[index])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static Object _placeOf(_StoryboardRailSlot slot) => (
+    slot.row,
+    slot.laneRow,
+    slot.standRow,
+    slot.bandRow,
+    slot.lane,
+    slot.seSlot,
+    slot.height,
+    slot.graph,
+  );
+
+  /// The rows a section pin keeps at the top of the rail ([pinned], F-689)
+  /// — how many of [windowTable]'s slots, and how far they reach: the
+  /// first track's leading sections, counted as the timeline counts its
+  /// own ([timelineFrozenRowCount]).
+  ///
+  /// 🗣️F-689-Q5 (유저 12-10, 관제 전달): 「콘티패널은 왜 타임라인처럼 고정이
+  /// 안된다는지 이해가안가는데 그냥 고정하면되는거아닌가?」 — the app makes one
+  /// track, so the conte freezes on one: 「콘티 패널 고정은 트랙 하나 기준으로
+  /// 지금 만들어라」. How a pin stands over several tracks is the user's to
+  /// say once a second can be made.
+  ({int count, double extent}) frozenRows(Set<TimelineSection> pinned) {
+    final table = windowTable;
+    final tracks = _in.project.tracks;
+    if (tracks.isEmpty) {
+      return (count: 0, extent: 0.0);
+    }
+    final end = tracks.length > 1 ? table.firstSlots[1] : table.slots.length;
+    final count = timelineFrozenRowCount(
+      timelineSectionRunsBy(
+        _slotSections(tracks.first, table.slots.sublist(0, end)),
+        (section) => section,
+      ),
+      pinned,
+    );
+    return (count: count, extent: table.edges.startOf(count));
+  }
+
+  /// The section each of [track]'s [slots] stands in, as [_trackGroupSlots]
+  /// lays them: an S row the SE's, the camera and transition rows the
+  /// camera's — the sections that hide them ([_shownSeSlots],
+  /// [_showsCameraRow], [_showsTransitionRow]) — a lane or a room its row's,
+  /// and every other row, the V row and the conte rows, the drawing rows',
+  /// which end the sections.
+  List<TimelineSection> _slotSections(
+    Track track,
+    List<_StoryboardRailSlot> slots,
+  ) {
+    final camera = LayerRowAddress(trackCameraRowId(track.id));
+    final transition = LayerRowAddress(track.transitionLayer.id);
+    final sections = <TimelineSection>[];
+    for (final slot in slots) {
+      sections.add(
+        slot.lane && sections.isNotEmpty
+            ? sections.last
+            : slot.seSlot != null
+            ? timelineSectionForLayerKind(LayerKind.se)
+            : slot.standRow == camera
+            ? timelineSectionForLayerKind(LayerKind.camera)
+            : slot.row == transition
+            ? timelineSectionForLayerKind(track.transitionLayer.kind)
+            : TimelineSection.drawing,
+      );
+    }
+    return sections;
+  }
 
   _RowsWindowTable _windowTableNow() {
     final slots = <_StoryboardRailSlot>[];

@@ -132,6 +132,7 @@ void main() {
         pasteboardReach: PasteboardReach.whole,
         paintPaper: picture.paintPaper,
         paperBackground: ProjectBackground.defaultBackground,
+        look: null,
       ),
       quietTurns: quietTurns,
     );
@@ -392,6 +393,7 @@ void main() {
           pasteboardReach: PasteboardReach.whole,
           paintPaper: picture.paintPaper,
           paperBackground: ProjectBackground.defaultBackground,
+          look: null,
         ),
       );
       for (final frame in [0, 2]) {

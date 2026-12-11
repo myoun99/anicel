@@ -622,6 +622,9 @@ class CutCommandCoordinator {
         LayerKind.image ||
         LayerKind.folder ||
         LayerKind.adjustment => false,
+        // 🗣️-Q4 (12-10): a row of a kind this build has no word for is only
+        // deleted — freely, its attaches with it.
+        LayerKind.unread => false,
       };
       if (refused) {
         return;
@@ -793,10 +796,16 @@ class CutCommandCoordinator {
 
   /// [sourceLayerId] copied in [cutId], at [insertionIndex] — right above
   /// its source when none is named.
+  ///
+  /// A row riding a base is copied riding ([riding] — the source's own ride
+  /// where none is named), its side of the links its copy's cels
+  /// ([_ridingAgain]) — F-681 (유저 2026-12-09): 「어태치 레이어도 복제
+  /// 가능하게」. ↩️W5's v1 stood the duplicate down for it.
   PastedLayer duplicateLayer({
     required CutId cutId,
     required LayerId sourceLayerId,
     int? insertionIndex,
+    LayerAttachment? riding,
   }) {
     final cut = _requireCut(cutId);
     final sourceLayer = _requireLayer(cutId: cutId, layerId: sourceLayerId);
@@ -814,6 +823,14 @@ class CutCommandCoordinator {
       cutId: cutId,
       payload: copyLayerToPayload(sourceLayer),
       insertionIndex: insertionIndex ?? sourceIndex + 1,
+      anchors: (
+        folderId: null,
+        riding:
+            riding ??
+            (isAttachedLayer(sourceLayer)
+                ? LayerAttachment.of(sourceLayer)
+                : null),
+      ),
     );
   }
 

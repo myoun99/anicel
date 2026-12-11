@@ -34,16 +34,28 @@ import '../../helpers/project_scratch_folder.dart';
 enum Why { aChoice, aSecondLevel, declined }
 
 const ledger = <String, Why>{
-  "brush/text_tool_settings.dart | 'text-tool-font-\${_nameOf(family)}'":
-      Why.aChoice,
-  "brush/text_tool_settings.dart | 'text-tool-font-\${family.name}'":
-      Why.aChoice,
-  "brush/text_tool_settings.dart | 'text-tool-font-\${inUse.value}'":
-      Why.aChoice,
-  "brush/text_tool_settings.dart | 'text-tool-project-font-\$family'":
-      Why.aChoice,
   "brush/text_tool_settings.dart | 'text-tool-text-\$index'": Why.aChoice,
+  // The list of faces (I-215 — the text tool's, the conte paper's): a face
+  // out of the list.
+  "text/letter_face_list.dart | '\$keyPrefix-font-\${nameOf(family)}'":
+      Why.aChoice,
+  "text/letter_face_list.dart | '\$keyPrefix-font-\${inUse.value}'":
+      Why.aChoice,
+  'text/letter_face_list.dart | group.keyValue': Why.aChoice,
   "cut_command_group.dart | 'cut-mark-button'": Why.aSecondLevel,
+  // A company's paper (I-197) in the format window's paper list: which
+  // paper the cut prints on, one out of the list, as the app's own six are
+  // (`asFlyoutValueChoices`), its row keyed by the paper's id.
+  'dialogs/timesheet_format_window.dart | key': Why.aChoice,
+  // ⚠️MY READING of F-580's answer: the device's papers are kept as its
+  // brushes are (I-197, 「브러시 프리셋처럼 … 개별로 내보내기」), and the brush
+  // library's rows — its ⋯'s and its ＋ — take no key. So a paper's ▸ —
+  // fitted again too — and the row that brings one in.
+  "dialogs/timesheet_format_window.dart | '\$key-delete'": Why.declined,
+  "dialogs/timesheet_format_window.dart | '\$key-export'": Why.declined,
+  "dialogs/timesheet_format_window.dart | '\$key-refit'": Why.declined,
+  "dialogs/timesheet_format_window.dart | 'timesheet-format-paper-import'":
+      Why.declined,
   // F-391: a stop of the zoom list — one value of a settings list; all its
   // row does is its own ⊖, which takes the stop out. F-480: the zoom lock's
   // list is the same rows (`_PercentListRow`), one value at most.
@@ -78,6 +90,25 @@ const ledger = <String, Why>{
   "color/color_palettes.dart | 'palette-export'": Why.declined,
   "color/color_palettes.dart | 'palette-make-default'": Why.declined,
   "color/color_palettes.dart | 'palette-rename'": Why.declined,
+  // A panel's ⋮ on its sill (I-212, 유저 2026-12-10) took the buttons that
+  // stood in the panel, and each row keeps the answer its button had in
+  // the buttons' ledger: F-580's 「패널 안 항목」 declined (the brush's
+  // reset, the palettes' ＋, the size rack's delete — I-170 11-14) …
+  "brush/brush_settings_panel.dart | 'brush-reset-button'": Why.declined,
+  "color/color_palettes.dart | 'palette-new'": Why.declined,
+  'panels/tool_size_preset_panel.dart | deleteKey': Why.declined,
+  // … the pool's presets (asset-placement-presets Q6) — a way of looking at
+  // the panel, as the import is a way into it …
+  "media/media_pool_panel.dart | 'media-view-presets'": Why.declined,
+  // … and the brush's wrench (I-141), which opens the detail window and
+  // runs nothing.
+  "brush/brush_settings_panel.dart | 'brush-detail-button'":
+      Why.aSecondLevel,
+  // A way of looking that is one of two, as one row (F-691,
+  // `asFlyoutSwitch`): the palettes' compact and cards, a choice before it,
+  // and the pool's list and icons, declined with its presets above — no
+  // key either way.
+  'widgets/panel_flyout.dart | keyValue': Why.aChoice,
   // ⚠️MY READING of I-40-Q5's answer, as the palettes' above is of Q2's: a
   // row per plugin this device has is a row per recent project — 「몇 번째
   // 줄」 or 「그 플러그인」? (I-132)

@@ -118,7 +118,16 @@ typedef PluginOutcomesOf = ({FxPluginOutcomes outcomes, StringId owner});
 /// does not run: its slot, never filled.
 const PluginRunFailures _neverFailed = (changes: _Still(), failedAt: _never);
 
+/// The header of an effect of a kind this build has no word for
+/// (`EffectKind.unread`): failed at every frame, for it draws at none —
+/// its warning lit for good (🗣️-Q3 12-10, card
+/// files-open-across-versions-from-the-public-release: 「못 불러온 항목만
+/// 빨간색/경고 아이콘」).
+const PluginRunFailures _neverDrawn = (changes: _Still(), failedAt: _always);
+
 bool _never(int frameIndex) => false;
+
+bool _always(int frameIndex) => true;
 
 final class _Still implements Listenable {
   const _Still();
@@ -150,12 +159,12 @@ final class _Still implements Listenable {
 ///
 /// [hasPlugin] says whether this device has the plugin an effect is of
 /// (`InstalledFxPlugins.has`) — the header of one it has not greys
-/// ([PropertyLaneRow.pluginNotOnDevice]). Null on a rail that is not told
+/// ([PropertyLaneRow.notOnDevice]). Null on a rail that is not told
 /// the device's plugins: its headers read as the app's own.
 ///
 /// [pluginOutcomes] says how this device's plugin runs went — a plugin's
 /// header reads it at the frame it stands on, as its value column reads
-/// that frame's value ([PropertyLaneRow.pluginFailures]). Null on a rail
+/// that frame's value ([PropertyLaneRow.failures]). Null on a rail
 /// that is not told it: its plugin headers keep their slot, never filled.
 /// So is the slot of an effect that does not run — switched off, or of a
 /// plugin this device has not: the record of a run before it is not the
@@ -194,6 +203,7 @@ List<PropertyLaneRow> effectPropertyLanes(
         : (int frame) => shownFrame(effect.basis, frame);
     final lanes = [for (final lane in effect.lanes) effect.laneTrack(lane)!];
     final notOnDevice = switch ((effect.plugin, hasPlugin)) {
+      _ when effect.unread != null => true,
       (final plugin?, final has?) => !has(plugin),
       _ => false,
     };
@@ -210,8 +220,9 @@ List<PropertyLaneRow> effectPropertyLanes(
         // parameter.
         groupEnabled: effect.enabled,
         groupBasis: rowHasBlocks ? effect.basis : null,
-        pluginNotOnDevice: notOnDevice,
-        pluginFailures: switch ((effect.plugin, pluginOutcomes)) {
+        notOnDevice: notOnDevice,
+        failures: switch ((effect.plugin, pluginOutcomes)) {
+          _ when effect.unread != null => _neverDrawn,
           (null, _) => null,
           (_, null) => _neverFailed,
           _ when !effect.enabled || notOnDevice => _neverFailed,

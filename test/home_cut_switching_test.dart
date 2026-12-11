@@ -114,16 +114,17 @@ void main() {
     await tester.pumpWidget(const AnicelApp());
     final second = await createSecondCutWithADrawingRow(tester);
     await showStoryboardPanel(tester);
-    // The panel's own reading, as the window shows it: this test's subject,
-    // where the probes read the session the panel is handed.
+    // The cut the panel is handed to hear: the session's own answer, read
+    // live — what the panel shows of it through a crossing is
+    // a_crossing_builds_no_conte_host_test's (F-657).
     StoryboardPanel panel() =>
         tester.widget<StoryboardPanel>(find.byType(StoryboardPanel));
 
-    expect(panel().activeCutId, CutId(second));
+    expect(panel().stoodCut.value, CutId(second));
 
     await switchToCut(tester, 'default-cut-1');
 
-    expect(panel().activeCutId, const CutId('default-cut-1'));
+    expect(panel().stoodCut.value, const CutId('default-cut-1'));
     expect(requireCutBlock(tester, 'default-cut-1').title, '1');
   });
 

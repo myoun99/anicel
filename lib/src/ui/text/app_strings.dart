@@ -1,10 +1,13 @@
 import 'package:flutter/foundation.dart';
 
 import '../../models/app_language.dart';
-import '../../models/timesheet_info.dart' show WorkPicture;
+import '../../models/timesheet_info.dart'
+    show TimesheetHeaderField, WorkPicture;
+import '../../models/sheet_form_fitting.dart' show SheetFormNumber;
 import '../../models/timesheet_sheet_kind.dart';
 import '../../models/xdts_viewer_sheet.dart';
 import '../../services/persistence/save_stretch.dart';
+import '../../services/unread_parts.dart';
 import '../audio/sound_cannot_play.dart' show SoundCannotPlay;
 
 /// The LIVE program/notation languages, app-wide — the same shape
@@ -807,6 +810,7 @@ enum AppStrings {
   String get memoryItemStrokePreviews => _s('memoryItemStrokePreviews');
   String get memoryItemTimelineTiles => _s('memoryItemTimelineTiles');
   String get memoryItemMoviePictures => _s('memoryItemMoviePictures');
+  String get memoryItemMovieDecoders => _s('memoryItemMovieDecoders');
   String get memoryItemTileImages => _s('memoryItemTileImages');
   String get memoryItemEngineScratch => _s('memoryItemEngineScratch');
   String get memoryItemGpuInSystem => _s('memoryItemGpuInSystem');
@@ -924,6 +928,18 @@ enum AppStrings {
   String get sheetFieldTime => _s('sheetFieldTime');
   String get sheetFieldName => _s('sheetFieldName');
   String get sheetFieldSheet => _s('sheetFieldSheet');
+  String get sheetFieldNone => _s('sheetFieldNone');
+
+  /// A header box's value by its name.
+  String sheetField(TimesheetHeaderField field) => switch (field) {
+    TimesheetHeaderField.title => sheetFieldTitle,
+    TimesheetHeaderField.episode => sheetFieldEpisode,
+    TimesheetHeaderField.scene => sheetFieldScene,
+    TimesheetHeaderField.cut => sheetFieldCut,
+    TimesheetHeaderField.time => sheetFieldTime,
+    TimesheetHeaderField.name => sheetFieldName,
+    TimesheetHeaderField.sheet => sheetFieldSheet,
+  };
   String get workSettingsTitle => _s('workSettingsTitle');
   String get workSettingsStaff => _s('workSettingsStaff');
   String get workLogo => _s('workLogo');
@@ -944,6 +960,45 @@ enum AppStrings {
   String get sheetStretchLineOn => _s('sheetStretchLineOn');
   String get sheetStretchLineOff => _s('sheetStretchLineOff');
   String get sheetPaper => _s('sheetPaper');
+
+  /// The company papers this device keeps (I-197) — the library's name, as
+  /// the settings file's row reads it.
+  String get sheetFormsTitle => _s('sheetFormsTitle');
+
+  /// The 타임시트 서식 window's list of papers: the heading over the papers
+  /// this device keeps, the row that brings one in, a paper's row that
+  /// sends it out, and what bringing one says (I-197-Q4).
+  String get sheetFormsMine => _s('sheetFormsMine');
+  String get sheetFormImport => _s('sheetFormImport');
+  String get sheetFormExport => _s('sheetFormExport');
+  String sheetFormBrought(String name) =>
+      _s('sheetFormBroughtTemplate').replaceAll('{name}', name);
+
+  /// 「서식 맞추기」 (I-197-Q4): its title, the list's row that opens it on a
+  /// kept paper, its paper's format, how many bodies, the names of its
+  /// groups of numbers and of each number.
+  String get sheetFormFitTitle => _s('sheetFormFitTitle');
+  String get sheetFormRefit => _s('sheetFormRefit');
+  String get sheetFormPaperSize => _s('sheetFormPaperSize');
+  String get sheetFormBodies => _s('sheetFormBodies');
+  String get sheetFormBodyGroup => _s('sheetFormBodyGroup');
+  String get sheetFormColumnsGroup => _s('sheetFormColumnsGroup');
+  String get sheetFormRowsGroup => _s('sheetFormRowsGroup');
+  String get sheetFormMemoGroup => _s('sheetFormMemoGroup');
+  String get sheetFormHeaderGroup => _s('sheetFormHeaderGroup');
+  String get sheetFormBoxWidth => _s('sheetFormBoxWidth');
+  String get sheetFormBoxAdd => _s('sheetFormBoxAdd');
+  String get sheetFormBoxRemove => _s('sheetFormBoxRemove');
+  String get sheetFormLogoGroup => _s('sheetFormLogoGroup');
+  String sheetFormNumber(SheetFormNumber number) =>
+      _s('sheetFormNumber.${number.name}');
+
+  /// What the sample cut over a paper being fitted writes (I-197-Q4): a
+  /// speaker and a line in the SE column, and the page's memo — read in the
+  /// NOTATION language's table, as all a sheet prints is.
+  String get sheetFormSampleName => _s('sheetFormSampleName');
+  String get sheetFormSampleDialogue => _s('sheetFormSampleDialogue');
+  String get sheetFormSampleMemo => _s('sheetFormSampleMemo');
   String get sheetThreeSeconds => _s('sheetThreeSeconds');
   String get sheetSixSeconds => _s('sheetSixSeconds');
 
@@ -980,6 +1035,10 @@ enum AppStrings {
         .replaceAll('{n}', '$celColumns'),
   };
 
+  /// The cel rows a cut's paper has no column for (I-197-Q8).
+  String sheetRowsLeftOff(int rows) =>
+      _s('sheetRowsLeftOff').replaceAll('{n}', '$rows');
+
   /// Why the viewer's sheets and the ink laid on them are shut in a
   /// project the viewer does not read true ([xdtsViewerReads]).
   String get xdtsViewerRateRefused => _s('xdtsViewerRateRefused');
@@ -997,6 +1056,9 @@ enum AppStrings {
   String get conteOutlineOff => _s('conteOutlineOff');
   String get conteFixedText => _s('conteFixedText');
   String get conteCameraRoom => _s('conteCameraRoom');
+  String get conteWordsSize => _s('conteWordsSize');
+  String get conteFont => _s('conteFont');
+  String get contePdfFontLeftOut => _s('contePdfFontLeftOut');
   String get conteCameraRoomGrows => _s('conteCameraRoomGrows');
   String get conteCameraRoomInCell => _s('conteCameraRoomInCell');
   String get conteCameraRoomAsSheet => _s('conteCameraRoomAsSheet');
@@ -1104,6 +1166,8 @@ enum AppStrings {
   String get tlKindStoryboard => _s('tlKindStoryboard');
   String get tlKindImage => _s('tlKindImage');
   String get tlKindAdjustment => _s('tlKindAdjustment');
+  String get tlKindUnread => _s('tlKindUnread');
+  String get unreadRowsMakeNoCopy => _s('unreadRowsMakeNoCopy');
   String get tlKindFolder => _s('tlKindFolder');
   String get tlKindSe => _s('tlKindSe');
   String get tlKindTransition => _s('tlKindTransition');
@@ -1266,6 +1330,8 @@ enum AppStrings {
   String get tlProjectAudioRate => _s('tlProjectAudioRate');
   String get tlShowSeRows => _s('tlShowSeRows');
   String get tlShowCameraRows => _s('tlShowCameraRows');
+  String get tlPinSeRows => _s('tlPinSeRows');
+  String get tlPinCameraRows => _s('tlPinCameraRows');
 
   // --- The cut command group ---
   /// The cut PILL's name cell — the noun itself, beside [tlLayer] and
@@ -1419,8 +1485,11 @@ enum AppStrings {
 
   // --- Workspace panel names ---
   String get panelCanvas => _s('panelCanvas');
-  String get panelColorWheel => _s('panelColorWheel');
-  String get panelColorRgb => _s('panelColorRgb');
+  String get panelColor => _s('panelColor');
+  String get colorViewWheel => _s('colorViewWheel');
+  String get colorViewSquare => _s('colorViewSquare');
+  String get colorViewRgb => _s('colorViewRgb');
+  String get colorViewHsv => _s('colorViewHsv');
   String get panelColorPalette => _s('panelColorPalette');
   String get transportIn => _s('transportIn');
   String get transportOut => _s('transportOut');
@@ -1477,6 +1546,20 @@ enum AppStrings {
   String get panelMediaViewerSub => _s('panelMediaViewerSub');
   String get panelOnionSkin => _s('panelOnionSkin');
   String get panelStopwatch => _s('panelStopwatch');
+  String get panelShiage => _s('panelShiage');
+  String get shiageView => _s('shiageView');
+  String get shiageOneColour => _s('shiageOneColour');
+  String get shiageOneColourSwatch => _s('shiageOneColourSwatch');
+  String get shiagePaper => _s('shiagePaper');
+  String get shiagePaperSwatch => _s('shiagePaperSwatch');
+  String get shiageCheck => _s('shiageCheck');
+  String get shiageSemiTransparent => _s('shiageSemiTransparent');
+  String get shiageTraceColours => _s('shiageTraceColours');
+  String get shiageColours => _s('shiageColours');
+  String get shiageGaps => _s('shiageGaps');
+  String get shiageGapThickness => _s('shiageGapThickness');
+  String shiageFaintColours(int colours) =>
+      _s('shiageFaintColours').replaceAll('{n}', '$colours');
   String get panelEffects => _s('panelEffects');
   String get stopwatchStart => _s('stopwatchStart');
   String get stopwatchStop => _s('stopwatchStop');
@@ -1642,6 +1725,12 @@ enum AppStrings {
   String get exCodec => _s('exCodec');
   String get exBitrate => _s('exBitrate');
   String get exChannels => _s('exChannels');
+  String get exCompression => _s('exCompression');
+  String get exAlpha => _s('exAlpha');
+  String get exAlphaStraight => _s('exAlphaStraight');
+  String get exAlphaPremultiplied => _s('exAlphaPremultiplied');
+  String get exWebpLossless => _s('exWebpLossless');
+  String get exWebpLossy => _s('exWebpLossy');
   String get exAudio => _s('exAudio');
   String get exHandOverDeclined => _s('exHandOverDeclined');
   String get exHandOverPending => _s('exHandOverPending');
@@ -1884,6 +1973,9 @@ enum AppStrings {
   String get imModeReference => _s('imModeReference');
   String get imBake => _s('imBake');
   String get imOptions => _s('imOptions');
+
+  /// The import table's column a numbered run is set apart in (I-216).
+  String get imBundle => _s('imBundle');
   String get imPictureAndSound => _s('imPictureAndSound');
   String get imPictureOnly => _s('imPictureOnly');
   String get imSoundOnly => _s('imSoundOnly');
@@ -1952,6 +2044,11 @@ enum AppStrings {
 
   /// What the window says about its source and its run.
   String get imNoSource => _s('imNoSource');
+
+  /// The source line's yes/no (I-216-Q1): the files picked alone, or with
+  /// the numbered runs they are part of.
+  String get imOnlyPicked => _s('imOnlyPicked');
+  String get imWithTheirRuns => _s('imWithTheirRuns');
   String get imAddFiles => _s('imAddFiles');
   String get imAddFolder => _s('imAddFolder');
   String imFileCount(int count) =>
@@ -2094,6 +2191,25 @@ enum AppStrings {
           .replaceAll('{why}', why);
   String get fxPluginsOfDevice => _s('fxPluginsOfDevice');
   String get fxPluginDelete => _s('fxPluginDelete');
+
+  /// What an opened project holds of kinds this build has no word for,
+  /// kept where they stood as warnings (🗣️-Q3 12-10, card
+  /// files-open-across-versions-from-the-public-release) — each by its
+  /// family and its name ([UnreadPart]).
+  String unreadParts(List<UnreadPart> parts) =>
+      _s('unreadPartsTemplate').replaceAll(
+        '{parts}',
+        [
+          for (final (:family, :name) in parts)
+            switch (family) {
+              UnreadFamily.track => _s('unreadTrackTemplate'),
+              UnreadFamily.layer => _s('unreadLayerTemplate'),
+              UnreadFamily.cells => _s('unreadCellsTemplate'),
+              UnreadFamily.effect => _s('unreadEffectTemplate'),
+              UnreadFamily.guide => _s('unreadGuideTemplate'),
+            }.replaceAll('{name}', name),
+        ].join(', '),
+      );
 
   /// What an opened project's effects are of that this device has not
   /// (🗣️I-132-Q28 a, 「열 때 경고 한 줄(「없는 플러그인: 이름」)」).
@@ -2287,7 +2403,6 @@ enum AppStrings {
   String get brDisplay => _s('brDisplay');
   String get brTipIcon => _s('brTipIcon');
   String get brStrokePreview => _s('brStrokePreview');
-  String get brBrushOptions => _s('brBrushOptions');
   String get brNewGroup => _s('brNewGroup');
   /// What a new group and a new brush are called when they are made — the
   /// built-ins' rule (brush-preset-names-language-Q1). `{n}` is the number
@@ -2936,6 +3051,7 @@ enum AppStrings {
     'memoryItemStrokePreviews': 'Stroke previews',
     'memoryItemTimelineTiles': 'Timeline tile images',
     'memoryItemMoviePictures': 'Reference movie frames',
+    'memoryItemMovieDecoders': 'Reference movie decoders',
     'memoryItemTileImages': 'Canvas tile images',
     'memoryItemEngineScratch': 'Drawing engine scratch',
     'memoryItemGpuInSystem': 'GPU memory in RAM',
@@ -3084,8 +3200,58 @@ enum AppStrings {
     'sheetStretchLineOn': 'On',
     'sheetStretchLineOff': 'Off',
     'sheetPaper': 'Sheet paper',
+    'sheetFormsTitle': 'Company papers',
+    'sheetFormsMine': 'My papers',
+    'sheetFormImport': 'Load a paper…',
+    'sheetFormExport': 'Export…',
+    'sheetFormBroughtTemplate': 'Added the paper "{name}".',
+    'sheetFormFitTitle': 'Fit the paper',
+    'sheetFieldNone': 'None',
+    'sheetFormHeaderGroup': 'Header',
+    'sheetFormBoxWidth': 'Width',
+    'sheetFormBoxAdd': 'Add a box',
+    'sheetFormBoxRemove': 'Remove the box',
+    'sheetFormNumber.infoLeft': 'Left',
+    'sheetFormNumber.infoTop': 'Top',
+    'sheetFormNumber.infoTitle': 'Title row',
+    'sheetFormNumber.infoBody': 'Box height',
+    'sheetFormMemoGroup': 'Memo',
+    'sheetFormLogoGroup': 'Logo',
+    'sheetFormNumber.memoLeft': 'Left',
+    'sheetFormNumber.memoTop': 'Top',
+    'sheetFormNumber.memoWidth': 'Width',
+    'sheetFormNumber.memoHeight': 'Height',
+    'sheetFormNumber.logoLeft': 'Left',
+    'sheetFormNumber.logoTop': 'Top',
+    'sheetFormNumber.logoWidth': 'Width',
+    'sheetFormNumber.logoHeight': 'Height',
+    'sheetFormSampleName': 'Name',
+    'sheetFormSampleDialogue': 'Line',
+    'sheetFormSampleMemo': 'Memo',
+    'sheetFormRefit': 'Fit again…',
+    'sheetFormPaperSize': 'Paper',
+    'sheetFormBodies': 'Blocks',
+    'sheetFormBodyGroup': 'Body block',
+    'sheetFormColumnsGroup': 'Columns',
+    'sheetFormRowsGroup': 'Rows',
+    'sheetFormNumber.left': 'Left',
+    'sheetFormNumber.top': 'Top',
+    'sheetFormNumber.height': 'Height',
+    'sheetFormNumber.gap': 'Between blocks',
+    'sheetFormNumber.actions': 'ACTION columns',
+    'sheetFormNumber.actionWidth': 'ACTION width',
+    'sheetFormNumber.frameNumberWidth': 'Number width',
+    'sheetFormNumber.dialogueWidth': 'Dialogue width',
+    'sheetFormNumber.cells': 'CELL columns',
+    'sheetFormNumber.cellWidth': 'CELL width',
+    'sheetFormNumber.cameras': 'Camera columns',
+    'sheetFormNumber.cameraWidth': 'Camera width',
+    'sheetFormNumber.head': 'Head',
+    'sheetFormNumber.row': 'Row height',
+    'sheetFormNumber.second': '1 second',
     'xdtsViewerRateRefused':
         'The XDTS Viewer counts 24 frames a second — 24 fps projects only',
+    'sheetRowsLeftOff': '{n} rows do not fit on the paper',
     'sheetSixSecondsFull': 'A 6 sec block holds {most} columns — this cut '
         'has {n}',
     'sheetThreeSeconds': 'Anicel 3 sec',
@@ -3104,6 +3270,10 @@ enum AppStrings {
     'conteOutlineOff': 'Off',
     'conteFixedText': 'Fixed text',
     'conteCameraRoom': 'Camera moves',
+    'conteWordsSize': 'Action and dialogue size',
+    'conteFont': 'Font',
+    'contePdfFontLeftOut':
+        "Its maker keeps this font out of documents, so the PDF prints the app's font.",
     'conteCameraRoomGrows': 'Grow the cell',
     'conteCameraRoomInCell': 'Keep in the cell',
     'conteCameraRoomAsSheet': 'As the format',
@@ -3232,7 +3402,11 @@ enum AppStrings {
     'panelMediaViewer': 'Viewer',
     'panelMediaViewerSub': 'Sub Viewer',
     'panelCanvas': 'Canvas',
-    'panelColorWheel': 'Colour wheel',
+    'panelColor': 'Colour',
+    'colorViewWheel': 'Wheel',
+    'colorViewSquare': 'Square',
+    'colorViewRgb': 'RGB bars',
+    'colorViewHsv': 'HSV bars',
     'transportIn': 'In',
     'transportOut': 'Out',
     'transportToStart': 'To start',
@@ -3243,8 +3417,8 @@ enum AppStrings {
     'transportNextFrame': 'Next frame',
     'colorRecent': 'Recent',
     'colorBackgroundSwap': 'Background colour (tap to swap)',
-    'paletteViewCompact': 'Compact',
-    'paletteViewCards': 'Cards',
+    'paletteViewCompact': 'Compact view',
+    'paletteViewCards': 'Card view',
     'paletteNew': 'New palette',
     'paletteNumberedTemplate': 'Palette {n}',
     'paletteMakeDefault': 'Make default',
@@ -3268,11 +3442,23 @@ enum AppStrings {
     'curveTiltUpright': 'Upright',
     'onionCurrentDrawing': 'Current drawing',
     'audioLevelMeter': 'audio level meter',
-    'panelColorRgb': 'RGB',
     'panelColorPalette': 'Palette',
     'panelMedia': 'Media',
     'panelOnionSkin': 'Onion skin',
     'panelStopwatch': 'Stopwatch',
+    'panelShiage': 'Shiage',
+    'shiageView': 'View',
+    'shiageOneColour': 'Drawing in one colour',
+    'shiageOneColourSwatch': 'Shown in',
+    'shiagePaper': 'Paper colour',
+    'shiagePaperSwatch': 'Paper in',
+    'shiageCheck': 'Check',
+    'shiageSemiTransparent': 'Semi-transparent pixels',
+    'shiageTraceColours': 'Trace colours left',
+    'shiageColours': 'Colours used',
+    'shiageGaps': 'Mark gaps',
+    'shiageGapThickness': 'Gap thickness',
+    'shiageFaintColours': 'Semi-transparent colours: {n}',
     'panelEffects': 'Effects',
     'stopwatchStart': 'Start',
     'stopwatchStop': 'Stop',
@@ -3394,6 +3580,12 @@ enum AppStrings {
     'exCodec': 'Codec',
     'exBitrate': 'Bitrate',
     'exChannels': 'Channels',
+    'exCompression': 'Compression',
+    'exAlpha': 'Alpha',
+    'exAlphaStraight': 'Straight',
+    'exAlphaPremultiplied': 'Premultiplied',
+    'exWebpLossless': 'Lossless',
+    'exWebpLossy': 'Lossy',
     'exAudio': 'Audio',
     'exHandOverDeclined': 'Not handed over — the outputs were let go.',
     'exHandOverPending': 'The outputs have not been handed over yet.',
@@ -3555,6 +3747,7 @@ enum AppStrings {
     'imModeReference': 'Link',
     'imBake': 'Rasterize',
     'imOptions': 'Options',
+    'imBundle': 'Bundle',
     'imPictureAndSound': 'Picture + sound',
     'imPictureOnly': 'Picture only',
     'imSoundOnly': 'Sound only',
@@ -3594,6 +3787,8 @@ enum AppStrings {
     'imPsdMerge': 'Merge layers',
     'imPsdExpand': 'Keep layers',
     'imNoSource': 'No source selected',
+    'imOnlyPicked': 'Picked files only',
+    'imWithTheirRuns': 'With their runs',
     'imAddFiles': 'Add files',
     'imAddFolder': 'Add folder',
     'imFileCountTemplate': '{n} files',
@@ -3834,7 +4029,6 @@ enum AppStrings {
     'brDisplay': 'Display',
     'brTipIcon': 'Tip icon',
     'brStrokePreview': 'Stroke preview',
-    'brBrushOptions': 'Brush options',
     'brNewGroup': 'New group',
     'brNewGroupName': 'New Group',
     'brNewPresetName': 'Preset {n}',
@@ -3884,6 +4078,13 @@ enum AppStrings {
     'fxPluginsOfDevice': 'Plugins on this device',
     'fxPluginDelete': 'Delete plugin',
     'fxPluginsNotOnDeviceTemplate': 'Plugins not on this device: {names}',
+    'unreadPartsTemplate':
+        'Kept as warnings — this version cannot read them: {parts}',
+    'unreadTrackTemplate': 'track “{name}”',
+    'unreadLayerTemplate': 'layer “{name}”',
+    'unreadCellsTemplate': 'cells of layer “{name}”',
+    'unreadEffectTemplate': 'effect “{name}”',
+    'unreadGuideTemplate': 'guide “{name}”',
     'brImportedOneTemplate': 'Imported 1 brush from "{file}".',
     'brImportedManyTemplate': 'Imported {count} brushes from "{file}".',
     'brImportWarningsTemplate': '{summary} ({count} entries with warnings)',
@@ -4041,6 +4242,10 @@ enum AppStrings {
     'tlKindStoryboard': 'Storyboard',
     'tlKindImage': 'Image',
     'tlKindAdjustment': 'Adjustment',
+    'tlKindUnread': 'Unread kind',
+    'unreadRowsMakeNoCopy':
+        'A cut holding layers this version cannot read is linked, copied or '
+        'duplicated only in a newer version.',
     'tlKindFolder': 'Folder',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
@@ -4128,6 +4333,8 @@ enum AppStrings {
     'tlProjectAudioRate': 'Project audio sample rate',
     'tlShowSeRows': 'Show SE rows',
     'tlShowCameraRows': 'Show camera rows',
+    'tlPinSeRows': 'Pin SE rows',
+    'tlPinCameraRows': 'Pin camera rows',
     'setLengthAction': 'Set exposure length',
     'markEveryField': 'Interval',
     'frameCountEntryFrames': 'Frames',
@@ -4574,6 +4781,7 @@ enum AppStrings {
     'memoryItemStrokePreviews': 'ストロークのプレビュー',
     'memoryItemTimelineTiles': 'タイムラインのタイル画像',
     'memoryItemMoviePictures': '参照動画のフレーム',
+    'memoryItemMovieDecoders': '参照動画のデコーダー',
     'memoryItemTileImages': 'キャンバスのタイル画像',
     'memoryItemEngineScratch': '描画エンジンの作業バッファ',
     'memoryItemGpuInSystem': 'RAM上のGPUメモリ',
@@ -4680,7 +4888,57 @@ enum AppStrings {
     'sheetStretchLineOn': 'あり',
     'sheetStretchLineOff': 'なし',
     'sheetPaper': 'シート用紙',
+    'sheetFormsTitle': '会社用紙',
+    'sheetFormsMine': 'マイ用紙',
+    'sheetFormImport': '用紙を読み込む…',
+    'sheetFormExport': '書き出し…',
+    'sheetFormBroughtTemplate': '用紙「{name}」を追加しました。',
+    'sheetFormFitTitle': '用紙を合わせる',
+    'sheetFieldNone': 'なし',
+    'sheetFormHeaderGroup': 'ヘッダー',
+    'sheetFormBoxWidth': '幅',
+    'sheetFormBoxAdd': '欄を追加',
+    'sheetFormBoxRemove': '欄を削除',
+    'sheetFormNumber.infoLeft': '左',
+    'sheetFormNumber.infoTop': '上',
+    'sheetFormNumber.infoTitle': '見出しの高さ',
+    'sheetFormNumber.infoBody': '欄の高さ',
+    'sheetFormMemoGroup': 'メモ欄',
+    'sheetFormLogoGroup': 'ロゴ',
+    'sheetFormNumber.memoLeft': '左',
+    'sheetFormNumber.memoTop': '上',
+    'sheetFormNumber.memoWidth': '幅',
+    'sheetFormNumber.memoHeight': '高さ',
+    'sheetFormNumber.logoLeft': '左',
+    'sheetFormNumber.logoTop': '上',
+    'sheetFormNumber.logoWidth': '幅',
+    'sheetFormNumber.logoHeight': '高さ',
+    'sheetFormSampleName': '名前',
+    'sheetFormSampleDialogue': 'セリフ',
+    'sheetFormSampleMemo': 'メモ',
+    'sheetFormRefit': '合わせ直す…',
+    'sheetFormPaperSize': '用紙',
+    'sheetFormBodies': 'ブロック数',
+    'sheetFormBodyGroup': '本体ブロック',
+    'sheetFormColumnsGroup': '列',
+    'sheetFormRowsGroup': '行',
+    'sheetFormNumber.left': '左',
+    'sheetFormNumber.top': '上',
+    'sheetFormNumber.height': '高さ',
+    'sheetFormNumber.gap': 'ブロック間',
+    'sheetFormNumber.actions': 'ACTION数',
+    'sheetFormNumber.actionWidth': 'ACTION幅',
+    'sheetFormNumber.frameNumberWidth': '番号幅',
+    'sheetFormNumber.dialogueWidth': 'セリフ幅',
+    'sheetFormNumber.cells': 'CELL数',
+    'sheetFormNumber.cellWidth': 'CELL幅',
+    'sheetFormNumber.cameras': 'カメラ数',
+    'sheetFormNumber.cameraWidth': 'カメラ幅',
+    'sheetFormNumber.head': '見出し',
+    'sheetFormNumber.row': '行の高さ',
+    'sheetFormNumber.second': '1秒',
     'xdtsViewerRateRefused': 'XDTS Viewer は1秒を24コマで数えます — 24fps のプロジェクトのみ',
+    'sheetRowsLeftOff': '{n}行が用紙に入らない',
     'sheetSixSecondsFull': '6秒シートは1ブロック{most}列まで — このカットは{n}列',
     'sheetThreeSeconds': 'Anicel 3秒',
     'sheetSixSeconds': 'Anicel 6秒',
@@ -4698,6 +4956,9 @@ enum AppStrings {
     'conteOutlineOff': 'なし',
     'conteFixedText': '固定テキスト',
     'conteCameraRoom': 'カメラワーク',
+    'conteWordsSize': '内容・セリフの文字サイズ',
+    'conteFont': 'フォント',
+    'contePdfFontLeftOut': 'メーカーが文書への埋め込みを禁じているフォントのため、PDF ではアプリのフォントで出力されます。',
     'conteCameraRoomGrows': 'コマを広げる',
     'conteCameraRoomInCell': 'コマ内に収める',
     'conteCameraRoomAsSheet': '様式どおり',
@@ -4840,7 +5101,7 @@ enum AppStrings {
     'shortcutAction.frame-toggle-mark': '中割りマーク2',
     'shortcutAction.frame-mark-every': '中割りマークを自動追加',
     'shortcutAction.frame-block-marker': 'ブロックマーカー',
-    'shortcutAction.frame-strip-leading-zeros': '先頭の0を削除',
+    'shortcutAction.frame-strip-leading-zeros': '名前の先頭の0を削除',
     'shortcutAction.timeline-push-blocks': '押し出し（コマを開ける）',
     'shortcutAction.timeline-pull-blocks': '詰め（コマを詰める）',
     'shortcutAction.timeline-zoom-in': 'タイムラインを拡大',
@@ -5060,7 +5321,11 @@ enum AppStrings {
     'panelMediaViewer': 'ビューア',
     'panelMediaViewerSub': 'サブビューア',
     'panelCanvas': 'カンバス',
-    'panelColorWheel': 'カラーホイール',
+    'panelColor': 'カラー',
+    'colorViewWheel': 'ホイール',
+    'colorViewSquare': 'スクエア',
+    'colorViewRgb': 'RGBスライダー',
+    'colorViewHsv': 'HSVスライダー',
     'transportIn': 'イン',
     'transportOut': 'アウト',
     'transportToStart': '先頭へ',
@@ -5071,8 +5336,8 @@ enum AppStrings {
     'transportNextFrame': '次のフレーム',
     'colorRecent': '最近',
     'colorBackgroundSwap': '背景色（タップで入れ替え）',
-    'paletteViewCompact': 'コンパクト',
-    'paletteViewCards': 'カード',
+    'paletteViewCompact': 'コンパクト表示',
+    'paletteViewCards': 'カード表示',
     'paletteNew': '新しいパレット',
     'paletteNumberedTemplate': 'パレット {n}',
     'paletteMakeDefault': 'デフォルトにする',
@@ -5096,11 +5361,23 @@ enum AppStrings {
     'curveTiltUpright': '垂直',
     'onionCurrentDrawing': '現在の絵',
     'audioLevelMeter': '音声レベルメーター',
-    'panelColorRgb': 'RGB',
     'panelColorPalette': 'パレット',
     'panelMedia': 'メディア',
     'panelOnionSkin': 'オニオンスキン',
     'panelStopwatch': 'ストップウォッチ',
+    'panelShiage': '仕上げ',
+    'shiageView': '表示',
+    'shiageOneColour': '絵を一色で',
+    'shiageOneColourSwatch': '表示色',
+    'shiagePaper': '用紙色を替える',
+    'shiagePaperSwatch': '替える用紙色',
+    'shiageCheck': 'チェック',
+    'shiageSemiTransparent': '半透明ピクセル',
+    'shiageTraceColours': '色トレス原色',
+    'shiageColours': '使用色',
+    'shiageGaps': '隙間表示',
+    'shiageGapThickness': '隙間の太さ',
+    'shiageFaintColours': '半透明色 {n}色',
     'panelEffects': 'エフェクト',
     'stopwatchStart': 'スタート',
     'stopwatchStop': 'ストップ',
@@ -5219,6 +5496,12 @@ enum AppStrings {
     'exCodec': 'コーデック',
     'exBitrate': 'ビットレート',
     'exChannels': 'チャンネル',
+    'exCompression': '圧縮',
+    'exAlpha': 'アルファ',
+    'exAlphaStraight': 'ストレート',
+    'exAlphaPremultiplied': 'プリマルチプライ',
+    'exWebpLossless': '可逆',
+    'exWebpLossy': '非可逆',
     'exAudio': '音声',
     'exHandOverDeclined': '渡さなかったため、書き出した結果は破棄しました。',
     'exHandOverPending': '書き出した結果をまだ渡していません。',
@@ -5362,6 +5645,10 @@ enum AppStrings {
         'このブラシファイルは新しいバージョンの Anicel で書かれています（形式 {version}）。'
         'このビルドが読めるのは {readable} までです。',
     'importWarning.brushPackEmpty': 'このブラシファイルにはブラシが入っていません。',
+    'importWarning.sheetFormNotOurs': 'このファイルは Anicel の用紙ファイルではありません。',
+    'importWarning.sheetFormNewer':
+        'この用紙ファイルは新しいバージョンの Anicel で書かれています（形式 {version}）。'
+        'このビルドが読めるのは {readable} までです。',
     'importWarning.brushPackDamaged': 'このブラシファイルは壊れていて読み込めませんでした。',
     'importWarning.abrTooShort': 'ABR ファイルとしては短すぎます。',
     'importWarning.abrOldVersion':
@@ -5460,6 +5747,7 @@ enum AppStrings {
     'imModeReference': 'リンク',
     'imBake': 'ラスタライズ',
     'imOptions': 'オプション',
+    'imBundle': 'まとめ',
     'imPictureAndSound': '絵 + 音',
     'imPictureOnly': '絵のみ',
     'imSoundOnly': '音のみ',
@@ -5492,6 +5780,8 @@ enum AppStrings {
     'imPsdMerge': 'レイヤーを統合',
     'imPsdExpand': 'レイヤーを保持',
     'imNoSource': 'ソースが選ばれていません',
+    'imOnlyPicked': '選んだファイルのみ',
+    'imWithTheirRuns': '連番も一緒に',
     'imAddFiles': 'ファイルを追加',
     'imAddFolder': 'フォルダを追加',
     'imFileCountTemplate': '{n}個のファイル',
@@ -5731,7 +6021,6 @@ enum AppStrings {
     'brDisplay': '表示',
     'brTipIcon': '先端アイコン',
     'brStrokePreview': 'ストロークのプレビュー',
-    'brBrushOptions': 'ブラシオプション',
     'brNewGroup': 'グループを新規作成',
     'brNewGroupName': '新規グループ',
     'brNewPresetName': 'プリセット {n}',
@@ -5876,6 +6165,12 @@ enum AppStrings {
     'fxPluginsOfDevice': 'このデバイスのプラグイン',
     'fxPluginDelete': 'プラグインを削除',
     'fxPluginsNotOnDeviceTemplate': 'このデバイスにないプラグイン: {names}',
+    'unreadPartsTemplate': 'このバージョンでは読めないため、警告として残したもの: {parts}',
+    'unreadTrackTemplate': 'トラック「{name}」',
+    'unreadLayerTemplate': 'レイヤー「{name}」',
+    'unreadCellsTemplate': 'レイヤー「{name}」のコマ',
+    'unreadEffectTemplate': 'エフェクト「{name}」',
+    'unreadGuideTemplate': 'ガイド「{name}」',
     'brImportedOneTemplate': '「{file}」からブラシを1個読み込みました。',
     'brImportedManyTemplate': '「{file}」からブラシを{count}個読み込みました。',
     'brImportWarningsTemplate': '{summary}（警告のある項目 {count}件）',
@@ -6067,6 +6362,10 @@ enum AppStrings {
     'tlKindStoryboard': '絵コンテ',
     'tlKindImage': '画像',
     'tlKindAdjustment': '調整レイヤー',
+    'tlKindUnread': '読めない種類',
+    'unreadRowsMakeNoCopy':
+        'このバージョンで読めないレイヤーがあるカットの兼用・コピー・複製は、'
+        '新しいバージョンでのみできます。',
     'tlKindFolder': 'フォルダー',
     'tlKindSe': 'SE',
     'tlKindTransition': 'トランジション',
@@ -6156,6 +6455,8 @@ enum AppStrings {
     'tlProjectAudioRate': 'プロジェクトの音声サンプルレート',
     'tlShowSeRows': 'SE行を表示',
     'tlShowCameraRows': 'カメラ行を表示',
+    'tlPinSeRows': 'SE行を固定',
+    'tlPinCameraRows': 'カメラ行を固定',
     'setLengthAction': '露光の長さの設定',
     'markEveryField': '間隔',
     'frameCountEntryFrames': 'コマ数',
@@ -6599,6 +6900,7 @@ enum AppStrings {
     'memoryItemStrokePreviews': '스트로크 미리보기',
     'memoryItemTimelineTiles': '타임라인 타일 이미지',
     'memoryItemMoviePictures': '참조 동영상 프레임',
+    'memoryItemMovieDecoders': '참조 동영상 디코더',
     'memoryItemTileImages': '캔버스 타일 이미지',
     'memoryItemEngineScratch': '그리기 엔진 작업 버퍼',
     'memoryItemGpuInSystem': 'RAM에 있는 GPU 메모리',
@@ -6716,7 +7018,57 @@ enum AppStrings {
     'sheetStretchLineOn': '있음',
     'sheetStretchLineOff': '없음',
     'sheetPaper': '시트 용지',
+    'sheetFormsTitle': '회사 용지',
+    'sheetFormsMine': '내 서식',
+    'sheetFormImport': '서식 불러오기…',
+    'sheetFormExport': '내보내기…',
+    'sheetFormBroughtTemplate': '「{name}」 서식을 추가했습니다.',
+    'sheetFormFitTitle': '서식 맞추기',
+    'sheetFieldNone': '없음',
+    'sheetFormHeaderGroup': '머리칸',
+    'sheetFormBoxWidth': '폭',
+    'sheetFormBoxAdd': '칸 더하기',
+    'sheetFormBoxRemove': '칸 빼기',
+    'sheetFormNumber.infoLeft': '왼쪽',
+    'sheetFormNumber.infoTop': '위',
+    'sheetFormNumber.infoTitle': '제목줄 높이',
+    'sheetFormNumber.infoBody': '칸 높이',
+    'sheetFormMemoGroup': '메모란',
+    'sheetFormLogoGroup': '로고',
+    'sheetFormNumber.memoLeft': '왼쪽',
+    'sheetFormNumber.memoTop': '위',
+    'sheetFormNumber.memoWidth': '폭',
+    'sheetFormNumber.memoHeight': '높이',
+    'sheetFormNumber.logoLeft': '왼쪽',
+    'sheetFormNumber.logoTop': '위',
+    'sheetFormNumber.logoWidth': '폭',
+    'sheetFormNumber.logoHeight': '높이',
+    'sheetFormSampleName': '이름',
+    'sheetFormSampleDialogue': '대사',
+    'sheetFormSampleMemo': '메모',
+    'sheetFormRefit': '다시 맞추기…',
+    'sheetFormPaperSize': '용지',
+    'sheetFormBodies': '블록 수',
+    'sheetFormBodyGroup': '본문 블록',
+    'sheetFormColumnsGroup': '열',
+    'sheetFormRowsGroup': '행',
+    'sheetFormNumber.left': '왼쪽',
+    'sheetFormNumber.top': '위',
+    'sheetFormNumber.height': '높이',
+    'sheetFormNumber.gap': '블록 사이',
+    'sheetFormNumber.actions': '액션 수',
+    'sheetFormNumber.actionWidth': '액션 폭',
+    'sheetFormNumber.frameNumberWidth': '번호 폭',
+    'sheetFormNumber.dialogueWidth': '대사 폭',
+    'sheetFormNumber.cells': '셀 수',
+    'sheetFormNumber.cellWidth': '셀 폭',
+    'sheetFormNumber.cameras': '카메라 수',
+    'sheetFormNumber.cameraWidth': '카메라 폭',
+    'sheetFormNumber.head': '머리칸',
+    'sheetFormNumber.row': '행 높이',
+    'sheetFormNumber.second': '1초',
     'xdtsViewerRateRefused': 'XDTS 뷰어는 1초를 24코마로 셉니다 — 24fps 프로젝트에서만',
+    'sheetRowsLeftOff': '{n}행이 용지에 안 들어감',
     'sheetSixSecondsFull': '6초 시트는 한 블록에 {most}열까지 — 이 컷은 {n}열',
     'sheetThreeSeconds': 'Anicel 3초',
     'sheetSixSeconds': 'Anicel 6초',
@@ -6734,6 +7086,9 @@ enum AppStrings {
     'conteOutlineOff': '미적용',
     'conteFixedText': '고정 텍스트',
     'conteCameraRoom': '카메라 움직임',
+    'conteWordsSize': '내용 · 대사 글자 크기',
+    'conteFont': '글꼴',
+    'contePdfFontLeftOut': '제작사가 문서에 넣지 못하게 한 글꼴이라 PDF 에는 앱 글꼴로 나갑니다.',
     'conteCameraRoomGrows': '칸을 키운다',
     'conteCameraRoomInCell': '칸 안에',
     'conteCameraRoomAsSheet': '서식 따름',
@@ -6876,7 +7231,7 @@ enum AppStrings {
     'shortcutAction.frame-toggle-mark': '중간나누기 마크2',
     'shortcutAction.frame-mark-every': '중간나누기 마크 자동 추가',
     'shortcutAction.frame-block-marker': '블록 마커',
-    'shortcutAction.frame-strip-leading-zeros': '앞자리 0 제거',
+    'shortcutAction.frame-strip-leading-zeros': '이름 앞자리 0 제거',
     'shortcutAction.timeline-push-blocks': '밀기(칸 열기)',
     'shortcutAction.timeline-pull-blocks': '당기기(칸 닫기)',
     'shortcutAction.timeline-zoom-in': '타임라인 확대',
@@ -7097,7 +7452,11 @@ enum AppStrings {
     'panelMediaViewer': '뷰어',
     'panelMediaViewerSub': '서브 뷰어',
     'panelCanvas': '캔버스',
-    'panelColorWheel': '컬러 휠',
+    'panelColor': '컬러',
+    'colorViewWheel': '휠',
+    'colorViewSquare': '사각형',
+    'colorViewRgb': 'RGB 막대',
+    'colorViewHsv': 'HSV 막대',
     'transportIn': '인',
     'transportOut': '아웃',
     'transportToStart': '처음으로',
@@ -7108,8 +7467,8 @@ enum AppStrings {
     'transportNextFrame': '다음 프레임',
     'colorRecent': '최근',
     'colorBackgroundSwap': '배경색 (눌러서 교체)',
-    'paletteViewCompact': '작게',
-    'paletteViewCards': '카드',
+    'paletteViewCompact': '작게 보기',
+    'paletteViewCards': '카드 보기',
     'paletteNew': '새 팔레트',
     'paletteNumberedTemplate': '팔레트 {n}',
     'paletteMakeDefault': '기본 팔레트로',
@@ -7133,11 +7492,23 @@ enum AppStrings {
     'curveTiltUpright': '수직',
     'onionCurrentDrawing': '현재 그림',
     'audioLevelMeter': '오디오 레벨 미터',
-    'panelColorRgb': 'RGB',
     'panelColorPalette': '팔레트',
     'panelMedia': '미디어',
     'panelOnionSkin': '어니언 스킨',
     'panelStopwatch': '스톱워치',
+    'panelShiage': '시아게',
+    'shiageView': '보기',
+    'shiageOneColour': '그림을 한 색으로',
+    'shiageOneColourSwatch': '표시 색',
+    'shiagePaper': '용지색 바꾸기',
+    'shiagePaperSwatch': '바꿀 용지색',
+    'shiageCheck': '검사',
+    'shiageSemiTransparent': '반투명 픽셀 표시',
+    'shiageTraceColours': '색트레스 원색 표시',
+    'shiageColours': '쓰인 색',
+    'shiageGaps': '틈 표시',
+    'shiageGapThickness': '틈 두께',
+    'shiageFaintColours': '반투명 색 {n}가지',
     'panelEffects': '이펙트',
     'stopwatchStart': '시작',
     'stopwatchStop': '정지',
@@ -7254,6 +7625,12 @@ enum AppStrings {
     'exCodec': '코덱',
     'exBitrate': '비트레이트',
     'exChannels': '채널',
+    'exCompression': '압축',
+    'exAlpha': '알파',
+    'exAlphaStraight': '곧은',
+    'exAlphaPremultiplied': '미리 곱한',
+    'exWebpLossless': '무손실',
+    'exWebpLossy': '손실',
     'exAudio': '오디오',
     'exHandOverDeclined': '넘기지 않아 내보낸 결과물을 버렸습니다.',
     'exHandOverPending': '결과물을 아직 넘기지 않았습니다.',
@@ -7396,6 +7773,10 @@ enum AppStrings {
         '이 브러시 파일은 더 새 버전의 Anicel 에서 썼습니다(형식 {version}). '
         '이 빌드는 {readable} 까지 읽습니다.',
     'importWarning.brushPackEmpty': '이 브러시 파일에는 브러시가 없습니다.',
+    'importWarning.sheetFormNotOurs': '이 파일은 Anicel 용지 파일이 아닙니다.',
+    'importWarning.sheetFormNewer':
+        '이 용지 파일은 더 새 버전의 Anicel 에서 썼습니다(형식 {version}). '
+        '이 빌드는 {readable} 까지 읽습니다.',
     'importWarning.brushPackDamaged': '이 브러시 파일은 손상되어 읽지 못했습니다.',
     'importWarning.abrTooShort': 'ABR 파일이라기엔 너무 짧습니다.',
     'importWarning.abrOldVersion':
@@ -7494,6 +7875,7 @@ enum AppStrings {
     'imModeReference': '참조',
     'imBake': '래스터라이즈',
     'imOptions': '옵션',
+    'imBundle': '묶음',
     'imPictureAndSound': '그림 + 소리',
     'imPictureOnly': '그림만',
     'imSoundOnly': '소리만',
@@ -7526,6 +7908,8 @@ enum AppStrings {
     'imPsdMerge': '레이어 합치기',
     'imPsdExpand': '레이어 보존',
     'imNoSource': '고른 소스가 없습니다',
+    'imOnlyPicked': '선택한 파일만',
+    'imWithTheirRuns': '연번도 함께',
     'imAddFiles': '파일 추가',
     'imAddFolder': '폴더 추가',
     'imFileCountTemplate': '파일 {n}개',
@@ -7760,7 +8144,6 @@ enum AppStrings {
     'brDisplay': '표시',
     'brTipIcon': '팁 아이콘',
     'brStrokePreview': '스트로크 미리보기',
-    'brBrushOptions': '브러시 옵션',
     'brNewGroup': '새 그룹',
     'brNewGroupName': '새 그룹',
     'brNewPresetName': '프리셋 {n}',
@@ -7905,6 +8288,12 @@ enum AppStrings {
     'fxPluginsOfDevice': '이 기기의 플러그인',
     'fxPluginDelete': '플러그인 삭제',
     'fxPluginsNotOnDeviceTemplate': '없는 플러그인: {names}',
+    'unreadPartsTemplate': '이 버전이 읽지 못해 경고로 남겨 둔 것: {parts}',
+    'unreadTrackTemplate': '트랙 「{name}」',
+    'unreadLayerTemplate': '레이어 「{name}」',
+    'unreadCellsTemplate': '레이어 「{name}」의 칸',
+    'unreadEffectTemplate': '이펙트 「{name}」',
+    'unreadGuideTemplate': '가이드 「{name}」',
     'brImportedOneTemplate': '「{file}」에서 브러시 1개를 가져왔습니다.',
     'brImportedManyTemplate': '「{file}」에서 브러시 {count}개를 가져왔습니다.',
     'brImportWarningsTemplate': '{summary} (경고가 있는 항목 {count}개)',
@@ -8097,6 +8486,10 @@ enum AppStrings {
     'tlKindStoryboard': '콘티',
     'tlKindImage': '이미지',
     'tlKindAdjustment': '조정 레이어',
+    'tlKindUnread': '읽지 못한 종류',
+    'unreadRowsMakeNoCopy':
+        '이 버전이 읽지 못한 레이어가 있는 컷은 새 버전에서만 겸용 · 복사 · '
+        '복제할 수 있습니다.',
     'tlKindFolder': '폴더',
     'tlKindSe': 'SE',
     'tlKindTransition': '트랜지션',
@@ -8187,6 +8580,8 @@ enum AppStrings {
     'tlProjectAudioRate': '프로젝트 오디오 샘플레이트',
     'tlShowSeRows': 'SE 행 표시',
     'tlShowCameraRows': '카메라 행 표시',
+    'tlPinSeRows': 'SE 행 고정',
+    'tlPinCameraRows': '카메라 행 고정',
     'setLengthAction': '노출 길이 설정',
     'markEveryField': '간격',
     'frameCountEntryFrames': '프레임',
@@ -8660,6 +9055,7 @@ enum AppStrings {
     'memoryItemStrokePreviews': 'Aperçus du tracé',
     'memoryItemTimelineTiles': 'Images des tuiles de la timeline',
     'memoryItemMoviePictures': 'Images des vidéos de référence',
+    'memoryItemMovieDecoders': 'Décodeurs des vidéos de référence',
     'memoryItemTileImages': 'Images des tuiles du canevas',
     'memoryItemEngineScratch': 'Tampons de travail du moteur de dessin',
     'memoryItemGpuInSystem': 'Mémoire GPU en RAM',
@@ -8792,9 +9188,59 @@ enum AppStrings {
     'sheetStretchLineOn': 'Oui',
     'sheetStretchLineOff': 'Non',
     'sheetPaper': 'Papier de feuille',
+    'sheetFormsTitle': 'Papiers de studio',
+    'sheetFormsMine': 'Mes papiers',
+    'sheetFormImport': 'Charger un papier…',
+    'sheetFormExport': 'Exporter…',
+    'sheetFormBroughtTemplate': 'Papier « {name} » ajouté.',
+    'sheetFormFitTitle': 'Ajuster le papier',
+    'sheetFieldNone': 'Aucune',
+    'sheetFormHeaderGroup': 'En-tête',
+    'sheetFormBoxWidth': 'Largeur',
+    'sheetFormBoxAdd': 'Ajouter une case',
+    'sheetFormBoxRemove': 'Retirer la case',
+    'sheetFormNumber.infoLeft': 'Gauche',
+    'sheetFormNumber.infoTop': 'Haut',
+    'sheetFormNumber.infoTitle': 'Ligne de titre',
+    'sheetFormNumber.infoBody': 'Hauteur de case',
+    'sheetFormMemoGroup': 'Note',
+    'sheetFormLogoGroup': 'Logo',
+    'sheetFormNumber.memoLeft': 'Gauche',
+    'sheetFormNumber.memoTop': 'Haut',
+    'sheetFormNumber.memoWidth': 'Largeur',
+    'sheetFormNumber.memoHeight': 'Hauteur',
+    'sheetFormNumber.logoLeft': 'Gauche',
+    'sheetFormNumber.logoTop': 'Haut',
+    'sheetFormNumber.logoWidth': 'Largeur',
+    'sheetFormNumber.logoHeight': 'Hauteur',
+    'sheetFormSampleName': 'Nom',
+    'sheetFormSampleDialogue': 'Réplique',
+    'sheetFormSampleMemo': 'Note',
+    'sheetFormRefit': 'Réajuster…',
+    'sheetFormPaperSize': 'Papier',
+    'sheetFormBodies': 'Blocs',
+    'sheetFormBodyGroup': 'Bloc principal',
+    'sheetFormColumnsGroup': 'Colonnes',
+    'sheetFormRowsGroup': 'Lignes',
+    'sheetFormNumber.left': 'Gauche',
+    'sheetFormNumber.top': 'Haut',
+    'sheetFormNumber.height': 'Hauteur',
+    'sheetFormNumber.gap': 'Entre blocs',
+    'sheetFormNumber.actions': 'Colonnes ACTION',
+    'sheetFormNumber.actionWidth': 'Largeur ACTION',
+    'sheetFormNumber.frameNumberWidth': 'Largeur numéros',
+    'sheetFormNumber.dialogueWidth': 'Largeur dialogue',
+    'sheetFormNumber.cells': 'Colonnes CELL',
+    'sheetFormNumber.cellWidth': 'Largeur CELL',
+    'sheetFormNumber.cameras': 'Colonnes caméra',
+    'sheetFormNumber.cameraWidth': 'Largeur caméra',
+    'sheetFormNumber.head': 'En-tête',
+    'sheetFormNumber.row': 'Hauteur de ligne',
+    'sheetFormNumber.second': '1 seconde',
     'xdtsViewerRateRefused':
         'Le XDTS Viewer compte 24 images par seconde — projets à 24 i/s '
         'seulement',
+    'sheetRowsLeftOff': '{n} lignes ne tiennent pas sur le papier',
     'sheetSixSecondsFull': 'Un bloc de 6 s tient {most} colonnes — ce plan '
         'en a {n}',
     'sheetThreeSeconds': 'Anicel 3 s',
@@ -8813,6 +9259,10 @@ enum AppStrings {
     'conteOutlineOff': 'Non',
     'conteFixedText': 'Texte fixe',
     'conteCameraRoom': 'Mouvements de caméra',
+    'conteWordsSize': "Taille de l'action et du dialogue",
+    'conteFont': 'Police',
+    'contePdfFontLeftOut':
+        "Son éditeur interdit de l'intégrer aux documents : le PDF imprime la police de l'application.",
     'conteCameraRoomGrows': 'Agrandir la case',
     'conteCameraRoomInCell': 'Dans la case',
     'conteCameraRoomAsSheet': 'Selon le modèle',
@@ -8962,7 +9412,8 @@ enum AppStrings {
     'shortcutAction.frame-toggle-mark': "Repère d'intervalle 2",
     'shortcutAction.frame-mark-every': "Ajout auto de repères d'intervalle",
     'shortcutAction.frame-block-marker': 'Marqueur de bloc',
-    'shortcutAction.frame-strip-leading-zeros': 'Supprimer les zéros initiaux',
+    'shortcutAction.frame-strip-leading-zeros':
+        'Supprimer les zéros initiaux des noms',
     'shortcutAction.timeline-push-blocks': 'Pousser (ouvrir des images)',
     'shortcutAction.timeline-pull-blocks': 'Tirer (fermer des images)',
     'shortcutAction.timeline-zoom-in': 'Zoom avant de la timeline',
@@ -9192,7 +9643,11 @@ enum AppStrings {
         'images placés seront supprimés.',
     'mediaUsesHeading': 'Utilisations',
     'panelCanvas': 'Canevas',
-    'panelColorWheel': 'Roue chromatique',
+    'panelColor': 'Couleur',
+    'colorViewWheel': 'Roue',
+    'colorViewSquare': 'Carré',
+    'colorViewRgb': 'Barres RVB',
+    'colorViewHsv': 'Barres TSV',
     'transportIn': 'Entrée',
     'transportOut': 'Sortie',
     'transportToStart': 'Au début',
@@ -9203,8 +9658,8 @@ enum AppStrings {
     'transportNextFrame': 'Image suivante',
     'colorRecent': 'Récentes',
     'colorBackgroundSwap': 'Couleur de fond (toucher pour échanger)',
-    'paletteViewCompact': 'Compact',
-    'paletteViewCards': 'Cartes',
+    'paletteViewCompact': 'Vue compacte',
+    'paletteViewCards': 'Vue en cartes',
     'paletteNew': 'Nouvelle palette',
     'paletteNumberedTemplate': 'Palette {n}',
     'paletteMakeDefault': 'Définir par défaut',
@@ -9228,11 +9683,23 @@ enum AppStrings {
     'curveTiltUpright': 'Droit',
     'onionCurrentDrawing': 'Dessin actuel',
     'audioLevelMeter': 'vumètre audio',
-    'panelColorRgb': 'RVB',
     'panelColorPalette': 'Palette',
     'panelMedia': 'Médias',
     'panelOnionSkin': "Pelure d'oignon",
     'panelStopwatch': 'Chronomètre',
+    'panelShiage': 'Finition',
+    'shiageView': 'Affichage',
+    'shiageOneColour': 'Dessin d’une seule couleur',
+    'shiageOneColourSwatch': 'Affiché en',
+    'shiagePaper': 'Couleur du papier',
+    'shiagePaperSwatch': 'Papier en',
+    'shiageCheck': 'Contrôle',
+    'shiageSemiTransparent': 'Pixels semi-transparents',
+    'shiageTraceColours': 'Couleurs de trait restées',
+    'shiageColours': 'Couleurs utilisées',
+    'shiageGaps': 'Marquer les trous',
+    'shiageGapThickness': 'Épaisseur des trous',
+    'shiageFaintColours': 'Couleurs semi-transparentes : {n}',
     'panelEffects': 'Effets',
     'stopwatchStart': 'Démarrer',
     'stopwatchStop': 'Arrêter',
@@ -9357,6 +9824,12 @@ enum AppStrings {
     'exCodec': 'Codec',
     'exBitrate': 'Débit',
     'exChannels': 'Canaux',
+    'exCompression': 'Compression',
+    'exAlpha': 'Alpha',
+    'exAlphaStraight': 'Directe',
+    'exAlphaPremultiplied': 'Prémultipliée',
+    'exWebpLossless': 'Sans perte',
+    'exWebpLossy': 'Avec perte',
     'exAudio': 'Audio',
     'exHandOverDeclined': 'Non transmis — les fichiers exportés ont été abandonnés.',
     'exHandOverPending': 'Les fichiers exportés n’ont pas encore été transmis.',
@@ -9561,6 +10034,12 @@ enum AppStrings {
         '{readable}.',
     'importWarning.brushPackEmpty':
         'Ce fichier de pinceaux ne contient aucun pinceau.',
+    'importWarning.sheetFormNotOurs':
+        'Ce fichier n’est pas un fichier de papier Anicel.',
+    'importWarning.sheetFormNewer':
+        'Ce fichier de papier a été écrit par une version plus récente '
+        'd’Anicel (format {version}) ; cette version lit jusqu’au format '
+        '{readable}.',
     'importWarning.brushPackDamaged':
         'Ce fichier de pinceaux est endommagé et n’a pas pu être lu.',
     'importWarning.abrTooShort':
@@ -9666,6 +10145,7 @@ enum AppStrings {
     'imModeReference': 'Lier',
     'imBake': 'Pixelliser',
     'imOptions': 'Options',
+    'imBundle': 'Groupe',
     'imPictureAndSound': 'Image + son',
     'imPictureOnly': 'Image seule',
     'imSoundOnly': 'Son seul',
@@ -9705,6 +10185,8 @@ enum AppStrings {
     'imPsdMerge': 'Fusionner les calques',
     'imPsdExpand': 'Garder les calques',
     'imNoSource': 'Aucune source',
+    'imOnlyPicked': 'Fichiers choisis seuls',
+    'imWithTheirRuns': 'Avec leur suite',
     'imAddFiles': 'Ajouter des fichiers',
     'imAddFolder': 'Ajouter un dossier',
     'imFileCountTemplate': '{n} fichiers',
@@ -9954,7 +10436,6 @@ enum AppStrings {
     'brDisplay': 'Affichage',
     'brTipIcon': 'Icône de pointe',
     'brStrokePreview': 'Aperçu du tracé',
-    'brBrushOptions': 'Options du pinceau',
     'brNewGroup': 'Nouveau groupe',
     'brNewGroupName': 'Nouveau groupe',
     'brNewPresetName': 'Préréglage {n}',
@@ -10110,6 +10591,13 @@ enum AppStrings {
     'fxPluginDelete': 'Supprimer le plug-in',
     'fxPluginsNotOnDeviceTemplate':
         'Plug-ins absents de cet appareil : {names}',
+    'unreadPartsTemplate':
+        'Conservés comme avertissements — cette version ne sait pas les lire : {parts}',
+    'unreadTrackTemplate': 'piste « {name} »',
+    'unreadLayerTemplate': 'calque « {name} »',
+    'unreadCellsTemplate': 'cases du calque « {name} »',
+    'unreadEffectTemplate': 'effet « {name} »',
+    'unreadGuideTemplate': 'repère « {name} »',
     'brImportedOneTemplate': '1 pinceau importé depuis « {file} ».',
     'brImportedManyTemplate': '{count} pinceaux importés depuis « {file} ».',
     'brImportWarningsTemplate':
@@ -10275,6 +10763,10 @@ enum AppStrings {
     'tlKindStoryboard': 'Storyboard',
     'tlKindImage': 'Image',
     'tlKindAdjustment': 'Calque de réglage',
+    'tlKindUnread': 'Type illisible',
+    'unreadRowsMakeNoCopy':
+        'Un plan contenant des calques que cette version ne sait pas lire ne '
+        'peut être lié, copié ou dupliqué que dans une version plus récente.',
     'tlKindFolder': 'Dossier',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
@@ -10417,6 +10909,8 @@ enum AppStrings {
     'tlProjectAudioRate': "Fréquence d'échantillonnage du projet",
     'tlShowSeRows': 'Afficher les lignes SE',
     'tlShowCameraRows': 'Afficher les lignes caméra',
+    'tlPinSeRows': 'Figer les lignes SE',
+    'tlPinCameraRows': 'Figer les lignes caméra',
     'setLengthAction': "Définir la durée d'exposition",
     'markEveryField': 'Intervalle',
     'frameCountEntryFrames': 'Images',
@@ -10831,6 +11325,7 @@ enum AppStrings {
     'memoryItemStrokePreviews': '笔画预览',
     'memoryItemTimelineTiles': '时间轴图块图像',
     'memoryItemMoviePictures': '引用视频帧',
+    'memoryItemMovieDecoders': '引用视频解码器',
     'memoryItemTileImages': '画布图块图像',
     'memoryItemEngineScratch': '绘图引擎工作缓冲区',
     'memoryItemGpuInSystem': '位于内存的显存',
@@ -10904,7 +11399,57 @@ enum AppStrings {
     'sheetStretchLineOn': '有',
     'sheetStretchLineOff': '无',
     'sheetPaper': '摄影表用纸',
+    'sheetFormsTitle': '公司用纸',
+    'sheetFormsMine': '我的用纸',
+    'sheetFormImport': '载入用纸…',
+    'sheetFormExport': '导出…',
+    'sheetFormBroughtTemplate': '已添加用纸“{name}”。',
+    'sheetFormFitTitle': '对齐用纸',
+    'sheetFieldNone': '无',
+    'sheetFormHeaderGroup': '表头',
+    'sheetFormBoxWidth': '宽度',
+    'sheetFormBoxAdd': '添加栏',
+    'sheetFormBoxRemove': '删除栏',
+    'sheetFormNumber.infoLeft': '左',
+    'sheetFormNumber.infoTop': '上',
+    'sheetFormNumber.infoTitle': '标题行高',
+    'sheetFormNumber.infoBody': '栏高',
+    'sheetFormMemoGroup': '备注栏',
+    'sheetFormLogoGroup': '标志',
+    'sheetFormNumber.memoLeft': '左',
+    'sheetFormNumber.memoTop': '上',
+    'sheetFormNumber.memoWidth': '宽度',
+    'sheetFormNumber.memoHeight': '高度',
+    'sheetFormNumber.logoLeft': '左',
+    'sheetFormNumber.logoTop': '上',
+    'sheetFormNumber.logoWidth': '宽度',
+    'sheetFormNumber.logoHeight': '高度',
+    'sheetFormSampleName': '名字',
+    'sheetFormSampleDialogue': '台词',
+    'sheetFormSampleMemo': '备注',
+    'sheetFormRefit': '重新对齐…',
+    'sheetFormPaperSize': '用纸',
+    'sheetFormBodies': '区块数',
+    'sheetFormBodyGroup': '正文区块',
+    'sheetFormColumnsGroup': '列',
+    'sheetFormRowsGroup': '行',
+    'sheetFormNumber.left': '左',
+    'sheetFormNumber.top': '上',
+    'sheetFormNumber.height': '高度',
+    'sheetFormNumber.gap': '区块间距',
+    'sheetFormNumber.actions': 'ACTION 数',
+    'sheetFormNumber.actionWidth': 'ACTION 宽',
+    'sheetFormNumber.frameNumberWidth': '编号宽',
+    'sheetFormNumber.dialogueWidth': '台词宽',
+    'sheetFormNumber.cells': 'CELL 数',
+    'sheetFormNumber.cellWidth': 'CELL 宽',
+    'sheetFormNumber.cameras': 'CAMERA 数',
+    'sheetFormNumber.cameraWidth': 'CAMERA 宽',
+    'sheetFormNumber.head': '表头',
+    'sheetFormNumber.row': '行高',
+    'sheetFormNumber.second': '1秒',
     'xdtsViewerRateRefused': 'XDTS Viewer 按每秒24格计数 — 仅限24fps项目',
+    'sheetRowsLeftOff': '{n}行放不进用纸',
     'sheetSixSecondsFull': '6秒表每栏最多{most}列 — 本镜头有{n}列',
     'sheetThreeSeconds': 'Anicel 3秒',
     'sheetSixSeconds': 'Anicel 6秒',
@@ -10922,6 +11467,9 @@ enum AppStrings {
     'conteOutlineOff': '无',
     'conteFixedText': '固定文本',
     'conteCameraRoom': '镜头运动',
+    'conteWordsSize': '内容・台词字号',
+    'conteFont': '字体',
+    'contePdfFontLeftOut': '此字体的制作方禁止嵌入文档，PDF 中将以应用字体输出。',
     'conteCameraRoomGrows': '扩大格子',
     'conteCameraRoomInCell': '收在格内',
     'conteCameraRoomAsSheet': '按样式',
@@ -11062,7 +11610,7 @@ enum AppStrings {
     'shortcutAction.frame-toggle-mark': '中间画标记2',
     'shortcutAction.frame-mark-every': '自动添加中间画标记',
     'shortcutAction.frame-block-marker': '块标记',
-    'shortcutAction.frame-strip-leading-zeros': '删除前导零',
+    'shortcutAction.frame-strip-leading-zeros': '删除名称前导零',
     'shortcutAction.timeline-push-blocks': '推出（空出帧）',
     'shortcutAction.timeline-pull-blocks': '拉回（收拢帧）',
     'shortcutAction.timeline-zoom-in': '放大时间轴',
@@ -11279,7 +11827,11 @@ enum AppStrings {
     'panelMediaViewer': '查看器',
     'panelMediaViewerSub': '副查看器',
     'panelCanvas': '画布',
-    'panelColorWheel': '色轮',
+    'panelColor': '颜色',
+    'colorViewWheel': '色轮',
+    'colorViewSquare': '方形',
+    'colorViewRgb': 'RGB 滑块',
+    'colorViewHsv': 'HSV 滑块',
     'transportIn': '入点',
     'transportOut': '出点',
     'transportToStart': '回到开头',
@@ -11290,8 +11842,8 @@ enum AppStrings {
     'transportNextFrame': '下一帧',
     'colorRecent': '最近',
     'colorBackgroundSwap': '背景色（点按交换）',
-    'paletteViewCompact': '紧凑',
-    'paletteViewCards': '卡片',
+    'paletteViewCompact': '紧凑视图',
+    'paletteViewCards': '卡片视图',
     'paletteNew': '新建调色板',
     'paletteNumberedTemplate': '调色板 {n}',
     'paletteMakeDefault': '设为默认',
@@ -11315,11 +11867,23 @@ enum AppStrings {
     'curveTiltUpright': '垂直',
     'onionCurrentDrawing': '当前画面',
     'audioLevelMeter': '音频电平表',
-    'panelColorRgb': 'RGB',
     'panelColorPalette': '色板',
     'panelMedia': '媒体',
     'panelOnionSkin': '洋葱皮',
     'panelStopwatch': '秒表',
+    'panelShiage': '上色收尾',
+    'shiageView': '显示',
+    'shiageOneColour': '画面单色显示',
+    'shiageOneColourSwatch': '显示色',
+    'shiagePaper': '替换纸张颜色',
+    'shiagePaperSwatch': '替换的纸张颜色',
+    'shiageCheck': '检查',
+    'shiageSemiTransparent': '半透明像素',
+    'shiageTraceColours': '残留的描线原色',
+    'shiageColours': '使用的颜色',
+    'shiageGaps': '标出缝隙',
+    'shiageGapThickness': '缝隙粗细',
+    'shiageFaintColours': '半透明颜色 {n} 种',
     'panelEffects': '效果',
     'stopwatchStart': '开始',
     'stopwatchStop': '停止',
@@ -11432,6 +11996,12 @@ enum AppStrings {
     'exCodec': '编解码器',
     'exBitrate': '码率',
     'exChannels': '通道',
+    'exCompression': '压缩',
+    'exAlpha': 'Alpha',
+    'exAlphaStraight': '直接',
+    'exAlphaPremultiplied': '预乘',
+    'exWebpLossless': '无损',
+    'exWebpLossy': '有损',
     'exAudio': '音频',
     'exHandOverDeclined': '未交出，导出的结果已丢弃。',
     'exHandOverPending': '导出的结果尚未交出。',
@@ -11567,6 +12137,9 @@ enum AppStrings {
     'importWarning.brushPackNewer':
         '此画笔文件由更新版本的 Anicel 写入（格式 {version}）；此版本最多读取到 {readable}。',
     'importWarning.brushPackEmpty': '此画笔文件中没有画笔。',
+    'importWarning.sheetFormNotOurs': '此文件不是 Anicel 用纸文件。',
+    'importWarning.sheetFormNewer':
+        '此用纸文件由更新版本的 Anicel 写入（格式 {version}）；此版本最多读取到 {readable}。',
     'importWarning.brushPackDamaged': '此画笔文件已损坏，无法读取。',
     'importWarning.abrTooShort': '文件太短，不是 ABR 文件。',
     'importWarning.abrOldVersion':
@@ -11663,6 +12236,7 @@ enum AppStrings {
     'imModeReference': '链接',
     'imBake': '栅格化',
     'imOptions': '选项',
+    'imBundle': '成组',
     'imPictureAndSound': '画面 + 声音',
     'imPictureOnly': '仅画面',
     'imSoundOnly': '仅声音',
@@ -11691,6 +12265,8 @@ enum AppStrings {
     'imPsdMerge': '合并图层',
     'imPsdExpand': '保留图层',
     'imNoSource': '未选择来源',
+    'imOnlyPicked': '仅所选文件',
+    'imWithTheirRuns': '连同序列',
     'imAddFiles': '添加文件',
     'imAddFolder': '添加文件夹',
     'imFileCountTemplate': '{n} 个文件',
@@ -11919,7 +12495,6 @@ enum AppStrings {
     'brDisplay': '显示',
     'brTipIcon': '笔尖图标',
     'brStrokePreview': '笔画预览',
-    'brBrushOptions': '画笔选项',
     'brNewGroup': '新建分组',
     'brNewGroupName': '新建分组',
     'brNewPresetName': '预设 {n}',
@@ -12062,6 +12637,12 @@ enum AppStrings {
     'fxPluginsOfDevice': '此设备的插件',
     'fxPluginDelete': '删除插件',
     'fxPluginsNotOnDeviceTemplate': '此设备上没有的插件：{names}',
+    'unreadPartsTemplate': '此版本无法读取、以警告保留的内容：{parts}',
+    'unreadTrackTemplate': '轨道“{name}”',
+    'unreadLayerTemplate': '图层“{name}”',
+    'unreadCellsTemplate': '图层“{name}”的格',
+    'unreadEffectTemplate': '效果“{name}”',
+    'unreadGuideTemplate': '参考线“{name}”',
     'brImportedOneTemplate': '已从“{file}”导入 1 个画笔。',
     'brImportedManyTemplate': '已从“{file}”导入 {count} 个画笔。',
     'brImportWarningsTemplate': '{summary}（{count} 项有警告）',
@@ -12214,6 +12795,8 @@ enum AppStrings {
     'tlKindStoryboard': '分镜',
     'tlKindImage': '图像',
     'tlKindAdjustment': '调整图层',
+    'tlKindUnread': '无法读取的类型',
+    'unreadRowsMakeNoCopy': '含有此版本无法读取的图层的镜头，只能在新版本中链接、复制或创建副本。',
     'tlKindFolder': '文件夹',
     'tlKindSe': 'SE',
     'tlKindTransition': 'Transition',
@@ -12367,6 +12950,8 @@ enum AppStrings {
     'tlProjectAudioRate': '项目音频采样率',
     'tlShowSeRows': '显示 SE 行',
     'tlShowCameraRows': '显示摄影机行',
+    'tlPinSeRows': '固定 SE 行',
+    'tlPinCameraRows': '固定摄影机行',
     'setLengthAction': '设置曝光长度',
     'markEveryField': '间隔',
     'frameCountEntryFrames': '帧数',

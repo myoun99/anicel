@@ -87,6 +87,7 @@ void main() {
           pasteboardReach: reach,
           paintPaper: picture.paintPaper,
           paperBackground: background,
+          look: null,
         ),
       ),
     );

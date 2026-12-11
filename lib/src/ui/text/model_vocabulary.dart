@@ -57,10 +57,11 @@ extension EffectKindWords on EffectKind {
 }
 
 /// An effect's name — its kind's, or a plugin's in its own words
-/// ([EffectParameterSpec.ownWords]'s reason).
+/// ([EffectParameterSpec.ownWords]'s reason), or the word a file named a
+/// kind this build has none for by ([LayerEffect.unread]).
 extension LayerEffectWords on LayerEffect {
   String labelFor(AppLanguage language) =>
-      plugin?.name ?? kind.labelFor(language);
+      plugin?.name ?? unread?.kindWord ?? kind.labelFor(language);
 }
 
 /// A sound preset's name — the Fx pill's プリセット rows.
@@ -103,6 +104,7 @@ extension LayerKindWords on LayerKind {
       LayerKind.camera => strings.tlKindCamera,
       LayerKind.folder => strings.tlKindFolder,
       LayerKind.adjustment => strings.tlKindAdjustment,
+      LayerKind.unread => strings.tlKindUnread,
     };
   }
 }

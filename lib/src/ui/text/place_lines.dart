@@ -195,6 +195,8 @@ String mediaAssetUseLine(
   WorkPictureMediaUse(:final picture) =>
     '${AppText.strings.workSettingsTitle} · '
         '${AppText.strings.workPictureName(picture)}',
+  CutPaperMediaUse(:final owner) =>
+    '${ownerLine(owner)} · ${AppText.strings.sheetPaper}',
   RowMediaUse(:final owner, :final layerName) => rowPlaceLine(
     owner: owner,
     layerName: layerName,

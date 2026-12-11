@@ -36,6 +36,7 @@ import '../canvas/canvas_selection_layer.dart'
     show SelectionNudge, SelectionPillRows;
 import '../../services/layer_pose_paint.dart';
 import 'brush_canvas_panel.dart';
+import 'temporary_tool.dart' show ToolHoldMemory;
 import 'brush_editor_selection.dart';
 import 'canvas_selection_commands.dart';
 import 'cel_text_commands.dart';
@@ -98,6 +99,7 @@ class MainCanvasBrushHost extends StatefulWidget {
     this.onStagePlanesSettled,
     this.onTemporaryToolHold,
     this.onTemporaryToolRelease,
+    this.toolHold,
     this.onInvokeAction,
     this.onBrushSizeDragStart,
     this.onBrushSizeDragUpdate,
@@ -289,6 +291,9 @@ class MainCanvasBrushHost extends StatefulWidget {
   /// PEN-7a mapped-hold pass-through (canvas right/wheel mappings).
   final void Function(CanvasTool tool)? onTemporaryToolHold;
   final void Function({required bool keep})? onTemporaryToolRelease;
+
+  /// Pass-through — see [BrushCanvasPanel.toolHold].
+  final ToolHoldMemory? toolHold;
 
   /// PEN-7b: control-mode touch slot pass-throughs.
   final void Function(String actionId)? onInvokeAction;
@@ -626,6 +631,7 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
       onStagePlanesSettled: widget.onStagePlanesSettled,
       onTemporaryToolHold: widget.onTemporaryToolHold,
       onTemporaryToolRelease: widget.onTemporaryToolRelease,
+      toolHold: widget.toolHold,
       onInvokeAction: widget.onInvokeAction,
       onBrushSizeDragStart: widget.onBrushSizeDragStart,
       onBrushSizeDragUpdate: widget.onBrushSizeDragUpdate,

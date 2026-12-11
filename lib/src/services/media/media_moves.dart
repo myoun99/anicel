@@ -1,14 +1,17 @@
 import '../../core/collection_equality.dart' show listsMatch;
+import '../../models/cut.dart';
 import '../../models/layer.dart';
 import '../../models/media_asset.dart' show normalizedMediaPath;
 import '../../models/project.dart';
 import '../../models/timesheet_info.dart';
+import '../../models/timesheet_sheet_kind.dart';
 import '../../models/track.dart';
 
 /// [project] with every reference to a moved media file following it —
 /// [moved] maps a file's old path to its new one: its pool entry, the clips
-/// that play it, the rows that show it (`Layer.mediaReference`) and the
-/// pictures the sheets print from it ([WorkPicture]).
+/// that play it, the rows that show it (`Layer.mediaReference`), the
+/// pictures the sheets print from it ([WorkPicture]) and the company papers
+/// its cuts print on ([CompanySheet], I-197).
 ///
 /// 🚨ONE walk for every way a file's path changes: a relink (the file was
 /// found somewhere else — `RelinkMediaAssetCommand`) and a load (the folder
@@ -62,15 +65,34 @@ Map<String, String> mediaMovesInPoolSpelling(Map<String, String> moved) => {
     normalizedMediaPath(key): normalizedMediaPath(value),
 };
 
+/// [cut] with its rows and the paper it prints on following [moves] — the
+/// cut itself where neither moved.
+Cut _cutMoved(Cut cut, Map<String, String> moves) {
+  final layers = _layersMoved(cut.layers, moves);
+  final paper = _paperMoved(cut.metadata.sheetKind, moves);
+  if (identical(layers, cut.layers) && paper == null) {
+    return cut;
+  }
+  return cut.copyWith(
+    layers: layers,
+    metadata: paper == null ? null : cut.metadata.copyWith(sheetKind: paper),
+  );
+}
+
+/// [kind] on its picture's new place, where it is a company's paper whose
+/// picture moved; null otherwise.
+CompanySheet? _paperMoved(TimesheetSheet kind, Map<String, String> moves) {
+  if (kind case CompanySheet(:final form)) {
+    if (moves[normalizedMediaPath(form.picture)] case final to?) {
+      return CompanySheet(form.withPicture(to));
+    }
+  }
+  return null;
+}
+
 Track _trackMoved(Track track, Map<String, String> moves) {
   final seLayers = _layersMoved(track.seLayers, moves);
-  final cuts = [
-    for (final cut in track.cuts)
-      switch (_layersMoved(cut.layers, moves)) {
-        final layers when identical(layers, cut.layers) => cut,
-        final layers => cut.copyWith(layers: layers),
-      },
-  ];
+  final cuts = [for (final cut in track.cuts) _cutMoved(cut, moves)];
   if (identical(seLayers, track.seLayers) &&
       listsMatch(cuts, track.cuts, identical)) {
     return track;

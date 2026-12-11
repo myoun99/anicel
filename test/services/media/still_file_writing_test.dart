@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:anicel/src/models/export_format_selection.dart';
 import 'package:anicel/src/services/media/still_file_writing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -58,7 +59,21 @@ void main() {
   final writers = <String, (Uint8List Function(StillPixels), img.Decoder)>{
     'BMP': (encodeBmp, img.BmpDecoder()),
     'TGA': (encodeTga, img.TgaDecoder()),
+    // 🗣️I-214-Q1 = 1: TGA uncompressed, TIFF with none and LZW.
+    'TGA raw': (
+      (picture) => encodeTga(picture, runLength: false),
+      img.TgaDecoder(),
+    ),
     'TIFF': (encodeTiff, img.TiffDecoder()),
+    'TIFF none': (
+      (picture) =>
+          encodeTiff(picture, compression: ExportTiffCompression.none),
+      img.TiffDecoder(),
+    ),
+    'TIFF LZW': (
+      (picture) => encodeTiff(picture, compression: ExportTiffCompression.lzw),
+      img.TiffDecoder(),
+    ),
     'WebP': (encodeWebp, img.WebPDecoder()),
   };
 
@@ -110,6 +125,13 @@ void main() {
         'TRUEVISION-XFILE.',
       );
       expect(file.last, 0);
+    });
+
+    test('🗣️I-214-Q1 = 1: uncompressed, it is type 2 — its pixels as they '
+        'are, between the header and the footer', () {
+      final file = encodeTga(picture(301, 9, alpha: true), runLength: false);
+      expect(file[2], 2);
+      expect(file.length, 18 + 301 * 9 * 4 + 26);
     });
 
     test('a flat picture is written smaller than its pixels', () {
@@ -174,6 +196,42 @@ void main() {
       final written = tags(encodeTiff(picture(7, 5, alpha: true)));
       expect(written[277]!.$2, 4);
       expect(written[338], (1, 2));
+    });
+
+    test('🗣️I-214-Q1 = 1: a premultiplied colour marks its alpha '
+        'ASSOCIATED', () {
+      final written = tags(
+        encodeTiff(picture(7, 5, alpha: true), associatedAlpha: true),
+      );
+      expect(written[338], (1, 1));
+    });
+
+    test('🗣️I-214-Q1 = 1: each compression is named by its tag — none 1, '
+        'LZW 5, Deflate 8', () {
+      expect([
+        for (final compression in ExportTiffCompression.values)
+          tags(
+            encodeTiff(picture(7, 5, alpha: false), compression: compression),
+          )[259]!.$2,
+      ], [1, 5, 8]);
+    });
+
+    test('LZW: a busy picture big enough to fill the table, clear it and '
+        'widen its codes to twelve bits, strip after strip, comes back '
+        'whole', () {
+      // Noise (a fixed linear congruential walk), so the table fills.
+      const width = 400;
+      const height = 300;
+      final pixels = Uint8List(width * height * 4);
+      var seed = 7;
+      for (var i = 0; i < pixels.length; i += 1) {
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+        pixels[i] = seed >> 16 & 0xFF;
+      }
+      final busy = (pixels: pixels, width: width, height: height, channels: 4);
+      final file = encodeTiff(busy, compression: ExportTiffCompression.lzw);
+      expect(tags(file)[273]!.$1, greaterThan(1), reason: 'in strips');
+      expectSamePixels(img.TiffDecoder().decode(file), busy);
     });
 
     test('RGB names no extra sample', () {

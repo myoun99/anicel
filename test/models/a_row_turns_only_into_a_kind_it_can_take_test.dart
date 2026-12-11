@@ -9,6 +9,7 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_kind_choices.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import '../helpers/a_row_of_a_kind_unread.dart';
 
 /// 🗣️F-613 (유저 2026-11-19): 「레이어의 아이콘 누르면 변경가능한 대상 뜨고
 /// 변경가능하게. 우선 액션란의 이미지-애니메이션-콘티 이 세가지 … 규칙은
@@ -57,7 +58,11 @@ void main() {
     test('a row of one of them turns; a row of any other kind does not', () {
       for (final kind in LayerKind.values) {
         expect(
-          turnsBetweenKinds(row('r', kind: kind)),
+          turnsBetweenKinds(
+            kind == LayerKind.unread
+                ? aRowOfAKindUnread()
+                : row('r', kind: kind),
+          ),
           layerKindChoices.contains(kind),
           reason: '$kind',
         );

@@ -7,6 +7,9 @@
 //! copy, whose version moves with every SDK update (관제 2026-11-05), and a
 //! missing or mismatched file fails the build rather than leaving the
 //! engine on FXC.
+//!
+//! It also hands the build hook FFmpeg's libraries, which the video crate's
+//! build.rs fetches (`ffmpeg_for_the_hook`).
 
 use std::env;
 use std::fs;
@@ -119,9 +122,35 @@ fn fetched(zip: &Path) {
     }
 }
 
+/// Where the build hook asks for FFmpeg's libraries (hook/build.dart).
+const FFMPEG_HOOK_DIR: &str = "GPU_ENGINE_FFMPEG_OUT";
+
+/// FFmpeg's libraries for the target — fetched and checked by the video
+/// crate's build.rs, which names them in its `links` metadata, and none for
+/// a target it pins none for — copied where the hook asks, which ships
+/// them beside the engine (card a-prores-mov-does-not-open-on-windows).
+fn ffmpeg_for_the_hook() {
+    println!("cargo:rerun-if-env-changed={FFMPEG_HOOK_DIR}");
+    let (Some(from), Some(names), Some(to)) = (
+        env::var_os("DEP_ANICEL_FFMPEG_DIR"),
+        env::var("DEP_ANICEL_FFMPEG_LIBRARIES").ok(),
+        env::var_os(FFMPEG_HOOK_DIR),
+    ) else {
+        return;
+    };
+    let (from, to) = (PathBuf::from(from), PathBuf::from(to));
+    fs::create_dir_all(&to).expect("make the hook's FFmpeg folder");
+    for name in names.split(',') {
+        let copy = to.join(name);
+        fs::copy(from.join(name), &copy).expect("copy an FFmpeg library for the hook");
+        println!("cargo:rerun-if-changed={}", copy.display());
+    }
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed={HOOK_DIR}");
+    ffmpeg_for_the_hook();
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }

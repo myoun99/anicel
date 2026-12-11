@@ -117,7 +117,7 @@ void main() {
     });
   });
 
-  group('the enums refuse what they do not know', () {
+  group('the enums read what they know', () {
     test('a side and a mode round-trip by name', () {
       for (final side in TimelineRunEdgeSide.values) {
         expect(TimelineRunEdgeSide.fromJson(side.toJson()), side);
@@ -127,18 +127,17 @@ void main() {
       }
     });
 
-    test('an unknown value THROWS rather than picking a default', () {
-      // A silent default here is a run that quietly behaves differently
-      // from the one that was saved.
-      expect(
-        () => TimelineRunEdgeSide.fromJson('middle'),
-        throwsFormatException,
-      );
-      expect(() => TimelineRunEdgeSide.fromJson(null), throwsFormatException);
-      expect(
-        () => TimelineRunEdgeMode.fromJson('bounce'),
-        throwsFormatException,
-      );
+    test('an unknown value is none — what holds it says what that is', () {
+      // ↩️It THREW: 「A silent default here is a run that quietly behaves
+      // differently from the one that was saved.」 🗣️A newer Anicel's file
+      // opens in an older one now, told that what it does not know may not
+      // show (card files-open-across-versions-from-the-public-release ⓒ2,
+      // 유저 12-09): a mark with an unknown mode reads as none, and the
+      // ghost of an unknown edge is left out with its entry
+      // (an_unknown_value_reads_as_its_default_test.dart).
+      expect(TimelineRunEdgeSide.fromJson('middle'), isNull);
+      expect(TimelineRunEdgeSide.fromJson(null), isNull);
+      expect(TimelineRunEdgeMode.fromJson('bounce'), isNull);
     });
   });
 

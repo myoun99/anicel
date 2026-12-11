@@ -4,10 +4,12 @@ import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/ui/panels/tool_size_preset_panel.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart'
     show RenderRailPlateFace;
 
 import '../../helpers/app_icon_button_probe.dart';
+import '../../helpers/panel_sill.dart';
 import '../../helpers/text_finders.dart';
 
 /// **I-2 — the tool's sizes, as buttons.**
@@ -36,8 +38,9 @@ import '../../helpers/text_finders.dart';
 /// 되있는)되있는 크기를 삭제하는버튼」 — the rack is handed in, and handed
 /// back changed.
 void main() {
-  /// The panel over [rack] with the tool at [size]: the sizes it was
-  /// pressed for, and each rack it handed back.
+  /// The panel over [rack] with the tool at [size], under its sill (I-212:
+  /// its ＋ there, its delete in the ⋮): the sizes it was pressed for, and
+  /// each rack it handed back.
   Future<({List<double> picked, List<List<double>> kept})> pumpPanel(
     WidgetTester tester, {
     double size = 8,
@@ -45,17 +48,27 @@ void main() {
   }) async {
     final picked = <double>[];
     final kept = <List<double>>[];
+    final held = ToolSizeRack(
+      size: size,
+      presets: rack,
+      onPresetsChanged: kept.add,
+    );
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: SizedBox(
             width: 300,
             height: 600,
-            child: ToolSizePresetPanel(
-              size: size,
-              onSizeSelected: picked.add,
-              presets: rack,
-              onPresetsChanged: kept.add,
+            child: underItsSill(
+              'tool-size',
+              actions: [held.addButton()],
+              settings: held.settingsEntries,
+              panel: ToolSizePresetPanel(
+                size: size,
+                onSizeSelected: picked.add,
+                presets: rack,
+                onPresetsChanged: kept.add,
+              ),
             ),
           ),
         ),
@@ -69,9 +82,10 @@ void main() {
     ValueKey<String>('tool-size-preset-${ToolSizePresetPanel.label(value)}'),
   );
   final add = find.byKey(const ValueKey<String>(ToolSizePresetPanel.addKey));
-  final delete = find.byKey(
-    const ValueKey<String>(ToolSizePresetPanel.deleteKey),
-  );
+
+  /// The ⋮'s delete as it stands.
+  Future<PanelFlyoutItem> delete(WidgetTester tester) =>
+      readPanelSetting(tester, 'tool-size', ToolSizePresetPanel.deleteKey);
   final notice = find.byKey(const ValueKey<String>('app-notice-close'));
 
   /// The ＋ pressed, [keys] pressed on the pad it opens, and its ✓.
@@ -202,30 +216,21 @@ void main() {
     });
 
     testWidgets('the ＋ and the delete stand whatever the rack holds — the '
-        'delete grey while no cell is lit', (tester) async {
+        'delete dead while no cell is lit', (tester) async {
       await pumpPanel(tester, size: 8);
       expect(tester.appIconButton(add).onPressed, isNotNull);
-      expect(tester.appIconButton(delete).onPressed, isNotNull);
-      expect(
-        tester.appIconButton(delete).iconColor,
-        AppColors.danger,
-        reason: 'a delete that can be pressed is the red every delete is',
-      );
+      final lit = await delete(tester);
+      expect(lit.enabled, isTrue);
+      expect(lit.danger, isTrue, reason: 'the red every delete is');
 
       // 9 is on no cell: nothing is lit, and there is nothing to take off.
       await pumpPanel(tester, size: 9);
       expect(tester.appIconButton(add).onPressed, isNotNull);
-      expect(delete, findsOneWidget, reason: 'it does not go');
-      expect(tester.appIconButton(delete).onPressed, isNull);
-      expect(
-        tester.appIconButton(delete).iconColor,
-        AppColors.glyphDisabled,
-        reason: 'and one that cannot wears no red',
-      );
+      expect((await delete(tester)).enabled, isFalse, reason: 'there, dead');
 
       await pumpPanel(tester, rack: const []);
       expect(tester.appIconButton(add).onPressed, isNotNull);
-      expect(tester.appIconButton(delete).onPressed, isNull);
+      expect((await delete(tester)).enabled, isFalse);
     });
 
     testWidgets('🚨the ＋ opens the number pad on the tool\'s size, and the '
@@ -312,8 +317,11 @@ void main() {
         rack: const [3, 8, 40],
       );
 
-      await tester.tap(delete);
-      await tester.pumpAndSettle();
+      await pickPanelSetting(
+        tester,
+        'tool-size',
+        ToolSizePresetPanel.deleteKey,
+      );
 
       expect(kept, [
         [3, 40],

@@ -12,6 +12,10 @@ import 'dart:ui' show Offset, Rect;
 Iterable<List<String>> _streamTokens(Uint8List pdf) =>
     _streamContents(pdf).map((content) => content.split(RegExp(r'\s+')));
 
+/// Every deflated stream's content, inflated — a font program's bytes, a
+/// map's text, a page's operators — each a byte a letter.
+Iterable<String> pdfStreams(Uint8List pdf) => _streamContents(pdf);
+
 /// Every deflated stream's content, inflated.
 Iterable<String> _streamContents(Uint8List pdf) sync* {
   final text = latin1.decode(pdf);

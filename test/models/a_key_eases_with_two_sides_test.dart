@@ -307,12 +307,17 @@ void main() {
       );
     });
 
-    test('a side it has no word for, or an ease out of range, is refused', () {
+    test('an ease out of range is refused — a side it has no word for reads '
+        'as linear', () {
+      // ↩️🗣️The unknown side was refused too, till a newer Anicel's file
+      // opened in an older one (card files-open-across-versions-from-the-
+      // public-release ⓒ2, 유저 12-09): what it knows written wrong is
+      // refused still.
       expect(
-        () => read([
+        read([
           {'index': 0, 'value': 1, 'out': 'bounce'},
-        ]),
-        throwsFormatException,
+        ]).keyAt(0)!.outgoing,
+        KeySide.linear,
       );
       expect(
         () => read([

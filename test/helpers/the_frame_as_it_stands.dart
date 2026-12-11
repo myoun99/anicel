@@ -73,6 +73,7 @@ class _TheFrameAsItStandsState extends State<TheFrameAsItStands> {
         pasteboardReach: widget.pasteboardReach,
         paintPaper: widget.paintPaper,
         paperBackground: widget.paperBackground,
+        look: null,
       ),
       surfaceOf: (cel) => widget.imageCache.storedSurfaceOrNull(
         cel,

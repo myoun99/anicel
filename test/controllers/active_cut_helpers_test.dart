@@ -8,14 +8,17 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 
+import '../helpers/a_track_of_a_kind_unread.dart';
+
 void main() {
   group('defaultActiveCutIdFor', () {
-    test('prefers the first cut from the first video track with cuts', () {
+    test('the first cut of the first track with cuts — past a track of a '
+        'kind this build has no word for, whatever its file holds', () {
       final project = _projectWithTracks([
-        _track(
-          id: 'audio-track',
-          type: TrackType.audio,
-          cuts: [_cut('audio-cut')],
+        aTrackOfAKindUnread(
+          wrote: {
+            'cuts': [_cut('holo-cut').toJson()],
+          },
         ),
         _track(
           id: 'video-track-1',
@@ -27,46 +30,20 @@ void main() {
       expect(defaultActiveCutIdFor(project), const CutId('video-cut-1'));
     });
 
-    test('skips empty video tracks', () {
+    test('skips empty tracks', () {
       final project = _projectWithTracks([
         _track(id: 'empty-video-track', cuts: []),
-        _track(
-          id: 'audio-track',
-          type: TrackType.audio,
-          cuts: [_cut('audio-cut')],
-        ),
         _track(id: 'video-track', cuts: [_cut('video-cut')]),
       ]);
 
       expect(defaultActiveCutIdFor(project), const CutId('video-cut'));
     });
 
-    test(
-      'falls back to the first non-video track cut if no video cut exists',
-      () {
-        final project = _projectWithTracks([
-          _track(id: 'empty-video-track', cuts: []),
-          _track(
-            id: 'audio-track-1',
-            type: TrackType.audio,
-            cuts: [_cut('audio-cut-1')],
-          ),
-          _track(
-            id: 'audio-track-2',
-            type: TrackType.audio,
-            cuts: [_cut('audio-cut-2')],
-          ),
-        ]);
-
-        expect(defaultActiveCutIdFor(project), const CutId('audio-cut-1'));
-      },
-    );
-
     test('a project with no cut at all stands on its gap — no cut, and no '
         'throw (R28 #14: 「컷도 1개도 없는 상황 허용」, I-156)', () {
       final project = _projectWithTracks([
         _track(id: 'empty-video-track', cuts: []),
-        _track(id: 'empty-audio-track', type: TrackType.audio, cuts: []),
+        aTrackOfAKindUnread(),
       ]);
 
       expect(defaultActiveCutIdFor(project), isNull);
@@ -92,12 +69,8 @@ Project _projectWithTracks(List<Track> tracks) {
   );
 }
 
-Track _track({
-  required String id,
-  required List<Cut> cuts,
-  TrackType type = TrackType.video,
-}) {
-  return Track(id: TrackId(id), name: id, cuts: cuts, type: type);
+Track _track({required String id, required List<Cut> cuts}) {
+  return Track(id: TrackId(id), name: id, cuts: cuts);
 }
 
 Cut _cut(String id) {

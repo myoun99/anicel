@@ -17,12 +17,16 @@ import 'package:anicel/src/ui/color/color_wheel_panel.dart' show ColorWheel;
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/disabled_ink.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
+import 'package:anicel/src/ui/widgets/inline_edit_field.dart'
+    show InlineEditField;
 import 'package:anicel/src/ui/widgets/overflow_scrollers.dart';
+import 'package:anicel/src/ui/panels/panel_sill.dart' show PanelSill;
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 import 'package:anicel/src/ui/widgets/rail_glyph_button.dart'
     show RailPlateButton, RenderRailPlateFace;
 
 import '../../helpers/palette_places.dart';
+import '../../helpers/panel_sill.dart';
 import '../../helpers/text_finders.dart';
 
 const int _red = 0xFFE53935;
@@ -86,6 +90,7 @@ class _Desk {
 Future<_Desk> _open(
   WidgetTester tester, {
   ColorPickerKind kind = ColorPickerKind.palette,
+  ColorPickerView view = ColorPickerView.wheel,
   ColorPaletteState? palettes,
   int color = _green,
   Size size = const Size(300, 600),
@@ -96,14 +101,33 @@ Future<_Desk> _open(
       home: Scaffold(
         body: Align(
           alignment: Alignment.topLeft,
-          child: SizedBox.fromSize(
-            size: size,
-            child: StatefulBuilder(
-              builder: (context, setState) => OverflowScrollers(
+          child: StatefulBuilder(
+            builder: (context, setState) => Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Its sill beside it (I-212: over it in its group) — the
+                // panel keeps the whole [size].
+                PanelSill(
+                  keyValue: 'palette',
+                  settings: () => paletteSettingsEntries(
+                    () => desk.palettes,
+                    (palettes) => setState(() => desk.palettes = palettes),
+                  ),
+                ),
+                SizedBox.fromSize(
+                  size: size,
+                  child: OverflowScrollers(
                 minWidth: ColorPickerPanel.minContentWidthIn(context),
-                minHeight: ColorPickerPanel.contentExtentIn(context, kind) ?? 0,
+                minHeight:
+                    ColorPickerPanel.contentExtentIn(
+                      context,
+                      kind,
+                      view: view,
+                    ) ??
+                    0,
                 child: ColorPickerPanel(
                   kind: kind,
+                  view: view,
                   color: desk.color,
                   palette: desk.palettes,
                   onColorChanged: (color) => setState(() {
@@ -113,7 +137,9 @@ Future<_Desk> _open(
                   onPaletteChanged: (palettes) =>
                       setState(() => desk.palettes = palettes),
                 ),
-              ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -771,7 +797,7 @@ void main() {
       palettes: _two().renamed('p2', strings.paletteNumbered(4)),
     );
 
-    await _press(tester, _key('palette-new'));
+    await pickPanelSetting(tester, 'palette', 'palette-new');
 
     final made = desk.palettes.palettes.first;
     expect(made.name, strings.paletteNumbered(5));
@@ -782,12 +808,18 @@ void main() {
 
   testWidgets('the view lays every palette at once: cards carry their '
       "colour's hex, compact places none", (tester) async {
+    final strings = AppText.strings;
+    Future<String> viewRow() async =>
+        (await readPanelSetting(tester, 'palette', 'palette-view')).label;
     final desk = await _open(tester);
     expect(find.text('#E53935'), findsNothing);
+    // 🗣️F-691: the ⋮'s one row reads the view a press turns to.
+    expect(await viewRow(), strings.paletteViewCards);
 
-    await _press(tester, _key('palette-view-cards'));
+    await pickPanelSetting(tester, 'palette', 'palette-view');
 
     expect(desk.palettes.view, PaletteView.cards);
+    expect(await viewRow(), strings.paletteViewCompact);
     expect(find.text('#E53935'), findsNWidgets(2), reason: 'Skin holds two');
     expect(tester.getSize(_place('p1', 0)), const Size(56, 56));
     // Three cards share a row's width, 8 apart.
@@ -798,17 +830,115 @@ void main() {
       closeTo(2 * (card + 8), 0.01),
     );
 
-    await _press(tester, _key('palette-view-compact'));
+    await pickPanelSetting(tester, 'palette', 'palette-view');
+    expect(desk.palettes.view, PaletteView.compact);
     expect(find.text('#E53935'), findsNothing);
   });
 
-  group('under the wheel and the RGB bars', () {
-    for (final kind in const [ColorPickerKind.wheel, ColorPickerKind.rgb]) {
-      testWidgets('${kind.name}: the default palette answers as it does in '
+  // 🗣️I-210 (유저 2026-12-10): 「팔레트패널의 카드표시, 색 heb? #E63935
+  // 이런식으로 색 값만 나오는데 그 위 줄로 이름도 뜨도록. 이름은 항상
+  // 있어야 행/열이 안깨지니 항상있게하고 이름 없을땐 이름변경하는창에서
+  // 뜨는것처럼 비활성화된 "이름" 이라는 글자 표시」 · 「이름쪽 누르면
+  // 그자리에서 편집가능하게」.
+  group("I-210 — a card carries its colour's name over its hex", () {
+    Finder nameOf(int index) => _key('palette-p1-card-$index-name');
+    Finder fieldOf(int index) => _key('palette-p1-card-$index-name-input');
+    PaletteColor? placeOf(_Desk desk, int index) => desk.palettes.palettes
+        .firstWhere((palette) => palette.id == 'p1')
+        .slots[index];
+    ColorPaletteState cards() => _two()
+        .withPlace('p1', 1, const PaletteColor(_blue, name: 'Cheek'))
+        .withView(PaletteView.cards);
+
+    testWidgets('🎯the name stands over the hex — 「이름」 in the disabled '
+        'ink where there is none, as the window reads it — and every card '
+        "of a row keeps the line, an empty place's too", (tester) async {
+      await _open(tester, palettes: cards());
+
+      final cheek = tester.widget<Text>(nameOf(1));
+      expect(cheek.data, 'Cheek');
+      expect(cheek.style?.color, AppColors.text);
+      final unnamed = tester.widget<Text>(nameOf(0));
+      expect(unnamed.data, AppText.strings.commonNameField);
+      expect(
+        unnamed.style?.color,
+        dimmedIfDisabled(AppColors.text, enabled: false),
+        reason: "the window's own 「이름」",
+      );
+      expect(nameOf(2), findsNothing, reason: 'no colour, no name');
+
+      final hexes = find.text('#E53935');
+      final hex = tester.getRect(hexes.first);
+      expect(tester.getRect(nameOf(0)).bottom, lessThanOrEqualTo(hex.top));
+      expect(
+        tester.getRect(nameOf(0)).top,
+        greaterThanOrEqualTo(tester.getRect(_place('p1', 0)).bottom),
+      );
+      // The row's cards stand level: the hex under the empty place's line
+      // stands where the others do. Place 3 starts the second row.
+      expect(
+        tester.getRect(find.text('#1E88E5').first).top,
+        hex.top,
+        reason: 'named or not, one line',
+      );
+      expect(
+        tester.getRect(hexes.last).top - tester.getRect(_place('p1', 3)).top,
+        hex.top - tester.getRect(_place('p1', 0)).top,
+        reason: 'the second row stands as the first',
+      );
+    });
+
+    testWidgets('🎯a press on the name types it where it stands: Enter names '
+        'the place, a blank takes it off, Escape leaves it — and a locked '
+        "palette's name is read only", (tester) async {
+      final desk = await _open(tester, palettes: cards());
+      final line = tester.getRect(nameOf(0));
+
+      await _press(tester, nameOf(0));
+      expect(fieldOf(0), findsOneWidget);
+      expect(
+        tester.getRect(find.byType(InlineEditField)).height,
+        lessThanOrEqualTo(line.height + 0.01),
+        reason: 'in the line, which keeps its height',
+      );
+      expect(_key('palette-place-rename-text-field'), findsNothing,
+          reason: 'no window');
+      await tester.enterText(fieldOf(0), 'Lip');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(placeOf(desk, 0)?.name, 'Lip');
+      expect(placeOf(desk, 0)?.color, _red, reason: 'the colour stays');
+      expect(tester.widget<Text>(nameOf(0)).data, 'Lip');
+
+      await _press(tester, nameOf(1));
+      await tester.enterText(fieldOf(1), '  ');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(placeOf(desk, 1)?.name, '', reason: 'a blank takes it off');
+
+      await _press(tester, nameOf(0));
+      await tester.enterText(fieldOf(0), 'Nose');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(fieldOf(0), findsNothing);
+      expect(placeOf(desk, 0)?.name, 'Lip', reason: 'Escape leaves it');
+
+      desk.palettes = desk.palettes.withLocked('p1', locked: true);
+      await _open(tester, palettes: desk.palettes);
+      await tester.tap(nameOf(0), kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(fieldOf(0), findsNothing, reason: 'locked, it does not change');
+    });
+  });
+
+  group("under the colour's every view", () {
+    for (final view in ColorPickerView.values) {
+      testWidgets('${view.name}: the default palette answers as it does in '
           'the panel — always compact', (tester) async {
         final desk = await _open(
           tester,
-          kind: kind,
+          kind: ColorPickerKind.color,
+          view: view,
           palettes: _two().withView(PaletteView.cards),
         );
         expect(_place('p2', 0), findsNothing, reason: 'the default alone');
@@ -825,11 +955,13 @@ void main() {
         expect(desk.slotsOf('p1')[0], isNull);
       });
 
-      testWidgets('${kind.name}: a locked default loses its empty places here too — '
+      testWidgets('${view.name}: a locked default loses its empty places '
+          'here too — '
           'the same places, not a second set', (tester) async {
         final desk = await _open(
           tester,
-          kind: kind,
+          kind: ColorPickerKind.color,
+          view: view,
           palettes: _two().withLocked('p1', locked: true),
         );
         expect(_shownPlaces('p1'), 3);
@@ -844,7 +976,7 @@ void main() {
         "tab's floor counts on", (tester) async {
       await _open(
         tester,
-        kind: ColorPickerKind.wheel,
+        kind: ColorPickerKind.color,
         size: const Size(280, 600),
       );
       // Ten places and nine gaps of 4 across the room inside its padding.
@@ -862,7 +994,7 @@ void main() {
 
       await _open(
         tester,
-        kind: ColorPickerKind.wheel,
+        kind: ColorPickerKind.color,
         size: const Size(500, 700),
       );
       expect(tester.getSize(_place('p1', 0)), const Size(24, 24));

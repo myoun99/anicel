@@ -6,6 +6,7 @@ import 'package:anicel/src/models/brush_correction.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_edit_canvas_input_settings.dart';
 import 'package:anicel/src/models/brush_in_and_out.dart';
+import 'package:anicel/src/models/brush_pressure_curve.dart';
 import 'package:anicel/src/models/brush_tip_rotation_mode.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
@@ -23,7 +24,8 @@ import '../ui/brush_canvas_test_helpers.dart';
 /// of [hand], are what the pen reads there; [inAndOut] is the brush's
 /// 入り抜き. [kind] draws with another pointer, [times] — one per point —
 /// stamps each when it was taken instead, and [rotationMode] turns a tip
-/// [roundness] wide.
+/// [roundness] wide. [sizePressureCurve] makes it a brush that reads
+/// pressure.
 Future<({List<BrushDab> beforeLift, List<BrushDab> committed})>
 drawWithPen(
   WidgetTester tester,
@@ -45,6 +47,7 @@ drawWithPen(
   List<Duration>? times,
   BrushTipRotationMode rotationMode = BrushTipRotationMode.fixed,
   double roundness = 1,
+  BrushPressureCurve? sizePressureCurve,
 }) async {
   final committed = <List<BrushDab>>[];
   final laid = debugStrokeDabsLaid = <BrushDab>[];
@@ -77,6 +80,7 @@ drawWithPen(
               inAndOut: inAndOut,
               rotationMode: rotationMode,
               roundness: roundness,
+              sizePressureCurve: sizePressureCurve,
             ),
             overlayModel: overlay,
             onSourceStrokeCommitted: (data) => committed.add(data.sourceDabs),

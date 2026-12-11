@@ -193,7 +193,7 @@ void main() {
     await pumpCels(tester, session, scope: ExportScopeKind.project);
 
     await pick(tester, second);
-    await tester.pressInCelsBoard(tester.celsBoardBlock('e', 'e-f1'));
+    await tester.pressInCelsBoard(tester.celsBoardOutput('e', 'e-f1'));
     expect(tester.celsBoardBlockOf('e', 'e-f1').sheet.written, isFalse);
     await tester.pressInCelsBoard(tester.celsBoardSwitch('d'));
     expect(tester.celsBoardSwitchState('d'), BooleanMix.off);

@@ -72,10 +72,7 @@ void main() {
 
   test('the `+` of a cut with no conte layer reads the PLATE, never a '
       'picture', () {
-    final plate = storyboardCutBlockBackgroundColor(
-      ThemeData.dark().colorScheme,
-      hovered: false,
-    );
+    final plate = storyboardCutBlockBackgroundColor;
     expect(
       timelineTextOnColor(plate),
       isNot(timelineTextOnColor(storyboardPanelPictureGroundColor)),

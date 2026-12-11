@@ -130,7 +130,7 @@ Future<void> _pumpPanel(
           session,
           (twirls) => StoryboardPanel(
             project: session.repository.requireProject(),
-            activeCutId: activeCutId,
+            stoodCut: ValueNotifier<CutId?>(activeCutId),
             onRowFramePress: onRowFramePress,
             pixelsPerFrame: 12,
             projectFrameRate: ProjectFrameRate.fps24,

@@ -1,9 +1,12 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show debugWaitsHere;
+import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_blend_mode.dart';
@@ -32,11 +35,11 @@ import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/brush/cut_piece_preview.dart';
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
 import 'package:anicel/src/ui/canvas/bitmap_tile_image_cache.dart';
-import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
 
 import '../../helpers/brush_canvas_fixture.dart';
 import '../../helpers/device_viewport.dart';
 import '../../helpers/placement_reading.dart';
+import '../../helpers/settle_async.dart';
 import '../../helpers/surface_rgba_in_place.dart';
 import '../../helpers/the_tree_goes_first.dart';
 
@@ -237,11 +240,11 @@ void main() {
     await tester.pump();
   }
 
-  Future<void> pumpUntil(WidgetTester tester, bool Function() ready) async {
-    for (var frame = 0; frame < 40 && !ready(); frame += 1) {
-      await tester.pump();
-    }
-  }
+  /// Lends both clocks till [ready]: a ghost is laid with no wait for the
+  /// GPU, and comes up once told (the-stamp-cursor-rebuilds-on-every-hover-
+  /// move-Q1 = a) — on the real clock, which no pump turns.
+  Future<void> pumpUntil(WidgetTester tester, bool Function() ready) =>
+      settleAsync(tester, ready);
 
   /// The aim the stamp's cursor layer publishes — null with nothing held.
   CutStampPreview? aimOf(WidgetTester tester) => tester
@@ -520,12 +523,71 @@ void main() {
     );
   });
 
+  // 🗣️the-stamp-cursor-rebuilds-on-every-hover-move-Q1 = a (유저
+  // 2026-12-10): 「한 프레임 늦게 따라가도 된다 — 앱이 안 멈춤」 — 🔬laid where
+  // the cursor rests, the ghost stood the UI's thread 3.5 ms a frame for the
+  // GPU on the Surface (검증/서피스 12-09 21:12).
+  testWidgets('🚨a ghost is laid with no wait for the GPU: the frames that '
+      'ask for it wait for none, and it comes up once told', (tester) async {
+    final env = await pumpPanel(tester);
+    env.slot.hold(twoTonePiece());
+    await tester.pump();
+    final gesture = await restAt(tester, aim);
+    await pumpUntil(tester, () => env.overlay.hasStrokeContent);
+    final first = Map.of(env.overlay.tileImages);
+    expect(first, isNotEmpty, reason: '⛔premise: a ghost up');
+
+    final waits = debugWaitsHere;
+    await gesture.moveTo(onPanel(tester, elsewhere));
+    for (var frame = 0; frame < 3; frame += 1) {
+      await tester.pump();
+    }
+    expect(debugWaitsHere, waits, reason: 'no frame waited for the GPU');
+    expect(stillShows(env.overlay, first), isTrue, reason: 'untold: the old');
+
+    await pumpUntil(tester, () => !stillShows(env.overlay, first));
+    expect(
+      env.overlay.tileImages.keys.toSet(),
+      {TileCoord(x: 4, y: 2)},
+      reason: 'told: the new one, where the pointer rests',
+    );
+  });
+
+  testWidgets('a ghost the engine refuses as it is told leaves what was up, '
+      'and the next is laid on the engine opened again', (tester) async {
+    final env = await pumpPanel(tester);
+    env.slot.hold(twoTonePiece());
+    await tester.pump();
+    final gesture = await restAt(tester, aim);
+    await pumpUntil(tester, () => env.overlay.hasStrokeContent);
+    final first = Map.of(env.overlay.tileImages);
+    expect(first, isNotEmpty, reason: '⛔premise: a ghost up');
+
+    appGpuEngine.debugLose();
+    addTearDown(letTheGoneAppGpuEngineGo);
+    await gesture.moveTo(onPanel(tester, elsewhere));
+    await lendBothClocks(tester, rounds: 10);
+    expect(stillShows(env.overlay, first), isTrue, reason: 'refused: kept');
+
+    letTheGoneAppGpuEngineGo();
+    await gesture.moveTo(onPanel(tester, const Offset(300, 556)));
+    // ⚠️Not 「the old one gone」: the engine opened again takes what stood
+    // on the one that went off the screen.
+    expect(
+      await settleAsync(
+        tester,
+        () =>
+            env.overlay.hasStrokeContent && !stillShows(env.overlay, first),
+      ),
+      isTrue,
+      reason: 'given up, it is no laying that stands in the next one\'s way',
+    );
+  });
+
   testWidgets('the ghost on screen stays up until the next one is whole: '
-      'laid a piece a frame, the ghost the pointer left is what shows until '
-      'the new one is done', (tester) async {
-    final share = shapeShowFrameShare;
-    addTearDown(() => shapeShowFrameShare = share);
-    shapeShowFrameShare = Duration.zero;
+      'the ghost the pointer left is what shows until the new one is told', (
+    tester,
+  ) async {
     final env = await pumpPanel(tester);
     env.slot.hold(twoTonePiece());
     await tester.pump();
@@ -545,18 +607,20 @@ void main() {
       isTrue,
       reason: 'a frame after the move the old ghost is up — never nothing',
     );
-    var framesItStood = 1;
-    for (var frame = 0; frame < 40; frame += 1) {
-      await tester.pump();
-      if (!stillShows(env.overlay, first)) {
-        break;
-      }
-      framesItStood += 1;
-    }
+    final next = {TileCoord(x: 4, y: 2)};
     expect(
-      framesItStood,
-      greaterThan(1),
-      reason: '⛔premise: a frame laid the new ghost while the old one stood',
+      await settleAsync(
+        tester,
+        () => !stillShows(env.overlay, first),
+        everyFrame: () => expect(
+          stillShows(env.overlay, first) ||
+              setEquals(env.overlay.tileImages.keys.toSet(), next),
+          isTrue,
+          reason: 'every frame on the way: the old ghost or the new, whole',
+        ),
+      ),
+      isTrue,
+      reason: 'the new one comes',
     );
     expect(
       env.overlay.tileImages.keys.toSet(),

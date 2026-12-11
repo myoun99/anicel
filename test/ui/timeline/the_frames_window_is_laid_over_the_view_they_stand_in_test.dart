@@ -62,7 +62,7 @@ void main() {
             home: Scaffold(
               body: StoryboardPanel(
                 project: conteTrackProject(),
-                activeCutId: const CutId('cut-1'),
+                stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
                 rulerView: FrameRulerView.frames,
                 pixelsPerFrame: 12,
               ),

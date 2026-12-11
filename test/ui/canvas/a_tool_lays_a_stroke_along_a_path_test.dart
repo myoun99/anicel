@@ -36,6 +36,7 @@ import 'package:anicel/src/ui/canvas/stroke_in_flight.dart';
 import 'package:anicel/src/ui/canvas/view_hand.dart';
 
 import '../../helpers/fill_pieces.dart';
+import '../../helpers/settle_async.dart';
 import '../brush_canvas_test_helpers.dart';
 import '../../helpers/the_tree_goes_first.dart';
 
@@ -556,6 +557,20 @@ void main() {
       return frames;
     }
 
+    /// An area comes up as the engine tells its pieces laid — no frame
+    /// waits for the GPU (🗣️the-stamp-cursor-rebuilds-on-every-hover-move
+    /// -Q1 = a) —, so it is waited for on both clocks.
+    Future<void> untilAreaShown(
+      WidgetTester tester,
+      ActiveStrokeOverlayModel overlay,
+    ) async {
+      expect(
+        await settleAsync(tester, () => overlay.hasStrokeContent),
+        isTrue,
+        reason: 'it comes up',
+      );
+    }
+
     Future<_Host> laidInOneGo(
       WidgetTester tester,
       List<CanvasPoint> path,
@@ -939,7 +954,6 @@ void main() {
         'being laid: that one never comes up, and the one on screen lands', (
       tester,
     ) async {
-      shapeShowFrameShare = Duration.zero;
       final big = BitmapSurface(
         canvasSize: const CanvasSize(width: 256, height: 256),
         tileSize: gpuTileSide,
@@ -972,7 +986,7 @@ void main() {
       );
       expect(tall.pieces().length, greaterThan(1), reason: 'fixture: frames');
       host.show!.show(small);
-      await untilShown(tester, overlay);
+      await untilAreaShown(tester, overlay);
       final up = Map.of(overlay.tileImages);
 
       host.show!.show(tall);
@@ -982,9 +996,8 @@ void main() {
       void watch() => cameUp |= !mapEquals(overlay.tileImages, up);
       overlay.addListener(watch);
       addTearDown(() => overlay.removeListener(watch));
-      for (var frame = 0; frame < 400; frame++) {
-        await tester.pump();
-      }
+      // Both clocks: the tall one's pieces told laid would come up here.
+      await lendBothClocks(tester, rounds: 20);
 
       expect(cameUp, isFalse, reason: 'the tall area came up');
       expect(host.show!.land(small), isTrue);
@@ -1041,7 +1054,7 @@ void main() {
       expect(overlay.hasStrokeContent, isFalse, reason: 'laid before ready');
 
       ready = true;
-      await untilShown(tester, overlay);
+      await untilAreaShown(tester, overlay);
       expect(overlay.hasStrokeContent, isTrue, reason: 'up once ready');
 
       ready = false;
@@ -1103,7 +1116,7 @@ void main() {
       );
 
       host.show!.show(area);
-      await untilShown(tester, overlay);
+      await untilAreaShown(tester, overlay);
       expect(host.show!.land(area), isTrue);
 
       final data = host.data.single;

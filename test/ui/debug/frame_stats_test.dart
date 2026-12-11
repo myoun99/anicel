@@ -1136,7 +1136,7 @@ void main() {
         ('SCREEN', 'behind'),
         (' draw', '1.1'),
         (' finish', '22.2'),
-        (' show', '3.3'),
+        (' finish', 'show p50   3.3'),
         ('  went', 'queue 5.0/5.0  gpu 12.0/12.0  heard 3.0/3.0  together '
             r'2\.2/2\.2$'),
         ('POINTER', '4.4'),
@@ -1259,7 +1259,7 @@ void main() {
       StrokeSteps.debugMicros = () => now;
       addTearDown(() => StrokeSteps.debugMicros = null);
       addTearDown(() => EngineBehind.debugNow = null);
-      addTearDown(ScreenAsked.debugForget);
+      addTearDown(ScreenAsked.forget);
       FrameStats.debugFeed(<FrameTiming>[_frame(uiMs: 1, rasterMs: 1)]);
       FrameStats.publish();
       await tester.pumpWidget(
@@ -1398,8 +1398,8 @@ void main() {
       tester,
     ) async {
       MeasurementMode.debugWindow.value = true;
-      addTearDown(ScreenAsked.debugForget);
-      ScreenAsked.debugForget();
+      addTearDown(ScreenAsked.forget);
+      ScreenAsked.forget();
       FrameStats.debugFeed(<FrameTiming>[_frame(uiMs: 1, rasterMs: 1)]);
       await tester.pumpWidget(
         const MaterialApp(home: DebugWindowHost(child: SizedBox())),

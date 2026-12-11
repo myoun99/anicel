@@ -10,6 +10,7 @@ import '../../models/kept_span.dart';
 import '../flutter_test_run.dart';
 import '../media/media_byte_source.dart';
 import '../media/viewer_document.dart';
+import 'pdf_scan_density.dart';
 
 /// The PDF rasterizer seam (R4). PDFium arrives through pdfrx's build-time
 /// native assets, and unlike the raster/audio engines there is NO Dart
@@ -165,7 +166,16 @@ abstract final class PdfRenderService {
     if (!await ensureAvailable()) {
       return null;
     }
-    return _PdfrxDocumentHandle(await _openWindowed(source, onRead));
+    final document = await _openWindowed(source, onRead);
+    try {
+      return _PdfrxDocumentHandle(
+        document,
+        await pdfPagesPixelsPerPointOnPdfrx(source),
+      );
+    } on Object {
+      await document.dispose();
+      rethrow;
+    }
   }
 
   /// [source] opened on a reader that keeps its file open for the
@@ -284,9 +294,12 @@ abstract final class PdfRenderService {
 }
 
 class _PdfrxDocumentHandle implements ViewerDocument {
-  _PdfrxDocumentHandle(this._document);
+  _PdfrxDocumentHandle(this._document, this._pixelsPerPoint);
 
   final pdfrx.PdfDocument _document;
+
+  /// Each page's own pixels a point ([pdfPagePixelsPerPoint]).
+  final List<double> _pixelsPerPoint;
 
   @override
   int get pageCount => _document.pages.length;
@@ -295,10 +308,13 @@ class _PdfrxDocumentHandle implements ViewerDocument {
   @override
   double? get framesPerSecond => null;
 
+  /// Its points at the pixels a point its pictures carry — a scanned page
+  /// is its scan's size ([pdfPagePixelsPerPoint]).
   @override
   ui.Size pageSize(int pageIndex) {
     final page = _document.pages[pageIndex];
-    return ui.Size(page.width, page.height);
+    final at = _pixelsPerPoint[pageIndex];
+    return ui.Size(page.width * at, page.height * at);
   }
 
   @override
@@ -337,14 +353,14 @@ class _PdfrxDocumentHandle implements ViewerDocument {
     int pageIndex,
     ({int left, int top, int width, int height}) box,
   ) async {
-    final page = _document.pages[pageIndex];
-    final rendered = await page.render(
+    final own = pageSize(pageIndex);
+    final rendered = await _document.pages[pageIndex].render(
       x: box.left,
       y: box.top,
       width: box.width,
       height: box.height,
-      fullWidth: page.width,
-      fullHeight: page.height,
+      fullWidth: own.width,
+      fullHeight: own.height,
     );
     if (rendered == null) {
       throw StateError('PDF page render was cancelled.');

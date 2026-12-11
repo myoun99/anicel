@@ -5,13 +5,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/conte_group.dart' show storyboardLayerForCut;
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/timeline_row_address.dart'
+    show LayerRowAddress;
+import 'package:anicel/src/models/track_camera_row.dart'
+    show trackCameraRowId;
 import 'package:anicel/src/models/track_conte_row.dart' show trackConteRowId;
+import 'package:anicel/src/models/working_panel.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/panel_picture_paint.dart' show panelBandHeight;
 import 'package:anicel/src/ui/storyboard_tab_host.dart';
 import 'package:anicel/src/ui/timeline/collapsed_row_overlay.dart';
 import 'package:anicel/src/ui/timeline/row_picture.dart' show RowPictures;
+import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
+    show timelineStandingWashColor;
+import 'package:anicel/src/ui/timeline/timeline_frame_hover.dart'
+    show TimelineHoverWash;
 import 'package:anicel/src/ui/timeline/timeline_row_block_pictures.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart'
@@ -68,9 +77,11 @@ void main() {
     expect(heard(), same(second));
   });
 
-  testWidgets('🚨a big conte row\'s block under the pointer hovers its '
-      'plate, and its edges keep to its bands — the cut block\'s way, as a '
-      'timeline big row\'s (F-667)', (tester) async {
+  testWidgets('🚨a big conte row\'s block under the pointer wears the '
+      'standing wash, its plate stays (I-211-Q1), and its edges keep to its '
+      'bands — the cut block\'s way, as a timeline big row\'s (F-667)', (
+    tester,
+  ) async {
     final s = EditorSessionManager(initialProject: createDefaultProject());
     addTearDown(s.dispose);
     s.layerStack.giveTheCutAConte();
@@ -94,30 +105,34 @@ void main() {
     expect(edges().gripBand, isNull, reason: 'at its own height, no bands');
 
     s.railView.bigRowIds.value = {conte};
+    // Stood on the camera row: the conte's block is not the one stood on,
+    // which wears no second wash.
+    s.standOnRow(
+      LayerRowAddress(trackCameraRowId(track)),
+      panel: WorkingPanel.storyboard,
+      globalFrameIndex: 0,
+    );
     await pumpStoryboardHostOn(tester, s, pictures: row);
     expect(edges().gripBand, panelBandHeight);
-    final hovered =
-        (tester
-                    .widget<CustomPaint>(
-                      find.byWidgetPredicate(
-                        (widget) =>
-                            widget is CustomPaint &&
-                            widget.painter is TimelineRowBlockPicturesPainter,
-                      ),
-                    )
-                    .painter!
-                as TimelineRowBlockPicturesPainter)
-            .hovered;
+    final hoverWash = find.byType(TimelineHoverWash);
+    final washFor = tester.widget<TimelineHoverWash>(hoverWash);
     final rect = conteRowRect(tester, track.value);
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
     await mouse.addPointer(location: rect.bottomRight + const Offset(0, 40));
     await mouse.moveTo(Offset(rect.left + 6, rect.center.dy));
     await tester.pump();
-    expect(hovered.value, 0, reason: 'the conte\'s first block');
+    final at = washFor.hover.value;
+    expect(at?.frame, 0, reason: 'the conte\'s first block');
+    final wash = washFor.washOf(at!);
+    expect(wash, isNotNull, reason: 'its block wears the standing wash');
+    final washed = wash!.rect.shift(tester.getTopLeft(hoverWash));
+    expect(washed.top, moreOrLessEquals(rect.top, epsilon: 0.5));
+    expect(washed.bottom, moreOrLessEquals(rect.bottom, epsilon: 0.5));
+    expect(wash.decoration.color, timelineStandingWashColor);
     await mouse.moveTo(rect.bottomRight + const Offset(0, 40));
     await tester.pump();
-    expect(hovered.value, isNull);
+    expect(washFor.hover.value, isNull);
   });
 
   testWidgets('🚨a press on a big conte row is a hit on the row — what '

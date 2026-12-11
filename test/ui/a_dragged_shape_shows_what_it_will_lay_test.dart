@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,6 +35,7 @@ import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
 
 import '../helpers/brush_canvas_fixture.dart';
 import '../helpers/device_viewport.dart';
+import '../helpers/settle_async.dart';
 import '../helpers/surface_rgba_in_place.dart';
 import '../helpers/the_tree_goes_first.dart';
 
@@ -221,9 +223,7 @@ void main() {
 
     final gesture = await press(tester, const Offset(50, 50));
     await moveTo(tester, gesture, const Offset(330, 250));
-    for (var frame = 0; frame < 40 && !env.overlay.hasStrokeContent; frame++) {
-      await tester.pump();
-    }
+    await settleAsync(tester, () => env.overlay.hasStrokeContent);
     expect(env.overlay.hasStrokeContent, isTrue, reason: 'the result shows');
     expect(alphaAt(env.coordinator, 50, 50), 0, reason: 'nothing landed');
     expect(env.history.undoCount, steps);
@@ -250,11 +250,7 @@ void main() {
     Future<void> showsUntil(
       WidgetTester tester,
       Future<bool> Function() shown,
-    ) async {
-      for (var frame = 0; frame < 40 && !await shown(); frame++) {
-        await tester.pump();
-      }
-    }
+    ) => settleAsync(tester, shown);
 
     testWidgets('let go, it stays shown and nothing lands — dropped, it '
         'goes from the screen', (tester) async {
@@ -333,9 +329,7 @@ void main() {
     expect(env.overlay.hasStrokeContent, isFalse, reason: 'laid untold');
 
     told.complete();
-    for (var frame = 0; frame < 40 && !env.overlay.hasStrokeContent; frame++) {
-      await tester.pump();
-    }
+    await settleAsync(tester, () => env.overlay.hasStrokeContent);
     expect(env.overlay.hasStrokeContent, isTrue, reason: 'up once told');
     await gesture.up();
     await tester.pump();
@@ -384,9 +378,7 @@ void main() {
 
     final gesture = await press(tester, const Offset(100, 200));
     await moveTo(tester, gesture, const Offset(220, 200));
-    for (var frame = 0; frame < 40 && !env.overlay.hasStrokeContent; frame++) {
-      await tester.pump();
-    }
+    await settleAsync(tester, () => env.overlay.hasStrokeContent);
     expect(env.overlay.hasStrokeContent, isTrue, reason: '⛔premise: shown');
     Future<int> shownAt(int x, int y) =>
         shownAlphaAt(tester, env.overlay, x, y);
@@ -413,9 +405,7 @@ void main() {
 
     final gesture = await press(tester, const Offset(50, 50));
     await moveTo(tester, gesture, const Offset(330, 250));
-    for (var frame = 0; frame < 40 && !env.overlay.hasStrokeContent; frame++) {
-      await tester.pump();
-    }
+    await settleAsync(tester, () => env.overlay.hasStrokeContent);
     expect(env.overlay.hasStrokeContent, isTrue, reason: '⛔premise: shown');
     Future<int> shownAt(int x, int y) =>
         shownAlphaAt(tester, env.overlay, x, y);
@@ -451,13 +441,7 @@ void main() {
 
       final gesture = await press(tester, const Offset(50, 50));
       await moveTo(tester, gesture, const Offset(330, 250));
-      for (
-        var frame = 0;
-        frame < 40 && !env.overlay.hasStrokeContent;
-        frame++
-      ) {
-        await tester.pump();
-      }
+      await settleAsync(tester, () => env.overlay.hasStrokeContent);
       expect(env.overlay.hasStrokeContent, isTrue, reason: 'it shows');
       await gesture.up();
       await tester.pump();
@@ -511,24 +495,35 @@ void main() {
     });
   }
 
-  testWidgets('a shape is shown WHOLE or not at all: one piece a frame, the '
-      'overlay stays as it was until the last is laid', (tester) async {
-    shapeShowFrameShare = Duration.zero;
+  // 🗣️the-stamp-cursor-rebuilds-on-every-hover-move-Q1 = a (유저
+  // 2026-12-10): an area's pieces are laid with no wait for the GPU, one
+  // asked once the one before it is told. ↩️A frame laid one for its share,
+  // and this pinned 「one piece a frame」.
+  testWidgets('a shape is shown WHOLE or not at all: the overlay stays as it '
+      'was until the last piece is told', (tester) async {
     final env = await pumpPanel(tester);
 
     final gesture = await press(tester, const Offset(50, 50));
     await moveTo(tester, gesture, const Offset(330, 290));
-    var frames = 0;
-    while (!env.overlay.hasStrokeContent) {
-      await tester.pump();
-      frames += 1;
-      expect(frames, lessThan(40), reason: 'it comes up');
-    }
     // The rectangle's outline crosses three rows of tiles: a piece for the
-    // top row, one for each side in the middle row, one for the bottom —
-    // never all in one frame when a frame lays one.
-    expect(frames, greaterThan(3), reason: 'it took a frame a piece');
+    // top row, one for each side in the middle row, one for the bottom.
+    final seen = <Set<TileCoord>>[];
+    expect(
+      await settleAsync(
+        tester,
+        () => env.overlay.hasStrokeContent,
+        everyFrame: () => seen.add(env.overlay.tileImages.keys.toSet()),
+      ),
+      isTrue,
+      reason: 'it comes up',
+    );
     final shown = env.overlay.tileImages.keys.toSet();
+    expect(shown.length, greaterThan(3), reason: '⛔premise: four pieces');
+    expect(
+      seen.where((tiles) => tiles.isNotEmpty && !setEquals(tiles, shown)),
+      isEmpty,
+      reason: 'no frame showed part of it',
+    );
     await tester.pump();
     expect(
       env.overlay.tileImages.keys.toSet(),
@@ -541,30 +536,28 @@ void main() {
 
   testWidgets('the hand moved on while a shape was being laid: that one '
       'comes up whole, then the newest', (tester) async {
-    shapeShowFrameShare = Duration.zero;
     final env = await pumpPanel(tester);
 
     final gesture = await press(tester, const Offset(50, 50));
     await moveTo(tester, gesture, const Offset(330, 250));
-    await tester.pump(); // one piece of the big one
+    await tester.pump(); // the big one asked, none of it told
     await moveTo(tester, gesture, const Offset(100, 100));
-    var frames = 0;
-    while (!env.overlay.hasStrokeContent) {
-      await tester.pump();
-      frames += 1;
-      expect(frames, lessThan(40));
-    }
+    expect(
+      await settleAsync(tester, () => env.overlay.hasStrokeContent),
+      isTrue,
+    );
     expect(
       env.overlay.tileImages.keys,
       contains(TileCoord(x: 2, y: 1)),
       reason: 'the big one came up first, whole — its far corner too',
     );
-    for (frames = 0; frames < 40; frames += 1) {
-      await tester.pump();
-      if (!env.overlay.tileImages.containsKey(TileCoord(x: 2, y: 1))) {
-        break;
-      }
-    }
+    expect(
+      await settleAsync(
+        tester,
+        () => !env.overlay.tileImages.containsKey(TileCoord(x: 2, y: 1)),
+      ),
+      isTrue,
+    );
     expect(
       env.overlay.tileImages.keys.toSet(),
       {TileCoord(x: 0, y: 0)},
@@ -578,13 +571,12 @@ void main() {
 
   testWidgets('let go before the shape is whole: it is finished then, and '
       'lands whole', (tester) async {
-    shapeShowFrameShare = Duration.zero;
     final env = await pumpPanel(tester);
     final before = celOf(env.coordinator);
 
     final gesture = await press(tester, const Offset(50, 50));
     await moveTo(tester, gesture, const Offset(330, 290));
-    await tester.pump(); // one of its four pieces laid
+    await tester.pump(); // its pieces asked, none told
     expect(env.overlay.hasStrokeContent, isFalse, reason: '⛔premise');
     await gesture.up();
     await tester.pump();
@@ -603,9 +595,7 @@ void main() {
 
     final gesture = await press(tester, const Offset(50, 50));
     await moveTo(tester, gesture, const Offset(330, 250));
-    for (var frame = 0; frame < 40 && !env.overlay.hasStrokeContent; frame++) {
-      await tester.pump();
-    }
+    await settleAsync(tester, () => env.overlay.hasStrokeContent);
     expect(env.overlay.hasStrokeContent, isTrue, reason: '⛔premise');
     await gesture.cancel();
     await tester.pump();
@@ -621,9 +611,7 @@ void main() {
 
     final gesture = await press(tester, const Offset(50, 50));
     await moveTo(tester, gesture, const Offset(330, 250));
-    for (var frame = 0; frame < 40 && !env.overlay.hasStrokeContent; frame++) {
-      await tester.pump();
-    }
+    await settleAsync(tester, () => env.overlay.hasStrokeContent);
     expect(env.overlay.hasStrokeContent, isTrue, reason: '⛔premise');
     await moveTo(tester, gesture, const Offset(50.5, 50.5));
     await tester.pump();
@@ -671,15 +659,11 @@ void main() {
 
     final gesture = await press(tester, const Offset(50, 50));
     await moveTo(tester, gesture, const Offset(330, 250));
-    for (var frame = 0; frame < 40 && !env.overlay.hasStrokeContent; frame++) {
-      await tester.pump();
-    }
+    await settleAsync(tester, () => env.overlay.hasStrokeContent);
     final shown = Map.of(env.overlay.tileImages);
     expect(shown, isNotEmpty, reason: '⛔premise');
     await moveTo(tester, gesture, const Offset(330, 250));
-    for (var frame = 0; frame < 10; frame += 1) {
-      await tester.pump();
-    }
+    await lendBothClocks(tester, rounds: 10);
     expect(env.overlay.tileImages, shown, reason: 'the very same pictures');
     await gesture.up();
     await tester.pump();
@@ -693,9 +677,7 @@ void main() {
 
     final gesture = await press(tester, const Offset(50, 50));
     await moveTo(tester, gesture, const Offset(330, 250));
-    for (var frame = 0; frame < 40 && !env.overlay.hasStrokeContent; frame++) {
-      await tester.pump();
-    }
+    await settleAsync(tester, () => env.overlay.hasStrokeContent);
     final oldPicture = env.overlay.tileImages[TileCoord(x: 0, y: 0)];
     expect(oldPicture, isNotNull, reason: '⛔premise');
     await moveTo(tester, gesture, const Offset(100, 100));
@@ -720,13 +702,7 @@ void main() {
 
       final gesture = await press(tester, const Offset(50, 50));
       await moveTo(tester, gesture, const Offset(330, 250));
-      for (
-        var frame = 0;
-        frame < 40 && !env.overlay.hasStrokeContent;
-        frame++
-      ) {
-        await tester.pump();
-      }
+      await settleAsync(tester, () => env.overlay.hasStrokeContent);
       expect(env.overlay.hasStrokeContent, isTrue, reason: '⛔premise');
       env.brush.value = env.brush.value.copyWith(tool: tool);
       await tester.pump();
@@ -748,11 +724,7 @@ void main() {
     Future<void> untilShown(
       WidgetTester tester,
       ActiveStrokeOverlayModel overlay,
-    ) async {
-      for (var frame = 0; frame < 400 && !overlay.hasStrokeContent; frame++) {
-        await tester.pump();
-      }
-    }
+    ) => settleAsync(tester, () => overlay.hasStrokeContent);
 
     /// What the drag from (50,50) to (330,250) lands let go before a frame
     /// could lay any of it — the stroke laid in one go — on a panel of its
@@ -852,9 +824,7 @@ void main() {
       addTearDown(() => env.overlay.removeListener(watch));
       await moveTo(tester, gesture, const Offset(330.25, 250.25));
       await moveTo(tester, gesture, const Offset(330, 250));
-      for (var frame = 0; frame < 200; frame += 1) {
-        await tester.pump();
-      }
+      await settleAsync(tester, () => env.overlay.hasStrokeContent);
       expect(strokeShown, isFalse, reason: 'the stroke went');
       expect(env.overlay.hasStrokeContent, isTrue, reason: 'the area shows');
 
@@ -877,7 +847,7 @@ void main() {
 
       final gesture = await press(tester, const Offset(50, 50));
       await moveTo(tester, gesture, const Offset(330, 250));
-      await tester.pump(); // a piece of the area laid, none shown
+      await tester.pump(); // the area asked, none of it told
       expect(env.overlay.hasStrokeContent, isFalse, reason: '⛔premise');
       env.brush.value = env.brush.value.copyWith(shapeOptions: brushLine);
       await tester.pump();

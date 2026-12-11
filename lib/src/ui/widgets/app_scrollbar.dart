@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../layout/device_grid_scroll_controller.dart'
+    show singleScrollPositionOf;
 import '../theme/app_theme.dart';
 import '../listenable_rebind.dart';
 import '../theme/text_on_ground.dart' show textOnColor;
@@ -59,8 +61,12 @@ enum AppScrollbarLanePress {
 
 /// Pure scrollbar geometry shared by every scrollbar in the app.
 ///
-/// When there is nothing to scroll the thumb fills the whole lane — both
-/// the canvas panbars and the timeline rails pin that behavior.
+/// 🗣️F-692 (유저 2026-12-10): 「패널 지금 스크롤바 항상 보이게 했는데,
+/// 역시 필요해지면 보이도록. 세로스크롤바같은거. 공간은 지금처럼 항상
+/// 차지」 — when there is nothing to scroll there is NO thumb ([canScroll]
+/// false, [thumbExtent] 0), and the lane it would run in stays where it is.
+/// ↩️The thumb filled the whole lane then (07-16, #515), and H35's
+/// 「항상 보이도록」 (09-11) showed a bar wherever a panel's content stood.
 class AppScrollbarGeometry {
   AppScrollbarGeometry({
     required double trackExtent,
@@ -77,7 +83,7 @@ class AppScrollbarGeometry {
     );
     canScroll = maxScroll > 0 && this.trackExtent > 0;
     if (!canScroll) {
-      thumbExtent = this.trackExtent;
+      thumbExtent = 0;
       thumbTravel = 0;
       thumbStart = 0;
       this.offset = 0;
@@ -128,10 +134,11 @@ class AppScrollbarGeometry {
 /// 위치하도록」. ↩️It was 4px wherever the lane was, so most of what took the
 /// pointer was air.
 ///
-/// The pressed colour lights on pointer-DOWN and is deliberately
-/// independent of whether there is anything to scroll: a full-lane thumb
-/// (the nothing-to-scroll state below) is still a control the user
-/// pressed, and staying grey read as a dead widget.
+/// The pressed colour lights on pointer-DOWN, a tap's as a drag's. With
+/// nothing to scroll there is no thumb to light, and the lane stands empty
+/// ([AppScrollbarGeometry], F-692). ↩️A full-lane thumb stood there, a
+/// control that scrolled nothing, lit by a press so it would not read as
+/// a dead widget.
 ///
 /// Fully controlled: position comes from [offset] against
 /// [viewportExtent]/[contentExtent]; interactions emit absolute offsets
@@ -283,28 +290,28 @@ class _AppScrollbarState extends State<AppScrollbar>
                 fit: StackFit.expand,
                 children: [
                   Positioned.fill(child: SizedBox.expand(key: widget.laneKey)),
-                  stripAlong(
-                    widget.axis,
-                    along: geometry.thumbStart,
-                    alongExtent: geometry.thumbExtent,
-                    child: AppScrollbarThumbFace(
-                      key: widget.thumbKey,
-                      look: _look,
-                      rest: AppColors.hairlineStrong,
-                      shape: AppShapes.control(
-                        extentAcross(widget.axis, constraints.biggest),
+                  if (geometry.canScroll)
+                    stripAlong(
+                      widget.axis,
+                      along: geometry.thumbStart,
+                      alongExtent: geometry.thumbExtent,
+                      child: AppScrollbarThumbFace(
+                        key: widget.thumbKey,
+                        look: _look,
+                        rest: AppColors.hairlineStrong,
+                        shape: AppShapes.control(
+                          extentAcross(widget.axis, constraints.biggest),
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),
           ),
         );
         return Listener(
-          // Outside the recognisers on purpose: a tap and a press on a
-          // full-lane thumb both have to light the accent, and neither
-          // reaches the drag callbacks.
+          // Outside the recognisers on purpose: a tap on the thumb has to
+          // light the accent too, and it never reaches the drag callbacks.
           onPointerDown: (_) => _setPressed(true),
           onPointerUp: (_) => _setPressed(false),
           onPointerCancel: (_) => _setPressed(false),
@@ -455,10 +462,7 @@ class _AppControllerScrollbarState extends State<AppControllerScrollbar> {
   /// controller (synchronised panes) would have thrown, which stopped
   /// mattering the moment this bar became something the app hands out
   /// automatically rather than something a caller chose.
-  ScrollPosition? get _position {
-    final positions = widget.controller.positions;
-    return positions.length == 1 ? positions.first : null;
-  }
+  ScrollPosition? get _position => singleScrollPositionOf(widget.controller);
 
   bool get _hasDimensions => _position?.hasContentDimensions ?? false;
 

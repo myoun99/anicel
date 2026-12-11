@@ -169,7 +169,7 @@ void main() {
             valueListenable: activeCut,
             builder: (_, cut, _) => StoryboardPanel(
               project: film,
-              activeCutId: cut,
+              stoodCut: ValueNotifier<CutId?>(cut),
               layerFxStateOf: (id) {
                 layers.update(id, (count) => count + 1, ifAbsent: () => 1);
                 return LayerFxState.on;

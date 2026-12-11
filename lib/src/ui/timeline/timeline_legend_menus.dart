@@ -11,6 +11,7 @@ import '../text/model_vocabulary.dart' show LayerBlendModeWords;
 import '../widgets/panel_flyout.dart';
 import 'layer_label_controls.dart'
     show layerKindDisplayName, layerKindIcon, layerMarkDisplayName;
+import 'memo_token.dart' show BySet;
 import 'timeline_row_filter.dart';
 import 'timeline_section_policy.dart';
 
@@ -101,8 +102,38 @@ typedef LegendFlyout = List<PanelFlyoutEntry> Function();
 
 /// The kinds the TIMELINE's rows can be ([TimelineLegendMenus.kinds]):
 /// every kind — a cut's layers, its track's S rows, transition row and
-/// camera row all stand on its rail (F-408).
-final Set<LayerKind> timelineRailKinds = Set.unmodifiable(LayerKind.values);
+/// camera row all stand on its rail (F-408). A row of a kind this build
+/// has no word for stands there too, and no list offers its kind.
+final Set<LayerKind> timelineRailKinds = Set.unmodifiable(LayerKind.known);
+
+/// The two switches the sections flyout gives each section — its SHOW and
+/// its PIN (F-689) — as the rail holds them, and their presses: one value
+/// the header that opens the flyout and the menus it makes carry.
+@immutable
+final class TimelineSectionSwitches {
+  const TimelineSectionSwitches({
+    this.hidden = const {},
+    this.pinned = const {},
+    this.onToggleShow,
+    this.onTogglePin,
+  });
+
+  final Set<TimelineSection> hidden;
+
+  /// Lit as pinned while hidden too: hiding keeps a pin (F-689-Q1).
+  final Set<TimelineSection> pinned;
+  final ValueChanged<TimelineSection>? onToggleShow;
+  final ValueChanged<TimelineSection>? onTogglePin;
+
+  /// What a keep compares: the sets by their members, each press by
+  /// whether it is wired.
+  Object get facts => (
+    BySet(hidden),
+    BySet(pinned),
+    onToggleShow != null,
+    onTogglePin != null,
+  );
+}
 
 /// The rail legend's menus as they open, for ONE panel's header: each
 /// column's flyout, and with [rows] every row of them at once.
@@ -121,8 +152,7 @@ final Set<LayerKind> timelineRailKinds = Set.unmodifiable(LayerKind.values);
 class TimelineLegendMenus {
   const TimelineLegendMenus({
     required this.legend,
-    this.hiddenSections = const {},
-    this.onToggleSection,
+    this.sections = const TimelineSectionSwitches(),
     this.rowFilter = TimelineRowFilter.none,
     this.marksInUse = noMarks,
     this.kinds = const {},
@@ -137,8 +167,8 @@ class TimelineLegendMenus {
   /// Null for a display-only legend: no column but the sections opens.
   final LayerLegendCallbacks? legend;
 
-  final Set<TimelineSection> hiddenSections;
-  final ValueChanged<TimelineSection>? onToggleSection;
+  /// The sections flyout's switches.
+  final TimelineSectionSwitches sections;
 
   /// The active row filter (for the flyouts' check marks).
   final TimelineRowFilter rowFilter;
@@ -178,7 +208,7 @@ class TimelineLegendMenus {
   /// — what a key presses one of.
   List<PanelFlyoutItem> rows() => flyoutRowsOf([
     for (final flyout in [
-      sections,
+      sectionsFlyout,
       sheet,
       mark,
       take,
@@ -193,27 +223,62 @@ class TimelineLegendMenus {
   ]).toList();
 
   /// The section band's flyout — opens with or without a legend.
-  LegendFlyout get sections => () => [
+  ///
+  /// 🗣️F-689 (유저 2026-12-10): 「위를 카메라 행 표시, 아래를 SE 행 표시로
+  /// 순서바꿈. 이유는 타임라인이 그런순서니까」 — the sections as the rows
+  /// stand, the camera's over the SE's. ↩️The SE's stood first.
+  ///
+  /// Each section's PIN stands over its show (F-689: 「각 버튼 위에 섹션
+  /// 고정 버튼 넣음. se행표시 위에 se행고정 이런식」).
+  LegendFlyout get sectionsFlyout => () => [
     PanelFlyoutHeader(AppText.strings.tlSections),
-    PanelFlyoutItem(
-      keyValue: 'legend-section-se',
-      label: AppText.strings.tlShowSeRows,
-      shortcuts: const [RailLegendActionIds.sectionSe],
-      icon: Icons.music_note_outlined,
-      enabled: onToggleSection != null,
-      checked: !hiddenSections.contains(TimelineSection.se),
-      onSelected: () => onToggleSection?.call(TimelineSection.se),
-    ),
-    PanelFlyoutItem(
-      keyValue: 'legend-section-camera',
-      label: AppText.strings.tlShowCameraRows,
-      shortcuts: const [RailLegendActionIds.sectionCamera],
+    ..._sectionRows(
+      TimelineSection.camera,
+      pin: (AppText.strings.tlPinCameraRows, RailLegendActionIds.pinCamera),
+      show: (
+        AppText.strings.tlShowCameraRows,
+        RailLegendActionIds.sectionCamera,
+      ),
       icon: Icons.videocam_outlined,
-      enabled: onToggleSection != null,
-      checked: !hiddenSections.contains(TimelineSection.camera),
-      onSelected: () => onToggleSection?.call(TimelineSection.camera),
+    ),
+    ..._sectionRows(
+      TimelineSection.se,
+      pin: (AppText.strings.tlPinSeRows, RailLegendActionIds.pinSe),
+      show: (AppText.strings.tlShowSeRows, RailLegendActionIds.sectionSe),
+      icon: Icons.music_note_outlined,
     ),
   ];
+
+  /// [section]'s two rows: its pin — lit while pinned, hidden or not
+  /// (F-689-Q1) — over its show.
+  List<PanelFlyoutItem> _sectionRows(
+    TimelineSection section, {
+    required (String, String) pin,
+    required (String, String) show,
+    required IconData icon,
+  }) {
+    final key = 'legend-section-${section.name}';
+    return [
+      PanelFlyoutItem(
+        keyValue: '$key-pin',
+        label: pin.$1,
+        shortcuts: [pin.$2],
+        icon: Icons.push_pin_outlined,
+        enabled: sections.onTogglePin != null,
+        checked: sections.pinned.contains(section),
+        onSelected: () => sections.onTogglePin?.call(section),
+      ),
+      PanelFlyoutItem(
+        keyValue: key,
+        label: show.$1,
+        shortcuts: [show.$2],
+        icon: icon,
+        enabled: sections.onToggleShow != null,
+        checked: !sections.hidden.contains(section),
+        onSelected: () => sections.onToggleShow?.call(section),
+      ),
+    ];
+  }
 
   /// One column's flyout: its BULK OPS, then a divider and the SOLO
   /// entries. A solo half that comes back EMPTY takes its divider with it,

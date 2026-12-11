@@ -193,7 +193,7 @@ void main() {
                   ),
                 ],
               ),
-              activeCutId: const CutId('c'),
+              stoodCut: ValueNotifier<CutId?>(const CutId('c')),
               pixelsPerFrame: 8,
               projectFrameRate: ProjectFrameRate.fps24,
               soundCannotPlay: cannotPlay,

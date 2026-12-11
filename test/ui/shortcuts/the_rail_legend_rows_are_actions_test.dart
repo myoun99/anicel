@@ -27,6 +27,7 @@ import 'package:anicel/src/ui/shortcuts/shortcut_shelf.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart';
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_header.dart';
+import 'package:anicel/src/ui/widgets/panel_flyout.dart' show flyoutRowsOf;
 import 'package:anicel/src/ui/timeline/timeline_legend_menus.dart';
 import 'package:anicel/src/ui/timeline/xsheet_timeline_grid.dart';
 
@@ -63,12 +64,15 @@ LayerLegendCallbacks everyVerb() => LayerLegendCallbacks(
 /// on the rows.
 TimelineLegendMenus fullest() => TimelineLegendMenus(
   legend: everyVerb(),
-  onToggleSection: (_) {},
+  sections: TimelineSectionSwitches(
+    onToggleShow: (_) {},
+    onTogglePin: (_) {},
+  ),
   marksInUse: () => {
     ...everyLayerMark(),
     for (final take in LayerMark.takeChoices) LayerMark.none.withTake(take),
   },
-  kinds: LayerKind.values.toSet(),
+  kinds: LayerKind.known.toSet(),
   displayedLayerIds: () => const {},
 );
 
@@ -157,6 +161,31 @@ void main() {
         AppStrings.of(AppLanguage.ko).shortcutShelfName('layerHeader', ''),
         '레이어 머리',
       );
+    });
+
+    test('🗣️F-689: the sections stand as the rows do — the camera\'s over '
+        'the SE\'s, in the flyout and on the shortcut list', () {
+      final sections = [
+        for (final row in flyoutRowsOf(fullest().sectionsFlyout()))
+          row.keyValue,
+      ];
+      // Each section's pin over its show (F-689 ②).
+      expect(sections, [
+        'legend-section-camera-pin',
+        'legend-section-camera',
+        'legend-section-se-pin',
+        'legend-section-se',
+      ]);
+      final ids = [
+        for (final definition in editorActionDefinitions) definition.id,
+      ];
+      final first = ids.indexOf(RailLegendActionIds.pinCamera);
+      expect(ids.sublist(first, first + 4), [
+        RailLegendActionIds.pinCamera,
+        RailLegendActionIds.sectionCamera,
+        RailLegendActionIds.pinSe,
+        RailLegendActionIds.sectionSe,
+      ]);
     });
 
     test('a row is named by its own words where they say what it does, and '

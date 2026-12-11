@@ -73,10 +73,13 @@ Future<void> _openStoryboard(WidgetTester tester) async {
 double _pixelsPerFrame(WidgetTester tester) =>
     tester.widget<StoryboardPanel>(find.byType(StoryboardPanel)).pixelsPerFrame;
 
-/// The cut the panel is handed as active — the session's answer; a cut
-/// block no longer wears it (F-212).
-CutId? _activeCut(WidgetTester tester) =>
-    tester.widget<StoryboardPanel>(find.byType(StoryboardPanel)).activeCutId;
+/// The cut the panel reads as stood in — the session's answer, handed to
+/// hear rather than to be built with (F-657); a cut block no longer wears
+/// it (F-212).
+CutId? _activeCut(WidgetTester tester) => tester
+    .widget<StoryboardPanel>(find.byType(StoryboardPanel))
+    .stoodCut
+    .value;
 
 /// A point on the V row over [globalFrame] — the cut row spans the whole
 /// track axis, so any frame has a position whether or not a cut is there.

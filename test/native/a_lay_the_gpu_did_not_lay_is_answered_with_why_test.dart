@@ -33,6 +33,7 @@ void main() {
       pasteboardReach: PasteboardReach.whole,
       paintPaper: true,
       paperBackground: const ProjectBackground.color(0xFF30A060),
+      look: null,
     ),
     surfaceOf: (_) => null,
   );

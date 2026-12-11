@@ -5,6 +5,8 @@ import '../models/brush_dab.dart';
 import '../models/brush_dab_sequence.dart';
 import '../models/frame_id.dart';
 import '../models/layer_id.dart';
+import '../models/tile_coord.dart';
+import 'bitmap_surface_brush_commit.dart';
 import 'brush_commit_builder.dart';
 import 'brush_live_stroke_rasterizer.dart';
 import 'selection_clip.dart';
@@ -60,16 +62,51 @@ List<PromotedStrokeTile> promoteFillDabs({
   if (!result.hasChanges) {
     return const [];
   }
-  return [
-    for (final coord in result.dirtyTiles.coords)
-      PromotedStrokeTile(
-        coord,
-        // A coordinate the fill emptied (an erase) has no tile in the
-        // result; a blank one says so, and the commit's put drops it
-        // again ([BitmapSurface.putMaterializedTiles]).
-        result.afterSurface.tileAt(coord) ??
-            BitmapTile.blank(size: surface.tileSize),
-        fillPromotionRevision,
-      ),
-  ];
+  return _promoted(result.afterSurface, result.dirtyTiles.coords);
 }
+
+/// [promoteFillDabs] of ONE piece, [dab], with no wait for the GPU: asked
+/// now, over [surface]'s tiles as the engine holds them now, and answered
+/// once the GPU has said what each became. [unput] is called where the
+/// tiles answered were not put after all: what was made of them is
+/// forgotten there.
+///
+/// 🗣️the-stamp-cursor-rebuilds-on-every-hover-move-Q1 = a (유저
+/// 2026-12-10): 「한 프레임 늦게 따라가도 된다 — 앱이 안 멈춤」 — 🔬the stamp's
+/// ghost stood the UI's thread 3.5 ms a frame for the GPU on the Surface,
+/// laid where the cursor rests (검증/서피스 12-09 21:12).
+///
+/// ⚠️NOT A SECOND WAY TO THE PIXELS: one stamp at full strength reaches the
+/// commit's own function
+/// ([brushCommitResultForBrushDabSequenceOnBitmapSurface]) on one of two
+/// roads — in its mode where its blend takes the whole stroke, the
+/// materialize where it does not — and both have one door with no wait
+/// ([stampPieceOnceTold]), held to the waited one tile for tile
+/// (a_piece_promoted_once_told_is_the_piece_promoted_waited_test.dart).
+Future<List<PromotedStrokeTile>> promoteFillDabOnceTold(
+  StampPiece piece, {
+  required void Function() unput,
+}) async {
+  final made = await stampPieceOnceTold(piece, unput: unput);
+  if (!made.hasChanges) {
+    return const [];
+  }
+  return _promoted(made.surface, made.dirtyTiles.coords);
+}
+
+/// The tiles a promotion left at [coords] of [after], each as the commit
+/// installs it.
+List<PromotedStrokeTile> _promoted(
+  BitmapSurface after,
+  Iterable<TileCoord> coords,
+) => [
+  for (final coord in coords)
+    PromotedStrokeTile(
+      coord,
+      // A coordinate the fill emptied (an erase) has no tile in the
+      // result; a blank one says so, and the commit's put drops it again
+      // ([BitmapSurface.putMaterializedTiles]).
+      after.tileAt(coord) ?? BitmapTile.blank(size: after.tileSize),
+      fillPromotionRevision,
+    ),
+];

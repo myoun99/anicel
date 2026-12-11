@@ -40,7 +40,7 @@ use objc2_core_video::{
 };
 use objc2_foundation::{NSData, NSDictionary, NSNumber, NSString, NSURL};
 
-use super::{Opened, PAST_THE_END, Pixels, Rate, Why, frame_ticks, sample_reaches, ticks_at};
+use super::{NO_DECODER, Opened, PAST_THE_END, Pixels, Rate, Why, frame_ticks, sample_reaches, ticks_at};
 use crate::colour::{self, Colours, Decoded, core_video};
 
 pub const SUPPORTED: bool = true;
@@ -205,7 +205,7 @@ impl Reader {
             // nothing to protect from being reused.
             output.setAlwaysCopiesSampleData(false);
             if !reader.canAddOutput(&output) {
-                return Err("no decoder for this codec".into());
+                return Err(NO_DECODER.into());
             }
             reader.addOutput(&output);
             if !reader.startReading() {
@@ -243,8 +243,18 @@ impl Reader {
                 alive();
                 let Some(sample) = next else {
                     // SAFETY: a property read on a reader of our own.
-                    let failed = unsafe { reader.status() } == AVAssetReaderStatus::Failed;
-                    return Err(if failed { "the reader failed mid-stream" } else { PAST_THE_END }.into());
+                    if unsafe { reader.status() } != AVAssetReaderStatus::Failed {
+                        return Err(PAST_THE_END.into());
+                    }
+                    // What AVFoundation says went wrong, with its domain and
+                    // code. ↩️The sentence alone till 2026-12-11: a ProRes
+                    // movie failed so on the Mac runner (Apple engine run
+                    // 48730908764) and said nothing more to go on.
+                    // SAFETY: a property read on a reader of our own.
+                    let said = unsafe { reader.error() }.map_or_else(String::new, |error| {
+                        format!(": {} ({} {})", error.localizedDescription(), error.domain(), error.code())
+                    });
+                    return Err(Why::from(format!("the reader failed mid-stream{said}")));
                 };
                 // SAFETY: a sample of our own.
                 let stamp = micros(unsafe { sample.presentation_time_stamp() });

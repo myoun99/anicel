@@ -9,9 +9,12 @@ import '../canvas/canvas_press.dart' show canvasPressButtons, canvasPressPans;
 import '../input/eager_pan_gesture_recognizer.dart';
 import '../input/recognizer_box.dart';
 import '../input/value_control_pointers.dart' show valueControlOwnsPointer;
+import '../sliced_value_listenable_builder.dart' show SliceOfValueListenable;
 import 'axis_turn.dart' show partAlong;
+import 'held_hover.dart';
 import 'timeline_edge_auto_pan.dart';
 import 'timeline_frame_coordinate_policy.dart';
+import 'timeline_frame_hover.dart' show TimelineFrameHover;
 
 /// Where a scrub's frames go ([TimelineFrameScrub]): each move's to
 /// [scrubbed] — the cursor alone — and the one commit to [ended] as the
@@ -73,9 +76,9 @@ class TimelineFrameScrub {
     required this.frameCellExtent,
     required this.renderedFrameCount,
     required this.scrolledFrameOffset,
-    required this.hold,
-    required this.letGo,
-  });
+    required this.runway,
+    required Listenable hoverMoves,
+  }) : frameHover = HeldHover<TimelineFrameHover>(moves: hoverMoves);
 
   /// The axis the FRAMES run along: horizontal on the timeline's ruler,
   /// vertical on the X-sheet's rail.
@@ -96,22 +99,34 @@ class TimelineFrameScrub {
   /// The effective frame-axis offset the last layout resolved.
   final double Function() scrolledFrameOffset;
 
-  /// The axis's own [TimelineFrameAxisFollower.hold]: a drag holds the axis
-  /// by this strip, and pushed past the end it grows a runway ahead.
-  final VoidCallback hold;
-
-  /// The axis's own [TimelineFrameAxisFollower.letGo]: a scrub that let go
-  /// has carried the axis as far as it goes, and a runway it grew past the
-  /// end shrinks as a settled scroll's does.
-  final VoidCallback letGo;
+  /// The axis's own runway — its [TimelineFrameAxisFollower.hold] and
+  /// [TimelineFrameAxisFollower.letGo]: a drag holds the axis by this
+  /// strip, and pushed past the end it grows a runway ahead; let go, it has
+  /// carried the axis as far as it goes, and a runway it grew past the end
+  /// shrinks as a settled scroll's does.
+  ///
+  /// None on a strip whose end does not grow — the export list's blocks
+  /// (F-688): its edge pan holds to its extent ([edgeAutoPanWithin]), where
+  /// an overshoot would only spring back.
+  final ({VoidCallback hold, VoidCallback letGo})? runway;
 
   /// A scrub's per-gesture frame dedupe — see [FrameScrubDedupe] for why a
   /// scrub cannot report the same frame twice.
   final FrameScrubDedupe _scrubbedFrame = FrameScrubDedupe();
 
-  /// The frame a pointer hovering over the strip stands on — where the
-  /// strip writes its second and number as it writes the playhead's
+  /// WHERE ON THE FRAMES THE POINTER HOVERS — over this strip or over the
+  /// frame area under it: the grid's one hover (I-211-Q1), written here and
+  /// by the frame area's region (`HeldHoverRegion`), a press holding it
+  /// where it stood (I-209, [HeldHover]). It hears the grid's moves itself
+  /// — the scrolls and the zoom that move the frames under a still pointer
+  /// — once for the strip and the area alike.
+  final HeldHover<TimelineFrameHover> frameHover;
+
+  /// The frame [frameHover] stands on — where the strip writes its second
+  /// and number as it writes the playhead's
   /// (`TimelineRulerPlayheadWritingPainter.hover`); null with none there.
+  /// Heard only as the frame changes: a row crossed in the same frame
+  /// moves nothing of the strip.
   ///
   /// 🗣️I-209 (유저 2026-12-09): 「룰러에 호버하면 호버한곳 초/코마
   /// 보여주고싶음 … 그러고 룰러 클릭시작해서 드래그할때는 같이 안따라옴.
@@ -120,35 +135,24 @@ class TimelineFrameScrub {
   /// it there, and the pointer let go moves it again from its next hover. A
   /// pointer that does not hover (a finger) never writes one: the press holds
   /// what was there, and there was nothing.
-  final ValueNotifier<int?> hover = ValueNotifier<int?>(null);
+  late final SliceOfValueListenable<TimelineFrameHover?, int?> hover =
+      SliceOfValueListenable(frameHover.at, (at) => at?.frame);
 
-  /// Whether a press is down on the strip — what holds [hover] still.
-  bool _pressed = false;
-
-  /// Whether a hovering pointer is over the strip.
-  bool _over = false;
-
-  /// A pointer hovering at [globalPosition], over the strip: [hover] follows
-  /// it unless a press holds it.
-  void hoverAt(Offset globalPosition) {
-    _over = true;
-    if (_pressed) {
-      return;
-    }
+  /// A pointer hovering at [globalPosition], over the strip: a frame, on
+  /// no row.
+  void hoverAt(Offset globalPosition) => frameHover.hoverAt(() {
     final viewport = _viewport();
-    hover.value = viewport == null ? null : _frameAt(viewport, globalPosition);
-  }
+    final frame = viewport == null ? null : _frameAt(viewport, globalPosition);
+    return frame == null ? null : (frame: frame, row: null);
+  });
 
-  /// The hovering pointer left the strip: [hover] goes with it, unless a
-  /// press holds it — then it goes as the press lets go ([endScrub]).
-  void hoverLeft() {
-    _over = false;
-    if (!_pressed) {
-      hover.value = null;
-    }
-  }
+  /// The hovering pointer left the strip.
+  void hoverLeft() => frameHover.left();
 
-  void dispose() => hover.dispose();
+  void dispose() {
+    hover.dispose();
+    frameHover.dispose();
+  }
 
   /// The frame [alongLocal] stands on, clamped to the frames built.
   ///
@@ -171,11 +175,8 @@ class TimelineFrameScrub {
   /// AND drags, wherever the pointer ends up). Tracking is NOT reset here
   /// so a strip's trailing onTap stays deduplicated.
   void endScrub() {
-    _pressed = false;
-    if (!_over) {
-      hover.value = null;
-    }
-    letGo();
+    frameHover.letGo();
+    runway?.letGo();
     sinks().ended?.call();
   }
 
@@ -184,7 +185,7 @@ class TimelineFrameScrub {
   /// The press that starts a scrub: the host hears it ([FrameScrubSinks]
   /// `pressed`), and the frame under it is stood on ([pressAt]).
   void pressDown(Offset globalPosition) {
-    _pressed = true;
+    frameHover.pressed();
     resetTracking();
     sinks().pressed?.call();
     pressAt(globalPosition);
@@ -217,7 +218,6 @@ class TimelineFrameScrub {
     if (viewport == null) {
       return;
     }
-    hold();
     _autoPanEdge(viewport, update);
     _selectFrameAt(viewport, update.globalPosition);
   }
@@ -260,11 +260,21 @@ class TimelineFrameScrub {
   /// materializes the frames the overshot view needs, while the scrollbar
   /// and scroll physics stay clamped at the built cells. With the endless
   /// growth feeding cells ahead, the strip drag alone reaches ANY frame.
+  ///
+  /// A strip that grows none ([runway] null) pans within its extent: the
+  /// drag holds the axis only where a runway is what the overshoot reaches.
   void _autoPanEdge(RenderBox viewport, DragUpdateDetails update) {
+    final grows = runway;
+    grows?.hold();
     if (!viewport.hasSize) {
       return;
     }
-    edgeAutoPanOvershoot(controller, edgeAutoPanReach(update, viewport, axis));
+    final reach = edgeAutoPanReach(update, viewport, axis);
+    if (grows == null) {
+      edgeAutoPanWithin(controller, reach);
+    } else {
+      edgeAutoPanOvershoot(controller, reach);
+    }
   }
 }
 

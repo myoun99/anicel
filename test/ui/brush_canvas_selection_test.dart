@@ -41,6 +41,7 @@ import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
+import 'package:anicel/src/ui/brush/temporary_tool.dart';
 import 'package:anicel/src/ui/brush/transform_tool_options.dart';
 import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/bitmap_tile_image_cache.dart';
@@ -164,6 +165,11 @@ void main() {
     LayerPoseSample? Function(BrushFrameKey key)? cellPlacementOf,
     // The history the panel lands in. Null = a plain one.
     HistoryManager? withHistory,
+    // The app's one memory of a tool held. Null = no hold reaches.
+    ToolHoldMemory? toolHold,
+    // The panel's key at each pump — a new one mounts a new panel over the
+    // same commands, brush and hold. Null = none.
+    Key Function()? panelKey,
   }) async {
     final frameKeys = BrushCanvasFixture.createFrameKeys();
     final coordinator = BrushCanvasFixture.createCoordinator(
@@ -239,6 +245,7 @@ void main() {
               body: RepaintBoundary(
                 key: const ValueKey<String>('panel-capture'),
                 child: BrushCanvasPanel(
+                  key: panelKey?.call(),
                   coordinator: coordinator,
                   // The panel carries its OWN canvas size, independent of the
                   // coordinator's session store — passing only the fixture's
@@ -271,6 +278,7 @@ void main() {
                   transformOptions: transformOptions,
                   onSelectionInteractionChanged:
                       onSelectionInteractionChanged,
+                  toolHold: toolHold,
                 ),
               ),
             ),
@@ -9695,6 +9703,70 @@ void main() {
       await env.setTool(CanvasTool.brush);
       expect(env.commands.hasOpenPolygon, isFalse);
       expect(env.commands.region, isNull);
+    });
+
+    // 🗣️a-lone-alt-tap-leaves-the-held-range-deaf-Q1 (유저 2026-12-11):
+    // 「누르는 동안만 바뀌는 도구는 내려놓기가 아니다 — 범위 · 다각형이 남는다」.
+    testWidgets('a tool in hand only while it is held — Alt\'s eyedropper, '
+        'held and let go — is not the tool put down: the trace goes on', (
+      tester,
+    ) async {
+      final memory = ToolHoldMemory();
+      final env = await pumpSelectionPanel(
+        tester,
+        shapeKind: CanvasShapeKind.polygon,
+        toolHold: memory,
+      );
+      final held = TemporaryTool(
+        memory: memory,
+        current: () => env.brush.value,
+        bring: (tool) => env.brush.value = env.brush.value.copyWith(
+          tool: tool,
+        ),
+      );
+      await tapOnLayer(tester, const Offset(20, 20));
+      await tapOnLayer(tester, const Offset(80, 20));
+      held.hold(CanvasTool.eyedropper);
+      await tester.pump();
+      expect(env.brush.value.tool, CanvasTool.eyedropper, reason: 'premise');
+      held.release(keep: false);
+      await tester.pump();
+      expect(env.commands.hasOpenPolygon, isTrue);
+
+      await tapOnLayer(tester, const Offset(80, 80));
+      expect(env.commands.polygonPoints, hasLength(3), reason: 'it goes on');
+    });
+
+    testWidgets('a panel that mounts while a tool is held takes the tool the '
+        'hold sprang from as the one put down: let go, the trace goes on', (
+      tester,
+    ) async {
+      final memory = ToolHoldMemory();
+      var mounted = 0;
+      final env = await pumpSelectionPanel(
+        tester,
+        shapeKind: CanvasShapeKind.polygon,
+        toolHold: memory,
+        panelKey: () => ValueKey<int>(mounted),
+      );
+      final held = TemporaryTool(
+        memory: memory,
+        current: () => env.brush.value,
+        bring: (tool) => env.brush.value = env.brush.value.copyWith(
+          tool: tool,
+        ),
+      );
+      await tapOnLayer(tester, const Offset(20, 20));
+      await tapOnLayer(tester, const Offset(80, 20));
+      held.hold(CanvasTool.eyedropper);
+      await tester.pump();
+      // Another panel, as a tab switched under the pen's tail turned over.
+      mounted += 1;
+      await env.setTool(CanvasTool.eyedropper);
+      expect(env.commands.hasOpenPolygon, isTrue, reason: 'premise');
+      held.release(keep: false);
+      await tester.pump();
+      expect(env.commands.hasOpenPolygon, isTrue);
     });
 
     // TS6 (유저: 폴리곤필 첫번째 점 찍을때 동그란 포인트 바로 보이게해줬으면함.

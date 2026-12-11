@@ -399,7 +399,9 @@ class _BottomBarBuild {
                 tooltip: AppText.strings.panelSettings,
                 padding: const EdgeInsets.all(6),
                 entriesBuilder: settingsEntries,
-                child: const Icon(Icons.tune, size: 16),
+                // Every panel's settings wear it (I-212-Q2, 유저 12-10:
+                // 「⋮(more_vert)」). ↩️A gear (`tune`).
+                child: const Icon(panelSettingsGlyph, size: 16),
               ),
             ],
         ]),

@@ -14,7 +14,6 @@ import 'package:anicel/src/ui/media/media_asset_drag_chip.dart';
 import 'package:anicel/src/ui/media/media_asset_drag_data.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
-import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 
@@ -22,7 +21,6 @@ import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/project_scratch_folder.dart' show deleteAfterSessionEnds;
 
 class _Callbacks {
-  int importRequests = 0;
   final renamed = <(String, String)>[];
   final relinked = <(String, String)>[];
 
@@ -62,7 +60,6 @@ Future<void> _pump(
           child: MediaPoolPanel(
             assets: assets,
             usesOf: (path) => callbacks.uses[path] ?? const [],
-            onImportRequested: () => callbacks.importRequests += 1,
             onRenameAsset: (path, name) => callbacks.renamed.add((path, name)),
             onRelinkAsset: (oldPath, newPath, grants) {
               callbacks.relinked.add((oldPath, newPath));
@@ -141,33 +138,27 @@ void main() {
       find.byKey(const ValueKey<String>('media-asset-missing-$foot')),
       findsOneWidget,
     );
-    AppIconButton mark(String path) => tester.widget<AppIconButton>(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is AppIconButton &&
-            widget.keyValue == 'media-asset-in-use-$path',
-      ),
-    );
-    expect(mark(foot).onPressed, isNotNull);
-    // The existing, unused asset carries no missing badge, and its in-use
-    // mark has nothing to open.
+    // 🗣️F-693: where a file is used is a row of its ⋯, not a mark on its
+    // line — lit where something uses the file, dark where nothing does.
+    expect(find.byKey(const ValueKey<String>('media-asset-in-use-$foot')),
+        findsNothing, reason: 'no mark on the line');
+    Future<bool> usesLit(String path) async {
+      await tester.tap(find.byKey(ValueKey<String>('media-asset-menu-$path')));
+      await tester.pumpAndSettle();
+      final lit = _menuItem(tester, 'media-asset-in-use-$path').enabled;
+      await _closeTheMenu(tester);
+      return lit;
+    }
+    expect(await usesLit(foot), isTrue);
+    // The existing, unused asset carries no missing badge, and its 쓰는 곳
+    // has nothing to open.
     expect(
       find.byKey(
         const ValueKey<String>('media-asset-missing-C:/snd/clap.wav'),
       ),
       findsNothing,
     );
-    expect(mark('C:/snd/clap.wav').onPressed, isNull);
-    // ⛔「없다가 생기는 UI 금지」: the mark keeps its place on a row nothing
-    // uses, so a name does not move when its last use goes.
-    final usedMark = find.byKey(
-      const ValueKey<String>('media-asset-in-use-$foot'),
-    );
-    final unusedMark = find.byKey(
-      const ValueKey<String>('media-asset-in-use-C:/snd/clap.wav'),
-    );
-    expect(tester.getRect(unusedMark).left, tester.getRect(usedMark).left);
-    expect(tester.getSize(unusedMark), tester.getSize(usedMark));
+    expect(await usesLit('C:/snd/clap.wav'), isFalse);
   });
 
   testWidgets('🚨F-589: a carried row says nothing of where its file lay — '
@@ -300,19 +291,36 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('the import button asks for the import WINDOW, not a picker', (
-    tester,
-  ) async {
+  // I-212 (유저 2026-12-10): on the pool's sill, in the open door's glyph
+  // (I-212-Q3: 「둘 다 파일 열기」). ↩️An accent ＋ on a row over the files.
+  testWidgets('the import button asks for the import WINDOW, not a picker '
+      '— from the sill, in the open door', (tester) async {
     // It used to open an OS picker here and copy whatever came back. The
-    // panel now asks its host to open the one import window, which is
+    // pool now asks its host to open the one import window, which is
     // where copy-or-reference and multi-select live.
-    final callbacks = _Callbacks();
-    await _pump(tester, callbacks, picker: () async => foot);
+    var asked = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: mediaPoolImportButton(onPressed: () => asked += 1),
+          ),
+        ),
+      ),
+    );
 
     await tester.tap(find.byKey(const ValueKey<String>('media-import-button')));
     await tester.pumpAndSettle();
 
-    expect(callbacks.importRequests, 1);
+    expect(asked, 1);
+    expect(
+      tester
+          .appIconButton(
+            find.byKey(const ValueKey<String>('media-import-button')),
+          )
+          .icon,
+      Icons.file_open_outlined,
+    );
     // Named as that window is — not 「오디오 불러오기」, from when the pool
     // held sound only (유저 10-09).
     expect(
@@ -492,8 +500,8 @@ void main() {
     expect(callbacks.removed, [foot]);
   });
 
-  testWidgets('🚨F-118: the in-use mark opens WHERE the file is used — the '
-      'list open, because the list is what was asked for', (tester) async {
+  testWidgets('🚨F-118: 쓰는 곳 opens WHERE the file is used — the list '
+      'open, because the list is what was asked for', (tester) async {
     final callbacks = _Callbacks()
       ..uses = {
         foot: ['C1 · walk'],
@@ -504,10 +512,7 @@ void main() {
       assets: [MediaAsset(path: foot, name: 'foot.wav')],
     );
 
-    await tester.tap(
-      find.byKey(const ValueKey<String>('media-asset-in-use-$foot')),
-    );
-    await tester.pumpAndSettle();
+    await _openUses(tester, foot);
 
     expect(
       find.byKey(const ValueKey<String>('media-asset-uses-notice')),
@@ -517,7 +522,7 @@ void main() {
   });
 
   testWidgets('🗣️Q11: a file of every kind syncs from its uses window\'s '
-      '「동기화」 — the in-use mark is the way to where the file is used, '
+      '「동기화」 — 쓰는 곳 is the way to where the file is used, '
       'never the sync itself', (tester) async {
     // 유저 2026-11-18 (card 「파일마다 배치 기본값」-Q11): 「쓰는곳이
     // 동기화버튼으로 바뀌던건 없애고 이 방식으로 통일」.
@@ -543,15 +548,13 @@ void main() {
     final uses = find.byKey(const ValueKey<String>('media-asset-uses-notice'));
     final sync = find.byKey(const ValueKey<String>('media-asset-uses-sync'));
     for (final path in [foot, still, movie]) {
-      final mark = tester.widget<AppIconButton>(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is AppIconButton &&
-              widget.keyValue == 'media-asset-in-use-$path',
-        ),
+      await tester.tap(find.byKey(ValueKey<String>('media-asset-menu-$path')));
+      await tester.pumpAndSettle();
+      expect(
+        _menuItem(tester, 'media-asset-in-use-$path').icon,
+        Icons.link,
+        reason: path,
       );
-      expect((mark.icon as Icon).icon, Icons.link, reason: path);
-      expect(mark.isSelected, isFalse, reason: path);
       final before = [...synced];
 
       await tester.tap(
@@ -559,7 +562,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(uses, findsOneWidget, reason: path);
-      expect(synced, before, reason: 'the mark opens where, not the sync');
+      expect(synced, before, reason: 'the row opens where, not the sync');
 
       await tester.tap(sync);
       await tester.pumpAndSettle();
@@ -581,10 +584,7 @@ void main() {
       assets: [MediaAsset(path: foot, name: 'foot.wav')],
     );
 
-    await tester.tap(
-      find.byKey(const ValueKey<String>('media-asset-in-use-$foot')),
-    );
-    await tester.pumpAndSettle();
+    await _openUses(tester, foot);
 
     expect(
       find.byKey(const ValueKey<String>('media-asset-uses-notice')),
@@ -778,16 +778,18 @@ void main() {
       return rows;
     }
 
-    testWidgets('🗣️Q1: a right-click on a line opens the ⋯\'s rows, a rule, '
-        'then 쓰는 곳 — every row the file pressed', (tester) async {
+    testWidgets('🗣️Q1 · F-693: a right-click on a line opens what its ⋯ '
+        'opens — the rows, a rule, then 쓰는 곳; every row the file '
+        'pressed', (tester) async {
       await _pump(tester, _Callbacks(), assets: assets);
       final more = await moreRows(tester, foot);
       expect(more, contains('media-asset-menu-rename'), reason: '⛔premise');
+      expect(more.sublist(more.length - 2), ['—', 'media-asset-in-use-$foot']);
       expect(_menuLine(tester), isEmpty, reason: '⛔premise: it closed');
 
       await _rightClick(tester, tester.getCenter(find.text('foot.wav')));
 
-      expect(_menuLine(tester), [...more, '—', 'media-asset-in-use-$foot']);
+      expect(_menuLine(tester), more);
     });
 
     testWidgets('🗣️Q4: 「WAV로 내보내기」 stands on a sound and a movie alone '
@@ -894,5 +896,13 @@ Future<void> _hold(WidgetTester tester, Offset at) async {
 
 Future<void> _closeTheMenu(WidgetTester tester) async {
   await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+  await tester.pumpAndSettle();
+}
+
+/// [path]'s 쓰는 곳, opened from its line's ⋯ — where it stands since F-693.
+Future<void> _openUses(WidgetTester tester, String path) async {
+  await tester.tap(find.byKey(ValueKey<String>('media-asset-menu-$path')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(ValueKey<String>('media-asset-in-use-$path')));
   await tester.pumpAndSettle();
 }

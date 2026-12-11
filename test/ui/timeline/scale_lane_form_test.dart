@@ -8,6 +8,8 @@ import 'package:anicel/src/ui/timeline/scale_lane_form.dart';
 import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
     show transformPropertyLanes;
 
+import '../../helpers/a_row_of_a_kind_unread.dart';
+
 /// WHAT A ROW'S SCALE LANE HOLDS (`transform-fx-scale-x-y`, stage three).
 ///
 /// 🗣️F-256-Q1 (유저 2026-10-06): 「가른다 — AE 처럼 Scale X · Y(마이너스 =
@@ -24,12 +26,14 @@ void main() {
   group('a row says which form its Scale takes', () {
     test('the camera one zoom, every other row two scales', () {
       for (final kind in LayerKind.values) {
-        final row = Layer(
-          id: LayerId('row-${kind.name}'),
-          name: kind.name,
-          frames: const [],
-          kind: kind,
-        );
+        final row = kind == LayerKind.unread
+            ? aRowOfAKindUnread()
+            : Layer(
+                id: LayerId('row-${kind.name}'),
+                name: kind.name,
+                frames: const [],
+                kind: kind,
+              );
         expect(
           scaleLaneFormOf(row),
           kind == LayerKind.camera ? isA<OneZoom>() : isA<TwoScales>(),

@@ -4,12 +4,11 @@ import '../../models/canvas_size.dart';
 import '../../services/editing/default_cut_helpers.dart'
     show defaultCutCanvasSize;
 import '../text/app_strings.dart';
-import '../text/full_width_numerals.dart';
 import '../text/pixel_size_label.dart';
 import '../input/control_press_claim.dart';
 import '../widgets/app_window.dart';
+import '../widgets/number_pad.dart' show NumberPadField;
 import '../widgets/panel_flyout.dart';
-import '../text/typed_text.dart';
 
 /// The width × height pair every size window asks for: two emphasised
 /// numeric fields on one row, the width focused first.
@@ -43,12 +42,13 @@ class SizeFieldsRow extends StatelessWidget {
           child: AppWindowField(
             label: strings.canvasWidthLabel,
             emphasized: true,
-            child: TextField(
-              key: ValueKey<String>('$keyPrefix-width-field'),
+            // Typed on the number pad under the box (F-683-Q1 b). ↩️The
+            // width took the keyboard as the window opened; with no field
+            // to take it, its windows open on their yes, as every window
+            // does (F-638).
+            child: NumberPadField(
+              keyValue: '$keyPrefix-width-field',
               controller: widthController,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              inputFormatters: typedText(halfWidthDigitsOnly),
               enabled: onChanged != null,
               onChanged: (_) => onChanged?.call(),
             ),
@@ -62,11 +62,9 @@ class SizeFieldsRow extends StatelessWidget {
           child: AppWindowField(
             label: strings.canvasHeightLabel,
             emphasized: true,
-            child: TextField(
-              key: ValueKey<String>('$keyPrefix-height-field'),
+            child: NumberPadField(
+              keyValue: '$keyPrefix-height-field',
               controller: heightController,
-              keyboardType: TextInputType.number,
-              inputFormatters: typedText(halfWidthDigitsOnly),
               enabled: onChanged != null,
               onChanged: (_) => onChanged?.call(),
             ),

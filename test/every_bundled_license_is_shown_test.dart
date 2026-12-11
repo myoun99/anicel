@@ -31,11 +31,30 @@ void main() {
     expect(texts, contains("'assets/licenses/LICENSE-RNNoise.txt'"));
     expect(texts, contains("'assets/licenses/LICENSE-zstd.txt'"));
     expect(texts, contains("'assets/licenses/LICENSE-fdlibm.txt'"));
+    expect(texts, contains("'assets/licenses/LICENSE-libwebp.txt'"));
+    expect(texts, contains("'assets/licenses/PATENTS-libwebp.txt'"));
     expect(texts, contains("'assets/licenses/rust_crates.json'"));
     expect(texts, contains("'assets/fonts/OFL-NotoSansSC.txt'"));
     for (final text in texts) {
       expect(main, contains(text), reason: '$text is bundled but not shown');
     }
+  });
+
+  // libwebp is compiled from the C beside its texts (I-214-Q2 = 1): the
+  // notice shown is the one its source came with, not a copy left behind
+  // when the source moves.
+  test('libwebp\'s notice is the one its vendored source carries', () {
+    String text(String path) =>
+        File(path).readAsStringSync().replaceAll('\r\n', '\n');
+    const source = 'packages/gpu_engine/rust/native/image_encode/libwebp';
+    expect(
+      text('assets/licenses/LICENSE-libwebp.txt'),
+      text('$source/COPYING'),
+    );
+    expect(
+      text('assets/licenses/PATENTS-libwebp.txt'),
+      text('$source/PATENTS'),
+    );
   });
 
   // A `\r` left in a paragraph is drawn as a box (서피스 검증 2026-11-08

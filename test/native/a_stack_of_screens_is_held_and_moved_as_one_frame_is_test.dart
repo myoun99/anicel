@@ -43,8 +43,8 @@ void main() {
   final engine = EngineScreenPins(
     'a stack of screens is held and moved as one frame is',
   );
-  setUp(ScreenAsked.debugForget);
-  tearDown(ScreenAsked.debugForget);
+  setUp(ScreenAsked.forget);
+  tearDown(ScreenAsked.forget);
 
   /// A cel of [seed]'s pixels over the page's two tiles — alphas of every
   /// kind — with [marked] green.
@@ -113,6 +113,7 @@ void main() {
           pasteboardReach: PasteboardReach.whole,
           paintPaper: true,
           paperBackground: ProjectBackground.color(paper),
+          look: null,
         ),
         surfaceOf: (_) => surface,
       );
@@ -188,7 +189,7 @@ void main() {
   /// Shows [parts] on [target]: what it asked of the engine — null where
   /// it drew nothing ([ScreenAsked]).
   ScreenAsk? askedOn(GpuSurface target, List<ScreenStackPart> parts) {
-    ScreenAsked.debugForget();
+    ScreenAsked.forget();
     EngineStackScreen.showStack(parts, target, size, devicePixelRatio: 1);
     return ScreenAsked.last;
   }

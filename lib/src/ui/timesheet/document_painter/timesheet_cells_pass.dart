@@ -449,7 +449,7 @@ class _TimesheetCellsPass {
     final (label, ring) = (slot.cell.label ?? '', slot.cell.ring);
     if (ring != null && label.isNotEmpty) {
       // The ring and its number narrowed into the row together, as one word.
-      final word = _painter._wordPainter(
+      final word = laidOutGlyph(
         label,
         timelineWordInkCentred(
           TimesheetDocumentPainter.wordsStyle(_painter.face, fontSize: 10),

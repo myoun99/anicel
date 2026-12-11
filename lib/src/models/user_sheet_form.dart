@@ -226,11 +226,20 @@ final class UserSheetForm implements SheetTemplate {
     'infoBody': infoBodyHeightMm,
     'info': [
       for (final box in info)
-        {'label': box.label, 'width': box.widthMm, 'field': box.field.name},
+        {'label': box.label, 'width': box.widthMm, 'field': box.field?.name},
     ],
     'memo': _placeToJson(memo),
     'logo': _placeToJson(logo),
   };
+
+  /// This form fitted on the picture called [picture] — the library's name
+  /// for its copy, or the pool's for a cut's (I-197-Q1).
+  ///
+  /// ⚠️Through the form's one spelling ([toJson] · [fromJson]) rather than
+  /// a second list of its thirty numbers, which a number added later would
+  /// have to remember to join.
+  UserSheetForm withPicture(String picture) =>
+      UserSheetForm.fromJson({...toJson(), 'picture': picture})!;
 
   /// The form [json] holds — null for one that names no file or no paper
   /// this build has, or lays out no body.
@@ -300,8 +309,9 @@ final class UserSheetForm implements SheetTemplate {
     if (json is! Map) {
       return null;
     }
-    for (final field in TimesheetHeaderField.values) {
-      if (json['field'] == field.name) {
+    final named = json['field'];
+    for (final field in [...TimesheetHeaderField.values, null]) {
+      if (named == field?.name) {
         return (
           label: json['label'] is String ? json['label']! as String : '',
           widthMm: _mm(json['width']),

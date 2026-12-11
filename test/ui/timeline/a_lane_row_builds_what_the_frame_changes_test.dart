@@ -377,7 +377,7 @@ void main() {
         label: 'Fx',
         keyMarks: const {},
         isGroupHeader: true,
-        pluginFailures: (
+        failures: (
           changes: told,
           failedAt: (frame) => frame >= failsFrom,
         ),

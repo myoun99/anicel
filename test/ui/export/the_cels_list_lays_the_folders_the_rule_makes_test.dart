@@ -6,6 +6,7 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/export_cel_naming.dart';
+import 'package:anicel/src/models/export_overrides.dart' show ExportCelRef;
 import 'package:anicel/src/models/export_spec.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -46,49 +47,48 @@ void main() {
   const first = CutId('c1');
   const second = CutId('c2');
 
-  Layer drawing(String id) => Layer(
+  /// Layer [id], drawing [cels] cels named 1 on.
+  Layer drawing(String id, {int cels = 1}) => Layer(
     id: LayerId(id),
     name: id.toUpperCase(),
     frames: [
-      Frame(id: FrameId('$id-f1'), duration: 1, name: '1'),
+      for (var cel = 1; cel <= cels; cel++)
+        Frame(id: FrameId('$id-f$cel'), duration: 1, name: '$cel'),
     ],
     mark: const LayerMark(process: LayerProcess.key),
     isVisible: true,
     onTimesheet: true,
   );
 
-  Cut cutOf(CutId id, String name, List<String> layers) => Cut(
+  Cut cutOf(CutId id, String name, List<String> layers, {int cels = 1}) => Cut(
     id: id,
     name: name,
     duration: 2,
     canvasSize: const CanvasSize(width: 8, height: 8),
     layers: [
-      for (final layer in layers) drawing(layer),
+      for (final layer in layers) drawing(layer, cels: cels),
       createCameraLayer(cutId: id),
     ],
   );
 
-  /// Two cuts that share no layer: 001 draws A and B, 002 draws D and E.
-  EditorSessionManager twoCuts() => inkEveryCel(
+  /// [cuts] on one track, every cel inked.
+  EditorSessionManager filmOf(List<Cut> cuts) => inkEveryCel(
     EditorSessionManager(
       initialProject: Project(
         id: const ProjectId('project'),
         name: 'Project',
         cameraSize: const CanvasSize(width: 32, height: 18),
         createdAt: DateTime.utc(2026),
-        tracks: [
-          Track(
-            id: const TrackId('track'),
-            name: 'Track',
-            cuts: [
-              cutOf(first, '001', ['a', 'b']),
-              cutOf(second, '002', ['d', 'e']),
-            ],
-          ),
-        ],
+        tracks: [Track(id: const TrackId('track'), name: 'Track', cuts: cuts)],
       ),
     ),
   );
+
+  /// Two cuts that share no layer: 001 draws A and B, 002 draws D and E.
+  EditorSessionManager twoCuts() => filmOf([
+    cutOf(first, '001', ['a', 'b']),
+    cutOf(second, '002', ['d', 'e']),
+  ]);
 
   Future<void> pumpCels(
     WidgetTester tester,
@@ -396,8 +396,8 @@ void main() {
     );
   });
 
-  testWidgets('a file line\'s block is the block: pressed, the drawing is '
-      'turned off', (tester) async {
+  testWidgets('a file line\'s switch is the block\'s (F-688): pressed, the '
+      'drawing is turned off', (tester) async {
     final session = twoCuts();
     addTearDown(session.dispose);
     await pumpCels(
@@ -414,7 +414,7 @@ void main() {
         ?.color;
     expect(nameInk(), AppColors.text);
 
-    await tester.pressInCelsBoard(tester.celsBoardBlock('b', 'b-f1'));
+    await tester.pressInCelsBoard(tester.celsBoardOutput('b', 'b-f1'));
 
     expect(tester.celsBoardBlockOf('b', 'b-f1').sheet.written, isFalse);
     expect(
@@ -432,6 +432,72 @@ void main() {
     );
   });
 
+  testWidgets('🗣️F-688 down a list of files: a drag down the switches turns '
+      'every file it crosses, and one down the blocks shows each it comes '
+      'to, turning none', (tester) async {
+    // 유저 2026-12-10: 「윗줄의 출력 전환버튼은누르고 드래그로 … 일괄로
+    // 비출력전환」 · 「룰러 드래그하듯이 드래그하면 여러블럭 이동」 — the
+    // same two drags where a folder's files run down its list.
+    final session = filmOf([
+      cutOf(first, '001', ['a'], cels: 2),
+    ]);
+    addTearDown(session.dispose);
+    await pumpCels(
+      tester,
+      session,
+      naming: const ExportCelNaming(layerFolder: true),
+    );
+    Set<ExportCelRef> skipped() =>
+        session.repository
+            .requireProject()
+            .exportOverrides
+            .deltaFor(first)
+            ?.skippedCels ??
+        const {};
+    const a1 = (row: LayerId('a'), cel: FrameId('a-f1'));
+    const a2 = (row: LayerId('a'), cel: FrameId('a-f2'));
+
+    // Each file's switch stands beside its line, the line's hairline under
+    // both — the second as the first.
+    final line = tester.getRect(
+      find.byKey(const ValueKey<String>('export-cels-file-a-a-f2')),
+    );
+    final output = tester.getRect(tester.celsBoardOutput('a', 'a-f2'));
+    expect(output.top, line.top);
+    expect(output.height, line.height - 1);
+    expect(output.right, line.left);
+
+    // Pressed just inside its top, a line is its own file — a line's height
+    // a file, as the list lays them.
+    await tester.tapAt(line.topLeft + const Offset(4, 2));
+    await tester.pump();
+    expect(tester.celsBoardBlockOf('a', 'a-f2').shown, isTrue);
+
+    await tester.dragInCelsBoard(
+      tester.celsBoardOutput('a', 'a-f1'),
+      tester.celsBoardOutput('a', 'a-f2'),
+    );
+    expect(skipped(), {a1, a2});
+
+    await tester.dragInCelsBoard(
+      tester.celsBoardOutput('a', 'a-f2'),
+      tester.celsBoardOutput('a', 'a-f1'),
+    );
+    expect(skipped(), isEmpty);
+
+    final shownOnTheWay = <bool>[];
+    await tester.dragInCelsBoard(
+      tester.celsBoardBlock('a', 'a-f1'),
+      tester.celsBoardBlock('a', 'a-f2'),
+      onStep: () =>
+          shownOnTheWay.add(tester.celsBoardBlockOf('a', 'a-f1').shown),
+    );
+    expect(shownOnTheWay.first, isTrue, reason: 'the press shows its block');
+    expect(tester.celsBoardBlockOf('a', 'a-f2').shown, isTrue);
+    expect(tester.exportPreviewLine, endsWith('A2.png · 2 / 2'));
+    expect(skipped(), isEmpty);
+  });
+
   group('🗣️F-552 (유저 2026-11-04: 「레이어폴더 만들때 레이어영역에도 스크롤바 '
       '항상 있도록 … 확실하게 다른 공간」)', () {
     Finder keyed(String key) => find.byKey(ValueKey<String>(key));
@@ -439,25 +505,9 @@ void main() {
     final lane = keyed('export-cels-layer-folders-lane');
 
     /// One cut of twelve layers — more than the list shows at once.
-    EditorSessionManager twelveLayers() => inkEveryCel(
-      EditorSessionManager(
-        initialProject: Project(
-          id: const ProjectId('project'),
-          name: 'Project',
-          cameraSize: const CanvasSize(width: 32, height: 18),
-          createdAt: DateTime.utc(2026),
-          tracks: [
-            Track(
-              id: const TrackId('track'),
-              name: 'Track',
-              cuts: [
-                cutOf(first, '001', [for (var i = 0; i < 12; i++) 'l$i']),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
+    EditorSessionManager twelveLayers() => filmOf([
+      cutOf(first, '001', [for (var i = 0; i < 12; i++) 'l$i']),
+    ]);
 
     testWidgets('the layer folders stand as a folder column does: their own '
         'lane at their right, standing while nothing overflows, and the line '
@@ -470,7 +520,12 @@ void main() {
         naming: const ExportCelNaming(projectFolder: true, layerFolder: true),
       );
 
-      expect(keyed('export-cels-layer-folders-thumb'), findsOneWidget);
+      // The lane stands, and its thumb waits for something to scroll
+      // (F-692, 유저 2026-12-10 「필요해지면 보이도록 … 공간은 지금처럼 항상
+      // 차지」 — whether this window keeps F-552's always-there thumb is
+      // F-692-Q1). ↩️The thumb stood here while nothing overflowed.
+      expect(tester.getRect(lane).width, greaterThan(0));
+      expect(keyed('export-cels-layer-folders-thumb'), findsNothing);
       final rail = tester.getRect(keyed('export-cels-row-b'));
       final space = tester.getRect(layerFolders);
       expect(tester.getRect(lane).left, rail.right);

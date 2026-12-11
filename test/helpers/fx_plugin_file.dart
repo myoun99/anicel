@@ -11,9 +11,9 @@ import 'package:archive/archive.dart';
 String fxPluginFixture(String name) =>
     File('$fxSdkCopy/fixtures/$name.wgsl').readAsStringSync();
 
-/// The WGSL of the SDK's example [name] — `invert`, `blur`, `layer` or
-/// `shadow` — which the engine's own tests open as well (11-08 design ⑥:
-/// the fx tests open the examples as they are).
+/// The WGSL of the SDK's example [name] — a folder of [fxPluginExamples],
+/// `invert`, `blur` and the rest — which the engine's own tests open as
+/// well (11-08 design ⑥: the fx tests open the examples as they are).
 String fxPluginExample(String name) => File(
   '$fxPluginExamples/$name/plugin.wgsl',
 ).readAsStringSync();

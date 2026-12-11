@@ -14,6 +14,7 @@ import '../theme/app_theme.dart';
 import '../timeline/layer_label_controls.dart'
     show layerMarkChipText, layerStepLabel;
 import '../widgets/app_window.dart';
+import '../widgets/number_pad.dart' show NumberPadField;
 import '../text/app_strings.dart';
 import '../text/pixel_size_label.dart';
 import '../text/text_measure.dart';
@@ -192,7 +193,9 @@ enum ExportCaption {
   codec,
   bitrate,
   quality,
+  compression,
   channels,
+  alpha,
   background,
   gifPalette,
   gifColors,
@@ -215,7 +218,9 @@ enum ExportCaption {
     codec => strings.exCodec,
     bitrate => strings.exBitrate,
     quality => strings.exQuality,
+    compression => strings.exCompression,
     channels => strings.exChannels,
+    alpha => strings.exAlpha,
     background => strings.exBackground,
     gifPalette => strings.exGifPalette,
     gifColors => strings.exGifColors,
@@ -857,14 +862,6 @@ class ExportFormatModule extends StatelessWidget {
     ),
   );
 
-  Widget _qualityRow() => ExportJpgQualityRow(
-    keyValue: '$keyPrefix-quality',
-    quality: selection.jpgQuality,
-    onChanged: enabled
-        ? (quality) => _change(selection.copyWith(jpgQuality: quality))
-        : null,
-  );
-
   Widget _channelsRow() => ExportChoiceRow<ExportChannels>(
     caption: ExportCaption.channels,
     keyPrefix: '$keyPrefix-channels',
@@ -873,6 +870,23 @@ class ExportFormatModule extends StatelessWidget {
     keyOf: (channels) => channels.jsonValue,
     labelOf: (channels) => channels.name.toUpperCase(),
     onSelect: (channels) => _change(selection.copyWith(channels: channels)),
+    enabledFor: (_) => enabled,
+  );
+
+  /// Whether a still that keeps alpha keeps its colour straight or
+  /// multiplied by it (I-214-Q1 = 1, 유저 2026-12-10 「알파 형식 공통 곧은/미리
+  /// 곱한 알파」).
+  Widget _alphaRow() => ExportChoiceRow<ExportAlphaKind>(
+    caption: ExportCaption.alpha,
+    keyPrefix: '$keyPrefix-alpha',
+    values: ExportAlphaKind.values,
+    selected: selection.alphaKind,
+    keyOf: (kind) => kind.jsonValue,
+    labelOf: (kind) => switch (kind) {
+      ExportAlphaKind.straight => AppText.strings.exAlphaStraight,
+      ExportAlphaKind.premultiplied => AppText.strings.exAlphaPremultiplied,
+    },
+    onSelect: (kind) => _change(selection.copyWith(alphaKind: kind)),
     enabledFor: (_) => enabled,
   );
 
@@ -911,8 +925,6 @@ class ExportFormatModule extends StatelessWidget {
     final showBitrate = selection.isVideo && selection.videoCodec.takesBitrate;
     final showGif =
         selection.isVideo && selection.container == ExportVideoContainer.gif;
-    final showQuality =
-        selection.isStill && selection.stillFormat == ExportStillFormat.jpg;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -920,18 +932,135 @@ class ExportFormatModule extends StatelessWidget {
         if (selection.isVideo && codecs.length > 1) _codecRow(codecs),
         if (showBitrate) _bitrateRow(),
         if (showGif) ..._gifRows(),
-        if (showQuality) _qualityRow(),
+        if (selection.isStill)
+          ExportStillFormatRows(
+            keyPrefix: keyPrefix,
+            image: selection,
+            onChanged: enabled ? _change : null,
+          ),
         if (showChannels) _channelsRow(),
+        if (selection.offersAlphaKind) _alphaRow(),
         if (showBackground) _backgroundRow(),
       ],
     );
   }
 }
 
-/// 품질: a JPG's quality, 1–100 — ONE row wherever a JPG is written, a cel
-/// or a paper document.
-class ExportJpgQualityRow extends StatelessWidget {
-  const ExportJpgQualityRow({
+/// A still format's own rows — what its file is packed by: a JPG's quality,
+/// a PNG's deflate level, a TGA's run-length switch, a TIFF's compression,
+/// a WebP lossless or lossy and its quality — ONE set wherever a still is
+/// written, a cel or a paper document, as the JPG's quality was alone
+/// ([ExportQualityRow]).
+///
+/// 🗣️I-214-Q1 = 1 (유저 2026-12-10 「업계에 흔한 것만」): TGA compressed or not,
+/// TIFF none / LZW / Deflate, PNG fast ↔ small — every one loses nothing —
+/// and WebP lossless / lossy + quality (-Q2 = 1, libwebp). A lossless
+/// WebP's quality row stays, unasked, where the lossy one asks it: the row
+/// is there for both, as every row is (no UI that pops into existence).
+class ExportStillFormatRows extends StatelessWidget {
+  const ExportStillFormatRows({
+    super.key,
+    required this.keyPrefix,
+    required this.image,
+    required this.onChanged,
+  });
+
+  /// Leads each row's key: `-quality`, `-png-level`, `-tga-rle-…`,
+  /// `-tiff-…`, `-webp-…` and `-webp-quality`.
+  final String keyPrefix;
+  final ExportFormatSelection image;
+
+  /// Null while the window is busy.
+  final ValueChanged<ExportFormatSelection>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final changed = onChanged;
+    return switch (image.stillFormat) {
+      ExportStillFormat.jpg => ExportQualityRow(
+        keyValue: '$keyPrefix-quality',
+        quality: image.jpgQuality,
+        onChanged: changed == null
+            ? null
+            : (quality) => changed(image.copyWith(jpgQuality: quality)),
+      ),
+      ExportStillFormat.png => ExportModuleRow(
+        caption: ExportCaption.compression,
+        child: FieldSlider(
+          key: ValueKey<String>('$keyPrefix-png-level'),
+          value: image.pngLevel.toDouble(),
+          min: exportPngFastest.toDouble(),
+          max: exportPngSmallest.toDouble(),
+          divisions: exportPngSmallest - exportPngFastest,
+          onChanged: changed == null
+              ? null
+              : (next) => changed(image.copyWith(pngLevel: next.round())),
+        ),
+      ),
+      ExportStillFormat.tga => ExportChoiceRow<bool>(
+        caption: ExportCaption.compression,
+        keyPrefix: '$keyPrefix-tga-rle',
+        values: const [true, false],
+        selected: image.tgaRunLength,
+        keyOf: (on) => on ? 'on' : 'off',
+        labelOf: (on) =>
+            on ? AppText.strings.commonOn : AppText.strings.commonOff,
+        onSelect: (on) => changed?.call(image.copyWith(tgaRunLength: on)),
+        enabledFor: (_) => changed != null,
+      ),
+      ExportStillFormat.tiff => ExportChoiceRow<ExportTiffCompression>(
+        caption: ExportCaption.compression,
+        keyPrefix: '$keyPrefix-tiff',
+        values: ExportTiffCompression.values,
+        selected: image.tiffCompression,
+        keyOf: (compression) => compression.jsonValue,
+        labelOf: (compression) => switch (compression) {
+          ExportTiffCompression.none => AppText.strings.commonNone,
+          ExportTiffCompression.lzw => 'LZW',
+          ExportTiffCompression.deflate => 'Deflate',
+        },
+        onSelect: (compression) =>
+            changed?.call(image.copyWith(tiffCompression: compression)),
+        enabledFor: (_) => changed != null,
+      ),
+      ExportStillFormat.webp => _webpRows(changed),
+      ExportStillFormat.psd ||
+      ExportStillFormat.bmp => const SizedBox.shrink(),
+    };
+  }
+
+  /// A WebP's two rows: lossless or lossy, and the lossy one's quality —
+  /// the row there for both, asked only of the lossy.
+  Widget _webpRows(ValueChanged<ExportFormatSelection>? changed) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      ExportChoiceRow<bool>(
+        caption: ExportCaption.compression,
+        keyPrefix: '$keyPrefix-webp',
+        values: const [false, true],
+        selected: image.webpLossy,
+        keyOf: (lossy) => lossy ? 'lossy' : 'lossless',
+        labelOf: (lossy) => lossy
+            ? AppText.strings.exWebpLossy
+            : AppText.strings.exWebpLossless,
+        onSelect: (lossy) => changed?.call(image.copyWith(webpLossy: lossy)),
+        enabledFor: (_) => changed != null,
+      ),
+      ExportQualityRow(
+        keyValue: '$keyPrefix-webp-quality',
+        quality: image.webpQuality,
+        onChanged: changed == null || !image.webpLossy
+            ? null
+            : (quality) => changed(image.copyWith(webpQuality: quality)),
+      ),
+    ],
+  );
+}
+
+/// 품질: a lossy file's quality, 1–100 — ONE row wherever a JPG or a lossy
+/// WebP is written, a cel or a paper document.
+class ExportQualityRow extends StatelessWidget {
+  const ExportQualityRow({
     super.key,
     required this.keyValue,
     required this.quality,
@@ -1076,13 +1205,11 @@ class ExportPaperFormatModule extends StatelessWidget {
             ),
           ],
         ),
-        if (pictured && image.stillFormat == ExportStillFormat.jpg)
-          ExportJpgQualityRow(
-            keyValue: '$keyPrefix-quality',
-            quality: image.jpgQuality,
-            onChanged: changed == null
-                ? null
-                : (quality) => changed(image.copyWith(jpgQuality: quality)),
+        if (pictured)
+          ExportStillFormatRows(
+            keyPrefix: keyPrefix,
+            image: image,
+            onChanged: changed,
           ),
       ],
     );
@@ -1322,7 +1449,7 @@ class ExportSequenceNamingModule extends StatelessWidget {
         SizedBox(
           width: 64,
           child: _DigitsField(
-            widgetKey: const ValueKey<String>('export-naming-digits-field'),
+            keyValue: 'export-naming-digits-field',
             digits: naming.digits,
             enabled: enabled,
             onChanged: (digits) => onChanged(naming.copyWith(digits: digits)),
@@ -1338,13 +1465,13 @@ class _DigitsField extends StatefulWidget {
     required this.digits,
     required this.enabled,
     required this.onChanged,
-    this.widgetKey,
+    required this.keyValue,
   });
 
   final int digits;
   final bool enabled;
   final ValueChanged<int> onChanged;
-  final Key? widgetKey;
+  final String keyValue;
 
   @override
   State<_DigitsField> createState() => _DigitsFieldState();
@@ -1365,12 +1492,11 @@ class _DigitsFieldState extends State<_DigitsField> {
   Widget build(BuildContext context) {
     return AppWindowField(
       label: AppText.strings.exDigits,
-      child: TextField(
-        key: widget.widgetKey,
+      // Typed on the number pad under the box (F-683-Q1 b).
+      child: NumberPadField(
+        keyValue: widget.keyValue,
         controller: _controller,
         enabled: widget.enabled,
-        keyboardType: TextInputType.number,
-        inputFormatters: typedText(halfWidthDigitsOnly),
         onChanged: (value) {
           final parsed = halfWidthInt(value);
           if (parsed != null) {
@@ -1649,7 +1775,7 @@ class ExportCelNamingModule extends StatelessWidget {
             SizedBox(
               width: 64,
               child: _DigitsField(
-                widgetKey: const ValueKey<String>('export-cel-digits-field'),
+                keyValue: 'export-cel-digits-field',
                 digits: naming.frameDigits,
                 enabled: enabled,
                 onChanged: (digits) =>

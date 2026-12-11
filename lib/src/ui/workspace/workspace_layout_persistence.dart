@@ -92,6 +92,7 @@ class _WorkspaceLayoutPersistence {
         _state._openRails = defaultOpenRails();
         _state._bottomDockCollapsed = false;
         _state._regionOnTop = false;
+        _state._colorView.value = ColorPickerView.wheel;
         _state._brushValuesOnStrip.value = false;
         _state._railToolsOnly.value = false;
       });
@@ -138,6 +139,10 @@ class _WorkspaceLayoutPersistence {
       _state._lockedTabIds = restored.lockedTabIds;
       _state._bottomDockCollapsed = payload['bottomCollapsed'] == true;
       _state._regionOnTop = payload['regionOnTop'] == true;
+      // A name this build does not know, or none, is the wheel.
+      _state._colorView.value =
+          ColorPickerView.values.asNameMap()[payload['colorView']] ??
+          ColorPickerView.wheel;
       _state._brushValuesOnStrip.value =
           payload['brushValuesOnStrip'] == true;
       _state._railToolsOnly.value = payload['railToolsOnly'] == true;
@@ -282,6 +287,7 @@ class _WorkspaceLayoutPersistence {
           _state._storyboardTrackLaneHeight.value,
     'openRails': _state._openRails.toList()..sort(),
     'regionOnTop': _state._regionOnTop,
+    'colorView': _state._colorView.value.name,
     'brushValuesOnStrip': _state._brushValuesOnStrip.value,
     'railToolsOnly': _state._railToolsOnly.value,
     'brushPresetView': _state._brushPresetView.value.toJson(),

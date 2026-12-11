@@ -180,13 +180,12 @@ const ledger = <String, Why>{
   // The cut pill's name cell, read alone since its ＋ is zoned apart from
   // it round the cut's name (F-463) — the fx pill's door.
   "cut_command_group.dart | 'cut-menu-button'": Why.aSecondLevel,
-  // The brush settings' wrench (I-141): it opens the brush's detail window
-  // and runs nothing.
-  "brush/brush_settings_panel.dart | 'brush-detail-button'":
-      Why.aSecondLevel,
   // The tool size rack's ＋ (I-170): it opens the number pad on the size in
   // hand and runs nothing — the rack takes what the pad's ✓ hands back.
   'panels/tool_size_preset_panel.dart | addKey': Why.aSecondLevel,
+  // A panel's ⋮ on its sill (I-212): it opens the panel's settings and
+  // runs nothing.
+  'panels/panel_sill.dart | keyValue': Why.aSecondLevel,
 
   // ── IN A WINDOW ─────────────────────────────────────────────────────
   "brush/brush_tip_picker.dart | 'brush-tip-delete'": Why.inAWindow,
@@ -217,6 +216,11 @@ const ledger = <String, Why>{
           "'instruction-def-edit-\${def.id}'":
       Why.inAWindow,
   "dialogs/memory_settings_section.dart | 'memory-allowance-automatic'":
+      Why.inAWindow,
+  // A header box's own 🗑 in the paper fitting window (I-197-Q5): a row a
+  // box, in its window.
+  'dialogs/sheet_form_fitting_window.dart | '
+          "'sheet-form-fitting-box\$box-remove'":
       Why.inAWindow,
   // The import window's 「모두 선택」 (H91): its list's rows, in its window.
   "import/import_file_table.dart | 'import-select-all'": Why.inAWindow,
@@ -274,24 +278,13 @@ const ledger = <String, Why>{
   // 패널 안의 미디어-임포트 이런식으로 패널 안 항목도 깔끔하게 삭제」 — the
   // shelves 「브러시 라이브러리」 and 「패널 안」 with every button they held
   // (I-148's reset beside the wrench was the library's too).
-  "brush/brush_preset_panel.dart | 'brush-preset-import-button'":
-      Why.declined,
-  "brush/brush_settings_panel.dart | 'brush-reset-button'": Why.declined,
-  "color/color_palettes.dart | 'palette-new'": Why.declined,
   "conte/conte_tab_host.dart | 'conte-format-button'": Why.declined,
   "envelope/cut_envelope_tab_host.dart | 'envelope-format-button'":
       Why.declined,
   "media/media_pool_panel.dart | 'media-import-button'": Why.declined,
-  // The pool's two view buttons (asset-placement-presets Q6): a way of
-  // looking at the panel, as the import button is a way into it.
-  "media/media_pool_panel.dart | 'media-view-icons'": Why.declined,
-  "media/media_pool_panel.dart | 'media-view-presets'": Why.declined,
   "timesheet_tab_host.dart | 'timesheet-format-button'": Why.declined,
   "timesheet_tab_host.dart | 'timesheet-data-mode-toggle-button'":
       Why.declined,
-  // The tool size rack's delete (I-170, 2026-11-14): a button inside a
-  // panel, as the pool's import above is — F-580's 「패널 안 항목」.
-  'panels/tool_size_preset_panel.dart | deleteKey': Why.declined,
   // The stopwatch's four (I-195, 2026-12-08): buttons inside a panel of no
   // tool, as the rack's delete is — F-580's 「패널 안 항목」.
   "panels/stopwatch_panel.dart | 'stopwatch-run-button'": Why.declined,

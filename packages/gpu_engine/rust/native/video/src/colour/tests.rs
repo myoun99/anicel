@@ -10,7 +10,8 @@
 //! `from_rgba` (till 2026-11-15).
 
 use super::{
-    BT601, BT709, Colours, Decoded, MATRICES, Sums, UNSPECIFIED, code_of, name_of, nv12_bytes, nv12_of, rgba_of,
+    BT601, BT709, Colours, Decoded, Deep, MATRICES, Sums, UNSPECIFIED, code_of, name_of, nv12_bytes, nv12_of,
+    nv12_of_deep, rgba_of, rgba_of_deep,
 };
 
 /// The C test's frame: 4×4 in rows of 8, the chroma 6 rows down, every
@@ -243,4 +244,115 @@ fn a_table_reads_and_names_its_codes() {
     assert_eq!(name_of(&table, 6), Some("SMPTE170M"));
     assert_eq!(name_of(&table, 9), None);
     assert_eq!(name_of(&[("unnamed", UNSPECIFIED)], UNSPECIFIED), None, "2 is never written");
+}
+
+/// A run of noise bytes, the same each call.
+fn noise(count: usize) -> Vec<u8> {
+    let mut seed = 0x9e37_79b9u32;
+    (0..count)
+        .map(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed as u8
+        })
+        .collect()
+}
+
+/// `nv12` (`width`×`height`, padded as [`nv12_of`] lays it) as a deep
+/// 4:2:2 frame — every chroma row its block's — each sample shifted up by
+/// `extra` bits, plus `low` in the bits it shifted in: planes Y, Cb, Cr.
+fn deep_of(nv12: &[u8], (width, height): (usize, usize), extra: u32, low: u16) -> [Vec<u16>; 3] {
+    let (padded, rows) = (width + (width & 1), height + (height & 1));
+    let up = |byte: u8| (u16::from(byte) << extra) | low;
+    let luma = (0..height).flat_map(|y| nv12[y * padded..][..width].iter().map(|&b| up(b))).collect();
+    let half = padded / 2;
+    let chroma = |at: usize| -> Vec<u16> {
+        (0..height).flat_map(|y| (0..half).map(move |x| up(nv12[padded * rows + (y / 2) * padded + x * 2 + at]))).collect()
+    };
+    [luma, chroma(0), chroma(1)]
+}
+
+// 🚨The deep law is the eight-bit law at its depth: a frame of eight-bit
+// values shifted up to 10 or 12 bits comes out as [`rgba_of`] makes them,
+// every pixel, by every row of sums.
+#[test]
+fn a_deep_frame_of_eight_bit_values_is_what_the_eight_bit_law_makes() {
+    let (width, height) = (7, 5);
+    let nv12 = noise(nv12_bytes(width, height));
+    for extra in [2, 4] {
+        let [y, cb, cr] = deep_of(&nv12, (width, height), extra, 0);
+        let frame =
+            Deep { planes: [&y, &cb, &cr], strides: [width, 4, 4], alpha: None, depth: 8 + extra, chroma_shift: 1 };
+        for sums in MATRICES.iter().flat_map(|(_, rows)| rows) {
+            let (mut deep, mut eight) = (vec![0u8; width * height * 4], vec![0u8; width * height * 4]);
+            assert!(rgba_of_deep(&frame, (width, height), *sums, &mut deep));
+            assert!(rgba_of(&nv12, (width, height), *sums, &mut eight));
+            assert_eq!(deep, eight, "{} bits, {sums:?}", 8 + extra);
+        }
+    }
+}
+
+// The bits past eight count: a 10-bit studio luma of 64 + 3 lifts black
+// off 0 where 64 leaves it there — the sum's own fraction, not the
+// sample's top byte — and 4:4:4 chroma is each pixel's own.
+#[test]
+fn the_bits_past_eight_are_summed_before_they_are_dropped() {
+    let grey = |l: u16, cb: u16, cr: u16| {
+        let ([y], [b], [r]) = ([l], [cb], [cr]);
+        let frame = Deep { planes: [&[y], &[b], &[r]], strides: [1; 3], alpha: None, depth: 10, chroma_shift: 0 };
+        let mut rgba = [0u8; 4];
+        assert!(rgba_of_deep(&frame, (1, 1), BT601[0], &mut rgba));
+        rgba
+    };
+    assert_eq!(grey(64, 512, 512), [0, 0, 0, 255]);
+    // 298 · 3 / 4 of a step: 0.87 of one — rounds to 1.
+    assert_eq!(grey(64 + 3, 512, 512), [1, 1, 1, 255]);
+    assert_eq!(grey(940, 512, 512), [255, 255, 255, 255]);
+    let mut two = [0u8; 8];
+    let (y, cb, cr) = ([500u16, 500], [512u16, 300], [512u16, 800]);
+    let frame = Deep { planes: [&y, &cb, &cr], strides: [2; 3], alpha: None, depth: 10, chroma_shift: 0 };
+    assert!(rgba_of_deep(&frame, (2, 1), BT601[0], &mut two));
+    assert_eq!(two[0], two[1], "the left pixel neutral");
+    assert!(two[4] > two[5] && two[6] < two[4], "the right one its own red: {two:?}");
+}
+
+// An alpha plane is scaled to eight bits, rounded — its top 255, half
+// 128, none 0 — and a frame without one is opaque.
+#[test]
+fn a_deep_alpha_is_scaled_to_eight_bits() {
+    let ([y], [c]) = ([512u16], [512u16]);
+    for (depth, sample, want) in [(10, 1023, 255), (10, 512, 128), (10, 0, 0), (12, 4095, 255), (12, 2048, 128)] {
+        let alpha = [sample];
+        let frame = Deep { planes: [&[y], &[c], &[c]], strides: [1; 3], alpha: Some((&alpha, 1)), depth, chroma_shift: 0 };
+        let mut rgba = [0u8; 4];
+        assert!(rgba_of_deep(&frame, (1, 1), BT601[0], &mut rgba));
+        assert_eq!(rgba[3], want, "{depth} bits, {sample}");
+    }
+}
+
+// Laid as NV12: each luma rounded to eight bits, each pair the mean of
+// its 2×2 block's chroma — a 4:2:2 frame's two rows — and an odd frame
+// padded with its own edge.
+#[test]
+fn a_deep_frame_is_laid_as_nv12_rounded_and_averaged() {
+    // 3×3, 4:2:2 at 10 bits: chroma two samples a row.
+    let y: Vec<u16> = (0..9).map(|at| 400 + at * 4 + 2).collect();
+    let cb: Vec<u16> = vec![100, 200, 300, 400, 500, 600];
+    let cr: Vec<u16> = vec![900, 800, 700, 600, 500, 400];
+    let frame = Deep { planes: [&y, &cb, &cr], strides: [3, 2, 2], alpha: None, depth: 10, chroma_shift: 1 };
+    let mut nv12 = vec![0u8; nv12_bytes(3, 3)];
+    assert!(nv12_of_deep(&frame, (3, 3), &mut nv12));
+    let eight = |sample: u16| ((sample + 2) >> 2) as u8;
+    assert_eq!(nv12[0..4], [eight(402), eight(406), eight(410), eight(410)], "a row padded with its edge");
+    assert_eq!(nv12[12..16], nv12[8..12], "the last row repeated");
+    // Rows 0 and 1 of chroma column 0: (100 + 300) / 2 = 200 → 50; Cr (900 + 700) / 2 = 800 → 200.
+    assert_eq!(nv12[16..18], [50, 200]);
+    // Rows 2 and its repeat: 500 → 125; 500 → 125.
+    assert_eq!(nv12[20..22], [125, 125]);
+    let mut untouched = vec![7u8; nv12.len()];
+    let short = Deep { planes: [&y[..8], &cb, &cr], ..frame };
+    assert!(!nv12_of_deep(&short, (3, 3), &mut untouched), "a luma short of the last sample");
+    assert!(!rgba_of_deep(&short, (3, 3), BT601[0], &mut [0u8; 36]));
+    assert!(untouched.iter().all(|&byte| byte == 7), "and nothing written");
 }

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:anicel/src/models/effect_parameter_spec.dart';
 import 'package:anicel/src/models/fx_plugin_description.dart';
 import 'package:anicel/src/services/fx_plugins/fx_plugin_bundle.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,7 +24,15 @@ void main() {
       for (final folder in folders)
         folder.uri.pathSegments.lastWhere((segment) => segment.isNotEmpty),
     ];
-    expect(names, ['blur', 'invert', 'layer', 'shadow']);
+    expect(names, [
+      'blink',
+      'blur',
+      'invert',
+      'iris',
+      'layer',
+      'shadow',
+      'shared_blur',
+    ]);
     for (final (index, folder) in folders.indexed) {
       final said = File(
         '${folder.path}/$fxPluginDescriptionEntry',
@@ -34,6 +43,35 @@ void main() {
         reason: said,
       );
     }
+  });
+
+  test('Iris says every kind of value the app reads — a point, a menu, an '
+      'angle and a checkbox among them (fx-plugin-sdk-fixes-before-release '
+      '④)', () {
+    final said = File(
+      '$fxPluginExamples/iris/$fxPluginDescriptionEntry',
+    ).readAsStringSync();
+    final specs = FxPluginDescription.read(said)!.parameters;
+    expect(
+      [for (final spec in specs) (spec.id, spec.unit)],
+      [
+        ('center', EffectParameterUnit.point),
+        ('radius', EffectParameterUnit.number),
+        ('shape', EffectParameterUnit.choice),
+        ('rotation', EffectParameterUnit.degrees),
+        ('outside', EffectParameterUnit.color),
+        ('through', EffectParameterUnit.layer),
+        ('inverted', EffectParameterUnit.flag),
+      ],
+    );
+    expect(
+      [for (final choice in specs[2].choices) choice.label],
+      ['Circle', 'Square', 'Diamond'],
+    );
+    expect(
+      (specs[3].minimum, specs[3].maximum, specs[6].defaultValue),
+      (-360, 360, 0),
+    );
   });
 
   test('the Shadow the command packed opens as its example', () {

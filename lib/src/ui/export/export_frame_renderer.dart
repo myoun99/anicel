@@ -332,6 +332,7 @@ class ExportFrameRenderer {
     _onTheEngine(_drawn).dispose();
     _handedOut.dispose();
     _looks.letGo();
+    session.movieCels.letGo(this);
   }
 
   /// [frame] — one this renderer holds — as a picture of the caller's own
@@ -355,9 +356,11 @@ class ExportFrameRenderer {
 
   /// Decodes the movie pictures [cut] shows at [frameIndex] before its
   /// composite is planned: export walks frames nobody is looking at, so
-  /// nothing else will have (the playback warmer awaits the same call).
+  /// nothing else will have (the playback warmer awaits the same call). The
+  /// cut being exported keeps its movies open until the run is over
+  /// ([dispose]).
   Future<void> _hydrate(Cut cut, int frameIndex) =>
-      session.movieCels.hydrate(cut, frameIndex);
+      session.movieCels.hydrate(cut, frameIndex, keeps: this);
 
   /// Cuts whose FX-stripped view has already been built (memoized: the
   /// stream renders the same cut for many frames) — keyed by the cut
@@ -493,6 +496,7 @@ class ExportFrameRenderer {
       pasteboardReach: _film().pasteboardReach,
       paintPaper: under != null,
       paperBackground: under ?? session.projectSettings.projectBackground,
+      look: null,
     );
   }
 

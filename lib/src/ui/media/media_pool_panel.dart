@@ -29,7 +29,6 @@ import '../dialogs/folder_pick_flow.dart';
 
 import '../text/app_strings.dart';
 import '../text/text_measure.dart';
-import '../theme/app_theme.dart' show AppColors;
 import '../widgets/app_window.dart'
     show AppWindowAction, AppWindowActionEmphasis;
 import '../widgets/overflow_scrollers.dart';
@@ -70,12 +69,61 @@ import '../session/project_import_doors.dart' show ProjectImportDoors;
 ///
 /// Pure widget: the workspace wires it to the session's pool API; pickers
 /// and the file-existence probe are injectable for tests.
+/// The pool's import, on its sill: it opens the import window on the pool.
+///
+/// 🗣️I-212 (유저 2026-12-10): 「미디어풀패널은 임포트,설정버튼(보기전환)」 ·
+/// I-212-Q3: 「둘 다 파일 열기」 — the brush library's import wears the open
+/// door too. ↩️An accent ＋ on a row over the files. Before that it opened
+/// an OS picker and copied whatever came back — no window, no choice, and
+/// a 3GB movie duplicated before anyone could say otherwise.
+Widget mediaPoolImportButton({required VoidCallback onPressed}) =>
+    AppIconButton(
+      keyValue: 'media-import-button',
+      // The window it opens, by that window's own title: the pool once held
+      // sound only, and 「오디오 불러오기」 outlived it (유저 10-09).
+      tooltip: AppText.strings.imImport,
+      size: AppIconButtonSize.dense,
+      icon: const Icon(Icons.file_open_outlined),
+      onPressed: onPressed,
+    );
+
+/// The pool's ⋮ (I-212): how it shows its files ([MediaPoolView]) — as
+/// its presets place them, and a line each or big pictures.
+///
+/// 🗣️asset-placement-presets Q6 (유저 2026-11-17) stood the two on the row
+/// over the files; I-212-Q1 (유저 2026-12-10) moved them in here. A line
+/// each or big pictures is one row since F-691 ([PanelFlyoutSwitch]).
+List<PanelFlyoutEntry> mediaPoolSettingsEntries(
+  ValueNotifier<MediaPoolView> view,
+) {
+  final strings = AppText.strings;
+  final now = view.value;
+  return [
+    PanelFlyoutItem(
+      keyValue: 'media-view-presets',
+      label: strings.mediaViewPresets,
+      icon: Icons.style_outlined,
+      checked: now.presets,
+      onSelected: () =>
+          view.value = view.value.copyWith(presets: !view.value.presets),
+    ),
+    const PanelFlyoutDivider(),
+    (false, true).asFlyoutSwitch(
+      keyValue: 'media-view',
+      now: now.icons,
+      faceOf: (icons) => icons
+          ? (label: strings.mediaViewIcons, icon: Icons.grid_view_outlined)
+          : (label: strings.mediaViewList, icon: Icons.view_list_outlined),
+      onSwitched: (icons) => view.value = view.value.copyWith(icons: icons),
+    ),
+  ];
+}
+
 class MediaPoolPanel extends StatelessWidget {
   const MediaPoolPanel({
     super.key,
     required this.assets,
     required this.usesOf,
-    required this.onImportRequested,
     required this.onRenameAsset,
     required this.onRelinkAsset,
     required this.onRemoveAsset,
@@ -94,7 +142,6 @@ class MediaPoolPanel extends StatelessWidget {
     this.conformBytes = const <String, int>{},
     this.onRelinkMissing,
     this.view = const MediaPoolView(),
-    this.onViewChanged,
     this.factsOf = _nothingRead,
     this.soundOf = _nothingHeard,
     this.clock = (rate: ProjectFrameRate.fps24, speed: noPull),
@@ -109,12 +156,6 @@ class MediaPoolPanel extends StatelessWidget {
   /// ONE answer, so the three cannot disagree.
   final Iterable<String> Function(String path) usesOf;
 
-  /// Opens the import window on the media pool.
-  ///
-  /// The ＋ used to open an OS picker and copy whatever came back — no
-  /// window, no choice, and a 3GB movie duplicated before anyone could
-  /// say otherwise. It now goes where every other import already went.
-  final VoidCallback onImportRequested;
   final void Function(String path, String name) onRenameAsset;
 
   /// The grants come along because relinking is a PICK: the token minted
@@ -203,10 +244,6 @@ class MediaPoolPanel extends StatelessWidget {
   /// How the pool shows its files — a line each or big pictures, each as
   /// it is or as its preset places it ([MediaPoolView]).
   final MediaPoolView view;
-
-  /// Asks for another [view] — the two buttons right of the ＋. Null keeps
-  /// the view as it is, the buttons with nothing to do.
-  final ValueChanged<MediaPoolView>? onViewChanged;
 
   /// What the session has read of a file beyond its entry — its picture's
   /// size, its sound's rate and channels — null while it has not.
@@ -552,8 +589,6 @@ class MediaPoolPanel extends StatelessWidget {
       key: const ValueKey<String>('media-browser-panel'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _toolbar(),
-        const Divider(height: 1),
         _missingBanner(colorScheme),
         Expanded(child: _content(colorScheme)),
       ],
@@ -561,58 +596,6 @@ class MediaPoolPanel extends StatelessWidget {
   }
 
   /// The ＋, and right of it the two view buttons.
-  Widget _toolbar() {
-    final strings = AppText.strings;
-    final changeView = onViewChanged;
-    return SizedBox(
-      height: 36,
-      child: Row(
-        children: [
-          const SizedBox(width: 4),
-          AppIconButton(
-            keyValue: 'media-import-button',
-            // The window it opens, by that window's own title: the pool
-            // once held sound only, and 「오디오 불러오기」 outlived it
-            // (유저 10-09).
-            tooltip: strings.imImport,
-            // 「＋가 있는 모든 곳, 공통적으로」.
-            icon: Icon(Icons.add, color: AppColors.addGlyph(enabled: true)),
-            onPressed: onImportRequested,
-          ),
-          const Spacer(),
-          // 🗣️asset-placement-presets Q6 (유저 2026-11-17): 「시안대로 —
-          // 위 툴바(＋ 줄 오른쪽)」. The preset face is a state, lit as
-          // every on button is; the shape button draws the view a press
-          // goes to.
-          AppIconButton(
-            keyValue: 'media-view-presets',
-            tooltip: strings.mediaViewPresets,
-            icon: const Icon(Icons.style_outlined),
-            isSelected: view.presets,
-            onPressed: changeView == null
-                ? null
-                : () => changeView(view.copyWith(presets: !view.presets)),
-          ),
-          AppIconButton(
-            keyValue: 'media-view-icons',
-            tooltip: view.icons
-                ? strings.mediaViewList
-                : strings.mediaViewIcons,
-            icon: Icon(
-              view.icons
-                  ? Icons.view_list_outlined
-                  : Icons.grid_view_outlined,
-            ),
-            onPressed: changeView == null
-                ? null
-                : () => changeView(view.copyWith(icons: !view.icons)),
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
-    );
-  }
-
   /// The files as the view shows them — or the line that says there are
   /// none, where the first would be.
   Widget _content(ColorScheme colorScheme) {
@@ -640,7 +623,7 @@ class MediaPoolPanel extends StatelessWidget {
               padding: const EdgeInsets.only(left: 2),
               child: _captionOf(context, asset),
             ),
-            tileOf: _lineOf,
+            tileOf: _tileOf,
             soundOf: soundOf,
             frameRate: clock.rate,
           )
@@ -666,18 +649,22 @@ class MediaPoolPanel extends StatelessWidget {
   );
 
   /// The pinned part of [asset]'s line: what it is, its name — or what its
-  /// preset places, in the preset face — and the two buttons on it.
-  Widget _nameOf(BuildContext context, MediaAsset asset) => Row(
-    children: [
-      const SizedBox(width: 8),
-      _markOf(asset, Theme.of(context).colorScheme),
-      const SizedBox(width: 6),
-      Expanded(child: _captionOf(context, asset)),
-    ],
+  /// preset places, in the preset face — and the button on it; the grip
+  /// that carries the file off ([MediaPoolList.nameOf]).
+  Widget _nameOf(BuildContext context, MediaAsset asset) => _gripOf(
+    asset,
+    Row(
+      children: [
+        const SizedBox(width: 8),
+        _markOf(asset, Theme.of(context).colorScheme),
+        const SizedBox(width: 6),
+        Expanded(child: _captionOf(context, asset)),
+      ],
+    ),
   );
 
-  /// The line's name — or what its preset places — and the two buttons on
-  /// it: the list's name cell after its mark, and an icon box's caption.
+  /// The line's name — or what its preset places — and the button on it:
+  /// the list's name cell after its mark, and an icon box's caption.
   Widget _captionOf(BuildContext context, MediaAsset asset) {
     final colorScheme = Theme.of(context).colorScheme;
     return Row(
@@ -694,22 +681,20 @@ class MediaPoolPanel extends StatelessWidget {
                 : _placeOnHover(asset, _fileNameOf(asset, colorScheme)),
           ),
         ),
-        // F-118 — the mark is a way to WHERE: 「해당 버튼 누르면 공용창
-        // 띄워서 어디서 쓰는지 리스트로 표시하도록」. On a line nothing uses
-        // it stays in its place, dimmed with nothing to open (「없다가
-        // 생기는 UI 금지」), so the name does not move when the last use
-        // goes — and its tooltip names what it opens, which is true of both.
-        flyoutRowButton(
-          _usesRow(context, asset),
-          size: AppIconButtonSize.micro,
-        ),
         _menuOf(context, asset),
       ],
     );
   }
 
-  /// Where [asset] is used ([_showUses]), as the ROW it is: the line's mark
-  /// draws it ([flyoutRowButton]) and the line's press menu lists it.
+  /// Where [asset] is used ([_showUses]): the last row of the line's menus,
+  /// after a rule ([_assetRows]) — dark on a file nothing uses.
+  ///
+  /// 🗣️F-693 (유저 2026-12-10): 「미디어풀패널 쓰는곳 버튼 역시
+  /// 설정버튼(해당 항목 점 3개)에 넣고」. ↩️It was a mark of its own beside
+  /// the ⋯ — F-118's 「해당 버튼 누르면 공용창 띄워서 어디서 쓰는지
+  /// 리스트로 표시하도록」, dimmed in its place where nothing used the file
+  /// (「없다가 생기는 UI 금지」) — and the press menu listed it under the ⋯'s
+  /// rows. The window it opens is F-118's still.
   PanelFlyoutItem _usesRow(BuildContext context, MediaAsset asset) =>
       PanelFlyoutItem(
         keyValue: 'media-asset-in-use-${asset.path}',
@@ -798,23 +783,17 @@ class MediaPoolPanel extends StatelessWidget {
   /// every row acts on the file pressed, and the import, which does not,
   /// stays on the toolbar. Q3: 「메뉴가 열린 패널의 선택범위만 푼다」 — the
   /// pool has no selection, so its menu lets nothing go when it closes.
+  /// Since F-693 the ⋯ lists the same rows ([_assetRows]).
   bool _openPressMenu(BuildContext region, HeldPress held, MediaAsset asset) {
     unawaited(
-      showPressMenu(
-        region,
-        entries: [
-          ..._assetRows(region, asset),
-          const PanelFlyoutDivider(),
-          _usesRow(region, asset),
-        ],
-        held: held,
-      ),
+      showPressMenu(region, entries: _assetRows(region, asset), held: held),
     );
     return true;
   }
 
-  /// What can be done to [asset]: the line's ⋯ list, and the top of its
-  /// press menu ([_openPressMenu]). [context] is where a row's window opens.
+  /// What can be done to [asset], then where it is used ([_usesRow]): the
+  /// line's ⋯ list and its press menu ([_openPressMenu]) alike. [context]
+  /// is where a row's window opens.
   List<PanelFlyoutEntry> _assetRows(BuildContext context, MediaAsset asset) => [
     if (onOpenAsset != null)
       PanelFlyoutItem(
@@ -905,36 +884,47 @@ class MediaPoolPanel extends StatelessWidget {
       label: AppText.strings.mediaRemove,
       onSelected: () => _remove(context, asset),
     ),
+    const PanelFlyoutDivider(),
+    _usesRow(context, asset),
   ];
 
-  /// [line] as a drag source: dropping it on an SE block links the sound to
-  /// that block's frame, and on a row places the file there. It lifts on the
-  /// first move for every device (F-126, [OwningDraggable]).
+  /// [line] opening the line's press menu ([_openPressMenu]) wherever it is
+  /// pressed — a list's line whole, its name the grip ([_nameOf]).
   Widget _lineOf(MediaAsset asset, Widget line) => PressMenuRegion(
     onMenu: (region, held) => _openPressMenu(region, held, asset),
-    child: Builder(
-      builder: (context) => OwningDraggable<MediaAssetDragData>(
-        key: ValueKey<String>('media-asset-row-${asset.path}'),
-        data: MediaAssetDragData(path: asset.path, name: asset.name),
-        // 🚨The chip hangs at the POINTER, and a drop target depends on it:
-        // the only position a target is given is `details.offset`, which is
-        // the pointer minus this anchor. Anchored to the child instead — the
-        // default — that offset is short by however far into this line the
-        // grab happened, and the timeline's layer row would name a frame up
-        // to a line's width off. It also reads better: a small chip that
-        // follows the finger rather than one hanging off to the left.
-        dragAnchorStrategy: pointerDragAnchorStrategy,
-        // The chip is built in the drag overlay, which the verdict's scope
-        // does not reach — so the line hands it the channel from here.
-        feedback: MediaAssetDragChip(
-          kind: asset.kind,
-          name: asset.name,
-          path: asset.path,
-          verdict: MediaDropVerdictScope.maybeOf(context),
-        ),
-        childWhenDragging: Opacity(opacity: 0.4, child: line),
-        child: line,
+    child: line,
+  );
+
+  /// An icon box: its press menu ([_lineOf]), and all of it the grip — it
+  /// has no columns to scroll ([_gripOf]).
+  Widget _tileOf(MediaAsset asset, Widget tile) =>
+      _lineOf(asset, _gripOf(asset, tile));
+
+  /// [child] as a drag source: dropping it on an SE block links the sound to
+  /// that block's frame, and on a row places the file there. It lifts on the
+  /// first move for every device (F-126, [OwningDraggable]).
+  Widget _gripOf(MediaAsset asset, Widget child) => Builder(
+    builder: (context) => OwningDraggable<MediaAssetDragData>(
+      key: ValueKey<String>('media-asset-row-${asset.path}'),
+      data: MediaAssetDragData(path: asset.path, name: asset.name),
+      // 🚨The chip hangs at the POINTER, and a drop target depends on it:
+      // the only position a target is given is `details.offset`, which is
+      // the pointer minus this anchor. Anchored to the child instead — the
+      // default — that offset is short by however far into this line the
+      // grab happened, and the timeline's layer row would name a frame up
+      // to a line's width off. It also reads better: a small chip that
+      // follows the finger rather than one hanging off to the left.
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      // The chip is built in the drag overlay, which the verdict's scope
+      // does not reach — so the line hands it the channel from here.
+      feedback: MediaAssetDragChip(
+        kind: asset.kind,
+        name: asset.name,
+        path: asset.path,
+        verdict: MediaDropVerdictScope.maybeOf(context),
       ),
+      childWhenDragging: Opacity(opacity: 0.4, child: child),
+      child: child,
     ),
   );
 }

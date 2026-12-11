@@ -81,6 +81,23 @@ the connection round (2026-11-08) the C amalgamation it was ported from
 was vendored at `packages/qa_native/src/third_party/zstd/`, with the same
 `LICENSE`; the crate's `lib.rs` keeps how it was made.
 
+### libwebp (compiled from C)
+
+The lossy WebP encoder of the engine's `image_encode` crate
+(`packages/gpu_engine/rust/native/image_encode/libwebp`): libwebp
+**1.6.0** (`chromium.googlesource.com/webm/libwebp`), from the release
+tarball `libwebp-1.6.0.tar.gz`, SHA-256
+`e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564` —
+the encoder half unchanged (`src/enc`, `src/dsp` without its MIPS files,
+`src/utils`, `src/webp`, `sharpyuv` and the decoder's headers the encoder
+includes; `README.anicel.md` beside it says so). The crate's `build.rs`
+compiles it with each target's C compiler — the one C the engine compiles
+(I-214-Q2 = 1, 유저 2026-12-10). **BSD-3-Clause** (Google) with Google's
+**Additional IP Rights Grant (Patents)** — the texts are the folder's
+`COPYING` and `PATENTS`, bundled at `assets/licenses/LICENSE-libwebp.txt`
+and `assets/licenses/PATENTS-libwebp.txt` and shown in the app's About ▸
+licenses screen (a binary must reproduce the notice).
+
 ### fdlibm (ported to Dart)
 
 `lib/src/core/alike_maths.dart` is a port of FreeBSD msun's `k_sin.c`,
@@ -141,6 +158,26 @@ NuGet package of it, and the Microsoft terms as the closed-source
 `dxil.dll`'s, which the app does not ship — so the three texts are its
 notice and no agreement to the terms is asked (유저 2026-11-07,
 gpu-engine-feasibility-Q6).
+
+### FFmpeg (ProRes decoder)
+
+FFmpeg 9.1's libavcodec and libavutil, built for the app with the ProRes
+decoder alone — `avcodec_anicel-63.dll` and `avutil_anicel-61.dll` on
+Windows x64 and arm64, `libavcodec_anicel.so` and `libavutil_anicel.so` on Android
+arm64 — which the GPU engine loads while the app runs to read Apple ProRes
+movies, and which ship beside it. **GNU Lesser General Public License
+version 2.1 or later**; no GPL or nonfree part is enabled. Not vendored:
+`packages/gpu_engine/rust/native/video/build.rs` downloads
+`anicel-ffmpeg-9.1-prores-r2.zip` from the app's own GitHub release
+`ffmpeg-9.1-r2` — the zip's and each library's SHA-256 pinned there — and
+the build hook bundles the target's two. The same release carries the
+unmodified upstream source (`ffmpeg-9.1.tar.xz` with its signature) and the
+scripts they were built with. FFmpeg's `COPYING.LGPLv2.1` from the zip is
+bundled at `assets/licenses/LICENSE-FFmpeg-LGPL-2.1.txt` (its digest pinned
+in `build.rs`) and shown in the app's About ▸ licenses screen after
+`assets/licenses/NOTICE-FFmpeg.txt`, which names the release and gives the
+Independent JPEG Group's credit for the libjpeg IDCT (`jrevdct.c`) the
+decoder is built with.
 
 ## Sheet layouts read from other applications
 

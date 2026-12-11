@@ -82,6 +82,7 @@ void main() {
         pasteboardReach: PasteboardReach.whole,
         paintPaper: true,
         paperBackground: const ProjectBackground.color(0xFF00FF00),
+        look: null,
       ),
       surfaceOf: (_) => null,
       live: (

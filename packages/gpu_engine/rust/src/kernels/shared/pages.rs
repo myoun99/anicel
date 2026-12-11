@@ -39,6 +39,7 @@ pub(crate) struct Own {
 /// How a kernel binds pages: as many as a pass can on this device, from
 /// one binding on, and a blank one wherever a pass has fewer — to read, or
 /// to read and put.
+#[derive(Clone)]
 pub(crate) struct Pages {
     first: u32,
     per_pass: usize,
@@ -106,6 +107,16 @@ impl Pages {
     /// `page`.
     pub(crate) fn named(self, name: &'static str) -> Self {
         Self { name, ..self }
+    }
+
+    /// These pages for a pass compiled to bind `count` of them — one at
+    /// least, no more than these bind: as many bindings, from the same
+    /// first, and as many cases of each read and put. Its bindings are the
+    /// first `count` of these pages' [`Pages::resources`], and what a
+    /// kernel binds past these binds where it does past them.
+    pub(crate) fn fewer(&self, count: usize) -> Self {
+        let per_pass = count.clamp(1, self.per_pass);
+        Self { per_pass, blank: self.blank.clone(), ..*self }
     }
 
     /// How many pages a pass binds.

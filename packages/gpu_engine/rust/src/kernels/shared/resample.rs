@@ -309,6 +309,34 @@ impl ResampleModes {
             | 1 << ResampleMode::Bilinear as u32,
     );
 
+    /// Every mode a screen's camera reads in (`screen.rs`'s `Camera`):
+    /// Nearest, Bilinear and Blend.
+    pub(crate) const CAMERA: Self = Self(
+        1 << ResampleMode::Nearest as u32
+            | 1 << ResampleMode::Bilinear as u32
+            | 1 << ResampleMode::Blend as u32,
+    );
+
+    /// These and `other`'s.
+    pub(crate) fn and(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    /// How many modes these are.
+    pub(crate) fn count(self) -> u32 {
+        self.0.count_ones()
+    }
+
+    /// Whether a pass compiled for these reads every map of `other`'s
+    /// modes, to the byte: Blend and Bilinear are the one tent compiled in
+    /// ([`ResampleModes::constants`]' `resample_with_blend`), so a pass of
+    /// either reads both.
+    pub(crate) fn reads(self, other: Self) -> bool {
+        let tent = 1 << ResampleMode::Blend as u32 | 1 << ResampleMode::Bilinear as u32;
+        let read = if self.0 & tent != 0 { self.0 | tent } else { self.0 };
+        read & other.0 == other.0
+    }
+
     /// These and the mode of `words`, a map's as [`ResampleMap::words`]
     /// wrote them — none for the copy, in every pass. A pass's modes are
     /// taken from the very words it is handed, so no map of a mode left
@@ -321,13 +349,14 @@ impl ResampleModes {
     }
 
     /// resample.wgsl's overrides for these modes: Bilinear is Blend's tent,
-    /// compiled in with it.
-    pub(crate) fn constants(self) -> [(&'static str, f64); 3] {
+    /// compiled in with it, and its walk in words besides.
+    pub(crate) fn constants(self) -> [(&'static str, f64); 4] {
         let has = |mode: ResampleMode| f64::from(self.0 >> mode as u32 & 1);
         [
             ("resample_with_blend", has(ResampleMode::Blend).max(has(ResampleMode::Bilinear))),
             ("resample_with_pick", has(ResampleMode::Pick)),
             ("resample_with_nearest", has(ResampleMode::Nearest)),
+            ("resample_with_bilinear", has(ResampleMode::Bilinear)),
         ]
     }
 }
@@ -530,14 +559,39 @@ mod tests {
             assert_eq!(none.with(&moved(mode).words()), none, "{mode:?}");
         }
         let of = |mode| none.with(&turned(mode).words()).constants().map(|(_, on)| on);
-        assert_eq!(of(ResampleMode::Blend), [1.0, 0.0, 0.0]);
-        assert_eq!(of(ResampleMode::Pick), [0.0, 1.0, 0.0]);
-        assert_eq!(of(ResampleMode::Nearest), [0.0, 0.0, 1.0]);
-        assert_eq!(of(ResampleMode::Bilinear), [1.0, 0.0, 0.0]);
+        assert_eq!(of(ResampleMode::Blend), [1.0, 0.0, 0.0, 0.0]);
+        assert_eq!(of(ResampleMode::Pick), [0.0, 1.0, 0.0, 0.0]);
+        assert_eq!(of(ResampleMode::Nearest), [0.0, 0.0, 1.0, 0.0]);
+        assert_eq!(of(ResampleMode::Bilinear), [1.0, 0.0, 0.0, 1.0]);
         let every = modes
             .into_iter()
             .fold(none, |modes, mode| modes.with(&turned(mode).words()));
         assert_eq!(every, ResampleModes::ALL);
-        assert_eq!(ResampleModes::ALL.constants().map(|(_, on)| on), [1.0; 3]);
+        assert_eq!(ResampleModes::ALL.constants().map(|(_, on)| on), [1.0; 4]);
+    }
+
+    // A pass of Blend's tent or of Bilinear's reads the other's maps — the
+    // one tent compiled in —; Nearest and Pick read each their own alone.
+    #[test]
+    fn a_pass_of_either_tent_reads_the_other_s_maps() {
+        let turned = |mode| {
+            let inverse = [0.8, -0.6, 3.0, 0.6, 0.8, 1.0, 0.0, 0.0, 1.0];
+            ResampleMap::new(inverse, 1.0, mode, 10, 10).unwrap()
+        };
+        let of = |modes: &[ResampleMode]| {
+            modes.iter().fold(ResampleModes::default(), |of, &mode| of.with(&turned(mode).words()))
+        };
+        let blend = of(&[ResampleMode::Blend]);
+        let bilinear = of(&[ResampleMode::Bilinear]);
+        let nearest = of(&[ResampleMode::Nearest]);
+        let pick = of(&[ResampleMode::Pick]);
+        assert!(blend.reads(bilinear) && bilinear.reads(blend));
+        assert!(blend.reads(blend) && nearest.reads(nearest));
+        assert!(!nearest.reads(blend) && !nearest.reads(bilinear), "Nearest reads no tent");
+        assert!(!blend.reads(nearest) && !bilinear.reads(pick), "a tent reads no other");
+        let camera = of(&[ResampleMode::Nearest, ResampleMode::Bilinear, ResampleMode::Blend]);
+        assert_eq!(ResampleModes::CAMERA, camera);
+        assert!(camera.reads(nearest.and(bilinear)) && !camera.reads(pick));
+        assert!(nearest.reads(ResampleModes::default()), "the copy, in every pass");
     }
 }

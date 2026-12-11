@@ -1,6 +1,7 @@
 import 'dart:async' show unawaited;
 
 import '../widgets/app_icon_button.dart';
+import '../widgets/number_pad.dart' show NumberPadField;
 import 'package:flutter/material.dart';
 
 import '../../models/app_language.dart';
@@ -16,7 +17,6 @@ import '../text/app_strings.dart';
 import '../text/full_width_numerals.dart';
 import '../widgets/panel_flyout.dart';
 import '../widgets/settings_rows.dart';
-import '../text/typed_text.dart';
 
 /// Audio program 2D: the A/V offset and the sync inspector
 /// (Preferences ▸ Audio).
@@ -477,9 +477,9 @@ class _AudioSettingsSectionState extends State<AudioSettingsSection> {
   }
 }
 
-/// A compact signed-integer field that commits on submit/focus loss and
-/// snaps back to the live value on bad input (mirrors the autosave
-/// minutes field).
+/// A compact signed-integer field, typed on the number pad under it
+/// (F-683-Q1 b), that commits what is typed and snaps back to the live
+/// value on bad input. ↩️It committed on submit and on focus loss.
 class _OffsetField extends StatefulWidget {
   const _OffsetField({
     super.key,
@@ -500,30 +500,17 @@ class _OffsetFieldState extends State<_OffsetField> {
   late final TextEditingController _controller = TextEditingController(
     text: '${widget.offset}',
   );
-  final FocusNode _focus = FocusNode();
-
-  @override
-  void initState() {
-    super.initState();
-    _focus.addListener(() {
-      if (!_focus.hasFocus) {
-        _commit();
-      }
-    });
-  }
 
   @override
   void didUpdateWidget(covariant _OffsetField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if ((widget.offset != oldWidget.offset || widget.unit != oldWidget.unit) &&
-        !_focus.hasFocus) {
+    if (widget.offset != oldWidget.offset || widget.unit != oldWidget.unit) {
       _controller.text = '${widget.offset}';
     }
   }
 
   @override
   void dispose() {
-    _focus.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -544,15 +531,14 @@ class _OffsetFieldState extends State<_OffsetField> {
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
+    return NumberPadField(
+      keyValue: 'settings-av-offset-field',
       controller: _controller,
-      focusNode: _focus,
-      keyboardType: const TextInputType.numberWithOptions(signed: true),
-      inputFormatters: typedText(halfWidthNumerals),
+      keys: (minus: true, point: false),
       textAlign: TextAlign.end,
       style: const TextStyle(fontSize: 12),
       decoration: const InputDecoration(isDense: true),
-      onSubmitted: (_) => _commit(),
+      onChanged: (_) => _commit(),
     );
   }
 }

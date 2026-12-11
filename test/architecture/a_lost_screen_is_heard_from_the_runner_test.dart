@@ -321,4 +321,39 @@ void main() {
       reason: 'TaskDialogIndirect is only in Common Controls 6',
     );
   });
+  // 🚨F-653 (검증/서피스 12-10 10:4x, the Surface's first real reset): the
+  // engine reopened nine times on the LUID Flutter named as the plugin
+  // registered, which the driver refused, and never on the one the reset
+  // gave the GPU — the canvas alone stayed dark.
+  test('once the screen stands again, the runner has the plugin ask Flutter '
+      'which adapter it draws with before Dart hears it — and the LUID Dart '
+      'opens the engine on is the one asked last', () {
+    final answer = sourceBodyOf(
+      source,
+      'void FlutterWindow::HearTheEngineAnswer(',
+    );
+    final asked = answer.indexOf('GpuEnginePluginCApiTheScreenStoodAgain();');
+    expect(asked, isNot(-1), reason: 'the runner asks the plugin');
+    expect(
+      asked,
+      lessThan(answer.indexOf('SayTheScreenStoodAgain(')),
+      reason: 'before Dart hears it stood, and opens the engine anew',
+    );
+    final plugin = File(
+      'packages/gpu_engine/windows/gpu_engine_plugin_c_api.cpp',
+    ).readAsStringSync();
+    expect(
+      sourceBodyOf(plugin, 'void GpuEnginePluginCApiTheScreenStoodAgain('),
+      contains('AskFluttersAdapter();'),
+    );
+    expect(
+      sourceBodyOf(plugin, 'void AskFluttersAdapter('),
+      contains('FlutterDesktopPluginRegistrarGetGraphicsAdapter(g_registrar'),
+      reason: 'Flutter is asked again, not the adapter it named first',
+    );
+    expect(
+      sourceBodyOf(plugin, 'uint64_t gpu_engine_flutter_adapter_luid('),
+      contains('LuidOf(FluttersAdapter().Get())'),
+    );
+  });
 }

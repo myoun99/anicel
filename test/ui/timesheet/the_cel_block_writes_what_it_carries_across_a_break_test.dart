@@ -6,6 +6,7 @@ import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/cut_metadata.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -16,6 +17,7 @@ import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/sheet_paint_layer.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timesheet_document.dart';
+import 'package:anicel/src/models/timesheet_sheet_kind.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_words_in.dart';
 
@@ -81,13 +83,18 @@ void main() {
     100: TimelineExposure.drawing(FrameId('${id.value}-2'), length: 50),
   };
 
-  TimesheetDocument sheet({int second = 2, bool dotted = false}) =>
-      TimesheetDocument.fromCut(
+  /// The cut on [kind]'s paper.
+  TimesheetDocument sheet({
+    int second = 2,
+    bool dotted = false,
+    TimesheetSheet kind = TimesheetSheetKind.sixSeconds,
+  }) => TimesheetDocument.fromCut(
         cut: Cut(
           id: const CutId('cut'),
           name: '1',
           duration: 150,
           canvasSize: const CanvasSize(width: 1920, height: 1080),
+          metadata: CutMetadata(sheetKind: kind),
           layers: [
             row(
               held,
@@ -139,17 +146,19 @@ void main() {
     );
   }
 
-  /// What the values print in [layer]'s cell on [row] of page 0's [half],
-  /// read four to a unit, a row's edges left out: the pixels inked, those
-  /// off the cell's middle line — a word or a wave, never a stretch line —
-  /// and those in the light grey the × is written in.
+  /// What the values print in [layer]'s cell on [row] of page 0's [half]
+  /// on [kind]'s paper, read four to a unit, a row's edges left out: the
+  /// pixels inked, those off the cell's middle line — a word or a wave,
+  /// never a stretch line — and those in the light grey the × is written
+  /// in.
   Future<({int all, int off, int grey})> inkOf(
     WidgetTester tester,
     LayerId layer,
     int row, {
     int half = 1,
+    TimesheetSheet kind = TimesheetSheetKind.sixSeconds,
   }) async {
-    final document = sheet();
+    final document = sheet(kind: kind);
     final layout = TimesheetDocumentLayout(document: document);
     final cell = cellOf(layout, layer, row, half: half);
     const scale = 4.0;
@@ -209,6 +218,20 @@ void main() {
       0,
       reason: 'CONTROL: a held row past it is its line alone',
     );
+  });
+
+  // 🗣️I-207-Q1 (유저 2026-12-10): 「뷰어 용지는 뷰어 그대로」 — 「해당 서식은
+  // 뷰어쪽 기준대로 맞춤」: the viewer's own papers write their CELL block
+  // in the viewer's notation, which writes no head at a turn.
+  testWidgets('on the viewer\'s own paper the first row past the turn '
+      'writes no head: the viewer\'s notation goes on', (tester) async {
+    const viewer = TimesheetSheetKind.xdtsA3SixSeconds;
+    expect(
+      (await inkOf(tester, held, 66, half: 0, kind: viewer)).off,
+      greaterThan(0),
+      reason: 'CONTROL: the viewer writes the drawing where it starts',
+    );
+    expect((await inkOf(tester, held, 0, kind: viewer)).off, 0);
   });
 
   testWidgets('in a run of nothing it writes the ×, and waves down every '

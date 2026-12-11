@@ -2200,6 +2200,24 @@ fn a_surface_is_shown_only_inside_it_and_in_its_formats() {
     assert!(!show(&wide, [0, 0, width, height]));
 }
 
+// A plan's own pass binds the most pages a pass of it binds, and no more
+// (`Compiled::pages`): the folders' rows lie on five pages, every one of
+// them a pass where the device binds as many, two a pass where the budget
+// says two. Its own, once made, lays the bytes the full one does.
+#[test]
+fn a_plan_s_own_pass_binds_the_most_pages_a_pass_of_it_binds() {
+    let rig = Rig::new();
+    let scene = folders();
+    let by_the_full = widest_on(&rig, &scene);
+    let (by_two, _) = composite_on(&rig, &scene, within(2, usize::MAX));
+    rig.composite.settle();
+    let asked: Vec<usize> = rig.composite.passes.asked_for().iter().map(|each| each.pages).collect();
+    let widest = rig.composite.widest().pages.min(5);
+    assert!(asked.contains(&widest) && asked.contains(&2), "{asked:?}");
+    assert!(widest_on(&rig, &scene) == by_the_full, "its own lays the full one's bytes");
+    assert!(composite_on(&rig, &scene, within(2, usize::MAX)).0 == by_two);
+}
+
 // A pass is compiled the first time a plan needs its output, modes and
 // levels, and kept: a screen shows every frame, and a compile is far
 // dearer than a frame. Shown again while its own is compiling, a screen
@@ -2223,14 +2241,16 @@ fn a_pass_is_compiled_once_for_its_output_and_modes() {
         windowed: false,
         // A screen's one row, laid in normal.
         normal: true,
+        pages: 1,
         variant: 0,
     };
     let composite = &apart().composite;
-    let taken = composite.pass(apart().engine, own);
+    let (taken, binds) = composite.pass(apart().engine, own);
     assert_eq!(composite.passes.asked_for().iter().filter(|asked| **asked == own).count(), 1);
     assert_eq!(composite.fulls.outputs().iter().filter(|of| **of == own.surface).count(), 1);
     assert!(composite.fulls.cell(own.surface).get().is_some());
     assert_eq!(composite.passes.made(own), Some(taken));
+    assert_eq!(binds, 1, "its own binds the one page its plan reads");
 }
 
 // 🚨A pass of a plan's own is not compiled while what is compiled apart is
@@ -2248,18 +2268,19 @@ fn a_pass_asked_for_while_what_is_compiled_apart_is_held_comes_once_it_is_let_go
         masked: false,
         windowed: false,
         normal: false,
+        pages: 1,
         variant: 0,
     };
     let made = || composite.passes.made(own);
     engine.apart.hold();
-    let any = composite.pass(&engine, own);
+    let (any, _) = composite.pass(&engine, own);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
     while engine.apart.waiting() == 0 {
         assert!(std::time::Instant::now() < deadline, "the pass did not wait for the hold");
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
     assert!(made().is_none(), "⛔not compiled while it is held");
-    assert!(composite.pass(&engine, own) == any, "the pass that takes any serves meanwhile");
+    assert!(composite.pass(&engine, own) == (any.clone(), composite.pages.per_pass()), "the pass that takes any serves meanwhile");
     engine.apart.let_go();
     composite.settle();
     assert!(made().is_some_and(|its_own| its_own != any));
@@ -2282,6 +2303,7 @@ fn a_pass_that_stands_in_for_its_own_is_counted_and_its_own_compile_too() {
         masked: false,
         windowed: false,
         normal: false,
+        pages: 1,
         variant: 0,
     };
     let compiles = || {
@@ -2305,6 +2327,159 @@ fn a_pass_that_stands_in_for_its_own_is_counted_and_its_own_compile_too() {
     assert_eq!(made, opened + 1, "its own pass made, one more");
     assert!(micros_after > micros, "with the time it took");
     assert_eq!((under_way, stood_in), (0, 2), "its own runs now, nothing compiling");
+}
+
+/// How many passes ran on the full one while their own was to come
+/// (`gpu_engine_compiles`).
+fn stood_in(engine: &Engine) -> u64 {
+    let mut into = [0u64; 6];
+    // SAFETY: `engine` is live and `into` holds six words.
+    unsafe { crate::device::gpu_engine_compiles(engine, into.as_mut_ptr()) };
+    into[4]
+}
+
+// A pass takes a plan whose own it holds as much as or more of — modes,
+// levels, the mask, pages — and the window and normal alone only where the
+// plan's own does, of the same output and variant (`Compiled::takes`): as
+// the full pass takes every plan.
+#[test]
+fn a_pass_takes_the_plans_it_holds_as_much_as_or_more_of() {
+    let own = Compiled {
+        surface: None,
+        modes: ResampleModes::default().with(&pose("turn").words()),
+        levels: 2,
+        masked: false,
+        windowed: true,
+        normal: true,
+        pages: 2,
+        variant: 0,
+    };
+    let takes = |pass: Compiled| pass.takes(&own);
+    assert!(takes(own));
+    assert!(takes(Compiled::full(None, 2)));
+    let more = Compiled { modes: ResampleModes::ALL, levels: 3, masked: true, pages: 3, ..own };
+    assert!(takes(more));
+    assert!(takes(Compiled { windowed: false, normal: false, ..own }));
+    let not = [
+        ("fewer modes", Compiled { modes: ResampleModes::default(), ..own }),
+        ("fewer levels", Compiled { levels: 1, ..own }),
+        ("fewer pages", Compiled { pages: 1, ..own }),
+        ("another output", Compiled { surface: Some("rgba8unorm"), ..own }),
+        ("another variant", Compiled { variant: 1, ..own }),
+    ];
+    for (what, pass) in not {
+        assert!(!takes(pass), "{what}");
+    }
+    let plain = Compiled { masked: true, windowed: false, normal: false, ..own };
+    assert!(!own.takes(&plain), "no mask, a window, normal alone: none of the plain plan's");
+    assert!(!Compiled { masked: true, normal: false, ..own }.takes(&plain), "a window");
+    assert!(!Compiled { masked: true, windowed: false, ..own }.takes(&plain), "normal alone");
+}
+
+// While a plan's own pass is to come, a pass made that takes it stands in
+// — the one binding the fewest pages —, not the full one, and counts as
+// none standing in; a plan no pass made takes has the full one. On a
+// device of its own: a hold stops every composite's passes on its engine.
+#[test]
+fn a_pass_made_that_takes_a_plan_stands_in_for_its_own_while_it_compiles() {
+    let engine = an_engine_of_its_own();
+    let composite = Composite::new(&engine).expect("compile the composite");
+    let most = composite.pages.per_pass();
+    assert!(most >= 3, "⛔premise: a pass binds three pages ({most})");
+    let own = Compiled {
+        surface: None,
+        modes: ResampleModes::default(),
+        levels: 1,
+        masked: false,
+        windowed: false,
+        normal: false,
+        pages: 1,
+        variant: 0,
+    };
+    let two = Compiled { levels: 2, pages: 2, ..own };
+    let three = Compiled { pages: 3, ..own };
+    let _ = composite.pass(&engine, three);
+    let _ = composite.pass(&engine, two);
+    composite.settle();
+    let made = |compiled| composite.passes.made(compiled).expect("made");
+    let before = stood_in(&engine);
+    engine.apart.hold();
+    assert!(composite.pass(&engine, own) == (made(two), 2), "the one binding the fewest pages");
+    assert_eq!(stood_in(&engine), before, "none stands in");
+    let every_mode = Compiled { modes: ResampleModes::ALL, ..own };
+    let full = (composite.full(&engine, None), most);
+    assert!(composite.pass(&engine, every_mode) == full, "no pass made takes it");
+    assert_eq!(stood_in(&engine), before + 1);
+    engine.apart.let_go();
+    composite.settle();
+    assert!(composite.pass(&engine, own) == (made(own), 1), "its own once made");
+}
+
+// A pass a surface is shown by asks, behind it, for the one like it that
+// reads in every camera mode, which stands in for a plan of another mode
+// while that plan's own compiles; a pass of the tiles asks for none.
+#[test]
+fn a_shown_pass_readies_the_one_that_reads_every_camera_mode() {
+    let engine = rig().engine;
+    let composite = Composite::new(engine).expect("compile the composite");
+    let turned = |mode| {
+        let inverse = [0.8, -0.6, 3.0, 0.6, 0.8, 1.0, 0.0, 0.0, 1.0];
+        let map = ResampleMap::new(inverse, 1.0, mode, 10, 10).expect("a map");
+        ResampleModes::default().with(&map.words())
+    };
+    let shown = Compiled {
+        surface: Some("rgba8unorm"),
+        modes: turned(ResampleMode::Nearest),
+        levels: 1,
+        masked: false,
+        windowed: false,
+        normal: true,
+        pages: 1,
+        variant: 0,
+    };
+    let _ = composite.pass(engine, shown);
+    composite.settle();
+    let camera = Compiled { modes: ResampleModes::CAMERA, ..shown };
+    assert_eq!(composite.passes.asked_for(), [camera, shown], "behind it");
+    let made = composite.passes.made(camera).expect("made");
+    let bilinear = Compiled { modes: turned(ResampleMode::Bilinear), ..shown };
+    assert!(composite.pass(engine, bilinear) == (made, 1), "it stands in");
+    let tiles = Compiled { surface: None, ..shown };
+    let _ = composite.pass(engine, tiles);
+    composite.settle();
+    assert!(!composite.passes.asked_for().contains(&Compiled { surface: None, ..camera }));
+}
+
+// A plan composited on a pass made that takes it, its own still to come,
+// is the picture its own pass makes once made — the rows scene's, pinned.
+#[test]
+fn a_plan_on_a_pass_that_takes_it_is_the_picture_of_its_own() {
+    let engine: &'static Engine = Box::leak(Box::new(an_engine_of_its_own()));
+    let rig = Rig { engine, composite: Composite::new(engine).expect("compile the composite") };
+    let own = Compiled {
+        surface: None,
+        modes: ResampleModes::default(),
+        levels: 1,
+        masked: false,
+        windowed: false,
+        normal: false,
+        pages: 3,
+        variant: 0,
+    };
+    let wider = Compiled { levels: 2, pages: rig.composite.pages.per_pass(), ..own };
+    let _ = rig.composite.pass(engine, wider);
+    rig.composite.settle();
+    let before = stood_in(engine);
+    engine.apart.hold();
+    let on_the_wider = widest_on(&rig, &rows());
+    assert!(rig.composite.passes.asked_for().contains(&own), "⛔premise: the rows' plan's own");
+    assert!(rig.composite.passes.made(own).is_none(), "⛔premise: still to come");
+    assert_eq!(stood_in(engine), before, "⛔premise: not on the full one");
+    assert_pinned("composite/rows", &on_the_wider);
+    engine.apart.let_go();
+    rig.composite.settle();
+    assert!(rig.composite.passes.made(own).is_some());
+    assert!(widest_on(&rig, &rows()) == on_the_wider);
 }
 
 // The executor an app opens has the tiles' full pass and the surface's,
@@ -2355,8 +2530,9 @@ fn a_pass_compiled_for_a_plan_composites_as_the_full_one() {
     assert!(under_the_mask() == by_the_full);
     // The rows scene's maps are all copies and it opens no group and lays
     // nothing under a mask: a pass compiled for no mode, holding one level,
-    // with no mask, every blend (a multiply and a screen row). The masked
-    // turn is one level, Blend's, with the mask, laid in normal alone.
+    // with no mask, every blend (a multiply and a screen row), binding the
+    // three pages its rows lie on. The masked turn is one level, Blend's,
+    // with the mask, laid in normal alone, binding its one page.
     let copies = Compiled {
         surface: None,
         modes: ResampleModes::default(),
@@ -2364,10 +2540,11 @@ fn a_pass_compiled_for_a_plan_composites_as_the_full_one() {
         masked: false,
         windowed: false,
         normal: false,
+        pages: 3,
         variant: 0,
     };
     let turned = ResampleModes::default().with(&pose("turn").words());
-    let masked_turn = Compiled { modes: turned, masked: true, normal: true, ..copies };
+    let masked_turn = Compiled { modes: turned, masked: true, normal: true, pages: 1, ..copies };
     let passes = &apart().composite.passes;
     assert!(passes.made(copies).is_some());
     assert!(passes.made(masked_turn).is_some());
@@ -2412,7 +2589,7 @@ fn a_plan_laid_in_normal_alone_takes_a_pass_without_the_modes() {
     let every_mode = every_mode.expect("asked for above");
     let composite = &rig.composite;
     let normal_alone = Compiled { normal: true, ..every_mode };
-    composite.passes.put(every_mode, compile(rig.engine, &composite.sources(), composite.surface_binding(), normal_alone));
+    composite.passes.put(every_mode, compile(rig.engine, (&composite.pages, &composite.onto), normal_alone));
     assert!(widest_on(&rig, &folders()) == by_the_full, "the pass for normal alone lays every mode in normal");
 }
 
@@ -3340,8 +3517,9 @@ fn the_window_is_behind_a_barrier_both_ways() {
 // The composite's switch (🗣️유저 2026-11-25, card
 // the-galaxy-tab-canvas-went-slow-on-build-1095 Q15 — the debug window's):
 // off, a plan's own pass is asked for with no window; thrown, its pass with
-// the window is — the same plan's but for it —, the full one standing in
-// meanwhile; and the screen is R1's either way.
+// the window is — the same plan's but for it —, its own without the window
+// standing in meanwhile (a pass made that takes the plan, 12-11); and the
+// screen is R1's either way.
 #[test]
 fn a_composite_switched_to_its_window_asks_for_its_pass_with_it() {
     let engine = rig().engine;
@@ -3354,16 +3532,23 @@ fn a_composite_switched_to_its_window_asks_for_its_pass_with_it() {
     own.composite.settle();
     let asked = || own.composite.passes.asked_for();
     let first = asked();
-    let [without] = first[..] else { panic!("one pass asked for: {first:?}") };
+    // Its own, and behind it the one that reads every camera mode.
+    let [camera, without] = first[..] else { panic!("its own and the camera's: {first:?}") };
+    assert_eq!(camera, Compiled { modes: ResampleModes::CAMERA, ..without });
     assert!(!without.windowed, "off: its pass has no window");
     // 「기본은 끔」 is the pass that stands in too: what runs while its own
     // compiles, switch off or on, reads no window.
-    assert!(!Compiled::full(without.surface).windowed, "the full one stands in with no window");
+    assert!(!Compiled::full(without.surface, 1).windowed, "the full one stands in with no window");
     own.composite.window(true);
+    let with = Compiled { windowed: true, ..without };
+    // Its first ask begins its compile, so nothing of it is made yet: the
+    // pass that runs is its own without the window — reading the fewest
+    // modes of the two made that take it —, not the full one.
+    let made_without = own.composite.passes.made(without).expect("its own without the window");
+    assert!(own.composite.pass(engine, with) == (made_without, without.pages), "its own without it stands in");
     let _asks = show();
     own.composite.settle();
     let on = show();
-    let with = Compiled { windowed: true, ..without };
     assert_eq!(asked().iter().filter(|each| **each == with).count(), 1, "{:?}", asked());
     assert!(own.composite.passes.made(with).is_some_and(|made| Some(made) != own.composite.passes.made(without)));
     assert!(off == on, "the window changes no byte");

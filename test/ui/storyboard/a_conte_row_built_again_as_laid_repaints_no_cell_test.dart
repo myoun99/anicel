@@ -40,7 +40,7 @@ void main() {
             valueListenable: rulerView,
             builder: (_, view, _) => StoryboardPanel(
               project: project,
-              activeCutId: const CutId('cut-1'),
+              stoodCut: ValueNotifier<CutId?>(const CutId('cut-1')),
               rulerView: view,
               conteCelContent: content,
             ),

@@ -25,40 +25,8 @@ import 'package:anicel/src/ui/widgets/tip_direction_popup.dart';
 import '../helpers/boolean_dot_probe.dart';
 
 void main() {
-  testWidgets('EditorPanelFrame renders toolbar and body at small sizes', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: SizedBox(
-          width: 120,
-          height: 80,
-          child: EditorPanelFrame(
-            title: 'Test Panel',
-            trailing: Icon(Icons.tune, size: 16),
-            child: Text('Body'),
-          ),
-        ),
-      ),
-    );
-
-    expect(
-      find.byKey(const ValueKey<String>('editor-panel-header')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey<String>('editor-panel-body')),
-      findsOneWidget,
-    );
-    // The tab names the panel — the frame renders no title of its own.
-    expect(find.text('Test Panel'), findsNothing);
-    expect(find.text('Body'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('EditorPanelFrame without trailing controls skips the toolbar', (
-    tester,
-  ) async {
+  testWidgets('EditorPanelFrame lays its body at small sizes, with no title '
+      'of its own — the tab names the panel', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: SizedBox(
@@ -70,13 +38,10 @@ void main() {
     );
 
     expect(
-      find.byKey(const ValueKey<String>('editor-panel-header')),
-      findsNothing,
-    );
-    expect(
       find.byKey(const ValueKey<String>('editor-panel-body')),
       findsOneWidget,
     );
+    expect(find.text('Test Panel'), findsNothing);
     expect(find.text('Body'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

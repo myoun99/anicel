@@ -9,6 +9,8 @@
 #include <string>
 #include <variant>
 
+#include <gpu_engine/gpu_engine_plugin_c_api.h>
+
 #include "flutter/generated_plugin_registrant.h"
 #include "utils.h"
 
@@ -872,6 +874,9 @@ void FlutterWindow::HearTheEngineAnswer(bool stands) {
   // posted, it posted before it.
   screen_watch_ = nullptr;
   stood_again_at_ = UnixMillisecondsNow();
+  // F-653: the adapter it stands on now — a reset gives the GPU a new LUID —
+  // asked before Dart hears it stood and opens the canvas engine anew there.
+  GpuEnginePluginCApiTheScreenStoodAgain();
   WatchTheScreen();
   SayTheScreenStoodAgain(screen_channel_.get(), word.method, word.reason,
                          word.seen_at, stood_again_at_);

@@ -1,5 +1,7 @@
 import '../../services/editing/layer_standing_after_change.dart';
+import '../../models/attached_layer_mount.dart' show LayerAttachment;
 import '../../models/attached_layer_resolve.dart';
+import '../../models/attached_placement.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer.dart';
@@ -7,6 +9,8 @@ import '../../models/layer_folder.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/new_row_placement.dart';
+import '../../services/commands/cut_command_coordinator.dart'
+    show PastedLayer;
 import '../../services/commands/link_mirror.dart' show linkedCutsBeyondItsSync;
 import '../../services/commands/row_delete.dart';
 import '../../services/wait_window.dart' show drawingsOf;
@@ -137,17 +141,16 @@ class LayerVerbs {
   ///
   /// The stand-downs are [duplicateActiveLayer]'s, read off the same
   /// predicate rather than restated ([layerTakesACopyBesideIt]): a
-  /// track-owned SE row has no place beside it in the cut, a per-cut
-  /// singleton cannot have a second, and an attach row's copy would
-  /// double-link its base's cels.
+  /// track-owned SE row has no place beside it in the cut, and a per-cut
+  /// singleton cannot have a second.
   List<LayerId> duplicatableSelectedLayerIds() =>
       selectedLayerIdsWhere(layerTakesACopyBesideIt);
 
   /// The selected rows whose NAME may be edited (⑨).
   ///
-  /// A track's fixture row is the exception ([LayerKind.isTrackFixture]),
-  /// and it is the one [canDeleteLayer] refuses for the same reason: it has
-  /// no row verbs of its own on any surface.
+  /// The kinds that take none are the exception ([LayerKind.takesANewName]):
+  /// a track's fixture row — the one [canDeleteLayer] refuses for the same
+  /// reason, no row verbs of its own on any surface — and an unread row.
   List<LayerId> renameableSelectedLayerIds() =>
       selectedLayerIdsWhere(_nameIsEditable);
 
@@ -166,7 +169,7 @@ class LayerVerbs {
     among: projectLayersAnywhere(_project.repository.requireProject()),
   );
 
-  static bool _nameIsEditable(Layer layer) => !layer.kind.isTrackFixture;
+  static bool _nameIsEditable(Layer layer) => layer.kind.takesANewName;
 
   /// The selected LAYER rows whose layer passes [keep], in selection order,
   /// once each — the one walk behind [deletableSelectedLayerIds] and
@@ -249,6 +252,9 @@ class LayerVerbs {
       LayerKind.image ||
       LayerKind.folder ||
       LayerKind.adjustment => true,
+      // 🗣️-Q4 (12-10): 「지우기만 된다」 — a row of a kind this build has no
+      // word for is deleted, and nothing else.
+      LayerKind.unread => true,
     };
   }
 
@@ -301,45 +307,105 @@ class LayerVerbs {
   /// place. ↩️Each copy went right above its own source, in the order the
   /// rows were picked; then each over the copy before it, which a copy of
   /// another place carried past (F-596, to 2026-11-16).
+  ///
+  /// A row riding a base is copied riding, after the block
+  /// ([_duplicateRiding]) — the base it rides may be copied in it.
   void duplicateSelectedLayers() {
     final ids = duplicatableSelectedLayerIds().toSet();
-    final stack = [
+    final rows = [
       for (final layer in _project.activeCutOrNull?.layers ?? const <Layer>[])
-        if (ids.contains(layer.id)) layer.id,
+        if (ids.contains(layer.id)) layer,
     ];
-    if (stack.isEmpty) {
+    if (rows.isEmpty) {
       return;
     }
+    final stack = [
+      for (final row in rows)
+        if (!isAttachedLayer(row)) row.id,
+    ];
+    final riders = [
+      for (final row in rows)
+        if (isAttachedLayer(row)) row.id,
+    ];
     final copies = <LayerId>[];
-    _eachRowAsOneStep(stack.reversed.toList(), 'Duplicate rows', (
+    final copyOf = <LayerId, PastedLayer>{};
+    _eachRowAsOneStep([...stack.reversed, ...riders], 'Duplicate rows', (
       cutId,
       layerId,
     ) {
-      copies.add(
-        _duplicate(cutId, layerId, block: (over: stack.last, down: copies)),
+      if (riders.contains(layerId)) {
+        final copy = _duplicateRiding(cutId, layerId, copyOf);
+        return copies.firstOrNull ?? copy.layerId;
+      }
+      final rows = _project.requireActiveCut.layers;
+      final copy = _duplicate(
+        cutId,
+        layerId,
+        at: seatUnderBlock(rows, (
+          over: stack.last,
+          down: copies,
+        ), kind: rows.byId(layerId)!.kind),
       );
+      copies.add(copy.layerId);
+      copyOf[layerId] = copy;
       return copies.first;
     });
   }
 
-  /// Duplicates [layerId] in [cutId] — right above it, or as the next row
-  /// of a [block] ([seatUnderBlock]) — and brings its pictures over: the
-  /// copy mints every cel afresh, and a picture lives under its cel's id
-  /// (F-62's law at the layer's scale). ↩️Nothing did until 2026-09-26 — a
-  /// duplicated row came out with no drawing at all (measured; card
-  /// `duplicates-lose-their-pictures`).
-  LayerId _duplicate(
+  /// [layerId], a row riding a base, copied riding: on the copy of its
+  /// base this step made ([copyOf]) — a group copied together, as a cut's
+  /// duplicate and the board's paste carry one — in that copy's run, where
+  /// it stood in its base's; else on its own base, right above itself
+  /// ([_duplicate]).
+  PastedLayer _duplicateRiding(
+    CutId cutId,
+    LayerId layerId,
+    Map<LayerId, PastedLayer> copyOf,
+  ) {
+    final source = _project.requireActiveCut.layers.byId(layerId)!;
+    final base = copyOf[source.attachedToLayerId];
+    if (base == null) {
+      return _duplicate(cutId, layerId);
+    }
+    final riding = LayerAttachment.of(
+      source,
+    ).onCopyOf(base.layerId, base.minted);
+    final stack = _project.requireActiveCut.layers;
+    final at = stack.indexWhere((layer) => layer.id == base.layerId);
+    final above = [
+      for (final row in attachedLayersOf(base.layerId, stack))
+        if (row.attachedPlacement == AttachedPlacement.above) row,
+    ];
+    return _duplicate(
+      cutId,
+      layerId,
+      riding: riding,
+      at: switch (riding.placement) {
+        AttachedPlacement.below => at,
+        AttachedPlacement.above => at + 1 + above.length,
+      },
+    );
+  }
+
+  /// Duplicates [layerId] in [cutId] — right above it, or [at] the seat
+  /// named (a block's next row, [seatUnderBlock]) — and brings its
+  /// pictures over: the copy mints every cel afresh, and a picture lives
+  /// under its cel's id (F-62's law at the layer's scale). ↩️Nothing did
+  /// until 2026-09-26 — a duplicated row came out with no drawing at all
+  /// (measured; card `duplicates-lose-their-pictures`).
+  ///
+  /// A rider is copied riding as [riding] says (F-681).
+  PastedLayer _duplicate(
     CutId cutId,
     LayerId layerId, {
-    ({LayerId? over, Iterable<LayerId> down})? block,
+    int? at,
+    LayerAttachment? riding,
   }) {
-    final stack = _project.requireActiveCut.layers;
     final copy = _project.cutCommandCoordinator.duplicateLayer(
       cutId: cutId,
       sourceLayerId: layerId,
-      insertionIndex: block == null
-          ? null
-          : seatUnderBlock(stack, block, kind: stack.byId(layerId)!.kind),
+      insertionIndex: at,
+      riding: riding,
     );
     final cut = _project.requireActiveCut;
     copyBakedPictures(
@@ -360,7 +426,7 @@ class LayerVerbs {
       cut: cut.id,
       copies: copy.handwriting,
     );
-    return copy.layerId;
+    return copy;
   }
 
   /// Whether [duplicateActiveLayer] has a row to copy — its gate, asked the
@@ -370,9 +436,8 @@ class LayerVerbs {
       _activeLayerTakesACopy;
 
   /// Track-owned SE rows: duplication stands down (same clipboard-shape
-  /// reason as the board's copy); attach rows too (v1 — a duplicate would
-  /// double-link the same base cels); and R9 #7: the copy lands in the
-  /// same cut — always the second one.
+  /// reason as the board's copy); and R9 #7: the copy lands in the same
+  /// cut — always the second one.
   bool get _activeLayerTakesACopy {
     final activeLayer = _selection.activeLayer;
     return activeLayer != null && layerTakesACopyBesideIt(activeLayer);
@@ -420,7 +485,7 @@ class LayerVerbs {
       // rows at all).
       _project.requireActiveCut.id,
       activeLayer.id,
-    );
+    ).layerId;
     _changes.refreshAfterCutCommand(preferredActiveLayerId: duplicatedLayerId);
     _changes.notifyChanged();
   }

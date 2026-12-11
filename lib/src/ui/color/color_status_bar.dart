@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../text/text_measure.dart';
 import '../theme/app_theme.dart';
 import '../widgets/inline_edit_field.dart';
+import '../widgets/number_pad.dart' show NumberPadCell;
 import 'color_hex.dart';
 import '../input/control_press_claim.dart';
 
@@ -20,7 +21,8 @@ import '../input/control_press_claim.dart';
 /// reflows while you drag is a readout you cannot watch.
 ///
 /// HEX and each channel take a single TAP to type into — the app rule
-/// (tap = pick or edit, double-tap = open).
+/// (tap = pick or edit, double-tap = open): HEX in its place, its digits
+/// running A–F; a channel on the number pad ([NumberPadCell], F-683).
 class ColorStatusBar extends StatefulWidget {
   const ColorStatusBar({
     super.key,
@@ -100,22 +102,22 @@ class ColorStatusBar extends StatefulWidget {
   State<ColorStatusBar> createState() => _ColorStatusBarState();
 }
 
-/// Which readout is currently a text field; at most one at a time.
-enum _Editing { none, hex, r, g, b }
+/// A channel of the colour, typed on the number pad.
+enum _Channel { r, g, b }
 
 class _ColorStatusBarState extends State<ColorStatusBar> {
-  _Editing _editing = _Editing.none;
+  /// Whether the HEX readout is a text field.
+  bool _typingHex = false;
   static const TextStyle _readout = ColorStatusBar.readout;
   void _commitHex(String text) {
-    setState(() => _editing = _Editing.none);
+    setState(() => _typingHex = false);
     final parsed = parseColorHex(text);
     if (parsed != null) {
       widget.onColorChanged(parsed);
     }
   }
 
-  void _commitChannel(_Editing which, String text) {
-    setState(() => _editing = _Editing.none);
+  void _commitChannel(_Channel which, String text) {
     final typed = int.tryParse(text.trim());
     if (typed == null) {
       return;
@@ -123,14 +125,14 @@ class _ColorStatusBarState extends State<ColorStatusBar> {
     final channels = colorChannels(widget.color);
     widget.onColorChanged(
       colorFromChannels(
-        r: which == _Editing.r ? typed : channels.r,
-        g: which == _Editing.g ? typed : channels.g,
-        b: which == _Editing.b ? typed : channels.b,
+        r: which == _Channel.r ? typed : channels.r,
+        g: which == _Channel.g ? typed : channels.g,
+        b: which == _Channel.b ? typed : channels.b,
       ),
     );
   }
 
-  Widget _channel(String label, _Editing which, int value, double width) {
+  Widget _channel(String label, _Channel which, int value, double width) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -139,41 +141,17 @@ class _ColorStatusBarState extends State<ColorStatusBar> {
           // Three digits, always — the cell holds its width at 5 and at
           // 255 so the next label never shifts.
           width: width,
-          child: _editing == which
-              ? InlineEditField(
-                  fieldKey: ValueKey<String>(
-                    'color-status-${label.toLowerCase()}-input',
-                  ),
-                  initialText: '$value',
-                  textStyle: _readout,
-                  // The readout it replaces is right-aligned, and this bar
-                  // promises the digits do not move. A centred field would
-                  // shift them the moment you tapped.
-                  textAlign: TextAlign.right,
-                  signed: false,
-                  onSubmit: (text) => _commitChannel(which, text),
-                  onCancel: () => setState(() => _editing = _Editing.none),
-                )
-              : MouseRegion(
-                  cursor: AppCursors.pressWhen(live: true),
-                  child: ControlPressClaim(
-                    onPressed: () => setState(() => _editing = which),
-                    child: GestureDetector(
-                      key: ValueKey<String>(
-                        'color-status-${label.toLowerCase()}',
-                      ),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: silentPress(
-                        () => setState(() => _editing = which),
-                      ),
-                      child: Text(
-                        '$value',
-                        textAlign: TextAlign.right,
-                        style: _readout,
-                      ),
-                    ),
-                  ),
-                ),
+          // Typed on the number pad under it, as every number is
+          // ([NumberPadCell]) — 🗣️F-683 (유저 2026-12-10): 「컬러패널의 RGB
+          // 숫자로 입력하는것도 넘버패드 띄우도록」. ↩️The readout turned into
+          // a field in its place, the keyboard up at once.
+          child: NumberPadCell(
+            keyValue: 'color-status-${label.toLowerCase()}',
+            text: '$value',
+            keys: (minus: false, point: false),
+            onSubmit: (text) => _commitChannel(which, text),
+            child: Text('$value', textAlign: TextAlign.right, style: _readout),
+          ),
         ),
       ],
     );
@@ -210,7 +188,7 @@ class _ColorStatusBarState extends State<ColorStatusBar> {
           const SizedBox(width: ColorStatusBar._swatchGap),
           SizedBox(
             width: cells.hex,
-            child: _editing == _Editing.hex
+            child: _typingHex
                 ? InlineEditField(
                     fieldKey: const ValueKey<String>('color-status-hex-input'),
                     initialText: colorHexOf(widget.color).substring(1),
@@ -219,17 +197,17 @@ class _ColorStatusBarState extends State<ColorStatusBar> {
                     // A–F are digits here, so the field takes text.
                     keyboardType: TextInputType.text,
                     onSubmit: _commitHex,
-                    onCancel: () => setState(() => _editing = _Editing.none),
+                    onCancel: () => setState(() => _typingHex = false),
                   )
                 : MouseRegion(
                     cursor: AppCursors.pressWhen(live: true),
                     child: ControlPressClaim(
-                      onPressed: () => setState(() => _editing = _Editing.hex),
+                      onPressed: () => setState(() => _typingHex = true),
                       child: GestureDetector(
                         key: const ValueKey<String>('color-status-hex'),
                         behavior: HitTestBehavior.opaque,
                         onTap: silentPress(
-                          () => setState(() => _editing = _Editing.hex),
+                          () => setState(() => _typingHex = true),
                         ),
                         child: Text(colorHexOf(widget.color), style: _readout),
                       ),
@@ -237,11 +215,11 @@ class _ColorStatusBarState extends State<ColorStatusBar> {
                   ),
           ),
           const Spacer(),
-          _channel('R', _Editing.r, channels.r, cells.channel),
+          _channel('R', _Channel.r, channels.r, cells.channel),
           const SizedBox(width: ColorStatusBar._channelGap),
-          _channel('G', _Editing.g, channels.g, cells.channel),
+          _channel('G', _Channel.g, channels.g, cells.channel),
           const SizedBox(width: ColorStatusBar._channelGap),
-          _channel('B', _Editing.b, channels.b, cells.channel),
+          _channel('B', _Channel.b, channels.b, cells.channel),
         ],
       ),
     );

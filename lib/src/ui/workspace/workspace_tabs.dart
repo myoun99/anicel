@@ -171,6 +171,11 @@ class _WorkspaceTabs {
   /// (F-244), but for a stand, which the timeline's rows do not print
   /// ([EditorSessionManager.newsRevision]).
   ///
+  /// ⛔Nor is the cut under the playhead (F-90): the two sheets it turns
+  /// over hear it themselves and turn their paper over alone. 🔬Heard here,
+  /// each built its whole host again — the panel round the paper, 94
+  /// elements — at every cut a scrub crossed (F-657, 2026-12-11).
+  ///
   /// ⛔A sheet's VIEW is not in [listenable]: its panel hears the view
   /// itself ([BrushCanvasPanel.viewportController], 08-21) and prints the
   /// sheet over it. 🔬Heard here as well — from when the view was handed
@@ -233,6 +238,7 @@ class _WorkspaceTabs {
           // I-14: the cut tool reaches the viewer, and a cut there lands in
           // the piece the canvas's cuts fill.
           brushTool: _state._brushTool,
+          toolHold: _state.widget.toolHold,
           cutPieceSlot: _state._cutPieceSlot,
           // I-114: the brush writes on a file the project carries.
           inkController: _state._views._viewerInk,
@@ -260,9 +266,9 @@ class _WorkspaceTabs {
     );
   }
 
-  /// One of the three colour panels. They differ by their picker and by
+  /// One of the two colour panels. They differ by their picker and by
   /// nothing else — same live colour, same palette, same status bar — so
-  /// they are built from one place rather than three that could drift.
+  /// they are built from one place rather than two that could drift.
   EditorPanelTab _colorTab(
     String tabId, {
     required ColorPickerKind kind,
@@ -275,13 +281,22 @@ class _WorkspaceTabs {
       label: label,
       icon: icon,
       locked: locked,
-      // The RGB bars are a FIXED stack — three rows, nothing that can give —
-      // so the panel states what they cost and a group shorter than that
-      // scrolls rather than clipping the blue channel off the bottom. The
-      // wheel shrinks on its own, but the default palette under it does not
-      // (I-131), so it states that much; the palette scrolls its own.
-      minContentHeight: ColorPickerPanel.contentExtentIn(_state.context, kind),
+      // The bars are a FIXED stack — three rows, nothing that can give — so
+      // the panel states what they cost and a group shorter than that
+      // scrolls rather than clipping the last channel off the bottom. The
+      // wheel and the square shrink on their own, but the default palette
+      // under them does not (I-131), so they state that much; the palette
+      // scrolls its own. The colour's floor is its view's (F-684).
+      minContentHeight: ColorPickerPanel.contentExtentIn(
+        _state.context,
+        kind,
+        view: _state._colorView.value,
+      ),
       minContentWidth: ColorPickerPanel.minContentWidthIn(_state.context),
+      sill: switch (kind) {
+        ColorPickerKind.color => _colorSill,
+        ColorPickerKind.palette => _paletteSill,
+      },
       builder: (context) {
         final palette = _state.widget.colorPalette;
         final onPaletteChanged = _state.widget.onColorPaletteChanged;
@@ -294,19 +309,84 @@ class _WorkspaceTabs {
           builder: (context, toolState) =>
               ValueListenableBuilder<ColorPaletteState>(
                 valueListenable: palette,
-                builder: (context, paletteState, _) => ColorPickerPanel(
-                  kind: kind,
-                  color: toolState.color,
-                  palette: paletteState,
-                  onColorChanged: (color) => _state._brushTool.value = _state
-                      ._brushTool
-                      .value
-                      .copyWith(color: color),
-                  onPaletteChanged: onPaletteChanged,
-                ),
+                builder: (context, paletteState, _) =>
+                    ValueListenableBuilder<ColorPickerView>(
+                      valueListenable: _state._colorView,
+                      builder: (context, view, _) => ColorPickerPanel(
+                        kind: kind,
+                        view: view,
+                        color: toolState.color,
+                        palette: paletteState,
+                        onColorChanged: (color) => _state._brushTool.value =
+                            _state._brushTool.value.copyWith(color: color),
+                        onPaletteChanged: onPaletteChanged,
+                      ),
+                    ),
               ),
         );
       },
+    );
+  }
+
+  /// The ⋮ of a panel that is the held tool's — its library, its settings:
+  /// the held tool's list in [menus], dead for a tool with none (I-212).
+  Widget _heldToolsSill(
+    String keyValue,
+    Map<CanvasTool, PanelSettingsMenu> menus,
+  ) => SlicedValueListenableBuilder<BrushToolState, CanvasTool>(
+    valueListenable: _state._brushTool,
+    slice: (state) => state.tool,
+    builder: (context, toolState) {
+      final menu = menus[toolState.tool];
+      return PanelSill(
+        keyValue: keyValue,
+        settings: menu?.entries ?? () => const [],
+        settingsLive: menu != null,
+      );
+    },
+  );
+
+  /// The rack as the tool size panel shows it, built again as the rack and
+  /// the tool's size move — for its sill (I-212).
+  Widget _toolSizeRack(Widget Function(ToolSizeRack rack) builder) =>
+      ValueListenableBuilder<AppInputSettings>(
+        valueListenable: AppInput.settings,
+        builder: (context, input, _) => ValueListenableBuilder<BrushToolState>(
+          valueListenable: _state._brushTool,
+          builder: (context, tool, _) => builder(
+            ToolSizeRack(
+              size: tool.activeSize,
+              presets: input.toolSizes,
+              onPresetsChanged: _setToolSizes,
+            ),
+          ),
+        ),
+      );
+
+  /// The tool size rack as edited — written over the settings as they are
+  /// at the press, not as they were when the panel was built.
+  void _setToolSizes(List<double> rack) => _state.widget.session
+      .setInputSettings(AppInput.settings.value.copyWith(toolSizes: rack));
+
+  /// The colour panel's ⋮ on its sill: its views (F-684).
+  Widget _colorSill(BuildContext context) => PanelSill(
+    keyValue: 'color',
+    settings: () =>
+        colorViewEntries(_state._colorView.value, _state._setColorView),
+  );
+
+  /// The palette panel's ⋮ on its sill (I-212).
+  Widget _paletteSill(BuildContext context) {
+    final palette = _state.widget.colorPalette;
+    final onPaletteChanged = _state.widget.onColorPaletteChanged;
+    return PanelSill(
+      keyValue: 'palette',
+      settings: palette == null || onPaletteChanged == null
+          ? null
+          : () => paletteSettingsEntries(
+              () => palette.value,
+              onPaletteChanged,
+            ),
     );
   }
 
@@ -383,20 +463,12 @@ class _WorkspaceTabs {
                 ),
           ),
         );
-      case EditorWorkspace.colorWheelTabId:
+      case EditorWorkspace.colorTabId:
         return _colorTab(
           tabId,
-          kind: ColorPickerKind.wheel,
-          label: AppText.strings.panelColorWheel,
+          kind: ColorPickerKind.color,
+          label: AppText.strings.panelColor,
           icon: Icons.palette_outlined,
-          locked: locked,
-        );
-      case EditorWorkspace.colorRgbTabId:
-        return _colorTab(
-          tabId,
-          kind: ColorPickerKind.rgb,
-          label: AppText.strings.panelColorRgb,
-          icon: Icons.tune,
           locked: locked,
         );
       case EditorWorkspace.colorPaletteTabId:
@@ -472,6 +544,12 @@ class _WorkspaceTabs {
           // the SET you pick one out of.
           icon: Icons.widgets_outlined,
           locked: locked,
+          // The held paint tool's library's ⋮ (I-212); a tool with no
+          // library stands it dead.
+          sill: (context) => _heldToolsSill(
+            'brush-preset',
+            _state._brushGroups.librarySettingsOf,
+          ),
           // Sliced (R18 UI-1) + per-tool keep-alive (R18 UI-4): the
           // library follows the active tool and that tool's remembered
           // preset — nothing else — and switching back to a tool whose
@@ -548,6 +626,8 @@ class _WorkspaceTabs {
                             onPresetRenamed: _state._presetLibrary.rename,
                             onPresetsReordered:
                                 _state._brushPresets.arrangePresets,
+                            settings: _state._brushGroups
+                                .librarySettingsOf[toolState.tool],
                             onPresetImportRequested: () {
                               unawaited(
                                 _state._brushPresets._importAndNotice(
@@ -639,6 +719,12 @@ class _WorkspaceTabs {
           label: AppText.strings.panelToolSettings,
           icon: Icons.tune,
           locked: locked,
+          // The held paint tool's ⋮ (I-212); a tool with nothing to settle
+          // stands it dead.
+          sill: (context) => _heldToolsSill(
+            'tool-settings',
+            _state._brushGroups.toolSettingsOf,
+          ),
           // Per-tool keep-alive (R18 UI-4): switching back to a tool whose
           // settings didn't change is a pure index flip — the frozen-panel
           // experiment showed these per-switch rebuilds were the bulk of
@@ -688,6 +774,8 @@ class _WorkspaceTabs {
                                         builder: (context, cut) => ToolSettingsPanel(
                                           state: toolState,
                                           brushDetailAt: _state._brushDetailAt,
+                                          brushSettings: _state._brushGroups
+                                              .toolSettingsOf[toolState.tool],
                                           onResetBrush: _state
                                               ._brushPresets
                                               .resetHeldBrush,
@@ -828,6 +916,10 @@ class _WorkspaceTabs {
           icon: Icons.auto_fix_high_outlined,
           locked: locked,
           minContentWidth: EffectsPanel.minContentWidthIn(_state.context),
+          // Fx and nothing to settle yet (I-212-Q1: 「설정 버튼은 넣을 게
+          // 생길 때」).
+          sill: (context) =>
+              PanelSill(keyValue: 'effects', actions: [effectsFxPill(session)]),
           builder: (context) => _panelHost(
             // What it shows is the chain the panel worked in holds: which
             // panel, the row stood on there and the cut's active row move
@@ -844,6 +936,37 @@ class _WorkspaceTabs {
               rail: TabRailWiring.of(session),
               transformOptions: _state._transformOptions,
             ),
+          ),
+        );
+      // I-213: what the canvas is shown as while a cut is finished — the
+      // session's, shown and never saved ([ShiageView]); what its checks
+      // look at named as the eyedropper names its own.
+      case EditorWorkspace.shiageTabId:
+        final session = _state.widget.session;
+        return EditorPanelTab(
+          id: tabId,
+          label: AppText.strings.panelShiage,
+          icon: Icons.fact_check_outlined,
+          locked: locked,
+          builder: (context) => ListenableBuilder(
+            listenable: Listenable.merge([
+              session.shiageView,
+              session.standing.activeLayerListenable,
+            ]),
+            builder: (context, _) {
+              final view = session.shiageView.value;
+              return ShiagePanel(
+                view: view,
+                onChanged: (next) => session.shiageView.value = next,
+                readLayerNames: layerNamesReadBy(
+                  view.source,
+                  session.activeCutOrNull,
+                  session.activeLayerId,
+                ),
+                cels: shiageCelsIn(session),
+                currentColorOf: () => _state._brushTool.value.color,
+              );
+            },
           ),
         );
       case EditorWorkspace.stopwatchTabId:
@@ -881,6 +1004,13 @@ class _WorkspaceTabs {
           label: AppText.strings.panelToolSize,
           icon: Icons.line_weight,
           locked: locked,
+          sill: (context) => _toolSizeRack(
+            (rack) => PanelSill(
+              keyValue: 'tool-size',
+              actions: [rack.addButton()],
+              settings: rack.settingsEntries,
+            ),
+          ),
           builder: (context) => ValueListenableBuilder<AppInputSettings>(
             valueListenable: AppInput.settings,
             builder: (context, input, _) =>
@@ -893,12 +1023,7 @@ class _WorkspaceTabs {
                         .value
                         .withActiveSize(size),
                     presets: input.toolSizes,
-                    // The settings as they are at the press, not as they
-                    // were when this was built.
-                    onPresetsChanged: (rack) =>
-                        _state.widget.session.setInputSettings(
-                          AppInput.settings.value.copyWith(toolSizes: rack),
-                        ),
+                    onPresetsChanged: _setToolSizes,
                   ),
                 ),
           ),
@@ -909,6 +1034,15 @@ class _WorkspaceTabs {
           label: AppText.strings.panelMedia,
           icon: Icons.library_music_outlined,
           locked: locked,
+          sill: (context) => PanelSill(
+            keyValue: 'media',
+            actions: [
+              mediaPoolImportButton(
+                onPressed: () => unawaited(_state._pickAndOpen(toPool: true)),
+              ),
+            ],
+            settings: () => mediaPoolSettingsEntries(_state._mediaPoolView),
+          ),
           builder: (context) => ListenableBuilder(
             // I-97: a sheet's photo is a use as well, and a sheet's ink is
             // written without the session saying so.
@@ -932,8 +1066,6 @@ class _WorkspaceTabs {
                       framePlace: _state.widget.session.framePlaceLabel,
                     ),
                   ),
-              onImportRequested: () =>
-                  unawaited(_state._pickAndOpen(toPool: true)),
               onRenameAsset: _state.widget.session.mediaPool.renameMediaAsset,
               onRelinkAsset: (oldPath, newPath, grants) {
                 // The token first: the relink itself is undoable and the
@@ -989,7 +1121,6 @@ class _WorkspaceTabs {
                 readMediaAgain(context, _state.widget.session, {asset.path}),
               ),
               view: _state._mediaPoolView.value,
-              onViewChanged: (view) => _state._mediaPoolView.value = view,
               factsOf: _state.widget.session.mediaPool.mediaFactsOf,
               // A sound's waveform where its conform is held — never asking
               // for one (`heldPeaksFor`).
@@ -1162,8 +1293,9 @@ class _WorkspaceTabs {
           sparesSplitters: false,
           collapsedExtent: TimelineCommandBar.heightIn(_state.context),
           builder: (context) => _panelHost(
-            // Session subscription — the timeline tab's list exactly, and
-            // for the same reason: seeks are NOT session notifies, so this
+            // What it hears beside the session it prints — the timeline
+            // tab's list exactly, and for the same reason: seeks are NOT
+            // session notifies, so this
             // panel never rebuilds for one. Scrub moves, playback ticks and
             // committed seeks all ride the host's own channels (playhead
             // overlay + ruler, the rail's lane-label cursor, the command
@@ -1176,7 +1308,6 @@ class _WorkspaceTabs {
             // one per cut on the film. The blocks that ask repaint on it
             // now ([StoryboardThumbnails]).
             listenable: Listenable.merge([
-              _state.widget.session,
               // Zoom (_storyboardPixelsPerFrame) is NOT merged here — the
               // timeline tab's UI-R6 #4: the host scopes it to the panel and
               // the bar's readout, so a zoom step skips this whole tab
@@ -1190,6 +1321,9 @@ class _WorkspaceTabs {
               _state._storyboardTrackLaneHeight,
               _state._rulerView,
             ]),
+            // The session, as it prints on the conte: a crossing and a stand
+            // build no host (F-657, as the timeline's — I-22-rest).
+            printed: () => StoryboardTabHost.printedBy(_state.widget.session),
             host: (context) => StoryboardTabHost(
               session: _state.widget.session,
               transformOptions: _state._transformOptions,
@@ -1270,6 +1404,7 @@ class _WorkspaceTabs {
             printed: () => ConteTabHost.printedBy(_state.widget.session),
             host: (context) => ConteTabHost(
               session: _state.widget.session,
+              fonts: _state._fonts,
               // A landed thumbnail render repaints the page painter
               // directly (its compared fields don't change for async
               // pictures) — and only it: the store left this tab's merge,
@@ -1282,6 +1417,7 @@ class _WorkspaceTabs {
               inkController: _state._views._conteInk,
               pictures: _state._views._contePictures,
               brushToolState: _state._brushTool,
+              toolHold: _state.widget.toolHold,
               brushAllowed: _state._views._conteBrushAllowed.value,
               onBrushAllowedChanged: (enabled) {
                 _state._views._conteBrushAllowed.value = enabled;
@@ -1305,13 +1441,12 @@ class _WorkspaceTabs {
           // _brushTool is deliberately NOT merged (R18 UI-3): only the ink
           // overlay consumes it, through its own boundary builder.
           builder: (context) => _panelHost(
-            listenable: Listenable.merge([
-              _state._views._envelopeBrushAllowed,
-              // F-90: the envelope of the cut under the playhead, turning
-              // over at a crossing like the sheet beside it.
-              _state.widget.session.cutUnderPlayhead.listenable,
-            ]),
-            printed: () => CutEnvelopeTabHost.printedBy(_state.widget.session),
+            // ↩️F-90's crossing, which turns the envelope over to the cut
+            // under the playhead, stood here and built the whole host again
+            // at every cut a scrub crossed; its paper hears it itself
+            // (F-657, the sheet beside it).
+            listenable: _state._views._envelopeBrushAllowed,
+            printed: () => CutEnvelopeTabHost.shownBy(_state.widget.session),
             host: (context) => CutEnvelopeTabHost(
               session: _state.widget.session,
               // The work's choice, written back to the work — one undo.
@@ -1325,6 +1460,7 @@ class _WorkspaceTabs {
               viewportController: _state._views._envelopeViewport,
               inkController: _state._views._envelopeInk,
               brushToolState: _state._brushTool,
+              toolHold: _state.widget.toolHold,
               brushAllowed: _state._views._envelopeBrushAllowed.value,
               onBrushAllowedChanged: (enabled) {
                 _state._views._envelopeBrushAllowed.value = enabled;
@@ -1359,12 +1495,13 @@ class _WorkspaceTabs {
             // measurably half the tool-switch jank. Only the ink overlay
             // consumes the tool state, through its own boundary builder
             // inside the host.
+            // ↩️F-90's crossing, which turns the sheet over to the cut under
+            // the playhead, stood here and built the whole host again at
+            // every cut a scrub crossed; the host hears it itself and turns
+            // the paper over alone (F-657).
             listenable: Listenable.merge([
               _state._views._timesheetBrushAllowed,
               _state._views._timesheetDataSheet,
-              // F-90: a crossing, played or dragged over, turns the sheet
-              // over to the cut under the playhead.
-              _state.widget.session.cutUnderPlayhead.listenable,
             ]),
             host: (context) => TimesheetTabHost(
               session: _state.widget.session,
@@ -1373,6 +1510,7 @@ class _WorkspaceTabs {
               viewportController: _state._views._timesheetViewport,
               inkController: _state._views._timesheetInk,
               brushToolState: _state._brushTool,
+              toolHold: _state.widget.toolHold,
               brushAllowed: _state._views._timesheetBrushAllowed.value,
               onBrushAllowedChanged: (enabled) {
                 _state._views._timesheetBrushAllowed.value = enabled;
