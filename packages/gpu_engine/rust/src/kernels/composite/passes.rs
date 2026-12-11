@@ -105,6 +105,20 @@ impl Passes {
         next
     }
 
+    /// A pass made that takes `wanted`'s plans ([`Compiled::takes`]), with
+    /// what it was compiled for — of those, the one binding the fewest
+    /// pages, then holding the fewest levels: the pages a pass binds are
+    /// what its reads pay for on the Galaxy Tab (`Compiled::pages`) — or
+    /// none.
+    pub(super) fn taking(&self, wanted: Compiled) -> Option<(Compiled, wgpu::ComputePipeline)> {
+        let held = self.held();
+        held.passes
+            .iter()
+            .filter(|(made_for, _)| made_for.takes(&wanted))
+            .filter_map(|(made_for, made)| made.clone().map(|made| (*made_for, made)))
+            .min_by_key(|(made_for, _)| (made_for.pages, made_for.levels))
+    }
+
     /// `wanted`'s pipeline, made.
     pub(super) fn put(&self, wanted: Compiled, pipeline: wgpu::ComputePipeline) {
         let mut held = self.held();

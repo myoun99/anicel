@@ -309,6 +309,11 @@ impl ResampleModes {
             | 1 << ResampleMode::Bilinear as u32,
     );
 
+    /// Whether these hold every one of `other`'s modes.
+    pub(crate) fn holds(self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+
     /// These and the mode of `words`, a map's as [`ResampleMap::words`]
     /// wrote them — none for the copy, in every pass. A pass's modes are
     /// taken from the very words it is handed, so no map of a mode left

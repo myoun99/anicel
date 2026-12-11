@@ -1658,27 +1658,41 @@ impl Composite {
 
     /// The pass for `wanted`'s output that reads maps of `wanted`'s modes,
     /// holds `wanted`'s levels and binds `wanted`'s pages: the one compiled
-    /// for those once a thread has made it, and until then the full one,
-    /// for every mode and level, binding as many pages as the device lets,
-    /// which composites the same bytes, slower — with how many pages the
-    /// one it gives binds. A compile takes seconds where a frame takes
-    /// milliseconds (1.7 s to 6 s cold on this PC, 11-06), so no plan waits
-    /// on one but an output's first: the full one ([`Self::full`]), as
-    /// before passes came apart.
+    /// for those once a thread has made it, and until then one made that
+    /// takes its plans ([`Passes::taking`]), or failing one the full one,
+    /// for every mode and level, binding as many pages as the device lets
+    /// — each the same bytes, slower — with how many pages the one it gives
+    /// binds. A compile takes seconds where a frame takes milliseconds (1.7
+    /// s to 6 s cold on this PC, 11-06), so no plan waits on one but an
+    /// output's first: the full one ([`Self::full`]), as before passes came
+    /// apart.
+    ///
+    /// 🔬NOT THE FULL ONE WHERE A PASS MADE TAKES THE PLAN (card
+    /// the-galaxy-tab-canvas-went-slow-on-build-1095, 2026-12-11): the
+    /// Galaxy Tab S9's GPU took 133 · 130 · 167 ms on the full pass where
+    /// the pass of the plan's own took 10.9 · 36.2 · 64.0 (a screen read
+    /// nearest at ×1.25, bilinear at ×0.8, the tent at ×0.63 off one page,
+    /// `show_cost.rs`), and the full one stood in through each of its
+    /// compiles, up to 510 ms there — at every plan binding another count
+    /// of pages since each count is its own pass. ↩️The full one stood in
+    /// for every pass not yet made.
     fn pass(&self, engine: &Engine, wanted: Compiled) -> (wgpu::ComputePipeline, usize) {
         let widest = self.pages.per_pass();
-        let for_full = (self.full(engine, wanted.surface), widest);
         if wanted == Compiled::full(wanted.surface, widest) {
-            return for_full;
+            return (self.full(engine, wanted.surface), widest);
         }
         let (made, begins) = self.passes.asked(wanted);
         if begins {
             self.compile_apart(engine);
         }
-        if made.is_none() {
-            engine.compiles.stood_in();
+        if let Some(made) = made {
+            return (made, wanted.pages);
         }
-        made.map_or(for_full, |made| (made, wanted.pages))
+        if let Some((taking, made)) = self.passes.taking(wanted) {
+            return (made, taking.pages);
+        }
+        engine.compiles.stood_in();
+        (self.full(engine, wanted.surface), widest)
     }
 
     /// The pass for `surface`'s output that takes any plan
@@ -2410,6 +2424,23 @@ impl Compiled {
             pages: widest,
             variant: 0,
         }
+    }
+
+    /// Whether this pass composites `wanted`'s plans, the same bytes as
+    /// their own pass does, as the full one does any plan's: of the same
+    /// output and variant, reading every mode `wanted` reads, holding as
+    /// many levels or more, laying under the mask where `wanted` does or
+    /// more, through a window only where `wanted` does, in normal alone
+    /// only where `wanted` does, binding as many pages or more.
+    fn takes(&self, wanted: &Self) -> bool {
+        self.surface == wanted.surface
+            && self.variant == wanted.variant
+            && self.modes.holds(wanted.modes)
+            && self.levels >= wanted.levels
+            && (self.masked || !wanted.masked)
+            && (!self.windowed || wanted.windowed)
+            && (!self.normal || wanted.normal)
+            && self.pages >= wanted.pages
     }
 }
 
