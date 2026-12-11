@@ -235,8 +235,8 @@ void main() {
     }
   });
 
-  test('a setting that follows the pen\'s tilt says so, and is not '
-      'guessed', () async {
+  test('🗣️a setting on the pen\'s tilt runs from itself upright down to its '
+      'minimum laid flat — size alone says it is stretched instead', () async {
     final (:settings, :warnings) = await _read([
       _flag('useTipDynamics', true),
       _percent('tiltScale', 200),
@@ -244,15 +244,27 @@ void main() {
       _flag('usePaintDynamics', true),
       _dynamics('prVr', control: 3, minimum: 20),
     ]);
-    for (final target in [BrushPressureTarget.size, BrushPressureTarget.flow]) {
-      for (final source in BrushInputSource.values) {
-        expect(_row(settings, target, source), isNull);
-      }
+    // 유저 실기 12-12 (Q1): 「눕힐수록 옅어졌었어」 — the app's 傾き is the lean.
+    final flow = _row(
+      settings,
+      BrushPressureTarget.flow,
+      BrushInputSource.tilt,
+    )!;
+    expect(
+      (flow.evaluate(0.0), flow.evaluate(1.0)),
+      (1.0, 0.2),
+      reason: 'upright the flow it is set to, laid flat its minimum',
+    );
+    expect(
+      _row(settings, BrushPressureTarget.flow, BrushInputSource.pressure),
+      isNull,
+    );
+    for (final source in BrushInputSource.values) {
+      expect(_row(settings, BrushPressureTarget.size, source), isNull);
     }
     expect(warnings, [
       // 🗣️유저 실기 12-12: Photoshop stretches the tip as the pen leans.
       allOf(contains('size follows pen tilt'), contains('Tilt Scale 200%')),
-      contains('flow follows pen tilt, which is not read yet'),
     ]);
   });
 }

@@ -373,16 +373,13 @@ Future<BrushPreset?> _presetFromBrushDescriptor(
           jitterFloor: _ratioOf(minimum),
         ),
       );
-      _warnOfTilt(
-        variance,
-        target,
-        label: label,
-        warnings: warnings,
-        tiltScale: target == BrushPressureTarget.size
-            ? entry.numberValue('tiltScale') ?? 100
-            : null,
-      );
     }
+    _warnOfTiltStretch(
+      entry.childDescriptor('szVr'),
+      tiltScale: entry.numberValue('tiltScale') ?? 100,
+      label: label,
+      warnings: warnings,
+    );
     final angleVariance = entry.childDescriptor('angleDynamics');
     final angleControl = _controlOf(angleVariance);
     // Photoshop's control list runs Off · Fade · Pen Pressure · Pen Tilt ·
@@ -422,7 +419,6 @@ Future<BrushPreset?> _presetFromBrushDescriptor(
           floor: _ratioOf(variance?.numberValue('Mnm ')),
         ),
       );
-      _warnOfTilt(variance, target, label: label, warnings: warnings);
     }
   }
   // Dual brush: the nested second tip, a second stroke along the path — its
@@ -554,19 +550,12 @@ Future<BrushPreset?> _presetFromBrushDescriptor(
       // 「Texture Each Tip」 only: off, Photoshop moves no depth either
       // (its texture-and-dual-brush reference). ↩️Unread, at any switch.
       if (entry['TxtC'] == true) {
-        final variance = entry.childDescriptor('textureDepthDynamics');
         curves.addAll(
           _dynamicsCurves(
-            variance,
+            entry.childDescriptor('textureDepthDynamics'),
             BrushPressureTarget.textureDensity,
             floor: _ratioOf(entry.numberValue('minimumDepth')),
           ),
-        );
-        _warnOfTilt(
-          variance,
-          BrushPressureTarget.textureDensity,
-          label: label,
-          warnings: warnings,
         );
       }
     }
@@ -696,8 +685,14 @@ double _ratioOf(double? percent) => percent == null || !percent.isFinite
     : (percent / 100.0).clamp(0.0, 1.0).toDouble();
 
 /// The rows one `brVr` dynamics descriptor drives [target] with: pen
-/// pressure's from [floor] up, and the jitter's as ランダム, from where it
-/// reaches down to — no lower than [jitterFloor].
+/// pressure's from [floor] up, pen tilt's down to [floor], and the jitter's
+/// as ランダム, from where it reaches down to — no lower than [jitterFloor].
+///
+/// 🗣️Pen tilt (control 3) runs from the setting upright to [floor] laid
+/// flat — brush-readers-drop-settings-the-app-has-Q1 (유저 실기 2026-12-12,
+/// gouache 「G Wash Tilt」, opacity on the pen's tilt): 「눕힐수록
+/// 옅어졌었어」. The app's 傾き is the lean (0 upright), so the line falls.
+/// ⛔Not size's: Photoshop stretches the tip instead ([_warnOfTiltStretch]).
 Map<BrushDynamicsKey, BrushPressureCurve> _dynamicsCurves(
   PsDescriptor? variance,
   BrushPressureTarget target, {
@@ -705,11 +700,17 @@ Map<BrushDynamicsKey, BrushPressureCurve> _dynamicsCurves(
   double jitterFloor = 0.0,
 }) {
   final jitter = _jitterOf(variance, cap: 1.0);
+  final control = _controlOf(variance);
   return {
-    if (_controlOf(variance) == 2)
+    if (control == 2)
       (target, BrushInputSource.pressure): BrushPressureCurve.linearFrom(
         floor,
       ),
+    if (control == 3 && target != BrushPressureTarget.size)
+      (target, BrushInputSource.tilt): BrushPressureCurve(const [
+        BrushCurvePoint(0.0, 1.0),
+        BrushCurvePoint(1.0, 0.0),
+      ], minimum: floor),
     if (jitter > 0.0)
       (target, BrushInputSource.random): BrushPressureCurve.linearFrom(
         math.max(1.0 - jitter, jitterFloor),
@@ -717,33 +718,26 @@ Map<BrushDynamicsKey, BrushPressureCurve> _dynamicsCurves(
   };
 }
 
-/// Says so when [variance] follows the pen's tilt (control 3): which way a
-/// lean moves a Photoshop setting is not yet settled, so the row is not
-/// guessed (brush-readers-drop-settings-the-app-has-Q1).
-///
-/// Size is not a row at all there: 🗣️유저 실기 2026-12-12 (Wet Round, its
-/// size on the pen's tilt) 「가늘어진다기보다 팁이 세로로 길어져」 — Photoshop
-/// stretches the tip lengthwise as the pen leans, by its [tiltScale]
-/// (傾きの大きさ, a percent; at 100 nothing moves). The app has no such
-/// setting, and a setting it has not got is listed, not made (the card).
-void _warnOfTilt(
-  PsDescriptor? variance,
-  BrushPressureTarget target, {
+/// Says so when the size in [variance] follows the pen's tilt (control 3):
+/// 🗣️유저 실기 2026-12-12 (Wet Round, its size on the pen's tilt)
+/// 「가늘어진다기보다 팁이 세로로 길어져」 — Photoshop stretches the tip
+/// lengthwise as the pen leans, by its [tiltScale] (傾きの大きさ, a percent;
+/// at 100 nothing moves). The app has no such setting, and a setting it has
+/// not got is listed, not made (brush-readers-drop-settings-the-app-has).
+void _warnOfTiltStretch(
+  PsDescriptor? variance, {
+  required double tiltScale,
   required String label,
   required List<String> warnings,
-  double? tiltScale,
 }) {
   if (_controlOf(variance) != 3) {
     return;
   }
   warnings.add(
-    tiltScale == null
-        ? 'Brush "$label": ${target.name} follows pen tilt, which is not '
-              'read yet; imported without it.'
-        : 'Brush "$label": size follows pen tilt, which Photoshop draws as '
-              'the tip stretched lengthwise as the pen leans (Tilt Scale '
-              '${tiltScale.round()}%); this app has no such setting, so it '
-              'is imported without it.',
+    'Brush "$label": size follows pen tilt, which Photoshop draws as the '
+    'tip stretched lengthwise as the pen leans (Tilt Scale '
+    '${tiltScale.round()}%); this app has no such setting, so it is '
+    'imported without it.',
   );
 }
 
