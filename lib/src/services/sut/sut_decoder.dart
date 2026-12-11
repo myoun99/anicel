@@ -728,6 +728,10 @@ String _clipStudioBlendName(int index) => switch (index) {
 /// (brush-fidelity-Q14) and until then come in as 乗算, saying which. 高さ
 /// is this engine's own reading of the name, not yet measured against Clip
 /// Studio's. A file without the column is an older one: 乗算, as it drew.
+///
+/// ⛔SECOND: the Photoshop reader's `_textureModeOf` is the same law in its
+/// own vocabulary (12-12). Two, so not merged (the rule of three) — a third
+/// reader of a paper's mode makes them one.
 BrushTextureMode _textureModeOf(
   Object? value, {
   required String brushName,

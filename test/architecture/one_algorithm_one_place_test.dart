@@ -1007,8 +1007,22 @@ import '../../tool/refactor/clone_scan.dart';
 /// row's own cell and writes through the one marker write
 /// (`layerWithMarkersEdited`), which every row with blocks shares. Still
 /// the same press as the mark's — its ⛔SECOND stands.
+/// 79 → 80 (2026-12-12, brush-readers-drop-settings-the-app-has — the
+/// Photoshop reader reads its texture's Mode). 🔬`clones.dart` on the lane
+/// over master (`fcb6b5b84`, at 79): this one added, none gone —
+///
+///     69 tokens
+///       lib/src/services/abr/abr_decoder.dart  _textureModeOf
+///       lib/src/services/sut/sut_decoder.dart  _textureModeOf
+///
+/// a clone: one algorithm — a paper mode the file names comes in as the
+/// app's where it has one (multiply, height), and as multiply, saying
+/// which, where it has not — in two vocabularies (Photoshop's `BlnM`
+/// terms, Clip Studio's menu index). ⛔Not merged, by the rule of three
+/// (CLAUDE.md): two readers. 🔜A third reader that reads a paper's mode
+/// merges the three into one law beside `BrushTextureMode`.
 void main() {
-  const ceiling = 79;
+  const ceiling = 80;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',
@@ -1401,8 +1415,14 @@ final _bodies = cloneBodies('lib');
 /// `_SheetTextEditLayerState._paragraphOf | _wordsWidth` (76%): the field
 /// and the printer each laid a word out afresh to measure it; both ask the
 /// one glyph cache now.
+///
+/// 204 → 205 (2026-12-12, brush-readers-drop-settings-the-app-has).
+/// 🔬`near_clones.dart --top 1000` on the lane over master (`fcb6b5b84`):
+/// none gone, one added — `_textureModeOf | _textureModeOf` (abr_decoder ·
+/// sut_decoder, 78%), the clone the candidates' ledger names at 79 → 80,
+/// not merged by the rule of three.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 204;
+  const ceiling = 205;
 
   test(
     'near-miss copies across bodies do not grow past their count',

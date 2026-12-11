@@ -736,6 +736,10 @@ void _warnOfTilt(
 /// come in multiplied, saying which — as the Clip Studio reader says of its
 /// own. ↩️The key went unread: every texture came in multiplied and nothing
 /// said so (brush-readers-drop-settings-the-app-has, 12-12).
+///
+/// ⛔SECOND: the Clip Studio reader's `_textureModeOf` is the same law in
+/// its own vocabulary. Two, so not merged (the rule of three) — a third
+/// reader of a paper's mode makes them one.
 BrushTextureMode _textureModeOf(
   Object? value, {
   required String label,
