@@ -1,3 +1,6 @@
+import 'dart:ui' show FrameTiming;
+
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -74,5 +77,35 @@ void main() {
 
   testWidgets('and none while it is down', (tester) async {
     expect(await marksOfARun(tester, up: false), 0);
+  });
+
+  testWidgets('a film frame is marked by the number of the frame that '
+      'draws it, not the one before', (tester) async {
+    FrameTiming drawn(int number) => FrameTiming(
+      vsyncStart: 0,
+      buildStart: 0,
+      buildFinish: 1000,
+      rasterStart: 1000,
+      rasterFinish: 1000,
+      rasterFinishWallTime: 1000,
+      frameNumber: number,
+    );
+    // The engine says a frame's number once its tickers have run
+    // (film_frames.dart `changed`): a tick still reads the frame before's.
+    var number = 1;
+    FilmFrames.debugFrameNumberOverride = () => number;
+    addTearDown(() => FilmFrames.debugFrameNumberOverride = null);
+    SchedulerBinding.instance.scheduleFrameCallback((_) {
+      FilmFrames.changed();
+      number = 2;
+    });
+    await tester.pump();
+    double? filmOf(int number) => FilmFrames.over(
+      [drawn(number)],
+      seconds: 1,
+      hertz: 120,
+    )?.filmPerSecond;
+    expect(filmOf(2), 1, reason: 'the frame that drew it');
+    expect(filmOf(1), isNull, reason: 'the frame before');
   });
 }

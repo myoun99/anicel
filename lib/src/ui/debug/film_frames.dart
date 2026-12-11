@@ -2,6 +2,7 @@ import 'dart:collection';
 import 'dart:ui' show FrameTiming, PlatformDispatcher;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
 /// What the frames that showed a run's next film frame cost, beside the
 /// screen's refresh period, and how often the app showed others while it
@@ -32,9 +33,27 @@ abstract final class FilmFrames {
   static final Queue<int> _marked = ListQueue<int>();
   static const int _kept = 512;
 
-  /// The frame being built showed a run's next film frame.
-  static void changed() =>
-      mark(PlatformDispatcher.instance.frameData.frameNumber);
+  /// The frame being built showed a run's next film frame: marked by its
+  /// number once it is drawn.
+  ///
+  /// 🔬NOT AS IT BEGINS (검증/서피스 12-11 08:0x, the card above): the
+  /// engine calls a frame's tickers before it says the frame's number
+  /// (dart:ui hooks.dart `_beginFrame`, then `_updateFrameData`), so a
+  /// run's tick read the frame before's — most often one only looked in
+  /// and never drawn — and an empty cut playing at 24 a second showed
+  /// FILM 2.5/s beside 21.1 others. By its draw the number is its own.
+  static void changed() => SchedulerBinding.instance.addPostFrameCallback(
+    (_) => mark(_frameNumber()),
+  );
+
+  /// Test seam: the number of the frame under way, where the test binding
+  /// says none.
+  @visibleForTesting
+  static int Function()? debugFrameNumberOverride;
+
+  static int _frameNumber() =>
+      debugFrameNumberOverride?.call() ??
+      PlatformDispatcher.instance.frameData.frameNumber;
 
   /// Frame [number] showed a run's next film frame ([changed]).
   @visibleForTesting
