@@ -349,7 +349,10 @@ class _BrushEditShapeShow implements ShapeShow {
       return;
     }
     if (!laying.done) {
-      laying.layOnceTold(_areaTold, unput: _areaUnput);
+      laying.layOnceTold(
+        (laid) => _told(_area, laid, of: _itself),
+        unput: (laid) => _unput(_area, laid, of: _itself, drop: _dropTheArea),
+      );
       return;
     }
     if (_area.laid() != null) {
@@ -365,15 +368,22 @@ class _BrushEditShapeShow implements ShapeShow {
     }
   }
 
-  /// [laying] told whole, or given up: put up the next frame — or, given
-  /// up, the newest asked meanwhile begun. One no longer being laid was let
-  /// go of meanwhile, and is nothing.
-  void _areaTold(_ShapeLaying laying) {
-    if (!_state.mounted || !identical(_area.laying, laying)) {
+  /// [area] told whole, or given up — the area [whole] lays, or the ground
+  /// of the stroke it lays: whichever is [area] [of] what it lays. Whole,
+  /// the next frame puts it up, or lays the stroke over it; given up, so is
+  /// what it lays, and the newest asked meanwhile is begun. An area no
+  /// longer being laid was let go of meanwhile, and is nothing.
+  void _told<W extends Object, L extends Object>(
+    LaidWhole<W, L> whole,
+    _ShapeLaying area, {
+    required _ShapeLaying? Function(L laid) of,
+  }) {
+    final laying = whole.laying;
+    if (!_state.mounted || laying == null || !identical(of(laying), area)) {
       return;
     }
-    if (laying.failed) {
-      if (_area.layingGivenUp() && _area.layTheNewest()) {
+    if (area.failed) {
+      if (whole.layingGivenUp() && whole.layTheNewest()) {
         _askFrame();
       }
       return;
@@ -381,26 +391,38 @@ class _BrushEditShapeShow implements ShapeShow {
     _askFrame();
   }
 
-  /// Tiles [laying] answered were not put after all: up, it is laid again;
-  /// whole and not up yet, it is given up ([_areaTold]); still being laid,
-  /// it is given up as it ends. One landed or let go of is nothing.
-  void _areaUnput(_ShapeLaying laying) {
+  /// Tiles [area] answered were not put after all ([_told]'s [whole] and
+  /// [of]): up, what it is laid for is laid again, [drop]ped first; whole
+  /// and not up yet, it is given up ([_told]); still being laid, it is
+  /// given up as it ends. One landed or let go of is nothing.
+  void _unput<W extends Object, L extends Object>(
+    LaidWhole<W, L> whole,
+    _ShapeLaying area, {
+    required _ShapeLaying? Function(L laid) of,
+    required VoidCallback drop,
+  }) {
     if (!_state.mounted) {
       return;
     }
-    if (identical(_area.laying, laying) && laying.done) {
-      _areaTold(laying);
+    final laying = whole.laying;
+    if (laying != null && identical(of(laying), area) && area.done) {
+      _told(whole, area, of: of);
       return;
     }
-    if (!identical(_area.shown, laying)) {
+    final shown = whole.shown;
+    if (shown == null || !identical(of(shown), area)) {
       return;
     }
-    final wanted = _area.wanted;
-    _dropTheArea();
-    if (wanted != null && _area.ask(wanted)) {
+    final wanted = whole.wanted;
+    drop();
+    if (wanted != null && whole.ask(wanted)) {
       _askFrame();
     }
   }
+
+  static _ShapeLaying? _itself(_ShapeLaying laid) => laid;
+
+  static _ShapeLaying? _groundOf(_StrokeLaying laid) => laid.ground;
 
   void _layStrokeFrame(Stopwatch clock) {
     final laying = _path.laying;
@@ -437,50 +459,17 @@ class _BrushEditShapeShow implements ShapeShow {
 
   /// Lays [ground] — the area the stroke being laid goes over — as an area
   /// is laid ([_layAreaFrame]): with no wait for the GPU, the stroke begun
-  /// on it the frame after it is told whole.
+  /// on it the frame after it is told whole ([_told]).
   void _layTheGround(_ShapeLaying ground) {
     if (!ground.area.ready()) {
       _askFrame();
       return;
     }
-    ground.layOnceTold(_groundTold, unput: _groundUnput);
-  }
-
-  /// [_areaTold] for the ground of the stroke being laid: whole, the
-  /// stroke is laid over it from the next frame; given up, so is the
-  /// stroke, for the newest asked meanwhile.
-  void _groundTold(_ShapeLaying ground) {
-    if (!_state.mounted || !identical(_path.laying?.ground, ground)) {
-      return;
-    }
-    if (ground.failed) {
-      if (_path.layingGivenUp() && _path.layTheNewest()) {
-        _askFrame();
-      }
-      return;
-    }
-    _askFrame();
-  }
-
-  /// [_areaUnput] for a stroke's ground: tiles it answered were not put
-  /// after all — under the stroke on screen, the stroke is laid again;
-  /// under the one being laid, it is given up ([_groundTold]).
-  void _groundUnput(_ShapeLaying ground) {
-    if (!_state.mounted) {
-      return;
-    }
-    if (identical(_path.laying?.ground, ground) && ground.done) {
-      _groundTold(ground);
-      return;
-    }
-    if (!identical(_path.shown?.ground, ground)) {
-      return;
-    }
-    final wanted = _path.wanted;
-    _dropTheStroke();
-    if (wanted != null && _path.ask(wanted)) {
-      _askFrame();
-    }
+    ground.layOnceTold(
+      (laid) => _told(_path, laid, of: _groundOf),
+      unput: (laid) =>
+          _unput(_path, laid, of: _groundOf, drop: _dropTheStroke),
+    );
   }
 
   /// Takes [laying] one step on, and answers whether there is more to do —

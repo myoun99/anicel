@@ -3262,8 +3262,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// ([ShapeShow.landStroke]).
   void _drawTracedShape(List<DrawnShapePath> copies) => _landTraced(
     copies,
-    asStroke: _brush.shapeDrawsWithTheBrush,
-    insideToo: _brush.shapePart.laysFill,
+    laidAs: _shapeLaidAs,
     heads: _brush.shapeOptions.arrowheads,
   );
 
@@ -3273,24 +3272,30 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// 따라오고, 실제 결과는 따라 그린다」).
   void _showTracedShape(List<DrawnShapePath>? copies) => _showTraced(
     copies,
-    asStroke: _brush.shapeDrawsWithTheBrush,
-    insideToo: _brush.shapePart.laysFill,
+    laidAs: _shapeLaidAs,
     heads: _brush.shapeOptions.arrowheads,
   );
 
+  /// How the shape tool lays what it traced, as it is set now
+  /// ([_drawTracedShape]).
+  _TracedAs get _shapeLaidAs => switch ((
+    _brush.shapeDrawsWithTheBrush,
+    _brush.shapePart.laysFill,
+  )) {
+    (false, _) => _TracedAs.area,
+    (true, false) => _TracedAs.stroke,
+    (true, true) => _TracedAs.strokeOverInside,
+  };
+
   /// Lands [copies] — a traced path and every copy the guide made of it,
-  /// the original first — as ONE STROKE of the tool in hand where
-  /// [asStroke], and as ONE AREA where not ([_drawTracedShape]). The shape
+  /// the original first — as [laidAs] says ([_drawTracedShape]). The shape
   /// tool's line and the line from the last stroke (I-119) both land here:
   /// 「도형도구의 직선이랑 최대한 동일하게 로직 재사용. 법 통일」. A stroke is
   /// laid at [pressure] the whole way ([ShapeShow.landStroke]), and an open
-  /// path with [heads] on it ([_withHeads]); over the shape tool's inside
-  /// where [insideToo] — the shape tool's, which the line from the last
-  /// stroke is not.
+  /// path with [heads] on it ([_withHeads]).
   void _landTraced(
     List<DrawnShapePath> copies, {
-    required bool asStroke,
-    bool insideToo = false,
+    required _TracedAs laidAs,
     double pressure = 1,
     LineArrowheads heads = LineArrowheads.none,
   }) {
@@ -3304,34 +3309,36 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       show.drop();
       return;
     }
-    if (!asStroke) {
-      show.land(_tracedArea(onTheRow));
-      return;
-    }
-    final stroke = _tracedStroke(onTheRow);
-    if (!insideToo) {
-      show.landStroke(stroke, pressure: pressure);
-      return;
-    }
-    final under = _tracedArea(onTheRow);
-    // The inside and the stroke land as two commits: one step where this
-    // panel keeps the history; a sheet's window keeps its own, and takes
-    // what lands while the stroke is in flight as one.
-    void land() => show.landStroke(stroke, pressure: pressure, under: under);
-    switch (widget.historyManager) {
-      case final history?:
-        history.runAsOneStep(BrushStrokeHistoryCommand.label, land);
-      case null:
-        land();
+    switch (laidAs) {
+      case _TracedAs.area:
+        show.land(_tracedArea(onTheRow));
+      case _TracedAs.stroke:
+        show.landStroke(_tracedStroke(onTheRow), pressure: pressure);
+      case _TracedAs.strokeOverInside:
+        final stroke = _tracedStroke(onTheRow);
+        final under = _tracedArea(onTheRow);
+        _asOneStep(
+          () => show.landStroke(stroke, pressure: pressure, under: under),
+        );
     }
   }
+
+  /// [land] as one step where this panel keeps the history — the inside
+  /// and the stroke over it land as two commits. A sheet's window keeps
+  /// its own, and takes what lands while the stroke is in flight as one.
+  void _asOneStep(VoidCallback land) => switch (widget.historyManager) {
+    final history? => history.runAsOneStep(
+      BrushStrokeHistoryCommand.label,
+      land,
+    ),
+    null => land(),
+  };
 
   /// [_landTraced]'s show: [copies] traced so far, shown as they will land
   /// — or, null, taken back ([_showTracedShape]).
   void _showTraced(
     List<DrawnShapePath>? copies, {
-    required bool asStroke,
-    bool insideToo = false,
+    required _TracedAs laidAs,
     double pressure = 1,
     LineArrowheads heads = LineArrowheads.none,
   }) {
@@ -3350,15 +3357,18 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       show.drop();
       return;
     }
-    if (asStroke) {
-      show.showStroke(
-        _tracedStroke(onTheRow),
-        pressure: pressure,
-        under: insideToo ? _tracedArea(onTheRow) : null,
-      );
-      return;
+    switch (laidAs) {
+      case _TracedAs.area:
+        show.show(_tracedArea(onTheRow));
+      case _TracedAs.stroke:
+        show.showStroke(_tracedStroke(onTheRow), pressure: pressure);
+      case _TracedAs.strokeOverInside:
+        show.showStroke(
+          _tracedStroke(onTheRow),
+          pressure: pressure,
+          under: _tracedArea(onTheRow),
+        );
     }
-    show.show(_tracedArea(onTheRow));
   }
 
   /// [onTheRow] with [heads] drawn on every open path, in the row's own
@@ -5455,3 +5465,8 @@ class _PillFold {
 /// A coat of the shape tool's area: where it lies, in what colour, how
 /// opaque (`_BrushCanvasPanelState._shapeToolCoats`).
 typedef _Coat = ({CanvasSelectionRegion region, int color, double opacity});
+
+/// How a traced shape lands (`_BrushCanvasPanelState._landTraced`): as ONE
+/// AREA, as ONE STROKE of the tool in hand, or as one stroke over the
+/// shape's inside (「선과 채움」, 🗣️I-190-Q4).
+enum _TracedAs { area, stroke, strokeOverInside }

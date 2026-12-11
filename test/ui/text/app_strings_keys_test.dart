@@ -989,6 +989,7 @@ void main() {
     'shapeToolDraws': (s) => s.shapeToolDraws,
     'shapeToolStroke': (s) => s.shapeToolStroke,
     'shapeToolFill': (s) => s.shapeToolFill,
+    'shapeToolStrokeAndFill': (s) => s.shapeToolStrokeAndFill,
     'shapeToolType': (s) => s.shapeToolType,
     'shapeToolTypePlain': (s) => s.shapeToolTypePlain,
     'shapeToolLineJoin': (s) => s.shapeToolLineJoin,

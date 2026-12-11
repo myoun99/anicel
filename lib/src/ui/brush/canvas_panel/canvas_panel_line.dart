@@ -187,7 +187,11 @@ class _CanvasPanelLine implements GradientLine {
     // Before the landing: a line laid and landed in one go is heard inside
     // it, and one that waits for its cel a frame later.
     _landingPress = press.pressure;
-    _state._landTraced(copies, asStroke: true, pressure: _from!.pressure);
+    _state._landTraced(
+      copies,
+      laidAs: _TracedAs.stroke,
+      pressure: _from!.pressure,
+    );
   }
 
   /// The shape tool's line from [_from] to [hand] — the census's, local to
@@ -280,7 +284,11 @@ class _CanvasPanelLine implements GradientLine {
       [for (final copy in copies ?? const <DrawnShapePath>[]) copy.points],
       shown: copies != null,
     );
-    _state._showTraced(copies, asStroke: true, pressure: _from!.pressure);
+    _state._showTraced(
+      copies,
+      laidAs: _TracedAs.stroke,
+      pressure: _from!.pressure,
+    );
   }
 
   void _setTrails(List<List<CanvasPoint>> next, {required bool shown}) {
