@@ -12,6 +12,7 @@ import '../theme/app_theme.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/drag_value_label.dart';
 import '../widgets/field_slider.dart';
+import '../widgets/settings_rows.dart' show settingsHelpTooltip;
 import '../session/cache_budgets.dart';
 import '../../services/persistence/app_memory_settings.dart';
 
@@ -379,6 +380,9 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
             child: _MemorySetting(
               keyValue: 'memory-playback-cache',
               label: strings.memoryPlaybackCache,
+              // 🗣️F-696 (유저 2026-12-12): 「메모리의 재생캐시에 호버하면 뭔지
+              // 뜨게. 설명이 툴팁으로 없으니 뭔지 모르겠음」.
+              help: strings.memoryPlaybackCacheHelp,
               value: memory.aheadSeconds,
               fewest: AppMemorySettings.fewestAheadSeconds,
               most: AppMemorySettings.mostAheadSeconds,
@@ -1064,10 +1068,14 @@ class _MemorySetting extends StatefulWidget {
     required this.readout,
     required this.unitsPerPixel,
     required this.onLanded,
+    this.help,
   });
 
   final String keyValue;
   final String label;
+
+  /// What [label] means, said on its hover ([settingsHelpTooltip]).
+  final String? help;
   final int value;
   final int fewest;
   final int most;
@@ -1117,7 +1125,15 @@ class _MemorySettingState extends State<_MemorySetting> {
     ).widest([widget.readout(widget.fewest), widget.readout(widget.most)]);
     return Row(
       children: [
-        Expanded(child: Text(widget.label, style: style)),
+        Expanded(
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: settingsHelpTooltip(
+              widget.help,
+              Text(widget.label, style: style),
+            ),
+          ),
+        ),
         DragValueLabel(
           keyValue: widget.keyValue,
           text: widget.readout(_dragged ?? widget.value),

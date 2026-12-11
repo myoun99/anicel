@@ -15,6 +15,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/cache_budgets.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
+import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/drag_value_label.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
@@ -759,6 +760,29 @@ void main() {
           ),
         )
         .text;
+
+    // 🗣️F-696 (유저 2026-12-12): 「메모리의 재생캐시에 호버하면 뭔지 뜨게.
+    // 설명이 툴팁으로 없으니 뭔지 모르겠음」.
+    testWidgets('the playback cache''s name says what it is on its hover', (
+      tester,
+    ) async {
+      final session = newSession();
+      addTearDown(session.dispose);
+      await showOn(tester, session);
+      final strings = AppText.strings;
+
+      expect(
+        tester
+            .widget<AppTooltip>(
+              find.ancestor(
+                of: find.text(strings.memoryPlaybackCache),
+                matching: find.byType(AppTooltip),
+              ),
+            )
+            .message,
+        strings.memoryPlaybackCacheHelp,
+      );
+    });
 
     testWidgets('above the columns, each its name and its number with the '
         'unit beside it — 200 steps and 10 s to start — dragged, or typed on '

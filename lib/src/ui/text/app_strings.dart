@@ -796,6 +796,7 @@ enum AppStrings {
   String get memoryItemUndo => _s('memoryItemUndo');
   String get memoryUndoStepsTemplate => _s('memoryUndoStepsTemplate');
   String get memoryPlaybackCache => _s('memoryPlaybackCache');
+  String get memoryPlaybackCacheHelp => _s('memoryPlaybackCacheHelp');
   String get memoryPlaybackCacheTemplate =>
       _s('memoryPlaybackCacheTemplate');
   String get memoryItemFramePictures => _s('memoryItemFramePictures');
@@ -3042,6 +3043,8 @@ enum AppStrings {
     'memoryUndoStepsTemplate': '{n} steps',
     'memoryPlaybackCache': 'Playback cache',
     'memoryPlaybackCacheTemplate': '{n} s',
+    'memoryPlaybackCacheHelp':
+        'How many seconds ahead of the playhead playback makes its pictures in advance. Nothing further ahead is made. Longer plays more smoothly but takes more memory and CPU.',
     'memoryItemFramePictures': 'Picture cache',
     'memoryItemBrushTips': 'Brush tips',
     'memoryItemPanelRasters': 'Panel rasters',
@@ -4774,6 +4777,8 @@ enum AppStrings {
     'memoryUndoStepsTemplate': '{n}回',
     'memoryPlaybackCache': '再生キャッシュ',
     'memoryPlaybackCacheTemplate': '{n}秒',
+    'memoryPlaybackCacheHelp':
+        '再生ヘッドから何秒先までの絵を前もって作っておくかです。それより先は作りません。長いほど再生が途切れにくくなりますが、メモリとCPUを多く使います。',
     'memoryItemFramePictures': '描画キャッシュ',
     'memoryItemBrushTips': 'ブラシ先端',
     'memoryItemPanelRasters': 'パネルのラスター',
@@ -6895,6 +6900,8 @@ enum AppStrings {
     'memoryUndoStepsTemplate': '{n}단계',
     'memoryPlaybackCache': '재생 캐시',
     'memoryPlaybackCacheTemplate': '{n}초',
+    'memoryPlaybackCacheHelp':
+        '재생 헤드에서 몇 초 앞까지의 그림을 미리 만들어 둘지입니다. 그보다 앞은 만들지 않습니다. 길수록 재생이 덜 끊기지만 메모리와 CPU 를 더 씁니다.',
     'memoryItemFramePictures': '그림 캐시',
     'memoryItemBrushTips': '브러시 팁',
     'memoryItemPanelRasters': '패널 래스터',
@@ -9052,6 +9059,8 @@ enum AppStrings {
     'memoryUndoStepsTemplate': '{n} étapes',
     'memoryPlaybackCache': 'Cache de lecture',
     'memoryPlaybackCacheTemplate': '{n} s',
+    'memoryPlaybackCacheHelp':
+        'Combien de secondes en avance sur la tête de lecture la lecture prépare ses images. Rien n\'est préparé au-delà. Plus c\'est long, plus la lecture est fluide, mais plus elle consomme de mémoire et de processeur.',
     'memoryItemFramePictures': 'Cache de rendu',
     'memoryItemBrushTips': 'Pointes de pinceau',
     'memoryItemPanelRasters': 'Rasters de panneau',
@@ -11324,6 +11333,8 @@ enum AppStrings {
     'memoryUndoStepsTemplate': '{n}步',
     'memoryPlaybackCache': '播放缓存',
     'memoryPlaybackCacheTemplate': '{n}秒',
+    'memoryPlaybackCacheHelp':
+        '决定提前准备播放头之后多少秒的画面。更远的部分不会准备。越长播放越流畅，但会占用更多内存和 CPU。',
     'memoryItemFramePictures': '画面缓存',
     'memoryItemBrushTips': '笔尖',
     'memoryItemPanelRasters': '面板栅格',
