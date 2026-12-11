@@ -487,11 +487,37 @@ class _BrushEditPress {
     if (_state._celPress._pendingCelPress?.down.pointer == event.pointer) {
       _state._celPress._pendingCelPress = null;
     }
+    if (_aCancelLandsItsStroke(event.pointer)) {
+      // The cancel's own point is no reading of the pen's: the line ends at
+      // the last one the OS gave.
+      _releasePointer(event.pointer);
+      landActiveStroke();
+      return;
+    }
     _discardPress(event.pointer);
   }
 
-  /// The ending a press gets when nothing it did may land — a cancel, or a
-  /// lift over a cel that went away under the pen: a waiting fill tap is
+  /// 🗣️A LINE THE OS TAKES BACK LANDS WHERE IT GOT TO (유저 2026-12-12, the-
+  /// first-touch-strokes-after-turning-on-touch-drawing-vanish-midway-on-
+  /// the-ipad-Q1: 「남긴다 — 거둬 간 자리까지 그린 획을 그대로 착지」): iPadOS
+  /// and Android take a touch back as a palm, under a pen come near, or
+  /// into a system gesture, and the line drawn so far went with it. It is
+  /// PEN-12b's law by another door — a committed stroke never vanishes for
+  /// a palm — so a touch stroke still inside its commit slop, a dot that
+  /// may be the first half of a pinch, goes as it would for a second
+  /// finger. A pen's and a mouse's line lands the same.
+  ///
+  /// ↩️A cancel discarded every stroke from the first input code
+  /// (c03a8533f, 2026-06-26) — Flutter's habit, nobody's decision.
+  bool _aCancelLandsItsStroke(int pointer) =>
+      _state.widget.editable &&
+      pointer == _state._activeDrawingPointer &&
+      (!_activeTouchPointers.contains(pointer) ||
+          _state._touchStrokeCommitted);
+
+  /// The ending a press gets when nothing it did may land — a cancel of a
+  /// press that drew nothing to keep ([_aCancelLandsItsStroke]), or a lift
+  /// over a cel that went away under the pen: a waiting fill tap is
   /// forgotten, the pointer's bookkeeping goes, and a stroke in flight ENDS
   /// without landing.
   ///
