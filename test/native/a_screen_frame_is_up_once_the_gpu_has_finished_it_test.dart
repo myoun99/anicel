@@ -665,7 +665,7 @@ void main() {
       // the three.
       var view = (columns: 0, rows: 0);
       for (final zoom in [1.25, 1.5, 2.0]) {
-        ScreenAsked.debugForget();
+        ScreenAsked.forget();
         await seenThrough(CanvasViewport(zoom: zoom));
         final whole = ScreenAsked.last;
         view = (columns: whole?.columns ?? 0, rows: whole?.rows ?? 0);
@@ -676,7 +676,7 @@ void main() {
               'view holds',
         );
       }
-      ScreenAsked.debugForget();
+      ScreenAsked.forget();
       await tester.pump();
       expect(
         ScreenAsked.last,
@@ -695,7 +695,7 @@ void main() {
       final carried = painterOf(solid(red));
       final moved = <(int, int)?>[];
       for (final at in [0.0, 1.0, 2.0]) {
-        ScreenAsked.debugForget();
+        ScreenAsked.forget();
         float.value = SelectionFloatPaint(
           surface: carried,
           surfaceOffset: CanvasPoint(x: at, y: at),
@@ -814,10 +814,10 @@ void main() {
       final (:gates, :hold) = aGpuHeld();
       final float = SelectionFloatOverlay(null);
       addTearDown(float.dispose);
-      addTearDown(ScreenAsked.debugForget);
+      addTearDown(ScreenAsked.forget);
       final seenThrough = await standOver(tester, float);
       final laid = layersLaid();
-      ScreenAsked.debugForget();
+      ScreenAsked.forget();
       await seenThrough(CanvasViewport(zoom: 0.5));
       await tester.pump();
       final home = laid.last;
@@ -856,7 +856,7 @@ void main() {
         'draws it', (tester) async {
       final float = SelectionFloatOverlay(null);
       addTearDown(float.dispose);
-      addTearDown(ScreenAsked.debugForget);
+      addTearDown(ScreenAsked.forget);
       // Ink a tile past the page's far corner, as above: the float carried
       // within the world the frame holds makes none of it again.
       final past = solid(blue);
@@ -870,7 +870,7 @@ void main() {
           },
         ),
       );
-      ScreenAsked.debugForget();
+      ScreenAsked.forget();
       await seenThrough(CanvasViewport(zoom: 0.5));
       await tester.pump();
       final view = ScreenAsked.last!;
@@ -884,7 +884,7 @@ void main() {
       // picture where it moved.
       final carried = painterOf(solid(red));
       for (final at in [0.0, 1.0, 2.0]) {
-        ScreenAsked.debugForget();
+        ScreenAsked.forget();
         float.value = SelectionFloatPaint(
           surface: carried,
           surfaceOffset: CanvasPoint(x: at, y: at),
@@ -904,7 +904,7 @@ void main() {
         );
       }
 
-      ScreenAsked.debugForget();
+      ScreenAsked.forget();
       await seenThrough(CanvasViewport(zoom: 0.5, panX: 10, panY: 6));
       await tester.pump();
       await tester.pump();
@@ -923,7 +923,7 @@ void main() {
         (tester) async {
       final float = SelectionFloatOverlay(null);
       addTearDown(float.dispose);
-      addTearDown(ScreenAsked.debugForget);
+      addTearDown(ScreenAsked.forget);
       final past = solid(blue);
       // A box small within its texture: the rest a zoom's frame leaves
       // reaches past its margin.
@@ -945,7 +945,7 @@ void main() {
       Future<ScreenAsk?> carriedTo(double x, double y) async {
         float.value = null;
         await tester.pump();
-        ScreenAsked.debugForget();
+        ScreenAsked.forget();
         float.value = SelectionFloatPaint(
           surface: carried,
           surfaceOffset: CanvasPoint(x: x, y: y),

@@ -66,12 +66,12 @@ void main() {
     MeasurementMode.reset();
     EngineStages.install();
     EngineStages.forget();
-    ScreenAsked.debugForget();
+    ScreenAsked.forget();
   });
   tearDown(() {
     MeasurementMode.reset();
     EngineStages.forget();
-    ScreenAsked.debugForget();
+    ScreenAsked.forget();
     FrameStats.reset();
   });
 
@@ -412,5 +412,45 @@ void main() {
     MeasurementMode.debugWindow.value = false;
     await tester.pump();
     expect(line('STAGES'), findsNothing);
+  });
+
+  testWidgets('the debug window\'s reset forgets what the screen drew last '
+      'with the rest', (tester) async {
+    addTearDown(() => ScreenTexture.tookAsItWentUp = null);
+    await tester.pumpWidget(
+      const MaterialApp(home: DebugWindowHost(child: SizedBox())),
+    );
+    MeasurementMode.debugWindow.value = true;
+    await tester.pump();
+    Future<void> publish() async {
+      FrameStats.debugFeed([
+        FrameTiming(
+          vsyncStart: 0,
+          buildStart: 0,
+          buildFinish: 1000,
+          rasterStart: 1000,
+          rasterFinish: 2000,
+          rasterFinishWallTime: 2000,
+        ),
+      ]);
+      FrameStats.publish();
+      await tester.pump();
+    }
+
+    ScreenAsked.shown((
+      columns: 512,
+      rows: 384,
+      texels: 512 * 384,
+      moved: null,
+      scale: 1.0,
+      mode: GpuSampling.nearest,
+    ));
+    await publish();
+    final drew = find.textContaining('512x384');
+    expect(drew, findsOneWidget, reason: '⛔premise: the draw line says it');
+
+    await tester.tap(find.byKey(const ValueKey<String>('debug-window-reset')));
+    await publish();
+    expect(drew, findsNothing, reason: 'no screen drew since the reset');
   });
 }

@@ -1259,7 +1259,7 @@ void main() {
       StrokeSteps.debugMicros = () => now;
       addTearDown(() => StrokeSteps.debugMicros = null);
       addTearDown(() => EngineBehind.debugNow = null);
-      addTearDown(ScreenAsked.debugForget);
+      addTearDown(ScreenAsked.forget);
       FrameStats.debugFeed(<FrameTiming>[_frame(uiMs: 1, rasterMs: 1)]);
       FrameStats.publish();
       await tester.pumpWidget(
@@ -1398,8 +1398,8 @@ void main() {
       tester,
     ) async {
       MeasurementMode.debugWindow.value = true;
-      addTearDown(ScreenAsked.debugForget);
-      ScreenAsked.debugForget();
+      addTearDown(ScreenAsked.forget);
+      ScreenAsked.forget();
       FrameStats.debugFeed(<FrameTiming>[_frame(uiMs: 1, rasterMs: 1)]);
       await tester.pumpWidget(
         const MaterialApp(home: DebugWindowHost(child: SizedBox())),

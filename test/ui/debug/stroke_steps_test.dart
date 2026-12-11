@@ -26,7 +26,7 @@ void main() {
     StrokeSteps.forget();
     StrokeSteps.debugMicros = null;
     EngineBehind.debugNow = null;
-    ScreenAsked.debugForget();
+    ScreenAsked.forget();
   });
 
   /// An ask of a screen's, [columns] wide.

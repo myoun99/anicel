@@ -452,9 +452,9 @@ void main() {
       'display\'s scale and the mode by it', () async {
     final screen = EngineStackScreen(engine.composite, engine.letters);
     addTearDown(screen.free);
-    addTearDown(ScreenAsked.debugForget);
+    addTearDown(ScreenAsked.forget);
     await screen.compose(frameOf(cel(3)));
-    ScreenAsked.debugForget();
+    ScreenAsked.forget();
     expect(ScreenAsked.last, isNull, reason: 'none shown yet');
 
     for (final (zoom, ratio, size, mode) in const [
@@ -587,8 +587,8 @@ void main() {
   // WAS MADE AGAIN ALONE ([EngineStackScreen.show]) — and what the target
   // shows then is, byte for byte, what one drawn whole shows.
   group('shown again on the target that holds it,', () {
-    setUp(ScreenAsked.debugForget);
-    tearDown(ScreenAsked.debugForget);
+    setUp(ScreenAsked.forget);
+    tearDown(ScreenAsked.forget);
 
     /// A cel whose tiles are [cel]'s of the seeds [seeds] name, column by
     /// column — those of the columns [over] alone: a tile of another seed
@@ -673,7 +673,7 @@ void main() {
       Camera camera, {
       GpuSurface? last,
     }) {
-      ScreenAsked.debugForget();
+      ScreenAsked.forget();
       screen.show(
         target,
         camera.size,
@@ -1154,7 +1154,7 @@ void main() {
         Camera camera,
         (int, int, int, int) holding,
       ) {
-        ScreenAsked.debugForget();
+        ScreenAsked.forget();
         screen.show(
           target,
           camera.size,
@@ -1632,7 +1632,7 @@ void main() {
         drawn: null,
       );
       ScreenAsk? heldOn(GpuSurface target, Camera camera, GpuSurface? last) {
-        ScreenAsked.debugForget();
+        ScreenAsked.forget();
         screen.show(
           target,
           camera.size,
