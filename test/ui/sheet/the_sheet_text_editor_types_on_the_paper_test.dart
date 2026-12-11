@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/ui/sheet/sheet_text_edit_layer.dart';
 
+import '../../helpers/frame_census.dart';
+
 /// The sheets' ONE in-place editor ([SheetTextEditLayer] — the timesheet's
 /// header and memo, the conte's ACTION): a tap on a target puts a field ON
 /// the printed words, at the view's zoom, in the face the sheet prints.
@@ -213,6 +215,69 @@ void main() {
       [0xFF, 0, 0],
       reason: 'the mark beside the words is still on the page',
     );
+  });
+
+  // 🔬F-657 (12-11): a sheet turned over to the next cut built every box's
+  // zone again for words the zones do not print.
+  testWidgets('a layer built again with its boxes where they stood keeps '
+      'their zones, and a tap opens the words the box says now; a box '
+      'that moved is laid where it went', (tester) async {
+    final committed = <String>[];
+    final targets = ValueNotifier((words: 'A', at: 0.0));
+    addTearDown(targets.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ValueListenableBuilder(
+            valueListenable: targets,
+            builder: (context, now, _) => Stack(
+              children: [
+                Positioned.fill(
+                  child: SheetTextEditLayer(
+                    viewport: viewport,
+                    fieldKey: 'field',
+                    barrierKey: 'barrier',
+                    targets: [
+                      SheetTextTarget(
+                        keyValue: 'target',
+                        box: Rect.fromLTWH(now.at, 0, 100, 40),
+                        textRect: Rect.fromLTWH(now.at + 4, 4, 92, 32),
+                        text: now.words,
+                        style: style,
+                        onCommitted: (words) =>
+                            committed.add('${now.words}>$words'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final target = find.byKey(const ValueKey<String>('target'));
+    final field = find.byKey(const ValueKey<String>('field'));
+    final barrier = find.byKey(const ValueKey<String>('barrier'));
+
+    final turned = await frameCensus(
+      tester,
+      () => targets.value = (words: 'B', at: 0),
+    );
+    expect(turned.rebuilt, contains(SheetTextEditLayer), reason: '⛔CONTROL');
+    expect(turned.rebuilt, isNot(contains(GestureDetector)));
+
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, 'B');
+    await tester.enterText(field, 'C');
+    await tester.tap(barrier, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(committed, ['B>C'], reason: 'landed where the box says now');
+
+    targets.value = (words: 'B', at: 50);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(target), const Offset(10 + 2 * 50.0, 20));
   });
 }
 

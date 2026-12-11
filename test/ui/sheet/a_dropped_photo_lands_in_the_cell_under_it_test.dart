@@ -16,8 +16,10 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/envelope/cut_envelope_ink.dart';
 import 'package:anicel/src/ui/media/media_asset_drag_data.dart';
+import 'package:anicel/src/ui/media/media_asset_drop_target.dart';
 import 'package:anicel/src/ui/sheet/sheet_ink_layer.dart';
 import 'package:anicel/src/ui/sheet/sheet_photo_drop.dart';
+import '../../helpers/frame_census.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/sheet_photo_drops.dart';
 import '../../helpers/solid_png_fixture.dart';
@@ -145,6 +147,47 @@ void main() {
 
     expect(sheetPhotosOn(ink, inner.key), hasLength(1));
     expect(sheetPhotosOn(ink, outer.key), isEmpty);
+  });
+
+  // 🔬F-657 (12-11): a sheet turned over to the next cut built its drop
+  // again, whole, for a picture that was nowhere near it.
+  testWidgets('a sheet built again hands back what takes the drop — it '
+      'asks the sheet only when a picture is over it', (tester) async {
+    final png = await poolPicture(tester);
+    final (session, ink) = inkWith(png);
+    final windows = ValueNotifier<List<SheetWindow>>([outer]);
+    addTearDown(windows.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 640,
+            height: 480,
+            child: ValueListenableBuilder(
+              valueListenable: windows,
+              builder: (context, now, _) => SheetPhotoDrop(
+                session: session,
+                ink: ink,
+                windows: () => now,
+                viewport: CanvasViewport(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final again = await frameCensus(
+      tester,
+      () => windows.value = [outer, inner],
+    );
+
+    expect(again.rebuilt, contains(SheetPhotoDrop), reason: '⛔CONTROL');
+    expect(again.rebuilt, isNot(contains(MediaAssetDropTarget)));
+    dropOnSheet(tester, png, sheetPaperOnScreen(tester, dropped));
+    await settleAsync(tester, () => sheetPhotosOn(ink, inner.key).isNotEmpty);
+    expect(sheetPhotosOn(ink, inner.key), hasLength(1));
   });
 
   testWidgets('a sheet laid again while the picture is read: the photo lands '

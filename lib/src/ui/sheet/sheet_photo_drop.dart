@@ -196,22 +196,30 @@ class _SheetPhotoDropState extends State<SheetPhotoDrop> {
     });
   }
 
+  /// What takes the drop, made once and handed back at every build: it asks
+  /// the sheet as it is THEN — the windows, the view, the cell under the
+  /// picture — when a picture is over it, so no build has news for it.
+  ///
+  /// 🔬F-657 (12-11, 타임라인/콘티's census, the app on a test film: 20 cuts
+  /// a conte scrub crossed): a crossing built it again, whole, under every
+  /// sheet that turns its paper over to the cut stood in.
+  late final Widget _target = Positioned.fill(
+    child: MediaAssetDropTarget(
+      framed: false,
+      accepts: (data, global) => _cellAt(data, global) != null,
+      onHover: (data, global) => _hover(_cellAt(data, global)?.documentRect),
+      onLeave: () => _hover(null),
+      onDrop: _drop,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final viewport = widget.viewport;
     final over = _over;
     return Stack(
       children: [
-        Positioned.fill(
-          child: MediaAssetDropTarget(
-            framed: false,
-            accepts: (data, global) => _cellAt(data, global) != null,
-            onHover: (data, global) =>
-                _hover(_cellAt(data, global)?.documentRect),
-            onLeave: () => _hover(null),
-            onDrop: _drop,
-          ),
-        ),
+        _target,
         Positioned.fill(
           child: IgnorePointer(
             child: CustomPaint(
