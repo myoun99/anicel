@@ -15,6 +15,7 @@ import '../dashed_path.dart' show DashPattern, dashesAlong;
 import '../effective_device_pixel_ratio.dart';
 import '../sheet_painting.dart';
 import '../theme/app_theme.dart' show AppColors;
+import '../timeline/memo_token.dart' show ByIdentity, Kept, keptWhileSame;
 
 /// The camera's path over the canvas (I-89 ④): the trail each corner of its
 /// frame draws, every key's frame with its cross and its label
@@ -34,7 +35,7 @@ import '../theme/app_theme.dart' show AppColors;
 /// 글자도 픽셀에 올리고싶단느낌」 — and F-421-Q1: 「출력시 남는 것만 캔버스
 /// 픽셀에 올리고싶은게 목적임. 이유는 출력할때 선의 굵기같은게 참고가
 /// 되기때문」. ↩️It was all drawn at the screen's size.
-class CameraPathOverlay extends StatelessWidget {
+class CameraPathOverlay extends StatefulWidget {
   const CameraPathOverlay({
     super.key,
     required this.path,
@@ -168,20 +169,56 @@ class CameraPathOverlay extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: CustomPaint(
-      key: const ValueKey<String>('camera-path-overlay'),
-      painter: _CameraPathPainter(
-        marks: marks,
-        centreTrail: centreTrail,
-        // The handles' colour: a row's box wears the accent
-        // (F-222-box-Q5, `RowTransformBox`).
-        centreTrailColor: AppColors.accent,
-        devicePixelRatio: EffectiveDevicePixelRatio.of(context),
+  State<CameraPathOverlay> createState() => _CameraPathOverlayState();
+
+  /// What the path is drawn from: the playhead only where the drawing reads
+  /// it — the frames shown around it ([CameraPathSettings.framesShownAt]),
+  /// the ticks inked either side of it ([cameraPathTicks]).
+  Object _drawnFrom(BuildContext context) => (
+    path: ByIdentity(path),
+    settings: settings,
+    shown: settings.framesShownAt(playhead),
+    ticksAt: standing && settings.show == CameraPathShow.spaceAndTime
+        ? playhead
+        : null,
+    viewport: viewport,
+    standing: standing,
+    printedAt: printedAt,
+    toCanvas: toCanvas,
+    accent: AppColors.accent,
+    devicePixelRatio: EffectiveDevicePixelRatio.of(context),
+  );
+}
+
+/// The path as drawn, handed back while what it is drawn from is the same
+/// ([keptWhileSame]): 🔬F-657 (12-11, the main PC's hand) — the canvas builds
+/// it again at every step of the playhead, and each build made every mark
+/// again, where a path drawn through no window and from no row stands still
+/// (0.1–0.3 ms a step in the test VM; and the painter told one list of them
+/// from another mark by mark).
+class _CameraPathOverlayState extends State<CameraPathOverlay> {
+  final Map<Symbol, Kept<Object>> _held = {};
+
+  @override
+  Widget build(BuildContext context) => keptWhileSame(
+    _held,
+    #path,
+    widget._drawnFrom(context),
+    () => IgnorePointer(
+      child: CustomPaint(
+        key: const ValueKey<String>('camera-path-overlay'),
+        painter: _CameraPathPainter(
+          marks: widget.marks,
+          centreTrail: widget.centreTrail,
+          // The handles' colour: a row's box wears the accent
+          // (F-222-box-Q5, `RowTransformBox`).
+          centreTrailColor: AppColors.accent,
+          devicePixelRatio: EffectiveDevicePixelRatio.of(context),
+        ),
+        // A bare CustomPaint sizes to zero under loose constraints; the path
+        // is drawn over the whole viewport.
+        child: const SizedBox.expand(),
       ),
-      // A bare CustomPaint sizes to zero under loose constraints; the path
-      // is drawn over the whole viewport.
-      child: const SizedBox.expand(),
     ),
   );
 }

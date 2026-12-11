@@ -1,0 +1,93 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:anicel/src/models/camera_path_settings.dart';
+import 'package:anicel/src/models/camera_pose.dart';
+import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/canvas_viewport.dart';
+import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_camera.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/services/camera_path.dart';
+import 'package:anicel/src/ui/camera/camera_path_overlay.dart';
+
+/// 🔬F-657 (12-11, the main PC's hand): the canvas builds the camera's path
+/// again at every step of the playhead, and each build made every mark of
+/// it again — where a path drawn through no window and from no row stands
+/// still. What a step does not move is drawn no more; what reads the
+/// playhead follows it.
+void main() {
+  final path = CameraPath.of(
+    Cut(
+      id: const CutId('c'),
+      name: '1',
+      layers: const [],
+      duration: 48,
+      canvasSize: const CanvasSize(width: 640, height: 360),
+      camera: CutCamera(
+        keyframes: {
+          0: CameraPose(center: CanvasPoint(x: 80, y: 45)),
+          24: CameraPose(center: CanvasPoint(x: 320, y: 180)),
+        },
+      ),
+    ),
+    const CanvasSize(width: 160, height: 90),
+  )!;
+  final viewport = CanvasViewport();
+
+  Future<CustomPainter?> drawnAt(
+    WidgetTester tester,
+    int playhead, {
+    bool standing = false,
+    CameraPathSettings settings = const CameraPathSettings(),
+  }) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SizedBox(
+          width: 640,
+          height: 360,
+          child: CameraPathOverlay(
+            path: path,
+            playhead: playhead,
+            settings: settings,
+            viewport: viewport,
+            standing: standing,
+          ),
+        ),
+      ),
+    );
+    return tester
+        .widget<CustomPaint>(
+          find.byKey(const ValueKey<String>('camera-path-overlay')),
+        )
+        .painter;
+  }
+
+  testWidgets('a step the path does not read hands back the path as drawn', (
+    tester,
+  ) async {
+    final before = await drawnAt(tester, 3);
+
+    expect(await drawnAt(tester, 4), same(before));
+  });
+
+  testWidgets('a step draws again the ticks inked either side of it, where '
+      'one stands on the camera', (tester) async {
+    final before = await drawnAt(tester, 3, standing: true);
+
+    expect(await drawnAt(tester, 4, standing: true), isNot(same(before)));
+  });
+
+  testWidgets('and the frames shown around it, where the path keeps to it', (
+    tester,
+  ) async {
+    const around = CameraPathSettings(
+      range: CameraPathRange.aroundPlayhead,
+      around: 2,
+    );
+    final before = await drawnAt(tester, 3, settings: around);
+
+    expect(await drawnAt(tester, 4, settings: around), isNot(same(before)));
+  });
+}
