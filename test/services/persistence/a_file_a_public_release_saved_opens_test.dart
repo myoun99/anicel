@@ -1,12 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:anicel/src/services/brush_preset_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../helpers/a_brush_library_a_public_release_saved.dart';
 import '../../helpers/a_file_a_public_release_saved.dart';
+import '../../helpers/a_settings_file_a_public_release_saved.dart';
 import '../../helpers/project_scratch_folder.dart';
 
 /// Every format a public release saved in keeps one file here, and every
@@ -32,12 +31,12 @@ const publicFilesFolder = 'test/fixtures/public_files';
 /// files and their `.facts.json` that run leaves in the folder. A format
 /// a release before it already sampled is left as it is.
 ///
-/// The brush library a release saved is kept the same way, by its own
-/// version ([BrushPresetFileService.libraryVersion]): a new version's first
-/// launch copies the last one's settings room and reads it (-Q1 「판마다
-/// 폴더」, 유저 12-09), and the library is the one file of the room read
-/// as the defaults when its version is not this build's — the brushes
-/// someone made, gone at their first update.
+/// What a release saved in its settings room is kept the same way, each
+/// kind by its own store's version ([publicSettingsKinds]): a new version's
+/// first launch copies the last one's room and reads it (-Q1 「판마다
+/// 폴더」, 유저 12-09). The brush library is read as the defaults when its
+/// version is not this build's — the brushes someone made, gone at their
+/// first update — and a palette whose old shape no longer reads is too.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -53,11 +52,14 @@ void main() {
       if (!held.contains(release)) {
         await writePublicSample(publicFilesFolder);
       }
-      final libraries = publicBrushLibrariesIn(
-        publicFilesFolder,
-      ).map(brushLibraryVersionSavedIn);
-      if (!libraries.contains(BrushPresetFileService.libraryVersion)) {
-        await writePublicBrushLibrary(publicFilesFolder);
+      for (final kind in publicSettingsKinds) {
+        final versions = publicSettingsSamplesIn(
+          publicFilesFolder,
+          kind,
+        ).map(settingsVersionSavedIn);
+        if (!versions.contains(kind.version)) {
+          await writePublicSettingsSample(publicFilesFolder, kind);
+        }
       }
     });
     return;
@@ -93,48 +95,48 @@ void main() {
     );
   });
 
-  // ⚠️This is also what keeps a public library from being read as the
-  // defaults: a version bump with nothing to carry the last one forward
-  // loads it as the built-ins, here.
-  for (final sample in publicBrushLibrariesIn(publicFilesFolder)) {
-    test('a brush library saved in version '
-        '${brushLibraryVersionSavedIn(sample)} by a public release loads '
-        'holding the brushes it held', () async {
+  for (final kind in publicSettingsKinds) {
+    // ⚠️This is also what keeps a public sample from being read as the
+    // defaults: a version bump with nothing to carry the last one forward
+    // loads it as a machine with nothing saved, here.
+    for (final sample in publicSettingsSamplesIn(publicFilesFolder, kind)) {
+      test('a ${kind.name} saved in version ${settingsVersionSavedIn(sample)} '
+          'by a public release reads holding what it held', () async {
+        expect(
+          await _settingsFactsRead(kind, sample),
+          jsonDecode(settingsFactsBeside(sample).readAsStringSync()),
+        );
+      });
+    }
+
+    test('a ${kind.name} this build writes reads holding what its save '
+        'was handed', () async {
+      final folder = await Directory.systemTemp.createTemp('qa-public-room');
+      deleteAfterSessionEnds(folder);
+
+      final sample = await writePublicSettingsSample(folder.path, kind);
+
       expect(
-        await _libraryFactsRead(sample),
-        jsonDecode(brushLibraryFactsBeside(sample).readAsStringSync()),
+        publicSettingsSamplesIn(
+          folder.path,
+          kind,
+        ).map((file) => file.uri.pathSegments.last),
+        ['${kind.name}_v${kind.version}.json'],
+      );
+      expect(settingsVersionSavedIn(sample), kind.version);
+      expect(
+        await _settingsFactsRead(kind, sample),
+        jsonDecode(settingsFactsBeside(sample).readAsStringSync()),
       );
     });
   }
-
-  test('a brush library this build writes loads holding what its save '
-      'was handed', () async {
-    final folder = await Directory.systemTemp.createTemp('qa-public-brush');
-    deleteAfterSessionEnds(folder);
-
-    final sample = await writePublicBrushLibrary(folder.path);
-
-    expect(
-      publicBrushLibrariesIn(
-        folder.path,
-      ).map((file) => file.uri.pathSegments.last),
-      ['brush_presets_v${BrushPresetFileService.libraryVersion}.json'],
-    );
-    expect(
-      brushLibraryVersionSavedIn(sample),
-      BrushPresetFileService.libraryVersion,
-    );
-    expect(
-      await _libraryFactsRead(sample),
-      jsonDecode(brushLibraryFactsBeside(sample).readAsStringSync()),
-    );
-  });
 }
 
-/// [sample]'s brush library facts as the app reads them, in the JSON's own
-/// types.
-Future<Object?> _libraryFactsRead(File sample) async =>
-    jsonDecode(jsonEncode(await brushLibraryFactsOfFile(sample.path)));
+/// [sample]'s facts as the app reads a [kind], in the JSON's own types.
+Future<Object?> _settingsFactsRead(
+  PublicSettingsKind kind,
+  File sample,
+) async => jsonDecode(jsonEncode(await kind.read(sample.path)));
 
 /// [sample]'s facts as the app reads them, in the JSON's own types.
 Future<Object?> _factsRead(File sample) async =>
