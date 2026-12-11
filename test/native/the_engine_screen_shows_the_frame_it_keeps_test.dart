@@ -32,6 +32,7 @@ import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
 
 import '../helpers/a_shown_surface.dart';
 import '../helpers/engine_screen_pins.dart';
+import '../helpers/poll_until.dart';
 
 
 /// 🚨THE ENGINE'S SCREEN SHOWS THE FRAME IT KEEPS (screen-on-the-engine c6
@@ -497,15 +498,6 @@ void main() {
     await screen.compose(frameOf(cel(3)));
     GpuCompiles compiles() => engine.composite.engine.compiles;
     int stoodIn() => compiles().stoodIn;
-    // The pipelines its compiler made once none is under way.
-    Future<int> madeOnceStill() async {
-      final deadline = DateTime.now().add(const Duration(minutes: 2));
-      while (compiles().underWay > 0) {
-        expect(DateTime.now().isBefore(deadline), isTrue, reason: 'still');
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      }
-      return compiles().made;
-    }
 
     // Three quarters: Bilinear, through the window where it is thrown.
     int shown() {
@@ -537,17 +529,15 @@ void main() {
     }
 
     final off = await shownByItsOwn();
-    final made = await madeOnceStill();
+    expect(await pollUntil(() => compiles().underWay == 0), isTrue);
+    final made = compiles().made;
     MeasurementMode.tentWindow.value = true;
     final before = stoodIn();
     expect(shown(), off, reason: 'its own without the window, standing in');
     expect(stoodIn(), before, reason: 'a pass made took it: not the full one');
     // Its own with the window, compiled apart, comes.
-    final deadline = DateTime.now().add(const Duration(minutes: 2));
-    while (await madeOnceStill() == made) {
-      expect(DateTime.now().isBefore(deadline), isTrue, reason: 'it came');
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-    }
+    bool came() => compiles().made > made && compiles().underWay == 0;
+    expect(await pollUntil(came), isTrue, reason: 'it came');
     expect(shown(), off, reason: 'the window changes no byte');
   });
 
