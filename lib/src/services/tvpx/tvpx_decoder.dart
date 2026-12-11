@@ -832,7 +832,15 @@ const Set<String> _ownTools = {
 const _ownTool = 'Tool:';
 
 /// Where a tool's command turns to its smoothing, whose words run
-/// several to a setting (`smoothing activated 0 smoothing value 2.00`).
+/// several to a setting (`smoothing activated 0 smoothing value 2.00`) —
+/// and its switch, spelt as the tool spells it: TVPaint's pen writes
+/// `smoothinf activation 0`, its eraser `smoothing activated 0` (검증/
+/// 메인PC 2026-12-12, the user's BRUSH.tvpx). ↩️Only the eraser's was
+/// read, and a pen's smoothing switched on went unsaid.
+final _smoothingSwitch = RegExp(r' smoothin[gf] activat(?:ed|ion) (\S+)');
+
+/// Where the smoothing's words start in a command whose switch is not in
+/// it: the first of them.
 const _smoothingWords = ' smoothing ';
 
 /// [command] as the TVPaint tool it picks and the words it sets that tool
@@ -847,20 +855,16 @@ const _smoothingWords = ' smoothing ';
   if (!_ownTools.contains(kind)) {
     return null;
   }
-  final cut = rest.indexOf(_smoothingWords);
+  final smoothing = _smoothingSwitch.firstMatch(rest);
+  final cut = smoothing?.start ?? rest.indexOf(_smoothingWords);
   final words = {
     for (final word in _paperWord.allMatches(
       cut < 0 ? rest.substring(kind.length) : rest.substring(kind.length, cut),
     ))
       word[1]!: word[2]!.replaceAll('"', ''),
   };
-  if (cut >= 0) {
-    final activated = RegExp(
-      r'smoothing activated (\S+)',
-    ).firstMatch(rest.substring(cut));
-    if (activated != null) {
-      words['smoothing'] = activated[1]!;
-    }
+  if (smoothing != null) {
+    words['smoothing'] = smoothing[1]!;
   }
   return (kind: kind, words: words);
 }
@@ -878,19 +882,21 @@ const List<String> _ownToolNotCarried = [
 
 /// [read]'s TVPaint tool as the app's round tip, as near as the app has.
 ///
-/// `size` is a radius in pixels, as TVPaint's page for its round brushes
-/// gives it — the tip spans twice it; the 1px pen ([_ownTools]) writes
-/// none and draws one pixel. 🔬The user's own labels agree: their pens at
-/// 0.8, 1 and 1.5 read 「1.5px」 · 「2px」 · 「3px」 (BRUSH.tvpx, TP用) — the
-/// erasing pen at 15 beside them reads 「15px」, which does not. `power` is how much paint each dab lays, the
-/// app's flow; `csize` and `cpower` are the pen's pressure on the two,
-/// written as a custom brush's curves are ([_pressureCurveOf]). `aaliasing`
-/// 0 is the app's hard edge. The eraser's `mode` erase is the app's erase;
-/// the wet brush is the app's mixing with what is under it — near, not the
-/// same: TVPaint's wetness is on no page. A pencil's own edge and a
-/// `profile` (how the tip falls off) the app lays as its round tip's, and
-/// says so; so is anything else set ([_ownToolNotCarried], `aspect`, a
-/// curve on another setting).
+/// `size` is a radius in pixels — TVPaint's manual, its brush settings
+/// cheat sheet: 「Set the current brush's size (radius) in pixels.」
+/// (doc.tvpaint.com, read 2026-12-12) — so the tip spans twice it; the 1px
+/// pen ([_ownTools]) writes none and draws one pixel. 🔬The user's own
+/// labels agree: their pens at 0.8, 1 and 1.5 read 「1.5px」 · 「2px」 ·
+/// 「3px」 (BRUSH.tvpx, TP用) — the erasing pen at 15 beside them reads
+/// 「15px」, its radius by the manual. `power` is how much paint each dab
+/// lays, the app's flow; `csize` and `cpower` are the pen's pressure on
+/// the two, written as a custom brush's curves are ([_pressureCurveOf]).
+/// `aaliasing` 0 is the app's hard edge. The eraser's `mode` erase is
+/// the app's erase; the wet brush is the app's mixing with what is under
+/// it — near, not the same: TVPaint's wetness is on no page. A pencil's
+/// own edge and a `profile` (how the tip falls off) the app lays as its
+/// round tip's, and says so; so is anything else set ([_ownToolNotCarried],
+/// `aspect`, a curve on another setting).
 /// ⏳Not measured against a stroke of TVPaint's (the user's I-86-Q6:
 /// 「tvp브러시는 … 가치가 낮음」 — laid the app's way).
 BrushSettings _ownToolSettingsOf(

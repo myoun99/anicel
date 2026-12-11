@@ -293,6 +293,9 @@ void main() {
           '1_cmd0=Tool:tv_penbrush mode "color" size 0.500000 power 100 '
               'opacity 100 dry 0 aaliasing 1 gradient 0 '
               'csize "10;3 1 0 0 0.25 0.5 0.75 1 1 " cpower "0;2 1 0 0 0 1 1 "'
+              // TVPaint's own spelling on its pen (검증/메인PC 12-12).
+              ' smoothinf activation 1 smoothing override 0 show hud 0 '
+              'catch up 0 smoothing value 2.00 '
               '\n$noPaper\n1_text=pen',
           '1_cmd0=Tool:tv_eraserbrush mode "erase" size 15.000000 power 100 '
               'opacity 80 aspect 100 angle 0 step 0.000000 dry 0 '
@@ -352,6 +355,7 @@ void main() {
     );
     expect(result.warnings, [
       'Button "H fill" is not a custom brush; not imported.',
+      'Brush "H pen": smoothing 1 is not carried.',
       'Brush "H wet": profile is not carried; laid as the app\'s round tip.',
       'Brush "H pencil": step 12.500000 is not carried.',
       'Brush "H pencil": TVPaint\'s pencil edge is not carried; laid as the '
