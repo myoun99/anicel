@@ -71,7 +71,8 @@ class LiveSheet extends StatefulWidget {
 
   /// [child] with what it holds painting its looks in place, as where no
   /// sheet is — what a ground of its own is painted under, or a mark over,
-  /// in the order they are painted in.
+  /// in the order they are painted in — on a layer of its own that a still
+  /// region draws live, as the sheet's ([_RenderInPlace]).
   static Widget inPlace({required Widget child}) => _InPlace(child: child);
 
   /// The looks laid under what the sheet [context] is built over holds, or
@@ -196,7 +197,25 @@ class _InPlace extends SingleChildRenderObjectWidget {
       _RenderInPlace();
 }
 
-class _RenderInPlace extends RenderProxyBox implements HoldsLooksInPlace {}
+/// 🚨ON A LAYER A STILL REGION DRAWS LIVE ([TickSceneLayer.alwaysLive]),
+/// as the sheet's are: what lights in place is painted in this box's own
+/// picture, never in the region's image. Always there, so the region is
+/// cut at it from its first image, not at the first look. ↩️It painted in
+/// the picture around it: a pointer onto a panel's ⋮ on its tab's sill
+/// changed the strip's tick, and the dock's image was taken again to cut
+/// it out (I-212's sill, master_check 12-11 —
+/// `a_pointer_over_a_panel_sill_takes_no_image_test`).
+class _RenderInPlace extends RenderProxyBox implements HoldsLooksInPlace {
+  @override
+  bool get isRepaintBoundary => true;
+
+  @override
+  OffsetLayer updateCompositedLayer({
+    required covariant OffsetLayer? oldLayer,
+  }) =>
+      (oldLayer is TickSceneLayer ? oldLayer : TickSceneLayer(alwaysLive: true))
+        ..size = size;
+}
 
 class _LiveSheetScope extends InheritedWidget {
   const _LiveSheetScope({
