@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -24,7 +25,13 @@ void main() {
   late pdfium.PDFium pdf;
   late Directory folder;
 
-  setUpAll(() => pdf = pdfium.getPdfium()..FPDF_InitLibrary());
+  setUpAll(() {
+    // Both reads — this thread's and pdfrx's worker's — open the one
+    // PDFium this run built.
+    pdfrx.Pdfrx.pdfiumModulePath = _pdfiumThisRunBuilt();
+    pdf = pdfium.getPdfium(modulePath: pdfrx.Pdfrx.pdfiumModulePath)
+      ..FPDF_InitLibrary();
+  });
   setUp(() => folder = Directory.systemTemp.createTempSync('scanned_pdf'));
   tearDown(() => deleteTempQuietly(folder));
 
@@ -151,4 +158,20 @@ void main() {
       [(300, 400)],
     );
   });
+}
+
+/// The PDFium `flutter test` built for this run, as its own map of the
+/// run's native libraries names it.
+///
+/// ↩️`getPdfium()` alone till 12-11: it found the library only on Windows,
+/// where the runner puts that folder on PATH. On Linux it looks beside
+/// `flutter_tester`, and the bundle's Linux CI went red there (관제 12-11).
+String _pdfiumThisRunBuilt() {
+  final map = File(
+    'build/native_assets/${Platform.operatingSystem}/native_assets.json',
+  );
+  final targets =
+      (jsonDecode(map.readAsStringSync()) as Map)['native-assets'] as Map;
+  final libraries = targets.values.single as Map;
+  return (libraries['package:pdfium_dart/libpdfium'] as List)[1] as String;
 }
