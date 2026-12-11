@@ -934,6 +934,11 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// or null.
   _MoveSession? get _session => _box?.session;
 
+  /// The session whose landing 확정 pressed, till that press is taken
+  /// ([_landBehindTheWaitWindow]): a walk carries it nowhere
+  /// ([didUpdateWidget]) — its step lands it as it stood.
+  _MoveSession? _pressedLanding;
+
   /// What floats now — nothing outside a session.
   List<_Float> get _floats => _session?.floats ?? const [];
 
@@ -1435,7 +1440,14 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       _bindCommands();
       widget.selectionCommands?.addListener(_adoptChannelRegion);
     }
-    if (oldWidget.frameToken != widget.frameToken) {
+    // 🚨F-615: 「the box as it stands when 확정 is pressed is what the range
+    // lands with」 — a walk while its press is under way carries nothing.
+    // ↩️It carried the box onto the cel walked to, and the step landed
+    // that one alone: the range's other cels, worked out ahead, were
+    // dropped (보드/인프라 2026-12-12, a press on the ruler 1.7 s into a
+    // confirm — card a-four-row-transform-takes-four-undos ②).
+    if (oldWidget.frameToken != widget.frameToken &&
+        !(_pressedLanding != null && identical(_pressedLanding, _session))) {
       // Build-phase safety (R15-⑤): this runs inside didUpdateWidget —
       // the drag-end notify reaches ancestor setState and must defer.
       //
@@ -1739,6 +1751,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       final session? when _sessionHasChanges => session,
       _ => null,
     };
+    _pressedLanding = landing;
     unawaited(
       takeBehindTheWaitWindow(
         context,
@@ -1759,7 +1772,11 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         blocks: landing == null
             ? const []
             : widget.confirmLandsOn?.call() ?? const [],
-      ).then((_) => then?.call()),
+      ).whenComplete(() {
+        if (identical(_pressedLanding, landing)) {
+          _pressedLanding = null;
+        }
+      }).then((_) => then?.call()),
     );
   }
 
