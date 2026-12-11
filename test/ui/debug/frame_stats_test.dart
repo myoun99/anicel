@@ -27,6 +27,7 @@ import 'package:anicel/src/ui/debug/screen_asked.dart';
 import 'package:anicel/src/ui/debug/stroke_steps.dart';
 import 'package:anicel/src/ui/debug/warm_steps.dart';
 import 'package:anicel/src/ui/widgets/static_raster.dart';
+import 'package:anicel/src/ui/widgets/still_raster.dart';
 
 import '../../helpers/text_finders.dart';
 
@@ -374,6 +375,41 @@ void main() {
         FrameStats.latest.value!.bakesPerSecond,
         0,
         reason: 'no bakes happened between the two, so the slope is flat',
+      );
+    });
+
+    test('the bakes are told as totals too: two readings apart say what '
+        'the work between them took, where the rate says the moment (F-656)',
+        () {
+      FrameStats.debugFeed(<FrameTiming>[
+        for (var i = 0; i <= 60; i += 1)
+          _frame(uiMs: 1, rasterMs: 1, atMs: i * 16),
+      ]);
+      FrameStats.publish();
+      final first = FrameStats.latest.value!;
+      expect(
+        first.bakesEver,
+        StaticRaster.censusCaptures + StillRaster.censusCaptures,
+      );
+      expect(
+        first.bakedMegapixelsEver,
+        StillRaster.censusBytesTaken / 4 / 1e6,
+      );
+
+      StaticRaster.debugNoteCapture();
+      StaticRaster.debugNoteCapture();
+      FrameStats.publish();
+      final second = FrameStats.latest.value!;
+      expect(second.bakesEver - first.bakesEver, 2);
+      expect(
+        FrameStatsLines.caches(second),
+        contains(
+          endsWith(
+            'Σ ${second.bakesEver} · '
+            '${second.bakedMegapixelsEver.toStringAsFixed(2)} Mpx',
+          ),
+        ),
+        reason: 'the totals on the baked line, read off it by a Copy',
       );
     });
 

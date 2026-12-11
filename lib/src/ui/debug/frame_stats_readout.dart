@@ -327,7 +327,9 @@ abstract final class FrameStatsLines {
         'window ${stats.windowMegabytes.toStringAsFixed(1)}',
     'baked   ${stats.bakedSurfaces} surfaces  '
         '${stats.bakedMegabytes.toStringAsFixed(1)} MB  '
-        '${stats.bakesPerSecond.toStringAsFixed(1)}/s',
+        '${stats.bakesPerSecond.toStringAsFixed(1)}/s  '
+        'Σ ${stats.bakesEver} · '
+        '${stats.bakedMegapixelsEver.toStringAsFixed(2)} Mpx',
     // Its row always there (no UI that pops into existence): none blocked
     // reads as a zero.
     'blocked ${stats.blockedSurfaces} surfaces  '

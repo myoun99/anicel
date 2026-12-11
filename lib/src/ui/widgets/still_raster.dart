@@ -156,6 +156,15 @@ class StillRaster extends SingleChildRenderObjectWidget {
   static int get censusCaptures => _capturesEver;
   static int _capturesEver = 0;
 
+  /// The bytes of every image taken since the app started — what the
+  /// regions have taken, where [censusBytes] is what they hold now.
+  ///
+  /// 🔬Two readings of it apart are what a stretch of work retook (검증/서피스
+  /// 12-12 02:11, card F-656): the debug window's rate is the slope at the
+  /// moment it is read, and a run read after it settles says 0/s.
+  static int get censusBytesTaken => _bytesTakenEver;
+  static int _bytesTakenEver = 0;
+
   /// The frame the last image of ANY region was taken on — one a frame. A
   /// snapshot cost a fixed price on the real Windows app (1.6–2.0 ms of
   /// raster whatever its size, 2026-09-25) and one that grows with its
@@ -938,6 +947,7 @@ class _StillLayer extends TickSceneLayer {
       _capturedAt = _frame;
       _noteWhoWasTakenBack(layout.live);
       StillRaster._capturesEver += 1;
+      StillRaster._bytesTakenEver += _strata?.bytes ?? 0;
       // 🔬A region's image is a bake too, told by its cause as a surface's
       // is (검증/서피스 12-11 13:2x, card F-656): on Impeller it is the only
       // kind there is, and the debug window's bakes said `none` in all 562

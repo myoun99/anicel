@@ -149,6 +149,8 @@ class FrameStatsSnapshot {
     required this.bakedSurfaces,
     required this.bakedMegabytes,
     required this.bakesPerSecond,
+    required this.bakesEver,
+    required this.bakedMegapixelsEver,
     required this.blockedSurfaces,
     required this.blockedArea,
   });
@@ -483,6 +485,15 @@ class FrameStatsSnapshot {
   /// "who dirtied this region and why" is auditable. Ours is implicit in
   /// whether Flutter ran `paint()`, so the rate is the most we can say.
   final double bakesPerSecond;
+
+  /// Bakes taken since the app started, and the megapixels of the regions'
+  /// images among them ([StillRaster.censusBytesTaken]) — totals, so two
+  /// readings apart say what the work between them retook, where
+  /// [bakesPerSecond] says only what the moment of reading did (🔬검증/서피스
+  /// 12-12 02:11, card F-656: 0.0/s in all 47 records, each read once the
+  /// hand had settled).
+  final int bakesEver;
+  final double bakedMegapixelsEver;
 
   /// Surfaces painting through for a reason that could be fixed, and the
   /// screen area they cover in logical px².
@@ -1031,6 +1042,8 @@ abstract final class FrameStats {
       bakedSurfaces: StaticRaster.census.length + StillRaster.census.length,
       bakedMegabytes: bakedBytes / 1024.0 / 1024.0,
       bakesPerSecond: bakesPerSecond,
+      bakesEver: captures,
+      bakedMegapixelsEver: StillRaster.censusBytesTaken / 4 / 1e6,
       blockedSurfaces: StaticRaster.censusAvoidableCost.$1,
       blockedArea: StaticRaster.censusAvoidableCost.$2,
     );

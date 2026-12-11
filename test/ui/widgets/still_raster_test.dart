@@ -423,6 +423,34 @@ void main() {
     expect(bakes(), 1, reason: 'one counted with the window up');
   });
 
+  testWidgets('every image taken adds its bytes to what the regions have '
+      'taken, where what they hold stays one image (F-656)', (tester) async {
+    final before = StillRaster.censusBytesTaken;
+    await _pump(tester, _box());
+    for (var still = 1; still <= StillRaster.stillFrames; still += 1) {
+      await _frame(tester);
+    }
+    final region = _region(tester);
+    expect(region.debugCaptureCount, 1, reason: '⛔premise: taken');
+    final image = region.rasterBytes;
+    expect(image, greaterThan(0), reason: '⛔premise: it holds one');
+    expect(StillRaster.censusBytesTaken - before, image);
+    for (var kept = 0; kept < StillRaster.framesToPay; kept += 1) {
+      await _frame(tester);
+    }
+    await _pump(tester, _box(color: _blue));
+    for (var still = 1; still <= StillRaster.stillFrames; still += 1) {
+      await _frame(tester);
+    }
+    expect(region.debugCaptureCount, 2, reason: '⛔premise: again');
+    expect(
+      StillRaster.censusBytesTaken - before,
+      2 * image,
+      reason: 'taken twice, the total says both',
+    );
+    expect(region.rasterBytes, image, reason: 'held, it is the one image');
+  });
+
   testWidgets('taking an image asks for no frame of its own', (tester) async {
     // H40 (2026-09-25): a frame asked for here shows nothing new, and it
     // counted as still for every other region — a brush pick with the
