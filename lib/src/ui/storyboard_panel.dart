@@ -48,10 +48,10 @@ import '../models/track_id.dart';
 import '../models/track_conte_row.dart';
 import '../models/track_projection_row.dart'
     show
+        isTrackProjectionRow,
         projectionRowIdOf,
         projectionRowInHandOn,
         projectionRowUnder,
-        isTrackProjectionRow,
         trackIdOfProjectionRow;
 import '../models/track_transform_lane_carrier.dart';
 import '../models/transform_track.dart' show TransformTrack;
