@@ -28,6 +28,8 @@ import '../../models/layer.dart';
 import '../../models/layer_folder.dart' show createFolderLayer;
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../models/movie_cel.dart'
+    show isMovieReference, movieCelFrameId, movieElapsedAt;
 import '../../models/layer_section_defaults.dart';
 import '../../models/se_audio_spans.dart';
 import '../../models/new_row_placement.dart'
@@ -606,10 +608,34 @@ class LayerStack {
     return layerId == null || frameId == null ? null : (layerId, frameId);
   }
 
+  /// Whether the store holds a picture for [layerId]'s cel [frameId] in
+  /// [cut] — asked of the picture the cel SHOWS: a movie's, the movie cel
+  /// at its head.
+  ///
+  /// 🗣️F-700 (유저 2026-12-12): 「참조레이어의 블록, 비디오 넣으면 빈
+  /// 블록인데 잉크가 존재 안할뿐 그림이 존재하기는 하니까 최대한 법/규칙
+  /// 통일하면서 채워진 블록이도록」. A movie kept as a reference is one cel
+  /// with no pixels of its own, shown as a movie cel at every position
+  /// (`resolveExposedFrameAt`) — and the store already answers that one
+  /// has a picture before it is decoded. ↩️Asked of the cel itself, the
+  /// block read empty while a still placed the same way, rasterized into
+  /// its cel, read drawn.
   bool _storeHoldsAPicture(Cut cut, LayerId layerId, FrameId frameId) =>
       _renderCaches.brushFrameStore.celHasRenderableContent(
-        _project.brushFrameKeyForCut(cut, layerId, frameId),
+        _project.brushFrameKeyForCut(
+          cut,
+          layerId,
+          _celShown(cut.layers.byId(layerId), frameId),
+        ),
       );
+
+  /// The cel whose picture [layer]'s cel [frameId] shows: the movie cel
+  /// at its head for a movie ([_storeHoldsAPicture]), and itself for any
+  /// other.
+  static FrameId _celShown(Layer? layer, FrameId frameId) =>
+      layer != null && isMovieReference(layer)
+      ? movieCelFrameId(frameId, movieElapsedAt(layer.mediaReference!, 0))
+      : frameId;
 
   /// Bumps whenever [celHasContentForLayer] can have changed anywhere: the
   /// store crosses empty↔drawn, or the pen goes down or up on a cel whose
