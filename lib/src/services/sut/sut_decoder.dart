@@ -337,6 +337,10 @@ BrushSettings _settingsFromVariant(
       (BrushPressureTarget.spacing, 'BrushIntervalEffector'),
       (BrushPressureTarget.paintAmount, 'BrushMixColorEffector'),
       (BrushPressureTarget.paintDensity, 'BrushMixAlphaEffector'),
+      // テクスチャ濃度's 影響元 (the row F-456's pencils press into the tooth
+      // with). ↩️Unread: 鉛筆R's pressed grain came in as a fixed density
+      // (brush-readers-drop-settings-the-app-has, 12-12).
+      (BrushPressureTarget.textureDensity, 'TextureDensityEffector'),
     ])
       for (final entry in _effectorCurves(variant[column]).entries)
         (target, entry.key): entry.value,

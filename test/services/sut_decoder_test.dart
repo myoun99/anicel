@@ -256,6 +256,9 @@ void main() {
     int mixColorEffectorMinimum = 0,
     int mixAlphaEffectorFlags = 0x00,
     int mixAlphaEffectorMinimum = 0,
+    // テクスチャ濃度's 影響元.
+    int textureDensityEffectorFlags = 0x00,
+    int textureDensityEffectorMinimum = 0,
     // The 紙質適用方法 index, null where the file says nothing.
     int? textureCompositeMode,
   }) async {
@@ -298,6 +301,7 @@ void main() {
         DualSpraySize REAL, DualSprayDensity INTEGER,
         BrushMixColorEffector BLOB, BrushMixAlphaEffector BLOB,
         BrushAdjustFlowByInterval INTEGER, TextureCompositeMode INTEGER,
+        TextureDensityEffector BLOB,
         BrushUseIn INTEGER, BrushUseOut INTEGER, BrushInLength REAL,
         BrushOutLength REAL, BrushInLengthUnit INTEGER,
         BrushOutLengthUnit INTEGER, BrushInOutType INTEGER,
@@ -338,11 +342,11 @@ void main() {
       'DualBrushCompositeMode, DualInterval, DualThickness, DualRotation, '
       'DualUseSpray, DualSpraySize, DualSprayDensity, '
       'BrushMixColorEffector, BrushMixAlphaEffector, '
-      'TextureCompositeMode) '
+      'TextureCompositeMode, TextureDensityEffector) '
       'VALUES (9, 80, 50.0, 60, 70, 15.0, 40, 200.0, 1, ?, ?, ?, ?, '
       '?, 200.0, 4, ?, 182.0, 90, 1, -40, 30, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '
       '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '
-      '?, ?, ?, ?, ?)',
+      '?, ?, ?, ?, ?, ?)',
       [
         tipArray ?? patternArray(catalogPath),
         sizeEffector ??
@@ -416,6 +420,10 @@ void main() {
           minimumPercent: mixAlphaEffectorMinimum,
         ),
         textureCompositeMode,
+        effector(
+          textureDensityEffectorFlags,
+          minimumPercent: textureDensityEffectorMinimum,
+        ),
       ],
     );
     // Round brush without pattern data.
@@ -1914,6 +1922,28 @@ void main() {
         BrushInputSource.pressure,
       ),
       BrushPressureCurve.linearFrom(0.5),
+    );
+  });
+
+  test('テクスチャ濃度 brings its own 影響元, as F-456\'s pencils press into the '
+      'tooth (brush-readers-drop-settings-the-app-has)', () async {
+    // 鉛筆R ticks 筆圧 on its テクスチャ濃度; it came in at a fixed density.
+    final path = await buildFixture(
+      tipPng: await blackPng(4, 4),
+      textureDensityEffectorFlags: 0x10,
+      textureDensityEffectorMinimum: 30,
+    );
+    final s = (await decodeSutBrushFile(
+      File(path).readAsBytesSync(),
+      sourceName: 'fixture',
+    )).presets.first.settings;
+
+    expect(
+      s.shape.curveFor(
+        BrushPressureTarget.textureDensity,
+        BrushInputSource.pressure,
+      ),
+      BrushPressureCurve.linearFrom(0.3),
     );
   });
 

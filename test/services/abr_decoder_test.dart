@@ -14,25 +14,6 @@ import 'package:anicel/src/services/brush_tip_coverage.dart';
 
 import 'abr_test_builder.dart';
 
-/// Writes a `brVr` dynamics descriptor (control type + jitter).
-void _writeBrVr(
-  AbrBytes desc,
-  String key, {
-  required int control,
-  required double jitterPercent,
-}) {
-  desc.key(key);
-  desc.asciiChars('Objc');
-  desc.unicode('');
-  desc.key('brVr');
-  desc.i32(2);
-  desc.key('bVTy');
-  desc.asciiChars('long');
-  desc.i32(control);
-  desc.key('jitter');
-  desc.untf('#Prc', jitterPercent);
-}
-
 /// Sampled + computed brush descriptor payload (`desc` section). The first
 /// brush blends with [mainBlend], and its dual tip names [dualBlend] when
 /// one is given — `BlnM` terms, written as Photoshop writes them.
@@ -122,19 +103,19 @@ Uint8List _descPayload({
     desc.key('bothAxes');
     desc.asciiChars('bool');
     desc.u8(0);
-    _writeBrVr(desc, 'scatterDynamics', control: 0, jitterPercent: 120);
+    writeBrVr(desc, 'scatterDynamics', control: 0, jitterPercent: 120);
   }
   desc.key('useTipDynamics');
   desc.asciiChars('bool');
   desc.u8(1);
   desc.key('minimumDiameter');
   desc.untf('#Prc', 65);
-  _writeBrVr(desc, 'szVr', control: 2, jitterPercent: 30);
-  _writeBrVr(desc, 'angleDynamics', control: angleControl, jitterPercent: 10);
+  writeBrVr(desc, 'szVr', control: 2, jitterPercent: 30);
+  writeBrVr(desc, 'angleDynamics', control: angleControl, jitterPercent: 10);
   desc.key('usePaintDynamics');
   desc.asciiChars('bool');
   desc.u8(1);
-  _writeBrVr(desc, 'opVr', control: 2, jitterPercent: 0);
+  writeBrVr(desc, 'opVr', control: 2, jitterPercent: 0);
   desc.key('useScatter');
   desc.asciiChars('bool');
   desc.u8(1);
@@ -144,7 +125,7 @@ Uint8List _descPayload({
   desc.key('bothAxes');
   desc.asciiChars('bool');
   desc.u8(1);
-  _writeBrVr(desc, 'scatterDynamics', control: 0, jitterPercent: 200);
+  writeBrVr(desc, 'scatterDynamics', control: 0, jitterPercent: 200);
   desc.key('Brsh');
   desc.asciiChars('Objc');
   desc.unicode('');
@@ -221,76 +202,6 @@ final List<int> _tipOnePixels = [
 /// A 4x4 uniform tip.
 final List<int> _tipTwoPixels = List<int>.filled(16, 200);
 
-/// Writes one `patt` pattern record: header, name, uuid, then a virtual
-/// memory array per channel. [rle] packs the planes the way Photoshop does
-/// once a pattern gets large.
-void _writePatternRecord(
-  AbrBytes patt, {
-  required String name,
-  required String id,
-  required int width,
-  required int height,
-  required List<int> Function(int channel) plane,
-  int channels = 3,
-  bool rle = false,
-}) {
-  final record = AbrBytes();
-  record.i32(1); // record version
-  record.i32(3); // image mode: RGB
-  record.i16(height);
-  record.i16(width);
-  record.unicode(name);
-  record.pascal(id);
-
-  record.i32(3); // array list version
-  record.i32(0); // array list length (unread)
-  record.i32(0); // top
-  record.i32(0); // left
-  record.i32(height);
-  record.i32(width);
-  record.i32(24); // declared channel slots, as Photoshop writes them
-
-  for (var channel = 0; channel < 24; channel += 1) {
-    if (channel >= channels) {
-      record.i32(0); // written = false
-      record.i32(0); // length
-      continue;
-    }
-    final body = AbrBytes();
-    body.i32(8); // pixel depth
-    body.i32(0);
-    body.i32(0);
-    body.i32(height);
-    body.i32(width);
-    body.i16(8); // pixel depth, repeated
-    body.u8(rle ? 1 : 0);
-    final pixels = plane(channel);
-    if (rle) {
-      // One literal run per scanline: a 1-byte count then the row.
-      for (var y = 0; y < height; y += 1) {
-        body.i16(width + 1);
-      }
-      for (var y = 0; y < height; y += 1) {
-        body.u8(width - 1); // literal run of `width` bytes
-        body.raw(pixels.sublist(y * width, (y + 1) * width));
-      }
-    } else {
-      body.raw(pixels);
-    }
-    final bytes = body.bytes;
-    record.i32(1); // written
-    record.i32(bytes.length);
-    record.raw(bytes);
-  }
-
-  final recordBytes = record.bytes;
-  patt.i32(recordBytes.length);
-  patt.raw(recordBytes);
-  while (patt.bytes.length % 4 != 0) {
-    patt.u8(0);
-  }
-}
-
 Uint8List _fixtureAbr({
   bool includeDesc = true,
   bool corruptDesc = false,
@@ -320,7 +231,7 @@ Uint8List _fixtureAbr({
   // Two patterns: a raw one that nothing references, and the RLE one the
   // computed brush asks for by uuid.
   final patt = AbrBytes();
-  _writePatternRecord(
+  writePatternRecord(
     patt,
     name: 'plain paper',
     id: 'pattern-raw-uuid',
@@ -328,7 +239,7 @@ Uint8List _fixtureAbr({
     height: 4,
     plane: (_) => List<int>.filled(16, 90),
   );
-  _writePatternRecord(
+  writePatternRecord(
     patt,
     name: 'packed paper',
     id: 'pattern-rle-uuid',

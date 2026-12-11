@@ -113,6 +113,101 @@ void writeSampEntry(
   samp.raw(List<int>.filled(padding, 0));
 }
 
+/// Writes a `brVr` dynamics descriptor (control type + jitter), and its
+/// minimum (`Mnm `) when [minimumPercent] is given.
+void writeBrVr(
+  AbrBytes desc,
+  String key, {
+  required int control,
+  required double jitterPercent,
+  double? minimumPercent,
+}) {
+  desc.key(key);
+  desc.asciiChars('Objc');
+  desc.unicode('');
+  desc.key('brVr');
+  desc.i32(minimumPercent == null ? 2 : 3);
+  desc.key('bVTy');
+  desc.asciiChars('long');
+  desc.i32(control);
+  desc.key('jitter');
+  desc.untf('#Prc', jitterPercent);
+  if (minimumPercent != null) {
+    desc.key('Mnm ');
+    desc.untf('#Prc', minimumPercent);
+  }
+}
+
+/// Writes one `patt` pattern record: header, name, uuid, then a virtual
+/// memory array per channel. [rle] packs the planes the way Photoshop does
+/// once a pattern gets large.
+void writePatternRecord(
+  AbrBytes patt, {
+  required String name,
+  required String id,
+  required int width,
+  required int height,
+  required List<int> Function(int channel) plane,
+  int channels = 3,
+  bool rle = false,
+}) {
+  final record = AbrBytes();
+  record.i32(1); // record version
+  record.i32(3); // image mode: RGB
+  record.i16(height);
+  record.i16(width);
+  record.unicode(name);
+  record.pascal(id);
+
+  record.i32(3); // array list version
+  record.i32(0); // array list length (unread)
+  record.i32(0); // top
+  record.i32(0); // left
+  record.i32(height);
+  record.i32(width);
+  record.i32(24); // declared channel slots, as Photoshop writes them
+
+  for (var channel = 0; channel < 24; channel += 1) {
+    if (channel >= channels) {
+      record.i32(0); // written = false
+      record.i32(0); // length
+      continue;
+    }
+    final body = AbrBytes();
+    body.i32(8); // pixel depth
+    body.i32(0);
+    body.i32(0);
+    body.i32(height);
+    body.i32(width);
+    body.i16(8); // pixel depth, repeated
+    body.u8(rle ? 1 : 0);
+    final pixels = plane(channel);
+    if (rle) {
+      // One literal run per scanline: a 1-byte count then the row.
+      for (var y = 0; y < height; y += 1) {
+        body.i16(width + 1);
+      }
+      for (var y = 0; y < height; y += 1) {
+        body.u8(width - 1); // literal run of `width` bytes
+        body.raw(pixels.sublist(y * width, (y + 1) * width));
+      }
+    } else {
+      body.raw(pixels);
+    }
+    final bytes = body.bytes;
+    record.i32(1); // written
+    record.i32(bytes.length);
+    record.raw(bytes);
+  }
+
+  final recordBytes = record.bytes;
+  patt.i32(recordBytes.length);
+  patt.raw(recordBytes);
+  while (patt.bytes.length % 4 != 0) {
+    patt.u8(0);
+  }
+}
+
 void write8bimSection(AbrBytes file, String tag, Uint8List payload) {
   file.asciiChars('8BIM');
   file.asciiChars(tag);

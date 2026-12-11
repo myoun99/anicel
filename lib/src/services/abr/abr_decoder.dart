@@ -11,6 +11,8 @@ import '../../models/brush_preset_id.dart';
 import '../../models/brush_input_source.dart';
 import '../../models/brush_pressure_curve.dart';
 import '../../models/brush_settings.dart';
+import '../../models/brush_shape.dart' show BrushDynamicsKey;
+import '../../models/brush_texture_mode.dart';
 import '../../models/brush_tip_mask.dart';
 import '../../models/brush_tip_rotation_mode.dart';
 import '../../models/import/import_warning.dart';
@@ -340,22 +342,39 @@ Future<BrushPreset?> _presetFromBrushDescriptor(
   // Dynamics live at the preset level (sibling of 'Brsh'), gated by the
   // useTipDynamics / usePaintDynamics switches. Control type ('bVTy')
   // 2 = pen pressure; 6/7 = initial direction / direction.
-  BrushPressureCurve? sizePressureCurve;
-  var sizeRandom = 0.0;
+  final curves = <BrushDynamicsKey, BrushPressureCurve>{};
+  final label = name ?? sampledKey ?? '';
   var rotationMode = BrushTipRotationMode.fixed;
   var angleJitter = 0.0;
   if (entry['useTipDynamics'] == true) {
-    final sizeVariance = entry.childDescriptor('szVr');
-    if (_controlOf(sizeVariance) == 2) {
-      // BB-3: Photoshop's minimum diameter is the size curve's left
-      // endpoint (the old minimumSizeRatio floor).
-      sizePressureCurve = BrushPressureCurve.linearFrom(
-        ((entry.numberValue('minimumDiameter') ?? 0.0) / 100.0)
-            .clamp(0.0, 1.0)
-            .toDouble(),
+    // BB-3: Photoshop's minimum diameter is the size curve's left
+    // endpoint (the old minimumSizeRatio floor) — and its minimum
+    // roundness the roundness curve's, which went unread with the
+    // roundness dynamics it floors (brush-readers-drop-settings-the-app-
+    // has, 12-12). Both floor the jitter too, as Photoshop's own guides
+    // read them: the smallest a jittered dab gets.
+    for (final (target, variance, minimum) in [
+      (
+        BrushPressureTarget.size,
+        entry.childDescriptor('szVr'),
+        entry.numberValue('minimumDiameter'),
+      ),
+      (
+        BrushPressureTarget.roundness,
+        entry.childDescriptor('roundnessDynamics'),
+        entry.numberValue('minimumRoundness'),
+      ),
+    ]) {
+      curves.addAll(
+        _dynamicsCurves(
+          variance,
+          target,
+          floor: _ratioOf(minimum),
+          jitterFloor: _ratioOf(minimum),
+        ),
       );
+      _warnOfTilt(variance, target, label: label, warnings: warnings);
     }
-    sizeRandom = _jitterOf(sizeVariance, cap: 1.0);
     final angleVariance = entry.childDescriptor('angleDynamics');
     final angleControl = _controlOf(angleVariance);
     // Photoshop's control list runs Off · Fade · Pen Pressure · Pen Tilt ·
@@ -373,25 +392,30 @@ Future<BrushPreset?> _presetFromBrushDescriptor(
     }
     angleJitter = _jitterOf(angleVariance, cap: 1.0);
   }
-  BrushPressureCurve? opacityPressureCurve;
-  BrushPressureCurve? flowPressureCurve;
-  var opacityRandom = 0.0;
-  var flowRandom = 0.0;
   if (entry['usePaintDynamics'] == true) {
-    final opacityVariance = entry.childDescriptor('opVr');
-    final flowVariance = entry.childDescriptor('prVr');
     // BB-3: opacity (opVr) and flow (prVr) import as their own pressure
-    // channels — they used to be OR-merged into one opacity bool.
-    if (_controlOf(opacityVariance) == 2) {
-      opacityPressureCurve = BrushPressureCurve.identity();
+    // channels — they used to be OR-merged into one opacity bool. Each
+    // jitter is its own setting's ランダム row now (F-176-Q2) — flow used to
+    // fold into opacity's for want of a row of its own.
+    //
+    // Their 「最小」 (`Mnm `) is the pressure curve's left end, as the
+    // minimum diameter is size's. ↩️Every one ran from 0%: gouache's 51-100%
+    // opacity floors arrived as a press that could lay nothing
+    // (brush-readers-drop-settings-the-app-has, 12-12).
+    for (final (target, key) in const [
+      (BrushPressureTarget.opacity, 'opVr'),
+      (BrushPressureTarget.flow, 'prVr'),
+    ]) {
+      final variance = entry.childDescriptor(key);
+      curves.addAll(
+        _dynamicsCurves(
+          variance,
+          target,
+          floor: _ratioOf(variance?.numberValue('Mnm ')),
+        ),
+      );
+      _warnOfTilt(variance, target, label: label, warnings: warnings);
     }
-    if (_controlOf(flowVariance) == 2) {
-      flowPressureCurve = BrushPressureCurve.identity();
-    }
-    // Each jitter is its own setting's ランダム row now (F-176-Q2) — flow
-    // used to fold into opacity's for want of a row of its own.
-    opacityRandom = _jitterOf(opacityVariance, cap: 1.0);
-    flowRandom = _jitterOf(flowVariance, cap: 1.0);
   }
   // Dual brush: the nested second tip, a second stroke along the path — its
   // own spacing, angle, roundness and scatter written with the keys the
@@ -474,8 +498,8 @@ Future<BrushPreset?> _presetFromBrushDescriptor(
   var textureContrast = 0.0;
   var textureScale = 1.0;
   var textureDensity = 1.0;
+  var textureMode = BrushTextureMode.multiply;
   if (entry['useTexture'] == true) {
-    final label = name ?? sampledKey ?? '';
     final reference = entry.childDescriptor('Txtr');
     final patternId = reference?.textValue('Idnt');
     final pattern = patternId == null ? null : patternsById[patternId];
@@ -513,6 +537,30 @@ Future<BrushPreset?> _presetFromBrushDescriptor(
       if (depthPercent != null) {
         textureDensity = (depthPercent / 100.0).clamp(0.0, 1.0).toDouble();
       }
+      textureMode = _textureModeOf(
+        entry['textureBlendMode'],
+        label: label,
+        warnings: warnings,
+      );
+      // Its dynamics, floored by its minimum depth — under Photoshop's
+      // 「Texture Each Tip」 only: off, Photoshop moves no depth either
+      // (its texture-and-dual-brush reference). ↩️Unread, at any switch.
+      if (entry['TxtC'] == true) {
+        final variance = entry.childDescriptor('textureDepthDynamics');
+        curves.addAll(
+          _dynamicsCurves(
+            variance,
+            BrushPressureTarget.textureDensity,
+            floor: _ratioOf(entry.numberValue('minimumDepth')),
+          ),
+        );
+        _warnOfTilt(
+          variance,
+          BrushPressureTarget.textureDensity,
+          label: label,
+          warnings: warnings,
+        );
+      }
     }
   }
 
@@ -539,12 +587,7 @@ Future<BrushPreset?> _presetFromBrushDescriptor(
       hardness: hardnessPercent / 100.0,
       opacity: opacityPercent / 100.0,
       flow: flowPercent / 100.0,
-      sizePressureCurve: sizePressureCurve,
-      opacityPressureCurve: opacityPressureCurve,
-      flowPressureCurve: flowPressureCurve,
-      sizeRandom: sizeRandom,
-      opacityRandom: opacityRandom,
-      flowRandom: flowRandom,
+      curves: curves,
       angleJitter: angleJitter,
       rotationMode: rotationMode,
       scatterRadiusRatio: scatter.radiusRatio,
@@ -560,6 +603,7 @@ Future<BrushPreset?> _presetFromBrushDescriptor(
       textureContrast: textureContrast,
       textureScale: textureScale,
       textureDensity: textureDensity,
+      textureMode: textureMode,
       blendMode: blendMode,
     ),
   );
@@ -638,6 +682,92 @@ double _jitterOf(PsDescriptor? variance, {required double cap}) {
       .toDouble();
 }
 
+/// A 0-100 percentage as a 0..1 ratio; 0 when the file leaves it out.
+double _ratioOf(double? percent) => percent == null || !percent.isFinite
+    ? 0.0
+    : (percent / 100.0).clamp(0.0, 1.0).toDouble();
+
+/// The rows one `brVr` dynamics descriptor drives [target] with: pen
+/// pressure's from [floor] up, and the jitter's as ランダム, from where it
+/// reaches down to — no lower than [jitterFloor].
+Map<BrushDynamicsKey, BrushPressureCurve> _dynamicsCurves(
+  PsDescriptor? variance,
+  BrushPressureTarget target, {
+  required double floor,
+  double jitterFloor = 0.0,
+}) {
+  final jitter = _jitterOf(variance, cap: 1.0);
+  return {
+    if (_controlOf(variance) == 2)
+      (target, BrushInputSource.pressure): BrushPressureCurve.linearFrom(
+        floor,
+      ),
+    if (jitter > 0.0)
+      (target, BrushInputSource.random): BrushPressureCurve.linearFrom(
+        math.max(1.0 - jitter, jitterFloor),
+      ),
+  };
+}
+
+/// Says so when [variance] follows the pen's tilt (control 3): which way a
+/// lean moves a Photoshop setting is not yet settled, so the row is not
+/// guessed (brush-readers-drop-settings-the-app-has-Q1).
+void _warnOfTilt(
+  PsDescriptor? variance,
+  BrushPressureTarget target, {
+  required String label,
+  required List<String> warnings,
+}) {
+  if (_controlOf(variance) != 3) {
+    return;
+  }
+  warnings.add(
+    'Brush "$label": ${target.name} follows pen tilt, which is not read '
+    'yet; imported without it.',
+  );
+}
+
+/// How a Photoshop brush lays its texture on its coverage — the
+/// `textureBlendMode` its Texture section's Mode menu writes.
+///
+/// 高さ (`Hght`) is this engine's height mode, whose own comment names
+/// Photoshop's; a file without the key is an older one, multiplied as it
+/// drew. The rest (Color Burn, Linear Height …) have no equivalent yet and
+/// come in multiplied, saying which — as the Clip Studio reader says of its
+/// own. ↩️The key went unread: every texture came in multiplied and nothing
+/// said so (brush-readers-drop-settings-the-app-has, 12-12).
+BrushTextureMode _textureModeOf(
+  Object? value, {
+  required String label,
+  required List<String> warnings,
+}) {
+  final mode = value is PsEnum ? value.value : null;
+  if (mode == null || mode == 'Mltp') {
+    return BrushTextureMode.multiply;
+  }
+  if (mode == 'Hght') {
+    return BrushTextureMode.height;
+  }
+  warnings.add(
+    'Brush "$label": paper texture at ${_textureModeName(mode)} has no '
+    'equivalent yet; imported as Multiply.',
+  );
+  return BrushTextureMode.multiply;
+}
+
+/// The Texture section's Mode menu entry [mode] names, for warnings.
+String _textureModeName(String mode) => switch (mode) {
+  'Sbtr' => 'Subtract',
+  'Drkn' => 'Darken',
+  'Ovrl' => 'Overlay',
+  'CDdg' => 'Color Dodge',
+  'CBrn' => 'Color Burn',
+  'linearBurn' => 'Linear Burn',
+  'hardMix' => 'Hard Mix',
+  'linearHeight' => 'Linear Height',
+  _ => mode,
+};
+
 BrushSettings _settingsForTip(
   BrushTipMask? mask, {
   required double diameterPixels,
@@ -647,12 +777,7 @@ BrushSettings _settingsForTip(
   double hardness = 1.0,
   double opacity = 1.0,
   double flow = 1.0,
-  BrushPressureCurve? sizePressureCurve,
-  BrushPressureCurve? opacityPressureCurve,
-  BrushPressureCurve? flowPressureCurve,
-  double sizeRandom = 0.0,
-  double opacityRandom = 0.0,
-  double flowRandom = 0.0,
+  Map<BrushDynamicsKey, BrushPressureCurve> curves = const {},
   double angleJitter = 0.0,
   BrushTipRotationMode rotationMode = BrushTipRotationMode.fixed,
   double scatterRadiusRatio = 0.0,
@@ -672,6 +797,7 @@ BrushSettings _settingsForTip(
   double textureContrast = 0.0,
   double textureScale = 1.0,
   double textureDensity = 1.0,
+  BrushTextureMode textureMode = BrushTextureMode.multiply,
   BrushBlendMode blendMode = BrushBlendMode.color,
 }) {
   final settings = BrushSettings(
@@ -683,20 +809,7 @@ BrushSettings _settingsForTip(
     opacity: opacity.isFinite ? opacity.clamp(0.0, 1.0).toDouble() : 1.0,
     flow: flow.isFinite ? flow.clamp(0.0, 1.0).toDouble() : 1.0,
     tips: [?mask],
-    sizePressureCurve: sizePressureCurve,
-    opacityPressureCurve: opacityPressureCurve,
-    flowPressureCurve: flowPressureCurve,
-    curves: {
-      for (final (target, amount) in [
-        (BrushPressureTarget.size, sizeRandom),
-        (BrushPressureTarget.opacity, opacityRandom),
-        (BrushPressureTarget.flow, flowRandom),
-      ])
-        if (amount > 0.0)
-          (target, BrushInputSource.random): BrushPressureCurve.linearFrom(
-            1.0 - amount,
-          ),
-    },
+    curves: curves,
     angleJitter: angleJitter,
     rotationMode: rotationMode,
     scatterRadiusRatio: scatterRadiusRatio,
@@ -711,6 +824,7 @@ BrushSettings _settingsForTip(
     textureContrast: textureContrast,
     textureScale: textureScale,
     textureDensity: textureDensity,
+    textureMode: textureMode,
     blendMode: blendMode,
   );
   if (dualWay == null) {
