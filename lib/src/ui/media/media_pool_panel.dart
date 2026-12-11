@@ -111,10 +111,9 @@ List<PanelFlyoutEntry> mediaPoolSettingsEntries(
     (false, true).asFlyoutSwitch(
       keyValue: 'media-view',
       now: now.icons,
-      labelOf: (icons) =>
-          icons ? strings.mediaViewIcons : strings.mediaViewList,
-      iconOf: (icons) =>
-          icons ? Icons.grid_view_outlined : Icons.view_list_outlined,
+      faceOf: (icons) => icons
+          ? (label: strings.mediaViewIcons, icon: Icons.grid_view_outlined)
+          : (label: strings.mediaViewList, icon: Icons.view_list_outlined),
       onSwitched: (icons) => view.value = view.value.copyWith(icons: icons),
     ),
   ];

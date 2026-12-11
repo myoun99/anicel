@@ -103,8 +103,10 @@ void main() {
     PanelFlyoutItem row(String now) => ('list', 'icons').asFlyoutSwitch(
       keyValue: 'probe-view',
       now: now,
-      labelOf: (way) => 'label $way',
-      iconOf: (way) => way == 'icons' ? Icons.grid_view : Icons.view_list,
+      faceOf: (way) => (
+        label: 'label $way',
+        icon: way == 'icons' ? Icons.grid_view : Icons.view_list,
+      ),
       onSwitched: turned.add,
     );
 

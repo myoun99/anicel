@@ -451,18 +451,20 @@ extension PanelFlyoutChoices<T extends Enum> on Iterable<T> {
 /// goes and not what else there is — the colour panel's four views
 /// (F-684-Q1) are a list (F-691-Q1).
 extension PanelFlyoutSwitch<T> on (T, T) {
+  /// [faceOf] is what a way reads as: its words, and its glyph if it has
+  /// one.
   PanelFlyoutItem asFlyoutSwitch({
     required String keyValue,
     required T now,
-    required String Function(T way) labelOf,
-    IconData Function(T way)? iconOf,
+    required ({String label, IconData? icon}) Function(T way) faceOf,
     required ValueChanged<T> onSwitched,
   }) {
     final other = now == $1 ? $2 : $1;
+    final face = faceOf(other);
     return PanelFlyoutItem(
       keyValue: keyValue,
-      label: labelOf(other),
-      icon: iconOf?.call(other),
+      label: face.label,
+      icon: face.icon,
       onSelected: () => onSwitched(other),
     );
   }

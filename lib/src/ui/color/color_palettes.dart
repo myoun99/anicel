@@ -827,10 +827,13 @@ List<PanelFlyoutEntry> paletteSettingsEntries(
     (PaletteView.compact, PaletteView.cards).asFlyoutSwitch(
       keyValue: 'palette-view',
       now: palettes().view,
-      labelOf: (view) => switch (view) {
-        PaletteView.compact => strings.paletteViewCompact,
-        PaletteView.cards => strings.paletteViewCards,
-      },
+      faceOf: (view) => (
+        label: switch (view) {
+          PaletteView.compact => strings.paletteViewCompact,
+          PaletteView.cards => strings.paletteViewCards,
+        },
+        icon: null,
+      ),
       onSwitched: (view) => change((now) => now.withView(view)),
     ),
     const PanelFlyoutDivider(),
