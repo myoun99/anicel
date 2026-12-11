@@ -21,7 +21,8 @@ import 'timeline/timeline_cell_style.dart';
 import 'timeline/timeline_frame_coordinate_policy.dart'
     show timelineFrameAt, timelineFrameEdge, timelineFrameEdgeOnTheGrid;
 import 'timeline/timeline_frame_geometry.dart';
-import 'timeline/timeline_frame_hover.dart' show TimelineWash;
+import 'timeline/timeline_frame_hover.dart'
+    show TimelineWash, paintTimelineWash;
 import 'timeline/timeline_frame_range_policy.dart'
     show timelineRunLengthLabel;
 import 'text/laid_out_glyph.dart';
@@ -683,8 +684,10 @@ class StoryboardCutBlocksPainter extends CustomPainter
               plate,
               panelSpans: storyboardPanelSpans(
                 plate,
-                startFrame: entry.startFrame,
-                cells: storyboardCellsByCut[cutId] ?? const [],
+                (
+                  startFrame: entry.startFrame,
+                  cells: storyboardCellsByCut[cutId] ?? const [],
+                ),
                 left: _left,
                 cellExtent: _cellExtent,
               ),
@@ -872,8 +875,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
     StoryboardCutBlockVisual block,
   ) => storyboardPanelSpans(
     block.rect,
-    startFrame: block.startFrame,
-    cells: block.cells,
+    (startFrame: block.startFrame, cells: block.cells),
     left: _left,
     cellExtent: _cellExtent,
   );
@@ -1163,18 +1165,17 @@ class StoryboardPlateGrounds implements TimelineChromeGrounds {
 bool storyboardStripShowsPictures(Rect strip) =>
     strip.width > 0 && strip.height > 0;
 
-/// Each of [cells]' stretch along a cut's [plate] that starts at
-/// [startFrame]: measured in FRAMES ([left], a frame's leading edge where
-/// the plate is laid) like every other x on the row, and held inside the
-/// plate (a plate drawn at its floor width is wider than its frames).
+/// Each of [cut]'s panels' stretch along its [plate]: measured in FRAMES
+/// ([left], a frame's leading edge where the plate is laid) from the cut's
+/// first like every other x on the row, and held inside the plate (a plate
+/// drawn at its floor width is wider than its frames).
 List<({double from, double to})> storyboardPanelSpans(
-  Rect plate, {
-  required int startFrame,
-  required List<StoryboardCoverageCell> cells,
+  Rect plate,
+  ({int startFrame, List<StoryboardCoverageCell> cells}) cut, {
   required double Function(int frame) left,
   required double cellExtent,
 }) => [
-  for (final cell in cells)
+  for (final cell in cut.cells)
     if (cellExtent <= 0)
       (from: plate.left, to: plate.right)
     else
@@ -1185,8 +1186,11 @@ List<({double from, double to})> storyboardPanelSpans(
       // the plate showed between the last one and the end parting (101010,
       // cut-blocks-need-a-line-between-them, 12-03).
       (
-        from: math.max(plate.left, left(startFrame + cell.startIndex)),
-        to: math.min(plate.right, left(startFrame + cell.endIndexExclusive)),
+        from: math.max(plate.left, left(cut.startFrame + cell.startIndex)),
+        to: math.min(
+          plate.right,
+          left(cut.startFrame + cell.endIndexExclusive),
+        ),
       ),
 ];
 
@@ -1356,16 +1360,9 @@ class _StoryboardCutWashPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final cutId = cut.value;
     final wash = cutId == null ? null : blocks.washOf(cutId);
-    if (wash == null) {
-      return;
+    if (wash != null) {
+      paintTimelineWash(canvas, wash);
     }
-    wash.decoration
-        .createBoxPainter()
-        .paint(
-          canvas,
-          wash.rect.topLeft,
-          ImageConfiguration(size: wash.rect.size),
-        );
   }
 
   @override

@@ -6,6 +6,9 @@ import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/models/track_frame_range.dart';
+import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
 
@@ -189,9 +192,9 @@ void main() {
     expect(gripsWait, isTrue);
   });
 
-  testWidgets('🚨what the blocks are told to draw again with no cut changed '
-      '— another cut stood on, its bands in the standing wash — the grips '
-      'are told too', (tester) async {
+  testWidgets('🚨another cut stood on tells the blocks nothing, nor the '
+      'grips — the wash of the cut you stand on lies over the row '
+      '(F-657-Q2)', (tester) async {
     final session = await _film(tester);
     final cutsBefore = _cuts(session);
     final blocksBefore = _blocksPainter(tester);
@@ -219,6 +222,28 @@ void main() {
       everyElement(isTrue),
       reason: '⛔premise: no cut changed',
     );
+    expect(blocksWait, isFalse, reason: '↩️its bands wore the wash');
+    expect(gripsWait, isFalse);
+  });
+
+  testWidgets('🚨what the blocks are told to draw again with no cut changed '
+      '— a range selected over them — the grips are told too', (
+    tester,
+  ) async {
+    final session = await _film(tester);
+    final blocksBefore = _blocksPainter(tester);
+
+    session.trackFrameRangeSelection.value = const TrackFrameRangeSelection(
+      trackId: TrackId(_track),
+      anchorRow: TrackRowAddress(TrackId(_track)),
+      startFrame: 0,
+      endFrameExclusive: 2,
+    );
+    await tester.pump(null, EnginePhase.layout);
+    final blocksWait = _waits(tester, _blocks);
+    final gripsWait = _waits(tester, _grips);
+    await tester.pump();
+
     expect(
       _blocksPainter(tester).shouldRepaint(blocksBefore),
       isFalse,

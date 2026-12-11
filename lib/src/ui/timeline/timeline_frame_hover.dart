@@ -59,6 +59,18 @@ TimelineRowAddress? Function(int index) timelineDisplayRowAddressOf(
 /// what it lies over (a V row's cut, `storyboardCutWashOn`).
 typedef TimelineWash = ({Rect rect, Decoration decoration});
 
+/// [wash] on [canvas]: what it wears, over where it stands — a layer's
+/// one way to paint a wash it is handed rather than lays as a box.
+void paintTimelineWash(Canvas canvas, TimelineWash wash) {
+  final painter = wash.decoration.createBoxPainter();
+  painter.paint(
+    canvas,
+    wash.rect.topLeft,
+    ImageConfiguration(size: wash.rect.size),
+  );
+  painter.dispose();
+}
+
 /// THE HOVERED UNIT'S WASH (I-211-Q1): what [washOf] answers for where
 /// [hover] stands — the standing wash's own place, from its own code, and
 /// the hover's look (`timelineHoverWashDecorationAt`): a hovered block
@@ -132,16 +144,9 @@ class _TimelineHoverWashPainter extends CustomPainter {
     shown
       ..wash = wash
       ..painted = true;
-    if (wash == null) {
-      return;
+    if (wash != null) {
+      paintTimelineWash(canvas, wash);
     }
-    final painter = wash.decoration.createBoxPainter();
-    painter.paint(
-      canvas,
-      wash.rect.topLeft,
-      ImageConfiguration(size: wash.rect.size),
-    );
-    painter.dispose();
   }
 
   /// 🚨Built again with its host at every playhead move — a playing tick

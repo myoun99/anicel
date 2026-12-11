@@ -88,7 +88,10 @@ class _StoryboardStanding {
         if (scale.pixelsPerFrame <= 0) {
           return const SizedBox.shrink();
         }
-        final grid = DeviceGrid(MediaQuery.devicePixelRatioOf(context));
+        final lay = (
+          scale: scale,
+          grid: DeviceGrid(MediaQuery.devicePixelRatioOf(context)),
+        );
         final frame = playhead?.value;
         final stood = on == null || frame == null
             ? null
@@ -98,16 +101,19 @@ class _StoryboardStanding {
                 unit: _standingUnit(track, on.row, frame),
               );
         final unit = stood?.unit;
+        final washed = stood == null || unit == null
+            ? null
+            : (row: stood.row, band: stood.band, unit: unit);
         return Stack(
           children: [
-            if (stood != null && unit != null)
-              _washOver(track, stood.row, unit, stood.band, scale, grid),
+            if (washed != null) _washOver(track, washed, lay),
             _hoverWash(
               track,
-              scale,
-              grid,
+              lay,
               Theme.of(context).colorScheme,
-              stood: unit == null ? null : (row: stood!.row, unit: unit),
+              stood: washed == null
+                  ? null
+                  : (row: washed.row, unit: washed.unit),
             ),
             if (stood != null && frame != null)
               Positioned(
@@ -137,8 +143,7 @@ class _StoryboardStanding {
   /// way (`TimelineCursorLayer`).
   Widget _hoverWash(
     Track track,
-    TimelineScale scale,
-    DeviceGrid grid,
+    _WashLay lay,
     ColorScheme colorScheme, {
     required ({TimelineRowAddress row, StandingUnit unit})? stood,
   }) => Positioned.fill(
@@ -156,14 +161,11 @@ class _StoryboardStanding {
         }
         return _washOn(
           track,
-          row,
-          unit,
-          band,
-          scale,
-          grid,
+          (row: row, band: band, unit: unit),
+          lay,
           timelineHoverWashDecorationAt(
             colorScheme: colorScheme,
-            cellExtent: scale.pixelsPerFrame,
+            cellExtent: lay.scale.pixelsPerFrame,
             crossExtent: band.height,
             block: unit.block,
           ),
@@ -264,26 +266,16 @@ class _StoryboardStanding {
           );
   }
 
-  /// The standing wash over [unit] on [row], in the row's [band].
-  Widget _washOver(
-    Track track,
-    TimelineRowAddress row,
-    StandingUnit unit,
-    ({double top, double height}) band,
-    TimelineScale scale,
-    DeviceGrid grid,
-  ) {
+  /// The standing wash over the unit [at] stands for.
+  Widget _washOver(Track track, _WashedUnit at, _WashLay lay) {
     final wash = _washOn(
       track,
-      row,
-      unit,
-      band,
-      scale,
-      grid,
+      at,
+      lay,
       timelineStandingWashDecorationAt(
-        cellExtent: scale.pixelsPerFrame,
-        crossExtent: band.height,
-        block: unit.block,
+        cellExtent: lay.scale.pixelsPerFrame,
+        crossExtent: at.band.height,
+        block: at.unit.block,
       ),
     );
     return Positioned.fromRect(
@@ -295,19 +287,18 @@ class _StoryboardStanding {
     );
   }
 
-  /// The wash over [unit] on [row] in the row's [band] — [look] where it
-  /// stands ([_rectOn]); on the V row a cut's, over its band ground alone
+  /// The wash over the unit [at] stands for — [look] where it stands
+  /// ([_rectOn]); on the V row a cut's, over its band ground alone
   /// ([storyboardCutWashOn]), the one the cut you stand on and the cut you
   /// hover wear alike (I-211-Q1).
   TimelineWash _washOn(
     Track track,
-    TimelineRowAddress row,
-    StandingUnit unit,
-    ({double top, double height}) band,
-    TimelineScale scale,
-    DeviceGrid grid,
+    _WashedUnit at,
+    _WashLay lay,
     BoxDecoration look,
   ) {
+    final (:row, :band, :unit) = at;
+    final scale = lay.scale;
     final rect = _rectOn(unit, band, scale);
     final cut = row is TrackRowAddress && unit.block
         ? entryLaying(_cutsAsShownOn(track), unit.startIndex)
@@ -319,8 +310,7 @@ class _StoryboardStanding {
       rect,
       panelSpans: storyboardPanelSpans(
         rect,
-        startFrame: cut.startFrame,
-        cells: storyboardCellsOf(cut),
+        (startFrame: cut.startFrame, cells: storyboardCellsOf(cut)),
         left: scale.leftForFrame,
         cellExtent: scale.pixelsPerFrame,
       ),
@@ -328,7 +318,7 @@ class _StoryboardStanding {
         cellExtent: scale.pixelsPerFrame,
         crossExtent: band.height,
       ),
-      grid: grid,
+      grid: lay.grid,
     );
   }
 
@@ -425,3 +415,15 @@ class _StoryboardStanding {
     return null;
   }
 }
+
+/// A unit a wash lies over in a track's group: the row it is on, the band
+/// that row spans and the unit itself.
+typedef _WashedUnit = ({
+  TimelineRowAddress row,
+  ({double top, double height}) band,
+  StandingUnit unit,
+});
+
+/// What a group's washes are laid by: the zoom's scale and the screen's
+/// device grid.
+typedef _WashLay = ({TimelineScale scale, DeviceGrid grid});
