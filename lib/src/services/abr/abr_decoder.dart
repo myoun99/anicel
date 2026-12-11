@@ -373,7 +373,15 @@ Future<BrushPreset?> _presetFromBrushDescriptor(
           jitterFloor: _ratioOf(minimum),
         ),
       );
-      _warnOfTilt(variance, target, label: label, warnings: warnings);
+      _warnOfTilt(
+        variance,
+        target,
+        label: label,
+        warnings: warnings,
+        tiltScale: target == BrushPressureTarget.size
+            ? entry.numberValue('tiltScale') ?? 100
+            : null,
+      );
     }
     final angleVariance = entry.childDescriptor('angleDynamics');
     final angleControl = _controlOf(angleVariance);
@@ -712,18 +720,30 @@ Map<BrushDynamicsKey, BrushPressureCurve> _dynamicsCurves(
 /// Says so when [variance] follows the pen's tilt (control 3): which way a
 /// lean moves a Photoshop setting is not yet settled, so the row is not
 /// guessed (brush-readers-drop-settings-the-app-has-Q1).
+///
+/// Size is not a row at all there: 🗣️유저 실기 2026-12-12 (Wet Round, its
+/// size on the pen's tilt) 「가늘어진다기보다 팁이 세로로 길어져」 — Photoshop
+/// stretches the tip lengthwise as the pen leans, by its [tiltScale]
+/// (傾きの大きさ, a percent; at 100 nothing moves). The app has no such
+/// setting, and a setting it has not got is listed, not made (the card).
 void _warnOfTilt(
   PsDescriptor? variance,
   BrushPressureTarget target, {
   required String label,
   required List<String> warnings,
+  double? tiltScale,
 }) {
   if (_controlOf(variance) != 3) {
     return;
   }
   warnings.add(
-    'Brush "$label": ${target.name} follows pen tilt, which is not read '
-    'yet; imported without it.',
+    tiltScale == null
+        ? 'Brush "$label": ${target.name} follows pen tilt, which is not '
+              'read yet; imported without it.'
+        : 'Brush "$label": size follows pen tilt, which Photoshop draws as '
+              'the tip stretched lengthwise as the pen leans (Tilt Scale '
+              '${tiltScale.round()}%); this app has no such setting, so it '
+              'is imported without it.',
   );
 }
 

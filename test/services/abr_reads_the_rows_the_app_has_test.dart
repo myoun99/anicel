@@ -239,6 +239,7 @@ void main() {
       'guessed', () async {
     final (:settings, :warnings) = await _read([
       _flag('useTipDynamics', true),
+      _percent('tiltScale', 200),
       _dynamics('szVr', control: 3),
       _flag('usePaintDynamics', true),
       _dynamics('prVr', control: 3, minimum: 20),
@@ -249,8 +250,9 @@ void main() {
       }
     }
     expect(warnings, [
-      contains('size follows pen tilt'),
-      contains('flow follows pen tilt'),
+      // 🗣️유저 실기 12-12: Photoshop stretches the tip as the pen leans.
+      allOf(contains('size follows pen tilt'), contains('Tilt Scale 200%')),
+      contains('flow follows pen tilt, which is not read yet'),
     ]);
   });
 }
