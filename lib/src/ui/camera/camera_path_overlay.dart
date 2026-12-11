@@ -173,7 +173,9 @@ class CameraPathOverlay extends StatefulWidget {
 
   /// What the path is drawn from: the playhead only where the drawing reads
   /// it — the frames shown around it ([CameraPathSettings.framesShownAt]),
-  /// the ticks inked either side of it ([cameraPathTicks]).
+  /// the ticks inked either side of it ([cameraPathTicks]) — and of the pose
+  /// it is printed at only its zoom ([sizesOnTheCanvas]), so a camera that
+  /// pans draws its path no more.
   Object _drawnFrom(BuildContext context) => (
     path: ByIdentity(path),
     settings: settings,
@@ -183,7 +185,7 @@ class CameraPathOverlay extends StatefulWidget {
         : null,
     viewport: viewport,
     standing: standing,
-    printedAt: printedAt,
+    printedZoom: printedAt?.zoom,
     toCanvas: toCanvas,
     accent: AppColors.accent,
     devicePixelRatio: EffectiveDevicePixelRatio.of(context),

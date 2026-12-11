@@ -11,6 +11,7 @@ import 'package:anicel/src/models/cut_camera.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/services/camera_path.dart';
 import 'package:anicel/src/ui/camera/camera_path_overlay.dart';
+import 'package:anicel/src/ui/effective_device_pixel_ratio.dart';
 
 /// 🔬F-657 (12-11, the main PC's hand): the canvas builds the camera's path
 /// again at every step of the playhead, and each build made every mark of
@@ -18,7 +19,8 @@ import 'package:anicel/src/ui/camera/camera_path_overlay.dart';
 /// still. What a step does not move is drawn no more; what reads the
 /// playhead follows it.
 void main() {
-  final path = CameraPath.of(
+  /// A camera that goes from the top left to ([x], [y]) by frame 24.
+  CameraPath pathTo(double x, double y) => CameraPath.of(
     Cut(
       id: const CutId('c'),
       name: '1',
@@ -28,31 +30,41 @@ void main() {
       camera: CutCamera(
         keyframes: {
           0: CameraPose(center: CanvasPoint(x: 80, y: 45)),
-          24: CameraPose(center: CanvasPoint(x: 320, y: 180)),
+          24: CameraPose(center: CanvasPoint(x: x, y: y)),
         },
       ),
     ),
     const CanvasSize(width: 160, height: 90),
   )!;
+  final path = pathTo(320, 180);
   final viewport = CanvasViewport();
 
   Future<CustomPainter?> drawnAt(
     WidgetTester tester,
     int playhead, {
+    CameraPath? through,
     bool standing = false,
     CameraPathSettings settings = const CameraPathSettings(),
+    CameraPose? printedAt,
+    CanvasPoint Function(CanvasPoint point)? toCanvas,
+    double ratio = 1,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: SizedBox(
-          width: 640,
-          height: 360,
-          child: CameraPathOverlay(
-            path: path,
-            playhead: playhead,
-            settings: settings,
-            viewport: viewport,
-            standing: standing,
+        home: EffectiveDevicePixelRatio(
+          ratio: ratio,
+          child: SizedBox(
+            width: 640,
+            height: 360,
+            child: CameraPathOverlay(
+              path: through ?? path,
+              playhead: playhead,
+              settings: settings,
+              viewport: viewport,
+              standing: standing,
+              printedAt: printedAt,
+              toCanvas: toCanvas,
+            ),
           ),
         ),
       ),
@@ -89,5 +101,54 @@ void main() {
     final before = await drawnAt(tester, 3, settings: around);
 
     expect(await drawnAt(tester, 4, settings: around), isNot(same(before)));
+  });
+
+  testWidgets('a camera that pans where it is printed hands back the path as '
+      'drawn: of its pose the marks read its zoom alone', (tester) async {
+    final before = await drawnAt(
+      tester,
+      3,
+      printedAt: CameraPose(center: CanvasPoint(x: 100, y: 60)),
+    );
+
+    expect(
+      await drawnAt(
+        tester,
+        4,
+        printedAt: CameraPose(center: CanvasPoint(x: 140, y: 80)),
+      ),
+      same(before),
+    );
+  });
+
+  testWidgets('what it is drawn through draws it again: another path, '
+      'another space its points stand in, another screen\'s pixels', (
+    tester,
+  ) async {
+    final before = await drawnAt(tester, 3);
+    expect(
+      await drawnAt(tester, 4, through: pathTo(320, 300)),
+      isNot(same(before)),
+      reason: 'a key moved',
+    );
+
+    CanvasPoint asItIs(CanvasPoint point) => point;
+    final inTheRow = await drawnAt(tester, 3, toCanvas: asItIs);
+    expect(
+      await drawnAt(
+        tester,
+        4,
+        toCanvas: (point) => CanvasPoint(x: point.x + 10, y: point.y),
+      ),
+      isNot(same(inTheRow)),
+      reason: 'the folder over the row moved',
+    );
+
+    final onOne = await drawnAt(tester, 3);
+    expect(
+      await drawnAt(tester, 4, ratio: 2),
+      isNot(same(onOne)),
+      reason: 'the window went to another screen',
+    );
   });
 }

@@ -26,6 +26,8 @@ import 'package:anicel/src/ui/session/camera.dart';
 import 'package:anicel/src/ui/session/canvas_adjust.dart' show CameraSizeDraft;
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 
+import '../../helpers/camera_path_drawn.dart';
+
 /// I-89 ④ — the camera's path on the canvas: drawn as the canvas's camera
 /// path settings say, whether or not the canvas draws the camera's frame
 /// (유저 2026-10-13: 「on하든 off하든 설정한대로 보이도록」 — ↩️ 10-12
@@ -103,11 +105,10 @@ void main() {
 
   Finder path() => find.byType(CameraPathOverlay);
 
-  List<SheetMark> marks(WidgetTester tester) =>
-      tester.widget<CameraPathOverlay>(path()).marks;
+  List<SheetMark> marks(WidgetTester tester) => cameraPathDrawn(tester).marks;
 
   List<Offset> centreTrail(WidgetTester tester) =>
-      tester.widget<CameraPathOverlay>(path()).centreTrail;
+      cameraPathDrawn(tester).centreTrail;
 
   /// The screen pixels a pixel of the export spans on the picture — what
   /// the marks it writes are drawn by (F-421).
@@ -282,12 +283,11 @@ void main() {
     final (s, row) = panning();
     addTearDown(s.dispose);
     await pumpArea(tester, s);
-    CameraPathOverlay overlay() => tester.widget<CameraPathOverlay>(path());
     final picture = find.byKey(const ValueKey<String>('camera-path-overlay'));
     CustomPainter painter() => tester.widget<CustomPaint>(picture).painter!;
 
     void fromKeyToKey(String when) {
-      final line = overlay().centreTrail;
+      final line = centreTrail(tester);
       final crosses = [
         for (final frame in keyFrames(tester)) (frame[0] + frame[2]) / 2,
       ];
@@ -323,16 +323,16 @@ void main() {
       everyElement(closeTo(CameraPathOverlay.centreTrailWidth, 1e-6)),
     );
 
-    final standing = (painter: painter(), marks: overlay().marks);
+    final standing = (painter: painter(), marks: marks(tester));
     final drawing = s.requireActiveCut.layers
         .firstWhere((layer) => layer.kind != LayerKind.camera)
         .id;
     s.standOnRow(LayerRowAddress(drawing));
     await tester.pump();
     expect(path(), findsOneWidget, reason: '⛔전제: the path is drawn');
-    expect(overlay().centreTrail, isEmpty, reason: 'as the export writes it');
+    expect(centreTrail(tester), isEmpty, reason: 'as the export writes it');
     expect(
-      overlay().marks,
+      marks(tester),
       standing.marks,
       reason: '⛔전제: in space, standing moves nothing else',
     );
@@ -490,35 +490,44 @@ void main() {
   // 출력할때 선의 굵기같은게 참고가 되기때문」.
   group('F-421: what the export writes lies on the picture as large as it '
       'prints', () {
-    /// The camera's path of [panning], drawn [zoom] screen pixels to a
+    /// The one path every pump of a test draws: what is drawn again is what
+    /// the test changed, not a path made anew.
+    CameraPath? held;
+    setUp(() => held = null);
+
+    CameraPath panningPath() {
+      final (s, _) = panning();
+      addTearDown(s.dispose);
+      return CameraPath.of(s.requireActiveCut, cameraOf(s).cameraFrameSize)!;
+    }
+
+    /// The camera's path of [panning] as drawn [zoom] screen pixels to a
     /// canvas pixel — printed at [printedAt], and stood on where [standing].
-    Future<CameraPathOverlay> pumpPath(
+    Future<List<SheetMark>> pumpPath(
       WidgetTester tester, {
       required double zoom,
       required CameraPose? printedAt,
       bool standing = false,
     }) async {
-      final (s, _) = panning();
-      addTearDown(s.dispose);
-      final overlay = CameraPathOverlay(
-        path: CameraPath.of(
-          s.requireActiveCut,
-          cameraOf(s).cameraFrameSize,
-        )!,
-        playhead: 0,
-        settings: const CameraPathSettings(),
-        viewport: CanvasViewport(zoom: zoom),
-        standing: standing,
-        printedAt: printedAt,
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CameraPathOverlay(
+            path: held ??= panningPath(),
+            playhead: 0,
+            settings: const CameraPathSettings(),
+            viewport: CanvasViewport(zoom: zoom),
+            standing: standing,
+            printedAt: printedAt,
+          ),
+        ),
       );
-      await tester.pumpWidget(MaterialApp(home: overlay));
-      return overlay;
+      return cameraPathDrawn(tester).marks;
     }
 
-    /// Every size [overlay]'s marks are drawn at: a word's, a stroke's
-    /// width, and a cross's arm.
-    List<double> sizesOf(CameraPathOverlay overlay) => [
-      for (final mark in overlay.marks)
+    /// Every size [marks] are drawn at: a word's, a stroke's width, and a
+    /// cross's arm.
+    List<double> sizesOf(List<SheetMark> marks) => [
+      for (final mark in marks)
         ...switch (mark) {
           SheetWords(:final size) => [size],
           SheetStroke(:final width, :final points, :final closed) => [
@@ -530,8 +539,8 @@ void main() {
         },
     ];
 
-    Set<double> wordsOf(CameraPathOverlay overlay) => {
-      for (final mark in overlay.marks)
+    Set<double> wordsOf(List<SheetMark> marks) => {
+      for (final mark in marks)
         if (mark is SheetWords) mark.size,
     };
 
@@ -583,7 +592,7 @@ void main() {
       Future<({List<double> ticks, List<double> dashes})> stoodOn(
         double zoom,
       ) async {
-        final overlay = await pumpPath(
+        final marks = await pumpPath(
           tester,
           zoom: zoom,
           printedAt: camera,
@@ -599,7 +608,7 @@ void main() {
             .paint(canvas, tester.getSize(picture));
         return (
           ticks: [
-            for (final mark in overlay.marks)
+            for (final mark in marks)
               if (mark is SheetWords && mark.size != 24 * zoom)
                 mark.size
               else if (mark is SheetStroke &&
