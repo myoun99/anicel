@@ -1,4 +1,3 @@
-import '../../helpers/screens_left_of_the_engine.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -26,6 +25,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_dialog.dart';
 import 'package:anicel/src/ui/export/export_format_availability.dart';
 
+import '../../helpers/export_preview_probe.dart';
 import '../../helpers/temp_dir.dart';
 import '../../helpers/the_tree_goes_first.dart';
 
@@ -35,7 +35,6 @@ import '../../helpers/the_tree_goes_first.dart';
 /// a cel is; over the timeline's selection on the layer, else the layer
 /// whole (Q1 「지금 레이어 하나」, Q2 「타임라인의 선택 범위」).
 void main() {
-  itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot, ScreensLeft.ofALay});
   const size = CanvasSize(
     width: defaultCelTileSize,
     height: defaultCelTileSize,
@@ -164,12 +163,16 @@ void main() {
       find.byKey(const ValueKey<String>('export-tab-simpleCels')),
     );
     await tester.pump();
+    // What the preview asked for lands before the test ends: a screen it
+    // was laid on stays unfreed otherwise (export_preview_probe.dart).
+    await tester.untilTheExportPreviewLands();
     return tester.state<ExportDialogState>(find.byType(ExportDialog));
   }
 
   Future<List<String>> exported(WidgetTester tester) async {
     final state = tester.state<ExportDialogState>(find.byType(ExportDialog));
     await tester.runAsync(state.export);
+    await tester.untilTheExportPreviewLands();
     await tester.pump();
     return [for (final file in temp.listSync()) file.uri.pathSegments.last]
       ..sort();

@@ -1438,7 +1438,20 @@ void main() {
   /// own painter named those to it. 🔬`clean_code_diff` over master
   /// (`7f07c3d1f`) names that one added and nothing gone. ⛔The cache's own
   /// step under it takes the three bundled — they are the key's tail.
-  const wideSignatures = 481;
+  ///
+  /// 481 → 483 on 2026-12-12, two named (I-220, the Simple Cels tab):
+  /// `frameAsShownFile` (five) is the ONE picture-and-encoder pair a file of
+  /// a frame as shown is written by — the image tab's and the Simple Cels
+  /// tab's — and takes what `writeFrameImage` took to make it: the
+  /// renderer, the frame, the spec, the guides' ink and the paper.
+  /// `buildExportSimpleCelsPlan` (seven) names each drawing of a row once:
+  /// the project and cut its names are told by, the row, the span it reads
+  /// (the timeline's selection, or none for the row whole), the naming and
+  /// extension a cel's file is written under, and whether a cel holds a
+  /// picture — the Cels tab's `buildExportCelGroupPlan` asks the same of a
+  /// spec it is handed whole. 🔬`clean_code_diff` over master (`7de214607`)
+  /// names those two added and nothing gone.
+  const wideSignatures = 483;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took

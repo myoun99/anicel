@@ -532,13 +532,14 @@ void main() {
       expect(AeScriptExportSpec.fromJson(on.toJson()), on);
     });
 
-    test('the tabs are five — the timesheet and the cut envelope are no '
-        'tab, and what a file of an older build kept for them is left '
-        'unread', () {
+    test('the tabs are six — Simple Cels beside Cels (I-220); the timesheet '
+        'and the cut envelope are no tab, and what a file of an older build '
+        'kept for them is left unread', () {
       expect(ExportTab.values, [
         ExportTab.sequence,
         ExportTab.image,
         ExportTab.cels,
+        ExportTab.simpleCels,
         ExportTab.conte,
         ExportTab.aeScript,
       ]);

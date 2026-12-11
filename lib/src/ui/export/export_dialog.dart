@@ -1928,15 +1928,17 @@ class ExportDialogState extends State<ExportDialog> {
 
   /// Where on [row] the tab reads its drawings: the timeline's selection
   /// where it holds [row], and the row whole where none does — 🗣️I-220-Q2
-  /// (유저 2026-12-12): 「타임라인의 선택 범위(스크립트 그대로)」.
-  FrameSpan? _simpleCelsSpan(Layer row) =>
-      switch (_session.frameRangeSelection.value) {
-        final selection? when selection.coversLayer(row.id) => (
-          start: selection.startIndex,
-          endExclusive: selection.endIndexExclusive,
-        ),
-        _ => null,
-      };
+  /// (유저 2026-12-12): 「타임라인의 선택 범위(스크립트 그대로)」. The band's
+  /// rows as its owner answers them to every band verb
+  /// (`RangeSelections.cellBandRows`).
+  FrameSpan? _simpleCelsSpan(Layer row) {
+    for (final band in _session.rangeSelections.cellBandRows()) {
+      if (band.layer.id == row.id) {
+        return (start: band.start, endExclusive: band.endExclusive);
+      }
+    }
+    return null;
+  }
 
   /// The Simple Cels tab's files ([buildExportSimpleCelsPlan]).
   List<ExportSimpleCel> _simpleCelsPlan() {
@@ -2224,12 +2226,8 @@ class ExportDialogState extends State<ExportDialog> {
         return (name: sheet.fileName, absent: !sheet.written);
       case ExportTab.simpleCels:
         final plan = _simpleCelsPlan();
-        return (
-          name: plan.isEmpty
-              ? null
-              : plan[_simpleCelShown(plan.length)].fileName,
-          absent: false,
-        );
+        final page = plan.isEmpty ? null : plan[_simpleCelShown(plan.length)];
+        return (name: page?.fileName, absent: false);
       case ExportTab.conte:
         final (_, pages) = _conteSheet();
         if (pages.isEmpty) {
