@@ -37,7 +37,9 @@ enum ColorPickerView { wheel, square, rgb, hsv }
 ///
 /// The app's one value picker ([PanelFlyoutChoices]) since F-691: ↩️its
 /// own loop ticked the view in force ([PanelFlyoutItem.checked]), the
-/// mark a toggle wears — 「선택 표시는 색상만」.
+/// mark a toggle wears — 「선택 표시는 색상만」. A list, not the one row
+/// two ways get ([PanelFlyoutSwitch]): F-691-Q1 (유저 2026-12-12) 「넷은
+/// 목록 그대로」.
 List<PanelFlyoutEntry> colorViewEntries(
   ColorPickerView now,
   ValueChanged<ColorPickerView> onChanged,

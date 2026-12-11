@@ -522,8 +522,8 @@ void main() {
 
       // The lane stands, and its thumb waits for something to scroll
       // (F-692, 유저 2026-12-10 「필요해지면 보이도록 … 공간은 지금처럼 항상
-      // 차지」 — whether this window keeps F-552's always-there thumb is
-      // F-692-Q1). ↩️The thumb stood here while nothing overflowed.
+      // 차지」; F-552's 「항상」 is the lane's, F-692-Q1 12-12 「넘칠 때만 —
+      // 앱 전체 한 법」). ↩️The thumb stood here while nothing overflowed.
       expect(tester.getRect(lane).width, greaterThan(0));
       expect(keyed('export-cels-layer-folders-thumb'), findsNothing);
       final rail = tester.getRect(keyed('export-cels-row-b'));

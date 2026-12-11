@@ -518,6 +518,10 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
   /// right and the line a folder column closes with — and the files scroll
   /// by the board's lane on their own. ↩️The rail and the files scrolled
   /// together, by the one lane left of the rail.
+  ///
+  /// Its 「항상」 is the lane's: the thumb in it waits for something to
+  /// scroll, as every bar's does (F-692-Q1, 유저 2026-12-12: 「넘칠 때만 —
+  /// 앱 전체 한 법」). ↩️A thumb filled the lane while nothing overflowed.
   Widget _rows(BuildContext context, BorderSide line) {
     final rowHeight = timelineLayerRowHeightIn(context);
     if (widget.layerFolderOf == null) {
