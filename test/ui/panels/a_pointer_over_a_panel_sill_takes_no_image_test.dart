@@ -5,12 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/panels/panel_sill.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/press_face.dart';
 import 'package:anicel/src/ui/widgets/static_raster.dart';
 import 'package:anicel/src/ui/widgets/still_raster.dart';
+
+import '../../helpers/rail_group_button.dart';
 
 /// Card a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again
 /// (2026-11-24), on the real workspace: what a panel stands on its tab's
@@ -130,22 +133,26 @@ void main() {
     return null;
   }
 
-  /// Each rail group's dock (`rail-group-<rail>`) in turn, opened by its
-  /// button where it ships closed and closed again after, and each tab on
-  /// it shown (`panel-tab-<id>`): [read] of the sill the dock stands for
-  /// the tab — a tab whose sill holds nothing is read of nothing. How
-  /// many sills were read.
+  /// Each rail group's dock in turn, opened by its button where it ships
+  /// closed and closed again after, and each tab on it shown
+  /// (`panel-tab-<id>`): [read] of the sill the dock stands for the tab —
+  /// a tab whose sill holds nothing is read of nothing. How many sills
+  /// were read.
   Future<int> eachSill(
     WidgetTester tester,
     Future<void> Function(RenderStillRaster dock, _Sill sill) read,
   ) async {
-    final rails = {
-      for (final key in keysFrom('rail-group-rail-'))
-        key.substring('rail-group-'.length),
-    };
+    final rails = [
+      for (final right in const [false, true])
+        for (var slot = 1; slot <= EditorWorkspace.railSlots; slot += 1)
+          if (railGroupButton(
+            EditorWorkspace.railGroupId(right: right, slot: slot),
+          ).evaluate().isNotEmpty)
+            EditorWorkspace.railGroupId(right: right, slot: slot),
+    ];
     var count = 0;
     for (final rail in rails) {
-      final button = find.byKey(ValueKey<String>('rail-group-$rail'));
+      final button = railGroupButton(rail);
       final opens = dockLabelled('dock:$rail') == null;
       if (opens) {
         await tester.ensureVisible(button);
