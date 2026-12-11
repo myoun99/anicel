@@ -249,15 +249,16 @@ void main() {
     expect(render.debugNeedsPaint, isTrue, reason: 'the folded row heard it');
   });
 
-  // F-248: the cut you stand on wears the standing wash on its bands here
-  // too, while the conte's row you stand on is this one — one standing place.
-  List<CutId> standing(WidgetTester tester) => [
-    for (final block
-        in (tester.widget<CustomPaint>(_cutBlocks()).painter!
-                as StoryboardCutBlocksPainter)
-            .blocks())
-      if (block.isStanding) block.cutId,
-  ];
+  // F-248: the cut you stand on wears the standing wash over its band
+  // ground here too, while the conte's row you stand on is this one — one
+  // standing place — on a layer over the row (F-657-Q2).
+  List<CutId> standing(WidgetTester tester) {
+    final wash = tester.widget<StoryboardCutWash>(
+      find.byKey(const ValueKey<String>('collapsed-storyboard-cut-wash')),
+    );
+    final cut = wash.cut.value;
+    return [if (cut != null && wash.blocks.washOf(cut) != null) cut];
+  }
 
   testWidgets('F-248: standing on the V row, the cut under the playhead is '
       'the one stood on — the same channel as the open row', (tester) async {

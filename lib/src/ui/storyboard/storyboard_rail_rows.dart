@@ -3612,8 +3612,6 @@ class _StoryboardRailRows {
               thumbnails: _state.widget.thumbnails,
               frameGeometry: _state._windowedFrameGeometry,
               windowIsStill: true,
-              hoveredCutId: _state._hoveredCutId,
-              standingCutId: _state._standing.standingCutOn(track),
               windowBucket: _state._horizontalWindowBucket,
               railSweepAt: _railSweepOn(track.id),
               showSeconds: _state.widget.showSeconds,

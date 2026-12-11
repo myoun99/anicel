@@ -237,6 +237,7 @@ import 'timeline/timeline_drag_preview.dart';
 import 'timeline/timeline_cell_style.dart'
     show
         storyboardCutBlockBackgroundColor,
+        timelineBlockCornerRadiusAt,
         timelineHoverWashDecorationAt,
         timelineRangeSelectionBandDecorationAt,
         timelineSelectedFrameBorderColor,
@@ -356,7 +357,7 @@ import 'text/app_strings.dart' show AppText;
 import 'listenable_rebind.dart';
 import 'session/rail_legends.dart';
 import 'sliced_value_listenable_builder.dart'
-    show SliceOfValueListenable, SlicedListenable, SlicedListenableBuilder;
+    show SlicedListenableBuilder;
 
 part 'storyboard/storyboard_projection_keys.dart';
 part 'storyboard/storyboard_camera_row.dart';
@@ -813,7 +814,6 @@ class StoryboardPanel extends StatefulWidget {
     this.layerAxisOffset,
     this.projectFrameRate = ProjectFrameRate.fps24,
     this.playheadFrame,
-    this.cutUnderPlayhead,
     this.revealSelectionTick,
     this.playbackFrame,
     this.frameReadySignal,
@@ -1340,11 +1340,6 @@ class StoryboardPanel extends StatefulWidget {
   /// subscribe, so scrub moves and playback ticks never rebuild the panel's
   /// strips/blocks/rails. Null (or a null value) hides the line.
   final ValueListenable<int?>? playheadFrame;
-
-  /// The cut under the playhead — the session's one answer for the cut being
-  /// looked at, moving on crossings only. Its plate wears the standing wash
-  /// (F-248); null where none is wired.
-  final ValueListenable<CutId?>? cutUnderPlayhead;
 
 
   /// F-110: WHETHER PLAYBACK IS RUNNING — the playback position, or null
@@ -1988,38 +1983,12 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     isMounted: () => mounted,
   );
 
-  /// The cut under the pointer — the cut laying the frame the panel's one
-  /// hover stands on ([TimelineFrameScrub.frameHover]), on its track's V
-  /// row: its bands wear the standing wash (I-211-Q1). With the blocks
-  /// painted there is no widget per cut to hold a hover state, so this one
-  /// listenable serves every V row and a hover costs a repaint instead of
-  /// a rebuild — heard only as the cut changes, not at every frame crossed.
+  /// The cuts as the last build laid them — what the washes of the cut you
+  /// stand on and the cut you hover read ([_StoryboardStanding]).
   ///
-  /// ↩️The V rows wrote a hover of their own over their blocks; the frame
-  /// area's one hover answers it now, the ruler's frame beside it.
-  late final SliceOfValueListenable<TimelineFrameHover?, CutId?>
-  _hoveredCutId = SliceOfValueListenable(
-    _rulerScrub.frameHover.at,
-    (at) => at == null ? null : _cutUnder(at),
-  );
-
-  /// The cuts as the last build laid them — what [_hoveredCutId] reads.
+  /// ↩️A hover of the cut under the pointer read them for the V rows'
+  /// painter, whose bands wore it (I-211-Q1) until F-657-Q2 laid it over.
   List<StoryboardTimelineLayoutEntry> _laidCuts = const [];
-
-  /// The cut laying [at]'s frame on its V row; none off a V row.
-  CutId? _cutUnder(TimelineFrameHover at) {
-    final row = at.row;
-    if (row is! TrackRowAddress) {
-      return null;
-    }
-    final track = widget.project.tracks.indexWhere(
-      (track) => track.id == row.trackId,
-    );
-    return entryLaying(
-      _laidCuts.where((entry) => entry.trackIndex == track),
-      at.frame,
-    )?.cutId;
-  }
 
   /// What moves the frames under a still pointer — the two scrolls and a
   /// zoom step: the panel's one hover hears it and asks again
@@ -2333,10 +2302,8 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     _verticalController.removeListener(_rowsWindow.handleScroll);
     _rowsWindow.dispose();
     _frameAxis.dispose();
-    _hoveredCutId.dispose();
     _rulerScrub.dispose();
     _keptRows.letGo();
-    _standing.dispose();
     _verticalController.dispose();
     _horizontalController.dispose();
     // ⛔Only our own — the host's outlives this panel by design.
@@ -2596,10 +2563,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   ) {
     final colorScheme = Theme.of(context).colorScheme;
     final layoutEntries = buildStoryboardTimelineLayout(project);
-    // The cuts may lie elsewhere under a still pointer now: the hovered cut
-    // is asked again of them.
     _laidCuts = layoutEntries;
-    _hoveredCutId.recheck();
     final totalFrames = _totalFrames(project, layoutEntries);
     // The playhead + green bar repaint through their own listenables (the
     // cursor-layer pattern) — the ruler's overlay PAINTER and the playhead
@@ -5909,8 +5873,6 @@ class _StoryboardTrackRow extends KeptPiece {
     required this.cutSelect,
     required this.thumbnails,
     required this.frameGeometry,
-    required this.hoveredCutId,
-    this.standingCutId,
     required this.windowBucket,
     required this.showSeconds,
     required this.projectFrameRate,
@@ -5967,16 +5929,6 @@ class _StoryboardTrackRow extends KeptPiece {
   /// The panel's live frame-axis geometry — what the SHARED range gesture
   /// reads to turn a pointer position into a track-global frame.
   final TimelineFrameGeometryHandle frameGeometry;
-
-  /// The cut under the pointer, panel-wide (`_hoveredCutId`): with the
-  /// blocks painted there is no widget per cut to hold a hover state, so
-  /// one listenable does for the whole row and a hover is a repaint rather
-  /// than a rebuild.
-  final ValueListenable<CutId?> hoveredCutId;
-
-  /// The cut under the playhead, whose plate wears the standing wash
-  /// ([StoryboardCutBlocksPainter.standingCutId]).
-  final ValueListenable<CutId?>? standingCutId;
 
   /// The shared window (UI-R16): the blocks painter draws — and asks for
   /// thumbnails — only inside the visible span, as far as the live
@@ -6198,10 +6150,10 @@ class _StoryboardTrackRow extends KeptPiece {
   int _frameAtX(double x) => _storyboardRowFrameAt(frameGeometry, x) ?? 0;
 
   /// What the row shows — its cuts by how they lie
-  /// ([StoryboardTimelineLayoutEntry.==]), the cut you stand on by the one
-  /// listenable its track holds ([_StoryboardStanding.standingCutOn]), the
-  /// linked cuts by who they are, and the pictures by the store they come
-  /// from.
+  /// ([StoryboardTimelineLayoutEntry.==]), the linked cuts by who they
+  /// are, and the pictures by the store they come from. The cut you stand
+  /// on and the cut you hover are none of it: their wash lies over the row
+  /// ([_StoryboardStanding.trackStandingCell], F-657-Q2).
   ///
   /// 🚨I-57 (10-14): built again with the panel on every notify and every
   /// cut crossed, the row painted every cut block of the track again, its
@@ -6212,8 +6164,6 @@ class _StoryboardTrackRow extends KeptPiece {
     ByList(layoutEntries),
     laneHeight,
     ByIdentity(frameGeometry),
-    ByIdentity(hoveredCutId),
-    ByIdentity(standingCutId),
     ByIdentity(windowBucket),
     showSeconds,
     projectFrameRate,
@@ -6250,8 +6200,6 @@ class _StoryboardTrackRow extends KeptPiece {
       minBlockWidth: StoryboardPanel._minBlockWidth,
       selectedRange: cutSelect?.selectedRange,
       rowAddress: TrackRowAddress(trackId),
-      hoveredCutId: hoveredCutId,
-      standingCutId: standingCutId,
       colorScheme: Theme.of(context).colorScheme,
       baseTextStyle: DefaultTextStyle.of(context).style,
       showSeconds: showSeconds,
@@ -6293,7 +6241,7 @@ class _StoryboardTrackRow extends KeptPiece {
             // any more, so nothing competes with the row-wide gesture.
             // ↩️It carried the HOVER too (the block widgets had tracked one
             // InkWell apiece); the frame area's one hover answers it now
-            // ([hoveredCutId], I-211-Q1).
+            // (I-211-Q1).
             Positioned.fill(
               key: ValueKey<String>('storyboard-cut-press-${trackId.value}'),
               // I-188: a cut block held or right-clicked opens the cut's

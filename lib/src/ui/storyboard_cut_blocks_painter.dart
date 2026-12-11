@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsProperties;
 
@@ -21,6 +21,7 @@ import 'timeline/timeline_cell_style.dart';
 import 'timeline/timeline_frame_coordinate_policy.dart'
     show timelineFrameAt, timelineFrameEdge, timelineFrameEdgeOnTheGrid;
 import 'timeline/timeline_frame_geometry.dart';
+import 'timeline/timeline_frame_hover.dart' show TimelineWash;
 import 'timeline/timeline_frame_range_policy.dart'
     show timelineRunLengthLabel;
 import 'text/laid_out_glyph.dart';
@@ -69,7 +70,6 @@ Color storyboardCarriedWritingGround(StoryboardCutBlockVisual block) =>
     storyboardCutBandColor(
       block.cutLabel,
       rangeSelected: block.isRangeSelected,
-      standing: block.wearsTheStandingWash,
     );
 
 /// One cut block as the painter draws it — THE probe surface, in place of
@@ -80,8 +80,6 @@ class StoryboardCutBlockVisual {
     required this.startFrame,
     required this.rect,
     required this.isRangeSelected,
-    required this.isHovered,
-    required this.isStanding,
     required this.title,
     required this.total,
     required this.thumbnails,
@@ -150,21 +148,6 @@ class StoryboardCutBlockVisual {
 
   final bool isRangeSelected;
 
-  /// The cut the pointer hovers (`HeldHover`).
-  final bool isHovered;
-
-  /// The cut you stand on (F-248) — its bands wear the standing wash.
-  final bool isStanding;
-
-  /// Whether its bands wear the standing wash: the cut you stand on's, and
-  /// the cut you hover's the same — once, where it is both.
-  ///
-  /// 🗣️I-211-Q1 (유저 2026-12-10): 「블록이면 강조색이란건 칸이 아니라 지금
-  /// 서있는 재생헤드의 블록처럼 동일한 색으로 블록을 칠하는것. 그리고
-  /// 호버하면서 서있는곳이면 색은 딱히 안바뀜. 중첩안됨 … 컷블록이라고
-  /// 다른규칙두지않음」.
-  bool get wearsTheStandingWash => isStanding || isHovered;
-
   /// The cut's name, drawn top-left.
   final String title;
 
@@ -190,8 +173,10 @@ class StoryboardCutBlockVisual {
 /// coverage cells by hand is exactly the copy that drifts.
 ///
 /// The interactive inputs stay optional, so a display-only host (the
-/// collapsed row) omits them and gets the same picture minus the states
-/// nothing can enter: no selection tint, no hover.
+/// collapsed row) omits them and gets the same picture minus the state
+/// nothing can enter: no selection tint. The cut you stand on and the cut
+/// you hover are no state of the picture's: their wash lies over the row
+/// ([storyboardCutWashOn], F-657-Q2).
 StoryboardCutBlocksPainter storyboardCutBlocksPainterFor({
   required List<StoryboardTimelineLayoutEntry> entries,
   required TimelineFrameGeometryHandle geometry,
@@ -203,8 +188,6 @@ StoryboardCutBlocksPainter storyboardCutBlocksPainterFor({
   required bool showSeconds,
   required int countingBase,
   ValueListenable<TrackFrameRangeSelection?>? selectedRange,
-  ValueListenable<CutId?>? hoveredCutId,
-  ValueListenable<CutId?>? standingCutId,
   StoryboardThumbnails? thumbnails,
   required double devicePixelRatio,
   ValueListenable<int>? windowBucket,
@@ -224,8 +207,6 @@ StoryboardCutBlocksPainter storyboardCutBlocksPainterFor({
   minBlockWidth: minBlockWidth,
   selectedRange: selectedRange,
   rowAddress: rowAddress,
-  hoveredCutId: hoveredCutId ?? _noHover,
-  standingCutId: standingCutId,
   colorScheme: colorScheme,
   baseTextStyle: baseTextStyle,
   showSeconds: showSeconds,
@@ -235,19 +216,14 @@ StoryboardCutBlocksPainter storyboardCutBlocksPainterFor({
   windowBucket: windowBucket,
 );
 
-/// The hover channel for hosts that have no pointer to hover with — a
-/// single shared constant rather than one notifier per build, which would
-/// re-subscribe the painter's `repaint` merge every pass.
-final ValueNotifier<CutId?> _noHover = ValueNotifier<CutId?>(null);
-
-/// The cut a V row's bands mark as stood on (F-248): the cut under the
-/// playhead [cut] while that row is the one you stand on ([standsOnRow]).
+/// The cut a folded V row's wash marks as stood on (F-248): the cut under
+/// the playhead [cut] while that row is the one you stand on
+/// ([standsOnRow]) — [StoryboardCutWash]'s.
 ///
 /// 🗣️유저 2026-10-01: 「s행에서면 s행블록만 칠해지도록」 — one standing place,
 /// as the timeline's lane takes the wash off its layer's row. Heard through
 /// [changes], which carry both answers; it holds nothing of its own, so a
-/// host whose row is built again with it may make one a build — and a host
-/// that keeps its row holds one, as the storyboard does a track (I-57).
+/// host whose row is built again with it may make one a build.
 class StandingCut implements ValueListenable<CutId?> {
   const StandingCut({
     required this.changes,
@@ -296,8 +272,6 @@ class StoryboardCutBlocksPainter extends CustomPainter
     required this.minBlockWidth,
     required this.selectedRange,
     required this.rowAddress,
-    required this.hoveredCutId,
-    this.standingCutId,
     required this.colorScheme,
     required this.baseTextStyle,
     required this.showSeconds,
@@ -309,8 +283,6 @@ class StoryboardCutBlocksPainter extends CustomPainter
          repaint: Listenable.merge([
            timelineFrameDrawing(geometry),
            ?selectedRange,
-           hoveredCutId,
-           ?standingCutId,
            ?windowBucket,
            // Its own cuts' pictures, never another track's.
            ?thumbnails?.noticesFor([
@@ -365,13 +337,6 @@ class StoryboardCutBlocksPainter extends CustomPainter
   /// This row's address, so a selection anchored on another row (an S row,
   /// once those select too) does not tint these blocks.
   final TimelineRowAddress rowAddress;
-  final ValueListenable<CutId?> hoveredCutId;
-
-  /// The cut you stand on (F-248), whose bands wear the standing wash — a
-  /// [StandingCut]: the cut under the playhead while this row is the one
-  /// you stand on. It moves on crossings and stands, so this row repaints
-  /// once a cut, never a tick. Null where nobody stands.
-  final ValueListenable<CutId?>? standingCutId;
 
   final ColorScheme colorScheme;
 
@@ -474,20 +439,6 @@ class StoryboardCutBlocksPainter extends CustomPainter
   ({int startIndex, int endIndexExclusive}) visibleFrameWindow() =>
       geometry.value.rowDrawnFrames(windowBucket);
 
-  /// A block's three bands, top to bottom: the cut's, the strip, the cut's
-  /// ([panelStripBandOf]) — each band from the block's edge to the strip's,
-  /// so the three meet on the device rows the strip's edges stand on.
-  ({Rect top, Rect strip, Rect bottom}) _bandsOf(Rect rect) {
-    final band = panelStripBandOf(rect.height, grid: _grid);
-    final stripTop = rect.top + band.top;
-    final stripBottom = stripTop + band.height;
-    return (
-      top: Rect.fromLTRB(rect.left, rect.top, rect.right, stripTop),
-      strip: Rect.fromLTRB(rect.left, stripTop, rect.right, stripBottom),
-      bottom: Rect.fromLTRB(rect.left, stripBottom, rect.right, rect.bottom),
-    );
-  }
-
   /// Where [entry]'s block lies and what it prints — its rect, its title
   /// and its total — or null when it lies outside the visible window: what
   /// a sentence about the block reads, and what the rest of its picture
@@ -527,21 +478,18 @@ class StoryboardCutBlocksPainter extends CustomPainter
 
   /// One cut's block, or null when it lies outside the visible window:
   /// where it lies and what it prints ([_placedFor]), its bands, its
-  /// panels, the selection, hover and standing state, and the thumbnails
-  /// when they are shown.
+  /// panels, the selection, and the thumbnails when they are shown.
   StoryboardCutBlockVisual? _visualFor(
     StoryboardTimelineLayoutEntry entry, {
     required ({int startIndex, int endIndexExclusive}) window,
     required TrackFrameRangeSelection? selection,
-    required CutId? hovered,
-    required CutId? standing,
   }) {
     final placed = _placedFor(entry, window: window);
     if (placed == null) {
       return null;
     }
     final (:rect, :title, :total) = placed;
-    final bands = _bandsOf(rect);
+    final bands = storyboardCutBandsOf(rect, grid: _grid);
     final cells = storyboardCellsByCut[entry.cutId] ?? const [];
     return StoryboardCutBlockVisual(
       cutId: entry.cutId,
@@ -557,8 +505,6 @@ class StoryboardCutBlocksPainter extends CustomPainter
       cells: cells,
       isRangeSelected:
           selection?.overlaps(entry.startFrame, entry.endFrame) ?? false,
-      isHovered: entry.cutId == hovered,
-      isStanding: entry.cutId == standing,
       title: title,
       total: total,
       thumbnails: _thumbnailsFor(entry, cells, strip: bands.strip),
@@ -569,7 +515,8 @@ class StoryboardCutBlocksPainter extends CustomPainter
   /// ONLY for blocks the window keeps: the row used to request every
   /// cut's picture on every build.
   ///
-  /// ⛔And not at all for a [strip] that shows none ([_stripShowsPictures]):
+  /// ⛔And not at all for a [strip] that shows none
+  /// ([storyboardStripShowsPictures]):
   /// a V row at its floor keeps its bands and no picture, and it still
   /// asked for every panel's — a render each, and a render thaws its cut's
   /// cels at the canvas's full size whatever width it is for (measured
@@ -580,7 +527,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
     required Rect strip,
   }) {
     final thumbnails = this.thumbnails;
-    if (thumbnails == null || !_stripShowsPictures(strip)) {
+    if (thumbnails == null || !storyboardStripShowsPictures(strip)) {
       return const [];
     }
     // The picture is drawn at most the strip's height tall ([panelPictureIn]),
@@ -617,21 +564,9 @@ class StoryboardCutBlocksPainter extends CustomPainter
         selectionValue != null && selectionValue.coversRow(rowAddress)
         ? selectionValue
         : null;
-    final hovered = hoveredCutId.value;
-    // 🚨ONCE A PASS, as the hover is (I-57, 10-14): the cut you stand on is
-    // a walk of the track's rows to find the row you stand on
-    // ([StandingCut.value]) — 🔬asked of every block, a fifth of a cut
-    // crossing's paint on the AMMI OP, and a tenth of its semantics.
-    final standing = standingCutId?.value;
     final visuals = <StoryboardCutBlockVisual>[];
     for (final entry in entries) {
-      final visual = _visualFor(
-        entry,
-        window: window,
-        selection: selection,
-        hovered: hovered,
-        standing: standing,
-      );
+      final visual = _visualFor(entry, window: window, selection: selection);
       if (visual != null) {
         visuals.add(visual);
       }
@@ -652,11 +587,11 @@ class StoryboardCutBlocksPainter extends CustomPainter
   /// What moves [badgeSquares]: the frames as they are laid and the window
   /// over them — what the open row's buttons are stood again by.
   ///
-  /// 🚨Not the paint's whole repaint (I-211): a hover, a selection, the cut
-  /// you stand on and a picture landing repaint the blocks and stand no
-  /// button anywhere else. 🔬Heard through the painter, a pointer entering
-  /// a cut block built the buttons again and painted 26 render objects of
-  /// the row where its blocks' one painter was all that moved.
+  /// 🚨Not the paint's whole repaint (I-211): a selection and a picture
+  /// landing repaint the blocks and stand no button anywhere else. 🔬Heard
+  /// through the painter, a pointer entering a cut block built the buttons
+  /// again and painted 26 render objects of the row where its blocks' one
+  /// painter was all that moved.
   late final Listenable badgeMoves = Listenable.merge([
     timelineFrameDrawing(geometry),
     ?windowBucket,
@@ -674,7 +609,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
       if (placed == null) {
         continue;
       }
-      final top = _bandsOf(placed.rect).top;
+      final top = storyboardCutBandsOf(placed.rect, grid: _grid).top;
       for (final (kind, square) in _badgeSquaresIn(top, placed.title, badges)) {
         squares.add((entry.cutId, kind, square));
       }
@@ -731,6 +666,33 @@ class StoryboardCutBlocksPainter extends CustomPainter
       canvas,
       rect.center - Offset(glyph.width / 2, glyph.height / 2),
     );
+  }
+
+  /// The wash over [cutId]'s block where the window keeps it, row-local
+  /// ([storyboardCutWashOn]); none outside the window.
+  TimelineWash? washOf(CutId cutId) {
+    final window = visibleFrameWindow();
+    for (final entry in entries) {
+      if (entry.cutId != cutId) {
+        continue;
+      }
+      final plate = _placedFor(entry, window: window)?.rect;
+      return plate == null
+          ? null
+          : storyboardCutWashOn(
+              plate,
+              panelSpans: storyboardPanelSpans(
+                plate,
+                startFrame: entry.startFrame,
+                cells: storyboardCellsByCut[cutId] ?? const [],
+                left: _left,
+                cellExtent: _cellExtent,
+              ),
+              corner: plateCorner,
+              grid: _grid,
+            );
+    }
+    return null;
   }
 
   /// The block covering row-local [position], or null between blocks.
@@ -798,8 +760,8 @@ class StoryboardCutBlocksPainter extends CustomPainter
       storyboardCarriedWritingGround(block);
 
   /// The PLATE — around the strip's pictures, in no state of the block's:
-  /// a selection colours what is NOT the picture, and so do standing and a
-  /// hover ([StoryboardCutBlockVisual.wearsTheStandingWash]).
+  /// a selection colours what is NOT the picture, and the wash of the cut
+  /// you stand on or hover lies over that ([storyboardCutWashOn]).
   Color get _stripGround => storyboardCutBlockBackgroundColor;
 
   @override
@@ -836,49 +798,23 @@ class StoryboardCutBlocksPainter extends CustomPainter
     canvas.drawRRect(rrect, Paint()..color = _stripGround);
     canvas.save();
     canvas.clipRRect(rrect);
-    _paintBands(canvas, block);
-    _paintPartings(canvas, block);
+    _paintBandGround(canvas, block);
     _paintPanelPictures(canvas, block);
     canvas.restore();
     _paintWriting(canvas, block);
   }
 
-  /// The band's ground across the strip at the block's two ends and before
-  /// each of its panels — where the matter stands back
-  /// ([panelPartingWidth]).
-  void _paintPartings(Canvas canvas, StoryboardCutBlockVisual block) {
-    final inner = block.strip;
-    if (!_stripShowsPictures(inner)) {
-      return;
-    }
-    final band = Paint()..color = _bandGround(block);
-    // Each from the numbers the slots beside it are read from
-    // ([panelSlotIn]), so the two meet on one device column.
-    Rect before(({double from, double to}) span) => panelPartingBefore(
-      inner,
-      span,
-      axis: Axis.horizontal,
-      grid: _grid,
-    );
-    canvas.drawRect(before((from: inner.left, to: inner.right)), band);
-    for (final (index: _, :span, slot: _) in _panelSlotsOf(block)) {
-      final parting = before(span);
-      if (parting.left > inner.left) {
-        canvas.drawRect(parting, band);
-      }
-    }
-    canvas.drawRect(
-      panelPartingAtEnd(inner, axis: Axis.horizontal, grid: _grid),
-      band,
-    );
-  }
-
-  /// The two bands' fills, in the cut's label. A range selection tints both
-  /// ([storyboardCutBandColor]).
-  void _paintBands(Canvas canvas, StoryboardCutBlockVisual block) {
+  /// The block's band ground ([storyboardCutBandGround]) in the cut's
+  /// label. A range selection tints it ([storyboardCutBandColor]).
+  void _paintBandGround(Canvas canvas, StoryboardCutBlockVisual block) {
     final cut = Paint()..color = _bandGround(block);
-    canvas.drawRect(block.topBand, cut);
-    canvas.drawRect(block.bottomBand, cut);
+    for (final ground in storyboardCutBandGround(
+      block.rect,
+      panelSpans: _panelSpansOf(block),
+      grid: _grid,
+    )) {
+      canvas.drawRect(ground, cut);
+    }
   }
 
   /// THE BANDS carry the writing, so nothing is drawn over the picture and
@@ -931,29 +867,16 @@ class StoryboardCutBlocksPainter extends CustomPainter
     canvas.restore();
   }
 
-  /// Panel [cell]'s stretch along [block], in row-local x: measured in
-  /// FRAMES like every other x on this row, and held inside the block (a
-  /// block drawn at [minBlockWidth] is wider than its frames).
-  ({double from, double to}) _panelSpan(
+  /// [block]'s panels' stretches along it, row-local ([storyboardPanelSpans]).
+  List<({double from, double to})> _panelSpansOf(
     StoryboardCutBlockVisual block,
-    StoryboardCoverageCell cell,
-  ) {
-    final rect = block.rect;
-    if (_cellExtent <= 0) {
-      return (from: rect.left, to: rect.right);
-    }
-    // ↩️The cut's first frame was read back off the block's left edge
-    // (「a block starts on its cut's first boundary」) — and the edge is
-    // painted on the device grid, so where that rounded it down, 37 to 36.8
-    // at 1.25, it read frame 36 and every panel stood a frame early: the
-    // plate showed between the last one and the end parting (101010,
-    // cut-blocks-need-a-line-between-them, 12-03).
-    final start = block.startFrame;
-    return (
-      from: math.max(rect.left, _left(start + cell.startIndex)),
-      to: math.min(rect.right, _left(start + cell.endIndexExclusive)),
-    );
-  }
+  ) => storyboardPanelSpans(
+    block.rect,
+    startFrame: block.startFrame,
+    cells: block.cells,
+    left: _left,
+    cellExtent: _cellExtent,
+  );
 
   /// A band's word, held to one end of [band]. Nothing is drawn with
   /// nothing to draw, or no stretch at all to draw it in. The cut's name
@@ -1023,35 +946,11 @@ class StoryboardCutBlocksPainter extends CustomPainter
     }
   }
 
-  /// Each panel's slice of the strip, row-local, by its index in
-  /// [StoryboardCutBlockVisual.cells]: its frames' stretch ([_panelSpan])
-  /// and what of the strip that leaves it ([panelSlotIn]) — where its
-  /// picture is drawn, and where the partings stand ([_paintPartings]).
+  /// Each panel's slice of the strip, row-local
+  /// ([storyboardPanelSlotsIn]) — where its picture is drawn.
   Iterable<({int index, ({double from, double to}) span, Rect slot})>
-  _panelSlotsOf(StoryboardCutBlockVisual block) sync* {
-    final inner = block.strip;
-    if (!_stripShowsPictures(inner)) {
-      return;
-    }
-    for (var index = 0; index < block.cells.length; index += 1) {
-      final span = _panelSpan(block, block.cells[index]);
-      final slot = panelSlotIn(
-        inner,
-        span,
-        axis: Axis.horizontal,
-        grid: _grid,
-      );
-      if (slot.width > 0) {
-        yield (index: index, span: span, slot: slot);
-      }
-    }
-  }
-
-  /// Whether a block's [strip] has room for its panels' pictures — the one
-  /// answer for what is drawn there ([_picturesOf]) and what is asked for
-  /// it ([_thumbnailsFor]).
-  static bool _stripShowsPictures(Rect strip) =>
-      strip.width > 0 && strip.height > 0;
+  _panelSlotsOf(StoryboardCutBlockVisual block) =>
+      storyboardPanelSlotsIn(block.strip, _panelSpansOf(block), grid: _grid);
 
   /// What a mark over [block] stands on besides its plate, row-local: its
   /// two bands in their fill and each panel's picture on its paper — a
@@ -1093,8 +992,8 @@ class StoryboardCutBlocksPainter extends CustomPainter
       canvas.restore();
       // ⛔No silhouette (유저 2026-09-26: 「패딩/실루엣선 이런거 싹 없도록」):
       // two touching panels part by the band's ground before the second
-      // ([_paintPartings]). ↩️#15 outlined each panel, the seam the removed
-      // division rules used to draw; then nothing parted them until
+      // ([storyboardCutBandGround]). ↩️#15 outlined each panel, the seam the
+      // removed division rules used to draw; then nothing parted them until
       // cut-blocks-need-a-line-between-them-Q1.
     }
   }
@@ -1238,4 +1137,239 @@ class StoryboardPlateGrounds implements TimelineChromeGrounds {
     }
     return low == _blocks.length ? null : _blocks[low];
   }
+}
+
+/// A cut block's three bands in its [plate], top to bottom: the cut's, the
+/// strip, the cut's ([panelStripBandOf]) — each band from the plate's edge
+/// to the strip's, so the three meet on the device rows the strip's edges
+/// stand on.
+({Rect top, Rect strip, Rect bottom}) storyboardCutBandsOf(
+  Rect plate, {
+  required DeviceGrid grid,
+}) {
+  final band = panelStripBandOf(plate.height, grid: grid);
+  final stripTop = plate.top + band.top;
+  final stripBottom = stripTop + band.height;
+  return (
+    top: Rect.fromLTRB(plate.left, plate.top, plate.right, stripTop),
+    strip: Rect.fromLTRB(plate.left, stripTop, plate.right, stripBottom),
+    bottom: Rect.fromLTRB(plate.left, stripBottom, plate.right, plate.bottom),
+  );
+}
+
+/// Whether a block's [strip] has room for its panels' pictures — the one
+/// answer for what is drawn there, what is asked for it and where its
+/// partings stand ([storyboardPanelSlotsIn]).
+bool storyboardStripShowsPictures(Rect strip) =>
+    strip.width > 0 && strip.height > 0;
+
+/// Each of [cells]' stretch along a cut's [plate] that starts at
+/// [startFrame]: measured in FRAMES ([left], a frame's leading edge where
+/// the plate is laid) like every other x on the row, and held inside the
+/// plate (a plate drawn at its floor width is wider than its frames).
+List<({double from, double to})> storyboardPanelSpans(
+  Rect plate, {
+  required int startFrame,
+  required List<StoryboardCoverageCell> cells,
+  required double Function(int frame) left,
+  required double cellExtent,
+}) => [
+  for (final cell in cells)
+    if (cellExtent <= 0)
+      (from: plate.left, to: plate.right)
+    else
+      // ↩️The cut's first frame was read back off the block's left edge
+      // (「a block starts on its cut's first boundary」) — and the edge is
+      // painted on the device grid, so where that rounded it down, 37 to
+      // 36.8 at 1.25, it read frame 36 and every panel stood a frame early:
+      // the plate showed between the last one and the end parting (101010,
+      // cut-blocks-need-a-line-between-them, 12-03).
+      (
+        from: math.max(plate.left, left(startFrame + cell.startIndex)),
+        to: math.min(plate.right, left(startFrame + cell.endIndexExclusive)),
+      ),
+];
+
+/// Each panel's slice of a block's [strip], by its index in [panelSpans]:
+/// what of the strip its stretch leaves it ([panelSlotIn]) — where its
+/// picture is drawn, and where the partings stand
+/// ([storyboardCutBandGround]). None in a strip that shows no picture.
+Iterable<({int index, ({double from, double to}) span, Rect slot})>
+storyboardPanelSlotsIn(
+  Rect strip,
+  List<({double from, double to})> panelSpans, {
+  required DeviceGrid grid,
+}) sync* {
+  if (!storyboardStripShowsPictures(strip)) {
+    return;
+  }
+  for (final (index, span) in panelSpans.indexed) {
+    final slot = panelSlotIn(strip, span, axis: Axis.horizontal, grid: grid);
+    if (slot.width > 0) {
+      yield (index: index, span: span, slot: slot);
+    }
+  }
+}
+
+/// THE BAND GROUND of a cut's [plate] — its two bands, and across its strip
+/// the partings at its two ends and before each panel, where the matter
+/// stands back ([panelPartingWidth]): what the row lays in the cut's label
+/// ([StoryboardCutBlocksPainter]), and all the wash of the cut you stand on
+/// or hover covers ([storyboardCutWashOn]).
+List<Rect> storyboardCutBandGround(
+  Rect plate, {
+  required List<({double from, double to})> panelSpans,
+  required DeviceGrid grid,
+}) {
+  final bands = storyboardCutBandsOf(plate, grid: grid);
+  final strip = bands.strip;
+  if (!storyboardStripShowsPictures(strip)) {
+    return [bands.top, bands.bottom];
+  }
+  // Each from the numbers the slots beside it are read from
+  // ([panelSlotIn]), so the two meet on one device column.
+  Rect before(({double from, double to}) span) =>
+      panelPartingBefore(strip, span, axis: Axis.horizontal, grid: grid);
+  return [
+    bands.top,
+    bands.bottom,
+    before((from: strip.left, to: strip.right)),
+    for (final (index: _, :span, slot: _) in storyboardPanelSlotsIn(
+      strip,
+      panelSpans,
+      grid: grid,
+    ))
+      if (before(span) case final parting when parting.left > strip.left)
+        parting,
+    panelPartingAtEnd(strip, axis: Axis.horizontal, grid: grid),
+  ];
+}
+
+/// THE WASH OF A CUT BLOCK — the cut you stand on's on a V row, and the cut
+/// you hover's the same (I-211-Q1: 「호버하면서 서있는곳이면 색은 딱히
+/// 안바뀜. 중첩안됨」): the standing wash over its [plate]'s band ground
+/// alone, inside the plate's round [corner] — never over its pictures or
+/// its plate (F-248, 10-01: 「썸네일 제외한 띠 부분」).
+///
+/// 🗣️F-657-Q2 (유저 2026-12-12): 「다른 행처럼 위에 덮는 층으로 (통일)」 —
+/// it lies over the row on the layer every row's standing wash rides, and
+/// the cut's words are under it as every block's are. ↩️The row painted it
+/// as its bands' ground, and a cut crossed while you stood on the V row
+/// painted every block's words and edges again (🔬1.5 ms of a crossing's
+/// 2.4 ms paint, 검증 12-11).
+TimelineWash storyboardCutWashOn(
+  Rect plate, {
+  required List<({double from, double to})> panelSpans,
+  required Radius corner,
+  required DeviceGrid grid,
+}) => (
+  rect: plate,
+  decoration: StoryboardCutBandWash(
+    ground: [
+      for (final ground in storyboardCutBandGround(
+        plate,
+        panelSpans: panelSpans,
+        grid: grid,
+      ))
+        ground.shift(-plate.topLeft),
+    ],
+    corner: corner,
+  ),
+);
+
+/// The standing wash over [ground], in the box it is laid in, inside the
+/// plate's round [corner] ([storyboardCutWashOn]).
+@immutable
+class StoryboardCutBandWash extends Decoration {
+  const StoryboardCutBandWash({required this.ground, required this.corner});
+
+  final List<Rect> ground;
+  final Radius corner;
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
+      _StoryboardCutBandWashPainter(this);
+
+  @override
+  bool operator ==(Object other) =>
+      other is StoryboardCutBandWash &&
+      other.corner == corner &&
+      listEquals(other.ground, ground);
+
+  @override
+  int get hashCode => Object.hash(corner, Object.hashAll(ground));
+}
+
+class _StoryboardCutBandWashPainter extends BoxPainter {
+  _StoryboardCutBandWashPainter(this._wash);
+
+  final StoryboardCutBandWash _wash;
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final size = configuration.size;
+    if (size == null) {
+      return;
+    }
+    final ground = Path();
+    for (final rect in _wash.ground) {
+      ground.addRect(rect.shift(offset));
+    }
+    canvas.save();
+    canvas.clipRRect(RRect.fromRectAndRadius(offset & size, _wash.corner));
+    canvas.drawPath(ground, Paint()..color = timelineStandingWashColor);
+    canvas.restore();
+  }
+}
+
+/// The wash of the cut [cut] names over a folded V row's [blocks]
+/// ([StoryboardCutBlocksPainter.washOf]) — on a layer of its own over
+/// them, as the open row's rides its group's ([storyboardCutWashOn]).
+class StoryboardCutWash extends StatelessWidget {
+  const StoryboardCutWash({super.key, required this.blocks, required this.cut});
+
+  final StoryboardCutBlocksPainter blocks;
+  final ValueListenable<CutId?> cut;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: RepaintBoundary(
+      child: CustomPaint(painter: _StoryboardCutWashPainter(blocks, cut)),
+    ),
+  );
+}
+
+class _StoryboardCutWashPainter extends CustomPainter {
+  _StoryboardCutWashPainter(this.blocks, this.cut)
+    : super(
+        repaint: Listenable.merge([
+          cut,
+          timelineFrameDrawing(blocks.geometry),
+          ?blocks.windowBucket,
+        ]),
+      );
+
+  final StoryboardCutBlocksPainter blocks;
+  final ValueListenable<CutId?> cut;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cutId = cut.value;
+    final wash = cutId == null ? null : blocks.washOf(cutId);
+    if (wash == null) {
+      return;
+    }
+    wash.decoration
+        .createBoxPainter()
+        .paint(
+          canvas,
+          wash.rect.topLeft,
+          ImageConfiguration(size: wash.rect.size),
+        );
+  }
+
+  @override
+  bool shouldRepaint(_StoryboardCutWashPainter oldDelegate) =>
+      !identical(oldDelegate.blocks, blocks) ||
+      !identical(oldDelegate.cut, cut);
 }

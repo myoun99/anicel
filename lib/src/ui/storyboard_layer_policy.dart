@@ -83,13 +83,16 @@ Layer? projectedLayerInHand({
 /// layer row's does (I-73).
 Map<CutId, List<StoryboardCoverageCell>> storyboardCellsByCut(
   Iterable<StoryboardTimelineLayoutEntry> entries,
-) => {
-  for (final entry in entries)
-    entry.cutId: storyboardCoverageCells(
-      timeline: storyboardLayerForCut(entry.cut)?.timeline,
-      cutDuration: entry.duration,
-    ),
-};
+) => {for (final entry in entries) entry.cutId: storyboardCellsOf(entry)};
+
+/// [entry]'s cut's panels ([storyboardCellsByCut]) — what the wash of the
+/// cut you stand on parts around (`storyboardCutWashOn`).
+List<StoryboardCoverageCell> storyboardCellsOf(
+  StoryboardTimelineLayoutEntry entry,
+) => storyboardCoverageCells(
+  timeline: storyboardLayerForCut(entry.cut)?.timeline,
+  cutDuration: entry.duration,
+);
 
 /// THE TRACK'S CONTE ROW AS IT IS DRAWN (I-73, 유저 2026-10-08: 「v행 아래에
 /// 콘티행 만들어서 거기서」 · 「콘티행도 동일하게 하고싶으니까」): the cuts'

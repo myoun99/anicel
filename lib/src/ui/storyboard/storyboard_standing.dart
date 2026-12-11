@@ -88,6 +88,7 @@ class _StoryboardStanding {
         if (scale.pixelsPerFrame <= 0) {
           return const SizedBox.shrink();
         }
+        final grid = DeviceGrid(MediaQuery.devicePixelRatioOf(context));
         final frame = playhead?.value;
         final stood = on == null || frame == null
             ? null
@@ -100,10 +101,11 @@ class _StoryboardStanding {
         return Stack(
           children: [
             if (stood != null && unit != null)
-              _washOver(unit, stood.band, scale),
+              _washOver(track, stood.row, unit, stood.band, scale, grid),
             _hoverWash(
               track,
               scale,
+              grid,
               Theme.of(context).colorScheme,
               stood: unit == null ? null : (row: stood!.row, unit: unit),
             ),
@@ -136,6 +138,7 @@ class _StoryboardStanding {
   Widget _hoverWash(
     Track track,
     TimelineScale scale,
+    DeviceGrid grid,
     ColorScheme colorScheme, {
     required ({TimelineRowAddress row, StandingUnit unit})? stood,
   }) => Positioned.fill(
@@ -151,9 +154,14 @@ class _StoryboardStanding {
             (row == stood?.row && unit == stood?.unit)) {
           return null;
         }
-        return (
-          rect: _rectOn(unit, band, scale),
-          decoration: timelineHoverWashDecorationAt(
+        return _washOn(
+          track,
+          row,
+          unit,
+          band,
+          scale,
+          grid,
+          timelineHoverWashDecorationAt(
             colorScheme: colorScheme,
             cellExtent: scale.pixelsPerFrame,
             crossExtent: band.height,
@@ -165,19 +173,16 @@ class _StoryboardStanding {
   );
 
   /// The unit [at] hovers on [row] of [track]'s group — what a click there
-  /// would stand on ([_standingUnit]), and on the V row, where that names
-  /// none, the cell of a gap: the cut over it wears the wash on its bands
-  /// instead, by the cut row's own paint
-  /// (`StoryboardCutBlockVisual.wearsTheStandingWash`).
+  /// would stand on ([_standingUnit]), and on the V row's gap, where that
+  /// names none, the gap's cell.
   StandingUnit? _hoveredUnit(
     Track track,
     TimelineRowAddress row,
     TimelineFrameHover at,
   ) => switch (row) {
     TrackRowAddress() =>
-      _state._cutUnder(at) == null
-          ? (startIndex: at.frame, endIndexExclusive: at.frame + 1, block: false)
-          : null,
+      _cutUnitOn(track, at.frame) ??
+          (startIndex: at.frame, endIndexExclusive: at.frame + 1, block: false),
     _ => _standingUnit(track, row, at.frame),
   };
 
@@ -228,102 +233,17 @@ class _StoryboardStanding {
     return null;
   }
 
-  /// The cut whose bands wear the standing wash on [track]'s V row — the cut
-  /// under the playhead while that row is the one you stand on; null where
-  /// the panel is handed no cut.
-  ///
-  /// 🚨ONE A TRACK, HELD (I-57, 10-14). The V row is kept while what it
-  /// shows holds, and a kept row's painter hears the cut it was built with —
-  /// so the cut is held from build to build, answers of the panel as it
-  /// stands when asked (the track by its id), and is heard to change only
-  /// when its answer does ([SlicedListenable]): through what it listens to,
-  /// and at every build, where what else it reads — the rail's own
-  /// [StoryboardPanel.selectedRow], the rows the track lays out — moves with
-  /// nothing to say so. ↩️Made anew at every build, it repainted every V
-  /// row at every build, and at every cut crossed whether or not the row
-  /// was the one stood on.
-  ValueListenable<CutId?>? standingCutOn(Track track) {
-    final cut = _state.widget.cutUnderPlayhead;
-    if (cut == null) {
-      return null;
-    }
-    final currentRow = _state.widget.currentRowHooks?.currentRow;
-    _heldCuts.removeWhere((trackId, held) {
-      final gone = !_state.widget.project.tracks.any(
-        (track) => track.id == trackId,
-      );
-      if (gone) {
-        held.heard.dispose();
-      }
-      return gone;
-    });
-    final held = _heldCuts[track.id];
-    if (held != null &&
-        identical(held.standing.cut, cut) &&
-        identical(held.currentRow, currentRow)) {
-      held.heard.recheck();
-      return held.standing;
-    }
-    held?.heard.dispose();
-    final trackId = track.id;
-    bool standsOnRow() {
-      final now = _state.widget.project.tracks
-          .where((track) => track.id == trackId)
-          .firstOrNull;
-      return now != null &&
-          _standingOn(now, currentRow?.value)?.row ==
-              TrackRowAddress(trackId);
-    }
-
-    final heard = SlicedListenable<CutId?>(
-      Listenable.merge([cut, ?currentRow]),
-      () => standsOnRow() ? cut.value : null,
-    );
-    final standing = StandingCut(
-      changes: heard,
-      standsOnRow: standsOnRow,
-      cut: cut,
-    );
-    _heldCuts[trackId] = (
-      standing: standing,
-      currentRow: currentRow,
-      heard: heard,
-    );
-    return standing;
-  }
-
-  /// [standingCutOn]'s cut of each track, with the current row it was made
-  /// to hear and what it is heard through.
-  final Map<
-    TrackId,
-    ({
-      StandingCut standing,
-      ValueListenable<TimelineRowAddress?>? currentRow,
-      SlicedListenable<CutId?> heard,
-    })
-  >
-  _heldCuts = {};
-
-  /// Lets go of [standingCutOn]'s cuts.
-  void dispose() {
-    for (final held in _heldCuts.values) {
-      held.heard.dispose();
-    }
-    _heldCuts.clear();
-  }
-
   /// 🗣️F-248 (유저 2026-09-30 「외곽라인말고 블럭을 바탕색으로서 강조색
   /// 표시. 전처럼 연하게」, 10-01 「재생헤드가 선 블록」): the unit you stand on
   /// wears the standing wash, as on the timeline — an S row's sound or span,
-  /// a lane's cell. The V row's cut wears it on its bands instead, never
-  /// over its pictures ([standingCutOn]; 10-01 「썸네일 제외한 띠 부분」) —
-  /// so no unit here.
+  /// a lane's cell, the V row's cut (on its band ground alone, [_washOn]).
+  /// A gap of the V row holds none.
   StandingUnit? _standingUnit(
     Track track,
     TimelineRowAddress row,
     int frame,
   ) => switch (row) {
-    TrackRowAddress() => null,
+    TrackRowAddress() => _cutUnitOn(track, frame),
     LaneRowAddress() => (
       startIndex: frame,
       endIndexExclusive: frame + 1,
@@ -332,13 +252,40 @@ class _StoryboardStanding {
     LayerRowAddress(:final layerId) => _unitOn(track, layerId, frame),
   };
 
-  /// The standing wash over [unit], in the row's [band].
+  /// The cut laying [frame] on [track]'s V row, as one unit — none in a gap.
+  StandingUnit? _cutUnitOn(Track track, int frame) {
+    final cut = entryLaying(_cutsAsShownOn(track), frame);
+    return cut == null
+        ? null
+        : (
+            startIndex: cut.startFrame,
+            endIndexExclusive: cut.endFrame,
+            block: true,
+          );
+  }
+
+  /// The standing wash over [unit] on [row], in the row's [band].
   Widget _washOver(
+    Track track,
+    TimelineRowAddress row,
     StandingUnit unit,
     ({double top, double height}) band,
     TimelineScale scale,
+    DeviceGrid grid,
   ) {
-    final wash = _washOn(unit, band, scale);
+    final wash = _washOn(
+      track,
+      row,
+      unit,
+      band,
+      scale,
+      grid,
+      timelineStandingWashDecorationAt(
+        cellExtent: scale.pixelsPerFrame,
+        crossExtent: band.height,
+        block: unit.block,
+      ),
+    );
     return Positioned.fromRect(
       rect: wash.rect,
       child: DecoratedBox(
@@ -348,20 +295,42 @@ class _StoryboardStanding {
     );
   }
 
-  /// The standing wash over [unit] in the row's [band] — where it stands
-  /// ([_rectOn]) and what it wears.
+  /// The wash over [unit] on [row] in the row's [band] — [look] where it
+  /// stands ([_rectOn]); on the V row a cut's, over its band ground alone
+  /// ([storyboardCutWashOn]), the one the cut you stand on and the cut you
+  /// hover wear alike (I-211-Q1).
   TimelineWash _washOn(
+    Track track,
+    TimelineRowAddress row,
     StandingUnit unit,
     ({double top, double height}) band,
     TimelineScale scale,
-  ) => (
-    rect: _rectOn(unit, band, scale),
-    decoration: timelineStandingWashDecorationAt(
-      cellExtent: scale.pixelsPerFrame,
-      crossExtent: band.height,
-      block: unit.block,
-    ),
-  );
+    DeviceGrid grid,
+    BoxDecoration look,
+  ) {
+    final rect = _rectOn(unit, band, scale);
+    final cut = row is TrackRowAddress && unit.block
+        ? entryLaying(_cutsAsShownOn(track), unit.startIndex)
+        : null;
+    if (cut == null) {
+      return (rect: rect, decoration: look);
+    }
+    return storyboardCutWashOn(
+      rect,
+      panelSpans: storyboardPanelSpans(
+        rect,
+        startFrame: cut.startFrame,
+        cells: storyboardCellsOf(cut),
+        left: scale.leftForFrame,
+        cellExtent: scale.pixelsPerFrame,
+      ),
+      corner: timelineBlockCornerRadiusAt(
+        cellExtent: scale.pixelsPerFrame,
+        crossExtent: band.height,
+      ),
+      grid: grid,
+    );
+  }
 
   /// Where a wash over [unit] in the row's [band] stands — one answer for
   /// the unit you stand on ([_washOn]) and the unit you hover
@@ -420,16 +389,17 @@ class _StoryboardStanding {
 
   /// [track]'s cuts on its axis as the panel shows them now — re-timed by a
   /// drag in flight ([_StoryboardRailRows._previewedEntriesFor]), else as
-  /// committed.
+  /// the last build laid them ([_StoryboardPanelState._laidCuts]).
+  ///
+  /// 🚨Asked at every playhead tick of the group you stand in. ↩️It laid
+  /// the film's cuts out anew each time.
   List<StoryboardTimelineLayoutEntry> _cutsAsShownOn(Track track) {
     final trackIndex = _state.widget.project.tracks.indexOf(track);
     return _state._railRows._previewedEntriesFor(
       trackIndex,
       _state.widget.dragPreview?.value,
       [
-        for (final entry in buildStoryboardTimelineLayout(
-          _state.widget.project,
-        ))
+        for (final entry in _state._laidCuts)
           if (entry.trackIndex == trackIndex) entry,
       ],
     );

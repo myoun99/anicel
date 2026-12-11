@@ -55,8 +55,9 @@ TimelineRowAddress? Function(int index) timelineDisplayRowAddressOf(
   List<TimelineDisplayRow> rows,
 ) => (index) => index < rows.length ? rows[index].address : null;
 
-/// A wash: where it stands and what it wears.
-typedef TimelineWash = ({Rect rect, BoxDecoration decoration});
+/// A wash: where it stands and what it wears — a box's, or the shape of
+/// what it lies over (a V row's cut, `storyboardCutWashOn`).
+typedef TimelineWash = ({Rect rect, Decoration decoration});
 
 /// THE HOVERED UNIT'S WASH (I-211-Q1): what [washOf] answers for where
 /// [hover] stands — the standing wash's own place, from its own code, and

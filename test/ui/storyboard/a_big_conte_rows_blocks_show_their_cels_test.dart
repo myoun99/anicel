@@ -129,7 +129,7 @@ void main() {
     final washed = wash!.rect.shift(tester.getTopLeft(hoverWash));
     expect(washed.top, moreOrLessEquals(rect.top, epsilon: 0.5));
     expect(washed.bottom, moreOrLessEquals(rect.bottom, epsilon: 0.5));
-    expect(wash.decoration.color, timelineStandingWashColor);
+    expect((wash.decoration as BoxDecoration).color, timelineStandingWashColor);
     await mouse.moveTo(rect.bottomRight + const Offset(0, 40));
     await tester.pump();
     expect(washFor.hover.value, isNull);

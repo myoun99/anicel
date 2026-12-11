@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -18,15 +17,13 @@ import 'package:anicel/src/ui/storyboard_layer_policy.dart';
 import '../../helpers/fixed_thumbnails.dart';
 import '../timeline/timeline_frame_geometry_probe.dart';
 
-/// 🚨I-57 (10-14): THE CUT ROW ASKS WHERE YOU STAND ONCE A PASS — AND WHAT
-/// IT SAYS ASKS ONLY WHAT IT SAYS.
+/// 🚨I-57 (10-14): WHAT THE CUT ROW SAYS ASKS ONLY WHAT IT SAYS — the
+/// sentences asked each block for its whole picture, its panels' thumbnails
+/// too, for a name and a length.
 ///
-/// A cut crossed under the playhead repaints the V row — the cut you stand
-/// on moved — and describes it to a screen reader again. Where you stand
-/// is a walk of the track's rows ([StandingCut.value]), and every block
-/// asked it: 🔬a fifth of a crossing's paint on the AMMI OP, and a tenth of
-/// its semantics. The sentences asked each block for its whole picture —
-/// its panels' thumbnails too — for a name and a length.
+/// ↩️It asked where you stand too, once a pass (a fifth of a crossing's
+/// paint on the AMMI OP): F-657-Q2 laid the wash of the cut you stand on
+/// over the row, and the row asks it nowhere.
 void main() {
   const trackId = TrackId('t');
 
@@ -53,18 +50,9 @@ void main() {
     ),
   );
 
-  /// The row of five cuts, standing on the third, its pictures counted as
-  /// they are asked for.
-  ({
-    StoryboardCutBlocksPainter painter,
-    _Counted standing,
-    List<int> pictures,
-  })
-  countedRow() {
-    final standing = _Counted(const CutId('c2'));
+  /// The row of five cuts, its pictures counted as they are asked for.
+  ({StoryboardCutBlocksPainter painter, List<int> pictures}) countedRow() {
     final pictures = [0];
-    final hovered = ValueNotifier<CutId?>(null);
-    addTearDown(hovered.dispose);
     return (
       painter: StoryboardCutBlocksPainter(
         entries: entries,
@@ -77,8 +65,6 @@ void main() {
         minBlockWidth: 1,
         selectedRange: null,
         rowAddress: const TrackRowAddress(trackId),
-        hoveredCutId: hovered,
-        standingCutId: standing,
         colorScheme: const ColorScheme.dark(),
         baseTextStyle: const TextStyle(fontSize: 11),
         showSeconds: false,
@@ -94,42 +80,18 @@ void main() {
         }),
         devicePixelRatio: 1,
       ),
-      standing: standing,
       pictures: pictures,
     );
   }
 
-  test('a pass asks where you stand once — however many blocks it draws', () {
-    final (:painter, :standing, pictures: _) = countedRow();
-
-    final blocks = painter.blocks();
-
-    expect(blocks, hasLength(5), reason: 'premise: every cut is a block');
-    expect(
-      [
-        for (final block in blocks)
-          if (block.isStanding) block.cutId,
-      ],
-      [const CutId('c2')],
-      reason: 'premise: the cut you stand on wears it',
-    );
-    expect(
-      standing.reads,
-      1,
-      reason: '↩️asked of every block: a walk of the track\'s rows each, '
-          'on every paint of a crossing',
-    );
-  });
-
-  test('🚨what the row says to a screen reader asks for no picture and not '
-      'where you stand — and says what each block prints', () {
-    final (:painter, :standing, :pictures) = countedRow();
+  test('🚨what the row says to a screen reader asks for no picture — and '
+      'says what each block prints', () {
+    final (:painter, :pictures) = countedRow();
 
     final said = painter.semanticsBuilder(const Size(480, 70));
 
     expect(said, hasLength(5), reason: 'premise: a sentence a block');
     expect(pictures.single, 0, reason: 'a sentence shows no picture');
-    expect(standing.reads, 0, reason: 'nor says where you stand');
 
     final blocks = painter.blocks();
     expect(pictures.single, greaterThan(0), reason: 'premise: they paint');
@@ -140,24 +102,4 @@ void main() {
       for (final block in blocks) [block.title, ?block.total].join(' '),
     ]);
   });
-}
-
-/// Where you stand, counting how often it is asked.
-class _Counted implements ValueListenable<CutId?> {
-  _Counted(this._value);
-
-  final CutId? _value;
-  int reads = 0;
-
-  @override
-  CutId? get value {
-    reads += 1;
-    return _value;
-  }
-
-  @override
-  void addListener(VoidCallback listener) {}
-
-  @override
-  void removeListener(VoidCallback listener) {}
 }

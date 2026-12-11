@@ -160,7 +160,7 @@ import 'sheet/paper_editing.dart';
 import 'sheet/sheet_image_cache.dart';
 import 'storyboard_cut_thumbnail_store.dart';
 import 'storyboard_cut_blocks_painter.dart'
-    show StandingCut, storyboardCutBlocksPainterFor;
+    show StandingCut, StoryboardCutWash, storyboardCutBlocksPainterFor;
 import 'storyboard_panel.dart'
     show
         StoryboardPanel,

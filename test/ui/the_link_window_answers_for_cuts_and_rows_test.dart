@@ -530,15 +530,17 @@ void main() {
         RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
         SystemMouseCursors.click,
       );
+      final hovered = hoverWashOnScreen(tester);
       expect(
-        cutBlocksPainter(tester).hoveredCutId.value,
-        source,
+        hovered != null &&
+            washLiesOverCut(tester, hovered.rect, source.value),
+        isTrue,
         reason: 'the block stays hovered under its button',
       );
       await mouse.moveTo(const Offset(-10, -10));
       await tester.pump();
       expect(
-        cutBlocksPainter(tester).hoveredCutId.value,
+        hoverWashOnScreen(tester),
         isNull,
         reason: 'and leaves it when the pointer leaves the row from there',
       );

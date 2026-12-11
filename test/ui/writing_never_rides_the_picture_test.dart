@@ -45,8 +45,6 @@ void main() {
     startFrame: 0,
     rect: const Rect.fromLTWH(0, 0, 120, 96),
     isRangeSelected: isRangeSelected,
-    isHovered: false,
-    isStanding: false,
     title: '1',
     total: '12',
     thumbnails: const [],
