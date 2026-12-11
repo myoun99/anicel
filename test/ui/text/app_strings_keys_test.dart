@@ -735,6 +735,7 @@ void main() {
     'exImage': (s) => s.exImage,
     'exVideo': (s) => s.exVideo,
     'exCels': (s) => s.exCels,
+    'exSimpleCels': (s) => s.exSimpleCels,
     'exAeScript': (s) => s.exAeScript,
     'exFormat': (s) => s.exFormat,
     'exOptions': (s) => s.exOptions,

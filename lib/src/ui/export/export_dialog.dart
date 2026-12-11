@@ -1887,12 +1887,7 @@ class ExportDialogState extends State<ExportDialog> {
   ExportPreviewDocument _imagePreview() {
     final spec = _specs.image;
     final cut = _activeCut;
-    final renderer = _previewRendererFor(
-      layerFx: spec.layerFx,
-      cameraLook: spec.cameraLook,
-      format: spec.format,
-    );
-    final guideInk = guideColorOf(context);
+    final asShown = _asShownPageOf(spec);
     return ExportPreviewDocument(
       subject: ExportTab.image,
       look: (
@@ -1907,12 +1902,27 @@ class ExportDialogState extends State<ExportDialog> {
       pageCount: math.max(1, cut.duration),
       opensAlpha: spec.format.wantsAlpha,
       sizeOf: (_) => _frameSizeOf(cut, spec.sizeMode),
-      renderAt: (page, size) => renderer.renderAsShown(
-        ExportFrameTask(cut: cut, frameIndex: page),
-        spec.sizeMode,
-        guideInk: guideInk,
-        outputSize: size,
-      ),
+      renderAt: (page, size) =>
+          asShown(ExportFrameTask(cut: cut, frameIndex: page), size),
+    );
+  }
+
+  /// How a page that is a frame as shown is drawn — the image tab's frame
+  /// and a Simple Cels file (I-220) alike: the ONE render the file written
+  /// of it is read back through (F-547, `renderAsShown`).
+  Future<ui.Image?> Function(ExportFrameTask task, CanvasSize size)
+  _asShownPageOf(ImageExportSpec spec) {
+    final renderer = _previewRendererFor(
+      layerFx: spec.layerFx,
+      cameraLook: spec.cameraLook,
+      format: spec.format,
+    );
+    final guideInk = guideColorOf(context);
+    return (task, size) => renderer.renderAsShown(
+      task,
+      spec.sizeMode,
+      guideInk: guideInk,
+      outputSize: size,
     );
   }
 
@@ -1971,12 +1981,7 @@ class ExportDialogState extends State<ExportDialog> {
       return null;
     }
     final spec = _specs.simpleCels.picture;
-    final renderer = _previewRendererFor(
-      layerFx: spec.layerFx,
-      cameraLook: spec.cameraLook,
-      format: spec.format,
-    );
-    final guideInk = guideColorOf(context);
+    final asShown = _asShownPageOf(spec);
     return ExportPreviewDocument(
       subject: (ExportTab.simpleCels, _activeCut.id),
       // Which frame each page is the screen of is part of how it looks:
@@ -1990,12 +1995,7 @@ class ExportDialogState extends State<ExportDialog> {
       pageCount: plan.length,
       opensAlpha: spec.format.wantsAlpha,
       sizeOf: (page) => _frameSizeOf(plan[page].task.cut, spec.sizeMode),
-      renderAt: (page, size) => renderer.renderAsShown(
-        plan[page].task,
-        spec.sizeMode,
-        guideInk: guideInk,
-        outputSize: size,
-      ),
+      renderAt: (page, size) => asShown(plan[page].task, size),
     );
   }
 
