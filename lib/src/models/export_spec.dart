@@ -27,6 +27,10 @@ enum ExportTab {
   sequence,
   image,
   cels,
+
+  /// I-220 (유저 2026-12-12): each drawing of the layer in hand as the
+  /// screen shows its frame, a file each ([SimpleCelsExportSpec]).
+  simpleCels,
   conte,
 
   /// ae-script-export (유저 2026-10-15): the cels and a script that lays
@@ -185,6 +189,7 @@ ExportTabSpec exportTabSpecFromJson(ExportTab tab, Map<String, dynamic> json) {
     ExportTab.sequence => SequenceExportSpec.fromJson(json),
     ExportTab.image => ImageExportSpec.fromJson(json),
     ExportTab.cels => CelsExportSpec.fromJson(json),
+    ExportTab.simpleCels => SimpleCelsExportSpec.fromJson(json),
     ExportTab.conte => ConteExportSpec.fromJson(json),
     ExportTab.aeScript => AeScriptExportSpec.fromJson(json),
   };
@@ -1007,6 +1012,79 @@ class AeScriptExportSpec extends ExportTabSpec {
   int get hashCode => Object.hash(cels, guideCamera);
 }
 
+/// The Simple Cels tab (I-220): each drawing of the layer in hand, at the
+/// frame it first shows, as the screen shows that frame — every row it
+/// shows, not the layer alone — a file each, named as a cel is (`A1`).
+///
+/// 🗣️I-220 (유저 2026-12-12): the intent of their TVPaint script
+/// (ExportCel), not the script — 「우리식에 맞게 개선/단순화/필요한건
+/// 옵션에서」; Q1 「지금 레이어 하나」 and Q2 「타임라인의 선택 범위」, both
+/// with 「심플한게 포인트라 최대한 심플해야」. So it asks the format and the
+/// names alone: the picture is the image tab's ([picture]).
+class SimpleCelsExportSpec extends ExportTabSpec {
+  const SimpleCelsExportSpec({
+    this.format = defaultFormat,
+    this.naming = const ExportCelNaming(),
+  });
+
+  /// A PNG on white with no alpha: what the script writes until its
+  /// transparency is switched on.
+  static const ExportFormatSelection defaultFormat = ExportFormatSelection(
+    kind: ExportMediaKind.still,
+    channels: ExportChannels.rgb,
+    backgroundArgb: 0xFFFFFFFF,
+  );
+
+  final ExportFormatSelection format;
+
+  /// How the files are named and foldered — the Cels tab's naming.
+  final ExportCelNaming naming;
+
+  /// What each file is a picture of, as the image tab writes its one
+  /// frame: the canvas whole, as the script's (my call — I-220 asks no
+  /// size), through the layer FX the screen shows.
+  ImageExportSpec get picture =>
+      ImageExportSpec(format: format, sizeMode: ExportSizeMode.canvas);
+
+  @override
+  ExportTab get tab => ExportTab.simpleCels;
+
+  SimpleCelsExportSpec copyWith({
+    ExportFormatSelection? format,
+    ExportCelNaming? naming,
+  }) => SimpleCelsExportSpec(
+    format: format ?? this.format,
+    naming: naming ?? this.naming,
+  );
+
+  @override
+  Map<String, dynamic> toJson() => {
+    'format': format.toJson(),
+    if (naming != const ExportCelNaming()) 'naming': naming.toJson(),
+  };
+
+  static SimpleCelsExportSpec fromJson(Map<String, dynamic> json) =>
+      SimpleCelsExportSpec(
+        format: json['format'] == null
+            ? defaultFormat
+            : ExportFormatSelection.fromJson(
+                json['format'] as Map<String, dynamic>,
+              ),
+        naming: json['naming'] == null
+            ? const ExportCelNaming()
+            : ExportCelNaming.fromJson(json['naming'] as Map<String, dynamic>),
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is SimpleCelsExportSpec &&
+      other.format == format &&
+      other.naming == naming;
+
+  @override
+  int get hashCode => Object.hash(format, naming);
+}
+
 /// The dialog's last-used spec per tab (app state, persisted with the
 /// presets in the export settings file).
 class ExportTabSpecs {
@@ -1014,6 +1092,7 @@ class ExportTabSpecs {
     this.sequence = const SequenceExportSpec(),
     this.image = const ImageExportSpec(),
     this.cels = const CelsExportSpec(),
+    this.simpleCels = const SimpleCelsExportSpec(),
     this.conte = const ConteExportSpec(),
     this.aeScript = const AeScriptExportSpec(),
   });
@@ -1021,6 +1100,7 @@ class ExportTabSpecs {
   final SequenceExportSpec sequence;
   final ImageExportSpec image;
   final CelsExportSpec cels;
+  final SimpleCelsExportSpec simpleCels;
   final ConteExportSpec conte;
   final AeScriptExportSpec aeScript;
 
@@ -1028,6 +1108,7 @@ class ExportTabSpecs {
     ExportTab.sequence => sequence,
     ExportTab.image => image,
     ExportTab.cels => cels,
+    ExportTab.simpleCels => simpleCels,
     ExportTab.conte => conte,
     ExportTab.aeScript => aeScript,
   };
@@ -1036,6 +1117,7 @@ class ExportTabSpecs {
     SequenceExportSpec() => copyWith(sequence: spec),
     ImageExportSpec() => copyWith(image: spec),
     CelsExportSpec() => copyWith(cels: spec),
+    SimpleCelsExportSpec() => copyWith(simpleCels: spec),
     ConteExportSpec() => copyWith(conte: spec),
     AeScriptExportSpec() => copyWith(aeScript: spec),
   };
@@ -1044,12 +1126,14 @@ class ExportTabSpecs {
     SequenceExportSpec? sequence,
     ImageExportSpec? image,
     CelsExportSpec? cels,
+    SimpleCelsExportSpec? simpleCels,
     ConteExportSpec? conte,
     AeScriptExportSpec? aeScript,
   }) => ExportTabSpecs(
     sequence: sequence ?? this.sequence,
     image: image ?? this.image,
     cels: cels ?? this.cels,
+    simpleCels: simpleCels ?? this.simpleCels,
     conte: conte ?? this.conte,
     aeScript: aeScript ?? this.aeScript,
   );
@@ -1058,6 +1142,7 @@ class ExportTabSpecs {
     'sequence': sequence.toJson(),
     'image': image.toJson(),
     'cels': cels.toJson(),
+    'simpleCels': simpleCels.toJson(),
     'conte': conte.toJson(),
     'aeScript': aeScript.toJson(),
   };
@@ -1072,6 +1157,11 @@ class ExportTabSpecs {
     cels: json['cels'] == null
         ? const CelsExportSpec()
         : CelsExportSpec.fromJson(json['cels'] as Map<String, dynamic>),
+    simpleCels: json['simpleCels'] == null
+        ? const SimpleCelsExportSpec()
+        : SimpleCelsExportSpec.fromJson(
+            json['simpleCels'] as Map<String, dynamic>,
+          ),
     conte: json['conte'] == null
         ? const ConteExportSpec()
         : ConteExportSpec.fromJson(json['conte'] as Map<String, dynamic>),
@@ -1089,9 +1179,11 @@ class ExportTabSpecs {
           other.sequence == sequence &&
           other.image == image &&
           other.cels == cels &&
+          other.simpleCels == simpleCels &&
           other.conte == conte &&
           other.aeScript == aeScript;
 
   @override
-  int get hashCode => Object.hash(sequence, image, cels, conte, aeScript);
+  int get hashCode =>
+      Object.hash(sequence, image, cels, simpleCels, conte, aeScript);
 }

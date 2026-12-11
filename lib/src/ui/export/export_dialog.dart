@@ -38,6 +38,7 @@ import '../editor_session_manager.dart';
 import '../frame_shots.dart' show pictureOfLaid;
 import '../panel_pictures.dart';
 import '../../models/export_overrides.dart';
+import '../../models/held_blocks.dart' show FrameSpan;
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/project.dart';
@@ -104,6 +105,7 @@ import 'export_preview_document.dart';
 import 'export_preview_panel.dart';
 import 'export_queue_column.dart';
 import 'export_settings_modules.dart';
+import 'export_simple_cels_plan.dart';
 import 'export_timesheet_render.dart';
 import 'png_sequence_export_service.dart';
 import 'sheet_ink_picture.dart';
@@ -351,6 +353,9 @@ class ExportDialogState extends State<ExportDialog> {
   /// barrier, where a notice would be said to nobody.
   final CursorNoticeController _notices = CursorNoticeController();
   int _contePosition = 0;
+
+  /// The file of the Simple Cels tab its preview stands on.
+  int _simpleCelPosition = 0;
   // Sheet documents are chunky to derive — memoized per cut, on the
   // project's IDENTITY too: a sheet reads where its cut starts on the track.
   final Map<
@@ -569,15 +574,22 @@ class ExportDialogState extends State<ExportDialog> {
 
   void _syncControllersFromSpecs() {
     _namingBaseController.text = _specs.sequence.naming.baseName;
-    _celSuffixController.text = _celsSpec.naming.suffix;
+    _celSuffixController.text = _celNaming.suffix;
     _syncCelNameFields();
   }
+
+  /// The cel naming the tab stood on names its files by — the Simple Cels
+  /// tab's own, else the Cels list's ([_celsSpec]): the one the naming
+  /// module's fields show.
+  ExportCelNaming get _celNaming => _tab == ExportTab.simpleCels
+      ? _specs.simpleCels.naming
+      : _celsSpec.naming;
 
   /// The prefix and folder-name fields read what the spec says — a restore,
   /// a preset, a reset. ⛔Not on every spec write: the field being typed in
   /// would have its caret thrown to the end.
   void _syncCelNameFields() {
-    final naming = _celsSpec.naming;
+    final naming = _celNaming;
     for (final MapEntry(key: kind, value: controller)
         in _celPrefixControllers.entries) {
       controller.text = naming.prefixOf(kind);
@@ -1743,6 +1755,7 @@ class ExportDialogState extends State<ExportDialog> {
     ExportTab.sequence => _sequencePreview(),
     ExportTab.image => _imagePreview(),
     ExportTab.cels || ExportTab.aeScript => _celsPreview(),
+    ExportTab.simpleCels => _simpleCelsPreview(),
     ExportTab.conte => _contePreview(),
   };
 
@@ -1752,6 +1765,7 @@ class ExportDialogState extends State<ExportDialog> {
     ExportTab.image => _currentImageFrame(),
     ExportTab.cels || ExportTab.aeScript =>
       _filmShown() == null ? math.max(0, _celPages().at) : _filmPosition,
+    ExportTab.simpleCels => _simpleCelShown(_simpleCelsPlan().length),
     ExportTab.conte => _contePosition,
   };
 
@@ -1766,6 +1780,8 @@ class ExportDialogState extends State<ExportDialog> {
         _imageFrame = page;
       case ExportTab.conte:
         _contePosition = page;
+      case ExportTab.simpleCels:
+        _simpleCelPosition = page;
       case ExportTab.cels || ExportTab.aeScript:
         if (_filmShown() != null) {
           _filmPosition = page;
@@ -1893,6 +1909,87 @@ class ExportDialogState extends State<ExportDialog> {
       sizeOf: (_) => _frameSizeOf(cut, spec.sizeMode),
       renderAt: (page, size) => renderer.renderAsShown(
         ExportFrameTask(cut: cut, frameIndex: page),
+        spec.sizeMode,
+        guideInk: guideInk,
+        outputSize: size,
+      ),
+    );
+  }
+
+  // --- the Simple Cels tab (I-220) -----------------------------------------
+
+  /// The layer the Simple Cels tab writes the drawings of: the one in hand,
+  /// in the cut the window stands on — none where it is no row of that cut.
+  /// 🗣️I-220-Q1 (유저 2026-12-12): 「지금 레이어 하나(스크립트 그대로)」.
+  Layer? _simpleCelsRow() => switch (_session.activeLayerId) {
+    final id? => _activeCut.layers.byId(id),
+    null => null,
+  };
+
+  /// Where on [row] the tab reads its drawings: the timeline's selection
+  /// where it holds [row], and the row whole where none does — 🗣️I-220-Q2
+  /// (유저 2026-12-12): 「타임라인의 선택 범위(스크립트 그대로)」.
+  FrameSpan? _simpleCelsSpan(Layer row) =>
+      switch (_session.frameRangeSelection.value) {
+        final selection? when selection.coversLayer(row.id) => (
+          start: selection.startIndex,
+          endExclusive: selection.endIndexExclusive,
+        ),
+        _ => null,
+      };
+
+  /// The Simple Cels tab's files ([buildExportSimpleCelsPlan]).
+  List<ExportSimpleCel> _simpleCelsPlan() {
+    final row = _simpleCelsRow();
+    if (row == null) {
+      return const [];
+    }
+    final spec = _specs.simpleCels;
+    return buildExportSimpleCelsPlan(
+      project: _project,
+      cut: _activeCut,
+      row: row,
+      span: _simpleCelsSpan(row),
+      naming: spec.naming,
+      fileExtension: spec.format.stillFormat.fileExtension,
+      drawn: _session.layerStack.celHoldsAPicture,
+    );
+  }
+
+  /// The file of a run of [count] the preview stands on.
+  int _simpleCelShown(int count) =>
+      _simpleCelPosition.clamp(0, math.max(0, count - 1));
+
+  /// The Simple Cels tab's files, a page each: the screen of the frame its
+  /// drawing first shows at, as the image tab draws its one — the very
+  /// render the run writes it through ([_exportSimpleCels]).
+  ExportPreviewDocument? _simpleCelsPreview() {
+    final plan = _simpleCelsPlan();
+    if (plan.isEmpty) {
+      return null;
+    }
+    final spec = _specs.simpleCels.picture;
+    final renderer = _previewRendererFor(
+      layerFx: spec.layerFx,
+      cameraLook: spec.cameraLook,
+      format: spec.format,
+    );
+    final guideInk = guideColorOf(context);
+    return ExportPreviewDocument(
+      subject: (ExportTab.simpleCels, _activeCut.id),
+      // Which frame each page is the screen of is part of how it looks:
+      // another layer or another selection is another book.
+      look: (
+        _groundKeyOf(spec.format),
+        spec.format.keepsRowsApart,
+        [for (final file in plan) file.task.frameIndex].join(','),
+      ),
+      shape: ExportPreviewShape.book,
+      pageCount: plan.length,
+      opensAlpha: spec.format.wantsAlpha,
+      sizeOf: (page) => _frameSizeOf(plan[page].task.cut, spec.sizeMode),
+      renderAt: (page, size) => renderer.renderAsShown(
+        plan[page].task,
         spec.sizeMode,
         guideInk: guideInk,
         outputSize: size,
@@ -2125,6 +2222,14 @@ class ExportDialogState extends State<ExportDialog> {
         // (export-four-tabs).
         final sheet = pages[at];
         return (name: sheet.fileName, absent: !sheet.written);
+      case ExportTab.simpleCels:
+        final plan = _simpleCelsPlan();
+        return (
+          name: plan.isEmpty
+              ? null
+              : plan[_simpleCelShown(plan.length)].fileName,
+          absent: false,
+        );
       case ExportTab.conte:
         final (_, pages) = _conteSheet();
         if (pages.isEmpty) {
@@ -2183,6 +2288,8 @@ class ExportDialogState extends State<ExportDialog> {
     switch (_tab) {
       case ExportTab.cels || ExportTab.aeScript:
         return _celGroupPlan().writtenFileNames.firstOrNull;
+      case ExportTab.simpleCels:
+        return _simpleCelsPlan().firstOrNull?.fileName;
       case ExportTab.conte:
         return _contePageFileName(0, _conteSheet().$2.length);
       case ExportTab.sequence || ExportTab.image:
@@ -2191,11 +2298,14 @@ class ExportDialogState extends State<ExportDialog> {
     }
   }
 
-  /// What the two surfaces say when the tab writes nothing — the cel tab
-  /// counts cels, every other tab counts cuts.
-  String _nothingToWriteText() => _picksCels
-      ? AppText.strings.exNoCels
-      : AppText.strings.exNoCuts;
+  /// What the two surfaces say when the tab writes nothing — the tabs that
+  /// write cels count cels, every other tab counts cuts.
+  String _nothingToWriteText() => switch (_tab) {
+    ExportTab.cels || ExportTab.aeScript || ExportTab.simpleCels =>
+      AppText.strings.exNoCels,
+    ExportTab.sequence || ExportTab.image || ExportTab.conte =>
+      AppText.strings.exNoCuts,
+  };
 
   /// Every extension a format of the window writes — read off the lineups,
   /// so a format that joins them swaps here too. ↩️Spelled out by hand, it
@@ -2246,6 +2356,8 @@ class ExportDialogState extends State<ExportDialog> {
         return true;
       case ExportTab.cels || ExportTab.aeScript:
         return _celGroupPlan().length > 0;
+      case ExportTab.simpleCels:
+        return _simpleCelsPlan().isNotEmpty;
       case ExportTab.conte:
         return _conteSheet().$2.isNotEmpty;
     }
@@ -2518,6 +2630,8 @@ class ExportDialogState extends State<ExportDialog> {
         return _exportCurrentFrame();
       case ExportTab.cels:
         return _exportCels();
+      case ExportTab.simpleCels:
+        return _exportSimpleCels();
       case ExportTab.conte:
         return _exportConte();
       case ExportTab.aeScript:
@@ -2581,7 +2695,7 @@ class ExportDialogState extends State<ExportDialog> {
         controller: _conteFileController,
         unnamed: unnamedExportName(project),
       ),
-      ExportTab.cels || ExportTab.aeScript => null,
+      ExportTab.cels || ExportTab.aeScript || ExportTab.simpleCels => null,
     };
   }
 
@@ -3395,6 +3509,41 @@ class ExportDialogState extends State<ExportDialog> {
         : AppText.strings.exNothingInFrame;
   }
 
+  /// The Simple Cels tab's run: each file of its plan, the screen of the
+  /// frame its drawing first shows at, drawn and encoded as the image tab's
+  /// one file is ([frameAsShownFile]) — and what a file that keeps the rows
+  /// apart left out of them, said once the run is over, as that tab says it.
+  Future<String> _exportSimpleCels() async {
+    final spec = _specs.simpleCels.picture;
+    final plan = _simpleCelsPlan();
+    final renderer = ExportFrameRenderer.forFormat(
+      session: _session,
+      layerFx: spec.layerFx,
+      cameraLook: spec.cameraLook,
+      format: spec.format,
+    );
+    final guideInk = guideColorOf(context);
+    final files = [
+      for (final file in plan)
+        frameAsShownFile(renderer, file.task, spec, guideInk: guideInk),
+    ];
+    try {
+      final said = await _runImageExport(
+        count: plan.length,
+        renderImage: (index) => files[index].render(),
+        fileNameFor: (index) => plan[index].fileName,
+        encoderFor: (index) => files[index].encoder,
+        says: _Tally.cels,
+      );
+      _leftOut.addAll({
+        for (final file in plan) ...renderer.leftOutOfRows(file.task),
+      });
+      return said;
+    } finally {
+      renderer.dispose();
+    }
+  }
+
   /// The Cels tab's run: every file the list shows bright — the cels, and
   /// beside them the documents of the cuts in scope — one after another,
   /// each written as its own format says (유저 2026-10-05: 「타임시트 탭을
@@ -3939,6 +4088,11 @@ class ExportDialogState extends State<ExportDialog> {
             : null;
       case ExportTab.conte:
         return _conteSheet().$2.length == 1 ? _contePageFileName(0, 1) : null;
+      case ExportTab.simpleCels:
+        return switch (_simpleCelsPlan()) {
+          [final lone] => lone.fileName,
+          _ => null,
+        };
       case ExportTab.image:
         // A lone file by its format, answered above.
         return null;
@@ -4517,6 +4671,7 @@ class ExportDialogState extends State<ExportDialog> {
       ExportTab.sequence => _sequenceModules(),
       ExportTab.image => _imageModules(),
       ExportTab.cels => _celsModules(),
+      ExportTab.simpleCels => _simpleCelsModules(),
       ExportTab.aeScript => _aeScriptModules(),
       ExportTab.conte => _conteModules(),
     };
@@ -4909,7 +5064,10 @@ class ExportDialogState extends State<ExportDialog> {
               _updateSpec(ae.copyWith(guideCamera: !ae.guideCamera)),
         ),
       ),
-      ExportTab.sequence || ExportTab.image || ExportTab.conte => (null, null),
+      ExportTab.sequence ||
+      ExportTab.image ||
+      ExportTab.simpleCels ||
+      ExportTab.conte => (null, null),
     };
     if (caption == null || lay == null) {
       return const [];
@@ -5164,7 +5322,7 @@ class ExportDialogState extends State<ExportDialog> {
         projectScope: false,
         onChanged: (mode) => _updateSpec(spec.copyWith(sizeMode: mode)),
       ),
-      _celNamingAccordion(spec),
+      _celsNamingAccordion(spec),
       _scopeAccordion(
         scope: spec.scope,
         onChanged: (scope) => _updateSpec(spec.copyWith(scope: scope)),
@@ -5195,7 +5353,7 @@ class ExportDialogState extends State<ExportDialog> {
   List<Widget> _aeScriptModules() {
     final spec = _celsSpec;
     return [
-      _celNamingAccordion(spec),
+      _celsNamingAccordion(spec),
       _scopeAccordion(
         scope: spec.scope,
         onChanged: (scope) => _updateSpec(spec.copyWith(scope: scope)),
@@ -5204,29 +5362,68 @@ class ExportDialogState extends State<ExportDialog> {
     ];
   }
 
-  /// The Cels tab's naming module. Its reset puts the spec's naming AND the
-  /// fields that show it back — the suffix's, every kind's prefix and the
-  /// folders' names.
-  ExportAccordion _celNamingAccordion(CelsExportSpec spec) => _namingAccordion(
+  /// The Simple Cels tab's column — 🗣️I-220 「최대한 심플」: the format,
+  /// its ground and transparency among it as the script's, and the files'
+  /// names. Its size and its FX are the image tab's picture's
+  /// ([SimpleCelsExportSpec.picture]).
+  List<Widget> _simpleCelsModules() {
+    final spec = _specs.simpleCels;
+    return [
+      _formatAccordion(
+        format: spec.format,
+        // A file's PSD keeps the cut's rows ([_exportSimpleCels]).
+        capabilities: _stillOnlyCapabilities(),
+        onChanged: (format) => _updateSpec(spec.copyWith(format: format)),
+      ),
+      _celNamingAccordion(
+        naming: spec.naming,
+        onChanged: (naming) => _updateSpec(spec.copyWith(naming: naming)),
+        // No document goes out of it, so no document's prefix is asked.
+        prefixKinds: [
+          for (final kind in ExportCelKind.values)
+            if (!kind.isDocument) kind,
+        ],
+      ),
+    ];
+  }
+
+  /// [_celNamingAccordion] over the Cels list's picking.
+  ExportAccordion _celsNamingAccordion(CelsExportSpec spec) =>
+      _celNamingAccordion(
+        naming: spec.naming,
+        onChanged: (naming) => _updateSpec(spec.copyWith(naming: naming)),
+        cutFolderHeld: spec.cutFolderHeld,
+      );
+
+  /// The cel naming module of the tab stood on. Its reset puts the naming
+  /// AND the fields that show it back — the suffix's, every kind's prefix
+  /// and the folders' names.
+  ExportAccordion _celNamingAccordion({
+    required ExportCelNaming naming,
+    required ValueChanged<ExportCelNaming> onChanged,
+    bool cutFolderHeld = false,
+    List<ExportCelKind> prefixKinds = ExportCelKind.values,
+  }) => _namingAccordion(
     // The collapsed summary IS the first file's name — the one example
     // the user can read (유저: 「미리보기 이름이니까 … 삭제」 of the
     // editable-looking example line).
     summary: _patternPreview(),
-    isDefault: spec.naming == const ExportCelNaming(),
+    isDefault: naming == const ExportCelNaming(),
     onReset: () {
-      _updateSpec(spec.copyWith(naming: const ExportCelNaming()));
+      onChanged(const ExportCelNaming());
       _celSuffixController.text = '';
       _syncCelNameFields();
     },
     child: ExportCelNamingModule(
-      naming: spec.naming,
+      naming: naming,
       enabled: !_isExporting,
       suffixController: _celSuffixController,
       prefixControllers: _celPrefixControllers,
       projectFolderFields: _celProjectFolderFields,
       cutFolderFields: _celCutFolderFields,
-      cutFolderHeld: spec.cutFolderHeld,
-      onChanged: (naming) => _updateSpec(spec.copyWith(naming: naming)),
+      cutFolderHeld: cutFolderHeld,
+      prefixKinds: prefixKinds,
+      onChanged: onChanged,
     ),
   );
 

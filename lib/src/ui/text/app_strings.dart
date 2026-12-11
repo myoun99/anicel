@@ -1716,6 +1716,7 @@ enum AppStrings {
   String get exImage => _s('exImage');
   String get exVideo => _s('exVideo');
   String get exCels => _s('exCels');
+  String get exSimpleCels => _s('exSimpleCels');
   String get exAeScript => _s('exAeScript');
   String get exFormat => _s('exFormat');
   String get exOptions => _s('exOptions');
@@ -3571,6 +3572,7 @@ enum AppStrings {
     'exImage': 'Image',
     'exVideo': 'Video',
     'exCels': 'Cels',
+    'exSimpleCels': 'Simple Cels',
     'exAeScript': 'AE Script',
     'exFormat': 'Format',
     'exOptions': 'Options',
@@ -5487,6 +5489,7 @@ enum AppStrings {
     'exImage': '画像',
     'exVideo': '動画',
     'exCels': 'セル',
+    'exSimpleCels': 'シンプルセル',
     'exAeScript': 'AEスクリプト',
     'exFormat': '形式',
     'exOptions': 'オプション',
@@ -7616,6 +7619,7 @@ enum AppStrings {
     'exImage': '이미지',
     'exVideo': '동영상',
     'exCels': '셀',
+    'exSimpleCels': '심플 셀',
     'exAeScript': 'AE 스크립트',
     'exFormat': '형식',
     'exOptions': '옵션',
@@ -9815,6 +9819,7 @@ enum AppStrings {
     'exImage': 'Image',
     'exVideo': 'Vidéo',
     'exCels': 'Cellulos',
+    'exSimpleCels': 'Cellulos simples',
     'exAeScript': 'Script AE',
     'exFormat': 'Format',
     'exOptions': 'Options',
@@ -11987,6 +11992,7 @@ enum AppStrings {
     'exImage': '图像',
     'exVideo': '视频',
     'exCels': '赛璐珞',
+    'exSimpleCels': '简易赛璐珞',
     'exAeScript': 'AE 脚本',
     'exFormat': '格式',
     'exOptions': '选项',

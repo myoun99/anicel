@@ -1564,6 +1564,7 @@ class ExportCelNamingModule extends StatelessWidget {
     required this.projectFolderFields,
     required this.cutFolderFields,
     this.cutFolderHeld = false,
+    this.prefixKinds = ExportCelKind.values,
   });
 
   final ExportCelNaming naming;
@@ -1586,12 +1587,16 @@ class ExportCelNamingModule extends StatelessWidget {
   /// hold lets go.
   final bool cutFolderHeld;
 
+  /// The kinds whose files the tab writes, each asked its prefix — every
+  /// kind on the Cels tab; the Simple Cels tab writes no document (I-220).
+  final List<ExportCelKind> prefixKinds;
+
   /// How many prefix fields share a line of the settings column.
   static const int _prefixesPerLine = 3;
 
-  /// 접두사: a field for every kind, empty for none. ⚠️Not trimmed: a
-  /// prefix is whatever was typed, and what leads a file's name is usually
-  /// one character.
+  /// 접두사: a field for every kind of [prefixKinds], empty for none.
+  /// ⚠️Not trimmed: a prefix is whatever was typed, and what leads a file's
+  /// name is usually one character.
   Widget _prefixFields() {
     Widget field(ExportCelKind kind) => Expanded(
       child: AppWindowField(
@@ -1605,7 +1610,7 @@ class ExportCelNamingModule extends StatelessWidget {
         ),
       ),
     );
-    const kinds = ExportCelKind.values;
+    final kinds = prefixKinds;
     return Column(
       children: [
         for (var first = 0; first < kinds.length; first += _prefixesPerLine)

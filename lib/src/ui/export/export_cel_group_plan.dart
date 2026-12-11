@@ -113,7 +113,7 @@ class ExportCelGroupTask {
   /// frame without one is the in-between mark and never becomes a task —
   /// but on a row whose unnamed cel is the layer's own picture it is one,
   /// and this is empty ([_fileCelName]); on a conte row it is the number
-  /// the export hands it ([_celNamesOf], I-178). A direction row's drawing
+  /// the export hands it ([exportCelNamesOf], I-178). A direction row's drawing
   /// is not numbered: this is what its block SAYS ([directionCelName]).
   final String celName;
 
@@ -670,11 +670,11 @@ Layer exportCelsAxisByTheRules(List<Layer> pictures, Layer base) {
 /// 지시인데, 그게아니라 그림 그릴수있는 레이어니 거기 있는 그림 출력하도록」.
 /// A drawing two blocks show is one cel, called by the first.
 ///
-/// Every other row's are its NAMED frames ([_celNamesOf]), by name
+/// Every other row's are its NAMED frames ([exportCelNamesOf]), by name
 /// ([_inCelOrder]).
 Iterable<_RowCel> _celsOf(Layer axis, CameraInstructionSet terms) sync* {
   if (axis.kind != LayerKind.instruction) {
-    final nameOf = _celNamesOf(axis);
+    final nameOf = exportCelNamesOf(axis);
     for (final frame in _inCelOrder(axis.frames, nameOf)) {
       if (nameOf(frame) case final celName?) {
         yield (
@@ -998,7 +998,7 @@ bool _unnamedIsFiledAlready(
 /// 자동 이름 지정 ([namesByFirstAppearance]). The drawing keeps no name: the
 /// number is the file's. ↩️It wrote no file, as an animation row's
 /// unnamed drawing, the in-between mark, does not.
-String? Function(Frame) _celNamesOf(Layer axis) {
+String? Function(Frame) exportCelNamesOf(Layer axis) {
   if (axis.kind != LayerKind.storyboard) {
     return (frame) => _fileCelName(axis, frame);
   }
