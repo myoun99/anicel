@@ -91,7 +91,8 @@ Widget mediaPoolImportButton({required VoidCallback onPressed}) =>
 /// its presets place them, and a line each or big pictures.
 ///
 /// 🗣️asset-placement-presets Q6 (유저 2026-11-17) stood the two on the row
-/// over the files; I-212-Q1 (유저 2026-12-10) moved them in here.
+/// over the files; I-212-Q1 (유저 2026-12-10) moved them in here. A line
+/// each or big pictures is one row since F-691 ([PanelFlyoutSwitch]).
 List<PanelFlyoutEntry> mediaPoolSettingsEntries(
   ValueNotifier<MediaPoolView> view,
 ) {
@@ -107,27 +108,15 @@ List<PanelFlyoutEntry> mediaPoolSettingsEntries(
           view.value = view.value.copyWith(presets: !view.value.presets),
     ),
     const PanelFlyoutDivider(),
-    for (final (icons, keyValue, label, glyph) in [
-      (
-        false,
-        'media-view-list',
-        strings.mediaViewList,
-        Icons.view_list_outlined,
-      ),
-      (
-        true,
-        'media-view-icons',
-        strings.mediaViewIcons,
-        Icons.grid_view_outlined,
-      ),
-    ])
-      PanelFlyoutItem(
-        keyValue: keyValue,
-        label: label,
-        icon: glyph,
-        checked: now.icons == icons,
-        onSelected: () => view.value = view.value.copyWith(icons: icons),
-      ),
+    (false, true).asFlyoutSwitch(
+      keyValue: 'media-view',
+      now: now.icons,
+      labelOf: (icons) =>
+          icons ? strings.mediaViewIcons : strings.mediaViewList,
+      iconOf: (icons) =>
+          icons ? Icons.grid_view_outlined : Icons.view_list_outlined,
+      onSwitched: (icons) => view.value = view.value.copyWith(icons: icons),
+    ),
   ];
 }
 

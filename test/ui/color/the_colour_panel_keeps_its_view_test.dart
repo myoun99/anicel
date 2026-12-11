@@ -80,7 +80,10 @@ void main() {
         'color',
         'color-view-${view.name}',
       );
-      expect(row.checked, isTrue, reason: 'the ⋮ ticks $view');
+      // The view in force as current, in colour: never ticked as a toggle
+      // is (F-691 — 「선택 표시는 색상만」).
+      expect(row.selected, isTrue, reason: 'the ⋮ shows $view current');
+      expect(row.checked, isNull, reason: '$view is not a toggle');
     }
     expect(
       floorOf(tester, ColorPickerView.hsv),

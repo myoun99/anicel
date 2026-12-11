@@ -165,7 +165,8 @@ void main() {
     ]);
   });
 
-  test('the ⋮ ticks the view the panel shows, and a row asks for its own', () {
+  test('the ⋮ shows the view the panel shows current — in colour, never '
+      'ticked — and a row asks for its own', () {
     final asked = <ColorPickerView>[];
     PanelFlyoutItem row(ColorPickerView now, ColorPickerView view) =>
         colorViewEntries(now, asked.add)
@@ -173,7 +174,8 @@ void main() {
             .singleWhere((row) => row.keyValue == 'color-view-${view.name}');
     for (final now in ColorPickerView.values) {
       for (final view in ColorPickerView.values) {
-        expect(row(now, view).checked, now == view, reason: '$now · $view');
+        expect(row(now, view).selected, now == view, reason: '$now · $view');
+        expect(row(now, view).checked, isNull, reason: '$now · $view');
       }
     }
     row(ColorPickerView.wheel, ColorPickerView.hsv).onSelected!();

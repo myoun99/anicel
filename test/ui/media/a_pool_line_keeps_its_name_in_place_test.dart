@@ -101,31 +101,27 @@ void main() {
   });
 
   // asset-placement-presets Q6 stood the two on the row over the files;
-  // I-212-Q1 (유저 2026-12-10) moved them into the pool's ⋮.
-  test("the pool's ⋮ ticks how it shows its files, and a row asks the "
-      'other way', () {
+  // I-212-Q1 (유저 2026-12-10) moved them into the pool's ⋮, and F-691
+  // made a line each or big pictures one row.
+  test("the pool's ⋮ ticks its presets, and one row reads and turns to "
+      'the other way of laying the files', () {
+    final strings = AppText.strings;
     final view = ValueNotifier(const MediaPoolView());
     addTearDown(view.dispose);
     PanelFlyoutItem row(String key) => mediaPoolSettingsEntries(view)
         .whereType<PanelFlyoutItem>()
         .singleWhere((row) => row.keyValue == key);
-    List<bool?> ticks() => [
-      for (final key in [
-        'media-view-presets',
-        'media-view-list',
-        'media-view-icons',
-      ])
-        row(key).checked,
-    ];
-    expect(ticks(), [false, true, false]);
+    expect(row('media-view-presets').checked, isFalse);
+    expect(row('media-view').label, strings.mediaViewIcons);
 
     row('media-view-presets').onSelected!();
     expect(view.value, const MediaPoolView(presets: true));
-    row('media-view-icons').onSelected!();
+    row('media-view').onSelected!();
     expect(view.value, const MediaPoolView(presets: true, icons: true));
-    expect(ticks(), [true, false, true]);
+    expect(row('media-view-presets').checked, isTrue);
+    expect(row('media-view').label, strings.mediaViewList);
 
-    row('media-view-list').onSelected!();
+    row('media-view').onSelected!();
     expect(view.value, const MediaPoolView(presets: true));
   });
 

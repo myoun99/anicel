@@ -97,18 +97,18 @@ const ledger = <String, Why>{
   "brush/brush_settings_panel.dart | 'brush-reset-button'": Why.declined,
   "color/color_palettes.dart | 'palette-new'": Why.declined,
   'panels/tool_size_preset_panel.dart | deleteKey': Why.declined,
-  // … the pool's two ways of looking (asset-placement-presets Q6) — a way
-  // of looking at the panel, as the import is a way into it …
+  // … the pool's presets (asset-placement-presets Q6) — a way of looking at
+  // the panel, as the import is a way into it …
   "media/media_pool_panel.dart | 'media-view-presets'": Why.declined,
-  'media/media_pool_panel.dart | keyValue': Why.declined,
-  // … the brush's wrench (I-141), which opens the detail window and runs
-  // nothing …
+  // … and the brush's wrench (I-141), which opens the detail window and
+  // runs nothing.
   "brush/brush_settings_panel.dart | 'brush-detail-button'":
       Why.aSecondLevel,
-  // … and the palettes' view, one of compact and cards: a choice.
-  "color/color_palettes.dart | 'palette-view-\${choice.name}'": Why.aChoice,
-  // The colour panel's view (F-684), one of its four: a choice.
-  "color/color_panels.dart | 'color-view-\${view.name}'": Why.aChoice,
+  // A way of looking that is one of two, as one row (F-691,
+  // `asFlyoutSwitch`): the palettes' compact and cards, a choice before it,
+  // and the pool's list and icons, declined with its presets above — no
+  // key either way.
+  'widgets/panel_flyout.dart | keyValue': Why.aChoice,
   // ⚠️MY READING of I-40-Q5's answer, as the palettes' above is of Q2's: a
   // row per plugin this device has is a row per recent project — 「몇 번째
   // 줄」 or 「그 플러그인」? (I-132)

@@ -33,26 +33,27 @@ enum ColorPickerKind { color, palette }
 /// 사각형 · RGB 막대 · HSV 막대」, the hex staying on the status bar).
 enum ColorPickerView { wheel, square, rgb, hsv }
 
-/// The colour panel's ⋮ (F-684): its four views, the one it shows ticked.
+/// The colour panel's ⋮ (F-684): its four views, the one it shows current.
+///
+/// The app's one value picker ([PanelFlyoutChoices]) since F-691: ↩️its
+/// own loop ticked the view in force ([PanelFlyoutItem.checked]), the
+/// mark a toggle wears — 「선택 표시는 색상만」.
 List<PanelFlyoutEntry> colorViewEntries(
   ColorPickerView now,
   ValueChanged<ColorPickerView> onChanged,
 ) {
   final strings = AppText.strings;
-  return [
-    for (final (view, label) in [
-      (ColorPickerView.wheel, strings.colorViewWheel),
-      (ColorPickerView.square, strings.colorViewSquare),
-      (ColorPickerView.rgb, strings.colorViewRgb),
-      (ColorPickerView.hsv, strings.colorViewHsv),
-    ])
-      PanelFlyoutItem(
-        keyValue: 'color-view-${view.name}',
-        label: label,
-        checked: now == view,
-        onSelected: () => onChanged(view),
-      ),
-  ];
+  return ColorPickerView.values.asFlyoutChoices(
+    current: now,
+    keyPrefix: 'color-view-',
+    labelOf: (view) => switch (view) {
+      ColorPickerView.wheel => strings.colorViewWheel,
+      ColorPickerView.square => strings.colorViewSquare,
+      ColorPickerView.rgb => strings.colorViewRgb,
+      ColorPickerView.hsv => strings.colorViewHsv,
+    },
+    onPicked: onChanged,
+  );
 }
 
 /// One colour panel: a way of picking, over the reading they all share.

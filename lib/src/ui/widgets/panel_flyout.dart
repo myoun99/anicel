@@ -437,6 +437,37 @@ extension PanelFlyoutChoices<T extends Enum> on Iterable<T> {
   );
 }
 
+/// ONE row for a way of looking that is one of two: it reads the other
+/// way, and a press turns to it — keyed [keyValue] whichever it reads.
+///
+/// 🗣️F-691 (유저 2026-12-10): 「팔레트패널이면 작게/카드 이런 전환, 이거
+/// 버튼 두개로 할 이유가 없잖아. 버튼 하나로 하고 누를때마다 바뀌게하고 이름
+/// 바뀌게하면 되잖아. 다른곳도 확인해서 적용」 — ↩️two rows, the way in force
+/// ticked. It reads where a press goes, as the timeline's ⇄ X-sheet button
+/// reads 「X시트로 보기」 on the timeline (`TimelineOrientationToggle`): a
+/// row that read the way in force would say one thing and do the other.
+///
+/// Of two, as the record says: with more, a row could name where a press
+/// goes and not what else there is — the colour panel's four views
+/// (F-684-Q1) are a list (F-691-Q1).
+extension PanelFlyoutSwitch<T> on (T, T) {
+  PanelFlyoutItem asFlyoutSwitch({
+    required String keyValue,
+    required T now,
+    required String Function(T way) labelOf,
+    IconData Function(T way)? iconOf,
+    required ValueChanged<T> onSwitched,
+  }) {
+    final other = now == $1 ? $2 : $1;
+    return PanelFlyoutItem(
+      keyValue: keyValue,
+      label: labelOf(other),
+      icon: iconOf?.call(other),
+      onSelected: () => onSwitched(other),
+    );
+  }
+}
+
 /// How a picker shows one value: the key its row is found by, the words it
 /// reads, and the glyph it wears when it has one.
 class PanelFlyoutChoice {

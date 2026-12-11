@@ -808,20 +808,18 @@ void main() {
 
   testWidgets('the view lays every palette at once: cards carry their '
       "colour's hex, compact places none", (tester) async {
+    final strings = AppText.strings;
+    Future<String> viewRow() async =>
+        (await readPanelSetting(tester, 'palette', 'palette-view')).label;
     final desk = await _open(tester);
     expect(find.text('#E53935'), findsNothing);
+    // 🗣️F-691: the ⋮'s one row reads the view a press turns to.
+    expect(await viewRow(), strings.paletteViewCards);
 
-    await pickPanelSetting(tester, 'palette', 'palette-view-cards');
+    await pickPanelSetting(tester, 'palette', 'palette-view');
 
     expect(desk.palettes.view, PaletteView.cards);
-    // The ⋮ ticks the view the palettes are laid in (I-212).
-    for (final (key, ticked) in [
-      ('palette-view-cards', true),
-      ('palette-view-compact', false),
-    ]) {
-      final row = await readPanelSetting(tester, 'palette', key);
-      expect(row.checked, ticked, reason: key);
-    }
+    expect(await viewRow(), strings.paletteViewCompact);
     expect(find.text('#E53935'), findsNWidgets(2), reason: 'Skin holds two');
     expect(tester.getSize(_place('p1', 0)), const Size(56, 56));
     // Three cards share a row's width, 8 apart.
@@ -832,7 +830,8 @@ void main() {
       closeTo(2 * (card + 8), 0.01),
     );
 
-    await pickPanelSetting(tester, 'palette', 'palette-view-compact');
+    await pickPanelSetting(tester, 'palette', 'palette-view');
+    expect(desk.palettes.view, PaletteView.compact);
     expect(find.text('#E53935'), findsNothing);
   });
 

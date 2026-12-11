@@ -814,7 +814,8 @@ String newPaletteName(ColorPaletteState palettes) {
 ///
 /// 🗣️I-212 (유저 2026-12-10): 「팔레트패널의 경우 작게/카드 전환을
 /// 설정버튼만들어서 넣고, 새 팔레트 추가도 거기 넣고」. ↩️A row over the
-/// recent colours held them.
+/// recent colours held them. The view is one row since F-691
+/// ([PanelFlyoutSwitch]).
 List<PanelFlyoutEntry> paletteSettingsEntries(
   ColorPaletteState Function() palettes,
   ValueChanged<ColorPaletteState> onPalettesChanged,
@@ -822,18 +823,16 @@ List<PanelFlyoutEntry> paletteSettingsEntries(
   final strings = AppText.strings;
   void change(ColorPaletteState Function(ColorPaletteState now) edit) =>
       onPalettesChanged(edit(palettes()));
-  final view = palettes().view;
   return [
-    for (final (choice, label) in [
-      (PaletteView.compact, strings.paletteViewCompact),
-      (PaletteView.cards, strings.paletteViewCards),
-    ])
-      PanelFlyoutItem(
-        keyValue: 'palette-view-${choice.name}',
-        label: label,
-        checked: view == choice,
-        onSelected: () => change((now) => now.withView(choice)),
-      ),
+    (PaletteView.compact, PaletteView.cards).asFlyoutSwitch(
+      keyValue: 'palette-view',
+      now: palettes().view,
+      labelOf: (view) => switch (view) {
+        PaletteView.compact => strings.paletteViewCompact,
+        PaletteView.cards => strings.paletteViewCards,
+      },
+      onSwitched: (view) => change((now) => now.withView(view)),
+    ),
     const PanelFlyoutDivider(),
     PanelFlyoutItem(
       keyValue: 'palette-new',
