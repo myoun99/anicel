@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../debug/measurement_mode.dart';
+import '../debug/repaint_cause.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../look_only_frames.dart' show aClockLooksInThisFrame;
 import 'drawn_again_when_the_screen_stands.dart';
@@ -926,6 +927,13 @@ class _StillLayer extends OffsetLayer {
       _capturedAt = _frame;
       _noteWhoWasTakenBack(layout.live);
       StillRaster._capturesEver += 1;
+      // 🔬A region's image is a bake too, told by its cause as a surface's
+      // is (검증/서피스 12-11 13:2x, card F-656): on Impeller it is the only
+      // kind there is, and the debug window's bakes said `none` in all 562
+      // records kept — none of them counted.
+      if (RepaintCause.collecting) {
+        RepaintCause.tally(RepaintCause.attribute());
+      }
       _FrameGap.leave(this);
     } on Object catch (error, stack) {
       _refused(error, stack);
