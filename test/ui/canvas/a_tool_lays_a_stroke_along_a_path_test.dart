@@ -37,6 +37,7 @@ import 'package:anicel/src/ui/canvas/view_hand.dart';
 
 import '../../helpers/fill_pieces.dart';
 import '../../helpers/settle_async.dart';
+import '../../helpers/surface_rgba_in_place.dart';
 import '../brush_canvas_test_helpers.dart';
 import '../../helpers/the_tree_goes_first.dart';
 
@@ -1159,6 +1160,161 @@ void main() {
       expect(host.committed, hasLength(1));
     });
   });
+
+  // 🗣️I-190-Q4 (유저 답 2026-12-04): 「선 + 채움 — 선은 주색, 채움은
+  // 보조색」 — the inside first, the line over it, one undo.
+  group('over an area', () {
+    const behind = 0xFF00FF00;
+
+    // Two tiles across, the area over both and the stroke in the first:
+    // the second shows the area alone.
+    Future<(_Host, ActiveStrokeOverlayModel)> pumpOverAnArea(
+      WidgetTester tester,
+    ) async {
+      final host = _Host()
+        ..cel = BitmapSurface(
+          canvasSize: CanvasSize(width: gpuTileSide * 2, height: gpuTileSide),
+          tileSize: gpuTileSide,
+        );
+      final overlay = ActiveStrokeOverlayModel();
+      addTearDown(overlay.dispose);
+      theTreeGoesFirst(tester);
+      await _pump(tester, host, _brush(), overlay: overlay);
+      return (host, overlay);
+    }
+
+    final region = CanvasSelectionRegion.shape(
+      CanvasSelectionShape.rect(
+        left: 20,
+        top: 20,
+        right: gpuTileSide * 2 - 20.0,
+        bottom: gpuTileSide - 20.0,
+      ),
+    );
+    final ShapeArea area = (
+      shape: region,
+      pieces: () => regionFillPieces(
+        region: region,
+        color: behind,
+        antiAlias: false,
+      ),
+      blend: BrushBlendMode.color,
+      selection: () => null,
+      ready: () => true,
+    );
+    final line = [p(30, 40), p(100, 40)];
+
+    String what(Object heard) => switch (heard) {
+      BrushStrokeCommitData() => 'lands',
+      StrokeInFlight.none => 'is over',
+      _ => 'flies',
+    };
+
+    int rgbAt(BitmapSurface cel, int x, int y) =>
+        (surfaceRgbaInPlace(cel, x, y) ?? 0) >> 8;
+
+    testWidgets('it comes up over the area, which shows where the stroke '
+        'does not reach — and lands the area, then the stroke on the cel '
+        'the area made, in flight across both, nothing laid twice', (
+      tester,
+    ) async {
+      final (host, overlay) = await pumpOverAnArea(tester);
+      final laid = debugStrokeDabsLaid = <BrushDab>[];
+      addTearDown(() => debugStrokeDabsLaid = null);
+
+      host.show!.showStroke(line, under: area);
+      expect(
+        await settleAsync(tester, () => overlay.dabs.isNotEmpty),
+        isTrue,
+        reason: 'it comes up',
+      );
+      expect(host.data, isEmpty, reason: 'nothing lands while dragged');
+      expect(
+        overlay.tileImages.keys,
+        containsAll([TileCoord(x: 0, y: 0), TileCoord(x: 1, y: 0)]),
+        reason: 'the area shows where the stroke does not reach',
+      );
+
+      expect(host.show!.landStroke(line, under: area), isTrue);
+      expect(host.heard.map(what), ['flies', 'lands', 'lands', 'is over']);
+      expect(
+        host.data.first.sourceDabs,
+        hasLength(area.pieces().length),
+        reason: 'the area first',
+      );
+      expect(
+        identical(host.data.last.promotedBase, host.cels.first),
+        isTrue,
+        reason: 'the stroke on the cel the area made',
+      );
+      expect(
+        laid,
+        hasLength(host.data.last.sourceDabs.length),
+        reason: 'what was shown landed: the landing laid nothing again',
+      );
+      final cel = host.cel!;
+      expect(rgbAt(cel, gpuTileSide + 40, 60), behind & 0xFFFFFF);
+      expect(
+        rgbAt(cel, 60, 100),
+        behind & 0xFFFFFF,
+        reason: 'the area under the stroke\'s own tiles too',
+      );
+      expect(
+        (rgbAt(cel, 60, 40) >> 8) & 0xFF,
+        lessThan(0x80),
+        reason: 'the line over the area, not under it',
+      );
+      expect(overlay.hasStrokeContent, isFalse, reason: 'it has landed');
+    });
+
+    testWidgets('let go before any of it is laid, it is laid whole then — '
+        'and lands as the one shown lands', (tester) async {
+      final (shown, overlay) = await pumpOverAnArea(tester);
+      shown.show!.showStroke(line, under: area);
+      await settleAsync(tester, () => overlay.dabs.isNotEmpty);
+      shown.show!.landStroke(line, under: area);
+
+      final (atOnce, _) = await pumpOverAnArea(tester);
+      expect(atOnce.show!.landStroke(line, under: area), isTrue);
+
+      expect(atOnce.heard.map(what), ['flies', 'lands', 'lands', 'is over']);
+      expect(
+        [for (final landed in atOnce.data) _tiles(landed)],
+        [for (final landed in shown.data) _tiles(landed)],
+      );
+    });
+
+    testWidgets('the same path over an area is another stroke: shown bare, '
+        'then over the area, it comes up again over it', (tester) async {
+      final (host, overlay) = await pumpOverAnArea(tester);
+      host.show!.showStroke(line);
+      await settleAsync(tester, () => overlay.dabs.isNotEmpty);
+      final areaAlone = TileCoord(x: 1, y: 0);
+      expect(overlay.tileImages, isNot(contains(areaAlone)), reason: 'bare');
+
+      host.show!.showStroke(line, under: area);
+      expect(
+        await settleAsync(
+          tester,
+          () => overlay.tileImages.containsKey(areaAlone),
+        ),
+        isTrue,
+        reason: 'over the area',
+      );
+      expect(host.show!.landStroke(line, under: area), isTrue);
+      expect(host.heard.map(what), ['flies', 'lands', 'lands', 'is over']);
+    });
+
+    testWidgets('⛔with nothing to draw on nothing of it lands, and no cel '
+        'is asked for: the shape tool\'s press asked for one', (tester) async {
+      final host = _Host();
+      await _pump(tester, host, _brush(), editable: false, celAnswer: true);
+
+      expect(host.show!.landStroke(line, under: area), isFalse);
+      expect(host.heard, isEmpty);
+      expect(host.askedForACel, 0);
+    });
+  });
 }
 
 class _Host {
@@ -1172,6 +1328,31 @@ class _Host {
   ];
   final active = <StrokeInFlight>[];
   int askedForACel = 0;
+
+  /// Everything heard, in order: a stroke in flight or over, and what
+  /// landed.
+  final heard = <Object>[];
+
+  /// The cel, laid with what lands on it — where the host keeps one; the
+  /// view's own fixed cel where null.
+  BitmapSurface? cel;
+
+  /// [cel] as each landing left it.
+  final cels = <BitmapSurface>[];
+
+  void flies(StrokeInFlight stroke) {
+    active.add(stroke);
+    heard.add(stroke);
+  }
+
+  void lands(BrushStrokeCommitData landed) {
+    data.add(landed);
+    heard.add(landed);
+    final (cel, tiles) = (this.cel, landed.promotedTiles);
+    if (cel != null && tiles != null) {
+      cels.add(this.cel = cel.putMaterializedTiles(tiles));
+    }
+  }
 }
 
 /// The tiles a stroke landed, byte for byte.
@@ -1231,7 +1412,7 @@ Future<void> _pump(
             // A view of its own for each host: the show is handed over
             // when the view is made.
             key: ObjectKey(host),
-            celNow: () => cel ?? _cel,
+            celNow: () => host.cel ?? cel ?? _cel,
             layerId: const LayerId('layer-a'),
             frameId: FrameId(frame),
             inputSettings: () => settings,
@@ -1245,10 +1426,10 @@ Future<void> _pump(
                     return celAnswer;
                   },
             markMakesItsOwnCel: markMakesItsOwnCel,
-            onActiveStrokeChanged: host.active.add,
+            onActiveStrokeChanged: host.flies,
             shapeShow: host.shapeShow,
             strokeLander: host.strokeLander,
-            onSourceStrokeCommitted: host.data.add,
+            onSourceStrokeCommitted: host.lands,
             overlayModel: overlay,
           ),
         ),

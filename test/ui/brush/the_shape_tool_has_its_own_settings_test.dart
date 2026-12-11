@@ -41,6 +41,13 @@ void main() {
 
   const plain = ShapeToolOptions(type: ShapeLineType.plain);
   const fill = ShapeToolOptions(part: ShapePart.fill);
+  // 🗣️I-190-Q4 (유저 답 2026-12-04): 「선 + 채움 — 선은 주색, 채움은
+  // 보조색」 — the third answer of 「그리기」.
+  const both = ShapeToolOptions(part: ShapePart.lineAndFill);
+  const bothPlain = ShapeToolOptions(
+    part: ShapePart.lineAndFill,
+    type: ShapeLineType.plain,
+  );
 
   group('the options', () {
     test('a tool nobody has set lays a line, with the brush, unlocked', () {
@@ -81,6 +88,22 @@ void main() {
       expect(ShapeToolOptions.fromJson(set.toJson()), set);
       expect(set, isNot(const ShapeToolOptions()));
       expect(set.hashCode, isNot(const ShapeToolOptions().hashCode));
+      expect(ShapeToolOptions.fromJson(both.toJson()), both);
+    });
+
+    test('a line lays its line and a fill its inside; the line and fill '
+        'lays both', () {
+      expect(
+        {
+          for (final part in ShapePart.values)
+            part: (part.laysLine, part.laysFill),
+        },
+        {
+          ShapePart.line: (true, false),
+          ShapePart.fill: (false, true),
+          ShapePart.lineAndFill: (true, true),
+        },
+      );
     });
 
     test('each differs from the fresh ones by itself', () {
@@ -208,6 +231,8 @@ void main() {
       expect(shapeTool().shapeDrawsWithTheBrush, isTrue);
       expect(shapeTool(options: plain).shapeDrawsWithTheBrush, isFalse);
       expect(shapeTool(options: fill).shapeDrawsWithTheBrush, isFalse);
+      expect(shapeTool(options: both).shapeDrawsWithTheBrush, isTrue);
+      expect(shapeTool(options: bothPlain).shapeDrawsWithTheBrush, isFalse);
       expect(
         shapeTool(
           shape: CanvasShapeKind.line,
@@ -304,6 +329,7 @@ void main() {
       expect(shapeTool().supports(ToolParameter.size), isTrue);
       expect(shapeTool(options: plain).supports(ToolParameter.size), isTrue);
       expect(shapeTool(options: fill).supports(ToolParameter.size), isFalse);
+      expect(shapeTool(options: both).supports(ToolParameter.size), isTrue);
       expect(
         shapeTool(
           shape: CanvasShapeKind.line,
@@ -450,6 +476,35 @@ void main() {
             'roundness',
           },
         ),
+        // The line and its inside: the line's rows, and the inside's own
+        // edge (I-190-Q4).
+        (
+          shapeTool(options: both),
+          {
+            'part-line',
+            'type-brush',
+            'anti-alias-switch',
+            'ratio-lock-switch',
+            'from-center-switch',
+            'turns-after-switch',
+            'roundness-by-length',
+            'roundness',
+          },
+        ),
+        (
+          shapeTool(options: bothPlain),
+          {
+            'part-line',
+            'type-brush',
+            'corners-sharp',
+            'anti-alias-switch',
+            'ratio-lock-switch',
+            'from-center-switch',
+            'turns-after-switch',
+            'roundness-by-length',
+            'roundness',
+          },
+        ),
         (
           shapeTool(shape: CanvasShapeKind.ellipse),
           {
@@ -546,6 +601,19 @@ void main() {
       expect(tools.value.shapeOptions.part, ShapePart.line);
       expect(pill(tester, 'type-plain').selected, isTrue);
       expect(pill(tester, 'corners-sharp').onTap, isNotNull);
+    });
+
+    testWidgets('🗣️I-190-Q4 「선과 채움」 is chosen by its pill, the third '
+        'answer: the line\'s type is kept to set', (tester) async {
+      final tools = await pump(tester, shapeTool(options: plain));
+
+      await tester.tap(
+        find.byKey(const ValueKey('shape-tool-part-line-and-fill')),
+      );
+      await tester.pump();
+      expect(tools.value.shapeOptions.part, ShapePart.lineAndFill);
+      expect(pill(tester, 'part-line-and-fill').selected, isTrue);
+      expect(pill(tester, 'type-plain').selected, isTrue);
     });
 
     // 🗣️F-478-Q1 (유저 2026-10-27): 「없앤다 — 그 모양 · 모드에 필요할 때만

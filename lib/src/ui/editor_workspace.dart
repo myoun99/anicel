@@ -1449,7 +1449,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         final tool = widget.brushTool;
         return tool == null
             ? null
-            : _views.paperEditingWith(tool, widget.toolHold);
+            : _views.paperEditingWith(
+                tool,
+                widget.toolHold,
+                widget.colorBackground,
+              );
       },
       fonts: () => _fonts,
     );

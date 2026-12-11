@@ -51,6 +51,20 @@ import '../helpers/the_tree_goes_first.dart';
 const _sub = 0xFF00FF00;
 const _subRgba = 0x00FF00FF;
 
+/// [brush] with its fill tile's gradient set to [gradient], where one is
+/// given: the panel reads the gradient off the tool in hand.
+ValueNotifier<BrushToolState> _withGradient(
+  ValueNotifier<BrushToolState> brush,
+  FillGradientOptions? gradient,
+) {
+  if (gradient != null) {
+    brush.value = brush.value.copyWith(
+      fillOptions: brush.value.fillOptions.copyWith(gradient: gradient),
+    );
+  }
+  return brush;
+}
+
 /// P5/P6 tool routing: the non-painting tools mount ONE tap layer above
 /// the canvas (no stroke may start), the eyedropper reports through the
 /// pick handlers and the fill commits its dab through the stroke funnel.
@@ -293,11 +307,14 @@ void main() {
             coordinator: coordinator,
             availableFrameKeys: frameKeys,
             cacheInvalidationSink: BrushEditCacheInvalidationSink(),
-            brushToolState:
-                brush ??
-                ValueNotifier(
-                  BrushToolState.defaults.copyWith(tool: CanvasTool.fill),
-                ),
+            brushToolState: _withGradient(
+              brush ??
+                  ValueNotifier(
+                    BrushToolState.defaults.copyWith(tool: CanvasTool.fill),
+                  ),
+              gradient,
+            ),
+            colorBackground: gradient == null ? null : ValueNotifier(_sub),
             activeStrokeOverlayModel: overlay,
             rowAcceptsStrokes: rowAcceptsStrokes,
             // One canvas pixel to a logical one, from the view's corner.
@@ -318,9 +335,6 @@ void main() {
               );
             },
             fillsContinuously: () => continuous,
-            fillGradient: gradient == null
-                ? null
-                : () => (options: gradient, sub: _sub),
             // The shape fill's area, hard-edged, at full opacity.
             shapeFillDabsFor: (area, color) => buildRegionFillDabs(
               region: area,
@@ -894,9 +908,13 @@ void main() {
                 ),
                 availableFrameKeys: frameKeys,
                 cacheInvalidationSink: BrushEditCacheInvalidationSink(),
-                brushToolState: ValueNotifier(
-                  BrushToolState.defaults.copyWith(tool: CanvasTool.fill),
+                brushToolState: _withGradient(
+                  ValueNotifier(
+                    BrushToolState.defaults.copyWith(tool: CanvasTool.fill),
+                  ),
+                  gradient,
                 ),
+                colorBackground: ValueNotifier(_sub),
                 viewport: seedFromRender(tester, CanvasViewport()),
                 // Nothing drawn and the fill let out past the canvas: the
                 // flood reaches the apron's wall wherever it starts.
@@ -919,7 +937,6 @@ void main() {
                   told += 1;
                   return range;
                 },
-                fillGradient: () => (options: gradient, sub: _sub),
               ),
             ),
           );
@@ -948,7 +965,12 @@ void main() {
 
       testWidgets('switched off while a range is held: the next press picks '
           'anew and lands at its lift', (tester) async {
-        var options = gradient;
+        final brush = _withGradient(
+          ValueNotifier(
+            BrushToolState.defaults.copyWith(tool: CanvasTool.fill),
+          ),
+          gradient,
+        );
         final frameKeys = BrushCanvasFixture.createFrameKeys();
         final coordinator = BrushCanvasFixture.createCoordinator(
           frameKeys: frameKeys,
@@ -960,9 +982,8 @@ void main() {
               coordinator: coordinator,
               availableFrameKeys: frameKeys,
               cacheInvalidationSink: BrushEditCacheInvalidationSink(),
-              brushToolState: ValueNotifier(
-                BrushToolState.defaults.copyWith(tool: CanvasTool.fill),
-              ),
+              brushToolState: brush,
+              colorBackground: ValueNotifier(_sub),
               viewport: seedFromRender(tester, CanvasViewport()),
               fillRangeAt: (point, _) async {
                 floods.add(point);
@@ -973,13 +994,12 @@ void main() {
                   height: 16,
                 );
               },
-              fillGradient: () => (options: options, sub: _sub),
             ),
           ),
         );
         await tester.pump();
         final picked = await pick(tester, floods);
-        options = const FillGradientOptions();
+        _withGradient(brush, const FillGradientOptions());
         final pen = await tester.startGesture(
           picked.origin + Offset(picked.at.x, picked.at.y),
           kind: PointerDeviceKind.stylus,
@@ -991,7 +1011,7 @@ void main() {
         expect(inkWhere(coordinator, picked.at), isNonZero);
 
         // The range picked before is let go, not left waiting.
-        options = gradient;
+        _withGradient(brush, gradient);
         final again = await tester.startGesture(
           picked.origin + Offset(picked.at.x + 60, picked.at.y),
           kind: PointerDeviceKind.stylus,

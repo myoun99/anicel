@@ -2250,6 +2250,7 @@ enum AppStrings {
   String get shapeToolDraws => _s('shapeToolDraws');
   String get shapeToolStroke => _s('shapeToolStroke');
   String get shapeToolFill => _s('shapeToolFill');
+  String get shapeToolStrokeAndFill => _s('shapeToolStrokeAndFill');
   String get shapeToolType => _s('shapeToolType');
   String get shapeToolTypePlain => _s('shapeToolTypePlain');
   String get shapeToolLineJoin => _s('shapeToolLineJoin');
@@ -3897,6 +3898,7 @@ enum AppStrings {
     'shapeToolDraws': 'Draw',
     'shapeToolStroke': 'Stroke',
     'shapeToolFill': 'Fill',
+    'shapeToolStrokeAndFill': 'Stroke and fill',
     'shapeToolType': 'Type',
     'shapeToolTypePlain': 'Plain',
     'shapeToolLineJoin': 'Line join',
@@ -5889,6 +5891,7 @@ enum AppStrings {
     'shapeToolDraws': '描画',
     'shapeToolStroke': '線',
     'shapeToolFill': '塗り',
+    'shapeToolStrokeAndFill': '線と塗り',
     'shapeToolType': '種類',
     'shapeToolTypePlain': '通常',
     'shapeToolLineJoin': '線のつなぎ',
@@ -8014,6 +8017,7 @@ enum AppStrings {
     'shapeToolDraws': '그리기',
     'shapeToolStroke': '선',
     'shapeToolFill': '채움',
+    'shapeToolStrokeAndFill': '선과 채움',
     'shapeToolType': '타입',
     'shapeToolTypePlain': '일반',
     'shapeToolLineJoin': '선 이음',
@@ -10299,6 +10303,7 @@ enum AppStrings {
     'shapeToolDraws': 'Tracé',
     'shapeToolStroke': 'Contour',
     'shapeToolFill': 'Remplissage',
+    'shapeToolStrokeAndFill': 'Contour et remplissage',
     'shapeToolType': 'Type',
     'shapeToolTypePlain': 'Simple',
     'shapeToolLineJoin': 'Jonction',
@@ -12371,6 +12376,7 @@ enum AppStrings {
     'shapeToolDraws': '绘制',
     'shapeToolStroke': '描边',
     'shapeToolFill': '填充',
+    'shapeToolStrokeAndFill': '描边和填充',
     'shapeToolType': '类型',
     'shapeToolTypePlain': '普通',
     'shapeToolLineJoin': '线条连接',

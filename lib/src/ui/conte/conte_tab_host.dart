@@ -76,6 +76,7 @@ class ConteTabHost extends StatefulWidget {
     this.inkController,
     this.pictures,
     this.brushToolState,
+    this.colorBackground,
     this.toolHold,
     this.brushAllowed = false,
     this.onBrushAllowedChanged,
@@ -124,6 +125,10 @@ class ConteTabHost extends StatefulWidget {
   /// The editor's current brush/eraser LISTENABLE (R18 UI-3): only the
   /// ink overlay subscribes — tool switches never rebuild the document.
   final ValueListenable<BrushToolState>? brushToolState;
+
+  /// The colour behind, for the sheet's windows
+  /// ([SheetCanvasPanel.colorBackground]).
+  final ValueListenable<int>? colorBackground;
 
   /// Pass-through — see [SheetCanvasPanel.toolHold].
   final ToolHoldMemory? toolHold;
@@ -648,6 +653,7 @@ class _ConteTabHostState extends State<ConteTabHost> {
       book: pages.isEmpty ? null : book,
       drawingOn: _drawing && pages.isNotEmpty,
       brushToolState: widget.brushToolState,
+      colorBackground: widget.colorBackground,
       toolHold: widget.toolHold,
       strokeHold: _strokeHold,
       content: (context, views) => LayoutBuilder(

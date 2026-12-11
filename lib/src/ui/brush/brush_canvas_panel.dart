@@ -383,7 +383,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.onEyedropperPick,
     this.fillRangeAt,
     this.fillsContinuously,
-    this.fillGradient,
+    this.colorBackground,
     this.shapeFillDabsFor,
     this.shapeFillRangeFor,
     this.runsAskedAhead,
@@ -1015,9 +1015,10 @@ class BrushCanvasPanel extends StatefulWidget {
   /// 「연속 채우기」 (I-160): whether a held fill takes in every region its
   /// press passes over — asked as the press moves.
   final ValueGetter<bool>? fillsContinuously;
-  /// The fill's gradient knobs and the sub colour (I-160) — asked as a
-  /// held fill lifts and as its gradient is dragged.
-  final ValueGetter<FillGradientInHand>? fillGradient;
+  /// The colour behind — the rail swatch's back slot: what the fill's
+  /// gradient may run to (I-160-Q3) and what the shape tool fills the
+  /// inside of its line with (I-190-Q4). Null where no hand draws.
+  final ValueListenable<int>? colorBackground;
 
   /// Builds the stamp pieces of a finished SHAPE FILL — the AREA it fills,
   /// its outline and every copy a guide made of it together. Supplied by
@@ -1571,6 +1572,18 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// The brush in hand NOW — see [BrushCanvasPanel.brushToolState].
   BrushToolState get _brush =>
       widget.brushToolState?.value ?? BrushToolState.defaults;
+
+  /// The fill's gradient knobs and the colour behind they may run to
+  /// (I-160) — asked as a held fill lifts and as its gradient is dragged;
+  /// none where no colour is behind ([BrushCanvasPanel.colorBackground]).
+  ValueGetter<FillGradientInHand>? get _fillGradient =>
+      switch (widget.colorBackground) {
+        final behind? => () => (
+          options: _brush.fillOptions.gradient,
+          sub: behind.value,
+        ),
+        null => null,
+      };
 
   /// The brush as a stroke, a fill or a pressure curve reads it when it
   /// runs — the view's getter, a tear-off of this State.
@@ -2521,7 +2534,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
           ? widget.fillRangeAt
           : null,
       fillsContinuously: widget.fillsContinuously,
-      fillGradient: widget.fillGradient,
+      fillGradient: _fillGradient,
       // R26 #18: the live stroke shows clipped to the selection, exactly
       // as the commit will clip it — in the row's own artwork, where this
       // view draws (a-marquee-on-a-posed-row).
@@ -3237,17 +3250,20 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   ///   stroke it is ([ShapeShow.landStroke]). ⚠️So the stroke is handed the
   ///   ORIGINAL alone ([_tracedStroke]): it makes its own copies, and
   ///   handed theirs it would copy every copy;
-  /// - everything else — 「채움」, and a line of the 「일반」 type — as ONE
-  ///   AREA, every copy's together ([_tracedArea]), landed by the road a
-  ///   fill lands by ([ShapeShow.land]). Where two copies overlap the area
-  ///   is covered once (유저 답 I-69-Q6: 「따른다 — 도형 채우기도 같이
-  ///   맞춘다」).
+  /// - everything else — 「채움」, and a line of the 「일반」 type with its
+  ///   inside under it or not — as ONE AREA, every copy's together
+  ///   ([_tracedArea]), landed by the road a fill lands by
+  ///   ([ShapeShow.land]). Where two copies overlap the area is covered
+  ///   once (유저 답 I-69-Q6: 「따른다 — 도형 채우기도 같이 맞춘다」).
   ///
   /// A line carries the heads its tile is set to (I-190-Q7), drawn on each
-  /// copy as part of its path ([arrowLinePath]).
+  /// copy as part of its path ([arrowLinePath]). A stroke laid over the
+  /// shape's inside (「선과 채움」, 🗣️I-190-Q4) lands over it as ONE STEP
+  /// ([ShapeShow.landStroke]).
   void _drawTracedShape(List<DrawnShapePath> copies) => _landTraced(
     copies,
     asStroke: _brush.shapeDrawsWithTheBrush,
+    insideToo: _brush.shapePart.laysFill,
     heads: _brush.shapeOptions.arrowheads,
   );
 
@@ -3258,6 +3274,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   void _showTracedShape(List<DrawnShapePath>? copies) => _showTraced(
     copies,
     asStroke: _brush.shapeDrawsWithTheBrush,
+    insideToo: _brush.shapePart.laysFill,
     heads: _brush.shapeOptions.arrowheads,
   );
 
@@ -3267,10 +3284,13 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// tool's line and the line from the last stroke (I-119) both land here:
   /// 「도형도구의 직선이랑 최대한 동일하게 로직 재사용. 법 통일」. A stroke is
   /// laid at [pressure] the whole way ([ShapeShow.landStroke]), and an open
-  /// path with [heads] on it ([_withHeads]).
+  /// path with [heads] on it ([_withHeads]); over the shape tool's inside
+  /// where [insideToo] — the shape tool's, which the line from the last
+  /// stroke is not.
   void _landTraced(
     List<DrawnShapePath> copies, {
     required bool asStroke,
+    bool insideToo = false,
     double pressure = 1,
     LineArrowheads heads = LineArrowheads.none,
   }) {
@@ -3284,11 +3304,26 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       show.drop();
       return;
     }
-    if (asStroke) {
-      show.landStroke(_tracedStroke(onTheRow), pressure: pressure);
+    if (!asStroke) {
+      show.land(_tracedArea(onTheRow));
       return;
     }
-    show.land(_tracedArea(onTheRow));
+    final stroke = _tracedStroke(onTheRow);
+    if (!insideToo) {
+      show.landStroke(stroke, pressure: pressure);
+      return;
+    }
+    final under = _tracedArea(onTheRow);
+    // The inside and the stroke land as two commits: one step where this
+    // panel keeps the history; a sheet's window keeps its own, and takes
+    // what lands while the stroke is in flight as one.
+    void land() => show.landStroke(stroke, pressure: pressure, under: under);
+    switch (widget.historyManager) {
+      case final history?:
+        history.runAsOneStep(BrushStrokeHistoryCommand.label, land);
+      case null:
+        land();
+    }
   }
 
   /// [_landTraced]'s show: [copies] traced so far, shown as they will land
@@ -3296,6 +3331,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   void _showTraced(
     List<DrawnShapePath>? copies, {
     required bool asStroke,
+    bool insideToo = false,
     double pressure = 1,
     LineArrowheads heads = LineArrowheads.none,
   }) {
@@ -3315,7 +3351,11 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       return;
     }
     if (asStroke) {
-      show.showStroke(_tracedStroke(onTheRow), pressure: pressure);
+      show.showStroke(
+        _tracedStroke(onTheRow),
+        pressure: pressure,
+        under: insideToo ? _tracedArea(onTheRow) : null,
+      );
       return;
     }
     show.show(_tracedArea(onTheRow));
@@ -3368,40 +3408,33 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   }
 
   /// The AREA the shape tool lays for [onTheRow] where it does not draw
-  /// with the brush — every copy's together ([_shapeToolArea]), under the
-  /// tool's blend. Exactly the area — it grows by nothing — at the tool's
-  /// OWN opacity and with the tool's own edge: no brush is read (유저 답
-  /// I-69-Q8: 「일반은 브러시랑 전혀 관계없는 독립적인것임」 · Q9: 「채움은
-  /// 타입과 무관하다」).
+  /// with the brush — the inside, then the plain line over it
+  /// ([_shapeToolCoats]; 🗣️I-190-Q4 「채움 먼저, 선을 그 위에」), every
+  /// copy's together, under the tool's blend: one area, one landing.
+  /// Exactly the area — it grows by nothing — at the tool's OWN opacity
+  /// and with the tool's own edge: no brush is read (유저 답 I-69-Q8:
+  /// 「일반은 브러시랑 전혀 관계없는 독립적인것임」 · Q9: 「채움은 타입과
+  /// 무관하다」).
   ShapeArea _tracedArea(List<DrawnShapePath> onTheRow) {
     final antiAlias = _brush.shapeOptions.antiAlias;
-    final line = markUnderAPixel(
-      _brush.shapeOptions.size,
-      antiAliased: antiAlias,
-    );
-    final region = CanvasSelectionRegion.unionOf([
-      for (final path in onTheRow) ?_shapeToolArea(path, lineWidth: line.width),
-    ]);
-    final color = _brush.color;
-    final opacity = switch (_brush.shapePart) {
-      // An outline's inside has no width for a pixel to hold.
-      ShapePart.fill => _brush.activeOpacity,
-      ShapePart.line => _brush.activeOpacity * line.opacity,
-    };
+    final (:inside, :line) = _shapeToolCoats(onTheRow, antiAlias: antiAlias);
+    final coats = [?inside, ?line];
     final blend = _brush.activeBlendMode;
+    final told = [for (final coat in coats) _toldOnceAsked(coat.region)];
     return (
-      shape: (region, color, opacity, antiAlias, blend),
-      pieces: () => region == null
-          ? const <BrushDab>[]
-          : regionFillPieces(
-              region: region,
-              color: color,
-              opacity: opacity,
-              antiAlias: antiAlias,
-            ),
+      shape: (inside, line, antiAlias, blend),
+      pieces: () => coats.expand(
+        (coat) => regionFillPieces(
+          region: coat.region,
+          color: coat.color,
+          opacity: coat.opacity,
+          antiAlias: antiAlias,
+        ),
+      ),
       blend: blend,
       selection: _selectionSeat.clipNow,
-      ready: region == null ? () => true : _toldOnceAsked(region),
+      // Each asked, the first time, whether or not the one before is told.
+      ready: () => told.fold(true, (all, ready) => ready() && all),
     );
   }
 
@@ -3428,28 +3461,68 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   Future<void> _runsAskedAhead(CanvasSelectionRegion region) =>
       widget.runsAskedAhead?.call(region) ?? region.askRunsAhead();
 
-  /// What the shape tool lays where it does not draw with the brush, as
-  /// the area it covers — [onTheRow] being the traced path in the row's
-  /// own artwork:
+  /// What the shape tool lays as AREAS — [onTheRow] being the traced path
+  /// and its copies in the row's own artwork, each coat every copy's:
   ///
-  /// - 「채움」 (유저 답 I-69-Q7 메모): the shape's inside. Only a shape that
-  ///   HAS one gets here ([BrushToolState.shapePart]), and its path is its
-  ///   outline;
-  /// - a line of the 「일반」 type: the line's own area, [lineWidth] across
-  ///   and turning as the tool says ([plainLineRegion]).
-  CanvasSelectionRegion? _shapeToolArea(
-    DrawnShapePath onTheRow, {
-    required double lineWidth,
-  }) => switch (_brush.shapePart) {
-    ShapePart.fill => CanvasSelectionRegion.shape(
-      CanvasSelectionShape(onTheRow.points),
-    ),
-    ShapePart.line => plainLineRegion(
-      points: onTheRow.points,
-      closed: onTheRow.closed,
-      width: lineWidth,
-      corners: _brush.shapeOptions.corners,
-    ),
+  /// - [inside] where it lays one (「채움」 · 「선과 채움」, 유저 답 I-69-Q7
+  ///   메모): the shape's inside. Only a shape that HAS one gets here
+  ///   ([BrushToolState.shapePart]), and its path is its outline. In the
+  ///   colour in hand, and in the colour behind under a line (🗣️I-190-Q4
+  ///   「선은 주색, 채움은 보조색」); at the tool's OWN opacity whatever
+  ///   lays the line (유저 답 I-69-Q9: 「채움은 타입과 무관하다」), whole —
+  ///   an outline's inside has no width for a pixel to hold;
+  /// - [line], a line of the 「일반」 type: the line's own area, the tool's
+  ///   size across and turning as the tool says ([plainLineRegion]), in the
+  ///   colour in hand. A line of the brush type is no area: it is the
+  ///   stroke laid over the inside ([_drawTracedShape]).
+  ///
+  /// ⚠️No inside under a line where the host hands no colour behind
+  /// ([BrushCanvasPanel.colorBackground]) — and every host a hand draws in
+  /// hands one.
+  ({_Coat? inside, _Coat? line}) _shapeToolCoats(
+    List<DrawnShapePath> onTheRow, {
+    required bool antiAlias,
+  }) {
+    final part = _brush.shapePart;
+    final insideIn = part == ShapePart.lineAndFill
+        ? widget.colorBackground?.value
+        : _brush.color;
+    final mark = markUnderAPixel(
+      _brush.shapeOptions.size,
+      antiAliased: antiAlias,
+    );
+    return (
+      inside: !part.laysFill || insideIn == null
+          ? null
+          : _coatOf([
+              for (final path in onTheRow)
+                CanvasSelectionRegion.shape(CanvasSelectionShape(path.points)),
+            ], color: insideIn, opacity: _brush.shapeOptions.opacity),
+      line: !part.laysLine || _brush.shapeDrawsWithTheBrush
+          ? null
+          : _coatOf(
+              [
+                for (final path in onTheRow)
+                  ?plainLineRegion(
+                    points: path.points,
+                    closed: path.closed,
+                    width: mark.width,
+                    corners: _brush.shapeOptions.corners,
+                  ),
+              ],
+              color: _brush.color,
+              opacity: _brush.activeOpacity * mark.opacity,
+            ),
+    );
+  }
+
+  static _Coat? _coatOf(
+    List<CanvasSelectionRegion> regions, {
+    required int color,
+    required double opacity,
+  }) => switch (CanvasSelectionRegion.unionOf(regions)) {
+    final region? => (region: region, color: color, opacity: opacity),
+    null => null,
   };
 
   /// Paint a finished shape-fill outline — with every copy the symmetry
@@ -3478,7 +3551,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     final rangeFor = widget.shapeFillRangeFor;
     if (hold != null &&
         rangeFor != null &&
-        (widget.fillGradient?.call().options.enabled ?? false)) {
+        (_fillGradient?.call().options.enabled ?? false)) {
       // Nothing to hold it on where [_layArea] has nothing to lay it on.
       final range = widget._editableCoordinator == null
           ? null
@@ -5378,3 +5451,7 @@ class _PillFold {
     );
   }
 }
+
+/// A coat of the shape tool's area: where it lies, in what colour, how
+/// opaque (`_BrushCanvasPanelState._shapeToolCoats`).
+typedef _Coat = ({CanvasSelectionRegion region, int color, double opacity});

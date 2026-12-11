@@ -11,8 +11,8 @@ import 'package:anicel/src/ui/shortcuts/editor_shortcut_bindings.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_ink_controller.dart';
 
 /// What the workspace hands a window that edits the sheets' papers
-/// (I-127) — their ink over [session]'s stores, their switches (off) and the
-/// tool in hand — let go when the test ends.
+/// (I-127) — their ink over [session]'s stores, their switches (off), the
+/// tool in hand and the colour behind it — let go when the test ends.
 PaperEditing paperEditingKit(EditorSessionManager session) {
   final caches = session.renderCaches;
   final tool = ValueNotifier<BrushToolState>(BrushToolState.defaults);
@@ -21,6 +21,7 @@ PaperEditing paperEditingKit(EditorSessionManager session) {
   final timesheetAllowed = ValueNotifier(false);
   final envelopeAllowed = ValueNotifier(false);
   final repaint = ChangeNotifier();
+  final behind = ValueNotifier(0xFF00FF00);
   addTearDown(() {
     tool.dispose();
     timesheetInk.dispose();
@@ -28,10 +29,12 @@ PaperEditing paperEditingKit(EditorSessionManager session) {
     timesheetAllowed.dispose();
     envelopeAllowed.dispose();
     repaint.dispose();
+    behind.dispose();
   });
   return (
     tool: tool,
     toolHold: null,
+    colorBackground: behind,
     timesheetInk: timesheetInk,
     timesheetBrushAllowed: timesheetAllowed,
     envelopeInk: envelopeInk,

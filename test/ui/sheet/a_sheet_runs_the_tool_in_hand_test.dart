@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/canvas_shape_kind.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -15,6 +16,7 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/shape_tool_options.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -52,6 +54,13 @@ void main() {
   late ValueNotifier<bool> brushOn;
   setUp(() => brushOn = ValueNotifier<bool>(true));
   tearDown(() => brushOn.dispose());
+
+  /// The colour behind the one in hand — the rail swatch's back slot, as
+  /// the workspace hands it to every sheet (I-190-Q4).
+  const behindRgb = 0x00FF00;
+  late ValueNotifier<int> behind;
+  setUp(() => behind = ValueNotifier<int>(0xFF000000 | behindRgb));
+  tearDown(() => behind.dispose());
 
   /// The panel, brush on, with [tool] in hand, on [session]'s own stores —
   /// and every view it reports from here on.
@@ -120,6 +129,22 @@ void main() {
   /// Whether [window]'s cel holds ink under paper point [paper].
   bool inkUnder(WidgetTester tester, SheetInkWindow window, Offset paper) =>
       celInkAt(tester, window, window.placement.pixelOf(paper));
+
+  /// The colour [window]'s cel holds under paper point [paper], RGB.
+  int colourUnder(WidgetTester tester, SheetInkWindow window, Offset paper) {
+    final surface = tester
+        .widget<SheetInkLayer>(find.byType(SheetInkLayer))
+        .sessionStateFor(window)
+        .canvasState
+        .currentSurface;
+    final pixel = window.placement.pixelOf(paper);
+    final rgba = surfaceRgbaInPlace(
+      surface,
+      pixel.dx.floor(),
+      pixel.dy.floor(),
+    );
+    return (rgba ?? 0) >> 8;
+  }
 
   /// A drag on the paper from [from] to [to].
   Future<void> drag(
@@ -216,6 +241,7 @@ void main() {
         inkController: ink,
         pictures: cels,
         brushToolState: tool,
+        colorBackground: behind,
         brushAllowed: brushOn.value,
       ),
       [ink, cels, brushOn],
@@ -266,6 +292,7 @@ void main() {
                 onViewportChanged: onViewportChanged,
                 inkController: ink,
                 brushToolState: tool,
+                colorBackground: behind,
                 brushAllowed: brushOn.value,
                 onBrushAllowedChanged: (_) {},
               ),
@@ -301,6 +328,7 @@ void main() {
                 onViewportChanged: onViewportChanged,
                 inkController: ink,
                 brushToolState: tool,
+                colorBackground: behind,
                 brushAllowed: brushOn.value,
               ),
               [ink, brushOn],
@@ -341,6 +369,33 @@ void main() {
           inkUnder(tester, window, Offset(drag.from.dx, drag.to.dy)),
           isFalse,
         );
+      });
+
+      // 🗣️I-190-Q4 (유저 답 2026-12-04): 「선 + 채움 — 선은 주색, 채움은
+      // 보조색」 — on a sheet as on the canvas: the inside and the stroke
+      // over it land into the sheet's history as one step.
+      testWidgets('🎯a box of 「선과 채움」 lays its inside in the colour '
+          'behind under its line — ONE undo', (tester) async {
+        final tool = holding(CanvasTool.shape);
+        tool.value = tool.value.copyWith(
+          drawShape: CanvasShapeKind.rect,
+          shapeOptions: const ShapeToolOptions(part: ShapePart.lineAndFill),
+        );
+        final (session, _) = await sheet.pump(tester, tool);
+        final window = aWindow(tester, sheet.keyPrefix);
+        final steps = session.historyManager.undoCount;
+
+        final drag = await dragAcross(tester, window);
+        await tester.pumpAndSettle();
+
+        final corner = Offset(drag.from.dx, drag.to.dy);
+        expect(colourUnder(tester, window, drag.middle), behindRgb);
+        expect(inkUnder(tester, window, corner), isTrue, reason: 'the line');
+        expect(session.historyManager.undoCount, steps + 1);
+        session.undo();
+        await tester.pump();
+        expect(inkUnder(tester, window, drag.middle), isFalse);
+        expect(inkUnder(tester, window, corner), isFalse);
       });
 
       // 🗣️F-666: an eraser adds no ink, so over a window that holds none it

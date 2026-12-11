@@ -55,6 +55,8 @@ void main() {
     antiAlias: false,
   );
 
+  const colorBehind = 0xFF00FF00;
+
   tearDown(() => shapeShowFrameShare = const Duration(microseconds: 4000));
 
   Future<
@@ -71,6 +73,7 @@ void main() {
     WidgetTester tester, {
     ShapeToolOptions options = plain,
     Future<void>? told,
+    int? behind = colorBehind,
   }) async {
     final keys = BrushCanvasFixture.createFrameKeys();
     final coordinator = BrushCanvasFixture.createCoordinator(
@@ -90,6 +93,9 @@ void main() {
     // The active row's opacity, as the editor hands it to the panel.
     final opacity = ValueNotifier(1.0);
     addTearDown(opacity.dispose);
+    // The rail swatch's back slot (I-190-Q4), [behind].
+    final colorBackground = behind == null ? null : ValueNotifier(behind);
+    addTearDown(() => colorBackground?.dispose());
     theTreeGoesFirst(tester);
     final sink = BrushEditCacheInvalidationSink();
     final selection = CanvasSelectionCommands();
@@ -105,6 +111,7 @@ void main() {
               availableFrameKeys: keys,
               cacheInvalidationSink: sink,
               historyManager: history,
+              colorBackground: colorBackground,
               brushToolState: brush,
               selectionCommands: selection,
               viewport: viewport,
@@ -867,6 +874,152 @@ void main() {
       final shownThenLanded = celOf(env.coordinator);
       expect(
         firstDifference(await laidInOneGo(tester), shownThenLanded),
+        isNull,
+      );
+    });
+  });
+
+  // 🗣️I-190-Q4 (유저 답 2026-12-04): 「선 + 채움 — 선은 주색, 채움은
+  // 보조색」 — the inside in the colour behind, first; the line in the
+  // colour in hand, over it; one undo. The box (50,50)–(330,250): its
+  // middle is the inside's alone, its left edge the line's.
+  group('「선과 채움」', () {
+    int rgbAt(BrushFrameEditingCoordinator coordinator, int x, int y) =>
+        (surfaceRgbaInPlace(celOf(coordinator), x, y) ?? 0) >> 8;
+    const behindRgb = colorBehind & 0xFFFFFF;
+    final inHandRgb = BrushToolState.defaults.color & 0xFFFFFF;
+
+    Future<void> dragTheBox(WidgetTester tester, TestGesture gesture) async {
+      await moveTo(tester, gesture, const Offset(330, 250));
+    }
+
+    testWidgets('「일반」: the inside, then the line over it — one area, as '
+        'it showed, one step back', (tester) async {
+      final env = await pumpPanel(
+        tester,
+        options: const ShapeToolOptions(
+          part: ShapePart.lineAndFill,
+          type: ShapeLineType.plain,
+          size: 6,
+          antiAlias: false,
+        ),
+      );
+      final steps = env.history.undoCount;
+
+      final gesture = await press(tester, const Offset(50, 50));
+      await dragTheBox(tester, gesture);
+      await settleAsync(tester, () => env.overlay.hasStrokeContent);
+      expect(
+        await shownAlphaAt(tester, env.overlay, 190, 150),
+        255,
+        reason: 'the inside shows',
+      );
+      await gesture.up();
+      await tester.pump();
+
+      expect(env.history.undoCount, steps + 1, reason: 'one step back');
+      expect(rgbAt(env.coordinator, 190, 150), behindRgb);
+      expect(
+        rgbAt(env.coordinator, 51, 150),
+        inHandRgb,
+        reason: 'the line over the inside, where both lie',
+      );
+      env.history.undo();
+      expect(alphaAt(env.coordinator, 190, 150), 0);
+      expect(alphaAt(env.coordinator, 51, 150), 0);
+    });
+
+    testWidgets('the brush type: the inside comes up under the stroke '
+        'while dragged, and lands under it as it showed — one step back', (
+      tester,
+    ) async {
+      final env = await pumpPanel(
+        tester,
+        options: const ShapeToolOptions(part: ShapePart.lineAndFill),
+      );
+      final steps = env.history.undoCount;
+
+      final gesture = await press(tester, const Offset(50, 50));
+      await dragTheBox(tester, gesture);
+      await settleAsync(tester, () => env.overlay.dabs.isNotEmpty);
+      expect(env.overlay.dabs, isNotEmpty, reason: 'the stroke shows');
+      expect(
+        await shownAlphaAt(tester, env.overlay, 190, 150),
+        255,
+        reason: 'and the inside under it',
+      );
+      expect(alphaAt(env.coordinator, 190, 150), 0, reason: 'nothing landed');
+      await gesture.up();
+      await tester.pump();
+
+      expect(env.history.undoCount, steps + 1, reason: 'one step back');
+      expect(rgbAt(env.coordinator, 190, 150), behindRgb);
+      expect(
+        (rgbAt(env.coordinator, 50, 150) >> 8) & 0xFF,
+        lessThan(0x80),
+        reason: 'the stroke over the inside, not under it',
+      );
+      final shownThenLanded = celOf(env.coordinator);
+      env.history.undo();
+      expect(alphaAt(env.coordinator, 190, 150), 0);
+      expect(alphaAt(env.coordinator, 50, 150), 0);
+
+      // The same drag let go before a frame laid any of it.
+      await tester.pumpWidget(const SizedBox());
+      final quick = await pumpPanel(
+        tester,
+        options: const ShapeToolOptions(part: ShapePart.lineAndFill),
+      );
+      final atOnce = await press(tester, const Offset(50, 50));
+      await dragTheBox(tester, atOnce);
+      await atOnce.up();
+      await tester.pump();
+      expect(
+        firstDifference(celOf(quick.coordinator), shownThenLanded),
+        isNull,
+      );
+    });
+
+    // 🗣️I-69-Q9: 「채움은 타입과 무관하다」 — the inside is the tool's own
+    // whatever lays the line.
+    testWidgets('the brush type: the inside is laid at the tool\'s own '
+        'opacity, not the brush\'s', (tester) async {
+      final env = await pumpPanel(
+        tester,
+        options: const ShapeToolOptions(part: ShapePart.lineAndFill),
+      );
+      env.brush.value = env.brush.value.copyWith(opacity: 0.5);
+
+      final gesture = await press(tester, const Offset(50, 50));
+      await dragTheBox(tester, gesture);
+      await gesture.up();
+      await tester.pump();
+
+      expect(alphaAt(env.coordinator, 190, 150), 255);
+    });
+
+    testWidgets('⛔no colour behind, no inside: the line alone', (
+      tester,
+    ) async {
+      final env = await pumpPanel(
+        tester,
+        options: const ShapeToolOptions(
+          part: ShapePart.lineAndFill,
+          type: ShapeLineType.plain,
+          size: 6,
+          antiAlias: false,
+        ),
+        behind: null,
+      );
+      final before = celOf(env.coordinator);
+
+      final gesture = await press(tester, const Offset(50, 50));
+      await dragTheBox(tester, gesture);
+      await gesture.up();
+      await tester.pump();
+
+      expect(
+        firstDifference(celOf(env.coordinator), laidStraight(before, 330, 250)),
         isNull,
       );
     });

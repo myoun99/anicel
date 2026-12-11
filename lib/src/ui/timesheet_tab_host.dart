@@ -52,6 +52,7 @@ class TimesheetTabHost extends StatefulWidget {
     this.onViewportChanged,
     this.inkController,
     this.brushToolState,
+    this.colorBackground,
     this.toolHold,
     this.brushAllowed = false,
     this.onBrushAllowedChanged,
@@ -87,6 +88,10 @@ class TimesheetTabHost extends StatefulWidget {
   /// depends on the tool state, so only the ink overlay subscribes —
   /// tool switches and setting tweaks must not rebuild the whole document.
   final ValueListenable<BrushToolState>? brushToolState;
+
+  /// The colour behind, for the sheet's windows
+  /// ([SheetCanvasPanel.colorBackground]).
+  final ValueListenable<int>? colorBackground;
 
   /// Pass-through — see [SheetCanvasPanel.toolHold].
   final ToolHoldMemory? toolHold;
@@ -668,6 +673,7 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
                     book: book,
                     drawingOn: ink != null,
                     brushToolState: widget.brushToolState,
+                    colorBackground: widget.colorBackground,
                     toolHold: widget.toolHold,
                     strokeHold: _strokeHold,
                     content: (context, views) => ListenableBuilder(

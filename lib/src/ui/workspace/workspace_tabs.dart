@@ -1417,6 +1417,7 @@ class _WorkspaceTabs {
               inkController: _state._views._conteInk,
               pictures: _state._views._contePictures,
               brushToolState: _state._brushTool,
+              colorBackground: _state.widget.colorBackground,
               toolHold: _state.widget.toolHold,
               brushAllowed: _state._views._conteBrushAllowed.value,
               onBrushAllowedChanged: (enabled) {
@@ -1460,6 +1461,7 @@ class _WorkspaceTabs {
               viewportController: _state._views._envelopeViewport,
               inkController: _state._views._envelopeInk,
               brushToolState: _state._brushTool,
+              colorBackground: _state.widget.colorBackground,
               toolHold: _state.widget.toolHold,
               brushAllowed: _state._views._envelopeBrushAllowed.value,
               onBrushAllowedChanged: (enabled) {
@@ -1510,6 +1512,7 @@ class _WorkspaceTabs {
               viewportController: _state._views._timesheetViewport,
               inkController: _state._views._timesheetInk,
               brushToolState: _state._brushTool,
+              colorBackground: _state.widget.colorBackground,
               toolHold: _state.widget.toolHold,
               brushAllowed: _state._views._timesheetBrushAllowed.value,
               onBrushAllowedChanged: (enabled) {

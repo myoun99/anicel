@@ -11,6 +11,18 @@ enum ShapePart {
   /// the line's type (유저 답 I-69-Q9: 「채움은 타입과 무관하다」): no brush
   /// is read, and the result is the fill tool's shape fill, by its code.
   fill,
+
+  /// 「선과 채움」 — the inside in the colour behind, and the line over it in
+  /// the colour in hand, as one step (🗣️I-190-Q4, 유저 2026-12-04: 「선 +
+  /// 채움 — 선은 주색, 채움은 보조색」; the answer chosen: 「채움 먼저, 선을
+  /// 그 위에 — 한 번의 실행 취소」). Each is laid as its own answer lays it.
+  lineAndFill;
+
+  /// Whether it lays the shape's line.
+  bool get laysLine => this != fill;
+
+  /// Whether it lays the shape's inside.
+  bool get laysFill => this != line;
 }
 
 /// What lays the shape tool's line.
@@ -78,12 +90,14 @@ class ShapeToolOptions {
 
   final ShapePart part;
 
-  /// What lays the line — read only where [part] is the line.
+  /// What lays the line — read only where [part] lays one
+  /// ([ShapePart.laysLine]).
   final ShapeLineType type;
 
   /// 🚨THE TOOL'S OWN, each of them: what it draws by wherever it does not
-  /// draw with the brush ([drawsWithTheBrush]). The line of the brush type
-  /// reads the brush's size, opacity and edge instead, and none of these.
+  /// draw with the brush (the tool state's `shapeDrawsWithTheBrush`). The
+  /// line of the brush type reads the brush's size, opacity and edge
+  /// instead, and none of these.
   ///
   /// [size] is the plain line's width in canvas pixels and [corners] how it
   /// turns; [opacity] (0 to 1) and [antiAlias] are the plain line's and the
@@ -130,11 +144,6 @@ class ShapeToolOptions {
   /// (🗣️I-190-Q7 「직선에 화살촉(시작 · 끝 · 양쪽)」) — the line's, whichever
   /// type lays it; an outline that closes has no end to carry one.
   final LineArrowheads arrowheads;
-
-  /// Whether what the tool lays is drawn with the brush in hand: a line, of
-  /// the brush type. Everything else is the tool's own.
-  bool get drawsWithTheBrush =>
-      part == ShapePart.line && type == ShapeLineType.brush;
 
   ShapeToolOptions copyWith({
     ShapePart? part,

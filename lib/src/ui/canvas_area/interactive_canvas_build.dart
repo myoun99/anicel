@@ -622,15 +622,7 @@ class _InteractiveCanvasBuild {
       ),
       fillsContinuously: () =>
           _state.widget.brushToolState.value.fillOptions.continuous,
-      fillGradient: switch (_state.widget.colorBackground) {
-        final sub? => () => (
-          options:
-              _state.widget.brushToolState.value.fillOptions
-                  .gradient,
-          sub: sub.value,
-        ),
-        null => null,
-      },
+      colorBackground: _state.widget.colorBackground,
       // The SHAPE fill's pieces. No cut, no frame, no surfaces: a
       // drawn outline is filled whatever is under it, so it never
       // reads the picture — which is why this line is short and

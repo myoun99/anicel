@@ -520,17 +520,26 @@ class _BrushEditFill implements GradientRangeHold {
     required List<BrushDab> dabs,
     required BrushBlendMode blend,
     required BitmapSurface base,
-  }) {
-    _state._stroke.landPromoted(
-      tiles,
-      BrushStrokeCommitData(
-        sourceDabs: dabs,
-        blendMode: blend,
-        promotedBase: base,
-        promotedTiles: [
-          for (final entry in tiles) (coord: entry.coord, tile: entry.tile),
-        ],
-      ),
-    );
-  }
+  }) => _state._stroke.landPromoted(
+    tiles,
+    resultCommit(tiles: tiles, dabs: dabs, blend: blend, base: base),
+  );
+
+  /// The commit that makes [tiles] — the result of [dabs] on [base] under
+  /// [blend] — the cel's: what [landResult] lands, and what lands under a
+  /// stroke the shape tool lays over its inside
+  /// ([_BrushEditShapeShow.landStroke]).
+  static BrushStrokeCommitData resultCommit({
+    required Iterable<PromotedStrokeTile> tiles,
+    required List<BrushDab> dabs,
+    required BrushBlendMode blend,
+    required BitmapSurface base,
+  }) => BrushStrokeCommitData(
+    sourceDabs: dabs,
+    blendMode: blend,
+    promotedBase: base,
+    promotedTiles: [
+      for (final entry in tiles) (coord: entry.coord, tile: entry.tile),
+    ],
+  );
 }

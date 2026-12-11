@@ -95,6 +95,7 @@ class SheetCanvasPanel extends StatefulWidget {
     this.brushSwitch,
     required this.drawingOn,
     this.brushToolState,
+    this.colorBackground,
     this.toolHold,
     required this.content,
   });
@@ -177,6 +178,10 @@ class SheetCanvasPanel extends StatefulWidget {
   /// handed no tool at all and ran the brush's defaults, and the windows
   /// laid the brush's stroke under whatever was in hand.
   final ValueListenable<BrushToolState>? brushToolState;
+
+  /// Pass-through — see [BrushCanvasPanel.colorBackground]: a sheet's
+  /// window is drawn in as the canvas is (F-420), with the same colours.
+  final ValueListenable<int>? colorBackground;
 
   /// Pass-through — see [BrushCanvasPanel.toolHold]: a tool held over the
   /// tool in hand is no tool put down on the sheet either.
@@ -348,6 +353,7 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
       // viewer's: a tip over what it cannot draw on is a false
       // affordance).
       brushToolState: runs ? widget.brushToolState : null,
+      colorBackground: widget.colorBackground,
       toolHold: widget.toolHold,
       oneFingerAction: runs ? null : CanvasTouchDragAction.navigate,
       runsTheSelectedTool: runs,

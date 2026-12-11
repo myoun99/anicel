@@ -193,7 +193,8 @@ void main() {
   });
 
   testWidgets('the three sheets draw their media from ONE cache, and each '
-      'hears what lands in it — the timesheet its photos (I-97)', (
+      'hears what lands in it — the timesheet its photos (I-97) — under the '
+      'workspace\'s colour behind', (
     tester,
   ) async {
     await pumpHome(tester);
@@ -219,6 +220,20 @@ void main() {
     ]) {
       expect(identical(landed, cache), isTrue, reason: name);
       expect(imageFor, cache.imageFor, reason: name);
+    }
+
+    // And the colour behind the one in hand is the workspace's (I-190-Q4:
+    // the shape tool's inside under its line, on a sheet as on the canvas).
+    final behind = tester
+        .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+        .colorBackground;
+    expect(behind, isNotNull, reason: '⛔premise');
+    for (final (name, colour) in [
+      ('conte', conte.colorBackground),
+      ('envelope', envelope.colorBackground),
+      ('timesheet', timesheet.colorBackground),
+    ]) {
+      expect(identical(colour, behind), isTrue, reason: name);
     }
   });
 

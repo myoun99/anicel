@@ -512,8 +512,12 @@ class _ShapeToolSettings extends StatelessWidget {
 
   /// Whether what is chosen lays a LINE — and whether that line is the
   /// tool's own plain one.
-  bool get _laysLine => state.shapePart == ShapePart.line;
+  bool get _laysLine => state.shapePart.laysLine;
   bool get _laysPlainLine => _laysLine && _options.type == ShapeLineType.plain;
+
+  /// Whether anything it lays is the tool's own — the inside, or a plain
+  /// line: what the edge switch draws by.
+  bool get _laysItsOwn => state.shapePart.laysFill || _laysPlainLine;
 
   @override
   Widget build(BuildContext context) {
@@ -525,7 +529,7 @@ class _ShapeToolSettings extends StatelessWidget {
         if (canvasShapeEncloses(state.drawShape)) _partRow(strings),
         if (_laysLine) _typeRow(strings),
         if (_laysPlainLine) _cornersRow(strings),
-        if (!state.shapeDrawsWithTheBrush)
+        if (_laysItsOwn)
           SettingsSwitchRow(
             tileKey: const ValueKey<String>('shape-tool-anti-alias-switch'),
             label: strings.brAntiAlias,
@@ -739,6 +743,11 @@ class _ShapeToolSettings extends StatelessWidget {
   ) => [
     (value: ShapePart.line, key: 'line', label: strings.shapeToolStroke),
     (value: ShapePart.fill, key: 'fill', label: strings.shapeToolFill),
+    (
+      value: ShapePart.lineAndFill,
+      key: 'line-and-fill',
+      label: strings.shapeToolStrokeAndFill,
+    ),
   ];
 
   /// 「타입」: what lays the line — there only where a line is laid.
