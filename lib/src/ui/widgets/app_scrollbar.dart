@@ -59,14 +59,28 @@ enum AppScrollbarLanePress {
   relativeDrag,
 }
 
-/// Pure scrollbar geometry shared by every scrollbar in the app.
+/// What a lane shows while its content fits — nothing to scroll.
 ///
 /// 🗣️F-692 (유저 2026-12-10): 「패널 지금 스크롤바 항상 보이게 했는데,
 /// 역시 필요해지면 보이도록. 세로스크롤바같은거. 공간은 지금처럼 항상
-/// 차지」 — when there is nothing to scroll there is NO thumb ([canScroll]
-/// false, [thumbExtent] 0), and the lane it would run in stays where it is.
-/// ↩️The thumb filled the whole lane then (07-16, #515), and H35's
-/// 「항상 보이도록」 (09-11) showed a bar wherever a panel's content stood.
+/// 차지」, and F-692-Q1 (12-12): 「넘칠 때만 — 앱 전체 한 법」 — [empty].
+/// 🗣️F-697 (유저 2026-12-12): 「타임라인/콘티패널의 스크롤바만 예외로
+/// 안차도 항상 보이도록」 — their three bars (layer axis, rail, frame axis)
+/// say [filled].
+enum AppScrollbarFitted {
+  /// No thumb; the lane keeps its room.
+  empty,
+
+  /// A thumb as long as the lane. ↩️Every bar's, 07-16 (#515) to F-692.
+  filled,
+}
+
+/// Pure scrollbar geometry shared by every scrollbar in the app.
+///
+/// When there is nothing to scroll ([canScroll] false) the thumb is what
+/// [fitted] says: none ([thumbExtent] 0) or the whole lane — and the lane
+/// it runs in stays where it is either way. ↩️H35's 「항상 보이도록」
+/// (09-11) showed a bar wherever a panel's content stood.
 class AppScrollbarGeometry {
   AppScrollbarGeometry({
     required double trackExtent,
@@ -74,6 +88,7 @@ class AppScrollbarGeometry {
     required double contentExtent,
     required double offset,
     required this.minThumbExtent,
+    this.fitted = AppScrollbarFitted.empty,
   }) : trackExtent = finiteNonNegativeExtent(trackExtent),
        viewportExtent = finiteNonNegativeExtent(viewportExtent),
        contentExtent = finiteNonNegativeExtent(contentExtent) {
@@ -83,7 +98,10 @@ class AppScrollbarGeometry {
     );
     canScroll = maxScroll > 0 && this.trackExtent > 0;
     if (!canScroll) {
-      thumbExtent = 0;
+      thumbExtent = switch (fitted) {
+        AppScrollbarFitted.empty => 0,
+        AppScrollbarFitted.filled => this.trackExtent,
+      };
       thumbTravel = 0;
       thumbStart = 0;
       this.offset = 0;
@@ -106,6 +124,7 @@ class AppScrollbarGeometry {
   final double viewportExtent;
   final double contentExtent;
   final double minThumbExtent;
+  final AppScrollbarFitted fitted;
   late final double offset;
   late final double maxScroll;
   late final bool canScroll;
@@ -134,11 +153,10 @@ class AppScrollbarGeometry {
 /// 위치하도록」. ↩️It was 4px wherever the lane was, so most of what took the
 /// pointer was air.
 ///
-/// The pressed colour lights on pointer-DOWN, a tap's as a drag's. With
-/// nothing to scroll there is no thumb to light, and the lane stands empty
-/// ([AppScrollbarGeometry], F-692). ↩️A full-lane thumb stood there, a
-/// control that scrolled nothing, lit by a press so it would not read as
-/// a dead widget.
+/// The pressed colour lights on pointer-DOWN, a tap's as a drag's — a
+/// full-lane thumb's too ([fitted]): a control the user pressed that stayed
+/// grey read as a dead widget. With nothing to scroll and an empty lane
+/// there is no thumb to light ([AppScrollbarGeometry], F-692).
 ///
 /// Fully controlled: position comes from [offset] against
 /// [viewportExtent]/[contentExtent]; interactions emit absolute offsets
@@ -158,6 +176,7 @@ class AppScrollbar extends StatefulWidget {
     this.thumbKey,
     this.laneKey,
     this.enabled = true,
+    this.fitted = AppScrollbarFitted.empty,
   });
 
   final Axis axis;
@@ -175,6 +194,9 @@ class AppScrollbar extends StatefulWidget {
   /// False takes no press, no drag and no hover colour: the thumb stays at
   /// rest where the view is, because the extents are still the truth.
   final bool enabled;
+
+  /// What the lane shows while nothing scrolls ([AppScrollbarFitted]).
+  final AppScrollbarFitted fitted;
 
   @override
   State<AppScrollbar> createState() => _AppScrollbarState();
@@ -257,6 +279,7 @@ class _AppScrollbarState extends State<AppScrollbar>
     contentExtent: widget.contentExtent,
     offset: widget.offset,
     minThumbExtent: widget.minThumbExtent,
+    fitted: widget.fitted,
   );
 
   @override
@@ -290,7 +313,7 @@ class _AppScrollbarState extends State<AppScrollbar>
                 fit: StackFit.expand,
                 children: [
                   Positioned.fill(child: SizedBox.expand(key: widget.laneKey)),
-                  if (geometry.canScroll)
+                  if (geometry.thumbExtent > 0)
                     stripAlong(
                       widget.axis,
                       along: geometry.thumbStart,
@@ -416,6 +439,7 @@ class AppControllerScrollbar extends StatefulWidget {
     this.fallbackContentExtent,
     this.thumbKey,
     this.laneKey,
+    this.fitted = AppScrollbarFitted.empty,
   });
 
   final ScrollController controller;
@@ -427,6 +451,9 @@ class AppControllerScrollbar extends StatefulWidget {
   final double? fallbackContentExtent;
   final Key? thumbKey;
   final Key? laneKey;
+
+  /// [AppScrollbar.fitted].
+  final AppScrollbarFitted fitted;
 
   @override
   State<AppControllerScrollbar> createState() => _AppControllerScrollbarState();
@@ -564,6 +591,7 @@ class _AppControllerScrollbarState extends State<AppControllerScrollbar> {
         minThumbExtent: widget.minThumbExtent,
         thumbKey: widget.thumbKey,
         laneKey: widget.laneKey,
+        fitted: widget.fitted,
         onOffsetChanged: _jumpTo,
       );
     },

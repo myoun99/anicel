@@ -254,9 +254,10 @@ void main() {
     expect(horizontalScrollbarThumb, findsOneWidget);
     expect(verticalScrollbar, findsOneWidget);
     expect(verticalScrollbarTrack, findsOneWidget);
-    // Two layers fit: the lane stands, and holds no thumb till there is
-    // something to scroll (F-692, 유저 2026-12-10). ↩️The thumb filled it.
-    expect(verticalScrollbarThumb, findsNothing);
+    // Two layers fit, and the thumb stands all the same (🗣️F-697, 유저
+    // 2026-12-12 「타임라인/콘티패널의 스크롤바만 예외로 안차도 항상
+    // 보이도록」). ↩️F-692 left the lane empty (12-10 to 12-12).
+    expect(verticalScrollbarThumb, findsOneWidget);
     expect(verticalScrollbarBottomSpacer, findsOneWidget);
     expect(verticalScrollViewport, findsOneWidget);
     expect(find.text('Layer 1'), findsOneWidget);

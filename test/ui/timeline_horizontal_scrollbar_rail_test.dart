@@ -131,10 +131,11 @@ void main() {
     expect(thumbPositioned(tester).width, 32);
   });
 
-  // 🗣️F-692 (유저 2026-12-10): 「필요해지면 보이도록 … 공간은 지금처럼
-  // 항상 차지」. ↩️The thumb filled the lane.
-  testWidgets('content that does not exceed the viewport: the lane stays, '
-      'and holds no thumb', (tester) async {
+  // 🗣️F-697 (유저 2026-12-12): 「타임라인/콘티패널의 스크롤바만 예외로 안차도
+  // 항상 보이도록」 — an exception to F-692-Q1 「넘칠 때만 — 앱 전체 한 법」.
+  // ↩️F-692 left the lane empty here too (12-10 to 12-12).
+  testWidgets('content that does not exceed the viewport: the thumb fills '
+      'the lane', (tester) async {
     final controller = ScrollController();
     addTearDown(controller.dispose);
 
@@ -147,7 +148,7 @@ void main() {
     );
 
     expect(tester.getSize(find.byKey(trackKey)).width, 240);
-    expect(find.byKey(thumbKey), findsNothing);
+    expect(tester.getSize(find.byKey(thumbKey)).width, 240);
   });
 
   testWidgets(

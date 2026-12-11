@@ -52,6 +52,24 @@ void main() {
       expect(geometry.thumbStart, 0);
     });
 
+    // 🗣️F-697 (유저 2026-12-12): 「타임라인/콘티패널의 스크롤바만 예외로
+    // 안차도 항상 보이도록」 — those bars say [AppScrollbarFitted.filled].
+    test('a filled lane''s thumb is the whole lane when there is nothing '
+        'to scroll, and scrolls nothing', () {
+      final geometry = AppScrollbarGeometry(
+        trackExtent: 240,
+        viewportExtent: 240,
+        contentExtent: 120,
+        offset: 30,
+        minThumbExtent: 32,
+        fitted: AppScrollbarFitted.filled,
+      );
+
+      expect(geometry.canScroll, isFalse);
+      expect((geometry.thumbStart, geometry.thumbExtent), (0, 240));
+      expect(geometry.offsetForThumbStart(100), 0);
+    });
+
     test('offset and thumb start round-trip', () {
       final geometry = AppScrollbarGeometry(
         trackExtent: 300,
@@ -94,6 +112,7 @@ void main() {
       double initialOffset = 0,
       VoidCallback? onChangeEnd,
       bool enabled = true,
+      AppScrollbarFitted fitted = AppScrollbarFitted.empty,
     }) async {
       var offset = initialOffset;
       await tester.pumpWidget(
@@ -118,6 +137,7 @@ void main() {
                   onOffsetChanged: (next) => setState(() => offset = next),
                   onChangeEnd: onChangeEnd,
                   enabled: enabled,
+                  fitted: fitted,
                 ),
               ),
             ),
@@ -361,9 +381,9 @@ void main() {
     });
 
     // 🗣️F-692 (유저 2026-12-10): 「역시 필요해지면 보이도록 … 공간은
-    // 지금처럼 항상 차지」 — the timeline rails stand so whenever the layer
-    // list is short, and a panel's list whenever it fits. ↩️A full-lane
-    // thumb stood there, lit by a press so it would not read as dead.
+    // 지금처럼 항상 차지」 — a panel's list stands so whenever it fits.
+    // ↩️A full-lane thumb stood there, lit by a press so it would not read
+    // as dead — as the timeline's and the conte panel's bars still do (F-697).
     testWidgets('with nothing to scroll the lane stays and holds no thumb; '
         'it comes when there is something to scroll', (tester) async {
       await pumpBar(
@@ -380,6 +400,32 @@ void main() {
       await pumpBar(tester, axis: Axis.vertical);
       expect(tester.getSize(lane), const Size(14, laneSize));
       expect(thumb, findsOneWidget);
+    });
+
+    // 🗣️F-697 (유저 2026-12-12): 「타임라인/콘티패널의 스크롤바만 예외로
+    // 안차도 항상 보이도록」.
+    testWidgets('a filled lane with nothing to scroll stands a thumb as long '
+        'as itself, lit by a press like any thumb', (tester) async {
+      final offsetOf = await pumpBar(
+        tester,
+        axis: Axis.vertical,
+        viewportExtent: 300,
+        contentExtent: 100,
+        fitted: AppScrollbarFitted.filled,
+      );
+      final thumb = find.byKey(const ValueKey<String>('app-scrollbar-thumb'));
+      expect(tester.getSize(thumb), const Size(14, laneSize));
+
+      final gesture = await tester.startGesture(tester.getCenter(thumb));
+      await tester.pump();
+      expect(thumbColour(tester), AppColors.accent);
+      await gesture.moveBy(const Offset(0, 40));
+      await gesture.up();
+      await tester.pump();
+      expect(
+        (thumbColour(tester), offsetOf()),
+        (AppColors.hairlineStrong, 0),
+      );
     });
 
     testWidgets('hovering brightens the thumb to white', (tester) async {
