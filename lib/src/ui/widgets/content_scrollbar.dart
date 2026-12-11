@@ -26,9 +26,13 @@ import 'app_scrollbar.dart';
 /// lane beside the content IS this content's bar, and a second one laid over
 /// it would be the double bar `scrollbar-law` deleted twice.
 ///
-/// When the content fits, the thumb fills the lane — the shared geometry's
-/// rule — so the lane stays: 「항상 보이도록」, and CLAUDE.md's 「스크롤바를
-/// 자동으로 숨기지 않는다」.
+/// 🗣️F-692 (유저 2026-12-10): 「패널 지금 스크롤바 항상 보이게 했는데,
+/// 역시 필요해지면 보이도록. 세로스크롤바같은거. 공간은 지금처럼 항상
+/// 차지」 — the lane is always taken, and the thumb stands in it only while
+/// the content scrolls (the shared geometry's rule, [AppScrollbarGeometry]).
+/// ⛔Not CLAUDE.md's 「자동 숨김」: nothing hides when the pointer leaves or
+/// time passes. ↩️H35's 「항상 보이도록」 filled the lane with the thumb
+/// while the content fit.
 class ContentScrollbar extends StatefulWidget {
   const ContentScrollbar({super.key, required this.builder, this.controller});
 
@@ -52,13 +56,39 @@ class ContentScrollbar extends StatefulWidget {
 class _ContentScrollbarState extends State<ContentScrollbar> {
   ScrollController? _owned;
 
+  /// How the content's scrollable stands besides its offset — its view's
+  /// length and how far it scrolls — as it last said.
+  ///
+  /// 🚨F-692: the thumb comes and goes with whether the content scrolls,
+  /// and a panel's list grows and shrinks INSIDE the builder with nothing
+  /// around it built again, while a controller rings for an offset alone.
+  /// So the bar hears its scrollable say so, and is built again for a new
+  /// shape, never for an offset. ↩️It looked again only after a build of
+  /// its own (`AppControllerScrollbar`), and a list grown under a still
+  /// offset kept the bar it had.
+  final _shape = ValueNotifier<({double view, double reach})?>(null);
+
   ScrollController get _controller =>
       widget.controller ?? (_owned ??= ScrollController());
 
   @override
   void dispose() {
+    _shape.dispose();
     _owned?.dispose();
     super.dispose();
+  }
+
+  /// Its own scrollable's word, not one nested in the content's (depth 0,
+  /// as Flutter's own bars ask) — said after the frame, so it may build.
+  bool _heard(ScrollMetricsNotification notification) {
+    if (notification.depth == 0) {
+      final metrics = notification.metrics;
+      _shape.value = (
+        view: metrics.viewportDimension,
+        reach: metrics.maxScrollExtent,
+      );
+    }
+    return false;
   }
 
   @override
@@ -74,7 +104,12 @@ class _ContentScrollbarState extends State<ContentScrollbar> {
       children: [
         Padding(
           padding: EdgeInsets.only(right: lane),
-          child: UnbarredScrollable(child: widget.builder(context, controller)),
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: _heard,
+            child: UnbarredScrollable(
+              child: widget.builder(context, controller),
+            ),
+          ),
         ),
         Positioned(
           top: 0,
@@ -87,9 +122,12 @@ class _ContentScrollbarState extends State<ContentScrollbar> {
           // used to wear the timeline rails' groove — a level below the
           // content beside it, not a panel of its own — and the rails let go
           // of theirs in the same round.
-          child: AppControllerScrollbar(
-            controller: controller,
-            axis: Axis.vertical,
+          child: ValueListenableBuilder(
+            valueListenable: _shape,
+            builder: (context, _, _) => AppControllerScrollbar(
+              controller: controller,
+              axis: Axis.vertical,
+            ),
           ),
         ),
       ],

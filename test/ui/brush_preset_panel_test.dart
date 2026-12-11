@@ -607,10 +607,12 @@ void main() {
     );
   });
 
-  testWidgets('🚨H35: the rail and the list each keep a bar in view — with '
-      'nothing to scroll, too', (tester) async {
+  testWidgets('🚨H35: the rail and the list each keep a lane for their bar — '
+      'with nothing to scroll, too', (tester) async {
     // 유저 2026-09-11: 「그룹쪽이랑 브러시리스트쪽. 그니까 내용물에
-    // 공통적으로 스크롤바 넣자. 항상 보이도록」.
+    // 공통적으로 스크롤바 넣자. 항상 보이도록」 — the lane; F-692 (12-10:
+    // 「필요해지면 보이도록 … 공간은 지금처럼 항상 차지」) took the thumb
+    // out of it while nothing scrolls (`app_scrollbar_test`).
     await _pumpPanel(
       tester,
       groups: const [BrushGroup(id: _ink, name: 'Ink')],

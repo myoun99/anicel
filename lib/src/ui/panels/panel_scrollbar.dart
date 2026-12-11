@@ -15,10 +15,11 @@ import '../widgets/app_scrollbar.dart';
 /// width is the scarce axis — the tool rail cannot spend a lane to announce
 /// a scrollbar it does not need.
 ///
-/// The other kind — always visible, in its own reserved lane — is not a
-/// mode of this widget: the timeline and the canvas own that shape in
-/// their own rail widgets, where the lane is part of the grid's geometry
-/// rather than something laid over content.
+/// The other kind — in its own reserved lane, which stays whether or not
+/// there is a thumb in it (F-692) — is not a mode of this widget: the
+/// timeline and the canvas own that shape in their own rail widgets, where
+/// the lane is part of the grid's geometry rather than something laid over
+/// content, and a panel's content in `ContentScrollbar`.
 ///
 /// 🆕This is also what `AppScrollBehavior` hands every ordinary scrollable
 /// in the app, so it is the app's general scrollbar and not only the

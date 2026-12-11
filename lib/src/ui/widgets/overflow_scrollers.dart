@@ -25,8 +25,10 @@ import 'app_scrollbar.dart';
 /// short of its floor — the bottom for a [minWidth], the right for a
 /// [minHeight] — and none while the room holds it. An axis with no floor
 /// can never scroll and never has one. ⚠️The user's exception to 「없다가
-/// 생기는 UI 금지」 is THIS lane alone: a list's bar inside a panel stays,
-/// as every other bar does. 🗣️Its Q1 (12-08: 「지금처럼 멈춘다 — 막대는
+/// 생기는 UI 금지」 that takes the ROOM away too is THIS lane alone: a
+/// list's bar inside a panel keeps its lane, as every other bar does, and
+/// only its thumb waits for something to scroll (F-692, 12-10 —
+/// [AppScrollbarGeometry]). 🗣️Its Q1 (12-08: 「지금처럼 멈춘다 — 막대는
 /// 필요할 때만」): the timeline's and the conte's floors stay, the dock's
 /// splitter stopping on them, so their lane comes only in a window too
 /// short to give them — the card's other half, those two floors taken
