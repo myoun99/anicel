@@ -31,3 +31,9 @@ String firstUnusedName(
     firstIndex: firstIndex,
   ),
 );
+
+/// The name a new folder is born with: 「Folder N」, the first N no folder
+/// among [names] wears — a layer folder's (`nextFolderName`) and a folder
+/// of the media pool's (I-221) alike.
+String firstFreeFolderName(Iterable<String> names) =>
+    firstUnusedName({...names}, (index) => 'Folder $index');

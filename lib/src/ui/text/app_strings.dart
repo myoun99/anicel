@@ -1378,6 +1378,9 @@ enum AppStrings {
   /// means every same-size candidate is being fetched.
   String get mediaRelinkScanning => _s('mediaRelinkScanning');
   String get mediaRemove => _s('mediaRemove');
+  String get mediaNewFolder => _s('mediaNewFolder');
+  String get mediaRenameFolder => _s('mediaRenameFolder');
+  String get mediaDeleteFolder => _s('mediaDeleteFolder');
 
   /// F-118: removing a pool file something still uses — the question, and
   /// the heading over the list of uses that it and the in-use mark's window
@@ -3350,6 +3353,9 @@ enum AppStrings {
     'mediaRelinkFound': 'Found {m} of {n}. Relink them?',
     'mediaRelinkScanning': 'Reading that folder…',
     'mediaRemove': 'Delete media',
+    'mediaNewFolder': 'New folder',
+    'mediaRenameFolder': 'Rename folder',
+    'mediaDeleteFolder': 'Delete folder',
     'mediaRegisterInProject': 'Keep inside the project file',
     'mediaExportWav': 'Export as WAV',
     'mediaExportWavNoAudio': 'This asset has no audio to export.',
@@ -5280,6 +5286,9 @@ enum AppStrings {
     'mediaRelinkFound': '{n} 件中 {m} 件が見つかりました。再リンクしますか？',
     'mediaRelinkScanning': 'フォルダーを読み込み中…',
     'mediaRemove': 'メディアを削除',
+    'mediaNewFolder': '新規フォルダー',
+    'mediaRenameFolder': 'フォルダー名を変更',
+    'mediaDeleteFolder': 'フォルダーを削除',
     'mediaRegisterInProject': 'プロジェクトファイルに取り込む',
     'mediaExportWav': 'WAVで書き出す',
     'mediaExportWavNoAudio': 'この素材には書き出せる音声がありません。',
@@ -7417,6 +7426,9 @@ enum AppStrings {
     'mediaRelinkFound': '{n}개 중 {m}개를 찾았습니다. 다시 연결할까요?',
     'mediaRelinkScanning': '폴더를 읽는 중…',
     'mediaRemove': '미디어 삭제',
+    'mediaNewFolder': '새 폴더',
+    'mediaRenameFolder': '폴더 이름 변경',
+    'mediaDeleteFolder': '폴더 삭제',
     'mediaRegisterInProject': '프로젝트 파일에 품기',
     'mediaExportWav': 'WAV로 내보내기',
     'mediaExportWavNoAudio': '이 소재에는 내보낼 오디오가 없습니다.',
@@ -9602,6 +9614,9 @@ enum AppStrings {
     'mediaFindInFolder': 'Chercher dans un dossier',
     'mediaRelinkFound': '{m} sur {n} trouvés. Les relier ?',
     'mediaRemove': 'Supprimer le média',
+    'mediaNewFolder': 'Nouveau dossier',
+    'mediaRenameFolder': 'Renommer le dossier',
+    'mediaDeleteFolder': 'Supprimer le dossier',
     'mediaRegisterInProject': 'Conserver dans le fichier de projet',
     'mediaExportWav': 'Exporter en WAV',
     'mediaExportWavNoAudio': "Cet élément n'a pas d'audio à exporter.",
@@ -11803,6 +11818,9 @@ enum AppStrings {
     'mediaFindInFolder': '在文件夹中查找',
     'mediaRelinkFound': '在 {n} 个中找到 {m} 个。要重新链接吗？',
     'mediaRemove': '删除媒体',
+    'mediaNewFolder': '新建文件夹',
+    'mediaRenameFolder': '重命名文件夹',
+    'mediaDeleteFolder': '删除文件夹',
     'mediaRegisterInProject': '收入项目文件',
     'mediaExportWav': '导出为 WAV',
     'mediaExportWavNoAudio': '此素材没有可导出的音频。',

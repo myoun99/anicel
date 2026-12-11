@@ -78,6 +78,12 @@ const ledger = <String, Why>{
   "media/media_pool_panel.dart | 'media-asset-menu-relink'": Why.declined,
   "media/media_pool_panel.dart | 'media-asset-menu-remove'": Why.declined,
   "media/media_pool_panel.dart | 'media-asset-menu-rename'": Why.declined,
+  // I-221 (2026-12-12): a folder line's ⋮ is a row's menu as a file's is;
+  // its 「새 폴더」 holds the line pressed, and on the pool's empty space it
+  // is the sill's button again — 「패널 안 항목」 (F-580) as that one is.
+  "media/media_pool_panel.dart | 'media-folder-menu-delete'": Why.declined,
+  "media/media_pool_panel.dart | 'media-folder-menu-rename'": Why.declined,
+  "media/media_pool_panel.dart | 'media-menu-new-folder'": Why.declined,
   // The line's 쓰는 곳 as its press menu's last row (the-shared-context-
   // menu-spreads-to-more-panels-Q1, 12-03) — a file's row, as the ⋮'s are.
   "media/media_pool_panel.dart | 'media-asset-in-use-\${asset.path}'":

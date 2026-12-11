@@ -6,6 +6,7 @@ import 'export_overrides.dart';
 import 'layer.dart';
 import 'layer_link_registry.dart';
 import 'media_asset.dart';
+import 'media_folder.dart';
 import 'media_viewer_bookmark.dart';
 import 'pasteboard_bounds.dart';
 import 'project_background.dart';
@@ -87,8 +88,10 @@ class Project {
     ExportProjectOverrides? exportOverrides,
     MediaViewerBookmarks mediaViewerBookmarks = const {},
     List<ProjectFontFile> fonts = const [],
+    List<MediaFolder> mediaFolders = const [],
   }) : mediaViewerBookmarks = frozenMap(mediaViewerBookmarks),
        fonts = frozenList(fonts),
+       mediaFolders = frozenList(mediaFolders),
        // A project is given its timelines, or the tracks of its one.
        assert(timelines == null || (tracks == null && trailingFrames == 0)),
        assert(timelines?.isNotEmpty ?? tracks != null),
@@ -248,6 +251,10 @@ class Project {
   /// always opens with a complete pool.
   final List<MediaAsset> mediaAssets;
 
+  /// The media pool's folders ([MediaFolder]), in the order the pool lists
+  /// them — what each file's `MediaAsset.folderId` points at.
+  final List<MediaFolder> mediaFolders;
+
   /// The font files REGISTERED with this project — the ones it carries
   /// inside its own file, so that its texts are set in the same letters on
   /// a machine that was never brought those fonts ([ProjectFontFile]).
@@ -328,6 +335,7 @@ class Project {
     TimesheetInfo? timesheetInfo,
     CameraInstructionSet? cameraInstructions,
     List<MediaAsset>? mediaAssets,
+    List<MediaFolder>? mediaFolders,
     MediaViewerBookmarks? mediaViewerBookmarks,
     int? trailingFrames,
     RulerMarkers? rulerMarkers,
@@ -375,6 +383,7 @@ class Project {
       timesheetInfo: timesheetInfo ?? this.timesheetInfo,
       cameraInstructions: cameraInstructions ?? this.cameraInstructions,
       mediaAssets: mediaAssets ?? this.mediaAssets,
+      mediaFolders: mediaFolders ?? this.mediaFolders,
       linkRegistry: linkRegistry ?? this.linkRegistry,
       audioSampleRate: audioSampleRate ?? this.audioSampleRate,
       audioSpeedNumerator: audioSpeedNumerator ?? this.audioSpeedNumerator,
@@ -413,6 +422,10 @@ class Project {
     'timesheetInfo': timesheetInfo.toJson(),
     'cameraInstructions': cameraInstructions.toJson(),
     'mediaAssets': mediaAssets.map((asset) => asset.toJson()).toList(),
+    // Omitted when empty: a pool of no folder keeps the JSON it had before
+    // the pool had folders.
+    if (mediaFolders.isNotEmpty)
+      'mediaFolders': [for (final folder in mediaFolders) folder.toJson()],
     // Omitted when empty: a project that carries no font keeps the JSON it
     // had before fonts could be carried.
     if (fonts.isNotEmpty)
@@ -494,6 +507,10 @@ class Project {
       mediaAssets: reconciledMediaAssets(storedAssets, [
         for (final timeline in timelines) ...timeline.tracks,
       ]),
+      mediaFolders: [
+        for (final folder in json['mediaFolders'] as List<dynamic>? ?? const [])
+          MediaFolder.fromJson(folder as Map<String, dynamic>),
+      ],
       linkRegistry: json['linkRegistry'] == null
           ? null
           : LayerLinkRegistry.fromJson(
@@ -541,6 +558,7 @@ class Project {
           other.timesheetInfo == timesheetInfo &&
           other.cameraInstructions == cameraInstructions &&
           listEquals(other.mediaAssets, mediaAssets) &&
+          listEquals(other.mediaFolders, mediaFolders) &&
           other.linkRegistry == linkRegistry &&
           other.audioSampleRate == audioSampleRate &&
           other.audioSpeedNumerator == audioSpeedNumerator &&
@@ -563,6 +581,7 @@ class Project {
     timesheetInfo,
     cameraInstructions,
     Object.hashAll(mediaAssets),
+    Object.hashAll(mediaFolders),
     linkRegistry,
     audioSampleRate,
     audioSpeedNumerator,

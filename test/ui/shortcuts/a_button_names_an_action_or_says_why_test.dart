@@ -282,6 +282,10 @@ const ledger = <String, Why>{
   "envelope/cut_envelope_tab_host.dart | 'envelope-format-button'":
       Why.declined,
   "media/media_pool_panel.dart | 'media-import-button'": Why.declined,
+  // I-221 (2026-12-12): the pool's new folder, right of its import on the
+  // same sill — 「패널 안 항목」 as the import is.
+  "media/media_pool_folder_doors.dart | 'media-new-folder-button'":
+      Why.declined,
   "timesheet_tab_host.dart | 'timesheet-format-button'": Why.declined,
   "timesheet_tab_host.dart | 'timesheet-data-mode-toggle-button'":
       Why.declined,

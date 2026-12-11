@@ -101,6 +101,7 @@ import '../services/import/import_layer_spot.dart';
 import 'media/media_asset_drag_data.dart';
 import 'media/media_asset_drop_target.dart';
 import 'media/media_drop_verdict.dart';
+import 'media/media_pool_folder_doors.dart';
 import 'media/media_pool_panel.dart';
 import 'media/media_pool_view.dart';
 import 'media/media_preset_flow.dart';

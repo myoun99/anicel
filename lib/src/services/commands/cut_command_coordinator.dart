@@ -26,6 +26,7 @@ import '../../models/layer_mark.dart';
 import '../../models/layer_process.dart';
 import '../../models/timeline_repeat.dart' show rederiveRunBehaviors;
 import '../../models/media_asset.dart';
+import '../../models/media_folder.dart';
 import '../../models/media_reference.dart';
 import '../../models/new_row_placement.dart' show newRowPlacement;
 import '../../models/pasteboard_bounds.dart' show PasteboardSize;
@@ -1703,18 +1704,23 @@ class CutCommandCoordinator {
   }
 
   /// Replaces the project's media pool (import/rename/remove); one undo
-  /// step, no-op when unchanged. Never touches clip references.
+  /// step, no-op when unchanged. Never touches clip references. [folders],
+  /// when given, are the pool's folders in the same step (I-221).
   void updateMediaAssets(
     List<MediaAsset> mediaAssets, {
+    List<MediaFolder>? folders,
     String description = 'Edit media pool',
   }) {
-    if (listEquals(repository.requireProject().mediaAssets, mediaAssets)) {
+    final project = repository.requireProject();
+    if (listEquals(project.mediaAssets, mediaAssets) &&
+        (folders == null || listEquals(project.mediaFolders, folders))) {
       return;
     }
     historyManager.execute(
       UpdateMediaAssetsCommand(
         repository: repository,
         mediaAssets: mediaAssets,
+        mediaFolders: folders,
         description: description,
       ),
     );

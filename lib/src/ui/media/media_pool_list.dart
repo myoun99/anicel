@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../models/media_asset.dart';
+import 'media_pool_lines.dart';
 import '../input/pen_friendly_scroll_controller.dart';
 import '../input/scroller_press_hold.dart';
 import '../layout/device_grid_scroll_controller.dart' show singleScrollPixelsOf;
@@ -65,14 +66,16 @@ final class MediaPoolColumn {
 class MediaPoolList extends StatefulWidget {
   const MediaPoolList({
     super.key,
-    required this.assets,
+    required this.lines,
     required this.columns,
     required this.nameLabel,
     required this.nameOf,
     required this.lineOf,
+    this.emptySpace = const SizedBox.expand(),
   });
 
-  final List<MediaAsset> assets;
+  /// The folders and the files, top to bottom ([mediaPoolLines]).
+  final List<MediaPoolLine> lines;
   final List<MediaPoolColumn> columns;
 
   /// The head over the names.
@@ -88,10 +91,14 @@ class MediaPoolList extends StatefulWidget {
   /// the lines either way. ↩️The whole line was the grip: a drag that began
   /// on a column carried the file off, and the columns had no way to be
   /// scrolled by hand.
-  final Widget Function(BuildContext context, MediaAsset asset) nameOf;
+  final Widget Function(BuildContext context, MediaPoolLine line) nameOf;
 
   /// [line] as the pool hands it out — the menu a press on any of it opens.
-  final Widget Function(MediaAsset asset, Widget line) lineOf;
+  final Widget Function(MediaPoolLine line, Widget drawn) lineOf;
+
+  /// What fills the view under the last line — the pool's empty space,
+  /// pressed or let go on as the pool's own (I-221).
+  final Widget emptySpace;
 
   /// How wide the names stand — all of the view where it is narrower.
   static const double nameWidth = 200;
@@ -142,7 +149,9 @@ class _MediaPoolListState extends State<MediaPoolList> {
               heads.widest([column.label]),
               cells.widest([
                     ...column.keepsRoomFor,
-                    for (final asset in widget.assets) column.wordOf(asset),
+                    for (final line in widget.lines)
+                      if (line case MediaPoolFileLine(:final asset))
+                        column.wordOf(asset),
                   ]) +
                   (column.iconOf == null ? 0 : _iconSize + _iconGap),
             ).ceilToDouble() +
@@ -259,26 +268,47 @@ class _MediaPoolListState extends State<MediaPoolList> {
           Expanded(
             child: ContentScrollbar(
               controller: _down,
-              builder: (context, controller) => ListView.builder(
+              builder: (context, controller) => CustomScrollView(
                 controller: controller,
-                padding: EdgeInsets.zero,
-                itemExtent: timelineLayerRowHeightIn(context),
-                itemCount: widget.assets.length,
-                itemBuilder: (context, index) {
-                  final asset = widget.assets[index];
-                  return widget.lineOf(
-                    asset,
-                    _line(
-                      nameWidth,
-                      widths,
-                      name: widget.nameOf(context, asset),
-                      cells: [
-                        for (final column in widget.columns)
-                          _cell(column, asset),
-                      ],
+                slivers: [
+                  SliverFixedExtentList(
+                    itemExtent: timelineLayerRowHeightIn(context),
+                    delegate: SliverChildBuilderDelegate(
+                      childCount: widget.lines.length,
+                      (context, index) {
+                        final line = widget.lines[index];
+                        return widget.lineOf(
+                          line,
+                          _line(
+                            nameWidth,
+                            widths,
+                            name: widget.nameOf(context, line),
+                            // A folder's line says nothing under the
+                            // columns: they are questions of a file.
+                            cells: [
+                              for (final column in widget.columns)
+                                switch (line) {
+                                  MediaPoolFileLine(:final asset) => _cell(
+                                    column,
+                                    asset,
+                                  ),
+                                  MediaPoolFolderLine() =>
+                                    const SizedBox.shrink(),
+                                },
+                            ],
+                          ),
+                        );
+                      },
                     ),
-                  );
-                },
+                  ),
+                  // The view's empty space under the lines, a box of its
+                  // own: no line stands in it, so what is pressed or let
+                  // go there is the pool's, never a line's (I-221).
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: widget.emptySpace,
+                  ),
+                ],
               ),
             ),
           ),

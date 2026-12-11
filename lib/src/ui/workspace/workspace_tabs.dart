@@ -1040,6 +1040,11 @@ class _WorkspaceTabs {
               mediaPoolImportButton(
                 onPressed: () => unawaited(_state._pickAndOpen(toPool: true)),
               ),
+              // 🗣️I-221: right of the import.
+              mediaPoolFolderButton(
+                onPressed: () =>
+                    _state.widget.session.mediaPool.addMediaFolder(),
+              ),
             ],
             settings: () => mediaPoolSettingsEntries(_state._mediaPoolView),
           ),
@@ -1056,6 +1061,16 @@ class _WorkspaceTabs {
             ]),
             builder: (context, _) => MediaPoolPanel(
               assets: _state.widget.session.mediaPool.mediaAssets,
+              folders: _state.widget.session.mediaPool.mediaFolders,
+              folderVerbs: MediaPoolFolderVerbs(
+                add: _state.widget.session.mediaPool.addMediaFolder,
+                rename: _state.widget.session.mediaPool.renameMediaFolder,
+                toggle:
+                    _state.widget.session.mediaPool.toggleMediaFolderCollapsed,
+                move: _state.widget.session.mediaPool.moveIntoMediaFolder,
+                delete: _state.widget.session.mediaPool.deleteMediaFolder,
+                filesIn: _state.widget.session.mediaPool.mediaAssetsInFolder,
+              ),
               // F-118: one list per file — the mark, its window and the
               // remove's question all read the session's answer.
               usesOf: (path) => _state.widget.session.mediaPool

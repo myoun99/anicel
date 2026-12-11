@@ -27,7 +27,9 @@ import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../core/first_unused.dart';
 import '../../models/media_asset.dart';
+import '../../models/media_folder.dart';
 import '../../models/timeline_coverage.dart';
 import '../../models/timesheet_sheet_kind.dart';
 import '../../models/track_id.dart';
@@ -326,6 +328,158 @@ class MediaPool {
         else
           asset,
     ], description: 'Edit placement preset');
+    _changes.notifyChanged();
+  }
+
+  /// The pool's folders, in the order it lists them (I-221).
+  List<MediaFolder> get mediaFolders =>
+      _project.repository.requireProject().mediaFolders;
+
+  /// A new folder of the pool, at once — 🗣️I-221 (유저 2026-12-12):
+  /// 「폴더아이콘 버튼 둬서 누르면 폴더생김」 · 「미디어풀 빈 공간이나 항목
+  /// 클릭해도 폴더 생성 존재하게」. Named as a layer folder is born
+  /// ([firstFreeFolderName]); one undo step. Its id, for the caller that
+  /// stands on it.
+  ///
+  /// [holdingFile] or [holdingFolder] is the line the press that made it
+  /// was on: as F-563's layer folder holds the rows selected (「선택한
+  /// 레이어들 폴더안에」), the folder is born where that line stood and
+  /// takes it in — the pool's press menu lists only what acts on the line
+  /// pressed (its Q1). Holding none, it is born at the top of the pool.
+  MediaFolderId addMediaFolder({
+    String? holdingFile,
+    MediaFolderId? holdingFolder,
+  }) {
+    final folders = mediaFolders;
+    final taken = {for (final folder in folders) folder.id.value};
+    final id = MediaFolderId(
+      'media-folder-'
+      '${firstUnusedIndex((n) => taken.contains('media-folder-$n'))}',
+    );
+    final file = holdingFile == null
+        ? null
+        : _project.repository.requireProject().mediaAssetByPath(holdingFile);
+    final folder = folders.byId(holdingFolder);
+    _project.cutCommandCoordinator.updateMediaAssets(
+      [
+        for (final asset in mediaAssets)
+          if (identical(asset, file)) asset.copyWith(folderId: id) else asset,
+      ],
+      folders: [
+        for (final each in folders)
+          if (identical(each, folder)) each.copyWith(folderId: id) else each,
+        MediaFolder(
+          id: id,
+          name: firstFreeFolderName([for (final f in folders) f.name]),
+          folderId: folders.standing(file?.folderId ?? folder?.folderId),
+        ),
+      ],
+      description: 'Add folder',
+    );
+    _changes.notifyChanged();
+    return id;
+  }
+
+  /// Renames the [id] folder; one undo step.
+  void renameMediaFolder(MediaFolderId id, String name) => _editFolder(
+    id,
+    (folder) => folder.copyWith(name: name),
+    description: 'Rename folder',
+  );
+
+  /// Folds the [id] folder shut, or opens it — undoable, as a layer
+  /// folder's fold is (유저 2026-08-29: 「접기도 마찬가지야. 폴더든
+  /// 어태치든」).
+  void toggleMediaFolderCollapsed(MediaFolderId id) => _editFolder(
+    id,
+    (folder) => folder.copyWith(collapsed: !folder.collapsed),
+    description: 'Fold folder',
+  );
+
+  void _editFolder(
+    MediaFolderId id,
+    MediaFolder Function(MediaFolder folder) edit, {
+    required String description,
+  }) {
+    _project.cutCommandCoordinator.updateMediaAssets(
+      mediaAssets,
+      folders: [
+        for (final folder in mediaFolders)
+          if (folder.id == id) edit(folder) else folder,
+      ],
+      description: description,
+    );
+    _changes.notifyChanged();
+  }
+
+  /// Puts the files at [paths] and the [folders] in [into] — null for the
+  /// top of the pool — as one undo step: what a drag of them let go on a
+  /// folder does, as a layer row let go on a layer folder goes in it.
+  ///
+  /// A folder is never put in itself or in a folder it holds — a chain
+  /// that loops is a folder no line can show — so such a folder stays
+  /// where it was, and the rest still go.
+  void moveIntoMediaFolder({
+    Set<String> paths = const {},
+    Set<MediaFolderId> folders = const {},
+    required MediaFolderId? into,
+  }) {
+    final all = mediaFolders;
+    final target = all.standing(into);
+    _project.cutCommandCoordinator.updateMediaAssets(
+      [
+        for (final asset in mediaAssets)
+          if (paths.contains(asset.path))
+            asset.copyWith(folderId: target)
+          else
+            asset,
+      ],
+      folders: [
+        for (final folder in all)
+          // [MediaFolderQueries.holds] counts the folder itself.
+          if (folders.contains(folder.id) && !all.holds(folder.id, target))
+            folder.copyWith(folderId: target)
+          else
+            folder,
+      ],
+      description: 'Move into folder',
+    );
+    _changes.notifyChanged();
+  }
+
+  /// The files of the [id] folder, and of every folder in it — what
+  /// deleting it takes ([deleteMediaFolder]), and what the panel asks
+  /// about first when any of them is in use.
+  List<MediaAsset> mediaAssetsInFolder(MediaFolderId id) {
+    final folders = mediaFolders;
+    return [
+      for (final asset in mediaAssets)
+        if (folders.holds(id, asset.folderId)) asset,
+    ];
+  }
+
+  /// Deletes the [id] folder, every folder in it and every file in them,
+  /// each with every use of it ([removeMediaAsset]) — ONE undo step. The
+  /// layer folder's delete takes every row it holds (「Deletes [folder]
+  /// and every row it holds」) and the brush group's every preset; the
+  /// pool's is the same law, and the panel asks first when anything uses
+  /// a file it takes, as a file's own remove does.
+  void deleteMediaFolder(MediaFolderId id) {
+    final going = mediaAssetsInFolder(id);
+    _project.historyManager.runAsOneStep('Delete folder', () {
+      for (final asset in going) {
+        removeMediaAsset(asset.path);
+      }
+      final folders = mediaFolders;
+      _project.cutCommandCoordinator.updateMediaAssets(
+        mediaAssets,
+        folders: [
+          for (final folder in folders)
+            if (folder.id != id && !folders.holds(id, folder.folderId)) folder,
+        ],
+        description: 'Delete folder',
+      );
+    });
     _changes.notifyChanged();
   }
 
