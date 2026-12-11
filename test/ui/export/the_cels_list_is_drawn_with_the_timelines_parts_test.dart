@@ -547,8 +547,8 @@ void main() {
   });
 
   testWidgets('eight timeline rows tall under its band — F-688\'s taller '
-      'rows show fewer in it — with both bars standing in lanes of their '
-      'own, the vertical one at the far left', (tester) async {
+      'rows show fewer in it — with a lane of its own for each bar, the '
+      'vertical one at the far left', (tester) async {
     await pumpBoard(tester);
     final context = tester.element(find.byType(ExportCelsBoard));
     final board = tester.getRect(keyed('export-cels-board'));
@@ -577,9 +577,13 @@ void main() {
       reason: 'under the blocks it scrolls, not under the rail that stays',
     );
     expect(across.bottom, board.bottom - 1);
-    // Five rows scroll nothing: the bars stand all the same.
-    expect(keyed('export-cels-board-vertical-thumb'), findsOneWidget);
-    expect(keyed('export-cels-board-horizontal-thumb'), findsOneWidget);
+    // Five rows scroll nothing, and their blocks run past no edge: the
+    // lanes stand all the same (measured above), and hold no thumb till
+    // there is something to scroll (F-692, 유저 2026-12-10 — F-692-Q1 asks
+    // whether this window keeps F-552's always-there one). ↩️A thumb stood
+    // in each.
+    expect(keyed('export-cels-board-vertical-thumb'), findsNothing);
+    expect(keyed('export-cels-board-horizontal-thumb'), findsNothing);
   });
 
   testWidgets('it lays out at its minimum width without running over', (

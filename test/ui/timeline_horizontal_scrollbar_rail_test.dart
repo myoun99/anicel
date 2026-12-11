@@ -131,9 +131,10 @@ void main() {
     expect(thumbPositioned(tester).width, 32);
   });
 
-  testWidgets('thumb fills viewport when content does not exceed viewport', (
-    tester,
-  ) async {
+  // 🗣️F-692 (유저 2026-12-10): 「필요해지면 보이도록 … 공간은 지금처럼
+  // 항상 차지」. ↩️The thumb filled the lane.
+  testWidgets('content that does not exceed the viewport: the lane stays, '
+      'and holds no thumb', (tester) async {
     final controller = ScrollController();
     addTearDown(controller.dispose);
 
@@ -145,7 +146,8 @@ void main() {
       height: 16,
     );
 
-    expect(thumbPositioned(tester).width, 240);
+    expect(tester.getSize(find.byKey(trackKey)).width, 240);
+    expect(find.byKey(thumbKey), findsNothing);
   });
 
   testWidgets(
