@@ -137,11 +137,16 @@ void main() {
       addTearDown(second.dispose);
 
       await _pumpStoryboardPanel(tester, _twoCutProject(), stoodCut: first);
-      expect(first.listeners, isPositive);
+      final heard = first.listeners;
+      expect(heard, isPositive);
 
       await _pumpStoryboardPanel(tester, _twoCutProject(), stoodCut: second);
       expect(first.listeners, 0, reason: 'the teller let go of is not heard');
-      expect(second.listeners, isPositive);
+      expect(
+        second.listeners,
+        heard,
+        reason: 'the one handed now is heard as the first was',
+      );
 
       await tester.pumpWidget(const SizedBox());
       expect(second.listeners, 0, reason: 'a panel gone hears nothing');
