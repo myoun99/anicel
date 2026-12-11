@@ -1678,13 +1678,26 @@ impl Composite {
     /// compiles, up to 510 ms there — at every plan binding another count
     /// of pages since each count is its own pass. ↩️The full one stood in
     /// for every pass not yet made.
+    ///
+    /// A pass a surface is shown by asks too, behind every pass asked for,
+    /// for the one like it that reads in every mode a camera does
+    /// ([`ResampleModes::CAMERA`]): a pinch that takes the camera past
+    /// 100% or 50% asks for a pass of another mode, and finds that one
+    /// made to stand in. 🗣️유저 2026-12-11 on a Galaxy Tab (the card
+    /// above): 「터치로 줌 조작이 아이패드보다 1초늦게 따라오는듯」 — a
+    /// session's first pinch into a mode found no pass made that reads it,
+    /// and the full one stood in, 130 to 167 ms a frame there, through its
+    /// own pass's compile.
     fn pass(&self, engine: &Engine, wanted: Compiled) -> (wgpu::ComputePipeline, usize) {
         let widest = self.pages.per_pass();
-        if wanted == Compiled::full(wanted.surface, widest) {
+        let full = Compiled::full(wanted.surface, widest);
+        if wanted == full {
             return (self.full(engine, wanted.surface), widest);
         }
         let (made, begins) = self.passes.asked(wanted);
-        if begins {
+        let camera = Compiled { modes: wanted.modes.and(ResampleModes::CAMERA), ..wanted };
+        let readies = wanted.surface.is_some() && camera != full && self.passes.asked_behind(camera);
+        if begins || readies {
             self.compile_apart(engine);
         }
         if let Some(made) = made {
@@ -2437,7 +2450,7 @@ impl Compiled {
     fn takes(&self, wanted: &Self) -> bool {
         self.surface == wanted.surface
             && self.variant == wanted.variant
-            && self.modes.holds(wanted.modes)
+            && self.modes.reads(wanted.modes)
             && self.levels >= wanted.levels
             && (self.masked || !wanted.masked)
             && (!self.windowed || wanted.windowed)

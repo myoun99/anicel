@@ -2415,6 +2415,41 @@ fn a_pass_made_that_takes_a_plan_stands_in_for_its_own_while_it_compiles() {
     assert!(composite.pass(&engine, own) == (made(own), 1), "its own once made");
 }
 
+// A pass a surface is shown by asks, behind it, for the one like it that
+// reads in every camera mode, which stands in for a plan of another mode
+// while that plan's own compiles; a pass of the tiles asks for none.
+#[test]
+fn a_shown_pass_readies_the_one_that_reads_every_camera_mode() {
+    let engine = rig().engine;
+    let composite = Composite::new(engine).expect("compile the composite");
+    let turned = |mode| {
+        let inverse = [0.8, -0.6, 3.0, 0.6, 0.8, 1.0, 0.0, 0.0, 1.0];
+        let map = ResampleMap::new(inverse, 1.0, mode, 10, 10).expect("a map");
+        ResampleModes::default().with(&map.words())
+    };
+    let shown = Compiled {
+        surface: Some("rgba8unorm"),
+        modes: turned(ResampleMode::Nearest),
+        levels: 1,
+        masked: false,
+        windowed: false,
+        normal: true,
+        pages: 1,
+        variant: 0,
+    };
+    let _ = composite.pass(engine, shown);
+    composite.settle();
+    let camera = Compiled { modes: ResampleModes::CAMERA, ..shown };
+    assert_eq!(composite.passes.asked_for(), [camera, shown], "behind it");
+    let made = composite.passes.made(camera).expect("made");
+    let bilinear = Compiled { modes: turned(ResampleMode::Bilinear), ..shown };
+    assert!(composite.pass(engine, bilinear) == (made, 1), "it stands in");
+    let tiles = Compiled { surface: None, ..shown };
+    let _ = composite.pass(engine, tiles);
+    composite.settle();
+    assert!(!composite.passes.asked_for().contains(&Compiled { surface: None, ..camera }));
+}
+
 // A plan composited on a pass made that takes it, its own still to come,
 // is the picture its own pass makes once made — the rows scene's, pinned.
 #[test]
@@ -3497,7 +3532,9 @@ fn a_composite_switched_to_its_window_asks_for_its_pass_with_it() {
     own.composite.settle();
     let asked = || own.composite.passes.asked_for();
     let first = asked();
-    let [without] = first[..] else { panic!("one pass asked for: {first:?}") };
+    // Its own, and behind it the one that reads every camera mode.
+    let [camera, without] = first[..] else { panic!("its own and the camera's: {first:?}") };
+    assert_eq!(camera, Compiled { modes: ResampleModes::CAMERA, ..without });
     assert!(!without.windowed, "off: its pass has no window");
     // 「기본은 끔」 is the pass that stands in too: what runs while its own
     // compiles, switch off or on, reads no window.
@@ -3505,7 +3542,8 @@ fn a_composite_switched_to_its_window_asks_for_its_pass_with_it() {
     own.composite.window(true);
     let with = Compiled { windowed: true, ..without };
     // Its first ask begins its compile, so nothing of it is made yet: the
-    // pass that runs is its own without the window, not the full one.
+    // pass that runs is its own without the window — reading the fewest
+    // modes of the two made that take it —, not the full one.
     let made_without = own.composite.passes.made(without).expect("its own without the window");
     assert!(own.composite.pass(engine, with) == (made_without, without.pages), "its own without it stands in");
     let _asks = show();

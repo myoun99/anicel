@@ -93,6 +93,18 @@ impl Passes {
         (None, !std::mem::replace(&mut held.compiling, true))
     }
 
+    /// Asks for `wanted` behind every pass asked for — compiled once those
+    /// not made are —, if it was not; and whether the thread that compiles
+    /// apart is the caller's to start, as [`Passes::asked`] says.
+    pub(super) fn asked_behind(&self, wanted: Compiled) -> bool {
+        let mut held = self.held();
+        if held.passes.iter().any(|(asked, _)| *asked == wanted) {
+            return false;
+        }
+        held.passes.insert(0, (wanted, None));
+        !std::mem::replace(&mut held.compiling, true)
+    }
+
     /// The pass to compile next — the latest asked for and not made — or
     /// none: the thread that compiles apart ends on that word, and runs no
     /// longer.
@@ -107,16 +119,17 @@ impl Passes {
 
     /// A pass made that takes `wanted`'s plans ([`Compiled::takes`]), with
     /// what it was compiled for — of those, the one binding the fewest
-    /// pages, then holding the fewest levels: the pages a pass binds are
-    /// what its reads pay for on the Galaxy Tab (`Compiled::pages`) — or
-    /// none.
+    /// pages, then holding the fewest levels, then reading the fewest
+    /// modes: the pages a pass binds are what its reads pay for on the
+    /// Galaxy Tab (`Compiled::pages`), and a mode compiled in costs a pass
+    /// whether it runs or not (resample.wgsl's overrides) — or none.
     pub(super) fn taking(&self, wanted: Compiled) -> Option<(Compiled, wgpu::ComputePipeline)> {
         let held = self.held();
         held.passes
             .iter()
             .filter(|(made_for, _)| made_for.takes(&wanted))
             .filter_map(|(made_for, made)| made.clone().map(|made| (*made_for, made)))
-            .min_by_key(|(made_for, _)| (made_for.pages, made_for.levels))
+            .min_by_key(|(made_for, _)| (made_for.pages, made_for.levels, made_for.modes.count()))
     }
 
     /// `wanted`'s pipeline, made.
