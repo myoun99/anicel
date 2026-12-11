@@ -4,15 +4,14 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/ui/dialogs/size_fields_row.dart';
-import 'package:anicel/src/ui/panels/editor_panel_header.dart';
 import 'package:anicel/src/ui/timeline/layer_opacity_field.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 
 import '../../helpers/number_pad_keyboard.dart';
-import '../../helpers/text_finders.dart';
 
-/// Three shared widgets the audit pulled out of copies, none named by a
-/// test (2026-09-05).
+/// Shared widgets the audit pulled out of copies, none named by a test
+/// (2026-09-05). ↩️Three: the third, a panel's header row, went with the
+/// last panel that wore one (I-212).
 void main() {
   Layer row(String id, {double opacity = 1}) => Layer(
     id: LayerId(id),
@@ -140,41 +139,6 @@ void main() {
       await typeInTheCell(tester, 'canvas-height-field', '9');
 
       expect(changes, 2);
-    });
-  });
-
-  group('the panel header', () {
-    testWidgets('⛔it never repeats the panel title — the TAB names the '
-        'panel', (tester) async {
-      await pump(tester, const EditorPanelHeader(trailing: Text('a control')));
-
-      expect(find.text('a control'), findsOneWidget);
-      expect(find.anyText(), findsOneWidget);
-    });
-
-    testWidgets('🚨its controls are right-aligned and SCROLL when the panel '
-        'is squeezed — a bare Row overflowed at the ~100px a drop-zone '
-        'preview shrinks to', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SizedBox(
-              width: 100,
-              child: EditorPanelHeader(
-                trailing: Row(
-                  children: [
-                    for (var i = 0; i < 8; i += 1)
-                      const SizedBox(width: 40, height: 20),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-
-      expect(tester.takeException(), isNull);
-      expect(find.byType(SingleChildScrollView), findsOneWidget);
     });
   });
 

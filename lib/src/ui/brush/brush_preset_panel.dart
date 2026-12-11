@@ -1233,7 +1233,7 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
       // 5 off each edge of the panel — and where a splitter lies along one,
       // the room the tab group already leaves it is that 5 (F-452: this
       // library was the one whose bar already cleared the band, so it
-      // looks as it did). The header stands between the body and the top.
+      // looks as it did).
       bodyPadding: _offTheEdges(DockSplitterEdges.of(context)),
       // The panel owns its scrolling — two of them, side by side — so the
       // frame must not wrap it in a third.
