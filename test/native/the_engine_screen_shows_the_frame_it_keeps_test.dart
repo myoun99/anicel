@@ -486,14 +486,26 @@ void main() {
 
   // The debug window's switch reaches the composite as the screen is shown
   // (유저 2026-11-25 Q15): thrown, the show's pass with the window is asked
-  // for — a pass of its own to come, so the full one stands in for it —,
-  // and once made it shows what the pass without it showed.
+  // for — a pass of its own to come, compiled apart, its own without the
+  // window standing in for it meanwhile: a pass made that takes the plan,
+  // not the full one (12-11) —, and once made it shows what the pass
+  // without it showed.
   test("a show tells its composite the debug window's switch", () async {
     final screen = EngineStackScreen(engine.composite, engine.letters);
     addTearDown(screen.free);
     addTearDown(MeasurementMode.reset);
     await screen.compose(frameOf(cel(3)));
-    int stoodIn() => engine.composite.engine.compiles.stoodIn;
+    GpuCompiles compiles() => engine.composite.engine.compiles;
+    int stoodIn() => compiles().stoodIn;
+    // The pipelines its compiler made once none is under way.
+    Future<int> madeOnceStill() async {
+      final deadline = DateTime.now().add(const Duration(minutes: 2));
+      while (compiles().underWay > 0) {
+        expect(DateTime.now().isBefore(deadline), isTrue, reason: 'still');
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      return compiles().made;
+    }
 
     // Three quarters: Bilinear, through the window where it is thrown.
     int shown() {
@@ -525,11 +537,18 @@ void main() {
     }
 
     final off = await shownByItsOwn();
+    final made = await madeOnceStill();
     MeasurementMode.tentWindow.value = true;
     final before = stoodIn();
-    expect(shown(), off, reason: 'the full pass, standing in');
-    expect(stoodIn(), greaterThan(before), reason: 'its own to come');
-    expect(await shownByItsOwn(), off, reason: 'the window changes no byte');
+    expect(shown(), off, reason: 'its own without the window, standing in');
+    expect(stoodIn(), before, reason: 'a pass made took it: not the full one');
+    // Its own with the window, compiled apart, comes.
+    final deadline = DateTime.now().add(const Duration(minutes: 2));
+    while (await madeOnceStill() == made) {
+      expect(DateTime.now().isBefore(deadline), isTrue, reason: 'it came');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(shown(), off, reason: 'the window changes no byte');
   });
 
   // The debug window's composite variant reaches the engine as a screen is

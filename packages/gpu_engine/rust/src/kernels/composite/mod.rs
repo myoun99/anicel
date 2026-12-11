@@ -1380,8 +1380,10 @@ impl Composite {
 
     /// Its passes from here on read through a workgroup's window, or no
     /// longer ([`Composite::windowed`]'s why): a plan's pass with it is
-    /// compiled apart the first time one is asked for, the full one standing
-    /// in meanwhile, as any plan's own is. Asks nothing of the device.
+    /// compiled apart the first time one is asked for, a pass made that
+    /// takes the plan standing in meanwhile, as for any plan's own — its
+    /// own without the window where that is made, the window changing no
+    /// byte ([`Self::pass`]). Asks nothing of the device.
     pub(crate) fn window(&self, windowed: bool) {
         self.windowed.store(windowed, Ordering::Relaxed);
     }

@@ -3482,8 +3482,9 @@ fn the_window_is_behind_a_barrier_both_ways() {
 // The composite's switch (🗣️유저 2026-11-25, card
 // the-galaxy-tab-canvas-went-slow-on-build-1095 Q15 — the debug window's):
 // off, a plan's own pass is asked for with no window; thrown, its pass with
-// the window is — the same plan's but for it —, the full one standing in
-// meanwhile; and the screen is R1's either way.
+// the window is — the same plan's but for it —, its own without the window
+// standing in meanwhile (a pass made that takes the plan, 12-11); and the
+// screen is R1's either way.
 #[test]
 fn a_composite_switched_to_its_window_asks_for_its_pass_with_it() {
     let engine = rig().engine;
@@ -3502,10 +3503,14 @@ fn a_composite_switched_to_its_window_asks_for_its_pass_with_it() {
     // compiles, switch off or on, reads no window.
     assert!(!Compiled::full(without.surface, 1).windowed, "the full one stands in with no window");
     own.composite.window(true);
+    let with = Compiled { windowed: true, ..without };
+    // Its first ask begins its compile, so nothing of it is made yet: the
+    // pass that runs is its own without the window, not the full one.
+    let made_without = own.composite.passes.made(without).expect("its own without the window");
+    assert!(own.composite.pass(engine, with) == (made_without, without.pages), "its own without it stands in");
     let _asks = show();
     own.composite.settle();
     let on = show();
-    let with = Compiled { windowed: true, ..without };
     assert_eq!(asked().iter().filter(|each| **each == with).count(), 1, "{:?}", asked());
     assert!(own.composite.passes.made(with).is_some_and(|made| Some(made) != own.composite.passes.made(without)));
     assert!(off == on, "the window changes no byte");
