@@ -243,8 +243,18 @@ impl Reader {
                 alive();
                 let Some(sample) = next else {
                     // SAFETY: a property read on a reader of our own.
-                    let failed = unsafe { reader.status() } == AVAssetReaderStatus::Failed;
-                    return Err(if failed { "the reader failed mid-stream" } else { PAST_THE_END }.into());
+                    if unsafe { reader.status() } != AVAssetReaderStatus::Failed {
+                        return Err(PAST_THE_END.into());
+                    }
+                    // What AVFoundation says went wrong, with its domain and
+                    // code. ↩️The sentence alone till 2026-12-11: a ProRes
+                    // movie failed so on the Mac runner (Apple engine run
+                    // 48730908764) and said nothing more to go on.
+                    // SAFETY: a property read on a reader of our own.
+                    let said = unsafe { reader.error() }.map_or_else(String::new, |error| {
+                        format!(": {} ({} {})", error.localizedDescription(), error.domain(), error.code())
+                    });
+                    return Err(Why::from(format!("the reader failed mid-stream{said}")));
                 };
                 // SAFETY: a sample of our own.
                 let stamp = micros(unsafe { sample.presentation_time_stamp() });

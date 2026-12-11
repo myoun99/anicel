@@ -166,7 +166,16 @@ impl Default for Layout {
 }
 
 /// A QuickTime movie of `frames`, laid out as `layout` says: `ftyp`, the
-/// pictures in `mdat`, then `moov`.
+/// pictures in `mdat`, then `moov` — with what QuickTime itself writes
+/// around them: an enabled track, a movie matrix, both handlers named, a
+/// data reference to this file, and the field and pixel shape of a ProRes
+/// entry.
+///
+/// ↩️Till 2026-12-11 it wrote the tables FFmpeg reads and nothing more —
+/// no data reference, a disabled track, a zero movie matrix — and the Mac's
+/// reader opened `test/fixtures/flat_prores_422.mov` (written here) but
+/// failed on its first frame (관제, Apple engine run 48730908764). ⚠️Which of
+/// those the Mac's reader needs was not measured: there is no Mac here.
 fn movie(frames: &[Vec<u8>], layout: &Layout) -> Vec<u8> {
     let ftyp = boxed(b"ftyp", b"qt  \0\0\0\0qt  ");
     let mdat_at = ftyp.len() as u32 + 8;
@@ -199,6 +208,9 @@ fn movie(frames: &[Vec<u8>], layout: &Layout) -> Vec<u8> {
         let body: Vec<u8> = b"nclc".iter().copied().chain(codes.iter().flat_map(|code| code.to_be_bytes())).collect();
         entry.extend(boxed(b"colr", &body));
     }
+    // One field, progressive; square pixels.
+    entry.extend(boxed(b"fiel", &[1, 0]));
+    entry.extend(boxed(b"pasp", &words(&[1, 1])));
     let count = frames.len() as u32;
     let stbl = boxed(
         b"stbl",
@@ -212,29 +224,49 @@ fn movie(frames: &[Vec<u8>], layout: &Layout) -> Vec<u8> {
         .concat(),
     );
     let duration = count * layout.lasts;
-    let minf = boxed(b"minf", &[full(b"vmhd", 0, &[0; 8]), stbl].concat());
+    // A handler: its component type and subtype, three empty words, and an
+    // empty name.
+    let handler = |kind: &[u8; 4], subtype: &[u8; 4]| full(b"hdlr", 0, &[&kind[..], &subtype[..], &[0; 13]].concat());
+    // The one data reference, to this very file (the `alis` entry's flag 1).
+    let dinf = boxed(b"dinf", &full(b"dref", 0, &[words(&[1]), boxed(b"alis", &words(&[1]))].concat()));
+    // vmhd's flag 1 is QuickTime's 「no lean ahead」, which ISO requires.
+    let vmhd = boxed(b"vmhd", &[words(&[1]), vec![0; 8]].concat());
+    let minf = boxed(b"minf", &[vmhd, handler(b"dhlr", b"alis"), dinf, stbl].concat());
     let mdia = boxed(
         b"mdia",
         &[
             full(b"mdhd", 0, &[words(&[0, 0, layout.scale, duration]), vec![0; 4]].concat()),
-            full(b"hdlr", 0, &[words(&[0]), b"vide".to_vec(), vec![0; 12]].concat()),
+            handler(b"mhlr", b"vide"),
             minf,
         ]
         .concat(),
     );
     let [a, b] = layout.turn;
     let matrix = words(&[a as u32, b as u32, 0, (-b) as u32, a as u32, 0, 0, 0, 0x4000_0000]);
-    let tkhd = full(
+    // Version 0, flags 3: enabled, and in the movie.
+    let tkhd = boxed(
         b"tkhd",
-        0,
-        &[words(&[0, 0, 1, 0, duration, 0, 0]), vec![0; 8], matrix, words(&[u32::from(width) << 16, u32::from(height) << 16])]
-            .concat(),
+        &[
+            words(&[3, 0, 0, 1, 0, duration, 0, 0]),
+            vec![0; 8],
+            matrix,
+            words(&[u32::from(width) << 16, u32::from(height) << 16]),
+        ]
+        .concat(),
     );
     let edts = layout.starts.map_or_else(Vec::new, |starts| {
         boxed(b"edts", &full(b"elst", 0, &words(&[1, duration, starts as u32, 0x0001_0000])))
     });
     let trak = boxed(b"trak", &[tkhd, edts, mdia].concat());
-    let mvhd = full(b"mvhd", 0, &[words(&[0, 0, layout.scale, duration, 0x0001_0000]), vec![0; 76]].concat());
+    // Its rate and volume at one, ten reserved bytes, the unit matrix, six
+    // empty times, and the next track's id.
+    let unit = words(&[0x0001_0000, 0, 0, 0, 0x0001_0000, 0, 0, 0, 0x4000_0000]);
+    let mvhd = full(
+        b"mvhd",
+        0,
+        &[words(&[0, 0, layout.scale, duration, 0x0001_0000]), vec![1, 0], vec![0; 10], unit, vec![0; 24], words(&[2])]
+            .concat(),
+    );
     let moov = boxed(b"moov", &[mvhd, trak].concat());
     [ftyp, mdat, moov].concat()
 }
