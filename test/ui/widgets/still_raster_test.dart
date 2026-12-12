@@ -485,7 +485,9 @@ void main() {
       width: _width,
       height: _height,
     );
-    for (var still = 1; still <= StillRaster.stillFrames; still += 1) {
+    // One region's image a frame: the second still one is taken on the
+    // frame after the first's.
+    for (var still = 0; still <= StillRaster.stillFrames + 1; still += 1) {
       await _frame(tester);
     }
     final regions = _regionsByLabel(tester);
