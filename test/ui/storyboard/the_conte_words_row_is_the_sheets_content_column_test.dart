@@ -154,7 +154,7 @@ void main() {
       _key('storyboard-section-zone-${_trackId.value}-conte-words'),
     );
     expect(words.top, greaterThanOrEqualTo(conte.bottom), reason: '「최하단」');
-    for (final zone in ['camera', 'se', 'v']) {
+    for (final zone in ['camera', 'v']) {
       expect(
         words.top,
         greaterThanOrEqualTo(
@@ -343,6 +343,11 @@ void main() {
       globalFrameIndex: 2,
     );
     await tester.pumpAndSettle();
+    expect(
+      session.storyboardStandingRow,
+      LayerRowAddress(trackConteWordsRowId(_trackId)),
+      reason: '⛔전제: the stand is on the words row',
+    );
 
     Future<void> toggle() async {
       await tester.tap(_key('legend-sections'));

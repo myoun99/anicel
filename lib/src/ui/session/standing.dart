@@ -456,9 +456,12 @@ class Standing {
   /// ([trackIdOfProjectionRow]) and never under a cut's layer.
   TimelineRowAddress get selectedRow {
     final row = _storyboardRow;
+    // A row the rail mints for the selected track lights as itself: a
+    // projection row (I-73), and the words row (I-219).
     if (row is LayerRowAddress &&
         (_trackSe.isTrackOwnedRailLayerId(row.layerId) ||
-            trackIdOfProjectionRow(row.layerId) ==
+            (trackIdOfProjectionRow(row.layerId) ??
+                    trackIdOfConteWordsRow(row.layerId)) ==
                 _selection.selectedTrackId)) {
       return row;
     }
