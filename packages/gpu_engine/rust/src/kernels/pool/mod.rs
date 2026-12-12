@@ -2064,6 +2064,13 @@ impl Pictures {
     pub(crate) fn idle_bytes(&self) -> u64 {
         self.kept().pool.as_ref().map_or(0, |pool| pool.idle_bytes() + pool.ahead_bytes())
     }
+
+    /// The bytes of the page made ahead ([`Pool::ahead_bytes`]), among the
+    /// idle ones.
+    #[cfg(test)]
+    pub(crate) fn ahead_bytes(&self) -> u64 {
+        self.kept().pool.as_ref().map_or(0, Pool::ahead_bytes)
+    }
 }
 
 /// Where an ask of a rest's folds stands with its telling

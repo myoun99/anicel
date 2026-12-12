@@ -451,13 +451,20 @@ fn an_engine_counts_what_no_picture_holds_and_gives_it_back() {
         screen.show(&engine, &composite, camera, &texture, whole, composite.widest()).expect("show");
         (screen, engine.read_texture(&texture).expect("read the surface back"))
     };
+    // Every page the screen took — pages grow as the pool does — and the one
+    // made ahead of the next picture, on a thread of its own: waited for.
+    let made = || {
+        engine.on_pages_thread(|| ());
+        let pages: u64 = engine.pictures.pages().iter().map(|page| page.size()).sum();
+        pages + engine.pictures.ahead_bytes()
+    };
     assert_eq!(idle(), 0);
     let (screen, first) = shown();
-    let (page, work) = (engine.pictures.pages()[0].size(), engine.work.bytes());
-    assert!(0 < work && work < page, "the premise");
-    assert_eq!(idle(), page - screen.bytes() + work);
+    let (pages, work) = (made(), engine.work.bytes());
+    assert!(0 < work && work < engine.pictures.pages()[0].size(), "the premise");
+    assert_eq!(idle(), pages - screen.bytes() + work);
     drop(screen);
-    assert_eq!(idle(), page + work);
+    assert_eq!(idle(), pages + work);
     // SAFETY: as above.
     unsafe { gpu_engine_pictures_give_back(&engine, work) };
     assert_eq!(idle(), work);
@@ -467,7 +474,7 @@ fn an_engine_counts_what_no_picture_holds_and_gives_it_back() {
     assert!(engine.pictures.pages().is_empty());
     let (screen, next) = shown();
     assert!(next == first);
-    assert_eq!(idle(), page - screen.bytes() + work);
+    assert_eq!(idle(), made() - screen.bytes() + work);
 }
 
 // A screen is composed over a film before anything is composed on it: the
