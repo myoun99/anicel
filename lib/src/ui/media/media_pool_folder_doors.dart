@@ -47,16 +47,12 @@ final class MediaPoolFolderVerbs {
   })
   move;
 
-  /// The files and folders a drag carried, let go on the gap [after] or
-  /// before a file or a folder of [into] — or, beside neither, first in it
-  /// (`MediaPool.moveMediaBeside`).
+  /// The files and folders a drag carried, let go on a gap among the pool's
+  /// own (`MediaPool.moveMediaBeside`).
   final void Function({
     Set<String> paths,
     Set<MediaFolderId> folders,
-    required MediaFolderId? into,
-    String? besideFile,
-    MediaFolderId? besideFolder,
-    bool after,
+    required MediaPoolGap gap,
   })
   moveBeside;
 
@@ -283,20 +279,22 @@ class _MediaPoolDropBesideState extends State<MediaPoolDropBeside> {
     verbs.moveBeside(
       paths: paths,
       folders: folders,
-      into: into,
-      besideFile: first
-          ? null
-          : switch (widget.item) {
-              MediaPoolFileItem(:final path) => path,
-              MediaPoolFolderItem() => null,
-            },
-      besideFolder: first
-          ? null
-          : switch (widget.item) {
-              MediaPoolFolderItem(:final id) => id,
-              MediaPoolFileItem() => null,
-            },
-      after: place == MediaPoolDropPlace.after,
+      gap: (
+        into: into,
+        besideFile: first
+            ? null
+            : switch (widget.item) {
+                MediaPoolFileItem(:final path) => path,
+                MediaPoolFolderItem() => null,
+              },
+        besideFolder: first
+            ? null
+            : switch (widget.item) {
+                MediaPoolFolderItem(:final id) => id,
+                MediaPoolFileItem() => null,
+              },
+        after: place == MediaPoolDropPlace.after,
+      ),
     );
   }
 

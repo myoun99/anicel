@@ -20,6 +20,18 @@ final class MediaFolderId extends StringId {
   };
 }
 
+/// A gap among the media pool's files and folders (F-702 ④, 「레이어처럼
+/// 똑같은 법으로 파일끼리 위치이동」): the one [after] or before the file at
+/// [besideFile], or the folder [besideFolder], in [into] — null for the top
+/// of the pool; beside neither, the first of [into], the gap under an open
+/// folder's line.
+typedef MediaPoolGap = ({
+  MediaFolderId? into,
+  String? besideFile,
+  MediaFolderId? besideFolder,
+  bool after,
+});
+
 /// A folder of the media pool — 🗣️I-221 (유저 2026-12-12): 「미디어풀패널에
 /// 폴더기능 추가」.
 ///
