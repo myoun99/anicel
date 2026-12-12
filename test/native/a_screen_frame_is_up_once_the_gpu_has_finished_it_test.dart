@@ -478,7 +478,15 @@ void main() {
     /// On a [canvas] — its clock and what its pictures go up together by —
     /// where one is named: the frame carrying its overlays where it
     /// [carries] them, and a second picture of it beside where [beside].
-    Future<Future<void> Function(CanvasViewport view, {bool? carry})>
+    /// Seen through a camera's view under the panel's own where a step
+    /// names one (`camera`).
+    Future<
+      Future<void> Function(
+        CanvasViewport view, {
+        bool? carry,
+        CanvasViewport? camera,
+      })
+    >
     standOver(
       WidgetTester tester,
       SelectionFloatOverlay float, {
@@ -516,16 +524,21 @@ void main() {
               together: canvas.together,
               child: pictures,
             );
-      Widget seenThrough(CanvasViewport view, {bool? carry}) {
+      Widget seenThrough(
+        CanvasViewport view, {
+        bool? carry,
+        CanvasViewport? camera,
+      }) {
         final frame = standingOn(
           run,
           key: const ValueKey<String>('frame'),
           picture: picture,
           nodes: nodes,
-          viewport: view,
+          viewport: camera ?? view,
           live: live,
           cutAtCanvas: cutAtCanvas,
           carriesTheOverlays: carry ?? carries,
+          panelsView: camera == null ? null : view,
         );
         return onAScreen(
           screen,
@@ -562,8 +575,8 @@ void main() {
         reason: 'LIVENESS: the frame\'s picture is made',
       );
       await lendBothClocks(tester, rounds: 2);
-      return (view, {carry}) =>
-          tester.pumpWidget(seenThrough(view, carry: carry));
+      return (view, {carry, camera}) =>
+          tester.pumpWidget(seenThrough(view, carry: carry, camera: camera));
     }
 
     SelectionFloatPaint redAt(double at) => SelectionFloatPaint(
@@ -796,6 +809,69 @@ void main() {
         laid.last,
         home.shift(const Offset(20, 0)),
         reason: 'the frame drawn a step back stands a step from the view',
+      );
+    });
+
+    // 🚨camera-view-playback-flashes-the-previous-frame (검증/서피스
+    // 2026-12-12): a run through the camera pans the camera's view and not
+    // the panel's, and what a frame is laid with on its texture — the
+    // camera's frame, the tags riding the shot — is laid through the
+    // panel's. Moved by the camera's pan till the next frame was up, the
+    // frame and the tags stood a camera's step off for that refresh.
+    testWidgets('🚨a frame seen through a camera stands where it was drawn '
+        'while the camera moves, till the next is up — and moves with a pan '
+        'of the panel\'s, the camera with it', (tester) async {
+      final (:gates, :hold) = aGpuHeld();
+      final float = SelectionFloatOverlay(null);
+      addTearDown(float.dispose);
+      final seenThrough = await standOver(tester, float);
+      final laid = layersLaid();
+      final panel = CanvasViewport();
+      await seenThrough(panel, camera: CanvasViewport());
+      await tester.pump();
+      await seenThrough(panel, camera: CanvasViewport(panX: 1));
+      await tester.pump();
+      // Where a frame drawn for the camera's view as it stands is laid.
+      final home = laid.last;
+      hold();
+
+      await seenThrough(panel, camera: CanvasViewport(panX: 11, panY: 6));
+      expect(
+        gates,
+        hasLength(1),
+        reason: '⛔premise: a move of the camera\'s is served by no frame '
+            'drawn before it — the next is asked for',
+      );
+      expect(
+        laid.last,
+        home,
+        reason: 'the frame up moved with the camera — and what is laid '
+            'with it through the panel\'s view a camera\'s step off',
+      );
+
+      gates.last.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(
+        laid.last,
+        home,
+        reason: 'the frame drawn for the camera\'s view stands where that '
+            'view lays it',
+      );
+
+      await seenThrough(
+        CanvasViewport(panX: 5),
+        camera: CanvasViewport(panX: 16, panY: 6),
+      );
+      expect(
+        gates,
+        hasLength(1),
+        reason: 'a pan of the panel\'s the frame up serves drew one',
+      );
+      expect(
+        laid.last,
+        home.shift(const Offset(5, 0)),
+        reason: 'the frame up moves with the panel\'s pan',
       );
     });
 

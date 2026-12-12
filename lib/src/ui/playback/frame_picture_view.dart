@@ -1584,7 +1584,7 @@ class _FramePictureViewState extends State<FramePictureView>
     cutAtCanvas: widget.cutAtCanvas,
     cut: widget.picture.cut.id,
     viewport: widget.viewport,
-    panelsView: widget.panelsView ?? widget.viewport,
+    panelsView: widget.panelsView,
     landing: widget.landing,
     devicePixelRatio: EffectiveDevicePixelRatio.of(context),
     panel: null,
@@ -1733,8 +1733,8 @@ class _FrameScreen extends LeafRenderObjectWidget {
   final CutId cut;
   final CanvasViewport viewport;
 
-  /// [FramePictureView.panelsView] — [viewport] where it is the panel's.
-  final CanvasViewport panelsView;
+  /// [FramePictureView.panelsView] — null where [viewport] is the panel's.
+  final CanvasViewport? panelsView;
   /// [FramePictureView.landing].
   final PictureLanding landing;
   final double devicePixelRatio;
@@ -1953,6 +1953,19 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// whose camera stands far from the last one's (🔬test, 12-05: the
   /// apron showed, not the picture left up).
   ///
+  /// 🚨A FRAME SEEN THROUGH A CAMERA IS MOVED BY NO MOVE OF THE CAMERA'S
+  /// (camera-view-playback-flashes-the-previous-frame, 검증/서피스
+  /// 2026-12-12; F-695, 유저: 「앱에서 재생중 프레임 외곽쪽이 흔들리는것임」):
+  /// what it is laid with on its texture — the camera's frame and its cut,
+  /// the tags riding the shot ([FramePictureView.around], [over]) — is laid
+  /// through the panel's view, which a camera's move moves none of. It
+  /// stands moved by the panel's own pan: the frame before, whole, till the
+  /// next is up. ↩️Moved by the camera's pan, the picture stood where the
+  /// camera now looks and its frame and tags a camera's step off it: at
+  /// each frame of a pan, for the refresh till the next was up (🔬Surface,
+  /// 120 Hz: 15 to 50% of the captures 3 px off) — the whole pan at the
+  /// loop's turn.
+  ///
   /// A window's frame — its box laid by the panel's view — stands moved by
   /// the pan of the panel's own view, [now] being that ([_standsMovedBy]).
   (double, double) _panStood(_DrawnFor shownFor, CanvasViewport now) {
@@ -1967,14 +1980,15 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
         ),
       );
     }
-    final pan = shownFor.cut == _cut
+    final pan = shownFor.cut == _cut && _panelsViewApart == null
         ? panSince(
             shownFor.viewport,
             now,
             _devicePixelRatio,
             landing: _landing,
           )
-        // The panel's own view is the canvas seen through no camera.
+        // The panel's own view is the canvas seen through no camera — and
+        // the view what is laid with a frame seen through one stands in.
         : panSince(
             shownFor.panel,
             _panelsView,
@@ -2061,7 +2075,13 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   CanvasSize? _cutAtCanvas;
   late CutId _cut;
   late CanvasViewport _viewport;
-  late CanvasViewport _panelsView;
+
+  /// [_FrameScreen.panelsView]: the panel's own view where the box's is
+  /// not — seen through a camera, or laid on a panel's paper.
+  CanvasViewport? _panelsViewApart;
+
+  /// The panel's own view: the box's where it is the panel's.
+  CanvasViewport get _panelsView => _panelsViewApart ?? _viewport;
   PictureLanding _landing = PictureLanding.fitted;
   double _devicePixelRatio = 1;
   Listenable? _repaint;
@@ -2097,7 +2117,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     _viewportOrNull = screen.viewport;
     _cut = screen.cut;
     _viewport = screen.viewport;
-    _panelsView = screen.panelsView;
+    _panelsViewApart = screen.panelsView;
     _landing = screen.landing;
     _devicePixelRatio = screen.devicePixelRatio;
     _panel = screen.panel;
@@ -2314,8 +2334,8 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       :viewport,
       corner: (cornerX, cornerY),
       cut: _,
-      panel: _,
-      laidAt: _,
+      :panel,
+      :laidAt,
     ) = drawnFor;
     final ratio = _devicePixelRatio;
     final now = landedViewport(_viewport, ratio, _landing);
@@ -2329,6 +2349,19 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     final (movedX, movedY) = (pannedX.roundToDouble(), pannedY.roundToDouble());
     // A float's worth off a whole pixel is the snap's own arithmetic.
     if ((pannedX - movedX).abs() > 1e-6 || (pannedY - movedY).abs() > 1e-6) {
+      return false;
+    }
+    // Seen through a camera, the frame up stands moved by the panel's own
+    // pan ([_panStood]): a move of the camera's it serves none of.
+    final panelsPan = panSince(
+      panel,
+      _panelsView,
+      ratio,
+      landing: PictureLanding.fitted,
+    );
+    if (laidAt == null &&
+        _panelsViewApart != null &&
+        panelsPan != (movedX, movedY)) {
       return false;
     }
     final (:rect, :margin, wanted: _) = _holds;
