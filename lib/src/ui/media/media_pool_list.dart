@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../models/media_asset.dart';
+import 'media_pool_carry_pan.dart';
 import 'media_pool_lines.dart';
 import '../input/pen_friendly_scroll_controller.dart';
 import '../input/scroller_press_hold.dart';
@@ -269,35 +270,38 @@ class _MediaPoolListState extends State<MediaPoolList> {
           Expanded(
             child: ContentScrollbar(
               controller: _down,
-              builder: (context, controller) => CustomScrollView(
-                controller: controller,
-                slivers: [
-                  SliverFixedExtentList(
-                    itemExtent: timelineLayerRowHeightIn(context),
-                    delegate: SliverChildBuilderDelegate(
-                      childCount: widget.lines.length,
-                      (context, index) {
-                        final line = widget.lines[index];
-                        return widget.lineOf(
-                          line,
-                          _line(
-                            nameWidth,
-                            widths,
-                            name: widget.nameOf(context, line),
-                            cells: _cellsOf(line),
-                          ),
-                        );
-                      },
+              builder: (context, controller) => MediaPoolCarryPan(
+                down: controller,
+                child: CustomScrollView(
+                  controller: controller,
+                  slivers: [
+                    SliverFixedExtentList(
+                      itemExtent: timelineLayerRowHeightIn(context),
+                      delegate: SliverChildBuilderDelegate(
+                        childCount: widget.lines.length,
+                        (context, index) {
+                          final line = widget.lines[index];
+                          return widget.lineOf(
+                            line,
+                            _line(
+                              nameWidth,
+                              widths,
+                              name: widget.nameOf(context, line),
+                              cells: _cellsOf(line),
+                            ),
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                  // The view's empty space under the lines, a box of its
-                  // own: no line stands in it, so what is pressed or let
-                  // go there is the pool's, never a line's (I-221).
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: widget.emptySpace,
-                  ),
-                ],
+                    // The view's empty space under the lines, a box of its
+                    // own: no line stands in it, so what is pressed or let
+                    // go there is the pool's, never a line's (I-221).
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: widget.emptySpace,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

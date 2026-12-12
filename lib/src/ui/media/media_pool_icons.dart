@@ -11,6 +11,7 @@ import '../theme/app_theme.dart';
 import '../timeline/timeline_grid_metrics.dart' show timelineLayerRowHeightIn;
 import '../widgets/content_scrollbar.dart';
 import 'media_asset_kind_icon.dart';
+import 'media_pool_carry_pan.dart';
 import 'media_pool_lines.dart';
 import 'media_pool_pictures.dart';
 
@@ -111,45 +112,48 @@ class _MediaPoolIconsState extends State<MediaPoolIcons> {
     // leaves.
     return ContentScrollbar(
       controller: _down,
-      builder: (context, controller) => LayoutBuilder(
-        builder: (view, room) {
-          final grid = _Grid.across(room.maxWidth, captionHeight);
-          return CustomScrollView(
-            controller: controller,
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.all(gap),
-                sliver: SliverGrid.builder(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: grid.across,
-                    mainAxisSpacing: gap,
-                    crossAxisSpacing: gap,
-                    mainAxisExtent: grid.height,
-                  ),
-                  itemCount: widget.tiles.length,
-                  itemBuilder: (context, index) => _tile(
-                    context,
-                    widget.tiles[index],
-                    grid,
-                    (
-                      pitch: grid.height + gap,
-                      boxesTo: (globalPosition) =>
-                          _boxAt(view, grid, controller, globalPosition) -
-                          index,
+      builder: (context, controller) => MediaPoolCarryPan(
+        down: controller,
+        child: LayoutBuilder(
+          builder: (view, room) {
+            final grid = _Grid.across(room.maxWidth, captionHeight);
+            return CustomScrollView(
+              controller: controller,
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.all(gap),
+                  sliver: SliverGrid.builder(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: grid.across,
+                      mainAxisSpacing: gap,
+                      crossAxisSpacing: gap,
+                      mainAxisExtent: grid.height,
+                    ),
+                    itemCount: widget.tiles.length,
+                    itemBuilder: (context, index) => _tile(
+                      context,
+                      widget.tiles[index],
+                      grid,
+                      (
+                        pitch: grid.height + gap,
+                        boxesTo: (globalPosition) =>
+                            _boxAt(view, grid, controller, globalPosition) -
+                            index,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              // The view's empty space under the boxes, a box of its own as
-              // the list's is: no tile stands in it, so what is pressed or
-              // let go there is the pool's (I-221).
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: widget.emptySpace,
-              ),
-            ],
-          );
-        },
+                // The view's empty space under the boxes, a box of its own as
+                // the list's is: no tile stands in it, so what is pressed or
+                // let go there is the pool's (I-221).
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: widget.emptySpace,
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

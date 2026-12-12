@@ -42,6 +42,7 @@ import '../widgets/static_raster.dart';
 import 'media_asset_drag_data.dart';
 import 'media_asset_kind_icon.dart';
 import 'media_drop_verdict.dart';
+import 'media_pool_carry_pan.dart';
 import 'media_pool_drag_chip.dart';
 import 'media_pool_folder_doors.dart';
 import 'media_pool_lines.dart';
@@ -1593,31 +1594,40 @@ class MediaPoolPanel extends StatelessWidget {
     Widget child, {
     required bool picked,
   }) => Builder(
-    builder: (context) => OwningDraggable<T>(
-      key: ValueKey<String>(key),
-      data: data,
-      // F-702-Q5: what is not picked does not lift — its press is the
-      // sweep's. Decided at the press: a press picks what it pressed, and
-      // the drag it begins sweeps from there all the same.
-      maxSimultaneousDrags: picked ? null : 0,
-      // 🚨The chip hangs at the POINTER, and a drop target depends on it:
-      // the only position a target is given is `details.offset`, which is
-      // the pointer minus this anchor. Anchored to the child instead — the
-      // default — that offset is short by however far into this line the
-      // grab happened, and the timeline's layer row would name a frame up
-      // to a line's width off. It also reads better: a small chip that
-      // follows the finger rather than one hanging off to the left.
-      dragAnchorStrategy: pointerDragAnchorStrategy,
-      // The chip is built in the drag overlay, which the verdict's scope
-      // does not reach — so the line hands it the channel from here.
-      feedback: MediaPoolDragChip(
-        icon: chip.icon,
-        name: chip.name,
-        verdict: MediaDropVerdictScope.maybeOf(context),
-      ),
-      childWhenDragging: Opacity(opacity: 0.4, child: child),
-      child: child,
-    ),
+    builder: (context) {
+      // The view pans while it carries (F-702 ⑦, [MediaPoolCarryPan]); told
+      // of the end by the two that are heard after the line is gone.
+      final pan = MediaPoolCarryPan.of(context);
+      void carrying(bool now) => pan?.carrying = now;
+      return OwningDraggable<T>(
+        key: ValueKey<String>(key),
+        data: data,
+        onDragStarted: () => carrying(true),
+        onDragCompleted: () => carrying(false),
+        onDraggableCanceled: (_, _) => carrying(false),
+        // F-702-Q5: what is not picked does not lift — its press is the
+        // sweep's. Decided at the press: a press picks what it pressed, and
+        // the drag it begins sweeps from there all the same.
+        maxSimultaneousDrags: picked ? null : 0,
+        // 🚨The chip hangs at the POINTER, and a drop target depends on it:
+        // the only position a target is given is `details.offset`, which is
+        // the pointer minus this anchor. Anchored to the child instead — the
+        // default — that offset is short by however far into this line the
+        // grab happened, and the timeline's layer row would name a frame up
+        // to a line's width off. It also reads better: a small chip that
+        // follows the finger rather than one hanging off to the left.
+        dragAnchorStrategy: pointerDragAnchorStrategy,
+        // The chip is built in the drag overlay, which the verdict's scope
+        // does not reach — so the line hands it the channel from here.
+        feedback: MediaPoolDragChip(
+          icon: chip.icon,
+          name: chip.name,
+          verdict: MediaDropVerdictScope.maybeOf(context),
+        ),
+        childWhenDragging: Opacity(opacity: 0.4, child: child),
+        child: child,
+      );
+    },
   );
 }
 
