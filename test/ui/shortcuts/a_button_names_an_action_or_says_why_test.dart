@@ -286,6 +286,9 @@ const ledger = <String, Why>{
   // same sill — 「패널 안 항목」 as the import is.
   "media/media_pool_folder_doors.dart | 'media-new-folder-button'":
       Why.declined,
+  // I-221-Q1 (2026-12-12): the icon view's way up, on the line over its
+  // pictures — 「패널 안 항목」 as the sill's are.
+  "media/media_pool_panel.dart | 'media-folder-up'": Why.declined,
   "timesheet_tab_host.dart | 'timesheet-format-button'": Why.declined,
   "timesheet_tab_host.dart | 'timesheet-data-mode-toggle-button'":
       Why.declined,

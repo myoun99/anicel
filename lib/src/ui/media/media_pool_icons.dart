@@ -11,13 +11,15 @@ import '../theme/app_theme.dart';
 import '../timeline/timeline_grid_metrics.dart' show timelineLayerRowHeightIn;
 import '../widgets/content_scrollbar.dart';
 import 'media_asset_kind_icon.dart';
+import 'media_pool_lines.dart';
 import 'media_pool_pictures.dart';
 
 /// THE POOL AS BIG PICTURES (🗣️asset-placement-presets Q4 · Q6, 유저
 /// 2026-11-17 「아이콘보기는 큰 썸네일」 · 「프리미어처럼」): a box a file,
 /// its picture 16:10 with what the file is at its top left and how long it
 /// runs at its bottom right, and under it the line's own name cell — the
-/// list's ([MediaPoolList]), so the two views say one thing.
+/// list's ([MediaPoolList]), so the two views say one thing. A folder is a
+/// box of its own, a double click on it the way in (I-221-Q1).
 ///
 /// 🗣️Q6: 「비디오같은 연속된 재생되는 미디어파일은 프리미어처럼 호버된
 /// 마우스커서대로 플립」 — over a movie or a GIF, the cursor's place across
@@ -26,14 +28,16 @@ import 'media_pool_pictures.dart';
 class MediaPoolIcons extends StatefulWidget {
   const MediaPoolIcons({
     super.key,
-    required this.assets,
+    required this.tiles,
     required this.pictures,
     required this.markOf,
     required this.badgeOf,
     required this.captionOf,
+    required this.openOn,
     required this.tileOf,
     required this.soundOf,
     required this.frameRate,
+    this.emptySpace = const SizedBox.expand(),
   });
 
   /// The narrowest a box is drawn: the pool fits as many across as are at
@@ -43,7 +47,10 @@ class MediaPoolIcons extends StatefulWidget {
   /// Between two boxes, and around them all.
   static const double gap = 8;
 
-  final List<MediaAsset> assets;
+  /// What stands where the pool stands, a box each — a folder's the size a
+  /// file's is (🗣️I-221-Q1, 유저 2026-12-12 B: 「폴더 타일 + 들어가기
+  /// (프리미어처럼)」, [mediaPoolTilesIn]).
+  final List<MediaPoolLine> tiles;
 
   /// Where a box's picture comes from — none draws each box by its kind.
   final MediaPoolPictures? pictures;
@@ -54,17 +61,26 @@ class MediaPoolIcons extends StatefulWidget {
   /// How long the file runs, as the line's length column says it.
   final String Function(MediaAsset asset) badgeOf;
 
-  /// The line's name cell, under the picture.
-  final Widget Function(BuildContext context, MediaAsset asset) captionOf;
+  /// The tile's name cell, under its box — a file's line's, a folder's
+  /// name and its ⋯.
+  final Widget Function(BuildContext context, MediaPoolLine tile) captionOf;
 
-  /// [tile] as the thing a hand drags out — the line's own drag source.
-  final Widget Function(MediaAsset asset, Widget tile) tileOf;
+  /// [box] opening what the tile is on a double click, as its name does.
+  final Widget Function(MediaPoolLine tile, Widget box) openOn;
+
+  /// [drawn] as the pool hands the tile out — the drag that carries it
+  /// off, the menu a press on it opens, and what a drag lets go on it.
+  final Widget Function(MediaPoolLine tile, Widget drawn) tileOf;
 
   /// A sound's waveform, where its conform is held — its picture.
   final AudioPeaks? Function(String path) soundOf;
 
   /// What a waveform is laid out in.
   final ProjectFrameRate frameRate;
+
+  /// What fills the view under the last box — the pool's empty space, as
+  /// the list's is ([MediaPoolList.emptySpace]).
+  final Widget emptySpace;
 
   @override
   State<MediaPoolIcons> createState() => _MediaPoolIconsState();
@@ -97,53 +113,105 @@ class _MediaPoolIconsState extends State<MediaPoolIcons> {
           final boxHeight =
               math.max(1.0, (room.maxWidth - gap * (across + 1)) / across) /
               MediaPoolPictures.aspect;
-          return GridView.builder(
+          return CustomScrollView(
             controller: controller,
-            padding: const EdgeInsets.all(gap),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: across,
-              mainAxisSpacing: gap,
-              crossAxisSpacing: gap,
-              mainAxisExtent: boxHeight + captionHeight,
-            ),
-            itemCount: widget.assets.length,
-            itemBuilder: (context, index) =>
-                _tile(context, widget.assets[index], boxHeight, captionHeight),
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.all(gap),
+                sliver: SliverGrid.builder(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: across,
+                    mainAxisSpacing: gap,
+                    crossAxisSpacing: gap,
+                    mainAxisExtent: boxHeight + captionHeight,
+                  ),
+                  itemCount: widget.tiles.length,
+                  itemBuilder: (context, index) => _tile(
+                    context,
+                    widget.tiles[index],
+                    boxHeight,
+                    captionHeight,
+                  ),
+                ),
+              ),
+              // The view's empty space under the boxes, a box of its own as
+              // the list's is: no tile stands in it, so what is pressed or
+              // let go there is the pool's (I-221).
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: widget.emptySpace,
+              ),
+            ],
           );
         },
       ),
     );
   }
 
-  /// [asset]'s box over its name cell, dragged out as its line is.
+  /// [tile]'s box over its name cell, handed out as its line is.
   Widget _tile(
     BuildContext context,
-    MediaAsset asset,
+    MediaPoolLine tile,
     double boxHeight,
     double captionHeight,
   ) => widget.tileOf(
-    asset,
+    tile,
     Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
-          height: boxHeight,
-          child: _MediaPoolBox(
-            key: ValueKey<String>('media-pool-box-${asset.path}'),
-            asset: asset,
-            pictures: widget.pictures,
-            mark: widget.markOf(asset),
-            badge: widget.badgeOf(asset),
-            sound: asset.kind == MediaAssetKind.audio
-                ? widget.soundOf(asset.path)
-                : null,
-            frameRate: widget.frameRate,
-          ),
-        ),
+        SizedBox(height: boxHeight, child: widget.openOn(tile, _boxOf(tile))),
         SizedBox(
           height: captionHeight,
-          child: widget.captionOf(context, asset),
+          child: widget.captionOf(context, tile),
         ),
+      ],
+    ),
+  );
+
+  /// A file's picture box — or a folder's, which shows what it is.
+  Widget _boxOf(MediaPoolLine tile) => switch (tile) {
+    MediaPoolFileLine(:final asset) => _MediaPoolBox(
+      key: ValueKey<String>('media-pool-box-${asset.path}'),
+      asset: asset,
+      pictures: widget.pictures,
+      mark: widget.markOf(asset),
+      badge: widget.badgeOf(asset),
+      sound: asset.kind == MediaAssetKind.audio
+          ? widget.soundOf(asset.path)
+          : null,
+      frameRate: widget.frameRate,
+    ),
+    MediaPoolFolderLine(:final folder) => _BoxGround(
+      key: ValueKey<String>('media-pool-folder-box-${folder.id.value}'),
+      icon: mediaFolderIcon,
+    ),
+  };
+}
+
+/// A box's ground, and what its tile is in the middle of it — all a
+/// folder's box shows, and what a file's shows under its picture.
+class _BoxGround extends StatelessWidget {
+  const _BoxGround({super.key, required this.icon, this.over = const []});
+
+  final IconData icon;
+
+  /// What the box lays over its ground and its [icon].
+  final List<Widget> over;
+
+  static Color colorIn(BuildContext context) =>
+      Theme.of(context).colorScheme.surfaceContainerHighest;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: ShapeDecoration(
+      color: colorIn(context),
+      shape: AppShapes.container(AppShapes.wellRadius),
+    ),
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        Center(child: Icon(icon, size: 32, color: AppColors.textDim)),
+        ...over,
       ],
     ),
   );
@@ -211,42 +279,26 @@ class _MediaPoolBoxState extends State<_MediaPoolBox> {
 
   @override
   Widget build(BuildContext context) {
-    final ground = Theme.of(context).colorScheme.surfaceContainerHighest;
+    final ground = _BoxGround.colorIn(context);
     final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
     return LayoutBuilder(
       builder: (context, room) => MouseRegion(
         onHover: (event) => _follow(event.localPosition, room.maxWidth),
         onExit: (_) => _leave(),
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            color: ground,
-            shape: AppShapes.container(AppShapes.wellRadius),
-          ),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Center(
-                child: Icon(
-                  mediaAssetKindIcon(
-                    widget.asset.kind,
-                    path: widget.asset.path,
-                  ),
-                  size: 32,
-                  color: AppColors.textDim,
-                ),
+        child: _BoxGround(
+          icon: mediaAssetKindIcon(widget.asset.kind, path: widget.asset.path),
+          over: [
+            Padding(
+              padding: const EdgeInsets.all(_inset),
+              child: _face(
+                ground,
+                devicePixelRatio,
+                room.maxWidth - 2 * _inset,
               ),
-              Padding(
-                padding: const EdgeInsets.all(_inset),
-                child: _face(
-                  ground,
-                  devicePixelRatio,
-                  room.maxWidth - 2 * _inset,
-                ),
-              ),
-              Positioned(left: 4, top: 4, child: _chip(widget.mark)),
-              Positioned(right: 4, bottom: 4, child: _badge()),
-            ],
-          ),
+            ),
+            Positioned(left: 4, top: 4, child: _chip(widget.mark)),
+            Positioned(right: 4, bottom: 4, child: _badge()),
+          ],
         ),
       ),
     );

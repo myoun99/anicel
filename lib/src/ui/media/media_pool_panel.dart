@@ -31,6 +31,7 @@ import '../dialogs/folder_pick_flow.dart';
 
 import '../text/app_strings.dart';
 import '../text/text_measure.dart';
+import '../theme/app_theme.dart' show AppColors;
 import '../widgets/app_window.dart'
     show AppWindowAction, AppWindowActionEmphasis;
 import '../widgets/overflow_scrollers.dart';
@@ -148,6 +149,7 @@ class MediaPoolPanel extends StatelessWidget {
     this.conformBytes = const <String, int>{},
     this.onRelinkMissing,
     this.view = const MediaPoolView(),
+    this.onView,
     this.factsOf = _nothingRead,
     this.soundOf = _nothingHeard,
     this.clock = (rate: ProjectFrameRate.fps24, speed: noPull),
@@ -252,6 +254,11 @@ class MediaPoolPanel extends StatelessWidget {
   /// How the pool shows its files — a line each or big pictures, each as
   /// it is or as its preset places it ([MediaPoolView]).
   final MediaPoolView view;
+
+  /// Shows the pool as [view] does, but standing in another folder — a
+  /// double click on a folder's box, its place line's names and its way up
+  /// (I-221-Q1). Null: the big pictures stay where they stand.
+  final ValueChanged<MediaPoolView>? onView;
 
   /// What the session has read of a file beyond its entry — its picture's
   /// size, its sound's rate and channels — null while it has not.
@@ -480,10 +487,6 @@ class MediaPoolPanel extends StatelessWidget {
   /// [_extensionRoom] measures the extensions in.
   static const TextStyle _nameLine = TextStyle(fontSize: 12);
 
-  /// What a folder is drawn as — on its line, and on the chip its drag
-  /// hangs.
-  static const IconData _folderIcon = Icons.folder_outlined;
-
   /// The widest extension among [assets], set the way a row's name line
   /// sets it.
   double _extensionRoom(BuildContext context) => TextMeasure(
@@ -650,19 +653,7 @@ class MediaPoolPanel extends StatelessWidget {
             ),
           )
         : view.icons
-        ? MediaPoolIcons(
-            assets: assets,
-            pictures: pictures,
-            markOf: (asset) => _markOf(asset, colorScheme),
-            badgeOf: view.presets ? _words.spanWord : _words.lengthWord,
-            captionOf: (context, asset) => Padding(
-              padding: const EdgeInsets.only(left: 2),
-              child: _captionOf(context, asset),
-            ),
-            tileOf: _tileOf,
-            soundOf: soundOf,
-            frameRate: clock.rate,
-          )
+        ? _icons(colorScheme)
         : MediaPoolList(
             lines: mediaPoolLines(assets, folders),
             columns: view.presets
@@ -675,23 +666,123 @@ class MediaPoolPanel extends StatelessWidget {
           );
   }
 
+  /// The big pictures of where the pool stands ([MediaPoolView.inside]),
+  /// under the line that names the place (🗣️I-221-Q1, 유저 2026-12-12 B:
+  /// 「폴더 타일 + 들어가기(프리미어처럼)」).
+  Widget _icons(ColorScheme colorScheme) {
+    final place = folders.standing(view.where);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(height: MediaPoolList.headHeight, child: _placeLine(place)),
+        const Divider(height: 1),
+        Expanded(
+          child: MediaPoolIcons(
+            tiles: mediaPoolTilesIn(assets, folders, place),
+            pictures: pictures,
+            markOf: (asset) => _markOf(asset, colorScheme),
+            badgeOf: view.presets ? _words.spanWord : _words.lengthWord,
+            captionOf: (context, tile) => Padding(
+              padding: const EdgeInsets.only(left: 2),
+              child: switch (tile) {
+                MediaPoolFileLine(:final asset) => _captionOf(context, asset),
+                MediaPoolFolderLine(:final folder) => _folderCaptionOf(
+                  context,
+                  folder,
+                ),
+              },
+            ),
+            openOn: (tile, box) => _opener(_openOf(tile), box),
+            // All of a box the grip — it has no columns to scroll.
+            tileOf: (tile, drawn) => _lineOf(tile, _gripOfLine(tile, drawn)),
+            soundOf: soundOf,
+            frameRate: clock.rate,
+            emptySpace: _emptySpace(const SizedBox.expand(), into: place),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The line over the big pictures that names where they stand — the
+  /// pool's name, then each folder down to theirs, each pressed to go back
+  /// to it — after the way up (🗣️I-221-Q1 B: 「위에 위치 줄(풀 › 폴더) ·
+  /// 위로 가기」). It stands at the top of the pool too, with no way up
+  /// (「없다가 생기는 UI 금지」).
+  Widget _placeLine(MediaFolderId? place) {
+    final path = mediaPoolPathTo(folders, place);
+    return Row(
+      children: [
+        AppIconButton(
+          keyValue: 'media-folder-up',
+          tooltip: AppText.strings.mediaFolderUp,
+          size: AppIconButtonSize.dense,
+          icon: const Icon(Icons.arrow_upward),
+          onPressed: path.isEmpty
+              ? null
+              : _enter(path.length < 2 ? null : path[path.length - 2].id),
+        ),
+        Flexible(child: _placeName(null, AppText.strings.panelMedia, place)),
+        for (final folder in path) ...[
+          Icon(Icons.chevron_right, size: 14, color: AppColors.textDim),
+          Flexible(child: _placeName(folder.id, folder.name, place)),
+        ],
+      ],
+    );
+  }
+
+  /// One name of the place line: pressed, the pictures stand in [folder] —
+  /// but for the one they stand in, [place]. What a drag lets go on it goes
+  /// into [folder], as on its box ([MediaPoolDropInto]).
+  Widget _placeName(MediaFolderId? folder, String name, MediaFolderId? place) {
+    final key = ValueKey<String>('media-place-${folder?.value ?? 'top'}');
+    final go = folder == place ? null : _enter(folder);
+    final named = go == null
+        ? Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: EllipsisText(name, key: key, maxLines: 1, style: _nameLine),
+          )
+        : ControlPressClaim(
+            onPressed: go,
+            child: TextButton(
+              key: key,
+              onPressed: silentPress(go),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.textDim,
+                textStyle: _nameLine,
+                minimumSize: Size.zero,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
+              child: EllipsisText(name, maxLines: 1),
+            ),
+          );
+    return _intoFolder(folder, named);
+  }
+
   /// [child] as the pool's EMPTY SPACE (🗣️I-221, 유저 2026-12-12: 「빈공간
   /// 우클릭은 아직 뭐 없으니 폴더생성뿐이겟고」): its press menu is the new
-  /// folder alone, and what a drag lets go on it goes to the top of the
+  /// folder alone, and what a drag lets go on it goes [into] where the pool
+  /// stands — the folder the big pictures are inside, or the top of the
   /// pool ([MediaPoolDropInto]).
-  Widget _emptySpace(Widget child) {
+  Widget _emptySpace(Widget child, {MediaFolderId? into}) {
     final verbs = folderVerbs;
     if (verbs == null) {
       return child;
     }
     return MediaPoolDropInto(
       key: const ValueKey<String>('media-pool-empty-space'),
-      into: null,
+      into: into,
       verbs: verbs,
       child: PressMenuRegion(
         onMenu: (region, held) {
           unawaited(
-            showPressMenu(region, entries: [_newFolderRow(verbs)], held: held),
+            showPressMenu(
+              region,
+              entries: [_newFolderRow(verbs, into: into)],
+              held: held,
+            ),
           );
           return true;
         },
@@ -701,17 +792,22 @@ class MediaPoolPanel extends StatelessWidget {
   }
 
   /// 「새 폴더」, holding the file or the folder pressed — or, on the empty
-  /// space and the sill, neither ([MediaPoolFolderVerbs.add]).
+  /// space and the sill, neither, born [into] where the pool stands
+  /// ([MediaPoolFolderVerbs.add]).
   PanelFlyoutItem _newFolderRow(
     MediaPoolFolderVerbs verbs, {
     String? holdingFile,
     MediaFolderId? holdingFolder,
+    MediaFolderId? into,
   }) => PanelFlyoutItem(
     keyValue: 'media-menu-new-folder',
     label: AppText.strings.mediaNewFolder,
     icon: Icons.create_new_folder_outlined,
-    onSelected: () =>
-        verbs.add(holdingFile: holdingFile, holdingFolder: holdingFolder),
+    onSelected: () => verbs.add(
+      holdingFile: holdingFile,
+      holdingFolder: holdingFolder,
+      into: into,
+    ),
   );
 
   /// What the lines say column by column, from what the session holds.
@@ -758,7 +854,7 @@ class MediaPoolPanel extends StatelessWidget {
     final line = Row(
       children: [
         SizedBox(width: 8 + layerRailNameIndent(depth)),
-        Icon(_folderIcon, size: 16, color: colorScheme.onSurfaceVariant),
+        Icon(mediaFolderIcon, size: 16, color: colorScheme.onSurfaceVariant),
         const SizedBox(width: 6),
         Expanded(
           child: EllipsisText(
@@ -774,24 +870,32 @@ class MediaPoolPanel extends StatelessWidget {
           expanded: !folder.collapsed,
           onToggle: verbs == null ? null : () => verbs.toggle(folder.id),
         ),
-        if (verbs != null)
-          PanelFlyoutTrigger(
-            key: ValueKey<String>('media-folder-menu-$key'),
-            tooltip: AppText.strings.mediaActions,
-            padding: const EdgeInsets.all(4),
-            entriesBuilder: () => _folderRows(context, folder, verbs),
-            child: const Icon(Icons.more_vert, size: 16),
-          ),
+        if (verbs != null) _folderMenuOf(context, folder, verbs),
       ],
     );
-    return _dragOf(
-      'media-folder-row-$key',
-      MediaFolderDragData(id: folder.id, name: folder.name),
-      icon: _folderIcon,
-      name: folder.name,
-      child: line,
-    );
+    return _folderGripOf(folder, line);
   }
+
+  /// [folder]'s ⋯ — on its line and under its box alike.
+  Widget _folderMenuOf(
+    BuildContext context,
+    MediaFolder folder,
+    MediaPoolFolderVerbs verbs,
+  ) => PanelFlyoutTrigger(
+    key: ValueKey<String>('media-folder-menu-${folder.id.value}'),
+    tooltip: AppText.strings.mediaActions,
+    padding: const EdgeInsets.all(4),
+    entriesBuilder: () => _folderRows(context, folder, verbs),
+    child: const Icon(Icons.more_vert, size: 16),
+  );
+
+  /// [child] as the grip that carries [folder] into another folder.
+  Widget _folderGripOf(MediaFolder folder, Widget child) => _dragOf(
+    'media-folder-row-${folder.id.value}',
+    MediaFolderDragData(id: folder.id, name: folder.name),
+    (icon: mediaFolderIcon, name: folder.name),
+    child,
+  );
 
   /// What can be done to [folder]: a new folder holding it, its name, and
   /// its delete — the ⋯'s rows and its press menu's alike.
@@ -858,13 +962,9 @@ class MediaPoolPanel extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          // The double-click zone is the NAME AREA only: a double-tap
-          // recognizer over the whole line would hold the menu button's
-          // taps in the gesture arena for the double-tap window.
-          child: GestureDetector(
-            onDoubleTap: onOpenAsset == null ? null : () => onOpenAsset!(asset),
-            behavior: HitTestBehavior.opaque,
-            child: view.presets
+          child: _opener(
+            _openFile(asset),
+            view.presets
                 ? _presetFaceOf(asset)
                 : _placeOnHover(asset, _fileNameOf(asset, colorScheme)),
           ),
@@ -873,6 +973,62 @@ class MediaPoolPanel extends StatelessWidget {
       ],
     );
   }
+
+  /// A folder's name cell under its box in the icon view: its name, opened
+  /// as a file's is ([_opener]), and its ⋯ — the rows its line's has.
+  Widget _folderCaptionOf(BuildContext context, MediaFolder folder) {
+    final verbs = folderVerbs;
+    return Row(
+      children: [
+        Expanded(
+          child: _opener(
+            _enter(folder.id),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: EllipsisText(
+                folder.name,
+                key: ValueKey<String>('media-folder-name-${folder.id.value}'),
+                maxLines: 1,
+                style: _nameLine,
+              ),
+            ),
+          ),
+        ),
+        if (verbs != null) _folderMenuOf(context, folder, verbs),
+      ],
+    );
+  }
+
+  /// [child] opening [open] on a double click — a line's name, and all of
+  /// a box in the icon view.
+  ///
+  /// The double-click zone is never the ⋯: a double-tap recognizer over it
+  /// would hold the menu button's taps in the gesture arena for the
+  /// double-tap window.
+  Widget _opener(VoidCallback? open, Widget child) => GestureDetector(
+    onDoubleTap: open,
+    behavior: HitTestBehavior.opaque,
+    child: child,
+  );
+
+  /// What a double click on [line] opens: a file in the main viewer, a
+  /// folder's inside in the big pictures.
+  VoidCallback? _openOf(MediaPoolLine line) => switch (line) {
+    MediaPoolFileLine(:final asset) => _openFile(asset),
+    MediaPoolFolderLine(:final folder) => _enter(folder.id),
+  };
+
+  VoidCallback? _openFile(MediaAsset asset) => switch (onOpenAsset) {
+    null => null,
+    final open => () => open(asset),
+  };
+
+  /// The big pictures standing in [folder] — the top of the pool for none
+  /// ([onView]).
+  VoidCallback? _enter(MediaFolderId? folder) => switch (onView) {
+    null => null,
+    final go => () => go(view.copyWith(inside: folder)),
+  };
 
   /// Where [asset] is used ([_showUses]): the last row of the line's menus,
   /// after a rule ([_assetRows]) — dark on a file nothing uses.
@@ -1081,9 +1237,9 @@ class MediaPoolPanel extends StatelessWidget {
   ];
 
   /// [drawn] opening its line's press menu wherever it is pressed — a
-  /// list's line whole, its name the grip ([_nameOf]) — and taking what a
-  /// drag lets go on it: into the folder, on a folder's line; beside the
-  /// file, on a file's ([MediaPoolDropInto]).
+  /// list's line whole, its name the grip ([_nameOf]); an icon view's tile
+  /// whole — and taking what a drag lets go on it: into the folder, on a
+  /// folder's; beside the file, on a file's ([MediaPoolDropInto]).
   Widget _lineOf(MediaPoolLine line, Widget drawn) {
     final verbs = folderVerbs;
     return switch (line) {
@@ -1128,10 +1284,11 @@ class MediaPoolPanel extends StatelessWidget {
     child: drawn,
   );
 
-  /// An icon box: its press menu ([_fileMenuOf]), and all of it the grip —
-  /// it has no columns to scroll ([_gripOf]).
-  Widget _tileOf(MediaAsset asset, Widget tile) =>
-      _fileMenuOf(asset, _gripOf(asset, tile));
+  /// [child] as the grip that carries [line] off.
+  Widget _gripOfLine(MediaPoolLine line, Widget child) => switch (line) {
+    MediaPoolFileLine(:final asset) => _gripOf(asset, child),
+    MediaPoolFolderLine(:final folder) => _folderGripOf(folder, child),
+  };
 
   /// [child] as a drag source: dropping it on an SE block links the sound to
   /// that block's frame, and on a row places the file there. It lifts on the
@@ -1139,21 +1296,19 @@ class MediaPoolPanel extends StatelessWidget {
   Widget _gripOf(MediaAsset asset, Widget child) => _dragOf(
     'media-asset-row-${asset.path}',
     MediaAssetDragData(path: asset.path, name: asset.name),
-    icon: mediaAssetKindIcon(asset.kind, path: asset.path),
-    name: asset.name,
-    child: child,
+    (icon: mediaAssetKindIcon(asset.kind, path: asset.path), name: asset.name),
+    child,
   );
 
   /// [child] lifted as [data] on the first move ([OwningDraggable]), the
-  /// pool's chip — [icon], [name] and the answer of the place under it —
-  /// at the pointer: a file's line and a folder's alike.
+  /// pool's chip — what it is, its name and the answer of the place under
+  /// it — at the pointer: a file's line and a folder's alike.
   Widget _dragOf<T extends Object>(
     String key,
-    T data, {
-    required IconData icon,
-    required String name,
-    required Widget child,
-  }) => Builder(
+    T data,
+    ({IconData icon, String name}) chip,
+    Widget child,
+  ) => Builder(
     builder: (context) => OwningDraggable<T>(
       key: ValueKey<String>(key),
       data: data,
@@ -1168,8 +1323,8 @@ class MediaPoolPanel extends StatelessWidget {
       // The chip is built in the drag overlay, which the verdict's scope
       // does not reach — so the line hands it the channel from here.
       feedback: MediaPoolDragChip(
-        icon: icon,
-        name: name,
+        icon: chip.icon,
+        name: chip.name,
         verdict: MediaDropVerdictScope.maybeOf(context),
       ),
       childWhenDragging: Opacity(opacity: 0.4, child: child),

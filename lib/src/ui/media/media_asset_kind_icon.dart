@@ -25,3 +25,7 @@ IconData mediaAssetKindIcon(MediaAssetKind kind, {String? path}) =>
 
 bool _isAGif(String path) =>
     mediaFileNameParts(path).extension.toLowerCase() == '.gif';
+
+/// What a folder of the pool is drawn as — on its line, on its tile in the
+/// icon view, and on the chip its drag hangs (I-221).
+const IconData mediaFolderIcon = Icons.folder_outlined;

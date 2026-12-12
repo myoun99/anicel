@@ -558,6 +558,7 @@ void main() {
     'mediaNewFolder': (s) => s.mediaNewFolder,
     'mediaRenameFolder': (s) => s.mediaRenameFolder,
     'mediaDeleteFolder': (s) => s.mediaDeleteFolder,
+    'mediaFolderUp': (s) => s.mediaFolderUp,
     'mediaRegisterInProject': (s) => s.mediaRegisterInProject,
     'mediaCarriedState': (s) => s.mediaCarriedState,
     'mediaReferencedState': (s) => s.mediaReferencedState,

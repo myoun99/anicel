@@ -86,6 +86,59 @@ void main() {
     );
   });
 
+  /// The tiles standing in [place], as [drawn] writes lines.
+  List<String> tiles(
+    List<MediaAsset> files,
+    List<MediaFolder> folders,
+    MediaFolderId? place,
+  ) => [
+    for (final tile in mediaPoolTilesIn(files, folders, place))
+      '${'  ' * tile.depth}${switch (tile) {
+        MediaPoolFolderLine(:final folder) => '[${folder.name}]',
+        MediaPoolFileLine(:final asset) => asset.name,
+      }}',
+  ];
+
+  test('the big pictures show one level — the one the list lays under the '
+      'folder, folded or not — and a place not there is the top '
+      '(I-221-Q1)', () {
+    final files = [
+      file('top'),
+      file('inA', folderId: a),
+      file('inB', folderId: b),
+    ];
+    const folders = [
+      MediaFolder(id: a, name: 'A', collapsed: true),
+      MediaFolder(id: b, name: 'B', folderId: a),
+    ];
+    expect(tiles(files, folders, null), ['[A]', 'top']);
+    expect(tiles(files, folders, a), ['[B]', 'inA']);
+    expect(tiles(files, folders, b), ['inB']);
+    expect(tiles(files, folders, const MediaFolderId('gone')), ['[A]', 'top']);
+  });
+
+  test('the place line names the folders down from the top — a looped one '
+      'stands at the top, as its line does', () {
+    const nested = [
+      MediaFolder(id: a, name: 'A'),
+      MediaFolder(id: b, name: 'B', folderId: a),
+    ];
+    String path(List<MediaFolder> folders, MediaFolderId? place) => [
+      for (final folder in mediaPoolPathTo(folders, place)) folder.name,
+    ].join('>');
+    expect(path(nested, b), 'A>B');
+    expect(path(nested, a), 'A');
+    expect(path(nested, null), '');
+    expect(path(nested, const MediaFolderId('gone')), '');
+
+    const looped = [
+      MediaFolder(id: a, name: 'A', folderId: b),
+      MediaFolder(id: b, name: 'B', folderId: a),
+    ];
+    expect(path(looped, a), 'A');
+    expect(path(looped, b), 'B');
+  });
+
   test('a folder is in what holds it at any depth, and in itself', () {
     const folders = [
       MediaFolder(id: a, name: 'A'),

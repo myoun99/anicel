@@ -1382,6 +1382,10 @@ enum AppStrings {
   String get mediaRenameFolder => _s('mediaRenameFolder');
   String get mediaDeleteFolder => _s('mediaDeleteFolder');
 
+  /// The icon view's way out of the folder it stands in, to the one
+  /// holding it (I-221-Q1).
+  String get mediaFolderUp => _s('mediaFolderUp');
+
   /// F-118: removing a pool file something still uses — the question, and
   /// the heading over the list of uses that it and the in-use mark's window
   /// both show.
@@ -3356,6 +3360,7 @@ enum AppStrings {
     'mediaNewFolder': 'New folder',
     'mediaRenameFolder': 'Rename folder',
     'mediaDeleteFolder': 'Delete folder',
+    'mediaFolderUp': 'Up one level',
     'mediaRegisterInProject': 'Keep inside the project file',
     'mediaExportWav': 'Export as WAV',
     'mediaExportWavNoAudio': 'This asset has no audio to export.',
@@ -5289,6 +5294,7 @@ enum AppStrings {
     'mediaNewFolder': '新規フォルダー',
     'mediaRenameFolder': 'フォルダー名を変更',
     'mediaDeleteFolder': 'フォルダーを削除',
+    'mediaFolderUp': '1 つ上へ',
     'mediaRegisterInProject': 'プロジェクトファイルに取り込む',
     'mediaExportWav': 'WAVで書き出す',
     'mediaExportWavNoAudio': 'この素材には書き出せる音声がありません。',
@@ -7429,6 +7435,7 @@ enum AppStrings {
     'mediaNewFolder': '새 폴더',
     'mediaRenameFolder': '폴더 이름 변경',
     'mediaDeleteFolder': '폴더 삭제',
+    'mediaFolderUp': '위로',
     'mediaRegisterInProject': '프로젝트 파일에 품기',
     'mediaExportWav': 'WAV로 내보내기',
     'mediaExportWavNoAudio': '이 소재에는 내보낼 오디오가 없습니다.',
@@ -9617,6 +9624,7 @@ enum AppStrings {
     'mediaNewFolder': 'Nouveau dossier',
     'mediaRenameFolder': 'Renommer le dossier',
     'mediaDeleteFolder': 'Supprimer le dossier',
+    'mediaFolderUp': 'Niveau supérieur',
     'mediaRegisterInProject': 'Conserver dans le fichier de projet',
     'mediaExportWav': 'Exporter en WAV',
     'mediaExportWavNoAudio': "Cet élément n'a pas d'audio à exporter.",
@@ -11821,6 +11829,7 @@ enum AppStrings {
     'mediaNewFolder': '新建文件夹',
     'mediaRenameFolder': '重命名文件夹',
     'mediaDeleteFolder': '删除文件夹',
+    'mediaFolderUp': '向上一级',
     'mediaRegisterInProject': '收入项目文件',
     'mediaExportWav': '导出为 WAV',
     'mediaExportWavNoAudio': '此素材没有可导出的音频。',

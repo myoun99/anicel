@@ -356,10 +356,13 @@ class MediaPool {
   /// was on: as F-563's layer folder holds the rows selected (「선택한
   /// 레이어들 폴더안에」), the folder is born where that line stood and
   /// takes it in — the pool's press menu lists only what acts on the line
-  /// pressed (its Q1). Holding none, it is born at the top of the pool.
+  /// pressed (its Q1). Holding none, it is born [into] where the pool
+  /// stands — the folder the big pictures are inside (I-221-Q1), or the top
+  /// of the pool for none.
   MediaFolderId addMediaFolder({
     String? holdingFile,
     MediaFolderId? holdingFolder,
+    MediaFolderId? into,
   }) {
     final folders = mediaFolders;
     final taken = {for (final folder in folders) folder.id.value};
@@ -371,6 +374,11 @@ class MediaPool {
         ? null
         : _project.repository.requireProject().mediaAssetByPath(holdingFile);
     final folder = folders.byId(holdingFolder);
+    final where = switch ((file, folder)) {
+      (final held?, _) => held.folderId,
+      (_, final held?) => held.folderId,
+      _ => into,
+    };
     _project.cutCommandCoordinator.updateMediaAssets(
       [
         for (final asset in mediaAssets)
@@ -382,7 +390,7 @@ class MediaPool {
         MediaFolder(
           id: id,
           name: firstFreeFolderName([for (final f in folders) f.name]),
-          folderId: folders.standing(file?.folderId ?? folder?.folderId),
+          folderId: folders.standing(where),
         ),
       ],
       description: 'Add folder',

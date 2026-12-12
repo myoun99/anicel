@@ -1,3 +1,4 @@
+import '../../core/chain_upward.dart';
 import '../../models/media_asset.dart';
 import '../../models/media_folder.dart';
 
@@ -29,37 +30,74 @@ final class MediaPoolFileLine extends MediaPoolLine {
 /// A folder's line before the files beside it is MY call (I-221 note): the
 /// layer rail keeps one order for rows and folders because that order is
 /// the stack's, and the pool's order says nothing but when a file came.
-///
-/// What points at a folder that is not there stands at the top, as a
-/// layer's stale pointer does; so does a folder whose chain loops back to
-/// itself — no line could show it inside ([MediaFolderQueries.holds]).
 List<MediaPoolLine> mediaPoolLines(
   List<MediaAsset> assets,
   List<MediaFolder> folders,
 ) {
-  MediaFolderId? home(MediaFolderId self, MediaFolderId? pointer) =>
-      folders.holds(self, pointer) ? null : folders.standing(pointer);
-  final foldersIn = <MediaFolderId?, List<MediaFolder>>{};
-  for (final folder in folders) {
-    (foldersIn[home(folder.id, folder.folderId)] ??= []).add(folder);
-  }
-  final filesIn = <MediaFolderId?, List<MediaAsset>>{};
-  for (final asset in assets) {
-    (filesIn[folders.standing(asset.folderId)] ??= []).add(asset);
-  }
+  final levels = _PoolLevels(assets, folders);
   final lines = <MediaPoolLine>[];
   void lay(MediaFolderId? level, int depth) {
-    for (final folder in foldersIn[level] ?? const <MediaFolder>[]) {
-      lines.add(MediaPoolFolderLine(folder, depth));
-      if (!folder.collapsed) {
+    for (final line in levels.at(level, depth)) {
+      lines.add(line);
+      if (line case MediaPoolFolderLine(:final folder) when !folder.collapsed) {
         lay(folder.id, depth + 1);
       }
-    }
-    for (final asset in filesIn[level] ?? const <MediaAsset>[]) {
-      lines.add(MediaPoolFileLine(asset, depth));
     }
   }
 
   lay(null, 0);
   return lines;
+}
+
+/// What the icon view shows standing in [place] — the level the list lays
+/// under that folder's line, a tile each, folded or not (🗣️I-221-Q1, 유저
+/// 2026-12-12 B: 「폴더 타일 + 들어가기(프리미어처럼)」). A [place] that is
+/// not there is the top of the pool.
+List<MediaPoolLine> mediaPoolTilesIn(
+  List<MediaAsset> assets,
+  List<MediaFolder> folders,
+  MediaFolderId? place,
+) => [..._PoolLevels(assets, folders).at(folders.standing(place), 0)];
+
+/// The folders down to [place] from the top of the pool, the top's first
+/// — what the icon view's place line names. Empty at the top.
+List<MediaFolder> mediaPoolPathTo(
+  List<MediaFolder> folders,
+  MediaFolderId? place,
+) => chainUpward(
+  folders.byId(place),
+  keyOf: (folder) => folder.id,
+  above: (folder) => folders.byId(_homeOf(folders, folder)),
+).reversed.toList();
+
+/// Where [folder]'s line stands: the folder it points at — or the top of
+/// the pool for a pointer at a folder that is not there, as a layer's stale
+/// pointer reads, and for a chain that loops back to [folder] itself, which
+/// no line could show it inside ([MediaFolderQueries.holds]).
+MediaFolderId? _homeOf(List<MediaFolder> folders, MediaFolder folder) =>
+    folders.holds(folder.id, folder.folderId)
+    ? null
+    : folders.standing(folder.folderId);
+
+/// What stands right in each folder of the pool, and at its top.
+final class _PoolLevels {
+  _PoolLevels(List<MediaAsset> assets, List<MediaFolder> folders) {
+    for (final folder in folders) {
+      (_folders[_homeOf(folders, folder)] ??= []).add(folder);
+    }
+    for (final asset in assets) {
+      (_files[folders.standing(asset.folderId)] ??= []).add(asset);
+    }
+  }
+
+  final _folders = <MediaFolderId?, List<MediaFolder>>{};
+  final _files = <MediaFolderId?, List<MediaAsset>>{};
+
+  /// [level]'s folders, then its files — each a line at [depth].
+  Iterable<MediaPoolLine> at(MediaFolderId? level, int depth) => [
+    for (final folder in _folders[level] ?? const <MediaFolder>[])
+      MediaPoolFolderLine(folder, depth),
+    for (final asset in _files[level] ?? const <MediaAsset>[])
+      MediaPoolFileLine(asset, depth),
+  ];
 }

@@ -1040,10 +1040,10 @@ class _WorkspaceTabs {
               mediaPoolImportButton(
                 onPressed: () => unawaited(_state._pickAndOpen(toPool: true)),
               ),
-              // 🗣️I-221: right of the import.
+              // 🗣️I-221: right of the import — where the pool stands.
               mediaPoolFolderButton(
-                onPressed: () =>
-                    _state.widget.session.mediaPool.addMediaFolder(),
+                onPressed: () => _state.widget.session.mediaPool
+                    .addMediaFolder(into: _state._mediaPoolView.value.where),
               ),
             ],
             settings: () => mediaPoolSettingsEntries(_state._mediaPoolView),
@@ -1137,6 +1137,7 @@ class _WorkspaceTabs {
                 readMediaAgain(context, _state.widget.session, {asset.path}),
               ),
               view: _state._mediaPoolView.value,
+              onView: (view) => _state._mediaPoolView.value = view,
               factsOf: _state.widget.session.mediaPool.mediaFactsOf,
               // A sound's waveform where its conform is held — never asking
               // for one (`heldPeaksFor`).

@@ -21,8 +21,13 @@ final class MediaPoolFolderVerbs {
     required this.holds,
   });
 
-  /// A new folder, holding the file or the folder pressed — or neither.
-  final void Function({String? holdingFile, MediaFolderId? holdingFolder})
+  /// A new folder, holding the file or the folder pressed — or neither,
+  /// [into] where the pool stands.
+  final void Function({
+    String? holdingFile,
+    MediaFolderId? holdingFolder,
+    MediaFolderId? into,
+  })
   add;
   final void Function(MediaFolderId id, String name) rename;
 

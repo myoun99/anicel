@@ -74,6 +74,27 @@ void main() {
     expect(folders(session), ['Folder 1<Folder 2', 'Folder 2<-']);
   });
 
+  test('a folder made from nothing is born where the pool stands — and a '
+      'line pressed still says where, wherever the pool stands (I-221-Q1)', () {
+    final session = poolOf([one, two]);
+    final pool = session.mediaPool;
+    final here = pool.addMediaFolder();
+    pool.moveIntoMediaFolder(paths: {one}, into: here);
+
+    pool.addMediaFolder(into: here);
+    expect(folders(session), ['Folder 1<-', 'Folder 2<Folder 1']);
+
+    pool.addMediaFolder(holdingFile: two, into: here);
+    expect(folders(session).last, 'Folder 3<-', reason: 'where two stood');
+    pool.addMediaFolder(holdingFile: one, into: null);
+    expect(folders(session).last, 'Folder 4<Folder 1', reason: 'where one');
+    pool.addMediaFolder(holdingFolder: here, into: here);
+    expect(folders(session).last, 'Folder 5<-', reason: 'where it stood');
+
+    pool.addMediaFolder(into: const MediaFolderId('gone'));
+    expect(folders(session).last, 'Folder 6<-', reason: 'gone is the top');
+  });
+
   test('a drag puts files and folders in a folder, or back at the top', () {
     final session = poolOf([one, two]);
     final a = session.mediaPool.addMediaFolder();
