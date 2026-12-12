@@ -429,6 +429,9 @@ enum AppStrings {
   /// The cut's note — empty is allowed, it CLEARS the note.
   String get editNoteAction => _s('editNoteAction');
 
+  /// A conte panel's words — the sheet's content column (I-219).
+  String get editConteWordsAction => _s('editConteWordsAction');
+
   // --- Confirmations ---
   String get deleteLayerTitle => _s('deleteLayerTitle');
 
@@ -1341,6 +1344,10 @@ enum AppStrings {
   String get tlShowSeRows => _s('tlShowSeRows');
   String get tlShowCameraRows => _s('tlShowCameraRows');
   String get tlPinSeRows => _s('tlPinSeRows');
+
+  /// The conte panel's words row's show (I-219) — the row named as the
+  /// conte sheet heads its column ([cnHeadAction]).
+  String get tlShowConteWordsRows => _s('tlShowConteWordsRows');
   String get tlPinCameraRows => _s('tlPinCameraRows');
 
   // --- The cut command group ---
@@ -2786,6 +2793,7 @@ enum AppStrings {
     'windowTitleTemplate': '{action} ({target})',
     'editNameAction': 'Edit name',
     'editNoteAction': 'Edit note',
+    'editConteWordsAction': 'Edit action',
     'renameLayerEmpty': 'Layer name cannot be empty.',
     'renameCutEmpty': 'Cut name cannot be empty.',
     'renameGuideTitle': 'Rename guide',
@@ -4376,6 +4384,7 @@ enum AppStrings {
     'tlShowSeRows': 'Show SE rows',
     'tlShowCameraRows': 'Show camera rows',
     'tlPinSeRows': 'Pin SE rows',
+    'tlShowConteWordsRows': 'Show ACTION row',
     'tlPinCameraRows': 'Pin camera rows',
     'setLengthAction': 'Set exposure length',
     'markEveryField': 'Interval',
@@ -4504,6 +4513,7 @@ enum AppStrings {
     'windowTitleTemplate': '{action}（{target}）',
     'editNameAction': '名前の編集',
     'editNoteAction': 'メモの編集',
+    'editConteWordsAction': '内容の編集',
     'renameLayerEmpty': 'レイヤー名を空にはできません。',
     'renameCutEmpty': 'カット名を空にはできません。',
     'renameGuideTitle': 'ガイド名の変更',
@@ -6513,6 +6523,7 @@ enum AppStrings {
     'tlShowSeRows': 'SE行を表示',
     'tlShowCameraRows': 'カメラ行を表示',
     'tlPinSeRows': 'SE行を固定',
+    'tlShowConteWordsRows': '内容行を表示',
     'tlPinCameraRows': 'カメラ行を固定',
     'setLengthAction': '露光の長さの設定',
     'markEveryField': '間隔',
@@ -6642,6 +6653,7 @@ enum AppStrings {
     'windowTitleTemplate': '{action} ({target})',
     'editNameAction': '이름 편집',
     'editNoteAction': '메모 편집',
+    'editConteWordsAction': '내용 편집',
     'renameLayerEmpty': '레이어 이름은 비울 수 없습니다.',
     'renameCutEmpty': '컷 이름은 비울 수 없습니다.',
     'renameGuideTitle': '가이드 이름 변경',
@@ -8653,6 +8665,7 @@ enum AppStrings {
     'tlShowSeRows': 'SE 행 표시',
     'tlShowCameraRows': '카메라 행 표시',
     'tlPinSeRows': 'SE 행 고정',
+    'tlShowConteWordsRows': '내용 행 표시',
     'tlPinCameraRows': '카메라 행 고정',
     'setLengthAction': '노출 길이 설정',
     'markEveryField': '간격',
@@ -8796,6 +8809,7 @@ enum AppStrings {
     'windowTitleTemplate': '{action} ({target})',
     'editNameAction': 'Modifier le nom',
     'editNoteAction': 'Modifier la note',
+    'editConteWordsAction': "Modifier l'action",
     'renameLayerEmpty': 'Le nom du calque ne peut pas être vide.',
     'renameCutEmpty': 'Le nom du plan ne peut pas être vide.',
     'renameGuideTitle': 'Renommer le repère',
@@ -10998,6 +11012,7 @@ enum AppStrings {
     'tlShowSeRows': 'Afficher les lignes SE',
     'tlShowCameraRows': 'Afficher les lignes caméra',
     'tlPinSeRows': 'Figer les lignes SE',
+    'tlShowConteWordsRows': 'Afficher la ligne ACTION',
     'tlPinCameraRows': 'Figer les lignes caméra',
     'setLengthAction': "Définir la durée d'exposition",
     'markEveryField': 'Intervalle',
@@ -11123,6 +11138,7 @@ enum AppStrings {
     'windowTitleTemplate': '{action}（{target}）',
     'editNameAction': '编辑名称',
     'editNoteAction': '编辑备注',
+    'editConteWordsAction': '编辑内容',
     'renameLayerEmpty': '图层名称不能为空。',
     'renameCutEmpty': '镜头名称不能为空。',
     'renameGuideTitle': '重命名参考线',
@@ -13054,6 +13070,7 @@ enum AppStrings {
     'tlShowSeRows': '显示 SE 行',
     'tlShowCameraRows': '显示摄影机行',
     'tlPinSeRows': '固定 SE 行',
+    'tlShowConteWordsRows': '显示内容行',
     'tlPinCameraRows': '固定摄影机行',
     'setLengthAction': '设置曝光长度',
     'markEveryField': '间隔',

@@ -1147,6 +1147,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     StoryboardPanel.defaultTrackLaneHeight,
   );
 
+  /// The storyboard's WORDS rows' one height (I-219: 「행 높이는 자유롭게
+  /// 스플리터로 조절가능」), kept here as the V rows' is — set by their
+  /// splitter or a saved layout.
+  final ValueNotifier<double> _conteWordsHeight = ValueNotifier(
+    StoryboardPanel.defaultConteWordsHeight,
+  );
+
   /// The V rows' ceiling on the screen [context] is on, for the film's
   /// camera ([StoryboardPanel.maxTrackLaneHeightFor]).
   double _storyboardLaneCeiling(BuildContext context) =>
@@ -1378,6 +1385,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _storyboardTrackLaneHeight.addListener(
       _layoutPersistence.scheduleLayoutSave,
     );
+    _conteWordsHeight.addListener(_layoutPersistence.scheduleLayoutSave);
     // So is where the brush detail window was left: its title bar moves it.
     _brushDetailAt.addListener(_layoutPersistence.scheduleLayoutSave);
     // And what lies on the floor (I-147).
@@ -2054,6 +2062,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     _views.dispose();
     _timelineOrientation.dispose();
     _storyboardTrackLaneHeight.dispose();
+    _conteWordsHeight.dispose();
     _bottomInsetOverride.dispose();
     _brushPresetView.dispose();
     _colorView.dispose();

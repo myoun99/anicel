@@ -19,6 +19,7 @@ import '../../models/timeline_row_address.dart';
 import '../../models/track.dart' show Track;
 import '../../models/track_camera_row.dart';
 import '../../models/track_conte_row.dart';
+import '../../models/track_conte_words_row.dart';
 import '../../models/track_id.dart';
 import '../../models/track_projection_row.dart';
 import '../../models/track_row_twirls.dart' show trackRowTwirlsOf;
@@ -1665,7 +1666,8 @@ class Standing {
   /// of the other rail.
   void _keepStoryboardStandingShown() {
     final hidden = _railView.hiddenSections.value;
-    if (hidden.isEmpty) {
+    final wordsShown = _railView.conteWordsShown.value;
+    if (hidden.isEmpty && wordsShown) {
       return;
     }
     Track? hiddenRowTrack(TimelineRowAddress address) {
@@ -1679,6 +1681,10 @@ class Standing {
           : _trackSe.trackOwnedRailOwner(layerId);
       if (layerId == null || track == null) {
         return null;
+      }
+      // The words row (I-219) is in no section: its own switch hides it.
+      if (trackIdOfConteWordsRow(layerId) != null) {
+        return wordsShown ? null : track;
       }
       // The conte rows and the camera row are rows of this rail by their own
       // addresses, and sit in the sections the timeline puts their kinds in

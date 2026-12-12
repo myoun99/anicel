@@ -345,6 +345,57 @@ void main() {
     await gesture.removePointer();
     await tester.pumpAndSettle();
   });
+
+  testWidgets('🗣️the words rows take the same splitter: it moves the one '
+      'height they share, held to their floor, and the layout file keeps it '
+      '(I-219: 「행 높이는 자유롭게 스플리터로 조절가능」)', (tester) async {
+    final store = await _store(tester);
+    await _openStoryboard(tester, store);
+    final splitter = find.byWidgetPredicate((widget) {
+      final key = widget.key;
+      return key is ValueKey<String> &&
+          key.value.startsWith('storyboard-conte-words-splitter-');
+    }).first;
+    final label = find.byWidgetPredicate((widget) {
+      final key = widget.key;
+      return key is ValueKey<String> &&
+          key.value.startsWith('storyboard-conte-words-label-');
+    }).first;
+    await tester.ensureVisible(splitter);
+    await tester.pumpAndSettle();
+    const before = StoryboardPanel.defaultConteWordsHeight;
+    expect(tester.getSize(label).height, before, reason: '⛔전제');
+    await _saved(tester, store, (file) => true);
+
+    Future<void> drag(double dy) async {
+      final gesture = await tester.startGesture(
+        tester.getCenter(splitter),
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.moveBy(Offset(0, dy));
+      await gesture.up();
+      await gesture.removePointer();
+      await tester.pumpAndSettle();
+    }
+
+    await drag(30);
+    expect(tester.getSize(label).height, before + 30);
+    final saved = await _saved(
+      tester,
+      store,
+      (file) => file['conteWordsHeight'] != null,
+    );
+    expect(saved?['conteWordsHeight'], before + 30);
+
+    await tester.ensureVisible(splitter);
+    await tester.pumpAndSettle();
+    await drag(-200);
+    expect(
+      tester.getSize(label).height,
+      StoryboardPanel.minConteWordsHeight,
+      reason: 'held to the floor',
+    );
+  });
 }
 
 /// [WorkspaceLayoutStore] whose first read waits for [answer] — what the

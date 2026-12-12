@@ -19,6 +19,7 @@ import '../../models/se_line_type.dart';
 import '../../models/timeline_coverage.dart'
     show TimelineDrawingBlock, coveringDrawingBlockAt;
 import '../../services/project_lookup.dart' show layerAnywhereOrNull;
+import '../conte/conte_words_window.dart' show editConteWordsStoodOn;
 import '../editor_command_actions.dart' show createActiveInstance;
 import '../dialogs/dialog_verb.dart';
 import '../dialogs/frame_name_conflict_dialog.dart';
@@ -38,6 +39,7 @@ import 'layer_name_commands.dart'
     show renameActiveCutWithDialog, renameActiveLayerWithDialog;
 import 'toolbar_panel_context.dart'
     show
+        StoryboardEditConteWords,
         StoryboardEditCut,
         StoryboardEditLaneKey,
         StoryboardEditRows,
@@ -281,6 +283,8 @@ Future<void> editOnPanel(
       );
     case StoryboardEditTransitionSpan():
       await editTransitionSpanInstance(context, session);
+    case StoryboardEditConteWords():
+      await editConteWordsStoodOn(context, session);
     case StoryboardEditLaneKey():
       // Lane-key state is session-shared, so the shared cell entrance
       // serves it from this panel too.

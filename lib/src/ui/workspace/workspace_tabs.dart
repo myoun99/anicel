@@ -1265,6 +1265,7 @@ class _WorkspaceTabs {
               // row's (F-360) — a header graph (I-89 ①) and the filter.
               _state.widget.session.railView.drawn,
               _state._storyboardTrackLaneHeight,
+              _state._conteWordsHeight,
               _state._rulerView,
             ]),
             // The session, as it prints on the conte: a crossing and a stand
@@ -1316,6 +1317,19 @@ class _WorkspaceTabs {
                 height.value = StoryboardPanel.clampTrackLaneHeight(
                   before + delta,
                   ceiling: ceiling,
+                );
+                return height.value - before;
+              },
+              // The words rows' (I-219), by the same law: their splitter
+              // asks the notifier, held to the floor — they show no picture
+              // a screen could cap.
+              conteWordsHeight: _state._conteWordsHeight.value,
+              onResizeConteWords: (delta) {
+                final height = _state._conteWordsHeight;
+                final before = height.value;
+                height.value = math.max(
+                  StoryboardPanel.minConteWordsHeight,
+                  before + delta,
                 );
                 return height.value - before;
               },

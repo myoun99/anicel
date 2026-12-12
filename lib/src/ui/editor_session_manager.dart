@@ -4589,6 +4589,7 @@ class EditorSessionManager extends ChangeNotifier
     bigRows: railView.bigRowIds,
     hiddenSections: railView.hiddenSections,
     pinnedSections: railView.pinnedSections,
+    conteWordsShown: railView.conteWordsShown,
     mediaFileViews: mediaFileViews,
   );
 

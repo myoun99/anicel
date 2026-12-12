@@ -452,6 +452,7 @@ abstract final class RailLegendActionIds {
   static const sectionCamera = 'rail-section-camera';
   static const pinSe = 'rail-pin-se';
   static const pinCamera = 'rail-pin-camera';
+  static const sectionConteWords = 'rail-section-conte-words';
   static const sheetAllOn = 'rail-sheet-all-on';
   static const sheetAllOff = 'rail-sheet-all-off';
   static const soloSheet = 'rail-solo-sheet';
@@ -505,6 +506,11 @@ List<EditorActionDefinition> _railLegendActions() {
     _railLegendAction(
       RailLegendActionIds.sectionSe,
       (l) => s(l).tlShowSeRows,
+    ),
+    // I-219: the conte panel's words row, under the sections.
+    _railLegendAction(
+      RailLegendActionIds.sectionConteWords,
+      (l) => s(l).tlShowConteWordsRows,
     ),
     _railLegendAction(
       RailLegendActionIds.sheetAllOn,

@@ -164,6 +164,7 @@ class ProjectFileDoor {
     required ValueNotifier<Set<LayerId>> bigRows,
     required ValueNotifier<Set<TimelineSection>> hiddenSections,
     required ValueNotifier<Set<TimelineSection>> pinnedSections,
+    required ValueNotifier<bool> conteWordsShown,
     required MediaFileViews mediaFileViews,
   }) : _file = file,
        _playback = playback,
@@ -173,6 +174,7 @@ class ProjectFileDoor {
        _bigRows = bigRows,
        _hiddenSections = hiddenSections,
        _pinnedSections = pinnedSections,
+       _conteWordsShown = conteWordsShown,
        _mediaFileViews = mediaFileViews,
        _failedCopies = failedCopies,
        _project = project,
@@ -223,6 +225,11 @@ class ProjectFileDoor {
   /// ([ProjectResume.pinnedSections], F-689) — the rail's
   /// (`RailView.pinnedSections`).
   final ValueNotifier<Set<TimelineSection>> _pinnedSections;
+
+  /// Whose words row's show a save keeps and an open puts back
+  /// ([ProjectResume.conteWordsHidden], I-219) — the rail's
+  /// (`RailView.conteWordsShown`).
+  final ValueNotifier<bool> _conteWordsShown;
 
   /// Whose files' pages and framings in the viewers a save keeps and an
   /// open puts back ([ProjectResume.mediaFileViews], F-382).
@@ -999,6 +1006,7 @@ class ProjectFileDoor {
     bigRows: _bigRows.value,
     hiddenSections: _hiddenSections.value,
     pinnedSections: _pinnedSections.value,
+    conteWordsHidden: !_conteWordsShown.value,
     mediaFileViews: _mediaFileViews.views,
   );
 
@@ -1290,6 +1298,7 @@ class ProjectFileDoor {
     // hid is the file's, not the view's to open, as a folder is.
     _hiddenSections.value = resume.hiddenSections;
     _pinnedSections.value = resume.pinnedSections;
+    _conteWordsShown.value = !resume.conteWordsHidden;
     _keepStandingShown();
     _resumeTools(resume.tools);
     // A file that says nothing plays as a new project does.

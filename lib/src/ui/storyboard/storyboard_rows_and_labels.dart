@@ -632,6 +632,49 @@ class _StoryboardRowsAndLabels {
     );
   }
 
+  /// The WORDS row's rail label (I-219): no layer to wear — it reads the
+  /// conte's — so the headless row ([_StoryboardHeadlessLabel]) under the
+  /// word the conte sheet heads its column with, the conte's glyph beside
+  /// it, made to select as the camera row's is, with the words rows'
+  /// splitter along its bottom edge.
+  Widget conteWordsLabelRow(Track track) {
+    final rowId = trackConteWordsRowId(track.id);
+    return _state._railRows._withConteWordsSplitter(
+      track.id,
+      _keptSelectOnly(
+        (piece: _conteWordsHeadless(track), wears: null),
+        LayerRowSubject(rowId),
+        _state._railRows._in.conteWordsHeight,
+        grip: () => [
+          (
+            icon: layerKindIcon(LayerKind.storyboard),
+            label: AppText.strings.cnHeadAction,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// [conteWordsLabelRow]'s label alone, [chromeless] on the folded
+  /// overlay.
+  Widget conteWordsLabel(Track track, {bool chromeless = false}) =>
+      _conteWordsHeadless(track, chromeless: chromeless);
+
+  _StoryboardHeadlessLabel _conteWordsHeadless(
+    Track track, {
+    bool chromeless = false,
+  }) => _headlessLabel(
+    track,
+    (
+      id: trackConteWordsRowId(track.id),
+      kind: LayerKind.storyboard,
+      keyName: 'conte-words',
+      name: AppText.strings.cnHeadAction,
+      height: _state._railRows._in.conteWordsHeight,
+    ),
+    chromeless: chromeless,
+  );
+
   /// [transitionLabelRow]'s label alone, [chromeless] on the folded overlay.
   Widget _transitionLabel(Track track, {bool chromeless = false}) =>
       _labelAlone(_transitionLabelOf(track, chromeless: chromeless));

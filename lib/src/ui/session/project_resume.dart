@@ -49,6 +49,7 @@ class ProjectResume {
     this.bigRows = const {},
     this.hiddenSections = const {},
     this.pinnedSections = const {},
+    this.conteWordsHidden = false,
     this.mediaFileViews = const {},
   });
 
@@ -126,6 +127,12 @@ class ProjectResume {
   /// it; a file that says nothing pins none.
   final Set<TimelineSection> pinnedSections;
 
+  /// Whether the conte panel's words row is hidden (`RailView
+  /// .conteWordsShown`, I-219) — a view setting kept here as
+  /// [hiddenSections] is: hiding it is no edit, and the file still keeps
+  /// it; a file that says nothing shows it.
+  final bool conteWordsHidden;
+
   /// The page and the framing each file was left at in the viewers, by the
   /// file's path (F-382, `MediaFileViews`) — a view kept here as the zooms
   /// are: looking at a reference is no edit, and the file still keeps it. A
@@ -165,6 +172,7 @@ class ProjectResume {
       'hiddenSections': [for (final section in hiddenSections) section.name],
     if (pinnedSections.isNotEmpty)
       'pinnedSections': [for (final section in pinnedSections) section.name],
+    if (conteWordsHidden) 'conteWordsHidden': true,
     if (mediaFileViews.isNotEmpty)
       'mediaFileViews': {
         for (final MapEntry(key: path, value: view) in mediaFileViews.entries)
@@ -215,16 +223,9 @@ class ProjectResume {
           for (final row in rows)
             if (row is String && row.isNotEmpty) LayerId(row),
       },
-      hiddenSections: {
-        if (json['hiddenSections'] case final List<Object?> names)
-          for (final section in TimelineSection.values)
-            if (names.contains(section.name)) section,
-      },
-      pinnedSections: {
-        if (json['pinnedSections'] case final List<Object?> names)
-          for (final section in TimelineSection.values)
-            if (names.contains(section.name)) section,
-      },
+      hiddenSections: _sectionsNamed(json['hiddenSections']),
+      pinnedSections: _sectionsNamed(json['pinnedSections']),
+      conteWordsHidden: json['conteWordsHidden'] == true,
       mediaFileViews: {
         for (final MapEntry(:key, :value)
             in anicelObjectMapField(json['mediaFileViews']).entries)
@@ -234,6 +235,14 @@ class ProjectResume {
       },
     );
   }
+
+  /// The sections a list of their names names — none where [saved] is no
+  /// list, and no name it cannot read.
+  static Set<TimelineSection> _sectionsNamed(Object? saved) => {
+    if (saved case final List<Object?> names)
+      for (final section in TimelineSection.values)
+        if (names.contains(section.name)) section,
+  };
 
   /// The header graph [json] holds — a part it does not hold readably
   /// stands as on a graph nobody has sized, plotted, enlarged, taken the

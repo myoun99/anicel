@@ -46,6 +46,7 @@ import '../models/track_camera_head.dart' show cameraHeadFamilyOf;
 import '../models/track_camera_row.dart';
 import '../models/track_id.dart';
 import '../models/track_conte_row.dart';
+import '../models/track_conte_words_row.dart';
 import '../models/track_projection_row.dart'
     show
         isTrackProjectionRow,
@@ -111,6 +112,7 @@ import 'timeline/timeline_swipe_columns.dart'
     show RailSwipeHooks, timelineSwipeColumns;
 import 'widgets/dock_edge_splitter.dart';
 import 'widgets/drag_chip.dart' show DragChipItem;
+import 'widgets/app_tooltip.dart' show AppTooltip;
 import 'widgets/ellipsis_text.dart';
 import 'widgets/warning_glyph.dart';
 import 'widgets/tick_layer.dart';
@@ -235,10 +237,12 @@ import 'timeline/held_hover.dart';
 import 'timeline/timeline_frame_hover.dart';
 import 'timeline/block_move_end_lines.dart';
 import 'timeline/timeline_drag_preview.dart';
+import 'timeline/dialogue_fit_text.dart' show dialogueFitStyle;
 import 'timeline/timeline_cell_style.dart'
     show
         storyboardCutBlockBackgroundColor,
         timelineBlockCornerRadiusAt,
+        timelineDrawingInkColor,
         timelineHoverWashDecorationAt,
         timelineRangeSelectionBandDecorationAt,
         timelineSelectedFrameBorderColor,
@@ -363,6 +367,7 @@ import 'sliced_value_listenable_builder.dart'
 part 'storyboard/storyboard_projection_keys.dart';
 part 'storyboard/storyboard_camera_row.dart';
 part 'storyboard/storyboard_conte_row.dart';
+part 'storyboard/storyboard_conte_words_row.dart';
 part 'storyboard/storyboard_cut_starts.dart';
 part 'storyboard/storyboard_standing.dart';
 part 'storyboard/storyboard_rows_and_labels.dart';
@@ -775,6 +780,8 @@ typedef StoryboardRailInputs = ({
   LayerFxState Function(Track track)? trackFxStateOf,
   CanvasSize? poseDisplaySize,
   double trackLaneHeight,
+  bool conteWordsShown,
+  double conteWordsHeight,
 });
 
 class StoryboardPanel extends StatefulWidget {
@@ -804,6 +811,11 @@ class StoryboardPanel extends StatefulWidget {
     this.rulerMarkers,
     this.trackLaneHeight = defaultTrackLaneHeight,
     this.onResizeTrackLanes,
+    this.conteWordsShown = false,
+    this.conteWordsHeight = defaultConteWordsHeight,
+    this.onResizeConteWords,
+    this.onToggleConteWords,
+    this.onEditConteWords,
     this.pixelsPerFrame = 8,
     this.onPixelsPerFrameChanged,
     this.pixelsPerFrameListenable,
@@ -1242,6 +1254,31 @@ class StoryboardPanel extends StatefulWidget {
   /// height every V row shares. Null: no splitter.
   final double Function(double delta)? onResizeTrackLanes;
 
+  /// Whether the rail lays each track's WORDS row at the foot of its rows
+  /// — the conte sheet's content column as a row (🗣️I-219, 유저
+  /// 2026-12-12: 「콘티패널 최하단 섹션 … 내용레이어 추가 … 섹션옵션에서
+  /// 표시/비표시 가능」), and the sections flyout's switch for it. A host
+  /// that hands no switch lays none.
+  final bool conteWordsShown;
+  final VoidCallback? onToggleConteWords;
+
+  /// Every words row's height, and its splitter — the V rows' law
+  /// ([onResizeTrackLanes]; I-219: 「행 높이는 자유롭게 스플리터로
+  /// 조절가능」): the owner holds the one height they share.
+  final double conteWordsHeight;
+  final double Function(double delta)? onResizeConteWords;
+
+  /// A words block double-clicked at this GLOBAL frame of [TrackId]'s
+  /// words row — the frame blocks' same-cell double tap (F-255), opening
+  /// the words' window (I-219: 「블록에서 편집버튼 통해서 편집창 열면
+  /// 내용 편집가능」).
+  final void Function(TrackId trackId, int globalFrame)? onEditConteWords;
+
+  /// A words row's height when no one has set it (I-219), and the floor a
+  /// splitter holds it to: a line of its words.
+  static const double defaultConteWordsHeight = 48;
+  static const double minConteWordsHeight = 20;
+
   /// Whole-block move hooks (R10-④): a horizontal drag on a block's body
   /// slides the cut (gap authoring + edge-style pushes). Null disables
   /// the slide (blocks then only tap-select / long-press reorder).
@@ -1639,6 +1676,8 @@ class StoryboardPanel extends StatefulWidget {
     trackFxStateOf: trackFxStateOf,
     poseDisplaySize: poseDisplaySize,
     trackLaneHeight: trackLaneHeight,
+    conteWordsShown: conteWordsShown,
+    conteWordsHeight: conteWordsHeight,
   );
 
   /// The timeline's rail legend over this panel's rail (UI-R5): same
@@ -3129,6 +3168,8 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
               pinned: widget.pinnedSections,
               onToggleShow: widget.onToggleSection,
               onTogglePin: widget.onTogglePin,
+              conteWordsShown: widget.conteWordsShown,
+              onToggleConteWords: widget.onToggleConteWords,
             ),
             marksInUse: _legendMarksInUse,
             kinds: StoryboardPanel.railKinds,

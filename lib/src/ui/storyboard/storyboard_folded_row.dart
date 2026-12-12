@@ -99,6 +99,9 @@ class _StoryboardFolded {
     final project = rows._in.project;
     final track = project.tracks[trackIndex];
     if (slot.standRow case final stood?) {
+      if (isTrackConteWordsRow(stood)) {
+        return _words(track, entries, slot.height);
+      }
       return switch (trackConteRowOf(stood.layerId)) {
         final conte? => _conte(rows, track, conte.seat, entries),
         null => _camera(project, track, entries, slot.height),
@@ -157,6 +160,21 @@ class _StoryboardFolded {
       ),
     );
   }
+
+  /// The WORDS row (I-219), its blocks' words and all, display-only.
+  _FoldedStrip _words(
+    Track track,
+    List<StoryboardTimelineLayoutEntry> entries,
+    double height,
+  ) => (
+    rail: () => _state._rows.conteWordsLabel(track, chromeless: true),
+    frames: (context, geometry) => _StoryboardConteWordsRow(
+      trackId: track.id,
+      layoutEntries: entries,
+      height: height,
+      frameGeometry: geometry,
+    ),
+  );
 
   /// An S row: [at] is its track's place among the tracks and its slot.
   _FoldedStrip _se(

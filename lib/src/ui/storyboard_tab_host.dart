@@ -15,6 +15,7 @@ import '../models/working_panel.dart';
 import '../services/import/import_layer_spot.dart';
 import 'camera/camera_path_settings_rows.dart' show showCameraPathSettings;
 import 'conte/conte_sheet_builder.dart' show contePageHeadsOf;
+import 'conte/conte_words_window.dart' show editConteWordsStoodOn;
 import 'storyboard/cut_link_window.dart';
 import 'timeline/frame_ruler_view.dart';
 import 'timeline/instance_editor_commands.dart';
@@ -79,6 +80,8 @@ class StoryboardTabHost extends StatefulWidget {
     this.railExtent,
     this.trackLaneHeight = StoryboardPanel.defaultTrackLaneHeight,
     this.onResizeTrackLanes,
+    this.conteWordsHeight = StoryboardPanel.defaultConteWordsHeight,
+    this.onResizeConteWords,
     required this.thumbnails,
     required this.rail,
     this.onRevealOnionSkinPanel,
@@ -161,6 +164,11 @@ class StoryboardTabHost extends StatefulWidget {
 
   /// The V rows' splitter ([StoryboardPanel.onResizeTrackLanes]).
   final double Function(double delta)? onResizeTrackLanes;
+
+  /// The words rows' shared height and their splitter (I-219), owned
+  /// above the tabs as [trackLaneHeight] is.
+  final double conteWordsHeight;
+  final double Function(double delta)? onResizeConteWords;
 
   /// The panel pictures, owned above the tabs so the cache survives tab
   /// switches — a landed one repaints the blocks, never this host.
@@ -478,6 +486,13 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
     ),
   );
 
+  /// …and a WORDS block's (I-219): its words' window, the row's Edit
+  /// ([editConteWordsStoodOn]). The first click was the pick — the row's
+  /// press stood on it at the block — so the window opens on the block
+  /// stood on, in its turn.
+  void _editConteWords(TrackId _, int _) =>
+      _openInTurn(() => editConteWordsStoodOn(context, _session));
+
   /// A double click opens its cell where the press before it stood the
   /// session — in its turn (`StandsWithItsPicture.inTurn`): that press's
   /// move may still wait for its frame, in another cut, and the cell is
@@ -737,6 +752,8 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
     trackFxStateOf: (track) => _session.effectsAndFx.trackFxState(track.id),
     poseDisplaySize: _session.camera.cameraFrameSize,
     trackLaneHeight: widget.trackLaneHeight,
+    conteWordsShown: rail.conteWordsShown,
+    conteWordsHeight: widget.conteWordsHeight,
   );
 
   @override
@@ -818,6 +835,11 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     onToggleSection: widget.rail.toggleSection,
                     pinnedSections: widget.rail.pinnedSections,
                     onTogglePin: widget.rail.togglePin,
+                    conteWordsShown: rail.conteWordsShown,
+                    onToggleConteWords: widget.rail.toggleConteWords,
+                    conteWordsHeight: rail.conteWordsHeight,
+                    onResizeConteWords: widget.onResizeConteWords,
+                    onEditConteWords: _editConteWords,
                     attachFoldedRowIds: rail.attachFoldedRowIds,
                     onToggleGroupFold: widget.rail.toggleGroupFold,
                     groupFoldOpenOf: _session.layerSwitches.isGroupFoldOpen,

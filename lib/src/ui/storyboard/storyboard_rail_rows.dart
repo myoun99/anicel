@@ -434,6 +434,14 @@ class _StoryboardRailRows {
       _sectionShown(timelineSectionForLayerKind(LayerKind.camera)) &&
       _filterAllowsCameraRow(track);
 
+  /// Whether the rail shows [track]'s WORDS row (I-219): by its own switch
+  /// — it is in no section and wears no layer for the filter to judge —
+  /// and none on a track of a kind this build has no word for, as the
+  /// camera row's. ⚠️ONE question for the three places that lay the row
+  /// out, as [_showsCameraRow] is.
+  bool _showsConteWordsRow(Track track) =>
+      track.unread == null && _in.conteWordsShown;
+
   /// The camera row's HEAD on [track]: the camera layer of the cut the
   /// session stands in, when that cut is on this track — the row the
   /// timeline shows at the top of its CAM section, so the two panels' camera
@@ -873,6 +881,7 @@ class _StoryboardRailRows {
         ? rows.lay([() => _vRowsFor(track, index)])
         : const <Widget>[];
     final conteRows = rows.lay(_conteRowsFor(track));
+    final wordsRows = rows.lay(_conteWordsRowsFor(track));
     return [
       // The CAM section heads the group: the camera row at its top, as the
       // timeline's camera row tops its own (I-73 ④, 유저 2026-10-08:
@@ -908,21 +917,40 @@ class _StoryboardRailRows {
           rows: vRows,
           laidBy: rows,
         ),
-      // The CONTE row, directly under the V row whose cuts it reads (I-73,
-      // 유저 2026-10-08: 「v행 아래에 콘티행 만들어서 거기서」). The band says
-      // what the timeline's says over the same layers — the section their
-      // kind sits in ([timelineSectionForLayerKind]).
-      if (conteRows.isNotEmpty)
-        _sectionZoneGroup(
-          keyValue: 'storyboard-section-zone-${track.id.value}-conte',
-          label: timelineSectionLabel(
-            timelineSectionForLayerKind(LayerKind.storyboard),
-          ),
-          rows: conteRows,
-          laidBy: rows,
-        ),
+      ..._conteZones(track, conte: conteRows, words: wordsRows, rows: rows),
     ];
   }
+
+  /// The zones under the V row that read its cuts' contes, as [rows] laid
+  /// their rows: the CONTE rows, directly under it (I-73, 유저 2026-10-08:
+  /// 「v행 아래에 콘티행 만들어서 거기서」), and the WORDS row at the foot
+  /// (I-219: 「최하단」). The conte's band says what the timeline's says over
+  /// the same layers — the section their kind sits in
+  /// ([timelineSectionForLayerKind]); the words' the word the conte sheet
+  /// heads the column they are with.
+  List<Widget> _conteZones(
+    Track track, {
+    required List<Widget> conte,
+    required List<Widget> words,
+    required _WindowedRows rows,
+  }) => [
+    if (conte.isNotEmpty)
+      _sectionZoneGroup(
+        keyValue: 'storyboard-section-zone-${track.id.value}-conte',
+        label: timelineSectionLabel(
+          timelineSectionForLayerKind(LayerKind.storyboard),
+        ),
+        rows: conte,
+        laidBy: rows,
+      ),
+    if (words.isNotEmpty)
+      _sectionZoneGroup(
+        keyValue: 'storyboard-section-zone-${track.id.value}-conte-words',
+        label: AppText.strings.cnHeadAction,
+        rows: words,
+        laidBy: rows,
+      ),
+  ];
 
   /// A rail row's unit: its [label], with its lanes' labels under it while
   /// it is twirled open (I-73 ④ⓔ) — the camera row's, a conte seat's and
@@ -955,6 +983,12 @@ class _StoryboardRailRows {
         open: () => _conteLanesOpen(track, seat),
         lanes: () => _conteLaneLabels(track, seat),
       ),
+  ];
+
+  /// The words row's rail row for [track] (I-219), where it shows.
+  List<_RowUnit> _conteWordsRowsFor(Track track) => [
+    if (_showsConteWordsRow(track))
+      () => [_state._rows.conteWordsLabelRow(track)],
   ];
 
   /// The SE section's rail rows for [track], top slot first: each slot
@@ -1337,8 +1371,40 @@ class _StoryboardRailRows {
   ///
   /// The resize is the host's as it stands at the drag: the row is kept
   /// with its splitter ([_StoryboardRowsAndLabels.trackDraggable]).
-  Widget _withTrackLaneSplitter(TrackId trackId, Widget row) {
-    if (_state.widget.onResizeTrackLanes == null) {
+  Widget _withTrackLaneSplitter(TrackId trackId, Widget row) =>
+      _withRowSplitter(
+        'storyboard-track-lane-splitter-${trackId.value}',
+        row,
+        resizable: _state.widget.onResizeTrackLanes != null,
+        onDragDelta: (delta) =>
+            _state.widget.onResizeTrackLanes?.call(delta) ?? 0,
+      );
+
+  /// A WORDS row's label [row] with the words rows' splitter along its
+  /// bottom edge ([StoryboardPanel.onResizeConteWords], I-219: 「행 높이는
+  /// 자유롭게 스플리터로 조절가능」) — the V rows' law
+  /// ([_withTrackLaneSplitter]): every words row carries one, and each
+  /// moves the height they share.
+  Widget _withConteWordsSplitter(TrackId trackId, Widget row) =>
+      _withRowSplitter(
+        'storyboard-conte-words-splitter-${trackId.value}',
+        row,
+        resizable: _state.widget.onResizeConteWords != null,
+        onDragDelta: (delta) =>
+            _state.widget.onResizeConteWords?.call(delta) ?? 0,
+      );
+
+  /// [row] with a splitter [keyValue] along its bottom edge, its drag's
+  /// travel handed to [onDragDelta] ([DockEdgeSplitter.onDragDelta]'s
+  /// contract) — or the row alone where the host takes no resize
+  /// ([resizable]). Asked at the drag, of the host as it stands then.
+  static Widget _withRowSplitter(
+    String keyValue,
+    Widget row, {
+    required bool resizable,
+    required double Function(double delta) onDragDelta,
+  }) {
+    if (!resizable) {
       return row;
     }
     return Stack(
@@ -1350,12 +1416,9 @@ class _StoryboardRailRows {
           bottom: 0,
           height: DockEdgeSplitter.thickness,
           child: DockEdgeSplitter(
-            key: ValueKey<String>(
-              'storyboard-track-lane-splitter-${trackId.value}',
-            ),
+            key: ValueKey<String>(keyValue),
             axis: Axis.horizontal,
-            onDragDelta: (delta) =>
-                _state.widget.onResizeTrackLanes?.call(delta) ?? 0,
+            onDragDelta: onDragDelta,
           ),
         ),
       ],
@@ -3534,6 +3597,23 @@ class _StoryboardRailRows {
         );
       }
     }
+    // The WORDS row closes it, under the conte it reads (I-219: 「최하단」).
+    // Stood on alone, as the camera row is ([_StoryboardRailSlot
+    // .standRow]): a reading of the conte's panels, with no layer of its
+    // own for a band to name, and no layer to wear.
+    if (_showsConteWordsRow(track)) {
+      slots.add((
+        row: null,
+        laneRow: null,
+        standRow: LayerRowAddress(trackConteWordsRowId(track.id)),
+        bandRow: false,
+        lane: false,
+        seSlot: null,
+        height: _in.conteWordsHeight,
+        display: null,
+        graph: null,
+      ));
+    }
     return slots;
   }
 
@@ -3631,8 +3711,33 @@ class _StoryboardRailRows {
               strip,
         ],
       ..._conteStripRows(track, strip, rows),
+      ..._conteWordsStripRows(track, strip, rows),
     ]);
   }
+
+  /// The WORDS row's strip for [track] (I-219), where it shows: on the cuts
+  /// as this step lays them, as the conte row's panels are.
+  List<_RowUnit> _conteWordsStripRows(
+    Track track,
+    _TrackStrip strip,
+    _WindowedRows rows,
+  ) => [
+    if (_showsConteWordsRow(track))
+      () => [
+        rows.piece(
+          ('conteWordsStrip', track.id),
+          _StoryboardConteWordsRow(
+            trackId: track.id,
+            layoutEntries: strip.entries,
+            height: _in.conteWordsHeight,
+            frameGeometry: _state._windowedFrameGeometry,
+            windowIsStill: true,
+            onRowFramePress: _state.widget.onRowFramePress,
+            onEdit: _state.widget.onEditConteWords,
+          ),
+        ),
+      ],
+  ];
 
   /// The CAMERA row's strip (I-73 ④): the cuts as this step lays them, each
   /// over its own frames under the のりしろ the track's transition row asks

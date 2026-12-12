@@ -448,6 +448,7 @@ class _WorkspaceCollapsedRows {
       // open when the pair was made is not the one open later.
       session.panelViews.storyboardZoomChanges,
       _state._storyboardTrackLaneHeight,
+      _state._conteWordsHeight,
       _state._rulerView,
       _state._railExtents[LayerRailId.storyboard],
     ]);

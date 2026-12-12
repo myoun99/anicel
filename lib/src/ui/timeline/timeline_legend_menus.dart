@@ -116,6 +116,8 @@ final class TimelineSectionSwitches {
     this.pinned = const {},
     this.onToggleShow,
     this.onTogglePin,
+    this.conteWordsShown = true,
+    this.onToggleConteWords,
   });
 
   final Set<TimelineSection> hidden;
@@ -125,6 +127,11 @@ final class TimelineSectionSwitches {
   final ValueChanged<TimelineSection>? onToggleShow;
   final ValueChanged<TimelineSection>? onTogglePin;
 
+  /// Whether the conte panel's words row shows, and its switch (I-219) —
+  /// null on a panel with no such row, whose flyout lists none.
+  final bool conteWordsShown;
+  final VoidCallback? onToggleConteWords;
+
   /// What a keep compares: the sets by their members, each press by
   /// whether it is wired.
   Object get facts => (
@@ -132,6 +139,8 @@ final class TimelineSectionSwitches {
     BySet(pinned),
     onToggleShow != null,
     onTogglePin != null,
+    conteWordsShown,
+    onToggleConteWords != null,
   );
 }
 
@@ -247,6 +256,17 @@ class TimelineLegendMenus {
       show: (AppText.strings.tlShowSeRows, RailLegendActionIds.sectionSe),
       icon: Icons.music_note_outlined,
     ),
+    // 🗣️I-219 (유저 2026-12-12): 「섹션옵션에서 표시/비표시 가능」 — the
+    // conte panel's words row, at the foot as the row is.
+    if (sections.onToggleConteWords case final toggle?)
+      PanelFlyoutItem(
+        keyValue: 'legend-section-conte-words',
+        label: AppText.strings.tlShowConteWordsRows,
+        shortcuts: const [RailLegendActionIds.sectionConteWords],
+        icon: Icons.notes_outlined,
+        checked: sections.conteWordsShown,
+        onSelected: toggle,
+      ),
   ];
 
   /// [section]'s two rows: its pin — lit while pinned, hidden or not
