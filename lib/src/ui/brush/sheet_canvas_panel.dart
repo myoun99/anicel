@@ -313,7 +313,6 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
   @override
   Widget build(BuildContext context) {
     final widget = this.widget;
-    final scale = widget.paperScale;
     final runs = _runs;
     return BrushCanvasPanel(
       coordinator: null,
@@ -360,18 +359,24 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
       toolCursorsEnabled: runs,
       contentShapeTargetAt: _shapes.at,
       contentTakesPressAt: _shapes.takesPressAt,
-      contentOverride: (context, paperView) => SheetShapeScope(
+      contentOverride: _paper,
+    );
+  }
+
+  /// The panel's content: the sheet's paper with its pictures, seen as the
+  /// panel's [paperView] sees it, in the sheet's units, under the shapes'
+  /// targets.
+  Widget _paper(BuildContext context, CanvasViewport paperView) =>
+      SheetShapeScope(
         targets: _shapes,
         child: PaperWithItsPictures(
           view: renderSnappedViewport(
-            sheetUnitsView(paperView, scale),
+            sheetUnitsView(paperView, widget.paperScale),
             EffectiveDevicePixelRatio.of(context),
           ),
           builder: widget.content,
         ),
-      ),
-    );
-  }
+      );
 }
 
 /// THE BRUSH SWITCH — 「브러시 허용」 ([SheetCanvasPanel.brushSwitch]): one
