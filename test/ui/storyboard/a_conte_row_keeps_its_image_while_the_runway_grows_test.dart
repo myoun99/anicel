@@ -388,12 +388,15 @@ void main() {
             region.debugCaptureCount != taken[index])
           name,
     ];
+    // F-657-Q2 (유저 2026-12-12 「다른 행처럼 위에 덮는 층으로 (통일)」):
+    // the V row's blocks keep their image — the wash of the cut stood on
+    // lies on the layer over the row, and leaves with the stand. ↩️The
+    // blocks drew it on their bands (F-248) and were drawn again.
     expect(
       drawnAgain,
       unorderedEquals([
         'storyboard-se-label-t0-1',
         'storyboard-track-select-t0',
-        'storyboard-cut-blocks-t0',
       ]),
       reason: 'the current row moved from the V row of t0 to its S1, and '
           'no other row shows it',
