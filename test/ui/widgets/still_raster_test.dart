@@ -464,6 +464,10 @@ void main() {
       [(takes: 0, bytes: 0), (takes: 0, bytes: 0)],
       reason: '⛔premise: names no other test took under',
     );
+    // The window's reset: the regions the file's other tests took are
+    // none of the row's.
+    FrameStats.reset();
+    addTearDown(FrameStats.reset);
     await pumpSurface(
       tester,
       Row(
@@ -506,8 +510,6 @@ void main() {
     expect(takenBy('f656-narrow'), (takes: 1, bytes: narrow.rasterBytes));
     expect(takenBy('f656-wide'), (takes: 1, bytes: wide.rasterBytes));
 
-    FrameStats.reset();
-    addTearDown(FrameStats.reset);
     FrameStats.debugFeed(<ui.FrameTiming>[
       ui.FrameTiming(
         vsyncStart: 0,
@@ -520,10 +522,9 @@ void main() {
     ]);
     FrameStats.publish();
     final stats = FrameStats.latest.value!;
-    final told = [for (final taken in stats.regionsTaken) taken.region];
     expect(
-      told.indexOf('f656-wide'),
-      lessThan(told.indexOf('f656-narrow')),
+      [for (final taken in stats.regionsTaken) taken.region],
+      ['f656-wide', 'f656-narrow'],
       reason: 'most megapixels first, whichever was taken first',
     );
     String said(String region) {
@@ -533,13 +534,7 @@ void main() {
 
     expect(
       FrameStatsLines.caches(stats),
-      contains(
-        allOf(
-          startsWith('retook  '),
-          contains(said('f656-wide')),
-          contains(said('f656-narrow')),
-        ),
-      ),
+      contains('retook  ${said('f656-wide')}  ${said('f656-narrow')}'),
       reason: 'whose the Σ is, read off the window by a Copy',
     );
   });

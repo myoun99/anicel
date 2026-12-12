@@ -311,27 +311,40 @@ abstract final class FrameStatsLines {
           'hydrate ${_msOf(since.first.hydratedMicros)} ms',
   };
 
-  /// Each region's takes since the app started and their megapixels:
-  /// `dock:center 12 · 3.41`.
+  /// The regions told by name on the retook row, the most megapixels
+  /// first: as many as the row holds at its longest in the system column
+  /// on the Galaxy Tab's screen (관제 2026-11-24 「갤탭 한 화면에 잘림
+  /// 없이」), the rest counted.
+  static const regionsTold = 2;
+
+  /// The [regionsTold] regions that took the most since the window's reset
+  /// and their megapixels, and how many more took any:
+  /// `dock:center 12 · 3.41  row 4 · 1.20  +3`.
   static String _regionsWords(List<RegionTakenSince> regions) =>
       regions.isEmpty
       ? '—'
       : [
-          for (final (:region, :takes, :megapixels) in regions)
+          for (final (:region, :takes, :megapixels)
+              in regions.take(regionsTold))
             '$region $takes · ${megapixels.toStringAsFixed(2)}',
+          if (regions.length > regionsTold)
+            '+${regions.length - regionsTold}',
         ].join('  ');
 
   /// The retained raster: the layer and picture caches and the bakes.
   static List<String> caches(FrameStatsSnapshot stats) => <String>[
-    'layer   cache ${stats.layerCacheCount}  '
-        '${stats.layerCacheMegabytes.toStringAsFixed(1)} MB',
+    // The layer cache on the picture cache's row: ↩️a row of its own till
+    // the retook row took one (F-656) in a column at the Galaxy Tab's
+    // height.
     // 🚨 Per-entry, against a window's worth of pixels — the yardstick this
     // line was missing. `495 MB` read as an alarm until someone worked out
     // it was ~31 MB an entry against a maximised 4K-at-150% client area of
     // ~8.0 Mpx, which is one entry PER VIEWPORT and entirely ordinary. A
     // total with nothing to divide it by is a number people either ignore
     // or panic at.
-    'picture cache ${stats.pictureCacheCount}  '
+    'cache   layer ${stats.layerCacheCount} · '
+        '${stats.layerCacheMegabytes.toStringAsFixed(1)} MB  '
+        'picture ${stats.pictureCacheCount} · '
         '${stats.pictureCacheMegabytes.toStringAsFixed(1)} MB  '
         '${stats.pictureCacheCount == 0 ? '—' : (stats.pictureCacheMegabytes / stats.pictureCacheCount).toStringAsFixed(1)}/entry  '
         'window ${stats.windowMegabytes.toStringAsFixed(1)}',
@@ -340,9 +353,9 @@ abstract final class FrameStatsLines {
         '${stats.bakesPerSecond.toStringAsFixed(1)}/s  '
         'Σ ${stats.bakesEver} · '
         '${stats.bakedMegapixelsEver.toStringAsFixed(2)} Mpx',
-    // Whose the Σ is, region by region, most megapixels first — two Copies
-    // apart name what the work between them retook (F-656). Its row always
-    // there: none taken reads as a dash.
+    // Whose the Σ is, region by region, most megapixels first, since the
+    // window's reset — a reset, the work, and the row names what the work
+    // retook (F-656). Its row always there: none taken reads as a dash.
     'retook  ${_regionsWords(stats.regionsTaken)}',
     // Its row always there (no UI that pops into existence): none blocked
     // reads as a zero.

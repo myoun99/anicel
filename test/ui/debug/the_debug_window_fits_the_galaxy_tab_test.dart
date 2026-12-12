@@ -12,9 +12,11 @@ import 'package:anicel/src/ui/debug/debug_window.dart';
 import 'package:anicel/src/ui/debug/engine_behind.dart';
 import 'package:anicel/src/ui/debug/engine_stages.dart';
 import 'package:anicel/src/ui/debug/frame_stats.dart';
+import 'package:anicel/src/ui/debug/frame_stats_readout.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/debug/pointer_clock.dart';
 import 'package:anicel/src/ui/debug/ui_frame_parts.dart';
+import 'package:anicel/src/ui/widgets/still_raster.dart';
 
 import '../../helpers/app_faces.dart';
 import '../../helpers/text_finders.dart';
@@ -130,6 +132,15 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
     )
       place(at),
   ]);
+  // The regions that retook at their longest: more than the row names,
+  // each with the widest figures (F-656).
+  for (var at = 0; at < 2 * FrameStatsLines.regionsTold + 10; at += 1) {
+    StillRaster.debugTook(
+      'canvas-navigation-region-$at',
+      takes: 9999,
+      bytes: 4 * 999990000,
+    );
+  }
   // The longest frames' rows at their longest: every entry a row shows,
   // each with wide figures, and every place a long one.
   final now = Timeline.now;

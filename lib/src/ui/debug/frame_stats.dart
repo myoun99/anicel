@@ -54,8 +54,9 @@ typedef FinishWentMillis = ({
   double togetherP95,
 });
 
-/// What a region has taken since the app started — its images and their
-/// megapixels — by its name ([FrameStatsSnapshot.regionsTaken]).
+/// What a region has taken since the debug window was last reset — its
+/// images and their megapixels — by its name
+/// ([FrameStatsSnapshot.regionsTaken]).
 typedef RegionTakenSince = ({String region, int takes, double megapixels});
 
 /// One publication of the frame clock: percentiles over a rolling window,
@@ -500,10 +501,14 @@ class FrameStatsSnapshot {
   final int bakesEver;
   final double bakedMegapixelsEver;
 
-  /// What each region has taken since the app started, by its name, most
-  /// megapixels first ([StillRaster.censusTakenByRegion]): two readings
-  /// apart name whose images the work between them retook, where
-  /// [bakedMegapixelsEver] sums them (🔬검증/서피스 12-12 11:5x, card F-656).
+  /// What each region has taken since the window was last reset
+  /// ([FrameStats.reset]), by its name, most megapixels first, the regions
+  /// that took none left out ([StillRaster.censusTakenByRegion]): a reset,
+  /// the work, and the window names whose images the work retook, where
+  /// [bakedMegapixelsEver] sums them since the app started (🔬검증/서피스
+  /// 12-12 11:5x, card F-656). Since a reset, not since the start, as the
+  /// row tells the first of them alone — ↩️since the start the first were
+  /// the regions the opening took, and the work's few lay under them.
   final List<RegionTakenSince> regionsTaken;
 
   /// Surfaces painting through for a reason that could be fixed, and the
@@ -687,6 +692,7 @@ abstract final class FrameStats {
   /// by it too.
   static void reset() {
     _window.clear();
+    _regionsAtReset = StillRaster.censusTakenByRegion;
     FilmFrames.reset();
     _lastPublishedVsync = null;
     // The slope's previous reading has to go too. Leaving it behind
@@ -704,11 +710,21 @@ abstract final class FrameStats {
     latest.value = null;
   }
 
-  /// [StillRaster.censusTakenByRegion], most megapixels first.
+  /// What each region had taken when the window was last reset.
+  static Map<String, RegionTaken> _regionsAtReset = const {};
+
+  /// [StillRaster.censusTakenByRegion] since [reset], most megapixels
+  /// first.
   static List<RegionTakenSince> _regionsTaken() => [
     for (final MapEntry(key: region, value: (:takes, :bytes))
         in StillRaster.censusTakenByRegion.entries)
-      (region: region, takes: takes, megapixels: bytes / 4 / 1e6),
+      if (_regionsAtReset[region] case final at
+          when takes > (at?.takes ?? 0))
+        (
+          region: region,
+          takes: takes - (at?.takes ?? 0),
+          megapixels: (bytes - (at?.bytes ?? 0)) / 4 / 1e6,
+        ),
   ]..sort((a, b) => b.megapixels.compareTo(a.megapixels));
 
   /// One window-sized RGBA surface, in megabytes.

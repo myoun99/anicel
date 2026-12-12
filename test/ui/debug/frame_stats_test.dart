@@ -391,6 +391,25 @@ void main() {
       expect(FrameStatsLines.caches(stats), contains('retook  —'));
     });
 
+    test('the retook row names the two regions that took the most since '
+        'the window\'s reset, and counts the rest: what one took before it '
+        'is none of the row\'s (F-656)', () {
+      StillRaster.debugTook('f656-before', takes: 1, bytes: 4 * 9000000);
+      FrameStats.reset();
+      StillRaster.debugTook('f656-small', takes: 1, bytes: 4 * 100000);
+      StillRaster.debugTook('f656-large', takes: 2, bytes: 4 * 3000000);
+      StillRaster.debugTook('f656-middle', takes: 1, bytes: 4 * 2000000);
+      StillRaster.debugTook('f656-before', takes: 1, bytes: 4 * 1000000);
+      FrameStats.debugFeed(<FrameTiming>[_frame(uiMs: 1, rasterMs: 1)]);
+      FrameStats.publish();
+
+      expect(
+        FrameStatsLines.caches(FrameStats.latest.value!),
+        contains('retook  f656-large 2 · 3.00  f656-middle 1 · 2.00  +2'),
+        reason: 'f656-before took 10.00 in all, 1.00 of it since the reset',
+      );
+    });
+
     test('the bakes are told as totals too: two readings apart say what '
         'the work between them took, where the rate says the moment (F-656)',
         () {
@@ -1094,8 +1113,8 @@ void main() {
       expect(_said('12.3'), findsOneWidget);
       expect(_said('LATENCY'), findsOneWidget);
       expect(_said('SCREEN'), findsOneWidget);
-      expect(_said('layer   cache 3'), findsOneWidget);
-      expect(_said('picture cache 0'), findsOneWidget);
+      expect(_said('cache   layer 3'), findsOneWidget);
+      expect(_said('picture 0'), findsOneWidget);
     });
 
     testWidgets('prints the screens\' waits for a buffer Flutter can no '

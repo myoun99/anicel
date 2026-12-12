@@ -180,6 +180,25 @@ class StillRaster extends SingleChildRenderObjectWidget {
       Map.unmodifiable(_takenByRegion);
   static final _takenByRegion = <String, RegionTaken>{};
 
+  static void _tookBy(
+    String region, {
+    required int takes,
+    required int bytes,
+  }) => _takenByRegion.update(
+        region,
+    (taken) => (takes: taken.takes + takes, bytes: taken.bytes + bytes),
+    ifAbsent: () => (takes: takes, bytes: bytes),
+  );
+
+  /// [region] told to have taken [takes] images of [bytes] more — a
+  /// test's, to lay the debug window's retook row at its longest.
+  @visibleForTesting
+  static void debugTook(
+    String region, {
+    required int takes,
+    required int bytes,
+  }) => _tookBy(region, takes: takes, bytes: bytes);
+
   /// The frame the last image of ANY region was taken on — one a frame. A
   /// snapshot cost a fixed price on the real Windows app (1.6–2.0 ms of
   /// raster whatever its size, 2026-09-25) and one that grows with its
@@ -964,11 +983,7 @@ class _StillLayer extends TickSceneLayer {
       final bytes = _strata?.bytes ?? 0;
       StillRaster._capturesEver += 1;
       StillRaster._bytesTakenEver += bytes;
-      StillRaster._takenByRegion.update(
-        _owner.debugLabel,
-        (taken) => (takes: taken.takes + 1, bytes: taken.bytes + bytes),
-        ifAbsent: () => (takes: 1, bytes: bytes),
-      );
+      StillRaster._tookBy(_owner.debugLabel, takes: 1, bytes: bytes);
       // 🔬A region's image is a bake too, told by its cause as a surface's
       // is (검증/서피스 12-11 13:2x, card F-656): on Impeller it is the only
       // kind there is, and the debug window's bakes said `none` in all 562
