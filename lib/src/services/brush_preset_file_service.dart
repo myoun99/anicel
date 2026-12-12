@@ -59,7 +59,12 @@ class BrushPresetFileService {
   /// 🔜**THIS IS A PRE-RELEASE POLICY AND IT HAS AN EXPIRY.** The first
   /// release that reaches someone who has drawn with their own brushes has to
   /// put carry-forward back before it bumps this number, or the bump eats
-  /// their library. Nothing here enforces that; this comment is the warning.
+  /// their library. ↩️Nothing enforced that till 12-12 but this comment.
+  /// Now the library each public release saved is kept as a sample, and
+  /// `a_file_a_public_release_saved_opens_test` loads it here: a bump with
+  /// nothing to carry it forward reads it as the defaults, and goes red
+  /// (card files-open-across-versions-from-the-public-release — 1.0.0 is
+  /// that first release).
   ///
   /// ⛔**A ROSTER CHANGE DOES NOT BUMP IT EITHER** (유저 2026-09-24, board
   /// `preset-spacing-library-delivery`: 「굳이 뭐 안해도되. 내가 그냥 지금

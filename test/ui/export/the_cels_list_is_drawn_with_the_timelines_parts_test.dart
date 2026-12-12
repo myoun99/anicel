@@ -579,9 +579,9 @@ void main() {
     expect(across.bottom, board.bottom - 1);
     // Five rows scroll nothing, and their blocks run past no edge: the
     // lanes stand all the same (measured above), and hold no thumb till
-    // there is something to scroll (F-692, 유저 2026-12-10 — F-692-Q1 asks
-    // whether this window keeps F-552's always-there one). ↩️A thumb stood
-    // in each.
+    // there is something to scroll (F-692, 유저 2026-12-10; this window as
+    // every other, F-692-Q1 12-12 「넘칠 때만 — 앱 전체 한 법」). ↩️A thumb
+    // stood in each.
     expect(keyed('export-cels-board-vertical-thumb'), findsNothing);
     expect(keyed('export-cels-board-horizontal-thumb'), findsNothing);
   });

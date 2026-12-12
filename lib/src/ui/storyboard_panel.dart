@@ -48,6 +48,7 @@ import '../models/track_id.dart';
 import '../models/track_conte_row.dart';
 import '../models/track_projection_row.dart'
     show
+        isTrackProjectionRow,
         projectionRowIdOf,
         projectionRowInHandOn,
         projectionRowUnder,

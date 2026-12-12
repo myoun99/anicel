@@ -282,11 +282,16 @@ void main() {
         ]),
       );
 
-      expect(results, hasLength(1));
+      expect(results, hasLength(2), reason: 'a cancel lands where it got');
       expect(
-        results.single.map((dab) => dab.center.y).toSet(),
+        results.first.map((dab) => dab.center.y).toSet(),
+        {20},
+        reason: 'the cancelled press lands its own',
+      );
+      expect(
+        results.last.map((dab) => dab.center.y).toSet(),
         {8},
-        reason: 'nothing the cancelled press held is painted',
+        reason: 'nothing the cancelled press held is painted by the next',
       );
     },
     variant: ipad,
@@ -1689,11 +1694,16 @@ void main() {
           ]),
         );
 
-        expect(results, hasLength(1));
+        expect(results, hasLength(2), reason: 'a cancel lands where it got');
         expect(
-          results.single.map((dab) => dab.center.y).toSet(),
+          results.first.map((dab) => dab.center.y).toSet(),
+          {20},
+          reason: 'the cancelled press lands its own',
+        );
+        expect(
+          results.last.map((dab) => dab.center.y).toSet(),
           {8},
-          reason: 'nothing the cancelled press held is painted',
+          reason: 'nothing the cancelled press held is painted by the next',
         );
       },
       variant: ipad,

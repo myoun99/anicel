@@ -201,6 +201,31 @@ void main() {
       expect(grant?.path, 'Q:/nowhere/TAKE.WAV');
     });
 
+    testWidgets("🎯a name typed in its format's other spelling — .tif for a "
+        'TIFF, .jpeg for a JPG — is kept as it was typed', (tester) async {
+      final tif = await save(
+        tester,
+        suggested: 'Project.tiff',
+        typed: 'Q:/nowhere/scan.tif',
+      );
+      expect(tif?.path, 'Q:/nowhere/scan.tif');
+
+      final jpeg = await save(
+        tester,
+        suggested: 'Project.jpg',
+        typed: 'Q:/nowhere/still.JPEG',
+      );
+      expect(jpeg?.path, 'Q:/nowhere/still.JPEG');
+
+      // Another format's extension is still part of the name.
+      final png = await save(
+        tester,
+        suggested: 'Project.tiff',
+        typed: 'Q:/nowhere/scan.png',
+      );
+      expect(png?.path, 'Q:/nowhere/scan.png.tiff');
+    });
+
     testWidgets('🎯where the pick is a GRANT (macOS) the answer is taken as '
         'it stands, bare name and all — the same name with a suffix is a '
         'file the app was never handed', (tester) async {

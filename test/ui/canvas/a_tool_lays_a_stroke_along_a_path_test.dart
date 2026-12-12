@@ -216,8 +216,9 @@ void main() {
     expect(laid.last.size, lessThan(along), reason: 'it went out');
   });
 
-  testWidgets('⛔a cancelled stroke leaves no line behind to smooth: the '
-      'path laid after it lands where it was told (F-418)', (tester) async {
+  testWidgets('⛔a cancelled stroke leaves no line behind to smooth: it lands '
+      'where it got, and the path laid after it lands where it was told '
+      '(F-418)', (tester) async {
     final plain = _Host();
     await _pump(tester, plain, _brush());
     plain.show!.landStroke(corner);
@@ -236,8 +237,8 @@ void main() {
     await tester.pump();
     smoothing.show!.landStroke(corner);
 
-    expect(smoothing.committed, hasLength(1), reason: 'the cancel landed none');
-    expect(_look(smoothing.committed.single), _look(plain.committed.single));
+    expect(smoothing.committed, hasLength(2), reason: 'the cancel landed');
+    expect(_look(smoothing.committed.last), _look(plain.committed.single));
   });
 
   testWidgets('⛔nothing snaps it: under a perspective guide that bends a '

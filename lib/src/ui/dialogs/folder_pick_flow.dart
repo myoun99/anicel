@@ -868,14 +868,31 @@ Future<FolderGrant> _placedWithItsSuffix(
 
 /// [picked] — the name, or the path, a save window answered with — ending
 /// in the extension [suggestedName] ends in: what is being written decides
-/// it, not what was typed. Null when it ends in it already, or there is
-/// none to end in.
+/// it, not what was typed. Null when it ends in it already — or in another
+/// spelling of it ([_otherSpellings]) — or there is none to end in.
 String? _withItsSuffix(String picked, String suggestedName) {
   final suffix = _suffixOf(suggestedName);
-  return suffix.isEmpty || picked.toLowerCase().endsWith(suffix.toLowerCase())
+  final wanted = suffix.toLowerCase();
+  final name = picked.toLowerCase();
+  final spellings = [
+    wanted,
+    for (final MapEntry(:key, :value) in _otherSpellings.entries)
+      if (value == wanted) key,
+  ];
+  return suffix.isEmpty || spellings.any(name.endsWith)
       ? null
       : '$picked$suffix';
 }
+
+/// The other spelling of an extension the app writes, to the one it
+/// writes: a name typed in it already names that format, and is written
+/// as it was typed.
+///
+/// 🗣️Card a-tif-name-is-saved-as-tif-tiff (검증/서피스 12-12, I-214
+/// 판정 곁): 「x.tif」 typed for a TIFF was written 「x.tif.tiff」. `.tif`
+/// is a TIFF's, as `.jpeg` is a JPG's — the two the app writes that have
+/// one (`imageFileExtensions` reads both of each).
+const Map<String, String> _otherSpellings = {'.tif': '.tiff', '.jpeg': '.jpg'};
 
 /// Whether [suffixed] — a name the app made, not one the window asked
 /// about — may be written: nothing stands there, or the user said to

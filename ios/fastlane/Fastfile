@@ -345,10 +345,10 @@ platform :mac do
     # The Apple Distribution certificate is the one the iPad's builds
     # already use — match keeps certificates by type, not by platform — and
     # beside it the store's Mac profile and the installer certificate the
-    # .pkg is signed with. match asks Apple for the two that are not in the
-    # signing repository yet through the key, as it did for the iPad's; if
-    # Apple answers as it did for Developer ID (Account Holder only), the
-    # Account Holder makes the certificate once on developer.apple.com.
+    # .pkg is signed with. The key minted those two on the first run
+    # (2026-12-11, build 1001) and match keeps them in the signing
+    # repository: Apple gave the key the installer certificate it refused
+    # for Developer ID, so no hand of the Account Holder's stands here.
     signing_identity(
       key,
       type: "appstore",

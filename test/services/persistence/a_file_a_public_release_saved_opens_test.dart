@@ -5,6 +5,7 @@ import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/a_file_a_public_release_saved.dart';
+import '../../helpers/a_settings_file_a_public_release_saved.dart';
 import '../../helpers/project_scratch_folder.dart';
 
 /// Every format a public release saved in keeps one file here, and every
@@ -27,14 +28,21 @@ const publicFilesFolder = 'test/fixtures/public_files';
 ///       test/services/persistence/a_file_a_public_release_saved_opens_test.dart
 ///
 /// with `<format>` the [anicelFormatVersion] it writes, and commits the
-/// `.anicel` and the `.facts.json` that run leaves in the folder. A format
+/// files and their `.facts.json` that run leaves in the folder. A format
 /// a release before it already sampled is left as it is.
+///
+/// What a release saved in its settings room is kept the same way, each
+/// kind by its own store's version ([publicSettingsKinds]): a new version's
+/// first launch copies the last one's room and reads it (-Q1 「판마다
+/// 폴더」, 유저 12-09). The brush library is read as the defaults when its
+/// version is not this build's — the brushes someone made, gone at their
+/// first update — and a palette whose old shape no longer reads is too.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const release = int.fromEnvironment('ANICEL_PUBLIC_RELEASE');
   if (release != 0) {
-    test('a public release leaves the sample of its format', () async {
+    test('a public release leaves the samples of its formats', () async {
       expect(
         release,
         anicelFormatVersion,
@@ -43,6 +51,15 @@ void main() {
       final held = publicSamplesIn(publicFilesFolder).map(formatSavedIn);
       if (!held.contains(release)) {
         await writePublicSample(publicFilesFolder);
+      }
+      for (final kind in publicSettingsKinds) {
+        final versions = publicSettingsSamplesIn(
+          publicFilesFolder,
+          kind,
+        ).map(settingsVersionSavedIn);
+        if (!versions.contains(kind.version)) {
+          await writePublicSettingsSample(publicFilesFolder, kind);
+        }
       }
     });
     return;
@@ -77,7 +94,49 @@ void main() {
       jsonDecode(factsBeside(sample).readAsStringSync()),
     );
   });
+
+  for (final kind in publicSettingsKinds) {
+    // ⚠️This is also what keeps a public sample from being read as the
+    // defaults: a version bump with nothing to carry the last one forward
+    // loads it as a machine with nothing saved, here.
+    for (final sample in publicSettingsSamplesIn(publicFilesFolder, kind)) {
+      test('a ${kind.name} saved in version ${settingsVersionSavedIn(sample)} '
+          'by a public release reads holding what it held', () async {
+        expect(
+          await _settingsFactsRead(kind, sample),
+          jsonDecode(settingsFactsBeside(sample).readAsStringSync()),
+        );
+      });
+    }
+
+    test('a ${kind.name} this build writes reads holding what its save '
+        'was handed', () async {
+      final folder = await Directory.systemTemp.createTemp('qa-public-room');
+      deleteAfterSessionEnds(folder);
+
+      final sample = await writePublicSettingsSample(folder.path, kind);
+
+      expect(
+        publicSettingsSamplesIn(
+          folder.path,
+          kind,
+        ).map((file) => file.uri.pathSegments.last),
+        ['${kind.name}_v${kind.version}.json'],
+      );
+      expect(settingsVersionSavedIn(sample), kind.version);
+      expect(
+        await _settingsFactsRead(kind, sample),
+        jsonDecode(settingsFactsBeside(sample).readAsStringSync()),
+      );
+    });
+  }
 }
+
+/// [sample]'s facts as the app reads a [kind], in the JSON's own types.
+Future<Object?> _settingsFactsRead(
+  PublicSettingsKind kind,
+  File sample,
+) async => jsonDecode(jsonEncode(await kind.read(sample.path)));
 
 /// [sample]'s facts as the app reads them, in the JSON's own types.
 Future<Object?> _factsRead(File sample) async =>

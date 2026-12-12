@@ -290,9 +290,15 @@ class _CanvasPanelShellBars {
     return _memoHorizontalStripBar;
   }
 
-  Widget memoizedBottomBar() {
+  /// The three bars as kept now — what the shell's furniture is laid from
+  /// (`_PanelBuild._furniture`).
+  ({Widget right, Widget horizontal, Widget bottom}) memoizedBars() {
     _ensureShellBars();
-    return _memoBottomBar;
+    return (
+      right: _memoRightStripBar,
+      horizontal: _memoHorizontalStripBar,
+      bottom: _memoBottomBar,
+    );
   }
 
   void _rotateCcwFromBar() =>

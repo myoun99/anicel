@@ -92,6 +92,18 @@ void main() {
     expect(shown([...packing, alpha]), isEmpty, reason: 'a movie');
   });
 
+  testWidgets("every format's rows begin at one edge — a WebP's two as "
+      'much as a lone one', (tester) async {
+    for (final format in ExportStillFormat.values) {
+      await pump(tester, still(format));
+      final lefts = {
+        for (final row in find.byType(ExportModuleRow).evaluate())
+          (row.renderObject! as RenderBox).localToGlobal(Offset.zero).dx,
+      };
+      expect(lefts, hasLength(1), reason: format.label);
+    }
+  });
+
   testWidgets('each row hands back what it asks for, and the rest of the '
       'choice as it was', (tester) async {
     final tga = still(ExportStillFormat.tga).copyWith(jpgQuality: 70);

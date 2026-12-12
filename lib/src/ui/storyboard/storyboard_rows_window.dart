@@ -55,6 +55,9 @@ class _StoryboardRowsWindow {
   /// of the other's rows.
   final Map<WindowMoveKeep, WindowMoveKeep> _bandKeeps = Map.identity();
 
+  /// The cut stood in as each keep last laid its rows in.
+  final Map<WindowMoveKeep, CutId?> _stoodLaid = Map.identity();
+
   void dispose() {
     _walk.dispose();
     bucket.dispose();
@@ -74,18 +77,26 @@ class _StoryboardRowsWindow {
   }) {
     final pass = Object();
     return ListenableBuilder(
-      // The cut stood in lays the rows anew, as another pass: each row is
-      // handed back while what it shows holds, and a projection row stands
-      // for the layer of the cut come to (F-657).
+      // The cut stood in lays the rows anew in the pass: a projection row,
+      // which stands for the layer of the cut come to, is asked again what
+      // it shows, and every other row is handed back (F-657). ↩️It laid
+      // another pass, and every row the window held was asked: 🔬the rows
+      // that read no cut were a sixth of the rail's lay of a crossing and
+      // a fifth of a strip's (the test VM, 12-11).
       listenable: Listenable.merge([bucket, _state._stoodCut]),
       builder: (context, _) {
         final band = onTheFrozenBand(context);
         final kept = band
             ? _bandKeeps.putIfAbsent(keep, WindowMoveKeep.new)
             : keep;
-        List<Widget> laid() =>
-            rows((trackIndex) => rowsOf(trackIndex, kept, band: band));
-        final fresh = kept.lay((pass, _state._stoodIn));
+        final stood = _state._stoodIn;
+        final moved = _stoodLaid[kept] != stood;
+        _stoodLaid[kept] = stood;
+        List<Widget> laid() => rows(
+          (trackIndex) =>
+              rowsOf(trackIndex, kept, band: band, stoodMoved: moved),
+        );
+        final fresh = kept.lay(pass);
         List<Widget> lay() =>
             fresh && newPass != null ? newPass(laid) : laid();
         return Column(
@@ -110,16 +121,24 @@ class _StoryboardRowsWindow {
   }
 
   /// Track [trackIndex]'s rows as this lay lays them, kept by [keep] — on
-  /// the frozen rows' [band], the frozen ones alone.
+  /// the frozen rows' [band], the frozen ones alone; its projection rows
+  /// asked again where the cut stood in moved since [keep] last laid them
+  /// ([stoodMoved]).
   _WindowedRows rowsOf(
     int trackIndex,
     WindowMoveKeep keep, {
     bool band = false,
+    bool stoodMoved = false,
   }) {
     final table = _state._railRows.windowTable;
     return _WindowedRows(
       table,
-      (window: _walk.laid(), frozen: _state._freeze.count, band: band),
+      (
+        window: _walk.laid(),
+        frozen: _state._freeze.count,
+        band: band,
+        stoodMoved: stoodMoved,
+      ),
       held,
       keep,
       table.firstSlots[trackIndex],
@@ -188,7 +207,14 @@ typedef _RowsWindowTable = ({
 /// Which of the table's rows a lay builds: the ones [window] reaches —
 /// every one while the view has no extent — less the first [frozen],
 /// which the frozen rows' band holds; on the [band], those alone (F-689).
-typedef _RowsCut = ({TimelineVisibleRange? window, int frozen, bool band});
+/// Where the cut stood in moved since the keep last laid ([stoodMoved]),
+/// the projection rows among them are asked again what they show.
+typedef _RowsCut = ({
+  TimelineVisibleRange? window,
+  int frozen,
+  bool band,
+  bool stoodMoved,
+});
 
 /// What one unit of rows builds — a head row and the lanes twirled under
 /// it — called only when the window builds it.
@@ -233,12 +259,15 @@ final class _WindowedRows {
         // stood in a new [RailEyes] and a strip in no memo at every pass,
         // so no facts of theirs held (🔬every holder new at every eye
         // toggle, card an-eye-toggle-holds-the-ui-thread).
+        Widget row() => _keep.row(
+          first,
+          () => (head: head, rows: ByList(unit())),
+          (unit) => _holdable(unit.head, first, unit.rows.value),
+        );
         laid.add(
-          _keep.row(
-            first,
-            () => (head: head, rows: ByList(unit())),
-            (unit) => _holdable(unit.head, first, unit.rows.value),
-          ),
+          _cut.stoodMoved && isTrackProjectionRow(head)
+              ? _keep.askedAgain(row)
+              : row(),
         );
       } else {
         gap += _table.edges.startOf(last + 1) - _table.edges.startOf(first);
