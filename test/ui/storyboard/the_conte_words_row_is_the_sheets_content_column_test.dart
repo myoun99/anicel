@@ -17,14 +17,17 @@ import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_conte_row.dart' show trackConteRowId;
 import 'package:anicel/src/models/track_conte_words_row.dart';
+import 'package:anicel/src/models/track_frame_range.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/working_panel.dart';
 import 'package:anicel/src/services/project_lookup.dart' show requireCut;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/storyboard_layer_policy.dart'
     show storyboardLayerForCut;
+import 'package:anicel/src/ui/storyboard/storyboard_rows_channel.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart' show StoryboardPanel;
 import 'package:anicel/src/ui/timeline/timeline_double_tap.dart';
+import 'package:anicel/src/ui/timeline/timeline_frame_geometry.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_hover.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart'
     show StoryboardEditConteWords, StoryboardToolbarPanelContext;
@@ -560,6 +563,7 @@ void main() {
     tester,
   ) async {
     final one = _project().tracks.single;
+    final channel = StoryboardRowsChannel();
     final session = await pumpStoryboardHost(
       tester,
       _project().copyWith(
@@ -598,6 +602,7 @@ void main() {
       ),
       surface: const Size(1400, 1300),
       pixelsPerFrame: _pixelsPerFrame,
+      rowsChannel: channel,
     );
     final second = _key('storyboard-conte-words-label-t2');
 
@@ -623,6 +628,106 @@ void main() {
       closeTo(tester.getRect(_viewport).bottom, 0.01),
       reason: 'at the foot still, under the last track\'s rows',
     );
+
+    // The folded overlay draws it as its own track's, though the last
+    // track's group lays it.
+    final folded = channel.foldedRowFor(_wordsRow)!;
+    final strip = folded.frames!(
+      tester.element(_viewport),
+      TimelineFrameGeometryHandle(
+        const TimelineFrameGeometry(
+          frameCellExtent: _pixelsPerFrame,
+          frameStartIndex: 0,
+          frameEndIndexExclusive: 16,
+        ),
+      ),
+    );
+    final theme = Theme.of(tester.element(_viewport));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: theme,
+        home: Material(
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(width: 800, height: 48, child: strip),
+          ),
+        ),
+      ),
+    );
+    expect(find.text(_words), findsOneWidget, reason: 'the folded words');
+    expect(find.text('振り向く'), findsNothing);
+  });
+
+  testWidgets('while the rows run past the view, what stands over a row '
+      'stands in the pane that lays it, once', (tester) async {
+    final session = await _pump(tester, height: _short);
+    expect(
+      _rows(tester).maxScrollExtent,
+      greaterThan(0),
+      reason: '⛔전제: the foot\'s band holds the words row',
+    );
+
+    final zones = [
+      for (final widget in tester.widgetList(
+        find.byWidgetPredicate(
+          (widget) => switch (widget.key) {
+            ValueKey<String>(:final value) => value.startsWith(
+              'storyboard-section-zone-',
+            ),
+            _ => false,
+          },
+        ),
+      ))
+        (widget.key! as ValueKey<String>).value,
+    ];
+    expect(zones, isNotEmpty, reason: '⛔전제: the zones');
+    expect(
+      zones.toSet(),
+      hasLength(zones.length),
+      reason: 'a band lays no zone over rows it does not hold',
+    );
+
+    session.trackFrameRangeSelection.value = const TrackFrameRangeSelection(
+      trackId: _trackId,
+      anchorRow: TrackRowAddress(_trackId),
+      startFrame: 0,
+      endFrameExclusive: 2,
+      rows: [TrackRowAddress(_trackId)],
+    );
+    await tester.pump();
+    expect(
+      _key('storyboard-frame-range-selection'),
+      findsOneWidget,
+      reason: 'over the V row the scroll carries, and none in the band',
+    );
+
+    // The conte row: one the scroll carries, and not the V row stood on,
+    // whose stood unit wears the standing wash, not the hover's.
+    await tester.ensureVisible(_conteStrip);
+    await tester.pumpAndSettle();
+    final conte = tester.getRect(_conteStrip);
+    final at = Offset(conte.left + 50, conte.center.dy);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: at - const Offset(4, 0));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(at);
+    await tester.pump();
+    final washes = [
+      for (final wash in tester.widgetList<TimelineHoverWash>(
+        find.byType(TimelineHoverWash),
+      ))
+        if (wash.hover.value case final hover?) ?wash.washOf(hover),
+    ];
+    expect(
+      tester
+          .widget<TimelineHoverWash>(find.byType(TimelineHoverWash).first)
+          .hover
+          .value
+          ?.row,
+      LayerRowAddress(trackConteRowId(_trackId)),
+      reason: '⛔전제: the conte row hovered',
+    );
+    expect(washes, hasLength(1), reason: 'the hover\'s wash, once');
   });
 
   testWidgets('the hover over the foot band stands on the words row', (
