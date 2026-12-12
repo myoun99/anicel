@@ -520,7 +520,7 @@ class MediaPoolPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TapRegion(
     groupId: picks,
-    onTapOutside: (_) => _pressedElsewhere(context),
+    onTapOutside: (_) => _pressedElsewhere(),
     child: OverflowScrollers(
       minWidth: math.max(
         _minBodyWidth + _extensionRoom(context),
@@ -825,15 +825,11 @@ class MediaPoolPanel extends StatelessWidget {
   }
 
   /// -Q2 (the same answer): a press outside the pool — its sill is the
-  /// pool's ([picks] the group of both) — lets what it picked go. ⛔Not one
-  /// in a window over it, its own press menu among them: what a menu acts
-  /// on stays picked as it closes (F-676 「우클릭 시 앱이 만든 선택범위만
-  /// 지우도록」).
-  void _pressedElsewhere(BuildContext context) {
-    if (ModalRoute.isCurrentOf(context) ?? true) {
-      picks.clear();
-    }
-  }
+  /// pool's ([picks] the group of both) — lets what it picked go. One in a
+  /// window over it, its own press menu among them, is no press outside
+  /// (a tap region hears none there): what a menu acts on stays picked as
+  /// it closes (F-676 「우클릭 시 앱이 만든 선택범위만 지우도록」).
+  void _pressedElsewhere() => picks.clear();
 
   /// The big pictures of what stands in [place].
   Widget _icons(ColorScheme colorScheme, MediaFolderId? place) {
