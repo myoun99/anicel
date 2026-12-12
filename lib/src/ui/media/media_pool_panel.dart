@@ -696,7 +696,6 @@ class MediaPoolPanel extends StatelessWidget {
   Widget _list(MediaFolderId? place) {
     final lines = mediaPoolLines(assets, folders, place: place);
     final drawn = [for (final line in lines) line.item];
-    final hooks = _sweepHooks();
     return MediaPoolList(
       lines: lines,
       columns: view.presets ? _words.presetColumns() : _words.fileColumns(),
@@ -714,9 +713,8 @@ class MediaPoolPanel extends StatelessWidget {
           _sweptFrom(
             line,
             drawn,
-            hooks,
-            extent: timelineLayerRowHeightIn(context),
-            child: _nameOf(context, line, drawn),
+            (pitch: timelineLayerRowHeightIn(context), boxesTo: null),
+            _nameOf(context, line, drawn),
           ),
         ),
       ),
@@ -761,24 +759,21 @@ class MediaPoolPanel extends StatelessWidget {
 
   /// [child] sweeping the pool's picks from [line]'s item with the rail's
   /// own select drag ([LayerRowDragTarget.selectOnly] — 🗣️H91 「선택 로직을
-  /// 그대로」) over the items the pool [drawn]: [extent] a row's height —
-  /// or, given, [reach] saying how far it has reached at a point (the icon
-  /// view's grid) — kept built while the drag holds it ([HeldRow]).
+  /// 그대로」) over the items the pool [drawn], as far as its view says it
+  /// has [reach]ed, kept built while the drag holds it ([HeldRow]).
   Widget _sweptFrom(
     MediaPoolLine line,
     List<MediaPoolItem> drawn,
-    TimelineRowDragHooks hooks, {
-    required double extent,
-    int Function(Offset globalPosition)? reach,
-    required Widget child,
-  }) => HeldRow(
+    MediaPoolReach reach,
+    Widget child,
+  ) => HeldRow(
     builder: (taken, released) => LayerRowDragTarget.selectOnly(
       subject: KeyRowSubject(line.item),
-      rowExtent: extent,
+      rowExtent: reach.pitch,
       axis: Axis.horizontal,
-      hooks: hooks,
+      hooks: _sweepHooks(),
       onSelectCrossed: (rowDelta) => picks.over(drawn, rowDelta),
-      selectRowDeltaAtPoint: reach,
+      selectRowDeltaAtPoint: reach.boxesTo,
       onGripTaken: taken,
       onGripReleased: released,
       // The drag lays what it holds loose over its own marks; the item
@@ -835,7 +830,6 @@ class MediaPoolPanel extends StatelessWidget {
   Widget _icons(ColorScheme colorScheme, MediaFolderId? place) {
     final tiles = mediaPoolTilesIn(assets, folders, place);
     final drawn = [for (final tile in tiles) tile.item];
-    final hooks = _sweepHooks();
     return MediaPoolIcons(
       tiles: tiles,
       pictures: pictures,
@@ -860,10 +854,8 @@ class MediaPoolPanel extends StatelessWidget {
           _sweptFrom(
             tile,
             drawn,
-            hooks,
-            extent: reach.pitch,
-            reach: reach.boxesTo,
-            child: _pickedOn(
+            reach,
+            _pickedOn(
               tile,
               drawn,
               _menusOf(tile, _gripOfLine(tile, shown, drawn)),

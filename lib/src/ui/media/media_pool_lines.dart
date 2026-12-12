@@ -1,7 +1,20 @@
+import 'dart:ui' show Offset;
+
 import '../../core/chain_upward.dart';
 import '../../models/media_asset.dart';
 import '../../models/media_folder.dart';
 import 'media_pool_picks.dart';
+
+/// How far a sweep from a line or a box has reached (F-702 ①): [pitch] is a
+/// line's height — or a row of boxes', gap and all — and [boxesTo], where a
+/// view lays its items in rows of more than one, counts them from the swept
+/// one to the one under a point on the screen, in reading order
+/// (`LayerRowDragTarget.selectRowDeltaAtPoint`). A list has none: its
+/// pitch alone says it.
+typedef MediaPoolReach = ({
+  double pitch,
+  int Function(Offset globalPosition)? boxesTo,
+});
 
 /// One line of the pool: a folder's or a file's, at the [depth] of the
 /// folders it stands in (I-221).

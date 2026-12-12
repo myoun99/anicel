@@ -1062,17 +1062,10 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
     final at =
         widget.pointerRowsAt?.call(reach) ??
         _grabFraction + _travelled / widget.rowExtent;
-    // ⑨: a SELECT counts whole rows the pointer has entered — its span ends
-    // ON a row, where a move's caret ends BETWEEN two. Same travel, two
-    // readings, which is why this is not the caret's `steps`.
     if (_selecting) {
-      final rowAt = widget.selectRowDeltaAt;
-      final placeAt = widget.selectRowDeltaAtPoint;
-      widget.onSelectCrossed?.call(switch ((placeAt, rowAt)) {
-        (final placeAt?, _) => placeAt(details.globalPosition),
-        (null, final rowAt?) => rowAt(reach),
-        (null, null) => at.floor(),
-      });
+      widget.onSelectCrossed?.call(
+        _rowsSelectedAt(details.globalPosition, reach: reach, at: at),
+      );
       return;
     }
     final nearestGap = at.round();
@@ -1082,6 +1075,23 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
     final band = _bandUnderPointer(at);
     widget.onCrossed(steps, band.onRow, band.inRow);
   }
+
+  /// ⑨: the whole rows a SELECT has entered, the pointer at
+  /// [globalPosition] — its span ends ON a row, where a move's caret ends
+  /// BETWEEN two. Same travel, two readings, which is why this is not the
+  /// caret's `steps`. [at] is the pointer in rows from this row's top; a
+  /// surface that lays its rows its own way says it of the point
+  /// ([LayerRowDragTarget.selectRowDeltaAtPoint]) or of the [reach]
+  /// ([LayerRowDragTarget.selectRowDeltaAt]).
+  int _rowsSelectedAt(
+    Offset globalPosition, {
+    required double reach,
+    required double at,
+  }) => switch ((widget.selectRowDeltaAtPoint, widget.selectRowDeltaAt)) {
+    (final placeAt?, _) => placeAt(globalPosition),
+    (null, final rowAt?) => rowAt(reach),
+    (null, null) => at.floor(),
+  };
 
   @override
   Widget build(BuildContext context) {

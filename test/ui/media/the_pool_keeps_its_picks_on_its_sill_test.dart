@@ -1,4 +1,3 @@
-import '../../helpers/screens_left_of_the_engine.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -16,7 +15,6 @@ import '../../helpers/rail_group_button.dart';
 /// picked (the answer's 「풀 안의 버튼(문턱의 보기 · 설정 · 위치 줄)은
 /// 풀지 않는다」).
 void main() {
-  itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
   const pooled = 'C:/art/bg.png';
 
   testWidgets('a press on the pool\'s sill keeps what it picked; one on '
