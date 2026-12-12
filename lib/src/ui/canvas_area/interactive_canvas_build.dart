@@ -74,6 +74,7 @@ class _InteractiveCanvasBuild {
     EditorSessionManager session, {
     required bool isCameraLayerActive,
     required bool showCameraOverlay,
+    required int handedDown,
   }) {
     _isPlaybackActive = session.playbackRig.playback.isActive;
     _canvasPlays = _state._playsOnTheCanvas;
@@ -181,7 +182,63 @@ class _InteractiveCanvasBuild {
                 cameraFrameSize: session.camera.cameraFrameSize,
               )
             : null);
-    final canvas = RepaintBoundary(
+    final canvas = keptWhileSame(
+      _state._canvasKept,
+      #canvas,
+      _standsOn(
+        session,
+        handedDown: handedDown,
+        isCameraLayerActive: isCameraLayerActive,
+        showCameraOverlay: showCameraOverlay,
+      ),
+      () => _canvasOf(session, isCameraLayerActive: isCameraLayerActive),
+    );
+    // A press while a move waits for its frame is the frame moved to's.
+    return PressesWaitForTheFrame(
+      moves: _isPlaybackActive ? null : session.standsWithItsPicture,
+      child: canvas,
+    );
+  }
+
+  /// What the host reads that a step of the frame can move, with the count
+  /// of builds handed down to the canvas ([_FrameRetargetScope]): the
+  /// canvas is built anew where any of it moved, and handed back as it was
+  /// where none did. A value with no likeness of its own (an effect
+  /// resolved at the frame) counts as itself — moved at every step.
+  Object _standsOn(
+    EditorSessionManager session, {
+    required int handedDown,
+    required bool isCameraLayerActive,
+    required bool showCameraOverlay,
+  }) {
+    final pose = _interactivePose;
+    return (
+      handedDown: handedDown,
+      camera: (isCameraLayerActive, showCameraOverlay, _cameraOverlayVisible),
+      runs: (_isPlaybackActive, _canvasPlays, _inGap),
+      cut: ByIdentity(session.activeCutOrNull),
+      cel: _selection?.toBrushFrameKey(),
+      pose: pose == null
+          ? null
+          : (pose.a, pose.b, pose.c, pose.d, pose.tx, pose.ty),
+      activeLayer: ByIdentity(_activeLayer),
+      canPose: _canPoseActiveLayer,
+      fit: _fitFocusRect,
+      opacity: _layerStack.activeLayerOpacity,
+      effects: ByList(_layerStack.activeSourceEffects),
+      standingRow: (
+        _EditorCanvasAreaState._standingRowTakesStrokes(session),
+        _EditorCanvasAreaState._standingRowIsDrawn(session),
+      ),
+    );
+  }
+
+  /// The canvas: the host under the keys it is carried by.
+  Widget _canvasOf(
+    EditorSessionManager session, {
+    required bool isCameraLayerActive,
+  }) {
+    return RepaintBoundary(
       // D13: the actuation gate's navigation region — the canvas PANEL's
       // rect (viewport gestures, zoom buttons, panbars), measured by the
       // gate at event time. Attached here so the region is exactly what
@@ -234,11 +291,6 @@ class _InteractiveCanvasBuild {
           ),
         ),
       ),
-    );
-    // A press while a move waits for its frame is the frame moved to's.
-    return PressesWaitForTheFrame(
-      moves: _isPlaybackActive ? null : session.standsWithItsPicture,
-      child: canvas,
     );
   }
 
@@ -766,7 +818,12 @@ class _InteractiveCanvasBuild {
               // picture, as a drag does.
               builder: (context, _) => ValueListenableBuilder<ShiageView>(
                 valueListenable: session.shiageView,
-                builder: (context, _, _) => build(context),
+                // The frame the canvas turned to, where a step hands the
+                // host back as it was ([_FrameRetargetScope]).
+                builder: (context, _, _) => ValueListenableBuilder<int>(
+                  valueListenable: _state._frameTurnedTo,
+                  builder: (context, _, _) => build(context),
+                ),
               ),
             ),
           ),

@@ -107,7 +107,8 @@ import 'text/se_name_tag_paint.dart';
 import 'timeline/colour_edit_rows.dart';
 import 'timeline/layer_label_controls.dart';
 import 'timeline/rasterize_reference_rows.dart' show rasterizeReferenceRows;
-import 'timeline/memo_token.dart' show AsPrinted, ByIdentity, ByList;
+import 'timeline/memo_token.dart'
+    show AsPrinted, ByIdentity, ByList, Kept, keptWhileSame;
 import 'timeline/timeline_drag_preview.dart'
     show
         BlockMoveDragPreview,
@@ -432,6 +433,15 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   /// See [EditorCanvasArea.toolHold].
   late final ToolHoldMemory _toolHold = widget.toolHold ?? ToolHoldMemory();
 
+  /// The frame the canvas was last turned to ([_FrameRetargetScope]): what
+  /// shows the frame hears it ([_InteractiveCanvasBuild._followingDragAndRun])
+  /// where a step hands the host back as it was.
+  final ValueNotifier<int> _frameTurnedTo = ValueNotifier<int>(-1);
+
+  /// The canvas as last built and what it was built on
+  /// ([_InteractiveCanvasBuild.buildInteractiveCanvas]).
+  final Map<Symbol, Kept<Object>> _canvasKept = {};
+
   /// The brush size at the start of a 3-finger size drag (PEN-7b); the
   /// drag maps EXPONENTIALLY from here (120px per doubling) so the feel
   /// is uniform at every size.
@@ -549,6 +559,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     final playback = widget.session.playbackRig.playback;
     playback.globalFrameIndexListenable.removeListener(_followTheRun);
     _activeStrokeOverlay.dispose();
+    _frameTurnedTo.dispose();
     super.dispose();
   }
 
@@ -720,7 +731,8 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
                 return _FrameRetargetScope(
                   session: session,
                   runPlaysHere: () => _playsOnTheCanvas,
-                  builder: (context) {
+                  turnedTo: _frameTurnedTo,
+                  builder: (context, handedDown) {
                     // Derived HERE (not captured above) so a seek-driven
                     // rebuild re-reads them at the new playhead.
                     final isCameraLayerActive = session.camera.isCameraLayerActive;
@@ -733,6 +745,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
                             session,
                             isCameraLayerActive: isCameraLayerActive,
                             showCameraOverlay: showCameraOverlay,
+                            handedDown: handedDown,
                           ),
                     );
                   },
@@ -2233,10 +2246,21 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
 /// ([_InteractiveCanvasBuild._followingDragAndRun]). A committed seek still
 /// retargets, and the run's end builds the canvas again through the
 /// playback flag above, at the frame it stopped on.
+///
+/// 🔬A STEP IS NOT A PASS (card a-scrub-step-builds-the-whole-canvas, the
+/// law F-657 set for the frame panels): a step moves the frame and nothing
+/// else — it notifies no session — so the host is handed back as it was
+/// wherever what it stands on at the new frame is what it stood on
+/// ([_InteractiveCanvasBuild.buildInteractiveCanvas]), and what shows the
+/// frame hears [turnedTo] for itself. A build handed down from above may
+/// have changed anything the host reads, so it counts ([builder]'s second
+/// argument) and builds the host anew. ↩️Every step built the host and the
+/// panel under it again (81 widgets a step inside a cut, 12-12).
 class _FrameRetargetScope extends StatefulWidget {
   const _FrameRetargetScope({
     required this.session,
     required this.runPlaysHere,
+    required this.turnedTo,
     required this.builder,
   });
 
@@ -2246,7 +2270,13 @@ class _FrameRetargetScope extends StatefulWidget {
   /// ([_EditorCanvasAreaState._playsOnTheCanvas]) — then a step of the
   /// cursor is not this scope's to follow.
   final bool Function() runPlaysHere;
-  final WidgetBuilder builder;
+
+  /// Told the frame each time the canvas turns to one.
+  final ValueNotifier<int> turnedTo;
+
+  /// The canvas, with how many builds have been handed down to this scope
+  /// from above — the same count across its own steps.
+  final Widget Function(BuildContext context, int handedDown) builder;
 
   @override
   State<_FrameRetargetScope> createState() => _FrameRetargetScopeState();
@@ -2255,6 +2285,10 @@ class _FrameRetargetScope extends StatefulWidget {
 class _FrameRetargetScopeState extends State<_FrameRetargetScope> {
   int _builtFrameIndex = -1;
   bool _seekDeferredByStroke = false;
+
+  /// How many builds have been handed down from above
+  /// ([_FrameRetargetScope.builder]).
+  int _handedDown = 0;
 
   @override
   void initState() {
@@ -2267,6 +2301,7 @@ class _FrameRetargetScopeState extends State<_FrameRetargetScope> {
   @override
   void didUpdateWidget(covariant _FrameRetargetScope oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _handedDown += 1;
     if (!identical(oldWidget.session, widget.session)) {
       oldWidget.session.frameSeekCommitted.removeListener(_onSeekCommitted);
       oldWidget.session.editingFrameCursor.removeListener(_onCursorStepped);
@@ -2316,16 +2351,18 @@ class _FrameRetargetScopeState extends State<_FrameRetargetScope> {
   }
 
   void _retargetIfFrameChanged() {
-    if (widget.session.currentFrameIndex == _builtFrameIndex) {
+    final frame = widget.session.currentFrameIndex;
+    if (frame == _builtFrameIndex) {
       return;
     }
+    widget.turnedTo.value = frame;
     setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
     _builtFrameIndex = widget.session.currentFrameIndex;
-    return widget.builder(context);
+    return widget.builder(context, _handedDown);
   }
 }
 
