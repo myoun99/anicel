@@ -52,6 +52,7 @@ void main() {
                 // The workspace's wiring: the view a press asks for is the
                 // view drawn.
                 builder: (context, _) => MediaPoolPanel(
+                  picks: session.mediaPoolPicks,
                   assets: pool.mediaAssets,
                   folders: pool.mediaFolders,
                   folderVerbs: MediaPoolFolderVerbs(
@@ -113,6 +114,9 @@ void main() {
     Finder from,
     Finder over,
   ) async {
+    // F-702-Q5: what is picked lifts — and a press picks it.
+    await tester.tapAt(tester.getCenter(from), kind: PointerDeviceKind.mouse);
+    await tester.pump(const Duration(milliseconds: 500));
     final drag = await tester.startGesture(
       tester.getCenter(from),
       kind: PointerDeviceKind.mouse,

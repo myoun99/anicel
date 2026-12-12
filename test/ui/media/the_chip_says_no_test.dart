@@ -8,6 +8,7 @@ import 'package:anicel/src/ui/media/media_asset_kind_icon.dart';
 import 'package:anicel/src/ui/media/media_drop_verdict.dart';
 import 'package:anicel/src/ui/media/media_pool_drag_chip.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
+import 'package:anicel/src/ui/media/media_pool_picks.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 
 /// 🚨THE CHIP SAYS NO, AND ONLY THE CHIP (유저 2026-09-11, 미디어 배치 라운드:
@@ -191,6 +192,7 @@ void main() {
           body: MediaDropVerdictScope(
             verdict: verdict,
             child: MediaPoolPanel(
+              picks: MediaPoolPicks(claim: () {}),
               assets: [picture, sound],
               usesOf: (_) => const [],
               onRenameAsset: (_, _) {},

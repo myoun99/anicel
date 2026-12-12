@@ -1,0 +1,303 @@
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kPrimaryButton, kSecondaryMouseButton;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/media_asset.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/models/timeline_selection_kind.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/media/media_drop_verdict.dart';
+import 'package:anicel/src/ui/media/media_pool_drag_chip.dart';
+import 'package:anicel/src/ui/media/media_pool_folder_doors.dart';
+import 'package:anicel/src/ui/media/media_pool_panel.dart';
+import 'package:anicel/src/ui/media/media_pool_picks.dart';
+import 'package:anicel/src/ui/media/media_pool_view.dart';
+import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
+    show timelineRowSelectionBandDecoration;
+
+/// 🗣️F-702 ① (유저 2026-12-12): 「프리미어처럼 파일항목 누르면 선택된상태.
+/// 약간 우리 타임라인이랑 똑같이. 드래그해서 여러개 선택, 쉬프트로 범위 선택,
+/// 선택상태에서 이동」 · ⑥ 「파일항목이 아닌 곳 클릭하면 풀리게」 — and the
+/// answers: -Q2 「파일 항목이 아닌 곳 어디든」, -Q5 「추천대로 레일처럼」
+/// (a drag from a file not picked sweeps, from a pick carries the picks).
+void main() {
+  const one = 'C:/pool/one.png';
+  const two = 'C:/pool/two.png';
+  const three = 'C:/pool/three.png';
+  const four = 'C:/pool/four.png';
+  const pool = [one, two, three, four];
+
+  late ValueNotifier<MediaPoolView> view;
+  late ValueNotifier<bool?> verdict;
+
+  Future<EditorSessionManager> pumpPool(
+    WidgetTester tester, {
+    bool icons = false,
+    double width = 400,
+  }) async {
+    view = ValueNotifier(MediaPoolView(icons: icons));
+    addTearDown(view.dispose);
+    verdict = ValueNotifier<bool?>(null);
+    addTearDown(verdict.dispose);
+    final session = EditorSessionManager(
+      initialProject: createDefaultProject().copyWith(
+        mediaAssets: [
+          for (final path in pool)
+            MediaAsset(
+              path: path,
+              name: path.split('/').last.split('.').first,
+              kind: MediaAssetKind.image,
+            ),
+        ],
+      ),
+    );
+    addTearDown(session.dispose);
+    final verbs = session.mediaPool;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(
+                key: ValueKey<String>('elsewhere'),
+                width: 100,
+                height: 600,
+              ),
+              SizedBox(
+                width: width,
+                height: 600,
+                child: MediaDropVerdictScope(
+                  verdict: verdict,
+                  child: ListenableBuilder(
+                    listenable: Listenable.merge([session, view]),
+                    builder: (context, _) => MediaPoolPanel(
+                      assets: verbs.mediaAssets,
+                      picks: session.mediaPoolPicks,
+                      folders: verbs.mediaFolders,
+                      folderVerbs: MediaPoolFolderVerbs(
+                        add: verbs.addMediaFolder,
+                        rename: verbs.renameMediaFolder,
+                        toggle: verbs.toggleMediaFolderCollapsed,
+                        move: verbs.moveIntoMediaFolder,
+                        delete: verbs.deleteMediaFolder,
+                        filesIn: verbs.mediaAssetsInFolder,
+                        holds: verbs.mediaFolderHolds,
+                      ),
+                      view: view.value,
+                      onView: (next) => view.value = next,
+                      onOpenAsset: (_) {},
+                      usesOf: (_) => const [],
+                      onRenameAsset: (_, _) {},
+                      onRelinkAsset: (_, _, _) {},
+                      onRemoveAsset: (_) {},
+                      onPromoteAsset: (_) async => false,
+                      onExportAssetWav: (_) async => false,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return session;
+  }
+
+  Finder key(String value) => find.byKey(ValueKey<String>(value));
+  Finder line(String path) => key('media-asset-row-$path');
+  Finder box(String path) => key('media-pool-box-$path');
+  List<MediaPoolItem> picked(EditorSessionManager session) =>
+      session.mediaPoolPicks.items.value;
+  List<MediaPoolItem> files(List<String> paths) => [
+    for (final path in paths) MediaPoolFileItem(path),
+  ];
+
+  Future<void> click(
+    WidgetTester tester,
+    Finder at, {
+    bool shift = false,
+  }) async {
+    if (shift) {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    }
+    await tester.tapAt(tester.getCenter(at), kind: PointerDeviceKind.mouse);
+    if (shift) {
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    }
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+
+  /// A mouse drag from [from] to [to], held there.
+  Future<TestGesture> drag(WidgetTester tester, Finder from, Offset to) async {
+    final hand = await tester.startGesture(
+      tester.getCenter(from),
+      kind: PointerDeviceKind.mouse,
+    );
+    await hand.moveBy(const Offset(0, 4));
+    await tester.pump();
+    await hand.moveTo(to);
+    await tester.pump();
+    return hand;
+  }
+
+  bool wearsTheBand(WidgetTester tester, Finder what) => tester
+      .widgetList<DecoratedBox>(
+        find.ancestor(of: what, matching: find.byType(DecoratedBox)),
+      )
+      .any(
+        (box) =>
+            box.position == DecorationPosition.foreground &&
+            box.decoration == timelineRowSelectionBandDecoration,
+      );
+
+  testWidgets('a press picks the file it lands on, alone, and it wears the '
+      'rail\'s band; Shift picks the run from the file pressed last; a '
+      'click on a pick among others leaves it alone', (tester) async {
+    final session = await pumpPool(tester);
+    expect(picked(session), isEmpty);
+
+    await click(tester, line(one));
+    expect(picked(session), files([one]));
+    expect(wearsTheBand(tester, line(one)), isTrue);
+    expect(wearsTheBand(tester, line(two)), isFalse);
+
+    await click(tester, line(three), shift: true);
+    expect(picked(session), files([one, two, three]));
+    expect(wearsTheBand(tester, line(two)), isTrue);
+
+    await click(tester, line(two));
+    expect(picked(session), files([two]));
+    await click(tester, line(four), shift: true);
+    expect(picked(session), files([two, three, four]), reason: 'from two');
+  });
+
+  testWidgets('a drag from a file not picked sweeps the files it crosses '
+      'and lifts nothing; one from a pick carries every pick into the '
+      'folder it is let go on', (tester) async {
+    final session = await pumpPool(tester);
+    final hand = await drag(tester, line(one), tester.getCenter(line(three)));
+    expect(find.byType(MediaPoolDragChip), findsNothing, reason: 'no lift');
+    expect(picked(session), files([one, two, three]));
+    await hand.up();
+    await tester.pumpAndSettle();
+    expect(picked(session), files([one, two, three]), reason: 'it stays');
+
+    final folder = session.mediaPool.addMediaFolder();
+    await tester.pumpAndSettle();
+    final carry = await drag(
+      tester,
+      line(two),
+      tester.getCenter(key('media-folder-name-${folder.value}')),
+    );
+    expect(find.byType(MediaPoolDragChip), findsOneWidget, reason: 'lifted');
+    expect(verdict.value, isTrue);
+    await carry.up();
+    await tester.pumpAndSettle();
+    expect(
+      {
+        for (final asset in session.mediaPool.mediaAssets)
+          if (asset.folderId == folder) asset.path,
+      },
+      {one, two, three},
+    );
+  });
+
+  testWidgets('in the icon view a sweep picks in reading order — along a '
+      'row of boxes, then the next', (tester) async {
+    // Two boxes a row: one two / three four.
+    final session = await pumpPool(tester, icons: true, width: 340);
+    expect(
+      tester.getCenter(box(two)).dy,
+      tester.getCenter(box(one)).dy,
+      reason: 'premise: two a row',
+    );
+    expect(
+      tester.getCenter(box(three)).dy,
+      greaterThan(tester.getCenter(box(two)).dy),
+    );
+
+    final hand = await drag(tester, box(two), tester.getCenter(box(three)));
+    expect(picked(session), files([two, three]));
+    await hand.moveTo(tester.getCenter(box(one)));
+    await tester.pump();
+    expect(picked(session), files([one, two]), reason: 'back past itself');
+    await hand.moveTo(tester.getBottomRight(box(four)) + const Offset(0, 60));
+    await tester.pump();
+    expect(
+      picked(session),
+      files([two, three, four]),
+      reason: 'under the last row: the last box',
+    );
+    await hand.up();
+    await tester.pumpAndSettle();
+    expect(wearsTheBand(tester, box(four)), isTrue);
+  });
+
+  testWidgets('a press on no file lets the picks go — the pool\'s empty '
+      'space, between its boxes, outside the pool — and a press on a '
+      'control in it, or in its press menu, keeps them', (tester) async {
+    final session = await pumpPool(tester, icons: true, width: 340);
+    await click(tester, box(one));
+    await click(
+      tester,
+      key('media-pool-empty-space'),
+    );
+    expect(picked(session), isEmpty, reason: 'the empty space');
+
+    await click(tester, box(one));
+    final gap = Offset(
+      (tester.getTopRight(box(one)).dx + tester.getTopLeft(box(two)).dx) / 2,
+      tester.getCenter(box(one)).dy,
+    );
+    await tester.tapAt(gap, kind: PointerDeviceKind.mouse);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(picked(session), isEmpty, reason: 'between two boxes');
+
+    await click(tester, box(one));
+    await click(tester, key('elsewhere'));
+    expect(picked(session), isEmpty, reason: 'outside the pool');
+
+    await click(tester, box(one));
+    await click(tester, key('media-folder-up'));
+    expect(picked(session), files([one]), reason: 'a control of the pool');
+
+    final menu = await tester.startGesture(
+      tester.getCenter(box(one)),
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await menu.up();
+    await tester.pumpAndSettle();
+    expect(picked(session), files([one]), reason: 'a right press picks not');
+    await tester.tapAt(
+      tester.getCenter(key('elsewhere')),
+      kind: PointerDeviceKind.mouse,
+      buttons: kPrimaryButton,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      picked(session),
+      files([one]),
+      reason: 'the press that closes its menu is the menu\'s',
+    );
+  });
+
+  testWidgets('the picks are one kind of selection: picking lets the '
+      'rail\'s rows go, and a selection beginning anywhere lets the picks '
+      'go', (tester) async {
+    final session = await pumpPool(tester);
+    session.rowSelection.value = [const LayerRowAddress(LayerId('a'))];
+    await click(tester, line(one));
+    expect(session.rowSelection.value, isEmpty);
+    expect(picked(session), files([one]));
+
+    session.claimSelection(TimelineSelectionKind.rows);
+    expect(picked(session), isEmpty);
+  });
+}

@@ -6,6 +6,7 @@ import '../text/app_strings.dart';
 import '../widgets/app_icon_button.dart';
 import 'media_asset_drag_data.dart';
 import 'media_drop_verdict.dart';
+import 'media_pool_picks.dart';
 
 /// What the media pool's folders can be asked to do (I-221) — the
 /// session's verbs (`MediaPool.addMediaFolder` and the rest), handed to the
@@ -57,10 +58,48 @@ final class MediaPoolFolderVerbs {
 
 /// A folder of the pool, carried by a drag of its line.
 final class MediaFolderDragData {
-  const MediaFolderDragData({required this.id, required this.name});
+  const MediaFolderDragData({
+    required this.id,
+    required this.name,
+    this.withIt = const {},
+  });
 
   final MediaFolderId id;
   final String name;
+
+  /// The pool's other picks the drag carries with this folder
+  /// ([MediaAssetDragData.withIt]).
+  final Set<MediaPoolItem> withIt;
+}
+
+/// Everything a drag of the pool carries — what it was lifted from and the
+/// picks with it — as the move takes it; null for a drag of anything else.
+({Set<String> paths, Set<MediaFolderId> folders})? _carriedBy(Object? data) {
+  final (lifted, withIt) = switch (data) {
+    MediaAssetDragData(:final path, :final withIt) => (
+      MediaPoolFileItem(path),
+      withIt,
+    ),
+    MediaFolderDragData(:final id, :final withIt) => (
+      MediaPoolFolderItem(id),
+      withIt,
+    ),
+    _ => (null, const <MediaPoolItem>{}),
+  };
+  if (lifted == null) {
+    return null;
+  }
+  final items = {lifted, ...withIt};
+  return (
+    paths: {
+      for (final item in items)
+        if (item case MediaPoolFileItem(:final path)) path,
+    },
+    folders: {
+      for (final item in items)
+        if (item case MediaPoolFolderItem(:final id)) id,
+    },
+  );
 }
 
 /// The pool's new folder, on its sill right of its import — 🗣️I-221 (유저
@@ -99,11 +138,13 @@ class MediaPoolDropInto extends StatelessWidget {
   /// Whether what a drag carries goes in [into]: a file anywhere; a folder
   /// anywhere but in itself or in a folder it holds — the move's own
   /// refusal ([MediaPoolFolderVerbs.holds]), said before the drop, so a
-  /// line let go where it would stay put wears the ban.
-  bool _takes(Object? data) => switch (data) {
-    MediaAssetDragData() => true,
-    MediaFolderDragData(:final id) => !verbs.holds(id, into),
-    _ => false,
+  /// line let go where it would stay put wears the ban. Carrying picks, it
+  /// goes in only if all of them do.
+  bool _takes(Object? data) => switch (_carriedBy(data)) {
+    null => false,
+    (:final folders, paths: _) => !folders.any(
+      (id) => verbs.holds(id, into),
+    ),
   };
 
   @override
@@ -117,11 +158,8 @@ class MediaPoolDropInto extends StatelessWidget {
       onLeave: (_) => verdict?.value = null,
       onAcceptWithDetails: (details) {
         verdict?.value = null;
-        switch (details.data) {
-          case MediaAssetDragData(:final path):
-            verbs.move(paths: {path}, into: into);
-          case MediaFolderDragData(:final id):
-            verbs.move(folders: {id}, into: into);
+        if (_carriedBy(details.data) case (:final paths, :final folders)) {
+          verbs.move(paths: paths, folders: folders, into: into);
         }
       },
       builder: (context, over, _) => DecoratedBox(

@@ -1,6 +1,7 @@
 import '../../core/chain_upward.dart';
 import '../../models/media_asset.dart';
 import '../../models/media_folder.dart';
+import 'media_pool_picks.dart';
 
 /// One line of the pool: a folder's or a file's, at the [depth] of the
 /// folders it stands in (I-221).
@@ -9,18 +10,27 @@ sealed class MediaPoolLine {
 
   /// How many folders the line stands in — 0 at the top of the pool.
   final int depth;
+
+  /// What the line is, as the pool's picks hold it (F-702).
+  MediaPoolItem get item;
 }
 
 final class MediaPoolFolderLine extends MediaPoolLine {
   const MediaPoolFolderLine(this.folder, super.depth);
 
   final MediaFolder folder;
+
+  @override
+  MediaPoolItem get item => MediaPoolFolderItem(folder.id);
 }
 
 final class MediaPoolFileLine extends MediaPoolLine {
   const MediaPoolFileLine(this.asset, super.depth);
 
   final MediaAsset asset;
+
+  @override
+  MediaPoolItem get item => MediaPoolFileItem(asset.path);
 }
 
 /// The pool's lines standing in [place], top to bottom: at each level its

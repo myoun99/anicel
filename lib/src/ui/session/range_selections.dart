@@ -338,6 +338,9 @@ class RangeSelections {
     if (kind != TimelineSelectionKind.rows) {
       _selection.clearRowSelection();
     }
+    if (kind != TimelineSelectionKind.mediaPool) {
+      _selection.clearMediaPoolPicks();
+    }
   }
 
   /// How many selections have begun ([claimSelection]) — the marks a press

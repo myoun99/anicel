@@ -135,6 +135,7 @@ import 'session/session_roles.dart';
 import 'session/media_file_views.dart';
 import 'session/media_fingerprint_ledger.dart';
 import 'session/media_grant_ledger.dart';
+import 'media/media_pool_picks.dart' show MediaPoolPicks;
 import 'session/media_pool.dart';
 import 'session/import_landing.dart';
 import 'session/project_import_doors.dart';
@@ -2116,6 +2117,7 @@ class EditorSessionManager extends ChangeNotifier
     () => historyManager.removeListener(_railFollowsTheDocument),
     () => historyManager.removeListener(renderCaches.framesMoved),
     () => historyManager.removeListener(mediaPool.sweepWhereThePoolMoved),
+    mediaPoolPicks.dispose,
     // Off the history it listens to, and its view off the stores, before
     // either goes.
     pixelVerbPreview.dispose,
@@ -4469,6 +4471,15 @@ class EditorSessionManager extends ChangeNotifier
     followTheBand: rangeSelections.followTheBandThrough,
     readAgain: _mediaReadAgain,
   );
+
+  /// What the media pool has picked (F-702 ①) — one kind of selection
+  /// among the timeline's ([claimSelection]).
+  late final MediaPoolPicks mediaPoolPicks = MediaPoolPicks(
+    claim: () => claimSelection(TimelineSelectionKind.mediaPool),
+  );
+
+  @override
+  void clearMediaPoolPicks() => mediaPoolPicks.clear();
 
   // ── the fonts registered with the project: their own object ─────────
   //

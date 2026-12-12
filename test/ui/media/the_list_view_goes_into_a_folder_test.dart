@@ -48,6 +48,7 @@ void main() {
               child: ListenableBuilder(
                 listenable: Listenable.merge([session, view]),
                 builder: (context, _) => MediaPoolPanel(
+                  picks: session.mediaPoolPicks,
                   assets: pool.mediaAssets,
                   folders: pool.mediaFolders,
                   folderVerbs: MediaPoolFolderVerbs(
@@ -94,6 +95,12 @@ void main() {
   );
   Finder takerOf(Finder what) =>
       find.ancestor(of: what, matching: find.byType(MediaPoolDropInto));
+
+  /// What lifts is picked (F-702-Q5) — and a press picks it.
+  Future<void> pick(WidgetTester tester, Finder at) async {
+    await tester.tapAt(tester.getCenter(at), kind: PointerDeviceKind.mouse);
+    await tester.pump(const Duration(milliseconds: 500));
+  }
 
   Future<void> doubleClick(WidgetTester tester, Finder at) async {
     await tester.tap(at);
@@ -186,6 +193,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(row(two), findsOneWidget, reason: 'in the folder inside here');
 
+    await pick(tester, row(two));
     final drag = await tester.startGesture(
       tester.getCenter(row(two)),
       kind: PointerDeviceKind.mouse,
@@ -215,6 +223,7 @@ void main() {
     expect(cellsOf(one), findsWidgets);
     expect(takerOf(cellsOf(one).first), findsNothing);
 
+    await pick(tester, row(two));
     final drag = await tester.startGesture(
       tester.getCenter(row(two)),
       kind: PointerDeviceKind.mouse,

@@ -53,8 +53,17 @@ import 'media_pool_words.dart';
 import '../timeline/layer_rail_columns.dart'
     show LayerFoldTwirl, layerRailNameIndent;
 import '../timeline/se_name_tag_lane_preview.dart';
+import '../timeline/layer_row_drag.dart'
+    show KeyRowSubject, LayerRowDragTarget, TimelineRowDragHooks;
+import '../timeline/timeline_cell_style.dart'
+    show timelineRowSelectionBandDecoration;
+import '../timeline/timeline_grid_metrics.dart' show timelineLayerRowHeightIn;
 import '../input/control_press_claim.dart';
 import '../input/held_press.dart';
+import '../input/value_control_pointers.dart' show controlOwnsTap;
+import '../widgets/held_row.dart';
+import '../widgets/instant_tap_region.dart';
+import 'media_pool_picks.dart';
 import '../session/project_import_doors.dart' show ProjectImportDoors;
 
 /// The dockable MEDIA POOL: every file the project knows, importable
@@ -130,6 +139,7 @@ class MediaPoolPanel extends StatelessWidget {
   const MediaPoolPanel({
     super.key,
     required this.assets,
+    required this.picks,
     required this.usesOf,
     required this.onRenameAsset,
     required this.onRelinkAsset,
@@ -159,6 +169,10 @@ class MediaPoolPanel extends StatelessWidget {
   });
 
   final List<MediaAsset> assets;
+
+  /// What the pool has picked (F-702 ①) — and the group of the pool's
+  /// presses: its sill's are the pool's too ([_pressedElsewhere]).
+  final MediaPoolPicks picks;
 
   /// Where the project uses each asset, one line per use — empty when
   /// nothing does (F-118). The row's in-use mark is this list not being
@@ -504,13 +518,17 @@ class MediaPoolPanel extends StatelessWidget {
   // ↩️A key pressed the ＋ (I-40) until F-580 (유저 2026-11-10: 「패널 안의
   // 미디어-임포트 이런식으로 패널 안 항목도 깔끔하게 삭제」).
   @override
-  Widget build(BuildContext context) => OverflowScrollers(
-    minWidth: math.max(
-      _minBodyWidth + _extensionRoom(context),
-      _bannerRoom(context),
+  Widget build(BuildContext context) => TapRegion(
+    groupId: picks,
+    onTapOutside: (_) => _pressedElsewhere(context),
+    child: OverflowScrollers(
+      minWidth: math.max(
+        _minBodyWidth + _extensionRoom(context),
+        _bannerRoom(context),
+      ),
+      minHeight: _minBodyHeight + (_missingCount == 0 ? 0 : _bannerHeight),
+      child: StaticRaster(debugLabel: 'body:media', child: _body(context)),
     ),
-    minHeight: _minBodyHeight + (_missingCount == 0 ? 0 : _bannerHeight),
-    child: StaticRaster(debugLabel: 'body:media', child: _body(context)),
   );
 
   /// How many of [assets] the session found missing — what the loss banner
@@ -666,53 +684,200 @@ class MediaPoolPanel extends StatelessWidget {
       SizedBox(height: MediaPoolList.headHeight, child: _placeLine(place)),
       const Divider(height: 1),
       Expanded(
-        child: view.icons
-            ? _icons(colorScheme, place)
-            : MediaPoolList(
-                lines: mediaPoolLines(assets, folders, place: place),
-                columns: view.presets
-                    ? _words.presetColumns()
-                    : _words.fileColumns(),
-                nameLabel: AppText.strings.commonNameField,
-                // 🗣️F-702 (유저 2026-12-12): 「파일 그랩시 리스트보기에서 다른
-                // 파일 위에 올릴때 이름쪽 행이 아니라 상세정보쪽 행이
-                // 강조색임. 이름쪽행을 강조색」 — a drag is let go on the
-                // names, the grip side, as on the rail's; the columns are
-                // words to read (F-693). ↩️The whole line took it, lit
-                // under the names' own ground, so only the columns lit.
-                nameOf: (context, line) =>
-                    _takenInto(line, _nameOf(context, line)),
-                lineOf: _menusOf,
-                emptySpace: _emptySpace(const SizedBox.expand(), into: place),
-              ),
+        child: Listener(
+          onPointerDown: _barePress,
+          child: view.icons ? _icons(colorScheme, place) : _list(place),
+        ),
       ),
     ],
   );
 
-  /// The big pictures of what stands in [place].
-  Widget _icons(ColorScheme colorScheme, MediaFolderId? place) =>
-      MediaPoolIcons(
-        tiles: mediaPoolTilesIn(assets, folders, place),
-        pictures: pictures,
-        markOf: (asset) => _markOf(asset, colorScheme),
-        badgeOf: view.presets ? _words.spanWord : _words.lengthWord,
-        captionOf: (context, tile) => Padding(
-          padding: const EdgeInsets.only(left: 2),
-          child: switch (tile) {
-            MediaPoolFileLine(:final asset) => _captionOf(context, asset),
-            MediaPoolFolderLine(:final folder) => _folderCaptionOf(
-              context,
-              folder,
-            ),
-          },
+  /// The lines of what stands in [place].
+  Widget _list(MediaFolderId? place) {
+    final lines = mediaPoolLines(assets, folders, place: place);
+    final drawn = [for (final line in lines) line.item];
+    final hooks = _sweepHooks();
+    return MediaPoolList(
+      lines: lines,
+      columns: view.presets ? _words.presetColumns() : _words.fileColumns(),
+      nameLabel: AppText.strings.commonNameField,
+      // 🗣️F-702 (유저 2026-12-12): 「파일 그랩시 리스트보기에서 다른 파일 위에
+      // 올릴때 이름쪽 행이 아니라 상세정보쪽 행이 강조색임. 이름쪽행을
+      // 강조색」 — a drag is let go on the names, the grip side, as on the
+      // rail's; the columns are words to read (F-693). ↩️The whole line took
+      // it, lit under the names' own ground, so only the columns lit. The
+      // sweep starts on the names too, where a drag lifts a pick: the
+      // columns' drag is their sideways scroll.
+      nameOf: (context, line) => _withPicks(
+        () => _takenInto(
+          line,
+          _sweptFrom(
+            line,
+            drawn,
+            hooks,
+            extent: timelineLayerRowHeightIn(context),
+            child: _nameOf(context, line, drawn),
+          ),
         ),
-        openOn: (tile, box) => _opener(_openOf(tile), box),
-        // All of a box the grip — it has no columns to scroll.
-        tileOf: (tile, drawn) => _lineOf(tile, _gripOfLine(tile, drawn)),
-        soundOf: soundOf,
-        frameRate: clock.rate,
-        emptySpace: _emptySpace(const SizedBox.expand(), into: place),
+      ),
+      lineOf: (line, shown) =>
+          _withPicks(() => _pickedOn(line, drawn, _menusOf(line, shown))),
+      emptySpace: _emptySpace(const SizedBox.expand(), into: place),
+    );
+  }
+
+  /// [build] again whenever what the pool picks changes — the item alone,
+  /// not the pool.
+  Widget _withPicks(Widget Function() build) =>
+      ValueListenableBuilder<List<MediaPoolItem>>(
+        valueListenable: picks.items,
+        builder: (_, _, _) => build(),
       );
+
+  /// [child] as [line]'s item, picked as the rail's rows are
+  /// ([MediaPoolPicks]): a press picks it, a Shift press ranges to it over
+  /// the items the pool [drawn] — wearing the rail's band while it is
+  /// picked (「선택 표시는 색상만」).
+  Widget _pickedOn(
+    MediaPoolLine line,
+    List<MediaPoolItem> drawn,
+    Widget child,
+  ) {
+    final item = line.item;
+    return InstantTapRegion(
+      onPressDown: (_) => picks.notePress(item),
+      onTap: (_) => picks.press(item),
+      onSettledTap: (_) => picks.settle(item),
+      onShiftTap: (_) => picks.rangeTapped(item, drawn),
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: picks.contains(item)
+            ? timelineRowSelectionBandDecoration
+            : const BoxDecoration(),
+        child: child,
+      ),
+    );
+  }
+
+  /// [child] sweeping the pool's picks from [line]'s item with the rail's
+  /// own select drag ([LayerRowDragTarget.selectOnly] — 🗣️H91 「선택 로직을
+  /// 그대로」) over the items the pool [drawn]: [extent] a row's height —
+  /// or, given, [reach] saying how far it has reached at a point (the icon
+  /// view's grid) — kept built while the drag holds it ([HeldRow]).
+  Widget _sweptFrom(
+    MediaPoolLine line,
+    List<MediaPoolItem> drawn,
+    TimelineRowDragHooks hooks, {
+    required double extent,
+    int Function(Offset globalPosition)? reach,
+    required Widget child,
+  }) => HeldRow(
+    builder: (taken, released) => LayerRowDragTarget.selectOnly(
+      subject: KeyRowSubject(line.item),
+      rowExtent: extent,
+      axis: Axis.horizontal,
+      hooks: hooks,
+      onSelectCrossed: (rowDelta) => picks.over(drawn, rowDelta),
+      selectRowDeltaAtPoint: reach,
+      onGripTaken: taken,
+      onGripReleased: released,
+      // The drag lays what it holds loose over its own marks; the item
+      // fills its place still — a list's name is the grip top to bottom.
+      child: SizedBox.expand(child: child),
+    ),
+  );
+
+  /// The select drag's hooks: a drag from an item sweeps from it — unless
+  /// its press came down on a pick, which the drag carries instead
+  /// ([_dragOf]); asked of the press, once ([MediaPoolPicks.pressedInside]).
+  TimelineRowDragHooks _sweepHooks() => TimelineRowDragHooks.selectOnly(
+    isInRowSelection: (_) => picks.pressedInside,
+    onSelectBegin: (subject) {
+      if (subject case KeyRowSubject(key: final MediaPoolItem item)) {
+        picks.sweepFrom(item);
+      }
+    },
+    // 🗣️I-182: Shift sweeps from where the pool stands, as the rail's from
+    // the row you stand on.
+    onShiftSelectBegin: (subject) {
+      if (subject case KeyRowSubject(key: final MediaPoolItem item)) {
+        picks.rangeTo(item);
+      }
+    },
+    onSelectEnd: picks.end,
+  );
+
+  /// 🗣️F-702 ⑥ (유저 2026-12-12: 「다른패널이나 뭐 다른 빈공간? 아무튼
+  /// 파일항목이 아닌 곳 클릭하면 풀리게」 · -Q2 「파일 항목이 아닌 곳 어디든」):
+  /// a press in the view on no file and no folder — its empty space,
+  /// between its boxes, over its columns — lets what is picked go. ⛔Not
+  /// one on a control (a bar, a button): the press is the control's.
+  void _barePress(PointerDownEvent event) {
+    final onAnItem = picks.takeItemPress();
+    if (onAnItem ||
+        !InstantTapRegion.pressIsPrimary(event) ||
+        controlOwnsTap(event.pointer)) {
+      return;
+    }
+    picks.clear();
+  }
+
+  /// -Q2 (the same answer): a press outside the pool — its sill is the
+  /// pool's ([picks] the group of both) — lets what it picked go. ⛔Not one
+  /// in a window over it, its own press menu among them: what a menu acts
+  /// on stays picked as it closes (F-676 「우클릭 시 앱이 만든 선택범위만
+  /// 지우도록」).
+  void _pressedElsewhere(BuildContext context) {
+    if (ModalRoute.isCurrentOf(context) ?? true) {
+      picks.clear();
+    }
+  }
+
+  /// The big pictures of what stands in [place].
+  Widget _icons(ColorScheme colorScheme, MediaFolderId? place) {
+    final tiles = mediaPoolTilesIn(assets, folders, place);
+    final drawn = [for (final tile in tiles) tile.item];
+    final hooks = _sweepHooks();
+    return MediaPoolIcons(
+      tiles: tiles,
+      pictures: pictures,
+      markOf: (asset) => _markOf(asset, colorScheme),
+      badgeOf: view.presets ? _words.spanWord : _words.lengthWord,
+      captionOf: (context, tile) => Padding(
+        padding: const EdgeInsets.only(left: 2),
+        child: switch (tile) {
+          MediaPoolFileLine(:final asset) => _captionOf(context, asset),
+          MediaPoolFolderLine(:final folder) => _folderCaptionOf(
+            context,
+            folder,
+          ),
+        },
+      ),
+      openOn: (tile, box) => _opener(_openOf(tile), box),
+      // All of a box the grip — it has no columns to scroll — and all of
+      // it where a sweep starts.
+      tileOf: (tile, shown, reach) => _withPicks(
+        () => _takenInto(
+          tile,
+          _sweptFrom(
+            tile,
+            drawn,
+            hooks,
+            extent: reach.pitch,
+            reach: reach.boxesTo,
+            child: _pickedOn(
+              tile,
+              drawn,
+              _menusOf(tile, _gripOfLine(tile, shown, drawn)),
+            ),
+          ),
+        ),
+      ),
+      soundOf: soundOf,
+      frameRate: clock.rate,
+      emptySpace: _emptySpace(const SizedBox.expand(), into: place),
+    );
+  }
 
   /// The line over the pool that names where it stands, in either view
   /// (F-702) — the pool's name, then each folder down to its place, each pressed to go back
@@ -833,7 +998,11 @@ class MediaPoolPanel extends StatelessWidget {
   /// The pinned part of [asset]'s line: what it is, its name — or what its
   /// preset places, in the preset face — and the button on it; the grip
   /// that carries the file off ([MediaPoolList.nameOf]).
-  Widget _nameOf(BuildContext context, MediaPoolLine line) => switch (line) {
+  Widget _nameOf(
+    BuildContext context,
+    MediaPoolLine line,
+    List<MediaPoolItem> drawn,
+  ) => switch (line) {
     MediaPoolFileLine(:final asset, :final depth) => _gripOf(
       asset,
       Row(
@@ -844,11 +1013,13 @@ class MediaPoolPanel extends StatelessWidget {
           Expanded(child: _captionOf(context, asset)),
         ],
       ),
+      drawn,
     ),
     MediaPoolFolderLine(:final folder, :final depth) => _folderNameOf(
       context,
       folder,
       depth,
+      drawn,
     ),
   };
 
@@ -857,7 +1028,12 @@ class MediaPoolPanel extends StatelessWidget {
   /// in as the rail's names are, a level a guide's width
   /// ([layerRailNameIndent]); the twirl at the name's far edge, as the
   /// rail's is (F-29: 「레이어 이름영역의 오른쪽정렬로 고정」).
-  Widget _folderNameOf(BuildContext context, MediaFolder folder, int depth) {
+  Widget _folderNameOf(
+    BuildContext context,
+    MediaFolder folder,
+    int depth,
+    List<MediaPoolItem> drawn,
+  ) {
     final colorScheme = Theme.of(context).colorScheme;
     final verbs = folderVerbs;
     final key = folder.id.value;
@@ -892,7 +1068,7 @@ class MediaPoolPanel extends StatelessWidget {
         if (verbs != null) _folderMenuOf(context, folder, verbs),
       ],
     );
-    return _folderGripOf(folder, line);
+    return _folderGripOf(folder, line, drawn);
   }
 
   /// [folder]'s ⋯ — on its line and under its box alike.
@@ -908,13 +1084,26 @@ class MediaPoolPanel extends StatelessWidget {
     child: const Icon(Icons.more_vert, size: 16),
   );
 
-  /// [child] as the grip that carries [folder] into another folder.
-  Widget _folderGripOf(MediaFolder folder, Widget child) => _dragOf(
-    'media-folder-row-${folder.id.value}',
-    MediaFolderDragData(id: folder.id, name: folder.name),
-    (icon: mediaFolderIcon, name: folder.name),
-    child,
-  );
+  /// [child] as the grip that carries [folder] into another folder — and
+  /// the picks the pool [drawn] with it, lifted from one ([_carryOf]).
+  Widget _folderGripOf(
+    MediaFolder folder,
+    Widget child,
+    List<MediaPoolItem> drawn,
+  ) {
+    final carry = _carryOf(MediaPoolFolderItem(folder.id), drawn);
+    return _dragOf(
+      'media-folder-row-${folder.id.value}',
+      MediaFolderDragData(
+        id: folder.id,
+        name: folder.name,
+        withIt: carry.withIt,
+      ),
+      (icon: mediaFolderIcon, name: folder.name),
+      child,
+      picked: carry.picked,
+    );
+  }
 
   /// What can be done to [folder]: a new folder holding it, its name, and
   /// its delete — the ⋯'s rows and its press menu's alike.
@@ -1255,14 +1444,8 @@ class MediaPoolPanel extends StatelessWidget {
     _usesRow(context, asset),
   ];
 
-  /// An icon view's tile, whole: opening its press menu wherever it is
-  /// pressed and taking what a drag lets go on it ([_takenInto]). A list's
-  /// line opens its menu whole too ([_menusOf]) and takes a drop on its
-  /// name alone.
-  Widget _lineOf(MediaPoolLine line, Widget drawn) =>
-      _takenInto(line, _menusOf(line, drawn));
-
-  /// [drawn] opening [line]'s press menu wherever it is pressed.
+  /// [drawn] opening [line]'s press menu wherever it is pressed — an icon
+  /// view's tile whole, a list's line whole.
   Widget _menusOf(MediaPoolLine line, Widget drawn) {
     final verbs = folderVerbs;
     return switch (line) {
@@ -1312,33 +1495,80 @@ class MediaPoolPanel extends StatelessWidget {
   );
 
   /// [child] as the grip that carries [line] off.
-  Widget _gripOfLine(MediaPoolLine line, Widget child) => switch (line) {
-    MediaPoolFileLine(:final asset) => _gripOf(asset, child),
-    MediaPoolFolderLine(:final folder) => _folderGripOf(folder, child),
+  Widget _gripOfLine(
+    MediaPoolLine line,
+    Widget child,
+    List<MediaPoolItem> drawn,
+  ) => switch (line) {
+    MediaPoolFileLine(:final asset) => _gripOf(asset, child, drawn),
+    MediaPoolFolderLine(:final folder) => _folderGripOf(folder, child, drawn),
   };
 
   /// [child] as a drag source: dropping it on an SE block links the sound to
   /// that block's frame, and on a row places the file there. It lifts on the
-  /// first move for every device (F-126, [OwningDraggable]).
-  Widget _gripOf(MediaAsset asset, Widget child) => _dragOf(
-    'media-asset-row-${asset.path}',
-    MediaAssetDragData(path: asset.path, name: asset.name),
-    (icon: mediaAssetKindIcon(asset.kind, path: asset.path), name: asset.name),
-    child,
-  );
+  /// first move for every device (F-126, [OwningDraggable]) — from a pick,
+  /// with the picks the pool [drawn] ([_carryOf]).
+  Widget _gripOf(MediaAsset asset, Widget child, List<MediaPoolItem> drawn) {
+    final carry = _carryOf(MediaPoolFileItem(asset.path), drawn);
+    return _dragOf(
+      'media-asset-row-${asset.path}',
+      MediaAssetDragData(
+        path: asset.path,
+        name: asset.name,
+        withIt: carry.withIt,
+      ),
+      (
+        icon: mediaAssetKindIcon(asset.kind, path: asset.path),
+        name: asset.name,
+      ),
+      child,
+      picked: carry.picked,
+    );
+  }
 
-  /// [child] lifted as [data] on the first move ([OwningDraggable]), the
-  /// pool's chip — what it is, its name and the answer of the place under
-  /// it — at the pointer: a file's line and a folder's alike.
+  /// Whether [item] is picked, and the other picks the pool [drawn] that a
+  /// drag lifting it carries with it.
+  ///
+  /// 🗣️F-702-Q5 (유저 2026-12-13, 「추천대로 레일처럼」): only a pick
+  /// lifts — a drag from anything else sweeps the picks
+  /// ([LayerRowDragTarget.selectOnly]). ⛔What the pool does not show is not
+  /// carried — a folded folder's or another place's — as a rail's hidden
+  /// rows are not.
+  ({bool picked, Set<MediaPoolItem> withIt}) _carryOf(
+    MediaPoolItem item,
+    List<MediaPoolItem> drawn,
+  ) {
+    final picked = picks.items.value.toSet();
+    if (!picked.contains(item)) {
+      return (picked: false, withIt: const {});
+    }
+    return (
+      picked: true,
+      withIt: {
+        for (final other in drawn)
+          if (other != item && picked.contains(other)) other,
+      },
+    );
+  }
+
+  /// [child] lifted as [data] on the first move ([OwningDraggable]) when it
+  /// is [picked], the pool's chip — what it is, its name and the answer of
+  /// the place under it — at the pointer: a file's line and a folder's
+  /// alike.
   Widget _dragOf<T extends Object>(
     String key,
     T data,
     ({IconData icon, String name}) chip,
-    Widget child,
-  ) => Builder(
+    Widget child, {
+    required bool picked,
+  }) => Builder(
     builder: (context) => OwningDraggable<T>(
       key: ValueKey<String>(key),
       data: data,
+      // F-702-Q5: what is not picked does not lift — its press is the
+      // sweep's. Decided at the press: a press picks what it pressed, and
+      // the drag it begins sweeps from there all the same.
+      maxSimultaneousDrags: picked ? null : 0,
       // 🚨The chip hangs at the POINTER, and a drop target depends on it:
       // the only position a target is given is `details.offset`, which is
       // the pointer minus this anchor. Anchored to the child instead — the

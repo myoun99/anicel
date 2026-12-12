@@ -5,6 +5,7 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/ui/media/media_pool_drag_chip.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
+import 'package:anicel/src/ui/media/media_pool_picks.dart';
 import 'package:anicel/src/ui/media/media_pool_view.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
@@ -44,6 +45,7 @@ void main() {
             width: width,
             height: 300,
             child: MediaPoolPanel(
+              picks: MediaPoolPicks(claim: () {}),
               assets: files ?? assets,
               usesOf: (_) => const [],
               onRenameAsset: (_, _) {},
@@ -172,6 +174,9 @@ void main() {
       reason: 'the columns scrolled',
     );
 
+    // F-702-Q5: what is picked lifts — and a press picks it.
+    await tester.tap(find.text('cloud'));
+    await tester.pump(const Duration(milliseconds: 500));
     final grip = await tester.startGesture(
       tester.getCenter(find.text('cloud')),
     );

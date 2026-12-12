@@ -1034,19 +1034,25 @@ class _WorkspaceTabs {
           label: AppText.strings.panelMedia,
           icon: Icons.library_music_outlined,
           locked: locked,
-          sill: (context) => PanelSill(
-            keyValue: 'media',
-            actions: [
-              mediaPoolImportButton(
-                onPressed: () => unawaited(_state._pickAndOpen(toPool: true)),
-              ),
-              // 🗣️I-221: right of the import — where the pool stands.
-              mediaPoolFolderButton(
-                onPressed: () => _state.widget.session.mediaPool
-                    .addMediaFolder(into: _state._mediaPoolView.value.where),
-              ),
-            ],
-            settings: () => mediaPoolSettingsEntries(_state._mediaPoolView),
+          // 🗣️F-702-Q2: the sill is the pool's — a press on it keeps what
+          // the pool picked, as one on its body does (`MediaPoolPanel`).
+          sill: (context) => TapRegion(
+            groupId: _state.widget.session.mediaPoolPicks,
+            child: PanelSill(
+              keyValue: 'media',
+              actions: [
+                mediaPoolImportButton(
+                  onPressed: () =>
+                      unawaited(_state._pickAndOpen(toPool: true)),
+                ),
+                // 🗣️I-221: right of the import — where the pool stands.
+                mediaPoolFolderButton(
+                  onPressed: () => _state.widget.session.mediaPool
+                      .addMediaFolder(into: _state._mediaPoolView.value.where),
+                ),
+              ],
+              settings: () => mediaPoolSettingsEntries(_state._mediaPoolView),
+            ),
           ),
           builder: (context) => ListenableBuilder(
             // I-97: a sheet's photo is a use as well, and a sheet's ink is
@@ -1061,6 +1067,7 @@ class _WorkspaceTabs {
             ]),
             builder: (context, _) => MediaPoolPanel(
               assets: _state.widget.session.mediaPool.mediaAssets,
+              picks: _state.widget.session.mediaPoolPicks,
               folders: _state.widget.session.mediaPool.mediaFolders,
               folderVerbs: MediaPoolFolderVerbs(
                 add: _state.widget.session.mediaPool.addMediaFolder,

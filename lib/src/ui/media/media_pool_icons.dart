@@ -14,6 +14,15 @@ import 'media_asset_kind_icon.dart';
 import 'media_pool_lines.dart';
 import 'media_pool_pictures.dart';
 
+/// How far a sweep from a box has reached: [boxesTo] counts the boxes from
+/// it to the one under a point on the screen, in reading order
+/// (`LayerRowDragTarget.selectRowDeltaAtPoint`); [pitch] is a row of boxes'
+/// height, gap and all.
+typedef MediaPoolIconReach = ({
+  double pitch,
+  int Function(Offset globalPosition) boxesTo,
+});
+
 /// THE POOL AS BIG PICTURES (🗣️asset-placement-presets Q4 · Q6, 유저
 /// 2026-11-17 「아이콘보기는 큰 썸네일」 · 「프리미어처럼」): a box a file,
 /// its picture 16:10 with what the file is at its top left and how long it
@@ -25,6 +34,10 @@ import 'media_pool_pictures.dart';
 /// 마우스커서대로 플립」 — over a movie or a GIF, the cursor's place across
 /// the box is the place in the file: the left edge its first frame, the
 /// right its last. Off the box, it draws its first again.
+///
+/// 🗣️F-702 (유저 2026-12-12): 「드래그해서 여러개 선택 … 아이콘보기에서도」 —
+/// a sweep from a box picks in reading order: along a row of boxes, then
+/// the next row's ([MediaPoolIconReach]).
 class MediaPoolIcons extends StatefulWidget {
   const MediaPoolIcons({
     super.key,
@@ -69,8 +82,15 @@ class MediaPoolIcons extends StatefulWidget {
   final Widget Function(MediaPoolLine tile, Widget box) openOn;
 
   /// [drawn] as the pool hands the tile out — the drag that carries it
-  /// off, the menu a press on it opens, and what a drag lets go on it.
-  final Widget Function(MediaPoolLine tile, Widget drawn) tileOf;
+  /// off, the sweep that picks from it, the menu a press on it opens, and
+  /// what a drag lets go on it — told how far a sweep from it has reached
+  /// ([MediaPoolIconReach]).
+  final Widget Function(
+    MediaPoolLine tile,
+    Widget drawn,
+    MediaPoolIconReach reach,
+  )
+  tileOf;
 
   /// A sound's waveform, where its conform is held — its picture.
   final AudioPeaks? Function(String path) soundOf;
@@ -105,7 +125,7 @@ class _MediaPoolIconsState extends State<MediaPoolIcons> {
     return ContentScrollbar(
       controller: _down,
       builder: (context, controller) => LayoutBuilder(
-        builder: (context, room) {
+        builder: (view, room) {
           final across = math.max(
             1,
             ((room.maxWidth - gap) / (MediaPoolIcons.narrowest + gap)).floor(),
@@ -131,6 +151,20 @@ class _MediaPoolIconsState extends State<MediaPoolIcons> {
                     widget.tiles[index],
                     boxHeight,
                     captionHeight,
+                    (
+                      pitch: boxHeight + captionHeight + gap,
+                      boxesTo: (globalPosition) =>
+                          _boxAt(
+                            view,
+                            globalPosition,
+                            across: across,
+                            height: boxHeight + captionHeight,
+                            scrolled: controller.hasClients
+                                ? controller.offset
+                                : 0,
+                          ) -
+                          index,
+                    ),
                   ),
                 ),
               ),
@@ -154,6 +188,7 @@ class _MediaPoolIconsState extends State<MediaPoolIcons> {
     MediaPoolLine tile,
     double boxHeight,
     double captionHeight,
+    MediaPoolIconReach reach,
   ) => widget.tileOf(
     tile,
     Column(
@@ -166,7 +201,34 @@ class _MediaPoolIconsState extends State<MediaPoolIcons> {
         ),
       ],
     ),
+    reach,
   );
+
+  /// The box under [globalPosition] in reading order — the first where it
+  /// stands over the boxes, the last where it stands under them — of the
+  /// grid [view] lays [across] in a row, each [height] tall with its name,
+  /// scrolled [scrolled] down. Between two boxes, the one before.
+  int _boxAt(
+    BuildContext view,
+    Offset globalPosition, {
+    required int across,
+    required double height,
+    required double scrolled,
+  }) {
+    final box = view.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || widget.tiles.isEmpty) {
+      return 0;
+    }
+    const gap = MediaPoolIcons.gap;
+    final at = box.globalToLocal(globalPosition);
+    final width = (box.size.width - gap * (across + 1)) / across;
+    final row = ((at.dy + scrolled - gap) / (height + gap)).floor();
+    final column = ((at.dx - gap) / (width + gap)).floor().clamp(
+      0,
+      across - 1,
+    );
+    return (row * across + column).clamp(0, widget.tiles.length - 1);
+  }
 
   /// A file's picture box — or a folder's, which shows what it is.
   Widget _boxOf(MediaPoolLine tile) => switch (tile) {

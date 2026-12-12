@@ -86,6 +86,9 @@ abstract interface class SelectionAccess {
   void clearFrameRangeSelection();
   void clearRowSelection();
   void clearStoryboardCutSelection();
+
+  /// What the media pool has picked, let go (F-702-Q2).
+  void clearMediaPoolPicks();
   void clearTimelineSelections();
   int get currentFrameIndex;
   int get editingGlobalFrame;

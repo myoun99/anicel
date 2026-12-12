@@ -242,27 +242,29 @@ final class LaneRowSubject extends LayerRowDragSubject {
   int get hashCode => Object.hash(LaneRowSubject, layerId, laneId);
 }
 
-/// A row of the import window's file list, as a SELECTION anchor — swept
-/// as a rail row is and never re-ordered, so, as a [LaneRowSubject], it
-/// raises no caret anywhere.
+/// A row of a list whose rows only SELECT, as a selection anchor, named by
+/// its [key] — swept as a rail row is and never re-ordered, so, as a
+/// [LaneRowSubject], it raises no caret anywhere.
 ///
 /// 🗣️H91 (유저 2026-11-26): 「고르기는 레이어 패널의 선택 로직을 그대로」 —
-/// the drag that sweeps its rows is the rail's own
-/// ([LayerRowDragTarget.selectOnly]).
-final class FileRowSubject extends LayerRowDragSubject {
-  const FileRowSubject(this.path);
+/// the drag that sweeps the import window's file rows is the rail's own
+/// ([LayerRowDragTarget.selectOnly]); and the media pool's files and
+/// folders (F-702: 「우리 타임라인이랑 똑같이」). ↩️It was the import
+/// window's alone, named by a path.
+final class KeyRowSubject extends LayerRowDragSubject {
+  const KeyRowSubject(this.key);
 
-  final String path;
+  final Object key;
 
   @override
   bool sharesLaneWith(LayerRowDragSubject other) => false;
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) || other is FileRowSubject && other.path == path;
+      identical(this, other) || other is KeyRowSubject && other.key == key;
 
   @override
-  int get hashCode => Object.hash(FileRowSubject, path);
+  int get hashCode => Object.hash(KeyRowSubject, key);
 }
 
 /// T5: what a row drag's subject is CALLED in the selection's own words.
@@ -300,8 +302,8 @@ TimelineRowAddress timelineRowAddressOfDragSubject(
   ),
   // A file is not a row: no surface asks a selection about one.
   MediaPlacementSubject() => throw StateError('a pool file is not a row'),
-  // The import window names its rows by their paths, not by addresses.
-  FileRowSubject() => throw StateError('an import row is no rail row'),
+  // A list's rows go by their keys, not by addresses.
+  KeyRowSubject() => throw StateError('a list row is no rail row'),
 };
 
 /// A row drag in flight, as the rails draw it.
@@ -527,7 +529,7 @@ String _keyOf(LayerRowDragSubject subject) => switch (subject) {
   // A file is never a row's subject — here for the same reason.
   MediaPlacementSubject() => 'placement',
   // Select-only, as a lane is.
-  FileRowSubject(:final path) => path,
+  KeyRowSubject(:final key) => '$key',
 };
 
 /// The caret's thickness and colour, shared by every rail that draws one.
@@ -567,7 +569,8 @@ class LayerRowDragTarget extends StatefulWidget {
     this.onGripTaken,
     this.onGripReleased,
     this.grip,
-  }) : canReorder = true;
+  }) : canReorder = true,
+       selectRowDeltaAtPoint = null;
 
   /// 🚨★★★A row that CANNOT BE REORDERED can still be SELECTED.
   ///
@@ -598,6 +601,7 @@ class LayerRowDragTarget extends StatefulWidget {
     required this.hooks,
     required this.onSelectCrossed,
     this.selectRowDeltaAt,
+    this.selectRowDeltaAtPoint,
     required this.child,
     this.grip,
     this.onGripTaken,
@@ -686,6 +690,16 @@ class LayerRowDragTarget extends StatefulWidget {
   /// and a span counted in the pressed row's own height ran past or fell
   /// short of the row under the pointer.
   final int Function(double offset)? selectRowDeltaAt;
+
+  /// Where a SELECT drag has reached, in rows from this one, asked with the
+  /// pointer's place on the screen — for rows that do not stand in one
+  /// line. Before [selectRowDeltaAt] when given.
+  ///
+  /// 🗣️F-702 (유저 2026-12-12): 「드래그해서 여러개 선택 … 리스트보기 ·
+  /// 아이콘보기 둘 다」 — the pool's icon view lays its files in a grid,
+  /// counted in reading order, and a reach along one axis cannot say which
+  /// box of a row the pointer is in.
+  final int Function(Offset globalPosition)? selectRowDeltaAtPoint;
 
   /// Where the pointer stands, in rows from this row's start — fractional,
   /// asked with its distance from this widget's start — for a rail whose
@@ -1053,9 +1067,12 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
     // readings, which is why this is not the caret's `steps`.
     if (_selecting) {
       final rowAt = widget.selectRowDeltaAt;
-      widget.onSelectCrossed?.call(
-        rowAt == null ? at.floor() : rowAt(reach),
-      );
+      final placeAt = widget.selectRowDeltaAtPoint;
+      widget.onSelectCrossed?.call(switch ((placeAt, rowAt)) {
+        (final placeAt?, _) => placeAt(details.globalPosition),
+        (null, final rowAt?) => rowAt(reach),
+        (null, null) => at.floor(),
+      });
       return;
     }
     final nearestGap = at.round();

@@ -51,6 +51,7 @@ void main() {
               child: ListenableBuilder(
                 listenable: session,
                 builder: (context, _) => MediaPoolPanel(
+                  picks: session.mediaPoolPicks,
                   assets: pool.mediaAssets,
                   folders: pool.mediaFolders,
                   folderVerbs: MediaPoolFolderVerbs(
@@ -98,12 +99,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// A drag of the line [from] grabs, lifted and held over [over].
+  /// A drag of the line [from] grabs, lifted and held over [over] — picked
+  /// first, as what lifts is (F-702-Q5).
   Future<TestGesture> carry(
     WidgetTester tester,
     Finder from,
     Finder over,
   ) async {
+    await tester.tapAt(tester.getCenter(from), kind: PointerDeviceKind.mouse);
+    await tester.pump(const Duration(milliseconds: 500));
     final drag = await tester.startGesture(
       tester.getCenter(from),
       kind: PointerDeviceKind.mouse,

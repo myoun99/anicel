@@ -263,6 +263,11 @@ void main() {
       railGroupButton(EditorWorkspace.railGroupId(right: true, slot: 3)),
     );
     await tester.pumpAndSettle();
+    // F-702-Q5: what is picked lifts — and a press picks it.
+    await tester.tap(
+      find.byKey(const ValueKey<String>('media-asset-row-$pooled')),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
     await expectChipAtPointer(
       find.byKey(const ValueKey<String>('media-asset-row-$pooled')),
       const Offset(-40, 0),

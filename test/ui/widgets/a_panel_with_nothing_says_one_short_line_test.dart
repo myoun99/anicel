@@ -19,6 +19,7 @@ import 'package:anicel/src/ui/export/export_job.dart';
 import 'package:anicel/src/ui/export/export_preset_rail.dart';
 import 'package:anicel/src/ui/export/export_queue_column.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
+import 'package:anicel/src/ui/media/media_pool_picks.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 
 void main() {
@@ -100,6 +101,7 @@ void main() {
       await pumpPanel(
         tester,
         MediaPoolPanel(
+          picks: MediaPoolPicks(claim: () {}),
           assets: const [],
           usesOf: (path) => const <String>[],
           onRenameAsset: (path, name) {},
