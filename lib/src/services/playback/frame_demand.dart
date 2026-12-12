@@ -5,7 +5,10 @@ import '../../models/cut_id.dart';
 import '../../models/onion_skin_settings.dart';
 import 'playback_lap.dart';
 
-/// What of the onion a frame's picture holds ([DemandedPicture.ghosts]).
+/// Which of a frame's pictures one is ([DemandedPicture.ghosts]): the
+/// film's frame, with the onion or without it, or a picture laid over it
+/// on the screen that shows it — the onion's ghosts alone, the shot's name
+/// tags alone. Named for the onion, the first that had to be told apart.
 enum FrameGhosts {
   /// None — the film's frame.
   none,
@@ -17,7 +20,31 @@ enum FrameGhosts {
   /// The frame with each onion row's ghosts directly under its drawing, which
   /// a canvas standing on it shows instead (`OnionSkinPlacement.inPlace`).
   inPlace,
+
+  /// The SE rows' name tags alone, in the SHOT's space — the camera frame's
+  /// pixels —, which every screen showing the shot lays over it: on the
+  /// frame where the camera's frame stands, so a camera's move moves none
+  /// of them ([nameTagsPictureOf]).
+  ///
+  /// 🗣️F-651 (유저 2026-12-05: 「수동으로 재배열하는 방식이 아니라 완성된
+  /// 카메라 위에 올리는 느낌?」 · 12-12 「구조 바꿔서 안흔들리게」), the shape
+  /// I-67-Q1 chose (유저 2026-10-10: 「이름표를 카메라 화면 기준으로 읽는다」).
+  /// ↩️The tags were rows of the frame's own picture, laid back through the
+  /// camera at every frame onto the canvas's grid, nearest: 🔬a tag standing
+  /// still on screen trembled 1.37–2.58 device pixels as the camera moved
+  /// (12-05 probe, panel 0.4–1.0 · ratio 1.5–2.0); laid over the shot, 0.
+  nameTags,
 }
+
+/// The picture of [cut]'s SE rows' name tags at its frame [frameIndex], in
+/// its shot's space ([FrameGhosts.nameTags]) — on no paper: what lies under
+/// it is the shot's own picture.
+DemandedPicture nameTagsPictureOf(Cut cut, int frameIndex) => (
+  cut: cut,
+  frameIndex: frameIndex,
+  paintPaper: false,
+  ghosts: FrameGhosts.nameTags,
+);
 
 /// One picture a frame shows: [cut]'s, at its own [frameIndex] — on its
 /// paper where the screen showing it paints the paper ([paintPaper]) — and
@@ -263,8 +290,11 @@ class StandingDemand implements FrameDemand {
     // ↩️Both cuts were the canvas's, each with the pictures a canvas standing
     // there shows — 🔬main PC, S5_BA cut 352 with every row's onion on: 45
     // of the 165 pictures held, about 1.0 GB, were the next cut's ghosts.
+    // The shot's name tags with it, as every screen showing the frame lays
+    // them over its picture (`FrameGhosts.nameTags`).
+    final tags = nameTagsPictureOf(cut, frameIndex);
     if (!own) {
-      return [played];
+      return [played, tags];
     }
     // The cut the canvas stands on: each frame on its paper as a run plays
     // it, and the pictures a canvas standing there shows
@@ -277,6 +307,7 @@ class StandingDemand implements FrameDemand {
       played,
       if (standing.frame != played) standing.frame,
       ?standing.over,
+      tags,
     ];
   }
 

@@ -81,11 +81,17 @@ void main() {
 
     test('each frame of the cut is wanted as a run plays it — on its paper '
         '— and with the ghosts of a canvas standing on it: off it, over the '
-        'frame, or in the frame on its paper (onion-ghosts-in-place)', () {
+        'frame, or in the frame on its paper (onion-ghosts-in-place) — and '
+        'its shot\'s name tags (F-651)', () {
       for (final placement in OnionSkinPlacement.values) {
         final demand = standing(placement: placement);
         for (var step = 0; step < 5; step += 1) {
-          final [frame, onion] = demand.picturesAt(step)!;
+          final [frame, onion, tags] = demand.picturesAt(step)!;
+          expect(
+            tags,
+            nameTagsPictureOf(frame.cut, frame.frameIndex),
+            reason: placement.name,
+          );
           expect(frame.cut.id, a, reason: '⛔premise: the cut stood on');
           expect((frame.paintPaper, frame.ghosts), (true, FrameGhosts.none));
           expect(
@@ -102,15 +108,21 @@ void main() {
       }
     });
 
-    test('🚨the cut shown next is wanted as a run plays it, and no more — '
+    test('🚨the cut shown next is wanted as a run plays it — its shot\'s '
+        'name tags with it — and no more — '
         'its ghosts are made once a canvas stands on it (card '
         'one-cut-of-fnk02-holds-nine-gigabytes, Q2)', () {
       for (final placement in OnionSkinPlacement.values) {
         final demand = standing(placement: placement);
         for (var step = 5; step < demand.length; step += 1) {
           final pictures = demand.picturesAt(step)!;
-          expect(pictures, hasLength(1), reason: placement.name);
-          final [played] = pictures;
+          expect(pictures, hasLength(2), reason: placement.name);
+          final [played, tags] = pictures;
+          expect(
+            tags,
+            nameTagsPictureOf(played.cut, played.frameIndex),
+            reason: 'its shot\'s name tags, laid over it on any screen',
+          );
           expect(played.cut.id, b);
           expect((played.paintPaper, played.ghosts), (
             true,
@@ -124,7 +136,7 @@ void main() {
         'shows ([standingPicturesOf])', () {
       for (final placement in OnionSkinPlacement.values) {
         final demand = standing(placement: placement);
-        final [_, onion] = demand.picturesAt(0)!;
+        final [_, onion, _] = demand.picturesAt(0)!;
         final shown = standingPicturesOf(
           onion.cut,
           onion.frameIndex,

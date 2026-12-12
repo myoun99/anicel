@@ -35,7 +35,7 @@ import '../services/camera_path.dart' show CameraPath;
 import '../services/canvas_selection_shape.dart' show CanvasSelectionShape;
 import '../services/cut_piece_slot.dart';
 import '../services/playback/frame_demand.dart'
-    show DemandedPicture, FrameGhosts, standingPicturesOf;
+    show DemandedPicture, FrameGhosts, nameTagsPictureOf, standingPicturesOf;
 import '../services/playback/playback_frame_mapping.dart'
     show TrackStackContribution;
 import '../services/last_stroke_slot.dart';
@@ -119,12 +119,14 @@ import 'timeline/timeline_drag_preview.dart'
 import '../models/layer.dart' show Layer;
 import '../models/layer_kind.dart';
 import '../models/reference_swap.dart' show referenceRedrawFor;
+import '../services/viewport_transform_matrix.dart' show viewportAfter;
 import '../services/layer_pose_matrix.dart'
     show
         LayerPlacement,
         canvasToArtwork,
         picturePlacement,
         placedCorners,
+        placementMatrix,
         placementOf;
 import '../models/canvas_point.dart';
 import '../models/transform_track.dart'

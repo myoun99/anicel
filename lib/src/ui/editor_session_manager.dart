@@ -733,6 +733,10 @@ class EditorSessionManager extends ChangeNotifier
         picture.frameIndex,
         ghostsInPlace: true,
       ),
+      FrameGhosts.nameTags => editingCanvas.nameTagsInTheShotAt(
+        picture.cut,
+        picture.frameIndex,
+      ),
     },
     // What those trees read past their cut, page, cels and whether their
     // cut is the one stood in ([cutStoodIn] below): the project (a new one
@@ -938,7 +942,9 @@ class EditorSessionManager extends ChangeNotifier
         shown.clear();
       }
       return shown[frame] = List.unmodifiable([
-        for (final contribution in rowSpans.trackStackContributionsAt(frame))
+        for (final contribution in rowSpans.trackStackContributionsAt(
+          frame,
+        )) ...[
           (
             cut: contribution.cut,
             frameIndex: contribution.localFrameIndex,
@@ -947,6 +953,9 @@ class EditorSessionManager extends ChangeNotifier
             paintPaper: contribution.isBottomTrack,
             ghosts: FrameGhosts.none,
           ),
+          // Its shot's name tags, laid over it ([FrameGhosts.nameTags]).
+          nameTagsPictureOf(contribution.cut, contribution.localFrameIndex),
+        ],
       ]);
     }
 
@@ -962,13 +971,15 @@ class EditorSessionManager extends ChangeNotifier
                   globalFrameIndex: frame,
                 );
                 return [
-                  if (position != null)
+                  if (position != null) ...[
                     (
                       cut: position.cut,
                       frameIndex: position.localFrameIndex,
                       paintPaper: true,
                       ghosts: FrameGhosts.none,
                     ),
+                    nameTagsPictureOf(position.cut, position.localFrameIndex),
+                  ],
                 ];
               }
             : shownOnTheFilmAt,

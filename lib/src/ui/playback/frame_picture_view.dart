@@ -1511,21 +1511,25 @@ class _FramePictureViewState extends State<FramePictureView>
         repaint: repaint,
       );
     }
+    // Each guest's view, then its riders' ([ShownGuest.riders]).
     final guests = [
       for (final over in widget.over)
-        if (over case final ShownGuest guest) guest,
+        if (over case final ShownGuest guest) ...[guest.view, ...guest.riders],
     ];
     // Each guest keeps its slot by its view's key: another coming or going
     // before it moves it onto no other slot.
     final left = [..._slots];
     _slots = [
       for (final guest in guests)
-        switch (left.indexWhere((slot) => slot.key == guest.view.key)) {
-          -1 => _GuestSlot(guest.view.key),
+        switch (left.indexWhere((slot) => slot.key == guest.key)) {
+          -1 => _GuestSlot(guest.key),
           final i => left.removeAt(i),
         },
     ];
     var slot = 0;
+    List<_GuestSlot> slotsOf(ShownGuest guest) => [
+      for (var i = 0; i <= guest.riders.length; i += 1) _slots[slot++],
+    ];
     // ⛔Laid in a stack whether or not anything is over the frame: a box
     // that came and went with what is over it would open its texture
     // again — what showing a partner on a screen of its own cost.
@@ -1536,24 +1540,27 @@ class _FramePictureViewState extends State<FramePictureView>
           for (final over in widget.over)
             switch (over) {
               ShownParts(:final parts) => _OverParts(parts),
-              ShownGuest(:final around) => _OverGuest(_slots[slot++], around),
+              final ShownGuest guest => _OverGuest(
+                slotsOf(guest),
+                guest.around,
+              ),
             },
         ]),
         for (final (i, guest) in guests.indexed)
           _GuestScope(
-            key: switch (guest.view.key) {
+            key: switch (guest.key) {
               final key? => ValueKey<Object>((#guest, key)),
               null => null,
             },
             slot: _slots[i],
-            child: guest.view,
+            child: guest,
           ),
       ],
     );
   }
 
   /// The guests' slots, one for each [ShownGuest] of [FramePictureView.over]
-  /// in order.
+  /// and then each of its riders, in order.
   List<_GuestSlot> _slots = const [];
 
   _FrameScreen _screenOf(
@@ -2153,11 +2160,13 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// change ([_GuestSlot.host]): while it is attached.
   void _hearTheGuests({required List<_Over> of, required bool hear}) {
     for (final over in of) {
-      if (over case _OverGuest(:final slot)) {
-        if (hear) {
-          slot.host = markNeedsPaint;
-        } else if (slot.host == markNeedsPaint) {
-          slot.host = null;
+      if (over case _OverGuest(:final slots)) {
+        for (final slot in slots) {
+          if (hear) {
+            slot.host = markNeedsPaint;
+          } else if (slot.host == markNeedsPaint) {
+            slot.host = null;
+          }
         }
       }
     }
@@ -2455,7 +2464,8 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   void _showOn(GpuSurface target, (int, int) size, _OnTheTexture on) {
     final guests = [
       for (final over in _overs)
-        if (over case _OverGuest(:final slot)) ?slot.guest,
+        if (over case _OverGuest(:final slots))
+          for (final slot in slots) ?slot.guest,
     ];
     for (final guest in guests) {
       guest._view._catchUp();
@@ -2470,8 +2480,9 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       for (final over in _overs)
         ...switch (over) {
           _OverParts(:final parts) => parts,
-          _OverGuest(:final slot, :final around) => around(
-            slot.guest?._picture(),
+          _OverGuest(:final slots, :final around) => around(
+            slots.first.guest?._picture(),
+            [for (final rider in slots.skip(1)) rider.guest?._picture()],
           ),
         },
     ];
@@ -2506,8 +2517,10 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
         : (layer: _shownThrough.standing(_placeAt(offset)), refused: false);
     _view._waitsAtPaint(refused: refused);
     for (final over in _overs) {
-      if (over case _OverGuest(slot: _GuestSlot(:final guest?))) {
-        guest._view._waitsAtPaint(refused: refused);
+      if (over case _OverGuest(:final slots)) {
+        for (final _GuestSlot(:guest) in slots) {
+          guest?._view._waitsAtPaint(refused: refused);
+        }
       }
     }
     if (_seen.ownUp) {
@@ -2601,13 +2614,24 @@ final class ShownParts extends ShownOver {
 /// [view] keeps no screen: its box paints nothing and opens no texture, and
 /// its picture is shown on this view's.
 final class ShownGuest extends ShownOver {
-  const ShownGuest(this.view, {required this.around});
+  const ShownGuest(this.view, {this.riders = const [], required this.around});
 
   final FramePictureView view;
 
+  /// Views whose pictures are laid with [view]'s, in what is laid [around]
+  /// it — each a guest as [view] is: what stands on a picture and is
+  /// thinned, cut and veiled with it as one, a film's cut and its shot's
+  /// name tags (`CanvasTrackStackView`, 🗣️F-651).
+  final List<FramePictureView> riders;
+
   /// What is laid with the guest's picture — that picture where its view
-  /// has a frame to show ([StackedScreen]), null where it has none yet.
-  final List<ScreenStackPart> Function(StackedScreen? picture) around;
+  /// has a frame to show ([StackedScreen]), null where it has none yet —
+  /// and with its [riders]' pictures, in their order, each the same.
+  final List<ScreenStackPart> Function(
+    StackedScreen? picture,
+    List<StackedScreen?> riders,
+  )
+  around;
 }
 
 /// What a frame box shows over its frame ([_RenderFrameScreen._overs]).
@@ -2622,10 +2646,15 @@ final class _OverParts extends _Over {
 }
 
 final class _OverGuest extends _Over {
-  const _OverGuest(this.slot, this.around);
+  const _OverGuest(this.slots, this.around);
 
-  final _GuestSlot slot;
-  final List<ScreenStackPart> Function(StackedScreen? picture) around;
+  /// The guest's view's slot, then its riders' ([ShownGuest.riders]).
+  final List<_GuestSlot> slots;
+  final List<ScreenStackPart> Function(
+    StackedScreen? picture,
+    List<StackedScreen?> riders,
+  )
+  around;
 }
 
 /// Where a guest's box stands for the screen it is shown on

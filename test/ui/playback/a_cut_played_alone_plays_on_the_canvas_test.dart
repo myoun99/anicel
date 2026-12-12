@@ -15,6 +15,12 @@ import 'package:anicel/src/models/pasteboard_bounds.dart'
 import 'package:anicel/src/models/playback_mode.dart';
 import 'package:anicel/src/native/composite_tree_plan.dart' show strengthOf;
 import 'package:anicel/src/native/engine_frame_tools.dart';
+import 'package:anicel/src/services/layer_pose_matrix.dart'
+    show placementMatrix;
+import 'package:anicel/src/services/playback/frame_demand.dart'
+    show FrameGhosts;
+import 'package:anicel/src/services/viewport_transform_matrix.dart'
+    show viewportAfter;
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/main_canvas_brush_host.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
@@ -330,9 +336,31 @@ void main() {
     ];
   }
 
-  /// The O.L's other cut, laid on the run's screen.
+  /// The shot's name tags the canvas lays over its picture — their shot's
+  /// own picture (`FrameGhosts.nameTags`, 🗣️F-651).
+  const theNameTagsKey = ValueKey<String>('canvas-name-tags');
+  Finder theNameTags() => find.byKey(theNameTagsKey);
+
+  /// Where the canvas lays its shot's name tags, and how they land.
+  (CanvasViewport, PictureLanding) whereTheTagsLie(WidgetTester tester) {
+    final tags = tester.widget<FramePictureView>(theNameTags());
+    return (tags.viewport, tags.landing);
+  }
+
+  /// The O.L's other cut, laid on the run's screen — its picture, not its
+  /// shot's name tags riding it.
   FramePictureView thePartner(WidgetTester tester) =>
-      tester.widget<FramePictureView>(theTrackStacksPictures());
+      tester.widget<FramePictureView>(
+        find.byWidgetPredicate(
+          (widget) => switch (widget) {
+            FramePictureView(
+              key: TrackStackPictureKey(picture: FrameGhosts.none),
+            ) =>
+              true,
+            _ => false,
+          },
+        ),
+      );
 
   /// A screen standing in for the run's, to ask what the run lays its
   /// picture with on it ([FramePictureView.around]).
@@ -381,6 +409,24 @@ void main() {
       isNull,
       reason: 'the O.L\'s other cut is seen as the canvas sees it',
     );
+    final view = tester.widget<CameraShot>(find.byType(CameraShot)).view;
+    expect(
+      whereTheTagsLie(tester),
+      (
+        viewportAfter(
+          view,
+          placementMatrix(
+            s.seEntries.shotForCutFrame(
+              s.requireActiveCut,
+              s.currentFrameIndex,
+            ),
+          ),
+        ),
+        PictureLanding.fitted,
+      ),
+      reason: 'the tags on the frame where the camera stands on the '
+          'canvas, in one sample (🗣️F-651)',
+    );
 
     s.playbackRig.playback.stop();
     await drain(tester);
@@ -398,14 +444,36 @@ void main() {
     final shotWidget = tester.widget<CameraShot>(find.byType(CameraShot));
     final shot = shotWidget.shot!;
     expect(
-      nameTagsLaidBy(tester, theCanvasOwnPictures()),
+      nameTagsLaidBy(tester, theNameTags()),
       isNotEmpty,
-      reason: 'LIVENESS: the tags are rows of the canvas\'s picture',
+      reason: 'LIVENESS: the shot names someone',
+    );
+    expect(
+      [for (final node in preorderNodes(theRunsPicture(tester).nodes))
+        if (node case CompositeLeaf(payload: CanvasNameTagRow())) node],
+      isEmpty,
+      reason: 'no tag is a row of the picture the camera reads back',
     );
     expect(
       theRunsPicture(tester).viewport,
       shot.frameView,
-      reason: 'the tags ride the camera, as the picture they are rows of',
+      reason: 'the picture is seen through the camera',
+    );
+    expect(
+      whereTheTagsLie(tester),
+      (shotWidget.view, PictureLanding.fitted),
+      reason: 'the tags stand on the frame the panel holds still, over the '
+          'finished shot: a camera\'s move moves none of them (🗣️F-651)',
+    );
+    final over = theRunsPicture(tester).over;
+    final tagsAt = over.indexWhere(
+      (part) => part is ShownGuest && part.view.key == theNameTagsKey,
+    );
+    expect(tagsAt, isNonNegative, reason: 'over the picture');
+    expect(
+      over.indexWhere((part) => part is ShownParts),
+      greaterThan(tagsAt),
+      reason: 'under the fade that thins the cut',
     );
     expect(
       thePartner(tester).panelsView,

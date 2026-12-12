@@ -55,6 +55,7 @@ import '../../services/camera_frame_corners.dart'
 import '../../models/sheet_marks.dart' show SheetMark;
 import '../../models/sheet_paint_layer.dart';
 import '../../services/camera_path.dart';
+import '../../services/camera_projection_matrix.dart' show shotPlacement;
 import '../camera/camera_frame_overlay.dart' show paintCameraDim;
 import '../camera/camera_path_overlay.dart';
 import '../canvas/canvas_layer_stack_view.dart'
@@ -65,8 +66,7 @@ import '../canvas/canvas_layer_stack_view.dart'
         CanvasStackRow,
         FramePage,
         StackedFrame,
-        celAsItself,
-        nameTagRows;
+        celAsItself;
 import '../canvas/guide_overlay.dart' show paintGuideLines;
 import '../conte/conte_fonts.dart' show conteTextStyle;
 import '../sheet_painting.dart';
@@ -519,8 +519,9 @@ class ExportFrameRenderer {
   /// ([frameOnTheEngine]) at [outputSize], on [ground] — this renderer's own
   /// unless another is named ([_clear]) — with [paper] laid with the rows
   /// ([_pageOf]), cut at the canvas's edge where [cutsToTheCanvas] says,
-  /// and [over] laid over the picture: a frame on the engine, for the caller
-  /// to free — or to read back as a picture ([pictureOfShot]).
+  /// its shot's name [tags] over it ([ShotNameTags]), and [over] laid over
+  /// all of it: a frame on the engine, for the caller to free — or to read
+  /// back as a picture ([pictureOfShot]).
   Future<GpuShown> _shot(
     Cut cut,
     int frameIndex,
@@ -531,6 +532,7 @@ class ExportFrameRenderer {
     ProjectBackground? paper,
     FrameGhosts ghosts = FrameGhosts.none,
     bool cutsToTheCanvas = true,
+    ShotNameTags? tags,
     CameraOverlayPass? over,
   }) {
     final on = ground ?? this.ground;
@@ -545,6 +547,7 @@ class ExportFrameRenderer {
       output: outputSize ?? view.frameSize,
       ground: on,
       cutsToTheCanvas: cutsToTheCanvas,
+      tags: tags,
       over: over,
       looks: _looks,
     );
@@ -742,6 +745,7 @@ class ExportFrameRenderer {
         outputSize: outputSize,
         paper: paper,
         ghosts: _ghostsInPlace ? FrameGhosts.inPlace : FrameGhosts.none,
+        tags: _shotTagsOf(task),
         over: _shownOver(task, view, guideInk),
       ),
     );
@@ -764,7 +768,6 @@ class ExportFrameRenderer {
         _nodesFor(task, ghosts: inPlace ? _ghostsOf(task) : null),
         _stillChainOf(task),
       ),
-      ..._nameTagsOf(task),
       if (!inPlace) ..._ghostsAlone(task),
     ];
   }
@@ -900,14 +903,14 @@ class ExportFrameRenderer {
     final cut = task.cut;
     final view = _viewFor(cut, task.frameIndex, mode);
     final over = _shownOver(task, view, guideInk);
-    // The SE rows' name tags are rows of the canvas's picture, over every
-    // row the file keeps apart, and no row of the file holds one: shown
-    // over them, under the ghosts as the canvas lays them.
-    final names = _nameTagsOf(task);
+    // The SE rows' name tags stand in the shot, over every row the file
+    // keeps apart, and no row of the file holds one: shown over them and
+    // the ghosts, as the canvas lays them ([_shotTagsOf]).
+    final names = _shotTagsOf(task);
     final ghosts = _ghostsAlone(task);
     final store = session.renderCaches.brushFrameStore;
     if (over == null &&
-        names.isEmpty &&
+        names.nodes.isEmpty &&
         stackOfDrawnCels(
           ghosts,
           drawn: store.celHasRenderableContent,
@@ -921,9 +924,10 @@ class ExportFrameRenderer {
         return _pixelsOfShot(_shot(
           cut,
           task.frameIndex,
-          [...names, ..._ghostsAlone(task)],
+          _ghostsAlone(task),
           view: view,
           ground: _clear,
+          tags: names,
           over: over,
         ));
       },
@@ -1253,12 +1257,20 @@ class ExportFrameRenderer {
     return underTheCutsFx(_nodesFor(task), trackEffects);
   }
 
-  /// [task]'s SE rows' name tags, rows of its picture over every other
-  /// ([nameTagRows]) — outside the V row's chain, as a film burns them in.
-  List<CompositeNode<CanvasStackRow>> _nameTagsOf(ExportFrameTask task) =>
-      nameTagRows(
-        session.seEntries.seNameTagsForCutFrame(task.cut, task.frameIndex),
-      );
+  /// [task]'s SE rows' name tags as a film burns them in: their shot's
+  /// own picture over the frame (`FrameGhosts.nameTags`, as the screens
+  /// lay it — 🗣️F-651), outside the V row's chain, where the cut's camera
+  /// stands on its canvas at the frame as this render sees the camera.
+  ShotNameTags _shotTagsOf(ExportFrameTask task) {
+    final camera = _viewFor(task.cut, task.frameIndex, ExportSizeMode.camera);
+    return (
+      nodes: session.editingCanvas.nameTagsInTheShotAt(
+        task.cut,
+        task.frameIndex,
+      ),
+      shot: shotPlacement(camera.pose, camera.frameSize),
+    );
+  }
 
   /// The BACKDROP ground (R3b) under a video frame — null when nothing is
   /// laid down at all, which is what [preserveAlpha] asks for.
@@ -1333,12 +1345,12 @@ class ExportFrameRenderer {
 
   /// [task]'s cut's picture through [view] at [outputSize] — under the V
   /// row's [trackEffects], its SE rows' name tags over it [withItsNames]
-  /// ([_nameTagsOf]), on [ground] with [paper] laid with its rows ([_shot])
-  /// — held ([_pictures]) under the key the engine keeps its picture by
-  /// ([FramePictures.keyOfStack]), the ground, and [route]: whatever of the
-  /// shot that key does not say — which of the renders it is, the view it
-  /// is drawn through and its size. The renderer's own: nobody it is handed
-  /// to disposes it.
+  /// ([_shotTagsOf]), on [ground] with [paper] laid with its rows ([_shot])
+  /// — held ([_pictures]) under the keys the engine keeps its pictures by
+  /// ([FramePictures.keyOfStack]) — the tags' with where their shot lies —,
+  /// the ground, and [route]: whatever of the shot those keys do not say —
+  /// which of the renders it is, the view it is drawn through and its size.
+  /// The renderer's own: nobody it is handed to disposes it.
   ///
   /// Cut at its canvas's edge: a film shows no pasteboard, and a picture of
   /// a sequence is one of its frames.
@@ -1353,23 +1365,29 @@ class ExportFrameRenderer {
     ProjectBackground? paper,
   }) async {
     final cut = task.cut;
-    final nodes = [
-      ...await _cutNodes(task, trackEffects),
-      if (withItsNames) ..._nameTagsOf(task),
-    ];
+    final nodes = await _cutNodes(task, trackEffects);
+    final tags = withItsNames ? _shotTagsOf(task) : null;
     final on = ground ?? this.ground;
     final page = _pageOf(cut, on, paper);
-    final key = session.playbackRig.framePictures.keyOfStack(
+    final pictures = session.playbackRig.framePictures;
+    final key = pictures.keyOfStack(
       nodes,
       _frameOn(cut, task.frameIndex, page),
       page: page,
     );
+    final named = switch (tags) {
+      null => null,
+      (:final nodes, :final shot) => (
+        pictures.keyOfStack(nodes, nameTagsPictureOf(cut, task.frameIndex)),
+        shot,
+      ),
+    };
     // The frame shows these cels whether its picture is made or handed
     // again: a held one reads none of them, and the frame after it that
     // changes one row would read every row again.
     _looks.carry(stackedCelsOf(nodes), canvasSize: page.canvasSize);
     return _onTheEngine(_pictures).of(
-      (route, key, on),
+      (route, key, named, on),
       () => _shot(
         cut,
         task.frameIndex,
@@ -1378,6 +1396,7 @@ class ExportFrameRenderer {
         outputSize: outputSize,
         ground: on,
         paper: paper,
+        tags: tags,
       ),
     );
   }

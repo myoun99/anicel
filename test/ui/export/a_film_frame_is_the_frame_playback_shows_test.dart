@@ -957,6 +957,107 @@ void main() {
       });
     });
 
+    testWidgets('🗣️F-651: a name stands where the shot does — a camera\'s '
+        'sub-pixel pan moves none of its pixels', (tester) async {
+      await tester.runAsync(() async {
+        // A camera inside its canvas, over nothing but the paper: all a
+        // film frame shows that a pan could move is the name.
+        const shot = CanvasSize(width: 320, height: 180);
+        const cutId = CutId('cut');
+        final s = EditorSessionManager(
+          initialProject: Project(
+            id: const ProjectId('project'),
+            name: 'Project',
+            cameraSize: shot,
+            tracks: [
+              Track(
+                id: const TrackId('track'),
+                name: 'V',
+                cuts: [
+                  Cut(
+                    id: cutId,
+                    name: 'Cut',
+                    duration: 3,
+                    canvasSize: const CanvasSize(width: 480, height: 270),
+                    layers: [
+                      row('blank', duration: 3),
+                      createCameraLayer(cutId: cutId),
+                    ],
+                  ),
+                ],
+                seLayers: [
+                  Layer(
+                    id: const LayerId('se'),
+                    name: 'S1',
+                    kind: LayerKind.se,
+                    frames: [
+                      Frame(
+                        id: const FrameId('line'),
+                        duration: 3,
+                        name: 'the line',
+                        seName: 'who',
+                      ),
+                    ],
+                    timeline: const {
+                      0: TimelineExposure.drawing(FrameId('line'), length: 3),
+                    },
+                  ),
+                ],
+              ),
+            ],
+            createdAt: DateTime.utc(2026),
+          ),
+        );
+        addTearDown(s.dispose);
+        // Panned by 0.37 and 1.82 pixels of the shot.
+        const pans = [0.0, 0.37, 1.82];
+        for (final (frame, pan) in pans.indexed) {
+          s.cutCommandCoordinator.setCutCameraKeyframe(
+            cutId: cutId,
+            frameIndex: frame,
+            pose: CameraPose(center: CanvasPoint(x: 240 + pan, y: 135)),
+          );
+        }
+        final cut = s.requireActiveCut;
+        expect(
+          [
+            for (var frame = 0; frame < pans.length; frame += 1)
+              s.camera.cameraPoseForCut(cut, frame).center.x,
+          ],
+          [for (final pan in pans) 240 + pan],
+          reason: 'LIVENESS: the camera pans',
+        );
+        expect(
+          [
+            for (var frame = 0; frame < pans.length; frame += 1)
+              s.seEntries.seNameTagsForCutFrame(cut, frame).length,
+          ],
+          [1, 1, 1],
+          reason: 'LIVENESS: somebody is named at every frame',
+        );
+        final renderer = ExportFrameRenderer(session: s);
+        addTearDown(renderer.dispose);
+        final run = renderer.videoRun([
+          for (var frame = 0; frame < pans.length; frame += 1)
+            ExportFrameTask(cut: cut, frameIndex: frame),
+        ], ExportSizeMode.camera);
+        final frames = [
+          for (var frame = 0; frame < pans.length; frame += 1)
+            await bytesOf(await pictureOfFilmFrame(run.frame(frame))),
+        ];
+        expect(
+          frames.first,
+          contains(isNot(255)),
+          reason: 'LIVENESS: the name is on the white paper',
+        );
+        // ↩️Rows of the cut's picture, read back through the camera onto
+        // its grid at every frame, the name trembled by a pixel and more on
+        // a pan (🔬12-05 probe: 1.37–2.58 device px).
+        expect(frames[1], frames.first, reason: 'a pan of 0.37 px');
+        expect(frames[2], frames.first, reason: 'a pan of 1.82 px');
+      });
+    });
+
     group('under the V row\'s chain', () {
       const track = TrackId('track');
 

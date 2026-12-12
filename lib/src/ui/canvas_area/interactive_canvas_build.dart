@@ -1042,10 +1042,24 @@ class _InteractiveCanvasBuild {
               viewport,
               drawnLive: drawnLive,
             ),
-            around: (picture) => [
+            around: (picture, _) => [
               if (picture != null) StackedGroup([picture], within: cutTo),
             ],
           ),
+        // The shot's name tags over all the frame shows — the ghosts too —
+        // under the fade, which thins the cut they stand on: on the frame
+        // their own picture is ([_nameTagsOver]), whose edge is the shot's.
+        if (_inGap
+            ? null
+            : _nameTagsOver(
+                session,
+                nameTagsPictureOf(cut, session.currentFrameIndex),
+                panelsViewport,
+                shot: shot,
+                standing: standing,
+              )
+            case final tags?)
+          ShownGuest(tags, around: (picture, _) => [?picture]),
         if (fade != null)
           ..._state._cutFadeOver(
             panelsViewport,
@@ -1116,6 +1130,62 @@ class _InteractiveCanvasBuild {
     laysWhatItMisses: true,
     wholeFrames: false,
     drawnLive: drawnLive,
+  );
+
+  /// The SE rows' name tags of the frame the canvas shows — the shot's own
+  /// picture of them (`FrameGhosts.nameTags`) — laid where the camera's
+  /// frame stands: seen through the camera's [shot], on the frame the
+  /// panel's [view] holds still, so a camera's move moves none of them;
+  /// through none, on the frame where the camera stands on the canvas, in
+  /// one sample. Fitted either way, as the frame is laid on a panel
+  /// ([cameraFrameOutline]) and as a canvas seen through no camera lands.
+  /// None where the shot names no one: a picture of nothing is a pass of
+  /// the screen for nothing.
+  ///
+  /// 🗣️F-651 (유저 2026-12-12: 「완성된 카메라 위에 올리는식으로 구조 바꿔서
+  /// 안흔들리게」). ↩️They were rows of the canvas's picture, laid back
+  /// through the camera onto its grid at every frame: they trembled on a
+  /// camera that moved.
+  FramePictureView? _nameTagsOver(
+    EditorSessionManager session,
+    DemandedPicture tags,
+    CanvasViewport view, {
+    required CameraShotAt? shot,
+    required bool standing,
+  }) => switch (session.playbackRig.framePictures.stackOf(tags)) {
+    [] => null,
+    final nodes => _nameTagsOn(session, tags, nodes, view, shot, standing),
+  };
+
+  /// [_nameTagsOver]'s view of [tags]' [nodes].
+  FramePictureView _nameTagsOn(
+    EditorSessionManager session,
+    DemandedPicture tags,
+    List<CompositeNode<CanvasStackRow>> nodes,
+    CanvasViewport view,
+    CameraShotAt? shot,
+    bool standing,
+  ) => FramePictureView(
+    key: const ValueKey<String>('canvas-name-tags'),
+    run: (
+      landings: session.playbackRig.prerenderScheduler.landings,
+      pictures: session.playbackRig.framePictures,
+    ),
+    picture: tags,
+    nodes: nodes,
+    viewport: shot == null
+        ? viewportAfter(
+            view,
+            placementMatrix(
+              session.seEntries.shotForCutFrame(tags.cut, tags.frameIndex),
+            ),
+          )
+        : view,
+    landing: PictureLanding.fitted,
+    // As the frame under them is: made where it is missed standing, and
+    // made ahead of a run.
+    laysWhatItMisses: standing,
+    wholeFrames: !standing,
   );
 
   /// What is stacked OVER the canvas inside the viewport: the guides and
