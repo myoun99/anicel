@@ -1407,6 +1407,10 @@ enum AppStrings {
   String get mediaVideoFacts => _s('mediaVideoFacts');
   String get mediaAudioFacts => _s('mediaAudioFacts');
   String get mediaKindOfLayer => _s('mediaKindOfLayer');
+
+  /// The sync window's field for a placed row's name — the pool's name the
+  /// row took when it was placed (🗣️F-705-Q1, 유저 2026-12-13).
+  String get mediaSyncLayerName => _s('mediaSyncLayerName');
   String get mediaStart => _s('mediaStart');
   String get mediaEnd => _s('mediaEnd');
   String mediaPages(int count) =>
@@ -3376,6 +3380,7 @@ enum AppStrings {
     'mediaVideoFacts': 'Video',
     'mediaAudioFacts': 'Audio',
     'mediaKindOfLayer': 'Kind',
+    'mediaSyncLayerName': 'Layer name',
     'mediaStart': 'Start',
     'mediaEnd': 'End',
     'mediaPagesTemplate': '{n} pp.',
@@ -5313,6 +5318,7 @@ enum AppStrings {
     'mediaVideoFacts': 'ビデオ情報',
     'mediaAudioFacts': 'オーディオ情報',
     'mediaKindOfLayer': '種類',
+    'mediaSyncLayerName': 'レイヤー名',
     'mediaStart': '開始',
     'mediaEnd': '終了',
     'mediaPagesTemplate': '{n}ページ',
@@ -7456,6 +7462,7 @@ enum AppStrings {
     'mediaVideoFacts': '비디오 정보',
     'mediaAudioFacts': '오디오 정보',
     'mediaKindOfLayer': '종류',
+    'mediaSyncLayerName': '레이어 이름',
     'mediaStart': '시작',
     'mediaEnd': '끝',
     'mediaPagesTemplate': '{n}쪽',
@@ -9647,6 +9654,7 @@ enum AppStrings {
     'mediaVideoFacts': 'Vidéo',
     'mediaAudioFacts': 'Audio',
     'mediaKindOfLayer': 'Type',
+    'mediaSyncLayerName': 'Nom du calque',
     'mediaStart': 'Début',
     'mediaEnd': 'Fin',
     'mediaPagesTemplate': '{n} p.',
@@ -11855,6 +11863,7 @@ enum AppStrings {
     'mediaVideoFacts': '视频信息',
     'mediaAudioFacts': '音频信息',
     'mediaKindOfLayer': '类型',
+    'mediaSyncLayerName': '图层名称',
     'mediaStart': '开始',
     'mediaEnd': '结束',
     'mediaPagesTemplate': '{n}页',

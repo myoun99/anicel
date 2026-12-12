@@ -125,6 +125,7 @@ void main() {
       length: 6,
       fit: MediaFitMode.none,
       kind: LayerKind.se,
+      layerName: 'clap',
       nameTag: 'Door',
       words: 'bang',
     ));
@@ -138,6 +139,7 @@ void main() {
         length: 20,
         fit: MediaFitMode.none,
         kind: LayerKind.se,
+        layerName: 'clap',
         nameTag: 'SE',
         words: 'clap',
       ),
@@ -150,6 +152,7 @@ void main() {
         length: null,
         fit: MediaFitMode.none,
         kind: LayerKind.se,
+        layerName: 'clap',
         nameTag: 'Door',
         words: 'bang',
       ),

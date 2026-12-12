@@ -167,19 +167,27 @@ void main() {
       MediaSyncField.start,
       MediaSyncField.length,
       MediaSyncField.fit,
+      MediaSyncField.layerName,
     }, reason: 'a movie of no known count is not one picture: no kind');
     expect((row.placed.start, row.placed.length), (2, 6));
-    expect(row.partsFrom(MediaSyncField.values.toSet()), {
-      MediaSyncField.start,
-      MediaSyncField.length,
-    });
+    expect(
+      row.partsFrom(MediaSyncField.values.toSet()),
+      {MediaSyncField.start, MediaSyncField.length},
+      reason: 'the row is named 「take」, as the pool names the file',
+    );
     expect(sound.partsFrom(MediaSyncField.asked), {
       MediaSyncField.start,
       MediaSyncField.length,
     });
+    expect(
+      sound.fields.contains(MediaSyncField.layerName),
+      isFalse,
+      reason: 'a sound\'s place is a frame of an SE row, not a row of it',
+    );
     expect(_placesIn(_project(), path: _cloud).single.fields, {
       MediaSyncField.fit,
       MediaSyncField.kind,
+      MediaSyncField.layerName,
     });
     expect(
       _placesIn(_project(), lengths: (sound: 20, pictures: null))

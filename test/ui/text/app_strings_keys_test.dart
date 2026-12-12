@@ -538,6 +538,7 @@ void main() {
     'mediaVideoFacts': (s) => s.mediaVideoFacts,
     'mediaAudioFacts': (s) => s.mediaAudioFacts,
     'mediaKindOfLayer': (s) => s.mediaKindOfLayer,
+    'mediaSyncLayerName': (s) => s.mediaSyncLayerName,
     'mediaStart': (s) => s.mediaStart,
     'mediaEnd': (s) => s.mediaEnd,
     'mediaMono': (s) => s.mediaMono,

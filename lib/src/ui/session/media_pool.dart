@@ -885,9 +885,10 @@ class MediaPool {
 
   /// A row showing the file ([RowMediaUse]): a movie's start in its file
   /// and the picture's placed size, in one write of its reference
-  /// ([resizedTo]); a movie's blocks' length; and the row's kind, through
+  /// ([resizedTo]); a movie's blocks' length; the row's kind, through
   /// the command the layer menu's conte switch writes with (Q8
-  /// same-switch).
+  /// same-switch); and its name, through the layer's own rename
+  /// (F-705-Q1).
   void _syncPictureRow(
     RowMediaUse use,
     MediaSyncPlace place,
@@ -929,6 +930,13 @@ class MediaPool {
         cutId: use.cutId,
         layerId: use.layerId,
         kind: placed.kind,
+      );
+    }
+    if (place.partsFrom(fields).contains(MediaSyncField.layerName)) {
+      _project.cutCommandCoordinator.renameLayer(
+        cutId: use.cutId,
+        layerId: use.layerId,
+        name: placed.layerName,
       );
     }
   }
