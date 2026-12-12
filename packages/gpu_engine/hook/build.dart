@@ -7,6 +7,7 @@ import 'package:native_toolchain_rust/native_toolchain_rust.dart';
 
 import '../../../tool/bash_executable.dart';
 import '../../../tool/machine_variables.dart';
+import 'apple_deployment_target.dart';
 import 'build_inputs.dart';
 import 'shared_copies.dart';
 import 'target_link.dart';
@@ -157,6 +158,7 @@ Future<void> _buildUnderTheTurn(
           'GPU_ENGINE_FFMPEG_OUT': input.outputDirectory
               .resolve(_ffmpegFolder)
               .toFilePath(),
+          ...?_lowestAppleOs(input.config.code),
         },
       ).run(input: input, output: built);
       final made = built.build();
@@ -168,6 +170,26 @@ Future<void> _buildUnderTheTurn(
   } finally {
     await turn.release();
   }
+}
+
+/// The lowest Apple OS the build asks the engine for, as cargo's C and
+/// Rust both read it ([appleDeploymentTarget]) — null off Apple's.
+Map<String, String>? _lowestAppleOs(CodeConfig code) {
+  final apple = switch (code.targetOS) {
+    OS.iOS => (true, code.iOS.deploymentVersion),
+    OS.macOS => (false, code.macOS.deploymentVersion),
+    _ => null,
+  };
+  if (apple == null) return null;
+  final (iOS, version) = apple;
+  return Map.fromEntries([
+    appleDeploymentTarget(
+      iOS: iOS,
+      major: version.major,
+      minor: version.minor,
+      patch: version.patch,
+    ),
+  ]);
 }
 
 /// The trunk's copies for this hook's config — null with no bash to say
