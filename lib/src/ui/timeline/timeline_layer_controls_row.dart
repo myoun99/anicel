@@ -583,26 +583,36 @@ class TimelineLayerControlsRow extends StatelessWidget {
     // scope they laid the rail out again and repainted the timeline panel
     // around them — the dock drawn live on every click
     // (a-row-pick-breaks-the-timeline-dock-image, 11-06).
+    // 🚨And the strip on a layer of its own INSIDE that one, as a panel's
+    // host keeps its panel ([TickLayer.host]): a layout of the row's scope
+    // paints its whole layer, and a cut switch lays out every row of the
+    // same face handed back whole (I-57 ㉣) — its eyes and its plate asked
+    // again of the layer it stands for now. 🔬Card
+    // a-cut-change-lands-in-21-ms (12-13): 752 render objects drawn again
+    // on twelve rows for nothing changed, and on the user's AMMI_OP every
+    // row of every neighbouring cut is one of the same face (738 of 738).
     return SizedBox.fromSize(
       size: _size,
       child: TickLayer(
-        child: PressFireScope(
-          fireOn: PressFire.down,
-          // 🗣️I-188: right-clicked or held, the strip opens the row's press
-          // menu after the very pick its tap makes. Its controls keep their
-          // presses — a press a control owns opens nothing.
-          child: PressMenuRegion(
-            onMenu: (menuContext, held) {
-              final id = layerIdNow(context, layer.id);
-              return PressMenuScope.maybeOf(menuContext)?.row(
-                    menuContext,
-                    held,
-                    pressMenuRow?.call(id) ?? LayerRowAddress(id),
-                    pick: () => onSelectLayer(id),
-                  ) ??
-                  false;
-            },
-            child: strip,
+        child: RepaintBoundary(
+          child: PressFireScope(
+            fireOn: PressFire.down,
+            // 🗣️I-188: right-clicked or held, the strip opens the row's
+            // press menu after the very pick its tap makes. Its controls
+            // keep their presses — a press a control owns opens nothing.
+            child: PressMenuRegion(
+              onMenu: (menuContext, held) {
+                final id = layerIdNow(context, layer.id);
+                return PressMenuScope.maybeOf(menuContext)?.row(
+                      menuContext,
+                      held,
+                      pressMenuRow?.call(id) ?? LayerRowAddress(id),
+                      pick: () => onSelectLayer(id),
+                    ) ??
+                    false;
+              },
+              child: strip,
+            ),
           ),
         ),
       ),
