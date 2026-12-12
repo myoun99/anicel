@@ -8,6 +8,7 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
     show layerKindDisplayName;
 
@@ -270,6 +271,19 @@ void main() {
     await tester.tap(cell('file', pooled), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(openOptions(), isEmpty, reason: 'and it is not the window\'s');
+    expect(
+      find.ancestor(
+        of: cell('file', pooled),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is AppTooltip &&
+              widget.message == AppText.strings.imLinkNeedsAPath,
+        ),
+      ),
+      findsNothing,
+      reason: 'a file on the device locked for another reason is not told '
+          'it has no folder path (-Q1)',
+    );
   });
 
   testWidgets('a sound among pictures answers only what a sound can: its one '

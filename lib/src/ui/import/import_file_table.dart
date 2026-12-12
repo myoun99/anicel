@@ -119,8 +119,8 @@ class ImportColumn<T> {
   final bool Function(String path, T value) enabledFor;
 
   /// Why [path]'s cell is LOCKED ([lockedFor]), as a tooltip on it, where
-  /// the user asked to be told — null where it is not said, and on a cell
-  /// that is not locked. 🗣️(유저 2026-12-13, a-media-file-picked-from-the-
+  /// the user asked to be told — null where it is not said. Asked of every
+  /// cell, so it answers only for a lock. 🗣️(유저 2026-12-13, a-media-file-picked-from-the-
   /// android-downloads-tab-cannot-be-linked-Q1: 「흐린 リンク 에 대면 이유
   /// 한 줄」): a file with no folder path is read through a copy and is
   /// never linked (PICK-7) — the cell says so.
@@ -1139,10 +1139,7 @@ class _OptionCell extends StatelessWidget {
     );
     // An on/off cell is a swipe column's button (「불리언 칸은 레이어
     // 비지블처럼 끌어서 일괄로」): a drag from it paints the rows it crosses.
-    final said = settingsHelpTooltip(
-      locked ? column.whyLocked?.call(path) : null,
-      claim,
-    );
+    final said = settingsHelpTooltip(column.whyLocked?.call(path), claim);
     final cell = Center(
       child: column.style == ImportColumnStyle.toggle
           ? RailSwipeColumnPointer(column: column.id, child: said)
