@@ -1055,8 +1055,7 @@ class _InteractiveCanvasBuild {
                 session,
                 nameTagsPictureOf(cut, session.currentFrameIndex),
                 panelsViewport,
-                shot: shot,
-                standing: standing,
+                shot,
               )
             case final tags?)
           ShownGuest(tags, around: (picture, _) => [?picture]),
@@ -1149,44 +1148,35 @@ class _InteractiveCanvasBuild {
   FramePictureView? _nameTagsOver(
     EditorSessionManager session,
     DemandedPicture tags,
-    CanvasViewport view, {
-    required CameraShotAt? shot,
-    required bool standing,
-  }) => switch (session.playbackRig.framePictures.stackOf(tags)) {
-    [] => null,
-    final nodes => _nameTagsOn(session, tags, nodes, view, shot, standing),
-  };
-
-  /// [_nameTagsOver]'s view of [tags]' [nodes].
-  FramePictureView _nameTagsOn(
-    EditorSessionManager session,
-    DemandedPicture tags,
-    List<CompositeNode<CanvasStackRow>> nodes,
     CanvasViewport view,
     CameraShotAt? shot,
-    bool standing,
-  ) => FramePictureView(
-    key: const ValueKey<String>('canvas-name-tags'),
-    run: (
-      landings: session.playbackRig.prerenderScheduler.landings,
-      pictures: session.playbackRig.framePictures,
-    ),
-    picture: tags,
-    nodes: nodes,
-    viewport: shot == null
-        ? viewportAfter(
-            view,
-            placementMatrix(
+  ) {
+    final nodes = session.playbackRig.framePictures.stackOf(tags);
+    if (nodes.isEmpty) {
+      return null;
+    }
+    final standing = !_canvasPlays;
+    return FramePictureView(
+      key: const ValueKey<String>('canvas-name-tags'),
+      run: (
+        landings: session.playbackRig.prerenderScheduler.landings,
+        pictures: session.playbackRig.framePictures,
+      ),
+      picture: tags,
+      nodes: nodes,
+      viewport: shot != null
+          ? view
+          : viewportOfTheShot(
+              view,
               session.seEntries.shotForCutFrame(tags.cut, tags.frameIndex),
             ),
-          )
-        : view,
-    landing: PictureLanding.fitted,
-    // As the frame under them is: made where it is missed standing, and
-    // made ahead of a run.
-    laysWhatItMisses: standing,
-    wholeFrames: !standing,
-  );
+      landing: PictureLanding.fitted,
+      // As the frame under them is: made where it is missed standing, and
+      // made ahead of a run.
+      laysWhatItMisses: standing,
+      wholeFrames: !standing,
+    );
+  }
 
   /// What is stacked OVER the canvas inside the viewport: the guides and
   /// their edit layer, the SE name tags, the fade wash past the cut's end

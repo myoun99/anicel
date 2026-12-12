@@ -15,7 +15,7 @@ import '../../models/pasteboard_bounds.dart'
 import '../../models/project_background.dart';
 import '../../native/composite_tree_plan.dart' show strengthOf;
 import '../../services/camera_projection_matrix.dart';
-import '../../services/layer_pose_matrix.dart' show placementMatrix;
+import '../../services/layer_pose_matrix.dart' show viewportOfTheShot;
 import '../../services/playback/frame_demand.dart'
     show FrameGhosts, nameTagsPictureOf;
 import '../../services/playback/playback_frame_mapping.dart';
@@ -444,11 +444,9 @@ class CanvasTrackStackView extends StatelessWidget {
       picture: tags,
       nodes: nodes,
       viewport: unit.shot == null
-          ? viewportAfter(
+          ? viewportOfTheShot(
               view,
-              placementMatrix(
-                shotPlacement(cameraPoseOf(cut, frame), cameraFrameSize),
-              ),
+              shotPlacement(cameraPoseOf(cut, frame), cameraFrameSize),
             )
           : view,
       landing: PictureLanding.fitted,

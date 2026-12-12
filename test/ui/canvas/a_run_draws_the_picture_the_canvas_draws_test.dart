@@ -363,7 +363,12 @@ void main() {
       pictures: FramePictures(
         store: store,
         layerImages: images,
-        stackOf: (_) => rows,
+        // A frame's rows; its shot names no one (F-651: the shot's name
+        // tags are a picture of their own).
+        stackOf: (picture) => switch (picture.ghosts) {
+          FrameGhosts.nameTags => const [],
+          _ => rows,
+        },
         pageOf: (picture) => (
           canvasSize: canvasSize,
           pasteboardReach: PasteboardReach.whole,

@@ -119,15 +119,14 @@ import 'timeline/timeline_drag_preview.dart'
 import '../models/layer.dart' show Layer;
 import '../models/layer_kind.dart';
 import '../models/reference_swap.dart' show referenceRedrawFor;
-import '../services/viewport_transform_matrix.dart' show viewportAfter;
 import '../services/layer_pose_matrix.dart'
     show
         LayerPlacement,
         canvasToArtwork,
         picturePlacement,
         placedCorners,
-        placementMatrix,
-        placementOf;
+        placementOf,
+        viewportOfTheShot;
 import '../models/canvas_point.dart';
 import '../models/transform_track.dart'
     show

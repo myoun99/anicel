@@ -18,9 +18,8 @@ import '../services/camera_projection_matrix.dart';
 import '../services/cel_looks.dart';
 import '../services/playback/frame_demand.dart';
 import '../services/layer_pose_matrix.dart'
-    show LayerPlacement, placementMatrix;
-import '../services/viewport_transform_matrix.dart'
-    show viewportAfter, viewportOfSimilarity;
+    show LayerPlacement, viewportOfTheShot;
+import '../services/viewport_transform_matrix.dart' show viewportOfSimilarity;
 import 'canvas/canvas_layer_stack_view.dart'
     show CanvasStackRow, EngineStackScreen, FramePage;
 import 'canvas/fx_plugin_stages.dart';
@@ -373,7 +372,7 @@ Future<GpuShown> _oneShot(
         nodes: tags.nodes,
         frame: nameTagsPictureOf(frame.cut, frame.frameIndex),
         page: null,
-        onTheRaster: viewportAfter(onTheRaster, placementMatrix(tags.shot)),
+        onTheRaster: viewportOfTheShot(onTheRaster, tags.shot),
         landing: landing,
         output: output,
         ground: const ui.Color(0x00000000),

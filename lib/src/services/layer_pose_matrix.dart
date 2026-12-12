@@ -6,8 +6,10 @@ import '../core/point_bounds.dart';
 import '../core/turn_trig.dart';
 import '../models/canvas_point.dart';
 import '../models/canvas_size.dart';
+import '../models/canvas_viewport.dart';
 import '../models/transform_track.dart';
 import 'guide_geometry.dart';
+import 'viewport_transform_matrix.dart' show viewportAfter;
 
 /// ONE row's — or one folder's — own GEOMETRIC transform at a frame: the
 /// pose its lanes resolve to (position/scale/rotation) plus the optional
@@ -151,6 +153,15 @@ Matrix4 placementMatrix(LayerPlacement placement) => Matrix4.identity()
   ..setEntry(1, 1, placement.d)
   ..setEntry(0, 3, placement.tx)
   ..setEntry(1, 3, placement.ty);
+
+/// The view a camera's shot's own picture — its name tags (F-651) — is
+/// seen through where [view] shows the canvas the shot stands on at
+/// [shot]: [view] after the shot's placement.
+///
+/// ⛔ONE spelling. The canvas seen through no camera, the film and an
+/// exported frame each lay the shot's picture where its shot stands.
+CanvasViewport viewportOfTheShot(CanvasViewport view, LayerPlacement shot) =>
+    viewportAfter(view, placementMatrix(shot));
 
 /// CANVAS space → a placed row's ARTWORK space: [placement] run backwards.
 /// Null when the placement has COLLAPSED its row — a scale of zero on an
