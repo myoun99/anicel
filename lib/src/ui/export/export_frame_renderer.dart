@@ -27,6 +27,7 @@ import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
 import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
+import '../../models/movie_cel.dart' show movieCelOf;
 import '../../models/onion_skin_settings.dart' show OnionSkinPlacement;
 import '../../models/transition_geometry.dart'
     show TransitionSpan, TransitionVeil, cutTransitionVeilsAt;
@@ -585,6 +586,21 @@ class ExportFrameRenderer {
       session.renderCaches.brushFrameStore.celHasRenderableContent(
         session.brushFrameKeyForCut(cut, layer.id, frame.id),
       );
+
+  /// The cel whose picture [layer]'s [cel] shows at [frameIndex]: a
+  /// movie's, the movie cel of that position ([resolveExposedFrameAt]) —
+  /// [cel] itself for any other row, or where [frameIndex] shows another.
+  ///
+  /// 🗣️F-700 (유저 2026-12-12, 「최대한 법/규칙 통일하면서」): a movie's
+  /// cel has no pixels of its own, and the list of cels already counts it
+  /// drawn (`LayerStack.celHoldsAPicture`). ↩️Laid as the cel itself, a
+  /// named movie cel the list counted wrote no file (F-700 검증 ③, 12-12).
+  static Frame _shownAt(Layer layer, Frame cel, int frameIndex) {
+    final shown = resolveExposedFrameAt(layer, frameIndex);
+    return shown != null && movieCelOf(shown.id)?.held == cel.id
+        ? shown
+        : cel;
+  }
 
   /// The multi-track layout, built once per export run (the project is
   /// frozen while a run streams).
@@ -1931,6 +1947,9 @@ class ExportFrameRenderer {
     required ui.Color guideColor,
   }) async {
     _startFrame();
+    // A movie member's picture is decoded where the cel shows it, as a
+    // frame's are: the cel export walks cels nobody is looking at.
+    await _hydrate(task.cut, celGroupFirstExposure(task));
     final cel = _celGroupOf(task, mode, guideColor);
     if (cel == null) {
       return null;
@@ -2072,10 +2091,11 @@ class ExportFrameRenderer {
     final firstExposure = celGroupFirstExposure(task);
     final rows = <_CelRow>[];
     // One picture of the stack: [layer]'s [frame] as [cut] holds it.
-    void lay(Cut cut, Layer layer, Frame? frame) {
-      if (frame == null) {
+    void lay(Cut cut, Layer layer, Frame? cel) {
+      if (cel == null) {
         return;
       }
+      final frame = _shownAt(layer, cel, firstExposure);
       if (!_hasArtwork(cut, layer, frame)) {
         return;
       }
