@@ -4091,9 +4091,12 @@ class EditorSessionManager extends ChangeNotifier
       editingFrameCursor.value = frameIndex;
       // A seek is activity (R13-3): rapid frame flipping keeps pushing the
       // warm window, so composite warming never lands a full-canvas build
-      // in the middle of a flip run.
-      playbackRig.prerenderScheduler.notifyEditActivity();
-      warmActiveCut();
+      // in the middle of a flip run. ⛔Not a run's own landing, which the
+      // run's walk already follows — [Standing.selectCut]'s reason (F-657).
+      if (!playbackRig.playback.isActive) {
+        playbackRig.prerenderScheduler.notifyEditActivity();
+        warmActiveCut();
+      }
       frameSeekCommitted.value += 1;
     });
   }

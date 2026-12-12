@@ -1304,14 +1304,33 @@ class Standing {
       // (selectFrameIndex also clears the parking).
       _selection.selectFrameIndex(0);
     }
-    // Yield the warm window first, exactly as a frame seek does. A cut
-    // switch used to warm immediately, which was fine while switching was
-    // a click — but the V row's flip switches cuts once per press, so a
-    // run of them queued a full-canvas warm per step and the run stuttered
-    // on work it was about to invalidate anyway.
+    _warmTheCutComeTo();
+    _changes.notifyCrossed();
+  }
+
+  /// What a cut switched to by hand warms: the warm window yielded first,
+  /// exactly as a frame seek does. A cut switch used to warm immediately,
+  /// which was fine while switching was a click — but the V row's flip
+  /// switches cuts once per press, so a run of them queued a full-canvas
+  /// warm per step and the run stuttered on work it was about to
+  /// invalidate anyway.
+  ///
+  /// ⛔Nothing while a run plays: the cut is the run's, landed where it
+  /// crossed (`followPlaybackCut`), and its walk already follows what it
+  /// plays — the cut crossed into among it. A crossing is no edit to stand
+  /// the walk down for, nor a change of the pictures it walked over to walk
+  /// again from the start (`PlaybackPrerenderScheduler.wake`).
+  /// 🔬F-657 (12-12): the walk started over in the crossing's own frame —
+  /// 13 of its 28 ms on the test VM, two cuts of twelve rows. Not what the
+  /// user felt: on the main PC a run's crossing was no heavier than its
+  /// other frames (검증/메인PC 17:01) — a wrong signal and its work, not a
+  /// slow frame.
+  void _warmTheCutComeTo() {
+    if (_playbackRig.playback.isActive) {
+      return;
+    }
     _playbackRig.prerenderScheduler.notifyEditActivity();
     _changes.warmActiveCut();
-    _changes.notifyCrossed();
   }
 
   /// Selects the CUT's row — the active layer, which is the drawing target
