@@ -74,7 +74,9 @@ use self::unsupported as native;
 #[cfg(windows)]
 use self::windows as native;
 
-pub(crate) use native::{adapter_luid, asking_the_driver_of, buffer_apart, device_went_by, video_memory};
+pub(crate) use native::{
+    adapter_luid, asking_the_driver_of, buffer_apart, device_went_by, video_memory, views_held,
+};
 
 use std::ffi::c_void;
 use std::path::PathBuf;

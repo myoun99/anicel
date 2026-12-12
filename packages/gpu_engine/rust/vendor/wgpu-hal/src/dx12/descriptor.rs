@@ -1,5 +1,6 @@
 use alloc::vec::Vec;
 use core::fmt;
+use core::sync::atomic::{AtomicU64, Ordering};
 
 use bit_set::BitSet;
 use parking_lot::Mutex;
@@ -37,6 +38,10 @@ pub(super) struct GeneralHeap {
     total_handles: u64,
     start: DualHandle,
     ranges: Mutex<RangeAllocator<DescriptorIndex>>,
+    /// ANICEL — not wgpu's: the handles given out now, and the most at
+    /// once since the heap was made ([`Self::handles_held`]).
+    held: AtomicU64,
+    most_held: AtomicU64,
 }
 
 impl GeneralHeap {
@@ -70,7 +75,16 @@ impl GeneralHeap {
             total_handles,
             start,
             ranges: Mutex::new(RangeAllocator::new(0..total_handles)),
+            held: AtomicU64::new(0),
+            most_held: AtomicU64::new(0),
         })
+    }
+
+    /// ANICEL — not wgpu's: the most handles this heap has had given out
+    /// at once, and how many it holds — what a heap made smaller than
+    /// wgpu's default is read by (the app's debug window).
+    pub(super) fn handles_held(&self) -> (u64, u64) {
+        (self.most_held.load(Ordering::Relaxed), self.total_handles)
     }
 
     pub(super) fn at(&self, index: DescriptorIndex, count: u64) -> DualHandle {
@@ -99,6 +113,8 @@ impl GeneralHeap {
             log::error!("Unable to allocate descriptors: {err:?}");
             crate::DeviceError::OutOfMemory
         })?;
+        let held = self.held.fetch_add(count, Ordering::Relaxed) + count;
+        self.most_held.fetch_max(held, Ordering::Relaxed);
         Ok(range.start)
     }
 
@@ -107,6 +123,7 @@ impl GeneralHeap {
     pub(crate) fn free_slice(&self, handle: DualHandle) {
         let start = (handle.gpu.ptr - self.start.gpu.ptr) / self.handle_size;
         self.ranges.lock().free_range(start..start + handle.count);
+        self.held.fetch_sub(handle.count, Ordering::Relaxed);
     }
 }
 

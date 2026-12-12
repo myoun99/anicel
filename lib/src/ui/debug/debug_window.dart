@@ -476,11 +476,25 @@ List<String> memoryLines(MemoryCensus census) => [
 /// first thing to rule in or out is the blocks' unused share.
 String blocksLine(GpuAllocatorBlocks? blocks) => switch (blocks) {
   null => 'GPU blocks  —',
-  (:final reserved, :final allocated, :final blocks) =>
+  (:final reserved, :final allocated, :final blocks, views: _) =>
     'GPU blocks  taken ${_DebugText.mb(reserved)} MB  '
         'handed out ${_DebugText.mb(allocated)}  '
         'unused ${_DebugText.mb(reserved - allocated)}  '
         'in $blocks',
+};
+
+/// The row of the engine's shaders' heap of views ([GpuAllocatorBlocks]):
+/// the most it has had given out at once, of all it holds. The row
+/// stands where none was said (⛔없다가 생기는 UI 금지): no engine
+/// open, none read yet, a device that makes no such heap.
+///
+/// 🔬an-empty-project-already-holds-1-8-gb (브러시/렌더링
+/// 2026-12-12): the engine made the heap smaller than wgpu's default
+/// (rust/src/device.rs `VIEWS`), and one run out refuses the next bind
+/// group — the row is what a heavy file's work is read by against it.
+String viewsLine(GpuAllocatorBlocks? blocks) => switch (blocks?.views) {
+  null => 'GPU views   —',
+  (:final most, :final held) => 'GPU views   most $most of $held',
 };
 
 /// Whose the app's memory is, mapping by mapping, where the OS keeps that
@@ -831,6 +845,7 @@ List<String> memoryColumnLines(DebugReading reading) {
   return [
     ...memoryLines(reading.census),
     blocksLine(reading.blocks),
+    viewsLine(reading.blocks),
     ...reading.budgets,
     ...reading.stroke,
     if (stats != null) ...FrameStatsLines.stroke(stats),

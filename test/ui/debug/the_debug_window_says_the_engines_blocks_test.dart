@@ -29,8 +29,28 @@ void main() {
         reserved: 768 << 20,
         allocated: (401 << 20) + (1 << 19),
         blocks: 5,
+        views: null,
       )),
       'GPU blocks  taken 768.0 MB  handed out 401.5  unused 366.5  in 5',
+    );
+  });
+
+  test("the views' row says the most the shaders' heap has given out at "
+      'once of all it holds — and stands saying none where none was said: '
+      'no engine read, a device that makes no such heap', () {
+    expect(viewsLine(null), 'GPU views   —');
+    expect(
+      viewsLine((reserved: 0, allocated: 0, blocks: 0, views: null)),
+      'GPU views   —',
+    );
+    expect(
+      viewsLine((
+        reserved: 0,
+        allocated: 0,
+        blocks: 0,
+        views: (most: 100, held: 65536),
+      )),
+      'GPU views   most 100 of 65536',
     );
   });
 
@@ -44,7 +64,12 @@ void main() {
         gpuMemoryIsRam: false,
         videoMemory: null,
       ),
-      blocks: (reserved: 64 << 20, allocated: 16 << 20, blocks: 1),
+      blocks: (
+        reserved: 64 << 20,
+        allocated: 16 << 20,
+        blocks: 1,
+        views: (most: 7, held: 65536),
+      ),
       stages: null,
       clocked: false,
       paths: [],
@@ -55,8 +80,9 @@ void main() {
       caught: [],
     );
     const row = 'GPU blocks  taken 64.0 MB  handed out 16.0  unused 48.0  in 1';
-    expect(memoryColumnLines(reading), contains(row));
-    expect(everyLine(reading), contains(row));
+    const views = 'GPU views   most 7 of 65536';
+    expect(memoryColumnLines(reading), containsAllInOrder([row, views]));
+    expect(everyLine(reading), containsAllInOrder([row, views]));
   });
 
   test('an engine says its blocks an ask behind: none before one was read, '

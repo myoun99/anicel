@@ -308,6 +308,14 @@ pub fn video_memory(adapter: &wgpu::Adapter) -> Option<super::VideoMemory> {
     })
 }
 
+/// The most views the shaders' heap has had given out at once, and how
+/// many it holds (device.rs `VIEWS`; wgpu-hal `Device::views_held`, ours).
+pub fn views_held(device: &wgpu::Device) -> Option<(u64, u64)> {
+    // SAFETY: only reads the heap's two counts.
+    let hal = unsafe { device.as_hal::<Dx12>() }?;
+    Some(hal.views_held())
+}
+
 /// Why the device went, as D3D12 says it was removed
 /// (`GetDeviceRemovedReason`, [`removed_by`]) — unsaid while D3D12 names
 /// no reason: the device is there still, or went by no word of its

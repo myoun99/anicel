@@ -147,6 +147,24 @@ const BLOCKS: wgpu::MemoryHints = wgpu::MemoryHints::Manual {
     suballocated_device_memory_block_size: (8 << 20)..(256 << 20),
 };
 
+/// The views (CBV · SRV · UAV) the shaders' heap holds — the one heap
+/// D3D12's device makes whole at its open, [`wgpu::Limits`]'s
+/// `max_non_sampler_bindings` of them; no other backend makes one of it.
+/// A bind group takes a view a binding of it from there till the GPU is
+/// done with it, and every one of the engine's lives one encode
+/// (`kernels/shared/dispatch.rs` `encode_on` · the grid's `lay.rs`).
+///
+/// 🔬an-empty-project-already-holds-1-8-gb (관제 2026-12-12 13:40 ①, the
+/// rest the census names no row of): wgpu's default is 1,000,000, a view
+/// 32 bytes on the RTX 4080 — the engine alone, the kernels an empty
+/// project compiles ahead made (flutter test, 12-12), VRAM 52.0 MB at it
+/// and 23.5 at 65,536, twice each. Most held at once through
+/// `test/native` and `test/ui/playback` (1,978 tests, 12-12): 100. A
+/// heap run out refuses the next bind group (wgpu-hal `allocate_slice`):
+/// the debug window's `GPU views` row says the most against this, the
+/// one reading of it on a heavy file's work (S5_BA 컷352).
+const VIEWS: u32 = 1 << 16;
+
 /// What the device's allocator said of its blocks when it was last read
 /// ([`gpu_engine_blocks`]) — every clone's, under a lock of its own that
 /// nothing waits under.
@@ -2144,6 +2162,7 @@ fn asked(most: &wgpu::Limits) -> Option<wgpu::Limits> {
         max_storage_buffers_per_shader_stage: most.max_storage_buffers_per_shader_stage,
         max_storage_buffer_binding_size: most.max_storage_buffer_binding_size,
         max_buffer_size: most.max_buffer_size,
+        max_non_sampler_bindings: VIEWS.min(most.max_non_sampler_bindings),
         ..wgpu::Limits::default().or_worse_values_from(most)
     })
 }
@@ -3588,6 +3607,11 @@ pub struct BlocksReport {
     pub allocated: u64,
     pub blocks: u32,
     pub said: u32,
+    /// The most views the shaders' heap has had given out at once, and
+    /// how many it holds ([`VIEWS`]) — 0 where the device keeps no such
+    /// heap.
+    pub views_most: u64,
+    pub views: u64,
 }
 
 /// Writes into `report` what the device's allocator said of its blocks the
@@ -3621,11 +3645,14 @@ pub unsafe extern "C" fn gpu_engine_blocks(engine: *const Engine, report: *mut B
     engine.posted(move || {
         let engine = its.taken();
         if let Some(read) = engine.device().generate_allocator_report() {
+            let (views_most, views) = platform::views_held(engine.device()).unwrap_or((0, 0));
             *kept.said() = BlocksReport {
                 reserved: read.total_reserved_bytes,
                 allocated: read.total_allocated_bytes,
                 blocks: read.blocks.len().try_into().unwrap_or(u32::MAX),
                 said: 1,
+                views_most,
+                views,
             };
         }
         Some(())
@@ -6080,6 +6107,7 @@ mod tests {
         };
         let asks = wgpu::Limits {
             max_texture_dimension_2d: wgpu::Limits::default().max_texture_dimension_2d,
+            max_non_sampler_bindings: super::VIEWS,
             ..most.clone()
         };
         assert_eq!(asked(&most), Some(asks));

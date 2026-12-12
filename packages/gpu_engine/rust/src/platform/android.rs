@@ -463,6 +463,12 @@ pub fn adapter_of(_instance: &wgpu::Instance, _luid: u64) -> Option<wgpu::Adapte
     None
 }
 
+/// No heap of views is made whole here — D3D12's device alone makes
+/// one (device.rs `VIEWS`).
+pub fn views_held(_device: &wgpu::Device) -> Option<(u64, u64)> {
+    None
+}
+
 /// Android has no call that says how much video memory a process uses.
 pub fn video_memory(_adapter: &wgpu::Adapter) -> Option<super::VideoMemory> {
     None

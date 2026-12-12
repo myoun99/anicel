@@ -249,6 +249,12 @@ pub fn adapter_of(_instance: &wgpu::Instance, _luid: u64) -> Option<wgpu::Adapte
     None
 }
 
+/// No heap of views is made whole here — D3D12's device alone makes
+/// one (device.rs `VIEWS`).
+pub fn views_held(_device: &wgpu::Device) -> Option<(u64, u64)> {
+    None
+}
+
 /// The bytes every resource this process made on the adapter's device
 /// holds — Metal's per-device count, which is per process as Windows'
 /// `CurrentUsage` is. No budget: on Apple's unified memory the bound is

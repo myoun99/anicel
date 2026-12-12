@@ -271,6 +271,10 @@ final class BlocksReport extends Struct {
   external int blocks;
   @Uint32()
   external int said;
+  @Uint64()
+  external int viewsMost;
+  @Uint64()
+  external int views;
 }
 
 @Native<Void Function(Pointer<Engine>, Pointer<BlocksReport>)>(

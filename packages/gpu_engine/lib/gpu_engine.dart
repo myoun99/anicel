@@ -462,6 +462,9 @@ class GpuEngine {
             reserved: said.reserved,
             allocated: said.allocated,
             blocks: said.blocks,
+            views: said.views == 0
+                ? null
+                : (most: said.viewsMost, held: said.views),
           );
   });
 
@@ -1197,8 +1200,15 @@ typedef GpuVideoMemory = ({
 /// What an engine's device allocator holds of the GPU's memory, in bytes:
 /// all it has taken in blocks (`reserved`) — what the driver bills the
 /// process —, what of them it has handed out (`allocated`), and how many
-/// blocks those are.
-typedef GpuAllocatorBlocks = ({int reserved, int allocated, int blocks});
+/// blocks those are. And the views its shaders' heap holds (`held`), the
+/// most it has had given out at once (`most`) — null where the device
+/// makes no such heap (rust/src/device.rs `VIEWS`).
+typedef GpuAllocatorBlocks = ({
+  int reserved,
+  int allocated,
+  int blocks,
+  ({int most, int held})? views,
+});
 
 /// A tile with nothing on it, as a tile set names one.
 const _noTile = 0xFFFFFFFF;

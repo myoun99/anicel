@@ -466,6 +466,14 @@ impl super::Device {
         &self.present_queue
     }
 
+    /// ANICEL — not wgpu's: the most views (CBV · SRV · UAV) the shaders'
+    /// heap has had given out at once, and how many it holds — the one
+    /// heap a device makes whole at its open, as big as the limits it was
+    /// asked with say (`max_non_sampler_bindings`).
+    pub fn views_held(&self) -> (u64, u64) {
+        self.shared.heap_views.handles_held()
+    }
+
     /// ANICEL — not wgpu's: keeps what DXC and the driver make for this
     /// device in `folder` from now on, and hands what an earlier compile
     /// kept there to the driver instead of compiling it again — or nowhere
