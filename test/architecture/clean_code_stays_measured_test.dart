@@ -1451,7 +1451,17 @@ void main() {
   /// picture — the Cels tab's `buildExportCelGroupPlan` asks the same of a
   /// spec it is handed whole. 🔬`clean_code_diff` over master (`7de214607`)
   /// names those two added and nothing gone.
-  const wideSignatures = 483;
+  ///
+  /// 483 → 484 on 2026-12-12, one named (F-651, a shot's name tags its own
+  /// picture): `CanvasTrackStackView._partsOf` (five) lays a cut the film
+  /// shows on another's screen — the unit, the view and the ratio each of
+  /// a unit's parts takes, and its two pictures, each laid its own way:
+  /// the frame's cut where the camera's shot cuts it, its shot's name tags
+  /// not, both under its veils. 🔬`clean_code_diff` over master
+  /// (`2e4baa602`), the lane rebased on it, names that one added and
+  /// nothing gone. ⛔Not bundled to
+  /// fit: the two pictures are the guest's own slots (`ShownGuest.riders`).
+  const wideSignatures = 484;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -1942,7 +1952,13 @@ void main() {
   /// bottom. `sheetFormSample` went under when each kind of its sample
   /// columns became a builder of its own. 🔬`clean_code_diff` over the
   /// lane's base (`2f01114ae`) names those four added and nothing gone.
-  const longBodies = 398;
+  ///
+  /// ⚠️398 → 397 on 2026-12-12, following one down (F-651): the canvas's
+  /// stack at the playhead (`EditingCanvas._stackAtThePlayhead`) went under
+  /// when the shot's name tags left its rows for a picture of their own.
+  /// 🔬`clean_code_diff` over master (`2e4baa602`), the lane rebased on it,
+  /// names that one gone and nothing added.
+  const longBodies = 397;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///

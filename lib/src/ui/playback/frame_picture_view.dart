@@ -1516,36 +1516,14 @@ class _FramePictureViewState extends State<FramePictureView>
       for (final over in widget.over)
         if (over case final ShownGuest guest) ...[guest.view, ...guest.riders],
     ];
-    // Each guest keeps its slot by its view's key: another coming or going
-    // before it moves it onto no other slot.
-    final left = [..._slots];
-    _slots = [
-      for (final guest in guests)
-        switch (left.indexWhere((slot) => slot.key == guest.key)) {
-          -1 => _GuestSlot(guest.key),
-          final i => left.removeAt(i),
-        },
-    ];
-    var slot = 0;
-    List<_GuestSlot> slotsOf(ShownGuest guest) => [
-      for (var i = 0; i <= guest.riders.length; i += 1) _slots[slot++],
-    ];
+    _keepTheSlots(guests);
     // ⛔Laid in a stack whether or not anything is over the frame: a box
     // that came and went with what is over it would open its texture
     // again — what showing a partner on a screen of its own cost.
     return Stack(
       fit: StackFit.expand,
       children: [
-        _screenOf(context, asItStands, repaint, [
-          for (final over in widget.over)
-            switch (over) {
-              ShownParts(:final parts) => _OverParts(parts),
-              final ShownGuest guest => _OverGuest(
-                slotsOf(guest),
-                guest.around,
-              ),
-            },
-        ]),
+        _screenOf(context, asItStands, repaint, _oversOnTheSlots()),
         for (final (i, guest) in guests.indexed)
           _GuestScope(
             key: switch (guest.key) {
@@ -1562,6 +1540,34 @@ class _FramePictureViewState extends State<FramePictureView>
   /// The guests' slots, one for each [ShownGuest] of [FramePictureView.over]
   /// and then each of its riders, in order.
   List<_GuestSlot> _slots = const [];
+
+  /// A slot for each of [guests], each kept by its view's key: another
+  /// coming or going before it moves it onto no other slot.
+  void _keepTheSlots(List<FramePictureView> guests) {
+    final left = [..._slots];
+    _slots = [
+      for (final guest in guests)
+        switch (left.indexWhere((slot) => slot.key == guest.key)) {
+          -1 => _GuestSlot(guest.key),
+          final i => left.removeAt(i),
+        },
+    ];
+  }
+
+  /// What is shown over the frame ([FramePictureView.over]), each guest on
+  /// its slot and its riders on the slots after it ([_keepTheSlots]).
+  List<_Over> _oversOnTheSlots() {
+    var slot = 0;
+    return [
+      for (final over in widget.over)
+        switch (over) {
+          ShownParts(:final parts) => _OverParts(parts),
+          final ShownGuest guest => _OverGuest([
+            for (var i = 0; i <= guest.riders.length; i += 1) _slots[slot++],
+          ], guest.around),
+        },
+    ];
+  }
 
   _FrameScreen _screenOf(
     BuildContext context,
