@@ -85,9 +85,8 @@ GapCurve? gapCurve({
 /// Whether [between] lie on the chord from [from] to [to] at a steady pace:
 /// a run the device drew in a straight line toward a point it measured,
 /// rather than samples of a hand. Each stands within [_straightness] of the
-/// chord's length off it, or within [quantum] — what the device's rounding
-/// of a point may move it, in the points' own units —, and no step of the
-/// run, from [from] to [to], is [_evenness] times as long as another.
+/// chord's length off it, and no step of the run, from [from] to [to], is
+/// [_evenness] times as long as another.
 ///
 /// 🗣️F-611 again (유저 2026-12-13, build 1109: 「어느 획이든 몇번 긋던
 /// 시작구간이 직선이야」 — the stabilizer off, no matter): 🔬that build's
@@ -103,11 +102,10 @@ GapCurve? gapCurve({
 bool runsStraight(
   CanvasPoint from,
   List<CanvasPoint> between,
-  CanvasPoint to, {
-  required double quantum,
-}) {
+  CanvasPoint to,
+) {
   final chord = from.distanceTo(to);
-  final within = math.max(_straightness * chord, quantum);
+  final within = _straightness * chord;
   var shortest = double.infinity;
   var longest = 0.0;
   var last = from;
@@ -125,7 +123,9 @@ bool runsStraight(
 
 /// How far off a run's chord its points may stand, of the chord: short of
 /// the 4% a finger going round a circle of 90 pt at 7 pt a sample bends
-/// four samples' chord.
+/// four samples' chord, past a rounding of the device's to its pixels —
+/// a third of a point — but on the slowest runs, whose chords stray from
+/// the hand's line less than that (🔬scratch sums 12-13, on the card).
 const double _straightness = 0.03;
 
 /// How much longer one step of a run may be than another: past a rounding

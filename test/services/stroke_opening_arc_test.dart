@@ -151,20 +151,19 @@ void main() {
         'or not', () {
       final from = round(0);
       final to = round(4 * sample);
-      expect(runsStraight(from, runOf(from, to), to, quantum: 0.5), isTrue);
+      expect(runsStraight(from, runOf(from, to), to), isTrue);
       expect(
-        runsStraight(from, runOf(from, to, rounded: true), to, quantum: 0.5),
+        runsStraight(from, runOf(from, to, rounded: true), to),
         isTrue,
       );
       // The hand's own samples round the same circle bend off the chord by
       // more than the rounding past two of them.
       final hand = [for (var at = 1; at < 4; at += 1) round(at * sample)];
-      expect(runsStraight(from, hand, to, quantum: 0.5), isFalse);
+      expect(runsStraight(from, hand, to), isFalse);
       // Past the point the run went to, the next run turns.
       final turned = round(8 * sample);
       expect(
-        runsStraight(from, [...runOf(from, to), to], runOf(to, turned)[0],
-            quantum: 0.5),
+        runsStraight(from, [...runOf(from, to), to], runOf(to, turned)[0]),
         isFalse,
       );
     });
@@ -176,9 +175,7 @@ void main() {
         runsStraight(
           press,
           [CanvasPoint(x: 63, y: 0)],
-          CanvasPoint(x: 73, y: 0.5),
-          quantum: 0.5,
-        ),
+          CanvasPoint(x: 73, y: 0.5)),
         isFalse,
       );
     });

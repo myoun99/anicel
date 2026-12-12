@@ -65,11 +65,6 @@ class _BrushEditOpening {
 
   static const _noGaps = (laid: 0, runs: 0, longest: Duration.zero, bend: 0.0);
 
-  /// What a rounding of the device's may move a point, in canvas pixels:
-  /// half a logical pixel of the view the contact began in — a pixel and a
-  /// half of an iPhone's screen, one of an iPad's ([runsStraight]).
-  double _quantum = 0;
-
   /// The most samples a run is held for: twice the four or five 🔬build 1109
   /// drew between two points it measured, so a hand's line that runs
   /// straight is not held through the opening's whole patience.
@@ -186,13 +181,6 @@ class _BrushEditOpening {
     _leaving = null;
     _gap.clear();
     _gapsLaid = _noGaps;
-    if (fillsItsGaps) {
-      final origin = _state._canvasPositionFromLocal(Offset.zero);
-      _quantum =
-          _state._canvasPositionFromLocal(const Offset(0.5, 0)).distanceTo(
-            origin,
-          );
-    }
   }
 
   /// The press, taken [at] at [position]: [paintPress] now — or held, when
@@ -380,7 +368,6 @@ class _BrushEditOpening {
               _gapFrom!.position,
               [for (final sample in _gap.take(count - 1)) sample.position],
               _gap.last.position,
-              quantum: _quantum,
             );
   }
 

@@ -331,6 +331,39 @@ void main() {
     );
 
     testWidgets(
+      'a hand\'s straight line is held no more than ten samples a run',
+      (tester) async {
+        // A line at a steady pace, every sample of it one run's, lifted
+        // within the opening's patience: on screen before the lift up to
+        // the tenth sample, not the press alone.
+        final times = [
+          for (var at = 0; at <= 22; at += 1)
+            Duration(microseconds: (at * 1e6 / 240).round()),
+        ];
+        final hand = [
+          for (var at = 0; at <= 22; at += 1) Offset(20 + 3.0 * at, 40),
+        ];
+        InputInspector.visible.value = true;
+        final drawn = await drawWithPen(
+          tester,
+          hand,
+          stabilization: null,
+          kind: PointerDeviceKind.touch,
+          times: times,
+        );
+        expect(
+          drawn.beforeLift.map((dab) => dab.center.x).reduce(math.max),
+          greaterThanOrEqualTo(hand[10].dx - 1e-9),
+        );
+        expect(
+          InputInspector.notes['path'],
+          endsWith(' runs=2/41ms'),
+        );
+      },
+      variant: ios,
+    );
+
+    testWidgets(
       'how many of the gaps were runs, and the longest',
       (tester) async {
         final path = await pathOf(
