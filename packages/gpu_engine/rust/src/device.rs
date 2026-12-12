@@ -4327,21 +4327,27 @@ mod tests {
     }
 
     // A pipeline made lets its module's IR go (`platform::let_go_of_shader_ir`
-    // — 🗣️관제 2026-12-12, card an-empty-project-already-holds-1-8-gb ⓐ):
-    // one more let go for a kernel compiled, on every backend the engine
-    // runs on. Other tests compile on the shared device meanwhile: more, not
-    // fewer.
+    // — 🗣️관제 2026-12-12, card an-empty-project-already-holds-1-8-gb ⓐ),
+    // on every backend the engine runs on: a kernel's, and a render
+    // pipeline's whose two stages read one module — let go once. On a device
+    // of its own, where nothing else compiles meanwhile.
     #[test]
     fn a_pipeline_made_lets_its_modules_ir_go() {
-        let engine = crate::testing::first_engine();
+        let turn = a_device_of_its_own();
+        let engine = turn.engine();
         let let_go = || crate::platform::shader_ir_let_go(engine.device());
-        let before = let_go();
+        let Some(before) = let_go() else {
+            return assert!(cfg!(not(any(windows, unix))), "a backend that says none");
+        };
         let source = "@compute @workgroup_size(1)\nfn main() {}\n// its IR let go";
-        let _ = crate::kernels::shared::pipeline(engine, &[source], "main");
-        match (before, let_go()) {
-            (Some(before), Some(after)) => assert!(after > before, "{before} let go, then {after}"),
-            said => assert!(cfg!(not(any(windows, unix))), "a backend that says none: {said:?}"),
-        }
+        let _ = crate::kernels::shared::pipeline(&engine, &[source], "main");
+        assert_eq!(let_go(), Some(before + 1), "the kernel's");
+        let drawn = "@vertex fn cover() -> @builtin(position) vec4f { return vec4f(0.0); }
+@fragment fn paint() -> @location(0) vec4f { return vec4f(1.0); }";
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        let render_pipeline = crate::kernels::shared::render_pipeline;
+        let _ = render_pipeline(&engine, &[drawn], "cover", "paint", format);
+        assert_eq!(let_go(), Some(before + 2), "the render pipeline's one module, once");
     }
 
     // 🗣️유저 2026-11-13 (the-wait-window-stands-seven-seconds-on-the-surface-Q1,
