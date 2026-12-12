@@ -83,10 +83,11 @@ external void _streamClose(Pointer<Void> stream);
 /// `FORMAT_*`). [os] is the platform's own codec stack (Media Foundation /
 /// AudioToolbox / MediaCodec), reached only for what no bundled decoder
 /// reads — HE-AAC (said, or carried in the frames of a core of 24 kHz or
-/// less), AAC of more than two channels, Windows' WMA (native-to-rust-Q6).
-/// [vorbis] is ogg. [moviePcm] is a movie's uncompressed sound, which the
-/// engine reads itself on every platform. [aac] and [alac] are a movie's
-/// AAC-LC and ALAC, read by the
+/// less), AAC past 5.1 (7.1, a layout its PCE gives), Windows' WMA
+/// (native-to-rust-Q6; up to 5.1 read bundled since
+/// se-fallback-opens-the-original-path-Q5). [vorbis] is ogg. [moviePcm] is a
+/// movie's uncompressed sound, which the engine reads itself on every
+/// platform. [aac] and [alac] are a movie's AAC-LC and ALAC, read by the
 /// bundled decoder — ↩️left to [os] until the connection round
 /// (connection-round-checklist H, 2026-11-08).
 enum QaAudioFormat { unknown, wav, flac, mp3, os, vorbis, moviePcm, aac, alac }

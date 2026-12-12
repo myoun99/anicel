@@ -72,6 +72,7 @@ fn a_sound_decodes_alike_on_every_device() {
         ("tone.m4a", FORMAT_AAC, 22_050),
         ("tone_with_video.mp4", FORMAT_AAC, 22_528),
         ("tone_aac_22khz.m4a", FORMAT_AAC, 11_264),
+        ("tone_5_1.m4a", FORMAT_AAC, 12_288),
     ] {
         let pinned = ledger::pinned(&format!("audio/{name}-samples"));
         assert_eq!(fingerprint(&fixture(name)), (format, frames, pinned), "{name}");

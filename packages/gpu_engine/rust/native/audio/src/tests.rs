@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 pub(crate) use oracle::TempFile;
 use oracle::framed;
 
+mod five_one;
 mod low_rate_aac;
 mod movies;
 mod os;

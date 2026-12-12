@@ -13,9 +13,11 @@
 //
 // Modified for Anicel (2026-12-12, se-fallback-opens-the-original-path-Q4):
 // says whether a frame it decoded carried SBR data (`found_sbr`).
+// Modified for Anicel (2026-12-12, se-fallback-opens-the-original-path-Q5):
+// decodes up to 5.1, each channel into its position's plane (`planes_of`).
 
 use symphonia_core::audio::{
-    AsGenericAudioBufferRef, AudioBuffer, AudioSpec, GenericAudioBufferRef,
+    AsGenericAudioBufferRef, AudioBuffer, AudioSpec, Channels, GenericAudioBufferRef, Position,
 };
 use symphonia_core::codecs::CodecInfo;
 use symphonia_core::codecs::audio::well_known::CODEC_ID_AAC;
@@ -50,6 +52,48 @@ pub struct AacDecoder {
     sbinfo: GASubbandInfo,
     params: AudioCodecParameters,
     buf: AudioBuffer<f32>,
+    /// The plane each channel goes to, in the order the elements carry them.
+    planes: Vec<usize>,
+}
+
+/// The order the elements of a channel configuration carry its positions:
+/// front to back, the centre first, the LFE last — the order of ISO/IEC
+/// 14496-3's Table 1.19, which the `CHANNEL_LAYOUT_AAC_*` layouts list.
+///
+/// ⚠️Up to 5.1 only: 7.1 (configuration 7), whose front-of-centre pair the
+/// elements carry between the centre and the front pair, and a layout a
+/// PCE gives are refused, and the reader past this decoder reads them
+/// (유저 se-fallback-opens-the-original-path-Q5, 2026-12-12: 「5.1까지만」).
+const CARRIED: [Position; 7] = [
+    Position::FRONT_CENTER,
+    Position::FRONT_LEFT,
+    Position::FRONT_RIGHT,
+    Position::REAR_CENTER,
+    Position::REAR_LEFT,
+    Position::REAR_RIGHT,
+    Position::LFE1,
+];
+
+/// The plane of each channel of [channels], in the order its elements
+/// carry them ([CARRIED]): a buffer's planes stand in the order of their
+/// positions' bits, so a channel's plane is how many of the layout's
+/// positions come before its own. None where the layout has a position
+/// not carried here.
+///
+/// ↩️Till 2026-12-12 each channel went to the plane of its place in the
+/// stream: the centre, carried first, into the front left's — harmless
+/// while no more than two channels were decoded here.
+fn planes_of(channels: &Channels) -> Option<Vec<usize>> {
+    let Channels::Positioned(present) = channels
+    else {
+        return None;
+    };
+    let planes: Vec<usize> = CARRIED
+        .iter()
+        .filter(|position| present.contains(**position))
+        .map(|position| (present.bits() & (position.bits() - 1)).count_ones() as usize)
+        .collect();
+    (planes.len() == channels.count()).then_some(planes)
 }
 
 impl AacDecoder {
@@ -91,13 +135,15 @@ impl AacDecoder {
         };
 
         // Check complexity.
-        if asc.object_type != AudioObjectType::Lc
-            || asc.sbr_present
-            || channels.count() > 2
-            || asc.samples != 1024
-        {
+        if asc.object_type != AudioObjectType::Lc || asc.sbr_present || asc.samples != 1024 {
             return unsupported_error("aac: aac too complex");
         }
+
+        // A layout whose channels this decoder cannot place is refused too.
+        let Some(planes) = planes_of(&channels)
+        else {
+            return unsupported_error("aac: aac too complex");
+        };
 
         // Clone and amend the codec parameters with information from the extra data.
         let mut params = params.clone();
@@ -108,7 +154,7 @@ impl AacDecoder {
 
         let buf = AudioBuffer::new(AudioSpec::new(asc.sample_rate, channels), asc.samples);
 
-        Ok(AacDecoder { asc, pairs: Vec::new(), dsp: dsp::Dsp::new(), sbinfo, params, buf })
+        Ok(AacDecoder { asc, pairs: Vec::new(), dsp: dsp::Dsp::new(), sbinfo, params, buf, planes })
     }
 
     /// Whether a frame decoded so far carried SBR data — the half of an
@@ -119,16 +165,17 @@ impl AacDecoder {
     }
 
     fn set_pair(&mut self, pair_no: usize, channel: usize, pair: bool) -> Result<()> {
+        let max_channels = self.asc.channels.as_ref().map_or(0, |channels| channels.count());
+        validate!(if pair { channel + 1 } else { channel } < max_channels);
+
         if self.pairs.len() <= pair_no {
-            self.pairs.push(cpe::ChannelPair::new(pair, channel, self.sbinfo));
+            let planes = [self.planes[channel], self.planes[if pair { channel + 1 } else { channel }]];
+            self.pairs.push(cpe::ChannelPair::new(pair, channel, planes, self.sbinfo));
         }
         else {
             validate!(self.pairs[pair_no].channel == channel);
             validate!(self.pairs[pair_no].is_pair == pair);
         }
-
-        let max_channels = self.asc.channels.as_ref().map_or(0, |channels| channels.count());
-        validate!(if pair { channel + 1 } else { channel } < max_channels);
 
         Ok(())
     }

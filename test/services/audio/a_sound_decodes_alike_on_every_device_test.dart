@@ -106,6 +106,19 @@ void main() {
     }
   });
 
+  test('a 5.1 AAC decodes to the pinned samples', () {
+    // The engine's since 2026-12-12, each channel in its position's place
+    // (se-fallback-opens-the-original-path-Q5: up to 5.1); the OS's before.
+    expectPinned(
+      decodeAudioFile('test/fixtures/tone_5_1.m4a'),
+      format: QaAudioFormat.aac,
+      channels: 6,
+      sampleRate: 48000,
+      frames: 12288,
+      ledgerId: 'audio/tone_5_1.m4a-samples',
+    );
+  });
+
   test('the WAV decodes to the pinned samples', () {
     expectPinned(
       decodeAudioBytes(wholeNumberWav()),

@@ -373,8 +373,8 @@ pub(crate) fn open_ogg(container: &Container) -> Option<Opened> {
 /// its first frame carries no SBR ([first_frame_carries_sbr], on a reader
 /// made `again` for it), and is otherwise left to the decoder after
 /// (native-to-rust-Q6, the user's answer: 「symphonia 먼저, 못 읽는 것만
-/// 지금처럼 OS 로」). The HE-AAC that does say so, and AAC of more than two
-/// channels, symphonia refuses itself.
+/// 지금처럼 OS 로」). The HE-AAC that does say so, and AAC past 5.1 (7.1, a
+/// layout its PCE gives), symphonia refuses itself.
 ///
 /// ↩️Every such core was left to the OS, SBR or not, until the user chose
 /// to read what Linux could not with our own decoder (2026-12-12,

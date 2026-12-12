@@ -10,7 +10,8 @@
 //! 22,050 Hz, `tone_he_aac` HE-AAC (profile 0x2C) at 48 kHz,
 //! `tone_he_aac_v2` HE-AAC v2 (0x30, parametric stereo) at 44.1 kHz,
 //! `tone_5_1` AAC-LC in six channels at 48 kHz, `tone.wma` WMA 8 at
-//! 44.1 kHz.
+//! 44.1 kHz. ↩️`tone_5_1` is read here no longer: the bundled decoder reads
+//! up to 5.1 (five_one.rs, 유저 se-fallback-opens-the-original-path-Q5).
 
 use super::{
     Span, TempFile, between_junk, decode, expect_left_to_the_os, expect_stream_of, expect_window_of, fixture, framed,
@@ -44,10 +45,9 @@ const MEASURED: bool = cfg!(windows);
 /// HE-AAC stream that may not say so, and handed it back at 44,100
 /// (measured 2026-11-07) — until the crate read such a core whose frames
 /// carry no SBR itself (low_rate_aac.rs, 2026-12-12).
-const ONLY_THE_OS: [(&str, i32, i32); 4] = [
+const ONLY_THE_OS: [(&str, i32, i32); 3] = [
     ("tone_he_aac.m4a", 2, 48_000),
     ("tone_he_aac_v2.m4a", 2, 44_100),
-    ("tone_5_1.m4a", 6, 48_000),
     ("tone.wma", 2, 44_100),
 ];
 
@@ -122,12 +122,14 @@ fn a_window_of_what_the_os_reads_holds_the_frames_a_whole_decode_has_there() {
     if !MEASURED {
         return;
     }
-    let path = fixture("tone_5_1.m4a");
+    // ↩️Of the 5.1 till the bundled decoder read it (2026-12-12).
+    let path = fixture("tone_he_aac.m4a");
     let span = Span::whole(&path);
     let whole = decode(&span, 0, -1);
-    let frames = (whole.samples.len() / 6) as i64;
+    assert_eq!(whole.format, FORMAT_OS);
+    let frames = (whole.samples.len() / whole.channels as usize) as i64;
     for (first, count) in [(0, 0), (0, 1), (1000, 2000), (frames - 5, 10), (frames, 3), (frames + 100, 10)] {
-        let what = format!("tone_5_1.m4a from {first}, {count}");
+        let what = format!("tone_he_aac.m4a from {first}, {count}");
         expect_window_of(&what, &decode(&span, first, count), &whole, first, count);
     }
 }
