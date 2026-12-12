@@ -5,7 +5,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/media/media_drop_verdict.dart';
-import 'package:anicel/src/ui/media/media_pool_carry_pan.dart';
+import 'package:anicel/src/ui/widgets/carry_edge_pan.dart';
 import 'package:anicel/src/ui/media/media_pool_folder_doors.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
 import 'package:anicel/src/ui/media/media_pool_view.dart';
@@ -13,7 +13,7 @@ import 'package:anicel/src/ui/media/media_pool_view.dart';
 /// 🗣️F-702 ⑦ (유저 2026-12-13, 관제 전달): 「드래그해서 다른곳 두려할때
 /// 세로스크롤 발생도 안하네」 — the pool pans under a drag at its top or
 /// bottom as the layer rail pans under a row's, per move
-/// ([MediaPoolCarryPan]).
+/// ([CarryEdgePan]).
 void main() {
   final paths = [for (var index = 0; index < 40; index += 1) 'C:/p/f$index'];
 
@@ -91,7 +91,7 @@ void main() {
   Finder key(String value) => find.byKey(ValueKey<String>(value));
   Finder line(String path) => key('media-asset-row-$path');
   Finder box(String path) => key('media-pool-box-$path');
-  Finder pan() => find.byType(MediaPoolCarryPan);
+  Finder pan() => find.byType(CarryEdgePan);
 
   /// How far the pool's view has scrolled down.
   double scrolled(WidgetTester tester) => tester

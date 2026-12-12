@@ -468,8 +468,12 @@ void main() {
         expect(order(host, group: ink), ['b0', 'b1']);
       });
 
-      testWidgets('a brush held at the list\'s edge scrolls the list, as a tab '
-          'held at the rail\'s does', (tester) async {
+      // 🗣️F-702-Q8 (유저 2026-12-13): 「전부 「움직일 때만」 — 브러시 격자 ·
+      // 탭 줄도 레일처럼」. ↩️Held still past the edge, the list went on
+      // following the brush (Flutter's edge scroll).
+      testWidgets('a brush carried to the list\'s edge pans the list per '
+          'move, and held still there holds still, as a tab carried to '
+          'the rail\'s does', (tester) async {
         final host = await pumpHost(
           tester,
           presets: [for (var n = 0; n < 16; n += 1) brush(n)],
@@ -485,16 +489,22 @@ void main() {
         );
         await tester.pump();
         await walk(tester, gesture, const Offset(0, 40));
-        // Held still with the brush hanging past the bottom edge.
         await gesture.moveTo(Offset(list.center.dx, list.bottom - 4));
+        await tester.pump();
         for (var i = 0; i < 30; i += 1) {
+          await gesture.moveBy(Offset(i.isEven ? 1 : -1, 0));
           await tester.pump(const Duration(milliseconds: 50));
         }
         expect(
           scroll.position.pixels,
           greaterThan(rowHeight * 2),
-          reason: 'the list keeps following the brush while it is held there',
+          reason: 'each move at the edge pans it',
         );
+        final held = scroll.position.pixels;
+        for (var i = 0; i < 30; i += 1) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(scroll.position.pixels, held, reason: 'held still, still');
         await gesture.up();
         await tester.pumpAndSettle();
 

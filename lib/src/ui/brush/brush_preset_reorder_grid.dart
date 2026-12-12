@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../input/control_press_claim.dart' show pointerIsStillOn;
+import '../widgets/carry_edge_pan.dart';
 import '../widgets/icon_button_box.dart' show FaceGround;
 import '../widgets/owning_draggable.dart';
 
@@ -200,18 +201,17 @@ class _BrushPresetReorderGridState extends State<BrushPresetReorderGrid> {
   /// it was scrolled.
   final GlobalKey _contentKey = GlobalKey();
 
-  /// The last place the carried cell was held over, kept so a scroll under
-  /// a still pointer re-aims it.
-  _Drop? _lastDrop;
+  /// Pans the list while a cell is carried at its edge, per move, as the
+  /// group tabs' list and the layer rail pan theirs ([CarryEdgePan],
+  /// 🗣️F-702-Q8). ↩️Flutter's `EdgeDraggingAutoScroller`, which went on
+  /// under a still hand.
+  final GlobalKey<CarryEdgePanState> _pan = GlobalKey<CarryEdgePanState>();
 
-  /// Scrolls the list while the carried cell is held at its edge — what
-  /// the rail's `ReorderableListView` does for a tab, with the same
-  /// Flutter class and the same speed.
-  EdgeDraggingAutoScroller? _autoScroller;
+  /// What scrolls the list: the caller's, or the grid's own.
+  ScrollController? _ownScroll;
 
-  /// Flutter's own for a reorderable list (`SliverReorderableList`), so a
-  /// brush and a group tab scroll their lists alike.
-  static const double _autoScrollVelocity = 50;
+  ScrollController get _scrolled =>
+      widget.scrollController ?? (_ownScroll ??= ScrollController());
 
   /// Where the carried cell stands in this list, or null when it is not in
   /// it.
@@ -241,8 +241,7 @@ class _BrushPresetReorderGridState extends State<BrushPresetReorderGrid> {
     final from = _carriedIndex;
     final elsewhere = _carriedFromElsewhere;
     final to = _targetIndex;
-    _autoScroller?.stopAutoScroll();
-    _lastDrop = null;
+    _pan.currentState?.carrying = false;
     setState(() {
       _carried = null;
       _targetIndex = null;
@@ -298,39 +297,9 @@ class _BrushPresetReorderGridState extends State<BrushPresetReorderGrid> {
     }
   }
 
-  /// Scrolls the list while the carried cell is held at [drop], past its
-  /// edge.
-  void _autoScrollNear(_Drop drop) {
-    final content = _contentKey.currentContext;
-    final scrollable = content == null ? null : Scrollable.maybeOf(content);
-    if (scrollable == null) {
-      return;
-    }
-    final scroller = _autoScroller ??= EdgeDraggingAutoScroller(
-      scrollable,
-      onScrollViewScrolled: () {
-        final drop = _lastDrop;
-        if (drop == null || !mounted) {
-          return;
-        }
-        _aimAt(drop);
-        // Still held past the edge: keep going. A pointer held still sends
-        // no more moves, so this is what carries the scroll on — Flutter's
-        // own reorderable list asks again the same way.
-        _autoScroller?.startAutoScrollIfNecessary(_feedbackRect(drop));
-      },
-      velocityScalar: _autoScrollVelocity,
-    );
-    scroller.startAutoScrollIfNecessary(_feedbackRect(drop));
-  }
-
-  /// Where the carried cell is drawn, in global coordinates.
-  Rect _feedbackRect(_Drop drop) =>
-      drop.offset & Size(drop.cellWidth, widget.cellHeight);
-
   @override
   void dispose() {
-    _autoScroller?.stopAutoScroll();
+    _ownScroll?.dispose();
     super.dispose();
   }
 
@@ -374,6 +343,7 @@ class _BrushPresetReorderGridState extends State<BrushPresetReorderGrid> {
         // tree twice.
         childWhenDragging: const SizedBox.expand(),
         onDragStarted: () {
+          _pan.currentState?.carrying = true;
           setState(() {
             _carried = widget.itemKey(index);
             _targetIndex = index;
@@ -495,17 +465,11 @@ class _BrushPresetReorderGridState extends State<BrushPresetReorderGrid> {
             ? stack
             : DragTarget<int>(
                 onWillAcceptWithDetails: (_) => true,
-                onMove: (details) {
-                  final drop = (
-                    offset: details.offset,
-                    columns: columns,
-                    cellWidth: cellWidth,
-                  );
-                  _lastDrop = drop;
-                  _aimAt(drop);
-                  _autoScrollNear(drop);
-                },
-                onLeave: (_) => _autoScroller?.stopAutoScroll(),
+                onMove: (details) => _aimAt((
+                  offset: details.offset,
+                  columns: columns,
+                  cellWidth: cellWidth,
+                )),
                 onAcceptWithDetails: (_) => _endDrag(accepted: true),
                 // ⚠️The whole viewport takes the drop, not just the rows:
                 // below the last cell is the end of the list, and a group
@@ -521,9 +485,10 @@ class _BrushPresetReorderGridState extends State<BrushPresetReorderGrid> {
                 ),
               );
 
-        return SingleChildScrollView(
-          controller: widget.scrollController,
-          child: body,
+        return CarryEdgePan(
+          key: _pan,
+          scrolled: _scrolled,
+          child: SingleChildScrollView(controller: _scrolled, child: body),
         );
       },
     );

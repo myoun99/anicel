@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../models/media_asset.dart';
-import 'media_pool_carry_pan.dart';
+import '../widgets/carry_edge_pan.dart';
 import 'media_pool_lines.dart';
 import '../input/pen_friendly_scroll_controller.dart';
 import '../input/scroller_press_hold.dart';
@@ -270,8 +270,8 @@ class _MediaPoolListState extends State<MediaPoolList> {
           Expanded(
             child: ContentScrollbar(
               controller: _down,
-              builder: (context, controller) => MediaPoolCarryPan(
-                down: controller,
+              builder: (context, controller) => CarryEdgePan(
+                scrolled: controller,
                 child: CustomScrollView(
                   controller: controller,
                   slivers: [

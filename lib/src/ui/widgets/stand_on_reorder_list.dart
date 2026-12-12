@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import '../input/control_press_claim.dart';
 import 'app_tooltip.dart';
 import 'axis_bar_gesture.dart' show OwningMultiDragGestureRecognizer;
+import 'carry_edge_pan.dart';
 
 /// Wraps a reorderable item so PRESSING it takes any open tooltip down.
 ///
@@ -110,15 +111,47 @@ class _StandOnReorderListState extends State<StandOnReorderList> {
   /// having no LIVE tooltip at drag start did.
   bool _reordering = false;
 
+  /// Pans the list while a row is carried at its edge, per move, as the
+  /// brush grid and the layer rail pan theirs ([CarryEdgePan],
+  /// 🗣️F-702-Q8: 「브러시 격자 · 탭 줄도 레일처럼」).
+  final GlobalKey<CarryEdgePanState> _pan = GlobalKey<CarryEdgePanState>();
+
+  /// What scrolls the list: the caller's, or the list's own.
+  ScrollController? _ownScroll;
+
+  ScrollController get _scrolled =>
+      widget.scrollController ?? (_ownScroll ??= ScrollController());
+
   @override
-  Widget build(BuildContext context) => ReorderableListView.builder(
+  void dispose() {
+    _ownScroll?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => CarryEdgePan(
+    key: _pan,
+    scrolled: _scrolled,
+    child: _list(),
+  );
+
+  Widget _list() => ReorderableListView.builder(
     key: widget.listKey,
-    scrollController: widget.scrollController,
+    scrollController: _scrolled,
+    // ⛔Flutter's own edge scroll is the list's, and it goes on under a
+    // still hand: refused while a row is carried — it stands down for a
+    // view that takes no offset from the hand — so the one law pans
+    // ([CarryEdgePan]). The offset it hands is a jump, which a view that
+    // takes none from the hand still takes.
+    physics: _reordering ? const NeverScrollableScrollPhysics() : null,
     padding: widget.padding,
     header: widget.header,
     buildDefaultDragHandles: false,
     itemCount: widget.itemCount,
-    onReorderStart: (_) => setState(() => _reordering = true),
+    onReorderStart: (_) {
+      _pan.currentState?.carrying = true;
+      setState(() => _reordering = true);
+    },
     // 🚨★★★THE FLAG OUTLIVES THE DROP BY A FRAME (유저 2026-09-01, F-60,
     // with the recipe: 「3번째 브러시 그룹을 드래그해서 4번째랑
     // 자리바꾸기 … 커밋될때? 끝날때 빨간화면떴어」).
@@ -142,6 +175,7 @@ class _StandOnReorderListState extends State<StandOnReorderList> {
     // ⚠️A post-frame callback, not a timer: the next frame is exactly when
     // the revival is over and no more than that.
     onReorderEnd: (_) {
+      _pan.currentState?.carrying = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) {
           return;

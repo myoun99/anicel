@@ -11,7 +11,7 @@ import '../theme/app_theme.dart';
 import '../timeline/timeline_grid_metrics.dart' show timelineLayerRowHeightIn;
 import '../widgets/content_scrollbar.dart';
 import 'media_asset_kind_icon.dart';
-import 'media_pool_carry_pan.dart';
+import '../widgets/carry_edge_pan.dart';
 import 'media_pool_lines.dart';
 import 'media_pool_pictures.dart';
 
@@ -112,8 +112,8 @@ class _MediaPoolIconsState extends State<MediaPoolIcons> {
     // leaves.
     return ContentScrollbar(
       controller: _down,
-      builder: (context, controller) => MediaPoolCarryPan(
-        down: controller,
+      builder: (context, controller) => CarryEdgePan(
+        scrolled: controller,
         child: LayoutBuilder(
           builder: (view, room) {
             final grid = _Grid.across(room.maxWidth, captionHeight);

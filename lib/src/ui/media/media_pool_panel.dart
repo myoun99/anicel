@@ -42,7 +42,7 @@ import '../widgets/static_raster.dart';
 import 'media_asset_drag_data.dart';
 import 'media_asset_kind_icon.dart';
 import 'media_drop_verdict.dart';
-import 'media_pool_carry_pan.dart';
+import '../widgets/carry_edge_pan.dart';
 import 'media_pool_drag_chip.dart';
 import 'media_pool_folder_doors.dart';
 import 'media_pool_lines.dart';
@@ -1595,9 +1595,9 @@ class MediaPoolPanel extends StatelessWidget {
     required bool picked,
   }) => Builder(
     builder: (context) {
-      // The view pans while it carries (F-702 ⑦, [MediaPoolCarryPan]); told
+      // The view pans while it carries (F-702 ⑦, [CarryEdgePan]); told
       // of the end by the two that are heard after the line is gone.
-      final pan = MediaPoolCarryPan.of(context);
+      final pan = CarryEdgePan.of(context);
       void carrying(bool now) => pan?.carrying = now;
       return OwningDraggable<T>(
         key: ValueKey<String>(key),
