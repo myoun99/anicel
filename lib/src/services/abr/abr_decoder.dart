@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../../models/brush_blend_mode.dart';
+import '../../models/brush_correction.dart';
 import '../../models/separable_blend_mode.dart';
 import '../../models/brush_preset.dart';
 import '../../models/brush_preset_id.dart';
@@ -333,7 +334,7 @@ Future<BrushPreset?> _presetFromBrushDescriptor(
   // the default has nothing to pin, so R26 #10 still holds for it. Every
   // brush in the packs to hand says `Nrml`, so nothing locks today.
   //
-  // Smoothing stays unread — that one really is a hand setting.
+  // Smoothing imports as the brush's 손떨림 보정 ([_correctionOf]).
   final toolOptions = entry.childDescriptor('toolOptions');
   final opacityPercent = toolOptions?.numberValue('Opct') ?? 100.0;
   final flowPercent = toolOptions?.numberValue('flow') ?? 100.0;
@@ -602,6 +603,7 @@ Future<BrushPreset?> _presetFromBrushDescriptor(
       textureDensity: textureDensity,
       textureMode: textureMode,
       blendMode: blendMode,
+      correction: _correctionOf(toolOptions),
     ),
   );
 }
@@ -817,6 +819,7 @@ BrushSettings _settingsForTip(
   double textureDensity = 1.0,
   BrushTextureMode textureMode = BrushTextureMode.multiply,
   BrushBlendMode blendMode = BrushBlendMode.color,
+  BrushCorrection correction = const BrushCorrection(),
 }) {
   final settings = BrushSettings(
     size: diameterPixels.isFinite && diameterPixels > 0 ? diameterPixels : 24,
@@ -844,6 +847,7 @@ BrushSettings _settingsForTip(
     textureDensity: textureDensity,
     textureMode: textureMode,
     blendMode: blendMode,
+    correction: correction,
   );
   if (dualWay == null) {
     return settings;
@@ -856,6 +860,35 @@ BrushSettings _settingsForTip(
     dualScatterRadiusRatio: scatter.radiusRatio,
     dualScatterCount: scatter.count,
     dualScatterBothAxes: scatter.bothAxes,
+  );
+}
+
+/// The brush's 손떨림 보정 off the smoothing Photoshop keeps with its tool
+/// settings ([toolOptions]): `smoothingValue`, on a 0..255 scale, as the
+/// whole percent the options bar shows (26 → 10, 168 → 66) where its
+/// `smoothing` is on — and our 0 where it is off or holds no value, as a
+/// Clip Studio file without its 手ブレ補正 reads (F-418-Q6).
+///
+/// 🗣️brush-readers-drop-settings-the-app-has-Q2 (유저 2026-12-12):
+/// 「가져온다 — 두 리더 한 법」 — the Clip Studio reader's 手ブレ補正
+/// (`sut_decoder` `_correctionOf`). -Q3 (유저 12-12): Gouache Detail's 26
+/// shows as 「10% 로 나온다」 — the scale is 0..255 (the file's `Smoo`
+/// keeps the same percent where it has one). ↩️Unread since 07-27 (#749)
+/// as a hand setting.
+///
+/// ⚠️-Q4 open: `smoothing` may be Brush Settings' 滑らかさ checkbox rather
+/// than the value's switch — three of NOAH's brushes keep 168 (66%) with it
+/// off, and read as 0 here until the user says what Photoshop shows.
+BrushCorrection _correctionOf(PsDescriptor? toolOptions) {
+  final value = toolOptions?.numberValue('smoothingValue');
+  return BrushCorrection(
+    stabilization:
+        toolOptions?['smoothing'] == true && value != null && value.isFinite
+        ? (value / 2.55).roundToDouble().clamp(
+            0.0,
+            BrushCorrection.maxStabilization,
+          )
+        : 0,
   );
 }
 

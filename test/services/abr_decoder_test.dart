@@ -20,12 +20,17 @@ import 'abr_test_builder.dart';
 ///
 /// With [dualWay] the dual tip has a spacing, angle, roundness and
 /// scatter of its own, under the keys the main tip's are written with.
+///
+/// Its tool settings keep [smoothing] on or off, with the options bar's
+/// [smoothingValue] where one is given — none, as older Photoshops wrote.
 Uint8List _descPayload({
   required String sampledUuid,
   int angleControl = 6,
   String mainBlend = 'Mltp',
   String? dualBlend,
   bool dualWay = false,
+  bool smoothing = true,
+  double? smoothingValue,
 }) {
   final desc = AbrBytes();
   desc.i32(16); // descriptor version
@@ -44,13 +49,13 @@ Uint8List _descPayload({
   desc.i32(14);
   desc.key('Nm  ');
   desc.text('Fancy Chalk');
-  // Photoshop's tool-settings bundle: opacity and flow import, blend mode
-  // and smoothing must NOT (they are hand settings, R26 #10).
+  // Photoshop's tool-settings bundle: opacity, flow and smoothing import,
+  // a normal blend mode locks nothing (R26 #10).
   desc.key('toolOptions');
   desc.asciiChars('Objc');
   desc.unicode('');
   desc.key('PbTl');
-  desc.i32(4);
+  desc.i32(smoothingValue == null ? 4 : 5);
   desc.key('Opct');
   desc.asciiChars('long');
   desc.i32(70);
@@ -63,7 +68,12 @@ Uint8List _descPayload({
   desc.key(mainBlend);
   desc.key('smoothing');
   desc.asciiChars('bool');
-  desc.u8(1);
+  desc.u8(smoothing ? 1 : 0);
+  if (smoothingValue != null) {
+    desc.key('smoothingValue');
+    desc.asciiChars('doub');
+    desc.f64(smoothingValue);
+  }
   desc.key('dualBrush');
   desc.asciiChars('Objc');
   desc.unicode('');
@@ -210,6 +220,8 @@ Uint8List _fixtureAbr({
   String mainBlend = 'Mltp',
   String? dualBlend,
   bool dualWay = false,
+  bool smoothing = true,
+  double? smoothingValue,
 }) {
   final samp = AbrBytes();
   writeSampEntry(
@@ -268,6 +280,8 @@ Uint8List _fixtureAbr({
             mainBlend: mainBlend,
             dualBlend: dualBlend,
             dualWay: dualWay,
+            smoothing: smoothing,
+            smoothingValue: smoothingValue,
           );
     write8bimSection(file, 'desc', payload);
   }
@@ -430,6 +444,40 @@ void main() {
         );
         expect(chalk.settings.blendMode, mode, reason: term);
       }
+    });
+
+    test('🗣️the smoothing kept with the tool settings is the brush\'s '
+        'stabilization, on the scale the options bar shows it — none where '
+        'it is off or holds no value', () async {
+      // brush-readers-drop-settings-the-app-has-Q2 (유저 2026-12-12) 「가져온다
+      // — 두 리더 한 법」; -Q3: Gouache Detail keeps 26, and Photoshop
+      // shows 「10% 로 나온다」 — a 0..255 scale. 168 is NOAH's.
+      Future<double> stabilizationOf({
+        bool smoothing = true,
+        double? smoothingValue,
+      }) async => (await decodeAbrBrushFile(
+        _fixtureAbr(smoothing: smoothing, smoothingValue: smoothingValue),
+        sourceName: 'fixture',
+      )).presets
+          .firstWhere((p) => p.name == 'Fancy Chalk')
+          .settings
+          .correction
+          .stabilization;
+
+      expect(await stabilizationOf(smoothingValue: 26), 10);
+      expect(await stabilizationOf(smoothingValue: 168), 66);
+      expect(await stabilizationOf(smoothingValue: 255), 100);
+      expect(
+        await stabilizationOf(smoothing: false, smoothingValue: 26),
+        0,
+        reason: 'off',
+      );
+      expect(
+        await stabilizationOf(),
+        0,
+        reason: 'no value: our 0, as a Clip Studio file without its '
+            '手ブレ補正 reads (F-418-Q6)',
+      );
     });
 
     test('a dual tip combines through linear burn and hard mix', () async {
