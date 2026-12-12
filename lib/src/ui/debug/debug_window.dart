@@ -121,10 +121,12 @@ class _DebugWindowState extends State<DebugWindow> {
   DebugReading _read(FrameStatsSnapshot? stats) {
     final sessions =
         DebugWindow.openSessions?.call() ?? const <EditorSessionManager>[];
+    // Read once: each ask of the engine's blocks begins its next read.
+    final blocks = appGpuEngineOpen.value?.allocatorBlocks;
     return (
       stats: stats,
       census: collectMemoryCensus(sessions),
-      blocks: appGpuEngineOpen.value?.allocatorBlocks,
+      blocks: blocks,
       budgets: budgetLines(sessions),
       stroke: StrokeByTheSpan.lines(),
       press: PressAftermath.lines(),
@@ -132,7 +134,7 @@ class _DebugWindowState extends State<DebugWindow> {
       stages: EngineStages.summary,
       clocked: appGpuEngineOpen.value?.clocked ?? false,
       paths: collectRuntimePathReport(),
-      engine: [...engineLines(), RepaintCause.bakeLine()],
+      engine: [...engineLines(blocks: blocks), RepaintCause.bakeLine()],
     );
   }
 
@@ -483,18 +485,20 @@ String blocksLine(GpuAllocatorBlocks? blocks) => switch (blocks) {
         'in $blocks',
 };
 
-/// The row of the engine's shaders' heap of views ([GpuAllocatorBlocks]):
-/// the most it has had given out at once, of all it holds. The row
-/// stands where none was said (⛔없다가 생기는 UI 금지): no engine
-/// open, none read yet, a device that makes no such heap.
+/// The engine's shaders' heap of views, on the engine's row
+/// ([GpuAllocatorBlocks]): the most it has had given out at once, of all
+/// it holds — none said where no blocks were read, or the device makes no
+/// such heap.
 ///
 /// 🔬an-empty-project-already-holds-1-8-gb (브러시/렌더링
 /// 2026-12-12): the engine made the heap smaller than wgpu's default
 /// (rust/src/device.rs `VIEWS`), and one run out refuses the next bind
-/// group — the row is what a heavy file's work is read by against it.
-String viewsLine(GpuAllocatorBlocks? blocks) => switch (blocks?.views) {
-  null => 'GPU views   —',
-  (:final most, :final held) => 'GPU views   most $most of $held',
+/// group — this is what a heavy file's work is read by against it. On the
+/// engine's row, not a row of its own: the memory column at its longest
+/// fills the Galaxy Tab's height, and the blocks' row its width.
+String viewsWords(GpuAllocatorBlocks? blocks) => switch (blocks?.views) {
+  null => 'views —',
+  (:final most, :final held) => 'views $most/$held',
 };
 
 /// Whose the app's memory is, mapping by mapping, where the OS keeps that
@@ -774,7 +778,7 @@ String _clock(int micros) {
 /// window times it. The screens' comings are counted at each, timed or
 /// not ([ScreenTexture.comingsInAll]): read here before and after, the
 /// window opened once the stall is over.
-List<String> engineLines() {
+List<String> engineLines({GpuAllocatorBlocks? blocks}) {
   final engine = appGpuEngineOpen.value;
   final unfinished = unfinishedIn(engine?.unfinishedSubmits ?? '');
   final limit = QaMemory.appMemoryLimitBytes;
@@ -784,7 +788,7 @@ List<String> engineLines() {
   return [
     if (engine == null) 'ENGINE  —',
     if (engine != null) ...[
-      'ENGINE  ${engine.adapterName}',
+      'ENGINE  ${engine.adapterName}  ${viewsWords(blocks)}',
       ' state  gone ${engine.isGone ? engine.wentBy.name : 'no'}  '
           'late waits ${engine.waitsPastTheirLimit}  '
           'unfinished $unfinished',
@@ -845,7 +849,6 @@ List<String> memoryColumnLines(DebugReading reading) {
   return [
     ...memoryLines(reading.census),
     blocksLine(reading.blocks),
-    viewsLine(reading.blocks),
     ...reading.budgets,
     ...reading.stroke,
     if (stats != null) ...FrameStatsLines.stroke(stats),

@@ -35,22 +35,22 @@ void main() {
     );
   });
 
-  test("the views' row says the most the shaders' heap has given out at "
-      'once of all it holds — and stands saying none where none was said: '
-      'no engine read, a device that makes no such heap', () {
-    expect(viewsLine(null), 'GPU views   —');
+  test("the engine's row says the most the shaders' heap has given out at "
+      'once of all it holds — and none where none was said: no blocks '
+      'read, a device that makes no such heap', () {
+    expect(viewsWords(null), 'views —');
     expect(
-      viewsLine((reserved: 0, allocated: 0, blocks: 0, views: null)),
-      'GPU views   —',
+      viewsWords((reserved: 0, allocated: 0, blocks: 0, views: null)),
+      'views —',
     );
     expect(
-      viewsLine((
+      viewsWords((
         reserved: 0,
         allocated: 0,
         blocks: 0,
         views: (most: 100, held: 65536),
       )),
-      'GPU views   most 100 of 65536',
+      'views 100/65536',
     );
   });
 
@@ -80,9 +80,8 @@ void main() {
       caught: [],
     );
     const row = 'GPU blocks  taken 64.0 MB  handed out 16.0  unused 48.0  in 1';
-    const views = 'GPU views   most 7 of 65536';
-    expect(memoryColumnLines(reading), containsAllInOrder([row, views]));
-    expect(everyLine(reading), containsAllInOrder([row, views]));
+    expect(memoryColumnLines(reading), contains(row));
+    expect(everyLine(reading), contains(row));
   });
 
   test('an engine says its blocks an ask behind: none before one was read, '
@@ -173,5 +172,13 @@ void main() {
       findsOneWidget,
       reason: 'the read the first reading began',
     );
+    expect(
+      said(RegExp('^ENGINE  .*  views ')),
+      findsOneWidget,
+      reason: "the engine's row says its heap of views",
+    );
+    if (Platform.isWindows) {
+      expect(said(RegExp(r'  views \d+/65536$')), findsOneWidget);
+    }
   });
 }
