@@ -22,6 +22,7 @@ import '../../native/engine_frame_tools.dart';
 import '../../native/screen_texture.dart' show ScreenTexture;
 import '../../services/layer_pose_matrix.dart' show LayerPlacement;
 import '../../services/playback/frame_demand.dart';
+import '../brush/canvas_floor_insets.dart' show CanvasFloorInsets;
 import '../canvas/bitmap_surface_painter.dart' show BitmapSurfacePainter;
 import '../canvas/canvas_layer_stack_view.dart'
     show
@@ -1625,6 +1626,17 @@ const int _screenRoom = 3 * _screenMargin;
 /// ([_holdsOver]): a box a few pixels across is not held in a texture a
 /// canvas's step on a side. One a zoom grows past its texture stands on
 /// what it outgrew till the next shows ([EngineScreenTexture.replaced]).
+///
+/// And the floor's ([_RenderFrameScreen._floorsOwn]): the side step is
+/// there so a panel dragged a pixel at a time opens another texture once a
+/// step (관제 2026-11-09 E②), and the floor's box is no panel's to drag —
+/// the docks float over it, and only the window sizes it. 🗣️관제 12-12
+/// 17:25 (card an-empty-project-holds-timeline-screens-and-idle-slots ⓑ,
+/// 유저 확인은 관제가 청함): a window dragged at its edge opens the floor's
+/// anew every 64 px, for what the step spared — 🔬the floor of an empty
+/// project in a 2880×1814 window at 1.5 held 3584×2560 × three surfaces,
+/// 105 MiB, for a box of 2736×1742 (test VM, as the Surface's debug window
+/// counted it); 3136×2176, 78 MiB, at this step.
 const int _windowSideStep = 64;
 
 /// What of a box its screen holds, in the box's device pixels: the [rect]
@@ -1763,8 +1775,13 @@ class _FrameScreen extends LeafRenderObjectWidget {
   final Offset? placedOnPanel;
 
   @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderFrameScreen(view, windowed: panel != null)..takeFrom(this);
+  RenderObject createRenderObject(BuildContext context) => _RenderFrameScreen(
+    view,
+    windowed: panel != null,
+    floorsOwn:
+        placedOnPanel == null &&
+        context.getInheritedWidgetOfExactType<CanvasFloorInsets>() != null,
+  )..takeFrom(this);
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) =>
@@ -1803,13 +1820,24 @@ class _FrameScreen extends LeafRenderObjectWidget {
 /// follows the hand. A pan makes nothing again — the same picture, seen
 /// from another place (관제 2026-11-15).
 class _RenderFrameScreen extends RenderBox implements StandingPicture {
-  _RenderFrameScreen(this._view, {required bool windowed})
-    : _windowed = windowed;
+  _RenderFrameScreen(
+    this._view, {
+    required bool windowed,
+    required bool floorsOwn,
+  }) : _windowed = windowed,
+       _floorsOwn = floorsOwn;
 
   final _FrameFeed _view;
 
   /// Whether this box is a cel's window's ([_FrameScreen.panel]).
   final bool _windowed;
+
+  /// Whether this box is the own of a panel lying on the floor
+  /// ([CanvasFloorInsets], [_FrameScreen.placedOnPanel] none): the window
+  /// sizes it, not a dock ([_windowSideStep]). ⛔Not a picture laid on
+  /// such a panel's paper — a conte's drawing live — which the paper's
+  /// zoom sizes, as it does in a dock.
+  final bool _floorsOwn;
 
   late final EngineScreenTexture _shownThrough = EngineScreenTexture(
     asks: () => attached,
@@ -1826,7 +1854,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       behind ? markNeedsPaint() : _showWhatIsUp();
       _tellTheOverlays();
     },
-    sideStep: _windowed ? _windowSideStep : null,
+    sideStep: _windowed || _floorsOwn ? _windowSideStep : null,
     replaced: (outgrown) => _seen.standOn(outgrown),
   );
 
