@@ -25,7 +25,7 @@ import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/timeline/effect_lane_policy.dart'
     show effectGroupLaneId, effectLaneId;
 import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
-    show timelineBlockCornerRadiusAt;
+    show timelineBlockCornerRadiusAt, timelineStandingWashColor;
 import 'package:anicel/src/ui/timeline/timeline_frame_coordinate_policy.dart'
     show timelineFrameEdge;
 
@@ -271,6 +271,23 @@ void main() {
       ),
       isFalse,
       reason: '「썸네일 제외한 띠 부분」',
+    );
+    // Painted so: in the cut's corners, over its band ground and not over
+    // its picture.
+    expect(
+      find.byKey(const ValueKey<String>('storyboard-standing-wash')),
+      paints
+        ..clipRRect(
+          rrect: RRect.fromRectAndRadius(
+            Offset.zero & stood.rect.size,
+            stood.wash.corner,
+          ),
+        )
+        ..path(
+          color: timelineStandingWashColor,
+          includes: [stood.wash.ground.first.center],
+          excludes: [block.center - stood.rect.topLeft],
+        ),
     );
   });
 

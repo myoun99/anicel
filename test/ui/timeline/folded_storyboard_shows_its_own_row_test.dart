@@ -13,6 +13,8 @@ import 'package:anicel/src/ui/session/panel_view_memory.dart';
 import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/timeline/collapsed_row_overlay.dart';
+import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
+    show timelineStandingWashColor;
 import 'package:anicel/src/ui/timeline/frame_ruler_view.dart';
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_row.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
@@ -264,6 +266,13 @@ void main() {
       'the one stood on — the same channel as the open row', (tester) async {
     await _pumpFolded(tester, storyboard: true);
     expect(standing(tester), hasLength(1));
+    // Painted as it is handed: in the cut's corners, its band ground alone.
+    expect(
+      find.byKey(const ValueKey<String>('collapsed-storyboard-cut-wash')),
+      paints
+        ..clipRRect()
+        ..path(color: timelineStandingWashColor),
+    );
   });
 
   // ↩️F-322 (유저 2026-10-09: 「콘티패널 간편오버레이가 … V행고정인데
