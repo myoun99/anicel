@@ -1051,6 +1051,46 @@ void main() {
     );
   });
 
+  // 🗣️the-section-ui-vanishes-from-the-timeline-and-conte-panels (유저
+  // 12-12): every timeline row is a region inside the dock's, and the
+  // section bands painted over the rows went under them once the dock
+  // stood still.
+  testWidgets('what is painted over a region inside a region stays over it '
+      'when the outer draws from its image', (tester) async {
+    await _pump(
+      tester,
+      Stack(
+        fit: StackFit.expand,
+        children: [
+          StillRaster(debugLabel: 'inner', child: _box()),
+          Positioned(
+            left: 0,
+            top: 0,
+            width: 40,
+            height: 60,
+            child: _box(color: _blue),
+          ),
+        ],
+      ),
+    );
+    final outer = _regionsByLabel(tester)['test']!;
+    for (var i = 0; i < 24 && !outer.debugDrawnFromImage; i += 1) {
+      await _frame(tester);
+    }
+    expect(outer.debugDrawnFromImage, isTrue, reason: '⛔premise');
+    final bytes = await captureBytes(tester);
+    expect(
+      capturePixelAt(tester, bytes, const Offset(_left + 20, _top + 30)),
+      _blue,
+      reason: 'painted after the inner region, over it',
+    );
+    expect(
+      capturePixelAt(tester, bytes, const Offset(_left + 100, _top + 100)),
+      _red,
+      reason: 'not vacuous: the inner region shows around it',
+    );
+  });
+
   group('a layer property that changes shows in the next frame', () {
     for (final MapEntry(key: what, value: build) in _layerChanges.entries) {
       testWidgets(what, (tester) async {

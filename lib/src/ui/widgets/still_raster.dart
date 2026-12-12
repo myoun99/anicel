@@ -368,9 +368,16 @@ class RenderStillRaster extends RenderProxyBox
   @override
   bool get isRepaintBoundary => true;
 
+  /// 🚨THE LAYER TELLS A REGION AROUND IT ITS BOX ([TickSceneLayer.size]):
+  /// what the outer paints over it stays over it only where it is told to
+  /// touch it ([_Strata._lay]). ↩️It said none — a box of no size, which
+  /// nothing touches — so every timeline row, a region inside the dock's,
+  /// went over the section bands painted on it once the dock stood still
+  /// (card the-section-ui-vanishes-from-the-timeline-and-conte-panels,
+  /// 유저 12-12).
   @override
   OffsetLayer updateCompositedLayer({required OffsetLayer? oldLayer}) =>
-      oldLayer is _StillLayer ? oldLayer : _StillLayer(this);
+      (oldLayer is _StillLayer ? oldLayer : _StillLayer(this))..size = size;
 
   @override
   void attach(PipelineOwner owner) {
