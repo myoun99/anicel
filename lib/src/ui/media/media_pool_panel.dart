@@ -178,6 +178,8 @@ class MediaPoolPanel extends StatelessWidget {
     this.pictures,
     this.folders = const <MediaFolder>[],
     this.folderVerbs,
+    this.takes,
+    this.onChoose,
   });
 
   final List<MediaAsset> assets;
@@ -311,6 +313,16 @@ class MediaPoolPanel extends StatelessWidget {
   /// What the pool's folders can be asked to do — null leaves every door
   /// to them off the panel.
   final MediaPoolFolderVerbs? folderVerbs;
+
+  /// Which files can be chosen where the pool is shown to choose one
+  /// (🗣️I-222-Q1, 유저 2026-12-13: 「못 받는 파일은 흐리게」) — the others
+  /// stand dim. Null: every file stands as it is.
+  final bool Function(String path)? takes;
+
+  /// Where the pool is shown to choose a file (I-222-Q1 「두 번 누르기도
+  /// 됨」): a double click on one it [takes] chooses it, in place of
+  /// opening it ([onOpenAsset]); on one it does not, nothing.
+  final void Function(MediaAsset asset)? onChoose;
 
   static MediaPoolFacts? _nothingRead(String path) => null;
   static AudioPeaks? _nothingHeard(String path) => null;
@@ -736,7 +748,7 @@ class MediaPoolPanel extends StatelessWidget {
             line,
             drawn,
             (pitch: timelineLayerRowHeightIn(context), boxesTo: null),
-            _nameOf(context, line, drawn),
+            _asTaken(line, _nameOf(context, line, drawn)),
           ),
         ),
       ),
@@ -1243,9 +1255,22 @@ class MediaPoolPanel extends StatelessWidget {
     MediaPoolFolderLine(:final folder) => _enter(folder.id),
   };
 
-  VoidCallback? _openFile(MediaAsset asset) => switch (onOpenAsset) {
-    null => null,
-    final open => () => open(asset),
+  VoidCallback? _openFile(MediaAsset asset) =>
+      switch ((onChoose, onOpenAsset)) {
+        (final choose?, _) => _taken(asset) ? () => choose(asset) : null,
+        (null, final open?) => () => open(asset),
+        (null, null) => null,
+      };
+
+  bool _taken(MediaAsset asset) => takes?.call(asset.path) ?? true;
+
+  /// [child] dim where it is [line]'s file and [takes] does not take it.
+  Widget _asTaken(MediaPoolLine line, Widget child) => switch (line) {
+    MediaPoolFileLine(:final asset) when !_taken(asset) => Opacity(
+      opacity: 0.4,
+      child: child,
+    ),
+    _ => child,
   };
 
   /// The pool standing in [folder] — the top of the pool for none
@@ -1466,7 +1491,10 @@ class MediaPoolPanel extends StatelessWidget {
   Widget _menusOf(MediaPoolLine line, Widget drawn) {
     final verbs = folderVerbs;
     return switch (line) {
-      MediaPoolFileLine(:final asset) => _fileMenuOf(asset, drawn),
+      MediaPoolFileLine(:final asset) => _fileMenuOf(
+        asset,
+        _asTaken(line, drawn),
+      ),
       MediaPoolFolderLine(:final folder) when verbs != null => PressMenuRegion(
         onMenu: (region, held) {
           unawaited(

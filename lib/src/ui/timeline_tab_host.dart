@@ -15,6 +15,7 @@ import '../models/ruler_marker.dart' show RulerMarkerHolder;
 import '../models/working_panel.dart';
 import 'panels/working_panel_surface.dart';
 import 'camera/camera_path_settings_rows.dart' show showCameraPathSettings;
+import 'media/media_pool_chooser.dart' show MediaFileChooser;
 import 'timeline/cut_list.dart' show cutListButton;
 import 'timeline/frame_ruler_view.dart';
 import 'timeline/layer_link_window.dart';
@@ -78,6 +79,7 @@ class TimelineTabHost extends StatefulWidget {
     required this.session,
     this.onPlaceMediaAsset,
     this.onPlaceMediaAssetBetweenLayers,
+    this.onChooseReferenceFile,
     required this.orientation,
     required this.onOrientationChanged,
     required this.pixelsPerFrame,
@@ -107,6 +109,11 @@ class TimelineTabHost extends StatefulWidget {
   /// there. Null leaves the layer area refusing the drag.
   final void Function(List<Layer> displayLayers, int slot, DroppedFiles dropped)?
   onPlaceMediaAssetBetweenLayers;
+
+  /// The file the reference popover's 「참조 대상 바꾸기」 swaps its rows to
+  /// (I-222) — the host's window holding the pool's view. Null leaves the
+  /// button dark: a surface with no pool to show has nothing to pick from.
+  final MediaFileChooser? onChooseReferenceFile;
   final TimelineOrientation orientation;
   final ValueChanged<TimelineOrientation> onOrientationChanged;
   final double pixelsPerFrame;
@@ -717,6 +724,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
                   anchorContext,
                   session: _session,
                   layerId: layerId,
+                  chooseFile: widget.onChooseReferenceFile,
                 ),
             onOpenLayerLinks: (anchorContext, layerId, kind) =>
                 showLayerLinkWindow(

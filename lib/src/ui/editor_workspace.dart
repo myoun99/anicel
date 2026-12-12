@@ -27,6 +27,7 @@ import '../services/command.dart' show Command, PressedStep;
 import '../models/project_id.dart' show ProjectId;
 import '../models/layer_id.dart';
 import '../models/media_asset.dart' show MediaAsset;
+import '../models/movie_clock.dart' show ProjectClock;
 import '../models/brush_hand_settings.dart' show brushHandSettingsRecalled;
 import '../services/brush_hand_overlay.dart';
 import '../services/brush_preset_file_service.dart';
@@ -93,17 +94,18 @@ import 'panel_pictures.dart';
 import 'import/import_dialog.dart';
 import 'open_projects.dart';
 import 'import/read_media_again.dart';
-import 'import/reference_swap_words.dart';
 import 'import/settings_rows.dart';
+import 'import/swap_reference_rows.dart';
 import 'menu/opened_files_door.dart';
 import 'menu/project_open_door.dart' show ProjectPick;
 import '../services/import/import_layer_spot.dart';
 import 'media/media_asset_drag_data.dart';
 import 'media/media_asset_drop_target.dart';
 import 'media/media_drop_verdict.dart';
+import 'media/media_pool_chooser.dart';
 import 'media/media_pool_folder_doors.dart';
 import 'media/media_pool_panel.dart';
-import 'media/media_pool_picks.dart' show mediaPoolItemsApart;
+import 'media/media_pool_picks.dart' show MediaPoolPicks, mediaPoolItemsApart;
 import 'media/media_pool_view.dart';
 import 'media/media_preset_flow.dart';
 import 'media/media_sync_flow.dart';
@@ -2702,46 +2704,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       return;
     }
     await _door.open(context, [grant]);
-  }
-
-  /// A reference row shows [path] instead of its file (I-47) — no window:
-  /// the row keeps every answer it already gave (Q1 2026-09-27: 「창 없이
-  /// 바로 바꾼다 (언두 하나)」). A file that would not come in is said, as the
-  /// window would have said it — and why ([referenceSwapWords]).
-  ///
-  /// 🗣️F-551 (유저 2026-11-04) · Q1 「전부 늘 띄운다」: the file read in and
-  /// laid behind the app's wait window, under the row's name — a wait, not
-  /// the import window Q1 2026-09-27 left out.
-  Future<void> _swapReference(LayerId layerId, String path) async {
-    final session = widget.session;
-    final swapped = await AppWaitWindow(
-      title: session.layerById(layerId)?.name ?? AppText.strings.commonReplace,
-      runningLabel: AppText.strings.workProgressRunning,
-      windowKey: const ValueKey<String>('reference-swap-progress'),
-    ).standBehind(context, (_) async {
-      final swapped = await session.importDoors.swapReference(
-        layerId: layerId,
-        path: path,
-      );
-      await WidgetsBinding.instance.endOfFrame;
-      return swapped;
-    });
-    if (!mounted) {
-      return;
-    }
-    final words = referenceSwapWords(
-      swapped,
-      path,
-      session.repository.requireProject(),
-    );
-    if (words == null || !mounted) {
-      return;
-    }
-    await showAppNotice(
-      context,
-      title: AppText.strings.commonNotice,
-      message: words,
-    );
   }
 
   /// The one import window, from whichever entrance asked for it — done

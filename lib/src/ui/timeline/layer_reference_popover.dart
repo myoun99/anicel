@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
+import '../../models/reference_swap.dart' show referenceSwapFor;
 import '../editor_session_manager.dart';
 import '../import/read_media_again.dart';
+import '../import/swap_reference_rows.dart';
 import '../input/control_press_claim.dart';
 import '../media/media_asset_pool_state.dart';
+import '../media/media_pool_chooser.dart' show MediaFileChooser;
 import '../session/project_import_doors.dart' show ProjectImportDoors;
 import '../text/app_strings.dart';
 import '../theme/app_theme.dart';
@@ -47,6 +50,7 @@ Future<void> showLayerReferencePopover(
   BuildContext anchorContext, {
   required EditorSessionManager session,
   required LayerId layerId,
+  MediaFileChooser? chooseFile,
 }) async {
   // 🚨MEASURED ONCE, HERE, AND CARRIED IN. The window's height is settled
   // before it opens, so the line it makes room for has to be the same line
@@ -76,6 +80,7 @@ Future<void> showLayerReferencePopover(
       session: session,
       layerId: layerId,
       shortfall: shortfall,
+      chooseFile: chooseFile,
       press: (work) {
         pressed = work;
         close();
@@ -129,11 +134,15 @@ class _LayerReferencePopover extends StatelessWidget {
     required this.session,
     required this.layerId,
     required this.shortfall,
+    required this.chooseFile,
     required this.press,
   });
 
   final EditorSessionManager session;
   final LayerId layerId;
+
+  /// Where 「참조 대상 바꾸기」 picks its file — null leaves it dark.
+  final MediaFileChooser? chooseFile;
 
   /// Project frames the worst row runs past its source, 0 when none does —
   /// measured by [showLayerReferencePopover], because the window's height
@@ -208,6 +217,8 @@ class _LayerReferencePopover extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               _readAgainButton(targets),
+              const SizedBox(width: 6),
+              _swapButton(targets),
             ],
           ),
         ],
@@ -238,6 +249,40 @@ class _LayerReferencePopover extends StatelessWidget {
       onPressed: paths.any(ProjectImportDoors.readsAgain)
           ? () => press((host) => readMediaAgain(host, session, paths))
           : null,
+    );
+  }
+
+  /// 🗣️I-222 (유저 2026-12-13): 「참조 대상 바꾸기」 — 「기존에 드래그드롭으로
+  /// 참조변경하는 기능 있으니 통일할거 통일」: the file picked in the pool's
+  /// view (-Q1 「풀 보기를 담은 작은 창」) is shown by the rows the press acts
+  /// on, as a file let go on one of them is ([swapReferenceRows]). A file
+  /// is taken where one of them takes it (`referenceSwapFor`, the drop's
+  /// judge) — the others are left as they are. Dark where the host has no
+  /// pool to show, or the pool holds no file one of them would take.
+  Widget _swapButton(List<Layer> targets) {
+    bool takes(String path) =>
+        targets.any((layer) => referenceSwapFor(layer, path) != null);
+    final choose = chooseFile;
+    final any = session.mediaPool.mediaAssets.any(
+      (asset) => takes(asset.path),
+    );
+    return AppIconButton(
+      keyValue: 'layer-reference-swap',
+      tooltip: AppText.strings.tlReferenceSwap,
+      icon: const Icon(Icons.swap_horiz),
+      outlined: true,
+      // The refresh's box, so the row stands as high as it did.
+      size: const AppIconButtonBox(width: 20, height: 20, iconSize: 16),
+      onPressed: choose == null || !any
+          ? null
+          : () => press((host) async {
+              final path = await choose(host, takes);
+              if (path != null && host.mounted) {
+                await swapReferenceRows(host, session, [
+                  for (final layer in targets) layer.id,
+                ], path);
+              }
+            }),
     );
   }
 

@@ -1068,110 +1068,9 @@ class _WorkspaceTabs {
               ),
             ),
           ),
-          builder: (context) => ListenableBuilder(
-            // I-97: a sheet's photo is a use as well, and a sheet's ink is
-            // written without the session saying so.
-            listenable: Listenable.merge([
-              _state.widget.session,
-              _state.widget.session.mediaPool.sheetPhotoWrites,
-              // The pool's columns: a file's facts as they are read, and how
-              // the pool shows its files.
-              _state.widget.session.mediaPool.mediaFactsRead,
-              _state._mediaPoolView,
-            ]),
-            builder: (context, _) => MediaPoolPanel(
-              assets: _state.widget.session.mediaPool.mediaAssets,
-              picks: _state.widget.session.mediaPoolPicks,
-              folders: _state.widget.session.mediaPool.mediaFolders,
-              folderVerbs: MediaPoolFolderVerbs(
-                add: _state.widget.session.mediaPool.addMediaFolder,
-                rename: _state.widget.session.mediaPool.renameMediaFolder,
-                toggle:
-                    _state.widget.session.mediaPool.toggleMediaFolderCollapsed,
-                move: _state.widget.session.mediaPool.moveIntoMediaFolder,
-                moveBeside: _state.widget.session.mediaPool.moveMediaBeside,
-                delete: _state.widget.session.mediaPool.deleteMediaFolder,
-                filesIn: _state.widget.session.mediaPool.mediaAssetsInFolder,
-                holds: _state.widget.session.mediaPool.mediaFolderHolds,
-              ),
-              // F-118: one list per file — the mark, its window and the
-              // remove's question all read the session's answer.
-              usesOf: (path) => _state.widget.session.mediaPool
-                  .mediaAssetUses(path)
-                  .map(
-                    (use) => mediaAssetUseLine(
-                      use,
-                      framePlace: _state.widget.session.framePlaceLabel,
-                    ),
-                  ),
-              onRenameAsset: _state.widget.session.mediaPool.renameMediaAsset,
-              onRelinkAsset: (oldPath, newPath, grants) {
-                // The token first: the relink itself is undoable and the
-                // grant is not, so recording it before the path moves
-                // keeps the two from disagreeing about which file the
-                // session may read.
-                _state.widget.session.mediaGrants.rememberMediaGrants(grants);
-                unawaited(
-                  _state.widget.session.mediaPool.relinkMediaAsset(oldPath, newPath),
-                );
-              },
-              // RELINK-2: the loss banner reads the session's cached
-              // answer rather than probing the disk per row.
-              missingPaths: _state.widget.session.mediaPool.missingMediaPaths,
-              modifiedTimes: _state.widget.session.mediaPool.mediaModifiedTimes,
-              // 유저 2026-08-30: 「아무튼 실제크기」 — what a carried asset
-              // occupies compressed, rather than the length its file had
-              // when it was registered.
-              storedBytes: _state.widget.session.projectFile.mediaStoredBytes,
-              conformBytes:
-                  _state.widget.session.projectFile.conformStoredBytes,
-              onRelinkMissing: () =>
-                  runMediaRelinkFlow(context, _state.widget.session),
-              onRemoveAsset: _state.widget.session.mediaPool.removeMediaAsset,
-              onPromoteAsset:
-                  _state.widget.session.mediaPool.promoteMediaAssetIntoProject,
-              onExportAssetWav: (asset) =>
-                  _state._exportAssetWav(context, asset),
-              onOpenAsset: (asset) => _state._openAssetInViewer(
-                asset,
-                tabId: EditorWorkspace.mediaViewerTabId,
-              ),
-              onOpenAssetInSubViewer: (asset) => _state._openAssetInViewer(
-                asset,
-                tabId: EditorWorkspace.mediaViewerSubTabId,
-              ),
-              onPlaceAsset: (asset) => _state._openImportWindow(
-                initialPaths: [asset.path],
-                placeOnly: true,
-              ),
-              onEditPreset: (asset) => unawaited(
-                editMediaPreset(
-                  context,
-                  _state.widget.session,
-                  asset,
-                  pictures: _state._views._poolPictures,
-                ),
-              ),
-              onSync: (asset) => unawaited(
-                syncMediaPlaces(context, _state.widget.session, asset),
-              ),
-              onReadAssetAgain: (asset) => unawaited(
-                readMediaAgain(context, _state.widget.session, {asset.path}),
-              ),
-              view: _state._mediaPoolView.value,
-              onView: (view) => _state._mediaPoolView.value = view,
-              factsOf: _state.widget.session.mediaPool.mediaFactsOf,
-              // A sound's waveform where its conform is held — never asking
-              // for one (`heldPeaksFor`).
-              soundOf: _state.widget.session.audioConformStore.heldPeaksFor,
-              clock: (
-                rate: _state.widget.session.projectSettings.projectFrameRate,
-                speed: _state.widget.session.repository
-                    .requireProject()
-                    .audioSpeed,
-              ),
-              pictures: _state._views._poolPictures,
-            ),
+          builder: (context) => _mediaPoolPanel(
+            picks: _state.widget.session.mediaPoolPicks,
+            view: _state._mediaPoolView,
           ),
         );
       case EditorWorkspace.mediaViewerTabId:
@@ -1238,6 +1137,9 @@ class _WorkspaceTabs {
             host: (context) => TimelineTabHost(
               session: _state.widget.session,
               transformOptions: _state._transformOptions,
+              // 🗣️I-222: the reference popover's 「참조 대상 바꾸기」 picks its
+              // file in the pool's own view.
+              onChooseReferenceFile: _chooseReferenceFile,
               // A pool row dropped on a drawing layer: select what it
               // landed on, then open the place window with the file
               // already decided. The drop FILLS the answers and the
@@ -1265,7 +1167,11 @@ class _WorkspaceTabs {
                   frameIndex: frameIndex,
                 );
                 if (spot is ReferenceSwapSpot) {
-                  unawaited(_state._swapReference(layerId, dropped.held));
+                  unawaited(
+                    swapReferenceRows(_state.context, session, [
+                      layerId,
+                    ], dropped.held),
+                  );
                   return;
                 }
                 unawaited(
@@ -1619,6 +1525,172 @@ class _WorkspaceTabs {
       _state._layout.selectTab(EditorWorkspace.centerGroupId, tabId);
     });
   }
+
+  /// The media pool's view of the session's pool — the pool panel's, and
+  /// the one in the window the reference popover's 「참조 대상 바꾸기」
+  /// opens (🗣️I-222-Q1, 유저 2026-12-13: 「풀 보기를 담은 작은 창」): ONE
+  /// construction, each view with its own [picks] and its own [view] —
+  /// where it stands and how it shows its files. [takes] and [onChoose]
+  /// are the window's ([MediaPoolPanel.takes]).
+  ///
+  /// Drawn again as the session changes; as a sheet's photo is written
+  /// (I-97: a sheet's photo is a use as well, and a sheet's ink is written
+  /// without the session saying so); as a file's facts are read, which the
+  /// pool's columns show; and as [view] moves.
+  Widget _mediaPoolPanel({
+    required MediaPoolPicks picks,
+    required ValueNotifier<MediaPoolView> view,
+    bool Function(String path)? takes,
+    void Function(MediaAsset asset)? onChoose,
+  }) {
+    final session = _state.widget.session;
+    final pool = session.mediaPool;
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        session,
+        pool.sheetPhotoWrites,
+        pool.mediaFactsRead,
+        view,
+      ]),
+      builder: (context, _) => MediaPoolPanel(
+        assets: pool.mediaAssets,
+        picks: picks,
+        folders: pool.mediaFolders,
+        folderVerbs: _poolFolderVerbs(),
+        usesOf: _poolUsesOf,
+        onRenameAsset: pool.renameMediaAsset,
+        onRelinkAsset: _relinkPoolAsset,
+        // RELINK-2: the loss banner reads the session's cached
+        // answer rather than probing the disk per row.
+        missingPaths: pool.missingMediaPaths,
+        modifiedTimes: pool.mediaModifiedTimes,
+        // 유저 2026-08-30: 「아무튼 실제크기」 — what a carried asset
+        // occupies compressed, rather than the length its file had
+        // when it was registered.
+        storedBytes: session.projectFile.mediaStoredBytes,
+        conformBytes: session.projectFile.conformStoredBytes,
+        onRelinkMissing: () => runMediaRelinkFlow(context, session),
+        onRemoveAsset: pool.removeMediaAsset,
+        onPromoteAsset: pool.promoteMediaAssetIntoProject,
+        onExportAssetWav: (asset) => _state._exportAssetWav(context, asset),
+        onOpenAsset: _openPoolAsset,
+        onOpenAssetInSubViewer: _openPoolAssetInTheSubViewer,
+        onPlaceAsset: _placePoolAsset,
+        onEditPreset: (asset) => _editPoolPreset(context, asset),
+        onSync: (asset) => unawaited(syncMediaPlaces(context, session, asset)),
+        onReadAssetAgain: (asset) =>
+            unawaited(readMediaAgain(context, session, {asset.path})),
+        view: view.value,
+        onView: (next) => view.value = next,
+        factsOf: pool.mediaFactsOf,
+        // A sound's waveform where its conform is held — never asking
+        // for one (`heldPeaksFor`).
+        soundOf: session.audioConformStore.heldPeaksFor,
+        clock: _projectClock(),
+        pictures: _state._views._poolPictures,
+        takes: takes,
+        onChoose: onChoose,
+      ),
+    );
+  }
+
+  /// What the pool's folders can be asked to do — the session pool's.
+  MediaPoolFolderVerbs _poolFolderVerbs() {
+    final pool = _state.widget.session.mediaPool;
+    return MediaPoolFolderVerbs(
+      add: pool.addMediaFolder,
+      rename: pool.renameMediaFolder,
+      toggle: pool.toggleMediaFolderCollapsed,
+      move: pool.moveIntoMediaFolder,
+      moveBeside: pool.moveMediaBeside,
+      delete: pool.deleteMediaFolder,
+      filesIn: pool.mediaAssetsInFolder,
+      holds: pool.mediaFolderHolds,
+    );
+  }
+
+  /// F-118: one list per file — the mark, its window and the remove's
+  /// question all read the session's answer.
+  Iterable<String> _poolUsesOf(String path) {
+    final session = _state.widget.session;
+    return session.mediaPool
+        .mediaAssetUses(path)
+        .map(
+          (use) => mediaAssetUseLine(
+            use,
+            framePlace: session.framePlaceLabel,
+          ),
+        );
+  }
+
+  /// A pool file pointed at [newPath] — the token first: the relink itself
+  /// is undoable and the grant is not, so recording it before the path
+  /// moves keeps the two from disagreeing about which file the session may
+  /// read.
+  void _relinkPoolAsset(
+    String oldPath,
+    String newPath,
+    List<FolderGrant> grants,
+  ) {
+    final session = _state.widget.session;
+    session.mediaGrants.rememberMediaGrants(grants);
+    unawaited(session.mediaPool.relinkMediaAsset(oldPath, newPath));
+  }
+
+  void _openPoolAsset(MediaAsset asset) => _state._openAssetInViewer(
+    asset,
+    tabId: EditorWorkspace.mediaViewerTabId,
+  );
+
+  void _openPoolAssetInTheSubViewer(MediaAsset asset) =>
+      _state._openAssetInViewer(
+        asset,
+        tabId: EditorWorkspace.mediaViewerSubTabId,
+      );
+
+  /// The import window in its PLACE mode, on [asset].
+  void _placePoolAsset(MediaAsset asset) => unawaited(
+    _state._openImportWindow(initialPaths: [asset.path], placeOnly: true),
+  );
+
+  void _editPoolPreset(BuildContext context, MediaAsset asset) => unawaited(
+    editMediaPreset(
+      context,
+      _state.widget.session,
+      asset,
+      pictures: _state._views._poolPictures,
+    ),
+  );
+
+  /// The project's clock — its rate and the speed its sounds play at.
+  ProjectClock _projectClock() {
+    final session = _state.widget.session;
+    return (
+      rate: session.projectSettings.projectFrameRate,
+      speed: session.repository.requireProject().audioSpeed,
+    );
+  }
+
+  /// The file the reference popover's 「참조 대상 바꾸기」 swaps its rows to
+  /// (🗣️I-222-Q1): the window holding the pool's view, standing where the
+  /// pool stands, its files taken where [takes] takes them — null for none.
+  Future<String?> _chooseReferenceFile(
+    BuildContext context,
+    bool Function(String path) takes,
+  ) => showMediaPoolChooser(
+    context,
+    MediaPoolChooser(
+      title: AppText.strings.tlReferenceSwap,
+      standing: _state._mediaPoolView.value,
+      takes: takes,
+      pool: (picks, view, onChoose) => _mediaPoolPanel(
+        picks: picks,
+        view: view,
+        takes: takes,
+        onChoose: onChoose,
+      ),
+    ),
+  );
 }
 
 /// What the tool settings show of the session ([_WorkspaceTabs

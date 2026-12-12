@@ -1131,6 +1131,10 @@ enum AppStrings {
   String get tlLayerReference => _s('tlLayerReference');
   String get tlSelectedLayers => _s('tlSelectedLayers');
 
+  /// The reference popover's swap — its tooltip, and the title of the
+  /// window it picks the file in (🗣️I-222, 유저 2026-12-13).
+  String get tlReferenceSwap => _s('tlReferenceSwap');
+
   /// The reference popover's warning line: the row runs [frames] PROJECT
   /// frames past the end of the file it points at (유저 2026-09-12).
   ///
@@ -4244,6 +4248,7 @@ enum AppStrings {
     'tlLayerReference': 'Reference',
     'tlReferenceSourceShort': 'Runs {n} frames past the source',
     'tlSelectedLayers': 'Selected layers',
+    'tlReferenceSwap': 'Swap the reference',
     'tlAudioGroup': 'Audio',
     'tlSoundVolume': 'Volume',
     'tlNameTagGroup': 'Name Tag',
@@ -6374,6 +6379,7 @@ enum AppStrings {
     'tlLayerReference': '参照',
     'tlReferenceSourceShort': '素材より{n}フレーム長い',
     'tlSelectedLayers': '選択したレイヤー',
+    'tlReferenceSwap': '参照先を差し替え',
     'tlAudioGroup': '音声',
     'tlSoundVolume': '音量',
     'tlNameTagGroup': 'ネームタグ',
@@ -8509,6 +8515,7 @@ enum AppStrings {
     'tlLayerReference': '참조',
     'tlReferenceSourceShort': '원본보다 {n}프레임 깁니다',
     'tlSelectedLayers': '선택한 레이어',
+    'tlReferenceSwap': '참조 대상 바꾸기',
     'tlAudioGroup': '오디오',
     'tlSoundVolume': '볼륨',
     'tlNameTagGroup': '이름표',
@@ -10802,6 +10809,7 @@ enum AppStrings {
     'tlLayerReference': 'Référence',
     'tlReferenceSourceShort': 'Dépasse la source de {n} images',
     'tlSelectedLayers': 'Calques sélectionnés',
+    'tlReferenceSwap': 'Remplacer la référence',
     'tlAudioGroup': 'Audio',
     'tlSoundVolume': 'Volume',
     'tlNameTagGroup': 'Étiquette',
@@ -12847,6 +12855,7 @@ enum AppStrings {
     'tlLayerReference': '引用',
     'tlReferenceSourceShort': '超出素材{n}帧',
     'tlSelectedLayers': '所选图层',
+    'tlReferenceSwap': '替换参照对象',
     'tlAudioGroup': '音频',
     'tlSoundVolume': '音量',
     'tlNameTagGroup': '名字条',

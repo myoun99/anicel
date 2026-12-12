@@ -566,6 +566,7 @@ void main() {
     'mediaReferencedState': (s) => s.mediaReferencedState,
     'tlLayerReference': (s) => s.tlLayerReference,
     'tlSelectedLayers': (s) => s.tlSelectedLayers,
+    'tlReferenceSwap': (s) => s.tlReferenceSwap,
     'projectFileVanished': (s) => s.projectFileVanished,
     'gpuRefusedNotice': (s) => s.gpuRefusedNotice,
     'gpuStartedAgainNotice': (s) => s.gpuStartedAgainNotice,
