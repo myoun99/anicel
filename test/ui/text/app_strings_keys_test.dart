@@ -228,6 +228,7 @@ void main() {
     'guideParallelAngle': (s) => s.guideParallelAngle,
     'guideLineDensity': (s) => s.guideLineDensity,
     'guideRasterize': (s) => s.guideRasterize,
+    'referenceStrokeRasterizeAsk': (s) => s.referenceStrokeRasterizeAsk,
     'closeProjectTitle': (s) => s.closeProjectTitle,
     'untitledProjectTab': (s) => s.untitledProjectTab,
     'fileOpenInAnotherTab': (s) => s.fileOpenInAnotherTab,
