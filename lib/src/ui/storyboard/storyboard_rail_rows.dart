@@ -977,6 +977,7 @@ class _StoryboardRailRows {
       () => [
         if (strips)
           SizedBox(
+            key: const ValueKey<String>('storyboard-foot-room'),
             height: room,
             child: Builder(
               builder: (context) => ColoredBox(
@@ -1408,9 +1409,7 @@ class _StoryboardRailRows {
       _withRowSplitter(
         'storyboard-track-lane-splitter-${trackId.value}',
         row,
-        onDragDelta: _state.widget.onResizeTrackLanes == null
-            ? null
-            : (delta) => _state.widget.onResizeTrackLanes?.call(delta) ?? 0,
+        (host) => host.onResizeTrackLanes,
       );
 
   /// The WORDS row's label [row] with its splitter ([StoryboardPanel
@@ -1422,26 +1421,26 @@ class _StoryboardRailRows {
       _withRowSplitter(
         'storyboard-conte-words-splitter-${trackId.value}',
         row,
-        onDragDelta: _state.widget.onResizeConteWords == null
-            ? null
-            : (delta) => _state.widget.onResizeConteWords?.call(delta) ?? 0,
+        (host) => host.onResizeConteWords,
         top: true,
       );
 
   /// [row] with a splitter [keyValue] along its bottom edge — its [top]
   /// one for a row that grows up — its drag's travel, as the row grows,
-  /// handed to [onDragDelta] ([DockEdgeSplitter.onDragDelta]'s contract) —
-  /// or the row alone where the host takes no resize (none). Asked at the
-  /// drag, of the host as it stands then.
-  static Widget _withRowSplitter(
+  /// handed to the host's resize [resizeOf] names
+  /// ([DockEdgeSplitter.onDragDelta]'s contract) — or the row alone where
+  /// the host takes none. Asked at the drag, of the host as it stands then.
+  Widget _withRowSplitter(
     String keyValue,
-    Widget row, {
-    required double Function(double delta)? onDragDelta,
+    Widget row,
+    double Function(double delta)? Function(StoryboardPanel host) resizeOf, {
     bool top = false,
   }) {
-    if (onDragDelta == null) {
+    if (resizeOf(_state.widget) == null) {
       return row;
     }
+    double onDragDelta(double delta) =>
+        resizeOf(_state.widget)?.call(delta) ?? 0;
     return Stack(
       children: [
         row,
@@ -1800,6 +1799,7 @@ class _StoryboardRailRows {
   Widget _rangeBand(
     Track track,
     TimelineScale scale, {
+    required FrozenEdge? pane,
     required bool Function(_StoryboardRailSlot slot) covers,
     required ({double left, double width}) span,
     required ({String key, String label}) label,
@@ -1814,7 +1814,9 @@ class _StoryboardRailRows {
       }
       y += slot.height;
     }
-    if (top == null || bottom == null) {
+    if (top == null ||
+        bottom == null ||
+        !meetsPane(pane, track, (top: top, height: bottom - top))) {
       return const SizedBox.shrink();
     }
     return Stack(
@@ -1879,6 +1881,7 @@ class _StoryboardRailRows {
         return _rangeBand(
           track,
           scale,
+          pane: frozenBandOf(context),
           covers: planned.covers,
           span: planned.span,
           label: planned.label,
@@ -1958,9 +1961,9 @@ class _StoryboardRailRows {
             : Stack(
                 children: _projectionLaneBandPieces(
                   track,
-                  scale,
                   entries,
                   current,
+                  pane: frozenBandOf(context),
                 ),
               );
       },
@@ -1969,10 +1972,11 @@ class _StoryboardRailRows {
 
   List<Widget> _projectionLaneBandPieces(
     Track track,
-    TimelineScale scale,
     List<StoryboardTimelineLayoutEntry> entries,
-    TimelineLaneSelection selection,
-  ) {
+    TimelineLaneSelection selection, {
+    required FrozenEdge? pane,
+  }) {
+    final scale = _state._scale;
     // The cut whose layer the selection names, and the projection row that
     // shows that layer ([projectionRowIdOf]).
     final reaches = cameraRowReachesOf(
@@ -1993,7 +1997,11 @@ class _StoryboardRailRows {
     }
     final (:reach, :rowId) = named;
     final covered = _bandedLanesOf(track, rowId, selection);
-    if (covered.isEmpty) {
+    if (covered.isEmpty ||
+        !meetsPane(pane, track, (
+          top: covered.first.top,
+          height: covered.last.bottom - covered.first.top,
+        ))) {
       return const [];
     }
     return [
@@ -2508,8 +2516,11 @@ class _StoryboardRailRows {
   /// — how many of [windowTable]'s slots, and how far they reach: the
   /// first track's leading sections, counted as the timeline counts its
   /// own ([timelineFrozenRowCount]) — and the rows the foot keeps at its
-  /// bottom ([trailCount] · [trailExtent]): the words row, always
-  /// (I-219-Q1 b), its room carried with the rows.
+  /// bottom ([trailCount] · [trailExtent]): the words row (I-219-Q1 b),
+  /// while the rows run past the view. While they fit, its room lays it at
+  /// the view's foot ([_footRoom]) and nothing scrolls it, so no band
+  /// holds it: a band lays every layer of the pane again (the grid, the
+  /// playhead, each group's washes) over the rows it holds.
   ///
   /// 🗣️F-689-Q5 (유저 12-10, 관제 전달): 「콘티패널은 왜 타임라인처럼 고정이
   /// 안된다는지 이해가안가는데 그냥 고정하면되는거아닌가?」 — the app makes one
@@ -2531,7 +2542,8 @@ class _StoryboardRailRows {
       pinned,
     );
     final words = switch (table.slots.lastOrNull) {
-      final last? when isTrackConteWordsRow(last.standRow) => last.height,
+      final last? when isTrackConteWordsRow(last.standRow) && _footRoom == 0 =>
+        last.height,
       _ => 0.0,
     };
     return (
@@ -3719,12 +3731,8 @@ class _StoryboardRailRows {
 
   /// The track whose words the foot shows: the one the cut stood in lies
   /// on — 🗣️I-219-Q1 b 「트랙이 여럿이면 지금 선 컷의 트랙 것만」 — or the
-  /// first while none is stood in.
-  ///
-  /// ⚠️Read as the rows are laid out, which a crossing does not do (F-657):
-  /// a cut crossed into on another track shows its track's words once the
-  /// panel is built again. The app makes one track (F-689-Q5), so no
-  /// crossing changes it yet.
+  /// first while none is stood in. A crossing onto another track lays the
+  /// rows again: the words row it stands for is another ([laysAs]).
   Track? get _conteWordsTrack {
     final tracks = _in.project.tracks;
     final stood = _state._stoodIn;
@@ -3754,6 +3762,33 @@ class _StoryboardRailRows {
   /// its words row.
   static bool _inTheFoot(_StoryboardRailSlot slot) =>
       _isFootRoom(slot) || isTrackConteWordsRow(slot.standRow);
+
+  /// Whether [rows] down [track]'s group meet [pane] — a frozen band's own
+  /// rows, or those the scroll carries: the slots that pane lays
+  /// ([_paneSlots]). What stands over rows (where you stand, a wash, a
+  /// selection's band) stands in the pane that lays them and in no other,
+  /// as the timeline's band holds the layers of its own rows: a band lays
+  /// every layer of the pane again (F-689 · I-219).
+  bool meetsPane(
+    FrozenEdge? pane,
+    Track track,
+    ({double top, double height}) rows,
+  ) {
+    final table = windowTable;
+    final at = _in.project.tracks.indexOf(track);
+    if (at < 0 || at >= table.firstSlots.length) {
+      return pane == null;
+    }
+    final own = _paneSlots(
+      pane,
+      frozen: _state._freeze.count,
+      trailFrom: table.slots.length - _state._freeze.trailCount,
+      count: table.slots.length,
+    );
+    final top = table.edges.startOf(table.firstSlots[at]) + rows.top;
+    return top < table.edges.startOf(own.end) &&
+        top + rows.height > table.edges.startOf(own.first);
+  }
 
   /// The room over the foot's words row ([_footSlots]) — none while the
   /// rows reach the view's bottom edge.

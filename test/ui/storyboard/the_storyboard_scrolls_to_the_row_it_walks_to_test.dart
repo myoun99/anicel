@@ -10,6 +10,7 @@ import 'package:anicel/src/models/working_panel.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/storyboard_panel.dart' show StoryboardPanel;
 
 import '../../helpers/app_shortcuts.dart';
 import '../../helpers/home_page_probes.dart';
@@ -168,7 +169,13 @@ void main() {
     final cell = standingInView(tester);
     expect(
       cell.bottom + (cell.bottom - cell.top),
-      moreOrLessEquals(rows(tester).viewportDimension, epsilon: 1),
+      moreOrLessEquals(
+        rows(tester).viewportDimension -
+            StoryboardPanel.defaultConteWordsHeight,
+        epsilon: 1,
+      ),
+      reason: 'over the words row the foot\'s band holds (I-219-Q1 b), '
+          'where the rows the scroll carries end',
     );
   });
 

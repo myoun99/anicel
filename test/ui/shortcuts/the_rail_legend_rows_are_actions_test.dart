@@ -67,6 +67,7 @@ TimelineLegendMenus fullest() => TimelineLegendMenus(
   sections: TimelineSectionSwitches(
     onToggleShow: (_) {},
     onTogglePin: (_) {},
+    onToggleConteWords: () {},
   ),
   marksInUse: () => {
     ...everyLayerMark(),
@@ -191,12 +192,14 @@ void main() {
         for (final row in flyoutRowsOf(fullest().sectionsFlyout()))
           row.keyValue,
       ];
-      // Each section's pin over its show (F-689 ②).
+      // Each section's pin over its show (F-689 ②) — and the conte panel's
+      // words row last, at the foot as the row is (I-219).
       expect(sections, [
         'legend-section-camera-pin',
         'legend-section-camera',
         'legend-section-se-pin',
         'legend-section-se',
+        'legend-section-conte-words',
       ]);
       final ids = [
         for (final definition in editorActionDefinitions) definition.id,

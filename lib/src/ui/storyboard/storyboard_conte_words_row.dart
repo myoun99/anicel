@@ -213,11 +213,10 @@ class _ConteWordsBlock extends StatelessWidget {
             padding: _inset,
             child: ClipRect(
               child: LayoutBuilder(
-                builder: (context, box) => Text(
+                builder: (context, box) => EllipsisText(
                   words,
                   style: style,
                   maxLines: _linesIn(context, box.maxHeight),
-                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ),

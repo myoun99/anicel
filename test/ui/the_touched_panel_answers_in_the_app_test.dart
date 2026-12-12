@@ -17,6 +17,9 @@ import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_camera_row.dart';
 import 'package:anicel/src/models/track_conte_row.dart';
+import 'package:anicel/src/models/track_conte_words_row.dart'
+    show trackConteWordsRowId;
+import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/working_panel.dart';
 import 'package:anicel/src/ui/canvas/flip_hud_controller.dart';
@@ -315,19 +318,26 @@ void main() {
       await key(tester, LogicalKeyboardKey.arrowDown);
     }
     expect(session.currentRow, TrackRowAddress(track.id));
-    // I-73: the conte row is under the V row, and it is the last.
-    final conteRow = LayerRowAddress(trackConteRowId(track.id));
+    // I-73: the conte row is under the V row — and under it the words row
+    // at the foot (I-219-Q1 b), the last.
     await key(tester, LogicalKeyboardKey.arrowDown);
     expect(
       session.currentRow,
-      conteRow,
+      LayerRowAddress(trackConteRowId(track.id)),
       reason: '↩️the V row was the bottom of the storyboard\'s rows',
+    );
+    final wordsRow = LayerRowAddress(trackConteWordsRowId(track.id));
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    expect(
+      session.currentRow,
+      wordsRow,
+      reason: '↩️the conte row was the bottom of the storyboard\'s rows',
     );
     await key(tester, LogicalKeyboardKey.arrowDown);
     expect(
       session.currentRow,
-      conteRow,
-      reason: 'the conte row is the bottom of the storyboard\'s rows',
+      wordsRow,
+      reason: 'the words row is the bottom of the storyboard\'s rows',
     );
     expect(session.workingPanel, WorkingPanel.storyboard);
   });
@@ -348,11 +358,18 @@ void main() {
     );
     expect(
       [for (final row in storyboard.rows.skip(2)) row.name],
-      ['S2', 'S1', storyboardVideoRowName(0), conteRowBornName],
+      [
+        'S2',
+        'S1',
+        storyboardVideoRowName(0),
+        conteRowBornName,
+        AppText.strings.cnHeadAction,
+      ],
       reason: 'the storyboard\'s own stack under its camera and transition '
-          'rows — the conte row last, by the name its rail label wears (no '
-          'cut has a conte layer here, so the name a conte is born with — '
-          'F-322: never the kind\'s word in the program\'s language)',
+          'rows — the conte row by the name its rail label wears (no cut has '
+          'a conte layer here, so the name a conte is born with — F-322: '
+          'never the kind\'s word in the program\'s language), and the words '
+          'row at the foot (I-219) by its label\'s',
     );
     expect(storyboard.currentRow!.name, storyboardVideoRowName(0));
 

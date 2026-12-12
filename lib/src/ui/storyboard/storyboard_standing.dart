@@ -60,9 +60,10 @@ class _StoryboardStanding {
     return ValueListenableBuilder<TimelineRowAddress?>(
       valueListenable: currentRow,
       builder: (context, standing, _) {
-        final on = _standingOn(track, standing);
+        final on = _standingOn(track, standing, frozenBandOf(context));
         // 🚨A group you do not stand in hears no playhead: a playing tick
-        // would build its washes again for nothing.
+        // would build its washes again for nothing — nor does a frozen
+        // band's copy of it, where the row stood on is not the band's.
         return _washes(track, on, on == null ? null : playhead);
       },
     );
@@ -108,9 +109,9 @@ class _StoryboardStanding {
           children: [
             if (washed != null) _washOver(track, washed, lay),
             _hoverWash(
+              context,
               track,
               lay,
-              Theme.of(context).colorScheme,
               stood: washed == null
                   ? null
                   : (row: washed.row, unit: washed.unit),
@@ -142,37 +143,42 @@ class _StoryboardStanding {
   /// 「호버하면서 서있는곳이면 색은 딱히 안바뀜. 중첩안됨」, the timeline's
   /// way (`TimelineCursorLayer`).
   Widget _hoverWash(
+    BuildContext context,
     Track track,
-    _WashLay lay,
-    ColorScheme colorScheme, {
+    _WashLay lay, {
     required ({TimelineRowAddress row, StandingUnit unit})? stood,
-  }) => Positioned.fill(
-    child: TimelineHoverWash(
-      hover: _state._rulerScrub.frameHover.at,
-      washOf: (at) {
-        final row = at.row;
-        final band = row == null ? null : _trackRowBand(track, row);
-        final unit = row == null ? null : _hoveredUnit(track, row, at);
-        if (row == null ||
-            band == null ||
-            unit == null ||
-            (row == stood?.row && unit == stood?.unit)) {
-          return null;
-        }
-        return _washOn(
-          track,
-          (row: row, band: band, unit: unit),
-          lay,
-          timelineHoverWashDecorationAt(
-            colorScheme: colorScheme,
-            cellExtent: lay.scale.pixelsPerFrame,
-            crossExtent: band.height,
-            block: unit.block,
-          ),
-        );
-      },
-    ),
-  );
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final pane = frozenBandOf(context);
+    return Positioned.fill(
+      child: TimelineHoverWash(
+        hover: _state._rulerScrub.frameHover.at,
+        washOf: (at) {
+          final row = at.row;
+          final band = row == null ? null : _trackRowBand(track, row);
+          final unit = row == null ? null : _hoveredUnit(track, row, at);
+          if (row == null ||
+              band == null ||
+              !_state._railRows.meetsPane(pane, track, band) ||
+              unit == null ||
+              (row == stood?.row && unit == stood?.unit)) {
+            return null;
+          }
+          return _washOn(
+            track,
+            (row: row, band: band, unit: unit),
+            lay,
+            timelineHoverWashDecorationAt(
+              colorScheme: colorScheme,
+              cellExtent: lay.scale.pixelsPerFrame,
+              crossExtent: band.height,
+              block: unit.block,
+            ),
+          );
+        },
+      ),
+    );
+  }
 
   /// The unit [at] hovers on [row] of [track]'s group — what a click there
   /// would stand on ([_standingUnit]), and on the V row's gap, where that
@@ -191,15 +197,20 @@ class _StoryboardStanding {
   /// The row you stand on in [track]'s group and the band it lies in: the
   /// session's [current] row where this rail has it, the rail's own
   /// [StoryboardPanel.selectedRow] otherwise (see [trackStandingCell]) — ONE
-  /// answer for the standing cell, the wash and the V row's bands.
+  /// answer for the standing cell, the wash and the V row's bands — where
+  /// [pane] lays that row ([_StoryboardRailRows.meetsPane]), and none in
+  /// another pane's copy of the group.
   ({TimelineRowAddress row, ({double top, double height}) band})? _standingOn(
     Track track,
     TimelineRowAddress? current,
+    FrozenEdge? pane,
   ) {
     for (final row in _standingCandidates(current)) {
       final band = _trackRowBand(track, row);
       if (band != null) {
-        return (row: row, band: band);
+        return _state._railRows.meetsPane(pane, track, band)
+            ? (row: row, band: band)
+            : null;
       }
     }
     return null;

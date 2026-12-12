@@ -31,6 +31,7 @@ import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart'
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 
 import '../../helpers/storyboard_host.dart';
+import '../../helpers/text_finders.dart';
 
 /// 🗣️I-219 (유저 2026-12-12): 「콘티패널 최하단 … 내용레이어 추가. 내용레이어는
 /// 최하단에 항상 고정. 섹션옵션에서 표시/비표시 가능. 이는 콘티용지패널에서의
@@ -210,6 +211,22 @@ void main() {
       reason: '「아래 공간 비어있어도 패널의 최하단에 고정」',
     );
     expect(tester.getRect(_row).bottom, closeTo(foot, 0.01));
+    final room = _key('storyboard-foot-room');
+    expect(
+      tester.getRect(room).top,
+      closeTo(conte.bottom, 0.01),
+      reason: 'the empty space between',
+    );
+    expect(
+      tester
+          .widget<ColoredBox>(
+            find.descendant(of: room, matching: find.byType(ColoredBox)),
+          )
+          .color,
+      Theme.of(tester.element(room)).colorScheme.surface,
+      reason: 'the panel\'s own ground, as under rows that end short — no '
+          'grid line crosses it',
+    );
     for (final zone in ['camera', 'v']) {
       expect(
         words.top,
@@ -233,7 +250,7 @@ void main() {
       reason: 'the panel\'s words, in its block',
     );
     expect(
-      find.descendant(of: _blockB, matching: find.byType(Text)),
+      find.descendant(of: _blockB, matching: find.anyText()),
       findsNothing,
       reason: 'a panel with none writes nothing',
     );
@@ -260,12 +277,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     Text text() => tester.widget<Text>(
-      find.descendant(of: _blockA, matching: find.byType(Text)),
+      find.descendant(of: _blockA, matching: find.anyText()),
     );
     expect(text().overflow, TextOverflow.ellipsis);
     final lines = text().maxLines!;
     expect(
-      tester.getRect(find.descendant(of: _blockA, matching: find.byType(Text)))
+      tester.getRect(find.descendant(of: _blockA, matching: find.anyText()))
           .bottom,
       lessThanOrEqualTo(tester.getRect(_blockA).bottom),
       reason: '「블록 내에서」',
@@ -536,6 +553,76 @@ void main() {
     session.revealSelection();
     await tester.pumpAndSettle();
     expect(_rows(tester).pixels, 0);
+  });
+
+  testWidgets('🗣️with two tracks, the foot shows the words of the track the '
+      'cut stood in lies on — 「트랙이 여럿이면 선 컷의 트랙 것만」', (
+    tester,
+  ) async {
+    final one = _project().tracks.single;
+    final session = await pumpStoryboardHost(
+      tester,
+      _project().copyWith(
+        tracks: [
+          one,
+          Track(
+            id: const TrackId('t2'),
+            name: 'V2',
+            cuts: [
+              Cut(
+                id: const CutId('c'),
+                name: 'c',
+                duration: 8,
+                canvasSize: const CanvasSize(width: 640, height: 360),
+                layers: [
+                  Layer(
+                    id: const LayerId('c-conte'),
+                    name: 'Conte',
+                    kind: LayerKind.storyboard,
+                    frames: [
+                      Frame(id: const FrameId('fc'), duration: 1, name: 'C'),
+                    ],
+                    timeline: {
+                      0: const TimelineExposure.drawing(
+                        FrameId('fc'),
+                        length: 8,
+                        memo: ExposureMemo(actionMemo: '振り向く'),
+                      ),
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+      surface: const Size(1400, 1300),
+      pixelsPerFrame: _pixelsPerFrame,
+    );
+    final second = _key('storyboard-conte-words-label-t2');
+
+    session.selectCut(const CutId('c'));
+    await tester.pumpAndSettle();
+    expect(second, findsOneWidget, reason: 'the second track\'s');
+    expect(_label, findsNothing, reason: 'one row: the stood track\'s');
+    expect(
+      find.descendant(
+        of: _key('storyboard-conte-words-c-0'),
+        matching: find.text('振り向く'),
+      ),
+      findsOneWidget,
+      reason: 'its cut\'s panel, its words',
+    );
+
+    session.selectCut(const CutId('a'));
+    await tester.pumpAndSettle();
+    expect(_label, findsOneWidget, reason: 'crossed back, the first\'s');
+    expect(second, findsNothing);
+    expect(
+      tester.getRect(_label).bottom,
+      closeTo(tester.getRect(_viewport).bottom, 0.01),
+      reason: 'at the foot still, under the last track\'s rows',
+    );
   });
 
   testWidgets('the hover over the foot band stands on the words row', (

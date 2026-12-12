@@ -327,13 +327,13 @@ final class _WindowedRows {
   /// where the scroll carries the rows; the scroll's or the other band's,
   /// on a band (F-689 · I-219).
   bool _othersAt(int first) {
-    final lead = first < _cut.frozen;
-    final trail = first >= _cut.trailFrom;
-    return switch (_cut.band) {
-      FrozenEdge.lead => !lead,
-      FrozenEdge.trail => !trail,
-      null => lead || trail,
-    };
+    final own = _paneSlots(
+      _cut.band,
+      frozen: _cut.frozen,
+      trailFrom: _cut.trailFrom,
+      count: _table.slots.length,
+    );
+    return first < own.first || first >= own.end;
   }
 
   /// Whether a pointer holds the unit at [first], stood on as [head],
@@ -375,6 +375,20 @@ final class _WindowedRows {
 
 /// The gap a lay leaves where every unit it was handed is another column's
 /// ([_WindowedRows.othersAlone]).
+/// The slots of [count] that [pane] lays: a frozen band's own — the first
+/// [frozen] at the top, from [trailFrom] on at the foot — or, where the
+/// scroll carries the rows, those between (F-689 · I-219).
+({int first, int end}) _paneSlots(
+  FrozenEdge? pane, {
+  required int frozen,
+  required int trailFrom,
+  required int count,
+}) => switch (pane) {
+  FrozenEdge.lead => (first: 0, end: frozen),
+  FrozenEdge.trail => (first: trailFrom, end: count),
+  null => (first: frozen, end: trailFrom),
+};
+
 final class _OthersGap extends SizedBox {
   const _OthersGap(double height) : super(height: height);
 }
