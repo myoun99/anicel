@@ -404,51 +404,90 @@ void main() {
     });
   }
 
-  for (final (:over, :seRows) in [
-    (over: '', seRows: const <Layer>[]),
-    (
-      over:
-          ' — a name tag standing on them, its shot\'s own picture '
-          '(↩️F-620-Q8 · F-651)',
-      seRows: [aNameTag],
-    ),
-  ]) {
-    test('🚨a camera dragged moves no frame$over: its bar is the frames '
-        'as they stand whenever it is asked, and the hand lets go owing '
-        'nothing', () {
-      final s = session(seRows: seRows);
-      final budget = s.playbackRig.playbackCache;
+  test('🚨a camera dragged moves no frame: its bar is the frames as they '
+      'stand whenever it is asked, and the hand lets go owing nothing', () {
+    final s = session();
+    final budget = s.playbackRig.playbackCache;
+    final open = s.activeCutOrNull!;
+    final before = budget.playbackReadyRuns(0, 24);
+    final conteBefore = budget.playbackReadyRunsForCut(
+      open,
+      0,
+      24,
+      paintPaper: false,
+    );
+    expect(before, isNotEmpty, reason: 'the premise: frames of nothing');
+    var heard = 0;
+    budget.readinessMoved.addListener(() => heard += 1);
+
+    s.playbackRig.prerenderScheduler.beginInputHold();
+    cameraDragged(s, 10);
+    expect(s.dragPreview.value, isNotNull, reason: 'the premise: in flight');
+    expect(budget.playbackReadyRuns(0, 24), before, reason: 'a first step');
+    cameraDragged(s, 20);
+    expect(
+      budget.playbackReadyRunsForCut(open, 0, 24, paintPaper: false),
+      conteBefore,
+      reason: 'the conte\'s bar, asked at another step',
+    );
+    expect(budget.playbackReadyRuns(0, 24), before, reason: 'asked again');
+
+    s.laneVerbs.endLaneEditPreview();
+    s.playbackRig.prerenderScheduler.endInputHold();
+
+    expect(heard, 0, reason: 'nothing was put off');
+    expect(budget.playbackReadyRuns(0, 24), before);
+  });
+
+  /// ↩️F-620-Q8 (🗣️F-651, 유저 2026-12-12 「완성된 카메라 위에 올리는식으로」):
+  /// a camera dragged over a name tag moved the frames it stood on — the tag
+  /// was a row of each, posed in the shot — and its cut stood not ready till
+  /// the hand let go. The tag is its shot's own picture now, laid where the
+  /// camera's frame stands, and a frame made stands made under the hand.
+  testWidgets('🚨a camera dragged over a name tag moves no frame either: '
+      'the frame made stands, and the hand lets go owing nothing', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final s = session(seRows: [aNameTag]);
+      addTearDown(s.dispose);
       final open = s.activeCutOrNull!;
-      final before = budget.playbackReadyRuns(0, 24);
-      final conteBefore = budget.playbackReadyRunsForCut(
-        open,
-        0,
-        24,
-        paintPaper: false,
+      final budget = s.playbackRig.playbackCache;
+      // A row with nothing drawn lies in no frame's picture: inked.
+      inkCel(
+        s,
+        s.brushFrameKeyForCut(open, drawnRow, const FrameId('open-frame')),
+        canvasSize: canvasSize,
+        at: CanvasPoint(x: 1, y: 1),
+        size: 2,
       );
-      expect(before, isNotEmpty, reason: 'the premise: frames of nothing');
+      await s.playbackRig.framePictures.make((
+        cut: open,
+        frameIndex: 0,
+        paintPaper: true,
+        ghosts: FrameGhosts.none,
+      ), shouldAbort: () => false);
+      final before = budget.playbackReadyRuns(0, 1);
+      expect(before, isNotEmpty, reason: '⛔premise: the frame made');
       var heard = 0;
       budget.readinessMoved.addListener(() => heard += 1);
 
       s.playbackRig.prerenderScheduler.beginInputHold();
       cameraDragged(s, 10);
-      expect(s.dragPreview.value, isNotNull, reason: 'the premise: in flight');
-      expect(budget.playbackReadyRuns(0, 24), before, reason: 'a first step');
-      cameraDragged(s, 20);
+      expect(s.dragPreview.value, isNotNull, reason: '⛔premise: in flight');
       expect(
-        budget.playbackReadyRunsForCut(open, 0, 24, paintPaper: false),
-        conteBefore,
-        reason: 'the conte\'s bar, asked at another step',
+        budget.playbackReadyRuns(0, 1),
+        before,
+        reason: 'the frame made stands, the hand down',
       );
-      expect(budget.playbackReadyRuns(0, 24), before, reason: 'asked again');
 
       s.laneVerbs.endLaneEditPreview();
       s.playbackRig.prerenderScheduler.endInputHold();
 
       expect(heard, 0, reason: 'nothing was put off');
-      expect(budget.playbackReadyRuns(0, 24), before);
+      expect(budget.playbackReadyRuns(0, 1), before);
     });
-  }
+  });
 
   test('🚨the camera\'s opacity slider dims the camera view and moves no '
       'frame: its bar is the frames as they stand (F-363)', () {
