@@ -468,6 +468,125 @@ class MediaPool {
     _changes.notifyChanged();
   }
 
+  /// Puts the files at [paths] and the [folders] in [into] — null for the
+  /// top of the pool — beside one of that level's own, as one undo step:
+  /// what a drag of them let go on the gap a line's edge shows does, as a
+  /// layer row let go between two goes there (🗣️F-702 ④ 「레이어처럼 똑같은
+  /// 법으로 파일끼리 위치이동」). The gap is the one [after] or before the
+  /// file at [besideFile], or the folder [besideFolder]; given neither, the
+  /// first of [into] — the gap under an open folder's line.
+  ///
+  /// 🗣️F-702-Q6 (유저 2026-12-13, 「각자 제 종류가 설 수 있는 가장 가까운
+  /// 자리로」): a level's folders stand over its files (I-221), so each kind
+  /// goes to the nearest place its kind may stand — files let go beside a
+  /// folder first among the level's files, folders let go beside a file last
+  /// among its folders. A folder is never put in itself or in a folder it
+  /// holds; such a folder stays where it was, and the rest still go.
+  void moveMediaBeside({
+    Set<String> paths = const {},
+    Set<MediaFolderId> folders = const {},
+    required MediaFolderId? into,
+    String? besideFile,
+    MediaFolderId? besideFolder,
+    bool after = false,
+  }) {
+    final all = mediaFolders;
+    final target = all.standing(into);
+    final assets = _placedBeside(
+      mediaAssets,
+      carried: (asset) => paths.contains(asset.path),
+      levelOf: (asset) => all.standing(asset.folderId),
+      level: target,
+      at: (asset) => asset.path == besideFile,
+      after: after,
+      last: false,
+      moved: (asset) => asset.copyWith(folderId: target),
+    );
+    final placed = _placedBeside(
+      all,
+      // [MediaFolderQueries.holds] counts the folder itself.
+      carried: (folder) =>
+          folders.contains(folder.id) && !all.holds(folder.id, target),
+      levelOf: (folder) => all.standing(folder.folderId),
+      level: target,
+      at: (folder) => folder.id == besideFolder,
+      after: after,
+      last: besideFile != null,
+      moved: (folder) => folder.copyWith(folderId: target),
+    );
+    _project.cutCommandCoordinator.updateMediaAssets(
+      assets,
+      folders: placed,
+      description: 'Move in the pool',
+    );
+    _changes.notifyChanged();
+  }
+
+  /// [items] with those [carried] taken out and put back in [level],
+  /// [moved] there, together in the order they stood: [after] or before the
+  /// one [at] answers for — or, with none, first among the level's, or
+  /// [last] among them.
+  static List<T> _placedBeside<T>(
+    List<T> items, {
+    required bool Function(T item) carried,
+    required Object? Function(T item) levelOf,
+    required Object? level,
+    required bool Function(T item) at,
+    required bool after,
+    required bool last,
+    required T Function(T item) moved,
+  }) {
+    final going = [
+      for (final item in items)
+        if (carried(item)) moved(item),
+    ];
+    final staying = [
+      for (final item in items)
+        if (!carried(item)) item,
+    ];
+    final levels = [
+      for (var index = 0; index < staying.length; index += 1)
+        if (levelOf(staying[index]) == level) index,
+    ];
+    final before = _levelOnesBefore(
+      items,
+      carried: carried,
+      inLevel: (item) => levelOf(item) == level,
+      at: at,
+      after: after,
+      last: last,
+    );
+    final place = switch (before) {
+      _ when levels.isEmpty => staying.length,
+      0 => levels.first,
+      _ => levels[before - 1] + 1,
+    };
+    return [...staying]..insertAll(place, going);
+  }
+
+  /// How many of a level's own that stay stand before the gap: those before
+  /// the one [at] answers for, and it too when the gap is [after] it and it
+  /// stays; with none answering, none — or all of them, [last].
+  static int _levelOnesBefore<T>(
+    List<T> items, {
+    required bool Function(T item) carried,
+    required bool Function(T item) inLevel,
+    required bool Function(T item) at,
+    required bool after,
+    required bool last,
+  }) {
+    var before = 0;
+    for (final item in items) {
+      if (at(item)) {
+        return before + (after && !carried(item) ? 1 : 0);
+      }
+      if (inLevel(item) && !carried(item)) {
+        before += 1;
+      }
+    }
+    return last ? before : 0;
+  }
+
   /// Puts the pool's files and folders in the order of their names, read as
   /// a person reads them ([compareNamesByValue]) — as one undo step.
   ///

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../models/media_asset.dart';
 import '../../models/media_folder.dart';
 import '../text/app_strings.dart';
+import '../timeline/layer_row_drag.dart'
+    show layerRowCaretThickness, layerRowSwallowDecoration, rowBandUnder;
 import '../widgets/app_icon_button.dart';
 import 'media_asset_drag_data.dart';
 import 'media_drop_verdict.dart';
@@ -17,6 +19,7 @@ final class MediaPoolFolderVerbs {
     required this.rename,
     required this.toggle,
     required this.move,
+    required this.moveBeside,
     required this.delete,
     required this.filesIn,
     required this.holds,
@@ -43,6 +46,19 @@ final class MediaPoolFolderVerbs {
     required MediaFolderId? into,
   })
   move;
+
+  /// The files and folders a drag carried, let go on the gap [after] or
+  /// before a file or a folder of [into] — or, beside neither, first in it
+  /// (`MediaPool.moveMediaBeside`).
+  final void Function({
+    Set<String> paths,
+    Set<MediaFolderId> folders,
+    required MediaFolderId? into,
+    String? besideFile,
+    MediaFolderId? besideFolder,
+    bool after,
+  })
+  moveBeside;
 
   /// Deletes the folder, the folders in it and the files in them.
   final void Function(MediaFolderId id) delete;
@@ -158,5 +174,199 @@ class MediaPoolDropInto extends StatelessWidget {
         child: child,
       ),
     );
+  }
+}
+
+/// Where on a line of the pool a drag would land: in the folder it is, or
+/// the gap at its leading edge or past its trailing one.
+enum MediaPoolDropPlace { into, before, after }
+
+/// [child] — a line of the pool, or a box — taking what a drag lets go on
+/// it as a layer row takes a row let go on it (🗣️F-702 ④, 「레이어처럼
+/// 똑같은 법으로 파일끼리 위치이동」): the rail's bands ([rowBandUnder]) read
+/// along [axis] — the middle of a folder's goes [MediaPoolDropPlace.into]
+/// it, lit as the rail's swallow is; anywhere else, the nearer edge's gap,
+/// drawn as the rail's caret. A list's line reads down, a box across
+/// (🗣️F-702-Q7, 「두 보기 다 — 아이콘 보기는 박스 사이 세로선」).
+///
+/// The gap is [item]'s, in [level]; past an open folder's line whose lines
+/// follow it, the gap is the first in that folder ([opensOnto]), where the
+/// line under it stands. What lands where is the session's
+/// (`MediaPool.moveMediaBeside`, -Q6).
+class MediaPoolDropBeside extends StatefulWidget {
+  const MediaPoolDropBeside({
+    super.key,
+    required this.item,
+    required this.level,
+    required this.axis,
+    required this.verbs,
+    this.opensOnto = false,
+    required this.child,
+  });
+
+  /// The file or the folder this is.
+  final MediaPoolItem item;
+
+  /// The folder [item] stands in — null at the top of the pool.
+  final MediaFolderId? level;
+
+  /// Which way the bands are read: down a list's line, across a box.
+  final Axis axis;
+
+  final MediaPoolFolderVerbs verbs;
+
+  /// Whether the gap past [item] — an open folder's line, its own lines
+  /// under it — is the first in that folder.
+  final bool opensOnto;
+
+  final Widget child;
+
+  @override
+  State<MediaPoolDropBeside> createState() => _MediaPoolDropBesideState();
+}
+
+class _MediaPoolDropBesideState extends State<MediaPoolDropBeside> {
+  MediaPoolDropPlace? _place;
+
+  /// Where a drag over [globalPosition] lands on this one.
+  MediaPoolDropPlace _placeAt(Offset globalPosition) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) {
+      return MediaPoolDropPlace.before;
+    }
+    final local = box.globalToLocal(globalPosition);
+    final along = widget.axis == Axis.vertical
+        ? local.dy / box.size.height
+        : local.dx / box.size.width;
+    final band = rowBandUnder(along.clamp(0.0, 0.999));
+    if (band.onRow != null && widget.item is MediaPoolFolderItem) {
+      return MediaPoolDropPlace.into;
+    }
+    return along < 0.5 ? MediaPoolDropPlace.before : MediaPoolDropPlace.after;
+  }
+
+  /// The folder a drop at [place] lands in.
+  MediaFolderId? _landsIn(MediaPoolDropPlace place) => switch ((
+    place,
+    widget.item,
+  )) {
+    (MediaPoolDropPlace.into, MediaPoolFolderItem(:final id)) => id,
+    (MediaPoolDropPlace.after, MediaPoolFolderItem(:final id))
+        when widget.opensOnto =>
+      id,
+    _ => widget.level,
+  };
+
+  /// Whether what a drag carries lands at [place]: no folder in itself or in
+  /// a folder it holds ([MediaPoolDropInto] asks the same).
+  bool _takes(Object? data, MediaPoolDropPlace place) =>
+      switch (_carriedBy(data)) {
+        null => false,
+        (:final folders, paths: _) => !folders.any(
+          (id) => widget.verbs.holds(id, _landsIn(place)),
+        ),
+      };
+
+  void _land(Object? data, MediaPoolDropPlace place) {
+    final carried = _carriedBy(data);
+    if (carried == null) {
+      return;
+    }
+    final (:paths, :folders) = carried;
+    final into = _landsIn(place);
+    final verbs = widget.verbs;
+    if (place == MediaPoolDropPlace.into) {
+      verbs.move(paths: paths, folders: folders, into: into);
+      return;
+    }
+    final first = place == MediaPoolDropPlace.after && widget.opensOnto;
+    verbs.moveBeside(
+      paths: paths,
+      folders: folders,
+      into: into,
+      besideFile: first
+          ? null
+          : switch (widget.item) {
+              MediaPoolFileItem(:final path) => path,
+              MediaPoolFolderItem() => null,
+            },
+      besideFolder: first
+          ? null
+          : switch (widget.item) {
+              MediaPoolFolderItem(:final id) => id,
+              MediaPoolFileItem() => null,
+            },
+      after: place == MediaPoolDropPlace.after,
+    );
+  }
+
+  void _over(MediaPoolDropPlace? place) {
+    if (place != _place) {
+      setState(() => _place = place);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final verdict = MediaDropVerdictScope.maybeOf(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    return DragTarget<Object>(
+      onWillAcceptWithDetails: (details) =>
+          _takes(details.data, _placeAt(details.offset)),
+      onMove: (details) {
+        final place = _placeAt(details.offset);
+        final takes = _takes(details.data, place);
+        verdict?.value = takes;
+        _over(takes ? place : null);
+      },
+      // Leaving and being let go both end the answer, as the timeline's
+      // entrances end theirs.
+      onLeave: (_) {
+        verdict?.value = null;
+        _over(null);
+      },
+      onAcceptWithDetails: (details) {
+        verdict?.value = null;
+        _over(null);
+        final place = _placeAt(details.offset);
+        if (_takes(details.data, place)) {
+          _land(details.data, place);
+        }
+      },
+      builder: (context, _, _) => Stack(
+        children: [
+          Positioned.fill(child: widget.child),
+          Positioned.fill(
+            child: IgnorePointer(child: _marked(colorScheme, _place)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// What a drag over this one would do, drawn over it — nothing without
+  /// one.
+  Widget _marked(ColorScheme colorScheme, MediaPoolDropPlace? place) {
+    final key = ValueKey<String>('media-pool-drop-${place?.name}-${widget.item}');
+    final vertical = widget.axis == Axis.vertical;
+    final leading = place == MediaPoolDropPlace.before;
+    return switch (place) {
+      null => const SizedBox.shrink(),
+      MediaPoolDropPlace.into => DecoratedBox(
+        key: key,
+        decoration: layerRowSwallowDecoration(colorScheme),
+      ),
+      _ => Align(
+        alignment: vertical
+            ? (leading ? Alignment.topCenter : Alignment.bottomCenter)
+            : (leading ? Alignment.centerLeft : Alignment.centerRight),
+        child: SizedBox(
+          key: key,
+          width: vertical ? double.infinity : layerRowCaretThickness,
+          height: vertical ? layerRowCaretThickness : double.infinity,
+          child: ColoredBox(color: colorScheme.primary),
+        ),
+      ),
+    };
   }
 }

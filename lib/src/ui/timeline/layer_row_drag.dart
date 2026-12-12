@@ -755,6 +755,47 @@ class LayerRowDragTarget extends StatefulWidget {
   State<LayerRowDragTarget> createState() => _LayerRowDragTargetState();
 }
 
+/// The row the pointer sits in, [at] rows from a row's leading edge, and
+/// whether it is in that row's MIDDLE — the rail's rows', and the media
+/// pool's lines' and boxes' (🗣️F-702 ④, 「레이어처럼 똑같은 법으로」).
+///
+/// This and the caret's gap are the SAME measurement read at two
+/// resolutions, and since ④ they cannot disagree: inside a boundary band
+/// the nearest gap IS that boundary (`within < 0.3` rounds to this row's
+/// own edge, `> 0.7` to the next one), and in the middle band the on-row
+/// drop answers instead so the gap is never consulted. They used to
+/// disagree — travel said "one place down" while the pointer was still in
+/// the middle band — and which one you got depended on which path ran.
+///
+/// 🚨★★★TWO ANSWERS, NOT ONE. The middle band is the ON-ROW drop; the
+/// quarters at each end belong to the boundary, so a caret stays reachable
+/// everywhere without aiming. But a caret at a boundary still needs to know
+/// WHICH SIDE the pointer sits on — 유저 2026-08-29 (F-31②): 「어태치 경계
+/// 에 커서 가면 가로선 생기는 거, 그걸 커서 위치에 따라 영역을 반으로
+/// 나눠서 **어태치 안쪽이면** 어태치 유지한 채로 외곽에 두는 로직,
+/// **바깥쪽이면** 어태치 해제하는 로직」.
+///
+/// The row the pointer is IN is that answer: standing in the group's last
+/// row means the inside half, standing in the row past it means the
+/// outside half. So [inRow] is reported at every position, and [onRow] is
+/// the narrower claim.
+({int? onRow, int inRow}) rowBandUnder(double at) {
+  final row = at.floor();
+  final within = at - row;
+  return (onRow: within >= 0.3 && within <= 0.7 ? row : null, inRow: row);
+}
+
+/// How a row a drop goes into is lit — the rail's swallow, and the pool's
+/// folder line or box (F-702 ④).
+BoxDecoration layerRowSwallowDecoration(ColorScheme colorScheme) =>
+    BoxDecoration(
+      color: colorScheme.primary.withValues(alpha: 0.16),
+      border: Border.all(
+        color: colorScheme.primary,
+        width: layerRowCaretThickness,
+      ),
+    );
+
 class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
   /// The rail that draws this row's lines over its rows ([RailRowLines]).
   _RailRowLinesState? _railLines;
@@ -968,34 +1009,8 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
   }
 
   /// The row the pointer sits in and how far through it, measured from this
-  /// row's leading edge.
-  ///
-  /// This and the caret's gap are the SAME measurement read at two
-  /// resolutions, and since ④ they cannot disagree: inside a boundary band
-  /// the nearest gap IS that boundary (`within < 0.3` rounds to this row's
-  /// own edge, `> 0.7` to the next one), and in the middle band the on-row
-  /// drop answers instead so the gap is never consulted. They used to
-  /// disagree — travel said "one place down" while the pointer was still in
-  /// the middle band — and which one you got depended on which path ran.
-  /// Which row the pointer is in, and whether it is in that row's MIDDLE.
-  ///
-  /// 🚨★★★TWO ANSWERS, NOT ONE. The middle band is the ON-ROW drop; the
-  /// quarters at each end belong to the boundary, so a caret stays reachable
-  /// everywhere without aiming. But a caret at a boundary still needs to know
-  /// WHICH SIDE the pointer sits on — 유저 2026-08-29 (F-31②): 「어태치 경계
-  /// 에 커서 가면 가로선 생기는 거, 그걸 커서 위치에 따라 영역을 반으로
-  /// 나눠서 **어태치 안쪽이면** 어태치 유지한 채로 외곽에 두는 로직,
-  /// **바깥쪽이면** 어태치 해제하는 로직」.
-  ///
-  /// The row the pointer is IN is that answer: standing in the group's last
-  /// row means the inside half, standing in the row past it means the
-  /// outside half. So [inRow] is reported at every position, and [onRow] is
-  /// the narrower claim.
-  ({int? onRow, int inRow}) _bandUnderPointer(double at) {
-    final row = at.floor();
-    final within = at - row;
-    return (onRow: within >= 0.3 && within <= 0.7 ? row : null, inRow: row);
-  }
+  /// row's leading edge ([rowBandUnder]).
+  ({int? onRow, int inRow}) _bandUnderPointer(double at) => rowBandUnder(at);
 
   /// Scrolls the rail when the pointer reaches its edge, and folds what it
   /// scrolled back into the travel (user, 2026-08-09: the caret used to
@@ -1253,13 +1268,7 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
       ),
       child: IgnorePointer(
         child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colorScheme.primary.withValues(alpha: 0.16),
-            border: Border.all(
-              color: colorScheme.primary,
-              width: layerRowCaretThickness,
-            ),
-          ),
+          decoration: layerRowSwallowDecoration(colorScheme),
           child: label == null
               ? null
               : Stack(

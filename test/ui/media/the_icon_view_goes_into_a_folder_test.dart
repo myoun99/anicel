@@ -60,6 +60,7 @@ void main() {
                     rename: pool.renameMediaFolder,
                     toggle: pool.toggleMediaFolderCollapsed,
                     move: pool.moveIntoMediaFolder,
+                    moveBeside: pool.moveMediaBeside,
                     delete: pool.deleteMediaFolder,
                     filesIn: pool.mediaAssetsInFolder,
                     holds: pool.mediaFolderHolds,

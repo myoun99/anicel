@@ -707,6 +707,14 @@ class MediaPoolPanel extends StatelessWidget {
   Widget _list(MediaFolderId? place) {
     final lines = mediaPoolLines(assets, folders, place: place);
     final drawn = [for (final line in lines) line.item];
+    // The open folders whose own lines follow theirs: the gap past such a
+    // line is the first in the folder, where the line under it stands.
+    final opensOnto = {
+      for (var index = 0; index + 1 < lines.length; index += 1)
+        if (lines[index] case MediaPoolFolderLine(:final folder)
+            when lines[index + 1].depth > lines[index].depth)
+          folder.id,
+    };
     return MediaPoolList(
       lines: lines,
       columns: view.presets ? _words.presetColumns() : _words.fileColumns(),
@@ -721,6 +729,8 @@ class MediaPoolPanel extends StatelessWidget {
       nameOf: (context, line) => _withPicks(
         () => _takenInto(
           line,
+          Axis.vertical,
+          opensOnto,
           _sweptFrom(
             line,
             drawn,
@@ -862,6 +872,8 @@ class MediaPoolPanel extends StatelessWidget {
       tileOf: (tile, shown, reach) => _withPicks(
         () => _takenInto(
           tile,
+          Axis.horizontal,
+          const {},
           _sweptFrom(
             tile,
             drawn,
@@ -1468,14 +1480,32 @@ class MediaPoolPanel extends StatelessWidget {
     };
   }
 
-  /// [child] taking what a drag lets go on [line]: into the folder, on a
-  /// folder's; beside the file, on a file's ([MediaPoolDropInto]).
-  Widget _takenInto(MediaPoolLine line, Widget child) => switch (line) {
-    MediaPoolFileLine(:final asset) => _intoFolder(
-      folders.standing(asset.folderId),
-      child,
+  /// [child] taking what a drag lets go on [line] as a layer row takes a
+  /// row let go on it — into a folder's middle, the gap at either edge
+  /// otherwise, its bands read along [axis] ([MediaPoolDropBeside],
+  /// 🗣️F-702 ④). [opensOnto] are the open folders whose own lines follow
+  /// theirs.
+  Widget _takenInto(
+    MediaPoolLine line,
+    Axis axis,
+    Set<MediaFolderId> opensOnto,
+    Widget child,
+  ) => switch (folderVerbs) {
+    null => child,
+    final verbs => MediaPoolDropBeside(
+      item: line.item,
+      level: folders.standing(switch (line) {
+        MediaPoolFileLine(:final asset) => asset.folderId,
+        MediaPoolFolderLine(:final folder) => folder.folderId,
+      }),
+      axis: axis,
+      verbs: verbs,
+      opensOnto: switch (line) {
+        MediaPoolFolderLine(:final folder) => opensOnto.contains(folder.id),
+        MediaPoolFileLine() => false,
+      },
+      child: child,
     ),
-    MediaPoolFolderLine(:final folder) => _intoFolder(folder.id, child),
   };
 
   Widget _intoFolder(MediaFolderId? into, Widget child) =>

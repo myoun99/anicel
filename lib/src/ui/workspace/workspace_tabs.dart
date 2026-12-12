@@ -1089,6 +1089,7 @@ class _WorkspaceTabs {
                 toggle:
                     _state.widget.session.mediaPool.toggleMediaFolderCollapsed,
                 move: _state.widget.session.mediaPool.moveIntoMediaFolder,
+                moveBeside: _state.widget.session.mediaPool.moveMediaBeside,
                 delete: _state.widget.session.mediaPool.deleteMediaFolder,
                 filesIn: _state.widget.session.mediaPool.mediaAssetsInFolder,
                 holds: _state.widget.session.mediaPool.mediaFolderHolds,

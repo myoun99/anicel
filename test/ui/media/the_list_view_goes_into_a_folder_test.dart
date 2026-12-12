@@ -56,6 +56,7 @@ void main() {
                     rename: pool.renameMediaFolder,
                     toggle: pool.toggleMediaFolderCollapsed,
                     move: pool.moveIntoMediaFolder,
+                    moveBeside: pool.moveMediaBeside,
                     delete: pool.deleteMediaFolder,
                     filesIn: pool.mediaAssetsInFolder,
                     holds: pool.mediaFolderHolds,
@@ -94,7 +95,7 @@ void main() {
         (widget.key! as ValueKey<String>).value.endsWith('-$path'),
   );
   Finder takerOf(Finder what) =>
-      find.ancestor(of: what, matching: find.byType(MediaPoolDropInto));
+      find.ancestor(of: what, matching: find.byType(MediaPoolDropBeside));
 
   /// What lifts is picked (F-702-Q5) — and a press picks it.
   Future<void> pick(WidgetTester tester, Finder at) async {
@@ -211,10 +212,12 @@ void main() {
     expect(pool.mediaAssets.last.folderId, here);
   });
 
-  testWidgets('a file dragged over another file\'s line lights that line\'s '
-      'name and is let go into its folder there; the columns take nothing', (
-    tester,
-  ) async {
+  // ↩️Till F-702 ④ the name lit whole and the file went in its folder
+  // anywhere on it; a line now takes a drag as a layer row does — beside it,
+  // at the nearer edge, its caret on the name.
+  testWidgets('a file dragged over another file\'s line marks that line\'s '
+      'name and is let go beside it, in its folder; the columns take '
+      'nothing', (tester) async {
     final session = await pumpPool(tester);
     final pool = session.mediaPool;
     final folder = pool.addMediaFolder(holdingFile: one);
@@ -233,15 +236,13 @@ void main() {
     await drag.moveTo(tester.getCenter(row(one)));
     await tester.pump();
     expect(verdict.value, isTrue);
-    final lit = tester.widget<DecoratedBox>(
-      find
-          .descendant(
-            of: takerOf(row(one)),
-            matching: find.byType(DecoratedBox),
-          )
-          .first,
+    expect(
+      find.descendant(
+        of: takerOf(row(one)),
+        matching: key('media-pool-drop-after-file $one'),
+      ),
+      findsOneWidget,
     );
-    expect((lit.decoration as BoxDecoration).color, isNotNull);
     await drag.up();
     await tester.pumpAndSettle();
     expect(pool.mediaAssets.last.folderId, folder);

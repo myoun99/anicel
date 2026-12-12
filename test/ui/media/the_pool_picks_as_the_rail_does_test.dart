@@ -85,6 +85,7 @@ void main() {
                         rename: verbs.renameMediaFolder,
                         toggle: verbs.toggleMediaFolderCollapsed,
                         move: verbs.moveIntoMediaFolder,
+                        moveBeside: verbs.moveMediaBeside,
                         delete: verbs.deleteMediaFolder,
                         filesIn: verbs.mediaAssetsInFolder,
                         holds: verbs.mediaFolderHolds,
