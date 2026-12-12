@@ -5,6 +5,7 @@ import 'dart:ui' as ui show PointerData, PointerDataPacket;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show BinaryMessenger;
 import 'package:flutter/widgets.dart';
 
 import '../models/app_input_settings.dart';
@@ -23,6 +24,7 @@ import 'platform_semantics_gate.dart';
 import 'present_pacing.dart';
 import 'raster_watch.dart';
 import 'ui_scale.dart';
+import 'ui_scaled_outbound.dart';
 import 'session/cache_budgets.dart';
 
 /// The channel the Windows runner says its window hears again on, once a
@@ -328,6 +330,12 @@ class AnicelBinding extends WidgetsFlutterBinding
     // H30: a shortcut must not rebuild every button — see the method.
     applyFocusHighlightPolicy(focusManager);
   }
+
+  /// The places the app tells the platform, in the units it reads them in
+  /// ([UiScaledOutbound]) — the scale's fourth half.
+  @override
+  BinaryMessenger createBinaryMessenger() =>
+      UiScaledOutbound(super.createBinaryMessenger());
 
   /// 🚨★★★**THE FOCUS HIGHLIGHT MODE STAYS PUT — THE INPUT DEVICE DOES NOT
   /// FLIP IT.** H30 (유저 실기 2026-09-10): 「그리다가 언두하고 빠르게 다음
