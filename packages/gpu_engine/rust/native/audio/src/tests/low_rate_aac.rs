@@ -47,6 +47,19 @@ fn a_low_rate_aac_whose_frames_carry_no_sbr_is_read_here() {
 }
 
 #[test]
+fn a_low_rate_aac_whose_first_frame_does_not_decode_is_left_to_the_os() {
+    // Nothing says such a stream is plain: its first frame made a program
+    // config element, which this decoder refuses — the movie's one chunk
+    // starts where its chunk offsets say.
+    let mut bytes = std::fs::read(fixture("tone_aac_22khz.m4a")).expect("the fixture");
+    let at = bytes.windows(4).position(|bytes| bytes == b"stco").expect("the chunk offsets") + 12;
+    let first = u32::from_be_bytes(bytes[at..at + 4].try_into().expect("four bytes")) as usize;
+    bytes[first] = 0b101 << 5;
+    let movie = TempFile::new("unread_first.m4a", &bytes);
+    expect_left_to_the_os("a first frame that does not decode", &Span::whole(movie.path()));
+}
+
+#[test]
 fn a_low_rate_aac_whose_frames_carry_sbr_is_left_to_the_os() {
     let unsaid = TempFile::new("sbr_unsaid.m4a", &sbr_unsaid());
     let adts = TempFile::new("sbr_unsaid.aac", &at_the_core_rate(adts_of(unsaid.path())));
