@@ -459,6 +459,12 @@ class MediaPool {
     _changes.notifyChanged();
   }
 
+  /// Whether the [folder] folder is [into] or holds it, at any depth —
+  /// where [moveIntoMediaFolder] leaves that folder where it was, which the
+  /// panel says before the drop.
+  bool mediaFolderHolds(MediaFolderId folder, MediaFolderId? into) =>
+      mediaFolders.holds(folder, into);
+
   /// The files of the [id] folder, and of every folder in it — what
   /// deleting it takes ([deleteMediaFolder]), and what the panel asks
   /// about first when any of them is in use.

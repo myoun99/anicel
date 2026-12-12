@@ -33,16 +33,15 @@ import '../text/app_strings.dart';
 import '../text/text_measure.dart';
 import '../widgets/app_window.dart'
     show AppWindowAction, AppWindowActionEmphasis;
-import '../widgets/drag_chip.dart';
 import '../widgets/overflow_scrollers.dart';
 import '../widgets/owning_draggable.dart';
 import '../widgets/panel_flyout.dart';
 import '../widgets/press_menu_region.dart';
 import '../widgets/static_raster.dart';
-import 'media_asset_drag_chip.dart';
 import 'media_asset_drag_data.dart';
 import 'media_asset_kind_icon.dart';
 import 'media_drop_verdict.dart';
+import 'media_pool_drag_chip.dart';
 import 'media_pool_folder_doors.dart';
 import 'media_pool_lines.dart';
 import 'media_pool_list.dart';
@@ -481,6 +480,10 @@ class MediaPoolPanel extends StatelessWidget {
   /// [_extensionRoom] measures the extensions in.
   static const TextStyle _nameLine = TextStyle(fontSize: 12);
 
+  /// What a folder is drawn as — on its line, and on the chip its drag
+  /// hangs.
+  static const IconData _folderIcon = Icons.folder_outlined;
+
   /// The widest extension among [assets], set the way a row's name line
   /// sets it.
   double _extensionRoom(BuildContext context) => TextMeasure(
@@ -755,11 +758,7 @@ class MediaPoolPanel extends StatelessWidget {
     final line = Row(
       children: [
         SizedBox(width: 8 + layerRailNameIndent(depth)),
-        Icon(
-          Icons.folder_outlined,
-          size: 16,
-          color: colorScheme.onSurfaceVariant,
-        ),
+        Icon(_folderIcon, size: 16, color: colorScheme.onSurfaceVariant),
         const SizedBox(width: 6),
         Expanded(
           child: EllipsisText(
@@ -788,8 +787,9 @@ class MediaPoolPanel extends StatelessWidget {
     return _dragOf(
       'media-folder-row-$key',
       MediaFolderDragData(id: folder.id, name: folder.name),
-      DragChip(items: [(icon: Icons.folder_outlined, label: folder.name)]),
-      line,
+      icon: _folderIcon,
+      name: folder.name,
+      child: line,
     );
   }
 
@@ -1136,43 +1136,45 @@ class MediaPoolPanel extends StatelessWidget {
   /// [child] as a drag source: dropping it on an SE block links the sound to
   /// that block's frame, and on a row places the file there. It lifts on the
   /// first move for every device (F-126, [OwningDraggable]).
-  Widget _gripOf(MediaAsset asset, Widget child) => Builder(
-    builder: (context) => _dragOf(
-      'media-asset-row-${asset.path}',
-      MediaAssetDragData(path: asset.path, name: asset.name),
-      // The chip is built in the drag overlay, which the verdict's scope
-      // does not reach — so the line hands it the channel from here.
-      MediaAssetDragChip(
-        kind: asset.kind,
-        name: asset.name,
-        path: asset.path,
-        verdict: MediaDropVerdictScope.maybeOf(context),
-      ),
-      child,
-    ),
+  Widget _gripOf(MediaAsset asset, Widget child) => _dragOf(
+    'media-asset-row-${asset.path}',
+    MediaAssetDragData(path: asset.path, name: asset.name),
+    icon: mediaAssetKindIcon(asset.kind, path: asset.path),
+    name: asset.name,
+    child: child,
   );
 
-  /// [child] lifted as [data] on the first move ([OwningDraggable]), [chip]
-  /// at the pointer — a file's line and a folder's alike.
+  /// [child] lifted as [data] on the first move ([OwningDraggable]), the
+  /// pool's chip — [icon], [name] and the answer of the place under it —
+  /// at the pointer: a file's line and a folder's alike.
   Widget _dragOf<T extends Object>(
     String key,
-    T data,
-    Widget chip,
-    Widget child,
-  ) => OwningDraggable<T>(
-    key: ValueKey<String>(key),
-    data: data,
-    // 🚨The chip hangs at the POINTER, and a drop target depends on it:
-    // the only position a target is given is `details.offset`, which is
-    // the pointer minus this anchor. Anchored to the child instead — the
-    // default — that offset is short by however far into this line the
-    // grab happened, and the timeline's layer row would name a frame up
-    // to a line's width off. It also reads better: a small chip that
-    // follows the finger rather than one hanging off to the left.
-    dragAnchorStrategy: pointerDragAnchorStrategy,
-    feedback: chip,
-    childWhenDragging: Opacity(opacity: 0.4, child: child),
-    child: child,
+    T data, {
+    required IconData icon,
+    required String name,
+    required Widget child,
+  }) => Builder(
+    builder: (context) => OwningDraggable<T>(
+      key: ValueKey<String>(key),
+      data: data,
+      // 🚨The chip hangs at the POINTER, and a drop target depends on it:
+      // the only position a target is given is `details.offset`, which is
+      // the pointer minus this anchor. Anchored to the child instead — the
+      // default — that offset is short by however far into this line the
+      // grab happened, and the timeline's layer row would name a frame up
+      // to a line's width off. It also reads better: a small chip that
+      // follows the finger rather than one hanging off to the left.
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      // The chip is built in the drag overlay, which the verdict's scope
+      // does not reach — so the line hands it the channel from here.
+      feedback: MediaPoolDragChip(
+        icon: icon,
+        name: name,
+        verdict: MediaDropVerdictScope.maybeOf(context),
+      ),
+      childWhenDragging: Opacity(opacity: 0.4, child: child),
+      child: child,
+    ),
   );
 }
 

@@ -5,6 +5,7 @@ import '../../models/media_folder.dart';
 import '../text/app_strings.dart';
 import '../widgets/app_icon_button.dart';
 import 'media_asset_drag_data.dart';
+import 'media_drop_verdict.dart';
 
 /// What the media pool's folders can be asked to do (I-221) — the
 /// session's verbs (`MediaPool.addMediaFolder` and the rest), handed to the
@@ -17,6 +18,7 @@ final class MediaPoolFolderVerbs {
     required this.move,
     required this.delete,
     required this.filesIn,
+    required this.holds,
   });
 
   /// A new folder, holding the file or the folder pressed — or neither.
@@ -42,6 +44,10 @@ final class MediaPoolFolderVerbs {
   /// The files deleting the folder takes — what its question lists the
   /// uses of.
   final List<MediaAsset> Function(MediaFolderId id) filesIn;
+
+  /// Whether a folder is [into] or holds it — where [move] leaves it where
+  /// it was.
+  final bool Function(MediaFolderId folder, MediaFolderId? into) holds;
 }
 
 /// A folder of the pool, carried by a drag of its line.
@@ -69,6 +75,10 @@ Widget mediaPoolFolderButton({required VoidCallback onPressed}) =>
 /// file's into the folder that file stands in, the pool's empty space to
 /// its top, as a layer row let go on a layer folder goes in it. Tinted
 /// while a drag that would land there is over it.
+///
+/// It is an entrance like the timeline's: it tells the chip under the
+/// pointer whether the line can land here ([MediaDropVerdictScope] — 「불가능
+/// = 칩의 금지 표시」), and a chip over no entrance wears the ban (F-372).
 class MediaPoolDropInto extends StatelessWidget {
   const MediaPoolDropInto({
     super.key,
@@ -81,29 +91,42 @@ class MediaPoolDropInto extends StatelessWidget {
   final MediaPoolFolderVerbs verbs;
   final Widget child;
 
+  /// Whether what a drag carries goes in [into]: a file anywhere; a folder
+  /// anywhere but in itself or in a folder it holds — the move's own
+  /// refusal ([MediaPoolFolderVerbs.holds]), said before the drop, so a
+  /// line let go where it would stay put wears the ban.
+  bool _takes(Object? data) => switch (data) {
+    MediaAssetDragData() => true,
+    MediaFolderDragData(:final id) => !verbs.holds(id, into),
+    _ => false,
+  };
+
   @override
-  Widget build(BuildContext context) => DragTarget<Object>(
-    onWillAcceptWithDetails: (details) => switch (details.data) {
-      MediaAssetDragData() => true,
-      // A folder let go on its own line goes nowhere.
-      MediaFolderDragData(:final id) => id != into,
-      _ => false,
-    },
-    onAcceptWithDetails: (details) => switch (details.data) {
-      MediaAssetDragData(:final path) => verbs.move(
-        paths: {path},
-        into: into,
+  Widget build(BuildContext context) {
+    final verdict = MediaDropVerdictScope.maybeOf(context);
+    return DragTarget<Object>(
+      onWillAcceptWithDetails: (details) => _takes(details.data),
+      onMove: (details) => verdict?.value = _takes(details.data),
+      // Leaving and being let go both end the answer, as the timeline's
+      // entrances end theirs.
+      onLeave: (_) => verdict?.value = null,
+      onAcceptWithDetails: (details) {
+        verdict?.value = null;
+        switch (details.data) {
+          case MediaAssetDragData(:final path):
+            verbs.move(paths: {path}, into: into);
+          case MediaFolderDragData(:final id):
+            verbs.move(folders: {id}, into: into);
+        }
+      },
+      builder: (context, over, _) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: over.isEmpty
+              ? null
+              : Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
+        ),
+        child: child,
       ),
-      MediaFolderDragData(:final id) => verbs.move(folders: {id}, into: into),
-      _ => null,
-    },
-    builder: (context, over, _) => DecoratedBox(
-      decoration: BoxDecoration(
-        color: over.isEmpty
-            ? null
-            : Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
-      ),
-      child: child,
-    ),
-  );
+    );
+  }
 }

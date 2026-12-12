@@ -10,8 +10,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/media_asset.dart';
-import 'package:anicel/src/ui/media/media_asset_drag_chip.dart';
 import 'package:anicel/src/ui/media/media_asset_drag_data.dart';
+import 'package:anicel/src/ui/media/media_pool_drag_chip.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
@@ -279,13 +279,13 @@ void main() {
     );
     await tester.pump();
     expect(
-      find.byType(MediaAssetDragChip),
+      find.byType(MediaPoolDragChip),
       findsNothing,
       reason: 'fixture premise: a press alone lifts nothing',
     );
     await pen.moveBy(const Offset(2, 0));
     await tester.pump();
-    expect(find.byType(MediaAssetDragChip), findsOneWidget);
+    expect(find.byType(MediaPoolDragChip), findsOneWidget);
 
     await pen.up();
     await tester.pumpAndSettle();

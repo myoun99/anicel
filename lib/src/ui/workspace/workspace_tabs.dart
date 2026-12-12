@@ -1070,6 +1070,7 @@ class _WorkspaceTabs {
                 move: _state.widget.session.mediaPool.moveIntoMediaFolder,
                 delete: _state.widget.session.mediaPool.deleteMediaFolder,
                 filesIn: _state.widget.session.mediaPool.mediaAssetsInFolder,
+                holds: _state.widget.session.mediaPool.mediaFolderHolds,
               ),
               // F-118: one list per file — the mark, its window and the
               // remove's question all read the session's answer.

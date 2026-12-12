@@ -1421,8 +1421,15 @@ final _bodies = cloneBodies('lib');
 /// none gone, one added — `_textureModeOf | _textureModeOf` (abr_decoder ·
 /// sut_decoder, 78%), the clone the candidates' ledger names at 79 → 80,
 /// not merged by the rule of three.
+///
+/// 205 → 204 (2026-12-12, media-pool-folders — card I-221). 🔬
+/// `near_clones.dart --top 1000` on the lane over master (`3f5d43878`):
+/// one gone, none added — `MediaPool.renameMediaAsset |
+/// MediaPool.editMediaPreset`: each mapped the pool's files to change the
+/// one at a path; both hand their edit to `_editAsset` now, which maps with
+/// the one `mappedOrSame`.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 205;
+  const ceiling = 204;
 
   test(
     'near-miss copies across bodies do not grow past their count',
