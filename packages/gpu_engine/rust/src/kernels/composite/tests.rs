@@ -33,7 +33,7 @@ pub(crate) struct Rig {
 }
 
 impl Rig {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let engine = first_engine();
         let composite = Composite::new(engine).expect("compile the composite");
         Rig { engine, composite }
