@@ -451,7 +451,9 @@ void main() {
         'it is off or holds no value', () async {
       // brush-readers-drop-settings-the-app-has-Q2 (유저 2026-12-12) 「가져온다
       // — 두 리더 한 법」; -Q3: Gouache Detail keeps 26, and Photoshop
-      // shows 「10% 로 나온다」 — a 0..255 scale. 168 is NOAH's.
+      // shows 「10% 로 나온다」 — a 0..255 scale. 168 is NOAH's. -Q4: NOAH's
+      // ALL PURPOSE keeps 168 with it off, and Photoshop shows none —
+      // 「우리식으로 꺼짐으로 하면될듯」.
       Future<double> stabilizationOf({
         bool smoothing = true,
         double? smoothingValue,
@@ -468,9 +470,9 @@ void main() {
       expect(await stabilizationOf(smoothingValue: 168), 66);
       expect(await stabilizationOf(smoothingValue: 255), 100);
       expect(
-        await stabilizationOf(smoothing: false, smoothingValue: 26),
+        await stabilizationOf(smoothing: false, smoothingValue: 168),
         0,
-        reason: 'off',
+        reason: 'off, its value kept for when it comes back on',
       );
       expect(
         await stabilizationOf(),

@@ -876,9 +876,11 @@ BrushSettings _settingsForTip(
 /// keeps the same percent where it has one). ↩️Unread since 07-27 (#749)
 /// as a hand setting.
 ///
-/// ⚠️-Q4 open: `smoothing` may be Brush Settings' 滑らかさ checkbox rather
-/// than the value's switch — three of NOAH's brushes keep 168 (66%) with it
-/// off, and read as 0 here until the user says what Photoshop shows.
+/// -Q4 (유저 12-12): NOAH's ALL PURPOSE keeps 168 with `smoothing` off, and
+/// Photoshop shows none — 「브러시설정에서 부드러움이 꺼져있었고, 옵션바에도
+/// … 그냥 안떴음. 우리식으로 꺼짐으로 하면될듯. 켜니까 66%였음」. The
+/// value it would come back to has no seat here: our 손떨림 보정 is one
+/// number, its 0 the off.
 BrushCorrection _correctionOf(PsDescriptor? toolOptions) {
   final value = toolOptions?.numberValue('smoothingValue');
   return BrushCorrection(
