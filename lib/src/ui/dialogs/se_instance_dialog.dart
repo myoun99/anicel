@@ -324,6 +324,7 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
   Widget _readingField(AppStrings strings) {
     final theme = Theme.of(context);
     final old = seReadingIsOld(_hand, _dialogue);
+    final toDraft = _hand == null ? null : _backToTheDraft;
     return AppWindowField(
       label: strings.seReadingLabel,
       child: Column(
@@ -348,12 +349,10 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
                 ),
               ),
               ControlPressClaim(
-                onPressed: _hand == null ? null : _backToTheDraft,
+                onPressed: toDraft,
                 child: TextButton(
                   key: const ValueKey<String>('se-reading-to-draft'),
-                  onPressed: _hand == null
-                      ? null
-                      : silentPress(_backToTheDraft),
+                  onPressed: silentPress(toDraft),
                   child: Text(strings.seReadingToDraft),
                 ),
               ),
