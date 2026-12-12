@@ -1132,12 +1132,13 @@ void main() {
         ),
         findsOneWidget,
       );
+      // 🗣️I-218: a sheet wears the vertical bar alone.
       expect(
         find.descendant(
           of: find.byType(TimesheetTabHost),
           matching: find.byType(CanvasViewportHorizontalScrollbar),
         ),
-        findsWidgets,
+        findsNothing,
       );
       expect(
         find.descendant(

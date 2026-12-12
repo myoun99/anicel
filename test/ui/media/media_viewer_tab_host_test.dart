@@ -138,28 +138,26 @@ void main() {
     );
   });
 
-  testWidgets('🐛F-77: with nothing to view, neither panbar pans', (
+  testWidgets('🐛F-77: with nothing to view, the panbar does not pan', (
     tester,
   ) async {
     final seen = <CanvasViewport>[];
-    // Zoomed in, so both lanes have somewhere to go — without range a panbar
-    // takes no drag anyway, and the test would measure nothing.
+    // Zoomed in, so the lane has somewhere to go — without range a panbar
+    // takes no drag anyway, and the test would measure nothing. A viewer
+    // wears the vertical bar alone (I-218).
     await pumpViewer(
       tester,
       viewport: CanvasViewport(zoom: 4.0),
       onViewportChanged: seen.add,
     );
     seen.clear();
-    for (final (key, delta) in const [
-      ('canvas-viewport-horizontal-scrollbar', Offset(-60, 0)),
-      ('canvas-viewport-vertical-scrollbar', Offset(0, -60)),
-    ]) {
-      final bar = find.byKey(ValueKey<String>(key));
-      expect(bar, findsOneWidget, reason: '$key is in its place');
-      await tester.drag(bar, delta);
-      await tester.pumpAndSettle();
-      expect(seen, isEmpty, reason: '$key moved an empty stage');
-    }
+    final bar = find.byKey(
+      const ValueKey<String>('canvas-viewport-vertical-scrollbar'),
+    );
+    expect(bar, findsOneWidget, reason: 'the bar is in its place');
+    await tester.drag(bar, const Offset(0, -60));
+    await tester.pumpAndSettle();
+    expect(seen, isEmpty, reason: 'the bar moved an empty stage');
   });
 
   // F-315 (유저 2026-10-08): 「뷰어패널에 1:1 보기버튼 넣고」 — on the pill,

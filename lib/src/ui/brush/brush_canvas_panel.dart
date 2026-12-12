@@ -4402,9 +4402,11 @@ class _CanvasEditorPanelShell extends StatelessWidget {
 
   /// A docked panel's panbars ([dockedLanesOf]): each bar in a lane of its
   /// own, flush with its edge, and the corner between them left to neither.
-  /// Each lane is ringed on its artwork side in the backdrop, for the
-  /// capsule's reason ([CanvasCapsule]). The transport of a document that runs
-  /// is a band under them, ruled off the same way.
+  /// The vertical bar alone ([CanvasPanbars.tall], I-218) runs the right
+  /// edge down to the transport, nothing across it. Each lane is ringed on
+  /// its artwork side in the backdrop, for the capsule's reason
+  /// ([CanvasCapsule]). The transport of a document that runs is a band
+  /// under them, ruled off the same way.
   List<Widget> _dockedLanes(ColorScheme colorScheme) {
     final ring = BorderSide(color: AppColors.backdrop);
     Widget strip(String keyValue, Border ringed, [Widget? bar]) => DecoratedBox(
@@ -4427,8 +4429,6 @@ class _CanvasEditorPanelShell extends StatelessWidget {
             rightStripBar,
           ),
         ),
-        // The vertical bar alone runs the right edge down to the transport
-        // ([CanvasPanbars.tall], I-218).
         if (_acrossLane > 0) ...[
           Positioned(
             left: 0,
