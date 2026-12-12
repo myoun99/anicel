@@ -745,7 +745,7 @@ class MediaPoolPanel extends StatelessWidget {
   ) {
     final item = line.item;
     return InstantTapRegion(
-      onPressDown: (_) => picks.notePress(item),
+      onPressDown: (_) => picks.notePress(),
       onTap: (_) => picks.press(item),
       onSettledTap: (_) => picks.settle(item),
       onShiftTap: (_) => picks.rangeTapped(item, drawn),
@@ -787,11 +787,13 @@ class MediaPoolPanel extends StatelessWidget {
     ),
   );
 
-  /// The select drag's hooks: a drag from an item sweeps from it — unless
-  /// its press came down on a pick, which the drag carries instead
-  /// ([_dragOf]); asked of the press, once ([MediaPoolPicks.pressedInside]).
+  /// The select drag's hooks: every drag this pan starts sweeps from the
+  /// item pressed. A press on a pick never starts it: the pick's drag lifts
+  /// on its first move, deeper in the item, and takes the press first
+  /// ([_dragOf]). The pick a press made on an item outside the picks is the
+  /// sweep's own first item, as the rail's anchor is.
   TimelineRowDragHooks _sweepHooks() => TimelineRowDragHooks.selectOnly(
-    isInRowSelection: (_) => picks.pressedInside,
+    isInRowSelection: (_) => false,
     onSelectBegin: (subject) {
       if (subject case KeyRowSubject(key: final MediaPoolItem item)) {
         picks.sweepFrom(item);

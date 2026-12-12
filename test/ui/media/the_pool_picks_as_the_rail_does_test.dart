@@ -12,6 +12,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/media/media_drop_verdict.dart';
 import 'package:anicel/src/ui/media/media_pool_drag_chip.dart';
 import 'package:anicel/src/ui/media/media_pool_folder_doors.dart';
+import 'package:anicel/src/ui/media/media_pool_icons.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
 import 'package:anicel/src/ui/media/media_pool_picks.dart';
 import 'package:anicel/src/ui/media/media_pool_view.dart';
@@ -37,6 +38,7 @@ void main() {
     WidgetTester tester, {
     bool icons = false,
     double width = 400,
+    List<String> paths = pool,
   }) async {
     view = ValueNotifier(MediaPoolView(icons: icons));
     addTearDown(view.dispose);
@@ -45,7 +47,7 @@ void main() {
     final session = EditorSessionManager(
       initialProject: createDefaultProject().copyWith(
         mediaAssets: [
-          for (final path in pool)
+          for (final path in paths)
             MediaAsset(
               path: path,
               name: path.split('/').last.split('.').first,
@@ -162,7 +164,14 @@ void main() {
     final session = await pumpPool(tester);
     expect(picked(session), isEmpty);
 
-    await click(tester, line(one));
+    final down = await tester.startGesture(
+      tester.getCenter(line(one)),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    expect(picked(session), files([one]), reason: 'on the press, as a rail');
+    await down.up();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(picked(session), files([one]));
     expect(wearsTheBand(tester, line(one)), isTrue);
     expect(wearsTheBand(tester, line(two)), isFalse);
@@ -280,6 +289,7 @@ void main() {
     );
     await menu.up();
     await tester.pumpAndSettle();
+    expect(key('media-asset-menu-rename'), findsOneWidget, reason: 'premise');
     expect(picked(session), files([one]), reason: 'a right press picks not');
     await tester.tapAt(
       tester.getCenter(key('elsewhere')),
@@ -292,6 +302,50 @@ void main() {
       files([one]),
       reason: 'the press that closes its menu is the menu\'s',
     );
+  });
+
+  testWidgets('a press on the list\'s bars keeps the picks — a control\'s '
+      'press is the control\'s', (tester) async {
+    final session = await pumpPool(tester, width: 260);
+    await click(tester, line(one));
+    await click(tester, key('media-pool-list-across-lane'));
+    expect(picked(session), files([one]));
+  });
+
+  testWidgets('a sweep in an icon view scrolled down reaches the boxes '
+      'under the pointer', (tester) async {
+    final many = [for (var index = 0; index < 12; index += 1) 'C:/m/$index'];
+    final session = await pumpPool(
+      tester,
+      icons: true,
+      width: 340,
+      paths: [...pool, ...many],
+    );
+    final grid = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(MediaPoolIcons),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    grid.position.jumpTo(grid.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(
+      grid.position.pixels,
+      greaterThan(300),
+      reason: 'premise: scrolled well down',
+    );
+    expect(picked(session), isEmpty);
+
+    final hand = await drag(
+      tester,
+      box(many[9]),
+      tester.getCenter(box(many.last)),
+    );
+    expect(picked(session), files(many.sublist(9)));
+    await hand.up();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('the picks are one kind of selection: picking lets the '

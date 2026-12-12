@@ -70,23 +70,14 @@ final class MediaPoolPicks {
   late final RowSpanSelection<MediaPoolItem> _sweep =
       RowSpanSelection<MediaPoolItem>(items);
 
-  /// Where the pool stands — the item last pressed or swept from — which a
-  /// Shift press ranges from.
+  /// Where the pool stands — the item last pressed — which a Shift press
+  /// ranges from.
   MediaPoolItem? _standing;
-
-  /// Whether the press now down came down inside the picks — what the drag
-  /// it begins asks, ONCE: the press itself picks what it pressed, so by
-  /// the drag's start every pressed item is inside.
-  bool get pressedInside => _pressedInside;
-  bool _pressedInside = false;
 
   bool contains(MediaPoolItem item) => items.value.contains(item);
 
-  /// A press's DOWN on [item], before anything picks.
-  void notePress(MediaPoolItem item) {
-    _pressedInside = contains(item);
-    _itemPressed = true;
-  }
+  /// A press's DOWN on an item.
+  void notePress() => _itemPressed = true;
 
   /// Whether the press now down came down on an item — asked, and so
   /// forgotten, by the pool under every item, which hears the press after
@@ -124,10 +115,10 @@ final class MediaPoolPicks {
       ..end();
   }
 
-  /// A select drag from [item]: the sweep starts there.
+  /// A select drag from [item]: the sweep starts there, where its press
+  /// stood.
   void sweepFrom(MediaPoolItem item) {
     _claim();
-    _standing = item;
     _sweep.begin(item);
   }
 
