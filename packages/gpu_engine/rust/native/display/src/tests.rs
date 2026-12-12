@@ -256,4 +256,16 @@ fn the_screens_and_the_composing_of_the_app_window() {
         assert_eq!((count, out), (0, [-1; 10]), "no per-target statistics before Windows 11");
     }
     assert_eq!(composing(&[1, 1, 0, 0]), [1, 1, 0, 0], "the compositor kept composing while asked");
+
+    // A clock's start puts back the set the first made, and makes none
+    // (card playback-start-frame-is-heavy); the window it was made on gone,
+    // the next start makes one for the window come since.
+    let made = || super::win::MADE.load(std::sync::atomic::Ordering::Relaxed);
+    let first = made();
+    assert_eq!(composing(&[1, 0, 1, 0]), [1, 0, 1, 0], "composing again as asked");
+    assert_eq!(made(), first, "none made again for the window it was made on");
+    drop(window);
+    let _since = window::AppWindow::show();
+    assert_eq!(composing(&[1, 0]), [1, 0], "composing on the window come since");
+    assert_eq!(made(), first + 1, "one made for the window come since");
 }
