@@ -1277,9 +1277,17 @@ void main() {
           );
           await tester.pump();
           await shown.moveBy(const Offset(31, 0));
-          Future<int> topBySub() => shownRgbaAt(tester, overlay, 50, 20);
-          await settleAsync(tester, () async => await topBySub() == main);
-          expect(await topBySub(), main, reason: 'the line over the gradient');
+          // Put up whole once laid: the inside, empty while the line alone
+          // was shown, shows the gradient.
+          await settleAsync(
+            tester,
+            () async => await shownRgbaAt(tester, overlay, 40, 28) != 0,
+          );
+          expect(
+            await shownRgbaAt(tester, overlay, 50, 20),
+            main,
+            reason: 'the line over the gradient',
+          );
           await shown.cancel();
           await tester.pumpAndSettle();
 
