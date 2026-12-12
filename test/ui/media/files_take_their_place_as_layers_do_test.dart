@@ -202,7 +202,14 @@ void main() {
       line(a),
       partOf(tester, takerOf(folderLine(shut)), 0.5),
     );
-    expect(key('media-pool-drop-into-folder shut'), findsOneWidget);
+    final swallow = tester.widget<DecoratedBox>(
+      key('media-pool-drop-into-folder shut'),
+    );
+    expect(
+      (swallow.decoration as BoxDecoration).border,
+      isNotNull,
+      reason: 'framed as the rail\'s swallow',
+    );
     await into.up();
     await tester.pumpAndSettle();
     expect(inside(session, shut), [a]);
@@ -268,6 +275,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(inside(session, open), [c, f1, f2]);
     expect(top(session), [a, b]);
+
+    // A folder let go there is first among the folders in it.
+    final pool = session.mediaPool;
+    final inner = pool.addMediaFolder(into: open);
+    await tester.pumpAndSettle();
+    final folder = await carry(
+      tester,
+      folderLine(shut),
+      partOf(tester, takerOf(folderLine(open)), 0.85),
+    );
+    await folder.up();
+    await tester.pumpAndSettle();
+    expect([
+      for (final each in pool.mediaFolders)
+        if (each.folderId == open) each.id,
+    ], [shut, inner]);
+  });
+
+  test('the session puts no folder in itself, and still moves the rest', () {
+    final session = EditorSessionManager(
+      initialProject: createDefaultProject().copyWith(
+        mediaAssets: [file(a)],
+        mediaFolders: const [
+          MediaFolder(id: open, name: 'open'),
+          MediaFolder(id: shut, name: 'shut'),
+        ],
+      ),
+    );
+    addTearDown(session.dispose);
+    final pool = session.mediaPool;
+    pool.moveMediaBeside(
+      paths: {a},
+      folders: {open, shut},
+      gap: (into: open, besideFile: null, besideFolder: null, after: false),
+    );
+    expect(pool.mediaFolders.byId(open)!.folderId, isNull);
+    expect(pool.mediaFolders.byId(shut)!.folderId, open);
+    expect(pool.mediaAssets.single.folderId, open);
   });
 
   testWidgets('a folder is never let go in itself: the gap among its own '

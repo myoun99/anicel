@@ -97,11 +97,9 @@ final class _AtLevel<T> {
       for (var index = 0; index < staying.length; index += 1)
         if (inLevel(staying[index])) index,
     ];
-    final place = switch (before) {
-      _ when level.isEmpty => staying.length,
-      0 => level.first,
-      _ => level[before - 1] + 1,
-    };
+    // Only a level's own order is shown, so the gap before all of them is
+    // the front of the list.
+    final place = before == 0 ? 0 : level[before - 1] + 1;
     return [...staying]..insertAll(place, going);
   }
 }
