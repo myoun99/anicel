@@ -3308,14 +3308,13 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// Whether the inside the shape tool traces waits for its gradient
   /// (🗣️I-190-Q6): held as a range for the next drag, where a view here
   /// holds ranges — as the fill tool's shape fill's inside is
-  /// ([_fillDrawnOutline]). Where none does — a sheet's window, which runs
-  /// no fill — it lands at once, as a shape fill's does there
-  /// ([BrushCanvasPanel.shapeFillRangeFor]).
+  /// ([_fillDrawnOutline]). Where none does — content laid over the
+  /// canvas, a sheet's windows, which run no fill — it lands at once, as a
+  /// shape fill's does there ([BrushCanvasPanel.shapeFillRangeFor]).
   bool get _insideWaitsForItsGradient =>
       _brush.shapePart.laysFill &&
       _brush.shapeOptions.gradient.enabled &&
       _fillGradient != null &&
-      _contentShape == null &&
       _rangeHold.now != null;
 
   /// Holds the inside [copies] traced — the traced path and every copy the
