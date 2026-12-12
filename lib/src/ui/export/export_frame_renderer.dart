@@ -6,6 +6,7 @@ import 'package:gpu_engine/gpu_engine.dart'
 
 import '../../models/camera_path_settings.dart';
 import '../../models/camera_pose.dart';
+import '../../models/camera_work_marks.dart' show CameraMarkSizes;
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/cel_number_letters.dart' show celNumberText;
@@ -831,34 +832,36 @@ class ExportFrameRenderer {
           session.pasteboardOf(cut.canvasSize).rect,
           veils,
         ),
-      _cameraPathShown(task),
+      _cameraPathShown(task, view),
       _cameraDimShown(task),
     ]);
   }
 
   /// [task]'s camera path as the canvas draws it off the camera's row
   /// ([CameraPathOverlay.standing]): as the canvas's camera path settings
-  /// say, around [task]'s frame where they keep to it, as large as the
-  /// canvas prints it there ([CameraPathOverlay.printedAt]) — the overlay's
-  /// own marks, on a view that is the canvas. Null where it draws none.
-  CameraOverlayPass? _cameraPathShown(ExportFrameTask task) {
+  /// say, around [task]'s frame where they keep to it — its lines as large
+  /// on the picture as the canvas prints them there
+  /// ([CameraPathOverlay.printedAt]), and its labels as large in the file
+  /// [view] makes as a camera at 1 writes them. Null where it draws none.
+  ///
+  /// A file of the canvas writes the labels as the canvas draws them; a
+  /// file of the camera's frame writes them one size in every frame, as it
+  /// always did, where the canvas keeps them one size on the picture
+  /// (camera-key-names-break-at-the-second-key-on-the-canvas-Q1, 유저
+  /// 2026-12-13 「출력될 물건이라 이렇게 멋대로 작아지면안됨」).
+  CameraOverlayPass? _cameraPathShown(ExportFrameTask task, CameraView view) {
     final settings = CameraPathSettings.settings.value;
-    final path = settings.show == CameraPathShow.off
-        ? null
-        : CameraPath.of(task.cut, session.camera.cameraFrameSize);
-    if (path == null) {
+    if (settings.show == CameraPathShow.off) {
       return null;
     }
-    return _marksOver(
+    final (:from, :to) = settings.framesShownAt(task.frameIndex);
+    return _cameraPathOver(
       task.cut,
-      CameraPathOverlay(
-        path: path,
-        playhead: task.frameIndex,
-        settings: settings,
-        viewport: CanvasViewport(),
-        standing: false,
-        printedAt: _poseAt(task),
-      ).marks,
+      CameraPathOverlay.sizesOnTheCanvas(
+        _poseAt(task),
+      ).withWordsOf(CameraPathOverlay.sizesOnTheCanvas(view.pose)),
+      from: from,
+      to: to,
     );
   }
 
@@ -2344,8 +2347,8 @@ class ExportFrameRenderer {
   /// of the cut the hand laid it in ([ExportCelGroupTask.listedCut]): its
   /// path as the canvas writes it off the camera's row
   /// ([CameraPathOverlay.standing]), at its sizes ([CameraPathOverlay.sizes])
-  /// in the file's pixels — as large on the picture as the canvas draws
-  /// them ([CameraPathOverlay.printedAt], F-421) — on the canvas [view]
+  /// in the file's pixels — its lines as large on the picture as the canvas
+  /// draws them ([CameraPathOverlay.printedAt], F-421) — on the canvas [view]
   /// looks at, over everything laid before it. Null where none is laid, or
   /// the camera moves nothing ([CameraPath.of]).
   ///
@@ -2355,7 +2358,13 @@ class ExportFrameRenderer {
   CameraOverlayPass? _cameraWorkOver(
     ExportCelGroupTask task,
     CameraView view,
-  ) => task.cameraLaid ? _cameraPathOver(task.listedCut, view) : null;
+  ) => task.cameraLaid
+      ? _cameraPathOver(
+          task.listedCut,
+          // The file is the view's frame at full size.
+          CameraPathOverlay.sizesOnTheCanvas(view.pose),
+        )
+      : null;
 
   /// [cut]'s camera path alone, on nothing, over its whole canvas — what a
   /// cel of it in the canvas's size lays with the camera's work
@@ -2365,7 +2374,10 @@ class ExportFrameRenderer {
   /// is asked ([_heldShot]).
   Future<GpuShown>? cameraPathOf(Cut cut) {
     final view = cameraViewOver(cut.canvasSize.canvasRect);
-    final pass = _cameraPathOver(cut, view);
+    final pass = _cameraPathOver(
+      cut,
+      CameraPathOverlay.sizesOnTheCanvas(view.pose),
+    );
     if (pass == null) {
       return null;
     }
@@ -2383,9 +2395,15 @@ class ExportFrameRenderer {
     );
   }
 
-  /// [cut]'s camera path as [_cameraWorkOver] lays it through [view] — null
-  /// where the camera moves nothing ([CameraPath.of]).
-  CameraOverlayPass? _cameraPathOver(Cut cut, CameraView view) {
+  /// [cut]'s camera path at [sizes], in canvas pixels — its frames [from]
+  /// to [to] where a surface keeps to some — null where the camera moves
+  /// nothing ([CameraPath.of]).
+  CameraOverlayPass? _cameraPathOver(
+    Cut cut,
+    CameraMarkSizes sizes, {
+    int? from,
+    int? to,
+  }) {
     final path = CameraPath.of(cut, session.camera.cameraFrameSize);
     if (path == null) {
       return null;
@@ -2395,9 +2413,10 @@ class ExportFrameRenderer {
       cameraPathMarks(
         path,
         place: (point) => point,
-        // The file is the view's frame at full size.
-        sizes: CameraPathOverlay.sizesOnTheCanvas(view.pose),
+        sizes: sizes,
         layer: SheetPaintLayer.picture,
+        from: from,
+        to: to,
       ).toList(),
     );
   }

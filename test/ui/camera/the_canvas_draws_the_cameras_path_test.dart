@@ -111,17 +111,24 @@ void main() {
       cameraPathDrawn(tester).centreTrail;
 
   /// The screen pixels a pixel of the export spans on the picture — what
-  /// the marks it writes are drawn by (F-421).
+  /// the lines it writes are drawn by (F-421).
   double pixel(WidgetTester tester) {
     final overlay = tester.widget<CameraPathOverlay>(path());
     return overlay.viewport.zoom / overlay.printedAt!.zoom;
   }
 
+  /// The screen pixels a canvas pixel spans — what a key's label is drawn
+  /// by: a camera at 1's size, whatever the camera's zoom
+  /// (camera-key-names-break-at-the-second-key-on-the-canvas-Q1).
+  double labelsZoom(WidgetTester tester) =>
+      tester.widget<CameraPathOverlay>(path()).viewport.zoom;
+
   /// What the keys are written as — at the size a key's label takes.
   List<String> labels(WidgetTester tester) => [
     for (final mark in marks(tester))
       if (mark is SheetWords &&
-          (mark.size - CameraPathOverlay.sizes.labelSize * pixel(tester))
+          (mark.size -
+                      CameraPathOverlay.sizes.labelSize * labelsZoom(tester))
                   .abs() <
               1e-9)
         mark.text,
@@ -546,10 +553,15 @@ void main() {
 
     final camera = CameraPose(center: CanvasPoint(x: 960, y: 540));
 
+    /// Every size [marks] are drawn at but their words'.
+    List<double> linesOf(List<SheetMark> marks) => sizesOf([
+      for (final mark in marks)
+        if (mark is! SheetWords) mark,
+    ]);
+
     testWidgets('at 100% under a camera at 1, the mock\'s sizes with its '
-        'words twice; at 200%, twice that; under a camera at 2, half', (
-      tester,
-    ) async {
+        'words twice; at 200%, twice that; under a camera at 2, its lines '
+        'half and its words as they were', (tester) async {
       final hundred = await pumpPath(tester, zoom: 1, printedAt: camera);
       expect(
         wordsOf(hundred),
@@ -564,16 +576,62 @@ void main() {
         for (final size in mock) closeTo(2 * size, 1e-9),
       ]);
 
+      final lines = linesOf(hundred);
       final closer = await pumpPath(
         tester,
         zoom: 1,
         printedAt: camera.copyWith(zoom: 2),
       );
       expect(
-        sizesOf(closer),
-        [for (final size in mock) closeTo(size / 2, 1e-9)],
+        linesOf(closer),
+        [for (final size in lines) closeTo(size / 2, 1e-9)],
         reason: 'the file is the frame: a pixel of it is half the canvas\'s',
       );
+      expect(wordsOf(closer), {24.0}, reason: 'a label is not the line\'s');
+    });
+
+    // 🗣️camera-key-names-break-at-the-second-key-on-the-canvas-Q1 (유저
+    // 2026-12-13): 「TU로 당기면 사각형같은건 작아지더라도 22f같은 글자는
+    // 안작아지게. 캔버스 확대하면 글자 커진다거나 하는건 그대로」.
+    testWidgets('a key\'s label is one size on the picture whatever the '
+        'camera\'s zoom where the playhead stands — pulled in or pushed out '
+        '— and as large as the canvas is zoomed', (tester) async {
+      for (final zoom in [1.0, 2.0]) {
+        for (final cameraZoom in [0.5, 1.0, 2.0, 4.0]) {
+          final marks = await pumpPath(
+            tester,
+            zoom: zoom,
+            printedAt: camera.copyWith(zoom: cameraZoom),
+          );
+          expect(
+            [
+              for (final mark in marks)
+                if (mark is SheetWords) (mark.size, mark.slot.height),
+            ],
+            hasLength(2),
+            reason: '⛔전제: the two keys\' labels',
+          );
+          expect(
+            {
+              for (final mark in marks)
+                if (mark is SheetWords) (mark.size, mark.slot.height),
+            },
+            {(24 * zoom, 30 * zoom)},
+            reason: 'at $zoom under a camera at $cameraZoom',
+          );
+          // And as far in from its frame's corner: the label's own room.
+          final corners = {
+            for (final mark in marks)
+              if (mark is SheetStroke && mark.closed)
+                mark.argb: mark.points.first,
+          };
+          for (final mark in marks.whereType<SheetWords>()) {
+            final inset = mark.slot.topLeft - corners[mark.argb]!;
+            expect(inset.dx, closeTo(4 * zoom, 1e-9));
+            expect(inset.dy, closeTo(4 * zoom, 1e-9));
+          }
+        }
+      }
     });
 
     testWidgets('what it does not write keeps the screen\'s size: a path '
@@ -710,6 +768,52 @@ void main() {
     expect(s.editingSession.playheadInGap, isTrue, reason: '⛔전제');
     expect(find.byType(CameraFrameOverlay), findsNothing, reason: '⛔전제');
     expect(path(), findsNothing);
+
+    await drain(tester);
+  });
+
+  // 🗣️camera-key-names-break-at-the-second-key-on-the-canvas (유저
+  // 2026-12-12, the promo's ④4): 「두번째 키에 섰을때 … 캔버스의 카메라쪽에
+  // A같은 글자 뜨는게 제대로 안뜨는데」 — -Q1: 「TU로 당기면 사각형같은건
+  // 작아지더라도 22f같은 글자는 안작아지게」.
+  testWidgets('🚨named A and B, stood on B pulled in two times: both read '
+      'at a key\'s size, as unnamed they would — the frames\' lines at half',
+      (tester) async {
+    final s = EditorSessionManager(initialProject: createDefaultProject());
+    addTearDown(s.dispose);
+    final camera = cameraOf(s);
+    final row = s.requireActiveCut.layers
+        .firstWhere((layer) => layer.kind == LayerKind.camera)
+        .id;
+    s.standOnRow(LayerRowAddress(row), frameIndex: 0);
+    final start = camera.cameraPoseAtCurrentFrame;
+    camera.setCameraKeyframeAtCurrentFrame(start);
+    s.standOnRow(LayerRowAddress(row), frameIndex: 12);
+    camera.setCameraKeyframeAtCurrentFrame(start.copyWith(zoom: 2));
+    await pumpArea(tester, s);
+    expect(pixel(tester), closeTo(labelsZoom(tester) / 2, 1e-9),
+        reason: '⛔전제: the playhead\'s camera is pulled in two times');
+    expect(labels(tester), ['1f', '13f']);
+
+    for (final (frame, name) in [(0, 'A'), (12, 'B')]) {
+      s.standOnRow(LayerRowAddress(row), frameIndex: frame);
+      expect(s.laneVerbs.setLaneKeyNamesForSelection(name), isFalse);
+    }
+    await tester.pump();
+    expect(s.currentFrameIndex, 12, reason: '⛔전제: stood on B');
+    expect(labels(tester), ['A', 'B']);
+    final frames = [
+      for (final mark in marks(tester))
+        if (mark is SheetStroke && mark.closed) mark.width,
+    ];
+    expect(frames, hasLength(2), reason: '⛔전제: the two keys\' frames');
+    expect(
+      frames,
+      everyElement(
+        closeTo(CameraPathOverlay.sizes.frameWidth * pixel(tester), 1e-9),
+      ),
+      reason: 'the frames are drawn as the file prints them there',
+    );
 
     await drain(tester);
   });

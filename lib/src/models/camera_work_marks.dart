@@ -146,6 +146,17 @@ class CameraMarkSizes {
     crossWidth: crossWidth * factor,
     labelInset: labelInset * factor,
   );
+
+  /// These sizes with [other]'s words: its labels' size, and how far they
+  /// sit in from where they stand.
+  CameraMarkSizes withWordsOf(CameraMarkSizes other) => CameraMarkSizes(
+    frameWidth: frameWidth,
+    trailWidth: trailWidth,
+    labelSize: other.labelSize,
+    crossArm: crossArm,
+    crossWidth: crossWidth,
+    labelInset: other.labelInset,
+  );
 }
 
 /// [trails], and over them each of [keys]: its frame, its cross where
