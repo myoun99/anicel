@@ -1,0 +1,15 @@
+[package]
+name = "reading"
+version = "0.0.1"
+edition = "2024"
+publish = false
+
+[dependencies]
+compress = { path = "../compress" }
+# The segmenter and the dictionary's loaders, with neither's defaults: no
+# memory-mapped files and no build script that fetches (the dictionary is
+# the one baked into dictionary/ipadic.zst, tool/reading_dictionary).
+# Allowed in chat 2026-12-12 (I-217, 「내려받아도되」): Lindera 7.4.1 and the
+# crates it brings.
+lindera-dictionary = { version = "=7.4.1", default-features = false }
+lindera-segmenter = { version = "=7.4.1", default-features = false }

@@ -78,6 +78,10 @@ pub use pen;
 // answered here, and the C's is gone. The app binds it with `@Native`
 // (premultiplied_copy.dart).
 pub use premultiply;
+// A dialogue's reading drafted (I-217, 유저 2026-12-12 「앱이 초안 + 손으로
+// 고침」): `qa_reading_draft` · `qa_reading_release` are answered here. The
+// app binds them with `@Native` (reading_draft.dart).
+pub use reading;
 // A tile's block of pixels (board what-still-runs-on-the-cpu,
 // 2026-11-12): `qa_tile_alloc` · `qa_tile_free` are answered here, and
 // the C's are gone — with `qa_tile_blocks_laid` · `qa_tile_blocks_held`,

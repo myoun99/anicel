@@ -1,0 +1,13 @@
+# Bakes the dialogue reader's dictionary (I-217) — run by hand, never by a
+# build: see src/main.rs.
+[package]
+name = "reading_dictionary"
+version = "0.0.1"
+edition = "2024"
+publish = false
+
+[dependencies]
+compress = { path = "../../packages/gpu_engine/rust/native/compress" }
+lindera-dictionary = { version = "=7.4.1", default-features = false }
+
+[workspace]

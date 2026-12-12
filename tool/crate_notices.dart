@@ -62,6 +62,14 @@ const pinnedLicences = <String, Map<String, String>>{
     // page has them — the repository names no holder to put there.
     'MIT.txt': 'https://opensource.org/license/MIT',
   },
+  // The dialogue reader's segmenter and dictionary loaders (I-217,
+  // 2026-12-12): lindera-dictionary and lindera-segmenter 7.4.1 ship no
+  // licence file; both were cut from 72f96bf9 (.cargo_vcs_info.json), whose
+  // LICENSE this is, word for word (1080 bytes).
+  'https://github.com/lindera/lindera': {
+    'LICENSE': 'https://raw.githubusercontent.com/lindera/lindera/'
+        '72f96bf9186a066b7361b00b0f33d7078797e84b/LICENSE',
+  },
 };
 
 /// The folder [pinnedLicences] keeps [repository]'s files in.
