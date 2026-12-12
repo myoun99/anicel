@@ -9,6 +9,7 @@ import 'package:anicel/src/services/bezier_laying.dart';
 import 'package:anicel/src/services/brush_stroke_dynamics.dart';
 import 'package:anicel/src/services/stroke_opening_arc.dart';
 import 'package:anicel/src/ui/canvas/canvas_touch_contacts.dart';
+import 'package:anicel/src/ui/debug/input_inspector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,6 +27,7 @@ void main() {
     AppInput.settings.value = AppInputSettings.testCorpusBaseline;
   });
   tearDown(() {
+    InputInspector.reset();
     CanvasTouchContacts.reset();
     AppInput.settings.value = AppInputSettings.testCorpusBaseline;
     debugDefaultTargetPlatformOverride = null;
@@ -263,6 +265,104 @@ void main() {
     },
     variant: ios,
   );
+
+  // 🗣️F-611 again (유저 2026-12-13, build 1109: 「첫 스트로크 직선 아직도
+  // 안고쳐져있네」): the phone says on the inspector's `path` line what came
+  // of each finger stroke's arc — what a screenshot settles.
+  group('the path line says what came of the arc', () {
+    Future<String?> pathOf(
+      WidgetTester tester,
+      List<Offset> hand,
+      List<Duration> times, {
+      PointerDeviceKind kind = PointerDeviceKind.touch,
+    }) async {
+      InputInspector.visible.value = true;
+      await drawWithPen(
+        tester,
+        hand,
+        stabilization: null,
+        kind: kind,
+        times: times,
+      );
+      return InputInspector.notes['path'];
+    }
+
+    testWidgets(
+      'laid, and how far it bent off the chord',
+      (tester) async {
+        final path = await pathOf(tester, _hand, _times);
+        final bend = RegExp(r' arc=filled/([\d.]+)px$').firstMatch(path!);
+        expect(bend, isNotNull, reason: path);
+        // The chord of the hole strays 6.6 px off the circle, and the arc
+        // lies within 1.5 px of it.
+        expect(double.parse(bend!.group(1)!), inInclusiveRange(5.1, 8.1));
+      },
+      variant: ios,
+    );
+
+    testWidgets(
+      'straight at a corner, and laid as reported by a lift before a next '
+      'move',
+      (tester) async {
+        // A move after the corner, so the arc is asked of it: the last
+        // point is where the finger lifted.
+        const corner = [
+          Offset(40, 10),
+          Offset(100, 30),
+          Offset(90, 12),
+          Offset(80, 0),
+        ];
+        final cornered = await pathOf(
+          tester,
+          corner,
+          _times.take(4).toList(),
+        );
+        expect(cornered, endsWith(' arc=straight'));
+        final lifted = await pathOf(
+          tester,
+          _hand.take(2).toList(),
+          _times.take(2).toList(),
+        );
+        expect(lifted, endsWith(' arc=lift'));
+      },
+      variant: ios,
+    );
+
+    testWidgets(
+      'late where the first move came past the wait',
+      (tester) async {
+        final times = [
+          for (final us in const [0, 150000, 154167, 158333])
+            Duration(microseconds: us),
+        ];
+        final path = await pathOf(
+          tester,
+          [for (final at in times) _onTheCircle(at)],
+          times,
+        );
+        expect(path, endsWith(' arc=late'));
+      },
+      variant: ios,
+    );
+
+    testWidgets(
+      'and nothing of an arc where none is laid',
+      (tester) async {
+        final pencil = await pathOf(
+          tester,
+          _hand,
+          _times,
+          kind: PointerDeviceKind.stylus,
+        );
+        expect(pencil, isNot(contains('arc=')));
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        final android = await pathOf(tester, _hand, _times);
+        expect(android, isNotNull);
+        expect(android, isNot(contains('arc=')));
+      },
+      variant: ios,
+    );
+  });
 }
 
 /// A finger going round a circle of 100 px four times a second (centre above

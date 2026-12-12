@@ -206,17 +206,17 @@ class _BrushEditOpening {
     }
     final press = _press;
     final isFirstMove = _firstMove == null;
+    final fills = _fillsTheFirstGap && isFirstMove && press != null;
     // An opening that waited for nothing else waits from its press for the
     // move after its first: the press was painted, the first segment not.
+    final inTime = press != null && at - press.at <= _patience;
     final held =
         waiting ??
-        (_fillsTheFirstGap &&
-                isFirstMove &&
-                press != null &&
-                at - press.at <= _patience
-            ? _waiting = (since: press.at, samples: [])
-            : null);
+        (fills && inTime ? _waiting = (since: press.at, samples: []) : null);
     if (held == null) {
+      if (fills) {
+        _state._pressure.noteArc('late');
+      }
       return false;
     }
     final sample = _waitingSample(paint, at, penPosition, opens: opens);
@@ -349,6 +349,7 @@ class _BrushEditOpening {
       fixed: fixed,
     );
     final arc = _arcOfTheFirstGap(samples, next: next);
+    _noteTheArc(samples, arc, next: next);
     if (arc != null) {
       // The line sets off along the arc, so the press is drawn that way.
       _pressDirection =
@@ -396,6 +397,38 @@ class _BrushEditOpening {
             firstMove: firstMove.position,
             next: after,
           );
+  }
+
+  /// Says on the `path` line what came of the first segment's arc, where
+  /// this paint decides it — the first move among [samples] (F-611 again,
+  /// 12-13: whether a phone's stroke took the arc, said by the phone).
+  void _noteTheArc(
+    List<_WaitingSample> samples,
+    List<CanvasPoint>? arc, {
+    required CanvasPoint? next,
+  }) {
+    final press = _press;
+    final firstMove = _firstMove;
+    if (!_fillsTheFirstGap || press == null || firstMove == null) {
+      return;
+    }
+    final at = samples.indexOf(firstMove);
+    final String said;
+    if (at < 0) {
+      // Painted after a wait that ran out without it: past the patience.
+      said = 'late';
+    } else if (arc != null) {
+      final bend = laidBezier(arc)
+          .map(
+            (point) =>
+                point.distanceToSegment(press.position, firstMove.position),
+          )
+          .fold(0.0, math.max);
+      said = 'filled/${bend.toStringAsFixed(1)}px';
+    } else {
+      said = at + 1 < samples.length || next != null ? 'straight' : 'lift';
+    }
+    _state._pressure.noteArc(said);
   }
 
   /// Lays the points of [arc] short of the first move, as samples taken in

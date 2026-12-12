@@ -22,10 +22,28 @@ import 'dart:ui' show Offset;
 /// stroke after stroke says it holds a touch's first moves until the
 /// finger leaves a ring (⚠️unverified), a short one that the hand rested.
 /// `1st=21ms/9pt` — logical pixels, an iPhone's points.
+///
+/// 🗣️F-611 again (유저 2026-12-13, build 1109: 「첫 스트로크 직선 아직도
+/// 안고쳐져있네」): the arc that fills the hole was in that build, and no
+/// line from the phone said whether a stroke took it. A contact that fills
+/// its first segment says what came of it ([noteArc]): `arc=filled/4.2px` —
+/// laid, bent that far off the chord in canvas pixels — or `straight`
+/// (a corner, or a move that went nowhere), `lift` (no move after the
+/// first) or `late` (a first move past the wait). Any other says none.
+/// The same build's stroke came in with no hole (`1st=4ms/6pt`) and its
+/// start still showed straight — so the line also says how long the points
+/// the OS handed in ran straight from the press ([straightRun]): `run=…`.
+/// A long run says the phone gave a straight start; a short one under a
+/// straight start says the app laid it so.
 class PenPathTally {
   /// The stretch after the press the `open` wait is taken over — longer
   /// than the user's 「약 0.1초」, so a wait that ends past it still counts.
   static const Duration opening = Duration(milliseconds: 150);
+
+  /// How far off its chord a point may lie and still be on a straight
+  /// run ([straightRun]) — under the half point a circle of 60 pt bends
+  /// a chord of 20 pt by.
+  static const double straightWithin = 0.5;
 
   Duration? _pressed;
   Offset? _pressedWhere;
@@ -35,6 +53,8 @@ class PenPathTally {
   double? _firstStep;
   Duration _openingWait = Duration.zero;
   Duration _longestWait = Duration.zero;
+  String? _arc;
+  final List<({Duration at, Offset where})> _opened = [];
 
   /// A contact's first point, at [at] and [where]: the count starts afresh.
   void press(Duration at, Offset where) {
@@ -46,6 +66,18 @@ class PenPathTally {
     _firstStep = null;
     _openingWait = Duration.zero;
     _longestWait = Duration.zero;
+    _arc = null;
+    _opened
+      ..clear()
+      ..add((at: at, where: where));
+  }
+
+  /// What came of the arc the contact counted since its [press] fills its
+  /// first segment with, as the line [said] puts it after `arc=`.
+  void noteArc(String said) {
+    if (_pressed != null) {
+      _arc = said;
+    }
   }
 
   /// The contact's next point, at [at] and [where] — nothing before its
@@ -67,8 +99,11 @@ class PenPathTally {
     if (wait > _longestWait) {
       _longestWait = wait;
     }
-    if (at - pressed <= opening && wait > _openingWait) {
-      _openingWait = wait;
+    if (at - pressed <= opening) {
+      _opened.add((at: at, where: where));
+      if (wait > _openingWait) {
+        _openingWait = wait;
+      }
     }
   }
 
@@ -82,12 +117,61 @@ class PenPathTally {
         'path pts=$_points'
         ' 1st=${_ms(_firstMove)}${_pt(_firstStep)}'
         ' open=${_ms(_openingWait)}'
-        ' max=${_ms(_longestWait)}';
+        ' max=${_ms(_longestWait)}'
+        ' run=${_run(straightRun(_opened))}'
+        '${_arc == null ? '' : ' arc=$_arc'}';
     _pressed = null;
     _pressedWhere = null;
     _last = null;
     return line;
   }
+
+  /// The longest run of [points] from the first that lies straight: the
+  /// last point such that every one before it lies within [straightWithin]
+  /// of the chord from the first to it — how long after the first, and how
+  /// far from it. Null for fewer than two points.
+  static ({Duration took, double reach})? straightRun(
+    List<({Duration at, Offset where})> points,
+  ) {
+    if (points.length < 2) {
+      return null;
+    }
+    final from = points.first;
+    var end = 1;
+    for (var last = 2; last < points.length; last += 1) {
+      final to = points[last].where;
+      final straight = points
+          .sublist(1, last)
+          .every(
+            (point) =>
+                _offTheChord(point.where, from.where, to) <= straightWithin,
+          );
+      if (straight) {
+        end = last;
+      }
+    }
+    final reached = points[end];
+    return (
+      took: reached.at - from.at,
+      reach: (reached.where - from.where).distance,
+    );
+  }
+
+  /// How far [point] lies from the segment [a]–[b].
+  static double _offTheChord(Offset point, Offset a, Offset b) {
+    final chord = b - a;
+    final length2 = chord.distanceSquared;
+    if (length2 == 0) {
+      return (point - a).distance;
+    }
+    final along = (((point - a).dx * chord.dx + (point - a).dy * chord.dy) /
+            length2)
+        .clamp(0.0, 1.0);
+    return (point - (a + chord * along)).distance;
+  }
+
+  static String _run(({Duration took, double reach})? run) =>
+      run == null ? '-' : '${_ms(run.took)}/${run.reach.round()}pt';
 
   static String _pt(double? step) =>
       step == null ? '' : '/${step.round()}pt';
