@@ -227,6 +227,12 @@ void main() {
     await hand.moveTo(tester.getCenter(box(one)));
     await tester.pump();
     expect(picked(session), files([one, two]), reason: 'back past itself');
+    await hand.moveTo(tester.getCenter(box(four)));
+    await tester.pump();
+    expect(picked(session), files([two, three, four]), reason: 'row two');
+    await hand.moveTo(tester.getCenter(box(three)));
+    await tester.pump();
+    expect(picked(session), files([two, three]));
     await hand.moveTo(tester.getBottomRight(box(four)) + const Offset(0, 60));
     await tester.pump();
     expect(
