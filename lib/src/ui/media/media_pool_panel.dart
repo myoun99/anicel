@@ -257,7 +257,8 @@ class MediaPoolPanel extends StatelessWidget {
 
   /// Shows the pool as [view] does, but standing in another folder — a
   /// double click on a folder's box, its place line's names and its way up
-  /// (I-221-Q1). Null: the big pictures stay where they stand.
+  /// (I-221-Q1), a double click on a folder's line (F-702). Null: the pool
+  /// stays where it stands.
   final ValueChanged<MediaPoolView>? onView;
 
   /// What the session has read of a file beyond its entry — its picture's
@@ -652,60 +653,69 @@ class MediaPoolPanel extends StatelessWidget {
               ),
             ),
           )
-        : view.icons
-        ? _icons(colorScheme)
-        : MediaPoolList(
-            lines: mediaPoolLines(assets, folders),
-            columns: view.presets
-                ? _words.presetColumns()
-                : _words.fileColumns(),
-            nameLabel: strings.commonNameField,
-            nameOf: _nameOf,
-            lineOf: _lineOf,
-            emptySpace: _emptySpace(const SizedBox.expand()),
-          );
+        : _placed(colorScheme, folders.standing(view.where));
   }
 
-  /// The big pictures of where the pool stands ([MediaPoolView.inside]),
-  /// under the line that names the place (🗣️I-221-Q1, 유저 2026-12-12 B:
-  /// 「폴더 타일 + 들어가기(프리미어처럼)」).
-  Widget _icons(ColorScheme colorScheme) {
-    final place = folders.standing(view.where);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(height: MediaPoolList.headHeight, child: _placeLine(place)),
-        const Divider(height: 1),
-        Expanded(
-          child: MediaPoolIcons(
-            tiles: mediaPoolTilesIn(assets, folders, place),
-            pictures: pictures,
-            markOf: (asset) => _markOf(asset, colorScheme),
-            badgeOf: view.presets ? _words.spanWord : _words.lengthWord,
-            captionOf: (context, tile) => Padding(
-              padding: const EdgeInsets.only(left: 2),
-              child: switch (tile) {
-                MediaPoolFileLine(:final asset) => _captionOf(context, asset),
-                MediaPoolFolderLine(:final folder) => _folderCaptionOf(
-                  context,
-                  folder,
-                ),
-              },
+  /// What the pool shows standing in [place] ([MediaPoolView.inside]), in
+  /// either view, under the line that names the place (🗣️I-221-Q1, 유저
+  /// 2026-12-12 B: 「폴더 타일 + 들어가기(프리미어처럼)」 · F-702: the list
+  /// too).
+  Widget _placed(ColorScheme colorScheme, MediaFolderId? place) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SizedBox(height: MediaPoolList.headHeight, child: _placeLine(place)),
+      const Divider(height: 1),
+      Expanded(
+        child: view.icons
+            ? _icons(colorScheme, place)
+            : MediaPoolList(
+                lines: mediaPoolLines(assets, folders, place: place),
+                columns: view.presets
+                    ? _words.presetColumns()
+                    : _words.fileColumns(),
+                nameLabel: AppText.strings.commonNameField,
+                // 🗣️F-702 (유저 2026-12-12): 「파일 그랩시 리스트보기에서 다른
+                // 파일 위에 올릴때 이름쪽 행이 아니라 상세정보쪽 행이
+                // 강조색임. 이름쪽행을 강조색」 — a drag is let go on the
+                // names, the grip side, as on the rail's; the columns are
+                // words to read (F-693). ↩️The whole line took it, lit
+                // under the names' own ground, so only the columns lit.
+                nameOf: (context, line) =>
+                    _takenInto(line, _nameOf(context, line)),
+                lineOf: _menusOf,
+                emptySpace: _emptySpace(const SizedBox.expand(), into: place),
+              ),
+      ),
+    ],
+  );
+
+  /// The big pictures of what stands in [place].
+  Widget _icons(ColorScheme colorScheme, MediaFolderId? place) =>
+      MediaPoolIcons(
+        tiles: mediaPoolTilesIn(assets, folders, place),
+        pictures: pictures,
+        markOf: (asset) => _markOf(asset, colorScheme),
+        badgeOf: view.presets ? _words.spanWord : _words.lengthWord,
+        captionOf: (context, tile) => Padding(
+          padding: const EdgeInsets.only(left: 2),
+          child: switch (tile) {
+            MediaPoolFileLine(:final asset) => _captionOf(context, asset),
+            MediaPoolFolderLine(:final folder) => _folderCaptionOf(
+              context,
+              folder,
             ),
-            openOn: (tile, box) => _opener(_openOf(tile), box),
-            // All of a box the grip — it has no columns to scroll.
-            tileOf: (tile, drawn) => _lineOf(tile, _gripOfLine(tile, drawn)),
-            soundOf: soundOf,
-            frameRate: clock.rate,
-            emptySpace: _emptySpace(const SizedBox.expand(), into: place),
-          ),
+          },
         ),
-      ],
-    );
-  }
+        openOn: (tile, box) => _opener(_openOf(tile), box),
+        // All of a box the grip — it has no columns to scroll.
+        tileOf: (tile, drawn) => _lineOf(tile, _gripOfLine(tile, drawn)),
+        soundOf: soundOf,
+        frameRate: clock.rate,
+        emptySpace: _emptySpace(const SizedBox.expand(), into: place),
+      );
 
-  /// The line over the big pictures that names where they stand — the
-  /// pool's name, then each folder down to theirs, each pressed to go back
+  /// The line over the pool that names where it stands, in either view
+  /// (F-702) — the pool's name, then each folder down to its place, each pressed to go back
   /// to it — after the way up (🗣️I-221-Q1 B: 「위에 위치 줄(풀 › 폴더) ·
   /// 위로 가기」). It stands at the top of the pool too, with no way up
   /// (「없다가 생기는 UI 금지」).
@@ -764,8 +774,8 @@ class MediaPoolPanel extends StatelessWidget {
   /// [child] as the pool's EMPTY SPACE (🗣️I-221, 유저 2026-12-12: 「빈공간
   /// 우클릭은 아직 뭐 없으니 폴더생성뿐이겟고」): its press menu is the new
   /// folder alone, and what a drag lets go on it goes [into] where the pool
-  /// stands — the folder the big pictures are inside, or the top of the
-  /// pool ([MediaPoolDropInto]).
+  /// stands — the folder it shows the inside of, or the top of the pool
+  /// ([MediaPoolDropInto]).
   Widget _emptySpace(Widget child, {MediaFolderId? into}) {
     final verbs = folderVerbs;
     if (verbs == null) {
@@ -856,12 +866,21 @@ class MediaPoolPanel extends StatelessWidget {
         SizedBox(width: 8 + layerRailNameIndent(depth)),
         Icon(mediaFolderIcon, size: 16, color: colorScheme.onSurfaceVariant),
         const SizedBox(width: 6),
+        // 🗣️F-702: a double click on it goes in, as on its box — the twirl
+        // still folds it where it stands (「펼치는거 프리미어랑 동작 똑같아서
+        // 괜찮고」).
         Expanded(
-          child: EllipsisText(
-            folder.name,
-            key: ValueKey<String>('media-folder-name-$key'),
-            maxLines: 1,
-            style: _nameLine,
+          child: _opener(
+            _enter(folder.id),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: EllipsisText(
+                folder.name,
+                key: ValueKey<String>('media-folder-name-$key'),
+                maxLines: 1,
+                style: _nameLine,
+              ),
+            ),
           ),
         ),
         LayerFoldTwirl(
@@ -999,8 +1018,8 @@ class MediaPoolPanel extends StatelessWidget {
     );
   }
 
-  /// [child] opening [open] on a double click — a line's name, and all of
-  /// a box in the icon view.
+  /// [child] opening [open] on a double click — a line's name, a folder's
+  /// line's too, and all of a box in the icon view.
   ///
   /// The double-click zone is never the ⋯: a double-tap recognizer over it
   /// would hold the menu button's taps in the gesture arena for the
@@ -1012,7 +1031,7 @@ class MediaPoolPanel extends StatelessWidget {
   );
 
   /// What a double click on [line] opens: a file in the main viewer, a
-  /// folder's inside in the big pictures.
+  /// folder's inside in the pool.
   VoidCallback? _openOf(MediaPoolLine line) => switch (line) {
     MediaPoolFileLine(:final asset) => _openFile(asset),
     MediaPoolFolderLine(:final folder) => _enter(folder.id),
@@ -1023,7 +1042,7 @@ class MediaPoolPanel extends StatelessWidget {
     final open => () => open(asset),
   };
 
-  /// The big pictures standing in [folder] — the top of the pool for none
+  /// The pool standing in [folder] — the top of the pool for none
   /// ([onView]).
   VoidCallback? _enter(MediaFolderId? folder) => switch (onView) {
     null => null,
@@ -1236,36 +1255,44 @@ class MediaPoolPanel extends StatelessWidget {
     _usesRow(context, asset),
   ];
 
-  /// [drawn] opening its line's press menu wherever it is pressed — a
-  /// list's line whole, its name the grip ([_nameOf]); an icon view's tile
-  /// whole — and taking what a drag lets go on it: into the folder, on a
-  /// folder's; beside the file, on a file's ([MediaPoolDropInto]).
-  Widget _lineOf(MediaPoolLine line, Widget drawn) {
+  /// An icon view's tile, whole: opening its press menu wherever it is
+  /// pressed and taking what a drag lets go on it ([_takenInto]). A list's
+  /// line opens its menu whole too ([_menusOf]) and takes a drop on its
+  /// name alone.
+  Widget _lineOf(MediaPoolLine line, Widget drawn) =>
+      _takenInto(line, _menusOf(line, drawn));
+
+  /// [drawn] opening [line]'s press menu wherever it is pressed.
+  Widget _menusOf(MediaPoolLine line, Widget drawn) {
     final verbs = folderVerbs;
     return switch (line) {
-      MediaPoolFileLine(:final asset) => _intoFolder(
-        folders.standing(asset.folderId),
-        _fileMenuOf(asset, drawn),
-      ),
-      MediaPoolFolderLine(:final folder) when verbs != null => _intoFolder(
-        folder.id,
-        PressMenuRegion(
-          onMenu: (region, held) {
-            unawaited(
-              showPressMenu(
-                region,
-                entries: _folderRows(region, folder, verbs),
-                held: held,
-              ),
-            );
-            return true;
-          },
-          child: drawn,
-        ),
+      MediaPoolFileLine(:final asset) => _fileMenuOf(asset, drawn),
+      MediaPoolFolderLine(:final folder) when verbs != null => PressMenuRegion(
+        onMenu: (region, held) {
+          unawaited(
+            showPressMenu(
+              region,
+              entries: _folderRows(region, folder, verbs),
+              held: held,
+            ),
+          );
+          return true;
+        },
+        child: drawn,
       ),
       MediaPoolFolderLine() => drawn,
     };
   }
+
+  /// [child] taking what a drag lets go on [line]: into the folder, on a
+  /// folder's; beside the file, on a file's ([MediaPoolDropInto]).
+  Widget _takenInto(MediaPoolLine line, Widget child) => switch (line) {
+    MediaPoolFileLine(:final asset) => _intoFolder(
+      folders.standing(asset.folderId),
+      child,
+    ),
+    MediaPoolFolderLine(:final folder) => _intoFolder(folder.id, child),
+  };
 
   Widget _intoFolder(MediaFolderId? into, Widget child) =>
       switch (folderVerbs) {

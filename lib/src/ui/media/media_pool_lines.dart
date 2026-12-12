@@ -23,17 +23,20 @@ final class MediaPoolFileLine extends MediaPoolLine {
   final MediaAsset asset;
 }
 
-/// The pool's lines, top to bottom: at each level its folders, in the
-/// order the pool keeps them, each followed by what it holds unless it is
-/// folded — then that level's files, in pool order.
+/// The pool's lines standing in [place], top to bottom: at each level its
+/// folders, in the order the pool keeps them, each followed by what it
+/// holds unless it is folded — then that level's files, in pool order. A
+/// [place] that is not there is the top of the pool, as the icon view's is
+/// ([mediaPoolTilesIn]).
 ///
 /// A folder's line before the files beside it is MY call (I-221 note): the
 /// layer rail keeps one order for rows and folders because that order is
 /// the stack's, and the pool's order says nothing but when a file came.
 List<MediaPoolLine> mediaPoolLines(
   List<MediaAsset> assets,
-  List<MediaFolder> folders,
-) {
+  List<MediaFolder> folders, {
+  MediaFolderId? place,
+}) {
   final levels = _PoolLevels(assets, folders);
   final lines = <MediaPoolLine>[];
   void lay(MediaFolderId? level, int depth) {
@@ -45,7 +48,7 @@ List<MediaPoolLine> mediaPoolLines(
     }
   }
 
-  lay(null, 0);
+  lay(folders.standing(place), 0);
   return lines;
 }
 

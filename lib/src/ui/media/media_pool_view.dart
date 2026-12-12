@@ -21,16 +21,20 @@ final class MediaPoolView {
   /// Each file as its preset would place it rather than as it is.
   final bool presets;
 
-  /// The folder the big pictures show the inside of — null for the top of
-  /// the pool (🗣️I-221-Q1, 유저 2026-12-12 B: 「폴더 타일 + 들어가기
-  /// (프리미어처럼)」). The list keeps it and does not ask: it lays every
-  /// folder, as the rail lays its rows.
+  /// The folder the pool shows the inside of, in either view — null for the
+  /// top of the pool (🗣️I-221-Q1, 유저 2026-12-12 B: 「폴더 타일 + 들어가기
+  /// (프리미어처럼)」). In the list each folder under it is laid as the rail
+  /// lays its rows, folded or not.
+  ///
+  /// 🗣️F-702 (유저 2026-12-12): 「리스트보기에서도 똑같이 위에 폴더 줄 …
+  /// 폴더 더블클릭하면 아이콘보기처럼 폴더 내부로 이동하니까 그거
+  /// 리스트보기에서도 통일」. ↩️The list kept it and did not ask: it laid
+  /// the whole pool, always from its top.
   final MediaFolderId? inside;
 
   /// Where the pool stands — what is made or let go there with no folder
-  /// named goes in: the folder the big pictures are inside, or the top of
-  /// the pool in the list.
-  MediaFolderId? get where => icons ? inside : null;
+  /// named goes in: the folder it shows the inside of.
+  MediaFolderId? get where => inside;
 
   MediaPoolView copyWith({
     bool? icons,

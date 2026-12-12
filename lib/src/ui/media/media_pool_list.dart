@@ -82,7 +82,8 @@ class MediaPoolList extends StatefulWidget {
   final String nameLabel;
 
   /// The pinned part of a file's line: what it is, what it is called, and
-  /// what can be done to it — and the GRIP that carries it off.
+  /// what can be done to it — and the GRIP that carries it off, and where
+  /// a drag is let go on the line (F-702).
   ///
   /// 🗣️F-693 (유저 2026-12-10): 「품음이나 크기 이런거 … 그냥
   /// 읽기전용 위젯으로 둠. 그러니 그쪽 드래그하면 항목 그립이 아니라

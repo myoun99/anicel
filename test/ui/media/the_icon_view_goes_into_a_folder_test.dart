@@ -124,14 +124,14 @@ void main() {
     return drag;
   }
 
-  test('the list stands at the top of the pool wherever the pictures '
-      'stand, and they stand there again when they come back', () {
+  // ↩️The list stood at the top of the pool wherever the pictures stood
+  // until F-702 (유저 2026-12-12) gave it the place too — both views stand
+  // in the one place (the_list_view_goes_into_a_folder_test).
+  test('out to the top writes null, and a view inside a folder is not the '
+      'view at the top', () {
     const folder = MediaFolderId('f');
     const inside = MediaPoolView(icons: true, inside: folder);
     expect(inside.where, folder);
-    final list = inside.copyWith(icons: false);
-    expect(list.where, isNull);
-    expect(list.copyWith(icons: true).where, folder);
     expect(inside.copyWith(inside: null), const MediaPoolView(icons: true));
     expect(inside, isNot(const MediaPoolView(icons: true)));
   });
