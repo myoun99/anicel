@@ -175,6 +175,34 @@ void main() {
     expect(row(two), findsOneWidget);
   });
 
+  testWidgets('what is let go on the list\'s empty space goes in the folder '
+      'it stands in, as on the pictures\' own', (tester) async {
+    final session = await pumpPool(tester);
+    final pool = session.mediaPool;
+    final here = pool.addMediaFolder(holdingFile: one);
+    final away = pool.addMediaFolder(holdingFile: two);
+    pool.moveIntoMediaFolder(folders: {away}, into: here);
+    view.value = view.value.copyWith(inside: here);
+    await tester.pumpAndSettle();
+    expect(row(two), findsOneWidget, reason: 'in the folder inside here');
+
+    final drag = await tester.startGesture(
+      tester.getCenter(row(two)),
+      kind: PointerDeviceKind.mouse,
+    );
+    await drag.moveBy(const Offset(0, 8));
+    await tester.pump();
+    await drag.moveTo(
+      tester.getBottomLeft(key('media-pool-empty-space')) +
+          const Offset(20, -20),
+    );
+    await tester.pump();
+    expect(verdict.value, isTrue);
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(pool.mediaAssets.last.folderId, here);
+  });
+
   testWidgets('a file dragged over another file\'s line lights that line\'s '
       'name and is let go into its folder there; the columns take nothing', (
     tester,
