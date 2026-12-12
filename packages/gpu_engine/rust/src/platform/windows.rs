@@ -452,6 +452,23 @@ pub fn keep_shaders(device: &wgpu::Device, folder: Option<PathBuf>) {
     }
 }
 
+/// Lets go of each of `device`'s modules' naga IR once a pipeline is made
+/// of it (vendor/wgpu-hal, auxil/let_go.rs — Vulkan's and Metal's by the same code).
+pub fn let_go_of_shader_ir(device: &wgpu::Device) {
+    // SAFETY: only says what the hal device does after a pipeline.
+    if let Some(hal_device) = unsafe { device.as_hal::<Dx12>() } {
+        hal_device.let_go_of_shader_ir(true);
+    }
+}
+
+/// How many of `device`'s modules' IR was let go of
+/// ([`let_go_of_shader_ir`]).
+#[cfg(test)]
+pub fn shader_ir_let_go(device: &wgpu::Device) -> Option<u64> {
+    // SAFETY: only reads a count.
+    unsafe { device.as_hal::<Dx12>() }.map(|hal_device| hal_device.shader_ir_let_go())
+}
+
 /// How many of `device`'s shaders the folder baked beside the engine has
 /// answered, DXC asked for none of them ([`keep_shaders`]).
 pub fn shaders_found_baked(device: &wgpu::Device) -> Option<u64> {

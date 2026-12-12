@@ -239,6 +239,27 @@ pub(crate) fn keep_shaders(device: &wgpu::Device) {
     native::keep_shaders(device, folder);
 }
 
+/// Lets go of each of `device`'s shader modules' naga IR once a pipeline
+/// is made of it — 🚨ON EVERY PLATFORM, by one code (vendor/wgpu-hal,
+/// auxil/let_go.rs): wgpu keeps a module, and the IR in it, as long as the
+/// pipeline made of it, and reads it again only to make another pipeline
+/// of it — which the engine never does: each of its pipelines is made of a
+/// module of its own (`kernels/shared`: `compiled`, `render_pipeline`),
+/// and wgpu's own are made as the device opens, before this. 🔬22.5 MB of
+/// the Rust heap with every kernel compiled ahead (auxil/let_go.rs).
+/// 🗣️관제 2026-12-12 (card an-empty-project-already-holds-1-8-gb ⓐ, 「대가
+/// 없는 순수 덜기」).
+pub(crate) fn let_go_of_shader_ir(device: &wgpu::Device) {
+    native::let_go_of_shader_ir(device);
+}
+
+/// How many of `device`'s modules' IR was let go of
+/// ([`let_go_of_shader_ir`]) — none where there is no backend.
+#[cfg(test)]
+pub(crate) fn shader_ir_let_go(device: &wgpu::Device) -> Option<u64> {
+    native::shader_ir_let_go(device)
+}
+
 /// How many of `device`'s pipelines the folder it keeps them in has
 /// answered since it opened ([`keep_shaders`]) — none where the OS keeps
 /// them and says nothing (Apple).

@@ -713,6 +713,9 @@ impl super::Device {
                 ref naga_shader,
                 runtime_checks,
             } => {
+                // ANICEL: let go after the pipeline, where the device does so
+                // (`crate::auxil::let_go`).
+                let naga_shader = naga_shader.read(stage_flags)?;
                 let pipeline_options = naga::back::spv::PipelineOptions {
                     entry_point: stage.entry_point.to_owned(),
                     shader_stage: naga_stage,
@@ -822,6 +825,19 @@ impl super::Device {
     /// (`crate::auxil::compile_cache` — D3D12's by the same code).
     pub fn keep_shaders_in(&self, folder: Option<std::path::PathBuf>) {
         self.compile_cache.keep_in(folder);
+    }
+
+    /// ANICEL — not wgpu's: from now on, lets go of a module's naga IR once
+    /// a pipeline is made of it — ⚠️for a caller that makes one pipeline of
+    /// each module ([`crate::auxil::let_go`]).
+    pub fn let_go_of_shader_ir(&self, on: bool) {
+        self.let_go.set(on);
+    }
+
+    /// ANICEL — not wgpu's: how many modules' IR was let go of
+    /// ([`Self::let_go_of_shader_ir`]).
+    pub fn shader_ir_let_go(&self) -> u64 {
+        self.let_go.count()
     }
 
     /// ANICEL — not wgpu's: how many pipelines of this device the folder
@@ -1987,7 +2003,7 @@ impl crate::Device for super::Device {
                     || !naga_shader.module.overrides.is_empty() =>
             {
                 super::ShaderModule::Intermediate {
-                    naga_shader,
+                    naga_shader: crate::auxil::let_go::Naga::new(naga_shader),
                     runtime_checks: desc.runtime_checks,
                 }
             }
@@ -2152,6 +2168,10 @@ impl crate::Device for super::Device {
             }
             None => None,
         };
+        // ANICEL: every stage is compiled — none of it reads its IR again.
+        self.let_go.after_compiling(
+            crate::auxil::let_go::render_modules(desc).filter_map(super::ShaderModule::naga),
+        );
 
         let mut vk_rasterization = vk::PipelineRasterizationStateCreateInfo::default()
             .polygon_mode(conv::map_polygon_mode(desc.primitive.polygon_mode))
@@ -2358,6 +2378,8 @@ impl crate::Device for super::Device {
             naga::ShaderStage::Compute,
             &desc.layout.binding_map,
         )?;
+        // ANICEL: compiled — the pipeline reads its IR no more.
+        self.let_go.after_compiling(desc.stage.module.naga());
 
         let vk_infos = [{
             vk::ComputePipelineCreateInfo::default()

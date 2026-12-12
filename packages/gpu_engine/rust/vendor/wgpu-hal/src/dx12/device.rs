@@ -231,6 +231,7 @@ impl super::Device {
             shader_cache: Default::default(),
             compile_cache: Default::default(),
             adapter_named,
+            let_go: Default::default(),
             counters: Default::default(),
             limits: limits.clone(),
         })
@@ -333,7 +334,10 @@ impl super::Device {
             super::ShaderModuleSource::Naga(naga_shader) => {
                 use naga::back::hlsl;
 
-                let frag_ep = match fragment_stage {
+                // ANICEL: let go after the pipeline, where the device does so
+                // (`crate::auxil::let_go`).
+                let naga_shader = naga_shader.read(stage_bit)?;
+                let fragment = match fragment_stage {
                     Some(crate::ProgrammableStage {
                         module:
                             super::ShaderModule {
@@ -342,14 +346,16 @@ impl super::Device {
                             },
                         entry_point,
                         ..
-                    }) => Some(
-                        hlsl::FragmentEntryPoint::new(&naga_shader.module, entry_point).ok_or(
-                            crate::PipelineError::EntryPoint(naga::ShaderStage::Fragment),
-                        ),
-                    ),
+                    }) => Some((naga_shader.read(wgt::ShaderStages::FRAGMENT)?, entry_point)),
                     _ => None,
-                }
-                .transpose()?;
+                };
+                let frag_ep = fragment
+                    .as_ref()
+                    .map(|(naga_shader, entry_point)| {
+                        hlsl::FragmentEntryPoint::new(&naga_shader.module, entry_point)
+                            .ok_or(crate::PipelineError::EntryPoint(naga::ShaderStage::Fragment))
+                    })
+                    .transpose()?;
                 let (module, info) = naga::back::pipeline_constants::process_overrides(
                     &naga_shader.module,
                     &naga_shader.info,
@@ -472,6 +478,19 @@ impl super::Device {
     /// asked with say (`max_non_sampler_bindings`).
     pub fn views_held(&self) -> (u64, u64) {
         self.shared.heap_views.handles_held()
+    }
+
+    /// ANICEL — not wgpu's: from now on, lets go of a module's naga IR once
+    /// a pipeline is made of it — ⚠️for a caller that makes one pipeline of
+    /// each module ([`crate::auxil::let_go`]).
+    pub fn let_go_of_shader_ir(&self, on: bool) {
+        self.let_go.set(on);
+    }
+
+    /// ANICEL — not wgpu's: how many modules' IR was let go of
+    /// ([`Self::let_go_of_shader_ir`]).
+    pub fn shader_ir_let_go(&self) -> u64 {
+        self.let_go.count()
     }
 
     /// ANICEL — not wgpu's: keeps what DXC and the driver make for this
@@ -2020,7 +2039,7 @@ impl crate::Device for super::Device {
             .and_then(|label| alloc::ffi::CString::new(label).ok());
         match shader {
             crate::ShaderInput::Naga(naga) => Ok(super::ShaderModule {
-                source: super::ShaderModuleSource::Naga(naga),
+                source: super::ShaderModuleSource::Naga(auxil::let_go::Naga::new(naga)),
                 raw_name,
                 runtime_checks: desc.runtime_checks,
             }),
@@ -2301,6 +2320,10 @@ impl crate::Device for super::Device {
                 stream_desc.mesh_shader = blob_ms.as_ref().unwrap().create_native_shader();
             }
         };
+        // ANICEL: every stage is compiled — none of it reads its IR again.
+        self.let_go.after_compiling(
+            auxil::let_go::render_modules(desc).filter_map(super::ShaderModule::naga),
+        );
         let raw: Direct3D12::ID3D12PipelineState =
             // If stream descriptors are available, use them as they are more flexible.
             if let Ok(device) = self.raw.cast::<Direct3D12::ID3D12Device2>() {
@@ -2350,6 +2373,8 @@ impl crate::Device for super::Device {
     ) -> Result<super::ComputePipeline, crate::PipelineError> {
         let blob_cs =
             self.load_shader(&desc.stage, desc.layout, naga::ShaderStage::Compute, None)?;
+        // ANICEL: compiled — the pipeline reads its IR no more.
+        self.let_go.after_compiling(desc.stage.module.naga());
 
         // ANICEL: what the driver made kept on disk (`compute_pipeline_state`).
         let raw = self

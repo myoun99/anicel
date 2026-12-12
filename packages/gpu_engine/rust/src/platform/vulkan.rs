@@ -120,6 +120,23 @@ pub fn pipelines_found(device: &wgpu::Device) -> Option<u64> {
     unsafe { device.as_hal::<Vulkan>() }.map(|hal_device| hal_device.pipelines_found())
 }
 
+/// Lets go of each of `device`'s modules' naga IR once a pipeline is made
+/// of it (vendor/wgpu-hal, auxil/let_go.rs — D3D12's and Metal's by the same code).
+pub fn let_go_of_shader_ir(device: &wgpu::Device) {
+    // SAFETY: only says what the hal device does after a pipeline.
+    if let Some(hal_device) = unsafe { device.as_hal::<Vulkan>() } {
+        hal_device.let_go_of_shader_ir(true);
+    }
+}
+
+/// How many of `device`'s modules' IR was let go of
+/// ([`let_go_of_shader_ir`]).
+#[cfg(test)]
+pub fn shader_ir_let_go(device: &wgpu::Device) -> Option<u64> {
+    // SAFETY: only reads a count.
+    unsafe { device.as_hal::<Vulkan>() }.map(|hal_device| hal_device.shader_ir_let_go())
+}
+
 /// How many looks of `device`'s pipeline compiles found another's turn
 /// held, and waited.
 #[cfg(test)]

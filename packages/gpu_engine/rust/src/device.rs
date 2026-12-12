@@ -1045,6 +1045,7 @@ impl Engine {
         match opened {
             Ok((device, queue)) => {
                 platform::keep_shaders(&device);
+                platform::let_go_of_shader_ir(&device);
                 let engine = Self::on_device(adapter, device, queue)?;
                 let (lost, noting) = (engine.refusals.clone(), engine.refusals.clone());
                 engine.device.set_device_lost_callback(move |reason, message| {
@@ -4323,6 +4324,24 @@ mod tests {
             let _ = release.send(());
             assert!(got_through.is_ok(), "the submit waited behind the compile");
         });
+    }
+
+    // A pipeline made lets its module's IR go (`platform::let_go_of_shader_ir`
+    // — 🗣️관제 2026-12-12, card an-empty-project-already-holds-1-8-gb ⓐ):
+    // one more let go for a kernel compiled, on every backend the engine
+    // runs on. Other tests compile on the shared device meanwhile: more, not
+    // fewer.
+    #[test]
+    fn a_pipeline_made_lets_its_modules_ir_go() {
+        let engine = crate::testing::first_engine();
+        let let_go = || crate::platform::shader_ir_let_go(engine.device());
+        let before = let_go();
+        let source = "@compute @workgroup_size(1)\nfn main() {}\n// its IR let go";
+        let _ = crate::kernels::shared::pipeline(engine, &[source], "main");
+        match (before, let_go()) {
+            (Some(before), Some(after)) => assert!(after > before, "{before} let go, then {after}"),
+            said => assert!(cfg!(not(any(windows, unix))), "a backend that says none: {said:?}"),
+        }
     }
 
     // 🗣️유저 2026-11-13 (the-wait-window-stands-seven-seconds-on-the-surface-Q1,

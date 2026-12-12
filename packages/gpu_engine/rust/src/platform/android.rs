@@ -57,7 +57,9 @@ use crate::device::storage_texture;
 
 pub const BACKENDS: wgpu::Backends = wgpu::Backends::VULKAN;
 
-pub use super::vulkan::{buffer_apart, keep_shaders, pipelines_found};
+pub use super::vulkan::{buffer_apart, keep_shaders, let_go_of_shader_ir, pipelines_found};
+#[cfg(test)]
+pub use super::vulkan::shader_ir_let_go;
 
 const FORMAT: vk::Format = vk::Format::R8G8B8A8_UNORM;
 const AHB: vk::ExternalMemoryHandleTypeFlags =

@@ -2996,6 +2996,7 @@ impl super::Adapter {
             render_doc: Default::default(),
             counters: Default::default(),
             compile_cache: Default::default(),
+            let_go: Default::default(),
             adapter_named: adapter_named(&self.phd_capabilities.properties),
             says_what_it_took: self.phd_capabilities.device_api_version >= vk::API_VERSION_1_3
                 && self.instance.instance_api_version >= vk::API_VERSION_1_3,

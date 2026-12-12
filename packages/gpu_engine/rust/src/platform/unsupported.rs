@@ -9,6 +9,13 @@ pub const BACKENDS: wgpu::Backends = wgpu::Backends::empty();
 pub fn keep_shaders(_device: &wgpu::Device, _folder: Option<std::path::PathBuf>) {}
 
 /// No device opens here.
+pub fn let_go_of_shader_ir(_device: &wgpu::Device) {}
+
+#[cfg(test)]
+pub fn shader_ir_let_go(_device: &wgpu::Device) -> Option<u64> {
+    None
+}
+
 pub fn pipelines_found(_device: &wgpu::Device) -> Option<u64> {
     None
 }

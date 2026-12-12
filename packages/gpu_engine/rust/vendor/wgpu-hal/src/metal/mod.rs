@@ -637,6 +637,9 @@ pub struct Device {
     features: wgt::Features,
     counters: Arc<wgt::HalCounters>,
     limits: wgt::Limits,
+    /// ANICEL — not wgpu's: whether a module's naga IR is let go once a
+    /// pipeline is made of it ([`crate::auxil::let_go`]).
+    let_go: crate::auxil::let_go::LetGo,
 }
 
 #[derive(Debug)]
@@ -1100,7 +1103,9 @@ unsafe impl Sync for BindGroup {}
 
 #[derive(Debug)]
 pub enum ShaderModuleSource {
-    Naga(crate::NagaShader),
+    /// ANICEL — not wgpu's: let go after the pipeline made of it, where the
+    /// device does so ([`crate::auxil::let_go`]).
+    Naga(crate::auxil::let_go::Naga),
     Passthrough(PassthroughShader),
 }
 
@@ -1120,6 +1125,17 @@ pub struct ShaderModule {
 }
 
 impl crate::DynShaderModule for ShaderModule {}
+
+impl ShaderModule {
+    /// ANICEL: its naga IR, where it was made of one
+    /// ([`crate::auxil::let_go`]).
+    fn naga(&self) -> Option<&crate::auxil::let_go::Naga> {
+        match &self.source {
+            ShaderModuleSource::Naga(naga) => Some(naga),
+            ShaderModuleSource::Passthrough(_) => None,
+        }
+    }
+}
 
 #[derive(Debug)]
 struct PipelineStageInfo {

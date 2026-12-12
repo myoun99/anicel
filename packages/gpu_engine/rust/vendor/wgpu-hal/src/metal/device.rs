@@ -170,6 +170,9 @@ impl super::Device {
         match stage.module.source {
             ShaderModuleSource::Naga(ref naga_shader) => {
                 let stage_bit = map_naga_stage(naga_stage);
+                // ANICEL: let go after the pipeline, where the device does so
+                // (`crate::auxil::let_go`).
+                let naga_shader = naga_shader.read(stage_bit)?;
                 let (module, module_info) = naga::back::pipeline_constants::process_overrides(
                     &naga_shader.module,
                     &naga_shader.info,
@@ -444,6 +447,7 @@ impl super::Device {
             features,
             counters: Default::default(),
             limits: limits.clone(),
+            let_go: Default::default(),
         }
     }
 
@@ -456,6 +460,19 @@ impl super::Device {
 
     pub fn raw_device(&self) -> &Retained<ProtocolObject<dyn MTLDevice>> {
         &self.shared.device
+    }
+
+    /// ANICEL — not wgpu's: from now on, lets go of a module's naga IR once
+    /// a pipeline is made of it — ⚠️for a caller that makes one pipeline of
+    /// each module ([`crate::auxil::let_go`]).
+    pub fn let_go_of_shader_ir(&self, on: bool) {
+        self.let_go.set(on);
+    }
+
+    /// ANICEL — not wgpu's: how many modules' IR was let go of
+    /// ([`Self::let_go_of_shader_ir`]).
+    pub fn shader_ir_let_go(&self) -> u64 {
+        self.let_go.count()
     }
 }
 
@@ -1274,7 +1291,7 @@ impl crate::Device for super::Device {
 
         match shader {
             crate::ShaderInput::Naga(naga) => Ok(super::ShaderModule {
-                source: ShaderModuleSource::Naga(naga),
+                source: ShaderModuleSource::Naga(crate::auxil::let_go::Naga::new(naga)),
                 runtime_checks: desc.runtime_checks,
             }),
             crate::ShaderInput::MetalLib {
@@ -1657,6 +1674,10 @@ impl crate::Device for super::Device {
                     None
                 }
             };
+            // ANICEL: every stage is compiled — none of it reads its IR again.
+            self.let_go.after_compiling(
+                crate::auxil::let_go::render_modules(desc).filter_map(super::ShaderModule::naga),
+            );
 
             // Setup pipeline color attachments
             for (i, ct) in desc.color_targets.iter().enumerate() {
@@ -1833,6 +1854,8 @@ impl crate::Device for super::Device {
                     naga::ShaderStage::Compute,
                 )?
             };
+            // ANICEL: compiled — the pipeline reads its IR no more.
+            self.let_go.after_compiling(module.naga());
 
             descriptor.setComputeFunction(Some(&cs.function));
 

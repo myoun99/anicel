@@ -566,6 +566,9 @@ pub struct Device {
     /// ANICEL — not wgpu's: what the driver made of each pipeline, kept in
     /// a folder for the next launch ([`crate::auxil::compile_cache`]).
     compile_cache: crate::auxil::compile_cache::CompileCache,
+    /// ANICEL — not wgpu's: whether a module's naga IR is let go once a
+    /// pipeline is made of it ([`crate::auxil::let_go`]).
+    let_go: crate::auxil::let_go::LetGo,
     /// ANICEL — not wgpu's: which adapter this is and which driver runs it,
     /// as bytes — what the driver made of a pipeline is kept by them
     /// ([`Device::keep_shaders_in`]).
@@ -1159,12 +1162,24 @@ impl crate::DynCommandBuffer for CommandBuffer {}
 pub enum ShaderModule {
     Raw(vk::ShaderModule),
     Intermediate {
-        naga_shader: crate::NagaShader,
+        /// ANICEL — not wgpu's: let go after the pipeline made of it, where
+        /// the device does so ([`crate::auxil::let_go`]).
+        naga_shader: crate::auxil::let_go::Naga,
         runtime_checks: wgt::ShaderRuntimeChecks,
     },
 }
 
 impl crate::DynShaderModule for ShaderModule {}
+
+impl ShaderModule {
+    /// ANICEL: its naga IR, where it holds one ([`crate::auxil::let_go`]).
+    fn naga(&self) -> Option<&crate::auxil::let_go::Naga> {
+        match self {
+            Self::Intermediate { naga_shader, .. } => Some(naga_shader),
+            Self::Raw(_) => None,
+        }
+    }
+}
 
 #[derive(Debug)]
 pub struct RenderPipeline {
