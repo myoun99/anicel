@@ -7,21 +7,30 @@ import 'package:anicel/src/ui/widgets/app_scrollbar.dart';
 import 'package:anicel/src/ui/widgets/kept_tail_row.dart' show FoldFloor;
 import 'package:anicel/src/ui/widgets/tick_layer.dart';
 
-/// 🗣️F-685 (유저 2026-12-10): 「타임라인/콘티패널 의 레이어나 프레임버튼있는
-/// 알약쪽, 좌우 길이 좁으면 스크롤바 생기는데 그냥 삭제 … 빈공간 드래그해서
-/// 스크롤가능하니까」 — a frame panel's command bar, squeezed, wears no bar on
-/// any device, its pills' scroller or its zoom's, and scrolls by a drag on
-/// its empty space. ↩️F-502 (10-29) asked a bar of both once cut away.
+/// 🗣️the-squeezed-pill-row-wears-the-thin-bar-again (유저 2026-12-13, on an
+/// iPhone): 「줄어들면 그냥 전처럼 스크롤바 띄우는데 너무 버튼 겹치니까 얇은
+/// 스크롤바 … 공용에 있는거 얇은거 쓰고」, -Q1 「둘다로」 — a frame panel's
+/// command bar, squeezed, wears the shared thin bar on every device: the
+/// pills' scroller once the pills give way, the zoom's once the right group
+/// does — and still scrolls by a drag on its empty space (F-685).
+/// ↩️F-685 (12-10) wore none.
 void main() {
   /// A bar [width] wide (inside the 800 the test window is), as the app
   /// lays it: the transport, pills that give way down to the cut pill, and
   /// the right group down to its fit. The pills' room past the cut pill is
-  /// empty space a hand can land on.
-  Future<void> pumpBar(WidgetTester tester, double width) async {
+  /// empty space a hand can land on. [lane] is the lane the bar's panel
+  /// hands its bars.
+  Future<void> pumpBar(
+    WidgetTester tester,
+    double width, {
+    double lane = AppScrollbarLane.thin,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(),
         scrollBehavior: const AppScrollBehavior(),
+        builder: (context, child) =>
+            AppScrollbarLaneScope(lane: lane, child: child!),
         home: TickLayer.host(
           child: Align(
             alignment: Alignment.topLeft,
@@ -83,12 +92,40 @@ void main() {
       .position
       .pixels;
 
-  for (final width in [780.0, 560.0, 260.0]) {
-    testWidgets('$width wide, it wears none', (tester) async {
-      await pumpBar(tester, width);
-      expect(barred(tester), [false, false]);
-    }, variant: TargetPlatformVariant.all());
-  }
+  /// How thick the bars the bar's scrollers wear are, pills first.
+  List<double> thickness(WidgetTester tester) => [
+    for (final bar in find
+        .descendant(
+          of: find.byType(TimelineCommandBar),
+          matching: find.byType(AppControllerScrollbar),
+        )
+        .evaluate())
+      (bar.renderObject! as RenderBox).size.height,
+  ];
+
+  testWidgets('wide enough, it wears none', (tester) async {
+    await pumpBar(tester, 780);
+    expect(barred(tester), [false, false]);
+  }, variant: TargetPlatformVariant.all());
+
+  testWidgets('the pills cut away, their scroller wears one at once', (
+    tester,
+  ) async {
+    await pumpBar(tester, 560);
+    expect(barred(tester), [true, false]);
+  }, variant: TargetPlatformVariant.all());
+
+  testWidgets('the right group cut away too, the zoom\'s scroller wears one',
+      (tester) async {
+    await pumpBar(tester, 260);
+    expect(barred(tester), [true, true]);
+  }, variant: TargetPlatformVariant.all());
+
+  testWidgets('each in the thin lane, even where its panel hands its bars '
+      'the thick one', (tester) async {
+    await pumpBar(tester, 260, lane: AppScrollbarLane.thick);
+    expect(thickness(tester), [AppScrollbarLane.thin, AppScrollbarLane.thin]);
+  });
 
   testWidgets('the pills cut away, a drag on their empty space scrolls them',
       (tester) async {
