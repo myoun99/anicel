@@ -180,10 +180,13 @@ StackedOutline cameraFrameOutline(
 );
 
 /// Which sides of [shot]'s frame — from each corner to the next, as
-/// [cameraFrameOutline] lays them — lie inside [canvasSize]'s canvas by
-/// more than a device pixel of a screen of [devicePixelRatio]. Nearer, a
-/// side is the canvas's edge's: the frame lands fitted and the canvas as
-/// the shot lands it ([CameraShotAt.landing]), apart by less than that.
+/// [cameraFrameOutline] lays them — have [canvasSize]'s canvas past them
+/// by more than a device pixel of a screen of [devicePixelRatio]: a
+/// window's sides on the canvas. Nearer, a side shares the canvas's edge
+/// pixel, which is the picture's (10-13 「끝에 흰 선」).
+/// ↩️A side was inside where both its corners were (12-12, the lane's own
+/// pin): a frame inside the canvas across but as tall as it ends its sides
+/// on the canvas's top and foot, and its sides across showed the canvas.
 List<bool> _sidesInside(
   CameraShotAt shot,
   CanvasSize canvasSize,
@@ -194,11 +197,22 @@ List<bool> _sidesInside(
     cameraFrameSize: shot.frameSize,
   );
   final pixel = 1 / (shot.frameView.zoom.abs() * devicePixelRatio);
-  final within = canvasSize.canvasRect.deflate(pixel);
+  final (a, b, c, d) = stackCornersOf(canvasSize.canvasRect);
+  // Whether a corner of the canvas lies more than a pixel past the side
+  // from [from] to [to], away from the frame: its corners go clockwise on
+  // the canvas, a camera turning but never flipping ([CameraPose]).
+  bool past(Offset from, Offset to) {
+    final along = to - from;
+    final away = Offset(along.dy, -along.dx) / along.distance;
+    return [a, b, c, d].any((corner) {
+      final off = corner - from;
+      return off.dx * away.dx + off.dy * away.dy > pixel;
+    });
+  }
+
   return [
     for (var side = 0; side < corners.length; side += 1)
-      within.contains(corners[side]) &&
-          within.contains(corners[(side + 1) % corners.length]),
+      past(corners[side], corners[(side + 1) % corners.length]),
   ];
 }
 
