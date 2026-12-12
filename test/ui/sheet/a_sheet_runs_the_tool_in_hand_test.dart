@@ -16,6 +16,7 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/fill_gradient_options.dart';
 import 'package:anicel/src/models/shape_tool_options.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
@@ -396,6 +397,34 @@ void main() {
         await tester.pump();
         expect(inkUnder(tester, window, drag.middle), isFalse);
         expect(inkUnder(tester, window, corner), isFalse);
+      });
+
+      // 🗣️I-190-Q6: the inside waits for its gradient where a view holds
+      // ranges — and a sheet's windows run no fill, so here it lands at
+      // once, as a shape fill's does where nothing holds its range.
+      testWidgets('a box whose inside would wait for its gradient lands it '
+          'at once on a sheet, which holds no range — ONE undo', (
+        tester,
+      ) async {
+        final tool = holding(CanvasTool.shape);
+        tool.value = tool.value.copyWith(
+          drawShape: CanvasShapeKind.rect,
+          shapeOptions: const ShapeToolOptions(
+            part: ShapePart.lineAndFill,
+            gradient: FillGradientOptions(enabled: true),
+          ),
+        );
+        final (session, _) = await sheet.pump(tester, tool);
+        final window = aWindow(tester, sheet.keyPrefix);
+        final steps = session.historyManager.undoCount;
+
+        final drag = await dragAcross(tester, window);
+        await tester.pumpAndSettle();
+
+        final corner = Offset(drag.from.dx, drag.to.dy);
+        expect(colourUnder(tester, window, drag.middle), behindRgb);
+        expect(inkUnder(tester, window, corner), isTrue, reason: 'the line');
+        expect(session.historyManager.undoCount, steps + 1);
       });
 
       // 🗣️F-666: an eraser adds no ink, so over a window that holds none it

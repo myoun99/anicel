@@ -1612,6 +1612,11 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         null => null,
       };
 
+  /// Whether the fill in hand lays a gradient: its knobs say so and a
+  /// colour is behind for it to run to ([_fillGradient]).
+  bool get _aGradientIsInHand =>
+      _fillGradient?.call().options.enabled ?? false;
+
   /// The brush as a stroke, a fill or a pressure curve reads it when it
   /// runs — the view's getter, a tear-off of this State.
   BrushEditCanvasInputSettings _inputSettingsNow() => _brush.toInputSettings();
@@ -3313,8 +3318,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// shape fill's does there ([BrushCanvasPanel.shapeFillRangeFor]).
   bool get _insideWaitsForItsGradient =>
       _brush.shapePart.laysFill &&
-      _brush.shapeOptions.gradient.enabled &&
-      _fillGradient != null &&
+      _aGradientIsInHand &&
       _rangeHold.now != null;
 
   /// Holds the inside [copies] traced — the traced path and every copy the
@@ -3689,9 +3693,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     }
     final hold = _rangeHold.now;
     final rangeFor = widget.shapeFillRangeFor;
-    if (hold != null &&
-        rangeFor != null &&
-        (_fillGradient?.call().options.enabled ?? false)) {
+    if (hold != null && rangeFor != null && _aGradientIsInHand) {
       // Nothing to hold it on where [_layArea] has nothing to lay it on.
       final range = widget._editableCoordinator == null
           ? null

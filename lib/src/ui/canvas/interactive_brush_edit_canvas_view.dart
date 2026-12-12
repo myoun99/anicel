@@ -156,7 +156,7 @@ typedef OverTheGradient = ({
 abstract interface class GradientRangeHold {
   /// Holds [range] for its gradient, marked as the bucket's held range is
   /// — with what lands [over] it, in the same step as the gradient, shown
-  /// over none while the range waits.
+  /// over none while the range waits as the drag that closed it showed it.
   void hold(FillRange range, {OverTheGradient? over});
 
   /// Whether a range is held for its gradient now — the next press is its

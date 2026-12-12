@@ -372,13 +372,11 @@ class _BrushEditFill implements GradientRangeHold {
 
   /// [range] — an outline the shape fill or the shape tool closed — held
   /// for its gradient as the bucket's lift holds its flood ([lift]):
-  /// marked, for the press that lays its gradient, and what lands [over]
-  /// it shown over none — the drag that closed the range took its own show
-  /// back as it ended.
+  /// marked, for the press that lays its gradient. What lands [over] it
+  /// stays shown as the drag that closed the range showed it, over none.
   @override
   void hold(FillRange range, {OverTheGradient? over}) {
     _state._heldForGradient = (range: range, drag: null, over: over);
-    over?.show(null);
     _mark(range);
   }
 

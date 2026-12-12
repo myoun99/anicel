@@ -45,6 +45,7 @@ import '../helpers/deck_line_ants.dart';
 import '../helpers/cel_text_fixture.dart' show textOf;
 import 'brush_canvas_test_helpers.dart';
 import '../helpers/settle_async.dart';
+import '../helpers/shown_on_the_overlay.dart';
 import '../helpers/surface_rgba_in_place.dart';
 import '../helpers/the_points_the_os_saw.dart';
 import '../helpers/the_tree_goes_first.dart';
@@ -1268,6 +1269,20 @@ void main() {
           await settleAsync(tester, () => overlay.hasStrokeContent);
           expect(overlay.hasStrokeContent, isTrue, reason: 'the line, shown');
 
+          // Dragged, the gradient shows under the line, as it will land:
+          // the top edge by the sub end is the line's main colour.
+          final shown = await tester.startGesture(
+            origin + const Offset(20.5, 28.5),
+            kind: PointerDeviceKind.stylus,
+          );
+          await tester.pump();
+          await shown.moveBy(const Offset(31, 0));
+          Future<int> topBySub() => shownRgbaAt(tester, overlay, 50, 20);
+          await settleAsync(tester, () async => await topBySub() == main);
+          expect(await topBySub(), main, reason: 'the line over the gradient');
+          await shown.cancel();
+          await tester.pumpAndSettle();
+
           await dragTheGradient(tester, origin);
           expect(inkAt(coordinator, 30, 20), main, reason: 'the line, top');
           expect(inkAt(coordinator, 52, 28), main, reason: 'over the sub end');
@@ -1312,6 +1327,17 @@ void main() {
             tester,
             gradient: gradient,
             brush: shapeTool(own: const FillGradientOptions()),
+          );
+          await outline(tester);
+          expect(inkAt(coordinator, 30, 28), main, reason: 'laid at once');
+          expect(overlay.fillRange, isNull, reason: 'nothing held');
+        });
+
+        testWidgets('with no colour behind for its gradient to run to, the '
+            'inside lands at once, as the shape fill\'s does', (tester) async {
+          final (:coordinator, :overlay, :floods) = await pumpHeld(
+            tester,
+            brush: shapeTool(),
           );
           await outline(tester);
           expect(inkAt(coordinator, 30, 28), main, reason: 'laid at once');

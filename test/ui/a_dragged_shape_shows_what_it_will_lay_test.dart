@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -36,6 +35,7 @@ import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
 import '../helpers/brush_canvas_fixture.dart';
 import '../helpers/device_viewport.dart';
 import '../helpers/settle_async.dart';
+import '../helpers/shown_on_the_overlay.dart';
 import '../helpers/surface_rgba_in_place.dart';
 import '../helpers/the_tree_goes_first.dart';
 
@@ -1024,22 +1024,4 @@ void main() {
       );
     });
   });
-}
-
-/// The alpha the overlay shows at ([x], [y]) — 0 where it shows nothing.
-Future<int> shownAlphaAt(
-  WidgetTester tester,
-  ActiveStrokeOverlayModel overlay,
-  int x,
-  int y,
-) async {
-  final side = overlay.tileSize;
-  final picture = overlay.tileImages[TileCoord(x: x ~/ side, y: y ~/ side)];
-  if (picture == null) {
-    return 0;
-  }
-  final data = await tester.runAsync(
-    () => picture.toByteData(format: ui.ImageByteFormat.rawRgba),
-  );
-  return data!.getUint8(((y % side) * side + x % side) * 4 + 3);
 }
