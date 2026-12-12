@@ -74,6 +74,19 @@ void main() {
     expect(folders(session), ['Folder 1<Folder 2', 'Folder 2<-']);
   });
 
+  test('a rename names the one it names — a folder among folders, a file '
+      'among files', () {
+    final session = poolOf([one, two]);
+    final pool = session.mediaPool;
+    final first = pool.addMediaFolder();
+    pool.addMediaFolder();
+    pool.renameMediaFolder(first, 'Doors');
+    expect(folders(session), ['Doors<-', 'Folder 2<-']);
+
+    pool.renameMediaAsset(two, 'steps');
+    expect(files(session), ['one.wav<-', 'steps<-']);
+  });
+
   test('a folder made from nothing is born where the pool stands — and a '
       'line pressed still says where, wherever the pool stands (I-221-Q1)', () {
     final session = poolOf([one, two]);

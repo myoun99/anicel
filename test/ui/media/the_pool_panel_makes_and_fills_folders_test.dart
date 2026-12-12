@@ -10,6 +10,8 @@ import 'package:anicel/src/ui/media/media_drop_verdict.dart';
 import 'package:anicel/src/ui/media/media_pool_folder_doors.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
 
+List<String> _noUses(String path) => const [];
+
 /// I-221 in the pool panel: a folder's line, what it holds stood in under
 /// it and folded away by its twirl; 「새 폴더」 on the pool's empty space and
 /// on a file's line — 🗣️「미디어풀 빈 공간이나 항목 클릭해도 폴더 생성
@@ -22,7 +24,10 @@ void main() {
   // it, which the line's chip wears (F-372).
   late ValueNotifier<bool?> verdict;
 
-  Future<EditorSessionManager> pumpPool(WidgetTester tester) async {
+  Future<EditorSessionManager> pumpPool(
+    WidgetTester tester, {
+    List<String> Function(String path) usesOf = _noUses,
+  }) async {
     verdict = ValueNotifier<bool?>(null);
     addTearDown(verdict.dispose);
     final session = EditorSessionManager(
@@ -57,7 +62,7 @@ void main() {
                     filesIn: pool.mediaAssetsInFolder,
                     holds: pool.mediaFolderHolds,
                   ),
-                  usesOf: (_) => const [],
+                  usesOf: usesOf,
                   onRenameAsset: (_, _) {},
                   onRelinkAsset: (_, _, _) {},
                   onRemoveAsset: (_) {},
@@ -169,6 +174,38 @@ void main() {
     expect(session.mediaPool.mediaAssets.last.folderId, folder.id);
     expect(session.mediaPool.mediaAssets.first.folderId, isNull);
     expect(verdict.value, isNull, reason: 'the drag is over');
+  });
+
+  testWidgets('deleting a folder asks first where a file it takes is in use '
+      '— cancel keeps both, confirm takes the file with it', (tester) async {
+    final session = await pumpPool(
+      tester,
+      usesOf: (path) => path == one ? const ['cut 1 · A 3'] : const [],
+    );
+    final pool = session.mediaPool;
+    final folder = pool.addMediaFolder(holdingFile: one);
+    await tester.pumpAndSettle();
+    Future<void> deleteIt() async {
+      await rightClick(
+        tester,
+        tester.getCenter(key('media-folder-row-${folder.value}')),
+      );
+      await tester.tap(key('media-folder-menu-delete'));
+      await tester.pumpAndSettle();
+    }
+
+    await deleteIt();
+    expect(key('media-folder-delete-in-use-dialog'), findsOneWidget);
+    await tester.tap(key('media-folder-delete-in-use-cancel-button'));
+    await tester.pumpAndSettle();
+    expect(pool.mediaFolders.byId(folder), isNotNull);
+    expect([for (final asset in pool.mediaAssets) asset.path], [one, two]);
+
+    await deleteIt();
+    await tester.tap(key('media-folder-delete-in-use-confirm-button'));
+    await tester.pumpAndSettle();
+    expect(pool.mediaFolders.byId(folder), isNull);
+    expect([for (final asset in pool.mediaAssets) asset.path], [two]);
   });
 
   testWidgets('a folder over a folder it holds wears the ban, and let go '
