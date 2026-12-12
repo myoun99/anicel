@@ -8,6 +8,8 @@ import '../../models/camera_pose.dart';
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/pasteboard_bounds.dart' show PasteboardBounds;
+import '../../services/camera_frame_corners.dart'
+    show cameraFrameCornersInCanvas;
 import '../canvas/canvas_layer_stack_view.dart'
     show
         ScreenStackPart,
@@ -16,7 +18,7 @@ import '../canvas/canvas_layer_stack_view.dart'
         StackedScreen,
         stackCornersOf;
 import '../canvas/display_resample.dart'
-    show displayEdgeAntiAliased, rectOutwardOnGrid;
+    show displayEdgeAntiAliased, rectInwardOnGrid, rectOutwardOnGrid;
 import '../canvas/outline_clipper.dart';
 import '../canvas/viewport_canvas_transform.dart';
 import '../effective_device_pixel_ratio.dart';
@@ -138,7 +140,7 @@ List<StackedOutline> shotOutlines(
   CanvasSize canvasSize,
 ) => [
   if (shot != null) ...[
-    cameraFrameOutline(view, shot),
+    cameraFrameOutline(view, shot, canvasSize),
     StackedOutline(
       stackCornersOf(canvasSize.canvasRect),
       viewport: shot.frameView,
@@ -159,14 +161,124 @@ List<ScreenStackPart> Function(StackedScreen picture)? laidCutTo(
 /// The camera's frame of [shot] where the panel's [view] lays it, cut as a
 /// shot is — what a run seen through the camera shows, its picture and
 /// everything over the picture alike. Fitted, as the panel's view is: the
-/// frame stands still on the panel while the camera moves.
-StackedOutline cameraFrameOutline(CanvasViewport view, CameraShotAt shot) =>
-    StackedOutline(
-      stackCornersOf(shot.frameSize.canvasRect),
-      viewport: view,
-      landing: PictureLanding.fitted,
-      cut: _shotCut,
-    );
+/// frame stands still on the panel while the camera moves. Cut in to whole
+/// device pixels on each side that lies inside [canvasSize]'s canvas
+/// ([frameClipOnScreen]).
+StackedOutline cameraFrameOutline(
+  CanvasViewport view,
+  CameraShotAt shot,
+  CanvasSize canvasSize,
+) => StackedOutline(
+  stackCornersOf(shot.frameSize.canvasRect),
+  viewport: view,
+  landing: PictureLanding.fitted,
+  cut: (outline, devicePixelRatio) => frameClipOnScreen(
+    outline,
+    devicePixelRatio,
+    inside: _sidesInside(shot, canvasSize, devicePixelRatio),
+  ),
+);
+
+/// Which sides of [shot]'s frame — from each corner to the next, as
+/// [cameraFrameOutline] lays them — lie inside [canvasSize]'s canvas by
+/// more than a device pixel of a screen of [devicePixelRatio]. Nearer, a
+/// side is the canvas's edge's: the frame lands fitted and the canvas as
+/// the shot lands it ([CameraShotAt.landing]), apart by less than that.
+List<bool> _sidesInside(
+  CameraShotAt shot,
+  CanvasSize canvasSize,
+  double devicePixelRatio,
+) {
+  final corners = cameraFrameCornersInCanvas(
+    pose: shot.pose,
+    cameraFrameSize: shot.frameSize,
+  );
+  final pixel = 1 / (shot.frameView.zoom.abs() * devicePixelRatio);
+  final within = canvasSize.canvasRect.deflate(pixel);
+  return [
+    for (var side = 0; side < corners.length; side += 1)
+      within.contains(corners[side]) &&
+          within.contains(corners[(side + 1) % corners.length]),
+  ];
+}
+
+/// Where a run is cut to the camera's frame at [outline] on a screen of
+/// [devicePixelRatio]: out to the whole device pixels around it as a shot
+/// is ([shotClipOnScreen]), but IN to those within it on each side
+/// [inside] names — one for each side, from a corner to the next.
+///
+/// 🗣️F-695 (유저 2026-12-12 「앱에서 재생중 프레임 외곽쪽이 흔들리는것임
+/// 내보낸 영상은 문제없음」): where it lies inside the canvas the frame is a
+/// window, and what lies past it is none of the shot's. Cut out to whole
+/// pixels there, the frame's edge column showed the canvas past it — a
+/// column that changed at every frame of a pan, where a film's frame,
+/// which is the shot, shows nothing past it (🔬stripes just past the frame
+/// came through at 97–185/255, at every zoom that puts the edge between
+/// device pixels). A side on the canvas's edge, or past it, is the edge
+/// the canvas draws its own of, and stays cut out
+/// (playback-picture-is-not-the-canvas-picture).
+List<Offset> frameClipOnScreen(
+  List<Offset> outline,
+  double devicePixelRatio, {
+  required List<bool> inside,
+}) {
+  final square = _squareBounds(outline);
+  final out = shotClipOnScreen(outline, devicePixelRatio).corners;
+  if (square == null || !inside.contains(true)) {
+    return out;
+  }
+  final within = rectInwardOnGrid(
+    square,
+    devicePixelRatio,
+    noise: _onAPixelWithin,
+  );
+  var (left, top) = (out.first.dx, out.first.dy);
+  var (right, bottom) = (out[2].dx, out[2].dy);
+  for (var side = 0; side < outline.length; side += 1) {
+    if (!inside[side]) {
+      continue;
+    }
+    switch (_sideOf(square, outline[side], outline[(side + 1) % 4])) {
+      case _Side.left:
+        left = within.left;
+      case _Side.top:
+        top = within.top;
+      case _Side.right:
+        right = within.right;
+      case _Side.bottom:
+        bottom = within.bottom;
+      case null:
+        break;
+    }
+  }
+  if (left >= right || top >= bottom) {
+    return out;
+  }
+  return [
+    Offset(left, top),
+    Offset(right, top),
+    Offset(right, bottom),
+    Offset(left, bottom),
+  ];
+}
+
+/// A side of a level outline on the screen.
+enum _Side { left, top, right, bottom }
+
+/// Which side of [square] the edge from [from] to [to] runs along.
+_Side? _sideOf(Rect square, Offset from, Offset to) {
+  bool at(double a, double b, double line) =>
+      (a - line).abs() <= _flat && (b - line).abs() <= _flat;
+  return at(from.dx, to.dx, square.left)
+      ? _Side.left
+      : at(from.dx, to.dx, square.right)
+      ? _Side.right
+      : at(from.dy, to.dy, square.top)
+      ? _Side.top
+      : at(from.dy, to.dy, square.bottom)
+      ? _Side.bottom
+      : null;
+}
 
 List<Offset> _shotCut(List<Offset> outline, double devicePixelRatio) =>
     shotClipOnScreen(outline, devicePixelRatio).corners;
@@ -235,7 +347,8 @@ class ShotClip extends StatelessWidget {
 }
 
 /// How a run on a screen of [devicePixelRatio] is cut to [outline]
-/// ([shotOutlines], [cameraFrameOutline]): out to the whole
+/// ([shotOutlines] — and [cameraFrameOutline] but on the sides that lie
+/// inside the canvas, [frameClipOnScreen]): out to the whole
 /// device pixels around it, so the cut falls on no pixel the picture
 /// covers in part — that pixel is the picture's, drawn by the law the
 /// canvas draws its own edge by ([displayEdgeAntiAliased]).
@@ -323,16 +436,19 @@ void clipToTheCut(
 /// carry, and nothing an eye or a sample could tell from it.
 const _onAPixelWithin = 1e-6;
 
+/// How far an edge may lean and still run level or plumb ([_squareBounds],
+/// [_sideOf]).
+const _flat = 1e-6;
+
 /// [outline]'s bounds when every edge of it runs level or plumb — a rect,
 /// for a convex outline — or null.
 Rect? _squareBounds(List<Offset> outline) {
   if (outline.length < 3) {
     return null;
   }
-  const flat = 1e-6;
   for (var index = 0; index < outline.length; index += 1) {
     final along = outline[(index + 1) % outline.length] - outline[index];
-    if (along.dx.abs() > flat && along.dy.abs() > flat) {
+    if (along.dx.abs() > _flat && along.dy.abs() > _flat) {
       return null;
     }
   }

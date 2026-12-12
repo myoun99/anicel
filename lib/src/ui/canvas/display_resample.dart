@@ -79,6 +79,19 @@ ui.Rect rectOutwardOnGrid(ui.Rect bounds, double scale, {double noise = 0}) {
   );
 }
 
+/// [bounds] in to the grid lines within it — [rectOutwardOnGrid] the other
+/// way round: each side to the nearest line inside, [noise] as there.
+ui.Rect rectInwardOnGrid(ui.Rect bounds, double scale, {double noise = 0}) {
+  double up(double value) => (value * scale - noise).ceilToDouble() / scale;
+  double down(double value) => (value * scale + noise).floorToDouble() / scale;
+  return ui.Rect.fromLTRB(
+    up(bounds.left),
+    up(bounds.top),
+    down(bounds.right),
+    down(bounds.bottom),
+  );
+}
+
 /// Whether the OUTER EDGE of what lands on the display — the display
 /// buffer's blit, the paper rect under it, the playback composite that
 /// stands in for both during a scrub — is anti-aliased.

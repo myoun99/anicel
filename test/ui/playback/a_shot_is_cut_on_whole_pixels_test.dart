@@ -44,6 +44,34 @@ void main() {
     expect(shotClipOnScreen(whole, 1.25).corners, whole);
   });
 
+  test('🗣️F-695: a camera\'s frame goes in to the whole pixels within it on '
+      'the sides that lie inside the canvas — a window, nothing past it — '
+      'and out on the others, as a shot does', () {
+    // At 1.25 its corners are device (0.125, 0.25) and (59.875, 37.875).
+    const frame = [
+      Offset(0.1, 0.2),
+      Offset(47.9, 0.2),
+      Offset(47.9, 30.3),
+      Offset(0.1, 30.3),
+    ];
+
+    expect(
+      frameClipOnScreen(frame, 1.25, inside: const [false, true, false, true]),
+      const [
+        Offset(0.8, 0),
+        Offset(47.2, 0),
+        Offset(47.2, 30.4),
+        Offset(0.8, 30.4),
+      ],
+      reason: 'the right and the left in, the top and the bottom out',
+    );
+    expect(
+      frameClipOnScreen(frame, 1.25, inside: List.filled(4, false)),
+      shotClipOnScreen(frame, 1.25).corners,
+      reason: 'a frame on the canvas\'s edge, or past it, cut as a shot is',
+    );
+  });
+
   test('a turned outline goes out a pixel\'s diagonal, anti-aliased', () {
     // |x − 5| + |y − 5| ≤ 4 at ratio 2: each edge out by √2 / 2 — to ≤ 5.
     final (:corners, :behavior) = shotClipOnScreen(const [

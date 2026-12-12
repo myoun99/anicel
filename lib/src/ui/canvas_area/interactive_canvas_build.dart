@@ -1300,7 +1300,7 @@ class _InteractiveCanvasBuild {
   ) => ShotClip(
     // Cut as the picture under it is: a fade that thins the frame thins
     // every pixel the picture shows.
-    cutTo: [if (shot != null) cameraFrameOutline(viewport, shot)],
+    cutTo: [if (shot != null) cameraFrameOutline(viewport, shot, _canvasSize)],
     child: over,
   );
 
