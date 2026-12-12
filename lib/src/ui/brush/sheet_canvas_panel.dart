@@ -327,6 +327,8 @@ class _SheetCanvasPanelState extends State<SheetCanvasPanel> {
       allowViewRotation: false,
       // F-179 · F-272: a sheet is a printed page — no pasteboard, on black.
       canvasBase: true,
+      // 🗣️I-218: the vertical bar alone, the whole edge long.
+      panbars: CanvasPanbars.tall,
       bottomBarLeading: _barLeading,
       bottomBarSettings: widget.bottomBarSettings,
       transport: widget.transport,

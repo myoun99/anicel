@@ -125,6 +125,28 @@ void main() {
     );
   });
 
+  testWidgets('🗣️I-218: the preview wears the vertical bar alone, as the '
+      'viewer it is built on does', (tester) async {
+    final dir = await tester.runAsync(
+      () => Directory.systemTemp.createTemp('anicel-preview'),
+    );
+    deleteAfterSessionEnds(dir!);
+    final png = await tester.runAsync(
+      () => writeSolidPng(dir, 'a.png', width: 4, height: 6),
+    );
+    await pump(tester, path: png);
+    await settleLoadedPages(tester);
+
+    expect(
+      tester.widget<BrushCanvasPanel>(find.byType(BrushCanvasPanel)).panbars,
+      CanvasPanbars.tall,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('canvas-panbar-horizontal')),
+      findsNothing,
+    );
+  });
+
   testWidgets('⛔a source with ONE frame keeps its IN/OUT row, OFF — a range '
       'that changes nothing is a control that lies, and a row that came and '
       'went with the file would move the picture over it', (tester) async {

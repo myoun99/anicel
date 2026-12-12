@@ -616,5 +616,10 @@ void main() {
       tester.getRect(key('canvas-panbar-vertical')).right,
       lessThanOrEqualTo(panel.right - cover.right),
     );
+    expect(
+      key('canvas-panbar-horizontal'),
+      findsNothing,
+      reason: '🗣️I-218: the viewer wears the vertical bar alone',
+    );
   });
 }

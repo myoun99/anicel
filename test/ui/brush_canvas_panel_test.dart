@@ -86,6 +86,7 @@ Widget floorPillHarness({
   String? documentName,
   CanvasTransportBand? transport,
   ValueListenable<double>? sweptWidth,
+  CanvasPanbars panbars = CanvasPanbars.both,
 }) {
   final frameKeys = BrushCanvasFixture.createFrameKeys();
   final panel = BrushCanvasPanel(
@@ -100,6 +101,7 @@ Widget floorPillHarness({
     onViewportChanged: onViewportChanged,
     hasContentToView: hasContentToView,
     oneToOneOnPill: oneToOneOnPill,
+    panbars: panbars,
     paperColor: 0xFFFFFFFF,
     onPaperColorChanged: (_) {},
     pasteboardColor: 0xFF202020,
@@ -394,6 +396,63 @@ void main() {
       find.byKey(const ValueKey<String>('canvas-panbar-corner')),
       findsNothing,
       reason: 'the floor\'s bars float — no lanes, no corner',
+    );
+  });
+
+  testWidgets('🗣️I-218: a panel that wears the vertical bar alone runs it '
+      'the whole edge — docked the right lane down to the bottom, nothing '
+      'across it and the artwork framed to the bottom; on the floor its '
+      'capsule from under the pill\'s band to over the bottom edge '
+      '(유저 2026-12-12: 「세로 스크롤바만 최대길이로」)', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Rect rectOf(String key) =>
+        tester.getRect(find.byKey(ValueKey<String>(key)));
+    Future<CanvasViewport> pumpWhen({required bool onFloor}) async {
+      CanvasViewport? fitted;
+      await tester.pumpWidget(
+        floorPillHarness(
+          width: 900,
+          onFloor: onFloor,
+          panbars: CanvasPanbars.tall,
+          onViewportChanged: (view) => fitted = view,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('canvas-viewport-fit')),
+      );
+      await tester.pumpAndSettle();
+      for (final key in ['canvas-panbar-horizontal', 'canvas-panbar-corner']) {
+        expect(find.byKey(ValueKey<String>(key)), findsNothing, reason: key);
+      }
+      return fitted!;
+    }
+
+    // The harness panel is 900 × 420; the artwork is 300 × 300.
+    const thin = AppScrollbarLane.thin;
+    final docked = await pumpWhen(onFloor: false);
+    final panel = rectOf('canvas-editor-panel-shell');
+    expect(
+      rectOf('canvas-panbar-vertical'),
+      Rect.fromLTRB(panel.right - thin, panel.top, panel.right, panel.bottom),
+      reason: 'the right lane runs the whole right edge',
+    );
+    final band = pillBandOf(tester);
+    expect(
+      renderOf(tester, docked).canvasToViewport(CanvasPoint(x: 150, y: 150)).y,
+      closeTo(band + (420 - band) / 2, 0.5),
+      reason: 'framed down to the bottom: no lane crosses it',
+    );
+
+    await pumpWhen(onFloor: true);
+    final floor = rectOf('canvas-editor-panel-shell');
+    final down = rectOf('canvas-panbar-vertical');
+    expect(down.width, AppScrollbarLane.thick);
+    expect(
+      (down.top, down.bottom, down.right),
+      (floor.top + pillBandOf(tester), floor.bottom - 6, floor.right - 6),
+      reason: 'under the pill\'s band to the bottom margin, at the edge',
     );
   });
 

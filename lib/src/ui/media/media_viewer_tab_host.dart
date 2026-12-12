@@ -1583,8 +1583,9 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
       // 비활성화」): with no file open there is no view to operate.
       hasContentToView: request != null,
       // A sound's face follows its playhead and pans with nothing
-      // (F-71-Q7 「스크롤바 없음」).
-      panbars: sound == null,
+      // (F-71-Q7 「스크롤바 없음」); anything else wears the vertical bar
+      // alone, the whole edge long (🗣️I-218).
+      panbars: sound == null ? CanvasPanbars.tall : CanvasPanbars.none,
       // 🗣️I-14 (유저 2026-09-11): 「뷰어패널은 기본적으로 드로잉모드
       // 존재안하니 한손가락 핑거시 팬」 — whatever the one-finger slot says,
       // and so a finger drives no tool here: the cut takes a pen or a mouse.

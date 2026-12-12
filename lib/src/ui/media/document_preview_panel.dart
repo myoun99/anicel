@@ -178,7 +178,9 @@ class _DocumentPreviewPanelState extends State<DocumentPreviewPanel> {
       // F-315: the viewer's 1:1, where the viewer keeps it.
       oneToOneOnPill: true,
       hasContentToView: document != null,
-      panbars: widget.face == null,
+      // A sound's face pans with nothing (F-71-Q7); anything else wears the
+      // vertical bar alone, the whole edge long (🗣️I-218).
+      panbars: widget.face == null ? CanvasPanbars.tall : CanvasPanbars.none,
       bottomBarLeading: widget.bottomBarLeading,
       transport: widget.transport,
       documentName: document == null ? null : widget.documentName,

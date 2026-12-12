@@ -313,6 +313,32 @@ typedef CanvasFloats = ({
   Map<BrushFrameKey, LiftedCel> liftedRows,
 });
 
+/// Which panbars a view wears ([BrushCanvasPanel.panbars]).
+enum CanvasPanbars {
+  /// Both: on the floor a capsule along each edge, a share of it
+  /// ([_CanvasEditorPanelShell._capsuleTrack]); docked a lane down the
+  /// right and one across the bottom, meeting at a corner of neither's
+  /// (F-209). The drawing canvas's.
+  both,
+
+  /// The vertical bar alone, as long as its edge allows: on the floor its
+  /// capsule runs the height the artwork is framed in, under the pill's
+  /// band; docked its lane runs the panel's right edge, and no lane
+  /// crosses the bottom.
+  ///
+  /// 🗣️I-218 (유저 2026-12-12): 「콘티용지 패널이나 관련 뷰어패널은 세로
+  /// 스크롤바만 최대길이로. 상단띠 도킹인 바닥이면 알약 최대로 길이 늘리고,
+  /// 그 외 일반도킹은 세로 스크롤바 알약말고 자리 잡는 세로스크롤바」 —
+  /// I-218-Q1 3: every panel on the canvas's ground but the drawing canvas
+  /// (the sheets, the sub viewer, the document preview).
+  tall,
+
+  /// None, and no lane: what is shown pans with nothing — a sound's face,
+  /// whose lower row follows the playhead (🗣️F-71-Q7, 유저 2026-11-05:
+  /// 「아래 줄 배율은 알약으로, 스크롤바 없음」).
+  none,
+}
+
 class BrushCanvasPanel extends StatefulWidget {
   const BrushCanvasPanel({
     super.key,
@@ -408,7 +434,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.toolCursorsEnabled = true,
     this.toolInputEnabled = true,
     this.hasContentToView = true,
-    this.panbars = true,
+    this.panbars = CanvasPanbars.both,
     this.oneToOneOnPill = false,
     this.bottomBarLeading = const <Widget>[],
     this.bottomBarSettings = const <PanelFlyoutEntry>[],
@@ -1209,12 +1235,9 @@ class BrushCanvasPanel extends StatefulWidget {
   /// operate right now" (false DISABLES it in place).
   final bool hasContentToView;
 
-  /// Whether the view wears its panbars. False only where what is shown
-  /// pans with nothing — a sound's face, whose lower row follows the
-  /// playhead: 🗣️F-71-Q7 (유저 2026-11-05) 「아래 줄 배율은 알약으로,
-  /// 스크롤바 없음」. Its lanes go with them, and so does what they hid of
-  /// the window ([CanvasStage]).
-  final bool panbars;
+  /// Which panbars the view wears. With none its lanes go with them, and
+  /// so does what they hid of the window ([CanvasStage]).
+  final CanvasPanbars panbars;
 
   /// Whether the pill keeps its 1:1 out where it is seen, as the floor's
   /// does — folded only for room — instead of behind the gear.
@@ -1433,7 +1456,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
 
   /// How thick the panbars' own lanes stand: [_lane], or none where the
   /// view wears no panbars ([BrushCanvasPanel.panbars]).
-  double get _panbarLane => widget.panbars ? _lane : 0;
+  double get _panbarLane =>
+      widget.panbars == CanvasPanbars.none ? 0 : _lane;
 
   /// The MERGED-mode surface painter, kept ALIVE across rebuilds.
   ///
@@ -2633,7 +2657,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         _floorCover +
         (_onFloor
             ? EdgeInsets.zero
-            : _CanvasEditorPanelShell.dockedLanesOf(_panbarLane)) +
+            : _CanvasEditorPanelShell.dockedLanesOf(
+                _panbarLane,
+                widget.panbars,
+              )) +
         EdgeInsets.only(
           top: _pillBand,
           bottom: _CanvasEditorPanelShell.transportCover(
@@ -3924,9 +3951,13 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   /// flush with its right and bottom edges and meeting at a corner square of
   /// neither's. The artwork runs on behind them, and framing keeps out from
   /// under them as it does from under a panel (`_framingInsets`). A lane in
-  /// a column of its own is [lane] wide.
-  static EdgeInsets dockedLanesOf(double lane) =>
-      EdgeInsets.only(right: lane, bottom: lane);
+  /// a column of its own is [lane] wide. A view that wears the vertical
+  /// bar alone ([CanvasPanbars.tall], I-218) has the right lane alone.
+  static EdgeInsets dockedLanesOf(double lane, CanvasPanbars panbars) =>
+      EdgeInsets.only(
+        right: lane,
+        bottom: panbars == CanvasPanbars.both ? lane : 0,
+      );
 
   /// 🗣️(유저 2026-09-30): 「판정을 알약까지 포함해서 판정. 타임시트 최대
   /// 스크롤기준이나 캔버스 재생시나 그런거」 — the pill is part of what hides
@@ -4003,6 +4034,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
     this.leftRailBand,
     this.rightRailBand,
     required this.onLeftPillLaidOut,
+    required this.panbars,
   });
 
   final Widget bottomBar;
@@ -4020,6 +4052,26 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   /// The horizontal panbar: its own capsule on the floor's bottom edge, its
   /// own lane on a docked panel's.
   final Widget horizontalStripBar;
+
+  /// See [BrushCanvasPanel.panbars] — whether [horizontalStripBar] stands
+  /// at all, and how long the vertical bar runs on the floor.
+  final CanvasPanbars panbars;
+
+  /// How thick the bar across the bottom stands: [lane], or none where
+  /// the view wears the vertical bar alone.
+  double get _acrossLane => panbars == CanvasPanbars.both ? lane : 0;
+
+  /// What the floor's bar across the bottom takes above where it is
+  /// seated ([_floorBarBottom]): itself and the gap over it — none where
+  /// it does not stand.
+  double get _acrossBand =>
+      _acrossLane == 0 ? 0 : _acrossLane + _capsuleMargin;
+
+  /// What the floor's vertical bar takes of the bottom right corner, where
+  /// it runs the whole edge ([CanvasPanbars.tall]): itself and the gap
+  /// beside it — none where it is a capsule at the edge's middle.
+  double get _tallBand =>
+      panbars == CanvasPanbars.tall ? lane + _capsuleMargin : 0;
 
   /// See [BrushCanvasPanel.transport] — null means nothing under the bars.
   final CanvasTransportBand? transport;
@@ -4118,7 +4170,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
           ..._dockedLanes(colorScheme)
         // No lane, no panbars ([BrushCanvasPanel.panbars]).
         else if (lane > 0)
-          _floorCapsules(),
+          _floorCapsules(context),
         if (documentName != null || leftPill != null) _leftEdge(context),
         Positioned(
           // The pill answers the same way the horizontal bar does (유저,
@@ -4129,7 +4181,8 @@ class _CanvasEditorPanelShell extends StatelessWidget {
           left: 0,
           top: cover.top,
           right: onFloor ? 0 : lane,
-          bottom: cover.bottom + (onFloor ? 0 : lane + _transportCover),
+          bottom:
+              cover.bottom + (onFloor ? 0 : _acrossLane + _transportCover),
           child: _FloatingCanvasControls(
             children: [
               // 🗣️gpu-canonical-store-Q12 (유저 2026-11-10): 「캔버스 자리에
@@ -4217,7 +4270,12 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   /// panel is built: its layout repainted the shell — the pill and
   /// everything on it — on every notify and every cut crossed, for bars
   /// that had not moved.
-  Widget _floorCapsules() => Positioned.fill(
+  ///
+  /// 🗣️I-218: a view that wears the vertical bar alone ([CanvasPanbars.tall])
+  /// runs it the whole height the artwork is framed in — from under the
+  /// pill's band, which framing keeps the artwork out from under
+  /// ([pillBandIn]), to over what covers the bottom edge.
+  Widget _floorCapsules(BuildContext context) => Positioned.fill(
     child: Stack(
       children: [
         Positioned.fill(
@@ -4227,6 +4285,9 @@ class _CanvasEditorPanelShell extends StatelessWidget {
               bottomCover: _transportCover,
               railBand: rightRailBand,
               lane: lane,
+              wholeFrom: panbars == CanvasPanbars.tall
+                  ? cover.top + pillBandIn(context)
+                  : null,
             ),
             child: CanvasCapsule(
               keyValue: 'canvas-panbar-vertical',
@@ -4240,19 +4301,20 @@ class _CanvasEditorPanelShell extends StatelessWidget {
         // exactly where this bar was, which is what the user saw. The
         // transport lies under the bar ([_floorTransportCapsule]), so the
         // bar stands on it.
-        Positioned.fill(
-          child: CustomSingleChildLayout(
-            delegate: _FloorHorizontalBarSeat(
-              bottom: _floorBarBottom,
-              lane: lane,
-            ),
-            child: CanvasCapsule(
-              keyValue: 'canvas-panbar-horizontal',
-              height: lane,
-              child: horizontalStripBar,
+        if (panbars == CanvasPanbars.both)
+          Positioned.fill(
+            child: CustomSingleChildLayout(
+              delegate: _FloorHorizontalBarSeat(
+                bottom: _floorBarBottom,
+                lane: lane,
+              ),
+              child: CanvasCapsule(
+                keyValue: 'canvas-panbar-horizontal',
+                height: lane,
+                child: horizontalStripBar,
+              ),
             ),
           ),
-        ),
         if (transport case final transport?) _floorTransportCapsule(transport),
       ],
     ),
@@ -4300,11 +4362,11 @@ class _CanvasEditorPanelShell extends StatelessWidget {
         onFloor: onFloor,
         top: cover.top + pillBandIn(context),
         nameBottom: onFloor
-            ? _floorBarBottom + lane + _capsuleMargin
-            : _transportCover + lane + _capsuleMargin,
+            ? _floorBarBottom + _acrossBand
+            : _transportCover + _acrossLane + _capsuleMargin,
         // Only a floor has a left pill ([CanvasFloorInsets.leftPill]).
-        centreBottom: _floorBarBottomOnTheCanvas + lane + _capsuleMargin,
-        nameRight: (onFloor ? cover.right : lane) + _capsuleMargin,
+        centreBottom: _floorBarBottomOnTheCanvas + _acrossBand,
+        nameRight: (onFloor ? cover.right + _tallBand : lane) + _capsuleMargin,
         railBand: leftRailBand,
         onPillLaidOut: onLeftPillLaidOut,
       ),
@@ -4357,7 +4419,7 @@ class _CanvasEditorPanelShell extends StatelessWidget {
         Positioned(
           top: 0,
           right: 0,
-          bottom: lane + _transportCover,
+          bottom: _acrossLane + _transportCover,
           width: lane,
           child: strip(
             'canvas-panbar-vertical',
@@ -4365,24 +4427,28 @@ class _CanvasEditorPanelShell extends StatelessWidget {
             rightStripBar,
           ),
         ),
-        Positioned(
-          left: 0,
-          right: lane,
-          bottom: _transportCover,
-          height: lane,
-          child: strip(
-            'canvas-panbar-horizontal',
-            Border(top: ring),
-            horizontalStripBar,
+        // The vertical bar alone runs the right edge down to the transport
+        // ([CanvasPanbars.tall], I-218).
+        if (_acrossLane > 0) ...[
+          Positioned(
+            left: 0,
+            right: lane,
+            bottom: _transportCover,
+            height: lane,
+            child: strip(
+              'canvas-panbar-horizontal',
+              Border(top: ring),
+              horizontalStripBar,
+            ),
           ),
-        ),
-        Positioned(
-          right: 0,
-          bottom: _transportCover,
-          width: lane,
-          height: lane,
-          child: strip('canvas-panbar-corner', const Border()),
-        ),
+          Positioned(
+            right: 0,
+            bottom: _transportCover,
+            width: lane,
+            height: lane,
+            child: strip('canvas-panbar-corner', const Border()),
+          ),
+        ],
       ],
       if (transport case final transport?)
         Positioned(
@@ -4588,7 +4654,14 @@ class _FloorVerticalBarSeat extends SingleChildLayoutDelegate {
     required this.bottomCover,
     required this.railBand,
     required this.lane,
+    this.wholeFrom,
   });
+
+  /// Where a bar that runs the whole edge starts down it
+  /// ([CanvasPanbars.tall]), running to [_margin] over the edge's visible
+  /// bottom — or null for the capsule's share of the edge, at its middle
+  /// ([_CanvasEditorPanelShell._capsuleTrack]).
+  final double? wholeFrom;
 
   /// See [_CanvasEditorPanelShell.cover].
   final EdgeInsets cover;
@@ -4609,19 +4682,22 @@ class _FloorVerticalBarSeat extends SingleChildLayoutDelegate {
       math.max(cover.top, height - cover.bottom - bottomCover);
 
   @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      BoxConstraints.tightFor(
-        width: lane,
-        height: _CanvasEditorPanelShell._capsuleTrack(
-          _visibleBottom(constraints.maxHeight) - cover.top,
-        ),
-      );
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    final bottom = _visibleBottom(constraints.maxHeight);
+    return BoxConstraints.tightFor(
+      width: lane,
+      height: switch (wholeFrom) {
+        final from? => math.max(0.0, bottom - _margin - from),
+        null => _CanvasEditorPanelShell._capsuleTrack(bottom - cover.top),
+      },
+    );
+  }
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
     final track = childSize.height;
     final centre = (cover.top + _visibleBottom(size.height)) / 2;
-    final barTop = centre - track / 2;
+    final barTop = wholeFrom ?? centre - track / 2;
     final intrudes = canvasFloorBandIntrudes(
       railBand,
       top: barTop,
@@ -4636,7 +4712,8 @@ class _FloorVerticalBarSeat extends SingleChildLayoutDelegate {
       oldDelegate.cover != cover ||
       oldDelegate.bottomCover != bottomCover ||
       oldDelegate.railBand != railBand ||
-      oldDelegate.lane != lane;
+      oldDelegate.lane != lane ||
+      oldDelegate.wholeFrom != wholeFrom;
 }
 
 /// Seats the floor's horizontal panbar on the bottom edge, [bottom] up it,
