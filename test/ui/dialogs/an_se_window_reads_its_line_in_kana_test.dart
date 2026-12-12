@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/services/dialogue_reader.dart';
 import 'package:anicel/src/ui/dialogs/se_instance_dialog.dart';
 
 const _dialogue = ValueKey<String>('se-dialogue-field');
@@ -60,6 +61,7 @@ void main() {
       (r) => result = r,
     );
     expect(_shown(tester, _reading), 'きょうはよいてんきですね');
+    expect(DialogueReader.debugHolders, 1, reason: 'it reads as it is typed');
     expect(_warning(tester), isEmpty);
     expect(_offersTheDraft(tester), isFalse, reason: 'it is the draft');
 
@@ -69,6 +71,7 @@ void main() {
 
     await _ok(tester);
     expect(result!.reading, isNull, reason: 'a draft is not kept');
+    expect(DialogueReader.debugHolders, 0, reason: 'closed, it lets go');
   });
 
   testWidgets('🚨a hand puts the reading right and it is kept with the line; '

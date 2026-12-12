@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../models/dialogue_reading.dart';
 import '../native/reading_draft.dart';
 
@@ -26,6 +28,15 @@ abstract final class DialogueReader {
 
   static int _holders = 0;
 
+  /// How many hold the dictionary now ([hold]).
+  @visibleForTesting
+  static int get debugHolders => _holders;
+
+  /// How many times the dictionary was let go — what the engine does not
+  /// say.
+  @visibleForTesting
+  static int debugLetGoes = 0;
+
   /// [line]'s draft in kana: each word with kanji in its reading, every
   /// other word as written.
   static String kanaDraftOf(String line) {
@@ -42,7 +53,7 @@ abstract final class DialogueReader {
     }
     _drafts[line] = kana;
     if (_holders == 0) {
-      releaseDialogueReader();
+      _letGo();
     }
     return kana;
   }
@@ -53,7 +64,12 @@ abstract final class DialogueReader {
   static void letGo() {
     _holders -= 1;
     if (_holders == 0) {
-      releaseDialogueReader();
+      _letGo();
     }
+  }
+
+  static void _letGo() {
+    debugLetGoes += 1;
+    releaseDialogueReader();
   }
 }

@@ -11,6 +11,7 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/xdts_sheet_half.dart';
+import 'package:anicel/src/services/dialogue_reader.dart';
 import 'package:anicel/src/services/export/xdts_builder.dart';
 
 /// The DIALOG track's first-frame values of a cut whose one SE row holds
@@ -66,6 +67,7 @@ List<String> _dialogLines(List<Frame> frames) {
 void main() {
   test('🚨the XDTS file writes a line as the printed sheet does — in kana, '
       'a hand\'s reading over the draft (I-217)', () {
+    final letGoes = DialogueReader.debugLetGoes;
     expect(
       _dialogLines([
         Frame(id: const FrameId('d'), duration: 2, name: '今日は良い天気ですね'),
@@ -78,6 +80,11 @@ void main() {
         Frame(id: const FrameId('k'), duration: 2, name: 'やめて'),
       ]),
       ['きょうはよいてんきですね', 'ひとり', 'やめて'],
+    );
+    expect(
+      DialogueReader.debugLetGoes - letGoes,
+      1,
+      reason: 'its lines are read with the dictionary loaded once',
     );
   });
 }

@@ -309,4 +309,45 @@ void main() {
       expect(_lineOf(a).seSpacing, own.copyWith(komaPerGlyph: 4));
     });
   }
+
+  // I-217-Q2: a hand's reading, through either door.
+  for (final timeline in [true, false]) {
+    testWidgets('the ${timeline ? 'TIMELINE' : 'CONTE'} door opens the '
+        'window on the line\'s reading a hand wrote, and OK writes the '
+        'one typed', (tester) async {
+      final a = _aLineAcrossTwoCuts();
+      a.s.seEntries.updateSeEntryForLayer(
+        a.row,
+        _lineOf(a).id,
+        dialogue: '一人',
+        fields: (
+          seName: 'A子',
+          seTypes: SeLineTypes.allOn,
+          spacing: SeDialogueSpacing.standard,
+          reading: (kana: 'ひとり', line: '一人'),
+        ),
+      );
+      a.s.selectCut(a.second.id);
+      a.s.selectLayer(a.row);
+      final context = await _contextFrom(tester);
+
+      final editing = timeline
+          ? activateCellEditor(context, a.s, layerId: a.row, frameIndex: 1)
+          : editSeEntryInstance(
+              context,
+              a.s,
+              layerId: a.row,
+              globalFrame: _trackFrame(a, a.second, 1),
+            );
+      await tester.pumpAndSettle();
+      final reading = find.byKey(const ValueKey<String>('se-reading-field'));
+      expect(tester.widget<TextField>(reading).controller!.text, 'ひとり');
+      await tester.enterText(reading, 'ひとりで');
+      await tester.pump();
+      await _tap(tester, 'instance-edit-ok-button');
+      await editing;
+
+      expect(_lineOf(a).seReading, (kana: 'ひとりで', line: '一人'));
+    });
+  }
 }
