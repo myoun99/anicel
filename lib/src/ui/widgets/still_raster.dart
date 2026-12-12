@@ -1300,7 +1300,9 @@ abstract final class _StrataPacking {
     _Packing? best;
     for (final width in widths) {
       final room = width - widest.from.width;
-      for (final pieces in [whole, _cut(whole, widest, room)]) {
+      final cut = _cut(whole, widest, room);
+      // A cut that cuts nothing is the whole again, packed alike.
+      for (final pieces in [whole, if (cut.length > whole.length) cut]) {
         final packing = _skyline(parts.length, pieces, width);
         if (best == null ||
             packing.size.width * packing.size.height <
@@ -1367,19 +1369,8 @@ abstract final class _StrataPacking {
     var used = 0.0;
     var height = 0.0;
     for (final (:stratum, :from) in pieces) {
-      Offset? place;
-      for (final step in steps) {
-        if (step.x + from.width > width) {
-          break;
-        }
-        final y = _floorUnder(steps, step.x, step.x + from.width, width);
-        if (place == null ||
-            y < place.dy ||
-            (y == place.dy && step.x < place.dx)) {
-          place = Offset(step.x, y);
-        }
-      }
-      placed[stratum].add((from: from, at: place!));
+      final place = _lowest(steps, from.width, width);
+      placed[stratum].add((from: from, at: place));
       final right = place.dx + from.width;
       final bottom = place.dy + from.height;
       used = used > right ? used : right;
@@ -1389,22 +1380,67 @@ abstract final class _StrataPacking {
     return (pieces: placed, size: Size(used, height));
   }
 
-  /// How far down the skyline [steps] stand anywhere from [left] to [right].
-  static double _floorUnder(
+  /// Where a piece [wide] across goes on the skyline [steps] of an image
+  /// [width] wide: at the start of a step, where the steps it would stand
+  /// over stand least far down — the leftmost of those as low.
+  ///
+  /// 🚨EACH STEP IS READ ONCE A PIECE (card a-play-jump-start-frame-packs-
+  /// every-row-region-since-the-section-fix, 12-13). The steps a piece
+  /// stands over are a run, and from one place to the next both ends of
+  /// the run only move right — so how far down the run stands is kept as
+  /// it moves, the steps it holds in the order they stand, each lower than
+  /// the one before. ↩️Every place read every step again: a region told
+  /// the boxes of the regions in it (c37ee300d) keeps what it paints over
+  /// each above it, a part a row, and the timeline dock's 27 parts took
+  /// 3.5 ms of a play-jump's start frame where its 13 had taken 1.0 (test
+  /// VM).
+  static Offset _lowest(
     List<({double x, double y})> steps,
-    double left,
-    double right,
+    double wide,
     double width,
   ) {
-    var floor = 0.0;
-    for (var i = 0; i < steps.length; i += 1) {
-      final end = i + 1 < steps.length ? steps[i + 1].x : width;
-      if (end > left && steps[i].x < right && steps[i].y > floor) {
-        floor = steps[i].y;
+    Offset? place;
+    // The run from [first] up to [past]; [held] the steps in it that stand
+    // further down than every step after them, from [head] on.
+    var first = 0;
+    var past = 0;
+    final held = <int>[];
+    var head = 0;
+    for (final step in steps) {
+      final right = step.x + wide;
+      if (right > width) {
+        break;
+      }
+      while (past < steps.length && steps[past].x < right) {
+        assert(() {
+          _stepsRead += 1;
+          return true;
+        }());
+        while (held.length > head && steps[held.last].y <= steps[past].y) {
+          held.removeLast();
+        }
+        held.add(past);
+        past += 1;
+      }
+      while (first < past &&
+          (first + 1 < steps.length ? steps[first + 1].x : width) <=
+              step.x) {
+        first += 1;
+      }
+      while (held.length > head && held[head] < first) {
+        head += 1;
+      }
+      final y = held.length > head ? steps[held[head]].y : 0.0;
+      if (place == null || y < place.dy) {
+        place = Offset(step.x, y);
       }
     }
-    return floor;
+    return place!;
   }
+
+  /// How many skyline steps the packings read since a test last counted
+  /// ([debugStrataPacking]) — debug builds only.
+  static int _stepsRead = 0;
 
   /// [steps] with [left] to [right] raised to [bottom], the step after it
   /// standing where it stood.
@@ -1435,6 +1471,18 @@ abstract final class _StrataPacking {
     }
     return raised;
   }
+}
+
+/// How a still region lays [parts] — a stratum's each, null for one that
+/// paints nothing — in its one image ([_StrataPacking.packed]): where each
+/// stratum's pieces go, the image's size, and how many skyline steps the
+/// packing read to say so (debug builds only).
+@visibleForTesting
+({List<List<({Rect from, Offset at})>> pieces, Size size, int stepsRead})
+debugStrataPacking(List<Rect?> parts) {
+  _StrataPacking._stepsRead = 0;
+  final (:pieces, :size) = _StrataPacking.packed(parts);
+  return (pieces: pieces, size: size, stepsRead: _StrataPacking._stepsRead);
 }
 
 class _Strata {
