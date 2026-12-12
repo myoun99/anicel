@@ -23,6 +23,7 @@ import 'package:flutter/foundation.dart';
 import '../../controllers/timeline_controller.dart' show TimelineController;
 import '../../core/first_unused.dart';
 import '../../core/mapped_or_same.dart';
+import '../../core/names_by_value.dart' show compareNamesByValue;
 import '../../models/audio_clip.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame_id.dart';
@@ -465,6 +466,75 @@ class MediaPool {
       description: 'Move into folder',
     );
     _changes.notifyChanged();
+  }
+
+  /// Puts the pool's files and folders in the order of their names, read as
+  /// a person reads them ([compareNamesByValue]) — as one undo step.
+  ///
+  /// 🗣️F-702-Q1 (유저 2026-12-12, 「이름순 · 안 골랐으면 폴더 안까지 전부 ·
+  /// 골랐으면 고른 것만 · 선택은 남김」): with none given, every file and
+  /// folder at every level; given [paths] and [folders], those alone, each
+  /// level's in the places that level's took — the rest stay where they
+  /// are. A file's name first, its path where two names are alike.
+  void sortMediaByName({
+    Set<String> paths = const {},
+    Set<MediaFolderId> folders = const {},
+  }) {
+    final everything = paths.isEmpty && folders.isEmpty;
+    final all = mediaFolders;
+    final assets = mediaAssets;
+    final sortedAssets = _inTheirPlaces(
+      assets,
+      chosen: (asset) => everything || paths.contains(asset.path),
+      levelOf: (asset) => all.standing(asset.folderId),
+      compare: (a, b) {
+        final byName = compareNamesByValue(a.name, b.name);
+        return byName != 0 ? byName : a.path.compareTo(b.path);
+      },
+    );
+    final sortedFolders = _inTheirPlaces(
+      all,
+      chosen: (folder) => everything || folders.contains(folder.id),
+      levelOf: (folder) => all.standing(folder.folderId),
+      compare: (a, b) {
+        final byName = compareNamesByValue(a.name, b.name);
+        return byName != 0 ? byName : a.id.value.compareTo(b.id.value);
+      },
+    );
+    if (listEquals(sortedAssets, assets) && listEquals(sortedFolders, all)) {
+      return;
+    }
+    _project.cutCommandCoordinator.updateMediaAssets(
+      sortedAssets,
+      folders: sortedFolders,
+      description: 'Sort by name',
+    );
+    _changes.notifyChanged();
+  }
+
+  /// [items] with those [chosen] put in order by [compare], level by level
+  /// ([levelOf]), in the places that level's chosen took; the rest where
+  /// they were.
+  static List<T> _inTheirPlaces<T>(
+    List<T> items, {
+    required bool Function(T item) chosen,
+    required Object? Function(T item) levelOf,
+    required Comparator<T> compare,
+  }) {
+    final places = <Object?, List<int>>{};
+    for (var index = 0; index < items.length; index += 1) {
+      if (chosen(items[index])) {
+        (places[levelOf(items[index])] ??= []).add(index);
+      }
+    }
+    final sorted = [...items];
+    for (final level in places.values) {
+      final inOrder = [for (final index in level) items[index]]..sort(compare);
+      for (var place = 0; place < level.length; place += 1) {
+        sorted[level[place]] = inOrder[place];
+      }
+    }
+    return sorted;
   }
 
   /// Whether the [folder] folder is [into] or holds it, at any depth —

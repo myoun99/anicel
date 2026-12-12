@@ -1,4 +1,5 @@
 import '../../core/collection_equality.dart';
+import '../../core/names_by_value.dart' show compareDigitsByValue;
 import '../canvas_size.dart';
 import '../media_asset.dart';
 
@@ -176,17 +177,11 @@ class _RunKey {
   /// By the number's value — `2` before `10` — then by how it is spelled,
   /// then by [file] against [otherFile].
   int compareTo(_RunKey other, String file, String otherFile) {
-    final value = _byValue(digits, other.digits);
+    final value = compareDigitsByValue(digits, other.digits);
     if (value != 0) {
       return value;
     }
     final spelled = digits.compareTo(other.digits);
     return spelled != 0 ? spelled : file.compareTo(otherFile);
-  }
-
-  static int _byValue(String a, String b) {
-    final x = a.replaceFirst(RegExp('^0+'), '');
-    final y = b.replaceFirst(RegExp('^0+'), '');
-    return x.length != y.length ? x.length - y.length : x.compareTo(y);
   }
 }

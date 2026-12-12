@@ -1379,6 +1379,7 @@ enum AppStrings {
   String get mediaRelinkScanning => _s('mediaRelinkScanning');
   String get mediaRemove => _s('mediaRemove');
   String get mediaNewFolder => _s('mediaNewFolder');
+  String get mediaSortByName => _s('mediaSortByName');
   String get mediaRenameFolder => _s('mediaRenameFolder');
   String get mediaDeleteFolder => _s('mediaDeleteFolder');
 
@@ -3359,6 +3360,7 @@ enum AppStrings {
     'mediaRelinkScanning': 'Reading that folder…',
     'mediaRemove': 'Delete media',
     'mediaNewFolder': 'New folder',
+    'mediaSortByName': 'Sort by name',
     'mediaRenameFolder': 'Rename folder',
     'mediaDeleteFolder': 'Delete folder',
     'mediaFolderUp': 'Up one level',
@@ -5295,6 +5297,7 @@ enum AppStrings {
     'mediaRelinkScanning': 'フォルダーを読み込み中…',
     'mediaRemove': 'メディアを削除',
     'mediaNewFolder': '新規フォルダー',
+    'mediaSortByName': '名前順に並べ替え',
     'mediaRenameFolder': 'フォルダー名を変更',
     'mediaDeleteFolder': 'フォルダーを削除',
     'mediaFolderUp': '1 つ上へ',
@@ -7437,6 +7440,7 @@ enum AppStrings {
     'mediaRelinkScanning': '폴더를 읽는 중…',
     'mediaRemove': '미디어 삭제',
     'mediaNewFolder': '새 폴더',
+    'mediaSortByName': '자동 정렬',
     'mediaRenameFolder': '폴더 이름 변경',
     'mediaDeleteFolder': '폴더 삭제',
     'mediaFolderUp': '위로',
@@ -9627,6 +9631,7 @@ enum AppStrings {
     'mediaRelinkFound': '{m} sur {n} trouvés. Les relier ?',
     'mediaRemove': 'Supprimer le média',
     'mediaNewFolder': 'Nouveau dossier',
+    'mediaSortByName': 'Trier par nom',
     'mediaRenameFolder': 'Renommer le dossier',
     'mediaDeleteFolder': 'Supprimer le dossier',
     'mediaFolderUp': 'Niveau supérieur',
@@ -11834,6 +11839,7 @@ enum AppStrings {
     'mediaRelinkFound': '在 {n} 个中找到 {m} 个。要重新链接吗？',
     'mediaRemove': '删除媒体',
     'mediaNewFolder': '新建文件夹',
+    'mediaSortByName': '按名称排序',
     'mediaRenameFolder': '重命名文件夹',
     'mediaDeleteFolder': '删除文件夹',
     'mediaFolderUp': '向上一级',

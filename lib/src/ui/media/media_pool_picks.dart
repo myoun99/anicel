@@ -41,6 +41,21 @@ final class MediaPoolFolderItem extends MediaPoolItem {
   String toString() => 'folder ${id.value}';
 }
 
+/// [items] as the pool's verbs take them: the files' paths and the folders'
+/// ids — what a drag of them moves, and what a sort puts in order.
+({Set<String> paths, Set<MediaFolderId> folders}) mediaPoolItemsApart(
+  Iterable<MediaPoolItem> items,
+) => (
+  paths: {
+    for (final item in items)
+      if (item case MediaPoolFileItem(:final path)) path,
+  },
+  folders: {
+    for (final item in items)
+      if (item case MediaPoolFolderItem(:final id)) id,
+  },
+);
+
 /// What the media pool has picked — its files and its folders.
 ///
 /// 🗣️F-702 ① (유저 2026-12-12): 「프리미어처럼 파일항목 누르면 선택된상태.

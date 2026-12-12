@@ -1051,7 +1051,21 @@ class _WorkspaceTabs {
                       .addMediaFolder(into: _state._mediaPoolView.value.where),
                 ),
               ],
-              settings: () => mediaPoolSettingsEntries(_state._mediaPoolView),
+              settings: () => mediaPoolSettingsEntries(
+                _state._mediaPoolView,
+                // 🗣️F-702-Q1 (유저 2026-12-12): what the pool picked, or
+                // everything when it picked nothing; the picks stay.
+                onSortByName: () {
+                  final session = _state.widget.session;
+                  final (:paths, :folders) = mediaPoolItemsApart(
+                    session.mediaPoolPicks.items.value,
+                  );
+                  session.mediaPool.sortMediaByName(
+                    paths: paths,
+                    folders: folders,
+                  );
+                },
+              ),
             ),
           ),
           builder: (context) => ListenableBuilder(

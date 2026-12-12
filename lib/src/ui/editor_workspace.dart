@@ -103,6 +103,7 @@ import 'media/media_asset_drop_target.dart';
 import 'media/media_drop_verdict.dart';
 import 'media/media_pool_folder_doors.dart';
 import 'media/media_pool_panel.dart';
+import 'media/media_pool_picks.dart' show mediaPoolItemsApart;
 import 'media/media_pool_view.dart';
 import 'media/media_preset_flow.dart';
 import 'media/media_sync_flow.dart';

@@ -109,9 +109,13 @@ Widget mediaPoolImportButton({required VoidCallback onPressed}) =>
 /// 🗣️asset-placement-presets Q6 (유저 2026-11-17) stood the two on the row
 /// over the files; I-212-Q1 (유저 2026-12-10) moved them in here. A line
 /// each or big pictures is one row since F-691 ([PanelFlyoutSwitch]).
+///
+/// And its 「자동 정렬」, [onSortByName] — 🗣️F-702 ⑤ (유저 2026-12-12):
+/// 「자동정렬은 원하니까 문턱의 설정버튼에 자동정렬」.
 List<PanelFlyoutEntry> mediaPoolSettingsEntries(
-  ValueNotifier<MediaPoolView> view,
-) {
+  ValueNotifier<MediaPoolView> view, {
+  required VoidCallback onSortByName,
+}) {
   final strings = AppText.strings;
   final now = view.value;
   return [
@@ -131,6 +135,13 @@ List<PanelFlyoutEntry> mediaPoolSettingsEntries(
           ? (label: strings.mediaViewIcons, icon: Icons.grid_view_outlined)
           : (label: strings.mediaViewList, icon: Icons.view_list_outlined),
       onSwitched: (icons) => view.value = view.value.copyWith(icons: icons),
+    ),
+    const PanelFlyoutDivider(),
+    PanelFlyoutItem(
+      keyValue: 'media-sort-by-name',
+      label: strings.mediaSortByName,
+      icon: Icons.sort_by_alpha,
+      onSelected: onSortByName,
     ),
   ];
 }

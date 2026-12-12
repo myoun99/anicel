@@ -110,9 +110,10 @@ void main() {
     final strings = AppText.strings;
     final view = ValueNotifier(const MediaPoolView());
     addTearDown(view.dispose);
-    PanelFlyoutItem row(String key) => mediaPoolSettingsEntries(view)
-        .whereType<PanelFlyoutItem>()
-        .singleWhere((row) => row.keyValue == key);
+    PanelFlyoutItem row(String key) =>
+        mediaPoolSettingsEntries(view, onSortByName: () {})
+            .whereType<PanelFlyoutItem>()
+            .singleWhere((row) => row.keyValue == key);
     expect(row('media-view-presets').checked, isFalse);
     expect(row('media-view').label, strings.mediaViewIcons);
 

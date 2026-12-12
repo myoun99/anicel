@@ -86,20 +86,7 @@ final class MediaFolderDragData {
     ),
     _ => (null, const <MediaPoolItem>{}),
   };
-  if (lifted == null) {
-    return null;
-  }
-  final items = {lifted, ...withIt};
-  return (
-    paths: {
-      for (final item in items)
-        if (item case MediaPoolFileItem(:final path)) path,
-    },
-    folders: {
-      for (final item in items)
-        if (item case MediaPoolFolderItem(:final id)) id,
-    },
-  );
+  return lifted == null ? null : mediaPoolItemsApart({lifted, ...withIt});
 }
 
 /// The pool's new folder, on its sill right of its import — 🗣️I-221 (유저
