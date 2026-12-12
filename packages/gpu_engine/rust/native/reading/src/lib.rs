@@ -25,6 +25,11 @@ use lindera_dictionary::dictionary::unknown_dictionary::UnknownDictionary;
 use lindera_dictionary::mode::Mode;
 use lindera_segmenter::segmenter::Segmenter;
 
+// Read so a build of this crate another checkout left in the shared target
+// folder is built again here, never run as this one's (gpu_engine's
+// kernels/shared/one_checkout.rs).
+const _CHECKOUT: Option<&str> = option_env!("QA_CHECKOUT");
+
 #[cfg(test)]
 mod tests;
 
