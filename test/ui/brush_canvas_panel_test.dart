@@ -402,18 +402,23 @@ void main() {
   testWidgets('🗣️I-218: a panel that wears the vertical bar alone runs it '
       'the whole edge — docked the right lane down to the bottom, nothing '
       'across it and the artwork framed to the bottom; on the floor its '
-      'capsule from under the pill\'s band to over the bottom edge '
+      'capsule from under the pill\'s band to over the bottom edge, and the '
+      'file name stops short of it '
       '(유저 2026-12-12: 「세로 스크롤바만 최대길이로」)', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1000, 600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     Rect rectOf(String key) =>
         tester.getRect(find.byKey(ValueKey<String>(key)));
-    Future<CanvasViewport> pumpWhen({required bool onFloor}) async {
+    Future<CanvasViewport> pumpWhen({
+      required bool onFloor,
+      String? name,
+    }) async {
       CanvasViewport? fitted;
       await tester.pumpWidget(
         floorPillHarness(
           width: 900,
           onFloor: onFloor,
+          documentName: name,
           panbars: CanvasPanbars.tall,
           onViewportChanged: (view) => fitted = view,
         ),
@@ -445,7 +450,7 @@ void main() {
       reason: 'framed down to the bottom: no lane crosses it',
     );
 
-    await pumpWhen(onFloor: true);
+    await pumpWhen(onFloor: true, name: 'a_very_long_file_name_' * 10);
     final floor = rectOf('canvas-editor-panel-shell');
     final down = rectOf('canvas-panbar-vertical');
     expect(down.width, AppScrollbarLane.thick);
@@ -453,6 +458,11 @@ void main() {
       (down.top, down.bottom, down.right),
       (floor.top + pillBandOf(tester), floor.bottom - 6, floor.right - 6),
       reason: 'under the pill\'s band to the bottom margin, at the edge',
+    );
+    expect(
+      rectOf('canvas-document-name').right,
+      lessThanOrEqualTo(down.left - 6 + 0.01),
+      reason: 'the bar runs down beside the name: the name yields to it',
     );
   });
 
