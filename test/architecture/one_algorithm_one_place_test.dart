@@ -1428,8 +1428,13 @@ final _bodies = cloneBodies('lib');
 /// MediaPool.editMediaPreset`: each mapped the pool's files to change the
 /// one at a path; both hand their edit to `_editAsset` now, which maps with
 /// the one `mappedOrSame`.
+///
+/// 204 → 203 (2026-12-12, a-camera-frame-shows-nothing-past-it — F-695).
+/// 🔬`near_clones.dart --top 1000` on the lane over its base (`10b01c524`):
+/// one gone, none added — `rectOutwardOnGrid | _tilesMet` (70%): the snap
+/// out and the new snap in read one grid (`_onGrid`).
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 204;
+  const ceiling = 203;
 
   test(
     'near-miss copies across bodies do not grow past their count',
