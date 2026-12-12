@@ -3,6 +3,13 @@ import 'package:flutter/material.dart';
 import '../../models/media_asset.dart';
 import '../../models/media_folder.dart';
 import '../text/app_strings.dart';
+import '../timeline/axis_turn.dart'
+    show
+        centerEndAlong,
+        centerStartAlong,
+        extentAlong,
+        partAlong,
+        sizedAlong;
 import '../timeline/layer_row_drag.dart'
     show layerRowCaretThickness, layerRowSwallowDecoration, rowBandUnder;
 import '../widgets/app_icon_button.dart';
@@ -231,9 +238,8 @@ class _MediaPoolDropBesideState extends State<MediaPoolDropBeside> {
       return MediaPoolDropPlace.before;
     }
     final local = box.globalToLocal(globalPosition);
-    final along = widget.axis == Axis.vertical
-        ? local.dy / box.size.height
-        : local.dx / box.size.width;
+    final along =
+        partAlong(widget.axis, local) / extentAlong(widget.axis, box.size);
     final band = rowBandUnder(along.clamp(0.0, 0.999));
     if (band.onRow != null && widget.item is MediaPoolFolderItem) {
       return MediaPoolDropPlace.into;
@@ -345,9 +351,10 @@ class _MediaPoolDropBesideState extends State<MediaPoolDropBeside> {
   /// What a drag over this one would do, drawn over it — nothing without
   /// one.
   Widget _marked(ColorScheme colorScheme, MediaPoolDropPlace? place) {
-    final key = ValueKey<String>('media-pool-drop-${place?.name}-${widget.item}');
-    final vertical = widget.axis == Axis.vertical;
-    final leading = place == MediaPoolDropPlace.before;
+    final key = ValueKey<String>(
+      'media-pool-drop-${place?.name}-${widget.item}',
+    );
+    final axis = widget.axis;
     return switch (place) {
       null => const SizedBox.shrink(),
       MediaPoolDropPlace.into => DecoratedBox(
@@ -355,13 +362,14 @@ class _MediaPoolDropBesideState extends State<MediaPoolDropBeside> {
         decoration: layerRowSwallowDecoration(colorScheme),
       ),
       _ => Align(
-        alignment: vertical
-            ? (leading ? Alignment.topCenter : Alignment.bottomCenter)
-            : (leading ? Alignment.centerLeft : Alignment.centerRight),
-        child: SizedBox(
+        alignment: place == MediaPoolDropPlace.before
+            ? centerStartAlong(axis)
+            : centerEndAlong(axis),
+        child: sizedAlong(
+          axis,
           key: key,
-          width: vertical ? double.infinity : layerRowCaretThickness,
-          height: vertical ? layerRowCaretThickness : double.infinity,
+          along: layerRowCaretThickness,
+          across: double.infinity,
           child: ColoredBox(color: colorScheme.primary),
         ),
       ),

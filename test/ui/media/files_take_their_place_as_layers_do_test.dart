@@ -9,6 +9,8 @@ import 'package:anicel/src/ui/media/media_drop_verdict.dart';
 import 'package:anicel/src/ui/media/media_pool_folder_doors.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
 import 'package:anicel/src/ui/media/media_pool_view.dart';
+import 'package:anicel/src/ui/timeline/axis_turn.dart'
+    show extentAlong, offsetAlong;
 
 /// 🗣️F-702 ④ (유저 2026-12-12): 「레이어처럼 똑같은 법으로 파일끼리
 /// 위치이동 가능하게도」 — -Q6 (12-13, 「각자 제 종류가 설 수 있는 가장
@@ -121,9 +123,13 @@ void main() {
     bool across = false,
   }) {
     final rect = tester.getRect(taker);
-    return across
-        ? Offset(rect.left + rect.width * part, rect.center.dy)
-        : Offset(rect.left + 12, rect.top + rect.height * part);
+    final axis = across ? Axis.horizontal : Axis.vertical;
+    return rect.topLeft +
+        offsetAlong(
+          axis,
+          along: extentAlong(axis, rect.size) * part,
+          across: 12,
+        );
   }
 
   /// [from], picked and carried to [to] — held there.
