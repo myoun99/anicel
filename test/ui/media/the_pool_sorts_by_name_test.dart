@@ -51,7 +51,9 @@ void main() {
             mediaFolders: const [
               // Shut, so every line stands on the screen.
               MediaFolder(id: zeta, name: 'zeta', collapsed: true),
-              MediaFolder(id: deep, name: 'deep', folderId: zeta),
+              // Its name stands before the top's: a sort of one level would
+              // put it first.
+              MediaFolder(id: deep, name: 'abyss', folderId: zeta),
               MediaFolder(id: alpha, name: 'Alpha'),
             ],
           ),
@@ -104,7 +106,7 @@ void main() {
       'shot10',
       'm3',
     ], reason: 'each level in the places it took');
-    expect(folders(session), ['Alpha', 'deep', 'zeta']);
+    expect(folders(session), ['Alpha', 'abyss', 'zeta']);
     expect(session.mediaPoolPicks.items.value, isEmpty);
 
     await sortByName(tester);
@@ -139,7 +141,7 @@ void main() {
       'art',
       'm1',
     ]);
-    expect(folders(session), ['zeta', 'deep', 'Alpha']);
+    expect(folders(session), ['zeta', 'abyss', 'Alpha']);
     expect(session.mediaPoolPicks.items.value, unorderedEquals(picked));
   });
 
@@ -157,6 +159,6 @@ void main() {
     );
 
     await sortByName(tester);
-    expect(folders(session), ['Alpha', 'deep', 'zeta']);
+    expect(folders(session), ['Alpha', 'abyss', 'zeta']);
   });
 }

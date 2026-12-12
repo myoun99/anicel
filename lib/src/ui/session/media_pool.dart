@@ -501,9 +501,7 @@ class MediaPool {
         return byName != 0 ? byName : a.id.value.compareTo(b.id.value);
       },
     );
-    if (listEquals(sortedAssets, assets) && listEquals(sortedFolders, all)) {
-      return;
-    }
+    // A sort that moves nothing is no step: the coordinator keeps none.
     _project.cutCommandCoordinator.updateMediaAssets(
       sortedAssets,
       folders: sortedFolders,
