@@ -30,22 +30,25 @@ class _StoryboardRowsAndLabels {
   /// so (`_KeptRailRows` was a keep of its own until 11-19).
   final WindowMoveKeep _carriedKept = WindowMoveKeep();
 
-  /// What the frozen rows' band keeps of its rows, as [_carriedKept] the
-  /// rows the scroll carries: its own, so neither column's pass lets go of
-  /// the other's rows (F-689). The band lays its rows inside [onTheBand].
-  final WindowMoveKeep _bandKept = WindowMoveKeep();
-  bool _laysTheBand = false;
+  /// What each frozen rows' band keeps of its rows, as [_carriedKept] the
+  /// rows the scroll carries: its own, so no column's pass lets go of
+  /// another's rows (F-689) — the band at the top's, and the foot's
+  /// (I-219). A band lays its rows inside [onTheBand].
+  final Map<FrozenEdge, WindowMoveKeep> _bandKept = {
+    for (final edge in FrozenEdge.values) edge: WindowMoveKeep(),
+  };
+  WindowMoveKeep? _laysABand;
 
-  /// The keep of the rows being laid: the band's inside [onTheBand].
-  WindowMoveKeep get _kept => _laysTheBand ? _bandKept : _carriedKept;
+  /// The keep of the rows being laid: a band's inside [onTheBand].
+  WindowMoveKeep get _kept => _laysABand ?? _carriedKept;
 
-  /// [lay]'s rows, laid on the frozen rows' band ([_bandKept]).
-  List<Widget> onTheBand(List<Widget> Function() lay) {
-    _laysTheBand = true;
+  /// [lay]'s rows, laid on the frozen rows' band at [edge] ([_bandKept]).
+  List<Widget> onTheBand(FrozenEdge edge, List<Widget> Function() lay) {
+    _laysABand = _bandKept[edge];
     try {
       return lay();
     } finally {
-      _laysTheBand = false;
+      _laysABand = null;
     }
   }
 
@@ -1341,7 +1344,7 @@ class _StoryboardRowsAndLabels {
     final hooks = _state.widget.rowDragHooks;
     final trackCount = _state.widget.project.tracks.length;
     final subject = TrackRowSubject(trackId);
-    final extent = _state._railRows._trackGroupExtent(track);
+    final extent = _state._railRows._trackRowsExtent(track);
     final resizable = _state.widget.onResizeTrackLanes != null;
     List<DragChipItem> grip() => [
       (icon: _vRowGlyph, label: storyboardVideoRowName(index)),

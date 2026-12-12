@@ -23,11 +23,12 @@ typedef _RailAsOf = ({
 /// A row of the rail as a pointer counts it
 /// ([_StoryboardRailRows._pointerTable]): the address it is stood on by,
 /// the address of the row the timeline's rail holds for it
-/// ([_StoryboardRailSlot.display]), and its track.
+/// ([_StoryboardRailSlot.display]), and its track — none for the rows'
+/// foot ([_StoryboardRailRows._inTheFoot]).
 typedef _PointerRow = ({
   TimelineRowAddress? standing,
   TimelineRowAddress? held,
-  TrackId track,
+  TrackId? track,
 });
 
 /// Every lane the rail draws, every track's, as the timeline's rows hold it
@@ -843,15 +844,22 @@ class _StoryboardRailRows {
 
   /// How tall one TRACK GROUP stands on the rail: every row of it in the
   /// table the rail is drawn from — its S rows, its V row, and their lanes
-  /// when twirled open.
+  /// when twirled open — and, closing the last, the rows' foot.
   ///
-  /// This — not [StoryboardPanel.trackLaneHeight] — is a V row's drag
-  /// pitch. Two V rows are separated by the whole group between them, so
-  /// counting in the V row's own 64px moved two tracks per group and the
-  /// widget test caught it immediately.
+  /// Its rows ([_trackRowsExtent]) — not [StoryboardPanel.trackLaneHeight]
+  /// — are a V row's drag pitch. Two V rows are separated by the whole
+  /// group between them, so counting in the V row's own 64px moved two
+  /// tracks per group and the widget test caught it immediately.
   double _trackGroupExtent(Track track) => _trackGroupRowGeometry(
     track,
   ).fold(0, (extent, row) => extent + row.height);
+
+  /// How far [track]'s OWN rows reach: its group less the rows' foot that
+  /// closes the last one ([_footSlots]) — a V row's drag pitch, which the
+  /// foot does not move with (I-219).
+  double _trackRowsExtent(Track track) => _trackGroupRowGeometry(track)
+      .where((row) => !_inTheFoot(row))
+      .fold(0, (extent, row) => extent + row.height);
 
   /// How much of [_trackGroupExtent] stands ABOVE the V row — the rail draws
   /// the transition row and then the S rows before it (④).
@@ -881,7 +889,7 @@ class _StoryboardRailRows {
         ? rows.lay([() => _vRowsFor(track, index)])
         : const <Widget>[];
     final conteRows = rows.lay(_conteRowsFor(track));
-    final wordsRows = rows.lay(_conteWordsRowsFor(track));
+    final foot = footRows(track, rows);
     return [
       // The CAM section heads the group: the camera row at its top, as the
       // timeline's camera row tops its own (I-73 ④, 유저 2026-10-08:
@@ -917,39 +925,70 @@ class _StoryboardRailRows {
           rows: vRows,
           laidBy: rows,
         ),
-      ..._conteZones(track, conte: conteRows, words: wordsRows, rows: rows),
+      // The CONTE row, directly under the V row whose cuts it reads (I-73,
+      // 유저 2026-10-08: 「v행 아래에 콘티행 만들어서 거기서」). The band says
+      // what the timeline's says over the same layers — the section their
+      // kind sits in ([timelineSectionForLayerKind]).
+      if (conteRows.isNotEmpty)
+        _sectionZoneGroup(
+          keyValue: 'storyboard-section-zone-${track.id.value}-conte',
+          label: timelineSectionLabel(
+            timelineSectionForLayerKind(LayerKind.storyboard),
+          ),
+          rows: conteRows,
+          laidBy: rows,
+        ),
+      ...foot,
     ];
   }
 
-  /// The zones under the V row that read its cuts' contes, as [rows] laid
-  /// their rows: the CONTE rows, directly under it (I-73, 유저 2026-10-08:
-  /// 「v행 아래에 콘티행 만들어서 거기서」), and the WORDS row at the foot
-  /// (I-219: 「최하단」). The conte's band says what the timeline's says over
-  /// the same layers — the section their kind sits in
-  /// ([timelineSectionForLayerKind]); the words' the word the conte sheet
-  /// heads the column they are with.
-  List<Widget> _conteZones(
-    Track track, {
-    required List<Widget> conte,
-    required List<Widget> words,
-    required _WindowedRows rows,
-  }) => [
-    if (conte.isNotEmpty)
-      _sectionZoneGroup(
-        keyValue: 'storyboard-section-zone-${track.id.value}-conte',
-        label: timelineSectionLabel(
-          timelineSectionForLayerKind(LayerKind.storyboard),
+  /// The rows' FOOT on the rail ([_footSlots]) under [group]'s rows where
+  /// it closes them ([_closesTheRows]), as [rows] lay it: its room, and the
+  /// words row under the word the conte sheet heads the column it shows
+  /// with.
+  List<Widget> footRows(Track group, _WindowedRows rows) {
+    final track = _conteWordsTrack;
+    if (!_closesTheRows(group) ||
+        track == null ||
+        !_showsConteWordsRow(track)) {
+      return const [];
+    }
+    final room = rows.lay(_footRoomUnits());
+    final words = rows.lay([
+      () => [_state._rows.conteWordsLabelRow(track)],
+    ]);
+    return [
+      ...room,
+      if (words.isNotEmpty)
+        _sectionZoneGroup(
+          keyValue: 'storyboard-section-zone-${track.id.value}-conte-words',
+          label: AppText.strings.cnHeadAction,
+          rows: words,
+          laidBy: rows,
         ),
-        rows: conte,
-        laidBy: rows,
-      ),
-    if (words.isNotEmpty)
-      _sectionZoneGroup(
-        keyValue: 'storyboard-section-zone-${track.id.value}-conte-words',
-        label: AppText.strings.cnHeadAction,
-        rows: words,
-        laidBy: rows,
-      ),
+    ];
+  }
+
+  /// The foot's room as a column lays it: the empty space it is — on the
+  /// panel's own ground over the strips, so no line of the grid sheet
+  /// crosses it, as none crosses the panel under rows that end short.
+  List<_RowUnit> _footRoomUnits({bool strips = false}) => [
+    if (_footRoom case final room when room > 0)
+      () => [
+        if (strips)
+          SizedBox(
+            height: room,
+            child: Builder(
+              builder: (context) => ColoredBox(
+                color:
+                    TimelineGridLaw.maybeOf(context)?.ground ??
+                    Colors.transparent,
+              ),
+            ),
+          )
+        else
+          SizedBox(height: room),
+      ],
   ];
 
   /// A rail row's unit: its [label], with its lanes' labels under it while
@@ -983,12 +1022,6 @@ class _StoryboardRailRows {
         open: () => _conteLanesOpen(track, seat),
         lanes: () => _conteLaneLabels(track, seat),
       ),
-  ];
-
-  /// The words row's rail row for [track] (I-219), where it shows.
-  List<_RowUnit> _conteWordsRowsFor(Track track) => [
-    if (_showsConteWordsRow(track))
-      () => [_state._rows.conteWordsLabelRow(track)],
   ];
 
   /// The SE section's rail rows for [track], top slot first: each slot
@@ -1375,36 +1408,38 @@ class _StoryboardRailRows {
       _withRowSplitter(
         'storyboard-track-lane-splitter-${trackId.value}',
         row,
-        resizable: _state.widget.onResizeTrackLanes != null,
-        onDragDelta: (delta) =>
-            _state.widget.onResizeTrackLanes?.call(delta) ?? 0,
+        onDragDelta: _state.widget.onResizeTrackLanes == null
+            ? null
+            : (delta) => _state.widget.onResizeTrackLanes?.call(delta) ?? 0,
       );
 
-  /// A WORDS row's label [row] with the words rows' splitter along its
-  /// bottom edge ([StoryboardPanel.onResizeConteWords], I-219: 「행 높이는
-  /// 자유롭게 스플리터로 조절가능」) — the V rows' law
-  /// ([_withTrackLaneSplitter]): every words row carries one, and each
-  /// moves the height they share.
+  /// The WORDS row's label [row] with its splitter ([StoryboardPanel
+  /// .onResizeConteWords], I-219: 「행 높이는 자유롭게 스플리터로
+  /// 조절가능」) — the V rows' law ([_withTrackLaneSplitter]) on its TOP
+  /// edge: the row stands at the panel's foot (I-219-Q1 b) and grows up
+  /// from it, as a floor panel's splitter tops it.
   Widget _withConteWordsSplitter(TrackId trackId, Widget row) =>
       _withRowSplitter(
         'storyboard-conte-words-splitter-${trackId.value}',
         row,
-        resizable: _state.widget.onResizeConteWords != null,
-        onDragDelta: (delta) =>
-            _state.widget.onResizeConteWords?.call(delta) ?? 0,
+        onDragDelta: _state.widget.onResizeConteWords == null
+            ? null
+            : (delta) => _state.widget.onResizeConteWords?.call(delta) ?? 0,
+        top: true,
       );
 
-  /// [row] with a splitter [keyValue] along its bottom edge, its drag's
-  /// travel handed to [onDragDelta] ([DockEdgeSplitter.onDragDelta]'s
-  /// contract) — or the row alone where the host takes no resize
-  /// ([resizable]). Asked at the drag, of the host as it stands then.
+  /// [row] with a splitter [keyValue] along its bottom edge — its [top]
+  /// one for a row that grows up — its drag's travel, as the row grows,
+  /// handed to [onDragDelta] ([DockEdgeSplitter.onDragDelta]'s contract) —
+  /// or the row alone where the host takes no resize (none). Asked at the
+  /// drag, of the host as it stands then.
   static Widget _withRowSplitter(
     String keyValue,
     Widget row, {
-    required bool resizable,
-    required double Function(double delta) onDragDelta,
+    required double Function(double delta)? onDragDelta,
+    bool top = false,
   }) {
-    if (!resizable) {
+    if (onDragDelta == null) {
       return row;
     }
     return Stack(
@@ -1413,12 +1448,15 @@ class _StoryboardRailRows {
         Positioned(
           left: 0,
           right: 0,
-          bottom: 0,
+          top: top ? 0 : null,
+          bottom: top ? null : 0,
           height: DockEdgeSplitter.thickness,
           child: DockEdgeSplitter(
             key: ValueKey<String>(keyValue),
             axis: Axis.horizontal,
-            onDragDelta: onDragDelta,
+            onDragDelta: top
+                ? (delta) => -onDragDelta(-delta)
+                : onDragDelta,
           ),
         ),
       ],
@@ -1562,6 +1600,10 @@ class _StoryboardRailRows {
     required List<Widget> rows,
     required _WindowedRows laidBy,
   }) {
+    // Another column's rows alone: their zone stands in that column.
+    if (_WindowedRows.othersAlone(rows)) {
+      return Column(children: rows);
+    }
     return Stack(
       children: [
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: rows),
@@ -1685,13 +1727,20 @@ class _StoryboardRailRows {
           (preview) => _previewedStripFor(index, preview, entries),
           (strip) => window.laidColumn(
             window.stripKeepOf(index),
-            (rowsOf) => _stripRowsForTrack(
-              track,
-              index,
-              strip,
-              trackGlobalRows,
-              rowsOf(index),
-            ),
+            // The last track's rows closed by the rows' foot.
+            (rowsOf) {
+              final rows = rowsOf(index);
+              return [
+                ..._stripRowsForTrack(
+                  track,
+                  index,
+                  strip,
+                  trackGlobalRows,
+                  rows,
+                ),
+                ...footStripRows(track, strip, rows),
+              ];
+            },
           ),
         ),
       ),
@@ -2458,18 +2507,20 @@ class _StoryboardRailRows {
   /// The rows a section pin keeps at the top of the rail ([pinned], F-689)
   /// — how many of [windowTable]'s slots, and how far they reach: the
   /// first track's leading sections, counted as the timeline counts its
-  /// own ([timelineFrozenRowCount]).
+  /// own ([timelineFrozenRowCount]) — and the rows the foot keeps at its
+  /// bottom ([trailCount] · [trailExtent]): the words row, always
+  /// (I-219-Q1 b), its room carried with the rows.
   ///
   /// 🗣️F-689-Q5 (유저 12-10, 관제 전달): 「콘티패널은 왜 타임라인처럼 고정이
   /// 안된다는지 이해가안가는데 그냥 고정하면되는거아닌가?」 — the app makes one
   /// track, so the conte freezes on one: 「콘티 패널 고정은 트랙 하나 기준으로
   /// 지금 만들어라」. How a pin stands over several tracks is the user's to
   /// say once a second can be made.
-  ({int count, double extent}) frozenRows(Set<TimelineSection> pinned) {
+  _FrozenRows frozenRows(Set<TimelineSection> pinned) {
     final table = windowTable;
     final tracks = _in.project.tracks;
     if (tracks.isEmpty) {
-      return (count: 0, extent: 0.0);
+      return _noFrozenRows;
     }
     final end = tracks.length > 1 ? table.firstSlots[1] : table.slots.length;
     final count = timelineFrozenRowCount(
@@ -2479,7 +2530,16 @@ class _StoryboardRailRows {
       ),
       pinned,
     );
-    return (count: count, extent: table.edges.startOf(count));
+    final words = switch (table.slots.lastOrNull) {
+      final last? when isTrackConteWordsRow(last.standRow) => last.height,
+      _ => 0.0,
+    };
+    return (
+      count: count,
+      extent: table.edges.startOf(count),
+      trailCount: words > 0 ? 1 : 0,
+      trailExtent: words,
+    );
   }
 
   /// The section each of [track]'s [slots] stands in, as [_trackGroupSlots]
@@ -2628,7 +2688,9 @@ class _StoryboardRailRows {
         rows.add((
           standing: _standingAddressOf(slot),
           held: slot.display?.address,
-          track: track.id,
+          // The rows' foot closes the last group and is no track's: a V
+          // row's drag carries none of it (I-219).
+          track: _inTheFoot(slot) ? null : track.id,
         ));
       }
     }
@@ -2902,8 +2964,19 @@ class _StoryboardRailRows {
   /// ([forgetLaneSeating]).
   List<_StoryboardRailSlot> _trackGroupRowGeometry(Track track) =>
       _rowGeometry.putIfAbsent(track, () {
-        final seating = _laneSeating;
+        final rows = _seatedSlots(track);
         return List.unmodifiable([
+          ...rows,
+          if (_closesTheRows(track)) ..._footSlots(rows),
+        ]);
+      });
+  final Map<Track, List<_StoryboardRailSlot>> _rowGeometry = Map.identity();
+
+  /// [track]'s rows of [_trackGroupRowGeometry], seated as the header
+  /// graphs stand.
+  List<_StoryboardRailSlot> _seatedSlots(Track track) {
+    final seating = _laneSeating;
+    return [
           for (final slot in _trackGroupSlots(track))
             if (seating.at[slot.display?.address] case final index?) ...[
               _seated(
@@ -2918,9 +2991,8 @@ class _StoryboardRailRows {
                 ),
             ] else
               slot,
-        ]);
-      });
-  final Map<Track, List<_StoryboardRailSlot>> _rowGeometry = Map.identity();
+    ];
+  }
 
   /// [slot] laid [height] tall, in the open [graph] that draws it.
   static _StoryboardRailSlot _seated(
@@ -3597,24 +3669,102 @@ class _StoryboardRailRows {
         );
       }
     }
-    // The WORDS row closes it, under the conte it reads (I-219: 「최하단」).
-    // Stood on alone, as the camera row is ([_StoryboardRailSlot
-    // .standRow]): a reading of the conte's panels, with no layer of its
-    // own for a band to name, and no layer to wear.
-    if (_showsConteWordsRow(track)) {
-      slots.add((
-        row: null,
-        laneRow: null,
-        standRow: LayerRowAddress(trackConteWordsRowId(track.id)),
-        bandRow: false,
-        lane: false,
-        seSlot: null,
-        height: _in.conteWordsHeight,
-        display: null,
-        graph: null,
-      ));
-    }
     return slots;
+  }
+
+  /// THE ROWS' FOOT (I-219): the WORDS row of [_conteWordsTrack], at the
+  /// bottom edge of the view — 🗣️I-219-Q1 b (유저 2026-12-12) 「아래 끝에
+  /// 얼림」 and, in chat, 「아래 공간 비어있어도 패널의 최하단에 고정임」 —
+  /// under a room that brings it down to that edge while the rows above it
+  /// are shorter than the view: the empty space stands between them and
+  /// it. It is frozen there as a pin freezes the leading sections at the
+  /// top ([frozenRows]), and closes the last track's group
+  /// ([_closesTheRows]) under [last], that group's own rows.
+  ///
+  /// Stood on alone, as the camera row is ([_StoryboardRailSlot.standRow]):
+  /// a reading of the conte's panels, with no layer of its own for a band
+  /// to name, and no layer to wear. The room is no row ([_isFootRoom]).
+  List<_StoryboardRailSlot> _footSlots(List<_StoryboardRailSlot> last) {
+    final track = _conteWordsTrack;
+    if (track == null || !_showsConteWordsRow(track)) {
+      return const [];
+    }
+    final tracks = _in.project.tracks;
+    var above = 0.0;
+    for (final slot in [
+      for (final other in tracks.take(tracks.length - 1))
+        ..._trackGroupRowGeometry(other),
+      ...last,
+    ]) {
+      above += slot.height;
+    }
+    final height = _in.conteWordsHeight;
+    final room = _state._middleViewportHeight - above - height;
+    _StoryboardRailSlot slot(LayerRowAddress? standRow, double height) => (
+      row: null,
+      laneRow: null,
+      standRow: standRow,
+      bandRow: false,
+      lane: false,
+      seSlot: null,
+      height: height,
+      display: null,
+      graph: null,
+    );
+    return [
+      if (room > 0) slot(null, room),
+      slot(LayerRowAddress(trackConteWordsRowId(track.id)), height),
+    ];
+  }
+
+  /// The track whose words the foot shows: the one the cut stood in lies
+  /// on — 🗣️I-219-Q1 b 「트랙이 여럿이면 지금 선 컷의 트랙 것만」 — or the
+  /// first while none is stood in.
+  ///
+  /// ⚠️Read as the rows are laid out, which a crossing does not do (F-657):
+  /// a cut crossed into on another track shows its track's words once the
+  /// panel is built again. The app makes one track (F-689-Q5), so no
+  /// crossing changes it yet.
+  Track? get _conteWordsTrack {
+    final tracks = _in.project.tracks;
+    final stood = _state._stoodIn;
+    return tracks
+            .where((track) => track.cuts.any((cut) => cut.id == stood))
+            .firstOrNull ??
+        tracks.firstOrNull;
+  }
+
+  /// Whether [track]'s group is the last, which the rows' foot closes
+  /// ([_footSlots]).
+  bool _closesTheRows(Track track) =>
+      identical(track, _in.project.tracks.lastOrNull);
+
+  /// Whether [slot] is the foot's room ([_footSlots]): a slot naming no row
+  /// of any kind, nor a graph's lanes.
+  static bool _isFootRoom(_StoryboardRailSlot slot) =>
+      !slot.lane &&
+      slot.row == null &&
+      slot.laneRow == null &&
+      slot.standRow == null &&
+      slot.seSlot == null &&
+      slot.display == null &&
+      slot.graph == null;
+
+  /// Whether [slot] is one of the rows' foot ([_footSlots]): its room or
+  /// its words row.
+  static bool _inTheFoot(_StoryboardRailSlot slot) =>
+      _isFootRoom(slot) || isTrackConteWordsRow(slot.standRow);
+
+  /// The room over the foot's words row ([_footSlots]) — none while the
+  /// rows reach the view's bottom edge.
+  double get _footRoom {
+    final last = _in.project.tracks.lastOrNull;
+    final rows = last == null
+        ? const <_StoryboardRailSlot>[]
+        : _trackGroupRowGeometry(last);
+    return rows.length > 1 && _isFootRoom(rows[rows.length - 2])
+        ? rows[rows.length - 2].height
+        : 0;
   }
 
   /// A projection row's lane slots — one a lane of [lanes], each stood on
@@ -3711,33 +3861,46 @@ class _StoryboardRailRows {
               strip,
         ],
       ..._conteStripRows(track, strip, rows),
-      ..._conteWordsStripRows(track, strip, rows),
     ]);
   }
 
-  /// The WORDS row's strip for [track] (I-219), where it shows: on the cuts
-  /// as this step lays them, as the conte row's panels are.
-  List<_RowUnit> _conteWordsStripRows(
-    Track track,
+  /// The rows' FOOT in the strips ([_footSlots]) under [group]'s rows where
+  /// it closes them ([_closesTheRows]), as [rows] lay it: its room, and the
+  /// words row on its track's cuts as this step lays them — [strip]'s, the
+  /// group's own, when they are its — as the conte row's panels are.
+  List<Widget> footStripRows(
+    Track group,
     _TrackStrip strip,
     _WindowedRows rows,
-  ) => [
-    if (_showsConteWordsRow(track))
-      () => [
-        rows.piece(
-          ('conteWordsStrip', track.id),
-          _StoryboardConteWordsRow(
-            trackId: track.id,
-            layoutEntries: strip.entries,
-            height: _in.conteWordsHeight,
-            frameGeometry: _state._windowedFrameGeometry,
-            windowIsStill: true,
-            onRowFramePress: _state.widget.onRowFramePress,
-            onEdit: _state.widget.onEditConteWords,
+  ) {
+    final track = _conteWordsTrack;
+    if (!_closesTheRows(group) ||
+        track == null ||
+        !_showsConteWordsRow(track)) {
+      return const [];
+    }
+    return [
+      ...rows.lay(_footRoomUnits(strips: true)),
+      ...rows.lay([
+        () => [
+          rows.piece(
+            ('conteWordsStrip', track.id),
+            _StoryboardConteWordsRow(
+              trackId: track.id,
+              layoutEntries: identical(track, group)
+                  ? strip.entries
+                  : _state._standing._cutsAsShownOn(track),
+              height: _in.conteWordsHeight,
+              frameGeometry: _state._windowedFrameGeometry,
+              windowIsStill: true,
+              onRowFramePress: _state.widget.onRowFramePress,
+              onEdit: _state.widget.onEditConteWords,
+            ),
           ),
-        ),
-      ],
-  ];
+        ],
+      ]),
+    ];
+  }
 
   /// The CAMERA row's strip (I-73 ④): the cuts as this step lays them, each
   /// over its own frames under the のりしろ the track's transition row asks

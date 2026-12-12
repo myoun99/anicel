@@ -43,21 +43,26 @@ class _StoryboardRailSweep {
   /// S2 alone (found by text-scale-storyboard-rows).
   ///
   /// The rows a section pin freezes stand where their band holds them
-  /// (F-689, [railRowsShownAlong]).
+  /// (F-689, [railRowsShownAlong]) — and the words row at the foot where
+  /// its own does (I-219).
   List<RailSwipeRow<TimelineDisplayRow>> rowsIn(double fromY, double toY) {
     final table = _rows.windowTable;
     final frozen = _state._freeze.count;
+    final trailFrom = table.slots.length - _state._freeze.trailCount;
     return railRowsShownAlong<TimelineDisplayRow>(
       freeze: _state._rowFreeze,
       view: singleScrollPositionOf(_state._verticalController),
-      frozen: (from, to) =>
-          _rowsAlong(table, from, to, (first: 0, end: frozen)),
-      carried: (from, to) => _rowsAlong(
-        table,
-        from,
-        to,
-        (first: frozen, end: table.slots.length),
-      ),
+      frozen: (from, to) => [
+        ..._rowsAlong(table, from, to, (first: 0, end: frozen)),
+        ..._rowsAlong(
+          table,
+          from,
+          to,
+          (first: trailFrom, end: table.slots.length),
+        ),
+      ],
+      carried: (from, to) =>
+          _rowsAlong(table, from, to, (first: frozen, end: trailFrom)),
     )(fromY, toY);
   }
 

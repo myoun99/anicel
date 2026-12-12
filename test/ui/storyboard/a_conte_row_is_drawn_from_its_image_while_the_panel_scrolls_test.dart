@@ -14,6 +14,8 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/timeline/timeline_row_freeze.dart'
+    show FrozenRowsBand;
 import 'package:anicel/src/ui/timeline/layer_row_drag.dart'
     show LayerRowDragTarget;
 import 'package:anicel/src/ui/widgets/instant_tap_region.dart'
@@ -120,9 +122,19 @@ void main() {
     return found;
   }
 
+  /// Whether [element] stands on a frozen rows' band ([FrozenRowsBand]).
+  bool onABand(Element element) {
+    var found = false;
+    element.visitAncestorElements((up) {
+      found = up.widget is FrozenRowsBand;
+      return !found;
+    });
+    return found;
+  }
+
   /// Every row region the conte built, the rail's and the strips', where it
-  /// stands.
-  List<({RenderStillRaster region, Rect at, bool rail})> regionsOf(
+  /// stands — and whether a frozen rows' band holds it.
+  List<({RenderStillRaster region, Rect at, bool rail, bool band})> regionsOf(
     WidgetTester tester,
   ) => [
     for (final element in find.byType(StillRaster).evaluate())
@@ -134,6 +146,7 @@ void main() {
             find.byElementPredicate((each) => identical(each, element)),
           ),
           rail: onTheRail(element),
+          band: onABand(element),
         ),
   ];
 
@@ -204,9 +217,14 @@ void main() {
         reason: '$name stands on a region of its own',
       );
     }
+    // A band's row lies over the row it covers: the words row's at the
+    // view's foot, always (I-219-Q1 b) — so rows are kept apart within the
+    // rows the scroll carries, and within a band.
     for (final r in regions) {
       for (final other in regions) {
-        if (!identical(r, other) && r.rail == other.rail) {
+        if (!identical(r, other) &&
+            r.rail == other.rail &&
+            r.band == other.band) {
           expect(
             r.at.intersect(other.at).height > 0.01 &&
                 r.at.intersect(other.at).width > 0.01,

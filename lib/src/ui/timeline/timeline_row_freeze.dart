@@ -51,6 +51,10 @@ int timelineFrozenRowCount(
 /// How far in from a view's two edges along its rows the rows a freeze
 /// holds there reach ([RowFreeze]) — what the view shows of the rest lies
 /// between.
+/// The edge of the view a frozen rows' band holds its rows at: the
+/// leading one ([RowFreeze.lead]) or the trailing one ([RowFreeze.trail]).
+enum FrozenEdge { lead, trail }
+
 typedef FrozenInsets = ({double lead, double trail});
 
 /// No rows held at either edge.
@@ -111,11 +115,12 @@ final class RowFreeze {
     return inView + pixels;
   }
 
-  /// Where along the rows the band of these rows ([FrozenRowsBand]) lays
-  /// what shows [inView] from the view's leading edge while it is held —
-  /// the band is laid over all of the rows and held at its edge.
-  double bandAt(double inView, ScrollMetrics view) =>
-      trail > 0 ? view.maxScrollExtent + inView : inView;
+  /// Where along the rows the band of these rows at [edge]
+  /// ([FrozenRowsBand]) lays what shows [inView] from the view's leading
+  /// edge while it is held — the band is laid over all of the rows and held
+  /// at its edge.
+  double bandAt(double inView, ScrollMetrics view, FrozenEdge edge) =>
+      edge == FrozenEdge.trail ? view.maxScrollExtent + inView : inView;
 
   /// Where along the rows a position [along] them — as the scroll stands
   /// them — SHOWS one, the view scrolled as [view] says ([rowsAt]): itself
@@ -125,35 +130,38 @@ final class RowFreeze {
 }
 
 /// [pane] — a grid pane's own layers, laid over all [extent] of its rows
-/// as the pane lays them — cut to the rows [freeze] holds and held at the
-/// view's edge they stand at once the scroll ([controller]) brings them
+/// as the pane lays them — cut to the rows [freeze] holds at [edge] and
+/// held at that edge of the view once the scroll ([controller]) brings them
 /// there ([ScrollStillHold]): THE FROZEN ROWS' BAND (F-689). On the
 /// grids' ground, and taking every press inside it, so nothing of the rows scrolled under
-/// it shows or is pressed; every drag pressed in it is told it was
-/// ([RowFreezeScope.onTheBand]). A scroll moves its layer and builds
+/// it shows or is pressed; every drag pressed in it is told it was, and at
+/// which edge ([RowFreezeScope.band]). A scroll moves its layer and builds
 /// nothing.
 ///
-/// [freeze] holds its rows at one edge, its [RowFreeze.trail] if any.
+/// A grid that freezes rows at both edges lays a band at each (I-219: the
+/// conte's pinned sections at its top, its words row at its foot).
 class FrozenRowsBand extends StatelessWidget {
   const FrozenRowsBand({
     super.key,
     required this.freeze,
+    required this.edge,
     required this.controller,
     required this.extent,
     required this.pane,
   });
 
   final RowFreeze freeze;
+  final FrozenEdge edge;
   final ScrollController controller;
   final double extent;
   final Widget pane;
 
   @override
   Widget build(BuildContext context) {
-    final atEnd = freeze.trail > 0;
+    final atEnd = edge == FrozenEdge.trail;
     final reach = atEnd ? freeze.trail : freeze.lead;
     final down = freeze.axis == Axis.vertical;
-    final edge = switch ((down, atEnd)) {
+    final corner = switch ((down, atEnd)) {
       (true, false) => Alignment.topLeft,
       (true, true) => Alignment.bottomLeft,
       (false, false) => Alignment.topLeft,
@@ -166,7 +174,7 @@ class FrozenRowsBand extends StatelessWidget {
           ? ScrollStillHold.atTrailingEdge
           : ScrollStillHold.atLeadingEdge,
       child: Align(
-        alignment: edge,
+        alignment: corner,
         child: SizedBox(
           width: down ? double.infinity : reach,
           height: down ? reach : double.infinity,
@@ -174,7 +182,7 @@ class FrozenRowsBand extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             child: ClipRect(
               child: OverflowBox(
-                alignment: edge,
+                alignment: corner,
                 minWidth: down ? null : extent,
                 maxWidth: down ? null : extent,
                 minHeight: down ? extent : null,
@@ -183,7 +191,7 @@ class FrozenRowsBand extends StatelessWidget {
                   color: Theme.of(context).colorScheme.surfaceContainerHighest,
                   child: RowFreezeScope(
                     freeze: freeze,
-                    onTheBand: true,
+                    band: edge,
                     child: pane,
                   ),
                 ),
@@ -196,19 +204,19 @@ class FrozenRowsBand extends StatelessWidget {
   }
 }
 
-/// [freeze] to every drag pressed under it — on the frozen rows' band
-/// where [onTheBand], else on the rows the scroll carries. Read as a drag
-/// steps, never built from.
+/// [freeze] to every drag pressed under it — on the frozen rows' band at
+/// the edge [band] names, else (null) on the rows the scroll carries. Read
+/// as a drag steps, never built from.
 class RowFreezeScope extends InheritedWidget {
   const RowFreezeScope({
     super.key,
     required this.freeze,
-    this.onTheBand = false,
+    this.band,
     required super.child,
   });
 
   final RowFreeze freeze;
-  final bool onTheBand;
+  final FrozenEdge? band;
 
   static RowFreezeScope? _of(BuildContext context) =>
       context.getInheritedWidgetOfExactType<RowFreezeScope>();
@@ -217,21 +225,28 @@ class RowFreezeScope extends InheritedWidget {
   bool updateShouldNotify(RowFreezeScope oldWidget) => false;
 }
 
-/// [FrozenRowsBand] over a pane [extent] long — [pane] — where [freeze]
-/// holds rows; null where it holds none.
-Widget? frozenRowsBandOf({
+/// A [FrozenRowsBand] at each edge [freeze] holds rows at, over a pane
+/// [extent] long — [pane] — by the edge it stands at; none where it holds
+/// none.
+Map<FrozenEdge, Widget> frozenRowsBandsOf({
   required RowFreeze freeze,
   required ScrollController controller,
   required double extent,
   required Widget Function() pane,
-}) => freeze.lead <= 0 && freeze.trail <= 0
-    ? null
-    : FrozenRowsBand(
+}) => {
+  for (final (edge, reach) in [
+    (FrozenEdge.lead, freeze.lead),
+    (FrozenEdge.trail, freeze.trail),
+  ])
+    if (reach > 0)
+      edge: FrozenRowsBand(
         freeze: freeze,
+        edge: edge,
         controller: controller,
         extent: extent,
         pane: pane(),
-      );
+      ),
+};
 
 /// How far a drag pressed under [context] has to move its travel across
 /// the rows — its pointer's, now at [global], with what the edge pan
@@ -261,9 +276,10 @@ double frozenRowsTravelFix(
     return 0;
   }
   final inView = partAlong(freeze.axis, view.globalToLocal(global));
-  final at = freeze.rowsAt(inView, position, fromUnder: !scope.onTheBand);
-  return scope.onTheBand
-      ? at - freeze.bandAt(inView, position) - scrolled
+  final band = scope.band;
+  final at = freeze.rowsAt(inView, position, fromUnder: band == null);
+  return band != null
+      ? at - freeze.bandAt(inView, position, band) - scrolled
       : at - inView - position.pixels;
 }
 
@@ -280,10 +296,11 @@ double frozenRowsShownAt(BuildContext context, double along) {
         );
 }
 
-/// Whether [context] stands on a frozen rows' band ([FrozenRowsBand]): a
-/// pane laid there lays the frozen rows alone.
-bool onTheFrozenBand(BuildContext context) =>
-    RowFreezeScope._of(context)?.onTheBand ?? false;
+/// The edge of the frozen rows' band [context] stands on
+/// ([FrozenRowsBand]) — a pane laid there lays that band's frozen rows
+/// alone — or null off every band.
+FrozenEdge? frozenBandOf(BuildContext context) =>
+    RowFreezeScope._of(context)?.band;
 
 /// How far in from the view's two edges along [axis], scrolled as [view]
 /// says, a drag pressed under [context] takes them to stand: past the
@@ -296,7 +313,7 @@ FrozenInsets edgeAutoPanInsetsOf(
   ScrollMetrics view,
 ) {
   final scope = RowFreezeScope._of(context);
-  if (scope == null || scope.onTheBand || scope.freeze.axis != axis) {
+  if (scope == null || scope.band != null || scope.freeze.axis != axis) {
     return noFrozenInsets;
   }
   final freeze = scope.freeze;

@@ -44,8 +44,25 @@ class _StoryboardFolded {
     for (var index = 0; index < tracks.length; index += 1) {
       for (final slot in rows._trackGroupRowGeometry(tracks[index])) {
         if (_standingAddressOf(slot) == standing) {
-          return _rowOf(rows, index, slot, standing);
+          return _rowOf(
+            rows,
+            _readBy(tracks, standing) ?? index,
+            slot,
+            standing,
+          );
         }
+      }
+    }
+    return null;
+  }
+
+  /// The track a row another track's group lays reads: the words row, which
+  /// closes the last group and reads the cut stood in's (I-219-Q1 b) — none
+  /// for every other row, which its own group's track lays.
+  static int? _readBy(List<Track> tracks, TimelineRowAddress standing) {
+    if (standing case LayerRowAddress(:final layerId)) {
+      if (trackIdOfConteWordsRow(layerId) case final id?) {
+        return tracks.indexWhere((track) => track.id == id);
       }
     }
     return null;

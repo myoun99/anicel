@@ -92,6 +92,24 @@ Future<Map<String, Object?>?> _saved(
 
 /// A mouse drag on the first V row's splitter — the mouse let go of after,
 /// so a later hover (the settings drawer's) can bring its own.
+/// The words row's label — on its band at the view's foot (I-219-Q1 b).
+Finder _wordsLabel() => find.byWidgetPredicate((widget) {
+  final key = widget.key;
+  return key is ValueKey<String> &&
+      key.value.startsWith('storyboard-conte-words-label-');
+});
+
+/// The rows' own scroll — the first below the viewport.
+ScrollPosition _rowsScroll(WidgetTester tester) => tester
+    .stateList<ScrollableState>(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('storyboard-vertical-viewport')),
+        matching: find.byType(Scrollable),
+      ),
+    )
+    .first
+    .position;
+
 Future<void> _dragSplitter(WidgetTester tester, double dy) async {
   final gesture = await tester.startGesture(
     tester.getCenter(_splitters().first),
@@ -231,6 +249,16 @@ void main() {
   testWidgets('the splitter moves a height kept above the ceiling from where '
       'the rows are drawn, not from where it was kept', (tester) async {
     final ceiling = await openKeeping(tester, 5000);
+    // The words row's band holds the view's foot (I-219-Q1 b): the rows
+    // brought home, the edge stands clear of it.
+    final rows = _rowsScroll(tester);
+    rows.jumpTo(rows.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(_splitters().first).dy,
+      lessThan(tester.getRect(_wordsLabel()).top),
+      reason: '⛔전제: clear of the band',
+    );
     await _dragSplitter(tester, -40);
     expect(_laneHeights(tester), {ceiling - 40});
   });
@@ -290,25 +318,21 @@ void main() {
     // Tall enough that the view stops growing with the rows and scrolls —
     // by 4px, with the edge 4.5px short of the band where a drag pans.
     // ↩️150 while the bar under the rows stood 16: F-440 made it the thin
-    // one, and the view took the 8 it left.
-    await _dragSplitter(tester, 158);
-    final viewport = find.byKey(
-      const ValueKey<String>('storyboard-vertical-viewport'),
+    // one, and the view took the 8 it left. ↩️158 while the words row
+    // scrolled with the rows: its band holds the view's foot now
+    // (I-219-Q1 b), and the rows the scroll carries end above it.
+    await _dragSplitter(
+      tester,
+      158 - StoryboardPanel.defaultConteWordsHeight,
     );
-    // The viewport's own scroll — the first below it.
-    final rows = tester
-        .stateList<ScrollableState>(
-          find.descendant(of: viewport, matching: find.byType(Scrollable)),
-        )
-        .first
-        .position;
-    final view = tester.getRect(viewport);
+    final rows = _rowsScroll(tester);
+    final foot = tester.getRect(_wordsLabel()).top;
     expect(rows.pixels, 0, reason: '⛔전제');
     expect(rows.maxScrollExtent, greaterThan(0), reason: '⛔전제: it scrolls');
     var hand = tester.getCenter(_splitters().first);
     expect(
       hand.dy,
-      lessThan(view.bottom - 24),
+      lessThan(foot - 24),
       reason: '⛔전제: short of the band where a drag pans',
     );
 
@@ -317,7 +341,7 @@ void main() {
       kind: PointerDeviceKind.mouse,
     );
     await tester.pump();
-    hand = Offset(hand.dx, view.bottom - 20);
+    hand = Offset(hand.dx, foot - 20);
     await gesture.moveTo(hand);
     await tester.pump();
     for (var step = 0; step < 6; step += 1) {
@@ -378,7 +402,9 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await drag(30);
+    // On its top edge: the row stands at the panel's foot and grows up
+    // (I-219-Q1 b).
+    await drag(-30);
     expect(tester.getSize(label).height, before + 30);
     final saved = await _saved(
       tester,
@@ -389,7 +415,7 @@ void main() {
 
     await tester.ensureVisible(splitter);
     await tester.pumpAndSettle();
-    await drag(-200);
+    await drag(200);
     expect(
       tester.getSize(label).height,
       StoryboardPanel.minConteWordsHeight,

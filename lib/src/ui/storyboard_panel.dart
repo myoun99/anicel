@@ -305,10 +305,11 @@ import 'timeline/timeline_frame_ruler.dart';
 import 'timeline/timeline_edge_auto_pan.dart';
 import 'timeline/timeline_row_freeze.dart'
     show
+        FrozenEdge,
         RowFreeze,
         RowFreezeScope,
-        frozenRowsBandOf,
-        onTheFrozenBand,
+        frozenBandOf,
+        frozenRowsBandsOf,
         timelineFrozenRowCount;
 import 'timeline/timeline_frame_scrub.dart'
     show TimelineFrameScrub, TimelineFrameScrubArea;
@@ -422,6 +423,24 @@ typedef _StoryboardRailSlot = ({
   TimelineDisplayRow? display,
   TimelineGraphSeat? graph,
 });
+
+/// The rows the rail freezes ([_StoryboardRailRows.frozenRows]): the first
+/// [count] of its slots at the view's top, [extent] tall (F-689), and the
+/// last [trailCount] at its foot, [trailExtent] tall (I-219).
+typedef _FrozenRows = ({
+  int count,
+  double extent,
+  int trailCount,
+  double trailExtent,
+});
+
+/// No row frozen at either edge.
+const _FrozenRows _noFrozenRows = (
+  count: 0,
+  extent: 0,
+  trailCount: 0,
+  trailExtent: 0,
+);
 
 /// R9 #25: the rows a select-drag pressed on [pressedRow] has swept to a
 /// pointer [crossOffset] from its top ([_StoryboardRailRows._railSweepOn]) —
@@ -1973,14 +1992,18 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   // library): the rows built where the view stands.
   late final _StoryboardRowsWindow _rowsWindow = _StoryboardRowsWindow(this);
 
-  /// The rows a section pin freezes at the top of the rail in the pass
-  /// that drew them, and how far they reach (F-689) — none where nothing
-  /// is pinned ([_StoryboardRailRows.frozenRows]).
-  ({int count, double extent}) _freeze = (count: 0, extent: 0.0);
+  /// The rows the rail freezes in the pass that drew them, and how far they
+  /// reach: a section pin's at its top (F-689) — none where nothing is
+  /// pinned — and the words row at its foot (I-219)
+  /// ([_StoryboardRailRows.frozenRows]).
+  _FrozenRows _freeze = _noFrozenRows;
 
   /// [_freeze] as the rows' view holds it.
-  RowFreeze get _rowFreeze =>
-      RowFreeze(axis: Axis.vertical, lead: _freeze.extent);
+  RowFreeze get _rowFreeze => RowFreeze(
+    axis: Axis.vertical,
+    lead: _freeze.extent,
+    trail: _freeze.trailExtent,
+  );
 
   /// The door a collaborator rebuilds through - setState is protected,
   /// and a collaborator is not a subclass.
@@ -2150,9 +2173,15 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
         ),
         rows: (
           controller: _verticalController,
-          // A frozen row is always in view: nothing scrolls to it (F-689).
+          // A frozen row is always in view: nothing scrolls to it (F-689 ·
+          // I-219).
           item: switch (_standing.standingRowItem(_rowHeights.se)) {
-            final row? when row.start < _freeze.extent => null,
+            final row?
+                when row.start < _freeze.extent ||
+                    row.start + row.extent >
+                        _railRows.windowTable.edges.total -
+                            _freeze.trailExtent =>
+              null,
             final row => row,
           },
           insets: _rowFreeze.insets,
@@ -2841,13 +2870,9 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
                 if (widget.rowSelection case final selection?)
                   _railSelection(selection),
                 // F-689: the frozen rows, held at the top of the view over
-                // the rows scrolled under them.
-                if (_frozenBand(pane: () => _frozenRail(frame))
-                    case final band?)
-                  Positioned.fill(
-                    key: const ValueKey<String>('storyboard-frozen-band'),
-                    child: band,
-                  ),
+                // the rows scrolled under them — and at its foot, the
+                // words row (I-219).
+                ..._laidBands(_frozenBands(pane: () => _frozenRail(frame))),
                 // A pool file let go on the rail: the layer area's law — a
                 // sound by the SE rows' rule, a picture nowhere (no row of
                 // the cut's stack is on this rail). Last, a permanent slot
@@ -2919,15 +2944,29 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     ),
   );
 
-  /// The frozen rows' band over a pane of all the rows, [pane] its layers
-  /// as the pane lays them ([FrozenRowsBand], F-689) — null where nothing
-  /// is frozen.
-  Widget? _frozenBand({required Widget Function() pane}) => frozenRowsBandOf(
-    freeze: _rowFreeze,
-    controller: _verticalController,
-    extent: _railRows.windowTable.edges.total,
-    pane: pane,
-  );
+  /// The frozen rows' bands over a pane of all the rows, [pane] its layers
+  /// as the pane lays them ([FrozenRowsBand], F-689) — one at each edge
+  /// rows are frozen at.
+  Map<FrozenEdge, Widget> _frozenBands({required Widget Function() pane}) =>
+      frozenRowsBandsOf(
+        freeze: _rowFreeze,
+        controller: _verticalController,
+        extent: _railRows.windowTable.edges.total,
+        pane: pane,
+      );
+
+  /// [bands] held over a pane's layers, each over all of them — keyed by
+  /// its edge: the top's as F-689 named it, and the foot's (I-219).
+  static List<Widget> _laidBands(Map<FrozenEdge, Widget> bands) => [
+    for (final MapEntry(key: edge, value: band) in bands.entries)
+      Positioned.fill(
+        key: ValueKey<String>(switch (edge) {
+          FrozenEdge.lead => 'storyboard-frozen-band',
+          FrozenEdge.trail => 'storyboard-frozen-foot-band',
+        }),
+        child: band,
+      ),
+  ];
 
   /// The strips beside the rail, scrolled across the frames.
   Widget _framesViewport(BuildContext context, _StoryboardBodyFrame frame) {
@@ -2956,10 +2995,11 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
                   ),
                 ),
                 // F-689: the frozen rows, held at the top of the view over
-                // the rows scrolled under them — on no screen of the
-                // engine: the band holds them still, and a screen moves its
-                // tiles with the scroll it hears.
-                band: _frozenBand(
+                // the rows scrolled under them — and the words row at its
+                // foot (I-219) — on no screen of the engine: the band holds
+                // them still, and a screen moves its tiles with the scroll
+                // it hears.
+                bands: _frozenBands(
                   pane: () => _framesStack(frame, _trackGroups(frame)),
                 ),
               ),
@@ -2971,13 +3011,13 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   }
 
   /// The strips' layers over [rows] — the grid sheet under them, the
-  /// playhead's tint and the movie's end over them — and [band], the frozen
-  /// rows' band, held over all of it: one stack whether a band is held or
-  /// not, so a pin builds nothing of the rows again.
+  /// playhead's tint and the movie's end over them — and [bands], the
+  /// frozen rows' band at each edge, held over all of it: one stack whether
+  /// a band is held or not, so a pin builds nothing of the rows again.
   Widget _framesStack(
     _StoryboardBodyFrame frame,
     Widget rows, {
-    Widget? band,
+    Map<FrozenEdge, Widget> bands = const {},
   }) {
     final playheadListenable = frame.playheadListenable;
     return Stack(
@@ -3022,11 +3062,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
         // purpose — only these two read the preview, so nothing else
         // rebuilds per step.
         if (frame.totalFrames > 0) _movieEndMarks(frame),
-        if (band != null)
-          Positioned.fill(
-            key: const ValueKey<String>('storyboard-frozen-band'),
-            child: band,
-          ),
+        ..._laidBands(bands),
       ],
     );
   }

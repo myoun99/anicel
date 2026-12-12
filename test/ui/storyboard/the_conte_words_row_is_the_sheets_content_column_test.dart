@@ -15,6 +15,7 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_conte_row.dart' show trackConteRowId;
 import 'package:anicel/src/models/track_conte_words_row.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/working_panel.dart';
@@ -24,6 +25,7 @@ import 'package:anicel/src/ui/storyboard_layer_policy.dart'
     show storyboardLayerForCut;
 import 'package:anicel/src/ui/storyboard_panel.dart' show StoryboardPanel;
 import 'package:anicel/src/ui/timeline/timeline_double_tap.dart';
+import 'package:anicel/src/ui/timeline/timeline_frame_hover.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart'
     show StoryboardEditConteWords, StoryboardToolbarPanelContext;
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
@@ -44,6 +46,12 @@ import '../../helpers/storyboard_host.dart';
 /// Cut a [0, 8) holds a conte of two panels: A over [0, 4), its words
 /// written, and B over [4, 8), none. Four frames of gap, then cut b
 /// [12, 20), with no conte.
+///
+/// 🗣️I-219-Q1 b (유저 2026-12-12, 관제 전달): 「아래 끝에 얼림」 — and in chat,
+/// 「메모레이어 고정은 상단에 카메라섹션 고정하듯이 아래에도 고정하는거고, 아래
+/// 공간 비어있어도 패널의 최하단에 고정임」: the row stands at the panel's
+/// foot however few the rows over it, frozen there as a pin freezes the
+/// camera section at its top (F-689).
 const _trackId = TrackId('t1');
 const _words = 'ハヤト走る';
 const _pixelsPerFrame = 20.0;
@@ -110,17 +118,22 @@ final _splitter = _key('storyboard-conte-words-splitter-${_trackId.value}');
 final _blockA = _key('storyboard-conte-words-a-0');
 final _blockB = _key('storyboard-conte-words-a-1');
 final _window = _key('conte-words-window');
+final _viewport = _key('storyboard-vertical-viewport');
+final _wordsRow = LayerRowAddress(trackConteWordsRowId(_trackId));
 
+/// The panel in a view [height] tall — every row in it at the default, a
+/// view too short for them under [_short].
 Future<EditorSessionManager> _pump(
   WidgetTester tester, {
   double conteWordsHeight = StoryboardPanel.defaultConteWordsHeight,
   double Function(double delta)? onResizeConteWords,
+  double height = 1300,
 }) {
   TimelineDoubleTapGate.reset();
   return pumpStoryboardHost(
     tester,
     _project(),
-    surface: const Size(1400, 1300),
+    surface: Size(1400, height),
     pixelsPerFrame: _pixelsPerFrame,
     conteWordsHeight: conteWordsHeight,
     onResizeConteWords: onResizeConteWords,
@@ -143,9 +156,40 @@ String _wordsOf(EditorSessionManager session, String id, int start) =>
     )!.timeline[start]?.memo?.actionMemo ??
     '';
 
+/// A view too short for the rows: they scroll under the words row.
+const double _short = 220;
+
+ScrollPosition _rows(WidgetTester tester) => tester
+    .state<ScrollableState>(
+      find.descendant(of: _viewport, matching: find.byType(Scrollable)).first,
+    )
+    .position;
+
+/// The conte row's strip — the carried row the words row reads — and the V
+/// row's label.
+final _conteStrip = find.byWidgetPredicate((widget) {
+  final key = widget.key;
+  return key is ValueKey<String> &&
+      key.value.startsWith('storyboard-conte-row-');
+});
+final _vLabel = _key('storyboard-track-label-${_trackId.value}');
+
+/// A mouse drag from [from] to [to], a frame of travel a step.
+Future<void> _drag(WidgetTester tester, Offset from, Offset to) async {
+  final hand = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+  await tester.pump();
+  for (var step = 1; step <= 8; step += 1) {
+    await hand.moveTo(Offset.lerp(from, to, step / 8)!);
+    await tester.pump();
+  }
+  await hand.up();
+  await tester.pumpAndSettle();
+}
+
 void main() {
-  testWidgets('the words row lies at the foot of its track, under the conte, '
-      'a block on each panel with the panel\'s words in it', (tester) async {
+  testWidgets('the words row stands at the panel\'s foot, under every row '
+      'however few — the empty space between — a block on each panel with '
+      'the panel\'s words in it', (tester) async {
     await _pump(tester);
     final conte = tester.getRect(
       _key('storyboard-section-zone-${_trackId.value}-conte'),
@@ -153,7 +197,19 @@ void main() {
     final words = tester.getRect(
       _key('storyboard-section-zone-${_trackId.value}-conte-words'),
     );
+    final foot = tester.getRect(_viewport).bottom;
     expect(words.top, greaterThanOrEqualTo(conte.bottom), reason: '「최하단」');
+    expect(
+      words.top - conte.bottom,
+      greaterThan(400),
+      reason: '⛔전제: the rows end far short of the view',
+    );
+    expect(
+      tester.getRect(_label).bottom,
+      closeTo(foot, 0.01),
+      reason: '「아래 공간 비어있어도 패널의 최하단에 고정」',
+    );
+    expect(tester.getRect(_row).bottom, closeTo(foot, 0.01));
     for (final zone in ['camera', 'v']) {
       expect(
         words.top,
@@ -371,8 +427,8 @@ void main() {
     expect(_row, findsOneWidget);
   });
 
-  testWidgets('the row stands as tall as its height, and its splitter moves '
-      'it', (tester) async {
+  testWidgets('the row stands as tall as its height, and its splitter — on '
+      'its top edge, as it grows up from the foot — moves it', (tester) async {
     final moved = <double>[];
     await _pump(
       tester,
@@ -385,19 +441,121 @@ void main() {
     expect(tester.getSize(_label).height, closeTo(72, 0.01));
     expect(tester.getSize(_row).height, closeTo(72, 0.01));
     expect(
-      tester.getRect(_splitter).bottom,
-      closeTo(tester.getRect(_label).bottom, 0.01),
-      reason: 'on its bottom edge, as the V rows\' is',
+      tester.getRect(_splitter).top,
+      closeTo(tester.getRect(_label).top, 0.01),
+      reason: 'on its top edge',
     );
 
     final gesture = await tester.startGesture(
       tester.getCenter(_splitter),
       kind: PointerDeviceKind.mouse,
     );
-    await gesture.moveBy(const Offset(0, 30));
+    await gesture.moveBy(const Offset(0, -30));
     await gesture.up();
     await gesture.removePointer();
     await tester.pumpAndSettle();
-    expect(moved.fold<double>(0, (sum, delta) => sum + delta), 30);
+    expect(
+      moved.fold<double>(0, (sum, delta) => sum + delta),
+      30,
+      reason: 'drawn up, it grows',
+    );
+  });
+
+  testWidgets('scrolled, the words row stays at the panel\'s foot — its label '
+      'and its strip, built by its band alone — and the rows scroll under it', (
+    tester,
+  ) async {
+    await _pump(tester, height: _short);
+    final position = _rows(tester);
+    expect(
+      position.maxScrollExtent,
+      greaterThan(40),
+      reason: '⛔전제: scrolls',
+    );
+    final foot = tester.getRect(_viewport).bottom;
+    final conteAt = tester.getRect(_conteStrip.first).top;
+    for (final at in [0.0, position.maxScrollExtent / 2]) {
+      position.jumpTo(at);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(_label).bottom, closeTo(foot, 0.01), reason: '$at');
+      expect(tester.getRect(_row).bottom, closeTo(foot, 0.01), reason: '$at');
+      expect(_label, findsOneWidget, reason: 'the band\'s alone — $at');
+      expect(_row, findsOneWidget, reason: 'the band\'s alone — $at');
+    }
+    expect(
+      tester.getRect(_conteStrip.first).top,
+      lessThan(conteAt - 1),
+      reason: 'the rows scrolled',
+    );
+  });
+
+  testWidgets('a press on the foot band stands on the words row — not the row '
+      'scrolled under it', (tester) async {
+    final session = await _pump(tester, height: _short);
+    expect(_rows(tester).maxScrollExtent, greaterThan(40), reason: '⛔전제');
+    await tester.tapAt(tester.getCenter(_label));
+    await tester.pumpAndSettle();
+    expect(session.storyboardStandingRow, _wordsRow);
+  });
+
+  testWidgets('a select drag pressed on the foot band\'s label and carried '
+      'up over the rows reaches the row it shows there — the band\'s law at '
+      'the top, at the foot (F-689)', (tester) async {
+    final session = await _pump(tester, height: _short);
+    final position = _rows(tester);
+    expect(position.maxScrollExtent, greaterThan(40), reason: '⛔전제');
+    // Short of the end, where the band still holds the row, with the V
+    // row in sight over it.
+    position.jumpTo(position.maxScrollExtent - 10);
+    await tester.pumpAndSettle();
+    final v = tester.getRect(_vLabel);
+    expect(
+      v.bottom,
+      lessThan(tester.getRect(_label).top),
+      reason: '⛔전제: the V row shows over the band',
+    );
+    final from = tester.getCenter(_label);
+    await _drag(tester, from, Offset(from.dx, v.center.dy));
+    expect(
+      session.rowSelection.value,
+      unorderedEquals([
+        _wordsRow,
+        LayerRowAddress(trackConteRowId(_trackId)),
+        const TrackRowAddress(_trackId),
+      ]),
+      reason: 'to the row the pointer shows — not one the scroll would bring '
+          'there from the rows\' end',
+    );
+  });
+
+  testWidgets('standing on the words row, the rows do not scroll to it — it '
+      'is always in view', (tester) async {
+    final session = await _pump(tester, height: _short);
+    expect(_rows(tester).pixels, 0, reason: '⛔전제');
+    session.standOnRow(_wordsRow, panel: WorkingPanel.storyboard);
+    session.revealSelection();
+    await tester.pumpAndSettle();
+    expect(_rows(tester).pixels, 0);
+  });
+
+  testWidgets('the hover over the foot band stands on the words row', (
+    tester,
+  ) async {
+    await _pump(tester, height: _short);
+    final strip = tester.getRect(_row);
+    final at = Offset(strip.left + 50, strip.center.dy);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: at - const Offset(4, 0));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(at);
+    await tester.pump();
+    expect(
+      tester
+          .widget<TimelineHoverWash>(find.byType(TimelineHoverWash).first)
+          .hover
+          .value
+          ?.row,
+      _wordsRow,
+    );
   });
 }
