@@ -157,7 +157,8 @@ class _TimesheetSePass {
 
   static const double _nameBoxHeight = 12.0;
 
-  /// The entry's name chip, over [box].
+  /// The entry's name chip, over [box]: the name set as the sheet sets its
+  /// names in a narrow column ([sheetNameSetOnto], F-698).
   ///
   /// R6-②: a soft accent tint with dark ink writing — the full-strength
   /// accent read too loud against the paper. FULL column width (R7-②: the
@@ -168,15 +169,20 @@ class _TimesheetSePass {
       box,
       Paint()..color = _painter.accent.withValues(alpha: 0.3),
     );
-    _painter._text(
-      canvas,
+    final (:glyph, :fit) = sheetNameSetOnto(
       seName,
-      Offset(box.center.dx, box.top + 2),
-      fontSize: 7,
-      bold: true,
-      color: TimesheetDocumentPainter._ink,
-      centeredAtX: true,
-      maxWidth: box.width - 4,
+      TimesheetDocumentPainter.wordsStyle(
+        _painter.face,
+        fontSize: 7,
+        bold: true,
+      ),
+      box.width - 4,
+    );
+    paintScaledText(
+      canvas,
+      glyph,
+      Offset(box.center.dx - glyph.width * fit.x / 2, box.top + 2),
+      fit,
     );
   }
 

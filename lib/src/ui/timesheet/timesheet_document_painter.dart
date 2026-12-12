@@ -1330,10 +1330,11 @@ class TimesheetPlayheadPainter extends CustomPainter with RepaintOnProps {
   );
 }
 
-/// A column's title — its row's name — in [style] set onto [room], the
-/// column's width less its margin, by the block word's law
-/// ([timelineWordSetOnto]): its letter gaps give way first, then it
-/// narrows — and where it would narrow past [columnTitleNarrowest], it is
+/// A NAME the sheet prints in a narrow column — a column's title (its
+/// row's name) or an SE entry's name over its red bar — in [style] set
+/// onto [room], the column's width less its margin, by the block word's
+/// law ([timelineWordSetOnto]): its letter gaps give way first, then it
+/// narrows — and where it would narrow past [sheetNameNarrowest], it is
 /// cut short with 「…」 to as much of it as narrows no further.
 ///
 /// 🗣️F-500 (유저 2026-10-29): 「이름칸에서 글자 2개까지만 보이고 넘어가면
@@ -1341,7 +1342,11 @@ class TimesheetPlayheadPainter extends CustomPainter with RepaintOnProps {
 /// 작게하면서 버티다가 임계점넘어가면 ...으로 생략」 — Q2 b 「블록 글자의 법으로
 /// — 크기는 그대로, 가로만 좁힌다」. ↩️It was cut short at its size as it ran
 /// past the column, so three full-width letters showed two.
-({TextPainter glyph, WordFit fit}) columnTitleSetOnto(
+/// 🗣️F-698 (유저 2026-12-12) asked it of an SE entry's name, in the same
+/// words: 「se행 블록의 이름, 타임시트패널에서 3글자이상이면 안보이는데
+/// 최대한 보이게. 글자 작게한다거나. 버티다가 ... 되도록」. ↩️That name was
+/// cut at its size as it ran past its box, as the titles were.
+({TextPainter glyph, WordFit fit}) sheetNameSetOnto(
   String label,
   TextStyle style,
   double room,
@@ -1355,25 +1360,26 @@ class TimesheetPlayheadPainter extends CustomPainter with RepaintOnProps {
   }
 
   final whole = setOnto(label);
-  if (whole.fit.x >= columnTitleNarrowest) {
+  if (whole.fit.x >= sheetNameNarrowest) {
     return whole;
   }
   final letters = label.runes.toList();
   for (var kept = letters.length - 1; kept > 0; kept -= 1) {
     final short = setOnto('${String.fromCharCodes(letters.take(kept))}…');
-    if (short.fit.x >= columnTitleNarrowest) {
+    if (short.fit.x >= sheetNameNarrowest) {
       return short;
     }
   }
   return setOnto('…');
 }
 
-/// How far a column's title narrows before it is cut short
-/// ([columnTitleSetOnto]): to half — the mark the question put
+/// How far a sheet's name narrows before it is cut short
+/// ([sheetNameSetOnto]): to half — the mark the question put
 /// (🗣️F-500-Q2 b: 「좁힘이 절반(50%)보다 더 가야 하면 「…」 — 절반은 내
-/// 제안이고 숫자는 바꿔도 된다」), answered as it was put. Only a column's
-/// title stops there: a block's word narrows on and is never cut.
-const double columnTitleNarrowest = 0.5;
+/// 제안이고 숫자는 바꿔도 된다」), answered as it was put. Only the sheet's
+/// names stop there (F-500 · F-698): a block's word narrows on and is
+/// never cut.
+const double sheetNameNarrowest = 0.5;
 
 /// The sheet's word styles ([TimesheetDocumentPainter.wordsStyle]), one
 /// object a look a face.
