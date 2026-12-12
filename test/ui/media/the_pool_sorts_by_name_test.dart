@@ -1,4 +1,3 @@
-import '../../helpers/screens_left_of_the_engine.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -17,7 +16,6 @@ import '../../helpers/rail_group_button.dart';
 /// 자동정렬」 — and -Q1: 「이름순 · 안 골랐으면 폴더 안까지 전부 · 골랐으면
 /// 고른 것만 · 선택은 남김」.
 void main() {
-  itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
   const deep = MediaFolderId('deep');
   const zeta = MediaFolderId('zeta');
   const alpha = MediaFolderId('alpha');

@@ -556,6 +556,7 @@ void main() {
     'mediaRelinkScanning': (s) => s.mediaRelinkScanning,
     'mediaRemove': (s) => s.mediaRemove,
     'mediaNewFolder': (s) => s.mediaNewFolder,
+    'mediaSortByName': (s) => s.mediaSortByName,
     'mediaRenameFolder': (s) => s.mediaRenameFolder,
     'mediaDeleteFolder': (s) => s.mediaDeleteFolder,
     'mediaFolderUp': (s) => s.mediaFolderUp,

@@ -106,6 +106,10 @@ const ledger = <String, Why>{
   // … the pool's presets (asset-placement-presets Q6) — a way of looking at
   // the panel, as the import is a way into it …
   "media/media_pool_panel.dart | 'media-view-presets'": Why.declined,
+  // … its sort by name (F-702 ⑤ — ⚠️MY READING of F-580's 「패널 안 항목」,
+  // not a question of its own: a row of the panel's own ⋮, as the presets
+  // are) …
+  "media/media_pool_panel.dart | 'media-sort-by-name'": Why.declined,
   // … and the brush's wrench (I-141), which opens the detail window and
   // runs nothing.
   "brush/brush_settings_panel.dart | 'brush-detail-button'":
