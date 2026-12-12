@@ -25,7 +25,6 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
-import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timesheet_document.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
@@ -52,36 +51,6 @@ TimesheetDocument _document({String name = 'A'}) => TimesheetDocument.fromCut(
   projectName: 'P',
   fps: 24,
 );
-
-/// One SE entry named [seName], from [seStartRow] on.
-TimesheetDocument _seDocument(String seName) => TimesheetDocument.fromCut(
-  cut: Cut(
-    id: const CutId('cut-1'),
-    name: '1',
-    duration: 12,
-    canvasSize: const CanvasSize(width: 1920, height: 1080),
-    layers: [
-      Layer(
-        id: const LayerId('s'),
-        name: 'S1',
-        kind: LayerKind.se,
-        frames: [
-          Frame(id: const FrameId('s-f1'), duration: 4, seName: seName),
-        ],
-        timeline: {
-          seStartRow: const TimelineExposure.drawing(
-            FrameId('s-f1'),
-            length: 4,
-          ),
-        },
-      ),
-    ],
-  ),
-  projectName: 'P',
-  fps: 24,
-);
-
-const int seStartRow = 3;
 
 class _Form {
   _Form(this.layout, this.bytes, this.width);
@@ -284,67 +253,6 @@ void main() {
         inInclusiveRange(-1, 1),
         reason: 'centred',
       );
-    });
-  });
-
-  // 🗣️F-698 (유저 2026-12-12): 「se행 블록의 이름, 타임시트패널에서
-  // 3글자이상이면 안보이는데 최대한 보이게. 글자 작게한다거나. 버티다가 ...
-  // 되도록」 — the law F-500 gave the column titles in the same words.
-  group('an SE entry\'s name', () {
-    /// The columns of the name's writing — its dark ink, not its box's
-    /// tint — and of its box, along the row over the entry's red bar.
-    Future<({List<int> ink, List<int> box})> nameOf(String seName) async {
-      final values = await _paintForm(
-        _seDocument(seName),
-        SheetPaintLayer.content,
-      );
-      final rowTop = values.layout.frameRowTop(seStartRow);
-      final band = (top: (rowTop - 13).floor(), bottom: (rowTop - 3).ceil());
-      final ink = <int>[];
-      final box = <int>[];
-      for (var x = 0; x < values.width; x += 1) {
-        var most = 0;
-        for (var y = band.top; y < band.bottom; y += 1) {
-          final alpha = values.bytes[(y * values.width + x) * 4 + 3];
-          most = alpha > most ? alpha : most;
-        }
-        if (most > 0) {
-          box.add(x);
-        }
-        if (most > 128) {
-          ink.add(x);
-        }
-      }
-      return (ink: ink, box: box);
-    }
-
-    test('of three full-width letters prints all three, narrowed into its '
-        'box', () async {
-      final (:ink, :box) = await nameOf('ABC');
-      expect(ink, isNotEmpty, reason: '⛔premise: the name is written');
-      expect(
-        ink.last - ink.first + 1,
-        greaterThan(2 * 7),
-        reason: '「3글자이상이면 안보이는데」 — more than two letters\' width',
-      );
-      expect(
-        (ink.first > box.first, ink.last < box.last),
-        (true, true),
-        reason: 'inside its box',
-      );
-    });
-
-    test('too long to narrow to half is cut short with 「…」, in its box', () {
-      const room = TimesheetDocumentLayout.seColumnWidth - 4;
-      final style = TimesheetDocumentPainter.wordsStyle(
-        const TextStyle(),
-        fontSize: 7,
-        bold: true,
-      );
-      final (:glyph, :fit) = sheetNameSetOnto('ABCDEFGHIJ', style, room);
-      expect(glyph.plainText, endsWith('…'), reason: '「버티다가 ... 되도록」');
-      expect(fit.x, greaterThanOrEqualTo(sheetNameNarrowest));
-      expect(glyph.width * fit.x, lessThanOrEqualTo(room));
     });
   });
 }

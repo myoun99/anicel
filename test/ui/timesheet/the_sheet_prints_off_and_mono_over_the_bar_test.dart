@@ -193,6 +193,57 @@ void main() {
       expect(delivery.dy, greaterThan(rowTop - 12), reason: 'right over it');
     }
   });
+
+  // 🗣️F-698 (유저 2026-12-12): 「se행 블록의 이름, 타임시트패널에서
+  // 3글자이상이면 안보이는데 최대한 보이게. 글자 작게한다거나. 버티다가 ...
+  // 되도록」 — the law F-500 gave the column titles in the same words
+  // (`sheetNameSetOnto`).
+  testWidgets('F-698: a name past its box at its size is laid whole and '
+      'narrowed into the box, in its middle — none of it cut away', (
+    tester,
+  ) async {
+    const room = TimesheetDocumentLayout.seColumnWidth - 4;
+    final painted = paint(sheet(SeLineType.on, seName: '効果音'));
+    final named = painted.names.single;
+    expect(
+      named.paragraph.longestLine,
+      greaterThan(room),
+      reason: '「3글자이상이면 안보이는데」 — laid whole, wider than its box; '
+          '↩️cut at its size to the letters that fit',
+    );
+    expect(named.paragraph.didExceedMaxLines, isFalse);
+    final width = named.paragraph.longestLine * named.narrowed;
+    expect(
+      width,
+      lessThanOrEqualTo(room),
+      reason: '「글자 작게한다거나」 — narrowed into its box',
+    );
+    expect(
+      named.left + width / 2,
+      moreOrLessEquals(painted.rects.single.center.dx, epsilon: 0.5),
+      reason: 'in the middle of its box',
+    );
+  });
+
+  testWidgets('F-698: a name too long to narrow to half ends in 「…」 in its '
+      'box', (tester) async {
+    const room = TimesheetDocumentLayout.seColumnWidth - 4;
+    final style = TimesheetDocumentPainter.wordsStyle(
+      const TextStyle(),
+      fontSize: 7,
+      bold: true,
+    );
+    final (:glyph, :fit) = sheetNameSetOnto('効果音です長い', style, room);
+    expect(glyph.plainText, endsWith('…'), reason: '「버티다가 ... 되도록」');
+    expect(fit.x, greaterThanOrEqualTo(sheetNameNarrowest));
+    expect(glyph.width * fit.x, lessThanOrEqualTo(room));
+    final named = paint(sheet(SeLineType.on, seName: '効果音です長い')).names;
+    expect(
+      named.single.paragraph.longestLine,
+      moreOrLessEquals(glyph.width, epsilon: 0.01),
+      reason: 'the sheet lays that very word',
+    );
+  });
 }
 
 class _Paragraphs with CanvasOnItsPixels implements Canvas {
@@ -201,9 +252,46 @@ class _Paragraphs with CanvasOnItsPixels implements Canvas {
   /// The name boxes laid: rects in the name's accent tint.
   final rects = <Rect>[];
 
+  /// The names laid in them — the paragraph drawn next after a box — how
+  /// far each was narrowed along the line, and where its left stands.
+  final names = <({ui.Paragraph paragraph, double narrowed, double left})>[];
+
+  bool _nameNext = false;
+
+  /// Each saved layer's x translation and x scale, the current last.
+  final List<({double x, double scale})> _layers = [(x: 0, scale: 1)];
+
   @override
-  void drawParagraph(ui.Paragraph paragraph, Offset offset) =>
-      offsets.add(offset);
+  void save() => _layers.add(_layers.last);
+
+  @override
+  void restore() => _layers.removeLast();
+
+  @override
+  void translate(double dx, double dy) {
+    final (:x, :scale) = _layers.last;
+    _layers.last = (x: x + dx * scale, scale: scale);
+  }
+
+  @override
+  void scale(double sx, [double? sy]) {
+    final (:x, :scale) = _layers.last;
+    _layers.last = (x: x, scale: scale * sx);
+  }
+
+  @override
+  void drawParagraph(ui.Paragraph paragraph, Offset offset) {
+    if (_nameNext) {
+      final (:x, :scale) = _layers.last;
+      names.add((
+        paragraph: paragraph,
+        narrowed: scale,
+        left: x + offset.dx * scale,
+      ));
+      _nameNext = false;
+    }
+    offsets.add(offset);
+  }
 
   @override
   void drawRect(Rect rect, Paint paint) {
@@ -211,6 +299,7 @@ class _Paragraphs with CanvasOnItsPixels implements Canvas {
     final tint = AppColors.accent.withValues(alpha: 0.3).toARGB32();
     if (paint.color.toARGB32() == tint) {
       rects.add(rect);
+      _nameNext = true;
     }
   }
 
