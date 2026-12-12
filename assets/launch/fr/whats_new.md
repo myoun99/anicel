@@ -39,3 +39,5 @@
 - Sur iPhone ou iPad, un doigt qui dessine avec un pinceau sensible à la pression trace maintenant le trait à mesure qu'il bouge. Seul le point de l'appui se voyait jusqu'à ce que le doigt se lève.
 - Une plage de « Dégradé » tenue avec « Remplissage » n'est plus lâchée par un outil qui ne prend la place que tant qu'on appuie, comme la pipette d'Alt : au retour, la plage est toujours là à faire glisser. Un polygone tracé avec « Sélection » reste aussi. Après un appui sur Alt relâché, le glissé de dégradé suivant ne faisait rien.
 - Un PDF scanné s'importe maintenant à la résolution du scan qui couvre sa page (2480×3507 pour un A4 scanné à 300 dpi). Il entrait à la taille de la page en points (595×842) et paraissait grossier.
+- Sur un iPad ou une tablette Android, un trait que le système reprend (lu comme une paume, sous un stylet qui approche, ou passé à un geste du système) reste maintenant tel qu'il était tracé. Le trait entier disparaissait.
+- Un TIFF exporté sous un nom finissant par .tif, comme « image.tif », est maintenant enregistré sous le nom tapé (le .jpeg d'un JPG aussi). Il était enregistré en « image.tif.tiff ».

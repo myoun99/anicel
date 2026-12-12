@@ -39,3 +39,5 @@
 - On an iPhone or iPad, a finger drawing with a brush that reads pressure now lays its stroke as it moves. Only the dot where it pressed showed until the finger lifted.
 - A "Gradient" range held with "Fill" is no longer let go by a tool that stands in only while pressed, as Alt's eyedropper does: back from it, the range is still there to drag. A polygon being traced with "Select" stays too. After Alt was pressed and let go, the next gradient drag did nothing.
 - A scanned PDF now imports at the resolution of the scan over its page (2480×3507 for an A4 scanned at 300 dpi). It came in at the page's size in points (595×842) and looked coarse.
+- On an iPad or an Android tablet, a line the system takes back (read as a palm, under a pen come near, or into a system gesture) now stays as far as it was drawn. The whole line vanished.
+- A TIFF exported under a name ending in .tif, as "picture.tif", is now saved under the name as typed (a JPG's .jpeg too). It was saved as "picture.tif.tiff".
