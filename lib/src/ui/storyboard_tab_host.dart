@@ -171,8 +171,10 @@ class StoryboardTabHost extends StatefulWidget {
   /// ([NewCutSpot]), a new block on an SE row's empty cell ([SeCellSpot]),
   /// or the SE rows' rule on the rail. Null leaves the rows and the rail
   /// refusing the drag, which is what a surface with nowhere to open a
-  /// window should do.
-  final void Function(String path, ImportLayerSpot spot)? onPlaceMediaAsset;
+  /// window should do. The files are the drop's that land, in the pool's
+  /// order ([EditorSessionManager.storyboardDropOf]).
+  final void Function(List<String> files, ImportLayerSpot spot)?
+  onPlaceMediaAsset;
 
   /// What the conte prints of [session], to the panel host that hears the
   /// session through it: all of it but where the stand went and which cut
@@ -849,34 +851,40 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     // The chip and the drop read that one answer (T25).
                     onDropMediaAsset: widget.onPlaceMediaAsset == null
                         ? null
-                        : (row, globalFrame, path) {
-                            final spot = _session.storyboardDropSpotFor(
+                        : (row, globalFrame, dropped) {
+                            final drop = _session.storyboardDropOf(
                               row,
                               globalFrame,
-                              path,
+                              dropped,
                             );
-                            if (spot != null) {
-                              widget.onPlaceMediaAsset?.call(path, spot);
+                            if (drop != null) {
+                              widget.onPlaceMediaAsset?.call(
+                                drop.files,
+                                drop.spot,
+                              );
                             }
                           },
-                    acceptsMediaAsset: (row, globalFrame, path) =>
-                        _session.storyboardDropSpotFor(row, globalFrame, path) !=
+                    acceptsMediaAsset: (row, globalFrame, dropped) =>
+                        _session.storyboardDropOf(row, globalFrame, dropped) !=
                         null,
                     // …and on the rail, by the layer area's law. Nothing is
                     // stood on: a rail names no row, and the timeline's drop
                     // between rows stands on nothing either.
                     onDropMediaAssetOnRail: widget.onPlaceMediaAsset == null
                         ? null
-                        : (path) {
-                            final spot = _session.storyboardRailDropSpotFor(
-                              path,
+                        : (dropped) {
+                            final drop = _session.storyboardRailDropOf(
+                              dropped,
                             );
-                            if (spot != null) {
-                              widget.onPlaceMediaAsset?.call(path, spot);
+                            if (drop != null) {
+                              widget.onPlaceMediaAsset?.call(
+                                drop.files,
+                                drop.spot,
+                              );
                             }
                           },
-                    acceptsMediaAssetOnRail: (path) =>
-                        _session.storyboardRailDropSpotFor(path) != null,
+                    acceptsMediaAssetOnRail: (dropped) =>
+                        _session.storyboardRailDropOf(dropped) != null,
                     onRowFramePress: _pressRowFrameHere,
                     // The rail speaks ROW ADDRESSES, and selecting one lands
                     // the editing focus on it (user 2026-07-29, superseding

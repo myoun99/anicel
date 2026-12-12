@@ -34,6 +34,45 @@ sealed class ImportLayerSpot {
   /// 컷이 없는 상태에서 캔버스 떨구면 새 컷 고정이고, 있으면 새 레이어/새 컷
   /// 지정가능」.
   ImportDestination? get answeredDestination;
+
+  /// Where the next file of the same drop lands once one [laid] frames
+  /// here — one after another, in the pool's order (🗣️F-702-Q3 「고른 것
+  /// 전부를 풀의 순서대로 이어 놓기」, Q9 「새 레이어 · 새 컷은 풀 순서대로
+  /// 여럿」). A gap between rows is its own: the next new row goes into it
+  /// under the last, so the first stands on top.
+  ImportLayerSpot following(int laid) => this;
+}
+
+/// The files a drop of the pool carries, in the pool's order, and the one
+/// the hand [held] among them — what a reference row takes alone
+/// (🗣️F-702-Q9 「참조 행은 잡은 파일 하나」).
+typedef DroppedFiles = ({String held, List<String> files});
+
+/// Where a drop lands and the files that land there, in the pool's order.
+typedef DropLanding = ({ImportLayerSpot spot, List<String> files});
+
+/// What a drop of [dropped] lands as, each file asked where it lands alone
+/// ([spotOf]): the files that land, in the pool's order (🗣️F-702-Q10
+/// 「받을 수 있는 파일만 이어 놓고 나머지는 건너뜀」), and the drop's spot —
+/// the first a file makes a row or a cut at, a sound's own rule
+/// ([AboveActiveLayerSpot]) only where none does. Null where none lands.
+DropLanding? landingOfEach(
+  DroppedFiles dropped,
+  ImportLayerSpot? Function(String path) spotOf,
+) {
+  ImportLayerSpot? spot;
+  final files = <String>[];
+  for (final path in dropped.files) {
+    final at = spotOf(path);
+    if (at == null) {
+      continue;
+    }
+    if (spot == null || spot is AboveActiveLayerSpot) {
+      spot = at;
+    }
+    files.add(path);
+  }
+  return spot == null ? null : (spot: spot, files: files);
 }
 
 /// A new layer directly above the active one — a drop on the canvas.
@@ -68,6 +107,10 @@ final class RowFramesSpot extends ImportLayerSpot {
   @override
   ImportDestination? get answeredDestination =>
       ImportDestination.activeCutLayer;
+
+  @override
+  RowFramesSpot following(int laid) =>
+      RowFramesSpot(layerId: layerId, frameIndex: frameIndex + laid);
 
   @override
   bool operator ==(Object other) =>
@@ -108,6 +151,13 @@ final class SeCellSpot extends ImportLayerSpot {
   @override
   ImportDestination? get answeredDestination =>
       ImportDestination.activeCutLayer;
+
+  @override
+  SeCellSpot following(int laid) => SeCellSpot(
+    layerId: layerId,
+    trackFrame: trackFrame + laid,
+    shownCell: shownCell + laid,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -186,6 +236,11 @@ final class NewCutSpot extends ImportLayerSpot {
 
   @override
   ImportDestination? get answeredDestination => ImportDestination.newCut;
+
+  /// The slot after the cut laid, right against it.
+  @override
+  NewCutSpot following(int laid) =>
+      NewCutSpot(index: index + 1, leadingGapFrames: 0);
 
   @override
   bool operator ==(Object other) =>

@@ -65,6 +65,7 @@ import 'storyboard/storyboard_lane_lists.dart';
 import 'storyboard/storyboard_rows_channel.dart';
 import '../services/audio/audio_peaks_extractor.dart';
 import '../services/fx_plugins/fx_plugin_outcomes.dart';
+import '../services/import/import_layer_spot.dart' show DroppedFiles;
 import 'audio/sound_cannot_play.dart' show SoundCannotPlay, soundCannotPlayIn;
 import 'dialogs/link_window.dart' show LinkKind;
 import 'panel_picture_paint.dart' show panelBandHeight;
@@ -730,13 +731,13 @@ typedef StoryboardRowFramePress =
 /// A media-browser row let go on a storyboard row, at a track frame — the
 /// row and the frame as the press names them ([StoryboardRowFramePress]).
 typedef StoryboardMediaDrop =
-    void Function(TimelineRowAddress row, int globalFrame, String path);
+    void Function(TimelineRowAddress row, int globalFrame, DroppedFiles dropped);
 
 /// Whether the file standing on a storyboard row at a track frame can land
 /// there — the session's answer, which the drag's chip wears (「불가능 = 칩의
 /// 금지 표시」).
 typedef StoryboardMediaDropAccepts =
-    bool Function(TimelineRowAddress row, int globalFrame, String path);
+    bool Function(TimelineRowAddress row, int globalFrame, DroppedFiles dropped);
 
 /// The unworked-block tint's source for the conte rows, which cross every
 /// cut (F-357): whether one cut's cel holds a picture, whether it could not
@@ -1190,11 +1191,11 @@ class StoryboardPanel extends StatefulWidget {
 
   /// A media-browser row let go on the RAIL, which names no row and no
   /// frame. Null leaves the rail refusing the drag.
-  final void Function(String path)? onDropMediaAssetOnRail;
+  final void Function(DroppedFiles dropped)? onDropMediaAssetOnRail;
 
   /// Whether that file can land on the rail — the chip's answer; null is
   /// yes.
-  final bool Function(String path)? acceptsMediaAssetOnRail;
+  final bool Function(DroppedFiles dropped)? acceptsMediaAssetOnRail;
 
   /// THE selected row, track rows and layer rows in one address space
   /// (`EditorSessionManager.selectedRow`). Exactly one row highlights, the
@@ -2819,9 +2820,9 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
                         'storyboard-rail-placement-entrance',
                       ),
                       accepts: (data, _) =>
-                          widget.acceptsMediaAssetOnRail?.call(data.path) ??
+                          widget.acceptsMediaAssetOnRail?.call(data.dropped) ??
                           true,
-                      onDrop: (data, _) => onDrop(data.path),
+                      onDrop: (data, _) => onDrop(data.dropped),
                     ),
                   ),
               ],
@@ -4257,7 +4258,7 @@ MediaAssetDropTarget _storyboardRowDropTarget({
     key: key,
     accepts: (data, globalPosition) {
       final frame = frameAt(globalPosition);
-      return frame != null && (accepts?.call(row, frame, data.path) ?? true);
+      return frame != null && (accepts?.call(row, frame, data.dropped) ?? true);
     },
     onDrop: (data, globalPosition) {
       final frame = frameAt(globalPosition);
@@ -4265,7 +4266,7 @@ MediaAssetDropTarget _storyboardRowDropTarget({
         return;
       }
       onRowFramePress?.call(row, frame);
-      drop(row, frame, data.path);
+      drop(row, frame, data.dropped);
     },
   );
 }

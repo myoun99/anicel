@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../models/camera_instruction.dart' show CameraInstructionDef;
 import '../models/layer.dart';
+import '../services/import/import_layer_spot.dart' show DroppedFiles;
 import '../models/layer_id.dart';
 import '../models/movie_cel.dart' show isMovieReference;
 import '../models/sheet_sources.dart' show sheetPageFramesOf;
@@ -98,13 +99,13 @@ class TimelineTabHost extends StatefulWidget {
   /// place window with the drop's answers filled in. Null leaves the rows
   /// refusing the drag, which is what a surface with nowhere to open a
   /// window should do.
-  final void Function(LayerId layerId, int frameIndex, String path)?
+  final void Function(LayerId layerId, int frameIndex, DroppedFiles dropped)?
   onPlaceMediaAsset;
 
   /// A media-browser row let go on the LAYER AREA, at the gap [slot] of
   /// [displayLayers] — the host opens the place window for a new layer
   /// there. Null leaves the layer area refusing the drag.
-  final void Function(List<Layer> displayLayers, int slot, String path)?
+  final void Function(List<Layer> displayLayers, int slot, DroppedFiles dropped)?
   onPlaceMediaAssetBetweenLayers;
   final TimelineOrientation orientation;
   final ValueChanged<TimelineOrientation> onOrientationChanged;
@@ -221,8 +222,8 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
     // showing half of what the release does.
     onPlacementHover: _session.showLayerPlacement,
     onPlacementLeave: _session.clearLayerPlacement,
-    acceptsPlacement: (displayLayers, slot, path) =>
-        _session.layerSlotSpotFor(displayLayers, slot, path) != null,
+    acceptsPlacement: (displayLayers, slot, dropped) =>
+        _session.layerSlotDropOf(displayLayers, slot, dropped) != null,
     // ⑨: the first drag SELECTS, and a drag that starts INSIDE the
     // selection moves it — the cells' grammar, transposed.
     //
@@ -695,8 +696,8 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
             onDropMediaAssetOnLayer: widget.onPlaceMediaAsset,
             // The same question the drop's door asks, asked while the file
             // only hovers — so the chip wears the answer before the release.
-            acceptsMediaAssetOnLayer: (layerId, frameIndex, path) =>
-                _session.dropSpotFor(layerId, frameIndex, path) != null,
+            acceptsMediaAssetOnLayer: (layerId, frameIndex, dropped) =>
+                _session.mediaDropOf(layerId, frameIndex, dropped) != null,
             // And what that landing would MAKE, drawn where it would make
             // it (미디어 배치 라운드 2d 2부). The verb asks the same door
             // again rather than being told the answer: 그려지는 것과 놓았을

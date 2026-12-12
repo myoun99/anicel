@@ -342,8 +342,8 @@ void main() {
                     onPixelsPerFrameChanged: (_) {},
                     rulerView: FrameRulerView.frames,
                     onRulerViewChanged: (_) {},
-                    onPlaceMediaAsset: (layerId, frameIndex, path) =>
-                        placedInstead = (layerId, frameIndex, path),
+                    onPlaceMediaAsset: (layerId, frameIndex, dropped) =>
+                        placedInstead = (layerId, frameIndex, dropped.held),
                   ),
                 ),
               ),
@@ -471,8 +471,8 @@ void main() {
                     onPixelsPerFrameChanged: (_) {},
                     rulerView: FrameRulerView.frames,
                     onRulerViewChanged: (_) {},
-                    onPlaceMediaAsset: (layerId, frameIndex, path) =>
-                        placed = (layerId, frameIndex, path),
+                    onPlaceMediaAsset: (layerId, frameIndex, dropped) =>
+                        placed = (layerId, frameIndex, dropped.held),
                   ),
                 ),
               ),
@@ -763,10 +763,10 @@ void main() {
                     onPixelsPerFrameChanged: (_) {},
                     rulerView: FrameRulerView.frames,
                     onRulerViewChanged: (_) {},
-                    onPlaceMediaAsset: (layerId, frameIndex, path) {
+                    onPlaceMediaAsset: (layerId, frameIndex, dropped) {
                       droppedLayer = layerId;
                       droppedFrame = frameIndex;
-                      droppedPath = path;
+                      droppedPath = dropped.held;
                     },
                   ),
                 ),

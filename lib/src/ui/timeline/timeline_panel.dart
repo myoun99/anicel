@@ -14,6 +14,7 @@ import '../../models/attached_layer_resolve.dart'
     show attachArrowPlacement, attachGroupRowsBySide;
 import '../../models/attached_placement.dart';
 import '../../models/layer.dart';
+import '../../services/import/import_layer_spot.dart' show DroppedFiles;
 import '../../services/audio/audio_peaks_extractor.dart';
 import '../audio/sound_cannot_play.dart';
 import '../dialogs/link_window.dart' show LinkKind;
@@ -323,18 +324,18 @@ class TimelinePanel extends StatefulWidget {
   onDropMediaAssetOnSeBlock;
 
   /// A media-browser row dropped on a drawing layer; null refuses the drag.
-  final void Function(LayerId layerId, int frameIndex, String path)?
+  final void Function(LayerId layerId, int frameIndex, DroppedFiles dropped)?
   onDropMediaAssetOnLayer;
 
   /// Whether a file at a frame of a row can land there; null is yes.
-  final bool Function(LayerId layerId, int frameIndex, String path)?
+  final bool Function(LayerId layerId, int frameIndex, DroppedFiles dropped)?
   acceptsMediaAssetOnLayer;
 
   /// Where a file being dragged STANDS on a row, per pointer step — what
   /// the silhouette is drawn from. It travels beside the accepts answer
   /// because they are two halves of one hover: whether it may land, and
   /// where it would.
-  final void Function(LayerId layerId, int frameIndex, String path)?
+  final void Function(LayerId layerId, int frameIndex, DroppedFiles dropped)?
   onHoverMediaAssetOnLayer;
 
   /// The file left the rows without being let go.
@@ -342,7 +343,7 @@ class TimelinePanel extends StatefulWidget {
 
   /// A media-browser row let go on the layer area, at a gap between rows;
   /// null refuses the drag.
-  final void Function(List<Layer> displayLayers, int slot, String path)?
+  final void Function(List<Layer> displayLayers, int slot, DroppedFiles dropped)?
   onDropMediaAssetBetweenLayers;
 
   /// The S row's speaker — a mute toggle — and its Total bar's release,

@@ -190,7 +190,7 @@ void main() {
     EditorSessionManager session, {
     TimelineOrientation orientation = TimelineOrientation.horizontal,
     ValueNotifier<bool?>? verdict,
-    void Function(List<Layer> layers, int slot, String path)? onPlace,
+    void Function(List<Layer> layers, int slot, DroppedFiles dropped)? onPlace,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1600, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -304,8 +304,8 @@ void main() {
     await pumpUnderAPicture(
       tester,
       s,
-      onPlace: (layers, slot, path) =>
-          placed = ([for (final layer in layers) layer.id], slot, path),
+      onPlace: (layers, slot, dropped) =>
+          placed = ([for (final layer in layers) layer.id], slot, dropped.held),
     );
 
     // Just inside A's rail row: the nearest gap is its top edge, between B
@@ -412,7 +412,7 @@ void main() {
       tester,
       s,
       verdict: verdict,
-      onPlace: (layers, slot, path) => placed = (layers, slot, path),
+      onPlace: (layers, slot, dropped) => placed = (layers, slot, dropped.held),
     );
 
     final foot = tester
@@ -563,8 +563,8 @@ void main() {
     await pumpUnderAPicture(
       tester,
       session,
-      onPlace: (layers, slot, path) =>
-          placed = ([for (final layer in layers) layer.id], slot, path),
+      onPlace: (layers, slot, dropped) =>
+          placed = ([for (final layer in layers) layer.id], slot, dropped.held),
     );
     tester
         .state<ScrollableState>(
@@ -687,8 +687,8 @@ void main() {
       tester,
       s,
       orientation: TimelineOrientation.vertical,
-      onPlace: (layers, slot, path) =>
-          placed = ([for (final layer in layers) layer.id], slot, path),
+      onPlace: (layers, slot, dropped) =>
+          placed = ([for (final layer in layers) layer.id], slot, dropped.held),
     );
 
     final entrance = find.byKey(

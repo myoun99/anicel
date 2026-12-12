@@ -1111,7 +1111,10 @@ class MediaPoolPanel extends StatelessWidget {
       MediaFolderDragData(
         id: folder.id,
         name: folder.name,
-        withIt: carry.withIt,
+        withIt: {
+          for (final item in carry.lifted)
+            if (item != MediaPoolFolderItem(folder.id)) item,
+        },
       ),
       (icon: mediaFolderIcon, name: folder.name),
       child,
@@ -1547,7 +1550,7 @@ class MediaPoolPanel extends StatelessWidget {
       MediaAssetDragData(
         path: asset.path,
         name: asset.name,
-        withIt: carry.withIt,
+        lifted: carry.lifted,
       ),
       (
         icon: mediaAssetKindIcon(asset.kind, path: asset.path),
@@ -1558,28 +1561,28 @@ class MediaPoolPanel extends StatelessWidget {
     );
   }
 
-  /// Whether [item] is picked, and the other picks the pool [drawn] that a
-  /// drag lifting it carries with it.
+  /// Whether [item] is picked, and the picks the pool [drawn] that a drag
+  /// lifting it lifts — in the pool's order, [item] among them.
   ///
   /// 🗣️F-702-Q5 (유저 2026-12-13, 「추천대로 레일처럼」): only a pick
   /// lifts — a drag from anything else sweeps the picks
   /// ([LayerRowDragTarget.selectOnly]). ⛔What the pool does not show is not
   /// carried — a folded folder's or another place's — as a rail's hidden
   /// rows are not.
-  ({bool picked, Set<MediaPoolItem> withIt}) _carryOf(
+  ({bool picked, List<MediaPoolItem> lifted}) _carryOf(
     MediaPoolItem item,
     List<MediaPoolItem> drawn,
   ) {
     final picked = picks.items.value.toSet();
     if (!picked.contains(item)) {
-      return (picked: false, withIt: const {});
+      return (picked: false, lifted: const []);
     }
     return (
       picked: true,
-      withIt: {
-        for (final other in drawn)
-          if (other != item && picked.contains(other)) other,
-      },
+      lifted: [
+        for (final each in drawn)
+          if (picked.contains(each)) each,
+      ],
     );
   }
 

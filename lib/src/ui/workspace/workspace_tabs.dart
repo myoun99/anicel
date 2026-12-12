@@ -1248,13 +1248,14 @@ class _WorkspaceTabs {
               // layer and the cell it landed on becomes the playhead, and
               // the window opens on top of that with the file already
               // listed. Nothing imports until the window says so.
-              onPlaceMediaAsset: (layerId, frameIndex, path) {
+              onPlaceMediaAsset: (layerId, frameIndex, dropped) {
                 final session = _state.widget.session;
                 // A drop that lands nowhere does nothing and opens nothing.
-                final spot = session.dropSpotFor(layerId, frameIndex, path);
-                if (spot == null) {
+                final drop = session.mediaDropOf(layerId, frameIndex, dropped);
+                if (drop == null) {
                   return;
                 }
+                final spot = drop.spot;
                 // 🚨T4 — a drop LANDS somewhere, and landing is standing, so
                 // it goes through the verb like every other door (F-13). The
                 // two calls it replaces were `selectLayer` + `selectFrameIndex`
@@ -1264,12 +1265,12 @@ class _WorkspaceTabs {
                   frameIndex: frameIndex,
                 );
                 if (spot is ReferenceSwapSpot) {
-                  unawaited(_state._swapReference(layerId, path));
+                  unawaited(_state._swapReference(layerId, dropped.held));
                   return;
                 }
                 unawaited(
                   _state._openImportWindow(
-                    initialPaths: [path],
+                    initialPaths: drop.files,
                     placeOnly: true,
                     spot: spot,
                   ),
@@ -1278,20 +1279,20 @@ class _WorkspaceTabs {
               // A pool row let go on the LAYER AREA: a new layer at the gap
               // the rail's caret showed (「레이어 영역(가로선) → 새 레이어」).
               // Nothing is stood on — the row does not exist yet.
-              onPlaceMediaAssetBetweenLayers: (displayLayers, slot, path) {
-                final spot = _state.widget.session.layerSlotSpotFor(
+              onPlaceMediaAssetBetweenLayers: (displayLayers, slot, dropped) {
+                final drop = _state.widget.session.layerSlotDropOf(
                   displayLayers,
                   slot,
-                  path,
+                  dropped,
                 );
-                if (spot == null) {
+                if (drop == null) {
                   return;
                 }
                 unawaited(
                   _state._openImportWindow(
-                    initialPaths: [path],
+                    initialPaths: drop.files,
                     placeOnly: true,
-                    spot: spot,
+                    spot: drop.spot,
                   ),
                 );
               },
@@ -1368,8 +1369,8 @@ class _WorkspaceTabs {
               transformOptions: _state._transformOptions,
               // A pool row let go on a track's frames: the place window, with
               // the drop's answer — a NEW cut there — shown locked.
-              onPlaceMediaAsset: (path, spot) => _state._openImportWindow(
-                initialPaths: [path],
+              onPlaceMediaAsset: (files, spot) => _state._openImportWindow(
+                initialPaths: files,
                 placeOnly: true,
                 spot: spot,
               ),

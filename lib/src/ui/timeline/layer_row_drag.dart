@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 import '../../models/layer_kind.dart';
 
 import '../../models/layer.dart';
+import '../../services/import/import_layer_spot.dart' show DroppedFiles;
 import '../../models/layer_effect.dart' show EffectId;
 import '../../models/layer_id.dart';
 import '../../models/timeline_row_address.dart';
@@ -496,7 +497,7 @@ class TimelineRowDragHooks {
   /// of [displayLayers] — the caret the new row a drop makes would take
   /// (「레이어 영역(가로선) → 새 레이어」). Null on surfaces the pool cannot
   /// drop on.
-  final void Function(List<Layer> displayLayers, int slot, String path)?
+  final void Function(List<Layer> displayLayers, int slot, DroppedFiles dropped)?
   onPlacementHover;
 
   /// That file left the layer area, or was let go on it.
@@ -504,7 +505,7 @@ class TimelineRowDragHooks {
 
   /// Whether that file can land at that gap — the drop's own answer, which
   /// the drag's chip wears (「불가능 = 칩의 금지 표시」). Null is yes.
-  final bool Function(List<Layer> displayLayers, int slot, String path)?
+  final bool Function(List<Layer> displayLayers, int slot, DroppedFiles dropped)?
   acceptsPlacement;
 
   /// I-39: the LAYER rows a press on [pressed] picks up — the whole row

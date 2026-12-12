@@ -5,6 +5,7 @@ import '../../models/cut_id.dart';
 import '../../models/fx_basis.dart';
 import '../../models/layer_blend_mode.dart';
 import '../../models/layer.dart';
+import '../../services/import/import_layer_spot.dart' show DroppedFiles;
 import '../../models/layer_id.dart';
 import '../../models/attached_layer_resolve.dart' show AttachGroups;
 import '../../models/attached_placement.dart';
@@ -369,19 +370,19 @@ class TimelineGridHooks {
 
   /// A media-browser row dropped on a DRAWING layer: the window opens with
   /// this cut and this layer already answered.
-  final void Function(LayerId layerId, int frameIndex, String path)?
+  final void Function(LayerId layerId, int frameIndex, DroppedFiles dropped)?
   onDropMediaAssetOnLayer;
 
   /// Whether a file at a frame of a row can land there — the session's
   /// answer the drag's chip wears (「불가능 = 칩의 금지 표시」). Null is yes.
-  final bool Function(LayerId layerId, int frameIndex, String path)?
+  final bool Function(LayerId layerId, int frameIndex, DroppedFiles dropped)?
   acceptsMediaAssetOnLayer;
 
   /// Where a file being dragged STANDS on a row, per pointer step — the
   /// session draws what letting go there would make (「끄는 동안 보이는
   /// 것은 놓았을 때 생길 것이다」). Both grids hand it over, so the sheet
   /// and the timeline show one answer.
-  final void Function(LayerId layerId, int frameIndex, String path)?
+  final void Function(LayerId layerId, int frameIndex, DroppedFiles dropped)?
   onHoverMediaAssetOnLayer;
 
   /// The file is off the rows, left or let go: the drawing goes with it.
@@ -390,7 +391,7 @@ class TimelineGridHooks {
   /// A media-browser row let go on the LAYER AREA, at the gap [slot] of
   /// [displayLayers]: a new layer there (「레이어 영역(가로선) → 새
   /// 레이어」). Null leaves the layer area refusing the drag.
-  final void Function(List<Layer> displayLayers, int slot, String path)?
+  final void Function(List<Layer> displayLayers, int slot, DroppedFiles dropped)?
   onDropMediaAssetBetweenLayers;
 
   /// The S row's speaker — a mute toggle — and its Total bar's release, in

@@ -93,25 +93,33 @@ class MediaPlacementDrag {
   final Layer? Function(LayerId layerId) _seRowFor;
   final TrackSeWindow Function() _seWindow;
 
-  /// The file stands over [layerId]'s frame area at [frameIndex]: draw what
-  /// letting go there would make.
+  /// The files at [paths] stand over [layerId]'s frame area at [frameIndex]:
+  /// draw what letting go there would make — the files one after another,
+  /// as they land (🗣️F-702-Q3 「고른 것 전부를 풀의 순서대로 이어 놓기」).
   ///
-  /// ⚠️Whether it may land there at all is NOT asked here — the entrance
+  /// ⚠️Whether they may land there at all is NOT asked here — the entrance
   /// already asked it (`dropSpotFor`), and a second answer is a second rule.
   /// This draws what the caller says is a landing.
   void showOnFrames({
     required LayerId layerId,
     required int frameIndex,
-    required String path,
+    required List<String> paths,
   }) {
     final row = _layerById(layerId);
     if (row == null) {
       return clear();
     }
-    final count = _cellsFor(path);
-    if (count == null || count < 1) {
-      // Nothing yet says how long this file is (a sound whose conform has
-      // not answered). Nothing is drawn rather than a length invented.
+    var count = 0;
+    for (final path in paths) {
+      final cells = _cellsFor(path);
+      if (cells == null || cells < 1) {
+        // Nothing yet says how long this file is (a sound whose conform has
+        // not answered). Nothing is drawn rather than a length invented.
+        return clear();
+      }
+      count += cells;
+    }
+    if (count < 1) {
       return clear();
     }
     final after = planDrawingRangeMove(
@@ -172,8 +180,10 @@ class MediaPlacementDrag {
     );
   }
 
-  /// A SOUND over an SE row's empty cell: the block it would start there,
-  /// as long as the sound and no longer than the gap (「다음 블록까지」).
+  /// SOUNDS over an SE row's empty cell: the blocks they would lay from
+  /// there one after another (🗣️F-702-Q3), each as long as its sound and no
+  /// longer than its gap (「다음 블록까지」) — up to the first that would not
+  /// land, as each lands where the last ended.
   ///
   /// ⛔Only the SPAN, and no preview row. A sound lands through
   /// `planSeTakePlacement` — the one planner for putting a sound on a row —
@@ -188,26 +198,37 @@ class MediaPlacementDrag {
   void showOnSeCell({
     required LayerId layerId,
     required int frameIndex,
-    required String path,
+    required List<String> paths,
   }) {
     final row = _seRowFor(layerId);
-    final peaks = _peaksFor(path);
-    if (row == null || peaks == null) {
-      // No row, or no conform yet: nothing is drawn rather than a length
-      // invented (the conform answers asynchronously and the hover cannot
-      // wait for it).
+    if (row == null) {
       return clear();
     }
     final start = _seWindow().toGlobalFrame(frameIndex);
-    final gaps = emptyGapsBetween(
-      row,
-      start,
-      start + _soundFramesFor(path, peaks),
-    );
-    // ⛔The landing's own two rules, not a second reading of them: the gap
-    // must begin AT the cell, and the block is as long as the gap answers
-    // (「다음 블록까지」). `landSound` refuses and clips by exactly these.
-    if (gaps.isEmpty || gaps.first.startIndex != start) {
+    var end = start;
+    for (final path in paths) {
+      final peaks = _peaksFor(path);
+      if (peaks == null) {
+        // No conform yet: nothing is drawn rather than a length invented
+        // (the conform answers asynchronously and the hover cannot wait for
+        // it).
+        break;
+      }
+      final gaps = emptyGapsBetween(
+        row,
+        end,
+        end + _soundFramesFor(path, peaks),
+      );
+      // ⛔The landing's own two rules, not a second reading of them: the
+      // gap must begin AT the cell, and the block is as long as the gap
+      // answers (「다음 블록까지」). `landSound` refuses and clips by exactly
+      // these.
+      if (gaps.isEmpty || gaps.first.startIndex != end) {
+        break;
+      }
+      end += gaps.first.length;
+    }
+    if (end == start) {
       return clear();
     }
     _preview.value = MediaPlacementPreview(
@@ -217,14 +238,15 @@ class MediaPlacementDrag {
       silhouette: (
         layerId: layerId,
         startIndex: frameIndex,
-        endIndexExclusive: frameIndex + gaps.first.length,
+        endIndexExclusive: frameIndex + end - start,
       ),
     );
   }
 
-  /// The file stands in the gap [slot] of the LAYER AREA: draw the ROW it
-  /// would make there (유저 2026-09-12, Q2: 「목업대로 — 실루엣 행을
-  /// 끼운다」).
+  /// The files at [paths] stand in the gap [slot] of the LAYER AREA: draw
+  /// the ROWS they would make there (유저 2026-09-12, Q2: 「목업대로 — 실루엣
+  /// 행을 끼운다」), a row a file, the first on top (🗣️F-702-Q9 「새 레이어는
+  /// 풀 순서대로 여럿」).
   ///
   /// What KIND of row, and how long its block, is the landing's own branch
   /// asked at hover time ([placesAStill]): one picture of a kind that holds
@@ -236,34 +258,46 @@ class MediaPlacementDrag {
   /// ⚠️Whether a row may go in that gap is NOT asked here: the rail's caret
   /// already asked it (`newRowInsertionForSlot`), and the caller only draws
   /// where that said yes.
-  void showOnLayerSlot({required int slot, required String path}) {
+  void showOnLayerSlot({required int slot, required List<String> paths}) {
+    if (paths.isEmpty) {
+      return clear();
+    }
+    _preview.value = MediaPlacementPreview(
+      silhouetteSlot: slot,
+      silhouetteRows: [
+        for (final (index, path) in paths.indexed) _slotRowOf(path, index),
+      ],
+    );
+  }
+
+  /// The row the file at [path] would make in a gap of the layer area, the
+  /// [index]th of the drop's — each with an id of its own, as rows are.
+  Layer _slotRowOf(String path, int index) {
+    final id = LayerId('${_previewRowId.value}-$index');
     final count = _cellsFor(path) ?? 1;
     final kind = (_assetFor(path)?.preset ?? const MediaPreset()).pictureKind;
     final cut = _cutFrameCount();
     // The name the landing gives the row ([mediaAssetNameFor]).
     final name = mediaAssetNameFor(_assetFor(path), path);
-    _preview.value = MediaPlacementPreview(
-      silhouetteSlot: slot,
-      silhouetteRow: placesAStill(count, kind, ontoFrames: false)
-          ? Layer(
-              id: _previewRowId,
-              name: name,
-              kind: LayerKind.image,
-              frames: [
-                Frame(
-                  id: const FrameId('placement-preview-0'),
-                  duration: cut,
-                ),
-              ],
-              timeline: SplayTreeMap<int, TimelineExposure>.of({
-                0: TimelineExposure.drawing(
-                  const FrameId('placement-preview-0'),
-                  length: cut < 1 ? 1 : cut,
-                ),
-              }),
-            )
-          : _placedCells(0, count).copyWith(name: name),
-    );
+    return placesAStill(count, kind, ontoFrames: false)
+        ? Layer(
+            id: id,
+            name: name,
+            kind: LayerKind.image,
+            frames: [
+              Frame(
+                id: const FrameId('placement-preview-0'),
+                duration: cut,
+              ),
+            ],
+            timeline: SplayTreeMap<int, TimelineExposure>.of({
+              0: TimelineExposure.drawing(
+                const FrameId('placement-preview-0'),
+                length: cut < 1 ? 1 : cut,
+              ),
+            }),
+          )
+        : _placedCells(0, count).copyWith(id: id, name: name);
   }
 
   /// The file left, or was let go: this drag's preview goes — and only

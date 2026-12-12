@@ -102,7 +102,7 @@ void main() {
     final s = session();
     await s.audioConformStore.ensurePeaksFor(sound);
 
-    s.showMediaPlacement(seId, 0, sound);
+    s.showMediaPlacement(seId, 0, (held: sound, files: [sound]));
 
     expect(
       shown(s)?.silhouette,
@@ -122,7 +122,7 @@ void main() {
       final s = session(preset: preset);
       await s.audioConformStore.ensurePeaksFor(sound);
 
-      s.showMediaPlacement(seId, 0, sound);
+      s.showMediaPlacement(seId, 0, (held: sound, files: [sound]));
 
       expect(
         shown(s)?.silhouette,
@@ -136,7 +136,7 @@ void main() {
     final s = session();
     await s.audioConformStore.ensurePeaksFor(sound);
 
-    s.showMediaPlacement(seId, 2, sound);
+    s.showMediaPlacement(seId, 2, (held: sound, files: [sound]));
 
     expect(
       shown(s)?.silhouette,
@@ -150,7 +150,7 @@ void main() {
     final s = session();
     await s.audioConformStore.ensurePeaksFor(sound);
 
-    s.showMediaPlacement(seId, 7, sound);
+    s.showMediaPlacement(seId, 7, (held: sound, files: [sound]));
 
     expect(s.dragPreview.value, isNull);
   });
@@ -159,7 +159,7 @@ void main() {
       'is invented', () {
     final s = session();
 
-    s.showMediaPlacement(seId, 0, sound);
+    s.showMediaPlacement(seId, 0, (held: sound, files: [sound]));
 
     expect(
       s.dragPreview.value,

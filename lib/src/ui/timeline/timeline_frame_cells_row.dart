@@ -6,6 +6,7 @@ import '../../models/attached_layer_resolve.dart';
 import '../../models/camera_instruction.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer.dart';
+import '../../services/import/import_layer_spot.dart' show DroppedFiles;
 import '../../services/audio/audio_peaks_extractor.dart';
 import '../audio/sound_cannot_play.dart';
 import '../panel_picture_paint.dart' show panelBandHeight;
@@ -221,13 +222,13 @@ class TimelineFrameCellsRow extends StatelessWidget {
 
   /// A media-browser row dropped on THIS drawing layer. Null on the rows
   /// that cannot take one (sound has its own block-level target).
-  final void Function(LayerId layerId, int frameIndex, String path)?
+  final void Function(LayerId layerId, int frameIndex, DroppedFiles dropped)?
   onDropMediaAssetOnLayer;
 
   /// Whether the file at a frame of THIS row can land there — the
   /// session's answer, which the drag's chip wears (「불가능 = 칩의 금지
   /// 표시」). Null is yes.
-  final bool Function(LayerId layerId, int frameIndex, String path)?
+  final bool Function(LayerId layerId, int frameIndex, DroppedFiles dropped)?
   acceptsMediaAssetOnLayer;
 
   /// Where a file being dragged STANDS on this row, while it hovers — the
@@ -237,7 +238,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
   /// questions: that one says whether a landing is possible (the chip wears
   /// it), this one says where it would be. One callback doing both would be
   /// a flag answering two questions.
-  final void Function(LayerId layerId, int frameIndex, String path)?
+  final void Function(LayerId layerId, int frameIndex, DroppedFiles dropped)?
   onHoverMediaAssetOnLayer;
 
   /// The file is off this row: it left, or it was let go.
@@ -993,7 +994,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
 
   List<Widget> _layerDropTargets(
     Layer layer,
-    void Function(LayerId layerId, int frameIndex, String path) onDrop,
+    void Function(LayerId layerId, int frameIndex, DroppedFiles dropped) onDrop,
   ) {
     final frames = geometry.value;
     return [
@@ -1024,7 +1025,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
   /// before. The gaps are [emptyGapsBetween]'s, the one free-span answer.
   List<Widget> _seCellDropTargets(
     Layer layer,
-    void Function(LayerId layerId, int frameIndex, String path) onDrop,
+    void Function(LayerId layerId, int frameIndex, DroppedFiles dropped) onDrop,
   ) {
     final frames = geometry.value;
     final gaps = emptyGapsBetween(
@@ -1104,16 +1105,16 @@ class _LayerAssetDropTarget extends StatelessWidget {
   final LayerId layerId;
   final TimelineFrameGeometryHandle geometry;
   final Axis axis;
-  final void Function(LayerId layerId, int frameIndex, String path) onDrop;
+  final void Function(LayerId layerId, int frameIndex, DroppedFiles dropped) onDrop;
 
   /// Whether the file at a frame can land there; null is yes.
-  final bool Function(LayerId layerId, int frameIndex, String path)?
+  final bool Function(LayerId layerId, int frameIndex, DroppedFiles dropped)?
   acceptsDrop;
 
   /// Where the hovering file stands, per pointer step — the coordinate the
   /// drop would land on, so what is drawn while it hovers cannot disagree
   /// with what a release does.
-  final void Function(LayerId layerId, int frameIndex, String path)? onHoverAt;
+  final void Function(LayerId layerId, int frameIndex, DroppedFiles dropped)? onHoverAt;
 
   /// It left, or it was let go.
   final VoidCallback? onLeave;
@@ -1149,18 +1150,18 @@ class _LayerAssetDropTarget extends StatelessWidget {
             : (data, globalPosition) => accepts(
                 layerId,
                 _frameIndexAt(context, globalPosition),
-                data.path,
+                data.dropped,
               ),
         onHover: hover == null
             ? null
             : (data, globalPosition) => hover(
                 layerId,
                 _frameIndexAt(context, globalPosition),
-                data.path,
+                data.dropped,
               ),
         onLeave: onLeave,
         onDrop: (data, globalPosition) =>
-            onDrop(layerId, _frameIndexAt(context, globalPosition), data.path),
+            onDrop(layerId, _frameIndexAt(context, globalPosition), data.dropped),
       ),
     );
   }
