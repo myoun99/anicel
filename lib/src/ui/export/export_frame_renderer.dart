@@ -2089,60 +2089,68 @@ class ExportFrameRenderer {
     // cel's FIRST exposure — the same honest frame the camera pose uses,
     // in the cut that shows the cel ([ExportCelGroupTask.cut], F-300).
     final firstExposure = celGroupFirstExposure(task);
-    final rows = <_CelRow>[];
-    // One picture of the stack: [layer]'s [frame] as [cut] holds it.
-    void lay(Cut cut, Layer layer, Frame? cel) {
-      if (cel == null) {
-        return;
-      }
-      final frame = _shownAt(layer, cel, firstExposure);
-      if (!_hasArtwork(cut, layer, frame)) {
-        return;
-      }
-      rows.add((
-        cut: cut,
-        layer: layer,
-        frame: frame,
-        // R6: the members' EFFECTS are the chain each row wears in its cut
-        // ([chainWornBy] — an attached row its base's, short of the cel
-        // number), as the tab's 레이어 FX keeps it ([chainAsOutput]) — the
-        // one answer every tab reads.
-        //
-        // The cel tab's FX used to be a hardcoded false ("cels stay raw
-        // artwork"); 유저 2026-08-27 made it the tab's own choice,
-        // defaulting ON — see [CelsExportSpec.layerFx]. Blend and static
-        // opacity are display properties and stay whatever it is.
-        effects: resolveLayerEffectsAt(
-          effects: _outputChainOf(chainWornBy(cut, layer)),
-          frameIndex: firstExposure,
-          blocks: chainBlocksOf(cut, layer),
-          worn: chainWornAs(cut, layer),
+    final rows = [
+      for (var i = 0; i < task.members.length; i += 1)
+        ?_celRowOf(
+          task.cut,
+          task.members[i],
+          task.memberFrames[i],
+          firstExposure,
         ),
-        placement: layerPlacementAt(
-          cut: _cutForRender(cut),
-          layer: _layerForRender(layer),
-          frameIndex: firstExposure,
-        ),
-      ));
-    }
-
-    for (var i = 0; i < task.members.length; i += 1) {
-      lay(task.cut, task.members[i], task.memberFrames[i]);
-    }
+    ];
     if (rows.isEmpty) {
       return null;
     }
     // What is laid over the cel goes on top of all of it — and over a cel
     // with no artwork there is nothing to lay it on (the null above).
-    for (final over in task.overlays) {
-      lay(over.cut, over.layer, over.frame);
-    }
+    rows.addAll([
+      for (final over in task.overlays)
+        ?_celRowOf(over.cut, over.layer, over.frame, firstExposure),
+    ]);
     final view = _viewFor(task.cut, firstExposure, mode);
     return (
       rows: rows,
       view: view,
       guides: _guidesOver(task, view, guideColor),
       camera: _cameraWorkOver(task, view),
+    );
+  }
+
+  /// One picture of a cel's stack ([_celGroupOf]): [layer]'s [cel] as
+  /// [cut] holds it, at the cel's first exposure [frameIndex] — none where
+  /// it shows nothing there.
+  _CelRow? _celRowOf(Cut cut, Layer layer, Frame? cel, int frameIndex) {
+    if (cel == null) {
+      return null;
+    }
+    final frame = _shownAt(layer, cel, frameIndex);
+    if (!_hasArtwork(cut, layer, frame)) {
+      return null;
+    }
+    return (
+      cut: cut,
+      layer: layer,
+      frame: frame,
+      // R6: the members' EFFECTS are the chain each row wears in its cut
+      // ([chainWornBy] — an attached row its base's, short of the cel
+      // number), as the tab's 레이어 FX keeps it ([chainAsOutput]) — the
+      // one answer every tab reads.
+      //
+      // The cel tab's FX used to be a hardcoded false ("cels stay raw
+      // artwork"); 유저 2026-08-27 made it the tab's own choice,
+      // defaulting ON — see [CelsExportSpec.layerFx]. Blend and static
+      // opacity are display properties and stay whatever it is.
+      effects: resolveLayerEffectsAt(
+        effects: _outputChainOf(chainWornBy(cut, layer)),
+        frameIndex: frameIndex,
+        blocks: chainBlocksOf(cut, layer),
+        worn: chainWornAs(cut, layer),
+      ),
+      placement: layerPlacementAt(
+        cut: _cutForRender(cut),
+        layer: _layerForRender(layer),
+        frameIndex: frameIndex,
+      ),
     );
   }
 
