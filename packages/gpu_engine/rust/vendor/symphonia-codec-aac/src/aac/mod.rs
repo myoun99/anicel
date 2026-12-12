@@ -10,6 +10,9 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
+//
+// Modified for Anicel (2026-12-12, se-fallback-opens-the-original-path-Q4):
+// says whether a frame it decoded carried SBR data (`found_sbr`).
 
 use symphonia_core::audio::{
     AsGenericAudioBufferRef, AudioBuffer, AudioSpec, GenericAudioBufferRef,
@@ -106,6 +109,13 @@ impl AacDecoder {
         let buf = AudioBuffer::new(AudioSpec::new(asc.sample_rate, channels), asc.samples);
 
         Ok(AacDecoder { asc, pairs: Vec::new(), dsp: dsp::Dsp::new(), sbinfo, params, buf })
+    }
+
+    /// Whether a frame decoded so far carried SBR data — the half of an
+    /// HE-AAC stream whose config does not say so, of which this decoder
+    /// hands back only the core.
+    pub fn found_sbr(&self) -> bool {
+        self.asc.sbr_present
     }
 
     fn set_pair(&mut self, pair_no: usize, channel: usize, pair: bool) -> Result<()> {

@@ -39,12 +39,12 @@ const MEASURED: bool = cfg!(windows);
 /// starts, a window, a stream, a carried span — against its own whole
 /// decode.
 ///
-/// ⚠️The AAC-LC of 22,050 Hz comes back at 44,100: Media Foundation's
-/// decoder takes a core of 24 kHz or less to be half of an HE-AAC stream
-/// that may not say so (measured 2026-11-07) — the reason such a core is
-/// left to it (`bundled::core_may_hide_sbr`).
-const ONLY_THE_OS: [(&str, i32, i32); 5] = [
-    ("tone_aac_22khz.m4a", 2, 44_100),
+/// ↩️The AAC-LC of 22,050 Hz (`tone_aac_22khz`) was here — Media
+/// Foundation's decoder takes a core of 24 kHz or less to be half of an
+/// HE-AAC stream that may not say so, and handed it back at 44,100
+/// (measured 2026-11-07) — until the crate read such a core whose frames
+/// carry no SBR itself (low_rate_aac.rs, 2026-12-12).
+const ONLY_THE_OS: [(&str, i32, i32); 4] = [
     ("tone_he_aac.m4a", 2, 48_000),
     ("tone_he_aac_v2.m4a", 2, 44_100),
     ("tone_5_1.m4a", 6, 48_000),

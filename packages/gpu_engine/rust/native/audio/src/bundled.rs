@@ -17,6 +17,7 @@ use symphonia::core::formats::{FormatOptions, FormatReader, TrackType};
 use symphonia::core::io::{MediaSourceStream, MediaSourceStreamOptions};
 use symphonia::core::packet::Packet;
 use symphonia::core::units::TimeBase;
+use symphonia::default::codecs::AacDecoder;
 use symphonia::default::formats::{
     AdtsReader, AiffReader, FlacReader, IsoMp4Reader, MpaReader, OggReader, WavReader,
 };
@@ -368,13 +369,36 @@ pub(crate) fn open_ogg(container: &Container) -> Option<Opened> {
 
 /// ⚠️HE-AAC that does not say so carries its SBR in the stream alone, and
 /// symphonia's decoder hands back only the core — half the rate, the highs
-/// gone, and nothing tells it from a plain stream. So an AAC whose core runs
-/// at 24 kHz or less is left to the decoder after (native-to-rust-Q6, the
-/// user's answer: 「symphonia 먼저, 못 읽는 것만 지금처럼 OS 로」). The HE-AAC
-/// that does say so, and AAC of more than two channels, symphonia refuses
-/// itself.
-fn plain_aac(bundled: Bundled) -> Option<Bundled> {
-    bundled.sample_rate().is_some_and(|rate| !core_may_hide_sbr(rate)).then_some(bundled)
+/// gone. So an AAC whose core runs at 24 kHz or less is read here only when
+/// its first frame carries no SBR ([first_frame_carries_sbr], on a reader
+/// made `again` for it), and is otherwise left to the decoder after
+/// (native-to-rust-Q6, the user's answer: 「symphonia 먼저, 못 읽는 것만
+/// 지금처럼 OS 로」). The HE-AAC that does say so, and AAC of more than two
+/// channels, symphonia refuses itself.
+///
+/// ↩️Every such core was left to the OS, SBR or not, until the user chose
+/// to read what Linux could not with our own decoder (2026-12-12,
+/// se-fallback-opens-the-original-path-Q4: 「우리 디코더로 채운다 — 읽는
+/// 길 하나」 — Linux has no OS stage, and read none of them).
+fn plain_aac(bundled: Bundled, again: impl FnOnce() -> Option<Box<dyn FormatReader>>) -> Option<Bundled> {
+    let rate = bundled.sample_rate()?;
+    let plain = !core_may_hide_sbr(rate) || first_frame_carries_sbr(again()?, &bundled.params) == Some(false);
+    plain.then_some(bundled)
+}
+
+/// Whether the first frame of `reader`'s first audio track carries SBR
+/// data — an HE-AAC stream carries it in every frame — or None where that
+/// frame is not there or does not decode.
+fn first_frame_carries_sbr(mut reader: Box<dyn FormatReader>, params: &AudioCodecParameters) -> Option<bool> {
+    let track = reader.first_track(TrackType::Audio)?.id;
+    let mut decoder = AacDecoder::try_new(params, &AudioDecoderOptions::default()).ok()?;
+    loop {
+        let packet = reader.next_packet().ok()??;
+        if packet.track_id == track {
+            decoder.decode(&packet).ok()?;
+            return Some(decoder.found_sbr());
+        }
+    }
 }
 
 /// Whether an AAC core of `rate` may be the half of an HE-AAC stream that
@@ -389,9 +413,13 @@ pub(crate) fn open_movie_codec(container: &Container) -> Option<Opened> {
     if !head_is_a_movie_box(&container.head()) {
         return None;
     }
-    let reader = IsoMp4Reader::try_new(source(container, 0, true), FormatOptions::default()).ok()?;
+    let movie = || IsoMp4Reader::try_new(source(container, 0, true), FormatOptions::default()).ok();
+    let reader = movie()?;
     match codec_of(&reader)? {
-        CODEC_ID_AAC => plain_aac(Bundled::new(Box::new(reader), false)?)?.opened(FORMAT_AAC, Start::default()),
+        CODEC_ID_AAC => plain_aac(Bundled::new(Box::new(reader), false)?, || {
+            Some(Box::new(movie()?) as Box<dyn FormatReader>)
+        })?
+        .opened(FORMAT_AAC, Start::default()),
         CODEC_ID_ALAC => Bundled::new(Box::new(reader), false)?.opened(FORMAT_ALAC, Start::default()),
         _ => None,
     }
@@ -407,8 +435,11 @@ pub(crate) fn open_adts(container: &Container) -> Option<Opened> {
     if !is_adts(container) {
         return None;
     }
-    let reader = AdtsReader::try_new(source(container, past_id3(container), true), FormatOptions::default()).ok()?;
-    plain_aac(Bundled::new(Box::new(reader), false)?)?.opened(FORMAT_AAC, Start::default())
+    let stream = || AdtsReader::try_new(source(container, past_id3(container), true), FormatOptions::default()).ok();
+    plain_aac(Bundled::new(Box::new(stream()?), false)?, || {
+        Some(Box::new(stream()?) as Box<dyn FormatReader>)
+    })?
+    .opened(FORMAT_AAC, Start::default())
 }
 
 /// MPEG audio, when the container's head lets it try (`mp3_may_try`).
