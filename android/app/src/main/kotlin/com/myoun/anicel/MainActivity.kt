@@ -1,6 +1,7 @@
 package com.myoun.anicel
 
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
@@ -1245,22 +1246,50 @@ class MainActivity : FlutterActivity() {
     // than read out of its ids, which are private to it. A provider with no
     // file behind the document (Drive) cannot answer, and that document
     // goes on as one (documentItem).
+    //
+    // The downloads provider is the one whose ids are read: a file the
+    // picker's Downloads tab handed out as "msf:<id>" - the id of its
+    // MediaStore Files row, whose "_data" was the file under Download/ -
+    // came in as a copy through getMediaUri, with no Link (검증/메인PC
+    // 2026-12-13, Galaxy Tab: the same file picked through the tablet's own
+    // storage came in by its path). A bare number is a DownloadManager row,
+    // asked of the public downloads table; an id neither answers goes on to
+    // getMediaUri as before. ⚠️Not yet measured on the tablet.
     private fun sharedStoragePathFor(uri: Uri): String? {
         val documentId = try {
             DocumentsContract.getDocumentId(uri)
         } catch (_: Exception) {
             return null
         }
-        if (uri.authority == "com.android.providers.downloads.documents" &&
-            documentId.startsWith("raw:")
-        ) {
-            return existingFile(documentId.removePrefix("raw:"))
+        if (uri.authority == "com.android.providers.downloads.documents") {
+            if (documentId.startsWith("raw:")) {
+                return existingFile(documentId.removePrefix("raw:"))
+            }
+            dataPathOf(downloadsRowFor(documentId))?.let { return it }
         }
-        val mediaUri = mediaUriFor(uri) ?: return null
+        return dataPathOf(mediaUriFor(uri))
+    }
+
+    // The row a downloads-provider document id points at: "msf:<id>" is a
+    // MediaStore Files row, a bare number a DownloadManager one. Null for an
+    // id of any other shape.
+    private fun downloadsRowFor(documentId: String): Uri? {
+        val (table, id) = if (documentId.startsWith("msf:")) {
+            MediaStore.Files.getContentUri("external") to
+                documentId.removePrefix("msf:")
+        } else {
+            Uri.parse("content://downloads/public_downloads") to documentId
+        }
+        return id.toLongOrNull()?.let { ContentUris.withAppendedId(table, it) }
+    }
+
+    // The file a content row names, when it is there.
+    private fun dataPathOf(row: Uri?): String? {
+        row ?: return null
         val path = try {
             // "_data" by name: the constant is deprecated for writing, and
             // reading it is exactly what All-Files access is for.
-            contentResolver.query(mediaUri, arrayOf("_data"), null, null, null)
+            contentResolver.query(row, arrayOf("_data"), null, null, null)
                 ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
         } catch (_: Exception) {
             null

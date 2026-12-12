@@ -2100,6 +2100,7 @@ enum AppStrings {
   /// The cut-folder column's words.
   String get imKeepExplain => _s('imKeepExplain');
   String get imReferenceExplain => _s('imReferenceExplain');
+  String get imLinkNeedsAPath => _s('imLinkNeedsAPath');
 
   /// The media pool's states and its rename prompt.
   String get mpFileMissing => _s('mpFileMissing');
@@ -3833,6 +3834,8 @@ enum AppStrings {
         'The project file holds these, compressed; the originals are left alone.',
     'imReferenceExplain':
         'The files stay where they are and the project points at them.',
+    'imLinkNeedsAPath':
+        'This file came in as a copy, with no folder path, so it cannot be linked — pick it from the device\'s storage.',
     'mpFileMissing': 'File missing — relink it',
     'mpInUseOnTimeline': 'In use on the timeline',
     'mpNameEmpty': 'Media name cannot be empty.',
@@ -5833,6 +5836,7 @@ enum AppStrings {
         '{name}: 展開するレイヤーがありません — 統合で読み込んでください。',
     'imKeepExplain': 'プロジェクトファイルが圧縮して持ちます。元のファイルはそのままです。',
     'imReferenceExplain': 'ファイルはその場所に残り、プロジェクトはそれを指します。',
+    'imLinkNeedsAPath': 'フォルダのパスがなくコピーとして読み込んだファイルなので、リンクできません — 端末のストレージから選んでください。',
     'mpFileMissing': 'ファイルが見つかりません — リンクし直してください',
     'mpInUseOnTimeline': 'タイムラインで使用中',
     'mpNameEmpty': 'メディア名を入力してください。',
@@ -7968,6 +7972,7 @@ enum AppStrings {
     'imPsdNoLayersTemplate': '{name}: 펼칠 레이어가 없습니다 — 합치기로 가져오세요.',
     'imKeepExplain': '프로젝트 파일이 압축해서 품습니다. 원본은 그대로 둡니다.',
     'imReferenceExplain': '파일은 그 자리에 두고 프로젝트가 가리킵니다.',
+    'imLinkNeedsAPath': '폴더 경로 없이 사본으로 들어온 파일이라 참조할 수 없습니다 — 기기 저장소에서 고르세요.',
     'mpFileMissing': '파일이 없습니다 — 다시 연결하세요',
     'mpInUseOnTimeline': '타임라인에서 쓰는 중',
     'mpNameEmpty': '미디어 이름을 비울 수 없습니다.',
@@ -10258,6 +10263,8 @@ enum AppStrings {
         'Le fichier du projet les contient, compressés ; les originaux restent intacts.',
     'imReferenceExplain':
         'Les fichiers restent où ils sont et le projet pointe vers eux.',
+    'imLinkNeedsAPath':
+        'Ce fichier est arrivé en copie, sans chemin de dossier : il ne peut pas être lié — choisissez-le dans le stockage de l\'appareil.',
     'mpFileMissing': 'Fichier introuvable — reliez-le',
     'mpInUseOnTimeline': 'Utilisé dans la timeline',
     'mpNameEmpty': 'Le nom du média ne peut pas être vide.',
@@ -12342,6 +12349,7 @@ enum AppStrings {
     'imPsdNoLayersTemplate': '{name}：没有可展开的图层 — 请以合并方式导入。',
     'imKeepExplain': '项目文件以压缩方式保存这些文件；原文件保持不变。',
     'imReferenceExplain': '文件保留在原处，项目指向它们。',
+    'imLinkNeedsAPath': '此文件没有文件夹路径，是以副本读入的，无法链接 — 请从设备存储中选择。',
     'mpFileMissing': '文件缺失 — 请重新链接',
     'mpInUseOnTimeline': '在时间线中使用',
     'mpNameEmpty': '媒体名称不能为空。',

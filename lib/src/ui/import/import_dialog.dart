@@ -3065,6 +3065,8 @@ class _ImportDialogState extends State<ImportDialog> {
         lasting: _lasting(path),
       );
     },
+    whyLocked: (path) =>
+        _lasting(path) ? null : AppText.strings.imLinkNeedsAPath,
     onPick: (paths, value) => _setSettings(
       paths,
       (settings) => settings.copyWith(mode: value! as ImportFileMode),

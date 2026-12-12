@@ -74,6 +74,7 @@ class ImportColumn<T> {
     this.keepsRoomFor,
     this.valuesFor,
     this.help,
+    this.whyLocked,
   });
 
   /// What the keys are built from — the same in every language, which the
@@ -116,6 +117,14 @@ class ImportColumn<T> {
   /// the answer stays on screen, disabled (유저 2026-09-11: 「1:1로
   /// 고정시켜서 노출시키도록. 비활성화된상태로」).
   final bool Function(String path, T value) enabledFor;
+
+  /// Why [path]'s cell is LOCKED ([lockedFor]), as a tooltip on it, where
+  /// the user asked to be told — null where it is not said, and on a cell
+  /// that is not locked. 🗣️(유저 2026-12-13, a-media-file-picked-from-the-
+  /// android-downloads-tab-cannot-be-linked-Q1: 「흐린 リンク 에 대면 이유
+  /// 한 줄」): a file with no folder path is read through a copy and is
+  /// never linked (PICK-7) — the cell says so.
+  final String? Function(String path)? whyLocked;
 
   final void Function(Iterable<String> paths, T value) onPick;
 
@@ -1130,10 +1139,14 @@ class _OptionCell extends StatelessWidget {
     );
     // An on/off cell is a swipe column's button (「불리언 칸은 레이어
     // 비지블처럼 끌어서 일괄로」): a drag from it paints the rows it crosses.
+    final said = settingsHelpTooltip(
+      locked ? column.whyLocked?.call(path) : null,
+      claim,
+    );
     final cell = Center(
       child: column.style == ImportColumnStyle.toggle
-          ? RailSwipeColumnPointer(column: column.id, child: claim)
-          : claim,
+          ? RailSwipeColumnPointer(column: column.id, child: said)
+          : said,
     );
     // A column that keeps a room ([ImportColumn.keepsRoomFor]) holds its
     // chip to it: a word cut to the room wears the chip the room's own word

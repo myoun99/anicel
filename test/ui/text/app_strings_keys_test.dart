@@ -902,6 +902,7 @@ void main() {
     'imStepRasterizing': (s) => s.imStepRasterizing,
     'imKeepExplain': (s) => s.imKeepExplain,
     'imReferenceExplain': (s) => s.imReferenceExplain,
+    'imLinkNeedsAPath': (s) => s.imLinkNeedsAPath,
     'imOptions': (s) => s.imOptions,
     'imBundle': (s) => s.imBundle,
     'imPictureAndSound': (s) => s.imPictureAndSound,
