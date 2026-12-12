@@ -1,4 +1,5 @@
 import 'corner_roundness.dart';
+import 'fill_gradient_options.dart';
 import 'line_arrowheads.dart';
 
 /// What of the shape the shape tool lays (유저 답 I-69-Q7 메모, 2026-10-08:
@@ -73,6 +74,7 @@ class ShapeToolOptions {
     this.snapAngle = defaultSnapAngle,
     this.roundness = CornerRoundness.sharp,
     this.arrowheads = LineArrowheads.none,
+    this.gradient = const FillGradientOptions(),
   });
 
   /// The tool's own line width before anyone has set one, in canvas pixels.
@@ -145,6 +147,15 @@ class ShapeToolOptions {
   /// type lays it; an outline that closes has no end to carry one.
   final LineArrowheads arrowheads;
 
+  /// The inside's gradient — read only where [part] lays one
+  /// ([ShapePart.laysFill]). On, the inside the drag traced is a range held
+  /// for it, as the fill tool's shape fill holds one (I-160), and the next
+  /// drag lays the gradient across it, with the line over it.
+  /// 🗣️I-190-Q6 (유저 2026-12-04): 「같은 코드를 쓰는건 이해하지만
+  /// 설정자체를 같이쓰는건 별로 … 그부분 해결하면서 그라데이션 두도록」 —
+  /// the fill tool's knobs and its code, and the shape tool's own values.
+  final FillGradientOptions gradient;
+
   ShapeToolOptions copyWith({
     ShapePart? part,
     ShapeLineType? type,
@@ -158,6 +169,7 @@ class ShapeToolOptions {
     int? snapAngle,
     CornerRoundness? roundness,
     LineArrowheads? arrowheads,
+    FillGradientOptions? gradient,
   }) => ShapeToolOptions(
     part: part ?? this.part,
     type: type ?? this.type,
@@ -171,6 +183,7 @@ class ShapeToolOptions {
     snapAngle: snapAngle ?? this.snapAngle,
     roundness: roundness ?? this.roundness,
     arrowheads: arrowheads ?? this.arrowheads,
+    gradient: gradient ?? this.gradient,
   );
 
   Map<String, Object?> toJson() => {
@@ -186,6 +199,7 @@ class ShapeToolOptions {
     'snapAngle': snapAngle,
     'roundness': roundness.toJson(),
     'arrowheads': arrowheads.toJson(),
+    'gradient': gradient.toJson(),
   };
 
   /// The options [json] holds, or null when it holds none. 🚨Every part
@@ -227,6 +241,7 @@ class ShapeToolOptions {
           : fresh.snapAngle,
       roundness: CornerRoundness.fromJson(json['roundness']),
       arrowheads: LineArrowheads.fromJson(json['arrowheads']),
+      gradient: FillGradientOptions.fromJson(json['gradient']),
     );
   }
 
@@ -245,7 +260,8 @@ class ShapeToolOptions {
           other.turnsAfter == turnsAfter &&
           other.snapAngle == snapAngle &&
           other.roundness == roundness &&
-          other.arrowheads == arrowheads;
+          other.arrowheads == arrowheads &&
+          other.gradient == gradient;
 
   @override
   int get hashCode => Object.hash(
@@ -261,5 +277,6 @@ class ShapeToolOptions {
     snapAngle,
     roundness,
     arrowheads,
+    gradient,
   );
 }

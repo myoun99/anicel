@@ -60,7 +60,7 @@ import '../../models/canvas_shape_kind.dart';
 import '../../models/shape_tool_options.dart';
 import '../../models/line_arrowheads.dart';
 import '../../services/canvas_flood_fill.dart'
-    show FillRange, FillRangeAt, regionFillPieces;
+    show FillRange, FillRangeAt, regionFillPieces, regionFillRange;
 import '../../services/plain_line_region.dart';
 import '../../services/arrow_line_path.dart';
 import '../../services/mark_under_a_pixel.dart';
@@ -1598,13 +1598,15 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   BrushToolState get _brush =>
       widget.brushToolState?.value ?? BrushToolState.defaults;
 
-  /// The fill's gradient knobs and the colour behind they may run to
-  /// (I-160) — asked as a held fill lifts and as its gradient is dragged;
-  /// none where no colour is behind ([BrushCanvasPanel.colorBackground]).
+  /// The gradient knobs of the fill in hand and the colour behind they may
+  /// run to (I-160) — the fill tool's, or the shape tool's own (I-190-Q6,
+  /// [BrushToolState.activeFillGradient]) — asked as a held fill lifts and
+  /// as its gradient is dragged; none where no colour is behind
+  /// ([BrushCanvasPanel.colorBackground]).
   ValueGetter<FillGradientInHand>? get _fillGradient =>
       switch (widget.colorBackground) {
         final behind? => () => (
-          options: _brush.fillOptions.gradient,
+          options: _brush.activeFillGradient,
           sub: behind.value,
         ),
         null => null,
@@ -3288,10 +3290,98 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// copy as part of its path ([arrowLinePath]). A stroke laid over the
   /// shape's inside (「선과 채움」, 🗣️I-190-Q4) lands over it as ONE STEP
   /// ([ShapeShow.landStroke]).
-  void _drawTracedShape(List<DrawnShapePath> copies) => _landTraced(
-    copies,
-    laidAs: _shapeLaidAs,
-    heads: _brush.shapeOptions.arrowheads,
+  ///
+  /// An inside that waits for its gradient is held for it instead
+  /// ([_holdTracedInside]).
+  void _drawTracedShape(List<DrawnShapePath> copies) {
+    if (_insideWaitsForItsGradient) {
+      _holdTracedInside(copies);
+      return;
+    }
+    _landTraced(
+      copies,
+      laidAs: _shapeLaidAs,
+      heads: _brush.shapeOptions.arrowheads,
+    );
+  }
+
+  /// Whether the inside the shape tool traces waits for its gradient
+  /// (🗣️I-190-Q6): held as a range for the next drag, where a view here
+  /// holds ranges — as the fill tool's shape fill's inside is
+  /// ([_fillDrawnOutline]). Where none does — a sheet's window, which runs
+  /// no fill — it lands at once, as a shape fill's does there
+  /// ([BrushCanvasPanel.shapeFillRangeFor]).
+  bool get _insideWaitsForItsGradient =>
+      _brush.shapePart.laysFill &&
+      _brush.shapeOptions.gradient.enabled &&
+      _fillGradient != null &&
+      _contentShape == null &&
+      _rangeHold.now != null;
+
+  /// Holds the inside [copies] traced — the traced path and every copy the
+  /// guide made of it — as ONE range for its gradient (🗣️I-190-Q6: 「그리고
+  /// → 다음 끌기가 그라데이션」), at the tool's own opacity and edge
+  /// (I-69-Q9), with the line the tool lays over it to land with the
+  /// gradient as one step (🗣️I-190-Q4 「선 + 채움」).
+  void _holdTracedInside(List<DrawnShapePath> copies) {
+    final show = _shapeShow.now;
+    final hold = _rangeHold.now;
+    final onTheRow = _onTheRow(copies);
+    if (show == null || hold == null) {
+      return;
+    }
+    final inside = onTheRow == null
+        ? null
+        : CanvasSelectionRegion.unionOf(_insidesOf(onTheRow));
+    final range = inside == null
+        ? null
+        : regionFillRange(
+            region: inside,
+            opacity: _brush.shapeOptions.opacity,
+            antiAlias: _brush.shapeOptions.antiAlias,
+          );
+    if (range == null) {
+      show.drop();
+      return;
+    }
+    hold.hold(range, over: _overTheGradient(onTheRow!, show));
+  }
+
+  /// What the shape tool lays over the inside [onTheRow] traces — its
+  /// line, where it lays one — landing with the gradient as the line lands
+  /// over the inside without one ([_landTraced]).
+  OverTheGradient? _overTheGradient(
+    List<DrawnShapePath> onTheRow,
+    ShapeShow show,
+  ) {
+    if (!_brush.shapePart.laysLine) {
+      return null;
+    }
+    if (_brush.shapeDrawsWithTheBrush) {
+      final stroke = _tracedStroke(onTheRow);
+      return (
+        show: (gradient) => show.showStroke(stroke, under: gradient),
+        land: (gradient) =>
+            _asOneStep(() => show.landStroke(stroke, under: gradient)),
+      );
+    }
+    final line = _tracedArea(onTheRow);
+    return (
+      show: (gradient) =>
+          show.show(gradient == null ? line : _laidOver(gradient, line)),
+      land: (gradient) => show.land(_laidOver(gradient, line)),
+    );
+  }
+
+  /// [over] laid on [under], as one area — the plain line over the
+  /// gradient across the inside under it.
+  static ShapeArea _laidOver(ShapeArea under, ShapeArea over) => (
+    shape: (under.shape, over.shape),
+    pieces: () => under.pieces().followedBy(over.pieces()),
+    blend: over.blend,
+    selection: over.selection,
+    // Both asked, whether or not the first is ready ([_tracedArea]).
+    ready: () => under.ready() & over.ready(),
   );
 
   /// The shape a shape-tool drag has traced SO FAR — [copies], as
@@ -3305,10 +3395,11 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   );
 
   /// How the shape tool lays what it traced, as it is set now
-  /// ([_drawTracedShape]).
+  /// ([_drawTracedShape]) — an inside waiting for its gradient laid by the
+  /// gradient's drag, not here ([_insideWaitsForItsGradient]).
   _TracedAs get _shapeLaidAs => switch ((
     _brush.shapeDrawsWithTheBrush,
-    _brush.shapePart.laysFill,
+    _brush.shapePart.laysFill && !_insideWaitsForItsGradient,
   )) {
     (false, _) => _TracedAs.area,
     (true, false) => _TracedAs.stroke,
@@ -3516,7 +3607,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   ///
   /// ⚠️No inside under a line where the host hands no colour behind
   /// ([BrushCanvasPanel.colorBackground]) — and every host a hand draws in
-  /// hands one.
+  /// hands one. Nor an inside waiting for its gradient: the gradient's drag
+  /// lays it ([_holdTracedInside]).
   ({_Coat? inside, _Coat? line}) _shapeToolCoats(
     List<DrawnShapePath> onTheRow, {
     required bool antiAlias,
@@ -3530,12 +3622,13 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       antiAliased: antiAlias,
     );
     return (
-      inside: !part.laysFill || insideIn == null
+      inside: !part.laysFill || insideIn == null || _insideWaitsForItsGradient
           ? null
-          : _coatOf([
-              for (final path in onTheRow)
-                CanvasSelectionRegion.shape(CanvasSelectionShape(path.points)),
-            ], color: insideIn, opacity: _brush.shapeOptions.opacity),
+          : _coatOf(
+              _insidesOf(onTheRow),
+              color: insideIn,
+              opacity: _brush.shapeOptions.opacity,
+            ),
       line: !part.laysLine || _brush.shapeDrawsWithTheBrush
           ? null
           : _coatOf(
@@ -3562,6 +3655,16 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     final region? => (region: region, color: color, opacity: opacity),
     null => null,
   };
+
+  /// The insides of [onTheRow]'s outlines — a shape's path is its outline
+  /// — laid at once ([_shapeToolCoats]) or held for a gradient
+  /// ([_holdTracedInside]).
+  static List<CanvasSelectionRegion> _insidesOf(
+    List<DrawnShapePath> onTheRow,
+  ) => [
+    for (final path in onTheRow)
+      CanvasSelectionRegion.shape(CanvasSelectionShape(path.points)),
+  ];
 
   /// Paint a finished shape-fill outline — with every copy the symmetry
   /// guide made of it, as one region — filled as ONE area, as a selection

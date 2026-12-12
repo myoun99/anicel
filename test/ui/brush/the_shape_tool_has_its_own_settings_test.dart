@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_shape.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
 import 'package:anicel/src/models/corner_roundness.dart';
+import 'package:anicel/src/models/fill_gradient_options.dart';
 import 'package:anicel/src/models/line_arrowheads.dart';
 import 'package:anicel/src/models/shape_tool_options.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
@@ -64,6 +65,11 @@ void main() {
       expect(fresh.snapAngle, 45, reason: 'the eight ways');
       expect(fresh.roundness, CornerRoundness.sharp, reason: 'sharp corners');
       expect(fresh.arrowheads, LineArrowheads.none, reason: 'a line');
+      expect(
+        fresh.gradient,
+        const FillGradientOptions(),
+        reason: 'an inside in one colour',
+      );
     });
 
     test('are written and read back whole', () {
@@ -84,6 +90,12 @@ void main() {
           length: 12,
         ),
         arrowheads: LineArrowheads(ends: ArrowEnds.both, size: 32),
+        gradient: FillGradientOptions(
+          enabled: true,
+          end: FillGradientEnd.transparent,
+          reversed: true,
+          shape: FillGradientShape.radial,
+        ),
       );
       expect(ShapeToolOptions.fromJson(set.toJson()), set);
       expect(set, isNot(const ShapeToolOptions()));
@@ -124,6 +136,13 @@ void main() {
           arrowheads: const LineArrowheads(ends: ArrowEnds.end),
         ),
         fresh.copyWith(arrowheads: const LineArrowheads(size: 9)),
+        for (final gradient in const [
+          FillGradientOptions(enabled: true),
+          FillGradientOptions(end: FillGradientEnd.transparent),
+          FillGradientOptions(reversed: true),
+          FillGradientOptions(shape: FillGradientShape.radial),
+        ])
+          fresh.copyWith(gradient: gradient),
       ]) {
         expect(other, isNot(fresh));
         expect(ShapeToolOptions.fromJson(other.toJson()), other);
@@ -145,6 +164,7 @@ void main() {
         'snapAngle': 91,
         'roundness': 'round',
         'arrowheads': 'up',
+        'gradient': {'enabled': 'yes', 'end': 'sub', 'shape': 'spiral'},
       })!;
       expect(read.part, ShapePart.line, reason: 'a name nobody knows');
       expect(read.type, ShapeLineType.plain);
@@ -158,6 +178,11 @@ void main() {
       expect(read.snapAngle, 45, reason: 'past 90°');
       expect(read.roundness, CornerRoundness.sharp, reason: 'not a roundness');
       expect(read.arrowheads, LineArrowheads.none, reason: 'not heads');
+      expect(
+        read.gradient,
+        const FillGradientOptions(),
+        reason: 'not a switch, a known end, not a shape',
+      );
     });
 
     test('what is not a set of options at all reads as none', () {

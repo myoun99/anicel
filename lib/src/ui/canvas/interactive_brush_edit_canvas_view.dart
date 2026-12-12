@@ -38,7 +38,8 @@ import '../../services/brush_ground_color_mixing.dart';
 import '../../services/brush_in_and_out_along.dart';
 import '../../services/brush_fill_promotion.dart';
 import '../../services/canvas_flood_fill.dart' show FillRange, FillRangeAt;
-import '../../services/fill_gradient.dart' show FillGradientOptions;
+import '../../services/fill_gradient.dart'
+    show FillGradientBetween, FillGradientOptions;
 import '../../services/brush_live_stroke_rasterizer.dart';
 import '../../services/brush_second_stroke.dart';
 import '../../services/brush_stroke_dynamics.dart';
@@ -137,6 +138,15 @@ typedef ShapeArea = ({
 /// slot — a gradient may run to (I-160-Q3).
 typedef FillGradientInHand = ({FillGradientOptions options, int sub});
 
+/// What lands over a held range's gradient, in the same step as it — the
+/// shape tool's line over the inside it drew (🗣️I-190-Q4 「선 + 채움」 · Q6):
+/// [show]n over the gradient as it is dragged, and over none (null) while
+/// the range waits for its drag; [land]ed over it at the drag's lift.
+typedef OverTheGradient = ({
+  void Function(ShapeArea? gradient) show,
+  void Function(ShapeArea gradient) land,
+});
+
 /// This view's hand for a RANGE HELD FOR ITS GRADIENT (I-160: 「올가미같은것도
 /// 올가미로 범위고르고 그 다음 드래그」) — the fill's own hold
 /// ([_BrushEditFill]) handed out, published as [ShapeShow] is. An outline
@@ -144,8 +154,10 @@ typedef FillGradientInHand = ({FillGradientOptions options, int sub});
 /// and the press after it lays the gradient through the bucket's own press:
 /// one hold, one drag, whoever picked the range.
 abstract interface class GradientRangeHold {
-  /// Holds [range] for its gradient, marked as the bucket's held range is.
-  void hold(FillRange range);
+  /// Holds [range] for its gradient, marked as the bucket's held range is
+  /// — with what lands [over] it, in the same step as the gradient, shown
+  /// over none while the range waits.
+  void hold(FillRange range, {OverTheGradient? over});
 
   /// Whether a range is held for its gradient now — the next press is its
   /// gradient's, whichever tool's layer would have heard it.

@@ -16,6 +16,7 @@ import '../../models/brush_tip_order.dart';
 import '../../models/brush_texture_mode.dart';
 import '../../models/brush_tip_rotation_mode.dart';
 import '../../models/canvas_shape_kind.dart';
+import '../../models/fill_gradient_options.dart';
 import '../../models/per_tile.dart';
 import '../../models/shape_tool_options.dart';
 import '../../models/brush_edit_canvas_input_settings.dart';
@@ -1212,6 +1213,14 @@ class BrushToolState {
   /// 독립적인것임」 (유저 답 I-69-Q8).
   bool get shapeDrawsWithTheBrush =>
       shapePart.laysLine && shapeOptions.type == ShapeLineType.brush;
+
+  /// The gradient the fill in hand is laid with (I-160): the shape tool's
+  /// own on the shape tool (🗣️I-190-Q6), the fill tile's elsewhere — the
+  /// one a held range's next press drags, whichever tool drew the range.
+  FillGradientOptions get activeFillGradient => switch (tool) {
+    CanvasTool.shape => shapeOptions.gradient,
+    _ => fillOptions.gradient,
+  };
 
   /// The FILL's opacity, and the STAMP's (TP1).
   ///
