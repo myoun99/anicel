@@ -124,6 +124,29 @@ pub struct Engine {
     blocks: Blocks,
 }
 
+/// The blocks the device's allocator takes the GPU's memory in: from 8 MiB
+/// of the device's own (4 of the host's), each next block of a kind twice
+/// the last, up to the 256 MiB the default hint takes (wgpu-hal
+/// `AllocationSizes::from_memory_hints`; gpu-allocator 0.28
+/// `get_memblock_size`).
+///
+/// 🔬an-empty-project-already-holds-1-8-gb (관제 2026-12-12 13:40 ②): under
+/// the default hint (`Performance`) a block is 128 MiB of the device's and
+/// 64 of the host's from the first, and the allocator never gives back the
+/// last block of a kind (gpu-allocator 0.28 d3d12 `free`) — a buffer of a
+/// few KiB kept one for good. The engine alone, the kernels an empty
+/// project compiles ahead made (flutter test, RTX 4080, 12-12): 3 blocks,
+/// 256 MiB held for 1.8 MiB handed out, VRAM 172 MB and the host's 155;
+/// with these, 16 MiB of blocks, VRAM 52 and the host's 35. The Surface's
+/// same 3 blocks, 256 MiB for 9 used (검증/서피스 13:4x). Heavy work grows
+/// them back to 256 MiB a block in five blocks of a kind. ⚠️A block made
+/// is a wait on the allocator's one lock (`platform::buffer_apart`): more
+/// of them while a heavy file opens — measured as the floor is, on the
+/// Surface and the Galaxy Tab.
+const BLOCKS: wgpu::MemoryHints = wgpu::MemoryHints::Manual {
+    suballocated_device_memory_block_size: (8 << 20)..(256 << 20),
+};
+
 /// What the device's allocator said of its blocks when it was last read
 /// ([`gpu_engine_blocks`]) — every clone's, under a lock of its own that
 /// nothing waits under.
@@ -993,6 +1016,7 @@ impl Engine {
                 label: Some("gpu_engine"),
                 required_features,
                 required_limits,
+                memory_hints: BLOCKS,
                 ..Default::default()
             }))
         });
@@ -3573,9 +3597,9 @@ pub struct BlocksReport {
 ///
 /// 🗣️F-627 (브러시/렌더링 2026-12-01 04:53 · 관제 04:55 「그대로 가라」): the
 /// allocator takes the GPU's memory a block at a time and hands out of it
-/// (wgpu-hal `AllocationSizes`: 128 to 256 MiB a block of device memory
-/// under the hint the engine opens with), so what the driver bills the
-/// process is each block whole. 🔬A Galaxy Tab S9's driver billed 0.8 to
+/// (8 to 256 MiB a block of the device's memory — [`BLOCKS`]; 128 to 256
+/// till 2026-12-12), so what the driver bills the process is each block
+/// whole. 🔬A Galaxy Tab S9's driver billed 0.8 to
 /// 1.2 GB past what the app's census counted of its own (GL mtrack
 /// 1208–1490 MB against 277–413 MB, 2026-12-01 03:3x): this names the
 /// engine's share of that, which nothing said.
