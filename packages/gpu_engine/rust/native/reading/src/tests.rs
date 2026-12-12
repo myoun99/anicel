@@ -1,5 +1,14 @@
 use super::*;
 
+/// The dictionary is one for the process, and the tests run at once: each
+/// that reads or lets it go takes this first, so a let-go is not read
+/// again by another between its two looks.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+fn alone() -> std::sync::MutexGuard<'static, ()> {
+    ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 fn read(line: &str) -> String {
     draft(line)
         .into_iter()
@@ -12,35 +21,41 @@ fn read(line: &str) -> String {
 
 #[test]
 fn a_line_is_cut_into_words_and_its_kanji_read_in_hiragana() {
+    let _alone = alone();
     assert_eq!(read("今日は良い天気ですね"), "今日[きょう]は良い[よい]天気[てんき]ですね");
     assert_eq!(read("扉を開けろ"), "扉[とびら]を開けろ[あけろ]");
 }
 
 #[test]
 fn a_word_with_no_kanji_is_written_as_it_is() {
+    let _alone = alone();
     let words = draft("カメラはもうまわってる!");
     assert!(words.iter().all(|word| word.reading.is_none()), "{words:?}");
 }
 
 #[test]
 fn it_is_a_draft_a_hand_puts_right() {
+    let _alone = alone();
     // IPADIC's own readings, wrong for these — what the hand corrects.
     assert_eq!(read("一人"), "一[いち]人[にん]");
 }
 
 #[test]
 fn the_words_put_together_are_the_line() {
+    let _alone = alone();
     let line = "二十歳の誕生日に東京へ行った。";
     assert_eq!(draft(line).into_iter().map(|w| w.surface).collect::<String>(), line);
 }
 
 #[test]
 fn an_empty_line_has_no_words() {
+    let _alone = alone();
     assert!(draft("").is_empty());
 }
 
 #[test]
 fn the_dictionary_is_let_go_and_read_again() {
+    let _alone = alone();
     draft("猫");
     assert!(is_held());
     release();
@@ -57,6 +72,7 @@ fn katakana_moves_to_hiragana_and_the_long_mark_stays() {
 
 #[test]
 fn the_c_door_says_each_word_and_its_reading() {
+    let _alone = alone();
     let line = "猫を見た";
     let mut out = vec![0u8; 256];
     // SAFETY: both buffers live, of their lengths.
