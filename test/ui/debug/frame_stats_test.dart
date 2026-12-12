@@ -378,6 +378,19 @@ void main() {
       );
     });
 
+    test('whose the bakes are stands on a row of its own whether or not '
+        'a region took any: none reads as a dash (F-656)', () {
+      FrameStats.debugFeed(<FrameTiming>[_frame(uiMs: 1, rasterMs: 1)]);
+      FrameStats.publish();
+      final stats = FrameStats.latest.value!;
+      expect(
+        stats.regionsTaken,
+        isEmpty,
+        reason: '⛔premise: no region took an image in this file',
+      );
+      expect(FrameStatsLines.caches(stats), contains('retook  —'));
+    });
+
     test('the bakes are told as totals too: two readings apart say what '
         'the work between them took, where the rate says the moment (F-656)',
         () {

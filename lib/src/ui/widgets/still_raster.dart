@@ -14,6 +14,10 @@ import 'drawn_again_when_the_screen_stands.dart';
 import 'raster_grid_fit.dart';
 import 'static_raster.dart';
 
+/// A region's images taken since the app started, and their bytes
+/// ([StillRaster.censusTakenByRegion]).
+typedef RegionTaken = ({int takes, int bytes});
+
 /// A REGION of the window drawn from ONE image while it stays the same —
 /// the raster cache Impeller does not have.
 ///
@@ -164,6 +168,17 @@ class StillRaster extends SingleChildRenderObjectWidget {
   /// moment it is read, and a run read after it settles says 0/s.
   static int get censusBytesTaken => _bytesTakenEver;
   static int _bytesTakenEver = 0;
+
+  /// What each region has taken since the app started — its images and
+  /// their bytes — by its name ([debugLabel]): two readings apart name the
+  /// regions a stretch of work retook, where [censusBytesTaken] sums them.
+  ///
+  /// 🔬검증/서피스 12-12 11:5x (card F-656): a tool switched retook about
+  /// 1 Mpx a time and a stroke and its undos 10–13 Mpx, with the conte on
+  /// the floor and off it alike — and the sum could not say whose.
+  static Map<String, RegionTaken> get censusTakenByRegion =>
+      Map.unmodifiable(_takenByRegion);
+  static final _takenByRegion = <String, RegionTaken>{};
 
   /// The frame the last image of ANY region was taken on — one a frame. A
   /// snapshot cost a fixed price on the real Windows app (1.6–2.0 ms of
@@ -946,8 +961,14 @@ class _StillLayer extends TickSceneLayer {
       _imageSignature = signature;
       _capturedAt = _frame;
       _noteWhoWasTakenBack(layout.live);
+      final bytes = _strata?.bytes ?? 0;
       StillRaster._capturesEver += 1;
-      StillRaster._bytesTakenEver += _strata?.bytes ?? 0;
+      StillRaster._bytesTakenEver += bytes;
+      StillRaster._takenByRegion.update(
+        _owner.debugLabel,
+        (taken) => (takes: taken.takes + 1, bytes: taken.bytes + bytes),
+        ifAbsent: () => (takes: 1, bytes: bytes),
+      );
       // 🔬A region's image is a bake too, told by its cause as a surface's
       // is (검증/서피스 12-11 13:2x, card F-656): on Impeller it is the only
       // kind there is, and the debug window's bakes said `none` in all 562

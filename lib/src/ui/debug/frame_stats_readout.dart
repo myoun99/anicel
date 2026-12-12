@@ -311,6 +311,16 @@ abstract final class FrameStatsLines {
           'hydrate ${_msOf(since.first.hydratedMicros)} ms',
   };
 
+  /// Each region's takes since the app started and their megapixels:
+  /// `dock:center 12 · 3.41`.
+  static String _regionsWords(List<RegionTakenSince> regions) =>
+      regions.isEmpty
+      ? '—'
+      : [
+          for (final (:region, :takes, :megapixels) in regions)
+            '$region $takes · ${megapixels.toStringAsFixed(2)}',
+        ].join('  ');
+
   /// The retained raster: the layer and picture caches and the bakes.
   static List<String> caches(FrameStatsSnapshot stats) => <String>[
     'layer   cache ${stats.layerCacheCount}  '
@@ -330,6 +340,10 @@ abstract final class FrameStatsLines {
         '${stats.bakesPerSecond.toStringAsFixed(1)}/s  '
         'Σ ${stats.bakesEver} · '
         '${stats.bakedMegapixelsEver.toStringAsFixed(2)} Mpx',
+    // Whose the Σ is, region by region, most megapixels first — two Copies
+    // apart name what the work between them retook (F-656). Its row always
+    // there: none taken reads as a dash.
+    'retook  ${_regionsWords(stats.regionsTaken)}',
     // Its row always there (no UI that pops into existence): none blocked
     // reads as a zero.
     'blocked ${stats.blockedSurfaces} surfaces  '

@@ -8,6 +8,8 @@ import 'package:anicel/src/models/onion_skin_settings.dart';
 import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/tools_panel.dart';
+import 'package:anicel/src/ui/debug/frame_stats.dart';
+import 'package:anicel/src/ui/debug/frame_stats_readout.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/debug/repaint_cause.dart';
 import 'package:anicel/src/ui/panels/onion_skin_panel.dart';
@@ -449,6 +451,95 @@ void main() {
       reason: 'taken twice, the total says both',
     );
     expect(region.rasterBytes, image, reason: 'held, it is the one image');
+  });
+
+  testWidgets('each region\'s takes are told by its name, and the debug '
+      'window says whose the Σ is, most megapixels first (F-656)', (
+    tester,
+  ) async {
+    RegionTaken takenBy(String region) =>
+        StillRaster.censusTakenByRegion[region] ?? (takes: 0, bytes: 0);
+    expect(
+      [takenBy('f656-narrow'), takenBy('f656-wide')],
+      [(takes: 0, bytes: 0), (takes: 0, bytes: 0)],
+      reason: '⛔premise: names no other test took under',
+    );
+    await pumpSurface(
+      tester,
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Expanded(
+            child: StillRaster(debugLabel: 'f656-narrow', child: _box()),
+          ),
+          Expanded(
+            flex: 3,
+            child: StillRaster(
+              debugLabel: 'f656-wide',
+              child: _box(color: _blue),
+            ),
+          ),
+        ],
+      ),
+      left: _left,
+      width: _width,
+      height: _height,
+    );
+    for (var still = 1; still <= StillRaster.stillFrames; still += 1) {
+      await _frame(tester);
+    }
+    final regions = _regionsByLabel(tester);
+    final narrow = regions['f656-narrow']!;
+    final wide = regions['f656-wide']!;
+    expect(
+      [narrow.debugCaptureCount, wide.debugCaptureCount],
+      [1, 1],
+      reason: '⛔premise: each taken once',
+    );
+    expect(
+      wide.rasterBytes,
+      greaterThan(narrow.rasterBytes),
+      reason: '⛔premise: the wide one holds more',
+    );
+    expect(takenBy('f656-narrow'), (takes: 1, bytes: narrow.rasterBytes));
+    expect(takenBy('f656-wide'), (takes: 1, bytes: wide.rasterBytes));
+
+    FrameStats.reset();
+    addTearDown(FrameStats.reset);
+    FrameStats.debugFeed(<ui.FrameTiming>[
+      ui.FrameTiming(
+        vsyncStart: 0,
+        buildStart: 0,
+        buildFinish: 1000,
+        rasterStart: 1000,
+        rasterFinish: 2000,
+        rasterFinishWallTime: 2000,
+      ),
+    ]);
+    FrameStats.publish();
+    final stats = FrameStats.latest.value!;
+    final told = [for (final taken in stats.regionsTaken) taken.region];
+    expect(
+      told.indexOf('f656-wide'),
+      lessThan(told.indexOf('f656-narrow')),
+      reason: 'most megapixels first, whichever was taken first',
+    );
+    String said(String region) {
+      final (:takes, :bytes) = takenBy(region);
+      return '$region $takes · ${(bytes / 4 / 1e6).toStringAsFixed(2)}';
+    }
+
+    expect(
+      FrameStatsLines.caches(stats),
+      contains(
+        allOf(
+          startsWith('retook  '),
+          contains(said('f656-wide')),
+          contains(said('f656-narrow')),
+        ),
+      ),
+      reason: 'whose the Σ is, read off the window by a Copy',
+    );
   });
 
   testWidgets('taking an image asks for no frame of its own', (tester) async {
