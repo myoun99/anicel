@@ -314,10 +314,6 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
     );
   }
 
-  // 🗣️F-496 ③ (유저 2026-10-28): 「대사 오프셋/글자별 코마 기능 … 글자별
-  // 코마는 기본값 3코마, 오프셋은 기본값 0(1코마째부터 시작)」 — each a count
-  // of frames, typed in the app's one count field (I-24: 「여러곳에서 쓰일테니
-  // 공용화」).
   /// The line in kana as the timesheet writes it (I-217-Q2): the draft, or
   /// what a hand made of it — and under it, always in its place, the word
   /// that a hand's reading is of an older line, and the draft offered back.
@@ -325,44 +321,44 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
     final theme = Theme.of(context);
     final old = seReadingIsOld(_hand, _dialogue);
     final toDraft = _hand == null ? null : _backToTheDraft;
-    return AppWindowField(
-      label: strings.seReadingLabel,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            key: const ValueKey<String>('se-reading-field'),
-            controller: _readingController,
-            onSubmitted: (_) => _submit(),
-            inputFormatters: typedText(),
-          ),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  old ? strings.seReadingOld : '',
-                  key: const ValueKey<String>('se-reading-old'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.error,
-                  ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppWindowTextField(
+          label: strings.seReadingLabel,
+          fieldKey: const ValueKey<String>('se-reading-field'),
+          controller: _readingController,
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                old ? strings.seReadingOld : '',
+                key: const ValueKey<String>('se-reading-old'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error,
                 ),
               ),
-              ControlPressClaim(
-                onPressed: toDraft,
-                child: TextButton(
-                  key: const ValueKey<String>('se-reading-to-draft'),
-                  onPressed: silentPress(toDraft),
-                  child: Text(strings.seReadingToDraft),
-                ),
+            ),
+            ControlPressClaim(
+              onPressed: toDraft,
+              child: TextButton(
+                key: const ValueKey<String>('se-reading-to-draft'),
+                onPressed: silentPress(toDraft),
+                child: Text(strings.seReadingToDraft),
               ),
-            ],
-          ),
-        ],
-      ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
+  // 🗣️F-496 ③ (유저 2026-10-28): 「대사 오프셋/글자별 코마 기능 … 글자별
+  // 코마는 기본값 3코마, 오프셋은 기본값 0(1코마째부터 시작)」 — each a count
+  // of frames, typed in the app's one count field (I-24: 「여러곳에서 쓰일테니
+  // 공용화」).
   Widget _spacingField(AppStrings strings) {
     Widget count(
       String keyPrefix,
