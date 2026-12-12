@@ -19,6 +19,7 @@ import 'timesheet_ink_controller.dart';
 import 'timesheet_ink_layer.dart';
 import 'timesheet_strata.dart';
 import 'timesheet_words_in.dart';
+import '../widgets/dialogue_reader_hold.dart';
 
 /// A CUT'S TIMESHEET AS IT IS EDITED, over a snapped view: the strata, the
 /// header boxes and memo bands typed in place, the ink windows while the
@@ -76,105 +77,107 @@ class TimesheetPaper extends StatelessWidget {
     final inkController = this.inkController;
     final inkTool = this.inkTool;
     final drawing = inkController != null && inkTool != null;
-    return SheetInkStrokesHold(
-      builder: (context, strokes) => Stack(
-        children: [
-          // The sheet paints in strata (UI-R10 #9, the PSD layering live):
-          // the printed FORM below, the CONTENT above, the saved INK over
-          // both — each re-recorded only when what it prints changes.
-          //
-          // Each stratum is baked rather than merely boundaried. This panel
-          // measured 13.1 ms/frame of raster — 47% of the whole app's — while
-          // sitting perfectly still, because a boundary stops the UI thread
-          // re-RECORDING and does nothing about the GPU re-EXECUTING. The
-          // form alone is ~334 lines and ~111 text paragraphs of B4 sheet at
-          // every frame the app happens to produce.
-          Positioned.fill(
-            child: TimesheetStrata(
-              layout: layout,
-              viewport: views.shown,
-              words: timesheetWordsIn(
-                session.languageSettings.value.notationLanguage,
-              ),
-              dragPreview: session.dragPreview,
-              cutId: cutId,
-              imageFor: imageFor,
-              imageRepaint: imageRepaint,
-            ),
-          ),
-          // Its ink over them, the brush on or off (F-215): the switch mounts
-          // the windows that take strokes, above the header's editors.
-          if (inkController != null)
+    return DialogueReaderHold(
+      child: SheetInkStrokesHold(
+        builder: (context, strokes) => Stack(
+          children: [
+            // The sheet paints in strata (UI-R10 #9, the PSD layering live):
+            // the printed FORM below, the CONTENT above, the saved INK over
+            // both — each re-recorded only when what it prints changes.
+            //
+            // Each stratum is baked rather than merely boundaried. This panel
+            // measured 13.1 ms/frame of raster — 47% of the whole app's — while
+            // sitting perfectly still, because a boundary stops the UI thread
+            // re-RECORDING and does nothing about the GPU re-EXECUTING. The
+            // form alone is ~334 lines and ~111 text paragraphs of B4 sheet at
+            // every frame the app happens to produce.
             Positioned.fill(
-              child: TimesheetInkScreens(
-                key: const ValueKey<String>('timesheet-ink-screens'),
-                controller: inkController,
+              child: TimesheetStrata(
                 layout: layout,
-                cutId: cutId,
-                views: views,
-                surfaceOf: (window) => inkController.shownSurfaceFor(
-                  null,
-                  window.key,
-                  drawing: drawing,
+                viewport: views.shown,
+                words: timesheetWordsIn(
+                  session.languageSettings.value.notationLanguage,
                 ),
-                strokes: strokes,
-                imageFor: imageFor,
-                imageRepaint: imageRepaint,
-                photoHold: session.sheetPhotoHold,
-              ),
-            ),
-          // Under the ink windows: reachable exactly when the brush is off
-          // (the switch doubles as the edit-mode switch).
-          Positioned.fill(
-            child: TimesheetHeaderEditLayer(
-              key: const ValueKey<String>('timesheet-header-edit-layer'),
-              layout: layout,
-              viewport: views.shown,
-              onMemoCommitted: (page, side, memo) =>
-                  session.cutVerbs.updateCutNote(
-                    cutId: cutId,
-                    page: page,
-                    side: side,
-                    note: memo,
-                  ),
-              headerCommits: _headerCommits(),
-            ),
-          ),
-          if (drawing)
-            Positioned.fill(
-              // The tool-state boundary (R18 UI-3): the brush reaches only
-              // this small overlay — the sheet document above never rebuilds
-              // for it — and since H40 ② (2026-09-24) not even the overlay
-              // does: its windows read the brush when a stroke starts.
-              child: TimesheetInkLayer(
-                key: const ValueKey<String>('timesheet-ink-layer'),
-                controller: inkController,
-                layout: layout,
+                dragPreview: session.dragPreview,
                 cutId: cutId,
-                brushToolState: inkTool,
-                historyManager: session.historyManager,
-                viewport: views.live,
-                strokeActive: strokeHold,
-                cacheInvalidationSink: cacheInvalidationSink,
                 imageFor: imageFor,
                 imageRepaint: imageRepaint,
-                strokes: strokes,
-                photoHold: session.sheetPhotoHold,
               ),
             ),
-          // A pool picture dropped on a page is its photo (I-97).
-          if (inkController != null)
+            // Its ink over them, the brush on or off (F-215): the switch mounts
+            // the windows that take strokes, above the header's editors.
+            if (inkController != null)
+              Positioned.fill(
+                child: TimesheetInkScreens(
+                  key: const ValueKey<String>('timesheet-ink-screens'),
+                  controller: inkController,
+                  layout: layout,
+                  cutId: cutId,
+                  views: views,
+                  surfaceOf: (window) => inkController.shownSurfaceFor(
+                    null,
+                    window.key,
+                    drawing: drawing,
+                  ),
+                  strokes: strokes,
+                  imageFor: imageFor,
+                  imageRepaint: imageRepaint,
+                  photoHold: session.sheetPhotoHold,
+                ),
+              ),
+            // Under the ink windows: reachable exactly when the brush is off
+            // (the switch doubles as the edit-mode switch).
             Positioned.fill(
-              child: SheetPhotoDrop(
-                session: session,
-                ink: inkController,
-                windows: () =>
-                    timesheetInkWindows(layout: layout, cutId: cutId),
-                viewport: views.live,
-                cacheInvalidationSink: cacheInvalidationSink,
+              child: TimesheetHeaderEditLayer(
+                key: const ValueKey<String>('timesheet-header-edit-layer'),
+                layout: layout,
+                viewport: views.shown,
+                onMemoCommitted: (page, side, memo) =>
+                    session.cutVerbs.updateCutNote(
+                      cutId: cutId,
+                      page: page,
+                      side: side,
+                      note: memo,
+                    ),
+                headerCommits: _headerCommits(),
               ),
             ),
-        ],
+            if (drawing)
+              Positioned.fill(
+                // The tool-state boundary (R18 UI-3): the brush reaches only
+                // this small overlay — the sheet document above never rebuilds
+                // for it — and since H40 ② (2026-09-24) not even the overlay
+                // does: its windows read the brush when a stroke starts.
+                child: TimesheetInkLayer(
+                  key: const ValueKey<String>('timesheet-ink-layer'),
+                  controller: inkController,
+                  layout: layout,
+                  cutId: cutId,
+                  brushToolState: inkTool,
+                  historyManager: session.historyManager,
+                  viewport: views.live,
+                  strokeActive: strokeHold,
+                  cacheInvalidationSink: cacheInvalidationSink,
+                  imageFor: imageFor,
+                  imageRepaint: imageRepaint,
+                  strokes: strokes,
+                  photoHold: session.sheetPhotoHold,
+                ),
+              ),
+            // A pool picture dropped on a page is its photo (I-97).
+            if (inkController != null)
+              Positioned.fill(
+                child: SheetPhotoDrop(
+                  session: session,
+                  ink: inkController,
+                  windows: () =>
+                      timesheetInkWindows(layout: layout, cutId: cutId),
+                  viewport: views.live,
+                  cacheInvalidationSink: cacheInvalidationSink,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

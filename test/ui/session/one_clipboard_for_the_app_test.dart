@@ -172,6 +172,7 @@ void main() {
           seName: 'B',
           seTypes: SeLineTypes.allOn,
           spacing: SeDialogueSpacing.standard,
+          reading: null,
         ),
       );
 

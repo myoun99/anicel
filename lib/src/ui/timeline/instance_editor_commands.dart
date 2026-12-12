@@ -13,6 +13,7 @@ import '../../models/layer.dart' show Layer;
 import '../../models/layer_kind.dart';
 import '../../models/property_track.dart' show KeySidesEdit, KeyTypePick;
 import '../../models/layer_id.dart';
+import '../../models/dialogue_reading.dart';
 import '../../models/se_dialogue_spacing.dart';
 import '../../models/se_line_type.dart';
 import '../../models/timeline_coverage.dart'
@@ -348,6 +349,7 @@ Future<void> _editSeLabel(
     initialDialogue: session.selectedFrameName ?? '',
     initialSeTypes: session.seEntries.selectedFrameSeTypes,
     initialSpacing: session.seEntries.selectedFrameSeSpacing,
+    initialReading: session.seEntries.selectedFrameSeReading,
     blockFrames: blockFrames,
     // The cut the timeline shows — its のりしろ too, which plays over the
     // cut in front.
@@ -502,6 +504,7 @@ Future<void> editSeEntryInstance(
     initialDialogue: entry.name ?? '',
     initialSeTypes: entry.seTypes,
     initialSpacing: entry.seSpacing,
+    initialReading: entry.seReading,
     blockFrames: block.length,
     cuts: opening.cuts,
     initialCutId: opening.atFrame,
@@ -535,6 +538,7 @@ Future<void> _editSeEntryWithDialog(
   required String initialDialogue,
   required SeLineTypes initialSeTypes,
   required SeDialogueSpacing initialSpacing,
+  required SeReading? initialReading,
   required int blockFrames,
   required List<Cut> cuts,
   required CutId? initialCutId,
@@ -553,6 +557,7 @@ Future<void> _editSeEntryWithDialog(
       initialDialogue: initialDialogue,
       initialSeTypes: initialSeTypes,
       initialSpacing: initialSpacing,
+      initialReading: initialReading,
       blockFrames: blockFrames,
       frameRate: session.projectSettings.projectFrameRate,
       // The count windows' entry, kept as theirs is (I-24-open-entry-Q1).
@@ -573,6 +578,7 @@ Future<void> _editSeEntryWithDialog(
     seName: seName,
     seTypes: result.seTypes,
     spacing: result.spacing,
+    reading: result.reading,
   ));
   // ⚠️The offsets and gains BEFORE the unlink: a token is the clip's index,
   // and taking a sound off shifts every index after it.

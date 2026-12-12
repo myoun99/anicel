@@ -273,7 +273,7 @@ class _TimesheetSePass {
     }
     paintDialogueFitColumn(
       canvas,
-      start.label ?? '',
+      sheetDialogueOf(start.label ?? '', start.seReading),
       topCenter: Offset(centerX, spanTop),
       extent: spanBottom - spanTop,
       frames: frames,

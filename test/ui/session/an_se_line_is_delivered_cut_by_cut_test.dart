@@ -48,6 +48,7 @@ _Across _aLineAcrossTwoCuts() {
       seName: 'A子',
       seTypes: SeLineTypes.allOn,
       spacing: SeDialogueSpacing.standard,
+      reading: null,
     ),
   );
   return (s: s, first: first, second: second, row: row);
@@ -68,6 +69,7 @@ void _deliver(_Across a, SeLineTypes types) =>
         seName: 'A子',
         seTypes: types,
         spacing: SeDialogueSpacing.standard,
+        reading: null,
       ),
     );
 
@@ -268,7 +270,12 @@ void main() {
         a.row,
         _lineOf(a).id,
         dialogue: 'やめて',
-        fields: (seName: 'A子', seTypes: SeLineTypes.allOn, spacing: own),
+        fields: (
+          seName: 'A子',
+          seTypes: SeLineTypes.allOn,
+          spacing: own,
+          reading: null,
+        ),
       );
       a.s.selectCut(a.second.id);
       a.s.selectLayer(a.row);

@@ -992,6 +992,7 @@ class MediaPool {
         seName: nameTag,
         seTypes: frame.seTypes,
         spacing: frame.seSpacing,
+        reading: frame.seReading,
       ),
     );
   }

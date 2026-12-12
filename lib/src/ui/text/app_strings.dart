@@ -468,6 +468,9 @@ enum AppStrings {
   String get seNameLabel => _s('seNameLabel');
   String get seTypeLabel => _s('seTypeLabel');
   String get seDialogueLabel => _s('seDialogueLabel');
+  String get seReadingLabel => _s('seReadingLabel');
+  String get seReadingOld => _s('seReadingOld');
+  String get seReadingToDraft => _s('seReadingToDraft');
   String get seDialogueOffsetLabel => _s('seDialogueOffsetLabel');
   String get seKomaPerGlyphLabel => _s('seKomaPerGlyphLabel');
   String get seLinkedAudioLabel => _s('seLinkedAudioLabel');
@@ -2820,6 +2823,9 @@ enum AppStrings {
     'seNameLabel': 'Name (speaker — blank hides the box)',
     'seTypeLabel': 'Type',
     'seDialogueLabel': 'Dialogue',
+    'seReadingLabel': 'Reading',
+    'seReadingOld': 'The dialogue changed after this reading was written',
+    'seReadingToDraft': 'Back to the draft',
     'seDialogueOffsetLabel': 'Dialogue offset',
     'seKomaPerGlyphLabel': 'Frames per character',
     'seLinkedAudioLabel': 'Linked audio',
@@ -4534,6 +4540,9 @@ enum AppStrings {
     'seNameLabel': '名前（話者 — 空欄でボックス非表示）',
     'seTypeLabel': 'タイプ',
     'seDialogueLabel': 'セリフ',
+    'seReadingLabel': '読み',
+    'seReadingOld': '読みを書いた後でセリフが変わりました',
+    'seReadingToDraft': '下書きに戻す',
     'seDialogueOffsetLabel': 'セリフのオフセット',
     'seKomaPerGlyphLabel': '1文字のコマ数',
     'seLinkedAudioLabel': 'リンクされた音声',
@@ -6670,6 +6679,9 @@ enum AppStrings {
     'seNameLabel': '이름 (화자 — 비우면 박스 숨김)',
     'seTypeLabel': '타입',
     'seDialogueLabel': '대사',
+    'seReadingLabel': '읽기',
+    'seReadingOld': '이 읽기를 쓴 뒤에 대사가 바뀌었습니다',
+    'seReadingToDraft': '초안으로 되돌리기',
     'seDialogueOffsetLabel': '대사 오프셋',
     'seKomaPerGlyphLabel': '글자별 코마',
     'seLinkedAudioLabel': '링크된 오디오',
@@ -8824,6 +8836,9 @@ enum AppStrings {
     'seNameLabel': 'Nom (locuteur — vide masque le cadre)',
     'seTypeLabel': 'Type',
     'seDialogueLabel': 'Dialogue',
+    'seReadingLabel': 'Lecture',
+    'seReadingOld': 'Le dialogue a changé après l’écriture de cette lecture',
+    'seReadingToDraft': 'Revenir au brouillon',
     'seDialogueOffsetLabel': 'Décalage du dialogue',
     'seKomaPerGlyphLabel': 'Images par caractère',
     'seLinkedAudioLabel': 'Audio lié',
@@ -11144,6 +11159,9 @@ enum AppStrings {
     'seNameLabel': '名称（说话者 — 留空则隐藏名条）',
     'seTypeLabel': '类型',
     'seDialogueLabel': '台词',
+    'seReadingLabel': '读音',
+    'seReadingOld': '写下读音后台词已更改',
+    'seReadingToDraft': '恢复为草稿',
     'seDialogueOffsetLabel': '台词偏移',
     'seKomaPerGlyphLabel': '每字帧数',
     'seLinkedAudioLabel': '已链接音频',

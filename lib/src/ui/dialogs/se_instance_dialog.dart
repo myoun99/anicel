@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../../models/app_frame_count_settings.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
+import '../../models/dialogue_reading.dart';
 import '../../models/project_frame_rate.dart';
 import '../../models/se_dialogue_spacing.dart';
 import '../../models/se_line_type.dart';
 import '../../services/audio/audio_peaks_extractor.dart';
+import '../../services/dialogue_reader.dart';
 import '../text/app_strings.dart';
 import '../widgets/app_window.dart';
 import '../widgets/ellipsis_text.dart';
@@ -41,6 +43,7 @@ class SeInstanceDialogResult {
     required this.dialogue,
     this.seTypes = SeLineTypes.allOn,
     this.spacing = SeDialogueSpacing.standard,
+    this.reading,
     this.unlinkedAudioTokens = const {},
     this.audioOffsets = const {},
     this.audioGains = const {},
@@ -55,6 +58,10 @@ class SeInstanceDialogResult {
 
   /// Where the line's glyphs stand on the block (F-496 ③).
   final SeDialogueSpacing spacing;
+
+  /// The reading a hand wrote for the line (I-217-Q2) — null where the
+  /// window shows the draft.
+  final SeReading? reading;
 
   /// The [SeInstanceAudioLink.token]s of the sounds unlinked in this
   /// sitting. Empty on every dialog that never showed one — unlinking is a
@@ -87,6 +94,7 @@ class SeInstanceDialog extends StatefulWidget {
     this.previewAxis = Axis.horizontal,
     this.linkedAudio = const [],
     this.initialSpacing = SeDialogueSpacing.standard,
+    this.initialReading,
     this.blockFrames,
     this.frameRate = ProjectFrameRate.fps24,
     this.onCountEntryChanged,
@@ -94,6 +102,10 @@ class SeInstanceDialog extends StatefulWidget {
 
   final String initialSeName;
   final String initialDialogue;
+
+  /// The reading a hand wrote for the line (I-217-Q2), or null for the
+  /// draft.
+  final SeReading? initialReading;
 
   /// The deliveries the block has (I-20, F-386) — ON for one that never
   /// chose.
@@ -149,15 +161,55 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
     text: widget.initialDialogue,
   );
 
+  /// The reading a hand wrote — the one the window opened with, or one
+  /// written in this sitting — and none while the field shows the draft.
+  late SeReading? _hand = widget.initialReading;
+
+  late final TextEditingController _readingController = TextEditingController(
+    text: _hand?.kana ?? DialogueReader.kanaDraftOf(widget.initialDialogue),
+  );
+
   @override
   void initState() {
     super.initState();
+    DialogueReader.hold();
     // Live preview: repaint on every keystroke.
     _seNameController.addListener(_onFieldsChanged);
-    _dialogueController.addListener(_onFieldsChanged);
+    _dialogueController.addListener(_onDialogueChanged);
+    _readingController.addListener(_onReadingChanged);
   }
 
   void _onFieldsChanged() => setState(() {});
+
+  /// 🗣️I-217-Q2 (유저 2026-12-12 → a): a line no hand read is read again as
+  /// it is typed; a line a hand read keeps its reading, and the field says
+  /// it is old ([seReadingIsOld]).
+  void _onDialogueChanged() {
+    if (_hand == null) {
+      _showReading(DialogueReader.kanaDraftOf(_dialogue));
+    }
+    setState(() {});
+  }
+
+  /// A hand that changes the reading writes it for the line as it stands.
+  void _onReadingChanged() {
+    final kana = _readingController.text;
+    if (kana == (_hand?.kana ?? DialogueReader.kanaDraftOf(_dialogue))) {
+      return;
+    }
+    setState(() => _hand = (kana: kana, line: _dialogue.trim()));
+  }
+
+  void _showReading(String kana) {
+    if (_readingController.text != kana) {
+      _readingController.text = kana;
+    }
+  }
+
+  void _backToTheDraft() {
+    setState(() => _hand = null);
+    _showReading(DialogueReader.kanaDraftOf(_dialogue));
+  }
 
   /// The dialogue as typed, which the preview shows and OK keeps: every
   /// space is a glyph's place on the block, the ends' too. 🗣️F-484 (유저
@@ -170,6 +222,8 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
   void dispose() {
     _seNameController.dispose();
     _dialogueController.dispose();
+    _readingController.dispose();
+    DialogueReader.letGo();
     super.dispose();
   }
 
@@ -203,6 +257,7 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
         dialogue: _dialogue,
         seTypes: _seTypes.shownIn([for (final cut in widget.cuts) cut.id]),
         spacing: _spacing,
+        reading: _hand,
         unlinkedAudioTokens: Set.unmodifiable(_unlinked),
         audioOffsets: Map.unmodifiable({
           for (final MapEntry(key: token, value: offset) in _offsets.entries)
@@ -263,6 +318,52 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
   // 코마는 기본값 3코마, 오프셋은 기본값 0(1코마째부터 시작)」 — each a count
   // of frames, typed in the app's one count field (I-24: 「여러곳에서 쓰일테니
   // 공용화」).
+  /// The line in kana as the timesheet writes it (I-217-Q2): the draft, or
+  /// what a hand made of it — and under it, always in its place, the word
+  /// that a hand's reading is of an older line, and the draft offered back.
+  Widget _readingField(AppStrings strings) {
+    final theme = Theme.of(context);
+    final old = seReadingIsOld(_hand, _dialogue);
+    return AppWindowField(
+      label: strings.seReadingLabel,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            key: const ValueKey<String>('se-reading-field'),
+            controller: _readingController,
+            onSubmitted: (_) => _submit(),
+            inputFormatters: typedText(),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  old ? strings.seReadingOld : '',
+                  key: const ValueKey<String>('se-reading-old'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+              ),
+              ControlPressClaim(
+                onPressed: _hand == null ? null : _backToTheDraft,
+                child: TextButton(
+                  key: const ValueKey<String>('se-reading-to-draft'),
+                  onPressed: _hand == null
+                      ? null
+                      : silentPress(_backToTheDraft),
+                  child: Text(strings.seReadingToDraft),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _spacingField(AppStrings strings) {
     Widget count(
       String keyPrefix,
@@ -411,6 +512,8 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
             controller: _dialogueController,
             autofocus: true,
           ),
+          const SizedBox(height: 12),
+          _readingField(strings),
           const SizedBox(height: 12),
           _spacingField(strings),
           const SizedBox(height: 12),

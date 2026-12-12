@@ -2,6 +2,7 @@ import '../core/collection_equality.dart' show mapEquals;
 import '../core/frozen_collections.dart';
 import '../core/read_each_once.dart';
 import 'cut_id.dart';
+import 'dialogue_reading.dart';
 import 'se_dialogue_spacing.dart';
 
 /// An SE block's DELIVERY (I-20): the speaker on screen, off it, or inside
@@ -144,10 +145,12 @@ final class SeLineTypes {
 }
 
 /// An SE block's own fields besides its dialogue — the speaker's name, the
-/// delivery in each cut and where the dialogue's glyphs stand (F-496) —
-/// written together with the dialogue, as one edit.
+/// delivery in each cut, where the dialogue's glyphs stand (F-496) and the
+/// reading a hand wrote for it (I-217-Q2) — written together with the
+/// dialogue, as one edit.
 typedef SeEntryFields = ({
   String? seName,
   SeLineTypes seTypes,
   SeDialogueSpacing spacing,
+  SeReading? reading,
 });

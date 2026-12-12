@@ -9,6 +9,7 @@ import '../../models/sheet_marks.dart';
 import '../../models/sheet_paint_layer.dart';
 import '../../models/timesheet_document.dart';
 import '../../models/timesheet_words.dart';
+import '../../services/dialogue_reader.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageRun;
 import 'timesheet_document_painter.dart';
 
@@ -59,6 +60,8 @@ void paintTimesheetPage(
     ..scale(width / page.width, height / page.height)
     ..translate(-page.left, -page.top)
     ..clipRect(page);
+  // A page's dialogue is read with the dictionary loaded once.
+  DialogueReader.hold();
   for (final stratum in SheetStratum.values) {
     final drawn = {
       for (final layer in stratum.layers)
@@ -68,5 +71,6 @@ void paintTimesheetPage(
       painterOf(drawn).paint(canvas, layout.documentSize);
     }
   }
+  DialogueReader.letGo();
   canvas.restore();
 }
