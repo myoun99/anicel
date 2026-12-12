@@ -416,9 +416,15 @@ class _InteractiveCanvasBuild {
       // I-37: stood on a folder, a transform takes up every drawing row
       // inside it — the same ladder's answer at the playhead.
       transformCelsUnderfoot: session.pixelVerbs.transformCelsUnderfoot,
-      // F-564: the frame range is the one input of that answer the host is
-      // not built again for.
-      transformCelsUnderfootChanges: session.frameRangeSelection,
+      // F-564: the inputs of that answer the host is not built again for —
+      // the frame range, and a step the host is handed back across
+      // ([_FrameRetargetScope]): stood on a folder or a range, the cels a
+      // box walked onto lifts are another frame's though the cel stood on
+      // is not (I-37 · F-329).
+      transformCelsUnderfootChanges: Listenable.merge([
+        session.frameRangeSelection,
+        _state._frameTurnedTo,
+      ]),
       // F-293: the cut tool's stamp lands where 픽셀 붙여넣기 lands — the
       // ground is read by the one that reads it for the paste.
       pieceGround: session.pixelVerbs.pieceGround,

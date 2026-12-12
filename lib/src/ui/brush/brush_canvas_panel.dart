@@ -510,9 +510,10 @@ class BrushCanvasPanel extends StatefulWidget {
   transformCelsUnderfoot;
 
   /// Says [transformCelsUnderfoot]'s answer may have changed with no build
-  /// of this panel — a frame range taken on the timeline. The playhead and
-  /// the row stood on build the panel again; the range did not, so an open
-  /// box never heard it.
+  /// of this panel — a frame range taken on the timeline, or a step of the
+  /// playhead that moves nothing the host stands on (the host is handed
+  /// back as it was, `_FrameRetargetScope`). The row stood on builds the
+  /// panel again; the range did not, so an open box never heard it.
   ///
   /// 🗣️F-564 (유저 2026-11-04): 「변형중 다른행 블록 선택하면 바로 그게
   /// 라이브로 반영되게. 지금은 변형중 다른행블록 선택하면 확정해야 바뀜」. Only
