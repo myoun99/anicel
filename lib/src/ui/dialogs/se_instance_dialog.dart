@@ -18,7 +18,6 @@ import 'instance_edit_dialog.dart';
 import 'instance_edit_preview.dart';
 import 'se_offset_strip.dart';
 import '../input/control_press_claim.dart';
-import '../text/typed_text.dart';
 
 /// A sound the edited SE instance carries: what to show, and the opaque
 /// token the host uses to find it again (R5 #19) — and, for its start
@@ -397,28 +396,20 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
           // window (`AppPromptDialog`, the work settings). ↩️The dialogue
           // took line breaks (since 07-09, nobody's order) that a block,
           // laying its glyphs along one line, had no place for.
-          AppWindowField(
+          AppWindowTextField(
             label: strings.seNameLabel,
-            child: TextField(
-              key: const ValueKey<String>('se-name-field'),
-              controller: _seNameController,
-              onSubmitted: (_) => _submit(),
-              inputFormatters: typedText(),
-            ),
+            fieldKey: const ValueKey<String>('se-name-field'),
+            controller: _seNameController,
           ),
           const SizedBox(height: 12),
           _typeField(strings),
           const SizedBox(height: 12),
-          AppWindowField(
+          AppWindowTextField(
             label: strings.seDialogueLabel,
             emphasized: true,
-            child: TextField(
-              key: const ValueKey<String>('se-dialogue-field'),
-              controller: _dialogueController,
-              autofocus: true,
-              onSubmitted: (_) => _submit(),
-              inputFormatters: typedText(),
-            ),
+            fieldKey: const ValueKey<String>('se-dialogue-field'),
+            controller: _dialogueController,
+            autofocus: true,
           ),
           const SizedBox(height: 12),
           _spacingField(strings),

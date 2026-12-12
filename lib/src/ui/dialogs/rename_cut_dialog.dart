@@ -4,7 +4,6 @@ import '../text/app_strings.dart';
 import '../widgets/app_window.dart';
 import 'app_prompt_dialog.dart';
 import 'app_confirm_dialog.dart';
-import '../text/typed_text.dart';
 
 /// Rename dialog for a cut. Pops the trimmed new name, or nothing on
 /// cancel. Rejects an empty name inline — the cut's name IS its number on
@@ -42,10 +41,7 @@ class RenameCutDialog extends StatelessWidget {
       fieldKey: const ValueKey<String>('rename-cut-text-field'),
       cancelKey: keys.decline,
       confirmKey: keys.accept,
-      lead: AppWindowField(
-        label: strings.sheetFieldScene,
-        child: _SceneField(initial: initialScene, onChanged: onSceneChanged),
-      ),
+      lead: _SceneField(initial: initialScene, onChanged: onSceneChanged),
     );
   }
 }
@@ -72,11 +68,10 @@ class _SceneFieldState extends State<_SceneField> {
   }
 
   @override
-  Widget build(BuildContext context) => TextField(
-    key: const ValueKey<String>('rename-cut-scene-field'),
+  Widget build(BuildContext context) => AppWindowTextField(
+    label: AppText.strings.sheetFieldScene,
+    fieldKey: const ValueKey<String>('rename-cut-scene-field'),
     controller: _scene,
-    textInputAction: TextInputAction.next,
     onChanged: widget.onChanged,
-    inputFormatters: typedText(),
   );
 }

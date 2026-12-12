@@ -6,7 +6,6 @@ import '../../models/app_frame_count_settings.dart';
 import '../../models/project_frame_rate.dart';
 import '../../models/ruler_marker.dart' show RulerMarkerColor;
 import '../text/app_strings.dart';
-import '../text/typed_text.dart';
 import '../theme/ruler_marker_palette.dart';
 import '../widgets/app_window.dart';
 import '../widgets/frame_count_field.dart';
@@ -127,16 +126,12 @@ class _MarkerDialogState extends State<MarkerDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppWindowField(
+          AppWindowTextField(
             label: strings.rulerMarkerTextLabel,
             emphasized: true,
-            child: TextField(
-              key: ValueKey<String>('$prefix-text-field'),
-              controller: _textController,
-              autofocus: true,
-              onSubmitted: (_) => _submit(),
-              inputFormatters: typedText(),
-            ),
+            fieldKey: ValueKey<String>('$prefix-text-field'),
+            controller: _textController,
+            autofocus: true,
           ),
           const SizedBox(height: 12),
           _colorField(strings),

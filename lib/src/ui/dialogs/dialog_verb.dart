@@ -142,6 +142,7 @@ List<AppWindowAction> submitActions(
     label: label,
     actionKey: keys.submit,
     emphasis: AppWindowActionEmphasis.primary,
+    enters: true,
     onPressed: onSubmit,
   ),
 ];

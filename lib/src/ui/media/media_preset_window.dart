@@ -13,7 +13,6 @@ import '../dialogs/instance_edit_dialog.dart';
 import '../dialogs/instance_edit_preview.dart';
 import '../import/fit_flyout_button.dart';
 import '../text/app_strings.dart';
-import '../text/typed_text.dart';
 import '../theme/app_theme.dart';
 import '../timeline/layer_label_controls.dart'
     show layerKindDisplayName, layerKindIcon;
@@ -176,27 +175,19 @@ class _MediaPresetWindowState extends State<MediaPresetWindow> {
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      AppWindowField(
+      AppWindowTextField(
         label: _sound ? strings.seNameLabel : strings.commonNameField,
-        child: TextField(
-          key: const ValueKey<String>('media-preset-name'),
-          controller: _name,
-          onSubmitted: (_) => _submit(),
-          inputFormatters: typedText(),
-        ),
+        fieldKey: const ValueKey<String>('media-preset-name'),
+        controller: _name,
       ),
       const SizedBox(height: 12),
       if (_sound)
-        AppWindowField(
+        AppWindowTextField(
           label: strings.seDialogueLabel,
           emphasized: true,
-          child: TextField(
-            key: const ValueKey<String>('media-preset-words'),
-            controller: _words,
-            autofocus: true,
-            onSubmitted: (_) => _submit(),
-            inputFormatters: typedText(),
-          ),
+          fieldKey: const ValueKey<String>('media-preset-words'),
+          controller: _words,
+          autofocus: true,
         )
       else
         Row(
