@@ -1,6 +1,13 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/convex_clip.dart' show convexContains;
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
+import 'package:anicel/src/models/camera_pose.dart';
+import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/canvas_viewport.dart';
+import 'package:anicel/src/services/camera_projection_matrix.dart';
+import 'package:anicel/src/services/viewport_transform_matrix.dart';
 import 'package:anicel/src/ui/playback/camera_shot.dart';
 
 /// 🚨A RUN IS CUT ON WHOLE PIXELS (playback-picture-is-not-the-canvas-picture,
@@ -69,6 +76,57 @@ void main() {
       frameClipOnScreen(frame, 1.25, inside: List.filled(4, false)),
       shotClipOnScreen(frame, 1.25).corners,
       reason: 'a frame on the canvas\'s edge, or past it, cut as a shot is',
+    );
+  });
+
+  test('🗣️F-695: a camera\'s frame is cut in on a side that lies inside '
+      'the canvas, and out on one that shares the canvas\'s edge pixel — '
+      'the canvas\'s own edge, whose pixel is the picture\'s', () {
+    const canvasSize = CanvasSize(width: 300, height: 190);
+    const ratio = 1.25;
+    final view = CanvasViewport(zoom: 0.3);
+    // A device pixel on the canvas.
+    const pixel = 1 / (0.3 * ratio);
+    // Where the frame lands on the screen, its sides between device pixels.
+    const frame = [
+      Offset(0.1, 0.2),
+      Offset(47.9, 0.2),
+      Offset(47.9, 30.3),
+      Offset(0.1, 30.3),
+    ];
+    // The camera the canvas's size, moved [left] of the middle: its left
+    // side past the canvas, its right [left] inside it.
+    List<Offset> cutOf(double left) {
+      final pose = CameraPose(center: CanvasPoint(x: 150 - left, y: 95));
+      final shot = (
+        pose: pose,
+        frameSize: canvasSize,
+        frameView: viewportAfter(
+          view,
+          cameraProjectionMatrix(pose, canvasSize),
+        ),
+        landing: PictureLanding.smooth,
+      );
+      return cameraFrameOutline(view, shot, canvasSize).cut!(frame, ratio);
+    }
+
+    final out = shotClipOnScreen(frame, ratio).corners;
+    expect(cutOf(0), out, reason: 'at rest, on the canvas\'s edges: out');
+    expect(
+      cutOf(0.3 * pixel),
+      out,
+      reason: 'a side within a pixel of the canvas\'s edge is its edge',
+    );
+    final inOnTheRight = cutOf(4 * pixel);
+    expect(
+      inOnTheRight[1].dx,
+      lessThan(out[1].dx),
+      reason: 'a side inside the canvas is cut in',
+    );
+    expect(
+      [inOnTheRight[0], inOnTheRight[3]],
+      [out[0], out[3]],
+      reason: 'and the sides past the canvas or on its edge, out',
     );
   });
 

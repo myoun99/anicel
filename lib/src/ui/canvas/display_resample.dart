@@ -69,8 +69,7 @@ ui.Rect wholeLevelPixelsOutward(ui.Rect bounds, int level) =>
 /// pixels, a raster's device ones — lands a few ulps off it. Zero: a side
 /// is on a line only to the bit.
 ui.Rect rectOutwardOnGrid(ui.Rect bounds, double scale, {double noise = 0}) {
-  double down(double value) => (value * scale + noise).floorToDouble() / scale;
-  double up(double value) => (value * scale - noise).ceilToDouble() / scale;
+  final (:down, :up) = _onGrid(scale, noise);
   return ui.Rect.fromLTRB(
     down(bounds.left),
     down(bounds.top),
@@ -82,8 +81,7 @@ ui.Rect rectOutwardOnGrid(ui.Rect bounds, double scale, {double noise = 0}) {
 /// [bounds] in to the grid lines within it — [rectOutwardOnGrid] the other
 /// way round: each side to the nearest line inside, [noise] as there.
 ui.Rect rectInwardOnGrid(ui.Rect bounds, double scale, {double noise = 0}) {
-  double up(double value) => (value * scale - noise).ceilToDouble() / scale;
-  double down(double value) => (value * scale + noise).floorToDouble() / scale;
+  final (:down, :up) = _onGrid(scale, noise);
   return ui.Rect.fromLTRB(
     up(bounds.left),
     up(bounds.top),
@@ -91,6 +89,17 @@ ui.Rect rectInwardOnGrid(ui.Rect bounds, double scale, {double noise = 0}) {
     down(bounds.bottom),
   );
 }
+
+/// The snap of [rectOutwardOnGrid] and [rectInwardOnGrid]: a value down to
+/// the line of [scale] cells per unit at or below it, and up to the one at
+/// or above it, [noise] cells past a line still on it.
+({double Function(double) down, double Function(double) up}) _onGrid(
+  double scale,
+  double noise,
+) => (
+  down: (value) => (value * scale + noise).floorToDouble() / scale,
+  up: (value) => (value * scale - noise).ceilToDouble() / scale,
+);
 
 /// Whether the OUTER EDGE of what lands on the display — the display
 /// buffer's blit, the paper rect under it, the playback composite that
