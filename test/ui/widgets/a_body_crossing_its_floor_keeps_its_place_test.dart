@@ -39,7 +39,7 @@ void main() {
       onExportAssetWav: (_) async => true,
     );
     final list = find.descendant(
-      of: find.byType(ListView),
+      of: find.byType(CustomScrollView),
       matching: find.byType(Scrollable),
     );
     await tester.pumpWidget(host(300, pool));

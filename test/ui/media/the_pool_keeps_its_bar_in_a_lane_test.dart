@@ -135,7 +135,8 @@ void main() {
       final files = find.descendant(
         of: find.byType(ContentScrollbar),
         matching: find.byWidgetPredicate(
-          (widget) => widget is ListView || widget is GridView,
+          // The list's lines and the boxes' grid alike.
+          (widget) => widget is ScrollView,
         ),
       );
       expect(

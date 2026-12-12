@@ -283,19 +283,7 @@ class _MediaPoolListState extends State<MediaPoolList> {
                             nameWidth,
                             widths,
                             name: widget.nameOf(context, line),
-                            // A folder's line says nothing under the
-                            // columns: they are questions of a file.
-                            cells: [
-                              for (final column in widget.columns)
-                                switch (line) {
-                                  MediaPoolFileLine(:final asset) => _cell(
-                                    column,
-                                    asset,
-                                  ),
-                                  MediaPoolFolderLine() =>
-                                    const SizedBox.shrink(),
-                                },
-                            ],
+                            cells: _cellsOf(line),
                           ),
                         );
                       },
@@ -314,6 +302,16 @@ class _MediaPoolListState extends State<MediaPoolList> {
           ),
         ],
       );
+
+  /// What [line] says under the columns: a file its answers, a folder
+  /// nothing — the columns are questions of a file (I-221).
+  List<Widget> _cellsOf(MediaPoolLine line) => [
+    for (final column in widget.columns)
+      switch (line) {
+        MediaPoolFileLine(:final asset) => _cell(column, asset),
+        MediaPoolFolderLine() => const SizedBox.shrink(),
+      },
+  ];
 
   /// One line — the head and every file's alike, so a head stands over
   /// exactly the cells it names: the name where it is, the columns right of

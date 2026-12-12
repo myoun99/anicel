@@ -66,6 +66,8 @@ const _drawnNowhereOnTheCanvas = {
   'exportOverrides',
   // The media viewer's.
   'mediaViewerBookmarks',
+  // The media pool's: how its own list keeps its files (I-221).
+  'mediaFolders',
 };
 
 DrawingGuide _guide(String id) => DrawingGuide(

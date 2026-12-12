@@ -26,12 +26,14 @@ import '../dialogs/app_confirm_dialog.dart'
         confirmDialogKeys,
         showAppNotice;
 import '../dialogs/app_prompt_dialog.dart';
+import '../dialogs/dialog_verb.dart';
 import '../dialogs/folder_pick_flow.dart';
 
 import '../text/app_strings.dart';
 import '../text/text_measure.dart';
 import '../widgets/app_window.dart'
     show AppWindowAction, AppWindowActionEmphasis;
+import '../widgets/drag_chip.dart';
 import '../widgets/overflow_scrollers.dart';
 import '../widgets/owning_draggable.dart';
 import '../widgets/panel_flyout.dart';
@@ -387,27 +389,41 @@ class MediaPoolPanel extends StatelessWidget {
   /// question asks in the button's word. ↩️Both said 「제거」, F-118's word
   /// for the button as it was.
   Future<void> _remove(BuildContext context, MediaAsset asset) async {
-    final uses = usesOf(asset.path).toList();
-    if (uses.isNotEmpty) {
-      final strings = AppText.strings;
-      final remove = await askConfirm(
-        context,
-        ConfirmQuestion(
-          keys: confirmDialogKeys('media-remove-in-use'),
-          title: strings.mpInUseOnTimeline,
-          message: strings.mediaRemoveInUse,
-          details: [NoticeDetails(uses, heading: strings.mediaUsesHeading)],
-        ),
-        accept: ConfirmChoice(
-          strings.mediaRemove,
-          emphasis: AppWindowActionEmphasis.danger,
-        ),
-      );
-      if (remove != true) {
-        return;
-      }
+    if (await _goesDespite(
+      context,
+      usesOf(asset.path).toList(),
+      asked: 'media-remove-in-use',
+      verb: AppText.strings.mediaRemove,
+    )) {
+      onRemoveAsset(asset.path);
     }
-    onRemoveAsset(asset.path);
+  }
+
+  /// Whether a press that takes what [uses] names out of the project goes
+  /// on — at once where nothing is used, and otherwise once [_remove]'s
+  /// question (F-118) is answered yes, the press's own word, [verb], on its
+  /// button: a file's remove and a folder's delete alike.
+  Future<bool> _goesDespite(
+    BuildContext context,
+    List<String> uses, {
+    required String asked,
+    required String verb,
+  }) async {
+    if (uses.isEmpty) {
+      return true;
+    }
+    final strings = AppText.strings;
+    final goes = await askConfirm(
+      context,
+      ConfirmQuestion(
+        keys: confirmDialogKeys(asked),
+        title: strings.mpInUseOnTimeline,
+        message: strings.mediaRemoveInUse,
+        details: [NoticeDetails(uses, heading: strings.mediaUsesHeading)],
+      ),
+      accept: ConfirmChoice(verb, emphasis: AppWindowActionEmphasis.danger),
+    );
+    return goes == true;
   }
 
   /// The in-use mark's window: where [asset] is used, the list open, and
@@ -769,28 +785,11 @@ class MediaPoolPanel extends StatelessWidget {
           ),
       ],
     );
-    return Builder(
-      builder: (context) => OwningDraggable<MediaFolderDragData>(
-        key: ValueKey<String>('media-folder-row-$key'),
-        data: MediaFolderDragData(id: folder.id, name: folder.name),
-        dragAnchorStrategy: pointerDragAnchorStrategy,
-        feedback: Material(
-          color: colorScheme.surfaceContainerHigh,
-          child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.folder_outlined, size: 16),
-                const SizedBox(width: 6),
-                Text(folder.name, style: _nameLine),
-              ],
-            ),
-          ),
-        ),
-        childWhenDragging: Opacity(opacity: 0.4, child: line),
-        child: line,
-      ),
+    return _dragOf(
+      'media-folder-row-$key',
+      MediaFolderDragData(id: folder.id, name: folder.name),
+      DragChip(items: [(icon: Icons.folder_outlined, label: folder.name)]),
+      line,
     );
   }
 
@@ -814,28 +813,25 @@ class MediaPoolPanel extends StatelessWidget {
     ),
   ];
 
+  /// [folder] named as the window answers — asked as a brush preset's
+  /// group is ([askThenCommit]).
   Future<void> _renameFolder(
     BuildContext context,
     MediaFolder folder,
     MediaPoolFolderVerbs verbs,
-  ) async {
-    final name = await showDialog<String>(
-      context: context,
-      builder: (context) => AppPromptDialog.keyed(
-        keyPrefix: 'media-folder-rename',
-        title: AppText.strings.mediaRenameFolder,
-        titleIcon: Icons.drive_file_rename_outline,
-        fieldLabel: AppText.strings.commonNameField,
-        initialValue: folder.name,
-        confirmLabel: AppText.strings.commonRename,
-        emptyError: AppText.strings.mpNameEmpty,
-      ),
-    );
-    if (name == null || name.isEmpty || name == folder.name) {
-      return;
-    }
-    verbs.rename(folder.id, name);
-  }
+  ) => askThenCommit<String>(
+    context,
+    dialog: (_) => AppPromptDialog.keyed(
+      keyPrefix: 'media-folder-rename',
+      title: AppText.strings.mediaRenameFolder,
+      titleIcon: Icons.drive_file_rename_outline,
+      fieldLabel: AppText.strings.commonNameField,
+      initialValue: folder.name,
+      confirmLabel: AppText.strings.commonRename,
+      emptyError: AppText.strings.mpNameEmpty,
+    ),
+    commit: (name) => verbs.rename(folder.id, name),
+  );
 
   /// Deletes [folder] with what it holds — asked first where anything
   /// uses a file it takes, in the words a file's own remove asks in
@@ -845,29 +841,14 @@ class MediaPoolPanel extends StatelessWidget {
     MediaFolder folder,
     MediaPoolFolderVerbs verbs,
   ) async {
-    final uses = [
-      for (final asset in verbs.filesIn(folder.id)) ...usesOf(asset.path),
-    ];
-    if (uses.isNotEmpty) {
-      final strings = AppText.strings;
-      final delete = await askConfirm(
-        context,
-        ConfirmQuestion(
-          keys: confirmDialogKeys('media-folder-delete-in-use'),
-          title: strings.mpInUseOnTimeline,
-          message: strings.mediaRemoveInUse,
-          details: [NoticeDetails(uses, heading: strings.mediaUsesHeading)],
-        ),
-        accept: ConfirmChoice(
-          strings.mediaDeleteFolder,
-          emphasis: AppWindowActionEmphasis.danger,
-        ),
-      );
-      if (delete != true) {
-        return;
-      }
+    if (await _goesDespite(
+      context,
+      [for (final asset in verbs.filesIn(folder.id)) ...usesOf(asset.path)],
+      asked: 'media-folder-delete-in-use',
+      verb: AppText.strings.mediaDeleteFolder,
+    )) {
+      verbs.delete(folder.id);
     }
-    verbs.delete(folder.id);
   }
 
   /// The line's name — or what its preset places — and the button on it:
@@ -1156,28 +1137,42 @@ class MediaPoolPanel extends StatelessWidget {
   /// that block's frame, and on a row places the file there. It lifts on the
   /// first move for every device (F-126, [OwningDraggable]).
   Widget _gripOf(MediaAsset asset, Widget child) => Builder(
-    builder: (context) => OwningDraggable<MediaAssetDragData>(
-      key: ValueKey<String>('media-asset-row-${asset.path}'),
-      data: MediaAssetDragData(path: asset.path, name: asset.name),
-      // 🚨The chip hangs at the POINTER, and a drop target depends on it:
-      // the only position a target is given is `details.offset`, which is
-      // the pointer minus this anchor. Anchored to the child instead — the
-      // default — that offset is short by however far into this line the
-      // grab happened, and the timeline's layer row would name a frame up
-      // to a line's width off. It also reads better: a small chip that
-      // follows the finger rather than one hanging off to the left.
-      dragAnchorStrategy: pointerDragAnchorStrategy,
+    builder: (context) => _dragOf(
+      'media-asset-row-${asset.path}',
+      MediaAssetDragData(path: asset.path, name: asset.name),
       // The chip is built in the drag overlay, which the verdict's scope
       // does not reach — so the line hands it the channel from here.
-      feedback: MediaAssetDragChip(
+      MediaAssetDragChip(
         kind: asset.kind,
         name: asset.name,
         path: asset.path,
         verdict: MediaDropVerdictScope.maybeOf(context),
       ),
-      childWhenDragging: Opacity(opacity: 0.4, child: child),
-      child: child,
+      child,
     ),
+  );
+
+  /// [child] lifted as [data] on the first move ([OwningDraggable]), [chip]
+  /// at the pointer — a file's line and a folder's alike.
+  Widget _dragOf<T extends Object>(
+    String key,
+    T data,
+    Widget chip,
+    Widget child,
+  ) => OwningDraggable<T>(
+    key: ValueKey<String>(key),
+    data: data,
+    // 🚨The chip hangs at the POINTER, and a drop target depends on it:
+    // the only position a target is given is `details.offset`, which is
+    // the pointer minus this anchor. Anchored to the child instead — the
+    // default — that offset is short by however far into this line the
+    // grab happened, and the timeline's layer row would name a frame up
+    // to a line's width off. It also reads better: a small chip that
+    // follows the finger rather than one hanging off to the left.
+    dragAnchorStrategy: pointerDragAnchorStrategy,
+    feedback: chip,
+    childWhenDragging: Opacity(opacity: 0.4, child: child),
+    child: child,
   );
 }
 

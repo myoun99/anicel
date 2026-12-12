@@ -21,13 +21,14 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../../controllers/timeline_controller.dart' show TimelineController;
+import '../../core/first_unused.dart';
+import '../../core/mapped_or_same.dart';
 import '../../models/audio_clip.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
-import '../../core/first_unused.dart';
 import '../../models/media_asset.dart';
 import '../../models/media_folder.dart';
 import '../../models/timeline_coverage.dart';
@@ -304,13 +305,11 @@ class MediaPool {
   }
 
   /// Renames the [path] asset's display name; one undo step.
-  void renameMediaAsset(String path, String name) {
-    _project.cutCommandCoordinator.updateMediaAssets([
-      for (final asset in mediaAssets)
-        if (asset.path == path) asset.copyWith(name: name) else asset,
-    ], description: 'Rename media');
-    _changes.notifyChanged();
-  }
+  void renameMediaAsset(String path, String name) => _editAsset(
+    path,
+    (asset) => asset.copyWith(name: name),
+    description: 'Rename media',
+  );
 
   /// [path]'s entry named [name] and placed by [preset] from now on — the
   /// 배치 프리셋 window's answer, one undo step. What is placed already
@@ -320,14 +319,26 @@ class MediaPool {
     String path, {
     required String name,
     required MediaPreset preset,
+  }) => _editAsset(
+    path,
+    (asset) => asset.copyWith(name: name, preset: preset),
+    description: 'Edit placement preset',
+  );
+
+  /// The [path] entry as [edit] makes it; one undo step — a file's
+  /// [_editFolder].
+  void _editAsset(
+    String path,
+    MediaAsset Function(MediaAsset asset) edit, {
+    required String description,
   }) {
-    _project.cutCommandCoordinator.updateMediaAssets([
-      for (final asset in mediaAssets)
-        if (asset.path == path)
-          asset.copyWith(name: name, preset: preset)
-        else
-          asset,
-    ], description: 'Edit placement preset');
+    _project.cutCommandCoordinator.updateMediaAssets(
+      mappedOrSame(
+        mediaAssets,
+        (asset) => asset.path == path ? edit(asset) : asset,
+      ),
+      description: description,
+    );
     _changes.notifyChanged();
   }
 
@@ -396,6 +407,7 @@ class MediaPool {
     description: 'Fold folder',
   );
 
+  /// The [id] folder as [edit] makes it; one undo step.
   void _editFolder(
     MediaFolderId id,
     MediaFolder Function(MediaFolder folder) edit, {
@@ -403,10 +415,10 @@ class MediaPool {
   }) {
     _project.cutCommandCoordinator.updateMediaAssets(
       mediaAssets,
-      folders: [
-        for (final folder in mediaFolders)
-          if (folder.id == id) edit(folder) else folder,
-      ],
+      folders: mappedOrSame(
+        mediaFolders,
+        (folder) => folder.id == id ? edit(folder) : folder,
+      ),
       description: description,
     );
     _changes.notifyChanged();

@@ -2,19 +2,20 @@ import 'package:flutter/foundation.dart' show immutable;
 
 import '../core/chain_upward.dart';
 import '../core/copy_with_sentinel.dart';
+import '../core/read_each_once.dart';
 import 'string_id.dart';
 
 final class MediaFolderId extends StringId {
   const MediaFolderId(super.value);
 
   factory MediaFolderId.fromJson(Map<String, dynamic> json) =>
-      MediaFolderId(json['value'] as String);
+      theOne(MediaFolderId(json['value'] as String));
 
   /// [json] as a folder pointer — null for none, and for one that is not a
   /// folder's id at all (an unknown value of a field is that field's
   /// default).
   static MediaFolderId? pointerFromJson(Object? json) => switch (json) {
-    {'value': final String value} => MediaFolderId(value),
+    {'value': final String value} => theOne(MediaFolderId(value)),
     _ => null,
   };
 }
