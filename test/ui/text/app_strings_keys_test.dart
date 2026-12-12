@@ -358,6 +358,7 @@ void main() {
     'memoryItemUndo': (s) => s.memoryItemUndo,
     'memoryUndoStepsTemplate': (s) => s.memoryUndoStepsTemplate,
     'memoryPlaybackCache': (s) => s.memoryPlaybackCache,
+    'memoryPlaybackCacheHelp': (s) => s.memoryPlaybackCacheHelp,
     'memoryPlaybackCacheTemplate': (s) => s.memoryPlaybackCacheTemplate,
     'memoryItemFramePictures': (s) => s.memoryItemFramePictures,
     'memoryItemBrushTips': (s) => s.memoryItemBrushTips,
