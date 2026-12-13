@@ -1,5 +1,9 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart'
+    show OffsetLayer, RenderBox;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -26,6 +30,8 @@ import 'package:anicel/src/ui/storyboard_layer_policy.dart'
     show storyboardLayerForCut;
 import 'package:anicel/src/ui/storyboard/storyboard_rows_channel.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart' show StoryboardPanel;
+import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
+    show storyboardCutBlockBackgroundColor;
 import 'package:anicel/src/ui/timeline/timeline_double_tap.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_geometry.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_hover.dart';
@@ -190,7 +196,96 @@ Future<void> _drag(WidgetTester tester, Offset from, Offset to) async {
   await tester.pumpAndSettle();
 }
 
+/// The frames area AS DRAWN: the colours along the screen's line [y] over
+/// frames [from] to [to] — every pixel of the strips' picture, the grid
+/// sheet under the rows included.
+///
+/// ↩️The empty space's pin read a box's colour (12-13): a box laid with no
+/// width, which hid nothing while the pin stayed green (12-14).
+Future<Set<int>> _drawnAlong(
+  WidgetTester tester, {
+  required double y,
+  required int from,
+  required int to,
+}) async {
+  final frames = _key('storyboard-timeline-horizontal-viewport');
+  var boundary = tester.renderObject(frames);
+  while (!boundary.isRepaintBoundary) {
+    boundary = boundary.parent!;
+  }
+  final box = boundary as RenderBox;
+  final origin = box.localToGlobal(Offset.zero);
+  final zero = tester.getRect(_blockA).left;
+  late ui.Image image;
+  late List<int> bytes;
+  await tester.runAsync(() async {
+    image = await (box.debugLayer! as OffsetLayer).toImage(box.paintBounds);
+    bytes = (await image.toByteData())!.buffer.asUint8List();
+  });
+  return {
+    for (
+      var x = zero + from * _pixelsPerFrame;
+      x < zero + to * _pixelsPerFrame;
+      x += 1
+    )
+      if (((y - origin.dy).round() * image.width + (x - origin.dx).round()) *
+              4
+          case final at)
+        Color.fromARGB(
+          bytes[at + 3],
+          bytes[at],
+          bytes[at + 1],
+          bytes[at + 2],
+        ).toARGB32(),
+  };
+}
+
 void main() {
+  testWidgets('🚨the grid rules nothing across the empty space over the words '
+      'row, and the words row stands black where no conte does, as the '
+      'conte row', (tester) async {
+    // 🗣️유저 2026-12-14 (card
+    // the-conte-panel-draws-a-grid-in-the-gap-above-the-memo-row): 「콘티
+    // 레이어랑 메모레이어 사이에 빈 공간 있어도 프레임영역은 그 빈공간에 격자가
+    // 그려지는데 근본적으로 안그려지도록 … 그리고 콘티레이어 없는곳은 메모행도
+    // 똑같이 검정색 바탕으로」.
+    await _pump(tester);
+    final room = tester.getRect(_key('storyboard-foot-room'));
+    // Frames 24..44: past the film's end (20) and clear of the playhead (0).
+    expect(
+      await _drawnAlong(tester, y: room.center.dy, from: 24, to: 44),
+      hasLength(1),
+      reason: 'nothing drawn across the room — not a line of the grid',
+    );
+    final black = storyboardCutBlockBackgroundColor.toARGB32();
+    final conteRow = tester.getRect(_conteStrip.first);
+    expect(
+      await _drawnAlong(tester, y: conteRow.center.dy, from: 17, to: 19),
+      {black},
+      reason: '⛔전제: the conte row is black over cut b, which has no conte',
+    );
+    expect(
+      await _drawnAlong(
+        tester,
+        y: tester.getRect(_row).center.dy,
+        from: 13,
+        to: 19,
+      ),
+      {black},
+      reason: 'the words row too, over the same cut',
+    );
+    expect(
+      await _drawnAlong(
+        tester,
+        y: tester.getRect(_row).center.dy,
+        from: 9,
+        to: 11,
+      ),
+      isNot(contains(black)),
+      reason: 'a gap, where no cut lies, holds nothing — on either row',
+    );
+  });
+
   testWidgets('the words row stands at the panel\'s foot, under every row '
       'however few — the empty space between — a block on each panel with '
       'the panel\'s words in it', (tester) async {
@@ -219,16 +314,6 @@ void main() {
       tester.getRect(room).top,
       closeTo(conte.bottom, 0.01),
       reason: 'the empty space between',
-    );
-    expect(
-      tester
-          .widget<ColoredBox>(
-            find.descendant(of: room, matching: find.byType(ColoredBox)),
-          )
-          .color,
-      Theme.of(tester.element(room)).colorScheme.surface,
-      reason: 'the panel\'s own ground, as under rows that end short — no '
-          'grid line crosses it',
     );
     for (final zone in ['camera', 'v']) {
       expect(

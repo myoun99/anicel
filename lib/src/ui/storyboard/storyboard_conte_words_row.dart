@@ -30,6 +30,7 @@ class _StoryboardConteWordsRow extends KeptPiece {
     required this.layoutEntries,
     required this.height,
     required this.frameGeometry,
+    required this.windowBucket,
     this.windowIsStill = false,
     this.onRowFramePress,
     this.onEdit,
@@ -47,6 +48,10 @@ class _StoryboardConteWordsRow extends KeptPiece {
 
   /// The panel's live axis and window, which the blocks are laid on.
   final TimelineFrameGeometryHandle frameGeometry;
+
+  /// The bucket the row's window moves by — what the plates of the cuts
+  /// with no conte are laid in ([_noConteStretches]), as the conte row's.
+  final ValueListenable<int> windowBucket;
 
   /// Whether the row's window is a still region of its own
   /// ([_storyboardRowBox]) — every row of the panel's strips.
@@ -66,6 +71,7 @@ class _StoryboardConteWordsRow extends KeptPiece {
     ByList(layoutEntries),
     height,
     ByIdentity(frameGeometry),
+    ByIdentity(windowBucket),
     windowIsStill,
     onRowFramePress != null,
     onEdit != null,
@@ -83,6 +89,18 @@ class _StoryboardConteWordsRow extends KeptPiece {
       windowIsStill: windowIsStill,
       child: Stack(
         children: [
+          // 🗣️유저 12-14: 「콘티레이어 없는곳은 메모행도 똑같이 검정색
+          // 바탕으로」 — the conte row's plate, bare.
+          _noConteStretches(
+            context,
+            key: ValueKey<String>(
+              'storyboard-conte-words-no-conte-${trackId.value}',
+            ),
+            layoutEntries: layoutEntries,
+            geometry: frameGeometry,
+            height: height,
+            windowBucket: windowBucket,
+          ),
           _spanLayer(_blocks(context, blocks)),
           if (onRowFramePress != null || onEdit != null)
             _storyboardRowPressLayer(

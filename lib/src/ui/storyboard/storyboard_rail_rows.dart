@@ -969,26 +969,24 @@ class _StoryboardRailRows {
     ];
   }
 
-  /// The foot's room as a column lays it: the empty space it is — on the
-  /// panel's own ground over the strips, so no line of the grid sheet
-  /// crosses it, as none crosses the panel under rows that end short.
+  /// The foot's room as a column lays it: the empty space it is. The grid
+  /// sheet rules nothing across it ([gridRows] lays it as the sheet's
+  /// room), as it rules nothing under rows that end short.
+  ///
+  /// ↩️It stood on a box of the panel's ground over the strips (12-13),
+  /// to hide the lines the sheet drew under it — a box laid in a column
+  /// with no width, so it hid nothing: the user saw the grid there
+  /// (12-14, card the-conte-panel-draws-a-grid-in-the-gap-above-the-memo-
+  /// row).
   List<_RowUnit> _footRoomUnits({bool strips = false}) => [
     if (_footRoom case final room when room > 0)
       () => [
-        if (strips)
-          SizedBox(
-            key: const ValueKey<String>('storyboard-foot-room'),
-            height: room,
-            child: Builder(
-              builder: (context) => ColoredBox(
-                color:
-                    TimelineGridLaw.maybeOf(context)?.ground ??
-                    Colors.transparent,
-              ),
-            ),
-          )
-        else
-          SizedBox(height: room),
+        SizedBox(
+          key: strips
+              ? const ValueKey<String>('storyboard-foot-room')
+              : null,
+          height: room,
+        ),
       ],
   ];
 
@@ -2939,7 +2937,11 @@ class _StoryboardRailRows {
           if (entry.trackIndex == index) entry,
       ]);
       for (final slot in _trackGroupRowGeometry(track)) {
-        if (slot.graph == null) {
+        if (_isFootRoom(slot)) {
+          // The foot's room is no row: the sheet's room
+          // ([TimelineGridRow.ground]), ruled by nothing.
+          lay((extent: slot.height, ground: null));
+        } else if (slot.graph == null) {
           lay(
             (extent: slot.height, ground: slot.lane ? laneGround : hostGround),
             dashed: _dashedOn(slot, entries),
@@ -3927,6 +3929,7 @@ class _StoryboardRailRows {
                   : _state._standing._cutsAsShownOn(track),
               height: _in.conteWordsHeight,
               frameGeometry: _state._windowedFrameGeometry,
+              windowBucket: _state._horizontalWindowBucket,
               windowIsStill: true,
               onRowFramePress: _state.widget.onRowFramePress,
               onEdit: _state.widget.onEditConteWords,

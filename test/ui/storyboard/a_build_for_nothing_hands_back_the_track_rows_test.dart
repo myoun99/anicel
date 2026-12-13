@@ -20,7 +20,7 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/audio/audio_peaks_extractor.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart'
-    show StoryboardConteCreatePainter, StoryboardPanel;
+    show StoryboardNoContePainter, StoryboardPanel;
 import 'package:anicel/src/ui/timeline/dialogue_fit_text.dart';
 import 'package:anicel/src/ui/timeline/timeline_current_row.dart';
 import 'package:anicel/src/ui/widgets/tick_layer.dart'
@@ -299,7 +299,7 @@ void main() {
                       ),
                     )
                     .painter!
-                as StoryboardConteCreatePainter)
+                as StoryboardNoContePainter)
             .spans;
     expect(buttons(), [
       (start: 0, endExclusive: 12),

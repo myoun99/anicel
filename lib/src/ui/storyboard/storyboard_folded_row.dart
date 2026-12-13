@@ -190,6 +190,7 @@ class _StoryboardFolded {
       layoutEntries: entries,
       height: height,
       frameGeometry: geometry,
+      windowBucket: _still,
     ),
   );
 

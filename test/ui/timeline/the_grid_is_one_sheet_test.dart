@@ -107,6 +107,34 @@ void main() {
       expect(spy.fills.where((f) => same(f.color, host)), isEmpty);
     });
 
+    test('🚨a ROOM — no row stands there — is ruled by nothing: no line '
+        'crosses it and no seam closes it, as nothing is drawn past the last '
+        'row (유저 12-14 「이런 빈공간은 안그리는게 지금까지 규칙」)', () {
+      final spy = _PaintSpy();
+      sheet(
+        rows: [
+          (extent: 28, ground: host),
+          (extent: 100, ground: null),
+          (extent: 28, ground: host),
+        ],
+      ).paint(spy, const Size(120, 156));
+      final atOne = spy.lines.where((l) => l.from.dx == 24.5).toList();
+      expect(
+        atOne.map((l) => (l.from.dy, l.to.dy)),
+        [(0, 28), (128, 156)],
+        reason: 'the rows over and under it lined, the room not',
+      );
+      final seam = timelineGridRowSeamInk(scheme);
+      expect(
+        [
+          for (final fill in spy.fills)
+            if (same(fill.color, seam.color)) fill.rect.bottom,
+        ],
+        [28, 156],
+        reason: 'the row over it closed, the room not',
+      );
+    });
+
     test('every row is ruled at its LAST pixel, flat, over the lines', () {
       final spy = _PaintSpy();
       sheet(

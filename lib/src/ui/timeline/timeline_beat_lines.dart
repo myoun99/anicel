@@ -712,7 +712,15 @@ class TimelineOutsideCutWash extends StatelessWidget {
 
 /// One row of a grid sheet, across the cross axis: how far it reaches and
 /// the ground it stands on. Every row is ruled off at its trailing edge.
-typedef TimelineGridRow = ({double extent, Color ground});
+///
+/// A ground of null is a ROOM — no row stands there: the sheet draws
+/// nothing across it, no line and no seam, as it draws nothing under a
+/// panel past its last row. 🗣️유저 2026-12-14 (card
+/// the-conte-panel-draws-a-grid-in-the-gap-above-the-memo-row): 「빈 공간
+/// 있어도 프레임영역은 그 빈공간에 격자가 그려지는데 근본적으로 안그려지도록.
+/// 우리 앱 이런 빈공간은 안그리는게 지금까지 규칙이잖아」 — the conte
+/// panel's foot room (I-219), between its rows and the words row.
+typedef TimelineGridRow = ({double extent, Color? ground});
 
 /// A boundary where a row strokes a dash of its own in place of the
 /// sheet's line: [frame]'s, across the sheet's cross axis from [from] to
@@ -921,9 +929,12 @@ class TimelineGridSheetPainter extends CustomPainter with RepaintOnProps {
       offsetAlong(axis, along: mainExtent, across: to),
     );
 
-    // The host's ground first, the whole cross extent at once: most rows
-    // stand on it, so most of the sheet is one pass of lines.
-    _paintLines(canvas, sheet, (from: 0, to: crossExtent, ground: ground));
+    // The host's ground first, all of the cross extent but its rooms at
+    // once: most rows stand on it, so most of the sheet is one pass of
+    // lines.
+    for (final (:from, :to) in _outsideRooms(crossExtent)) {
+      _paintLines(canvas, sheet, (from: from, to: to, ground: ground));
+    }
 
     // Then every stretch of rows standing on a ground of its own — the
     // active layer's row, the fx lanes — laid over those lines, with the
@@ -937,7 +948,7 @@ class TimelineGridSheetPainter extends CustomPainter with RepaintOnProps {
         end += rows.rows[index].extent;
         index += 1;
       }
-      if (stretchGround != ground) {
+      if (stretchGround != null && stretchGround != ground) {
         canvas.drawRect(across(start, end), Paint()..color = stretchGround);
         _paintLines(canvas, sheet, (
           from: start,
@@ -958,8 +969,31 @@ class TimelineGridSheetPainter extends CustomPainter with RepaintOnProps {
     var edge = 0.0;
     for (final row in rows.rows) {
       edge += row.extent;
-      canvas.drawRect(across(edge - seam.strokeWidth, edge), seamPaint);
+      if (row.ground != null) {
+        canvas.drawRect(across(edge - seam.strokeWidth, edge), seamPaint);
+      }
     }
+  }
+
+  /// The stretches across [crossExtent] the sheet rules: all of it but its
+  /// rooms ([TimelineGridRow.ground] null).
+  List<({double from, double to})> _outsideRooms(double crossExtent) {
+    final stretches = <({double from, double to})>[];
+    var from = 0.0;
+    var edge = 0.0;
+    for (final row in rows.rows) {
+      if (row.ground == null) {
+        if (edge > from) {
+          stretches.add((from: from, to: edge));
+        }
+        from = edge + row.extent;
+      }
+      edge += row.extent;
+    }
+    if (crossExtent > from) {
+      stretches.add((from: from, to: crossExtent));
+    }
+    return stretches;
   }
 
   /// Where this canvas' leading edge stands along the frames, as the edge
