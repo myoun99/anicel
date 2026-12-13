@@ -110,6 +110,11 @@ const ledger = <String, Why>{
   // them.
   "timeline/layer_reference_popover.dart | 'layer-reference-read-again'":
       Why.aRow,
+  // The reference popover's swap (I-222): it points the rows the popover
+  // was opened on at a file the pool's window picks, as the refresh beside
+  // it reads theirs again.
+  "timeline/layer_reference_popover.dart | 'layer-reference-swap'":
+      Why.aRow,
   'timeline/timeline_layer_controls_row.dart | '
           "'\$keyPrefix-layer-onion-\${layer.id}'":
       Why.aRow,

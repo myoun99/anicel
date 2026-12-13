@@ -5,6 +5,7 @@
 // go on the row would be — the same swap, behind the same wait window, as
 // ONE undo step.
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart' show kDoubleTapMinTime;
 import 'package:flutter/material.dart';
@@ -14,13 +15,20 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/media_asset.dart';
+import 'package:anicel/src/models/se_name_tag.dart';
+import 'package:anicel/src/services/audio/audio_peaks_extractor.dart'
+    show AudioPeaks;
 import 'package:anicel/src/services/import/media_import_planner.dart';
+import 'package:anicel/src/ui/audio/waveform_painter.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/media/media_pool_chooser.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/media/media_pool_view.dart';
+import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
+import 'package:anicel/src/ui/theme/disabled_ink.dart';
 import 'package:anicel/src/ui/timeline/layer_reference_popover.dart';
+import 'package:anicel/src/ui/timeline/se_name_tag_lane_preview.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/app_window.dart';
 
@@ -236,10 +244,15 @@ void main() {
     final a = MediaAsset(path: 'C:/m/a.png', name: 'a');
     final b = MediaAsset(path: 'C:/m/b.png', name: 'b');
     final clap = MediaAsset(path: 'C:/m/clap.wav', name: 'clap');
+    // A second of [clap]'s waveform, held.
+    final heard = AudioPeaks(bucketsPerSecond: 100, peaks: Float32List(100));
 
     /// Opens the window over a pool of [a], [b] and [clap], taking the two
-    /// stills — and answers what it hands back.
-    Future<String? Function()> open(WidgetTester tester) async {
+    /// stills — standing as [standing] — and answers what it hands back.
+    Future<String? Function()> open(
+      WidgetTester tester, {
+      MediaPoolView standing = const MediaPoolView(),
+    }) async {
       String? answer;
       await tester.pumpWidget(
         MaterialApp(
@@ -251,7 +264,7 @@ void main() {
                     context,
                     MediaPoolChooser(
                       title: 'swap',
-                      standing: const MediaPoolView(),
+                      standing: standing,
                       takes: (path) => path != clap.path,
                       pool: (picks, view, onChoose) =>
                           ValueListenableBuilder<MediaPoolView>(
@@ -267,6 +280,8 @@ void main() {
                               onExportAssetWav: (_) async => false,
                               view: shown,
                               onView: (next) => view.value = next,
+                              soundOf: (path) =>
+                                  path == clap.path ? heard : null,
                               takes: (path) => path != clap.path,
                               onChoose: onChoose,
                             ),
@@ -297,20 +312,153 @@ void main() {
         .action
         .onPressed;
 
-    /// How dim [name] stands: the opacities over it, multiplied.
-    double shown(WidgetTester tester, String name) => find
-        .ancestor(of: find.text(name), matching: find.byType(Opacity))
-        .evaluate()
-        .fold<double>(
-          1,
-          (shown, element) => shown * (element.widget as Opacity).opacity,
+    /// No layer dims [piece] (`disabled_ink.dart`: a layer in the pool's
+    /// body costs the body its bake) — the framework's own at 1 aside.
+    void undimmedByALayer(Finder piece) => expect(
+      find.ancestor(
+        of: piece,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Opacity && widget.opacity < 1,
+        ),
+      ),
+      findsNothing,
+    );
+
+    /// How [text]'s letters stand beside the colour they inherit — their
+    /// alpha over its, dimmed by no layer.
+    double shown(WidgetTester tester, Finder text) {
+      undimmedByALayer(text);
+      final inherited = DefaultTextStyle.of(tester.element(text)).style.color!;
+      final own = tester.widget<Text>(text).style?.color ?? inherited;
+      return own.a / inherited.a;
+    }
+
+    /// Every one of [path]'s column words, as [shown] measures it.
+    List<double> columnsOf(WidgetTester tester, String path) => [
+      for (final element in find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is Text &&
+                widget.key is ValueKey<String> &&
+                (widget.key! as ValueKey<String>).value.startsWith(
+                  'media-pool-cell-',
+                ) &&
+                (widget.key! as ValueKey<String>).value.endsWith(path),
+          )
+          .evaluate())
+        (element.widget as Text).style!.color!.a,
+    ];
+
+    /// The alpha of [asset]'s mark — what kind of file it is.
+    double markOf(WidgetTester tester, MediaAsset asset) => tester
+        .widget<Icon>(
+          find.byKey(ValueKey<String>('media-asset-kind-${asset.path}')),
+        )
+        .color!
+        .a;
+
+    /// [asset]'s box's piece that [matches], in the icon view.
+    Finder inBox(MediaAsset asset, bool Function(Widget widget) matches) =>
+        find.descendant(
+          of: find.byKey(ValueKey<String>('media-pool-box-${asset.path}')),
+          matching: find.byWidgetPredicate(matches),
         );
+
+    testWidgets('in the icons, a box not taken dims its kind, its length and '
+        'its waveform — each its own colour', (tester) async {
+      await open(tester, standing: const MediaPoolView(icons: true));
+      double kind(MediaAsset asset) => tester
+          .widget<Icon>(
+            inBox(asset, (widget) => widget is Icon && widget.size == 32),
+          )
+          .color!
+          .a;
+      expect(kind(clap) / kind(a), closeTo(0.4, 0.01));
+      expect(
+        shown(
+          tester,
+          inBox(
+            clap,
+            (widget) => widget is Text && widget.style?.fontSize == 10.5,
+          ),
+        ),
+        closeTo(0.4, 0.01),
+        reason: 'its length',
+      );
+      expect(
+        tester
+            .widget<CustomPaint>(
+              inBox(
+                clap,
+                (widget) =>
+                    widget is CustomPaint && widget.painter is WaveformPainter,
+              ),
+            )
+            .painter,
+        isA<WaveformPainter>().having(
+          (painter) => painter.color,
+          'colour',
+          dimmedIfDisabled(AppColors.text, enabled: false),
+        ),
+      );
+      expect(markOf(tester, clap) / markOf(tester, a), closeTo(0.4, 0.01));
+      undimmedByALayer(
+        find.byKey(ValueKey<String>('media-pool-box-${clap.path}')),
+      );
+    });
+
+    testWidgets('in the presets, a sound not taken dims its tag', (
+      tester,
+    ) async {
+      await open(tester, standing: const MediaPoolView(presets: true));
+      final tag = find.byKey(
+        ValueKey<String>('media-asset-preset-block-${clap.path}'),
+      );
+      expect(
+        tester
+            .widget<Text>(
+              find.descendant(of: tag, matching: find.byType(Text)).first,
+            )
+            .style!
+            .color,
+        dimmedIfDisabled(
+          Color(const SeNameTag().style.color),
+          enabled: false,
+        ),
+      );
+      expect(
+        find.descendant(of: tag, matching: find.byType(CustomPaint)).evaluate(),
+        everyElement(
+          isA<Element>().having(
+            (element) => (element.widget as CustomPaint).foregroundPainter,
+            'lines',
+            isA<SeNameTagPreviewLines>().having(
+              (lines) => lines.lit,
+              'lit',
+              isFalse,
+            ),
+          ),
+        ),
+      );
+    });
 
     testWidgets('a file the rows cannot take is dim, and is not chosen; '
         '「바꾸기」 answers the one file picked', (tester) async {
       final answer = await open(tester);
-      expect(shown(tester, 'clap'), 0.4, reason: 'dim once, name and all');
-      expect(shown(tester, 'a'), 1);
+      expect(
+        shown(tester, find.text('clap')),
+        closeTo(disabledInkOpacity, 0.01),
+        reason: 'its own colour, dimmed once',
+      );
+      expect(shown(tester, find.text('a')), 1);
+      expect(shown(tester, find.text('.wav')), closeTo(0.4, 0.01));
+      final dim = columnsOf(tester, clap.path);
+      final lit = columnsOf(tester, a.path);
+      expect(dim, isNotEmpty);
+      for (final (index, alpha) in dim.indexed) {
+        expect(alpha / lit[index], closeTo(0.4, 0.01));
+      }
+      expect(markOf(tester, clap) / markOf(tester, a), closeTo(0.4, 0.01));
       expect(choose(tester), isNull, reason: 'nothing picked');
 
       await tester.tap(find.text('clap'));

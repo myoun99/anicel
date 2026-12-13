@@ -8,11 +8,13 @@ import '../../services/audio/audio_peaks_extractor.dart' show AudioPeaks;
 import '../audio/waveform_painter.dart';
 import '../input/pen_friendly_scroll_controller.dart';
 import '../theme/app_theme.dart';
+import '../theme/disabled_ink.dart';
 import '../timeline/timeline_grid_metrics.dart' show timelineLayerRowHeightIn;
 import '../widgets/content_scrollbar.dart';
 import 'media_asset_kind_icon.dart';
 import '../widgets/carry_edge_pan.dart';
 import 'media_pool_lines.dart';
+import 'media_pool_list.dart' show MediaPoolList;
 import 'media_pool_pictures.dart';
 
 /// THE POOL AS BIG PICTURES (🗣️asset-placement-presets Q4 · Q6, 유저
@@ -43,6 +45,7 @@ class MediaPoolIcons extends StatefulWidget {
     required this.soundOf,
     required this.frameRate,
     this.emptySpace = const SizedBox.expand(),
+    this.lit = MediaPoolList.everyFileLit,
   });
 
   /// The narrowest a box is drawn: the pool fits as many across as are at
@@ -89,6 +92,11 @@ class MediaPoolIcons extends StatefulWidget {
   /// What fills the view under the last box — the pool's empty space, as
   /// the list's is ([MediaPoolList.emptySpace]).
   final Widget emptySpace;
+
+  /// Whether a file's box stands lit — its picture, its waveform, its
+  /// length and the kind it shows dimmed for one a window does not take, as
+  /// the list's columns are ([MediaPoolList.lit]).
+  final bool Function(MediaAsset asset) lit;
 
   @override
   State<MediaPoolIcons> createState() => _MediaPoolIconsState();
@@ -221,6 +229,7 @@ class _MediaPoolIconsState extends State<MediaPoolIcons> {
           ? widget.soundOf(asset.path)
           : null,
       frameRate: widget.frameRate,
+      lit: widget.lit(asset),
     ),
     MediaPoolFolderLine(:final folder) => _BoxGround(
       key: ValueKey<String>('media-pool-folder-box-${folder.id.value}'),
@@ -258,12 +267,21 @@ final class _Grid {
 /// A box's ground, and what its tile is in the middle of it — all a
 /// folder's box shows, and what a file's shows under its picture.
 class _BoxGround extends StatelessWidget {
-  const _BoxGround({super.key, required this.icon, this.over = const []});
+  const _BoxGround({
+    super.key,
+    required this.icon,
+    this.over = const [],
+    this.lit = true,
+  });
 
   final IconData icon;
 
   /// What the box lays over its ground and its [icon].
   final List<Widget> over;
+
+  /// Whether its [icon] stands lit ([MediaPoolIcons.lit]) — the ground
+  /// stays as it is.
+  final bool lit;
 
   static Color colorIn(BuildContext context) =>
       Theme.of(context).colorScheme.surfaceContainerHighest;
@@ -277,7 +295,13 @@ class _BoxGround extends StatelessWidget {
     child: Stack(
       fit: StackFit.expand,
       children: [
-        Center(child: Icon(icon, size: 32, color: AppColors.textDim)),
+        Center(
+          child: Icon(
+            icon,
+            size: 32,
+            color: dimmedIfDisabled(AppColors.textDim, enabled: lit),
+          ),
+        ),
         ...over,
       ],
     ),
@@ -294,6 +318,7 @@ class _MediaPoolBox extends StatefulWidget {
     required this.badge,
     required this.sound,
     required this.frameRate,
+    required this.lit,
   });
 
   final MediaAsset asset;
@@ -302,6 +327,7 @@ class _MediaPoolBox extends StatefulWidget {
   final String badge;
   final AudioPeaks? sound;
   final ProjectFrameRate frameRate;
+  final bool lit;
 
   @override
   State<_MediaPoolBox> createState() => _MediaPoolBoxState();
@@ -354,6 +380,7 @@ class _MediaPoolBoxState extends State<_MediaPoolBox> {
         onExit: (_) => _leave(),
         child: _BoxGround(
           icon: mediaAssetKindIcon(widget.asset.kind, path: widget.asset.path),
+          lit: widget.lit,
           over: [
             Padding(
               padding: const EdgeInsets.all(_inset),
@@ -364,19 +391,27 @@ class _MediaPoolBoxState extends State<_MediaPoolBox> {
               ),
             ),
             Positioned(left: 4, top: 4, child: _chip(widget.mark)),
-            Positioned(right: 4, bottom: 4, child: _badge()),
+            Positioned(right: 4, bottom: 4, child: _badge(context)),
           ],
         ),
       ),
     );
   }
 
-  Widget _badge() => _chip(
+  Widget _badge(BuildContext context) => _chip(
     Text(
       widget.badge,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 10.5,
-        fontFeatures: [FontFeature.tabularFigures()],
+        fontFeatures: const [FontFeature.tabularFigures()],
+        // The letters' own colour, dimmed where the box is not lit; the
+        // chip under them stays.
+        color: widget.lit
+            ? null
+            : dimmedIfDisabled(
+                DefaultTextStyle.of(context).style.color ?? AppColors.text,
+                enabled: false,
+              ),
       ),
     ),
   );
@@ -396,7 +431,7 @@ class _MediaPoolBoxState extends State<_MediaPoolBox> {
             peaks: sound,
             frameRate: widget.frameRate,
             pixelsPerFrame: width / frames,
-            color: AppColors.text,
+            color: dimmedIfDisabled(AppColors.text, enabled: widget.lit),
             devicePixelRatio: devicePixelRatio,
           ),
         ),
@@ -413,6 +448,7 @@ class _MediaPoolBoxState extends State<_MediaPoolBox> {
         page: _page,
         devicePixelRatio: devicePixelRatio,
         ground: ground,
+        opacity: widget.lit ? 1 : disabledInkOpacity,
       ),
     );
   }
@@ -442,6 +478,7 @@ class _PicturePainter extends CustomPainter {
     required this.page,
     required this.devicePixelRatio,
     required this.ground,
+    required this.opacity,
   }) : super(repaint: pictures);
 
   final MediaPoolPictures pictures;
@@ -449,6 +486,10 @@ class _PicturePainter extends CustomPainter {
   final int page;
   final double devicePixelRatio;
   final Color ground;
+
+  /// How much of the picture stands over the [ground] — all of it, or
+  /// [disabledInkOpacity] of a box not lit ([MediaPoolIcons.lit]).
+  final double opacity;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -468,6 +509,7 @@ class _PicturePainter extends CustomPainter {
       canvas,
       image,
       Alignment.center.inscribe(fitted.destination, box),
+      opacity: opacity,
     );
   }
 
@@ -478,5 +520,6 @@ class _PicturePainter extends CustomPainter {
       old.asset.carry != asset.carry ||
       old.page != page ||
       old.devicePixelRatio != devicePixelRatio ||
-      old.ground != ground;
+      old.ground != ground ||
+      old.opacity != opacity;
 }

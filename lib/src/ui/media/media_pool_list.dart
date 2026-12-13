@@ -12,6 +12,7 @@ import '../layout/device_grid_scroll_controller.dart' show singleScrollPixelsOf;
 import '../layout/render_shifted_child.dart';
 import '../text/text_measure.dart';
 import '../theme/app_theme.dart';
+import '../theme/disabled_ink.dart';
 import '../timeline/timeline_grid_metrics.dart' show timelineLayerRowHeightIn;
 import '../widgets/app_scrollbar.dart';
 import '../widgets/content_scrollbar.dart';
@@ -73,7 +74,11 @@ class MediaPoolList extends StatefulWidget {
     required this.nameOf,
     required this.lineOf,
     this.emptySpace = const SizedBox.expand(),
+    this.lit = everyFileLit,
   });
+
+  /// Every file stands lit — the pool's own list.
+  static bool everyFileLit(MediaAsset asset) => true;
 
   /// The folders and the files, top to bottom ([mediaPoolLines]).
   final List<MediaPoolLine> lines;
@@ -101,6 +106,11 @@ class MediaPoolList extends StatefulWidget {
   /// What fills the view under the last line — the pool's empty space,
   /// pressed or let go on as the pool's own (I-221).
   final Widget emptySpace;
+
+  /// Whether a file's columns stand lit — dim for one a window does not
+  /// take (I-222-Q1), each word and icon its own colour dimmed, never under
+  /// a layer ([dimmedIfDisabled]).
+  final bool Function(MediaAsset asset) lit;
 
   /// How wide the names stand — all of the view where it is narrower.
   static const double nameWidth = 200;
@@ -376,11 +386,15 @@ class _MediaPoolListState extends State<MediaPoolList> {
   );
 
   Widget _cell(MediaPoolColumn column, MediaAsset asset) {
+    final ink = dimmedIfDisabled(
+      AppColors.textDim,
+      enabled: widget.lit(asset),
+    );
     final word = EllipsisText(
       column.wordOf(asset),
       key: ValueKey<String>('media-pool-cell-${column.id}-${asset.path}'),
       maxLines: 1,
-      style: _cellLine.copyWith(color: AppColors.textDim),
+      style: _cellLine.copyWith(color: ink),
     );
     final icon = column.iconOf?.call(asset);
     return Padding(
@@ -394,7 +408,7 @@ class _MediaPoolListState extends State<MediaPoolList> {
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(icon, size: _iconSize, color: AppColors.textDim),
+                  Icon(icon, size: _iconSize, color: ink),
                   const SizedBox(width: _iconGap),
                   Flexible(child: word),
                 ],

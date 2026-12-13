@@ -32,6 +32,7 @@ import '../dialogs/folder_pick_flow.dart';
 import '../text/app_strings.dart';
 import '../text/text_measure.dart';
 import '../theme/app_theme.dart' show AppColors;
+import '../theme/disabled_ink.dart';
 import '../widgets/app_window.dart'
     show AppWindowAction, AppWindowActionEmphasis;
 import '../widgets/overflow_scrollers.dart';
@@ -730,6 +731,7 @@ class MediaPoolPanel extends StatelessWidget {
     };
     return MediaPoolList(
       lines: lines,
+      lit: _taken,
       columns: view.presets ? _words.presetColumns() : _words.fileColumns(),
       nameLabel: AppText.strings.commonNameField,
       // 🗣️F-702 (유저 2026-12-12): 「파일 그랩시 리스트보기에서 다른 파일 위에
@@ -866,6 +868,7 @@ class MediaPoolPanel extends StatelessWidget {
     final drawn = [for (final tile in tiles) tile.item];
     return MediaPoolIcons(
       tiles: tiles,
+      lit: _taken,
       pictures: pictures,
       markOf: (asset) => _markOf(asset, colorScheme),
       badgeOf: view.presets ? _words.spanWord : _words.lengthWord,
@@ -1195,15 +1198,14 @@ class MediaPoolPanel extends StatelessWidget {
   /// The line's name — or what its preset places — and the button on it:
   /// the list's name cell after its mark, and an icon box's caption.
   Widget _captionOf(BuildContext context, MediaAsset asset) {
-    final colorScheme = Theme.of(context).colorScheme;
     return Row(
       children: [
         Expanded(
           child: _opener(
             _openFile(asset),
             view.presets
-                ? _presetFaceOf(asset)
-                : _placeOnHover(asset, _fileNameOf(asset, colorScheme)),
+                ? _presetFaceOf(context, asset)
+                : _placeOnHover(asset, _fileNameOf(context, asset)),
           ),
         ),
         _menuOf(context, asset),
@@ -1262,18 +1264,21 @@ class MediaPoolPanel extends StatelessWidget {
         (null, null) => null,
       };
 
+  /// Whether [takes] takes [asset] — every file where there is none. One
+  /// it does not stands dim: its mark, its name, its columns and its box,
+  /// each colour of it dimmed itself — 🚨never under a layer
+  /// ([dimmedIfDisabled]: a layer in the pool's body costs the body its
+  /// bake). ↩️A whole line under `Opacity`, then its name under a second.
   bool _taken(MediaAsset asset) => takes?.call(asset.path) ?? true;
 
-  /// [child] dim where it is [line]'s file and [takes] does not take it —
-  /// a list's whole line, its name inside it, or an icon's box; ⚠️once:
-  /// dimmed again inside, its name stood at 0.16.
-  Widget _asTaken(MediaPoolLine line, Widget child) => switch (line) {
-    MediaPoolFileLine(:final asset) when !_taken(asset) => Opacity(
-      opacity: 0.4,
-      child: child,
-    ),
-    _ => child,
-  };
+  /// The letters' own colour of [asset]'s name dimmed where it is not
+  /// [_taken] — null, the colour they inherit, where it is.
+  Color? _nameInk(BuildContext context, MediaAsset asset) => _taken(asset)
+      ? null
+      : dimmedIfDisabled(
+          DefaultTextStyle.of(context).style.color ?? AppColors.text,
+          enabled: false,
+        );
 
   /// The pool standing in [folder] — the top of the pool for none
   /// ([onView]).
@@ -1304,6 +1309,7 @@ class MediaPoolPanel extends StatelessWidget {
   /// face, by the layer its preset makes in the preset face — or that it is
   /// missing, in the same place in both.
   Widget _markOf(MediaAsset asset, ColorScheme colorScheme) {
+    final lit = _taken(asset);
     if (missingPaths.contains(asset.path)) {
       return AppTooltip(
         message: AppText.strings.mpFileMissing,
@@ -1311,29 +1317,41 @@ class MediaPoolPanel extends StatelessWidget {
           key: ValueKey<String>('media-asset-missing-${asset.path}'),
           Icons.error_outline,
           size: 16,
-          color: colorScheme.error,
+          color: dimmedIfDisabled(colorScheme.error, enabled: lit),
         ),
       );
     }
     return Icon(
+      key: ValueKey<String>('media-asset-kind-${asset.path}'),
       view.presets
           ? _words.kindIconOf(asset)
           : mediaAssetKindIcon(asset.kind, path: asset.path),
       size: 16,
-      color: colorScheme.onSurfaceVariant,
+      color: dimmedIfDisabled(colorScheme.onSurfaceVariant, enabled: lit),
     );
   }
 
   /// The NAME and its EXTENSION apart, as the import window's table shows a
   /// file (유저 2026-09-12: 「풀에서 이름이랑 확장자 나누고」): the name is
   /// what gets cut short, the extension never is.
-  Widget _fileNameOf(MediaAsset asset, ColorScheme colorScheme) => Row(
+  Widget _fileNameOf(BuildContext context, MediaAsset asset) => Row(
     children: [
-      Flexible(child: EllipsisText(asset.name, maxLines: 1, style: _nameLine)),
+      Flexible(
+        child: EllipsisText(
+          asset.name,
+          maxLines: 1,
+          style: _nameLine.copyWith(color: _nameInk(context, asset)),
+        ),
+      ),
       Text(
         mediaFileNameParts(asset.path).extension,
         maxLines: 1,
-        style: _nameLine.copyWith(color: colorScheme.onSurfaceVariant),
+        style: _nameLine.copyWith(
+          color: dimmedIfDisabled(
+            Theme.of(context).colorScheme.onSurfaceVariant,
+            enabled: _taken(asset),
+          ),
+        ),
       ),
     ],
   );
@@ -1341,13 +1359,14 @@ class MediaPoolPanel extends StatelessWidget {
   /// What [asset]'s preset places, in the preset face (시안 ①): a sound's
   /// block as the timeline draws it, in miniature — its name tag and its
   /// words — and a picture's layer by the name it is born with.
-  Widget _presetFaceOf(MediaAsset asset) {
+  Widget _presetFaceOf(BuildContext context, MediaAsset asset) {
     if (asset.kind == MediaAssetKind.audio) {
       final block = placedSoundBlockOf(asset, named: asset.name);
       return Align(
         alignment: Alignment.centerLeft,
         child: SeNameTagLanePreview(
           key: ValueKey<String>('media-asset-preset-block-${asset.path}'),
+          lit: _taken(asset),
           name: block.seName,
           line: block.words,
         ),
@@ -1356,7 +1375,7 @@ class MediaPoolPanel extends StatelessWidget {
     return EllipsisText(
       mediaAssetNameFor(asset, asset.path),
       maxLines: 1,
-      style: _nameLine,
+      style: _nameLine.copyWith(color: _nameInk(context, asset)),
     );
   }
 
@@ -1493,10 +1512,7 @@ class MediaPoolPanel extends StatelessWidget {
   Widget _menusOf(MediaPoolLine line, Widget drawn) {
     final verbs = folderVerbs;
     return switch (line) {
-      MediaPoolFileLine(:final asset) => _fileMenuOf(
-        asset,
-        _asTaken(line, drawn),
-      ),
+      MediaPoolFileLine(:final asset) => _fileMenuOf(asset, drawn),
       MediaPoolFolderLine(:final folder) when verbs != null => PressMenuRegion(
         onMenu: (region, held) {
           unawaited(

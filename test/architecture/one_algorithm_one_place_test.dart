@@ -1433,8 +1433,18 @@ final _bodies = cloneBodies('lib');
 /// 🔬`near_clones.dart --top 1000` on the lane over its base (`10b01c524`):
 /// one gone, none added — `rectOutwardOnGrid | _tilesMet` (70%): the snap
 /// out and the new snap in read one grid (`_onGrid`).
+///
+/// 203 → 204 (2026-12-13, sync-name-and-swap — I-222). 🔬`near_clones.dart
+/// --top 400` on the lane over its base (`e539463cc`): none gone, one added
+/// — `readMediaAgain | swapReferenceRows` (71%): a press on reference rows
+/// behind the wait window as one undo step, the files its rows refused
+/// said in one notice. The drop's swap (`_swapReference`, under the
+/// threshold) moved out to be the popover's as well and now takes every
+/// row of the press. Read: one shape, two doors — not merged by the rule
+/// of three; the rasterize's press keeps a line and a window of its own.
+/// 🔬Sharing only the notice left them 73% alike.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 203;
+  const ceiling = 204;
 
   test(
     'near-miss copies across bodies do not grow past their count',
