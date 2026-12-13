@@ -550,6 +550,85 @@ void main() {
         );
       });
 
+      // the-xdts-overlap-grey-still-multiplies-on-the-engine (관제
+      // 2026-12-13): the grey is the viewer's multiply wherever it lies —
+      // on the page printed whole as on the O.L printed alone (above),
+      // whatever blends lay it.
+      testWidgets('on the page printed whole the grey multiplies what lies '
+          'under it — the paper, and the form\'s rules', (tester) async {
+        final document = sheet(at: 10, spans: spans);
+        final form = document.xdtsForm!;
+        final page = {
+          ...SheetStratum.form.layers,
+          ...SheetStratum.content.layers,
+        };
+        final (under, width) = await printed(
+          tester,
+          document,
+          page,
+          origin: origin,
+          size: size,
+          parts: {
+            for (final part in TimesheetContentPart.values)
+              if (part != TimesheetContentPart.overlaps) part,
+          },
+        );
+        final (over, _) =
+            await printed(tester, document, page, origin: origin, size: size);
+        final (mark, _) = await printed(
+          tester,
+          document,
+          SheetStratum.content.layers,
+          origin: origin,
+          size: size,
+          parts: const {TimesheetContentPart.overlaps},
+        );
+        final block = Rect.fromLTRB(
+          rowOf(form, 0).left,
+          rowOf(form, 0).top,
+          rowOf(form, 36).right,
+          rowOf(form, 36).bottom,
+        );
+        const grey = [0xA0, 0xA0, 0xA4];
+        var onPaper = 0;
+        var onRules = 0;
+        final wrong = <String>[];
+        for (var at = 0; at < mark.length; at += 4) {
+          final x = at ~/ 4 % width + origin.dx;
+          final y = at ~/ 4 ~/ width + origin.dy;
+          if (!block.contains(Offset(x + 0.5, y + 0.5))) {
+            continue;
+          }
+          final cover = mark[at + 3];
+          for (var channel = 0; channel < 3 && cover == 255; channel += 1) {
+            final multiplied =
+                (under[at + channel] * grey[channel] / 255).round();
+            if ((over[at + channel] - multiplied).abs() > 1) {
+              wrong.add('($x, $y) ${over[at + channel]} ≠ $multiplied');
+            }
+          }
+          for (var channel = 0; channel < 4 && cover == 0; channel += 1) {
+            if (over[at + channel] != under[at + channel]) {
+              wrong.add('($x, $y) touched past the mark');
+            }
+          }
+          if (cover != 255) {
+            continue;
+          }
+          final white = under[at] == 255 &&
+              under[at + 1] == 255 &&
+              under[at + 2] == 255;
+          if (white) {
+            onPaper += 1;
+          } else {
+            onRules += 1;
+          }
+        }
+        expect(onPaper, greaterThan(0), reason: 'the premise: paper under');
+        expect(onRules, greaterThan(0), reason: 'the premise: rules under');
+        expect(wrong.take(8), isEmpty);
+      });
+
       testWidgets('none on a cut with no O.L, and none on the ink, which '
           'the viewer draws them over itself', (tester) async {
         final plain = await printed(
