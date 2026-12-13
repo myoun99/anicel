@@ -6,7 +6,7 @@ import '../../models/app_language.dart';
 import '../../native/windows_keyboard_type.dart';
 import '../../services/flutter_test_run.dart';
 import 'shortcut_activator_codec.dart'
-    show isModifiersAlone, modifiersAloneActivator;
+    show isModifiersAlone, modifiersAloneActivator, singleActivatorLabel;
 
 /// The keyboards the shortcut window draws — a physical arrangement and
 /// the letters printed on it.
@@ -34,25 +34,34 @@ enum KeyboardBoard {
   /// name the program language writes (`shortcutBoardKorean`).
   final String? shortName;
 
-  /// The board this machine's keyboard is, where the OS says: Windows'
-  /// `GetKeyboardType` — 7 Japanese, 8 Korean, any other a 101/102-key
-  /// board, which is US (ISO and ANSI answer alike: 4). Null where the OS
-  /// is not asked — macOS, iOS and Android give the app no way to ask
-  /// through Flutter (the card's Q5 facts, 2026-12-13).
+  /// The board this machine's keyboard is, where the OS says
+  /// ([ofWindows]). Null where it does not — macOS, iOS and Android give
+  /// the app no way to ask through Flutter (the card's Q5 facts,
+  /// 2026-12-13).
+  ///
+  /// 🚨THE KEYS' LAW READS IT, NOT THE BOARD DRAWN (관제 2026-12-13, card
+  /// on-windows-a-jis-symbol-key-is-named-by-its-us-twin): the app's
+  /// shortcuts are pressed on the keyboard plugged in — US looked at in the
+  /// drawing, JIS's ^ still presses what names ^ ([pressableForms]).
   ///
   /// A test asks no machine: its board is the one [debugOfThisMachine]
   /// stands in, or none.
-  static KeyboardBoard? ofThisMachine() {
-    if (underFlutterTest) {
-      return debugOfThisMachine;
-    }
-    return switch (windowsKeyboardType()) {
-      null => null,
-      7 => KeyboardBoard.jis,
-      8 => KeyboardBoard.korean,
-      _ => KeyboardBoard.us,
-    };
-  }
+  static KeyboardBoard? ofThisMachine() => underFlutterTest
+      ? debugOfThisMachine
+      : ofWindows(windowsKeyboardType(), windowsKeyboardLayout());
+
+  /// The board Windows says a machine has: by `GetKeyboardType` [type] — 7
+  /// Japanese, 8 Korean — and a 101/102-key board (ISO and ANSI answer
+  /// alike: 4) the US board only where its [layout] is the US one
+  /// (`GetKeyboardLayout`'s 0x0409). Null where the OS says no board: not
+  /// Windows, or a 101/102-key board under another layout — its symbols
+  /// stand where its country puts them, which no board here knows.
+  static KeyboardBoard? ofWindows(int? type, int? layout) => switch (type) {
+    null => null,
+    7 => KeyboardBoard.jis,
+    8 => KeyboardBoard.korean,
+    _ => layout == 0x0409 ? KeyboardBoard.us : null,
+  };
 
   /// Stands in for the machine's keyboard, in a test.
   @visibleForTesting
@@ -73,24 +82,82 @@ enum KeyboardBoard {
     for (final board in values) board: _lay(board),
   };
 
-  /// Where [pressed] — a key as the app heard it — is on this board: the
-  /// cap the app hears it at, its modifiers held. Null for a key no cap of
-  /// the board is heard as.
+  /// Where [pressed] — a key as a binding names it ([KeyCap.named]), or as
+  /// the app heard it — is on this board, its modifiers held. Null for a
+  /// key no cap of the board is.
   KeyPress? placeOf(SingleActivator pressed, TargetPlatform platform) {
     final held = Held.of(pressed);
-    for (final cap in caps) {
-      if (isModifiersAlone(pressed)
-          ? cap.modifier != null && held.has(cap.modifier!)
-          : cap.heardOn(platform) == pressed.trigger) {
-        return (
-          cap,
-          cap.modifier == null ? held : held.without(cap.modifier!),
-        );
+    if (isModifiersAlone(pressed)) {
+      for (final cap in caps) {
+        if (cap.modifier case final modifier? when held.has(modifier)) {
+          return (cap, held.without(modifier));
+        }
       }
+      return null;
     }
-    return null;
+    final cap =
+        _keys.where((cap) => cap.named == pressed.trigger).firstOrNull ??
+        capHeardAs(pressed.trigger, platform);
+    return cap == null ? null : (cap, held);
+  }
+
+  /// Its caps that are no modifier.
+  Iterable<KeyCap> get _keys => caps.where((cap) => cap.modifier == null);
+
+  /// The cap [platform] hands the app [key] for, or null.
+  KeyCap? capHeardAs(LogicalKeyboardKey key, TargetPlatform platform) =>
+      _keys.where((cap) => cap.heardOn(platform) == key).firstOrNull;
+
+  /// THE key of [character] on this board: the cap that types it with no
+  /// Shift — the first, where two do (JIS's ¥ before its ろ: the second is
+  /// a key of its own, as the number pad's . is) — or null.
+  KeyCap? capTyping(String character) =>
+      _keys.where((cap) => cap.types == character).firstOrNull;
+
+  /// The cap that types [character] under Shift, or null.
+  KeyCap? capShifting(String character) =>
+      _keys.where((cap) => cap.shifted == character).firstOrNull;
+
+  /// [heard] — a key as [platform] handed it — as a binding names it: by
+  /// the character it types, where it is that character's key here
+  /// ([KeyCap.named]).
+  LogicalKeyboardKey nameOf(
+    LogicalKeyboardKey heard,
+    TargetPlatform platform,
+  ) => capHeardAs(heard, platform)?.named ?? heard;
+
+  /// What is printed on the key [platform] hands the app as [key], where
+  /// its own name is none of the key's: empty (無変換 is 「Key with ID
+  /// 0x0160000001d」), or a character the key neither types nor prints —
+  /// the engine hands a virtual key on as one (かな 0xF2 is Ò, ろ 0xE2 Â;
+  /// measured, [KeyCap.heard]). Null for any other key.
+  String? printedNameOf(LogicalKeyboardKey key, TargetPlatform platform) {
+    final cap = capHeardAs(key, platform);
+    final own = key.keyLabel;
+    final ownIsNone =
+        own.isEmpty ||
+        (own.runes.length == 1 &&
+            cap?.types?.toUpperCase() != own &&
+            cap?.label != own);
+    return ownIsNone ? cap?.label : null;
   }
 }
+
+/// How [key] is written on this machine: [singleActivatorLabel], its key
+/// as the machine's board prints it where the platform's own name for it
+/// is none of the key's ([KeyboardBoard.printedNameOf]: かな, not Ò).
+///
+/// The card on-windows-a-jis-symbol-key-is-named-by-its-us-twin: a key
+/// recorded on 無変換 read 「Key with ID 0x0160000001d」 on its chip.
+String keyLabelHere(SingleActivator key, [TargetPlatform? platform]) =>
+    singleActivatorLabel(
+      key,
+      platform,
+      KeyboardBoard.ofThisMachine()?.printedNameOf(
+        key.trigger,
+        platform ?? defaultTargetPlatform,
+      ),
+    );
 
 /// The keyboard as a shortcut's activator reads it (`accepts`) while a cap
 /// is pressed in the drawing: [held] held, and nothing else — the drawing's
@@ -201,6 +268,7 @@ final class KeyCap {
     required this.width,
     required this.tall,
     required this.heard,
+    required this.named,
     required this.types,
     required this.shifted,
     required this.modifier,
@@ -227,10 +295,22 @@ final class KeyCap {
   /// 🔬MEASURED (2026-12-13, the Surface, a Japanese keyboard, scan codes
   /// through `SendInput` into the shortcut window's search by key): the
   /// engine names a symbol key by its virtual key's US meaning, not by the
-  /// character the layout prints on it — on JIS the ^ key is `quote`, @ is
-  /// `backquote`, : is `semicolon` and ; is `equal`; ろ is the key 0xE2,
-  /// かな 0xF2, 無変換 the Windows key 0x1D, and 変換 `convert`.
+  /// character the layout prints on it — on JIS the ^ key is
+  /// `quoteSingle`, @ is `backquote`, : is `semicolon` and ; is `equal`; ろ
+  /// is the key 0xE2, かな 0xF2, 無変換 the Windows key 0x1D, and 変換
+  /// `convert`. ↩️Written `quote` till 12-13 — Flutter's `quote` is the "
+  /// key (0x22): the search by key wrote ' (the key 0x27), which no one
+  /// matched against the table till its law was pressed.
   final LogicalKeyboardKey? heard;
+
+  /// The key a binding names it by — what the app's shortcuts store, the
+  /// window records and its chips write: the key named by the character it
+  /// types, where it is its board's key of that character
+  /// ([KeyboardBoard.capTyping]), and otherwise the one [heard] — null with
+  /// it. 🚨A KEY IS THE CHARACTER IT TYPES (`pressableForms`): JIS's ^ key
+  /// records as `caret`, never as the `quoteSingle` Windows hands it as —
+  /// that is the US ' key, and a file carries it to a US machine as one.
+  final LogicalKeyboardKey? named;
 
   /// The characters it types, and typed under Shift.
   final String? types;
@@ -277,8 +357,9 @@ final class KeyCap {
     );
   }
 
-  /// The key it is pressed as with [held] held: a modifier's, those
-  /// modifiers alone.
+  /// The key it is pressed as with [held] held, as a binding names it
+  /// ([named]): a modifier's, those modifiers alone. Null where [platform]
+  /// hands the app none.
   SingleActivator? pressedWith(Held held, TargetPlatform platform) {
     if (modifier case final modifier?) {
       final all = held.set(modifier, down: true);
@@ -289,8 +370,8 @@ final class KeyCap {
         meta: all.meta,
       );
     }
-    final key = heardOn(platform);
-    return key == null
+    final key = named;
+    return key == null || heardOn(platform) == null
         ? null
         : SingleActivator(
             key,
@@ -310,7 +391,7 @@ const Map<String?, LogicalKeyboardKey> _keyTyping = {
   ']': LogicalKeyboardKey.bracketRight,
   '\\': LogicalKeyboardKey.backslash,
   ';': LogicalKeyboardKey.semicolon,
-  "'": LogicalKeyboardKey.quote,
+  "'": LogicalKeyboardKey.quoteSingle,
   ',': LogicalKeyboardKey.comma,
   '.': LogicalKeyboardKey.period,
   '/': LogicalKeyboardKey.slash,
@@ -475,7 +556,7 @@ List<List<_Laid>> _ansiRows(List<_Laid> bottom) => [
     const _Laid.key('Caps', 'Caps', LogicalKeyboardKey.capsLock, width: 1.75),
     ..._letters('ASDFGHJKL'),
     const _Laid.typing('semi', ';', ':', LogicalKeyboardKey.semicolon),
-    const _Laid.typing('quote', "'", '"', LogicalKeyboardKey.quote),
+    const _Laid.typing('quote', "'", '"', LogicalKeyboardKey.quoteSingle),
     const _Laid.key('Enter', 'Enter', LogicalKeyboardKey.enter, width: 2.25),
   ],
   [
@@ -535,7 +616,7 @@ final List<List<_Laid>> _jisRows = [
     const _Laid.key('Hankaku', '半/全', null, offOnWindows: true),
     ..._digits('!"#\$%&\'() '),
     const _Laid.typing('minus', '-', '=', LogicalKeyboardKey.minus),
-    const _Laid.typing('caret', '^', '~', LogicalKeyboardKey.quote),
+    const _Laid.typing('caret', '^', '~', LogicalKeyboardKey.quoteSingle),
     const _Laid.typing(
       'yen',
       r'\',
@@ -610,7 +691,7 @@ final List<List<_Laid>> _isoRows = [
     const _Laid.key('Caps', 'Caps', LogicalKeyboardKey.capsLock, width: 1.5),
     ..._letters('ASDFGHJKL'),
     const _Laid.typing('semi', ';', ':', LogicalKeyboardKey.semicolon),
-    const _Laid.typing('quote', "'", '"', LogicalKeyboardKey.quote),
+    const _Laid.typing('quote', "'", '"', LogicalKeyboardKey.quoteSingle),
     const _Laid.typing('bsl', r'\', '|', LogicalKeyboardKey.backslash),
   ],
   [
@@ -685,27 +766,13 @@ const double _numberPadLeft = 18.8;
 const double boardWidthInKeys = _numberPadLeft + 4;
 
 List<KeyCap> _lay(KeyboardBoard board) {
-  final caps = <KeyCap>[];
+  final placed = <({_Laid cap, String id, double x, int row})>[];
   void lay(List<List<_Laid>> rows, double left) {
     for (final (row, laid) in rows.indexed) {
       var x = left;
       for (final cap in laid) {
         if (cap.id case final id?) {
-          caps.add(
-            KeyCap._(
-              id,
-              cap.label,
-              x: x,
-              row: row,
-              width: cap.width,
-              tall: cap.tall,
-              heard: cap.heard,
-              types: cap.types,
-              shifted: cap.shifted,
-              modifier: cap.modifier,
-              offOnWindows: cap.offOnWindows,
-            ),
-          );
+          placed.add((cap: cap, id: id, x: x, row: row));
         }
         x += cap.width;
       }
@@ -715,5 +782,31 @@ List<KeyCap> _lay(KeyboardBoard board) {
   lay([_functionRow, ..._rowsOf(board)], 0);
   lay(_navigation, _navigationLeft);
   lay(_numberPad, _numberPadLeft);
-  return caps;
+  final keyOf = <String, String>{};
+  for (final (:cap, :id, x: _, row: _) in placed) {
+    if (cap.types case final types?) {
+      keyOf.putIfAbsent(types, () => id);
+    }
+  }
+  return [
+    for (final (:cap, :id, :x, :row) in placed)
+      KeyCap._(
+        id,
+        cap.label,
+        x: x,
+        row: row,
+        width: cap.width,
+        tall: cap.tall,
+        heard: cap.heard,
+        named: cap.heard == null
+            ? null
+            : keyOf[cap.types] == id
+            ? _keyTyping[cap.types] ?? cap.heard
+            : cap.heard,
+        types: cap.types,
+        shifted: cap.shifted,
+        modifier: cap.modifier,
+        offOnWindows: cap.offOnWindows,
+      ),
+  ];
 }

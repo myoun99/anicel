@@ -44,6 +44,7 @@ void main() {
       for (final definition in BoardReading(
         bindings,
         platform,
+        board,
       ).at((capOf(board, cap), held)))
         definition.id,
     ];
@@ -67,24 +68,47 @@ void main() {
     });
 
     // 🔬MEASURED on the Surface (2026-12-13, Windows JIS): the engine names
-    // JIS's @ key by its US twin, ` — and its : key by ;.
-    test('on JIS a symbol key holds what Windows hears it as — and what it '
-        'types elsewhere', () {
+    // JIS's @ key by its US twin, ` — and its : key by ;. ↩️This pinned the
+    // drawing holding what Windows hears (` on JIS's @) — the law's answer
+    // till the card on-windows-a-jis-symbol-key-is-named-by-its-us-twin
+    // pressed it on the Surface and found ^ and Ctrl+@ dead: a key is the
+    // character it types on the board drawn (`pressableForms`).
+    test('on JIS a symbol key holds what names the character it types — '
+        'whatever Windows hands it as', () {
       bindings
         ..setActivators(save, const [
-          SingleActivator(LogicalKeyboardKey.backquote),
+          SingleActivator(LogicalKeyboardKey.at),
         ])
         ..setActivators(undo, const [
-          SingleActivator(LogicalKeyboardKey.semicolon),
+          SingleActivator(LogicalKeyboardKey.colon),
         ]);
       expect(holders(KeyboardBoard.jis, 'at'), contains(save));
       expect(holders(KeyboardBoard.jis, 'colon'), contains(undo));
-      expect(holders(KeyboardBoard.us, 'grave'), contains(save));
+      expect(
+        holders(KeyboardBoard.us, '2', held: const Held(shift: true)),
+        contains(save),
+        reason: 'US types @ on Shift+2',
+      );
       expect(
         holders(KeyboardBoard.jis, 'at', platform: TargetPlatform.macOS),
-        isNot(contains(save)),
-        reason: 'it types @ there, and the engine names it so',
+        contains(save),
+        reason: 'macOS names it @',
       );
+
+      bindings.setActivators(save, const [
+        SingleActivator(LogicalKeyboardKey.backquote),
+      ]);
+      expect(
+        holders(KeyboardBoard.jis, 'at'),
+        isNot(contains(save)),
+        reason: 'Windows hands JIS\'s @ as `, but it types @',
+      );
+      expect(
+        holders(KeyboardBoard.jis, 'at', held: const Held(shift: true)),
+        contains(save),
+        reason: 'JIS types ` on Shift+@',
+      );
+      expect(holders(KeyboardBoard.us, 'grave'), contains(save));
     });
 
     test('a modifier\'s key holds what that modifier alone presses '
@@ -103,6 +127,7 @@ void main() {
       bool clashesAt(String cap) => BoardReading(
         bindings,
         TargetPlatform.windows,
+        KeyboardBoard.us,
       ).clashesAt((capOf(KeyboardBoard.us, cap), Held.none));
       expect(clashesAt('F9'), isTrue);
       expect(clashesAt('F8'), isFalse);

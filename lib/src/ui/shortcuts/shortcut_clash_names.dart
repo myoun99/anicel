@@ -7,6 +7,7 @@ import '../widgets/ellipsis_text.dart';
 import '../widgets/panel_flyout.dart';
 import 'editor_shortcut_bindings.dart';
 import 'editor_shortcut_scope.dart';
+import 'keyboard_board.dart';
 import 'shortcut_activator_codec.dart';
 
 /// Who holds the keys that clash, beside the shortcut window's warning —
@@ -59,7 +60,7 @@ String _keyLabel(
   EditorShortcutBindings bindings,
   String actionId,
   SingleActivator key,
-) => singleActivatorLabel(bindings.shownActivatorFor(actionId, key));
+) => keyLabelHere(bindings.shownActivatorFor(actionId, key));
 
 /// One clash's holders, a button each, the user's 「 : 」 between them.
 class _ClashLine extends StatelessWidget {

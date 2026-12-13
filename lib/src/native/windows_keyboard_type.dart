@@ -15,3 +15,18 @@ final int Function(int)? _getKeyboardType = windowsUser32
     ?.lookupFunction<Int32 Function(Int32), int Function(int)>(
       'GetKeyboardType',
     );
+
+/// The layout Windows types with — the high word of `GetKeyboardLayout(0)`'s
+/// handle: 0x0409 the US layout, whatever language it is chosen under; an
+/// IME's reads 0xE0xx, a variant's 0xFxxx (Microsoft's documentation of
+/// `HKL`) — or null wherever it cannot be asked.
+int? windowsKeyboardLayout() => switch (_getKeyboardLayout?.call(0)) {
+  null => null,
+  final handle => (handle >> 16) & 0xFFFF,
+};
+
+/// `GetKeyboardLayout`, looked up once — null where there is no `user32`.
+final int Function(int)? _getKeyboardLayout = windowsUser32
+    ?.lookupFunction<IntPtr Function(Uint32), int Function(int)>(
+      'GetKeyboardLayout',
+    );

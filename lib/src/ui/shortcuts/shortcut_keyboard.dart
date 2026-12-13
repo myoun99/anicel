@@ -54,9 +54,12 @@ PlaceColours placeColoursOf(ShortcutShelf shelf) =>
 /// it presses is the law's, and changes with it. A modifier pressed alone
 /// is its key as recorded ([EditorShortcutBindings.holds]): its forms
 /// answer the letting go, which a drawing has none of.
+///
+/// The forms are [board]'s — the board drawn (관제 2026-12-13: 「그림은
+/// 고른 배열로 법에 묻기」); the app's own are the machine's.
 final class BoardReading {
-  BoardReading(this._bindings, this._platform)
-    : _forms = _bindings.pressedForms(),
+  BoardReading(this._bindings, this._platform, KeyboardBoard board)
+    : _forms = _bindings.pressedForms(board: board, platform: _platform),
       _clashes = _bindings.keyClashes;
 
   final EditorShortcutBindings _bindings;

@@ -206,10 +206,14 @@ SingleActivator? otherCommandOf(SingleActivator activator) =>
 /// the rest, '⇧⌘Z' on a Mac or an iPad — the modifier glyphs in the order
 /// Apple's own menus print them (⌃⌥⇧⌘), with no separators. The settings
 /// dialog's chips and every tooltip read this one spelling. A key that is
-/// modifiers alone is its modifiers: 'Alt', '⌥' ([modifiersAlone]).
+/// modifiers alone is its modifiers: 'Alt', '⌥' ([modifiersAlone]). Its
+/// key is written [printed] where that is given — what the machine's
+/// keyboard prints on a key the platform names by none of its own
+/// (`keyLabelHere`).
 String singleActivatorLabel(
   SingleActivator activator, [
   TargetPlatform? platform,
+  String? printed,
 ]) {
   final alone = isModifiersAlone(activator);
   if (commandIsMeta(platform)) {
@@ -218,7 +222,7 @@ String singleActivatorLabel(
       if (activator.alt) '⌥',
       if (activator.shift) '⇧',
       if (activator.meta) '⌘',
-      if (!alone) _triggerLabel(activator.trigger, apple: true),
+      if (!alone) printed ?? _triggerLabel(activator.trigger, apple: true),
     ].join();
   }
   final parts = <String>[
@@ -230,7 +234,7 @@ String singleActivatorLabel(
         'Win'
       else
         'Meta',
-    if (!alone) _triggerLabel(activator.trigger, apple: false),
+    if (!alone) printed ?? _triggerLabel(activator.trigger, apple: false),
   ];
   return parts.join('+');
 }

@@ -102,12 +102,15 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
   /// The shelf the list shows — picked in the left column (Q4 a).
   ShortcutShelf _picked = ShortcutShelf.tools;
 
-  /// What each key of the drawing presses, as the bindings stand — made
-  /// again when they change. A cap carries the key-down it sends, so one
-  /// reading answers every board and every modifier held.
+  /// What each key of the drawing presses, as the bindings stand on the
+  /// board drawn — made again when either changes. A cap carries the
+  /// key-down it sends, so one reading answers every modifier held.
   BoardReading? _reading;
-  BoardReading get _boardReading =>
-      _reading ??= BoardReading(widget.bindings, defaultTargetPlatform);
+  BoardReading get _boardReading => _reading ??= BoardReading(
+    widget.bindings,
+    defaultTargetPlatform,
+    _board,
+  );
 
   /// Where the key the list is searched by is on the drawing, or null.
   KeyPress? get _soughtPress => switch (_sought) {
@@ -254,10 +257,15 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
     if (isModifierKey(key)) {
       return KeyEventResult.handled;
     }
+    // 🚨Recorded by the character it types on the machine's keyboard
+    // (`KeyboardBoard.nameOf`): JIS's ^ key is `caret`, not the `quoteSingle`
+    // Windows hands it as — the key its own law presses it on
+    // (`pressableForms`), and the key a US machine reads the file as.
     _take(
       recording,
       SingleActivator(
-        key,
+        KeyboardBoard.ofThisMachine()?.nameOf(key, defaultTargetPlatform) ??
+            key,
         control: ModifierKeys.isControlPressed,
         shift: ModifierKeys.isShiftPressed,
         alt: ModifierKeys.isAltPressed,
@@ -686,7 +694,7 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
             [
               if (words.isNotEmpty) '“$words”',
               if (sought != null)
-                strings.shortcutSoughtKey(singleActivatorLabel(sought)),
+                strings.shortcutSoughtKey(keyLabelHere(sought)),
             ].join(' · '),
             found,
           )
@@ -806,7 +814,10 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
           keyValue: 'shortcut-board-pick-${board.name}',
           label: board.shortName ?? AppText.strings.shortcutBoardKorean,
           selected: _board == board,
-          onTap: () => setState(() => _board = board),
+          onTap: () => setState(() {
+            _board = board;
+            _reading = null;
+          }),
         ),
     ],
   );
@@ -1551,7 +1562,7 @@ class _KeySearch extends StatelessWidget {
                       'shortcut-search-by-key-sought',
                     ),
                     fit: BoxFit.scaleDown,
-                    child: _keyChip(theme, singleActivatorLabel(key)),
+                    child: _keyChip(theme, keyLabelHere(key)),
                   ),
           ),
         ),
@@ -1674,7 +1685,7 @@ class _ActionRow extends StatelessWidget {
             child: _KeyPill(
               keyValue: 'shortcut-key-${definition.id}-'
                   '${singleActivatorLabel(activator)}',
-              label: singleActivatorLabel(
+              label: keyLabelHere(
                 bindings.shownActivatorFor(definition.id, activator),
               ),
               red: conflicted,

@@ -303,8 +303,11 @@ Map<String, List<SingleActivator>> fileKeysOf(Iterable<ProgramKeymap> files) {
 /// the timeline's verbs are not named here: they take TVPaint's (F-417).
 ///
 /// ⚠️`-` · `^` · `;` are where a JAPANESE keyboard has them; the program
-/// prints the same three in every language's edition. Another layout reaches
-/// `^` as the character it types (`pressableForms`).
+/// prints the same three in every language's edition. Each is pressed where
+/// the machine's keyboard types it (`pressableForms`) — `^` is US's Shift+6.
+/// ↩️On JIS itself `^` and Ctrl+`@` pressed nothing till 12-13: Windows
+/// hands those keys as `'` and `` ` `` (card
+/// on-windows-a-jis-symbol-key-is-named-by-its-us-twin).
 ///
 /// 🚨WHERE ONE PROGRAM KEY STOOD ON SEVERAL ROWS OF THE TABLE it is on ONE
 /// here — a preset ships with no two actions on a key:
