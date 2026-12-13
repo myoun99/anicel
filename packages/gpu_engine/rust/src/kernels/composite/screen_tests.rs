@@ -1716,6 +1716,66 @@ fn an_outline_s_reach_holds_every_pixel_it_may_cover() {
     assert!((alpha(6) - fringe).abs() <= 1, "{} of {fringe} 3.5 px past the sharp corner", alpha(6));
 }
 
+/// Outlines of every kind a cut or a quadrilateral lays: upright boxes of
+/// whole pixels and of parts of them, slivers a pixel or two across,
+/// turned boxes and the sharp kite — every upright one every way round.
+fn every_kind_of_outline() -> Vec<Outline> {
+    let upright = [
+        BOX_SIDES,
+        [8.5, 6.25, 39.75, 29.5],
+        [8.3, 6.7, 40.1, 29.9],
+        [10.2, 20.0, 50.7, 21.3],
+        [30.0, 4.4, 31.6, 44.0],
+    ];
+    let turned = [0.3, 1.1, 2.6, std::f64::consts::FRAC_PI_4].map(|turn| turned_box(turn).0);
+    let upright = upright.into_iter().flat_map(every_way_round);
+    upright.chain(turned).chain([outline_through(KITE).0]).collect()
+}
+
+// A pixel an outline covers whole is laid as its edges lay it: a
+// quadrilateral, and a buffer cut to it, lay the same bytes whether the
+// kernel reads the pixels it covers whole as such or sums every edge at
+// every pixel (card playback-over-green-frames-is-slow-on-the-tab) — of
+// every kind. Opaque, so a coverage a step short shows in the alpha.
+#[test]
+fn a_pixel_an_outline_covers_whole_is_laid_as_its_edges_lay_it() {
+    let close = Step::Close { opacity: WHOLE, mode: NORMAL, matrix: None, chain: None };
+    let everywhere = Step::Solid { colour: 0xffff_ffff, rect: whole_target() };
+    let paint = Paint::Colour(0xff10_e0a0);
+    let quad = |outline: Outline| shown_plan(&[Step::Quad { paint, outline }]);
+    let cut = |outline: Outline| {
+        shown_plan(&[Step::Open, everywhere, Step::Within { outline }, close])
+    };
+    for outline in every_kind_of_outline() {
+        let summed = outline.summed_everywhere();
+        assert!(quad(outline) == quad(summed), "{outline:?}");
+        assert!(cut(outline) == cut(summed), "cut to {outline:?}");
+    }
+}
+
+// What an outline covers whole is all of an upright box's inside — of
+// whole pixels, those pixels; of parts of them, the pixels whose centres
+// lie half a pixel or more inside —, some of every other kind's within its
+// reach, and nothing of one of no area.
+#[test]
+fn an_outline_covers_whole_an_upright_box_s_inside_and_some_of_every_kind() {
+    for outline in every_way_round(BOX_SIDES) {
+        assert_eq!(outline.covered_whole(), BOX, "{outline:?}");
+    }
+    for outline in every_way_round([130.5, 140.25, 300.75, 200.5]) {
+        assert_eq!(outline.covered_whole(), [131, 141, 300, 200], "{outline:?}");
+    }
+    for outline in every_kind_of_outline() {
+        let [left, top, right, bottom] = outline.covered_whole();
+        assert!(left < right && top < bottom, "some of {outline:?} covered whole");
+        let [l, t, r, b] = outline.reach();
+        assert!(l <= left && t <= top && right <= r && bottom <= b, "within reach: {outline:?}");
+    }
+    let corners = [[0, 0], [q8(30.0), q8(20.0)], [q8(60.0), q8(40.0)], [q8(15.0), q8(10.0)]];
+    let flat = Outline::new(corners).expect("flat");
+    assert_eq!(flat.covered_whole(), [0; 4], "no area");
+}
+
 // A quadrilateral lays the tiles its outline may cover, and a cut to one
 // lays nothing of its own: a canvas keeps those and its row's one tile —
 // though the cut leaves nothing of it —, and is the canvas composited.

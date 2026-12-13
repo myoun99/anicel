@@ -367,14 +367,26 @@ fn edge_cover(d: Wide) -> u32 {
 }
 
 // The coverage the outline at plan word `at` leaves pixel (x, y) (mod.rs's
-// Outline): nothing past the pixels it may cover, and inside them the
-// least its four edges leave — each its anchor and its normal into the
-// shape, the pixel's centre measured from the one along the other.
+// Outline): nothing past the pixels it may cover, all of each pixel it
+// covers whole, and between the two the least its four edges leave — each
+// its anchor and its normal into the shape, the pixel's centre measured
+// from the one along the other.
+//
+// 🔬THE PIXELS IT COVERS WHOLE ARE READ AS SUCH, NO EDGE SUMMED (card
+// playback-over-green-frames-is-slow-on-the-tab, 2026-12-13): mod.rs's
+// Outline::inner says where, by these sums — each two products of 64 bits
+// made of 32, which a tablet's GPU pays for at every pixel of every cut a
+// screen's stack lays. The Galaxy Tab S9: a playback's stack 39.6 → 29.3
+// ms, its outlines' share 14.8 → 4.8 ms. No byte changes.
 fn outline_cover(at: u32, x: i32, y: i32) -> u32 {
   let left = bitcast<i32>(plan[at]);
   let top = bitcast<i32>(plan[at + 1u]);
   if (x < left || y < top || x >= bitcast<i32>(plan[at + 2u]) || y >= bitcast<i32>(plan[at + 3u])) {
     return 0u;
+  }
+  if (x >= bitcast<i32>(plan[at + 20u]) && y >= bitcast<i32>(plan[at + 21u])
+    && x < bitcast<i32>(plan[at + 22u]) && y < bitcast<i32>(plan[at + 23u])) {
+    return 255u;
   }
   let centre = vec2<i32>(x, y) * 256 + 128;
   var cover = 255u;

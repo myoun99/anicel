@@ -618,12 +618,25 @@ impl Paint {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Outline {
     corners: [[i32; 2]; 4],
+    /// A test's: no pixel told covered whole ([`Outline::inner`]), every
+    /// one summed — what the kernel lays without it.
+    #[cfg(test)]
+    summed_everywhere: bool,
 }
 
 /// The words an outline is read by (composite.wgsl's outline_cover): the
 /// pixels it may cover, [left, top, right, bottom), then each edge's
-/// anchor on Q.8 and its unit normal into the shape on Q.30.
-const OUTLINE_WORDS: usize = 4 + 4 * 4;
+/// anchor on Q.8 and its unit normal into the shape on Q.30, then the
+/// pixels it covers whole ([`Outline::inner`]).
+const OUTLINE_WORDS: usize = 4 + 4 * 4 + 4;
+
+/// Where an outline's words name the pixels it covers whole.
+const OUTLINE_INNER: usize = 4 + 4 * 4;
+
+/// Half a pixel of an edge's sum, on Q.38 (composite.wgsl's
+/// OUTLINE_HALF): a pixel's centre so far inside every edge is covered
+/// whole.
+const OUTLINE_HALF: i64 = 1 << 37;
 
 /// A unit normal's whole on Q.30: a distance comes out on Q.38, a Q.8
 /// offset times it — exact to 2^-23 of a pixel 2^23 pixels from its anchor.
@@ -641,7 +654,11 @@ impl Outline {
         if let Some(far) = corners.iter().flatten().find(|q| q.unsigned_abs() > Self::REACH) {
             return fail(format!("a quadrilateral's corner at {far}/256 px lies past 2^22 px"));
         }
-        let outline = Self { corners };
+        let outline = Self {
+            corners,
+            #[cfg(test)]
+            summed_everywhere: false,
+        };
         let turns: Vec<i128> = (0..4).map(|k| cross(outline.edge(k), outline.edge(k + 1))).collect();
         if turns.iter().any(|&turn| turn > 0) && turns.iter().any(|&turn| turn < 0) {
             return fail(format!("the quadrilateral {corners:?} is not convex"));
@@ -725,8 +742,95 @@ impl Outline {
             };
             words[4 + k * 4..8 + k * 4].copy_from_slice(&edge.map(|word| word as u32));
         }
+        let inner = self.inner(&words).map(|edge| edge as u32);
+        words[OUTLINE_INNER..].copy_from_slice(&inner);
         words
     }
+
+    /// The pixels it covers whole, [left, top, right, bottom) — a box every
+    /// pixel of which lies half a pixel or more inside each edge of
+    /// `words`, by the kernel's own sums ([`edge_sum`]): the largest about
+    /// its corners' middle scaled from their box that holds so at its four
+    /// corners, which, the sums being linear and the box convex, holds it
+    /// everywhere. None, [0; 4], where no such box holds a pixel.
+    ///
+    /// 🔬WHAT IT BUYS (card playback-over-green-frames-is-slow-on-the-tab,
+    /// 2026-12-13): the kernel reads a pixel in it as covered whole and
+    /// sums no edge there — each sum two products of 64 bits made of 32,
+    /// as a tablet's GPU has no wider integer. On the Galaxy Tab S9 (an
+    /// engine test binary over adb, a painted 4K canvas onto 3090 × 2041
+    /// at × 1, one page): a playback's stack of a unit, its stage's apron
+    /// cut to the board and to the frame, and its picture cut to the shot
+    /// 39.6 → 29.3 ms; its four outlines' share 14.8 → 4.8 ms. No byte
+    /// changes: what the kernel laid there was 255 by the same sums.
+    fn inner(&self, words: &[u32; OUTLINE_WORDS]) -> [i32; 4] {
+        #[cfg(test)]
+        if self.summed_everywhere {
+            return [0; 4];
+        }
+        let xs = self.corners.map(|[x, _]| f64::from(x) / 256.0);
+        let ys = self.corners.map(|[_, y]| f64::from(y) / 256.0);
+        let least = |of: [f64; 4]| of.into_iter().fold(f64::MAX, f64::min);
+        let most = |of: [f64; 4]| of.into_iter().fold(f64::MIN, f64::max);
+        let middle = [xs.iter().sum::<f64>() / 4.0, ys.iter().sum::<f64>() / 4.0];
+        let half = [(most(xs) - least(xs)) / 2.0, (most(ys) - least(ys)) / 2.0];
+        let scaled = |by: f64| {
+            let from = |axis: usize| middle[axis] - half[axis] * by;
+            let to = |axis: usize| middle[axis] + half[axis] * by;
+            [from(0).ceil(), from(1).ceil(), to(0).floor(), to(1).floor()].map(|edge| edge as i32)
+        };
+        let inside = |x: i32, y: i32| {
+            words[4..OUTLINE_INNER].chunks(4).all(|edge| edge_sum(edge, x, y) >= OUTLINE_HALF)
+        };
+        let whole = |[left, top, right, bottom]: [i32; 4]| {
+            let (last_x, last_y) = (right - 1, bottom - 1);
+            left < right
+                && top < bottom
+                && [(left, top), (last_x, top), (last_x, last_y), (left, last_y)]
+                    .into_iter()
+                    .all(|(x, y)| inside(x, y))
+        };
+        if whole(scaled(1.0)) {
+            return scaled(1.0);
+        }
+        // The largest that holds: a box scaled less lies within one scaled
+        // more, so whether it holds falls once along the scale.
+        let (mut holds, mut fails) = (0.0, 1.0);
+        for _ in 0..16 {
+            let by = (holds + fails) / 2.0;
+            if whole(scaled(by)) {
+                holds = by;
+            } else {
+                fails = by;
+            }
+        }
+        if whole(scaled(holds)) { scaled(holds) } else { [0; 4] }
+    }
+
+    /// It, every pixel summed by its edges: what the kernel lays of it
+    /// telling none covered whole ([`Outline::inner`]).
+    #[cfg(test)]
+    pub(crate) fn summed_everywhere(self) -> Self {
+        Self { summed_everywhere: true, ..self }
+    }
+
+    /// The pixels it covers whole, as its words tell the kernel.
+    #[cfg(test)]
+    pub(crate) fn covered_whole(&self) -> [i32; 4] {
+        let words = self.words();
+        [0, 1, 2, 3].map(|at| words[OUTLINE_INNER + at] as i32)
+    }
+}
+
+/// Pixel (x, y)'s centre inside the edge of `edge` — its anchor on Q.8 and
+/// its unit normal on Q.30 ([`Outline::words`]) — on Q.38, as the kernel
+/// sums it (composite.wgsl's outline_cover): the offset on 32 bits as it
+/// wraps there, each product on 64.
+pub(crate) fn edge_sum(edge: &[u32], x: i32, y: i32) -> i64 {
+    let [ax, ay, nx, ny] = [0, 1, 2, 3].map(|at| edge[at] as i32);
+    let centre = [x.wrapping_mul(256).wrapping_add(128), y.wrapping_mul(256).wrapping_add(128)];
+    let apart = [centre[0].wrapping_sub(ax), centre[1].wrapping_sub(ay)];
+    i64::from(nx) * i64::from(apart[0]) + i64::from(ny) * i64::from(apart[1])
 }
 
 /// The cross product of two vectors on Q.8.
