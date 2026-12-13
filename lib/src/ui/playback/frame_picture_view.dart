@@ -1268,17 +1268,17 @@ class _FramePictureViewState extends State<FramePictureView>
       return;
     }
     _held = step.now;
-    UiWorkClock.timed(
-      UiWork.steps,
-      () => _writeIn(step.key, step.live, step.dirty),
-    );
+    _writeIn(step.key, step.live, step.dirty);
   }
 
   /// Writes the live rows' change at [dirty] into the picture of [key]
   /// shown — or draws the frame as it stands from here on, where it cannot
   /// be: a step that did not go in shows as the frame stands, never as the
-  /// picture without it (F-509).
-  void _writeIn(FramePictureKey key, StackedFrame live, Rect dirty) {
+  /// picture without it (F-509). Its time is the steps' ([UiWork.steps]).
+  void _writeIn(FramePictureKey key, StackedFrame live, Rect dirty) =>
+      UiWorkClock.timed(UiWork.steps, () => _writeInNow(key, live, dirty));
+
+  void _writeInNow(FramePictureKey key, StackedFrame live, Rect dirty) {
     if (_waits) {
       _writeThrough(dirty);
       return;

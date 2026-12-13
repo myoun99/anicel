@@ -26,8 +26,8 @@ typedef UiFrameParts = ({
 
 /// What of a frame's paint ([UiFrameParts.paint]) went on the work the
 /// clock of the UI's work says apart ([UiWork]), in microseconds: the
-/// engine screens' frames drawn, and of them the steps written into a
-/// canvas's picture.
+/// engine screens' frames drawn, and the steps written into a canvas's
+/// picture — some within a screen's frame, some before it.
 typedef UiPaintWork = ({int screens, int steps});
 
 /// 🔬The UI frame that took the longest since it was last forgotten, part

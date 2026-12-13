@@ -7,8 +7,9 @@ enum UiWork {
   /// (`ScreenTexture.present`) — the canvas's, the grid's.
   screens,
 
-  /// A step of the live rows written into the picture a canvas shows,
-  /// as its frame is drawn (`FramePictureView`) — within [screens].
+  /// A step of the live rows written into the picture a canvas shows
+  /// (`FramePictureView`) — as its paint begins, or as its screen's frame
+  /// is drawn, within [screens].
   steps,
 }
 
