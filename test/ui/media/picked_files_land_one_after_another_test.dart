@@ -16,8 +16,10 @@ import 'package:anicel/src/services/import/import_layer_spot.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
 import 'package:anicel/src/ui/media/media_asset_drag_data.dart';
+import 'package:anicel/src/ui/media/media_pool_panel.dart';
 import 'package:anicel/src/ui/media/media_pool_picks.dart';
 import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart';
+import 'package:anicel/src/ui/widgets/owning_draggable.dart';
 
 import '../../helpers/reference_to.dart';
 import '../../helpers/settle_async.dart';
@@ -60,6 +62,42 @@ void main() {
       const data = MediaAssetDragData(path: 'a.png', name: 'a');
       expect(data.files, ['a.png']);
       expect(data.withIt, isEmpty);
+    });
+
+    testWidgets('picked the other way round, the pool lifts them in its own '
+        'order (-Q3 「풀의 순서대로」)', (tester) async {
+      final a = MediaAsset(path: 'C:/m/a.png', name: 'a');
+      final b = MediaAsset(path: 'C:/m/b.png', name: 'b');
+      final c = MediaAsset(path: 'C:/m/c.png', name: 'c');
+      final picks = MediaPoolPicks(claim: () {});
+      addTearDown(picks.dispose);
+      picks.items.value = [
+        MediaPoolFileItem(c.path),
+        MediaPoolFileItem(a.path),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MediaPoolPanel(
+              assets: [a, b, c],
+              picks: picks,
+              usesOf: (_) => const [],
+              onRenameAsset: (_, _) {},
+              onRelinkAsset: (_, _, _) {},
+              onRemoveAsset: (_) {},
+              onPromoteAsset: (_) async => false,
+              onExportAssetWav: (_) async => false,
+            ),
+          ),
+        ),
+      );
+      final data = tester
+          .widget<OwningDraggable<MediaAssetDragData>>(
+            find.byKey(ValueKey<String>('media-asset-row-${c.path}')),
+          )
+          .data!;
+      expect(data.files, [a.path, c.path]);
+      expect(data.dropped.held, c.path);
     });
   });
 
