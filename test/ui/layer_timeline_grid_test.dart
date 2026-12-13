@@ -2532,7 +2532,7 @@ void main() {
         .rows;
     Color groundOf(String layerId) => grounds[sheet.rows.indexWhere(
       (row) => !row.isLane && row.layer.id.value == layerId,
-    )].ground;
+    )].ground!;
     final host = scheme.surfaceContainerHighest;
 
     // _grid pins layer-1 active.

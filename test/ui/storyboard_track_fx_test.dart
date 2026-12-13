@@ -194,7 +194,7 @@ void main() {
       var edge = 0.0;
       for (final band in sheet.rows.rows) {
         if ((edge - at).abs() < 0.5) {
-          return band.ground;
+          return band.ground!;
         }
         edge += band.extent;
       }
