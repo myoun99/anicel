@@ -22,6 +22,7 @@ import 'brush/brush_edit_cache_invalidation_sink.dart';
 import 'brush/brush_tool_state.dart';
 import 'brush/temporary_tool.dart' show ToolHoldMemory;
 import 'brush/canvas_book.dart';
+import 'brush/canvas_stage.dart' show StandsOnTheStage;
 import 'dialogs/dialog_verb.dart';
 import 'dialogs/timesheet_format_window.dart';
 import 'editor_session_manager.dart';
@@ -609,9 +610,11 @@ class _TimesheetTabHostState extends State<TimesheetTabHost> {
             // F-179: the backdrop shows through — no fill of the sheet's own.
             content: (context, _) => SizedBox.expand(
               key: const ValueKey<String>('timesheet-empty-no-cut'),
-              child: EmptyStateText(
-                strings.noCutSelected,
-                place: EmptyStatePlace.stage,
+              child: StandsOnTheStage(
+                child: EmptyStateText(
+                  strings.noCutSelected,
+                  place: EmptyStatePlace.stage,
+                ),
               ),
             ),
           );

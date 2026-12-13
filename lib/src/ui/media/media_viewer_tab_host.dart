@@ -33,6 +33,7 @@ import '../effective_device_pixel_ratio.dart';
 import '../brush/brush_canvas_panel.dart';
 import '../brush/canvas_book.dart';
 import '../brush/canvas_selection_commands.dart';
+import '../brush/canvas_stage.dart' show StandsOnTheStage;
 import '../brush/brush_tool_state.dart';
 import '../brush/temporary_tool.dart' show ToolHoldMemory;
 import '../brush/brush_edit_cache_invalidation_sink.dart';
@@ -1711,12 +1712,14 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
         children: [
           if (message != null)
             Positioned.fill(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: EmptyStateText(
-                  message,
-                  key: ValueKey<String>(_key('message')),
-                  place: EmptyStatePlace.stage,
+              child: StandsOnTheStage(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: EmptyStateText(
+                    message,
+                    key: ValueKey<String>(_key('message')),
+                    place: EmptyStatePlace.stage,
+                  ),
                 ),
               ),
             )
@@ -1729,8 +1732,10 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
                   // A run waiting for its sound, over the face it stands on
                   // (F-499).
                   if (_run.buffering)
-                    ViewerPageLoading(
-                      key: ValueKey<String>(_key('loading')),
+                    StandsOnTheStage(
+                      child: ViewerPageLoading(
+                        key: ValueKey<String>(_key('loading')),
+                      ),
                     ),
                 ],
               ),
@@ -1829,8 +1834,10 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
                         if (document == null ||
                             pages.any((page) => page.image == null) ||
                             _run.buffering)
-                          ViewerPageLoading(
-                            key: ValueKey<String>(_key('loading')),
+                          StandsOnTheStage(
+                            child: ViewerPageLoading(
+                              key: ValueKey<String>(_key('loading')),
+                            ),
                           ),
                       ],
                     ),

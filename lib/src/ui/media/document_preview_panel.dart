@@ -9,6 +9,7 @@ import '../../models/canvas_viewport.dart';
 import '../../services/media/viewer_document.dart';
 import '../brush/brush_canvas_panel.dart';
 import '../brush/brush_edit_cache_invalidation_sink.dart';
+import '../brush/canvas_stage.dart' show StandsOnTheStage;
 import '../canvas/canvas_zoom_scale.dart';
 import '../canvas/flip_hud_controller.dart';
 import '../canvas/viewport_pages_painter.dart';
@@ -205,7 +206,7 @@ class _DocumentPreviewPanelState extends State<DocumentPreviewPanel> {
       children: [
         Positioned.fill(
           child: switch ((document, face)) {
-            (null, _) => widget.nothing,
+            (null, _) => StandsOnTheStage(child: widget.nothing),
             (_, final face?) => face(viewport),
             (final document?, null) => _picture(context, viewport, document),
           },
@@ -214,7 +215,9 @@ class _DocumentPreviewPanelState extends State<DocumentPreviewPanel> {
             face == null &&
             widget.pagesAndRun.rasters.imageOf(widget.page) == null)
           Positioned.fill(
-            child: ViewerPageLoading(key: ValueKey<String>(_key('loading'))),
+            child: StandsOnTheStage(
+              child: ViewerPageLoading(key: ValueKey<String>(_key('loading'))),
+            ),
           ),
       ],
     );
