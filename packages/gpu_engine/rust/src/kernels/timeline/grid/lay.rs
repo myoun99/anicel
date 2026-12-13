@@ -12,7 +12,7 @@ mod tests;
 use crate::device::Engine;
 use crate::fail;
 use crate::kernels::shared::{
-    PREMULTIPLY_WGSL, RESAMPLE_WGSL, ResampleMap, ResampleMode, WIDE_WGSL, land_storage_writes,
+    COVER_WGSL, PREMULTIPLY_WGSL, RESAMPLE_WGSL, ResampleMap, ResampleMode, WIDE_WGSL, land_storage_writes,
     render_pipeline, storage_format, words_buffer,
 };
 
@@ -66,8 +66,9 @@ impl GridLay {
         if storage_format(format).is_none() {
             return fail(format!("a grid screen cannot be laid on {format:?}"));
         }
-        let sources = [WIDE_WGSL, RESAMPLE_WGSL, PREMULTIPLY_WGSL, include_str!("lay.wgsl")];
-        let made = ["lay_clear", "lay_tile"].map(|entry| render_pipeline(engine, &sources, "lay_cover", entry, format));
+        let sources = [WIDE_WGSL, RESAMPLE_WGSL, PREMULTIPLY_WGSL, COVER_WGSL, include_str!("lay.wgsl")];
+        let made = ["lay_clear", "lay_tile"]
+            .map(|entry| render_pipeline(engine, &sources, ("cover", entry), format, None));
         self.pipelines.push((format, made.clone()));
         Some(made)
     }
@@ -204,7 +205,7 @@ fn drawn(
         .collect()
 }
 
-/// The cover triangle (lay.wgsl `lay_cover`) drawn with what `pass` has
+/// The cover triangle (shared/cover.wgsl) drawn with what `pass` has
 /// set onto the pixels [left, top, right, bottom) alone — those whose
 /// centres lie in the scissor's rectangle, which are exactly its pixels.
 fn scissored(pass: &mut wgpu::RenderPass, [left, top, right, bottom]: [u32; 4]) {

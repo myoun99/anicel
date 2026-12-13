@@ -25,10 +25,10 @@ use std::sync::{Arc, LazyLock, OnceLock, Weak};
 use std::time::Duration;
 
 /// The canvas: odd both ways, its last column and row of tiles part full.
-const CANVAS: (u32, u32) = (517, 301);
+pub(crate) const CANVAS: (u32, u32) = (517, 301);
 /// The canvas's pixels, [left, top, right, bottom): its page.
 const PAGE: [i32; 4] = [0, 0, CANVAS.0 as i32, CANVAS.1 as i32];
-const SCREEN: (u32, u32) = (64, 48);
+pub(crate) const SCREEN: (u32, u32) = (64, 48);
 /// The screen's floor, 1 (`resampleRadiusFloor`), and a wider one: the
 /// camera samples on the floor the screen was made with.
 const FLOORS: [f64; 2] = [1.0, 4.0];
@@ -36,7 +36,10 @@ const FLOORS: [f64; 2] = [1.0, 4.0];
 /// A composite of `pixel` over a canvas of `size`, nothing past it, as a
 /// composite ending at the canvas leaves it: its page, its tile set and its
 /// pixels as R1's harness takes a source.
-fn composite_of(pixel: impl Fn(i32, i32) -> u32, size: (u32, u32)) -> (Vec<wgpu::Buffer>, TileSet, Picture) {
+pub(crate) fn composite_of(
+    pixel: impl Fn(i32, i32) -> u32,
+    size: (u32, u32),
+) -> (Vec<wgpu::Buffer>, TileSet, Picture) {
     composite_on(rig().engine, pixel, size)
 }
 
@@ -57,13 +60,13 @@ fn composite_on(
     (pool.upload(engine), set, picture)
 }
 
-fn noise(seed: u32) -> impl Fn(i32, i32) -> u32 {
+pub(crate) fn noise(seed: u32) -> impl Fn(i32, i32) -> u32 {
     move |x, y| texel(seed, x, y)
 }
 
 /// The camera at `scale`, turned by (cos, sin), the canvas's origin at
 /// `pan` on the screen, in Blend.
-fn camera(scale: f64, (cos, sin): (f64, f64), (x, y): (f64, f64)) -> Camera {
+pub(crate) fn camera(scale: f64, (cos, sin): (f64, f64), (x, y): (f64, f64)) -> Camera {
     let (a, b, d, e) = (cos / scale, sin / scale, -sin / scale, cos / scale);
     Camera {
         inverse: [a, b, -(a * x + b * y), d, e, -(d * x + e * y)],
@@ -81,7 +84,7 @@ fn scale_of(camera: Camera) -> f64 {
 static LAID: LazyLock<[Step; 1]> = LazyLock::new(|| [row(0, ResampleMap::moved(0, 0), WHOLE)]);
 
 /// The plan laying `set`, on `pages`, by [`LAID`].
-fn laid<'a>(pages: &'a [wgpu::Buffer], set: &'a TileSet) -> Plan<'a> {
+pub(crate) fn laid<'a>(pages: &'a [wgpu::Buffer], set: &'a TileSet) -> Plan<'a> {
     plan(Tiles { pages, set }, &*LAID)
 }
 

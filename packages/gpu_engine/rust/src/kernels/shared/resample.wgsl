@@ -318,27 +318,41 @@ fn resample_capped(a: Wide) -> u32 {
   return select(a.x, RESAMPLE_CEILING, a.y != 0u || a.x > RESAMPLE_CEILING);
 }
 
+// Where pixel (x, y)'s centre lands by an affine `map`, ResamplePoint's u
+// and v: false when it lands outside. The point alone, what a sheet's
+// draw reads Nearest by (composite/drawn.wgsl) — resample_locate's own.
+fn resample_affine_located(map: ResampleMap, x: i32, y: i32, at: ptr<function, vec2<i32>>) -> bool {
+  let xx = 2 * x + 1;
+  let yy = 2 * y + 1;
+  let half = wide(RESAMPLE_ONE);
+  let u = wide_round(wide_sub(resample_numerator(map.a, map.b, map.c, xx, yy), half), 5u);
+  let v = wide_round(wide_sub(resample_numerator(map.d, map.e, map.f, xx, yy), half), 5u);
+  if (!resample_within(u) || !resample_within(v)) {
+    return false;
+  }
+  *at = vec2<i32>(bitcast<i32>(u.x), bitcast<i32>(v.x));
+  return true;
+}
+
 // Locates pixel (x, y) — absolute, a clip already added — in the source;
 // false when it lands outside.
 fn resample_locate(map: ResampleMap, x: i32, y: i32, point: ptr<function, ResamplePoint>) -> bool {
-  let xx = 2 * x + 1;
-  let yy = 2 * y + 1;
-  let nu = resample_numerator(map.a, map.b, map.c, xx, yy);
-  let nv = resample_numerator(map.d, map.e, map.f, xx, yy);
   if (resample_affine(map)) {
-    let half = wide(RESAMPLE_ONE);
-    let u = wide_round(wide_sub(nu, half), 5u);
-    let v = wide_round(wide_sub(nv, half), 5u);
-    if (!resample_within(u) || !resample_within(v)) {
+    var at: vec2<i32>;
+    if (!resample_affine_located(map, x, y, &at)) {
       return false;
     }
-    (*point).u = bitcast<i32>(u.x);
-    (*point).v = bitcast<i32>(v.x);
+    (*point).u = at.x;
+    (*point).v = at.y;
     let extent_u = wide_round(wide_add(wide(abs(map.a)), wide(abs(map.b))), 4u);
     let extent_v = wide_round(wide_add(wide(abs(map.d)), wide(abs(map.e))), 4u);
     (*point).extent = vec2<u32>(extent_u.x, extent_v.x);
     return true;
   }
+  let xx = 2 * x + 1;
+  let yy = 2 * y + 1;
+  let nu = resample_numerator(map.a, map.b, map.c, xx, yy);
+  let nv = resample_numerator(map.d, map.e, map.f, xx, yy);
   let gh = wide_add(wide_mul_i32(map.g, xx), wide_mul_i32(map.h, yy));
   let w = wide_add(wide_shl(gh, map.shift), wide_shl(map.i, 1u));
   if (!wide_less(Wide(RESAMPLE_W_FLOOR, 0u), w)) {

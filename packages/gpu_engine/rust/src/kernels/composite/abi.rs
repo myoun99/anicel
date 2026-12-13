@@ -37,6 +37,7 @@ use crate::platform::surface_format;
 use super::held::{HeldChains, held_bytes};
 use super::kept::Kept;
 use super::screen::{Camera, Screen, ShowStep, show_screens};
+use super::shown::Shown;
 use super::{
     BufferChain, Composite, Composited, KeyChain, Named, Nesting, Outline, Over, Paint, Plan, Step,
     TILE_BYTES, TileSet, WHOLE,
@@ -1493,6 +1494,48 @@ pub unsafe extern "C" fn gpu_engine_screen_bytes(screen: *const Arc<ScreenAndByt
     unsafe { &*screen }.bytes.load(Ordering::Relaxed)
 }
 
+/// A view's sheets between its shows ([`Shown`]), and what they keep as
+/// its last show left them — what the memory census weighs them by.
+#[derive(Default)]
+pub struct ShownSheets {
+    shown: Mutex<Shown>,
+    bytes: AtomicU64,
+}
+
+/// A view's sheets, none yet: what a view that shows screens again and
+/// again hands each show (`gpu_engine_screen_show_stack`), from its first
+/// to its last.
+///
+/// # Safety
+/// `engine` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_shown_new(engine: *const Engine) -> *mut ShownSheets {
+    // SAFETY: see the function's contract.
+    let engine = unsafe { &*engine };
+    engine.hands(ShownSheets::default())
+}
+
+/// Lets go of `shown` on the engine's thread, behind every show handed
+/// it, its caller waiting for none of it.
+///
+/// # Safety
+/// `shown` came from `gpu_engine_shown_new`, and is not used after.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_shown_free(shown: *mut ShownSheets) {
+    // SAFETY: see the function's contract.
+    unsafe { let_go_unwaited(shown) };
+}
+
+/// What `shown`'s sheets keep, as the last show handed it left them.
+///
+/// # Safety
+/// `shown` came from `gpu_engine_shown_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_shown_bytes(shown: *const ShownSheets) -> u64 {
+    // SAFETY: see the function's contract.
+    unsafe { &*shown }.bytes.load(Ordering::Relaxed)
+}
+
 /// Writes to `apart` the box round the pixels — [left, top, right,
 /// bottom) — where `screen` shows otherwise than `other` as a show handed
 /// over now reads them: the tiles each holds at another slot
@@ -1995,12 +2038,18 @@ fn show_steps(words: &[u32], cameras: &[[f64; 6]]) -> Option<Vec<ShowStep>> {
 /// `camera_count` cameras of six doubles, one for each screen's row in
 /// order: a texel to the canvas's pixel, the affine `[a, b, c, d, e, f]`.
 ///
+/// Drawn from `shown`'s sheets where a view hands its own ([`Shown::show`]
+/// — card the-galaxy-tab-canvas-went-slow-on-build-1095-Q18), laid again
+/// first where its screens changed; by the walk itself where it is null:
+/// a show of one frame keeps nothing for the next.
+///
 /// # Safety
 /// Every pointer is live, made on `engine`; `screens` holds `screen_count`
 /// screens, `steps` `word_count` words and `cameras` `camera_count` × 6
-/// doubles — none read for a count of none —, and `rect` four words. What
-/// is handed is let go of on the engine's thread ([`let_go`]), behind this
-/// in turn.
+/// doubles — none read for a count of none —, `rect` four words, and
+/// `shown` null or from `gpu_engine_shown_new`, handed no other engine's
+/// show. What is handed is let go of on the engine's thread ([`let_go`]),
+/// behind this in turn.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn gpu_engine_screen_show_stack(
@@ -2014,16 +2063,17 @@ pub unsafe extern "C" fn gpu_engine_screen_show_stack(
     camera_count: usize,
     target: *const wgpu::Texture,
     rect: *const u32,
+    shown: *const ShownSheets,
 ) {
     // SAFETY: see the function's contract.
     let (screens, words, cameras, rect) = unsafe {
         let cameras = copied(cameras.cast::<[f64; 6]>(), camera_count);
         (copied(screens, screen_count), copied(steps, word_count), cameras, *rect.cast::<[u32; 4]>())
     };
-    let handed = Sent((screens, composite, engine, target));
+    let handed = Sent((screens, composite, engine, target, shown));
     // SAFETY: see the function's contract.
     unsafe { &*engine }.posted(move || {
-        let (screens, composite, engine, target) = handed.taken();
+        let (screens, composite, engine, target, shown) = handed.taken();
         let steps = show_steps(&words, &cameras)?;
         // Each is locked once: a screen named twice would wait on itself.
         if let Some(twice) = (1..screens.len()).find(|&k| screens[..k].contains(&screens[k])) {
@@ -2035,8 +2085,16 @@ pub unsafe extern "C" fn gpu_engine_screen_show_stack(
         // SAFETY: as above.
         let held: Vec<RwLockReadGuard<'_, Screen>> =
             screens.iter().map(|&screen| unsafe { &*screen }.kept()).collect();
-        let shown: Vec<&Screen> = held.iter().map(|screen| &**screen).collect();
-        show_screens(&shown, &steps, engine, composite, target, rect, composite.widest()).map(drop)
+        let laid: Vec<&Screen> = held.iter().map(|screen| &**screen).collect();
+        let budget = composite.widest();
+        // SAFETY: as above.
+        let Some(sheets) = (unsafe { shown.as_ref() }) else {
+            return show_screens(&laid, &steps, engine, composite, target, rect, budget).map(drop);
+        };
+        let mut kept = sheets.shown.lock().unwrap_or_else(PoisonError::into_inner);
+        let drawn = kept.show(engine, composite, &laid, &steps, target, rect, budget);
+        sheets.bytes.store(kept.bytes(), Ordering::Relaxed);
+        drawn
     });
 }
 

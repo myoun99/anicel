@@ -627,6 +627,7 @@ unsafe fn shown_alone(
             1,
             target,
             rect.as_ptr(),
+            std::ptr::null(),
         );
     }
 }
@@ -1586,6 +1587,7 @@ fn screens_shown_as_a_stack_call_by_call_are_the_stack_shown_in_rust() {
                 camera_count,
                 &shown,
                 rect.as_ptr(),
+                std::ptr::null(),
             );
         }
         done_here(engine)

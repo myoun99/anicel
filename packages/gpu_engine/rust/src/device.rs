@@ -2188,7 +2188,9 @@ fn short(most: &wgpu::Limits) -> Vec<String> {
 ///   the biggest, the lens gather's (gather.wgsl, since a chunk of its band
 ///   is a submit of its own and names its first column — 2026-11-22), the
 ///   composite's pass and the cel pixel verbs' 84 —, one storage texture
-///   and one sampled one (the timeline's grid and wave), and no sampler;
+///   and one sampled one (the timeline's grid and wave), and one sampler
+///   (the screen's draws from a sheet, composite/drawn.wgsl — WebGPU's
+///   least is 16, so no device the app opened is refused for it);
 /// - a workgroup 256 across (the fold, the write, the Gaussian), 256 down
 ///   and one deep, of 256 invocations — a plugin's may be any shape of so
 ///   many (`fx_wgsl::MOST_INVOCATIONS`), the engine's own go 16 down —
@@ -2216,7 +2218,7 @@ fn used(rest: wgpu::Limits) -> wgpu::Limits {
         max_uniform_buffer_binding_size: 88,
         max_storage_textures_per_shader_stage: 1,
         max_sampled_textures_per_shader_stage: 1,
-        max_samplers_per_shader_stage: 0,
+        max_samplers_per_shader_stage: 1,
         max_compute_workgroup_size_x: 256,
         max_compute_workgroup_size_y: 256,
         max_compute_workgroup_size_z: 1,
@@ -4346,7 +4348,7 @@ mod tests {
 @fragment fn paint() -> @location(0) vec4f { return vec4f(1.0); }";
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let render_pipeline = crate::kernels::shared::render_pipeline;
-        let _ = render_pipeline(&engine, &[drawn], "cover", "paint", format);
+        let _ = render_pipeline(&engine, &[drawn], ("cover", "paint"), format, None);
         assert_eq!(let_go(), Some(before + 2), "the render pipeline's one module, once");
     }
 
@@ -6161,7 +6163,7 @@ mod tests {
     #[test]
     fn each_limit_the_kernels_use_is_the_least_an_adapter_may_give() {
         type Put = fn(&mut wgpu::Limits, u32);
-        let uses: [(&str, u32, Put); 10] = [
+        let uses: [(&str, u32, Put); 11] = [
             ("max_bind_groups", 1, |most, n| most.max_bind_groups = n),
             ("max_uniform_buffers_per_shader_stage", 2, |most, n| {
                 most.max_uniform_buffers_per_shader_stage = n;
@@ -6175,6 +6177,7 @@ mod tests {
             ("max_sampled_textures_per_shader_stage", 1, |most, n| {
                 most.max_sampled_textures_per_shader_stage = n;
             }),
+            ("max_samplers_per_shader_stage", 1, |most, n| most.max_samplers_per_shader_stage = n),
             ("max_compute_workgroup_size_x", 256, |most, n| most.max_compute_workgroup_size_x = n),
             ("max_compute_workgroup_size_y", 256, |most, n| most.max_compute_workgroup_size_y = n),
             ("max_compute_workgroup_size_z", 1, |most, n| most.max_compute_workgroup_size_z = n),
@@ -6194,8 +6197,6 @@ mod tests {
             let why = format!("the adapter gives the kernels too little: {name} {} of {least}", least - 1);
             assert_eq!(last_error(), why);
         }
-        let no_sampler = wgpu::Limits { max_samplers_per_shader_stage: 0, ..wgpu::Limits::default() };
-        assert!(asked(&no_sampler).is_some());
     }
 
     /// The tests' device: all its adapter's storage, as the app's, and of

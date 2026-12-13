@@ -220,6 +220,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 18] = [
             "gpu_engine_plan_weighed",
             "gpu_engine_plugin_reads_the_moment",
             "gpu_engine_screen_bytes",
+            "gpu_engine_shown_bytes",
             "gpu_engine_stroke_bytes",
             "gpu_engine_blurs_by_strips",
             "gpu_engine_blurs_bytes",

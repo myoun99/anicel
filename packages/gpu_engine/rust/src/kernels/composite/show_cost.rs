@@ -59,8 +59,15 @@ fn canvas_tiles() -> (u32, u32) {
 /// A row of every one of the canvas's tiles, tile `at`'s words
 /// `words(at)` — on pages of [`PAGE_TILES`]; none where `words` is None.
 fn row_of(words: impl Fn(u32) -> Option<Vec<u32>>) -> (Vec<wgpu::Buffer>, TileSet) {
+    row_over(canvas_tiles(), words)
+}
+
+/// [`row_of`] over a canvas of `columns` × `rows` tiles.
+pub(crate) fn row_over(
+    (columns, rows): (u32, u32),
+    words: impl Fn(u32) -> Option<Vec<u32>>,
+) -> (Vec<wgpu::Buffer>, TileSet) {
     let engine = rig().engine;
-    let (columns, rows) = canvas_tiles();
     let mut pages: Vec<Vec<u32>> = Vec::new();
     let tiles = (0..columns * rows)
         .map(|at| {

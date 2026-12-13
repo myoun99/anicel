@@ -410,11 +410,18 @@ impl Kept {
         if self.extent != other.extent || !self.pictures.is(&other.pictures) {
             return None;
         }
+        Some(self.apart_from(&other.set))
+    }
+
+    /// [`Kept::apart`] from `set`, the tiles another picture of its pool
+    /// over its pixels holds — or held, each slot of them held since by
+    /// whoever names it (a sheet's, shown.rs).
+    pub(crate) fn apart_from(&self, set: &TileSet) -> [i32; 4] {
         let [left, top, right, bottom] = self.extent.map(i64::from);
         let side = i64::from(TILE);
         let mut apart: Option<[i64; 4]> = None;
         for (column, row) in self.set.grid() {
-            if self.set.at(column, row) == other.set.at(column, row) {
+            if self.set.at(column, row) == set.at(column, row) {
                 continue;
             }
             let (x, y) = (i64::from(column) * side, i64::from(row) * side);
@@ -424,7 +431,13 @@ impl Kept {
             }));
         }
         // Within its extent, whose edges are i32s.
-        Some(apart.map_or([0; 4], |edges| edges.map(|edge| edge as i32)))
+        apart.map_or([0; 4], |edges| edges.map(|edge| edge as i32))
+    }
+
+    /// The pool its tiles are held in, and its tiles by slot: what a sheet
+    /// laid from it holds of it (shown.rs).
+    pub(crate) fn held(&self) -> (&Pictures, &TileSet) {
+        (&self.pictures, &self.set)
     }
 
     /// Its own tiles weighed again, each by what the pool keeps made for
