@@ -188,14 +188,29 @@ class _StandOnReorderListState extends State<StandOnReorderList> {
   );
 
   /// Row [index], gripped where it says ([StandOnRow.grip]).
+  ///
+  /// 🚨A LAYER OF ITS OWN, UNDER THE PUSH (card a-held-tab-drag-blanks-the-
+  /// tabs-it-pushed, 2026-12-13: 「브러시 그룹 탭 줄을 끄는 동안 손을 1~1.5초
+  /// 멈추면 밀려난 탭이 빈칸으로 그려진다 — 놓으면 정상」). Flutter pushes a
+  /// row aside by a transform INSIDE the repaint boundary its sliver gives
+  /// the row, so a pushed row painted outside that boundary's box — and a
+  /// still region reaches a picture by its box (`StillRaster`): where two
+  /// boxes shared a device pixel (the Surface's 1.5), the later picture was
+  /// cut at the earlier one's box and drawn only within its own, and the
+  /// row it had been pushed into was left blank in the region's image. With
+  /// its own boundary inside the push, the row's picture stands where the
+  /// row is drawn, as a mark painted past a large boundary was given a
+  /// layer of its own size (the still region's law, 10-27).
   Widget _row(BuildContext context, int index) => KeyedSubtree(
     key: widget.entryKeyOf(index),
-    child: widget.itemBuilder(
-      context,
-      index,
-      StandOnRow._(
-        reordering: _reordering,
-        grip: (handle) => _grip(index, handle),
+    child: RepaintBoundary(
+      child: widget.itemBuilder(
+        context,
+        index,
+        StandOnRow._(
+          reordering: _reordering,
+          grip: (handle) => _grip(index, handle),
+        ),
       ),
     ),
   );
