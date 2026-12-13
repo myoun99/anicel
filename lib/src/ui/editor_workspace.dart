@@ -762,7 +762,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // The rest of the rail pool: declared empty so the ids exist for a
     // restore, and so dragging a panel onto an empty slot has somewhere to
     // put it. The filled slots are spelled out below.
-    for (var slot = 3; slot <= EditorWorkspace.railSlots; slot += 1)
+    for (var slot = 4; slot <= EditorWorkspace.railSlots; slot += 1)
       EditorWorkspace.railGroupId(right: false, slot: slot): null,
     for (var slot = 5; slot <= EditorWorkspace.railSlots; slot += 1)
       EditorWorkspace.railGroupId(right: true, slot: slot): null,
@@ -781,6 +781,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     ),
     EditorWorkspace.railGroupId(right: false, slot: 2): DockGroup(
       tabs: [EditorWorkspace.brushSettingsTabId],
+    ),
+    // 🗣️the-tool-size-panel-opens-under-the-tool-settings (유저 2026-12-14,
+    // 공개 기본 배치): 「툴 사이즈 패널은 왼쪽띠 도구설정 아래로」 — a
+    // button of its own under the tool settings. ↩️It was a tab of the
+    // onion's button on the right strip (I-2, below).
+    EditorWorkspace.railGroupId(right: false, slot: 3): DockGroup(
+      tabs: [EditorWorkspace.toolSizeTabId],
     ),
     // 오른쪽: 컬러(맨 위) (유저 확정). The picker is the top group of the
     // sub-strip, and its button is the swatch itself.
@@ -805,18 +812,19 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     EditorWorkspace.railGroupId(right: true, slot: 3): DockGroup(
       tabs: [EditorWorkspace.mediaTabId],
     ),
-    // I-2 rides WITH the onion rather than taking a sixth rail button, and
+    // I-2 rode WITH the onion rather than taking a sixth rail button, and
     // that is a measurement rather than a preference: a sixth group
     // overflowed the rail by 14px in the shortest window the shrink-floor
     // test defends ("in a window too short to pay the floor the dock yields
     // rather than pushing the canvas out"). The rail has no room for another
-    // button there, so the tab shares one.
+    // button there, so the tab shared one. ↩️It stands on the LEFT strip
+    // now, under the tool settings (유저 2026-12-14, above) — that strip's
+    // third button, which the same test holds to the shortest window.
     EditorWorkspace.railGroupId(right: true, slot: 4): DockGroup(
       // I-195's stopwatch shares it too, for the same 14px — and I-199's
       // effects panel, and I-213's finishing panel.
       tabs: [
         EditorWorkspace.onionSkinTabId,
-        EditorWorkspace.toolSizeTabId,
         EditorWorkspace.stopwatchTabId,
         EditorWorkspace.effectsTabId,
         EditorWorkspace.shiageTabId,
