@@ -235,9 +235,17 @@ void main() {
       s.cacheShare = 0.5;
       expect(EnginePictures.idlePictureBytes, idle);
 
-      // A byte under: the pictures stay, their page with them, and of
-      // what is idle the rest goes — the slots alone are left.
-      line.debugSetPlaybackCacheBudgetBytes(held + idle - 1);
+      // The line at the slots' room: the pictures stay, their page with
+      // them, and of what is idle the rest goes — the slots alone are left.
+      // ↩️A byte under all of it till 2026-12-13: past the slots there was
+      // the work buffer alone, and the byte let it go. With the pictures'
+      // pages grown from 2 MiB (402bb3c31) the pool has its next page made
+      // ahead here, 4 MiB, idle too: a byte under, the pool keeps that page
+      // within the room and the buffer goes (`gpu_engine_pictures_give_back`
+      // — the pool's idle has the room first), 🔬6160384 left of 1966080
+      // slots. A page still being made is called off as the pool gives
+      // back (`Spare::called_off`).
+      line.debugSetPlaybackCacheBudgetBytes(held + slots);
       s.cacheShare = 0.25;
       expect(pictures.estimatedBytes, held, reason: 'the premise');
       expect(EnginePictures.idlePictureBytes, slots);
