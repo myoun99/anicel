@@ -165,7 +165,9 @@ void main() {
       );
 
       expect(five.checked, isTrue);
-      expect(five.shortcuts, [railSoloTakeActionId(5)]);
+      // 🗣️the-shortcut-window-reads-like-the-pros (유저 2026-12-13): 「…
+      // 테이크솔로 … 싹 다 삭제. 필요없음」 — a button, no action.
+      expect(five.shortcuts, isEmpty);
       five.onSelected!();
       expect(heard, [5]);
     });

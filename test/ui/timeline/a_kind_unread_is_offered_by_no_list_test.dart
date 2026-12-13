@@ -5,7 +5,6 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
-import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_row.dart';
 import 'package:anicel/src/ui/timeline/timeline_legend_menus.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,13 +19,12 @@ import '../../helpers/a_row_of_a_kind_unread.dart';
 void main() {
   final hologram = aRowOfAKindUnread();
 
-  test('no list of kinds offers it: the rail legend\'s, the solo actions\'',
-      () {
+  // ↩️The kind solos were actions too, and this read their list as well,
+  // till the-shortcut-window-reads-like-the-pros (유저 2026-12-13) took them
+  // off the shortcut window.
+  test('no list of kinds offers it: the rail legend\'s', () {
     expect(timelineRailKinds, isNot(contains(LayerKind.unread)));
     expect(timelineRailKinds, containsAll(LayerKind.known));
-    final ids = {for (final action in editorActionDefinitions) action.id};
-    expect(ids, isNot(contains(railSoloKindActionId(LayerKind.unread))));
-    expect(ids, contains(railSoloKindActionId(LayerKind.animation)));
   });
 
   test('it prints nothing, so its sheet switch slot stands empty', () {

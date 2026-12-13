@@ -13,7 +13,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/main.dart';
 import 'package:anicel/src/models/app_language.dart';
-import 'package:anicel/src/models/layer_blend_mode.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
@@ -27,7 +26,8 @@ import 'package:anicel/src/ui/shortcuts/shortcut_shelf.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart';
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_header.dart';
-import 'package:anicel/src/ui/widgets/panel_flyout.dart' show flyoutRowsOf;
+import 'package:anicel/src/ui/widgets/panel_flyout.dart'
+    show PanelFlyoutItem, flyoutRowsOf;
 import 'package:anicel/src/ui/timeline/timeline_legend_menus.dart';
 import 'package:anicel/src/ui/timeline/xsheet_timeline_grid.dart';
 
@@ -122,14 +122,35 @@ void main() {
   setUp(() => _held = null);
 
   group('the registry', () {
-    test('🚨every row the legend can open names one action of the registry, '
-        'and every action of the legend has its row', () {
+    // 🗣️the-shortcut-window-reads-like-the-pros (유저 2026-12-13): 「색솔로
+    // 테이크솔로 종류솔로 표시중 전레이어 이거 그냥 싹 다 삭제. 필요없음」 —
+    // the rows of a colour's, a take's and a kind's solo, and of the blend
+    // column's sweep.
+    bool declined(PanelFlyoutItem row) => const [
+      'legend-filter-mark-',
+      'legend-filter-take-',
+      'legend-filter-kind-',
+      'legend-blend-',
+    ].any(row.keyValue.startsWith);
+
+    test('🚨every row the legend can open names one action of the registry '
+        '— but a solo\'s of a colour, a take or a kind and the blend sweep\'s, '
+        'which name none — and every action of the legend has its row', () {
       final registry = {
         for (final definition in editorActionDefinitions) definition.id,
       };
       final rows = fullest().rows();
       expect(rows, hasLength(greaterThan(40)), reason: '⛔premise: the rows');
+      expect(
+        rows.where(declined).map((row) => row.keyValue.split('-')[1]).toSet(),
+        {'filter', 'blend'},
+        reason: '⛔premise: the rows that name none are among them',
+      );
       for (final row in rows) {
+        if (declined(row)) {
+          expect(row.shortcuts, isEmpty, reason: row.keyValue);
+          continue;
+        }
         expect(row.shortcuts, hasLength(1), reason: row.keyValue);
         expect(registry, contains(row.shortcuts.single), reason: row.keyValue);
       }
@@ -140,7 +161,8 @@ void main() {
         },
         {
           for (final row in rows)
-            if (row.shortcuts.single != EditorActionIds.layerVisibilitySolo)
+            if (!declined(row) &&
+                row.shortcuts.single != EditorActionIds.layerVisibilitySolo)
               row.shortcuts.single,
         },
       );
@@ -198,20 +220,6 @@ void main() {
         editorActionLabel(RailLegendActionIds.eyeHideAll),
         'Visibility column: Hide all',
       );
-      expect(
-        editorActionLabel(
-          railSoloMarkActionId(const LayerMark(process: LayerProcess.layout)),
-        ),
-        'Solo color: Layout',
-      );
-      expect(
-        editorActionLabel(railSoloKindActionId(LayerKind.animation)),
-        'Solo kind: Animation',
-      );
-      expect(
-        editorActionLabel(railBlendActionId(LayerBlendMode.multiply)),
-        'All displayed layers: Multiply',
-      );
     });
 
     test('…in the program\'s language', () {
@@ -246,40 +254,6 @@ void main() {
 
       await pressKeyOf(tester, RailLegendActionIds.eyeShowAll);
       expect(eyes(), everyElement(isTrue));
-    });
-
-    testWidgets('a kind is soloed and let go by its key — on the timeline '
-        'every kind, a row of it there or not; on the conte a kind its rows '
-        'cannot be is no row, and its key does nothing', (tester) async {
-      await pumpApp(tester);
-      final session = sessionOf(tester);
-      Set<LayerKind> soloed() => session.railView.rowFilter.value.kinds;
-
-      await pressKeyOf(tester, railSoloKindActionId(LayerKind.animation));
-      expect(soloed(), {LayerKind.animation});
-      await pressKeyOf(tester, railSoloKindActionId(LayerKind.animation));
-      expect(soloed(), isEmpty);
-
-      final onTheRows = {
-        for (final layer in session.activeCutOrNull!.layers) layer.kind,
-      };
-      expect(onTheRows, isNot(contains(LayerKind.image)), reason: '⛔premise');
-      // 🗣️F-408 (유저 2026-10-19): 「대응하는 레이어가 다 있어야함」.
-      await pressKeyOf(tester, railSoloKindActionId(LayerKind.image));
-      expect(soloed(), {LayerKind.image});
-      await pressKeyOf(tester, railSoloKindActionId(LayerKind.image));
-      expect(soloed(), isEmpty);
-
-      await workIn(tester, WorkingPanel.storyboard);
-      await pressKeyOf(tester, railSoloKindActionId(LayerKind.image));
-      expect(
-        soloed(),
-        isEmpty,
-        reason: 'no image row stands on the conte — its kind column has no '
-            'image row for the key to press',
-      );
-      await pressKeyOf(tester, railSoloKindActionId(LayerKind.animation));
-      expect(soloed(), {LayerKind.animation}, reason: '⛔premise: it answers');
     });
 
     // 🗣️F-443 (유저 2026-10-23): 「콘티패널에서도 어니언스킨버튼 둬도 된다고

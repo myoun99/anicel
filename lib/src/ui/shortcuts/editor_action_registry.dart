@@ -11,7 +11,6 @@ import '../../models/layer_blend_mode.dart';
 import '../../models/layer_effect.dart'
     show EffectKind, effectKindsAddedAlone;
 import '../../models/layer_kind.dart';
-import '../../models/layer_mark.dart';
 import '../../models/pixel_clipboard_verb.dart';
 import '../../models/sound_preset.dart';
 import '../../native/window_full_screen.dart';
@@ -26,9 +25,7 @@ import '../text/model_vocabulary.dart'
     show
         BrushBlendModeWords,
         EffectKindWords,
-        LayerBlendModeWords,
         LayerKindWords,
-        LayerMarkWords,
         SoundPresetWords;
 import 'sheet_arrow.dart' show SheetArrow, SheetKeys, SheetMove;
 import 'shortcut_activator_codec.dart' show modifiersAlone;
@@ -471,25 +468,9 @@ abstract final class RailLegendActionIds {
   static const eyeHideAll = 'rail-eye-hide-all';
 }
 
-/// A colour solo's action: one per label there can be, though the column
-/// lists only the labels on the rows (and the ones the filter holds).
-String railSoloMarkActionId(LayerMark mark) =>
-    'rail-solo-mark-${mark.keySlug}';
-
-/// A take solo's action: one per take there can be
-/// ([LayerMark.takeChoices]), though the column lists only the takes on
-/// the rows (and the ones the filter holds).
-String railSoloTakeActionId(int take) => 'rail-solo-take-$take';
-
-/// A kind solo's action: one per kind.
-String railSoloKindActionId(LayerKind kind) => 'rail-solo-kind-${kind.name}';
-
-/// The blend column's sweep to [mode] — one per mode it offers.
-String railBlendActionId(LayerBlendMode mode) => 'rail-blend-${mode.name}';
-
-/// The modes the blend column's sweep offers — its rows and their actions
-/// are both made from this list. The sweep writes drawing rows; pass-through
-/// is a group's answer alone.
+/// The modes the blend column's sweep offers — its rows are made from this
+/// list. The sweep writes drawing rows; pass-through is a group's answer
+/// alone.
 final List<LayerBlendMode> railBlendModes = LayerBlendMode.optionsFor(
   isGroup: false,
 );
@@ -578,27 +559,12 @@ List<EditorActionDefinition> _railLegendActions() {
       RailLegendActionIds.eyeHideAll,
       (l) => '${s(l).tlColVisibility}: ${s(l).tlHideAll}',
     ),
-    for (final mark in everyLayerMark())
-      if (!mark.isNone)
-        _railLegendAction(
-          railSoloMarkActionId(mark),
-          (l) => '${s(l).tlSoloColor}: ${mark.labelFor(l)}',
-        ),
-    for (final take in LayerMark.takeChoices)
-      _railLegendAction(
-        railSoloTakeActionId(take),
-        (l) => '${s(l).tlSoloTake}: ${s(l).tlLayerTakeNumber(take)}',
-      ),
-    for (final kind in LayerKind.known)
-      _railLegendAction(
-        railSoloKindActionId(kind),
-        (l) => '${s(l).tlSoloKind}: ${kind.labelFor(l)}',
-      ),
-    for (final mode in railBlendModes)
-      _railLegendAction(
-        railBlendActionId(mode),
-        (l) => '${s(l).tlAllDisplayedLayers}: ${mode.labelFor(l)}',
-      ),
+    // 🗣️the-shortcut-window-reads-like-the-pros (유저 2026-12-13, through
+    // 관제): 「색솔로 테이크솔로 종류솔로 표시중 전레이어 이거 그냥 싹 다
+    // 삭제. 필요없음」 — and 「표시중 전 레이어는 이해한게맞음」: the blend
+    // column's sweep. Their rows stay in the columns' lists, as buttons that
+    // name no action. ↩️Every colour label, take, kind and mode was an
+    // action here till then (I-40), one row of the window each.
   ];
 }
 

@@ -390,7 +390,6 @@ class TimelineLegendMenus {
               PanelFlyoutItem(
                 keyValue: 'legend-filter-mark-${mark.keySlug}',
                 label: layerMarkDisplayName(mark),
-                shortcuts: [railSoloMarkActionId(mark)],
                 checked: rowFilter.markColors.contains(mark),
                 onSelected: () => legend.onToggleMarkFilter(mark),
               ),
@@ -430,7 +429,6 @@ class TimelineLegendMenus {
               PanelFlyoutItem(
                 keyValue: 'legend-filter-take-$take',
                 label: AppText.strings.tlLayerTakeNumber(take),
-                shortcuts: [railSoloTakeActionId(take)],
                 checked: rowFilter.takes.contains(take),
                 onSelected: () => legend.onToggleTakeFilter(take),
               ),
@@ -456,7 +454,6 @@ class TimelineLegendMenus {
             PanelFlyoutItem(
               keyValue: 'legend-filter-kind-${kind.name}',
               label: layerKindDisplayName(kind),
-              shortcuts: [railSoloKindActionId(kind)],
               icon: layerKindIcon(kind),
               checked: rowFilter.kinds.contains(kind),
               onSelected: () => legend.onToggleKindFilter(kind),
@@ -591,7 +588,6 @@ class TimelineLegendMenus {
         PanelFlyoutItem(
           keyValue: 'legend-blend-${mode.name}',
           label: mode.labelFor(AppText.language),
-          shortcuts: [railBlendActionId(mode)],
           onSelected: () => sweep(displayed(), mode),
         ),
     ];

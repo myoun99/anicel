@@ -186,6 +186,18 @@ const ledger = <String, Why>{
       Why.aChoice,
   "timeline/timeline_row_edit_chrome.dart | 'run-edge-mode-repeat-selection'":
       Why.aChoice,
+  // 🗣️the-shortcut-window-reads-like-the-pros (유저 2026-12-13): 「색솔로
+  // 테이크솔로 종류솔로 표시중 전레이어 이거 그냥 싹 다 삭제. 필요없음」 —
+  // the layer header's colour, take and kind solos, and its blend column's
+  // sweep over every displayed layer.
+  "timeline/timeline_legend_menus.dart | 'legend-filter-mark-\${mark.keySlug}'":
+      Why.declined,
+  "timeline/timeline_legend_menus.dart | 'legend-filter-take-\$take'":
+      Why.declined,
+  "timeline/timeline_legend_menus.dart | 'legend-filter-kind-\${kind.name}'":
+      Why.declined,
+  "timeline/timeline_legend_menus.dart | 'legend-blend-\${mode.name}'":
+      Why.declined,
 };
 
 void main() {
