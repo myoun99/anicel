@@ -1028,6 +1028,45 @@ class BrushFrameStore {
   /// [key] edited now — dirty, at a tick no earlier edit carries.
   void _markDirty(BrushFrameKey key) => _dirtySinceSave[key] = ++_editTick;
 
+  /// The file ref each cel a rehome took away ([_rehome]) held while it
+  /// was clean: the saved file's entry of that cel, under its own name —
+  /// a clean cel's ref is one a save or an open took for it. One that
+  /// comes back to its cel is that cel as the file holds it
+  /// ([_markDirtyUnlessHome]).
+  ///
+  /// 🔬Three cuts of S5_BA duplicated, the three copies deleted and both
+  /// undone (keep-every-save-light-and-every-file-small, 2026-12-13): the
+  /// delete re-keyed the cels of two linked cuts away and the undo back,
+  /// each to the ref it had left with — and 124 cels stayed dirty for it.
+  /// The save rewrote them, and wrote the 61 copies undone that kept their
+  /// bytes (a copy keeps its source's bytes till drawn on, and no clean
+  /// ref held those any more): the file 199.6 → 246.4 MB.
+  ///
+  /// ⚠️Till the next save begins ([bakedSnapshotForSave]): a cel that came
+  /// home while a save ran may come home to an entry that save took out
+  /// of the file, and to bytes its push-down wrote over.
+  final Map<BrushFrameKey, AnicelCelFileRef> _homes = {};
+
+  /// [key]'s ref taken for its home ([_homes]) where it is clean.
+  void _rememberHome(BrushFrameKey key) {
+    final ref = _fileCels[key];
+    if (ref != null && !_dirtySinceSave.containsKey(key)) {
+      _homes[key] = ref;
+    }
+  }
+
+  /// [key] dirty ([_markDirty]) — or clean again where it holds the very
+  /// ref it left home with ([_homes]).
+  void _markDirtyUnlessHome(BrushFrameKey key) {
+    final home = _homes[key];
+    if (home != null && identical(_fileCels[key], home)) {
+      _homes.remove(key);
+      _dirtySinceSave.remove(key);
+      return;
+    }
+    _markDirty(key);
+  }
+
   Set<BrushFrameKey> get dirtyCelKeysSinceSave =>
       Set.unmodifiable(_dirtySinceSave.keys);
 
@@ -2751,6 +2790,7 @@ class BrushFrameStore {
     Map<BrushFrameKey, int> dirtyTicks,
   })
   bakedSnapshotForSave() {
+    _homes.clear();
     return (
       hot: Map.fromEntries(_hotTheSaveReads),
       cold: {..._coldCels},
@@ -2811,6 +2851,7 @@ class BrushFrameStore {
     // lets go of the files THIS store read from and no others.
     releaseFilesReadFrom();
     _letGoOfEveryCel();
+    _homes.clear();
     // R27 #13: a whole-store swap (project open) is one crossing for
     // every cel there was — one bump covers the lot.
     _crossing.addAll(_celsWithContent);
@@ -2933,6 +2974,8 @@ class BrushFrameStore {
   }) {
     bool editedSinceSnapshot(BrushFrameKey key) =>
         _editedSince(key, dirtyTicksAtSnapshot);
+    // Taken while the save ran: what it named home may be gone ([_homes]).
+    _homes.clear();
     for (final entry in saved.entries) {
       if (editedSinceSnapshot(entry.key)) {
         continue;
@@ -3732,6 +3775,7 @@ class BrushFrameStore {
   void _rehome(List<(BrushFrameKey from, BrushFrameKey to)> pairs) {
     for (final (from, to) in pairs) {
       // A content new to [to]'s key: a revision of its own ([_nextRevision]).
+      _rememberHome(from);
       final state = _frames.remove(from);
       final revision = state == null ? null : _nextRevision();
       if (state != null) {
@@ -3764,8 +3808,9 @@ class BrushFrameStore {
         // [to] must be rewritten under its own key (the saver re-keys
         // moved blobs/refs — pixels are identical, only the label
         // changes, so reads through a moved ref stay valid meanwhile).
+        // ⚠️Unless [to] is home again ([_homes]): the label is its own.
         _markDirty(from);
-        _markDirty(to);
+        _markDirtyUnlessHome(to);
       }
       // R27 #13, rekey edition: the move crosses the empty ↔ has-picture
       // line at BOTH ends ([from] always empties; [to] usually gains its
