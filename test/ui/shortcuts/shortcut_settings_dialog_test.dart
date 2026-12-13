@@ -6,6 +6,7 @@
 // user does, on bindings with no store behind them.
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -436,6 +437,111 @@ void main() {
       await tester.sendKeyEvent(f9);
       await tester.pump();
       expect(tester.getSize(search).width, width, reason: 'F9 sought');
+    });
+
+    // 관제 (2026-12-13, card two-chips-fold-a-shortcut-name-into-three-
+    // lines): 「다섯 언어 최소 창에서 이름이 몇 줄인지 핀」 — two keys folded
+    // 「カンバス表示を右に回転」 into three lines. The approved drawing's row
+    // (-Q4 a): the name ONE line, cut where its room ends; two keys on one
+    // line beside it, more wrapping in their share of the row.
+    testWidgets('⛔a row\'s name is one line in every language, on the least '
+        'window — two keys on a line, more wrapping in their share', (
+      tester,
+    ) async {
+      final before = AppText.settings.value;
+      addTearDown(() => AppText.settings.value = before);
+      const turnRight = EditorActionIds.canvasRotateCw;
+      const two = [
+        SingleActivator(LogicalKeyboardKey.caret),
+        SingleActivator(LogicalKeyboardKey.colon, control: true),
+      ];
+      const four = [
+        ...two,
+        SingleActivator(
+          LogicalKeyboardKey.f12,
+          control: true,
+          shift: true,
+          alt: true,
+        ),
+        SingleActivator(
+          LogicalKeyboardKey.pageDown,
+          control: true,
+          shift: true,
+          alt: true,
+        ),
+      ];
+      final lines = <String, int>{};
+      final cut = <AppLanguage>{};
+      for (final language in AppLanguage.values) {
+        AppText.settings.value = AppLanguageSettings(programLanguage: language);
+        // A window of its own per language: one kept across [pump]s goes
+        // on hearing the bindings it opened with.
+        await tester.pumpWidget(const SizedBox());
+        final bindings = await pump(tester, inTheAppsFaces: true);
+        final label = actionLabelOf(bindings.definitionFor(turnRight)!);
+        await tester.enterText(search, label);
+        final row = find.byKey(
+          const ValueKey<String>('shortcut-row-$turnRight'),
+        );
+        final keys = find.descendant(of: row, matching: find.byType(Wrap));
+        final chips = find.descendant(
+          of: keys,
+          matching: find.byType(ActionChip),
+        );
+        double chip() => tester.getSize(chips.first).height;
+        int linesOfTheName(String held) {
+          final name = tester.renderObject<RenderParagraph>(
+            find.descendant(of: row, matching: find.text(label)),
+          );
+          expect(
+            name.overflow,
+            TextOverflow.ellipsis,
+            reason: '${language.name}, $held: cut as the drawing cuts it — '
+                'the app\'s EllipsisText alone writes one, and says its '
+                'whole (F-530)',
+          );
+          if (name.didExceedMaxLines) {
+            cut.add(language);
+          }
+          final oneLine = (TextPainter(
+            text: name.text,
+            textDirection: TextDirection.ltr,
+            textScaler: name.textScaler,
+            maxLines: 1,
+          )..layout()).height;
+          return (name.size.height / oneLine).round();
+        }
+
+        bindings.setActivators(turnRight, two);
+        await tester.pump();
+        lines['${language.name} 2'] = linesOfTheName('two keys');
+        expect(
+          tester.getSize(keys).height,
+          lessThan(chip() * 1.5),
+          reason: '${language.name}: two keys and the gesture on one line',
+        );
+
+        bindings.setActivators(turnRight, four);
+        await tester.pump();
+        lines['${language.name} 4'] = linesOfTheName('four keys');
+        expect(
+          tester.getSize(keys).width,
+          lessThanOrEqualTo(tester.getSize(row).width * 0.6),
+          reason: '${language.name}: the keys keep to their share',
+        );
+        expect(
+          tester.getSize(keys).height,
+          greaterThan(chip() * 1.5),
+          reason: '${language.name}: and wrap past it',
+        );
+      }
+      expect(lines.values.toSet(), {1}, reason: '$lines');
+      expect(
+        cut,
+        AppLanguage.values.toSet(),
+        reason: '⛔premise: a name the row cannot hold, in every language — '
+            'the fold the card saw',
+      );
     });
   });
 

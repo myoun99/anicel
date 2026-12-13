@@ -1661,6 +1661,13 @@ class _ActionRow extends StatelessWidget {
 
   /// How much of a row its keys and its touch gesture may take before they
   /// wrap — the name and the row's buttons keep the rest.
+  ///
+  /// ⚠️NOT the approved drawing's 42% (-Q4 a): that box holds the keys
+  /// alone, its hand standing beside it, while this one holds the touch
+  /// gesture too (F-318). 0.42 of it put the gesture on a line of its own
+  /// under two keys — a shape the drawing never shows (card two-chips-
+  /// fold-a-shortcut-name-into-three-lines, measured in all five languages
+  /// on the least window, 2026-12-13).
   static const double _keysShare = 0.6;
 
   @override
@@ -1759,8 +1766,13 @@ class _ActionRow extends StatelessWidget {
       // rest, and no row overflows whatever is recorded on it.
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final name = Text(
+          // 🗣️-Q4 a: in the approved drawing a row's name is ONE line, cut
+          // where its room ends, as its path is — the keys wrap, the name
+          // does not (card two-chips-fold-a-shortcut-name-into-three-lines:
+          // two keys folded 「カンバス表示を右に回転」 into three lines).
+          final name = EllipsisText(
             actionLabelOf(definition),
+            maxLines: 1,
             style: _wordsIn(theme, theme.textTheme.bodyMedium, red: red),
           );
           final where = path;
