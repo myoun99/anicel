@@ -43,8 +43,26 @@ fn it_is_a_draft_a_hand_puts_right() {
 #[test]
 fn the_words_put_together_are_the_line() {
     let _alone = alone();
-    let line = "二十歳の誕生日に東京へ行った。";
-    assert_eq!(draft(line).into_iter().map(|w| w.surface).collect::<String>(), line);
+    // 🗣️F-707 (유저 2026-12-14): the spaces and the breaks a line is
+    // written with too, where the segmenter gives no token for them.
+    for line in [
+        "二十歳の誕生日に東京へ行った。",
+        "今日は 良い天気",
+        "今日は  良い",
+        " 今日は良い天気 ",
+        "今日は\n良い天気",
+        "今日は\u{3000}良い天気",
+        "カメラ、 回せ!",
+    ] {
+        assert_eq!(draft(line).into_iter().map(|w| w.surface).collect::<String>(), line);
+    }
+}
+
+#[test]
+fn a_space_leaves_the_words_around_it_read_as_without_it() {
+    let _alone = alone();
+    assert_eq!(read("今日は 良い天気"), "今日[きょう]は 良い[よい]天気[てんき]");
+    assert_eq!(read("今日は\n良い天気"), "今日[きょう]は\n良い[よい]天気[てんき]");
 }
 
 #[test]

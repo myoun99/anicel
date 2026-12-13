@@ -51,7 +51,17 @@ pub struct Word {
     pub reading: Option<String>,
 }
 
-/// [line] cut into its words, each a kanji's with its reading drafted.
+/// [line] cut into its words, each a kanji's with its reading drafted —
+/// and put back together, the line: every character the segmenter passed
+/// over is a word of its own, written as it is.
+///
+/// 🗣️F-707 (유저 2026-12-14): 「se블록 편집창의 읽기, 원본(대사)에서
+/// 띄어쓰기 같은거 넣은거 다 동기화되있도록」. The segmenter reads as MeCab
+/// does, its lattice passing over the spaces and line breaks, and gives no
+/// token for them; a reading put together from the tokens alone lost every
+/// one, and the timesheet wrote the line's glyphs out of their places.
+/// ⛔Not `keep_whitespace`: it lays whitespace in the lattice, and the
+/// words around it can be cut — and read — otherwise.
 pub fn draft(line: &str) -> Vec<Word> {
     if line.is_empty() {
         return Vec::new();
@@ -60,22 +70,37 @@ pub fn draft(line: &str) -> Vec<Word> {
     let mut tokens = segmenter
         .segment(Cow::Borrowed(line))
         .expect("a baked dictionary segments any line");
-    tokens
-        .iter_mut()
-        .map(|token| {
-            let surface = token.surface.to_string();
-            let reading = if surface.chars().any(is_kanji) {
-                token
-                    .details()
-                    .get(READING)
-                    .filter(|reading| **reading != "*")
-                    .map(|reading| hiragana(reading))
-            } else {
-                None
-            };
-            Word { surface, reading }
-        })
-        .collect()
+    let mut words = Vec::with_capacity(tokens.len());
+    let mut read_to = 0;
+    for token in tokens.iter_mut() {
+        if token.byte_start > read_to {
+            words.push(as_written(&line[read_to..token.byte_start]));
+        }
+        read_to = token.byte_end;
+        let surface = token.surface.to_string();
+        let reading = if surface.chars().any(is_kanji) {
+            token
+                .details()
+                .get(READING)
+                .filter(|reading| **reading != "*")
+                .map(|reading| hiragana(reading))
+        } else {
+            None
+        };
+        words.push(Word { surface, reading });
+    }
+    if read_to < line.len() {
+        words.push(as_written(&line[read_to..]));
+    }
+    words
+}
+
+/// What the segmenter passed over, as a word written as it is.
+fn as_written(skipped: &str) -> Word {
+    Word {
+        surface: skipped.to_string(),
+        reading: None,
+    }
 }
 
 /// Lets the dictionary go — read again from the baked frame the next time

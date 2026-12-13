@@ -74,6 +74,28 @@ void main() {
     expect(DialogueReader.debugHolders, 0, reason: 'closed, it lets go');
   });
 
+  testWidgets('🚨the draft follows every space typed in the line, where it '
+      'is typed (F-707)', (tester) async {
+    // 🗣️F-707 (유저 2026-12-14): 「se블록 편집창의 읽기, 원본(대사)에서
+    // 띄어쓰기 같은거 넣은거 다 동기화되있도록」. The line is one line: a
+    // break typed never reaches it (the engine keeps one all the same).
+    await _open(
+      tester,
+      const SeInstanceDialog(initialDialogue: '今日は良い天気'),
+      (_) {},
+    );
+    for (final (line, kana) in [
+      ('今日は 良い天気', 'きょうは よいてんき'),
+      ('今日は 良い天気 ', 'きょうは よいてんき '),
+      (' 今日は  良い天気', ' きょうは  よいてんき'),
+      ('今日は　良い天気', 'きょうは　よいてんき'),
+    ]) {
+      await tester.enterText(find.byKey(_dialogue), line);
+      await tester.pump();
+      expect(_shown(tester, _reading), kana, reason: line);
+    }
+  });
+
   testWidgets('🚨a hand puts the reading right and it is kept with the line; '
       'the line changed after, it stays — said old — until the draft is '
       'taken back (I-217-Q2)', (tester) async {
