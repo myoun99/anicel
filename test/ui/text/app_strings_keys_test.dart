@@ -713,6 +713,8 @@ void main() {
     'shortcutSearchByKey': (s) => s.shortcutSearchByKey,
     'shortcutSearchByKeyClear': (s) => s.shortcutSearchByKeyClear,
     'shortcutConflictBanner': (s) => s.shortcutConflictBanner,
+    'shortcutBoardKorean': (s) => s.shortcutBoardKorean,
+    'shortcutFilterClear': (s) => s.shortcutFilterClear,
     'shortcutRecordingHint': (s) => s.shortcutRecordingHint,
     'shortcutPresets': (s) => s.shortcutPresets,
     'shortcutPresetNew': (s) => s.shortcutPresetNew,

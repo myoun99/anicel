@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../models/app_language.dart';
 import '../../models/brush_group.dart';
 import '../../services/input/modifier_keys.dart';
 import '../../services/persistence/file_type_groups.dart' show FileTypeGroups;
@@ -39,6 +38,9 @@ import 'touch_shortcuts.dart';
 import '../text/app_strings.dart';
 import '../widgets/app_window.dart';
 import '../widgets/content_scrollbar.dart';
+import '../widgets/drag_chip.dart';
+import '../widgets/ellipsis_text.dart';
+import '../widgets/owning_draggable.dart';
 import '../widgets/pill_strip.dart';
 import '../theme/app_theme.dart';
 import '../text/typed_text.dart';
@@ -75,17 +77,12 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
 
   /// The keyboard drawn — the machine's (Q5 a), or the one switched to.
   ///
-  /// ⚠️MY READING: where the OS does not say, the board of the program
-  /// language — 日本語 JIS, 한국어 한국, the rest US — and a switch lasts
-  /// while the window is open, so the next opening follows the keyboard
-  /// again.
+  /// ⚠️MY READING: where the OS does not say, the program language's
+  /// ([KeyboardBoard.ofLanguage]) — and a switch lasts while the window is
+  /// open, so the next opening follows the keyboard again.
   KeyboardBoard _board =
       KeyboardBoard.ofThisMachine() ??
-      switch (AppText.language) {
-        AppLanguage.ja => KeyboardBoard.jis,
-        AppLanguage.ko => KeyboardBoard.korean,
-        _ => KeyboardBoard.us,
-      };
+      KeyboardBoard.ofLanguage(AppText.language);
 
   /// The modifiers held in the drawing — pressed on it; the keyboard's own
   /// held ones join them ([_held]).
@@ -514,90 +511,13 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
   /// [picked]'s rows: each tool's row, and a step in under it what is the
   /// tool's — its tiles in the tool library's order, then the shelf that
   /// names it, under its heading — before the next tool's; and the shelves
-  /// that name no tool after the rows.
-  List<Widget> _shelfRows(ThemeData theme, ShortcutShelf picked) {
-    final bindings = widget.bindings;
-    final clashed = _clashed();
-    final byShelf = <ShortcutShelf, List<EditorActionDefinition>>{};
-    for (final definition in bindings.definitions) {
-      (byShelf[definition.shelf] ??= []).add(definition);
-    }
-    final rows = <Widget>[];
-    // The root sections whose word already stands — one a paint tool.
-    final rootsTitled = <String>{};
-    void put(EditorActionDefinition definition, int depth) {
-      final bundle = _bundleOf(definition);
-      if (bundle != null && _isLoose(definition) && rootsTitled.add(bundle)) {
-        rows.add(
-          _rootTitleRow(theme, bundle, depth, red: clashed.contains(bundle)),
-        );
-      }
-      if (bundle == null ||
-          definition.brushPress is BrushGroupPress ||
-          _openBundles.contains(bundle)) {
-        rows.add(_actionRow(definition, depth, clashed));
-      }
-    }
+  /// that name no tool after the rows ([_ShelfLister]).
+  List<Widget> _shelfRows(ThemeData theme, ShortcutShelf picked) =>
+      (_ShelfLister(this, theme)..shelve(picked, 0)).rows;
 
-    void shelve(ShortcutShelf shelf, int depth) {
-      void shelveUnder(ShortcutShelf each, int depth) {
-        final fold = _shelfBundleOf(each);
-        final open = !_shutShelves.contains(fold);
-        rows.add(
-          _shelfHeading(
-            theme,
-            each,
-            depth,
-            open: open,
-            red: clashed.contains(fold),
-          ),
-        );
-        if (open) {
-          shelve(each, depth + 1);
-        }
-      }
-
-      // 🗣️F-580: a tool's row, and a step in under it what is the tool's.
-      // ↩️「세부 도구」 held every tool's tiles and the tool library's
-      // shelves together (F-560).
-      final shelfRows = byShelf[shelf] ?? const <EditorActionDefinition>[];
-      final tiles = {
-        for (final definition in shelfRows)
-          if (definition.toolPress case final SubToolPress press)
-            press: definition,
-      };
-      for (final definition in shelfRows) {
-        if (definition.toolPress is SubToolPress) {
-          continue;
-        }
-        put(definition, depth);
-        if (definition.toolPress case RailToolPress(:final group)) {
-          for (final tile in subToolTilesOf(group)) {
-            if (tiles[tile.press] case final tileRow?) {
-              put(tileRow, depth + 1);
-            }
-          }
-          // Its heading's twirl in the step its tiles stand in, so its
-          // words start where theirs do.
-          for (final each in shelf.shelves) {
-            if (each.tool == group) {
-              shelveUnder(each, depth);
-            }
-          }
-        }
-      }
-      // The shelves that name no tool, after the rows: rows after an open
-      // shelf's rows would read as that shelf's.
-      for (final each in shelf.shelves) {
-        if (each.tool == null) {
-          shelveUnder(each, depth);
-        }
-      }
-    }
-
-    shelve(picked, 0);
-    return rows;
-  }
+  /// Whether [shelf]'s heading stands open — every one does till pressed.
+  bool _shelfOpen(ShortcutShelf shelf) =>
+      !_shutShelves.contains(_shelfBundleOf(shelf));
 
   /// [definition]'s row, [depth] steps in — under its name, where it
   /// stands, when [path] is given.
@@ -638,7 +558,6 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
     ThemeData theme,
     ShortcutShelf shelf,
     int depth, {
-    required bool open,
     required bool red,
   }) {
     final fold = _shelfBundleOf(shelf);
@@ -649,7 +568,7 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
         () => _toggleShelf(fold),
         Row(
           children: [
-            _twirl(fold, open: open),
+            _twirl(fold, open: _shelfOpen(shelf)),
             Expanded(
               child: Text(
                 _shelfName(shelf),
@@ -788,20 +707,22 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
                       inset: false,
                     ),
                   )
-                : Text(
+                : EllipsisText(
                     heading,
                     key: const ValueKey<String>('shortcut-list-heading'),
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall,
                   ),
           ),
           Visibility.maintain(
             visible: _searching,
-            child: TextButton(
-              key: const ValueKey<String>('shortcut-filter-clear'),
+            child: ControlPressClaim(
               onPressed: _searching ? _clearFilter : null,
-              child: Text(strings.shortcutFilterClear),
+              child: TextButton(
+                key: const ValueKey<String>('shortcut-filter-clear'),
+                onPressed: silentPress(_searching ? _clearFilter : null),
+                child: Text(strings.shortcutFilterClear),
+              ),
             ),
           ),
         ],
@@ -1293,6 +1214,100 @@ const double _placesWidth = 176;
 /// The list's heading's line, as tall with its button as without.
 const double _listHeadingHeight = 28;
 
+/// The rows of a shelf picked in the column of places, laid one shelf at a
+/// time ([_ShortcutSettingsDialogState._shelfRows]).
+final class _ShelfLister {
+  _ShelfLister(this.window, this.theme) : clashed = window._clashed() {
+    for (final definition in window.widget.bindings.definitions) {
+      (_byShelf[definition.shelf] ??= []).add(definition);
+    }
+  }
+
+  final _ShortcutSettingsDialogState window;
+  final ThemeData theme;
+  final Set<String> clashed;
+  final rows = <Widget>[];
+  final _byShelf = <ShortcutShelf, List<EditorActionDefinition>>{};
+
+  /// The root sections whose word already stands — one a paint tool.
+  final _rootsTitled = <String>{};
+
+  /// [definition]'s row, [depth] steps in — under its root section's word,
+  /// the first of that section's laid, and shut in its bundle unless that
+  /// stands open.
+  void put(EditorActionDefinition definition, int depth) {
+    final bundle = window._bundleOf(definition);
+    if (bundle != null &&
+        window._isLoose(definition) &&
+        _rootsTitled.add(bundle)) {
+      rows.add(
+        window._rootTitleRow(
+          theme,
+          bundle,
+          depth,
+          red: clashed.contains(bundle),
+        ),
+      );
+    }
+    if (bundle == null ||
+        definition.brushPress is BrushGroupPress ||
+        window._openBundles.contains(bundle)) {
+      rows.add(window._actionRow(definition, depth, clashed));
+    }
+  }
+
+  /// [shelf]'s rows, [depth] steps in.
+  ///
+  /// 🗣️F-580: a tool's row, and a step in under it what is the tool's.
+  /// ↩️「세부 도구」 held every tool's tiles and the tool library's shelves
+  /// together (F-560).
+  void shelve(ShortcutShelf shelf, int depth) {
+    final shelfRows = _byShelf[shelf] ?? const <EditorActionDefinition>[];
+    final tiles = {
+      for (final definition in shelfRows)
+        if (definition.toolPress case final SubToolPress press)
+          press: definition,
+    };
+    for (final definition in shelfRows) {
+      if (definition.toolPress is SubToolPress) {
+        continue;
+      }
+      put(definition, depth);
+      if (definition.toolPress case RailToolPress(:final group)) {
+        for (final tile in subToolTilesOf(group)) {
+          if (tiles[tile.press] case final tileRow?) {
+            put(tileRow, depth + 1);
+          }
+        }
+        // Its heading's twirl in the step its tiles stand in, so its words
+        // start where theirs do.
+        for (final each in shelf.shelves) {
+          if (each.tool == group) {
+            _shelveUnder(each, depth);
+          }
+        }
+      }
+    }
+    // The shelves that name no tool, after the rows: rows after an open
+    // shelf's rows would read as that shelf's.
+    for (final each in shelf.shelves) {
+      if (each.tool == null) {
+        _shelveUnder(each, depth);
+      }
+    }
+  }
+
+  void _shelveUnder(ShortcutShelf shelf, int depth) {
+    final fold = _ShortcutSettingsDialogState._shelfBundleOf(shelf);
+    rows.add(
+      window._shelfHeading(theme, shelf, depth, red: clashed.contains(fold)),
+    );
+    if (window._shelfOpen(shelf)) {
+      shelve(shelf, depth + 1);
+    }
+  }
+}
+
 /// A shelf in the column of places: its name and how many actions stand
 /// on it, in the accent while the list shows it — the selection is colour
 /// alone.
@@ -1322,18 +1337,23 @@ class _ShelfPick extends StatelessWidget {
       red: red,
       color: picked ? theme.colorScheme.primary : null,
     );
+    final shape = AppShapes.container(AppShapes.wellRadius);
     return ControlPressClaim(
       onPressed: onPressed,
-      child: Material(
+      child: InkWell(
         key: ValueKey<String>(keyValue),
-        color: picked
-            ? theme.colorScheme.primary.withValues(alpha: 0.22)
-            : Colors.transparent,
-        shape: AppShapes.container(AppShapes.wellRadius),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          mouseCursor: AppCursors.press,
-          onTap: silentPress(onPressed),
+        mouseCursor: AppCursors.press,
+        customBorder: shape,
+        onTap: silentPress(onPressed),
+        // The pick is a colour (선택 표시는 색상만), laid on the ink the
+        // press draws its hover on.
+        child: Ink(
+          decoration: ShapeDecoration(
+            color: picked
+                ? theme.colorScheme.primary.withValues(alpha: 0.22)
+                : Colors.transparent,
+            shape: shape,
+          ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 4, 6, 4),
             child: Row(
@@ -1741,21 +1761,16 @@ class _ActionRow extends StatelessWidget {
               // (control_press_claim.dart), and it drops on a key of the
               // drawing.
               Expanded(
-                child: Draggable<String>(
+                child: OwningDraggable<String>(
                   data: definition.id,
-                  feedback: Material(
-                    color: AppColors.surfaceHigh,
-                    shape: AppShapes.container(AppShapes.wellRadius),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
+                  dragAnchorStrategy: pointerDragAnchorStrategy,
+                  feedback: DragChip(
+                    items: [
+                      (
+                        icon: Icons.keyboard_outlined,
+                        label: actionLabelOf(definition),
                       ),
-                      child: Text(
-                        actionLabelOf(definition),
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                    ),
+                    ],
                   ),
                   child: where == null
                       ? name
@@ -1763,10 +1778,9 @@ class _ActionRow extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             name,
-                            Text(
+                            EllipsisText(
                               where,
                               maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: AppColors.textDim,
                               ),

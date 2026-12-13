@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show SingleActivator;
 
+import '../../models/app_language.dart';
 import '../../native/windows_keyboard_type.dart';
 import '../../services/flutter_test_run.dart';
 import 'shortcut_activator_codec.dart'
@@ -56,6 +57,14 @@ enum KeyboardBoard {
   /// Stands in for the machine's keyboard, in a test.
   @visibleForTesting
   static KeyboardBoard? debugOfThisMachine;
+
+  /// The board a machine set in [language] most likely has, where the OS
+  /// does not say: 日本語 JIS, 한국어 한국, the rest US.
+  static KeyboardBoard ofLanguage(AppLanguage language) => switch (language) {
+    AppLanguage.ja => KeyboardBoard.jis,
+    AppLanguage.ko => KeyboardBoard.korean,
+    _ => KeyboardBoard.us,
+  };
 
   /// Its keys, laid out.
   List<KeyCap> get caps => _caps[this]!;
@@ -311,74 +320,59 @@ const Map<String?, LogicalKeyboardKey> _keyTyping = {
   ':': LogicalKeyboardKey.colon,
 };
 
-/// A cap as a row lays it, before its place on the board is known.
-typedef _Laid = ({
-  String? id,
-  String label,
-  double width,
-  bool tall,
-  LogicalKeyboardKey? heard,
-  String? types,
-  String? shifted,
-  CapModifier? modifier,
-  bool offOnWindows,
-});
+/// A cap as a row lays it, before its place on the board is known — or a
+/// gap, with no [id].
+final class _Laid {
+  /// A key heard as [heard] that types nothing a shortcut reads.
+  const _Laid.key(
+    String this.id,
+    this.label,
+    this.heard, {
+    this.width = 1,
+    this.tall = false,
+    this.modifier,
+    this.offOnWindows = false,
+  }) : types = null,
+       shifted = null;
 
-_Laid _key(
-  String id,
-  String label,
-  LogicalKeyboardKey? heard, {
-  double width = 1,
-  bool tall = false,
-  CapModifier? modifier,
-  bool offOnWindows = false,
-}) => (
-  id: id,
-  label: label,
-  width: width,
-  tall: tall,
-  heard: heard,
-  types: null,
-  shifted: null,
-  modifier: modifier,
-  offOnWindows: offOnWindows,
-);
+  /// A key that types [types], and [shifted] under Shift.
+  const _Laid.typing(
+    String this.id,
+    String this.types,
+    this.shifted,
+    this.heard, {
+    String? label,
+    this.width = 1,
+  }) : label = label ?? types,
+       tall = false,
+       modifier = null,
+       offOnWindows = false;
 
-/// A key that types [types], and [shifted] under Shift.
-_Laid _typing(
-  String id,
-  String types,
-  String? shifted,
-  LogicalKeyboardKey? heard, {
-  String? label,
-}) => (
-  id: id,
-  label: label ?? types,
-  width: 1,
-  tall: false,
-  heard: heard,
-  types: types,
-  shifted: shifted,
-  modifier: null,
-  offOnWindows: false,
-);
+  /// A gap of [width] keys.
+  const _Laid.gap(this.width)
+    : id = null,
+      label = '',
+      tall = false,
+      heard = null,
+      types = null,
+      shifted = null,
+      modifier = null,
+      offOnWindows = false;
 
-/// A gap of [width] keys.
-_Laid _gap(double width) => (
-  id: null,
-  label: '',
-  width: width,
-  tall: false,
-  heard: null,
-  types: null,
-  shifted: null,
-  modifier: null,
-  offOnWindows: false,
-);
+  final String? id;
+  final String label;
+  final double width;
+  final bool tall;
+  final LogicalKeyboardKey? heard;
+  final String? types;
+  final String? shifted;
+  final CapModifier? modifier;
+  final bool offOnWindows;
+}
 
 List<_Laid> _letters(String letters) => [
   for (final letter in letters.split(''))
-    _typing(
+    _Laid.typing(
       letter,
       letter.toLowerCase(),
       letter,
@@ -390,7 +384,7 @@ List<_Laid> _letters(String letters) => [
 /// The digits 1 … 0, each with what [shifted] puts on it.
 List<_Laid> _digits(String shifted) => [
   for (final (i, digit) in '1234567890'.split('').indexed)
-    _typing(
+    _Laid.typing(
       digit,
       digit,
       shifted[i] == ' ' ? null : shifted[i],
@@ -399,11 +393,11 @@ List<_Laid> _digits(String shifted) => [
 ];
 
 final List<_Laid> _functionRow = [
-  _key('Esc', 'Esc', LogicalKeyboardKey.escape),
-  _gap(1),
+  const _Laid.key('Esc', 'Esc', LogicalKeyboardKey.escape),
+  const _Laid.gap(1),
   for (final (i, f) in _fKeys.indexed) ...[
-    if (i == 4 || i == 8) _gap(0.5),
-    _key(f.$1, f.$1, f.$2),
+    if (i == 4 || i == 8) const _Laid.gap(0.5),
+    _Laid.key(f.$1, f.$1, f.$2),
   ],
 ];
 
@@ -422,14 +416,14 @@ const _fKeys = [
   ('F12', LogicalKeyboardKey.f12),
 ];
 
-_Laid _ctrl(String side, double width) => _key(
+_Laid _ctrl(String side, double width) => _Laid.key(
   'Ctrl$side',
   'Ctrl',
   null,
   width: width,
   modifier: CapModifier.control,
 );
-_Laid _shift(String side, double width) => _key(
+_Laid _shift(String side, double width) => _Laid.key(
   'Shift$side',
   'Shift',
   null,
@@ -437,8 +431,8 @@ _Laid _shift(String side, double width) => _key(
   modifier: CapModifier.shift,
 );
 _Laid _alt(String side) =>
-    _key('Alt$side', 'Alt', null, width: 1.25, modifier: CapModifier.alt);
-_Laid _win(String side) => _key(
+    _Laid.key('Alt$side', 'Alt', null, width: 1.25, modifier: CapModifier.alt);
+_Laid _win(String side) => _Laid.key(
   'Win$side',
   'Win',
   null,
@@ -447,8 +441,8 @@ _Laid _win(String side) => _key(
   offOnWindows: true,
 );
 _Laid _space(double width) =>
-    _key('Space', 'Space', LogicalKeyboardKey.space, width: width);
-final _Laid _menu = _key(
+    _Laid.key('Space', 'Space', LogicalKeyboardKey.space, width: width);
+const _Laid _menu = _Laid.key(
   'Menu',
   'Menu',
   LogicalKeyboardKey.contextMenu,
@@ -458,35 +452,31 @@ final _Laid _menu = _key(
 /// The US letters' bottom four rows, as ANSI lays them — US and 한국.
 List<List<_Laid>> _ansiRows(List<_Laid> bottom) => [
   [
-    _typing('grave', '`', '~', LogicalKeyboardKey.backquote),
+    const _Laid.typing('grave', '`', '~', LogicalKeyboardKey.backquote),
     ..._digits(r'!@#$%^&*()'),
-    _typing('minus', '-', '_', LogicalKeyboardKey.minus),
-    _typing('equal', '=', '+', LogicalKeyboardKey.equal),
-    _key('BS', 'Backspace', LogicalKeyboardKey.backspace, width: 2),
+    const _Laid.typing('minus', '-', '_', LogicalKeyboardKey.minus),
+    const _Laid.typing('equal', '=', '+', LogicalKeyboardKey.equal),
+    const _Laid.key('BS', 'Backspace', LogicalKeyboardKey.backspace, width: 2),
   ],
   [
-    _key('Tab', 'Tab', LogicalKeyboardKey.tab, width: 1.5),
+    const _Laid.key('Tab', 'Tab', LogicalKeyboardKey.tab, width: 1.5),
     ..._letters('QWERTYUIOP'),
-    _typing('lbr', '[', '{', LogicalKeyboardKey.bracketLeft),
-    _typing('rbr', ']', '}', LogicalKeyboardKey.bracketRight),
-    (
-      id: 'bsl',
-      label: r'\',
+    const _Laid.typing('lbr', '[', '{', LogicalKeyboardKey.bracketLeft),
+    const _Laid.typing('rbr', ']', '}', LogicalKeyboardKey.bracketRight),
+    const _Laid.typing(
+      'bsl',
+      r'\',
+      '|',
+      LogicalKeyboardKey.backslash,
       width: 1.5,
-      tall: false,
-      heard: LogicalKeyboardKey.backslash,
-      types: r'\',
-      shifted: '|',
-      modifier: null,
-      offOnWindows: false,
     ),
   ],
   [
-    _key('Caps', 'Caps', LogicalKeyboardKey.capsLock, width: 1.75),
+    const _Laid.key('Caps', 'Caps', LogicalKeyboardKey.capsLock, width: 1.75),
     ..._letters('ASDFGHJKL'),
-    _typing('semi', ';', ':', LogicalKeyboardKey.semicolon),
-    _typing('quote', "'", '"', LogicalKeyboardKey.quote),
-    _key('Enter', 'Enter', LogicalKeyboardKey.enter, width: 2.25),
+    const _Laid.typing('semi', ';', ':', LogicalKeyboardKey.semicolon),
+    const _Laid.typing('quote', "'", '"', LogicalKeyboardKey.quote),
+    const _Laid.key('Enter', 'Enter', LogicalKeyboardKey.enter, width: 2.25),
   ],
   [
     _shift('L', 2.25),
@@ -498,9 +488,9 @@ List<List<_Laid>> _ansiRows(List<_Laid> bottom) => [
 ];
 
 final List<_Laid> _usComma = [
-  _typing('comma', ',', '<', LogicalKeyboardKey.comma),
-  _typing('period', '.', '>', LogicalKeyboardKey.period),
-  _typing('slash', '/', '?', LogicalKeyboardKey.slash),
+  const _Laid.typing('comma', ',', '<', LogicalKeyboardKey.comma),
+  const _Laid.typing('period', '.', '>', LogicalKeyboardKey.period),
+  const _Laid.typing('slash', '/', '?', LogicalKeyboardKey.slash),
 ];
 
 final List<_Laid> _pcBottom = [
@@ -521,144 +511,169 @@ const LogicalKeyboardKey _oem102 = LogicalKeyboardKey(0xE2);
 
 List<List<_Laid>> _rowsOf(KeyboardBoard board) => switch (board) {
   KeyboardBoard.us => _ansiRows(_pcBottom),
-  // ❔한/영 · 한자 as Windows hands them on a Korean keyboard: not measured
-  // (the Surface's keyboard is Japanese) — the USB names of the two keys.
-  KeyboardBoard.korean => _ansiRows([
+  KeyboardBoard.korean => _ansiRows(_koreanBottom),
+  KeyboardBoard.jis => _jisRows,
+  KeyboardBoard.iso => _isoRows,
+};
+
+// ❔한/영 · 한자 as Windows hands them on a Korean keyboard: not measured
+// (the Surface's keyboard is Japanese) — the USB names of the two keys.
+final List<_Laid> _koreanBottom = [
+  _ctrl('L', 1.25),
+  _win('L'),
+  _alt('L'),
+  const _Laid.key('Hanja', '한자', LogicalKeyboardKey.lang2, width: 1.25),
+  _space(5),
+  const _Laid.key('HanYeong', '한/영', LogicalKeyboardKey.lang1, width: 1.25),
+  _alt('R'),
+  _menu,
+  _ctrl('R', 1.25),
+];
+
+final List<List<_Laid>> _jisRows = [
+  [
+    const _Laid.key('Hankaku', '半/全', null, offOnWindows: true),
+    ..._digits('!"#\$%&\'() '),
+    const _Laid.typing('minus', '-', '=', LogicalKeyboardKey.minus),
+    const _Laid.typing('caret', '^', '~', LogicalKeyboardKey.quote),
+    const _Laid.typing(
+      'yen',
+      r'\',
+      '|',
+      LogicalKeyboardKey.backslash,
+      label: '¥',
+    ),
+    const _Laid.key('BS', 'BS', LogicalKeyboardKey.backspace),
+  ],
+  [
+    const _Laid.key('Tab', 'Tab', LogicalKeyboardKey.tab, width: 1.5),
+    ..._letters('QWERTYUIOP'),
+    const _Laid.typing('at', '@', '`', LogicalKeyboardKey.backquote),
+    const _Laid.typing('lbr', '[', '{', LogicalKeyboardKey.bracketLeft),
+    const _Laid.key(
+      'Enter',
+      'Enter',
+      LogicalKeyboardKey.enter,
+      width: 1.5,
+      tall: true,
+    ),
+  ],
+  [
+    const _Laid.key('Eisu', '英数', null, width: 1.5, offOnWindows: true),
+    ..._letters('ASDFGHJKL'),
+    const _Laid.typing('semi', ';', '+', LogicalKeyboardKey.equal),
+    const _Laid.typing('colon', ':', '*', LogicalKeyboardKey.semicolon),
+    const _Laid.typing('rbr', ']', '}', LogicalKeyboardKey.bracketRight),
+  ],
+  [
+    _shift('L', 2.25),
+    ..._letters('ZXCVBNM'),
+    ..._usComma,
+    const _Laid.typing('ro', r'\', '_', _oem102, label: 'ろ'),
+    _shift('R', 1.75),
+  ],
+  [
     _ctrl('L', 1.25),
     _win('L'),
     _alt('L'),
-    _key('Hanja', '한자', LogicalKeyboardKey.lang2, width: 1.25),
-    _space(5),
-    _key('HanYeong', '한/영', LogicalKeyboardKey.lang1, width: 1.25),
+    const _Laid.key(
+      'Muhenkan',
+      '無変換',
+      LogicalKeyboardKey(0x0160000001d),
+      width: 1.25,
+    ),
+    _space(4),
+    const _Laid.key('Henkan', '変換', LogicalKeyboardKey.convert, width: 1.25),
+    const _Laid.key('Kana', 'かな', LogicalKeyboardKey(0xF2), width: 1.25),
     _alt('R'),
     _menu,
-    _ctrl('R', 1.25),
-  ]),
-  KeyboardBoard.jis => [
-    [
-      _key('Hankaku', '半/全', null, offOnWindows: true),
-      ..._digits('!"#\$%&\'() '),
-      _typing('minus', '-', '=', LogicalKeyboardKey.minus),
-      _typing('caret', '^', '~', LogicalKeyboardKey.quote),
-      _typing('yen', r'\', '|', LogicalKeyboardKey.backslash, label: '¥'),
-      _key('BS', 'BS', LogicalKeyboardKey.backspace),
-    ],
-    [
-      _key('Tab', 'Tab', LogicalKeyboardKey.tab, width: 1.5),
-      ..._letters('QWERTYUIOP'),
-      _typing('at', '@', '`', LogicalKeyboardKey.backquote),
-      _typing('lbr', '[', '{', LogicalKeyboardKey.bracketLeft),
-      _key('Enter', 'Enter', LogicalKeyboardKey.enter, width: 1.5, tall: true),
-    ],
-    [
-      _key('Eisu', '英数', null, width: 1.5, offOnWindows: true),
-      ..._letters('ASDFGHJKL'),
-      _typing('semi', ';', '+', LogicalKeyboardKey.equal),
-      _typing('colon', ':', '*', LogicalKeyboardKey.semicolon),
-      _typing('rbr', ']', '}', LogicalKeyboardKey.bracketRight),
-    ],
-    [
-      _shift('L', 2.25),
-      ..._letters('ZXCVBNM'),
-      ..._usComma,
-      _typing('ro', r'\', '_', _oem102, label: 'ろ'),
-      _shift('R', 1.75),
-    ],
-    [
-      _ctrl('L', 1.25),
-      _win('L'),
-      _alt('L'),
-      _key(
-        'Muhenkan',
-        '無変換',
-        const LogicalKeyboardKey(0x0160000001d),
-        width: 1.25,
-      ),
-      _space(4),
-      _key('Henkan', '変換', LogicalKeyboardKey.convert, width: 1.25),
-      _key('Kana', 'かな', const LogicalKeyboardKey(0xF2), width: 1.25),
-      _alt('R'),
-      _menu,
-      _ctrl('R', 1),
-    ],
+    _ctrl('R', 1),
   ],
-  KeyboardBoard.iso => [
-    _ansiRows(_pcBottom).first,
-    [
-      _key('Tab', 'Tab', LogicalKeyboardKey.tab, width: 1.5),
-      ..._letters('QWERTYUIOP'),
-      _typing('lbr', '[', '{', LogicalKeyboardKey.bracketLeft),
-      _typing('rbr', ']', '}', LogicalKeyboardKey.bracketRight),
-      _key('Enter', 'Enter', LogicalKeyboardKey.enter, width: 1.5, tall: true),
-    ],
-    [
-      _key('Caps', 'Caps', LogicalKeyboardKey.capsLock, width: 1.5),
-      ..._letters('ASDFGHJKL'),
-      _typing('semi', ';', ':', LogicalKeyboardKey.semicolon),
-      _typing('quote', "'", '"', LogicalKeyboardKey.quote),
-      _typing('bsl', r'\', '|', LogicalKeyboardKey.backslash),
-    ],
-    [
-      _shift('L', 1.25),
-      _typing('intl', r'\', '|', _oem102),
-      ..._letters('ZXCVBNM'),
-      ..._usComma,
-      _shift('R', 2.75),
-    ],
-    _pcBottom,
+];
+
+final List<List<_Laid>> _isoRows = [
+  _ansiRows(_pcBottom).first,
+  [
+    const _Laid.key('Tab', 'Tab', LogicalKeyboardKey.tab, width: 1.5),
+    ..._letters('QWERTYUIOP'),
+    const _Laid.typing('lbr', '[', '{', LogicalKeyboardKey.bracketLeft),
+    const _Laid.typing('rbr', ']', '}', LogicalKeyboardKey.bracketRight),
+    const _Laid.key(
+      'Enter',
+      'Enter',
+      LogicalKeyboardKey.enter,
+      width: 1.5,
+      tall: true,
+    ),
   ],
-};
+  [
+    const _Laid.key('Caps', 'Caps', LogicalKeyboardKey.capsLock, width: 1.5),
+    ..._letters('ASDFGHJKL'),
+    const _Laid.typing('semi', ';', ':', LogicalKeyboardKey.semicolon),
+    const _Laid.typing('quote', "'", '"', LogicalKeyboardKey.quote),
+    const _Laid.typing('bsl', r'\', '|', LogicalKeyboardKey.backslash),
+  ],
+  [
+    _shift('L', 1.25),
+    const _Laid.typing('intl', r'\', '|', _oem102),
+    ..._letters('ZXCVBNM'),
+    ..._usComma,
+    _shift('R', 2.75),
+  ],
+  _pcBottom,
+];
+
 
 /// The cluster right of the letters, and the number pad right of that.
 final List<List<_Laid>> _navigation = [
   const [],
   [
-    _key('Ins', 'Ins', LogicalKeyboardKey.insert),
-    _key('Home', 'Home', LogicalKeyboardKey.home),
-    _key('PgUp', 'PgUp', LogicalKeyboardKey.pageUp),
+    const _Laid.key('Ins', 'Ins', LogicalKeyboardKey.insert),
+    const _Laid.key('Home', 'Home', LogicalKeyboardKey.home),
+    const _Laid.key('PgUp', 'PgUp', LogicalKeyboardKey.pageUp),
   ],
   [
-    _key('Del', 'Del', LogicalKeyboardKey.delete),
-    _key('End', 'End', LogicalKeyboardKey.end),
-    _key('PgDn', 'PgDn', LogicalKeyboardKey.pageDown),
+    const _Laid.key('Del', 'Del', LogicalKeyboardKey.delete),
+    const _Laid.key('End', 'End', LogicalKeyboardKey.end),
+    const _Laid.key('PgDn', 'PgDn', LogicalKeyboardKey.pageDown),
   ],
   const [],
-  [_gap(1), _key('Up', '↑', LogicalKeyboardKey.arrowUp)],
+  [const _Laid.gap(1), const _Laid.key('Up', '↑', LogicalKeyboardKey.arrowUp)],
   [
-    _key('Left', '←', LogicalKeyboardKey.arrowLeft),
-    _key('Down', '↓', LogicalKeyboardKey.arrowDown),
-    _key('Right', '→', LogicalKeyboardKey.arrowRight),
+    const _Laid.key('Left', '←', LogicalKeyboardKey.arrowLeft),
+    const _Laid.key('Down', '↓', LogicalKeyboardKey.arrowDown),
+    const _Laid.key('Right', '→', LogicalKeyboardKey.arrowRight),
   ],
 ];
 
 final List<List<_Laid>> _numberPad = [
   const [],
   [
-    _key('NumLk', 'Num', LogicalKeyboardKey.numLock),
-    _key('Ndiv', '/', LogicalKeyboardKey.numpadDivide),
-    _key('Nmul', '*', LogicalKeyboardKey.numpadMultiply),
-    _key('Nsub', '-', LogicalKeyboardKey.numpadSubtract),
+    const _Laid.key('NumLk', 'Num', LogicalKeyboardKey.numLock),
+    const _Laid.key('Ndiv', '/', LogicalKeyboardKey.numpadDivide),
+    const _Laid.key('Nmul', '*', LogicalKeyboardKey.numpadMultiply),
+    const _Laid.key('Nsub', '-', LogicalKeyboardKey.numpadSubtract),
   ],
   [
-    _key('N7', '7', LogicalKeyboardKey.numpad7),
-    _key('N8', '8', LogicalKeyboardKey.numpad8),
-    _key('N9', '9', LogicalKeyboardKey.numpad9),
-    _key('Nadd', '+', LogicalKeyboardKey.numpadAdd, tall: true),
+    const _Laid.key('N7', '7', LogicalKeyboardKey.numpad7),
+    const _Laid.key('N8', '8', LogicalKeyboardKey.numpad8),
+    const _Laid.key('N9', '9', LogicalKeyboardKey.numpad9),
+    const _Laid.key('Nadd', '+', LogicalKeyboardKey.numpadAdd, tall: true),
   ],
   [
-    _key('N4', '4', LogicalKeyboardKey.numpad4),
-    _key('N5', '5', LogicalKeyboardKey.numpad5),
-    _key('N6', '6', LogicalKeyboardKey.numpad6),
+    const _Laid.key('N4', '4', LogicalKeyboardKey.numpad4),
+    const _Laid.key('N5', '5', LogicalKeyboardKey.numpad5),
+    const _Laid.key('N6', '6', LogicalKeyboardKey.numpad6),
   ],
   [
-    _key('N1', '1', LogicalKeyboardKey.numpad1),
-    _key('N2', '2', LogicalKeyboardKey.numpad2),
-    _key('N3', '3', LogicalKeyboardKey.numpad3),
-    _key('Nent', 'Ent', LogicalKeyboardKey.numpadEnter, tall: true),
+    const _Laid.key('N1', '1', LogicalKeyboardKey.numpad1),
+    const _Laid.key('N2', '2', LogicalKeyboardKey.numpad2),
+    const _Laid.key('N3', '3', LogicalKeyboardKey.numpad3),
+    const _Laid.key('Nent', 'Ent', LogicalKeyboardKey.numpadEnter, tall: true),
   ],
   [
-    _key('N0', '0', LogicalKeyboardKey.numpad0, width: 2),
-    _key('Ndot', '.', LogicalKeyboardKey.numpadDecimal),
+    const _Laid.key('N0', '0', LogicalKeyboardKey.numpad0, width: 2),
+    const _Laid.key('Ndot', '.', LogicalKeyboardKey.numpadDecimal),
   ],
 ];
 

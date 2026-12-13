@@ -238,4 +238,27 @@ const _ownKeyReaders = <(String, String), String>{
     'if (isModifierKey(key)) {',
   ): 'that a chord being recorded waits for the key its modifiers modify '
       '— which are held is asked of `ModifierKeys` at that key',
+  // The shortcut window's keyboard drawing (the-shortcut-window-reads-like-
+  // the-pros-Q2 a): the modifiers held on the picture, handed to a shortcut
+  // as the keyboard it asks — no event of a modifier's own key is read.
+  (
+    'lib/src/ui/shortcuts/keyboard_board.dart',
+    'if (held.control) LogicalKeyboardKey.controlLeft,',
+  ): 'that the drawing holds control down — a key held on the picture, asked '
+      'by a shortcut as the record would be, not read off a key\'s event',
+  (
+    'lib/src/ui/shortcuts/keyboard_board.dart',
+    'if (held.shift) LogicalKeyboardKey.shiftLeft,',
+  ): 'that the drawing holds shift down — a key held on the picture, asked '
+      'by a shortcut as the record would be, not read off a key\'s event',
+  (
+    'lib/src/ui/shortcuts/keyboard_board.dart',
+    'if (held.alt) LogicalKeyboardKey.altLeft,',
+  ): 'that the drawing holds alt down — a key held on the picture, asked '
+      'by a shortcut as the record would be, not read off a key\'s event',
+  (
+    'lib/src/ui/shortcuts/keyboard_board.dart',
+    'if (held.meta) LogicalKeyboardKey.metaLeft,',
+  ): 'that the drawing holds meta down — a key held on the picture, asked '
+      'by a shortcut as the record would be, not read off a key\'s event',
 };

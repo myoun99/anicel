@@ -150,11 +150,9 @@ void main() {
         .first
         .color;
 
-    double opacityOf(WidgetTester tester, String id) => tester
-        .widget<Opacity>(
-          find.descendant(of: capFinder(id), matching: find.byType(Opacity)),
-        )
-        .opacity;
+    /// How much of its fill a cap lays — a dim one dims its own colours,
+    /// with no layer (`disabled_ink.dart`).
+    double alphaOf(WidgetTester tester, String id) => fillOf(tester, id)!.a;
 
     /// [id]'s row dragged by its name and let go on [cap] (🗣️Q2 a: 「목록에서
     /// 동작을 키 위로 끌어 놓아 지정」).
@@ -285,8 +283,8 @@ void main() {
         'and takes no press and no drop', (tester) async {
       final bindings = await pump(tester, machine: KeyboardBoard.us);
       final windows = defaultTargetPlatform == TargetPlatform.windows;
-      expect(opacityOf(tester, 'WinL'), windows ? 0.35 : 1);
-      expect(opacityOf(tester, 'F9'), 1);
+      expect(alphaOf(tester, 'F9'), 1, reason: '⛔premise: a well is opaque');
+      expect(alphaOf(tester, 'WinL'), windows ? lessThan(1) : 1);
       expect(
         find.descendant(of: capFinder('WinL'), matching: find.byType(InkWell)),
         windows ? findsNothing : findsOneWidget,

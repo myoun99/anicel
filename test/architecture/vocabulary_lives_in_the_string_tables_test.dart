@@ -29,6 +29,11 @@ const _mayNameALanguage = <String, String>{
   // A face per language — Chinese falls to the OS's (app-typeface) — and no
   // word at all.
   'lib/src/ui/theme/app_theme.dart': 'the face each language is set in',
+  // The shortcut window's keyboard drawing (the-shortcut-window-reads-like-
+  // the-pros-Q5 a) where the OS does not say which keyboard it has — a
+  // layout, and no word.
+  'lib/src/ui/shortcuts/keyboard_board.dart':
+      'the keyboard a machine set in a language most likely has',
 };
 
 void main() {

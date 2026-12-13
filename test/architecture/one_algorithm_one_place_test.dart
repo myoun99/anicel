@@ -1443,8 +1443,16 @@ final _bodies = cloneBodies('lib');
 /// row of the press. Read: one shape, two doors — not merged by the rule
 /// of three; the rasterize's press keeps a line and a window of its own.
 /// 🔬Sharing only the notice left them 73% alike.
+///
+/// 204 → 205 (2026-12-13, the-shortcut-window-reads-like-the-pros — Q5 a).
+/// 🔬`near_clones.dart --top 400` on the lane over master (`ed3fc887b`):
+/// none gone, one added — `_headerBoxes | _boardSwitch` (73%, the
+/// timesheet format window · the shortcut window): a pill per value of an
+/// enum, the one picked lit. Read: the shape `PillStrip` asks of every
+/// caller — the strip is the one algorithm, each caller names its values
+/// and what a press sets; not merged by the rule of three.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 204;
+  const ceiling = 205;
 
   test(
     'near-miss copies across bodies do not grow past their count',

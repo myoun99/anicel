@@ -462,11 +462,19 @@ void main() {
         .data!;
     String nameOf(ShortcutShelf shelf) =>
         AppText.strings.shortcutShelfName(shelf.name, shelf.label);
-    Color? fillOf(WidgetTester tester, ShortcutShelf shelf) => tester
-        .widget<Material>(
-          find.byKey(ValueKey<String>('shortcut-shelf-pick-${shelf.name}')),
-        )
-        .color;
+    Color? fillOf(WidgetTester tester, ShortcutShelf shelf) =>
+        (tester
+                    .widget<Ink>(
+                      find.descendant(
+                        of: find.byKey(
+                          ValueKey<String>('shortcut-shelf-pick-${shelf.name}'),
+                        ),
+                        matching: find.byType(Ink),
+                      ),
+                    )
+                    .decoration!
+                as ShapeDecoration)
+            .color;
 
     testWidgets('it opens on 캔버스 › 도구: its rows listed, and it alone in '
         'the accent in the column', (tester) async {

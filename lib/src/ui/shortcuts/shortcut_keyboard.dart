@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../input/control_press_claim.dart' show ControlPressClaim, silentPress;
 import '../theme/app_theme.dart';
+import '../theme/disabled_ink.dart';
 import '../widgets/app_tooltip.dart';
 import 'editor_action_registry.dart';
 import 'editor_shortcut_bindings.dart';
@@ -240,78 +241,80 @@ class _Cap extends StatelessWidget {
   }
 
   Widget _face(BuildContext context, {required bool dropping}) {
-    final theme = Theme.of(context);
-    final place = look.holders.isEmpty
-        ? null
-        : placeColoursOf(look.holders.first.shelf);
-    final Color fill;
-    final Color ink;
-    if (look.held || dropping) {
-      fill = AppColors.accent;
-      ink = AppColors.onAccent;
-    } else if (place != null) {
-      fill = place.fill;
-      ink = place.ink;
-    } else {
-      fill = AppColors.surfaceHigh;
-      ink = AppColors.textDim;
-    }
-    final strong = look.held || place != null;
-    final cap = DecoratedBox(
-      decoration: ShapeDecoration(
-        color: fill,
-        shape: AppShapes.container(
-          AppShapes.wellRadius,
-          side: look.clash
-              ? BorderSide(color: AppColors.danger, width: 2)
-              : BorderSide(color: AppColors.hairlineStrong),
-        ),
-      ),
-      child: Center(
-        child: Text(
-          this.cap.label,
-          maxLines: 1,
-          overflow: TextOverflow.clip,
-          softWrap: false,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: ink,
-            fontSize: this.cap.label.length > this.cap.width * 3 ? 9 : 11,
-            height: 1,
-            fontWeight: strong ? FontWeight.w700 : FontWeight.w400,
+    final paint = _paintOf(look, dropping: dropping);
+    return Stack(
+      clipBehavior: Clip.none,
+      fit: StackFit.expand,
+      children: [
+        DecoratedBox(
+          decoration: SuperellipseFace(
+            color: paint.fill,
+            edge: AppShapes.container(AppShapes.wellRadius, side: paint.edge),
           ),
+          child: Center(child: _label(context, paint)),
         ),
-      ),
-    );
-    // The ring of the key the list is searched by: its place always laid,
-    // drawn while it is sought.
-    return Opacity(
-      opacity: look.reaches ? 1 : 0.35,
-      child: Stack(
-        clipBehavior: Clip.none,
-        fit: StackFit.expand,
-        children: [
-          cap,
-          Positioned.fill(
-            left: -2,
-            top: -2,
-            right: -2,
-            bottom: -2,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: ShapeDecoration(
-                  shape: AppShapes.container(
-                    AppShapes.wellRadius + 2,
-                    side: BorderSide(
-                      color: look.sought ? AppColors.accent : Colors.transparent,
-                      width: 2,
-                    ),
+        // The ring of the key the list is searched by: its place always
+        // laid, drawn while it is sought.
+        Positioned.fill(
+          left: -2,
+          top: -2,
+          right: -2,
+          bottom: -2,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                shape: AppShapes.container(
+                  AppShapes.wellRadius + 2,
+                  side: BorderSide(
+                    color: look.sought ? AppColors.accent : Colors.transparent,
+                    width: 2,
                   ),
                 ),
               ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
+
+  Widget _label(BuildContext context, _CapPaint paint) => Text(
+    cap.label,
+    maxLines: 1,
+    overflow: TextOverflow.clip,
+    softWrap: false,
+    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+      color: paint.ink,
+      fontSize: cap.label.length > cap.width * 3 ? 9 : 11,
+      height: 1,
+      fontWeight: paint.strong ? FontWeight.w700 : FontWeight.w400,
+    ),
+  );
+}
+
+/// The colours a cap is drawn in, and whether its label stands bold.
+typedef _CapPaint = ({Color fill, Color ink, BorderSide edge, bool strong});
+
+/// [look]'s colours: the accent while it is held or a row hangs over it,
+/// else the place of what it presses (Q4 a), else the well's — each dimmed
+/// where the key does not reach the app (🗣️Q5 a: 「지정 못 하는 키는
+/// 흐리게」 — the colours, and no layer: `disabled_ink.dart`).
+_CapPaint _paintOf(CapLook look, {required bool dropping}) {
+  final place = look.holders.isEmpty
+      ? null
+      : placeColoursOf(look.holders.first.shelf);
+  final (fill, ink) = look.held || dropping
+      ? (AppColors.accent, AppColors.onAccent)
+      : place != null
+      ? (place.fill, place.ink)
+      : (AppColors.surfaceHigh, AppColors.textDim);
+  Color dim(Color color) => dimmedIfDisabled(color, enabled: look.reaches);
+  return (
+    fill: dim(fill),
+    ink: dim(ink),
+    edge: look.clash
+        ? BorderSide(color: dim(AppColors.danger), width: 2)
+        : BorderSide(color: dim(AppColors.hairlineStrong)),
+    strong: look.held || place != null,
+  );
 }
