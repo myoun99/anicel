@@ -63,8 +63,15 @@ void main(List<String> args) async {
     exit(code);
   }
   await build(args, (input, output) async {
-    final windows = input.config.buildCodeAssets &&
-        input.config.code.targetOS == OS.windows;
+    // ⛔A BUILD THAT ASKS FOR NO CODE ASSETS BUILDS NOTHING HERE (card
+    // flutter-attach-dies-in-the-gpu-engine-hook, 2026-12-13): the engine,
+    // DXC and FFmpeg are all code assets, and the Rust builder skips such a
+    // build itself. A debug run's hot runner asks every hook for its data
+    // assets alone (flutter_tools run_hot.dart `_updateDevFS` — `flutter
+    // attach`, and `flutter run` in debug), and the hook read the code
+    // config it was not given (6ef50e01f's Apple OS): the attach died here.
+    if (!input.config.buildCodeAssets) return;
+    final windows = input.config.code.targetOS == OS.windows;
     final dxc = input.outputDirectory.resolve('dxc/');
     final script = input.packageRoot.resolve('../../tool/cargo_turn.sh');
     final copies = await _copiesFor(script, input);
