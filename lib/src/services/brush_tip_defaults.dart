@@ -1,15 +1,17 @@
 import '../models/brush_tip_entry.dart';
 import '../models/brush_tip_mask.dart';
 import 'brush_tip_mask_defaults.dart';
+import 'brush_tip_masks_the_user_drew.dart';
 import 'brush_preset_defaults.dart' show BuiltinBrushName;
 
 /// The tips that ship with the app, as library entries.
 ///
-/// These are GENERATED (fixed-seed, see `brush_tip_mask_defaults.dart`), so
-/// they never touch the disk: the library merges them in on every launch and
-/// the index only records the tips a user brought. That also keeps their
-/// bytes exactly what the fingerprint tests lock — a file could drift, a
-/// generator cannot.
+/// These are GENERATED (fixed-seed, see `brush_tip_mask_defaults.dart`) or
+/// the bytes of a tip the user drew (`brush_tip_masks_the_user_drew.dart`),
+/// so they never touch the disk: the library merges them in on every launch
+/// and the index only records the tips a user brought. That also keeps
+/// their bytes exactly what the fingerprint tests lock — a file could
+/// drift, the code cannot.
 final List<BrushTipEntry> defaultBrushTipEntries = List.unmodifiable([
   _entry(chalkBrushTipMask, 'Chalk'),
   _entry(splatterBrushTipMask, 'Splatter'),
@@ -27,7 +29,7 @@ final List<BrushTipEntry> defaultBrushTipEntries = List.unmodifiable([
   _entry(coldPressTextureMask, 'Cold Press'),
   _entry(pencilSideBrushTipMask, 'Pencil Side'),
   _entry(graphiteToothTextureMask, 'Graphite Tooth'),
-  _entry(colorClumpBrushTipMask, 'Color Clumps'),
+  _entry(coloredPencilGrainBrushTipMask, 'Colored Pencil Grain'),
   for (final (index, lead) in pencilLeadBrushTipMasks.indexed)
     _entry(
       lead,
@@ -36,6 +38,8 @@ final List<BrushTipEntry> defaultBrushTipEntries = List.unmodifiable([
     ),
   for (final (index, crumb) in pencilCrumbBrushTipMasks.indexed)
     _entry(crumb, 'Pencil Crumb ${index + 1}'),
+  for (final (index, lead) in hardLeadBrushTipMasks.indexed)
+    _entry(lead, 'Hard Lead ${index + 1}'),
 ]);
 
 BrushTipEntry _entry(BrushTipMask mask, String name) => BrushTipEntry(

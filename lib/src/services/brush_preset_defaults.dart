@@ -1,5 +1,6 @@
 import '../models/brush_anti_alias.dart';
 import '../models/brush_blend_mode.dart';
+import '../models/brush_correction.dart';
 import '../models/brush_group.dart';
 import '../models/brush_group_icon.dart';
 import '../models/brush_group_id.dart';
@@ -15,6 +16,7 @@ import '../models/brush_texture_mode.dart';
 import '../models/brush_tip_order.dart';
 import '../models/brush_tip_rotation_mode.dart';
 import 'brush_tip_mask_defaults.dart';
+import 'brush_tip_masks_the_user_drew.dart';
 
 const BrushGroupId _basicGroup = BrushGroupId('builtin-basic-group');
 const BrushGroupId _pencilGroup = BrushGroupId('builtin-pencil-group');
@@ -475,6 +477,26 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       flowPressureCurve: BrushPressureCurve.linearFrom(0.4),
     ),
   ),
+  // 🗣️THE USER'S HARD HB, AS THEIR FILE CARRIED IT (the card and words of
+  // Colored Mechanical Pencil below): every value is `딱딱한 HB.anibrush`'s
+  // under its hand — the size it was exported at, its steadying — and its
+  // fifteen tips are the ones the user drew ([hardLeadBrushTipMasks]).
+  BrushPreset(
+    id: const BrushPresetId('builtin-hard-hb'),
+    name: 'Hard HB',
+    groupId: _pencilGroup,
+    settings: BrushSettings(
+      size: 4,
+      spacing: 0.05,
+      tips: hardLeadBrushTipMasks,
+      tipOrder: BrushTipOrder.random,
+      textureMaskSource: graphiteToothTextureMask,
+      textureBrightness: 0.2,
+      textureContrast: -0.54,
+      textureMode: BrushTextureMode.height,
+      correction: const BrushCorrection(stabilization: 6),
+    ),
+  ),
   // ↩️THE SHARP'S LEAD IS THE GRADES', AND THE ONE IT WAS IS A PEN (유저 F-511,
   // 2026-10-30: 「샤프는 지금상태에서 추가로 팁 … 연필1 그냥 넣자. 그러고
   // 질감도 다른 연필처럼 개편한거 통일. 간격도 마찬가지고. 안티앨리어스는
@@ -523,34 +545,41 @@ final List<BrushPreset> _builtinsAsMade = <BrushPreset>[
       textureDensity: 0.12,
     ),
   ),
-  // 🚨THE USER'S COLOURING PENCIL (유저 F-433: 「색연필 샤프도 내가 만든거
-  // 프리셋에 등록 … 눕힌 연필같은식으로 연필느낌나는 칠하는 연필」). Its size,
-  // flow, step, both pressure rows and the dab turned at random every stamp
-  // are what their `色鉛筆シャープ.anibrush` carried. ⛔ITS TIP IS NOT: theirs
-  // was taken from another program's brush, so this one wears a scumble
-  // generated here to the same purpose ([colorClumpBrushTipMask]).
+  // 🗣️THE USER'S COLOURED MECHANICAL PENCIL, AS THEIR FILE CARRIED IT (card
+  // the-two-user-pencils-ship-as-default-brushes, 유저 2026-12-14: 「이 두개
+  // 연필쪽에 넣어서 기본브러시로 등록 … 저 두개 그냥 그대로 집어넣으면되.
+  // 팁 새로만들거나 이런거 하지말고」): every value is `色鉛筆シャープ.anibrush`'s
+  // under its hand (`brushesAsHanded`), the texture's scale and density too
+  // with no paper under them; its tip is the one the user drew
+  // ([coloredPencilGrainBrushTipMask]). Only the ids are the built-ins', and
+  // what the panel shows of it is its group's, as every built-in's.
+  // ↩️It replaces the Coloring Pencil F-433 made after it — 「우리가 저
+  // anibrush를 따로 우리식으로 만들어서 했던거같은데 전혀 안똑같으니까 그거
+  // 없애고」.
   BrushPreset(
-    id: const BrushPresetId('builtin-coloring-pencil'),
-    name: 'Coloring Pencil',
+    id: const BrushPresetId('builtin-colored-mechanical-pencil'),
+    name: 'Colored Mechanical Pencil',
     groupId: _pencilGroup,
     settings: BrushSettings(
-      size: 454,
-      hardness: 1.0,
-      spacing: 0.0398,
+      color: 0xFF444444,
+      size: 453.8648836350181,
+      spacing: 0.03980510416549327,
+      tips: [coloredPencilGrainBrushTipMask],
       angleJitter: 1.0,
-      tips: [colorClumpBrushTipMask],
       sizePressureCurve: BrushPressureCurve(const [
-        BrushCurvePoint(0.0, 0.1488),
-        BrushCurvePoint(0.5247, 0.3274),
-        BrushCurvePoint(0.8333, 0.7798),
+        BrushCurvePoint(0.0, 0.14880952380952384),
+        BrushCurvePoint(0.5246913580246914, 0.32738095238095233),
+        BrushCurvePoint(0.8333333333333334, 0.7797619047619048),
         BrushCurvePoint(1.0, 1.0),
       ]),
       opacityPressureCurve: BrushPressureCurve(const [
         BrushCurvePoint(0.0, 0.0),
-        BrushCurvePoint(0.4012, 0.2083),
-        BrushCurvePoint(0.7037, 0.6607),
+        BrushCurvePoint(0.4012345679012346, 0.20833333333333337),
+        BrushCurvePoint(0.7037037037037037, 0.6607142857142857),
         BrushCurvePoint(1.0, 1.0),
       ]),
+      textureScale: 1.4,
+      textureDensity: 0.7,
     ),
   ),
   // 🚨THE PENCIL LAID ON ITS SIDE (board F-218, 유저: 「각도에 따라 눕히는
