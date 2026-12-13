@@ -97,10 +97,16 @@ void main() {
         railGroupButton(toolSettingsGroupId),
         findsOneWidget,
       );
+      // The tool sizes hold the third, under the tool settings (유저
+      // 2026-12-14, the public build's arrangement).
+      expect(
+        railGroupButton(EditorWorkspace.railGroupId(right: false, slot: 3)),
+        findsOneWidget,
+      );
       // An empty slot is not a button you can press — it appears only as a
       // drop target, and only while something is in flight.
       expect(
-        railGroupButton(EditorWorkspace.railGroupId(right: false, slot: 3)),
+        railGroupButton(EditorWorkspace.railGroupId(right: false, slot: 4)),
         findsNothing,
       );
     });
