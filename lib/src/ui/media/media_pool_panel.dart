@@ -748,7 +748,7 @@ class MediaPoolPanel extends StatelessWidget {
             line,
             drawn,
             (pitch: timelineLayerRowHeightIn(context), boxesTo: null),
-            _asTaken(line, _nameOf(context, line, drawn)),
+            _nameOf(context, line, drawn),
           ),
         ),
       ),
@@ -1264,7 +1264,9 @@ class MediaPoolPanel extends StatelessWidget {
 
   bool _taken(MediaAsset asset) => takes?.call(asset.path) ?? true;
 
-  /// [child] dim where it is [line]'s file and [takes] does not take it.
+  /// [child] dim where it is [line]'s file and [takes] does not take it —
+  /// a list's whole line, its name inside it, or an icon's box; ⚠️once:
+  /// dimmed again inside, its name stood at 0.16.
   Widget _asTaken(MediaPoolLine line, Widget child) => switch (line) {
     MediaPoolFileLine(:final asset) when !_taken(asset) => Opacity(
       opacity: 0.4,

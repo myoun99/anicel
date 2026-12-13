@@ -80,11 +80,9 @@ class _MediaPoolChooserState extends State<MediaPoolChooser> {
     _ => null,
   };
 
-  void _choose(MediaAsset asset) {
-    if (widget.takes(asset.path)) {
-      Navigator.of(context).pop(asset.path);
-    }
-  }
+  /// A double click's file — one the pool's view took
+  /// ([MediaPoolPanel.onChoose] answers no other).
+  void _choose(MediaAsset asset) => Navigator.of(context).pop(asset.path);
 
   @override
   Widget build(BuildContext context) {

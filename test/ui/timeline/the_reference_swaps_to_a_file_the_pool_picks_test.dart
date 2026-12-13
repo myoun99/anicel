@@ -202,6 +202,8 @@ void main() {
       );
       await tester.pump();
 
+      expect(current(s, street).mediaReference!.assetPath, dawn);
+      expect(current(s, night).mediaReference!.assetPath, dawn);
       expect(s.historyManager.undoCount, steps + 1);
       s.historyManager.undo();
       expect(current(s, street).mediaReference!.assetPath, isNot(dawn));
@@ -295,16 +297,20 @@ void main() {
         .action
         .onPressed;
 
-    bool dim(WidgetTester tester, String name) => find
+    /// How dim [name] stands: the opacities over it, multiplied.
+    double shown(WidgetTester tester, String name) => find
         .ancestor(of: find.text(name), matching: find.byType(Opacity))
         .evaluate()
-        .any((element) => (element.widget as Opacity).opacity < 1);
+        .fold<double>(
+          1,
+          (shown, element) => shown * (element.widget as Opacity).opacity,
+        );
 
     testWidgets('a file the rows cannot take is dim, and is not chosen; '
         '「바꾸기」 answers the one file picked', (tester) async {
       final answer = await open(tester);
-      expect(dim(tester, 'clap'), isTrue);
-      expect(dim(tester, 'a'), isFalse);
+      expect(shown(tester, 'clap'), 0.4, reason: 'dim once, name and all');
+      expect(shown(tester, 'a'), 1);
       expect(choose(tester), isNull, reason: 'nothing picked');
 
       await tester.tap(find.text('clap'));
@@ -314,9 +320,15 @@ void main() {
       await tester.tap(find.text('a'));
       await tester.pumpAndSettle();
       expect(choose(tester), isNotNull);
-      await tester.tap(
-        find.byKey(const ValueKey<String>('media-pool-chooser-choose')),
+      // As a hand presses it: down, a frame, up — a press the pool took for
+      // one outside it would have let the pick go on the down.
+      final press = await tester.startGesture(
+        tester.getCenter(
+          find.byKey(const ValueKey<String>('media-pool-chooser-choose')),
+        ),
       );
+      await tester.pump();
+      await press.up();
       await tester.pumpAndSettle();
       expect(answer(), a.path);
     });
