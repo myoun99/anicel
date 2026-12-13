@@ -14,7 +14,7 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/working_panel.dart';
 import 'package:anicel/src/ui/dialogs/rename_cut_dialog.dart';
 import 'package:anicel/src/ui/dialogs/rename_frame_dialog.dart';
-import 'package:anicel/src/ui/dialogs/se_instance_dialog.dart';
+import 'package:anicel/src/ui/dialogs/instruction_event_dialog.dart';
 import 'package:anicel/src/ui/editor_canvas_area.dart';
 import 'package:anicel/src/ui/editor_command_actions.dart'
     show createActiveInstance;
@@ -230,18 +230,21 @@ void main() {
     expect(find.byType(RenameFrameDialog), findsOneWidget, reason: 'LIVENESS');
   });
 
-  testWidgets('Shift+F on an X-sheet\'s SE block opens the dialog its button '
-      'opens, previewing down the page as the sheet runs', (tester) async {
+  // ↩️It asked an SE block's window, until that window's preview left it
+  // (F-704, 유저 2026-12-13) — the instruction window still previews.
+  testWidgets('Shift+F on an X-sheet\'s instruction block opens the dialog '
+      'its button opens, previewing down the page as the sheet runs', (
+    tester,
+  ) async {
     final session = await _pump(tester, createDefaultProject());
-    session.layerStack.addLayerOfKind(LayerKind.se);
+    session.layerStack.addLayerOfKind(LayerKind.instruction);
     createActiveInstance(session);
     await tester.pumpAndSettle();
 
+    final window = find.byType(InstructionEventDialog);
     Axis previewAxis() {
-      expect(find.byType(SeInstanceDialog), findsOneWidget);
-      return tester
-          .widget<SeInstanceDialog>(find.byType(SeInstanceDialog))
-          .previewAxis;
+      expect(window, findsOneWidget);
+      return tester.widget<InstructionEventDialog>(window).previewAxis;
     }
 
     await _press(tester, LogicalKeyboardKey.keyF, shift: true);
@@ -261,7 +264,7 @@ void main() {
     expect(previewAxis(), Axis.vertical, reason: 'the button\'s, on a sheet');
     await _press(tester, LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.byType(SeInstanceDialog), findsNothing, reason: '⛔전제');
+    expect(window, findsNothing, reason: '⛔전제');
 
     await _press(tester, LogicalKeyboardKey.keyF, shift: true);
     await tester.pumpAndSettle();

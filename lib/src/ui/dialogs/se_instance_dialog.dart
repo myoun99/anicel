@@ -17,7 +17,6 @@ import '../widgets/frame_count_field.dart';
 import '../widgets/panel_flyout.dart';
 import '../widgets/pill_strip.dart';
 import 'instance_edit_dialog.dart';
-import 'instance_edit_preview.dart';
 import 'se_offset_strip.dart';
 import '../input/control_press_claim.dart';
 
@@ -78,10 +77,15 @@ class SeInstanceDialogResult {
 }
 
 /// The SE layer's instance editor — name (speaker/effect, accent box) +
-/// dialogue, one line each (F-584), with the live paper-block preview.
+/// dialogue, one line each (F-584).
 /// New entries are created ONE frame long, like drawing cels — the comma
 /// grips own the length afterwards (the R3 length input is retired). Pops
 /// a [SeInstanceDialogResult], or nothing on cancel.
+///
+/// 🗣️F-704 (유저 2026-12-13): 「se블록 편집창의 미리보기항목, 낡았기도 한데
+/// 필요없어보이니 삭제」 — the block shows itself on the timeline once OK
+/// lands it. ↩️It showed a paper block of the line below its fields
+/// (`InstanceEditPreview.se`), repainted on every keystroke.
 class SeInstanceDialog extends StatefulWidget {
   const SeInstanceDialog({
     super.key,
@@ -91,11 +95,9 @@ class SeInstanceDialog extends StatefulWidget {
     this.cuts = const [],
     this.initialCutId,
     this.creating = false,
-    this.previewAxis = Axis.horizontal,
     this.linkedAudio = const [],
     this.initialSpacing = SeDialogueSpacing.standard,
     this.initialReading,
-    this.blockFrames,
     this.frameRate = ProjectFrameRate.fps24,
     this.onCountEntryChanged,
   });
@@ -129,17 +131,9 @@ class SeInstanceDialog extends StatefulWidget {
   /// Whether a new entry is being created (title wording only).
   final bool creating;
 
-  /// Follows the timeline orientation so the preview matches what the
-  /// user is looking at.
-  final Axis previewAxis;
-
   /// Where the line's glyphs stand on the block (F-496 ③) — the standard
   /// for one that never set them.
   final SeDialogueSpacing initialSpacing;
-
-  /// How many frames the edited block runs — what the preview lays its
-  /// glyphs over. Null previews a block filling the strip.
-  final int? blockFrames;
 
   /// The project's rate — what the spacing's counts are typed against as
   /// seconds+frames ([FrameCountField]).
@@ -173,13 +167,9 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
   void initState() {
     super.initState();
     DialogueReader.hold();
-    // Live preview: repaint on every keystroke.
-    _seNameController.addListener(_onFieldsChanged);
     _dialogueController.addListener(_onDialogueChanged);
     _readingController.addListener(_onReadingChanged);
   }
-
-  void _onFieldsChanged() => setState(() {});
 
   /// 🗣️I-217-Q2 (유저 2026-12-12 → a): a line no hand read is read again as
   /// it is typed; a line a hand read keeps its reading, and the field says
@@ -211,11 +201,12 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
     _showReading(DialogueReader.kanaDraftOf(_dialogue));
   }
 
-  /// The dialogue as typed, which the preview shows and OK keeps: every
-  /// space is a glyph's place on the block, the ends' too. 🗣️F-484 (유저
-  /// 2026-10-27): 「띄어쓰기 할때마다도 라이브로 보여지도록」. ↩️Both
-  /// trimmed it (since 07-09, nobody's order), so a space typed at the end
-  /// showed only once a letter followed it, and OK dropped it.
+  /// The dialogue as typed, which OK keeps: every space is a glyph's place
+  /// on the block, the ends' too. 🗣️F-484 (유저
+  /// 2026-10-27): 「띄어쓰기 할때마다도 라이브로 보여지도록」. ↩️Both the
+  /// window's preview and OK trimmed it (since 07-09, nobody's order), so a
+  /// space typed at the end showed only once a letter followed it, and OK
+  /// dropped it. The preview has left the window since (F-704).
   String get _dialogue => _dialogueController.text;
 
   @override
@@ -514,14 +505,6 @@ class _SeInstanceDialogState extends State<SeInstanceDialog> {
           const SizedBox(height: 12),
           _linkedAudioField(strings),
         ],
-      ),
-      preview: InstanceEditPreview.se(
-        axis: widget.previewAxis,
-        dialogue: _dialogue,
-        seName: _seNameController.text.trim(),
-        delivery: _seTypes.inCut(_cutId),
-        spacing: _spacing,
-        blockFrames: widget.blockFrames,
       ),
       onSubmit: _submit,
     );

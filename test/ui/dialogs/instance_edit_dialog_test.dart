@@ -2,16 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_frame_grid_settings.dart';
 import 'package:anicel/src/models/camera_instruction.dart';
-import 'package:anicel/src/models/canvas_size.dart';
-import 'package:anicel/src/models/cut.dart';
-import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/inbetween_mark.dart';
 import 'package:anicel/src/models/se_dialogue_spacing.dart';
 import 'package:anicel/src/models/se_line_type.dart';
+import 'package:anicel/src/ui/dialogs/instance_edit_dialog.dart';
 import 'package:anicel/src/ui/dialogs/instance_edit_preview.dart';
 import 'package:anicel/src/ui/dialogs/instruction_event_dialog.dart';
 import 'package:anicel/src/ui/dialogs/se_instance_dialog.dart';
-import 'package:anicel/src/ui/timeline/dialogue_fit_text.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
 
 import '../../helpers/number_pad_keyboard.dart';
@@ -63,16 +60,12 @@ Future<void> _openDialog<T>(
   await tester.pumpAndSettle();
 }
 
-String _previewDialogue(WidgetTester tester) {
-  return tester
-      .widget<DialogueFitText>(
-        find.descendant(
-          of: find.byKey(const ValueKey<String>('instance-edit-preview')),
-          matching: find.byType(DialogueFitText),
-        ),
-      )
-      .text;
-}
+/// The instruction window's preview of an O.L, along [axis].
+InstanceEditPreview _olPreview(Axis axis) => InstanceEditPreview.instruction(
+  axis: axis,
+  event: const InstructionEvent(instructionId: 'ol', length: 1),
+  defById: CameraInstructionSet.standard.defById,
+);
 
 /// Enter as the platform hands it to [field]: the action that field asked
 /// the keyboard for — `done` from a one-line field, `newline` from one
@@ -87,8 +80,11 @@ Future<void> _pressEnterIn(WidgetTester tester, String field) async {
 }
 
 void main() {
-  testWidgets('SE dialog: shared shell keys, live preview, name box only '
-      'when the name is set, result round-trip', (tester) async {
+  // 🗣️F-704 (유저 2026-12-13): 「se블록 편집창의 미리보기항목, 낡았기도 한데
+  // 필요없어보이니 삭제」.
+  testWidgets('SE dialog: shared shell keys, no preview, result round-trip', (
+    tester,
+  ) async {
     SeInstanceDialogResult? result;
     await _openDialog<SeInstanceDialogResult>(
       tester,
@@ -101,26 +97,28 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('New SE'), findsOneWidget);
-    // No delete on SE, and no name box while the name field is blank.
+    // No delete on SE.
     expect(
       find.byKey(const ValueKey<String>('instance-edit-delete-button')),
       findsNothing,
     );
-    expect(find.bySemanticsLabel(RegExp('^SE name')), findsNothing);
+    expect(
+      tester
+          .widget<InstanceEditDialogShell>(find.byType(InstanceEditDialogShell))
+          .preview,
+      isNull,
+      reason: 'F-704: the window shows no preview',
+    );
 
     await tester.enterText(
       find.byKey(const ValueKey<String>('se-dialogue-field')),
       '그건 아니라고 생각해',
     );
-    await tester.pump();
-    expect(_previewDialogue(tester), '그건 아니라고 생각해');
-
     await tester.enterText(
       find.byKey(const ValueKey<String>('se-name-field')),
       '앨리스',
     );
     await tester.pump();
-    expect(find.bySemanticsLabel('SE name 앨리스'), findsOneWidget);
 
     await tester.tap(
       find.byKey(const ValueKey<String>('instance-edit-ok-button')),
@@ -131,8 +129,8 @@ void main() {
     expect(result!.seTypes.own, SeLineType.on, reason: 'I-20: ON is the default');
   });
 
-  testWidgets('SE dialog: a space shows on the preview as it is typed, at '
-      'the ends too, and OK keeps the line as typed (F-484)', (tester) async {
+  testWidgets('SE dialog: OK keeps the line as typed, a space at the ends '
+      'too (F-484)', (tester) async {
     SeInstanceDialogResult? result;
     await _openDialog<SeInstanceDialogResult>(
       tester,
@@ -141,20 +139,14 @@ void main() {
     );
     final field = find.byKey(const ValueKey<String>('se-dialogue-field'));
 
-    await tester.enterText(field, 'あ');
-    await tester.pump();
-    await tester.enterText(field, 'あ ');
-    await tester.pump();
-    expect(_previewDialogue(tester), 'あ ', reason: 'the space just typed');
     await tester.enterText(field, ' あ ');
     await tester.pump();
-    expect(_previewDialogue(tester), ' あ ');
 
     await tester.tap(
       find.byKey(const ValueKey<String>('instance-edit-ok-button')),
     );
     await tester.pumpAndSettle();
-    expect(result!.dialogue, ' あ ', reason: 'what the preview showed');
+    expect(result!.dialogue, ' あ ', reason: 'each space a glyph\'s place');
   });
 
   testWidgets('SE dialog: the delivery is one of three pills, opens on the '
@@ -180,78 +172,25 @@ void main() {
     expect(result!.seTypes.own, SeLineType.off);
   });
 
-  // 🗣️F-496 (유저 2026-10-28): 「OFF랑 MONO도 se블록에 표시」 — and the
-  // preview is the block, in the cut the pills set (F-386).
-  testWidgets('SE dialog: the preview writes the delivery of the cut the '
-      'pills set, and nothing for ON', (tester) async {
-    Cut cut(String id) => Cut(
-      id: CutId(id),
-      name: id,
-      duration: 4,
-      canvasSize: const CanvasSize(width: 640, height: 360),
-      layers: const [],
-    );
-    await _openDialog<SeInstanceDialogResult>(
-      tester,
-      SeInstanceDialog(
-        initialSeName: 'A',
-        initialSeTypes: SeLineTypes(
-          byCut: {const CutId('cut-2'): SeLineType.mono},
-        ),
-        cuts: [cut('cut-1'), cut('cut-2')],
-        initialCutId: const CutId('cut-2'),
-      ),
-      (_) {},
-    );
-    final said = find.bySemanticsLabel(RegExp('^SE delivery'));
-    expect(find.bySemanticsLabel('SE delivery MONO'), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey<String>('se-type-on')));
-    await tester.pump();
-    expect(said, findsNothing);
-
-    await tester.tap(find.byKey(const ValueKey<String>('se-type-off')));
-    await tester.pump();
-    expect(find.bySemanticsLabel('SE delivery OFF'), findsOneWidget);
-  });
-
   // 🗣️F-496 ③ (유저 2026-10-28): 「대사 오프셋/글자별 코마 기능 …
   // 글자별 코마는 기본값 3코마, 오프셋은 기본값 0」.
   testWidgets('SE dialog: the offset and the frames a glyph open on the '
-      'block\'s own, lay the preview\'s block as they are typed, and come '
-      'back on OK', (tester) async {
+      'block\'s own, and come back on OK as typed', (tester) async {
     const opened = SeDialogueSpacing(offset: 1, komaPerGlyph: 2);
-    const typedIn = SeDialogueSpacing(offset: 4, komaPerGlyph: 5);
     SeInstanceDialogResult? result;
     await _openDialog<SeInstanceDialogResult>(
       tester,
-      const SeInstanceDialog(
-        initialDialogue: 'あいう',
-        initialSpacing: opened,
-        blockFrames: 30,
-      ),
+      const SeInstanceDialog(initialDialogue: 'あいう', initialSpacing: opened),
       (r) => result = r,
     );
     const offset = 'se-dialogue-offset-field';
     const koma = 'se-koma-per-glyph-field';
-    DialogueFitText preview() => tester.widget<DialogueFitText>(
-      find.descendant(
-        of: find.byKey(const ValueKey<String>('instance-edit-preview')),
-        matching: find.byType(DialogueFitText),
-      ),
-    );
 
     expect((shownIn(tester, offset), shownIn(tester, koma)), ('1', '2'));
-    expect(preview().spacing, opened);
-    expect(
-      preview().frames,
-      30,
-      reason: 'the block as long as it is — the spacing counts in its frames',
-    );
 
     await typeOnThePad(tester, offset, '4');
     await typeOnThePad(tester, koma, '5');
-    expect(preview().spacing, typedIn);
+    expect((shownIn(tester, offset), shownIn(tester, koma)), ('4', '5'));
 
     for (var step = 0; step < 5; step += 1) {
       await tester.tap(find.byKey(const ValueKey<String>('$koma-step-down')));
@@ -259,8 +198,8 @@ void main() {
     }
     const kept = SeDialogueSpacing(offset: 4, komaPerGlyph: 1);
     expect(
-      (shownIn(tester, koma), preview().spacing),
-      ('1', kept),
+      shownIn(tester, koma),
+      '1',
       reason: 'a koma per glyph moved under one shows the one it keeps',
     );
 
@@ -484,14 +423,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Center(
-            child: SizedBox(
-              width: width,
-              child: const InstanceEditPreview.se(
-                axis: Axis.horizontal,
-                dialogue: '대사',
-                seName: '',
-              ),
-            ),
+            child: SizedBox(width: width, child: _olPreview(Axis.horizontal)),
           ),
         ),
       );
@@ -508,15 +440,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        home: Center(
-          child: InstanceEditPreview.se(
-            axis: Axis.vertical,
-            dialogue: '대사',
-            seName: '앨리스',
-          ),
-        ),
-      ),
+      MaterialApp(home: Center(child: _olPreview(Axis.vertical))),
     );
     await tester.pumpAndSettle();
 
@@ -524,7 +448,7 @@ void main() {
       find.byKey(const ValueKey<String>('instance-edit-preview')),
     );
     expect(preview.height, greaterThan(preview.width));
-    expect(find.bySemanticsLabel('SE name 앨리스'), findsOneWidget);
+    expect(previewCellsOf(tester).axis, Axis.vertical);
   });
 
   // 🚨The preview's paper was a widget twin of the rows that kept a box
@@ -542,16 +466,9 @@ void main() {
         blockFrameLines: shown,
       );
       await tester.pumpWidget(
-        const MaterialApp(
+        MaterialApp(
           home: Center(
-            child: SizedBox(
-              width: 500,
-              child: InstanceEditPreview.se(
-                axis: Axis.horizontal,
-                dialogue: '대사',
-                seName: '',
-              ),
-            ),
+            child: SizedBox(width: 500, child: _olPreview(Axis.horizontal)),
           ),
         ),
       );
@@ -586,16 +503,9 @@ void main() {
         unnamedMark: mark,
       );
       await tester.pumpWidget(
-        const MaterialApp(
+        MaterialApp(
           home: Center(
-            child: SizedBox(
-              width: 500,
-              child: InstanceEditPreview.se(
-                axis: Axis.horizontal,
-                dialogue: '대사',
-                seName: '',
-              ),
-            ),
+            child: SizedBox(width: 500, child: _olPreview(Axis.horizontal)),
           ),
         ),
       );

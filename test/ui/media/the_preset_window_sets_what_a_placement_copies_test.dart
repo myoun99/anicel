@@ -5,6 +5,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/media_asset.dart';
+import 'package:anicel/src/ui/dialogs/instance_edit_dialog.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/media/media_preset_window.dart';
 
@@ -82,6 +83,14 @@ void main() {
         tester.widget<TextField>(find.byKey(ValueKey<String>(key)));
     expect(field('media-preset-name').controller!.text, 'SE');
     expect(field('media-preset-words').controller!.text, 'door');
+    // 🗣️F-704-Q1 (유저 2026-12-13 「둘 다 지운다」): as the 「SE 편집」
+    // window, no preview.
+    expect(
+      tester
+          .widget<InstanceEditDialogShell>(find.byType(InstanceEditDialogShell))
+          .preview,
+      isNull,
+    );
 
     await tester.enterText(
       find.byKey(const ValueKey<String>('media-preset-words')),

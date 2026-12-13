@@ -58,7 +58,7 @@ import 'toolbar_panel_context.dart'
 /// of layer owns it, which are session questions.
 ///
 /// [previewAxis] is the one thing a HOST still decides: the miniature inside
-/// the SE and instruction dialogs follows the surface's own orientation.
+/// the instruction dialog follows the surface's own orientation.
 Future<void> activateCellEditor(
   BuildContext context,
   EditorSessionManager session, {
@@ -95,7 +95,7 @@ Future<void> activateCellEditor(
   }
   switch (layer.kind) {
     case LayerKind.se:
-      await _editSeLabel(context, session, previewAxis);
+      await _editSeLabel(context, session);
     case LayerKind.instruction:
       await _editInstructionEvent(
         context,
@@ -327,7 +327,6 @@ Future<void> editActiveInstance(
 Future<void> _editSeLabel(
   BuildContext context,
   EditorSessionManager session,
-  Axis previewAxis,
 ) async {
   if (session.selectedFrame == null) {
     return;
@@ -338,8 +337,8 @@ Future<void> _editSeLabel(
   // unlink below address the same list.
   final linked = session.audioClips.selectedSeAudioClips;
   final layerId = session.activeLayer!.id;
-  // The window its sounds play in, which the offset strip draws (09-27),
-  // and what the spacing counts in; 1 where no block covers the playhead.
+  // The window its sounds play in, which the offset strip draws (09-27); 1
+  // where no block covers the playhead.
   final row = _trackSeRowAt(session, layerId, session.editingGlobalFrame);
   final blockFrames = row?.block?.length ?? 1;
   await _editSeEntryWithDialog(
@@ -350,7 +349,6 @@ Future<void> _editSeLabel(
     initialSeTypes: session.seEntries.selectedFrameSeTypes,
     initialSpacing: session.seEntries.selectedFrameSeSpacing,
     initialReading: session.seEntries.selectedFrameSeReading,
-    blockFrames: blockFrames,
     // The cut the timeline shows — its のりしろ too, which plays over the
     // cut in front.
     cuts: session.seEntries
@@ -361,7 +359,6 @@ Future<void> _editSeLabel(
       for (final entry in linked)
         _audioLink(session, entry.clip, entry.index, blockFrames),
     ],
-    previewAxis: previewAxis,
     commit: (dialogue, fields) => session.seEntries.updateSelectedSeEntry(
       dialogue: dialogue,
       fields: fields,
@@ -426,7 +423,6 @@ Future<void> activateSeEntryCell(
   EditorSessionManager session, {
   required LayerId layerId,
   required int globalFrame,
-  Axis previewAxis = Axis.horizontal,
 }) async {
   final row = _trackSeRowAt(session, layerId, globalFrame);
   if (row == null) {
@@ -455,7 +451,6 @@ Future<void> activateSeEntryCell(
     session,
     layerId: layerId,
     globalFrame: globalFrame,
-    previewAxis: previewAxis,
   );
 }
 
@@ -478,7 +473,6 @@ Future<void> editSeEntryInstance(
   EditorSessionManager session, {
   required LayerId layerId,
   required int globalFrame,
-  Axis previewAxis = Axis.horizontal,
 }) async {
   final row = _trackSeRowAt(session, layerId, globalFrame);
   final block = row?.block;
@@ -505,7 +499,6 @@ Future<void> editSeEntryInstance(
     initialSeTypes: entry.seTypes,
     initialSpacing: entry.seSpacing,
     initialReading: entry.seReading,
-    blockFrames: block.length,
     cuts: opening.cuts,
     initialCutId: opening.atFrame,
     linkedAudio: [
@@ -513,7 +506,6 @@ Future<void> editSeEntryInstance(
         if (layer.audioClips[index].frameId == entryId)
           _audioLink(session, layer.audioClips[index], index, block.length),
     ],
-    previewAxis: previewAxis,
     commit: (dialogue, fields) => session.seEntries.updateSeEntryForLayer(
       layerId,
       entryId,
@@ -539,11 +531,9 @@ Future<void> _editSeEntryWithDialog(
   required SeLineTypes initialSeTypes,
   required SeDialogueSpacing initialSpacing,
   required SeReading? initialReading,
-  required int blockFrames,
   required List<Cut> cuts,
   required CutId? initialCutId,
   required List<SeInstanceAudioLink> linkedAudio,
-  required Axis previewAxis,
   required void Function(String dialogue, SeEntryFields fields) commit,
   required void Function(int token, int offsetFrames) setOffset,
   required void Function(int token, double gain) setGain,
@@ -558,13 +548,11 @@ Future<void> _editSeEntryWithDialog(
       initialSeTypes: initialSeTypes,
       initialSpacing: initialSpacing,
       initialReading: initialReading,
-      blockFrames: blockFrames,
       frameRate: session.projectSettings.projectFrameRate,
       // The count windows' entry, kept as theirs is (I-24-open-entry-Q1).
       onCountEntryChanged: session.appSettings.rememberFrameCountEntry,
       cuts: cuts,
       initialCutId: initialCutId,
-      previewAxis: previewAxis,
       linkedAudio: linkedAudio,
     ),
   );

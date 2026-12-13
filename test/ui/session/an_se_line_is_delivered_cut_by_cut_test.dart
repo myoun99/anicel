@@ -8,7 +8,6 @@ import 'package:anicel/src/models/se_dialogue_spacing.dart';
 import 'package:anicel/src/models/se_line_type.dart';
 import 'package:anicel/src/ui/conte/conte_sheet_builder.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
-import 'package:anicel/src/ui/timeline/dialogue_fit_text.dart';
 import 'package:anicel/src/ui/timeline/instance_editor_commands.dart';
 import 'package:anicel/src/ui/timesheet/cut_sheet_document.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
@@ -259,11 +258,12 @@ void main() {
   });
 
   // 🗣️F-496 ③ (유저 2026-10-28): 「대사 오프셋/글자별 코마 기능」 — the
-  // line's own, counted over its whole block, through either door.
+  // line's own, through either door.
   for (final timeline in [true, false]) {
     testWidgets('the ${timeline ? 'TIMELINE' : 'CONTE'} door opens the '
-        'window on the line\'s spacing over its whole block, and OK writes '
-        'what was typed', (tester) async {
+        'window on the line\'s spacing, and OK writes what was typed', (
+      tester,
+    ) async {
       final a = _aLineAcrossTwoCuts();
       const own = SeDialogueSpacing(offset: 1, komaPerGlyph: 2);
       a.s.seEntries.updateSeEntryForLayer(
@@ -290,23 +290,15 @@ void main() {
               globalFrame: _trackFrame(a, a.second, 1),
             );
       await tester.pumpAndSettle();
-      final preview = tester.widget<DialogueFitText>(
-        find.descendant(
-          of: find.byKey(const ValueKey<String>('instance-edit-preview')),
-          matching: find.byType(DialogueFitText),
-        ),
-      );
-      expect(preview.spacing, own);
-      expect(
-        preview.frames,
-        6,
-        reason: 'both cuts\' frames of it: the offset counts from its head',
-      );
       await typeOnThePad(tester, 'se-koma-per-glyph-field', '4');
       await _tap(tester, 'instance-edit-ok-button');
       await editing;
 
-      expect(_lineOf(a).seSpacing, own.copyWith(komaPerGlyph: 4));
+      expect(
+        _lineOf(a).seSpacing,
+        own.copyWith(komaPerGlyph: 4),
+        reason: 'the offset the window opened on, and the koma typed',
+      );
     });
   }
 
