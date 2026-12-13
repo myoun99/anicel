@@ -799,6 +799,40 @@ enum AppStrings {
   String get memoryVramUntracked => _s('memoryVramUntracked');
   String get memoryUnderAllowance => _s('memoryUnderAllowance');
   String get memoryOutsideAllowance => _s('memoryOutsideAllowance');
+  String get memoryUndoStepsHelp => _s('memoryUndoStepsHelp');
+  String get memoryAllowanceHelp => _s('memoryAllowanceHelp');
+  String get memoryBudgetHelp => _s('memoryBudgetHelp');
+  String get memoryDeviceTotalHelp => _s('memoryDeviceTotalHelp');
+  String get memoryDeviceVramHelp => _s('memoryDeviceVramHelp');
+  String get memoryProcessTotalHelp => _s('memoryProcessTotalHelp');
+  String get memoryGpuTotalHelp => _s('memoryGpuTotalHelp');
+  String get memoryTrackedHelp => _s('memoryTrackedHelp');
+  String get memoryAvailableHelp => _s('memoryAvailableHelp');
+  String get memoryVramAvailableHelp => _s('memoryVramAvailableHelp');
+  String get memoryRamSharedWithGpuHelp => _s('memoryRamSharedWithGpuHelp');
+  String get memoryUntrackedHelp => _s('memoryUntrackedHelp');
+  String get memoryVramUntrackedHelp => _s('memoryVramUntrackedHelp');
+  String get memoryUnderAllowanceHelp => _s('memoryUnderAllowanceHelp');
+  String get memoryOutsideAllowanceHelp => _s('memoryOutsideAllowanceHelp');
+  String get memoryItemDrawingsHelp => _s('memoryItemDrawingsHelp');
+  String get memoryItemSheetInkHelp => _s('memoryItemSheetInkHelp');
+  String get memoryItemUndoHelp => _s('memoryItemUndoHelp');
+  String get memoryItemFramePicturesHelp => _s('memoryItemFramePicturesHelp');
+  String get memoryItemBrushTipsHelp => _s('memoryItemBrushTipsHelp');
+  String get memoryItemPanelRastersHelp => _s('memoryItemPanelRastersHelp');
+  String get memoryItemViewerPagesHelp => _s('memoryItemViewerPagesHelp');
+  String get memoryItemImageCacheHelp => _s('memoryItemImageCacheHelp');
+  String get memoryItemStoryboardThumbnailsHelp =>
+      _s('memoryItemStoryboardThumbnailsHelp');
+  String get memoryItemSheetImagesHelp => _s('memoryItemSheetImagesHelp');
+  String get memoryItemTextImagesHelp => _s('memoryItemTextImagesHelp');
+  String get memoryItemStrokePreviewsHelp => _s('memoryItemStrokePreviewsHelp');
+  String get memoryItemTimelineTilesHelp => _s('memoryItemTimelineTilesHelp');
+  String get memoryItemMoviePicturesHelp => _s('memoryItemMoviePicturesHelp');
+  String get memoryItemMovieDecodersHelp => _s('memoryItemMovieDecodersHelp');
+  String get memoryItemTileImagesHelp => _s('memoryItemTileImagesHelp');
+  String get memoryItemEngineScratchHelp => _s('memoryItemEngineScratchHelp');
+  String get memoryItemGpuInSystemHelp => _s('memoryItemGpuInSystemHelp');
   String get memoryItemDrawings => _s('memoryItemDrawings');
   String get memoryItemSheetInk => _s('memoryItemSheetInk');
   String get memoryItemUndo => _s('memoryItemUndo');
@@ -3111,6 +3145,72 @@ enum AppStrings {
     'memoryItemEngineScratch': 'Drawing engine scratch',
     'memoryItemGpuInSystem': 'GPU memory in RAM',
     'memoryOutsideAllowance': 'Outside the app allowance',
+    'memoryUndoStepsHelp':
+        'How many edits the undo history keeps to take back. Once it is full, the oldest one goes.',
+    'memoryAllowanceHelp':
+        'The most the rows inside the app allowance may hold together: they share it between them.',
+    'memoryBudgetHelp':
+        "The budget the OS gives this app in the GPU's own memory. Past it, the OS moves this app's pictures out to RAM.",
+    'memoryDeviceTotalHelp':
+        'All the RAM this device has.',
+    'memoryDeviceVramHelp':
+        "All of the memory this device's GPU has of its own, apart from the RAM.",
+    'memoryProcessTotalHelp':
+        "The memory the OS counts as this app's own — the number Task Manager or Activity Monitor shows for it.",
+    'memoryGpuTotalHelp':
+        "What this app uses of the GPU's own memory, as the OS counts it.",
+    'memoryTrackedHelp':
+        "The part of this app's use the rows below name — their sum. It is the accent-coloured part of the bar.",
+    'memoryAvailableHelp':
+        'How much more memory this app can still take, as the OS says: on Windows, Linux and Android the RAM free on this device, on Apple devices what the OS still lets this app use.',
+    'memoryVramAvailableHelp':
+        "What is left of the OS budget in the GPU's own memory.",
+    'memoryRamSharedWithGpuHelp':
+        "This device's GPU has no memory of its own and shares the RAM: the pictures it holds are counted in this RAM.",
+    'memoryUntrackedHelp':
+        'What this app uses that no row names: the Flutter engine, the Dart heap, fonts and the like.',
+    'memoryVramUntrackedHelp':
+        "What this app uses of the GPU's own memory that no row names: the framework's, the driver's and the engine's own pictures and work buffers.",
+    'memoryUnderAllowanceHelp':
+        'The rows the app allowance puts a ceiling on. They share the allowance between them.',
+    'memoryOutsideAllowanceHelp':
+        'The rows the app allowance puts no ceiling on, and what no row names.',
+    'memoryItemDrawingsHelp':
+        "The drawn cels' pixels held in memory, with the pixels picked up to move or transform, the clipboard's pictures, and the records kept to draw them again.",
+    'memoryItemSheetInkHelp':
+        'The handwriting on the sheets — the conte sheet, the cut envelope, the timesheet and the viewer — held in memory.',
+    'memoryItemUndoHelp':
+        'What the undo history holds to take edits back, with the stroke held to be laid down again.',
+    'memoryItemFramePicturesHelp':
+        "The frames' pictures made for the screens and for playback, kept to be shown again without drawing them anew. The figure in brackets is the part shown on screen now, which is kept as long as it is shown.",
+    'memoryItemBrushTipsHelp':
+        "The brushes' tip pictures, and the piece the cut tool holds as its tip.",
+    'memoryItemPanelRastersHelp':
+        'Panels kept as one still picture while nothing in them changes, so they are not drawn again.',
+    'memoryItemViewerPagesHelp':
+        'The pages the viewers, the export preview and the import preview have drawn of what they show, kept to show again.',
+    'memoryItemImageCacheHelp':
+        "Flutter's own image cache: the image files that come with the app, once read.",
+    'memoryItemStoryboardThumbnailsHelp':
+        "The conte's thumbnails — each panel's picture, and the cel pictures a large row shows.",
+    'memoryItemSheetImagesHelp':
+        'The images placed on the sheets — logos, cover pictures, and photos on their handwriting.',
+    'memoryItemTextImagesHelp':
+        'Words drawn once as smooth pictures and drawn from after: text squeezed too small to draw cleanly each time, such as dialogue on a zoomed-out sheet.',
+    'memoryItemStrokePreviewsHelp':
+        'The sample strokes the brush list shows for each preset.',
+    'memoryItemTimelineTilesHelp':
+        "The timeline's pictures: its rows' tiles, the textures the frame grids show them through, and what the grids keep between frames.",
+    'memoryItemMoviePicturesHelp':
+        "The reference movies' frames, decoded to be shown.",
+    'memoryItemMovieDecodersHelp':
+        "The buffers of the reference movies' decoders, for the movies open for reading.",
+    'memoryItemTileImagesHelp':
+        "The canvas's pictures on the GPU: each drawn tile's, the engine's pages that hold them, and the pictures of selections, fills and strokes at work.",
+    'memoryItemEngineScratchHelp':
+        "The drawing engine's work buffer. It grows to its largest job so far and keeps that size.",
+    'memoryItemGpuInSystemHelp':
+        "The GPU's memory that lies in RAM: the buffers this app writes the GPU's work into and reads its results back from.",
     'containerAreaSettings': 'Settings',
     'containerAreaDiagnostics': 'Diagnostics log',
     'containerAreaSessionScratch': 'Session scratch',
@@ -4864,6 +4964,72 @@ enum AppStrings {
     'memoryItemEngineScratch': '描画エンジンの作業バッファ',
     'memoryItemGpuInSystem': 'RAM上のGPUメモリ',
     'memoryOutsideAllowance': 'アプリの割り当ての外',
+    'memoryUndoStepsHelp':
+        '取り消せるように残しておく編集の数です。いっぱいになると一番古いものから消えます。',
+    'memoryAllowanceHelp':
+        'アプリの割り当ての内にある項目が合わせて使える上限です。それらの項目でこれを分け合います。',
+    'memoryBudgetHelp':
+        'OSがこのアプリにGPU専用メモリで割り当てる予算です。超えるとOSはこのアプリの画像をRAMへ移します。',
+    'memoryDeviceTotalHelp':
+        'この機器のRAMの総量です。',
+    'memoryDeviceVramHelp':
+        'この機器のGPUがRAMとは別に持つ専用メモリの総量です。',
+    'memoryProcessTotalHelp':
+        'OSがこのアプリ自身のものとして数えるメモリです。タスクマネージャーやアクティビティモニタがこのアプリに表示する数と同じです。',
+    'memoryGpuTotalHelp':
+        'このアプリが使っているGPU専用メモリの量で、OSが数えた値です。',
+    'memoryTrackedHelp':
+        'このアプリの使用量のうち、下の項目で内訳がわかる分、つまり項目の合計です。バーの強調色の部分です。',
+    'memoryAvailableHelp':
+        'このアプリがまだ使えるメモリで、OSが示す値です。Windows・Linux・Androidではこの機器の空きRAM、Apple製品ではOSがこのアプリにまだ許す量です。',
+    'memoryVramAvailableHelp':
+        'GPU専用メモリのOSの予算のうち、残っている量です。',
+    'memoryRamSharedWithGpuHelp':
+        'この機器のGPUは専用メモリを持たずRAMを共用します。GPUが持つ画像もこのRAMで数えます。',
+    'memoryUntrackedHelp':
+        'このアプリの使用量のうち、どの項目にも入らない分です。Flutterエンジン、Dartのヒープ、フォントなどです。',
+    'memoryVramUntrackedHelp':
+        'このアプリのGPU専用メモリの使用量のうち、どの項目にも入らない分です。フレームワーク・ドライバー・エンジンが持つ画像や作業バッファです。',
+    'memoryUnderAllowanceHelp':
+        'アプリの割り当てが上限をかける項目です。これらの項目で割り当てを分け合います。',
+    'memoryOutsideAllowanceHelp':
+        'アプリの割り当てが上限をかけない項目と、どの項目にも入らない分です。',
+    'memoryItemDrawingsHelp':
+        'メモリにある、描いたセルのピクセルです。移動や変形のために持ち上げたピクセル、クリップボードの絵、描き直せるよう残した記録もここで数えます。',
+    'memoryItemSheetInkHelp':
+        '用紙の手書き(コンテ用紙・カット袋・タイムシート・ビューア)のうち、メモリにある分です。',
+    'memoryItemUndoHelp':
+        '取り消しのために残した編集と、もう一度置くために持っている一画が使うメモリです。',
+    'memoryItemFramePicturesHelp':
+        '画面と再生のために作ったフレームの絵で、描き直さずにまた見せるために持っています。括弧の中は、そのうちいま画面に表示している分で、表示している間は手放しません。',
+    'memoryItemBrushTipsHelp':
+        'ブラシ先端の画像と、切り取りツールが先端として持っている切れ端です。',
+    'memoryItemPanelRastersHelp':
+        '中身が変わらない間、パネルを一枚の静止画として持っているものです。描き直さないためです。',
+    'memoryItemViewerPagesHelp':
+        'ビューア・書き出しのプレビュー・読み込みのプレビューが表示のために描いたページで、また見せるために持っています。',
+    'memoryItemImageCacheHelp':
+        'Flutter自身の画像キャッシュで、アプリに入っている画像ファイルを読み込んだものです。',
+    'memoryItemStoryboardThumbnailsHelp':
+        'コンテのサムネイルです。コマごとの絵と、大きい行が見せるセルの絵です。',
+    'memoryItemSheetImagesHelp':
+        '用紙に置いた画像です。ロゴ、表紙の絵、手書きの上の写真などです。',
+    'memoryItemTextImagesHelp':
+        '一度なめらかな絵として焼いて、その後はそこから描く文字です。縮小した用紙の台詞のように、毎回きれいに描けないほど小さく詰めた文字です。',
+    'memoryItemStrokePreviewsHelp':
+        'ブラシ一覧がプリセットごとに見せる見本のストロークです。',
+    'memoryItemTimelineTilesHelp':
+        'タイムラインの絵です。行のタイル、フレームのグリッドがそれを見せるテクスチャ、グリッドがフレームの間に持っているものです。',
+    'memoryItemMoviePicturesHelp':
+        '参照動画から、表示するためにデコードしたフレームの絵です。',
+    'memoryItemMovieDecodersHelp':
+        '読むために開いている参照動画の、デコーダーのバッファです。',
+    'memoryItemTileImagesHelp':
+        'GPU上のキャンバスの絵です。描いたタイルごとの絵、それを収めるエンジンのページ、作業中の選択範囲・塗りつぶし・ストロークの絵です。',
+    'memoryItemEngineScratchHelp':
+        '描画エンジンの作業バッファです。これまでで一番大きい作業に合わせて大きくなり、その大きさを保ちます。',
+    'memoryItemGpuInSystemHelp':
+        'RAMに置かれたGPUのメモリです。このアプリがGPUへ仕事を書き込み、結果を読み戻すバッファです。',
     'containerAreaSettings': '設定',
     'containerAreaDiagnostics': '診断ログ',
     'containerAreaSessionScratch': 'セッション作業領域',
@@ -7020,6 +7186,72 @@ enum AppStrings {
     'memoryItemEngineScratch': '그리기 엔진 작업 버퍼',
     'memoryItemGpuInSystem': 'RAM에 있는 GPU 메모리',
     'memoryOutsideAllowance': '앱 허용치 밖',
+    'memoryUndoStepsHelp':
+        '실행취소로 되돌릴 수 있게 남겨 두는 편집의 수입니다. 다 차면 가장 오래된 것부터 지웁니다.',
+    'memoryAllowanceHelp':
+        '앱 허용치 안의 항목들이 합쳐서 쓸 수 있는 최대치입니다. 그 항목들이 이것을 나눠 씁니다.',
+    'memoryBudgetHelp':
+        'OS가 이 앱에 GPU 전용 메모리에서 내주는 예산입니다. 넘으면 OS가 이 앱의 그림을 RAM으로 옮깁니다.',
+    'memoryDeviceTotalHelp':
+        '이 기기에 달린 RAM 전체입니다.',
+    'memoryDeviceVramHelp':
+        '이 기기의 GPU가 RAM과 따로 가진 전용 메모리 전체입니다.',
+    'memoryProcessTotalHelp':
+        'OS가 이 앱의 몫으로 세는 메모리입니다. 작업 관리자나 활성 상태 보기가 이 앱에 보여 주는 수와 같습니다.',
+    'memoryGpuTotalHelp':
+        '이 앱이 GPU 전용 메모리에서 쓰는 양으로, OS가 센 수입니다.',
+    'memoryTrackedHelp':
+        '이 앱이 쓰는 것 중 아래 항목들로 내역을 댈 수 있는 만큼, 곧 항목들의 합입니다. 막대의 강조색 부분입니다.',
+    'memoryAvailableHelp':
+        '이 앱이 아직 더 쓸 수 있는 메모리로, OS가 알려 주는 값입니다. 윈도·리눅스·안드로이드에서는 이 기기의 빈 RAM, 애플 기기에서는 OS가 이 앱에 더 허락하는 양입니다.',
+    'memoryVramAvailableHelp':
+        'GPU 전용 메모리의 OS 예산 중 남은 양입니다.',
+    'memoryRamSharedWithGpuHelp':
+        '이 기기의 GPU는 따로 메모리가 없어 RAM을 같이 씁니다. GPU가 든 그림도 이 RAM에서 셉니다.',
+    'memoryUntrackedHelp':
+        '이 앱이 쓰는 것 중 어느 항목에도 없는 것입니다. Flutter 엔진, Dart 힙, 글꼴 같은 것들입니다.',
+    'memoryVramUntrackedHelp':
+        '이 앱이 GPU 전용 메모리에서 쓰는 것 중 어느 항목에도 없는 것입니다. 프레임워크·드라이버·엔진이 따로 든 그림과 작업 버퍼들입니다.',
+    'memoryUnderAllowanceHelp':
+        '앱 허용치가 천장을 거는 항목들입니다. 이 항목들이 허용치를 나눠 씁니다.',
+    'memoryOutsideAllowanceHelp':
+        '앱 허용치가 천장을 걸지 않는 항목들과, 어느 항목에도 없는 것입니다.',
+    'memoryItemDrawingsHelp':
+        '메모리에 올라 있는 그린 셀의 픽셀입니다. 옮기거나 변형하려고 집어 든 픽셀, 클립보드의 그림, 다시 그릴 수 있게 남긴 기록도 여기서 셉니다.',
+    'memoryItemSheetInkHelp':
+        '용지(콘티 용지·컷 봉투·타임시트·뷰어)에 쓴 손글씨 중 메모리에 올라 있는 것입니다.',
+    'memoryItemUndoHelp':
+        '실행취소로 되돌릴 수 있게 남긴 편집들과, 다시 놓으려고 들고 있는 획이 쓰는 메모리입니다.',
+    'memoryItemFramePicturesHelp':
+        '화면과 재생에 보여 주려고 만들어 둔 프레임 그림으로, 다시 그리지 않고 또 보여 주려고 들고 있습니다. 괄호 안은 그중 지금 화면에 띄운 그림이고, 띄워져 있는 동안은 내려놓지 않습니다.',
+    'memoryItemBrushTipsHelp':
+        '브러시 팁 그림들과, 잘라내기 도구가 팁으로 들고 있는 조각입니다.',
+    'memoryItemPanelRastersHelp':
+        '안에서 바뀌는 것이 없는 동안 패널을 그림 한 장으로 굳혀 둔 것입니다. 다시 그리지 않으려고 듭니다.',
+    'memoryItemViewerPagesHelp':
+        '뷰어·내보내기 미리보기·가져오기 미리보기가 보여 주려고 그린 페이지로, 다시 보여 주려고 들고 있습니다.',
+    'memoryItemImageCacheHelp':
+        'Flutter가 따로 두는 이미지 캐시로, 앱에 들어 있는 이미지 파일을 읽어 둔 것입니다.',
+    'memoryItemStoryboardThumbnailsHelp':
+        '콘티의 썸네일입니다. 칸마다의 그림과, 큰 행이 보여 주는 셀 그림입니다.',
+    'memoryItemSheetImagesHelp':
+        '용지에 놓은 이미지입니다. 로고, 표지 그림, 손글씨 위의 사진 같은 것들입니다.',
+    'memoryItemTextImagesHelp':
+        '한 번 매끈한 그림으로 구워 두고 그 뒤로는 거기서 그리는 글자입니다. 축소한 용지의 대사처럼, 매번 깨끗하게 그리기엔 너무 작게 줄인 글자가 여기 들어갑니다.',
+    'memoryItemStrokePreviewsHelp':
+        '브러시 목록이 프리셋마다 보여 주는 견본 획입니다.',
+    'memoryItemTimelineTilesHelp':
+        '타임라인의 그림입니다. 행의 타일, 프레임 그리드가 그것을 보여 주는 텍스처, 그리드가 프레임 사이에 들고 있는 것들입니다.',
+    'memoryItemMoviePicturesHelp':
+        '참조 동영상에서 보여 주려고 풀어 둔 프레임 그림입니다.',
+    'memoryItemMovieDecodersHelp':
+        '읽으려고 열어 둔 참조 동영상들의 디코더 버퍼입니다.',
+    'memoryItemTileImagesHelp':
+        'GPU에 있는 캔버스의 그림입니다. 그린 타일마다의 그림, 그것을 담는 엔진의 페이지, 작업 중인 선택 영역·채우기·획의 그림입니다.',
+    'memoryItemEngineScratchHelp':
+        '그리기 엔진의 작업 버퍼입니다. 지금까지 가장 큰 작업만큼 커지고 그 크기를 유지합니다.',
+    'memoryItemGpuInSystemHelp':
+        'RAM에 놓인 GPU 메모리입니다. 이 앱이 GPU에 일을 써 넣고 결과를 읽어 오는 버퍼들입니다.',
     'containerAreaSettings': '설정',
     'containerAreaDiagnostics': '진단 로그',
     'containerAreaSessionScratch': '세션 작업 공간',
@@ -9212,6 +9444,72 @@ enum AppStrings {
     'memoryItemEngineScratch': 'Tampons de travail du moteur de dessin',
     'memoryItemGpuInSystem': 'Mémoire GPU en RAM',
     'memoryOutsideAllowance': "Hors de l'allocation de l'app",
+    'memoryUndoStepsHelp':
+        "Combien de modifications l'historique garde pour pouvoir les annuler. Une fois plein, la plus ancienne s'en va.",
+    'memoryAllowanceHelp':
+        "Le maximum que les lignes dans l'allocation de l'app peuvent occuper ensemble : elles se la partagent.",
+    'memoryBudgetHelp':
+        "Le budget que le système accorde à l'app dans la mémoire propre du GPU. Au-delà, le système déplace les images de l'app vers la RAM.",
+    'memoryDeviceTotalHelp':
+        'Toute la RAM de cet appareil.',
+    'memoryDeviceVramHelp':
+        'Toute la mémoire propre du GPU de cet appareil, distincte de la RAM.',
+    'memoryProcessTotalHelp':
+        "La mémoire que le système compte comme propre à l'app — le nombre qu'affiche pour elle le Gestionnaire des tâches ou le Moniteur d'activité.",
+    'memoryGpuTotalHelp':
+        "Ce que l'app utilise de la mémoire propre du GPU, tel que le système le compte.",
+    'memoryTrackedHelp':
+        "La part de l'usage de l'app que les lignes ci-dessous nomment — leur somme. C'est la partie de la barre en couleur d'accent.",
+    'memoryAvailableHelp':
+        "La mémoire que l'app peut encore prendre, selon le système : sous Windows, Linux et Android la RAM libre de l'appareil, sur les appareils Apple ce que le système permet encore à l'app.",
+    'memoryVramAvailableHelp':
+        'Ce qui reste du budget du système dans la mémoire propre du GPU.',
+    'memoryRamSharedWithGpuHelp':
+        "Le GPU de cet appareil n'a pas de mémoire propre et partage la RAM : les images qu'il tient sont comptées dans cette RAM.",
+    'memoryUntrackedHelp':
+        "Ce que l'app utilise sans qu'aucune ligne le nomme : le moteur Flutter, le tas Dart, les polices, etc.",
+    'memoryVramUntrackedHelp':
+        "Ce que l'app utilise de la mémoire propre du GPU sans qu'aucune ligne le nomme : les images et tampons de travail du framework, du pilote et du moteur.",
+    'memoryUnderAllowanceHelp':
+        "Les lignes que l'allocation de l'app plafonne. Elles se partagent l'allocation.",
+    'memoryOutsideAllowanceHelp':
+        "Les lignes que l'allocation de l'app ne plafonne pas, et ce qu'aucune ligne ne nomme.",
+    'memoryItemDrawingsHelp':
+        'Les pixels des cellulos dessinés présents en mémoire, avec ceux pris pour un déplacement ou une transformation, les images du presse-papiers et les enregistrements gardés pour les redessiner.',
+    'memoryItemSheetInkHelp':
+        "L'écriture à la main sur les feuilles — feuille de conte, enveloppe de plan, feuille de temps et visionneuse — présente en mémoire.",
+    'memoryItemUndoHelp':
+        "Ce que l'historique garde pour annuler les modifications, avec le tracé tenu pour être reposé.",
+    'memoryItemFramePicturesHelp':
+        "Les images faites pour les écrans et la lecture, gardées pour être remontrées sans être redessinées. Le chiffre entre parenthèses est la part affichée à l'écran en ce moment, gardée tant qu'elle est affichée.",
+    'memoryItemBrushTipsHelp':
+        "Les images des pointes de pinceau, et le morceau que l'outil de découpe tient comme pointe.",
+    'memoryItemPanelRastersHelp':
+        "Des panneaux gardés en une image fixe tant que rien n'y change, pour ne pas les redessiner.",
+    'memoryItemViewerPagesHelp':
+        "Les pages que les visionneuses, l'aperçu d'export et l'aperçu d'import ont dessinées de ce qu'ils montrent, gardées pour les remontrer.",
+    'memoryItemImageCacheHelp':
+        "Le cache d'images propre à Flutter : les fichiers d'image fournis avec l'app, une fois lus.",
+    'memoryItemStoryboardThumbnailsHelp':
+        'Les vignettes du conte — chaque case, et les images de cellulos que montre une grande rangée.',
+    'memoryItemSheetImagesHelp':
+        "Les images placées sur les feuilles — logos, images de couverture et photos posées sur l'écriture.",
+    'memoryItemTextImagesHelp':
+        "Des mots dessinés une fois en images lisses puis repris de là : du texte trop serré pour être dessiné net à chaque fois, comme les dialogues d'une feuille vue de loin.",
+    'memoryItemStrokePreviewsHelp':
+        "Les tracés d'exemple que la liste des pinceaux montre pour chaque préréglage.",
+    'memoryItemTimelineTilesHelp':
+        'Les images de la timeline : les tuiles de ses rangées, les textures par lesquelles les grilles les montrent, et ce que les grilles gardent entre deux images.',
+    'memoryItemMoviePicturesHelp':
+        'Les images des vidéos de référence, décodées pour être affichées.',
+    'memoryItemMovieDecodersHelp':
+        'Les tampons des décodeurs des vidéos de référence ouvertes pour la lecture.',
+    'memoryItemTileImagesHelp':
+        'Les images du canevas sur le GPU : celle de chaque tuile dessinée, les pages du moteur qui les tiennent, et celles des sélections, remplissages et tracés en cours.',
+    'memoryItemEngineScratchHelp':
+        "Le tampon de travail du moteur de dessin. Il grandit jusqu'à sa plus grande tâche jusqu'ici et garde cette taille.",
+    'memoryItemGpuInSystemHelp':
+        "La mémoire du GPU qui se trouve en RAM : les tampons où l'app écrit le travail du GPU et d'où elle relit ses résultats.",
     'containerAreaSettings': 'Réglages',
     'containerAreaDiagnostics': 'Journal de diagnostic',
     'containerAreaSessionScratch': 'Espace de session',
@@ -11520,6 +11818,72 @@ enum AppStrings {
     'memoryItemEngineScratch': '绘图引擎工作缓冲区',
     'memoryItemGpuInSystem': '位于内存的显存',
     'memoryOutsideAllowance': '应用配额之外',
+    'memoryUndoStepsHelp':
+        '为撤销而保留的编辑步数。满了以后从最早的一步开始丢弃。',
+    'memoryAllowanceHelp':
+        '应用配额之内各项合计可用的上限，由这些项分着用。',
+    'memoryBudgetHelp':
+        '操作系统在 GPU 专用显存中给本应用的预算。超出后，系统会把本应用的图像移到内存。',
+    'memoryDeviceTotalHelp':
+        '本设备的全部内存。',
+    'memoryDeviceVramHelp':
+        '本设备 GPU 独立于内存的全部专用显存。',
+    'memoryProcessTotalHelp':
+        '操作系统算作本应用自身的内存，与任务管理器或活动监视器为本应用显示的数字相同。',
+    'memoryGpuTotalHelp':
+        '本应用占用的 GPU 专用显存，按操作系统的统计。',
+    'memoryTrackedHelp':
+        '本应用用量中下方各项能说明的部分，即各项之和。是条上的强调色部分。',
+    'memoryAvailableHelp':
+        '本应用还能使用的内存，由操作系统给出：在 Windows、Linux 和 Android 上是本设备的空闲内存，在 Apple 设备上是系统还允许本应用使用的量。',
+    'memoryVramAvailableHelp':
+        'GPU 专用显存中系统预算的剩余量。',
+    'memoryRamSharedWithGpuHelp':
+        '本设备的 GPU 没有独立显存，与内存共用；GPU 持有的图像也计入这里的内存。',
+    'memoryUntrackedHelp':
+        '本应用用量中不属于任何一项的部分：Flutter 引擎、Dart 堆、字体等。',
+    'memoryVramUntrackedHelp':
+        '本应用 GPU 专用显存用量中不属于任何一项的部分：框架、驱动和引擎自身的图像与工作缓冲区。',
+    'memoryUnderAllowanceHelp':
+        '受应用配额限制的各项，由它们分着用配额。',
+    'memoryOutsideAllowanceHelp':
+        '不受应用配额限制的各项，以及不属于任何一项的部分。',
+    'memoryItemDrawingsHelp':
+        '内存中已画赛璐珞的像素，也包括为移动或变形而拿起的像素、剪贴板中的图像，以及为重画而保留的记录。',
+    'memoryItemSheetInkHelp':
+        '纸面(分镜用纸、卡袋、摄影表、查看器)上的手写中，位于内存的部分。',
+    'memoryItemUndoHelp':
+        '为撤销而保留的编辑，以及为再次放下而持有的笔画所占的内存。',
+    'memoryItemFramePicturesHelp':
+        '为屏幕和播放制作的帧画面，保留下来以便不重画就能再次显示。括号内是其中当前显示在屏幕上的部分，显示期间不会释放。',
+    'memoryItemBrushTipsHelp':
+        '笔尖图像，以及剪切工具作为笔尖持有的片段。',
+    'memoryItemPanelRastersHelp':
+        '面板内容不变期间，把面板保存成一张静止图像，以免重画。',
+    'memoryItemViewerPagesHelp':
+        '查看器、导出预览和导入预览为显示而画出的页面，保留下来以便再次显示。',
+    'memoryItemImageCacheHelp':
+        'Flutter 自己的图像缓存：应用自带的图像文件读入后的内容。',
+    'memoryItemStoryboardThumbnailsHelp':
+        '分镜的缩略图：每一格的画面，以及大行显示的赛璐珞画面。',
+    'memoryItemSheetImagesHelp':
+        '放在纸面上的图像：标志、封面图，以及手写上的照片等。',
+    'memoryItemTextImagesHelp':
+        '先烘焙成平滑图像、之后从中绘制的文字：缩得太小、每次都无法画清楚的文字，例如缩小后纸面上的台词。',
+    'memoryItemStrokePreviewsHelp':
+        '笔刷列表为每个预设显示的示例笔画。',
+    'memoryItemTimelineTilesHelp':
+        '时间轴的画面：各行的图块、帧网格用来显示它们的纹理，以及网格在帧之间保留的内容。',
+    'memoryItemMoviePicturesHelp':
+        '引用视频中为显示而解码的帧画面。',
+    'memoryItemMovieDecodersHelp':
+        '为读取而打开的引用视频的解码器缓冲区。',
+    'memoryItemTileImagesHelp':
+        'GPU 上的画布画面：每个已画图块的画面、容纳它们的引擎页面，以及进行中的选区、填充和笔画的画面。',
+    'memoryItemEngineScratchHelp':
+        '绘图引擎的工作缓冲区。它会长到迄今最大任务所需的大小并保持下去。',
+    'memoryItemGpuInSystemHelp':
+        '位于内存中的 GPU 存储：本应用写入 GPU 工作并读回结果的缓冲区。',
     'containerAreaSettings': '设置',
     'containerAreaDiagnostics': '诊断日志',
     'containerAreaSessionScratch': '会话暂存区',

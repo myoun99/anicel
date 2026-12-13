@@ -125,49 +125,112 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
   /// twin 「그 밖(엔진·드라이버)」, and the group 「앱 허용치 안」 beside
   /// 「앱 허용치 밖」. ↩️「그림」 · 「참조 동영상」 · 「엔진·폰트·프레임워크」 ·
   /// 「엔진·드라이버·프레임워크」 · 「앱 허용치가 천장을 거는 것」.
-  String _labelFor(String id) {
+  ///
+  /// With each name what the row counts, said on its hover (🗣️F-696-Q1,
+  /// 유저 2026-12-14 「툴팁도 a로」 — every name of the tab, as 「재생 캐시」's).
+  ({String label, String? help}) _namedFor(String id) {
     final strings = AppText.strings;
     return switch (id) {
-      'drawings' => strings.memoryItemDrawings,
-      'sheetInk' => strings.memoryItemSheetInk,
-      'undo' => strings.memoryItemUndo,
+      'drawings' => (
+        label: strings.memoryItemDrawings,
+        help: strings.memoryItemDrawingsHelp,
+      ),
+      'sheetInk' => (
+        label: strings.memoryItemSheetInk,
+        help: strings.memoryItemSheetInkHelp,
+      ),
+      'undo' => (
+        label: strings.memoryItemUndo,
+        help: strings.memoryItemUndoHelp,
+      ),
       // 🗣️memory-tab-moves-undo-and-playback-cache-to-a-top-row-Q1 (유저
       // 2026-12-05, B 「그림 캐시」): 「아래줄만 그림캐시로」 — the top row's
       // seconds stay 「재생 캐시」. ↩️「프레임 이미지」.
-      'framePictures' => strings.memoryItemFramePictures,
-      'brushTips' => strings.memoryItemBrushTips,
-      'panelRasters' => strings.memoryItemPanelRasters,
-      'viewerPages' => strings.memoryItemViewerPages,
-      'imageCache' => strings.memoryItemImageCache,
-      'storyboardThumbnails' => strings.memoryItemStoryboardThumbnails,
-      'sheetImages' => strings.memoryItemSheetImages,
-      'textImages' => strings.memoryItemTextImages,
-      'strokePreviews' => strings.memoryItemStrokePreviews,
-      'timelineTiles' => strings.memoryItemTimelineTiles,
-      'moviePictures' => strings.memoryItemMoviePictures,
-      'movieDecoders' => strings.memoryItemMovieDecoders,
-      'tileImages' => strings.memoryItemTileImages,
-      'engineScratch' => strings.memoryItemEngineScratch,
-      'gpuInSystem' => strings.memoryItemGpuInSystem,
-      _ => id,
+      'framePictures' => (
+        label: strings.memoryItemFramePictures,
+        help: strings.memoryItemFramePicturesHelp,
+      ),
+      'brushTips' => (
+        label: strings.memoryItemBrushTips,
+        help: strings.memoryItemBrushTipsHelp,
+      ),
+      'panelRasters' => (
+        label: strings.memoryItemPanelRasters,
+        help: strings.memoryItemPanelRastersHelp,
+      ),
+      'viewerPages' => (
+        label: strings.memoryItemViewerPages,
+        help: strings.memoryItemViewerPagesHelp,
+      ),
+      'imageCache' => (
+        label: strings.memoryItemImageCache,
+        help: strings.memoryItemImageCacheHelp,
+      ),
+      'storyboardThumbnails' => (
+        label: strings.memoryItemStoryboardThumbnails,
+        help: strings.memoryItemStoryboardThumbnailsHelp,
+      ),
+      'sheetImages' => (
+        label: strings.memoryItemSheetImages,
+        help: strings.memoryItemSheetImagesHelp,
+      ),
+      'textImages' => (
+        label: strings.memoryItemTextImages,
+        help: strings.memoryItemTextImagesHelp,
+      ),
+      'strokePreviews' => (
+        label: strings.memoryItemStrokePreviews,
+        help: strings.memoryItemStrokePreviewsHelp,
+      ),
+      'timelineTiles' => (
+        label: strings.memoryItemTimelineTiles,
+        help: strings.memoryItemTimelineTilesHelp,
+      ),
+      'moviePictures' => (
+        label: strings.memoryItemMoviePictures,
+        help: strings.memoryItemMoviePicturesHelp,
+      ),
+      'movieDecoders' => (
+        label: strings.memoryItemMovieDecoders,
+        help: strings.memoryItemMovieDecodersHelp,
+      ),
+      'tileImages' => (
+        label: strings.memoryItemTileImages,
+        help: strings.memoryItemTileImagesHelp,
+      ),
+      'engineScratch' => (
+        label: strings.memoryItemEngineScratch,
+        help: strings.memoryItemEngineScratchHelp,
+      ),
+      'gpuInSystem' => (
+        label: strings.memoryItemGpuInSystem,
+        help: strings.memoryItemGpuInSystemHelp,
+      ),
+      _ => (label: id, help: null),
     };
   }
 
   /// A column's holdings as its rows, and [rest] — what no row names — last
-  /// among them.
+  /// among them, named [restLabel] and said by [restHelp].
   List<_Holding> _holdings(
     List<MemoryCensusItem> items,
     String restLabel,
+    String restHelp,
     int? rest,
   ) => [
     for (final item in items)
       (
         id: item.id,
-        label: _labelFor(item.id),
+        named: _namedFor(item.id),
         bytes: item.bytes,
         pinned: item.detail,
       ),
-    (id: null, label: restLabel, bytes: rest, pinned: 0),
+    (
+      id: null,
+      named: (label: restLabel, help: restHelp),
+      bytes: rest,
+      pinned: 0,
+    ),
   ];
 
   @override
@@ -204,11 +267,22 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
           column: 'memory-ram',
           keyPrefix: 'memory',
           heading: strings.memoryRam,
-          subheading: shared ? strings.memoryRamSharedWithGpu : null,
-          totalLabel: strings.memoryDeviceTotal,
+          subheading: shared
+              ? (
+                  label: strings.memoryRamSharedWithGpu,
+                  help: strings.memoryRamSharedWithGpuHelp,
+                )
+              : null,
+          total: (
+            label: strings.memoryDeviceTotal,
+            help: strings.memoryDeviceTotalHelp,
+          ),
           totalBytes: device,
           ceiling: _CeilingRow(
-            label: strings.memoryAllowance,
+            named: (
+              label: strings.memoryAllowance,
+              help: strings.memoryAllowanceHelp,
+            ),
             labelStyle: ceilingLabels,
             labelWidth: ceilingLabelWidth,
             bar: _AllowanceBar(
@@ -240,16 +314,24 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
               resets: true,
             ),
           ),
-          usedLabel: strings.memoryProcessTotal,
+          used: (
+            label: strings.memoryProcessTotal,
+            help: strings.memoryProcessTotalHelp,
+          ),
           usedBytes: footprint,
           trackedBytes: tracked,
           peakBytes: _peakBytes,
-          restLabel: strings.memoryUntracked,
+          rest: (
+            label: strings.memoryUntracked,
+            help: strings.memoryUntrackedHelp,
+          ),
           restBytes: untracked,
+          availableHelp: strings.memoryAvailableHelp,
           availableBytes: census?.availableBytes,
           holdings: _holdings(
             census?.items ?? const [],
             strings.memoryUntracked,
+            strings.memoryUntrackedHelp,
             untracked,
           ),
           format: _mb,
@@ -271,10 +353,16 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
             column: 'memory-vram',
             keyPrefix: 'memory-vram',
             heading: strings.memoryVram,
-            totalLabel: strings.memoryDeviceVram,
+            total: (
+              label: strings.memoryDeviceVram,
+              help: strings.memoryDeviceVramHelp,
+            ),
             totalBytes: video?.total,
             ceiling: _CeilingRow(
-              label: strings.memoryBudget,
+              named: (
+                label: strings.memoryBudget,
+                help: strings.memoryBudgetHelp,
+              ),
               labelStyle: ceilingLabels,
               labelWidth: ceilingLabelWidth,
               bar: _BudgetBar(
@@ -284,18 +372,26 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
                 trackedBytes: videoTracked,
               ),
             ),
-            usedLabel: strings.memoryGpuTotal,
+            used: (
+              label: strings.memoryGpuTotal,
+              help: strings.memoryGpuTotalHelp,
+            ),
             usedBytes: used,
             trackedBytes: videoTracked,
             peakBytes: _videoPeakBytes,
-            restLabel: strings.memoryVramUntracked,
+            rest: (
+              label: strings.memoryVramUntracked,
+              help: strings.memoryVramUntrackedHelp,
+            ),
             restBytes: videoUntracked,
+            availableHelp: strings.memoryVramAvailableHelp,
             availableBytes: budget == null || used == null
                 ? null
                 : math.max(0, budget - used),
             holdings: _holdings(
               census?.videoItems ?? const [],
               strings.memoryVramUntracked,
+              strings.memoryVramUntrackedHelp,
               videoUntracked,
             ),
             format: _mb,
@@ -362,6 +458,7 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
             child: _MemorySetting(
               keyValue: 'memory-undo-steps',
               label: strings.memoryItemUndo,
+              help: strings.memoryUndoStepsHelp,
               value: memory.undoSteps,
               fewest: AppMemorySettings.fewestUndoSteps,
               most: AppMemorySettings.mostUndoSteps,
@@ -427,9 +524,22 @@ class _Rule extends StatelessWidget {
 /// both bars end where the ceiling's bar does.
 final double _buttonSlot = AppIconButtonSize.dense.maxWidth;
 
+/// A name on the tab, and what it counts — said on its hover
+/// ([_helpedName]).
+typedef _Named = ({String label, String? help});
+
 /// One row of a column's holdings: a census row, or what no row names
 /// (`id` null), its bytes null where nothing says them.
-typedef _Holding = ({String? id, String label, int? bytes, int pinned});
+typedef _Holding = ({String? id, _Named named, int? bytes, int pinned});
+
+/// [named]'s label in [style], what it counts said on its hover
+/// ([settingsHelpTooltip]) — the hover the text's own, wherever the row
+/// stretches it (🗣️F-696 「재생캐시에 호버하면 뭔지 뜨게」 · F-696-Q1 「툴팁도
+/// a로」, every name of the tab alike).
+Widget _helpedName(_Named named, TextStyle style) => Align(
+  alignment: AlignmentDirectional.centerStart,
+  child: settingsHelpTooltip(named.help, Text(named.label, style: style)),
+);
 
 /// ONE MEMORY'S COLUMN — the RAM's or the VRAM's, the same shape row for
 /// row (see [MemorySettingsSection]): its cells, which the section stands
@@ -440,15 +550,16 @@ class _MemoryColumn {
     required this.keyPrefix,
     required this.heading,
     this.subheading,
-    required this.totalLabel,
+    required this.total,
     required this.totalBytes,
     required this.ceiling,
-    required this.usedLabel,
+    required this.used,
     required this.usedBytes,
     required this.trackedBytes,
     required this.peakBytes,
-    required this.restLabel,
+    required this.rest,
     required this.restBytes,
+    required this.availableHelp,
     required this.availableBytes,
     required this.holdings,
     required this.format,
@@ -461,24 +572,27 @@ class _MemoryColumn {
   final String keyPrefix;
 
   final String heading;
-  final String? subheading;
+  final _Named? subheading;
 
   /// The device's whole of this memory.
-  final String totalLabel;
+  final _Named total;
   final int? totalBytes;
 
   final _CeilingRow ceiling;
 
   /// What this app uses of it, and the part of that the rows name.
-  final String usedLabel;
+  final _Named used;
   final int? usedBytes;
   final int trackedBytes;
   final int peakBytes;
 
   /// What no row names.
-  final String restLabel;
+  final _Named rest;
   final int? restBytes;
 
+  /// What is left to take, said as this memory's OS says it — the RAM's
+  /// and the VRAM's are different questions under one name.
+  final String availableHelp;
   final int? availableBytes;
   final List<_Holding> holdings;
 
@@ -505,16 +619,12 @@ class _MemoryColumn {
     final rows = <Widget>[
       _ColumnHeading(heading: heading, subheading: subheading),
       slotted(
-        _TotalRow(
-          label: totalLabel,
-          value: format(totalBytes),
-          emphasis: true,
-        ),
+        _TotalRow(named: total, value: format(totalBytes), emphasis: true),
       ),
       ceiling,
       const SizedBox(height: 10),
       slotted(
-        _TotalRow(label: usedLabel, value: format(usedBytes), emphasis: true),
+        _TotalRow(named: used, value: format(usedBytes), emphasis: true),
       ),
       const SizedBox(height: 6),
       slotted(
@@ -532,7 +642,10 @@ class _MemoryColumn {
       // grey is the rest (memory-usage-panel ④ — 「회색바는 뭐지?」).
       slotted(
         _TotalRow(
-          label: strings.memoryTracked,
+          named: (
+            label: strings.memoryTracked,
+            help: strings.memoryTrackedHelp,
+          ),
           value: format(trackedBytes),
           mark: _MarkColor.accent,
           markKey: '$keyPrefix-legend-tracked',
@@ -540,7 +653,7 @@ class _MemoryColumn {
       ),
       slotted(
         _TotalRow(
-          label: restLabel,
+          named: rest,
           value: format(restBytes),
           mark: _MarkColor.grey,
           markKey: '$keyPrefix-legend-untracked',
@@ -548,7 +661,7 @@ class _MemoryColumn {
       ),
       slotted(
         _TotalRow(
-          label: strings.memoryAvailable,
+          named: (label: strings.memoryAvailable, help: availableHelp),
           value: format(availableBytes),
         ),
       ),
@@ -567,14 +680,20 @@ class _MemoryColumn {
         children: [
           _HoldingGroup(
             keyValue: '$keyPrefix-under-allowance',
-            title: strings.memoryUnderAllowance,
+            title: (
+              label: strings.memoryUnderAllowance,
+              help: strings.memoryUnderAllowanceHelp,
+            ),
             holdings: under,
             ofBytes: trackedBytes,
             format: format,
           ),
           _HoldingGroup(
             keyValue: '$keyPrefix-outside-allowance',
-            title: strings.memoryOutsideAllowance,
+            title: (
+              label: strings.memoryOutsideAllowance,
+              help: strings.memoryOutsideAllowanceHelp,
+            ),
             holdings: outside,
             ofBytes: trackedBytes,
             format: format,
@@ -595,7 +714,7 @@ class _ColumnHeading extends StatelessWidget {
   const _ColumnHeading({required this.heading, this.subheading});
 
   final String heading;
-  final String? subheading;
+  final _Named? subheading;
 
   @override
   Widget build(BuildContext context) {
@@ -617,9 +736,12 @@ class _ColumnHeading extends StatelessWidget {
           ),
           if (subheading != null) ...[
             const SizedBox(width: 8),
-            Text(
-              subheading,
-              style: TextStyle(fontSize: 11, color: AppColors.textDim),
+            settingsHelpTooltip(
+              subheading.help,
+              Text(
+                subheading.label,
+                style: TextStyle(fontSize: 11, color: AppColors.textDim),
+              ),
             ),
           ],
         ],
@@ -645,14 +767,14 @@ enum _MarkColor {
 /// the legend mark that ties it to a colour there.
 class _TotalRow extends StatelessWidget {
   const _TotalRow({
-    required this.label,
+    required this.named,
     required this.value,
     this.emphasis = false,
     this.mark,
     this.markKey,
   });
 
-  final String label;
+  final _Named named;
   final String value;
   final bool emphasis;
 
@@ -680,7 +802,7 @@ class _TotalRow extends StatelessWidget {
             ),
             const SizedBox(width: 6),
           ],
-          Expanded(child: Text(label, style: style)),
+          Expanded(child: _helpedName(named, style)),
           Text(value, style: style),
         ],
       ),
@@ -715,14 +837,14 @@ class _MarkDot extends StatelessWidget {
 /// where it has none, so the bars end together.
 class _CeilingRow extends StatelessWidget {
   const _CeilingRow({
-    required this.label,
+    required this.named,
     required this.labelStyle,
     required this.labelWidth,
     required this.bar,
     this.button,
   });
 
-  final String label;
+  final _Named named;
   final TextStyle labelStyle;
   final double labelWidth;
   final Widget bar;
@@ -733,10 +855,7 @@ class _CeilingRow extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 2),
     child: Row(
       children: [
-        SizedBox(
-          width: labelWidth,
-          child: Text(label, style: labelStyle),
-        ),
+        SizedBox(width: labelWidth, child: _helpedName(named, labelStyle)),
         const SizedBox(width: 8),
         Expanded(child: bar),
         SizedBox(
@@ -937,7 +1056,7 @@ class _HoldingGroup extends StatelessWidget {
   });
 
   final String keyValue;
-  final String title;
+  final _Named title;
   final List<_Holding> holdings;
   final int ofBytes;
   final String Function(int?) format;
@@ -966,7 +1085,7 @@ class _HoldingGroup extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 3),
               child: Row(
                 children: [
-                  Expanded(child: Text(title, style: style)),
+                  Expanded(child: _helpedName(title, style)),
                   Text(format(sum), style: style),
                 ],
               ),
@@ -975,7 +1094,7 @@ class _HoldingGroup extends StatelessWidget {
         ),
         for (final holding in rows)
           _ItemRow(
-            label: holding.label,
+            named: holding.named,
             bytes: holding.bytes,
             pinned: holding.pinned,
             ofBytes: ofBytes,
@@ -990,7 +1109,7 @@ class _HoldingGroup extends StatelessWidget {
 /// One holding, with its share of the tracked total.
 class _ItemRow extends StatelessWidget {
   const _ItemRow({
-    required this.label,
+    required this.named,
     required this.bytes,
     required this.pinned,
     required this.ofBytes,
@@ -998,7 +1117,7 @@ class _ItemRow extends StatelessWidget {
     required this.format,
   });
 
-  final String label;
+  final _Named named;
   final int? bytes;
   final int pinned;
   final int ofBytes;
@@ -1018,9 +1137,9 @@ class _ItemRow extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(fontSize: 12, color: AppColors.text),
+                child: _helpedName(
+                  named,
+                  TextStyle(fontSize: 12, color: AppColors.text),
                 ),
               ),
               Text(
@@ -1126,13 +1245,7 @@ class _MemorySettingState extends State<_MemorySetting> {
     return Row(
       children: [
         Expanded(
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: settingsHelpTooltip(
-              widget.help,
-              Text(widget.label, style: style),
-            ),
-          ),
+          child: _helpedName((label: widget.label, help: widget.help), style),
         ),
         DragValueLabel(
           keyValue: widget.keyValue,
