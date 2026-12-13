@@ -16,15 +16,6 @@ import '../helpers/dart_sources.dart';
 void main() {
   const ui = 'lib/src/ui';
 
-  /// Buttons that name an action and wear a face the table does not say —
-  /// each waiting on the user's word, on its card.
-  const waiting = {
-    // 확정 wears ⏎ on the rail and ✓ in the pill under a box: which is the
-    // action's is the user's (card the-shortcut-window-shows-each-actions-
-    // icon). The table follows the rail.
-    'lib/src/ui/canvas/canvas_target_pill.dart: Icons.check',
-  };
-
   // A face on its argument's line, or on the line after its `Icon(` —
   // `icon: Icon(⏎ Icons.add, color: …)`.
   final spelled = RegExp(
@@ -112,9 +103,7 @@ void main() {
       [
         for (final file in dartFilesUnder(ui))
           for (final face in spelledBesideAnAction(file.readAsStringSync()))
-            if ('${file.path.replaceAll(r'\', '/')}: $face' case final at
-                when !waiting.contains(at))
-              at,
+            '${file.path.replaceAll(r'\', '/')}: $face',
       ],
       isEmpty,
       reason: 'wear `editorActionGlyph(id)` / `editorActionIcon(id)`, and '

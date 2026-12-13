@@ -243,7 +243,7 @@ class _Cap extends StatelessWidget {
       children: [
         for (final (i, holder) in look.holders.indexed) ...[
           if (i > 0) const TextSpan(text: '\n'),
-          actionIconSpan(holder.id),
+          actionIconSpan(holder),
           TextSpan(text: names[i]),
         ],
       ],

@@ -13,6 +13,7 @@ import 'package:anicel/src/ui/shortcuts/editor_shortcut_bindings.dart';
 import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart'
     show actionLabelOf;
 import 'package:anicel/src/ui/shortcuts/keyboard_board.dart';
+import 'package:anicel/src/ui/shortcuts/panel_actions.dart';
 import 'package:anicel/src/ui/shortcuts/shortcut_settings_dialog.dart';
 
 const brush = EditorActionIds.toolBrush;
@@ -35,6 +36,12 @@ void main() {
     );
     expect(faced.length, faced.toSet().length);
     expect(editorActionGlyph(bare), isNull, reason: '⛔premise: $bare');
+  });
+
+  // 🗣️-Q1 a (유저 2026-12-14): 「둘 다 ✓」 — the rail's ⏎ and the box
+  // pill's ✓ were one action's two faces; the scan holds both to the table.
+  test('확정 wears ✓', () {
+    expect(editorActionIcon(EditorActionIds.confirm), Icons.check);
   });
 
   group('the shortcut window', () {
@@ -115,6 +122,32 @@ void main() {
         find.descendant(
           of: slotIn(fill),
           matching: find.byWidget(editorActionGlyph(fill)!),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    // 🗣️-Q2 a (유저 2026-12-14): 「탭 아이콘을 메뉴 줄과 단축키 창에」.
+    testWidgets('a panel\'s row wears its tab\'s icon, as the workspace told '
+        'of it', (tester) async {
+      const timesheet = 'panel-timesheet';
+      final bindings = await pump(tester);
+      bindings.setPanelActions(
+        panelActionsOf(const [
+          (
+            tabId: 'timesheet',
+            label: 'Timesheet',
+            icon: Icons.table_chart_outlined,
+            visible: true,
+          ),
+        ]),
+      );
+      await tester.pump();
+      await seek(tester, bindings, timesheet);
+      expect(
+        find.descendant(
+          of: slotIn(timesheet),
+          matching: find.byIcon(Icons.table_chart_outlined),
         ),
         findsOneWidget,
       );

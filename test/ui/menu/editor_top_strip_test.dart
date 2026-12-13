@@ -175,6 +175,15 @@ void main() {
     // in either direction.
     await openStrip(tester, 'top-strip-settings-button');
     await hoverEntry(tester, 'menu-window-panels');
+    // 🗣️the-shortcut-window-shows-each-actions-icon-Q2 a (유저 2026-12-14):
+    // each row wears its panel's tab icon — the brushes' widgets glyph.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('panels-menu-item-brushes')),
+        matching: find.byIcon(Icons.widgets_outlined),
+      ),
+      findsOneWidget,
+    );
     await tapEntry(tester, 'panels-menu-item-brushes');
     expect(
       find.byKey(const ValueKey<String>('panel-tab-brushes')),

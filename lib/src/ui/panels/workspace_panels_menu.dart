@@ -2,8 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-/// One entry of the AppBar's Panels menu.
-typedef WorkspacePanelEntry = ({String tabId, String label, bool visible});
+/// One entry of the AppBar's Panels menu — its icon its tab's, as the floor
+/// switch's is ([WorkspaceFloorTab]).
+typedef WorkspacePanelEntry = ({
+  String tabId,
+  String label,
+  IconData icon,
+  bool visible,
+});
 
 /// One choice of the top strip's FLOOR switch. Label and icon come from the
 /// panel's own tab definition rather than from a second set of strings, so

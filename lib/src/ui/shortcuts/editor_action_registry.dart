@@ -64,6 +64,7 @@ class EditorActionDefinition {
     this.menuRow = false,
     this.panelButton = false,
     this.platforms,
+    this.icon,
   }) : composedName = null;
 
   /// An action whose name is COMPOSED rather than tabled: [name] says it in
@@ -87,10 +88,18 @@ class EditorActionDefinition {
        pixelClipboardVerb = null,
        sheetMove = null,
        brushPress = null,
-       platforms = null;
+       platforms = null,
+       icon = null;
 
   final String id;
   final String label;
+
+  /// The icon of an action the workspace tells of, which the icon table
+  /// (`editor_action_icons.dart`) cannot know: a panel's, its tab's
+  /// (🗣️the-shortcut-window-shows-each-actions-icon-Q2 a, 유저 2026-12-14
+  /// 「탭 아이콘을 메뉴 줄과 단축키 창에」). Null for every other action —
+  /// the table says theirs.
+  final IconData? icon;
 
   /// Where its button stands — the shortcut window's heading for it, and
   /// every heading above that one ([ShortcutShelf.path]).

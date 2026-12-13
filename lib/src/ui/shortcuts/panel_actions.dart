@@ -27,5 +27,6 @@ List<EditorActionDefinition> panelActionsOf(
       shelf: ShortcutShelf.panels,
       defaultActivators: const [],
       menuRow: true,
+      icon: entry.icon,
     ),
 ];

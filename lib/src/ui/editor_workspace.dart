@@ -1867,6 +1867,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         (
           tabId: tabId,
           label: _tabs.tabFor(tabId).label,
+          icon: _tabs.tabFor(tabId).icon,
           visible: _layout.locateTab(tabId) != null,
         ),
   ];

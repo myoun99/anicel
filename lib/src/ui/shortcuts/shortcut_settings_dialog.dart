@@ -1784,7 +1784,7 @@ class _ActionRow extends StatelessWidget {
               // 2026-12-14): 「아래 목록의 브러시 툴 쪽도 브러시아이콘+브러시
               // 툴」 — its icon before its name, the room kept where it has
               // none.
-              ActionIconSlot(definition.id),
+              ActionIconSlot(definition),
               const SizedBox(width: 6),
               // 🗣️Q2 a: 「목록에서 동작을 키 위로 끌어 놓아 지정」 — the
               // name is the grip: a drag that starts on it is the row's
@@ -1798,6 +1798,7 @@ class _ActionRow extends StatelessWidget {
                     items: [
                       (
                         icon:
+                            definition.icon ??
                             editorActionIcon(definition.id) ??
                             Icons.keyboard_outlined,
                         label: actionLabelOf(definition),

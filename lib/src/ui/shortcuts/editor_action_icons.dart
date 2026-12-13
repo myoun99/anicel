@@ -104,7 +104,9 @@ final Map<String, IconData> _icons = {
   EditorActionIds.redo: Icons.redo,
   EditorActionIds.onionSkinToggle: Icons.filter_none_outlined,
   EditorActionIds.selectionDeselect: Icons.deselect,
-  EditorActionIds.confirm: Icons.keyboard_return,
+  // 🗣️the-shortcut-window-shows-each-actions-icon-Q1 a (유저 2026-12-14):
+  // 「둘 다 ✓」 — the rail wore ⏎ and the pill under a box ✓; both ✓.
+  EditorActionIds.confirm: Icons.check,
   EditorActionIds.layerVisibilitySolo: _solo,
   // Shared edit (timeline_pill_buttons.dart).
   EditorActionIds.editCut: Icons.content_cut,
@@ -254,13 +256,24 @@ final Map<String, IconData> _icons = {
   EditorActionIds.resetLayout: Icons.restart_alt,
 };
 
-/// [actionId]'s face in the room of one at [size] — the room kept where it
+/// The face [action] wears where the shortcut window names it: the table's
+/// ([editorActionGlyph]), or the one the workspace told of with it — a
+/// panel's, its tab's ([EditorActionDefinition.icon]). Null where neither
+/// says one.
+Widget? editorActionFaceOf(EditorActionDefinition action) =>
+    editorActionGlyph(action.id) ??
+    switch (action.icon) {
+      final icon? => Icon(icon),
+      null => null,
+    };
+
+/// [action]'s face in the room of one at [size] — the room kept where it
 /// has none, so every name it stands before starts at one place (the app's
 /// no-UI-that-pops-into-existence rule).
 class ActionIconSlot extends StatelessWidget {
-  const ActionIconSlot(this.actionId, {super.key, this.size = 18});
+  const ActionIconSlot(this.action, {super.key, this.size = 18});
 
-  final String actionId;
+  final EditorActionDefinition action;
   final double size;
 
   @override
@@ -268,17 +281,17 @@ class ActionIconSlot extends StatelessWidget {
     dimension: size,
     child: IconTheme.merge(
       data: IconThemeData(size: size),
-      child: editorActionGlyph(actionId) ?? const SizedBox.shrink(),
+      child: editorActionFaceOf(action) ?? const SizedBox.shrink(),
     ),
   );
 }
 
-/// [actionId]'s face as a letter of the line it stands in — at the
+/// [action]'s face as a letter of the line it stands in — at the
 /// [IconTheme] there, which a tooltip's box sets to its words' size and
 /// colour — and a space after it; nothing where it has none.
-InlineSpan actionIconSpan(String actionId) => switch (editorActionGlyph(
-  actionId,
-)) {
+InlineSpan actionIconSpan(EditorActionDefinition action) => switch (
+  editorActionFaceOf(action)
+) {
   final glyph? => TextSpan(
     children: [
       WidgetSpan(alignment: PlaceholderAlignment.middle, child: glyph),

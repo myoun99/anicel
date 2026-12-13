@@ -560,13 +560,18 @@ class EditorTopStrip extends StatelessWidget {
         // (X-ed) panel reopens ONLY from here, so this list is the one path
         // back and cannot be dropped with the rest of the menus.
         //
-        // ⛔No glyph: it was `space_dashboard_outlined` on every row, which
-        // is now the mark of the row they all live behind. A glyph that
-        // never varies says only what the list already says.
+        // ↩️No glyph till 2026-12-14: it was `space_dashboard_outlined` on
+        // every row, which is now the mark of the row they all live behind —
+        // a glyph that never varies says only what the list already says.
+        // 🗣️the-shortcut-window-shows-each-actions-icon-Q2 a (유저
+        // 2026-12-14): 「탭 아이콘을 메뉴 줄과 단축키 창에」 — each row wears
+        // its own panel's tab icon, which varies, and the shortcut window
+        // its action's the same ([EditorActionDefinition.icon]).
         for (final entry in panelsMenu.entries)
           PanelFlyoutItem(
             keyValue: 'panels-menu-item-${entry.tabId}',
             label: entry.label,
+            icon: entry.icon,
             shortcuts: [panelActionId(entry.tabId)],
             checked: entry.visible,
             onSelected: () => panelsMenu.toggle(entry.tabId),

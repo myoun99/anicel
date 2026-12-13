@@ -164,14 +164,30 @@ void main() {
 
   group('the panels as rows', () {
     const entries = <WorkspacePanelEntry>[
-      (tabId: 'timesheet', label: 'Timesheet', visible: true),
-      (tabId: 'media', label: 'Media', visible: false),
+      (
+        tabId: 'timesheet',
+        label: 'Timesheet',
+        icon: Icons.table_chart_outlined,
+        visible: true,
+      ),
+      (
+        tabId: 'media',
+        label: 'Media',
+        icon: Icons.library_music_outlined,
+        visible: false,
+      ),
     ];
 
     test('are one row per panel, in the list\'s order, each its menu row', () {
       final rows = panelActionsOf(entries);
       expect(rows.map((row) => row.id), ['panel-timesheet', 'panel-media']);
       expect(rows.map((row) => row.label), ['Timesheet', 'Media']);
+      // 🗣️the-shortcut-window-shows-each-actions-icon-Q2 a: each its tab's
+      // icon, which the shortcut window shows with its name.
+      expect(rows.map((row) => row.icon), [
+        Icons.table_chart_outlined,
+        Icons.library_music_outlined,
+      ]);
       for (final row in rows) {
         expect(row.menuRow, isTrue);
         expect(row.shelf, ShortcutShelf.panels);
@@ -213,7 +229,12 @@ void main() {
       bindings.setPanelActions(
         panelActionsOf([
           for (final entry in entries)
-            (tabId: entry.tabId, label: entry.label, visible: !entry.visible),
+            (
+              tabId: entry.tabId,
+              label: entry.label,
+              icon: entry.icon,
+              visible: !entry.visible,
+            ),
         ]),
       );
       expect(told, 1);
@@ -221,7 +242,12 @@ void main() {
       bindings.setPanelActions(
         panelActionsOf([
           for (final entry in entries)
-            (tabId: entry.tabId, label: '${entry.label}!', visible: true),
+            (
+              tabId: entry.tabId,
+              label: '${entry.label}!',
+              icon: entry.icon,
+              visible: true,
+            ),
         ]),
       );
       expect(told, 2, reason: 'another language\'s names are other rows');
@@ -319,7 +345,12 @@ void main() {
       final bindings = EditorShortcutBindings()
         ..setPanelActions(
           panelActionsOf(const [
-            (tabId: 'timesheet', label: 'Timesheet', visible: true),
+            (
+              tabId: 'timesheet',
+              label: 'Timesheet',
+              icon: Icons.table_chart_outlined,
+              visible: true,
+            ),
           ]),
         );
       addTearDown(bindings.dispose);

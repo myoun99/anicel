@@ -130,7 +130,7 @@ List<Widget> targetPillVerbs(
     keyValue: '$keyPrefix-confirm',
     shortcuts: const [EditorActionIds.confirm],
     tooltip: AppText.strings.commonApply,
-    icon: const Icon(Icons.check),
+    icon: editorActionGlyph(EditorActionIds.confirm)!,
     isSelected: changed,
     onPressed: onConfirm,
   ),
