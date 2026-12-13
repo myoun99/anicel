@@ -2851,7 +2851,6 @@ class BrushFrameStore {
     // lets go of the files THIS store read from and no others.
     releaseFilesReadFrom();
     _letGoOfEveryCel();
-    _homes.clear();
     // R27 #13: a whole-store swap (project open) is one crossing for
     // every cel there was — one bump covers the lot.
     _crossing.addAll(_celsWithContent);
