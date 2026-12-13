@@ -10,12 +10,16 @@
 //! and a render pass drew a sheet over it at 2.1–7.0 ms all told (card,
 //! 12-13 05:16).
 //!
-//! ⚠️NOT THE WALK'S BYTES WHERE A FILTER BLENDS: under 100% a sheet is read
-//! between its texels by the sampler, and under 50% between its halvings,
-//! where the walk's R1 takes a tent of its own — the price decided on
-//! (Q18's cost: 「GPU 텍스처 필터」). At 100% and over, a pixel takes the
-//! texel its centre lands on, as R1's Nearest does, rounded by the blender
-//! once a draw (drawn_tests.rs says by how much).
+//! ⚠️THE WALK'S FILTERS, ON THE SCREENS COMPOSITED FIRST: under 100% a
+//! pixel is R1's tent over the sheet's texels — R1's Bilinear its tent at
+//! the floor —, the sampler reading two neighbours a tap between them
+//! where their weights put it; the walk takes the same tent over each
+//! screen's tiles before it lays them on one another, so the two part by
+//! roundings, and where a layer mixes other than in normal by what mixing
+//! before filtering makes of it (Q18's cost: 「섞고 나서 줄이기」). At 100%
+//! and over, a pixel takes the texel its centre lands on, as R1's Nearest
+//! does, rounded by the blender once a draw (drawn_tests.rs says by how
+//! much).
 
 use std::sync::{Mutex, OnceLock, PoisonError};
 
@@ -23,7 +27,7 @@ use crate::device::{Encoding, Engine};
 use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
 use crate::kernels::shared::{
-    COVER_WGSL, ISQRT_WGSL, PREMULTIPLY_WGSL, RESAMPLE_WGSL, ResampleMap, ResampleMode, WIDE_WGSL,
+    CEILING, COVER_WGSL, ISQRT_WGSL, PREMULTIPLY_WGSL, RESAMPLE_WGSL, ResampleMap, ResampleMode, WIDE_WGSL,
     kept_or_made, render_pipeline, storage_format, words_buffer,
 };
 
@@ -36,8 +40,9 @@ use super::{OUTLINE_WGSL, OUTLINE_WORDS, Outline, Paint, STEP_WORDS, quad_step};
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum DrawStep {
     /// Sheet `sheet` through `camera` — the target's pixel to the world's
-    /// —, laid in normal at `opacity` (65535 whole).
-    Sheet { sheet: usize, camera: Camera, opacity: u32 },
+    /// —, on Blend's radius `floor` (its screens'), laid in normal at
+    /// `opacity` (65535 whole).
+    Sheet { sheet: usize, camera: Camera, floor: f64, opacity: u32 },
     /// Opens a transparent buffer over the one on top.
     Open,
     /// Closes the buffer on top onto the one under it, in normal at
@@ -50,27 +55,26 @@ pub(crate) enum DrawStep {
 }
 
 /// The words of a draw's own, past its step and outline (drawn.wgsl's
-/// `DRAW_OWN`): a sheet's map, level, opacity and filter, and R1's map
-/// (`DRAW_MAP`, 11 on); a closed buffer's opacity.
+/// `DRAW_OWN`): a sheet's map, tent radii, opacity and filter, and R1's
+/// map (`DRAW_MAP`, 11 on); a closed buffer's opacity.
 const OWN_WORDS: usize = 11 + ResampleMap::WORDS;
 const RECORD_WORDS: usize = STEP_WORDS + OUTLINE_WORDS + OWN_WORDS;
 const RECORD_BYTES: u64 = RECORD_WORDS as u64 * 4;
 
 /// How a sheet is read: the texel a centre lands on at 100% and over,
-/// between four under it down to 50%, and between two halvings under
-/// that (screen.rs `Camera`, ④ the app's display law).
+/// R1's tent under it — at its floor down to 50%, Bilinear, and as wide as
+/// a pixel spans under that, Blend (screen.rs `Camera`, ④ the app's
+/// display law).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Filter {
     Nearest = 0,
-    Bilinear = 1,
-    Halvings = 2,
+    Tent = 1,
 }
 
 impl Filter {
     fn of(mode: ResampleMode) -> Self {
         match mode {
-            ResampleMode::Blend => Filter::Halvings,
-            ResampleMode::Bilinear => Filter::Bilinear,
+            ResampleMode::Blend | ResampleMode::Bilinear => Filter::Tent,
             ResampleMode::Nearest | ResampleMode::Pick => Filter::Nearest,
         }
     }
@@ -88,15 +92,15 @@ const CLOSED: usize = 4;
 pub(crate) const BUFFER: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// The screen's draws, compiled once a target format ([`Drawn::ready`]
-/// ahead), and a sampler a filter.
+/// ahead), and the sampler a tent reads two texels a tap by.
 pub(crate) struct Drawn {
     made: Mutex<Vec<(wgpu::TextureFormat, Pipelines)>>,
-    samplers: OnceLock<[wgpu::Sampler; 3]>,
+    sampler: OnceLock<wgpu::Sampler>,
 }
 
 impl Drawn {
     pub(crate) fn new() -> Self {
-        Self { made: Mutex::new(Vec::new()), samplers: OnceLock::new() }
+        Self { made: Mutex::new(Vec::new()), sampler: OnceLock::new() }
     }
 
     /// Compiles the draws onto a target of `format` where the caller is,
@@ -157,22 +161,14 @@ impl Drawn {
         Some(pipelines)
     }
 
-    fn samplers(&self, engine: &Engine) -> &[wgpu::Sampler; 3] {
-        kept_or_made(&self.samplers, || {
-            let made = |filter: wgpu::FilterMode, between: wgpu::MipmapFilterMode| {
-                engine.device().create_sampler(&wgpu::SamplerDescriptor {
-                    label: Some("a sheet's"),
-                    mag_filter: filter,
-                    min_filter: filter,
-                    mipmap_filter: between,
-                    ..Default::default()
-                })
-            };
-            [
-                made(wgpu::FilterMode::Nearest, wgpu::MipmapFilterMode::Nearest),
-                made(wgpu::FilterMode::Linear, wgpu::MipmapFilterMode::Nearest),
-                made(wgpu::FilterMode::Linear, wgpu::MipmapFilterMode::Linear),
-            ]
+    fn sampler(&self, engine: &Engine) -> &wgpu::Sampler {
+        kept_or_made(&self.sampler, || {
+            engine.device().create_sampler(&wgpu::SamplerDescriptor {
+                label: Some("a sheet's"),
+                mag_filter: wgpu::FilterMode::Linear,
+                min_filter: wgpu::FilterMode::Linear,
+                ..Default::default()
+            })
         })
     }
 
@@ -202,8 +198,7 @@ impl Drawn {
     }
 
     /// [`Drawn::draw`] encoded on `encoding` after what it holds, on the
-    /// engine's thread — each sheet read through its halvings made again
-    /// first where it was laid since ([`Sheet::halved`]).
+    /// engine's thread.
     pub(crate) fn draw_on(
         &self,
         encoding: &mut Encoding,
@@ -235,16 +230,7 @@ impl Drawn {
             .iter()
             .map(|sheet| sheet.texture().create_view(&wgpu::TextureViewDescriptor::default()))
             .collect::<Vec<_>>();
-        let samplers = self.samplers(engine);
-        for step in steps {
-            if let DrawStep::Sheet { sheet, camera, .. } = *step {
-                let sheet = sheets.get(sheet)?;
-                // The level it reads and the one under it, between which it
-                // reads (drawn.wgsl).
-                let read = level_of(sheet, camera).ceil() as u32;
-                sheet.halved(engine, encoding, read);
-            }
-        }
+        let sampler = self.sampler(engine);
         let encoder = encoding.encoder();
         for segment in &segments {
             let pipelines = if segment.onto == 0 { &onto } else { buffered.as_ref()? };
@@ -273,7 +259,7 @@ impl Drawn {
                             _ => None,
                         };
                         let sampler = match &steps[at] {
-                            DrawStep::Sheet { camera, .. } => Some(&samplers[Filter::of(camera.mode) as usize]),
+                            DrawStep::Sheet { .. } => Some(sampler),
                             _ => None,
                         };
                         (kind, Some(bound(engine, &pipelines[kind], &records, at, texture, sampler)))
@@ -379,9 +365,9 @@ fn records(engine: &Engine, sheets: &[&Sheet], steps: &[DrawStep]) -> Option<(wg
 
 /// A step's record (drawn.wgsl): a quadrilateral's or a cut's step and
 /// outline as the plan lays them, its outline right after its step; a
-/// sheet's map from the target's pixel to its texel, its level, opacity
-/// and filter, and R1's map of it where a texel is taken whole; a
-/// close's opacity.
+/// sheet's map from the target's pixel to its texel, its tent's radius
+/// along x, its opacity and filter and its tent's radius along y, and
+/// R1's map of it where a texel is taken whole; a close's opacity.
 fn record_of(sheets: &[&Sheet], step: &DrawStep) -> Option<[u32; RECORD_WORDS]> {
     let mut record = [0u32; RECORD_WORDS];
     let own = STEP_WORDS + OUTLINE_WORDS;
@@ -395,7 +381,7 @@ fn record_of(sheets: &[&Sheet], step: &DrawStep) -> Option<[u32; RECORD_WORDS]> 
             record[..STEP_WORDS].copy_from_slice(&quad_step(None, STEP_WORDS as u32));
             record[STEP_WORDS..own].copy_from_slice(&outline.words());
         }
-        DrawStep::Sheet { sheet, camera, opacity: strength } => {
+        DrawStep::Sheet { sheet, camera, floor, opacity: strength } => {
             let Some(sheet) = sheets.get(sheet) else {
                 return fail(format!("a show draws sheet {sheet} of {}", sheets.len()));
             };
@@ -403,12 +389,13 @@ fn record_of(sheets: &[&Sheet], step: &DrawStep) -> Option<[u32; RECORD_WORDS]> 
             let [a, b, c, d, e, f] = camera.inverse;
             let map = [a, b, c - f64::from(left), d, e, f - f64::from(top)];
             let filter = Filter::of(camera.mode);
-            let level = level_of(sheet, camera);
-            for (at, value) in map.into_iter().chain([level]).enumerate() {
+            let [across, down] = radii(camera, floor);
+            for (at, value) in map.into_iter().chain([across]).enumerate() {
                 record[own + at] = (value as f32).to_bits();
             }
             record[own + 7] = opacity(strength).to_bits();
             record[own + 8] = filter as u32;
+            record[own + 9] = (down as f32).to_bits();
             if filter == Filter::Nearest {
                 let Some(r1) = ResampleMap::new(affine(map), 1.0, ResampleMode::Nearest, 1, 1) else {
                     return fail("the camera lands nothing on the sheet");
@@ -422,20 +409,14 @@ fn record_of(sheets: &[&Sheet], step: &DrawStep) -> Option<[u32; RECORD_WORDS]> 
     Some(record)
 }
 
-/// The level of `sheet` a draw through `camera` reads at — between two
-/// halvings where it is not whole: by its filter, none but the first under
-/// Halvings; under that, of how many texels a pixel spans along its
-/// longer side, within the halvings it keeps.
-fn level_of(sheet: &Sheet, camera: Camera) -> f64 {
+/// R1's tent through `camera` on the radius `floor`, along x and along y
+/// in the sheet's texels (resample.wgsl `resample_blend_radius`): as far
+/// as a pixel reaches along each under Blend, none under Bilinear — each
+/// held within the floor and Blend's ceiling.
+fn radii(camera: Camera, floor: f64) -> [f64; 2] {
     let [a, b, _, d, e, _] = camera.inverse;
-    let levels = sheet.texture().mip_level_count() - 1;
-    match Filter::of(camera.mode) {
-        Filter::Halvings => {
-            let footprint = libm::hypot(a, d).max(libm::hypot(b, e));
-            libm::log2(footprint).clamp(0.0, f64::from(levels))
-        }
-        Filter::Nearest | Filter::Bilinear => 0.0,
-    }
+    let reach = if camera.mode == ResampleMode::Blend { [a.abs() + b.abs(), d.abs() + e.abs()] } else { [0.0; 2] };
+    reach.map(|reach| reach.max(floor).min(CEILING))
 }
 
 /// The group draw `at` reads by: its record, and the texture and sampler

@@ -84,14 +84,8 @@ fn what_a_screen_drawn_from_its_sheet_costs() {
     let tile = [1024, 1024, 1152, 1152];
     for said in [false, true] {
         let [laid_whole, laid_a_tile] = timed([
-            &mut || {
-                sheet.laid(engine, composite, &[&screen], &rows, world, budget).expect("lay");
-                sheet.halved_now(engine);
-            },
-            &mut || {
-                sheet.laid(engine, composite, &[&screen], &rows, tile, budget).expect("lay");
-                sheet.halved_now(engine);
-            },
+            &mut || sheet.laid(engine, composite, &[&screen], &rows, world, budget).expect("lay"),
+            &mut || sheet.laid(engine, composite, &[&screen], &rows, tile, budget).expect("lay"),
         ]);
         if said {
             println!("drawn cost: the sheet laid whole {laid_whole:6.2} ms · over a tile {laid_a_tile:6.2} ms");
@@ -104,7 +98,7 @@ fn what_a_screen_drawn_from_its_sheet_costs() {
             ];
             let draw = [
                 DrawStep::Quad { paint, outline: ground },
-                DrawStep::Sheet { sheet: 0, camera, opacity: WHOLE },
+                DrawStep::Sheet { sheet: 0, camera, floor: 1.0, opacity: WHOLE },
             ];
             let walk_ol = [
                 walk[0],
@@ -118,7 +112,7 @@ fn what_a_screen_drawn_from_its_sheet_costs() {
                 draw[0],
                 draw[1],
                 DrawStep::Open,
-                DrawStep::Sheet { sheet: 1, camera, opacity: WHOLE },
+                DrawStep::Sheet { sheet: 1, camera, floor: 1.0, opacity: WHOLE },
                 DrawStep::Within { outline: panel },
                 DrawStep::Close { opacity: WHOLE / 2 },
             ];

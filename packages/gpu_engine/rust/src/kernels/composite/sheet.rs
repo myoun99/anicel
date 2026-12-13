@@ -1,61 +1,35 @@
 //! A view's composite of the screens it shows through one camera, kept as
-//! one texture of their world's pixels with its halvings: made again where
-//! what it shows changed, by the composite's one walk, and drawn through
-//! the camera by the GPU's own filter (drawn.rs).
+//! one texture of their world's pixels: made again where what it shows
+//! changed, by the composite's one walk, and drawn through the camera by
+//! the GPU's own filter (drawn.rs).
 //!
 //! 🗣️유저 2026-12-13 (the-galaxy-tab-canvas-went-slow-on-build-1095-Q18,
 //! 「합성본 한 장을 GPU 필터로 줄이기(구조)」 — 「겸사겸사 다른플랫폼도
 //! 좋아지는 근본적인 통일안」): 🔬on the Galaxy Tab S9 a show read the
 //! pool's tiles through the camera at 21–48 ms a frame, the one texture
 //! drawn by a render pass at 2–7 ms (Surface Pro 11: 5–17 against 1.0–1.5).
-//! ⚠️What it costs: the world's pixels once more, RGBA8, and a third of
-//! that for the halvings, for each camera a view shows at once.
-
-use std::num::NonZeroU64;
-use std::sync::{Mutex, PoisonError};
+//! ⚠️What it costs: the world's pixels once more, RGBA8, for each run of
+//! screens a view shows at once (shown.rs).
+//!
+//! 🚨ONE TEXTURE, NO HALVINGS (F-610-Q4, 🗣️유저 2026-11-19: 「6.25밑에서
+//! 두번째소재 만들고 들고있는게 별로잖아」 · F-610 「소재는 딱 하나만」 — the
+//! rendering law's 「축소용 그림을 따로 만들어 들지 않는다」): a draw under 50%
+//! takes R1's tent over the sheet's own texels (drawn.wgsl). ↩️12-13 it
+//! kept its halvings down to 1/16, a third more, and read between two —
+//! brought back past that law unasked, and taken out the same day.
 
 use crate::device::{Encoding, Engine};
 use crate::fail;
-use crate::kernels::shared::{
-    CEILING, Encoded, Kernel, ResampleMode, encode_on, flat, storage_format, words_buffer,
-};
+use crate::kernels::shared::{ResampleMode, storage_format};
 
 use super::screen::{Camera, Screen, ShowStep, show_screens_on};
 use super::{Budget, Composite};
 
 /// The world pixels `world` composited, premultiplied as a surface holds
-/// them, its texel (0, 0) the world's pixel (left, top), and each halving
-/// of it on a level of its own down to [`HALVINGS`].
+/// them, its texel (0, 0) the world's pixel (left, top).
 pub(crate) struct Sheet {
     texture: wgpu::Texture,
     world: [i32; 4],
-    /// The WGSL format its texels are stored in ([`storage_format`]).
-    token: &'static str,
-    /// Each of its levels, for a halving to read or make.
-    levels: Vec<wgpu::TextureView>,
-    /// For each halving, the texels of its first level — [left, top,
-    /// right, bottom) — laid since it was last made of them: each made as a
-    /// draw reads it ([`Sheet::halved`]). Its first level's is none.
-    ///
-    /// 🔬NOT AS IT IS LAID (Galaxy Tab S9, 12-13, `drawn_cost.rs`): a pen's
-    /// show laid a tile, halved it and drew it in 5.8 ms where the walk drew
-    /// it in 2.5 — 2.8 of them the halvings, which a screen read at 50% or
-    /// over reads none of, and one at 40% two of four.
-    unhalved: Mutex<Vec<Option<[u32; 4]>>>,
-}
-
-/// The halvings a sheet keeps: down to Blend's ceiling, 1/16, which the
-/// walk's tent reaches no further than either — under it a screen aliases,
-/// the price decided on (F-610-Q4, 🗣️유저 2026-11-19: 「애초에 12.5%밑에서는
-/// 정확도는 의미없어」; screen.rs `show_screens`). 🔬Each level is a dispatch
-/// of a sheet laid again: on the Galaxy Tab S9, one tile laid again with
-/// every halving down to a texel took 7.3 ms.
-const HALVINGS: u32 = (CEILING as u32).ilog2();
-
-/// The halving of a sheet stored in the WGSL format `token`
-/// ([`storage_format`]), compiled where it is first asked for.
-pub(crate) fn halving(engine: &Engine, token: &str) -> Kernel {
-    Kernel::of(engine, &[&include_str!("halve.wgsl").replace("__FORMAT__", token)], "halve")
 }
 
 /// A screen a sheet lays: which of the screens, at what opacity in
@@ -75,9 +49,9 @@ impl Sheet {
     /// (`GpuScreen.showStack`) —, or of a format the composite stores none
     /// of, saying so.
     pub(crate) fn new(engine: &Engine, world: [i32; 4], format: wgpu::TextureFormat) -> Option<Self> {
-        let Some(token) = storage_format(format) else {
+        if storage_format(format).is_none() {
             return fail(format!("a sheet cannot be stored as {format:?}"));
-        };
+        }
         let [left, top, right, bottom] = world.map(i64::from);
         if left >= right || top >= bottom {
             return fail(format!("a sheet over {world:?} holds no pixel"));
@@ -90,7 +64,7 @@ impl Sheet {
         let texture = engine.device().create_texture(&wgpu::TextureDescriptor {
             label: Some("a sheet"),
             size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
-            mip_level_count: (32 - width.max(height).leading_zeros()).min(HALVINGS + 1),
+            mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format,
@@ -99,17 +73,7 @@ impl Sheet {
                 | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
-        let levels = (0..texture.mip_level_count())
-            .map(|at| {
-                texture.create_view(&wgpu::TextureViewDescriptor {
-                    base_mip_level: at,
-                    mip_level_count: Some(1),
-                    ..Default::default()
-                })
-            })
-            .collect::<Vec<_>>();
-        let unhalved = Mutex::new(vec![None; levels.len()]);
-        Some(Self { texture, world, token, levels, unhalved })
+        Some(Self { texture, world })
     }
 
     /// Whether a sheet over the world pixels `world` is one the device
@@ -130,14 +94,9 @@ impl Sheet {
         self.texture.format()
     }
 
-    /// What it keeps: its texels and its halvings', four bytes each.
+    /// What it keeps: its texels, four bytes each.
     pub(crate) fn bytes(&self) -> u64 {
-        (0..self.texture.mip_level_count())
-            .map(|at| {
-                let side = |of: u32| u64::from((of >> at).max(1));
-                side(self.texture.width()) * side(self.texture.height()) * 4
-            })
-            .sum()
+        u64::from(self.texture.width()) * u64::from(self.texture.height()) * 4
     }
 
     pub(crate) fn texture(&self) -> &wgpu::Texture {
@@ -148,8 +107,7 @@ impl Sheet {
     /// texels over the world pixels `changed` — [left, top, right, bottom)
     /// — by the composite's walk, each screen's canvas copied pixel for
     /// pixel ([`ShowStep::Screen`] through no camera but the sheet's place),
-    /// encoded on `encoding` after what it holds, on the engine's thread;
-    /// its halvings are made of it as a draw reads them ([`Self::halved`]).
+    /// encoded on `encoding` after what it holds, on the engine's thread.
     /// The rest is kept as it was.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn lay(
@@ -177,62 +135,7 @@ impl Sheet {
             .iter()
             .map(|row| ShowStep::Screen { screen: row.screen, camera, opacity: row.opacity })
             .collect();
-        show_screens_on(encoding, screens, &steps, engine, composite, &self.texture, rect, budget)?;
-        let mut unhalved = self.unhalved.lock().unwrap_or_else(PoisonError::into_inner);
-        for laid in unhalved.iter_mut().skip(1) {
-            *laid = Some(laid.map_or(rect, |[l, t, r, b]| {
-                [l.min(rect[0]), t.min(rect[1]), r.max(rect[2]), b.max(rect[3])]
-            }));
-        }
-        Some(())
-    }
-
-    /// Its halvings down to level `through` made again over what was laid
-    /// since each was last made, the finest first, encoded on `encoding`
-    /// after what it holds (halve.wgsl): what a draw that reads them asks
-    /// first (drawn.rs). One a draw reads none of is left as it is till one
-    /// does — a level is made again over no less than the one above it, so
-    /// each is made of one whole where it reads it.
-    pub(crate) fn halved(&self, engine: &Engine, encoding: &mut Encoding, through: u32) {
-        let mut unhalved = self.unhalved.lock().unwrap_or_else(PoisonError::into_inner);
-        let through = (through as usize).min(unhalved.len() - 1);
-        let made: Vec<(u32, [u32; 4])> = (1..=through)
-            .filter_map(|at| Some((at as u32, unhalved[at].take()?)))
-            .collect();
-        drop(unhalved);
-        if made.is_empty() {
-            return;
-        }
-        let align = u64::from(engine.device().limits().min_uniform_buffer_offset_alignment);
-        let stride = 16u64.next_multiple_of(align);
-        let mut words = vec![0u32; made.len() * (stride / 4) as usize];
-        let mut groups = Vec::with_capacity(made.len());
-        for ((at, laid), record) in made.iter().zip(words.chunks_exact_mut((stride / 4) as usize)) {
-            // What the texels `laid` reach of it, each halving's floor and
-            // ceiling taken in turn: [l >> at, ⌈r / 2^at⌉), within its side.
-            let side = |of: u32| (of >> at).max(1);
-            let [left, top, right, bottom] = *laid;
-            let right = right.div_ceil(1 << at).min(side(self.texture.width()));
-            let bottom = bottom.div_ceil(1 << at).min(side(self.texture.height()));
-            let (left, top) = (left >> at, top >> at);
-            let (across, down) = (right - left, bottom - top);
-            record[..4].copy_from_slice(&[left, top, across, down]);
-            groups.push((across, down));
-        }
-        let records = words_buffer(engine, "halved", &words, wgpu::BufferUsages::UNIFORM);
-        let kernel = halving(engine, self.token);
-        let pass = kernel.pipeline(engine);
-        for (k, (&(at, _), &(across, down))) in made.iter().zip(&groups).enumerate() {
-            let record = wgpu::BufferBinding { buffer: &records, offset: k as u64 * stride, size: NonZeroU64::new(16) };
-            let level = |at: u32| wgpu::BindingResource::TextureView(&self.levels[at as usize]);
-            let bound = vec![
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(record) },
-                wgpu::BindGroupEntry { binding: 1, resource: level(at - 1) },
-                wgpu::BindGroupEntry { binding: 2, resource: level(at) },
-            ];
-            let groups = flat((across.div_ceil(8), down.div_ceil(8)));
-            encode_on(engine, encoding.encoder(), &[Encoded { pipeline: pass, bound, groups }]);
-        }
+        show_screens_on(encoding, screens, &steps, engine, composite, &self.texture, rect, budget).map(drop)
     }
 
     /// Test seam: [`Self::lay`] submitted on its own.
@@ -252,15 +155,5 @@ impl Sheet {
             encoding.submit();
             laid
         })
-    }
-
-    /// Test seam: [`Self::halved`] submitted on its own.
-    #[cfg(test)]
-    pub(crate) fn halved_now(&self, engine: &Engine) {
-        engine.on_thread(|| {
-            let mut encoding = Encoding::new(engine);
-            self.halved(engine, &mut encoding, u32::MAX);
-            encoding.submit();
-        });
     }
 }

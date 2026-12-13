@@ -37,26 +37,46 @@ fn drawn_clear() -> @location(0) vec4<f32> {
   return vec4<f32>(0.0);
 }
 
-// What of a sheet's texel footprint at `p` lies on the sheet, along one
-// axis: R1 reads nothing past a picture's edge, where a sampler takes the
-// edge's texel again. Exact for one level read between two texels; a
-// halving's read is held to its level's texels.
-fn on_sheet(p: f32, side: f32, level: f32) -> f32 {
-  let texel = exp2(floor(level));
-  return clamp(min(p, side - p) / texel + 0.5, 0.0, 1.0);
+// What texel `i` weighs in R1's tent of radius `r` at `p`, along one axis
+// (resample.wgsl `resample_blend`): max(0, r − |i + ½ − p|).
+fn tent_weight(i: i32, p: f32, r: f32) -> f32 {
+  return max(0.0, r - abs(f32(i) + 0.5 - p));
+}
+
+// Texels `i` and `i + 1` along one axis as one read by the sampler between
+// their centres where their weights put it: where, and what the two weigh
+// — a texel past the sheet's `side` weighing nothing there, as R1 reads
+// nothing past a picture's edge.
+fn tent_pair(i: i32, p: f32, r: f32, side: i32) -> vec2<f32> {
+  let first = select(0.0, tent_weight(i, p, r), 0 <= i && i < side);
+  let second = select(0.0, tent_weight(i + 1, p, r), 0 <= i + 1 && i + 1 < side);
+  let both = first + second;
+  if (both == 0.0) {
+    return vec2<f32>(0.0);
+  }
+  return vec2<f32>(f32(i) + 0.5 + second / both, both);
+}
+
+// What every texel the tent reaches weighs along one axis, from `first` to
+// `last` — on the sheet or past it: R1 divides by them all.
+fn tent_total(first: i32, last: i32, p: f32, r: f32) -> f32 {
+  var total = 0.0;
+  for (var i = first; i <= last; i = i + 1) {
+    total = total + tent_weight(i, p, r);
+  }
+  return total;
 }
 
 // A sheet through its camera: the centre's world pixel less the sheet's
-// corner, folded into the map's offsets (drawn.rs), read at its level by
-// its filter, at its opacity.
+// corner, folded into the map's offsets (drawn.rs), read by its filter, at
+// its opacity.
 @fragment
 fn drawn_sheet(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
   let p = vec2<f32>(
     own_f32(0u) * centre.x + own_f32(1u) * centre.y + own_f32(2u),
     own_f32(3u) * centre.x + own_f32(4u) * centre.y + own_f32(5u),
   );
-  let side = vec2<f32>(textureDimensions(sheet, 0));
-  let level = own_f32(6u);
+  let side = vec2<i32>(textureDimensions(sheet, 0));
   let opacity = own_f32(7u);
   // 🔬NEAREST BY R1'S OWN POINT, NOT THE SAMPLER'S (drawn_tests.rs, 12-13):
   // a centre on a texel's border reads the texel right of it and under it
@@ -77,13 +97,40 @@ fn drawn_sheet(@builtin(position) centre: vec4<f32>) -> @location(0) vec4<f32> {
       return vec4<f32>(0.0);
     }
     let texel = vec2<i32>(resample_round16(at.x), resample_round16(at.y));
-    if (any(texel < vec2<i32>(0)) || any(texel >= vec2<i32>(side))) {
+    if (any(texel < vec2<i32>(0)) || any(texel >= side)) {
       return vec4<f32>(0.0);
     }
     return textureLoad(sheet, texel, 0) * opacity;
   }
-  let on = on_sheet(p.x, side.x, level) * on_sheet(p.y, side.y, level);
-  return textureSampleLevel(sheet, by, p / side, level) * (opacity * on);
+  // R1's tent, premultiplied — R1 weighs a texel's colour by its alpha,
+  // and a sheet holds them so —: its texels on the sheet read two along x
+  // and two along y a tap, the weights apart along each axis as R1's are.
+  // 🚨THE SHEET'S OWN TEXELS, NO HALVING (sheet.rs has why).
+  let r = vec2<f32>(own_f32(6u), own_f32(9u));
+  let first = vec2<i32>(floor(p - r - 0.5)) + 1;
+  let last = vec2<i32>(ceil(p + r - 0.5)) - 1;
+  let total = tent_total(first.x, last.x, p.x, r.x) * tent_total(first.y, last.y, p.y, r.y);
+  if (total == 0.0) {
+    return vec4<f32>(0.0);
+  }
+  let start = max(first, vec2<i32>(0));
+  let stop = min(last, side - 1);
+  let texel = 1.0 / vec2<f32>(side);
+  var sum = vec4<f32>(0.0);
+  for (var j = start.y; j <= stop.y; j = j + 2) {
+    let y = tent_pair(j, p.y, r.y, side.y);
+    if (y.y == 0.0) {
+      continue;
+    }
+    for (var i = start.x; i <= stop.x; i = i + 2) {
+      let x = tent_pair(i, p.x, r.x, side.x);
+      if (x.y == 0.0) {
+        continue;
+      }
+      sum = sum + textureSampleLevel(sheet, by, vec2<f32>(x.x, y.x) * texel, 0.0) * (x.y * y.y);
+    }
+  }
+  return sum * (opacity / total);
 }
 
 // A quadrilateral: its colour, premultiplied as a surface holds it, over

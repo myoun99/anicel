@@ -44,7 +44,7 @@ pub(crate) fn composite_of(
 }
 
 /// [`composite_of`] on `engine`.
-fn composite_on(
+pub(crate) fn composite_on(
     engine: &Engine,
     pixel: impl Fn(i32, i32) -> u32,
     (width, height): (u32, u32),

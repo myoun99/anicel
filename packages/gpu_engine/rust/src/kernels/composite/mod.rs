@@ -1498,16 +1498,13 @@ impl Composite {
             Box::new(move || drop(cell.set(moved::compile(engine, token)))) as Compiling<'_>
         });
         // And the draws from a view's sheets onto the surface and onto a
-        // group's buffer, and a sheet's halving (shown.rs): a view's first
-        // show compiles nothing either.
+        // group's buffer (shown.rs): a view's first show compiles nothing
+        // either.
         let drawn = &composite.drawn;
         let draws = format.filter(|_| shown.is_some()).into_iter().flat_map(|format| {
             [format, drawn::BUFFER].map(|onto| Box::new(move || drawn.ready(engine, onto)) as Compiling<'_>)
         });
-        let halvings = shown.map(|token| {
-            Box::new(move || drop(sheet::halving(engine, token).pipeline(engine))) as Compiling<'_>
-        });
-        engine.side_by_side(fulls.chain(moves).chain(draws).chain(halvings));
+        engine.side_by_side(fulls.chain(moves).chain(draws));
         Some(composite)
     }
 

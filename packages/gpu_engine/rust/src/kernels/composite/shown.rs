@@ -45,15 +45,16 @@ impl Drop for Held {
 }
 
 /// A run of a show's screens: rows shown one over another through one
-/// camera onto one world, nothing between them.
+/// camera onto one world, on one radius floor, nothing between them.
 struct Of {
     camera: Camera,
     world: [i32; 4],
+    floor: f64,
     rows: Vec<SheetRow>,
 }
 
 impl Shown {
-    /// What its sheets keep: each one's texels and halvings.
+    /// What its sheets keep: each one's texels.
     pub(crate) fn bytes(&self) -> u64 {
         self.runs.iter().map(|run| run.sheet.bytes()).sum()
     }
@@ -154,9 +155,9 @@ impl Run {
 }
 
 /// `steps` cut into runs — each the screens' rows one over another through
-/// one camera onto one world, nothing between them — and the steps drawn
-/// from their sheets: a run's first row its sheet, laid whole; its others
-/// nothing. None where a step names no screen of them or one nothing is
+/// one camera onto one world, on one floor, nothing between them — and the
+/// steps drawn from their sheets: a run's first row its sheet, laid whole;
+/// its others nothing. None where a step names no screen of them or one nothing is
 /// composed on, saying so.
 fn runs_of(screens: &[&Screen], steps: &[ShowStep]) -> Option<(Vec<Of>, Vec<DrawStep>)> {
     let (mut runs, mut drawn): (Vec<Of>, Vec<DrawStep>) = (Vec::new(), Vec::new());
@@ -179,13 +180,15 @@ fn runs_of(screens: &[&Screen], steps: &[ShowStep]) -> Option<(Vec<Of>, Vec<Draw
         if shown.canvas().is_none() {
             return crate::fail("a screen is shown before anything is composed on it");
         }
-        let world = shown.extent();
+        let (world, floor) = (shown.extent(), shown.floor());
         let row = SheetRow { screen, opacity };
         match runs.last_mut() {
-            Some(run) if open && same(run.camera, camera) && run.world == world => run.rows.push(row),
+            Some(run) if open && same(run.camera, camera) && (run.world, run.floor) == (world, floor) => {
+                run.rows.push(row);
+            }
             _ => {
-                drawn.push(DrawStep::Sheet { sheet: runs.len(), camera, opacity: WHOLE });
-                runs.push(Of { camera, world, rows: vec![row] });
+                drawn.push(DrawStep::Sheet { sheet: runs.len(), camera, floor, opacity: WHOLE });
+                runs.push(Of { camera, world, floor, rows: vec![row] });
                 open = true;
             }
         }

@@ -4,12 +4,13 @@
 //! against GPU, never a CPU copy of a formula (`kernels/mod.rs` has why).
 
 use super::drawn::DrawStep;
-use super::screen::tests::{CANVAS, SCREEN, camera, composite_of, laid, noise};
+use super::screen::tests::{CANVAS, SCREEN, camera, composite_of, composite_on, laid, noise};
 use super::screen::{Camera, Screen, ShowStep, show_screens};
 use super::sheet::{Sheet, SheetRow};
 use super::shown::Shown;
 use super::tests::{Rig, rig};
-use super::{Outline, Paint, WHOLE};
+use super::{Composite, Outline, Paint, WHOLE};
+use crate::testing::an_engine_of_its_own;
 use crate::device::Engine;
 use crate::kernels::shared::ResampleMode;
 use crate::platform::SURFACE_USES;
@@ -26,24 +27,6 @@ const WHOLE_SCREEN: [u32; 4] = [0, 0, SCREEN.0, SCREEN.1];
 fn screen_of(seed: u32) -> Screen {
     let Rig { engine, composite } = rig();
     let (pages, set, _) = composite_of(noise(seed), CANVAS);
-    let mut screen = Screen::new(WORLD, 1.0).expect("screen");
-    screen.compose(engine, composite, &laid(&pages, &set), WORLD, composite.widest()).expect("compose");
-    screen
-}
-
-/// A screen of a picture smooth at every scale — a filter's weights part
-/// it by little where noise parts by its whole range —, see-through in
-/// part, composed whole.
-fn smooth_screen() -> Screen {
-    let Rig { engine, composite } = rig();
-    let wave = |x: i32, y: i32, k: f64| {
-        let (x, y) = (f64::from(x) / k, f64::from(y) / (k * 1.3));
-        (x.sin() * y.cos() * 127.0 + 128.0) as u32
-    };
-    let pixel = move |x, y| {
-        wave(x, y, 9.0) | wave(x, y, 13.0) << 8 | wave(x, y, 17.0) << 16 | wave(x, y, 23.0).max(64) << 24
-    };
-    let (pages, set, _) = composite_of(pixel, CANVAS);
     let mut screen = Screen::new(WORLD, 1.0).expect("screen");
     screen.compose(engine, composite, &laid(&pages, &set), WORLD, composite.widest()).expect("compose");
     screen
@@ -71,23 +54,9 @@ fn target(engine: &Engine, (width, height): (u32, u32)) -> wgpu::Texture {
     })
 }
 
-/// Level `level` of `texture`, read back.
-fn level_of(engine: &Engine, texture: &wgpu::Texture, level: u32) -> Vec<u8> {
-    let (width, height) = ((texture.width() >> level).max(1), (texture.height() >> level).max(1));
-    let copy = target(engine, (width, height));
-    let mut encoder = engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-    encoder.copy_texture_to_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture,
-            mip_level: level,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        copy.as_image_copy(),
-        wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
-    );
-    engine.queue.submit([encoder.finish()]);
-    engine.read_texture(&copy).expect("read the level back")
+/// What `sheet` holds, read back.
+fn texels_of(engine: &Engine, sheet: &Sheet) -> Vec<u8> {
+    engine.read_texture(sheet.texture()).expect("read the sheet back")
 }
 
 /// `steps` of `screens` shown by the walk onto `rect` of a screen holding
@@ -148,12 +117,12 @@ fn a_sheet_holds_its_screens_composited_at_their_own_pixels() {
     show_screens(&[&one, &two], &steps, engine, composite, &surface, whole, composite.widest()).expect("show");
     let shown = engine.read_texture(&surface).expect("read");
     assert!(shown.chunks(4).any(|texel| texel[3] != 0 && texel[3] != 255), "the premise: see-through");
-    assert!(level_of(engine, sheet.texture(), 0) == shown);
+    assert!(texels_of(engine, &sheet) == shown);
 }
 
 // A sheet laid again over the pixels its screen changed is the sheet laid
-// whole anew, at its own pixels and at every halving — what it kept
-// elsewhere is still what its screens show there.
+// whole anew — what it kept elsewhere is still what its screens show
+// there.
 #[test]
 fn a_sheet_laid_again_where_its_screen_changed_is_the_sheet_laid_whole() {
     let Rig { engine, composite } = rig();
@@ -161,8 +130,7 @@ fn a_sheet_laid_again_where_its_screen_changed_is_the_sheet_laid_whole() {
     let rows = [SheetRow { screen: 0, opacity: WHOLE }];
     let mut screen = screen_of(3);
     let sheet = sheet_of(&[&screen], &rows);
-    sheet.halved_now(engine);
-    let before = level_of(engine, sheet.texture(), 0);
+    let before = texels_of(engine, &sheet);
     // A plan that differs from the one laid inside `changed` alone, as a
     // compose is told where its plan changed.
     let changed = [101, 63, 299, 187];
@@ -171,16 +139,9 @@ fn a_sheet_laid_again_where_its_screen_changed_is_the_sheet_laid_whole() {
     let (pages, set, _) = composite_of(|x, y| if inside(x, y) { other(x, y) } else { first(x, y) }, CANVAS);
     screen.compose(engine, composite, &laid(&pages, &set), changed, budget).expect("compose");
     sheet.laid(engine, composite, &[&screen], &rows, changed, budget).expect("lay");
-    sheet.halved_now(engine);
-    let anew = sheet_of(&[&screen], &rows);
-    anew.halved_now(engine);
-    assert!(level_of(engine, sheet.texture(), 0) != before, "the premise: it changed");
-    let levels = sheet.texture().mip_level_count();
-    assert_eq!(levels, 5, "the premise: halvings down to 1/16");
-    for level in 0..levels {
-        let (kept, whole) = (level_of(engine, sheet.texture(), level), level_of(engine, anew.texture(), level));
-        assert!(kept == whole, "level {level}");
-    }
+    let laid_again = texels_of(engine, &sheet);
+    assert!(laid_again != before, "the premise: it changed");
+    assert!(laid_again == texels_of(engine, &sheet_of(&[&screen], &rows)));
 }
 
 /// Cameras at 100% and over — panned by whole pixels and by less, zoomed
@@ -216,7 +177,7 @@ fn a_screen_drawn_at_100_percent_and_over_is_the_walk_s_to_a_rounding() {
             ];
             let draw = [
                 DrawStep::Quad { paint: CHECKER, outline: ground },
-                DrawStep::Sheet { sheet: 0, camera, opacity },
+                DrawStep::Sheet { sheet: 0, camera, floor: 1.0, opacity },
             ];
             let (walked, drawn) = (walked(&[&screen], &walk, WHOLE_SCREEN), drawn(&[&sheet], &draw, WHOLE_SCREEN));
             let (most, past, mean) = apart(&walked, &drawn, 1);
@@ -249,9 +210,9 @@ fn a_buffer_drawn_closed_at_an_opacity_and_cut_is_the_walk_s_to_a_rounding() {
     ];
     let draw = [
         DrawStep::Quad { paint: CHECKER, outline: ground },
-        DrawStep::Sheet { sheet: 0, camera, opacity: WHOLE },
+        DrawStep::Sheet { sheet: 0, camera, floor: 1.0, opacity: WHOLE },
         DrawStep::Open,
-        DrawStep::Sheet { sheet: 1, camera, opacity: 50000 },
+        DrawStep::Sheet { sheet: 1, camera, floor: 1.0, opacity: 50000 },
         DrawStep::Quad { paint: Paint::Colour(0x8030_60c0), outline: ink },
         DrawStep::Within { outline: cut },
         DrawStep::Close { opacity: 30000 },
@@ -263,13 +224,26 @@ fn a_buffer_drawn_closed_at_an_opacity_and_cut_is_the_walk_s_to_a_rounding() {
     assert!(past == 0, "most {most}, {past} channels past 2");
 }
 
-// Under 100% the sampler reads between texels, and under 50% between
-// halvings, where the walk takes R1's tent: over a picture smooth at every
-// scale the screen is the walk's to what a filter's weights part by.
+// Under 100% a screen drawn from its sheet is R1's tent over its texels,
+// as the walk's show is over the screen's tiles — Bilinear's at its floor,
+// Blend's as wide as a pixel reaches along each axis, turned and past 1/16
+// too —, but for a rounding: the sampler's weights between two texels, and
+// the blender's.
+// 🔬RTX 4080, 12-13: two levels at most under Bilinear, one under Blend.
 #[test]
-fn a_screen_drawn_under_100_percent_is_the_walk_s_to_a_filter() {
-    let screen = smooth_screen();
+fn a_screen_drawn_under_100_percent_is_the_walk_s_tent_to_a_rounding() {
+    let Rig { engine, composite } = rig();
+    let screen = screen_of(19);
     let sheet = sheet_of(&[&screen], &[SheetRow { screen: 0, opacity: WHOLE }]);
+    // And a screen whose world is its page, painted to its edges: a tent
+    // reaching past the sheet reads nothing there, and weighs it.
+    let page = [0, 0, CANVAS.0 as i32, CANVAS.1 as i32];
+    let (pages, set, _) = composite_of(noise(41), CANVAS);
+    let mut edged = Screen::new(page, 1.0).expect("screen");
+    edged.compose(engine, composite, &laid(&pages, &set), page, composite.widest()).expect("compose");
+    let edge_sheet = Sheet::new(engine, page, wgpu::TextureFormat::Rgba8Unorm).expect("sheet");
+    let rows = [SheetRow { screen: 0, opacity: WHOLE }];
+    edge_sheet.laid(engine, composite, &[&edged], &rows, page, composite.widest()).expect("lay");
     let turned = (20f64.to_radians().cos(), 20f64.to_radians().sin());
     let under = [
         (ResampleMode::Bilinear, camera(0.75, (1.0, 0.0), (-20.0, -10.0))),
@@ -277,15 +251,27 @@ fn a_screen_drawn_under_100_percent_is_the_walk_s_to_a_filter() {
         (ResampleMode::Blend, camera(0.4, (1.0, 0.0), (-3.0, -2.0))),
         (ResampleMode::Blend, camera(0.25, (1.0, 0.0), (0.0, 0.0))),
         (ResampleMode::Blend, camera(0.1, turned, (8.0, 4.0))),
+        (ResampleMode::Blend, camera(0.04, (1.0, 0.0), (5.0, 3.0))),
+        // A frame off its raster's aspect, turned: each axis its own reach.
+        (ResampleMode::Blend, Camera { inverse: [3.0, 1.2, -20.0, 0.4, 6.5, -30.0], mode: ResampleMode::Blend }),
     ];
-    for (mode, camera) in under {
+    // Its corner and edges in sight, between the screen's pixels.
+    let at_its_edges = [
+        (ResampleMode::Bilinear, camera(0.75, (1.0, 0.0), (5.3, 4.6))),
+        (ResampleMode::Blend, camera(0.25, (1.0, 0.0), (6.4, 3.7))),
+        (ResampleMode::Blend, camera(0.1, turned, (20.0, 8.0))),
+    ];
+    let shown = under.map(|(mode, camera)| (mode, camera, &screen, &sheet));
+    let edges = at_its_edges.map(|(mode, camera)| (mode, camera, &edged, &edge_sheet));
+    for (mode, camera, screen, sheet) in shown.into_iter().chain(edges) {
         let camera = Camera { mode, ..camera };
         let walk = [ShowStep::Screen { screen: 0, camera, opacity: WHOLE }];
-        let draw = [DrawStep::Sheet { sheet: 0, camera, opacity: WHOLE }];
-        let (walked, drawn) = (walked(&[&screen], &walk, WHOLE_SCREEN), drawn(&[&sheet], &draw, WHOLE_SCREEN));
-        let (most, past, mean) = apart(&walked, &drawn, 16);
-        eprintln!("{mode:?} {:?}: most {most}, past 16 {past}, mean {mean:.4}", camera.inverse);
-        assert!(mean < 4.0, "{mode:?} {:?}: mean {mean}", camera.inverse);
+        let draw = [DrawStep::Sheet { sheet: 0, camera, floor: 1.0, opacity: WHOLE }];
+        let (walked, drawn) = (walked(&[screen], &walk, WHOLE_SCREEN), drawn(&[sheet], &draw, WHOLE_SCREEN));
+        assert!(walked.chunks(4).any(|pixel| pixel[3] != 0), "the premise: it shows");
+        let (most, past, mean) = apart(&walked, &drawn, 2);
+        eprintln!("{mode:?} {:?}: most {most}, past 2 {past}, mean {mean:.4}", camera.inverse);
+        assert!(past == 0, "{mode:?} {:?}: most {most}, {past} channels past 2", camera.inverse);
     }
 }
 
@@ -300,7 +286,7 @@ fn a_screen_drawn_in_part_is_that_part_of_it_drawn_whole() {
     let draw = [
         DrawStep::Quad { paint: CHECKER, outline: ground },
         DrawStep::Open,
-        DrawStep::Sheet { sheet: 0, camera, opacity: WHOLE },
+        DrawStep::Sheet { sheet: 0, camera, floor: 1.0, opacity: WHOLE },
         DrawStep::Close { opacity: 40000 },
     ];
     let whole = drawn(&[&sheet], &draw, WHOLE_SCREEN);
@@ -326,7 +312,7 @@ fn a_show_out_of_turn_or_of_no_sheet_is_refused() {
     let refused = [
         (vec![DrawStep::Close { opacity: WHOLE }], "never opened"),
         (vec![DrawStep::Open], "never closes"),
-        (vec![DrawStep::Sheet { sheet: 1, camera, opacity: WHOLE }], "sheet 1 of 1"),
+        (vec![DrawStep::Sheet { sheet: 1, camera, floor: 1.0, opacity: WHOLE }], "sheet 1 of 1"),
     ];
     for (steps, why) in refused {
         assert!(composite.drawn.draw(engine, &[&sheet], &steps, &texture, WHOLE_SCREEN).is_none(), "{why}");
@@ -376,11 +362,79 @@ fn a_view_s_sheets_show_its_screens_as_sheets_laid_anew_do() {
     let anew = shown_through(&mut Shown::default(), &[&screen, &tags], &steps);
     assert!(again != first, "the premise: it changed");
     assert!(again == anew);
+    // A row laid at another opacity is the sheet laid anew.
+    let thinner = [steps[0], steps[1], ShowStep::Screen { screen: 1, camera: view, opacity: 20000 }];
+    let thinned = shown_through(&mut kept, &[&screen, &tags], &thinner);
+    assert!(thinned != again, "the premise: it changed");
+    assert!(thinned == shown_through(&mut Shown::default(), &[&screen, &tags], &thinner));
+    // A row gone from the run is the sheet laid anew.
+    let alone = [steps[0], steps[1]];
+    let one_row = shown_through(&mut kept, &[&screen], &alone);
+    assert!(one_row == shown_through(&mut Shown::default(), &[&screen], &alone));
     // Through two cameras, two sheets.
     let other = Camera { mode: ResampleMode::Nearest, ..camera(1.0, (1.0, 0.0), (-40.0, -20.0)) };
-    let apart = [steps[0], steps[1], ShowStep::Screen { screen: 1, camera: other, opacity: WHOLE }];
-    let _ = shown_through(&mut kept, &[&screen, &tags], &apart);
+    let two_cameras = [steps[0], steps[1], ShowStep::Screen { screen: 1, camera: other, opacity: WHOLE }];
+    let _ = shown_through(&mut kept, &[&screen, &tags], &two_cameras);
     assert_eq!(kept.bytes(), 2 * one);
+    // A screen of another world is a sheet over that world: none of the
+    // one before shows where that world does not reach — the page's corner
+    // the view sees.
+    let narrower = [60, 40, WORLD[2], WORLD[3]];
+    let (pages, set, _) = composite_of(noise(11), CANVAS);
+    let mut elsewhere = Screen::new(narrower, 1.0).expect("screen");
+    elsewhere.compose(engine, composite, &laid(&pages, &set), narrower, budget).expect("compose");
+    let moved = [steps[0], ShowStep::Screen { screen: 0, camera: view, opacity: WHOLE }];
+    let there = shown_through(&mut kept, &[&elsewhere], &moved);
+    assert!(there == shown_through(&mut Shown::default(), &[&elsewhere], &moved));
+    // What lies between two rows of one camera parts them: two runs, each
+    // drawn under what is laid over it — the walk's show, to a rounding
+    // of each run's draw.
+    let veil = ShowStep::Quad { paint: Paint::Colour(0x8020_40c0), outline: boxed([20, 10, 70, 50]) };
+    let between = [steps[0], steps[1], veil, steps[2]];
+    let parted = shown_through(&mut Shown::default(), &[&screen, &tags], &between);
+    let (_, past, _) = apart(&parted, &walked(&[&screen, &tags], &between, WHOLE_SCREEN), 2);
+    assert_eq!(past, 0);
+}
+
+// A view's sheets hold the tiles they were laid from while they are kept
+// — the screen made again over all of them meanwhile — and let go of them
+// as they are dropped. On an engine of its own: the tests' one keeps every
+// test's pictures.
+#[test]
+fn a_view_s_sheets_let_go_of_the_tiles_they_hold_as_they_are_dropped() {
+    let engine = an_engine_of_its_own();
+    let composite = Composite::new(&engine).expect("its executor");
+    let budget = composite.widest();
+    let (pages, set, _) = composite_on(&engine, noise(3), CANVAS);
+    let mut screen = Screen::new(WORLD, 1.0).expect("screen");
+    screen.compose(&engine, &composite, &laid(&pages, &set), WORLD, budget).expect("compose");
+    let view = Camera { mode: ResampleMode::Nearest, ..camera(1.0, (1.0, 0.0), (-37.0, -21.0)) };
+    let steps = [ShowStep::Screen { screen: 0, camera: view, opacity: WHOLE }];
+    let texture = target(&engine, SCREEN);
+    let mut kept = Shown::default();
+    kept.show(&engine, &composite, &[&screen], &steps, &texture, WHOLE_SCREEN, budget).expect("show");
+    let (other, other_set, _) = composite_on(&engine, noise(5), CANVAS);
+    screen.compose(&engine, &composite, &laid(&other, &other_set), WORLD, budget).expect("compose");
+    engine.wait().expect("the GPU done");
+    let held = engine.pictures.held_bytes();
+    assert!(held > screen.bytes(), "the premise: the sheets hold the tiles laid before");
+    drop(kept);
+    assert_eq!(engine.pictures.held_bytes(), screen.bytes());
+}
+
+// A screen shown on a radius floor of its own is drawn from its sheet on
+// it: Bilinear's tent as wide as the floor.
+#[test]
+fn a_screen_on_a_floor_of_its_own_is_drawn_on_it() {
+    let Rig { engine, composite } = rig();
+    let (pages, set, _) = composite_of(noise(37), CANVAS);
+    let mut screen = Screen::new(WORLD, 2.5).expect("screen");
+    screen.compose(engine, composite, &laid(&pages, &set), WORLD, composite.widest()).expect("compose");
+    let view = Camera { mode: ResampleMode::Bilinear, ..camera(0.75, (1.0, 0.0), (-20.0, -10.0)) };
+    let steps = [ShowStep::Screen { screen: 0, camera: view, opacity: WHOLE }];
+    let drawn = shown_through(&mut Shown::default(), &[&screen], &steps);
+    let (most, past, _) = apart(&drawn, &walked(&[&screen], &steps, WHOLE_SCREEN), 2);
+    assert!(past == 0, "most {most}, {past} channels past 2");
 }
 
 // A world past the most texels a side the device holds is shown by the

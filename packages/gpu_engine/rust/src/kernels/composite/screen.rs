@@ -276,6 +276,11 @@ impl Screen {
         self.extent
     }
 
+    /// Blend's radius floor it is shown on.
+    pub(crate) fn floor(&self) -> f64 {
+        self.floor
+    }
+
     /// The bytes it keeps: its canvas's tiles.
     pub(crate) fn bytes(&self) -> u64 {
         self.canvas.as_ref().map_or(0, Kept::bytes)
