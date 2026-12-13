@@ -7,7 +7,6 @@ import 'frame_id.dart';
 import 'layer.dart';
 import 'layer_id.dart';
 import 'layer_kind.dart';
-import 'layer_link_registry.dart';
 import 'project.dart';
 import 'timesheet_ink_keys.dart';
 import 'track.dart';
@@ -20,16 +19,17 @@ import 'viewer_ink_keys.dart';
 /// anything in the project still show this picture」, for a drawing and for
 /// every sheet's ink alike.
 ///
-/// A drawing belongs to the row its key names, in its cut — the cut's own
-/// rows and its track's S and transition rows — and is held while that row
-/// lists it among its pictures ([Layer.frames]): a cut that leaves takes
-/// its rows' pictures, a row that leaves takes its own, and a picture the
-/// row lets go of (its last block deleted, F-136) goes. A linked row's
-/// pictures are kept under its group's first member (`canonicalOf`) and
-/// are the group's: a picture any member row lists is held
-/// ([_picturesListedAt]) — and a linked cut's survive it — the canonical's
-/// cels re-key onto the member that takes over (`linksWithoutCuts`). A
-/// picture a row lists and no block shows is the row's still.
+/// A drawing belongs to the rows its pictures are kept under — the cut's
+/// own rows and its track's S and transition rows — and is held while one
+/// of them lists it among its pictures ([Layer.frames]): a cut that leaves
+/// takes its rows' pictures, a row that leaves takes its own, and a
+/// picture the row lets go of (its last block deleted, F-136) goes. A
+/// linked row's pictures are kept, as the store keeps them, under its
+/// group's first member ([_homeOf]), and are every member's: a picture
+/// any of them lists is held — and a linked cut's survive it — the
+/// canonical's cels re-key onto the member that takes over
+/// (`linksWithoutCuts`). A picture a row lists and no block shows is the
+/// row's still.
 ///
 /// A row of a kind this build has no word for ([LayerKind.unread]) holds
 /// every picture under its name: which it lists is in what the file wrote,
@@ -74,11 +74,23 @@ class CelOwners {
       for (final cut in track.cuts)
         cut.id: [...cut.layers, ...track.seLayers, track.transitionLayer],
   };
-  /// Each cut's rows of a kind this build has no word for.
-  late final Set<(CutId, LayerId)> _unreadRows = {
-    for (final MapEntry(key: cutId, value: rows) in _rowsOfCut.entries)
-      for (final row in rows)
-        if (row.kind == LayerKind.unread) (cutId, row.id),
+  /// Every row, under the home its pictures are kept at ([_homeOf]).
+  late final Map<(CutId, LayerId), List<Layer>> _rowsAtHome = () {
+    final rows = <(CutId, LayerId), List<Layer>>{};
+    for (final track in _project.tracksOfEveryTimeline) {
+      for (final cut in track.cuts) {
+        for (final row in _rowsOfCut[cut.id] ?? const <Layer>[]) {
+          (rows[_homeOf(track.id, cut.id, row.id)] ??= []).add(row);
+        }
+      }
+    }
+    return rows;
+  }();
+
+  /// The homes a row of a kind this build has no word for is kept at.
+  late final Set<(CutId, LayerId)> _unreadHomes = {
+    for (final MapEntry(key: home, value: rows) in _rowsAtHome.entries)
+      if (rows.any((row) => row.kind == LayerKind.unread)) home,
   };
 
   /// The tracks of a kind this build has no word for.
@@ -106,8 +118,9 @@ class CelOwners {
     if (isEnvelopeInkKey(key) || isTimesheetInkKey(key)) {
       return _rowsOfCut.containsKey(key.cutId);
     }
-    return _unreadRows.contains((key.cutId, key.layerId)) ||
-        _picturesListedAt(key.cutId, key.layerId).contains(key.frameId);
+    final home = _homeOf(key.trackId, key.cutId, key.layerId);
+    return _unreadHomes.contains(home) ||
+        _picturesAt(home).contains(key.frameId);
   }
 
   /// Whether [key] names a picture of a track of a kind this build has no
@@ -124,28 +137,37 @@ class CelOwners {
     return _unreadTracks.contains(key.trackId);
   }
 
-  /// The pictures the row [layerId] of [cutId] lists — with every row it
-  /// is linked with ([LayerLinkRegistry.useSitesOf]), whose pictures are
-  /// kept under one key (the store's `canonicalCelKey`) — none where the
-  /// cut or the row is gone.
+  /// The pictures the rows kept at [home] list — none where no row is.
+  Set<FrameId> _picturesAt((CutId, LayerId) home) => _listed[home] ??= {
+    for (final row in _rowsAtHome[home] ?? const <Layer>[])
+      for (final Frame(:id) in row.frames) id,
+  };
+
+  /// The home the pictures of the row [layerId] of [cutId] are kept at —
+  /// the store's: a linked row's is its group's canonical member's, as
+  /// the store's link resolver (`canonicalCelKey`) reads it, any other
+  /// row's its own. A key the store keeps is at its home already.
   ///
-  /// 🚨A LINKED ROW'S PICTURES ARE ITS GROUP'S, whichever member lists them
-  /// (card a-drawing-is-gone-after-save-and-reopen, 유저 2026-12-14:
+  /// 🚨ONE HOME, ASKED OF BOTH SIDES (card
+  /// a-drawing-is-gone-after-save-and-reopen, 유저 2026-12-14:
   /// 「CSM14의 컷98의 B+1의 2번 프레임에서 그림 그리고 저장하면
-  /// 다시열었을때 사라져있어」 · 「컷98은 컷95랑 겸용컷」). ↩️The group's
-  /// first member alone was asked, as if it listed every one: cut 98's B+1
-  /// listed the mirror of a picture its B made and cut 95's did not, so the
-  /// stroke kept under cut 95's key was no one's — every save left it
-  /// out, and every open would have let it go.
-  Set<FrameId> _picturesListedAt(CutId cutId, LayerId layerId) =>
-      _listed[(cutId, layerId)] ??= {
-        for (final row in _project.linkRegistry.useSitesOf(
-          cutId: cutId,
-          layerId: layerId,
-        ))
-          for (final Frame(:id)
-              in _rowsOfCut[row.cutId]?.byId(row.layerId)?.frames ??
-                  const <Frame>[])
-            id,
-      };
+  /// 다시열었을때 사라져있어」 · 「컷98은 컷95랑 겸용컷」 · 「해당건 최대한
+  /// 근본적/구조적으로 해결해줘」). A row is filed under its home, and the
+  /// key asked is read at its own, so the rows that answer are the ones
+  /// whose pictures the store keeps where the key is. ↩️The key's cut and
+  /// row were read as the one row that lists it: a key the store had
+  /// moved home to cut 95 asked cut 95's rows alone, and the mirror cut
+  /// 98's B+1 made of a picture cut 98's B drew was no one's — every
+  /// save left it out, and every open would have let it go. ↩️Then (the
+  /// same night) the key's group was walked here for its members: a
+  /// second reading of where a linked row's pictures are, beside the
+  /// store's.
+  (CutId, LayerId) _homeOf(TrackId trackId, CutId cutId, LayerId layerId) {
+    final home = _project.linkRegistry.canonicalOf(
+      trackId: trackId,
+      cutId: cutId,
+      layerId: layerId,
+    );
+    return (home.cutId, home.layerId);
+  }
 }

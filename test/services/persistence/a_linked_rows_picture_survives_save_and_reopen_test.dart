@@ -1,139 +1,115 @@
 import 'dart:io';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/bitmap_surface.dart' show defaultCelTileSize;
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
-import 'package:anicel/src/models/frame.dart';
-import 'package:anicel/src/models/frame_id.dart';
-import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
-import 'package:anicel/src/models/layer_link_registry.dart';
-import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/services/brush_frame_store.dart' show CelRead;
-import 'package:anicel/src/services/editing/default_cut_helpers.dart'
-    show createBareCut;
+import 'package:anicel/src/services/brush_stroke_commit_data.dart';
+import 'package:anicel/src/services/commands/brush_stroke_history_command.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
-import 'package:anicel/src/ui/session/project_file_door.dart'
-    show SaveAsked, readProjectFile;
+import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/opened_session.dart';
 import '../../helpers/project_scratch_folder.dart';
 
 /// 🗣️a-drawing-is-gone-after-save-and-reopen (유저 2026-12-14:
 /// 「CSM14의 컷98의 B+1의 2번 프레임에서 그림 그리고 저장하면
 /// 다시열었을때 사라져있어. 이경우만 안되는건지 다른곳도 저장안되는건지는
-/// 모르겟는데」 · 「컷98은 컷95랑 겸용컷이라서 그쪽이 문제있을지도」): a
-/// stroke on any row, linked or not, is there when the file is opened again
-/// — and still there after an open that only saves.
+/// 모르겟는데」 · 「컷98은 컷95랑 겸용컷이라서 그쪽이 문제있을지도」 ·
+/// 「해당건 최대한 근본적/구조적으로 해결해줘」): a stroke on any row is
+/// there when the file is opened again — a linked cut's and its canonical's,
+/// a cut linked to none, a drawing row and the row attached to it, the
+/// first frame and the second — and after the link is undone
+/// (독립시키기), and after the cut is deleted and the delete undone.
 ///
-/// Laid as CSM_14's cuts 95 and 98 are: cut 95 the group's first member, its
-/// B and B+1 (B+1 mirrors B); cut 98 linked to them row for row, its B with
-/// a picture of its own cut 95's B does not list, and its B+1 that
-/// picture's mirror. A cut linked to none beside them.
+/// Drawn the way the canvas draws: the playhead stood on the cut, the row
+/// and the frame; the stroke on the key the canvas host edits
+/// (`activeBrushEditorSelection` — the host's `resolvedActiveFrameKey`
+/// with no key handed it), filed as the canvas files it
+/// (`BrushStrokeHistoryCommand` in one step with the auto frame's). The
+/// cuts are made by the verbs the app makes them by (겸용컷 생성 among
+/// them): a linked cut's own drawings join its base rows, and its attached
+/// row alone lists their mirrors — as CSM_14's cut 98 did, whose B+1 lost
+/// its stroke.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const canon = CutId('cut-95');
-  const member = CutId('cut-98');
-  const alone = CutId('cut-7');
-  const b95 = LayerId('b95');
-  const m95 = LayerId('m95');
-  const b98 = LayerId('b98');
-  const m98 = LayerId('m98');
-  const c7 = LayerId('c7');
-  const p1 = FrameId('p1');
-  const p4 = FrameId('p4');
-  const p327 = FrameId('p327');
-  const q1 = FrameId('q1');
-  final mirrorP1 = FrameId.mirror(under: m95, base: p1);
-  final mirrorP327 = FrameId.mirror(under: m95, base: p327);
 
-  Layer row(LayerId id, List<FrameId> pictures) => Layer(
-    id: id,
-    name: id.value,
-    frames: [for (final id in pictures) Frame(id: id, duration: 1)],
-  );
+  const rows = ['drawing', 'attached'];
+  const cuts = ['canonical', 'member', 'alone'];
+  final places = [
+    for (final cut in cuts)
+      for (final row in rows)
+        for (final frame in [0, 1]) (cut: cut, row: row, frame: frame),
+  ];
 
-  Project linkedProject() {
-    final project = createDefaultProject();
-    final track = project.tracks.first;
-    final first = track.cuts.first;
-    LayerLinkMember at(CutId cut, LayerId layer) =>
-        LayerLinkMember(trackId: track.id, cutId: cut, layerId: layer);
-    return project.copyWith(
-      tracks: [
-        track.copyWith(
-          cuts: [
-            first.copyWith(
-              id: canon,
-              name: '95',
-              layers: [
-                row(b95, [p1, p4]),
-                row(m95, [mirrorP1]),
-              ],
-            ),
-            createBareCut(cutId: member, name: '98').copyWith(
-              layers: [
-                row(b98, [p1, p327]),
-                row(m98, [mirrorP1, mirrorP327]),
-              ],
-            ),
-            createBareCut(cutId: alone, name: '7').copyWith(
-              layers: [
-                row(c7, [q1]),
-              ],
-            ),
-          ],
-        ),
-        ...project.tracks.skip(1),
-      ],
-      linkRegistry: LayerLinkRegistry(
-        groups: [
-          LayerLinkGroup(id: 'b', members: [at(canon, b95), at(member, b98)]),
-          LayerLinkGroup(id: 'm', members: [at(canon, m95), at(member, m98)]),
-        ],
-      ),
+  /// The row of [cut] that plays [role]: its first drawing row, or the row
+  /// attached to that.
+  LayerId rowOf(Cut cut, String role) {
+    final drawing = cut.layers.firstWhere(
+      (row) => row.kind.acceptsBrushInput && row.attachedToLayerId == null,
     );
+    return role == 'drawing'
+        ? drawing.id
+        : cut.layers.firstWhere((row) => row.attachedToLayerId == drawing.id).id;
   }
 
-  /// Every place a stroke lands, by the row it is drawn on.
-  final places = <String, (CutId, LayerId, FrameId)>{
-    'cut 95 B, a picture of its own': (canon, b95, p4),
-    'cut 98 B, a picture cut 95 shares': (member, b98, p1),
-    'cut 98 B, a picture of its own': (member, b98, p327),
-    'cut 98 B+1, a shared picture\'s mirror': (member, m98, mirrorP1),
-    'cut 98 B+1, its own picture\'s mirror': (member, m98, mirrorP327),
-    'a cut linked to none': (alone, c7, q1),
-  };
+  /// Each cut's paper: a few tiles, so a stroke and a save are quick.
+  const small = CanvasSize(width: 320, height: 180);
 
-  Future<EditorSessionManager> open(String path) async {
-    final read = await readProjectFile(path);
-    final session = EditorSessionManager(initialProject: read.project);
-    session.projectDoor.settle(read);
-    return session;
+  /// A project made by the app's verbs: a cut with two drawings and a row
+  /// attached to them; a cut linked to it (겸용컷) with two drawings of its
+  /// own; and a cut linked to none, laid the same — each by its name.
+  (EditorSessionManager, Map<String, CutId>) made() {
+    final s = EditorSessionManager(initialProject: createDefaultProject());
+    void twoDrawings() {
+      s.selectLayer(rowOf(s.requireActiveCut, 'drawing'));
+      for (final frame in [0, 1]) {
+        s.selectFrameIndex(frame);
+        s.createDrawingAtCurrentFrame();
+      }
+    }
+
+    s.cutVerbs.resizeActiveCutCanvas(small);
+    final canonical = s.requireActiveCut.id;
+    twoDrawings();
+    s.folders.addAttachedLayer(AttachedPlacement.above);
+    s.cutVerbs.createLinkedCutFromActiveCut(name: 'member');
+    final member = s.requireActiveCut.id;
+    twoDrawings();
+    s.cutVerbs.createCut(name: 'alone', canvasSize: small);
+    final alone = s.requireActiveCut.id;
+    twoDrawings();
+    s.folders.addAttachedLayer(AttachedPlacement.above);
+    return (s, {'canonical': canonical, 'member': member, 'alone': alone});
   }
 
-  Cut cutOf(EditorSessionManager session, CutId id) => [
-    for (final track in session.repository.requireProject().tracks)
-      ...track.cuts,
-  ].singleWhere((cut) => cut.id == id);
-
-  BrushFrameKey keyOf(EditorSessionManager session, String place) {
-    final (cut, layer, frame) = places[place]!;
-    return session.brushFrameKeyForCut(cutOf(session, cut), layer, frame);
+  /// The key the canvas edits with the playhead on [place].
+  BrushFrameKey? standOn(
+    EditorSessionManager s,
+    Map<String, CutId> ids,
+    ({String cut, String row, int frame}) place,
+  ) {
+    s.selectCut(ids[place.cut]!);
+    s.selectLayer(rowOf(s.requireActiveCut, place.row));
+    s.selectFrameIndex(place.frame);
+    return s.editingCanvas.activeBrushEditorSelection?.toBrushFrameKey();
   }
 
-  /// The pixels [place] shows ink on.
-  int inkedAt(EditorSessionManager session, String place) {
-    final surface = session.renderCaches.brushFrameStore.bakedSurfaceOrNull(
-      keyOf(session, place),
+  int inkOn(EditorSessionManager s, BrushFrameKey key) {
+    final surface = s.renderCaches.brushFrameStore.bakedSurfaceOrNull(
+      key,
       read: CelRead.look,
     );
     if (surface == null) {
@@ -150,102 +126,143 @@ void main() {
     return inked;
   }
 
-  void strokeAt(EditorSessionManager session, String place, int round) {
-    final (cut, _, _) = places[place]!;
-    final size = cutOf(session, cut).canvasSize;
-    var sequence = 0;
-    BrushFrameEditingCoordinator(
-      initialFrameKey: keyOf(session, place),
-      frameStore: session.renderCaches.brushFrameStore,
+  /// The ink each place shows, stood on as the canvas stands — -1 where
+  /// the canvas would edit no cel.
+  Map<String, int> inkOfEvery(
+    EditorSessionManager s,
+    Map<String, CutId> ids,
+  ) => {
+    for (final place in places)
+      '$place': switch (standOn(s, ids, place)) {
+        final key? => inkOn(s, key),
+        null => -1,
+      },
+  };
+
+  /// A stroke across [place] at a height of its [round], as the canvas
+  /// lands one on pen up.
+  void strokeOn(
+    EditorSessionManager s,
+    Map<String, CutId> ids,
+    ({String cut, String row, int frame}) place,
+    int round,
+  ) {
+    final key = standOn(s, ids, place)!;
+    final size = s.requireActiveCut.canvasSize;
+    final coordinator = BrushFrameEditingCoordinator(
+      initialFrameKey: key,
+      frameStore: s.renderCaches.brushFrameStore,
       sessionStore: BrushFrameEditSessionStore(
         canvasSize: size,
         tileSize: defaultCelTileSize,
       ),
       historyPolicy: const BrushHistoryPolicy(),
-    ).commitSourceStroke(
-      sourceDabs: [
-        for (var x = 0; x < size.width; x += 24)
-          BrushDab(
-            center: CanvasPoint(
-              x: x.toDouble(),
-              y: size.height * (0.2 + 0.1 * round),
-            ),
-            color: 0xFF2244CC,
-            size: 12,
-            opacity: 1,
-            flow: 1,
-            hardness: 1,
-            tipShape: BrushTipShape.round,
-            pressure: 1,
-            sequence: sequence++,
-          ),
-      ],
     );
+    s.pixelEditing.coordinator = coordinator;
+    var sequence = 0;
+    final stroke = BrushStrokeHistoryCommand.of(
+      coordinator: coordinator,
+      strokeData: BrushStrokeCommitData(
+        sourceDabs: [
+          for (var x = 0.0; x < size.width; x += 24)
+            BrushDab(
+              center: CanvasPoint(x: x, y: size.height * (0.2 + 0.3 * round)),
+              color: 0xFF2244CC,
+              size: 12,
+              opacity: 1,
+              flow: 1,
+              hardness: 1,
+              tipShape: BrushTipShape.round,
+              pressure: 1,
+              sequence: sequence++,
+            ),
+        ],
+      ),
+      cacheInvalidationSink: s.renderCaches.cacheInvalidationHub,
+    );
+    s.historyManager.executeAsOneStep(BrushStrokeHistoryCommand.label, [
+      ?s.autoFrame.takeAutoFrameForStroke(),
+      ?stroke,
+    ]);
   }
 
   late String path;
 
-  setUp(() async {
+  setUp(() {
     final folder = Directory.systemTemp.createTempSync('linked-rows');
     deleteAfterSessionEnds(folder);
     path = '${folder.path.replaceAll(r'\', '/')}/linked.anicel';
-    final session = EditorSessionManager(initialProject: linkedProject());
-    await session.projectDoor.saveProjectToFile(
-      path,
-      asked: SaveAsked.byAPerson,
-    );
-    session.dispose();
   });
 
-  test('🎯a stroke on every row — linked or not, its first member\'s or '
-      'another\'s, a picture or a mirror — is there when the file is '
-      'opened again', () async {
-    final drawn = <String, int>{};
-    final session = await open(path);
-    for (final (round, place) in places.keys.indexed) {
-      strokeAt(session, place, round);
-      drawn[place] = inkedAt(session, place);
+  /// Strokes on every place, [then] done to the project, strokes again;
+  /// saved and opened again — every place shows what it showed.
+  Future<void> drawnThenSavedAndOpened(
+    void Function(EditorSessionManager s, Map<String, CutId> ids)? then,
+  ) async {
+    final (s, ids) = made();
+    for (final place in places) {
+      strokeOn(s, ids, place, 0);
     }
-    expect(drawn.values, everyElement(greaterThan(0)), reason: '⛔premise');
-    await session.projectDoor.saveProjectToFile(
-      path,
-      asked: SaveAsked.byAPerson,
-    );
-    expect(
-      session.renderCaches.brushFrameStore.dirtyCelKeysSinceSave,
-      isEmpty,
-      reason: 'the save took every stroke',
-    );
-    session.dispose();
+    final before = inkOfEvery(s, ids);
+    expect(before.values, everyElement(greaterThan(0)), reason: '⛔premise');
+    if (then != null) {
+      then(s, ids);
+      expect(
+        inkOfEvery(s, ids),
+        before,
+        reason: 'what was done lost no drawing',
+      );
+    }
+    for (final place in places) {
+      strokeOn(s, ids, place, 1);
+    }
+    final drawn = inkOfEvery(s, ids);
+    await s.projectDoor.saveProjectToFile(path, asked: SaveAsked.byAPerson);
+    s.dispose();
 
-    final again = await open(path);
+    final again = await openedSession(path);
     addTearDown(again.dispose);
-    expect({for (final place in places.keys) place: inkedAt(again, place)}, drawn);
+    expect(inkOfEvery(again, ids), drawn);
+  }
+
+  test('🎯a stroke on every row — a linked cut\'s and its canonical\'s, a '
+      'cut linked to none; a drawing row and the row attached to it; the '
+      'first frame and the second — is there when the file is opened '
+      'again', () => drawnThenSavedAndOpened(null));
+
+  test('and after the linked cut is made independent (독립시키기)', () {
+    return drawnThenSavedAndOpened(
+      (s, ids) => s.cutVerbs.unlinkCuts([ids['member']!]),
+    );
+  });
+
+  test('and after the linked cut is deleted and the delete undone', () {
+    return drawnThenSavedAndOpened((s, ids) {
+      s.selectCut(ids['member']!);
+      s.cutVerbs.deleteActiveCut();
+      s.undo();
+    });
   });
 
   test('an open that only saves keeps them: what it reads it does not let '
       'go of', () async {
-    final drawn = <String, int>{};
-    final session = await open(path);
-    for (final (round, place) in places.keys.indexed) {
-      strokeAt(session, place, round);
-      drawn[place] = inkedAt(session, place);
+    final (s, ids) = made();
+    for (final place in places) {
+      strokeOn(s, ids, place, 0);
     }
-    await session.projectDoor.saveProjectToFile(
-      path,
-      asked: SaveAsked.byAPerson,
-    );
-    session.dispose();
+    final drawn = inkOfEvery(s, ids);
+    await s.projectDoor.saveProjectToFile(path, asked: SaveAsked.byAPerson);
+    s.dispose();
 
-    final opened = await open(path);
+    final opened = await openedSession(path);
     await opened.projectDoor.saveProjectToFile(
       path,
       asked: SaveAsked.byAPerson,
     );
     opened.dispose();
 
-    final again = await open(path);
+    final again = await openedSession(path);
     addTearDown(again.dispose);
-    expect({for (final place in places.keys) place: inkedAt(again, place)}, drawn);
+    expect(inkOfEvery(again, ids), drawn);
   });
 }

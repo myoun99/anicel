@@ -274,24 +274,6 @@ class LayerLinkRegistry {
     return groupOf(cutId: cutId, layerId: layerId)?.members.length ?? 1;
   }
 
-  /// The use sites that share (cut, layer)'s pictures: every member of its
-  /// group, or itself when unlinked — the rows a mirrored property edit
-  /// fans out to (`linkMirrorTargets`) and whose pictures are the group's
-  /// (`CelOwners`).
-  List<({CutId cutId, LayerId layerId})> useSitesOf({
-    required CutId cutId,
-    required LayerId layerId,
-  }) {
-    final group = groupOf(cutId: cutId, layerId: layerId);
-    if (group == null) {
-      return [(cutId: cutId, layerId: layerId)];
-    }
-    return [
-      for (final member in group.members)
-        (cutId: member.cutId, layerId: member.layerId),
-    ];
-  }
-
   /// Whether (cut, layer) shares its pictures with another use site — one
   /// bank of cels, a 동기컷's other selves among them.
   ///
