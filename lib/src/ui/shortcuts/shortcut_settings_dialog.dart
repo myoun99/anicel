@@ -578,6 +578,7 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
         Row(
           children: [
             _twirl(fold, open: _shelfOpen(shelf)),
+            ..._face(null),
             Expanded(
               child: Text(
                 _shelfName(shelf),
@@ -603,6 +604,7 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
       Row(
         children: [
           _twirl(bundle, open: _openBundles.contains(bundle)),
+          ..._face(null),
           Expanded(
             child: Text(
               brushRootSectionLabel,
@@ -1423,6 +1425,17 @@ Widget _twirl(String bundle, {required bool open}) => LayerFoldTwirl(
   onToggle: null,
 );
 
+/// What stands before a line's words: [action]'s face in its room and a
+/// gap — the room alone on a heading, so every line's words start where
+/// those of the line it folds under do.
+///
+/// 🗣️the-shortcut-window-shows-each-actions-icon (유저 2026-12-14):
+/// 「아래 목록의 브러시 툴 쪽도 브러시아이콘+브러시 툴」.
+List<Widget> _face(EditorActionDefinition? action) => [
+  ActionIconSlot(action),
+  const SizedBox(width: 6),
+];
+
 /// What a recording writes while it waits for its key — a row's, or the
 /// search's (I-168): the one sentence, in the program language — [inset]
 /// from what stands beside it on a row.
@@ -1780,12 +1793,7 @@ class _ActionRow extends StatelessWidget {
           final row = Row(
             children: [
               if (folds != null) _twirl(folds, open: bundleOpen),
-              // 🗣️the-shortcut-window-shows-each-actions-icon (유저
-              // 2026-12-14): 「아래 목록의 브러시 툴 쪽도 브러시아이콘+브러시
-              // 툴」 — its icon before its name, the room kept where it has
-              // none.
-              ActionIconSlot(definition),
-              const SizedBox(width: 6),
+              ..._face(definition),
               // 🗣️Q2 a: 「목록에서 동작을 키 위로 끌어 놓아 지정」 — the
               // name is the grip: a drag that starts on it is the row's
               // (control_press_claim.dart), and it drops on a key of the

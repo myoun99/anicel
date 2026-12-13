@@ -92,6 +92,13 @@ const IconData _effect = Icons.auto_fix_high_outlined;
 /// layers' own.
 const IconData _solo = Icons.center_focus_strong_outlined;
 
+/// The ＋ of every action that adds. Its accent (유저 2026-08-10: 「＋가있는
+/// 모든곳. 공통적으로」) is the button's to paint — each button that reads
+/// one of these wears AppColors.addGlyph or `accent: true`, which
+/// add_glyph_accent_test holds it to. The shortcut window's list and a
+/// key's tooltip name it among peers, as a menu row does, and do not.
+const IconData _add = Icons.add;
+
 final Map<String, IconData> _icons = {
   // Playback (playback_transport_controls.dart) — the resting face of the
   // ones that turn while they run.
@@ -165,8 +172,8 @@ final Map<String, IconData> _icons = {
   EditorActionIds.textCentreAcross: Icons.align_horizontal_center,
   EditorActionIds.textCentreDown: Icons.align_vertical_center,
   // The guide panel's adds (guide_panels.dart).
-  EditorActionIds.guideAddSymmetry: Icons.add,
-  EditorActionIds.guideAddPerspective: Icons.add,
+  EditorActionIds.guideAddSymmetry: _add,
+  EditorActionIds.guideAddPerspective: _add,
   // The transform box's pill (canvas_target_pill.dart).
   EditorActionIds.selectionTransformCancel: Icons.close,
   // The view (viewport_bottom_bar_build.dart).
@@ -179,8 +186,8 @@ final Map<String, IconData> _icons = {
   EditorActionIds.canvasZoomOut: Icons.zoom_out,
   EditorActionIds.cameraViewToggle: Icons.videocam_outlined,
   // The frame pill (timeline_pill_buttons.dart).
-  EditorActionIds.frameNewDrawing: Icons.add,
-  EditorActionIds.layerAdd: Icons.add,
+  EditorActionIds.frameNewDrawing: _add,
+  EditorActionIds.layerAdd: _add,
   EditorActionIds.frameBlankExposure: Icons.close,
   EditorActionIds.frameToggleMarkOne: inbetweenMarkIcon(InbetweenMark.one),
   EditorActionIds.frameToggleMarkTwo: inbetweenMarkIcon(InbetweenMark.two),
@@ -195,7 +202,7 @@ final Map<String, IconData> _icons = {
   EditorActionIds.rulerMarkerEdit: Icons.bookmark_add_outlined,
   EditorActionIds.timelineOrientationToggle: Icons.swap_horiz,
   // The cut pill (cut_command_group.dart).
-  EditorActionIds.cutNew: Icons.add,
+  EditorActionIds.cutNew: _add,
   EditorActionIds.cutRename: Icons.drive_file_rename_outline,
   EditorActionIds.cutEditNote: Icons.note_alt_outlined,
   EditorActionIds.cutSettings: Icons.tune,
@@ -269,11 +276,13 @@ Widget? editorActionFaceOf(EditorActionDefinition action) =>
 
 /// [action]'s face in the room of one at [size] — the room kept where it
 /// has none, so every name it stands before starts at one place (the app's
-/// no-UI-that-pops-into-existence rule).
+/// no-UI-that-pops-into-existence rule). With no [action] — a list's
+/// heading — only the room, so the heading's words start where its rows'
+/// do.
 class ActionIconSlot extends StatelessWidget {
   const ActionIconSlot(this.action, {super.key, this.size = 18});
 
-  final EditorActionDefinition action;
+  final EditorActionDefinition? action;
   final double size;
 
   @override
@@ -281,7 +290,10 @@ class ActionIconSlot extends StatelessWidget {
     dimension: size,
     child: IconTheme.merge(
       data: IconThemeData(size: size),
-      child: editorActionFaceOf(action) ?? const SizedBox.shrink(),
+      child: switch (action) {
+        final action? => editorActionFaceOf(action),
+        null => null,
+      } ?? const SizedBox.shrink(),
     ),
   );
 }
