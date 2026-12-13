@@ -57,3 +57,4 @@
 - On iPhone and iPad, the start of a stroke drawn with a finger has been reworked to follow the curve the finger took. Even a circle used to start as straight pieces.
 - On Android, the O.L grey of an XDTS sheet now paints evenly. A faint line used to show along the rectangle's diagonal.
 - On Linux, AAC sounds with a low sample rate (24 kHz and under) and 5.1-channel AAC sounds (a movie's sound included) now play. They could not be read. On other devices too the app now reads such sounds itself, so they sound the same on every device.
+- With "Stabilizer" on at 0, the line now follows the way the pen (or mouse) went. It used to jump or hook where the way turned.

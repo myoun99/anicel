@@ -57,3 +57,4 @@
 - Sur iPhone et iPad, le début d'un trait tracé au doigt a été revu pour suivre la courbe parcourue par le doigt. Même un cercle commençait par des segments droits.
 - Sur Android, le gris O.L d'une feuille XDTS se peint maintenant uniformément. Une ligne pâle transparaissait le long de la diagonale du rectangle.
 - Sous Linux, les sons AAC à faible fréquence d'échantillonnage (24 kHz et moins) et les sons AAC en 5.1 canaux (le son des films compris) se lisent maintenant. Ils ne pouvaient pas être lus. Sur les autres appareils aussi, l'application lit elle-même ces sons, qui sonnent donc pareil sur tous les appareils.
+- Avec « Stabilisateur » activé à 0, le trait suit maintenant le chemin du stylet (ou de la souris). Il sautait ou faisait un crochet là où le chemin tournait.
