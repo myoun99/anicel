@@ -271,9 +271,12 @@ class MediaPlacementDrag {
   }
 
   /// The row the file at [path] would make in a gap of the layer area, the
-  /// [index]th of the drop's — each with an id of its own, as rows are.
+  /// [index]th of the drop's — each with an id of its own, as rows are; the
+  /// first the one a drop of one file makes.
   Layer _slotRowOf(String path, int index) {
-    final id = LayerId('${_previewRowId.value}-$index');
+    final id = index == 0
+        ? _previewRowId
+        : LayerId('${_previewRowId.value}-$index');
     final count = _cellsFor(path) ?? 1;
     final kind = (_assetFor(path)?.preset ?? const MediaPreset()).pictureKind;
     final cut = _cutFrameCount();

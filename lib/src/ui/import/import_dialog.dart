@@ -1873,14 +1873,13 @@ class _ImportDialogState extends State<ImportDialog> {
         ),
       );
       within(0);
-      final kind = mediaAssetKindForPath(path);
       if (!await _readsForPlacement(path, tally)) {
         continue;
       }
       if (!mounted) {
         return false;
       }
-      await _placeOneFile(path, kind, tally, within, spot: spot);
+      await _placeOneFile(path, tally, within, spot: spot);
       // The next file lands where this one ended (🗣️F-702-Q3 「고른 것
       // 전부를 풀의 순서대로 이어 놓기」).
       if (spot != null) {
@@ -1931,11 +1930,11 @@ class _ImportDialogState extends State<ImportDialog> {
   /// and the loop moves on (the image path's per-file contract).
   Future<void> _placeOneFile(
     String path,
-    MediaAssetKind? kind,
     _ImportTally tally,
     void Function(double) within, {
     required ImportLayerSpot? spot,
   }) async {
+    final kind = mediaAssetKindForPath(path);
     final fileReport = _FileReport(within, (step) => _step.value = step);
     final bool ok;
     try {
