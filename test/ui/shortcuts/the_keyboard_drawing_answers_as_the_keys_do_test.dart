@@ -221,6 +221,26 @@ void main() {
       expect(boardOf(KeyboardBoard.jis), findsNothing);
     });
 
+    // 관제 (12-13, card on-windows-a-jis-symbol-key-is-named-by-its-us-twin):
+    // 「그림은 고른 배열로 법에 묻기」 — the keys of the board switched to are
+    // read on it, not on the one drawn before.
+    testWidgets('a board switched to is read on its own keys — US\'s \' key '
+        'is no ^, though JIS\'s ^ arrives under its name', (tester) async {
+      final bindings = await pump(tester, machine: KeyboardBoard.jis);
+      bindings.setActivators(save, const [
+        SingleActivator(LogicalKeyboardKey.caret),
+      ]);
+      await tester.pump();
+      final file = placeColoursOf(ShortcutShelf.file).fill;
+      expect(fillOf(tester, 'caret'), file);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('shortcut-board-pick-us')),
+      );
+      await tester.pump();
+      expect(fillOf(tester, 'quote'), isNot(file));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
     testWidgets('a key\'s face is the colour of the place what it presses '
         'stands in', (tester) async {
       final bindings = await pump(tester, machine: KeyboardBoard.us);

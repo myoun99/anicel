@@ -240,6 +240,12 @@ void law() {
     ];
     expect(drawnAt(KeyboardBoard.us, '6', shift), contains(turnRight));
     expect(
+      drawnAt(KeyboardBoard.us, '2', const Held(control: true, shift: true)),
+      contains(straighten),
+      reason: 'US types @ on Shift+2 — under Ctrl no character tells it: '
+          'the board drawn does',
+    );
+    expect(
       drawnAt(KeyboardBoard.jis, 'caret', Held.none),
       contains(turnRight),
     );

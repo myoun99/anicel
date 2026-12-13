@@ -1451,8 +1451,14 @@ final _bodies = cloneBodies('lib');
 /// enum, the one picked lit. Read: the shape `PillStrip` asks of every
 /// caller — the strip is the one algorithm, each caller names its values
 /// and what a press sets; not merged by the rule of three.
+///
+/// 205 → 204 (2026-12-13, jis-symbol-keys — card
+/// on-windows-a-jis-symbol-key-is-named-by-its-us-twin). 🔬`near_clones.dart
+/// --top 400` on the lane over its base (`3da1cc458`): one gone, none added
+/// — `_headerBoxes | _boardSwitch`: a board switched to lets the drawing's
+/// reading go too, now that the keys are read on the board drawn.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 205;
+  const ceiling = 204;
 
   test(
     'near-miss copies across bodies do not grow past their count',
