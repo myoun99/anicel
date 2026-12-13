@@ -5,6 +5,7 @@
 // rows (85914c92f, the-section-ui-vanishes-from-the-timeline-and-conte-
 // panels). Each boundary laying a tick now tells it its box, from the first
 // time it is laid and every time after.
+import 'package:anicel/src/ui/widgets/live_sheet.dart';
 import 'package:anicel/src/ui/widgets/still_raster.dart';
 import 'package:anicel/src/ui/widgets/tick_layer.dart';
 import 'package:flutter/material.dart';
@@ -68,6 +69,22 @@ void main() {
       tester,
       (child) => TickLayer(child: child),
     );
+  });
+
+  testWidgets('a live sheet lays its two sheets as large as itself', (
+    tester,
+  ) async {
+    final box = ValueNotifier(const Size(100, 50));
+    addTearDown(box.dispose);
+    await tester.pumpWidget(sized(box, (child) => LiveSheet(child: child)));
+    List<Size> sheets() => [
+      for (final tick in tester.layers.whereType<TickSceneLayer>()) tick.size,
+    ];
+    expect(sheets(), [const Size(100, 50), const Size(100, 50)]);
+
+    box.value = const Size(160, 90);
+    await tester.pump();
+    expect(sheets(), [const Size(160, 90), const Size(160, 90)]);
   });
 
   testWidgets('a region inside a region does the same — the tick the outer '
