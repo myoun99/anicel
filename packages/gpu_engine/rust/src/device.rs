@@ -1020,8 +1020,9 @@ impl Engine {
     }
 
     /// Opens on the platform's first adapter — `flutter test`'s, where no
-    /// Flutter names one — asking what the app asks of its own ([`asked`]),
-    /// as 1099 did.
+    /// Flutter names one — asking of the limits the kernels' sources fix
+    /// only what they use ([`used`]), as cargo's tests do
+    /// ([`Self::open_first`]).
     ///
     /// 🚨관제 2026-11-24 12:1x (card bundled-files-find-the-engine-already-open,
     /// from the experiment 관제 set 2026-11-23 20:1x): [`used`]'s limits were
@@ -1037,9 +1038,13 @@ impl Engine {
     /// cargo's tests keep [`Self::open_first`], so a kernel that uses more
     /// is still refused in its own test.
     ///
-    /// 🧪EXPERIMENT, NOT TO LAND (2026-12-13, the card above): asks
-    /// [`used`] again, so the tester's crash on lavapipe can be caught with
-    /// its stack.
+    /// 🚧관제 2026-12-13 12:09 (the card above): the crash did not come back
+    /// where it could be caught. With [`used`] asked again, the keys test
+    /// ran green alone on WSL's lavapipe — mesa 25.2.8 and 26.0.8, the CI
+    /// runners' — so the kernels since 11-23 may be why it stands now. CI
+    /// is the experiment that is left: the first bundle after build 1110
+    /// carries this, and its Linux shards are read. Green, and this stays;
+    /// red, and [`asked`] comes back with the stack the run left.
     #[cfg(not(test))]
     fn open_for_flutter_test() -> Option<Self> {
         Self::first_within(|most| asked(most).map(used))
