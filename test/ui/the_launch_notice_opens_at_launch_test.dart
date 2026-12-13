@@ -47,7 +47,7 @@ class _LateKorean extends AppLanguageSettingsStore {
   Future<void> save(AppLanguageSettings settings) async {}
 }
 
-/// A round's build: its notice says what the file says.
+/// A round's build: each section says its own name.
 final _content = LaunchNoticeContent(
   (language, section) => '## ${section.name} ${language.name}',
   number: '1091',
@@ -286,7 +286,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(_window, findsOneWidget);
     expect(find.text('안내 · dev'), findsOneWidget);
-    expect(find.text('notice ko'), findsOneWidget);
+    expect(find.text('feedback ko'), findsOneWidget);
   });
 
   testWidgets('the question waits for the saved language too, and asks in '
