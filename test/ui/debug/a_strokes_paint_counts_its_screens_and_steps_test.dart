@@ -11,6 +11,7 @@ import 'package:anicel/src/ui/home_page.dart';
 
 import '../../helpers/a_shown_surface.dart';
 import '../../helpers/panel_finders.dart' show visibleCanvasPoint;
+import '../../helpers/settle_async.dart';
 
 /// 🔬A STROKE'S FRAMES COUNT WHAT THEY SPEND DRAWING THE CANVAS'S SCREEN
 /// AND WRITING THE STROKE'S STEPS INTO ITS PICTURE ([UiWorkClock]) — what
@@ -35,12 +36,12 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
     await tester.pumpAndSettle();
     // The canvas's screen opens on the engine, in real time.
-    for (var wait = 0; wait < 3; wait += 1) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 300)),
-      );
-      await tester.pump(const Duration(milliseconds: 16));
-    }
+    await lendBothClocks(
+      tester,
+      rounds: 3,
+      beat: const Duration(milliseconds: 300),
+      step: const Duration(milliseconds: 16),
+    );
     await tester.pumpAndSettle();
     final (screens, steps) = (
       UiWorkClock.spent(UiWork.screens),
