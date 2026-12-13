@@ -24,8 +24,9 @@ import 'viewer_ink_keys.dart';
 /// lists it among its pictures ([Layer.frames]): a cut that leaves takes
 /// its rows' pictures, a row that leaves takes its own, and a picture the
 /// row lets go of (its last block deleted, F-136) goes. A linked row's
-/// pictures are kept under its group's first member, which lists every one
-/// of them (`canonicalOf`), and a linked cut's survive it — the canonical's
+/// pictures are kept under its group's first member (`canonicalOf`) and
+/// are the group's: a picture any member row lists is held
+/// ([_picturesListedAt]) — and a linked cut's survive it — the canonical's
 /// cels re-key onto the member that takes over (`linksWithoutCuts`). A
 /// picture a row lists and no block shows is the row's still.
 ///
@@ -122,12 +123,42 @@ class CelOwners {
     return _unreadTracks.contains(key.trackId);
   }
 
-  /// The pictures the row [layerId] of [cutId] lists — none where the cut
-  /// or the row is gone.
+  /// The pictures the row [layerId] of [cutId] lists — with every row it
+  /// is linked with, whose pictures are kept under one key (the store's
+  /// `canonicalCelKey`) — none where the cut or the row is gone.
+  ///
+  /// 🚨A LINKED ROW'S PICTURES ARE ITS GROUP'S, whichever member lists them
+  /// (card a-drawing-is-gone-after-save-and-reopen, 유저 2026-12-14:
+  /// 「CSM14의 컷98의 B+1의 2번 프레임에서 그림 그리고 저장하면
+  /// 다시열었을때 사라져있어」 · 「컷98은 컷95랑 겸용컷」). ↩️The group's
+  /// first member alone was asked, as if it listed every one: cut 98's B+1
+  /// listed the mirror of a picture its B made and cut 95's did not, so the
+  /// stroke kept under cut 95's key was no one's — every save left it
+  /// out, and every open would have let it go.
   Set<FrameId> _picturesListedAt(CutId cutId, LayerId layerId) =>
       _listed[(cutId, layerId)] ??= {
-        for (final Frame(:id)
-            in _rowsOfCut[cutId]?.byId(layerId)?.frames ?? const <Frame>[])
-          id,
+        for (final row in _sharersOf(cutId, layerId))
+          for (final Frame(:id)
+              in _rowsOfCut[row.cutId]?.byId(row.layerId)?.frames ??
+                  const <Frame>[])
+            id,
       };
+
+  /// The rows that share the row [layerId] of [cutId]'s pictures: its
+  /// link group's members, or the row alone.
+  Iterable<({CutId cutId, LayerId layerId})> _sharersOf(
+    CutId cutId,
+    LayerId layerId,
+  ) {
+    final group = _project.linkRegistry.groupOf(
+      cutId: cutId,
+      layerId: layerId,
+    );
+    return group == null
+        ? [(cutId: cutId, layerId: layerId)]
+        : [
+            for (final member in group.members)
+              (cutId: member.cutId, layerId: member.layerId),
+          ];
+  }
 }
