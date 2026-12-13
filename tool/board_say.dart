@@ -315,6 +315,65 @@ String? endedCardRefusal(
       '`"at":"정정"` 을 붙이세요.';
 }
 
+/// The questions waiting on an answer, by id → title: a card that asks
+/// ([cardAsks]), already carries its options, and has not ended
+/// ([endedCards] — an answered question has).
+Map<String, String> standingQuestions(
+  List<BoardCard> cards,
+  Map<String, String> ended,
+) =>
+    {
+      for (final c in cards)
+        if (cardAsks(c) && c.options.isNotEmpty && !ended.containsKey(c.id))
+          c.id: c.title,
+    };
+
+/// The next question number free beside [id]: `X-Q3` → `X-Q<highest + 1>`
+/// among [ids], every `X-Q<n>` counted.
+String nextQuestionId(String id, Iterable<String> ids) {
+  final base = id.replaceFirst(RegExp(r'-Q\d+$'), '');
+  final numbered = RegExp('^${RegExp.escape(base)}-Q(\\d+)\$');
+  var top = 0;
+  for (final other in ids) {
+    final n = int.parse(numbered.firstMatch(other)?.group(1) ?? '0');
+    if (n > top) top = n;
+  }
+  return '$base-Q${top + 1}';
+}
+
+/// What is wrong with raising a question where one already waits, or null.
+///
+/// 🚨A QUESTION WAITING ON THE USER IS NOT WRITTEN OVER (2026-12-14). Two
+/// sessions numbered a question on release-train-after-launch the same:
+/// mine (-Q5, 00:54, how to check the Linux build) and 관제's an hour later
+/// (-Q5, 01:06, whether to hold build 1110). The second line merged onto
+/// the first — one card, the later title and options — so the user saw
+/// one question and answered it, and the other was gone without a word.
+/// 관제 found it and raised it again as -Q6.
+/// ⚠️What counts is a line that brings OPTIONS: that is what raises a
+/// question. A line that only adds a field, or fills in a question
+/// written before its options, raises nothing. ⚠️Changing the question on
+/// purpose is legitimate — `정정` says so, as on an ended card.
+String? standingQuestionRefusal(
+  Map<String, dynamic> json,
+  int lineNo,
+  Map<String, String> standing,
+  Iterable<String> ids,
+) {
+  final options = json['options'];
+  if (options is! List || options.isEmpty) return null;
+  final id = '${json['id'] ?? ''}';
+  final title = standing[id];
+  if (title == null) return null;
+  if ('${json['at'] ?? ''}'.trim() == '정정') return null;
+  return '$lineNo번째 줄: 「$id」 에는 답을 기다리는 질문이 이미 서 있습니다'
+      '(「$title」).\n'
+      '  그 위에 선택지를 쓰면 앞 질문이 사라집니다 — 유저 화면엔 뒤 질문 하나만 '
+      '남습니다.\n'
+      '  ⇒ 새 질문이면 **${nextQuestionId(id, ids)}** 를 쓰세요. 이 질문을 '
+      '고치는 것이면 `"at":"정정"` 을 붙이세요.';
+}
+
 /// The cards that claim a PR — [prsQuotedInProse] asks nothing of those.
 Set<String> claimingCards(List<BoardCard> cards) => {
       for (final c in cards)
@@ -442,6 +501,8 @@ Map<String, String> lawCares(List<BoardCard> cards) => {
   Map<String, Map<String, BoardLog>> letters = const {},
   Set<String> holders = const {},
   Set<String> claimed = const {},
+  Map<String, String> standing = const {},
+  Set<String> ids = const {},
 }) {
   final records = <Map<String, dynamic>>[];
   final warnings = <String>[];
@@ -470,6 +531,7 @@ Map<String, String> lawCares(List<BoardCard> cards) => {
     }
     final why = recordRefusal(json, lineNo) ??
         endedCardRefusal(json, lineNo, ended) ??
+        standingQuestionRefusal(json, lineNo, standing, ids) ??
         recordCardRefusal(json, lineNo, inRecords) ??
         readMarkRefusal(json, lineNo, letters) ??
         quotedPrRefusal(json, lineNo, claimedAfter);
@@ -525,10 +587,13 @@ typedef BoardSaid = ({
 /// because there is nothing else to run.
 BoardSaid sayToRecords(File records, List<String> lines, DateTime now) {
   final cards = readBoard(records);
+  final ended = endedCards(cards);
   final result = boardSayAppend(
     lines,
     now,
-    ended: endedCards(cards),
+    ended: ended,
+    standing: standingQuestions(cards, ended),
+    ids: {for (final c in cards) c.id},
     inRecords: recordCards(cards),
     lawCare: lawCares(cards),
     letters: lettersByStamp(cards),
