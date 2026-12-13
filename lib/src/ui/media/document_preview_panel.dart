@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -156,9 +157,10 @@ class _DocumentPreviewPanelState extends State<DocumentPreviewPanel> {
       coordinator: null,
       availableFrameKeys: const [],
       cacheInvalidationSink: _cacheInvalidationSink,
+      // The page whole, as the viewer hands its book (F-703 there).
       canvasSize: CanvasSize(
-        width: canvas.width.ceil().clamp(1, 1 << 14).toInt(),
-        height: canvas.height.ceil().clamp(1, 1 << 14).toInt(),
+        width: math.max(1, canvas.width.ceil()),
+        height: math.max(1, canvas.height.ceil()),
       ),
       unframedFit: paper,
       fitFocusRect: paper,

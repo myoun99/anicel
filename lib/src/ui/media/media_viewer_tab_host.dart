@@ -1,5 +1,6 @@
 import '../widgets/empty_state_text.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -1566,9 +1567,14 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
       coordinator: null,
       availableFrameKeys: const [],
       cacheInvalidationSink: _cacheInvalidationSink,
+      // The book whole, as the conte paper hands its own: no pixel is kept
+      // on this canvas, and what it spans is the wall the cut's outline is
+      // shown inside. ↩️It was cut at 16384 a side — and 🗣️F-703 (유저
+      // 2026-12-13): on a 187-page scanned conte the outline being drawn
+      // vanished on every page past the ninth, the cut still made.
       canvasSize: CanvasSize(
-        width: canvas.width.ceil().clamp(1, 1 << 14).toInt(),
-        height: canvas.height.ceil().clamp(1, 1 << 14).toInt(),
+        width: math.max(1, canvas.width.ceil()),
+        height: math.max(1, canvas.height.ceil()),
       ),
       viewport: widget.viewport,
       viewportController: widget.viewportController,
