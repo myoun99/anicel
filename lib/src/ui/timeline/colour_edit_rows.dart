@@ -168,14 +168,7 @@ class ColourEditRows {
     label: editorActionLabel(pixelVerbActionIdFor(verb)),
     // I-192: the fill's bucket and the eyedropper's dropper are held in the
     // hand chosen, as the tools' own buttons wear them.
-    glyph: switch (verb) {
-      CelPixelVerb.replaceColour || CelPixelVerb.keepColour => HeldToolGlyph(
-        editorActionGlyph(pixelVerbActionIdFor(verb))!,
-      ),
-      CelPixelVerb.clearPixels ||
-      CelPixelVerb.binarize ||
-      CelPixelVerb.deleteColour => null,
-    },
+    glyph: _heldFaces[verb],
     icon: switch (verb) {
       CelPixelVerb.replaceColour || CelPixelVerb.keepColour => null,
       CelPixelVerb.clearPixels ||
@@ -292,3 +285,12 @@ class ColourEditRows {
     );
   }
 }
+
+/// The verbs whose row wears a drawn glyph: the fill's bucket and the
+/// eyedropper's dropper, as the tools' own buttons wear them, held in the
+/// hand chosen. Made once, as the const glyphs they were: the canvas's
+/// pill wears the very glyph its list's row names.
+final Map<CelPixelVerb, Widget> _heldFaces = {
+  for (final verb in [CelPixelVerb.replaceColour, CelPixelVerb.keepColour])
+    verb: HeldToolGlyph(editorActionGlyph(pixelVerbActionIdFor(verb))!),
+};

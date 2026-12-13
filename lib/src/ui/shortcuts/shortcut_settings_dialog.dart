@@ -1432,9 +1432,15 @@ Widget _twirl(String bundle, {required bool open}) => LayerFoldTwirl(
 /// 🗣️the-shortcut-window-shows-each-actions-icon (유저 2026-12-14):
 /// 「아래 목록의 브러시 툴 쪽도 브러시아이콘+브러시 툴」.
 List<Widget> _face(EditorActionDefinition? action) => [
-  ActionIconSlot(action),
-  const SizedBox(width: 6),
+  ActionIconSlot(action, size: _faceSize),
+  const SizedBox(width: _faceGap),
 ];
+
+const double _faceSize = 18;
+const double _faceGap = 6;
+
+/// How wide [_face] stands.
+const double _faceRoom = _faceSize + _faceGap;
 
 /// What a recording writes while it waits for its key — a row's, or the
 /// search's (I-168): the one sentence, in the program language — [inset]
@@ -1832,7 +1838,9 @@ class _ActionRow extends StatelessWidget {
               ),
               ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxWidth: constraints.maxWidth * _keysShare,
+                  // The share was measured on rows with no face: its room
+                  // comes off the row before the keys take theirs.
+                  maxWidth: (constraints.maxWidth - _faceRoom) * _keysShare,
                 ),
                 child: Wrap(
                   alignment: WrapAlignment.end,

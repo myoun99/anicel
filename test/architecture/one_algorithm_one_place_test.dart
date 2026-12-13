@@ -1464,8 +1464,16 @@ final _bodies = cloneBodies('lib');
 /// ProjectAudio.projectHasAnyAudio` (72%): the export's conte cells found
 /// their cut by a walk of the tracks' cuts by hand, and ask the one walk
 /// (`cutPositionOnCurrentTimeline`) now.
+///
+/// 203 → 202 (2026-12-14, the-shortcut-window-shows-each-actions-icon).
+/// 🔬`near_clones.dart --top 400` on the lane over master (`a7899ec6d`):
+/// one gone, none added — `_addEffectItem | _addSoundPresetItem`
+/// (timeline_bar_menus.dart): both spelled the one effect glyph, and each
+/// reads its action's face from the one 「동작 → 아이콘」 table now. Read:
+/// the alikeness fell below the line, nothing was merged — the two rows
+/// are `PanelFlyoutItem`'s shape, each with its own words and verb.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 203;
+  const ceiling = 202;
 
   test(
     'near-miss copies across bodies do not grow past their count',
