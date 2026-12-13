@@ -6,7 +6,11 @@ import '../../models/app_language.dart';
 import '../../native/windows_keyboard_type.dart';
 import '../../services/flutter_test_run.dart';
 import 'shortcut_activator_codec.dart'
-    show isModifiersAlone, modifiersAloneActivator, singleActivatorLabel;
+    show
+        characterNamedBy,
+        isModifiersAlone,
+        modifiersAloneActivator,
+        singleActivatorLabel;
 
 /// The keyboards the shortcut window draws — a physical arrangement and
 /// the letters printed on it.
@@ -130,15 +134,18 @@ enum KeyboardBoard {
   /// its own name is none of the key's: empty (無変換 is 「Key with ID
   /// 0x0160000001d」), or a character the key neither types nor prints —
   /// the engine hands a virtual key on as one (かな 0xF2 is Ò, ろ 0xE2 Â;
-  /// measured, [KeyCap.heard]). Null for any other key.
+  /// measured, [KeyCap.heard]). Null for any other key — and for one that
+  /// names a character (`characterNamedBy`): a binding of `quote` is the
+  /// ' it names, though JIS's ^ is handed as it.
   String? printedNameOf(LogicalKeyboardKey key, TargetPlatform platform) {
     final cap = capHeardAs(key, platform);
     final own = key.keyLabel;
     final ownIsNone =
-        own.isEmpty ||
-        (own.runes.length == 1 &&
-            cap?.types?.toUpperCase() != own &&
-            cap?.label != own);
+        characterNamedBy(key) == null &&
+        (own.isEmpty ||
+            (own.runes.length == 1 &&
+                cap?.types?.toUpperCase() != own &&
+                cap?.label != own));
     return ownIsNone ? cap?.label : null;
   }
 }
@@ -295,12 +302,13 @@ final class KeyCap {
   /// 🔬MEASURED (2026-12-13, the Surface, a Japanese keyboard, scan codes
   /// through `SendInput` into the shortcut window's search by key): the
   /// engine names a symbol key by its virtual key's US meaning, not by the
-  /// character the layout prints on it — on JIS the ^ key is
-  /// `quoteSingle`, @ is `backquote`, : is `semicolon` and ; is `equal`; ろ
-  /// is the key 0xE2, かな 0xF2, 無変換 the Windows key 0x1D, and 変換
-  /// `convert`. ↩️Written `quote` till 12-13 — Flutter's `quote` is the "
-  /// key (0x22): the search by key wrote ' (the key 0x27), which no one
-  /// matched against the table till its law was pressed.
+  /// character the layout prints on it — on JIS the ^ key is `quote`, @ is
+  /// `backquote`, : is `semicolon` and ; is `equal`; ろ is the key 0xE2,
+  /// かな 0xF2, 無変換 the Windows key 0x1D, and 変換 `convert`.
+  /// 🔬Read again the same evening off the app's own key manager (a debug
+  /// build, a print hot-reloaded in): ^ is the key 0x22 typing '^' — Flutter
+  /// calls 0x22 `quote` and labels it ", while on Windows it is the US '
+  /// key (`characterNamedBy`).
   final LogicalKeyboardKey? heard;
 
   /// The key a binding names it by — what the app's shortcuts store, the
@@ -308,8 +316,8 @@ final class KeyCap {
   /// types, where it is its board's key of that character
   /// ([KeyboardBoard.capTyping]), and otherwise the one [heard] — null with
   /// it. 🚨A KEY IS THE CHARACTER IT TYPES (`pressableForms`): JIS's ^ key
-  /// records as `caret`, never as the `quoteSingle` Windows hands it as —
-  /// that is the US ' key, and a file carries it to a US machine as one.
+  /// records as `caret`, never as the `quote` Windows hands it as — that
+  /// is the US ' key, and a file carries it to a US machine as one.
   final LogicalKeyboardKey? named;
 
   /// The characters it types, and typed under Shift.
@@ -391,7 +399,7 @@ const Map<String?, LogicalKeyboardKey> _keyTyping = {
   ']': LogicalKeyboardKey.bracketRight,
   '\\': LogicalKeyboardKey.backslash,
   ';': LogicalKeyboardKey.semicolon,
-  "'": LogicalKeyboardKey.quoteSingle,
+  "'": LogicalKeyboardKey.quote,
   ',': LogicalKeyboardKey.comma,
   '.': LogicalKeyboardKey.period,
   '/': LogicalKeyboardKey.slash,
@@ -556,7 +564,7 @@ List<List<_Laid>> _ansiRows(List<_Laid> bottom) => [
     const _Laid.key('Caps', 'Caps', LogicalKeyboardKey.capsLock, width: 1.75),
     ..._letters('ASDFGHJKL'),
     const _Laid.typing('semi', ';', ':', LogicalKeyboardKey.semicolon),
-    const _Laid.typing('quote', "'", '"', LogicalKeyboardKey.quoteSingle),
+    const _Laid.typing('quote', "'", '"', LogicalKeyboardKey.quote),
     const _Laid.key('Enter', 'Enter', LogicalKeyboardKey.enter, width: 2.25),
   ],
   [
@@ -616,7 +624,7 @@ final List<List<_Laid>> _jisRows = [
     const _Laid.key('Hankaku', '半/全', null, offOnWindows: true),
     ..._digits('!"#\$%&\'() '),
     const _Laid.typing('minus', '-', '=', LogicalKeyboardKey.minus),
-    const _Laid.typing('caret', '^', '~', LogicalKeyboardKey.quoteSingle),
+    const _Laid.typing('caret', '^', '~', LogicalKeyboardKey.quote),
     const _Laid.typing(
       'yen',
       r'\',
@@ -691,7 +699,7 @@ final List<List<_Laid>> _isoRows = [
     const _Laid.key('Caps', 'Caps', LogicalKeyboardKey.capsLock, width: 1.5),
     ..._letters('ASDFGHJKL'),
     const _Laid.typing('semi', ';', ':', LogicalKeyboardKey.semicolon),
-    const _Laid.typing('quote', "'", '"', LogicalKeyboardKey.quoteSingle),
+    const _Laid.typing('quote', "'", '"', LogicalKeyboardKey.quote),
     const _Laid.typing('bsl', r'\', '|', LogicalKeyboardKey.backslash),
   ],
   [

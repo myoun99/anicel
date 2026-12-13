@@ -302,7 +302,7 @@ void main() {
 
     // The card on-windows-a-jis-symbol-key-is-named-by-its-us-twin: a key
     // of the drawing is the key a binding names — JIS's ^ is `caret`, not
-    // the `quoteSingle` Windows hands it as.
+    // the `quote` Windows hands it as.
     testWidgets('on JIS the ^ key is ^: a row dropped on it takes ^, and it '
         'pressed again lets the search by ^ go', (tester) async {
       final bindings = await pump(tester, machine: KeyboardBoard.jis);

@@ -258,7 +258,7 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
       return KeyEventResult.handled;
     }
     // 🚨Recorded by the character it types on the machine's keyboard
-    // (`KeyboardBoard.nameOf`): JIS's ^ key is `caret`, not the `quoteSingle`
+    // (`KeyboardBoard.nameOf`): JIS's ^ key is `caret`, not the `quote`
     // Windows hands it as — the key its own law presses it on
     // (`pressableForms`), and the key a US machine reads the file as.
     _take(

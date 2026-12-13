@@ -844,7 +844,7 @@ _KeysOn _keysOnThisMachine() =>
 /// [SingleActivator] matches a logical KEY — the key the platform names,
 /// which on Windows is its virtual key's US meaning, whatever the layout
 /// prints on it (🔬measured on JIS, [KeyCap.heard]): JIS's ^ key arrives
-/// as `quoteSingle`, its @ as `backquote`, its ; as `equal`. ↩️Till 12-13
+/// as `quote`, its @ as `backquote`, its ; as `equal`. ↩️Till 12-13
 /// this read 「Windows names a printable key by what it types UNSHIFTED」 — true
 /// of US alone: on JIS, `^` and Ctrl+`@` (CLIP STUDIO's turn right and
 /// straighten) pressed nothing (card
@@ -885,7 +885,7 @@ Iterable<ShortcutActivator> pressableForms(
   TargetPlatform? platform,
 }) sync* {
   final on = platform ?? defaultTargetPlatform;
-  final character = _characterNamedBy(activator.trigger);
+  final character = characterNamedBy(activator.trigger);
   final own = board?.capHeardAs(activator.trigger, on);
   if (character == null || own == null || own.types == character) {
     yield activator;
@@ -911,16 +911,6 @@ Iterable<ShortcutActivator> pressableForms(
       meta: activator.meta,
     ),
   );
-}
-
-/// The one printed character, no letter, that [key] names — or null.
-String? _characterNamedBy(LogicalKeyboardKey key) {
-  final label = key.keyLabel;
-  return label.runes.length == 1 &&
-          label.trim().isNotEmpty &&
-          label.toLowerCase() == label.toUpperCase()
-      ? label
-      : null;
 }
 
 /// [activator]'s modifiers on [key], with [shift] held or not.

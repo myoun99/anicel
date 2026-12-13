@@ -1,8 +1,9 @@
 // 🚨A KEY IS THE CHARACTER IT TYPES — on the keyboard the machine has (card
 // on-windows-a-jis-symbol-key-is-named-by-its-us-twin, 2026-12-13): pressed
 // on the Surface, CLIP STUDIO's ^ (turn right) and Ctrl+@ (straighten) did
-// nothing on JIS — Windows hands JIS's ^ key as `quoteSingle`, its @ as
-// `backquote` (measured, `KeyCap.heard`). These drive the app's own
+// nothing on JIS — Windows hands JIS's ^ key as `quote`, its @ as
+// `backquote` (measured, `KeyCap.heard`; the ^ re-read off the app's own key
+// manager the same evening). These drive the app's own
 // shortcut map with the key-downs Windows sends for each key.
 //
 // 관제 (12-13): 「법이 읽는 배열은 기계의 실제 배열 … 그림은 고른 배열로,
@@ -75,7 +76,7 @@ void law() {
         reason: '⛔premise: - is - on both boards',
       );
       expect(
-        pressedAt(down(LogicalKeyboardKey.quoteSingle, '^')),
+        pressedAt(down(LogicalKeyboardKey.quote, '^')),
         contains(turnRight),
       );
       expect(
@@ -100,17 +101,23 @@ void law() {
 
     test('⛔a binding naming a US character is not the JIS key Windows '
         'names so — \' is Shift+7 there, = is Shift+-', () {
-      bindings.setActivators(save, const [
-        SingleActivator(LogicalKeyboardKey.quoteSingle),
-      ]);
-      expect(
-        pressedAt(down(LogicalKeyboardKey.quoteSingle, '^')),
-        isNot(contains(save)),
-      );
-      expect(
-        pressedAt(down(LogicalKeyboardKey.digit7, "'"), shift),
-        contains(save),
-      );
+      // Both name ' — `quote` is the US ' key in Flutter's own maps.
+      for (final quote in const [
+        LogicalKeyboardKey.quote,
+        LogicalKeyboardKey.quoteSingle,
+      ]) {
+        bindings.setActivators(save, [SingleActivator(quote)]);
+        expect(
+          pressedAt(down(LogicalKeyboardKey.quote, '^')),
+          isNot(contains(save)),
+          reason: '$quote',
+        );
+        expect(
+          pressedAt(down(LogicalKeyboardKey.digit7, "'"), shift),
+          contains(save),
+          reason: '$quote',
+        );
+      }
 
       bindings.setActivators(save, const [
         SingleActivator(LogicalKeyboardKey.equal),
@@ -218,7 +225,7 @@ void law() {
       );
       bindings.setPreset(ShortcutPreset.clipStudio);
       expect(
-        pressedAt(down(LogicalKeyboardKey.quoteSingle, '^')),
+        pressedAt(down(LogicalKeyboardKey.quote, '^')),
         isNot(contains(turnRight)),
         reason: 'no board says the key handed as \' types ^',
       );
@@ -255,7 +262,7 @@ void law() {
       reason: 'JIS\'s Shift+6 is &',
     );
     expect(
-      pressedAt(down(LogicalKeyboardKey.quoteSingle, '^')),
+      pressedAt(down(LogicalKeyboardKey.quote, '^')),
       contains(turnRight),
     );
   });
@@ -281,6 +288,11 @@ void law() {
       expect(
         keyLabelHere(const SingleActivator(LogicalKeyboardKey.caret)),
         '^',
+      );
+      expect(
+        keyLabelHere(const SingleActivator(LogicalKeyboardKey.quote)),
+        "'",
+        reason: "a binding of ' is ', though JIS's ^ is handed as its key",
       );
     });
 
@@ -330,23 +342,17 @@ void testWidgetsRecording() {
     );
     await tester.pump();
     // The key-down Windows sends for JIS's ^ (scan code 0x0d, where US has
-    // =), handed to the window's focused key handler: the test's key
-    // simulator has no 0x27 in any platform's map.
-    final node = FocusManager.instance.primaryFocus!;
-    tester
-        .widget<Focus>(
-          find.byWidgetPredicate(
-            (widget) => widget is Focus && widget.focusNode == node,
-          ),
-        )
-        .onKeyEvent!(
-      node,
-      const KeyDownEvent(
-        physicalKey: PhysicalKeyboardKey.equal,
-        logicalKey: LogicalKeyboardKey.quoteSingle,
-        character: '^',
-        timeStamp: Duration.zero,
-      ),
+    // =).
+    await tester.sendKeyDownEvent(
+      LogicalKeyboardKey.quote,
+      platform: 'windows',
+      physicalKey: PhysicalKeyboardKey.equal,
+      character: '^',
+    );
+    await tester.sendKeyUpEvent(
+      LogicalKeyboardKey.quote,
+      platform: 'windows',
+      physicalKey: PhysicalKeyboardKey.equal,
     );
     await tester.pump();
     expect(
@@ -355,7 +361,7 @@ void testWidgetsRecording() {
     );
     expect(
       held.activatorsFor(save).map((key) => key.trigger),
-      isNot(contains(LogicalKeyboardKey.quoteSingle)),
+      isNot(contains(LogicalKeyboardKey.quote)),
     );
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }
