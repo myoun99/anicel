@@ -97,13 +97,12 @@ class BrushCorrection {
   /// ⚠️Mine, to be matched by hand against Clip Studio: no source says what
   /// its 0 does beyond 「little to no visible correction」.
   ///
-  /// 🗣️유저 F-512-Q4 (2026-10-31): 「4ms 를 그대로 둔다」, and 「4ms를
-  /// 최대한 줄일수있다면 줄이고싶음. 첨언하자면 클튜는 0으로해도 보정이
-  /// 들어가있음」 — so this much of the lag holds the line back only across
-  /// the way the pen goes (`StrokeStabilizer.acrossOnly`), and along it the
-  /// line is level with the pen while it keeps to that way (F-536):
-  /// 🔬worked through for a 240 Hz pen, the same
-  /// share of a wobble taken out, 2.3 ms behind → none.
+  /// 🗣️유저 F-512-Q4 (2026-10-31): 「4ms 를 그대로 둔다」 — every way the
+  /// pen goes (유저 2026-12-14, a-stabilizer-at-zero-kinks-the-stroke-Q1 =
+  /// A, `StrokeStabilizer` has why: a lag is cut by a quicker stroke, ⛔not
+  /// by a trick the line pays for). ↩️2026-10-31 → 12-14 it held the line
+  /// back only across the way the pen went, level with it along — at 0 at
+  /// once, whatever the time, and the line stepped and hooked.
   static const Duration lagAtClipStudioZero = Duration(milliseconds: 4);
 
   /// How far behind the pen the line runs at Clip Studio's 100: 0.165 s,

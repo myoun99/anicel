@@ -351,16 +351,11 @@ class _BrushEditStroke {
     required CanvasPoint at,
     required Duration startedAt,
   }) {
-    final correction = strokeSettings.shape.correction;
-    _state._stabilizer = correction.steadies
-        ? StrokeStabilizer(
-            lagAt: correction.lagAt,
-            start: (position: at, readings: _readings),
-            at: startedAt,
-            keepsCorners: correction.sharpenCorners,
-            acrossOnly: BrushCorrection.lagAtClipStudioZero,
-          )
-        : null;
+    _state._stabilizer = StrokeStabilizer.of(
+      strokeSettings.shape.correction,
+      start: (position: at, readings: _readings),
+      at: startedAt,
+    );
   }
 
   /// What the pen reads now.
