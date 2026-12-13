@@ -133,7 +133,7 @@ void main() {
 
     final boundary =
         shot.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-    final image = (await tester.runAsync(() => boundary.toImage()))!;
+    final image = (await tester.runAsync(boundary.toImage))!;
     addTearDown(image.dispose);
     final origin = boundary.localToGlobal(Offset.zero);
     for (final pushed in [3, 4]) {
