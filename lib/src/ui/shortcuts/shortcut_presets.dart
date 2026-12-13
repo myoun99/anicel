@@ -310,9 +310,9 @@ Map<String, List<SingleActivator>> fileKeysOf(Iterable<ProgramKeymap> files) {
 /// here — a preset ships with no two actions on a key:
 /// · `M` · `G` · `U` — 「한 키로 여러 도구를 도는 `M` · `U` · `G` 를 도구 버튼
 ///   하나에만 준다」 (the answer's own words): the rail tool, never its
-///   tiles. For `U` that is the guide tool — ⚠️MY READING, not said: the
-///   three rows it stood on were two fill tiles (the program's Figure) and
-///   the guide tool (its Ruler), and the guide is the only rail tool of them.
+///   tiles. For `U` that is the shape tool, the program's Figure (I-69 —
+///   the row says why). `T` the same: the program's Text and Balloon share
+///   it, and the text tool has it.
 /// · `Ctrl+T` — the program's command is Scale/Rotate, which is the normal
 ///   transform; the transform tool's own row keeps no key, as in the
 ///   registry.
@@ -332,6 +332,11 @@ Map<String, List<SingleActivator>> fileKeysOf(Iterable<ProgramKeymap> files) {
 /// ships without one, for a shortcut file that gives them some — the
 /// animation's among them. ⚠️MY READINGS, each the same command or the
 /// nearest, not the user's: the table they answered held only keys.
+///
+/// ➕Read against the Ver. 5.0 pages a third time on 2026-12-13 (card
+/// the-shortcut-window-reads-like-the-pros): every keyed row matched; two
+/// rows said to ship with no key ship one — the merges, and Hue/Saturation/
+/// Luminosity — and have them now.
 final Map<String, ProgramRow> _clipStudioRows = {
   // Brush Size palette: Select larger / smaller preset than current — the
   // rack our bar steps through. `toolsizeplus` / `toolsizeminus` ship with
@@ -628,17 +633,24 @@ final Map<String, ProgramRow> _clipStudioRows = {
   // group header is its one door, and no action presses it.
   EditorActionIds.editDuplicate: const ProgramRow(['layercopy'], []),
   // Layer > Merge selected layers, the merge itself; > Merge with layer
-  // below — a similar command: the merge takes the rows chosen. Filter >
-  // Hue/Saturation/Luminosity — a similar one: the effect, added.
+  // below — a similar command: the merge takes the rows chosen. Edit >
+  // Tonal correction > Hue/Saturation/Luminosity — a similar one: the
+  // effect, added (⚠️MY READING that `filterhsv` is that command).
   // 🗣️brushes-for-release-Q1 (유저 2026-12-09): 「가까운 것도 잇는다」. The
-  // commands' names are read off the user's own shortcut set.
+  // commands' names are read off the user's own shortcut set. ↩️Their keys
+  // were left out till 2026-12-13, read as shipped with none: the Menu
+  // Shortcuts page gives Merge with layer below Ctrl+E, Merge selected
+  // layers Shift+Alt+E, and Hue/Saturation/Luminosity Ctrl+U.
   EditorActionIds.editMerge: const ProgramRow(
     ['layermergeselectedlayer', 'layermergelowerlayer'],
-    [],
+    [
+      SingleActivator(LogicalKeyboardKey.keyE, shift: true, alt: true),
+      SingleActivator(LogicalKeyboardKey.keyE, control: true),
+    ],
   ),
   addEffectActionId(EffectKind.hueSaturation): const ProgramRow(
     ['filterhsv'],
-    [],
+    [SingleActivator(LogicalKeyboardKey.keyU, control: true)],
   ),
   // Transform > Mesh transformation · Flip horizontal · Flip vertical ·
   // Confirm transformation — the confirm here — · Cancel transformation.
