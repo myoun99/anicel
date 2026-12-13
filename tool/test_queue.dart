@@ -376,6 +376,72 @@ int? suitesToRun(
   return null;
 }
 
+/// Why a run a session asks for does not run where it stands — or null when
+/// it runs.
+///
+/// 🗣️card a-session-test-in-the-main-checkout-breaks-the-users-studio-build
+/// (관제 2026-12-14 02:47; 유저 「앱 실행하려니」): the user builds and runs
+/// the main checkout with Android Studio (memory
+/// user-runs-own-studio-release-build). At 02:4x a session's
+/// `affected_tests` ran there — its flutter_tester writing the main
+/// checkout's `.dart_tool` and `build/unit_test_assets` — under that build,
+/// and the build failed in flutter_assemble; it built again once the run was
+/// down. The main checkout's flutter is the user's (CLAUDE.md 「같은 워크트리
+/// 동시 금지」): a session runs flutter from a worktree, as `master_check`
+/// does for its own reason.
+///
+/// Asked of a session's run only — [session]: Claude Code says
+/// `CLAUDECODE=1` in every shell it starts. CI's checkout is the only one it
+/// has, and the user's own terminal is the user's. The main checkout is the
+/// one whose git folder is the repository's own ([gitDir] == [commonDir]); a
+/// worktree's is `<common>/worktrees/<name>`. [runsFlutter]: whether the run
+/// starts flutter at all.
+String? sessionInTheMainCheckout({
+  required bool session,
+  required bool runsFlutter,
+  required String? gitDir,
+  required String? commonDir,
+}) {
+  if (!session || !runsFlutter || gitDir == null || gitDir != commonDir) {
+    return null;
+  }
+  return "this is the main checkout, and its flutter is the user's — they "
+      'build and run it from here (card a-session-test-in-the-main-'
+      'checkout-breaks-the-users-studio-build). Run it from a worktree: '
+      '`git worktree add --detach .claude/worktrees/<name> <commit>`, '
+      '`bash tool/lane.sh furnish .claude/worktrees/<name>`, and run it '
+      'there (a lane is one already)';
+}
+
+/// [sessionInTheMainCheckout], asked of the checkout this process stands
+/// in.
+String? sessionInTheMainCheckoutHere({required bool runsFlutter}) {
+  final session = Platform.environment['CLAUDECODE'] == '1';
+  if (!session || !runsFlutter) return null;
+  try {
+    final git = Process.runSync('git', [
+      'rev-parse',
+      '--path-format=absolute',
+      '--git-dir',
+      '--git-common-dir',
+    ]);
+    final dirs = (git.stdout as String).trim().split('\n');
+    if (git.exitCode != 0 || dirs.length != 2) return null;
+    return sessionInTheMainCheckout(
+      session: session,
+      runsFlutter: runsFlutter,
+      gitDir: dirs.first.trim(),
+      commonDir: dirs.last.trim(),
+    );
+  } on ProcessException {
+    return null;
+  }
+}
+
+/// Whether [command] runs `flutter test` — what the line reads every
+/// command by.
+bool runsFlutterTest(List<String> command) => _flutterTestAt(command) != null;
+
 /// How many suites [command] asks for, if it is a `flutter test` that says.
 int? askedSuites(List<String> command) {
   final at = _flutterTestAt(command);
@@ -1354,6 +1420,12 @@ Future<void> main(List<String> args) async {
       'usage: bash tool/run.sh test_queue <command…> | --list | '
       '--usage [hours] | --window [<minutes> <who…> | close [<who…>]]',
     );
+    exitCode = 2;
+    return;
+  }
+  final here = sessionInTheMainCheckoutHere(runsFlutter: runsFlutterTest(args));
+  if (here != null) {
+    stderr.writeln('test_queue: $here.');
     exitCode = 2;
     return;
   }
