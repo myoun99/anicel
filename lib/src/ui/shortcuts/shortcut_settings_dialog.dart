@@ -2,9 +2,11 @@ import 'dart:async';
 
 import '../widgets/app_icon_button.dart';
 import '../widgets/app_tooltip.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../models/app_language.dart';
 import '../../models/brush_group.dart';
 import '../../services/input/modifier_keys.dart';
 import '../../services/persistence/file_type_groups.dart' show FileTypeGroups;
@@ -25,9 +27,11 @@ import 'brush_actions.dart';
 import 'editor_action_registry.dart';
 import 'editor_shortcut_bindings.dart';
 import 'editor_shortcut_scope.dart';
+import 'keyboard_board.dart';
 import 'lone_modifiers.dart';
 import 'shortcut_activator_codec.dart';
 import 'shortcut_clash_names.dart';
+import 'shortcut_keyboard.dart';
 import 'shortcut_presets.dart';
 import 'shortcut_settings_store.dart' show shortcutPresetSettingsFile;
 import 'shortcut_shelf.dart';
@@ -35,6 +39,7 @@ import 'touch_shortcuts.dart';
 import '../text/app_strings.dart';
 import '../widgets/app_window.dart';
 import '../widgets/content_scrollbar.dart';
+import '../widgets/pill_strip.dart';
 import '../theme/app_theme.dart';
 import '../text/typed_text.dart';
 
@@ -64,9 +69,54 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
   _Recording? _recording;
   final FocusNode _recordFocus = FocusNode(debugLabel: 'shortcut-record');
 
-  /// The key the list is searched by ([_recording] took it), or null: the
-  /// list shows the actions that hold it.
+  /// The key the list is searched by ([_recording] took it, or a key of the
+  /// drawing was pressed), or null: the list shows the actions it presses.
   SingleActivator? _sought;
+
+  /// The keyboard drawn — the machine's (Q5 a), or the one switched to.
+  ///
+  /// ⚠️MY READING: where the OS does not say, the board of the program
+  /// language — 日本語 JIS, 한국어 한국, the rest US — and a switch lasts
+  /// while the window is open, so the next opening follows the keyboard
+  /// again.
+  KeyboardBoard _board =
+      KeyboardBoard.ofThisMachine() ??
+      switch (AppText.language) {
+        AppLanguage.ja => KeyboardBoard.jis,
+        AppLanguage.ko => KeyboardBoard.korean,
+        _ => KeyboardBoard.us,
+      };
+
+  /// The modifiers held in the drawing — pressed on it; the keyboard's own
+  /// held ones join them ([_held]).
+  Held _drawnHeld = Held.none;
+
+  /// What is held as the drawing shows it: the drawing's, and the
+  /// keyboard's (🗣️-Q4: 「Ctrl · Shift · Alt 를 누르는 동안 그 조합」).
+  Held get _held => _drawnHeld.or(
+    Held(
+      control: ModifierKeys.isControlPressed,
+      shift: ModifierKeys.isShiftPressed,
+      alt: ModifierKeys.isAltPressed,
+      meta: ModifierKeys.isMetaPressed,
+    ),
+  );
+
+  /// The shelf the list shows — picked in the left column (Q4 a).
+  ShortcutShelf _picked = ShortcutShelf.tools;
+
+  /// What each key of the drawing presses, as the bindings stand — made
+  /// again when they change. A cap carries the key-down it sends, so one
+  /// reading answers every board and every modifier held.
+  BoardReading? _reading;
+  BoardReading get _boardReading =>
+      _reading ??= BoardReading(widget.bindings, defaultTargetPlatform);
+
+  /// Where the key the list is searched by is on the drawing, or null.
+  KeyPress? get _soughtPress => switch (_sought) {
+    null => null,
+    final key => _board.placeOf(key, defaultTargetPlatform),
+  };
 
   /// What the window does with its presets, on its bindings.
   _PresetVerbs get _presets => _PresetVerbs(widget.bindings);
@@ -75,10 +125,12 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
   void initState() {
     super.initState();
     widget.bindings.addListener(_onBindingsChanged);
+    HardwareKeyboard.instance.addHandler(_onAnyKey);
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onAnyKey);
     widget.bindings.removeListener(_onBindingsChanged);
     _search.dispose();
     _recordFocus.dispose();
@@ -87,9 +139,58 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
 
   void _onBindingsChanged() {
     if (mounted) {
-      setState(() {});
+      setState(() => _reading = null);
     }
   }
+
+  /// Any key, anywhere: the drawing shows the modifiers as they are held
+  /// now. Nothing is taken.
+  bool _onAnyKey(KeyEvent event) {
+    if (mounted) {
+      setState(() {});
+    }
+    return false;
+  }
+
+  /// A key of the drawing pressed: a modifier is held or let go; any other
+  /// searches the list by it, and pressed again lets it go.
+  void _pressCap(KeyCap cap) {
+    if (cap.modifier case final modifier?) {
+      setState(
+        () => _drawnHeld = _drawnHeld.set(
+          modifier,
+          down: !_drawnHeld.has(modifier),
+        ),
+      );
+      return;
+    }
+    final key = cap.pressedWith(_held, defaultTargetPlatform);
+    setState(() {
+      _seek(_soughtPress == (cap, _held) ? null : key);
+    });
+  }
+
+  /// [actionId] dropped on [cap]: the key it is with what is held, one
+  /// more of the action's (the row's ⌨'s law, I-204) — and the list
+  /// searched by it, the action among what it shows.
+  void _dropOn(KeyCap cap, String actionId) {
+    final key = cap.pressedWith(_held, defaultTargetPlatform);
+    if (key == null) {
+      return;
+    }
+    final bindings = widget.bindings;
+    bindings.recordKey(actionId, bindings.keptActivatorFor(actionId, key));
+    setState(() {
+      _search.clear();
+      _seek(key);
+    });
+  }
+
+  /// Lets go of the search by words and by key at once.
+  void _clearFilter() => setState(() {
+    _search.clear();
+    _sought = null;
+  });
 
   void _startRecording(_Recording recording) {
     _lone = LoneModifiers();
@@ -184,8 +285,7 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
       case _ForSearch():
         setState(() {
           _recording = null;
-          _sought = pressed;
-          _openFoundBundles();
+          _seek(pressed);
         });
     }
   }
@@ -212,14 +312,24 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
 
   /// Whether [definition] holds the key the list is searched by — the key
   /// as its row would record it (`keptActivatorFor`), so an arrow is found
-  /// on whichever sheet it was pressed — or no key is sought.
-  bool _holdsSought(EditorActionDefinition definition) => switch (_sought) {
-    null => true,
-    final key => widget.bindings.holds(
+  /// on whichever sheet it was pressed — or is pressed by it where it
+  /// stands on the drawing ([BoardReading]: = typed under Shift presses
+  /// the = binding on JIS), or no key is sought.
+  bool _holdsSought(EditorActionDefinition definition) {
+    final key = _sought;
+    if (key == null) {
+      return true;
+    }
+    final bindings = widget.bindings;
+    if (bindings.holds(
       definition.id,
-      widget.bindings.keptActivatorFor(definition.id, key),
-    ),
-  };
+      bindings.keptActivatorFor(definition.id, key),
+    )) {
+      return true;
+    }
+    final press = _soughtPress;
+    return press != null && _boardReading.at(press).contains(definition);
+  }
 
   /// Whether [definition] is found: by its words ([_matches]) and by the
   /// sought key ([_holdsSought]) — ⚠️MY READING (I-168-Q1's why): the two
@@ -227,27 +337,29 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
   bool _found(EditorActionDefinition definition, String query) =>
       _matches(definition, query) && _holdsSought(definition);
 
-  /// The BUNDLES standing open — a shelf's, named by [_shelfBundleOf]; a
-  /// brush group's, by its title row's action; a root section's, by
-  /// [_rootBundleOf]. A paint tool has its own brush bundles (F-319): the
-  /// brush tool's Inks and the eraser's Inks are two.
+  /// The brush BUNDLES standing open — a brush group's, named by its title
+  /// row's action; a root section's, by [_rootBundleOf]. A paint tool has
+  /// its own brush bundles (F-319): the brush tool's Inks and the eraser's
+  /// Inks are two.
   ///
   /// 🗣️I-56-Q1 (유저 2026-10-01), the answer picked: 「브러시 그룹마다 접히는
   /// 묶음」 = 「다른 카테고리는 지금 그대로, 브러시는 그룹마다 한 묶음으로 기본
   /// 접힘 — 그룹 줄 자체(그룹 키)는 묶음 제목 줄에 둔다. 검색하면 맞는 묶음이
-  /// 펼쳐진다」. So none is open when the window opens, and a search opens
-  /// the ones it finds something in ([_openFoundBundles]) — by putting them
-  /// in this one set, so the twirl folds them again like any other.
-  /// ↩️「다른 카테고리는 지금 그대로」 until 유저 2026-10-08
-  /// (menu-rows-and-panels-are-shortcut-rows): 「단축키 많으니까 항목은
-  /// 기본적으로 접을수있게. 브러시항목에서 쓴 거나 법 통일하면서」 — every
-  /// category is a bundle now, under the same law. ↩️The categories became
-  /// shelves (shortcut-presets-anicel-and-clip-studio-Q1, 유저 2026-10-09:
-  /// 「버튼이 있는 자리로」) — every shelf, a place's too, folds the same way.
+  /// 펼쳐진다」. So none is open when the window opens; a search lists what
+  /// it finds, brushes too, each with where it stands (Q4 a).
+  /// ↩️Every shelf folded the same way, shut when the window opened (유저
+  /// 2026-10-08, menu-rows-and-panels-are-shortcut-rows: 「단축키 많으니까
+  /// 항목은 기본적으로 접을수있게」), till the-shortcut-window-reads-like-the-
+  /// pros-Q4 a (유저 2026-12-13) put the places and their shelves in a column
+  /// of their own: what folds in the list is a tool's own shelf, under its
+  /// tool's row, open as the drawing approved showed it ([_shutShelves]).
   final Set<String> _openBundles = {};
 
-  /// The bundle of [shelf]'s rows and shelves — the fold its heading
-  /// carries.
+  /// The tools' own shelves the list has folded shut — open till their
+  /// heading is pressed, as the drawing approved showed them (Q4 a).
+  final Set<String> _shutShelves = {};
+
+  /// The fold [shelf]'s heading carries, and its name in what stands red.
   static String _shelfBundleOf(ShortcutShelf shelf) => 'shelf-${shelf.name}';
 
   /// The root section's bundle in [tool]'s library: the brushes of no
@@ -283,21 +395,14 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
     ?_bundleOf(definition),
   ];
 
-  /// The bundles the search finds something in ([_found]).
-  Set<String> _bundlesFound(String query) => {
-    for (final definition in widget.bindings.definitions)
-      if (_found(definition, query)) ..._foldsOver(definition),
-  };
-
   /// What stands red: every action a clash takes in — keys or touch alike —
   /// and every bundle over it, a brush group's title row among them (it is
-  /// named by the bundle it folds).
+  /// named by the bundle it folds), and every shelf it stands on.
   ///
   /// 🗣️F-522 (유저 2026-11-01): 「할당 충돌하면 해당 들어있는 항목 다
   /// 빨간강조색으로. 어디 들어있는건지 안보임. 패널 안 빨간강조색만들고 미디어
-  /// 빨간강조색만들고 이런식」 — every shelf starts shut, so a clash stood
-  /// behind folds with only the banner to say it was there. What is under a
-  /// fold is what the red answers, whatever the search shows of it.
+  /// 빨간강조색만들고 이런식」 — a clash on a shelf the list does not show
+  /// stands red in the column of places all the same.
   Set<String> _clashed() {
     final bindings = widget.bindings;
     final clashing = {
@@ -313,58 +418,106 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
     };
   }
 
-  void _openFoundBundles() {
-    final query = _query;
-    if (query.isNotEmpty || _sought != null) {
-      _openBundles.addAll(_bundlesFound(query));
-    }
-  }
-
   void _toggleBundle(String bundle) => setState(() {
     if (!_openBundles.remove(bundle)) {
       _openBundles.add(bundle);
     }
   });
 
-  /// The list's rows: a heading per shelf the search finds something in —
-  /// a place's, and under it, while it stands open, its shelves' — with,
-  /// while a shelf stands open, every action of it the search matches, and
-  /// of the brush library a title per bundle with — while that stands open
-  /// — its brushes.
-  List<Widget> _rows(ThemeData theme) {
-    final bindings = widget.bindings;
-    final conflicted = bindings.conflictedActionIds;
-    final touchConflicted = bindings.touchConflictedActionIds;
-    final clashed = _clashed();
+  void _toggleShelf(String fold) => setState(() {
+    if (!_shutShelves.remove(fold)) {
+      _shutShelves.add(fold);
+    }
+  });
+
+  /// 🗣️I-56-Q1 「검색하면 맞는 묶음이 펼쳐진다」: every fold over what the
+  /// search finds opens, and stands open once the search lets go — the
+  /// twirl folds it again like any other. Searched, the list lists what it
+  /// finds itself (Q4 a); these are the folds it comes back to.
+  void _openFoundBundles() {
     final query = _query;
-    final found = _bundlesFound(query);
-    // A bundle whose TITLE the search matched shows every brush it holds.
+    if (query.isEmpty && _sought == null) {
+      return;
+    }
+    for (final definition in widget.bindings.definitions) {
+      if (_found(definition, query)) {
+        _shutShelves.removeAll(_foldsOver(definition));
+        if (_bundleOf(definition) case final bundle?) {
+          _openBundles.add(bundle);
+        }
+      }
+    }
+  }
+
+  /// The list searched by [key] — or, null, by no key — and what it finds
+  /// opened ([_openFoundBundles]).
+  void _seek(SingleActivator? key) {
+    _sought = key;
+    _openFoundBundles();
+  }
+
+  /// Whether the list is searched — by words, by a key, or both.
+  bool get _searching => _query.isNotEmpty || _sought != null;
+
+  /// The list's rows: what the search finds, each with where it stands —
+  /// or, searching for nothing, the picked shelf's ([_shelfRows]).
+  List<Widget> _rows(ThemeData theme) =>
+      _searching ? _foundRows(theme) : _shelfRows(theme, _picked);
+
+  /// What the search finds ([_found]) — a brush group's brushes too, where
+  /// its title is found by its words — shelf by shelf in the column's
+  /// order, each with the shelves it stands on under its name (🗣️Q4: 「검색
+  /// · 키로 찾은 줄마다 「타임라인 · 콘티 › 레이어 머리」처럼 자리를 함께
+  /// 적는다」).
+  List<Widget> _foundRows(ThemeData theme) {
+    final bindings = widget.bindings;
+    final query = _query;
+    final clashed = _clashed();
     final titlesFound = {
       for (final definition in bindings.definitions)
         if (definition.brushPress is BrushGroupPress &&
             _matches(definition, query))
           definition.id,
     };
-    bool shows(EditorActionDefinition definition, String? bundle) {
-      if (bundle == null) {
-        return _found(definition, query);
-      }
-      if (!found.contains(bundle)) {
-        return false;
-      }
-      // A title found by its WORDS shows its brushes — those that hold the
-      // key the list is searched by, when one is (I-168).
-      return definition.brushPress is BrushGroupPress ||
-          (_openBundles.contains(bundle) &&
-              _holdsSought(definition) &&
-              (_matches(definition, query) || titlesFound.contains(bundle)));
-    }
+    return [
+      for (final shelf in ShortcutShelf.values)
+        for (final definition in bindings.definitions)
+          if (definition.shelf == shelf &&
+              (_found(definition, query) ||
+                  (titlesFound.contains(_bundleOf(definition)) &&
+                      _holdsSought(definition))))
+            _actionRow(definition, 0, clashed, path: _pathOf(definition)),
+    ];
+  }
 
-    // ONE heading a shelf, its rows together under it, the shelves in the
-    // order [ShortcutShelf] lists them and each under the one it stands on.
-    // ↩️A heading was written each time the category changed down the
-    // list, and the registry held six of them in two places — File, Tools,
-    // Edit, Selection, View and Timeline each stood twice.
+  /// Where [definition] stands: its shelves from the place down, and a
+  /// brush's group — or its root section's word.
+  String _pathOf(EditorActionDefinition definition) {
+    final bundle = switch (definition.brushPress) {
+      BrushPresetPress(:final tool, :final group) =>
+        group == null
+            ? brushRootSectionLabel
+            : switch (widget.bindings.definitionFor(
+                brushGroupActionId(tool, group),
+              )) {
+                final title? => actionLabelOf(title),
+                null => null,
+              },
+      _ => null,
+    };
+    return [
+      for (final shelf in definition.shelf.path) _shelfName(shelf),
+      ?bundle,
+    ].join(' › ');
+  }
+
+  /// [picked]'s rows: each tool's row, and a step in under it what is the
+  /// tool's — its tiles in the tool library's order, then the shelf that
+  /// names it, under its heading — before the next tool's; and the shelves
+  /// that name no tool after the rows.
+  List<Widget> _shelfRows(ThemeData theme, ShortcutShelf picked) {
+    final bindings = widget.bindings;
+    final clashed = _clashed();
     final byShelf = <ShortcutShelf, List<EditorActionDefinition>>{};
     for (final definition in bindings.definitions) {
       (byShelf[definition.shelf] ??= []).add(definition);
@@ -372,65 +525,41 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
     final rows = <Widget>[];
     // The root sections whose word already stands — one a paint tool.
     final rootsTitled = <String>{};
-    void shelve(ShortcutShelf shelf) {
-      final fold = _shelfBundleOf(shelf);
-      if (!found.contains(fold)) {
-        return;
+    void put(EditorActionDefinition definition, int depth) {
+      final bundle = _bundleOf(definition);
+      if (bundle != null && _isLoose(definition) && rootsTitled.add(bundle)) {
+        rows.add(
+          _rootTitleRow(theme, bundle, depth, red: clashed.contains(bundle)),
+        );
       }
-      rows.add(_shelfHeading(theme, shelf, red: clashed.contains(fold)));
-      if (!_openBundles.contains(fold)) {
-        return;
+      if (bundle == null ||
+          definition.brushPress is BrushGroupPress ||
+          _openBundles.contains(bundle)) {
+        rows.add(_actionRow(definition, depth, clashed));
       }
-      final depth = shelf.path.length;
-      void put(EditorActionDefinition definition, int depth) {
-        final bundle = _bundleOf(definition);
-        final shown = shows(definition, bundle);
-        final rootTitleDue =
-            bundle != null &&
-            _isLoose(definition) &&
-            !rootsTitled.contains(bundle) &&
-            found.contains(bundle);
-        if (rootTitleDue) {
-          rootsTitled.add(bundle);
-          rows.add(
-            _rootTitleRow(
-              theme,
-              bundle,
-              depth,
-              red: clashed.contains(bundle),
-            ),
-          );
-        }
-        if (shown) {
-          rows.add(
-            _ActionRow(
-              key: ValueKey<String>('shortcut-row-${definition.id}'),
-              bindings: bindings,
-              definition: definition,
-              conflicted: conflicted.contains(definition.id),
-              touchConflicted: touchConflicted.contains(definition.id),
-              red: clashed.contains(definition.id),
-              recording: _recordsFor(definition.id),
-              depth: depth,
-              bundle: bundle,
-              bundleOpen: bundle != null && _openBundles.contains(bundle),
-              onToggleBundle: bundle == null
-                  ? null
-                  : () => _toggleBundle(bundle),
-              onRecord: () => _startRecording(_ForAction(definition.id)),
-              onRecordOver: (key) => _startRecording(
-                _ForAction(definition.id, replacing: key),
-              ),
-              onUnassign: () => _unassign(definition.id),
-            ),
-          );
+    }
+
+    void shelve(ShortcutShelf shelf, int depth) {
+      void shelveUnder(ShortcutShelf each, int depth) {
+        final fold = _shelfBundleOf(each);
+        final open = !_shutShelves.contains(fold);
+        rows.add(
+          _shelfHeading(
+            theme,
+            each,
+            depth,
+            open: open,
+            red: clashed.contains(fold),
+          ),
+        );
+        if (open) {
+          shelve(each, depth + 1);
         }
       }
 
-      // 🗣️F-580: a tool's row, and a step in under it what is the tool's —
-      // its tiles in the tool library's order, then the shelf that names
-      // it — before the next tool's. ↩️「세부 도구」 held every tool's
-      // tiles and the tool library's shelves together (F-560).
+      // 🗣️F-580: a tool's row, and a step in under it what is the tool's.
+      // ↩️「세부 도구」 held every tool's tiles and the tool library's
+      // shelves together (F-560).
       final shelfRows = byShelf[shelf] ?? const <EditorActionDefinition>[];
       final tiles = {
         for (final definition in shelfRows)
@@ -448,9 +577,11 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
               put(tileRow, depth + 1);
             }
           }
+          // Its heading's twirl in the step its tiles stand in, so its
+          // words start where theirs do.
           for (final each in shelf.shelves) {
             if (each.tool == group) {
-              shelve(each);
+              shelveUnder(each, depth);
             }
           }
         }
@@ -459,48 +590,70 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
       // shelf's rows would read as that shelf's.
       for (final each in shelf.shelves) {
         if (each.tool == null) {
-          shelve(each);
+          shelveUnder(each, depth);
         }
       }
     }
 
-    for (final place in ShortcutShelf.places) {
-      shelve(place);
-    }
+    shelve(picked, 0);
     return rows;
   }
 
-  /// A shelf's heading, a step in from the shelf it stands on and carrying
-  /// its fold as a brush bundle's title does — a place's in the accent,
-  /// any in the clash's [red].
+  /// [definition]'s row, [depth] steps in — under its name, where it
+  /// stands, when [path] is given.
+  Widget _actionRow(
+    EditorActionDefinition definition,
+    int depth,
+    Set<String> clashed, {
+    String? path,
+  }) {
+    final bindings = widget.bindings;
+    final bundle = path == null ? _bundleOf(definition) : null;
+    return _ActionRow(
+      key: ValueKey<String>('shortcut-row-${definition.id}'),
+      bindings: bindings,
+      definition: definition,
+      conflicted: bindings.conflictedActionIds.contains(definition.id),
+      touchConflicted: bindings.touchConflictedActionIds.contains(
+        definition.id,
+      ),
+      red: clashed.contains(definition.id),
+      recording: _recordsFor(definition.id),
+      depth: depth,
+      path: path,
+      bundle: bundle,
+      bundleOpen: bundle != null && _openBundles.contains(bundle),
+      onToggleBundle: bundle == null ? null : () => _toggleBundle(bundle),
+      onRecord: () => _startRecording(_ForAction(definition.id)),
+      onRecordOver: (key) =>
+          _startRecording(_ForAction(definition.id, replacing: key)),
+      onUnassign: () => _unassign(definition.id),
+    );
+  }
+
+  /// A tool's own shelf's heading in the list, [depth] steps in and
+  /// carrying its fold as a brush bundle's title does — in the clash's
+  /// [red] where one stands under it.
   Widget _shelfHeading(
     ThemeData theme,
-    ShortcutShelf shelf, {
+    ShortcutShelf shelf,
+    int depth, {
+    required bool open,
     required bool red,
   }) {
-    final bundle = _shelfBundleOf(shelf);
-    final place = shelf.parent == null;
+    final fold = _shelfBundleOf(shelf);
     return Padding(
       key: ValueKey<String>('shortcut-shelf-${shelf.name}'),
-      padding: EdgeInsets.only(
-        left: (shelf.path.length - 1) * _step,
-        top: place ? 12 : 2,
-        bottom: place ? 4 : 2,
-      ),
+      padding: EdgeInsets.only(left: depth * _step, top: 2, bottom: 2),
       child: _foldRow(
-        () => _toggleBundle(bundle),
+        () => _toggleShelf(fold),
         Row(
           children: [
-            _twirl(bundle, open: _openBundles.contains(bundle)),
+            _twirl(fold, open: open),
             Expanded(
               child: Text(
                 _shelfName(shelf),
-                style: _wordsIn(
-                  theme,
-                  theme.textTheme.labelLarge,
-                  red: red,
-                  color: place ? theme.colorScheme.primary : null,
-                ),
+                style: _wordsIn(theme, theme.textTheme.labelLarge, red: red),
               ),
             ),
           ],
@@ -532,6 +685,224 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
       ),
     ),
   );
+
+  /// The column of places (Q4 a): each place's name by its colour's mark,
+  /// and under it its shelves, each with how many actions stand on it —
+  /// the one the list shows in the accent while nothing is searched.
+  /// Pressed, a shelf is the list's, and the search lets go.
+  Widget _places(ThemeData theme) {
+    final clashed = _clashed();
+    final definitions = widget.bindings.definitions;
+    return ContentScrollbar(
+      builder: (context, controller) => ListView(
+        key: const ValueKey<String>('shortcut-place-list'),
+        controller: controller,
+        children: [
+          for (final place in ShortcutShelf.places) ...[
+            _placeHeading(theme, place, red: clashed.contains(
+              _shelfBundleOf(place),
+            )),
+            for (final shelf in place.shelves)
+              _ShelfPick(
+                keyValue: 'shortcut-shelf-pick-${shelf.name}',
+                label: _shelfName(shelf),
+                count: definitions
+                    .where((each) => each.shelf.path.contains(shelf))
+                    .length,
+                picked: !_searching && _picked == shelf,
+                red: clashed.contains(_shelfBundleOf(shelf)),
+                onPressed: () => setState(() {
+                  _picked = shelf;
+                  _search.clear();
+                  _sought = null;
+                }),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _placeHeading(
+    ThemeData theme,
+    ShortcutShelf place, {
+    required bool red,
+  }) => Padding(
+    key: ValueKey<String>('shortcut-place-${place.name}'),
+    padding: const EdgeInsets.fromLTRB(6, 8, 6, 3),
+    child: Row(
+      children: [
+        DecoratedBox(
+          decoration: ShapeDecoration(
+            color: placeColoursOf(place).dot,
+            shape: const CircleBorder(),
+          ),
+          child: const SizedBox.square(dimension: 8),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            _shelfName(place),
+            style: _wordsIn(
+              theme,
+              theme.textTheme.labelLarge,
+              red: red,
+              color: theme.colorScheme.primary,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// The list's heading: the picked shelf's place › name — or what is
+  /// searched for and how many it finds — and the press that lets the
+  /// search go, its place laid while nothing is searched.
+  Widget _listHeading(ThemeData theme, int found) {
+    final strings = AppText.strings;
+    final sought = _sought;
+    final words = _search.text.trim();
+    final heading = _searching
+        ? strings.shortcutFound(
+            [
+              if (words.isNotEmpty) '“$words”',
+              if (sought != null)
+                strings.shortcutSoughtKey(singleActivatorLabel(sought)),
+            ].join(' · '),
+            found,
+          )
+        : [for (final shelf in _picked.path) _shelfName(shelf)].join(' › ');
+    return SizedBox(
+      height: _listHeadingHeight,
+      child: Row(
+        children: [
+          // While the next key is the one sought, the line says so (I-168):
+          // what the list will be searched by comes from that key.
+          Expanded(
+            child: _recording is _ForSearch
+                ? Align(
+                    alignment: Alignment.centerLeft,
+                    child: _recordingHint(
+                      theme,
+                      'shortcut-search-by-key-hint',
+                      inset: false,
+                    ),
+                  )
+                : Text(
+                    heading,
+                    key: const ValueKey<String>('shortcut-list-heading'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall,
+                  ),
+          ),
+          Visibility.maintain(
+            visible: _searching,
+            child: TextButton(
+              key: const ValueKey<String>('shortcut-filter-clear'),
+              onPressed: _searching ? _clearFilter : null,
+              child: Text(strings.shortcutFilterClear),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The line over the keyboard: the preset, the search by words, the
+  /// search by key and the boards.
+  ///
+  /// 🗣️the-shortcut-window-reads-like-the-pros-Q4 a (유저 2026-12-13): the
+  /// drawing approved has them on one line, as the window stands on a 1920
+  /// × 1080 screen. ⚠️MY READING: where the window is narrower than the
+  /// keyboard at its full size — and the keyboard shrinks to fit — the line
+  /// is two: the preset and the boards, then the two searches. One line
+  /// left the French field nothing on the least window (관제 · 공통
+  /// 2026-12-13: 「창 너비 · 검색 줄 너비를 언어 다섯 모두에서」).
+  Widget _head(BuildContext context) {
+    final bindings = widget.bindings;
+    // 🗣️I-63: the preset the keys below start from — from a list, as every
+    // preset is picked (유저 2026-10-12, I-93: 「이런 프리셋 변경은 특히 앱
+    // 통틀어서 리스트 팝오버로」).
+    final preset = PanelFlyoutButton(
+      key: const ValueKey<String>('shortcut-preset'),
+      label: _PresetVerbs.nameOf(bindings.preset),
+      entriesBuilder: () => _presets.entries(context),
+    );
+    // 🗣️I-168-Q1 (유저 2026-11-11): 「검색 칸 오른쪽, 같은 줄」 — the
+    // search by key stands beside the search by words.
+    final searches = [
+      Expanded(
+        child: TextField(
+          key: const ValueKey<String>('shortcut-search-field'),
+          controller: _search,
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search, size: 18),
+            hintText: AppText.strings.shortcutSearch,
+            isDense: true,
+          ),
+          onChanged: (_) => setState(_openFoundBundles),
+          inputFormatters: typedText(),
+        ),
+      ),
+      const SizedBox(width: 8),
+      _KeySearch(
+        sought: _sought,
+        recording: _recording is _ForSearch,
+        onRecord: () => _startRecording(const _ForSearch()),
+        onClear: _sought == null ? null : () => setState(() => _sought = null),
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, room) =>
+          room.maxWidth >= ShortcutKeyboard.fullSize.width
+          ? Row(
+              children: [
+                preset,
+                const SizedBox(width: 8),
+                ...searches,
+                const SizedBox(width: 8),
+                _boardSwitch(),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(children: [preset, const Spacer(), _boardSwitch()]),
+                const SizedBox(height: 8),
+                Row(children: searches),
+              ],
+            ),
+    );
+  }
+
+  /// The drawing's head: the board drawn, and the others to switch to
+  /// (Q5 a).
+  Widget _boardSwitch() => PillStrip(
+    items: [
+      for (final board in KeyboardBoard.values)
+        PillItem(
+          keyValue: 'shortcut-board-pick-${board.name}',
+          label: board.shortName ?? AppText.strings.shortcutBoardKorean,
+          selected: _board == board,
+          onTap: () => setState(() => _board = board),
+        ),
+    ],
+  );
+
+  /// What [cap] shows with what is held now.
+  CapLook _lookOf(KeyCap cap) {
+    final held = _held;
+    final press = (cap, held);
+    final reading = _boardReading;
+    return (
+      holders: reading.at(press),
+      clash: reading.clashesAt(press),
+      sought: _soughtPress == press,
+      held: cap.modifier != null && held.has(cap.modifier!),
+      reaches: cap.reachesOn(defaultTargetPlatform),
+    );
+  }
 
   /// Sized as the import and export windows are: its share of the app
   /// screen by area ([AppWindow.screenShare], F-337), and never smaller than
@@ -577,47 +948,13 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // 🗣️I-63: the preset the keys below start from. Picking one
-              // shows ITS keys and what was recorded under it — from a
-              // list, as every preset is picked (유저 2026-10-12, I-93:
-              // 「이런 프리셋 변경은 특히 앱 통틀어서 리스트 팝오버로」).
-              // ↩️It was a pill strip until then.
-              Align(
-                alignment: Alignment.centerLeft,
-                child: PanelFlyoutButton(
-                  key: const ValueKey<String>('shortcut-preset'),
-                  label: _PresetVerbs.nameOf(bindings.preset),
-                  entriesBuilder: () => _presets.entries(context),
-                ),
-              ),
+              _head(context),
               const SizedBox(height: 8),
-              // 🗣️I-168-Q1 (유저 2026-11-11): 「검색 칸 오른쪽, 같은 줄」 —
-              // the search by key stands beside the search by words.
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      key: const ValueKey<String>('shortcut-search-field'),
-                      controller: _search,
-                      decoration: InputDecoration(
-                        prefixIcon: const Icon(Icons.search, size: 18),
-                        hintText: AppText.strings.shortcutSearch,
-                        isDense: true,
-                      ),
-                      onChanged: (_) => setState(_openFoundBundles),
-                      inputFormatters: typedText(),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  _KeySearch(
-                    sought: _sought,
-                    recording: _recording is _ForSearch,
-                    onRecord: () => _startRecording(const _ForSearch()),
-                    onClear: _sought == null
-                        ? null
-                        : () => setState(() => _sought = null),
-                  ),
-                ],
+              ShortcutKeyboard(
+                board: _board,
+                lookOf: _lookOf,
+                onPress: _pressCap,
+                onDrop: _dropOn,
               ),
               // 🗣️F-318 (유저 2026-10-08): 「동일한 단축키 있을때 빨간
               // 경고메시지가 영어로 뜨고」 — the table has had the sentence
@@ -635,7 +972,7 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
               // on a half of its own: the sentence wraps the same whatever
               // the names are, so the list under it never moves.
               Padding(
-                padding: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.only(top: 6),
                 child: Visibility.maintain(
                   visible: conflicted.isNotEmpty,
                   child: Row(
@@ -665,7 +1002,37 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
                   ),
                 ),
               ),
-              Expanded(child: _ActionList(rows: rows)),
+              // 🗣️Q4 a: two columns — the places and their shelves on the
+              // left, the shelf picked (or what the search finds) on the
+              // right.
+              Expanded(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border(
+                      top: BorderSide(color: AppColors.hairline),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(width: _placesWidth, child: _places(theme)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _listHeading(theme, rows.length),
+                              Expanded(child: _ActionList(rows: rows)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -920,6 +1287,73 @@ const double _step = layerLaneToggleSlotWidth;
 /// or with nothing in it.
 const double _clashNamesHeight = 28;
 
+/// The column of places' width (Q4 a: the drawing approved, 176 of 784).
+const double _placesWidth = 176;
+
+/// The list's heading's line, as tall with its button as without.
+const double _listHeadingHeight = 28;
+
+/// A shelf in the column of places: its name and how many actions stand
+/// on it, in the accent while the list shows it — the selection is colour
+/// alone.
+class _ShelfPick extends StatelessWidget {
+  const _ShelfPick({
+    required this.keyValue,
+    required this.label,
+    required this.count,
+    required this.picked,
+    required this.red,
+    required this.onPressed,
+  });
+
+  final String keyValue;
+  final String label;
+  final int count;
+  final bool picked;
+  final bool red;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final words = _wordsIn(
+      theme,
+      theme.textTheme.bodySmall,
+      red: red,
+      color: picked ? theme.colorScheme.primary : null,
+    );
+    return ControlPressClaim(
+      onPressed: onPressed,
+      child: Material(
+        key: ValueKey<String>(keyValue),
+        color: picked
+            ? theme.colorScheme.primary.withValues(alpha: 0.22)
+            : Colors.transparent,
+        shape: AppShapes.container(AppShapes.wellRadius),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          mouseCursor: AppCursors.press,
+          onTap: silentPress(onPressed),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 6, 4),
+            child: Row(
+              children: [
+                Expanded(child: Text(label, style: words)),
+                Text(
+                  '$count',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: AppColors.textDim,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// [style] as a row writes it: in the banner's red where a clash stands
 /// ([_ShortcutSettingsDialogState._clashed]), in [color] everywhere else.
 TextStyle? _wordsIn(
@@ -958,9 +1392,14 @@ Widget _twirl(String bundle, {required bool open}) => LayerFoldTwirl(
 );
 
 /// What a recording writes while it waits for its key — a row's, or the
-/// search's (I-168): the one sentence, in the program language.
-Widget _recordingHint(ThemeData theme, String keyValue) => Padding(
-  padding: const EdgeInsets.symmetric(horizontal: 8),
+/// search's (I-168): the one sentence, in the program language — [inset]
+/// from what stands beside it on a row.
+Widget _recordingHint(
+  ThemeData theme,
+  String keyValue, {
+  bool inset = true,
+}) => Padding(
+  padding: EdgeInsets.symmetric(horizontal: inset ? 8 : 0),
   child: Text(
     AppText.strings.shortcutRecordingHint,
     key: ValueKey<String>(keyValue),
@@ -1051,9 +1490,13 @@ final class _ForSearch extends _Recording {
 /// actions that hold it — and a ↺ that lets the key go, dead while none
 /// is sought.
 ///
-/// ⛔Its PLACE is always there (「없다가 생기는 UI 금지」): the hint and the
-/// key sought share one slot, laid out as wide as the hint whether or not
-/// it shows.
+/// ⛔Its PLACE is always there (「없다가 생기는 UI 금지」): the key sought
+/// stands in a slot of its own width whether one is sought or not — a long
+/// one shrunk to fit it. The recording's hint stands in the list's heading
+/// ([_ShortcutSettingsDialogState._listHeading]), a line that is always
+/// there. ↩️The hint and the key shared this slot, laid as wide as the
+/// hint — the French one took 301 of the line, and with the keyboard's
+/// boards beside it (Q4 a) the search field came to 68.
 class _KeySearch extends StatelessWidget {
   const _KeySearch({
     required this.sought,
@@ -1067,6 +1510,9 @@ class _KeySearch extends StatelessWidget {
   final VoidCallback onRecord;
   final VoidCallback? onClear;
 
+  /// The sought key's slot: Ctrl+Shift+Alt+K's chip at its own size.
+  static const double _slotWidth = 132;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1074,22 +1520,20 @@ class _KeySearch extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Stack(
-          alignment: Alignment.centerRight,
-          children: [
-            Visibility.maintain(
-              visible: recording,
-              child: _recordingHint(theme, 'shortcut-search-by-key-hint'),
-            ),
-            if (key != null)
-              Visibility.maintain(
-                visible: !recording,
-                child: KeyedSubtree(
-                  key: const ValueKey<String>('shortcut-search-by-key-sought'),
-                  child: _keyChip(theme, singleActivatorLabel(key)),
-                ),
-              ),
-          ],
+        SizedBox(
+          width: _slotWidth,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: key == null || recording
+                ? null
+                : FittedBox(
+                    key: const ValueKey<String>(
+                      'shortcut-search-by-key-sought',
+                    ),
+                    fit: BoxFit.scaleDown,
+                    child: _keyChip(theme, singleActivatorLabel(key)),
+                  ),
+          ),
         ),
         _recordButton(
           keyValue: 'shortcut-search-by-key',
@@ -1150,10 +1594,14 @@ class _ActionRow extends StatelessWidget {
     required this.onRecord,
     required this.onRecordOver,
     required this.onUnassign,
+    this.path,
     this.bundle,
     this.bundleOpen = false,
     this.onToggleBundle,
   });
+
+  /// Where it stands, written under its name — a found row's (Q4).
+  final String? path;
 
   final EditorShortcutBindings bindings;
   final EditorActionDefinition definition;
@@ -1280,13 +1728,51 @@ class _ActionRow extends StatelessWidget {
       // rest, and no row overflows whatever is recorded on it.
       child: LayoutBuilder(
         builder: (context, constraints) {
+          final name = Text(
+            actionLabelOf(definition),
+            style: _wordsIn(theme, theme.textTheme.bodyMedium, red: red),
+          );
+          final where = path;
           final row = Row(
             children: [
               if (folds != null) _twirl(folds, open: bundleOpen),
+              // 🗣️Q2 a: 「목록에서 동작을 키 위로 끌어 놓아 지정」 — the
+              // name is the grip: a drag that starts on it is the row's
+              // (control_press_claim.dart), and it drops on a key of the
+              // drawing.
               Expanded(
-                child: Text(
-                  actionLabelOf(definition),
-                  style: _wordsIn(theme, theme.textTheme.bodyMedium, red: red),
+                child: Draggable<String>(
+                  data: definition.id,
+                  feedback: Material(
+                    color: AppColors.surfaceHigh,
+                    shape: AppShapes.container(AppShapes.wellRadius),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: Text(
+                        actionLabelOf(definition),
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ),
+                  ),
+                  child: where == null
+                      ? name
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            name,
+                            Text(
+                              where,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: AppColors.textDim,
+                              ),
+                            ),
+                          ],
+                        ),
                 ),
               ),
               ConstrainedBox(

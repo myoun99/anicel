@@ -1756,7 +1756,12 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   const EditorActionDefinition(
     id: EditorActionIds.onionSkinToggle,
     label: 'Toggle Onion Skin',
-    shelf: ShortcutShelf.view,
+    // 🗣️the-shortcut-window-reads-like-the-pros-Q4 a (유저 2026-12-13, 관제
+    // 12:46: 「어니언 스킨 켜기/끄기 · 현재 레이어 솔로를 레이어 머리로 옮기는
+    // 것도 시안대로」) — where its button stands (workspace_rail.dart).
+    // ↩️Canvas › View since F-580's reading: 「the onion and the solo stand
+    // by the view」.
+    shelf: ShortcutShelf.layerHeader,
     // 🗣️F-261 (유저 2026-10-02): 「우선 어니언스킨을 Q로」 — the left hand's.
     // ↩️I-63 (유저 2026-10-03): 「활성레이어솔로 그냥 q로 이동,
     // 어니언스킨을 t로이동」 — the two trade places.
@@ -2009,7 +2014,10 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   const EditorActionDefinition(
     id: EditorActionIds.layerVisibilitySolo,
     label: 'Solo active layer',
-    shelf: ShortcutShelf.view,
+    // 🗣️the-shortcut-window-reads-like-the-pros-Q4 a (유저 2026-12-13): on
+    // the layer header's shelf, where its button stands — as the onion
+    // skin's. ↩️Canvas › View since F-580's reading.
+    shelf: ShortcutShelf.layerHeader,
     defaultActivators: [SingleActivator(LogicalKeyboardKey.keyQ)],
   ),
   // 🗣️I-40 (유저 2026-09-18): 「버튼 전수감사해서 숏컷리스트에 등록. 타임라인

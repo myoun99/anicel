@@ -155,31 +155,54 @@ void main() {
         expect(row.shortcuts, hasLength(1), reason: row.keyValue);
         expect(registry, contains(row.shortcuts.single), reason: row.keyValue);
       }
+      // The onion skin's button stands on the header with no row of the
+      // legend's (workspace_rail.dart).
       expect(
         {
           for (final definition in editorActionDefinitions)
-            if (definition.shelf == ShortcutShelf.layerHeader) definition.id,
+            if (definition.shelf == ShortcutShelf.layerHeader &&
+                definition.id != EditorActionIds.onionSkinToggle)
+              definition.id,
         },
         {
           for (final row in rows)
-            if (!declined(row) &&
-                row.shortcuts.single != EditorActionIds.layerVisibilitySolo)
-              row.shortcuts.single,
+            if (!declined(row)) row.shortcuts.single,
         },
       );
     });
 
+    // 🗣️the-shortcut-window-reads-like-the-pros-Q4 a (유저 2026-12-13): the
+    // active layer's solo and the onion skin stand on the shelf too, where
+    // their buttons are — with the keys named for them (I-63: Q · T).
+    const keyed = {
+      EditorActionIds.layerVisibilitySolo,
+      EditorActionIds.onionSkinToggle,
+    };
+
     test('they stand on the layer header\'s own shelf, as menu rows, '
-        'and none ships with a key — nobody named one', () {
+        'and none ships with a key — nobody named one; beside them the '
+        'solo\'s and the onion skin\'s buttons, with theirs', () {
       final header = [
         for (final definition in editorActionDefinitions)
           if (definition.shelf == ShortcutShelf.layerHeader) definition,
       ];
       expect(header, isNotEmpty);
       for (final definition in header) {
+        if (keyed.contains(definition.id)) {
+          expect(
+            definition.defaultActivators,
+            isNotEmpty,
+            reason: definition.id,
+          );
+          continue;
+        }
         expect(definition.menuRow, isTrue, reason: definition.id);
         expect(definition.defaultActivators, isEmpty, reason: definition.id);
       }
+      expect(
+        [for (final definition in header) definition.id],
+        containsAll(keyed),
+      );
       expect(
         AppStrings.of(AppLanguage.ko).shortcutShelfName('layerHeader', ''),
         '레이어 머리',

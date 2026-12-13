@@ -237,6 +237,22 @@ class EditorShortcutBindings extends ChangeNotifier {
     return false;
   }
 
+  /// Every action's live keys in the forms they are pressed in — the
+  /// forms [presses] asks one action's of, for every action at once: what
+  /// the shortcut window's keyboard drawing asks of the key-down each of
+  /// its keys sends (`BoardReading`), so a key a layout types differently
+  /// is coloured where it presses and nowhere else.
+  Map<String, List<ShortcutActivator>> pressedForms() {
+    final held = _keysHeldAsTheyAre();
+    return {
+      for (final definition in definitions)
+        definition.id: [
+          for (final activator in activatorsFor(definition.id))
+            ..._pressedBy(definition.id, activator, () => held),
+        ],
+    };
+  }
+
   /// [activator]'s forms for [actionId] ([_formsOf]), and its forms under
   /// the OTHER command key ([otherCommandOf]) where no action holds that
   /// key as it is ([held]: every [activatorKey] some action holds).

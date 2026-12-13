@@ -4,6 +4,7 @@
 //
 // No test named this dialog (audit 2026-09-03). These pins drive it as a
 // user does, on bindings with no store behind them.
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -98,19 +99,12 @@ void main() {
       if (child.key case ValueKey<String>(:final value)) value,
   ];
 
-  /// The shelf headings the list holds, in order — a place's and every
-  /// shelf's under it that stands open.
-  List<String> headings(WidgetTester tester) => [
-    for (final key in listed(tester))
-      if (key.startsWith('shortcut-shelf-')) key,
-  ];
-
   String headingKeyOf(ShortcutShelf shelf) => 'shortcut-shelf-${shelf.name}';
 
-  /// The places' headings the list holds, in order.
-  List<String> places(WidgetTester tester) => [
-    for (final place in ShortcutShelf.places)
-      if (headings(tester).contains(headingKeyOf(place))) headingKeyOf(place),
+  /// The rows the list holds, in order.
+  List<String> rowsListed(WidgetTester tester) => [
+    for (final key in listed(tester))
+      if (key.startsWith('shortcut-row-')) key,
   ];
   final search = find.byKey(const ValueKey<String>('shortcut-search-field'));
   Finder twirlOf(ShortcutShelf shelf) =>
@@ -118,29 +112,57 @@ void main() {
   ShortcutShelf shelfOf(EditorShortcutBindings bindings, String id) =>
       bindings.definitions.singleWhere((row) => row.id == id).shelf;
 
-  /// Opens every shelf [id] stands under, its place first — every shelf
-  /// starts shut (menu-rows-and-panels-are-shortcut-rows), as the brush
-  /// bundles do.
+  /// Wheels the list keyed [listKey] from its top until [row] is in it — a
+  /// drag started on a shelf of the column of places, or on a row's name,
+  /// is that shelf's or that row's (`control_press_claim.dart`).
+  Future<void> wheelTo(WidgetTester tester, String listKey, Finder row) async {
+    final list = find.byKey(ValueKey<String>(listKey));
+    void wheel(double by) => tester.binding.handlePointerEvent(
+      PointerScrollEvent(
+        position: tester.getCenter(list),
+        scrollDelta: Offset(0, by),
+      ),
+    );
+    wheel(-100000);
+    await tester.pump();
+    for (var turn = 0; row.evaluate().isEmpty && turn < 80; turn += 1) {
+      wheel(40);
+      await tester.pump();
+    }
+    await tester.ensureVisible(row);
+    await tester.pump();
+  }
+
+  /// [row] wheeled into the column of places (Q4 a).
+  Future<void> bringIntoColumn(WidgetTester tester, Finder row) =>
+      wheelTo(tester, 'shortcut-place-list', row);
+
+  /// [shelf] pressed in the column of places (Q4 a).
+  Future<void> pick(WidgetTester tester, ShortcutShelf shelf) async {
+    final row = find.byKey(
+      ValueKey<String>('shortcut-shelf-pick-${shelf.name}'),
+    );
+    await bringIntoColumn(tester, row);
+    await tester.tap(row);
+    await tester.pump();
+  }
+
+  /// Shows [id]'s row: the shelf it stands under picked in the column — a
+  /// tool's own shelf stands open under its tool's row already (Q4 a).
   Future<void> openShelvesOf(
     WidgetTester tester,
     EditorShortcutBindings bindings,
     String id,
-  ) async {
-    for (final shelf in shelfOf(bindings, id).path) {
-      await tester.tap(twirlOf(shelf));
-      await tester.pump();
-    }
-  }
+  ) => pick(tester, shelfOf(bindings, id).path[1]);
 
-  testWidgets('the search narrows the list to matching actions', (
-    tester,
-  ) async {
+  testWidgets('the search narrows the list to matching actions, each with '
+      'where it stands under its name', (tester) async {
     final bindings = await pump(tester);
-    final all = places(tester);
-    expect(all.length, greaterThan(1));
+    final shown = rowsListed(tester);
+    expect(shown, isNotEmpty, reason: '⛔premise: the picked shelf\'s rows');
     await tester.enterText(search, 'zzzz-no-such-action');
     await tester.pump();
-    expect(headings(tester), isEmpty);
+    expect(rowsListed(tester), isEmpty);
     expect(recordButtons(), findsNothing);
 
     final first = bindings.definitions.first;
@@ -150,15 +172,24 @@ void main() {
       find.byKey(ValueKey<String>('shortcut-record-${first.id}')),
       findsOneWidget,
     );
+    // 🗣️Q4: 「검색 · 키로 찾은 줄마다 「타임라인 · 콘티 › 레이어 머리」처럼
+    // 자리를 함께 적는다」.
     expect(
-      places(tester).length,
-      lessThan(all.length),
-      reason: 'only the places it finds something in',
+      find.descendant(
+        of: find.byKey(ValueKey<String>('shortcut-row-${first.id}')),
+        matching: find.text(
+          [
+            for (final shelf in first.shelf.path)
+              AppText.strings.shortcutShelfName(shelf.name, shelf.label),
+          ].join(' › '),
+        ),
+      ),
+      findsOneWidget,
     );
 
     await tester.enterText(search, '');
     await tester.pump();
-    expect(places(tester), all);
+    expect(rowsListed(tester), shown);
   });
 
   // 🗣️F-580 (유저 2026-11-10): 「키보드 단축키 창 좀 더 커도될듯. 너무작음」
@@ -232,13 +263,8 @@ void main() {
       await tester.pump();
     }
 
-    List<String> rowsListed(WidgetTester tester) => [
-      for (final key in listed(tester))
-        if (key.startsWith('shortcut-row-')) key,
-    ];
-
     testWidgets('the ⌨ beside the search takes the next key, and the list '
-        'keeps the actions that hold it — their shelves open', (
+        'keeps the actions that hold it — wherever they stand', (
       tester,
     ) async {
       final bindings = await pump(tester);
@@ -254,7 +280,11 @@ void main() {
         ..setActivators(save, const [SingleActivator(f9)])
         ..setActivators(undo, const [SingleActivator(f9)]);
       await tester.pump();
-      expect(rowsListed(tester), isEmpty, reason: '⛔premise: all shut');
+      expect(
+        rowsListed(tester),
+        isNot(contains('shortcut-row-$save')),
+        reason: '⛔premise: the picked shelf is not the file\'s',
+      );
 
       await seek(tester, f9);
       expect(rowsListed(tester), ['shortcut-row-$undo', 'shortcut-row-$save']);
@@ -300,15 +330,16 @@ void main() {
       final bindings = await pump(tester);
       bindings.setActivators(save, const [SingleActivator(f9)]);
       await tester.pump();
-      final all = places(tester);
+      final all = rowsListed(tester);
       expect(tester.appIconButton(clearButton).onPressed, isNull);
 
       await seek(tester, f9);
-      expect(places(tester), hasLength(1), reason: '⛔premise: it narrowed');
+      expect(rowsListed(tester), ['shortcut-row-$save'], reason: '⛔premise: '
+          'it narrowed');
       expect(tester.appIconButton(clearButton).onPressed, isNotNull);
       await tester.tap(clearButton);
       await tester.pump();
-      expect(places(tester), all);
+      expect(rowsListed(tester), all);
       expect(tester.appIconButton(clearButton).onPressed, isNull);
     });
 
@@ -375,6 +406,23 @@ void main() {
       );
     });
 
+    // 관제 · 공통 (2026-12-13): 「창 너비 · 검색 줄 너비를 언어 다섯 모두에서」
+    // — the recording hint, laid beside the field, left the French one 119
+    // on the least window, and 68 with the keyboard's boards beside it.
+    testWidgets('⛔the search field is as wide in every language, on the '
+        'least window', (tester) async {
+      final before = AppText.settings.value;
+      addTearDown(() => AppText.settings.value = before);
+      final widths = <AppLanguage, double>{};
+      for (final language in AppLanguage.values) {
+        AppText.settings.value = AppLanguageSettings(programLanguage: language);
+        await pump(tester, inTheAppsFaces: true);
+        widths[language] = tester.getSize(search).width;
+      }
+      expect(widths.values.toSet(), hasLength(1), reason: '$widths');
+      expect(widths.values.first, greaterThan(200), reason: '$widths');
+    });
+
     testWidgets('⛔the search line keeps its place: the field is as wide '
         'while it waits and with a key sought', (tester) async {
       final bindings = await pump(tester);
@@ -391,13 +439,13 @@ void main() {
     });
   });
 
-  // 🗣️유저 2026-10-08 (menu-rows-and-panels-are-shortcut-rows): 「단축키
-  // 많으니까 항목은 기본적으로 접을수있게. 브러시항목에서 쓴 거나 법
-  // 통일하면서」 — the brush bundles' law (I-56-Q1: 기본 접힘 · 검색하면 맞는
-  // 묶음이 펼쳐진다), for every shelf. 🗣️The shelves themselves:
-  // shortcut-presets-anicel-and-clip-studio-Q1 (유저 2026-10-09) 「버튼이
-  // 있는 자리로」 — a place, the bars and pills in it, then the keys.
-  group('a shelf folds as a brush bundle does', () {
+  // 🗣️the-shortcut-window-reads-like-the-pros-Q4 a (유저 2026-12-13,
+  // 「단축키는 A대로하자. 이쁘고 좋네」): two columns — the places and their
+  // shelves on the left, the shelf picked on the right. ↩️One tree, every
+  // shelf a fold shut when the window opened (유저 2026-10-08,
+  // menu-rows-and-panels-are-shortcut-rows); the places' shelves are the
+  // column now, and what folds in the list is a tool's own shelf.
+  group('🗣️Q4 a: the places on the left, the shelf picked on the right', () {
     bool isOpen(WidgetTester tester, ShortcutShelf shelf) => tester
         .widget<LayerFoldTwirl>(
           find.byWidgetPredicate(
@@ -407,44 +455,103 @@ void main() {
           ),
         )
         .expanded;
+    String heading(WidgetTester tester) => tester
+        .widget<Text>(
+          find.byKey(const ValueKey<String>('shortcut-list-heading')),
+        )
+        .data!;
+    String nameOf(ShortcutShelf shelf) =>
+        AppText.strings.shortcutShelfName(shelf.name, shelf.label);
+    Color? fillOf(WidgetTester tester, ShortcutShelf shelf) => tester
+        .widget<Material>(
+          find.byKey(ValueKey<String>('shortcut-shelf-pick-${shelf.name}')),
+        )
+        .color;
 
-    testWidgets('a shelf has ONE heading, and its rows stand together under '
-        'it — though the registry holds them in two places', (tester) async {
+    testWidgets('it opens on 캔버스 › 도구: its rows listed, and it alone in '
+        'the accent in the column', (tester) async {
+      final bindings = await pump(tester);
+      expect(heading(tester), '${nameOf(ShortcutShelf.canvas)} › '
+          '${nameOf(ShortcutShelf.tools)}');
+      expect(
+        rowsListed(tester),
+        contains('shortcut-row-${EditorActionIds.toolBrush}'),
+      );
+      expect(
+        rowsListed(tester).every(
+          (key) => bindings.definitions
+              .singleWhere((row) => key == 'shortcut-row-${row.id}')
+              .shelf
+              .path
+              .contains(ShortcutShelf.tools),
+        ),
+        isTrue,
+      );
+      expect(fillOf(tester, ShortcutShelf.tools)!.a, greaterThan(0));
+      expect(fillOf(tester, ShortcutShelf.blendModes), Colors.transparent);
+    });
+
+    testWidgets('a shelf pressed in the column is the list\'s — its rows and '
+        'no other shelf\'s — and the search lets go', (tester) async {
+      final bindings = await pump(tester);
+      await tester.enterText(search, 'zzzz');
+      await tester.pump();
+      expect(rowsListed(tester), isEmpty, reason: '⛔premise');
+
+      await pick(tester, ShortcutShelf.blendModes);
+      expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+      expect(rowsListed(tester), [
+        for (final row in bindings.definitions)
+          if (row.shelf == ShortcutShelf.blendModes) 'shortcut-row-${row.id}',
+      ]);
+      expect(heading(tester), endsWith(nameOf(ShortcutShelf.blendModes)));
+    });
+
+    testWidgets('each shelf in the column says how many actions stand on it',
+        (tester) async {
+      final bindings = await pump(tester);
+      for (final shelf in [ShortcutShelf.tools, ShortcutShelf.layerHeader]) {
+        final count = bindings.definitions
+            .where((row) => row.shelf.path.contains(shelf))
+            .length;
+        expect(count, greaterThan(0), reason: '⛔premise: ${shelf.name}');
+        final pickRow = find.byKey(
+          ValueKey<String>('shortcut-shelf-pick-${shelf.name}'),
+        );
+        await bringIntoColumn(tester, pickRow);
+        expect(
+          find.descendant(of: pickRow, matching: find.text('$count')),
+          findsOneWidget,
+          reason: shelf.name,
+        );
+      }
+    });
+
+    testWidgets('a shelf\'s rows stand together in its list — though the '
+        'registry holds them in two places', (tester) async {
       final bindings = await pump(tester);
       final shelves = [for (final row in bindings.definitions) row.shelf];
       // ⛔premise: a shelf of no shelves whose rows the registry holds apart.
       final apart = shelves.toSet().firstWhere(
         (shelf) =>
             shelf.shelves.isEmpty &&
+            shelf.tool == null &&
             shelves.lastIndexOf(shelf) - shelves.indexOf(shelf) >=
                 shelves.where((each) => each == shelf).length,
       );
+      await pick(tester, apart.path[1]);
       final members = [
         for (final row in bindings.definitions)
           if (row.shelf == apart) 'shortcut-row-${row.id}',
       ];
-
-      for (final shelf in apart.path) {
-        await tester.tap(twirlOf(shelf));
-        await tester.pump();
-      }
-
       final keys = listed(tester);
-      expect(
-        keys.where((key) => key == headingKeyOf(apart)),
-        hasLength(1),
-      );
-      final heading = keys.indexOf(headingKeyOf(apart));
-      expect(
-        keys.sublist(heading + 1, heading + 1 + members.length),
-        members,
-        reason: '${apart.name}\'s rows, all of them, right under its heading',
-      );
+      final first = keys.indexOf(members.first);
+      expect(keys.sublist(first, first + members.length), members);
     });
 
     // 🗣️F-580 (유저 2026-11-10): 「캔버스-도구에 도구 있고, 그 밑에 해당 도구의
-    // 세부도구 … 도구-세부도구-도구-세부도구 순으로 있는게 알기쉬움」 — a tool's
-    // row, then a step in what is that tool's: its tiles in the tool
+    // 세부도구 … 도구-세부도구-도구-세부도구 순으로 있는게 알기쉬움」 — a
+    // tool's row, then a step in what is that tool's: its tiles in the tool
     // library's order, then its own shelf. ↩️「세부 도구」 was one shelf of
     // every tool's tiles, its rows before the tool library's shelves (F-560).
     group('under 도구, a tool\'s own stand a step in under its row', () {
@@ -454,10 +561,7 @@ void main() {
         final bindings = await pump(tester);
         // Tall enough that every row of 도구 is laid out at once.
         await tester.binding.setSurfaceSize(const Size(900, 3600));
-        for (final shelf in ShortcutShelf.tools.path) {
-          await tester.tap(twirlOf(shelf));
-          await tester.pump();
-        }
+        await tester.pump();
         return (bindings, listed(tester));
       }
 
@@ -487,7 +591,9 @@ void main() {
         }
       });
 
-      testWidgets('a tool\'s own shelf right under its row', (tester) async {
+      testWidgets('a tool\'s own shelf right under its row, open', (
+        tester,
+      ) async {
         final (_, keys) = await openTools(tester);
         for (final (id, shelf) in [
           (EditorActionIds.toolText, ShortcutShelf.texts),
@@ -498,22 +604,16 @@ void main() {
             headingKeyOf(shelf),
             reason: id,
           );
+          expect(isOpen(tester, shelf), isTrue, reason: shelf.name);
         }
       });
 
       testWidgets('every row of 도구 stands once — a tile no tool lists is '
           'not lost', (tester) async {
-        final (bindings, _) = await openTools(tester);
-        for (final shelf in ShortcutShelf.tools.shelves) {
-          if (twirlOf(shelf).evaluate().isEmpty) {
-            continue; // a shelf with no rows has no heading
-          }
-          await tester.tap(twirlOf(shelf));
-          await tester.pump();
-        }
-        final opened = listed(tester);
+        final (bindings, opened) = await openTools(tester);
         for (final row in bindings.definitions) {
-          if (row.shelf.path.contains(ShortcutShelf.tools)) {
+          if (row.shelf.path.contains(ShortcutShelf.tools) &&
+              row.brushPress == null) {
             expect(
               opened.where((key) => key == rowKeyOf(row.id)),
               hasLength(1),
@@ -524,116 +624,63 @@ void main() {
       });
 
       testWidgets('a tile\'s words start where its tool\'s shelf\'s do — one '
-          'step in from its tool\'s', (tester) async {
+          'step in from its tool\'s — and a shelf\'s rows\' where its own '
+          'do', (tester) async {
         final (bindings, _) = await openTools(tester);
-        Rect wordsOfRow(String id) => tester.getRect(
-          find.descendant(
-            of: find.byKey(ValueKey<String>(rowKeyOf(id))),
-            matching: find.text(
-              actionLabelOf(
-                bindings.definitions.singleWhere((row) => row.id == id),
-              ),
+        Future<double> leftOf(String key, Finder words) async {
+          await wheelTo(
+            tester,
+            'shortcut-action-list',
+            find.byKey(ValueKey<String>(key)),
+          );
+          return tester.getRect(
+            find.descendant(
+              of: find.byKey(ValueKey<String>(key)),
+              matching: words,
             ),
-          ),
+          ).left;
+        }
+
+        Future<double> wordsOfRow(String id) => leftOf(
+          rowKeyOf(id),
+          find.text(actionLabelOf(bindings.definitionFor(id)!)),
         );
-        Rect wordsOfHeading(ShortcutShelf shelf) => tester.getRect(
-          find.descendant(
-            of: find.byKey(ValueKey<String>(headingKeyOf(shelf))),
-            matching: find.anyText(),
-          ),
-        );
-        expect(
-          wordsOfRow(EditorActionIds.toolCut).left,
-          wordsOfHeading(ShortcutShelf.tools).left,
-        );
-        expect(
-          wordsOfRow(EditorActionIds.toolCutStamp).left,
-          wordsOfHeading(ShortcutShelf.texts).left,
-        );
-        expect(
-          wordsOfRow(EditorActionIds.toolCutStamp).left,
-          greaterThan(wordsOfRow(EditorActionIds.toolCut).left),
-        );
+        Future<double> wordsOfHeading(ShortcutShelf shelf) =>
+            leftOf(headingKeyOf(shelf), find.anyText());
+
+        final cut = await wordsOfRow(EditorActionIds.toolCut);
+        final stamp = await wordsOfRow(EditorActionIds.toolCutStamp);
+        final texts = await wordsOfHeading(ShortcutShelf.texts);
+        final deleteText = await wordsOfRow(EditorActionIds.textDeleteText);
+        expect(stamp, texts);
+        expect(stamp, greaterThan(cut));
+        expect(deleteText, texts);
       });
     });
 
-    testWidgets('every shelf stands shut when the window opens: the places\' '
-        'headings and nothing under them', (tester) async {
-      await pump(tester);
-      expect(headings(tester), [
-        for (final place in ShortcutShelf.places) headingKeyOf(place),
-      ]);
-      expect(recordButtons(), findsNothing);
-      for (final place in ShortcutShelf.places) {
-        expect(isOpen(tester, place), isFalse, reason: place.name);
-      }
-    });
-
-    testWidgets('a place\'s twirl opens its shelves, each shut; a shelf\'s, '
-        'its rows — and no other shelf\'s', (tester) async {
+    testWidgets('what the search finds is listed, wherever it stands; let go, '
+        'the shelf picked is the list\'s again', (tester) async {
       final bindings = await pump(tester);
-      final first = bindings.definitions.first;
-      final place = first.shelf.path.first;
-      final other = bindings.definitions.firstWhere(
-        (row) => row.shelf != first.shelf,
+      final elsewhere = bindings.definitions.firstWhere(
+        (row) => !row.shelf.path.contains(ShortcutShelf.tools),
       );
-
-      await tester.tap(twirlOf(place));
+      await tester.enterText(search, actionLabelOf(elsewhere));
       await tester.pump();
-      expect(isOpen(tester, place), isTrue);
-      expect(headings(tester), containsAll([
-        for (final shelf in place.shelves) headingKeyOf(shelf),
-      ]));
-      expect(recordButtons(), findsNothing, reason: 'its shelves stand shut');
-
-      for (final shelf in first.shelf.path.skip(1)) {
-        await tester.tap(twirlOf(shelf));
-        await tester.pump();
-      }
+      expect(rowsListed(tester), contains('shortcut-row-${elsewhere.id}'));
       expect(
-        find.byKey(ValueKey<String>('shortcut-record-${first.id}')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(ValueKey<String>('shortcut-record-${other.id}')),
-        findsNothing,
-        reason: '${other.shelf.name} stays shut',
+        fillOf(tester, ShortcutShelf.tools),
+        Colors.transparent,
+        reason: 'no shelf is the list\'s while it is searched',
       );
 
-      await tester.tap(twirlOf(place));
-      await tester.pump();
-      expect(isOpen(tester, place), isFalse);
-      expect(recordButtons(), findsNothing);
-      expect(
-        headings(tester),
-        isNot(contains(headingKeyOf(first.shelf))),
-        reason: 'a shut place shows none of its shelves',
+      await tester.tap(
+        find.byKey(const ValueKey<String>('shortcut-filter-clear')),
       );
-    });
-
-    testWidgets('a search opens every shelf above what it finds; they stay '
-        'open after, and the twirl folds them like any other', (
-      tester,
-    ) async {
-      final bindings = await pump(tester);
-      final first = bindings.definitions.first;
-      await tester.enterText(search, first.label);
       await tester.pump();
-      for (final shelf in first.shelf.path) {
-        expect(isOpen(tester, shelf), isTrue, reason: shelf.name);
-      }
-
-      await tester.enterText(search, '');
-      await tester.pump();
-      expect(isOpen(tester, first.shelf), isTrue);
-      expect(
-        find.byKey(ValueKey<String>('shortcut-record-${first.id}')),
-        findsOneWidget,
-      );
-
-      await tester.tap(twirlOf(first.shelf));
-      await tester.pump();
-      expect(isOpen(tester, first.shelf), isFalse);
+      expect(rowsListed(tester), contains(
+        'shortcut-row-${EditorActionIds.toolBrush}',
+      ));
+      expect(fillOf(tester, ShortcutShelf.tools)!.a, greaterThan(0));
     });
 
     testWidgets('a search for a shelf\'s name finds every row it holds, on '
@@ -661,33 +708,41 @@ void main() {
         find.byKey(ValueKey<String>(headingKeyOf(shelf)));
     Finder wordsOf(Finder row) =>
         find.descendant(of: row, matching: find.anyText());
+    const shelf = ShortcutShelf.texts;
+    final under = find.byKey(
+      const ValueKey<String>('shortcut-row-${EditorActionIds.textDeleteText}'),
+    );
 
-    testWidgets('pressing a heading\'s WORDS opens it, and pressing its far '
-        'end shuts it — the end the list\'s scrollbar runs by', (
+    Future<void> showTexts(WidgetTester tester) async {
+      await pump(tester);
+      await tester.binding.setSurfaceSize(const Size(900, 3600));
+      await tester.pump();
+    }
+
+    testWidgets('pressing a heading\'s WORDS shuts it, and pressing its far '
+        'end opens it — the end the list\'s scrollbar runs by', (
       tester,
     ) async {
-      await pump(tester);
-      final place = ShortcutShelf.places.first;
-      final under = headingOf(place.shelves.first);
+      await showTexts(tester);
+      expect(under, findsOneWidget, reason: '⛔premise: open');
 
-      await tester.tap(wordsOf(headingOf(place)));
-      await tester.pump();
-      expect(under, findsOneWidget);
-
-      final row = tester.getRect(headingOf(place));
-      await tester.tapAt(Offset(row.right - 40, row.center.dy));
+      await tester.tap(wordsOf(headingOf(shelf)));
       await tester.pump();
       expect(under, findsNothing);
+
+      final row = tester.getRect(headingOf(shelf));
+      await tester.tapAt(Offset(row.right - 40, row.center.dy));
+      await tester.pump();
+      expect(under, findsOneWidget);
     });
 
     testWidgets('the twirl stands left of the words, and only shows', (
       tester,
     ) async {
-      await pump(tester);
-      final place = ShortcutShelf.places.first;
+      await showTexts(tester);
       expect(
-        tester.getRect(twirlOf(place)).right,
-        lessThanOrEqualTo(tester.getRect(wordsOf(headingOf(place))).left),
+        tester.getRect(twirlOf(shelf)).right,
+        lessThanOrEqualTo(tester.getRect(wordsOf(headingOf(shelf))).left),
       );
       expect(
         tester
@@ -695,27 +750,11 @@ void main() {
               find.byWidgetPredicate(
                 (widget) =>
                     widget is LayerFoldTwirl &&
-                    widget.name == 'shortcut-bundle-shelf-${place.name}',
+                    widget.name == 'shortcut-bundle-shelf-${shelf.name}',
               ),
             )
             .onToggle,
         isNull,
-      );
-    });
-
-    testWidgets('a shelf\'s words start where its place\'s words do, and a '
-        'row\'s where its shelf\'s do', (tester) async {
-      final bindings = await pump(tester);
-      final first = bindings.definitions.first;
-      await openShelvesOf(tester, bindings, first.id);
-      final place = first.shelf.path.first;
-      expect(
-        tester.getRect(twirlOf(first.shelf)).left,
-        tester.getRect(wordsOf(headingOf(place))).left,
-      );
-      expect(
-        tester.getRect(find.text(actionLabelOf(first))).left,
-        tester.getRect(wordsOf(headingOf(first.shelf))).left,
       );
     });
   });
@@ -1155,6 +1194,24 @@ void main() {
         .style
         ?.color;
 
+    /// The ink [shelf]'s name is written in, in the column of places (Q4 a)
+    /// — beside it stands how many it holds.
+    Color? pickInkOf(WidgetTester tester, ShortcutShelf shelf) => tester
+        .widget<Text>(
+          find.descendant(
+            of: find.byKey(
+              ValueKey<String>('shortcut-shelf-pick-${shelf.name}'),
+            ),
+            matching: find.text(
+              AppText.strings.shortcutShelfName(shelf.name, shelf.label),
+            ),
+          ),
+        )
+        .style
+        ?.color;
+
+    String placeKeyOf(ShortcutShelf place) => 'shortcut-place-${place.name}';
+
     Color red(WidgetTester tester) =>
         Theme.of(tester.element(search)).colorScheme.error;
 
@@ -1170,18 +1227,25 @@ void main() {
       return (deep.id, other.id);
     }
 
+    /// The red on the way down to [id]'s row: its place's and its shelf's
+    /// words in the column, then — that shelf picked — every heading over
+    /// it in the list.
     Future<void> everyFoldOverTheRowIsRed(
       WidgetTester tester,
       EditorShortcutBindings bindings,
       String id,
     ) async {
       final color = red(tester);
-      for (final shelf in shelfOf(bindings, id).path) {
+      final path = shelfOf(bindings, id).path;
+      final place = find.byKey(ValueKey<String>(placeKeyOf(path.first)));
+      await bringIntoColumn(tester, place);
+      expect(inkOf(tester, placeKeyOf(path.first)), color, reason: 'place');
+      await pick(tester, path[1]);
+      expect(pickInkOf(tester, path[1]), color, reason: path[1].name);
+      for (final shelf in path.skip(2)) {
         await tester.ensureVisible(twirlOf(shelf));
         await tester.pump();
         expect(inkOf(tester, headingKeyOf(shelf)), color, reason: shelf.name);
-        await tester.tap(twirlOf(shelf));
-        await tester.pump();
       }
     }
 
@@ -1197,19 +1261,32 @@ void main() {
             each != place && each != shelfOf(bindings, other).path.first,
       );
       final accent = Theme.of(tester.element(search)).colorScheme.primary;
-      expect(inkOf(tester, headingKeyOf(place)), accent, reason: '⛔premise');
+      await bringIntoColumn(
+        tester,
+        find.byKey(ValueKey<String>(placeKeyOf(place))),
+      );
+      expect(inkOf(tester, placeKeyOf(place)), accent, reason: '⛔premise');
 
       bindings
         ..setActivators(deep, const [spare])
         ..setActivators(other, const [spare]);
       await tester.pump();
 
-      expect(inkOf(tester, headingKeyOf(calm)), accent);
+      final otherPlace = shelfOf(bindings, other).path.first;
+      await bringIntoColumn(
+        tester,
+        find.byKey(ValueKey<String>(placeKeyOf(otherPlace))),
+      );
       expect(
-        inkOf(tester, headingKeyOf(shelfOf(bindings, other).path.first)),
+        inkOf(tester, placeKeyOf(otherPlace)),
         red(tester),
         reason: 'both sides of the clash',
       );
+      await bringIntoColumn(
+        tester,
+        find.byKey(ValueKey<String>(placeKeyOf(calm))),
+      );
+      expect(inkOf(tester, placeKeyOf(calm)), accent);
       await everyFoldOverTheRowIsRed(tester, bindings, deep);
       final row = find.byKey(ValueKey<String>('shortcut-row-$deep'));
       await tester.ensureVisible(row);
@@ -1264,7 +1341,11 @@ void main() {
         reason: '⛔premise: the search leaves the clash out',
       );
 
-      expect(inkOf(tester, headingKeyOf(place)), red(tester));
+      await bringIntoColumn(
+        tester,
+        find.byKey(ValueKey<String>(placeKeyOf(place))),
+      );
+      expect(inkOf(tester, placeKeyOf(place)), red(tester));
     });
   });
 
@@ -1677,15 +1758,24 @@ void main() {
       reason: '⛔premise: the rows overflow the list',
     );
 
+    // Two lanes: the column of places' (Q4 a), and this list's.
+    expect(
+      find.descendant(
+        of: window,
+        matching: find.byType(AppControllerScrollbar),
+      ),
+      findsNWidgets(2),
+    );
     final bar = find.descendant(
       of: window,
-      matching: find.byType(AppControllerScrollbar),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is AppControllerScrollbar &&
+            widget.controller.hasClients &&
+            identical(widget.controller.position, rows),
+      ),
     );
-    expect(
-      tester.widget<AppControllerScrollbar>(bar).controller.position,
-      same(rows),
-      reason: 'the lane is this list\'s',
-    );
+    expect(bar, findsOneWidget, reason: 'the lane is this list\'s');
     final lane = tester.getRect(bar);
     expect(lane.width, AppScrollbarLane.thin);
 

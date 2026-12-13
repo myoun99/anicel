@@ -1,0 +1,306 @@
+// 🗣️the-shortcut-window-reads-like-the-pros-Q2 a · Q5 a (유저 2026-12-13):
+// a keyboard drawing always over the list, laid as the real one is — US ·
+// JIS · 한국 · ISO switched in its head — and a key the OS keeps from the
+// app dim. 관제 (12-13 18:11): 「그림은 법의 함수를 불러 칠하게」 — the drawing
+// asks the keys' own law what a key presses, so these pins turn red where
+// it answers by itself.
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
+import 'package:anicel/src/ui/shortcuts/editor_shortcut_bindings.dart';
+import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart'
+    show actionLabelOf;
+import 'package:anicel/src/ui/shortcuts/keyboard_board.dart';
+import 'package:anicel/src/ui/shortcuts/shortcut_activator_codec.dart'
+    show singleActivatorLabel;
+import 'package:anicel/src/ui/shortcuts/shortcut_keyboard.dart';
+import 'package:anicel/src/ui/shortcuts/shortcut_presets.dart';
+import 'package:anicel/src/ui/shortcuts/shortcut_settings_dialog.dart';
+import 'package:anicel/src/ui/shortcuts/shortcut_shelf.dart';
+
+const save = EditorActionIds.fileSave;
+const brush = EditorActionIds.toolBrush;
+const undo = EditorActionIds.undo;
+
+KeyCap capOf(KeyboardBoard board, String id) =>
+    board.caps.singleWhere((cap) => cap.id == id);
+
+const ctrl = Held(control: true);
+
+void main() {
+  group('the reading: what a key presses is the law\'s answer', () {
+    late EditorShortcutBindings bindings;
+    setUp(() => bindings = EditorShortcutBindings());
+    tearDown(() => bindings.dispose());
+
+    List<String> holders(
+      KeyboardBoard board,
+      String cap, {
+      Held held = Held.none,
+      TargetPlatform platform = TargetPlatform.windows,
+    }) => [
+      for (final definition in BoardReading(
+        bindings,
+        platform,
+      ).at((capOf(board, cap), held)))
+        definition.id,
+    ];
+
+    test('a key holds what it presses alone, and with Ctrl what Ctrl and '
+        'it press', () {
+      bindings
+        ..setActivators(brush, const [
+          SingleActivator(LogicalKeyboardKey.keyB),
+        ])
+        ..setActivators(save, const [
+          SingleActivator(LogicalKeyboardKey.keyS, control: true),
+        ]);
+      expect(holders(KeyboardBoard.us, 'B'), contains(brush));
+      expect(holders(KeyboardBoard.us, 'S'), isNot(contains(save)));
+      expect(holders(KeyboardBoard.us, 'S', held: ctrl), contains(save));
+      expect(
+        holders(KeyboardBoard.us, 'B', held: ctrl),
+        isNot(contains(brush)),
+      );
+    });
+
+    // 🔬MEASURED on the Surface (2026-12-13, Windows JIS): the engine names
+    // JIS's @ key by its US twin, ` — and its : key by ;.
+    test('on JIS a symbol key holds what Windows hears it as — and what it '
+        'types elsewhere', () {
+      bindings
+        ..setActivators(save, const [
+          SingleActivator(LogicalKeyboardKey.backquote),
+        ])
+        ..setActivators(undo, const [
+          SingleActivator(LogicalKeyboardKey.semicolon),
+        ]);
+      expect(holders(KeyboardBoard.jis, 'at'), contains(save));
+      expect(holders(KeyboardBoard.jis, 'colon'), contains(undo));
+      expect(holders(KeyboardBoard.us, 'grave'), contains(save));
+      expect(
+        holders(KeyboardBoard.jis, 'at', platform: TargetPlatform.macOS),
+        isNot(contains(save)),
+        reason: 'it types @ there, and the engine names it so',
+      );
+    });
+
+    test('a modifier\'s key holds what that modifier alone presses '
+        '(F-603)', () {
+      bindings.setPreset(ShortcutPreset.anicel);
+      expect(
+        holders(KeyboardBoard.us, 'AltL'),
+        contains(EditorActionIds.eyedropperHold),
+      );
+    });
+
+    test('two actions on one key clash on its cap, as the banner says', () {
+      bindings
+        ..setActivators(save, const [SingleActivator(LogicalKeyboardKey.f9)])
+        ..setActivators(undo, const [SingleActivator(LogicalKeyboardKey.f9)]);
+      bool clashesAt(String cap) => BoardReading(
+        bindings,
+        TargetPlatform.windows,
+      ).clashesAt((capOf(KeyboardBoard.us, cap), Held.none));
+      expect(clashesAt('F9'), isTrue);
+      expect(clashesAt('F8'), isFalse);
+
+      bindings.setActivators(undo, const []);
+      expect(clashesAt('F9'), isFalse);
+    });
+  });
+
+  group('the drawing in the window', () {
+    tearDown(() => KeyboardBoard.debugOfThisMachine = null);
+
+    Future<EditorShortcutBindings> pump(
+      WidgetTester tester, {
+      KeyboardBoard? machine,
+    }) async {
+      KeyboardBoard.debugOfThisMachine = machine;
+      final bindings = EditorShortcutBindings();
+      addTearDown(bindings.dispose);
+      await tester.binding.setSurfaceSize(const Size(1600, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: ShortcutSettingsDialog(bindings: bindings)),
+        ),
+      );
+      await tester.pump();
+      return bindings;
+    }
+
+    Finder capFinder(String id) =>
+        find.byKey(ValueKey<String>('shortcut-keycap-$id'));
+    Finder boardOf(KeyboardBoard board) =>
+        find.byKey(ValueKey<String>('shortcut-board-${board.name}'));
+
+    Color? fillOf(WidgetTester tester, String id) => tester
+        .widgetList<DecoratedBox>(
+          find.descendant(
+            of: capFinder(id),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .map((box) => box.decoration)
+        .whereType<ShapeDecoration>()
+        .first
+        .color;
+
+    double opacityOf(WidgetTester tester, String id) => tester
+        .widget<Opacity>(
+          find.descendant(of: capFinder(id), matching: find.byType(Opacity)),
+        )
+        .opacity;
+
+    /// [id]'s row dragged by its name and let go on [cap] (🗣️Q2 a: 「목록에서
+    /// 동작을 키 위로 끌어 놓아 지정」).
+    Future<void> dragRowOnto(
+      WidgetTester tester,
+      EditorShortcutBindings bindings,
+      String id,
+      String cap,
+    ) async {
+      final name = find.descendant(
+        of: find.byKey(ValueKey<String>('shortcut-row-$id')),
+        matching: find.text(actionLabelOf(bindings.definitionFor(id)!)),
+      );
+      final onto = tester.getCenter(capFinder(cap));
+      final drag = await tester.startGesture(tester.getCenter(name));
+      await tester.pump();
+      await drag.moveTo(onto);
+      await tester.pump();
+      await drag.moveTo(onto + const Offset(1, 0));
+      await tester.pump();
+      await drag.up();
+      await tester.pump();
+    }
+
+    String heading(WidgetTester tester) => tester
+        .widget<Text>(
+          find.byKey(const ValueKey<String>('shortcut-list-heading')),
+        )
+        .data!;
+
+    testWidgets('it opens on this machine\'s board, and the one picked in its '
+        'head is the one drawn', (tester) async {
+      await pump(tester, machine: KeyboardBoard.jis);
+      expect(boardOf(KeyboardBoard.jis), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('shortcut-board-pick-korean')),
+      );
+      await tester.pump();
+      expect(boardOf(KeyboardBoard.korean), findsOneWidget);
+      expect(boardOf(KeyboardBoard.jis), findsNothing);
+    });
+
+    testWidgets('a key\'s face is the colour of the place what it presses '
+        'stands in', (tester) async {
+      final bindings = await pump(tester, machine: KeyboardBoard.us);
+      bindings
+        ..setActivators(brush, const [SingleActivator(LogicalKeyboardKey.f9)])
+        ..setActivators(EditorActionIds.framePrevious, const [
+          SingleActivator(LogicalKeyboardKey.f10),
+        ]);
+      await tester.pump();
+      expect(fillOf(tester, 'F9'), placeColoursOf(ShortcutShelf.tools).fill);
+      expect(fillOf(tester, 'F10'), placeColoursOf(ShortcutShelf.moves).fill);
+      expect(
+        placeColoursOf(ShortcutShelf.tools).fill,
+        isNot(placeColoursOf(ShortcutShelf.moves).fill),
+        reason: '⛔premise: the canvas and the timeline are two colours',
+      );
+    });
+
+    testWidgets('Ctrl pressed on the drawing is held: the keys show what they '
+        'press with it — pressed again, let go', (tester) async {
+      final bindings = await pump(tester, machine: KeyboardBoard.us);
+      bindings.setActivators(save, const [
+        SingleActivator(LogicalKeyboardKey.f9, control: true),
+      ]);
+      await tester.pump();
+      final file = placeColoursOf(ShortcutShelf.file).fill;
+      expect(fillOf(tester, 'F9'), isNot(file));
+
+      await tester.tap(capFinder('CtrlL'));
+      await tester.pump();
+      expect(fillOf(tester, 'F9'), file);
+
+      await tester.tap(capFinder('CtrlL'));
+      await tester.pump();
+      expect(fillOf(tester, 'F9'), isNot(file));
+    });
+
+    testWidgets('a key pressed searches the list by it — pressed again, lets '
+        'it go', (tester) async {
+      final bindings = await pump(tester, machine: KeyboardBoard.us);
+      bindings.setActivators(save, const [
+        SingleActivator(LogicalKeyboardKey.f9),
+      ]);
+      await tester.pump();
+      final shelf = heading(tester);
+
+      await tester.tap(capFinder('F9'));
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('shortcut-row-$save')),
+        findsOneWidget,
+      );
+      expect(heading(tester), isNot(shelf));
+
+      await tester.tap(capFinder('F9'));
+      await tester.pump();
+      expect(heading(tester), shelf);
+    });
+
+    testWidgets('a row dropped on a key takes that key, one more of its own, '
+        'and the list shows what holds it', (tester) async {
+      final bindings = await pump(tester, machine: KeyboardBoard.us);
+      final before = bindings.activatorsFor(brush);
+      expect(before, isNotEmpty, reason: '⛔premise: a key of its own');
+
+      await dragRowOnto(tester, bindings, brush, 'F9');
+      // An activator has no value equality: read by the keys it names.
+      List<String> labels(Iterable<ShortcutActivator> keys) => [
+        for (final key in keys) singleActivatorLabel(key as SingleActivator),
+      ];
+      expect(labels(bindings.activatorsFor(brush)), [
+        ...labels(before),
+        singleActivatorLabel(const SingleActivator(LogicalKeyboardKey.f9)),
+      ]);
+      expect(
+        heading(tester),
+        contains(
+          singleActivatorLabel(const SingleActivator(LogicalKeyboardKey.f9)),
+        ),
+        reason: 'the list searched by the key',
+      );
+    });
+
+    testWidgets('🗣️Q5 a: a key Windows keeps from the app stands dim there, '
+        'and takes no press and no drop', (tester) async {
+      final bindings = await pump(tester, machine: KeyboardBoard.us);
+      final windows = defaultTargetPlatform == TargetPlatform.windows;
+      expect(opacityOf(tester, 'WinL'), windows ? 0.35 : 1);
+      expect(opacityOf(tester, 'F9'), 1);
+      expect(
+        find.descendant(of: capFinder('WinL'), matching: find.byType(InkWell)),
+        windows ? findsNothing : findsOneWidget,
+      );
+
+      final before = bindings.activatorsFor(brush);
+      await dragRowOnto(tester, bindings, brush, 'WinL');
+      expect(
+        bindings.activatorsFor(brush),
+        windows ? before : hasLength(before.length + 1),
+      );
+    }, variant: const TargetPlatformVariant({
+      TargetPlatform.windows,
+      TargetPlatform.macOS,
+    }));
+  });
+}

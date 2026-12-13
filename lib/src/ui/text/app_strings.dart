@@ -1671,6 +1671,22 @@ enum AppStrings {
   String get shortcutSearchByKeyClear => _s('shortcutSearchByKeyClear');
   String get shortcutConflictBanner => _s('shortcutConflictBanner');
 
+  /// The keyboard drawing's switch to the Korean board (US · JIS · ISO are
+  /// written so in every language).
+  String get shortcutBoardKorean => _s('shortcutBoardKorean');
+
+  /// What lets go of the search by words and by key at once.
+  String get shortcutFilterClear => _s('shortcutFilterClear');
+
+  /// The found list's heading: [what] was searched for, [count] found.
+  String shortcutFound(String what, int count) => _s('shortcutFoundTemplate')
+      .replaceAll('{what}', what)
+      .replaceAll('{n}', '$count');
+
+  /// The key the list is searched by, in the found list's heading.
+  String shortcutSoughtKey(String key) =>
+      _s('shortcutSoughtKeyTemplate').replaceAll('{key}', key);
+
   /// What a clashing action's name does, pressed (I-158): [key] stays on
   /// [name] alone and leaves [others].
   String shortcutClashKeep(String key, String name, String others) =>
@@ -3576,6 +3592,10 @@ enum AppStrings {
     'shortcutSearch': 'Search actions',
     'shortcutSearchByKey': 'Search shortcuts',
     'shortcutSearchByKeyClear': 'Clear shortcut search',
+    'shortcutBoardKorean': 'Korean',
+    'shortcutFilterClear': 'Clear filter',
+    'shortcutFoundTemplate': '{what} — {n} found',
+    'shortcutSoughtKeyTemplate': 'Key {key}',
     'shortcutConflictBanner':
         'Some actions share the same key — the highlighted bindings collide.',
     'shortcutClashKeepTemplate': 'Keep {key} on {name} only — off {others}',
@@ -5511,6 +5531,10 @@ enum AppStrings {
     'shortcutSearch': 'アクションを検索',
     'shortcutSearchByKey': 'ショートカットを検索',
     'shortcutSearchByKeyClear': 'ショートカット検索を解除',
+    'shortcutBoardKorean': '韓国',
+    'shortcutFilterClear': 'フィルターをクリア',
+    'shortcutFoundTemplate': '{what} — {n}件',
+    'shortcutSoughtKeyTemplate': 'キー {key}',
     'shortcutConflictBanner':
         '同じキーを共有しているアクションがあります — 強調された割り当てが'
         '衝突しています。',
@@ -7659,6 +7683,10 @@ enum AppStrings {
     'shortcutSearch': '동작 검색',
     'shortcutSearchByKey': '단축키 검색',
     'shortcutSearchByKeyClear': '단축키 검색 지우기',
+    'shortcutBoardKorean': '한국',
+    'shortcutFilterClear': '필터 지우기',
+    'shortcutFoundTemplate': '{what} — {n}개',
+    'shortcutSoughtKeyTemplate': '키 {key}',
     'shortcutConflictBanner': '같은 키를 쓰는 동작이 있습니다 — 강조된 할당이 충돌합니다.',
     'shortcutClashKeepTemplate': '{name}에만 {key} 할당 — {others}에서 해제',
     'shortcutRecordingHint': '키를 누르세요… (Esc로 취소)',
@@ -9869,6 +9897,10 @@ enum AppStrings {
     'shortcutSearch': 'Rechercher une action',
     'shortcutSearchByKey': 'Rechercher un raccourci',
     'shortcutSearchByKeyClear': 'Effacer la recherche de raccourci',
+    'shortcutBoardKorean': 'Coréen',
+    'shortcutFilterClear': 'Effacer le filtre',
+    'shortcutFoundTemplate': '{what} — {n} trouvé(s)',
+    'shortcutSoughtKeyTemplate': 'Touche {key}',
     'shortcutConflictBanner':
         'Certaines actions partagent la même touche — les assignations '
         'surlignées entrent en conflit.',
@@ -12067,6 +12099,10 @@ enum AppStrings {
     'shortcutSearch': '搜索动作',
     'shortcutSearchByKey': '搜索快捷键',
     'shortcutSearchByKeyClear': '清除快捷键搜索',
+    'shortcutBoardKorean': '韩国',
+    'shortcutFilterClear': '清除筛选',
+    'shortcutFoundTemplate': '{what} — {n} 项',
+    'shortcutSoughtKeyTemplate': '按键 {key}',
     'shortcutConflictBanner': '有动作共用同一按键 — 高亮的绑定发生冲突。',
     'shortcutClashKeepTemplate': '仅将{key}分配给{name} — 从{others}移除',
     'shortcutRecordingHint': '请按键…（Esc 取消）',

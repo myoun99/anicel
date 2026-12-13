@@ -7,6 +7,7 @@
 // one does what the row does — only where the row can be pressed.
 import 'dart:io';
 
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -309,8 +310,12 @@ void main() {
   });
 
   group('the shortcut window', () {
-    testWidgets('lists the panels under ONE heading: the registry\'s, then '
-        'the workspace\'s', (tester) async {
+    // The column of places holds each shelf once
+    // (the-shortcut-window-reads-like-the-pros-Q4 a); picked, Panels lists
+    // the registry's rows and the workspace's under it together. ↩️Searched
+    // for 「panels」, the list held ONE heading over both.
+    testWidgets('lists the panels on ONE shelf: the registry\'s, then the '
+        'workspace\'s', (tester) async {
       final bindings = EditorShortcutBindings()
         ..setPanelActions(
           panelActionsOf(const [
@@ -325,40 +330,57 @@ void main() {
           home: Scaffold(body: ShortcutSettingsDialog(bindings: bindings)),
         ),
       );
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('shortcut-search-field')),
-        'panels',
+      // A drag started on a shelf of the column is that shelf's
+      // (control_press_claim.dart): the wheel turns it.
+      final column = find.byKey(const ValueKey<String>('shortcut-place-list'));
+      final panels = find.byKey(
+        ValueKey<String>('shortcut-shelf-pick-${ShortcutShelf.panels.name}'),
       );
-      await tester.pump();
-      expect(find.text('Panels'), findsOneWidget);
-      final list = find
-          .descendant(
-            of: find.byKey(const ValueKey<String>('shortcut-action-list')),
-            matching: find.byType(Scrollable),
-          )
-          .first;
-      for (final id in [
-        EditorActionIds.toolRailOnRight,
-        EditorActionIds.regionOnTop,
-        EditorActionIds.brushValuesOnStrip,
-        EditorActionIds.railToolsOnly,
-        EditorActionIds.resetLayout,
-        'panel-timesheet',
-      ]) {
-        // The window is 420 tall and its list builds what it shows: each
-        // row is scrolled to, down the list. ↩️All of them stood in it at
-        // once until the shelf grew a row (I-128, 2026-10-30).
-        await tester.scrollUntilVisible(
-          find.byKey(ValueKey<String>('shortcut-record-$id')),
-          40,
-          scrollable: list,
+      for (var turn = 0; panels.evaluate().isEmpty && turn < 40; turn += 1) {
+        tester.binding.handlePointerEvent(
+          PointerScrollEvent(
+            position: tester.getCenter(column),
+            scrollDelta: const Offset(0, 40),
+          ),
         );
-        expect(
-          find.byKey(ValueKey<String>('shortcut-record-$id')),
-          findsOneWidget,
-          reason: id,
-        );
+        await tester.pump();
       }
+      await tester.ensureVisible(panels);
+      await tester.pump();
+      await tester.tap(panels);
+      await tester.pump();
+
+      final rows = [
+        for (final child
+            in (tester
+                        .widget<ListView>(
+                          find.byKey(
+                            const ValueKey<String>('shortcut-action-list'),
+                          ),
+                        )
+                        .childrenDelegate
+                    as SliverChildListDelegate)
+                .children)
+          if (child.key case ValueKey<String>(:final value)
+              when value.startsWith('shortcut-row-'))
+            value.substring('shortcut-row-'.length),
+      ];
+      expect(rows, [
+        for (final row in bindings.definitions)
+          if (row.shelf == ShortcutShelf.panels) row.id,
+      ]);
+      expect(
+        rows,
+        containsAllInOrder([
+          EditorActionIds.toolRailOnRight,
+          EditorActionIds.regionOnTop,
+          EditorActionIds.brushValuesOnStrip,
+          EditorActionIds.railToolsOnly,
+          EditorActionIds.resetLayout,
+          'panel-timesheet',
+        ]),
+      );
+      expect(rows.last, 'panel-timesheet');
     });
   });
 

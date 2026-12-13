@@ -108,8 +108,8 @@ void main() {
 
   test('the readings: the clipboard and the colour edit are the shared '
       'pill\'s, the canvas keeps the rail\'s undo, the onion and the solo '
-      'stand by the view, a tool panel\'s buttons by their tool, and the '
-      'whole picture cut\'s 실행 by the stamp\'s buttons (F-580)', () {
+      'stand by the layer header, a tool panel\'s buttons by their tool, and '
+      'the whole picture cut\'s 실행 by the stamp\'s buttons (F-580)', () {
     for (final (id, shelf) in [
       (EditorActionIds.editCut, ShortcutShelf.sharedPill),
       (EditorActionIds.editPasteIndependent, ShortcutShelf.sharedPill),
@@ -120,8 +120,10 @@ void main() {
       (EditorActionIds.undo, ShortcutShelf.edit),
       (EditorActionIds.redo, ShortcutShelf.edit),
       (EditorActionIds.confirm, ShortcutShelf.selection),
-      (EditorActionIds.onionSkinToggle, ShortcutShelf.view),
-      (EditorActionIds.layerVisibilitySolo, ShortcutShelf.view),
+      // 🗣️the-shortcut-window-reads-like-the-pros-Q4 a (유저 2026-12-13):
+      // where their buttons stand. ↩️By the view, F-580's reading.
+      (EditorActionIds.onionSkinToggle, ShortcutShelf.layerHeader),
+      (EditorActionIds.layerVisibilitySolo, ShortcutShelf.layerHeader),
       (EditorActionIds.guideAddSymmetry, ShortcutShelf.guides),
       (EditorActionIds.textDeleteText, ShortcutShelf.texts),
       (EditorActionIds.cutStampRegisterTip, ShortcutShelf.edit),

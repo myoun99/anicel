@@ -13,9 +13,11 @@ import '../brush/brush_tool_state.dart' show CanvasTool;
 /// 곳에 선다」.
 /// ⚠️MY READINGS, each by where the button is: the clipboard rows and the
 /// colour edit list are the timeline's shared pill's, so the canvas's 편집
-/// keeps the rail's undo and redo; the onion and the solo are the rail's
-/// too, beside the view; the guide ＋ and the text 🗑 are their tool's
-/// panel's, so they stand under their tool. ↩️A panel's own buttons (media
+/// keeps the rail's undo and redo; the guide ＋ and the text 🗑 are their
+/// tool's panel's, so they stand under their tool. ↩️The onion and the solo
+/// were read as the rail's, beside the view, till the-shortcut-window-reads-
+/// like-the-pros-Q4 a (유저 2026-12-13) put them where their buttons stand:
+/// the layer header's. ↩️A panel's own buttons (media
 /// · timesheet · conte sheet · cut envelope · palette) stood in a fifth
 /// place, 「패널 안」, until F-580 took them off the list.
 ///
