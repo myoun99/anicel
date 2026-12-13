@@ -7,6 +7,7 @@ import 'frame_id.dart';
 import 'layer.dart';
 import 'layer_id.dart';
 import 'layer_kind.dart';
+import 'layer_link_registry.dart';
 import 'project.dart';
 import 'timesheet_ink_keys.dart';
 import 'track.dart';
@@ -124,8 +125,9 @@ class CelOwners {
   }
 
   /// The pictures the row [layerId] of [cutId] lists — with every row it
-  /// is linked with, whose pictures are kept under one key (the store's
-  /// `canonicalCelKey`) — none where the cut or the row is gone.
+  /// is linked with ([LayerLinkRegistry.useSitesOf]), whose pictures are
+  /// kept under one key (the store's `canonicalCelKey`) — none where the
+  /// cut or the row is gone.
   ///
   /// 🚨A LINKED ROW'S PICTURES ARE ITS GROUP'S, whichever member lists them
   /// (card a-drawing-is-gone-after-save-and-reopen, 유저 2026-12-14:
@@ -137,28 +139,13 @@ class CelOwners {
   /// out, and every open would have let it go.
   Set<FrameId> _picturesListedAt(CutId cutId, LayerId layerId) =>
       _listed[(cutId, layerId)] ??= {
-        for (final row in _sharersOf(cutId, layerId))
+        for (final row in _project.linkRegistry.useSitesOf(
+          cutId: cutId,
+          layerId: layerId,
+        ))
           for (final Frame(:id)
               in _rowsOfCut[row.cutId]?.byId(row.layerId)?.frames ??
                   const <Frame>[])
             id,
       };
-
-  /// The rows that share the row [layerId] of [cutId]'s pictures: its
-  /// link group's members, or the row alone.
-  Iterable<({CutId cutId, LayerId layerId})> _sharersOf(
-    CutId cutId,
-    LayerId layerId,
-  ) {
-    final group = _project.linkRegistry.groupOf(
-      cutId: cutId,
-      layerId: layerId,
-    );
-    return group == null
-        ? [(cutId: cutId, layerId: layerId)]
-        : [
-            for (final member in group.members)
-              (cutId: member.cutId, layerId: member.layerId),
-          ];
-  }
 }

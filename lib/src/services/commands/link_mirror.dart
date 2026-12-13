@@ -33,16 +33,7 @@ List<({CutId cutId, LayerId layerId})> linkMirrorTargets(
   Project project, {
   required CutId cutId,
   required LayerId layerId,
-}) {
-  final group = project.linkRegistry.groupOf(cutId: cutId, layerId: layerId);
-  if (group == null) {
-    return [(cutId: cutId, layerId: layerId)];
-  }
-  return [
-    for (final member in group.members)
-      (cutId: member.cutId, layerId: member.layerId),
-  ];
-}
+}) => project.linkRegistry.useSitesOf(cutId: cutId, layerId: layerId);
 
 /// The ROWS of [linkMirrorTargets]: every use of the row, by the id the
 /// rail keeps its view state by — the twirls and the folds, which a linked
