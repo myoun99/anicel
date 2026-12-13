@@ -691,6 +691,12 @@ Future<void> showPressMenu(
   }
 }
 
+/// Test seam: how many shared flyouts hold the notifiers their rows hear —
+/// one from its showing till its last row is gone after it closed
+/// ([_Pointing.letGoOnceTheRowsAre]).
+@visibleForTesting
+int get debugFlyoutsHeld => _Pointing._held;
+
 /// The shared flyout at [anchorRect] in [anchorContext]'s box, followed by
 /// [hand] where a press opened it — answering, once its row's press has
 /// run, whether a row was chosen: null where the list did not open.
@@ -1049,8 +1055,7 @@ Future<bool?> _showFlyout(
   if (submenuEntry.mounted) {
     submenuEntry.remove();
   }
-  open.dispose();
-  pointing.dispose();
+  pointing.letGoOnceTheRowsAre(also: open.dispose);
   final action = pressedAction;
   // The child's pick wins: it is the more specific answer, and reaching it
   // popped the parent route with no value of its own.
@@ -1129,6 +1134,10 @@ void _clickAt(PointerEvent lift, PointerDownEvent down) {
 /// The row a held press is over and the one a mouse hovers, for the list
 /// they are over ([showPressMenu]).
 class _Pointing {
+  _Pointing() {
+    _held += 1;
+  }
+
   /// The key of the row the held press is over.
   final held = ValueNotifier<String?>(null);
 
@@ -1140,10 +1149,82 @@ class _Pointing {
     row?.point();
   }
 
-  void dispose() {
-    held.dispose();
-    hovered.dispose();
+  /// How many rows of the list stand now ([_StandsInTheList]) — each hears
+  /// these, and tells them where a hover goes.
+  int _rowsStanding = 0;
+
+  /// What is let go once the list is closed and no row of it stands
+  /// ([letGoOnceTheRowsAre]) — null till then.
+  VoidCallback? _onceTheRowsAreGone;
+
+  /// 🚨THE LIST'S NOTIFIERS GO WITH ITS LAST ROW, NOT WITH ITS ANSWER
+  /// (a-closed-panel-menu-kills-the-debug-apps-mouse, 저장 2026-12-13): these
+  /// — and [also] — are let go once the list is closed and none of its rows
+  /// stands. A pick closes the list, and its rows stand till the frame after;
+  /// a mouse leaving one meanwhile tells it ([MouseRegion.onExit] fires
+  /// while a region stands, never as it goes). ↩️They were let go as the
+  /// list answered: that write went to a notifier let go, and in a debug
+  /// app it threw inside the mouse tracker's update, which then took no
+  /// pointer again.
+  void letGoOnceTheRowsAre({required VoidCallback also}) {
+    _onceTheRowsAreGone = () {
+      held.dispose();
+      hovered.dispose();
+      also();
+      _held -= 1;
+    };
+    _letGoIfNoRowStands();
   }
+
+  /// How many lists hold their notifiers ([debugFlyoutsHeld]).
+  static int _held = 0;
+
+  void _rowStands() => _rowsStanding += 1;
+
+  void _rowGone() {
+    _rowsStanding -= 1;
+    _letGoIfNoRowStands();
+  }
+
+  void _letGoIfNoRowStands() {
+    final letGo = _onceTheRowsAreGone;
+    if (letGo != null && _rowsStanding == 0) {
+      _onceTheRowsAreGone = null;
+      letGo();
+    }
+  }
+}
+
+/// A row of a list ([_HoverReporter]), counted as standing by its
+/// [pointing] for as long as it does ([_Pointing.letGoOnceTheRowsAre]).
+class _StandsInTheList extends StatefulWidget {
+  const _StandsInTheList({required this.pointing, required this.child});
+
+  final _Pointing pointing;
+  final Widget child;
+
+  @override
+  State<_StandsInTheList> createState() => _StandsInTheListState();
+}
+
+class _StandsInTheListState extends State<_StandsInTheList> {
+  // The pointing it stands in, as it came: a row stands in one list.
+  late final _Pointing _pointing;
+
+  @override
+  void initState() {
+    super.initState();
+    _pointing = widget.pointing.._rowStands();
+  }
+
+  @override
+  void dispose() {
+    _pointing._rowGone();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// A row as a held press finds it under the hand ([_rowUnder]).
@@ -1430,9 +1511,12 @@ class _HoverReporter extends StatelessWidget {
   /// pointed at; everything deeper is this row's to replace or clear.
   List<_OpenSubmenu> get _levelsAbove => open.value.take(depth).toList();
 
-
   @override
-  Widget build(BuildContext context) => switch (entry) {
+  Widget build(BuildContext context) =>
+      _StandsInTheList(pointing: pointing, child: _row(context));
+
+  /// The row as a hover and a held press find it.
+  Widget _row(BuildContext context) => switch (entry) {
     PanelFlyoutItem(submenuBuilder: null) => _pointedAt(
       context,
       key: entry.keyValue,
