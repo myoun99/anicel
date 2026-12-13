@@ -772,7 +772,7 @@ void main() {
         final said = <String, Set<String?>>{};
         final texts = find.descendant(
           of: find.byType(MemorySettingsSection),
-          matching: find.byType(Text),
+          matching: find.anyText(),
         );
         for (final element in texts.evaluate()) {
           final name = (element.widget as Text).data;
