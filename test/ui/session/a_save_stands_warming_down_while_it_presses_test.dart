@@ -79,4 +79,30 @@ void main() {
     ]);
     expect(warming.engineReadsOpen, 0);
   });
+
+  test('a save that fails as it presses lets warming go all the same: no '
+      'walk waits on a read nobody ends', () async {
+    final s = session();
+    final warming = s.playbackRig.prerenderScheduler;
+    drawOnCurrentFrame(s);
+    var thrown = false;
+    AnicelFileService.debugAfterScreenTurn = () {
+      if (!thrown) {
+        thrown = true;
+        throw StateError('the engine went as the cel was read');
+      }
+    };
+
+    try {
+      await s.projectDoor.saveProjectToFile(
+        inTemp('scene.anicel'),
+        asked: SaveAsked.byAPerson,
+      );
+    } on Object {
+      // Whether the save says it failed is not what this asks.
+    }
+
+    expect(thrown, isTrue, reason: '⛔premise: it failed as it pressed');
+    expect(warming.engineReadsOpen, 0);
+  });
 }
