@@ -11,7 +11,7 @@ import '../../helpers/rail_group_button.dart';
 /// left strip, right under the tool settings'. ↩️They were a tab of the
 /// onion's button on the right strip.
 void main() {
-  final settings = EditorWorkspace.railGroupId(right: false, slot: 2);
+  final settings = toolSettingsGroupId;
   final sizes = EditorWorkspace.railGroupId(right: false, slot: 3);
   final onion = EditorWorkspace.railGroupId(right: true, slot: 4);
   final sizeTab = find.byKey(
