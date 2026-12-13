@@ -58,41 +58,83 @@ void main() {
   /// What the timeline floating over the floor covers of it — its foot.
   const timelineOver = 260.0;
 
-  /// The viewer as it lies on the floor, the timeline over its foot — or
-  /// docked, off it — of [on], or the test's session, its sound [sound]'s.
-  Future<void> pumpViewer(
+  /// The viewer as it lies on the floor, the timeline over its foot — of
+  /// [on], or the test's session, its sound [sound]'s.
+  Future<void> pumpViewerOnTheFloor(
     WidgetTester tester, {
-    bool onTheFloor = true,
     EditorSessionManager? on,
     ViewerSound? sound,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1000, 700));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final viewer = MediaViewerTabHost(
-      viewerId: 'media-viewer',
-      session: on ?? session,
-      request: slot.request,
-      position: slot.position,
-      sound: sound,
-    );
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Center(
             child: SizedBox.fromSize(
               size: panelSize,
-              child: onTheFloor
-                  ? CanvasFloorInsets(
-                      insets: const EdgeInsets.only(bottom: timelineOver),
-                      child: viewer,
-                    )
-                  : viewer,
+              child: CanvasFloorInsets(
+                insets: const EdgeInsets.only(bottom: timelineOver),
+                child: MediaViewerTabHost(
+                  viewerId: 'media-viewer',
+                  session: on ?? session,
+                  request: slot.request,
+                  position: slot.position,
+                  sound: sound,
+                ),
+              ),
             ),
           ),
         ),
       ),
     );
     await tester.pump();
+  }
+
+  /// A session whose conform store reads any sound as two seconds of one.
+  EditorSessionManager heardSession() {
+    final heard = EditorSessionManager(
+      initialProject: createDefaultProject(),
+      audioConformStore: AudioConformStore(
+        resolveConformPath: (_) => null,
+        runner: (request) async => ConformResult(
+          outcome: ConformOutcome.built,
+          peaks: AudioPeaks(
+            bucketsPerSecond: 80,
+            peaks: Float32List.fromList([
+              for (var bucket = 0; bucket < 160; bucket += 1)
+                if (bucket.isEven) 0.9 else 0.2,
+            ]),
+          ),
+          samples: Float32List(2 * 48000),
+          channels: 1,
+          sampleRate: 48000,
+          frames: 2 * 48000,
+        ),
+        log: (_) {},
+      ),
+    );
+    addTearDown(heard.dispose);
+    return heard;
+  }
+
+  /// [heard]'s viewer on the floor, a sound open in it as its face.
+  Future<void> pumpASoundOnTheFloor(
+    WidgetTester tester,
+    EditorSessionManager heard, {
+    ViewerSound? sound,
+  }) async {
+    await pumpViewerOnTheFloor(tester, on: heard, sound: sound);
+    slot.request.value = const MediaViewerRequest(
+      path: 'C:/work/line.wav',
+      kind: MediaAssetKind.audio,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('media-viewer-face')),
+      findsOneWidget,
+      reason: 'the premise: the sound stands as its face',
+    );
   }
 
   /// The stage [found] stands on, in the window's coordinates: its panel's
@@ -125,7 +167,7 @@ void main() {
 
   testWidgets('🚨a viewer on the floor with nothing to view says so above '
       'the timeline over it, at the middle of what is seen', (tester) async {
-    await pumpViewer(tester);
+    await pumpViewerOnTheFloor(tester);
     final message = find.byKey(const ValueKey<String>('media-viewer-message'));
     expect(message, findsOneWidget);
 
@@ -144,7 +186,7 @@ void main() {
     )..holdRender(0);
     final opened = Completer<FakePdfDocument>();
     PdfRenderService.debugOpenerOverride = (_) => opened.future;
-    await pumpViewer(tester);
+    await pumpViewerOnTheFloor(tester);
     slot.request.value = const MediaViewerRequest(
       path: 'C:/work/conte.pdf',
       kind: MediaAssetKind.pdf,
@@ -192,45 +234,42 @@ void main() {
     await tester.pump();
   }
 
-  // Docked: a sound's viewer on the floor stands no transport to press play
-  // on (a-sound-viewer-on-the-floor-has-no-transport).
-  testWidgets('a run waiting for its sound stands its mark at the middle of '
-      'what is seen of the viewer, over the face', (tester) async {
-    final heard = EditorSessionManager(
-      initialProject: createDefaultProject(),
-      audioConformStore: AudioConformStore(
-        resolveConformPath: (_) => null,
-        runner: (request) async => ConformResult(
-          outcome: ConformOutcome.built,
-          peaks: AudioPeaks(
-            bucketsPerSecond: 80,
-            peaks: Float32List.fromList([
-              for (var bucket = 0; bucket < 160; bucket += 1)
-                if (bucket.isEven) 0.9 else 0.2,
-            ]),
-          ),
-          samples: Float32List(2 * 48000),
-          channels: 1,
-          sampleRate: 48000,
-          frames: 2 * 48000,
-        ),
-        log: (_) {},
-      ),
+  // 🚨F-71-Q7 took a sound's scrollbars, not its transport: the floor's
+  // went with its panbars' capsules, and a sound laid there had nothing to
+  // press play on (a-sound-viewer-on-the-floor-has-no-transport).
+  testWidgets('🚨a sound laid on the floor stands its transport over the '
+      'timeline over it, and its face over its transport', (tester) async {
+    await pumpASoundOnTheFloor(tester, heardSession());
+
+    expect(
+      find.byKey(const ValueKey<String>('media-viewer-transport-play')),
+      findsOneWidget,
     );
-    addTearDown(heard.dispose);
+    final transport = tester.getRect(
+      find.byKey(const ValueKey<String>('canvas-transport')),
+    );
+    expect(
+      transport.bottom,
+      lessThanOrEqualTo(panelOf(tester).bottom - timelineOver),
+      reason: 'the transport clear of the timeline over the floor',
+    );
+    expect(
+      tester
+          .getRect(find.byKey(const ValueKey<String>('media-viewer-face')))
+          .bottom,
+      lessThanOrEqualTo(transport.top),
+      reason: 'what is seen framed clear of the transport standing there',
+    );
+  });
+
+  testWidgets('a run waiting for its sound stands its mark at the middle of '
+      'what is seen of the viewer on the floor, over the face', (
+    tester,
+  ) async {
+    final heard = heardSession();
     final sound = RecordingViewerSound(heard.audioConformStore)
       ..answers = const OutputComing();
-    await pumpViewer(tester, onTheFloor: false, on: heard, sound: sound);
-    slot.request.value = const MediaViewerRequest(
-      path: 'C:/work/line.wav',
-      kind: MediaAssetKind.audio,
-    );
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey<String>('media-viewer-face')),
-      findsOneWidget,
-      reason: 'the premise: the sound stands as its face',
-    );
+    await pumpASoundOnTheFloor(tester, heard, sound: sound);
 
     final play = find.byKey(
       const ValueKey<String>('media-viewer-transport-play'),

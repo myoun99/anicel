@@ -4275,6 +4275,8 @@ class _CanvasEditorPanelShell extends StatelessWidget {
         // No lane, no panbars ([BrushCanvasPanel.panbars]).
         else if (lane > 0)
           _floorCapsules(context),
+        if (transport case final transport?)
+          _transportSeat(transport, colorScheme),
         if (documentName != null || leftPill != null) _leftEdge(context),
         Positioned(
           // The pill answers the same way the horizontal bar does (유저,
@@ -4403,8 +4405,8 @@ class _CanvasEditorPanelShell extends StatelessWidget {
         // ⑩: …and above whatever lies ON the artwork at that edge. The
         // collapsed row frames nothing, so it is not in `cover` — but it is
         // exactly where this bar was, which is what the user saw. The
-        // transport lies under the bar ([_floorTransportCapsule]), so the
-        // bar stands on it.
+        // transport lies under the bar ([_transportSeat]), so the bar
+        // stands on it.
         if (panbars == CanvasPanbars.both)
           Positioned.fill(
             child: CustomSingleChildLayout(
@@ -4419,7 +4421,6 @@ class _CanvasEditorPanelShell extends StatelessWidget {
               ),
             ),
           ),
-        if (transport case final transport?) _floorTransportCapsule(transport),
       ],
     ),
   );
@@ -4435,6 +4436,38 @@ class _CanvasEditorPanelShell extends StatelessWidget {
   /// panel laid on the floor brings ([_LeftEdgeSeat.centreBottom], F-607).
   double get _floorBarBottomOnTheCanvas =>
       cover.bottom + bottomOverlaySpan + _capsuleMargin;
+
+  /// THE TRANSPORT, where it stands — on the floor, in a capsule under the
+  /// horizontal bar; docked, a band under the lanes, ruled off as they are.
+  /// Wherever a document runs, panbars or none: the other half of the one
+  /// answer [transportCover] gives framing, which keeps the artwork out
+  /// from under it on the same two arms.
+  ///
+  /// ↩️The floor's capsule stood among the panbars' capsules and went with
+  /// them where a view wears none (27ef6dcbf, F-71-Q7 「no scrollbars」):
+  /// a sound laid on the floor had no transport to press play on, and its
+  /// window framed short of the band that was not there
+  /// (a-sound-viewer-on-the-floor-has-no-transport, 2026-12-13).
+  Positioned _transportSeat(
+    CanvasTransportBand transport,
+    ColorScheme colorScheme,
+  ) => onFloor
+      ? _floorTransportCapsule(transport)
+      : Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: _transportCover,
+          child: _dockedStrip(
+            colorScheme,
+            'canvas-transport',
+            Border(top: _laneRing),
+            Padding(
+              padding: const EdgeInsets.only(top: _transportRule),
+              child: transport.child,
+            ),
+          ),
+        );
 
   /// The floor's transport, in a capsule under the horizontal bar — as wide
   /// as what the side panels leave.
@@ -4504,23 +4537,33 @@ class _CanvasEditorPanelShell extends StatelessWidget {
     ),
   );
 
+  /// The ring a docked lane wears on its artwork side, in the backdrop, for
+  /// the capsule's reason ([CanvasCapsule]).
+  static BorderSide get _laneRing => BorderSide(color: AppColors.backdrop);
+
+  /// A docked panel's strip — a lane, its corner, the transport's band —
+  /// ringed where [ringed] says, holding [bar].
+  Widget _dockedStrip(
+    ColorScheme colorScheme,
+    String keyValue,
+    Border ringed, [
+    Widget? bar,
+  ]) => DecoratedBox(
+    key: ValueKey<String>(keyValue),
+    decoration: BoxDecoration(color: colorScheme.surface, border: ringed),
+    child: bar,
+  );
+
   /// A docked panel's panbars ([dockedLanesOf]): each bar in a lane of its
   /// own, flush with its edge, and the corner between them left to neither.
   /// The vertical bar alone ([CanvasPanbars.tall], I-218) runs the right
-  /// edge down to the transport, nothing across it. Each lane is ringed on
-  /// its artwork side in the backdrop, for the capsule's reason
-  /// ([CanvasCapsule]). The transport of a document that runs is a band
-  /// under them, ruled off the same way.
+  /// edge down to the transport ([_transportSeat]), nothing across it.
   List<Widget> _dockedLanes(ColorScheme colorScheme) {
-    final ring = BorderSide(color: AppColors.backdrop);
-    Widget strip(String keyValue, Border ringed, [Widget? bar]) => DecoratedBox(
-      key: ValueKey<String>(keyValue),
-      decoration: BoxDecoration(color: colorScheme.surface, border: ringed),
-      child: bar,
-    );
+    Widget strip(String keyValue, Border ringed, [Widget? bar]) =>
+        _dockedStrip(colorScheme, keyValue, ringed, bar);
+    final ring = _laneRing;
     return [
-      // No lane, no panbars ([BrushCanvasPanel.panbars]) — the transport
-      // under them stands as it does.
+      // No lane, no panbars ([BrushCanvasPanel.panbars]).
       if (lane > 0) ...[
         Positioned(
           top: 0,
@@ -4554,21 +4597,6 @@ class _CanvasEditorPanelShell extends StatelessWidget {
           ),
         ],
       ],
-      if (transport case final transport?)
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          height: _transportCover,
-          child: strip(
-            'canvas-transport',
-            Border(top: ring),
-            Padding(
-              padding: const EdgeInsets.only(top: _transportRule),
-              child: transport.child,
-            ),
-          ),
-        ),
     ];
   }
 
