@@ -492,6 +492,7 @@ void main() {
                   // Wide enough a block for its ringed word to stand whole.
                   pixelsPerFrame: 40,
                   framesPerSecond: 24,
+                  seLinesRead: true,
                 ),
               ),
             ),
