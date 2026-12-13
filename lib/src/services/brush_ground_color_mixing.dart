@@ -56,7 +56,7 @@ class BrushGroundColorMixer {
   /// 🗣️THE BRUSH COMES BACK TO ITS OWN COLOUR (gouache card Q3 = c, Q8 = a,
   /// 2026-10-24: fitted to the user's Clip Studio strokes — 유채 · 진한 수채 ·
   /// 불투명 수채 · 투명 수채 · 구아슈 · 수채 섞기 crossing red, yellow and black
-  /// bands, `参考/CSP_decode/mixing`). Each dab:
+  /// bands, `reference/formats/clip-studio/mixing`). Each dab:
   /// • picks the ground up, a whole stamp lifting [_pickPerStamp] of it at
   ///   色延び 0 and none at 1 — Clip Studio's manual: the higher the stretch,
   ///   the further the picked colour is drawn out (it lingers);

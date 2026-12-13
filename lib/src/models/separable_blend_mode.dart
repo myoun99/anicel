@@ -54,11 +54,12 @@ enum SeparableBlendMode {
   /// the plain mode only goes part of the way.
   ///
   /// 🔬Clip Studio's own exports of one stroke under the four modes
-  /// (`参考/CSP_decode/1017`, on an opaque ground): at alpha 127, a source of
-  /// 255 over 129 lands 192 in 加算 and 255 in 加算(発光); a source of 61 over
-  /// 174 lands 201 in 覆い焼きカラー and 197 in 覆い焼き(発光). The law over a
-  /// ground that is not opaque is the `csp-format` reader's, measured in
-  /// Clip Studio: the source alone where the ground is empty, as every mode.
+  /// (`reference/formats/clip-studio/1017`, on an opaque ground): at alpha
+  /// 127, a source of 255 over 129 lands 192 in 加算 and 255 in 加算(発光); a
+  /// source of 61 over 174 lands 201 in 覆い焼きカラー and 197 in 覆い焼き(発光).
+  /// The law over a ground that is not opaque is the `csp-format` reader's,
+  /// measured in Clip Studio: the source alone where the ground is empty, as
+  /// every mode.
   bool get glows => this == glowDodge || this == glowAdd;
 
   /// The industry-standard English label every paint tool shares.
