@@ -740,70 +740,80 @@ final class _PresetVerbs {
     ];
   }
 
-  /// [preset]'s row: picked, it comes into use. Every row has its
-  /// duplicate, its export and its reset, and the user's own their rename
-  /// and delete beside them.
+  /// [preset]'s row: picked, it comes into use, and its buttons
+  /// ([_actionsOf]) beside it.
   PanelFlyoutItem _presetRow(BuildContext context, ShortcutLayout preset) {
-    final strings = AppText.strings;
     final key = 'shortcut-preset-${preset.id}';
     return PanelFlyoutItem(
       keyValue: key,
       label: nameOf(preset),
       selected: preset == bindings.preset,
       onSelected: () => bindings.setPreset(preset),
-      actions: [
-        if (preset is UserShortcutPreset)
-          PanelFlyoutRowAction(
-            keyValue: '$key-rename',
-            icon: Icons.drive_file_rename_outline,
-            tooltip: strings.shortcutPresetRename,
-            onPressed: () => unawaited(_renamePreset(context, preset)),
-          ),
-        PanelFlyoutRowAction(
-          keyValue: '$key-duplicate',
-          icon: Icons.content_copy,
-          tooltip: strings.shortcutPresetDuplicate,
-          does: PanelFlyoutActionDoes.adds,
-          onPressed: () => unawaited(
-            _duplicatePreset(
-              context,
-              preset,
-              title: strings.shortcutPresetDuplicate,
-            ),
-          ),
-        ),
-        // I-142-Q1 · Q4 (유저 2026-10-29): 「주인 자리에서 내보내고」 ·
-        // 「프리셋 하나」 — every row's, a shipped one's too: what comes back
-        // in through 「파일 열기」 is a new preset of the user's either way.
-        PanelFlyoutRowAction(
-          keyValue: '$key-export',
-          icon: Icons.upload_file_outlined,
-          tooltip: strings.shortcutPresetExport,
-          onPressed: () => unawaited(_exportPreset(context, preset)),
-        ),
-        // 🗣️a-built-in-preset-resets-from-its-row (유저 2026-12-13): 「기본
-        // 프리셋은 목록에서 리셋버튼 만들고싶어. 프리셋 출력 오른쪽에」 —
-        // and -Q2 b: a preset of the user's has it too, back to the keys it
-        // was made with. Out where nothing was recorded over it (F-583), in
-        // the accent of every reset where something was (I-176-Q1).
-        PanelFlyoutRowAction(
-          keyValue: '$key-reset',
-          icon: Icons.restart_alt,
-          tooltip: strings.shortcutResetPreset,
-          does: PanelFlyoutActionDoes.resets,
-          enabled: bindings.resetChanges(preset),
-          onPressed: () => unawaited(_resetPreset(context, preset)),
-        ),
-        if (preset is UserShortcutPreset)
-          PanelFlyoutRowAction(
-            keyValue: '$key-delete',
-            icon: Icons.delete_outline,
-            tooltip: strings.shortcutPresetDelete,
-            does: PanelFlyoutActionDoes.deletes,
-            onPressed: () => unawaited(_deletePreset(context, preset)),
-          ),
-      ],
+      actions: _actionsOf(context, preset, key),
     );
+  }
+
+  /// The buttons on [preset]'s row, keyed under its row's [key]: every row
+  /// has its duplicate, its export and its reset, and the user's own their
+  /// rename and delete beside them.
+  List<PanelFlyoutRowAction> _actionsOf(
+    BuildContext context,
+    ShortcutLayout preset,
+    String key,
+  ) {
+    final strings = AppText.strings;
+    return [
+      if (preset is UserShortcutPreset)
+        PanelFlyoutRowAction(
+          keyValue: '$key-rename',
+          icon: Icons.drive_file_rename_outline,
+          tooltip: strings.shortcutPresetRename,
+          onPressed: () => unawaited(_renamePreset(context, preset)),
+        ),
+      PanelFlyoutRowAction(
+        keyValue: '$key-duplicate',
+        icon: Icons.content_copy,
+        tooltip: strings.shortcutPresetDuplicate,
+        does: PanelFlyoutActionDoes.adds,
+        onPressed: () => unawaited(
+          _duplicatePreset(
+            context,
+            preset,
+            title: strings.shortcutPresetDuplicate,
+          ),
+        ),
+      ),
+      // I-142-Q1 · Q4 (유저 2026-10-29): 「주인 자리에서 내보내고」 ·
+      // 「프리셋 하나」 — every row's, a shipped one's too: what comes back
+      // in through 「파일 열기」 is a new preset of the user's either way.
+      PanelFlyoutRowAction(
+        keyValue: '$key-export',
+        icon: Icons.upload_file_outlined,
+        tooltip: strings.shortcutPresetExport,
+        onPressed: () => unawaited(_exportPreset(context, preset)),
+      ),
+      // 🗣️a-built-in-preset-resets-from-its-row (유저 2026-12-13): 「기본
+      // 프리셋은 목록에서 리셋버튼 만들고싶어. 프리셋 출력 오른쪽에」 —
+      // and -Q2 b: a preset of the user's has it too, back to the keys it
+      // was made with. Out where nothing was recorded over it (F-583), in
+      // the accent of every reset where something was (I-176-Q1).
+      PanelFlyoutRowAction(
+        keyValue: '$key-reset',
+        icon: Icons.restart_alt,
+        tooltip: strings.shortcutResetPreset,
+        does: PanelFlyoutActionDoes.resets,
+        enabled: bindings.resetChanges(preset),
+        onPressed: () => unawaited(_resetPreset(context, preset)),
+      ),
+      if (preset is UserShortcutPreset)
+        PanelFlyoutRowAction(
+          keyValue: '$key-delete',
+          icon: Icons.delete_outline,
+          tooltip: strings.shortcutPresetDelete,
+          does: PanelFlyoutActionDoes.deletes,
+          onPressed: () => unawaited(_deletePreset(context, preset)),
+        ),
+    ];
   }
 
   /// [preset] copied into a new preset under the name the user gives — the

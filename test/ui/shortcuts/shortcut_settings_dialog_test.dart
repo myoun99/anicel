@@ -29,7 +29,8 @@ import 'package:anicel/src/ui/shortcuts/shortcut_shelf.dart';
 import 'package:anicel/src/ui/shortcuts/touch_shortcuts.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_scroll_behavior.dart';
-import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
+import 'package:anicel/src/ui/theme/app_theme.dart'
+    show AppColors, buildAppTheme;
 import 'package:anicel/src/ui/timeline/layer_rail_columns.dart'
     show LayerFoldTwirl;
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
@@ -37,15 +38,31 @@ import 'package:anicel/src/ui/widgets/app_scrollbar.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
+import '../../helpers/app_faces.dart';
 import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/text_finders.dart';
 
 void main() {
+  setUpAll(loadTheAppFaces);
+
+  /// The window, alone on a 900 × 700 screen — [inTheAppsFaces], in the
+  /// app's theme and faces, as a test that lays one language against
+  /// another must measure it.
+  ///
+  /// a-built-in-preset-resets-from-its-row (2026-12-13): the test font
+  /// draws every glyph an em square — the French recording hint beside the
+  /// search came to 468 wide, past the 496 the window's least width holds
+  /// with its buttons and the field. The app's faces lay it at 301, the
+  /// field keeping 119 (measured the same day). ↩️The language loops passed
+  /// in the test font only while the foot's 「Réinitialiser le préréglage
+  /// actuel」 widened the French window, till that reset went to the
+  /// preset rows (-Q3 a).
   Future<EditorShortcutBindings> pump(
     WidgetTester tester, {
     EditorShortcutBindings? bindings,
     ScrollBehavior? scrollBehavior,
+    bool inTheAppsFaces = false,
   }) async {
     final held = bindings ?? EditorShortcutBindings();
     addTearDown(held.dispose);
@@ -53,6 +70,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
+        theme: inTheAppsFaces ? buildAppTheme() : null,
         scrollBehavior: scrollBehavior,
         home: Scaffold(body: ShortcutSettingsDialog(bindings: held)),
       ),
@@ -1011,7 +1029,7 @@ void main() {
         final before = AppText.settings.value;
         addTearDown(() => AppText.settings.value = before);
         AppText.settings.value = AppLanguageSettings(programLanguage: language);
-        final bindings = await pump(tester);
+        final bindings = await pump(tester, inTheAppsFaces: true);
         final strings = AppStrings.of(language);
         const other = ShortcutPreset.tvpaint;
         expect(bindings.preset, isNot(other), reason: '⛔premise');
@@ -1336,7 +1354,7 @@ void main() {
           '(${language.name}) — and its line is there before any key '
           'clashes, so the list does not move when it shows', (tester) async {
         speak(language);
-        final bindings = await pump(tester);
+        final bindings = await pump(tester, inTheAppsFaces: true);
         expect(warns(tester), isFalse, reason: 'nothing to warn of yet');
         expect(banner, findsOneWidget, reason: 'and its place is kept');
         final listBefore = tester.getRect(list);
