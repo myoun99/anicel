@@ -1036,9 +1036,13 @@ impl Engine {
     /// a card of its own (the-used-limits-crash-lavapipe-s-flutter-tester).
     /// cargo's tests keep [`Self::open_first`], so a kernel that uses more
     /// is still refused in its own test.
+    ///
+    /// 🧪EXPERIMENT, NOT TO LAND (2026-12-13, the card above): asks
+    /// [`used`] again, so the tester's crash on lavapipe can be caught with
+    /// its stack.
     #[cfg(not(test))]
     fn open_for_flutter_test() -> Option<Self> {
-        Self::first_within(asked)
+        Self::first_within(|most| asked(most).map(used))
     }
 
     /// [`Self::open_first`], one binding holding no more than `room` bytes:
