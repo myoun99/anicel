@@ -959,11 +959,15 @@ class TimelineGridSheetPainter extends CustomPainter with RepaintOnProps {
       start = end;
     }
 
-    // ROW seams (UI-R18 #10/#12), over everything: full-strength,
-    // zoom-independent — the rail's own hairline language continued into
-    // the cells, at each row's LAST pixel, so the next row's first is
-    // untouched. F-3: FLAT, never through the ground law
-    // ([timelineGridRowSeamInk] says why).
+    _paintSeams(canvas, across);
+  }
+
+  /// ROW seams (UI-R18 #10/#12), over everything: full-strength,
+  /// zoom-independent — the rail's own hairline language continued into
+  /// the cells, at each row's LAST pixel, so the next row's first is
+  /// untouched — and none closing a room. F-3: FLAT, never through the
+  /// ground law ([timelineGridRowSeamInk] says why).
+  void _paintSeams(Canvas canvas, Rect Function(double, double) across) {
     final seam = timelineGridRowSeamInk(colorScheme);
     final seamPaint = Paint()..color = seam.color;
     var edge = 0.0;
@@ -976,23 +980,26 @@ class TimelineGridSheetPainter extends CustomPainter with RepaintOnProps {
   }
 
   /// The stretches across [crossExtent] the sheet rules: all of it but its
-  /// rooms ([TimelineGridRow.ground] null).
+  /// rooms ([TimelineGridRow.ground] null), cut to the canvas.
   List<({double from, double to})> _outsideRooms(double crossExtent) {
     final stretches = <({double from, double to})>[];
     var from = 0.0;
     var edge = 0.0;
+    void rule(double to) {
+      final end = math.min(to, crossExtent);
+      if (end > from) {
+        stretches.add((from: from, to: end));
+      }
+    }
+
     for (final row in rows.rows) {
       if (row.ground == null) {
-        if (edge > from) {
-          stretches.add((from: from, to: edge));
-        }
+        rule(edge);
         from = edge + row.extent;
       }
       edge += row.extent;
     }
-    if (crossExtent > from) {
-      stretches.add((from: from, to: crossExtent));
-    }
+    rule(crossExtent);
     return stretches;
   }
 
