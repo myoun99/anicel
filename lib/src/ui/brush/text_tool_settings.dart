@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../../models/text_cel_style.dart';
 import '../../services/cel_text_box_edits.dart' show celTextMinFontSize;
 import '../canvas/text/cel_text_tool.dart';
+import '../shortcuts/editor_action_icons.dart'
+    show editorActionGlyph, editorActionIcon;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/panel_keys.dart';
 import '../sliced_value_listenable_builder.dart' show SlicedListenableBuilder;
@@ -264,7 +266,7 @@ class _TextInHandRow extends StatelessWidget {
               tooltip: AppText.strings.textToolDeleteText,
               shortcuts: const [EditorActionIds.textDeleteText],
               icon: Icon(
-                Icons.delete_outline,
+                editorActionIcon(EditorActionIds.textDeleteText),
                 color: AppColors.deleteGlyph(enabled: shown.name != null),
               ),
               onPressed: deleteOf(commands),
@@ -772,14 +774,14 @@ class _BoxRows extends StatelessWidget {
           first: ToolSettingAction.glyph(
             keyValue: 'text-tool-centre-across',
             label: strings.textToolCentreAcross,
-            glyph: const Icon(Icons.align_horizontal_center),
+            glyph: editorActionGlyph(EditorActionIds.textCentreAcross)!,
             shortcuts: const [EditorActionIds.textCentreAcross],
             onPressed: centreOf(reading, across: true),
           ),
           second: ToolSettingAction.glyph(
             keyValue: 'text-tool-centre-down',
             label: strings.textToolCentreDown,
-            glyph: const Icon(Icons.align_vertical_center),
+            glyph: editorActionGlyph(EditorActionIds.textCentreDown)!,
             shortcuts: const [EditorActionIds.textCentreDown],
             onPressed: centreOf(reading, across: false),
           ),

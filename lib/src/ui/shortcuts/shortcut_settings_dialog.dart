@@ -23,6 +23,7 @@ import '../timeline/layer_label_controls.dart' show layerLaneToggleSlotWidth;
 import '../timeline/layer_rail_columns.dart' show LayerFoldTwirl;
 import '../widgets/panel_flyout.dart';
 import 'brush_actions.dart';
+import 'editor_action_icons.dart';
 import 'editor_action_registry.dart';
 import 'editor_shortcut_bindings.dart';
 import 'editor_shortcut_scope.dart';
@@ -1779,6 +1780,12 @@ class _ActionRow extends StatelessWidget {
           final row = Row(
             children: [
               if (folds != null) _twirl(folds, open: bundleOpen),
+              // 🗣️the-shortcut-window-shows-each-actions-icon (유저
+              // 2026-12-14): 「아래 목록의 브러시 툴 쪽도 브러시아이콘+브러시
+              // 툴」 — its icon before its name, the room kept where it has
+              // none.
+              ActionIconSlot(definition.id),
+              const SizedBox(width: 6),
               // 🗣️Q2 a: 「목록에서 동작을 키 위로 끌어 놓아 지정」 — the
               // name is the grip: a drag that starts on it is the row's
               // (control_press_claim.dart), and it drops on a key of the
@@ -1790,7 +1797,9 @@ class _ActionRow extends StatelessWidget {
                   feedback: DragChip(
                     items: [
                       (
-                        icon: Icons.keyboard_outlined,
+                        icon:
+                            editorActionIcon(definition.id) ??
+                            Icons.keyboard_outlined,
                         label: actionLabelOf(definition),
                       ),
                     ],

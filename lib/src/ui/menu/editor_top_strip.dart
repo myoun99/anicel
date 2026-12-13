@@ -65,6 +65,7 @@ import 'project_open_door.dart';
 import 'project_settings_menu.dart';
 import '../session/project_file_door.dart'
     show SaveAsked, StagedArchive;
+import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
 import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_key_funnel.dart' show EditorKeyRoad;
 import '../shortcuts/editor_shortcut_scope.dart';
@@ -342,7 +343,7 @@ class EditorTopStrip extends StatelessWidget {
       id: 'file-new',
       label: editorActionLabel(EditorActionIds.fileNew),
       shortcuts: const [EditorActionIds.fileNew],
-      icon: Icons.note_add_outlined,
+      icon: editorActionIcon(EditorActionIds.fileNew),
       onPressed: () => projects.open(newUntitledProject()),
     ),
     // 🗣️F-282 (유저 2026-10-09): 「열기랑 임포트랑 되도록 하나로」 — one
@@ -357,7 +358,7 @@ class EditorTopStrip extends StatelessWidget {
     menuItem(
       id: 'file-open-from',
       label: editorActionLabel(EditorActionIds.fileOpen),
-      icon: Icons.file_open_outlined,
+      icon: editorActionIcon(EditorActionIds.fileOpen),
       submenuBuilder: () => openFromRows(
         files: door?.openFiles,
         photos: door?.openPhotos,
@@ -368,7 +369,7 @@ class EditorTopStrip extends StatelessWidget {
       id: 'file-open-folder',
       label: editorActionLabel(EditorActionIds.fileOpenFolder),
       shortcuts: const [EditorActionIds.fileOpenFolder],
-      icon: Icons.folder_open_outlined,
+      icon: editorActionIcon(EditorActionIds.fileOpenFolder),
       onPressed: door?.openFolder,
     ),
     // The registry's names: Ctrl+S and Ctrl+Shift+S press these (I-19), and
@@ -377,7 +378,7 @@ class EditorTopStrip extends StatelessWidget {
       id: 'file-save',
       label: editorActionLabel(EditorActionIds.fileSave),
       shortcuts: const [EditorActionIds.fileSave],
-      icon: Icons.save_outlined,
+      icon: editorActionIcon(EditorActionIds.fileSave),
       onPressed: () => unawaited(saveProject(context, session)),
     ),
     // 🗣️backlog-21-Q1 (유저 2026-10-08): 「「다른 이름으로 저장」에 둘째 단 —
@@ -416,7 +417,7 @@ class EditorTopStrip extends StatelessWidget {
       id: 'file-back-up-failed-copy',
       label: editorActionLabel(EditorActionIds.fileBackUpFailedCopy),
       shortcuts: const [EditorActionIds.fileBackUpFailedCopy],
-      icon: Icons.backup_outlined,
+      icon: editorActionIcon(EditorActionIds.fileBackUpFailedCopy),
       onPressed: session.failedSaveCopies.entries.isEmpty
           ? null
           : () => unawaited(backUpFailedCopy(context, session)),
@@ -427,7 +428,7 @@ class EditorTopStrip extends StatelessWidget {
       id: 'file-export',
       label: editorActionLabel(EditorActionIds.fileExport),
       shortcuts: const [EditorActionIds.fileExport],
-      icon: Icons.save_alt,
+      icon: editorActionIcon(EditorActionIds.fileExport),
       onPressed: !_onACut
           ? null
           : () {
@@ -472,7 +473,7 @@ class EditorTopStrip extends StatelessWidget {
       id: 'work-settings',
       label: editorActionLabel(EditorActionIds.workSettings),
       shortcuts: const [EditorActionIds.workSettings],
-      icon: Icons.theaters_outlined,
+      icon: editorActionIcon(EditorActionIds.workSettings),
       onPressed: () => unawaited(
         askThenCommit<TimesheetInfo>(
           context,
@@ -502,7 +503,7 @@ class EditorTopStrip extends StatelessWidget {
       id: 'edit-keyboard-shortcuts',
       label: editorActionLabel(EditorActionIds.keyboardShortcuts),
       shortcuts: const [EditorActionIds.keyboardShortcuts],
-      icon: Icons.keyboard_outlined,
+      icon: editorActionIcon(EditorActionIds.keyboardShortcuts),
       // The bindings arrive down the ONE scope every key label reads — a
       // second pipe for the same object is how a menu and its tooltips
       // would come to disagree. No scope (a bare host) has nothing to edit.
@@ -525,7 +526,7 @@ class EditorTopStrip extends StatelessWidget {
       id: 'edit-preferences',
       label: editorActionLabel(EditorActionIds.preferences),
       shortcuts: const [EditorActionIds.preferences],
-      icon: Icons.tune,
+      icon: editorActionIcon(EditorActionIds.preferences),
       onPressed: () {
         unawaited(
           showPreferencesDialog(
@@ -578,7 +579,7 @@ class EditorTopStrip extends StatelessWidget {
           id: 'window-tool-rail-right',
           label: editorActionLabel(EditorActionIds.toolRailOnRight),
           shortcuts: const [EditorActionIds.toolRailOnRight],
-          icon: Icons.flip,
+          icon: editorActionIcon(EditorActionIds.toolRailOnRight),
           checked: panelsMenu.toolRailOnRight,
           onPressed: panelsMenu.canMoveToolRail
               ? () => panelsMenu.setToolRailOnRight(!panelsMenu.toolRailOnRight)
@@ -593,7 +594,7 @@ class EditorTopStrip extends StatelessWidget {
           id: 'window-region-on-top',
           label: editorActionLabel(EditorActionIds.regionOnTop),
           shortcuts: const [EditorActionIds.regionOnTop],
-          icon: Icons.vertical_align_top,
+          icon: editorActionIcon(EditorActionIds.regionOnTop),
           checked: panelsMenu.regionOnTop,
           onPressed: panelsMenu.canMoveRegion
               ? () => panelsMenu.setRegionOnTop(!panelsMenu.regionOnTop)
@@ -605,7 +606,7 @@ class EditorTopStrip extends StatelessWidget {
           id: 'window-brush-values-on-strip',
           label: editorActionLabel(EditorActionIds.brushValuesOnStrip),
           shortcuts: const [EditorActionIds.brushValuesOnStrip],
-          icon: Icons.tune,
+          icon: editorActionIcon(EditorActionIds.brushValuesOnStrip),
           checked: panelsMenu.brushValuesOnStrip,
           onPressed: panelsMenu.canMoveBrushValues
               ? () => panelsMenu.setBrushValuesOnStrip(
@@ -619,7 +620,7 @@ class EditorTopStrip extends StatelessWidget {
           id: 'window-rail-tools-only',
           label: editorActionLabel(EditorActionIds.railToolsOnly),
           shortcuts: const [EditorActionIds.railToolsOnly],
-          icon: Icons.handyman_outlined,
+          icon: editorActionIcon(EditorActionIds.railToolsOnly),
           checked: panelsMenu.railToolsOnly,
           onPressed: panelsMenu.canSetRailToolsOnly
               ? () => panelsMenu.setRailToolsOnly(!panelsMenu.railToolsOnly)
@@ -634,7 +635,7 @@ class EditorTopStrip extends StatelessWidget {
             id: 'window-full-screen',
             label: editorActionLabel(EditorActionIds.fullScreen),
             shortcuts: const [EditorActionIds.fullScreen],
-            icon: Icons.fullscreen,
+            icon: editorActionIcon(EditorActionIds.fullScreen),
             checked: WindowFullScreen.on.value,
             onPressed: () => unawaited(
               WindowFullScreen.set(!WindowFullScreen.on.value),
@@ -644,7 +645,7 @@ class EditorTopStrip extends StatelessWidget {
           id: 'window-reset-layout',
           label: editorActionLabel(EditorActionIds.resetLayout),
           shortcuts: const [EditorActionIds.resetLayout],
-          icon: Icons.restart_alt,
+          icon: editorActionIcon(EditorActionIds.resetLayout),
           onPressed: panelsMenu.canResetLayout ? panelsMenu.resetLayout : null,
           resets: true,
         ),
@@ -676,7 +677,7 @@ class EditorTopStrip extends StatelessWidget {
           shortcuts: const [EditorActionIds.debugWindow],
           // ⛔Not the bug glyph: that one is the DEBUG row above, and a
           // child repeating its parent's mark says nothing.
-          icon: Icons.query_stats_outlined,
+          icon: editorActionIcon(EditorActionIds.debugWindow),
           checked: MeasurementMode.debugWindow.value,
           onPressed: () {
             MeasurementMode.debugWindow.value =
@@ -694,7 +695,7 @@ class EditorTopStrip extends StatelessWidget {
       id: 'help-about',
       label: editorActionLabel(EditorActionIds.about),
       shortcuts: const [EditorActionIds.about],
-      icon: Icons.info_outline,
+      icon: editorActionIcon(EditorActionIds.about),
       // 🗣️app-version-shown (유저 2026-10-29): 「위치는 환경설정
       // 애니셀정보버튼 창 안에도 적음」 — this row's window says the build,
       // the line the launch notice's title carries.
@@ -708,7 +709,7 @@ class EditorTopStrip extends StatelessWidget {
       id: 'help-send-feedback',
       label: editorActionLabel(EditorActionIds.sendFeedback),
       shortcuts: const [EditorActionIds.sendFeedback],
-      icon: Icons.feedback_outlined,
+      icon: editorActionIcon(EditorActionIds.sendFeedback),
       onPressed: () => showFeedbackWindow(context),
     ),
   ];

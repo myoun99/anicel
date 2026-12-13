@@ -267,7 +267,7 @@ class _WorkspaceRail {
               keyValue: 'undo-button',
               tooltip: editorActionLabel(EditorActionIds.undo),
               shortcuts: const [EditorActionIds.undo],
-              icon: const Icon(Icons.undo),
+              icon: editorActionGlyph(EditorActionIds.undo)!,
               selected: false,
               onPressed: history != null && answers.canUndo
                   ? () => scheduleMicrotask(history.undo)
@@ -278,7 +278,7 @@ class _WorkspaceRail {
               keyValue: 'redo-button',
               tooltip: editorActionLabel(EditorActionIds.redo),
               shortcuts: const [EditorActionIds.redo],
-              icon: const Icon(Icons.redo),
+              icon: editorActionGlyph(EditorActionIds.redo)!,
               selected: false,
               onPressed: history != null && answers.canRedo
                   ? () => scheduleMicrotask(history.redo)
@@ -289,7 +289,7 @@ class _WorkspaceRail {
               keyValue: 'rail-onion-skin-button',
               tooltip: editorActionLabel(EditorActionIds.onionSkinToggle),
               shortcuts: const [EditorActionIds.onionSkinToggle],
-              icon: const Icon(Icons.filter_none_outlined),
+              icon: editorActionGlyph(EditorActionIds.onionSkinToggle)!,
               selected: answers.onionOn,
               onPressed: answers.canToggleOnion
                   ? session.onionSkin.toggleOnionSkin
@@ -309,7 +309,7 @@ class _WorkspaceRail {
                 keyValue: 'rail-deselect-button',
                 tooltip: editorActionLabel(EditorActionIds.selectionDeselect),
                 shortcuts: const [EditorActionIds.selectionDeselect],
-                icon: const Icon(Icons.deselect),
+                icon: editorActionGlyph(EditorActionIds.selectionDeselect)!,
                 selected: false,
                 // Dimmed with nothing selected rather than hidden: a button
                 // that comes and goes is one you have to look for.
@@ -349,7 +349,7 @@ class _WorkspaceRail {
                 keyValue: 'rail-confirm-button',
                 tooltip: editorActionLabel(EditorActionIds.confirm),
                 shortcuts: const [EditorActionIds.confirm],
-                icon: const Icon(Icons.keyboard_return),
+                icon: editorActionGlyph(EditorActionIds.confirm)!,
                 selected: false,
                 onPressed: answers.canConfirm ? confirm.confirm : null,
               ),
@@ -364,7 +364,7 @@ class _WorkspaceRail {
               keyValue: 'rail-visibility-solo-button',
               tooltip: editorActionLabel(EditorActionIds.layerVisibilitySolo),
               shortcuts: const [EditorActionIds.layerVisibilitySolo],
-              icon: const Icon(Icons.center_focus_strong_outlined),
+              icon: editorActionGlyph(EditorActionIds.layerVisibilitySolo)!,
               selected: answers.soloOn,
               onPressed: session.visibilitySolo.toggleLayerVisibilitySolo,
             ),

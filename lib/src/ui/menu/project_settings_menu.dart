@@ -8,6 +8,7 @@ import '../dialogs/camera_size_dialog.dart';
 import '../dialogs/fps_audio_choice_dialog.dart';
 import '../editor_session_manager.dart';
 import '../session/canvas_adjust.dart' show CameraSizeDraft;
+import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../text/app_strings.dart';
 import '../text/full_width_numerals.dart';
@@ -175,7 +176,7 @@ class ProjectSettingsMenu {
         keyValue: 'project-settings-fps',
         shortcuts: const [EditorActionIds.projectFrameRate],
         label: 'FPS ${session.projectSettings.projectFrameRate.label}',
-        icon: Icons.speed_outlined,
+        icon: editorActionIcon(EditorActionIds.projectFrameRate),
         onSelected: () => unawaited(_editFrameRate(context)),
       ),
       PanelFlyoutItem(
@@ -184,7 +185,7 @@ class ProjectSettingsMenu {
         label: sampleRateLabel(
           session.projectAudio.projectAudioSampleRate,
         ),
-        icon: Icons.graphic_eq,
+        icon: editorActionIcon(EditorActionIds.projectAudioRate),
         onSelected: () => unawaited(_editSampleRate(context)),
       ),
       PanelFlyoutItem(
@@ -194,7 +195,7 @@ class ProjectSettingsMenu {
           '{size}',
           pixelSizeLabel(cameraSize.width, cameraSize.height),
         ),
-        icon: Icons.videocam_outlined,
+        icon: editorActionIcon(EditorActionIds.projectCameraSize),
         onSelected: () => unawaited(_editCameraSize(context)),
       ),
       PanelFlyoutItem(
@@ -203,7 +204,7 @@ class ProjectSettingsMenu {
         label:
             '${strings.playbackMode} · '
             '${ProjectSettingsMenu.playbackModeLabel(session.playbackRig.playbackMode)}',
-        icon: Icons.slow_motion_video_outlined,
+        icon: editorActionIcon(EditorActionIds.projectPlaybackMode),
         onSelected: () => unawaited(_editPlaybackMode(context)),
       ),
     ];

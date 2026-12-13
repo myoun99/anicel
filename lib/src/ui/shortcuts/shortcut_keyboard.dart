@@ -6,6 +6,7 @@ import '../input/control_press_claim.dart' show ControlPressClaim, silentPress;
 import '../theme/app_theme.dart';
 import '../theme/disabled_ink.dart';
 import '../widgets/app_tooltip.dart';
+import 'editor_action_icons.dart' show actionIconSpan;
 import 'editor_action_registry.dart';
 import 'editor_shortcut_bindings.dart';
 import 'editor_shortcut_scope.dart' show actionLabelOf;
@@ -235,11 +236,27 @@ class _Cap extends StatelessWidget {
             ),
           )
         : face;
+    // 🗣️the-shortcut-window-shows-each-actions-icon (유저 2026-12-14):
+    // 「키보드 호버하면 툴팁뜨는것에 아이콘+이름」 — each holder its icon
+    // before its name, a line each.
+    final shown = TextSpan(
+      children: [
+        for (final (i, holder) in look.holders.indexed) ...[
+          if (i > 0) const TextSpan(text: '\n'),
+          actionIconSpan(holder.id),
+          TextSpan(text: names[i]),
+        ],
+      ],
+    );
     return KeyedSubtree(
       key: ValueKey<String>('shortcut-keycap-${cap.id}'),
       child: names.isEmpty
           ? pressable
-          : AppTooltip(message: names.join('\n'), child: pressable),
+          : AppTooltip(
+              message: names.join('\n'),
+              richMessage: shown,
+              child: pressable,
+            ),
     );
   }
 

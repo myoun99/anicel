@@ -41,6 +41,7 @@ import '../brush/canvas_selection_commands.dart';
 import '../brush/transform_tool_options.dart';
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';
+import '../shortcuts/editor_action_icons.dart' show editorActionGlyph;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../text/app_strings.dart' show AppText;
@@ -179,20 +180,15 @@ typedef SelectionPillRows = ({
 /// its order — 「상 · 하 · 좌 · 우 (TVP 와 같게)」: a canvas pixel each way,
 /// each an action of its own (I-40).
 enum SelectionNudgeWay {
-  up(0, -1, 0, EditorActionIds.selectionNudgeUp),
-  down(0, 1, 2, EditorActionIds.selectionNudgeDown),
-  left(-1, 0, 3, EditorActionIds.selectionNudgeLeft),
-  right(1, 0, 1, EditorActionIds.selectionNudgeRight);
+  up(0, -1, EditorActionIds.selectionNudgeUp),
+  down(0, 1, EditorActionIds.selectionNudgeDown),
+  left(-1, 0, EditorActionIds.selectionNudgeLeft),
+  right(1, 0, EditorActionIds.selectionNudgeRight);
 
-  const SelectionNudgeWay(this.dx, this.dy, this.quarterTurns, this.actionId);
+  const SelectionNudgeWay(this.dx, this.dy, this.actionId);
 
   final int dx;
   final int dy;
-
-  /// How far its ▲ is turned clockwise — ONE triangle four ways.
-  /// ⛔Not the shut-twirl glyph for ▶: that glyph is the one twirl's
-  /// (`one_twirl_test`).
-  final int quarterTurns;
 
   final String actionId;
 
@@ -4443,10 +4439,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         keyValue: 'selection-pill-nudge-${way.name}',
         shortcuts: [way.actionId],
         tooltip: way.label,
-        icon: RotatedBox(
-          quarterTurns: way.quarterTurns,
-          child: const Icon(Icons.arrow_drop_up),
-        ),
+        icon: editorActionGlyph(way.actionId)!,
         onPressed: switch (widget.nudge) {
           final nudge? => () => nudge(way),
           null => null,
@@ -4472,21 +4465,21 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
           keyValue: 'selection-pill-deselect',
           shortcuts: const [EditorActionIds.selectionDeselect],
           tooltip: editorActionLabel(EditorActionIds.selectionDeselect),
-          icon: const Icon(Icons.deselect),
+          icon: editorActionGlyph(EditorActionIds.selectionDeselect)!,
           onPressed: commands?.deselect,
         ),
         AppIconButton(
           keyValue: 'selection-pill-invert-in-canvas',
           shortcuts: const [EditorActionIds.selectionInvertInCanvas],
           tooltip: editorActionLabel(EditorActionIds.selectionInvertInCanvas),
-          icon: const _InvertGlyph(wall: Icons.crop_square),
+          icon: editorActionGlyph(EditorActionIds.selectionInvertInCanvas)!,
           onPressed: invert(InvertReach.canvas),
         ),
         AppIconButton(
           keyValue: 'selection-pill-invert',
           shortcuts: const [EditorActionIds.selectionInvert],
           tooltip: editorActionLabel(EditorActionIds.selectionInvert),
-          icon: const _InvertGlyph(wall: Icons.crop_free),
+          icon: editorActionGlyph(EditorActionIds.selectionInvert)!,
           onPressed: invert(InvertReach.pasteboard),
         ),
         if (mask == null)
@@ -4940,25 +4933,4 @@ SelectionVisibleRect canvasShownPadded(
     right: bounds.right + padding,
     bottom: bounds.bottom + padding,
   );
-}
-
-/// 선택 반전's glyph: the reversal ([Icons.invert_colors]) inside [wall] —
-/// the canvas whole for the canvas's own inside, its corners alone for past
-/// it (I-165 · I-108's two walls).
-class _InvertGlyph extends StatelessWidget {
-  const _InvertGlyph({required this.wall});
-
-  final IconData wall;
-
-  @override
-  Widget build(BuildContext context) {
-    final size = IconTheme.of(context).size ?? 24;
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        Icon(wall),
-        Icon(Icons.invert_colors, size: size / 2),
-      ],
-    );
-  }
 }

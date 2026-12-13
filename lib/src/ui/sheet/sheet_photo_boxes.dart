@@ -18,6 +18,7 @@ import '../canvas/canvas_viewport_offset.dart';
 import '../canvas/row_transform_box.dart';
 import '../input/hit_gate.dart';
 import '../session/sheet_photo_hold.dart';
+import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../theme/app_theme.dart';
@@ -142,7 +143,7 @@ class SheetPhotoBoxes extends StatelessWidget {
           tooltip: editorActionLabel(EditorActionIds.editDelete),
           shortcuts: const [EditorActionIds.editDelete],
           icon: Icon(
-            Icons.delete_outline,
+            editorActionIcon(EditorActionIds.editDelete),
             color: AppColors.deleteGlyph(enabled: true),
           ),
           onPressed: hold.delete,

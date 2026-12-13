@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../models/canvas_shape_kind.dart';
+import '../shortcuts/editor_action_icons.dart' show editorActionGlyph;
 import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
 import 'brush_tool_state.dart';
@@ -14,13 +15,15 @@ import '../widgets/empty_state_text.dart';
 import '../text/app_strings.dart';
 
 /// The sub-tool tiles the tool library lists for a rail [group], in order,
-/// each with its glyph. Empty for the tools that have none.
+/// each [held] where its glyph turns with the hand that holds the tool
+/// ([HeldToolGlyph]) — its face is its action's ([editorActionGlyph]).
+/// Empty for the tools that have none.
 ///
 /// ★THE TILES ARE PRESSES: each is the [SubToolPress] its shortcut action
 /// carries, so a tile, its name and its key come from one row (I-19, 유저
 /// 2026-09-13: 「툴 내부의 세부툴도 설정가능하게」) — and a tile added here
 /// without an action fails `every_tool_and_tile_is_an_action_test`.
-List<({SubToolPress press, Widget icon})> subToolTilesOf(CanvasTool group) =>
+List<({SubToolPress press, bool held})> subToolTilesOf(CanvasTool group) =>
     switch (group) {
       CanvasTool.select => _shapeTiles(CanvasTool.select),
       // The CUT tool's tiles: every shape, then the stamp. Same grammar as
@@ -34,14 +37,8 @@ List<({SubToolPress press, Widget icon})> subToolTilesOf(CanvasTool group) =>
         ..._shapeTiles(CanvasTool.cut),
         // I-28: a cut too — of the whole picture, run by its 「실행」
         // (I-163).
-        (
-          press: const ToolTilePress(CanvasTool.cutWhole),
-          icon: const Icon(Icons.fit_screen),
-        ),
-        (
-          press: const ToolTilePress(CanvasTool.cutStamp),
-          icon: const Icon(Icons.approval_outlined),
-        ),
+        (press: const ToolTilePress(CanvasTool.cutWhole), held: false),
+        (press: const ToolTilePress(CanvasTool.cutStamp), held: false),
       ],
       // The FILL tool's tiles: the bucket, then every shape. Same grammar
       // again — and the bucket stays a TOOL for the same reason the stamp
@@ -49,10 +46,7 @@ List<({SubToolPress press, Widget icon})> subToolTilesOf(CanvasTool group) =>
       // line art) rather than a different outline, so a tap means exactly
       // one thing inside each tile and no modifier is needed.
       CanvasTool.fill || CanvasTool.fillShape => [
-        (
-          press: const ToolTilePress(CanvasTool.fill),
-          icon: const HeldToolGlyph(FillGlyphIcon(FillGlyph.tool)),
-        ),
+        (press: const ToolTilePress(CanvasTool.fill), held: true),
         ..._shapeTiles(CanvasTool.fillShape),
       ],
       // The transform tool's three tiles, in TVPaint's order with 일반 as
@@ -60,12 +54,12 @@ List<({SubToolPress press, Widget icon})> subToolTilesOf(CanvasTool group) =>
       // that switching one mid-session widens or narrows the OPEN box
       // instead of confirming it and starting again.
       CanvasTool.move => [
-        for (final (mode, glyph) in const [
-          (TransformMode.normal, Icons.crop_free),
-          (TransformMode.perspective, Icons.transform),
-          (TransformMode.mesh, Icons.grid_4x4),
+        for (final mode in const [
+          TransformMode.normal,
+          TransformMode.perspective,
+          TransformMode.mesh,
         ])
-          (press: TransformModePress(mode), icon: Icon(glyph)),
+          (press: TransformModePress(mode), held: false),
       ],
       // The SHAPE tool's tiles: the shapes it draws (I-69).
       CanvasTool.shape => _shapeTiles(CanvasTool.shape),
@@ -77,24 +71,14 @@ List<({SubToolPress press, Widget icon})> subToolTilesOf(CanvasTool group) =>
     };
 
 /// One shape tile per shape [verb] speaks ([canvasToolShapes]), in rail
-/// order.
+/// order — each wearing its shape's glyph ([canvasShapeIcon]).
 ///
 /// ONE list feeds every drag-out verb, so a new [CanvasShapeKind] shows up
 /// under every verb that speaks it from a single entry here rather than
 /// from one hand-written tile per verb.
-List<({SubToolPress press, Widget icon})> _shapeTiles(CanvasTool verb) => [
+List<({SubToolPress press, bool held})> _shapeTiles(CanvasTool verb) => [
   for (final shape in canvasToolShapes(verb))
-    (
-      press: ShapeTilePress(verb, shape),
-      icon: Icon(switch (shape) {
-        CanvasShapeKind.rect => Icons.crop_square,
-        CanvasShapeKind.ellipse => Icons.circle_outlined,
-        CanvasShapeKind.regularPolygon => Icons.pentagon_outlined,
-        CanvasShapeKind.lasso => Icons.gesture,
-        CanvasShapeKind.polygon => Icons.polyline_outlined,
-        CanvasShapeKind.line => Icons.horizontal_rule,
-      }),
-    ),
+    (press: ShapeTilePress(verb, shape), held: false),
 ];
 
 /// The TOOL LIBRARY panel (R11-④, CSP's sub-tool palette): its content
@@ -161,7 +145,7 @@ class ToolLibraryPanel extends StatelessWidget {
     for (final tile in subToolTilesOf(group))
       _SubToolTile(
         press: tile.press,
-        icon: tile.icon,
+        held: tile.held,
         selected: switch (tile.press) {
           // A shape tile reads as current only while ITS verb is the
           // active one — with the stamp armed no outline is being traced,
@@ -230,13 +214,15 @@ final ValueNotifier<TransformToolOptions> _fallbackTransformOptions =
 class _SubToolTile extends StatelessWidget {
   const _SubToolTile({
     required this.press,
-    required this.icon,
+    required this.held,
     required this.selected,
     required this.onPress,
   });
 
   final SubToolPress press;
-  final Widget icon;
+
+  /// Whether its face turns with the hand that holds the tool.
+  final bool held;
   final bool selected;
 
   /// Null disables the tile (ListTile greys itself out) — the host does
@@ -247,6 +233,7 @@ class _SubToolTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final actionId = toolActionIdFor(press);
+    final face = editorActionGlyph(actionId)!;
     final pressed = onPress;
     // Own Material: the dock body paints a background color, and ListTile
     // ink/selection tints render on the nearest Material ancestor.
@@ -263,7 +250,7 @@ class _SubToolTile extends StatelessWidget {
                 ? colorScheme.primary
                 : colorScheme.onSurfaceVariant,
           ),
-          child: icon,
+          child: held ? HeldToolGlyph(face) : face,
         ),
         // One line, the guide rows' and the settings names' rule: a name
         // longer than its room ends in … and its tooltip says it whole.

@@ -13,3 +13,6 @@ IconData inbetweenMarkIcon(InbetweenMark mark) => switch (mark) {
   InbetweenMark.one => Icons.circle_outlined,
   InbetweenMark.two => Icons.circle,
 };
+
+/// The ● every n koma's glyph — its button's and its window's title.
+const markEveryIcon = Icons.linear_scale;

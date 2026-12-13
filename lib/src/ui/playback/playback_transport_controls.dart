@@ -9,6 +9,8 @@ import '../../services/persistence/app_documents.dart' show AppStorage;
 import '../audio/sound_cannot_play.dart' show PlaysWithout;
 import '../dialogs/app_confirm_dialog.dart' show showAppNotice;
 import '../editor_session_manager.dart';
+import '../shortcuts/editor_action_icons.dart'
+    show editorActionGlyph, editorActionIcon;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../text/app_strings.dart';
@@ -399,7 +401,11 @@ class PlaybackTransportControls extends StatelessWidget {
               ? strings.recordVoiceStopTooltip
               : strings.recordVoiceTooltip,
           isSelected: recording,
-          icon: Icon(recording ? Icons.stop_circle : Icons.mic),
+          icon: Icon(
+            recording
+                ? Icons.stop_circle
+                : editorActionIcon(EditorActionIds.voiceRecordToggle),
+          ),
           onPressed: onToggleVoiceRecording,
         );
       },
@@ -418,7 +424,7 @@ class PlaybackTransportControls extends StatelessWidget {
           : AppText.strings.transportOnce,
       shortcuts: const [EditorActionIds.playbackLoopToggle],
       isSelected: controller.loopMode == PlaybackLoopMode.loop,
-      icon: const Icon(Icons.repeat),
+      icon: editorActionGlyph(EditorActionIds.playbackLoopToggle)!,
       onPressed: () => toggleLoop(controller),
     );
   }
@@ -436,7 +442,11 @@ class PlaybackTransportControls extends StatelessWidget {
           : AppText.strings.menuPlay,
       shortcuts: const [EditorActionIds.playbackToggle],
       isSelected: isPlayingHere,
-      icon: Icon(isPlayingHere ? Icons.stop : Icons.play_arrow),
+      icon: Icon(
+        isPlayingHere
+            ? Icons.stop
+            : editorActionIcon(EditorActionIds.playbackToggle),
+      ),
       onPressed: () => playOrStop(
         controller,
         scope: scope,
@@ -451,7 +461,7 @@ class PlaybackTransportControls extends StatelessWidget {
       keyValue: 'playback-skip-to-start-button',
       tooltip: editorActionLabel(EditorActionIds.playbackToStart),
       shortcuts: const [EditorActionIds.playbackToStart],
-      icon: const Icon(Icons.skip_previous),
+      icon: editorActionGlyph(EditorActionIds.playbackToStart)!,
       onPressed: () => skipToStart(
         controller,
         scope: scope,

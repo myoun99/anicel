@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../panels/panel_collapsed_scope.dart';
 import '../playback/shown_pace_readout.dart' show PaceRun;
+import '../shortcuts/editor_action_icons.dart' show editorActionGlyph;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../text/app_strings.dart';
 import '../../models/camera_instruction.dart';
@@ -1041,6 +1042,6 @@ class TimelineOrientationToggle extends StatelessWidget {
         : AppText.strings.tlShowTimeline,
     shortcuts: const [EditorActionIds.timelineOrientationToggle],
     onPressed: () => onChanged(orientation.toggled),
-    icon: const Icon(Icons.swap_horiz),
+    icon: editorActionGlyph(EditorActionIds.timelineOrientationToggle)!,
   );
 }

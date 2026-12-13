@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../input/control_press_claim.dart';
+import '../shortcuts/editor_action_icons.dart' show editorActionGlyph;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../text/app_strings.dart';
 import '../widgets/app_icon_button.dart';
@@ -137,7 +138,7 @@ List<Widget> targetPillVerbs(
     keyValue: '$keyPrefix-cancel',
     shortcuts: const [EditorActionIds.selectionTransformCancel],
     tooltip: AppText.strings.commonCancel,
-    icon: const Icon(Icons.close),
+    icon: editorActionGlyph(EditorActionIds.selectionTransformCancel)!,
     onPressed: onCancel,
   ),
 ];

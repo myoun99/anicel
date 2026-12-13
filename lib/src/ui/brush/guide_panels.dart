@@ -26,6 +26,7 @@ import '../widgets/field_slider.dart';
 import '../widgets/empty_state_text.dart';
 import '../widgets/pill_strip.dart';
 import '../widgets/warning_glyph.dart';
+import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../shortcuts/panel_keys.dart';
@@ -355,7 +356,10 @@ class _GuideGroupHeader extends StatelessWidget {
             tooltip: editorActionLabel(action),
             shortcuts: [action],
             // The ＋ carries the accent, not the button around it.
-            icon: Icon(Icons.add, color: AppColors.addGlyph(enabled: true)),
+            icon: Icon(
+              editorActionIcon(action),
+              color: AppColors.addGlyph(enabled: true),
+            ),
             onPressed: onAdd,
           ),
         ],

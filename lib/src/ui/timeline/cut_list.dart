@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../services/project_lookup.dart' show tracksRead;
 import '../editor_session_manager.dart';
+import '../shortcuts/editor_action_icons.dart' show editorActionIcon;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../text/app_strings.dart';
@@ -55,7 +56,7 @@ List<PanelFlyoutEntry> _entries(
           actions: [
             PanelFlyoutRowAction(
               keyValue: 'cut-list-${cut.id.value}-rename',
-              icon: Icons.drive_file_rename_outline,
+              icon: editorActionIcon(EditorActionIds.cutRename)!,
               tooltip: editorActionLabel(EditorActionIds.cutRename),
               onPressed: () =>
                   unawaited(renameCutWithDialog(context, session, cut)),

@@ -37,6 +37,7 @@ class AppTooltip extends SingleChildRenderObjectWidget {
   const AppTooltip({
     super.key,
     required this.message,
+    this.richMessage,
     this.triggerMode,
     super.child,
   });
@@ -44,6 +45,13 @@ class AppTooltip extends SingleChildRenderObjectWidget {
   /// What it says. Empty says nothing: the box is its child alone, as an
   /// empty `Tooltip` is.
   final String message;
+
+  /// What its window shows in place of [message] — [message] said with
+  /// more than words (an action's icon before its name: 🗣️the-shortcut-
+  /// window-shows-each-actions-icon, 유저 2026-12-14 「툴팁뜨는것에
+  /// 아이콘+이름」), as Flutter's `Tooltip.richMessage`. [message] stays
+  /// what a screen reader hears, and whether it says anything at all.
+  final InlineSpan? richMessage;
 
   /// How a hand that cannot hover opens it — the theme's where null
   /// ([AppTooltipLook.triggerModeIn]). Only a long press opens it, as on
@@ -60,6 +68,7 @@ class AppTooltip extends SingleChildRenderObjectWidget {
 
   _Saying _sayingIn(BuildContext context) => (
     message: message,
+    richMessage: richMessage,
     triggerMode: triggerMode ?? AppTooltipLook.triggerModeIn(context),
     // A node that carries text says which way it reads, as [Semantics]
     // gives a tooltip the ambient direction.
@@ -81,6 +90,7 @@ class AppTooltip extends SingleChildRenderObjectWidget {
 /// What an [AppTooltip] says, read where it stands.
 typedef _Saying = ({
   String message,
+  InlineSpan? richMessage,
   TooltipTriggerMode triggerMode,
   TextDirection? reading,
 });
@@ -104,6 +114,9 @@ class _RenderAppTooltip extends RenderProxyBox
 
   @override
   String get tooltipMessage => _saying.message;
+
+  @override
+  InlineSpan? get tooltipRichMessage => _saying.richMessage;
 
   @override
   TooltipTriggerMode get tooltipTrigger => _saying.triggerMode;
@@ -423,10 +436,18 @@ class _TooltipBox extends StatelessWidget {
           child: Center(
             widthFactor: 1.0,
             heightFactor: 1.0,
-            child: Text.rich(
-              richMessage,
-              style: textStyle,
-              textAlign: textAlign,
+            // An icon in the line — an action's before its name
+            // ([AppTooltip.richMessage]) — at its words' size and colour.
+            child: IconTheme.merge(
+              data: IconThemeData(
+                size: textStyle.fontSize,
+                color: textStyle.color,
+              ),
+              child: Text.rich(
+                richMessage,
+                style: textStyle,
+                textAlign: textAlign,
+              ),
             ),
           ),
         ),
@@ -439,6 +460,10 @@ class _TooltipBox extends StatelessWidget {
 /// where it stands on screen, and the context its window is shown from.
 abstract interface class SummonedTooltipTarget {
   String get tooltipMessage;
+
+  /// What the window shows in place of [tooltipMessage], or null for the
+  /// message's words ([AppTooltip.richMessage]).
+  InlineSpan? get tooltipRichMessage;
 
   /// Where the target stands, in global coordinates — null while it is not
   /// laid out on screen.
@@ -496,6 +521,9 @@ mixin SummonsTooltip on RenderBox implements SummonedTooltipTarget {
   /// A press that moved off or was taken before it was long: whatever this
   /// box had summoned goes, as a tooltip's own cancel dismisses it.
   void _onLongPressCancel() => SummonedTooltip.forget(this);
+
+  @override
+  InlineSpan? get tooltipRichMessage => null;
 
   @override
   Rect? get tooltipGlobalRect => attached && hasSize
@@ -735,7 +763,9 @@ final class _Window implements TickerProvider {
           overlay: overlay,
           targetGlobalRect: rect,
           look: look,
-          message: target.tooltipMessage,
+          message:
+              target.tooltipRichMessage ??
+              TextSpan(text: target.tooltipMessage),
           opacity: _opacity,
         ),
       );
@@ -871,7 +901,7 @@ class _SummonedWindow extends StatelessWidget {
   final OverlayState overlay;
   final Rect targetGlobalRect;
   final AppTooltipLook look;
-  final String message;
+  final InlineSpan message;
   final Animation<double> opacity;
 
   @override
@@ -886,7 +916,7 @@ class _SummonedWindow extends StatelessWidget {
       child: CustomSingleChildLayout(
         delegate: _WindowPosition(target: target, look: look),
         child: IgnorePointer(
-          child: look.fadingBox(TextSpan(text: message), opacity),
+          child: look.fadingBox(message, opacity),
         ),
       ),
     );

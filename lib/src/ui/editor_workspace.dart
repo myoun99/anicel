@@ -87,6 +87,7 @@ import 'session/panel_view_memory.dart' show PanelAxes;
 import 'session/session_row_pictures.dart';
 import 'session/tab_rail_wiring.dart';
 import 'session/text_clipboard.dart' show CanvasTextHand, TextCopy;
+import 'shortcuts/editor_action_icons.dart' show editorActionGlyph;
 import 'shortcuts/editor_action_registry.dart';
 import 'shortcuts/editor_shortcut_scope.dart';
 import 'shortcuts/shortcut_file_import.dart';

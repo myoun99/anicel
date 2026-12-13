@@ -9,6 +9,7 @@ import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../text/app_strings.dart';
 import 'frame_count_window.dart';
 import 'toolbar_panel_context.dart';
+import 'inbetween_mark_icon.dart' show markEveryIcon;
 
 // The frame pill's two windows — the N commas' and the ● every n koma's.
 // ↩️They stood in `timeline_action_toolbar.dart`; the pill's buttons are
@@ -105,9 +106,6 @@ Future<void> showMarkEveryDialog(
     panel.markEvery(every, mark);
   }
 }
-
-/// The ● every n koma's glyph — its button's and its window's title.
-const markEveryIcon = Icons.linear_scale;
 
 /// What a comma window names in its title's brackets: the kinds it
 /// re-times, together where it re-times several.

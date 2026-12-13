@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../playback/shown_pace_readout.dart';
+import '../shortcuts/editor_action_icons.dart' show editorActionGlyph;
 import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../text/app_strings.dart';
@@ -152,7 +153,7 @@ class TimelineViewCluster extends StatelessWidget {
     keyValue: 'timeline-zoom-fit-button',
     tooltip: editorActionLabel(EditorActionIds.timelineZoomFit),
     shortcuts: const [EditorActionIds.timelineZoomFit],
-    icon: const Icon(Icons.fit_screen),
+    icon: editorActionGlyph(EditorActionIds.timelineZoomFit)!,
     onPressed: onZoomFit,
   );
 
