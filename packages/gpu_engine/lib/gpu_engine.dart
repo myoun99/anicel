@@ -4389,7 +4389,7 @@ class GpuScreen implements _OfAnEngine {
   /// pixels. Waits for nothing.
   (int, int, int, int)? apartFrom(GpuScreen other) => using((arena) {
     final apart = arena<Int32>(4);
-    if (!rust.screensApart(_screen, other._screen, apart)) {
+    if (!rust.screensApart(_screen, _engine._its(other)._screen, apart)) {
       return null;
     }
     return (apart[0], apart[1], apart[2], apart[3]);
