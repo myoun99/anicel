@@ -2602,7 +2602,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     }
     // Live between what a still region holds: no image can vouch for a
     // texture, and the conte's picture stands in a dock.
-    context.pushLayer(TickSceneLayer(alwaysLive: true)..size = size, (
+    context.pushLayer(TickSceneLayer(size: size, alwaysLive: true), (
       context,
       offset,
     ) {

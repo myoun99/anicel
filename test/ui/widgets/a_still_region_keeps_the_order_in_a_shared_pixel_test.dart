@@ -269,9 +269,8 @@ class _RenderTicked extends RenderBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     context.addLayer(
-      TickSceneLayer(alwaysLive: true)
+      TickSceneLayer(size: size, alwaysLive: true)
         ..offset = offset
-        ..size = size
         ..append(_Green(Offset.zero & size)),
     );
   }

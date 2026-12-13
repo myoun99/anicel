@@ -259,7 +259,7 @@ enum StillStandDown {
 }
 
 class RenderStillRaster extends RenderProxyBox
-    with DrawnAgainWhenTheScreenStands {
+    with DrawnAgainWhenTheScreenStands, PaintsOnATick {
   RenderStillRaster({
     required this.debugLabel,
     required bool enabled,
@@ -376,8 +376,7 @@ class RenderStillRaster extends RenderProxyBox
   /// (card the-section-ui-vanishes-from-the-timeline-and-conte-panels,
   /// 유저 12-12).
   @override
-  OffsetLayer updateCompositedLayer({required OffsetLayer? oldLayer}) =>
-      (oldLayer is _StillLayer ? oldLayer : _StillLayer(this))..size = size;
+  TickSceneLayer tickOf(Size size) => _StillLayer(this, size);
 
   @override
   void attach(PipelineOwner owner) {
@@ -494,7 +493,7 @@ typedef _Leaf = ({
 /// images a switch, 0.41 drawn live (the test VM's census, 12-12); on the
 /// Surface an image of 3.0–3.7 M px took 18–31 ms ([_lastCaptureFrame]).
 class _StillLayer extends TickSceneLayer {
-  _StillLayer(this._owner) : super(alwaysLive: true);
+  _StillLayer(this._owner, Size size) : super(size: size, alwaysLive: true);
 
   final RenderStillRaster _owner;
 
@@ -2028,6 +2027,21 @@ class _Strata {
       '${rect.width.round()}×${rect.height.round()}';
 }
 
+/// A repaint boundary whose own layer is a tick ([TickSceneLayer]) — made
+/// as large as the box, and told the box again every time it is laid.
+mixin PaintsOnATick on RenderBox {
+  /// The tick it lays the first time, as large as [size].
+  TickSceneLayer tickOf(Size size);
+
+  @override
+  OffsetLayer updateCompositedLayer({
+    required covariant OffsetLayer? oldLayer,
+  }) => switch (oldLayer) {
+    final TickSceneLayer tick => tick.._size = size,
+    _ => tickOf(size),
+  };
+}
+
 /// 🚨WHAT A TICK MOVES IS DRAWN LIVE BETWEEN A STILL REGION'S STRATA, NOT IN
 /// THEM (10-12, [TickLayer]'s layer): a cut playing changed the timeline's
 /// dock on every film frame — its cursor, its playhead's writing, its
@@ -2049,7 +2063,7 @@ class _Strata {
 /// every tick in the timeline read as covered and the region was never
 /// still (10-12).
 class TickSceneLayer extends OffsetLayer {
-  TickSceneLayer({this.alwaysLive = false});
+  TickSceneLayer({required Size size, this.alwaysLive = false}) : _size = size;
 
   /// 🚨Drawn live between its region's strata in every frame, and not
   /// looked into: what it holds is not the region's image to keep, and
@@ -2060,9 +2074,19 @@ class TickSceneLayer extends OffsetLayer {
   /// region inside a region, which keeps an image of its own ([_StillLayer]).
   final bool alwaysLive;
 
-  /// The box the tick paints in, at [offset] — for the region's
-  /// diagnostics.
-  Size size = Size.zero;
+  /// The box the tick paints in, at [offset] — what the region lays the
+  /// pictures painted around it by ([_Strata._lay]).
+  ///
+  /// 🚨NO TICK WITHOUT ITS BOX, AND NONE HOLDING A BOX IT NO LONGER HAS
+  /// (card a-tick-layer-can-be-made-without-its-box, 관제 12-13): it is
+  /// made with one, and a boundary laying it again tells it its own
+  /// ([PaintsOnATick]) — nowhere else is it written. ↩️It was a field of
+  /// no size every maker had to set itself, six of them; the region inside
+  /// a region did not (85914c92f), and the section bands painted over the
+  /// rows went under them (the-section-ui-vanishes-from-the-timeline-and-
+  /// conte-panels, 유저 12-12).
+  Size get size => _size;
+  Size _size;
 
   /// What the tick held the last time its region looked — its place, its
   /// layers and their pictures, as values — and the last frame it changed
