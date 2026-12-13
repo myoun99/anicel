@@ -62,54 +62,62 @@ void main(List<String> args) async {
   if (await _againWithThisMachinesRustHomes(args) case final code?) {
     exit(code);
   }
-  await build(args, (input, output) async {
-    // ⛔A BUILD THAT ASKS FOR NO CODE ASSETS BUILDS NOTHING HERE (card
-    // flutter-attach-dies-in-the-gpu-engine-hook, 2026-12-13): the engine,
-    // DXC and FFmpeg are all code assets, and the Rust builder skips such a
-    // build itself. A debug run's hot runner asks every hook for its data
-    // assets alone (flutter_tools run_hot.dart `_updateDevFS` — `flutter
-    // attach`, and `flutter run` in debug), and the hook read the code
-    // config it was not given (6ef50e01f's Apple OS): the attach died here.
-    if (!input.config.buildCodeAssets) return;
-    final windows = input.config.code.targetOS == OS.windows;
-    final dxc = input.outputDirectory.resolve('dxc/');
-    final script = input.packageRoot.resolve('../../tool/cargo_turn.sh');
-    final copies = await _copiesFor(script, input);
-    if (copies == null || !_shipKept(copies, input, output)) {
-      await _buildUnderTheTurn(
-        script,
-        copies,
-        input,
-        output,
-        windows: windows,
-        dxc: dxc,
-      );
-    }
-    for (final library in _ffmpegLibraries(input.outputDirectory)) {
-      output.assets.code.add(
-        CodeAsset(
-          package: input.packageName,
-          name: library,
-          linkMode: DynamicLoadingBundled(),
-          file: input.outputDirectory.resolve(library),
-        ),
-      );
-    }
-    if (!windows) return;
-    final dll = dxc.resolve('dxcompiler.dll');
-    // ⛔No FXC behind a missing file: the engine would open no adapter.
-    if (!File.fromUri(dll).existsSync()) {
-      throw StateError('rust/build.rs left no dxcompiler.dll in $dxc');
-    }
+  await build(args, buildTheEngine);
+}
+
+/// The engine for [input] into [output], as a code asset — with DXC beside
+/// it on Windows and FFmpeg's libraries — and nothing for a build that asks
+/// for no code assets.
+Future<void> buildTheEngine(
+  BuildInput input,
+  BuildOutputBuilder output,
+) async {
+  // ⛔A BUILD THAT ASKS FOR NO CODE ASSETS BUILDS NOTHING HERE (card
+  // flutter-attach-dies-in-the-gpu-engine-hook, 2026-12-13): the engine,
+  // DXC and FFmpeg are all code assets, and the Rust builder skips such a
+  // build itself. A debug run's hot runner asks every hook for its data
+  // assets alone (flutter_tools run_hot.dart `_updateDevFS` — `flutter
+  // attach`, and `flutter run` in debug), and the hook read the code
+  // config it was not given (6ef50e01f's Apple OS): the attach died here.
+  if (!input.config.buildCodeAssets) return;
+  final windows = input.config.code.targetOS == OS.windows;
+  final dxc = input.outputDirectory.resolve('dxc/');
+  final script = input.packageRoot.resolve('../../tool/cargo_turn.sh');
+  final copies = await _copiesFor(script, input);
+  if (copies == null || !_shipKept(copies, input, output)) {
+    await _buildUnderTheTurn(
+      script,
+      copies,
+      input,
+      output,
+      windows: windows,
+      dxc: dxc,
+    );
+  }
+  for (final library in _ffmpegLibraries(input.outputDirectory)) {
     output.assets.code.add(
       CodeAsset(
         package: input.packageName,
-        name: 'dxcompiler',
+        name: library,
         linkMode: DynamicLoadingBundled(),
-        file: dll,
+        file: input.outputDirectory.resolve(library),
       ),
     );
-  });
+  }
+  if (!windows) return;
+  final dll = dxc.resolve('dxcompiler.dll');
+  // ⛔No FXC behind a missing file: the engine would open no adapter.
+  if (!File.fromUri(dll).existsSync()) {
+    throw StateError('rust/build.rs left no dxcompiler.dll in $dxc');
+  }
+  output.assets.code.add(
+    CodeAsset(
+      package: input.packageName,
+      name: 'dxcompiler',
+      linkMode: DynamicLoadingBundled(),
+      file: dll,
+    ),
+  );
 }
 
 /// Builds the engine under the hook folder's turn — unless another
