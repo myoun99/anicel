@@ -307,6 +307,46 @@ class PlaybackPrerenderScheduler {
     }
   }
 
+  /// Open reads of the engine that wait for the GPU ([beginEngineRead]).
+  int _engineReads = 0;
+
+  /// A read of the engine that waits for the GPU begins: a save pressing
+  /// the cels it takes from RAM (`ProjectFileDoor._saveArchive`, its
+  /// `SaveStretch.pressing`). Warming stands down under it as under a hold
+  /// ([beginInputHold]): the GPU runs what it is handed in turn, so a
+  /// picture handed between two of the read's batches is one the next
+  /// batch waits behind — the UI thread with it. ⚠️No hand: [handOn] stays
+  /// as the hand has it, and its end opens no quiet window — no edit came.
+  ///
+  /// 🔬A stroke across one cel of 3896×2748 (683 tiles) and a save at once,
+  /// CSM 14, warming free to walk (Surface Pro 11, `flutter test`, card
+  /// keep-every-save-light-and-every-file-small, 2026-12-13): a batch of
+  /// 64 tiles read off the engine 1–78 ms, the same batch read again at
+  /// once ~1 ms — behind it, a picture of 25,280 workgroups handed between
+  /// the two; the save 0.45–1.25 s, the UI thread held up to 108 ms. The
+  /// walk held while it pressed: each batch 1–3 ms, the save 119–224 ms,
+  /// the longest hold-up 5–33 ms.
+  void beginEngineRead() {
+    _engineReads += 1;
+  }
+
+  void endEngineRead() {
+    if (_engineReads > 0) {
+      _engineReads -= 1;
+    }
+    if (_engineReads == 0) {
+      _holdsClosed();
+    }
+  }
+
+  /// How many reads of the engine are open ([beginEngineRead]) — a probe.
+  @visibleForTesting
+  int get engineReadsOpen => _engineReads;
+
+  /// Whether warming stands down for a hold or a read whatever the quiet
+  /// window says ([beginInputHold], [beginEngineRead]).
+  bool get _heldDown => _inputHolds > 0 || _engineReads > 0;
+
   /// Completes once the last open hold closes — or [cancel], [follow] or
   /// [dispose] flushes the waits ([_flushPendingWaits]). No timer, as a
   /// rest has none ([_resting]): a hold lasts as long as the hand does.
@@ -321,9 +361,9 @@ class PlaybackPrerenderScheduler {
     close?.complete();
   }
 
-  /// True when warming may touch the UI thread right now.
+  /// True when warming may touch the UI thread and the GPU right now.
   bool _isQuietNow() =>
-      _inputHolds == 0 && DateTime.now().difference(_lastActivity) >= idleDelay;
+      !_heldDown && DateTime.now().difference(_lastActivity) >= idleDelay;
 
   /// Completes once no hold is open and [idleDelay] has passed since the
   /// last edit — the gate warming stands behind, for any other render that
@@ -767,14 +807,15 @@ class PlaybackPrerenderScheduler {
       if (_isQuietNow()) {
         return;
       }
-      // With a hold open, until it closes; else the rest of the window
-      // since the last edit, asked again where an edit came meanwhile.
+      // With a hold or a read open, until it closes; else the rest of the
+      // window since the last edit, asked again where an edit came
+      // meanwhile.
       // ↩️A hold was polled on a 50ms heartbeat, and a widget test that
       // holds the warmer to its end — so what a file decodes is the
       // test's own asking — left that timer pending once the tree was
       // gone: every one stopped the warmer by hand (card a-test-lending-
       // the-real-clock-leaves-the-warmer-running, 11-16).
-      if (_inputHolds > 0) {
+      if (_heldDown) {
         await _untilHoldsClose();
         continue;
       }

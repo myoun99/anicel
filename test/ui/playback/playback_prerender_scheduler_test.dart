@@ -622,6 +622,48 @@ void main() {
     });
   });
 
+  testWidgets('🎯a read of the engine stands warming down as a hold does — '
+      'yet no hand is on, and its end opens no quiet window (a save '
+      'pressing its cels, keep-every-save-light-and-every-file-small)', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final f = fixture();
+      final scheduler = PlaybackPrerenderScheduler(
+        pictures: f.pictures,
+        resolveCut: (_) => cut(),
+        // No edit was told of: the window is over long ago. One an end
+        // opened would outlast the test.
+        idleDelay: const Duration(hours: 1),
+      );
+      var quiet = false;
+
+      scheduler.beginEngineRead();
+      scheduler.requestWarmCut(cutId: const CutId('cut'));
+      unawaited(scheduler.untilQuiet().then((_) => quiet = true));
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(
+        shownAt(f.pictures, cut(), 0),
+        isNull,
+        reason: 'a picture made now is GPU work the read waits behind',
+      );
+      expect(quiet, isFalse, reason: 'the panels\' pictures stand behind it');
+      expect(scheduler.handOn.value, isFalse, reason: 'no hand is on');
+
+      scheduler.endEngineRead();
+      await patiently(scheduler.idle);
+
+      expect(
+        shownAt(f.pictures, cut(), 0),
+        isNotNull,
+        reason: 'the same walk goes on at once',
+      );
+      expect(await pollUntil(() => quiet), isTrue);
+      scheduler.dispose();
+      f.layerImages.dispose();
+    });
+  });
+
   testWidgets('an invalidated frame re-warms with fresh content', (
     tester,
   ) async {
