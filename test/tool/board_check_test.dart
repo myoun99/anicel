@@ -671,6 +671,35 @@ void main() {
           'W');
     });
 
+    test('🚨★★★and standing alone it is the USER\'S TURN — drawn in their '
+        'answer list, not left in 분류 대기 for nobody', () {
+      // 🧪F-696-Q1 · camera-view-playback-flashes-the-previous-frame-Q1
+      // (12-14): both stood alone after an 🤖AI 검증 ended their cards, and
+      // the user's turn read only the questions folded INTO a card — so the
+      // list the user answers from never drew them (유저 「남은 결정카드
+      // 둘이란거 … 보드에 안보이는데」).
+      final question = read(board(answered: false), 'W-Q1');
+      expect(openQuestions(question).map((q) => q.id), ['W-Q1']);
+      expect(turnOf(question).user, isTrue);
+    });
+
+    test('⛔while folded, the question is its HOST\'s to show — the card it '
+        'folded into carries it, and it counts none of its own', () {
+      final lines = board(answered: false, hostAt: '하는 중');
+      expect(openQuestions(read(lines, 'W-Q1')), isEmpty);
+      expect(openQuestions(read(lines, 'W')).map((q) => q.id), ['W-Q1']);
+    });
+
+    test('a question whose card was never in the file is the user\'s turn '
+        'the same way — it stands for the same reason', () {
+      final question = read([
+        '{"kind":"decision","id":"GONE-Q1","at":"질문","title":"물음",'
+            '"where":"거기","why":"막혔다","options":[{"key":"1","label":"A"},'
+            '{"key":"2","label":"B"}],"recommend":"1","ts":"${at('09:00')}"}',
+      ], 'GONE-Q1');
+      expect(turnOf(question).user, isTrue);
+    });
+
     test('a question folded into a question whose host ended stands too — '
         'whichever of the two is read first', () {
       // Decided for every question before any stands: the inner one's host
