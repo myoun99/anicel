@@ -24,6 +24,7 @@ import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/services/cut_piece_slot.dart';
 import 'package:anicel/src/services/fill_gradient.dart';
+import 'package:anicel/src/services/history_manager.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
@@ -298,6 +299,8 @@ void main() {
       // is shown; null = the engine's, which a test holding time never
       // hears from.
       Future<void> Function(CanvasSelectionRegion region)? runsAskedAhead,
+      // Where what lands is recorded; null = nowhere.
+      HistoryManager? history,
     }) async {
       final frameKeys = BrushCanvasFixture.createFrameKeys();
       final coordinator = BrushCanvasFixture.createCoordinator(
@@ -356,6 +359,7 @@ void main() {
             onTemporaryToolHold: held?.hold,
             onTemporaryToolRelease: held?.release,
             runsAskedAhead: runsAskedAhead,
+            historyManager: history,
           ),
         ),
       );
@@ -1216,6 +1220,16 @@ void main() {
           ),
         );
 
+        // Where a line's case records what lands, as the editor's does.
+        late HistoryManager history;
+        setUp(() => history = HistoryManager());
+
+        // What landed since [steps] is ONE step back — taken here.
+        void expectOneStepBack(int steps) {
+          expect(history.undoCount, steps + 1, reason: 'one step back');
+          history.undo();
+        }
+
         testWidgets('let go, its inside is held marked and nothing lands — '
             'the next drag lays its gradient across it', (tester) async {
           final (:coordinator, :overlay, :floods) = await pumpHeld(
@@ -1245,6 +1259,7 @@ void main() {
             brush: shapeTool(part: ShapePart.lineAndFill),
             // The plain line's area is shown while the inside waits.
             runsAskedAhead: (_) => Future<void>.value(),
+            history: history,
           );
           final origin = await outline(tester);
           expect(overlay.fillRange, isNotNull, reason: 'held, marked');
@@ -1296,6 +1311,7 @@ void main() {
           await shown.cancel();
           await tester.pumpAndSettle();
 
+          final steps = history.undoCount;
           await dragTheGradient(tester, origin);
           expect(inkAt(coordinator, 30, 20), main, reason: 'the line, top');
           expect(inkAt(coordinator, 52, 28), main, reason: 'over the sub end');
@@ -1305,6 +1321,9 @@ void main() {
             isNot(contains(between)),
             reason: 'the gradient inside',
           );
+          expectOneStepBack(steps);
+          expect(inkAt(coordinator, 30, 20), 0, reason: 'the line, undone');
+          expect(inkAt(coordinator, 40, 28), 0, reason: 'its gradient too');
         });
 
         testWidgets('its brush line lands over the gradient, with it', (
@@ -1318,6 +1337,7 @@ void main() {
               type: ShapeLineType.brush,
             ),
             runsAskedAhead: (_) => Future<void>.value(),
+            history: history,
           );
           final origin = await outline(tester);
           expect(overlay.fillRange, isNotNull, reason: 'held, marked');
@@ -1350,6 +1370,7 @@ void main() {
           await shown.cancel();
           await tester.pumpAndSettle();
 
+          final steps = history.undoCount;
           await dragTheGradient(tester, origin);
           final edge = inkAt(coordinator, 52, 28);
           expect(
@@ -1358,6 +1379,9 @@ void main() {
             reason: 'the main colour\'s line over the sub end',
           );
           expect(inkAt(coordinator, 40, 28), isNonZero, reason: 'inside');
+          expectOneStepBack(steps);
+          expect(inkAt(coordinator, 52, 28), 0, reason: 'the line, undone');
+          expect(inkAt(coordinator, 40, 28), 0, reason: 'its gradient too');
         });
 
         testWidgets('each tool its own: the fill tile\'s gradient on, the '
