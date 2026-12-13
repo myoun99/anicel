@@ -1284,6 +1284,11 @@ void main() {
             () async => await shownRgbaAt(tester, overlay, 40, 28) != 0,
           );
           expect(
+            await shownRgbaAt(tester, overlay, 40, 28),
+            isNot(anyOf(0, main)),
+            reason: 'the gradient, shown',
+          );
+          expect(
             await shownRgbaAt(tester, overlay, 50, 20),
             main,
             reason: 'the line over the gradient',
