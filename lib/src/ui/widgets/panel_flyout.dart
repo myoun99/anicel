@@ -182,18 +182,19 @@ class PanelFlyoutRowAction {
   /// The glyph's colour: the two the app keeps for these two acts wherever
   /// they appear (`AppColors.addGlyph`, `AppColors.deleteGlyph` — 유저
   /// 2026-08-12: 「+버튼은 강조색이라는 공통규칙있는데, 딜리트는 지금처럼
-  /// 빨간색 공통규칙두자」), and the row's own ink for any other.
+  /// 빨간색 공통규칙두자」), and the row's own ink for any other — a reset's
+  /// lit by the button itself, as every reset's is ([AppIconButton.resets]).
   Color? get glyphColor => switch (does) {
     PanelFlyoutActionDoes.adds => AppColors.addGlyph(enabled: enabled),
     PanelFlyoutActionDoes.deletes => AppColors.deleteGlyph(enabled: enabled),
-    PanelFlyoutActionDoes.other => null,
+    PanelFlyoutActionDoes.resets || PanelFlyoutActionDoes.other => null,
   };
 }
 
 /// What a flyout's small command does to the list it stands in: brings one
-/// more into it, takes one away, or something else. One of the three — a
-/// command is never both a plus and a delete.
-enum PanelFlyoutActionDoes { adds, deletes, other }
+/// more into it, takes one away, puts one back as it was made, or something
+/// else. One of the four — a command is never both a plus and a delete.
+enum PanelFlyoutActionDoes { adds, deletes, resets, other }
 
 /// The KNOB a command row carries at its end: the value its command runs
 /// with, turned without running it.
@@ -1923,6 +1924,7 @@ Widget _actionButton(
   size: AppIconButtonSize.dense,
   icon: Icon(action.icon, color: action.glyphColor),
   onPressed: action.enabled ? () => onAction(action) : null,
+  resets: action.does == PanelFlyoutActionDoes.resets,
 );
 
 /// What a command in [PanelFlyoutLiveRows] does when pressed: its work, now

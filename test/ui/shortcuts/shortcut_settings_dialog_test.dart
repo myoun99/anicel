@@ -885,8 +885,12 @@ void main() {
     expect(recorded.trigger, LogicalKeyboardKey.f9);
     expect(recorded.control || recorded.shift || recorded.alt, isFalse);
 
+    await tester.tap(find.byKey(const ValueKey<String>('shortcut-preset')));
+    await tester.pumpAndSettle();
     await tester.tap(
-      find.byKey(const ValueKey<String>('shortcut-preset-reset-button')),
+      find.byKey(
+        ValueKey<String>('shortcut-preset-${bindings.preset.id}-reset'),
+      ),
     );
     await tester.pumpAndSettle();
     await tester.tap(
@@ -940,11 +944,12 @@ void main() {
   // 초기화로 바꾸고, 누르면 초기화하겟냐고 메시지창 띄우기. 그리고 할당 충돌하면
   // 해당 들어있는 항목 다 빨간강조색으로. 어디 들어있는건지 안보임. 패널 안
   // 빨간강조색만들고 미디어 빨간강조색만들고 이런식」.
-  group('🚨F-522', () {
+  // 🗣️a-built-in-preset-resets-from-its-row (유저 2026-12-13): 「기본
+  // 프리셋은 목록에서 리셋버튼 만들고싶어. 프리셋 출력 오른쪽에」, -Q2 b
+  // (the user's own presets too), and the-shortcut-window-reads-like-the-
+  // pros-Q3 a: the foot's reset went.
+  group('🚨F-522 · a preset\'s reset on its row', () {
     const spare = SingleActivator(LogicalKeyboardKey.f20);
-    final resetButton = find.byKey(
-      const ValueKey<String>('shortcut-preset-reset-button'),
-    );
 
     List<LogicalKeyboardKey> keysOf(EditorShortcutBindings bindings, String id) =>
         [for (final each in bindings.activatorsFor(id)) each.trigger];
@@ -954,44 +959,88 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    Finder resetOf(ShortcutLayout preset) =>
+        find.byKey(ValueKey<String>('shortcut-preset-${preset.id}-reset'));
+
+    /// [preset]'s row's reset, pressed from the list the window's preset
+    /// button opens.
+    Future<void> pressResetOf(
+      WidgetTester tester,
+      ShortcutLayout preset,
+    ) async {
+      await press(
+        tester,
+        find.byKey(const ValueKey<String>('shortcut-preset')),
+      );
+      await press(tester, resetOf(preset));
+    }
+
+    /// A key recorded while [preset] was in use, and the preset in use put
+    /// back as it was.
+    void recordUnder(
+      EditorShortcutBindings bindings,
+      ShortcutLayout preset,
+      String id,
+    ) {
+      final inUse = bindings.preset;
+      bindings
+        ..setPreset(preset)
+        ..setActivators(id, const [spare])
+        ..setPreset(inUse);
+    }
+
+    testWidgets('the window\'s foot holds no reset — only Close', (
+      tester,
+    ) async {
+      await pump(tester);
+
+      expect(
+        find.byKey(const ValueKey<String>('shortcut-preset-reset-button')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('shortcut-close-button')),
+        findsOneWidget,
+      );
+    });
+
     for (final language in AppLanguage.values) {
-      testWidgets('the button names the preset in use, not 「all」, and its '
-          'window names the preset (${language.name})', (tester) async {
+      testWidgets('a row\'s reset is out on a preset nothing was recorded '
+          'over, lit on one something was, and its window names THAT '
+          'row\'s preset (${language.name})', (tester) async {
         final before = AppText.settings.value;
         addTearDown(() => AppText.settings.value = before);
         AppText.settings.value = AppLanguageSettings(programLanguage: language);
         final bindings = await pump(tester);
         final strings = AppStrings.of(language);
-        expect(
-          find.descendant(
-            of: resetButton,
-            matching: find.text(strings.shortcutResetPreset),
-          ),
-          findsOneWidget,
-        );
-        // Out while nothing is recorded over the preset (F-583): a key
-        // recorded is what gives it something to put back.
-        // And in the accent while it is live, as every reset is
-        // (🗣️I-176-Q1: 「강조색 — 리셋 법 하나」 — the red went).
-        Color? ink() => tester
-            .widget<TextButton>(resetButton)
-            .style
-            ?.foregroundColor
-            ?.resolve(const <WidgetState>{});
-        expect(tester.widget<TextButton>(resetButton).onPressed, isNull);
-        expect(ink(), isNot(AppColors.accent));
-        bindings.setActivators(bindings.definitions.first.id, const [spare]);
+        const other = ShortcutPreset.tvpaint;
+        expect(bindings.preset, isNot(other), reason: '⛔premise');
+        recordUnder(bindings, other, bindings.definitions.first.id);
         await tester.pump();
-        expect(tester.widget<TextButton>(resetButton).onPressed, isNotNull);
-        expect(ink(), AppColors.accent);
 
-        await press(tester, resetButton);
+        await press(
+          tester,
+          find.byKey(const ValueKey<String>('shortcut-preset')),
+        );
+        // Out while nothing is recorded over the preset (F-583), and in the
+        // accent while it is live, as every reset is (🗣️I-176-Q1: 「강조색 —
+        // 리셋 법 하나」).
+        final inUse = tester.appIconButton(resetOf(bindings.preset));
+        expect(inUse.onPressed, isNull);
+        expect(inUse.tooltip, strings.shortcutResetPreset);
+        expect(
+          tester.glyphInkOf(resetOf(bindings.preset)),
+          isNot(AppColors.accent),
+        );
+        expect(tester.appIconButton(resetOf(other)).onPressed, isNotNull);
+        expect(tester.glyphInkOf(resetOf(other)), AppColors.accent);
 
-        final preset = bindings.preset as ShortcutPreset;
+        await press(tester, resetOf(other));
+
         expect(
           find.text(
             strings.shortcutResetPresetBody(
-              strings.shortcutPresetName(preset.name, preset.label),
+              strings.shortcutPresetName(other.name, other.label),
             ),
           ),
           findsOneWidget,
@@ -1007,7 +1056,7 @@ void main() {
       bindings.setActivators(id, const [spare]);
       await tester.pump();
 
-      await press(tester, resetButton);
+      await pressResetOf(tester, bindings.preset);
       expect(
         find.byKey(const ValueKey<String>('shortcut-preset-reset-dialog')),
         findsOneWidget,
@@ -1022,7 +1071,7 @@ void main() {
       );
       expect(keysOf(bindings, id), [spare.trigger]);
 
-      await press(tester, resetButton);
+      await pressResetOf(tester, bindings.preset);
       await press(
         tester,
         find.byKey(
@@ -1030,6 +1079,51 @@ void main() {
         ),
       );
       expect(keysOf(bindings, id), defaults);
+    });
+
+    testWidgets('a row\'s reset puts back THAT preset — the one in use keeps '
+        'what was recorded over it', (tester) async {
+      final bindings = await pump(tester);
+      final id = bindings.definitions.first.id;
+      final inUse = bindings.preset;
+      const other = ShortcutPreset.tvpaint;
+      recordUnder(bindings, other, id);
+      bindings.setActivators(id, const [spare]);
+      await tester.pump();
+
+      await pressResetOf(tester, other);
+      await press(
+        tester,
+        find.byKey(
+          const ValueKey<String>('shortcut-preset-reset-confirm-button'),
+        ),
+      );
+
+      expect(bindings.preset, inUse);
+      expect(keysOf(bindings, id), [spare.trigger], reason: 'in use, kept');
+      expect(bindings.resetChanges(other), isFalse);
+      expect(bindings.resetChanges(inUse), isTrue);
+    });
+
+    testWidgets('a preset of the user\'s has the same reset, back to the keys '
+        'it was made with (-Q2 b)', (tester) async {
+      final bindings = await pump(tester);
+      final id = bindings.definitions.first.id;
+      final made = keysOf(bindings, id);
+      final mine = bindings.duplicatePreset(bindings.preset, 'Mine');
+      bindings.setActivators(id, const [spare]);
+      await tester.pump();
+
+      await pressResetOf(tester, mine);
+      await press(
+        tester,
+        find.byKey(
+          const ValueKey<String>('shortcut-preset-reset-confirm-button'),
+        ),
+      );
+
+      expect(bindings.preset, mine);
+      expect(keysOf(bindings, id), made);
     });
 
     /// The ink [key]'s words are written in.

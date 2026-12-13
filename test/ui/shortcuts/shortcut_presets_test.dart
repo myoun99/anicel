@@ -545,7 +545,7 @@ void main() {
       expect(bindings.isOverridden(EditorActionIds.toolFill), isFalse);
     });
 
-    test('reset all puts back the preset in use and leaves the other\'s '
+    test('a preset\'s reset puts back that preset and leaves the other\'s '
         'recordings', () {
       final bindings = EditorShortcutBindings()
         ..setPreset(ShortcutPreset.anicel);
@@ -556,7 +556,7 @@ void main() {
       bindings.setPreset(ShortcutPreset.clipStudio);
       bindings.setActivators(EditorActionIds.toolFill, const [f]);
 
-      bindings.resetAll();
+      bindings.resetPreset(ShortcutPreset.clipStudio);
       expect(written(bindings.activatorsFor(EditorActionIds.toolFill)), ['G']);
 
       bindings.setPreset(ShortcutPreset.anicel);

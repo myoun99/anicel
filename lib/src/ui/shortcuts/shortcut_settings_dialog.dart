@@ -670,18 +670,11 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
           ),
         ),
       ),
+      // 🗣️the-shortcut-window-reads-like-the-pros-Q3 a (유저 2026-12-13,
+      // through 관제): the reset is on the preset list's rows alone
+      // ([_PresetVerbs.entries]). ↩️The foot held one 「현재 프리셋 초기화」
+      // till then (F-522), the preset in use's.
       actions: [
-        AppWindowAction(
-          label: AppText.strings.shortcutResetPreset,
-          actionKey: const ValueKey<String>('shortcut-preset-reset-button'),
-          // 🗣️I-176-Q1 (유저 2026-11-16): a 「강조색 — 리셋 법 하나」 — the
-          // accent of every reset, and the window it opens says the danger.
-          // ↩️It wore the danger red, live whether or not a key was recorded.
-          onPressed: widget.bindings.resetAllChanges
-              ? () => unawaited(_presets.reset(context))
-              : null,
-          resets: true,
-        ),
         AppWindowAction(
           label: AppText.strings.commonClose,
           actionKey: const ValueKey<String>('shortcut-close-button'),
@@ -693,8 +686,8 @@ class _ShortcutSettingsDialogState extends State<ShortcutSettingsDialog> {
   }
 }
 
-/// What the window does with its presets — the list its preset button opens
-/// and the reset at its foot.
+/// What the window does with its presets — the list its preset button opens,
+/// and what each of its rows does.
 ///
 /// ↩️Methods of the window's State until F-522 took it past six hundred
 /// lines.
@@ -748,8 +741,8 @@ final class _PresetVerbs {
   }
 
   /// [preset]'s row: picked, it comes into use. Every row has its
-  /// duplicate and its export, and the user's own their rename and delete
-  /// beside them.
+  /// duplicate, its export and its reset, and the user's own their rename
+  /// and delete beside them.
   PanelFlyoutItem _presetRow(BuildContext context, ShortcutLayout preset) {
     final strings = AppText.strings;
     final key = 'shortcut-preset-${preset.id}';
@@ -787,6 +780,19 @@ final class _PresetVerbs {
           icon: Icons.upload_file_outlined,
           tooltip: strings.shortcutPresetExport,
           onPressed: () => unawaited(_exportPreset(context, preset)),
+        ),
+        // 🗣️a-built-in-preset-resets-from-its-row (유저 2026-12-13): 「기본
+        // 프리셋은 목록에서 리셋버튼 만들고싶어. 프리셋 출력 오른쪽에」 —
+        // and -Q2 b: a preset of the user's has it too, back to the keys it
+        // was made with. Out where nothing was recorded over it (F-583), in
+        // the accent of every reset where something was (I-176-Q1).
+        PanelFlyoutRowAction(
+          keyValue: '$key-reset',
+          icon: Icons.restart_alt,
+          tooltip: strings.shortcutResetPreset,
+          does: PanelFlyoutActionDoes.resets,
+          enabled: bindings.resetChanges(preset),
+          onPressed: () => unawaited(_resetPreset(context, preset)),
         ),
         if (preset is UserShortcutPreset)
           PanelFlyoutRowAction(
@@ -873,29 +879,27 @@ final class _PresetVerbs {
     commit: () => bindings.deletePreset(preset),
   );
 
-  /// The preset in use back as it came, once the user says so — it can
-  /// hold a whole layout of recorded keys.
+  /// [preset] back as it was made, once the user says so — it can hold a
+  /// whole layout of recorded keys.
   ///
-  /// 🗣️F-522 (유저 2026-11-01): 「키보드 단축키 모두초기화버튼, 현재 프리셋
-  /// 초기화로 바꾸고, 누르면 초기화하겟냐고 메시지창 띄우기」. ↩️「모두
-  /// 초기화」 fired on the press, and said more than it did: what was
-  /// recorded under another preset has always stayed with it.
-  Future<void> reset(BuildContext context) => confirmThenCommit(
-    context,
-    dialog: (context) => confirmWindow(
-      context,
-      ConfirmQuestion(
-        keys: confirmDialogKeys('shortcut-preset-reset'),
-        title: AppText.strings.shortcutResetPreset,
-        titleIcon: Icons.restart_alt,
-        message: AppText.strings.shortcutResetPresetBody(
-          nameOf(bindings.preset),
+  /// 🗣️F-522 (유저 2026-11-01): 「… 누르면 초기화하겟냐고 메시지창
+  /// 띄우기」. ↩️「모두 초기화」 fired on the press, and said more than it
+  /// did: what was recorded under another preset has always stayed with it.
+  Future<void> _resetPreset(BuildContext context, ShortcutLayout preset) =>
+      confirmThenCommit(
+        context,
+        dialog: (context) => confirmWindow(
+          context,
+          ConfirmQuestion(
+            keys: confirmDialogKeys('shortcut-preset-reset'),
+            title: AppText.strings.shortcutResetPreset,
+            titleIcon: Icons.restart_alt,
+            message: AppText.strings.shortcutResetPresetBody(nameOf(preset)),
+          ),
+          accept: ConfirmChoice(AppText.strings.commonReset),
         ),
-      ),
-      accept: ConfirmChoice(AppText.strings.commonReset),
-    ),
-    commit: bindings.resetAll,
-  );
+        commit: () => bindings.resetPreset(preset),
+      );
 }
 
 /// One step of the list's depth: the twirl's own width, so a row's words

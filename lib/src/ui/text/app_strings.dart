@@ -3542,7 +3542,7 @@ enum AppStrings {
     'onionPegBeforeTemplate': '{n} back',
     'onionPegAfterTemplate': '{n} ahead',
     'shortcutTitle': 'Keyboard shortcuts',
-    'shortcutResetPreset': 'Reset current preset',
+    'shortcutResetPreset': 'Reset preset',
     'shortcutResetPresetTemplate':
         'Reset the keys of the preset "{name}"? What you changed in it '
         'will be lost.',
@@ -5478,7 +5478,7 @@ enum AppStrings {
     'onionPegBeforeTemplate': '前 {n}',
     'onionPegAfterTemplate': '後 {n}',
     'shortcutTitle': 'キーボードショートカット',
-    'shortcutResetPreset': '現在のプリセットをリセット',
+    'shortcutResetPreset': 'プリセットをリセット',
     'shortcutResetPresetTemplate': 'プリセット「{name}」のキーをリセットしますか？変更した内容は失われます。',
     'shortcutFileImportedTemplate':
         'ショートカット {taken} 件を新しいプリセット「{preset}」に'
@@ -7625,7 +7625,7 @@ enum AppStrings {
     'onionPegBeforeTemplate': '이전 {n}',
     'onionPegAfterTemplate': '이후 {n}',
     'shortcutTitle': '키보드 단축키',
-    'shortcutResetPreset': '현재 프리셋 초기화',
+    'shortcutResetPreset': '프리셋 초기화',
     'shortcutResetPresetTemplate': '「{name}」 프리셋의 키를 초기화할까요? 바꾼 내용은 사라집니다.',
     'shortcutFileImportedTemplate':
         '단축키 {taken}개를 새 프리셋 「{preset}」에 가져왔습니다'
@@ -9832,7 +9832,7 @@ enum AppStrings {
     'onionPegBeforeTemplate': '{n} avant',
     'onionPegAfterTemplate': '{n} après',
     'shortcutTitle': 'Raccourcis clavier',
-    'shortcutResetPreset': 'Réinitialiser le préréglage actuel',
+    'shortcutResetPreset': 'Réinitialiser le préréglage',
     'shortcutResetPresetTemplate':
         'Réinitialiser les touches du préréglage « {name} » ? Vos '
         'modifications seront perdues.',
@@ -12033,7 +12033,7 @@ enum AppStrings {
     'onionPegBeforeTemplate': '之前 {n}',
     'onionPegAfterTemplate': '之后 {n}',
     'shortcutTitle': '键盘快捷键',
-    'shortcutResetPreset': '重置当前预设',
+    'shortcutResetPreset': '重置预设',
     'shortcutResetPresetTemplate': '要重置预设“{name}”的按键吗？所做的更改将会丢失。',
     'shortcutFileImportedTemplate':
         '已将 {taken} 个快捷键导入新预设“{preset}”（{skipped} 个无对应）。',

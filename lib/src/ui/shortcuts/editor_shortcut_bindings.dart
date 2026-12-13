@@ -658,20 +658,27 @@ class EditorShortcutBindings extends ChangeNotifier {
     }
   }
 
-  /// Whether [resetAll] would change anything — a key or a touch gesture
-  /// recorded over the preset in use. The button that presses it is out
-  /// where it would not (F-583).
-  bool get resetAllChanges =>
-      _overrides.isNotEmpty || _touchOverrides.isNotEmpty;
+  /// Whether [resetPreset] would change anything on [preset] — a key
+  /// recorded while it was in use. Its reset is out where it would not
+  /// (F-583).
+  bool resetChanges(ShortcutLayout preset) =>
+      _recordedUnder(preset).isNotEmpty;
 
-  /// Back to the keys the preset in use ships with, and the registry's touch
-  /// gestures. What was recorded under another preset stays with it.
-  void resetAll() {
-    if (!resetAllChanges) {
+  /// [preset] back to the keys it was made with — the ones the app ships
+  /// it with, or a preset of the user's its own: what was recorded while it
+  /// was in use goes, and every other preset keeps what it holds.
+  ///
+  /// 🗣️a-built-in-preset-resets-from-its-row-Q1 a (유저 2026-12-13, through
+  /// 관제): its KEYS alone — a touch gesture is no preset's, and goes back
+  /// by its own action's reset ([resetAction]). ↩️The window's one reset, of
+  /// the preset in use, took every touch gesture back with the keys till
+  /// then: a leftover of R11-⑨'s days, when one set held every key.
+  void resetPreset(ShortcutLayout preset) {
+    final recorded = _recordedUnder(preset);
+    if (recorded.isEmpty) {
       return;
     }
-    _overrides.clear();
-    _touchOverrides.clear();
+    recorded.clear();
     _persist();
     notifyListeners();
   }

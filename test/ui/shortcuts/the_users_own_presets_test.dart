@@ -110,13 +110,13 @@ void main() {
     expect(keysOf(EditorActionIds.undo), ['F2']);
   });
 
-  test('the window\'s reset takes a preset of the user\'s back to the keys '
-      'it was made with', () {
+  test('its reset takes a preset of the user\'s back to the keys it was '
+      'made with', () {
     bindings.setActivators(EditorActionIds.cutNew, const [f9]);
-    copyInUse('Mine');
+    final mine = copyInUse('Mine');
     bindings.setActivators(EditorActionIds.cutNew, const [f2]);
 
-    bindings.resetAll();
+    bindings.resetPreset(mine);
 
     expect(keysOf(EditorActionIds.cutNew), ['F9']);
   });
@@ -231,7 +231,7 @@ void main() {
       expect(keysOf(EditorActionIds.undo, again), ['F2']);
       expect(again.isOverridden(EditorActionIds.cutNew), isFalse);
       expect(again.isOverridden(EditorActionIds.undo), isTrue);
-      again.resetAll();
+      again.resetPreset(again.preset);
       expect(keysOf(EditorActionIds.undo, again), ['Ctrl+Z', 'U']);
     });
 
@@ -293,8 +293,8 @@ void main() {
     }
 
     testWidgets('the three the app ships, then a rule and the user\'s own; '
-        'every row a duplicate and an export (I-142), the user\'s a rename '
-        'and a delete besides', (tester) async {
+        'every row a duplicate, an export (I-142) and a reset, the user\'s a '
+        'rename and a delete besides', (tester) async {
       final mine = copyInUse('Mine');
       await pump(tester);
 
@@ -310,11 +310,12 @@ void main() {
         },
         {
           for (final preset in ShortcutPreset.values)
-            'shortcut-preset-${preset.name}': ['duplicate', 'export'],
+            'shortcut-preset-${preset.name}': ['duplicate', 'export', 'reset'],
           'shortcut-preset-${mine.id}': [
             'rename',
             'duplicate',
             'export',
+            'reset',
             'delete',
           ],
         },

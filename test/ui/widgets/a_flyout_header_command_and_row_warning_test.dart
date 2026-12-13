@@ -165,7 +165,7 @@ void main() {
         );
 
     test('a plus the accent, a delete the delete red, anything else the '
-        'row\'s own ink', () {
+        'row\'s own ink — a reset\'s lit by its button while it is live', () {
       expect(
         doing(PanelFlyoutActionDoes.adds).glyphColor,
         AppColors.addGlyph(enabled: true),
@@ -175,6 +175,7 @@ void main() {
         AppColors.deleteGlyph(enabled: true),
       );
       expect(doing(PanelFlyoutActionDoes.other).glyphColor, isNull);
+      expect(doing(PanelFlyoutActionDoes.resets).glyphColor, isNull);
       expect(
         PanelFlyoutRowAction(
           keyValue: 'k',

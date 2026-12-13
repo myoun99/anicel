@@ -228,8 +228,8 @@ void main() {
     expect(keysOf(EditorActionIds.redo), ['Shift+Y']);
   });
 
-  test('what the file brought is the keys the preset was made with: the '
-      'window\'s reset takes back only what was recorded over them', () {
+  test('what the file brought is the keys the preset was made with: its '
+      'reset takes back only what was recorded over them', () {
     importShortcutFiles(bindings, [
       configIni(['ctrl z=Undo']),
     ]);
@@ -239,7 +239,7 @@ void main() {
     ]);
     expect(bindings.isOverridden(EditorActionIds.undo), isTrue);
 
-    bindings.resetAll();
+    bindings.resetPreset(bindings.preset);
 
     expect(bindings.preset, bindings.userPresets.single);
     expect(keysOf(EditorActionIds.undo), ['Ctrl+Z']);

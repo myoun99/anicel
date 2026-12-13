@@ -177,30 +177,44 @@ void main() {
     );
 
     expect(
-      bindings.resetAllChanges,
+      bindings.resetChanges(bindings.preset),
       isTrue,
       reason: 'a key recorded over the preset is something to reset',
     );
-    bindings.resetAll();
+    bindings.resetPreset(bindings.preset);
     expect(bindings.conflictedActionIds, isEmpty);
     expect(
-      bindings.resetAllChanges,
+      bindings.resetChanges(bindings.preset),
       isFalse,
       reason: 'the preset as it ships has nothing to reset (F-583)',
     );
   });
 
-  test('a touch gesture recorded over the preset, with no key, is as much '
-      'to reset as a key', () {
+  // 🗣️a-built-in-preset-resets-from-its-row-Q1 a (유저 2026-12-13): a
+  // preset's reset takes back its keys alone.
+  test('a touch gesture is no preset\'s: it gives a preset nothing to '
+      'reset, and a preset\'s reset leaves it', () {
     final bindings = EditorShortcutBindings();
     addTearDown(bindings.dispose);
-    expect(bindings.resetAllChanges, isFalse, reason: '⛔premise');
+    final gesture = bindings.touchGestureFor(EditorActionIds.undo);
+    expect(gesture, isNotNull, reason: '⛔premise: undo has a gesture');
 
     bindings.setTouchGesture(EditorActionIds.undo, null);
+    expect(bindings.resetChanges(bindings.preset), isFalse);
 
-    expect(bindings.resetAllChanges, isTrue);
-    bindings.resetAll();
-    expect(bindings.resetAllChanges, isFalse);
+    bindings.setActivators(EditorActionIds.frameNext, const [
+      SingleActivator(LogicalKeyboardKey.f20),
+    ]);
+    bindings.resetPreset(bindings.preset);
+    expect(bindings.isOverridden(EditorActionIds.frameNext), isFalse);
+    expect(bindings.touchGestureFor(EditorActionIds.undo), isNull);
+
+    bindings.resetAction(EditorActionIds.undo);
+    expect(
+      bindings.touchGestureFor(EditorActionIds.undo),
+      gesture,
+      reason: 'its own action\'s reset puts it back',
+    );
   });
 
   // 🗣️I-158 (유저 2026-11-04): 「펜(Y)이런식으로 이 텍스트를 버튼으로
