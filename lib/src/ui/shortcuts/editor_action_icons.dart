@@ -249,6 +249,7 @@ final Map<String, IconData> _icons = {
   EditorActionIds.projectAudioRate: Icons.graphic_eq,
   EditorActionIds.projectCameraSize: Icons.videocam_outlined,
   EditorActionIds.projectPlaybackMode: Icons.slow_motion_video_outlined,
+  EditorActionIds.projectSeLinesRead: Icons.translate,
   EditorActionIds.keyboardShortcuts: Icons.keyboard_outlined,
   EditorActionIds.preferences: Icons.tune,
   EditorActionIds.about: Icons.info_outline,

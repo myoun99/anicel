@@ -214,7 +214,7 @@ class ProjectSettingsMenu {
         keyValue: 'project-settings-se-lines-read',
         shortcuts: const [EditorActionIds.projectSeLinesRead],
         label: strings.seLinesReadInProject,
-        icon: Icons.translate,
+        icon: editorActionIcon(EditorActionIds.projectSeLinesRead),
         checked: session.projectSettings.seLinesRead,
         onSelected: () => session.projectSettings.setSeLinesRead(
           !session.projectSettings.seLinesRead,
