@@ -65,8 +65,10 @@ void main() {
       at(carry, 'trap carry_undo EXIT'),
       lessThan(at(carry, 'cherry-pick -x')),
     );
+    final letGo = carry.indexWhere((line) => line.trim() == 'CARRY_BACK=');
+    expect(letGo, isNot(-1), reason: 'LIVENESS — the undo is let go of');
     expect(
-      at(carry, 'CARRY_BACK='),
+      letGo,
       greaterThan(at(carry, r'update-ref "refs/heads/$branch"')),
       reason: 'once the branch moved, nothing is put back',
     );
