@@ -16,6 +16,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/models/se_name_tag.dart';
+import 'package:anicel/src/models/text_cel_style.dart';
 import 'package:anicel/src/services/audio/audio_peaks_extractor.dart'
     show AudioPeaks;
 import 'package:anicel/src/services/import/media_import_planner.dart';
@@ -23,6 +24,7 @@ import 'package:anicel/src/ui/audio/waveform_painter.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/media/media_pool_chooser.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
+import 'package:anicel/src/ui/media/media_pool_pictures.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/media/media_pool_view.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
@@ -32,9 +34,11 @@ import 'package:anicel/src/ui/timeline/se_name_tag_lane_preview.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/app_window.dart';
 
+import '../../helpers/fake_pdf_document.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
 import '../../helpers/temp_dir.dart';
+import '../../helpers/text_finders.dart';
 
 void main() {
   late Directory tempDir;
@@ -246,13 +250,28 @@ void main() {
     final clap = MediaAsset(path: 'C:/m/clap.wav', name: 'clap');
     // A second of [clap]'s waveform, held.
     final heard = AudioPeaks(bucketsPerSecond: 100, peaks: Float32List(100));
+    // A file with a picture the rows do not take either.
+    final sheet = MediaAsset(
+      path: 'C:/m/sheet.pdf',
+      name: 'sheet',
+      kind: MediaAssetKind.pdf,
+      pageCount: 1,
+    );
+    bool takes(String path) => path == a.path || path == b.path;
 
-    /// Opens the window over a pool of [a], [b] and [clap], taking the two
-    /// stills — standing as [standing] — and answers what it hands back.
+    /// Opens the window over a pool of [a], [b], [clap] and [sheet], taking
+    /// the two stills — standing as [standing] — and answers what it hands
+    /// back.
     Future<String? Function()> open(
       WidgetTester tester, {
       MediaPoolView standing = const MediaPoolView(),
     }) async {
+      final pictures = MediaPoolPictures(
+        open: (asset) async => asset.path == sheet.path
+            ? FakePdfDocument(pageSizes: const [Size(320, 200)])
+            : null,
+      );
+      addTearDown(pictures.dispose);
       String? answer;
       await tester.pumpWidget(
         MaterialApp(
@@ -265,12 +284,13 @@ void main() {
                     MediaPoolChooser(
                       title: 'swap',
                       standing: standing,
-                      takes: (path) => path != clap.path,
+                      takes: takes,
                       pool: (picks, view, onChoose) =>
                           ValueListenableBuilder<MediaPoolView>(
                             valueListenable: view,
                             builder: (context, shown, _) => MediaPoolPanel(
-                              assets: [a, b, clap],
+                              assets: [a, b, clap, sheet],
+                              pictures: pictures,
                               picks: picks,
                               usesOf: (_) => const [],
                               onRenameAsset: (_, _) {},
@@ -282,7 +302,7 @@ void main() {
                               onView: (next) => view.value = next,
                               soundOf: (path) =>
                                   path == clap.path ? heard : null,
-                              takes: (path) => path != clap.path,
+                              takes: takes,
                               onChoose: onChoose,
                             ),
                           ),
@@ -405,6 +425,26 @@ void main() {
       undimmedByALayer(
         find.byKey(ValueKey<String>('media-pool-box-${clap.path}')),
       );
+
+      // The picture comes in as its box asks for it.
+      for (var turn = 0; turn < 6; turn += 1) {
+        await tester.pump();
+      }
+      expect(
+        tester.renderObject(
+          inBox(
+            sheet,
+            (widget) => widget is CustomPaint && widget.painter != null,
+          ),
+        ),
+        paints..something(
+          (method, arguments) =>
+              method == #drawImageRect &&
+              ((arguments[3] as Paint).color.a - disabledInkOpacity).abs() <
+                  0.01,
+        ),
+        reason: 'its picture',
+      );
     });
 
     testWidgets('in the presets, a sound not taken dims its tag', (
@@ -417,7 +457,7 @@ void main() {
       expect(
         tester
             .widget<Text>(
-              find.descendant(of: tag, matching: find.byType(Text)).first,
+              find.descendant(of: tag, matching: find.anyText()).first,
             )
             .style!
             .color,
@@ -438,6 +478,47 @@ void main() {
               isFalse,
             ),
           ),
+        ),
+      );
+      expect(
+        tester
+            .widget<DecoratedBox>(
+              find.descendant(of: tag, matching: find.byType(DecoratedBox)),
+            )
+            .decoration,
+        isA<BoxDecoration>().having(
+          (box) => box.color,
+          'its box',
+          dimmedIfDisabled(
+            Color(SeNameTag.defaultStyle.backgroundColor!),
+            enabled: false,
+          ),
+        ),
+      );
+      expect(
+        shown(tester, find.text('sheet')),
+        closeTo(0.4, 0.01),
+        reason: 'a picture\'s layer, by the name it is born with',
+      );
+    });
+
+    testWidgets('a name tag\'s lines dim with its letters', (tester) async {
+      await tester.pumpWidget(
+        const Center(
+          child: CustomPaint(
+            size: Size(40, 10),
+            foregroundPainter: SeNameTagPreviewLines(
+              style: TextCelStyle(color: 0xFFFFFFFF, underline: true),
+              axis: Axis.horizontal,
+              lit: false,
+            ),
+          ),
+        ),
+      );
+      expect(
+        tester.renderObject(find.byType(CustomPaint)),
+        paints..rect(
+          color: dimmedIfDisabled(const Color(0xFFFFFFFF), enabled: false),
         ),
       );
     });
