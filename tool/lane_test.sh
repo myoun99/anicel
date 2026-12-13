@@ -212,6 +212,11 @@ echo "$(basename "$PWD") dart $(basename "$1")${2:+ $2}" >> "$LANE_TEST_LOG"
 # Asked which crates a build takes, it is the real tool: its list is what
 # refusal 8 is checked for.
 [ "$(basename "$1")" = crates_for_host.dart ] && exec "$LANE_TEST_DART" "$@"
+if [ "$(basename "$1")" = affected_tests.dart ]; then
+  shift; echo "$(basename "$PWD") $*" >> "$LANE_TEST_LOG.affected"
+  [ "${LANE_TEST_AFFECTED:-ok}" = red ] && exit 1
+  exit 0
+fi
 [ "$(basename "$1")" = flutter_room.dart ] || exit 0
 case "${LANE_TEST_ROOM:-ok}" in
   full) mkdir "$LANE_TEST_LOG.asked" 2>/dev/null && { echo "runs=4 free_gb=9 room=no"; exit 1; } ;;
@@ -1045,6 +1050,96 @@ stale "$E/away"; : > "$LANE_TEST_LOG"
 O=$(out "$E/away" sync)
 check "and one that moves the lock resolves the away machine's trunk again" "$(resolved_in away)" 1
 has "and says so" "$O" "the trunk's pubspec moved — its packages are resolved again, offline"
+
+say "CARRY: commits master holds go onto release/<version> — picked in master's order, measured, then the branch moves and is pushed"
+git init -q --bare "$E/origin.git"
+git -C "$E/home" remote add origin "$E/origin.git"
+RW="$HW/lane-release-1.0"
+CUT=$(git -C "$E/home" rev-parse master)
+git -C "$E/home" branch release/1.0 master
+git -C "$E/home" push -q origin release/1.0 2>/dev/null
+commit "$E/home" fix1.txt "fix one"; F1=$(git -C "$E/home" rev-parse HEAD)
+commit "$E/home" other.txt "other work"; OTHER=$(git -C "$E/home" rev-parse HEAD)
+commit "$E/home" fix2.txt "fix two"; F2=$(git -C "$E/home" rev-parse HEAD)
+rm -rf "$E/home/.dart_tool/hooks_runner"
+O=$(out "$E/home" carry 1.0 "$F2" "$F1")
+has "a trunk with no hook download refuses the carry, as it refuses a lane" "$O" "the trunk holds no library fetched by the build hook"
+check "and the branch did not move" "$(git -C "$E/home" rev-parse release/1.0)" "$CUT"
+check "and the worktree is back on it" "$(git -C "$RW" rev-parse HEAD)" "$CUT"
+mkdir -p "$E/home/.dart_tool/hooks_runner/shared/pdfium_dart/build/chromium_1" \
+  "$E/home/.dart_tool/hooks_runner/shared/sqlite3/build/download-1"
+: > "$LANE_TEST_LOG"; : > "$LANE_TEST_LOG.affected"
+O=$(out "$E/home" carry 1.0 "$F2" "$F1")
+check "the worktree that refusal left is furnished by the next carry" "$(ls "$RW/.dart_tool/hooks_runner/shared" 2>/dev/null | tr '\n' ' ')" "pdfium_dart sqlite3 "
+has "a carry of two fixes ends well" "$O" "[exit 0]"
+has "and says it pushed" "$O" "pushed release/1.0 to origin"
+check "the fixes are on the branch, in master's order" "$(git -C "$E/home" log --format=%s "$CUT..release/1.0" | tr '\n' '|')" "fix two|fix one|"
+check "and nothing else master holds" "$(git -C "$E/home" show release/1.0:other.txt 2>/dev/null || echo absent)" absent
+has "each says where it came from (-x)" "$(git -C "$E/home" log -1 --format=%b release/1.0)" "cherry picked from commit $F2"
+check "origin has the branch as it moved here" "$(git -C "$E/origin.git" rev-parse release/1.0)" "$(git -C "$E/home" rev-parse release/1.0)"
+has "the tests near them ran from the branch as it was" "$(cat "$LANE_TEST_LOG.affected")" "lane-release-1.0 --base $CUT"
+check "and the land's gates ran, once each" "$(gates_run)" 2
+check "master did not move" "$(git -C "$E/home" rev-parse master)" "$F2"
+check "the worktree stands on the branch, detached" "$(git -C "$RW" rev-parse HEAD)/$(git -C "$RW" symbolic-ref -q HEAD || echo detached)" "$(git -C "$E/home" rev-parse release/1.0)/detached"
+
+say "CARRY refuses what master does not hold, what is there already, and merges — before it picks"
+BR=$(git -C "$E/home" rev-parse release/1.0)
+git -C "$E/home" checkout -q -b side master
+commit "$E/home" side.txt "side only"; SIDE=$(git -C "$E/home" rev-parse HEAD)
+git -C "$E/home" checkout -q master
+O=$(out "$E/home" carry 1.0 "$SIDE")
+has "a commit master does not hold is refused" "$O" "is not on master — land it there first"
+has "with exit 1" "$O" "[exit 1]"
+O=$(out "$E/home" carry 1.0 "$F1")
+has "a commit carried before is refused" "$O" "carried before"
+O=$(out "$E/home" carry 1.0 "$CUT")
+has "a commit the branch was cut with is refused" "$O" "it was there when the branch was cut"
+git -C "$E/home" merge -q --no-ff -m "merge side" side 2>/dev/null; MERGE=$(git -C "$E/home" rev-parse HEAD)
+O=$(out "$E/home" carry 1.0 "$MERGE")
+has "a merge is refused" "$O" "is a merge — name the commits it brought"
+O=$(out "$E/home" carry 9.9 "$F1")
+has "a branch nobody cut is refused" "$O" "no release/9.9 here or on origin"
+O=$(out "$E/home" carry "../x" "$F1")
+has "a version that is no name is refused" "$O" "not a version"
+O=$(out "$E/away" carry 1.0 "$F1")
+has "an away machine carries nothing" "$O" "carry runs on the trunk's machine"
+check "and none of it moved the branch" "$(git -C "$E/home" rev-parse release/1.0)" "$BR"
+
+say "CARRY stops at a conflict, a red near test and a red gate — the branch stays, the worktree goes back"
+echo base > "$E/home/c.txt"; git -C "$E/home" add c.txt; git -C "$E/home" commit -q -m "c base"; CB=$(git -C "$E/home" rev-parse HEAD)
+commit "$E/home" c.txt "c two"
+commit "$E/home" c.txt "c three"; C3=$(git -C "$E/home" rev-parse HEAD)
+O=$(out "$E/home" carry 1.0 "$C3")
+has "a pick that conflicts stops" "$O" "CONFLICT picking ${C3:0:10}"
+has "and says nothing moved" "$O" "Nothing moved: release/1.0 is still ${BR:0:10}"
+check "the branch did not move" "$(git -C "$E/home" rev-parse release/1.0)" "$BR"
+check "the worktree is back on it, clean, no pick in progress" "$(git -C "$RW" rev-parse HEAD) $(git -C "$RW" status --short | wc -l | tr -d ' ') $(git -C "$RW" rev-parse -q --verify CHERRY_PICK_HEAD || echo none)" "$BR 0 none"
+commit "$E/home" fix3.txt "fix three"; F3=$(git -C "$E/home" rev-parse HEAD)
+O=$(LANE_TEST_AFFECTED=red out "$E/home" carry 1.0 "$F3")
+has "a red near test stops it" "$O" "the tests near the carried commits are red"
+check "the branch did not move" "$(git -C "$E/home" rev-parse release/1.0)" "$BR"
+check "nor origin's" "$(git -C "$E/origin.git" rev-parse release/1.0)" "$BR"
+check "and the worktree is back on it" "$(git -C "$RW" rev-parse HEAD)" "$BR"
+O=$(LANE_TEST_FLUTTER=red out "$E/home" carry 1.0 "$F3")
+has "a red gate stops it" "$O" "analyze is not clean"
+check "the branch did not move" "$(git -C "$E/home" rev-parse release/1.0)" "$BR"
+check "and the worktree is back on it" "$(git -C "$RW" rev-parse HEAD)" "$BR"
+O=$(LANE_TEST_FLUTTER=edit out "$E/home" carry 1.0 "$F3")
+has "an edit made while the gates ran stops it (refusal 7)" "$O" "was edited while its gates ran"
+check "the branch did not move" "$(git -C "$E/home" rev-parse release/1.0)" "$BR"
+has "and the edit is kept — nothing resets it away" "$(git -C "$RW" status --short)" "a.txt"
+git -C "$RW" checkout -q -- a.txt
+
+say "CARRY --wide checks the branch from where it was cut"
+: > "$LANE_TEST_LOG.affected"
+O=$(out "$E/home" carry 1.0 --wide)
+has "it runs the wide selection from the cut" "$(cat "$LANE_TEST_LOG.affected")" "lane-release-1.0 --wide --base $CUT"
+has "and says the branch is green" "$O" "release/1.0 is green wide"
+git -C "$E/home" branch release/2.0 master
+: > "$LANE_TEST_LOG.affected"
+O=$(out "$E/home" carry 2.0 --wide)
+has "a branch nothing was carried onto runs nothing" "$O" "nothing was carried onto release/2.0 since it was cut"
+check "and asks no test" "$(wc -l < "$LANE_TEST_LOG.affected" | tr -d ' ')" 0
 
 echo
 echo "== $FAILS failed"

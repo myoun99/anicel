@@ -16,6 +16,8 @@
 #   bash tool/lane.sh unsend <name>    (away) take that offer back
 #   bash tool/lane.sh receive <machine>/<name>   take a sent lane, ready to land
 #   bash tool/lane.sh incoming         what other machines sent that is not here
+#   bash tool/lane.sh carry <version> <commit>…   take commits master holds onto release/<version>: picked, measured, pushed (CARRY)
+#   bash tool/lane.sh carry <version> --wide      the wide check on release/<version>, from where it was cut
 #
 # 🚨WHY A SCRIPT AND NOT A PARAGRAPH. Round 8 ran ten lanes at once and every
 # rule below was learned by breaking it. A paragraph is read once; this is read
@@ -1812,6 +1814,171 @@ land_stack() {
   LANDED+=("${BUNDLE[@]:0:$(( $1 + 1 ))}")
 }
 
+# 🆕CARRY — A FIX ONTO A RELEASE BRANCH (2026-12-14, card
+# a-fix-for-a-candidate-moves-onto-its-release-branch). 유저
+# (release-train-after-launch-Q4, chat 00:4x): 「릴리즈 브랜치가 젤
+# 근본적이고 좋아보이는데. 고친거 넣을때마다 다른 작업 섞여서 넓은검사
+# 여러번 해야한다는 것의 가장 근본적인 해결」. A promotion candidate is cut
+# from master as release/<version> and master flows on; a fix the candidate
+# needs lands on MASTER first, by a lane like any other, and `carry` takes
+# exactly those commits onto the branch.
+#   · ⛔A COMMIT MASTER DOES NOT HOLD IS REFUSED — upstream first (관제's
+#     design, 유저 00:43 「프로들 방식대로 하는거 좋네. 그렇게하자」): a fix
+#     made on the branch alone is one master forgets, and the next
+#     candidate ships the bug again.
+#   · Picked in master's order, whatever order they were named in, with -x
+#     so the branch says where each came from. A merge is refused — name
+#     the commits it brought.
+#   · ⛔A CONFLICT STOPS IT, and nothing is resolved here: the branch stays
+#     where it was. A fix that does not pick cleanly is a fix to write for
+#     the branch — on master first, as above.
+#   · The picks are measured before the branch moves: the tests near them
+#     (`affected_tests --base` the branch as it was), the land's gates —
+#     the same `gates` a land runs (refusals 3 and 8) — and refusal 7.
+#     Then the branch moves by compare-and-swap and is pushed to origin —
+#     no PR: the build workflow builds that ref, and .githooks/pre-push
+#     gates master alone. The push goes through `mirror_git`, so it waits
+#     for no login, as no call to the mirror does.
+#   · `--wide` is the wide check on the branch as it stands, from where it
+#     was cut — what master_check is to master, asked of the fixes alone.
+#     관제 runs it before a candidate.
+# The branch is measured in <worktrees>/lane-release-<version>, always on a
+# DETACHED head: the branch itself moves only once every check is green, so
+# a red never leaves it half-carried.
+ORIGIN=origin
+
+release_named() {
+  case "$1" in
+    ''|*[!0-9A-Za-z._-]*|*..*|.*|*.) die "not a version: '$1'" ;;
+  esac
+  printf '%s\n' "$1"
+}
+
+# release/<version> here — taken from origin when only origin has it. The
+# branch is cut with its candidate (release_round.sh), never by a carry.
+release_branch() {
+  local branch="$1"
+  git -C "$ROOT" rev-parse -q --verify "refs/heads/$branch^{commit}" >/dev/null && return 0
+  mirror_git fetch -q "$ORIGIN" "refs/heads/$branch:refs/heads/$branch" >/dev/null 2>&1
+  git -C "$ROOT" rev-parse -q --verify "refs/heads/$branch^{commit}" >/dev/null \
+    || die "no $branch here or on $ORIGIN — a candidate's branch is cut with the candidate, not by a carry"
+}
+
+# The worktree release/<version> is measured in, made the first time.
+# ⚠️It is FURNISHED by every carry, on the tree that carry measures, and not
+# here once: a furnish that failed the first time left a worktree that the
+# next carry took as ready (measured in lane_test.sh's first writing of
+# CARRY — its trunk held no hook download, and every later scene ran on a
+# tree nobody had furnished).
+release_worktree() {
+  local version="$1" branch="$2" p
+  p="$(lane_path "release-$version")"
+  if [ ! -e "$p" ]; then
+    fits_the_link "$p"
+    git -C "$ROOT" worktree add --detach "$p" "$branch" >/dev/null 2>&1 \
+      || die "worktree add failed: $p"
+  fi
+  require_worktree "$p"
+  printf '%s\n' "$p"
+}
+
+# The commits named, each checked, in master's order.
+carry_order() {
+  local branch="$1" cut arg sha wanted=" "
+  shift
+  cut="$(git -C "$ROOT" merge-base "$TRUNK" "$branch")" \
+    || die "$branch shares no history with $TRUNK"
+  for arg in "$@"; do
+    sha="$(git -C "$ROOT" rev-parse -q --verify "$arg^{commit}")" \
+      || die "not a commit: $arg"
+    git -C "$ROOT" merge-base --is-ancestor "$sha" "$TRUNK" \
+      || die "${sha:0:10} is not on $TRUNK — land it there first, then carry it (upstream first)"
+    if git -C "$ROOT" merge-base --is-ancestor "$sha" "$branch"; then
+      die "${sha:0:10} is on $branch already — it was there when the branch was cut"
+    fi
+    [ "$(git -C "$ROOT" rev-list --no-walk --count --min-parents=2 "$sha")" = 0 ] \
+      || die "${sha:0:10} is a merge — name the commits it brought"
+    if git -C "$ROOT" cherry "$branch" "$sha" "$sha^" | grep -q '^-'; then
+      die "${sha:0:10} is on $branch already — carried before"
+    fi
+    wanted="$wanted$sha "
+  done
+  git -C "$ROOT" rev-list --reverse --topo-order "$cut..$TRUNK" \
+    | while read -r sha; do
+      case "$wanted" in *" $sha "*) echo "$sha" ;; esac
+    done
+}
+
+# Where a carry that did not finish puts the worktree back: the branch as
+# it was. ⛔Never `reset --hard` — an edit made in the worktree while the
+# gates ran (refusal 7) is somebody's, and it stays.
+CARRY_BACK=
+carry_undo() {
+  [ -n "$CARRY_BACK" ] || return 0
+  local p="${CARRY_BACK% *}" head="${CARRY_BACK##* }"
+  git -C "$p" cherry-pick --abort >/dev/null 2>&1
+  git -C "$p" checkout -q --detach "$head" >/dev/null 2>&1
+}
+
+cmd_carry() {
+  away && die "carry runs on the trunk's machine — it takes commits from the trunk, which an away machine only copies"
+  local version; version="$(release_named "${1:-}")" || exit 1
+  shift
+  [ $# -gt 0 ] || die "carry needs the commits to take onto release/$version, or --wide"
+  local branch="release/$version" p head
+  release_branch "$branch"
+  p="$(release_worktree "$version" "$branch")" || exit 1
+  head="$(git -C "$ROOT" rev-parse "$branch")"
+  lane_is_clean "$p" || die "uncommitted changes in $p — a carry measures commits only"
+  git -C "$p" checkout -q --detach "$head" || die "could not stand $p on $branch"
+  if [ "$1" = --wide ]; then
+    [ $# -eq 1 ] || die "--wide takes nothing more"
+    carry_wide "$branch" "$p"
+    return
+  fi
+  local picks; picks="$(carry_order "$branch" "$@")" || exit 1
+  CARRY_BACK="$p $head"
+  trap carry_undo EXIT
+  echo "lane: carrying $(echo "$picks" | wc -l | tr -d ' ') commit(s) onto $branch (${head:0:10})"
+  # shellcheck disable=SC2086
+  if ! git -C "$p" cherry-pick -x $picks >/dev/null 2>&1; then
+    local at files
+    at="$(git -C "$p" rev-parse -q --verify CHERRY_PICK_HEAD 2>/dev/null || true)"
+    files="$(git -C "$p" diff --name-only --diff-filter=U | tr '\n' ' ')"
+    die "CONFLICT picking ${at:0:10} onto $branch${files:+ — in $files}
+  Nothing moved: $branch is still ${head:0:10}, and nothing is resolved by
+  hand here. Write the fix for the branch on $TRUNK first, then carry that."
+  fi
+  local measured; measured="$(git -C "$p" rev-parse HEAD)"
+  furnish "$p"
+  echo "lane: the tests near what was carried"
+  (cd "$p" && bash tool/run.sh affected_tests --base "$head") \
+    || die "the tests near the carried commits are red — nothing moved: $branch is still ${head:0:10}"
+  gates "release-$version" "$p" carry
+  unmoved_since "$p" "$measured" carry
+  git -C "$ROOT" update-ref "refs/heads/$branch" "$measured" "$head" \
+    || die "$branch moved while this carry ran — nothing changed; carry again"
+  CARRY_BACK=
+  echo "lane: $branch -> $(git -C "$ROOT" log --oneline -1 "$branch")"
+  mirror_git push -q "$ORIGIN" "refs/heads/$branch:refs/heads/$branch" \
+    || die "$branch moved here and was NOT pushed to $ORIGIN — push it: git push $ORIGIN $branch"
+  echo "lane: pushed $branch to $ORIGIN"
+}
+
+carry_wide() {
+  local branch="$1" p="$2" cut
+  cut="$(git -C "$ROOT" merge-base "$TRUNK" "$branch")"
+  if [ "$cut" = "$(git -C "$p" rev-parse HEAD)" ]; then
+    echo "lane: nothing was carried onto $branch since it was cut — the candidate's own check stands"
+    return
+  fi
+  furnish "$p"
+  echo "lane: the wide check on $branch, from where it was cut (${cut:0:10})"
+  (cd "$p" && bash tool/run.sh affected_tests --wide --base "$cut") \
+    || die "the wide check on $branch is red"
+  echo "lane: $branch is green wide at $(git -C "$p" rev-parse --short HEAD)"
+}
+
 { case "${1:-}" in
   open) shift; cmd_open "$@" ;;
   land) shift; cmd_land "$@" ;;
@@ -1827,5 +1994,6 @@ land_stack() {
   receive) shift; cmd_receive "$@" ;;
   incoming) shift; cmd_incoming "$@" ;;
   gate) shift; cmd_gate "$@" ;;
-  *) sed -n '2,19p' "$0"; exit 2 ;;
+  carry) shift; cmd_carry "$@" ;;
+  *) sed -n '2,21p' "$0"; exit 2 ;;
 esac; exit; }
