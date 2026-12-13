@@ -1427,6 +1427,15 @@ external void screenFree(Pointer<Screen> screen);
 @Native<Uint64 Function(Pointer<Screen>)>(symbol: 'gpu_engine_screen_bytes')
 external int screenBytes(Pointer<Screen> screen);
 
+@Native<Bool Function(Pointer<Screen>, Pointer<Screen>, Pointer<Int32>)>(
+  symbol: 'gpu_engine_screens_apart',
+)
+external bool screensApart(
+  Pointer<Screen> screen,
+  Pointer<Screen> other,
+  Pointer<Int32> apart,
+);
+
 @Native<Uint64 Function()>(symbol: 'gpu_engine_kept_bytes')
 external int keptBytes();
 

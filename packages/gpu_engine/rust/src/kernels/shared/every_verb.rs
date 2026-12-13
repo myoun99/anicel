@@ -131,11 +131,17 @@ const ON_THEIR_CALLERS: [(&str, &str); 23] = [
 /// hand on the device — each named, under why: its body was read for it
 /// (2026-11-14), and a verb that comes after is read for it before it is
 /// written here.
-const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 17] = [
+const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 18] = [
     (
         "throws the composite's own switch (`Composite::window`), an atomic of its own: the \
          screen throws it on the UI's thread at each show, where a frame is built",
         &["gpu_engine_composite_windowed"],
+    ),
+    (
+        "reads two screens' tiles by the slots they are held at, on the UI's thread at a \
+         show, with no wait: the screens' locks are tried for a read, never waited on, and a \
+         screen a body lays, or is handed to lay, tells nothing (`ScreenAndBytes::apart`)",
+        &["gpu_engine_screens_apart"],
     ),
     (
         "the table of what Flutter's GPU has still to read of a screen's texture, under a \

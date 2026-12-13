@@ -16,8 +16,8 @@
 #[cfg(test)]
 mod tests;
 
-use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, Weak};
 
 use crate::device::{Engine, Sent, let_go, let_go_unwaited, posted_of};
 use crate::fail;
@@ -1493,6 +1493,36 @@ pub unsafe extern "C" fn gpu_engine_screen_bytes(screen: *const Arc<ScreenAndByt
     unsafe { &*screen }.bytes.load(Ordering::Relaxed)
 }
 
+/// Writes to `apart` the box round the pixels — [left, top, right,
+/// bottom) — where `screen` shows otherwise than `other` as a show handed
+/// over now reads them: the tiles each holds at another slot
+/// ([`Screen::apart`]), an empty box where none. False, nothing written,
+/// where that is not told at once — a body that lays one of the two
+/// handed over and not yet through, one of them laid this moment,
+/// nothing composed on one, or the two over other pixels. Waits
+/// for nothing: a show asks it on the UI's thread, of the screen its
+/// target holds and the one it shows (card
+/// playback-over-green-frames-is-slow-on-the-tab).
+///
+/// # Safety
+/// `screen` and `other` came from `gpu_engine_screen_new`, and are handed
+/// bodies by this caller alone; `apart` holds four words.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_screens_apart(
+    screen: *const Arc<ScreenAndBytes>,
+    other: *const Arc<ScreenAndBytes>,
+    apart: *mut i32,
+) -> bool {
+    // SAFETY: see the function's contract.
+    let (screen, other) = unsafe { (&*screen, &*other) };
+    let Some(told) = screen.apart(other) else {
+        return false;
+    };
+    // SAFETY: `apart` holds four words (the function's contract).
+    unsafe { apart.cast::<[i32; 4]>().write(told) };
+    true
+}
+
 /// A screen as the ABI hands it out: the screen, in the hands of its
 /// verbs' bodies alone — each handed to the engine's thread unwaited
 /// ([`Engine::posted`]) — and the bytes it keeps, told there as they
@@ -1505,7 +1535,14 @@ pub unsafe extern "C" fn gpu_engine_screen_bytes(screen: *const Arc<ScreenAndByt
 /// ([`Weighs`]) — a picture no body comes to after the rest, a
 /// playback's, would tell what it weighed before the folds for good.
 pub(crate) struct ScreenAndBytes {
-    screen: Mutex<Screen>,
+    /// Written by a body that lays it ([`ScreenAndBytes::with`]), read by
+    /// one that shows it or lays another over it
+    /// ([`ScreenAndBytes::kept`]) — and, beside a show's, by two screens
+    /// told apart on the UI's thread ([`ScreenAndBytes::apart`]). ↩️A
+    /// mutex till 2026-12-13: the show of the frame before still held the
+    /// screen it showed as the next frame's asked it, and that was told
+    /// nothing.
+    screen: RwLock<Screen>,
     bytes: AtomicU64,
     /// Whether [`KEPT_BYTES`] holds `bytes` still: till its free counts
     /// them off ([`ScreenAndBytes::counted_off`]) on its caller's thread,
@@ -1513,24 +1550,54 @@ pub(crate) struct ScreenAndBytes {
     /// counted off under it alone: a body's tail holds it for two words,
     /// and never the free for the body.
     counted: Mutex<bool>,
+    /// How many bodies that lay its canvas are handed over and not yet
+    /// through ([`ScreenAndBytes::laying`]): while any is, what its canvas
+    /// holds is not what a show handed over now reads
+    /// ([`gpu_engine_screens_apart`]).
+    laid: AtomicUsize,
 }
 
 impl ScreenAndBytes {
     fn new(screen: Screen) -> Self {
         let bytes = screen.bytes();
         KEPT_BYTES.fetch_add(bytes, Ordering::Relaxed);
-        let (screen, bytes) = (Mutex::new(screen), AtomicU64::new(bytes));
-        Self { screen, bytes, counted: Mutex::new(true) }
+        let (screen, bytes) = (RwLock::new(screen), AtomicU64::new(bytes));
+        Self { screen, bytes, counted: Mutex::new(true), laid: AtomicUsize::new(0) }
     }
 
-    fn kept(&self) -> MutexGuard<'_, Screen> {
-        self.screen.lock().unwrap_or_else(PoisonError::into_inner)
+    /// One more body that lays its canvas, handed over now: the body holds
+    /// what this returns, which counts it through as it ends, run or not
+    /// ([`Laying`]).
+    fn laying(self: &Arc<Self>) -> Laying {
+        self.laid.fetch_add(1, Ordering::AcqRel);
+        Laying(Arc::clone(self))
+    }
+
+    /// The box round the pixels its canvas shows otherwise than `other`'s
+    /// ([`Screen::apart`]), each as a show handed over now reads it — none
+    /// where that is not told here at once: a body that lays one of the
+    /// two handed over and not yet through, or one of them laid this
+    /// moment. Read beside a show, which reads them too. Waits for nothing.
+    fn apart(&self, other: &Self) -> Option<[i32; 4]> {
+        if std::ptr::eq(self, other) {
+            return Some([0; 4]);
+        }
+        if self.laid.load(Ordering::Acquire) > 0 || other.laid.load(Ordering::Acquire) > 0 {
+            return None;
+        }
+        let (mine, theirs) = (self.screen.try_read().ok()?, other.screen.try_read().ok()?);
+        mine.apart(&theirs)
+    }
+
+    /// The screen as a body reads it — a show, a film a compose lays over.
+    fn kept(&self) -> RwLockReadGuard<'_, Screen> {
+        self.screen.read().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// What `work` makes of the screen, in its hands — and the bytes it
     /// keeps told after.
     fn with<T>(&self, work: impl FnOnce(&mut Screen) -> T) -> T {
-        let mut screen = self.kept();
+        let mut screen = self.screen.write().unwrap_or_else(PoisonError::into_inner);
         let worked = work(&mut screen);
         self.told(screen.bytes());
         worked
@@ -1555,6 +1622,17 @@ impl ScreenAndBytes {
         let mut counted = self.counted.lock().unwrap_or_else(PoisonError::into_inner);
         *counted = false;
         KEPT_BYTES.fetch_sub(self.bytes.load(Ordering::Relaxed), Ordering::Relaxed);
+    }
+}
+
+/// A body that lays a screen's canvas, handed over
+/// ([`ScreenAndBytes::laying`]): counted through as it is dropped — as its
+/// body ends, past the screen's lock, or with the body where it never runs.
+struct Laying(Arc<ScreenAndBytes>);
+
+impl Drop for Laying {
+    fn drop(&mut self) {
+        self.0.laid.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
@@ -1732,10 +1810,12 @@ pub unsafe extern "C" fn gpu_engine_screen_compose(
     changed: *const i32,
 ) {
     // SAFETY: see the function's contract.
-    let (changed, pool) = unsafe { (*changed.cast::<[i32; 4]>(), (*pool).taken()) };
+    let (changed, pool, laying) =
+        unsafe { (*changed.cast::<[i32; 4]>(), (*pool).taken(), (*screen).laying()) };
     let handed = Sent((screen, composite, engine, plan));
     // SAFETY: see the function's contract.
     unsafe { &*engine }.posted(move || {
+        let _laying = laying;
         let (screen, composite, engine, plan) = handed.taken();
         // SAFETY: live till let go of, behind this (the function's
         // contract).
@@ -1794,10 +1874,12 @@ pub unsafe extern "C" fn gpu_engine_screen_compose_over(
     fresh: *const i32,
 ) {
     // SAFETY: see the function's contract.
-    let (fresh, pool) = unsafe { (*fresh.cast::<[i32; 4]>(), (*pool).taken()) };
+    let (fresh, pool, laying) =
+        unsafe { (*fresh.cast::<[i32; 4]>(), (*pool).taken(), (*screen).laying()) };
     let handed = Sent((screen, film, composite, engine, plan));
     // SAFETY: see the function's contract.
     unsafe { &*engine }.posted(move || {
+        let _laying = laying;
         let (screen, film, composite, engine, plan) = handed.taken();
         // SAFETY: live till let go of, behind this (the function's
         // contract).
@@ -1951,7 +2033,8 @@ pub unsafe extern "C" fn gpu_engine_screen_show_stack(
         // contract).
         let (composite, engine, target) = unsafe { (&*composite, &*engine, &*target) };
         // SAFETY: as above.
-        let held: Vec<MutexGuard<'_, Screen>> = screens.iter().map(|&screen| unsafe { &*screen }.kept()).collect();
+        let held: Vec<RwLockReadGuard<'_, Screen>> =
+            screens.iter().map(|&screen| unsafe { &*screen }.kept()).collect();
         let shown: Vec<&Screen> = held.iter().map(|screen| &**screen).collect();
         show_screens(&shown, &steps, engine, composite, target, rect, composite.widest()).map(drop)
     });

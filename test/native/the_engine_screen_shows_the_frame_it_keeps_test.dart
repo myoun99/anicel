@@ -1326,21 +1326,98 @@ void main() {
       }
     });
 
-    test('a target another screen drew on last is drawn whole', () async {
+    // A target another screen drew on last holds that one's frame: of
+    // this one, what is drawn is where the two hold their tiles apart — of
+    // a frame laid over a film, its fresh tiles, as a playback's frames
+    // hold most of theirs together (F-610) —, and past the world nothing.
+    test('a target another screen drew on last is drawn where the two hold '
+        'their tiles apart', () async {
       final screen = EngineStackScreen(engine.composite, engine.letters);
       addTearDown(screen.free);
+      final over = EngineStackScreen(engine.composite, engine.letters);
+      addTearDown(over.free);
       final another = EngineStackScreen(engine.composite, engine.letters);
       addTearDown(another.free);
       final target = shownSurfaceOf(300, 140);
       addTearDown(target.free);
       await screen.compose(frameOf(celOf(const [5, 5, 5])));
+      await over.composeOver(
+        frameOf(celOf(const [5, 5, 9])),
+        over: (film: screen, fresh: inTheSecond),
+      );
       await another.compose(frameOf(celOf(const [9, 9, 9])));
       expect(drawnOn(target, screen, withRoom), roomy);
 
-      for (final shown in [another, screen]) {
-        expect(drawnOn(target, shown, withRoom), roomy);
-        expect(target.fingerprint(), whole(shown, withRoom));
+      for (final (shown, drawn, why) in [
+        (over, (128, 128), "the film's tiles held: its fresh one"),
+        (screen, (128, 128), 'and back'),
+        (another, (256, 128), "every tile apart: the page's two"),
+        (screen, (256, 128), 'and back'),
+      ]) {
+        expect(drawnOn(target, shown, withRoom), drawn, reason: why);
+        expect(target.fingerprint(), whole(shown, withRoom), reason: why);
       }
+
+      // A target that holds nothing takes the frame before's, of another
+      // screen, as it lies, and draws where the two hold their tiles apart.
+      final next = shownSurfaceOf(300, 140);
+      addTearDown(next.free);
+      final asked = askedOn(next, over, withRoom, last: target);
+      expect(
+        (asked?.columns, asked?.rows, asked?.moved),
+        (128, 128, (0, 0)),
+        reason: 'taken from the frame before',
+      );
+      expect(next.fingerprint(), whole(over, withRoom));
+
+      // The screen the target holds, laid again since over the page's
+      // first tile, and another laid over it as it is now, fresh over the
+      // second: both are drawn — the first though the two hold it alike.
+      await screen.compose(
+        frameOf(celOf(const [5, 3, 5])),
+        changed: inTheFirst,
+      );
+      final later = EngineStackScreen(engine.composite, engine.letters);
+      addTearDown(later.free);
+      await later.composeOver(
+        frameOf(celOf(const [5, 3, 9])),
+        over: (film: screen, fresh: inTheSecond),
+      );
+      expect(drawnOn(target, later, withRoom), (256, 128), reason: 'since');
+      expect(target.fingerprint(), whole(later, withRoom));
+    });
+
+    // What the engine does not tell apart at once is drawn whole: a frame
+    // of another world, and one whose screen let go of what it held — its
+    // slots another's by then. Held, the same tiles draw nothing.
+    test('a target another screen drew on last is drawn whole where the '
+        'engine does not tell the two apart', () async {
+      final screen = EngineStackScreen(engine.composite, engine.letters);
+      addTearDown(screen.free);
+      final world = EngineStackScreen(engine.composite, engine.letters);
+      addTearDown(world.free);
+      // Freed by the test too, before the last thing it shows.
+      final gone = EngineStackScreen(engine.composite, engine.letters);
+      addTearDown(gone.free);
+      final target = shownSurfaceOf(300, 140);
+      addTearDown(target.free);
+      await screen.compose(frameOf(celOf(const [5, 5, 5])));
+      await world.compose(frameOf(celOf(const [5, 5, 9], over: const [0, 1])));
+      // Every tile the film's: nothing fresh.
+      await gone.composeOver(
+        frameOf(celOf(const [5, 5, 5])),
+        over: (film: screen, fresh: Rect.zero),
+      );
+      expect(drawnOn(target, screen, withRoom), roomy);
+
+      expect(drawnOn(target, gone, withRoom), isNull, reason: 'held alike');
+      expect(target.fingerprint(), whole(gone, withRoom));
+      expect(drawnOn(target, world, withRoom), roomy, reason: 'a world');
+      expect(target.fingerprint(), whole(world, withRoom));
+      expect(drawnOn(target, gone, withRoom), roomy, reason: 'and back');
+      gone.free();
+      expect(drawnOn(target, screen, withRoom), roomy, reason: 'let go of');
+      expect(target.fingerprint(), whole(screen, withRoom));
     });
 
     // Every draw on a target forgets what it was said to hold
@@ -1710,9 +1787,10 @@ void main() {
     });
 
     // What the frame before's target serves no frame with, nothing is
-    // taken from: one another screen drew on, one drawn on since, one
-    // through another camera, and one behind by more lays than are kept
-    // apart — drawn whole, as with no frame before.
+    // taken from: one another screen of another world drew on — not told
+    // apart from this one —, one drawn on since, one through another
+    // camera, and one behind by more lays than are kept apart — drawn
+    // whole, as with no frame before.
     test('a frame before that serves none is taken from by none: the '
         'target is drawn whole', () async {
       final screen = EngineStackScreen(engine.composite, engine.letters);
@@ -1720,7 +1798,9 @@ void main() {
       final another = EngineStackScreen(engine.composite, engine.letters);
       addTearDown(another.free);
       await screen.compose(frameOf(celOf(const [5, 5, 5])));
-      await another.compose(frameOf(celOf(const [9, 9, 9])));
+      await another.compose(
+        frameOf(celOf(const [9, 9, 9], over: const [0, 1])),
+      );
       final Camera zoomed = (
         name: 'zoomed a little',
         viewport: CanvasViewport(zoom: 1.25),
@@ -1730,7 +1810,7 @@ void main() {
       );
       final befores = <String, Future<void> Function(GpuSurface before)>{
         'never drawn on': (_) async {},
-        "another screen's frame": (before) async {
+        "another world's frame": (before) async {
           drawnOn(before, another, withRoom);
         },
         'drawn on since': (before) async {

@@ -250,6 +250,13 @@ impl Screen {
         self.canvas.as_ref().map_or(0, Kept::bytes)
     }
 
+    /// The box round the pixels its canvas shows otherwise than `other`'s
+    /// ([`Kept::apart`]) — empty where nowhere; none where one of the two
+    /// has nothing composed on it, or they are not told apart so.
+    pub(crate) fn apart(&self, other: &Screen) -> Option<[i32; 4]> {
+        self.canvas.as_ref()?.apart(other.canvas.as_ref()?)
+    }
+
     /// Its canvas's tiles weighed again, as the pool keeps them now
     /// ([`Kept::weighed_again`]).
     pub(crate) fn weighed_again(&mut self) {

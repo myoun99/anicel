@@ -264,16 +264,23 @@ void main() {
     expect(target.fingerprint(), whole(stackOf(a, b)));
   });
 
-  test('a stack of another screen in the same place is drawn whole', () {
+  // Another screen in the place of one the target holds is drawn where the
+  // two hold their tiles apart: here another cel and paper on each tile,
+  // so the world where it lands — the page panned 20 × 10 texels in, 200 ×
+  // 128 of them —, and nothing of the room past it. Each laid through
+  // first: of one still to be laid, the engine tells nothing at once.
+  test('a stack of another screen in the same place is drawn where the two '
+      'hold their tiles apart', () async {
     final a = screenOf(frameOf(cel(15), 'a', 0xFF30A060));
     final b = screenOf(frameOf(cel(16), 'b', 0xFFF0E0D0));
     final c = screenOf(frameOf(cel(17), 'c', 0xFF2040C0));
     final target = aTarget();
     askedOn(target, stackOf(a, b));
+    await engine.composite.engine.done();
 
     final asked = askedOn(target, stackOf(c, b));
 
-    expect(asked?.texels, allOfIt);
+    expect(asked?.texels, 200 * 128);
     expect(target.fingerprint(), whole(stackOf(c, b)));
   });
 

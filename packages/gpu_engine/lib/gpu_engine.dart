@@ -4378,6 +4378,23 @@ class GpuScreen implements _OfAnEngine {
   /// ([GpuEngine.unownedPictureBytes]).
   int get bytes => rust.screenBytes(_screen);
 
+  /// The box round the pixels — [left, top, right, bottom) — where this
+  /// screen shows otherwise than [other], each as a [show] handed over now
+  /// reads it: the tiles each holds at another slot of the engine's
+  /// pictures, empty where none. A slot is one tile's while it is held,
+  /// and a tile made again takes one of its own, so a tile both hold at
+  /// one slot is the same bytes. Null where the engine does not tell it at
+  /// once: a [compose] of either handed over and not yet through, either
+  /// laid this moment, nothing composed on one, or the two over other
+  /// pixels. Waits for nothing.
+  (int, int, int, int)? apartFrom(GpuScreen other) => using((arena) {
+    final apart = arena<Int32>(4);
+    if (!rust.screensApart(_screen, other._screen, apart)) {
+      return null;
+    }
+    return (apart[0], apart[1], apart[2], apart[3]);
+  });
+
   /// The bytes of every screen's canvas the engine keeps: each screen's
   /// [bytes], counted off as its [free] returns.
   static int get liveBytes => rust.keptBytes();

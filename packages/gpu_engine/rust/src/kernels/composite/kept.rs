@@ -16,7 +16,9 @@ use crate::device::Engine;
 use crate::fail;
 use crate::kernels::pool::{Cel, Pictures};
 
-use super::{Budget, Composite, MadeOf, Named, Placed, Plan, Step, TILE_BYTES, TileAt, TileSet};
+use super::{
+    Budget, Composite, MadeOf, Named, Placed, Plan, Step, TILE, TILE_BYTES, TileAt, TileSet,
+};
 
 /// Tiles to lay as a row: the pages and the tile set on them — a test's
 /// one picture ([`plan`]).
@@ -391,6 +393,38 @@ impl Kept {
     /// beside them (`Pictures::unowned_bytes`).
     pub(crate) fn bytes(&self) -> u64 {
         self.bytes
+    }
+
+    /// The box round the pixels of the tiles it holds otherwise than
+    /// `other` does — each held at another slot, or by one of the two
+    /// alone —, [left, top, right, bottom) within its extent; empty where
+    /// every tile is the same. None where they are not told apart so:
+    /// pictures over other pixels, or kept in other pools.
+    ///
+    /// A tile held at the same slot by both is the same bytes: a slot is
+    /// handed out to one tile, never written over while it is held, and a
+    /// tile made again takes a slot of its own ([`Kept::make`]) — the slot
+    /// a tile is named by stays as a rest folds where it lies
+    /// (pool/folded.rs).
+    pub(crate) fn apart(&self, other: &Kept) -> Option<[i32; 4]> {
+        if self.extent != other.extent || !self.pictures.is(&other.pictures) {
+            return None;
+        }
+        let [left, top, right, bottom] = self.extent.map(i64::from);
+        let side = i64::from(TILE);
+        let mut apart: Option<[i64; 4]> = None;
+        for (column, row) in self.set.grid() {
+            if self.set.at(column, row) == other.set.at(column, row) {
+                continue;
+            }
+            let (x, y) = (i64::from(column) * side, i64::from(row) * side);
+            let tile = [x.max(left), y.max(top), (x + side).min(right), (y + side).min(bottom)];
+            apart = Some(apart.map_or(tile, |[l, t, r, b]| {
+                [l.min(tile[0]), t.min(tile[1]), r.max(tile[2]), b.max(tile[3])]
+            }));
+        }
+        // Within its extent, whose edges are i32s.
+        Some(apart.map_or([0; 4], |edges| edges.map(|edge| edge as i32)))
     }
 
     /// Its own tiles weighed again, each by what the pool keeps made for
