@@ -296,6 +296,7 @@ typedef _OnTheTexture = ({
   (int, int) corner,
   (int, int, int, int) holding,
   GpuSurface? last,
+  GpuSheets Function(GpuEngine engine) sheetsOn,
 });
 
 /// What a frame screen's box ([_RenderFrameScreen]) asks, in its paint, of
@@ -2510,6 +2511,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
           corner: corner,
           holding: _holdingOn(corner),
           last: last,
+          sheetsOn: texture.sheetsOn,
         )),
         drawnFor: _drawnFor(corner),
         place: _placeAt(offset),
@@ -2561,6 +2563,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       corner: on.corner,
       holding: on.holding,
       last: on.last,
+      sheetsOn: on.sheetsOn,
     );
   }
 

@@ -30,6 +30,8 @@ final class Composited extends Opaque {}
 
 final class Screen extends Opaque {}
 
+final class ShownSheets extends Opaque {}
+
 final class Export extends Opaque {}
 
 final class Readout extends Opaque {}
@@ -1427,6 +1429,19 @@ external void screenFree(Pointer<Screen> screen);
 @Native<Uint64 Function(Pointer<Screen>)>(symbol: 'gpu_engine_screen_bytes')
 external int screenBytes(Pointer<Screen> screen);
 
+@Native<Pointer<ShownSheets> Function(Pointer<Engine>)>(
+  symbol: 'gpu_engine_shown_new',
+)
+external Pointer<ShownSheets> shownNew(Pointer<Engine> engine);
+
+@Native<Void Function(Pointer<ShownSheets>)>(symbol: 'gpu_engine_shown_free')
+external void shownFree(Pointer<ShownSheets> shown);
+
+@Native<Uint64 Function(Pointer<ShownSheets>)>(
+  symbol: 'gpu_engine_shown_bytes',
+)
+external int shownBytes(Pointer<ShownSheets> shown);
+
 @Native<Bool Function(Pointer<Screen>, Pointer<Screen>, Pointer<Int32>)>(
   symbol: 'gpu_engine_screens_apart',
 )
@@ -1539,6 +1554,7 @@ external void screenComposeOver(
     Size,
     Pointer<Texture>,
     Pointer<Uint32>,
+    Pointer<ShownSheets>,
   )
 >(symbol: 'gpu_engine_screen_show_stack')
 external void screenShowStack(
@@ -1552,6 +1568,7 @@ external void screenShowStack(
   int cameraCount,
   Pointer<Texture> target,
   Pointer<Uint32> rect,
+  Pointer<ShownSheets> sheets,
 );
 
 @Native<Pointer<Export> Function(Pointer<Engine>)>(

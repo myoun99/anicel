@@ -269,7 +269,9 @@ final class EngineStackScreen {
   /// is this with one frame, and everything it says of a target held,
   /// moved and drawn where it differs is said here of the stack. A stack's
   /// screens are of one engine's pictures (`kept::laid` refuses two
-  /// pools).
+  /// pools). Drawn from the sheets [sheetsOn] gives of that engine where
+  /// the target's view keeps them between its frames ([GpuSheets]); by the
+  /// walk over the screens' tiles where it keeps none.
   ///
   /// 🗣️유저 (card a-cut-change-remounts-every-timeline-row-Q2): 「한 화면에
   /// 섞어 그린다(근본)」 — the two cuts of an O.L are mixed on one target,
@@ -301,6 +303,7 @@ final class EngineStackScreen {
     (int, int) corner = (0, 0),
     (int, int, int, int)? holding,
     GpuSurface? last,
+    GpuSheets Function(GpuEngine engine)? sheetsOn,
   }) {
     final stack = _Stacked(size, devicePixelRatio, corner)..lay(parts);
     // Asked of the whole stack, not of a group in it: a unit's planes are
@@ -330,8 +333,15 @@ final class EngineStackScreen {
     composite.engine.makesPicturesUnder(
       MeasurementMode.compositeVariant.value,
     );
+    final sheets = sheetsOn?.call(composite.engine);
     for (final rect in drawn) {
-      GpuScreen.showStack(composite, target, stack._steps, rect: rect);
+      GpuScreen.showStack(
+        composite,
+        target,
+        stack._steps,
+        rect: rect,
+        sheets: sheets,
+      );
     }
     // A move of its own uncovers texels it draws: a show that drew none
     // moved none, or took the frame before as it is.

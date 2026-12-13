@@ -10,6 +10,7 @@ import 'package:gpu_engine/gpu_engine.dart'
         GpuPool,
         GpuSampling,
         GpuScreen,
+        GpuSheets,
         GpuShowClose,
         GpuShowOpen,
         GpuShowQuad,

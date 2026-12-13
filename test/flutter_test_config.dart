@@ -158,6 +158,13 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
           'this test left screens of the engine unfreed: their tiles stay '
           'for every test after it in the process',
     );
+    expect(
+      GpuSheets.debugLive,
+      0,
+      reason:
+          'this test left a view\'s sheets unfreed: the tiles they were '
+          'laid from stay for every test after it in the process',
+    );
   });
   // 🚨**THE TIMELINE TILE STORE IS ONE PER PROCESS**, and a raster a test
   // queued drained inside the NEXT test — against the earlier test's

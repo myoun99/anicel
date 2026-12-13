@@ -330,6 +330,53 @@ void main() {
     showsThrough(screen, ranOver(another), views.take(2));
   });
 
+  // A view that keeps its sheets between its shows (rust/src/kernels/
+  // composite/shown.rs) shows the frame the engine lays through every
+  // view, one sheet for them all — and after a change composed where it
+  // lies, the change: the sheet is laid again where its tiles changed.
+  test("a view's sheets show the frame the engine lays", () async {
+    final screen = EngineStackScreen(engine.composite, engine.letters);
+    addTearDown(screen.free);
+    final sheets = GpuSheets(engine.composite.engine);
+    addTearDown(sheets.free);
+    await screen.compose(frameOf(cel(5)));
+    void showsThroughSheets(List<int> Function(int x, int y) pixel) {
+      for (final view in views) {
+        final (width, height) = view.size;
+        final target = shownSurfaceOf(width, height);
+        addTearDown(target.free);
+        EngineStackScreen.showStack(
+          [
+            StackedScreen(
+              screen,
+              viewport: view.viewport,
+              landing: PictureLanding.fitted,
+            ),
+          ],
+          target,
+          view.size,
+          devicePixelRatio: view.devicePixelRatio,
+          sheetsOn: (_) => sheets,
+        );
+        final want = expected(target, view.size, view.canvasAt, pixel);
+
+        expect(
+          target.fingerprint(),
+          fingerprintBytes(want),
+          reason: view.name,
+        );
+      }
+    }
+
+    showsThroughSheets(ranOver(cel(5)));
+    expect(sheets.bytes, greaterThan(0), reason: 'the premise: sheets');
+    const marked = (-20, 10, 40, 50);
+    final changed = cel(5, marked: marked);
+    await screen.compose(frameOf(changed), changed: rectOf(marked));
+
+    showsThroughSheets(ranOver(changed));
+  });
+
   // A change the screen is not told of is kept as it was: the frame is
   // made again where it is told it changed, not everywhere.
   test('a change not told of is not composed', () async {

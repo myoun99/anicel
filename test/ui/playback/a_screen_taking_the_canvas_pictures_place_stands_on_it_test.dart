@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuSheets;
 import 'package:anicel/src/services/playback/frame_demand.dart'
     show DemandedPicture, FrameGhosts;
 import 'package:anicel/src/models/bitmap_surface.dart';
@@ -208,6 +209,12 @@ void main() {
       onThePage(await shotOf(tester, screen)),
       fill,
       reason: '⛔premise: the first screen shows its picture',
+    );
+    expect(
+      GpuSheets.debugLive,
+      1,
+      reason: 'its frames are drawn from the sheets its texture keeps '
+          '(ScreenTexture.sheetsOn)',
     );
     final oneScreen = ScreenTexture.liveBytes;
 
