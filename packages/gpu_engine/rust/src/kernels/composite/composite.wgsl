@@ -213,6 +213,14 @@ override composite_with_window: bool = false;
 // its sums, held most of what a row cost a Surface.
 override composite_normal_only: bool = false;
 
+// Whether a step the pass meets reads an outline's cover — a
+// quadrilateral, a cut to one (mod.rs's `outlined`): a pass with none has
+// outline_cover compiled out. No byte changes, but time: 🔬the Galaxy Tab
+// S9 took a plan of a row and its paper 11.7–11.9 ms with the cover in and
+// 12.3–12.4 once it told the pixels it covers whole (card playback-over-
+// green-frames-is-slow-on-the-tab, 2026-12-13).
+override composite_with_outlines: bool = true;
+
 // 🔬The composite variant a picture's pass is made under (mod.rs's
 // `Plan::variant`; 🗣️유저 2026-11-26, card
 // a-warm-picture-composites-six-times-slower-on-the-galaxy-tab-Q1): 0,
@@ -636,7 +644,7 @@ fn composite(
     // one call, as blend_laid's (⚠️ above step_sampled: the compiler writes
     // each call out whole).
     var outlined = 0u;
-    if (kind == STEP_QUAD || kind == STEP_WITHIN) {
+    if (composite_with_outlines && (kind == STEP_QUAD || kind == STEP_WITHIN)) {
       outlined = outline_cover(plan[at + 6u], x, y);
     }
     switch (kind) {

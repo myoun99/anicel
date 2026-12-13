@@ -2241,6 +2241,7 @@ fn a_pass_is_compiled_once_for_its_output_and_modes() {
         windowed: false,
         // A screen's one row, laid in normal.
         normal: true,
+        outlined: false,
         pages: 1,
         variant: 0,
     };
@@ -2268,6 +2269,7 @@ fn a_pass_asked_for_while_what_is_compiled_apart_is_held_comes_once_it_is_let_go
         masked: false,
         windowed: false,
         normal: false,
+        outlined: false,
         pages: 1,
         variant: 0,
     };
@@ -2303,6 +2305,7 @@ fn a_pass_that_stands_in_for_its_own_is_counted_and_its_own_compile_too() {
         masked: false,
         windowed: false,
         normal: false,
+        outlined: false,
         pages: 1,
         variant: 0,
     };
@@ -2339,9 +2342,9 @@ fn stood_in(engine: &Engine) -> u64 {
 }
 
 // A pass takes a plan whose own it holds as much as or more of — modes,
-// levels, the mask, pages — and the window and normal alone only where the
-// plan's own does, of the same output and variant (`Compiled::takes`): as
-// the full pass takes every plan.
+// levels, the mask, outlines, pages — and the window and normal alone only
+// where the plan's own does, of the same output and variant
+// (`Compiled::takes`): as the full pass takes every plan.
 #[test]
 fn a_pass_takes_the_plans_it_holds_as_much_as_or_more_of() {
     let own = Compiled {
@@ -2351,6 +2354,7 @@ fn a_pass_takes_the_plans_it_holds_as_much_as_or_more_of() {
         masked: false,
         windowed: true,
         normal: true,
+        outlined: true,
         pages: 2,
         variant: 0,
     };
@@ -2360,9 +2364,11 @@ fn a_pass_takes_the_plans_it_holds_as_much_as_or_more_of() {
     let more = Compiled { modes: ResampleModes::ALL, levels: 3, masked: true, pages: 3, ..own };
     assert!(takes(more));
     assert!(takes(Compiled { windowed: false, normal: false, ..own }));
+    assert!(own.takes(&Compiled { outlined: false, ..own }), "outlines, for a plan of none");
     let not = [
         ("fewer modes", Compiled { modes: ResampleModes::default(), ..own }),
         ("fewer levels", Compiled { levels: 1, ..own }),
+        ("no outlines", Compiled { outlined: false, ..own }),
         ("fewer pages", Compiled { pages: 1, ..own }),
         ("another output", Compiled { surface: Some("rgba8unorm"), ..own }),
         ("another variant", Compiled { variant: 1, ..own }),
@@ -2393,6 +2399,7 @@ fn a_pass_made_that_takes_a_plan_stands_in_for_its_own_while_it_compiles() {
         masked: false,
         windowed: false,
         normal: false,
+        outlined: false,
         pages: 1,
         variant: 0,
     };
@@ -2434,6 +2441,7 @@ fn a_shown_pass_readies_the_one_that_reads_every_camera_mode() {
         masked: false,
         windowed: false,
         normal: true,
+        outlined: false,
         pages: 1,
         variant: 0,
     };
@@ -2463,6 +2471,7 @@ fn a_plan_on_a_pass_that_takes_it_is_the_picture_of_its_own() {
         masked: false,
         windowed: false,
         normal: false,
+        outlined: false,
         pages: 3,
         variant: 0,
     };
@@ -2540,6 +2549,7 @@ fn a_pass_compiled_for_a_plan_composites_as_the_full_one() {
         masked: false,
         windowed: false,
         normal: false,
+        outlined: false,
         pages: 3,
         variant: 0,
     };

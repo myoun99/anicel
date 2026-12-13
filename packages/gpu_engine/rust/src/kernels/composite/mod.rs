@@ -2312,10 +2312,13 @@ impl Composite {
         let masked = laid.iter().any(|each| masked_map(&each.step).is_some());
         let windowed = self.windowed.load(Ordering::Relaxed);
         let normal = laid.iter().all(|each| laid_in_normal(&each.step));
+        let outlined = laid.iter().any(|each| outlined(&each.step));
         // One page at least: a walk binds the pages of one batch or more.
         let pages = batches.iter().fold(1, |most, batch| most.max(batch.pages.len()));
         let variant = plan.variant;
-        let wanted = Compiled { surface, modes: written.modes, levels, masked, windowed, normal, pages, variant };
+        let modes = written.modes;
+        let wanted =
+            Compiled { surface, modes, levels, masked, windowed, normal, outlined, pages, variant };
         let (pipeline, binds) = self.pass(engine, wanted);
         let pipeline = &pipeline;
         // The stack is kept between passes only; one pass keeps none.
@@ -2499,9 +2502,10 @@ fn places_of(target: &Target, runs: &[(Range<usize>, Vec<u16>)]) -> Vec<u32> {
 /// plan's mask (composite.wgsl's `composite_with_mask`), whether its
 /// tents read through a workgroup's window (`composite_with_window`,
 /// [`Composite::window`]), whether every step it lays lays in normal
-/// (`composite_normal_only`, [`laid_in_normal`]), the most pages a pass of
-/// its plan binds ([`Pages::fewer`]), and the variant it is made under
-/// (`composite_variant`, [`Plan::variant`]).
+/// (`composite_normal_only`, [`laid_in_normal`]), whether it lays a step
+/// over or cut to an outline (`composite_with_outlines`, [`outlined`]), the
+/// most pages a pass of its plan binds ([`Pages::fewer`]), and the variant
+/// it is made under (`composite_variant`, [`Plan::variant`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Compiled {
     surface: Option<&'static str>,
@@ -2510,6 +2514,14 @@ struct Compiled {
     masked: bool,
     windowed: bool,
     normal: bool,
+    /// 🔬AN OUTLINE'S COVER IS COMPILED IN WHERE A STEP OF ITS PLAN READS ONE
+    /// (card playback-over-green-frames-is-slow-on-the-tab, 2026-12-13): the
+    /// Galaxy Tab S9 took a plan of a row and its paper, no outline in it,
+    /// 11.7–11.9 ms of its GPU before an outline told the pixels it covers
+    /// whole ([`Outline::inner`]) and 12.3–12.4 after, the cover's code
+    /// grown in a pass that never ran it (a painted 4K canvas onto 3090 ×
+    /// 2041 at × 1, three turns of each about).
+    outlined: bool,
     /// 🔬THE PAGES A PASS BINDS ARE COMPILED IN (card
     /// the-galaxy-tab-canvas-went-slow-on-build-1095, 2026-12-11): each is
     /// a case of every word the pass reads, and the Galaxy Tab S9's Adreno
@@ -2529,9 +2541,9 @@ struct Compiled {
 
 impl Compiled {
     /// The pass for `surface`'s output that takes any plan: every mode,
-    /// every level, masked steps, every blend, no window, the `widest`
-    /// pages the device lets a pass bind — what stands in for a plan's own
-    /// while it compiles, the window's too.
+    /// every level, masked steps, every blend, outlines, no window, the
+    /// `widest` pages the device lets a pass bind — what stands in for a
+    /// plan's own while it compiles, the window's too.
     fn full(surface: Option<&'static str>, widest: usize) -> Self {
         Self {
             surface,
@@ -2540,6 +2552,7 @@ impl Compiled {
             masked: true,
             windowed: false,
             normal: false,
+            outlined: true,
             pages: widest,
             variant: 0,
         }
@@ -2550,7 +2563,8 @@ impl Compiled {
     /// output and variant, reading every mode `wanted` reads, holding as
     /// many levels or more, laying under the mask where `wanted` does or
     /// more, through a window only where `wanted` does, in normal alone
-    /// only where `wanted` does, binding as many pages or more.
+    /// only where `wanted` does, reading outlines where `wanted` does or
+    /// more, binding as many pages or more.
     fn takes(&self, wanted: &Self) -> bool {
         self.surface == wanted.surface
             && self.variant == wanted.variant
@@ -2559,6 +2573,7 @@ impl Compiled {
             && (self.masked || !wanted.masked)
             && (!self.windowed || wanted.windowed)
             && (!self.normal || wanted.normal)
+            && (self.outlined || !wanted.outlined)
             && self.pages >= wanted.pages
     }
 }
@@ -2599,13 +2614,22 @@ fn compile(engine: &Engine, (reads, onto): (&Pages, &Pages), compiled: Compiled)
     let masked = ("composite_with_mask", f64::from(u8::from(compiled.masked)));
     let windowed = ("composite_with_window", f64::from(u8::from(compiled.windowed)));
     let normal = ("composite_normal_only", f64::from(u8::from(compiled.normal)));
+    let outlined = ("composite_with_outlines", f64::from(u8::from(compiled.outlined)));
     let variant = ("composite_variant", f64::from(compiled.variant));
     // The float division is the blend's switch, which the composite's
     // variant 6 throws (composite.wgsl's VARIANT_FLOAT_DIVISION).
     let by_float = ("blend_divides_by_float", f64::from(u8::from(compiled.variant == FLOAT_DIVISION)));
     // Its window is written before it is read (composite.wgsl's
     // stage_row).
-    pipeline_unzeroed(engine, &sources, "composite", &[blend, pick, nearest, bilinear, masked, windowed, normal, variant, by_float])
+    let constants =
+        [blend, pick, nearest, bilinear, masked, windowed, normal, outlined, variant, by_float];
+    pipeline_unzeroed(engine, &sources, "composite", &constants)
+}
+
+/// Whether `step` reads an outline's cover (composite.wgsl's
+/// `composite_with_outlines`): a quadrilateral, or a cut to one.
+fn outlined(step: &Step) -> bool {
+    matches!(step, Step::Quad { .. } | Step::Within { .. })
 }
 
 /// Whether `step` lays in no mode but normal (composite.wgsl's
