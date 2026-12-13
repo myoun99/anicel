@@ -1461,7 +1461,16 @@ void main() {
   /// (`2e4baa602`), the lane rebased on it, names that one added and
   /// nothing gone. ⛔Not bundled to
   /// fit: the two pictures are the guest's own slots (`ShownGuest.riders`).
-  const wideSignatures = 484;
+  ///
+  /// 484 → 485 on 2026-12-13, one named (F-611 again, an iPhone finger's
+  /// opening drawn in straight runs): `gapCurve` (five) is the ONE curve
+  /// every gap of the opening is laid along — the first, a hole, and each
+  /// run UIKit drew straight — and takes that gap's own facts: its two
+  /// ends, the point the device handed after it, the way the line left
+  /// its start (the last gap's arrival) and the run's last point, which
+  /// with the point after says the way it arrives. 🔬`clean_code_diff`
+  /// over master (`0ee59cf53`) names that one added and nothing gone.
+  const wideSignatures = 485;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took

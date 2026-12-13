@@ -74,6 +74,7 @@ part 'brush_edit/brush_edit_stroke.dart';
 part 'brush_edit/brush_edit_path_stroke.dart';
 part 'brush_edit/brush_edit_shape_show.dart';
 part 'brush_edit/brush_edit_opening.dart';
+part 'brush_edit/brush_edit_opening_gaps.dart';
 part 'brush_edit/brush_edit_fill.dart';
 part 'brush_edit/brush_edit_pressure.dart';
 part 'brush_edit/brush_edit_overlay.dart';
