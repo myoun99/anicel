@@ -1968,13 +1968,15 @@ void main() {
   /// 🔬`clean_code_diff` over master (`2e4baa602`), the lane rebased on it,
   /// names that one gone and nothing added.
   ///
-  /// ⚠️397 → 398 on 2026-12-14, one named as the rule above asks:
+  /// ⚠️397 holds on 2026-12-14, one gone and one named as the rule above
+  /// asks. Gone: `ColourEditRows.pixelVerbRow` (the-shortcut-window-shows-
+  /// each-actions-icon), its held glyphs made once outside it. Named:
   /// `MemorySettingsSectionState._namedFor` — F-696-Q1 a (유저 「툴팁도
   /// a로」): every name of the memory tab with what it counts, a list read
   /// top to bottom, one arm a row. 🔬`clean_code_diff` over master
-  /// (`18a355726`), the lane rebased on it, names that one added and
-  /// nothing gone.
-  const longBodies = 398;
+  /// (`5c83beb7a`), the lane rebased on it, names that one added and
+  /// nothing gone; master's own count is the one less.
+  const longBodies = 397;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///
