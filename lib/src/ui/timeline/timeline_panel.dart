@@ -64,6 +64,7 @@ import 'timeline_ruler_cursor_overlay.dart' show ReadyRunsIn;
 import 'timeline_section_policy.dart';
 import 'xsheet_timeline_grid.dart';
 
+import '../../models/project.dart' show defaultProjectSeLinesRead;
 import '../../models/project_frame_rate.dart';
 import 'frame_ruler_view.dart';
 import 'row_picture.dart' show RowPictures;
@@ -157,6 +158,7 @@ class TimelinePanel extends StatefulWidget {
     this.timelineLayerAxisOffset,
     this.xsheetLayerAxisOffset,
     this.projectFrameRate = ProjectFrameRate.fps24,
+    this.seLinesRead = defaultProjectSeLinesRead,
     this.expandedLaneLayerIds = const {},
     this.laneGraphs = LaneGraphsView.none,
     this.laneGraphVerbs,
@@ -600,6 +602,10 @@ class TimelinePanel extends StatefulWidget {
 
   final ProjectFrameRate projectFrameRate;
 
+  /// Whether the SE blocks show their lines in kana — the project's
+  /// (`Project.seLinesRead`, I-223).
+  final bool seLinesRead;
+
   /// AE-style property lanes (twirl-down rows under a layer): expansion
   /// state, toggle and the generic lane provider.
   final Set<LayerId> expandedLaneLayerIds;
@@ -807,6 +813,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
       soundCannotPlay: widget.soundCannotPlay,
       seClipMarkerTooltip: widget.seClipMarkerTooltip,
       projectFrameRate: widget.projectFrameRate,
+      seLinesRead: widget.seLinesRead,
       rulerView: widget.rulerView,
       sheetPages: widget.sheetPages,
       onRulerViewChanged: widget.onRulerViewChanged,

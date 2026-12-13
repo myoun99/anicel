@@ -41,6 +41,7 @@ import 'timeline_frame_scrub.dart' show FrameScrubSinks;
 import 'timeline_ruler_cursor_overlay.dart' show ReadyRunsIn;
 import 'row_picture.dart' show RowPictures;
 import 'timeline_section_policy.dart';
+import '../../models/project.dart' show defaultProjectSeLinesRead;
 import '../../models/project_frame_rate.dart';
 
 /// See [TimelineGridHooks.memoAux].
@@ -102,6 +103,7 @@ class TimelineGridHooks {
     this.soundCannotPlay,
     this.seClipMarkerTooltip,
     this.projectFrameRate = ProjectFrameRate.fps24,
+    this.seLinesRead = defaultProjectSeLinesRead,
     this.rulerView = FrameRulerView.frames,
     this.sheetPages,
     this.onRulerViewChanged,
@@ -326,6 +328,10 @@ class TimelineGridHooks {
   final String? seClipMarkerTooltip;
 
   final ProjectFrameRate projectFrameRate;
+
+  /// Whether the SE blocks show their lines in kana — the project's
+  /// (`Project.seLinesRead`, I-223).
+  final bool seLinesRead;
 
   /// How the ruler counts (UI-R10 #27 · I-81): the seconds display repeats
   /// 1..fps per second, the page view 1..a page, instead of absolute frame

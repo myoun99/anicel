@@ -578,6 +578,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
         frameStartIndex: frames.frameStartIndex,
         frameEndIndexExclusive: frames.frameEndIndexExclusive,
         axis: axis,
+        readings: TimelineGridLaw.seLinesReadOf(context),
         spillInLeadFrames: spillInLeadFrames,
         cutId: shows.world.cutId,
         keyPrefix: keyPrefix,

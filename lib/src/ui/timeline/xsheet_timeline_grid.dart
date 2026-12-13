@@ -1247,6 +1247,7 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
     return TimelineGridShell(
       ground: colorScheme.surfaceContainerHighest,
       framesPerSecond: _countingFps,
+      seLinesRead: widget.hooks.seLinesRead,
       activeLayer: widget.hooks.activeLayer,
       controllers: [_frameScrollController, _layerScrollController],
       layers: widget.layers,

@@ -207,6 +207,18 @@ class ProjectSettingsMenu {
         icon: editorActionIcon(EditorActionIds.projectPlaybackMode),
         onSelected: () => unawaited(_editPlaybackMode(context)),
       ),
+      // 🗣️I-223-Q3 (유저 2026-12-14): 「읽기 표시전환은 프로젝트설정에.」 —
+      // one switch, the project's every S row on the timeline and the conte
+      // panel alike ([Project.seLinesRead]).
+      PanelFlyoutItem(
+        keyValue: 'project-settings-se-lines-read',
+        label: strings.seLinesReadInProject,
+        icon: Icons.translate,
+        checked: session.projectSettings.seLinesRead,
+        onSelected: () => session.projectSettings.setSeLinesRead(
+          !session.projectSettings.seLinesRead,
+        ),
+      ),
     ];
   }
 }

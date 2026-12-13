@@ -93,6 +93,7 @@ class _WorkspaceFoldedStoryboard {
       naturalRailWidth: StoryboardTrackLabelRow.railWidthIn(_state.context),
       pixelsPerFrame: pixelsPerFrame,
       framesPerSecond: session.projectSettings.projectFrameRate.countingBase,
+      seLinesRead: session.projectSettings.seLinesRead,
       railChild: folded.rail?.call(),
       dashedFrames: folded.dashes,
       frameRowBuilder: frames == null

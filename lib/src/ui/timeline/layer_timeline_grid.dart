@@ -1320,6 +1320,7 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
     return TimelineGridShell(
       ground: colorScheme.surfaceContainerHighest,
       framesPerSecond: _countingFps,
+      seLinesRead: widget.hooks.seLinesRead,
       activeLayer: widget.hooks.activeLayer,
       controllers: [_horizontalScrollController, _verticalScrollController],
       layers: widget.layers,

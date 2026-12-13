@@ -4,6 +4,7 @@ import '../../models/camera_instruction.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../models/project.dart' show defaultProjectSeLinesRead;
 import '../timeline/timeline_beat_lines.dart' show TimelineGridLaw;
 import '../timeline/axis_turn.dart' show sizedAlong;
 import '../timeline/timeline_frame_geometry.dart';
@@ -122,6 +123,8 @@ class _InstanceEditPreviewState extends State<InstanceEditPreview> {
               child: TimelineGridLaw(
                 ground: null,
                 framesPerSecond: 0,
+                // No SE block stands in an instruction's preview (F-704).
+                seLinesRead: defaultProjectSeLinesRead,
                 child: Stack(
                   children: [
                     Positioned.fill(

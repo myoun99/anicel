@@ -157,6 +157,7 @@ void main() {
     'seReadingLabel': (s) => s.seReadingLabel,
     'seReadingOld': (s) => s.seReadingOld,
     'seReadingToDraft': (s) => s.seReadingToDraft,
+    'seLinesReadInProject': (s) => s.seLinesReadInProject,
     'tlResetGroup': (s) => s.tlResetGroup,
     'seNameTagShowLineLabel': (s) => s.seNameTagShowLineLabel,
     'seNameTagLineInkLabel': (s) => s.seNameTagLineInkLabel,

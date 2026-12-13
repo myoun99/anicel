@@ -127,6 +127,7 @@ class _WorkspaceCollapsedRows {
           .activeCutDrawnFrameCount,
       pixelsPerFrame: _state._timelinePixelsPerFrame.value,
       framesPerSecond: _state.widget.session.projectSettings.projectFrameRate.countingBase,
+      seLinesRead: _state.widget.session.projectSettings.seLinesRead,
       railChild: _collapsedRailRow(),
       frameRowBuilder: rowBuilder,
       // The playhead in the frames the row DRAWS: the real row counts the
@@ -207,6 +208,7 @@ class _WorkspaceCollapsedRows {
       naturalRailWidth: StoryboardTrackLabelRow.railWidthIn(_state.context),
       pixelsPerFrame: pixelsPerFrame,
       framesPerSecond: session.projectSettings.projectFrameRate.countingBase,
+      seLinesRead: session.projectSettings.seLinesRead,
       // No track (an empty film) falls back to the overlay's own strip,
       // which draws the snapshot — the same fallback the timeline's lane
       // rows take.

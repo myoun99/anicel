@@ -954,6 +954,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     layerAxisOffset:
                         _axes.layerAxisOffsets[LayerRailId.storyboard],
                     projectFrameRate: _session.projectSettings.projectFrameRate,
+                    seLinesRead: _session.projectSettings.seLinesRead,
                     // The strip's edges preview live and commit ONE undo on
                     // release, like the timeline's comma drags. Which verb a
                     // drag belongs to is settled at BEGIN — by where the grip

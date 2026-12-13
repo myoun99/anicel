@@ -30,6 +30,7 @@ class TimelineGridShell extends StatelessWidget {
     super.key,
     required this.ground,
     required this.framesPerSecond,
+    required this.seLinesRead,
     required this.activeLayer,
     required this.controllers,
     required this.layers,
@@ -42,6 +43,10 @@ class TimelineGridShell extends StatelessWidget {
 
   /// The counting fps — which boundaries are SECOND boundaries.
   final int framesPerSecond;
+
+  /// Whether the SE blocks show their lines in kana — the project's
+  /// (`Project.seLinesRead`, I-223).
+  final bool seLinesRead;
 
   /// The layer stood on, handed down to the grid's rows ([RailStand]).
   final ValueListenable<LayerId?> activeLayer;
@@ -66,6 +71,7 @@ class TimelineGridShell extends StatelessWidget {
     return TimelineGridLaw(
       ground: ground,
       framesPerSecond: framesPerSecond,
+      seLinesRead: seLinesRead,
       child: StylusGlideStop(
         controllers: controllers,
         // PEN-12 #7: no overscroll stretch/glow — the painterized ruler

@@ -104,6 +104,7 @@ import 'update_layer_reference_command.dart';
 import 'update_layer_se_sound_command.dart';
 import 'update_layer_timeline_command.dart';
 import 'update_layer_transform_enabled_command.dart';
+import 'update_project_se_lines_read_command.dart';
 import 'update_layer_kind_command.dart';
 import 'update_layer_mark_command.dart';
 import 'update_layer_name_command.dart';
@@ -1072,6 +1073,8 @@ class CutCommandCoordinator {
       _projectSettings.setProjectPasteboardSize(size);
   void setProjectPasteboardInUse(bool inUse) =>
       _projectSettings.setProjectPasteboardInUse(inUse);
+  void setProjectSeLinesRead(bool read) =>
+      _projectSettings.setProjectSeLinesRead(read);
   Future<void> cutProjectPasteboardAhead({
     PasteboardSize? size,
     bool? inUse,

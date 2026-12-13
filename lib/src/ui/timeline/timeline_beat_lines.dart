@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 
 import '../../models/app_frame_grid_settings.dart';
 import '../../models/inbetween_mark.dart';
+import '../../models/project.dart' show Project, defaultProjectSeLinesRead;
 import '../theme/app_theme.dart';
 import 'axis_turn.dart';
 import 'memo_token.dart' show ByIdentity;
@@ -477,6 +478,7 @@ class TimelineGridLaw extends StatelessWidget {
     super.key,
     required this.ground,
     required this.framesPerSecond,
+    required this.seLinesRead,
     required this.child,
   });
 
@@ -486,6 +488,11 @@ class TimelineGridLaw extends StatelessWidget {
 
   /// The counting fps — which boundaries are SECOND boundaries.
   final int framesPerSecond;
+
+  /// Whether the SE blocks show their lines in kana, as the timesheet
+  /// writes them — the project's ([Project.seLinesRead], I-223), stated by
+  /// the host as its fps is.
+  final bool seLinesRead;
 
   final Widget child;
 
@@ -503,6 +510,7 @@ class TimelineGridLaw extends StatelessWidget {
             framesPerSecond: framesPerSecond,
             blockFrameLines: settings.blockFrameLines,
             unnamedMark: settings.unnamedMark,
+            seLinesRead: seLinesRead,
           ),
           child: child!,
         ),
@@ -514,16 +522,22 @@ class TimelineGridLaw extends StatelessWidget {
   static InbetweenMark unnamedMarkOf(BuildContext context) =>
       maybeOf(context)?.unnamedMark ??
       AppFrameGridSettings.settings.value.unnamedMark;
+
+  /// Whether an SE block under [context] shows its line in kana — a new
+  /// project's way where no host states a law.
+  static bool seLinesReadOf(BuildContext context) =>
+      maybeOf(context)?.seLinesRead ?? defaultProjectSeLinesRead;
 }
 
 /// What a host's grid law says: the ground, the counting fps, whether the
-/// frame lines cross a block's paper, and the mark an unnamed drawing
-/// wears.
+/// frame lines cross a block's paper, the mark an unnamed drawing wears,
+/// and whether an SE block shows its line in kana.
 typedef TimelineGridLawData = ({
   Color? ground,
   int framesPerSecond,
   bool blockFrameLines,
   InbetweenMark unnamedMark,
+  bool seLinesRead,
 });
 
 class _TimelineGridLawScope extends InheritedWidget {

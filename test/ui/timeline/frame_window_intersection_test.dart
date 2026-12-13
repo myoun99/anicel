@@ -79,6 +79,7 @@ void main() {
       frameStartIndex: windowStart,
       frameEndIndexExclusive: windowEnd,
       axis: Axis.horizontal,
+      readings: false,
     );
     expect(overlays, hasLength(1));
   });

@@ -201,6 +201,7 @@ void main() {
           frameStartIndex: 0,
           frameEndIndexExclusive: frames,
           axis: axis,
+          readings: false,
         ),
       );
       final paper = paperOf(axis, 0, 4);
@@ -230,6 +231,7 @@ void main() {
           frameStartIndex: 0,
           frameEndIndexExclusive: frames,
           axis: axis,
+          readings: false,
         ),
       );
       final paper = paperOf(axis, 0, 2);
@@ -254,6 +256,7 @@ void main() {
           frameStartIndex: 0,
           frameEndIndexExclusive: frames,
           axis: axis,
+          readings: false,
         ),
         ...timelineRowBlockWarnings(
           layer: layer,
@@ -306,6 +309,7 @@ void main() {
           frameStartIndex: 0,
           frameEndIndexExclusive: frames,
           axis: axis,
+          readings: false,
         ),
       );
       final paper = paperOf(axis, 2, 4);
@@ -334,6 +338,7 @@ void main() {
           frameStartIndex: 0,
           frameEndIndexExclusive: frames,
           axis: axis,
+          readings: false,
         ),
       );
       final paper = paperOf(axis, 1, 4);
@@ -352,6 +357,7 @@ void main() {
           frameStartIndex: 0,
           frameEndIndexExclusive: frames,
           axis: axis,
+          readings: false,
         ),
       );
       final name = _laidUnder(tester, find.byType(SeSpanVisual));

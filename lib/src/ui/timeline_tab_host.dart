@@ -934,6 +934,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
                 _axes.layerAxisOffsets[LayerRailId.timeline],
             xsheetLayerAxisOffset: _axes.layerAxisOffsets[LayerRailId.xsheet],
             projectFrameRate: _session.projectSettings.projectFrameRate,
+            seLinesRead: _session.projectSettings.seLinesRead,
             expandedLaneLayerIds: widget.rail.expandedLaneLayerIds,
             laneGraphs: widget.rail.laneGraphs,
             laneGraphVerbs: widget.rail.laneGraphVerbs,

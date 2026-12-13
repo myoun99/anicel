@@ -845,6 +845,7 @@ class StoryboardPanel extends StatefulWidget {
     this.frameAxisOffset,
     this.layerAxisOffset,
     this.projectFrameRate = ProjectFrameRate.fps24,
+    this.seLinesRead = defaultProjectSeLinesRead,
     this.playheadFrame,
     this.revealSelectionTick,
     this.playbackFrame,
@@ -1389,6 +1390,10 @@ class StoryboardPanel extends StatefulWidget {
   final ValueNotifier<double>? layerAxisOffset;
 
   final ProjectFrameRate projectFrameRate;
+
+  /// Whether the S rows' blocks show their lines in kana — the project's
+  /// (`Project.seLinesRead`, I-223), handed to the grid's law.
+  final bool seLinesRead;
 
   /// Track-global frame the playhead line sits on (playback position while
   /// playing, the active cut's playhead otherwise) — a LISTENABLE, the
@@ -2493,6 +2498,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     return TimelineGridLaw(
       ground: Theme.of(context).colorScheme.surface,
       framesPerSecond: _countingFps,
+      seLinesRead: widget.seLinesRead,
       // PEN-12 #7, the timeline grids' clamp ([TimelineGridShell]), and over
       // the driver for the same reason: this ruler and rail mirror the
       // offset as theirs do, and cannot stretch with the cells. It also
@@ -5001,7 +5007,14 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   /// them. ↩️The clipped takes rode the twirled-down Audio lane here, so
   /// one showed only while its row was open (F-101).
   Positioned _warningLayer(BuildContext context, _SeRowPass pass) {
-    final (:layer, blocks: _, :window, nameFrames: _, :keep) = pass;
+    final (
+      :layer,
+      blocks: _,
+      :window,
+      nameFrames: _,
+      :keep,
+      readings: _,
+    ) = pass;
     return Positioned.fill(
       child: TimelineFrameSpanLayout(
         geometry: frameGeometry,
@@ -5036,7 +5049,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   /// (one `Positioned` a span off the scale) and wrote its words with a
   /// loop of its own beside the timeline's.
   List<Widget> _contentSpans(BuildContext context, _SeRowPass pass) {
-    final (:layer, :blocks, :window, :nameFrames, :keep) = pass;
+    final (:layer, :blocks, :window, :nameFrames, :keep, :readings) = pass;
     final sounds = seAudioSpans(layer);
     final audioPeaksFor = this.audioPeaksFor;
     return [
@@ -5072,6 +5085,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
             frameStartIndex: window.startIndex,
             frameEndIndexExclusive: window.endIndexExclusive + nameFrames,
             axis: Axis.horizontal,
+            readings: readings,
             keyPrefix: 'storyboard',
           ),
         ),
@@ -5118,7 +5132,8 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
   /// What the row answers to: the selection wash, the press layer, the
   /// range gesture, and the comma grips on the edges of [window]'s blocks.
   List<Widget> _interactionLayers(BuildContext context, _SeRowPass pass) {
-    final (:layer, :blocks, :window, nameFrames: _, :keep) = pass;
+    final (:layer, :blocks, :window, nameFrames: _, :keep, readings: _) =
+        pass;
     final spans = <Widget>[];
     // NO `~` continuation marks here (UI-R7 #6): the storyboard shows
     // the WHOLE flow — blocks simply run across cut boundaries; the
@@ -5233,7 +5248,8 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     _SeRowPass pass,
     StoryboardMediaDrop drop,
   ) {
-    final (:layer, :blocks, :window, nameFrames: _, :keep) = pass;
+    final (:layer, :blocks, :window, nameFrames: _, :keep, readings: _) =
+        pass;
     // As far as the window reaches, not to where the axis ends (Q8): the
     // runway a drag past the end grows lays no drop place out again.
     final end = window.endIndexExclusive;
@@ -5435,6 +5451,7 @@ typedef _SeRowPass = ({
   ({int startIndex, int endIndexExclusive}) window,
   int nameFrames,
   _KeepPieces keep,
+  bool readings,
 });
 
 /// What an S row's window reads off the live axis ([_StoryboardSeRow.
@@ -5482,6 +5499,22 @@ class _SeRowWindowState extends State<_SeRowWindow> {
 
   static Listenable _movesOf(_StoryboardSeRow row) =>
       Listenable.merge([row.windowBucket, row.frameGeometry]);
+
+  /// Whether the blocks show their lines in kana
+  /// ([TimelineGridLaw.seLinesReadOf]) — read where this state stands, so
+  /// a turn lets the pieces kept go ([didChangeDependencies]): a piece is
+  /// kept by where it stands, and a line shown otherwise stands there too.
+  bool? _readings;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final readings = TimelineGridLaw.seLinesReadOf(context);
+    if (readings != _readings) {
+      _readings = readings;
+      _held.clear();
+    }
+  }
 
   @override
   void didUpdateWidget(_SeRowWindow oldWidget) {
@@ -5533,6 +5566,7 @@ class _SeRowWindowState extends State<_SeRowWindow> {
         window: reach.window,
         nameFrames: reach.nameFrames,
         keep: _keep,
+        readings: _readings!,
       );
       _handed.clear();
       final pieces = Stack(
