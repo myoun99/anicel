@@ -13,14 +13,14 @@ import '../../models/conte/conte_sheet_layout.dart';
 import '../../models/conte/conte_sheet_source.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
+import '../../models/cut_position.dart';
 import '../../models/project.dart';
 import '../../models/rows_as_printed.dart';
 import '../../models/sheet_marks.dart' show SheetPicture;
 import '../../models/timeline_row_address.dart';
 import '../../models/track_id.dart';
 import '../../services/command.dart' show Command;
-import '../../services/project_lookup.dart'
-    show brushFrameKeyIn, cutPositionOf;
+import '../../services/project_lookup.dart' show brushFrameKeyIn;
 import '../brush/brush_canvas_panel.dart'
     show BrushCanvasPanel, CanvasTransportBand;
 import '../brush/sheet_canvas_panel.dart';
@@ -417,19 +417,18 @@ class _ConteTabHostState extends State<ConteTabHost> {
     if (resolver == null) {
       return null;
     }
-    for (final track in _session.repository.requireProject().tracks) {
-      for (final cut in track.cuts) {
-        if (cut.id.value == picture.cutId) {
-          return resolver(
+    final cut = cutPositionOnCurrentTimeline(
+      _session.repository.requireProject(),
+      CutId(picture.cutId),
+    )?.cut;
+    return cut == null
+        ? null
+        : resolver(
             cut,
             picture.pictureFrame,
             shownHeight: shownHeight,
             region: picture.canvasRegion,
           );
-        }
-      }
-    }
-    return null;
   }
 
   /// Whether the sheet takes ink now. ONE gate: the ink layer, the panel's

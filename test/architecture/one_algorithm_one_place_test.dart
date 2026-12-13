@@ -1457,8 +1457,15 @@ final _bodies = cloneBodies('lib');
 /// --top 400` on the lane over its base (`3da1cc458`): one gone, none added
 /// — `_headerBoxes | _boardSwitch`: a board switched to lets the drawing's
 /// reading go too, now that the keys are read on the board drawn.
+///
+/// 204 → 203 (2026-12-14, conte-paper-scans-every-cut-for-each-picture).
+/// 🔬`near_clones.dart --top 400` on the lane over master (`618bf6a08`):
+/// one gone, none added — `ExportDialogState._conteCutById |
+/// ProjectAudio.projectHasAnyAudio` (72%): the export's conte cells found
+/// their cut by a walk of the tracks' cuts by hand, and ask the one walk
+/// (`cutPositionOnCurrentTimeline`) now.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 204;
+  const ceiling = 203;
 
   test(
     'near-miss copies across bodies do not grow past their count',

@@ -1,4 +1,6 @@
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/conte/conte_sheet_layout.dart';
+import 'package:anicel/src/models/conte/conte_sheet_source.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/cut_position.dart';
@@ -226,4 +228,73 @@ void main() {
     final axis = TrackFrameAxis(layout);
     expect(identical(axis.entryFor(const CutId('a')), layout.first), isTrue);
   });
+
+  group('the conte sheet finds a cut by one walk of its source (card '
+      'conte-paper-scans-every-cut-for-each-picture, 2026-12-13)', () {
+    ConteSheetSource sourceOf(int count, _Reads reads) => ConteSheetSource(
+      cuts: [for (var i = 0; i < count; i += 1) _CountedConteCut(i, reads)],
+    );
+
+    test('🚨once a book is laid, asking every cut again reads no cut\'s '
+        'id', () {
+      final reads = _Reads();
+      final source = sourceOf(600, reads);
+      layoutConteBook(source, metrics: const ConteSheetMetrics());
+      reads.count = 0;
+      for (var i = 0; i < 600; i += 1) {
+        expect(source.cutById('c$i').name, 'c$i');
+      }
+      expect(reads.count, 0);
+    });
+
+    test('🚨laying a book twice as long reads its cuts\' ids about twice '
+        'as often — a band asks for its cut by the one walk, not by its '
+        'own', () {
+      int readsLaying(int count) {
+        final reads = _Reads();
+        layoutConteBook(
+          sourceOf(count, reads),
+          metrics: const ConteSheetMetrics(),
+        );
+        return reads.count;
+      }
+
+      expect(readsLaying(600), lessThan(3 * readsLaying(300)));
+    });
+
+    test('a source holding an id twice answers the first', () {
+      final reads = _Reads();
+      final first = _CountedConteCut(0, reads);
+      final source = ConteSheetSource(
+        cuts: [first, _CountedConteCut(1, reads), _CountedConteCut(0, reads)],
+      );
+      expect(source.cutById('c0'), same(first));
+    });
+  });
+}
+
+/// A conte cut of one 24-frame cell that counts each read of its id.
+class _CountedConteCut extends ConteCutSource {
+  _CountedConteCut(int index, this._reads)
+    : super(
+        cutId: CutId('c$index'),
+        name: 'c$index',
+        durationFrames: 24,
+        cumulativeEndFrames: 24 * (index + 1),
+        cells: const [
+          ConteCellSource(
+            startFrame: 0,
+            endFrameExclusive: 24,
+            pictureFrame: 0,
+          ),
+        ],
+      );
+
+  final _Reads _reads;
+
+  @override
+  CutId get cutId {
+    _reads.count += 1;
+    return super.cutId;
+  }
 }

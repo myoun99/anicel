@@ -20,7 +20,6 @@ import '../../models/export_spec.dart';
 import '../../models/import/import_warning.dart' show ImportWarning;
 import '../../services/brush_frame_store.dart' show CelRead;
 import '../../services/camera_path.dart' show CameraPath;
-import '../../services/project_lookup.dart' show cutPositionOf;
 import '../../services/export/ae_script.dart' show AeScript, writeAeScript;
 import '../../services/export/xdts_viewer_ink.dart';
 import '../../models/timesheet_sheet_kind.dart';
@@ -113,6 +112,7 @@ import 'sheet_strata_rows.dart';
 import 'still_image_encoders.dart';
 import 'video_export_service.dart';
 import '../../models/cut_id.dart';
+import '../../models/cut_position.dart';
 import '../../models/timesheet_document.dart';
 import '../../models/timesheet_words.dart';
 import '../timesheet/timesheet_document_painter.dart'
@@ -1545,16 +1545,8 @@ class ExportDialogState extends State<ExportDialog> {
       for (final ink in conteInkMarks(page, page.metrics)) ink.key,
   ], layers: layers);
 
-  Cut? _conteCutById(String cutId) {
-    for (final track in _project.tracks) {
-      for (final cut in track.cuts) {
-        if (cut.id.value == cutId) {
-          return cut;
-        }
-      }
-    }
-    return null;
-  }
+  Cut? _conteCutById(String cutId) =>
+      cutPositionOnCurrentTimeline(_project, CutId(cutId))?.cut;
 
   /// Renders each cell picture the conte [pages] name, once — a window's
   /// [width] wide ([contePictureRenderWidth]) — cut from the frame's one
