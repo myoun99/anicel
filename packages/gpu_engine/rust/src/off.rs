@@ -146,6 +146,12 @@ pub struct MadeOff {
     refused: Mutex<String>,
 }
 
+/// The handle the app holds to a bundle made off its isolates — shared
+/// with the thread making it, which writes what it made into it. Named, so
+/// the scan that pairs a thing with its free (`one_handing_out`) reads it
+/// as its own and not as every `Arc` the ABI hands out.
+pub type HandedOff = Arc<MadeOff>;
+
 /// Makes the bundle named `name` (UTF-8, `name_length` bytes) on `engine`
 /// on a thread of its own, and tells `number` by `told` once it is made —
 /// true where it went well: what it made is read from what this returns
@@ -169,7 +175,7 @@ pub unsafe extern "C" fn gpu_engine_made_off(
     source_length: usize,
     told: Listener,
     number: u64,
-) -> *mut Arc<MadeOff> {
+) -> *mut HandedOff {
     let told = told.now();
     // SAFETY: see the function's contract.
     let (name, source) = unsafe { (bytes(name, name_length), bytes(source, source_length).to_vec()) };
@@ -204,7 +210,7 @@ pub unsafe extern "C" fn gpu_engine_made_off(
 /// # Safety
 /// `off` came from [`gpu_engine_made_off`], and is not let go of.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_made_off_made(off: *const Arc<MadeOff>) -> *mut c_void {
+pub unsafe extern "C" fn gpu_engine_made_off_made(off: *const HandedOff) -> *mut c_void {
     // SAFETY: see the function's contract.
     unsafe { &*off }.made.load(Ordering::Acquire)
 }
@@ -217,7 +223,7 @@ pub unsafe extern "C" fn gpu_engine_made_off_made(off: *const Arc<MadeOff>) -> *
 /// holds `capacity` bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_made_off_refused(
-    off: *const Arc<MadeOff>,
+    off: *const HandedOff,
     buffer: *mut u8,
     capacity: usize,
 ) -> usize {
@@ -231,7 +237,7 @@ pub unsafe extern "C" fn gpu_engine_made_off_refused(
 /// # Safety
 /// `off` came from [`gpu_engine_made_off`], and is let go of once.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_made_off_free(off: *mut Arc<MadeOff>) {
+pub unsafe extern "C" fn gpu_engine_made_off_free(off: *mut HandedOff) {
     // SAFETY: see the function's contract.
     unsafe { let_go_bytes(off) };
 }
