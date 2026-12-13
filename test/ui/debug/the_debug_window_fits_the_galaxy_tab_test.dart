@@ -223,6 +223,7 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
         scene: longest,
         after: longest,
       ),
+      painting: (screens: longest, steps: longest),
     ),
   );
   EngineBehind.debugNow = () => 64;
@@ -279,6 +280,15 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
   expect(builds, contains(' 235@'), reason: premise);
   final uiFrame = uiLongestRow(UiFrameClock.longest.all.first);
   expect(' 235'.allMatches(uiFrame), hasLength(7), reason: premise);
+  expect(
+    find.textContaining(
+      RegExp(
+        r"^UI .* max +[\d.]+  longest's paint  screens 235 · step 235$",
+      ),
+    ),
+    findsOneWidget,
+    reason: premise,
+  );
   expect(find.text(uiFrame), findsOneWidget, reason: premise);
   expect('@'.allMatches(rasters), hasLength(longestShown), reason: premise);
   expect('@'.allMatches(screens), hasLength(longestShown), reason: premise);

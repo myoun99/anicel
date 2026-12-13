@@ -154,7 +154,10 @@ abstract final class FrameStatsLines {
         'max${_ms(stats.rasterWorst)}',
     'UI      p50${_ms(stats.uiP50)}  '
         'p95${_ms(stats.uiP95)}  '
-        'max${_ms(stats.uiWorst)}',
+        'max${_ms(stats.uiWorst)}'
+        // What of the longest's paint the screens and their steps took
+        // ([UiPaintWork]) — beside, as the longest's row is full.
+        '${uiLongestPaintWords(UiFrameClock.longest.all.firstOrNull)}',
     // The longest of them part by part, by the app's own clock
     // ([UiFrameClock]) — its row always there.
     uiLongestRow(UiFrameClock.longest.all.firstOrNull),

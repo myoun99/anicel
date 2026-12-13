@@ -16,6 +16,7 @@ import '../core/laid_whole.dart';
 import '../core/stroke_by_the_span.dart';
 import '../core/the_longest.dart';
 import '../core/the_newest_kept.dart';
+import '../core/ui_work_clock.dart';
 import 'out_of_flutters_hands.dart';
 import 'screen_turns.dart';
 
@@ -561,7 +562,7 @@ sealed class ScreenTexture with _DrawsAhead {
     _beginning = (draw: draw, drawnFor: drawnFor);
     final bool began;
     try {
-      began = _frames.ask(++_asked);
+      began = UiWorkClock.timed(UiWork.screens, () => _frames.ask(++_asked));
     } on StateError catch (error, stack) {
       _report(error, stack);
       return;

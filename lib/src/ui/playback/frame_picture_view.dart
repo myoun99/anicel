@@ -9,6 +9,7 @@ import 'package:gpu_engine/gpu_engine.dart';
 import '../../core/display_filter.dart' show PictureLanding;
 import '../../core/one_pass_at_a_time.dart';
 import '../../core/tree_nodes.dart';
+import '../../core/ui_work_clock.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
@@ -1267,7 +1268,10 @@ class _FramePictureViewState extends State<FramePictureView>
       return;
     }
     _held = step.now;
-    _writeIn(step.key, step.live, step.dirty);
+    UiWorkClock.timed(
+      UiWork.steps,
+      () => _writeIn(step.key, step.live, step.dirty),
+    );
   }
 
   /// Writes the live rows' change at [dirty] into the picture of [key]
