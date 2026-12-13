@@ -43,13 +43,13 @@ fn tent_weight(i: i32, p: f32, r: f32) -> f32 {
   return max(0.0, r - abs(f32(i) + 0.5 - p));
 }
 
-// Texels `i` and `i + 1` along one axis as one read by the sampler between
-// their centres where their weights put it: where, and what the two weigh
-// — a texel past the sheet's `side` weighing nothing there, as R1 reads
-// nothing past a picture's edge.
+// Texels `i` — one on the sheet — and `i + 1` along one axis as one read by
+// the sampler between their centres where their weights put it: where, and
+// what the two weigh — the second past the sheet's `side` weighing nothing
+// there, as R1 reads nothing past a picture's edge.
 fn tent_pair(i: i32, p: f32, r: f32, side: i32) -> vec2<f32> {
-  let first = select(0.0, tent_weight(i, p, r), 0 <= i && i < side);
-  let second = select(0.0, tent_weight(i + 1, p, r), 0 <= i + 1 && i + 1 < side);
+  let first = tent_weight(i, p, r);
+  let second = select(0.0, tent_weight(i + 1, p, r), i + 1 < side);
   let both = first + second;
   if (both == 0.0) {
     return vec2<f32>(0.0);
