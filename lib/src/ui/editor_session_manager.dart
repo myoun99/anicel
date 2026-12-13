@@ -2207,7 +2207,8 @@ class EditorSessionManager extends ChangeNotifier
     // and neither had come. ⚠️What its cels' tiles hold still goes at the
     // collection: a tile is let go where nothing reaches it, which only
     // the collector can say.
-    DrawingEngines.respondToMemoryPressure,
+    EngineTileLedger.aProjectCloses,
+    DrawingEngines.aProjectClosed,
   ];
 
   /// Test seam: widget tests inject a store with a fake runner so SE rows

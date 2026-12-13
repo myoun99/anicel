@@ -1512,6 +1512,12 @@ class GpuPool implements _OfAnEngine {
   void giveBackPast(int mostBytes) =>
       rust.poolGiveBack(_pool, _engine._engine, mostBytes);
 
+  /// Has the engine make this pool's next page ahead of the store that
+  /// needs it, where less than half a page is free — its first, where it
+  /// has none —, waiting for none of it: what a store asks, asked before
+  /// one (rust/src/kernels/pool/mod.rs, `gpu_engine_pool_page_ahead`).
+  void pageAhead() => rust.poolPageAhead(_pool, _engine._engine);
+
   /// The bytes of the pages made, each counted whole — one given back by
   /// the tile's stand-in left in its place.
   int get bytes => rust.poolBytes(_pool);

@@ -633,6 +633,11 @@ external void poolGiveBack(
   int mostBytes,
 );
 
+@Native<Void Function(Pointer<Pool>, Pointer<Engine>)>(
+  symbol: 'gpu_engine_pool_page_ahead',
+)
+external void poolPageAhead(Pointer<Pool> pool, Pointer<Engine> engine);
+
 @Native<Uint64 Function(Pointer<Pool>)>(symbol: 'gpu_engine_pool_bytes')
 external int poolBytes(Pointer<Pool> pool);
 

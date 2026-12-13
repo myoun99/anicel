@@ -1312,10 +1312,19 @@ impl Pool {
     /// each a store waiting for the engine's thread to make one behind the
     /// copies handed over before it.
     ///
-    /// ⛔Not a page kept spare from the first (캔버스 베이스's call, 11-15):
-    /// on a weak device it is 128 MiB held for nothing till the pool needs
-    /// it. One is made once the pool is half a page from needing it, and
-    /// none past the bytes it may make — a pool at its line keeps none.
+    /// 🗣️AND AS A PROJECT OPENS, ITS FIRST (유저 2026-12-14, card
+    /// the-start-of-every-stroke-stalls-on-the-galaxy-tab: 「미리만들기 대가
+    /// 24mb쓰는거정도는 문제없어보이는데. 어차피 새 프로젝트라 메모리 남을거고
+    /// 언젠간 쓸 메모리기도하고」): a pool with no page has none free, so the
+    /// ask the app makes as a project opens (`gpu_engine_pool_page_ahead`)
+    /// makes its first. ↩️Till then no page was kept spare from the first
+    /// (캔버스 베이스's call, 11-15: on a weak device it is 128 MiB held for
+    /// nothing till the pool needs it), and a blank project's first stroke
+    /// made it with its store waiting — 🔬build 1109 on a Galaxy Tab, the
+    /// paint of that stroke's frame 39 to 52 ms, once an app run (검증/메인PC
+    /// 12-14), this page the likeliest share of it. Past the first, one is
+    /// made once the pool is half a page from needing it, and none past the
+    /// bytes it may make — a pool at its line keeps none.
     /// ⏳Half a page is my number, not measured against how fast a pass
     /// fills one. ⛔Not counted in [`Pool::bytes`]: the books count a page
     /// once a store takes it, and the pages' thread makes this one in its
@@ -1330,7 +1339,7 @@ impl Pool {
     /// handed over, which would have waited 11 to 28 ms behind the page;
     /// on a thread of its own it is asked where a slot is taken
     /// ([`Pool::fresh`]).
-    fn make_a_page_ahead(&mut self, engine: &Engine) {
+    pub(crate) fn make_a_page_ahead(&mut self, engine: &Engine) {
         if self.place_of_a_page_more(engine).is_err() || !self.half_a_page_from_its_next() {
             return;
         }
@@ -2457,6 +2466,21 @@ pub unsafe extern "C" fn gpu_engine_pool_give_back(pool: *mut Pool, engine: *con
     // SAFETY: see the function's contract.
     let (pool, engine) = unsafe { (&mut *pool, &*engine) };
     pool.give_back(engine, most_bytes);
+}
+
+/// Has the pages' thread make `pool`'s next page ahead of the store that
+/// needs it, where less than half a page is free — its first, where it has
+/// none ([`Pool::make_a_page_ahead`]) —, waiting for none of it: the app
+/// asks as a project opens.
+///
+/// # Safety
+/// `pool` and `engine` are live, the pool made on `engine` and its
+/// caller's alone (`gpu_engine_pool_new`).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_pool_page_ahead(pool: *mut Pool, engine: *const Engine) {
+    // SAFETY: see the function's contract.
+    let (pool, engine) = unsafe { (&mut *pool, &*engine) };
+    pool.make_a_page_ahead(engine);
 }
 
 /// The bytes of the pages a pool has made ([`Pool::bytes`]).

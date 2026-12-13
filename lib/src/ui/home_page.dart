@@ -25,6 +25,7 @@ import '../native/app_kernels_ahead.dart';
 import '../native/device_battery.dart';
 import '../native/drawing_engines.dart';
 import '../native/engine_refusals.dart';
+import '../native/engine_tile_ledger.dart';
 import '../native/handed_files.dart';
 import '../native/lost_screen.dart';
 import '../native/vm_low_memory.dart';
@@ -832,6 +833,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// one way a project comes to be open ([OpenProjects.open] and
   /// [OpenProjects.prepare] call it).
   EditorSessionManager _openSession(Project project) {
+    EngineTileLedger.aProjectOpens();
     late final EditorSessionManager session;
     session = EditorSessionManager(
       initialProject: project,

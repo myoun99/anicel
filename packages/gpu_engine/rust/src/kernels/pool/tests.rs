@@ -1347,6 +1347,36 @@ fn a_page_ahead_is_made_while_the_engines_thread_stands_still() {
     }
 }
 
+// A pool asked for a page ahead with none made makes its first, and the
+// first store takes it (`gpu_engine_pool_page_ahead` — the app asks as a
+// project opens, card the-start-of-every-stroke-stalls-on-the-galaxy-tab).
+#[test]
+fn a_pool_asked_ahead_with_no_page_makes_its_first_for_the_first_store() {
+    use super::{gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_page_ahead};
+    use crate::device::gpu_engine_close;
+    use crate::testing::{an_abi_engine_of_its_own, done_here, last_error};
+    let bytes = le_bytes(&tile(13));
+    // SAFETY: the engine is this test's own, live till its close; the
+    // store's copy has read `bytes` by the done after it.
+    unsafe {
+        let engine = an_abi_engine_of_its_own();
+        assert!(!engine.is_null(), "{}", last_error());
+        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
+        let cel = gpu_engine_pool_cel(pool);
+        assert_eq!(ahead(pool), "unasked", "premise: a pool of no page asks none by itself");
+        gpu_engine_pool_page_ahead(pool, engine);
+        (*engine).on_pages_thread(|| ());
+        assert_eq!(ahead(pool), "made", "its first page, made ahead");
+        assert_eq!((*pool).pages().len(), 0, "none a store has taken yet");
+        assert_eq!(stored_and_done(pool, engine, cel, &bytes, 1), 1);
+        assert_eq!((*pool).pages().len(), 1, "premise: the store's page");
+        assert_eq!(ahead(pool), "unasked", "the page made ahead is the one it took");
+        assert_eq!(done_here(&*engine), Ok(()));
+        gpu_engine_pool_free(pool);
+        gpu_engine_close(engine);
+    }
+}
+
 /// Where the page made ahead of `pictures`' pool stands ([`ahead`]).
 fn picture_ahead(pictures: &Pictures) -> &'static str {
     let kept = pictures.kept();
