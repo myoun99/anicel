@@ -431,6 +431,10 @@ final class EngineStackScreen {
   /// before a frame is laid.
   int get bytes => _screen?.bytes ?? 0;
 
+  /// The world pixels the kept frame holds — none before a frame is laid.
+  @visibleForTesting
+  Rect get debugWorld => _kept;
+
   /// The world pixels this kept frame shows otherwise than [other]'s, as a
   /// show handed over now reads them ([GpuScreen.apartFrom]): empty where
   /// nowhere, null where the engine does not tell — and where either has

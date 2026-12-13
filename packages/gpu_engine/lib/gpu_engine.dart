@@ -4153,21 +4153,23 @@ Pointer<Uint32> _edges(Arena arena, (int, int, int, int) rect) {
 
 /// A view's sheets (rust/src/kernels/composite/shown.rs): for each run of
 /// the screens it shows one over another through one camera, their
-/// composite kept at the world's pixels with its halvings, laid again where
+/// composite kept at the world's pixels, laid again where
 /// what they hold changed — what [GpuScreen.showStack] draws the view's
 /// shows from, by the GPU's own filter, handed them from its first show to
 /// its last.
 ///
 /// 🗣️유저 2026-12-13 (card the-galaxy-tab-canvas-went-slow-on-build-1095-Q18,
 /// 「합성본 한 장을 GPU 필터로 줄이기(구조)」): 🔬on the Galaxy Tab S9 a show
-/// went 25–47 ms to 7 ms, an O.L's 47–97 to 11–15. ⚠️What it costs: the
-/// world's pixels once more, and a third of that for the halvings, for each
-/// camera a view shows at once ([bytes]).
+/// went 25–47 ms to 7 ms, an O.L's 47–97 to 11–15 — read between halvings
+/// under 50% then, which R1's tent over the sheet's own texels took the
+/// place of that day (sheet.rs has why). ⚠️What it costs: the world's
+/// pixels once more for each run of screens a view shows at once
+/// ([bytes]).
 class GpuSheets implements _OfAnEngine {
   /// None yet, for the shows of a view on [_engine].
   GpuSheets(this._engine)
     : _given = _Held(rust.shownNew(_engine._engine), "a view's sheets") {
-    _live.add(this);
+    _unfreed.add(this);
   }
 
   @override
@@ -4186,24 +4188,24 @@ class GpuSheets implements _OfAnEngine {
   /// census weighs them by.
   static int get liveBytes {
     var bytes = 0;
-    for (final sheets in _live) {
+    for (final sheets in _unfreed) {
       bytes += sheets.bytes;
     }
     return bytes;
   }
 
-  static final _live = <GpuSheets>{};
+  static final _unfreed = <GpuSheets>{};
 
   /// How many views' sheets are not freed: what each test asks as it ends
   /// (test/flutter_test_config.dart) — a view's sheets hold the tiles they
   /// were laid from.
   @visibleForTesting
-  static int get debugLive => _live.length;
+  static int get debugLive => _unfreed.length;
 
   /// Frees the sheets, waiting for none of the shows handed them ahead,
   /// which still read them: the engine lets go of them behind those.
   void free() {
-    _live.remove(this);
+    _unfreed.remove(this);
     rust.shownFree(_given.letGo());
   }
 }

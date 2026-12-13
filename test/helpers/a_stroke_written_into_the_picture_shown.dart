@@ -358,8 +358,11 @@ void aStrokeIsWrittenIntoThePictureShown({
       view: pannedView,
       lineage: 'a-step-past-the-picture',
     );
-    final before = store.bytesOf(keptByTheCanvas(tester, standing.picture)) ??
-        store.bytesOf(standing.picture)!;
+    Rect worldOf(FramePictureKey key) => store.peek(key)!.screen.debugWorld;
+    final before = store.peek(keptByTheCanvas(tester, standing.picture)) ==
+            null
+        ? worldOf(standing.picture)
+        : worldOf(keptByTheCanvas(tester, standing.picture));
     // Before the page: past it is past the pasteboard, on a page this small.
     final past = TileCoord(x: -1, y: 0);
     standing.overlay.showResultTiles([
@@ -367,11 +370,19 @@ void aStrokeIsWrittenIntoThePictureShown({
     ]);
     await tester.pump();
     final kept = keptByTheCanvas(tester, standing.picture);
+    // By its world, not by its bytes: a tile made again of the same is the
+    // one the pool keeps, weighed by the picture that made it (F-610) — a
+    // view's sheet holds the tiles it was laid from (Q18 「one」), so the
+    // picture grown weighs what it made alone.
+    final grown = store.peek(kept) == null
+        ? worldOf(standing.picture)
+        : worldOf(kept);
     expect(
-      store.bytesOf(kept) ?? store.bytesOf(standing.picture),
-      greaterThan(before),
+      grown.left,
+      lessThan(before.left),
       reason: 'the picture keeps the world the stroke reached',
     );
+    expect(grown.intersect(before), before, reason: 'and the world it held');
     final shown = await onScreen(tester);
     expect(
       differences(

@@ -127,6 +127,7 @@ class FramePictureView extends StatefulWidget {
     this.placedOnPanel,
     this.over = const [],
     this.around,
+    this.drawnAsItsPrint = false,
   });
 
   final StackRun run;
@@ -246,6 +247,11 @@ class FramePictureView extends StatefulWidget {
   /// (관제 11-16 (ㄱ) 「덮는 어니언 = 묶는다」, F-673).
   final bool carriesTheOverlays;
 
+  /// Whether its frames are drawn by the walk over the screens' tiles, as
+  /// the print it stands for is (`frame_shots.dart`), rather than from the
+  /// sheets its texture keeps between them ([ScreenTexture.sheetsOn]).
+  final bool drawnAsItsPrint;
+
   /// Where the view of a panel's paper — [panelsView] — lays this view's
   /// box: its corner on the panel (a conte's picture drawing live, F-673).
   /// Its frame up stands where it was drawn there through a zoom, as a
@@ -296,7 +302,7 @@ typedef _OnTheTexture = ({
   (int, int) corner,
   (int, int, int, int) holding,
   GpuSurface? last,
-  GpuSheets Function(GpuEngine engine) sheetsOn,
+  GpuSheets Function(GpuEngine engine)? sheetsOn,
 });
 
 /// What a frame screen's box ([_RenderFrameScreen]) asks, in its paint, of
@@ -1582,6 +1588,7 @@ class _FramePictureViewState extends State<FramePictureView>
     asItStands: asItStands,
     over: over,
     around: widget.around,
+    drawnAsItsPrint: widget.drawnAsItsPrint,
     ground: widget.ground,
     cutAtCanvas: widget.cutAtCanvas,
     cut: widget.picture.cut.id,
@@ -1727,6 +1734,7 @@ class _FrameScreen extends LeafRenderObjectWidget {
     required this.placedOnPanel,
     this.over = const [],
     this.around,
+    this.drawnAsItsPrint = false,
   });
 
   final _FrameFeed view;
@@ -1737,6 +1745,9 @@ class _FrameScreen extends LeafRenderObjectWidget {
 
   /// [FramePictureView.around].
   final List<ScreenStackPart> Function(StackedScreen picture)? around;
+
+  /// [FramePictureView.drawnAsItsPrint].
+  final bool drawnAsItsPrint;
   final EngineFramePicture? shown;
   final StackedFrame? asItStands;
   final Color? ground;
@@ -2121,6 +2132,9 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// What the frame is laid with ([FramePictureView.around]).
   List<ScreenStackPart> Function(StackedScreen picture)? _around;
 
+  /// [FramePictureView.drawnAsItsPrint].
+  bool _drawnAsItsPrint = false;
+
   void takeFrom(_FrameScreen screen) {
     final changed =
         _takeTheOvers(screen.over) ||
@@ -2140,6 +2154,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     }
     _shown = screen.shown;
     _around = screen.around;
+    _drawnAsItsPrint = screen.drawnAsItsPrint;
     _asItStands = screen.asItStands;
     _ground = screen.ground;
     _cutAtCanvas = screen.cutAtCanvas;
@@ -2511,7 +2526,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
           corner: corner,
           holding: _holdingOn(corner),
           last: last,
-          sheetsOn: texture.sheetsOn,
+          sheetsOn: _drawnAsItsPrint ? null : texture.sheetsOn,
         )),
         drawnFor: _drawnFor(corner),
         place: _placeAt(offset),

@@ -200,6 +200,13 @@ class ContePictureLive extends StatelessWidget {
       // The frame its print is cut from: the print and the live one are
       // one picture (F-533-Q8).
       picture: panelFrame(picture.cut, picture.frame),
+      // And drawn as the print is, by the walk: the brush switch changes no
+      // pixel of it (conte-picture-display-Q1 「실시간 합성 (정확)」), where a
+      // sheet's tent, its screens laid first, parts by two levels. Nor
+      // does a page of them keep a world's sheet each — Q18 「one」 is the
+      // canvas's, which the hand pans and zooms (card the-galaxy-tab-
+      // canvas-went-slow-on-build-1095-Q18, its cost: one sheet).
+      drawnAsItsPrint: true,
       nodes: drawn.nodes,
       viewport: _onTheRaster(view, raster),
       landing: view.landing,
