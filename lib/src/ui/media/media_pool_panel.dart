@@ -750,7 +750,7 @@ class MediaPoolPanel extends StatelessWidget {
             line,
             drawn,
             (pitch: timelineLayerRowHeightIn(context), boxesTo: null),
-            _nameOf(context, line, drawn),
+            _nameOf(context, line, lines),
           ),
         ),
       ),
@@ -897,7 +897,7 @@ class MediaPoolPanel extends StatelessWidget {
             _pickedOn(
               tile,
               drawn,
-              _menusOf(tile, _gripOfLine(tile, shown, drawn)),
+              _menusOf(tile, _gripOfLine(tile, shown, tiles)),
             ),
           ),
         ),
@@ -1030,7 +1030,7 @@ class MediaPoolPanel extends StatelessWidget {
   Widget _nameOf(
     BuildContext context,
     MediaPoolLine line,
-    List<MediaPoolItem> drawn,
+    List<MediaPoolLine> drawn,
   ) => switch (line) {
     MediaPoolFileLine(:final asset, :final depth) => _gripOf(
       asset,
@@ -1061,7 +1061,7 @@ class MediaPoolPanel extends StatelessWidget {
     BuildContext context,
     MediaFolder folder,
     int depth,
-    List<MediaPoolItem> drawn,
+    List<MediaPoolLine> drawn,
   ) {
     final colorScheme = Theme.of(context).colorScheme;
     final verbs = folderVerbs;
@@ -1114,11 +1114,12 @@ class MediaPoolPanel extends StatelessWidget {
   );
 
   /// [child] as the grip that carries [folder] into another folder — and
-  /// the picks the pool [drawn] with it, lifted from one ([_carryOf]).
+  /// the picks of the lines the pool [drawn] with it, lifted from one
+  /// ([_carryOf]).
   Widget _folderGripOf(
     MediaFolder folder,
     Widget child,
-    List<MediaPoolItem> drawn,
+    List<MediaPoolLine> drawn,
   ) {
     final carry = _carryOf(MediaPoolFolderItem(folder.id), drawn);
     return _dragOf(
@@ -1127,11 +1128,11 @@ class MediaPoolPanel extends StatelessWidget {
         id: folder.id,
         name: folder.name,
         withIt: {
-          for (final item in carry.lifted)
-            if (item != MediaPoolFolderItem(folder.id)) item,
+          for (final line in carry.lifted)
+            if (line.item != MediaPoolFolderItem(folder.id)) line.item,
         },
       ),
-      (icon: mediaFolderIcon, name: folder.name),
+      carry.lifted,
       child,
       picked: carry.picked,
     );
@@ -1579,7 +1580,7 @@ class MediaPoolPanel extends StatelessWidget {
   Widget _gripOfLine(
     MediaPoolLine line,
     Widget child,
-    List<MediaPoolItem> drawn,
+    List<MediaPoolLine> drawn,
   ) => switch (line) {
     MediaPoolFileLine(:final asset) => _gripOf(asset, child, drawn),
     MediaPoolFolderLine(:final folder) => _folderGripOf(folder, child, drawn),
@@ -1588,36 +1589,33 @@ class MediaPoolPanel extends StatelessWidget {
   /// [child] as a drag source: dropping it on an SE block links the sound to
   /// that block's frame, and on a row places the file there. It lifts on the
   /// first move for every device (F-126, [OwningDraggable]) — from a pick,
-  /// with the picks the pool [drawn] ([_carryOf]).
-  Widget _gripOf(MediaAsset asset, Widget child, List<MediaPoolItem> drawn) {
+  /// with the picks of the lines the pool [drawn] ([_carryOf]).
+  Widget _gripOf(MediaAsset asset, Widget child, List<MediaPoolLine> drawn) {
     final carry = _carryOf(MediaPoolFileItem(asset.path), drawn);
     return _dragOf(
       'media-asset-row-${asset.path}',
       MediaAssetDragData(
         path: asset.path,
         name: asset.name,
-        lifted: carry.lifted,
+        lifted: [for (final line in carry.lifted) line.item],
       ),
-      (
-        icon: mediaAssetKindIcon(asset.kind, path: asset.path),
-        name: asset.name,
-      ),
+      carry.lifted,
       child,
       picked: carry.picked,
     );
   }
 
-  /// Whether [item] is picked, and the picks the pool [drawn] that a drag
-  /// lifting it lifts — in the pool's order, [item] among them.
+  /// Whether [item] is picked, and the lines the pool [drawn] whose picks a
+  /// drag lifting it lifts — in the pool's order, [item]'s among them.
   ///
   /// 🗣️F-702-Q5 (유저 2026-12-13, 「추천대로 레일처럼」): only a pick
   /// lifts — a drag from anything else sweeps the picks
   /// ([LayerRowDragTarget.selectOnly]). ⛔What the pool does not show is not
   /// carried — a folded folder's or another place's — as a rail's hidden
   /// rows are not.
-  ({bool picked, List<MediaPoolItem> lifted}) _carryOf(
+  ({bool picked, List<MediaPoolLine> lifted}) _carryOf(
     MediaPoolItem item,
-    List<MediaPoolItem> drawn,
+    List<MediaPoolLine> drawn,
   ) {
     final picked = picks.items.value.toSet();
     if (!picked.contains(item)) {
@@ -1626,20 +1624,20 @@ class MediaPoolPanel extends StatelessWidget {
     return (
       picked: true,
       lifted: [
-        for (final each in drawn)
-          if (picked.contains(each)) each,
+        for (final line in drawn)
+          if (picked.contains(line.item)) line,
       ],
     );
   }
 
   /// [child] lifted as [data] on the first move ([OwningDraggable]) when it
-  /// is [picked], the pool's chip — what it is, its name and the answer of
-  /// the place under it — at the pointer: a file's line and a folder's
-  /// alike.
+  /// is [picked], the pool's chips — one for each of the [lifted] lines,
+  /// what it is and its name, and the answer of the place under them — at
+  /// the pointer: a file's line and a folder's alike.
   Widget _dragOf<T extends Object>(
     String key,
     T data,
-    ({IconData icon, String name}) chip,
+    List<MediaPoolLine> lifted,
     Widget child, {
     required bool picked,
   }) => Builder(
@@ -1669,8 +1667,7 @@ class MediaPoolPanel extends StatelessWidget {
         // The chip is built in the drag overlay, which the verdict's scope
         // does not reach — so the line hands it the channel from here.
         feedback: MediaPoolDragChip(
-          icon: chip.icon,
-          name: chip.name,
+          items: [for (final line in lifted) mediaPoolDragChipOf(line)],
           verdict: MediaDropVerdictScope.maybeOf(context),
         ),
         childWhenDragging: Opacity(opacity: 0.4, child: child),

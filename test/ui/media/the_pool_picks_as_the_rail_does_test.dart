@@ -9,6 +9,8 @@ import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/timeline_selection_kind.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/media/media_asset_kind_icon.dart'
+    show mediaFolderIcon;
 import 'package:anicel/src/ui/media/media_drop_verdict.dart';
 import 'package:anicel/src/ui/media/media_pool_drag_chip.dart';
 import 'package:anicel/src/ui/media/media_pool_folder_doors.dart';
@@ -18,6 +20,8 @@ import 'package:anicel/src/ui/media/media_pool_picks.dart';
 import 'package:anicel/src/ui/media/media_pool_view.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
     show timelineRowSelectionBandDecoration;
+
+import '../../helpers/text_finders.dart';
 
 /// 🗣️F-702 ① (유저 2026-12-12): 「프리미어처럼 파일항목 누르면 선택된상태.
 /// 약간 우리 타임라인이랑 똑같이. 드래그해서 여러개 선택, 쉬프트로 범위 선택,
@@ -216,6 +220,70 @@ void main() {
       },
       {one, two, three},
     );
+  });
+
+  /// The names on the chips a held drag hangs at the pointer, top first.
+  List<String> chipNames(WidgetTester tester) {
+    final names = <String>[];
+    for (var index = 0; ; index += 1) {
+      final chip = find.descendant(
+        of: find.byType(MediaPoolDragChip),
+        matching: key('drag-chip-$index'),
+      );
+      if (chip.evaluate().isEmpty) {
+        return names;
+      }
+      names.add(
+        tester
+            .widget<Text>(find.descendant(of: chip, matching: find.anyText()))
+            .data!,
+      );
+    }
+  }
+
+  // 🗣️F-706 (유저 2026-12-14): 「미디어풀, 리스트보기든 아이콘보기든 여러개
+  // 선택하고 그랩하면 그랩ui에서 선택한것들 전부 보여야하는데 하나만 보임」.
+  for (final icons in const [false, true]) {
+    testWidgets('🎯a drag from a pick hangs a chip for every pick it '
+        'carries, in the pool\'s order — not the one pressed first '
+        '(${icons ? 'icon' : 'list'} view)', (tester) async {
+      final session = await pumpPool(tester, icons: icons, width: 340);
+      Finder at(String path) => icons ? box(path) : line(path);
+      await click(tester, at(two));
+      await click(tester, at(four), shift: true);
+      expect(picked(session), files([two, three, four]), reason: '⛔premise');
+
+      final hand = await drag(tester, at(three), tester.getCenter(key('elsewhere')));
+      expect(chipNames(tester), ['two', 'three', 'four']);
+      await hand.up();
+      await tester.pumpAndSettle();
+    });
+  }
+
+  testWidgets('a folder among the picks hangs its own chip — the folder\'s '
+      'glyph and its name', (tester) async {
+    final session = await pumpPool(tester);
+    final folder = session.mediaPool.addMediaFolder();
+    await tester.pumpAndSettle();
+    final name = session.mediaPool.mediaFolders
+        .singleWhere((each) => each.id == folder)
+        .name;
+    await click(tester, key('media-folder-name-${folder.value}'));
+    await click(tester, line(one), shift: true);
+    expect(picked(session).first, MediaPoolFolderItem(folder), reason: '⛔premise');
+
+    final hand = await drag(tester, line(one), tester.getCenter(key('elsewhere')));
+    expect(chipNames(tester), [name, 'one']);
+    expect(
+      tester
+          .widget<Icon>(
+            find.descendant(of: key('drag-chip-0'), matching: find.byType(Icon)),
+          )
+          .icon,
+      mediaFolderIcon,
+    );
+    await hand.up();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('in the icon view a sweep picks in reading order — along a '

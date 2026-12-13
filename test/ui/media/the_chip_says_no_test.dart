@@ -34,8 +34,9 @@ void main() {
         home: Scaffold(
           body: Center(
             child: MediaPoolDragChip(
-              icon: mediaAssetKindIcon(MediaAssetKind.audio),
-              name: 'door_close.mp3',
+              items: [
+                (icon: mediaAssetKindIcon(MediaAssetKind.audio), label: 'door_close.mp3'),
+              ],
               verdict: verdict,
             ),
           ),
@@ -209,10 +210,15 @@ void main() {
 
     for (final asset in [picture, sound]) {
       final row = find.byKey(ValueKey<String>('media-asset-row-${asset.path}'));
+      // Picked: a line lifts only from a pick (F-702-Q5), and its chip
+      // names what it lifts (F-706).
+      await tester.tapAt(tester.getCenter(row));
+      await tester.pump(const Duration(milliseconds: 500));
       final chip =
           tester.widget<Draggable<MediaAssetDragData>>(row).feedback
               as MediaPoolDragChip;
-      expect(chip.icon, mediaAssetKindIcon(asset.kind));
+      final icon = chip.items.single.icon;
+      expect(icon, mediaAssetKindIcon(asset.kind));
       expect(chip.verdict, same(verdict));
       expect(
         tester
@@ -220,7 +226,7 @@ void main() {
               find.descendant(of: row, matching: find.byType(Icon)).first,
             )
             .icon,
-        chip.icon,
+        icon,
       );
     }
   });
