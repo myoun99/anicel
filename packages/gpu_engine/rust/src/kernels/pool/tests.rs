@@ -5,6 +5,7 @@
 //! write path copies to, a pass reads and a readback reads.
 
 use std::sync::{Condvar, Mutex};
+use crate::told::Listener;
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
@@ -638,7 +639,7 @@ fn the_c_abi_stores_and_lets_go_as_the_pool_does() {
             2,
             pages.as_mut_ptr(),
             slots.as_mut_ptr(),
-            told_nothing,
+            Listener::of(told_nothing),
             0,
         );
         assert_eq!(stored, 2);
@@ -647,16 +648,16 @@ fn the_c_abi_stores_and_lets_go_as_the_pool_does() {
         assert!(gpu_engine_pool_release(pool, 0, 0));
         assert!(!gpu_engine_pool_release(pool, 0, 0), "let go twice");
         let again =
-            gpu_engine_pool_store(pool, engine, a, tiles.as_ptr(), 1, pages.as_mut_ptr(), slots.as_mut_ptr(), told_nothing, 0);
+            gpu_engine_pool_store(pool, engine, a, tiles.as_ptr(), 1, pages.as_mut_ptr(), slots.as_mut_ptr(), Listener::of(told_nothing), 0);
         assert_eq!((again, pages[0], slots[0]), (1, 0, 0));
-        let none = gpu_engine_pool_store(pool, engine, b, tiles.as_ptr(), 0, pages.as_mut_ptr(), slots.as_mut_ptr(), told_nothing, 0);
+        let none = gpu_engine_pool_store(pool, engine, b, tiles.as_ptr(), 0, pages.as_mut_ptr(), slots.as_mut_ptr(), Listener::of(told_nothing), 0);
         assert_eq!(none, 0);
         gpu_engine_pool_free(pool);
         gpu_engine_pool_free(std::ptr::null_mut());
         let full = gpu_engine_pool_new(engine, u64::MAX, 0);
         let cel = gpu_engine_pool_cel(full);
         let stored =
-            gpu_engine_pool_store(full, engine, cel, tiles.as_ptr(), 2, pages.as_mut_ptr(), slots.as_mut_ptr(), told_nothing, 0);
+            gpu_engine_pool_store(full, engine, cel, tiles.as_ptr(), 2, pages.as_mut_ptr(), slots.as_mut_ptr(), Listener::of(told_nothing), 0);
         assert_eq!(stored, 0, "a pool given no bytes stores none of the two");
         gpu_engine_pool_free(full);
     }
@@ -680,12 +681,12 @@ fn the_c_abi_moves_a_pool_s_bytes_counts_its_pages_and_gives_them_back() {
         let pool = gpu_engine_pool_new(engine, u64::MAX, 0);
         let cel = gpu_engine_pool_cel(pool);
         let none =
-            gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, pages.as_mut_ptr(), slots.as_mut_ptr(), told_nothing, 0);
+            gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, pages.as_mut_ptr(), slots.as_mut_ptr(), Listener::of(told_nothing), 0);
         assert_eq!(none, 0, "given no bytes, it stores none");
         assert_eq!(gpu_engine_pool_bytes(pool), 0);
         gpu_engine_pool_most_bytes(pool, u64::MAX);
         let one =
-            gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, pages.as_mut_ptr(), slots.as_mut_ptr(), told_nothing, 0);
+            gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, pages.as_mut_ptr(), slots.as_mut_ptr(), Listener::of(told_nothing), 0);
         assert_eq!(one, 1);
         assert_eq!(gpu_engine_pool_bytes(pool), (*pool).slots() as u64 * TILE_BYTES);
         assert!(read_back(&*pool, &[at(pages[0], slots[0])]) == bytes);
@@ -724,10 +725,10 @@ fn the_c_abi_keeps_a_pool_to_a_budget_in_the_os_s_place() {
         let cel = gpu_engine_pool_cel(pool);
         gpu_engine_pool_budget_instead(pool, 0);
         let none =
-            gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, pages.as_mut_ptr(), slots.as_mut_ptr(), told_nothing, 0);
+            gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, pages.as_mut_ptr(), slots.as_mut_ptr(), Listener::of(told_nothing), 0);
         assert_eq!(none, 0, "kept to nothing, it stores none");
         gpu_engine_pool_budget_instead(pool, i64::MAX);
-        let one = gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, pages.as_mut_ptr(), slots.as_mut_ptr(), told_nothing, 0);
+        let one = gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, pages.as_mut_ptr(), slots.as_mut_ptr(), Listener::of(told_nothing), 0);
         assert_eq!(one, 1, "kept to more than any device has, it stores");
         gpu_engine_pool_budget_instead(pool, -1);
         assert!((*pool).budget_instead.is_none(), "the OS's again");
@@ -803,7 +804,7 @@ fn the_c_abi_reads_back_the_tiles_its_words_name() {
     unsafe {
         let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
-        let stored = gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 2, pages.as_mut_ptr(), slots.as_mut_ptr(), told_nothing, 0);
+        let stored = gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 2, pages.as_mut_ptr(), slots.as_mut_ptr(), Listener::of(told_nothing), 0);
         assert_eq!(stored, 2);
         let words = [at(pages[1], slots[1]).word(), at(pages[0], slots[0]).word()];
         assert!(gpu_engine_pool_read(pool, engine, words.as_ptr(), 2, into.as_mut_ptr()));
@@ -918,7 +919,7 @@ fn the_c_abi_reads_out_the_tiles_its_words_name_and_who_asks_waits_for_no_gpu() 
         let cel = gpu_engine_pool_cel(pool);
         let (to_pages, to_slots) = (pages.as_mut_ptr(), slots.as_mut_ptr());
         let stored =
-            gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 2, to_pages, to_slots, told_nothing, 0);
+            gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 2, to_pages, to_slots, Listener::of(told_nothing), 0);
         assert_eq!(stored, 2);
         let words = [at(pages[1], slots[1]).word(), at(pages[0], slots[0]).word()];
         let readout = gpu_engine_pool_readout(pool, engine, words.as_ptr(), 2);
@@ -927,7 +928,7 @@ fn the_c_abi_reads_out_the_tiles_its_words_name_and_who_asks_waits_for_no_gpu() 
         let (each, to) = (TILE_BYTES, into.as_mut_ptr());
         assert!(!gpu_engine_readout_rows(readout, 0, each, each, 2, to, each), "not mapped yet");
         let waits = gpu_engine_waits_here();
-        gpu_engine_readout_map_then(engine, readout, told, 7);
+        gpu_engine_readout_map_then(engine, readout, Listener::of(told), 7);
         let (on, wait) = TOLD.told();
         assert_ne!(on, std::thread::current().id(), "told on the engine's thread");
         assert_eq!(wait, 7, "by the number it was asked under");
@@ -979,13 +980,13 @@ fn a_readout_whose_device_is_gone_is_told_all_the_same_and_its_rows_fail_by_why(
         let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         let stored =
-            gpu_engine_pool_store(pool, engine, cel, &bytes.as_ptr(), 1, &mut page, &mut slot, told_nothing, 0);
+            gpu_engine_pool_store(pool, engine, cel, &bytes.as_ptr(), 1, &mut page, &mut slot, Listener::of(told_nothing), 0);
         assert_eq!(stored, 1);
         let word = at(page, slot).word();
         let readout = gpu_engine_pool_readout(pool, engine, &word, 1);
         assert!(!readout.is_null(), "{}", last_error());
         gpu_engine_lose(engine, false);
-        gpu_engine_readout_map_then(engine, readout, told, 0);
+        gpu_engine_readout_map_then(engine, readout, Listener::of(told), 0);
         TOLD.told();
         let (each, to) = (TILE_BYTES, into.as_mut_ptr());
         assert!(!gpu_engine_readout_rows(readout, 0, each, each, 1, to, each));
@@ -1146,11 +1147,11 @@ fn a_store_tells_its_slot_while_the_engines_thread_stands_still() {
         let cel = gpu_engine_pool_cel(pool);
         // ⛔premise: a page with room — a page is made on the engine's
         // thread, which stands still below.
-        assert_eq!(gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, &mut page, &mut slot, read, 101), 1);
+        assert_eq!(gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, &mut page, &mut slot, Listener::of(read), 101), 1);
         assert_eq!(done_here(&*engine), Ok(()));
         assert_eq!(was_read(101), Some(true), "⛔premise: a copy is told");
         let stand = gpu_engine_stand_hold(engine);
-        assert_eq!(gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, &mut page, &mut slot, read, 102), 1);
+        assert_eq!(gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, &mut page, &mut slot, Listener::of(read), 102), 1);
         assert_eq!(was_read(102), None, "told its slot before its copy ran");
         assert!(gpu_engine_stand_let(stand), "the store waited for the engine's thread");
         assert_eq!(done_here(&*engine), Ok(()));
@@ -1184,7 +1185,7 @@ fn a_pool_full_by_its_bytes_says_so_while_the_engines_thread_stands_still() {
         let pool = gpu_engine_pool_new(engine, u64::MAX, 0);
         let cel = gpu_engine_pool_cel(pool);
         let stand = gpu_engine_stand_hold(engine);
-        assert_eq!(gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, &mut page, &mut slot, read, 301), 0);
+        assert_eq!(gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, &mut page, &mut slot, Listener::of(read), 301), 0);
         assert!(gpu_engine_stand_let(stand), "told after the thread stood");
         assert_eq!(done_here(&*engine), Ok(()));
         gpu_engine_pool_free(pool);
@@ -1216,11 +1217,11 @@ fn a_store_whose_copy_the_device_refuses_says_its_place_unwritten() {
         assert!(!engine.is_null(), "{}", last_error());
         let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
-        assert_eq!(gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, &mut page, &mut slot, read, 201), 1);
+        assert_eq!(gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, &mut page, &mut slot, Listener::of(read), 201), 1);
         assert_eq!(done_here(&*engine), Ok(()));
         assert_eq!(gpu_engine_pool_unwritten(pool, pages.as_mut_ptr(), slots.as_mut_ptr(), 2), 0, "⛔premise");
         gpu_engine_lose(engine, false);
-        assert_eq!(gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, &mut page, &mut slot, read, 202), 1);
+        assert_eq!(gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, &mut page, &mut slot, Listener::of(read), 202), 1);
         assert!(done_here(&*engine).is_err(), "the next done is told");
         assert_eq!(was_read(202), Some(false));
         assert_eq!(gpu_engine_pool_unwritten(pool, pages.as_mut_ptr(), slots.as_mut_ptr(), 2), 1);
@@ -1245,7 +1246,7 @@ unsafe fn stored_now(pool: *mut Pool, engine: *const Engine, cel: u32, bytes: &[
     // SAFETY: see the function's contract; `tiles`, `pages` and `slots`
     // hold `count` each.
     unsafe {
-        gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), count, pages.as_mut_ptr(), slots.as_mut_ptr(), told_nothing, 0)
+        gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), count, pages.as_mut_ptr(), slots.as_mut_ptr(), Listener::of(told_nothing), 0)
     }
 }
 
@@ -1795,7 +1796,7 @@ fn a_pool_folds_its_tiles_at_its_callers_word_and_its_thread_waits_for_no_page()
         (*engine).on_pages_thread(|| ());
         let ahead = (*pool).ahead_bytes();
         let first = numbered();
-        assert_eq!(gpu_engine_pool_fold(pool, engine, fold, 2, told, first), 2);
+        assert_eq!(gpu_engine_pool_fold(pool, engine, fold, 2, Listener::of(told), first), 2);
         // The pages' thread held: the fold, once run, is not told till the
         // page it asks for is made.
         let (open, wait) = held();
@@ -1818,7 +1819,7 @@ fn a_pool_folds_its_tiles_at_its_callers_word_and_its_thread_waits_for_no_page()
         // The third tile's run is on the page made: no page is asked for,
         // and its fold is told with the pages' thread held still.
         let second = numbered();
-        assert_eq!(gpu_engine_pool_fold(pool, engine, fold, 2, told, second), 1);
+        assert_eq!(gpu_engine_pool_fold(pool, engine, fold, 2, Listener::of(told), second), 1);
         assert_eq!(told_within(second, long), Some(true));
         // Its page of tiles gives its buffer back with the pages' thread
         // held still: the settle waits for no page let go.
@@ -1826,7 +1827,7 @@ fn a_pool_folds_its_tiles_at_its_callers_word_and_its_thread_waits_for_no_page()
         assert_eq!(((*pool).pages().len(), (*pool).ahead_bytes()), (2, ahead));
         assert_eq!(gpu_engine_pool_bytes(pool), page, "no tile lies on the page of tiles");
         open.send(()).expect("the pages' thread waits");
-        assert_eq!(gpu_engine_pool_fold(pool, engine, fold, 2, told, numbered()), 0);
+        assert_eq!(gpu_engine_pool_fold(pool, engine, fold, 2, Listener::of(told), numbered()), 0);
         assert_eq!(gpu_engine_pool_settle(pool, engine), 0);
         // No thread of the two waited for the GPU: not this one, nor the
         // engine's under a fold — what a body handed over waits there
@@ -1875,7 +1876,7 @@ fn a_fold_the_device_refuses_leaves_its_tiles_a_fold_s_to_take_again() {
         gpu_engine_lose(engine, false);
         for _ in 0..2 {
             let number = numbered();
-            assert_eq!(gpu_engine_pool_fold(pool, engine, fold, 2, told, number), 2);
+            assert_eq!(gpu_engine_pool_fold(pool, engine, fold, 2, Listener::of(told), number), 2);
             assert_eq!(told_within(number, long), Some(false));
             assert!((*pool).to_fold(usize::MAX).is_empty(), "in a fold's hand till it is settled");
             assert_eq!(gpu_engine_pool_settle(pool, engine), 0);
@@ -1941,7 +1942,7 @@ fn a_page_made_ahead_is_taken_though_the_pool_s_bytes_moved_since() {
     let number = numbered();
     // SAFETY: the kernels are let go after the fold is told, and `told`
     // is any thread's to call.
-    assert_eq!(unsafe { pool.folds_unwaited(&engine, &fold, &places, crate::kernels::pool::told_by(told, number)) }, 2);
+    assert_eq!(unsafe { pool.folds_unwaited(&engine, &fold, &places, crate::kernels::pool::told_by(Listener::of(told).now(), number)) }, 2);
     assert_eq!(told_within(number, Duration::from_secs(120)), Some(true));
     assert_eq!(pool.settles_unwaited(&engine), 2);
     assert_ne!(pool.bytes(), asked_at, "premise: a page of folded tiles taken since");

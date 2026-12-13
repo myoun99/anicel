@@ -20,6 +20,7 @@ use crate::kernels::composite::Composite;
 use crate::kernels::dab::abi::reported;
 use crate::kernels::pool::{Cel, Pool, Writing};
 use crate::kernels::write::Change;
+use crate::told::Listener;
 
 use super::glyphs::{Affine, Cluster, Faces, Family, Paint, Placed, Run, Shape, WEIGHTS};
 use super::mapped::mapped;
@@ -585,7 +586,7 @@ pub unsafe extern "C" fn gpu_engine_letters_land(
     places: *mut u32,
     changes: *mut u8,
     inks: *mut i32,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) -> isize {
     // SAFETY: see the function's contract.

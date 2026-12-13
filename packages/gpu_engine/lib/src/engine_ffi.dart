@@ -2558,6 +2558,67 @@ external void pluginMadeFree(Pointer<PluginMade> made);
 @Native<Size Function(Pointer<Uint8>, Size)>(symbol: 'gpu_engine_last_error')
 external int lastError(Pointer<Uint8> buffer, int capacity);
 
+@Native<Void Function()>(symbol: 'gpu_engine_the_app_goes')
+external void theAppGoes();
+
+@Native<
+  Bool Function(
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+    Uint32,
+  )
+>(symbol: 'gpu_engine_debug_told_after')
+external bool debugToldAfter(
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
+  int millis,
+);
+
+/// A bundle made off the app's isolates (rust/src/off.rs).
+final class MadeOff extends Opaque {}
+
+@Native<
+  Pointer<MadeOff> Function(
+    Pointer<Engine>,
+    Pointer<Uint8>,
+    Size,
+    Pointer<Void>,
+    Bool,
+    Pointer<Uint8>,
+    Size,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_made_off')
+external Pointer<MadeOff> madeOff(
+  Pointer<Engine> engine,
+  Pointer<Uint8> name,
+  int nameLength,
+  Pointer<Void> of,
+  bool flag,
+  Pointer<Uint8> source,
+  int sourceLength,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
+);
+
+@Native<Pointer<Void> Function(Pointer<MadeOff>)>(
+  symbol: 'gpu_engine_made_off_made',
+)
+external Pointer<Void> madeOffMade(Pointer<MadeOff> off);
+
+@Native<Size Function(Pointer<MadeOff>, Pointer<Uint8>, Size)>(
+  symbol: 'gpu_engine_made_off_refused',
+)
+external int madeOffRefused(
+  Pointer<MadeOff> off,
+  Pointer<Uint8> buffer,
+  int capacity,
+);
+
+@Native<Void Function(Pointer<MadeOff>)>(symbol: 'gpu_engine_made_off_free')
+external void madeOffFree(Pointer<MadeOff> off);
+
 @Native<Uint64 Function()>(symbol: 'gpu_engine_kernels_built_here')
 external int kernelsBuiltHere();
 

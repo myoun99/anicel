@@ -30,6 +30,7 @@ use super::{Dab, Edge, Paper, RoundProfile, Shape, Texture, Turn};
 use crate::device::{
     Encoding, Engine, Sent, hands_bytes, let_go, let_go_bytes, let_go_unwaited, on_thread_of,
 };
+use crate::told::Listener;
 use crate::{fail, take_last_error};
 use crate::kernels::cel_pixel::ink::InkBox;
 use crate::kernels::composite::abi::{MaskPlane, sampling};
@@ -830,7 +831,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_land_blur_unwaited(
     places: *mut u32,
     changes: *mut u8,
     inks: *mut i32,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) -> isize {
     // SAFETY: see the function's contract.
@@ -931,7 +932,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_land_unwaited(
     places: *mut u32,
     changes: *mut u8,
     inks: *mut i32,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) -> isize {
     // SAFETY: see the function's contract.
@@ -992,7 +993,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_tiles_told_unwaited(
     under: *const u32,
     count: usize,
     out: *mut *mut Finished,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) {
     // SAFETY: see the function's contract.
@@ -1454,7 +1455,7 @@ pub unsafe extern "C" fn gpu_engine_stamp_picture_read_unwaited(
     engine: *const Engine,
     picture: *const StampPicture,
     into: *mut u8,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) {
     // SAFETY: see the function's contract.
@@ -1594,7 +1595,7 @@ type Then = Box<dyn FnOnce(Option<Finished>) + Send>;
 pub(crate) unsafe fn told_body<Made, Work, Answer>(
     engine: &Engine,
     pages: &[wgpu::Buffer],
-    (told, number): (extern "C" fn(u64, bool), u64),
+    (told, number): (Listener, u64),
     work: Work,
     answer: Answer,
 ) -> impl FnOnce() -> Option<()> + Send + 'static + use<Made, Work, Answer>
@@ -1603,11 +1604,12 @@ where
     Work: FnOnce(&Engine, &[wgpu::Buffer], Box<dyn FnOnce(Option<Made>) + Send>) + 'static,
     Answer: FnOnce(&Engine, Option<Made>) -> bool + 'static,
 {
+    let told = told.now();
     let handed = Sent((engine.clone(), pages.to_vec(), work, answer));
     move || {
         let (engine, pages, work, answer) = handed.taken();
         let (hands, answer) = (engine.clone(), Sent(answer));
-        let then = move |made: Option<Made>| told(number, answer.taken()(&hands, made));
+        let then = move |made: Option<Made>| told.tell(number, answer.taken()(&hands, made));
         work(&engine, &pages, Box::new(then));
         Some(())
     }
@@ -1666,7 +1668,7 @@ pub unsafe extern "C" fn gpu_engine_stamp_finish_unwaited(
     mode: u32,
     mask: *const MaskPlane,
     out: *mut *mut Finished,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) {
     // SAFETY: see the function's contract.
@@ -1717,7 +1719,7 @@ pub unsafe extern "C" fn gpu_engine_stamp_finish_mask_unwaited(
     mode: u32,
     mask: *const MaskPlane,
     out: *mut *mut Finished,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) -> bool {
     // SAFETY: see the function's contract.
@@ -1809,7 +1811,7 @@ pub unsafe extern "C" fn gpu_engine_finished_land_unwaited(
     cel: u32,
     first: usize,
     places: *mut u32,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) -> usize {
     // SAFETY: see the function's contract.

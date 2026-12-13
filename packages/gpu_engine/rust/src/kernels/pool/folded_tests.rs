@@ -9,6 +9,7 @@
 //! buffer back, its slots the tiles' names still.
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use crate::told::Listener;
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -113,7 +114,7 @@ unsafe fn handed_on(
     number: u64,
 ) -> usize {
     // SAFETY: see the function's contract; `told` is any thread's to call.
-    unsafe { pool.folds_unwaited(engine, kernels, places, crate::kernels::pool::told_by(told, number)) }
+    unsafe { pool.folds_unwaited(engine, kernels, places, crate::kernels::pool::told_by(Listener::of(told).now(), number)) }
 }
 
 /// Hands over a fold of the tiles named at `places` and waits till it is
@@ -1020,7 +1021,7 @@ fn a_fold_that_finds_none_gives_back_the_pages_no_tile_lies_on() {
     assert_eq!(pool.bytes(), 9 * TILE_BYTES, "a let go gives no page back");
     // SAFETY: the pool and the engine are live, the kernels never let go;
     // a fold that hands nothing over calls `told` never.
-    let rested = |pool: &mut Pool| unsafe { gpu_engine_pool_fold(pool, engine, kernels(), usize::MAX, told, numbered()) };
+    let rested = |pool: &mut Pool| unsafe { gpu_engine_pool_fold(pool, engine, kernels(), usize::MAX, Listener::of(told), numbered()) };
     assert_eq!(rested(&mut pool), 0);
     assert_eq!((pool.pages()[0].size(), pool.bytes()), (NO_PAGE_BYTES, 6 * TILE_BYTES));
     assert!(read(&pool, &places[..2]) == Some(tiles[..2].concat()));
@@ -1054,7 +1055,7 @@ fn a_rest_gives_back_no_page_that_names_no_tile() {
     // names no tile — none lies on it, and none elsewhere is its.
     // SAFETY: the pool and the engine are live, the kernels never let go;
     // a fold that hands nothing over calls `told` never.
-    let rested = unsafe { gpu_engine_pool_fold(&mut pool, engine, kernels(), usize::MAX, told, numbered()) };
+    let rested = unsafe { gpu_engine_pool_fold(&mut pool, engine, kernels(), usize::MAX, Listener::of(told), numbered()) };
     assert_eq!(rested, 0);
     assert_eq!((pool.pages()[1].size(), pool.bytes()), (2 * TILE_BYTES, 4 * TILE_BYTES));
     let cel = pool.cel();
@@ -1091,7 +1092,7 @@ fn a_settle_s_tiles_whole_are_copied_though_its_put_fails() {
 fn asked_at_rest(pool: &mut Pool, number: u64) -> usize {
     // SAFETY: the pool and the rig's engine are live, the kernels never
     // let go, and `told` is any thread's to call.
-    unsafe { super::gpu_engine_pool_fold(pool, rig().engine, kernels(), usize::MAX, told, number) }
+    unsafe { super::gpu_engine_pool_fold(pool, rig().engine, kernels(), usize::MAX, Listener::of(told), number) }
 }
 
 /// A pool of pages of four tiles and `most_bytes` at most, three tiles

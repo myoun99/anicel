@@ -3,6 +3,7 @@
 //! why). How the executor lays it is composite's tests'.
 
 use std::sync::OnceLock;
+use crate::told::Listener;
 
 use super::{Gradient, Paint, Shape, Source, StampLanding, Stamped, Stamps};
 use crate::device::{Encoding, Engine};
@@ -1044,7 +1045,7 @@ fn a_pictures_pixels_told_are_its_waited_ones_after_no_wait() {
     let waits = gpu_engine_waits_here();
     let (number, mut into) = (numbered(), vec![0xAAu8; rgba.len()]);
     // SAFETY: both are live till it is told, and `into` holds the picture.
-    unsafe { gpu_engine_stamp_picture_read_unwaited(engine, picture, into.as_mut_ptr(), told, number) };
+    unsafe { gpu_engine_stamp_picture_read_unwaited(engine, picture, into.as_mut_ptr(), Listener::of(told), number) };
     assert_eq!(told_within(number, Duration::from_secs(30)), Some(true), "{}", last_error());
     // What a body handed over counts here once it has run: a call behind
     // it, on the same thread, is answered once it has.

@@ -4,6 +4,7 @@
 //! (`kernels/mod.rs`).
 
 use std::sync::OnceLock;
+use crate::told::Listener;
 
 use std::time::Duration;
 
@@ -99,7 +100,7 @@ fn told_runs(
             height,
             &raw mut out,
             &raw mut count,
-            told,
+            Listener::of(told),
             number,
         );
     }

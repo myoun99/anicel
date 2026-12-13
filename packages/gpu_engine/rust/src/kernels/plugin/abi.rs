@@ -19,6 +19,7 @@ use crate::kernels::effects::blur::TileRect;
 use crate::kernels::pool::{Cel, Pool};
 use crate::kernels::shared::{q, sixteen_bit};
 use crate::kernels::write::Change;
+use crate::told::Listener;
 
 /// A value's kind, which says how its four doubles become the four words
 /// the plugin reads (prelude.wgsl's `AnicelFrame`): a whole number — a
@@ -275,7 +276,7 @@ pub unsafe extern "C" fn gpu_engine_plugin_render_read_unwaited(
     rect: *mut i32,
     far: *mut u32,
     out: *mut *mut PluginMade,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) -> bool {
     // SAFETY: see the function's contract.

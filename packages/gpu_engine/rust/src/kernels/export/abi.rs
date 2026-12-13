@@ -23,6 +23,7 @@ use crate::device::{Engine, let_go};
 use crate::fail;
 use crate::kernels::shared::{Counted, buffer_holds};
 use crate::platform::Surface;
+use crate::told::Listener;
 
 /// The export's passes, compiled ahead by the app once what a hand needs
 /// is ([`gpu_engine_export_warm`]), and where one is first asked till
@@ -628,14 +629,15 @@ pub unsafe extern "C" fn gpu_engine_readout_map(engine: *const Engine, readout: 
 pub unsafe extern "C" fn gpu_engine_readout_map_then(
     engine: *const Engine,
     readout: *mut Readout,
-    then: extern "C" fn(u64, bool),
+    then: Listener,
     wait: u64,
 ) {
     // SAFETY: see the function's contract.
     let (engine, readout) = unsafe { (&*engine, &mut *readout) };
+    let then = then.now();
     engine.on_thread(|| {
         // SAFETY: the readout is the caller's to leave alone (the contract).
-        unsafe { readout.map_then(engine, move |mapped| then(wait, mapped)) };
+        unsafe { readout.map_then(engine, move |mapped| then.tell(wait, mapped)) };
     })
 }
 

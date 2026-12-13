@@ -16,6 +16,7 @@ use crate::device::{Engine, Sent, let_go, let_go_unwaited};
 use crate::fail;
 use crate::kernels::timeline::wave::{WavePeaks, WaveTile, WaveView, Waved};
 use crate::platform::surface_format;
+use crate::told::Listener;
 
 use super::lay::{GridLay, Laid};
 use super::{ATLAS_SIDE, Drawn, GridPicture, GridTile, Put, drawn_on_cpu};
@@ -350,7 +351,7 @@ pub unsafe extern "C" fn gpu_engine_grid_flush(
     views: *const i32,
     wave_count: usize,
     letters: u64,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) -> bool {
     // SAFETY: see the function's contract.
@@ -381,6 +382,7 @@ pub unsafe extern "C" fn gpu_engine_grid_flush(
         peaks: copied(peaks, wave_count),
         views: copied(views, 11 * wave_count),
     };
+    let told = told.now();
     let handed = Sent((grid, wave, engine.clone(), batch));
     engine.posted(move || {
         let (grid, wave, engine, batch) = handed.taken();
@@ -388,7 +390,7 @@ pub unsafe extern "C" fn gpu_engine_grid_flush(
         // contract).
         let (grid, wave) = unsafe { (&*grid, &*wave) };
         let drew = grid.flushed(wave, &engine, &batch);
-        told(number, drew.is_some());
+        told.tell(number, drew.is_some());
         drew
     });
     true

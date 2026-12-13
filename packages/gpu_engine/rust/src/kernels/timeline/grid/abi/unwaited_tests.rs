@@ -96,7 +96,7 @@ impl Own {
                 std::ptr::null(),
                 0,
                 under,
-                told,
+                Listener::of(told),
                 number,
             )
         };

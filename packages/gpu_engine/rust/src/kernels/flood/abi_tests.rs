@@ -138,7 +138,7 @@ fn pressed(picture: *const Shown, (x, y): (i32, i32), knobs: Knobs) -> Option<Re
     unsafe {
         let out = &raw mut out;
         gpu_engine_flood_fill_unwaited(
-            floods(), engine, picture, x, y, tolerance, gap, expand, anti_alias, out, told,
+            floods(), engine, picture, x, y, tolerance, gap, expand, anti_alias, out, Listener::of(told),
             number,
         );
     }

@@ -4,6 +4,7 @@
 //! over clear, and what it cannot keep or draw is refused with why.
 
 use super::*;
+use crate::told::Listener;
 use crate::device::storage_texture;
 use crate::kernels::timeline::wave::WaveView;
 use crate::kernels::timeline::grid::GridPicture;
@@ -87,7 +88,7 @@ fn through_the_abi(peaks: &[u16], lanes: usize, view: &WaveView, (width, height)
             words.as_ptr(),
             1,
             1,
-            told,
+            Listener::of(told),
             number,
         )
     };

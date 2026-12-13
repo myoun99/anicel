@@ -70,6 +70,7 @@ use crate::kernels::export::abi::{Readout, readout};
 use crate::kernels::shared::room;
 use crate::kernels::write::Write;
 use crate::platform::{self, VideoMemory};
+use crate::told::Listener;
 
 pub(crate) use folded::{FoldTold, Lying, Taken, gathered_as_they_lie, told_by};
 use folded::{Arena, Foldings};
@@ -969,9 +970,10 @@ impl Pool {
         &mut self,
         engine: &Engine,
         (cel, count): (Cel, usize),
-        (told, number): (extern "C" fn(u64, bool), u64),
+        (told, number): (Listener, u64),
         put: impl FnOnce(&Engine, &Writing) -> Option<()> + 'static,
     ) -> Vec<TileAt> {
+        let told = told.now();
         let places = self.places(engine, cel, count);
         if places.is_empty() {
             return places;
@@ -980,7 +982,7 @@ impl Pool {
         engine.posted(move || {
             let (engine, writing, put) = handed.taken();
             let put = put(&engine, &writing);
-            told(number, put.is_some());
+            told.tell(number, put.is_some());
             put
         });
         places
@@ -2246,7 +2248,7 @@ pub unsafe extern "C" fn gpu_engine_pool_store(
     count: usize,
     pages: *mut u16,
     slots: *mut u16,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) -> usize {
     // SAFETY: see the function's contract.
@@ -2327,14 +2329,14 @@ pub unsafe extern "C" fn gpu_engine_pool_fold(
     engine: *const Engine,
     fold: *const Fold,
     most: usize,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) -> usize {
     // SAFETY: see the function's contract.
     let (pool, engine) = unsafe { (&mut *pool, &*engine) };
     // SAFETY: `fold` is alive till `told` is called, and `told` is one any
     // thread may call (the function's contract).
-    unsafe { pool.folds_next_unwaited(engine, fold, most, told_by(told, number)) }
+    unsafe { pool.folds_next_unwaited(engine, fold, most, told_by(told.now(), number)) }
 }
 
 /// Gives the tiles the folds told have folded their places, and hands

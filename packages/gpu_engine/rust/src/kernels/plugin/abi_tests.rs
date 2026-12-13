@@ -5,6 +5,7 @@
 
 use std::sync::mpsc;
 use std::time::Duration;
+use crate::told::Listener;
 
 use super::abi::{
     Asked, CHANNELS, FIXED, WHOLE, gpu_engine_plugin_free, gpu_engine_plugin_made_free, gpu_engine_plugin_made_land,
@@ -167,7 +168,7 @@ impl Opened {
                 rect.as_mut_ptr(),
                 &mut far,
                 &mut made,
-                told,
+                Listener::of(told),
                 number,
             )
         };

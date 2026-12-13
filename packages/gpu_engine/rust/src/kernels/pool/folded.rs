@@ -51,6 +51,7 @@ use crate::device::{Engine, Sent};
 use crate::kernels::composite::{FOLDED, GRANULE_BYTES, NO_TILE, TILE_BYTES, TileAt};
 use crate::kernels::fold::{Fold, Folded};
 use crate::kernels::shared::{Copied, copied, kept_or_made};
+use crate::told::Telling;
 
 /// The most a page of folded tiles holds: the granules a folded place's
 /// number names under its bit ([`FOLDED`]) — 32 MiB.
@@ -365,9 +366,11 @@ impl Foldings {
 pub(crate) type FoldTold = Arc<dyn Fn(bool) + Send + Sync>;
 
 /// The telling of a fold a caller over the C ABI asked for: `told`, with
-/// the `number` it gave the fold (`gpu_engine_pool_fold`).
-pub(crate) fn told_by(told: extern "C" fn(u64, bool), number: u64) -> FoldTold {
-    Arc::new(move |worked| told(number, worked))
+/// the `number` it gave the fold (`gpu_engine_pool_fold`) — ⚠️made for
+/// the app as the caller asked ([`crate::told::Listener::now`]), wherever
+/// this runs.
+pub(crate) fn told_by(told: Telling, number: u64) -> FoldTold {
+    Arc::new(move |worked| told.tell(number, worked))
 }
 
 struct Room {

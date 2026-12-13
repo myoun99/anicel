@@ -111,7 +111,7 @@ fn batch_under(
             views.as_ptr(),
             sounds.len(),
             under,
-            told,
+            Listener::of(told),
             number,
         )
     };

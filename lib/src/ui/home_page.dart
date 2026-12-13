@@ -7,6 +7,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:flutter/gestures.dart'
     show GestureBinding, PointerDownEvent, PointerEvent;
 import 'package:flutter/services.dart' show HardwareKeyboard, SystemNavigator;
+import 'package:gpu_engine/gpu_engine.dart' show GpuEngine;
 
 import '../core/press_aftermath.dart';
 
@@ -2119,12 +2120,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// own question again instead — a-lost-gpu-leaves-the-window-unpainted-Q5
   /// (유저 2026-11-18, read by 관제 as the card's dismiss): [닫기] takes it
   /// down, and the X brings it back.
+  ///
+  /// 🚨An exit granted tells the engine the app goes ([GpuEngine.theAppGoes])
+  /// before the app does: macOS and Linux shut the engine down — its isolate,
+  /// then the VM — with no plugin told, and a kernel the engine still
+  /// compiles would tell a gone isolate, which ends the process (card
+  /// a-closing-app-waits-out-the-kernels-it-compiles-ahead). ⛔Not at the
+  /// back-button gate ([_confirmSystemExit]): an Android app that leaves
+  /// may keep its isolate, and what it waits for would never come.
   Future<AppExitResponse> _handleExitRequested() async {
     if (LostScreen.hasGone) {
       _keepTheWorkOfALostScreen();
       return AppExitResponse.cancel;
     }
-    return await _closing() ? AppExitResponse.exit : AppExitResponse.cancel;
+    if (!await _closing()) {
+      return AppExitResponse.cancel;
+    }
+    GpuEngine.theAppGoes();
+    return AppExitResponse.exit;
   }
 
   /// Whether the app may close ([_mayLeaveForGood]) — and when it may, its

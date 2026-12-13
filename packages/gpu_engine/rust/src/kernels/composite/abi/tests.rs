@@ -1218,7 +1218,7 @@ fn a_screen_is_weighed_as_its_tiles_lie_once_a_rest_s_folds_are_through() {
         let weighed = || screens.map(|screen| gpu_engine_screen_bytes(screen));
         assert_eq!(weighed(), [2 * TILE_BYTES, 0], "the premise: as they were made");
         let rest = folded_tests::numbered();
-        gpu_engine_pictures_rest(&engine, folded_tests::told, rest);
+        gpu_engine_pictures_rest(&engine, Listener::of(folded_tests::told), rest);
         let told = folded_tests::told_within(rest, A_REST_S_FOLDS);
         assert_eq!(told, Some(true), "the rest tells its caller the pictures were weighed again");
         let folded = engine.pictures.held_bytes();
@@ -1262,7 +1262,7 @@ fn a_plan_is_weighed_on_the_engines_thread_behind_what_was_composed_before_it() 
         let told = || std::mem::take(&mut *WEIGHS_TOLD.lock().unwrap_or_else(PoisonError::into_inner));
         assert_eq!(gpu_engine_plan_weighed(plan), -1, "before any weigh");
         let open = held(&engine);
-        gpu_engine_plan_weigh(plan, &engine, &pool, extent.as_ptr(), told_a_weigh, 7);
+        gpu_engine_plan_weigh(plan, &engine, &pool, extent.as_ptr(), Listener::of(told_a_weigh), 7);
         assert_eq!((gpu_engine_plan_weighed(plan), told()), (-1, vec![]), "nothing is weighed on its caller's thread");
         open.send(()).expect("the engine's thread waits");
         done_here(&engine).expect("weighed");
@@ -1270,7 +1270,7 @@ fn a_plan_is_weighed_on_the_engines_thread_behind_what_was_composed_before_it() 
         let screen = gpu_engine_screen_new(&engine, extent.as_ptr(), 1.0);
         let open = held(&engine);
         gpu_engine_screen_compose(screen, &composite, &engine, &pool, plan, extent.as_ptr());
-        gpu_engine_plan_weigh(plan, &engine, &pool, extent.as_ptr(), told_a_weigh, 8);
+        gpu_engine_plan_weigh(plan, &engine, &pool, extent.as_ptr(), Listener::of(told_a_weigh), 8);
         assert_eq!(gpu_engine_screen_bytes(screen), 0, "premise: the compose is on its way still");
         open.send(()).expect("the engine's thread waits");
         done_here(&engine).expect("composed and weighed");
@@ -1281,7 +1281,7 @@ fn a_plan_is_weighed_on_the_engines_thread_behind_what_was_composed_before_it() 
             "behind the compose: its picture's tiles are held"
         );
         gpu_engine_screen_free(screen);
-        gpu_engine_plan_weigh(plan, &engine, &pool, extent.as_ptr(), told_a_weigh, 9);
+        gpu_engine_plan_weigh(plan, &engine, &pool, extent.as_ptr(), Listener::of(told_a_weigh), 9);
         done_here(&engine).expect("let go and weighed");
         assert_eq!((gpu_engine_plan_weighed(plan), told()), (2, vec![(9, true)]), "its picture let go: made again");
         gpu_engine_plan_free(plan);
@@ -1328,7 +1328,7 @@ fn a_compose_is_told_by_the_stamps_as_it_was_called() {
         assert!(gpu_engine_pool_release(&mut pool, at[0].page, at[0].slot));
         let (mut page, mut slot) = (u16::MAX, u16::MAX);
         let tiles = [next.as_ptr()];
-        let stored = gpu_engine_pool_store(&mut pool, &engine, cel.0, tiles.as_ptr(), 1, &mut page, &mut slot, told_nothing, 0);
+        let stored = gpu_engine_pool_store(&mut pool, &engine, cel.0, tiles.as_ptr(), 1, &mut page, &mut slot, Listener::of(told_nothing), 0);
         assert_eq!((stored, page, slot), (1, at[0].page, at[0].slot), "premise: the slot let go is handed out again");
         gpu_engine_screen_compose(screens[1], &composite, &engine, &pool, plan, extent.as_ptr());
         open.send(()).expect("the engine's thread waits");

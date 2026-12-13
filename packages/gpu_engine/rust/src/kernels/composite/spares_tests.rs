@@ -7,6 +7,7 @@
 use super::abi::{
     gpu_engine_pictures_give_back, gpu_engine_pictures_idle_bytes, gpu_engine_pictures_rest,
 };
+use crate::told::Listener;
 use crate::kernels::pool::folded_tests::{numbered, told};
 use super::chained_tests::{
     Laying, OWN, RECT, TILES, across, close, closed_as_a_row, held_chain, lensed,
@@ -238,7 +239,7 @@ fn a_rest_is_taken_behind_the_composes_handed_over_before_it() {
         Some(())
     });
     // SAFETY: as above.
-    unsafe { gpu_engine_pictures_rest(&engine, told, numbered()) };
+    unsafe { gpu_engine_pictures_rest(&engine, Listener::of(told), numbered()) };
     // SAFETY: `stand` is let go of once.
     assert!(unsafe { gpu_engine_stand_let(stand) }, "⛔premise: both handed over behind the stand");
     engine.on_thread(|| ());

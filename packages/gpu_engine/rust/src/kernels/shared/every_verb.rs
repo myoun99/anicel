@@ -29,7 +29,7 @@ use super::source_scan::{Verb, hands_out_bytes, verbs};
 /// The verbs handed the engine that stay on their caller's thread, each
 /// with why: none takes the device in hand, and none hands the engine's
 /// thread anything it waits for.
-const ON_THEIR_CALLERS: [(&str, &str); 24] = [
+const ON_THEIR_CALLERS: [(&str, &str); 25] = [
     ("gpu_engine_adapter_name", "the adapter's own word of itself: no device is asked"),
     (
         "gpu_engine_video_memory",
@@ -133,13 +133,20 @@ const ON_THEIR_CALLERS: [(&str, &str); 24] = [
          ahead is handed there to go (`Pool::let_the_page_ahead_go`). The app asks it on the \
          UI's thread as a project opens",
     ),
+    (
+        "gpu_engine_made_off",
+        "hands the engine to a thread of its own, which makes the bundle by the bundle's own \
+         verb — each through its door (`off::Bundle::made`): none of the device is in hand \
+         where it is called, and the app's isolate stands in no call while it compiles (card \
+         a-closing-app-waits-out-the-kernels-it-compiles-ahead)",
+    ),
 ];
 
 /// The verbs handed neither the engine nor a thing to free that have no
 /// hand on the device — each named, under why: its body was read for it
 /// (2026-11-14), and a verb that comes after is read for it before it is
 /// written here.
-const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 18] = [
+const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 20] = [
     (
         "throws the composite's own switch (`Composite::window`), an atomic of its own: the \
          screen throws it on the UI's thread at each show, where a frame is built",
@@ -317,6 +324,19 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 18] = [
          draws a stand-in and a grip in its paint (card a-fast-vertical-timeline-scroll-paints-\
          row-pictures-a-notch-behind-their-labels Q3)",
         &["gpu_engine_grid_cpu_draw"],
+    ),
+    (
+        "the engine's one door to the app (`told`): a count under a lock of its own, which a \
+         telling holds while it hands its number to the app's listener — no device is asked. \
+         The app's plugin goes through it on the platform thread as Flutter lets go of it; a \
+         test's telling waits on a thread of its own",
+        &["gpu_engine_the_app_goes", "gpu_engine_debug_told_after"],
+    ),
+    (
+        "reads what a bundle made off the app's isolates came to (`off::MadeOff`): an atomic \
+         and a lock of its own, written by its thread before its number is told — no device \
+         is asked",
+        &["gpu_engine_made_off_made", "gpu_engine_made_off_refused"],
     ),
 ];
 

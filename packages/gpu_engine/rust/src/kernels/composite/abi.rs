@@ -33,6 +33,7 @@ use crate::kernels::plugin::Pace;
 use crate::kernels::pool::{Lying, Pool, Stamps, Taken, Weighs, told_by};
 use crate::kernels::shared::{Counted, ResampleMap, ResampleMode, words_buffer};
 use crate::platform::surface_format;
+use crate::told::Listener;
 
 use super::held::{HeldChains, held_bytes};
 use super::kept::Kept;
@@ -714,11 +715,12 @@ pub unsafe extern "C" fn gpu_engine_plan_weigh(
     engine: *const Engine,
     pool: *const Pool,
     extent: *const i32,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) {
     // SAFETY: see the function's contract.
     let (extent, pool) = unsafe { (*extent.cast::<[i32; 4]>(), (*pool).taken()) };
+    let told = told.now();
     let handed = Sent((plan, engine));
     // SAFETY: see the function's contract.
     unsafe { &*engine }.posted(move || {
@@ -729,7 +731,7 @@ pub unsafe extern "C" fn gpu_engine_plan_weigh(
         let tiles = plan.laid_as_taken(&pool, |laid| Kept::tiles_made(laid, extent, &engine.pictures));
         let weighed = tiles.map_or(-1, |tiles| i64::try_from(tiles).unwrap_or(i64::MAX));
         plan.weighed.0.store(weighed, Ordering::Relaxed);
-        told(number, tiles.is_some());
+        told.tell(number, tiles.is_some());
         Some(())
     });
 }
@@ -1811,9 +1813,10 @@ pub unsafe extern "C" fn gpu_engine_pictures_give_back(engine: *const Engine, mo
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_pictures_rest(
     engine: *const Engine,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) {
+    let told = told.now();
     let handed = Sent(engine);
     // SAFETY: see the function's contract.
     unsafe { &*engine }.posted(move || {

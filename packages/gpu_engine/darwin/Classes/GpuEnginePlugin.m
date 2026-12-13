@@ -2,6 +2,7 @@
 
 #import <CoreVideo/CoreVideo.h>
 
+#include <dlfcn.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -64,6 +65,26 @@ static NSMutableDictionary<NSNumber*, GpuEngineSharedTexture*>* gRegistered;
 + (void)registerWithRegistrar:(NSObject<FlutterPluginRegistrar>*)registrar {
   gTextures = [registrar textures];
   gRegistered = [NSMutableDictionary dictionary];
+  // Published, so that the engine lets go of it by name
+  // (detachFromEngineForRegistrar:).
+  [registrar publish:[[GpuEnginePlugin alloc] init]];
+}
+
+// The app goes — passed to the engine's one door (rust/src/told.rs), which
+// tells its isolate nothing after: a listener called once its isolate has
+// gone ends the process. iOS lets go of its plugins first as its engine
+// goes (FlutterEngine.mm, dealloc), before its isolate. ⚠️macOS shuts its
+// engine down as the app terminates with no plugin told
+// (applicationWillTerminate:): the app's exit tells the door there
+// (lib/src/ui/home_page.dart, _handleExitRequested). The engine's library
+// is looked up in the process, never loaded.
+- (void)detachFromEngineForRegistrar:
+    (NSObject<FlutterPluginRegistrar>*)registrar {
+  void (*goes)(void) =
+      (void (*)(void))dlsym(RTLD_DEFAULT, "gpu_engine_the_app_goes");
+  if (goes != NULL) {
+    goes();
+  }
 }
 
 @end

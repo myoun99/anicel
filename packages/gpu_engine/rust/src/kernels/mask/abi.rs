@@ -19,6 +19,7 @@ use crate::device::{Engine, Sent, hands_bytes, let_go, let_go_bytes, on_thread_o
 use crate::kernels::dab::abi::told_body;
 use crate::fail;
 use crate::kernels::composite::abi::MaskPlane;
+use crate::told::Listener;
 
 /// The selection's passes — its hard mask's and its finishing's —, compiled
 /// together: what the app compiles once.
@@ -396,7 +397,7 @@ pub unsafe extern "C" fn gpu_engine_selection_runs_unwaited(
     height: u32,
     out: *mut *mut SelectionRuns,
     ends: *mut usize,
-    told: extern "C" fn(u64, bool),
+    told: Listener,
     number: u64,
 ) {
     // SAFETY: see the function's contract — copied before it returns.

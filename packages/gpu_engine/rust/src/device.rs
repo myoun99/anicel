@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use crate::clock::Clock;
 use crate::kernels::shared::{Counted, built_here, put_built_here};
 use crate::submits::Submits;
+use crate::told::Listener;
 use crate::took::Took;
 use crate::{copy_out, fail, last_error, platform, put_last_error, take_last_error};
 
@@ -3813,11 +3814,12 @@ pub unsafe extern "C" fn gpu_engine_took(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_done_then(
     engine: *const Engine,
-    then: extern "C" fn(u64, bool),
+    then: Listener,
     wait: u64,
 ) {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
+    let then = then.now();
     let (ended, went) = (engine.ended.clone(), engine.waits_went.clone());
     engine.done_waited(WAIT_LIMIT, move |done| {
         match &done {
@@ -3828,7 +3830,7 @@ pub unsafe extern "C" fn gpu_engine_done_then(
                 ended.kept().insert(wait, why.clone());
             }
         }
-        then(wait, done.is_ok());
+        then.tell(wait, done.is_ok());
     });
 }
 
@@ -4102,6 +4104,7 @@ pub unsafe extern "C" fn gpu_engine_apart_held(engine: *const Engine) -> u64 {
 mod tests {
     use super::{Apart, Engine, asked, gpu_engine_close, opened, used};
     use crate::testing::{a_device_of_its_own, done_here, first_engine};
+    use crate::told::Listener;
     use crate::{fail, last_error};
 
     #[test]
@@ -4513,7 +4516,7 @@ mod tests {
         buffer.map_async(wgpu::MapMode::Read, .., move |_| std::thread::sleep(in_the_driver));
         let wait = 0x5eed_0001;
         // SAFETY: `engine` is live; `then` any thread may call.
-        unsafe { gpu_engine_done_then(engine, then, wait) };
+        unsafe { gpu_engine_done_then(engine, Listener::of(then), wait) };
         std::thread::sleep(stood);
         // SAFETY: `stand` is let go of once.
         assert!(unsafe { gpu_engine_stand_let(stand) }, "⛔premise: the wait stood behind the stand");
