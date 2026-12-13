@@ -300,6 +300,26 @@ void main() {
       expect(heading(tester), shelf);
     });
 
+    // The card on-windows-a-jis-symbol-key-is-named-by-its-us-twin: a key
+    // of the drawing is the key a binding names — JIS's ^ is `caret`, not
+    // the `quoteSingle` Windows hands it as.
+    testWidgets('on JIS the ^ key is ^: a row dropped on it takes ^, and it '
+        'pressed again lets the search by ^ go', (tester) async {
+      final bindings = await pump(tester, machine: KeyboardBoard.jis);
+      final shelf = heading(tester);
+
+      await dragRowOnto(tester, bindings, brush, 'caret');
+      expect(
+        bindings.activatorsFor(brush).map(singleActivatorLabel),
+        contains('^'),
+      );
+      expect(heading(tester), contains('^'));
+
+      await tester.tap(capFinder('caret'));
+      await tester.pump();
+      expect(heading(tester), shelf);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
     testWidgets('a row dropped on a key takes that key, one more of its own, '
         'and the list shows what holds it', (tester) async {
       final bindings = await pump(tester, machine: KeyboardBoard.us);
