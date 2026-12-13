@@ -1967,7 +1967,14 @@ void main() {
   /// when the shot's name tags left its rows for a picture of their own.
   /// 🔬`clean_code_diff` over master (`2e4baa602`), the lane rebased on it,
   /// names that one gone and nothing added.
-  const longBodies = 397;
+  ///
+  /// ⚠️397 → 398 on 2026-12-14, one named as the rule above asks:
+  /// `MemorySettingsSectionState._namedFor` — F-696-Q1 a (유저 「툴팁도
+  /// a로」): every name of the memory tab with what it counts, a list read
+  /// top to bottom, one arm a row. 🔬`clean_code_diff` over master
+  /// (`18a355726`), the lane rebased on it, names that one added and
+  /// nothing gone.
+  const longBodies = 398;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///
