@@ -7,6 +7,7 @@
 // answer did not spell out (ShortcutShelf's ⚠️) and one row of every shelf
 // besides, so a row filed on the wrong shelf is a red line here.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/brush_blend_mode.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
 import 'package:anicel/src/models/layer_effect.dart' show EffectKind;
@@ -14,6 +15,7 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart' show CanvasTool;
 import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
 import 'package:anicel/src/ui/shortcuts/shortcut_shelf.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
 
 ShortcutShelf shelfOf(String id) =>
     editorActionDefinitions.singleWhere((row) => row.id == id).shelf;
@@ -33,10 +35,17 @@ void main() {
       ShortcutShelf.edit,
       ShortcutShelf.view,
     ]);
+    // 🗣️the-shortcut-window-reads-like-the-pros-Q1 a (유저 2026-12-13):
+    // 「알약」 단을 없애고 대상 이름으로 — the pills on the place itself.
     expect(ShortcutShelf.timeline.shelves, [
       ShortcutShelf.moves,
       ShortcutShelf.playback,
-      ShortcutShelf.pills,
+      ShortcutShelf.cutPill,
+      ShortcutShelf.layerPill,
+      ShortcutShelf.framePill,
+      ShortcutShelf.fxPill,
+      ShortcutShelf.sharedPill,
+      ShortcutShelf.colourEdit,
       ShortcutShelf.layerHeader,
       ShortcutShelf.timelineBar,
     ]);
@@ -58,18 +67,43 @@ void main() {
       ShortcutShelf.panels,
       ShortcutShelf.debug,
     ]);
-    expect(ShortcutShelf.pills.path, [
+    expect(ShortcutShelf.cutPill.path, [
       ShortcutShelf.timeline,
-      ShortcutShelf.pills,
-    ]);
-    expect(ShortcutShelf.pills.shelves, [
       ShortcutShelf.cutPill,
-      ShortcutShelf.layerPill,
-      ShortcutShelf.framePill,
-      ShortcutShelf.fxPill,
-      ShortcutShelf.sharedPill,
-      ShortcutShelf.colourEdit,
     ]);
+  });
+
+  test('🗣️-Q1 a: no shelf is called a pill in any language — each is '
+      'named by what it edits', () {
+    final pill = RegExp('pill|알약|ピル|pilule|胶囊', caseSensitive: false);
+    for (final language in AppLanguage.values) {
+      final strings = AppStrings.of(language);
+      for (final shelf in ShortcutShelf.values) {
+        expect(
+          strings.shortcutShelfName(shelf.name, shelf.label),
+          isNot(matches(pill)),
+          reason: '${language.name} ${shelf.name}',
+        );
+      }
+    }
+    expect(
+      [
+        for (final shelf in ShortcutShelf.timeline.shelves)
+          AppStrings.of(AppLanguage.ko).shortcutShelfName(shelf.name, ''),
+      ],
+      [
+        '이동',
+        '재생',
+        '컷',
+        '레이어',
+        '프레임',
+        '이펙트',
+        '공용 편집',
+        '색 편집',
+        '레이어 머리',
+        '타임라인 막대',
+      ],
+    );
   });
 
   test('the readings: the clipboard and the colour edit are the shared '

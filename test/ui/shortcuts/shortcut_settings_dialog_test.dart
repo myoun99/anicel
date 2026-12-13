@@ -621,7 +621,7 @@ void main() {
     testWidgets('a search for a shelf\'s name finds every row it holds, on '
         'the shelves under it too', (tester) async {
       final bindings = await pump(tester);
-      await tester.enterText(search, ShortcutShelf.pills.label);
+      await tester.enterText(search, ShortcutShelf.timeline.label);
       await tester.pump();
       const shelf = ShortcutShelf.cutPill;
       for (final row in bindings.definitions.where((r) => r.shelf == shelf)) {
@@ -1637,7 +1637,7 @@ void main() {
     // scrollable on a desktop, and that one must not come back here.
     await pump(tester, scrollBehavior: const AppScrollBehavior());
     // A shelf's name finds every row it holds, on the shelves under it too.
-    await tester.enterText(search, ShortcutShelf.pills.label);
+    await tester.enterText(search, ShortcutShelf.timeline.label);
     await tester.pump();
 
     final window = find.byKey(
