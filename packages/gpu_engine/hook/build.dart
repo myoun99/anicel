@@ -258,7 +258,7 @@ void _keep(
       when asset.linkMode is DynamicLoadingBundled) {
     final library = asset.file!.pathSegments.last;
     try {
-      copies.keep(
+      final why = copies.keep(
         checkout: input.packageRoot.resolve('../../'),
         outputDirectory: input.outputDirectory,
         read: read,
@@ -271,6 +271,7 @@ void _keep(
         ],
         started: started,
       );
+      if (why != null) stderr.writeln('gpu_engine: kept no copy — $why');
     } on FileSystemException catch (error) {
       stderr.writeln('gpu_engine: kept no copy of this build — $error');
     }

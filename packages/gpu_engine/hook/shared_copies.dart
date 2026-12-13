@@ -61,7 +61,12 @@ final class SharedCopies {
   /// changed after the build [started], or lies outside the checkout: the
   /// copy would not be what those files build. [read] names nothing the
   /// hook made ([readByTheBuild]).
-  void keep({
+  ///
+  /// Says why it kept nothing; null when it kept the copy, or another
+  /// checkout had. ⚠️Said, never silent (card
+  /// the-wide-check-batches-compile-past-the-silence-cutoff, 2026-12-13): a
+  /// folder in [read] kept nothing for three days, and nothing said so.
+  String? keep({
     required Uri checkout,
     required Uri outputDirectory,
     required Iterable<Uri> read,
@@ -73,18 +78,20 @@ final class SharedCopies {
     final root = checkout.toFilePath();
     final listed = <String>{};
     for (final uri in [...read, ..._hookFiles(hook)]) {
-      if (!lies(uri, under: checkout)) return;
+      final path = uri.toFilePath();
+      if (!lies(uri, under: checkout)) return '$path lies outside $root';
       final file = File.fromUri(uri);
-      if (!file.existsSync() || file.lastModifiedSync().isAfter(started)) {
-        return;
+      if (!file.existsSync()) return '$path is not a file';
+      if (file.lastModifiedSync().isAfter(started)) {
+        return '$path changed after the build began';
       }
-      listed.add(uri.toFilePath().substring(root.length).replaceAll(r'\', '/'));
+      listed.add(path.substring(root.length).replaceAll(r'\', '/'));
     }
     final sorted = listed.toList()..sort();
     final digest = _digest(checkout, sorted, {});
-    if (digest == null) return;
+    if (digest == null) return 'a file it read went while it was hashed';
     final kept = Directory('${folder.path}/$digest');
-    if (kept.existsSync()) return;
+    if (kept.existsSync()) return null;
     final part = Directory('${folder.path}/$digest.part-$pid')
       ..createSync(recursive: true);
     for (final name in made) {
@@ -99,9 +106,10 @@ final class SharedCopies {
     } on FileSystemException {
       // Another checkout kept the same files first.
       part.deleteSync(recursive: true);
-      return;
+      return null;
     }
     _letTheLastTakenGo();
+    return null;
   }
 
   /// Last taken first.

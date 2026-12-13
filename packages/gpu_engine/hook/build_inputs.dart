@@ -38,6 +38,16 @@ import 'dart:io';
 /// manifests of a crate outside it. ↩️sdk/fx/anicel-fx was one, read from
 /// rust/, till the spec 1 fx host went (2026-12-02); tool/cargo_turn.sh
 /// says why the engine builds none now.
+///
+/// 🚨A FOLDER IS READ AS ITS FILES (card
+/// the-wide-check-batches-compile-past-the-silence-cutoff, 2026-12-13):
+/// native/image_encode/build.rs asks to be run again on its libwebp
+/// folder (2026-12-10), cargo looks at every file under such a folder, and
+/// the dep-info names the folder itself. Named so, it read to the copies
+/// (shared_copies.dart) as a file that is not there, and no build was kept
+/// from 12-10 22:25 on: every batch of the wide check built the engine
+/// itself — the turns its round took went 0 · 11 · 39 · 55 over 12-10 ~
+/// 12-13 — and on 12-13 nine were cut silent while they compiled.
 List<Uri> readByTheBuild(
   Iterable<Uri> named, {
   required Uri output,
@@ -46,13 +56,24 @@ List<Uri> readByTheBuild(
 }) {
   final sources = [
     for (final dependency in named)
-      if (!lies(dependency, under: output)) dependency,
+      if (!lies(dependency, under: output)) ...filesOf(dependency),
   ];
   return {
     ...sources,
     ...workspaceFiles(rust),
     ...manifestsBeside(sources, checkout),
   }.toList();
+}
+
+/// [path] as cargo reads it: a folder is every file under it, a file is
+/// itself.
+Iterable<Uri> filesOf(Uri path) {
+  final folder = Directory.fromUri(path);
+  if (!folder.existsSync()) return [path];
+  return [
+    for (final entity in folder.listSync(recursive: true, followLinks: false))
+      if (entity is File) entity.uri,
+  ];
 }
 
 /// Every file under [rust], past no folder named `target…` — the trunk's
