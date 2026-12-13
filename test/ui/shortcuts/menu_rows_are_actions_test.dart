@@ -18,6 +18,7 @@ import 'package:anicel/src/models/brush_group_id.dart';
 import 'package:anicel/src/native/window_full_screen.dart';
 import 'package:anicel/src/services/persistence/app_window_store.dart';
 import 'package:anicel/src/services/persistence/versioned_settings_file.dart';
+import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/menu/editor_top_strip.dart';
 import 'package:anicel/src/ui/panels/workspace_panels_menu.dart';
 import 'package:anicel/src/ui/shortcuts/brush_actions.dart';
@@ -115,8 +116,9 @@ void main() {
       // Stages under Debug (H66, 2026-11-23); 29 with Debug's five switches
       // one Debug Window (one-debug-window-shows-everything Q2, 2026-11-24);
       // 31 with 「파일 열기 ▸」's photo library and camera (I-189-Q1,
-      // 2026-12-04).
-      expect(menuActions, hasLength(31));
+      // 2026-12-04); 32 with the project's S-rows switch (I-223-Q3,
+      // 2026-12-14).
+      expect(menuActions, hasLength(32));
       expect(
         editorActionDefinitions.last.shelf,
         ShortcutShelf.panels,
@@ -582,6 +584,21 @@ void main() {
       await tester.sendKeyEvent(k);
       await tester.pumpAndSettle();
       expect(menu.toolRailOnRight, before);
+    });
+
+    testWidgets('🗣️I-223-Q3: a key turns the project\'s S-rows switch as its '
+        'row does, one level in, and back', (tester) async {
+      await pumpApp(tester);
+      final settings = tester
+          .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+          .session
+          .projectSettings;
+      expect(settings.seLinesRead, isTrue, reason: '⛔premise: the default');
+      await pressKeyOf(tester, EditorActionIds.projectSeLinesRead);
+      expect(settings.seLinesRead, isFalse);
+      await tester.sendKeyEvent(k);
+      await tester.pumpAndSettle();
+      expect(settings.seLinesRead, isTrue);
     });
 
     testWidgets('a panel\'s key shows and hides the panel', (tester) async {

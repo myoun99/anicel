@@ -212,6 +212,7 @@ class ProjectSettingsMenu {
       // panel alike ([Project.seLinesRead]).
       PanelFlyoutItem(
         keyValue: 'project-settings-se-lines-read',
+        shortcuts: const [EditorActionIds.projectSeLinesRead],
         label: strings.seLinesReadInProject,
         icon: Icons.translate,
         checked: session.projectSettings.seLinesRead,
