@@ -1317,15 +1317,41 @@ void main() {
               part: ShapePart.lineAndFill,
               type: ShapeLineType.brush,
             ),
+            runsAskedAhead: (_) => Future<void>.value(),
           );
           final origin = await outline(tester);
           expect(overlay.fillRange, isNotNull, reason: 'held, marked');
           expect(inkAt(coordinator, 52, 28), 0, reason: '⛔the line waits');
+          int red(int rgba) => (rgba >> 24) & 0xFF;
+          int green(int rgba) => (rgba >> 16) & 0xFF;
+
+          // Dragged, the gradient shows under the stroke, as it will land.
+          final shown = await tester.startGesture(
+            origin + const Offset(20.5, 28.5),
+            kind: PointerDeviceKind.stylus,
+          );
+          await tester.pump();
+          await shown.moveBy(const Offset(31, 0));
+          await settleAsync(
+            tester,
+            () async => await shownRgbaAt(tester, overlay, 40, 28) != 0,
+          );
+          expect(
+            await shownRgbaAt(tester, overlay, 40, 28),
+            isNonZero,
+            reason: 'the gradient, shown',
+          );
+          final shownEdge = await shownRgbaAt(tester, overlay, 52, 28);
+          expect(
+            red(shownEdge),
+            greaterThan(green(shownEdge)),
+            reason: 'the stroke over it, shown',
+          );
+          await shown.cancel();
+          await tester.pumpAndSettle();
 
           await dragTheGradient(tester, origin);
           final edge = inkAt(coordinator, 52, 28);
-          int red(int rgba) => (rgba >> 24) & 0xFF;
-          int green(int rgba) => (rgba >> 16) & 0xFF;
           expect(
             red(edge),
             greaterThan(green(edge)),
