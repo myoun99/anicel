@@ -9,7 +9,7 @@ import '../helpers/lane_script.dart';
 /// launch-Q4): 「고친거 넣을때마다 다른 작업 섞여서 넓은검사 여러번
 /// 해야한다는 것의 가장 근본적인 해결」. A fix a candidate needs lands on
 /// master first, and `lane.sh carry` takes exactly those commits onto
-/// release/<version> — measured there before the branch moves.
+/// `release/<version>` — measured there before the branch moves.
 ///
 /// ⚠️These pin WHERE the script asks, as every lane pin does — the suite
 /// spawns no process (tests_do_not_race_the_code_test). What it DOES is
