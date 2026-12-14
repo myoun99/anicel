@@ -51,8 +51,11 @@ const SIXTEEN: u16 = 25;
 static TOLD: Mutex<Vec<(u64, bool)>> = Mutex::new(Vec::new());
 static TELLING: Condvar = Condvar::new();
 static NUMBERS: AtomicU64 = AtomicU64::new(1);
+/// Every number told, kept as [`told_within`] takes what it waits for.
+static EVER_TOLD: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 
 pub(crate) extern "C" fn told(number: u64, folded: bool) {
+    EVER_TOLD.lock().unwrap().push(number);
     TOLD.lock().unwrap().push((number, folded));
     TELLING.notify_all();
 }
@@ -74,6 +77,14 @@ pub(crate) fn told_within(number: u64, within: Duration) -> Option<bool> {
         let left = deadline.checked_duration_since(Instant::now())?;
         said = TELLING.wait_timeout(said, left.min(Duration::from_secs(1))).unwrap().0;
     }
+}
+
+/// Whether the fold handed over under `number` has told yet, its telling
+/// taken by [`told_within`] or not — a look from another thread than the
+/// one waiting for it (`a_run_handed_over_lets_a_body_behind_it_go_before_
+/// it_is_told`: its run's caller waits for the telling meanwhile).
+pub(crate) fn has_told(number: u64) -> bool {
+    EVER_TOLD.lock().unwrap().contains(&number)
 }
 
 /// The fold's kernels on the rig's engine, compiled once for every test

@@ -3,6 +3,7 @@
 //! tiles comes back on them at the app's place. The device's run against
 //! the CPU's is tests.rs's.
 
+use std::sync::mpsc;
 use std::time::Duration;
 
 use super::abi::{
@@ -17,7 +18,7 @@ use crate::kernels::chain::{ChainRead, Kept, each_pixel, picture_bytes};
 use crate::kernels::composite::{Lent, TILE, TILE_BYTES, TileAt};
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::pool::Pool;
-use crate::kernels::pool::folded_tests::{numbered, told, told_within};
+use crate::kernels::pool::folded_tests::{has_told, numbered, told, told_within};
 use crate::kernels::shared::{le_bytes, le_words};
 use crate::testing::{first_engine, last_error, read_buffer};
 
@@ -444,6 +445,16 @@ fn a_run_handed_over_lets_a_body_behind_it_go_before_it_is_told() {
     // engine's thread is a body's handed it behind the run before the run
     // is told — not the run's till it ends. The run compiled first: a body
     // waiting for a compile lets the ones behind it by.
+    // The run and the body behind it are handed over while the engine's
+    // thread is held, so they stand in turn with no rest between, and the
+    // body looks on that thread, as it runs, whether the run has told —
+    // leaving the telling to be waited for.
+    // ↩️Till 2026-12-14 the body was waited for here and the telling taken
+    // after it (`told_within`): under load the engine's thread rested
+    // between the two, the run was told in the rest, the look took the
+    // telling, and the run's own wait for it ran out 120 s on — a red that
+    // named the wait, not the order (card an-abi-pin-outwaits-120s-under-
+    // load).
     let engine = first_engine();
     let rect = TileRect { x0: 0, y0: 0, columns: 1, rows: 1 };
     let picture = [0, 0, 37, 23];
@@ -455,13 +466,19 @@ fn a_run_handed_over_lets_a_body_behind_it_go_before_it_is_told() {
         unsafe { gpu_engine_plugin_made_free(made) }
     };
     free(invert.ran(&read, picture, [0, 0], &[], &[], PLENTY, None).expect("it ran"));
-    let mut told_behind = None;
+    let (let_go, released) = mpsc::channel::<()>();
+    engine.posted(move || released.recv_timeout(LONG).ok());
+    let (look, looked) = mpsc::channel();
+    let release = let_go.clone();
     let behind = |number| {
-        engine.on_thread(|| ());
-        told_behind = Some(told_within(number, Duration::ZERO));
+        engine.posted(move || look.send(has_told(number)).ok());
+        let _ = let_go.send(());
     };
-    free(invert.ran_then(&read, picture, [0, 0], &[], &[], PLENTY, None, behind).expect("it ran"));
-    assert_eq!(told_behind, Some(None), "told only after the body behind it");
+    let ran = invert.ran_then(&read, picture, [0, 0], &[], &[], PLENTY, None, behind);
+    // The engine every test shares let go where the run was refused too.
+    let _ = release.send(());
+    free(ran.expect("it ran"));
+    assert_eq!(looked.recv_timeout(LONG), Ok(false), "told only after the body behind it");
 }
 
 #[test]
