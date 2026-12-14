@@ -363,6 +363,14 @@ struct DabAxis {
 // and 15 bits of the way to the next — on a tip of `side`: its ends a
 // texel and a fraction f, each tent read to an end giving 1 - (1 - f)²/2
 // of its texel and the next tent f²/2.
+// 🚨THE TAKES ARE CHOSEN BY SELECT, NOT BY IF (board
+// a-big-picture-tips-box-lays-other-bytes-each-time-on-the-galaxy,
+// 브러시/렌더링 12-15): the Galaxy Tab's Adreno laid other bytes each time
+// where the pixels of a wave took the branches apart — a box under two
+// texels whose ends fall on both sides of a texel's edge —, a tenth of the
+// pixels up to 8% over, and the same bytes each time once the three were
+// worked out for every pixel and selected. `boxed_tests.rs` reads this
+// function for an if.
 fn dab_axis(centre: vec2<u32>, half: u32, side: u32) -> DabAxis {
   let at = i32((centre.x << 15u) | centre.y);
   let low = at - i32(half);
@@ -374,17 +382,17 @@ fn dab_axis(centre: vec2<u32>, half: u32, side: u32) -> DabAxis {
   let g_low = 32768u - f_low;
   let g_high = 32768u - f_high;
   let whole = 0x80000000u;
-  var takes = vec4<u32>(
+  // A box ending two texels or more past its first; one; none — each
+  // worked out, the ones not taken wrapping in u32 unread.
+  let apart = vec4<u32>(
     g_low * g_low,
     whole - f_low * f_low,
     whole - g_high * g_high,
     f_high * f_high,
   );
-  if (last - first == 1) {
-    takes = vec4<u32>(takes.x, whole - g_high * g_high - f_low * f_low, 0u, takes.w);
-  } else if (last == first) {
-    takes = vec4<u32>(g_low * g_low - g_high * g_high, f_high * f_high - f_low * f_low, 0u, 0u);
-  }
+  let next = vec4<u32>(apart.x, whole - g_high * g_high - f_low * f_low, 0u, apart.w);
+  let within = vec4<u32>(g_low * g_low - g_high * g_high, f_high * f_high - f_low * f_low, 0u, 0u);
+  let takes = select(select(apart, next, last - first == 1), within, last == first);
   let between = max(last - 1, first + 1);
   let end = max(last, between);
   let top = vec3<i32>(i32(side));

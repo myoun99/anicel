@@ -143,6 +143,17 @@ fn a_big_dabs_box_lays_the_law_each_time() {
     }
 }
 
+// dab.wgsl's `dab_axis` chooses a box's takes with no branch: the test
+// above goes red only on an Adreno, which no CI runs, so the source is
+// read for the branch that laid other bytes there.
+#[test]
+fn a_boxs_takes_are_chosen_with_no_branch() {
+    let source = include_str!("dab.wgsl");
+    let start = source.find("fn dab_axis(").expect("dab_axis");
+    let body = &source[start..][..source[start..].find("\n}").expect("its end")];
+    assert!(!body.contains("if ("), "dab_axis branches:\n{body}");
+}
+
 // A box 2^-9 texel wide within a texel lays the picture as it is read
 // between its texels (dab_tip), the box's one rounding against the read's
 // two.
