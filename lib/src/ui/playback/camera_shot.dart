@@ -18,7 +18,11 @@ import '../canvas/canvas_layer_stack_view.dart'
         StackedScreen,
         stackCornersOf;
 import '../canvas/display_resample.dart'
-    show displayEdgeAntiAliased, rectInwardOnGrid, rectOutwardOnGrid;
+    show
+        displayEdgeAntiAliased,
+        rectInwardOnGrid,
+        rectOnGridByCentres,
+        rectOutwardOnGrid;
 import '../canvas/outline_clipper.dart';
 import '../canvas/viewport_canvas_transform.dart';
 import '../effective_device_pixel_ratio.dart';
@@ -145,7 +149,11 @@ List<StackedOutline> shotOutlines(
       stackCornersOf(canvasSize.canvasRect),
       viewport: shot.frameView,
       landing: shot.landing,
-      cut: _shotCut,
+      cut: (outline, devicePixelRatio) => shotClipOnScreen(
+        outline,
+        devicePixelRatio,
+        edgeBlended: displayEdgeAntiAliased(shot.frameView, devicePixelRatio),
+      ).corners,
     ),
   ],
 ];
@@ -159,8 +167,9 @@ List<ScreenStackPart> Function(StackedScreen picture)? laidCutTo(
     : (picture) => [StackedGroup([picture], within: cutTo)];
 
 /// The camera's frame of [shot] where the panel's [view] lays it, cut as a
-/// shot is — what a run seen through the camera shows, its picture and
-/// everything over the picture alike. Fitted, as the panel's view is: the
+/// shot is — what a run seen through the camera shows, its picture, the
+/// stage's planes under it (`stagePlaneParts`) and everything over the
+/// picture alike. Fitted, as the panel's view is: the
 /// frame stands still on the panel while the camera moves. Cut in to whole
 /// device pixels on each side that lies inside [canvasSize]'s canvas
 /// ([frameClipOnScreen]).
@@ -176,6 +185,7 @@ StackedOutline cameraFrameOutline(
     outline,
     devicePixelRatio,
     inside: _sidesInside(shot, canvasSize, devicePixelRatio),
+    edgeBlended: displayEdgeAntiAliased(shot.frameView, devicePixelRatio),
   ),
 );
 
@@ -235,9 +245,14 @@ List<Offset> frameClipOnScreen(
   List<Offset> outline,
   double devicePixelRatio, {
   required List<bool> inside,
+  required bool edgeBlended,
 }) {
   final square = _squareBounds(outline);
-  final out = shotClipOnScreen(outline, devicePixelRatio).corners;
+  final out = shotClipOnScreen(
+    outline,
+    devicePixelRatio,
+    edgeBlended: edgeBlended,
+  ).corners;
   if (square == null || !inside.contains(true)) {
     return out;
   }
@@ -293,9 +308,6 @@ _Side? _sideOf(Rect square, Offset from, Offset to) {
       ? _Side.bottom
       : null;
 }
-
-List<Offset> _shotCut(List<Offset> outline, double devicePixelRatio) =>
-    shotClipOnScreen(outline, devicePixelRatio).corners;
 
 /// [child] cut to every outline of [cutTo] as a screen shown as a stack
 /// cuts what it lays ([cutToOnScreen]) — and cut nowhere without one: a
@@ -362,10 +374,25 @@ class ShotClip extends StatelessWidget {
 
 /// How a run on a screen of [devicePixelRatio] is cut to [outline]
 /// ([shotOutlines] — and [cameraFrameOutline] but on the sides that lie
-/// inside the canvas, [frameClipOnScreen]): out to the whole
-/// device pixels around it, so the cut falls on no pixel the picture
-/// covers in part — that pixel is the picture's, drawn by the law the
-/// canvas draws its own edge by ([displayEdgeAntiAliased]).
+/// inside the canvas, [frameClipOnScreen]): on the pixel the picture's own
+/// edge ends on, by the law the canvas draws its edge by
+/// ([displayEdgeAntiAliased]) — [edgeBlended], out to the whole device
+/// pixels around it, so the cut falls on no pixel the picture covers in
+/// part; not blended, where the pixel centres say ([rectOnGridByCentres]),
+/// as the picture's last texel does.
+///
+/// 🔬NOT BLENDED, THE PICTURE COVERS NO PIXEL IN PART (1110's CI, PR 1515's
+/// Linux suite, 관제 2026-12-14): magnified, a fitted picture is moved by
+/// the snap's phase ([renderSnappedViewport]) — an eighth of a pixel at
+/// 125% — and its edge drawn where the centres say. Out to whole pixels,
+/// the cut of a camera at rest took a column past the picture's last: the
+/// canvas's 300 at 375.125 cut at 376, where the picture ended at 375.
+/// Inside the cut and past the picture, the pasteboard laid in the
+/// camera's frame came through at a fiftieth over the letterbox (🔬23 over
+/// 21 under a pasteboard of 128), a level apart on one runner and not
+/// another where the two are one colour; the canvas standing still shows
+/// its pasteboard there.
+/// ↩️Out on every side, blended or not, till then.
 ///
 /// 🚨playback-picture-is-not-the-canvas-picture (유저 10-13: 「재생하면
 /// 미묘하게 화면 움직이는데 … 배율따라서 끝에 흰 선」): cut ON the outline
@@ -387,15 +414,14 @@ class ShotClip extends StatelessWidget {
 /// past the canvas more.
 ({List<Offset> corners, Clip behavior}) shotClipOnScreen(
   List<Offset> outline,
-  double devicePixelRatio,
-) {
+  double devicePixelRatio, {
+  required bool edgeBlended,
+}) {
   final square = _squareBounds(outline);
   if (square != null) {
-    final whole = rectOutwardOnGrid(
-      square,
-      devicePixelRatio,
-      noise: _onAPixelWithin,
-    );
+    final whole = edgeBlended
+        ? rectOutwardOnGrid(square, devicePixelRatio, noise: _onAPixelWithin)
+        : rectOnGridByCentres(square, devicePixelRatio);
     return (
       corners: [
         whole.topLeft,
@@ -415,7 +441,8 @@ class ShotClip extends StatelessWidget {
 /// Where [size]'s canvas is cut where [view] lays it on a screen of
 /// [devicePixelRatio], its picture landed as [landing] says: its outline
 /// where the view's painters draw it ([outlineOnScreen]), out to the whole
-/// device pixels around it ([shotClipOnScreen]).
+/// device pixels around it where its edge is blended, else where the
+/// pixel centres say ([shotClipOnScreen]).
 ///
 /// 🚨★★★ONE CUT FOR A CONTE PICTURE'S PRINT AND ITS LIVE ONE
 /// (conte-picture-print-and-live-part-at-edges, 유저 11-07 「0 으로
@@ -432,6 +459,7 @@ class ShotClip extends StatelessWidget {
 ) => shotClipOnScreen(
   outlineOnScreen(size, view, devicePixelRatio, landing),
   devicePixelRatio,
+  edgeBlended: displayEdgeAntiAliased(view, devicePixelRatio),
 );
 
 /// [canvas] cut where [cut] says ([shotClipOnScreen]).
