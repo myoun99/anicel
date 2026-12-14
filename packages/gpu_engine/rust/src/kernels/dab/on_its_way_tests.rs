@@ -64,6 +64,8 @@ fn square(region: [i32; 4], colour: [u8; 4]) -> DabSpec {
         reach: 0.0,
         inner: 0.0,
         density: 1.0,
+        across: 0.0,
+        down: 0.0,
         texture: std::ptr::null(),
         coverage: std::ptr::null(),
         pile: std::ptr::null(),

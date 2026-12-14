@@ -12,7 +12,9 @@ import 'round_tip_profile.dart';
 /// The per-dab tip constants a dab rasterizer derives once before its pixel
 /// loop: the radii, which shape branch applies, and the rotation terms.
 /// [reach] is how far from the centre the tip lays anything; [profile] is
-/// an analytic round tip's ([RoundTipProfile]).
+/// an analytic round tip's ([RoundTipProfile]); [boxAcross] and [boxDown]
+/// a picture tip's box ([sampleBrushTipMaskBoxed]), in texels along its
+/// rows and down its columns — 0 for none.
 typedef BrushDabTipGeometry = ({
   double radius,
   double minorRadius,
@@ -20,6 +22,8 @@ typedef BrushDabTipGeometry = ({
   RoundTipProfile? profile,
   bool isRound,
   BrushTipMask? tipMask,
+  double boxAcross,
+  double boxDown,
   bool isEllipse,
   double tipCos,
   double tipSin,
@@ -47,14 +51,12 @@ typedef BrushTipNumbers = ({
 /// An analytic round tip is its [RoundTipProfile] — two ramps and a pixel's
 /// square, read along its radius, the law and its reasons written there.
 ///
-/// A picture tip is its picture as the step smooths it
-/// ([brushTipMaskSmoothed]) by the width a round tip's ramp is
-/// ([brushTipEdgeWidth]) — in canvas pixels, so across a texel's share of
-/// them on each of its axes, the minor's pressed by the roundness.
+/// A picture tip is its picture read under the step's box ([_pictureBox]).
 BrushDabTipGeometry brushTipGeometry(BrushTipNumbers tip) {
   final radius = tip.size / 2.0;
   final isRound = tip.tipShape == BrushTipShape.round;
-  final tipMask = _pictureLaid(tip, radius);
+  final tipMask = tip.tipMask;
+  final box = _pictureBox(tip, radius);
   final isEllipse = tipMask == null && isRound && tip.roundness < 1.0;
   final profile = isRound && tipMask == null
       ? RoundTipProfile.of(
@@ -75,6 +77,8 @@ BrushDabTipGeometry brushTipGeometry(BrushTipNumbers tip) {
     profile: profile,
     isRound: isRound,
     tipMask: tipMask,
+    boxAcross: box.across,
+    boxDown: box.down,
     isEllipse: isEllipse,
     tipCos: turnCos(degrees),
     tipSin: turnSin(degrees),
@@ -82,20 +86,43 @@ BrushDabTipGeometry brushTipGeometry(BrushTipNumbers tip) {
   );
 }
 
-/// [tip]'s mask as a dab of [radius] reads it: a picture's, smoothed by the
-/// step; any other's as it is.
-BrushTipMask? _pictureLaid(BrushTipNumbers tip, double radius) {
+/// The box a dab of [radius] reads [tip]'s picture under — the width a
+/// round tip's ramp is ([brushTipEdgeWidth]), in canvas pixels, so across
+/// a texel's share of them on each of the picture's axes, the minor's
+/// pressed by the roundness; none at 없음, and none for any other tip.
+///
+/// 🚨★★★H60 (유저 I-86 2026-11-15 「팁이 소재면 aa off하면 소재 팁
+/// 그대로인거고 거기서 aa추가하면 추가로 aa 적용되는거고」 · H60-Q2 (a)
+/// 「연산은 하나, 자리는 클튜대로」): the box sits about the picture's own
+/// contour, as in the user's Clip Studio samples of a picture tip
+/// (`reference/formats/clip-studio/1115_tipAA`) — its area holds, it
+/// spreads out as far as in, and the grain within is smoothed too. A round
+/// tip's ramp of the same width ends at its rim instead (I-50,
+/// `RoundTipProfile`).
+/// ⚠️What would spread past the square is cut there: a dab reaches its
+/// square (`dirtyRegionForBrushDab`) — a tip drawn to its square's edge
+/// keeps half its smoothing there.
+/// 🚨★★★THE BOX IS READ, NOT BAKED (board
+/// a-stroke-end-stalls-half-a-second-on-ipad, 유저 2026-12-14 「근본/구조적으로
+/// 해결. 급하게 땜빵하지않고」 · 「cpu로하는거 최대한 전부 싹 다 gpu로」):
+/// every pixel takes its average of the one summed table a tip has, on the
+/// engine and here alike, at whatever width its dab asks. ↩️Till then the
+/// CPU baked the picture smoothed at each width, an eighth of an octave
+/// apart and 16 kept a tip (`brushTipMaskSmoothedCached`), and the engine
+/// took each bake as a texture of its own: a pressure stroke of a pencil
+/// met 80 widths a stroke, every one a bake, and the iPad stalled half a
+/// second at the end of every stroke.
+({double across, double down}) _pictureBox(
+  BrushTipNumbers tip,
+  double radius,
+) {
   final mask = tip.tipMask;
   if (!tipIsAPicture(mask, tip.tipShape)) {
-    return mask;
+    return (across: 0.0, down: 0.0);
   }
   final across =
       brushTipEdgeWidth(tip.edge, radius) * mask!.size / (2.0 * radius);
-  return brushTipMaskSmoothedCached(
-    mask,
-    across: across,
-    down: across / tip.roundness,
-  );
+  return (across: across, down: across / tip.roundness);
 }
 
 /// Whether a tip of [mask] and [shape] is a picture — not a square baked
@@ -137,9 +164,9 @@ typedef BrushEdgeLaw = ({bool threshold, double contrast});
 /// 적용되는거고」 — every brush, an imported one too). ↩️None cut every tip
 /// from the ladder's first day (`f28307f54`, 09-08), and I-50 wrote that
 /// down as the law (`818b07027`) after the user had said a picture is left
-/// alone. 1~3단계 add their smoothing to the picture before it is sampled
-/// ([brushTipGeometry], H60-Q2 · Q3), so the coverage the sampler reads
-/// is laid as it is at every step here.
+/// alone. 1~3단계 add their smoothing as the picture is read — its box
+/// ([brushTipGeometry], H60-Q2) —, so the coverage the read gives is laid
+/// as it is at every step here.
 /// ↩️Till 2026-11-15 1~3단계 laid the picture as 없음 did: what they add was
 /// H60-Q1's, unanswered.
 ///
@@ -261,6 +288,16 @@ double _tipAt(
     // covers piles.
     if (tipU.abs() > tip.radius || tipV.abs() > tip.radius) {
       return 0.0;
+    }
+    if (tip.boxAcross > 0.0) {
+      return sampleBrushTipMaskBoxed(
+        mask: mask,
+        tipU: tipU,
+        tipV: tipV,
+        radius: tip.radius,
+        across: tip.boxAcross,
+        down: tip.boxDown,
+      );
     }
     return sampleBrushTipMaskCoverage(
       mask: mask,
